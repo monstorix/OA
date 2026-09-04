@@ -189,35 +189,13 @@ Else
 End If
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>编辑稿件</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/css/style.css">
-<style>
-/* 编辑器与标签选择器的少量定制样式（Bulma 未覆盖部分） */
-#toolbar-container { border: 1px solid #ccc; border-bottom: 0; border-radius: 4px 4px 0 0; }
-#editor-container { border: 1px solid #ccc; min-height: 420px; border-radius: 0 0 4px 4px; background: #fff; }
-.tag-sel { display: block; }
-.tag-chip, .tag-opt {
-  display: inline-block;
-  height: 24px;
-  line-height: 22px;
-  padding: 0 8px;
-  margin: 2px 4px 2px 0;
-  border: 1px solid rgba(0, 0, 0, .25);
-  border-radius: 4px;
-  font-size: .8rem;
-  box-sizing: border-box;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-.tag-chip .tag-x { margin-left: 5px; color: #C00; text-decoration: none; font-weight: bold; }
-.tag-opt { cursor: pointer; }
-.tag-opt:hover { outline: 2px solid #485fc7; }
-.tag-list { display: inline-block; }
-</style>
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -229,7 +207,7 @@ End If
         <div class="field is-horizontal">
           <div class="field-label is-normal"><label class="label" for="DocTitle">标题</label></div>
           <div class="field-body"><div class="field"><div class="control">
-            <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100" value="<%=Server.HTMLEncode(docTitle)%>">
+            <input class="input is-small" type="text" id="DocTitle" name="DocTitle" maxlength="100" value="<%=Server.HTMLEncode(docTitle)%>">
           </div></div></div>
         </div>
         <div class="field is-horizontal">
@@ -242,14 +220,14 @@ End If
         <div class="field is-horizontal">
           <div class="field-label is-normal"><label class="label" for="gjdata">播出时间</label></div>
           <div class="field-body"><div class="field"><div class="control">
-            <input class="input" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>" style="width:auto;">
+            <input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>" style="width:auto;">
           </div></div></div>
         </div>
         <div class="field is-horizontal">
           <div class="field-label is-normal"><label class="label" for="ReporterName">记者</label></div>
           <div class="field-body"><div class="field"><div class="control">
             <input type="hidden" name="Reporter" value="<%=docReporter%>">
-            <input class="input" type="text" id="ReporterName" name="ReporterName" readonly value="<%=Server.HTMLEncode(docReporterName)%>" style="width:auto;max-width:16em;">
+            <input class="input is-small" type="text" id="ReporterName" name="ReporterName" readonly value="<%=Server.HTMLEncode(docReporterName)%>" style="width:auto;max-width:16em;">
           </div></div></div>
         </div>
         <div class="field is-horizontal">
@@ -306,9 +284,9 @@ Set rsAllTags = Nothing
       </div>
 
       <div class="field is-grouped">
-        <div class="control"><button class="button is-primary" type="submit">保存到服务器</button></div>
-        <div class="control"><button class="button" type="button" onclick="printDoc();">打 印</button></div>
-        <div class="control"><button class="button is-light" type="button" onclick="returnToList();">返 回</button></div>
+        <div class="control"><button class="button is-primary is-link" type="submit">保存到服务器</button></div>
+        <div class="control"><button class="button" type="button" onclick="printDoc();">打印</button></div>
+        <div class="control"><button class="button is-light" type="button" onclick="returnToList();">返回</button></div>
       </div>
 
       <div class="editor-area mb-4">
@@ -323,7 +301,7 @@ Set rsAllTags = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/index.js"></script>
 <script>
 var editor = null;
@@ -355,6 +333,19 @@ function initEditor() {
   });
   // 初始同步一次，确保隐藏域有内容
   document.getElementById('EditorContent').value = editor.getHtml();
+
+  // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
+  // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）
+  var editorArea = document.querySelector('.editor-area');
+  if (window.MutationObserver && editorArea) {
+    var fsObserver = new MutationObserver(function () {
+      var fs = !!editorArea.querySelector('.w-e-full-screen-container');
+      document.body.classList.toggle('editor-fullscreen', fs);
+      var nav = document.querySelector('.navbar');
+      if (nav) { nav.style.display = fs ? 'none' : ''; }
+    });
+    fsObserver.observe(editorArea, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+  }
 }
 
 function doSubmit() {

@@ -1,0 +1,103 @@
+/* ============================================================
+   site.css — 全站主题与公共定制（须在 bulma.min.css 之后引入）
+   ============================================================ */
+
+/* 1. 全站配色：温和稳重的灰蓝色调（覆盖 Bulma 1 的 HSL 派生变量，
+      is-link / is-primary / is-info 全部随之变化，无需逐处改类名） */
+:root {
+  --bulma-link-h: 210;
+  --bulma-link-s: 24%;
+  --bulma-link-l: 38%;
+  --bulma-primary-h: 202;
+  --bulma-primary-s: 24%;
+  --bulma-primary-l: 38%;
+  --bulma-info-h: 205;
+  --bulma-info-s: 26%;
+  --bulma-info-l: 46%;
+}
+
+/* 2. 页面骨架：固定导航 - 主体自适应填充剩余高度 - 页脚贴底
+      （内容再少也能铺满视口，各区域距离随窗口尺寸分布） */
+html, body { height: 100%; }
+body.has-navbar-fixed-top {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+body.has-navbar-fixed-top > .section {
+  flex: 1 0 auto;
+  width: 100%;
+}
+body.has-navbar-fixed-top > .footer {
+  flex: none;
+  margin-top: auto;
+}
+
+/* 3. 表单容器：去阴影，统一为描边卡片 */
+.box { box-shadow: none; border: 1px solid var(--bulma-border); }
+
+/* 4. 分页跳转输入框宽度 */
+.pgnum-w { width: 4em; }
+
+/* 5. WangEditor 隔离：阻断 Bulma 全局 button/select 元素样式
+      渗入编辑器工具栏（避免工具栏按钮被撑高、字体尺寸漂移） */
+#editor-container, #toolbar-container {
+  font-size: 14px;
+  line-height: 1.5;
+}
+#toolbar-container button {
+  min-height: 0;
+  height: auto;
+  padding: 4px 5px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+#toolbar-container select {
+  height: auto;
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+/* 6. 标签选择器（DocEdit 编辑页专用） */
+.tag-sel { display: block; }
+.tag-chip, .tag-opt {
+  display: inline-block;
+  height: 24px;
+  line-height: 22px;
+  padding: 0 8px;
+  margin: 2px 4px 2px 0;
+  border: 1px solid rgba(0, 0, 0, .25);
+  border-radius: 4px;
+  font-size: .8rem;
+  box-sizing: border-box;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.tag-chip .tag-x { margin-left: 5px; color: #C00; text-decoration: none; font-weight: bold; }
+.tag-opt { cursor: pointer; }
+.tag-opt:hover { outline: 2px solid var(--bulma-link); }
+
+/* 7. 编辑器容器 */
+#toolbar-container {
+  border: 1px solid #ccc;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+#editor-container {
+  border: 1px solid #ccc;
+  min-height: 420px;
+  border-radius: 0 0 4px 4px;
+  background: #fff;
+}
+
+/* 8. 标签管理页新增表单预览徽章默认色 */
+.prev-add { background: #E5ECF9; }
+
+/* 9. WangEditor 全屏：全屏容器盖过固定导航，同时隐藏导航与页面顶部留白 */
+.w-e-full-screen-container { z-index: 999 !important; }
+body.editor-fullscreen .navbar { display: none; }
+body.editor-fullscreen { padding-top: 0 !important; }

@@ -137,11 +137,12 @@ Set conn = Nothing
 If errDesc <> "" Then
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>保存失败</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -157,7 +158,7 @@ If errDesc <> "" Then
     </div>
   </div>
 </section>
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 </body>
 </html>
 <%
@@ -165,11 +166,12 @@ If errDesc <> "" Then
 End If
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>保存成功</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -181,7 +183,7 @@ End If
     </div>
   </div>
 </section>
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
 // 返回稿件列表：弹窗模式先刷新列表窗口并关闭本窗口，其余直接回列表
 function goBackAfterSave() {

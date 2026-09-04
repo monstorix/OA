@@ -116,12 +116,12 @@ Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>稿件搜索</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
-<style>.pgnum-w { width: 4em; }</style>
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -200,8 +200,8 @@ Set rsT = Nothing
           </div>
         </div>
         <div class="field is-grouped">
-          <div class="control"><button class="button is-link is-small" type="submit">提交查询</button></div>
-          <div class="control"><button class="button is-small" type="reset">重置条件</button></div>
+          <div class="control"><button class="button is-link" type="submit">提交查询</button></div>
+          <div class="control"><button class="button" type="reset">重置条件</button></div>
         </div>
       </div>
     </form>
@@ -283,7 +283,7 @@ Set rsT = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
 function jcDoc() {
   var ks = document.getElementById('docdataks').value;

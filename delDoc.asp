@@ -28,11 +28,12 @@ conn.Close
 Set conn = Nothing
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>删除稿件</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -45,6 +46,6 @@ Set conn = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 </body>
 </html>

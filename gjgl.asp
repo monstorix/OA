@@ -62,12 +62,12 @@ Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>稿件库</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
-<style>.pgnum-w { width: 4em; }</style>
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -176,7 +176,7 @@ rs.Open strSql, conn, 1, 1
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script>

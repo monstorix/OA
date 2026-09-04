@@ -177,12 +177,12 @@ If totalPages < 1 Then totalPages = 1
 If pageNo > totalPages Then pageNo = totalPages
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>标签管理</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
-<style>.pgnum-w { width: 4em; } .prev-add { background: #E5ECF9; }</style>
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -195,7 +195,7 @@ If pageNo > totalPages Then pageNo = totalPages
         <div class="control">
           <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:220px;">
         </div>
-        <div class="control"><button class="button is-link is-small" type="submit">搜索</button></div>
+        <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
         <%If kw <> "" Then%><div class="control"><a class="button is-small is-light" href="tags.asp">清除条件</a></div><%End If%>
       </div>
     </form>
@@ -300,14 +300,14 @@ If pageNo > totalPages Then pageNo = totalPages
     Next
     %>
         </select></div></div>
-        <div class="control"><button class="button is-link is-small" type="submit">增加</button></div>
+        <div class="control"><button class="button is-small is-link" type="submit">增加</button></div>
       </div>
       <p class="help">删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签。</p>
     </form>
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
 function goPage(base) {
   var input = document.getElementById('pgnum');

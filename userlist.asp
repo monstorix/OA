@@ -64,12 +64,12 @@ strSql = "SELECT id, 用户名, 用户类别 FROM oauser" & strWhere & " ORDER B
 rs.Open strSql, conn, 1, 1
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 用户列表</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
-<style>.pgnum-w { width: 4em; }</style>
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -82,7 +82,7 @@ rs.Open strSql, conn, 1, 1
         <div class="control">
           <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按用户名模糊查询" style="width:220px;">
         </div>
-        <div class="control"><button class="button is-link is-small" type="submit">搜索</button></div>
+        <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
         <%If kw <> "" Then%><div class="control"><a class="button is-small is-light" href="userlist.asp">清除条件</a></div><%End If%>
         <div class="control"><a class="button is-small is-link" href="insert_user.asp">增加用户</a></div>
       </div>
@@ -159,7 +159,7 @@ rs.Open strSql, conn, 1, 1
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
 function goPage(base) {
   var input = document.getElementById('pgnum');

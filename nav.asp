@@ -8,7 +8,7 @@ End If
 %>
 <nav class="navbar is-fixed-top is-link" role="navigation" aria-label="主要导航">
   <div class="navbar-brand">
-    <span class="navbar-item has-text-weight-bold">融媒体中心稿件系统</span>
+    <span class="navbar-item has-text-weight-bold">那坡县融媒体中心稿件系统</span>
   </div>
   <div class="navbar-menu">
     <div class="navbar-start">

@@ -80,11 +80,12 @@ Set conn = Nothing
 isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "管理员")
 %>
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 编辑用户</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -134,6 +135,6 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 </body>
 </html>
