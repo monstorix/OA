@@ -5,7 +5,7 @@
 ' 编辑器：WangEditor-Next（标准 JS 版本），正文以 HTML 形式存入 doc.DocContent。
 ' 旧版 WebOffice ActiveX 控件已彻底移除。
 If Session("jb") = "" Then
-    Response.Write "您没有登陆系统，请登陆后使用！"
+    Response.Redirect "login.asp"
     Response.End
 End If
 
@@ -79,8 +79,7 @@ hasTags = False
 
 If id <> 0 Then
     ' 仅查询元数据列，正文（DocContent）单独查询（见下）
-    ' 文号（DocID）与栏目（lanmu）为其他部门用例，已停用
-    ' status+0 显式转整数返回，规避驱动对 status 原始列的布尔/位类型映射
+    ' status+0 / type+0 显式转整数返回，规避驱动对原始列的布尔/位类型映射
     strSql = "SELECT DocTitle, Reporter, gjdata, Docdata, type+0 AS typeNum, status+0 AS statusNum, modder, modtime FROM doc WHERE id=" & id
     Set rs = Server.CreateObject("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
@@ -194,150 +193,85 @@ End If
 <head>
 <meta charset="utf-8">
 <title>编辑稿件</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/css/style.css">
 <style>
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-  color: #000;
-}
-.page-head {
-  padding: 8px 16px;
-  background-color: #E5ECF9;
-  font-weight: bold;
-  font-size: 11pt;
-}
-.page-head a { color: #3366CC; text-decoration: none; }
-main { padding: 12px 16px; }
-.meta {
-  margin: 0 0 12px;
-  padding: 10px 14px;
-  border: 1px solid #3366CC;
-}
-.meta .row { margin: 6px 0; }
-.meta label {
-  display: inline-block;
-  width: 80px;
-  text-align: right;
-  margin-right: 6px;
-  font-weight: bold;
-}
-.meta input[type="text"],
-.meta input[type="date"] {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-.meta input[readonly] { background-color: #F0F0F0; }
-.meta select {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-.radios label {
-  display: inline-block;
-  width: auto;
-  text-align: left;
-  margin-right: 14px;
-  font-weight: normal;
-}
-.status-info { margin-left: 12px; }
-.status-info .pass { color: #008000; }
-.status-info .fail { color: #C00; }
-.status-info .pending { color: #0000FF; }
-.tag-box { display: inline-block; }
+/* 编辑器与标签选择器的少量定制样式（Bulma 未覆盖部分） */
+#toolbar-container { border: 1px solid #ccc; border-bottom: 0; border-radius: 4px 4px 0 0; }
+#editor-container { border: 1px solid #ccc; min-height: 420px; border-radius: 0 0 4px 4px; background: #fff; }
 .tag-sel { display: block; }
 .tag-chip, .tag-opt {
   display: inline-block;
-  height: 22px;
-  line-height: 20px;
+  height: 24px;
+  line-height: 22px;
   padding: 0 8px;
   margin: 2px 4px 2px 0;
   border: 1px solid rgba(0, 0, 0, .25);
-  border-radius: 3px;
-  font-size: 9pt;
+  border-radius: 4px;
+  font-size: .8rem;
   box-sizing: border-box;
   vertical-align: middle;
   white-space: nowrap;
 }
-.tag-chip .tag-x {
-  margin-left: 5px;
-  color: #C00;
-  text-decoration: none;
-  font-weight: bold;
-}
+.tag-chip .tag-x { margin-left: 5px; color: #C00; text-decoration: none; font-weight: bold; }
 .tag-opt { cursor: pointer; }
-.tag-opt:hover { outline: 2px solid #3366CC; }
-.tag-search {
-  display: inline-block;
-  width: 200px;
-  padding: 2px 6px;
-  border: 1px solid #A0A0A0;
-  font-size: 9pt;
-  vertical-align: middle;
-}
-.tag-toggle {
-  padding: 2px 8px;
-  font-size: 9pt;
-  vertical-align: middle;
-}
+.tag-opt:hover { outline: 2px solid #485fc7; }
 .tag-list { display: inline-block; }
-.tag-hint { color: #888; font-size: 9pt; }
-.actions { margin: 0 0 10px; }
-.actions button,
-.actions input[type="button"] { padding: 3px 16px; margin-right: 8px; }
-.editor-area { margin-bottom: 12px; }
-#toolbar-container { border: 1px solid #ccc; border-bottom: 0; }
-#editor-container {
-  border: 1px solid #ccc;
-  min-height: 420px;
-}
 </style>
 </head>
-<body>
+<body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
-<main>
-<form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="return doSubmit();">
-  <div class="meta">
-    <div class="row">
-      <label for="DocTitle">标题：</label>
-      <input type="text" id="DocTitle" name="DocTitle" size="40" value="<%=Server.HTMLEncode(docTitle)%>">
-    </div>
-    <div class="row">
-      <label>稿件类型：</label>
-      <span class="radios">
-        <label><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台（电视）稿件</label>
-        <label><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒稿件</label>
-      </span>
-    </div>
-    <div class="row">
-      <label for="gjdata">播出时间：</label>
-      <input type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>">
-    </div>
-    <div class="row">
-      <label for="ReporterName">记者：</label>
-      <input type="hidden" name="Reporter" value="<%=docReporter%>">
-      <input type="text" id="ReporterName" name="ReporterName" size="20" readonly value="<%=Server.HTMLEncode(docReporterName)%>">
-    </div>
-    <div class="row">
-      <label for="status">审稿状态：</label>
+<section class="section pt-3">
+  <div class="container is-fluid">
+    <h1 class="title is-4">编辑稿件</h1>
+    <form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="return doSubmit();">
+      <div class="box">
+        <div class="field is-horizontal">
+          <div class="field-label is-normal"><label class="label" for="DocTitle">标题</label></div>
+          <div class="field-body"><div class="field"><div class="control">
+            <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100" value="<%=Server.HTMLEncode(docTitle)%>">
+          </div></div></div>
+        </div>
+        <div class="field is-horizontal">
+          <div class="field-label is-normal"><label class="label">稿件类型</label></div>
+          <div class="field-body"><div class="field"><div class="control">
+            <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台（电视）稿件</label>
+            <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒稿件</label>
+          </div></div></div>
+        </div>
+        <div class="field is-horizontal">
+          <div class="field-label is-normal"><label class="label" for="gjdata">播出时间</label></div>
+          <div class="field-body"><div class="field"><div class="control">
+            <input class="input" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>" style="width:auto;">
+          </div></div></div>
+        </div>
+        <div class="field is-horizontal">
+          <div class="field-label is-normal"><label class="label" for="ReporterName">记者</label></div>
+          <div class="field-body"><div class="field"><div class="control">
+            <input type="hidden" name="Reporter" value="<%=docReporter%>">
+            <input class="input" type="text" id="ReporterName" name="ReporterName" readonly value="<%=Server.HTMLEncode(docReporterName)%>" style="width:auto;max-width:16em;">
+          </div></div></div>
+        </div>
+        <div class="field is-horizontal">
+          <div class="field-label is-normal"><label class="label" for="status">审稿状态</label></div>
+          <div class="field-body"><div class="field"><div class="control is-flex is-align-items-center">
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
-      <select id="status" name="status">
-        <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
-        <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
-        <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
-      </select>
+            <div class="select is-small"><select id="status" name="status">
+              <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
+              <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
+              <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
+            </select></div>
 <%End If%>
-      <span class="status-info">当前：<span class="<%If docStatus = 1 Then%>pass<%ElseIf docStatus = 2 Then%>fail<%Else%>pending<%End If%>"><%=docStatusText%></span><%If docModderName <> "" Then%>　审稿人：<%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%><%End If%></span>
-    </div>
-    <div class="row">
-      <label>标　　签：</label>
-      <span class="tag-box">
-        <span id="tagSelBox" class="tag-sel"></span>
-        <input type="text" id="tagSearch" class="tag-search" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
-        <input type="button" id="tagToggle" class="tag-toggle" value="展开全部" style="display:none;" onclick="toggleTagList();">
-        <span id="tagList" class="tag-list"></span>
+            <span class="ml-3">当前：<span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span><%If docModderName <> "" Then%>　审稿人：<%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%><%End If%></span>
+          </div></div></div>
+        </div>
+        <div class="field is-horizontal">
+          <div class="field-label is-normal"><label class="label">标签</label></div>
+          <div class="field-body"><div class="field"><div class="control">
+            <span id="tagSelBox" class="tag-sel"></span>
+            <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+            <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
+            <span id="tagList"></span>
 <%
 ' 全站标签数据与当前稿件已选标签输出为 JS 数组，由前端渲染搜索+点选控件
 ' （隐藏域 tagid 由脚本维护，保存时随表单提交，后端同步逻辑不变）
@@ -358,36 +292,38 @@ Loop
 rsAllTags.Close
 Set rsAllTags = Nothing
 %>
-        <input type="hidden" id="tagData" value="<%=Server.HTMLEncode(tagJs)%>">
-        <input type="hidden" id="tagSelData" value="<%=tagSelJs%>">
+            <input type="hidden" id="tagData" value="<%=Server.HTMLEncode(tagJs)%>">
+            <input type="hidden" id="tagSelData" value="<%=tagSelJs%>">
 <%If Not hasTags Then%>
-        <span class="tag-hint">暂无可选标签，可由编辑在「标签管理」中创建</span>
+            <span class="has-text-grey is-size-7">暂无可选标签，可由编辑在「标签管理」中创建</span>
 <%End If%>
-      </span>
-    </div>
-    <input type="hidden" id="docTypeVal" value="<%=docType%>">
-    <input type="hidden" id="docSubmitTime" value="<%=Server.HTMLEncode(docSubmit)%>">
-    <input type="hidden" id="modderNameVal" value="<%=Server.HTMLEncode(docModderName)%>">
-    <input type="hidden" id="modTimeVal" value="<%=Server.HTMLEncode(docModtime)%>">
-  </div>
+          </div></div></div>
+        </div>
+        <input type="hidden" id="docTypeVal" value="<%=docType%>">
+        <input type="hidden" id="docSubmitTime" value="<%=Server.HTMLEncode(docSubmit)%>">
+        <input type="hidden" id="modderNameVal" value="<%=Server.HTMLEncode(docModderName)%>">
+        <input type="hidden" id="modTimeVal" value="<%=Server.HTMLEncode(docModtime)%>">
+      </div>
 
-  <div class="actions">
-    <button type="submit">保存到服务器</button>
-    <button type="button" onclick="printDoc();">打 印</button>
-    <input type="button" value="返 回" onclick="returnToList();">
-  </div>
+      <div class="field is-grouped">
+        <div class="control"><button class="button is-primary" type="submit">保存到服务器</button></div>
+        <div class="control"><button class="button" type="button" onclick="printDoc();">打 印</button></div>
+        <div class="control"><button class="button is-light" type="button" onclick="returnToList();">返 回</button></div>
+      </div>
 
-  <div class="editor-area">
-    <div id="toolbar-container"></div>
-    <div id="editor-container"></div>
-    <!-- 编辑前的既有正文（经 HTMLEncode 安全嵌入），供编辑器初始化 -->
-    <textarea id="InitialContent" style="display:none;"><%=Server.HTMLEncode(docContent)%></textarea>
-    <!-- 编辑器 HTML 正文，提交前由编辑器同步至此隐藏域 -->
-    <textarea name="EditorContent" id="EditorContent" style="display:none;"></textarea>
+      <div class="editor-area mb-4">
+        <div id="toolbar-container"></div>
+        <div id="editor-container"></div>
+        <!-- 编辑前的既有正文（经 HTMLEncode 安全嵌入），供编辑器初始化 -->
+        <textarea id="InitialContent" style="display:none;"><%=Server.HTMLEncode(docContent)%></textarea>
+        <!-- 编辑器 HTML 正文，提交前由编辑器同步至此隐藏域 -->
+        <textarea name="EditorContent" id="EditorContent" style="display:none;"></textarea>
+      </div>
+    </form>
   </div>
-</form>
-</main>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/index.js"></script>
 <script>
 var editor = null;
@@ -639,7 +575,7 @@ function printDoc() {
   doc.close();
 }
 
-// 返回稿件列表（弹窗模式先关闭本窗口；框架内/独立窗口均直接回列表）
+// 返回稿件列表（弹窗模式先关闭本窗口；其余直接回列表）
 function returnToList() {
   if (window.opener && !window.opener.closed) {
     window.close();

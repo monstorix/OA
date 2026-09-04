@@ -5,7 +5,7 @@
 ' 权限模型：记者(jz)-编辑(bj)-管理员(admin) 三级
 ' 列表仅保留 ID、用户名、身份与操作（编辑/删除），部门、手机等信息已按需求移除
 If Session("jb") <> "admin" Then
-    Response.Redirect "index.asp"
+    Response.Redirect "login.asp"
     Response.End
 End If
 
@@ -68,65 +68,98 @@ rs.Open strSql, conn, 1, 1
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 用户列表</title>
-<style>
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-  color: #000;
-}
-.page-head {
-  padding: 8px 16px;
-  background-color: #E5ECF9;
-  font-weight: bold;
-  font-size: 11pt;
-}
-.page-head a { color: #3366CC; text-decoration: none; }
-main { padding: 12px 16px; }
-.search-form {
-  margin: 0 0 12px;
-  padding: 8px 14px;
-  border: 1px solid #3366CC;
-}
-.search-form input[type="text"] {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-.search-form button { padding: 2px 16px; }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 9pt;
-  line-height: 150%;
-}
-th, td {
-  border: 1px solid #DADADA;
-  padding: 4px 8px;
-  text-align: center;
-  vertical-align: middle;
-}
-th { background-color: #EBEBEB; }
-tbody tr:nth-child(even) { background-color: #F7F7F7; }
-a { color: #3366FF; text-decoration: none; }
-a:hover { color: #FF0080; text-decoration: underline; }
-.del { color: #C00; }
-.pager {
-  margin-top: 12px;
-  text-align: right;
-  font-size: 9pt;
-}
-.pager a { margin: 0 3px; }
-.pager strong { color: #008000; }
-.pager .dim { color: #999; }
-.pager .pgnum {
-  width: 3em;
-  text-align: center;
-  border: 1px solid #A0A0A0;
-  padding: 1px 2px;
-}
-.pager button { padding: 1px 8px; }
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<style>.pgnum-w { width: 4em; }</style>
+</head>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-fluid">
+    <h1 class="title is-4">用户列表</h1>
+
+    <form class="box" action="userlist.asp" method="get">
+      <div class="field is-grouped">
+        <div class="control">
+          <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按用户名模糊查询" style="width:220px;">
+        </div>
+        <div class="control"><button class="button is-link is-small" type="submit">搜索</button></div>
+        <%If kw <> "" Then%><div class="control"><a class="button is-small is-light" href="userlist.asp">清除条件</a></div><%End If%>
+        <div class="control"><a class="button is-small is-link" href="insert_user.asp">增加用户</a></div>
+      </div>
+    </form>
+
+    <div class="table-container">
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+    <thead>
+    <tr>
+      <th>ID</th>
+      <th>用户名</th>
+      <th>身份</th>
+      <th>操作</th>
+    </tr>
+    </thead>
+    <tbody>
+    <%
+    If rs.EOF And rs.BOF Then
+    %>
+    <tr><td colspan="4" class="has-text-grey">没有符合条件的用户！</td></tr>
+    <%
+    Else
+        i = 0
+        Do While i < PAGE_SIZE And Not rs.EOF
+            Dim roleCls
+            roleCls = "tag is-info is-light"
+            If rs("用户类别") & "" = "管理员" Then roleCls = "tag is-danger is-light"
+            If rs("用户类别") & "" = "编辑" Then roleCls = "tag is-success is-light"
+    %>
+    <tr>
+      <td><%=rs("id")%></td>
+      <td><%=Server.HTMLEncode(rs("用户名") & "")%></td>
+      <td><span class="<%=roleCls%>"><%=Server.HTMLEncode(rs("用户类别") & "")%></span></td>
+      <td>
+        <a class="button is-small is-link is-light" href="edit_user.asp?id=<%=rs("id")%>">编辑</a>
+        <a class="button is-small is-danger is-light" href="dele_user_doing.asp?del_id=<%=rs("id")%>" onclick="return confirm('确定删除用户 <%=Server.HTMLEncode(rs("用户名") & "")%> 吗？');">删除</a>
+      </td>
+    </tr>
+    <%
+            i = i + 1
+            rs.MoveNext
+        Loop
+    End If
+    %>
+    </tbody>
+    </table>
+    </div>
+
+    <nav class="level is-mobile">
+      <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 <%=totalRecords%> 个用户</span></div></div>
+      <div class="level-right"><div class="buttons">
+    <%
+    If pageNo > 1 Then
+        Response.Write "<a class=""button is-small"" href=""" & pagerBase & "1"">首页</a><a class=""button is-small"" href=""" & pagerBase & (pageNo - 1) & """>上一页</a>"
+    Else
+        Response.Write "<span class=""button is-small"" disabled>首页</span><span class=""button is-small"" disabled>上一页</span>"
+    End If
+    Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & pageNo & """ onkeydown=""if(event.keyCode===13){goPage('" & pagerBase & "');}"">"
+    Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
+    If pageNo < totalPages Then
+        Response.Write "<a class=""button is-small"" href=""" & pagerBase & (pageNo + 1) & """>下一页</a><a class=""button is-small"" href=""" & pagerBase & totalPages & """>末页</a>"
+    Else
+        Response.Write "<span class=""button is-small"" disabled>下一页</span><span class=""button is-small"" disabled>末页</span>"
+    End If
+    Response.Write "<button type=""button"" class=""button is-small is-link"" onclick=""goPage('" & pagerBase & "')"">跳转</button>"
+    %>
+      </div></div></nav>
+    <%
+    rs.Close
+    Set rs = Nothing
+    conn.Close
+    Set conn = Nothing
+    %>
+  </div>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 <script>
 function goPage(base) {
   var input = document.getElementById('pgnum');
@@ -138,89 +171,5 @@ function goPage(base) {
   location.href = base + v;
 }
 </script>
-</head>
-<body>
-<!--#include file="nav.asp"-->
-<header class="page-head">用户列表 | <a href="insert_user.asp" target="mainFrame">增加用户</a></header>
-<main>
-<form class="search-form" action="userlist.asp" method="get">
-  <label for="kw">用户名：</label>
-  <input type="text" id="kw" name="kw" size="20" value="<%=Server.HTMLEncode(kw)%>" placeholder="支持模糊查询">
-  <button type="submit">搜索</button>
-  <%If kw <> "" Then%><a href="userlist.asp">清除条件</a><%End If%>
-</form>
-<%
-If rs.EOF And rs.BOF Then
-%>
-<p>没有符合条件的用户！</p>
-<%
-Else
-%>
-<table>
-<thead>
-<tr>
-  <th>ID</th>
-  <th>用户名</th>
-  <th>身份</th>
-  <th>操作</th>
-</tr>
-</thead>
-<tbody>
-<%
-    i = 0
-    Do While i < PAGE_SIZE And Not rs.EOF
-%>
-<tr>
-  <td><%=rs("id")%></td>
-  <td><%=Server.HTMLEncode(rs("用户名") & "")%></td>
-  <td><%=Server.HTMLEncode(rs("用户类别") & "")%></td>
-  <td>
-    <a href="edit_user.asp?id=<%=rs("id")%>">编辑</a> |
-    <a class="del" href="dele_user_doing.asp?del_id=<%=rs("id")%>" onclick="return confirm('确定删除用户 <%=Server.HTMLEncode(rs("用户名") & "")%> 吗？');">删除</a>
-  </td>
-</tr>
-<%
-        i = i + 1
-        rs.MoveNext
-    Loop
-%>
-</tbody>
-</table>
-<p class="pager">
-  合计 <strong><%=totalRecords%></strong> 个用户
-<%
-If pageNo > 1 Then
-%>
-  | <a href="<%=pagerBase%>1">首页</a> <a href="<%=pagerBase%><%=pageNo - 1%>">上一页</a>
-<%
-Else
-%>
-  | <span class="dim">首页 上一页</span>
-<%
-End If
-%>
-  | 第 <input type="text" id="pgnum" class="pgnum" data-max="<%=totalPages%>" value="<%=pageNo%>" onkeydown="if(event.keyCode===13){goPage('<%=pagerBase%>');}"> / <strong><%=totalPages%></strong> 页
-<%
-If pageNo < totalPages Then
-%>
-  | <a href="<%=pagerBase%><%=pageNo + 1%>">下一页</a> <a href="<%=pagerBase%><%=totalPages%>">末页</a>
-<%
-Else
-%>
-  | <span class="dim">下一页 末页</span>
-<%
-End If
-%>
-  | <button type="button" onclick="goPage('<%=pagerBase%>')">跳转</button>
-</p>
-<%
-End If
-rs.Close
-Set rs = Nothing
-conn.Close
-Set conn = Nothing
-%>
-</main>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
 </body>
 </html>

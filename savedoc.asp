@@ -141,27 +141,23 @@ If errDesc <> "" Then
 <head>
 <meta charset="utf-8">
 <title>保存失败</title>
-<style>
-body {
-  margin: 0;
-  padding-top: 40px;
-  text-align: center;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-}
-.detail { font-size: 9pt; color: #666; }
-button { padding: 3px 16px; margin: 0 4px; }
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 </head>
-<body>
+<body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
-<p style="color:#C00;">保存失败：稿件写入数据库时发生错误，内容尚未保存。</p>
-<p class="detail"><%=Server.HTMLEncode(errDesc)%></p>
-<p>
-  <button onclick="window.history.back();">返回编辑（保留已填内容）</button>
-  <button onclick="window.location.replace('gjgl.asp');">返回列表</button>
-</p>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+<section class="section pt-3">
+  <div class="container is-max-desktop">
+    <div class="message is-danger">
+      <div class="message-header">保存失败</div>
+      <div class="message-body">稿件写入数据库时发生错误，内容尚未保存。<br><span class="is-size-7 has-text-grey"><%=Server.HTMLEncode(errDesc)%></span></div>
+    </div>
+    <div class="buttons">
+      <button class="button" onclick="window.history.back();">返回编辑（保留已填内容）</button>
+      <a class="button is-light" href="gjgl.asp">返回列表</a>
+    </div>
+  </div>
+</section>
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 </body>
 </html>
 <%
@@ -173,18 +169,19 @@ End If
 <head>
 <meta charset="utf-8">
 <title>保存成功</title>
-<style>
-body {
-  margin: 0;
-  padding-top: 40px;
-  text-align: center;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-}
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 </head>
-<body>
-<p>保存成功！</p>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-max-desktop">
+    <div class="message is-success">
+      <div class="message-header">保存成功</div>
+      <div class="message-body">稿件已写入数据库，正在返回稿件列表……</div>
+    </div>
+  </div>
+</section>
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 <script>
 // 返回稿件列表：弹窗模式先刷新列表窗口并关闭本窗口，其余直接回列表
 function goBackAfterSave() {
@@ -198,6 +195,5 @@ function goBackAfterSave() {
 }
 goBackAfterSave();
 </script>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
 </body>
 </html>

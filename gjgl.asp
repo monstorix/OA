@@ -5,15 +5,12 @@
 ' 注意：sy.asp 已声明 rssy/qx/sql/i/rs，config.asp 已声明 appPath/tmpPath/n，
 ' 本页（Option Explicit 生效）不得重复声明这些变量
 If Session("jb") = "" Then
-    Response.Write "您没有登陆系统，请登陆后使用！"
+    Response.Redirect "login.asp"
     Response.End
 End If
 %>
 <%
-' 权限模型已简化为 记者(jz)-编辑(bj)-管理员(admin) 三级，
-' 制片人/副总审批流程随角色取消，相关处理逻辑已移除
-%>
-<%
+' 权限模型：记者(jz)-编辑(bj)-管理员(admin) 三级
 ' ---------------- 分页与查询参数 ----------------
 Dim iLoop, strSql, rsCount
 Dim iPageNum, iRowsPerPage
@@ -69,185 +66,117 @@ rs.Open strSql, conn, 1, 1
 <head>
 <meta charset="utf-8">
 <title>稿件库</title>
-<style>
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-  color: #000;
-}
-main { padding: 12px 16px; }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 9pt;
-  line-height: 150%;
-}
-th, td {
-  border: 1px solid #E5ECF9;
-  padding: 4px 6px;
-  text-align: center;
-  vertical-align: middle;
-}
-th { background-color: #E5ECF9; }
-tbody tr:nth-child(even) { background-color: #F0F0F0; }
-a { color: #3366CC; text-decoration: none; }
-a:hover { color: #FF0080; text-decoration: underline; }
-.pass { color: #008000; }
-.fail { color: #C00; }
-.pending { color: #0000FF; }
-.del { color: #C00; }
-.tag {
-  display: inline-block;
-  padding: 1px 8px;
-  border: 1px solid rgba(0, 0, 0, .25);
-  border-radius: 3px;
-  font-size: 8pt;
-  margin: 1px;
-}
-.pager {
-  margin-top: 10px;
-  text-align: right;
-  font-size: 9pt;
-}
-.pager a {
-  margin: 0 3px;
-  text-decoration: none;
-}
-.pager a:hover {
-  color: #FF0080;
-  text-decoration: underline;
-}
-.pager strong { color: #008000; }
-.pager .dim { color: #999; }
-.pager .pgnum {
-  width: 3em;
-  text-align: center;
-  border: 1px solid #A0A0A0;
-  padding: 1px 2px;
-}
-.pager button { padding: 1px 8px; }
-.page-foot {
-  padding: 10px;
-  text-align: center;
-  font-size: 9pt;
-}
-</style>
-<script>
-function goPage(base) {
-  var input = document.getElementById('pgnum');
-  var v = parseInt(input.value, 10);
-  var max = parseInt(input.getAttribute('data-max'), 10);
-  if (isNaN(v) || v < 1) { v = 1; }
-  if (isNaN(max) || max < 1) { max = 1; }
-  if (v > max) { v = max; }
-  location.href = base + v;
-}
-</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<style>.pgnum-w { width: 4em; }</style>
 </head>
-<body>
+<body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
-<main>
-<table>
-<thead>
-<tr>
-  <th>记录号</th>
-  <th>稿件标题</th>
-  <th>类型</th>
-  <th>标签</th>
-  <th>记者</th>
-  <th>播出时间</th>
-  <th>提交时间</th>
-  <th>审稿状态</th>
-  <th>操作</th>
-</tr>
-</thead>
-<tbody>
-<%
-iLoop = 1
-Do While (Not rs.EOF) And (iLoop <= iRowsPerPage)
-    ' 按列名读取（后续删除 DocID/lanmu 等停用列时不受列序影响）
-    rowId      = rs("id")
-    docTitle   = rs("DocTitle") & ""
-    docSubmit  = rs("Docdata") & ""
-    docPlay    = rs("gjdata") & ""
-    docReporter = rs("reporterName") & ""
-    If docReporter = "" Then docReporter = "未知记者"
-    ' 审稿状态：0=未审 1=通过 2=不通过（历史行 NULL 视为未审）
-    docStatus = rs("statusNum") & ""
-    If docStatus = "" Then
-        docStatus = 0
-    Else
-        docStatus = CLng(docStatus)
-    End If
-    ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
-    docType = rs("typeNum") & ""
-    If docType = "" Then
-        docType = 0
-    Else
-        docType = CLng(docType)
-    End If
-    If docType <> 0 And docType <> 1 Then docType = 0
-%>
-<tr>
-  <td><%=rowId%></td>
-  <td><%=CutText(docTitle, 20)%></td>
-  <td><%If docType = 1 Then%><span class="tag" style="background:#FDEBD0;">新媒</span><%Else%><span class="tag" style="background:#E5ECF9;">全平台</span><%End If%></td>
-  <td><%
-      ' 标签：每行单独小查询取回（不在主查询 JOIN，避免一稿多标签把
-      ' 分页行数撑爆/翻页错位）；color 已在写入端白名单校验
-      docTags = ""
-      Set rsT = conn.Execute("SELECT t.name, t.color FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & CLng(rowId) & " ORDER BY t.id")
-      Do While Not rsT.EOF
-          docTags = docTags & "<span class=""tag"" style=""background:" & TagColor(rsT("color")) & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
-          rsT.MoveNext
-      Loop
-      rsT.Close
-      Set rsT = Nothing
-      Response.Write docTags
-  %></td>
-  <td><%=CutText(docReporter, 20)%></td>
-  <td><%=CutText(docPlay, 20)%></td>
-  <td><%=CutText(docSubmit, 20)%></td>
-  <td><%
-      ' 编辑/管理员：未审稿件显示 通过/不通过 快捷按钮，点击后该列变为状态显示
-      If docStatus = 1 Then
-          Response.Write "<span class=""pass"">已通过</span>"
-      ElseIf docStatus = 2 Then
-          Response.Write "<span class=""fail"">未通过</span>"
-      ElseIf Session("jb") = "admin" Or Session("jb") = "bj" Then
-  %>
-      <a href="moddoc.asp?id=<%=rowId%>&amp;st=1">通过</a><br>
-      <a href="moddoc.asp?id=<%=rowId%>&amp;st=2">不通过</a>
-  <%
-      Else
-          Response.Write "<span class=""pending"">未审</span>"
-      End If
-  %></td>
-  <td>
-    <a href="DocEdit.asp?id=<%=rowId%>" target="_blank">编辑</a>
-<%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
-    | <a class="del" href="deldoc.asp?id=<%=rowId%>" onclick="return confirm('确定删除该稿件吗？');">删除</a>
-<%End If%>
-  </td>
-</tr>
-<%
-    iLoop = iLoop + 1
-    rs.MoveNext
-Loop
-%>
-</tbody>
-</table>
-<%
-ShowNavBar()
-rs.Close
-Set rs = Nothing
-conn.Close
-Set conn = Nothing
-%>
-</main>
+<section class="section pt-3">
+  <div class="container is-fluid">
+    <h1 class="title is-4">稿件库</h1>
+    <div class="table-container">
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+    <thead>
+    <tr>
+      <th>记录号</th>
+      <th>稿件标题</th>
+      <th>类型</th>
+      <th>标签</th>
+      <th>记者</th>
+      <th>播出时间</th>
+      <th>提交时间</th>
+      <th>审稿状态</th>
+      <th>操作</th>
+    </tr>
+    </thead>
+    <tbody>
+    <%
+    iLoop = 1
+    Do While (Not rs.EOF) And (iLoop <= iRowsPerPage)
+        ' 按列名读取（后续删除 DocID/lanmu 等停用列时不受列序影响）
+        rowId      = rs("id")
+        docTitle   = rs("DocTitle") & ""
+        docSubmit  = rs("Docdata") & ""
+        docPlay    = rs("gjdata") & ""
+        docReporter = rs("reporterName") & ""
+        If docReporter = "" Then docReporter = "未知记者"
+        ' 审稿状态：0=未审 1=通过 2=不通过（历史行 NULL 视为未审）
+        docStatus = rs("statusNum") & ""
+        If docStatus = "" Then
+            docStatus = 0
+        Else
+            docStatus = CLng(docStatus)
+        End If
+        ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
+        docType = rs("typeNum") & ""
+        If docType = "" Then
+            docType = 0
+        Else
+            docType = CLng(docType)
+        End If
+        If docType <> 0 And docType <> 1 Then docType = 0
+    %>
+    <tr>
+      <td><%=rowId%></td>
+      <td><%=CutText(docTitle, 20)%></td>
+      <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
+      <td><%
+          ' 标签：每行单独小查询取回（不在主查询 JOIN，避免一稿多标签把
+          ' 分页行数撑爆/翻页错位）；color 已在写入端白名单校验
+          docTags = ""
+          Set rsT = conn.Execute("SELECT t.name, t.color FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & CLng(rowId) & " ORDER BY t.id")
+          Do While Not rsT.EOF
+              docTags = docTags & "<span class=""tag"" style=""background:" & TagColor(rsT("color")) & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+              rsT.MoveNext
+          Loop
+          rsT.Close
+          Set rsT = Nothing
+          Response.Write docTags
+      %></td>
+      <td><%=CutText(docReporter, 20)%></td>
+      <td><%=CutText(docPlay, 20)%></td>
+      <td><%=CutText(docSubmit, 20)%></td>
+      <td><%
+          ' 编辑/管理员：未审稿件显示 通过/不通过 快捷按钮，点击后该列变为状态显示
+          If docStatus = 1 Then
+              Response.Write "<span class=""tag is-success"">已通过</span>"
+          ElseIf docStatus = 2 Then
+              Response.Write "<span class=""tag is-danger"">未通过</span>"
+          ElseIf Session("jb") = "admin" Or Session("jb") = "bj" Then
+      %>
+          <a class="button is-small is-success" href="moddoc.asp?id=<%=rowId%>&amp;st=1">通过</a>
+          <a class="button is-small is-danger" href="moddoc.asp?id=<%=rowId%>&amp;st=2">不通过</a>
+      <%
+          Else
+              Response.Write "<span class=""tag is-warning is-light"">未审</span>"
+          End If
+      %></td>
+      <td>
+        <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank">编辑</a>
+        <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
+        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" onclick="return confirm('确定删除该稿件吗？');">删除</a>
+        <%End If%>
+      </td>
+    </tr>
+    <%
+        iLoop = iLoop + 1
+        rs.MoveNext
+    Loop
+    %>
+    </tbody>
+    </table>
+    </div>
+    <%
+    ShowNavBar()
+    rs.Close
+    Set rs = Nothing
+    conn.Close
+    Set conn = Nothing
+    %>
+  </div>
+</section>
 
-<footer class="page-foot">2026 融媒体中心</footer>
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script>
@@ -274,9 +203,7 @@ function pollNewDocs() {
     if (xhr.readyState !== 4 || xhr.status !== 200) { return; }
     var d;
     try { d = JSON.parse(xhr.responseText); } catch (e) { return; }
-    if (!d || d.maxId > lastDocId) {
-      if (d && d.maxId > lastDocId) { lastDocId = d.maxId; }
-    }
+    if (d && d.maxId > lastDocId) { lastDocId = d.maxId; }
     if (d && d.cnt > 0) {
       newDocCount += d.cnt;
       document.title = '(' + newDocCount + ') 稿件库';
@@ -333,23 +260,25 @@ Function TagColor(ByVal c)
     End If
 End Function
 
-' 分页导航（紧凑型：首页/上一页/页码跳转/下一页/末页）
+' 分页导航（Bulma level + buttons：首页/上一页/页码跳转/下一页/末页）
 Sub ShowNavBar()
     Dim base
     base = "gjgl.asp?iPageNum="
-    Response.Write "<div class=""pager"">"
+    Response.Write "<nav class=""level is-mobile""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
+    Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then
-        Response.Write "<a href=""" & base & "1"" class=""pgbtn"">首页</a> <a href=""" & base & (iPageNum - 1) & """ class=""pgbtn"">上一页</a>"
+        Response.Write "<a class=""button is-small"" href=""" & base & "1"">首页</a><a class=""button is-small"" href=""" & base & (iPageNum - 1) & """>上一页</a>"
     Else
-        Response.Write "<span class=""dim"">首页 上一页</span>"
+        Response.Write "<span class=""button is-small"" disabled>首页</span><span class=""button is-small"" disabled>上一页</span>"
     End If
-    Response.Write " | 第 <input type=""text"" id=""pgnum"" class=""pgnum"" data-max=""" & totalPages & """ value=""" & iPageNum & """ onkeydown=""if(event.keyCode===13){goPage('" & base & "');}""> / <strong>" & totalPages & "</strong> 页 | "
+    Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & iPageNum & """ onkeydown=""if(event.keyCode===13){goPage('" & base & "');}"">"
+    Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
     If iPageNum < totalPages Then
-        Response.Write "<a href=""" & base & (iPageNum + 1) & """ class=""pgbtn"">下一页</a> <a href=""" & base & totalPages & """ class=""pgbtn"">末页</a>"
+        Response.Write "<a class=""button is-small"" href=""" & base & (iPageNum + 1) & """>下一页</a><a class=""button is-small"" href=""" & base & totalPages & """>末页</a>"
     Else
-        Response.Write "<span class=""dim"">下一页 末页</span>"
+        Response.Write "<span class=""button is-small"" disabled>下一页</span><span class=""button is-small"" disabled>末页</span>"
     End If
-    Response.Write " | <button type=""button"" onclick=""goPage('" & base & "')"">跳转</button> （合计 " & totalRecords & " 条）"
-    Response.Write "</div>"
+    Response.Write "<button type=""button"" class=""button is-small is-link"" onclick=""goPage('" & base & "')"">跳转</button>"
+    Response.Write "</div></div></nav>"
 End Sub
 %>

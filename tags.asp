@@ -6,7 +6,7 @@
 ' tags(id, name, color) —— doc_tags(doc_id, tags_id) 以外键关联
 ' 页面结构与样式与用户列表（userlist.asp）统一：顶部检索 + 表格 + 分页
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    Response.Redirect "index.asp"
+    Response.Redirect "login.asp"
     Response.End
 End If
 
@@ -181,82 +181,133 @@ If pageNo > totalPages Then pageNo = totalPages
 <head>
 <meta charset="utf-8">
 <title>标签管理</title>
-<style>
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-  color: #000;
-}
-.page-head {
-  padding: 8px 16px;
-  background-color: #E5ECF9;
-  font-weight: bold;
-  font-size: 11pt;
-}
-.page-head a { color: #3366CC; text-decoration: none; }
-main { padding: 12px 16px; }
-.search-form {
-  margin: 0 0 12px;
-  padding: 8px 14px;
-  border: 1px solid #3366CC;
-}
-.search-form input[type="text"] {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-.search-form button { padding: 2px 16px; }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 9pt;
-  line-height: 150%;
-}
-th, td {
-  border: 1px solid #DADADA;
-  padding: 4px 8px;
-  text-align: center;
-  vertical-align: middle;
-}
-th { background-color: #EBEBEB; }
-tbody tr:nth-child(even) { background-color: #F7F7F7; }
-a { color: #3366FF; text-decoration: none; }
-a:hover { color: #FF0080; text-decoration: underline; }
-.del { color: #C00; }
-input[type="text"] {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-select { padding: 2px 4px; border: 1px solid #A0A0A0; font-size: 10.5pt; }
-button { padding: 2px 12px; }
-.tag {
-  display: inline-block;
-  padding: 1px 8px;
-  border: 1px solid rgba(0, 0, 0, .25);
-  border-radius: 3px;
-  font-size: 9pt;
-}
-.dim { color: #999; }
-.pager {
-  margin-top: 12px;
-  text-align: right;
-  font-size: 9pt;
-}
-.pager a { margin: 0 3px; }
-.pager strong { color: #008000; }
-.pager .pgnum {
-  width: 3em;
-  text-align: center;
-  border: 1px solid #A0A0A0;
-  padding: 1px 2px;
-}
-.pager button { padding: 1px 8px; }
-.add-row { margin: 12px 0; }
-.add-row input[type="text"], .add-row select { margin-right: 4px; }
-.hint { color: #888; font-size: 9pt; }
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<style>.pgnum-w { width: 4em; } .prev-add { background: #E5ECF9; }</style>
+</head>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-fluid">
+    <h1 class="title is-4">标签管理</h1>
+
+    <form class="box" action="tags.asp" method="get">
+      <div class="field is-grouped">
+        <div class="control">
+          <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:220px;">
+        </div>
+        <div class="control"><button class="button is-link is-small" type="submit">搜索</button></div>
+        <%If kw <> "" Then%><div class="control"><a class="button is-small is-light" href="tags.asp">清除条件</a></div><%End If%>
+      </div>
+    </form>
+
+    <%If msg <> "" Then%>
+    <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
+    <%End If%>
+
+    <div class="table-container">
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+    <thead>
+    <tr>
+      <th>ID</th>
+      <th>预览</th>
+      <th>标签名称</th>
+      <th>背景色</th>
+      <th>使用稿件数</th>
+      <th>操作</th>
+    </tr>
+    </thead>
+    <tbody>
+    <%
+    ' LEFT JOIN 统计使用数；GROUP BY 保证一标签一行
+    strSql = "SELECT t.id, t.name, t.color, COUNT(d.id) AS cnt" & _
+             " FROM tags t LEFT JOIN doc_tags dt ON dt.tags_id = t.id" & _
+             " LEFT JOIN doc d ON d.id = dt.doc_id" & _
+             strWhere & _
+             " GROUP BY t.id, t.name, t.color ORDER BY t.id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
+    Set rs = conn.Execute(strSql)
+    If rs.EOF And rs.BOF Then
+    %>
+    <tr><td colspan="6" class="has-text-grey">没有符合条件的标签！</td></tr>
+    <%
+    Else
+        i = 0
+        Do While i < PAGE_SIZE And Not rs.EOF
+            cnt = CLng(rs("cnt") & "0")
+    %>
+    <form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>"></form>
+    <tr>
+      <td><%=rs("id")%></td>
+      <td><%Response.Write "<span class=""tag"" style=""background:" & TagColor(rs("color")) & """>" & Server.HTMLEncode(rs("name") & "") & "</span>"%></td>
+      <td><input form="fsave<%=rs("id")%>" class="input is-small" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>"></td>
+      <td><div class="select is-small"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
+    <%
+            For i2 = 0 To UBound(palette)
+                Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
+                If UCase(TagColor(rs("color"))) = UCase(palette(i2)) Then Response.Write " selected"
+                Response.Write ">" & Server.HTMLEncode(paletteName(i2)) & "</option>"
+            Next
+    %>
+      </select></div></td>
+      <td><%If cnt = 0 Then%><span class="has-text-grey">未使用</span><%Else%><%=cnt%> 篇<%End If%></td>
+      <td>
+        <button form="fsave<%=rs("id")%>" class="button is-small is-link is-light" type="submit">保存</button>
+        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onclick="return confirm('确定删除该标签吗？所有稿件与它的关联将一并移除。');">删除</a>
+      </td>
+    </tr>
+    <%
+            i = i + 1
+            rs.MoveNext
+        Loop
+    End If
+    rs.Close
+    Set rs = Nothing
+    %>
+    </tbody>
+    </table>
+    </div>
+
+    <nav class="level is-mobile">
+      <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 <%=totalRecords%> 个标签</span></div></div>
+      <div class="level-right"><div class="buttons">
+    <%
+    If pageNo > 1 Then
+        Response.Write "<a class=""button is-small"" href=""" & pagerBase & "1"">首页</a><a class=""button is-small"" href=""" & pagerBase & (pageNo - 1) & """>上一页</a>"
+    Else
+        Response.Write "<span class=""button is-small"" disabled>首页</span><span class=""button is-small"" disabled>上一页</span>"
+    End If
+    Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & pageNo & """ onkeydown=""if(event.keyCode===13){goPage('" & pagerBase & "');}"">"
+    Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
+    If pageNo < totalPages Then
+        Response.Write "<a class=""button is-small"" href=""" & pagerBase & (pageNo + 1) & """>下一页</a><a class=""button is-small"" href=""" & pagerBase & totalPages & """>末页</a>"
+    Else
+        Response.Write "<span class=""button is-small"" disabled>下一页</span><span class=""button is-small"" disabled>末页</span>"
+    End If
+    Response.Write "<button type=""button"" class=""button is-small is-link"" onclick=""goPage('" & pagerBase & "')"">跳转</button>"
+    %>
+      </div></div></nav>
+
+    <form class="box" method="post" action="tags.asp?act=add">
+      <div class="field is-grouped is-align-items-center">
+        <div class="control"><label class="label is-small mb-0" for="name">新增标签</label></div>
+        <div class="control"><input class="input is-small" type="text" id="name" name="name" maxlength="50" placeholder="标签名称"></div>
+        <div class="control"><span class="tag prev-add" id="prevAdd">预览</span></div>
+        <div class="control"><div class="select is-small"><select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
+    <%
+    For i2 = 0 To UBound(palette)
+        Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
+        If i2 = 0 Then Response.Write " selected"
+        Response.Write ">" & Server.HTMLEncode(paletteName(i2)) & "</option>"
+    Next
+    %>
+        </select></div></div>
+        <div class="control"><button class="button is-link is-small" type="submit">增加</button></div>
+      </div>
+      <p class="help">删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签。</p>
+    </form>
+  </div>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 <script>
 function goPage(base) {
   var input = document.getElementById('pgnum');
@@ -268,124 +319,5 @@ function goPage(base) {
   location.href = base + v;
 }
 </script>
-</head>
-<body>
-<!--#include file="nav.asp"-->
-<header class="page-head">标签管理</header>
-<main>
-<form class="search-form" action="tags.asp" method="get">
-  <label for="kw">标签名称：</label>
-  <input type="text" id="kw" name="kw" size="20" value="<%=Server.HTMLEncode(kw)%>" placeholder="支持模糊查询">
-  <button type="submit">搜索</button>
-  <%If kw <> "" Then%><a href="tags.asp">清除条件</a><%End If%>
-</form>
-<%If msg <> "" Then%>
-<p style="color:#C00;margin:0 0 10px;"><%=Server.HTMLEncode(msg)%></p>
-<%End If%>
-<table>
-<thead>
-<tr>
-  <th>ID</th>
-  <th>预览</th>
-  <th>标签名称</th>
-  <th>背景色</th>
-  <th>使用稿件数</th>
-  <th>操作</th>
-</tr>
-</thead>
-<tbody>
-<%
-' 统计使用数：额外 LEFT JOIN doc 后 COUNT(d.id)，
-' 只统计真实存在的稿件（排除指向已删稿件的孤儿关联），GROUP BY 保证一标签一行
-strSql = "SELECT t.id, t.name, t.color, COUNT(d.id) AS cnt" & _
-         " FROM tags t LEFT JOIN doc_tags dt ON dt.tags_id = t.id" & _
-         " LEFT JOIN doc d ON d.id = dt.doc_id" & _
-         strWhere & _
-         " GROUP BY t.id, t.name, t.color ORDER BY t.id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
-Set rs = conn.Execute(strSql)
-If rs.EOF And rs.BOF Then
-%>
-<tr><td colspan="6">没有符合条件的标签！</td></tr>
-<%
-Else
-    i = 0
-    Do While i < PAGE_SIZE And Not rs.EOF
-        cnt = CLng(rs("cnt"))
-%>
-<form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>"></form>
-<tr>
-  <td><%=rs("id")%></td>
-  <td><span class="tag" id="prev<%=rs("id")%>" style="background:<%=TagColor(rs("color"))%>;"><%=Server.HTMLEncode(rs("name") & "")%></span></td>
-  <td><input form="fsave<%=rs("id")%>" type="text" name="name" size="16" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>"></td>
-  <td><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
-<%
-        For i2 = 0 To UBound(palette)
-            Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
-            If UCase(TagColor(rs("color"))) = UCase(palette(i2)) Then Response.Write " selected"
-            Response.Write ">" & Server.HTMLEncode(paletteName(i2)) & "</option>"
-        Next
-%>
-  </select></td>
-  <td><%=cnt%> 篇</td>
-  <td>
-    <button form="fsave<%=rs("id")%>" type="submit">保存</button>
-    <a class="del" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onclick="return confirm('确定删除该标签吗？所有稿件与它的关联将一并移除。');">删除</a>
-  </td>
-</tr>
-<%
-        i = i + 1
-        rs.MoveNext
-    Loop
-End If
-rs.Close
-Set rs = Nothing
-%>
-</tbody>
-</table>
-<p class="pager">
-  合计 <strong><%=totalRecords%></strong> 个标签
-<%
-If pageNo > 1 Then
-%>
-  | <a href="<%=pagerBase%>1">首页</a> <a href="<%=pagerBase%><%=pageNo - 1%>">上一页</a>
-<%
-Else
-%>
-  | <span class="dim">首页 上一页</span>
-<%
-End If
-%>
-  | 第 <input type="text" id="pgnum" class="pgnum" data-max="<%=totalPages%>" value="<%=pageNo%>" onkeydown="if(event.keyCode===13){goPage('<%=pagerBase%>');}"> / <strong><%=totalPages%></strong> 页
-<%
-If pageNo < totalPages Then
-%>
-  | <a href="<%=pagerBase%><%=pageNo + 1%>">下一页</a> <a href="<%=pagerBase%><%=totalPages%>">末页</a>
-<%
-Else
-%>
-  | <span class="dim">下一页 末页</span>
-<%
-End If
-%>
-  | <button type="button" onclick="goPage('<%=pagerBase%>')">跳转</button>
-</p>
-<form class="add-row" method="post" action="tags.asp?act=add">
-  <label for="name">新增标签：</label>
-  <input type="text" id="name" name="name" size="16" maxlength="50">
-  <%Response.Write "<span class=""tag"" id=""prevAdd"" style=""background:" & palette(0) & """>预览</span>"%>
-  <select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
-<%
-For i2 = 0 To UBound(palette)
-    Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
-    If i2 = 0 Then Response.Write " selected"
-    Response.Write ">" & Server.HTMLEncode(paletteName(i2)) & "</option>"
-Next
-%>
-  </select>
-  <button type="submit">增加</button>
-  <span class="hint">（删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签）</span>
-</form>
-</main>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
 </body>
 </html>

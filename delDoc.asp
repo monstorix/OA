@@ -31,21 +31,20 @@ Set conn = Nothing
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>正在进入管理页面</title>
-<meta http-equiv="refresh" content="2; url=gjgl.asp">
-<style>
-body {
-  margin: 0;
-  padding-top: 40px;
-  text-align: center;
-  color: #000;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-}
-</style>
+<title>删除稿件</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 </head>
-<body>
-<p>删除成功！系统自动返回管理页面。</p>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-max-desktop">
+    <div class="message is-success">
+      <div class="message-header">删除成功</div>
+      <div class="message-body">稿件已删除，系统自动返回稿件列表。</div>
+    </div>
+  </div>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 </body>
 </html>

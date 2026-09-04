@@ -6,7 +6,7 @@
 ' 增加用户（仅管理员）
 ' 权限模型：记者-编辑-管理员 三级；部门/手机/序号等历史字段已按需求移除
 If Session("jb") <> "admin" Then
-    Response.Redirect "index.asp"
+    Response.Redirect "login.asp"
     Response.End
 End If
 
@@ -68,81 +68,46 @@ End If
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 增加用户</title>
-<style>
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-  color: #000;
-}
-.page-head {
-  padding: 8px 16px;
-  background-color: #E5ECF9;
-  font-weight: bold;
-  font-size: 11pt;
-}
-.page-head a { color: #3366CC; text-decoration: none; }
-main { padding: 12px 16px; }
-form.user-form {
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid #3366CC;
-  max-width: 480px;
-}
-.user-form .row { margin: 8px 0; }
-.user-form label {
-  display: inline-block;
-  width: 90px;
-  text-align: right;
-  margin-right: 6px;
-  font-weight: bold;
-}
-.user-form input[type="text"],
-.user-form input[type="password"],
-.user-form select {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-.user-form button { padding: 3px 16px; margin-left: 96px; }
-.msg { color: #C00; margin: 10px 0; }
-.hint { color: #888; font-size: 9pt; }
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 </head>
-<body>
+<body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
-<header class="page-head">增加用户</header>
-<main>
-<form class="user-form" action="insert_user.asp?doing=insert" method="post">
-  <div class="row">
-    <label for="user">用户名：</label>
-    <input type="text" id="user" name="user" size="24" value="<%=Server.HTMLEncode(user)%>">
+<section class="section pt-3">
+  <div class="container is-max-desktop">
+    <h1 class="title is-4">增加用户</h1>
+    <%If msg <> "" Then%>
+    <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
+    <%End If%>
+    <form method="post" action="insert_user.asp?doing=insert" class="box" style="max-width:480px;">
+      <div class="field">
+        <label class="label is-small" for="user">用户名</label>
+        <div class="control"><input class="input is-small" type="text" id="user" name="user" maxlength="20" value="<%=Server.HTMLEncode(user)%>"></div>
+      </div>
+      <div class="field">
+        <label class="label is-small" for="pass1">用户密码</label>
+        <div class="control"><input class="input is-small" type="password" id="pass1" name="pass1"></div>
+      </div>
+      <div class="field">
+        <label class="label is-small" for="pass2">验证密码</label>
+        <div class="control"><input class="input is-small" type="password" id="pass2" name="pass2"></div>
+      </div>
+      <div class="field">
+        <label class="label is-small" for="user_class">身份</label>
+        <div class="control"><div class="select is-small"><select id="user_class" name="user_class">
+          <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
+          <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
+          <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
+        </select></div></div>
+        <p class="help">记者：上传、搜索；编辑：上传、删除、搜索；管理员：全部</p>
+      </div>
+      <div class="field is-grouped">
+        <div class="control"><button class="button is-primary" type="submit">提交</button></div>
+        <div class="control"><a class="button is-light" href="userlist.asp">返回列表</a></div>
+      </div>
+    </form>
   </div>
-  <div class="row">
-    <label for="pass1">用户密码：</label>
-    <input type="password" id="pass1" name="pass1" size="25">
-  </div>
-  <div class="row">
-    <label for="pass2">验证密码：</label>
-    <input type="password" id="pass2" name="pass2" size="25">
-  </div>
-  <div class="row">
-    <label for="user_class">身　　份：</label>
-    <select id="user_class" name="user_class">
-      <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
-      <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
-      <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
-    </select>
-    <span class="hint">（记者：上传、搜索；编辑：上传、删除、搜索；管理员：全部）</span>
-  </div>
-  <div class="row">
-    <button type="submit">提交</button>
-  </div>
-</form>
-<%If msg <> "" Then%>
-<p class="msg"><%=Server.HTMLEncode(msg)%></p>
-<%End If%>
-</main>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 </body>
 </html>

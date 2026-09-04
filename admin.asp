@@ -2,19 +2,18 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>管理首页</title>
-<style>
-body {
-  margin: 0;
-  padding-top: 80px;
-  text-align: center;
-  font-family: SimSun, sans-serif;
-  font-size: 9pt;
-}
-</style>
+<title>系统首页</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 </head>
-<body>
-<p><%=Server.HTMLEncode(Session("user") & "")%>，欢迎回来！请点选菜单选择您的操作！</p>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-fluid">
+    <h1 class="title is-4">系统首页</h1>
+    <p><%=Server.HTMLEncode(Session("user") & "")%>，欢迎回来！请点选顶部菜单选择您的操作。</p>
+  </div>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 </body>
 </html>

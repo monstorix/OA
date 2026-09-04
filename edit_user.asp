@@ -1,11 +1,12 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="idalloc.asp" -->
 <!--#include file="Md5.inc" -->
 <%
 ' 编辑用户（仅管理员）
 ' 仅保留：ID 显示、用户名修改、身份变更（记者/编辑/管理员）、密码修改（留空不修改）
 If Session("jb") <> "admin" Then
-    Response.Redirect "index.asp"
+    Response.Redirect "login.asp"
     Response.End
 End If
 
@@ -83,85 +84,56 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 编辑用户</title>
-<style>
-body {
-  margin: 0;
-  font-family: "Microsoft YaHei", SimSun, sans-serif;
-  font-size: 10.5pt;
-  color: #000;
-}
-.page-head {
-  padding: 8px 16px;
-  background-color: #E5ECF9;
-  font-weight: bold;
-  font-size: 11pt;
-}
-.page-head a { color: #3366CC; text-decoration: none; }
-main { padding: 12px 16px; }
-form.user-form {
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid #3366CC;
-  max-width: 480px;
-}
-.user-form .row { margin: 8px 0; }
-.user-form label {
-  display: inline-block;
-  width: 90px;
-  text-align: right;
-  margin-right: 6px;
-  font-weight: bold;
-}
-.user-form input[type="text"],
-.user-form input[type="password"],
-.user-form select {
-  padding: 2px 4px;
-  border: 1px solid #A0A0A0;
-  font-size: 10.5pt;
-}
-.user-form input[readonly] { background-color: #F0F0F0; }
-.user-form button { padding: 3px 16px; margin-left: 96px; }
-.msg { color: #C00; margin: 10px 0; }
-.msg-ok { color: #008000; margin: 10px 0; }
-.hint { color: #888; font-size: 9pt; }
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 </head>
-<body>
+<body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
-<header class="page-head">编辑用户</header>
-<main>
-<form class="user-form" action="edit_user.asp?doing=save&amp;id=<%=editId%>" method="post">
-  <div class="row">
-    <label for="user_id">用户 ID：</label>
-    <input type="text" id="user_id" size="10" value="<%=editId%>" readonly>
+<section class="section pt-3">
+  <div class="container is-max-desktop">
+    <h1 class="title is-4">编辑用户</h1>
+    <%If isLegacy Then%>
+    <div class="notification is-warning is-light py-2">当前身份“<%=Server.HTMLEncode(userClass)%>”属于历史角色，保存后将转为下面选择的三级身份。</div>
+    <%End If%>
+    <%If msg <> "" Then%>
+    <div class="notification <%If msg = "保存成功" Then%>is-success<%Else%>is-danger<%End If%> is-light py-2"><%=Server.HTMLEncode(msg)%></div>
+    <%End If%>
+    <form method="post" action="edit_user.asp?doing=save&amp;id=<%=editId%>" class="box" style="max-width:480px;">
+      <div class="field is-horizontal">
+        <div class="field-label is-small"><label class="label is-small" for="user_id">用户 ID</label></div>
+        <div class="field-body"><div class="field"><div class="control">
+          <input class="input is-small" type="text" id="user_id" size="10" value="<%=editId%>" readonly>
+        </div></div></div>
+      </div>
+      <div class="field is-horizontal">
+        <div class="field-label is-small"><label class="label is-small" for="user_name">用户名</label></div>
+        <div class="field-body"><div class="field"><div class="control">
+          <input class="input is-small" type="text" id="user_name" name="user_name" maxlength="20" value="<%=Server.HTMLEncode(userName)%>">
+        </div></div></div>
+      </div>
+      <div class="field is-horizontal">
+        <div class="field-label is-small"><label class="label is-small" for="user_class">身份</label></div>
+        <div class="field-body"><div class="field"><div class="control"><div class="select is-small">
+          <select id="user_class" name="user_class">
+            <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
+            <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
+            <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
+          </select>
+        </div></div></div>
+      </div>
+      <div class="field is-horizontal">
+        <div class="field-label is-small"><label class="label is-small" for="new_pass">新密码</label></div>
+        <div class="field-body"><div class="field"><div class="control">
+          <input class="input is-small" type="password" id="new_pass" name="new_pass" placeholder="留空则不修改密码">
+        </div></div></div>
+      </div>
+      <div class="field is-grouped">
+        <div class="control"><button class="button is-primary" type="submit">保存</button></div>
+        <div class="control"><a class="button is-light" href="userlist.asp">返回列表</a></div>
+      </div>
+    </form>
   </div>
-  <div class="row">
-    <label for="user_name">用户名：</label>
-    <input type="text" id="user_name" name="user_name" size="24" value="<%=Server.HTMLEncode(userName)%>">
-  </div>
-  <div class="row">
-    <label for="user_class">身　　份：</label>
-    <select id="user_class" name="user_class">
-      <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
-      <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
-      <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
-    </select>
-  </div>
-  <div class="row">
-    <label for="new_pass">新密码：</label>
-    <input type="password" id="new_pass" name="new_pass" size="25" placeholder="留空则不修改密码">
-  </div>
-  <div class="row">
-    <button type="submit">保存</button>
-  </div>
-</form>
-<%If isLegacy Then%>
-<p class="msg">当前身份“<%=Server.HTMLEncode(userClass)%>”属于历史角色，保存后将转为上面选择的三级身份。</p>
-<%End If%>
-<%If msg <> "" Then%>
-<p class="<%If msg = "保存成功" Then%>msg-ok<%Else%>msg<%End If%>"><%=Server.HTMLEncode(msg)%></p>
-<%End If%>
-</main>
-<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+</section>
+
+<footer class="footer"><div class="content has-text-centered">2026 融媒体中心</div></footer>
 </body>
 </html>
