@@ -62,6 +62,22 @@ body.has-navbar-fixed-top > .footer {
   font-size: 14px;
 }
 
+/* 5.1 Bulma 类名冲突隔离：wangEditor 工具栏（w-e-bar-item）、下拉面板、
+      模态框及正文内部的标注文本会使用与 Bulma 同名的 .title/.subtitle 类，
+      被 Bulma 渲染成大字号标题。此处在其容器范围内强制还原普通文本样式。
+      机制：后续发现新的同名冲突类时，在本节追加选择器即可。 */
+.w-e-bar-item .title, .w-e-drop-panel .title, .w-e-modal .title,
+.w-e-full-screen-container .title, #editor-container .title,
+.w-e-bar-item .subtitle, .w-e-drop-panel .subtitle, .w-e-modal .subtitle,
+.w-e-full-screen-container .subtitle, #editor-container .subtitle {
+  font-size: 14px !important;
+  font-weight: normal !important;
+  line-height: 1.5 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: inherit !important;
+}
+
 /* 6. 标签选择器（DocEdit 编辑页专用） */
 .tag-sel { display: block; }
 .tag-chip, .tag-opt {
