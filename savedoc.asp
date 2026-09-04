@@ -1,0 +1,203 @@
+<%@ Language=VBScript %>
+<!--#include file="./conn.asp"-->
+<!--#include file="./idalloc.asp"-->
+<%
+' 保存稿件到数据库
+' 编辑器为 WangEditor-Next：正文以 HTML 形式经普通表单提交，存入 doc.DocContent。
+'
+' 【SQL 转义避免机制（v2）】
+' 之前的 ADODB.Command ? 参数化方案在本机旧版 MyODBC 驱动（连接串 Driver=MySQL，
+' 3.51 系 ANSI 驱动）下无法正确绑定参数——带 ? 的 SQL 原文被直接下发 MySQL，
+' 产生语法错误。故改用对本驱动确定可行的拼接方案，并以两道机制杜绝转义问题：
+'   1. 所有文本值一律经 SqlStr() 统一转义并入参：
+'      反斜杠 \ → \\（MySQL 的 \ 是转义字符，WangEditor HTML 中可能出现）、
+'      单引号 ' → ''（引号加倍在 MySQL 任何 SQL 模式下均合法）、剔除 NUL；
+'   2. 每个值由 SqlStr()/SqlInt() 恰好包一次引号，从结构上杜绝
+'      手工拼引号时的配对失误（旧代码因此产生过游离引号导致 SQL 语法错误）。
+Dim id, strSql, nextId, gjdataVal, errDesc
+Dim docTitle, docReporter, docGjdata, editorContent
+Dim docStatus, docType
+Dim docIdForTags, tagVals, k, tagIdVal
+
+' —— SQL 字面量安全化函数：本页所有写库值必须经此二者入参 ——
+Function SqlStr(ByVal s)
+    Dim t
+    t = s & ""
+    t = Replace(t, "\", "\\")   ' MySQL 字符串中 \ 为转义字符，必须先行加倍
+    t = Replace(t, "'", "''")   ' 单引号加倍（'' 在 MySQL 任何 sql_mode 下均合法）
+    t = Replace(t, Chr(0), "") ' NUL 字节会截断 C 字符串层的 SQL
+    SqlStr = "'" & t & "'"
+End Function
+
+Function SqlInt(ByVal v)
+    If IsNumeric(v & "") And (v & "") <> "" Then
+        SqlInt = CLng(v)
+    Else
+        SqlInt = 0
+    End If
+End Function
+
+id = Request.QueryString("id")
+If id = "" Or Not IsNumeric(id) Then
+    id = 0
+Else
+    id = CLng(id)
+End If
+
+conn.CommandTimeout = 120
+
+' —— 读取表单：只做类型规范化；引号/反斜杠转义统一由 SqlStr() 负责 ——
+' 文号（DocID）与栏目（lanmu）为其他部门用例，已停用，不再写入
+docTitle     = Trim(Request.Form("DocTitle") & "")
+' doc.Reporter 为 Int，登记记者的用户ID（关联 oauser.id）
+docReporter  = Trim(Request.Form("Reporter") & "")
+docGjdata    = Trim(Request.Form("gjdata") & "")
+' 播出时间校验：仅接受合法日期值；空串/非法值不写入该列
+' （空串写入会触发 MySQL "Incorrect date value"）
+If docGjdata <> "" And Not IsDate(docGjdata) Then docGjdata = ""
+' 稿件类型：type 0=全平台（电视） 1=新媒；
+' 仅当表单携带 doctype 字段时才更新（缺省不动原值，防其他客户端提交时误重置）
+If Request.Form("doctype").Count > 0 Then
+    docType = Trim(Request.Form("doctype") & "")
+    If docType <> "1" Then docType = "0"
+Else
+    docType = ""
+End If
+' HTML 正文不做 Trim；转义在拼接时经 SqlStr() 完成
+editorContent = Request.Form("EditorContent") & ""
+
+' 审稿状态：仅编辑/管理员提交时生效（记者表单无该字段，保持原状态不动）；
+' status 0=未审 1=通过 2=不通过，modder 写当前登录用户ID，modtime 写操作日期（yyyy-mm-dd）
+docStatus = Trim(Request.Form("status") & "")
+If docStatus <> "0" And docStatus <> "1" And docStatus <> "2" Then docStatus = ""
+If Session("jb") <> "bj" And Session("jb") <> "admin" Then docStatus = ""
+
+errDesc = ""
+On Error Resume Next
+
+If id <> 0 Then
+    ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
+    strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle) & _
+             ", Reporter=" & SqlInt(docReporter)
+    If docGjdata <> "" Then strSql = strSql & ", gjdata=" & SqlStr(docGjdata)
+    strSql = strSql & ", DocContent=" & SqlStr(editorContent)
+    If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
+    If docStatus <> "" Then
+        strSql = strSql & ", status=" & docStatus & _
+                 ", modder=" & SqlInt(Session("user_id")) & _
+                 ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
+    End If
+    strSql = strSql & " WHERE id=" & SqlInt(id)
+    conn.Execute strSql
+Else
+    ' doc.id 并非自增列（Access AutoNumber 迁移至 MySQL 后未保留该属性）。
+    ' ID 断层复用：优先分配删除产生的最小空闲ID，无空闲则按 MAX+1 追加
+    ' （doc.id 无其他表引用 docjl 等遗留表已清除，无需引用守卫）
+    nextId = NextFreeId(conn, "doc", "", "")
+
+    ' 新建：播出时间留空时写入 NULL
+    If docGjdata = "" Then
+        gjdataVal = "NULL"
+    Else
+        gjdataVal = SqlStr(docGjdata)
+    End If
+
+    ' 新建稿件一律未审（status=0）；modder/modtime 由后续审稿写入；
+    ' 稿件类型取表单单选（默认电视 type=0）
+    If docType = "" Then docType = "0"
+    strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & _
+             SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
+             ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
+    conn.Execute strSql
+End If
+
+' —— 标签同步：doc_tags 先删后插（一篇稿件可挂多个标签，也可清空全部）——
+' tagid 为复选框多值集合（逗号分隔），逐项做数字校验后写入
+If id <> 0 Then
+    docIdForTags = id
+Else
+    docIdForTags = nextId
+End If
+conn.Execute "DELETE FROM doc_tags WHERE doc_id=" & SqlInt(docIdForTags)
+tagVals = Split(Request.Form("tagid") & "", ",")
+For k = 0 To UBound(tagVals)
+    tagIdVal = Trim(tagVals(k))
+    If tagIdVal <> "" And IsNumeric(tagIdVal) Then
+        conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) VALUES (" & SqlInt(docIdForTags) & ", " & CLng(tagIdVal) & ")"
+    End If
+Next
+
+If Err.Number <> 0 Then errDesc = Err.Description
+On Error GoTo 0
+
+conn.Close
+Set conn = Nothing
+
+' —— 写入失败：给出可返回编辑页（保留已填内容）的错误提示，而非裸 SQL 报错 ——
+If errDesc <> "" Then
+%>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>保存失败</title>
+<style>
+body {
+  margin: 0;
+  padding-top: 40px;
+  text-align: center;
+  font-family: "Microsoft YaHei", SimSun, sans-serif;
+  font-size: 10.5pt;
+}
+.detail { font-size: 9pt; color: #666; }
+button { padding: 3px 16px; margin: 0 4px; }
+</style>
+</head>
+<body>
+<!--#include file="nav.asp"-->
+<p style="color:#C00;">保存失败：稿件写入数据库时发生错误，内容尚未保存。</p>
+<p class="detail"><%=Server.HTMLEncode(errDesc)%></p>
+<p>
+  <button onclick="window.history.back();">返回编辑（保留已填内容）</button>
+  <button onclick="window.location.replace('gjgl.asp');">返回列表</button>
+</p>
+<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+</body>
+</html>
+<%
+    Response.End
+End If
+%>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>保存成功</title>
+<style>
+body {
+  margin: 0;
+  padding-top: 40px;
+  text-align: center;
+  font-family: "Microsoft YaHei", SimSun, sans-serif;
+  font-size: 10.5pt;
+}
+</style>
+</head>
+<body>
+<p>保存成功！</p>
+<script>
+// 返回稿件列表：弹窗模式先刷新列表窗口并关闭本窗口，其余直接回列表
+function goBackAfterSave() {
+  if (window.opener && !window.opener.closed) {
+    try { window.opener.location.reload(); } catch (e) {}
+    window.close();
+    setTimeout(function () { window.location.replace('gjgl.asp'); }, 0);
+    return;
+  }
+  window.location.replace('gjgl.asp');
+}
+goBackAfterSave();
+</script>
+<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+</body>
+</html>

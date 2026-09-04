@@ -1,0 +1,69 @@
+BODY {
+	COLOR: #000000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+P {
+	COLOR: #000000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal
+}
+A {
+	COLOR: #0000a0; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+A:visited {
+	COLOR: #000066; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+A:active {
+	COLOR: #cc00cc; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: underline
+}
+A:hover {
+	COLOR: #ff0000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: underline
+}
+A.bright {
+	COLOR: #ffffff; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+A.bright:visited {
+	COLOR: #00ffff; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+A.bright:active {
+	COLOR: #ff0000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: underline
+}
+A.bright:hover {
+	COLOR: #ffff00; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: underline
+}
+A.cont {
+	COLOR: #0000a0; FONT-SIZE: 11pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+A.cont:visited {
+	COLOR: #000066; FONT-SIZE: 11pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+A.cont:active {
+	COLOR: #cc00cc; FONT-SIZE: 11pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: underline
+}
+A.cont:hover {
+	COLOR: #ff0000; FONT-SIZE: 11pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-DECORATION: underline
+}
+EM {
+	COLOR: #808080; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal; TEXT-TRANSFORM: none
+}
+I {
+	COLOR: #336699; FONT: 9pt "Arial"
+}
+BIG {
+	BACKGROUND: #000000; COLOR: #ffffff; FONT: bold 17pt Times New Roman
+}
+B {
+	COLOR: #660099; FONT-SIZE: 9pt; FONT-WEIGHT: normal; TEXT-DECORATION: none
+}
+TD {
+	COLOR: #000000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal;LINE-HEIGHT: 150%"
+}
+BR {
+	COLOR: #000000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal
+}
+LI {
+	COLOR: #000000; FONT-SIZE: 9pt; FONT-STYLE: normal; FONT-WEIGHT: normal
+}
+STRONG {
+	COLOR: #006600; FONT-SIZE: 9pt; FONT-WEIGHT: bold; TEXT-DECORATION: none
+}
+.p6 {
+	FONT-SIZE: 1pt
+}

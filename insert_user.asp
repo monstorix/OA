@@ -1,0 +1,148 @@
+<% @language="vbscript" %>
+<!--#include file="conn.asp" -->
+<!--#include file="idalloc.asp" -->
+<!--#include file="Md5.inc" -->
+<%
+' 增加用户（仅管理员）
+' 权限模型：记者-编辑-管理员 三级；部门/手机/序号等历史字段已按需求移除
+If Session("jb") <> "admin" Then
+    Response.Redirect "index.asp"
+    Response.End
+End If
+
+Dim msg, user, pass1, pass2, userClass, strSql, rsChk, okInsert
+msg = ""
+okInsert = False
+
+' SQL 字符串字面量安全化（\ 与 ' 均为 MySQL 转义字符，统一加倍）
+Function SqlStr(ByVal s)
+    Dim t
+    t = s & ""
+    t = Replace(t, "\", "\\")
+    t = Replace(t, "'", "''")
+    SqlStr = "'" & t & "'"
+End Function
+
+If Request.QueryString("doing") = "insert" Then
+    user     = Trim(Request.Form("user") & "")
+    pass1    = Trim(Request.Form("pass1") & "")
+    pass2    = Trim(Request.Form("pass2") & "")
+    userClass = Trim(Request.Form("user_class") & "")
+    If userClass <> "记者" And userClass <> "编辑" And userClass <> "管理员" Then userClass = "记者"
+
+    If user = "" Or pass1 = "" Then
+        msg = "用户名和密码不能为空"
+    ElseIf InStr(user, "'") > 0 Or InStr(user, "&") > 0 Then
+        msg = "用户名不能包含 ' 与 & 字符"
+    ElseIf pass1 <> pass2 Then
+        msg = "两次输入的密码不一致"
+    Else
+        Set rsChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE 用户名=" & SqlStr(user))
+        If CLng(rsChk("cnt")) > 0 Then
+            msg = "该用户名已存在，请换一个"
+        Else
+            okInsert = True
+        End If
+        rsChk.Close
+        Set rsChk = Nothing
+    End If
+
+    If okInsert Then
+        ' ID 断层复用：显式分配最小可用ID（doc.Reporter 引用守卫防止删除用户后
+        ' 其历史稿件被错挂到新用户），无空闲ID时按 MAX+1 追加。
+        ' 部门/序号/手机/权限等历史字段已停用，不再产生新数据（列后续将从数据库删除）
+        strSql = "INSERT INTO oauser (id, 用户类别, 用户名, 密码) VALUES (" & _
+                 NextFreeId(conn, "oauser", "doc", "Reporter") & ", " & _
+                 SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
+        conn.Execute strSql
+        Response.Redirect "userlist.asp"
+        Response.End
+    End If
+Else
+    user = ""
+    userClass = "记者"
+End If
+%>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>用户管理 - 增加用户</title>
+<style>
+body {
+  margin: 0;
+  font-family: "Microsoft YaHei", SimSun, sans-serif;
+  font-size: 10.5pt;
+  color: #000;
+}
+.page-head {
+  padding: 8px 16px;
+  background-color: #E5ECF9;
+  font-weight: bold;
+  font-size: 11pt;
+}
+.page-head a { color: #3366CC; text-decoration: none; }
+main { padding: 12px 16px; }
+form.user-form {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #3366CC;
+  max-width: 480px;
+}
+.user-form .row { margin: 8px 0; }
+.user-form label {
+  display: inline-block;
+  width: 90px;
+  text-align: right;
+  margin-right: 6px;
+  font-weight: bold;
+}
+.user-form input[type="text"],
+.user-form input[type="password"],
+.user-form select {
+  padding: 2px 4px;
+  border: 1px solid #A0A0A0;
+  font-size: 10.5pt;
+}
+.user-form button { padding: 3px 16px; margin-left: 96px; }
+.msg { color: #C00; margin: 10px 0; }
+.hint { color: #888; font-size: 9pt; }
+</style>
+</head>
+<body>
+<!--#include file="nav.asp"-->
+<header class="page-head">增加用户</header>
+<main>
+<form class="user-form" action="insert_user.asp?doing=insert" method="post">
+  <div class="row">
+    <label for="user">用户名：</label>
+    <input type="text" id="user" name="user" size="24" value="<%=Server.HTMLEncode(user)%>">
+  </div>
+  <div class="row">
+    <label for="pass1">用户密码：</label>
+    <input type="password" id="pass1" name="pass1" size="25">
+  </div>
+  <div class="row">
+    <label for="pass2">验证密码：</label>
+    <input type="password" id="pass2" name="pass2" size="25">
+  </div>
+  <div class="row">
+    <label for="user_class">身　　份：</label>
+    <select id="user_class" name="user_class">
+      <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
+      <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
+      <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
+    </select>
+    <span class="hint">（记者：上传、搜索；编辑：上传、删除、搜索；管理员：全部）</span>
+  </div>
+  <div class="row">
+    <button type="submit">提交</button>
+  </div>
+</form>
+<%If msg <> "" Then%>
+<p class="msg"><%=Server.HTMLEncode(msg)%></p>
+<%End If%>
+</main>
+<footer style="padding:10px;text-align:center;font-size:9pt;color:#888;">2026 融媒体中心</footer>
+</body>
+</html>

@@ -1,0 +1,26 @@
+td {
+	font-family: "宋体";
+	font-size: 12px;
+}
+input {
+	font-family: "宋体";
+	font-size: 12px;
+}
+.px12 {
+	font-size: 12px;
+}
+.bgcolor-left {
+	background-color: #93C9FF;
+}
+.bgcolor-right {
+	background-color: #f7f7f7;
+}
+body {
+	font-family: "宋体";
+	font-size: 12px;
+	background-color: #efefef;
+
+}
+.border-all {
+	border: 1px solid #999999;
+}
