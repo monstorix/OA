@@ -80,30 +80,32 @@ End If
     <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>
     <form method="post" action="insert_user.asp?doing=insert" class="box" style="max-width:480px;">
-      <div class="field">
-        <label class="label is-small" for="user">用户名</label>
-        <div class="control"><input class="input is-small" type="text" id="user" name="user" maxlength="20" value="<%=Server.HTMLEncode(user)%>"></div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="user">用户名</label></div>
+        <div class="ufield-body"><input class="input" type="text" id="user" name="user" maxlength="20" value="<%=Server.HTMLEncode(user)%>"></div>
       </div>
-      <div class="field">
-        <label class="label is-small" for="pass1">用户密码</label>
-        <div class="control"><input class="input is-small" type="password" id="pass1" name="pass1"></div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="pass1">用户密码</label></div>
+        <div class="ufield-body"><input class="input" type="password" id="pass1" name="pass1"></div>
       </div>
-      <div class="field">
-        <label class="label is-small" for="pass2">验证密码</label>
-        <div class="control"><input class="input is-small" type="password" id="pass2" name="pass2"></div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="pass2">验证密码</label></div>
+        <div class="ufield-body"><input class="input" type="password" id="pass2" name="pass2"></div>
       </div>
-      <div class="field">
-        <label class="label is-small" for="user_class">身份</label>
-        <div class="control"><div class="select is-small"><select id="user_class" name="user_class">
-          <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
-          <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
-          <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
-        </select></div></div>
-        <p class="help">记者：上传、搜索；编辑：上传、删除、搜索；管理员：全部</p>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="user_class">身份</label></div>
+        <div class="ufield-body">
+          <div class="select"><select id="user_class" name="user_class">
+            <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
+            <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
+            <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
+          </select></div>
+          <p class="help mb-0">记者：上传、搜索；编辑：上传、删除、搜索；管理员：全部</p>
+        </div>
       </div>
-      <div class="field is-grouped">
-        <div class="control"><button class="button is-primary" type="submit">提交</button></div>
-        <div class="control"><a class="button is-light" href="userlist.asp">返回列表</a></div>
+      <div class="ufield-actions">
+        <a class="button is-light" href="userlist.asp">返回列表</a>
+        <button class="button is-primary is-link" type="submit">提交</button>
       </div>
     </form>
   </div>

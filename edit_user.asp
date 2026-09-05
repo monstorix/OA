@@ -10,6 +10,11 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 禁止浏览器缓存本页（动态表单页），避免布局/功能更新后仍展示旧版本
+Response.CacheControl = "no-cache"
+Response.AddHeader "Pragma", "no-cache"
+Response.Expires = -1
+
 Dim editId, strSql, rs, msg
 Dim userName, userClass, isLegacy
 msg = ""
@@ -99,37 +104,31 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
     <div class="notification <%If msg = "保存成功" Then%>is-success<%Else%>is-danger<%End If%> is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>
     <form method="post" action="edit_user.asp?doing=save&amp;id=<%=editId%>" class="box" style="max-width:480px;">
-      <div class="field is-horizontal">
-        <div class="field-label is-small"><label class="label is-small" for="user_id">用户 ID</label></div>
-        <div class="field-body"><div class="field"><div class="control">
-          <input class="input is-small" type="text" id="user_id" size="10" value="<%=editId%>" readonly>
-        </div></div></div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="user_id">用户 ID</label></div>
+        <div class="ufield-body"><input class="input" type="text" id="user_id" value="<%=editId%>" readonly></div>
       </div>
-      <div class="field is-horizontal">
-        <div class="field-label is-small"><label class="label is-small" for="user_name">用户名</label></div>
-        <div class="field-body"><div class="field"><div class="control">
-          <input class="input is-small" type="text" id="user_name" name="user_name" maxlength="20" value="<%=Server.HTMLEncode(userName)%>">
-        </div></div></div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="user_name">用户名</label></div>
+        <div class="ufield-body"><input class="input" type="text" id="user_name" name="user_name" maxlength="20" value="<%=Server.HTMLEncode(userName)%>"></div>
       </div>
-      <div class="field is-horizontal">
-        <div class="field-label is-small"><label class="label is-small" for="user_class">身份</label></div>
-        <div class="field-body"><div class="field"><div class="control"><div class="select is-small">
-          <select id="user_class" name="user_class">
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="user_class">身份</label></div>
+        <div class="ufield-body">
+          <div class="select"><select id="user_class" name="user_class">
             <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
             <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
             <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
-          </select>
-        </div></div></div>
+          </select></div>
+        </div>
       </div>
-      <div class="field is-horizontal">
-        <div class="field-label is-small"><label class="label is-small" for="new_pass">新密码</label></div>
-        <div class="field-body"><div class="field"><div class="control">
-          <input class="input is-small" type="password" id="new_pass" name="new_pass" placeholder="留空则不修改密码">
-        </div></div></div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="new_pass">新密码</label></div>
+        <div class="ufield-body"><input class="input" type="password" id="new_pass" name="new_pass" placeholder="留空则不修改密码"></div>
       </div>
-      <div class="field is-grouped">
-        <div class="control"><button class="button is-primary" type="submit">保存</button></div>
-        <div class="control"><a class="button is-light" href="userlist.asp">返回列表</a></div>
+      <div class="ufield-actions">
+        <a class="button is-light" href="userlist.asp">返回列表</a>
+        <button class="button is-primary is-link" type="submit">保存</button>
       </div>
     </form>
   </div>

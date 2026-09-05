@@ -113,6 +113,30 @@ body.has-navbar-fixed-top > .footer {
 /* 8. 标签管理页新增表单预览徽章默认色 */
 .prev-add { background: #E5ECF9; }
 
+/* 9. 用户表单：自定义两列 Flex 布局（标签列固定宽右对齐 + 控件列自适应），
+      不依赖 Bulma field is-horizontal 的内部实现，行与列的行为完全可预期 */
+.ufield {
+  display: flex;
+  align-items: center;
+  margin-bottom: .75rem;
+}
+.ufield-label {
+  flex: 0 0 6em;
+  text-align: right;
+  padding-right: .75rem;
+}
+.ufield-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ufield-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .5rem;
+  margin-top: 1.5rem;
+}
+
 /* 9. WangEditor 全屏：全屏容器盖过固定导航，同时隐藏导航与页面顶部留白 */
 .w-e-full-screen-container { z-index: 999 !important; }
 body.editor-fullscreen .navbar { display: none; }
