@@ -32,7 +32,8 @@ Set conn = Nothing
 <head>
 <meta charset="utf-8">
 <title>删除稿件</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<meta http-equiv="refresh" content="2; url=gjgl.asp">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">

@@ -68,7 +68,7 @@ rs.Open strSql, conn, 1, 1
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 用户列表</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
@@ -77,7 +77,7 @@ rs.Open strSql, conn, 1, 1
   <div class="container is-fluid">
     <h1 class="title is-4">用户列表</h1>
 
-    <form class="box" action="userlist.asp" method="get">
+    <form class="box" action="userlist.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
         <div class="control">
           <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按用户名模糊查询" style="width:220px;">
@@ -168,6 +168,7 @@ const goPage = (base) => {
   if (isNaN(v) || v < 1) { v = 1; }
   if (isNaN(max) || max < 1) { max = 1; }
   if (v > max) { v = max; }
+  showPageLoading('正在加载…');
   location.href = base + v;
 };
 </script>

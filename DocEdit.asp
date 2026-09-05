@@ -193,9 +193,9 @@ End If
 <head>
 <meta charset="utf-8">
 <title>编辑稿件</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/css/style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/css/style.css" onerror="this.onerror=null;this.href='vendor/wangeditor/style.css';">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -304,6 +304,10 @@ Set rsAllTags = Nothing
 <footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/index.js"></script>
 <script>
+// CDN 不可用（离线/被墙）时回退到本地副本；initEditor 的重试机制会等 wangEditor 就绪
+window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\/script>');
+</script>
+<script>
 let editor = null;
 
 const initEditor = () => {
@@ -358,6 +362,7 @@ const doSubmit = () => {
     return false;
   }
   document.getElementById('EditorContent').value = editor.getHtml();
+  showPageLoading('正在保存稿件…');
   return true;
 };
 

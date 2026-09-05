@@ -181,7 +181,7 @@ If pageNo > totalPages Then pageNo = totalPages
 <head>
 <meta charset="utf-8">
 <title>标签管理</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
@@ -190,7 +190,7 @@ If pageNo > totalPages Then pageNo = totalPages
   <div class="container is-fluid">
     <h1 class="title is-4">标签管理</h1>
 
-    <form class="box" action="tags.asp" method="get">
+    <form class="box" action="tags.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
         <div class="control">
           <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:220px;">
@@ -234,7 +234,7 @@ If pageNo > totalPages Then pageNo = totalPages
         Do While i < PAGE_SIZE And Not rs.EOF
             cnt = CLng(rs("cnt") & "0")
     %>
-    <form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>"></form>
+    <form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onsubmit="showPageLoading('正在保存…');"></form>
     <tr>
       <td><%=rs("id")%></td>
       <td><%Response.Write "<span class=""tag"" style=""background:" & TagColor(rs("color")) & """>" & Server.HTMLEncode(rs("name") & "") & "</span>"%></td>
@@ -286,7 +286,7 @@ If pageNo > totalPages Then pageNo = totalPages
     %>
       </div></div></nav>
 
-    <form class="box" method="post" action="tags.asp?act=add">
+    <form class="box" method="post" action="tags.asp?act=add" onsubmit="showPageLoading('正在新增标签…');">
       <div class="field is-grouped is-align-items-center">
         <div class="control"><label class="label is-small mb-0" for="name">新增标签</label></div>
         <div class="control"><input class="input is-small" type="text" id="name" name="name" maxlength="50" placeholder="标签名称"></div>
@@ -316,6 +316,7 @@ const goPage = (base) => {
   if (isNaN(v) || v < 1) { v = 1; }
   if (isNaN(max) || max < 1) { max = 1; }
   if (v > max) { v = max; }
+  showPageLoading('正在加载…');
   location.href = base + v;
 };
 </script>

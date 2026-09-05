@@ -120,7 +120,7 @@ rs.Open strSql, conn, 1, 1
 <head>
 <meta charset="utf-8">
 <title>稿件搜索</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 <script>
 const goPage = (base) => {
@@ -130,6 +130,7 @@ const goPage = (base) => {
   if (isNaN(v) || v < 1) { v = 1; }
   if (isNaN(max) || max < 1) { max = 1; }
   if (v > max) { v = max; }
+  showPageLoading('正在加载…');
   location.href = base + v;
 };
 </script>
@@ -140,7 +141,7 @@ const goPage = (base) => {
   <div class="container is-fluid">
     <h1 class="title is-4">稿件搜索</h1>
 
-    <form action="search.asp?ssxs=shi" method="post" onsubmit="return jcDoc();">
+    <form action="search.asp?ssxs=shi" method="post" onsubmit="if (!jcDoc()) return false; showPageLoading('正在检索…');">
       <div class="box">
         <div class="columns is-multiline is-mobile">
           <div class="column is-3">

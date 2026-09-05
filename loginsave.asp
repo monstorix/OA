@@ -63,31 +63,12 @@ If user <> "" And password <> "" And m <> 9 Then
     rs.Close
     Set rs = Nothing
 End If
+
+' 登录成功：直接重定向系统首页（加载反馈由登录页的页面遮罩承担，
+' 不再输出旧的"正在加载请稍后"中转页）
+Response.Redirect "guanli.asp"
+Response.End
 %>
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<title>正在进入管理页面</title>
-<meta http-equiv="refresh" content="2; url=guanli.asp">
-<style>
-body {
-  margin: 0;
-  padding: 40px 0 0 20px;
-  background-color: #fff;
-  color: #000;
-  text-align: center;
-}
-a { color: #000080; }
-a:active { color: #800000; }
-a:visited { color: #2f2f4f; }
-</style>
-</head>
-<body>
-<p>正在进入管理页面！</p>
-<p>正在加载请稍后......</p>
-</body>
-</html>
 <%
 ' 输出 HTML5 错误提示页
 Sub ShowError(msg)

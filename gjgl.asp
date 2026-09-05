@@ -66,7 +66,7 @@ rs.Open strSql, conn, 1, 1
 <head>
 <meta charset="utf-8">
 <title>稿件库</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 <script>
 const goPage = (base) => {
@@ -76,6 +76,7 @@ const goPage = (base) => {
   if (isNaN(v) || v < 1) { v = 1; }
   if (isNaN(max) || max < 1) { max = 1; }
   if (v > max) { v = max; }
+  showPageLoading('正在加载…');
   location.href = base + v;
 };
 </script>

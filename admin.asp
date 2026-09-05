@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>系统首页</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">

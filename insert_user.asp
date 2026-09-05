@@ -68,7 +68,7 @@ End If
 <head>
 <meta charset="utf-8">
 <title>用户管理 - 增加用户</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body class="has-navbar-fixed-top">
@@ -79,7 +79,7 @@ End If
     <%If msg <> "" Then%>
     <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>
-    <form method="post" action="insert_user.asp?doing=insert" class="box" style="max-width:480px;">
+    <form method="post" action="insert_user.asp?doing=insert" class="box" style="max-width:480px;" onsubmit="showPageLoading('正在保存用户…');">
       <div class="ufield">
         <div class="ufield-label"><label class="label" for="user">用户名</label></div>
         <div class="ufield-body"><input class="input" type="text" id="user" name="user" maxlength="20" value="<%=Server.HTMLEncode(user)%>"></div>
