@@ -186,15 +186,15 @@ End If
 <footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
 // 返回稿件列表：弹窗模式先刷新列表窗口并关闭本窗口，其余直接回列表
-function goBackAfterSave() {
+const goBackAfterSave = () => {
   if (window.opener && !window.opener.closed) {
-    try { window.opener.location.reload(); } catch (e) {}
+    try { window.opener.location.reload(); } catch (e) { /* 跨域等忽略 */ }
     window.close();
-    setTimeout(function () { window.location.replace('gjgl.asp'); }, 0);
+    setTimeout(() => window.location.replace('gjgl.asp'), 0);
     return;
   }
   window.location.replace('gjgl.asp');
-}
+};
 goBackAfterSave();
 </script>
 </body>

@@ -309,15 +309,15 @@ If pageNo > totalPages Then pageNo = totalPages
 
 <footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
-function goPage(base) {
-  var input = document.getElementById('pgnum');
-  var v = parseInt(input.value, 10);
-  var max = parseInt(input.getAttribute('data-max'), 10);
+const goPage = (base) => {
+  const input = document.getElementById('pgnum');
+  let v = parseInt(input.value, 10);
+  let max = parseInt(input.getAttribute('data-max'), 10);
   if (isNaN(v) || v < 1) { v = 1; }
   if (isNaN(max) || max < 1) { max = 1; }
   if (v > max) { v = max; }
   location.href = base + v;
-}
+};
 </script>
 </body>
 </html>

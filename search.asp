@@ -122,6 +122,17 @@ rs.Open strSql, conn, 1, 1
 <title>稿件搜索</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 <link rel="stylesheet" href="css/site.css">
+<script>
+const goPage = (base) => {
+  const input = document.getElementById('pgnum');
+  let v = parseInt(input.value, 10);
+  let max = parseInt(input.getAttribute('data-max'), 10);
+  if (isNaN(v) || v < 1) { v = 1; }
+  if (isNaN(max) || max < 1) { max = 1; }
+  if (v > max) { v = max; }
+  location.href = base + v;
+};
+</script>
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -285,15 +296,15 @@ Set rsT = Nothing
 
 <footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script>
-function jcDoc() {
-  var ks = document.getElementById('docdataks').value;
-  var js = document.getElementById('docdatajs').value;
+const jcDoc = () => {
+  const ks = document.getElementById('docdataks').value;
+  const js = document.getElementById('docdatajs').value;
   if ((ks !== '' || js !== '') && (ks === '' || js === '')) {
     alert('提交时间段的起止日期必须同时填写');
     return false;
   }
   return true;
-}
+};
 </script>
 </body>
 </html>

@@ -304,30 +304,27 @@ Set rsAllTags = Nothing
 <footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.3.0/dist/index.js"></script>
 <script>
-var editor = null;
+let editor = null;
 
-function initEditor() {
+const initEditor = () => {
   if (!window.wangEditor) {
     // 脚本可能尚未就绪，稍后重试
     setTimeout(initEditor, 60);
     return;
   }
-  var E = window.wangEditor;
   // 从隐藏域读取编辑前的既有正文（HTMLEncode 后由浏览器还原为原始 HTML）
-  var initialHtml = document.getElementById('InitialContent').value;
+  let initialHtml = document.getElementById('InitialContent').value;
   if (!initialHtml) { initialHtml = '<p><br></p>'; }
-  editor = E.createEditor({
+  editor = window.wangEditor.createEditor({
     selector: '#editor-container',
     html: initialHtml,
     config: {
       placeholder: '请输入稿件正文...',
-      onChange: function (e) {
-        document.getElementById('EditorContent').value = e.getHtml();
-      }
+      onChange: (e) => { document.getElementById('EditorContent').value = e.getHtml(); }
     }
   });
-  E.createToolbar({
-    editor: editor,
+  window.wangEditor.createToolbar({
+    editor,
     selector: '#toolbar-container',
     config: {}
   });
@@ -336,245 +333,211 @@ function initEditor() {
 
   // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
   // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）
-  var editorArea = document.querySelector('.editor-area');
+  const editorArea = document.querySelector('.editor-area');
   if (window.MutationObserver && editorArea) {
-    var fsObserver = new MutationObserver(function () {
-      var fs = !!editorArea.querySelector('.w-e-full-screen-container');
+    const fsObserver = new MutationObserver(() => {
+      const fs = !!editorArea.querySelector('.w-e-full-screen-container');
       document.body.classList.toggle('editor-fullscreen', fs);
-      var nav = document.querySelector('.navbar');
+      const nav = document.querySelector('.navbar');
       if (nav) { nav.style.display = fs ? 'none' : ''; }
     });
     fsObserver.observe(editorArea, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
   }
-}
+};
 
-function doSubmit() {
-  if (myform.DocTitle.value === '') {
+const doSubmit = () => {
+  const titleInput = document.getElementById('DocTitle');
+  if (titleInput.value === '') {
     alert('标题不可为空');
-    myform.DocTitle.focus();
+    titleInput.focus();
     return false;
   }
-  if (editor) {
-    document.getElementById('EditorContent').value = editor.getHtml();
-  } else {
+  if (!editor) {
     // 编辑器未初始化（CDN 未就绪等）：阻止提交，避免静默保存空正文
     alert('编辑器尚未加载完成，请稍候再保存');
     return false;
   }
+  document.getElementById('EditorContent').value = editor.getHtml();
   return true;
-}
+};
 
-if (window.addEventListener) {
-  window.addEventListener('DOMContentLoaded', initEditor);
-} else if (window.attachEvent) {
-  window.attachEvent('onload', initEditor);
-}
+window.addEventListener('DOMContentLoaded', initEditor);
 
 // —— 标签选择器：搜索关键字 + 点选加入，选中区徽章可点 × 移除 ——
 // 全站标签/已选ID由隐藏域以 JSON 传入（JSON.parse 解析）；隐藏域 tagid 随选中态同步
-var TAG_DATA = JSON.parse('[' + document.getElementById('tagData').value + ']');
-var TAG_SEL = JSON.parse('[' + document.getElementById('tagSelData').value + ']');
-var tagSel = TAG_SEL.slice();
+const TAG_DATA = JSON.parse(`[${document.getElementById('tagData').value}]`);
+const TAG_SEL = JSON.parse(`[${document.getElementById('tagSelData').value}]`);
+let tagSel = [...TAG_SEL];
+// 默认候选：最近加入的 5 个标签（id 越大创建越晚），避免标签膨胀后候选项过长
+const TAG_RECENT = 5;
+let tagExpanded = false;
 
-function tagById(id) {
-  for (var i = 0; i < TAG_DATA.length; i++) {
-    if (TAG_DATA[i].id === id) { return TAG_DATA[i]; }
-  }
-  return null;
-}
+const tagById = (id) => TAG_DATA.find((t) => t.id === id) || null;
+const isSelected = (id) => tagSel.includes(id);
 
-function renderTagSel() {
-  var box = document.getElementById('tagSelBox');
+const renderTagSel = () => {
+  const box = document.getElementById('tagSelBox');
   box.innerHTML = '';
-  for (var i = 0; i < tagSel.length; i++) {
-    var t = tagById(tagSel[i]);
+  for (const id of tagSel) {
+    const t = tagById(id);
     if (!t) { continue; }
-    var chip = document.createElement('span');
+    const chip = document.createElement('span');
     chip.className = 'tag-chip';
     chip.style.background = t.color;
-    chip.appendChild(document.createTextNode(t.name));
-    var x = document.createElement('a');
+    chip.textContent = t.name;
+    const x = document.createElement('a');
     x.href = 'javascript:void(0)';
     x.className = 'tag-x';
     x.title = '移除';
-    x.appendChild(document.createTextNode('×'));
-    x.onclick = (function (id) { return function () { removeTag(id); }; })(t.id);
+    x.textContent = '×';
+    x.onclick = () => removeTag(t.id);
     chip.appendChild(x);
     box.appendChild(chip);
     // 隐藏域随选中态同步，保存时随表单提交
-    var hid = document.createElement('input');
+    const hid = document.createElement('input');
     hid.type = 'hidden';
     hid.name = 'tagid';
     hid.value = t.id;
     box.appendChild(hid);
   }
-}
+};
 
-function removeTag(id) {
-  var out = [];
-  for (var i = 0; i < tagSel.length; i++) {
-    if (tagSel[i] !== id) { out.push(tagSel[i]); }
-  }
-  tagSel = out;
+const removeTag = (id) => {
+  tagSel = tagSel.filter((x) => x !== id);
   renderTagSel();
   renderTagList(document.getElementById('tagSearch').value);
-}
+};
 
-function isSelected(id) {
-  for (var j = 0; j < tagSel.length; j++) {
-    if (tagSel[j] === id) { return true; }
-  }
-  return false;
-}
-
-// 默认候选：最近加入的 5 个标签（id 越大创建越晚），避免标签膨胀后候选项过长
-var TAG_RECENT = 5;
-var tagExpanded = false;
-
-function recentCandidates() {
-  var sorted = TAG_DATA.slice().sort(function (a, b) { return b.id - a.id; });
-  var out = [];
-  for (var i = 0; i < sorted.length && out.length < TAG_RECENT; i++) {
-    if (!isSelected(sorted[i].id)) { out.push(sorted[i]); }
-  }
-  return out;
-}
-
-function toggleTagList() {
-  tagExpanded = !tagExpanded;
+const addTag = (id) => {
+  tagSel.push(id);
+  renderTagSel();
   renderTagList(document.getElementById('tagSearch').value);
-}
+};
 
-function renderTagList(kw) {
-  var list = document.getElementById('tagList');
+const renderTagList = (kwRaw) => {
+  const list = document.getElementById('tagList');
   list.innerHTML = '';
-  kw = (kw || '').toLowerCase();
-
-  var items = [];
-  var unselected = 0;
-  for (var i = 0; i < TAG_DATA.length; i++) {
-    if (isSelected(TAG_DATA[i].id)) { continue; }
-    unselected++;
-    if (kw !== '') {
-      // 搜索：在全站标签中匹配（不受默认 5 个限制）
-      if (TAG_DATA[i].name.toLowerCase().indexOf(kw) !== -1) { items.push(TAG_DATA[i]); }
-    } else if (tagExpanded) {
-      items.push(TAG_DATA[i]);
-    }
+  const kw = (kwRaw || '').toLowerCase();
+  const unselected = TAG_DATA.filter((t) => !isSelected(t.id));
+  let items;
+  if (kw !== '') {
+    // 搜索：在全站标签中匹配（不受默认 5 个限制）
+    items = unselected.filter((t) => t.name.toLowerCase().includes(kw));
+  } else if (tagExpanded) {
+    items = unselected;
+  } else {
+    // 默认候选：最近加入的 5 个标签，避免标签膨胀后候选项过长
+    items = [...unselected].sort((a, b) => b.id - a.id).slice(0, TAG_RECENT);
   }
-  if (kw === '' && !tagExpanded) { items = recentCandidates(); }
-
-  for (var m = 0; m < items.length; m++) {
-    var chip = document.createElement('span');
+  for (const t of items) {
+    const chip = document.createElement('span');
     chip.className = 'tag-opt';
-    chip.style.background = items[m].color;
+    chip.style.background = t.color;
     chip.title = '点击加入';
-    chip.appendChild(document.createTextNode(items[m].name));
-    chip.onclick = (function (id) { return function () { addTag(id); }; })(items[m].id);
+    chip.textContent = t.name;
+    chip.onclick = () => addTag(t.id);
     list.appendChild(chip);
   }
-
   // 展开按钮：仅在无搜索关键字且未选标签数超过默认展示数时出现
-  var toggle = document.getElementById('tagToggle');
-  if (kw === '' && unselected > items.length) {
+  const toggle = document.getElementById('tagToggle');
+  if (kw === '' && unselected.length > items.length) {
     toggle.style.display = '';
     toggle.value = tagExpanded ? '收起' : '展开全部';
   } else {
     toggle.style.display = 'none';
   }
-}
+};
 
-function addTag(id) {
-  tagSel.push(id);
-  renderTagSel();
+const toggleTagList = () => {
+  tagExpanded = !tagExpanded;
   renderTagList(document.getElementById('tagSearch').value);
-}
+};
 
-if (document.getElementById('tagSearch')) {
-  document.getElementById('tagSearch').oninput = function () { renderTagList(this.value); };
+const tagSearchInput = document.getElementById('tagSearch');
+if (tagSearchInput) {
+  tagSearchInput.oninput = (e) => renderTagList(e.target.value);
   renderTagSel();
   renderTagList('');
 }
 
 // HTML 转义（用于打印页的标题等纯文本输出）
-function escHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
+const escHtml = (s) => String(s)
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;');
 
 // 打印稿件：将编辑器内容（含格式）连同稿件头信息写入打印窗口，
 // 按 A4 纸质稿排版（宋体、2 倍行距、段首缩进），调用浏览器原生打印，
 // 供播音员准备纸质稿件。打印窗口保留打开，便于打印前预览、打印后关闭。
-function printDoc() {
+const printDoc = () => {
   if (!editor) {
     alert('编辑器尚未加载完成，请稍候再打印');
     return;
   }
-  var title = document.getElementById('DocTitle').value || '未命名稿件';
-  var reporter = document.getElementById('ReporterName').value || '';
-  var typeName = (document.getElementById('docTypeVal').value === '1') ? '新媒稿件' : '全平台（电视）稿件';
-  var submitTime = document.getElementById('docSubmitTime').value;
-  var modName = document.getElementById('modderNameVal').value;
-  var modTime = document.getElementById('modTimeVal').value;
-  var body = editor.getHtml();
+  const title = document.getElementById('DocTitle').value || '未命名稿件';
+  const reporter = document.getElementById('ReporterName').value || '';
+  const typeName = document.getElementById('docTypeVal').value === '1' ? '新媒稿件' : '全平台（电视）稿件';
+  const submitTime = document.getElementById('docSubmitTime').value;
+  const modName = document.getElementById('modderNameVal').value;
+  const modTime = document.getElementById('modTimeVal').value;
+  const body = editor.getHtml();
 
   // 所选专栏（标签）列表：输出到打印页标题上方
-  var tagLine = '';
-  for (var i = 0; i < tagSel.length; i++) {
-    var tg = tagById(tagSel[i]);
-    if (tg) {
-      tagLine += '<span class="p-tag" style="background:' + escHtml(tg.color) + '">' + escHtml(tg.name) + '</span>';
-    }
-  }
+  const tagLine = tagSel
+    .map((id) => tagById(id))
+    .filter((t) => t)
+    .map((t) => `<span class="p-tag" style="background:${escHtml(t.color)}">${escHtml(t.name)}</span>`)
+    .join('');
 
-  var w = window.open('', '_blank');
+  const w = window.open('', '_blank');
   if (!w) {
     alert('浏览器拦截了打印窗口，请允许弹出窗口后重试');
     return;
   }
-  var doc = w.document;
-  doc.open();
-  doc.write('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>' + escHtml(title) + '</title>');
-  doc.write('<style>' +
-    '@page { size: A4; margin: 2cm; }' +
-    'body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-height: 2; color: #000; margin: 0; padding: 0 1cm; }' +
-    '.doc-head { text-align: left; font-size: 10.5pt; border-bottom: 1px solid #999; padding-bottom: 6px; margin-bottom: 14px; }' +
-    '.doc-head .hline { margin: 0 0 2px; }' +
-    '.doc-head .hlabel { color: #555; margin-right: 4px; }' +
-    '.doc-head .htitle { font-size: 12pt; font-weight: bold; margin-left: 18px; }' +
-    '.doc-body img { max-width: 100%; }' +
-    '.doc-body p { margin: 0 0 4px; text-indent: 2em; }' +
-    '.doc-body table { border-collapse: collapse; }' +
-    '.doc-body table td, .doc-body table th { border: 1px solid #000; padding: 4px 8px; }' +
-    '.p-tag { display: inline-block; border: 1px solid #999; border-radius: 3px; padding: 0 6px; margin: 0 4px 2px 0; }' +
-    '.hint-bar { font-size: 9pt; color: #888; text-align: center; padding: 6px 0; border-bottom: 1px dashed #ccc; margin-bottom: 16px; }' +
-    '@media print { .hint-bar { display: none; } }' +
-    '</style></head><body>');
-  doc.write('<div class="hint-bar">打印完成后可直接关闭本窗口</div>');
+  const pdoc = w.document;
+  pdoc.open();
+  pdoc.write(`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escHtml(title)}</title>`);
+  pdoc.write(`<style>
+@page { size: A4; margin: 2cm; }
+body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-height: 2; color: #000; margin: 0; padding: 0 1cm; }
+.doc-head { text-align: left; font-size: 10.5pt; border-bottom: 1px solid #999; padding-bottom: 6px; margin-bottom: 14px; }
+.doc-head .hline { margin: 0 0 2px; }
+.doc-head .hlabel { color: #555; margin-right: 4px; }
+.doc-head .htitle { font-size: 12pt; font-weight: bold; margin-left: 18px; }
+.doc-body img { max-width: 100%; }
+.doc-body p { margin: 0 0 4px; text-indent: 2em; }
+.doc-body table { border-collapse: collapse; }
+.doc-body table td, .doc-body table th { border: 1px solid #000; padding: 4px 8px; }
+.p-tag { display: inline-block; border: 1px solid #999; border-radius: 3px; padding: 0 6px; margin: 0 4px 2px 0; }
+.hint-bar { font-size: 9pt; color: #888; text-align: center; padding: 6px 0; border-bottom: 1px dashed #ccc; margin-bottom: 16px; }
+@media print { .hint-bar { display: none; } }
+</style></head><body>`);
+  pdoc.write('<div class="hint-bar">打印完成后可直接关闭本窗口</div>');
   // 紧凑邮件头（左对齐）：标签 / 类型+标题 / 提交人与时间 / 审核人与时间
-  doc.write('<div class="doc-head">');
+  pdoc.write('<div class="doc-head">');
   if (tagLine !== '') {
-    doc.write('<div class="hline"><span class="hlabel">专栏：</span>' + tagLine + '</div>');
+    pdoc.write(`<div class="hline"><span class="hlabel">专栏：</span>${tagLine}</div>`);
   }
-  doc.write('<div class="hline"><span class="hlabel">' + escHtml(typeName) + '</span><span class="htitle">' + escHtml(title) + '</span></div>');
-  doc.write('<div class="hline"><span class="hlabel">提交：</span>' + escHtml(reporter) + (submitTime !== '' ? '　' + escHtml(submitTime) : '') + '</div>');
-  doc.write('<div class="hline"><span class="hlabel">审核：</span>' + (modName !== '' ? escHtml(modName) + (modTime !== '' ? '　' + escHtml(modTime) : '') : '未审') + '</div>');
-  doc.write('</div>');
-  doc.write('<div class="doc-body">' + body + '</div>');
-  // 资源（图片等）加载完成后再弹出打印对话框；注意拆分 script 结束标签防止外层脚本被截断
-  doc.write('<scr' + 'ipt>window.onload = function () { window.focus(); window.print(); };<\/scr' + 'ipt>');
-  doc.write('</body></html>');
-  doc.close();
-}
+  pdoc.write(`<div class="hline"><span class="hlabel">${escHtml(typeName)}</span><span class="htitle">${escHtml(title)}</span></div>`);
+  pdoc.write(`<div class="hline"><span class="hlabel">提交：</span>${escHtml(reporter)}${submitTime !== '' ? `　${escHtml(submitTime)}` : ''}</div>`);
+  pdoc.write(`<div class="hline"><span class="hlabel">审核：</span>${modName !== '' ? `${escHtml(modName)}${modTime !== '' ? `　${escHtml(modTime)}` : ''}` : '未审'}</div>`);
+  pdoc.write('</div>');
+  pdoc.write(`<div class="doc-body">${body}</div>`);
+  // 资源（图片等）加载完成后再弹出打印对话框；注意转义 script 结束标签防止外层脚本被截断
+  pdoc.write(`<script>window.onload = () => { window.focus(); window.print(); };<\/script>`);
+  pdoc.write('</body></html>');
+  pdoc.close();
+};
 
 // 返回稿件列表（弹窗模式先关闭本窗口；其余直接回列表）
-function returnToList() {
+const returnToList = () => {
   if (window.opener && !window.opener.closed) {
     window.close();
-    setTimeout(function () { window.location.replace('gjgl.asp'); }, 0);
+    setTimeout(() => window.location.replace('gjgl.asp'), 0);
     return;
   }
   window.location.replace('gjgl.asp');
-}
+};
 </script>
 </body>
 </html>

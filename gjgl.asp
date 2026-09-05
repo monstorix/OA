@@ -68,6 +68,17 @@ rs.Open strSql, conn, 1, 1
 <title>稿件库</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css">
 <link rel="stylesheet" href="css/site.css">
+<script>
+const goPage = (base) => {
+  const input = document.getElementById('pgnum');
+  let v = parseInt(input.value, 10);
+  let max = parseInt(input.getAttribute('data-max'), 10);
+  if (isNaN(v) || v < 1) { v = 1; }
+  if (isNaN(max) || max < 1) { max = 1; }
+  if (v > max) { v = max; }
+  location.href = base + v;
+};
+</script>
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -181,46 +192,38 @@ rs.Open strSql, conn, 1, 1
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script>
 // —— 新稿件提醒：轻量异步轮询 + 浏览器通知 ——
-// 替代旧的定时整页刷新与提示音：每 60 秒请求一次轻量接口
+// 替代旧的定时整页刷新与提示音：每 60 秒 fetch 一次轻量接口
 // （仅 MAX/COUNT 索引查询），有新稿件时经 Notification API 提醒，
 // 通知未授权时降级为标题计数提示。记者不参与提醒。
-var lastDocId = parseInt(document.getElementById('newestDocId').value, 10) || 0;
-var newDocCount = 0;
-var POLL_MS = 60000;
+let lastDocId = parseInt(document.getElementById('newestDocId').value, 10) || 0;
+let newDocCount = 0;
+const POLL_MS = 60000;
 
 // 通知权限需用户手势授权：页面内首次点击时申请
 if (window.Notification && Notification.permission === 'default') {
-  document.addEventListener('click', function askOnce() {
+  const askOnce = () => {
     if (Notification.permission === 'default') { Notification.requestPermission(); }
     document.removeEventListener('click', askOnce);
-  });
+  };
+  document.addEventListener('click', askOnce);
 }
 
-function pollNewDocs() {
-  var xhr = new XMLHttpRequest();
-  xhr.open('GET', 'newdoc_check.asp?since=' + lastDocId, true);
-  xhr.onreadystatechange = function () {
-    if (xhr.readyState !== 4 || xhr.status !== 200) { return; }
-    var d;
-    try { d = JSON.parse(xhr.responseText); } catch (e) { return; }
-    if (d && d.maxId > lastDocId) { lastDocId = d.maxId; }
-    if (d && d.cnt > 0) {
+const pollNewDocs = async () => {
+  try {
+    const res = await fetch(`newdoc_check.asp?since=${lastDocId}`);
+    if (!res.ok) { return; }
+    const d = await res.json();
+    if (d.maxId > lastDocId) { lastDocId = d.maxId; }
+    if (d.cnt > 0) {
       newDocCount += d.cnt;
-      document.title = '(' + newDocCount + ') 稿件库';
+      document.title = `(${newDocCount}) 稿件库`;
       if (window.Notification && Notification.permission === 'granted') {
-        var n = new Notification('新稿件提醒', {
-          body: '有 ' + d.cnt + ' 篇新稿件，点击查看',
-          tag: 'newdoc'
-        });
-        n.onclick = function () {
-          window.focus();
-          window.location.reload();
-        };
+        const n = new Notification('新稿件提醒', { body: `有 ${d.cnt} 篇新稿件，点击查看`, tag: 'newdoc' });
+        n.onclick = () => { window.focus(); window.location.reload(); };
       }
     }
-  };
-  xhr.send(null);
-}
+  } catch (e) { /* 网络异常忽略，等待下一轮 */ }
+};
 setInterval(pollNewDocs, POLL_MS);
 </script>
 <%End If%>
