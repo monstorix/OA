@@ -5,20 +5,33 @@
 ' 稿件搜索页
 ' 说明：原页面依赖 SelectDate.asp 的 IE 日历控件，现改用 HTML5 原生 <input type="date">；
 ' 原通过 session("Sql") 传递整条 SQL 翻页，现仅保存 WHERE 条件，配合 MySQL LIMIT 分页
+' 内容检索：正文（DocContent）已迁移为 HTML 长文本，关键字对标题与正文同时
+' LIKE 模糊命中，标题命中的稿件排序优先于正文命中；排序条件随 WHERE 一并
+' 存入 Session，保证翻页时结果顺序一致
 If Session("jb") = "" Then
     Response.Redirect "login.asp"
     Response.End
 End If
 
 Dim strSql, rs, rsCount, iLoop
-Dim iPageNum, iRowsPerPage, totalRecords, totalPages, strWhere
+Dim iPageNum, iRowsPerPage, totalRecords, totalPages, strWhere, strOrder
 Dim kw, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docTags, rsT, docType
+Dim fFilter, hasAdvanced, optSel
 
 ' 转义单引号，防止用户输入破坏 SQL 结构（MySQL/SQLite 通用写法）
 Function SqlStr(s)
     SqlStr = Replace(Trim(s & ""), "'", "''")
+End Function
+
+' 筛选回显取值：字典缺键返回空串（Dictionary 访问缺失键会自动建键，先 Exists 防御）
+Function FVal(d, k)
+    If IsObject(d) Then
+        If d.Exists(k) Then FVal = d(k) & "" Else FVal = ""
+    Else
+        FVal = ""
+    End If
 End Function
 
 ' 截断文本并做 HTML 转义
@@ -28,6 +41,24 @@ Function CutText(s, n)
         CutText = Server.HTMLEncode(Left(s, n)) & "..."
     Else
         CutText = Server.HTMLEncode(s)
+    End If
+End Function
+
+' 播出时间显示格式化：该列统一为 datetime 存储，历史数据时间部分恒为 0 点，
+' 显示时剥离 0 点时间只留日期（yyyy-mm-dd，零填充）；非 0 点时间原样返回（防御性）
+' （与 gjgl.asp 同名函数保持一致）
+Function FormatPlayDate(ByVal s)
+    Dim dt
+    s = Trim(s & "")
+    If Not IsDate(s) Then
+        FormatPlayDate = s
+        Exit Function
+    End If
+    dt = CDate(s)
+    If Hour(dt) = 0 And Minute(dt) = 0 And Second(dt) = 0 Then
+        FormatPlayDate = Year(dt) & "-" & Right("0" & Month(dt), 2) & "-" & Right("0" & Day(dt), 2)
+    Else
+        FormatPlayDate = s
     End If
 End Function
 
@@ -64,37 +95,71 @@ If iPageNum < 1 Then iPageNum = 1
 iRowsPerPage = 20
 
 ' 构建查询条件：
-'   表单提交（ssxs=shi 且非翻页回传）→ 依据表单值生成条件并保存到 Session
-'   翻页回传（sffy=shi）→ 复用 Session 中的条件
+'   表单提交（ssxs=shi 且非翻页回传）→ 依据表单值生成条件；表单值快照存入
+'   Session("SearchFilter")，供翻页后表单回显
+'   翻页回传（sffy=shi）→ 复用 Session 中的条件、排序与表单值
 '   直接访问 → 空条件（WHERE 1=2，沿用原有"未搜索不显示结果"的行为）
+Set fFilter = Server.CreateObject("Scripting.Dictionary")
 If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
+    ' 收集本次表单值（& "" 解引用为字符串；拼 SQL 时才做引号转义）
+    fFilter("kw")        = Trim(Request.Form("keyword") & "")
+    fFilter("jzmc")      = Trim(Request.Form("jzmc") & "")
+    fFilter("docType")   = Trim(Request.Form("docType") & "")
+    fFilter("tagid")     = Trim(Request.Form("tagid") & "")
+    fFilter("gjdata")    = Trim(Request.Form("gjdata") & "")
+    fFilter("docdata")   = Trim(Request.Form("docdata") & "")
+    fFilter("docdataks") = Trim(Request.Form("docdataks") & "")
+    fFilter("docdatajs") = Trim(Request.Form("docdatajs") & "")
+    Set Session("SearchFilter") = fFilter
+
     strWhere = " WHERE 1=1"
-    kw = SqlStr(Request.Form("keyword"))
-    If kw <> "" Then strWhere = strWhere & " AND DocTitle LIKE '%" & kw & "%'"
-    jzmc = SqlStr(Request.Form("jzmc"))
+    kw = SqlStr(fFilter("kw"))
+    ' 主搜索：标题与正文（HTML 长文本）同时模糊命中
+    If kw <> "" Then strWhere = strWhere & " AND (DocTitle LIKE '%" & kw & "%' OR DocContent LIKE '%" & kw & "%')"
+    jzmc = SqlStr(fFilter("jzmc"))
     If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE 用户名='" & jzmc & "')"
     ' 标签筛选：选中的标签须挂在该稿件上（doc_tags 关联子查询；
     ' doc_tags 无 id 列，外层 id 无歧义）
-    tagid = Trim(Request.Form("tagid") & "")
+    tagid = fFilter("tagid")
     If tagid <> "" And IsNumeric(tagid) Then strWhere = strWhere & " AND d.id IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & CLng(tagid) & ")"
     ' 稿件类型筛选：0=全平台（电视） 1=新媒
-    tagid = Trim(Request.Form("docType") & "")
+    tagid = fFilter("docType")
     If tagid = "0" Or tagid = "1" Then strWhere = strWhere & " AND d.type=" & tagid
-    gjdata = SqlStr(Request.Form("gjdata"))
+    gjdata = SqlStr(fFilter("gjdata"))
     If gjdata <> "" Then strWhere = strWhere & " AND gjdata='" & gjdata & "'"
-    docdata = SqlStr(Request.Form("docdata"))
+    docdata = SqlStr(fFilter("docdata"))
     If docdata <> "" Then strWhere = strWhere & " AND Docdata LIKE '%" & docdata & "%'"
-    docdataks = SqlStr(Request.Form("docdataks"))
-    docdatajs = SqlStr(Request.Form("docdatajs"))
+    docdataks = SqlStr(fFilter("docdataks"))
+    docdatajs = SqlStr(fFilter("docdatajs"))
     If docdataks <> "" And docdatajs <> "" Then
         strWhere = strWhere & " AND Docdata >= '" & docdataks & "' AND Docdata <= '" & docdatajs & "'"
     End If
+    ' 排序：有关键字时标题命中的稿件优先于仅正文命中，其余按 id 倒序；
+    ' 排序随条件一并保存，翻页复用保证顺序一致
+    strOrder = " ORDER BY d.id DESC"
+    If kw <> "" Then strOrder = " ORDER BY (DocTitle LIKE '%" & kw & "%') DESC, d.id DESC"
     Session("SearchWhere") = strWhere
+    Session("SearchOrder") = strOrder
 ElseIf Request("sffy") = "shi" Then
+    ' 翻页回传：条件与排序复用 Session；表单值取回快照用于回显
+    If IsObject(Session("SearchFilter")) Then Set fFilter = Session("SearchFilter")
     strWhere = Session("SearchWhere") & ""
+    strOrder = Session("SearchOrder") & ""
+    If strOrder = "" Then strOrder = " ORDER BY d.id DESC"
 Else
+    Set Session("SearchFilter") = fFilter
     strWhere = " WHERE 1=2"
+    strOrder = " ORDER BY d.id DESC"
     Session("SearchWhere") = strWhere
+    Session("SearchOrder") = strOrder
+End If
+
+' 高级筛选激活标记：任一高级条件非空时，筛选区自动展开并回显
+hasAdvanced = False
+If FVal(fFilter, "jzmc") <> "" Or FVal(fFilter, "docType") <> "" Or FVal(fFilter, "tagid") <> "" _
+    Or FVal(fFilter, "gjdata") <> "" Or FVal(fFilter, "docdata") <> "" _
+    Or FVal(fFilter, "docdataks") <> "" Or FVal(fFilter, "docdatajs") <> "" Then
+    hasAdvanced = True
 End If
 
 ' MySQL 原生分页：COUNT(*) 取总数，LIMIT 偏移,行数 定位当前页。
@@ -111,7 +176,7 @@ If totalPages < 1 Then totalPages = 1
 If iPageNum > totalPages Then iPageNum = totalPages
 
 ' LEFT JOIN oauser 将记者ID解析为用户名（reporterName），供列表显示
-strSql = "SELECT d.*, u.用户名 AS reporterName, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
+strSql = "SELECT d.*, u.用户名 AS reporterName, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 %>
@@ -143,17 +208,25 @@ const goPage = (base) => {
 
     <form action="search.asp?ssxs=shi" method="post" onsubmit="if (!jcDoc()) return false; showPageLoading('正在检索…');">
       <div class="box">
-        <div class="columns is-multiline is-mobile">
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">稿件标题</label>
-              <div class="control"><input class="input is-small" type="text" name="keyword" placeholder="支持模糊查询"></div>
-            </div>
+        <!-- 主搜索：标题 / 正文内容模糊搜索（正文已迁移为 HTML 长文本，支持 LIKE 命中） -->
+        <div class="field has-addons">
+          <div class="control is-expanded">
+            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(FVal(fFilter, "kw"))%>" placeholder="输入关键字，搜索稿件标题或正文内容">
           </div>
+          <div class="control">
+            <button class="button is-link is-medium" type="submit">搜索</button>
+          </div>
+        </div>
+
+        <!-- 高级筛选：记者 / 类型 / 标签 / 日期条件，默认折叠（原生 details 元素，无需 JS）；
+              任一高级条件生效时自动展开，翻页后保持回显 -->
+        <details class="mt-3"<%If hasAdvanced Then%> open<%End If%>>
+          <summary class="has-text-link is-unselectable" style="cursor:pointer;">高级筛选</summary>
+          <div class="columns is-multiline is-mobile mt-2">
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">记者名称</label>
-              <div class="control"><input class="input is-small" type="text" name="jzmc"></div>
+              <div class="control"><input class="input is-small" type="text" name="jzmc" value="<%=Server.HTMLEncode(FVal(fFilter, "jzmc"))%>"></div>
             </div>
           </div>
           <div class="column is-3">
@@ -161,9 +234,9 @@ const goPage = (base) => {
               <label class="label is-small">稿件类型</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="docType" style="width:100%;">
-                  <option value="">全部</option>
-                  <option value="0">全平台（电视）</option>
-                  <option value="1">新媒</option>
+                  <option value=""<%If FVal(fFilter, "docType") = "" Then%> selected<%End If%>>全部</option>
+                  <option value="0"<%If FVal(fFilter, "docType") = "0" Then%> selected<%End If%>>全平台（电视）</option>
+                  <option value="1"<%If FVal(fFilter, "docType") = "1" Then%> selected<%End If%>>新媒</option>
                 </select>
               </div>
             </div>
@@ -173,12 +246,14 @@ const goPage = (base) => {
               <label class="label is-small">标签</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="tagid" style="width:100%;">
-                  <option value="">全部</option>
+                  <option value=""<%If FVal(fFilter, "tagid") = "" Then%> selected<%End If%>>全部</option>
 <%
-' 全站标签供下拉筛选
+' 全站标签供下拉筛选（选中态回显：与快照 tagid 一致时加 selected）
 Set rsT = conn.Execute("SELECT id, name FROM tags ORDER BY id ASC")
 Do While Not rsT.EOF
-    Response.Write "<option value=""" & CLng(rsT("id")) & """>" & Server.HTMLEncode(rsT("name") & "") & "</option>"
+    optSel = ""
+    If FVal(fFilter, "tagid") = CStr(CLng(rsT("id"))) Then optSel = " selected"
+    Response.Write "<option value=""" & CLng(rsT("id")) & """" & optSel & ">" & Server.HTMLEncode(rsT("name") & "") & "</option>"
     rsT.MoveNext
 Loop
 rsT.Close
@@ -191,30 +266,31 @@ Set rsT = Nothing
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">播出时间</label>
-              <div class="control"><input class="input is-small" type="date" name="gjdata"></div>
+              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(FVal(fFilter, "gjdata"))%>"></div>
             </div>
           </div>
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">提交时间</label>
-              <div class="control"><input class="input is-small" type="date" name="docdata"></div>
+              <div class="control"><input class="input is-small" type="date" name="docdata" value="<%=Server.HTMLEncode(FVal(fFilter, "docdata"))%>"></div>
             </div>
           </div>
           <div class="column is-6">
             <div class="field">
               <label class="label is-small">提交时间段</label>
               <div class="control is-flex is-align-items-center">
-                <input class="input is-small" type="date" name="docdataks">
+                <input class="input is-small" type="date" name="docdataks" value="<%=Server.HTMLEncode(FVal(fFilter, "docdataks"))%>">
                 <span class="mx-2">--</span>
-                <input class="input is-small" type="date" name="docdatajs">
+                <input class="input is-small" type="date" name="docdatajs" value="<%=Server.HTMLEncode(FVal(fFilter, "docdatajs"))%>">
               </div>
             </div>
           </div>
-        </div>
-        <div class="field is-grouped">
-          <div class="control"><button class="button is-link" type="submit">提交查询</button></div>
-          <div class="control"><button class="button" type="reset">重置条件</button></div>
-        </div>
+          </div>
+          <div class="field is-grouped">
+            <div class="control"><button class="button is-link" type="submit">应用筛选</button></div>
+            <div class="control"><button class="button" type="reset">重置条件</button></div>
+          </div>
+        </details>
       </div>
     </form>
 
@@ -239,7 +315,7 @@ Set rsT = Nothing
         rowId       = rs("id")
         docTitle    = rs("DocTitle") & ""
         docSubmit   = rs("Docdata") & ""
-        docPlay     = rs("gjdata") & ""
+        docPlay     = FormatPlayDate(rs("gjdata") & "")
         docReporter = rs("reporterName") & ""
         If docReporter = "" Then docReporter = "未知记者"
         ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）

@@ -109,7 +109,7 @@ const goPage = (base) => {
         rowId      = rs("id")
         docTitle   = rs("DocTitle") & ""
         docSubmit  = rs("Docdata") & ""
-        docPlay    = rs("gjdata") & ""
+        docPlay    = FormatPlayDate(rs("gjdata") & "")
         docReporter = rs("reporterName") & ""
         If docReporter = "" Then docReporter = "未知记者"
         ' 审稿状态：0=未审 1=通过 2=不通过（历史行 NULL 视为未审）
@@ -238,6 +238,23 @@ Function CutText(s, n)
         CutText = Server.HTMLEncode(Left(s, n)) & "..."
     Else
         CutText = Server.HTMLEncode(s)
+    End If
+End Function
+
+' 播出时间显示格式化：该列统一为 datetime 存储，历史数据时间部分恒为 0 点，
+' 显示时剥离 0 点时间只留日期（yyyy-mm-dd，零填充）；非 0 点时间原样返回（防御性）
+Function FormatPlayDate(ByVal s)
+    Dim dt
+    s = Trim(s & "")
+    If Not IsDate(s) Then
+        FormatPlayDate = s
+        Exit Function
+    End If
+    dt = CDate(s)
+    If Hour(dt) = 0 And Minute(dt) = 0 And Second(dt) = 0 Then
+        FormatPlayDate = Year(dt) & "-" & Right("0" & Month(dt), 2) & "-" & Right("0" & Day(dt), 2)
+    Else
+        FormatPlayDate = s
     End If
 End Function
 

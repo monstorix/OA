@@ -149,6 +149,14 @@ Else
     docSubmit = ""
 End If
 
+' 播出时间规范化为 yyyy-mm-dd：该列统一为 datetime 存储（历史行时间部分恒为
+' 0 点），date 输入框不接受含时间的值，须剥离时间部分后再回填
+If IsDate(docGjdata) Then
+    docGjdata = Left(docGjdata, 10)
+Else
+    docGjdata = ""
+End If
+
 ' 审稿人显示名解析：doc.modder 存审稿人用户ID（关联 oauser.id）。
 ' 注意：VBScript 的 And 不做短路求值，两侧都会执行——若写成
 ' "IsNumeric(x) And CLng(x) > 0"，x 为空串时 CLng("") 即抛 Type Mismatch，
