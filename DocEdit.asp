@@ -310,21 +310,272 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 <script>
 let editor = null;
 
+// —— 旧稿遗留样式适配 ——
+// 旧版正文样式存于 <style> 块与 class，WangEditor 解析时会丢弃 <style> 块和
+// class 属性。此处：①净化 CSS（防 XSS）②把可判定规则按优先级内联到元素
+// style（编辑器模型仅保留内联样式，可随编辑往返）③余下规则以 #editor-container
+// 作用域注入编辑区显示；保存/打印时净化后的 CSS 以 <style data-legacy="1">
+// 随正文写回，下次打开幂等重处理，保证迁移旧稿样式不丢失。
+let legacyCss = '';
+const FONT_PROPS = ['color', 'font-family', 'font-size', 'background-color'];
+
+const sanitizeLegacyCss = (css) => {
+  if (typeof css !== 'string') return '';
+  let s = css.slice(0, 65536)
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/<[^>]*>?/g, '')
+    .replace(/`/g, "'")
+    .replace(/@(import|charset)[^;{}]*;?/gi, '')
+    .replace(/(expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding|behavior\s*:)/gi, '')
+    .replace(/url\(\s*(['"]?)\s*data:(?!image\/)/gi, 'url($1x:')
+    .replace(/position\s*:\s*fixed/gi, 'position:static');
+  return s.trim();
+};
+
+const collectLegacyRules = (css) => {
+  const rules = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let m;
+  while ((m = re.exec(css)) !== null) {
+    const prelude = m[1].trim();
+    if (!prelude || prelude.charAt(0) === '@') continue;
+    const decls = {};
+    m[2].split(';').forEach((d) => {
+      const i = d.indexOf(':');
+      if (i > 0) {
+        const k = d.slice(0, i).trim().toLowerCase();
+        const v = d.slice(i + 1).replace(/!important/gi, '').trim();
+        if (k && v) decls[k] = v;
+      }
+    });
+    if (!Object.keys(decls).length) continue;
+    prelude.split(',').forEach((selRaw) => {
+      let sel = selRaw.trim().toLowerCase();
+      if (/^a(:link|:visited)?$/.test(sel)) sel = 'a';
+      if (!sel || sel.includes(':')) return;
+      const ids = (sel.match(/#/g) || []).length;
+      const cls = (sel.match(/\./g) || []).length;
+      const tags = (sel.replace(/[.#][\w-]+/g, '').match(/[a-z*]+/gi) || []).length;
+      rules.push({ sel, decls, spec: [ids, cls, tags] });
+    });
+  }
+  return rules;
+};
+
+const applyDecls = (el, decls) => {
+  Object.keys(decls).forEach((k) => {
+    if (!el.style.getPropertyValue(k)) el.style.setProperty(k, decls[k]);
+  });
+};
+
+const inlineLegacyRules = (root) => {
+  // 按特异性降序应用，后应用的低特异性规则不会覆盖已内联的高特异性值；
+  // 元素原有内联样式最先存在，始终优先（与 CSS 级联一致）
+  const rules = collectLegacyRules(legacyCss).sort((x, y) =>
+    (y.spec[0] - x.spec[0]) || (y.spec[1] - x.spec[1]) || (y.spec[2] - x.spec[2]));
+  const bodyDecls = [];
+  rules.forEach((r) => {
+    if (r.sel === 'html' || r.sel === 'body') { bodyDecls.push(r.decls); return; }
+    let els = null;
+    try { els = root.querySelectorAll(r.sel); } catch (e) { return; }
+    els.forEach((el) => applyDecls(el, r.decls));
+  });
+  // body/html 规则作用于顶层元素（Word 导出常以 body 设默认字体）
+  if (bodyDecls.length) {
+    [...root.children].forEach((child) => bodyDecls.forEach((d) => applyDecls(child, d)));
+  }
+};
+
+const convertLegacyFonts = (root) => {
+  const SZ = ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
+  [...root.querySelectorAll('font')].forEach((f) => {
+    const span = f.ownerDocument.createElement('span');
+    const size = parseInt(f.getAttribute('size') || '', 10);
+    if (f.getAttribute('color')) span.style.color = f.getAttribute('color');
+    if (f.getAttribute('face')) span.style.fontFamily = f.getAttribute('face');
+    if (size >= 1 && size <= 7) span.style.fontSize = SZ[size - 1];
+    while (f.firstChild) span.appendChild(f.firstChild);
+    f.replaceWith(span);
+  });
+};
+
+// 块级元素上的字体/颜色属性下沉到文本级 span（编辑器仅在文本节点保留这些样式）
+const wrapBlockTextStyles = (root) => {
+  root.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,td,th').forEach((block) => {
+    const props = {};
+    FONT_PROPS.forEach((k) => { const v = block.style.getPropertyValue(k); if (v) props[k] = v; });
+    if (!Object.keys(props).length) return;
+    const walk = (parent) => {
+      [...parent.childNodes].forEach((node) => {
+        if (node.nodeType === 3 && node.nodeValue.trim()) {
+          const span = parent.ownerDocument.createElement('span');
+          Object.keys(props).forEach((k) => span.style.setProperty(k, props[k]));
+          parent.replaceChild(span, node);
+          span.appendChild(node);
+        } else if (node.nodeType === 1 && !/^(P|DIV|H[1-6]|LI|TD|TH|TABLE|TR|TBODY|THEAD)$/.test(node.tagName)) {
+          walk(node);
+        }
+      });
+    };
+    walk(block);
+  });
+};
+
+// 无法内联的规则（后代选择器、@ 规则等）净化后限定在编辑区内显示，不污染整页
+const scopeLegacyCss = (css, scope) => {
+  let out = '';
+  let pos = 0;
+  while (pos < css.length) {
+    const start = css.indexOf('{', pos);
+    if (start === -1) { out += css.slice(pos); break; }
+    let depth = 1;
+    let end = start + 1;
+    while (end < css.length && depth > 0) {
+      if (css.charAt(end) === '{') depth += 1;
+      else if (css.charAt(end) === '}') depth -= 1;
+      end += 1;
+    }
+    const prelude = css.slice(pos, start).trim();
+    const body = css.slice(start + 1, depth > 0 ? css.length : end - 1);
+    if (prelude.charAt(0) === '@') {
+      out += /^@(media|supports|container|layer)\b/i.test(prelude)
+        ? prelude + '{' + scopeLegacyCss(body, scope) + '}'
+        : prelude + '{' + body + '}';
+    } else {
+      const scoped = prelude.split(',').map((s) => {
+        s = s.trim().replace(/^(html|body)\b/i, '').trim();
+        return s ? scope + ' ' + s : scope;
+      }).join(', ');
+      out += scoped + '{' + body + '}';
+    }
+    pos = depth > 0 ? css.length : end;
+  }
+  return out;
+};
+
+// 迁移数据损坏修复：修复如“记者2/span>”这类丢失 “<” 的闭合标签
+// （自闭合标签 <br/> 前必处于未闭合标签内部，据此区分不误伤）
+const repairLegacyTags = (html) => html.replace(/\/(span|p|div|h[1-6]|b|strong|i|em|u|font|td|th|tr|table|li|ol|ul|blockquote|section)>/gi, (m, tag, off) => {
+  const before = html.slice(0, off);
+  if (before.lastIndexOf('<') > before.lastIndexOf('>')) return m;
+  return '</' + tag + '>';
+});
+
+// 关键：展开 div/section 包裹层。WangEditor 段落解析器只认 p/h1 等块级元素，
+// 迁移数据整体包裹在 <div style="layout-grid"> 内时，内层 p 变嵌套段落，
+// 不符合编辑器 schema，规范化时全部样式被剥离——这正是旧稿变纯文本的根因
+const unwrapLegacyWrappers = (root) => {
+  root.querySelectorAll('div,section,article').forEach((d) => {
+    if (d.querySelector('p,div,h1,h2,h3,h4,h5,h6,li,table,ul,ol,blockquote')) {
+      d.replaceWith(...d.childNodes);
+    }
+  });
+};
+
+// 旧式 HTML 属性转标准 style（如 <p align=center>）
+const convertLegacyAlign = (root) => {
+  root.querySelectorAll('[align]').forEach((el) => {
+    const v = (el.getAttribute('align') || '').trim().toLowerCase();
+    el.removeAttribute('align');
+    if (['left', 'center', 'right', 'justify'].includes(v) && !el.style.textAlign) {
+      el.style.textAlign = v;
+    }
+  });
+};
+
+// 清理 Word/旧 ASP 导出的垃圾属性，并把 CSS 数值规范化为编辑器认定的形式：
+// 16.0pt→16pt（去小数尾零）、剔除换行碎片；空 style 属性移除
+const normalizeLegacyStyles = (root) => {
+  root.querySelectorAll('[style]').forEach((el) => {
+    const cleaned = (el.getAttribute('style') || '')
+      .replace(/(layout-grid|tab-stops|mso-[\w-]+)\s*:[^;]*;?/gi, '')
+      .replace(/(\d+(?:\.\d*?[1-9])?)\.?\d*(?=%|pt|px|em|rem|cm|mm|pc|in\b)/gi, '$1');
+    el.setAttribute('style', cleaned);
+    const cssText = el.style.cssText.trim();
+    if (cssText) { el.setAttribute('style', cssText); } else { el.removeAttribute('style'); }
+  });
+};
+
+// 首行缩进：编辑器 indent 仅支持 em，把 pt 缩进按当前字号换算（如 32pt/16pt→2em）
+const convertLegacyIndent = (root) => {
+  root.querySelectorAll('[style]').forEach((el) => {
+    const m = (el.style.textIndent || '').match(/^([\d.]+)pt$/i);
+    if (!m) return;
+    const fs = parseFloat(el.style.fontSize) || 16;
+    const em = Math.round((parseFloat(m[1]) / fs) * 100) / 100;
+    if (em > 0) { el.style.textIndent = em + 'em'; }
+  });
+};
+
+// 空白折叠：删除块级元素之间的纯空白文本节点（编辑器会把顶层空白文本
+// 包成空段落），并删除仅含空白/&nbsp; 的占位空段（旧数据靠它们撑行距，
+// 编辑器自身已有段落间距，否则双重间距难以阅读）；含图片/表格的不动
+const collapseLegacyWhitespace = (root) => {
+  const isBlock = (el) => /^(P|DIV|H[1-6]|LI|TABLE|TR|TBODY|THEAD|UL|OL|BLOCKQUOTE|SECTION|ARTICLE|TD|TH)$/.test(el.tagName);
+  const walk = (parent) => {
+    [...parent.childNodes].forEach((node) => {
+      if (node.nodeType === 1) { walk(node); return; }
+      if (node.nodeType === 3 && node.nodeValue.trim() === '' && [...parent.children].some(isBlock)) {
+        node.remove();
+      }
+    });
+  };
+  walk(root);
+  root.querySelectorAll('p,div,li').forEach((el) => {
+    if (el.querySelector('img,video,audio,iframe,table,hr')) return;
+    if ((el.textContent || '').replace(/\u00A0/g, ' ').trim() === '') el.remove();
+  });
+};
+
+const adaptLegacyHtml = (rawHtml) => {
+  const parsed = new DOMParser().parseFromString(repairLegacyTags(rawHtml), 'text/html');
+  // 安全清理：正文中的活动内容与外部引用一律剔除
+  parsed.querySelectorAll('script,iframe,object,embed,link,meta,base,form').forEach((el) => el.remove());
+  let css = '';
+  parsed.querySelectorAll('style').forEach((el) => { css += '\n' + el.textContent; el.remove(); });
+  legacyCss = sanitizeLegacyCss(css);
+  // 先展开包裹层、规范化内联样式，再叠加 <style> 规则（元素内联样式始终优先）
+  unwrapLegacyWrappers(parsed.body);
+  convertLegacyAlign(parsed.body);
+  normalizeLegacyStyles(parsed.body);
+  collapseLegacyWhitespace(parsed.body);
+  convertLegacyIndent(parsed.body);
+  if (legacyCss) inlineLegacyRules(parsed.body);
+  convertLegacyFonts(parsed.body);
+  wrapBlockTextStyles(parsed.body);
+  return parsed.body.innerHTML;
+};
+
+const applyLegacyStyle = () => {
+  let el = document.getElementById('legacyStyle');
+  if (!legacyCss) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'legacyStyle';
+    document.head.appendChild(el);
+  }
+  el.textContent = scopeLegacyCss(legacyCss, '#editor-container');
+};
+
+const legacyStyleBlock = () => legacyCss ? '<style data-legacy="1">' + legacyCss + '</style>' : '';
+
 const initEditor = () => {
   if (!window.wangEditor) {
     // 脚本可能尚未就绪，稍后重试
     setTimeout(initEditor, 60);
     return;
   }
-  // 从隐藏域读取编辑前的既有正文（HTMLEncode 后由浏览器还原为原始 HTML）
+  // 从隐藏域读取编辑前的既有正文（HTMLEncode 后由浏览器还原为原始 HTML），
+  // 迁移旧稿先经样式适配（提取/净化 <style> 并内联化）再交给编辑器解析
   let initialHtml = document.getElementById('InitialContent').value;
+  if (initialHtml) { initialHtml = adaptLegacyHtml(initialHtml); applyLegacyStyle(); }
   if (!initialHtml) { initialHtml = '<p><br></p>'; }
   editor = window.wangEditor.createEditor({
     selector: '#editor-container',
     html: initialHtml,
     config: {
       placeholder: '请输入稿件正文...',
-      onChange: (e) => { document.getElementById('EditorContent').value = e.getHtml(); }
+      onChange: (e) => { document.getElementById('EditorContent').value = legacyStyleBlock() + e.getHtml(); }
     }
   });
   window.wangEditor.createToolbar({
@@ -332,8 +583,8 @@ const initEditor = () => {
     selector: '#toolbar-container',
     config: {}
   });
-  // 初始同步一次，确保隐藏域有内容
-  document.getElementById('EditorContent').value = editor.getHtml();
+  // 初始同步一次，确保隐藏域有内容（含写回的旧稿样式块）
+  document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
 
   // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
   // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）
@@ -361,7 +612,7 @@ const doSubmit = () => {
     alert('编辑器尚未加载完成，请稍候再保存');
     return false;
   }
-  document.getElementById('EditorContent').value = editor.getHtml();
+  document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
   showPageLoading('正在保存稿件…');
   return true;
 };
@@ -516,7 +767,10 @@ body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-heig
 .p-tag { display: inline-block; border: 1px solid #999; border-radius: 3px; padding: 0 6px; margin: 0 4px 2px 0; }
 .hint-bar { font-size: 9pt; color: #888; text-align: center; padding: 6px 0; border-bottom: 1px dashed #ccc; margin-bottom: 16px; }
 @media print { .hint-bar { display: none; } }
-</style></head><body>`);
+</style>`);
+  // 旧稿遗留样式：限定在正文容器内注入打印窗口，还原原始排版
+  if (legacyCss) { pdoc.write('<style>' + scopeLegacyCss(legacyCss, '.doc-body') + '</style>'); }
+  pdoc.write('</head><body>');
   pdoc.write('<div class="hint-bar">打印完成后可直接关闭本窗口</div>');
   // 紧凑邮件头（左对齐）：标签 / 类型+标题 / 提交人与时间 / 审核人与时间
   pdoc.write('<div class="doc-head">');
