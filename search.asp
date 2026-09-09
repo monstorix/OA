@@ -41,13 +41,21 @@ End Function
 
 ' 关键字空白剥离：剔除全部空白（含全角空格 U+3000）。
 ' 旧稿文本中的空格经 Word/HTML 转换后被 <span> 切断、数量不定，
-' 双侧（关键字与文本）统一剔除空白后比对，空格数量/类型差异全部免疫
+' 双侧（关键字与文本）统一剔除空白后比对，空格数量/类型差异全部免疫。
+' 纯字符遍历实现（不依赖 RegExp 对象，降低引擎组件耦合）；
+' 仅用于关键字/标题等短串，与 SQL 侧 DocPlain 的剥离口径一致
 Function StripSpace(ByVal s)
-    Dim re
-    Set re = New RegExp
-    re.Global = True
-    re.Pattern = "[\s" & ChrW(12288) & "]+"
-    StripSpace = re.Replace(s & "", "")
+    Dim t, i, ch, keep
+    t = s & ""
+    keep = ""
+    For i = 1 To Len(t)
+        ch = Mid(t, i, 1)
+        If ch <> " " And ch <> vbTab And ch <> vbCr And ch <> vbLf And _
+           ch <> vbVerticalTab And ch <> vbFormFeed And ch <> ChrW(12288) Then
+            keep = keep & ch
+        End If
+    Next
+    StripSpace = keep
 End Function
 
 ' SQL 侧文本规范化表达式（与 StripSpace 口径一致）：

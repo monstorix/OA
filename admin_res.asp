@@ -20,10 +20,11 @@ If Session("jb") <> "admin" Then
 End If
 
 Dim adminCur, act, msg, msgCls
-Dim fso, pinVer, edtSrc, re, ms
+Dim fso, pinVer, edtSrc, mp, vch, fc
 Dim listHtml, relPath, fItem, fSize, fTime
 Dim ver, txtJs, txtCss, binJs, binCss, errJs, errCss, oldSize, newSize
 Dim okJs, okCss
+Dim cssTxt, cssBin, cssErr
 adminCur = "res"
 msg = ""
 msgCls = "is-success"
@@ -52,44 +53,9 @@ Sub BackupFile(ByVal path)
     Set f2 = Nothing
 End Sub
 
-' 网络获取：返回二进制内容（ByRef 返回 utf-8 解码文本与错误描述）
-Function HttpGetBytes(ByVal url, ByRef errDesc, ByRef txtOut)
-    Dim h, st, bin
-    errDesc = ""
-    txtOut = ""
-    HttpGetBytes = Empty
-    On Error Resume Next
-    Set h = Server.CreateObject("MSXML2.ServerXMLHTTP.6.0")
-    If Err.Number <> 0 Then
-        errDesc = "无法创建 HTTP 组件：" & Err.Description
-    Else
-        h.setTimeouts 10000, 10000, 30000, 120000
-        h.Open "GET", url, False
-        h.Send
-        If Err.Number <> 0 Then
-            errDesc = "网络请求失败：" & Err.Description
-        ElseIf h.Status <> 200 Then
-            errDesc = "下载失败：HTTP 状态 " & h.Status & "（版本号或路径可能不存在）"
-        Else
-            Set st = Server.CreateObject("ADODB.Stream")
-            st.Type = 1
-            st.Open
-            st.Write h.responseBody
-            st.Position = 0
-            st.Type = 2
-            st.Charset = "utf-8"
-            txtOut = st.ReadText
-            st.Position = 0
-            st.Type = 1
-            bin = st.Read
-            st.Close
-            Set st = Nothing
-            HttpGetBytes = bin
-        End If
-        Set h = Nothing
-    End If
-    On Error GoTo 0
-End Function
+' 网络获取函数（HttpGetBytes）已移除：AxonASP 环境拦截进程内出站 HTTP
+' （MSXML2/WinHttp 组件返回假响应或无法创建），且 XML/HTTP COM 组件属
+' Windows 专属依赖，为 Linux 迁移目标而整体移除在线拉取，统一走离线导入。
 
 ' 二进制内容落盘（安全版）：AxonASP 环境下曾出现 Stream 直接覆盖目标
 ' 文件导致其被置空的问题，故改为——先落盘临时文件、读回验证长度一致、
@@ -125,13 +91,28 @@ Function SaveBytes(ByVal path, ByVal bin)
 End Function
 
 ' 版本号白名单：仅 数字.数字(.数字)... 及可选 -字母数字后缀（如 6.3.1-beta.1）
+' 纯字符遍历实现（不依赖 RegExp 对象）：字符集白名单 + 数字开头 + 至少一个点，
+' 足以阻断注入与路径穿越（该值仅用于 CDN URL 拼接与展示）
 Function IsVerOk(ByVal v)
-    Dim r
+    Dim t, i, ch, hasDot
     IsVerOk = False
-    Set r = New RegExp
-    r.Pattern = "^[0-9]+(\.[0-9]+){1,3}([-0-9A-Za-z.]{0,30})$"
-    IsVerOk = r.Test(v)
-    Set r = Nothing
+    t = v & ""
+    If Len(t) < 3 Or Len(t) > 30 Then Exit Function
+    If Mid(t, 1, 1) < "0" Or Mid(t, 1, 1) > "9" Then Exit Function
+    hasDot = False
+    For i = 1 To Len(t)
+        ch = Mid(t, i, 1)
+        If (ch >= "0" And ch <= "9") Or (ch >= "A" And ch <= "Z") Or (ch >= "a" And ch <= "z") Then
+            ' 数字与字母：允许
+        ElseIf ch = "." Then
+            hasDot = True
+        ElseIf ch = "-" Then
+            ' 连字符：允许（beta 等后缀）
+        Else
+            Exit Function   ' 白名单之外一律拒绝
+        End If
+    Next
+    IsVerOk = hasDot
 End Function
 
 Function FmtKB(ByVal n)
@@ -139,112 +120,69 @@ Function FmtKB(ByVal n)
 End Function
 
 ' 读取 DocEdit.asp 中引用的编辑器版本（两处 CDN 引用共用同一版本号）
+' 纯字符串扫描（不依赖 RegExp）：定位固定标记后连续取白名单字符，须以数字开头
 edtSrc = ReadUtf8File(Server.MapPath("DocEdit.asp"))
 pinVer = ""
-Set re = New RegExp
-re.Pattern = "@wangeditor-next/editor@([0-9][0-9A-Za-z.\-]*)"
-re.Global = False
-Set ms = re.Execute(edtSrc)
-If ms.Count > 0 Then pinVer = ms(0).SubMatches(0)
-Set ms = Nothing
-Set re = Nothing
+mp = InStr(edtSrc, "@wangeditor-next/editor@")
+If mp > 0 Then
+    mp = mp + Len("@wangeditor-next/editor@")
+    Do While mp <= Len(edtSrc)
+        vch = Mid(edtSrc, mp, 1)
+        If (vch >= "0" And vch <= "9") Or (vch >= "A" And vch <= "Z") Or (vch >= "a" And vch <= "z") _
+            Or vch = "." Or vch = "-" Then
+            pinVer = pinVer & vch
+            mp = mp + 1
+        Else
+            Exit Do
+        End If
+    Loop
+    If pinVer <> "" Then
+        fc = Left(pinVer, 1)
+        If fc < "0" Or fc > "9" Then pinVer = ""   ' 须以数字开头，否则视为解析失败
+    End If
+End If
 If pinVer = "" Then pinVer = "6.3.0"
 
-' ================= 动作一：CSS 本地库升级 =================
+' ================= 动作一：Bulma 离线导入安装 =================
+' 在线拉取（HttpGetBytes）已随 XML/HTTP 组件依赖一并移除：AxonASP 环境拦截
+' 进程内出站 HTTP，且此类组件属 Windows 专属依赖（Linux 迁移目标）。
+' 管理员把官方发行文件放入站点 res_import/ 目录后在此安装，
+' 校验口径（体积下限 + 特征串）与原在线升级一致。
 act = Request.QueryString("act") & ""
-If act = "upg_css" Then
-    Dim cssTxt, cssBin, cssErr
-    cssBin = HttpGetBytes("https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css", cssErr, cssTxt)
-    If cssErr <> "" Then
-        msg = "Bulma 升级中止：" & cssErr
+If act = "imp_css" Then
+    cssBin = ReadImportFile(Server.MapPath("res_import/bulma.min.css"), cssTxt)
+    If IsEmpty(cssBin) Then
+        msg = "离线导入中止：无法读取 res_import/bulma.min.css（请确认文件已放入导入目录）"
         msgCls = "is-danger"
     ElseIf Len(cssTxt) < 200000 Or InStr(cssTxt, "bulma") = 0 Then
-        msg = "Bulma 升级中止：下载内容校验未通过（体积或特征串异常），本地文件未改动。"
+        msg = "离线导入中止：内容校验未通过，本地文件未改动。（实际 " & Len(cssTxt) & _
+              " 字符，特征串位置 " & InStr(cssTxt, "bulma") & "）"
         msgCls = "is-danger"
     Else
-        On Error Resume Next
-        BackupFile Server.MapPath("css/bulma.min.css")
-        ' 注意：备份结果须在调用 FileLenIgnoreErr 之前判定——
-        ' 该函数内部的 On Error 语句会复位全局 Err 对象
-        If Err.Number <> 0 Then
-            msg = "备份原文件失败：" & Err.Description
-            msgCls = "is-danger"
-        Else
-            oldSize = FileLenIgnoreErr(Server.MapPath("css/bulma.min.css") & ".bak.asp")
-            Err.Clear
-            If Not SaveBytes(Server.MapPath("css/bulma.min.css"), cssBin) Then
-                msg = "写入失败（原文件未改动，可重试；如需恢复可用 css/bulma.min.css.bak.asp）"
-                msgCls = "is-danger"
-                If Err.Number <> 0 Then msg = msg & "：" & Err.Description
-            Else
-                msg = "Bulma 本地库已升级：体积 " & FmtKB(oldSize) & " → " & FmtKB(LenB(cssBin)) & "。原文件已备份为 css/bulma.min.css.bak.asp。"
-            End If
-        End If
-        On Error GoTo 0
+        InstallBulma cssBin
     End If
 End If
 
-' ================= 动作二：编辑器库升级 =================
-If act = "upg_edt" Then
+' ================= 动作二：编辑器库离线导入安装 =================
+If act = "imp_edt" Then
     ver = Trim(Request.Form("ver") & "")
     If ver = "" Then ver = pinVer
     If Not IsVerOk(ver) Then
         msg = "版本号格式不合法（示例：6.3.0、6.3.1-beta.1）"
         msgCls = "is-danger"
     Else
-        binJs = HttpGetBytes("https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@" & ver & "/dist/index.js", errJs, txtJs)
-        If errJs = "" Then
-            binCss = HttpGetBytes("https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@" & ver & "/dist/css/style.css", errCss, txtCss)
+        binJs = ReadImportFile(Server.MapPath("res_import/index.js"), txtJs)
+        If Not IsEmpty(binJs) Then
+            binCss = ReadImportFile(Server.MapPath("res_import/style.css"), txtCss)
         End If
-        If errJs <> "" Or errCss <> "" Then
-            msg = "编辑器升级中止：" & errJs & errCss
+        If IsEmpty(binJs) Or IsEmpty(binCss) Then
+            msg = "离线导入中止：无法读取 res_import/index.js 与 res_import/style.css（请确认两文件均已放入导入目录）"
             msgCls = "is-danger"
-        ElseIf Len(txtJs) < 100000 Or (InStr(txtJs, "wangEditor") = 0 And InStr(txtJs, "w-e-") = 0) Then
-            msg = "编辑器升级中止：index.js 内容校验未通过，本地文件未改动。"
-            msgCls = "is-danger"
-        ElseIf Len(txtCss) < 10000 Or InStr(txtCss, "w-e-") = 0 Then
-            msg = "编辑器升级中止：style.css 内容校验未通过，本地文件未改动。"
+        ElseIf Not CheckEditorFiles(txtJs, txtCss, cssErr) Then
+            msg = "离线导入中止：" & cssErr & "，本地文件未改动。"
             msgCls = "is-danger"
         Else
-            On Error Resume Next
-            BackupFile Server.MapPath("vendor/wangeditor/index.js")
-            BackupFile Server.MapPath("vendor/wangeditor/style.css")
-            If Err.Number <> 0 Then
-                msg = "备份原文件失败：" & Err.Description
-                msgCls = "is-danger"
-            Else
-                Err.Clear
-                okJs = SaveBytes(Server.MapPath("vendor/wangeditor/index.js"), binJs)
-                okCss = SaveBytes(Server.MapPath("vendor/wangeditor/style.css"), binCss)
-                If Not okJs Or Not okCss Then
-                    msg = "写入失败（"
-                    If Not okJs Then msg = msg & "index.js "
-                    If Not okCss Then msg = msg & "style.css "
-                    msg = msg & "未更新，index.js/style.css 请以现状为准，可重试；如需恢复可用 vendor/wangeditor/*.bak.asp）"
-                    msgCls = "is-danger"
-                    If Err.Number <> 0 Then msg = msg & "：" & Err.Description
-                Else
-                    msg = "编辑器库文件已更新至 " & Server.HTMLEncode(ver) & "（本地 vendor 文件为 CDN 引用的离线后备）。"
-                    ' 版本变更时同步改写 DocEdit.asp 的两处 CDN 引用，保持主备版本一致
-                    If ver <> pinVer Then
-                        If InStr(edtSrc, "@wangeditor-next/editor@" & pinVer) = 0 Or InStr(edtSrc, ChrW(65533)) > 0 Then
-                            msg = msg & " 注意：DocEdit.asp 内容校验未通过，引用版本未自动改写，请手动将 " & Server.HTMLEncode(pinVer) & " 更新为 " & Server.HTMLEncode(ver) & "。"
-                            msgCls = "is-warning"
-                        Else
-                            BackupFile Server.MapPath("DocEdit.asp")
-                            Err.Clear
-                            If Not SaveUtf8File(Server.MapPath("DocEdit.asp"), Replace(edtSrc, "@wangeditor-next/editor@" & pinVer, "@wangeditor-next/editor@" & ver)) Then
-                                msg = msg & " 注意：DocEdit.asp 写入失败（原文件未改动，可从 DocEdit.asp.bak.asp 恢复），请手动更新引用版本。"
-                                msgCls = "is-warning"
-                                If Err.Number <> 0 Then msg = msg & "：" & Err.Description
-                            Else
-                                msg = msg & " DocEdit.asp 中两处 CDN 引用版本已同步为 " & Server.HTMLEncode(ver) & "（原文件备份为 DocEdit.asp.bak.asp，升级后请实测编辑页）。"
-                            End If
-                        End If
-                    End If
-                End If
-            End If
-            On Error GoTo 0
+            InstallEditor binJs, binCss, ver
         End If
     End If
 End If
@@ -299,6 +237,108 @@ Function FileLenIgnoreErr(ByVal path)
     On Error GoTo 0
 End Function
 
+' 编辑器库文件内容校验（在线下载与离线导入共用）：通过返回 True，否则 why 给出原因
+Function CheckEditorFiles(ByVal txtJs, ByVal txtCss, ByRef why)
+    CheckEditorFiles = False
+    If Len(txtJs) < 100000 Or (InStr(txtJs, "wangEditor") = 0 And InStr(txtJs, "w-e-") = 0) Then
+        why = "index.js 内容校验未通过（实际 " & Len(txtJs) & " 字符，应为完整未压缩发行文件）"
+    ElseIf Len(txtCss) < 10000 Or InStr(txtCss, "w-e-") = 0 Then
+        why = "style.css 内容校验未通过（实际 " & Len(txtCss) & " 字符，特征串位置 " & InStr(txtCss, "w-e-") & "）"
+    Else
+        CheckEditorFiles = True
+    End If
+End Function
+
+' 安装 Bulma 本地库（内容校验已由调用方完成）：备份原文件后安全替换
+Sub InstallBulma(ByVal bin)
+    Dim oldSize
+    On Error Resume Next
+    BackupFile Server.MapPath("css/bulma.min.css")
+    ' 注意：备份结果须在调用 FileLenIgnoreErr 之前判定——
+    ' 该函数内部的 On Error 语句会复位全局 Err 对象
+    If Err.Number <> 0 Then
+        msg = "备份原文件失败：" & Err.Description
+        msgCls = "is-danger"
+    Else
+        oldSize = FileLenIgnoreErr(Server.MapPath("css/bulma.min.css") & ".bak.asp")
+        Err.Clear
+        If Not SaveBytes(Server.MapPath("css/bulma.min.css"), bin) Then
+            msg = "写入失败（原文件未改动，可重试；如需恢复可用 css/bulma.min.css.bak.asp）"
+            msgCls = "is-danger"
+            If Err.Number <> 0 Then msg = msg & "：" & Err.Description
+        Else
+            msg = "Bulma 本地库已更新：体积 " & FmtKB(oldSize) & " → " & FmtKB(LenB(bin)) & "。原文件已备份为 css/bulma.min.css.bak.asp。"
+        End If
+    End If
+    On Error GoTo 0
+End Sub
+
+' 安装编辑器库两文件并按需同步 DocEdit.asp 引用（内容校验已由调用方完成）
+Sub InstallEditor(ByVal binJs, ByVal binCss, ByVal ver)
+    On Error Resume Next
+    BackupFile Server.MapPath("vendor/wangeditor/index.js")
+    BackupFile Server.MapPath("vendor/wangeditor/style.css")
+    If Err.Number <> 0 Then
+        msg = "备份原文件失败：" & Err.Description
+        msgCls = "is-danger"
+    Else
+        Err.Clear
+        okJs = SaveBytes(Server.MapPath("vendor/wangeditor/index.js"), binJs)
+        okCss = SaveBytes(Server.MapPath("vendor/wangeditor/style.css"), binCss)
+        If Not okJs Or Not okCss Then
+            msg = "写入失败（"
+            If Not okJs Then msg = msg & "index.js "
+            If Not okCss Then msg = msg & "style.css "
+            msg = msg & "未更新，index.js/style.css 请以现状为准，可重试；如需恢复可用 vendor/wangeditor/*.bak.asp）"
+            msgCls = "is-danger"
+            If Err.Number <> 0 Then msg = msg & "：" & Err.Description
+        Else
+            msg = "编辑器库文件已更新至 " & Server.HTMLEncode(ver) & "（本地 vendor 文件为 CDN 引用的离线后备）。"
+            ' 版本变更时同步改写 DocEdit.asp 的两处 CDN 引用，保持主备版本一致
+            If ver <> pinVer Then
+                If InStr(edtSrc, "@wangeditor-next/editor@" & pinVer) = 0 Or InStr(edtSrc, ChrW(65533)) > 0 Then
+                    msg = msg & " 注意：DocEdit.asp 内容校验未通过，引用版本未自动改写，请手动将 " & Server.HTMLEncode(pinVer) & " 更新为 " & Server.HTMLEncode(ver) & "。"
+                    msgCls = "is-warning"
+                Else
+                    BackupFile Server.MapPath("DocEdit.asp")
+                    Err.Clear
+                    If Not SaveUtf8File(Server.MapPath("DocEdit.asp"), Replace(edtSrc, "@wangeditor-next/editor@" & pinVer, "@wangeditor-next/editor@" & ver)) Then
+                        msg = msg & " 注意：DocEdit.asp 写入失败（原文件未改动，可从 DocEdit.asp.bak.asp 恢复），请手动更新引用版本。"
+                        msgCls = "is-warning"
+                        If Err.Number <> 0 Then msg = msg & "：" & Err.Description
+                    Else
+                        msg = msg & " DocEdit.asp 中两处 CDN 引用版本已同步为 " & Server.HTMLEncode(ver) & "（原文件备份为 DocEdit.asp.bak.asp，升级后请实测编辑页）。"
+                    End If
+                End If
+            End If
+        End If
+    End If
+    On Error GoTo 0
+End Sub
+
+' 读取本地导入文件：返回二进制内容，ByRef 返回 utf-8 解码文本；失败返回 Empty
+Function ReadImportFile(ByVal path, ByRef txtOut)
+    Dim st, bin
+    ReadImportFile = Empty
+    txtOut = ""
+    On Error Resume Next
+    Set st = Server.CreateObject("ADODB.Stream")
+    st.Type = 1
+    st.Open
+    st.LoadFromFile path
+    st.Position = 0
+    st.Type = 2
+    st.Charset = "utf-8"
+    txtOut = st.ReadText
+    st.Position = 0
+    st.Type = 1
+    bin = st.Read(st.Size)
+    st.Close
+    Set st = Nothing
+    If Err.Number = 0 Then ReadImportFile = bin
+    On Error GoTo 0
+End Function
+
 ' ================= 资源清单 =================
 ' （relPath 数组元素为本页内部常量，无注入面）
 listHtml = ""
@@ -322,6 +362,19 @@ For Each relPath In Array("css/bulma.min.css", "css/site.css", "vendor/wangedito
     listHtml = listHtml & "</tr>"
 Next
 Set fso = Nothing
+
+' ================= 离线导入目录 =================
+' 不存在则自动创建；统计三个目标文件的就绪状态（供 UI 与按钮禁用态使用）
+Dim impDir, impCssSize, impJsSize, impStyleSize
+impDir = Server.MapPath("res_import")
+Set fso = Server.CreateObject("Scripting.FileSystemObject")
+On Error Resume Next
+If Not fso.FolderExists(impDir) Then fso.CreateFolder impDir
+On Error GoTo 0
+Set fso = Nothing
+impCssSize = FileLenIgnoreErr(impDir & "\bulma.min.css")
+impJsSize = FileLenIgnoreErr(impDir & "\index.js")
+impStyleSize = FileLenIgnoreErr(impDir & "\style.css")
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -353,34 +406,62 @@ Set fso = Nothing
             <tbody><%=listHtml%></tbody>
           </table>
           </div>
-          <p class="help mb-0">css/site.css 为全站自定义样式，不提供在线升级；其余文件均可从官方 CDN 安全升级。</p>
+          <p class="help mb-0">css/site.css 为全站自定义样式，不参与升级；其余文件按下方「库升级」从官方发行包离线导入。</p>
         </div>
 
         <div class="box">
-          <h2 class="title is-5">CSS 本地库升级（Bulma）</h2>
+          <h2 class="title is-5">库升级（导入目录安装）</h2>
           <p class="help mb-2">
-            页面引用 CDN 的 bulma@1，加载失败时回退本地 css/bulma.min.css。
-            此操作从 jsDelivr 重新拉取官方压缩包，校验通过后备份并覆盖本地文件，
-            用于离线后备与安全修复。
+            本站不使用在线拉取（服务器进程内出站 HTTP 被拦截，且 XML/HTTP 组件属
+            Windows 专属依赖，不利 Linux 迁移），升级统一采用离线导入：
+            在本机从官方 jsDelivr 下载发行文件放入站点目录 <code>res_import/</code>，
+            再点安装。校验口径（体积下限 + 特征串）自动把关，通过后备份再覆盖。
+            官方下载地址（替换版本号即为对应版本）：<br>
+            · Bulma：<code>https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css</code><br>
+            · 编辑器 JS：<code>https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@版本/dist/index.js</code><br>
+            · 编辑器 CSS：<code>https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@版本/dist/css/style.css</code>
           </p>
-          <a class="button is-link" href="admin_res.asp?act=upg_css" onclick="return confirm('确认从 jsDelivr 拉取 bulma@1 并覆盖本地 css/bulma.min.css？（原文件自动备份）')">拉取并升级 Bulma 本地库</a>
-        </div>
-
-        <div class="box">
-          <h2 class="title is-5">编辑器库升级（WangEditor-Next）</h2>
-          <p class="help mb-2">
-            页面当前引用版本：<strong><%=Server.HTMLEncode(pinVer)%></strong>（DocEdit.asp 中两处 CDN 引用，本地 vendor/wangeditor/ 为离线后备）。
-            填入相同版本号可重拉修复本地文件；填入新版本号将同时更新本地文件与页面引用
-            （跨大版本升级后请先实测编辑页功能）。
-          </p>
-          <form method="post" action="admin_res.asp?act=upg_edt" onsubmit="showPageLoading('正在拉取编辑器库…');">
-            <div class="field is-grouped is-align-items-center">
-              <div class="control">
-                <input class="input" type="text" name="ver" value="<%=Server.HTMLEncode(pinVer)%>" placeholder="目标版本号" style="width:180px;" required>
-              </div>
-              <div class="control"><button class="button is-link" type="submit" onclick="return confirm('确认拉取指定版本的编辑器库并覆盖本地文件？版本号变化时将同步改写 DocEdit.asp 引用（均自动备份）。')">拉取并升级</button></div>
-            </div>
-          </form>
+          <div class="table-container">
+          <table class="table is-fullwidth is-narrow">
+            <thead><tr><th>导入文件</th><th>就绪状态</th><th style="width:14em;">操作</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><code>res_import/bulma.min.css</code></td>
+                <td><%If impCssSize > 0 Then%><%=FmtKB(impCssSize)%><%Else%><span class="has-text-grey">未放入</span><%End If%></td>
+                <td>
+                  <form method="post" action="admin_res.asp?act=imp_css" onsubmit="showPageLoading('正在校验并安装…');">
+                    <button class="button is-small is-link is-light" type="submit" <%If impCssSize = 0 Then%>disabled<%End If%>
+                      onclick="return confirm('确认校验并安装导入目录中的 bulma.min.css？（原文件自动备份）')">校验并安装 Bulma</button>
+                  </form>
+                </td>
+              </tr>
+              <tr>
+                <td><code>res_import/index.js</code><br><code>res_import/style.css</code></td>
+                <td>
+                  <%If impJsSize > 0 And impStyleSize > 0 Then%>
+                    index.js <%=FmtKB(impJsSize)%><br>style.css <%=FmtKB(impStyleSize)%>
+                  <%Else%>
+                    <span class="has-text-grey">未放齐（需两文件）</span>
+                  <%End If%>
+                </td>
+                <td>
+                  <form method="post" action="admin_res.asp?act=imp_edt" onsubmit="showPageLoading('正在校验并安装…');">
+                    <div class="field has-addons mb-0">
+                      <div class="control">
+                        <input class="input is-small" type="text" name="ver" placeholder="版本号，默认 <%=Server.HTMLEncode(pinVer)%>" style="width:150px;">
+                      </div>
+                      <div class="control">
+                        <button class="button is-small is-link is-light" type="submit" <%If impJsSize = 0 Or impStyleSize = 0 Then%>disabled<%End If%>
+                          onclick="return confirm('确认校验并安装导入目录中的编辑器库文件？版本号变化时将同步改写 DocEdit.asp 引用（均自动备份）。')">校验并安装</button>
+                      </div>
+                    </div>
+                  </form>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          </div>
+          <p class="help mb-0">安装成功后导入文件仍保留在 res_import/ 中，确认无误后可自行删除。</p>
         </div>
       </div>
     </div>

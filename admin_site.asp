@@ -103,15 +103,18 @@ Function HasBadSeq(ByVal s)
 End Function
 
 ' 从 conn.asp 文本中解析连接串单项配置（如 Server=127.0.0.1;）
+' 纯字符串定位实现（不依赖 RegExp 对象，降低引擎组件耦合）
 Function CfgVal(ByVal content, ByVal key)
-    Dim re, ms
+    Dim p, e, v
     CfgVal = ""
-    Set re = New RegExp
-    re.Pattern = key & "=([^;""\r\n]*)"
-    re.Global = False
-    Set ms = re.Execute(content)
-    If ms.Count > 0 Then CfgVal = ms(0).SubMatches(0)
-    Set re = Nothing
+    p = InStr(1, content, key & "=", 1)   ' 1 = vbTextCompare，键名大小写不敏感
+    If p = 0 Then Exit Function
+    p = p + Len(key) + 1
+    e = InStr(p, content, ";")
+    If e = 0 Then e = Len(content) + 1
+    v = Mid(content, p, e - p)
+    v = Replace(v, """", "")              ' 容错：去除可能包裹的引号
+    CfgVal = Trim(v)
 End Function
 
 ' 用候选连接串真实打开一次连接（ConnectionTimeout 8 秒，快速失败）
@@ -207,6 +210,8 @@ If act = "dbconn" Then
         If TestConn(cs, errDesc) Then
             newContent = "<%" & vbCrLf & _
                 "Option Explicit" & vbCrLf & _
+                "' 连接参数说明：Driver=MySQL 为 Windows ODBC 驱动写法；若站点迁移到" & vbCrLf & _
+                "' Linux（AxonASP），请按其文档调整此行驱动前缀（其余参数不变），仅改本文件即可。" & vbCrLf & _
                 "Dim conn" & vbCrLf & _
                 "Set conn = Server.CreateObject(""ADODB.Connection"")" & vbCrLf & _
                 "conn.ConnectionString =  ""Driver=MySQL;Server=" & srv & ";Port=" & port & _
