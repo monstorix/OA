@@ -242,7 +242,7 @@ If pageNo > totalPages Then pageNo = totalPages
     Else
         i = 0
         Do While i < PAGE_SIZE And Not rs.EOF
-            cnt = CLng(rs("cnt") & "0")
+            cnt = CLng(rs("cnt") & "")   ' 先字符串化再转数字（原误写为 & "0"，导致统计值放大十倍）
     %>
     <form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onsubmit="showPageLoading('正在保存…');"></form>
     <tr>
