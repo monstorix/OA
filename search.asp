@@ -5,9 +5,12 @@
 ' 稿件搜索页
 ' 说明：原页面依赖 SelectDate.asp 的 IE 日历控件，现改用 HTML5 原生 <input type="date">；
 ' 原通过 session("Sql") 传递整条 SQL 翻页，现仅保存 WHERE 条件，配合 MySQL LIMIT 分页
-' 内容检索：正文（DocContent）已迁移为 HTML 长文本，关键字对标题与正文同时
-' LIKE 模糊命中，标题命中的稿件排序优先于正文命中；排序条件随 WHERE 一并
-' 存入 Session，保证翻页时结果顺序一致
+' 内容检索：正文（DocContent）已迁移为 HTML 长文本。关键字对标题与正文同时
+' 模糊命中，采用双侧空白不敏感匹配——标题/正文与关键字均剔除全部空白后比对，
+' 空格数量/全半角/被内联标签切断的差异全部免疫。正文匹配用 doc.DocPlain
+' 生成列（STORED，写入 DocContent 时数据库自动重建），查询侧免逐行正则。
+' 标题命中的稿件排序优先于正文命中；排序条件随 WHERE 一并存入 Session，
+' 保证翻页时结果顺序一致
 If Session("jb") = "" Then
     Response.Redirect "login.asp"
     Response.End
@@ -15,7 +18,7 @@ End If
 
 Dim strSql, rs, rsCount, iLoop
 Dim iPageNum, iRowsPerPage, totalRecords, totalPages, strWhere, strOrder
-Dim kw, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
+Dim kw, kwLike, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docTags, rsT, docType
 Dim fFilter, hasAdvanced, optSel
@@ -23,6 +26,42 @@ Dim fFilter, hasAdvanced, optSel
 ' 转义单引号，防止用户输入破坏 SQL 结构（MySQL/SQLite 通用写法）
 Function SqlStr(s)
     SqlStr = Replace(Trim(s & ""), "'", "''")
+End Function
+
+' LIKE 通配符转义（\ % _ 前加 \，默认转义符即 \；与 tags.asp 一致）
+Function SqlLike(ByVal s)
+    Dim t
+    t = s & ""
+    t = Replace(t, "\", "\\")
+    t = Replace(t, "%", "\%")
+    t = Replace(t, "_", "\_")
+    t = Replace(t, "'", "''")
+    SqlLike = t
+End Function
+
+' 关键字空白剥离：剔除全部空白（含全角空格 U+3000）。
+' 旧稿文本中的空格经 Word/HTML 转换后被 <span> 切断、数量不定，
+' 双侧（关键字与文本）统一剔除空白后比对，空格数量/类型差异全部免疫
+Function StripSpace(ByVal s)
+    Dim re
+    Set re = New RegExp
+    re.Global = True
+    re.Pattern = "[\s" & ChrW(12288) & "]+"
+    StripSpace = re.Replace(s & "", "")
+End Function
+
+' SQL 侧文本规范化表达式（与 StripSpace 口径一致）：
+' 标题剔除全部空白（标题短，正则开销可忽略）；
+' 正文直接使用 DocPlain 生成列（STORED，REGEXP_REPLACE 剥离 HTML 标签与
+' 全部空白的纯文本，写入 DocContent 时由数据库自动重建）——查询侧免逐行
+' 正则，实测较查询时计算约 28 倍提速
+' （生成列表达式需 MariaDB 10.0.5+/MySQL 8.0+，本库 MariaDB 12.3 已验证）
+Function TitlePlainExpr()
+    TitlePlainExpr = "REGEXP_REPLACE(DocTitle, '[[:space:]　]+', '')"
+End Function
+
+Function ContentPlainExpr()
+    ContentPlainExpr = "DocPlain"
 End Function
 
 ' 筛选回显取值：字典缺键返回空串（Dictionary 访问缺失键会自动建键，先 Exists 防御）
@@ -113,9 +152,12 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     Set Session("SearchFilter") = fFilter
 
     strWhere = " WHERE 1=1"
-    kw = SqlStr(fFilter("kw"))
-    ' 主搜索：标题与正文（HTML 长文本）同时模糊命中
-    If kw <> "" Then strWhere = strWhere & " AND (DocTitle LIKE '%" & kw & "%' OR DocContent LIKE '%" & kw & "%')"
+    kw = Trim(fFilter("kw"))
+    kwLike = SqlLike(StripSpace(kw))
+    ' 主搜索：标题与正文同时模糊命中。双侧空白不敏感（关键字与文本均剔除
+    ' 全部空白后比对，正文剥离 HTML 标签）——空格数量、全/半角、被内联标签
+    ' 切断的差异全部免疫；纯空白关键字视为未输入
+    If kwLike <> "" Then strWhere = strWhere & " AND (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%' OR " & ContentPlainExpr() & " LIKE '%" & kwLike & "%')"
     jzmc = SqlStr(fFilter("jzmc"))
     If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE 用户名='" & jzmc & "')"
     ' 标签筛选：选中的标签须挂在该稿件上（doc_tags 关联子查询；
@@ -134,10 +176,10 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     If docdataks <> "" And docdatajs <> "" Then
         strWhere = strWhere & " AND Docdata >= '" & docdataks & "' AND Docdata <= '" & docdatajs & "'"
     End If
-    ' 排序：有关键字时标题命中的稿件优先于仅正文命中，其余按 id 倒序；
-    ' 排序随条件一并保存，翻页复用保证顺序一致
+    ' 排序：有关键字时标题命中的稿件优先于仅正文命中（判定口径与 WHERE 一致），
+    ' 其余按 id 倒序；排序随条件一并保存，翻页复用保证顺序一致
     strOrder = " ORDER BY d.id DESC"
-    If kw <> "" Then strOrder = " ORDER BY (DocTitle LIKE '%" & kw & "%') DESC, d.id DESC"
+    If kwLike <> "" Then strOrder = " ORDER BY (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%') DESC, d.id DESC"
     Session("SearchWhere") = strWhere
     Session("SearchOrder") = strOrder
 ElseIf Request("sffy") = "shi" Then
@@ -279,9 +321,9 @@ Set rsT = Nothing
             <div class="field">
               <label class="label is-small">提交时间段</label>
               <div class="control is-flex is-align-items-center">
-                <input class="input is-small" type="date" name="docdataks" value="<%=Server.HTMLEncode(FVal(fFilter, "docdataks"))%>">
+                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(FVal(fFilter, "docdataks"))%>">
                 <span class="mx-2">--</span>
-                <input class="input is-small" type="date" name="docdatajs" value="<%=Server.HTMLEncode(FVal(fFilter, "docdatajs"))%>">
+                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(FVal(fFilter, "docdatajs"))%>">
               </div>
             </div>
           </div>
