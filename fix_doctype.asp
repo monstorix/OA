@@ -20,6 +20,10 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 管理中心布局标识（admin_menu.asp 高亮当前项用）
+Dim adminCur
+adminCur = "fix"
+
 Dim act, goRun, rs
 Dim cntTotal, cntTag, cntType1, cntType0
 Dim tagHtml, rowId, rowTitle, rowIsNew, rowTypeText
@@ -300,8 +304,13 @@ Set conn = Nothing
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
-  <div class="container is-max-desktop">
-    <h1 class="title is-4">旧稿数据维护工具</h1>
+  <div class="container is-fluid">
+    <h1 class="title is-4">管理中心 · 旧稿专栏标签化</h1>
+    <div class="columns">
+      <aside class="column is-2-desktop is-3-tablet">
+        <!--#include file="admin_menu.asp"-->
+      </aside>
+      <div class="column">
 
     <%If goRun Then%>
     <div class="notification is-success is-light py-2">功能一已执行：DocTitle 含【新媒用稿】→ type=1，否则 type=0。可重复执行（幂等）。</div>
@@ -402,6 +411,8 @@ Set conn = Nothing
     <div class="buttons mt-4">
       <a class="button is-light" href="gjgl.asp">返回稿件库</a>
       <a class="button is-light" href="tags.asp">标签管理</a>
+    </div>
+      </div>
     </div>
   </div>
 </section>

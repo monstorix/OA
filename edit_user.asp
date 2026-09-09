@@ -10,6 +10,10 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 管理中心布局标识（admin_menu.asp 高亮当前项用）
+Dim adminCur
+adminCur = "users"
+
 ' 禁止浏览器缓存本页（动态表单页），避免布局/功能更新后仍展示旧版本
 Response.CacheControl = "no-cache"
 Response.AddHeader "Pragma", "no-cache"
@@ -96,7 +100,12 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-max-desktop">
-    <h1 class="title is-4">编辑用户</h1>
+    <h1 class="title is-4">管理中心 · 编辑用户</h1>
+    <div class="columns">
+      <aside class="column is-2-desktop is-3-tablet">
+        <!--#include file="admin_menu.asp"-->
+      </aside>
+      <div class="column">
     <%If isLegacy Then%>
     <div class="notification is-warning is-light py-2">当前身份“<%=Server.HTMLEncode(userClass)%>”属于历史角色，保存后将转为下面选择的三级身份。</div>
     <%End If%>
@@ -131,6 +140,8 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
         <button class="button is-primary is-link" type="submit">保存</button>
       </div>
     </form>
+      </div>
+    </div>
   </div>
 </section>
 

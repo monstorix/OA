@@ -1,9 +1,10 @@
+<!--#include file="siteinfo.asp"-->
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 - 那坡县融媒体中心稿件系统</title>
+<title>登录 - <%=Server.HTMLEncode(SITE_NAME)%></title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <link rel="stylesheet" href="css/site.css">
 </head>
@@ -13,7 +14,7 @@
   <div class="hero-head">
     <nav class="navbar">
       <div class="container">
-        <div class="navbar-brand"><span class="navbar-item has-text-weight-bold">那坡县融媒体中心稿件系统</span></div>
+        <div class="navbar-brand"><span class="navbar-item has-text-weight-bold"><%=Server.HTMLEncode(SITE_NAME)%></span></div>
       </div>
     </nav>
   </div>

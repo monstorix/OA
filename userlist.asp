@@ -9,6 +9,10 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 管理中心布局标识（admin_menu.asp 高亮当前项用）
+Dim adminCur
+adminCur = "users"
+
 Dim strSql, rs, rsCount, pageNo, i, totalRecords, totalPages
 Dim kw, strWhere, strKwUrl, pagerBase
 Const PAGE_SIZE = 20
@@ -75,7 +79,12 @@ rs.Open strSql, conn, 1, 1
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">用户列表</h1>
+    <h1 class="title is-4">管理中心 · 用户列表</h1>
+    <div class="columns">
+      <aside class="column is-2-desktop is-3-tablet">
+        <!--#include file="admin_menu.asp"-->
+      </aside>
+      <div class="column">
 
     <form class="box" action="userlist.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
@@ -156,6 +165,8 @@ rs.Open strSql, conn, 1, 1
     conn.Close
     Set conn = Nothing
     %>
+      </div>
+    </div>
   </div>
 </section>
 

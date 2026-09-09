@@ -10,6 +10,11 @@ If Session("jb") <> "bj" And Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 管理中心布局标识（admin_menu.asp 高亮当前项用；管理员在管理中心内使用，
+' 编辑经导航栏进入时左栏仅显示标签管理一项）
+Dim adminCur
+adminCur = "tags"
+
 Dim msg, strSql, rs, rsCount
 Dim pageNo, i, totalRecords, totalPages
 Dim kw, strWhere, strKwUrl, pagerBase
@@ -189,6 +194,11 @@ If pageNo > totalPages Then pageNo = totalPages
 <section class="section pt-3">
   <div class="container is-fluid">
     <h1 class="title is-4">标签管理</h1>
+    <div class="columns">
+      <aside class="column is-2-desktop is-3-tablet">
+        <!--#include file="admin_menu.asp"-->
+      </aside>
+      <div class="column">
 
     <form class="box" action="tags.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
@@ -304,6 +314,8 @@ If pageNo > totalPages Then pageNo = totalPages
       </div>
       <p class="help">删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签。</p>
     </form>
+      </div>
+    </div>
   </div>
 </section>
 

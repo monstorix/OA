@@ -10,6 +10,10 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 管理中心布局标识（admin_menu.asp 高亮当前项用）
+Dim adminCur
+adminCur = "users"
+
 Dim msg, user, pass1, pass2, userClass, strSql, rsChk, okInsert
 msg = ""
 okInsert = False
@@ -75,7 +79,12 @@ End If
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-max-desktop">
-    <h1 class="title is-4">增加用户</h1>
+    <h1 class="title is-4">管理中心 · 增加用户</h1>
+    <div class="columns">
+      <aside class="column is-2-desktop is-3-tablet">
+        <!--#include file="admin_menu.asp"-->
+      </aside>
+      <div class="column">
     <%If msg <> "" Then%>
     <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>
@@ -108,6 +117,8 @@ End If
         <button class="button is-primary is-link" type="submit">提交</button>
       </div>
     </form>
+      </div>
+    </div>
   </div>
 </section>
 

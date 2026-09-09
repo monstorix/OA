@@ -85,7 +85,16 @@ const goPage = (base) => {
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">稿件库</h1>
+    <div class="level is-mobile mb-2">
+      <div class="level-left">
+        <div class="level-item"><h1 class="title is-4 mb-0">稿件库</h1></div>
+      </div>
+      <div class="level-right">
+        <div class="level-item">
+          <a class="button is-link" href="DocEdit.asp">上传稿件</a>
+        </div>
+      </div>
+    </div>
     <div class="table-container">
     <table class="table is-fullwidth is-striped is-hoverable is-narrow">
     <thead>
