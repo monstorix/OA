@@ -160,3 +160,22 @@ body.editor-fullscreen { padding-top: 0 !important; }
        颜色继承文字（Lucide 默认 stroke: currentColor），线宽统一 2 */
 .icon svg { width: 100%; height: 100%; stroke-width: 2; }
 .button .icon svg { vertical-align: middle; }
+
+/* 11. 审稿状态徽章（.has-icon）：tag 内直接内联 Lucide SVG——
+       不套 .icon 容器以免撑高 2em 徽章；1em 缩放贴合字号并负向对齐基线，
+       加粗字色增强浅底上的可读性 */
+.tag.has-icon { font-weight: 600; }
+.tag.has-icon svg.lucide {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+  margin-right: 3px;
+}
+
+/* 12. 审稿快捷按钮组（稿件库状态列）：窄列内纵向排列并留出呼吸间隙 */
+.review-actions {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  vertical-align: top;
+}

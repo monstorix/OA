@@ -159,17 +159,20 @@ const goPage = (base) => {
       <td><%=CutText(docSubmit, 20)%></td>
       <td><%
           ' 编辑/管理员：未审稿件显示 通过/不通过 快捷按钮，点击后该列变为状态显示
+          ' 状态徽章统一 is-light + 勾/叉/钟图标：浅底降低整列色块噪音，图标保证一眼可辨
           If docStatus = 1 Then
-              Response.Write "<span class=""tag is-success"">已通过</span>"
+              Response.Write "<span class=""tag has-icon is-success is-light""><i data-lucide=""check""></i>已通过</span>"
           ElseIf docStatus = 2 Then
-              Response.Write "<span class=""tag is-danger"">未通过</span>"
+              Response.Write "<span class=""tag has-icon is-danger is-light""><i data-lucide=""x""></i>未通过</span>"
           ElseIf Session("jb") = "admin" Or Session("jb") = "bj" Then
       %>
-          <a class="button is-small is-success" href="moddoc.asp?id=<%=rowId%>&amp;st=1">通过</a>
-          <a class="button is-small is-danger" href="moddoc.asp?id=<%=rowId%>&amp;st=2">不通过</a>
+          <span class="review-actions">
+              <a class="button is-small is-success" href="moddoc.asp?id=<%=rowId%>&amp;st=1"><span class="icon is-small"><i data-lucide="check"></i></span><span>通过</span></a>
+              <a class="button is-small is-danger" href="moddoc.asp?id=<%=rowId%>&amp;st=2"><span class="icon is-small"><i data-lucide="x"></i></span><span>不通过</span></a>
+          </span>
       <%
           Else
-              Response.Write "<span class=""tag is-warning is-light"">未审</span>"
+              Response.Write "<span class=""tag has-icon is-warning is-light""><i data-lucide=""clock""></i>未审</span>"
           End If
       %></td>
       <td>
