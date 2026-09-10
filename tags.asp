@@ -260,8 +260,8 @@ If pageNo > totalPages Then pageNo = totalPages
       </select></div></td>
       <td><%If cnt = 0 Then%><span class="has-text-grey">未使用</span><%Else%><%=cnt%> 篇<%End If%></td>
       <td>
-        <button form="fsave<%=rs("id")%>" class="button is-small is-link is-light" type="submit">保存</button>
-        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onclick="return confirm('确定删除该标签吗？所有稿件与它的关联将一并移除。');">删除</a>
+        <button form="fsave<%=rs("id")%>" class="button is-small is-link is-light" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
+        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onclick="return confirm('确定删除该标签吗？所有稿件与它的关联将一并移除。');"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
     <%
@@ -310,7 +310,7 @@ If pageNo > totalPages Then pageNo = totalPages
     Next
     %>
         </select></div></div>
-        <div class="control"><button class="button is-small is-link" type="submit">增加</button></div>
+        <div class="control"><button class="button is-small is-link" type="submit"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
       </div>
       <p class="help">删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签。</p>
     </form>

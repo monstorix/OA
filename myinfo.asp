@@ -174,7 +174,9 @@ Set conn = Nothing
         <div class="ufield-body"><input class="input" type="password" id="new_pass2" name="new_pass2" autocomplete="new-password" placeholder="再次输入新密码"></div>
       </div>
       <div class="ufield-actions">
-        <button class="button is-primary is-link" type="submit">保存</button>
+        <button class="button is-primary is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span>
+        </button>
       </div>
     </form>
   </div>

@@ -602,9 +602,21 @@ End Function
 <meta charset="utf-8">
 <title>站点安装向导</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
+<script>
+window.__initLucide = function () {
+  (function wait(n) {
+    if (window.lucide) { window.lucide.createIcons(); }
+    else if (n < 40) { setTimeout(function () { wait(n + 1); }, 100); }
+  })(0);
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
+  onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
+<script>document.addEventListener('DOMContentLoaded', window.__initLucide);</script>
 <style>
   .install-hero { min-height: 100vh; background: linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%); }
   .install-card { max-width: 640px; margin: 0 auto; }
+  .icon svg { width: 100%; height: 100%; stroke-width: 2; }
 </style>
 </head>
 <body>
@@ -756,7 +768,9 @@ dirOk = DirWritable()
           </div>
 
           <button class="button is-link is-fullwidth mt-3" type="submit"
-            onclick="return confirm('将连接数据库并初始化数据表、写入配置文件，确认开始安装？')">开始安装</button>
+            onclick="return confirm('将连接数据库并初始化数据表、写入配置文件，确认开始安装？')">
+            <span class="icon is-small"><i data-lucide="rocket"></i></span><span>开始安装</span>
+          </button>
           <p class="help has-text-grey mt-2">
             安装过程：连接数据库（不存在时自动建库）→ 创建数据表 → 创建管理员 →
             生成 conn.asp / siteinfo.asp → 写入安装锁。现有同名配置文件会自动备份为 *.bak.asp。

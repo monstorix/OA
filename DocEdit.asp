@@ -292,7 +292,7 @@ Set rsAllTags = Nothing
       </div>
 
       <div class="field is-grouped">
-        <div class="control"><button class="button is-primary is-link" type="submit">保存到服务器</button></div>
+        <div class="control"><button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span></button></div>
         <div class="control"><button class="button" type="button" onclick="printDoc();">打印</button></div>
         <div class="control"><button class="button is-light" type="button" onclick="returnToList();">返回</button></div>
       </div>

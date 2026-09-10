@@ -409,7 +409,7 @@ Set conn = Nothing
         <input type="hidden" name="kw" value="<%=Server.HTMLEncode(colKw)%>">
         <input type="hidden" name="mode" value="<%=Server.HTMLEncode(colMode)%>">
         <input type="hidden" name="color" value="<%=Server.HTMLEncode(colColor)%>">
-        <button class="button is-primary is-link" type="submit">确认添加：建标签并挂接全部匹配稿件</button>
+        <button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>确认添加：建标签并挂接全部匹配稿件</span></button>
         <p class="help mb-0 mt-1">挂接前会自动排除已挂接的稿件；重复执行不会产生重复关联。</p>
       </form>
       <%End If%>

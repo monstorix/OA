@@ -137,7 +137,7 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
       </div>
       <div class="ufield-actions">
         <a class="button is-light" href="userlist.asp">返回列表</a>
-        <button class="button is-primary is-link" type="submit">保存</button>
+        <button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
       </div>
     </form>
       </div>

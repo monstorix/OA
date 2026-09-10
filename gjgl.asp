@@ -91,8 +91,8 @@ const goPage = (base) => {
       </div>
       <div class="level-right">
         <div class="level-item">
-          <a class="button is-link" href="DocEdit.asp">上传稿件</a>
-        </div>
+              <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
+            </div>
       </div>
     </div>
     <div class="table-container">

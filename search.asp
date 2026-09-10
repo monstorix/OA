@@ -264,7 +264,7 @@ const goPage = (base) => {
             <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(FVal(fFilter, "kw"))%>" placeholder="输入关键字，搜索稿件标题或正文内容">
           </div>
           <div class="control">
-            <button class="button is-link is-medium" type="submit">搜索</button>
+            <button class="button is-link is-medium" type="submit"><span class="icon is-small"><i data-lucide="search"></i></span><span>搜索</span></button>
           </div>
         </div>
 

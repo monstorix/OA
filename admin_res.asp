@@ -452,7 +452,7 @@ impStyleSize = FileLenIgnoreErr(impDir & "\style.css")
                       </div>
                       <div class="control">
                         <button class="button is-small is-link is-light" type="submit" <%If impJsSize = 0 Or impStyleSize = 0 Then%>disabled<%End If%>
-                          onclick="return confirm('确认校验并安装导入目录中的编辑器库文件？版本号变化时将同步改写 DocEdit.asp 引用（均自动备份）。')">校验并安装</button>
+                          onclick="return confirm('确认校验并安装导入目录中的编辑器库文件？版本号变化时将同步改写 DocEdit.asp 引用（均自动备份）。')"><span class="icon is-small"><i data-lucide="download"></i></span><span>校验并安装</span></button>
                       </div>
                     </div>
                   </form>

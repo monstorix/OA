@@ -114,7 +114,7 @@ End If
       </div>
       <div class="ufield-actions">
         <a class="button is-light" href="userlist.asp">返回列表</a>
-        <button class="button is-primary is-link" type="submit">提交</button>
+        <button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="user-plus"></i></span><span>提交</span></button>
       </div>
     </form>
       </div>

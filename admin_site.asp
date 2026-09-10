@@ -312,7 +312,7 @@ End If
               <div class="ufield-body"><input class="input" type="password" id="pwd" name="pwd" autocomplete="new-password" placeholder="留空则沿用现有密码"></div>
             </div>
             <div class="ufield-actions">
-              <button class="button is-link" type="submit">测试并保存</button>
+              <button class="button is-link" type="submit"><span class="icon is-small"><i data-lucide="database"></i></span><span>测试并保存</span></button>
             </div>
           </form>
         </div>

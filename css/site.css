@@ -154,3 +154,9 @@ body.has-navbar-fixed-top > .footer {
 .w-e-full-screen-container { z-index: 999 !important; }
 body.editor-fullscreen .navbar { display: none; }
 body.editor-fullscreen { padding-top: 0 !important; }
+
+/* 10. Lucide 图标（lucide.min.js 运行时把 <i data-lucide> 替换为 SVG）：
+       SVG 填满 Bulma .icon 容器（尺寸完全交给 Bulma 的 icon/is-small 机制），
+       颜色继承文字（Lucide 默认 stroke: currentColor），线宽统一 2 */
+.icon svg { width: 100%; height: 100%; stroke-width: 2; }
+.button .icon svg { vertical-align: middle; }

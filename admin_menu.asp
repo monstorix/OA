@@ -9,22 +9,22 @@ adminIsAdm = (Session("jb") = "admin")
 %>
 <aside class="menu">
 <%If adminIsAdm Then%>
-  <p class="menu-label">管理中心</p>
-  <ul class="menu-list">
-    <li><a href="admin.asp"<%If adminCur = "home" Then%> class="is-active"<%End If%>>总览</a></li>
-    <li><a href="admin_site.asp"<%If adminCur = "site" Then%> class="is-active"<%End If%>>站点信息</a></li>
-    <li><a href="userlist.asp"<%If adminCur = "users" Then%> class="is-active"<%End If%>>用户管理</a></li>
-  </ul>
-  <p class="menu-label">资源维护</p>
-  <ul class="menu-list">
-    <li><a href="admin_res.asp"<%If adminCur = "res" Then%> class="is-active"<%End If%>>库与组件升级</a></li>
-    <li><a href="tags.asp"<%If adminCur = "tags" Then%> class="is-active"<%End If%>>标签管理</a></li>
-    <li><a href="fix_doctype.asp"<%If adminCur = "fix" Then%> class="is-active"<%End If%>>旧稿专栏标签化</a></li>
-  </ul>
+          <p class="menu-label">管理中心</p>
+          <ul class="menu-list">
+            <li><a href="admin.asp"<%If adminCur = "home" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="layout-dashboard"></i></span>总览</a></li>
+            <li><a href="admin_site.asp"<%If adminCur = "site" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="globe"></i></span>站点信息</a></li>
+            <li><a href="userlist.asp"<%If adminCur = "users" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="users"></i></span>用户管理</a></li>
+          </ul>
+          <p class="menu-label">资源维护</p>
+          <ul class="menu-list">
+            <li><a href="admin_res.asp"<%If adminCur = "res" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="package"></i></span>库与组件升级</a></li>
+            <li><a href="tags.asp"<%If adminCur = "tags" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="tags"></i></span>标签管理</a></li>
+            <li><a href="fix_doctype.asp"<%If adminCur = "fix" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="wand-2"></i></span>旧稿专栏标签化</a></li>
+          </ul>
 <%Else%>
-  <p class="menu-label">标签管理</p>
-  <ul class="menu-list">
-    <li><a href="tags.asp"<%If adminCur = "tags" Then%> class="is-active"<%End If%>>标签管理</a></li>
-  </ul>
+          <p class="menu-label">标签管理</p>
+          <ul class="menu-list">
+            <li><a href="tags.asp"<%If adminCur = "tags" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="tags"></i></span>标签管理</a></li>
+          </ul>
 <%End If%>
 </aside>
