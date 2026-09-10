@@ -8,6 +8,12 @@ Dim name, pass, user, password, m, strSql, rs
 Response.Buffer = True
 Response.Expires = 0
 
+' 数据库未就绪（未安装/连接失败）时引导至安装向导，避免报错
+If Not connReady Then
+    Response.Redirect "install.asp"
+    Response.End
+End If
+
 name = Trim(Request.Form("name"))
 pass = Request.Form("pass")
 

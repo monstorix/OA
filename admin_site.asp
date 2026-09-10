@@ -212,11 +212,17 @@ If act = "dbconn" Then
                 "Option Explicit" & vbCrLf & _
                 "' 连接参数说明：Driver=MySQL 为 Windows ODBC 驱动写法；若站点迁移到" & vbCrLf & _
                 "' Linux（AxonASP），请按其文档调整此行驱动前缀（其余参数不变），仅改本文件即可。" & vbCrLf & _
-                "Dim conn" & vbCrLf & _
+                "' connReady 标志：连接失败时页面可据此跳转 install.asp 引导安装（而非 500 报错）。" & vbCrLf & _
+                "Dim conn, connReady" & vbCrLf & _
+                "connReady = False" & vbCrLf & _
+                "On Error Resume Next" & vbCrLf & _
                 "Set conn = Server.CreateObject(""ADODB.Connection"")" & vbCrLf & _
                 "conn.ConnectionString =  ""Driver=MySQL;Server=" & srv & ";Port=" & port & _
                 ";Database=" & dbname & ";Uid=" & uid & ";Pwd=" & pwd & ";""" & vbCrLf & _
-                "conn.Open" & vbCrLf & "%" & ">" & vbCrLf
+                "conn.Open" & vbCrLf & _
+                "If Err.Number = 0 Then connReady = True" & vbCrLf & _
+                "Err.Clear" & vbCrLf & _
+                "On Error GoTo 0" & vbCrLf & "%" & ">" & vbCrLf
             On Error Resume Next
             BackupFile Server.MapPath("conn.asp")
             If Err.Number <> 0 Then

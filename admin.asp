@@ -87,6 +87,39 @@ Set conn = Nothing
           </div>
         </div>
 
+        <%
+        ' 新站引导：仅当关键数据尚未建立时显示（全部就绪则自动隐藏）
+        If cntTags = 0 Or cntUsers <= 1 Or cntDocs = 0 Then
+        %>
+        <div class="box mb-2" style="border-left: 4px solid #3584e4;">
+          <h2 class="title is-5 mb-1">开始使用</h2>
+          <p class="help mb-2">完成以下初始化步骤后，本引导将自动消失。</p>
+          <div class="steps is-flex is-flex-direction-column" style="gap:.5rem;">
+            <%If cntUsers <= 1 Then%>
+            <a class="is-flex is-align-items-center" href="userlist.asp" style="color:inherit;">
+              <span class="tag is-info is-light mr-2">第 1 步</span>
+              <span>在 <strong>用户管理</strong> 中添加记者、编辑账号（成员可在「个人信息」自助修改用户名与密码）</span>
+              <span class="has-text-link ml-auto">→</span>
+            </a>
+            <%End If%>
+            <%If cntTags = 0 Then%>
+            <a class="is-flex is-align-items-center" href="tags.asp" style="color:inherit;">
+              <span class="tag is-info is-light mr-2">第 2 步</span>
+              <span>在 <strong>标签管理</strong> 中建立常用稿件标签（如：时政、民生、专题），便于稿件归类检索</span>
+              <span class="has-text-link ml-auto">→</span>
+            </a>
+            <%End If%>
+            <%If cntDocs = 0 Then%>
+            <a class="is-flex is-align-items-center" href="gjgl.asp" style="color:inherit;">
+              <span class="tag is-info is-light mr-2">第 3 步</span>
+              <span>到 <strong>稿件库</strong> 上传第一篇稿件（页面标题旁的「上传稿件」按钮）</span>
+              <span class="has-text-link ml-auto">→</span>
+            </a>
+            <%End If%>
+          </div>
+        </div>
+        <%End If%>
+
         <div class="box">
           <h2 class="title is-5">运行环境</h2>
           <table class="table is-fullwidth is-narrow">
