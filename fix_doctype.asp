@@ -139,8 +139,10 @@ Function TitlePlainExpr()
     TitlePlainExpr = "REGEXP_REPLACE(DocTitle, '[[:space:]　]+', '')"
 End Function
 
+' 正文匹配表达式：经 docplain.asp 自适应——有 DocPlain 生成列用列名（快），
+' 缺列时自动补列，补列失败回退运行时正则（慢但正确）
 Function ContentPlainExpr()
-    ContentPlainExpr = "DocPlain"
+    ContentPlainExpr = ContentPlainExprOf()
 End Function
 
 ' 样式色板（与 tags.asp 一致）

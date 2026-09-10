@@ -1,6 +1,7 @@
 <% @language="vbscript" %>
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
+<!--#include file="docplain.asp"-->
 <%
 ' 稿件搜索页
 ' 说明：原页面依赖 SelectDate.asp 的 IE 日历控件，现改用 HTML5 原生 <input type="date">；
@@ -68,8 +69,10 @@ Function TitlePlainExpr()
     TitlePlainExpr = "REGEXP_REPLACE(DocTitle, '[[:space:]　]+', '')"
 End Function
 
+' 正文匹配表达式：经 docplain.asp 自适应——有 DocPlain 生成列用列名（快），
+' 手动换库等场景缺列时自动补列，补列失败回退运行时正则（慢但正确）
 Function ContentPlainExpr()
-    ContentPlainExpr = "DocPlain"
+    ContentPlainExpr = ContentPlainExprOf()
 End Function
 
 ' 筛选回显取值：字典缺键返回空串（Dictionary 访问缺失键会自动建键，先 Exists 防御）
