@@ -440,7 +440,7 @@ const jcDoc = () => {
 Sub ShowNavBar()
     Dim base
     base = "search.asp?sffy=shi&iPageNum="
-    Response.Write "<nav class=""level is-mobile""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
+    Response.Write "<nav class=""level""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
     Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then
         Response.Write "<a class=""button is-small"" href=""" & base & "1"">首页</a><a class=""button is-small"" href=""" & base & (iPageNum - 1) & """>上一页</a>"

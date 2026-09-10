@@ -85,7 +85,7 @@ const goPage = (base) => {
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <div class="level is-mobile mb-2">
+    <div class="level mb-2">
       <div class="level-left">
         <div class="level-item"><h1 class="title is-4 mb-0">稿件库</h1></div>
       </div>
@@ -297,7 +297,7 @@ End Function
 Sub ShowNavBar()
     Dim base
     base = "gjgl.asp?iPageNum="
-    Response.Write "<nav class=""level is-mobile""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
+    Response.Write "<nav class=""level""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
     Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then
         Response.Write "<a class=""button is-small"" href=""" & base & "1"">首页</a><a class=""button is-small"" href=""" & base & (iPageNum - 1) & """>上一页</a>"

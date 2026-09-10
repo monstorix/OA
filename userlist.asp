@@ -140,7 +140,7 @@ rs.Open strSql, conn, 1, 1
     </table>
     </div>
 
-    <nav class="level is-mobile">
+    <nav class="level">
       <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 <%=totalRecords%> 个用户</span></div></div>
       <div class="level-right"><div class="buttons">
     <%

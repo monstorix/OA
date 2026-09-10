@@ -179,3 +179,13 @@ body.editor-fullscreen { padding-top: 0 !important; }
   gap: 4px;
   vertical-align: top;
 }
+
+/* 13. 窄屏防横向溢出：grouped/addons 表单与 level 允许换行——
+      内容不超宽时视觉无变化，超宽时自动折行而非撑破容器。
+      （gjgl/search 等页的标题行、搜索行、筛选行均受益） */
+.field.is-grouped { flex-wrap: wrap; }
+.field.has-addons { flex-wrap: wrap; }
+.level { flex-wrap: wrap; }
+
+/* 14. 长串（URL/文件路径）在窄屏内自动断行，防止撑破说明区 */
+.box code { word-break: break-all; }
