@@ -18,6 +18,7 @@ Dim id, strSql, nextId, gjdataVal, errDesc
 Dim docTitle, docReporter, docGjdata, editorContent
 Dim docStatus, docType
 Dim docIdForTags, tagVals, k, tagIdVal
+Dim rsOwnW, ownUidW
 
 ' —— SQL 字面量安全化函数：本页所有写库值必须经此二者入参 ——
 Function SqlStr(ByVal s)
@@ -57,7 +58,9 @@ docGjdata    = Trim(Request.Form("gjdata") & "")
 If docGjdata <> "" And Not IsDate(docGjdata) Then docGjdata = ""
 ' 稿件类型：type 0=全平台（电视） 1=新媒；
 ' 仅当表单携带 doctype 字段时才更新（缺省不动原值，防其他客户端提交时误重置）
-If Request.Form("doctype").Count > 0 Then
+' （兼容写法：不用 .Count 属性——AxonASP 对缺失字段取值后调用 .Count 会抛
+'   "Object required"，与 IIS 行为不同；字段缺失与字段为空在此场景语义等价）
+If Trim(Request.Form("doctype") & "") <> "" Then
     docType = Trim(Request.Form("doctype") & "")
     If docType <> "1" Then docType = "0"
 Else
@@ -73,8 +76,20 @@ If docStatus <> "0" And docStatus <> "1" And docStatus <> "2" Then docStatus = "
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then docStatus = ""
 
 errDesc = ""
+
+' —— 归属校验（写端）：记者仅能更新自己登记的稿件，防止构造请求覆盖他人稿件 ——
+If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
+    ownUidW = Session("user_id") & ""
+    If Not IsNumeric(ownUidW) Then ownUidW = "0"
+    Set rsOwnW = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id=" & SqlInt(id) & " AND Reporter=" & SqlInt(ownUidW))
+    If CLng(rsOwnW("cnt") & "") = 0 Then errDesc = "无权限修改该稿件：记者仅能编辑自己登记的稿件"
+    rsOwnW.Close
+    Set rsOwnW = Nothing
+End If
+
 On Error Resume Next
 
+If errDesc = "" Then
 If id <> 0 Then
     ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
     strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle) & _
@@ -90,9 +105,9 @@ If id <> 0 Then
     strSql = strSql & " WHERE id=" & SqlInt(id)
     conn.Execute strSql
 Else
-    ' doc.id 并非自增列（Access AutoNumber 迁移至 MySQL 后未保留该属性）。
-    ' ID 断层复用：优先分配删除产生的最小空闲ID，无空闲则按 MAX+1 追加
-    ' （doc.id 无其他表引用 docjl 等遗留表已清除，无需引用守卫）
+    ' doc.id 现为 AUTO_INCREMENT，但保留 NextFreeId 显式分配：
+    ' 优先填复删除产生的 ID 断层（显式指定 id 不会推进自增游标之外产生空洞，
+    ' MySQL 会自动把游标抬到 MAX(id)+1），行为与历史数据一致
     nextId = NextFreeId(conn, "doc", "", "")
 
     ' 新建：播出时间留空时写入 NULL
@@ -110,9 +125,12 @@ Else
              ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
     conn.Execute strSql
 End If
+End If
 
 ' —— 标签同步：doc_tags 先删后插（一篇稿件可挂多个标签，也可清空全部）——
-' tagid 为复选框多值集合（逗号分隔），逐项做数字校验后写入
+' tagid 为复选框多值集合（逗号分隔），逐项做数字校验后写入；
+' 仅在稿件写入成功（errDesc 为空）时执行，避免更新失败时误清原有标签关联
+If errDesc = "" Then
 If id <> 0 Then
     docIdForTags = id
 Else
@@ -126,6 +144,7 @@ For k = 0 To UBound(tagVals)
         conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) VALUES (" & SqlInt(docIdForTags) & ", " & CLng(tagIdVal) & ")"
     End If
 Next
+End If   ' If errDesc = "" Then（标签同步门卫）
 
 If Err.Number <> 0 Then errDesc = Err.Description
 On Error GoTo 0

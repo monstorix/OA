@@ -14,6 +14,7 @@ Dim docType, docSubmit
 Dim docStatus, docStatusText, docModder, docModderName, docModtime
 Dim docTagMap, rsAllTags, hasTags, tagJs, tagSelJs
 Dim strSql, rs, rs1
+Dim rsOwn, ownUid, ownOk
 
 ' 样式色值白名单化：仅允许 #0-9A-F，长度 ≤7，否则回退默认色
 ' （color 进 style 属性，必须杜绝引号/特殊字符破坏 HTML）
@@ -39,14 +40,15 @@ Function TagColor(ByVal c)
     End If
 End Function
 
-' JS 字符串字面量转义（\ 与 " 加倍，剔除换行），用于向内联脚本输出数据
+' JS 字符串字面量转义（\ 与 " 加倍、换行转 \r\n 保留语义、< 转义防闭合脚本块），用于向内联脚本输出数据
 Function JsStr(ByVal s)
     Dim t
     t = s & ""
     t = Replace(t, "\", "\\")
     t = Replace(t, """", "\""")
-    t = Replace(t, Chr(13), "")
-    t = Replace(t, Chr(10), "")
+    t = Replace(t, "<", "\u003C")   ' 防 </script> 提前闭合脚本块（输出至内联 JS 时）
+    t = Replace(t, Chr(13), "\r")
+    t = Replace(t, Chr(10), "\n")
     JsStr = """" & t & """"
 End Function
 
@@ -55,6 +57,23 @@ If id = "" Or Not IsNumeric(id) Then
     id = 0
 Else
     id = CLng(id)
+End If
+
+' 归属校验（读端）：记者（jz）仅能打开/编辑自己登记的稿件，
+' 越权访问他人稿件直接回稿件库（bj/admin 不限）
+If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
+    ownUid = Session("user_id") & ""
+    If Not IsNumeric(ownUid) Then ownUid = "0"
+    Set rsOwn = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id=" & id & " AND Reporter=" & CLng(ownUid))
+    ownOk = (CLng(rsOwn("cnt") & "") > 0)
+    rsOwn.Close
+    Set rsOwn = Nothing
+    If Not ownOk Then
+        conn.Close
+        Set conn = Nothing
+        Response.Redirect "gjgl.asp"
+        Response.End
+    End If
 End If
 
 ' 新建时的默认值

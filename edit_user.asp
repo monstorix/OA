@@ -21,7 +21,12 @@ Response.Expires = -1
 
 Dim editId, strSql, rs, msg
 Dim userName, userClass, isLegacy
+Dim selfId
 msg = ""
+
+' 当前登录管理员自身 ID（自我保护判定用；会话值登录时写入，仅数字）
+selfId = 0
+If IsNumeric(Session("user_id") & "") And (Session("user_id") & "") <> "" Then selfId = CLng(Session("user_id"))
 
 ' SQL 字符串字面量安全化（\ 与 ' 均为 MySQL 转义字符，统一加倍）
 Function SqlStr(ByVal s)
@@ -49,6 +54,10 @@ If Request.QueryString("doing") = "save" Then
         msg = "用户名不能为空"
     ElseIf InStr(userName, "'") > 0 Or InStr(userName, "&") > 0 Then
         msg = "用户名不能包含 ' 与 & 字符"
+    ElseIf editId = selfId And userClass <> "管理员" Then
+        ' 自我保护：把当前登录管理员自己改为非管理员会立即失去管理中心入口，
+        ' 若站点仅此一名管理员，系统将彻底失去管理能力——后端强制拦截
+        msg = "不能修改自己的身份（如需变更，请由其他管理员操作）"
     Else
         Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE 用户名=" & SqlStr(userName) & " AND id<>" & editId)
         If CLng(rs("cnt")) > 0 Then
@@ -60,6 +69,12 @@ If Request.QueryString("doing") = "save" Then
             If newPass <> "" Then strSql = strSql & ", 密码=" & SqlStr(UCase(md5(newPass)))
             strSql = strSql & " WHERE id=" & editId
             conn.Execute strSql
+            ' 改了自己的用户名则同步会话与 Cookie（与 myinfo.asp 口径一致）
+            If editId = selfId And userName <> Session("user") & "" Then
+                Session("user") = userName
+                Response.Cookies("ryuser") = userName
+                Response.Cookies("ryuser").Expires = Date + 360
+            End If
             msg = "保存成功"
         End If
         rs.Close
@@ -124,11 +139,15 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
       <div class="ufield">
         <div class="ufield-label"><label class="label" for="user_class">身份</label></div>
         <div class="ufield-body">
-          <div class="select"><select id="user_class" name="user_class">
+          <div class="select"><select id="user_class" name="user_class"<%If editId = selfId Then%> disabled<%End If%>>
             <option value="记者"<%If userClass = "记者" Then%> selected<%End If%>>记者</option>
             <option value="编辑"<%If userClass = "编辑" Then%> selected<%End If%>>编辑</option>
             <option value="管理员"<%If userClass = "管理员" Then%> selected<%End If%>>管理员</option>
           </select></div>
+          <%If editId = selfId Then%>
+          <input type="hidden" name="user_class" value="管理员">
+          <p class="help mb-0">这是您自己的账号：身份不可自行变更（保持「管理员」），如需变更请由其他管理员操作。</p>
+          <%End If%>
         </div>
       </div>
       <div class="ufield">

@@ -85,6 +85,16 @@ rs.Open strSql, conn, 1, 1
         <!--#include file="admin_menu.asp"-->
       </aside>
       <div class="column">
+    <%
+    ' 一次性操作反馈（flash）：由删除等操作页设置，显示后立即清除
+    If Session("flashMsg") & "" <> "" Then
+    %>
+    <div class="notification <%=Session("flashCls") & ""%> is-light py-2"><%=Server.HTMLEncode(Session("flashMsg") & "")%></div>
+    <%
+        Session("flashMsg") = ""
+        Session("flashCls") = ""
+    End If
+    %>
 
     <form class="box" action="userlist.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">

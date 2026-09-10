@@ -18,6 +18,7 @@ Dim strWhere, totalRecords, totalPages
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docStatus, docType
 Dim docTags, rsT
+Dim tagMap, pageIds, firstId, curId, curHtml
 
 If IsNumeric(Request.QueryString("iPageNum")) Then
     iPageNum = CLng(Request.QueryString("iPageNum"))
@@ -60,6 +61,32 @@ Set rsNew = Nothing
 strSql = "SELECT d.*, u.用户名 AS reporterName, d.status+0 AS statusNum, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
+
+' 标签一次性预取（消除逐行 N+1 查询）：先收集当页 doc_id（自增主键，无注入面），
+' 再以一条 IN 查询取回全部关联标签，聚合为 Dictionary（doc_id → 已转义徽章 HTML），
+' 行渲染时直接查内存。原实现每行发一次查询，一页 20 行即 20 次数据库往返。
+Set tagMap = Server.CreateObject("Scripting.Dictionary")
+If Not rs.EOF Then
+    pageIds = ""
+    firstId = True
+    Do While Not rs.EOF
+        If Not firstId Then pageIds = pageIds & ","
+        pageIds = pageIds & CLng(rs("id"))
+        firstId = False
+        rs.MoveNext
+    Loop
+    Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
+    Do While Not rsT.EOF
+        curId = CLng(rsT("doc_id"))
+        curHtml = ""
+        If tagMap.Exists(curId) Then curHtml = tagMap(curId)
+        tagMap(curId) = curHtml & "<span class=""tag"" style=""background:" & TagColor(rsT("color") & "") & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+        rsT.MoveNext
+    Loop
+    rsT.Close
+    Set rsT = Nothing
+    rs.MoveFirst
+End If
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -142,17 +169,9 @@ const goPage = (base) => {
       <td><%=CutText(docTitle, 20)%></td>
       <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
       <td><%
-          ' 标签：每行单独小查询取回（不在主查询 JOIN，避免一稿多标签把
-          ' 分页行数撑爆/翻页错位）；color 已在写入端白名单校验
-          docTags = ""
-          Set rsT = conn.Execute("SELECT t.name, t.color FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & CLng(rowId) & " ORDER BY t.id")
-          Do While Not rsT.EOF
-              docTags = docTags & "<span class=""tag"" style=""background:" & TagColor(rsT("color")) & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
-              rsT.MoveNext
-          Loop
-          rsT.Close
-          Set rsT = Nothing
-          Response.Write docTags
+          ' 标签：来自页前一次性预取的 tagMap（见主查询后），行内无数据库查询；
+          ' color 已在写入端白名单校验
+          If tagMap.Exists(CLng(rowId)) Then Response.Write tagMap(CLng(rowId))
       %></td>
       <td><%=CutText(docReporter, 20)%></td>
       <td><%=CutText(docPlay, 20)%></td>
