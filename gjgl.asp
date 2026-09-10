@@ -91,10 +91,8 @@ End If
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>稿件库</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "稿件库" %>
+<!--#include file="pagehead.asp"-->
 <script>
 const goPage = (base) => {
   const input = document.getElementById('pgnum');
@@ -219,7 +217,7 @@ const goPage = (base) => {
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script>
@@ -321,14 +319,14 @@ Sub ShowNavBar()
     If iPageNum > 1 Then
         Response.Write "<a class=""button is-small"" href=""" & base & "1"">首页</a><a class=""button is-small"" href=""" & base & (iPageNum - 1) & """>上一页</a>"
     Else
-        Response.Write "<span class=""button is-small"" disabled>首页</span><span class=""button is-small"" disabled>上一页</span>"
+        Response.Write "<button type=""button"" class=""button is-small"" disabled>首页</button><button type=""button"" class=""button is-small"" disabled>上一页</button>"
     End If
     Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & iPageNum & """ onkeydown=""if(event.keyCode===13){goPage('" & base & "');}"">"
     Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
     If iPageNum < totalPages Then
         Response.Write "<a class=""button is-small"" href=""" & base & (iPageNum + 1) & """>下一页</a><a class=""button is-small"" href=""" & base & totalPages & """>末页</a>"
     Else
-        Response.Write "<span class=""button is-small"" disabled>下一页</span><span class=""button is-small"" disabled>末页</span>"
+        Response.Write "<button type=""button"" class=""button is-small"" disabled>下一页</button><button type=""button"" class=""button is-small"" disabled>末页</button>"
     End If
     Response.Write "<button type=""button"" class=""button is-small is-link"" onclick=""goPage('" & base & "')"">跳转</button>"
     Response.Write "</div></div></nav>"

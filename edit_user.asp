@@ -106,10 +106,8 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>用户管理 - 编辑用户</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "管理中心 - 编辑用户" %>
+<!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -127,7 +125,7 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
     <%If msg <> "" Then%>
     <div class="notification <%If msg = "保存成功" Then%>is-success<%Else%>is-danger<%End If%> is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>
-    <form method="post" action="edit_user.asp?doing=save&amp;id=<%=editId%>" class="box" style="max-width:480px;" onsubmit="showPageLoading('正在保存用户…');">
+    <form method="post" action="edit_user.asp?doing=save&amp;id=<%=editId%>" class="box box-narrow" onsubmit="showPageLoading('正在保存用户…');">
       <div class="ufield">
         <div class="ufield-label"><label class="label" for="user_id">用户 ID</label></div>
         <div class="ufield-body"><input class="input" type="text" id="user_id" value="<%=editId%>" readonly></div>
@@ -164,6 +162,6 @@ isLegacy = (userClass <> "记者" And userClass <> "编辑" And userClass <> "�
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 </body>
 </html>

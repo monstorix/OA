@@ -158,10 +158,8 @@ If errDesc <> "" Then
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>保存失败</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "保存失败" %>
+<!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -177,7 +175,7 @@ If errDesc <> "" Then
     </div>
   </div>
 </section>
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 </body>
 </html>
 <%
@@ -187,10 +185,8 @@ End If
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>保存成功</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "保存失败" %>
+<!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -202,7 +198,7 @@ End If
     </div>
   </div>
 </section>
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 <script>
 // 返回稿件列表：弹窗模式先刷新列表窗口并关闭本窗口，其余直接回列表
 const goBackAfterSave = () => {

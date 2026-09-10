@@ -128,10 +128,8 @@ Set conn = Nothing
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>个人信息</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "个人信息" %>
+<!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -141,7 +139,7 @@ Set conn = Nothing
     <%If msg <> "" Then%>
     <div class="notification <%=msgCls%> is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>
-    <form method="post" action="myinfo.asp?doing=save" class="box" style="max-width:480px;" onsubmit="showPageLoading('正在保存…');">
+    <form method="post" action="myinfo.asp?doing=save" class="box box-narrow" onsubmit="showPageLoading('正在保存…');">
       <div class="ufield">
         <div class="ufield-label"><label class="label">用户 ID</label></div>
         <div class="ufield-body">
@@ -182,6 +180,6 @@ Set conn = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 </body>
 </html>

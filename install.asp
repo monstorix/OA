@@ -11,10 +11,12 @@
 '   3. 提交后依序执行：连接并按需建库 → 建表（5 张，含 DocPlain 生成列）→
 '      创建管理员 → 安全写入 conn.asp / siteinfo.asp → 写 install.lock
 '   4. 完成页：登录入口 + 新站引导清单 + 安全提示（删除 install.asp）
-'
 ' 跨平台约束（Linux 迁移目标）：仅使用 ADODB.Connection/Stream 与
 ' Scripting.FileSystemObject（AxonASP 引擎层实现）；MD5 为纯 VBScript（md5.inc）。
 Option Explicit
+
+' pageTitle：pagehead.asp（公共头）引用的页面标题（本页 Option Explicit 需声明）
+Dim pageTitle
 
 ' ================= 全局状态 =================
 Dim lockPath, installed, installTime
@@ -599,20 +601,8 @@ End Function
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>站点安装向导</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<script>
-window.__initLucide = function () {
-  (function wait(n) {
-    if (window.lucide) { window.lucide.createIcons(); }
-    else if (n < 40) { setTimeout(function () { wait(n + 1); }, 100); }
-  })(0);
-};
-</script>
-<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
-  onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
-<script>document.addEventListener('DOMContentLoaded', window.__initLucide);</script>
+<% pageTitle = "站点安装向导" %>
+<!--#include file="pagehead.asp"-->
 <style>
   .install-hero { min-height: 100vh; background: linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%); }
   .install-card { max-width: 640px; margin: 0 auto; }

@@ -7,19 +7,6 @@ If Session("jb") = "" Then
 End If
 %>
 <!--#include file="siteinfo.asp"-->
-<!-- Lucide 图标库：CDN 优先、vendor 本地后备（defer 不阻塞渲染）；
-     DOMContentLoaded 后轮询等待加载完成再统一渲染图标 -->
-<script>
-window.__initLucide = function () {
-  (function wait(n) {
-    if (window.lucide) { window.lucide.createIcons(); }
-    else if (n < 40) { setTimeout(function () { wait(n + 1); }, 100); }
-  })(0);
-};
-</script>
-<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
-  onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
-<script>document.addEventListener('DOMContentLoaded', window.__initLucide);</script>
 <nav class="navbar is-fixed-top is-link" role="navigation" aria-label="主要导航">
   <div class="navbar-brand">
     <span class="navbar-item has-text-weight-bold"><%=Server.HTMLEncode(SITE_NAME)%></span>

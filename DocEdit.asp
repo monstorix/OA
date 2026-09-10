@@ -218,10 +218,8 @@ End If
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>编辑稿件</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "编辑稿件" %>
+<!--#include file="pagehead.asp"-->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css" onerror="this.onerror=null;this.href='vendor/wangeditor/style.css';">
 </head>
 <body class="has-navbar-fixed-top">
@@ -328,7 +326,7 @@ Set rsAllTags = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/index.js"></script>
 <script>
 // CDN 不可用（离线/被墙）时回退到本地副本；initEditor 的重试机制会等 wangEditor 就绪

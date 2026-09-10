@@ -30,11 +30,9 @@ Set conn = Nothing
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>删除稿件</title>
+<% pageTitle = "删除稿件" %>
 <meta http-equiv="refresh" content="2; url=gjgl.asp">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -47,6 +45,6 @@ Set conn = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 </body>
 </html>

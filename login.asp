@@ -2,22 +2,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 - <%=Server.HTMLEncode(SITE_NAME)%></title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
-<script>
-window.__initLucide = function () {
-  (function wait(n) {
-    if (window.lucide) { window.lucide.createIcons(); }
-    else if (n < 40) { setTimeout(function () { wait(n + 1); }, 100); }
-  })(0);
-};
-</script>
-<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
-  onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
-<script>document.addEventListener('DOMContentLoaded', window.__initLucide);</script>
+<% pageTitle = "登录 - " & SITE_NAME %>
+<!--#include file="pagehead.asp"-->
 </head>
 <body>
 <!--#include file="pageload.asp"-->
@@ -52,7 +38,7 @@ window.__initLucide = function () {
     </div>
   </div>
   <div class="hero-foot">
-    <div class="content has-text-centered has-text-white-ter pb-3">2026 Made With GLM and Hododo</div>
+    <div class="content has-text-centered has-text-white-ter pb-3">© 2026 <%=Server.HTMLEncode(SITE_NAME)%></div>
   </div>
 </section>
 </body>

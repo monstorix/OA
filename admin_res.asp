@@ -379,10 +379,8 @@ impStyleSize = FileLenIgnoreErr(impDir & "\style.css")
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<meta charset="utf-8">
-<title>管理中心 - 资源维护</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
-<link rel="stylesheet" href="css/site.css">
+<% pageTitle = "管理中心 - 资源维护" %>
+<!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -468,6 +466,6 @@ impStyleSize = FileLenIgnoreErr(impDir & "\style.css")
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
+<!--#include file="pagefoot.asp"-->
 </body>
 </html>

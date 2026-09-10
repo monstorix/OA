@@ -189,3 +189,7 @@ body.editor-fullscreen { padding-top: 0 !important; }
 
 /* 14. 长串（URL/文件路径）在窄屏内自动断行，防止撑破说明区 */
 .box code { word-break: break-all; }
+
+/* 15. 窄表单卡片（编辑/新增用户、个人信息）：限宽居中，
+      替代散落各页的内联 max-width 样式 */
+.box.box-narrow { max-width: 480px; }

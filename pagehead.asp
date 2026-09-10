@@ -1,0 +1,22 @@
+<%
+' pagehead.asp — 全站公共 <head> 包含（须在各页 <head> 内引用）
+' 约定：引用前由宿主页赋值 pageTitle（页面标题字符串）
+' 统一提供：charset、viewport（移动端适配必需）、标题、Bulma（CDN+本地后备）、
+'           site.css、Lucide 图标库（CDN+本地后备，DOMContentLoaded 后渲染）
+%>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%=Server.HTMLEncode(pageTitle & "")%></title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
+<link rel="stylesheet" href="css/site.css">
+<script>
+window.__initLucide = function () {
+  (function wait(n) {
+    if (window.lucide) { window.lucide.createIcons(); }
+    else if (n < 40) { setTimeout(function () { wait(n + 1); }, 100); }
+  })(0);
+};
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
+  onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
+<script>document.addEventListener('DOMContentLoaded', window.__initLucide);</script>
