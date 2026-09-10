@@ -425,6 +425,6 @@ Set conn = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
 </body>
 </html>

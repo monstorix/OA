@@ -309,7 +309,7 @@ Set rsAllTags = Nothing
   </div>
 </section>
 
-<footer class="footer"><div class="content has-text-centered">2026 那坡县融媒体中心</div></footer>
+<footer class="footer"><div class="content has-text-centered">2026 Made With GLM and Hododo</div></footer>
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/index.js"></script>
 <script>
 // CDN 不可用（离线/被墙）时回退到本地副本；initEditor 的重试机制会等 wangEditor 就绪

@@ -39,7 +39,7 @@
     </div>
   </div>
   <div class="hero-foot">
-    <div class="content has-text-centered has-text-white-ter pb-3">2026 那坡县融媒体中心</div>
+    <div class="content has-text-centered has-text-white-ter pb-3">2026 Made With GLM and Hododo</div>
   </div>
 </section>
 </body>
