@@ -242,7 +242,8 @@ If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
     If Not ownOk Then
         conn.Close
         Set conn = Nothing
-        Response.Redirect "gjgl.asp"
+        ' 越权读稿：回稿件库并经 denied 标记触发自动消隐弹框提示（gjgl.asp）
+        Response.Redirect "gjgl.asp?denied=edit"
         Response.End
     End If
 End If

@@ -217,6 +217,37 @@ const goPage = (base) => {
   </div>
 </section>
 
+<%
+' —— 越权软提醒：各操作页拦截后经 ?denied= 回跳至此，自动消隐弹框提示 ——
+' 拦截来源：DocEdit(编辑读端)/moddoc(审稿)/delDoc(删除)/fix_doctype(管理区域)；
+' savedoc 写端越权已自带显式错误页（可返回保留内容），不经此机制
+Dim deniedMsg
+Select Case Request.QueryString("denied") & ""
+    Case "edit"   : deniedMsg = "无权限编辑该稿件：记者仅能编辑本人上稿或参与合作的稿件"
+    Case "review" : deniedMsg = "无权限执行审稿操作：仅编辑与管理员可审稿"
+    Case "del"    : deniedMsg = "无权限删除稿件：仅编辑与管理员可删除"
+    Case "area"   : deniedMsg = "无权限访问该管理区域，已返回稿件库"
+    Case Else     : deniedMsg = ""
+End Select
+%>
+<%If deniedMsg <> "" Then%>
+<div id="deniedToast" class="notification is-warning denied-toast" role="alert">
+  <span class="icon is-medium mr-2" style="flex:none;"><i data-lucide="shield-alert"></i></span>
+  <span><%=Server.HTMLEncode(deniedMsg)%></span>
+</div>
+<script>
+// 自动消隐：停留 3.5 秒后淡出并移除（不阻断页面操作）
+(() => {
+  const t = document.getElementById('deniedToast');
+  if (!t) { return; }
+  setTimeout(() => {
+    t.classList.add('denied-toast-out');
+    setTimeout(() => { t.remove(); }, 500);
+  }, 3500);
+})();
+</script>
+<%End If%>
+
 <!--#include file="pagefoot.asp"-->
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">

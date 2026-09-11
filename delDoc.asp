@@ -3,7 +3,8 @@
 <%
 ' 删除稿件（编辑/管理员：gjgl.asp 列表中的删除入口对编辑和管理员显示）
 If Session("jb") <> "admin" And Session("jb") <> "bj" Then
-    Response.Redirect "gjgl.asp"
+    ' 越权删除：回稿件库并经 denied 标记触发自动消隐弹框提示
+    Response.Redirect "gjgl.asp?denied=del"
     Response.End
 End If
 

@@ -5,7 +5,8 @@
 ' status：0=未审 1=通过 2=不通过
 ' modder 写当前登录用户ID（oauser.id）；modtime 写操作日期（yyyy-mm-dd，格式同播出时间）
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    Response.Redirect "gjgl.asp"
+    ' 越权审稿：回稿件库并经 denied 标记触发自动消隐弹框提示
+    Response.Redirect "gjgl.asp?denied=review"
     Response.End
 End If
 

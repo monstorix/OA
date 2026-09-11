@@ -23,6 +23,7 @@ Dim kw, kwLike, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docTags, rsT, docType
 Dim fFilter, hasAdvanced, optSel
+Dim ownUidS
 
 ' 转义单引号，防止用户输入破坏 SQL 结构（MySQL/SQLite 通用写法）
 Function SqlStr(s)
@@ -207,6 +208,26 @@ Else
     Session("SearchOrder") = strOrder
 End If
 
+' 翻页回传时 Session 过期会使 strWhere 落空（无 WHERE 全表泄漏），安全兜底为无结果
+If Trim(strWhere) = "" Then strWhere = " WHERE 1=2"
+
+' 记者数据范围限定：仅能检索本人上稿或参与合作（绑定表有记录）的稿件，
+' 与 DocEdit 读端归属口径一致——搜索结果内的稿件均可打开，范围外的由
+' 拦截机制回列表并以自动消隐弹框提示（gjgl.asp ?denied=edit）。
+' 条件在分支逻辑之后追加：三条路径（新搜索/翻页/直接访问）统一生效，
+' 翻页复用的 Session("SearchWhere") 每次也在此叠加范围条件
+If Session("jb") = "jz" Then
+    ownUidS = Session("user_id") & ""
+    If Not IsNumeric(ownUidS) Then ownUidS = "0"
+    If ScoreReady() Then
+        strWhere = strWhere & " AND (d.Reporter=" & CLng(ownUidS) & _
+                   " OR EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id=" & CLng(ownUidS) & "))"
+    Else
+        ' 绑定表缺失（计分结构未就绪）时按主记者兜底
+        strWhere = strWhere & " AND d.Reporter=" & CLng(ownUidS)
+    End If
+End If
+
 ' 高级筛选激活标记：任一高级条件非空时，筛选区自动展开并回显
 hasAdvanced = False
 If FVal(fFilter, "jzmc") <> "" Or FVal(fFilter, "docType") <> "" Or FVal(fFilter, "tagid") <> "" _
@@ -267,6 +288,17 @@ const goPage = (base) => {
           <div class="control">
             <button class="button is-link is-medium" type="submit"><span class="icon is-small"><i data-lucide="search"></i></span><span>搜索</span></button>
           </div>
+        </div>
+
+        <!-- 检索范围提示：记者限定为本人上稿与参与合作的稿件（与列表页口径一致），编辑/管理员为全站 -->
+        <div class="is-flex is-align-items-center mb-1">
+          <span class="icon is-small has-text-grey mr-1"><i data-lucide="scan-search"></i></span>
+          <span class="is-size-7 has-text-grey mr-1">检索范围：</span>
+          <%If Session("jb") = "jz" Then%>
+          <span class="tag is-warning is-light">本人上稿与参与合作的稿件</span>
+          <%Else%>
+          <span class="tag is-info is-light">全站全部稿件</span>
+          <%End If%>
         </div>
 
         <!-- 高级筛选：记者 / 类型 / 标签 / 日期条件，默认折叠（原生 details 元素，无需 JS）；
