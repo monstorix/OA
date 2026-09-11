@@ -1,5 +1,6 @@
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
+<!--#include file="docplain.asp"-->
 <!--#include file="sy.asp" -->
 <%
 ' 注意：sy.asp 已声明 rssy/qx/sql/i/rs，config.asp 已声明 appPath/tmpPath/n，
@@ -19,6 +20,7 @@ Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docStatus, docType
 Dim docTags, rsT
 Dim tagMap, pageIds, firstId, curId, curHtml
+Dim extraMap, extraCnt
 
 If IsNumeric(Request.QueryString("iPageNum")) Then
     iPageNum = CLng(Request.QueryString("iPageNum"))
@@ -66,6 +68,9 @@ rs.Open strSql, conn, 1, 1
 ' 再以一条 IN 查询取回全部关联标签，聚合为 Dictionary（doc_id → 已转义徽章 HTML），
 ' 行渲染时直接查内存。原实现每行发一次查询，一页 20 行即 20 次数据库往返。
 Set tagMap = Server.CreateObject("Scripting.Dictionary")
+' 合作记者预取容器：doc_id → 名单（、连接，已转义）与人数（绑定表除主记者外）
+Set extraMap = Server.CreateObject("Scripting.Dictionary")
+Set extraCnt = Server.CreateObject("Scripting.Dictionary")
 If Not rs.EOF Then
     pageIds = ""
     firstId = True
@@ -85,6 +90,28 @@ If Not rs.EOF Then
     Loop
     rsT.Close
     Set rsT = Nothing
+    ' 合作记者：绑定表中除主记者（doc.Reporter）外的其余绑定，一次 IN 查询取回
+    ' （绑定表缺失时 ScoreReady 为 False，跳过——列表退化为仅显示主记者）
+    If ScoreReady() Then
+        Set rsT = conn.Execute("SELECT dr.doc_id, u.用户名 AS rname FROM doc_reporters dr" & _
+                               " INNER JOIN oauser u ON u.id = dr.user_id" & _
+                               " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                               " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _
+                               " ORDER BY dr.doc_id, dr.user_id")
+        Do While Not rsT.EOF
+            curId = CLng(rsT("doc_id"))
+            If extraMap.Exists(curId) Then
+                extraMap(curId) = extraMap(curId) & "、" & Server.HTMLEncode(rsT("rname") & "")
+                extraCnt(curId) = extraCnt(curId) + 1
+            Else
+                extraMap(curId) = Server.HTMLEncode(rsT("rname") & "")
+                extraCnt(curId) = 1
+            End If
+            rsT.MoveNext
+        Loop
+        rsT.Close
+        Set rsT = Nothing
+    End If
     rs.MoveFirst
 End If
 %>
@@ -171,7 +198,13 @@ const goPage = (base) => {
           ' color 已在写入端白名单校验
           If tagMap.Exists(CLng(rowId)) Then Response.Write tagMap(CLng(rowId))
       %></td>
-      <td><%=CutText(docReporter, 20)%></td>
+      <td><%=CutText(docReporter, 20)%><%
+          ' 合作记者数字徽章：绑定表中除主记者外的额外记者数（悬停显示名单；
+          ' users 图标与审稿状态 tag has-icon 同模式）
+          If extraCnt.Exists(CLng(rowId)) Then
+              Response.Write " <span class=""tag has-icon is-link is-light"" title=""合作记者：" & extraMap(CLng(rowId)) & """><i data-lucide=""users""></i>+" & extraCnt(CLng(rowId)) & "</span>"
+          End If
+      %></td>
       <td><%=CutText(docPlay, 20)%></td>
       <td><%=CutText(docSubmit, 20)%></td>
       <td><%
