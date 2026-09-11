@@ -38,6 +38,19 @@ ElseIf IsNumeric(jf) And jf <> "" Then
     jfWhere = " AND d.id IN (SELECT doc_id FROM doc_reporters WHERE user_id = " & CLng(jf) & ")"
 End If
 
+' 相邻月份与翻月链接参数：上月/下月快捷按钮使历史回顾一键可达
+' （月份输入框太隐蔽，实测记者端难以发现可回看历史）；
+' 编辑端翻月时保留当前记者筛选（jf），记者端无此参数
+Dim mPrev, mNext, navQ
+dTmp = CDate(m & "-01")
+mPrev = Year(DateAdd("m", -1, dTmp)) & "-" & Right("0" & Month(DateAdd("m", -1, dTmp)), 2)
+mNext = Year(DateAdd("m", 1, dTmp)) & "-" & Right("0" & Month(DateAdd("m", 1, dTmp)), 2)
+If isEditor And jf <> "" And IsNumeric(jf) Then
+    navQ = "&jf=" & Server.URLEncode(jf)
+Else
+    navQ = ""
+End If
+
 ' score/doc_reporters 自适应（缺失时自动补建；失败则计分 UI 降级为提示）
 Dim scoreOk
 scoreOk = ScoreReady()
@@ -93,6 +106,10 @@ If pageIds <> "" And scoreOk Then
                       "<span style=""min-width:5.5em;display:inline-block;"">" & Server.HTMLEncode(rsDR("rname") & "") & "</span>" & _
                       "<input class=""input is-small score-input"" type=""number"" step=""0.1"" min=""0"" max=""10""" & _
                       " name=""s_" & curId & "_" & CLng(rsDR("user_id")) & """ value=""" & Server.HTMLEncode(rsDR("score") & "") & """ placeholder=""—"" title=""" & Server.HTMLEncode(rsDR("rname") & "") & """></div>"
+        ElseIf Trim(rsDR("score") & "") = "" Then
+            ' 只读展示：未打分统一显示「尚未评分」（原「XX： 分」空值语义不明）
+            curHtml = curHtml & "<div class=""mb-1""><span class=""has-text-grey"">" & Server.HTMLEncode(rsDR("rname") & "") & "：</span>" & _
+                      "<span class=""has-text-grey"">尚未评分</span></div>"
         Else
             curHtml = curHtml & "<div class=""mb-1""><span class=""has-text-grey"">" & Server.HTMLEncode(rsDR("rname") & "") & "：</span>" & _
                       "<strong>" & Server.HTMLEncode(rsDR("score") & "") & " 分</strong></div>"
@@ -167,7 +184,13 @@ End Function
       <form method="get" action="docscore.asp" onsubmit="showPageLoading('正在筛选…');">
         <div class="field is-grouped">
           <div class="control">
+            <a class="button is-small" href="docscore.asp?m=<%=mPrev%><%=navQ%>" title="查看上一月"><span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>上月</span></a>
+          </div>
+          <div class="control">
             <input class="input is-small" type="month" name="m" value="<%=m%>" title="按提交月份筛选">
+          </div>
+          <div class="control">
+            <a class="button is-small" href="docscore.asp?m=<%=mNext%><%=navQ%>" title="查看下一月"><span class="icon is-small"><i data-lucide="chevron-right"></i></span><span>下月</span></a>
           </div>
 <%If isEditor Then%>
           <div class="control">

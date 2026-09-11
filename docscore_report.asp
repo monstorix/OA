@@ -140,7 +140,7 @@ Do While Not rsDet.EOF
     stNum = rsDet("statusNum") & ""
     If stNum = "" Then stNum = 0 Else stNum = CLng(stNum)
     scVal = rsDet("score") & ""
-    If scVal = "" Then scVal = "未打分"
+    If scVal = "" Then scVal = "尚未评分"
     grpIdx = grpIdx + 1
 %>
   <tr>

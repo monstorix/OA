@@ -396,12 +396,12 @@ function renderReps() {
     var mainHtml = isMain ? '<span class="is-size-7 has-text-grey" style="flex:none;">主记</span>' : '';
     if (isEditorUiJs) {
       rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + tagHtml + mainHtml +
-        '<input class="input is-small" type="number" step="0.1" min="0" max="10" name="ds_' + uid + '" value="' + escHtmlS(cur) + '" placeholder="未打分" title="' + escHtmlS(repNameOf(uid)) + '" style="width:auto;max-width:7em;">' +
+        '<input class="input is-small" type="number" step="0.1" min="0" max="10" name="ds_' + uid + '" value="' + escHtmlS(cur) + '" placeholder="尚未评分" title="' + escHtmlS(repNameOf(uid)) + '" style="width:auto;max-width:7em;">' +
         (isMain ? '' : '<button type="button" class="button is-small is-light rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>') +
         '</div>';
     } else {
       rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + tagHtml + mainHtml +
-        '<span>' + (cur !== '' ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="has-text-grey">未打分</span>') + '</span>' +
+        '<span>' + (cur !== '' ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="has-text-grey">尚未评分</span>') + '</span>' +
         '</div>';
     }
   });
