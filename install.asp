@@ -8,8 +8,9 @@
 ' 流程：
 '   1. 已安装判定（install.lock 存在，或现有 conn.asp 可连库且 oauser 有数据）→ 拒绝重装
 '   2. 环境自检（组件可用性 + 目录写权限）→ 安装表单（数据库 / 站点名称 / 管理员账号）
-'   3. 提交后依序执行：连接并按需建库 → 建表（5 张，含 DocPlain 生成列）→
-'      创建管理员 → 安全写入 conn.asp / siteinfo.asp → 写 install.lock
+'   3. 提交后依序执行：连接并按需建库 → 建表（6 张，含 DocPlain 生成列与
+'      doc_reporters 计分绑定表）→ 创建管理员 → 安全写入 conn.asp / siteinfo.asp →
+'      写 install.lock
 '   4. 完成页：登录入口 + 新站引导清单 + 安全提示（删除 install.asp）
 ' 跨平台约束（Linux 迁移目标）：仅使用 ADODB.Connection/Stream 与
 ' Scripting.FileSystemObject（AxonASP 引擎层实现）；MD5 为纯 VBScript（md5.inc）。
@@ -348,6 +349,9 @@ If act = "run" And Not installed Then
                 "' 连接参数说明：Driver=MySQL 为 Windows ODBC 驱动写法；若站点迁移到" & vbCrLf & _
                 "' Linux（AxonASP），请按其文档调整此行驱动前缀（其余参数不变），仅改本文件即可。" & vbCrLf & _
                 "Dim conn, connReady" & vbCrLf & _
+                "' pageTitle：各页 <head> 引用 pagehead.asp（公共头）前赋值的页面标题；" & vbCrLf & _
+                "' 在此统一声明以满足页面级 Option Explicit（含 conn.asp 的所有页面均生效）。" & vbCrLf & _
+                "Dim pageTitle" & vbCrLf & _
                 "connReady = False" & vbCrLf & _
                 "On Error Resume Next" & vbCrLf & _
                 "Set conn = Server.CreateObject(""ADODB.Connection"")" & vbCrLf & _
@@ -420,7 +424,7 @@ Function DbNameOk(ByVal s)
     DbNameOk = True
 End Function
 
-' 建表（5 张，外键依赖决定顺序：doc/doc_old/tags/oauser → doc_tags）
+' 建表（6 张，外键依赖决定顺序：doc/doc_old/tags/oauser → doc_tags → doc_reporters）
 Function CreateTables(ByVal cs, ByRef errDesc, ByRef log)
     Dim cn, needDocPlain, sql
     CreateTables = False
@@ -532,6 +536,27 @@ Function CreateTables(ByVal cs, ByRef errDesc, ByRef log)
         Exit Function
     End If
     log = log & "表 doc_tags 已就绪（稿件-标签级联关联）。<br>"
+
+    ' doc_reporters：一稿多记者绑定与分别打分（稿件×记者粒度）。
+    ' 主记者（doc.Reporter）恒有一条对应绑定；旧系统单人计分列 doc.score 如随
+    ' 旧数据带入，由运行时自适应层（docplain.asp）自动迁移至本表后移除。
+    ' DDL 与 docplain.asp 完全一致——两路径（全新安装/运行时补建）产物同构
+    sql = "CREATE TABLE IF NOT EXISTS `doc_reporters` (" & _
+        "`doc_id` int(11) NOT NULL," & _
+        "`user_id` int(11) NOT NULL," & _
+        "`score` decimal(4,1) DEFAULT NULL," & _
+        "PRIMARY KEY (`doc_id`,`user_id`)," & _
+        "KEY `FK_dr_user` (`user_id`)," & _
+        "CONSTRAINT `FK_dr_doc` FOREIGN KEY (`doc_id`) REFERENCES `doc` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION," & _
+        "CONSTRAINT `FK_dr_user` FOREIGN KEY (`user_id`) REFERENCES `oauser` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION" & _
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    If Not ExecDdl(cn, sql, errDesc) Then
+        errDesc = "建表 doc_reporters 失败：" & errDesc
+        cn.Close
+        Set cn = Nothing
+        Exit Function
+    End If
+    log = log & "表 doc_reporters 已就绪（一稿多记分别打分）。<br>"
 
     cn.Close
     Set cn = Nothing
@@ -649,6 +674,7 @@ End Function
             <li>在「管理中心 → 标签管理」建立常用稿件标签；</li>
             <li>到「稿件库」上传第一篇稿件（标题旁的上传按钮）；</li>
             <li>需要时在「管理中心 → 站点信息」调整站点名称与数据库连接。</li>
+            <li>如需导入旧系统数据：导入后在「管理中心 → 迁移数据体检」一键完成结构增补与数据转换（缺失字段补建、单人记者数据转绑定表、悬空主记者自愈）。</li>
           </ol>
         </div>
         <div class="notification is-warning is-light py-2 is-size-6">
