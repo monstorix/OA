@@ -219,3 +219,19 @@ body.editor-fullscreen { padding-top: 0 !important; }
   opacity: 0;
   transform: translateX(-50%) translateY(-10px);
 }
+
+/* 17. 编辑页主记者改派：徽章式入口按钮（▾ 指示可点击）+ 姓名搜索点选浮层
+      （.mp-item 由 DocEdit 内联脚本生成；浮层容器内联样式，仅公共态在此） */
+.main-pick-btn {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.mp-item {
+  padding: 2px 6px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.mp-item:hover {
+  background: hsl(0, 0%, 93%);
+}

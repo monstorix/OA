@@ -20,7 +20,8 @@ Dim docTitle, docReporter, docGjdata, editorContent
 Dim docStatus, docType
 Dim docIdForTags, tagVals, k, tagIdVal
 Dim rsOwnW, ownUidW, scoreOkW, strSqlOwn, rsMainW, mainUidW
-Dim isEditorW, uidX, curList, newIds, keepDict, delIds, oldRs, dsV, dsNum, dsOk
+Dim isEditorW, uidX, curList, newIds, keepDict, delIds, oldRs
+Dim mainRepW, rsMainChk
 
 ' —— SQL 字面量安全化函数：本页所有写库值必须经此二者入参 ——
 Function SqlStr(ByVal s)
@@ -79,10 +80,23 @@ docStatus = Trim(Request.Form("status") & "")
 If docStatus <> "0" And docStatus <> "1" And docStatus <> "2" Then docStatus = ""
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then docStatus = ""
 
-' 得分与记者绑定：权威数据在 doc_reporters（一稿多记，分别打分；score 十分制
-' 0~10 可一位小数）。表单：repListCur=绑定 uid 清单、rep_<uid>=勾选、ds_<uid>=分值。
-' 仅编辑/管理员可变更绑定与打分；分值仅接受 0~10（一位小数内），空=未打分。
+' 记者绑定：权威数据在 doc_reporters（一稿多记，分别打分；score 十分制 0~10
+' 可一位小数）。表单：repListCur=绑定 uid 清单、rep_<uid>=勾选。
+' 记者绑定记者/编辑均可调整；评分已完全移出本页（统一在稿件计分页打分），
+' 本页不写 score——伪造 ds_<uid> 字段亦无效果。
 isEditorW = (Session("jb") = "bj" Or Session("jb") = "admin")
+
+' 主记者改派（代传场景）：编辑代传时主记者会锁定为编辑本人，开放编辑/管理员
+' 经表单 mainReporter 指定实际主记者（DocEdit 编辑页下拉）。
+' 记者端提交一律忽略（无该字段，伪造也在角色门拦截）；0/缺字段=不改派。
+mainRepW = Trim(Request.Form("mainReporter") & "")
+If mainRepW = "" Or Not IsNumeric(mainRepW) Then
+    mainRepW = "0"
+Else
+    mainRepW = CLng(mainRepW) & ""
+    If CLng(mainRepW) <= 0 Then mainRepW = "0"
+End If
+If mainRepW <> "0" And Not isEditorW Then mainRepW = "0"
 
 errDesc = ""
 
@@ -107,14 +121,25 @@ If id <> 0 And Not isEditorW Then
     Set rsOwnW = Nothing
 End If
 
+' 主记者改派存在性校验：仅接受 oauser 现存用户；无效值回退为不改派
+' （悬空主记者会让列表显示「未知记者」并使计分无归属）
+If errDesc = "" And mainRepW <> "0" Then
+    Set rsMainChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
+    If CLng(rsMainChk("cnt") & "") = 0 Then mainRepW = "0"
+    rsMainChk.Close
+    Set rsMainChk = Nothing
+End If
+
 On Error Resume Next
 
 If errDesc = "" Then
 If id <> 0 Then
     ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
-    ' 主记者（Reporter）不随表单更新：上稿记者固定，编辑/记者保存均不改写，
+    ' 主记者（Reporter）：仅编辑/管理员提交且通过存在性校验的 mainReporter 才改写
+    ' （改派代传稿件的实际记者）；记者端与缺字段提交一律不动原值，
     ' 历史清零行由下方绑定同步的自愈逻辑回填
     strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle)
+    If mainRepW <> "0" Then strSql = strSql & ", Reporter=" & SqlInt(mainRepW)
     If docGjdata <> "" Then strSql = strSql & ", gjdata=" & SqlStr(docGjdata)
     strSql = strSql & ", DocContent=" & SqlStr(editorContent)
     If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
@@ -165,32 +190,13 @@ If id <> 0 Then
             conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(id) & " AND user_id IN (" & delIds & ")"
             If Err.Number <> 0 Then Err.Clear
         End If
-        ' 逐绑定 UPSERT：分值校验（数值、0~10、至多一位小数）通过则覆盖；
-        ' 记者端无分值输入，伪造提交也在 isEditorW 处拦截；空值新增写 NULL、已存在保留旧分
+        ' 逐绑定 UPSERT：仅维护绑定关系——评分已完全交由稿件计分页
+        ' （docscore/savedocscore），本页不写 score；新增绑定落 NULL，
+        ' 已存在绑定经 ON DUPLICATE 保留原分值
         For Each uidX In keepDict.Keys
-            dsV = ""
-            dsOk = False
-            If isEditorW Then
-                dsV = Trim(Request.Form("ds_" & uidX) & "")
-                If dsV <> "" And IsNumeric(dsV) Then
-                    dsNum = CDbl(dsV)
-                    If dsNum >= 0 And dsNum <= 10 Then
-                        If dsNum = Int(dsNum) Or dsNum * 10 = Int(dsNum * 10) Then
-                            dsV = CStr(dsNum)
-                            dsOk = True
-                        End If
-                    End If
-                End If
-            End If
-            If dsOk Then
-                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
-                             SqlInt(id) & ", " & uidX & ", " & dsV & ")" & _
-                             " ON DUPLICATE KEY UPDATE score = " & dsV
-            Else
-                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
-                             SqlInt(id) & ", " & uidX & ", NULL)" & _
-                             " ON DUPLICATE KEY UPDATE user_id = user_id"
-            End If
+            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
+                         SqlInt(id) & ", " & uidX & ", NULL)" & _
+                         " ON DUPLICATE KEY UPDATE user_id = user_id"
             If Err.Number <> 0 Then Err.Clear
         Next
         End If   ' keepDict.Count > 0（有保留名单时才做绑定差异同步）
@@ -217,6 +223,8 @@ Else
     ' 新建稿件一律未审（status=0）；modder/modtime 由后续审稿写入；
     ' 稿件类型取表单单选（默认电视 type=0）
     If docType = "" Then docType = "0"
+    ' 编辑代传：提交时已指定实际主记者则以其入库（否则默认提交人本人）
+    If mainRepW <> "0" Then docReporter = mainRepW
     strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & _
              SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
              ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"

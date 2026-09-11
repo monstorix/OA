@@ -313,7 +313,15 @@ isEditorUi = (Session("jb") = "bj" Or Session("jb") = "admin")
         <div class="field is-horizontal pt-3" style="border-top:1px solid hsl(0,0%,93%);">
           <div class="field-label is-normal"><label class="label is-small">记者与<br>得分</label></div>
           <div class="field-body"><div class="field"><div class="control">
-            <div id="repRows" class="mb-1"></div>
+            <div style="position:relative;">
+              <div id="repRows" class="mb-1"></div>
+<%If isEditorUi Then%>
+              <div id="mainPick" style="display:none;position:absolute;top:0;left:0;z-index:60;background:#fff;border:1px solid hsl(0,0%,86%);border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.12);padding:.5rem;width:240px;">
+                <input class="input is-small" type="text" id="mainPickSearch" placeholder="输入姓名筛选记者" autocomplete="off">
+                <div id="mainPickList" style="max-height:220px;overflow:auto;margin-top:.35rem;"></div>
+              </div>
+<%End If%>
+            </div>
             <details class="mt-1">
               <summary class="is-size-7 has-text-link" style="cursor:pointer;">添加 / 调整合作记者（可多选）</summary>
               <input class="input is-small mt-1" type="text" id="repSearch" placeholder="输入用户名过滤" autocomplete="off" style="max-width:220px;">
@@ -350,13 +358,13 @@ Set rsRepAll = Nothing
 %>
               </div>
             </details>
-            <p class="help mb-0">「<%=Server.HTMLEncode(docReporterName)%>」为上稿主记者，默认绑定并计入主要得分；合作记者分数分别计入，记者 / 编辑均可自行调整（十分制 0~10，可一位小数）。</p>
           </div></div></div>
         </div>
 <%If repJs <> "" Then%>
 <script>
-/* 记者绑定 × 分别打分联动：勾选驱动「记者与得分」行渲染（主记者恒居首行）；
-   repListCur 随勾选同步（保存端按其逐个取 ds_<uid> 分值，规避 Form.Key 枚举） */
+/* 记者绑定联动：勾选驱动「记者与得分」行渲染（主记者恒居首行）。
+   评分只读展示——打分统一在稿件计分页进行，本页不提供分值输入；
+   repListCur 随勾选同步提交（保存端按其同步绑定，规避 Form.Key 枚举） */
 var repUsers = {<%=repJs%>};
 var repInit = [<%=initJs%>];
 var repScores = {<%=scoreJs%>};
@@ -368,21 +376,38 @@ function escHtmlS(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 function repNameOf(uid) {
-  return (String(uid) === String(mainUid)) ? mainName : (repUsers[uid] || '未知记者');
+  // 名单以 repUsers（全量用户）为准：主记者改派后原 mainName 常量已不代表
+  // 现主记者，按 uid 查名单才与改派状态一致；名单缺失时回退 mainName
+  return repUsers[uid] || mainName;
 }
+// 勾选保障：改派涉及的原/新主记者在勾选列表中可能没有对应行，补隐藏勾选
+var ensureRepCb = function (uid) {
+  var cb = document.querySelector('#repListBox .rep-cb[name="rep_' + uid + '"]');
+  if (!cb) {
+    cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'rep-cb mr-1';
+    cb.name = 'rep_' + uid;
+    cb.value = '1';
+    cb.checked = true;
+    cb.style.display = 'none';
+    document.getElementById('repListBox').appendChild(cb);
+  } else if (!cb.checked) {
+    cb.checked = true;
+  }
+};
 function renderReps() {
   var box = document.getElementById('repListBox');
   var checked = [];
   if (box) {
     box.querySelectorAll('.rep-cb').forEach(function (cb) {
-      // name 形如 rep_665：剥去 rep_ 前缀取 uid（此前 slice(3) 会带入下划线
-      // 使 repUsers["_665"] 取值 undefined——记者角色无复选框故未受影响）
+      // name 形如 rep_665：剥去 rep_ 前缀取 uid
       if (cb.checked) checked.push(cb.name.replace(/^rep_/, ''));
     });
   } else {
     checked = repInit.slice();
   }
-  // 渲染顺序：主记者（上稿记者）恒居首行，其后为勾选的合作记者
+  // 渲染顺序：主记者恒居首行，其后为勾选的合作记者
   var list = [];
   if (mainUid > 0) list.push(mainUid);
   checked.forEach(function (uid) {
@@ -392,23 +417,26 @@ function renderReps() {
   list.forEach(function (uid) {
     var isMain = (String(uid) === String(mainUid));
     var cur = (repScores[uid] !== undefined) ? repScores[uid] : '';
-    var tagHtml = '<span class="tag ' + (isMain ? 'is-primary' : 'is-link is-light') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
     var mainHtml = isMain ? '<span class="is-size-7 has-text-grey" style="flex:none;">主记</span>' : '';
-    if (isEditorUiJs) {
-      rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + tagHtml + mainHtml +
-        '<input class="input is-small" type="number" step="0.1" min="0" max="10" name="ds_' + uid + '" value="' + escHtmlS(cur) + '" placeholder="尚未评分" title="' + escHtmlS(repNameOf(uid)) + '" style="width:auto;max-width:7em;">' +
-        (isMain ? '' : '<button type="button" class="button is-small is-light rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>') +
-        '</div>';
+    var scoreHtml = (cur !== '') ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="has-text-grey">尚未评分</span>';
+    var delHtml = isMain ? '' : '<button type="button" class="button is-small is-light rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>';
+    var badge;
+    if (isMain && isEditorUiJs) {
+      // 编辑端：主记者徽章即改派入口（▾ 指示可点击，弹出姓名搜索点选浮层）
+      badge = '<button type="button" class="tag is-primary main-pick-btn" title="点击改派主记者" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '<span style="font-size:.75em;margin-left:.3em;">▾</span></button>';
     } else {
-      rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + tagHtml + mainHtml +
-        '<span>' + (cur !== '' ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="has-text-grey">尚未评分</span>') + '</span>' +
-        '</div>';
+      badge = '<span class="tag ' + (isMain ? 'is-primary' : 'is-link is-light') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
     }
+    rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + badge + mainHtml +
+      '<span>' + scoreHtml + '</span>' + delHtml + '</div>';
   });
   document.getElementById('repRows').innerHTML = rows || '<span class="has-text-grey is-size-7">未绑定记者</span>';
-  // 隐藏清单：主记者 + 合作记者（保存端按其取 ds_<uid>；跨平台：规避 Form.Key 枚举）
+  // 隐藏清单：主记者 + 合作记者（保存端按其同步绑定）；主记者改派值同步提交
   var hid = document.getElementsByName('repListCur')[0];
   if (hid) hid.value = list.join(',');
+  var mh = document.getElementById('mainReporterHid');
+  if (mh) mh.value = mainUid;
+  hideMainPick();
 }
 // 合作记者行内「×」移除：等价于在下拉列表中取消勾选
 document.addEventListener('click', function (e) {
@@ -419,6 +447,59 @@ document.addEventListener('click', function (e) {
   if (cb) cb.checked = false;
   renderReps();
 });
+// 主记者改派浮层（仅编辑端）：点击首行徽章弹出，姓名搜索 + 点选改派——
+// 用户量大时以搜索定位，替代难以翻找的原生下拉
+var mainPick = document.getElementById('mainPick');
+function hideMainPick() {
+  if (mainPick) mainPick.style.display = 'none';
+}
+function renderMainPick(kw) {
+  if (!mainPick) return;
+  var k = (kw || '').toLowerCase();
+  var html = '';
+  for (var uk in repUsers) {
+    var nm = repUsers[uk];
+    if (k !== '' && nm.toLowerCase().indexOf(k) < 0) continue;
+    html += '<div class="mp-item" data-uid="' + escHtmlS(uk) + '">' + escHtmlS(nm) +
+      (String(uk) === String(mainUid) ? ' <span class="has-text-grey is-size-7">当前</span>' : '') + '</div>';
+  }
+  document.getElementById('mainPickList').innerHTML = html || '<div class="has-text-grey is-size-7" style="padding:2px 6px;">无匹配用户</div>';
+}
+if (mainPick) {
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.main-pick-btn') : null;
+    if (btn) {
+      if (mainPick.style.display === 'none') {
+        renderMainPick('');
+        document.getElementById('mainPickSearch').value = '';
+        mainPick.style.display = 'block';
+        document.getElementById('mainPickSearch').focus();
+      } else {
+        hideMainPick();
+      }
+      return;
+    }
+    var item = e.target.closest ? e.target.closest('.mp-item') : null;
+    if (item) {
+      var v = parseInt(item.getAttribute('data-uid'), 10);
+      if (!isNaN(v) && v > 0 && String(v) !== String(mainUid)) {
+        ensureRepCb(mainUid);   // 原主记者默认保留为合作记者
+        mainUid = v;
+        ensureRepCb(mainUid);   // 新主记者必须绑定
+        renderReps();
+      }
+      hideMainPick();
+      return;
+    }
+    if (!e.target.closest('#mainPick')) hideMainPick();
+  });
+  document.addEventListener('input', function (e) {
+    if (e.target.id === 'mainPickSearch') renderMainPick(e.target.value.trim());
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') hideMainPick();
+  });
+}
 document.addEventListener('change', function (e) {
   if (e.target.classList && e.target.classList.contains('rep-cb')) renderReps();
 });
@@ -433,6 +514,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('DOMContentLoaded', renderReps);
 </script>
 <input type="hidden" name="repListCur" value="<%=initJs%>">
+<input type="hidden" name="mainReporter" id="mainReporterHid" value="<%=mainUid%>">
 <%End If%>
         <div class="field is-horizontal pt-3" style="border-top:1px solid hsl(0,0%,93%);">
           <div class="field-label is-normal"><label class="label is-small">标签</label></div>
