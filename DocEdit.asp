@@ -1,5 +1,6 @@
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
+<!--#include file="docplain.asp"-->
 <%
 ' 稿件编辑页
 ' 编辑器：WangEditor-Next（标准 JS 版本），正文以 HTML 形式存入 doc.DocContent。
@@ -14,7 +15,9 @@ Dim docType, docSubmit
 Dim docStatus, docStatusText, docModder, docModderName, docModtime
 Dim docTagMap, rsAllTags, hasTags, tagJs, tagSelJs
 Dim strSql, rs, rs1
-Dim rsOwn, ownUid, ownOk
+Dim ownUid, ownOk
+Dim repList, rsScore, repJs, initJs, scoreJs, uidTmp, isEditorUi
+Dim rsRepAll, mainUid
 
 ' 样式色值白名单化：仅允许 #0-9A-F，长度 ≤7，否则回退默认色
 ' （color 进 style 属性，必须杜绝引号/特殊字符破坏 HTML）
@@ -59,22 +62,9 @@ Else
     id = CLng(id)
 End If
 
-' 归属校验（读端）：记者（jz）仅能打开/编辑自己登记的稿件，
+' 归属校验（读端）移至绑定数据加载之后统一判定：
+' 记者（jz）可编辑「绑定表中有记录」或「主记者=本人」的稿件（见下方 ownOk 判定），
 ' 越权访问他人稿件直接回稿件库（bj/admin 不限）
-If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    ownUid = Session("user_id") & ""
-    If Not IsNumeric(ownUid) Then ownUid = "0"
-    Set rsOwn = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id=" & id & " AND Reporter=" & CLng(ownUid))
-    ownOk = (CLng(rsOwn("cnt") & "") > 0)
-    rsOwn.Close
-    Set rsOwn = Nothing
-    If Not ownOk Then
-        conn.Close
-        Set conn = Nothing
-        Response.Redirect "gjgl.asp"
-        Response.End
-    End If
-End If
 
 ' 新建时的默认值
 docTitle = ""
@@ -161,6 +151,12 @@ If IsNumeric(docReporter) Then
 End If
 If docReporterName = "" Then docReporterName = "未知记者"
 
+' 主记者（上稿记者）uid：doc.Reporter 数值化；0 表示缺失/悬空（UI 不渲染主记行）
+mainUid = 0
+If IsNumeric(docReporter) Then
+    If CLng(docReporter) > 0 Then mainUid = CLng(docReporter)
+End If
+
 ' 提交时间规范化为 yyyy-mm-dd（格式同播出时间），空值保持为空
 If IsDate(docSubmit) Then
     docSubmit = Left(docSubmit, 10)
@@ -214,6 +210,43 @@ If IsDate(docGjdata) Then
 Else
     docGjdata = Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)
 End If
+
+' 绑定记者与各自得分（doc_reporters，一稿可多记，分别打分；score 十分制 0~10 可一位小数）
+Set repList = Server.CreateObject("Scripting.Dictionary")   ' user_id -> Array(用户名, 得分文本)
+If ScoreReady() Then
+    If id <> 0 Then
+        Set rsScore = conn.Execute("SELECT dr.user_id, u.用户名 AS rname, dr.score" & _
+                                   " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
+                                   " WHERE dr.doc_id = " & id & " ORDER BY dr.user_id")
+        Do While Not rsScore.EOF
+            repList(CLng(rsScore("user_id"))) = Array(rsScore("rname") & "", rsScore("score") & "")
+            rsScore.MoveNext
+        Loop
+        rsScore.Close
+        Set rsScore = Nothing
+    End If
+End If
+
+' 归属校验（读端）：记者（jz）可编辑「绑定表任一记录」或「主记者=本人」的稿件。
+' 置于 ScoreReady 门外：计分表缺失导致绑定为空时仍按主记者放行，绝不越权放行
+If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
+    ownUid = Session("user_id") & ""
+    If Not IsNumeric(ownUid) Then ownUid = "0"
+    ownOk = False
+    If CLng(ownUid) > 0 Then
+        ownOk = repList.Exists(CLng(ownUid))
+        If Not ownOk Then
+            If mainUid = CLng(ownUid) Then ownOk = True
+        End If
+    End If
+    If Not ownOk Then
+        conn.Close
+        Set conn = Nothing
+        Response.Redirect "gjgl.asp"
+        Response.End
+    End If
+End If
+isEditorUi = (Session("jb") = "bj" Or Session("jb") = "admin")
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -229,47 +262,179 @@ End If
     <h1 class="title is-4">编辑稿件</h1>
     <form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="return doSubmit();">
       <div class="box">
-        <div class="field is-horizontal">
-          <div class="field-label is-normal"><label class="label" for="DocTitle">标题</label></div>
-          <div class="field-body"><div class="field"><div class="control">
-            <input class="input is-small" type="text" id="DocTitle" name="DocTitle" maxlength="100" value="<%=Server.HTMLEncode(docTitle)%>">
-          </div></div></div>
+        <div class="field mb-2">
+          <label class="label is-small mb-1" for="DocTitle">标题</label>
+          <div class="control">
+            <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100" value="<%=Server.HTMLEncode(docTitle)%>">
+          </div>
         </div>
-        <div class="field is-horizontal">
-          <div class="field-label is-normal"><label class="label">稿件类型</label></div>
-          <div class="field-body"><div class="field"><div class="control">
-            <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台（电视）稿件</label>
-            <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒稿件</label>
-          </div></div></div>
-        </div>
-        <div class="field is-horizontal">
-          <div class="field-label is-normal"><label class="label" for="gjdata">播出时间</label></div>
-          <div class="field-body"><div class="field"><div class="control">
-            <input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>" style="width:auto;">
-          </div></div></div>
-        </div>
-        <div class="field is-horizontal">
-          <div class="field-label is-normal"><label class="label" for="ReporterName">记者</label></div>
-          <div class="field-body"><div class="field"><div class="control">
-            <input type="hidden" name="Reporter" value="<%=docReporter%>">
-            <input class="input is-small" type="text" id="ReporterName" name="ReporterName" readonly value="<%=Server.HTMLEncode(docReporterName)%>" style="width:auto;max-width:16em;">
-          </div></div></div>
-        </div>
-        <div class="field is-horizontal">
-          <div class="field-label is-normal"><label class="label" for="status">审稿状态</label></div>
-          <div class="field-body"><div class="field"><div class="control is-flex is-align-items-center">
-<%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
-            <div class="select is-small"><select id="status" name="status">
-              <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
-              <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
-              <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
-            </select></div>
+
+        <div class="columns is-multiline is-variable is-3 mt-0">
+          <div class="column is-one-third-desktop is-half-mobile">
+            <div class="field">
+              <label class="label is-small mb-1">稿件类型</label>
+              <div class="control">
+                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台（电视）</label>
+                <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
+              </div>
+            </div>
+          </div>
+          <div class="column is-one-quarter-desktop is-half-mobile">
+            <div class="field">
+              <label class="label is-small mb-1" for="gjdata">播出时间</label>
+              <div class="control">
+                <input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>" style="max-width:11em;">
+              </div>
+            </div>
+          </div>
+          <div class="column is-half-mobile">
+            <div class="field">
+              <label class="label is-small mb-1" for="status">审稿状态</label>
+              <div class="control is-flex is-align-items-center">
+<%If isEditorUi Then%>
+                <div class="select is-small"><select id="status" name="status">
+                  <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
+                  <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
+                  <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
+                </select></div>
+                <span class="ml-3">当前：<span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span></span>
+<%Else%>
+                <span>当前：<span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span></span>
 <%End If%>
-            <span class="ml-3">当前：<span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span><%If docModderName <> "" Then%>　审稿人：<%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%><%End If%></span>
+              </div>
+<%If docModderName <> "" Then%>
+              <p class="help mb-0">审稿人：<%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%></p>
+<%End If%>
+            </div>
+          </div>
+        </div>
+
+        <div class="field is-horizontal pt-3" style="border-top:1px solid hsl(0,0%,93%);">
+          <div class="field-label is-normal"><label class="label is-small">记者与<br>得分</label></div>
+          <div class="field-body"><div class="field"><div class="control">
+            <div id="repRows" class="mb-1"></div>
+            <details class="mt-1">
+              <summary class="is-size-7 has-text-link" style="cursor:pointer;">添加 / 调整合作记者（可多选）</summary>
+              <input class="input is-small mt-1" type="text" id="repSearch" placeholder="输入用户名过滤" autocomplete="off" style="max-width:220px;">
+              <div id="repListBox" class="mt-1" style="max-height:200px;overflow:auto;border:1px solid hsl(0,0%,90%);border-radius:4px;padding:.25rem .5rem;">
+<%
+' 全量用户循环：输出合作记者复选框（排除主记者——上稿记者固定绑定、不可解绑）；
+' 同时输出 JS 数据（repUsers 全量名单 / repInit 绑定 / repScores 得分）供行渲染
+repJs = ""
+initJs = ""
+scoreJs = ""
+Set rsRepAll = conn.Execute("SELECT id, 用户名, 用户类别 FROM oauser ORDER BY id ASC")
+Do While Not rsRepAll.EOF
+    uidTmp = CLng(rsRepAll("id"))
+    If repJs <> "" Then repJs = repJs & ","
+    repJs = repJs & uidTmp & ":" & JsStr(rsRepAll("用户名") & "")
+    If repList.Exists(uidTmp) Then
+        If initJs <> "" Then initJs = initJs & ","
+        initJs = initJs & uidTmp
+        If scoreJs <> "" Then scoreJs = scoreJs & ","
+        scoreJs = scoreJs & uidTmp & ":" & JsStr(repList(uidTmp)(1))
+    End If
+    If uidTmp <> mainUid Then
+%>
+                <label class="rep-row" data-name="<%=Server.HTMLEncode(rsRepAll("用户名") & "")%>" style="display:flex;align-items:center;padding:2px 0;">
+                  <input type="checkbox" class="rep-cb mr-1" name="rep_<%=uidTmp%>" value="1"<%If repList.Exists(uidTmp) Then%> checked<%End If%>>
+                  <span><%=Server.HTMLEncode(rsRepAll("用户名") & "")%><span class="has-text-grey is-size-7">（<%=Server.HTMLEncode(rsRepAll("用户类别") & "")%>）</span></span>
+                </label>
+<%
+    End If
+    rsRepAll.MoveNext
+Loop
+rsRepAll.Close
+Set rsRepAll = Nothing
+%>
+              </div>
+            </details>
+            <p class="help mb-0">「<%=Server.HTMLEncode(docReporterName)%>」为上稿主记者，默认绑定并计入主要得分；合作记者分数分别计入，记者 / 编辑均可自行调整（十分制 0~10，可一位小数）。</p>
           </div></div></div>
         </div>
-        <div class="field is-horizontal">
-          <div class="field-label is-normal"><label class="label">标签</label></div>
+<%If repJs <> "" Then%>
+<script>
+/* 记者绑定 × 分别打分联动：勾选驱动「记者与得分」行渲染（主记者恒居首行）；
+   repListCur 随勾选同步（保存端按其逐个取 ds_<uid> 分值，规避 Form.Key 枚举） */
+var repUsers = {<%=repJs%>};
+var repInit = [<%=initJs%>];
+var repScores = {<%=scoreJs%>};
+var mainUid = <%=mainUid%>;
+var mainName = <%=JsStr(docReporterName)%>;
+var isEditorUiJs = <%=LCase(CStr(isEditorUi))%>;
+
+function escHtmlS(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function repNameOf(uid) {
+  return (String(uid) === String(mainUid)) ? mainName : (repUsers[uid] || '未知记者');
+}
+function renderReps() {
+  var box = document.getElementById('repListBox');
+  var checked = [];
+  if (box) {
+    box.querySelectorAll('.rep-cb').forEach(function (cb) {
+      // name 形如 rep_665：剥去 rep_ 前缀取 uid（此前 slice(3) 会带入下划线
+      // 使 repUsers["_665"] 取值 undefined——记者角色无复选框故未受影响）
+      if (cb.checked) checked.push(cb.name.replace(/^rep_/, ''));
+    });
+  } else {
+    checked = repInit.slice();
+  }
+  // 渲染顺序：主记者（上稿记者）恒居首行，其后为勾选的合作记者
+  var list = [];
+  if (mainUid > 0) list.push(mainUid);
+  checked.forEach(function (uid) {
+    if (String(uid) !== String(mainUid) && list.indexOf(uid) < 0) list.push(uid);
+  });
+  var rows = '';
+  list.forEach(function (uid) {
+    var isMain = (String(uid) === String(mainUid));
+    var cur = (repScores[uid] !== undefined) ? repScores[uid] : '';
+    var tagHtml = '<span class="tag ' + (isMain ? 'is-primary' : 'is-link is-light') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
+    var mainHtml = isMain ? '<span class="is-size-7 has-text-grey" style="flex:none;">主记</span>' : '';
+    if (isEditorUiJs) {
+      rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + tagHtml + mainHtml +
+        '<input class="input is-small" type="number" step="0.1" min="0" max="10" name="ds_' + uid + '" value="' + escHtmlS(cur) + '" placeholder="未打分" title="' + escHtmlS(repNameOf(uid)) + '" style="width:auto;max-width:7em;">' +
+        (isMain ? '' : '<button type="button" class="button is-small is-light rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>') +
+        '</div>';
+    } else {
+      rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + tagHtml + mainHtml +
+        '<span>' + (cur !== '' ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="has-text-grey">未打分</span>') + '</span>' +
+        '</div>';
+    }
+  });
+  document.getElementById('repRows').innerHTML = rows || '<span class="has-text-grey is-size-7">未绑定记者</span>';
+  // 隐藏清单：主记者 + 合作记者（保存端按其取 ds_<uid>；跨平台：规避 Form.Key 枚举）
+  var hid = document.getElementsByName('repListCur')[0];
+  if (hid) hid.value = list.join(',');
+}
+// 合作记者行内「×」移除：等价于在下拉列表中取消勾选
+document.addEventListener('click', function (e) {
+  var btn = e.target.closest ? e.target.closest('.rep-del') : null;
+  if (!btn) return;
+  var uid = btn.getAttribute('data-uid');
+  var cb = document.querySelector('#repListBox .rep-cb[name="rep_' + uid + '"]');
+  if (cb) cb.checked = false;
+  renderReps();
+});
+document.addEventListener('change', function (e) {
+  if (e.target.classList && e.target.classList.contains('rep-cb')) renderReps();
+});
+document.addEventListener('input', function (e) {
+  if (e.target.id === 'repSearch') {
+    var kw = e.target.value.trim();
+    document.querySelectorAll('#repListBox .rep-row').forEach(function (row) {
+      row.style.display = (kw === '' || row.getAttribute('data-name').indexOf(kw) >= 0) ? '' : 'none';
+    });
+  }
+});
+document.addEventListener('DOMContentLoaded', renderReps);
+</script>
+<input type="hidden" name="repListCur" value="<%=initJs%>">
+<%End If%>
+        <div class="field is-horizontal pt-3" style="border-top:1px solid hsl(0,0%,93%);">
+          <div class="field-label is-normal"><label class="label is-small">标签</label></div>
           <div class="field-body"><div class="field"><div class="control">
             <span id="tagSelBox" class="tag-sel"></span>
             <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
@@ -303,6 +468,7 @@ Set rsAllTags = Nothing
           </div></div></div>
         </div>
         <input type="hidden" id="docTypeVal" value="<%=docType%>">
+        <input type="hidden" id="ReporterName" value="<%=Server.HTMLEncode(docReporterName)%>">
         <input type="hidden" id="docSubmitTime" value="<%=Server.HTMLEncode(docSubmit)%>">
         <input type="hidden" id="modderNameVal" value="<%=Server.HTMLEncode(docModderName)%>">
         <input type="hidden" id="modTimeVal" value="<%=Server.HTMLEncode(docModtime)%>">

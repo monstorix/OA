@@ -1,60 +1,146 @@
 <%
-' docplain.asp — DocPlain 生成列自适应（公共包含；依赖全局 conn 与 Session）
+' docplain.asp — doc 表可选结构与计分数据自适应（公共包含；依赖全局 conn 与 Session）
 '
-' 背景：搜索与旧稿标签化的正文匹配依赖 doc.DocPlain 生成列（STORED，剥离 HTML
-' 标签与全部空白的纯文本，较逐行运行时正则约 28 倍提速）。手动更换数据库时
-' 新库可能没有该列，无条件引用会触发「Unknown column」错误。
+' 背景：
+'   1. 搜索/旧稿标签化的正文匹配依赖 doc.DocPlain 生成列（STORED，剥离 HTML
+'      标签与全部空白的纯文本，较逐行运行时正则约 28 倍提速）；
+'   2. 计分采用「稿件 × 记者」粒度——支持一稿多记者并分别打分，权威数据存于
+'      doc_reporters 表（doc_id, user_id, score）；历史单记者列 doc.score 已退役，
+'      其数据由本模块一次性迁移后删除该列。
+' 手动更换数据库时新库可能缺失上述结构，无条件引用会触发「Unknown column」。
 '
-' 自适应机制：
-'   1. 首次使用时查 INFORMATION_SCHEMA.COLUMNS 精确判定列是否存在
-'      （表名/列名为代码常量，无注入面），结果缓存于 Session（每会话仅检测一次，
-'      换库后重新登录即刷新）；
-'   2. 列缺失时尝试一次性自动补列（ALTER TABLE ADD ... STORED 生成列，
-'      需要 MariaDB 10.2+/MySQL 5.7+ 与 ALTER 权限；生成列值由表达式派生，
-'      补列即自动重建全部行，无数据风险）；
-'   3. 补列失败（权限不足/版本过低）时静默回退到运行时正则表达式——
-'      功能完全正确，仅失去查询加速。
-Dim DocPlainReady
+' 自适应机制（EnsureDocColumns）：
+'   1. 首次使用时查 INFORMATION_SCHEMA 判定 DocPlain 列与 doc_reporters 表
+'      是否存在（表名/列名为代码常量，无注入面），结果缓存于 Session
+'      （每会话仅检测一次，换库后重新登录即刷新）；
+'   2. 缺失时自动补建：
+'      - DocPlain：ALTER TABLE ADD STORED 生成列（值由表达式派生，无数据风险；
+'        需要 MariaDB 10.2+/MySQL 5.7+ 与 ALTER 权限）；
+'      - doc_reporters：CREATE TABLE IF NOT EXISTS，并从 doc.Reporter/doc.score
+'        迁移历史单记者数据（NOT EXISTS 幂等，可重复执行）；迁移完成后删除
+'        旧 doc.score 列（数据已转移，保留会误导）；
+'   3. 补建失败（权限不足/版本过低）时静默降级——正文匹配回退运行时正则
+'      （慢但正确），计分入口提示不可用，保证功能不因环境差异而中断。
 
-' 检测（必要时自动补列）：返回 True=DocPlain 可用；False=不可用（调用方回退）
-Function DocPlainCheck()
-    Dim rs, cnt
-    DocPlainCheck = False
+' 检测并按需补建：无返回值，结果写入 Session("DocPlainReady")/Session("ScoreReady")
+Sub EnsureDocColumns()
+    Dim rs, hasPlain, hasRep, nm
+    hasPlain = False
+    hasRep = False
     On Error Resume Next
-    Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
-                          " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'")
-    If Err.Number <> 0 Then
-        Err.Clear
-        On Error GoTo 0
-        Exit Function
-    End If
-    cnt = CLng(rs("cnt") & "")
+    Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
+                          " WHERE TABLE_SCHEMA = DATABASE()" & _
+                          " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'" & _
+                          "   OR TABLE_NAME = 'doc_reporters' AND COLUMN_NAME = 'doc_id')")
+    Do While Not rs.EOF
+        nm = rs("tn") & "" & "." & rs("cn") & ""
+        If nm = "doc.DocPlain" Then hasPlain = True
+        If nm = "doc_reporters.doc_id" Then hasRep = True
+        rs.MoveNext
+    Loop
     rs.Close
     Set rs = Nothing
-    If cnt = 0 Then
+    If Err.Number <> 0 Then
+        Err.Clear
+        Session("DocPlainReady") = False
+        Session("ScoreReady") = False
+        On Error GoTo 0
+        Exit Sub
+    End If
+
+    If Not hasPlain Then
         conn.Execute "ALTER TABLE doc ADD COLUMN DocPlain mediumtext" & _
                      " GENERATED ALWAYS AS (regexp_replace(regexp_replace(coalesce(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')) STORED"
-        If Err.Number <> 0 Then
+        If Err.Number = 0 Then hasPlain = True Else Err.Clear
+    End If
+
+    If Not hasRep Then
+        conn.Execute "CREATE TABLE IF NOT EXISTS doc_reporters (" & _
+                     "doc_id int NOT NULL," & _
+                     "user_id int NOT NULL," & _
+                     "score decimal(4,1) NULL," & _
+                     "PRIMARY KEY (doc_id, user_id)," & _
+                     "KEY FK_dr_user (user_id)," & _
+                     "CONSTRAINT FK_dr_doc FOREIGN KEY (doc_id) REFERENCES doc (id) ON DELETE CASCADE ON UPDATE NO ACTION," & _
+                     "CONSTRAINT FK_dr_user FOREIGN KEY (user_id) REFERENCES oauser (id) ON DELETE CASCADE ON UPDATE NO ACTION" & _
+                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        If Err.Number = 0 Then
+            hasRep = True
+        Else
             Err.Clear
-            On Error GoTo 0
-            Exit Function
         End If
     End If
+
+    If hasRep Then
+        ' doc_reporters 就绪后：迁移历史单记者计分（doc.score → doc_reporters.score），
+        ' 迁移完成后删除旧列（旧列与新表并存会造成双权威数据源）
+        Dim hasOldScore
+        hasOldScore = False
+        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
+                              " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc' AND COLUMN_NAME = 'score'")
+        If Err.Number = 0 Then
+            hasOldScore = (CLng(rs("cnt") & "") > 0)
+            rs.Close
+            Set rs = Nothing
+        Else
+            Err.Clear
+            On Error GoTo 0
+            Exit Sub
+        End If
+
+        If hasOldScore Then
+            ' 迁移分两步：先迁移全部绑定（含未打分稿件），再补历史分数值——
+            ' 仅按 score IS NOT NULL 迁移会漏掉未打分稿件的记者绑定。
+            ' INNER JOIN oauser：历史数据存在 Reporter 悬空（对应用户已删除），
+            ' 无 FK 校验的直迁会因约束失败整批回滚
+            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
+                         " SELECT d.id, d.Reporter FROM doc d" & _
+                         " INNER JOIN oauser u ON u.id = d.Reporter" & _
+                         " WHERE NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)"
+            If Err.Number = 0 Then
+                conn.Execute "UPDATE doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.Reporter = dr.user_id" & _
+                             " SET dr.score = d.score WHERE d.score IS NOT NULL"
+                If Err.Number = 0 Then
+                    conn.Execute "ALTER TABLE doc DROP COLUMN score"
+                    If Err.Number <> 0 Then Err.Clear   ' 删除失败不影响计分（仅遗留弃用列）
+                Else
+                    Err.Clear   ' 分数补迁失败：绑定已迁移，旧列保留待下次
+                End If
+            Else
+                Err.Clear
+            End If
+        End If
+
+        ' 兜底：已绑定 doc_reporters 但 doc.Reporter 为空的行（历史一致性），回填首记者
+        conn.Execute "UPDATE doc d SET d.Reporter = (SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id = d.id)" & _
+                     " WHERE d.Reporter IS NULL AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id = d.id)"
+        If Err.Number <> 0 Then Err.Clear
+    End If
     On Error GoTo 0
-    DocPlainCheck = True
-End Function
+
+    Session("DocPlainReady") = hasPlain
+    Session("ScoreReady") = hasRep
+End Sub
 
 ' 正文匹配表达式：有生成列用列名（快）；无列回退为与生成列定义完全一致的
 ' 运行时正则（慢但结果相同，保证功能与口径不因环境差异而变）。
 ' 命名为 ContentPlainExprOf 以避免与宿主页自身的同名包装函数冲突
 Function ContentPlainExprOf()
     If IsEmpty(Session("DocPlainReady")) Then
-        Session("DocPlainReady") = DocPlainCheck()
+        EnsureDocColumns
     End If
     If Session("DocPlainReady") Then
         ContentPlainExprOf = "DocPlain"
     Else
         ContentPlainExprOf = "REGEXP_REPLACE(REGEXP_REPLACE(COALESCE(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')"
     End If
+End Function
+
+' doc_reporters 表是否就绪（首查时顺带完成 EnsureDocColumns）
+Function ScoreReady()
+    If IsEmpty(Session("ScoreReady")) Then
+        EnsureDocColumns
+    End If
+    ScoreReady = Session("ScoreReady")
 End Function
 %>

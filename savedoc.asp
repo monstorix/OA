@@ -1,6 +1,7 @@
 <%@ Language=VBScript %>
 <!--#include file="./conn.asp"-->
 <!--#include file="./idalloc.asp"-->
+<!--#include file="docplain.asp"-->
 <%
 ' 保存稿件到数据库
 ' 编辑器为 WangEditor-Next：正文以 HTML 形式经普通表单提交，存入 doc.DocContent。
@@ -18,7 +19,8 @@ Dim id, strSql, nextId, gjdataVal, errDesc
 Dim docTitle, docReporter, docGjdata, editorContent
 Dim docStatus, docType
 Dim docIdForTags, tagVals, k, tagIdVal
-Dim rsOwnW, ownUidW
+Dim rsOwnW, ownUidW, scoreOkW, strSqlOwn, rsMainW, mainUidW
+Dim isEditorW, uidX, curList, newIds, keepDict, delIds, oldRs, dsV, dsNum, dsOk
 
 ' —— SQL 字面量安全化函数：本页所有写库值必须经此二者入参 ——
 Function SqlStr(ByVal s)
@@ -50,8 +52,10 @@ conn.CommandTimeout = 120
 ' —— 读取表单：只做类型规范化；引号/反斜杠转义统一由 SqlStr() 负责 ——
 ' 文号（DocID）与栏目（lanmu）为其他部门用例，已停用，不再写入
 docTitle     = Trim(Request.Form("DocTitle") & "")
-' doc.Reporter 为 Int，登记记者的用户ID（关联 oauser.id）
-docReporter  = Trim(Request.Form("Reporter") & "")
+' 主记者（上稿记者）= 提交人本人，服务端权威赋值：表单不再携带 Reporter，
+' 规避篡改与缺字段提交把主记者清零（曾引发保存后列表显示「未知记者」）
+docReporter  = Session("user_id") & ""
+If Not IsNumeric(docReporter) Then docReporter = "0"
 docGjdata    = Trim(Request.Form("gjdata") & "")
 ' 播出时间校验：仅接受合法日期值；空串/非法值不写入该列
 ' （空串写入会触发 MySQL "Incorrect date value"）
@@ -75,14 +79,30 @@ docStatus = Trim(Request.Form("status") & "")
 If docStatus <> "0" And docStatus <> "1" And docStatus <> "2" Then docStatus = ""
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then docStatus = ""
 
+' 得分与记者绑定：权威数据在 doc_reporters（一稿多记，分别打分；score 十分制
+' 0~10 可一位小数）。表单：repListCur=绑定 uid 清单、rep_<uid>=勾选、ds_<uid>=分值。
+' 仅编辑/管理员可变更绑定与打分；分值仅接受 0~10（一位小数内），空=未打分。
+isEditorW = (Session("jb") = "bj" Or Session("jb") = "admin")
+
 errDesc = ""
 
-' —— 归属校验（写端）：记者仅能更新自己登记的稿件，防止构造请求覆盖他人稿件 ——
-If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
+' —— 计分结构就绪探测（归属校验与绑定同步共用；结果缓存于 Session）——
+scoreOkW = ScoreReady()
+
+' —— 归属校验（写端）：记者仅能更新自己参与（绑定表）或自己上稿（主记者）的稿件 ——
+If id <> 0 And Not isEditorW Then
     ownUidW = Session("user_id") & ""
     If Not IsNumeric(ownUidW) Then ownUidW = "0"
-    Set rsOwnW = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id=" & SqlInt(id) & " AND Reporter=" & SqlInt(ownUidW))
-    If CLng(rsOwnW("cnt") & "") = 0 Then errDesc = "无权限修改该稿件：记者仅能编辑自己登记的稿件"
+    If scoreOkW Then
+        strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc d WHERE d.id=" & SqlInt(id) & _
+                    " AND (d.Reporter=" & SqlInt(ownUidW) & _
+                    " OR EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id=" & SqlInt(ownUidW) & "))"
+    Else
+        ' 计分结构不可用时按主记者兜底判定
+        strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc WHERE id=" & SqlInt(id) & " AND Reporter=" & SqlInt(ownUidW)
+    End If
+    Set rsOwnW = conn.Execute(strSqlOwn)
+    If CLng(rsOwnW("cnt") & "") = 0 Then errDesc = "无权限修改该稿件：记者仅能编辑自己参与或上稿的稿件"
     rsOwnW.Close
     Set rsOwnW = Nothing
 End If
@@ -92,8 +112,9 @@ On Error Resume Next
 If errDesc = "" Then
 If id <> 0 Then
     ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
-    strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle) & _
-             ", Reporter=" & SqlInt(docReporter)
+    ' 主记者（Reporter）不随表单更新：上稿记者固定，编辑/记者保存均不改写，
+    ' 历史清零行由下方绑定同步的自愈逻辑回填
+    strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle)
     If docGjdata <> "" Then strSql = strSql & ", gjdata=" & SqlStr(docGjdata)
     strSql = strSql & ", DocContent=" & SqlStr(editorContent)
     If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
@@ -104,6 +125,82 @@ If id <> 0 Then
     End If
     strSql = strSql & " WHERE id=" & SqlInt(id)
     conn.Execute strSql
+
+    ' —— 记者绑定与分别打分同步：记者/编辑均可调整合作记者，分值仅编辑/管理员可写 ——
+    ' repListCur 为空时跳过（未提供绑定信息的提交不清空既有绑定）
+    If scoreOkW Then
+        Set keepDict = Server.CreateObject("Scripting.Dictionary")
+        curList = Trim(Request.Form("repListCur") & "")
+        If curList <> "" Then
+            newIds = Split(curList, ",")
+            For k = 0 To UBound(newIds)
+                If IsNumeric(newIds(k)) Then
+                    If CLng(newIds(k)) > 0 Then keepDict(CLng(newIds(k))) = True
+                End If
+            Next
+        End If
+        ' 主记者强制保留（上稿记者始终绑定、不可解绑；经 oauser 校验，悬空 Reporter 不入列）
+        Set rsMainW = conn.Execute("SELECT d.Reporter FROM doc d INNER JOIN oauser u ON u.ID = d.Reporter WHERE d.id=" & SqlInt(id))
+        If Not rsMainW.EOF Then
+            mainUidW = CLng(rsMainW("Reporter") & "")
+            If mainUidW > 0 Then keepDict(mainUidW) = True
+        End If
+        rsMainW.Close
+        Set rsMainW = Nothing
+        If keepDict.Count > 0 Then
+        ' 删除未保留的旧绑定（关联分数随行删除）
+        delIds = ""
+        Set oldRs = conn.Execute("SELECT user_id FROM doc_reporters WHERE doc_id=" & SqlInt(id))
+        Do While Not oldRs.EOF
+            uidX = CLng(oldRs("user_id") & "")
+            If Not keepDict.Exists(uidX) Then
+                If delIds <> "" Then delIds = delIds & ","
+                delIds = delIds & uidX
+            End If
+            oldRs.MoveNext
+        Loop
+        oldRs.Close
+        Set oldRs = Nothing
+        If delIds <> "" Then
+            conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(id) & " AND user_id IN (" & delIds & ")"
+            If Err.Number <> 0 Then Err.Clear
+        End If
+        ' 逐绑定 UPSERT：分值校验（数值、0~10、至多一位小数）通过则覆盖；
+        ' 记者端无分值输入，伪造提交也在 isEditorW 处拦截；空值新增写 NULL、已存在保留旧分
+        For Each uidX In keepDict.Keys
+            dsV = ""
+            dsOk = False
+            If isEditorW Then
+                dsV = Trim(Request.Form("ds_" & uidX) & "")
+                If dsV <> "" And IsNumeric(dsV) Then
+                    dsNum = CDbl(dsV)
+                    If dsNum >= 0 And dsNum <= 10 Then
+                        If dsNum = Int(dsNum) Or dsNum * 10 = Int(dsNum * 10) Then
+                            dsV = CStr(dsNum)
+                            dsOk = True
+                        End If
+                    End If
+                End If
+            End If
+            If dsOk Then
+                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
+                             SqlInt(id) & ", " & uidX & ", " & dsV & ")" & _
+                             " ON DUPLICATE KEY UPDATE score = " & dsV
+            Else
+                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
+                             SqlInt(id) & ", " & uidX & ", NULL)" & _
+                             " ON DUPLICATE KEY UPDATE user_id = user_id"
+            End If
+            If Err.Number <> 0 Then Err.Clear
+        Next
+        End If   ' keepDict.Count > 0（有保留名单时才做绑定差异同步）
+        ' 主记者自愈：历史缺陷曾把 Reporter 清零（表单缺字段被写成 0）。
+        ' 仅在主记者缺失且有绑定数据时回填首记者，绝不覆盖有效主记者
+        conn.Execute "UPDATE doc SET Reporter = (SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=" & SqlInt(id) & ")" & _
+                     " WHERE id=" & SqlInt(id) & " AND (Reporter IS NULL OR Reporter = 0)" & _
+                     " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=" & SqlInt(id) & ")"
+        If Err.Number <> 0 Then Err.Clear
+    End If       ' If scoreOkW（计分结构就绪时才做绑定同步）
 Else
     ' doc.id 现为 AUTO_INCREMENT，但保留 NextFreeId 显式分配：
     ' 优先填复删除产生的 ID 断层（显式指定 id 不会推进自增游标之外产生空洞，
@@ -124,6 +221,14 @@ Else
              SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
              ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
     conn.Execute strSql
+
+    ' 新建稿件默认绑定登记记者（主记者=上稿记者，计分与归属按绑定表判定）
+    If scoreOkW And SqlInt(docReporter) > 0 Then
+        conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & _
+                     SqlInt(nextId) & ", " & SqlInt(docReporter) & ")" & _
+                     " ON DUPLICATE KEY UPDATE user_id = user_id"
+        If Err.Number <> 0 Then Err.Clear
+    End If
 End If
 End If
 
@@ -185,7 +290,7 @@ End If
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<% pageTitle = "保存失败" %>
+<% pageTitle = "保存成功" %>
 <!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">

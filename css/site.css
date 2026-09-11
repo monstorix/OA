@@ -14,7 +14,15 @@
   --bulma-info-h: 205;
   --bulma-info-s: 26%;
   --bulma-info-l: 46%;
+  /* 主色反转字色：Bulma 1 默认把 primary 元素文字定为同色相 6% 亮度的近黑
+     （--bulma-primary-invert-l → primary-05-l），在灰蓝主题底 hsl(202,24%,38%)
+     上对比度仅约 3:1，小字号（主记者名徽章）难以辨读；覆盖为白色，
+     对比度约 6:1（WCAG AA 通过），is-primary 的徽章/按钮一并受益 */
+  --bulma-primary-invert-l: 100%;
 }
+
+/* 主色徽章加粗（编辑页主记者名徽章等）：白字基础上增强字重，突出身份标识 */
+.tag.is-primary { font-weight: 600; }
 
 /* 2. 页面骨架：固定导航 - 主体自适应填充剩余高度 - 页脚贴底
       （内容再少也能铺满视口，各区域距离随窗口尺寸分布） */

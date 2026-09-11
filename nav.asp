@@ -20,6 +20,7 @@ End If
     <div class="navbar-start">
       <a class="navbar-item" href="gjgl.asp"><span class="icon is-small mr-1"><i data-lucide="file-text"></i></span>稿件管理</a>
       <a class="navbar-item" href="search.asp"><span class="icon is-small mr-1"><i data-lucide="search"></i></span>稿件搜索</a>
+      <a class="navbar-item" href="docscore.asp"><span class="icon is-small mr-1"><i data-lucide="clipboard-list"></i></span>稿件计分</a>
 <%If Session("jb") = "bj" Then%>
       <a class="navbar-item" href="tags.asp"><span class="icon is-small mr-1"><i data-lucide="tags"></i></span>标签管理</a>
 <%End If%>
