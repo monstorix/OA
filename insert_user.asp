@@ -59,6 +59,8 @@ If Request.QueryString("doing") = "insert" Then
                  NextFreeId(conn, "oauser", "doc", "Reporter") & ", " & _
                  SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
         conn.Execute strSql
+        conn.Close
+        Set conn = Nothing
         Response.Redirect "userlist.asp"
         Response.End
     End If
@@ -66,6 +68,9 @@ Else
     user = ""
     userClass = "记者"
 End If
+
+conn.Close
+Set conn = Nothing
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">

@@ -460,6 +460,9 @@ Do While Not rsAllTags.EOF
 Loop
 rsAllTags.Close
 Set rsAllTags = Nothing
+' 标签数据输出完毕，此后仅渲染静态表单：释放连接
+conn.Close
+Set conn = Nothing
 %>
             <input type="hidden" id="tagData" value="<%=Server.HTMLEncode(tagJs)%>">
             <input type="hidden" id="tagSelData" value="<%=tagSelJs%>">

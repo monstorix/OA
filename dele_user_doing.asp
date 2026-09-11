@@ -43,5 +43,7 @@ Else
     End If
 End If
 
+conn.Close
+Set conn = Nothing
 Response.Redirect "userlist.asp"
 %>

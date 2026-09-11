@@ -64,5 +64,7 @@ If scoreOk Then
     End If
 End If
 
+conn.Close
+Set conn = Nothing
 Response.Redirect "docscore.asp?m=" & m & "&saved=1"
 %>

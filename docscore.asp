@@ -158,7 +158,7 @@ End Function
       <div class="level-right">
         <div class="level-item">
 <%If isEditor Then%>
-          <a class="button is-link is-light mr-2" href="docscore_report.asp?m=<%=m%>"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
+          <a class="button is-link is-light mr-2" href="docscore_report.asp?m=<%=m%>" download title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
 <%End If%>
         </div>
       </div>
@@ -260,6 +260,8 @@ Else
 End If
 rs.Close
 Set rs = Nothing
+conn.Close
+Set conn = Nothing
 %>
         </tbody>
       </table>

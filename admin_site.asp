@@ -18,6 +18,10 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 本页不使用全局连接（连接测试自建临时 Connection 并即用即关）：立即释放
+conn.Close
+Set conn = Nothing
+
 Dim adminCur, act, msg, msgCls
 Dim connText, cfgSrv, cfgPort, cfgDb, cfgUid, snSaved
 Dim srv, port, dbname, uid, pwd, cs, newContent, errDesc

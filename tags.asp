@@ -118,6 +118,8 @@ Select Case act
                 On Error GoTo 0
             Else
                 On Error GoTo 0
+                conn.Close
+                Set conn = Nothing
                 Response.Redirect "tags.asp?kw=" & Server.URLEncode(actName)
                 Response.End
             End If
@@ -141,6 +143,8 @@ Select Case act
                 On Error GoTo 0
             Else
                 On Error GoTo 0
+                conn.Close
+                Set conn = Nothing
                 Response.Redirect "tags.asp?kw=" & Server.URLEncode(actName)
                 Response.End
             End If
@@ -152,6 +156,8 @@ Select Case act
             ' 先清理稿件关联再删标签：无论外键是否配置级联删除均安全
             conn.Execute "DELETE FROM doc_tags WHERE tags_id=" & actId
             conn.Execute "DELETE FROM tags WHERE id=" & actId
+            conn.Close
+            Set conn = Nothing
             Response.Redirect "tags.asp?kw=" & Server.URLEncode(kw)
             Response.End
         End If
@@ -269,6 +275,9 @@ If pageNo > totalPages Then pageNo = totalPages
     End If
     rs.Close
     Set rs = Nothing
+    ' 列表渲染完毕（其后为静态分页/表单）：释放连接
+    conn.Close
+    Set conn = Nothing
     %>
     </tbody>
     </table>

@@ -158,6 +158,9 @@ Do While Not rsDet.EOF
 Loop
 rsDet.Close
 Set rsDet = Nothing
+' 连接释放：后续输出仅使用已取回的变量，不再触库
+conn.Close
+Set conn = Nothing
 ' 末记者小计
 If curName <> "" Then
 %>

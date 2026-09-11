@@ -26,6 +26,9 @@ document.addEventListener('click', (e) => {
   if (href === '' || href.startsWith('#') || href.startsWith('javascript')) { return; }
   if (a.target === '_blank') { return; }
   if (a.hasAttribute('onclick')) { return; }
+  // 下载链接（Content-Disposition: attachment）不发生页面导航，遮罩将无人隐藏，
+  // 会永久停留——凡带 download 属性的链接一律不弹遮罩
+  if (a.hasAttribute('download')) { return; }
   if (/\.asp(\?|$)/i.test(href)) { showPageLoading('正在加载…'); }
 });
 

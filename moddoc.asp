@@ -39,5 +39,7 @@ If id <> 0 And st <> "" Then
     conn.Execute strSql
 End If
 
+conn.Close
+Set conn = Nothing
 Response.Redirect "gjgl.asp"
 %>

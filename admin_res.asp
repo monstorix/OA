@@ -19,6 +19,10 @@ If Session("jb") <> "admin" Then
     Response.End
 End If
 
+' 本页不触数据库（conn.asp 已建立连接）：立即释放，避免升级等长文件操作期间占用连接
+conn.Close
+Set conn = Nothing
+
 Dim adminCur, act, msg, msgCls
 Dim fso, pinVer, edtSrc, mp, vch, fc
 Dim listHtml, relPath, fItem, fSize, fTime

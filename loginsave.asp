@@ -61,6 +61,11 @@ If user <> "" And password <> "" And m <> 9 Then
         rs("sflk") = True
         rs.Update
     Else
+        ' 凭证错误：先释放记录集与连接再输出提示（Response.End 前不清理会滞留至请求回收）
+        rs.Close
+        Set rs = Nothing
+        conn.Close
+        Set conn = Nothing
         Response.Write "<!DOCTYPE html>" & vbCrLf & _
             "<html lang=""zh-CN""><head><meta charset=""utf-8""><title>登录失败</title></head>" & vbCrLf & _
             "<body><script>alert('用户名或者密码错误！');top.location='login.asp';</script></body></html>"
@@ -68,6 +73,8 @@ If user <> "" And password <> "" And m <> 9 Then
     End If
     rs.Close
     Set rs = Nothing
+    conn.Close
+    Set conn = Nothing
 End If
 
 ' 登录成功：直接重定向系统首页（加载反馈由登录页的页面遮罩承担，
