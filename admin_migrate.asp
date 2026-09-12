@@ -35,6 +35,15 @@ adminCur = "migrate"
 Dim act
 act = Request.QueryString("act") & ""
 
+' —— 三、doc_old 旧库稿件迁移 ——
+Dim stDocOld, stOldMap
+Dim oldTotal, oldMigrated, oldPending, oldPendOk, oldPendBad
+Dim oldSampleHtml, oldFixCnt, oldFixHtml, oldBatchCap
+Dim oldGo, oldErrs, oldErrCnt, oldMigCnt, oldRemain, oldIds, oldRow, oldSqlId
+Dim nId, nTitle, nContent, nDocData, nGjdata, nRep, nModder, nModtime, nStatus, nType
+Dim nRepRaw, nModderRaw, oldPart, oldParts, jErrs, rOld, rk, tCut
+oldBatchCap = 200
+
 ' 数值安全转换：NULL/空串回退 0，杜绝 CLng("") 抛 Type Mismatch（与 fix_doctype 一致）
 Function ValLng(ByVal v)
     If IsArray(v) Then
@@ -43,6 +52,30 @@ Function ValLng(ByVal v)
     End If
     v = Trim(v & "")
     If IsNumeric(v) Then ValLng = CLng(v) Else ValLng = 0
+End Function
+
+' SQL 字面量安全化（与 savedoc/tags 同口径：\ 与 ' 均加倍后包引号）
+Function SqlStr(ByVal s)
+    Dim t
+    t = s & ""
+    t = Replace(t, "\", "\\")
+    t = Replace(t, "'", "''")
+    t = Replace(t, Chr(0), "")
+    SqlStr = "'" & t & "'"
+End Function
+
+' 稿件最小可用 ID 分配（idalloc.asp 同口径的页面自足精简版——迁移动作仅本页
+' 使用，不为单一调用引入运行时包含；填洞优先，无洞回退 MAX+1）
+Function NextDocId(ByVal cn)
+    Dim rr
+    Set rr = cn.Execute("SELECT COALESCE((SELECT MIN(g.gap) FROM (" & _
+        "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id = a.id + 1 WHERE b.id IS NULL" & _
+        " UNION ALL SELECT 1 AS gap FROM (SELECT 1 AS one) x WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id = 1)" & _
+        ") g)," & _
+        " (SELECT COALESCE(MAX(id), 0) + 1 FROM doc)) AS freeId")
+    NextDocId = ValLng(rr("freeId") & "")
+    rr.Close
+    Set rr = Nothing
 End Function
 
 ' 结构探测（表/列名为本页代码常量）：COUNT(*) 形式，驱动下返回可靠数值
@@ -302,9 +335,239 @@ If convDone Then
     On Error GoTo 0
 End If
 
+' ================= 三、doc_old 旧库稿件迁移（act=oldmig，JSON 批量接口） =================
+' 数据安全约定：doc_old 永不改动（只读源表）；对应关系记录于台账 doc_old_map，
+' 幂等依据 NOT EXISTS(map)；单批上限 oldBatchCap 行，浏览器端循环调用直至完成；
+' 失败逐行报告且不中断其余行（部分成功可安全续跑）。乱序风险由 old_id 主键
+' 与 doc_id 唯一键双重防重兜底。
+Function UserIdExists(ByVal uid)
+    Dim rr
+    UserIdExists = False
+    If uid <= 0 Then Exit Function
+    Set rr = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & uid)
+    UserIdExists = (ValLng(rr("cnt") & "") > 0)
+    rr.Close
+    Set rr = Nothing
+End Function
+
+Function JsonEsc(ByVal s)
+    Dim t
+    t = s & ""
+    t = Replace(t, "\", "\\")
+    t = Replace(t, """", "\""")
+    t = Replace(t, vbCr, " ")
+    t = Replace(t, vbLf, " ")
+    JsonEsc = """" & t & """"
+End Function
+
+If act = "oldmig" Then
+    Response.ContentType = "application/json"
+    Response.Charset = "utf-8"
+    oldGo = Request.Form("go") & ""
+    If oldGo <> "1" Or Not HasTbl("doc_old") Then
+        conn.Close
+        Set conn = Nothing
+        Response.Write "{""ok"":false,""msg"":""请求无效或 doc_old 表不存在""}"
+        Response.End
+    End If
+    On Error Resume Next
+    oldErrs = ""
+    oldErrCnt = 0
+    oldMigCnt = 0
+    oldRemain = 0
+    ' 台账表：old_id 主键（一行只迁一次）+ doc_id 唯一（新稿不重复挂账）+ old_reporter 留档备查
+    conn.Execute "CREATE TABLE IF NOT EXISTS doc_old_map (" & _
+                 "old_id int NOT NULL," & _
+                 "doc_id int NOT NULL," & _
+                 "old_reporter int NULL," & _
+                 "migrated_at datetime NOT NULL," & _
+                 "PRIMARY KEY (old_id)," & _
+                 "UNIQUE KEY uq_oldmap_doc (doc_id)" & _
+                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    If Err.Number <> 0 Then
+        oldErrs = "创建台账表 doc_old_map 失败：" & Err.Description
+        oldErrCnt = 1
+        Err.Clear
+    End If
+
+    If oldErrCnt = 0 Then
+        ' 阶段一：锁定本批待迁移 old_id（游标即取即关，写库前不持有 SELECT）
+        oldIds = "|"
+        Set oldRow = conn.Execute("SELECT o.id FROM doc_old o" & _
+                                  " WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
+                                  " ORDER BY o.id ASC LIMIT " & oldBatchCap)
+        Do While Not oldRow.EOF
+            oldIds = oldIds & ValLng(oldRow("id") & "") & "|"
+            oldRow.MoveNext
+        Loop
+        oldRow.Close
+        Set oldRow = Nothing
+        ' 阶段二：逐行取数 → 迁入 doc（按列名读取；正文 verbatim 经 SqlStr 转义）
+        oldParts = Split(oldIds, "|")
+        For Each oldPart In oldParts
+            If oldPart <> "" Then
+                oldSqlId = -1
+                oldSqlId = ValLng(oldPart)
+                Set oldRow = conn.Execute("SELECT DocTitle, DocContent, DocData, gjdata, Reporter, modder, modtime, status, type FROM doc_old WHERE id=" & oldSqlId)
+                If oldRow.EOF Then
+                    oldRow.Close
+                    Set oldRow = Nothing
+                Else
+                    nTitle = oldRow("DocTitle") & ""
+                    nContent = oldRow("DocContent") & ""
+                    nDocData = IIf(IsDate(oldRow("DocData") & ""), SqlStr(oldRow("DocData") & ""), "NULL")
+                    nGjdata = IIf(IsDate(oldRow("gjdata") & ""), SqlStr(oldRow("gjdata") & ""), "NULL")
+                    ' 记者/审稿人：仅当指向本系统现存用户才回挂，否则 NULL（导入后人工指定）
+                    nRepRaw = ValLng(oldRow("Reporter") & "")
+                    nRep = "NULL"
+                    If nRepRaw > 0 Then
+                        If UserIdExists(nRepRaw) Then nRep = CStr(nRepRaw)
+                    End If
+                    nModderRaw = ValLng(oldRow("modder") & "")
+                    nModder = "NULL"
+                    If nModderRaw > 0 Then
+                        If UserIdExists(nModderRaw) Then nModder = CStr(nModderRaw)
+                    End If
+                    nModtime = IIf(IsDate(oldRow("modtime") & ""), SqlStr(oldRow("modtime") & ""), "NULL")
+                    nStatus = ValLng(oldRow("status") & "")
+                    If nStatus < 0 Or nStatus > 2 Then nStatus = 0
+                    nType = ValLng(oldRow("type") & "")
+                    If nType <> 0 And nType <> 1 Then nType = 0
+                    oldRow.Close
+                    Set oldRow = Nothing
+
+                    nId = NextDocId(conn)
+                    conn.Execute "INSERT INTO doc (id, DocTitle, DocContent, Docdata, gjdata, Reporter, modder, modtime, status, type)" & _
+                                 " VALUES (" & nId & ", " & SqlStr(nTitle) & ", " & SqlStr(nContent) & ", " & nDocData & ", " & nGjdata & ", " & nRep & ", " & nModder & ", " & nModtime & ", " & nStatus & ", " & nType & ")"
+                    If Err.Number <> 0 Then
+                        oldErrCnt = oldErrCnt + 1
+                        If oldErrCnt <= 5 Then oldErrs = oldErrs & "doc_old #" & oldSqlId & " 写入稿件库失败：" & Err.Description & "|"
+                        Err.Clear
+                    Else
+                        ' 有效主记者补绑定（失败不致命：由「主记者绑定补全」转换自愈）
+                        If nRep <> "NULL" Then
+                            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & nId & ", " & nRep & ")" & _
+                                         " ON DUPLICATE KEY UPDATE user_id = user_id"
+                            If Err.Number <> 0 Then Err.Clear
+                        End If
+                        ' 台账记账（幂等依据；失败必须显式暴露——否则重复执行会二次迁移）
+                        conn.Execute "INSERT INTO doc_old_map (old_id, doc_id, old_reporter, migrated_at)" & _
+                                     " VALUES (" & oldSqlId & ", " & nId & ", " & IIf(nRepRaw > 0, CStr(nRepRaw), "NULL") & ", Now())"
+                        If Err.Number <> 0 Then
+                            oldErrCnt = oldErrCnt + 1
+                            If oldErrCnt <= 5 Then oldErrs = oldErrs & "doc_old #" & oldSqlId & "（已入稿件库 id=" & nId & "）台账写入失败：" & Err.Description & "——请先人工核对再操作|"
+                            Err.Clear
+                        Else
+                            oldMigCnt = oldMigCnt + 1
+                        End If
+                    End If
+                End If
+            End If
+        Next
+        ' 剩余统计
+        Set oldRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old o WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)")
+        oldRemain = ValLng(oldRow("cnt") & "")
+        oldRow.Close
+        Set oldRow = Nothing
+    End If
+    On Error GoTo 0
+    ' JSON 输出（错误最多回传 5 条）
+    jErrs = ""
+    If oldErrs <> "" Then
+        oldParts = Split(oldErrs, "|")
+        For Each oldPart In oldParts
+            If oldPart <> "" Then jErrs = jErrs & IIf(jErrs <> "", ",", "") & JsonEsc(oldPart)
+        Next
+    End If
+    conn.Close
+    Set conn = Nothing
+    Response.Write "{""ok"":true,""migrated"":" & oldMigCnt & ",""remaining"":" & oldRemain & ",""errors"":[" & jErrs & "]}"
+    Response.End
+End If
+
 ' 体检（转换后重探测则反映最新状态）
 ProbeStruct
 ProbeData
+
+' —— 三、doc_old 迁移统计（体检同源口径；doc_old 缺失时全部置零）——
+stDocOld = HasTbl("doc_old")
+stOldMap = HasTbl("doc_old_map")
+oldTotal = 0
+oldMigrated = 0
+oldPending = 0
+oldPendOk = 0
+oldPendBad = 0
+oldSampleHtml = ""
+oldFixCnt = 0
+oldFixHtml = ""
+If stDocOld Then
+    On Error Resume Next
+    Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old")
+    oldTotal = ValLng(rOld("cnt") & "")
+    rOld.Close
+    Set rOld = Nothing
+    If stOldMap Then
+        Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old_map")
+        oldMigrated = ValLng(rOld("cnt") & "")
+        rOld.Close
+        Set rOld = Nothing
+    End If
+    oldPending = oldTotal - oldMigrated
+    If oldPending < 0 Then oldPending = 0
+    If oldPending > 0 Then
+        ' 记者可回挂口径：Reporter 指向本系统现存用户
+        Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old o" & _
+                                " WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
+                                " AND o.Reporter IS NOT NULL AND o.Reporter > 0" & _
+                                " AND EXISTS (SELECT 1 FROM oauser u WHERE u.id = o.Reporter)")
+        oldPendOk = ValLng(rOld("cnt") & "")
+        rOld.Close
+        Set rOld = Nothing
+        oldPendBad = oldPending - oldPendOk
+        ' 待迁移样例（最新 10 条）
+        Set rOld = conn.Execute("SELECT o.id, o.DocTitle, o.DocData," & _
+                                " CASE WHEN o.Reporter IS NULL THEN 'bad' WHEN o.Reporter = 0 THEN 'bad'" & _
+                                " WHEN EXISTS (SELECT 1 FROM oauser u WHERE u.id = o.Reporter) THEN 'ok' ELSE 'bad' END AS repk" & _
+                                " FROM doc_old o WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
+                                " ORDER BY o.id DESC LIMIT 10")
+        Do While Not rOld.EOF
+            rk = rOld("repk") & ""
+            tCut = rOld("DocTitle") & ""
+            If Len(tCut) > 24 Then tCut = Left(tCut, 24) & "…"
+            oldSampleHtml = oldSampleHtml & "<tr><td>" & ValLng(rOld("id") & "") & "</td><td>" & _
+                Server.HTMLEncode(tCut) & "</td><td>" & Server.HTMLEncode(rOld("DocData") & "") & "</td><td>" & _
+                IIf(rk = "ok", "<span class=""tag is-success is-light"">可回挂</span>", "<span class=""tag is-warning is-light"">待指定</span>") & "</td></tr>"
+            rOld.MoveNext
+        Loop
+        rOld.Close
+        Set rOld = Nothing
+    End If
+    ' 已迁移稿件中主记者缺失/悬空清单（人工修正入口：编辑页改派浮层）
+    If stOldMap Then
+        Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old_map m INNER JOIN doc d ON d.id = m.doc_id" & _
+                                " WHERE d.Reporter IS NULL OR d.Reporter = 0 OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id = d.Reporter)")
+        oldFixCnt = ValLng(rOld("cnt") & "")
+        rOld.Close
+        Set rOld = Nothing
+        If oldFixCnt > 0 Then
+            Set rOld = conn.Execute("SELECT m.doc_id, d.DocTitle, m.old_reporter FROM doc_old_map m INNER JOIN doc d ON d.id = m.doc_id" & _
+                                    " WHERE d.Reporter IS NULL OR d.Reporter = 0 OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id = d.Reporter)" & _
+                                    " ORDER BY m.doc_id DESC LIMIT 20")
+            Do While Not rOld.EOF
+                tCut = rOld("DocTitle") & ""
+                If Len(tCut) > 24 Then tCut = Left(tCut, 24) & "…"
+                oldFixHtml = oldFixHtml & "<tr><td><a class=""has-text-link"" href=""DocEdit.asp?id=" & ValLng(rOld("doc_id") & "") & """ target=""_blank"">" & _
+                    ValLng(rOld("doc_id") & "") & "（编辑）</a></td><td>" & Server.HTMLEncode(tCut) & "</td><td>" & _
+                    IIf(ValLng(rOld("old_reporter") & "") > 0, CStr(ValLng(rOld("old_reporter") & "")), "—") & "</td></tr>"
+                rOld.MoveNext
+            Loop
+            rOld.Close
+            Set rOld = Nothing
+        End If
+    End If
+    If Err.Number <> 0 Then Err.Clear
+    On Error GoTo 0
+End If
 
 ' 转换后残留问题提示
 If convDone Then
@@ -341,8 +604,8 @@ Set conn = Nothing
 
     <p class="help mb-3">
       适用于再次从旧系统迁移/补齐数据之后：自动识别迁移库带回的旧结构与旧的单人记者数据形态，
-      智能增补新功能所需字段、把单记者数据转换为绑定表记录。全部转换幂等（可重复执行），
-      原子语句防重，不触碰既有有效数据。
+      智能增补新功能所需字段、把单记者数据转换为绑定表记录；并可将 doc_old 承接的旧库稿件正式迁入稿件库。
+      全部转换幂等（可重复执行），原子语句防重，不触碰既有有效数据。
     </p>
 
     <%If convDone And convErr = "" Then%>
@@ -431,6 +694,52 @@ Set conn = Nothing
       </form>
     </div>
 
+    <!-- ===== 三、doc_old 旧库稿件迁移 ===== -->
+    <div class="box">
+      <h2 class="title is-5">三、doc_old 旧库稿件迁移</h2>
+      <p class="help mb-2">将 doc_old 中承接的旧系统稿件（元数据 + 清洗后 HTML 正文）正式迁入稿件库。迁移只读取源表、绝不修改或删除 doc_old 数据；逐行在台账表 doc_old_map 记录对应关系（含原旧库记者ID 备查），重复执行自动跳过已迁移行。主记者按旧库 Reporter 值回挂（仅当该用户在本系统存在并补建绑定），缺失/悬空者导入后列入下方清单，点击「编辑」在稿件页点击主记者徽章即可搜索改派。</p>
+<%If Not stDocOld Then%>
+      <p class="help mb-0 has-text-warning-dark">doc_old 表不存在：本库无旧数据可迁移。如需承接旧系统数据，请先将导出数据装入 doc_old 表（结构：id, DocTitle, DocContent, DocData, gjdata, Reporter, modder, modtime, status, type）。</p>
+<%Else%>
+      <div class="table-container">
+      <table class="table is-fullwidth is-narrow">
+        <thead><tr><th style="width:12em;">统计项</th><th style="width:7em;">数量</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>doc_old 总数</td><td><%=oldTotal%></td><td class="has-text-grey">原始承接数据（只读，迁移不触碰）</td></tr>
+          <tr><td>已迁入稿件库</td><td><%=oldMigrated%></td><td class="has-text-grey">台账 doc_old_map 已记录对应关系<%If oldFixCnt > 0 Then%>，其中 <strong><%=oldFixCnt%></strong> 篇主记者待人工指定（见下）<%End If%></td></tr>
+          <tr><td>待迁移</td><td><%=oldPending%></td><td class="has-text-grey">其中记者可回挂 <%=oldPendOk%> 篇、需人工指定主记者 <%=oldPendBad%> 篇</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <%If oldPending > 0 Then%>
+      <div class="table-container">
+      <table class="table is-fullwidth is-striped is-narrow">
+        <thead><tr><th style="width:7em;">旧库ID</th><th>标题样例（待迁移最新 10 条）</th><th style="width:11em;">提交时间</th><th style="width:7em;">记者</th></tr></thead>
+        <tbody><%=oldSampleHtml%></tbody>
+      </table>
+      </div>
+      <div class="field mt-2 mb-0">
+        <progress id="oldMigBar" class="progress is-link is-small" value="0" max="<%=oldPending%>" style="display:none;"></progress>
+        <button id="oldMigBtn" class="button is-primary is-link" type="button" onclick="runOldMigrate(<%=oldPending%>);">
+          <span class="icon is-small"><i data-lucide="folder-input"></i></span>
+          <span>开始迁移（每批 200 篇自动连续执行）</span>
+        </button>
+        <p id="oldMigStat" class="help mb-0 mt-1">迁移在浏览器端分批执行直至完成，完成后本页自动刷新；中断可重新点击继续，不会重复迁移。</p>
+      </div>
+      <%End If%>
+      <%If oldFixCnt > 0 Then%>
+      <hr class="my-3">
+      <p class="mb-1 is-size-7"><strong><%=oldFixCnt%></strong> 篇已迁移稿件的主记者缺失/悬空，需人工指定（最多列出 20 篇；在编辑页点击主记者徽章搜索改派，原旧库记者ID 供核对）：</p>
+      <div class="table-container">
+      <table class="table is-fullwidth is-striped is-narrow">
+        <thead><tr><th style="width:8em;">记录号</th><th>标题</th><th style="width:10em;">原旧库记者ID</th></tr></thead>
+        <tbody><%=oldFixHtml%></tbody>
+      </table>
+      </div>
+      <%End If%>
+<%End If%>
+    </div>
+
     <div class="buttons mt-4">
       <a class="button is-light" href="admin.asp">返回管理中心</a>
       <a class="button is-light" href="fix_doctype.asp">旧稿专栏标签化</a>
@@ -439,6 +748,57 @@ Set conn = Nothing
     </div>
   </div>
 </section>
+
+<script>
+/* —— 三、doc_old 批量迁移（ES6）：fetch 循环调用分批接口直至完成 ——
+   每批服务端最多 200 行；进度条以点击时待迁移数为满刻度；
+   出错行停止循环并明示（其余行已入库，重新点击可安全续跑，不会重复迁移） */
+const escMig = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const runOldMigrate = async (pending) => {
+  const btn = document.getElementById('oldMigBtn');
+  const bar = document.getElementById('oldMigBar');
+  const stat = document.getElementById('oldMigStat');
+  if (!btn || !bar || !stat) { return; }
+  if (!window.confirm(`将把 doc_old 中最多 ${pending} 篇旧稿迁入稿件库。\n源表保持只读、台账自动记账、可重复执行。确认开始？`)) { return; }
+  btn.disabled = true;
+  btn.classList.add('is-loading');
+  bar.style.display = '';
+  bar.max = pending;
+  bar.value = 0;
+  let done = 0;
+  let errors = [];
+  try {
+    for (;;) {
+      const res = await fetch('admin_migrate.asp?act=oldmig', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'go=1'
+      });
+      if (!res.ok) { throw new Error('HTTP ' + res.status); }
+      const d = await res.json();
+      done += (d.migrated || 0);
+      bar.value = Math.min(done, pending);
+      stat.textContent = `已迁移 ${done} 篇，剩余 ${d.remaining} 篇` + ((d.errors && d.errors.length) ? '，本轮出现错误已停止' : '');
+      if (d.errors && d.errors.length) { errors = d.errors; break; }
+      if (!(d.remaining > 0)) { break; }
+    }
+  } catch (e) {
+    btn.disabled = false;
+    btn.classList.remove('is-loading');
+    stat.textContent = `迁移中断：${e.message}（已完成部分不受影响，重新点击可继续）`;
+    return;
+  }
+  btn.classList.remove('is-loading');
+  if (errors.length) {
+    stat.innerHTML = '迁移在以下行出现错误（其余行已入库；修正后重新点击可安全续跑）：<br>' +
+      errors.map((s) => '· ' + escMig(s)).join('<br>');
+  } else {
+    stat.textContent = `迁移完成：共 ${done} 篇。页面即将刷新以显示最新统计与待人工指定清单…`;
+    setTimeout(() => { window.location.reload(); }, 1200);
+  }
+};
+</script>
 
 <!--#include file="pagefoot.asp"-->
 </body>
