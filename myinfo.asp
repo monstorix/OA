@@ -18,6 +18,7 @@ End If
 
 Dim uid, strSql, rs, msg, msgCls
 Dim userName, userClass, oldPass, newPass, newPass2, saveOk, newName
+Dim sqPass, sqQ, sqQCustom, sqA, sqSet, sqQCur, sqPresets, sqP
 msg = ""
 msgCls = "is-success"
 
@@ -35,6 +36,16 @@ Function SqlStr(ByVal s)
     t = Replace(t, "\", "\\")
     t = Replace(t, "'", "''")
     SqlStr = "'" & t & "'"
+End Function
+
+' 密保答案归一化（与 register/findpass 设置与比对口径一致）：
+' 转小写 + 去首尾空格 + 去全部半/全角空格
+Function NormAnswer(ByVal s)
+    Dim t
+    t = LCase(Trim(s & ""))
+    t = Replace(t, " ", "")
+    t = Replace(t, "　", "")
+    NormAnswer = t
 End Function
 
 saveOk = False
@@ -102,13 +113,49 @@ If Request.QueryString("doing") = "save" Then
         userName = newName
         msg = "保存成功"
     End If
+ElseIf Request.QueryString("doing") = "sq" Then
+    ' —— 密保设置：同样必须先验证当前密码（与本页安全模型一致）——
+    ' 问题+答案成对写入；答案仅存 UCase(MD5(NormAnswer(答案)))，绝不明文落库；
+    ' 已设置时可随时重设（以当前密码为身份凭据，无需旧答案）
+    newName = ""
+    sqPass = Request.Form("sq_pass") & ""
+    sqQ = Trim(Request.Form("sq_q") & "")
+    sqQCustom = Trim(Request.Form("sq_q_custom") & "")
+    sqA = Trim(Request.Form("sq_a") & "")
+    If sqQ = "custom" Then sqQ = sqQCustom
+    If sqPass = "" Then
+        msg = "请输入当前登录密码以确认身份"
+        msgCls = "is-danger"
+    ElseIf sqQ = "" Or sqA = "" Then
+        msg = "密保问题与答案均需填写"
+        msgCls = "is-danger"
+    ElseIf Len(sqQ) < 2 Or Len(sqQ) > 50 Then
+        msg = "密保问题须为 2-50 字"
+        msgCls = "is-danger"
+    Else
+        Set rs = conn.Execute("SELECT 密码 FROM oauser WHERE id=" & uid)
+        If rs.EOF Then
+            msg = "会话已失效，请重新登录后再试"
+            msgCls = "is-danger"
+        ElseIf UCase(md5(sqPass)) <> UCase(rs("密码") & "") Then
+            msg = "当前登录密码不正确"
+            msgCls = "is-danger"
+        Else
+            conn.Execute "UPDATE oauser SET 密保问题=" & SqlStr(sqQ) & _
+                         ", 密保答案=" & SqlStr(UCase(md5(NormAnswer(sqA)))) & _
+                         " WHERE id=" & uid
+            msg = "密保问题已保存：忘记密码时可在登录页自助找回"
+        End If
+        rs.Close
+        Set rs = Nothing
+    End If
 Else
     newName = ""
 End If
 
 ' 读取当前资料（表单回显：保存成功后回显新名；失败时回显所提交名）
 Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open "SELECT id, 用户名, 用户类别 FROM oauser WHERE id=" & uid, conn, 1, 1
+rs.Open "SELECT id, 用户名, 用户类别, 密保问题, 密保答案 FROM oauser WHERE id=" & uid, conn, 1, 1
 If rs.EOF Then
     rs.Close
     Set rs = Nothing
@@ -120,6 +167,9 @@ End If
 If newName = "" Then newName = rs("用户名") & ""
 userName = rs("用户名") & ""
 userClass = rs("用户类别") & ""
+' 密保状态：问题与答案均非空才算已设置（答案恒不回显）
+sqQCur = rs("密保问题") & ""
+sqSet = (Trim(rs("密保问题") & "") <> "" And Trim(rs("密保答案") & "") <> "")
 rs.Close
 Set rs = Nothing
 conn.Close
@@ -138,6 +188,11 @@ Set conn = Nothing
     <h1 class="title is-4">个人信息</h1>
     <%If msg <> "" Then%>
     <div class="notification <%=msgCls%> is-light py-2"><%=Server.HTMLEncode(msg)%></div>
+    <%End If%>
+    <%If Not sqSet Then%>
+    <div class="notification is-info is-light py-2">
+      尚未设置密保问题：设置后忘记密码时可在登录页<b>自助找回</b>，无需麻烦管理员。建议在下方「密保设置」中完善。
+    </div>
     <%End If%>
     <form method="post" action="myinfo.asp?doing=save" class="box box-narrow" onsubmit="showPageLoading('正在保存…');">
       <div class="ufield">
@@ -177,9 +232,59 @@ Set conn = Nothing
         </button>
       </div>
     </form>
+
+    <form method="post" action="myinfo.asp?doing=sq" class="box box-narrow" onsubmit="showPageLoading('正在保存…');">
+      <h2 class="title is-5 mb-1">密保设置</h2>
+      <p class="help mb-2">用于登录页「忘记密码」的自助找回验证。当前状态：
+        <%If sqSet Then%><span class="tag is-success is-light">已设置<%If sqQCur <> "" Then%>（<%=Server.HTMLEncode(sqQCur)%>）<%End If%></span>　如需变更，重新选择问题并填写答案即可<%Else%><span class="tag is-warning is-light">未设置</span><%End If%>
+      </p>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="sq_pass">当前密码</label></div>
+        <div class="ufield-body"><input class="input" type="password" id="sq_pass" name="sq_pass" autocomplete="current-password" placeholder="修改密保需先验证当前密码"></div>
+      </div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="sq_q">密保问题</label></div>
+        <div class="ufield-body">
+          <div class="select" style="width:100%;">
+            <select id="sq_q" name="sq_q" style="width:100%;">
+              <option value="">请选择密保问题…</option>
+<%
+sqPresets = Array("您就读的小学全称是什么？", "您母亲的名字是什么？", "您出生的城市是哪里？", "您第一辆自行车的品牌是什么？", "您小学班主任的姓名是什么？")
+For Each sqP In sqPresets
+%>
+              <option value="<%=Server.HTMLEncode(sqP)%>"><%=Server.HTMLEncode(sqP)%></option>
+<%
+Next
+%>
+              <option value="custom">自定义问题…</option>
+            </select>
+          </div>
+          <input class="input mt-2" type="text" id="sq_q_custom" name="sq_q_custom" maxlength="50" placeholder="自定义问题（2-50 字）" style="display:none;">
+        </div>
+      </div>
+      <div class="ufield">
+        <div class="ufield-label"><label class="label" for="sq_a">密保答案</label>
+        </div>
+        <div class="ufield-body"><input class="input" type="text" id="sq_a" name="sq_a" maxlength="50" placeholder="仅存储加密摘要，任何人不可查看" autocomplete="off"></div>
+      </div>
+      <div class="ufield-actions">
+        <button class="button is-primary is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="shield-check"></i></span><span>保存密保问题</span>
+        </button>
+      </div>
+    </form>
   </div>
 </section>
 
 <!--#include file="pagefoot.asp"-->
+<script>
+const sqSel2 = document.getElementById('sq_q');
+const sqCustom2 = document.getElementById('sq_q_custom');
+if (sqSel2 && sqCustom2) {
+  const sqSync2 = () => { sqCustom2.style.display = sqSel2.value === 'custom' ? '' : 'none'; };
+  sqSel2.addEventListener('change', sqSync2);
+  sqSync2();
+}
+</script>
 </body>
 </html>

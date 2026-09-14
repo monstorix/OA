@@ -32,6 +32,9 @@
             <button class="button is-link is-fullwidth" type="submit">
               <span class="icon is-small"><i data-lucide="log-in"></i></span><span>登 录</span>
             </button>
+            <p class="help has-text-centered mb-0 mt-2">
+              <a href="findpass.asp">忘记密码？</a>　·　<a href="register.asp">记者注册</a>
+            </p>
           </form>
         </div>
       </div>

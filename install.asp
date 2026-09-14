@@ -509,6 +509,8 @@ Function CreateTables(ByVal cs, ByRef errDesc, ByRef log)
         "`用户名` varchar(20) DEFAULT NULL," & _
         "`密码` varchar(225) DEFAULT NULL," & _
         "`单位` varchar(50) DEFAULT NULL," & _
+        "`密保问题` varchar(100) DEFAULT NULL," & _
+        "`密保答案` varchar(225) DEFAULT NULL," & _
         "`sflk` bit(1) DEFAULT NULL," & _
         "`sfqf` bit(1) DEFAULT NULL," & _
         "PRIMARY KEY (`ID`)" & _

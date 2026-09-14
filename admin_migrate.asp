@@ -103,6 +103,7 @@ End Function
 ' ================= 结构体检（页面级状态，ProbeStruct 填充） =================
 Dim stDocPlain, stRepTbl, stStatus, stType, stModder, stModtime, stTags, stDocTags, structErr
 Dim stStatusGrpOk, stStatusGrpMiss
+Dim stSqQ, stSqA, stSqOk
 
 Sub ProbeStruct()
     structErr = ""
@@ -115,6 +116,8 @@ Sub ProbeStruct()
     stModtime  = HasCol("doc", "modtime")
     stTags     = HasTbl("tags")
     stDocTags  = HasTbl("doc_tags")
+    stSqQ      = HasCol("oauser", "密保问题")
+    stSqA      = HasCol("oauser", "密保答案")
     If Err.Number <> 0 Then
         structErr = Err.Description
         Err.Clear
@@ -127,6 +130,8 @@ Sub ProbeStruct()
     If Not stModder Then stStatusGrpMiss = stStatusGrpMiss & "modder "
     If Not stModtime Then stStatusGrpMiss = stStatusGrpMiss & "modtime "
     stStatusGrpOk = (stStatusGrpMiss = "")
+    ' 密保字段组（自助注册找回密码）
+    stSqOk = (stSqQ And stSqA)
 End Sub
 
 ' ================= 数据体检（页面级状态，ProbeData 填充） =================
@@ -270,6 +275,24 @@ If convDone Then
         conn.Execute "ALTER TABLE doc ADD COLUMN modtime datetime NULL"
         If Err.Number = 0 Then
             createdList = createdList & "modtime|"
+        Else
+            Err.Clear
+        End If
+    End If
+
+    ' oauser 密保字段（记者自助注册 + 登录页密保找回）：缺失才 ALTER
+    If Not HasCol("oauser", "密保问题") Then
+        conn.Execute "ALTER TABLE oauser ADD COLUMN 密保问题 varchar(100) NULL"
+        If Err.Number = 0 Then
+            createdList = createdList & "密保问题|"
+        Else
+            Err.Clear
+        End If
+    End If
+    If Not HasCol("oauser", "密保答案") Then
+        conn.Execute "ALTER TABLE oauser ADD COLUMN 密保答案 varchar(225) NULL"
+        If Err.Number = 0 Then
+            createdList = createdList & "密保答案|"
         Else
             Err.Clear
         End If
@@ -648,6 +671,11 @@ Set conn = Nothing
             <td>doc.status / type /<br>modder / modtime</td>
             <td>审稿流程与稿件类型（全平台/新媒）字段；补列后空值规范化为未审/电视<%If Not stStatusGrpOk Then%><br><span class="has-text-danger is-size-7">缺失列：<%=Server.HTMLEncode(Trim(stStatusGrpMiss))%></span><%End If%></td>
             <td><%If stStatusGrpOk Then%><span class="tag is-success is-light">已就绪</span><%Else%><span class="tag is-warning">缺失·将增补</span><%End If%></td>
+          </tr>
+          <tr>
+            <td>oauser.密保问题 / 密保答案</td>
+            <td>记者自助注册与登录页「忘记密码」密保找回（答案仅存 MD5 摘要）</td>
+            <td><%If stSqOk Then%><span class="tag is-success is-light">已就绪</span><%Else%><span class="tag is-warning">缺失·将增补</span><%End If%></td>
           </tr>
           <tr>
             <td>tags / doc_tags</td>
