@@ -13,8 +13,12 @@
 '   * 所有被改写文件先备份为 原名.bak.asp（.asp 扩展保证备份文件只会被
 '    当作脚本执行、绝不会把源码/密钥当静态文本泄露）；
 '   * conn.asp 模板由本页按已知格式整体再生，不拼接旧文件内容。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

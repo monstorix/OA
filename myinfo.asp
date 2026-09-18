@@ -12,7 +12,7 @@
 '      （非空、≤20 字、不得含 ' 与 &、全站唯一），管理员仍可在
 '      用户管理中维护全部用户的用户名、密码与身份。
 If Session("jb") = "" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "login.asp?exp=1"
     Response.End
 End If
 

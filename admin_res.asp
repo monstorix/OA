@@ -14,8 +14,12 @@
 '   * 所有被覆盖文件先备份为 原名.bak.asp（.asp 后缀确保备份只会被当作
 '     脚本执行，绝无源码/密钥当静态文本泄露之虞）；
 '   * 版本号白名单校验（数字/点/连字符/字母），防注入路径与定界符。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

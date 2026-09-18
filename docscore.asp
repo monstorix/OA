@@ -11,7 +11,7 @@
 ' 归属月：按提交时间 Docdata 的年月（记者当月工作量口径）
 ' 统计口径：仅计全平台稿件（type=0），新媒稿件不参与计分
 If Session("jb") = "" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "login.asp?exp=1"
     Response.End
 End If
 

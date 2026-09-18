@@ -15,6 +15,10 @@
 '   tags(id, name, color)  —— id 经 NextFreeId 断层复用分配，name 唯一（索引兜底）
 '   doc_tags(doc_id, tags_id) —— 逐对挂接，无唯一键，去重由本工具 SQL 保证
 ' 注：CodePage=65001 使中文字面量按 UTF-8 解析，保证 LIKE 匹配不受文件编码影响。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
     ' 越权访问管理区域：回稿件库并经 denied 标记触发自动消隐弹框提示
     Response.Redirect "gjgl.asp?denied=area"

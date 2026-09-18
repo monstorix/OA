@@ -5,8 +5,12 @@
 ' 集中式管理区主页：站点概况 + 各板块入口；板块切换经左侧竖排导航
 ' （admin_menu.asp）：站点信息 / 用户管理 / 资源维护（库与组件升级、
 ' 标签管理、旧稿专栏标签化）。原跳转页职责由 guanli.asp 承担不变。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

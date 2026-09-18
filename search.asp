@@ -13,7 +13,7 @@
 ' 标题命中的稿件排序优先于正文命中；排序条件随 WHERE 一并存入 Session，
 ' 保证翻页时结果顺序一致
 If Session("jb") = "" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "login.asp?exp=1"
     Response.End
 End If
 

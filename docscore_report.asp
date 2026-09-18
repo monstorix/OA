@@ -11,8 +11,12 @@
 ' （姓名 · 篇数 · 核加分数——篇数与分数只在此处出现一次），末行总计。
 ' 统计口径：仅计「全平台（电视）」稿件（type=0）；得分按「稿件 × 记者」绑定
 ' 分别计入（doc_reporters.score）。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Write "仅编辑与管理员可导出报表"
     Response.End
 End If
 

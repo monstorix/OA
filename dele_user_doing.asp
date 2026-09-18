@@ -5,8 +5,12 @@
 ' 注：原版本在删除前查询了不存在的“单位”列（Access 遗留 schema）且读取结果未被使用，已移除
 ' 自我保护：不允许删除当前登录管理员自己——否则将立即失去管理中心入口，
 ' 若站点仅此一名管理员，系统将彻底失去管理能力
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

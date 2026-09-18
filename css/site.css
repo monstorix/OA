@@ -244,3 +244,25 @@ body.editor-fullscreen { padding-top: 0 !important; }
 .mp-item:hover {
   background: hsl(0, 0%, 93%);
 }
+
+/* 18. 会话过期常驻提示条（DocEdit/gjgl）：固定顶部居中，重登前持续可见；
+      与越权提示（§16）同位但不会同时出现 */
+.sess-banner {
+  position: fixed;
+  top: 4.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  margin: 0;
+  max-width: min(92vw, 640px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .15);
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.sess-banner-actions {
+  display: inline-flex;
+  gap: .4rem;
+  flex: none;
+}

@@ -6,7 +6,7 @@
 ' 编辑器：WangEditor-Next（标准 JS 版本），正文以 HTML 形式存入 doc.DocContent。
 ' 旧版 WebOffice ActiveX 控件已彻底移除。
 If Session("jb") = "" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "login.asp?exp=1"
     Response.End
 End If
 
@@ -877,11 +877,55 @@ const initEditor = () => {
   }
 };
 
+// —— 会话保活与过期友好引导 ——
+// 长时间撰写期间每 10 分钟轻量触摸一次会话（ASP 默认闲置约 20 分钟即过期），
+// 从根源上避免“写到一半被意外登出”；若会话因服务器重启等原因失效，
+// 顶部常驻提示条引导“新窗口重登”——重登后本页无需刷新即可继续保存。
+let sessionAlive = true;
+const checkSessionNow = async () => {
+  try {
+    const res = await fetch('keepalive.asp', { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) { return; }
+    const d = await res.json();
+    setSessionAlive(!!d.ok);
+  } catch (e) { /* 网络/服务暂不可达：不误判状态，等待下一轮 */ }
+};
+const setSessionAlive = (ok) => {
+  if (sessionAlive === ok) { return; }
+  sessionAlive = ok;
+  let b = document.getElementById('sessExpiredBanner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'sessExpiredBanner';
+    b.className = 'notification is-warning sess-banner';
+    b.innerHTML = '<span>登录状态已过期：在新窗口重新登录后，<b>无需刷新本页</b>即可继续编辑与保存。</span>' +
+      '<span class="sess-banner-actions">' +
+      '<button type="button" class="button is-small is-warning" id="sessReLogin">新窗口重新登录</button>' +
+      '<button type="button" class="button is-small is-light" id="sessCheckBack">我已重新登录，继续编辑</button>' +
+      '</span>';
+    document.body.appendChild(b);
+    document.getElementById('sessReLogin').addEventListener('click', () => { window.open('login.asp', '_blank'); });
+    document.getElementById('sessCheckBack').addEventListener('click', checkSessionNow);
+  }
+  b.style.display = ok ? 'none' : 'flex';
+};
+setInterval(checkSessionNow, 10 * 60 * 1000);
+window.addEventListener('DOMContentLoaded', checkSessionNow);
+
 const doSubmit = () => {
   const titleInput = document.getElementById('DocTitle');
   if (titleInput.value === '') {
     alert('标题不可为空');
     titleInput.focus();
+    return false;
+  }
+  if (!sessionAlive) {
+    // 会话已失效（保活探针发现）：拦截提交避免登出丢稿，
+    // 引导新窗口重登——登录后本页 Cookie 即恢复，无需刷新可继续保存
+    if (window.confirm('登录状态已过期，直接保存将丢失本页内容。\n\n点击「确定」在新窗口重新登录；登录成功后无需刷新本页即可再次保存。')) {
+      window.open('login.asp', '_blank');
+      checkSessionNow();
+    }
     return false;
   }
   if (!editor) {
@@ -1078,3 +1122,4 @@ const returnToList = () => {
 </script>
 </body>
 </html>
+ 

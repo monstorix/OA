@@ -23,8 +23,12 @@
 '          （比 savedoc.asp 保存时自愈多覆盖「悬空」形态，仅维护端执行）；
 '       4. 新补列空值规范化（并入步骤一）。
 ' 未转换即退出（仅体检）无任何写库动作；探测 SQL 的表/列名均为代码常量，无注入面。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

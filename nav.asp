@@ -2,7 +2,7 @@
 ' nav.asp — 全站顶部导航（Bulma navbar 公共包含文件，须在 <body> 内包含）
 ' 会话守卫：Cookie 过期/未登录时整页跳转登录页（框架已取消，不再存在残留导航问题）
 If Session("jb") = "" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "login.asp?exp=1"
     Response.End
 End If
 %>

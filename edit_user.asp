@@ -5,8 +5,12 @@
 <%
 ' 编辑用户（仅管理员）
 ' 仅保留：ID 显示、用户名修改、身份变更（记者/编辑/管理员）、密码修改（留空不修改）
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

@@ -1,4 +1,5 @@
 <!--#include file="siteinfo.asp"-->
+<% Dim expTip : expTip = (Request.QueryString("exp") & "" = "1") %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -21,6 +22,9 @@
         <div class="column is-5-tablet is-4-desktop">
           <form method="post" action="loginsave.asp" class="box" onsubmit="showPageLoading('正在验证登录信息…');">
             <h1 class="title is-4 has-text-centered has-text-grey-darker">用户登录</h1>
+            <%If expTip Then%>
+            <div class="notification is-warning is-light py-2 is-size-7">登录状态已过期或尚未登录，请重新登录。</div>
+            <%End If%>
             <div class="field">
               <label class="label is-small" for="login-name">用户名</label>
               <div class="control"><input class="input is-small" type="text" id="login-name" name="name" maxlength="20" placeholder="请输入用户名" autocomplete="username" required></div>

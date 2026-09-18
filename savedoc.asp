@@ -16,6 +16,13 @@
 '   2. 每个值由 SqlStr()/SqlInt() 恰好包一次引号，从结构上杜绝
 '      手工拼引号时的配对失误（旧代码因此产生过游离引号导致 SQL 语法错误）。
 Dim id, strSql, nextId, gjdataVal, errDesc
+
+' 会话守卫：未登录（含会话过期）一律回登录页——既防未授权写入，
+' 也避免过期提交把主记者落成 0；长稿撰写场景由 DocEdit 保活机制预防
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 Dim docTitle, docReporter, docGjdata, editorContent
 Dim docStatus, docType
 Dim docIdForTags, tagVals, k, tagIdVal

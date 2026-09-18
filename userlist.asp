@@ -4,8 +4,12 @@
 ' 用户管理列表页（仅管理员）
 ' 权限模型：记者(jz)-编辑(bj)-管理员(admin) 三级
 ' 列表仅保留 ID、用户名、身份与操作（编辑/删除），部门、手机等信息已按需求移除
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

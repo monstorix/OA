@@ -6,7 +6,7 @@
 ' 注意：sy.asp 已声明 rssy/qx/sql/i/rs，config.asp 已声明 appPath/tmpPath/n，
 ' 本页（Option Explicit 生效）不得重复声明这些变量
 If Session("jb") = "" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "login.asp?exp=1"
     Response.End
 End If
 %>
@@ -307,6 +307,19 @@ const pollNewDocs = async () => {
     const res = await fetch(`newdoc_check.asp?since=${lastDocId}`);
     if (!res.ok) { return; }
     const d = await res.json();
+    if (d.ok === false) {
+      // 会话过期：停止轮询，顶部温和提示（新窗口重登，不打断当前浏览）
+      clearInterval(pollTimer);
+      if (!document.getElementById('sessExpiredBanner')) {
+        const b = document.createElement('div');
+        b.className = 'notification is-warning sess-banner';
+        b.style.display = 'flex';
+        b.innerHTML = '<span>登录状态已过期，新稿件提醒已暂停。</span>' +
+          '<span class="sess-banner-actions"><a class="button is-small is-warning" href="login.asp" target="_blank">重新登录</a></span>';
+        document.body.appendChild(b);
+      }
+      return;
+    }
     if (d.maxId > lastDocId) { lastDocId = d.maxId; }
     if (d.cnt > 0) {
       newDocCount += d.cnt;
@@ -318,7 +331,7 @@ const pollNewDocs = async () => {
     }
   } catch (e) { /* 网络异常忽略，等待下一轮 */ }
 };
-setInterval(pollNewDocs, POLL_MS);
+const pollTimer = setInterval(pollNewDocs, POLL_MS);
 </script>
 <%End If%>
 </body>

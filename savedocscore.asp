@@ -7,8 +7,12 @@
 ' 规避 Form.Key 枚举）；s_<docId>_<userId> = 该记者该稿得分（十分制 0~10
 ' 可一位小数；空串=未打分写 NULL）
 ' 安全：全部参数整数化/范围校验；仅 UPDATE score 单列
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=review"
     Response.End
 End If
 

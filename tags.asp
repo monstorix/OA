@@ -5,8 +5,12 @@
 ' 标签管理（编辑/管理员）：全站标签的增加、删除、重命名与样式（背景色）编辑
 ' tags(id, name, color) —— doc_tags(doc_id, tags_id) 以外键关联
 ' 页面结构与样式与用户列表（userlist.asp）统一：顶部检索 + 表格 + 分页
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 

@@ -5,8 +5,12 @@
 <%
 ' 增加用户（仅管理员）
 ' 权限模型：记者-编辑-管理员 三级；部门/手机/序号等历史字段已按需求移除
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
 If Session("jb") <> "admin" Then
-    Response.Redirect "login.asp"
+    Response.Redirect "gjgl.asp?denied=area"
     Response.End
 End If
 
