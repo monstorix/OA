@@ -1033,8 +1033,10 @@ const printDoc = () => {
   pdoc.write(`<style>
 @page { size: A4; margin: 2cm; }
 body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-height: 2; color: #000; margin: 0; padding: 0 1cm; }
-.doc-head { text-align: left; font-size: 10.5pt; border-bottom: 1px solid #999; padding-bottom: 6px; margin-bottom: 14px; }
+.doc-head { text-align: left; font-size: 10.5pt; border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 10px; }
 .doc-head .hline { margin: 0 0 2px; }
+.doc-head .hmeta { display: flex; flex-wrap: wrap; }
+.doc-head .hmeta > span { flex: 1 1 46%; min-width: 0; }
 .doc-head .hlabel { color: #555; margin-right: 4px; }
 .doc-head .htitle { font-size: 12pt; font-weight: bold; margin-left: 18px; }
 .doc-body img { max-width: 100%; }
@@ -1049,14 +1051,13 @@ body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-heig
   if (legacyCss) { pdoc.write('<style>' + scopeLegacyCss(legacyCss, '.doc-body') + '</style>'); }
   pdoc.write('</head><body>');
   pdoc.write('<div class="hint-bar">打印完成后可直接关闭本窗口</div>');
-  // 紧凑邮件头（左对齐）：标签 / 类型+标题 / 提交人与时间 / 审核人与时间
+  // 紧凑标头（两行 + 条件行）：标题通栏 → 提交/审核双列同行 → 专栏仅在选择时出现
   pdoc.write('<div class="doc-head">');
+  pdoc.write(`<div class="hline"><span class="hlabel">${escHtml(typeName)}</span><span class="htitle">${escHtml(title)}</span></div>`);
+  pdoc.write(`<div class="hline hmeta"><span><span class="hlabel">提交：</span>${escHtml(reporter)}${submitTime !== '' ? `　${escHtml(submitTime)}` : ''}</span><span><span class="hlabel">审核：</span>${modName !== '' ? `${escHtml(modName)}${modTime !== '' ? `　${escHtml(modTime)}` : ''}` : '未审'}</span></div>`);
   if (tagLine !== '') {
     pdoc.write(`<div class="hline"><span class="hlabel">专栏：</span>${tagLine}</div>`);
   }
-  pdoc.write(`<div class="hline"><span class="hlabel">${escHtml(typeName)}</span><span class="htitle">${escHtml(title)}</span></div>`);
-  pdoc.write(`<div class="hline"><span class="hlabel">提交：</span>${escHtml(reporter)}${submitTime !== '' ? `　${escHtml(submitTime)}` : ''}</div>`);
-  pdoc.write(`<div class="hline"><span class="hlabel">审核：</span>${modName !== '' ? `${escHtml(modName)}${modTime !== '' ? `　${escHtml(modTime)}` : ''}` : '未审'}</div>`);
   pdoc.write('</div>');
   pdoc.write(`<div class="doc-body">${body}</div>`);
   // 资源（图片等）加载完成后再弹出打印对话框；注意转义 script 结束标签防止外层脚本被截断
