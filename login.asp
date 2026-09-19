@@ -1,5 +1,12 @@
 <!--#include file="siteinfo.asp"-->
-<% Dim expTip : expTip = (Request.QueryString("exp") & "" = "1") %>
+<% Dim expTip, errTip
+expTip = (Request.QueryString("exp") & "" = "1")
+Select Case Request.QueryString("err") & ""
+    Case "1" errTip = "用户名或密码错误，请重试。"
+    Case "2" errTip = "用户名未填写，请输入用户名后登录。"
+    Case "3" errTip = "密码未填写，请输入密码后登录。"
+    Case Else errTip = ""
+End Select %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -24,6 +31,9 @@
             <h1 class="title is-4 has-text-centered has-text-grey-darker">用户登录</h1>
             <%If expTip Then%>
             <div class="notification is-warning is-light py-2 is-size-7">登录状态已过期或尚未登录，请重新登录。</div>
+            <%End If%>
+            <%If errTip <> "" Then%>
+            <div class="notification is-danger is-light py-2 is-size-7"><%=Server.HTMLEncode(errTip)%><button type="button" class="delete" aria-label="关闭"></button></div>
             <%End If%>
             <div class="field">
               <label class="label is-small" for="login-name">用户名</label>

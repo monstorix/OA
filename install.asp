@@ -786,7 +786,7 @@ dirOk = DirWritable()
           </div>
 
           <button class="button is-link is-fullwidth mt-3" type="submit"
-            onclick="return confirm('将连接数据库并初始化数据表、写入配置文件，确认开始安装？')">
+            data-confirm="将连接数据库并初始化数据表、写入配置文件，确认开始安装？">
             <span class="icon is-small"><i data-lucide="rocket"></i></span><span>开始安装</span>
           </button>
           <p class="help has-text-grey mt-2">

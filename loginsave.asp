@@ -18,11 +18,15 @@ name = Trim(Request.Form("name"))
 pass = Request.Form("pass")
 
 If name = "" Then
-    ShowError "你的用户名没有填写"
+    conn.Close
+    Set conn = Nothing
+    Response.Redirect "login.asp?err=2"
     Response.End
 End If
 If pass = "" Then
-    ShowError "你的密码没有填写"
+    conn.Close
+    Set conn = Nothing
+    Response.Redirect "login.asp?err=3"
     Response.End
 End If
 
@@ -61,14 +65,12 @@ If user <> "" And password <> "" And m <> 9 Then
         rs("sflk") = True
         rs.Update
     Else
-        ' 凭证错误：先释放记录集与连接再输出提示（Response.End 前不清理会滞留至请求回收）
+        ' 凭证错误：回登录页以服务端横幅提示（err=1），不再用原生 alert 中转页
         rs.Close
         Set rs = Nothing
         conn.Close
         Set conn = Nothing
-        Response.Write "<!DOCTYPE html>" & vbCrLf & _
-            "<html lang=""zh-CN""><head><meta charset=""utf-8""><title>登录失败</title></head>" & vbCrLf & _
-            "<body><script>alert('用户名或者密码错误！');top.location='login.asp';</script></body></html>"
+        Response.Redirect "login.asp?err=1"
         Response.End
     End If
     rs.Close
@@ -81,16 +83,4 @@ End If
 ' 不再输出旧的"正在加载请稍后"中转页）
 Response.Redirect "guanli.asp"
 Response.End
-%>
-<%
-' 输出 HTML5 错误提示页
-Sub ShowError(msg)
-    Response.Write "<!DOCTYPE html>" & vbCrLf & _
-        "<html lang=""zh-CN""><head><meta charset=""utf-8""><title>登录提示</title></head>" & vbCrLf & _
-        "<body style=""text-align:center;font-family:'Microsoft YaHei',sans-serif;"">" & vbCrLf & _
-        "<p><strong>SORRY</strong></p>" & vbCrLf & _
-        "<p>" & Server.HTMLEncode(msg) & "</p>" & vbCrLf & _
-        "<p><a href=""javascript:history.back();"">回去重来</a></p>" & vbCrLf & _
-        "</body></html>"
-End Sub
 %>

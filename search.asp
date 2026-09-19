@@ -482,7 +482,7 @@ Set rsT = Nothing
         <%Else%>
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
-        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" onclick="return confirm('确定删除该稿件吗？');"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
         <%End If%>
         <%End If%>
       </td>
@@ -540,7 +540,7 @@ const jcDoc = () => {
   const ks = document.getElementById('docdataks').value;
   const js = document.getElementById('docdatajs').value;
   if ((ks !== '' || js !== '') && (ks === '' || js === '')) {
-    alert('提交时间段的起止日期必须同时填写');
+    uiToast('提交时间段的起止日期必须同时填写', 'is-danger');
     return false;
   }
   return true;

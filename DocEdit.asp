@@ -93,9 +93,12 @@ If id <> 0 Then
     Set rs = Server.CreateObject("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
     If rs.EOF Then
+        ' 记录不存在：统一跳转提示页（不再裸文本输出到空白页）
         rs.Close
         Set rs = Nothing
-        Response.Write "未发现指定记录"
+        conn.Close
+        Set conn = Nothing
+        Response.Redirect "notfound.asp?t=doc"
         Response.End
     End If
     docTitle    = rs("DocTitle") & ""
@@ -261,7 +264,7 @@ isEditorUi = (Session("jb") = "bj" Or Session("jb") = "admin")
 <section class="section pt-3">
   <div class="container is-fluid">
     <h1 class="title is-4">编辑稿件</h1>
-    <form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="return doSubmit();">
+    <form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="doSubmit(event);">
       <div class="box">
         <div class="field mb-2">
           <label class="label is-small mb-1" for="DocTitle">标题</label>
@@ -912,30 +915,34 @@ const setSessionAlive = (ok) => {
 setInterval(checkSessionNow, 10 * 60 * 1000);
 window.addEventListener('DOMContentLoaded', checkSessionNow);
 
-const doSubmit = () => {
+const doSubmit = (e) => {
   const titleInput = document.getElementById('DocTitle');
   if (titleInput.value === '') {
-    alert('标题不可为空');
+    e.preventDefault();
+    uiToast('标题不可为空', 'is-danger');
     titleInput.focus();
-    return false;
+    return;
   }
   if (!sessionAlive) {
     // 会话已失效（保活探针发现）：拦截提交避免登出丢稿，
     // 引导新窗口重登——登录后本页 Cookie 即恢复，无需刷新可继续保存
-    if (window.confirm('登录状态已过期，直接保存将丢失本页内容。\n\n点击「确定」在新窗口重新登录；登录成功后无需刷新本页即可再次保存。')) {
-      window.open('login.asp', '_blank');
-      checkSessionNow();
-    }
-    return false;
+    e.preventDefault();
+    uiConfirm('登录状态已过期，直接保存将丢失本页内容。\n\n点击「确认」在新窗口重新登录；登录成功后无需刷新本页即可再次保存。').then((ok) => {
+      if (ok) {
+        window.open('login.asp', '_blank');
+        checkSessionNow();
+      }
+    });
+    return;
   }
   if (!editor) {
     // 编辑器未初始化（CDN 未就绪等）：阻止提交，避免静默保存空正文
-    alert('编辑器尚未加载完成，请稍候再保存');
-    return false;
+    e.preventDefault();
+    uiToast('编辑器尚未加载完成，请稍候再保存', 'is-danger');
+    return;
   }
   document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
   showPageLoading('正在保存稿件…');
-  return true;
 };
 
 window.addEventListener('DOMContentLoaded', initEditor);
@@ -1048,7 +1055,7 @@ const escHtml = (s) => String(s)
 // 供播音员准备纸质稿件。打印窗口保留打开，便于打印前预览、打印后关闭。
 const printDoc = () => {
   if (!editor) {
-    alert('编辑器尚未加载完成，请稍候再打印');
+    uiToast('编辑器尚未加载完成，请稍候再打印', 'is-danger');
     return;
   }
   const title = document.getElementById('DocTitle').value || '未命名稿件';
@@ -1068,7 +1075,7 @@ const printDoc = () => {
 
   const w = window.open('', '_blank');
   if (!w) {
-    alert('浏览器拦截了打印窗口，请允许弹出窗口后重试');
+    uiToast('浏览器拦截了打印窗口，请允许弹出窗口后重试', 'is-warning');
     return;
   }
   const pdoc = w.document;

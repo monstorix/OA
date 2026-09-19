@@ -269,7 +269,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <td><%If cnt = 0 Then%><span class="has-text-grey">未使用</span><%Else%><%=cnt%> 篇<%End If%></td>
       <td>
         <button form="fsave<%=rs("id")%>" class="button is-small is-link is-light" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
-        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onclick="return confirm('确定删除该标签吗？所有稿件与它的关联将一并移除。');"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
     <%

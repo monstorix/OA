@@ -139,7 +139,7 @@ rs.Open strSql, conn, 1, 1
       <td><span class="<%=roleCls%>"><%=Server.HTMLEncode(rs("用户类别") & "")%></span></td>
       <td>
         <a class="button is-small is-link is-light" href="edit_user.asp?id=<%=rs("id")%>"><span class="icon is-small"><i data-lucide="pencil"></i></span><span>编辑</span></a>
-        <a class="button is-small is-danger is-light" href="dele_user_doing.asp?del_id=<%=rs("id")%>" onclick="return confirm('确定删除用户 <%=Server.HTMLEncode(rs("用户名") & "")%> 吗？');"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <a class="button is-small is-danger is-light" href="dele_user_doing.asp?del_id=<%=rs("id")%>" data-confirm="确定删除用户 <%=Server.HTMLEncode(rs("用户名") & "")%> 吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
     <%

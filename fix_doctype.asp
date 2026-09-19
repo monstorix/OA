@@ -352,7 +352,7 @@ Set conn = Nothing
         </tbody>
       </table>
       <%If Not goRun Then%>
-      <a class="button is-primary is-link" href="fix_doctype.asp?act=docmark&go=1" onclick="return confirm('确认按标题标签回填全部稿件 type 字段？')">执行回填</a>
+      <a class="button is-primary is-link" href="fix_doctype.asp?act=docmark&go=1" data-confirm="确认按标题标签回填全部稿件 type 字段？">执行回填</a>
       <%End If%>
     </div>
 
@@ -410,7 +410,7 @@ Set conn = Nothing
       </div>
 
       <%If act = "search" And matchedTotal > 0 Then%>
-      <form method="post" action="fix_doctype.asp?act=apply" onsubmit="return confirm('确认为 <%=matchedTotal%> 篇匹配稿件<%If tagExistsId > 0 Then%>复用<%Else%>创建<%End If%>标签并挂接？');">
+      <form method="post" action="fix_doctype.asp?act=apply" data-confirm="确认为 <%=matchedTotal%> 篇匹配稿件<%If tagExistsId > 0 Then%>复用<%Else%>创建<%End If%>标签并挂接？">
         <input type="hidden" name="kw" value="<%=Server.HTMLEncode(colKw)%>">
         <input type="hidden" name="mode" value="<%=Server.HTMLEncode(colMode)%>">
         <input type="hidden" name="color" value="<%=Server.HTMLEncode(colColor)%>">

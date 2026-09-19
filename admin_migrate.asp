@@ -930,7 +930,7 @@ Set conn = Nothing
       <p class="help mb-0 has-text-warning-dark">doc_reporters 表缺失：执行转换时将自动建表并迁移旧数据（含旧 doc.score 计分）。</p>
       <%End If%>
 
-      <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" onsubmit="return confirm('确认执行结构增补与数据转换？\n操作幂等，可重复执行；不会修改既有有效数据。');">
+      <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" data-confirm="确认执行结构增补与数据转换？&#10;操作幂等，可重复执行；不会修改既有有效数据。">
         <button class="button is-primary is-link" type="submit">
           <span class="icon is-small"><i data-lucide="arrow-right-left"></i></span>
           <span>执行转换（结构增补 + 数据转换 + 自愈 + 按旧库ID回挂）</span>
@@ -1040,7 +1040,7 @@ const runOldMigrate = async (pending) => {
   const bar = document.getElementById('oldMigBar');
   const stat = document.getElementById('oldMigStat');
   if (!btn || !bar || !stat) { return; }
-  if (!window.confirm(`将把 doc_old 中最多 ${pending} 篇旧稿迁入稿件库。\n源表保持只读、台账自动记账、可重复执行。确认开始？`)) { return; }
+  if (!(await uiConfirm(`将把 doc_old 中最多 ${pending} 篇旧稿迁入稿件库。\n源表保持只读、台账自动记账、可重复执行。确认开始？`))) { return; }
   btn.disabled = true;
   btn.classList.add('is-loading');
   bar.style.display = '';
@@ -1129,11 +1129,11 @@ const uaAssignBtn = document.getElementById('uaAssignBtn');
 if (uaAssignBtn) {
   uaAssignBtn.addEventListener('click', async () => {
     const docs = Array.from(document.querySelectorAll('.ua-dcb:checked')).map((c) => c.value);
-    if (docs.length === 0) { alert('请先勾选要指定的稿件'); return; }
-    if (uaPicked.length === 0) { alert('请先按顺序勾选记者（第一位为主记者）'); return; }
+    if (docs.length === 0) { uiToast('请先勾选要指定的稿件', 'is-warning'); return; }
+    if (uaPicked.length === 0) { uiToast('请先按顺序勾选记者（第一位为主记者）', 'is-warning'); return; }
     const names = uaPicked.map((uid) => uaNameOf(uid));
     const summary = `将把 ${docs.length} 篇无主稿件指定给 ${uaPicked.length} 位记者：\n主记者：${names[0]}\n合作记者：${names.slice(1).join('、') || '（无）'}\n\n确认执行？`;
-    if (!window.confirm(summary)) { return; }
+    if (!(await uiConfirm(summary))) { return; }
     uaAssignBtn.disabled = true;
     uaAssignBtn.classList.add('is-loading');
     try {
@@ -1143,13 +1143,13 @@ if (uaAssignBtn) {
       });
       const d = await res.json();
       if (d.ok) {
-        alert(`指定完成：主记者更新 ${d.assigned} 篇，补建绑定 ${d.bound} 条。页面即将刷新…`);
-        setTimeout(() => { window.location.reload(); }, 800);
+        uiToast(`指定完成：主记者更新 ${d.assigned} 篇，补建绑定 ${d.bound} 条。`, 'is-success');
+        setTimeout(() => { window.location.reload(); }, 1400);
       } else {
-        alert('指定失败：' + (d.msg || '未知错误'));
+        uiToast('指定失败：' + (d.msg || '未知错误'), 'is-danger');
       }
     } catch (e) {
-      alert('请求异常：' + e.message);
+      uiToast('请求异常：' + e.message, 'is-danger');
     }
     uaAssignBtn.disabled = false;
     uaAssignBtn.classList.remove('is-loading');

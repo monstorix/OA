@@ -90,11 +90,12 @@ End If
 Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open "SELECT id, 用户名, 用户类别 FROM oauser WHERE id=" & editId, conn, 1, 1
 If rs.EOF Then
+    ' 记录不存在：统一跳转提示页（不再裸文本输出到空白页）
     rs.Close
     Set rs = Nothing
     conn.Close
     Set conn = Nothing
-    Response.Write "未发现指定用户"
+    Response.Redirect "notfound.asp?t=user"
     Response.End
 End If
 userName = rs("用户名") & ""

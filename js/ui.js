@@ -1,0 +1,123 @@
+/* ui.js — 站点级交互提示组件（Bulma 原生形态，替代浏览器原生 alert/confirm）
+   能力：
+   1. uiToast(msg, type)  顶部居中通知（自动消隐 3.5s，可手动关闭）；
+      type 为 Bulma 修饰类：is-success / is-info / is-warning / is-danger
+   2. uiConfirm(msg, opts) → Promise<boolean> 确认对话框（modal-card）：
+      确认/取消/×/Esc/遮罩均可交互关闭；opts.danger 时确认按钮为红色（删除类）
+   3. data-confirm 委托（声明式确认，替代内联 onclick="return confirm(...)"）：
+      <a data-confirm="...">                      确认后跳转 href
+      <button data-confirm="...">（表单内）        确认后触发表单原生提交
+      <form data-confirm="...">                   确认后原生提交（onsubmit 照常执行）
+      data-danger 附加时确认按钮呈红色
+   4. .notification > .delete 全站委托：点 × 隐藏所在通知（服务端渲染的通知亦可关）
+   依赖：Bulma 样式；由 pagehead.asp 全站引入 */
+(function () {
+  'use strict';
+  let confirmEl = null;
+  let confirmResolve = null;
+
+  const escHtml = (s) => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  const uiToast = (msg, type) => {
+    const el = document.createElement('div');
+    el.className = 'notification ui-toast ' + (type || 'is-warning');
+    el.innerHTML = '<span class="ui-toast-msg">' + escHtml(msg) + '</span>' +
+      '<button type="button" class="delete" aria-label="关闭"></button>';
+    el.querySelector('.delete').addEventListener('click', () => { el.remove(); });
+    document.body.appendChild(el);
+    setTimeout(() => {
+      el.classList.add('ui-toast-out');
+      setTimeout(() => { el.remove(); }, 400);
+    }, 3500);
+  };
+
+  const uiFinish = (ok) => {
+    if (!confirmResolve) { return; }
+    const r = confirmResolve;
+    confirmResolve = null;
+    confirmEl.classList.remove('is-active');
+    r(ok);
+  };
+
+  const uiConfirm = (msg, opts) => {
+    const o = opts || {};
+    if (!confirmEl) {
+      confirmEl = document.createElement('div');
+      confirmEl.className = 'modal';
+      confirmEl.id = 'uiConfirmModal';
+      confirmEl.innerHTML =
+        '<div class="modal-background"></div>' +
+        '<div class="modal-card ui-modal-sm">' +
+        '  <header class="modal-card-head"><p class="modal-card-title">请确认</p>' +
+        '    <button type="button" class="delete" aria-label="关闭" data-act="no"></button></header>' +
+        '  <section class="modal-card-body"><p class="ui-confirm-msg mb-0"></p></section>' +
+        '  <footer class="modal-card-foot">' +
+        '    <button type="button" class="button" data-act="no">取消</button>' +
+        '    <button type="button" class="button ui-confirm-ok" data-act="ok">确认</button>' +
+        '  </footer>' +
+        '</div>';
+      document.body.appendChild(confirmEl);
+      confirmEl.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-act]');
+        if (act) { uiFinish(act.getAttribute('data-act') === 'ok'); return; }
+        if (e.target.classList && e.target.classList.contains('modal-background')) { uiFinish(false); }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && confirmEl.classList.contains('is-active')) { uiFinish(false); }
+      });
+    }
+    confirmEl.querySelector('.ui-confirm-msg').textContent = msg;
+    const okBtn = confirmEl.querySelector('.ui-confirm-ok');
+    okBtn.className = 'button ui-confirm-ok' + (o.danger ? ' is-danger' : ' is-primary is-link');
+    confirmEl.classList.add('is-active');
+    okBtn.focus();
+    return new Promise((resolve) => { confirmResolve = resolve; });
+  };
+
+  /* 元素级 data-confirm：链接与表单内提交按钮。
+     stopImmediatePropagation 抑制 pageload 的链接点击遮罩——遮罩改由
+     确认后的真实跳转/提交路径触发，避免「弹窗未决、遮罩先转」 */
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-confirm]');
+    if (!el || el.tagName === 'FORM') { return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    uiConfirm(el.getAttribute('data-confirm'), { danger: el.hasAttribute('data-danger') }).then((ok) => {
+      if (!ok) { return; }
+      if (typeof showPageLoading === 'function') { showPageLoading('正在执行…'); }
+      if (el.tagName === 'A' && el.getAttribute('href')) { window.location.href = el.href; return; }
+      if (el.form) { el.form.requestSubmit ? el.form.requestSubmit(el) : el.form.submit(); return; }
+      if (el.getAttribute('href')) { window.location.href = el.href; }
+    });
+  });
+
+  /* 表单级 data-confirm：确认后置 confirmed 标记并 requestSubmit——
+     再次进入本监听时直接放行，表单 onsubmit 属性（遮罩等）照常执行 */
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('form[data-confirm]');
+    if (!f || f.dataset.confirmed === '1') { return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    uiConfirm(f.getAttribute('data-confirm'), { danger: f.hasAttribute('data-danger') }).then((ok) => {
+      if (!ok) { return; }
+      f.dataset.confirmed = '1';
+      if (f.requestSubmit) { f.requestSubmit(); } else { f.submit(); }
+    });
+  });
+
+  /* 全站通知关闭：服务端渲染的 Bulma notification 亦可通过 × 关闭 */
+  document.addEventListener('click', (e) => {
+    const d = e.target.closest('.notification > .delete');
+    if (d) {
+      const n = d.closest('.notification');
+      if (n) { n.style.display = 'none'; }
+    }
+  });
+
+  window.uiToast = uiToast;
+  window.uiConfirm = uiConfirm;
+})();
