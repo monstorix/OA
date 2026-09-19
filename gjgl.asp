@@ -191,7 +191,7 @@ const goPage = (base) => {
     %>
     <tr>
       <td><%=rowId%></td>
-      <td><%=CutText(docTitle, 20)%></td>
+      <td title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
       <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
       <td><%
           ' 标签：来自页前一次性预取的 tagMap（见主查询后），行内无数据库查询；

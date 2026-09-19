@@ -303,3 +303,11 @@ body.editor-fullscreen { padding-top: 0 !important; }
   margin-right: .25rem;
   margin-bottom: .15rem;
 }
+
+/* 20. 稿件只读预览浮窗（搜索页/计分页共用）：iframe 撑满弹窗主体 */
+.preview-frame {
+  width: 100%;
+  height: 70vh;
+  border: 0;
+  background: #fff;
+}

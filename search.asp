@@ -22,8 +22,8 @@ Dim iPageNum, iRowsPerPage, totalRecords, totalPages, strWhere, strOrder
 Dim kw, kwLike, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docTags, rsT, docType
-Dim fFilter, hasAdvanced, optSel
-Dim ownUidS
+Dim hasAdvanced, optSel
+Dim ownUidS, ownExpr, isOwn
 Dim extraMap, extraCnt, pageIds, firstId, curId
 
 ' 转义单引号，防止用户输入破坏 SQL 结构（MySQL/SQLite 通用写法）
@@ -75,15 +75,6 @@ End Function
 ' 手动换库等场景缺列时自动补列，补列失败回退运行时正则（慢但正确）
 Function ContentPlainExpr()
     ContentPlainExpr = ContentPlainExprOf()
-End Function
-
-' 筛选回显取值：字典缺键返回空串（Dictionary 访问缺失键会自动建键，先 Exists 防御）
-Function FVal(d, k)
-    If IsObject(d) Then
-        If d.Exists(k) Then FVal = d(k) & "" Else FVal = ""
-    Else
-        FVal = ""
-    End If
 End Function
 
 ' 截断文本并做 HTML 转义
@@ -147,45 +138,43 @@ If iPageNum < 1 Then iPageNum = 1
 iRowsPerPage = 20
 
 ' 构建查询条件：
-'   表单提交（ssxs=shi 且非翻页回传）→ 依据表单值生成条件；表单值快照存入
-'   Session("SearchFilter")，供翻页后表单回显
-'   翻页回传（sffy=shi）→ 复用 Session 中的条件、排序与表单值
-'   直接访问 → 空条件（WHERE 1=2，沿用原有"未搜索不显示结果"的行为）
-Set fFilter = Server.CreateObject("Scripting.Dictionary")
+'   表单提交（ssxs=shi 且非翻页回传）→ 依据表单值生成条件；表单值逐键存入
+'   Session("SearchKw") 等纯字符串键，供翻页后表单回显——不用 Dictionary 对象
+'   （会话序列化对对象类型不可靠，曾致翻页后搜索框回显偶发丢失）
+'   翻页回传（sffy=shi）→ 复用 Session 中的条件、排序与回显键
+'   直接访问 → 空条件（WHERE 1=2，沿用"未搜索不显示结果"）并清空回显键
 If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
-    ' 收集本次表单值（& "" 解引用为字符串；拼 SQL 时才做引号转义）
-    fFilter("kw")        = Trim(Request.Form("keyword") & "")
-    fFilter("jzmc")      = Trim(Request.Form("jzmc") & "")
-    fFilter("docType")   = Trim(Request.Form("docType") & "")
-    fFilter("tagid")     = Trim(Request.Form("tagid") & "")
-    fFilter("gjdata")    = Trim(Request.Form("gjdata") & "")
-    fFilter("docdata")   = Trim(Request.Form("docdata") & "")
-    fFilter("docdataks") = Trim(Request.Form("docdataks") & "")
-    fFilter("docdatajs") = Trim(Request.Form("docdatajs") & "")
-    Set Session("SearchFilter") = fFilter
+    Session("SearchKw")        = Trim(Request.Form("keyword") & "")
+    Session("SearchJzmc")      = Trim(Request.Form("jzmc") & "")
+    Session("SearchDocType")   = Trim(Request.Form("docType") & "")
+    Session("SearchTagid")     = Trim(Request.Form("tagid") & "")
+    Session("SearchGjdata")    = Trim(Request.Form("gjdata") & "")
+    Session("SearchDocdata")   = Trim(Request.Form("docdata") & "")
+    Session("SearchDocdataks") = Trim(Request.Form("docdataks") & "")
+    Session("SearchDocdatajs") = Trim(Request.Form("docdatajs") & "")
 
     strWhere = " WHERE 1=1"
-    kw = Trim(fFilter("kw"))
+    kw = Trim(Session("SearchKw") & "")
     kwLike = SqlLike(StripSpace(kw))
     ' 主搜索：标题与正文同时模糊命中。双侧空白不敏感（关键字与文本均剔除
     ' 全部空白后比对，正文剥离 HTML 标签）——空格数量、全/半角、被内联标签
     ' 切断的差异全部免疫；纯空白关键字视为未输入
     If kwLike <> "" Then strWhere = strWhere & " AND (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%' OR " & ContentPlainExpr() & " LIKE '%" & kwLike & "%')"
-    jzmc = SqlStr(fFilter("jzmc"))
+    jzmc = SqlStr(Session("SearchJzmc") & "")
     If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE 用户名='" & jzmc & "')"
     ' 标签筛选：选中的标签须挂在该稿件上（doc_tags 关联子查询；
     ' doc_tags 无 id 列，外层 id 无歧义）
-    tagid = fFilter("tagid")
+    tagid = Session("SearchTagid") & ""
     If tagid <> "" And IsNumeric(tagid) Then strWhere = strWhere & " AND d.id IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & CLng(tagid) & ")"
     ' 稿件类型筛选：0=全平台（电视） 1=新媒
-    tagid = fFilter("docType")
+    tagid = Session("SearchDocType") & ""
     If tagid = "0" Or tagid = "1" Then strWhere = strWhere & " AND d.type=" & tagid
-    gjdata = SqlStr(fFilter("gjdata"))
+    gjdata = SqlStr(Session("SearchGjdata") & "")
     If gjdata <> "" Then strWhere = strWhere & " AND gjdata='" & gjdata & "'"
-    docdata = SqlStr(fFilter("docdata"))
+    docdata = SqlStr(Session("SearchDocdata") & "")
     If docdata <> "" Then strWhere = strWhere & " AND Docdata LIKE '%" & docdata & "%'"
-    docdataks = SqlStr(fFilter("docdataks"))
-    docdatajs = SqlStr(fFilter("docdatajs"))
+    docdataks = SqlStr(Session("SearchDocdataks") & "")
+    docdatajs = SqlStr(Session("SearchDocdatajs") & "")
     If docdataks <> "" And docdatajs <> "" Then
         strWhere = strWhere & " AND Docdata >= '" & docdataks & "' AND Docdata <= '" & docdatajs & "'"
     End If
@@ -196,13 +185,19 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     Session("SearchWhere") = strWhere
     Session("SearchOrder") = strOrder
 ElseIf Request("sffy") = "shi" Then
-    ' 翻页回传：条件与排序复用 Session；表单值取回快照用于回显
-    If IsObject(Session("SearchFilter")) Then Set fFilter = Session("SearchFilter")
+    ' 翻页回传：条件与排序复用 Session；回显键原样生效
     strWhere = Session("SearchWhere") & ""
     strOrder = Session("SearchOrder") & ""
     If strOrder = "" Then strOrder = " ORDER BY d.id DESC"
 Else
-    Set Session("SearchFilter") = fFilter
+    Session("SearchKw") = ""
+    Session("SearchJzmc") = ""
+    Session("SearchDocType") = ""
+    Session("SearchTagid") = ""
+    Session("SearchGjdata") = ""
+    Session("SearchDocdata") = ""
+    Session("SearchDocdataks") = ""
+    Session("SearchDocdatajs") = ""
     strWhere = " WHERE 1=2"
     strOrder = " ORDER BY d.id DESC"
     Session("SearchWhere") = strWhere
@@ -212,28 +207,23 @@ End If
 ' 翻页回传时 Session 过期会使 strWhere 落空（无 WHERE 全表泄漏），安全兜底为无结果
 If Trim(strWhere) = "" Then strWhere = " WHERE 1=2"
 
-' 记者数据范围限定：仅能检索本人上稿或参与合作（绑定表有记录）的稿件，
-' 与 DocEdit 读端归属口径一致——搜索结果内的稿件均可打开，范围外的由
-' 拦截机制回列表并以自动消隐弹框提示（gjgl.asp ?denied=edit）。
-' 条件在分支逻辑之后追加：三条路径（新搜索/翻页/直接访问）统一生效，
-' 翻页复用的 Session("SearchWhere") 每次也在此叠加范围条件
+' 记者可见范围（全站检索）：所有人都能索引全站稿件；记者对非本人稿件
+' （非主记者且绑定表无记录）仅可预览内容——ownFlag 逐行标记归属，决定
+' 操作列是「编辑」还是「预览」；编辑/管理员维持全权，无需标记
+ownExpr = ""
 If Session("jb") = "jz" Then
     ownUidS = Session("user_id") & ""
     If Not IsNumeric(ownUidS) Then ownUidS = "0"
     If ScoreReady() Then
-        strWhere = strWhere & " AND (d.Reporter=" & CLng(ownUidS) & _
-                   " OR EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id=" & CLng(ownUidS) & "))"
-    Else
-        ' 绑定表缺失（计分结构未就绪）时按主记者兜底
-        strWhere = strWhere & " AND d.Reporter=" & CLng(ownUidS)
+        ownExpr = " OR EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id=" & CLng(ownUidS) & ")"
     End If
 End If
 
 ' 高级筛选激活标记：任一高级条件非空时，筛选区自动展开并回显
 hasAdvanced = False
-If FVal(fFilter, "jzmc") <> "" Or FVal(fFilter, "docType") <> "" Or FVal(fFilter, "tagid") <> "" _
-    Or FVal(fFilter, "gjdata") <> "" Or FVal(fFilter, "docdata") <> "" _
-    Or FVal(fFilter, "docdataks") <> "" Or FVal(fFilter, "docdatajs") <> "" Then
+If (Session("SearchJzmc") & "") <> "" Or (Session("SearchDocType") & "") <> "" Or (Session("SearchTagid") & "") <> "" _
+    Or (Session("SearchGjdata") & "") <> "" Or (Session("SearchDocdata") & "") <> "" _
+    Or (Session("SearchDocdataks") & "") <> "" Or (Session("SearchDocdatajs") & "") <> "" Then
     hasAdvanced = True
 End If
 
@@ -250,8 +240,12 @@ totalPages = (totalRecords + iRowsPerPage - 1) \ iRowsPerPage
 If totalPages < 1 Then totalPages = 1
 If iPageNum > totalPages Then iPageNum = totalPages
 
-' LEFT JOIN oauser 将记者ID解析为用户名（reporterName），供列表显示
-strSql = "SELECT d.*, u.用户名 AS reporterName, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
+' LEFT JOIN oauser 将记者ID解析为用户名（reporterName），供列表显示；
+' 记者会话追加 ownFlag 归属标记（主记者或绑定表在列 → 可编辑，否则仅预览），
+' EXISTS 走 doc_reporters 主键，逐行开销可忽略
+strSql = "SELECT d.*, u.用户名 AS reporterName, d.type+0 AS typeNum"
+If ownExpr <> "" Then strSql = strSql & ", (d.Reporter = " & CLng(ownUidS) & ownExpr & ") AS ownFlag"
+strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 
@@ -319,7 +313,7 @@ const goPage = (base) => {
         <!-- 主搜索：标题 / 正文内容模糊搜索（正文已迁移为 HTML 长文本，支持 LIKE 命中） -->
         <div class="field has-addons">
           <div class="control is-expanded">
-            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(FVal(fFilter, "kw"))%>" placeholder="输入关键字，搜索稿件标题或正文内容">
+            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(Session("SearchKw") & "")%>" placeholder="输入关键字，搜索稿件标题或正文内容">
           </div>
           <div class="control">
             <button class="button is-link is-medium" type="submit"><span class="icon is-small"><i data-lucide="search"></i></span><span>搜索</span></button>
@@ -331,7 +325,7 @@ const goPage = (base) => {
           <span class="icon is-small has-text-grey mr-1"><i data-lucide="scan-search"></i></span>
           <span class="is-size-7 has-text-grey mr-1">检索范围：</span>
           <%If Session("jb") = "jz" Then%>
-          <span class="tag is-warning is-light">本人上稿与参与合作的稿件</span>
+          <span class="tag is-info is-light">全站稿件 · 本人稿件可编辑，他人稿件仅可预览</span>
           <%Else%>
           <span class="tag is-info is-light">全站全部稿件</span>
           <%End If%>
@@ -345,7 +339,7 @@ const goPage = (base) => {
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">记者名称</label>
-              <div class="control"><input class="input is-small" type="text" name="jzmc" value="<%=Server.HTMLEncode(FVal(fFilter, "jzmc"))%>"></div>
+              <div class="control"><input class="input is-small" type="text" name="jzmc" value="<%=Server.HTMLEncode(Session("SearchJzmc") & "")%>"></div>
             </div>
           </div>
           <div class="column is-3">
@@ -353,9 +347,9 @@ const goPage = (base) => {
               <label class="label is-small">稿件类型</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="docType" style="width:100%;">
-                  <option value=""<%If FVal(fFilter, "docType") = "" Then%> selected<%End If%>>全部</option>
-                  <option value="0"<%If FVal(fFilter, "docType") = "0" Then%> selected<%End If%>>全平台（电视）</option>
-                  <option value="1"<%If FVal(fFilter, "docType") = "1" Then%> selected<%End If%>>新媒</option>
+                  <option value=""<%If (Session("SearchDocType") & "") = "" Then%> selected<%End If%>>全部</option>
+                  <option value="0"<%If (Session("SearchDocType") & "") = "0" Then%> selected<%End If%>>全平台（电视）</option>
+                  <option value="1"<%If (Session("SearchDocType") & "") = "1" Then%> selected<%End If%>>新媒</option>
                 </select>
               </div>
             </div>
@@ -365,13 +359,13 @@ const goPage = (base) => {
               <label class="label is-small">标签</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="tagid" style="width:100%;">
-                  <option value=""<%If FVal(fFilter, "tagid") = "" Then%> selected<%End If%>>全部</option>
+                  <option value=""<%If (Session("SearchTagid") & "") = "" Then%> selected<%End If%>>全部</option>
 <%
-' 全站标签供下拉筛选（选中态回显：与快照 tagid 一致时加 selected）
+' 全站标签供下拉筛选（选中态回显：与会话回显键 tagid 一致时加 selected）
 Set rsT = conn.Execute("SELECT id, name FROM tags ORDER BY id ASC")
 Do While Not rsT.EOF
     optSel = ""
-    If FVal(fFilter, "tagid") = CStr(CLng(rsT("id"))) Then optSel = " selected"
+    If (Session("SearchTagid") & "") = CStr(CLng(rsT("id"))) Then optSel = " selected"
     Response.Write "<option value=""" & CLng(rsT("id")) & """" & optSel & ">" & Server.HTMLEncode(rsT("name") & "") & "</option>"
     rsT.MoveNext
 Loop
@@ -385,22 +379,22 @@ Set rsT = Nothing
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">播出时间</label>
-              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(FVal(fFilter, "gjdata"))%>"></div>
+              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(Session("SearchGjdata") & "")%>"></div>
             </div>
           </div>
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">提交时间</label>
-              <div class="control"><input class="input is-small" type="date" name="docdata" value="<%=Server.HTMLEncode(FVal(fFilter, "docdata"))%>"></div>
+              <div class="control"><input class="input is-small" type="date" name="docdata" value="<%=Server.HTMLEncode(Session("SearchDocdata") & "")%>"></div>
             </div>
           </div>
           <div class="column is-6">
             <div class="field">
               <label class="label is-small">提交时间段</label>
               <div class="control is-flex is-align-items-center">
-                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(FVal(fFilter, "docdataks"))%>">
+                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(Session("SearchDocdataks") & "")%>">
                 <span class="mx-2">--</span>
-                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(FVal(fFilter, "docdatajs"))%>">
+                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(Session("SearchDocdatajs") & "")%>">
               </div>
             </div>
           </div>
@@ -448,7 +442,7 @@ Set rsT = Nothing
     %>
     <tr>
       <td><%=rowId%></td>
-      <td><%=CutText(docTitle, 20)%></td>
+      <td title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
       <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
       <td><%
           ' 标签：每行单独小查询取回（避免主查询 JOIN 撑爆分页行数）
@@ -471,9 +465,25 @@ Set rsT = Nothing
       <td><%=CutText(docPlay, 20)%></td>
       <td><%=CutText(docSubmit, 20)%></td>
       <td>
+        <%If Session("jb") = "jz" Then%>
+            <%If ownExpr = "" Then
+                ' 绑定表缺失兜底：仅主记者本人可编辑
+                isOwn = (rs("Reporter") & "" = ownUidS)
+              Else
+                isOwn = (rs("ownFlag") & "" = "1")
+              End If
+              If isOwn Then%>
+        <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank">编辑</a>
+            <%Else%>
+        <button type="button" class="button is-small is-info is-light" data-t="<%=Server.HTMLEncode(docTitle)%>" onclick="pvOpen(<%=rowId%>, this.getAttribute('data-t'));">
+          <span class="icon is-small"><i data-lucide="eye"></i></span><span>预览</span>
+        </button>
+            <%End If%>
+        <%Else%>
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank">编辑</a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
         <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" onclick="return confirm('确定删除该稿件吗？');">删除</a>
+        <%End If%>
         <%End If%>
       </td>
     </tr>
@@ -496,6 +506,35 @@ Set rsT = Nothing
 </section>
 
 <!--#include file="pagefoot.asp"-->
+<!-- 只读预览浮窗（借鉴计分页预览）：记者查看非本人稿件内容；
+     sandbox 置空禁用脚本，正文任何脚本均不可执行 -->
+<div class="modal" id="pvModal">
+  <div class="modal-background" onclick="pvClose();"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-6" id="pvTitle">稿件预览</p>
+      <button type="button" class="delete" aria-label="关闭" onclick="pvClose();"></button>
+    </header>
+    <section class="modal-card-body p-0">
+      <div class="notification is-info is-light py-1 px-3 mb-0 is-size-7">当前为只读预览：该稿件非本人上稿或参与合作，仅可查看内容，不能修改。</div>
+      <iframe id="pvFrame" class="preview-frame" title="稿件内容预览" sandbox=""></iframe>
+    </section>
+  </div>
+</div>
+<script>
+const pvOpen = (id, t) => {
+  const m = document.getElementById('pvModal');
+  document.getElementById('pvTitle').textContent = t || ('稿件 #' + id);
+  document.getElementById('pvFrame').src = 'docpreview.asp?id=' + id;
+  m.classList.add('is-active');
+};
+const pvClose = () => {
+  const m = document.getElementById('pvModal');
+  m.classList.remove('is-active');
+  document.getElementById('pvFrame').src = 'about:blank';
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pvClose(); } });
+</script>
 <script>
 const jcDoc = () => {
   const ks = document.getElementById('docdataks').value;

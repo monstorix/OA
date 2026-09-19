@@ -4,12 +4,10 @@
 ' docpreview.asp — 稿件正文快速预览（集中计分页弹窗 iframe 用，仅编辑/管理员）
 ' 输出纯正文 HTML（doc.DocContent），iframe 以 sandbox（无 allow-scripts）嵌入，
 ' 内容中的任何脚本均被浏览器禁用，杜绝富文本携带脚本的风险。
+' 供所有已登录角色调用：搜索页记者对非本人稿件「仅可预览」的载体即本页
+' （sandbox 禁脚本 + 纯正文输出，不暴露任何元数据与写入口）。
 If Session("jb") = "" Then
     Response.Redirect "login.asp?exp=1"
-    Response.End
-End If
-If Session("jb") <> "bj" And Session("jb") <> "admin" Then
-    Response.Write "仅编辑与管理员可预览稿件正文"
     Response.End
 End If
 
