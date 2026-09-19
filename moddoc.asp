@@ -21,11 +21,33 @@ Function SqlInt(ByVal v)
     End If
 End Function
 
-id = Request.QueryString("id")
-If id = "" Or Not IsNumeric(id) Then
-    id = 0
-Else
-    id = CLng(id)
+' ID 格式守卫：含字母等非法格式（如 1913k）或超长返回 -1，按「记录不存在」
+' 跳转 notfound 页——不再静默归零跳过审稿（防误判操作成功）。空参数仍为 0
+' （无操作，保持原行为）。纯字符扫描实现（跨平台约束：不使用 RegExp 对象）
+Function DocIdLng(ByVal s)
+    Dim t, j
+    t = Trim(s & "")
+    DocIdLng = 0
+    If t = "" Then Exit Function
+    If Len(t) > 9 Then
+        DocIdLng = -1
+        Exit Function
+    End If
+    For j = 1 To Len(t)
+        If InStr("0123456789", Mid(t, j, 1)) = 0 Then
+            DocIdLng = -1
+            Exit Function
+        End If
+    Next
+    DocIdLng = CLng(t)
+End Function
+
+id = DocIdLng(Request.QueryString("id"))
+If id = -1 Then
+    conn.Close
+    Set conn = Nothing
+    Response.Redirect "notfound.asp?t=doc"
+    Response.End
 End If
 
 st = Request.QueryString("st")

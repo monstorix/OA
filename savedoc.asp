@@ -48,11 +48,34 @@ Function SqlInt(ByVal v)
     End If
 End Function
 
-id = Request.QueryString("id")
-If id = "" Or Not IsNumeric(id) Then
-    id = 0
-Else
-    id = CLng(id)
+' ID 格式守卫：仅接受纯数字（1-9 位）；空参数返回 0（= 新建语义），
+' 含字母等非法格式（如 1913k）或超长返回 -1，按「记录不存在」跳转 notfound 页，
+' 绝不静默归零写入新稿（防篡改 URL 造成意外写入）。
+' 纯字符扫描实现（跨平台约束：不使用 RegExp 对象）
+Function DocIdLng(ByVal s)
+    Dim t, j
+    t = Trim(s & "")
+    DocIdLng = 0
+    If t = "" Then Exit Function
+    If Len(t) > 9 Then
+        DocIdLng = -1
+        Exit Function
+    End If
+    For j = 1 To Len(t)
+        If InStr("0123456789", Mid(t, j, 1)) = 0 Then
+            DocIdLng = -1
+            Exit Function
+        End If
+    Next
+    DocIdLng = CLng(t)
+End Function
+
+id = DocIdLng(Request.QueryString("id"))
+If id = -1 Then
+    conn.Close
+    Set conn = Nothing
+    Response.Redirect "notfound.asp?t=doc"
+    Response.End
 End If
 
 conn.CommandTimeout = 120
@@ -60,6 +83,19 @@ conn.CommandTimeout = 120
 ' —— 读取表单：只做类型规范化；引号/反斜杠转义统一由 SqlStr() 负责 ——
 ' 文号（DocID）与栏目（lanmu）为其他部门用例，已停用，不再写入
 docTitle     = Trim(Request.Form("DocTitle") & "")
+' 标题空值守卫：正常表单 DocTitle 为必填（HTML required），服务端收到空标题
+' 只可能是非常规提交——不做任何写入（新建不插垃圾行，修改不清空原稿标题），
+' 直接回编辑页。放在所有写路径之前
+If docTitle = "" Then
+    conn.Close
+    Set conn = Nothing
+    If id > 0 Then
+        Response.Redirect "DocEdit.asp?id=" & id
+    Else
+        Response.Redirect "DocEdit.asp"
+    End If
+    Response.End
+End If
 ' 主记者（上稿记者）= 提交人本人，服务端权威赋值：表单不再携带 Reporter，
 ' 规避篡改与缺字段提交把主记者清零（曾引发保存后列表显示「未知记者」）
 docReporter  = Session("user_id") & ""
