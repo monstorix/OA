@@ -12,3 +12,51 @@
   height: 100%;
   stroke-width: 2;
 }
+/* 品牌头（Hero 顶部：图标 + 系统名，WordPress 徽标位） */
+.install-brand-name {
+  color: #fff;
+  font-weight: 600;
+  font-size: 1.25rem;
+  margin-top: .5rem;
+  letter-spacing: .05em;
+}
+/* 分节步骤徽标（圆形序号，对应 WordPress 分步引导） */
+.install-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--bulma-primary);
+  color: #fff;
+  font-size: .85rem;
+  font-weight: 700;
+  margin-right: .5rem;
+}
+/* 环境自检紧凑行（替代整宽表格，降低视觉占用） */
+.install-check {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .3rem 0;
+  font-size: .875rem;
+}
+.install-check .install-check-state {
+  flex: none;
+  display: inline-flex;
+  width: 1.1em;
+  height: 1.1em;
+}
+/* 完成页/锁定页图标头 */
+.install-state-icon {
+  display: inline-flex;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto;
+}
+/* 页脚（Hero 上的浅色文字） */
+.install-foot {
+  color: rgba(255, 255, 255, .75);
+}

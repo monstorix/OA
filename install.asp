@@ -717,10 +717,19 @@ End Function
   <div class="container px-4 py-5">
     <div class="install-card">
 
+      <% ' 品牌头：WordPress 徽标位（安装前站点名未定，用系统通用名） %>
+      <div class="has-text-centered mb-4">
+        <span class="icon is-large has-text-white install-state-icon"><i data-lucide="newspaper"></i></span>
+        <p class="install-brand-name">融媒体稿件系统</p>
+      </div>
+
 <% If installed Then %>
       <div class="box">
-        <h1 class="title is-4 mb-1">本站已安装</h1>
-        <p class="subtitle is-6 has-text-grey">检测到本站已完成初始化，安装向导已锁定。</p>
+        <div class="has-text-centered mb-3">
+          <span class="icon is-large has-text-warning install-state-icon"><i data-lucide="lock"></i></span>
+          <h1 class="title is-4 mt-3 mb-1">本站已安装</h1>
+          <p class="subtitle is-6 has-text-grey mb-0">检测到本站已完成初始化，安装向导已锁定。</p>
+        </div>
         <hr class="my-3">
         <div class="content is-size-6">
           <ul class="mb-2">
@@ -730,9 +739,9 @@ End Function
           </ul>
         </div>
 <% If FsoFileExists(lockPath) Then %>
-        <p class="help has-text-grey">install.lock 生成于安装之时，是防重复安装的保护锁。</p>
+        <p class="help has-text-grey mb-0">install.lock 生成于安装之时，是防重复安装的保护锁。</p>
 <% Else %>
-        <div class="notification is-warning is-light py-2">
+        <div class="notification is-warning is-light py-2 mb-0">
           检测到现有数据库中已存在用户数据（未找到 install.lock），为防误装覆盖已拒绝执行。
         </div>
 <% End If %>
@@ -740,8 +749,11 @@ End Function
 
 <% ElseIf done Then %>
       <div class="box">
-        <h1 class="title is-4 mb-1 has-text-success">安装完成！</h1>
-        <p class="subtitle is-6 has-text-grey">全部步骤已成功执行，站点已就绪。</p>
+        <div class="has-text-centered mb-3">
+          <span class="icon is-large has-text-success install-state-icon"><i data-lucide="circle-check-big"></i></span>
+          <h1 class="title is-4 mt-3 mb-1">安装完成！</h1>
+          <p class="subtitle is-6 has-text-grey mb-0">全部步骤已成功执行，站点已就绪。</p>
+        </div>
         <hr class="my-3">
         <div class="notification is-success is-light py-2 is-size-6"><%=stepLog%></div>
         <div class="content is-size-6 mt-3">
@@ -772,111 +784,143 @@ dirOk = DirWritable()
 %>
       <div class="box">
         <h1 class="title is-4 mb-1">站点安装向导</h1>
-        <p class="subtitle is-6 has-text-grey">填好以下信息，一分钟完成安装。</p>
-        <hr class="my-3">
+        <p class="subtitle is-6 has-text-grey mb-0">备好数据库连接信息，一分钟完成安装。</p>
+      </div>
+
 <% If stepErr <> "" Then %>
-        <div class="notification is-danger is-light py-2 is-size-6">
-          <strong>安装未完成：</strong><%=stepErr%><br>
-          <span class="has-text-grey">已完成的步骤不受影响，修正后重新提交即可继续。</span>
-        </div>
-<% End If %>
-
-        <p class="heading mb-1">环境自检</p>
-        <table class="table is-fullwidth is-narrow mb-3">
-          <tbody>
-            <tr><td>数据库连接组件（ADODB.Connection）</td>
-                <td class="has-text-right"><%If compConn Then%><span class="tag is-success">通过</span><%Else%><span class="tag is-danger">不可用</span><%End If%></td></tr>
-            <tr><td>文件流组件（ADODB.Stream）</td>
-                <td class="has-text-right"><%If compStream Then%><span class="tag is-success">通过</span><%Else%><span class="tag is-danger">不可用</span><%End If%></td></tr>
-            <tr><td>文件系统组件（FileSystemObject）</td>
-                <td class="has-text-right"><%If compFso Then%><span class="tag is-success">通过</span><%Else%><span class="tag is-danger">不可用</span><%End If%></td></tr>
-            <tr><td>站点目录写权限</td>
-                <td class="has-text-right"><%If dirOk Then%><span class="tag is-success">通过</span><%Else%><span class="tag is-danger">不可写</span><%End If%></td></tr>
-          </tbody>
-        </table>
-<% If Not (compConn And compStream And compFso And dirOk) Then %>
-        <div class="notification is-danger is-light py-2 is-size-6">
-          存在未通过的自检项，暂时无法安装：请确认服务器已启用相应组件、
-          Web 进程对站点目录（<%=Server.MapPath(".")%>）具有写权限后刷新本页。
-        </div>
-<% Else %>
-        <form method="post" action="install.asp?act=run">
-          <p class="heading mb-1">第一步 · 数据库</p>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="db_server">服务器</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="text" id="db_server" name="db_server" value="<%=Server.HTMLEncode(dbServer & "")%>" placeholder="通常为 127.0.0.1" required>
-            </div></div></div>
-          </div>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="db_port">端口</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="text" id="db_port" name="db_port" value="<%=Server.HTMLEncode(dbPort & "")%>" placeholder="3306">
-            </div></div></div>
-          </div>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="db_name">数据库名</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="text" id="db_name" name="db_name" value="<%=Server.HTMLEncode(dbName & "")%>" placeholder="不存在时将自动创建（需账号有权限）" required>
-            </div></div></div>
-          </div>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="db_uid">用户名</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="text" id="db_uid" name="db_uid" value="<%=Server.HTMLEncode(dbUid & "")%>" required>
-            </div></div></div>
-          </div>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="db_pwd">密码</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="password" id="db_pwd" name="db_pwd" autocomplete="new-password" placeholder="数据库账号密码">
-            </div></div></div>
-          </div>
-
-          <p class="heading mb-1 mt-4">第二步 · 站点信息</p>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="site_name">站点名称</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="text" id="site_name" name="site_name" maxlength="30" value="<%=Server.HTMLEncode(siteName & "")%>" placeholder="显示在导航栏与登录页，如：XX县融媒体中心稿件系统" required>
-            </div></div></div>
-          </div>
-
-          <p class="heading mb-1 mt-4">第三步 · 管理员账号</p>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="admin_name">用户名</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="text" id="admin_name" name="admin_name" maxlength="20" value="<%=Server.HTMLEncode(adminName & "")%>" placeholder="如：admin" required>
-            </div></div></div>
-          </div>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="admin_pass">密码</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="password" id="admin_pass" name="admin_pass" maxlength="32" autocomplete="new-password" placeholder="6-32 位" required>
-            </div></div></div>
-          </div>
-          <div class="field is-horizontal">
-            <div class="field-label is-small"><label class="label is-small" for="admin_pass2">确认密码</label></div>
-            <div class="field-body"><div class="field"><div class="control">
-              <input class="input is-small" type="password" id="admin_pass2" name="admin_pass2" maxlength="32" autocomplete="new-password" placeholder="再次输入密码" required>
-            </div></div></div>
-          </div>
-
-          <button class="button is-link is-fullwidth mt-3" type="submit"
-            data-confirm="将连接数据库并初始化数据表、写入配置文件，确认开始安装？">
-            <span class="icon is-small"><i data-lucide="rocket"></i></span><span>开始安装</span>
-          </button>
-          <p class="help has-text-grey mt-2">
-            安装过程：连接数据库（不存在时自动建库）→ 创建数据表 → 创建管理员 →
-            写入 config/site.yaml.asp（站点配置唯一来源）→ 校验解析模板 → 写入安装锁。
-            现有同名配置文件会自动备份为 *.bak.asp。
-          </p>
-        </form>
-<% End If %>
+      <div class="notification is-danger is-light is-size-6">
+        <strong>安装未完成：</strong><%=stepErr%><br>
+        <span class="has-text-grey">已完成的步骤不受影响，修正后重新提交即可继续。</span>
       </div>
 <% End If %>
 
+      <% ' 分节卡片一：环境自检（紧凑行 + 汇总徽标，全部通过时弱化呈现） %>
+      <div class="box">
+        <h2 class="title is-6 mb-2 is-flex is-align-items-center">
+          环境自检
+          <% If (compConn And compStream And compFso And dirOk) Then %>
+          <span class="tag is-success is-light ml-2">4/4 通过</span>
+          <% Else %>
+          <span class="tag is-danger is-light ml-2">存在未通过项</span>
+          <% End If %>
+        </h2>
+        <div class="install-check">
+          <span class="install-check-state has-text-<%If compConn Then%>success<%Else%>danger<%End If%>"><i data-lucide="<%If compConn Then%>circle-check<%Else%>circle-x<%End If%>"></i></span>
+          <span>数据库连接组件（ADODB.Connection）</span>
+        </div>
+        <div class="install-check">
+          <span class="install-check-state has-text-<%If compStream Then%>success<%Else%>danger<%End If%>"><i data-lucide="<%If compStream Then%>circle-check<%Else%>circle-x<%End If%>"></i></span>
+          <span>文件流组件（ADODB.Stream）</span>
+        </div>
+        <div class="install-check">
+          <span class="install-check-state has-text-<%If compFso Then%>success<%Else%>danger<%End If%>"><i data-lucide="<%If compFso Then%>circle-check<%Else%>circle-x<%End If%>"></i></span>
+          <span>文件系统组件（FileSystemObject）</span>
+        </div>
+        <div class="install-check">
+          <span class="install-check-state has-text-<%If dirOk Then%>success<%Else%>danger<%End If%>"><i data-lucide="<%If dirOk Then%>circle-check<%Else%>circle-x<%End If%>"></i></span>
+          <span>站点目录写权限</span>
+        </div>
+<% If Not (compConn And compStream And compFso And dirOk) Then %>
+        <div class="notification is-danger is-light py-2 mt-2 mb-0 is-size-7">
+          存在未通过的自检项，暂时无法安装：请确认服务器已启用相应组件、
+          Web 进程对站点目录（<%=Server.MapPath(".")%>）具有写权限后刷新本页。
+        </div>
+<% End If %>
+      </div>
+
+<% If (compConn And compStream And compFso And dirOk) Then %>
+      <form method="post" action="install.asp?act=run">
+        <% ' 分节卡片二：数据库连接 %>
+        <div class="box">
+          <h2 class="title is-6 mb-3 is-flex is-align-items-center"><span class="install-step">1</span>数据库连接</h2>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="db_server">服务器</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="text" id="db_server" name="db_server" value="<%=Server.HTMLEncode(dbServer & "")%>" placeholder="通常为 127.0.0.1" required></div>
+              <p class="help mb-0">数据库服务器地址，本机安装保持默认即可。</p>
+            </div></div>
+          </div>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="db_port">端口</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="text" id="db_port" name="db_port" value="<%=Server.HTMLEncode(dbPort & "")%>" placeholder="3306"></div>
+              <p class="help mb-0">MySQL/MariaDB 端口，默认 3306。</p>
+            </div></div>
+          </div>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="db_name">数据库名</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="text" id="db_name" name="db_name" value="<%=Server.HTMLEncode(dbName & "")%>" placeholder="如：gjxt" required></div>
+              <p class="help mb-0">数据库不存在时将自动创建（需账号有建库权限）。</p>
+            </div></div>
+          </div>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="db_uid">用户名</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="text" id="db_uid" name="db_uid" value="<%=Server.HTMLEncode(dbUid & "")%>" placeholder="如：root" required></div>
+            </div></div>
+          </div>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="db_pwd">密码</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="password" id="db_pwd" name="db_pwd" autocomplete="new-password" placeholder="数据库账号密码"></div>
+              <p class="help mb-0">仅用于写入站点配置文件，不会明文展示。</p>
+            </div></div>
+          </div>
+        </div>
+
+        <% ' 分节卡片三：站点信息 %>
+        <div class="box">
+          <h2 class="title is-6 mb-3 is-flex is-align-items-center"><span class="install-step">2</span>站点信息</h2>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="site_name">站点名称</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="text" id="site_name" name="site_name" maxlength="30" value="<%=Server.HTMLEncode(siteName & "")%>" placeholder="如：XX县融媒体中心稿件系统" required></div>
+              <p class="help mb-0">显示在导航栏与登录页，安装后可在「管理中心 → 站点信息」修改。</p>
+            </div></div>
+          </div>
+        </div>
+
+        <% ' 分节卡片四：管理员账号 %>
+        <div class="box">
+          <h2 class="title is-6 mb-3 is-flex is-align-items-center"><span class="install-step">3</span>管理员账号</h2>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="admin_name">用户名</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="text" id="admin_name" name="admin_name" maxlength="20" value="<%=Server.HTMLEncode(adminName & "")%>" placeholder="如：admin" required></div>
+              <p class="help mb-0">用于登录管理中心，不超过 20 字。</p>
+            </div></div>
+          </div>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="admin_pass">密码</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="password" id="admin_pass" name="admin_pass" maxlength="32" autocomplete="new-password" placeholder="6-32 位" required></div>
+            </div></div>
+          </div>
+          <div class="field is-horizontal">
+            <div class="field-label is-normal"><label class="label" for="admin_pass2">确认密码</label></div>
+            <div class="field-body"><div class="field">
+              <div class="control"><input class="input" type="password" id="admin_pass2" name="admin_pass2" maxlength="32" autocomplete="new-password" placeholder="再次输入密码" required></div>
+              <p class="help mb-0">请牢记该密码，首次登录后可在「个人信息」修改。</p>
+            </div></div>
+          </div>
+        </div>
+
+        <button class="button is-link is-medium is-fullwidth" type="submit"
+          data-confirm="将连接数据库并初始化数据表、写入配置文件，确认开始安装？">
+          <span class="icon is-small"><i data-lucide="rocket"></i></span><span>开始安装</span>
+        </button>
+        <p class="help has-text-grey mt-2">
+          安装过程：连接数据库（不存在时自动建库）→ 创建数据表 → 创建管理员 →
+          写入 config/site.yaml.asp（站点配置唯一来源）→ 校验解析模板 → 写入安装锁。
+          现有同名配置文件会自动备份为 *.bak.asp。
+        </p>
+      </form>
+<% End If %>
+<% End If %>
+
     </div>
-    <p class="has-text-centered is-size-7 mt-3" style="color: rgba(255,255,255,.75);">融媒体稿件系统 · 安装向导</p>
+    <p class="has-text-centered is-size-7 mt-3 install-foot">融媒体稿件系统 · 安装向导</p>
   </div>
 </section>
 </body>
