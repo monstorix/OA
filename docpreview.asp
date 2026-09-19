@@ -37,10 +37,7 @@ Response.Charset = "utf-8"
 <head>
 <meta charset="utf-8">
 <title>稿件预览</title>
-<style>
-  body { font-family: "IBM Plex Sans", "Microsoft YaHei", Helvetica, sans-serif; font-size: 15px; line-height: 1.8; color: #1a1a1a; padding: 16px 20px; margin: 0; }
-  img { max-width: 100%; height: auto; }
-</style>
+<link rel="stylesheet" href="css/docpreview.css">
 </head>
 <body>
 <%If t = "" Then%>

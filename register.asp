@@ -167,7 +167,7 @@ Set conn = Nothing
               <div class="field">
                 <label class="label is-small" for="sq_q">密保问题</label>
                 <div class="control select is-small" style="width:100%;">
-                  <select id="sq_q" name="sq_q" style="width:100%;">
+                  <select id="sq_q" name="sq_q" style="width:100%;" data-custom-target="sqCustomWrap">
                     <option value="">不设置（可稍后在个人信息中完善）</option>
 <%
 Dim sqPresets, sqP
@@ -206,15 +206,7 @@ Next
     <div class="content has-text-centered has-text-white-ter pb-3">© 2026 <%=Server.HTMLEncode(SITE_NAME)%></div>
   </div>
 </section>
-<script>
-const sqSel = document.getElementById('sq_q');
-const sqCustomWrap = document.getElementById('sqCustomWrap');
-if (sqSel && sqCustomWrap) {
-  const sqSync = () => { sqCustomWrap.style.display = sqSel.value === 'custom' ? '' : 'none'; };
-  sqSel.addEventListener('change', sqSync);
-  sqSync();
-}
-</script>
+
 </body>
 </html>
 

@@ -6,12 +6,15 @@
 ' 全部工具函数（SQL 转义、UTF-8 读写、备份、安全替换）内置于本页。
 '
 ' 流程：
-'   1. 已安装判定（install.lock 存在，或现有 conn.asp 可连库且 oauser 有数据）→ 拒绝重装
+'   1. 已安装判定（install.lock 存在，或现有配置可连库且 oauser 有数据）→ 拒绝重装
 '   2. 环境自检（组件可用性 + 目录写权限）→ 安装表单（数据库 / 站点名称 / 管理员账号）
 '   3. 提交后依序执行：连接并按需建库 → 建表（6 张，含 DocPlain 生成列与
-'      doc_reporters 计分绑定表）→ 创建管理员 → 安全写入 conn.asp / siteinfo.asp →
-'      写 install.lock
+'      doc_reporters 计分绑定表）→ 创建管理员 → 安全写入 config/site.yaml.asp →
+'      校验 conn.asp / siteinfo.asp 解析模板版本 → 写 install.lock
 '   4. 完成页：登录入口 + 新站引导清单 + 安全提示（删除 install.asp）
+' 配置架构（WordPress 式）：站点名称与数据库连接统一存于 config/site.yaml.asp
+' （ASP 壳护持防口令泄露）；conn.asp / siteinfo.asp 为固定解析模板（代码），
+' 升级时可随发行包整文件替换而配置不受影响。
 ' 跨平台约束（Linux 迁移目标）：仅使用 ADODB.Connection/Stream 与
 ' Scripting.FileSystemObject（AxonASP 引擎层实现）；MD5 为纯 VBScript（md5.inc）。
 Option Explicit
@@ -185,6 +188,47 @@ Function TestConn(ByVal cs, ByRef errDesc)
     On Error GoTo 0
 End Function
 
+' 生成 config/site.yaml.asp 文本（ASP 壳护持 + 说明头，格式与发行版一致；
+' 值均经本页 HasBadSeq 校验，无引号/换行/定界符，无需再转义）
+Function BuildYamlFile(ByVal sName, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd)
+    Dim t
+    t = "<%" & vbCrLf & _
+        "' ==================================================================" & vbCrLf & _
+        "' config/site.yaml.asp — 站点核心配置（全站唯一配置来源）" & vbCrLf & _
+        "' ------------------------------------------------------------------" & vbCrLf & _
+        "' 采用 YAML 子集（两级 section.key: value）集中管理站点相关配置，" & vbCrLf & _
+        "' 地位等同 WordPress 的 wp-config.php：升级系统时【请勿覆盖本文件】。" & vbCrLf & _
+        "'" & vbCrLf & _
+        "' 为何以 .asp 护壳：AxonASP 会把 .yaml/.toml 等未知扩展名当作静态文件" & vbCrLf & _
+        "' 直接下发，数据库口令将随之泄露；包一层 ASP 定界符（内容置于 VBScript" & vbCrLf & _
+        "' 注释中，行首以 ""' "" 前缀保护）后，任何直接访问只会得到空白输出。" & vbCrLf & _
+        "'" & vbCrLf & _
+        "' 修改方式（任选其一，均立即生效）：" & vbCrLf & _
+        "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称与数据库连接；" & vbCrLf & _
+        "'   2. 直接编辑本文件（保持两级缩进 + 冒号 + 空格 + 值的写法）。" & vbCrLf & _
+        "' ==================================================================" & vbCrLf & _
+        "' site:" & vbCrLf & _
+        "'   name: " & sName & vbCrLf & _
+        "' database:" & vbCrLf & _
+        "'   driver: Driver=MySQL" & vbCrLf & _
+        "'   server: " & dSrv & vbCrLf & _
+        "'   port: " & dPort & vbCrLf & _
+        "'   name: " & dDb & vbCrLf & _
+        "'   user: " & dUid & vbCrLf & _
+        "'   password: " & dPwd & vbCrLf & _
+        "%" & ">" & vbCrLf
+    BuildYamlFile = t
+End Function
+
+' 确保 config 子目录存在（不存在时创建）
+Sub EnsureConfigDir()
+    Dim fso, d
+    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    d = Server.MapPath("config")
+    If Not fso.FolderExists(d) Then fso.CreateFolder d
+    Set fso = Nothing
+End Sub
+
 ' 组件自检：能创建返回 True
 Function CompOk(ByVal progId)
     Dim o
@@ -218,21 +262,67 @@ Function DirWritable()
     On Error GoTo 0
 End Function
 
-' 已安装深度判定：现有 conn.asp 能连库且 oauser 表有数据
+' 已安装深度判定：现有配置能连库且 oauser 表有数据
 ' （install.lock 缺失时的兜底防线，防止已部署站点被任何人重装覆盖）
+' 配置来源优先 config/site.yaml.asp（新架构）；解析不到连接参数时回退
+' 旧版 conn.asp 字面量解析（兼容升级前的旧部署）。
 Function DetectInstalledByConn()
-    Dim txt, cs, srv, port, dbn, uid, pwd, cn, rs, cnt
+    Dim txt, cs, srv, port, dbn, uid, pwd, drv, cn, rs, cnt
+    Dim rows, row, i, t, pos, k, v, indent, sec
     DetectInstalledByConn = False
-    txt = ReadUtf8File(Server.MapPath("conn.asp"))
-    If txt = "" Or Len(txt) < 60 Then Exit Function
-    srv = CfgVal(txt, "Server")
-    port = CfgVal(txt, "Port")
-    dbn = CfgVal(txt, "Database")
-    uid = CfgVal(txt, "Uid")
-    pwd = CfgVal(txt, "Pwd")
+    srv = "" : port = "" : dbn = "" : uid = "" : pwd = "" : drv = ""
+    ' ---- 优先：解析 config/site.yaml.asp（与全站解析器同口径） ----
+    txt = ReadUtf8File(Server.MapPath("config/site.yaml.asp"))
+    If txt <> "" Then
+        sec = ""
+        rows = Split(Replace(txt, vbCr, ""), vbLf)
+        For i = 0 To UBound(rows)
+            row = rows(i)
+            If Left(row, 2) = "' " Then
+                row = Mid(row, 3)
+            ElseIf row = "'" Then
+                row = ""
+            End If
+            row = RTrim(row)
+            If Trim(row) <> "" And Left(Trim(row), 1) <> "#" Then
+                indent = (Left(row, 1) = " ")
+                t = Trim(row)
+                pos = InStr(t, ":")
+                If pos > 0 Then
+                    k = Trim(Left(t, pos - 1))
+                    v = Trim(Mid(t, pos + 1))
+                    If Len(v) >= 2 And Left(v, 1) = """" And Right(v, 1) = """" Then
+                        v = Mid(v, 2, Len(v) - 2)
+                    End If
+                    If v = "" And Not indent Then
+                        sec = k
+                    ElseIf indent Then
+                        Select Case sec & "." & k
+                            Case "database.driver"   : drv = v
+                            Case "database.server"   : srv = v
+                            Case "database.port"     : port = v
+                            Case "database.name"     : dbn = v
+                            Case "database.user"     : uid = v
+                            Case "database.password" : pwd = v
+                        End Select
+                    End If
+                End If
+            End If
+        Next
+    End If
+    ' ---- 回退：旧版 conn.asp 字面量连接串（升级前的旧部署） ----
+    If srv = "" Or dbn = "" Or uid = "" Then
+        txt = ReadUtf8File(Server.MapPath("conn.asp"))
+        srv = CfgVal(txt, "Server")
+        port = CfgVal(txt, "Port")
+        dbn = CfgVal(txt, "Database")
+        uid = CfgVal(txt, "Uid")
+        pwd = CfgVal(txt, "Pwd")
+    End If
     If srv = "" Or dbn = "" Or uid = "" Then Exit Function
     If port = "" Then port = "3306"
-    cs = "Driver=MySQL;Server=" & srv & ";Port=" & port & ";Database=" & dbn & ";Uid=" & uid & ";Pwd=" & pwd & ";"
+    If drv = "" Then drv = "Driver=MySQL"
+    cs = drv & ";Server=" & srv & ";Port=" & port & ";Database=" & dbn & ";Uid=" & uid & ";Pwd=" & pwd & ";"
     If Not TestConn(cs, "") Then Exit Function
     On Error Resume Next
     Set cn = Server.CreateObject("ADODB.Connection")
@@ -261,7 +351,7 @@ End If
 Dim act, stepLog, stepErr, done
 Dim dbServer, dbPort, dbName, dbUid, dbPwd
 Dim siteName, adminName, adminPass, adminPass2, connStr
-Dim okConn, okTables, okAdmin, okConnFile, okSiteFile, okLock
+Dim okConn, okTables, okAdmin, okCfgFile, okTplCheck, okLock
 Dim cn2, rs2, verTxt
 
 act = Request.QueryString("act") & ""
@@ -341,54 +431,44 @@ If act = "run" And Not installed Then
             okAdmin = CreateAdmin(connStr, adminName, adminPass, stepErr, stepLog)
         End If
 
-        ' ---------- 步骤 4：写入 conn.asp ----------
+        ' ---------- 步骤 4：写入 config/site.yaml.asp（站点配置唯一来源） ----------
         If okAdmin And stepErr = "" Then
-            Dim connText
-            connText = "<%" & vbCrLf & _
-                "Option Explicit" & vbCrLf & _
-                "' 连接参数说明：Driver=MySQL 为 Windows ODBC 驱动写法；若站点迁移到" & vbCrLf & _
-                "' Linux（AxonASP），请按其文档调整此行驱动前缀（其余参数不变），仅改本文件即可。" & vbCrLf & _
-                "Dim conn, connReady" & vbCrLf & _
-                "' pageTitle：各页 <head> 引用 pagehead.asp（公共头）前赋值的页面标题；" & vbCrLf & _
-                "' 在此统一声明以满足页面级 Option Explicit（含 conn.asp 的所有页面均生效）。" & vbCrLf & _
-                "Dim pageTitle" & vbCrLf & _
-                "connReady = False" & vbCrLf & _
-                "On Error Resume Next" & vbCrLf & _
-                "Set conn = Server.CreateObject(""ADODB.Connection"")" & vbCrLf & _
-                "conn.ConnectionString =  ""Driver=MySQL;Server=" & dbServer & ";Port=" & dbPort & _
-                ";Database=" & dbName & ";Uid=" & dbUid & ";Pwd=" & dbPwd & ";""" & vbCrLf & _
-                "conn.Open" & vbCrLf & _
-                "If Err.Number = 0 Then connReady = True" & vbCrLf & _
-                "On Error GoTo 0" & vbCrLf & "%" & ">" & vbCrLf
-            BackupIfExists Server.MapPath("conn.asp")
-            okConnFile = SaveUtf8File(Server.MapPath("conn.asp"), connText)
-            If okConnFile Then
-                stepLog = stepLog & "数据库配置已写入 conn.asp。<br>"
-            Else
-                stepErr = "写入 conn.asp 失败（目录权限或验证未通过）——数据库与表已就绪，可手工按上述参数创建 conn.asp 后重跑本向导补全后续步骤"
+            Dim yamlText
+            yamlText = BuildYamlFile(siteName, dbServer, dbPort, dbName, dbUid, dbPwd)
+            On Error Resume Next
+            EnsureConfigDir
+            If Err.Number <> 0 Then
+                stepErr = "创建 config 目录失败：" & Err.Description & "（请检查目录写权限）"
+                Err.Clear
+            End If
+            On Error GoTo 0
+            If stepErr = "" Then
+                BackupIfExists Server.MapPath("config/site.yaml.asp")
+                okCfgFile = SaveUtf8File(Server.MapPath("config/site.yaml.asp"), yamlText)
+                If okCfgFile Then
+                    stepLog = stepLog & "站点配置已写入 config/site.yaml.asp。<br>"
+                Else
+                    stepErr = "写入 config/site.yaml.asp 失败（目录权限或验证未通过）——数据库与表已就绪，可手工按上述参数创建配置文件后重跑本向导补全后续步骤"
+                End If
             End If
         End If
 
-        ' ---------- 步骤 5：写入 siteinfo.asp ----------
-        If okConnFile And stepErr = "" Then
-            Dim siteText
-            siteText = "<%" & vbCrLf & _
-                "' siteinfo.asp — 站点信息常量（UTF-8 无 BOM）" & vbCrLf & _
-                "' 由 管理中心 → 站点信息（admin_site.asp）自动生成改写；" & vbCrLf & _
-                "' 手工修改本文件同样立即生效。改写前自动备份。" & vbCrLf & _
-                "' SITE_NAME 用于：顶部导航品牌名（nav.asp）、登录页标题（login.asp）。" & vbCrLf & _
-                "Const SITE_NAME = """ & siteName & """" & vbCrLf & "%" & ">" & vbCrLf
-            BackupIfExists Server.MapPath("siteinfo.asp")
-            okSiteFile = SaveUtf8File(Server.MapPath("siteinfo.asp"), siteText)
-            If okSiteFile Then
-                stepLog = stepLog & "站点名称已写入 siteinfo.asp。<br>"
+        ' ---------- 步骤 5：校验 conn.asp / siteinfo.asp 解析模板版本 ----------
+        ' 二者为固定代码模板（随发行包分发，升级时可整文件替换而不影响配置）。
+        ' 若仍为旧版（连接串/站点名硬编码在文件内），配置不会生效，需先替换。
+        If okCfgFile And stepErr = "" Then
+            If InStr(ReadUtf8File(Server.MapPath("conn.asp")), "config/site.yaml.asp") = 0 Then
+                stepErr = "检测到 conn.asp 为旧版硬编码模板——请先将发行包中的新版 conn.asp 覆盖到站点根目录（配置存于 config/site.yaml.asp，不受覆盖影响），再重跑本向导"
+            ElseIf InStr(ReadUtf8File(Server.MapPath("siteinfo.asp")), "config/site.yaml.asp") = 0 Then
+                stepErr = "检测到 siteinfo.asp 为旧版硬编码模板——请先将发行包中的新版 siteinfo.asp 覆盖到站点根目录（配置存于 config/site.yaml.asp，不受覆盖影响），再重跑本向导"
             Else
-                stepErr = "写入 siteinfo.asp 失败——可稍后在 管理中心 → 站点信息 中重试"
+                okTplCheck = True
+                stepLog = stepLog & "conn.asp / siteinfo.asp 解析模板校验通过。<br>"
             End If
         End If
 
         ' ---------- 步骤 6：写安装锁 ----------
-        If okSiteFile And stepErr = "" Then
+        If okTplCheck And stepErr = "" Then
             Dim fsoL, fhL
             On Error Resume Next
             Set fsoL = Server.CreateObject("Scripting.FileSystemObject")
@@ -630,11 +710,7 @@ End Function
 <head>
 <% pageTitle = "站点安装向导" %>
 <!--#include file="pagehead.asp"-->
-<style>
-  .install-hero { min-height: 100vh; background: linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%); }
-  .install-card { max-width: 640px; margin: 0 auto; }
-  .icon svg { width: 100%; height: 100%; stroke-width: 2; }
-</style>
+<link rel="stylesheet" href="css/install.css">
 </head>
 <body>
 <section class="hero install-hero is-flex is-align-items-center">
@@ -791,7 +867,8 @@ dirOk = DirWritable()
           </button>
           <p class="help has-text-grey mt-2">
             安装过程：连接数据库（不存在时自动建库）→ 创建数据表 → 创建管理员 →
-            生成 conn.asp / siteinfo.asp → 写入安装锁。现有同名配置文件会自动备份为 *.bak.asp。
+            写入 config/site.yaml.asp（站点配置唯一来源）→ 校验解析模板 → 写入安装锁。
+            现有同名配置文件会自动备份为 *.bak.asp。
           </p>
         </form>
 <% End If %>

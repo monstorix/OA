@@ -120,4 +120,33 @@
 
   window.uiToast = uiToast;
   window.uiConfirm = uiConfirm;
+
+  /* 分页跳转（gjgl/search/tags/userlist 共用）：pgnum 输入 + data-max 上限 */
+  window.goPage = (base) => {
+    const input = document.getElementById('pgnum');
+    let v = parseInt(input.value, 10);
+    let max = parseInt(input.getAttribute('data-max'), 10);
+    if (isNaN(v) || v < 1) { v = 1; }
+    if (isNaN(max) || max < 1) { max = 1; }
+    if (v > max) { v = max; }
+    if (typeof showPageLoading === 'function') { showPageLoading('正在加载…'); }
+    location.href = base + v;
+  };
+
+  /* 密保问题"自定义"联动（register/myinfo 共用）：select[data-custom-target]
+     选中 custom 时显示目标输入框，其余隐藏 */
+  const sqSyncAll = () => {
+    document.querySelectorAll('select[data-custom-target]').forEach((sel) => {
+      const t = document.getElementById(sel.getAttribute('data-custom-target'));
+      if (t) { t.style.display = sel.value === 'custom' ? '' : 'none'; }
+    });
+  };
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.matches && e.target.matches('select[data-custom-target]')) { sqSyncAll(); }
+  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', sqSyncAll);
+  } else {
+    sqSyncAll();
+  }
 })();

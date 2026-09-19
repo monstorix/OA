@@ -289,18 +289,7 @@ End If
 <head>
 <% pageTitle = "稿件搜索" %>
 <!--#include file="pagehead.asp"-->
-<script>
-const goPage = (base) => {
-  const input = document.getElementById('pgnum');
-  let v = parseInt(input.value, 10);
-  let max = parseInt(input.getAttribute('data-max'), 10);
-  if (isNaN(v) || v < 1) { v = 1; }
-  if (isNaN(max) || max < 1) { max = 1; }
-  if (v > max) { v = max; }
-  showPageLoading('正在加载…');
-  location.href = base + v;
-};
-</script>
+
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -521,31 +510,8 @@ Set rsT = Nothing
     </section>
   </div>
 </div>
-<script>
-const pvOpen = (id, t) => {
-  const m = document.getElementById('pvModal');
-  document.getElementById('pvTitle').textContent = t || ('稿件 #' + id);
-  document.getElementById('pvFrame').src = 'docpreview.asp?id=' + id;
-  m.classList.add('is-active');
-};
-const pvClose = () => {
-  const m = document.getElementById('pvModal');
-  m.classList.remove('is-active');
-  document.getElementById('pvFrame').src = 'about:blank';
-};
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pvClose(); } });
-</script>
-<script>
-const jcDoc = () => {
-  const ks = document.getElementById('docdataks').value;
-  const js = document.getElementById('docdatajs').value;
-  if ((ks !== '' || js !== '') && (ks === '' || js === '')) {
-    uiToast('提交时间段的起止日期必须同时填写', 'is-danger');
-    return false;
-  }
-  return true;
-};
-</script>
+<script src="js/search.js"></script>
+
 </body>
 </html>
 <%

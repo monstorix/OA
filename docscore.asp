@@ -142,10 +142,6 @@ End Function
 <head>
 <% pageTitle = "稿件计分" %>
 <!--#include file="pagehead.asp"-->
-<style>
-  .score-input { width: 5em; }
-  .preview-frame { width: 100%; height: 70vh; border: 0; background: #fff; }
-</style>
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -289,20 +285,7 @@ Set conn = Nothing
     </section>
   </div>
 </div>
-<script>
-function openPreview(id) {
-  document.getElementById('previewFrame').src = 'docpreview.asp?id=' + id;
-  document.getElementById('previewModal').classList.add('is-active');
-}
-function closePreview() {
-  var m = document.getElementById('previewModal');
-  m.classList.remove('is-active');
-  document.getElementById('previewFrame').src = 'about:blank';
-}
-document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') closePreview();
-});
-</script>
+<script src="js/docscore.js"></script>
 <%End If%>
 
 <!--#include file="pagefoot.asp"-->

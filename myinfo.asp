@@ -246,7 +246,7 @@ Set conn = Nothing
         <div class="ufield-label"><label class="label" for="sq_q">密保问题</label></div>
         <div class="ufield-body">
           <div class="select" style="width:100%;">
-            <select id="sq_q" name="sq_q" style="width:100%;">
+            <select id="sq_q" name="sq_q" style="width:100%;" data-custom-target="sq_q_custom">
               <option value="">请选择密保问题…</option>
 <%
 sqPresets = Array("您就读的小学全称是什么？", "您母亲的名字是什么？", "您出生的城市是哪里？", "您第一辆自行车的品牌是什么？", "您小学班主任的姓名是什么？")
@@ -277,14 +277,6 @@ Next
 </section>
 
 <!--#include file="pagefoot.asp"-->
-<script>
-const sqSel2 = document.getElementById('sq_q');
-const sqCustom2 = document.getElementById('sq_q_custom');
-if (sqSel2 && sqCustom2) {
-  const sqSync2 = () => { sqCustom2.style.display = sqSel2.value === 'custom' ? '' : 'none'; };
-  sqSel2.addEventListener('change', sqSync2);
-  sqSync2();
-}
-</script>
+
 </body>
 </html>

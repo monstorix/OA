@@ -9,16 +9,11 @@
 <title><%=Server.HTMLEncode(pageTitle & "")%></title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <% ' site.css 带版本参数：改动样式后递增 v 即强制全员刷新缓存 %>
-<link rel="stylesheet" href="css/site.css?v=20260921">
+<link rel="stylesheet" href="css/site.css?v=20260922">
 <script src="js/ui.js"></script>
-<script>
-window.__initLucide = function () {
-  (function wait(n) {
-    if (window.lucide) { window.lucide.createIcons(); }
-    else if (n < 40) { setTimeout(function () { wait(n + 1); }, 100); }
-  })(0);
-};
-</script>
+<% ' lucide-init.js 必须同步执行（勿加 defer）：下方内联脚本在解析期注册
+   ' DOMContentLoaded 监听，defer 会导致注册时 __initLucide 尚未定义而失效 %>
+<script src="js/lucide-init.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
   onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
-<script>document.addEventListener('DOMContentLoaded', window.__initLucide);</script>
+<script>document.addEventListener('DOMContentLoaded', function () { if (window.__initLucide) window.__initLucide(); });</script>

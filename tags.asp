@@ -331,17 +331,6 @@ If pageNo > totalPages Then pageNo = totalPages
 </section>
 
 <!--#include file="pagefoot.asp"-->
-<script>
-const goPage = (base) => {
-  const input = document.getElementById('pgnum');
-  let v = parseInt(input.value, 10);
-  let max = parseInt(input.getAttribute('data-max'), 10);
-  if (isNaN(v) || v < 1) { v = 1; }
-  if (isNaN(max) || max < 1) { max = 1; }
-  if (v > max) { v = max; }
-  showPageLoading('正在加载…');
-  location.href = base + v;
-};
-</script>
+
 </body>
 </html>

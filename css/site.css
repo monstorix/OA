@@ -311,6 +311,7 @@ body.editor-fullscreen { padding-top: 0 !important; }
   border: 0;
   background: #fff;
 }
+.score-input { width: 5em; }
 
 /* 21. 站点级交互提示（js/ui.js）：顶部居中 toast（自动消隐、可手动关闭）；
       确认对话框沿用 Bulma modal 组件，无额外结构样式 */

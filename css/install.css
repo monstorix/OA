@@ -1,0 +1,14 @@
+/* install.css — 安装向导页专属样式（自 install.asp 内联样式外置） */
+.install-hero {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%);
+}
+.install-card {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.icon svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 2;
+}
