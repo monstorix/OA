@@ -130,12 +130,16 @@ End If
       <div class="level-left">
         <div class="level-item"><h1 class="title is-4 mb-0">稿件库</h1></div>
       </div>
+      <% ' 列表为空时中央空态框已有创建入口，右上角按钮隐藏避免重复 %>
+      <%If totalRecords > 0 Then%>
       <div class="level-right">
         <div class="level-item">
               <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
             </div>
       </div>
+      <%End If%>
     </div>
+    <%If totalRecords > 0 Then%>
     <div class="table-container">
     <table class="table is-fullwidth is-striped is-hoverable is-narrow">
     <thead>
@@ -231,6 +235,18 @@ End If
     </div>
     <%
     ShowNavBar()
+    %>
+    <%Else%>
+    <div class="box has-text-centered py-5">
+      <span class="icon is-large has-text-warning"><i data-lucide="inbox"></i></span>
+      <h2 class="title is-5 mt-3 mb-1"><%If Session("jb") = "jz" Then%>还没有属于您的稿件<%Else%>稿件库还没有稿件<%End If%></h2>
+      <p class="help mb-0">点击下方按钮创建第一篇稿件。</p>
+      <div class="buttons is-centered mt-4 mb-1">
+        <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
+      </div>
+    </div>
+    <%
+    End If
     rs.Close
     Set rs = Nothing
     conn.Close
