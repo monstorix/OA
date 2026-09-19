@@ -489,7 +489,7 @@ Set rsT = Nothing
     ShowNavBar()
     %>
     <%Else%>
-    <div class="box has-text-centered py-5">
+    <div class="box has-text-centered py-5 mt-5">
       <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>
       <h2 class="title is-5 mt-3 mb-1">没有符合条件的稿件</h2>
       <p class="help mb-0">试试调整或清除检索条件，也可以创建新稿件。</p>

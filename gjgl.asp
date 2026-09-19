@@ -237,7 +237,7 @@ End If
     ShowNavBar()
     %>
     <%Else%>
-    <div class="box has-text-centered py-5">
+    <div class="box has-text-centered py-5 mt-5">
       <span class="icon is-large has-text-warning"><i data-lucide="inbox"></i></span>
       <h2 class="title is-5 mt-3 mb-1"><%If Session("jb") = "jz" Then%>还没有属于您的稿件<%Else%>稿件库还没有稿件<%End If%></h2>
       <p class="help mb-0">点击下方按钮创建第一篇稿件。</p>

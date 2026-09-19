@@ -513,7 +513,7 @@ If pageNo > totalPages Then pageNo = totalPages
     conn.Close
     Set conn = Nothing
     %>
-    <div class="box has-text-centered py-5">
+    <div class="box has-text-centered py-5 mt-5">
       <span class="icon is-large has-text-warning"><i data-lucide="tags"></i></span>
       <%If kw = "" Then%>
       <h2 class="title is-5 mt-3 mb-1">还没有任何标签</h2>
