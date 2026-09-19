@@ -473,16 +473,16 @@ Set rsT = Nothing
                 isOwn = (rs("ownFlag") & "" = "1")
               End If
               If isOwn Then%>
-        <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank">编辑</a>
+        <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
             <%Else%>
         <button type="button" class="button is-small is-info is-light" data-t="<%=Server.HTMLEncode(docTitle)%>" onclick="pvOpen(<%=rowId%>, this.getAttribute('data-t'));">
           <span class="icon is-small"><i data-lucide="eye"></i></span><span>预览</span>
         </button>
             <%End If%>
         <%Else%>
-        <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank">编辑</a>
+        <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
-        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" onclick="return confirm('确定删除该稿件吗？');">删除</a>
+        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" onclick="return confirm('确定删除该稿件吗？');"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
         <%End If%>
         <%End If%>
       </td>
