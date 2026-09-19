@@ -217,11 +217,13 @@ Function ConvTxt(ByVal n, ByVal unit)
 End Function
 
 ' ================= 执行转换（act=convert） =================
-Dim createdList, convOrphan, convBind, convHeal, convErr, convDone, stillWarn
+Dim createdList, convOrphan, convBind, convHeal, convRe, convReBind, convErr, convDone, stillWarn
 createdList = ""
 convOrphan = -1        ' -1 = 未执行（表未就绪等原因跳过）
 convBind = -1
 convHeal = -1
+convRe = -1
+convReBind = -1
 convErr = ""
 convDone = (act = "convert")
 stillWarn = ""
@@ -353,6 +355,38 @@ If convDone Then
         Else
             Err.Clear
         End If
+
+        ' 4. 主记者按旧库ID回挂：台账 doc_old_map 留档的 old_reporter 如今在
+        '    oauser 中已存在（覆盖「管理员按旧系统用户ID重建用户」的对号场景，
+        '    含直接导入旧用户表的情形）且稿件仍无主 → 回挂 Reporter 并补绑定。
+        '    绝不触碰已有有效主记者的稿件；仅对空/0 生效，幂等可重复
+        If HasTbl("doc_old_map") Then
+            Dim reBefore, reBindBefore
+            ProbeData
+            reBefore = dRepBad
+            reBindBefore = dBindMissing
+            conn.Execute "UPDATE doc d INNER JOIN doc_old_map m ON m.doc_id = d.id" & _
+                         " SET d.Reporter = m.old_reporter" & _
+                         " WHERE (d.Reporter IS NULL OR d.Reporter = 0)" & _
+                         " AND m.old_reporter > 0" & _
+                         " AND EXISTS (SELECT 1 FROM oauser u WHERE u.ID = m.old_reporter)"
+            If Err.Number = 0 Then
+                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
+                             " SELECT d.id, d.Reporter FROM doc d" & _
+                             " INNER JOIN doc_old_map m ON m.doc_id = d.id" & _
+                             " WHERE d.Reporter > 0" & _
+                             " AND NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)"
+            End If
+            If Err.Number = 0 Then
+                ProbeData
+                convRe = reBefore - dRepBad
+                If convRe < 0 Then convRe = 0
+                convReBind = reBindBefore - dBindMissing
+                If convReBind < 0 Then convReBind = 0
+            Else
+                Err.Clear
+            End If
+        End If
     End If
 
     If Err.Number <> 0 Then
@@ -360,6 +394,101 @@ If convDone Then
         Err.Clear
     End If
     On Error GoTo 0
+End If
+
+' ================= 无主稿件批量指定（act=assign，JSON 接口） =================
+' 表单：docs = 无主稿件ID CSV；users = 记者ID CSV（勾选顺序，首位为主记者）。
+' 安全口径：逐值整数化 + 去重 + 用户存在性校验；仅更新 Reporter 为空/0 的稿件
+' （绝不触碰已有主记者的数据）；绑定以 NOT EXISTS 原子补行防重；
+' 单批稿件上限 500。执行前后计数差即实际生效量。
+If act = "assign" Then
+    Dim aDocs, aUsers, aRsA, aOkDocs, aOkUsers, aTmpA, aIA, aVA, aMain, aDup
+    Dim aCntBefore, aCntAfter, aBindBefore, aBindAfter, aMsg, aU2
+    aOkDocs = ""
+    aOkUsers = ""
+    aMain = 0
+    aMsg = ""
+    aDup = ","
+    aDocs = Split(Trim(Request.Form("docs") & ""), ",")
+    For aIA = 0 To UBound(aDocs)
+        aVA = Trim(aDocs(aIA) & "")
+        If aVA <> "" And IsNumeric(aVA) Then
+            aVA = CStr(CLng(aVA))
+            If CLng(aVA) > 0 And InStr(aDup, "," & aVA & ",") = 0 Then
+                aDup = aDup & aVA & ","
+                aOkDocs = aOkDocs & IIf(aOkDocs = "", "", ",") & aVA
+            End If
+        End If
+    Next
+    If UBound(Split(aOkDocs & ",", ",")) > 500 Then aMsg = "单批最多指定 500 篇，请分批执行"
+    aDup = ","
+    aUsers = Split(Trim(Request.Form("users") & ""), ",")
+    For aIA = 0 To UBound(aUsers)
+        aVA = Trim(aUsers(aIA) & "")
+        If aVA <> "" And IsNumeric(aVA) Then
+            aVA = CStr(CLng(aVA))
+            If CLng(aVA) > 0 And InStr(aDup, "," & aVA & ",") = 0 Then
+                aDup = aDup & aVA & ","
+                aOkUsers = aOkUsers & IIf(aOkUsers = "", "", ",") & aVA
+            End If
+        End If
+    Next
+    If aMsg = "" And aOkUsers <> "" Then
+        ' 逐一校验用户存在（悬空用户ID 拒绝整批，防误挂）
+        For Each aU2 In Split(aOkUsers, ",")
+            Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE ID = " & CLng(aU2))
+            If ValLng(aRsA("cnt") & "") = 0 Then
+                aMsg = "记者ID " & aU2 & " 在用户表中不存在，请刷新页面后重选"
+            End If
+            aRsA.Close
+            If aMsg <> "" Then Exit For
+        Next
+        If aMsg = "" Then aMain = CLng(Split(aOkUsers, ",")(0))
+    End If
+    If aMsg = "" And (aOkDocs = "" Or aOkUsers = "") Then aMsg = "未提供有效的稿件或记者清单"
+    If aMsg = "" Then
+        Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)")
+        aCntBefore = ValLng(aRsA("cnt") & "")
+        aRsA.Close
+        Set aRsA = Nothing
+        Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_reporters WHERE doc_id IN (" & aOkDocs & ")")
+        aBindBefore = ValLng(aRsA("cnt") & "")
+        aRsA.Close
+        Set aRsA = Nothing
+        conn.Execute "UPDATE doc SET Reporter = " & aMain & " WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)"
+        If Err.Number = 0 Then
+            ' 全部勾选用户（含主记者）逐个补建绑定：NOT EXISTS 防重，幂等
+            For Each aU2 In Split(aOkUsers, ",")
+                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
+                             " SELECT d.id, " & CLng(aU2) & " FROM doc d" & _
+                             " WHERE d.id IN (" & aOkDocs & ") AND d.Reporter = " & aMain & _
+                             " AND NOT EXISTS (SELECT 1 FROM doc_reporters x WHERE x.doc_id = d.id AND x.user_id = " & CLng(aU2) & ")"
+                If Err.Number <> 0 Then Exit For
+            Next
+        End If
+        If Err.Number = 0 Then
+            Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)")
+            aCntAfter = ValLng(aRsA("cnt") & "")
+            aRsA.Close
+            Set aRsA = Nothing
+            Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_reporters WHERE doc_id IN (" & aOkDocs & ")")
+            aBindAfter = ValLng(aRsA("cnt") & "")
+            aRsA.Close
+            Set aRsA = Nothing
+        End If
+        If Err.Number <> 0 Then
+            aMsg = "执行失败：" & Err.Description
+            Err.Clear
+        End If
+    End If
+    conn.Close
+    Set conn = Nothing
+    If aMsg <> "" Then
+        Response.Write "{""ok"":false,""msg"":""" & Replace(Replace(aMsg, "\", "\\"), """", "\""") & """}"
+    Else
+        Response.Write "{""ok"":true,""assigned"":" & (aCntBefore - aCntAfter) & ",""bound"":" & (aBindAfter - aBindBefore) & "}"
+    End If
+    Response.End
 End If
 
 ' ================= 三、doc_old 旧库稿件迁移（act=oldmig，JSON 批量接口） =================
@@ -418,6 +547,22 @@ If act = "oldmig" Then
     End If
 
     If oldErrCnt = 0 Then
+        ' doc_old 列结构自适应：老表可能缺少 gjdata/modder/modtime/status/type
+        ' （真实承接表曾缺 type 导致整批静默失败），缺失列按安全默认值处理：
+        ' type→0（全平台）、status→0（未审）、modder/modtime/gjdata→NULL
+        Dim oldHasGj, oldHasMod, oldHasMt, oldHasStatus, oldHasType, oldCols
+        oldHasGj = HasCol("doc_old", "gjdata")
+        oldHasMod = HasCol("doc_old", "modder")
+        oldHasMt = HasCol("doc_old", "modtime")
+        oldHasStatus = HasCol("doc_old", "status")
+        oldHasType = HasCol("doc_old", "type")
+        oldCols = "DocTitle, DocContent, DocData, Reporter"
+        If oldHasGj Then oldCols = oldCols & ", gjdata"
+        If oldHasMod Then oldCols = oldCols & ", modder"
+        If oldHasMt Then oldCols = oldCols & ", modtime"
+        If oldHasStatus Then oldCols = oldCols & ", status"
+        If oldHasType Then oldCols = oldCols & ", type"
+
         ' 阶段一：锁定本批待迁移 old_id（游标即取即关，写库前不持有 SELECT）
         oldIds = "|"
         Set oldRow = conn.Execute("SELECT o.id FROM doc_old o" & _
@@ -435,7 +580,7 @@ If act = "oldmig" Then
             If oldPart <> "" Then
                 oldSqlId = -1
                 oldSqlId = ValLng(oldPart)
-                Set oldRow = conn.Execute("SELECT DocTitle, DocContent, DocData, gjdata, Reporter, modder, modtime, status, type FROM doc_old WHERE id=" & oldSqlId)
+                Set oldRow = conn.Execute("SELECT " & oldCols & " FROM doc_old WHERE id=" & oldSqlId)
                 If oldRow.EOF Then
                     oldRow.Close
                     Set oldRow = Nothing
@@ -443,23 +588,33 @@ If act = "oldmig" Then
                     nTitle = oldRow("DocTitle") & ""
                     nContent = oldRow("DocContent") & ""
                     nDocData = IIf(IsDate(oldRow("DocData") & ""), SqlStr(oldRow("DocData") & ""), "NULL")
-                    nGjdata = IIf(IsDate(oldRow("gjdata") & ""), SqlStr(oldRow("gjdata") & ""), "NULL")
+                    nGjdata = "NULL"
+                    If oldHasGj Then nGjdata = IIf(IsDate(oldRow("gjdata") & ""), SqlStr(oldRow("gjdata") & ""), "NULL")
                     ' 记者/审稿人：仅当指向本系统现存用户才回挂，否则 NULL（导入后人工指定）
                     nRepRaw = ValLng(oldRow("Reporter") & "")
                     nRep = "NULL"
                     If nRepRaw > 0 Then
                         If UserIdExists(nRepRaw) Then nRep = CStr(nRepRaw)
                     End If
-                    nModderRaw = ValLng(oldRow("modder") & "")
                     nModder = "NULL"
-                    If nModderRaw > 0 Then
-                        If UserIdExists(nModderRaw) Then nModder = CStr(nModderRaw)
+                    If oldHasMod Then
+                        nModderRaw = ValLng(oldRow("modder") & "")
+                        If nModderRaw > 0 Then
+                            If UserIdExists(nModderRaw) Then nModder = CStr(nModderRaw)
+                        End If
                     End If
-                    nModtime = IIf(IsDate(oldRow("modtime") & ""), SqlStr(oldRow("modtime") & ""), "NULL")
-                    nStatus = ValLng(oldRow("status") & "")
-                    If nStatus < 0 Or nStatus > 2 Then nStatus = 0
-                    nType = ValLng(oldRow("type") & "")
-                    If nType <> 0 And nType <> 1 Then nType = 0
+                    nModtime = "NULL"
+                    If oldHasMt Then nModtime = IIf(IsDate(oldRow("modtime") & ""), SqlStr(oldRow("modtime") & ""), "NULL")
+                    nStatus = 0
+                    If oldHasStatus Then
+                        nStatus = ValLng(oldRow("status") & "")
+                        If nStatus < 0 Or nStatus > 2 Then nStatus = 0
+                    End If
+                    nType = 0
+                    If oldHasType Then
+                        nType = ValLng(oldRow("type") & "")
+                        If nType <> 0 And nType <> 1 Then nType = 0
+                    End If
                     oldRow.Close
                     Set oldRow = Nothing
 
@@ -602,12 +757,69 @@ If convDone Then
         stillWarn = "仍有 " & dRepBad & " 篇稿件主记者缺失/悬空：" & _
                     dRepHeal & " 篇存在绑定（可再次执行转换回填），" & _
                     (dRepBad - dRepHeal) & " 篇无任何绑定（旧用户已删除且未留绑定），" & _
-                    "需在稿件编辑页人工指定合作记者，或作废重传。"
+                    "可在下方「四、无主稿件批量指定」中批量指定记者。"
     End If
     If structErr <> "" Then
         stillWarn = stillWarn & "结构探测异常：" & Server.HTMLEncode(structErr)
     End If
 End If
+
+' —— 四、无主稿件批量指定（实时清单 + 用户候选，HTML 渲染前完成） ——
+Dim unassnCnt, unassnHtml, uaUserHtml, uaRsU, uaT4, uaCls4, unassnOver
+unassnCnt = 0
+unassnHtml = ""
+uaUserHtml = ""
+unassnOver = False
+On Error Resume Next
+Set uaRsU = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE Reporter IS NULL OR Reporter = 0")
+If Err.Number = 0 Then
+    unassnCnt = ValLng(uaRsU("cnt") & "")
+    uaRsU.Close
+    Set uaRsU = Nothing
+    If unassnCnt > 0 Then
+        Set uaRsU = conn.Execute("SELECT d.id, d.DocTitle, d.Docdata, m.old_reporter FROM doc d" & _
+                                 " LEFT JOIN doc_old_map m ON m.doc_id = d.id" & _
+                                 " WHERE d.Reporter IS NULL OR d.Reporter = 0 ORDER BY d.id LIMIT 500")
+        Do While Not uaRsU.EOF
+            uaT4 = uaRsU("DocTitle") & ""
+            If Len(uaT4) > 30 Then uaT4 = Left(uaT4, 30) & "…"
+            unassnHtml = unassnHtml & "<tr>" & _
+                "<td><label class=""checkbox mb-0""><input type=""checkbox"" class=""ua-dcb"" value=""" & ValLng(uaRsU("id") & "") & """></label></td>" & _
+                "<td class=""has-text-weight-semibold"">" & ValLng(uaRsU("id") & "") & "</td>" & _
+                "<td>" & Server.HTMLEncode(uaT4) & "</td>" & _
+                "<td>" & Server.HTMLEncode(uaRsU("Docdata") & "") & "</td>" & _
+                "<td>" & IIf(ValLng(uaRsU("old_reporter") & "") > 0, "旧库ID " & ValLng(uaRsU("old_reporter") & ""), "<span class=""has-text-grey"">—</span>") & "</td>" & _
+                "</tr>"
+            uaRsU.MoveNext
+        Loop
+        uaRsU.Close
+        Set uaRsU = Nothing
+        If unassnCnt > 500 Then unassnOver = True
+    End If
+End If
+If Err.Number = 0 Then
+    Set uaRsU = conn.Execute("SELECT ID, 用户名, 用户类别 FROM oauser ORDER BY ID")
+    Do While Not uaRsU.EOF
+        Select Case uaRsU("用户类别") & ""
+            Case "管理员"
+                uaCls4 = "is-danger is-light"
+            Case "编辑"
+                uaCls4 = "is-info is-light"
+            Case Else
+                uaCls4 = "is-success is-light"
+        End Select
+        uaUserHtml = uaUserHtml & "<label class=""ua-user-item"">" & _
+            "<input type=""checkbox"" class=""ua-ucb"" value=""" & ValLng(uaRsU("ID") & "") & """ data-name=""" & LCase(Server.HTMLEncode(uaRsU("用户名") & "")) & """>" & _
+            "<span class=""ua-uname"">" & Server.HTMLEncode(uaRsU("用户名") & "") & "</span>" & _
+            "<span class=""tag is-small " & uaCls4 & """>" & Server.HTMLEncode(uaRsU("用户类别") & "") & "</span>" & _
+            "</label>"
+        uaRsU.MoveNext
+    Loop
+    uaRsU.Close
+    Set uaRsU = Nothing
+End If
+If Err.Number <> 0 Then Err.Clear
+On Error GoTo 0
 
 conn.Close
 Set conn = Nothing
@@ -643,6 +855,7 @@ Set conn = Nothing
         <li>悬空绑定清理：<%Response.Write ConvTxt(convOrphan, "行")%></li>
         <li>主记者绑定补全：<%Response.Write ConvTxt(convBind, "行")%></li>
         <li>主记者自愈回填：<%Response.Write ConvTxt(convHeal, "篇")%></li>
+        <li>主记者按旧库ID回挂（doc_old 台账对号）：<%Response.Write ConvTxt(convRe, "篇")%><%If convRe >= 0 Then%>（补建绑定 <%Response.Write ConvTxt(convReBind, "行")%>）<%End If%></li>
       </ul>
     </div>
     <%End If%>
@@ -720,7 +933,7 @@ Set conn = Nothing
       <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" onsubmit="return confirm('确认执行结构增补与数据转换？\n操作幂等，可重复执行；不会修改既有有效数据。');">
         <button class="button is-primary is-link" type="submit">
           <span class="icon is-small"><i data-lucide="arrow-right-left"></i></span>
-          <span>执行转换（结构增补 + 单记者数据转绑定 + 自愈）</span>
+          <span>执行转换（结构增补 + 数据转换 + 自愈 + 按旧库ID回挂）</span>
         </button>
         <p class="help mb-0 mt-1">执行后本会话立即生效；其他在线用户需重新登录后刷新结构缓存。</p>
       </form>
@@ -731,7 +944,7 @@ Set conn = Nothing
       <h2 class="title is-5">三、doc_old 旧库稿件迁移</h2>
       <p class="help mb-2">将 doc_old 中承接的旧系统稿件（元数据 + 清洗后 HTML 正文）正式迁入稿件库。迁移只读取源表、绝不修改或删除 doc_old 数据；逐行在台账表 doc_old_map 记录对应关系（含原旧库记者ID 备查），重复执行自动跳过已迁移行。主记者按旧库 Reporter 值回挂（仅当该用户在本系统存在并补建绑定），缺失/悬空者导入后列入下方清单，点击「编辑」在稿件页点击主记者徽章即可搜索改派。</p>
 <%If Not stDocOld Then%>
-      <p class="help mb-0 has-text-warning-dark">doc_old 表不存在：本库无旧数据可迁移。如需承接旧系统数据，请先将导出数据装入 doc_old 表（结构：id, DocTitle, DocContent, DocData, gjdata, Reporter, modder, modtime, status, type）。</p>
+      <p class="help mb-0 has-text-warning-dark">doc_old 表不存在：本库无旧数据可迁移。如需承接旧系统数据，请先将导出数据装入 doc_old 表（必含列：id, DocTitle, DocContent, DocData, Reporter；可选列：gjdata, modder, modtime, status, type——缺失列按安全默认值自动处理）。</p>
 <%Else%>
       <div class="table-container">
       <table class="table is-fullwidth is-narrow">
@@ -761,7 +974,7 @@ Set conn = Nothing
       <%End If%>
       <%If oldFixCnt > 0 Then%>
       <hr class="my-3">
-      <p class="mb-1 is-size-7"><strong><%=oldFixCnt%></strong> 篇已迁移稿件的主记者缺失/悬空，需人工指定（最多列出 20 篇；在编辑页点击主记者徽章搜索改派，原旧库记者ID 供核对）：</p>
+      <p class="mb-1 is-size-7"><strong><%=oldFixCnt%></strong> 篇已迁移稿件的主记者缺失/悬空，需人工指定（最多列出 20 篇；可在下方「四、无主稿件批量指定」中批量处理，或在编辑页点击主记者徽章搜索改派；若已按旧系统ID重建用户，重新「执行转换」即可自动按台账回挂）：原旧库记者ID 供核对。</p>
       <div class="table-container">
       <table class="table is-fullwidth is-striped is-narrow">
         <thead><tr><th style="width:8em;">记录号</th><th>标题</th><th style="width:10em;">原旧库记者ID</th></tr></thead>
@@ -769,6 +982,41 @@ Set conn = Nothing
       </table>
       </div>
       <%End If%>
+<%End If%>
+    </div>
+
+    <!-- ===== 四、无主稿件批量指定 ===== -->
+    <div class="box">
+      <h2 class="title is-5">四、无主稿件批量指定</h2>
+      <p class="help mb-2">将一篇、数篇或全部无主稿件（主记者为空）批量指定给一位或多位记者：勾选稿件 → 搜索并按顺序勾选记者 → 确认执行。第一位勾选的记者设为主记者（主要得分），其余自动补建合作绑定；仅更新主记者为空的稿件，绝不触碰已有主记者的数据。</p>
+<%If unassnCnt = 0 Then%>
+      <p class="help mb-0 has-text-success-dark">当前没有无主稿件。</p>
+<%Else%>
+      <p class="is-size-7 mb-1">共 <strong><%=unassnCnt%></strong> 篇无主稿件<%If unassnOver Then%>，以下列出前 500 篇（请分批处理）<%End If%>；「来源」为 doc_old 台账留档的原旧库记者ID，供按旧系统对号。</p>
+      <div class="field is-grouped mb-1">
+        <label class="checkbox is-size-7"><input type="checkbox" id="uaAll"> <strong>全选 / 全不选</strong></label>
+        <span class="is-size-7 has-text-grey">已选稿件：<span id="uaDocsSelCnt" class="has-text-weight-bold">0</span> 篇</span>
+      </div>
+      <div class="table-container" style="max-height:22rem; overflow-y:auto;">
+      <table class="table is-fullwidth is-striped is-narrow">
+        <thead><tr><th style="width:4em;">勾选</th><th style="width:7em;">记录号</th><th>标题</th><th style="width:9em;">提交时间</th><th style="width:8em;">来源</th></tr></thead>
+        <tbody><%=unassnHtml%></tbody>
+      </table>
+      </div>
+      <hr class="my-3">
+      <div class="field mb-1">
+        <div class="control has-icons-left" style="max-width:22rem;">
+          <input class="input is-small" type="text" id="uaUserSearch" placeholder="搜索记者姓名或 ID 筛选候选">
+          <span class="icon is-small is-left"><i data-lucide="search"></i></span>
+        </div>
+      </div>
+      <div class="ua-user-grid" id="uaUserGrid"><%=uaUserHtml%></div>
+      <p class="is-size-7 mt-2 mb-1">选中顺序（第一位 = 主记者）：<span id="uaPickChips" class="ua-pick-chips"><span class="has-text-grey">尚未选择记者</span></span></p>
+      <button id="uaAssignBtn" class="button is-primary is-link" type="button">
+        <span class="icon is-small"><i data-lucide="user-check"></i></span>
+        <span>将所选稿件指定给所选记者</span>
+      </button>
+      <p class="help mb-0 mt-1">执行后立即生效并从本清单移除；绑定按「一稿多记」口径补建，可对不同批次重复执行。</p>
 <%End If%>
     </div>
 
@@ -830,6 +1078,83 @@ const runOldMigrate = async (pending) => {
     setTimeout(() => { window.location.reload(); }, 1200);
   }
 };
+
+/* —— 四、无主稿件批量指定：记者勾选顺序即指派顺序，首位为主记者 —— */
+const uaPicked = [];
+const uaChipBox = document.getElementById('uaPickChips');
+const uaSelCnt = document.getElementById('uaDocsSelCnt');
+const uaNameOf = (uid) => {
+  const it = document.querySelector(`.ua-ucb[value="${uid}"]`);
+  return it ? it.closest('.ua-user-item').querySelector('.ua-uname').textContent : uid;
+};
+const uaRenderChips = () => {
+  if (!uaChipBox) { return; }
+  if (uaPicked.length === 0) { uaChipBox.innerHTML = '<span class="has-text-grey">尚未选择记者</span>'; return; }
+  uaChipBox.innerHTML = uaPicked.map((uid, i) =>
+    `<span class="tag ${i === 0 ? 'is-primary' : 'is-link is-light'}">${i === 0 ? '主记：' : ''}${escMig(uaNameOf(uid))}</span>`
+  ).join('');
+};
+document.querySelectorAll('.ua-ucb').forEach((cb) => {
+  cb.addEventListener('change', () => {
+    const v = cb.value;
+    const at = uaPicked.indexOf(v);
+    if (cb.checked && at < 0) { uaPicked.push(v); }
+    if (!cb.checked && at >= 0) { uaPicked.splice(at, 1); }
+    uaRenderChips();
+  });
+});
+const uaAll = document.getElementById('uaAll');
+if (uaAll) {
+  uaAll.addEventListener('change', () => {
+    document.querySelectorAll('.ua-dcb').forEach((cb) => { cb.checked = uaAll.checked; });
+    if (uaSelCnt) { uaSelCnt.textContent = String(uaAll.checked ? document.querySelectorAll('.ua-dcb').length : 0); }
+  });
+}
+document.querySelectorAll('.ua-dcb').forEach((cb) => {
+  cb.addEventListener('change', () => {
+    if (uaSelCnt) { uaSelCnt.textContent = String(document.querySelectorAll('.ua-dcb:checked').length); }
+  });
+});
+const uaSearch = document.getElementById('uaUserSearch');
+if (uaSearch) {
+  uaSearch.addEventListener('input', () => {
+    const k = uaSearch.value.trim().toLowerCase();
+    document.querySelectorAll('.ua-user-item').forEach((it) => {
+      const cb = it.querySelector('.ua-ucb');
+      it.style.display = (k === '' || cb.dataset.name.includes(k) || cb.value.includes(k)) ? '' : 'none';
+    });
+  });
+}
+const uaAssignBtn = document.getElementById('uaAssignBtn');
+if (uaAssignBtn) {
+  uaAssignBtn.addEventListener('click', async () => {
+    const docs = Array.from(document.querySelectorAll('.ua-dcb:checked')).map((c) => c.value);
+    if (docs.length === 0) { alert('请先勾选要指定的稿件'); return; }
+    if (uaPicked.length === 0) { alert('请先按顺序勾选记者（第一位为主记者）'); return; }
+    const names = uaPicked.map((uid) => uaNameOf(uid));
+    const summary = `将把 ${docs.length} 篇无主稿件指定给 ${uaPicked.length} 位记者：\n主记者：${names[0]}\n合作记者：${names.slice(1).join('、') || '（无）'}\n\n确认执行？`;
+    if (!window.confirm(summary)) { return; }
+    uaAssignBtn.disabled = true;
+    uaAssignBtn.classList.add('is-loading');
+    try {
+      const res = await fetch('admin_migrate.asp?act=assign', {
+        method: 'POST',
+        body: new URLSearchParams({ docs: docs.join(','), users: uaPicked.join(',') })
+      });
+      const d = await res.json();
+      if (d.ok) {
+        alert(`指定完成：主记者更新 ${d.assigned} 篇，补建绑定 ${d.bound} 条。页面即将刷新…`);
+        setTimeout(() => { window.location.reload(); }, 800);
+      } else {
+        alert('指定失败：' + (d.msg || '未知错误'));
+      }
+    } catch (e) {
+      alert('请求异常：' + e.message);
+    }
+    uaAssignBtn.disabled = false;
+    uaAssignBtn.classList.remove('is-loading');
+  });
+}
 </script>
 
 <!--#include file="pagefoot.asp"-->

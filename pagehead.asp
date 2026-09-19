@@ -9,7 +9,7 @@
 <title><%=Server.HTMLEncode(pageTitle & "")%></title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
 <% ' site.css 带版本参数：改动样式后递增 v 即强制全员刷新缓存 %>
-<link rel="stylesheet" href="css/site.css?v=20260918">
+<link rel="stylesheet" href="css/site.css?v=20260919">
 <script>
 window.__initLucide = function () {
   (function wait(n) {

@@ -266,3 +266,40 @@ body.editor-fullscreen { padding-top: 0 !important; }
   gap: .4rem;
   flex: none;
 }
+
+/* 19. 无主稿件批量指定（迁移体检页 §四）：记者候选网格 + 选中顺序链 */
+.ua-user-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: .35rem .5rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid hsl(0, 0%, 90%);
+  border-radius: 4px;
+  padding: .5rem;
+}
+.ua-user-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .15rem .3rem;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: .8rem;
+  min-width: 0;
+}
+.ua-user-item:hover {
+  background: hsl(0, 0%, 93%);
+}
+.ua-user-item input {
+  flex: none;
+}
+.ua-uname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ua-pick-chips .tag {
+  margin-right: .25rem;
+  margin-bottom: .15rem;
+}
