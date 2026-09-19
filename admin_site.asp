@@ -29,8 +29,8 @@ If connReady Then
 End If
 
 Dim adminCur, act, msg, msgCls
-Dim ySiteName, yDriver, ySrv, yPort, yDb, yUid, yPwd, yRaw
-Dim srv, port, dbname, uid, pwd, cs, drv, newContent, errDesc, snSaved
+Dim ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yRaw
+Dim srv, port, dbname, uid, pwd, cs, drv, newContent, errDesc, snSaved, scSaved
 adminCur = "site"
 msg = ""
 msgCls = "is-success"
@@ -113,9 +113,9 @@ End Function
 
 ' 解析 yaml 文本为各项配置（零缩进无值键=段头，缩进子键按 段.键 匹配）。
 ' 剥壳前缀时用 Mid 保留行首缩进（缩进是区分段头与子键的唯一标志）。
-Sub YamlParse(ByVal content, ByRef sName, ByRef dDriver, ByRef dSrv, ByRef dPort, ByRef dDb, ByRef dUid, ByRef dPwd)
+Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dDriver, ByRef dSrv, ByRef dPort, ByRef dDb, ByRef dUid, ByRef dPwd)
     Dim rows, row, i, indent, t, pos, k, v, sec
-    sName = "" : dDriver = "" : dSrv = "" : dPort = "" : dDb = "" : dUid = "" : dPwd = ""
+    sName = "" : sScore = "" : dDriver = "" : dSrv = "" : dPort = "" : dDb = "" : dUid = "" : dPwd = ""
     sec = ""
     rows = Split(Replace(content, vbCr, ""), vbLf)
     For i = 0 To UBound(rows)
@@ -141,6 +141,7 @@ Sub YamlParse(ByVal content, ByRef sName, ByRef dDriver, ByRef dSrv, ByRef dPort
                 ElseIf indent Then
                     Select Case sec & "." & k
                         Case "site.name"         : sName = v
+                        Case "site.score_total"  : sScore = v
                         Case "database.driver"   : dDriver = v
                         Case "database.server"   : dSrv = v
                         Case "database.port"     : dPort = v
@@ -155,9 +156,11 @@ Sub YamlParse(ByVal content, ByRef sName, ByRef dDriver, ByRef dSrv, ByRef dPort
 End Sub
 
 ' 按已知格式整体再生 yaml 内容（含 ASP 壳护持与说明头）。
-' 值均为本页校验后的安全文本（无引号/换行/ASP 定界符），无需再转义。
-Function BuildYaml(ByVal sName, ByVal dDriver, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd)
+' 值均为本页校验后的安全文本（无引号/换行/ASP 定界符），无需再转义；
+' scoreTotal 缺失时写默认 8（与 ScoreTotal 读取端兜底一致）
+Function BuildYaml(ByVal sName, ByVal sScore, ByVal dDriver, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd)
     Dim t
+    If sScore = "" Or Not IsNumeric(sScore) Then sScore = "8"
     t = "<%" & vbCrLf & _
         "' ==================================================================" & vbCrLf & _
         "' config/site.yaml.asp — 站点核心配置（全站唯一配置来源）" & vbCrLf & _
@@ -175,6 +178,7 @@ Function BuildYaml(ByVal sName, ByVal dDriver, ByVal dSrv, ByVal dPort, ByVal dD
         "' ==================================================================" & vbCrLf & _
         "' site:" & vbCrLf & _
         "'   name: " & sName & vbCrLf & _
+        "'   score_total: " & sScore & vbCrLf & _
         "' database:" & vbCrLf & _
         "'   driver: " & dDriver & vbCrLf & _
         "'   server: " & dSrv & vbCrLf & _
@@ -207,11 +211,12 @@ End Function
 
 ' ================= 读取当前配置（表单回显用） =================
 yRaw = ReadUtf8File(Server.MapPath("config/site.yaml.asp"))
-Call YamlParse(yRaw, ySiteName, yDriver, ySrv, yPort, yDb, yUid, yPwd)
+Call YamlParse(yRaw, ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd)
 ' 缺省兜底（yaml 缺失/损坏时页面仍可用，保存时会据此重建配置）
 If yDriver = "" Then yDriver = "Driver=MySQL"
 If yPort = "" Then yPort = "3306"
 If ySiteName = "" Then ySiteName = "融媒体稿件系统"
+If yScore = "" Or Not IsNumeric(yScore) Then yScore = "8"
 
 ' ================= 板块一：站点名称 =================
 act = Request.QueryString("act") & ""
@@ -227,8 +232,8 @@ If act = "sitename" Then
         msg = "站点名称不能包含双引号、换行或 ASP 定界符"
         msgCls = "is-danger"
     Else
-        ' 仅更新 site.name，database 段沿用现值（整体再生，不拼接旧内容）
-        newContent = BuildYaml(snSaved, yDriver, ySrv, yPort, yDb, yUid, yPwd)
+        ' 仅更新 site.name，score_total 与 database 段沿用现值（整体再生，不拼接旧内容）
+        newContent = BuildYaml(snSaved, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd)
         On Error Resume Next
         BackupFile Server.MapPath("config/site.yaml.asp")
         If Err.Number <> 0 Then
@@ -278,7 +283,7 @@ If act = "dbconn" Then
         If drv = "" Then drv = "Driver=MySQL"
         cs = drv & ";Server=" & srv & ";Port=" & port & ";Database=" & dbname & ";Uid=" & uid & ";Pwd=" & pwd & ";"
         If TestConn(cs, errDesc) Then
-            newContent = BuildYaml(ySiteName, drv, srv, port, dbname, uid, pwd)
+            newContent = BuildYaml(ySiteName, yScore, drv, srv, port, dbname, uid, pwd)
             On Error Resume Next
             BackupFile Server.MapPath("config/site.yaml.asp")
             If Err.Number <> 0 Then
@@ -300,6 +305,44 @@ If act = "dbconn" Then
             msg = "连接测试失败，原连接信息未做任何改动：" & errDesc
             msgCls = "is-danger"
         End If
+    End If
+End If
+
+' ================= 板块三：计分设置 =================
+' 每条稿件统一总分（site.score_total）：编辑在计分页向主记与合作记者分配，
+' 非空得分合计须等于总分；超三名记者的综合报道不计分。合法范围 1~100
+If act = "scorecfg" Then
+    scSaved = Trim(Request.Form("score_total") & "")
+    If scSaved = "" Then
+        msg = "稿件总分不能为空"
+        msgCls = "is-danger"
+    ElseIf Not IsNumeric(scSaved) Then
+        msg = "稿件总分必须为数字"
+        msgCls = "is-danger"
+    ElseIf CLng(CDbl(scSaved)) <> CDbl(scSaved) Or CDbl(scSaved) < 1 Or CDbl(scSaved) > 100 Then
+        msg = "稿件总分须为 1~100 的整数"
+        msgCls = "is-danger"
+    Else
+        scSaved = CStr(CLng(CDbl(scSaved)))
+        ' 仅更新 site.score_total，站点名称与 database 段沿用现值
+        newContent = BuildYaml(ySiteName, scSaved, yDriver, ySrv, yPort, yDb, yUid, yPwd)
+        On Error Resume Next
+        BackupFile Server.MapPath("config/site.yaml.asp")
+        If Err.Number <> 0 Then
+            msg = "备份原配置文件失败：" & Err.Description
+            msgCls = "is-danger"
+        Else
+            Err.Clear
+            If Not SaveUtf8File(Server.MapPath("config/site.yaml.asp"), newContent) Then
+                msg = "写入失败（稿件总分未修改，原文件未改动，可重试）"
+                msgCls = "is-danger"
+                If Err.Number <> 0 Then msg = msg & "：" & Err.Description
+            Else
+                msg = "稿件总分已更新为 " & scSaved & " 分，计分页即时生效。"
+                yScore = scSaved
+            End If
+        End If
+        On Error GoTo 0
     End If
 End If
 %>
@@ -367,6 +410,24 @@ End If
             </div>
             <div class="ufield-actions">
               <button class="button is-link" type="submit"><span class="icon is-small"><i data-lucide="database"></i></span><span>测试并保存</span></button>
+            </div>
+          </form>
+        </div>
+
+        <div class="box">
+          <h2 class="title is-5">计分设置</h2>
+          <p class="help mb-2">
+            每条稿件有一个统一总分（当前 <%=Server.HTMLEncode(yScore)%> 分）：编辑在「稿件计分」页向主记者与合作记者分配，
+            非空得分合计须等于总分；参与记者超过三名的综合报道不计分。计分页保存后即时生效。
+          </p>
+          <form method="post" action="admin_site.asp?act=scorecfg" onsubmit="showPageLoading('正在保存…');">
+            <div class="field is-grouped is-align-items-center">
+              <div class="control"><label class="label mb-0" for="score_total">稿件总分</label></div>
+              <div class="control">
+                <input class="input" type="number" id="score_total" name="score_total" min="1" max="100" step="1" value="<%=Server.HTMLEncode(yScore)%>" style="width:8rem;" required>
+              </div>
+              <div class="control"><span class="is-size-7 has-text-grey">分（1~100 的整数）</span></div>
+              <div class="control"><button class="button is-link" type="submit">保存</button></div>
             </div>
           </form>
         </div>

@@ -11,24 +11,60 @@ Dim CFG_DRIVER, CFG_SERVER, CFG_PORT, CFG_DB, CFG_USER, CFG_PASS
 Dim cfgZRaw, cfgZSec, cfgZRows, cfgZRow, cfgZPos, cfgZKey, cfgZVal, cfgZI
 Dim cfgZIndent, cfgZTrim2
 
-' 读取 UTF-8 文本（ADODB.Stream；FSO 不支持 UTF-8）
+' 读取 UTF-8 文本（ADODB.Stream；FSO 不支持 UTF-8）。
+' 并发请求同时读同一文件时偶发共享冲突（流打开失败 → 返回空），
+' 内建 3 次即时重试抑制瞬时故障
 Function CfgReadText(ByVal path)
-    Dim st
+    Dim st, attempt
     CfgReadText = ""
+    For attempt = 1 To 3
+        On Error Resume Next
+        Err.Clear
+        Set st = Server.CreateObject("ADODB.Stream")
+        st.Type = 2
+        st.Charset = "utf-8"
+        st.Open
+        st.LoadFromFile path
+        If Err.Number = 0 Then CfgReadText = st.ReadText
+        st.Close
+        Set st = Nothing
+        On Error GoTo 0
+        If CfgReadText <> "" Then Exit Function
+    Next
+End Function
+
+' 原始 yaml 文本获取（Application 缓存 + 文件 mtime 版本戳）：
+' 并发请求下 Stream 读盘偶发失败（见上），若每次请求都读盘，失败时将导致
+' conn 对象缺失、全站 Object required —— 故：
+'   1. mtime 未变化时直接命中 Application 缓存，完全不触碰文件；
+'   2. mtime 变化（首次请求/配置被改写）才经 CfgReadText（重试 3 次）重读；
+'   3. 重读失败时沿用最近一次成功缓存（瞬时故障不致全站断连）。
+' 未含 conn 的公开页（login/notfound）由 siteinfo.asp 的同口径镜像实现
+Function SiteYamlRaw()
+    Dim fso, f, ver, fresh
+    SiteYamlRaw = Application("site_yaml_raw") & ""
     On Error Resume Next
-    Set st = Server.CreateObject("ADODB.Stream")
-    st.Type = 2
-    st.Charset = "utf-8"
-    st.Open
-    st.LoadFromFile path
-    CfgReadText = st.ReadText
-    st.Close
-    Set st = Nothing
+    Err.Clear
+    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    Set f = fso.GetFile(Server.MapPath("config/site.yaml.asp"))
+    ver = f.DateLastModified & ""
+    Set f = Nothing
+    Set fso = Nothing
     If Err.Number <> 0 Then
         Err.Clear
-        CfgReadText = ""
+        On Error GoTo 0
+        Exit Function   ' 元数据不可得：沿用缓存（可能为空 → 调用方走缺省）
     End If
     On Error GoTo 0
+    If ver <> Application("site_yaml_ver") & "" Then
+        fresh = CfgReadText(Server.MapPath("config/site.yaml.asp"))
+        If fresh <> "" Then
+            Application("site_yaml_raw") = fresh
+            Application("site_yaml_ver") = ver
+            SiteYamlRaw = fresh
+        End If
+        ' 重读失败：保留原缓存；无缓存时返回空（connReady=False 引导安装）
+    End If
 End Function
 
 ' 缺省兜底（yaml 缺失/损坏时：connReady=False 引导安装向导，页面不 500）
@@ -39,7 +75,7 @@ CFG_DB = ""
 CFG_USER = ""
 CFG_PASS = ""
 
-cfgZRaw = CfgReadText(Server.MapPath("config/site.yaml.asp"))
+cfgZRaw = SiteYamlRaw()
 If cfgZRaw <> "" Then
     cfgZSec = ""
     cfgZRows = Split(Replace(cfgZRaw, vbCr, ""), vbLf)

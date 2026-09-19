@@ -55,19 +55,33 @@ End If
 Dim scoreOk
 scoreOk = ScoreReady()
 
+' 稿件总分（站点设置，管理中心可改）：编辑在其内分配给主记与合作记者
+Dim totalScore
+totalScore = ScoreTotal()
+
 Dim strWhere, strSql, rs, isSaved
 strWhere = " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & jfWhere
 
-' —— 统计（当前筛选范围；稿件数按去重稿件，得分按绑定计分合计）——
-Dim cntDocs, cntScored, sumScore, rsStat
-Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COUNT(dr.score) AS scored, COALESCE(SUM(dr.score),0) AS total" & _
-                          " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id" & strWhere)
-cntDocs = CLng(rsStat("cnt") & "")
-cntScored = CLng(rsStat("scored") & "")
-sumScore = rsStat("total") & ""
-If sumScore = "" Then sumScore = "0"
-rsStat.Close
-Set rsStat = Nothing
+' —— 统计（精炼整合）：当月稿件数全员展示；记者另展示本人合计得分。
+'    原「已评稿次数」「全体记者合计得分」不实用，已去除；编辑端计数
+'    不再 LEFT JOIN（统计仅需稿件数，查询更轻）——
+Dim cntDocs, mineScore, rsStat
+If isEditor Then
+    Set rsStat = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
+    cntDocs = CLng(rsStat("cnt") & "")
+    rsStat.Close
+    Set rsStat = Nothing
+    mineScore = ""
+Else
+    Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
+                              " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
+                              CLng(Session("user_id")) & strWhere)
+    cntDocs = CLng(rsStat("cnt") & "")
+    mineScore = rsStat("mine") & ""
+    If mineScore = "" Then mineScore = "0"
+    rsStat.Close
+    Set rsStat = Nothing
+End If
 
 ' —— 明细（当月数量有限，LIMIT 500 兜底防御）——
 strSql = "SELECT d.id, d.DocTitle, d.status+0 AS statusNum, d.Docdata" & _
@@ -77,9 +91,14 @@ Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 
 ' —— 绑定记者 × 分数一次性预取（消除逐行 N+1）——
-' repMap(doc_id) → 该稿绑定记者的渲染片段（编辑=分数输入；记者=只读文本）与名单
-' pairs：保存端所需「docId_uid」对清单（规避 Form.Key 枚举的跨平台写法）
-Dim pageIds, firstId, rsDR, repMap, curId, curHtml, curNames, pairList
+' repMap(doc_id) → 该稿绑定记者的渲染片段（编辑=分配输入；记者=只读文本）
+' repCnt/repNames/repUids：每稿参与人数 / 名单 / 用户集合——
+'   参与人数 >3 的综合报道按规章不计分（编辑端不渲染输入、不进入保存清单，
+'   保存端同样拒绝，双端一致）；渲染片段在循环后统一后处理（徽章替换/合计行追加）
+' pairs：保存端所需「docId_uid」对清单（规避 Form.Key 枚举的跨平台写法），
+'   仅含可计分（≤3 人）稿件
+Dim pageIds, firstId, rsDR, repMap, curId, repCnt, repNames, repUids, curUids
+Dim pairList, k1
 pageIds = ""
 firstId = True
 Do While Not rs.EOF
@@ -90,6 +109,9 @@ Do While Not rs.EOF
 Loop
 If pageIds <> "" Then rs.MoveFirst
 Set repMap = Server.CreateObject("Scripting.Dictionary")
+Set repCnt = Server.CreateObject("Scripting.Dictionary")
+Set repNames = Server.CreateObject("Scripting.Dictionary")
+Set repUids = Server.CreateObject("Scripting.Dictionary")
 pairList = ""
 If pageIds <> "" And scoreOk Then
     Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.用户名 AS rname, dr.score" & _
@@ -97,28 +119,58 @@ If pageIds <> "" And scoreOk Then
                             " WHERE dr.doc_id IN (" & pageIds & ") ORDER BY dr.doc_id, dr.user_id")
     Do While Not rsDR.EOF
         curId = CLng(rsDR("doc_id"))
-        curHtml = ""
-        If repMap.Exists(curId) Then curHtml = repMap(curId)
-        If pairList <> "" Then pairList = pairList & ","
-        pairList = pairList & curId & "_" & CLng(rsDR("user_id"))
+        If repCnt.Exists(curId) Then
+            repCnt(curId) = repCnt(curId) + 1
+            repNames(curId) = repNames(curId) & "、" & Server.HTMLEncode(rsDR("rname") & "")
+        Else
+            repCnt(curId) = 1
+            repNames(curId) = Server.HTMLEncode(rsDR("rname") & "")
+            Set repUids(curId) = Server.CreateObject("Scripting.Dictionary")
+            repMap(curId) = ""
+        End If
+        Set curUids = repUids(curId)
+        curUids(CLng(rsDR("user_id"))) = True
         If isEditor Then
-            curHtml = curHtml & "<div class=""is-flex is-align-items-center mb-1"" style=""gap:.35rem;"">" & _
+            ' 分配输入：整数 0~总分（保存端校验合计=总分），实时合计由 docscore.js 计算
+            repMap(curId) = repMap(curId) & _
+                      "<div class=""is-flex is-align-items-center mb-1"" style=""gap:.35rem;"">" & _
                       "<span style=""min-width:5.5em;display:inline-block;"">" & Server.HTMLEncode(rsDR("rname") & "") & "</span>" & _
-                      "<input class=""input is-small score-input"" type=""number"" step=""0.1"" min=""0"" max=""10""" & _
-                      " name=""s_" & curId & "_" & CLng(rsDR("user_id")) & """ value=""" & Server.HTMLEncode(rsDR("score") & "") & """ placeholder=""—"" title=""" & Server.HTMLEncode(rsDR("rname") & "") & """></div>"
+                      "<input class=""input is-small score-input"" type=""number"" step=""1"" min=""0"" max=""" & totalScore & """" & _
+                      " name=""s_" & curId & "_" & CLng(rsDR("user_id")) & """ data-doc=""" & curId & """ value=""" & Server.HTMLEncode(rsDR("score") & "") & """ placeholder=""—"" title=""" & Server.HTMLEncode(rsDR("rname") & "") & """></div>"
         ElseIf Trim(rsDR("score") & "") = "" Then
             ' 只读展示：未打分统一显示「尚未评分」（原「XX： 分」空值语义不明）
-            curHtml = curHtml & "<div class=""mb-1""><span class=""has-text-grey"">" & Server.HTMLEncode(rsDR("rname") & "") & "：</span>" & _
+            repMap(curId) = repMap(curId) & "<div class=""mb-1""><span class=""has-text-grey"">" & Server.HTMLEncode(rsDR("rname") & "") & "：</span>" & _
                       "<span class=""has-text-grey"">尚未评分</span></div>"
         Else
-            curHtml = curHtml & "<div class=""mb-1""><span class=""has-text-grey"">" & Server.HTMLEncode(rsDR("rname") & "") & "：</span>" & _
+            repMap(curId) = repMap(curId) & "<div class=""mb-1""><span class=""has-text-grey"">" & Server.HTMLEncode(rsDR("rname") & "") & "：</span>" & _
                       "<strong>" & Server.HTMLEncode(rsDR("score") & "") & " 分</strong></div>"
         End If
-        repMap(curId) = curHtml
         rsDR.MoveNext
     Loop
     rsDR.Close
     Set rsDR = Nothing
+
+    ' —— 循环后处理：>3 人综合报道 → 不计分徽章（替换输入/分数渲染）；
+    '    ≤3 人且编辑登录 → 追加实时合计行并生成保存配对清单 ——
+    Dim uidKey
+    k1 = 0
+    For Each curId In repCnt.Keys
+        If repCnt(curId) > 3 Then
+            repMap(curId) = "<div class=""mb-1""><span class=""tag is-warning is-light"" title=""参与记者：" & repNames(curId) & """>" & _
+                            "综合报道（" & repCnt(curId) & " 名记者）· 不计分</span></div>"
+        ElseIf isEditor Then
+            For Each uidKey In repUids(curId).Keys
+                If k1 > 0 Then pairList = pairList & ","
+                pairList = pairList & curId & "_" & uidKey
+                k1 = k1 + 1
+            Next
+            repMap(curId) = repMap(curId) & _
+                      "<div class=""is-flex is-align-items-center"">" & _
+                      "<span class=""is-size-7 has-text-grey"">分配合计</span>" & _
+                      "<span class=""tag is-small is-light ds-sum mx-1"" data-doc=""" & curId & """ data-total=""" & totalScore & """>0</span>" & _
+                      "<span class=""is-size-7 has-text-grey"">/ " & totalScore & " 分</span></div>"
+        End If
+    Next
 End If
 
 ' 记者下拉数据（编辑/管理员筛选用）
@@ -152,29 +204,23 @@ End Function
         <div class="level-item"><h1 class="title is-4 mb-0">稿件计分<%If Not isEditor Then%> · 我的统计<%End If%></h1></div>
       </div>
       <div class="level-right">
-        <div class="level-item">
+        <div class="level-item is-flex is-align-items-center">
+          <% ' 统计精炼整合：当月稿件数全员；记者另见本人合计（原统计卡片行与
+             ' 口径提示已去除，数字内联到报表下载按钮左侧，节省纵向空间） %>
+          <span class="is-size-7 has-text-grey mr-2">当月稿件 <strong class="has-text-dark"><%=cntDocs%></strong></span>
+          <%If Not isEditor Then%>
+          <span class="is-size-7 has-text-grey mr-2">本人合计 <strong class="has-text-dark"><%=mineScore%></strong> 分</span>
+          <%End If%>
 <%If isEditor Then%>
-          <a class="button is-link is-light mr-2" href="docscore_report.asp?m=<%=m%>" download title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
+          <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" download title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
 <%End If%>
         </div>
       </div>
     </div>
 
     <%If isSaved Then%><div class="notification is-success is-light py-2">计分已保存。</div><%End If%>
+    <%If Request.QueryString("warn") & "" <> "" Then%><div class="notification is-warning is-light py-2">部分稿件未能保存（<%=Server.HTMLEncode(Request.QueryString("warn") & "")%>），其余已生效。</div><%End If%>
     <%If Not scoreOk Then%><div class="notification is-warning is-light py-2">数据库缺少计分表且自动创建未成功（可能账号无权限），请联系管理员手工初始化。</div><%End If%>
-    <div class="notification is-info is-light py-2 is-size-7">统计口径：仅计「全平台（电视）」稿件；得分按稿件分别计入每位参与记者名下。</div>
-
-    <div class="columns is-multiline mb-2">
-      <div class="column is-2-desktop is-half-mobile">
-        <div class="card"><div class="card-content py-3"><p class="heading">当月稿件数</p><p class="title is-3 mb-0"><%=cntDocs%></p></div></div>
-      </div>
-      <div class="column is-2-desktop is-half-mobile">
-        <div class="card"><div class="card-content py-3"><p class="heading">已评稿次数</p><p class="title is-3 mb-0"><%=cntScored%></p></div></div>
-      </div>
-      <div class="column is-2-desktop is-half-mobile">
-        <div class="card"><div class="card-content py-3"><p class="heading">合计得分</p><p class="title is-3 mb-0"><%=sumScore%></p></div></div>
-      </div>
-    </div>
 
     <div class="box py-3">
       <form method="get" action="docscore.asp" onsubmit="showPageLoading('正在筛选…');">
@@ -212,7 +258,7 @@ Set rsU = Nothing
       </form>
     </div>
 
-    <form method="post" action="savedocscore.asp" onsubmit="showPageLoading('正在保存计分…');">
+    <form method="post" action="savedocscore.asp">
       <input type="hidden" name="m" value="<%=m%>">
       <input type="hidden" name="pairs" value="<%=pairList%>">
       <div class="table-container">

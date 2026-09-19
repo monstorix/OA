@@ -143,4 +143,47 @@ Function ScoreReady()
     End If
     ScoreReady = Session("ScoreReady")
 End Function
+
+' 稿件总分（站点设置）：读取 config/site.yaml.asp 的 site.score_total，
+' 缺失/非法时回退默认 8 分；合法范围 1~100。每条稿件由编辑在该总分内
+' 向主记与合作记者分配（合计须等于总分），超过三名记者的综合报道不计分。
+' 解析口径与 conn/siteinfo 的 YAML 子集解析一致；文本取自 conn.asp 的
+' SiteYamlRaw()（Application 缓存 + mtime 版本戳，规避并发读盘失败）
+Function ScoreTotal()
+    Dim raw, rows, row, i, indent, t, pos, k, v, sec, n
+    ScoreTotal = 8
+    raw = SiteYamlRaw()
+    If raw = "" Then Exit Function
+    sec = ""
+    rows = Split(Replace(raw, vbCr, ""), vbLf)
+    For i = 0 To UBound(rows)
+        row = rows(i)
+        If Left(row, 2) = "' " Then
+            row = Mid(row, 3)
+        ElseIf row = "'" Then
+            row = ""
+        End If
+        row = RTrim(row)
+        If Trim(row) <> "" And Left(Trim(row), 1) <> "#" Then
+            indent = (Left(row, 1) = " ")
+            t = Trim(row)
+            pos = InStr(t, ":")
+            If pos > 0 Then
+                k = Trim(Left(t, pos - 1))
+                v = Trim(Mid(t, pos + 1))
+                If Len(v) >= 2 And Left(v, 1) = """" And Right(v, 1) = """" Then
+                    v = Mid(v, 2, Len(v) - 2)
+                End If
+                If v = "" And Not indent Then
+                    sec = k
+                ElseIf indent And sec = "site" And k = "score_total" Then
+                    If IsNumeric(v) Then
+                        n = CLng(v)
+                        If n >= 1 And n <= 100 Then ScoreTotal = n
+                    End If
+                End If
+            End If
+        End If
+    Next
+End Function
 %>

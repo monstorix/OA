@@ -209,6 +209,7 @@ Function BuildYamlFile(ByVal sName, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dU
         "' ==================================================================" & vbCrLf & _
         "' site:" & vbCrLf & _
         "'   name: " & sName & vbCrLf & _
+        "'   score_total: 8" & vbCrLf & _
         "' database:" & vbCrLf & _
         "'   driver: Driver=MySQL" & vbCrLf & _
         "'   server: " & dSrv & vbCrLf & _

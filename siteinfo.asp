@@ -8,29 +8,59 @@ Dim SITE_NAME
 Dim cfgSRaw, cfgSSec, cfgSRows, cfgSRow, cfgSPos, cfgSKey, cfgSVal, cfgSI
 Dim cfgSIndent, cfgSTrim2
 
+' 读取 UTF-8 文本（ADODB.Stream）：内建 3 次即时重试，抑制并发共享冲突
+Function CfgSReadText(ByVal path)
+    Dim st, attempt
+    CfgSReadText = ""
+    For attempt = 1 To 3
+        On Error Resume Next
+        Err.Clear
+        Set st = Server.CreateObject("ADODB.Stream")
+        st.Type = 2
+        st.Charset = "utf-8"
+        st.Open
+        st.LoadFromFile path
+        If Err.Number = 0 Then CfgSReadText = st.ReadText
+        st.Close
+        Set st = Nothing
+        On Error GoTo 0
+        If CfgSReadText <> "" Then Exit Function
+    Next
+End Function
+
+' 原始 yaml 文本获取（Application 缓存 + mtime 版本戳）：与 conn.asp 的
+' SiteYamlRaw 同口径镜像（本文件亦被未含 conn 的公开页独立包含，故自持
+' 一份；两者共用同一组 Application 键，先到者读盘、后到者命中缓存）
+Function CfgSYamlRaw()
+    Dim fso, f, ver, fresh
+    CfgSYamlRaw = Application("site_yaml_raw") & ""
+    On Error Resume Next
+    Err.Clear
+    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    Set f = fso.GetFile(Server.MapPath("config/site.yaml.asp"))
+    ver = f.DateLastModified & ""
+    Set f = Nothing
+    Set fso = Nothing
+    If Err.Number <> 0 Then
+        Err.Clear
+        On Error GoTo 0
+        Exit Function
+    End If
+    On Error GoTo 0
+    If ver <> Application("site_yaml_ver") & "" Then
+        fresh = CfgSReadText(Server.MapPath("config/site.yaml.asp"))
+        If fresh <> "" Then
+            Application("site_yaml_raw") = fresh
+            Application("site_yaml_ver") = ver
+            CfgSYamlRaw = fresh
+        End If
+    End If
+End Function
+
 ' 缺省兜底（yaml 缺失/损坏时使用，页面不 500）
 SITE_NAME = "融媒体稿件系统"
 
-Function CfgSReadText(ByVal path)
-    Dim st
-    CfgSReadText = ""
-    On Error Resume Next
-    Set st = Server.CreateObject("ADODB.Stream")
-    st.Type = 2
-    st.Charset = "utf-8"
-    st.Open
-    st.LoadFromFile path
-    CfgSReadText = st.ReadText
-    st.Close
-    Set st = Nothing
-    If Err.Number <> 0 Then
-        Err.Clear
-        CfgSReadText = ""
-    End If
-    On Error GoTo 0
-End Function
-
-cfgSRaw = CfgSReadText(Server.MapPath("config/site.yaml.asp"))
+cfgSRaw = CfgSYamlRaw()
 If cfgSRaw <> "" Then
     cfgSSec = ""
     cfgSRows = Split(Replace(cfgSRaw, vbCr, ""), vbLf)
