@@ -2,22 +2,25 @@
    site.css — 全站主题与公共定制（须在 bulma.min.css 之后引入）
    ============================================================ */
 
-/* 1. 全站配色：温和稳重的灰蓝色调（覆盖 Bulma 1 的 HSL 派生变量，
-      is-link / is-primary / is-info 全部随之变化，无需逐处改类名） */
+/* 1. 全站配色：安装向导天蓝渐变（#1a5fb4→#3584e4→#62a0ea，色相 214）衍生
+      的品牌蓝色调（覆盖 Bulma 1 的 HSL 派生变量，is-link / is-primary /
+      is-info 全部随之变化，无需逐处改类名）。亮度档位沿用原灰蓝主题
+      （38~46%），保证白字实底对比度不回退；审稿等需要颜色区分的场景
+      （success/danger）保持原配色不动 */
 :root {
-  --bulma-link-h: 210;
-  --bulma-link-s: 24%;
-  --bulma-link-l: 38%;
-  --bulma-primary-h: 202;
-  --bulma-primary-s: 24%;
-  --bulma-primary-l: 38%;
-  --bulma-info-h: 205;
-  --bulma-info-s: 26%;
+  --bulma-link-h: 214;
+  --bulma-link-s: 72%;
+  --bulma-link-l: 40%;
+  --bulma-primary-h: 214;
+  --bulma-primary-s: 72%;
+  --bulma-primary-l: 40%;
+  --bulma-info-h: 214;
+  --bulma-info-s: 45%;
   --bulma-info-l: 46%;
   /* 主色反转字色：Bulma 1 默认把 primary 元素文字定为同色相 6% 亮度的近黑
-     （--bulma-primary-invert-l → primary-05-l），在灰蓝主题底 hsl(202,24%,38%)
-     上对比度仅约 3:1，小字号（主记者名徽章）难以辨读；覆盖为白色，
-     对比度约 6:1（WCAG AA 通过），is-primary 的徽章/按钮一并受益 */
+     （--bulma-primary-invert-l → primary-05-l），在实色主底上对比度不足；
+     覆盖为白色——hsl(214,72%,40%) 实底约 #1d5caf，白字对比度约 6.5:1
+     （WCAG AA 通过），is-primary 的徽章/按钮一并受益 */
   --bulma-primary-invert-l: 100%;
   /* 成功/危险实色元素（审稿通过/不通过按钮等）：同理将反转字色改白，
      并把基础亮度适度加深（success 53%→42%、danger 61%→50%）——
