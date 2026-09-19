@@ -241,7 +241,7 @@ End If
 
 <%
 ' —— 越权软提醒：各操作页拦截后经 ?denied= 回跳至此，自动消隐弹框提示 ——
-' 拦截来源：DocEdit(编辑读端)/moddoc(审稿)/delDoc(删除)/fix_doctype(管理区域)；
+' 拦截来源：DocEdit(编辑读端)/moddoc(审稿)/delDoc(删除)/tags/admin_migrate 等管理区域；
 ' savedoc 写端越权已自带显式错误页（可返回保留内容），不经此机制
 Dim deniedMsg
 Select Case Request.QueryString("denied") & ""

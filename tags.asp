@@ -89,6 +89,91 @@ Function TagNameExists(ByVal sName, ByVal excludeId)
     Set c = Nothing
 End Function
 
+' ===== 旧专栏标签化辅助（自 fix_doctype.asp 并入，逻辑与口径保持一致） =====
+
+' 数值安全转换：NULL/空串等异常值回退 0，杜绝 CLng("") 抛 Type Mismatch
+Function ValLng(ByVal v)
+    If IsArray(v) Then
+        ValLng = 0
+        Exit Function
+    End If
+    v = Trim(v & "")
+    If IsNumeric(v) Then ValLng = CLng(v) Else ValLng = 0
+End Function
+
+' 专栏名规范化：剔除用户可能连同【】一起粘贴的括号与首尾空白（长度上限与标签一致）
+Function NormalizeCol(ByVal s)
+    s = Trim(s & "")
+    s = Replace(s, "【", "")
+    s = Replace(s, "】", "")
+    s = Trim(s)
+    If Len(s) > 50 Then s = Left(s, 50)
+    NormalizeCol = s
+End Function
+
+' 关键字空白剥离：剔除全部空白（含全角空格 U+3000）。
+' 旧稿专栏名中的空格经 Word/HTML 转换后被 <span> 切断、剥标签后空白数量不定，
+' 双侧（关键字与文本）统一剔除空白后比对，空格数量/类型差异全部免疫。
+' 纯字符遍历实现（跨平台约束：不使用 RegExp 对象）
+Function StripSpace(ByVal s)
+    Dim t, i, ch, keep
+    t = s & ""
+    keep = ""
+    For i = 1 To Len(t)
+        ch = Mid(t, i, 1)
+        If ch <> " " And ch <> vbTab And ch <> vbCr And ch <> vbLf And _
+           ch <> vbVerticalTab And ch <> vbFormFeed And ch <> ChrW(12288) Then
+            keep = keep & ch
+        End If
+    Next
+    StripSpace = keep
+End Function
+
+' 匹配模式 → LIKE 模式串（kw 已过 SqlLike 转义）
+' marker：仅匹配【专栏名】标记（旧稿标题的专栏前缀规范写法）
+' any   ：标题或正文包含关键字即可
+Function BuildPattern(ByVal kwEsc, ByVal mode)
+    If mode = "any" Then
+        BuildPattern = "%" & kwEsc & "%"
+    Else
+        BuildPattern = "%【" & kwEsc & "】%"
+    End If
+End Function
+
+' 标题侧文本规范化表达式（剔除全部空白；标题短，正则开销可忽略）
+Function TitlePlainExpr()
+    TitlePlainExpr = "REGEXP_REPLACE(DocTitle, '[[:space:]　]+', '')"
+End Function
+
+' 正文匹配表达式（docplain.asp 自适应口径的内联版）：有 DocPlain 生成列用列名
+' （快），缺列回退运行时正则（慢但正确）。本页未包含 docplain.asp（AxonASP
+' 对既有页面新增 include 不生效），此处仅轻量探测列存在性并缓存 Session，
+' 补建由含 docplain.asp 的页面（搜索/编辑/计分/迁移体检）负责
+Function ColContentExpr()
+    Dim rsP, hasP
+    If IsEmpty(Session("DocPlainReady")) Then
+        hasP = False
+        On Error Resume Next
+        Set rsP = conn.Execute("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS" & _
+                               " WHERE TABLE_SCHEMA = DATABASE()" & _
+                               " AND TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'")
+        If Err.Number = 0 Then
+            hasP = Not rsP.EOF
+            rsP.Close
+        Else
+            Err.Clear
+        End If
+        Set rsP = Nothing
+        On Error GoTo 0
+        Session("DocPlainReady") = hasP
+    End If
+    If Session("DocPlainReady") Then
+        ColContentExpr = "DocPlain"
+    Else
+        ColContentExpr = "REGEXP_REPLACE(REGEXP_REPLACE(COALESCE(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')"
+    End If
+End Function
+
 ' —— 处理操作（完成后回列表并保留检索关键字） ——
 ' kw 须在操作分支前取值（删除/保存后的重定向会回传该参数）
 kw = Trim(Request.QueryString("kw") & "")
@@ -167,6 +252,120 @@ Select Case act
         End If
 End Select
 
+' —— 旧专栏标签化（act=colsearch 预览 / colapply 执行；编辑/管理员均可用） ——
+' 流程：输入旧专栏名称搜索 → 核对匹配稿件样例 → 确认后创建（或复用）同名标签
+' 并批量挂接。搜索范围为标题与正文全文（专栏头可能位于正文首行等区域），双侧
+' 空白不敏感（关键字与文本均剔除全部空白后比对，正文剥离 HTML 标签），带空格
+' 专栏名、空格被内联标签切断均可命中。挂接以 NOT IN 去重，重复执行安全（幂等）
+Dim colKw, colMode, colColor, colPattern, colMatch
+Dim colShow, matchedTotal, sampleHtml
+Dim colTagId, colTagIsNew, colExistsId, colAlreadyCnt, colAttachCnt, colMsg
+Dim sTmp2   ' i2 已在页首 Dim 块声明，勿重复
+colKw = ""
+colMode = "marker"
+colColor = "#E5ECF9"
+colShow = False
+matchedTotal = 0
+sampleHtml = ""
+colTagId = 0
+colTagIsNew = False
+colExistsId = 0
+colAlreadyCnt = 0
+colAttachCnt = -1        ' -1 = 尚未执行挂接
+colMsg = ""
+
+If act = "colsearch" Or act = "colapply" Then
+    colKw = NormalizeCol(Request.Form("kw"))
+    If Request.Form("mode") = "any" Then colMode = "any"
+    colColor = TagColor(Request.Form("color"))
+    ' 纯空白关键字视为未输入（空白不参与匹配）
+    If StripSpace(colKw) = "" Then colKw = ""
+End If
+
+If colKw <> "" Then
+    ' 统一封装为带括号的布尔片段，OR 组合优先级不出错；
+    ' 各查询（计数/抽样/已挂检查/挂接）全部复用，保证口径一致
+    colPattern = BuildPattern(SqlLike(StripSpace(colKw)), colMode)
+    colMatch = "(" & TitlePlainExpr() & " LIKE '" & colPattern & "' " & _
+        "OR " & ColContentExpr() & " LIKE '" & colPattern & "')"
+
+    ' 同名标签检查：搜索/执行两阶段都显示，确认前即知晓将建新还是复用
+    Set rsCount = conn.Execute("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+    If Not rsCount.EOF Then colExistsId = ValLng(rsCount("id") & "")
+    rsCount.Close
+    Set rsCount = Nothing
+
+    ' 匹配总数（预览与执行都需要）
+    Set rsCount = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE " & colMatch)
+    matchedTotal = ValLng(rsCount("cnt") & "")
+    rsCount.Close
+    Set rsCount = Nothing
+
+    ' 预览抽样：匹配稿件（最新 30 条），命中位置按规范化标题判定
+    colShow = True
+    sampleHtml = ""
+    Set rsCount = conn.Execute("SELECT id, DocTitle, IF(" & TitlePlainExpr() & _
+        " LIKE '" & colPattern & "',1,0)+0 AS hitTitle FROM doc WHERE " & colMatch & _
+        " ORDER BY id DESC LIMIT 30")
+    Do While Not rsCount.EOF
+        If ValLng(rsCount("hitTitle") & "") = 1 Then sTmp2 = "标题" Else sTmp2 = "正文"
+        sampleHtml = sampleHtml & "<tr><td>" & ValLng(rsCount("id") & "") & "</td><td>" & _
+            Server.HTMLEncode(rsCount("DocTitle") & "") & "</td><td>" & sTmp2 & "</td></tr>"
+        rsCount.MoveNext
+    Loop
+    rsCount.Close
+    Set rsCount = Nothing
+
+    If act = "colapply" Then
+        ' 1. 建标签或复用同名标签（与新增标签逻辑一致）
+        If colExistsId > 0 Then
+            colTagId = colExistsId
+            colTagIsNew = False
+        Else
+            On Error Resume Next
+            conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
+                         NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
+                         SqlStr(colKw) & ", " & SqlStr(colColor) & ")"
+            If Err.Number <> 0 Then
+                ' 数据库唯一索引兜底（并发场景）：复用现有同名标签
+                On Error GoTo 0
+                Set rsCount = conn.Execute("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
+                rsCount.Close
+                Set rsCount = Nothing
+                colTagIsNew = False
+            Else
+                On Error GoTo 0
+                ' 显式指定 ID 插入不会更新 LAST_INSERT_ID()，按名称回查新标签 ID
+                Set rsCount = conn.Execute("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
+                rsCount.Close
+                Set rsCount = Nothing
+                colTagIsNew = True
+            End If
+        End If
+
+        ' 2. 批量挂接匹配稿件（幂等：NOT IN 排除已挂接的稿件）
+        If colTagId > 0 Then
+            Set rsCount = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_tags dt INNER JOIN doc d ON d.id = dt.doc_id" & _
+                " WHERE dt.tags_id=" & colTagId & " AND " & colMatch)
+            colAlreadyCnt = ValLng(rsCount("cnt") & "")
+            rsCount.Close
+            Set rsCount = Nothing
+            ' INSERT...SELECT 目标表可出现在子查询中（MySQL 明确允许），
+            ' NOT IN 先于写入求值，保证单语句原子完成去重挂接
+            conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) " & _
+                "SELECT id, " & colTagId & " FROM doc " & _
+                "WHERE " & colMatch & " " & _
+                "AND id NOT IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & colTagId & ")"
+            colAttachCnt = matchedTotal - colAlreadyCnt
+            If colAttachCnt < 0 Then colAttachCnt = 0
+        Else
+            colMsg = "标签创建失败，请重试"
+        End If
+    End If
+End If
+
 ' —— 检索与分页 ——
 strWhere = ""
 If kw <> "" Then strWhere = " WHERE t.name LIKE '%" & SqlLike(kw) & "%'"
@@ -211,10 +410,10 @@ If pageNo > totalPages Then pageNo = totalPages
     <form class="box" action="tags.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
         <div class="control">
-          <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:220px;">
+          <input class="input" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:15rem;">
         </div>
-        <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
-        <%If kw <> "" Then%><div class="control"><a class="button is-small is-light" href="tags.asp">清除条件</a></div><%End If%>
+        <div class="control"><button class="button is-link" type="submit">搜索</button></div>
+        <%If kw <> "" Then%><div class="control"><a class="button is-light" href="tags.asp">清除条件</a></div><%End If%>
       </div>
     </form>
 
@@ -256,8 +455,8 @@ If pageNo > totalPages Then pageNo = totalPages
     <tr>
       <td><%=rs("id")%></td>
       <td><%Response.Write "<span class=""tag"" style=""background:" & TagColor(rs("color")) & """>" & Server.HTMLEncode(rs("name") & "") & "</span>"%></td>
-      <td><input form="fsave<%=rs("id")%>" class="input is-small" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>"></td>
-      <td><div class="select is-small"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
+      <td><input form="fsave<%=rs("id")%>" class="input" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>" style="width:12rem;"></td>
+      <td><div class="select"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
     <%
             For i2 = 0 To UBound(palette)
                 Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
@@ -268,8 +467,8 @@ If pageNo > totalPages Then pageNo = totalPages
       </select></div></td>
       <td><%If cnt = 0 Then%><span class="has-text-grey">未使用</span><%Else%><%=cnt%> 篇<%End If%></td>
       <td>
-        <button form="fsave<%=rs("id")%>" class="button is-small is-link is-light" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
-        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <button form="fsave<%=rs("id")%>" class="button is-link is-light" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
+        <a class="button is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
     <%
@@ -292,27 +491,27 @@ If pageNo > totalPages Then pageNo = totalPages
       <div class="level-right"><div class="buttons">
     <%
     If pageNo > 1 Then
-        Response.Write "<a class=""button is-small"" href=""" & pagerBase & "1"">首页</a><a class=""button is-small"" href=""" & pagerBase & (pageNo - 1) & """>上一页</a>"
+        Response.Write "<a class=""button"" href=""" & pagerBase & "1"">首页</a><a class=""button"" href=""" & pagerBase & (pageNo - 1) & """>上一页</a>"
     Else
-        Response.Write "<button type=""button"" class=""button is-small"" disabled>首页</button><button type=""button"" class=""button is-small"" disabled>上一页</button>"
+        Response.Write "<button type=""button"" class=""button"" disabled>首页</button><button type=""button"" class=""button"" disabled>上一页</button>"
     End If
-    Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & pageNo & """ onkeydown=""if(event.keyCode===13){goPage('" & pagerBase & "');}"">"
-    Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
+    Response.Write "<input type=""text"" id=""pgnum"" class=""input pgnum-w"" data-max=""" & totalPages & """ value=""" & pageNo & """ onkeydown=""if(event.keyCode===13){goPage('" & pagerBase & "');}"">"
+    Response.Write "<span class=""button is-static"">/ " & totalPages & " 页</span>"
     If pageNo < totalPages Then
-        Response.Write "<a class=""button is-small"" href=""" & pagerBase & (pageNo + 1) & """>下一页</a><a class=""button is-small"" href=""" & pagerBase & totalPages & """>末页</a>"
+        Response.Write "<a class=""button"" href=""" & pagerBase & (pageNo + 1) & """>下一页</a><a class=""button"" href=""" & pagerBase & totalPages & """>末页</a>"
     Else
-        Response.Write "<button type=""button"" class=""button is-small"" disabled>下一页</button><button type=""button"" class=""button is-small"" disabled>末页</button>"
+        Response.Write "<button type=""button"" class=""button"" disabled>下一页</button><button type=""button"" class=""button"" disabled>末页</button>"
     End If
-    Response.Write "<button type=""button"" class=""button is-small is-link"" onclick=""goPage('" & pagerBase & "')"">跳转</button>"
+    Response.Write "<button type=""button"" class=""button is-link"" onclick=""goPage('" & pagerBase & "')"">跳转</button>"
     %>
       </div></div></nav>
 
     <form class="box" method="post" action="tags.asp?act=add" onsubmit="showPageLoading('正在新增标签…');">
       <div class="field is-grouped is-align-items-center">
-        <div class="control"><label class="label is-small mb-0" for="name">新增标签</label></div>
-        <div class="control"><input class="input is-small" type="text" id="name" name="name" maxlength="50" placeholder="标签名称"></div>
+        <div class="control"><label class="label mb-0" for="name">新增标签</label></div>
+        <div class="control"><input class="input" type="text" id="name" name="name" maxlength="50" placeholder="标签名称" style="width:14rem;"></div>
         <div class="control"><span class="tag prev-add" id="prevAdd">预览</span></div>
-        <div class="control"><div class="select is-small"><select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
+        <div class="control"><div class="select"><select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
     <%
     For i2 = 0 To UBound(palette)
         Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
@@ -321,10 +520,84 @@ If pageNo > totalPages Then pageNo = totalPages
     Next
     %>
         </select></div></div>
-        <div class="control"><button class="button is-small is-link" type="submit"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
+        <div class="control"><button class="button is-link" type="submit"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
       </div>
-      <p class="help">删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签。</p>
+      <p class="help mb-0">删除标签会同时解除所有稿件与它的关联；稿件可在编辑页自行挂标签。</p>
     </form>
+
+    <div class="box">
+      <h2 class="title is-5"><span class="icon is-small mr-1"><i data-lucide="wand-2"></i></span>旧专栏标签化</h2>
+      <%If act = "colapply" And colMsg = "" And colTagId > 0 Then%>
+      <div class="notification is-success is-light py-2">
+        已<%If colTagIsNew Then%>创建新标签<%Else%>复用现有标签<%End If%>
+        <span class="tag" style="background:<%=TagColor(colColor)%>"><%=Server.HTMLEncode(colKw)%></span>
+        （ID=<%=colTagId%>），新挂接 <%=colAttachCnt%> 篇<%If colAlreadyCnt > 0 Then%>（另有 <%=colAlreadyCnt%> 篇此前已挂接，保持不变）<%End If%>。
+      </div>
+      <%End If%>
+      <%If colMsg <> "" Then%>
+      <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(colMsg)%></div>
+      <%End If%>
+      <p class="help mb-2">按旧专栏名称搜索旧稿（标题与正文全文，双侧空白不敏感——关键字与文本均剔除全部空白后比对，正文剥离 HTML 标签），核对匹配样例后一键创建（或复用同名）标签并批量挂接，编辑可借此快速建立专栏标签。挂接自动去重，可安全重复执行。</p>
+
+      <form method="post" action="tags.asp?act=colsearch" onsubmit="showPageLoading('正在搜索…');">
+        <div class="field is-grouped is-align-items-center">
+          <div class="control">
+            <input class="input" type="text" name="kw" value="<%=Server.HTMLEncode(colKw)%>" maxlength="50" placeholder="旧专栏名称，如：开学季" style="width:14rem;">
+          </div>
+          <div class="control">
+            <div class="select">
+              <select name="mode">
+                <option value="marker"<%If colMode = "marker" Then%> selected<%End If%>>仅匹配【专栏名】标记</option>
+                <option value="any"<%If colMode = "any" Then%> selected<%End If%>>标题或正文含关键字</option>
+              </select>
+            </div>
+          </div>
+          <div class="control">
+            <div class="select">
+              <select name="color">
+<%
+    For i2 = 0 To UBound(palette)
+        Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
+        If UCase(TagColor(colColor)) = UCase(palette(i2)) Then Response.Write " selected"
+        Response.Write ">" & Server.HTMLEncode(paletteName(i2)) & "</option>"
+    Next
+%>
+              </select>
+            </div>
+          </div>
+          <div class="control"><button class="button is-link" type="submit">搜索旧专栏文章</button></div>
+        </div>
+      </form>
+
+      <%If colShow And colKw <> "" Then%>
+      <hr class="my-3">
+      <p class="mb-2">
+        匹配 <strong><%=matchedTotal%></strong> 篇。
+        <%If colExistsId > 0 Then%>
+        同名标签已存在：<span class="tag" style="background:#EAECEE">ID=<%=colExistsId%></span>，确认后将<strong>复用</strong>该标签挂接。
+        <%Else%>
+        确认后将创建新标签：<span class="tag" style="background:<%=TagColor(colColor)%>"><%=Server.HTMLEncode(colKw)%></span>
+        <%End If%>
+      </p>
+
+      <div class="table-container">
+      <table class="table is-fullwidth is-striped is-narrow">
+        <thead><tr><th style="width:7em;">ID</th><th>标题样例（最新 30 条）</th><th style="width:7em;">命中位置</th></tr></thead>
+        <tbody><%=sampleHtml%></tbody>
+      </table>
+      </div>
+
+      <%If act = "colsearch" And matchedTotal > 0 Then%>
+      <form method="post" action="tags.asp?act=colapply" data-confirm="确认为 <%=matchedTotal%> 篇匹配稿件<%If colExistsId > 0 Then%>复用<%Else%>创建<%End If%>标签并挂接？">
+        <input type="hidden" name="kw" value="<%=Server.HTMLEncode(colKw)%>">
+        <input type="hidden" name="mode" value="<%=Server.HTMLEncode(colMode)%>">
+        <input type="hidden" name="color" value="<%=Server.HTMLEncode(colColor)%>">
+        <button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>确认添加：建标签并挂接全部匹配稿件</span></button>
+        <p class="help mb-0 mt-1">挂接前会自动排除已挂接的稿件；重复执行不会产生重复关联。</p>
+      </form>
+      <%End If%>
+      <%End If%>
+    </div>
       </div>
     </div>
   </div>

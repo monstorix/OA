@@ -140,7 +140,6 @@ Set conn = Nothing
             <a class="button is-link is-light" href="admin_res.asp"><span class="icon is-small"><i data-lucide="package"></i></span><span>库与组件升级</span></a>
             <a class="button is-link is-light" href="admin_migrate.asp"><span class="icon is-small"><i data-lucide="arrow-right-left"></i></span><span>迁移数据体检</span></a>
             <a class="button is-link is-light" href="tags.asp"><span class="icon is-small"><i data-lucide="tags"></i></span><span>标签管理</span></a>
-            <a class="button is-link is-light" href="fix_doctype.asp"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>旧稿专栏标签化</span></a>
           </div>
         </div>
       </div>

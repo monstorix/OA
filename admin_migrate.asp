@@ -39,6 +39,18 @@ adminCur = "migrate"
 Dim act
 act = Request.QueryString("act") & ""
 
+' —— 五、新媒用稿标记（按【新媒用稿】标题标签回填 type，幂等） ——
+' 自 fix_doctype.asp 并入迁移体检：管理员处理迁移数据时无需再跳转独立页面。
+' DocTitle 含【新媒用稿】→ type=1（新媒），否则 type=0（电视）；
+' 单条 UPDATE 全量回填，可重复执行。注意：无标记的手工指定 type 会被覆盖为
+' 电视——执行前请确认该口径符合当前数据处理阶段
+Dim mkDone, mkTotal, mkTag, mkType1, mkType0, mkSampleHtml, mkRow, mkT, mkIsNew, mkTypeText
+mkDone = False
+If act = "docmark" And Request.QueryString("go") = "1" Then
+    conn.Execute "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
+    mkDone = True
+End If
+
 ' —— 三、doc_old 旧库稿件迁移 ——
 Dim stDocOld, stOldMap
 Dim oldTotal, oldMigrated, oldPending, oldPendOk, oldPendBad
@@ -821,6 +833,43 @@ End If
 If Err.Number <> 0 Then Err.Clear
 On Error GoTo 0
 
+' —— 五、新媒用稿标记统计（docmark 执行后此处数字即最新状态） ——
+mkTotal = 0
+mkTag = 0
+mkType1 = 0
+mkType0 = 0
+mkSampleHtml = ""
+Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc")
+mkTotal = ValLng(mkRow("cnt") & "")
+mkRow.Close
+Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE DocTitle LIKE '%【新媒用稿】%'")
+mkTag = ValLng(mkRow("cnt") & "")
+mkRow.Close
+Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE type+0=1")
+mkType1 = ValLng(mkRow("cnt") & "")
+mkRow.Close
+Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE type+0=0")
+mkType0 = ValLng(mkRow("cnt") & "")
+mkRow.Close
+' 抽样清单：含标记稿件（最新 30 条），展示当前类型便于核对回填口径
+Set mkRow = conn.Execute("SELECT id, DocTitle, type+0 AS typeNum FROM doc" & _
+    " WHERE DocTitle LIKE '%【新媒用稿】%' ORDER BY id DESC LIMIT 30")
+Do While Not mkRow.EOF
+    mkIsNew = (ValLng(mkRow("typeNum") & "") = 1)
+    If mkIsNew Then
+        mkTypeText = "<span class=""tag is-success is-light"">新媒</span>"
+    Else
+        mkTypeText = "<span class=""tag is-light"">电视</span>"
+    End If
+    mkT = mkRow("DocTitle") & ""
+    If Len(mkT) > 30 Then mkT = Left(mkT, 30) & "…"
+    mkSampleHtml = mkSampleHtml & "<tr><td>" & ValLng(mkRow("id") & "") & "</td><td>" & _
+        Server.HTMLEncode(mkT) & "</td><td>" & mkTypeText & "</td></tr>"
+    mkRow.MoveNext
+Loop
+mkRow.Close
+Set mkRow = Nothing
+
 conn.Close
 Set conn = Nothing
 %>
@@ -864,6 +913,9 @@ Set conn = Nothing
     <%End If%>
     <%If stillWarn <> "" Then%>
     <div class="notification is-warning is-light py-2"><%=stillWarn%></div>
+    <%End If%>
+    <%If mkDone Then%>
+    <div class="notification is-success is-light py-2">新媒用稿标记已执行：标题含【新媒用稿】→ 新媒，否则 → 电视。可重复执行（幂等），下方「五」的统计即最新状态。</div>
     <%End If%>
 
     <!-- ===== 一、结构体检与增补 ===== -->
@@ -1020,9 +1072,34 @@ Set conn = Nothing
 <%End If%>
     </div>
 
+    <!-- ===== 五、新媒用稿标记 ===== -->
+    <div class="box">
+      <h2 class="title is-5">五、新媒用稿标记</h2>
+      <p class="help mb-2">按旧稿标题中的【新媒用稿】标记一键回填稿件类型（含【新媒用稿】→ 新媒，否则 → 电视），随迁移体检一并处理，无需跳转独立页面。操作幂等，可重复执行；无标记的手工指定类型会被覆盖为电视，执行前请确认口径。</p>
+      <div class="table-container">
+      <table class="table is-fullwidth is-narrow">
+        <tbody>
+          <tr><th style="width:14em;">稿件总数</th><td><%=mkTotal%></td></tr>
+          <tr><th>标题含【新媒用稿】</th><td><%=mkTag%></td></tr>
+          <tr><th>当前新媒（type=1）</th><td><%=mkType1%></td></tr>
+          <tr><th>当前电视（type=0）</th><td><%=mkType0%></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <%If mkTag > 0 Then%>
+      <div class="table-container">
+      <table class="table is-fullwidth is-striped is-narrow">
+        <thead><tr><th style="width:7em;">ID</th><th>标题样例（最新 30 条）</th><th style="width:7em;">当前类型</th></tr></thead>
+        <tbody><%=mkSampleHtml%></tbody>
+      </table>
+      </div>
+      <%End If%>
+      <a class="button is-primary is-link mt-2" href="admin_migrate.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 电视（幂等，可重复执行）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>执行回填</span></a>
+    </div>
+
     <div class="buttons mt-4">
       <a class="button is-light" href="admin.asp">返回管理中心</a>
-      <a class="button is-light" href="fix_doctype.asp">旧稿专栏标签化</a>
+      <a class="button is-light" href="tags.asp">标签管理（含旧专栏标签化）</a>
     </div>
       </div>
     </div>

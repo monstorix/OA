@@ -20,7 +20,6 @@ adminIsAdm = (Session("jb") = "admin")
             <li><a href="admin_res.asp"<%If adminCur = "res" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="package"></i></span>库与组件升级</a></li>
             <li><a href="admin_migrate.asp"<%If adminCur = "migrate" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="arrow-right-left"></i></span>迁移数据体检</a></li>
             <li><a href="tags.asp"<%If adminCur = "tags" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="tags"></i></span>标签管理</a></li>
-            <li><a href="fix_doctype.asp"<%If adminCur = "fix" Then%> class="is-active"<%End If%>><span class="icon is-small mr-1"><i data-lucide="wand-2"></i></span>旧稿专栏标签化</a></li>
           </ul>
 <%Else%>
           <p class="menu-label">标签管理</p>
