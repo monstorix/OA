@@ -37,22 +37,28 @@ If scoreOk Then scoreExpr = "dr.score" Else scoreExpr = "NULL"
 
 ' —— 明细（按记者分组排序：一稿多记在每个参与记者名下各计一行）——
 ' 仅取报表实际使用的列（标题/得分），记录号与审稿状态不再输出
-Dim rsDet
-Set rsDet = conn.Execute("SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score" & _
-                         " FROM doc_reporters dr" & _
-                         " INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0" & _
-                         " LEFT JOIN oauser u ON u.id = dr.user_id" & _
-                         " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "'" & _
-                         " ORDER BY rname ASC, d.id DESC")
+' 【引擎规避】长链 & _ 续行拼接（8+ 操作数）会触发 AxonASP 编译形态缺陷：
+' 链首多个字符串字面量被折叠成单个 JSObject，SQL 头部整体丢失（表现为
+' MariaDB 1064 "near 'False2026-09'"）。必须逐段短拼接，勿合并回单链。
+Dim rsDet, strSqlDet
+strSqlDet = "SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score"
+strSqlDet = strSqlDet & " FROM doc_reporters dr"
+strSqlDet = strSqlDet & " INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0"
+strSqlDet = strSqlDet & " LEFT JOIN oauser u ON u.id = dr.user_id"
+strSqlDet = strSqlDet & " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "'"
+strSqlDet = strSqlDet & " ORDER BY rname ASC, d.id DESC"
+Set rsDet = conn.Execute(strSqlDet)
 
 ' —— 汇总（每记者篇数与核加分数，供分组头与总计）——
-Dim rsSum
-Set rsSum = conn.Execute("SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total" & _
-                         " FROM doc_reporters dr" & _
-                         " INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0" & _
-                         " LEFT JOIN oauser u ON u.id = dr.user_id" & _
-                         " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "'" & _
-                         " GROUP BY u.用户名 ORDER BY rname ASC")
+' 同上：逐段短拼接（引擎长链编译规避）
+Dim rsSum, strSqlSum
+strSqlSum = "SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total"
+strSqlSum = strSqlSum & " FROM doc_reporters dr"
+strSqlSum = strSqlSum & " INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0"
+strSqlSum = strSqlSum & " LEFT JOIN oauser u ON u.id = dr.user_id"
+strSqlSum = strSqlSum & " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "'"
+strSqlSum = strSqlSum & " GROUP BY u.用户名 ORDER BY rname ASC"
+Set rsSum = conn.Execute(strSqlSum)
 
 ' 汇总读入数组（先于明细遍历，供分组头取用）
 Dim sumNames, sumCnts, sumTotals, sumN
