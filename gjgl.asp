@@ -57,10 +57,16 @@ newestDocId = CLng(rsNew("maxId"))
 rsNew.Close
 Set rsNew = Nothing
 
-' LEFT JOIN oauser 将记者ID解析为用户名（reporterName），供列表显示
+' LEFT JOIN oauser 将记者ID解析为用户名（reporterName），供列表显示。
+' 列表只取展示所需列、不再 SELECT d.*——DocContent/DocPlain 均为长文本，
+' d.* 会把每行的正文双份整段传回 ASP（实测均值 ~4.9KB/行），一页 30 行
+' 白白拖慢查询与渲染；编辑/预览均按 id 另页取数，列表侧无需正文。
 ' status+0 / type+0 显式转为整数返回：驱动可能把原始列按
 ' 布尔/位类型映射（True/False 或字节数组），客户端直接 CLng 会 Type Mismatch
-strSql = "SELECT d.*, u.用户名 AS reporterName, d.status+0 AS statusNum, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
+strSql = "SELECT d.id, d.DocTitle, d.Docdata, d.gjdata, d.status+0 AS statusNum, d.type+0 AS typeNum"
+strSql = strSql & ", u.用户名 AS reporterName"
+strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
+strSql = strSql & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 
