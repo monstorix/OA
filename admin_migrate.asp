@@ -982,12 +982,12 @@ Set conn = Nothing
       <p class="help mb-0 has-text-warning-dark">doc_reporters 表缺失：执行转换时将自动建表并迁移旧数据（含旧 doc.score 计分）。</p>
       <%End If%>
 
-      <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" data-confirm="确认执行结构增补与数据转换？&#10;操作幂等，可重复执行；不会修改既有有效数据。">
+      <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" data-confirm="确认执行结构增补、数据转换、主记者自愈与按旧库ID回挂？&#10;操作幂等，可重复执行；不会修改既有有效数据。">
         <button class="button is-primary is-link" type="submit">
           <span class="icon is-small"><i data-lucide="arrow-right-left"></i></span>
-          <span>执行转换（结构增补 + 数据转换 + 自愈 + 按旧库ID回挂）</span>
+          <span>执行转换</span>
         </button>
-        <p class="help mb-0 mt-1">执行后本会话立即生效；其他在线用户需重新登录后刷新结构缓存。</p>
+        <p class="help mb-0 mt-1">按钮执行：结构增补 + 数据转换 + 自愈 + 按旧库ID回挂。执行后本会话立即生效；其他在线用户需重新登录后刷新结构缓存。</p>
       </form>
     </div>
 

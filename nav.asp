@@ -31,9 +31,9 @@ End If
 <%End If%>
     </div>
     <div class="navbar-end">
-      <span class="navbar-item"><%=Server.HTMLEncode(Session("user") & "")%></span>
-      <a class="navbar-item" href="myinfo.asp"><span class="icon is-small mr-1"><i data-lucide="user"></i></span>个人信息</a>
-      <a class="navbar-item" href="loginout.asp"><span class="icon is-small mr-1"><i data-lucide="log-out"></i></span>退出</a>
+      <% ' 用户名即个人信息入口（合并显示，点击进入 myinfo）；退出保持独立 %>
+      <a class="navbar-item" href="myinfo.asp" title="个人信息"><span class="icon is-small mr-1"><i data-lucide="user"></i></span><span><%=Server.HTMLEncode(Session("user") & "")%></span></a>
+      <a class="navbar-item" href="loginout.asp"><span class="icon is-small mr-1"><i data-lucide="log-out"></i></span><span>退出</span></a>
     </div>
   </div>
 </nav>
