@@ -147,7 +147,8 @@ End If
     </div>
     <%If totalRecords > 0 Then%>
     <div class="table-container">
-    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+    <% ' is-card-list：≤768px 由 site.css §22.4 转为卡片式列表（隐藏标头，td 显示 data-label 字段名） %>
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
     <thead>
     <tr>
       <th>记录号</th>
@@ -189,24 +190,24 @@ End If
         If docType <> 0 And docType <> 1 Then docType = 0
     %>
     <tr>
-      <td><%=rowId%></td>
-      <td title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
-      <td><%
+      <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
+      <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
+      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
+      <td data-label="标签"><%
           ' 标签：来自页前一次性预取的 tagMap（见主查询后），行内无数据库查询；
           ' color 已在写入端白名单校验
           If tagMap.Exists(CLng(rowId)) Then Response.Write tagMap(CLng(rowId))
       %></td>
-      <td><%=CutText(docReporter, 20)%><%
+      <td data-label="记者"><%=CutText(docReporter, 20)%><%
           ' 合作记者数字徽章：绑定表中除主记者外的额外记者数（悬停显示名单；
           ' users 图标与审稿状态 tag has-icon 同模式）
           If extraCnt.Exists(CLng(rowId)) Then
               Response.Write " <span class=""tag has-icon is-link is-light"" title=""合作记者：" & extraMap(CLng(rowId)) & """><i data-lucide=""users""></i>+" & extraCnt(CLng(rowId)) & "</span>"
           End If
       %></td>
-      <td><%=CutText(docPlay, 20)%></td>
-      <td><%=CutText(docSubmit, 20)%></td>
-      <td><%
+      <td class="td-nowrap" data-label="播出时间"><%=CutText(docPlay, 20)%></td>
+      <td class="td-nowrap" data-label="提交时间"><%=CutText(docSubmit, 20)%></td>
+      <td data-label="审稿状态"><%
           ' 编辑/管理员：未审稿件显示 通过/不通过 快捷按钮，点击后该列变为状态显示
           ' 状态徽章统一 is-light + 勾/叉/钟图标：浅底降低整列色块噪音，图标保证一眼可辨
           If docStatus = 1 Then
@@ -224,7 +225,7 @@ End If
               Response.Write "<span class=""tag has-icon is-warning is-light""><i data-lucide=""clock""></i>未审</span>"
           End If
       %></td>
-      <td>
+      <td class="td-actions">
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
         <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>

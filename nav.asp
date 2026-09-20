@@ -10,7 +10,9 @@ End If
 <nav class="navbar is-fixed-top is-link" role="navigation" aria-label="主要导航">
   <div class="navbar-brand">
     <span class="navbar-item has-text-weight-bold"><%=Server.HTMLEncode(SITE_NAME)%></span>
+    <% ' 汉堡按钮固定 4 条 span：Bulma 1 的开启态（×）依赖第 1/2 条旋转、3/4 条淡出 %>
     <a role="button" class="navbar-burger" aria-label="菜单" aria-expanded="false" data-target="oa-nav-menu" onclick="oaToggleNav(this)">
+      <span aria-hidden="true"></span>
       <span aria-hidden="true"></span>
       <span aria-hidden="true"></span>
       <span aria-hidden="true"></span>

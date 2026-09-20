@@ -357,7 +357,7 @@ End If
         </div>
 
         <!-- 检索范围提示：记者限定为本人上稿与参与合作的稿件（与列表页口径一致），编辑/管理员为全站 -->
-        <div class="is-flex is-align-items-center mb-1">
+        <div class="is-flex is-flex-wrap-wrap is-align-items-center mb-1">
           <span class="icon is-small has-text-grey mr-1"><i data-lucide="scan-search"></i></span>
           <span class="is-size-7 has-text-grey mr-1">检索范围：</span>
           <%If Session("jb") = "jz" Then%>
@@ -371,7 +371,8 @@ End If
               任一高级条件生效时自动展开，翻页后保持回显 -->
         <details class="mt-3"<%If hasAdvanced Then%> open<%End If%>>
           <summary class="has-text-link is-unselectable" style="cursor:pointer;">高级筛选</summary>
-          <div class="columns is-multiline is-mobile mt-2">
+          <% ' 不加 is-mobile：移动端各筛选字段整行堆叠（触控更友好），≥平板维持多列网格 %>
+          <div class="columns is-multiline mt-2">
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">关键字范围</label>
@@ -456,8 +457,10 @@ Set rsT = Nothing
     </form>
 
     <%If totalRecords > 0 Then%>
-    <div class="table-container">
-    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+    <% ' mt-5：box 是 form 内最后子元素拿不到 Bulma 的底边距，结果区（卡片/表格）统一与空态卡同款 24px 呼吸间距 %>
+    <div class="table-container mt-5">
+    <% ' is-card-list：≤768px 由 site.css §22.4 转为卡片式列表（隐藏标头，td 显示 data-label 字段名） %>
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
     <thead>
     <tr>
       <th>记录号</th>
@@ -490,25 +493,25 @@ Set rsT = Nothing
         If docType <> 0 And docType <> 1 Then docType = 0
     %>
     <tr>
-      <td><%=rowId%></td>
-      <td title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
-      <td><%
+      <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
+      <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
+      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
+      <td data-label="标签"><%
           ' 标签：当页一次性预取（tagMap，doc_id → 已转义徽章 HTML），渲染时查
           ' 内存即可——不再逐行发查询（原实现一页 20 行即 20 次数据库往返）
           docTags = ""
           If tagMap.Exists(CLng(rowId)) Then docTags = tagMap(CLng(rowId))
           Response.Write docTags
       %></td>
-      <td><%=CutText(docReporter, 20)%><%
+      <td data-label="记者"><%=CutText(docReporter, 20)%><%
           ' 合作记者数字徽章（与 gjgl.asp 同款）：悬停显示名单
           If extraCnt.Exists(CLng(rowId)) Then
               Response.Write " <span class=""tag has-icon is-link is-light"" title=""合作记者：" & extraMap(CLng(rowId)) & """><i data-lucide=""users""></i>+" & extraCnt(CLng(rowId)) & "</span>"
           End If
       %></td>
-      <td><%=CutText(docPlay, 20)%></td>
-      <td><%=CutText(docSubmit, 20)%></td>
-      <td>
+      <td class="td-nowrap" data-label="播出时间"><%=CutText(docPlay, 20)%></td>
+      <td class="td-nowrap" data-label="提交时间"><%=CutText(docSubmit, 20)%></td>
+      <td class="td-actions">
         <%If Session("jb") = "jz" Then%>
             <%If ownExpr = "" Then
                 ' 绑定表缺失兜底：仅主记者本人可编辑

@@ -122,6 +122,7 @@ body.has-navbar-fixed-top > .footer {
   border: 1px solid #ccc;
   border-bottom: 0;
   border-radius: 4px 4px 0 0;
+  overflow-x: auto; /* 窄屏工具栏按钮超宽时可横向滑动，不裁切不折行 */
 }
 #editor-container {
   border: 1px solid #ccc;
@@ -380,4 +381,90 @@ body.editor-fullscreen { padding-top: 0 !important; }
 .ui-modal-sm .modal-card-foot .button {
   min-width: 4.5rem;
   margin: 0;
+}
+
+/* 22. 响应式适配（≤768px 触屏/分屏优先；桌面观感保持不变） */
+
+/* 22.1 汉堡按钮可辨性：Bulma 1 深底主题把 --bulma-burger-* 指向品牌色，
+      三/四道横线与导航背景几乎同色而无法辨认；且 burger 的 color 声明被
+      同名后置的 color:inherit 规则覆盖，改变量不可靠——直接把横线 span
+      背景固定为白色（开启态 × 同为白色），变量覆写仅用于悬停/按下反馈 */
+nav.navbar.is-link {
+  --bulma-burger-h: 0;
+  --bulma-burger-s: 0%;
+  --bulma-burger-l: 100%;
+}
+nav.navbar.is-link .navbar-burger span { background-color: #fff; }
+
+/* 22.2 数据表窄屏不挤压：所有列表页共用 .table-container 包裹，宽度不足时
+      表格以最小宽度自然排布、借容器横向滑动取阅（Bulma table-container
+      本身可滚动），不再把 8~9 列硬压进小屏宽度；桌面宽度充足，
+      min-width 不产生任何视觉效果。iOS 惯性滚动让触屏拖动更跟手 */
+.table-container {
+  -webkit-overflow-scrolling: touch;
+}
+@media screen and (max-width: 768px) {
+  .table-container .table { min-width: 42rem; }
+  /* 区块左右留白收紧：Bulma 默认 1.5rem，小屏下让内容多占约一成宽度 */
+  .section { padding-left: 1rem; padding-right: 1rem; }
+}
+
+/* 22.3 编号/日期列单行：横向滑动表中 datetime 列保持一行
+      （否则 400px 下出现 "2026-/09-18" 式折行，观感零散） */
+.td-nowrap { white-space: nowrap; }
+
+/* 22.4 窄屏卡片式列表（gjgl/search 等加了 is-card-list 的表格）：
+      ≤768px 隐藏横向标头，每行转成一张 Bulma 风格卡片，单元格以
+      data-label 属性显示字段名——替代"标头横滑难辨认、多字竖向溢出"的
+      压缩表格；桌面（≥769px）选择器不生效，表格渲染完全不变。
+      其余未加 is-card-list 的列表页维持 22.2 的最小宽度横滑方案 */
+@media screen and (max-width: 768px) {
+  .table-container .table.is-card-list { display: block; min-width: 0; }
+  .table.is-card-list thead { display: none; }
+  .table.is-card-list tbody { display: block; }
+  .table.is-card-list tbody tr {
+    display: block;
+    background: var(--bulma-scheme-main) !important; /* 盖掉斑马纹与悬停底色 */
+    border: 1px solid var(--bulma-border);
+    border-radius: .375rem; /* 与 Bulma card 同圆角 */
+    padding: .4rem .75rem;
+    margin-bottom: .75rem;
+  }
+  .table.is-card-list td {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    width: auto;
+    padding: .2em 0;
+    border: 0;
+  }
+  .table.is-card-list td::before {
+    content: attr(data-label);
+    flex: 0 0 4.5em;
+    font-size: .8125rem;
+    font-weight: 600;
+    color: hsl(0, 0%, 40%);
+  }
+  /* 标题行：卡片主行加粗，不显示字段名 */
+  .table.is-card-list td.td-title {
+    display: block;
+    font-weight: 600;
+    padding-top: .25em;
+  }
+  .table.is-card-list td.td-title::before { content: none; }
+  /* 操作行：按钮整行流式排布，不显示字段名 */
+  .table.is-card-list td.td-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding-top: .35em;
+  }
+  .table.is-card-list td.td-actions::before { content: none; }
+  /* 审稿快捷按钮组在卡片内横向排列（表格态为纵向省宽） */
+  .table.is-card-list .review-actions { flex-direction: row; }
+
+  /* 主搜索行：is-expanded 控件 basis 归零后与按钮同行参与分配
+      （wrap 换行依据 basis 之和，仅 min-width:0 不够），按钮不再折到次行 */
+  .field.has-addons .control.is-expanded { flex: 1 1 0; min-width: 0; }
+  .field.has-addons .control.is-expanded .input { min-width: 0; }
 }
