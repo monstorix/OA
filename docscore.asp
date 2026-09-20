@@ -212,7 +212,10 @@ End Function
           <span class="is-size-7 has-text-grey mr-2">本人合计 <strong class="has-text-dark"><%=mineScore%></strong> 分</span>
           <%End If%>
 <%If isEditor Then%>
-          <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" download title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
+          <% ' 不加 download 属性：空值 download 会让部分浏览器忽略服务端
+             ' Content-Disposition 的文件名，按 URL 存成 docscore_report.asp；
+             ' 交由响应头 attachment; filename=score_月份.xls 命名 %>
+          <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
 <%End If%>
         </div>
       </div>
