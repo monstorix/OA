@@ -467,4 +467,8 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
       （wrap 换行依据 basis 之和，仅 min-width:0 不够），按钮不再折到次行 */
   .field.has-addons .control.is-expanded { flex: 1 1 0; min-width: 0; }
   .field.has-addons .control.is-expanded .input { min-width: 0; }
+  /* 主搜索行降高：medium 40px → 36px、字号回落常规，小屏不再显得笨重，
+      触控目标仍充足；按钮配合图标态收紧左右内边距 */
+  .field.has-addons .input.is-medium { height: 2.25rem; font-size: 1rem; }
+  .field.has-addons .button.is-medium { height: 2.25rem; padding-left: .7em; padding-right: .7em; }
 }

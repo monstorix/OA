@@ -352,7 +352,8 @@ End If
             <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(Session("SearchKw") & "")%>" placeholder="输入关键字，默认匹配标题与正文；高级筛选可限定范围">
           </div>
           <div class="control">
-            <button class="button is-link is-medium" type="submit"><span class="icon is-small"><i data-lucide="search"></i></span><span>搜索</span></button>
+            <% ' is-hidden-mobile：移动端按钮只留图标省宽度；aria-label 补足可访问性 %>
+            <button class="button is-link is-medium" type="submit" aria-label="搜索"><span class="icon is-small"><i data-lucide="search"></i></span><span class="is-hidden-mobile">搜索</span></button>
           </div>
         </div>
 
