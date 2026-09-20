@@ -18,6 +18,7 @@ Dim strSql, rs, rs1
 Dim ownUid, ownOk
 Dim repList, rsScore, repJs, initJs, scoreJs, uidTmp, isEditorUi
 Dim rsRepAll, mainUid
+Dim baseVer, collabOn, revListHtml, lockHtml
 
 ' 样式色值白名单化：仅允许 #0-9A-F，长度 ≤7，否则回退默认色
 ' （color 进 style 属性，必须杜绝引号/特殊字符破坏 HTML）
@@ -112,7 +113,8 @@ hasTags = False
 If id <> 0 Then
     ' 仅查询元数据列，正文（DocContent）单独查询（见下）
     ' status+0 / type+0 显式转整数返回，规避驱动对原始列的布尔/位类型映射
-    strSql = "SELECT DocTitle, Reporter, gjdata, Docdata, type+0 AS typeNum, status+0 AS statusNum, modder, modtime FROM doc WHERE id=" & id
+    ' ver 为乐观锁版本号（协作层），随查询一并读出作为本次编辑基线
+    strSql = "SELECT DocTitle, Reporter, gjdata, Docdata, type+0 AS typeNum, status+0 AS statusNum, modder, modtime, ver FROM doc WHERE id=" & id
     Set rs = Server.CreateObject("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
     If rs.EOF Then
@@ -140,6 +142,8 @@ If id <> 0 Then
     If docStatus = "" Then docStatus = 0 Else docStatus = CLng(docStatus)
     docModder   = rs("modder") & ""
     docModtime  = rs("modtime") & ""
+    ' 乐观锁基线：本次编辑开始时的版本号（保存时与库内版本比对）
+    If IsNumeric(rs("ver") & "") Then baseVer = CLng(rs("ver") & "") Else baseVer = 0
     rs.Close
     Set rs = Nothing
 
@@ -274,6 +278,51 @@ If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
     End If
 End If
 isEditorUi = (Session("jb") = "bj" Or Session("jb") = "admin")
+
+' —— 协作层（feature/collab-edit）：编辑锁感知 + 修改记录装载 ——
+revListHtml = ""
+lockHtml = ""
+collabOn = False
+If CollabReady() Then
+    collabOn = True
+    If id <> 0 Then
+        ' 其他活跃编辑者（90 秒内有心跳；本人除外）
+        Dim myUidE
+        myUidE = Session("user_id") & ""
+        If Not IsNumeric(myUidE) Then myUidE = "0"
+        Dim rsLkE, lkName, lkSecs
+        Set rsLkE = conn.Execute("SELECT user_name, TIMESTAMPDIFF(SECOND, hb_time, NOW()) AS secs" & _
+                                 " FROM doc_edit_locks WHERE doc_id=" & id & _
+                                 " AND user_id <> " & CLng(myUidE) & _
+                                 " AND hb_time >= DATE_SUB(NOW(), INTERVAL 90 SECOND)")
+        Do While Not rsLkE.EOF
+            lkName = rsLkE("user_name") & ""
+            lkSecs = CLng(rsLkE("secs") & "")
+            lockHtml = lockHtml & "<p class=""is-size-7 mb-0""><span class=""tag is-warning is-light mr-1""><i data-lucide=""pen-line""></i>" & Server.HTMLEncode(lkName) & " 正在编辑</span><span class=""has-text-grey"">" & (lkSecs \ 60 + 1) & " 分钟前开始操作</span></p>"
+            rsLkE.MoveNext
+        Loop
+        rsLkE.Close
+        Set rsLkE = Nothing
+
+        ' 修改记录（最近 8 条：编辑者 + 时间 + 痕迹摘要）
+        Dim rsRev, revTimeV, revNameV, revDiffV, hasRevShown
+        Set rsRev = conn.Execute("SELECT editor_name, edit_time, diff_html FROM doc_revisions WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 8")
+        hasRevShown = False
+        Do While Not rsRev.EOF
+            revNameV = rsRev("editor_name") & ""
+            revTimeV = rsRev("edit_time") & ""
+            If IsDate(revTimeV) Then revTimeV = Year(revTimeV) & "-" & Right("0" & Month(revTimeV), 2) & "-" & Right("0" & Day(revTimeV), 2) & " " & Right("0" & Hour(revTimeV), 2) & ":" & Right("0" & Minute(revTimeV), 2)
+            revDiffV = RenderRevDiff(rsRev("diff_html") & "")
+            If revDiffV <> "" Then
+                hasRevShown = True
+                revListHtml = revListHtml & "<div class=""rev-item""><p class=""rev-meta""><b>" & Server.HTMLEncode(revNameV) & "</b> 修改于 " & Server.HTMLEncode(revTimeV) & "</p><div class=""rev-diff is-size-7"">" & revDiffV & "</div></div>"
+            End If
+            rsRev.MoveNext
+        Loop
+        rsRev.Close
+        Set rsRev = Nothing
+    End If
+End If
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -281,13 +330,37 @@ isEditorUi = (Session("jb") = "bj" Or Session("jb") = "admin")
 <% pageTitle = "编辑稿件" %>
 <!--#include file="pagehead.asp"-->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css" onerror="this.onerror=null;this.href='vendor/wangeditor/style.css';">
+<link rel="stylesheet" href="css/revdiff.css?v=20260924">
 </head>
-<body class="has-navbar-fixed-top">
+<body class="has-navbar-fixed-top" data-doc-id="<%=id%>" data-collab="<%If collabOn Then%>1<%Else%>0<%End If%>">
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">编辑稿件</h1>
+    <h1 class="title is-4">编辑稿件<%If collabOn And id <> 0 Then%><span class="tag is-light ml-2" style="vertical-align:middle;">v<%=baseVer%></span><%End If%></h1>
+<% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
+<%If collabOn And lockHtml <> "" Then%>
+    <div class="notification is-warning is-light py-2" id="editLockBanner">
+      <span class="is-size-7 has-text-weight-bold mr-1">注意：</span>
+      <%=lockHtml%>
+    </div>
+<%End If%>
+<% ' 修改记录：本稿最近的编辑痕迹（改动位置删除线红/新增绿），对参与者可见 %>
+<%If collabOn And id <> 0 Then%>
+    <details class="box py-3 mb-3" id="revPanel"<%If revListHtml = "" Then%> hidden<%End If%>>
+      <summary class="title is-6 mb-0" style="cursor:pointer;">修改记录<%If revListHtml <> "" Then%>（最近 8 条）<%End If%></summary>
+      <div class="rev-list mt-2">
+        <%If revListHtml <> "" Then%>
+        <%=revListHtml%>
+        <%Else%>
+        <p class="is-size-7 has-text-grey mb-0">本稿暂无编辑修改记录。</p>
+        <%End If%>
+      </div>
+    </details>
+<%End If%>
     <form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="doSubmit(event);">
+      <% ' 乐观锁基线 + 修改痕迹（由 revdiff.js 在提交前生成） %>
+      <input type="hidden" name="baseVer" id="baseVer" value="<%If collabOn Then%><%=baseVer%><%Else%>0<%End If%>">
+      <input type="hidden" name="RevDiff" id="RevDiff" value="">
       <div class="box">
         <div class="field mb-2">
           <label class="label is-small mb-1" for="DocTitle">标题</label>
@@ -457,6 +530,8 @@ Set conn = Nothing
 // CDN 不可用（离线/被墙）时回退到本地副本；initEditor 的重试机制会等 wangEditor 就绪
 window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\/script>');
 </script>
+<script src="vendor/dmp/diff_match_patch.js"></script>
+<script src="js/revdiff.js"></script>
 <script src="js/DocEdit.js"></script>
 </body>
 </html>

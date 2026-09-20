@@ -96,6 +96,16 @@ If docTitle = "" Then
     End If
     Response.End
 End If
+' —— 协作参数（feature/collab-edit）：baseVer 乐观锁基线 / forceVer 冲突覆盖 /
+'     revDiff 修改痕迹（前端 diff-match-patch 生成的操作文本，控制符分隔）
+Dim baseVerW, forceVerW, revDiffW, collabOkW
+baseVerW = Trim(Request.Form("baseVer") & "")
+If Not IsNumeric(baseVerW) Then baseVerW = "0" Else baseVerW = CLng(baseVerW)
+forceVerW = Trim(Request.Form("forceVer") & "")
+If Not IsNumeric(forceVerW) Then forceVerW = "0" Else forceVerW = CLng(forceVerW)
+revDiffW = SanitizeRevDiff(Request.Form("revDiff") & "")
+collabOkW = CollabReady()
+
 ' 主记者（上稿记者）= 提交人本人，服务端权威赋值：表单不再携带 Reporter，
 ' 规避篡改与缺字段提交把主记者清零（曾引发保存后列表显示「未知记者」）
 docReporter  = Session("user_id") & ""
@@ -177,6 +187,39 @@ On Error Resume Next
 
 If errDesc = "" Then
 If id <> 0 Then
+    ' —— 乐观锁冲突检测（协作层就绪时）：基线版本 ≠ 当前版本 → 转冲突解决页 ——
+    ' 冲突页「以我的版本为准」提交带 forceVer=展示时版本，须当前版本仍相等才放行
+    Dim curVerW, curTitleW, curContentW, needConflict, rsVerC
+    curVerW = 0
+    curTitleW = ""
+    curContentW = ""
+    needConflict = False
+    If collabOkW Then
+        Set rsVerC = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+        If Not rsVerC.EOF Then
+            ' ver 列 NOT NULL：直接判空转数（切勿 &"0" 兜底——会把 "1" 拼成 "10"）
+            If IsNumeric(rsVerC("ver") & "") Then curVerW = CLng(rsVerC("ver") & "") Else curVerW = 0
+            curTitleW = rsVerC("DocTitle") & ""
+            curContentW = rsVerC("DocContent") & ""
+        End If
+        rsVerC.Close
+        Set rsVerC = Nothing
+        If forceVerW > 0 Then
+            If curVerW <> forceVerW Then needConflict = True
+            baseVerW = curVerW
+        ElseIf baseVerW > 0 And curVerW <> baseVerW Then
+            needConflict = True
+        End If
+        If needConflict Then
+            conn.Close
+            Set conn = Nothing
+            RenderConflictPage id, docTitle, editorContent, docGjdata, docType, docStatus, _
+                Trim(Request.Form("repListCur") & ""), mainRepW, Trim(Request.Form("tagid") & ""), _
+                curTitleW, curContentW, curVerW
+            Response.End
+        End If
+    End If
+
     ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
     ' 主记者（Reporter）：仅编辑/管理员提交且通过存在性校验的 mainReporter 才改写
     ' （改派代传稿件的实际记者）；记者端与缺字段提交一律不动原值，
@@ -191,8 +234,51 @@ If id <> 0 Then
                  ", modder=" & SqlInt(Session("user_id")) & _
                  ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
     End If
-    strSql = strSql & " WHERE id=" & SqlInt(id)
+    ' 乐观锁：协作层就绪且带基线版本时，仅当版本未被他人推进才执行更新
+    If collabOkW And baseVerW > 0 Then
+        strSql = strSql & ", ver = ver + 1 WHERE id=" & SqlInt(id) & " AND ver=" & SqlInt(baseVerW)
+    Else
+        strSql = strSql & " WHERE id=" & SqlInt(id)
+    End If
     conn.Execute strSql
+
+    ' —— 协作收尾：版本确认 + 修改痕迹快照 + 解除本人编辑锁 ——
+    ' 预检与更新之间存在竞态（他人恰好先保存），以更新后实读版本判定：
+    ' ver = baseVer+1 才算本人写入成功，否则转冲突页（绝无半截覆盖）
+    Dim okVerW, rsVerC2
+    If collabOkW And baseVerW > 0 Then
+        okVerW = False
+        Set rsVerC2 = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+        If Not rsVerC2.EOF Then
+            If IsNumeric(rsVerC2("ver") & "") Then
+                If CLng(rsVerC2("ver") & "") = baseVerW + 1 Then
+                    okVerW = True
+                Else
+                    curVerW = CLng(rsVerC2("ver") & "")
+                    curTitleW = rsVerC2("DocTitle") & ""
+                    curContentW = rsVerC2("DocContent") & ""
+                End If
+            End If
+        End If
+        rsVerC2.Close
+        Set rsVerC2 = Nothing
+        If Not okVerW Then
+            conn.Close
+            Set conn = Nothing
+            RenderConflictPage id, docTitle, editorContent, docGjdata, docType, docStatus, _
+                Trim(Request.Form("repListCur") & ""), mainRepW, Trim(Request.Form("tagid") & ""), _
+                curTitleW, curContentW, curVerW
+            Response.End
+        End If
+        ' 版本快照（失败不阻断保存；id>0 时才有 revDiff，新建走 INSERT 分支不到这里）
+        conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" & _
+                     SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) & _
+                     ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) & _
+                     ", " & SqlStr(editorContent) & ")"
+        If Err.Number <> 0 Then Err.Clear
+        conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(id) & " AND user_id=" & SqlInt(Session("user_id"))
+        If Err.Number <> 0 Then Err.Clear
+    End If
 
     ' —— 记者绑定与分别打分同步：记者/编辑均可调整合作记者，分值仅编辑/管理员可写 ——
     ' repListCur 为空时跳过（未提供绑定信息的提交不清空既有绑定）
@@ -358,3 +444,90 @@ End If
 <script src="js/savedoc.js"></script>
 </body>
 </html>
+<%
+' —— 冲突解决页（feature/collab-edit）：他人在编辑期间已保存新版本时呈现 ——
+' 展示最新标题/正文与本次提交的差异（前端 dmp 渲染，del/ins 高亮），
+' 两个动作：「以我的版本为准覆盖保存」（forceVer 锁定展示时版本，服务端
+' 二次校验版本未再推进）与「放弃本次修改」（回编辑页载入最新版）。
+' 原表单附带字段（播出时间/类型/审稿/绑定/标签）全部原样回传，覆盖保存
+' 不会丢失这些维度。
+Sub RenderConflictPage(ByVal cId, ByVal myTitle, ByVal myContent, ByVal myGjdata, _
+                       ByVal myType, ByVal myStatus, ByVal repList, ByVal mainRep, ByVal tagList, _
+                       ByVal curTitle, ByVal curContent, ByVal curVer)
+    On Error GoTo 0
+    pageTitle = "保存冲突"
+    Dim myTitleDiff, myContentFlag
+    myTitleDiff = (Trim(myTitle) <> Trim(curTitle))
+%>
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<% pageTitle = "保存冲突" %>
+<!--#include file="pagehead.asp"-->
+<link rel="stylesheet" href="css/revdiff.css?v=20260924">
+</head>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-max-desktop">
+    <div class="message is-warning">
+      <div class="message-header">保存冲突 · 检测到他人先保存了新版本</div>
+      <div class="message-body">
+        您编辑期间，其他用户已保存过该稿件（当前版本 v<%=curVer%>）。您的修改<b>未被写入</b>，
+        可对照下方差异后选择处理方式。
+      </div>
+    </div>
+
+    <div class="box">
+      <h2 class="title is-6 mb-2">标题对照</h2>
+      <p class="is-size-6 mb-1"><span class="has-text-weight-bold">最新：</span><%=Server.HTMLEncode(curTitle)%></p>
+      <p class="is-size-6 mb-0"><span class="has-text-weight-bold">我的：</span><%=Server.HTMLEncode(myTitle)%><%If Not myTitleDiff Then%><span class="tag is-light ml-1">相同</span><%End If%></p>
+    </div>
+
+    <div class="box">
+      <h2 class="title is-6 mb-2">正文差异（<span class="has-text-success">绿色为我的版本新增</span> / <span class="has-text-danger">红色删除线为最新版有而我的版本没有</span>）</h2>
+      <div id="confDiff" class="rev-diff">正在生成差异对照……</div>
+    </div>
+
+    <form id="confForm" method="post" action="savedoc.asp?id=<%=cId%>">
+      <input type="hidden" name="DocTitle" value="<%=Server.HTMLEncode(myTitle)%>">
+      <input type="hidden" name="EditorContent" value="<%=Server.HTMLEncode(myContent)%>">
+      <input type="hidden" name="gjdata" value="<%=Server.HTMLEncode(myGjdata)%>">
+      <input type="hidden" name="doctype" value="<%=Server.HTMLEncode(myType)%>">
+      <input type="hidden" name="status" value="<%=Server.HTMLEncode(myStatus)%>">
+      <input type="hidden" name="repListCur" value="<%=Server.HTMLEncode(repList)%>">
+      <input type="hidden" name="mainReporter" value="<%=Server.HTMLEncode(mainRep)%>">
+      <input type="hidden" name="tagid" value="<%=Server.HTMLEncode(tagList)%>">
+      <input type="hidden" name="baseVer" value="<%=curVer%>">
+      <input type="hidden" name="forceVer" value="<%=curVer%>">
+      <input type="hidden" name="RevDiff" id="RevDiff" value="">
+      <div class="buttons">
+        <button class="button is-danger" type="submit">以我的版本为准覆盖保存（v<%=curVer%> → v<%=curVer + 1%>）</button>
+        <a class="button" href="DocEdit.asp?id=<%=cId%>">放弃本次修改（载入最新版）</a>
+        <a class="button is-light" href="gjgl.asp">返回列表</a>
+      </div>
+    </form>
+  </div>
+</section>
+<textarea id="cvLatest" hidden><%=Server.HTMLEncode(curContent)%></textarea>
+<textarea id="cvMine" hidden><%=Server.HTMLEncode(myContent)%></textarea>
+<script src="vendor/dmp/diff_match_patch.js"></script>
+<script src="js/revdiff.js"></script>
+<script>
+(function () {
+  'use strict';
+  var latest = document.getElementById('cvLatest').value;
+  var mine = document.getElementById('cvMine').value;
+  var d = makeRevDiff(latest, mine);
+  document.getElementById('confDiff').innerHTML = renderRevDiffHtml(d) || '（正文无差异，仅标题不同）';
+  document.getElementById('confForm').addEventListener('submit', function () {
+    document.getElementById('RevDiff').value = makeRevDiff(latest, mine);
+  });
+})();
+</script>
+<!--#include file="pagefoot.asp"-->
+</body>
+</html>
+<%
+End Sub
+%>
