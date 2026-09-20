@@ -562,6 +562,14 @@ if (collabOnC && docIdC > 0) {
   window.addEventListener('beforeunload', releaseLock);
 }
 
+/* 修改记录面板展开/收起（按钮位于保存按钮行右侧） */
+window.toggleRevPanel = function () {
+  const p = document.getElementById('revPanel');
+  if (!p) { return; }
+  p.hidden = !p.hidden;
+  if (!p.hidden) { p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+};
+
 window.addEventListener('DOMContentLoaded', initEditor);
 
 // —— 标签选择器：搜索关键字 + 点选加入，选中区徽章可点 × 移除 ——

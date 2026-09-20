@@ -262,6 +262,24 @@ Function RenderRevDiff(ByVal diffText)
     RenderRevDiff = out
 End Function
 
+' 判定 revDiff 是否含真实文本增删（存在 D/I 操作）——纯样式调整（wangeditor
+' 颜色/加粗等标注不改文本）不产生 D/I，此类保存不落修改记录，避免噪音版本
+Function RevDiffHasTextChange(ByVal diffText)
+    Dim t, ops, i2
+    t = diffText & ""
+    RevDiffHasTextChange = False
+    If Trim(t) = "" Then Exit Function
+    ops = Split(t, Chr(30))
+    For i2 = 0 To UBound(ops)
+        If ops(i2) <> "" Then
+            If Left(ops(i2), 1) = "D" Or Left(ops(i2), 1) = "I" Then
+                RevDiffHasTextChange = True
+                Exit Function
+            End If
+        End If
+    Next
+End Function
+
 ' 稿件总分（站点设置）：读取 config/site.yaml.asp 的 site.score_total，
 ' 缺失/非法时回退默认 8 分；合法范围 1~100。每条稿件由编辑在该总分内
 ' 向主记与合作记者分配（合计须等于总分），超过三名记者的综合报道不计分。
