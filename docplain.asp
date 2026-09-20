@@ -118,6 +118,68 @@ Sub EnsureDocColumns()
     End If
     On Error GoTo 0
 
+    ' —— 协作层自适应（分支 feature/collab-edit）：ver 乐观锁列 + 版本快照表 + 编辑软锁表 ——
+    ' 独立于计分层：补建失败仅关闭协作特性（Session("CollabReady")=False），不影响计分
+    Dim hasVer, hasRev, hasLock
+    hasVer = False : hasRev = False : hasLock = False
+    On Error Resume Next
+    Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
+                          " WHERE TABLE_SCHEMA = DATABASE()" & _
+                          " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'ver'" & _
+                          "   OR TABLE_NAME = 'doc_revisions' AND COLUMN_NAME = 'doc_id'" & _
+                          "   OR TABLE_NAME = 'doc_edit_locks' AND COLUMN_NAME = 'doc_id')")
+    Do While Not rs.EOF
+        nm = rs("tn") & "" & "." & rs("cn") & ""
+        If nm = "doc.ver" Then hasVer = True
+        If nm = "doc_revisions.doc_id" Then hasRev = True
+        If nm = "doc_edit_locks.doc_id" Then hasLock = True
+        rs.MoveNext
+    Loop
+    rs.Close
+    Set rs = Nothing
+    If Err.Number <> 0 Then
+        Err.Clear
+        Session("CollabReady") = False
+        On Error GoTo 0
+    Else
+        On Error GoTo 0
+        If Not hasVer Then
+            ' 乐观锁版本列：既有行按 DEFAULT 1 起版
+            conn.Execute "ALTER TABLE doc ADD COLUMN ver int NOT NULL DEFAULT 1"
+            If Err.Number = 0 Then hasVer = True Else Err.Clear
+        End If
+        If Not hasRev Then
+            ' 版本快照：每次保存记录 diff 片段与新正文整份（供冲突对照与修改记录展示）
+            conn.Execute "CREATE TABLE IF NOT EXISTS doc_revisions (" & _
+                         "id int NOT NULL AUTO_INCREMENT," & _
+                         "doc_id int NOT NULL," & _
+                         "ver int NOT NULL," & _
+                         "editor_id int NOT NULL DEFAULT 0," & _
+                         "editor_name varchar(20) NOT NULL DEFAULT ''," & _
+                         "edit_time datetime NOT NULL," & _
+                         "diff_html mediumtext," & _
+                         "content mediumtext," & _
+                         "PRIMARY KEY (id)," & _
+                         "KEY FK_rev_doc (doc_id)" & _
+                         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            If Err.Number = 0 Then hasRev = True Else Err.Clear
+        End If
+        If Not hasLock Then
+            ' 编辑软锁：提示性登记（谁正在编辑），心跳超时自动失效；无外键——
+            ' 锁是瞬态数据，用户/稿件删除不应牵联清理
+            conn.Execute "CREATE TABLE IF NOT EXISTS doc_edit_locks (" & _
+                         "doc_id int NOT NULL," & _
+                         "user_id int NOT NULL," & _
+                         "user_name varchar(20) NOT NULL DEFAULT ''," & _
+                         "hb_time datetime NOT NULL," & _
+                         "PRIMARY KEY (doc_id, user_id)," & _
+                         "KEY idx_lock_doc (doc_id)" & _
+                         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            If Err.Number = 0 Then hasLock = True Else Err.Clear
+        End If
+        Session("CollabReady") = (hasVer And hasRev And hasLock)
+    End If
+
     Session("DocPlainReady") = hasPlain
     Session("ScoreReady") = hasRep
 End Sub
@@ -142,6 +204,62 @@ Function ScoreReady()
         EnsureDocColumns
     End If
     ScoreReady = Session("ScoreReady")
+End Function
+
+' 协作层是否就绪（doc.ver 乐观锁 + doc_revisions 快照 + doc_edit_locks 软锁）
+Function CollabReady()
+    If IsEmpty(Session("CollabReady")) Then
+        EnsureDocColumns
+    End If
+    CollabReady = Session("CollabReady")
+End Function
+
+' —— 修改痕迹（feature/collab-edit）——
+' 存储格式（revDiff）：前端 diff-match-patch 对新旧正文【纯文本】做 diff 后，
+' 每个操作输出「类型 \x1F 文本」，操作间以 \x1E 分隔；类型 E=相同 D=删除 I=插入。
+' 只存纯文本（无任何标签），展示端在此转义并包 del/ins——XSS 天然免疫，
+' 也不依赖 VBScript 缺失的正则对象做 HTML 清洗。
+
+' 入库前清洗：剥全部控制字符（仅保留 \x1E/\x1F 分隔符与 \t）
+Function SanitizeRevDiff(ByVal s)
+    Dim t, out, i2, ch, code
+    t = s & ""
+    out = ""
+    For i2 = 1 To Len(t)
+        ch = Mid(t, i2, 1)
+        code = AscW(ch)
+        If code = 30 Or code = 31 Or code >= 32 Or code = 9 Then
+            out = out & ch
+        End If
+    Next
+    SanitizeRevDiff = out
+End Function
+
+' 展示渲染：把 revDiff 文本转为带 del/ins 的 HTML（各段均经 HTMLEncode）
+Function RenderRevDiff(ByVal diffText)
+    Dim t, ops, i2, seg, kind, txt, out
+    t = diffText & ""
+    If Trim(t) = "" Then
+        RenderRevDiff = ""
+        Exit Function
+    End If
+    ops = Split(t, Chr(30))
+    out = ""
+    For i2 = 0 To UBound(ops)
+        seg = ops(i2)
+        If seg <> "" And InStr(seg, Chr(31)) > 0 Then
+            kind = Left(seg, 1)
+            txt = Mid(seg, 3)
+            If kind = "D" Then
+                out = out & "<del>" & Server.HTMLEncode(txt) & "</del>"
+            ElseIf kind = "I" Then
+                out = out & "<ins>" & Server.HTMLEncode(txt) & "</ins>"
+            Else
+                out = out & Server.HTMLEncode(txt)
+            End If
+        End If
+    Next
+    RenderRevDiff = out
 End Function
 
 ' 稿件总分（站点设置）：读取 config/site.yaml.asp 的 site.score_total，

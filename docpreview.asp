@@ -1,11 +1,14 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="docplain.asp"-->
 <%
 ' docpreview.asp — 稿件正文快速预览（集中计分页弹窗 iframe 用，仅编辑/管理员）
 ' 输出纯正文 HTML（doc.DocContent），iframe 以 sandbox（无 allow-scripts）嵌入，
 ' 内容中的任何脚本均被浏览器禁用，杜绝富文本携带脚本的风险。
 ' 供所有已登录角色调用：搜索页记者对非本人稿件「仅可预览」的载体即本页
 ' （sandbox 禁脚本 + 纯正文输出，不暴露任何元数据与写入口）。
+' v2（feature/collab-edit）：顶部附最近编辑痕迹（doc_revisions 最新一条，
+' RenderRevDiff 服务端转义渲染），让记者直观看到编辑改了哪一处。
 If Session("jb") = "" Then
     Response.Redirect "login.asp?exp=1"
     Response.End
@@ -20,11 +23,27 @@ Else
 End If
 
 t = ""
+Dim revName, revTime, revDiff
+revName = "" : revTime = "" : revDiff = ""
 If id <> 0 Then
     Set rs = conn.Execute("SELECT DocContent FROM doc WHERE id=" & id)
     If Not rs.EOF Then t = rs("DocContent") & ""
     rs.Close
     Set rs = Nothing
+    If CollabReady() Then
+        Dim dHtmlV
+        Set rs = conn.Execute("SELECT editor_name, edit_time, diff_html FROM doc_revisions" & _
+                              " WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 1")
+        If Not rs.EOF Then
+            revName = rs("editor_name") & ""
+            revTime = rs("edit_time") & ""
+            If IsDate(revTime) Then revTime = Year(revTime) & "-" & Right("0" & Month(revTime), 2) & "-" & Right("0" & Day(revTime), 2) & " " & Right("0" & Hour(revTime), 2) & ":" & Right("0" & Minute(revTime), 2)
+            dHtmlV = rs("diff_html") & ""
+            revDiff = RenderRevDiff(dHtmlV)
+        End If
+        rs.Close
+        Set rs = Nothing
+    End If
 End If
 conn.Close
 Set conn = Nothing
@@ -38,8 +57,15 @@ Response.Charset = "utf-8"
 <meta charset="utf-8">
 <title>稿件预览</title>
 <link rel="stylesheet" href="css/docpreview.css">
+<link rel="stylesheet" href="css/revdiff.css">
 </head>
 <body>
+<%If revDiff <> "" Then%>
+<details class="rev-box">
+  <summary>最近修改：<%=Server.HTMLEncode(revName)%> · <%=Server.HTMLEncode(revTime)%></summary>
+  <div class="rev-diff"><%=revDiff%></div>
+</details>
+<%End If%>
 <%If t = "" Then%>
 <p style="color:#888;">该稿件没有正文内容。</p>
 <%Else%>

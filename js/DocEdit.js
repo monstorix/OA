@@ -157,6 +157,7 @@ document.addEventListener('input', function (e) {
 document.addEventListener('DOMContentLoaded', renderReps);
 
 let editor = null;
+let collabBaseHtml = ''; // 编辑基线：本次会话打开时的提交形态（修改痕迹 diff 基准）
 
 // —— 旧稿遗留样式适配 ——
 // 旧版正文样式存于 <style> 块与 class，WangEditor 解析时会丢弃 <style> 块和
@@ -431,8 +432,11 @@ const initEditor = () => {
     selector: '#toolbar-container',
     config: {}
   });
-  // 初始同步一次，确保隐藏域有内容（含写回的旧稿样式块）
+  // 初始同步一次，确保隐藏域有内容（含写回的旧稿样式块）；
+  // 同时固化「编辑基线」：本次会话未做任何修改时的提交形态，
+  // 保存前与最终内容 diff 即得本次修改痕迹（feature/collab-edit）
   document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
+  collabBaseHtml = document.getElementById('EditorContent').value;
 
   // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
   // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）
@@ -510,8 +514,53 @@ const doSubmit = (e) => {
     return;
   }
   document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
+  // 修改痕迹：基线（打开时内容）与最终内容的文本级 diff，供修改记录展示
+  const revDiffEl = document.getElementById('RevDiff');
+  if (revDiffEl) {
+    revDiffEl.value = window.makeRevDiff ? makeRevDiff(collabBaseHtml, document.getElementById('EditorContent').value) : '';
+  }
   showPageLoading('正在保存稿件…');
 };
+
+// —— 编辑软锁心跳（feature/collab-edit）：登记「本人正在编辑」并感知他人 ——
+const docIdC = parseInt(document.body.dataset.docId || '0', 10);
+const collabOnC = document.body.dataset.collab === '1';
+const releaseLock = () => {
+  if (releasedC || !collabOnC || docIdC <= 0) { return; }
+  releasedC = true;
+  try { fetch('editlock.asp?act=release&id=' + docIdC, { keepalive: true }); } catch (e) { /* 尽力而为 */ }
+};
+let releasedC = false;
+if (collabOnC && docIdC > 0) {
+  const hbTick = () => {
+    fetch('editlock.asp?act=hb&id=' + docIdC)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d || !d.ok) { return; }
+        let b = document.getElementById('editLockBanner');
+        if (d.others && d.others.length) {
+          const names = d.others.map((o) => o.name).join('、');
+          if (!b) {
+            b = document.createElement('div');
+            b.id = 'editLockBanner';
+            b.className = 'notification is-warning is-light py-2';
+            const h1 = document.querySelector('h1.title');
+            if (h1 && h1.parentNode) { h1.parentNode.insertBefore(b, h1.nextSibling); }
+            else { document.body.prepend(b); }
+          }
+          b.innerHTML = '<span class="is-size-7 has-text-weight-bold mr-1">注意：</span>' +
+            '<span class="is-size-7"><b>' + names + '</b> 正在编辑此稿，保存时如遇冲突将给出对照与处理选项。</span>';
+        } else if (b) {
+          b.remove();
+        }
+      })
+      .catch(() => { /* 心跳失败静默，下一轮再试 */ });
+  };
+  hbTick();
+  setInterval(hbTick, 30000);
+  window.addEventListener('pagehide', releaseLock);
+  window.addEventListener('beforeunload', releaseLock);
+}
 
 window.addEventListener('DOMContentLoaded', initEditor);
 
