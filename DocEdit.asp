@@ -506,7 +506,7 @@ Set conn = Nothing
             </div>
 <%If revCount > 0 Then%>
             <div class="control">
-              <button class="button is-small is-light" type="button" onclick="toggleRevPanel();">
+              <button class="button is-light" type="button" onclick="toggleRevPanel();">
                 <span class="icon is-small"><i data-lucide="history"></i></span>
                 <span>修改记录（<%=revCount%>）</span>
               </button>

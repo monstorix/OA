@@ -1,4 +1,9 @@
 /* revdiff.css — 正文修改痕迹展示样式（doc_revisions diff / 冲突对照页） */
+/* hidden 属性强制生效：Bulma 的 .box{display:block} 等类会覆盖浏览器
+   默认的 [hidden]{display:none}，导致修改记录面板无法收起 */
+[hidden] {
+    display: none !important;
+}
 .rev-diff {
   line-height: 1.75;
   word-break: break-word;
