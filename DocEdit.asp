@@ -336,7 +336,13 @@ End If
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">编辑稿件</h1>
+    <% ' WP 经典式双栏布局：左栏标题+编辑器（三分之二），右栏四个面板（≤768px 自动堆叠） %>
+    <div class="is-flex is-align-items-center mb-3">
+      <button type="button" class="button is-light mr-2" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
+        <span class="icon"><i data-lucide="arrow-left"></i></span>
+      </button>
+      <h1 class="title is-4 mb-0">编辑稿件</h1>
+    </div>
 <% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
 <%If collabOn And lockHtml <> "" Then%>
     <div class="notification is-warning is-light py-2" id="editLockBanner">
@@ -348,57 +354,36 @@ End If
       <% ' 乐观锁基线 + 修改痕迹（由 revdiff.js 在提交前生成） %>
       <input type="hidden" name="baseVer" id="baseVer" value="<%If collabOn Then%><%=baseVer%><%Else%>0<%End If%>">
       <input type="hidden" name="RevDiff" id="RevDiff" value="">
-      <div class="box">
-        <div class="field mb-2">
-          <label class="label is-small mb-1" for="DocTitle">标题</label>
-          <div class="control">
-            <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100" value="<%=Server.HTMLEncode(docTitle)%>">
+      <div class="columns is-variable is-4">
+        <% ' 左栏：标题 + 编辑器（移动端整栏堆叠；桌面 flex 撑满与右栏底对齐） %>
+        <div class="column is-three-quarters doc-left-col">
+          <div class="field mb-2">
+            <div class="control">
+              <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100" placeholder="在此输入稿件标题" value="<%=Server.HTMLEncode(docTitle)%>">
+            </div>
+          </div>
+          <div class="editor-area">
+            <div id="toolbar-container"></div>
+            <div id="editor-container"></div>
+            <!-- 编辑前的既有正文（经 HTMLEncode 安全嵌入），供编辑器初始化 -->
+            <textarea id="InitialContent" style="display:none;"><%=Server.HTMLEncode(docContent)%></textarea>
+            <!-- 编辑器 HTML 正文，提交前由编辑器同步至此隐藏域 -->
+            <textarea name="EditorContent" id="EditorContent" style="display:none;"></textarea>
           </div>
         </div>
-
-        <div class="columns is-multiline is-variable is-3 mt-0">
-          <div class="column is-one-third-desktop is-half-mobile">
-            <div class="field">
-              <label class="label is-small mb-1">稿件类型</label>
-              <div class="control">
-                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台（电视）</label>
-                <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
-              </div>
-            </div>
+        <% ' 右栏：桌面为侧栏面板；≤768px 转为贴边按钮呼出的抽屉浮层 %>
+        <div class="column is-one-quarter doc-side-col" id="docSideCol">
+          <div class="box doc-publish-panel mb-3">
+            <h2 class="title is-6 mb-2">发布</h2>
+            <button class="button is-primary is-fullwidth mb-2" type="submit">
+              <span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span>
+            </button>
+            <button class="button is-fullwidth" type="button" onclick="printDoc();">
+              <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印稿件</span>
+            </button>
           </div>
-          <div class="column is-one-quarter-desktop is-half-mobile">
-            <div class="field">
-              <label class="label is-small mb-1" for="gjdata">播出时间</label>
-              <div class="control">
-                <input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>" style="max-width:11em;">
-              </div>
-            </div>
-          </div>
-          <div class="column is-half-mobile">
-            <div class="field">
-              <label class="label is-small mb-1" for="status">审稿状态</label>
-              <div class="control is-flex is-align-items-center">
-<%If isEditorUi Then%>
-                <div class="select is-small"><select id="status" name="status">
-                  <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
-                  <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
-                  <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
-                </select></div>
-                <span class="ml-3">当前：<span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span></span>
-<%Else%>
-                <span>当前：<span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span></span>
-<%End If%>
-              </div>
-<%If docModderName <> "" Then%>
-              <p class="help mb-0">审稿人：<%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%></p>
-<%End If%>
-            </div>
-          </div>
-        </div>
-
-        <div class="field is-horizontal pt-3" style="border-top:1px solid hsl(0,0%,93%);">
-          <div class="field-label is-normal"><label class="label is-small">记者与<br>得分</label></div>
-          <div class="field-body"><div class="field"><div class="control">
+          <div class="box mb-3">
+            <h2 class="title is-6 mb-2">作者信息</h2>
             <div style="position:relative;">
               <div id="repRows" class="mb-1"></div>
 <%If isEditorUi Then%>
@@ -445,13 +430,56 @@ Set rsRepAll = Nothing
 %>
               </div>
             </details>
-          </div></div></div>
-        </div>
+          </div>
 <script type="application/json" id="repData"><%If repJs <> "" Then%>{"users":{<%=repJs%>},"init":[<%=initJs%>],"scores":{<%=scoreJs%>},"main":<%=mainUid%>,"mainName":<%=JsStr(docReporterName)%>,"isEditor":<%=LCase(CStr(isEditorUi))%>}<%End If%></script><input type="hidden" name="repListCur" value="<%=initJs%>">
 <input type="hidden" name="mainReporter" id="mainReporterHid" value="<%=mainUid%>">
-        <div class="field is-horizontal pt-3" style="border-top:1px solid hsl(0,0%,93%);">
-          <div class="field-label is-normal"><label class="label is-small">标签</label></div>
-          <div class="field-body"><div class="field"><div class="control">
+          <div class="box mb-3 doc-attr-panel">
+            <h2 class="title is-6 mb-2">稿件属性</h2>
+            <div class="ufield">
+              <div class="ufield-label"><label class="label is-small mb-0">稿件类型</label></div>
+              <div class="ufield-body">
+                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台</label>
+                <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
+              </div>
+            </div>
+            <div class="ufield">
+              <div class="ufield-label"><label class="label is-small mb-0" for="gjdata">播出时间</label></div>
+              <div class="ufield-body"><input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>"></div>
+            </div>
+            <div class="ufield">
+              <div class="ufield-label"><label class="label is-small mb-0" for="status">审稿状态</label></div>
+              <div class="ufield-body is-flex is-align-items-center is-flex-wrap-wrap">
+<%If isEditorUi Then%>
+                <div class="select is-small mr-1"><select id="status" name="status">
+                  <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
+                  <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
+                  <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
+                </select></div>
+                <span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span>
+<%Else%>
+                <span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span>
+<%End If%>
+              </div>
+<%If docModderName <> "" Then%>
+              <p class="help mb-0"><span class="is-size-7 has-text-grey">审稿人：</span><span class="is-size-7"><%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%></span></p>
+<%End If%>
+            </div>
+<%If collabOn And id <> 0 Then%>
+            <div class="is-flex is-align-items-center is-justify-content-space-between mt-2 pt-2" style="border-top:1px solid hsl(0,0%,93%);">
+              <span class="is-size-7 has-text-grey">当前版本 <span class="has-text-weight-bold has-text-dark">v<%=baseVer%></span></span>
+<%If revCount > 0 Then%>
+              <button type="button" class="button is-small is-light" onclick="toggleRevPanel();">
+                <span class="icon is-small"><i data-lucide="history"></i></span>
+                <span>修改记录（<%=revCount%>）</span>
+              </button>
+<%End If%>
+            </div>
+<%End If%>
+          </div>
+          <% ' mb-3 不加：末面板与编辑器底对齐（CSS 间距助手带 !important 不可覆盖） %>
+          <div class="box">
+            <h2 class="title is-6 mb-2">标签</h2>
+            <div class="control">
             <span id="tagSelBox" class="tag-sel"></span>
             <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
             <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
@@ -484,56 +512,39 @@ Set conn = Nothing
 <%If Not hasTags Then%>
             <span class="has-text-grey is-size-7">暂无可选标签，可由编辑在「标签管理」中创建</span>
 <%End If%>
-          </div></div></div>
-        </div>
-        <input type="hidden" id="docTypeVal" value="<%=docType%>">
-        <input type="hidden" id="ReporterName" value="<%=Server.HTMLEncode(docReporterName)%>">
-        <input type="hidden" id="docSubmitTime" value="<%=Server.HTMLEncode(docSubmit)%>">
-        <input type="hidden" id="modderNameVal" value="<%=Server.HTMLEncode(docModderName)%>">
-        <input type="hidden" id="modTimeVal" value="<%=Server.HTMLEncode(docModtime)%>">
-      </div>
-
-      <div class="field is-grouped">
-        <div class="control"><button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span></button></div>
-        <div class="control"><button class="button" type="button" onclick="printDoc();">打印</button></div>
-        <div class="control"><button class="button is-light" type="button" onclick="returnToList();">返回</button></div>
-<% ' 编辑器右上角信息区：版本号 + 修改记录入口（与保存按钮同在一行，右对齐） %>
-<%If collabOn And id <> 0 Then%>
-        <div class="control" style="margin-left:auto;">
-          <div class="field is-grouped mb-0">
-            <div class="control is-align-self-center">
-              <span class="is-size-7 has-text-grey">版本 <span class="has-text-weight-bold has-text-dark">v<%=baseVer%></span></span>
             </div>
-<%If revCount > 0 Then%>
-            <div class="control">
-              <button class="button is-light" type="button" onclick="toggleRevPanel();">
-                <span class="icon is-small"><i data-lucide="history"></i></span>
-                <span>修改记录（<%=revCount%>）</span>
-              </button>
-            </div>
-<%End If%>
+            <input type="hidden" id="docTypeVal" value="<%=docType%>">
+            <input type="hidden" id="ReporterName" value="<%=Server.HTMLEncode(docReporterName)%>">
+            <input type="hidden" id="docSubmitTime" value="<%=Server.HTMLEncode(docSubmit)%>">
+            <input type="hidden" id="modderNameVal" value="<%=Server.HTMLEncode(docModderName)%>">
+            <input type="hidden" id="modTimeVal" value="<%=Server.HTMLEncode(docModtime)%>">
           </div>
         </div>
-<%End If%>
       </div>
 
-<% ' 修改记录面板：由「修改记录」按钮展开/收起（仅含真实文本增删的版本） %>
+      <% ' 移动端面板抽屉：贴边圆形按钮呼出/收起右栏（桌面隐藏，CSS §23 控制） %>
+      <button type="button" id="panelToggle" class="button is-link panel-fab" aria-label="稿件面板" title="稿件面板">
+        <span class="icon"><i data-lucide="sliders-horizontal"></i></span>
+      </button>
+      <div id="panelBackdrop" class="panel-backdrop"></div>
+
+<% ' 修改记录浮窗：由「稿件属性」面板按钮唤起（仅含真实文本增删的版本），紧凑弹层不占版面 %>
 <%If collabOn And id <> 0 And revCount > 0 Then%>
-      <div class="box py-3 mb-3" id="revPanel" hidden>
-        <div class="rev-list">
-          <%=revListHtml%>
-        </div>
+    <div class="modal" id="revModal">
+      <div class="modal-background" onclick="toggleRevPanel();"></div>
+      <div class="modal-card ui-modal-sm">
+        <header class="modal-card-head">
+          <p class="modal-card-title">修改记录（<%=revCount%>）</p>
+          <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
+        </header>
+        <section class="modal-card-body">
+          <div class="rev-list">
+            <%=revListHtml%>
+          </div>
+        </section>
       </div>
+    </div>
 <%End If%>
-
-      <div class="editor-area mb-4">
-        <div id="toolbar-container"></div>
-        <div id="editor-container"></div>
-        <!-- 编辑前的既有正文（经 HTMLEncode 安全嵌入），供编辑器初始化 -->
-        <textarea id="InitialContent" style="display:none;"><%=Server.HTMLEncode(docContent)%></textarea>
-        <!-- 编辑器 HTML 正文，提交前由编辑器同步至此隐藏域 -->
-        <textarea name="EditorContent" id="EditorContent" style="display:none;"></textarea>
-      </div>
     </form>
   </div>
 </section>

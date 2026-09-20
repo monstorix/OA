@@ -345,6 +345,87 @@ body.editor-fullscreen { padding-top: 0 !important; }
   white-space: pre-line;
 }
 
+/* 23. 稿件编辑页 WP 经典式双栏布局（左栏标题+编辑器，右栏发布/作者/属性/标签面板） */
+#DocTitle {
+  font-size: 1.25rem;
+  font-weight: 600;
+  height: auto;
+  padding: .5rem .75rem;
+}
+/* 桌面：左栏纵向 flex，编辑器撑满剩余高度与右栏面板底部对齐 */
+@media screen and (min-width: 769px) {
+  .doc-left-col {
+    display: flex;
+    flex-direction: column;
+  }
+  .doc-left-col .editor-area {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .doc-left-col .editor-area #editor-container {
+    flex: 1 1 0; /* 高度精确等于面板列高度（默认底对齐）；正文超长时随内容生长，不内部滚动 */
+    min-height: 10rem; /* 面板极矮时的绝对下限（覆盖 §7 的 420px） */
+  }
+  .doc-publish-panel {
+    position: sticky;
+    top: 4.25rem;
+    /* 粘性吸附时压住其后滚动上来的兄弟面板（无 z-index 时后者会绘制在其上），
+       阴影提供「浮起」层次 */
+    z-index: 10;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
+  }
+  /* 末面板的 mb-3 已在标记中移除（Bulma 间距助手带 !important 无法 CSS 覆盖） */
+}
+/* 属性面板：统一行式布局（.ufield 复用 §9），控件字号一致 */
+.doc-attr-panel .ufield { margin-bottom: .55rem; }
+.doc-attr-panel .radio { font-size: .875rem; }
+.doc-attr-panel .ufield-body .tag { vertical-align: middle; }
+
+/* 移动端面板抽屉：≤768px 右栏固定为右侧滑出浮层，贴边圆形按钮呼出；
+   ≥769px 两者均不渲染，桌面布局不变。z 层级：FAB 33 < 遮罩 34 < 抽屉 35 < modal 40 */
+.panel-fab {
+  position: fixed;
+  right: .65rem;
+  top: 45%;
+  z-index: 33;
+  display: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  padding: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .2);
+}
+.panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: rgba(0, 0, 0, .25);
+  display: none;
+}
+@media screen and (max-width: 768px) {
+  .panel-fab { display: inline-flex; }
+  .panel-backdrop.is-active { display: block; }
+  .doc-side-col {
+    position: fixed;
+    top: 3.75rem;
+    right: 0;
+    bottom: 0;
+    width: min(86vw, 20rem);
+    margin: 0;
+    padding: .75rem;
+    overflow-y: auto;
+    background: hsl(0, 0%, 96%);
+    z-index: 35;
+    transform: translateX(105%);
+    transition: transform .25s ease;
+  }
+  .doc-side-col.is-active {
+    transform: translateX(0);
+    box-shadow: -4px 0 16px rgba(0, 0, 0, .14);
+  }
+}
+
 /* 紧凑确认框规范尺寸：替换 Bulma modal-card 的大默认值（920px 宽、2rem 标题、
    20px 内边距）——窄卡片 + 小字号 + 压缩内边距，信息密而不散；
    底部按钮以 flex gap 分隔（修正小屏下按钮贴紧与 × 错位） */

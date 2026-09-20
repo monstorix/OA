@@ -544,8 +544,9 @@ if (collabOnC && docIdC > 0) {
             b = document.createElement('div');
             b.id = 'editLockBanner';
             b.className = 'notification is-warning is-light py-2';
-            const h1 = document.querySelector('h1.title');
-            if (h1 && h1.parentNode) { h1.parentNode.insertBefore(b, h1.nextSibling); }
+            // 插入到表单之前（页头与表单之间），与打开页面时的服务端横幅位置一致
+            const frm = document.forms.myform;
+            if (frm && frm.parentNode) { frm.parentNode.insertBefore(b, frm); }
             else { document.body.prepend(b); }
           }
           b.innerHTML = '<span class="is-size-7 has-text-weight-bold mr-1">注意：</span>' +
@@ -562,13 +563,42 @@ if (collabOnC && docIdC > 0) {
   window.addEventListener('beforeunload', releaseLock);
 }
 
-/* 修改记录面板展开/收起（按钮位于保存按钮行右侧） */
+/* 修改记录浮窗开关（Bulma modal）：按钮位于「稿件属性」面板 */
 window.toggleRevPanel = function () {
-  const p = document.getElementById('revPanel');
-  if (!p) { return; }
-  p.hidden = !p.hidden;
-  if (!p.hidden) { p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  const m = document.getElementById('revModal');
+  if (!m) { return; }
+  m.classList.toggle('is-active');
 };
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape') { return; }
+  const m = document.getElementById('revModal');
+  if (m && m.classList.contains('is-active')) { m.classList.remove('is-active'); }
+  const side = document.getElementById('docSideCol');
+  if (side && side.classList.contains('is-active')) {
+    side.classList.remove('is-active');
+    const bd = document.getElementById('panelBackdrop');
+    if (bd) bd.classList.remove('is-active');
+  }
+});
+
+/* 移动端面板抽屉（≤768px）：贴边按钮呼出/收起右栏面板浮层 */
+const panelFab = document.getElementById('panelToggle');
+if (panelFab) {
+  panelFab.addEventListener('click', function () {
+    const side = document.getElementById('docSideCol');
+    const bd = document.getElementById('panelBackdrop');
+    if (!side) { return; }
+    const open = side.classList.toggle('is-active');
+    if (bd) { bd.classList.toggle('is-active', open); }
+  });
+  const panelBd = document.getElementById('panelBackdrop');
+  if (panelBd) {
+    panelBd.addEventListener('click', function () {
+      document.getElementById('docSideCol').classList.remove('is-active');
+      panelBd.classList.remove('is-active');
+    });
+  }
+}
 
 window.addEventListener('DOMContentLoaded', initEditor);
 
