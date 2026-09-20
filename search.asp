@@ -6,12 +6,13 @@
 ' 稿件搜索页
 ' 说明：原页面依赖 SelectDate.asp 的 IE 日历控件，现改用 HTML5 原生 <input type="date">；
 ' 原通过 session("Sql") 传递整条 SQL 翻页，现仅保存 WHERE 条件，配合 MySQL LIMIT 分页
-' 内容检索：正文（DocContent）已迁移为 HTML 长文本。关键字对标题与正文同时
-' 模糊命中，采用双侧空白不敏感匹配——标题/正文与关键字均剔除全部空白后比对，
-' 空格数量/全半角/被内联标签切断的差异全部免疫。正文匹配用 doc.DocPlain
-' 生成列（STORED，写入 DocContent 时数据库自动重建），查询侧免逐行正则。
-' 标题命中的稿件排序优先于正文命中；排序条件随 WHERE 一并存入 Session，
-' 保证翻页时结果顺序一致
+' 内容检索：正文（DocContent）已迁移为 HTML 长文本。关键字默认对标题与正文
+' 同时模糊命中，高级筛选中的「关键字范围」可限定为仅标题 / 仅正文 / 全部；
+' 采用双侧空白不敏感匹配——标题/正文与关键字均剔除全部空白后比对，
+' 空格数量/全半角/被内联标签切断的差异全部免疫。标题匹配用 doc.DocTitlePlain、
+' 正文匹配用 doc.DocPlain 生成列（均 STORED，写入时数据库自动重建），
+' 查询侧免逐行正则。范围含标题时标题命中的稿件排序优先于仅正文命中；
+' 排序条件随 WHERE 一并存入 Session，保证翻页时结果顺序一致
 If Session("jb") = "" Then
     Response.Redirect "login.asp?exp=1"
     Response.End
@@ -19,12 +20,12 @@ End If
 
 Dim strSql, rs, rsCount, iLoop
 Dim iPageNum, iRowsPerPage, totalRecords, totalPages, strWhere, strOrder
-Dim kw, kwLike, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
+Dim kw, kwLike, kwScope, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docTags, rsT, docType
 Dim hasAdvanced, optSel
 Dim ownUidS, ownExpr, isOwn
-Dim extraMap, extraCnt, pageIds, firstId, curId
+Dim extraMap, extraCnt, tagMap, curHtml, pageIds, firstId, curId
 
 ' 转义单引号，防止用户输入破坏 SQL 结构（MySQL/SQLite 通用写法）
 Function SqlStr(s)
@@ -62,13 +63,13 @@ Function StripSpace(ByVal s)
 End Function
 
 ' SQL 侧文本规范化表达式（与 StripSpace 口径一致）：
-' 标题剔除全部空白（标题短，正则开销可忽略）；
-' 正文直接使用 DocPlain 生成列（STORED，REGEXP_REPLACE 剥离 HTML 标签与
-' 全部空白的纯文本，写入 DocContent 时由数据库自动重建）——查询侧免逐行
-' 正则，实测较查询时计算约 28 倍提速
+' 正文直接使用 DocPlain 生成列、标题使用 DocTitlePlain 生成列（均 STORED，
+' 由 docplain.asp 自适应层检测补建；写入时数据库自动重建）——WHERE 过滤与
+' 「标题命中优先」排序每行都要求值标题表达式，生成列免逐行正则，实测较查询时
+' 计算大幅提速
 ' （生成列表达式需 MariaDB 10.0.5+/MySQL 8.0+，本库 MariaDB 12.3 已验证）
 Function TitlePlainExpr()
-    TitlePlainExpr = "REGEXP_REPLACE(DocTitle, '[[:space:]　]+', '')"
+    TitlePlainExpr = TitlePlainExprOf()
 End Function
 
 ' 正文匹配表达式：经 docplain.asp 自适应——有 DocPlain 生成列用列名（快），
@@ -152,14 +153,27 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     Session("SearchDocdata")   = Trim(Request.Form("docdata") & "")
     Session("SearchDocdataks") = Trim(Request.Form("docdataks") & "")
     Session("SearchDocdatajs") = Trim(Request.Form("docdatajs") & "")
+    Session("SearchScope")     = Trim(Request.Form("scope") & "")
 
     strWhere = " WHERE 1=1"
     kw = Trim(Session("SearchKw") & "")
     kwLike = SqlLike(StripSpace(kw))
-    ' 主搜索：标题与正文同时模糊命中。双侧空白不敏感（关键字与文本均剔除
+    ' 关键字范围：title=仅标题 content=仅正文 其余（含空）=标题与正文都筛；
+    ' 白名单外的值一律归位为「全部」
+    kwScope = Session("SearchScope") & ""
+    If kwScope <> "title" And kwScope <> "content" Then kwScope = ""
+    ' 主搜索：按「关键字范围」命中。双侧空白不敏感（关键字与文本均剔除
     ' 全部空白后比对，正文剥离 HTML 标签）——空格数量、全/半角、被内联标签
     ' 切断的差异全部免疫；纯空白关键字视为未输入
-    If kwLike <> "" Then strWhere = strWhere & " AND (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%' OR " & ContentPlainExpr() & " LIKE '%" & kwLike & "%')"
+    If kwLike <> "" Then
+        If kwScope = "title" Then
+            strWhere = strWhere & " AND " & TitlePlainExpr() & " LIKE '%" & kwLike & "%'"
+        ElseIf kwScope = "content" Then
+            strWhere = strWhere & " AND " & ContentPlainExpr() & " LIKE '%" & kwLike & "%'"
+        Else
+            strWhere = strWhere & " AND (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%' OR " & ContentPlainExpr() & " LIKE '%" & kwLike & "%')"
+        End If
+    End If
     jzmc = SqlStr(Session("SearchJzmc") & "")
     If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE 用户名='" & jzmc & "')"
     ' 标签筛选：选中的标签须挂在该稿件上（doc_tags 关联子查询；
@@ -176,12 +190,20 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     docdataks = SqlStr(Session("SearchDocdataks") & "")
     docdatajs = SqlStr(Session("SearchDocdatajs") & "")
     If docdataks <> "" And docdatajs <> "" Then
-        strWhere = strWhere & " AND Docdata >= '" & docdataks & "' AND Docdata <= '" & docdatajs & "'"
+        ' 提交时间为 datetime（保存时写入含时刻的 Now()）：结束边界用「次日零点
+        ' 前开区间」而非 <= 当日零点，否则截止日当天提交的稿件会被整批漏掉
+        strWhere = strWhere & " AND Docdata >= '" & docdataks & " 00:00:00'"
+        strWhere = strWhere & " AND Docdata < DATE_ADD('" & docdatajs & "', INTERVAL 1 DAY)"
     End If
-    ' 排序：有关键字时标题命中的稿件优先于仅正文命中（判定口径与 WHERE 一致），
-    ' 其余按 id 倒序；排序随条件一并保存，翻页复用保证顺序一致
+    ' 排序：范围含标题（全部）时标题命中的稿件优先于仅正文命中（判定口径与
+    ' WHERE 一致）；仅标题时命中行全是标题命中、仅正文时全是正文命中，
+    ' 两种情况优先级排序无意义，直接按 id 倒序。排序随条件一并保存，
+    ' 翻页复用保证顺序一致
     strOrder = " ORDER BY d.id DESC"
-    If kwLike <> "" Then strOrder = " ORDER BY (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%') DESC, d.id DESC"
+    If kwLike <> "" And kwScope = "" Then
+        strOrder = " ORDER BY (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%') DESC"
+        strOrder = strOrder & ", d.id DESC"
+    End If
     Session("SearchWhere") = strWhere
     Session("SearchOrder") = strOrder
 ElseIf Request("sffy") = "shi" Then
@@ -198,6 +220,7 @@ Else
     Session("SearchDocdata") = ""
     Session("SearchDocdataks") = ""
     Session("SearchDocdatajs") = ""
+    Session("SearchScope") = ""
     strWhere = " WHERE 1=2"
     strOrder = " ORDER BY d.id DESC"
     Session("SearchWhere") = strWhere
@@ -223,7 +246,8 @@ End If
 hasAdvanced = False
 If (Session("SearchJzmc") & "") <> "" Or (Session("SearchDocType") & "") <> "" Or (Session("SearchTagid") & "") <> "" _
     Or (Session("SearchGjdata") & "") <> "" Or (Session("SearchDocdata") & "") <> "" _
-    Or (Session("SearchDocdataks") & "") <> "" Or (Session("SearchDocdatajs") & "") <> "" Then
+    Or (Session("SearchDocdataks") & "") <> "" Or (Session("SearchDocdatajs") & "") <> "" _
+    Or (Session("SearchScope") & "") <> "" Then
     hasAdvanced = True
 End If
 
@@ -242,19 +266,28 @@ If iPageNum > totalPages Then iPageNum = totalPages
 
 ' LEFT JOIN oauser 将记者ID解析为用户名（reporterName），供列表显示；
 ' 记者会话追加 ownFlag 归属标记（主记者或绑定表在列 → 可编辑，否则仅预览），
-' EXISTS 走 doc_reporters 主键，逐行开销可忽略
-strSql = "SELECT d.*, u.用户名 AS reporterName, d.type+0 AS typeNum"
+' EXISTS 走 doc_reporters 主键，逐行开销可忽略。
+' 列表只取展示所需列、不再 SELECT d.*——DocContent/DocPlain 均为长文本，
+' d.* 会把每行的正文双份整段传回 ASP，一页 20 行白白拖慢查询与渲染；
+' 编辑/预览均按 id 另页取数，列表侧无需正文。
+' status+0 / type+0 显式转整数返回：驱动可能把原始列按布尔/位类型映射
+strSql = "SELECT d.id, d.DocTitle, d.Docdata, d.gjdata, d.Reporter, d.type+0 AS typeNum"
+strSql = strSql & ", u.用户名 AS reporterName"
 If ownExpr <> "" Then strSql = strSql & ", (d.Reporter = " & CLng(ownUidS) & ownExpr & ") AS ownFlag"
-strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
+strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
+strSql = strSql & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 Set rs = Server.CreateObject("ADODB.RecordSet")
 rs.Open strSql, conn, 1, 1
 
-' 合作记者一次性预取（与 gjgl.asp 同款徽章）：绑定表中除主记者（doc.Reporter）
-' 外的其余绑定，一条 IN 查询取回，聚合为 doc_id → 名单（已转义）/人数；
-' 绑定表缺失（ScoreReady 为 False）或空结果集时跳过——记者列退化为仅主记者
+' 当页数据一次性预取（消除逐行 N+1 查询，与 gjgl.asp 同款）：先收集当页 doc_id
+' （自增主键，无注入面）。标签一条 IN 查询取回，聚合为 doc_id → 已转义徽章 HTML；
+' 合作记者（绑定表中除主记者外）同样一条 IN 查询聚合为名单/人数——原实现每行
+' 发一次标签查询，一页 20 行即 20 次数据库往返。绑定表缺失（ScoreReady 为 False）
+' 或空结果集时跳过合作记者——记者列退化为仅主记者
+Set tagMap = Server.CreateObject("Scripting.Dictionary")
 Set extraMap = Server.CreateObject("Scripting.Dictionary")
 Set extraCnt = Server.CreateObject("Scripting.Dictionary")
-If ScoreReady() And Not rs.EOF Then
+If Not rs.EOF Then
     pageIds = ""
     firstId = True
     Do While Not rs.EOF
@@ -263,24 +296,38 @@ If ScoreReady() And Not rs.EOF Then
         firstId = False
         rs.MoveNext
     Loop
-    Set rsT = conn.Execute("SELECT dr.doc_id, u.用户名 AS rname FROM doc_reporters dr" & _
-                           " INNER JOIN oauser u ON u.id = dr.user_id" & _
-                           " INNER JOIN doc d ON d.id = dr.doc_id" & _
-                           " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _
-                           " ORDER BY dr.doc_id, dr.user_id")
+    Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
+                           " INNER JOIN tags t ON dt.tags_id = t.id" & _
+                           " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
     Do While Not rsT.EOF
         curId = CLng(rsT("doc_id"))
-        If extraMap.Exists(curId) Then
-            extraMap(curId) = extraMap(curId) & "、" & Server.HTMLEncode(rsT("rname") & "")
-            extraCnt(curId) = extraCnt(curId) + 1
-        Else
-            extraMap(curId) = Server.HTMLEncode(rsT("rname") & "")
-            extraCnt(curId) = 1
-        End If
+        curHtml = ""
+        If tagMap.Exists(curId) Then curHtml = tagMap(curId)
+        tagMap(curId) = curHtml & "<span class=""tag"" style=""background:" & TagColor(rsT("color") & "") & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
         rsT.MoveNext
     Loop
     rsT.Close
     Set rsT = Nothing
+    If ScoreReady() Then
+        Set rsT = conn.Execute("SELECT dr.doc_id, u.用户名 AS rname FROM doc_reporters dr" & _
+                               " INNER JOIN oauser u ON u.id = dr.user_id" & _
+                               " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                               " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _
+                               " ORDER BY dr.doc_id, dr.user_id")
+        Do While Not rsT.EOF
+            curId = CLng(rsT("doc_id"))
+            If extraMap.Exists(curId) Then
+                extraMap(curId) = extraMap(curId) & "、" & Server.HTMLEncode(rsT("rname") & "")
+                extraCnt(curId) = extraCnt(curId) + 1
+            Else
+                extraMap(curId) = Server.HTMLEncode(rsT("rname") & "")
+                extraCnt(curId) = 1
+            End If
+            rsT.MoveNext
+        Loop
+        rsT.Close
+        Set rsT = Nothing
+    End If
     rs.MoveFirst
 End If
 %>
@@ -302,7 +349,7 @@ End If
         <!-- 主搜索：标题 / 正文内容模糊搜索（正文已迁移为 HTML 长文本，支持 LIKE 命中） -->
         <div class="field has-addons">
           <div class="control is-expanded">
-            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(Session("SearchKw") & "")%>" placeholder="输入关键字，搜索稿件标题或正文内容">
+            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(Session("SearchKw") & "")%>" placeholder="输入关键字，默认匹配标题与正文；高级筛选可限定范围">
           </div>
           <div class="control">
             <button class="button is-link is-medium" type="submit"><span class="icon is-small"><i data-lucide="search"></i></span><span>搜索</span></button>
@@ -320,11 +367,23 @@ End If
           <%End If%>
         </div>
 
-        <!-- 高级筛选：记者 / 类型 / 标签 / 日期条件，默认折叠（原生 details 元素，无需 JS）；
+        <!-- 高级筛选：关键字范围 / 记者 / 类型 / 标签 / 日期条件，默认折叠（原生 details 元素，无需 JS）；
               任一高级条件生效时自动展开，翻页后保持回显 -->
         <details class="mt-3"<%If hasAdvanced Then%> open<%End If%>>
           <summary class="has-text-link is-unselectable" style="cursor:pointer;">高级筛选</summary>
           <div class="columns is-multiline is-mobile mt-2">
+          <div class="column is-3">
+            <div class="field">
+              <label class="label is-small">关键字范围</label>
+              <div class="control select is-small" style="width:100%;">
+                <select name="scope" style="width:100%;">
+                  <option value=""<%If (Session("SearchScope") & "") = "" Then%> selected<%End If%>>全部（标题+正文）</option>
+                  <option value="title"<%If (Session("SearchScope") & "") = "title" Then%> selected<%End If%>>仅标题</option>
+                  <option value="content"<%If (Session("SearchScope") & "") = "content" Then%> selected<%End If%>>仅正文</option>
+                </select>
+              </div>
+            </div>
+          </div>
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">记者名称</label>
@@ -435,15 +494,10 @@ Set rsT = Nothing
       <td title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
       <td><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
       <td><%
-          ' 标签：每行单独小查询取回（避免主查询 JOIN 撑爆分页行数）
+          ' 标签：当页一次性预取（tagMap，doc_id → 已转义徽章 HTML），渲染时查
+          ' 内存即可——不再逐行发查询（原实现一页 20 行即 20 次数据库往返）
           docTags = ""
-          Set rsT = conn.Execute("SELECT t.name, t.color FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & CLng(rowId) & " ORDER BY t.id")
-          Do While Not rsT.EOF
-              docTags = docTags & "<span class=""tag"" style=""background:" & TagColor(rsT("color")) & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
-              rsT.MoveNext
-          Loop
-          rsT.Close
-          Set rsT = Nothing
+          If tagMap.Exists(CLng(rowId)) Then docTags = tagMap(CLng(rowId))
           Response.Write docTags
       %></td>
       <td><%=CutText(docReporter, 20)%><%

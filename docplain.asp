@@ -3,7 +3,10 @@
 '
 ' 背景：
 '   1. 搜索/旧稿标签化的正文匹配依赖 doc.DocPlain 生成列（STORED，剥离 HTML
-'      标签与全部空白的纯文本，较逐行运行时正则约 28 倍提速）；
+'      标签与全部空白的纯文本，较逐行运行时正则约 28 倍提速）；标题匹配同理
+'      依赖 doc.DocTitlePlain 生成列（剥离全部空白）——搜索的 WHERE 过滤与
+'      「标题命中优先」排序每行都要算标题表达式，逐行正则 ×2 遍（COUNT+列表）
+'      外加一次排序，生成列一次消除；
 '   2. 计分采用「稿件 × 记者」粒度——支持一稿多记者并分别打分，权威数据存于
 '      doc_reporters 表（doc_id, user_id, score）；历史单记者列 doc.score 已退役，
 '      其数据由本模块一次性迁移后删除该列。
@@ -24,17 +27,20 @@
 
 ' 检测并按需补建：无返回值，结果写入 Session("DocPlainReady")/Session("ScoreReady")
 Sub EnsureDocColumns()
-    Dim rs, hasPlain, hasRep, nm
+    Dim rs, hasPlain, hasRep, hasTitlePlain, nm
     hasPlain = False
     hasRep = False
+    hasTitlePlain = False
     On Error Resume Next
     Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
                           " WHERE TABLE_SCHEMA = DATABASE()" & _
                           " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'" & _
+                          "   OR TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocTitlePlain'" & _
                           "   OR TABLE_NAME = 'doc_reporters' AND COLUMN_NAME = 'doc_id')")
     Do While Not rs.EOF
         nm = rs("tn") & "" & "." & rs("cn") & ""
         If nm = "doc.DocPlain" Then hasPlain = True
+        If nm = "doc.DocTitlePlain" Then hasTitlePlain = True
         If nm = "doc_reporters.doc_id" Then hasRep = True
         rs.MoveNext
     Loop
@@ -43,6 +49,7 @@ Sub EnsureDocColumns()
     If Err.Number <> 0 Then
         Err.Clear
         Session("DocPlainReady") = False
+        Session("TitlePlainReady") = False
         Session("ScoreReady") = False
         On Error GoTo 0
         Exit Sub
@@ -52,6 +59,13 @@ Sub EnsureDocColumns()
         conn.Execute "ALTER TABLE doc ADD COLUMN DocPlain mediumtext" & _
                      " GENERATED ALWAYS AS (regexp_replace(regexp_replace(coalesce(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')) STORED"
         If Err.Number = 0 Then hasPlain = True Else Err.Clear
+    End If
+
+    ' 标题剥离列：与搜索页 StripSpace 口径一致（仅剥空白，不剥 HTML——标题不含标签）
+    If Not hasTitlePlain Then
+        conn.Execute "ALTER TABLE doc ADD COLUMN DocTitlePlain mediumtext" & _
+                     " GENERATED ALWAYS AS (regexp_replace(coalesce(DocTitle,''),'[[:space:]　]+','')) STORED"
+        If Err.Number = 0 Then hasTitlePlain = True Else Err.Clear
     End If
 
     If Not hasRep Then
@@ -181,6 +195,7 @@ Sub EnsureDocColumns()
     End If
 
     Session("DocPlainReady") = hasPlain
+    Session("TitlePlainReady") = hasTitlePlain
     Session("ScoreReady") = hasRep
 End Sub
 
@@ -195,6 +210,20 @@ Function ContentPlainExprOf()
         ContentPlainExprOf = "DocPlain"
     Else
         ContentPlainExprOf = "REGEXP_REPLACE(REGEXP_REPLACE(COALESCE(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')"
+    End If
+End Function
+
+' 标题匹配表达式：有 DocTitlePlain 生成列用列名（搜索 WHERE 过滤与「标题命中
+' 优先」排序每行都要求值，生成列免逐行正则）；无列回退为与生成列定义完全一致
+' 的运行时正则（慢但结果相同）。独立于 DocPlainReady——两列补建成败互不牵连
+Function TitlePlainExprOf()
+    If IsEmpty(Session("TitlePlainReady")) Then
+        EnsureDocColumns
+    End If
+    If Session("TitlePlainReady") Then
+        TitlePlainExprOf = "DocTitlePlain"
+    Else
+        TitlePlainExprOf = "REGEXP_REPLACE(COALESCE(DocTitle,''),'[[:space:]　]+','')"
     End If
 End Function
 
