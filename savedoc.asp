@@ -270,12 +270,16 @@ If id <> 0 Then
                 curTitleW, curContentW, curVerW
             Response.End
         End If
-        ' 版本快照（失败不阻断保存；id>0 时才有 revDiff，新建走 INSERT 分支不到这里）
-        conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" & _
-                     SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) & _
-                     ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) & _
-                     ", " & SqlStr(editorContent) & ")"
-        If Err.Number <> 0 Then Err.Clear
+        ' 版本快照（失败不阻断保存；id>0 时才有 revDiff，新建走 INSERT 分支不到这里）。
+        ' 仅当文本内容确有增删（含 D/I 操作）才落记录——纯样式调整（wangeditor
+        ' 颜色/加粗等标注）不产生文本差异，不创建修改记录，避免噪音版本
+        If RevDiffHasTextChange(revDiffW) Then
+            conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" & _
+                         SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) & _
+                         ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) & _
+                         ", " & SqlStr(editorContent) & ")"
+            If Err.Number <> 0 Then Err.Clear
+        End If
         conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(id) & " AND user_id=" & SqlInt(Session("user_id"))
         If Err.Number <> 0 Then Err.Clear
     End If

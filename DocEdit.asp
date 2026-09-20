@@ -304,17 +304,17 @@ If CollabReady() Then
         rsLkE.Close
         Set rsLkE = Nothing
 
-        ' 修改记录（最近 8 条：编辑者 + 时间 + 痕迹摘要）
-        Dim rsRev, revTimeV, revNameV, revDiffV, hasRevShown
+        ' 修改记录（最近 8 条：编辑者 + 时间 + 痕迹摘要）；仅统计含真实文本增删的记录
+        Dim rsRev, revTimeV, revNameV, revDiffV, revCount
+        revCount = 0
         Set rsRev = conn.Execute("SELECT editor_name, edit_time, diff_html FROM doc_revisions WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 8")
-        hasRevShown = False
         Do While Not rsRev.EOF
             revNameV = rsRev("editor_name") & ""
             revTimeV = rsRev("edit_time") & ""
             If IsDate(revTimeV) Then revTimeV = Year(revTimeV) & "-" & Right("0" & Month(revTimeV), 2) & "-" & Right("0" & Day(revTimeV), 2) & " " & Right("0" & Hour(revTimeV), 2) & ":" & Right("0" & Minute(revTimeV), 2)
             revDiffV = RenderRevDiff(rsRev("diff_html") & "")
             If revDiffV <> "" Then
-                hasRevShown = True
+                revCount = revCount + 1
                 revListHtml = revListHtml & "<div class=""rev-item""><p class=""rev-meta""><b>" & Server.HTMLEncode(revNameV) & "</b> 修改于 " & Server.HTMLEncode(revTimeV) & "</p><div class=""rev-diff is-size-7"">" & revDiffV & "</div></div>"
             End If
             rsRev.MoveNext
@@ -336,26 +336,13 @@ End If
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">编辑稿件<%If collabOn And id <> 0 Then%><span class="tag is-light ml-2" style="vertical-align:middle;">v<%=baseVer%></span><%End If%></h1>
+    <h1 class="title is-4">编辑稿件</h1>
 <% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
 <%If collabOn And lockHtml <> "" Then%>
     <div class="notification is-warning is-light py-2" id="editLockBanner">
       <span class="is-size-7 has-text-weight-bold mr-1">注意：</span>
       <%=lockHtml%>
     </div>
-<%End If%>
-<% ' 修改记录：本稿最近的编辑痕迹（改动位置删除线红/新增绿），对参与者可见 %>
-<%If collabOn And id <> 0 Then%>
-    <details class="box py-3 mb-3" id="revPanel"<%If revListHtml = "" Then%> hidden<%End If%>>
-      <summary class="title is-6 mb-0" style="cursor:pointer;">修改记录<%If revListHtml <> "" Then%>（最近 8 条）<%End If%></summary>
-      <div class="rev-list mt-2">
-        <%If revListHtml <> "" Then%>
-        <%=revListHtml%>
-        <%Else%>
-        <p class="is-size-7 has-text-grey mb-0">本稿暂无编辑修改记录。</p>
-        <%End If%>
-      </div>
-    </details>
 <%End If%>
     <form name="myform" action="savedoc.asp?id=<%=id%>" method="post" onsubmit="doSubmit(event);">
       <% ' 乐观锁基线 + 修改痕迹（由 revdiff.js 在提交前生成） %>
@@ -510,7 +497,34 @@ Set conn = Nothing
         <div class="control"><button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span></button></div>
         <div class="control"><button class="button" type="button" onclick="printDoc();">打印</button></div>
         <div class="control"><button class="button is-light" type="button" onclick="returnToList();">返回</button></div>
+<% ' 编辑器右上角信息区：版本号 + 修改记录入口（与保存按钮同在一行，右对齐） %>
+<%If collabOn And id <> 0 Then%>
+        <div class="control" style="margin-left:auto;">
+          <div class="field is-grouped mb-0">
+            <div class="control is-align-self-center">
+              <span class="is-size-7 has-text-grey">版本 <span class="has-text-weight-bold has-text-dark">v<%=baseVer%></span></span>
+            </div>
+<%If revCount > 0 Then%>
+            <div class="control">
+              <button class="button is-small is-light" type="button" onclick="toggleRevPanel();">
+                <span class="icon is-small"><i data-lucide="history"></i></span>
+                <span>修改记录（<%=revCount%>）</span>
+              </button>
+            </div>
+<%End If%>
+          </div>
+        </div>
+<%End If%>
       </div>
+
+<% ' 修改记录面板：由「修改记录」按钮展开/收起（仅含真实文本增删的版本） %>
+<%If collabOn And id <> 0 And revCount > 0 Then%>
+      <div class="box py-3 mb-3" id="revPanel" hidden>
+        <div class="rev-list">
+          <%=revListHtml%>
+        </div>
+      </div>
+<%End If%>
 
       <div class="editor-area mb-4">
         <div id="toolbar-container"></div>
