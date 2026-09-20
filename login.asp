@@ -1,4 +1,15 @@
 <!--#include file="siteinfo.asp"-->
+<%
+' 浏览器门禁：IE 内核无法使用本系统（Bulma/WangEditor 均不支持 IE），
+' 统一送往承接引导页 legacy.asp。识别口径与 conn.asp/legacy.asp 一致。
+' 本页不含 conn.asp，故按项目惯例内联同款拦截（新增 include 不生效）。
+Dim ieGateUA
+ieGateUA = Request.ServerVariables("HTTP_USER_AGENT") & ""
+If InStr(1, ieGateUA, "MSIE", 1) > 0 Or InStr(1, ieGateUA, "Trident", 1) > 0 Then
+    Response.Redirect "legacy.asp"
+    Response.End
+End If
+%>
 <% Dim expTip, errTip
 expTip = (Request.QueryString("exp") & "" = "1")
 Select Case Request.QueryString("err") & ""

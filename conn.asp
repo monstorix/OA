@@ -5,6 +5,22 @@ Option Explicit
 ' 职责：解析配置 → 打开数据库连接 → 声明 pageTitle（满足页面级 Option
 ' Explicit）。站点名称 SITE_NAME 由 siteinfo.asp 装载（本页不涉及）。
 ' 数据库迁移（Linux/AxonASP）仅需调整 yaml 中 database.driver 前缀。
+
+' ================= 浏览器门禁：IE 内核统一送往承接页 =================
+' 本系统前端（Bulma 1 / WangEditor / Lucide）均不支持 IE，IE 下样式与
+' 功能皆不可用，故在此（全站最早的公共入口）直接拦截：IE 内核请求一律
+' 跳转 legacy.asp 引导页，用户须更换 Chrome/Firefox/Edge 等现代浏览器。
+' 置于本页最顶部，写操作（POST）在触碰数据库前即被转向。
+' 识别口径与 legacy.asp 一致：MSIE（IE10 及以下）+ Trident（IE11）；
+' Chrome/Firefox/Edge UA 均不含两者，不受影响。legacy.asp 本身不含本
+' 文件，不存在回环跳转。
+Dim ieGateUA
+ieGateUA = Request.ServerVariables("HTTP_USER_AGENT") & ""
+If InStr(1, ieGateUA, "MSIE", 1) > 0 Or InStr(1, ieGateUA, "Trident", 1) > 0 Then
+    Response.Redirect "legacy.asp"
+    Response.End
+End If
+
 Dim conn, connReady
 Dim pageTitle
 Dim CFG_DRIVER, CFG_SERVER, CFG_PORT, CFG_DB, CFG_USER, CFG_PASS

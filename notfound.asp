@@ -1,6 +1,15 @@
 <% @language="vbscript" %>
 <!--#include file="siteinfo.asp"-->
 <%
+' 浏览器门禁：IE 内核统一送往承接引导页（与 conn.asp/login.asp 同口径）
+Dim ieGateUA
+ieGateUA = Request.ServerVariables("HTTP_USER_AGENT") & ""
+If InStr(1, ieGateUA, "MSIE", 1) > 0 Or InStr(1, ieGateUA, "Trident", 1) > 0 Then
+    Response.Redirect "legacy.asp"
+    Response.End
+End If
+%>
+<%
 ' notfound.asp — 记录不存在统一提示页（无数据库依赖）
 ' 由各业务页在按 ID 定位记录失败时重定向至此，替代早期"裸文本输出到
 ' 空白页"的做法（DocEdit 稿件 / edit_user 用户等）。
