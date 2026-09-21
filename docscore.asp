@@ -173,10 +173,16 @@ If pageIds <> "" And scoreOk Then
     Next
 End If
 
-' 记者下拉数据（编辑/管理员筛选用）
+' 记者下拉数据（编辑/管理员筛选用）：仅列当前所选月份已有绑定稿件的记者
+' （口径与列表一致：type=0 + 按绑定表归属）——历史记者/全量注册名单
+' 不利于筛选，下拉只出现本月确实有稿可选的人
 Dim rsU
 If isEditor Then
-    Set rsU = conn.Execute("SELECT id, 用户名 FROM oauser ORDER BY 用户名 ASC")
+    Set rsU = conn.Execute("SELECT DISTINCT u.id, u.用户名 FROM oauser u" & _
+                           " INNER JOIN doc_reporters dr ON dr.user_id = u.id" & _
+                           " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                           " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & _
+                           " ORDER BY u.用户名 ASC")
 End If
 
 isSaved = (Request.QueryString("saved") & "" = "1")

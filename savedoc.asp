@@ -353,14 +353,25 @@ Else
         gjdataVal = SqlStr(docGjdata)
     End If
 
-    ' 新建稿件一律未审（status=0）；modder/modtime 由后续审稿写入；
+    ' 新建稿件审稿状态：编辑/管理员提交时尊重属性面板所选状态
+    ' （稿件已在其他文字处理软件完成审校、粘贴入库的场景，保存即落审稿结果）；
+    ' 记者提交或表单未带 status 一律未审（status=0）。
+    ' 选定状态时同步写 modder/modtime（审稿人=提交的编辑本人、日期=当天）；
     ' 稿件类型取表单单选（默认电视 type=0）
     If docType = "" Then docType = "0"
     ' 编辑代传：提交时已指定实际主记者则以其入库（否则默认提交人本人）
     If mainRepW <> "0" Then docReporter = mainRepW
-    strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & _
-             SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
-             ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
+    If docStatus <> "" Then
+        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type, modder, modtime) VALUES (" & _
+                 SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
+                 ", " & gjdataVal & ", " & SqlStr(editorContent) & ", " & docStatus & ", " & SqlInt(docType) & _
+                 ", " & SqlInt(Session("user_id")) & _
+                 ", " & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)) & ")"
+    Else
+        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & _
+                 SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
+                 ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
+    End If
     conn.Execute strSql
 
     ' 新建稿件默认绑定登记记者（主记者=上稿记者，计分与归属按绑定表判定）
