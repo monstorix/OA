@@ -448,21 +448,24 @@ Set rsRepAll = Nothing
             </div>
             <div class="ufield">
               <div class="ufield-label"><label class="label is-small mb-0" for="status">审稿状态</label></div>
-              <div class="ufield-body is-flex is-align-items-center is-flex-wrap-wrap">
+              <div class="ufield-body">
 <%If isEditorUi Then%>
-                <div class="select is-small mr-1"><select id="status" name="status">
+                <% ' 编辑端：下拉框即状态控件且选中项就是当前状态，通栏占满不并排挤压；
+                   '  彩色状态标签仅保留给只读的记者端 %>
+                <div class="select is-small is-fullwidth"><select id="status" name="status">
                   <option value="0"<%If docStatus = 0 Then%> selected<%End If%>>未审</option>
                   <option value="1"<%If docStatus = 1 Then%> selected<%End If%>>通过</option>
                   <option value="2"<%If docStatus = 2 Then%> selected<%End If%>>不通过</option>
                 </select></div>
-                <span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span>
 <%Else%>
                 <span class="tag <%If docStatus = 1 Then%>is-success<%ElseIf docStatus = 2 Then%>is-danger<%Else%>is-warning is-light<%End If%>"><%=docStatusText%></span>
 <%End If%>
-              </div>
 <%If docModderName <> "" Then%>
-              <p class="help mb-0"><span class="is-size-7 has-text-grey">审稿人：</span><span class="is-size-7"><%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%></span></p>
+                <% ' 审稿人信息置于控件列内部独立一行——放 .ufield 层会被 flex 横排
+                   '  到下拉框右侧，将其挤压至无法阅读 %>
+                <p class="help mb-0"><span class="is-size-7 has-text-grey">审稿人：</span><span class="is-size-7"><%=Server.HTMLEncode(docModderName)%><%If docModtime <> "" Then%>（<%=Server.HTMLEncode(docModtime)%>）<%End If%></span></p>
 <%End If%>
+              </div>
             </div>
 <%If collabOn And id <> 0 Then%>
             <div class="is-flex is-align-items-center is-justify-content-space-between mt-2 pt-2" style="border-top:1px solid hsl(0,0%,93%);">

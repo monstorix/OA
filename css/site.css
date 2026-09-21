@@ -392,8 +392,10 @@ body.editor-fullscreen { padding-top: 0 !important; }
   }
   /* 末面板的 mb-3 已在标记中移除（Bulma 间距助手带 !important 无法 CSS 覆盖） */
 }
-/* 属性面板：统一行式布局（.ufield 复用 §9），控件字号一致 */
+/* 属性面板：统一行式布局（.ufield 复用 §9），控件字号一致；
+   标签列收窄至 4.5em（三行标签均 4 字），把空余让给控件列 */
 .doc-attr-panel .ufield { margin-bottom: .55rem; }
+.doc-attr-panel .ufield-label { flex: 0 0 4.5em; }
 .doc-attr-panel .radio { font-size: .875rem; }
 .doc-attr-panel .ufield-body .tag { vertical-align: middle; }
 

@@ -70,7 +70,7 @@ function renderReps() {
     } else {
       badge = '<span class="tag ' + (isMain ? 'is-primary' : 'is-link is-light') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
     }
-    rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;">' + badge + mainHtml +
+    rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;flex-wrap:wrap;">' + badge + mainHtml +
       '<span>' + scoreHtml + '</span>' + delHtml + '</div>';
   });
   document.getElementById('repRows').innerHTML = rows || '<span class="has-text-grey is-size-7">未绑定记者</span>';
