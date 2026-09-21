@@ -124,3 +124,31 @@ if (uaAssignBtn) {
     uaAssignBtn.classList.remove('is-loading');
   });
 }
+
+/* —— 五板块选项卡（Bulma tabs）：点击切换 + URL 锚点记忆 ——
+   批量迁移/指定的自动刷新会保留 hash，刷新后回到原选项卡；
+   服务端动作（如新媒标记完成）经 #migTabs[data-init] 指定初始选项卡。 */
+(() => {
+  const tabs = document.getElementById('migTabs');
+  if (!tabs) { return; }
+  const PANELS = ['migP1', 'migP2', 'migP3', 'migP4', 'migP5'];
+  const activate = (key) => {
+    tabs.querySelectorAll('li[data-panel]').forEach((li) => {
+      li.classList.toggle('is-active', li.dataset.panel === key);
+    });
+    PANELS.forEach((id) => {
+      const p = document.getElementById(id);
+      if (p) { p.classList.toggle('is-hidden', id !== key); }
+    });
+  };
+  tabs.addEventListener('click', (e) => {
+    const li = e.target.closest('li[data-panel]');
+    if (!li) { return; }
+    e.preventDefault();
+    activate(li.dataset.panel);
+    if (history.replaceState) { history.replaceState(null, '', '#' + li.dataset.panel); }
+  });
+  const h = (location.hash || '').replace('#', '');
+  const init = PANELS.includes(h) ? h : (PANELS.includes(tabs.dataset.init) ? tabs.dataset.init : 'migP1');
+  if (init !== 'migP1') { activate(init); }
+})();

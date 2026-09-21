@@ -332,7 +332,7 @@ End If
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css" onerror="this.onerror=null;this.href='vendor/wangeditor/style.css';">
 <link rel="stylesheet" href="css/revdiff.css?v=20260924">
 </head>
-<body class="has-navbar-fixed-top" data-doc-id="<%=id%>" data-collab="<%If collabOn Then%>1<%Else%>0<%End If%>">
+<body class="has-navbar-fixed-top" data-doc-id="<%=id%>" data-collab="<%If collabOn Then%>1<%Else%>0<%End If%>" data-keepalive="off">
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">

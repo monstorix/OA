@@ -149,4 +149,46 @@
   } else {
     sqSyncAll();
   }
+
+  /* —— 全站会话保活（登录页通用）——
+     引擎会话为固定 20 分钟闲置失效（Session.Timeout 属性在本引擎为无效赋值，
+     实测不生效），而编辑常需在浏览器外同步进行剪辑编单，页面可能长时间不
+     前置。故登录态页面每 8 分钟轻触一次 keepalive.asp：浏览器开着就会话不断。
+     意外断网时静默跳过（不误判）；会话确已失效时仅提示一次（常驻条），
+     重新登录（新窗口共享会话 Cookie）后下一轮探测自动恢复消隐。
+     DocEdit 有本页专属的保活与过期引导，以 body[data-keepalive=off] 关闭本机制 */
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!document.body || document.body.dataset.keepalive === 'off') { return; }
+    let expired = false;
+    const banner = () => document.getElementById('uiSessBanner');
+    const showExpired = () => {
+      // gjgl 等页面自带 60 秒轮询的过期常驻条（sessExpiredBanner）：已存在则让位，避免两条叠加
+      if (banner() || document.getElementById('sessExpiredBanner')) { return; }
+      const b = document.createElement('div');
+      b.id = 'uiSessBanner';
+      b.className = 'notification is-warning sess-banner';
+      b.style.display = 'flex';
+      b.innerHTML = '<span>登录状态已过期：在新窗口重新登录后本页即可继续操作。</span>' +
+        '<span class="sess-banner-actions">' +
+        '<button type="button" class="button is-small is-warning" data-relogin>新窗口重新登录</button>' +
+        '</span>';
+      document.body.appendChild(b);
+      b.querySelector('[data-relogin]').addEventListener('click', () => { window.open('login.asp', '_blank'); });
+    };
+    const tick = async () => {
+      try {
+        const res = await fetch('keepalive.asp', { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) { return; }
+        const d = await res.json();
+        if (!d.ok) {
+          if (!expired) { expired = true; showExpired(); }
+        } else if (expired) {
+          expired = false;   // 已在新窗口重登：会话恢复，常驻条自动消隐
+          const b = banner();
+          if (b) { b.remove(); }
+        }
+      } catch (e) { /* 离线：静默，恢复后下一轮再探 */ }
+    };
+    setInterval(tick, 8 * 60 * 1000);
+  });
 })();

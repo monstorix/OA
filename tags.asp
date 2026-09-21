@@ -368,6 +368,75 @@ If colKw <> "" Then
     End If
 End If
 
+' —— 新媒用稿标记（编辑/管理员均可执行）：计数 / 提醒阈值 / 批量回填 ——
+' 原为管理员专属（admin_migrate 板块五），现下放至本页：编辑不主动标记时，
+' 未标记稿件长期积累并混入电视稿计分口径（计分仅统计 type=0），超过阈值
+' 本页顶部即提醒。阈值存 site_settings KV 表（本页自适应补建，探测结果按
+' 会话缓存），不写入 config/site.yaml.asp——避免多文件同步维护 yaml 模板，
+' 也避免编辑权限触碰含数据库口令的配置文件。回填口径与迁移体检板块五一致。
+Dim nmThreshold, nmUnmarked, nmTotal, nmType1, nmDone, nmMsg
+Dim rsNm
+nmThreshold = 35
+nmUnmarked = 0
+nmTotal = 0
+nmType1 = 0
+nmDone = False
+nmMsg = ""
+
+' site_settings KV 表自适应补建（CREATE IF NOT EXISTS 幂等；失败仅降级为只读默认阈值）
+If IsEmpty(Session("NmSettingsReady")) Then
+    On Error Resume Next
+    conn.Execute "CREATE TABLE IF NOT EXISTS site_settings (" & _
+                 "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
+                 " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    If Err.Number <> 0 Then
+        Err.Clear
+        Session("NmSettingsReady") = False
+    Else
+        Session("NmSettingsReady") = True
+    End If
+    On Error GoTo 0
+End If
+
+' 保存提醒阈值（act=nmthresh POST；1-999 整数合法，非法不改动）
+If act = "nmthresh" Then
+    Dim nmT
+    nmT = Trim(Request.Form("threshold") & "")
+    If nmT = "" Or Not IsNumeric(nmT) Or CLng(nmT) < 1 Or CLng(nmT) > 999 Then
+        nmMsg = "提醒阈值须为 1-999 的整数"
+    ElseIf Not Session("NmSettingsReady") Then
+        nmMsg = "site_settings 表不可用，无法保存阈值"
+    Else
+        conn.Execute "INSERT INTO site_settings (setting_key, setting_value) VALUES ('newmedia_threshold', " & SqlStr(CLng(nmT)) & ")" & _
+                     " ON DUPLICATE KEY UPDATE setting_value=" & SqlStr(CLng(nmT))
+        nmThreshold = CLng(nmT)
+        nmMsg = "OK"
+    End If
+End If
+
+' 批量回填（act=docmark&go=1；幂等，单语句全量回填）
+If act = "docmark" And Request.QueryString("go") = "1" Then
+    conn.Execute "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
+    nmDone = True
+End If
+
+' 读阈值 + 一次查询取三项统计（SUM 出 NULL 时 ValLng 兜底为 0）
+If Session("NmSettingsReady") Then
+    Set rsNm = conn.Execute("SELECT setting_value FROM site_settings WHERE setting_key='newmedia_threshold'")
+    If Not rsNm.EOF Then
+        If IsNumeric(rsNm("setting_value") & "") Then nmThreshold = CLng(rsNm("setting_value") & "")
+    End If
+    rsNm.Close
+    Set rsNm = Nothing
+End If
+Set rsNm = conn.Execute("SELECT COUNT(*) AS cnt, COALESCE(SUM(type=1),0) AS nm," & _
+                        " COALESCE(SUM(type=0 AND DocTitle LIKE '%【新媒用稿】%'),0) AS unmarked FROM doc")
+nmTotal = ValLng(rsNm("cnt") & "")
+nmType1 = ValLng(rsNm("nm") & "")
+nmUnmarked = ValLng(rsNm("unmarked") & "")
+rsNm.Close
+Set rsNm = Nothing
+
 ' —— 检索与分页 ——
 strWhere = ""
 If kw <> "" Then strWhere = " WHERE t.name LIKE '%" & SqlLike(kw) & "%'"
@@ -425,6 +494,13 @@ If pageNo > totalPages Then pageNo = totalPages
 
     <%If msg <> "" Then%>
     <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
+    <%End If%>
+
+    <% ' 新媒稿件非侵入式提醒（非模态，不阻断页面操作）：未标记数超阈值即展示 %>
+    <%If nmUnmarked > nmThreshold Then%>
+    <div class="notification is-warning is-light py-2">
+      <strong>新媒稿件提醒：</strong>当前有 <strong><%=nmUnmarked%></strong> 篇稿件标题含【新媒用稿】但仍标记为「电视」，已超过提醒阈值（<%=nmThreshold%> 篇）。未标记的新媒稿件会混入电视稿计分口径，建议在下方「新媒用稿标记」中一键回填。
+    </div>
     <%End If%>
 
     <%If totalRecords > 0 Then%>
@@ -608,6 +684,31 @@ If pageNo > totalPages Then pageNo = totalPages
       </form>
       <%End If%>
       <%End If%>
+    </div>
+
+    <div class="box">
+      <h2 class="title is-6 mb-2">新媒用稿标记</h2>
+      <%If nmDone Then%>
+      <div class="notification is-success is-light py-2">回填已执行：标题含【新媒用稿】→ 新媒，否则 → 电视（幂等，可重复执行）。下方统计即最新状态。</div>
+      <%End If%>
+      <%If nmMsg <> "" Then%>
+      <%If nmMsg = "OK" Then%>
+      <div class="notification is-success is-light py-2">提醒阈值已保存。</div>
+      <%Else%>
+      <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(nmMsg)%></div>
+      <%End If%>
+      <%End If%>
+      <p class="help mb-2">按稿件标题中的【新媒用稿】标记一键回填类型（含标记 → 新媒，无标记 → 电视），编辑与管理员均可执行，与迁移体检的口径一致。注意：无标记的手工指定类型会被覆盖为电视，执行前请确认。未标记数超过提醒阈值时，本页顶部会持续提示。</p>
+      <div class="level mb-2">
+        <div class="level-left"><div class="level-item"><span class="is-size-7">稿件总数 <strong><%=nmTotal%></strong>　　标题含【新媒用稿】且未标记 <strong<%If nmUnmarked > nmThreshold Then%> class="has-text-danger"<%End If%>><%=nmUnmarked%></strong>　　当前新媒 <strong><%=nmType1%></strong></span></div></div>
+      </div>
+      <div class="field is-grouped is-align-items-center mb-0">
+        <div class="control"><label class="label is-small mb-0" for="nmThreshold">提醒阈值</label></div>
+        <div class="control"><input class="input is-small" type="number" id="nmThreshold" name="threshold" min="1" max="999" value="<%=nmThreshold%>" style="width:6rem;" form="fnmThreshold"></div>
+        <div class="control"><button class="button is-small" type="submit" form="fnmThreshold">保存阈值</button></div>
+        <div class="control"><a class="button is-small is-primary is-link" href="tags.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 电视（幂等，可重复执行；无标记的手工指定类型会被覆盖为电视）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span></a></div>
+      </div>
+      <form id="fnmThreshold" method="post" action="tags.asp?act=nmthresh"></form>
     </div>
       </div>
     </div>

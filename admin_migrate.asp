@@ -915,11 +915,23 @@ Set conn = Nothing
     <div class="notification is-warning is-light py-2"><%=stillWarn%></div>
     <%End If%>
     <%If mkDone Then%>
-    <div class="notification is-success is-light py-2">新媒用稿标记已执行：标题含【新媒用稿】→ 新媒，否则 → 电视。可重复执行（幂等），下方「五」的统计即最新状态。</div>
+    <div class="notification is-success is-light py-2">新媒用稿标记已执行：标题含【新媒用稿】→ 新媒，否则 → 电视。可重复执行（幂等），「新媒标记」选项卡的统计即最新状态。</div>
     <%End If%>
 
+    <% ' 五板块 Bulma 选项卡：服务端动作（如 docmark）经 data-init 指定初始卡，
+       ' 前端切换写入 URL 锚点，自动刷新后凭 hash 回到原卡 %>
+    <div class="tabs is-boxed" id="migTabs"<%If mkDone Then%> data-init="migP5"<%End If%>>
+      <ul>
+        <li class="is-active" data-panel="migP1"><a><span class="icon is-small"><i data-lucide="stethoscope"></i></span><span>结构体检</span></a></li>
+        <li data-panel="migP2"><a><span class="icon is-small"><i data-lucide="refresh-cw"></i></span><span>数据转换</span></a></li>
+        <li data-panel="migP3"><a><span class="icon is-small"><i data-lucide="folder-input"></i></span><span>旧库迁移</span></a></li>
+        <li data-panel="migP4"><a><span class="icon is-small"><i data-lucide="user-check"></i></span><span>无主指定</span></a></li>
+        <li data-panel="migP5"><a><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>新媒标记</span></a></li>
+      </ul>
+    </div>
+
     <!-- ===== 一、结构体检与增补 ===== -->
-    <div class="box">
+    <div class="box" id="migP1">
       <h2 class="title is-5">一、结构体检与增补</h2>
       <p class="help mb-2">「执行转换」时缺失项自动补建（ALTER/CREATE，缺失才建）；就绪项不触碰。DocPlain 与 doc_reporters 由公共自适应层（docplain.asp）按需补建，旧版 doc.score 计分列如被带回将自动迁移至绑定表后移除。</p>
       <div class="table-container">
@@ -957,7 +969,7 @@ Set conn = Nothing
     </div>
 
     <!-- ===== 二、数据体检与转换 ===== -->
-    <div class="box">
+    <div class="box is-hidden" id="migP2">
       <h2 class="title is-5">二、数据体检与转换</h2>
       <p class="help mb-2">单人记者旧数据 → 新绑定表口径：主记者补绑定、悬空主记者按绑定回填、悬空绑定清理。转换仅在点击「执行转换」后进行。</p>
       <div class="table-container">
@@ -992,7 +1004,7 @@ Set conn = Nothing
     </div>
 
     <!-- ===== 三、doc_old 旧库稿件迁移 ===== -->
-    <div class="box">
+    <div class="box is-hidden" id="migP3">
       <h2 class="title is-5">三、doc_old 旧库稿件迁移</h2>
       <p class="help mb-2">将 doc_old 中承接的旧系统稿件（元数据 + 清洗后 HTML 正文）正式迁入稿件库。迁移只读取源表、绝不修改或删除 doc_old 数据；逐行在台账表 doc_old_map 记录对应关系（含原旧库记者ID 备查），重复执行自动跳过已迁移行。主记者按旧库 Reporter 值回挂（仅当该用户在本系统存在并补建绑定），缺失/悬空者导入后列入下方清单，点击「编辑」在稿件页点击主记者徽章即可搜索改派。</p>
 <%If Not stDocOld Then%>
@@ -1038,7 +1050,7 @@ Set conn = Nothing
     </div>
 
     <!-- ===== 四、无主稿件批量指定 ===== -->
-    <div class="box">
+    <div class="box is-hidden" id="migP4">
       <h2 class="title is-5">四、无主稿件批量指定</h2>
       <p class="help mb-2">将一篇、数篇或全部无主稿件（主记者为空）批量指定给一位或多位记者：勾选稿件 → 搜索并按顺序勾选记者 → 确认执行。第一位勾选的记者设为主记者（主要得分），其余自动补建合作绑定；仅更新主记者为空的稿件，绝不触碰已有主记者的数据。</p>
 <%If unassnCnt = 0 Then%>
@@ -1073,9 +1085,9 @@ Set conn = Nothing
     </div>
 
     <!-- ===== 五、新媒用稿标记 ===== -->
-    <div class="box">
+    <div class="box is-hidden" id="migP5">
       <h2 class="title is-5">五、新媒用稿标记</h2>
-      <p class="help mb-2">按旧稿标题中的【新媒用稿】标记一键回填稿件类型（含【新媒用稿】→ 新媒，否则 → 电视），随迁移体检一并处理，无需跳转独立页面。操作幂等，可重复执行；无标记的手工指定类型会被覆盖为电视，执行前请确认口径。</p>
+      <p class="help mb-2">按旧稿标题中的【新媒用稿】标记一键回填稿件类型（含【新媒用稿】→ 新媒，否则 → 电视），随迁移体检一并处理，无需跳转独立页面。操作幂等，可重复执行；无标记的手工指定类型会被覆盖为电视，执行前请确认口径。编辑（非管理员）亦可在「标签管理」页执行相同回填，并配置未标记提醒阈值。</p>
       <div class="table-container">
       <table class="table is-fullwidth is-narrow">
         <tbody>
