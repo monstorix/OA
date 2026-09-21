@@ -160,9 +160,10 @@
   document.addEventListener('DOMContentLoaded', () => {
     if (!document.body || document.body.dataset.keepalive === 'off') { return; }
     let expired = false;
+    let tickTimer = 0;
     const banner = () => document.getElementById('uiSessBanner');
     const showExpired = () => {
-      // gjgl 等页面自带 60 秒轮询的过期常驻条（sessExpiredBanner）：已存在则让位，避免两条叠加
+      // DocEdit 有本页专属过期引导（sessExpiredBanner）：已存在则让位，避免两条叠加
       if (banner() || document.getElementById('sessExpiredBanner')) { return; }
       const b = document.createElement('div');
       b.id = 'uiSessBanner';
@@ -173,8 +174,17 @@
         '<button type="button" class="button is-small is-warning" data-relogin>新窗口重新登录</button>' +
         '</span>';
       document.body.appendChild(b);
-      b.querySelector('[data-relogin]').addEventListener('click', () => { window.open('login.asp', '_blank'); });
+      b.querySelector('[data-relogin]').addEventListener('click', () => {
+        window.open('login.asp', '_blank');
+        // 重登是共享 Cookie 的无刷新动作：短延时的即时复测让常驻条尽快消隐，
+        // 不必干等下一轮 8 分钟探测
+        setTimeout(tick, 4000);
+        setTimeout(tick, 12000);
+      });
     };
+    // 全站统一过期提示入口：页面级轮询（gjgl 新稿件提醒等）发现过期时调用，
+    // 保证任何页面任何时刻只会出现一条会话提示
+    window.uiSessExpired = showExpired;
     const tick = async () => {
       try {
         const res = await fetch('keepalive.asp', { headers: { 'Accept': 'application/json' } });
@@ -186,9 +196,13 @@
           expired = false;   // 已在新窗口重登：会话恢复，常驻条自动消隐
           const b = banner();
           if (b) { b.remove(); }
+          // 通知页面级机制会话已恢复（gjgl 据此重启因过期暂停的轮询）
+          document.dispatchEvent(new CustomEvent('ui:session-restored'));
         }
       } catch (e) { /* 离线：静默，恢复后下一轮再探 */ }
     };
-    setInterval(tick, 8 * 60 * 1000);
+    tickTimer = setInterval(tick, 8 * 60 * 1000);
+    // 保活探测在页面卸载时无需清理（interval 随页面销毁）；保留 tickTimer 便于调试
+    void tickTimer;
   });
 })();

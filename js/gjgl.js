@@ -18,6 +18,8 @@
 let lastDocId = parseInt(document.getElementById('newestDocId').value, 10) || 0;
 let newDocCount = 0;
 const POLL_MS = 60000;
+let pollTimer = 0;
+let pollPaused = false; // 会话过期暂停标记：恢复后据此重启轮询
 
 // 通知权限需用户手势授权：页面内首次点击时申请
 if (window.Notification && Notification.permission === 'default') {
@@ -34,16 +36,12 @@ const pollNewDocs = async () => {
     if (!res.ok) { return; }
     const d = await res.json();
     if (d.ok === false) {
-      // 会话过期：停止轮询，顶部温和提示（新窗口重登，不打断当前浏览）
+      // 会话过期：只停轮询，提示交给全站统一机制（ui.js uiSessExpired，
+      // 单实例常驻条 + 重登后自动消隐）——本页不再自建第二条提示
       clearInterval(pollTimer);
-      if (!document.getElementById('sessExpiredBanner')) {
-        const b = document.createElement('div');
-        b.className = 'notification is-warning sess-banner';
-        b.style.display = 'flex';
-        b.innerHTML = '<span>登录状态已过期，新稿件提醒已暂停。</span>' +
-          '<span class="sess-banner-actions"><a class="button is-small is-warning" href="login.asp" target="_blank">重新登录</a></span>';
-        document.body.appendChild(b);
-      }
+      pollTimer = 0;
+      pollPaused = true;
+      if (typeof window.uiSessExpired === 'function') { window.uiSessExpired(); }
       return;
     }
     if (d.maxId > lastDocId) { lastDocId = d.maxId; }
@@ -57,4 +55,12 @@ const pollNewDocs = async () => {
     }
   } catch (e) { /* 网络异常忽略，等待下一轮 */ }
 };
-const pollTimer = setInterval(pollNewDocs, POLL_MS);
+pollTimer = setInterval(pollNewDocs, POLL_MS);
+
+// 会话恢复（重登后全局保活探测发现）：常驻条已由全局机制消隐，此处重启新稿件轮询
+document.addEventListener('ui:session-restored', () => {
+  if (!pollPaused || pollTimer) { return; }
+  pollPaused = false;
+  pollNewDocs();
+  pollTimer = setInterval(pollNewDocs, POLL_MS);
+});
