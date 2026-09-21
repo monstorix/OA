@@ -479,7 +479,7 @@ Sub RenderConflictPage(ByVal cId, ByVal myTitle, ByVal myContent, ByVal myGjdata
 <head>
 <% pageTitle = "保存冲突" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/revdiff.css?v=20260924">
+<link rel="stylesheet" href="css/revdiff.css?v=20261001">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->

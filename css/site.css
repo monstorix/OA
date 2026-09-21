@@ -480,6 +480,17 @@ body.editor-fullscreen { padding-top: 0 !important; }
   min-width: 4.5rem;
   margin: 0;
 }
+/* 修改记录浮窗专用放大：diff 阅读（删/增对照）需要更长行宽与更大字号，
+   26rem 紧凑规格偏挤——仅此弹窗加宽加高，其余 ui-modal-sm 弹窗不变 */
+.ui-modal-rev.modal-card {
+  width: min(92vw, 34rem);
+  max-height: calc(100vh - 3rem);
+  margin: 1.5rem auto;
+}
+.ui-modal-rev .modal-card-body {
+  padding: 1rem 1.1rem;
+  font-size: .9375rem;
+}
 
 /* 22. 响应式适配（≤768px 触屏/分屏优先；桌面观感保持不变） */
 

@@ -315,7 +315,7 @@ If CollabReady() Then
             revDiffV = RenderRevDiff(rsRev("diff_html") & "")
             If revDiffV <> "" Then
                 revCount = revCount + 1
-                revListHtml = revListHtml & "<div class=""rev-item""><p class=""rev-meta""><b>" & Server.HTMLEncode(revNameV) & "</b> 修改于 " & Server.HTMLEncode(revTimeV) & "</p><div class=""rev-diff is-size-7"">" & revDiffV & "</div></div>"
+                revListHtml = revListHtml & "<div class=""rev-item""><p class=""rev-meta""><b>" & Server.HTMLEncode(revNameV) & "</b> 修改于 " & Server.HTMLEncode(revTimeV) & "</p><div class=""rev-diff"">" & revDiffV & "</div></div>"
             End If
             rsRev.MoveNext
         Loop
@@ -330,7 +330,7 @@ End If
 <% pageTitle = "编辑稿件" %>
 <!--#include file="pagehead.asp"-->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css" onerror="this.onerror=null;this.href='vendor/wangeditor/style.css';">
-<link rel="stylesheet" href="css/revdiff.css?v=20260924">
+<link rel="stylesheet" href="css/revdiff.css?v=20261001">
 </head>
 <body class="has-navbar-fixed-top" data-doc-id="<%=id%>" data-collab="<%If collabOn Then%>1<%Else%>0<%End If%>" data-keepalive="off">
 <!--#include file="nav.asp"-->
@@ -535,7 +535,7 @@ Set conn = Nothing
 <%If collabOn And id <> 0 And revCount > 0 Then%>
     <div class="modal" id="revModal">
       <div class="modal-background" onclick="toggleRevPanel();"></div>
-      <div class="modal-card ui-modal-sm">
+      <div class="modal-card ui-modal-sm ui-modal-rev">
         <header class="modal-card-head">
           <p class="modal-card-title">修改记录（<%=revCount%>）</p>
           <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
