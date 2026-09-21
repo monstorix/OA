@@ -424,13 +424,39 @@ const initEditor = () => {
     html: initialHtml,
     config: {
       placeholder: '请输入稿件正文...',
+      MENU_CONF: {
+        fontSize: {
+          // 中文字号优先（Word pt→px 换算：初号42pt=56px 等），编辑更适应
+          // 初号/一号/小一等称谓；光标落在列表外字号（如旧稿遗留 px 值）时，
+          // 下拉会自动追加该原始值供改回
+          fontSizeList: [
+            { name: '初号', value: '56px' },
+            { name: '小初', value: '48px' },
+            { name: '一号', value: '35px' },
+            { name: '小一', value: '32px' },
+            { name: '二号', value: '29px' },
+            { name: '小二', value: '24px' },
+            { name: '三号', value: '21px' },
+            { name: '小三', value: '20px' },
+            { name: '四号', value: '19px' },
+            { name: '小四', value: '16px' },
+            { name: '五号', value: '14px' },
+            { name: '小五', value: '12px' },
+            { name: '六号', value: '10px' },
+            { name: '小六', value: '9px' }
+          ]
+        }
+      },
       onChange: (e) => { document.getElementById('EditorContent').value = legacyStyleBlock() + e.getHtml(); }
     }
   });
   window.wangEditor.createToolbar({
     editor,
     selector: '#toolbar-container',
-    config: {}
+    config: {
+      // 日常稿件编辑用不到富媒体插入：隐藏图片/视频/表格三个入口
+      excludeKeys: ['group-image', 'group-video', 'insertTable']
+    }
   });
   // 初始同步一次，确保隐藏域有内容（含写回的旧稿样式块）；
   // 同时固化「编辑基线」：本次会话未做任何修改时的提交形态，

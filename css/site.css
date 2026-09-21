@@ -98,6 +98,18 @@ body.has-navbar-fixed-top > .footer {
   color: inherit !important;
 }
 
+/* 5.2 工具栏可读性（年长编辑需求）：加深图标与文字颜色、放大图标与悬停
+      提示气泡字号。vendor style.css 在 site.css 之后加载，覆盖规则须用
+      更高特异性（ID 选择器）才能胜出。 */
+#toolbar-container, #editor-container {
+  --w-e-toolbar-color: #1f1f1f;        /* 默认 #595959 过浅 */
+  --w-e-toolbar-active-color: #000;    /* 悬停/提示气泡底色同步加深 */
+}
+#toolbar-container svg { height: 16px; width: 16px; }  /* 默认 14px 偏小 */
+#toolbar-container .w-e-menu-tooltip-v5::before { font-size: 14px; z-index: 20; }  /* 默认 .75em≈10.5px */
+/* 下拉浮层压过右栏 sticky 面板（z 10）与编辑区，防右缘遮挡 */
+.w-e-bar .w-e-drop-panel, .w-e-bar .w-e-select-list { z-index: 20; }
+
 /* 6. 标签选择器（DocEdit 编辑页专用） */
 .tag-sel { display: block; }
 .tag-chip, .tag-opt {
@@ -118,11 +130,14 @@ body.has-navbar-fixed-top > .footer {
 .tag-opt:hover { outline: 2px solid var(--bulma-link); }
 
 /* 7. 编辑器容器 */
+/* 【勿加 overflow】wangEditor 的下拉浮层（.w-e-drop-panel/.w-e-select-list）
+      与悬停提示气泡都锚定在工具栏内做绝对定位，任何非 visible 的 overflow
+      都会把浮层裁进工具栏框内（字体等下拉被裁问题反馈1的根因）。
+      窄屏折行由 .w-e-toolbar 自带的 flex-wrap:wrap 处理，无需横向滚动 */
 #toolbar-container {
   border: 1px solid #ccc;
   border-bottom: 0;
   border-radius: 4px 4px 0 0;
-  overflow-x: auto; /* 窄屏工具栏按钮超宽时可横向滑动，不裁切不折行 */
 }
 #editor-container {
   border: 1px solid #ccc;
