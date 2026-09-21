@@ -540,6 +540,17 @@ Set conn = Nothing
           <p class="modal-card-title">修改记录（<%=revCount%>）</p>
           <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
         </header>
+        <% ' 翻页条：整篇修订的 diff 往往很长，平铺+内滚翻找低效——改为逐条翻看。
+           ' 仅 1 条时由 JS 保持 hidden；←/→ 方向键同样可翻页 %>
+        <div class="rev-pager" id="revPager" hidden>
+          <button type="button" class="button is-small is-light" id="revPrev" aria-label="上一条" title="上一条（← 方向键）">
+            <span class="icon"><i data-lucide="chevron-left"></i></span>
+          </button>
+          <span class="rev-pager-pos" id="revPos"></span>
+          <button type="button" class="button is-small is-light" id="revNext" aria-label="下一条" title="下一条（→ 方向键）">
+            <span class="icon"><i data-lucide="chevron-right"></i></span>
+          </button>
+        </div>
         <section class="modal-card-body">
           <div class="rev-list">
             <%=revListHtml%>
@@ -560,7 +571,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js"></script>
+<script src="js/DocEdit.js?v=20261001"></script>
 </body>
 </html>
  

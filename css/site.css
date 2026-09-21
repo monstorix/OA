@@ -450,6 +450,9 @@ body.editor-fullscreen { padding-top: 0 !important; }
   width: min(92vw, 26rem);
   margin: 2rem auto;
   max-height: calc(100vh - 4rem);
+  /* Bulma 1 的 .modal-card 自身背景为透明（仅 head/body/foot 各自带底色），
+     弹窗较高时标头会与页面深色控件重叠露出透底——卡片整体铺实底 */
+  background: var(--bulma-scheme-main, #fff);
 }
 .ui-modal-sm .modal-card-head {
   padding: .6rem .9rem;
@@ -483,13 +486,35 @@ body.editor-fullscreen { padding-top: 0 !important; }
 /* 修改记录浮窗专用放大：diff 阅读（删/增对照）需要更长行宽与更大字号，
    26rem 紧凑规格偏挤——仅此弹窗加宽加高，其余 ui-modal-sm 弹窗不变 */
 .ui-modal-rev.modal-card {
-  width: min(92vw, 34rem);
+  width: min(92vw, 40rem);
   max-height: calc(100vh - 3rem);
   margin: 1.5rem auto;
 }
 .ui-modal-rev .modal-card-body {
   padding: 1rem 1.1rem;
   font-size: .9375rem;
+}
+/* 翻页条：修订记录逐条翻看（整篇各处都改时单条 diff 就很长，平铺+双滚翻找
+   低效）。行固定于标头与正文之间不随内容滚动；仅 1 条时由 JS 保持 hidden。
+   hidden 兜底依赖 revdiff.css 顶部的 [hidden]{display:none !important} */
+.ui-modal-rev .rev-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .45rem 1rem;
+  border-bottom: 1px solid #e8eef7;
+}
+.ui-modal-rev .rev-pager-pos {
+  font-size: .875rem;
+  color: #7a8aa5;
+  white-space: nowrap;
+}
+/* 单条视图下解除 diff 的 420px 内滚：整段随弹窗正文一处滚动，
+   避免「外层找条目、内层看内容」的双滚动 */
+.ui-modal-rev .rev-diff {
+  max-height: none;
+  overflow-y: visible;
 }
 
 /* 22. 响应式适配（≤768px 触屏/分屏优先；桌面观感保持不变） */

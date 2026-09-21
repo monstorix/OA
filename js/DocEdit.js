@@ -589,23 +589,51 @@ if (collabOnC && docIdC > 0) {
   window.addEventListener('beforeunload', releaseLock);
 }
 
-/* 修改记录浮窗开关（Bulma modal）：按钮位于「稿件属性」面板 */
-window.toggleRevPanel = function () {
-  const m = document.getElementById('revModal');
-  if (!m) { return; }
-  m.classList.toggle('is-active');
-};
-document.addEventListener('keydown', function (e) {
-  if (e.key !== 'Escape') { return; }
-  const m = document.getElementById('revModal');
-  if (m && m.classList.contains('is-active')) { m.classList.remove('is-active'); }
-  const side = document.getElementById('docSideCol');
-  if (side && side.classList.contains('is-active')) {
-    side.classList.remove('is-active');
-    const bd = document.getElementById('panelBackdrop');
-    if (bd) bd.classList.remove('is-active');
+/* 修改记录浮窗（Bulma modal）+ 翻页浏览：整篇各处都有改动时单条 diff 就很长，
+   平铺列表上下翻找低效——改为逐条翻看（‹ › 按钮与 ←/→ 方向键），每次只显示一条；
+   仅 1 条修订时翻页条保持 hidden，行为与旧版一致 */
+(function () {
+  const revModal = document.getElementById('revModal');
+  if (!revModal) { return; }
+  const revItems = Array.prototype.slice.call(revModal.querySelectorAll('.rev-list .rev-item'));
+  const revPager = document.getElementById('revPager');
+  const revPos = document.getElementById('revPos');
+  const revPrev = document.getElementById('revPrev');
+  const revNext = document.getElementById('revNext');
+  let revIdx = 0;
+  const revShow = function (i) {
+    if (!revItems.length) { return; }
+    revIdx = Math.max(0, Math.min(revItems.length - 1, i));
+    for (let k = 0; k < revItems.length; k++) { revItems[k].hidden = (k !== revIdx); }
+    if (revPos) { revPos.textContent = '第 ' + (revIdx + 1) + ' / ' + revItems.length + ' 条'; }
+    if (revPrev) { revPrev.disabled = (revIdx === 0); }
+    if (revNext) { revNext.disabled = (revIdx === revItems.length - 1); }
+  };
+  if (revItems.length > 1 && revPager) {
+    revPager.hidden = false;
+    revShow(0);
+    revPrev.addEventListener('click', function () { revShow(revIdx - 1); });
+    revNext.addEventListener('click', function () { revShow(revIdx + 1); });
   }
-});
+  window.toggleRevPanel = function () {
+    revModal.classList.toggle('is-active');
+    if (revItems.length > 1 && revModal.classList.contains('is-active')) { revShow(0); }
+  };
+  document.addEventListener('keydown', function (e) {
+    if (revModal.classList.contains('is-active')) {
+      if (e.key === 'Escape') { revModal.classList.remove('is-active'); }
+      else if (revItems.length > 1 && e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
+      else if (revItems.length > 1 && e.key === 'ArrowRight') { e.preventDefault(); revShow(revIdx + 1); }
+    }
+    if (e.key !== 'Escape') { return; }
+    const side = document.getElementById('docSideCol');
+    if (side && side.classList.contains('is-active')) {
+      side.classList.remove('is-active');
+      const bd = document.getElementById('panelBackdrop');
+      if (bd) bd.classList.remove('is-active');
+    }
+  });
+})();
 
 /* 移动端面板抽屉（≤768px）：贴边按钮呼出/收起右栏面板浮层 */
 const panelFab = document.getElementById('panelToggle');
