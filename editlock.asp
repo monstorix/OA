@@ -33,7 +33,12 @@ End Function
 Dim act, idW
 act = Trim(Request.QueryString("act") & "")
 idW = Trim(Request.QueryString("id") & "")
-If idW = "" Or Not IsNumeric(idW) Then idW = "0" Else idW = CLng(idW)
+' 【引擎规避 2.3.22】单行 If/Then/Else 在页面脚本级同样会损坏编译器块栈，改块状
+If idW = "" Or Not IsNumeric(idW) Then
+    idW = "0"
+Else
+    idW = CLng(idW)
+End If
 
 If Not CollabReady() Or idW <= 0 Or (act <> "hb" And act <> "release") Then
     Response.Write "{""ok"":false}"
@@ -42,7 +47,11 @@ End If
 
 Dim myUid, myName
 myUid = Session("user_id") & ""
-If Not IsNumeric(myUid) Then myUid = "0" Else myUid = CLng(myUid)
+If Not IsNumeric(myUid) Then
+    myUid = "0"
+Else
+    myUid = CLng(myUid)
+End If
 myName = Session("user") & ""
 
 On Error Resume Next

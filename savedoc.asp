@@ -100,9 +100,19 @@ End If
 '     revDiff 修改痕迹（前端 diff-match-patch 生成的操作文本，控制符分隔）
 Dim baseVerW, forceVerW, revDiffW, collabOkW
 baseVerW = Trim(Request.Form("baseVer") & "")
-If Not IsNumeric(baseVerW) Then baseVerW = "0" Else baseVerW = CLng(baseVerW)
+' 【引擎规避 2.3.22】单行 If/Then/Else 会损坏编译器块栈（页面脚本级同样触发，
+' 错误漂移至后继块内），一律改块状 If
+If Not IsNumeric(baseVerW) Then
+    baseVerW = "0"
+Else
+    baseVerW = CLng(baseVerW)
+End If
 forceVerW = Trim(Request.Form("forceVer") & "")
-If Not IsNumeric(forceVerW) Then forceVerW = "0" Else forceVerW = CLng(forceVerW)
+If Not IsNumeric(forceVerW) Then
+    forceVerW = "0"
+Else
+    forceVerW = CLng(forceVerW)
+End If
 revDiffW = SanitizeRevDiff(Request.Form("revDiff") & "")
 collabOkW = CollabReady()
 
@@ -161,9 +171,7 @@ If id <> 0 And Not isEditorW Then
     ownUidW = Session("user_id") & ""
     If Not IsNumeric(ownUidW) Then ownUidW = "0"
     If scoreOkW Then
-        strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc d WHERE d.id=" & SqlInt(id) & _
-                    " AND (d.Reporter=" & SqlInt(ownUidW) & _
-                    " OR EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id=" & SqlInt(ownUidW) & "))"
+        strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc d WHERE d.id=" & SqlInt(id) &                     " AND (d.Reporter=" & SqlInt(ownUidW) &                     " OR EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id=" & SqlInt(ownUidW) & "))"
     Else
         ' 计分结构不可用时按主记者兜底判定
         strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc WHERE id=" & SqlInt(id) & " AND Reporter=" & SqlInt(ownUidW)
@@ -235,9 +243,7 @@ If id <> 0 Then
     strSql = strSql & ", DocContent=" & SqlStr(editorContent)
     If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
     If docStatus <> "" Then
-        strSql = strSql & ", status=" & docStatus & _
-                 ", modder=" & SqlInt(Session("user_id")) & _
-                 ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
+        strSql = strSql & ", status=" & docStatus &                  ", modder=" & SqlInt(Session("user_id")) &                  ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
     End If
     ' 乐观锁：协作层就绪且带基线版本时，仅当版本未被他人推进才执行更新
     If collabOkW And baseVerW > 0 Then
@@ -279,10 +285,7 @@ If id <> 0 Then
         ' 仅当文本内容确有增删（含 D/I 操作）才落记录——纯样式调整（wangeditor
         ' 颜色/加粗等标注）不产生文本差异，不创建修改记录，避免噪音版本
         If RevDiffHasTextChange(revDiffW) Then
-            conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" & _
-                         SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) & _
-                         ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) & _
-                         ", " & SqlStr(editorContent) & ")"
+            conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" &                          SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) &                          ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) &                          ", " & SqlStr(editorContent) & ")"
             If Err.Number <> 0 Then Err.Clear
         End If
         conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(id) & " AND user_id=" & SqlInt(Session("user_id"))
@@ -332,17 +335,13 @@ If id <> 0 Then
         ' （docscore/savedocscore），本页不写 score；新增绑定落 NULL，
         ' 已存在绑定经 ON DUPLICATE 保留原分值
         For Each uidX In keepDict.Keys
-            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
-                         SqlInt(id) & ", " & uidX & ", NULL)" & _
-                         " ON DUPLICATE KEY UPDATE user_id = user_id"
+            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" &                          SqlInt(id) & ", " & uidX & ", NULL)" &                          " ON DUPLICATE KEY UPDATE user_id = user_id"
             If Err.Number <> 0 Then Err.Clear
         Next
         End If   ' keepDict.Count > 0（有保留名单时才做绑定差异同步）
         ' 主记者自愈：历史缺陷曾把 Reporter 清零（表单缺字段被写成 0）。
         ' 仅在主记者缺失且有绑定数据时回填首记者，绝不覆盖有效主记者
-        conn.Execute "UPDATE doc SET Reporter = (SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=" & SqlInt(id) & ")" & _
-                     " WHERE id=" & SqlInt(id) & " AND (Reporter IS NULL OR Reporter = 0)" & _
-                     " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=" & SqlInt(id) & ")"
+        conn.Execute "UPDATE doc SET Reporter = (SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=" & SqlInt(id) & ")" &                      " WHERE id=" & SqlInt(id) & " AND (Reporter IS NULL OR Reporter = 0)" &                      " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=" & SqlInt(id) & ")"
         If Err.Number <> 0 Then Err.Clear
     End If       ' If scoreOkW（计分结构就绪时才做绑定同步）
 Else
@@ -367,23 +366,15 @@ Else
     ' 编辑代传：提交时已指定实际主记者则以其入库（否则默认提交人本人）
     If mainRepW <> "0" Then docReporter = mainRepW
     If docStatus <> "" Then
-        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type, modder, modtime) VALUES (" & _
-                 SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
-                 ", " & gjdataVal & ", " & SqlStr(editorContent) & ", " & docStatus & ", " & SqlInt(docType) & _
-                 ", " & SqlInt(Session("user_id")) & _
-                 ", " & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)) & ")"
+        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type, modder, modtime) VALUES (" &                  SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) &                  ", " & gjdataVal & ", " & SqlStr(editorContent) & ", " & docStatus & ", " & SqlInt(docType) &                  ", " & SqlInt(Session("user_id")) &                  ", " & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)) & ")"
     Else
-        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & _
-                 SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & _
-                 ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
+        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" &                  SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) &                  ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
     End If
     conn.Execute strSql
 
     ' 新建稿件默认绑定登记记者（主记者=上稿记者，计分与归属按绑定表判定）
     If scoreOkW And SqlInt(docReporter) > 0 Then
-        conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & _
-                     SqlInt(nextId) & ", " & SqlInt(docReporter) & ")" & _
-                     " ON DUPLICATE KEY UPDATE user_id = user_id"
+        conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" &                      SqlInt(nextId) & ", " & SqlInt(docReporter) & ")" &                      " ON DUPLICATE KEY UPDATE user_id = user_id"
         If Err.Number <> 0 Then Err.Clear
     End If
 End If
