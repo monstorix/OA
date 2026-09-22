@@ -218,10 +218,12 @@ End Function
           <span class="is-size-7 has-text-grey mr-2">本人合计 <strong class="has-text-dark"><%=mineScore%></strong> 分</span>
           <%End If%>
 <%If isEditor Then%>
-          <% ' 不加 download 属性：空值 download 会让部分浏览器忽略服务端
-             ' Content-Disposition 的文件名，按 URL 存成 docscore_report.asp；
-             ' 交由响应头 attachment; filename=score_月份.xls 命名 %>
-          <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
+          <% ' download 属性必须带值（score_月份.xls）且不可省略：
+             ' ① pageload.js 对带 download 属性的链接不弹加载遮罩——附件响应
+             '    不发生页面导航，遮罩将无人关闭、永久停留；
+             ' ② 空值 download 会让部分浏览器忽略 Content-Disposition 的文件
+             '    名、按 URL 存成 .asp；带值则双浏览器均以属性值为准命名 %>
+          <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" download="score_<%=m%>.xls" title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
 <%End If%>
         </div>
       </div>
