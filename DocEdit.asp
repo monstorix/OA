@@ -312,11 +312,15 @@ If CollabReady() Then
         Set rsLkE = Nothing
 
         ' 修改记录（最近 8 条：编辑者 + 身份 + 时间 + 痕迹摘要）；仅统计含真实文本增删的记录。
-        ' 【引擎规避 2.3.22】DATETIME 列经 FmtDate 系助手格式化；联 oauser 取身份区分编辑/记者
+        ' 【引擎规避 2.3.22】DATETIME 列经 FmtDate 系助手格式化；身份双路解析：
+        '   ① editor_id 联 oauser（主键唯一，不翻倍）；
+        '   ② id 联不上（账号被删等悬空场景）→ 按 editor_name 关联子查询兜底
+        '      （LIMIT 1 防同名多行导致结果翻倍）；
+        '   ③ 两者皆失 → '记者'。历史悬空行由此恢复身份展示与「仅看编辑」过滤。
         ' （徽章只标身份不标动作——部分编辑也以本人身份提交稿件）
         Dim rsRev, revTimeV, revNameV, revDiffV, revCount, revRoleV, revClsV, revTagV
         revCount = 0
-        Set rsRev = conn.Execute("SELECT r.editor_name, r.edit_time, r.diff_html, IFNULL(u.用户类别, '记者') AS urole FROM doc_revisions r LEFT JOIN oauser u ON u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
+        Set rsRev = conn.Execute("SELECT r.editor_name, r.edit_time, r.diff_html, COALESCE(uid_u.用户类别, (SELECT u2.用户类别 FROM oauser u2 WHERE u2.用户名 = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
         Do While Not rsRev.EOF
             revNameV = rsRev("editor_name") & ""
             revTimeV = FmtDateTime(rsRev("edit_time"))
@@ -598,7 +602,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20261001"></script>
+<script src="js/DocEdit.js?v=20260923"></script>
 </body>
 </html>
  
