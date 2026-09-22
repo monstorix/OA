@@ -592,7 +592,7 @@ if (collabOnC && docIdC > 0) {
 /* 修改记录浮窗（Bulma modal）+ 翻页浏览：整篇各处都有改动时单条 diff 就很长，
    平铺列表上下翻找低效——改为逐条翻看（‹ › 按钮与 ←/→ 方向键），每次只显示一条；
    仅 1 条修订时翻页条保持 hidden，行为与旧版一致。
-   身份过滤：勾选「仅看编辑审稿」后视图数组只保留 .rev-editor 条目，
+   身份过滤：勾选「仅看编辑」后视图数组只保留 .rev-editor 条目，
    翻页/方向键均按视图数组计算；全被滤掉时显示空态 */
 (function () {
   const revModal = document.getElementById('revModal');

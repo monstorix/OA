@@ -312,7 +312,8 @@ If CollabReady() Then
         Set rsLkE = Nothing
 
         ' 修改记录（最近 8 条：编辑者 + 身份 + 时间 + 痕迹摘要）；仅统计含真实文本增删的记录。
-        ' 【引擎规避 2.3.22】DATETIME 列经 FmtDate 系助手格式化；联 oauser 取身份区分编辑审稿/记者修改
+        ' 【引擎规避 2.3.22】DATETIME 列经 FmtDate 系助手格式化；联 oauser 取身份区分编辑/记者
+        ' （徽章只标身份不标动作——部分编辑也以本人身份提交稿件）
         Dim rsRev, revTimeV, revNameV, revDiffV, revCount, revRoleV, revClsV, revTagV
         revCount = 0
         Set rsRev = conn.Execute("SELECT r.editor_name, r.edit_time, r.diff_html, IFNULL(u.用户类别, '记者') AS urole FROM doc_revisions r LEFT JOIN oauser u ON u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
@@ -321,13 +322,13 @@ If CollabReady() Then
             revTimeV = FmtDateTime(rsRev("edit_time"))
             revRoleV = rsRev("urole") & ""
             revClsV = "rev-rep"
-            revTagV = "<span class=""tag is-small"">记者修改</span>"
+            revTagV = "<span class=""tag is-small"">记者</span>"
             ' 编辑侧身份判定与 loginsave 的 jb 映射同口径：用户类别非「记者」
             ' 者（编辑/管理员/总监/副总/制片人/责任编辑）登录后均为编辑侧，
-            ' 徽章统一标「编辑审稿」；悬空 editor_id（IFNULL 兜底）按记者展示
+            ' 徽章统一标「编辑」；悬空 editor_id（IFNULL 兜底）按记者展示
             If InStr("|编辑|管理员|总监|副总|制片人|责任编辑|", "|" & revRoleV & "|") > 0 Then
                 revClsV = "rev-editor"
-                revTagV = "<span class=""tag is-small is-link"">编辑审稿</span>"
+                revTagV = "<span class=""tag is-small is-link"">编辑</span>"
             End If
             revDiffV = RenderRevDiff(rsRev("diff_html") & "")
             If revDiffV <> "" Then
@@ -557,12 +558,12 @@ Set conn = Nothing
           <p class="modal-card-title">修改记录（<%=revCount%>）</p>
           <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
         </header>
-        <% ' 身份过滤：勾选后视图仅保留 .rev-editor（编辑审稿）条目，客户端过滤
+        <% ' 身份过滤：勾选后视图仅保留 .rev-editor（编辑）条目，客户端过滤
            ' 与翻页器联动；全部被滤掉时显示空态（JS 控制 revEmpty 显隐） %>
         <div class="rev-filter">
           <label class="checkbox is-size-7">
             <input type="checkbox" id="revOnlyEditor">
-            仅看编辑审稿
+            仅看编辑
           </label>
         </div>
         <% ' 翻页条：整篇修订的 diff 往往很长，平铺+内滚翻找低效——改为逐条翻看。
@@ -579,7 +580,7 @@ Set conn = Nothing
         <section class="modal-card-body">
           <div class="rev-list">
             <%=revListHtml%>
-            <p class="rev-empty" id="revEmpty" hidden>暂无编辑审稿记录</p>
+            <p class="rev-empty" id="revEmpty" hidden>暂无编辑记录</p>
           </div>
         </section>
       </div>
