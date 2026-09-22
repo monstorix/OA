@@ -42,9 +42,16 @@ End If
 If id <> 0 Then
     strSql = "DELETE FROM doc WHERE id=" & id
     conn.Execute strSql
-    ' 同步清理标签关联（doc_tags 对 doc 外键为 ON DELETE CASCADE，此处显式清理双保险；
-    ' 旧文档日志表 docjl 已从数据库移除，不再清理）
+    ' 同步清理子表遗留（子表数据与新稿严格隔离——doc.id 删除后断层会被
+    ' NextFreeId 自愈复用，遗留行会被继承 ID 的新稿看到）：
+    '   doc_tags / doc_reporters 对 doc 外键为 ON DELETE CASCADE，显式清理双保险；
+    '   doc_revisions / doc_edit_locks 无外键约束，必须显式删——否则新稿会看到
+    '   旧稿的修改记录、或心跳窗口内误显示「正在编辑」横幅。
+    '   （docjl 旧文档日志表已从数据库移除，不再清理）
     conn.Execute "DELETE FROM doc_tags WHERE doc_id=" & id
+    conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & id
+    conn.Execute "DELETE FROM doc_revisions WHERE doc_id=" & id
+    conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & id
 End If
 
 conn.Close

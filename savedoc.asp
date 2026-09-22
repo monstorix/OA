@@ -350,6 +350,17 @@ Else
     ' MySQL 会自动把游标抬到 MAX(id)+1），行为与历史数据一致
     nextId = NextFreeId(conn, "doc", "", "")
 
+    ' ID 自愈防污：复用的断层 ID 若有旧稿遗留的修订记录/编辑锁/绑定行
+    ' （doc_revisions、doc_edit_locks 无外键，deldoc 级联清理上线前的历史
+    ' 遗留尤其如此），新稿将看到旧稿修改记录或继承旧绑定——新建稿此刻
+    ' 不可能有属于自己的子表数据，直接清遗留（失败不阻断保存）
+    conn.Execute "DELETE FROM doc_revisions WHERE doc_id=" & SqlInt(nextId)
+    If Err.Number <> 0 Then Err.Clear
+    conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(nextId)
+    If Err.Number <> 0 Then Err.Clear
+    conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(nextId)
+    If Err.Number <> 0 Then Err.Clear
+
     ' 新建：播出时间留空时写入 NULL
     If docGjdata = "" Then
         gjdataVal = "NULL"
