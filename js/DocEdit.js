@@ -839,6 +839,47 @@ body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-heig
   pdoc.close();
 };
 
+// —— 单篇稿件下载（doc）：以当前编辑器内容生成 Word 兼容 HTML 文件，
+// 含全部内联格式与旧稿遗留样式，不含打印标头；新建未保存草稿同样可下载 ——
+const safeFileName = (s) => (String(s || '')
+  .replace(/[\\/:*?"<>|\r\n\t]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim()
+  .slice(0, 80)) || '未命名稿件';
+
+const downDoc = () => {
+  if (!editor) {
+    uiToast('编辑器尚未加载完成，请稍候再下载', 'is-danger');
+    return;
+  }
+  const title = document.getElementById('DocTitle').value.trim() || '未命名稿件';
+  // legacyStyleBlock() 中的 <style data-legacy="1"> 块提取到文档 head
+  // （scopeLegacyCss 限定选择器作用于 body），Word 打开即可还原旧稿排版
+  let css = '';
+  const body = (legacyStyleBlock() + editor.getHtml()).replace(
+    /<style data-legacy="1">([\s\S]*?)<\/style>/gi,
+    (m, c) => { css += c; return ''; });
+  const docHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head>'
+    + '<meta charset="utf-8"><title>' + escHtml(title) + '</title>'
+    + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+    + '<style>@page{size:A4;margin:2.54cm;} body{font-family:SimSun,"Microsoft YaHei",serif;font-size:14pt;line-height:1.8;color:#000;}'
+    + 'p{margin:0 0 6px;} img{max-width:100%;} table{border-collapse:collapse;} td,th{border:1px solid #000;padding:4px 8px;}</style>'
+    + (css ? '<style>' + scopeLegacyCss(css, 'body') + '</style>' : '')
+    + '</head><body>' + body + '</body></html>';
+  // BOM 前缀帮助 Word 可靠识别 UTF-8
+  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeFileName(title) + '.doc';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  uiToast('已生成 doc 文件，请在浏览器下载栏查看', 'is-success');
+};
+window.downDoc = downDoc;
+
 // 返回稿件列表（弹窗模式先关闭本窗口；其余直接回列表）
 const returnToList = () => {
   if (window.opener && !window.opener.closed) {

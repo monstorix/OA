@@ -143,8 +143,26 @@ End If
       <%If totalRecords > 0 Then%>
       <div class="level-right">
         <div class="level-item">
-              <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
-            </div>
+          <% ' 常态：批量下载（上传左侧）+ 上传稿件；批量模式（js/batchdl.js）下整组隐藏 %>
+          <div class="buttons mb-0" id="bdNormal">
+            <button type="button" class="button" id="bdEnter" title="多选稿件后打包下载为 zip（内含每篇 doc 文件）">
+              <span class="icon is-small"><i data-lucide="folder-down"></i></span><span>批量下载</span>
+            </button>
+            <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
+          </div>
+          <% ' 批量模式工具条：确认/取消 + ID 段加入（默认隐藏，body.bd-mode 时显示） %>
+          <div class="buttons mb-0 is-hidden" id="bdBar">
+            <span class="tag is-info is-light" id="bdCount">已选 0 篇</span>
+            <input class="input is-small bd-id-input" id="bdFrom" type="number" min="1" placeholder="起始ID" aria-label="起始记录号">
+            <span class="has-text-grey is-size-7">–</span>
+            <input class="input is-small bd-id-input" id="bdTo" type="number" min="1" placeholder="截止ID" aria-label="截止记录号">
+            <button type="button" class="button is-small" id="bdRange" title="将记录号区间内的稿件加入选择（含未在当前页显示的记录）">加入ID段</button>
+            <button type="button" class="button is-small is-link" id="bdGo">
+              <span class="icon is-small"><i data-lucide="download"></i></span><span>确认下载</span>
+            </button>
+            <button type="button" class="button is-small" id="bdCancel">取消</button>
+          </div>
+        </div>
       </div>
       <%End If%>
     </div>
@@ -154,6 +172,8 @@ End If
     <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
     <thead>
     <tr>
+      <% ' 批量下载选择列：默认隐藏，批量模式（body.bd-mode）下由 CSS 显示 %>
+      <th class="bd-cell"></th>
       <th>记录号</th>
       <th>稿件标题</th>
       <th>类型</th>
@@ -193,6 +213,7 @@ End If
         If docType <> 0 And docType <> 1 Then docType = 0
     %>
     <tr>
+      <td class="bd-cell" data-label="选择"><input type="checkbox" class="bd-cb" value="<%=rowId%>" aria-label="选择稿件 <%=Server.HTMLEncode(CutText(docTitle, 20))%>"></td>
       <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
       <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
       <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
@@ -291,6 +312,7 @@ End Select
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script src="js/gjgl.js"></script>
 <%End If%>
+<script src="js/batchdl.js?v=20260923"></script>
 </body>
 </html>
 <%

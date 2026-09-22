@@ -606,3 +606,19 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
   .field.has-addons .input.is-medium { height: 2.25rem; font-size: 1rem; }
   .field.has-addons .button.is-medium { height: 2.25rem; padding-left: .7em; padding-right: .7em; }
 }
+
+/* 25. 稿件库批量下载模式（js/batchdl.js）：选择列默认隐藏（含移动端卡片式
+      列表——其 td{display:flex} 特异性更高，须同特异性覆盖），
+      body.bd-mode 激活后显示；移动端卡片态转为 flex 行 */
+.table th.bd-cell,
+.table.is-card-list td.bd-cell { display: none; }
+body.bd-mode .table th.bd-cell { display: table-cell; }
+body.bd-mode .table.is-card-list td.bd-cell { display: table-cell; }
+.bd-id-input { width: 6em; }
+/* 批量工具条等高修正：小号控件组（≈32px）低于常态标准按钮（40px），
+   切换模式时标头行会上下跳动——以标准按钮高度预留 min-height 并垂直
+   居中，两种模式下行高一致 */
+#bdNormal, #bdBar { align-items: center; min-height: 2.5rem; }
+@media screen and (max-width: 768px) {
+  body.bd-mode .table.is-card-list td.bd-cell { display: flex; align-items: baseline; }
+}

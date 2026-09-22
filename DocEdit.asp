@@ -406,6 +406,11 @@ End If
             <button class="button is-fullwidth" type="button" onclick="printDoc();">
               <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印稿件</span>
             </button>
+            <% ' 单篇下载：前端以当前编辑器内容（含格式与旧稿遗留样式）生成 Word 兼容 doc，
+               ' 不含打印标头；新建未保存的草稿同样可下载（downDoc 在 DocEdit.js） %>
+            <button class="button is-fullwidth mt-2" type="button" onclick="downDoc();">
+              <span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载稿件（doc）</span>
+            </button>
           </div>
           <div class="box mb-3">
             <h2 class="title is-6 mb-2">作者信息</h2>
@@ -605,7 +610,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20260923"></script>
+<script src="js/DocEdit.js?v=20260924"></script>
 </body>
 </html>
  
