@@ -293,12 +293,17 @@ Else
     Do While Not rs.EOF
         rowId = CLng(rs("id"))
         stNum = rs("statusNum") & ""
-        If stNum = "" Then stNum = 0 Else stNum = CLng(stNum)
+        ' 【引擎规避 2.3.22】循环体内单行 If/Then/Else 改块状（编译器块栈缺陷）
+        If stNum = "" Then
+            stNum = 0
+        Else
+            stNum = CLng(stNum)
+        End If
 %>
         <tr>
           <td><%=rowId%></td>
           <td><%=Server.HTMLEncode(CutTextDb(rs("DocTitle") & "", 24))%></td>
-          <td><%If repMap.Exists(rowId) Then Response.Write repMap(rowId) Else Response.Write "<span class=""has-text-grey"">未绑定记者</span>"%></td>
+          <td><%If repMap.Exists(rowId) Then%><%=repMap(rowId)%><%Else%><span class="has-text-grey">未绑定记者</span><%End If%></td>
           <td><span class="tag is-info is-light">全平台</span></td>
           <td><%If stNum = 1 Then%><span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span><%ElseIf stNum = 2 Then%><span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span><%Else%><span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span><%End If%></td>
 <%        If isEditor Then%>

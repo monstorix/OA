@@ -139,11 +139,20 @@ If id <> 0 Then
     End If
     If docType <> 0 And docType <> 1 Then docType = 0
     docStatus   = rs("statusNum") & ""
-    If docStatus = "" Then docStatus = 0 Else docStatus = CLng(docStatus)
+    ' 【引擎规避 2.3.22】块 If 内的双分支单行 If/Then/Else 会损坏编译器块栈，改块状
+    If docStatus = "" Then
+        docStatus = 0
+    Else
+        docStatus = CLng(docStatus)
+    End If
     docModder   = rs("modder") & ""
     docModtime  = rs("modtime") & ""
     ' 乐观锁基线：本次编辑开始时的版本号（保存时与库内版本比对）
-    If IsNumeric(rs("ver") & "") Then baseVer = CLng(rs("ver") & "") Else baseVer = 0
+    If IsNumeric(rs("ver") & "") Then
+        baseVer = CLng(rs("ver") & "")
+    Else
+        baseVer = 0
+    End If
     rs.Close
     Set rs = Nothing
 

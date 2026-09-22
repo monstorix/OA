@@ -310,7 +310,12 @@ If colKw <> "" Then
         " LIKE '" & colPattern & "',1,0)+0 AS hitTitle FROM doc WHERE " & colMatch & _
         " ORDER BY id DESC LIMIT 30")
     Do While Not rsCount.EOF
-        If ValLng(rsCount("hitTitle") & "") = 1 Then sTmp2 = "标题" Else sTmp2 = "正文"
+        ' 【引擎规避 2.3.22】循环体内单行 If/Then/Else 改块状（编译器块栈缺陷）
+        If ValLng(rsCount("hitTitle") & "") = 1 Then
+            sTmp2 = "标题"
+        Else
+            sTmp2 = "正文"
+        End If
         sampleHtml = sampleHtml & "<tr><td>" & ValLng(rsCount("id") & "") & "</td><td>" & _
             Server.HTMLEncode(rsCount("DocTitle") & "") & "</td><td>" & sTmp2 & "</td></tr>"
         rsCount.MoveNext

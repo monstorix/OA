@@ -8,9 +8,14 @@
 ' Excel/WPS/LibreOffice 均可直接打开；文件头带 UTF-8 BOM 保证中文不乱码。
 ' 版式（v2 精简）：标题行含站点名称；每位记者一个分组头，下接该记者的
 ' 稿件明细行（序号/稿件标题/得分），分组尾小计（篇数·核加分数），末行总计。
-' 不再输出：统计口径介绍、记录号、提交时间、审稿状态。
-' 统计口径（固定，不在报表中展开）：仅计「全平台（电视）」稿件（type=0）；
-' 得分按「稿件 × 记者」绑定分别计入（doc_reporters.score）。
+' 统计口径：仅计「全平台（电视）」稿件（type=0）；得分按「稿件 × 记者」
+' 绑定分别计入（doc_reporters.score）。
+' 【引擎规避 2.3.22】本页曾触发两类引擎缺陷：①块 If 内的双分支单行
+' If/Then/Else 损坏编译器块栈（compile 期 Expected keyword If/End）；
+' ②VM 常量池规模敏感（bytecodeLen≈7.8K/constants≈311 附近运行期
+' index out of range，HTTP 层表现 hang 后空响应）。因此：判断一律用
+' 块状 If；查询用单行短 SQL；站点名经 docplain 的 SiteYamlValue 共用
+' 解析器获取（本页不再内联解析副本）；改版时保持此风格勿增体积。
 If Session("jb") = "" Then
     Response.Redirect "login.asp?exp=1"
     Response.End
@@ -33,32 +38,16 @@ End If
 ' doc_reporters 自适应（补建失败则分数恒空，仍可输出篇目报表）
 Dim scoreOk, scoreExpr
 scoreOk = ScoreReady()
-If scoreOk Then scoreExpr = "dr.score" Else scoreExpr = "NULL"
+scoreExpr = "NULL"
+If scoreOk Then scoreExpr = "dr.score"
 
 ' —— 明细（按记者分组排序：一稿多记在每个参与记者名下各计一行）——
-' 仅取报表实际使用的列（标题/得分），记录号与审稿状态不再输出
-' 【引擎规避】长链 & _ 续行拼接（8+ 操作数）会触发 AxonASP 编译形态缺陷：
-' 链首多个字符串字面量被折叠成单个 JSObject，SQL 头部整体丢失（表现为
-' MariaDB 1064 "near 'False2026-09'"）。必须逐段短拼接，勿合并回单链。
-Dim rsDet, strSqlDet
-strSqlDet = "SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score"
-strSqlDet = strSqlDet & " FROM doc_reporters dr"
-strSqlDet = strSqlDet & " INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0"
-strSqlDet = strSqlDet & " LEFT JOIN oauser u ON u.id = dr.user_id"
-strSqlDet = strSqlDet & " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "'"
-strSqlDet = strSqlDet & " ORDER BY rname ASC, d.id DESC"
-Set rsDet = conn.Execute(strSqlDet)
+Dim rsDet
+Set rsDet = conn.Execute("SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' ORDER BY rname ASC, d.id DESC")
 
 ' —— 汇总（每记者篇数与核加分数，供分组头与总计）——
-' 同上：逐段短拼接（引擎长链编译规避）
-Dim rsSum, strSqlSum
-strSqlSum = "SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total"
-strSqlSum = strSqlSum & " FROM doc_reporters dr"
-strSqlSum = strSqlSum & " INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0"
-strSqlSum = strSqlSum & " LEFT JOIN oauser u ON u.id = dr.user_id"
-strSqlSum = strSqlSum & " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "'"
-strSqlSum = strSqlSum & " GROUP BY u.用户名 ORDER BY rname ASC"
-Set rsSum = conn.Execute(strSqlSum)
+Dim rsSum
+Set rsSum = conn.Execute("SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' GROUP BY u.用户名 ORDER BY rname ASC")
 
 ' 汇总读入数组（先于明细遍历，供分组头取用）
 Dim sumNames, sumCnts, sumTotals, sumN
@@ -77,38 +66,10 @@ Loop
 rsSum.Close
 Set rsSum = Nothing
 
-' 站点名称（报表标题用）：从 conn 的 SiteYamlRaw 缓存内联解析 site.name，
-' 解析口径与 conn/siteinfo 一致；不新增 include（AxonASP 页面级缓存怪癖）
-Dim rptSiteName, yRows, yRow, yI, yT, yPos, yIndent, yK, yV, ySec
-rptSiteName = "融媒体稿件系统"
-ySec = ""
-yRows = Split(Replace(SiteYamlRaw(), vbCr, ""), vbLf)
-For yI = 0 To UBound(yRows)
-    yRow = yRows(yI)
-    If Left(yRow, 2) = "' " Then
-        yRow = Mid(yRow, 3)
-    ElseIf yRow = "'" Then
-        yRow = ""
-    End If
-    yRow = RTrim(yRow)
-    If Trim(yRow) <> "" And Left(Trim(yRow), 1) <> "#" Then
-        yIndent = (Left(yRow, 1) = " ")
-        yT = Trim(yRow)
-        yPos = InStr(yT, ":")
-        If yPos > 0 Then
-            yK = Trim(Left(yT, yPos - 1))
-            yV = Trim(Mid(yT, yPos + 1))
-            If Len(yV) >= 2 And Left(yV, 1) = """" And Right(yV, 1) = """" Then
-                yV = Mid(yV, 2, Len(yV) - 2)
-            End If
-            If yV = "" And Not yIndent Then
-                ySec = yK
-            ElseIf yIndent And ySec = "site" And yK = "name" Then
-                If Trim(yV) <> "" Then rptSiteName = yV
-            End If
-        End If
-    End If
-Next
+' 站点名称（报表标题用）：经 docplain 的 SiteYamlValue 通用取值器读取
+' site.name（内部走 conn 的 SiteYamlRaw Application 缓存）
+Dim rptSiteName
+rptSiteName = SiteYamlValue("site.name", "融媒体稿件系统")
 
 Function Esc(ByVal s)
     Esc = Server.HTMLEncode(s & "")
@@ -124,7 +85,6 @@ Response.BinaryWrite ChrB(239) & ChrB(187) & ChrB(191)
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
 <head><meta charset="utf-8">
 <style>
-  /* 版式 v2：字号提升（正文 14px / 标题 18px），加大内边距，阅读更舒适 */
   table { border-collapse: collapse; width: 100%; }
   th, td { border: 1px solid #8ea9cf; padding: 7px 10px; font-size: 14px; }
   th { background: #DCE6F1; font-weight: bold; text-align: center; }
@@ -152,7 +112,7 @@ totScore = 0
 grpIdx = 0
 Do While Not rsDet.EOF
     If curName <> (rsDet("rname") & "") Then
-        ' 换记者：输出上一记者小计行（姓名·篇数·核加分数）；输出新记者分组头
+        ' 换记者：输出上一记者小计行；输出新记者分组头
         If curName <> "" Then
 %>
   <tr class="sub">

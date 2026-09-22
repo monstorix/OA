@@ -58,14 +58,25 @@ Sub EnsureDocColumns()
     If Not hasPlain Then
         conn.Execute "ALTER TABLE doc ADD COLUMN DocPlain mediumtext" & _
                      " GENERATED ALWAYS AS (regexp_replace(regexp_replace(coalesce(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')) STORED"
-        If Err.Number = 0 Then hasPlain = True Else Err.Clear
+        ' 【引擎规避 2.3.22】块 If 内的双分支单行 If/Then/Else 会损坏编译器块栈
+        ' （表现为漂移的 "Expected keyword If/End" 编译错误），必须改写为块状 If
+        If Err.Number = 0 Then
+            hasPlain = True
+        Else
+            Err.Clear
+        End If
     End If
 
     ' 标题剥离列：与搜索页 StripSpace 口径一致（仅剥空白，不剥 HTML——标题不含标签）
     If Not hasTitlePlain Then
         conn.Execute "ALTER TABLE doc ADD COLUMN DocTitlePlain mediumtext" & _
                      " GENERATED ALWAYS AS (regexp_replace(coalesce(DocTitle,''),'[[:space:]　]+','')) STORED"
-        If Err.Number = 0 Then hasTitlePlain = True Else Err.Clear
+        ' 同上：块 If 内单行 If/Then/Else 改块状（引擎规避 2.3.22）
+        If Err.Number = 0 Then
+            hasTitlePlain = True
+        Else
+            Err.Clear
+        End If
     End If
 
     If Not hasRep Then
@@ -160,7 +171,11 @@ Sub EnsureDocColumns()
         If Not hasVer Then
             ' 乐观锁版本列：既有行按 DEFAULT 1 起版
             conn.Execute "ALTER TABLE doc ADD COLUMN ver int NOT NULL DEFAULT 1"
-            If Err.Number = 0 Then hasVer = True Else Err.Clear
+            If Err.Number = 0 Then
+                hasVer = True
+            Else
+                Err.Clear
+            End If
         End If
         If Not hasRev Then
             ' 版本快照：每次保存记录 diff 片段与新正文整份（供冲突对照与修改记录展示）
@@ -176,7 +191,11 @@ Sub EnsureDocColumns()
                          "PRIMARY KEY (id)," & _
                          "KEY FK_rev_doc (doc_id)" & _
                          ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            If Err.Number = 0 Then hasRev = True Else Err.Clear
+            If Err.Number = 0 Then
+                hasRev = True
+            Else
+                Err.Clear
+            End If
         End If
         If Not hasLock Then
             ' 编辑软锁：提示性登记（谁正在编辑），心跳超时自动失效；无外键——
@@ -189,7 +208,11 @@ Sub EnsureDocColumns()
                          "PRIMARY KEY (doc_id, user_id)," & _
                          "KEY idx_lock_doc (doc_id)" & _
                          ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            If Err.Number = 0 Then hasLock = True Else Err.Clear
+            If Err.Number = 0 Then
+                hasLock = True
+            Else
+                Err.Clear
+            End If
         End If
         Session("CollabReady") = (hasVer And hasRev And hasLock)
     End If
@@ -309,14 +332,14 @@ Function RevDiffHasTextChange(ByVal diffText)
     Next
 End Function
 
-' 稿件总分（站点设置）：读取 config/site.yaml.asp 的 site.score_total，
-' 缺失/非法时回退默认 8 分；合法范围 1~100。每条稿件由编辑在该总分内
-' 向主记与合作记者分配（合计须等于总分），超过三名记者的综合报道不计分。
-' 解析口径与 conn/siteinfo 的 YAML 子集解析一致；文本取自 conn.asp 的
-' SiteYamlRaw()（Application 缓存 + mtime 版本戳，规避并发读盘失败）
-Function ScoreTotal()
-    Dim raw, rows, row, i, indent, t, pos, k, v, sec, n
-    ScoreTotal = 8
+' 站点 YAML 取值（通用）：按 section.key 读取 config/site.yaml.asp 的文本值，
+' 缺失时回退 fallback。解析口径与 conn/siteinfo 的 YAML 子集解析一致；文本
+' 取自 conn.asp 的 SiteYamlRaw()（Application 缓存 + mtime 版本戳，规避并发
+' 读盘失败）。（2.3.22 起供各页共用，替代各页内联解析副本——VM 常量池
+' 规模敏感，集中一份解析器可压低包含页的编译体积）
+Function SiteYamlValue(ByVal wantKey, ByVal fallback)
+    Dim raw, rows, row, i, indent, t, pos, k, v, sec
+    SiteYamlValue = fallback
     raw = SiteYamlRaw()
     If raw = "" Then Exit Function
     sec = ""
@@ -341,14 +364,25 @@ Function ScoreTotal()
                 End If
                 If v = "" And Not indent Then
                     sec = k
-                ElseIf indent And sec = "site" And k = "score_total" Then
-                    If IsNumeric(v) Then
-                        n = CLng(v)
-                        If n >= 1 And n <= 100 Then ScoreTotal = n
-                    End If
+                ElseIf indent And sec & "." & k = wantKey Then
+                    SiteYamlValue = v
+                    Exit Function
                 End If
             End If
         End If
     Next
+End Function
+
+' 稿件总分（站点设置）：读取 config/site.yaml.asp 的 site.score_total，
+' 缺失/非法时回退默认 8 分；合法范围 1~100。每条稿件由编辑在该总分内
+' 向主记与合作记者分配（合计须等于总分），超过三名记者的综合报道不计分。
+Function ScoreTotal()
+    Dim n
+    ScoreTotal = 8
+    n = SiteYamlValue("site.score_total", "")
+    If IsNumeric(n) Then
+        n = CLng(n)
+        If n >= 1 And n <= 100 Then ScoreTotal = n
+    End If
 End Function
 %>

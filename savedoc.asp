@@ -198,7 +198,12 @@ If id <> 0 Then
         Set rsVerC = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
         If Not rsVerC.EOF Then
             ' ver 列 NOT NULL：直接判空转数（切勿 &"0" 兜底——会把 "1" 拼成 "10"）
-            If IsNumeric(rsVerC("ver") & "") Then curVerW = CLng(rsVerC("ver") & "") Else curVerW = 0
+            ' 【引擎规避 2.3.22】块内单行 If/Then/Else 改块状（编译器块栈缺陷）
+            If IsNumeric(rsVerC("ver") & "") Then
+                curVerW = CLng(rsVerC("ver") & "")
+            Else
+                curVerW = 0
+            End If
             curTitleW = rsVerC("DocTitle") & ""
             curContentW = rsVerC("DocContent") & ""
         End If
