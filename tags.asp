@@ -209,7 +209,10 @@ Select Case act
                 On Error GoTo 0
                 conn.Close
                 Set conn = Nothing
-                Response.Redirect "tags.asp?kw=" & Server.URLEncode(actName)
+                ' 回全量列表（不带 kw 过滤）：原先回传 kw=新名 会把列表过滤成
+                ' 仅剩新标签一条，看起来像"全站只有这一个标签"（与旧专栏挂接
+                ' 流程原地渲染、列表不过滤的行为不一致）；改以 added 参数携带回执
+                Response.Redirect "tags.asp?added=" & Server.URLEncode(actName)
                 Response.End
             End If
         End If
@@ -234,7 +237,9 @@ Select Case act
                 On Error GoTo 0
                 conn.Close
                 Set conn = Nothing
-                Response.Redirect "tags.asp?kw=" & Server.URLEncode(actName)
+                ' 保留用户既有检索关键字（原先回传 kw=新名 会劫持检索框：
+                ' 未搜索时列表被过滤成仅剩本条，改名后原关键字下反而找不到该行）
+                Response.Redirect "tags.asp?kw=" & Server.URLEncode(kw)
                 Response.End
             End If
         End If
@@ -499,6 +504,14 @@ If pageNo > totalPages Then pageNo = totalPages
 
     <%If msg <> "" Then%>
     <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(msg)%></div>
+    <%End If%>
+
+    <% ' 新增成功回执（act=add 重定向回全量列表时以 added 参数携带；块状 If，
+       ' 勿改单行 Then/Else——引擎 2.3.22 单行双分支块栈缺陷） %>
+    <%If Trim(Request.QueryString("added") & "") <> "" Then%>
+    <div class="notification is-success is-light py-2">
+      标签「<%=Server.HTMLEncode(Left(Trim(Request.QueryString("added") & ""), 50))%>」已创建。
+    </div>
     <%End If%>
 
     <% ' 新媒稿件非侵入式提醒（非模态，不阻断页面操作）：未标记数超阈值即展示 %>
