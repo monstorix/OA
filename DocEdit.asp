@@ -311,18 +311,28 @@ If CollabReady() Then
         rsLkE.Close
         Set rsLkE = Nothing
 
-        ' 修改记录（最近 8 条：编辑者 + 时间 + 痕迹摘要）；仅统计含真实文本增删的记录
-        Dim rsRev, revTimeV, revNameV, revDiffV, revCount
+        ' 修改记录（最近 8 条：编辑者 + 身份 + 时间 + 痕迹摘要）；仅统计含真实文本增删的记录。
+        ' 【引擎规避 2.3.22】DATETIME 列经 FmtDate 系助手格式化；联 oauser 取身份区分编辑审稿/记者修改
+        Dim rsRev, revTimeV, revNameV, revDiffV, revCount, revRoleV, revClsV, revTagV
         revCount = 0
-        Set rsRev = conn.Execute("SELECT editor_name, edit_time, diff_html FROM doc_revisions WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 8")
+        Set rsRev = conn.Execute("SELECT r.editor_name, r.edit_time, r.diff_html, IFNULL(u.用户类别, '记者') AS urole FROM doc_revisions r LEFT JOIN oauser u ON u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
         Do While Not rsRev.EOF
             revNameV = rsRev("editor_name") & ""
-            revTimeV = rsRev("edit_time") & ""
-            If IsDate(revTimeV) Then revTimeV = Year(revTimeV) & "-" & Right("0" & Month(revTimeV), 2) & "-" & Right("0" & Day(revTimeV), 2) & " " & Right("0" & Hour(revTimeV), 2) & ":" & Right("0" & Minute(revTimeV), 2)
+            revTimeV = FmtDateTime(rsRev("edit_time"))
+            revRoleV = rsRev("urole") & ""
+            revClsV = "rev-rep"
+            revTagV = "<span class=""tag is-small"">记者修改</span>"
+            ' 编辑侧身份判定与 loginsave 的 jb 映射同口径：用户类别非「记者」
+            ' 者（编辑/管理员/总监/副总/制片人/责任编辑）登录后均为编辑侧，
+            ' 徽章统一标「编辑审稿」；悬空 editor_id（IFNULL 兜底）按记者展示
+            If InStr("|编辑|管理员|总监|副总|制片人|责任编辑|", "|" & revRoleV & "|") > 0 Then
+                revClsV = "rev-editor"
+                revTagV = "<span class=""tag is-small is-link"">编辑审稿</span>"
+            End If
             revDiffV = RenderRevDiff(rsRev("diff_html") & "")
             If revDiffV <> "" Then
                 revCount = revCount + 1
-                revListHtml = revListHtml & "<div class=""rev-item""><p class=""rev-meta""><b>" & Server.HTMLEncode(revNameV) & "</b> 修改于 " & Server.HTMLEncode(revTimeV) & "</p><div class=""rev-diff"">" & revDiffV & "</div></div>"
+                revListHtml = revListHtml & "<div class=""rev-item " & revClsV & """><p class=""rev-meta""><b>" & Server.HTMLEncode(revNameV) & "</b> " & revTagV & " 修改于 " & Server.HTMLEncode(revTimeV) & "</p><div class=""rev-diff"">" & revDiffV & "</div></div>"
             End If
             rsRev.MoveNext
         Loop
@@ -337,7 +347,7 @@ End If
 <% pageTitle = "编辑稿件" %>
 <!--#include file="pagehead.asp"-->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css" onerror="this.onerror=null;this.href='vendor/wangeditor/style.css';">
-<link rel="stylesheet" href="css/revdiff.css?v=20261001">
+<link rel="stylesheet" href="css/revdiff.css?v=20260922">
 </head>
 <body class="has-navbar-fixed-top" data-doc-id="<%=id%>" data-collab="<%If collabOn Then%>1<%Else%>0<%End If%>" data-keepalive="off">
 <!--#include file="nav.asp"-->
@@ -547,6 +557,14 @@ Set conn = Nothing
           <p class="modal-card-title">修改记录（<%=revCount%>）</p>
           <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
         </header>
+        <% ' 身份过滤：勾选后视图仅保留 .rev-editor（编辑审稿）条目，客户端过滤
+           ' 与翻页器联动；全部被滤掉时显示空态（JS 控制 revEmpty 显隐） %>
+        <div class="rev-filter">
+          <label class="checkbox is-size-7">
+            <input type="checkbox" id="revOnlyEditor">
+            仅看编辑审稿
+          </label>
+        </div>
         <% ' 翻页条：整篇修订的 diff 往往很长，平铺+内滚翻找低效——改为逐条翻看。
            ' 仅 1 条时由 JS 保持 hidden；←/→ 方向键同样可翻页 %>
         <div class="rev-pager" id="revPager" hidden>
@@ -561,6 +579,7 @@ Set conn = Nothing
         <section class="modal-card-body">
           <div class="rev-list">
             <%=revListHtml%>
+            <p class="rev-empty" id="revEmpty" hidden>暂无编辑审稿记录</p>
           </div>
         </section>
       </div>

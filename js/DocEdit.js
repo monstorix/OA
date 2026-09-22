@@ -591,7 +591,9 @@ if (collabOnC && docIdC > 0) {
 
 /* 修改记录浮窗（Bulma modal）+ 翻页浏览：整篇各处都有改动时单条 diff 就很长，
    平铺列表上下翻找低效——改为逐条翻看（‹ › 按钮与 ←/→ 方向键），每次只显示一条；
-   仅 1 条修订时翻页条保持 hidden，行为与旧版一致 */
+   仅 1 条修订时翻页条保持 hidden，行为与旧版一致。
+   身份过滤：勾选「仅看编辑审稿」后视图数组只保留 .rev-editor 条目，
+   翻页/方向键均按视图数组计算；全被滤掉时显示空态 */
 (function () {
   const revModal = document.getElementById('revModal');
   if (!revModal) { return; }
@@ -600,30 +602,41 @@ if (collabOnC && docIdC > 0) {
   const revPos = document.getElementById('revPos');
   const revPrev = document.getElementById('revPrev');
   const revNext = document.getElementById('revNext');
+  const revOnly = document.getElementById('revOnlyEditor');
+  const revEmpty = document.getElementById('revEmpty');
+  let revView = revItems.slice();
   let revIdx = 0;
   const revShow = function (i) {
-    if (!revItems.length) { return; }
-    revIdx = Math.max(0, Math.min(revItems.length - 1, i));
-    for (let k = 0; k < revItems.length; k++) { revItems[k].hidden = (k !== revIdx); }
-    if (revPos) { revPos.textContent = '第 ' + (revIdx + 1) + ' / ' + revItems.length + ' 条'; }
+    if (!revView.length) { return; }
+    revIdx = Math.max(0, Math.min(revView.length - 1, i));
+    for (let k = 0; k < revItems.length; k++) { revItems[k].hidden = (revItems[k] !== revView[revIdx]); }
+    if (revPos) { revPos.textContent = '第 ' + (revIdx + 1) + ' / ' + revView.length + ' 条'; }
     if (revPrev) { revPrev.disabled = (revIdx === 0); }
-    if (revNext) { revNext.disabled = (revIdx === revItems.length - 1); }
+    if (revNext) { revNext.disabled = (revIdx === revView.length - 1); }
   };
-  if (revItems.length > 1 && revPager) {
-    revPager.hidden = false;
-    revShow(0);
-    revPrev.addEventListener('click', function () { revShow(revIdx - 1); });
-    revNext.addEventListener('click', function () { revShow(revIdx + 1); });
-  }
+  /* 重算视图数组并复位到第一条：勾选/取消过滤、每次打开弹窗时调用 */
+  const revApply = function () {
+    revView = (revOnly && revOnly.checked)
+      ? revItems.filter(function (it) { return it.classList.contains('rev-editor'); })
+      : revItems.slice();
+    for (let k = 0; k < revItems.length; k++) { revItems[k].hidden = true; }
+    if (revEmpty) { revEmpty.hidden = !(revOnly && revOnly.checked && !revView.length); }
+    if (revPager) { revPager.hidden = !(revView.length > 1); }
+    if (revView.length) { revShow(0); }
+  };
+  revApply();
+  if (revPrev) { revPrev.addEventListener('click', function () { revShow(revIdx - 1); }); }
+  if (revNext) { revNext.addEventListener('click', function () { revShow(revIdx + 1); }); }
+  if (revOnly) { revOnly.addEventListener('change', revApply); }
   window.toggleRevPanel = function () {
     revModal.classList.toggle('is-active');
-    if (revItems.length > 1 && revModal.classList.contains('is-active')) { revShow(0); }
+    if (revModal.classList.contains('is-active')) { revApply(); }
   };
   document.addEventListener('keydown', function (e) {
     if (revModal.classList.contains('is-active')) {
       if (e.key === 'Escape') { revModal.classList.remove('is-active'); }
-      else if (revItems.length > 1 && e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
-      else if (revItems.length > 1 && e.key === 'ArrowRight') { e.preventDefault(); revShow(revIdx + 1); }
+      else if (revView.length > 1 && e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
+      else if (revView.length > 1 && e.key === 'ArrowRight') { e.preventDefault(); revShow(revIdx + 1); }
     }
     if (e.key !== 'Escape') { return; }
     const side = document.getElementById('docSideCol');

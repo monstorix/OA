@@ -43,6 +43,26 @@
 .rev-list .rev-meta b {
   color: #1d5caf;
 }
+/* 身份徽章（编辑审稿 is-link / 记者修改默认灰）：与姓名基线对齐微调 */
+.rev-list .rev-meta .tag {
+  vertical-align: middle;
+  margin: 0 2px;
+}
+/* 身份过滤行（仅看编辑审稿）：固定于标头之下、翻页条之上，不随正文滚动 */
+.rev-filter {
+  padding: 8px 16px 6px;
+  border-bottom: 1px solid #e8eef7;
+}
+.rev-filter .checkbox {
+  color: #7a8aa5;
+}
+/* 过滤后无编辑审稿记录的空态提示 */
+.rev-empty {
+  text-align: center;
+  color: #7a8aa5;
+  padding: 24px 0;
+  font-size: 0.875rem;
+}
 /* 预览页最近修改折叠盒（sandbox iframe 内） */
 .rev-box {
   margin: 0 0 14px 0;
