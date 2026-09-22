@@ -114,7 +114,10 @@ If id <> 0 Then
     ' 仅查询元数据列，正文（DocContent）单独查询（见下）
     ' status+0 / type+0 显式转整数返回，规避驱动对原始列的布尔/位类型映射
     ' ver 为乐观锁版本号（协作层），随查询一并读出作为本次编辑基线
-    strSql = "SELECT DocTitle, Reporter, gjdata, Docdata, type+0 AS typeNum, status+0 AS statusNum, modder, modtime, ver FROM doc WHERE id=" & id
+    ' 【时区适配】DATETIME 列 SQL 端 DATE_FORMAT 字符串化：引擎配置非 UTC 时区时
+    ' ADODB 把 DATETIME 字面量按 UTC 解释、读出转本地（+8h 且跨日）；字符串直达
+    ' 零偏移，VB 端 FmtDate 系对 ISO 字符串解析正确
+    strSql = "SELECT DocTitle, Reporter, DATE_FORMAT(gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, DATE_FORMAT(Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, type+0 AS typeNum, status+0 AS statusNum, modder, DATE_FORMAT(modtime, '%Y-%m-%d %H:%i:%s') AS modtime, ver FROM doc WHERE id=" & id
     Set rs = Server.CreateObject("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
     If rs.EOF Then
@@ -320,7 +323,7 @@ If CollabReady() Then
         ' （徽章只标身份不标动作——部分编辑也以本人身份提交稿件）
         Dim rsRev, revTimeV, revNameV, revDiffV, revCount, revRoleV, revClsV, revTagV
         revCount = 0
-        Set rsRev = conn.Execute("SELECT r.editor_name, r.edit_time, r.diff_html, COALESCE(uid_u.用户类别, (SELECT u2.用户类别 FROM oauser u2 WHERE u2.用户名 = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
+        Set rsRev = conn.Execute("SELECT r.editor_name, DATE_FORMAT(r.edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, r.diff_html, COALESCE(uid_u.用户类别, (SELECT u2.用户类别 FROM oauser u2 WHERE u2.用户名 = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
         Do While Not rsRev.EOF
             revNameV = rsRev("editor_name") & ""
             revTimeV = FmtDateTime(rsRev("edit_time"))

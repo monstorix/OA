@@ -63,7 +63,10 @@ Set rsNew = Nothing
 ' 白白拖慢查询与渲染；编辑/预览均按 id 另页取数，列表侧无需正文。
 ' status+0 / type+0 显式转为整数返回：驱动可能把原始列按
 ' 布尔/位类型映射（True/False 或字节数组），客户端直接 CLng 会 Type Mismatch
-strSql = "SELECT d.id, d.DocTitle, d.Docdata, d.gjdata, d.status+0 AS statusNum, d.type+0 AS typeNum"
+' 【时区适配】DATETIME 列 SQL 端 DATE_FORMAT 字符串化：引擎配置非 UTC 时区时
+' ADODB 会把 DATETIME 字面量按 UTC 解释、读出转为本地时间（+8h 偏移且跨日）；
+' 字符串直达不经变体转换，VB 端 FmtDate 系对 ISO 字符串解析正确且无偏移
+strSql = "SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, DATE_FORMAT(d.gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, d.status+0 AS statusNum, d.type+0 AS typeNum"
 strSql = strSql & ", u.用户名 AS reporterName"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
 strSql = strSql & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage

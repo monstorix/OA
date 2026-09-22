@@ -32,7 +32,9 @@ If id <> 0 Then
     Set rs = Nothing
     If CollabReady() Then
         Dim dHtmlV
-        Set rs = conn.Execute("SELECT editor_name, edit_time, diff_html FROM doc_revisions" & _
+        ' 【时区适配】edit_time DATE_FORMAT 字符串化（引擎非 UTC 时区下 ADODB 读
+        ' DATETIME 按 UTC 解释转本地 +8h；ISO 字符串直达零偏移，下方 IsDate 解析正确）
+        Set rs = conn.Execute("SELECT editor_name, DATE_FORMAT(edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, diff_html FROM doc_revisions" & _
                               " WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 1")
         If Not rs.EOF Then
             revName = rs("editor_name") & ""

@@ -271,7 +271,9 @@ If iPageNum > totalPages Then iPageNum = totalPages
 ' d.* 会把每行的正文双份整段传回 ASP，一页 20 行白白拖慢查询与渲染；
 ' 编辑/预览均按 id 另页取数，列表侧无需正文。
 ' status+0 / type+0 显式转整数返回：驱动可能把原始列按布尔/位类型映射
-strSql = "SELECT d.id, d.DocTitle, d.Docdata, d.gjdata, d.Reporter, d.type+0 AS typeNum"
+' 【时区适配】DATETIME 列 DATE_FORMAT 字符串化（原理同 gjgl.asp——引擎非 UTC
+' 时区下 ADODB 读 DATETIME 会按 UTC 解释转本地 +8h；字符串直达零偏移）
+strSql = "SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, DATE_FORMAT(d.gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, d.Reporter, d.type+0 AS typeNum"
 strSql = strSql & ", u.用户名 AS reporterName"
 If ownExpr <> "" Then strSql = strSql & ", (d.Reporter = " & CLng(ownUidS) & ownExpr & ") AS ownFlag"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere

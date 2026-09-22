@@ -568,10 +568,13 @@ If act = "oldmig" Then
         oldHasMt = HasCol("doc_old", "modtime")
         oldHasStatus = HasCol("doc_old", "status")
         oldHasType = HasCol("doc_old", "type")
-        oldCols = "DocTitle, DocContent, DocData, Reporter"
-        If oldHasGj Then oldCols = oldCols & ", gjdata"
+        ' 【时区适配】日期列 DATE_FORMAT 字符串化：引擎非 UTC 时区时 ADODB 读
+        ' DATETIME 按 UTC 解释转本地（+8h），FmtDbDateTime 会把偏移值写库——
+        ' ISO 字符串直达零偏移，下方 FmtDbDateTime 对 ISO 字符串解析正确
+        oldCols = "DocTitle, DocContent, DATE_FORMAT(DocData, '%Y-%m-%d %H:%i:%s') AS DocData, Reporter"
+        If oldHasGj Then oldCols = oldCols & ", DATE_FORMAT(gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata"
         If oldHasMod Then oldCols = oldCols & ", modder"
-        If oldHasMt Then oldCols = oldCols & ", modtime"
+        If oldHasMt Then oldCols = oldCols & ", DATE_FORMAT(modtime, '%Y-%m-%d %H:%i:%s') AS modtime"
         If oldHasStatus Then oldCols = oldCols & ", status"
         If oldHasType Then oldCols = oldCols & ", type"
 
@@ -721,8 +724,8 @@ If stDocOld Then
         rOld.Close
         Set rOld = Nothing
         oldPendBad = oldPending - oldPendOk
-        ' 待迁移样例（最新 10 条）
-        Set rOld = conn.Execute("SELECT o.id, o.DocTitle, o.DocData," & _
+        ' 待迁移样例（最新 10 条；【时区适配】DocData 字符串化防读取 +8 偏移）
+        Set rOld = conn.Execute("SELECT o.id, o.DocTitle, DATE_FORMAT(o.DocData, '%Y-%m-%d %H:%i:%s') AS DocData," & _
                                 " CASE WHEN o.Reporter IS NULL THEN 'bad' WHEN o.Reporter = 0 THEN 'bad'" & _
                                 " WHEN EXISTS (SELECT 1 FROM oauser u WHERE u.id = o.Reporter) THEN 'ok' ELSE 'bad' END AS repk" & _
                                 " FROM doc_old o WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
@@ -792,7 +795,7 @@ If Err.Number = 0 Then
     uaRsU.Close
     Set uaRsU = Nothing
     If unassnCnt > 0 Then
-        Set uaRsU = conn.Execute("SELECT d.id, d.DocTitle, d.Docdata, m.old_reporter FROM doc d" & _
+        Set uaRsU = conn.Execute("SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, m.old_reporter FROM doc d" & _
                                  " LEFT JOIN doc_old_map m ON m.doc_id = d.id" & _
                                  " WHERE d.Reporter IS NULL OR d.Reporter = 0 ORDER BY d.id LIMIT 500")
         Do While Not uaRsU.EOF
