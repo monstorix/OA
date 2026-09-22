@@ -480,7 +480,7 @@ Set rsT = Nothing
     Do While (Not rs.EOF) And (iLoop <= iRowsPerPage)
         rowId       = rs("id")
         docTitle    = rs("DocTitle") & ""
-        docSubmit   = rs("Docdata") & ""
+        docSubmit   = FmtDateTime(rs("Docdata"))
         docPlay     = FormatPlayDate(rs("gjdata") & "")
         docReporter = rs("reporterName") & ""
         If docReporter = "" Then docReporter = "未知记者"

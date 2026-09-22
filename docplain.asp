@@ -25,6 +25,43 @@
 '   3. 补建失败（权限不足/版本过低）时静默降级——正文匹配回退运行时正则
 '      （慢但正确），计分入口提示不可用，保证功能不因环境差异而中断。
 
+' —— 日期变体安全格式化（引擎规避 2.3.22）——
+' 2.3.22 起 ADODB 的 DATETIME 列返回 Date 变体（旧引擎为驱动层字符串），
+' 直接 & "" 字符串化会得到美式 12 小时制（如 9/16/2026 9:39:30 AM），
+' 且 Left(,10) 截断对 <input type="date"> 非法。以下助手对 Date 变体与
+' 可解析字符串一律显式产出固定格式，杜绝区域设置差异。
+Function FmtDate(ByVal v)
+    ' → "yyyy-mm-dd"（HTML date 输入与 DB 字面量均安全）；不可解析返回空串
+    Dim s
+    s = ""
+    If IsDate(v) Then
+        s = Year(v) & "-" & Right("0" & Month(v), 2) & "-" & Right("0" & Day(v), 2)
+    End If
+    FmtDate = s
+End Function
+
+Function FmtDateTime(ByVal v)
+    ' → "yyyy/mm/dd HH:mm"（列表展示用，24 小时制）
+    Dim s
+    s = ""
+    If IsDate(v) Then
+        s = Year(v) & "/" & Right("0" & Month(v), 2) & "/" & Right("0" & Day(v), 2) & _
+            " " & Right("0" & Hour(v), 2) & ":" & Right("0" & Minute(v), 2)
+    End If
+    FmtDateTime = s
+End Function
+
+Function FmtDbDateTime(ByVal v)
+    ' → "yyyy-mm-dd HH:mm:ss"（写库字面量用）；不可解析返回空串
+    Dim s
+    s = ""
+    If IsDate(v) Then
+        s = Year(v) & "-" & Right("0" & Month(v), 2) & "-" & Right("0" & Day(v), 2) & _
+            " " & Right("0" & Hour(v), 2) & ":" & Right("0" & Minute(v), 2) & ":" & Right("0" & Second(v), 2)
+    End If
+    FmtDbDateTime = s
+End Function
+
 ' 检测并按需补建：无返回值，结果写入 Session("DocPlainReady")/Session("ScoreReady")
 Sub EnsureDocColumns()
     Dim rs, hasPlain, hasRep, hasTitlePlain, nm

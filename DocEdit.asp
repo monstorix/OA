@@ -129,8 +129,8 @@ If id <> 0 Then
     docTitle    = rs("DocTitle") & ""
     docReporter = rs("Reporter") & ""
     If Not IsNumeric(docReporter) Then docReporter = "0"
-    docGjdata   = rs("gjdata") & ""
-    docSubmit   = rs("Docdata") & ""
+    docGjdata   = FmtDate(rs("gjdata"))
+    docSubmit   = FmtDateTime(rs("Docdata"))
     docType     = rs("typeNum") & ""
     If docType = "" Then
         docType = 0
@@ -146,7 +146,7 @@ If id <> 0 Then
         docStatus = CLng(docStatus)
     End If
     docModder   = rs("modder") & ""
-    docModtime  = rs("modtime") & ""
+    docModtime  = FmtDate(rs("modtime"))
     ' 乐观锁基线：本次编辑开始时的版本号（保存时与库内版本比对）
     If IsNumeric(rs("ver") & "") Then
         baseVer = CLng(rs("ver") & "")
@@ -196,15 +196,13 @@ If IsNumeric(docReporter) Then
     If CLng(docReporter) > 0 Then mainUid = CLng(docReporter)
 End If
 
-' 提交时间规范化为 yyyy-mm-dd（格式同播出时间），空值保持为空
-If IsDate(docSubmit) Then
-    docSubmit = Left(docSubmit, 10)
-Else
-    docSubmit = ""
-End If
+' 提交时间：FmtDateTime 已产出 "yyyy/mm/dd HH:mm" 最终展示形态（供打印头与
+' 隐藏域），无需再截断——【引擎规避 2.3.22】不要对 "yyyy/mm/dd HH:mm" 再做
+' IsDate 判断：美式区域解析 yyyy/mm/dd 会失败，曾致提交时间被清空
 
 ' 播出时间规范化为 yyyy-mm-dd：该列统一为 datetime 存储（历史行时间部分恒为
-' 0 点），date 输入框不接受含时间的值，须剥离时间部分后再回填
+' 0 点），date 输入框不接受含时间的值，须剥离时间部分后再回填。
+' FmtDate 产出 ISO "yyyy-mm-dd"，IsDate 对 ISO 格式恒可解析，Left(,10) 幂等
 If IsDate(docGjdata) Then
     docGjdata = Left(docGjdata, 10)
 Else

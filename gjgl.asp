@@ -169,7 +169,7 @@ End If
         ' 按列名读取（后续删除 DocID/lanmu 等停用列时不受列序影响）
         rowId      = rs("id")
         docTitle   = rs("DocTitle") & ""
-        docSubmit  = rs("Docdata") & ""
+        docSubmit  = FmtDateTime(rs("Docdata"))
         docPlay    = FormatPlayDate(rs("gjdata") & "")
         docReporter = rs("reporterName") & ""
         If docReporter = "" Then docReporter = "未知记者"

@@ -599,9 +599,12 @@ If act = "oldmig" Then
                 Else
                     nTitle = oldRow("DocTitle") & ""
                     nContent = oldRow("DocContent") & ""
-                    nDocData = IIf(IsDate(oldRow("DocData") & ""), SqlStr(oldRow("DocData") & ""), "NULL")
+                    ' 【引擎规避 2.3.22】DATETIME 列返回 Date 变体，&"" 字符串化
+                    ' 为美式 12 小时制（MariaDB 拒绝 AM 后缀），经 FmtDbDateTime
+                    ' 显式产出 yyyy-mm-dd HH:mm:ss 字面量
+                    nDocData = IIf(FmtDbDateTime(oldRow("DocData")) <> "", SqlStr(FmtDbDateTime(oldRow("DocData"))), "NULL")
                     nGjdata = "NULL"
-                    If oldHasGj Then nGjdata = IIf(IsDate(oldRow("gjdata") & ""), SqlStr(oldRow("gjdata") & ""), "NULL")
+                    If oldHasGj Then nGjdata = IIf(FmtDbDateTime(oldRow("gjdata")) <> "", SqlStr(FmtDbDateTime(oldRow("gjdata"))), "NULL")
                     ' 记者/审稿人：仅当指向本系统现存用户才回挂，否则 NULL（导入后人工指定）
                     nRepRaw = ValLng(oldRow("Reporter") & "")
                     nRep = "NULL"
@@ -616,7 +619,7 @@ If act = "oldmig" Then
                         End If
                     End If
                     nModtime = "NULL"
-                    If oldHasMt Then nModtime = IIf(IsDate(oldRow("modtime") & ""), SqlStr(oldRow("modtime") & ""), "NULL")
+                    If oldHasMt Then nModtime = IIf(FmtDbDateTime(oldRow("modtime")) <> "", SqlStr(FmtDbDateTime(oldRow("modtime"))), "NULL")
                     nStatus = 0
                     If oldHasStatus Then
                         nStatus = ValLng(oldRow("status") & "")
