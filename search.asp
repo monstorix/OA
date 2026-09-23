@@ -325,7 +325,8 @@ If Not rs.EOF Then
     If g3Ready Then Set rsT = g3.Query("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
                            " INNER JOIN tags t ON dt.tags_id = t.id" & _
                            " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
-    If IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
+    ' Not g3Ready 前置：g3Ready=False 时 rsT 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+    If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
                            " INNER JOIN tags t ON dt.tags_id = t.id" & _
                            " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
     Do While Not rsT.EOF
@@ -344,7 +345,7 @@ If Not rs.EOF Then
                                " INNER JOIN doc d ON d.id = dr.doc_id" & _
                                " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _
                                " ORDER BY dr.doc_id, dr.user_id")
-        If IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
+        If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
                                " INNER JOIN oauser u ON u.id = dr.user_id" & _
                                " INNER JOIN doc d ON d.id = dr.doc_id" & _
                                " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _

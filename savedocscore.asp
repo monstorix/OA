@@ -87,7 +87,9 @@ If scoreOk Then
         ' 绑定预取走 G3DB（g3conn.asp），失败回退 ADODB（两路输出一致）
         Set rsBind = Nothing
         If g3Ready Then Set rsBind = g3.Query("SELECT doc_id, user_id FROM doc_reporters WHERE doc_id IN (" & idList & ")")
-        If IsEmpty(rsBind) Then Set rsBind = conn.Execute("SELECT doc_id, user_id FROM doc_reporters WHERE doc_id IN (" & idList & ")")
+        ' Not g3Ready 前置：g3Ready=False 时 rsBind 为 Nothing 而 IsEmpty(Nothing)=False
+        ' （2026-09-24 探针实证），必须显式进回退，否则预取直接 crash
+        If Not g3Ready Or IsEmpty(rsBind) Then Set rsBind = conn.Execute("SELECT doc_id, user_id FROM doc_reporters WHERE doc_id IN (" & idList & ")")
         Do While Not rsBind.EOF
             bId = CLng(rsBind("doc_id"))
             bUid = CLng(rsBind("user_id"))
