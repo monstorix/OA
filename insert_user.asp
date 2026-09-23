@@ -69,13 +69,20 @@ If Request.QueryString("doing") = "insert" Then
         ' 其历史稿件被错挂到新用户），无空闲ID时按 MAX+1 追加。
         ' ID 分配固定走 ADODB conn（事务外资源，与 savedoc 同一口径）；
         ' INSERT 本体走 G3DB 参数化，失败回退 ADODB 原拼接
-        Dim nextUid, insOk
+        Dim nextUid, insOk, rsV
         nextUid = NextFreeId(conn, "oauser", "doc", "Reporter")
         insOk = False
         If g3Ready Then
             g3.Exec "INSERT INTO oauser (id, urole, username, password) VALUES (?, ?, ?, ?)", nextUid, userClass, user, UCase(md5(pass1))
             If Err.Number = 0 Then
-                insOk = True
+                ' g3.Exec 失败静默（2026-09-24 探针实证）：回查确认落库，
+                ' 未确认则走 ADODB 回退（其 Err 语义可靠）
+                Set rsV = g3.Query("SELECT id FROM oauser WHERE id=?", nextUid)
+                If Not IsEmpty(rsV) Then
+                    If Not rsV.EOF Then insOk = True
+                    rsV.Close
+                End If
+                Set rsV = Nothing
             Else
                 Err.Clear
             End If
