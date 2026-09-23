@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' docpreview.asp — 稿件正文快速预览（集中计分页弹窗 iframe 用，仅编辑/管理员）
@@ -25,27 +26,58 @@ End If
 t = ""
 Dim revName, revTime, revDiff
 revName = "" : revTime = "" : revDiff = ""
+' 【G3DB 迁移试点 2】查询走 G3DB 参数化（id 已 CLng，参数化属纵深防御）。
+' G3DB 原生驱动读 DATETIME 无时区偏移（2026-09-24 探针实证），edit_time 无需
+' 再 DATE_FORMAT 字符串化；g3Ready=False 时回退 ADODB 旧行为（含原规避）。
 If id <> 0 Then
-    Set rs = conn.Execute("SELECT DocContent FROM doc WHERE id=" & id)
-    If Not rs.EOF Then t = rs("DocContent") & ""
-    rs.Close
-    Set rs = Nothing
-    If CollabReady() Then
-        Dim dHtmlV
-        ' 【时区适配】edit_time DATE_FORMAT 字符串化（引擎非 UTC 时区下 ADODB 读
-        ' DATETIME 按 UTC 解释转本地 +8h；ISO 字符串直达零偏移，下方 IsDate 解析正确）
-        Set rs = conn.Execute("SELECT editor_name, DATE_FORMAT(edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, diff_html FROM doc_revisions" & _
-                              " WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 1")
-        If Not rs.EOF Then
-            revName = rs("editor_name") & ""
-            revTime = rs("edit_time") & ""
-            If IsDate(revTime) Then revTime = Year(revTime) & "-" & Right("0" & Month(revTime), 2) & "-" & Right("0" & Day(revTime), 2) & " " & Right("0" & Hour(revTime), 2) & ":" & Right("0" & Minute(revTime), 2)
-            dHtmlV = rs("diff_html") & ""
-            revDiff = RenderRevDiff(dHtmlV)
+    If g3Ready Then
+        Set rs = g3.Query("SELECT DocContent FROM doc WHERE id = ?", id)
+        If Not IsEmpty(rs) Then
+            If Not rs.EOF Then t = rs("DocContent") & ""
+            rs.Close
+            Set rs = Nothing
         End If
+        If CollabReady() Then
+            Dim dHtmlV
+            Set rs = g3.Query("SELECT editor_name, edit_time, diff_html FROM doc_revisions WHERE doc_id = ? ORDER BY id DESC LIMIT 1", id)
+            If Not IsEmpty(rs) Then
+                If Not rs.EOF Then
+                    revName = rs("editor_name") & ""
+                    revTime = rs("edit_time") & ""
+                    If IsDate(revTime) Then revTime = Year(revTime) & "-" & Right("0" & Month(revTime), 2) & "-" & Right("0" & Day(revTime), 2) & " " & Right("0" & Hour(revTime), 2) & ":" & Right("0" & Minute(revTime), 2)
+                    dHtmlV = rs("diff_html") & ""
+                    revDiff = RenderRevDiff(dHtmlV)
+                End If
+                rs.Close
+                Set rs = Nothing
+            End If
+        End If
+    Else
+        Set rs = conn.Execute("SELECT DocContent FROM doc WHERE id=" & id)
+        If Not rs.EOF Then t = rs("DocContent") & ""
         rs.Close
         Set rs = Nothing
+        If CollabReady() Then
+            Dim dHtmlV2
+            ' 【时区适配】edit_time DATE_FORMAT 字符串化（引擎非 UTC 时区下 ADODB 读
+            ' DATETIME 按 UTC 解释转本地 +8h；ISO 字符串直达零偏移，下方 IsDate 解析正确）
+            Set rs = conn.Execute("SELECT editor_name, DATE_FORMAT(edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, diff_html FROM doc_revisions" & _
+                                  " WHERE doc_id=" & id & " ORDER BY id DESC LIMIT 1")
+            If Not rs.EOF Then
+                revName = rs("editor_name") & ""
+                revTime = rs("edit_time") & ""
+                If IsDate(revTime) Then revTime = Year(revTime) & "-" & Right("0" & Month(revTime), 2) & "-" & Right("0" & Day(revTime), 2) & " " & Right("0" & Hour(revTime), 2) & ":" & Right("0" & Minute(revTime), 2)
+                dHtmlV2 = rs("diff_html") & ""
+                revDiff = RenderRevDiff(dHtmlV2)
+            End If
+            rs.Close
+            Set rs = Nothing
+        End If
     End If
+End If
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
 End If
 conn.Close
 Set conn = Nothing
