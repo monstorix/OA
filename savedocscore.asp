@@ -156,13 +156,17 @@ If scoreOk Then
                         If v = "#skip" Then
                             ' 非绑定配对：不写入
                         ElseIf v = "" Then
+                            ' 空得分 = 清除该记者计分：ON DUPLICATE 显式置 NULL
+                            ' （旧实现 UPDATE user_id = user_id 对已存在行不重置分数，
+                            '  与「全部留空 = 清空该稿计分」的设计不符——09-24 修复；
+                            '  未触碰的稿件因输入框预填现值而原值重提，不受影响）
                             If txOpened Then
                                 txS.Exec "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (?, ?, NULL)" & _
-                                         " ON DUPLICATE KEY UPDATE user_id = user_id", docKey, uidV
+                                         " ON DUPLICATE KEY UPDATE score = NULL", docKey, uidV
                             Else
                                 conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
                                              docKey & ", " & uidV & ", NULL)" & _
-                                             " ON DUPLICATE KEY UPDATE user_id = user_id"
+                                             " ON DUPLICATE KEY UPDATE score = NULL"
                             End If
                         Else
                             If txOpened Then
