@@ -1,10 +1,11 @@
 <% @language="vbscript" %>
-<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="Md5.inc"-->
 <%
 ' 注意：conn.asp 中已声明 Option Explicit（页面级生效），本页所有变量均须先 Dim
+' 【CONN_MODE】本页不 opt-in 惰性打开：登录无条件需要数据库（凭证查询 +
+' connReady 安装引导门），lazy 无收益
 Dim name, pass, user, password, m, strSql, rs
 
 Response.Buffer = True
