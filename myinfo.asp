@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="md5.inc" -->
 <%
 ' myinfo.asp — 个人信息（全站用户自助页）：修改自己的用户名与密码
@@ -48,6 +49,16 @@ Function NormAnswer(ByVal s)
     NormAnswer = t
 End Function
 
+' 【G3DB 迁移】字面 SQL 只读查询统一经 Q()：G3DB 优先，失败回退 ADODB
+' （SQL 文本两路完全一致；目标 id 一律取自会话 uid，无注入面）
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    Set Q = r
+End Function
+
 saveOk = False
 If Request.QueryString("doing") = "save" Then
     oldPass = Trim(Request.Form("old_pass") & "")
@@ -69,7 +80,7 @@ If Request.QueryString("doing") = "save" Then
         msgCls = "is-danger"
     Else
         ' 验证当前密码（存储值为 UCase(MD5(密码))，与登录端一致）
-        Set rs = conn.Execute("SELECT password FROM oauser WHERE id=" & uid)
+        Set rs = Q("SELECT password FROM oauser WHERE id=" & uid)
         If rs.EOF Then
             msg = "会话已失效，请重新登录后再试"
             msgCls = "is-danger"
@@ -91,7 +102,7 @@ If Request.QueryString("doing") = "save" Then
 
     If saveOk Then
         ' 用户名全站唯一（排除自己；数据库唯一索引兜底）
-        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(newName) & " AND id<>" & uid)
+        Set rs = Q("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(newName) & " AND id<>" & uid)
         If CLng(rs("cnt")) > 0 Then
             msg = "该用户名已被其他用户占用"
             msgCls = "is-danger"
@@ -102,10 +113,27 @@ If Request.QueryString("doing") = "save" Then
     End If
 
     If saveOk Then
-        strSql = "UPDATE oauser SET username=" & SqlStr(newName)
-        If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
-        strSql = strSql & " WHERE id=" & uid
-        conn.Execute strSql
+        ' 【G3DB 迁移】资料更新参数化（留空新密码则不改密），失败回退 ADODB 原拼接
+        Dim miOk
+        miOk = False
+        If g3Ready Then
+            If newPass <> "" Then
+                g3.Exec "UPDATE oauser SET username=?, password=? WHERE id=?", newName, UCase(md5(newPass)), uid
+            Else
+                g3.Exec "UPDATE oauser SET username=? WHERE id=?", newName, uid
+            End If
+            If Err.Number = 0 Then
+                miOk = True
+            Else
+                Err.Clear
+            End If
+        End If
+        If Not miOk Then
+            strSql = "UPDATE oauser SET username=" & SqlStr(newName)
+            If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
+            strSql = strSql & " WHERE id=" & uid
+            conn.Execute strSql
+        End If
         ' 同步会话与登录 Cookie，避免显示旧名/下次登录 prefilled 旧名
         Session("user") = newName
         Response.Cookies("ryuser") = newName
@@ -133,7 +161,7 @@ ElseIf Request.QueryString("doing") = "sq" Then
         msg = "密保问题须为 2-50 字"
         msgCls = "is-danger"
     Else
-        Set rs = conn.Execute("SELECT password FROM oauser WHERE id=" & uid)
+        Set rs = Q("SELECT password FROM oauser WHERE id=" & uid)
         If rs.EOF Then
             msg = "会话已失效，请重新登录后再试"
             msgCls = "is-danger"
@@ -141,9 +169,22 @@ ElseIf Request.QueryString("doing") = "sq" Then
             msg = "当前登录密码不正确"
             msgCls = "is-danger"
         Else
-            conn.Execute "UPDATE oauser SET sec_q=" & SqlStr(sqQ) & _
-                         ", sec_a=" & SqlStr(UCase(md5(NormAnswer(sqA)))) & _
-                         " WHERE id=" & uid
+            ' 【G3DB 迁移】密保写入参数化，失败回退 ADODB 原拼接
+            Dim sqOk
+            sqOk = False
+            If g3Ready Then
+                g3.Exec "UPDATE oauser SET sec_q=?, sec_a=? WHERE id=?", sqQ, UCase(md5(NormAnswer(sqA))), uid
+                If Err.Number = 0 Then
+                    sqOk = True
+                Else
+                    Err.Clear
+                End If
+            End If
+            If Not sqOk Then
+                conn.Execute "UPDATE oauser SET sec_q=" & SqlStr(sqQ) & _
+                             ", sec_a=" & SqlStr(UCase(md5(NormAnswer(sqA)))) & _
+                             " WHERE id=" & uid
+            End If
             msg = "密保问题已保存：忘记密码时可在登录页自助找回"
         End If
         rs.Close
@@ -154,11 +195,14 @@ Else
 End If
 
 ' 读取当前资料（表单回显：保存成功后回显新名；失败时回显所提交名）
-Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open "SELECT id, username, urole, sec_q, sec_a FROM oauser WHERE id=" & uid, conn, 1, 1
+Set rs = Q("SELECT id, username, urole, sec_q, sec_a FROM oauser WHERE id=" & uid)
 If rs.EOF Then
     rs.Close
     Set rs = Nothing
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     Response.Redirect "login.asp"
@@ -171,6 +215,10 @@ sqQCur = rs("sec_q") & ""
 sqSet = (Trim(rs("sec_q") & "") <> "" And Trim(rs("sec_a") & "") <> "")
 rs.Close
 Set rs = Nothing
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>

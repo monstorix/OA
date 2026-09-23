@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="md5.inc" -->
 <%
 ' register.asp — 记者自助注册（公内网页面，无需登录）
@@ -46,6 +47,16 @@ Function SqlStr(ByVal s)
     SqlStr = "'" & t & "'"
 End Function
 
+' 【G3DB 迁移】字面 SQL 查询统一经 Q()：G3DB 优先，失败回退 ADODB
+' （SQL 文本两路完全一致；名称值经 SqlStr 转义）
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    Set Q = r
+End Function
+
 If Request.QueryString("doing") = "save" Then
     name = Trim(Request.Form("name") & "")
     pass = Request.Form("pass") & ""
@@ -82,7 +93,7 @@ If Request.QueryString("doing") = "save" Then
         msgCls = "is-danger"
     Else
         ' 用户名全站唯一（先查后插，数据库无唯一索引，与 insert_user 同口径）
-        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(name))
+        Set rs = Q("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(name))
         If CLng(rs("cnt") & "") > 0 Then
             msg = "该用户名已存在，请换一个或直接登录"
             msgCls = "is-danger"
@@ -92,7 +103,19 @@ If Request.QueryString("doing") = "save" Then
                      IIf(sqQ <> "", SqlStr(sqQ), "NULL") & ", " & _
                      IIf(sqQ <> "", SqlStr(UCase(md5(NormAnswer(sqA)))), "NULL") & ")"
             On Error Resume Next
-            conn.Execute strSql
+            ' 【G3DB 迁移】INSERT 保持同一字面 SQL 文本（IIf 构造 NULL 两路语义
+            ' 一致），g3.Exec 下发同文，失败回退 ADODB
+            Dim regOk
+            regOk = False
+            If g3Ready Then
+                g3.Exec strSql
+                If Err.Number = 0 Then
+                    regOk = True
+                Else
+                    Err.Clear
+                End If
+            End If
+            If Not regOk Then conn.Execute strSql
             If Err.Number <> 0 Then
                 msg = "注册写入失败：" & Err.Description
                 msgCls = "is-danger"
@@ -109,6 +132,10 @@ If Request.QueryString("doing") = "save" Then
 End If
 
 ' 此后仅渲染静态表单：释放连接
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>

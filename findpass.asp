@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="md5.inc" -->
 <%
 ' findpass.asp — 密码自助找回（密保问题问答，公内网页面，无需登录）
@@ -44,6 +45,16 @@ Function SqlStr(ByVal s)
     SqlStr = "'" & t & "'"
 End Function
 
+' 【G3DB 迁移】字面 SQL 只读查询统一经 Q()：G3DB 优先，失败回退 ADODB
+' （SQL 文本两路完全一致；名称值经 SqlStr 转义、id 经 CLng 守卫）
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    Set Q = r
+End Function
+
 ' 会话状态（服务端权威，第二步绝不接受表单传入的账号标识）
 fpId = Session("fp_id") & ""
 If fpId = "" Or Not IsNumeric(fpId) Then fpId = "0"
@@ -60,7 +71,7 @@ If step = "1" Then
     If name = "" Then
         msg = "请输入用户名"
     Else
-        Set rs = conn.Execute("SELECT id, username, sec_q, sec_a FROM oauser WHERE username=" & SqlStr(name))
+        Set rs = Q("SELECT id, username, sec_q, sec_a FROM oauser WHERE username=" & SqlStr(name))
         If rs.EOF Or Trim(rs("sec_q") & "") = "" Or Trim(rs("sec_a") & "") = "" Then
             ' 统一口径不区分「不存在」与「未设置」，降低账号枚举面
             msg = "该用户名不存在，或尚未设置密保问题（未设置时请联系管理员重置密码）"
@@ -82,7 +93,7 @@ ElseIf step = "2" Then
         ans = Request.Form("ans") & ""
         np1 = Request.Form("np1") & ""
         np2 = Request.Form("np2") & ""
-        Set rs = conn.Execute("SELECT username, sec_q, sec_a FROM oauser WHERE id=" & fpId)
+        Set rs = Q("SELECT username, sec_q, sec_a FROM oauser WHERE id=" & fpId)
         If rs.EOF Or Trim(rs("sec_q") & "") = "" Or Trim(rs("sec_a") & "") = "" Then
             Session.Contents.Remove "fp_id"
             Session.Contents.Remove "fp_name"
@@ -106,11 +117,18 @@ ElseIf step = "2" Then
         ElseIf np1 <> np2 Then
             msg = "两次输入的新密码不一致"
         Else
-            conn.Execute "UPDATE oauser SET password=" & SqlStr(UCase(md5(Trim(np1)))) & " WHERE id=" & fpId
-            If Err.Number <> 0 Then
-                msg = "密码重置写入失败：" & Err.Description
-                Err.Clear
-            Else
+            ' 【G3DB 迁移】密码重置参数化，失败回退 ADODB 原拼接
+            Dim fpOk, strSqlFp
+            fpOk = False
+            If g3Ready Then
+                g3.Exec "UPDATE oauser SET password=? WHERE id=?", UCase(md5(Trim(np1))), fpId
+                If Err.Number = 0 Then
+                    fpOk = True
+                Else
+                    Err.Clear
+                End If
+            End If
+            If fpOk Then
                 Session.Contents.Remove "fp_id"
                 Session.Contents.Remove "fp_name"
                 Session.Contents.Remove "fp_tries"
@@ -118,6 +136,21 @@ ElseIf step = "2" Then
                 done = True
                 msg = "密码已重置，请使用新密码登录。"
                 msgCls = "is-success"
+            Else
+                strSqlFp = "UPDATE oauser SET password=" & SqlStr(UCase(md5(Trim(np1)))) & " WHERE id=" & fpId
+                conn.Execute strSqlFp
+                If Err.Number <> 0 Then
+                    msg = "密码重置写入失败：" & Err.Description
+                    Err.Clear
+                Else
+                    Session.Contents.Remove "fp_id"
+                    Session.Contents.Remove "fp_name"
+                    Session.Contents.Remove "fp_tries"
+                    fpId = 0
+                    done = True
+                    msg = "密码已重置，请使用新密码登录。"
+                    msgCls = "is-success"
+                End If
             End If
         End If
         rs.Close
@@ -127,7 +160,7 @@ End If
 
 ' 第二步渲染所需的密保问题（自库实时读取，页面渲染前完成）
 If fpId > 0 Then
-    Set rs = conn.Execute("SELECT username, sec_q FROM oauser WHERE id=" & fpId)
+    Set rs = Q("SELECT username, sec_q FROM oauser WHERE id=" & fpId)
     If rs.EOF Then
         Session.Contents.Remove "fp_id"
         Session.Contents.Remove "fp_name"
@@ -147,6 +180,10 @@ If fpId > 0 Then
     Set rs = Nothing
 End If
 
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>

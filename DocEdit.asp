@@ -1,5 +1,6 @@
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' 稿件编辑页
@@ -80,11 +81,26 @@ End Function
 
 id = DocIdLng(Request.QueryString("id"))
 If id = -1 Then
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     Response.Redirect "notfound.asp?t=doc"
     Response.End
 End If
+
+' 【G3DB 迁移】本页只读查询全部为字面 SQL（id 经 DocIdLng 纯数字守卫，无注入面），
+' 统一经 Q() 下发：G3DB 优先、失败回退 ADODB，SQL 文本两路完全一致零差异；
+' DATE_FORMAT 串化保留——G3DB 下同为 MySQL 层函数，输出不变
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    Set Q = r
+End Function
 
 ' 归属校验（读端）移至绑定数据加载之后统一判定：
 ' 记者（jz）可编辑「绑定表中有记录」或「主记者=本人」的稿件（见下方 ownOk 判定），
@@ -118,12 +134,15 @@ If id <> 0 Then
     ' ADODB 把 DATETIME 字面量按 UTC 解释、读出转本地（+8h 且跨日）；字符串直达
     ' 零偏移，VB 端 FmtDate 系对 ISO 字符串解析正确
     strSql = "SELECT DocTitle, Reporter, DATE_FORMAT(gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, DATE_FORMAT(Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, type+0 AS typeNum, status+0 AS statusNum, modder, DATE_FORMAT(modtime, '%Y-%m-%d %H:%i:%s') AS modtime, ver FROM doc WHERE id=" & id
-    Set rs = Server.CreateObject("ADODB.RecordSet")
-    rs.Open strSql, conn, 1, 1
+    Set rs = Q(strSql)
     If rs.EOF Then
         ' 记录不存在：统一跳转提示页（不再裸文本输出到空白页）
         rs.Close
         Set rs = Nothing
+        If g3Ready Then
+            g3.Close
+            Set g3 = Nothing
+        End If
         conn.Close
         Set conn = Nothing
         Response.Redirect "notfound.asp?t=doc"
@@ -165,14 +184,13 @@ If id <> 0 Then
     ' 默认属性解引用返回字段值，ADO 对 LONGTEXT 会整体返回内容）。
     ' 切勿用 Set x = rs("col") 或把 rs("col") 作为过程实参——那会触发
     ' VBScript "Object required" 求值陷阱（与 BinaryWrite rs("col").Value 同源）。
-    Set rs = Server.CreateObject("ADODB.RecordSet")
-    rs.Open "SELECT DocContent FROM doc WHERE id=" & id, conn, 1, 1
+    Set rs = Q("SELECT DocContent FROM doc WHERE id=" & id)
     If Not rs.EOF Then docContent = rs("DocContent") & ""
     rs.Close
     Set rs = Nothing
 
     ' 读取当前稿件已挂标签ID集合（doc_tags 关联表）
-    Set rs = conn.Execute("SELECT tags_id FROM doc_tags WHERE doc_id=" & id)
+    Set rs = Q("SELECT tags_id FROM doc_tags WHERE doc_id=" & id)
     Do While Not rs.EOF
         docTagMap(CLng(rs("tags_id"))) = True
         rs.MoveNext
@@ -185,7 +203,7 @@ End If
 ' （嵌套守卫：VBScript 的 And 不短路，禁止 "IsNumeric(x) And CLng(x)" 写法）
 If IsNumeric(docReporter) Then
     If CLng(docReporter) > 0 Then
-        Set rs1 = conn.Execute("SELECT username FROM oauser WHERE id=" & docReporter)
+        Set rs1 = Q("SELECT username FROM oauser WHERE id=" & docReporter)
         If Not rs1.EOF Then docReporterName = rs1("username") & ""
         rs1.Close
         Set rs1 = Nothing
@@ -218,7 +236,7 @@ End If
 ' 故必须用嵌套 If 分层守卫（docModder 新建时为空串）
 If IsNumeric(docModder) Then
     If CLng(docModder) > 0 Then
-        Set rs1 = conn.Execute("SELECT username FROM oauser WHERE id=" & docModder)
+        Set rs1 = Q("SELECT username FROM oauser WHERE id=" & docModder)
         If Not rs1.EOF Then docModderName = rs1("username") & ""
         rs1.Close
         Set rs1 = Nothing
@@ -255,7 +273,7 @@ End If
 Set repList = Server.CreateObject("Scripting.Dictionary")   ' user_id -> Array(用户名, 得分文本)
 If ScoreReady() Then
     If id <> 0 Then
-        Set rsScore = conn.Execute("SELECT dr.user_id, u.username AS rname, dr.score" & _
+        Set rsScore = Q("SELECT dr.user_id, u.username AS rname, dr.score" & _
                                    " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
                                    " WHERE dr.doc_id = " & id & " ORDER BY dr.user_id")
         Do While Not rsScore.EOF
@@ -280,6 +298,10 @@ If id <> 0 And Session("jb") <> "bj" And Session("jb") <> "admin" Then
         End If
     End If
     If Not ownOk Then
+        If g3Ready Then
+            g3.Close
+            Set g3 = Nothing
+        End If
         conn.Close
         Set conn = Nothing
         ' 越权读稿：回稿件库并经 denied 标记触发自动消隐弹框提示（gjgl.asp）
@@ -301,7 +323,7 @@ If CollabReady() Then
         myUidE = Session("user_id") & ""
         If Not IsNumeric(myUidE) Then myUidE = "0"
         Dim rsLkE, lkName, lkSecs
-        Set rsLkE = conn.Execute("SELECT user_name, TIMESTAMPDIFF(SECOND, hb_time, NOW()) AS secs" & _
+        Set rsLkE = Q("SELECT user_name, TIMESTAMPDIFF(SECOND, hb_time, NOW()) AS secs" & _
                                  " FROM doc_edit_locks WHERE doc_id=" & id & _
                                  " AND user_id <> " & CLng(myUidE) & _
                                  " AND hb_time >= DATE_SUB(NOW(), INTERVAL 90 SECOND)")
@@ -323,7 +345,7 @@ If CollabReady() Then
         ' （徽章只标身份不标动作——部分编辑也以本人身份提交稿件）
         Dim rsRev, revTimeV, revNameV, revDiffV, revCount, revRoleV, revClsV, revTagV
         revCount = 0
-        Set rsRev = conn.Execute("SELECT r.editor_name, DATE_FORMAT(r.edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, r.diff_html, COALESCE(uid_u.urole, (SELECT u2.urole FROM oauser u2 WHERE u2.username = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
+        Set rsRev = Q("SELECT r.editor_name, DATE_FORMAT(r.edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, r.diff_html, COALESCE(uid_u.urole, (SELECT u2.urole FROM oauser u2 WHERE u2.username = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
         Do While Not rsRev.EOF
             revNameV = rsRev("editor_name") & ""
             revTimeV = FmtDateTime(rsRev("edit_time"))
@@ -441,7 +463,7 @@ End If
 repJs = ""
 initJs = ""
 scoreJs = ""
-Set rsRepAll = conn.Execute("SELECT id, username, urole FROM oauser ORDER BY id ASC")
+Set rsRepAll = Q("SELECT id, username, urole FROM oauser ORDER BY id ASC")
 Do While Not rsRepAll.EOF
     uidTmp = CLng(rsRepAll("id"))
     If repJs <> "" Then repJs = repJs & ","
@@ -519,7 +541,7 @@ Set rsRepAll = Nothing
 ' （隐藏域 tagid 由脚本维护，保存时随表单提交，后端同步逻辑不变）
 tagJs = ""
 tagSelJs = ""
-Set rsAllTags = conn.Execute("SELECT id, name, color FROM tags ORDER BY id ASC")
+Set rsAllTags = Q("SELECT id, name, color FROM tags ORDER BY id ASC")
 Do While Not rsAllTags.EOF
     hasTags = True
     If tagJs <> "" Then tagJs = tagJs & ","
@@ -534,6 +556,10 @@ Loop
 rsAllTags.Close
 Set rsAllTags = Nothing
 ' 标签数据输出完毕，此后仅渲染静态表单：释放连接
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>
