@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="Md5.inc"-->
@@ -23,7 +24,7 @@ If name = "" Then
         g3.Close
         Set g3 = Nothing
     End If
-    conn.Close
+    CloseConn
     Set conn = Nothing
     Response.Redirect "login.asp?err=2"
     Response.End
@@ -33,7 +34,7 @@ If pass = "" Then
         g3.Close
         Set g3 = Nothing
     End If
-    conn.Close
+    CloseConn
     Set conn = Nothing
     Response.Redirect "login.asp?err=3"
     Response.End
@@ -55,6 +56,7 @@ If user <> "" And password <> "" And m <> 9 Then
     If IsEmpty(rs) Then
         strSql = "SELECT * FROM oauser WHERE username='" & user & "' AND password='" & password & "'"
         Set rs = Server.CreateObject("ADODB.Recordset")
+        EnsureConn
         rs.Open strSql, conn, 1, 3
     End If
     If Not rs.EOF Then
@@ -93,7 +95,7 @@ If user <> "" And password <> "" And m <> 9 Then
             g3.Close
             Set g3 = Nothing
         End If
-        conn.Close
+        CloseConn
         Set conn = Nothing
         Response.Redirect "login.asp?err=1"
         Response.End
@@ -104,7 +106,7 @@ If user <> "" And password <> "" And m <> 9 Then
         g3.Close
         Set g3 = Nothing
     End If
-    conn.Close
+    CloseConn
     Set conn = Nothing
 End If
 

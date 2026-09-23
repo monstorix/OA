@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <%
 ' 用户管理列表页（仅管理员）
@@ -64,7 +65,10 @@ pagerBase = "userlist.asp?kw=" & strKwUrl & "&page="
 strCountSql = "SELECT COUNT(*) AS cnt FROM oauser" & strWhere
 Set rsCount = Nothing
 If g3Ready Then Set rsCount = g3.Query(strCountSql)
-If Not g3Ready Or IsEmpty(rsCount) Then Set rsCount = conn.Execute(strCountSql)
+If Not g3Ready Or IsEmpty(rsCount) Then
+    EnsureConn
+    Set rsCount = conn.Execute(strCountSql)
+End If
 totalRecords = CLng(rsCount("cnt"))
 rsCount.Close
 Set rsCount = Nothing
@@ -79,6 +83,7 @@ If g3Ready Then Set rs = g3.Query(strSql)
 ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
 If Not g3Ready Or IsEmpty(rs) Then
     Set rs = Server.CreateObject("ADODB.Recordset")
+    EnsureConn
     rs.Open strSql, conn, 1, 1
 End If
 %>
@@ -187,7 +192,7 @@ End If
     <%
     rs.Close
     Set rs = Nothing
-    conn.Close
+    CloseConn
     Set conn = Nothing
     %>
       </div>

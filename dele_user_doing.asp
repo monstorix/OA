@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp"-->
 <!--#include file="./g3conn.asp"-->
 <%
@@ -38,6 +39,7 @@ Else
     End If
     ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
     If Not g3Ready Or IsEmpty(rs) Then
+        EnsureConn
         Set rs = conn.Execute("SELECT username FROM oauser WHERE id=" & del_id)
     End If
     If Not rs.EOF Then delName = rs("username") & ""
@@ -60,6 +62,7 @@ Else
         End If
         If Not delOk Then
             strSql = "DELETE FROM oauser WHERE id=" & del_id
+            EnsureConn
             conn.Execute strSql
         End If
         Session("flashMsg") = "已删除用户「" & delName & "」"
@@ -71,7 +74,7 @@ If g3Ready Then
     g3.Close
     Set g3 = Nothing
 End If
-conn.Close
+CloseConn
 Set conn = Nothing
 Response.Redirect "userlist.asp"
 %>

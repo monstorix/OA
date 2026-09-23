@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="idalloc.asp" -->
@@ -71,6 +72,7 @@ If Request.QueryString("doing") = "save" Then
         End If
         ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
         If Not g3Ready Or IsEmpty(rs) Then
+            EnsureConn
             Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(userName) & " AND id<>" & editId)
         End If
         If CLng(rs("cnt")) > 0 Then
@@ -103,6 +105,7 @@ If Request.QueryString("doing") = "save" Then
                 newPass = Trim(Request.Form("new_pass") & "")
                 If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
                 strSql = strSql & " WHERE id=" & editId
+                EnsureConn
                 conn.Execute strSql
             End If
             ' 改了自己的用户名则同步会话与 Cookie（与 myinfo.asp 口径一致）
@@ -126,6 +129,7 @@ End If
 ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
 If Not g3Ready Or IsEmpty(rs) Then
     Set rs = Server.CreateObject("ADODB.RecordSet")
+    EnsureConn
     rs.Open "SELECT id, username, urole FROM oauser WHERE id=" & editId, conn, 1, 1
 End If
 If rs.EOF Then
@@ -136,7 +140,7 @@ If rs.EOF Then
         g3.Close
         Set g3 = Nothing
     End If
-    conn.Close
+    CloseConn
     Set conn = Nothing
     Response.Redirect "notfound.asp?t=user"
     Response.End
@@ -149,7 +153,7 @@ If g3Ready Then
     g3.Close
     Set g3 = Nothing
 End If
-conn.Close
+CloseConn
 Set conn = Nothing
 
 ' 历史角色（总监/副总/制片人/责任编辑）不属于新三级模型，提示管理员重新设置

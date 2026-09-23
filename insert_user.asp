@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="idalloc.asp" -->
@@ -53,6 +54,7 @@ If Request.QueryString("doing") = "insert" Then
         End If
         ' Not g3Ready 前置：g3Ready=False 时 rsChk 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
         If Not g3Ready Or IsEmpty(rsChk) Then
+            EnsureConn
             Set rsChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(user))
         End If
         If CLng(rsChk("cnt")) > 0 Then
@@ -91,13 +93,14 @@ If Request.QueryString("doing") = "insert" Then
             strSql = "INSERT INTO oauser (id, urole, username, password) VALUES (" & _
                      nextUid & ", " & _
                      SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
+            EnsureConn
             conn.Execute strSql
         End If
         If g3Ready Then
             g3.Close
             Set g3 = Nothing
         End If
-        conn.Close
+        CloseConn
         Set conn = Nothing
         Response.Redirect "userlist.asp"
         Response.End
@@ -111,7 +114,7 @@ If g3Ready Then
     g3.Close
     Set g3 = Nothing
 End If
-conn.Close
+CloseConn
 Set conn = Nothing
 %>
 <!DOCTYPE html>

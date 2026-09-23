@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="./conn.asp"-->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
@@ -54,14 +55,20 @@ strSqlDet = "SELECT IFNULL(u.username, '（已删除用户）') AS rname, d.DocT
 Set rsDet = Nothing
 If g3Ready Then Set rsDet = g3.Query(strSqlDet)
 ' Not g3Ready 前置：g3Ready=False 时 rsDet 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
-If Not g3Ready Or IsEmpty(rsDet) Then Set rsDet = conn.Execute(strSqlDet)
+If Not g3Ready Or IsEmpty(rsDet) Then
+    EnsureConn
+    Set rsDet = conn.Execute(strSqlDet)
+End If
 
 ' —— 汇总（每记者篇数与核加分数，供分组头与总计）——
 Dim rsSum, strSqlSum
 strSqlSum = "SELECT IFNULL(u.username, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' GROUP BY u.username ORDER BY rname ASC"
 Set rsSum = Nothing
 If g3Ready Then Set rsSum = g3.Query(strSqlSum)
-If Not g3Ready Or IsEmpty(rsSum) Then Set rsSum = conn.Execute(strSqlSum)
+If Not g3Ready Or IsEmpty(rsSum) Then
+    EnsureConn
+    Set rsSum = conn.Execute(strSqlSum)
+End If
 
 ' 汇总读入数组（先于明细遍历，供分组头取用）
 Dim sumNames, sumCnts, sumTotals, sumN
@@ -174,7 +181,7 @@ If g3Ready Then
     g3.Close
     Set g3 = Nothing
 End If
-conn.Close
+CloseConn
 Set conn = Nothing
 ' 末记者小计
 If curName <> "" Then

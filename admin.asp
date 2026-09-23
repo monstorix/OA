@@ -1,4 +1,5 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
 <%
@@ -24,7 +25,10 @@ Function Q(ByVal sql)
     Dim r
     Set r = Nothing
     If g3Ready Then Set r = g3.Query(sql)
-    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    If Not g3Ready Or IsEmpty(r) Then
+        EnsureConn
+        Set r = conn.Execute(sql)
+    End If
     Set Q = r
 End Function
 
@@ -50,7 +54,7 @@ If g3Ready Then
     g3.Close
     Set g3 = Nothing
 End If
-conn.Close
+CloseConn
 Set conn = Nothing
 %>
 <!DOCTYPE html>

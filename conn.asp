@@ -21,11 +21,47 @@ If InStr(1, ieGateUA, "MSIE", 1) > 0 Or InStr(1, ieGateUA, "Trident", 1) > 0 The
     Response.End
 End If
 
-Dim conn, connReady
+Dim conn, connReady, connOpen
 Dim pageTitle
+Dim adodbLazy
 Dim CFG_DRIVER, CFG_SERVER, CFG_PORT, CFG_DB, CFG_USER, CFG_PASS
 Dim cfgZRaw, cfgZSec, cfgZRows, cfgZRow, cfgZPos, cfgZKey, cfgZVal, cfgZI
 Dim cfgZIndent, cfgZTrim2
+
+' 【CONN_MODE Stage A】ADODB 惰性打开：页面在 include 本文件之前置
+' adodbLazy = True 即 opting-in——conn 不再每请求打开，首次 conn.Execute
+' 前须经 EnsureConn 现场建连；释放点统一 CloseConn（connOpen 守卫）。
+' 默认（未置标志）保持 eager 行为：包含即打开，与历史语义完全一致。
+' 页面 opt-in 前提：全部 conn.Execute 都在 EnsureConn 之后、全部释放
+' 走 CloseConn，并完成强制回退演练（g3Ready=False 走全站回退分支）。
+connOpen = False
+Sub EnsureConn()
+    If connOpen Then Exit Sub
+    On Error Resume Next
+    Set conn = Server.CreateObject("ADODB.Connection")
+    conn.ConnectionString = CFG_DRIVER & ";Server=" & CFG_SERVER & ";Port=" & CFG_PORT & _
+        ";Database=" & CFG_DB & ";Uid=" & CFG_USER & ";Pwd=" & CFG_PASS & ";"
+    conn.Open
+    If Err.Number = 0 Then
+        connOpen = True
+        connReady = True
+    Else
+        Err.Clear
+        connOpen = False
+        connReady = False
+    End If
+    On Error GoTo 0
+End Sub
+Sub CloseConn()
+    If connOpen Then
+        On Error Resume Next
+        conn.Close
+        If Err.Number <> 0 Then Err.Clear
+        On Error GoTo 0
+        connOpen = False
+    End If
+    Set conn = Nothing
+End Sub
 
 ' 读取 UTF-8 文本（ADODB.Stream；FSO 不支持 UTF-8）。
 ' 并发请求同时读同一文件时偶发共享冲突（流打开失败 → 返回空），
@@ -139,14 +175,23 @@ If cfgZRaw <> "" Then
 End If
 
 connReady = False
-On Error Resume Next
-If CFG_DB <> "" Then
-    Set conn = Server.CreateObject("ADODB.Connection")
-    conn.ConnectionString = CFG_DRIVER & ";Server=" & CFG_SERVER & ";Port=" & CFG_PORT & _
-        ";Database=" & CFG_DB & ";Uid=" & CFG_USER & ";Pwd=" & CFG_PASS & ";"
-    conn.Open
-    If Err.Number = 0 Then connReady = True
-    Err.Clear
+If adodbLazy = True Then
+    ' 【CONN_MODE Stage A】lazy：页面 opt-in 后不在包含期建连——首次
+    ' conn.Execute 前调 EnsureConn()，释放统一走 CloseConn()（connOpen 守卫）
+Else
+    ' eager（默认）：保持原行为——包含即打开，connReady=打开成功
+    On Error Resume Next
+    If CFG_DB <> "" Then
+        Set conn = Server.CreateObject("ADODB.Connection")
+        conn.ConnectionString = CFG_DRIVER & ";Server=" & CFG_SERVER & ";Port=" & CFG_PORT & _
+            ";Database=" & CFG_DB & ";Uid=" & CFG_USER & ";Pwd=" & CFG_PASS & ";"
+        conn.Open
+        If Err.Number = 0 Then
+            connReady = True
+            connOpen = True
+        End If
+        Err.Clear
+    End If
+    On Error GoTo 0
 End If
-On Error GoTo 0
 %>

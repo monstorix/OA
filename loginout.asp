@@ -1,3 +1,4 @@
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
 <%
@@ -16,7 +17,10 @@ If userId <> "" And IsNumeric(userId) Then
             Err.Clear
         End If
     End If
-    If Not lkOk Then conn.Execute "UPDATE oauser SET sflk=0 WHERE id=" & CLng(userId)
+    If Not lkOk Then
+        EnsureConn
+        conn.Execute "UPDATE oauser SET sflk=0 WHERE id=" & CLng(userId)
+    End If
 End If
 If g3Ready Then
     g3.Close
