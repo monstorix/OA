@@ -547,6 +547,11 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
       （否则 400px 下出现 "2026-/09-18" 式折行，观感零散） */
 .td-nowrap { white-space: nowrap; }
 
+/* 22.5 编辑页标题区修改记录按钮：窄屏长标题下允许换行（按钮落到第二行
+      仍靠右），桌面不换行保持单行节奏；内边距微收与返回按钮视觉平衡 */
+.doc-head-row { flex-wrap: wrap; row-gap: .5rem; }
+.doc-head-row .rev-head-btn { padding-left: .75em; padding-right: .75em; }
+
 /* 22.4 窄屏卡片式列表（gjgl/search 等加了 is-card-list 的表格）：
       ≤768px 隐藏横向标头，每行转成一张 Bulma 风格卡片，单元格以
       data-label 属性显示字段名——替代"标头横滑难辨认、多字竖向溢出"的

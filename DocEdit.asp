@@ -362,11 +362,21 @@ End If
 <section class="section pt-3">
   <div class="container is-fluid">
     <% ' WP 经典式双栏布局：左栏标题+编辑器（三分之二），右栏四个面板（≤768px 自动堆叠） %>
-    <div class="is-flex is-align-items-center mb-3">
+    <div class="is-flex is-align-items-center mb-3 doc-head-row">
       <button type="button" class="button is-light mr-2" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
         <span class="icon"><i data-lucide="arrow-left"></i></span>
       </button>
       <h1 class="title is-4 mb-0">编辑稿件</h1>
+<%If collabOn And id <> 0 And revCount > 0 Then%>
+      <% ' 修改记录入口提升至标题区（原藏于属性面板末排不显眼，编辑易误以为
+         ' 他人没改动——WangEditor 无 Word 式批注增删标记）：胶囊按钮承载
+         ' 条数 + 当前版本号，ml-auto 靠右与返回按钮同高保持工具行节奏 %>
+      <button type="button" class="button is-light rev-head-btn" style="margin-left:auto;" onclick="toggleRevPanel();" title="查看本稿的历次修改（含编辑审稿与记者修改）">
+        <span class="icon"><i data-lucide="history"></i></span>
+        <span>修改记录&nbsp;<strong class="has-text-link"><%=revCount%></strong>&nbsp;条</span>
+        <span class="tag is-link is-light ml-1">v<%=baseVer%></span>
+      </button>
+<%End If%>
     </div>
 <% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
 <%If collabOn And lockHtml <> "" Then%>
@@ -497,17 +507,6 @@ Set rsRepAll = Nothing
 <%End If%>
               </div>
             </div>
-<%If collabOn And id <> 0 Then%>
-            <div class="is-flex is-align-items-center is-justify-content-space-between mt-2 pt-2" style="border-top:1px solid hsl(0,0%,93%);">
-              <span class="is-size-7 has-text-grey">当前版本 <span class="has-text-weight-bold has-text-dark">v<%=baseVer%></span></span>
-<%If revCount > 0 Then%>
-              <button type="button" class="button is-small is-light" onclick="toggleRevPanel();">
-                <span class="icon is-small"><i data-lucide="history"></i></span>
-                <span>修改记录（<%=revCount%>）</span>
-              </button>
-<%End If%>
-            </div>
-<%End If%>
           </div>
           <% ' mb-3 不加：末面板与编辑器底对齐（CSS 间距助手带 !important 不可覆盖） %>
           <div class="box">
@@ -561,7 +560,7 @@ Set conn = Nothing
       </button>
       <div id="panelBackdrop" class="panel-backdrop"></div>
 
-<% ' 修改记录浮窗：由「稿件属性」面板按钮唤起（仅含真实文本增删的版本），紧凑弹层不占版面 %>
+<% ' 修改记录浮窗：由标题区「修改记录」按钮唤起（仅含真实文本增删的版本），紧凑弹层不占版面 %>
 <%If collabOn And id <> 0 And revCount > 0 Then%>
     <div class="modal" id="revModal">
       <div class="modal-background" onclick="toggleRevPanel();"></div>
