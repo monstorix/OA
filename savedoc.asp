@@ -306,7 +306,7 @@ If id <> 0 Then
             Next
         End If
         ' 主记者强制保留（上稿记者始终绑定、不可解绑；经 oauser 校验，悬空 Reporter 不入列）
-        Set rsMainW = conn.Execute("SELECT d.Reporter FROM doc d INNER JOIN oauser u ON u.ID = d.Reporter WHERE d.id=" & SqlInt(id))
+        Set rsMainW = conn.Execute("SELECT d.Reporter FROM doc d INNER JOIN oauser u ON u.id = d.Reporter WHERE d.id=" & SqlInt(id))
         If Not rsMainW.EOF Then
             mainUidW = CLng(rsMainW("Reporter") & "")
             If mainUidW > 0 Then keepDict(mainUidW) = True

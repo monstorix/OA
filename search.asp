@@ -175,7 +175,7 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
         End If
     End If
     jzmc = SqlStr(Session("SearchJzmc") & "")
-    If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE 用户名='" & jzmc & "')"
+    If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE username='" & jzmc & "')"
     ' 标签筛选：选中的标签须挂在该稿件上（doc_tags 关联子查询；
     ' doc_tags 无 id 列，外层 id 无歧义）
     tagid = Session("SearchTagid") & ""
@@ -274,7 +274,7 @@ If iPageNum > totalPages Then iPageNum = totalPages
 ' 【时区适配】DATETIME 列 DATE_FORMAT 字符串化（原理同 gjgl.asp——引擎非 UTC
 ' 时区下 ADODB 读 DATETIME 会按 UTC 解释转本地 +8h；字符串直达零偏移）
 strSql = "SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, DATE_FORMAT(d.gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, d.Reporter, d.type+0 AS typeNum"
-strSql = strSql & ", u.用户名 AS reporterName"
+strSql = strSql & ", u.username AS reporterName"
 If ownExpr <> "" Then strSql = strSql & ", (d.Reporter = " & CLng(ownUidS) & ownExpr & ") AS ownFlag"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
 strSql = strSql & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
@@ -311,7 +311,7 @@ If Not rs.EOF Then
     rsT.Close
     Set rsT = Nothing
     If ScoreReady() Then
-        Set rsT = conn.Execute("SELECT dr.doc_id, u.用户名 AS rname FROM doc_reporters dr" & _
+        Set rsT = conn.Execute("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
                                " INNER JOIN oauser u ON u.id = dr.user_id" & _
                                " INNER JOIN doc d ON d.id = dr.doc_id" & _
                                " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _

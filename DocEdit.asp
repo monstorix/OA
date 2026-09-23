@@ -185,8 +185,8 @@ End If
 ' （嵌套守卫：VBScript 的 And 不短路，禁止 "IsNumeric(x) And CLng(x)" 写法）
 If IsNumeric(docReporter) Then
     If CLng(docReporter) > 0 Then
-        Set rs1 = conn.Execute("SELECT 用户名 FROM oauser WHERE id=" & docReporter)
-        If Not rs1.EOF Then docReporterName = rs1("用户名") & ""
+        Set rs1 = conn.Execute("SELECT username FROM oauser WHERE id=" & docReporter)
+        If Not rs1.EOF Then docReporterName = rs1("username") & ""
         rs1.Close
         Set rs1 = Nothing
     End If
@@ -218,8 +218,8 @@ End If
 ' 故必须用嵌套 If 分层守卫（docModder 新建时为空串）
 If IsNumeric(docModder) Then
     If CLng(docModder) > 0 Then
-        Set rs1 = conn.Execute("SELECT 用户名 FROM oauser WHERE id=" & docModder)
-        If Not rs1.EOF Then docModderName = rs1("用户名") & ""
+        Set rs1 = conn.Execute("SELECT username FROM oauser WHERE id=" & docModder)
+        If Not rs1.EOF Then docModderName = rs1("username") & ""
         rs1.Close
         Set rs1 = Nothing
     End If
@@ -255,7 +255,7 @@ End If
 Set repList = Server.CreateObject("Scripting.Dictionary")   ' user_id -> Array(用户名, 得分文本)
 If ScoreReady() Then
     If id <> 0 Then
-        Set rsScore = conn.Execute("SELECT dr.user_id, u.用户名 AS rname, dr.score" & _
+        Set rsScore = conn.Execute("SELECT dr.user_id, u.username AS rname, dr.score" & _
                                    " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
                                    " WHERE dr.doc_id = " & id & " ORDER BY dr.user_id")
         Do While Not rsScore.EOF
@@ -323,7 +323,7 @@ If CollabReady() Then
         ' （徽章只标身份不标动作——部分编辑也以本人身份提交稿件）
         Dim rsRev, revTimeV, revNameV, revDiffV, revCount, revRoleV, revClsV, revTagV
         revCount = 0
-        Set rsRev = conn.Execute("SELECT r.editor_name, DATE_FORMAT(r.edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, r.diff_html, COALESCE(uid_u.用户类别, (SELECT u2.用户类别 FROM oauser u2 WHERE u2.用户名 = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
+        Set rsRev = conn.Execute("SELECT r.editor_name, DATE_FORMAT(r.edit_time, '%Y-%m-%d %H:%i:%s') AS edit_time, r.diff_html, COALESCE(uid_u.urole, (SELECT u2.urole FROM oauser u2 WHERE u2.username = r.editor_name ORDER BY u2.id LIMIT 1), '记者') AS urole FROM doc_revisions r LEFT JOIN oauser uid_u ON uid_u.id = r.editor_id WHERE r.doc_id=" & id & " ORDER BY r.id DESC LIMIT 8")
         Do While Not rsRev.EOF
             revNameV = rsRev("editor_name") & ""
             revTimeV = FmtDateTime(rsRev("edit_time"))
@@ -433,12 +433,12 @@ End If
 repJs = ""
 initJs = ""
 scoreJs = ""
-Set rsRepAll = conn.Execute("SELECT id, 用户名, 用户类别 FROM oauser ORDER BY id ASC")
+Set rsRepAll = conn.Execute("SELECT id, username, urole FROM oauser ORDER BY id ASC")
 Do While Not rsRepAll.EOF
     uidTmp = CLng(rsRepAll("id"))
     If repJs <> "" Then repJs = repJs & ","
     ' 键带引号：repData 以 JSON 岛输出，JSON.parse 要求字符串键
-    repJs = repJs & """" & uidTmp & """:" & JsStr(rsRepAll("用户名") & "")
+    repJs = repJs & """" & uidTmp & """:" & JsStr(rsRepAll("username") & "")
     If repList.Exists(uidTmp) Then
         If initJs <> "" Then initJs = initJs & ","
         initJs = initJs & uidTmp
@@ -447,9 +447,9 @@ Do While Not rsRepAll.EOF
     End If
     If uidTmp <> mainUid Then
 %>
-                <label class="rep-row" data-name="<%=Server.HTMLEncode(rsRepAll("用户名") & "")%>" style="display:flex;align-items:center;padding:2px 0;">
+                <label class="rep-row" data-name="<%=Server.HTMLEncode(rsRepAll("username") & "")%>" style="display:flex;align-items:center;padding:2px 0;">
                   <input type="checkbox" class="rep-cb mr-1" name="rep_<%=uidTmp%>" value="1"<%If repList.Exists(uidTmp) Then%> checked<%End If%>>
-                  <span><%=Server.HTMLEncode(rsRepAll("用户名") & "")%><span class="has-text-grey is-size-7">（<%=Server.HTMLEncode(rsRepAll("用户类别") & "")%>）</span></span>
+                  <span><%=Server.HTMLEncode(rsRepAll("username") & "")%><span class="has-text-grey is-size-7">（<%=Server.HTMLEncode(rsRepAll("urole") & "")%>）</span></span>
                 </label>
 <%
     End If

@@ -82,12 +82,12 @@ If Request.QueryString("doing") = "save" Then
         msgCls = "is-danger"
     Else
         ' 用户名全站唯一（先查后插，数据库无唯一索引，与 insert_user 同口径）
-        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE 用户名=" & SqlStr(name))
+        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(name))
         If CLng(rs("cnt") & "") > 0 Then
             msg = "该用户名已存在，请换一个或直接登录"
             msgCls = "is-danger"
         Else
-            strSql = "INSERT INTO oauser (用户类别, 用户名, 密码, 密保问题, 密保答案) VALUES (" & _
+            strSql = "INSERT INTO oauser (urole, username, password, sec_q, sec_a) VALUES (" & _
                      SqlStr("记者") & ", " & SqlStr(name) & ", " & SqlStr(UCase(md5(Trim(pass)))) & ", " & _
                      IIf(sqQ <> "", SqlStr(sqQ), "NULL") & ", " & _
                      IIf(sqQ <> "", SqlStr(UCase(md5(NormAnswer(sqA)))), "NULL") & ")"

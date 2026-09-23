@@ -31,8 +31,8 @@ If del_id = selfId Then
 Else
     ' 先取用户名用于反馈（删除后即无从读取）
     delName = ""
-    Set rs = conn.Execute("SELECT 用户名 FROM oauser WHERE id=" & del_id)
-    If Not rs.EOF Then delName = rs("用户名") & ""
+    Set rs = conn.Execute("SELECT username FROM oauser WHERE id=" & del_id)
+    If Not rs.EOF Then delName = rs("username") & ""
     rs.Close
     Set rs = Nothing
 

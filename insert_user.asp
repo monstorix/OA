@@ -45,7 +45,7 @@ If Request.QueryString("doing") = "insert" Then
     ElseIf pass1 <> pass2 Then
         msg = "两次输入的密码不一致"
     Else
-        Set rsChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE 用户名=" & SqlStr(user))
+        Set rsChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(user))
         If CLng(rsChk("cnt")) > 0 Then
             msg = "该用户名已存在，请换一个"
         Else
@@ -59,7 +59,7 @@ If Request.QueryString("doing") = "insert" Then
         ' ID 断层复用：显式分配最小可用ID（doc.Reporter 引用守卫防止删除用户后
         ' 其历史稿件被错挂到新用户），无空闲ID时按 MAX+1 追加。
         ' 部门/序号/手机/权限等历史字段已停用，不再产生新数据（列后续将从数据库删除）
-        strSql = "INSERT INTO oauser (id, 用户类别, 用户名, 密码) VALUES (" & _
+        strSql = "INSERT INTO oauser (id, urole, username, password) VALUES (" & _
                  NextFreeId(conn, "oauser", "doc", "Reporter") & ", " & _
                  SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
         conn.Execute strSql

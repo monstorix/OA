@@ -585,16 +585,14 @@ Function CreateTables(ByVal cs, ByRef errDesc, ByRef log)
     log = log & "表 tags 已就绪。<br>"
 
     sql = "CREATE TABLE IF NOT EXISTS `oauser` (" & _
-        "`ID` int(11) NOT NULL AUTO_INCREMENT," & _
-        "`用户类别` varchar(50) DEFAULT NULL," & _
-        "`用户名` varchar(20) DEFAULT NULL," & _
-        "`密码` varchar(225) DEFAULT NULL," & _
-        "`单位` varchar(50) DEFAULT NULL," & _
-        "`密保问题` varchar(100) DEFAULT NULL," & _
-        "`密保答案` varchar(225) DEFAULT NULL," & _
+        "`id` int(11) NOT NULL AUTO_INCREMENT," & _
+        "`urole` varchar(50) DEFAULT NULL," & _
+        "`username` varchar(20) DEFAULT NULL," & _
+        "`password` varchar(225) DEFAULT NULL," & _
+        "`sec_q` varchar(100) DEFAULT NULL," & _
+        "`sec_a` varchar(225) DEFAULT NULL," & _
         "`sflk` bit(1) DEFAULT NULL," & _
-        "`sfqf` bit(1) DEFAULT NULL," & _
-        "PRIMARY KEY (`ID`)" & _
+        "PRIMARY KEY (`id`)" & _
         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     If Not ExecDdl(cn, sql, errDesc) Then
         errDesc = "建表 oauser 失败：" & errDesc
@@ -679,7 +677,7 @@ Function CreateAdmin(ByVal cs, ByVal aName, ByVal aPass, ByRef errDesc, ByRef lo
     Set rs = cn.Execute("SELECT COUNT(*) AS cnt FROM oauser")
     cnt = CLng(rs("cnt") & "")
     rs.Close
-    Set rs = cn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE 用户名=" & SqlStr(aName))
+    Set rs = cn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(aName))
     cntSame = CLng(rs("cnt") & "")
     rs.Close
     Set rs = Nothing
@@ -693,7 +691,7 @@ Function CreateAdmin(ByVal cs, ByVal aName, ByVal aPass, ByRef errDesc, ByRef lo
     End If
 
     On Error Resume Next
-    cn.Execute "INSERT INTO oauser (用户名, 密码, 用户类别) VALUES (" & SqlStr(aName) & ", " & SqlStr(UCase(md5(aPass))) & ", N'管理员')"
+    cn.Execute "INSERT INTO oauser (username, password, urole) VALUES (" & SqlStr(aName) & ", " & SqlStr(UCase(md5(aPass))) & ", N'管理员')"
     If Err.Number <> 0 Then
         errDesc = "创建管理员失败：" & Err.Description
         Err.Clear

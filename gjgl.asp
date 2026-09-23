@@ -67,7 +67,7 @@ Set rsNew = Nothing
 ' ADODB 会把 DATETIME 字面量按 UTC 解释、读出转为本地时间（+8h 偏移且跨日）；
 ' 字符串直达不经变体转换，VB 端 FmtDate 系对 ISO 字符串解析正确且无偏移
 strSql = "SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, DATE_FORMAT(d.gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, d.status+0 AS statusNum, d.type+0 AS typeNum"
-strSql = strSql & ", u.用户名 AS reporterName"
+strSql = strSql & ", u.username AS reporterName"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
 strSql = strSql & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 Set rs = Server.CreateObject("ADODB.RecordSet")
@@ -102,7 +102,7 @@ If Not rs.EOF Then
     ' 合作记者：绑定表中除主记者（doc.Reporter）外的其余绑定，一次 IN 查询取回
     ' （绑定表缺失时 ScoreReady 为 False，跳过——列表退化为仅显示主记者）
     If ScoreReady() Then
-        Set rsT = conn.Execute("SELECT dr.doc_id, u.用户名 AS rname FROM doc_reporters dr" & _
+        Set rsT = conn.Execute("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
                                " INNER JOIN oauser u ON u.id = dr.user_id" & _
                                " INNER JOIN doc d ON d.id = dr.doc_id" & _
                                " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _

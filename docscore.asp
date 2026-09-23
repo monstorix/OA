@@ -114,7 +114,7 @@ Set repNames = Server.CreateObject("Scripting.Dictionary")
 Set repUids = Server.CreateObject("Scripting.Dictionary")
 pairList = ""
 If pageIds <> "" And scoreOk Then
-    Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.用户名 AS rname, dr.score" & _
+    Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
                             " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
                             " WHERE dr.doc_id IN (" & pageIds & ") ORDER BY dr.doc_id, dr.user_id")
     Do While Not rsDR.EOF
@@ -178,11 +178,11 @@ End If
 ' 不利于筛选，下拉只出现本月确实有稿可选的人
 Dim rsU
 If isEditor Then
-    Set rsU = conn.Execute("SELECT DISTINCT u.id, u.用户名 FROM oauser u" & _
+    Set rsU = conn.Execute("SELECT DISTINCT u.id, u.username FROM oauser u" & _
                            " INNER JOIN doc_reporters dr ON dr.user_id = u.id" & _
                            " INNER JOIN doc d ON d.id = dr.doc_id" & _
                            " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & _
-                           " ORDER BY u.用户名 ASC")
+                           " ORDER BY u.username ASC")
 End If
 
 isSaved = (Request.QueryString("saved") & "" = "1")
@@ -253,7 +253,7 @@ End Function
 <%
 Do While Not rsU.EOF
 %>
-                <option value="<%=CLng(rsU("id"))%>"<%If jf = CStr(CLng(rsU("id"))) Then%> selected<%End If%>><%=Server.HTMLEncode(rsU("用户名") & "")%></option>
+                <option value="<%=CLng(rsU("id"))%>"<%If jf = CStr(CLng(rsU("id"))) Then%> selected<%End If%>><%=Server.HTMLEncode(rsU("username") & "")%></option>
 <%
     rsU.MoveNext
 Loop

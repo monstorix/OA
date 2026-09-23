@@ -132,8 +132,8 @@ Sub ProbeStruct()
     stModtime  = HasCol("doc", "modtime")
     stTags     = HasTbl("tags")
     stDocTags  = HasTbl("doc_tags")
-    stSqQ      = HasCol("oauser", "密保问题")
-    stSqA      = HasCol("oauser", "密保答案")
+    stSqQ      = HasCol("oauser", "sec_q")
+    stSqA      = HasCol("oauser", "sec_a")
     If Err.Number <> 0 Then
         structErr = Err.Description
         Err.Clear
@@ -298,19 +298,22 @@ If convDone Then
         End If
     End If
 
-    ' oauser 密保字段（记者自助注册 + 登录页密保找回）：缺失才 ALTER
-    If Not HasCol("oauser", "密保问题") Then
-        conn.Execute "ALTER TABLE oauser ADD COLUMN 密保问题 varchar(100) NULL"
+    ' oauser 密保字段（记者自助注册 + 登录页密保找回）：缺失才 ALTER。
+    ' 【列名迁移】中文列已统一改英文（密保问题→sec_q、密保答案→sec_a），
+    ' 本自适应仅在全新库（两列皆缺）时补建新名——旧中文列的存在不代表
+    ' sec_q 已就绪，旧库请先执行列改名再运行体检
+    If Not HasCol("oauser", "sec_q") Then
+        conn.Execute "ALTER TABLE oauser ADD COLUMN sec_q varchar(100) NULL"
         If Err.Number = 0 Then
-            createdList = createdList & "密保问题|"
+            createdList = createdList & "sec_q|"
         Else
             Err.Clear
         End If
     End If
-    If Not HasCol("oauser", "密保答案") Then
-        conn.Execute "ALTER TABLE oauser ADD COLUMN 密保答案 varchar(225) NULL"
+    If Not HasCol("oauser", "sec_a") Then
+        conn.Execute "ALTER TABLE oauser ADD COLUMN sec_a varchar(225) NULL"
         If Err.Number = 0 Then
-            createdList = createdList & "密保答案|"
+            createdList = createdList & "sec_a|"
         Else
             Err.Clear
         End If
@@ -381,7 +384,7 @@ If convDone Then
                          " SET d.Reporter = m.old_reporter" & _
                          " WHERE (d.Reporter IS NULL OR d.Reporter = 0)" & _
                          " AND m.old_reporter > 0" & _
-                         " AND EXISTS (SELECT 1 FROM oauser u WHERE u.ID = m.old_reporter)"
+                         " AND EXISTS (SELECT 1 FROM oauser u WHERE u.id = m.old_reporter)"
             If Err.Number = 0 Then
                 conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
                              " SELECT d.id, d.Reporter FROM doc d" & _
@@ -816,9 +819,9 @@ If Err.Number = 0 Then
     End If
 End If
 If Err.Number = 0 Then
-    Set uaRsU = conn.Execute("SELECT ID, 用户名, 用户类别 FROM oauser ORDER BY ID")
+    Set uaRsU = conn.Execute("SELECT id, username, urole FROM oauser ORDER BY id")
     Do While Not uaRsU.EOF
-        Select Case uaRsU("用户类别") & ""
+        Select Case uaRsU("urole") & ""
             Case "管理员"
                 uaCls4 = "is-danger is-light"
             Case "编辑"
@@ -827,9 +830,9 @@ If Err.Number = 0 Then
                 uaCls4 = "is-success is-light"
         End Select
         uaUserHtml = uaUserHtml & "<label class=""ua-user-item"">" & _
-            "<input type=""checkbox"" class=""ua-ucb"" value=""" & ValLng(uaRsU("ID") & "") & """ data-name=""" & LCase(Server.HTMLEncode(uaRsU("用户名") & "")) & """>" & _
-            "<span class=""ua-uname"">" & Server.HTMLEncode(uaRsU("用户名") & "") & "</span>" & _
-            "<span class=""tag is-small " & uaCls4 & """>" & Server.HTMLEncode(uaRsU("用户类别") & "") & "</span>" & _
+            "<input type=""checkbox"" class=""ua-ucb"" value=""" & ValLng(uaRsU("id") & "") & """ data-name=""" & LCase(Server.HTMLEncode(uaRsU("username") & "")) & """>" & _
+            "<span class=""ua-uname"">" & Server.HTMLEncode(uaRsU("username") & "") & "</span>" & _
+            "<span class=""tag is-small " & uaCls4 & """>" & Server.HTMLEncode(uaRsU("urole") & "") & "</span>" & _
             "</label>"
         uaRsU.MoveNext
     Loop
@@ -960,7 +963,7 @@ Set conn = Nothing
             <td><%If stStatusGrpOk Then%><span class="tag is-success is-light">已就绪</span><%Else%><span class="tag is-warning">缺失·将增补</span><%End If%></td>
           </tr>
           <tr>
-            <td>oauser.密保问题 / 密保答案</td>
+            <td>oauser.sec_q / sec_a</td>
             <td>记者自助注册与登录页「忘记密码」密保找回（答案仅存 MD5 摘要）</td>
             <td><%If stSqOk Then%><span class="tag is-success is-light">已就绪</span><%Else%><span class="tag is-warning">缺失·将增补</span><%End If%></td>
           </tr>

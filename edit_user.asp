@@ -63,14 +63,14 @@ If Request.QueryString("doing") = "save" Then
         ' 若站点仅此一名管理员，系统将彻底失去管理能力——后端强制拦截
         msg = "不能修改自己的身份（如需变更，请由其他管理员操作）"
     Else
-        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE 用户名=" & SqlStr(userName) & " AND id<>" & editId)
+        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(userName) & " AND id<>" & editId)
         If CLng(rs("cnt")) > 0 Then
             msg = "该用户名已被其他用户占用"
         Else
-            strSql = "UPDATE oauser SET 用户名=" & SqlStr(userName) & ", 用户类别=" & SqlStr(userClass)
+            strSql = "UPDATE oauser SET username=" & SqlStr(userName) & ", urole=" & SqlStr(userClass)
             Dim newPass
             newPass = Trim(Request.Form("new_pass") & "")
-            If newPass <> "" Then strSql = strSql & ", 密码=" & SqlStr(UCase(md5(newPass)))
+            If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
             strSql = strSql & " WHERE id=" & editId
             conn.Execute strSql
             ' 改了自己的用户名则同步会话与 Cookie（与 myinfo.asp 口径一致）
@@ -88,7 +88,7 @@ End If
 
 ' 读取当前资料
 Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open "SELECT id, 用户名, 用户类别 FROM oauser WHERE id=" & editId, conn, 1, 1
+rs.Open "SELECT id, username, urole FROM oauser WHERE id=" & editId, conn, 1, 1
 If rs.EOF Then
     ' 记录不存在：统一跳转提示页（不再裸文本输出到空白页）
     rs.Close
@@ -98,8 +98,8 @@ If rs.EOF Then
     Response.Redirect "notfound.asp?t=user"
     Response.End
 End If
-userName = rs("用户名") & ""
-userClass = rs("用户类别") & ""
+userName = rs("username") & ""
+userClass = rs("urole") & ""
 rs.Close
 Set rs = Nothing
 conn.Close

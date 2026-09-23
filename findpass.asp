@@ -60,16 +60,16 @@ If step = "1" Then
     If name = "" Then
         msg = "请输入用户名"
     Else
-        Set rs = conn.Execute("SELECT id, 用户名, 密保问题, 密保答案 FROM oauser WHERE 用户名=" & SqlStr(name))
-        If rs.EOF Or Trim(rs("密保问题") & "") = "" Or Trim(rs("密保答案") & "") = "" Then
+        Set rs = conn.Execute("SELECT id, username, sec_q, sec_a FROM oauser WHERE username=" & SqlStr(name))
+        If rs.EOF Or Trim(rs("sec_q") & "") = "" Or Trim(rs("sec_a") & "") = "" Then
             ' 统一口径不区分「不存在」与「未设置」，降低账号枚举面
             msg = "该用户名不存在，或尚未设置密保问题（未设置时请联系管理员重置密码）"
         Else
             Session("fp_id") = CLng(rs("id"))
-            Session("fp_name") = rs("用户名") & ""
+            Session("fp_name") = rs("username") & ""
             Session("fp_tries") = 0
             fpId = CLng(rs("id"))
-            fpName = rs("用户名") & ""
+            fpName = rs("username") & ""
             fpTries = "0"
         End If
         rs.Close
@@ -82,14 +82,14 @@ ElseIf step = "2" Then
         ans = Request.Form("ans") & ""
         np1 = Request.Form("np1") & ""
         np2 = Request.Form("np2") & ""
-        Set rs = conn.Execute("SELECT 用户名, 密保问题, 密保答案 FROM oauser WHERE id=" & fpId)
-        If rs.EOF Or Trim(rs("密保问题") & "") = "" Or Trim(rs("密保答案") & "") = "" Then
+        Set rs = conn.Execute("SELECT username, sec_q, sec_a FROM oauser WHERE id=" & fpId)
+        If rs.EOF Or Trim(rs("sec_q") & "") = "" Or Trim(rs("sec_a") & "") = "" Then
             Session.Contents.Remove "fp_id"
             Session.Contents.Remove "fp_name"
             Session.Contents.Remove "fp_tries"
             fpId = 0
             msg = "账号密保状态已变化，请重新从第一步开始"
-        ElseIf UCase(md5(NormAnswer(ans))) <> UCase(rs("密保答案") & "") Then
+        ElseIf UCase(md5(NormAnswer(ans))) <> UCase(rs("sec_a") & "") Then
             fpTries = CStr(CLng(fpTries) + 1)
             If CLng(fpTries) >= 5 Then
                 Session.Contents.Remove "fp_id"
@@ -106,7 +106,7 @@ ElseIf step = "2" Then
         ElseIf np1 <> np2 Then
             msg = "两次输入的新密码不一致"
         Else
-            conn.Execute "UPDATE oauser SET 密码=" & SqlStr(UCase(md5(Trim(np1)))) & " WHERE id=" & fpId
+            conn.Execute "UPDATE oauser SET password=" & SqlStr(UCase(md5(Trim(np1)))) & " WHERE id=" & fpId
             If Err.Number <> 0 Then
                 msg = "密码重置写入失败：" & Err.Description
                 Err.Clear
@@ -127,15 +127,15 @@ End If
 
 ' 第二步渲染所需的密保问题（自库实时读取，页面渲染前完成）
 If fpId > 0 Then
-    Set rs = conn.Execute("SELECT 用户名, 密保问题 FROM oauser WHERE id=" & fpId)
+    Set rs = conn.Execute("SELECT username, sec_q FROM oauser WHERE id=" & fpId)
     If rs.EOF Then
         Session.Contents.Remove "fp_id"
         Session.Contents.Remove "fp_name"
         Session.Contents.Remove "fp_tries"
         fpId = 0
     Else
-        fpName = rs("用户名") & ""
-        sqQText = rs("密保问题") & ""
+        fpName = rs("username") & ""
+        sqQText = rs("sec_q") & ""
         If Trim(sqQText) = "" Then
             Session.Contents.Remove "fp_id"
             Session.Contents.Remove "fp_name"

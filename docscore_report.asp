@@ -43,11 +43,11 @@ If scoreOk Then scoreExpr = "dr.score"
 
 ' —— 明细（按记者分组排序：一稿多记在每个参与记者名下各计一行）——
 Dim rsDet
-Set rsDet = conn.Execute("SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' ORDER BY rname ASC, d.id DESC")
+Set rsDet = conn.Execute("SELECT IFNULL(u.username, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' ORDER BY rname ASC, d.id DESC")
 
 ' —— 汇总（每记者篇数与核加分数，供分组头与总计）——
 Dim rsSum
-Set rsSum = conn.Execute("SELECT IFNULL(u.用户名, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' GROUP BY u.用户名 ORDER BY rname ASC")
+Set rsSum = conn.Execute("SELECT IFNULL(u.username, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' GROUP BY u.username ORDER BY rname ASC")
 
 ' 汇总读入数组（先于明细遍历，供分组头取用）
 Dim sumNames, sumCnts, sumTotals, sumN

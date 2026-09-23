@@ -52,7 +52,7 @@ If pageNo < 1 Then pageNo = 1
 ' 用户名搜索（GET 提交，翻页链接保留关键字）
 kw = Trim(Request.QueryString("kw") & "")
 strWhere = ""
-If kw <> "" Then strWhere = " WHERE 用户名 LIKE '%" & SqlLike(kw) & "%'"
+If kw <> "" Then strWhere = " WHERE username LIKE '%" & SqlLike(kw) & "%'"
 strKwUrl = Server.URLEncode(kw)
 pagerBase = "userlist.asp?kw=" & strKwUrl & "&page="
 
@@ -68,7 +68,7 @@ If totalPages < 1 Then totalPages = 1
 If pageNo > totalPages Then pageNo = totalPages
 
 Set rs = Server.CreateObject("ADODB.Recordset")
-strSql = "SELECT id, 用户名, 用户类别 FROM oauser" & strWhere & " ORDER BY id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
+strSql = "SELECT id, username, urole FROM oauser" & strWhere & " ORDER BY id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
 rs.Open strSql, conn, 1, 1
 %>
 <!DOCTYPE html>
@@ -130,16 +130,16 @@ rs.Open strSql, conn, 1, 1
         Do While i < PAGE_SIZE And Not rs.EOF
             Dim roleCls
             roleCls = "tag is-info is-light"
-            If rs("用户类别") & "" = "管理员" Then roleCls = "tag is-danger is-light"
-            If rs("用户类别") & "" = "编辑" Then roleCls = "tag is-success is-light"
+            If rs("urole") & "" = "管理员" Then roleCls = "tag is-danger is-light"
+            If rs("urole") & "" = "编辑" Then roleCls = "tag is-success is-light"
     %>
     <tr>
       <td><%=rs("id")%></td>
-      <td><%=Server.HTMLEncode(rs("用户名") & "")%></td>
-      <td><span class="<%=roleCls%>"><%=Server.HTMLEncode(rs("用户类别") & "")%></span></td>
+      <td><%=Server.HTMLEncode(rs("username") & "")%></td>
+      <td><span class="<%=roleCls%>"><%=Server.HTMLEncode(rs("urole") & "")%></span></td>
       <td>
         <a class="button is-small is-link is-light" href="edit_user.asp?id=<%=rs("id")%>"><span class="icon is-small"><i data-lucide="pencil"></i></span><span>编辑</span></a>
-        <a class="button is-small is-danger is-light" href="dele_user_doing.asp?del_id=<%=rs("id")%>" data-confirm="确定删除用户 <%=Server.HTMLEncode(rs("用户名") & "")%> 吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <a class="button is-small is-danger is-light" href="dele_user_doing.asp?del_id=<%=rs("id")%>" data-confirm="确定删除用户 <%=Server.HTMLEncode(rs("username") & "")%> 吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
     <%

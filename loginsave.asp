@@ -39,14 +39,14 @@ If InStr(user, "'") <> 0 Then m = 9
 If InStr(user, "&") <> 0 Then m = 9
 
 If user <> "" And password <> "" And m <> 9 Then
-    strSql = "SELECT * FROM oauser WHERE 用户名='" & user & "' AND 密码='" & password & "'"
+    strSql = "SELECT * FROM oauser WHERE username='" & user & "' AND password='" & password & "'"
     Set rs = Server.CreateObject("ADODB.Recordset")
     rs.Open strSql, conn, 1, 3
     If Not rs.EOF Then
         ' 权限等级简化为三级：记者(jz)-编辑(bj)-管理员(admin)
         ' 历史角色（总监/副总/制片人/责任编辑）统一降级为编辑；
         ' 管理员可在用户管理中将其身份改为三级之一（保存即完成数据迁移）
-        Select Case rs("用户类别") & ""
+        Select Case rs("urole") & ""
             Case "记者"   : Session("jb") = "jz"
             Case "编辑"   : Session("jb") = "bj"
             Case "管理员" : Session("jb") = "admin"
@@ -54,7 +54,7 @@ If user <> "" And password <> "" And m <> 9 Then
             Case Else    : Session("jb") = "jz"
         End Select
         Session("user_id")  = rs("id")
-        Session("user_lb")  = rs("用户类别")
+        Session("user_lb")  = rs("urole")
         Session("user")     = user
         ' 部门/部门编号/权限/序号等历史字段已停用，不再写入会话（列后续将从数据库删除）
         Session("classid")  = 2
