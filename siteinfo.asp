@@ -30,7 +30,9 @@ End Function
 
 ' 原始 yaml 文本获取（Application 缓存 + mtime 版本戳）：与 conn.asp 的
 ' SiteYamlRaw 同口径镜像（本文件亦被未含 conn 的公开页独立包含，故自持
-' 一份；两者共用同一组 Application 键，先到者读盘、后到者命中缓存）
+' 一份；两者共用同一组 Application 键，先到者读盘、后到者命中缓存）。
+' 并发安全同 conn.asp：常态只读；读盘在锁外；写入持 Application.Lock
+' 并双检，避免共享 map 的无锁写竞态（生产 concurrent map fatal 整改）
 Function CfgSYamlRaw()
     Dim fso, f, ver, fresh
     CfgSYamlRaw = Application("site_yaml_raw") & ""
@@ -47,14 +49,16 @@ Function CfgSYamlRaw()
         Exit Function
     End If
     On Error GoTo 0
-    If ver <> Application("site_yaml_ver") & "" Then
-        fresh = CfgSReadText(Server.MapPath("config/site.yaml.asp"))
-        If fresh <> "" Then
-            Application("site_yaml_raw") = fresh
-            Application("site_yaml_ver") = ver
-            CfgSYamlRaw = fresh
-        End If
+    If ver = Application("site_yaml_ver") & "" Then Exit Function  ' 命中缓存
+    fresh = CfgSReadText(Server.MapPath("config/site.yaml.asp"))
+    If fresh = "" Then Exit Function    ' 重读失败：沿用缓存
+    Application.Lock
+    If Application("site_yaml_ver") & "" <> ver Then
+        Application("site_yaml_raw") = fresh
+        Application("site_yaml_ver") = ver
     End If
+    Application.Unlock
+    CfgSYamlRaw = Application("site_yaml_raw") & ""
 End Function
 
 ' 缺省兜底（yaml 缺失/损坏时使用，页面不 500）

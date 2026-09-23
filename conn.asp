@@ -53,8 +53,13 @@ End Function
 ' 并发请求下 Stream 读盘偶发失败（见上），若每次请求都读盘，失败时将导致
 ' conn 对象缺失、全站 Object required —— 故：
 '   1. mtime 未变化时直接命中 Application 缓存，完全不触碰文件；
-'   2. mtime 变化（首次请求/配置被改写）才经 CfgReadText（重试 3 次）重读；
+'   2. mtime 变化（首次请求/配置被改写）才经 CfgReadText（重试 3 次重读；
 '   3. 重读失败时沿用最近一次成功缓存（瞬时故障不致全站断连）。
+' 并发安全（生产 fatal 整改）：Application 是全进程共享 map，引擎层锁覆盖
+' 不完备，无锁写在并发请求下可触发 Go fatal "concurrent map iteration and
+' map write" 并致进程崩溃重启。因此：常态路径只读；重读文件在锁外（文件
+' IO 慢，勿占全局锁）；仅写入时持 Application.Lock 并双检（他请求可能已
+' 抢先写入同版本），锁内不得 Redirect/End（手册明示会冻结锁对象）。
 ' 未含 conn 的公开页（login/notfound）由 siteinfo.asp 的同口径镜像实现
 Function SiteYamlRaw()
     Dim fso, f, ver, fresh
@@ -72,15 +77,16 @@ Function SiteYamlRaw()
         Exit Function   ' 元数据不可得：沿用缓存（可能为空 → 调用方走缺省）
     End If
     On Error GoTo 0
-    If ver <> Application("site_yaml_ver") & "" Then
-        fresh = CfgReadText(Server.MapPath("config/site.yaml.asp"))
-        If fresh <> "" Then
-            Application("site_yaml_raw") = fresh
-            Application("site_yaml_ver") = ver
-            SiteYamlRaw = fresh
-        End If
-        ' 重读失败：保留原缓存；无缓存时返回空（connReady=False 引导安装）
+    If ver = Application("site_yaml_ver") & "" Then Exit Function  ' 命中缓存
+    fresh = CfgReadText(Server.MapPath("config/site.yaml.asp"))
+    If fresh = "" Then Exit Function    ' 重读失败：保留原缓存
+    Application.Lock
+    If Application("site_yaml_ver") & "" <> ver Then
+        Application("site_yaml_raw") = fresh
+        Application("site_yaml_ver") = ver
     End If
+    Application.Unlock
+    SiteYamlRaw = Application("site_yaml_raw") & ""
 End Function
 
 ' 缺省兜底（yaml 缺失/损坏时：connReady=False 引导安装向导，页面不 500）
