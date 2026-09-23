@@ -610,7 +610,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20260924"></script>
+<script src="js/DocEdit.js?v=20260923-2"></script>
 </body>
 </html>
  

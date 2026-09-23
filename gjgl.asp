@@ -310,9 +310,9 @@ End Select
 <!--#include file="pagefoot.asp"-->
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
-<script src="js/gjgl.js"></script>
+<script src="js/gjgl.js?v=20260923-2"></script>
 <%End If%>
-<script src="js/batchdl.js?v=20260923"></script>
+<script src="js/batchdl.js?v=20260923-2"></script>
 </body>
 </html>
 <%

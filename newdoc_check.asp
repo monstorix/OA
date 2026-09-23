@@ -13,6 +13,11 @@ role = Session("jb") & ""
 
 Response.ContentType = "application/json"
 Response.Charset = "utf-8"
+' 【防缓存强制化】GET 轮询禁缓存：生产 nginx/Linux 链路 Expires=-1 被折算为未来
+' 8 小时（详见 keepalive.asp 头注）——新稿提醒被缓存后既停更、也失去保活作用
+Response.CacheControl = "no-store"
+Response.AddHeader "Pragma", "no-cache"
+Response.Expires = -1
 
 If role = "" Then
     conn.Close

@@ -219,7 +219,7 @@
     goBtn.disabled = true;
     goBtn.classList.add('is-loading');
     try {
-      const res = await fetch('docexport.asp?act=list&ids=' + ids);
+      const res = await fetch('docexport.asp?act=list&ids=' + ids, { cache: 'no-store' });
       const d = await res.json();
       if (!res.ok || !d.ok) {
         if (d && d.msg === '登录状态已失效，请重新登录' && typeof window.uiSessExpired === 'function') {

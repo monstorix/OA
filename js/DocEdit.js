@@ -485,7 +485,7 @@ const initEditor = () => {
 let sessionAlive = true;
 const checkSessionNow = async () => {
   try {
-    const res = await fetch('keepalive.asp', { headers: { 'Accept': 'application/json' } });
+    const res = await fetch('keepalive.asp', { cache: 'no-store', headers: { 'Accept': 'application/json' } });
     if (!res.ok) { return; }
     const d = await res.json();
     setSessionAlive(!!d.ok);
@@ -554,12 +554,12 @@ const collabOnC = document.body.dataset.collab === '1';
 const releaseLock = () => {
   if (releasedC || !collabOnC || docIdC <= 0) { return; }
   releasedC = true;
-  try { fetch('editlock.asp?act=release&id=' + docIdC, { keepalive: true }); } catch (e) { /* 尽力而为 */ }
+  try { fetch('editlock.asp?act=release&id=' + docIdC, { keepalive: true, cache: 'no-store' }); } catch (e) { /* 尽力而为 */ }
 };
 let releasedC = false;
 if (collabOnC && docIdC > 0) {
   const hbTick = () => {
-    fetch('editlock.asp?act=hb&id=' + docIdC)
+    fetch('editlock.asp?act=hb&id=' + docIdC, { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (!d || !d.ok) { return; }

@@ -18,6 +18,11 @@
 ' 与 DocEdit 元数据/正文分查同口径）。
 Response.ContentType = "application/json"
 Response.Charset = "utf-8"
+' 【防缓存强制化】GET 接口禁缓存（详见 keepalive.asp 头注）：本接口返回鉴权后
+' 稿件正文，被中间层/浏览器缓存既有陈旧正文风险也有越权缓存风险，必须 no-store
+Response.CacheControl = "no-store"
+Response.AddHeader "Pragma", "no-cache"
+Response.Expires = -1
 
 Dim role, okSession
 role = Session("jb") & ""

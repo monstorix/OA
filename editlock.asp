@@ -14,6 +14,11 @@
 '   在新引擎压测下未复现，占位不再需要；若旧版引擎回退需重新加回。）
 Response.ContentType = "application/json"
 Response.Charset = "utf-8"
+' 【防缓存强制化】GET 探针禁缓存：生产 nginx/Linux 链路 Expires=-1 被折算为未来
+' 8 小时（详见 keepalive.asp 头注）——心跳响应若被缓存，软锁清单与保活同时失效
+Response.CacheControl = "no-store"
+Response.AddHeader "Pragma", "no-cache"
+Response.Expires = -1
 If Session("jb") = "" Then
     Response.Write "{""ok"":false}"
     Response.End

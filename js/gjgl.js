@@ -32,7 +32,7 @@ if (window.Notification && Notification.permission === 'default') {
 
 const pollNewDocs = async () => {
   try {
-    const res = await fetch(`newdoc_check.asp?since=${lastDocId}`);
+    const res = await fetch(`newdoc_check.asp?since=${lastDocId}`, { cache: 'no-store' });
     if (!res.ok) { return; }
     const d = await res.json();
     if (d.ok === false) {

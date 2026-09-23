@@ -187,7 +187,7 @@
     window.uiSessExpired = showExpired;
     const tick = async () => {
       try {
-        const res = await fetch('keepalive.asp', { headers: { 'Accept': 'application/json' } });
+        const res = await fetch('keepalive.asp', { cache: 'no-store', headers: { 'Accept': 'application/json' } });
         if (!res.ok) { return; }
         const d = await res.json();
         if (!d.ok) {
