@@ -547,10 +547,20 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
       （否则 400px 下出现 "2026-/09-18" 式折行，观感零散） */
 .td-nowrap { white-space: nowrap; }
 
-/* 22.5 编辑页标题区修改记录按钮：窄屏长标题下允许换行（按钮落到第二行
-      仍靠右），桌面不换行保持单行节奏；内边距微收与返回按钮视觉平衡 */
-.doc-head-row { flex-wrap: wrap; row-gap: .5rem; }
-.doc-head-row .rev-head-btn { padding-left: .75em; padding-right: .75em; }
+/* 22.5 编辑页标题输入框行：修改记录按钮与输入框同行右置。
+      .control 转 flex（input 撑满余量、按钮固定宽），输入框视觉高度
+      与按钮齐平；窄屏（≤768px）按钮换行至输入框下方靠右——同行会让
+      标题框只剩 ~130px 可编辑宽 */
+.doc-title-row { display: flex; align-items: stretch; gap: .5rem; }
+.doc-title-row .input { flex: 1 1 auto; width: auto; min-width: 0; }
+.doc-title-row .rev-head-btn { flex: 0 0 auto; padding-left: .9em; padding-right: .9em; }
+.doc-title-row .rev-head-btn .icon { margin-right: .35em; }
+/* 窄屏按钮换行至输入框下方靠右：400px 下同行会让标题框只剩 ~130px 可编辑宽 */
+@media screen and (max-width: 768px) {
+  .doc-title-row { flex-wrap: wrap; }
+  .doc-title-row .input { flex: 1 1 100%; }
+  .doc-title-row .rev-head-btn { margin-left: auto; }
+}
 
 /* 22.4 窄屏卡片式列表（gjgl/search 等加了 is-card-list 的表格）：
       ≤768px 隐藏横向标头，每行转成一张 Bulma 风格卡片，单元格以

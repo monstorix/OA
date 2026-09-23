@@ -362,21 +362,11 @@ End If
 <section class="section pt-3">
   <div class="container is-fluid">
     <% ' WP 经典式双栏布局：左栏标题+编辑器（三分之二），右栏四个面板（≤768px 自动堆叠） %>
-    <div class="is-flex is-align-items-center mb-3 doc-head-row">
+    <div class="is-flex is-align-items-center mb-3">
       <button type="button" class="button is-light mr-2" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
         <span class="icon"><i data-lucide="arrow-left"></i></span>
       </button>
       <h1 class="title is-4 mb-0">编辑稿件</h1>
-<%If collabOn And id <> 0 And revCount > 0 Then%>
-      <% ' 修改记录入口提升至标题区（原藏于属性面板末排不显眼，编辑易误以为
-         ' 他人没改动——WangEditor 无 Word 式批注增删标记）：胶囊按钮承载
-         ' 条数 + 当前版本号，ml-auto 靠右与返回按钮同高保持工具行节奏 %>
-      <button type="button" class="button is-light rev-head-btn" style="margin-left:auto;" onclick="toggleRevPanel();" title="查看本稿的历次修改（含编辑审稿与记者修改）">
-        <span class="icon"><i data-lucide="history"></i></span>
-        <span>修改记录&nbsp;<strong class="has-text-link"><%=revCount%></strong>&nbsp;条</span>
-        <span class="tag is-link is-light ml-1">v<%=baseVer%></span>
-      </button>
-<%End If%>
     </div>
 <% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
 <%If collabOn And lockHtml <> "" Then%>
@@ -393,8 +383,16 @@ End If
         <% ' 左栏：标题 + 编辑器（移动端整栏堆叠；桌面 flex 撑满与右栏底对齐） %>
         <div class="column is-three-quarters doc-left-col">
           <div class="field mb-2">
-            <div class="control">
+            <% ' 修改记录按钮与标题输入框同行右置（编辑视觉焦点在标题+正文，
+               '  右栏属性面板无暇顾及）；版本号收入弹窗标题，按钮只留条数 %>
+            <div class="control doc-title-row">
               <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100" placeholder="在此输入稿件标题" value="<%=Server.HTMLEncode(docTitle)%>">
+<%If collabOn And id <> 0 And revCount > 0 Then%>
+              <button type="button" class="button is-light rev-head-btn" onclick="toggleRevPanel();" title="查看本稿的历次修改（当前版本 v<%=baseVer%>，含编辑审稿与记者修改）">
+                <span class="icon is-small"><i data-lucide="history"></i></span>
+                <span>修改记录 <strong class="has-text-link"><%=revCount%></strong> 条</span>
+              </button>
+<%End If%>
             </div>
           </div>
           <div class="editor-area">
@@ -566,7 +564,7 @@ Set conn = Nothing
       <div class="modal-background" onclick="toggleRevPanel();"></div>
       <div class="modal-card ui-modal-sm ui-modal-rev">
         <header class="modal-card-head">
-          <p class="modal-card-title">修改记录（<%=revCount%>）</p>
+          <p class="modal-card-title">修改记录（<%=revCount%>）<span class="tag is-link is-light ml-2" style="vertical-align:middle;" title="当前版本号">v<%=baseVer%></span></p>
           <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
         </header>
         <% ' 身份过滤：勾选后视图仅保留 .rev-editor（编辑）条目，客户端过滤
