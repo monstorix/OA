@@ -1,5 +1,6 @@
 <%@ Language=VBScript %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="./idalloc.asp"-->
 <!--#include file="docplain.asp"-->
 <%
