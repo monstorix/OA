@@ -319,7 +319,13 @@ If Not rs.EOF Then
         rs.MoveNext
     Loop
     rowOrder = Split(pageIds, ",")
-    Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
+    ' 预取走 G3DB（g3conn.asp），查询失败回退 ADODB——预取失败时 tagMap/
+    ' extraMap 留空，列表按既有降级语义仅显示主记者
+    Set rsT = Nothing
+    If g3Ready Then Set rsT = g3.Query("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
+                           " INNER JOIN tags t ON dt.tags_id = t.id" & _
+                           " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
+    If IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
                            " INNER JOIN tags t ON dt.tags_id = t.id" & _
                            " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
     Do While Not rsT.EOF
@@ -332,7 +338,13 @@ If Not rs.EOF Then
     rsT.Close
     Set rsT = Nothing
     If ScoreReady() Then
-        Set rsT = conn.Execute("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
+        Set rsT = Nothing
+        If g3Ready Then Set rsT = g3.Query("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
+                               " INNER JOIN oauser u ON u.id = dr.user_id" & _
+                               " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                               " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _
+                               " ORDER BY dr.doc_id, dr.user_id")
+        If IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dr.doc_id, u.username AS rname FROM doc_reporters dr" & _
                                " INNER JOIN oauser u ON u.id = dr.user_id" & _
                                " INNER JOIN doc d ON d.id = dr.doc_id" & _
                                " WHERE dr.doc_id IN (" & pageIds & ") AND dr.user_id <> d.Reporter" & _

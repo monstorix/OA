@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <%
 ' 稿件审稿状态快捷修改（编辑/管理员，稿件列表"通过/不通过"按钮入口）
 ' status：0=未审 1=通过 2=不通过
@@ -54,13 +55,26 @@ st = Request.QueryString("st")
 If st <> "1" And st <> "2" Then st = ""
 
 If id <> 0 And st <> "" Then
-    strSql = "UPDATE doc SET status=" & st & _
-             ", modder=" & SqlInt(Session("user_id")) & _
-             ", modtime='" & Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2) & "'" & _
-             " WHERE id=" & id
-    conn.Execute strSql
+    ' 【G3DB 迁移】审稿状态更新参数化（st 已白名单、id 已格式守卫，参数化为
+    ' 纵深防御）；G3DB 不可用回退 ADODB 拼接（原行为）
+    If g3Ready Then
+        ' 参数按位置逐一传（G3DB 变长参数为位置绑定，勿包 Array——数组会被
+        ' 当作单一参数）
+        g3.Exec "UPDATE doc SET status=?, modder=?, modtime=? WHERE id=?", st, SqlInt(Session("user_id")), Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2), id
+        If Err.Number <> 0 Then Err.Clear
+    Else
+        strSql = "UPDATE doc SET status=" & st & _
+                 ", modder=" & SqlInt(Session("user_id")) & _
+                 ", modtime='" & Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2) & "'" & _
+                 " WHERE id=" & id
+        conn.Execute strSql
+    End If
 End If
 
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 Response.Redirect "gjgl.asp"

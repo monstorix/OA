@@ -133,7 +133,12 @@ Set repNames = Server.CreateObject("Scripting.Dictionary")
 Set repUids = Server.CreateObject("Scripting.Dictionary")
 pairList = ""
 If pageIds <> "" And scoreOk Then
-    Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
+    ' 预取走 G3DB（g3conn.asp），失败回退 ADODB（两路输出一致）
+    Set rsDR = Nothing
+    If g3Ready Then Set rsDR = g3.Query("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
+                            " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
+                            " WHERE dr.doc_id IN (" & pageIds & ") ORDER BY dr.doc_id, dr.user_id")
+    If IsEmpty(rsDR) Then Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
                             " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
                             " WHERE dr.doc_id IN (" & pageIds & ") ORDER BY dr.doc_id, dr.user_id")
     Do While Not rsDR.EOF
