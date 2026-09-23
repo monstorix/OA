@@ -1,6 +1,7 @@
 <% @language="vbscript" %>
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' 稿件搜索页
@@ -26,6 +27,7 @@ Dim docTags, rsT, docType
 Dim hasAdvanced, optSel
 Dim ownUidS, ownExpr, isOwn
 Dim extraMap, extraCnt, tagMap, curHtml, pageIds, firstId, curId
+Dim rowMap, rowOrder, rid, rowArr, ownFlagV
 
 ' 转义单引号，防止用户输入破坏 SQL 结构（MySQL/SQLite 通用写法）
 Function SqlStr(s)
@@ -278,14 +280,29 @@ strSql = strSql & ", u.username AS reporterName"
 If ownExpr <> "" Then strSql = strSql & ", (d.Reporter = " & CLng(ownUidS) & ownExpr & ") AS ownFlag"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
 strSql = strSql & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
-Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open strSql, conn, 1, 1
+' 【G3DB 迁移】列表查询走 G3DB（g3conn.asp），不可用/失败回退 ADODB 旧路径。
+' G3DB 结果集 forward-only、MoveFirst 为静默无操作（2026-09-24 探针实证）——
+' 两路统一废除「收集 pageIds 后 MoveFirst 回扫」：首遍即把行字段收进 rowMap
+' （doc_id → 字段数组，含记者端归属判定所需 Reporter/ownFlag），pageIds 保持
+' 插入顺序，渲染按序回放，两条路径的收集与渲染代码完全一致
+If g3Ready Then
+    Set rs = g3.Query(strSql)
+Else
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
+If IsEmpty(rs) Then
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
 
 ' 当页数据一次性预取（消除逐行 N+1 查询，与 gjgl.asp 同款）：先收集当页 doc_id
 ' （自增主键，无注入面）。标签一条 IN 查询取回，聚合为 doc_id → 已转义徽章 HTML；
 ' 合作记者（绑定表中除主记者外）同样一条 IN 查询聚合为名单/人数——原实现每行
 ' 发一次标签查询，一页 20 行即 20 次数据库往返。绑定表缺失（ScoreReady 为 False）
 ' 或空结果集时跳过合作记者——记者列退化为仅主记者
+Set rowMap = Server.CreateObject("Scripting.Dictionary")
+rowOrder = Array()
 Set tagMap = Server.CreateObject("Scripting.Dictionary")
 Set extraMap = Server.CreateObject("Scripting.Dictionary")
 Set extraCnt = Server.CreateObject("Scripting.Dictionary")
@@ -296,8 +313,12 @@ If Not rs.EOF Then
         If Not firstId Then pageIds = pageIds & ","
         pageIds = pageIds & CLng(rs("id"))
         firstId = False
+        ownFlagV = ""
+        If ownExpr <> "" Then ownFlagV = rs("ownFlag") & ""
+        rowMap(CLng(rs("id"))) = Array(rs("id"), rs("DocTitle") & "", rs("Docdata") & "", rs("gjdata") & "", rs("Reporter") & "", rs("typeNum") & "", rs("reporterName") & "", ownFlagV)
         rs.MoveNext
     Loop
+    rowOrder = Split(pageIds, ",")
     Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
                            " INNER JOIN tags t ON dt.tags_id = t.id" & _
                            " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
@@ -330,8 +351,9 @@ If Not rs.EOF Then
         rsT.Close
         Set rsT = Nothing
     End If
-    rs.MoveFirst
 End If
+rs.Close
+Set rs = Nothing
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -478,16 +500,17 @@ Set rsT = Nothing
     </thead>
     <tbody>
     <%
-    iLoop = 1
-    Do While (Not rs.EOF) And (iLoop <= iRowsPerPage)
-        rowId       = rs("id")
-        docTitle    = rs("DocTitle") & ""
-        docSubmit   = FmtDateTime(rs("Docdata"))
-        docPlay     = FormatPlayDate(rs("gjdata") & "")
-        docReporter = rs("reporterName") & ""
+    For Each rid In rowOrder
+        ' 行字段来自首遍收集的 rowMap（两路一致），归一化逻辑与旧版逐行读取相同
+        rowArr = rowMap(CLng(rid))
+        rowId       = rowArr(0)
+        docTitle    = rowArr(1)
+        docSubmit   = FmtDateTime(rowArr(2))
+        docPlay     = FormatPlayDate(rowArr(3) & "")
+        docReporter = rowArr(6)
         If docReporter = "" Then docReporter = "未知记者"
         ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
-        docType = rs("typeNum") & ""
+        docType = rowArr(5)
         If docType = "" Then
             docType = 0
         Else
@@ -518,9 +541,9 @@ Set rsT = Nothing
         <%If Session("jb") = "jz" Then%>
             <%If ownExpr = "" Then
                 ' 绑定表缺失兜底：仅主记者本人可编辑
-                isOwn = (rs("Reporter") & "" = ownUidS)
+                isOwn = (rowArr(4) & "" = ownUidS)
               Else
-                isOwn = (rs("ownFlag") & "" = "1")
+                isOwn = (rowArr(7) & "" = "1")
               End If
               If isOwn Then%>
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
@@ -538,9 +561,7 @@ Set rsT = Nothing
       </td>
     </tr>
     <%
-        iLoop = iLoop + 1
-        rs.MoveNext
-    Loop
+    Next
     %>
     </tbody>
     </table>
@@ -564,8 +585,10 @@ Set rsT = Nothing
     </div>
     <%
     End If
-    rs.Close
-    Set rs = Nothing
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     %>

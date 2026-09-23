@@ -1,5 +1,6 @@
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <!--#include file="sy.asp" -->
 <%
@@ -21,6 +22,7 @@ Dim docStatus, docType
 Dim docTags, rsT
 Dim tagMap, pageIds, firstId, curId, curHtml
 Dim extraMap, extraCnt
+Dim rowMap, rowOrder, rid, rowArr
 
 If IsNumeric(Request.QueryString("iPageNum")) Then
     iPageNum = CLng(Request.QueryString("iPageNum"))
@@ -70,12 +72,27 @@ strSql = "SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') A
 strSql = strSql & ", u.username AS reporterName"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
 strSql = strSql & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
-Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open strSql, conn, 1, 1
+' 【G3DB 迁移】列表查询走 G3DB（g3conn.asp），不可用/失败回退 ADODB 旧路径。
+' G3DB 结果集为 forward-only、MoveFirst 为静默无操作（2026-09-24 探针实证），
+' 故两路统一废除「收集 pageIds 后 MoveFirst 回扫」——首遍即把行字段收进
+' rowMap（doc_id → 字段数组），pageIds 保持插入顺序，渲染按序回放，
+' 两条路径的收集与渲染代码完全一致
+If g3Ready Then
+    Set rs = g3.Query(strSql)
+Else
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
+If IsEmpty(rs) Then
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
 
 ' 标签一次性预取（消除逐行 N+1 查询）：先收集当页 doc_id（自增主键，无注入面），
 ' 再以一条 IN 查询取回全部关联标签，聚合为 Dictionary（doc_id → 已转义徽章 HTML），
 ' 行渲染时直接查内存。原实现每行发一次查询，一页 20 行即 20 次数据库往返。
+Set rowMap = Server.CreateObject("Scripting.Dictionary")
+rowOrder = Array()
 Set tagMap = Server.CreateObject("Scripting.Dictionary")
 ' 合作记者预取容器：doc_id → 名单（、连接，已转义）与人数（绑定表除主记者外）
 Set extraMap = Server.CreateObject("Scripting.Dictionary")
@@ -87,8 +104,10 @@ If Not rs.EOF Then
         If Not firstId Then pageIds = pageIds & ","
         pageIds = pageIds & CLng(rs("id"))
         firstId = False
+        rowMap(CLng(rs("id"))) = Array(rs("id"), rs("DocTitle") & "", rs("Docdata") & "", rs("gjdata") & "", rs("reporterName") & "", rs("statusNum") & "", rs("typeNum") & "")
         rs.MoveNext
     Loop
+    rowOrder = Split(pageIds, ",")
     Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
     Do While Not rsT.EOF
         curId = CLng(rsT("doc_id"))
@@ -121,8 +140,9 @@ If Not rs.EOF Then
         rsT.Close
         Set rsT = Nothing
     End If
-    rs.MoveFirst
 End If
+rs.Close
+Set rs = Nothing
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -187,24 +207,24 @@ End If
     </thead>
     <tbody>
     <%
-    iLoop = 1
-    Do While (Not rs.EOF) And (iLoop <= iRowsPerPage)
-        ' 按列名读取（后续删除 DocID/lanmu 等停用列时不受列序影响）
-        rowId      = rs("id")
-        docTitle   = rs("DocTitle") & ""
-        docSubmit  = FmtDateTime(rs("Docdata"))
-        docPlay    = FormatPlayDate(rs("gjdata") & "")
-        docReporter = rs("reporterName") & ""
+    For Each rid In rowOrder
+        ' 行字段来自首遍收集的 rowMap（两路一致），归一化逻辑与旧版逐行读取相同
+        rowArr = rowMap(CLng(rid))
+        rowId      = rowArr(0)
+        docTitle   = rowArr(1)
+        docSubmit  = FmtDateTime(rowArr(2))
+        docPlay    = FormatPlayDate(rowArr(3) & "")
+        docReporter = rowArr(4)
         If docReporter = "" Then docReporter = "未知记者"
         ' 审稿状态：0=未审 1=通过 2=不通过（历史行 NULL 视为未审）
-        docStatus = rs("statusNum") & ""
+        docStatus = rowArr(5)
         If docStatus = "" Then
             docStatus = 0
         Else
             docStatus = CLng(docStatus)
         End If
         ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
-        docType = rs("typeNum") & ""
+        docType = rowArr(6)
         If docType = "" Then
             docType = 0
         Else
@@ -257,9 +277,7 @@ End If
       </td>
     </tr>
     <%
-        iLoop = iLoop + 1
-        rs.MoveNext
-    Loop
+    Next
     %>
     </tbody>
     </table>
@@ -278,8 +296,10 @@ End If
     </div>
     <%
     End If
-    rs.Close
-    Set rs = Nothing
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     %>

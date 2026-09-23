@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' docscore.asp — 稿件计分与统计（集中管理页）
@@ -87,8 +88,20 @@ End If
 strSql = "SELECT d.id, d.DocTitle, d.status+0 AS statusNum, d.Docdata" & _
          " FROM doc d" & strWhere & _
          " ORDER BY d.id DESC LIMIT 500"
-Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open strSql, conn, 1, 1
+' 【G3DB 迁移】列表查询走 G3DB（g3conn.asp），不可用/失败回退 ADODB 旧路径。
+' G3DB 结果集 forward-only、MoveFirst 为静默无操作（2026-09-24 探针实证）——
+' 两路统一废除「收集 pageIds 后 MoveFirst 回扫」：首遍即把行字段收进 rowMap
+' （doc_id → 字段数组），pageIds 保持插入顺序，渲染按序回放，两路代码一致
+If g3Ready Then
+    Set rs = g3.Query(strSql)
+Else
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
+If IsEmpty(rs) Then
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
 
 ' —— 绑定记者 × 分数一次性预取（消除逐行 N+1）——
 ' repMap(doc_id) → 该稿绑定记者的渲染片段（编辑=分配输入；记者=只读文本）
@@ -99,15 +112,21 @@ rs.Open strSql, conn, 1, 1
 '   仅含可计分（≤3 人）稿件
 Dim pageIds, firstId, rsDR, repMap, curId, repCnt, repNames, repUids, curUids
 Dim pairList, k1
+Dim rowMap, rowOrder, rid, rowArr
+Set rowMap = Server.CreateObject("Scripting.Dictionary")
+rowOrder = Array()
 pageIds = ""
 firstId = True
 Do While Not rs.EOF
     If Not firstId Then pageIds = pageIds & ","
     pageIds = pageIds & CLng(rs("id"))
     firstId = False
+    rowMap(CLng(rs("id"))) = Array(rs("id"), rs("DocTitle") & "", rs("statusNum") & "")
     rs.MoveNext
 Loop
-If pageIds <> "" Then rs.MoveFirst
+If pageIds <> "" Then rowOrder = Split(pageIds, ",")
+rs.Close
+Set rs = Nothing
 Set repMap = Server.CreateObject("Scripting.Dictionary")
 Set repCnt = Server.CreateObject("Scripting.Dictionary")
 Set repNames = Server.CreateObject("Scripting.Dictionary")
@@ -286,15 +305,16 @@ Set rsU = Nothing
         </thead>
         <tbody>
 <%
-If rs.EOF Then
+If pageIds = "" Then
 %>
         <tr><td colspan="7" class="has-text-grey">该月份没有符合条件的稿件。</td></tr>
 <%
 Else
     Dim rowId, stNum
-    Do While Not rs.EOF
-        rowId = CLng(rs("id"))
-        stNum = rs("statusNum") & ""
+    For Each rid In rowOrder
+        rowArr = rowMap(CLng(rid))
+        rowId = CLng(rowArr(0))
+        stNum = rowArr(2)
         ' 【引擎规避 2.3.22】循环体内单行 If/Then/Else 改块状（编译器块栈缺陷）
         If stNum = "" Then
             stNum = 0
@@ -304,7 +324,7 @@ Else
 %>
         <tr>
           <td><%=rowId%></td>
-          <td><%=Server.HTMLEncode(CutTextDb(rs("DocTitle") & "", 24))%></td>
+          <td><%=Server.HTMLEncode(CutTextDb(rowArr(1), 24))%></td>
           <td><%If repMap.Exists(rowId) Then%><%=repMap(rowId)%><%Else%><span class="has-text-grey">未绑定记者</span><%End If%></td>
           <td><span class="tag is-info is-light">全平台</span></td>
           <td><%If stNum = 1 Then%><span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span><%ElseIf stNum = 2 Then%><span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span><%Else%><span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span><%End If%></td>
@@ -313,11 +333,12 @@ Else
 <%        End If%>
         </tr>
 <%
-        rs.MoveNext
-    Loop
+    Next
 End If
-rs.Close
-Set rs = Nothing
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>
