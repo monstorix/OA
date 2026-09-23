@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="Md5.inc"-->
 <%
 ' 注意：conn.asp 中已声明 Option Explicit（页面级生效），本页所有变量均须先 Dim
@@ -18,12 +19,20 @@ name = Trim(Request.Form("name"))
 pass = Request.Form("pass")
 
 If name = "" Then
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     Response.Redirect "login.asp?err=2"
     Response.End
 End If
 If pass = "" Then
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     Response.Redirect "login.asp?err=3"
@@ -33,15 +42,21 @@ End If
 user = name
 password = UCase(md5(Trim(pass)))
 
-' 过滤用户名中的特殊字符（沿用原有防注入规则）
+' 过滤用户名中的特殊字符（沿用原有防注入规则；G3DB 路径已参数化，此处仅纵深防御）
 m = 0
 If InStr(user, "'") <> 0 Then m = 9
 If InStr(user, "&") <> 0 Then m = 9
 
 If user <> "" And password <> "" And m <> 9 Then
-    strSql = "SELECT * FROM oauser WHERE username='" & user & "' AND password='" & password & "'"
-    Set rs = Server.CreateObject("ADODB.Recordset")
-    rs.Open strSql, conn, 1, 3
+    ' 【G3DB 迁移】凭证查询参数化（G3DB 优先，失败回退 ADODB 原路径）
+    If g3Ready Then
+        Set rs = g3.Query("SELECT * FROM oauser WHERE username=? AND password=?", user, password)
+    End If
+    If IsEmpty(rs) Then
+        strSql = "SELECT * FROM oauser WHERE username='" & user & "' AND password='" & password & "'"
+        Set rs = Server.CreateObject("ADODB.Recordset")
+        rs.Open strSql, conn, 1, 3
+    End If
     If Not rs.EOF Then
         ' 权限等级简化为三级：记者(jz)-编辑(bj)-管理员(admin)
         ' 历史角色（总监/副总/制片人/责任编辑）统一降级为编辑；
@@ -62,12 +77,22 @@ If user <> "" And password <> "" And m <> 9 Then
         Response.Cookies("ryuser") = user
         Response.Cookies("ryuser").Expires = Date + 360
 
-        rs("sflk") = True
-        rs.Update
+        ' 在线标记：G3DB 参数化 UPDATE；ADODB 回退保持游标行更新
+        If g3Ready Then
+            g3.Exec "UPDATE oauser SET sflk=1 WHERE id=?", CLng(rs("id") & "")
+            If Err.Number <> 0 Then Err.Clear
+        Else
+            rs("sflk") = True
+            rs.Update
+        End If
     Else
         ' 凭证错误：回登录页以服务端横幅提示（err=1），不再用原生 alert 中转页
         rs.Close
         Set rs = Nothing
+        If g3Ready Then
+            g3.Close
+            Set g3 = Nothing
+        End If
         conn.Close
         Set conn = Nothing
         Response.Redirect "login.asp?err=1"
@@ -75,6 +100,10 @@ If user <> "" And password <> "" And m <> 9 Then
     End If
     rs.Close
     Set rs = Nothing
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
 End If

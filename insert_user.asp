@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="idalloc.asp" -->
 <!--#include file="Md5.inc" -->
 <%
@@ -45,7 +46,15 @@ If Request.QueryString("doing") = "insert" Then
     ElseIf pass1 <> pass2 Then
         msg = "两次输入的密码不一致"
     Else
-        Set rsChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(user))
+        ' 【G3DB 迁移】查重走 G3DB 参数化（失败回退 ADODB）
+        Set rsChk = Nothing
+        If g3Ready Then
+            Set rsChk = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE username=?", user)
+        End If
+        ' Not g3Ready 前置：g3Ready=False 时 rsChk 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+        If Not g3Ready Or IsEmpty(rsChk) Then
+            Set rsChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(user))
+        End If
         If CLng(rsChk("cnt")) > 0 Then
             msg = "该用户名已存在，请换一个"
         Else
@@ -58,11 +67,29 @@ If Request.QueryString("doing") = "insert" Then
     If okInsert Then
         ' ID 断层复用：显式分配最小可用ID（doc.Reporter 引用守卫防止删除用户后
         ' 其历史稿件被错挂到新用户），无空闲ID时按 MAX+1 追加。
-        ' 部门/序号/手机/权限等历史字段已停用，不再产生新数据（列后续将从数据库删除）
-        strSql = "INSERT INTO oauser (id, urole, username, password) VALUES (" & _
-                 NextFreeId(conn, "oauser", "doc", "Reporter") & ", " & _
-                 SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
-        conn.Execute strSql
+        ' ID 分配固定走 ADODB conn（事务外资源，与 savedoc 同一口径）；
+        ' INSERT 本体走 G3DB 参数化，失败回退 ADODB 原拼接
+        Dim nextUid, insOk
+        nextUid = NextFreeId(conn, "oauser", "doc", "Reporter")
+        insOk = False
+        If g3Ready Then
+            g3.Exec "INSERT INTO oauser (id, urole, username, password) VALUES (?, ?, ?, ?)", nextUid, userClass, user, UCase(md5(pass1))
+            If Err.Number = 0 Then
+                insOk = True
+            Else
+                Err.Clear
+            End If
+        End If
+        If Not insOk Then
+            strSql = "INSERT INTO oauser (id, urole, username, password) VALUES (" & _
+                     nextUid & ", " & _
+                     SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
+            conn.Execute strSql
+        End If
+        If g3Ready Then
+            g3.Close
+            Set g3 = Nothing
+        End If
         conn.Close
         Set conn = Nothing
         Response.Redirect "userlist.asp"
@@ -73,6 +100,10 @@ Else
     userClass = "记者"
 End If
 
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>

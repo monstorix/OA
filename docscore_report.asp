@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' docscore_report.asp — 月度记者计分报表（仅编辑/管理员）
@@ -16,6 +17,10 @@
 ' index out of range，HTTP 层表现 hang 后空响应）。因此：判断一律用
 ' 块状 If；查询用单行短 SQL；站点名经 docplain 的 SiteYamlValue 共用
 ' 解析器获取（本页不再内联解析副本）；改版时保持此风格勿增体积。
+' 【G3DB 迁移备注 2026-09-24】核加分数守卫改为单行 And 组合（IsNull +
+' scVal 判空双保险，见循环内注释）——该行改为块状 If 会翻转编译形态 500；
+' 另：失败编译按（路径+内容指纹）缓存，改后仍 500 而内容无误时，追加或
+' 修改任一注释行改变指纹即可强制重编译，无需重启引擎。
 If Session("jb") = "" Then
     Response.Redirect "login.asp?exp=1"
     Response.End
@@ -42,12 +47,21 @@ scoreExpr = "NULL"
 If scoreOk Then scoreExpr = "dr.score"
 
 ' —— 明细（按记者分组排序：一稿多记在每个参与记者名下各计一行）——
-Dim rsDet
-Set rsDet = conn.Execute("SELECT IFNULL(u.username, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' ORDER BY rname ASC, d.id DESC")
+' 【G3DB 迁移】两查询走 G3DB（g3conn.asp），失败回退 ADODB；SQL 文本两路完全
+' 一致（DATE_FORMAT 串化保留——G3DB 下同为 MySQL 层函数，输出不变）
+Dim rsDet, strSqlDet
+strSqlDet = "SELECT IFNULL(u.username, '（已删除用户）') AS rname, d.DocTitle, " & scoreExpr & " AS score FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' ORDER BY rname ASC, d.id DESC"
+Set rsDet = Nothing
+If g3Ready Then Set rsDet = g3.Query(strSqlDet)
+' Not g3Ready 前置：g3Ready=False 时 rsDet 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+If Not g3Ready Or IsEmpty(rsDet) Then Set rsDet = conn.Execute(strSqlDet)
 
 ' —— 汇总（每记者篇数与核加分数，供分组头与总计）——
-Dim rsSum
-Set rsSum = conn.Execute("SELECT IFNULL(u.username, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' GROUP BY u.username ORDER BY rname ASC")
+Dim rsSum, strSqlSum
+strSqlSum = "SELECT IFNULL(u.username, '（已删除用户）') AS rname, COUNT(*) AS cnt, COALESCE(SUM(" & scoreExpr & "),0) AS total FROM doc_reporters dr INNER JOIN doc d ON d.id = dr.doc_id AND d.type = 0 LEFT JOIN oauser u ON u.id = dr.user_id WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' GROUP BY u.username ORDER BY rname ASC"
+Set rsSum = Nothing
+If g3Ready Then Set rsSum = g3.Query(strSqlSum)
+If Not g3Ready Or IsEmpty(rsSum) Then Set rsSum = conn.Execute(strSqlSum)
 
 ' 汇总读入数组（先于明细遍历，供分组头取用）
 Dim sumNames, sumCnts, sumTotals, sumN
@@ -147,12 +161,19 @@ Do While Not rsDet.EOF
   </tr>
 <%
     totDocs = totDocs + 1
-    If Not IsNull(rsDet("score")) Then totScore = totScore + CDbl(rsDet("score") & "")
+    ' IsNull 守卫两路通用：ADODB NULL 直接跳过；G3DB NULL 经 & "" 得空串，
+    ' 由 scVal <> "" 拦下（CDbl 永不接收空串）——注意本页编译形态敏感，
+    ' 此行改为块状 If 会 500（2026-09-24 探针实证），保持单行 And 组合勿动
+    If Not IsNull(rsDet("score")) And scVal <> "" Then totScore = totScore + CDbl(scVal)
     rsDet.MoveNext
 Loop
 rsDet.Close
 Set rsDet = Nothing
-' 连接释放：后续输出仅使用已取回的变量，不再触库
+' 连接释放：后续输出仅使用已取回的变量，不再触库（g3 与 conn 同一约定）
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 ' 末记者小计

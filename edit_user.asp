@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="idalloc.asp" -->
 <!--#include file="Md5.inc" -->
 <%
@@ -25,7 +26,7 @@ Response.Expires = -1
 
 Dim editId, strSql, rs, msg
 Dim userName, userClass, isLegacy
-Dim selfId
+Dim selfId, newPass
 msg = ""
 
 ' 当前登录管理员自身 ID（自我保护判定用；会话值登录时写入，仅数字）
@@ -63,16 +64,40 @@ If Request.QueryString("doing") = "save" Then
         ' 若站点仅此一名管理员，系统将彻底失去管理能力——后端强制拦截
         msg = "不能修改自己的身份（如需变更，请由其他管理员操作）"
     Else
-        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(userName) & " AND id<>" & editId)
+        ' 【G3DB 迁移】查重/更新走 G3DB 参数化（失败回退 ADODB 原拼接路径）
+        Set rs = Nothing
+        If g3Ready Then
+            Set rs = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE username=? AND id<>?", userName, editId)
+        End If
+        ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+        If Not g3Ready Or IsEmpty(rs) Then
+            Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE username=" & SqlStr(userName) & " AND id<>" & editId)
+        End If
         If CLng(rs("cnt")) > 0 Then
             msg = "该用户名已被其他用户占用"
         Else
-            strSql = "UPDATE oauser SET username=" & SqlStr(userName) & ", urole=" & SqlStr(userClass)
-            Dim newPass
-            newPass = Trim(Request.Form("new_pass") & "")
-            If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
-            strSql = strSql & " WHERE id=" & editId
-            conn.Execute strSql
+            Dim execOk
+            execOk = False
+            If g3Ready Then
+                newPass = Trim(Request.Form("new_pass") & "")
+                If newPass <> "" Then
+                    g3.Exec "UPDATE oauser SET username=?, urole=?, password=? WHERE id=?", userName, userClass, UCase(md5(newPass)), editId
+                Else
+                    g3.Exec "UPDATE oauser SET username=?, urole=? WHERE id=?", userName, userClass, editId
+                End If
+                If Err.Number = 0 Then
+                    execOk = True
+                Else
+                    Err.Clear
+                End If
+            End If
+            If Not execOk Then
+                strSql = "UPDATE oauser SET username=" & SqlStr(userName) & ", urole=" & SqlStr(userClass)
+                newPass = Trim(Request.Form("new_pass") & "")
+                If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
+                strSql = strSql & " WHERE id=" & editId
+                conn.Execute strSql
+            End If
             ' 改了自己的用户名则同步会话与 Cookie（与 myinfo.asp 口径一致）
             If editId = selfId And userName <> Session("user") & "" Then
                 Session("user") = userName
@@ -86,13 +111,24 @@ If Request.QueryString("doing") = "save" Then
     End If
 End If
 
-' 读取当前资料
-Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open "SELECT id, username, urole FROM oauser WHERE id=" & editId, conn, 1, 1
+' 读取当前资料（【G3DB 迁移】开语句分叉，读循环形状两路一致）
+Set rs = Nothing
+If g3Ready Then
+    Set rs = g3.Query("SELECT id, username, urole FROM oauser WHERE id=?", editId)
+End If
+' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+If Not g3Ready Or IsEmpty(rs) Then
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open "SELECT id, username, urole FROM oauser WHERE id=" & editId, conn, 1, 1
+End If
 If rs.EOF Then
     ' 记录不存在：统一跳转提示页（不再裸文本输出到空白页）
     rs.Close
     Set rs = Nothing
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     Response.Redirect "notfound.asp?t=user"
@@ -102,6 +138,10 @@ userName = rs("username") & ""
 userClass = rs("urole") & ""
 rs.Close
 Set rs = Nothing
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 

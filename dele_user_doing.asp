@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <%
 ' 删除用户（管理员）：只执行删除操作
 ' 注：原版本在删除前查询了不存在的“单位”列（Access 遗留 schema）且读取结果未被使用，已移除
@@ -29,9 +30,16 @@ If del_id = selfId Then
     Session("flashMsg") = "不能删除自己的账号（如需注销，请由其他管理员操作）"
     Session("flashCls") = "is-warning"
 Else
-    ' 先取用户名用于反馈（删除后即无从读取）
+    ' 先取用户名用于反馈（删除后即无从读取）——【G3DB 迁移】查名/删除参数化
     delName = ""
-    Set rs = conn.Execute("SELECT username FROM oauser WHERE id=" & del_id)
+    Set rs = Nothing
+    If g3Ready Then
+        Set rs = g3.Query("SELECT username FROM oauser WHERE id=?", del_id)
+    End If
+    ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+    If Not g3Ready Or IsEmpty(rs) Then
+        Set rs = conn.Execute("SELECT username FROM oauser WHERE id=" & del_id)
+    End If
     If Not rs.EOF Then delName = rs("username") & ""
     rs.Close
     Set rs = Nothing
@@ -40,13 +48,29 @@ Else
         Session("flashMsg") = "该用户不存在或已被删除"
         Session("flashCls") = "is-warning"
     Else
-        strSql = "DELETE FROM oauser WHERE id=" & del_id
-        conn.Execute strSql
+        Dim delOk
+        delOk = False
+        If g3Ready Then
+            g3.Exec "DELETE FROM oauser WHERE id=?", del_id
+            If Err.Number = 0 Then
+                delOk = True
+            Else
+                Err.Clear
+            End If
+        End If
+        If Not delOk Then
+            strSql = "DELETE FROM oauser WHERE id=" & del_id
+            conn.Execute strSql
+        End If
         Session("flashMsg") = "已删除用户「" & delName & "」"
         Session("flashCls") = "is-success"
     End If
 End If
 
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 Response.Redirect "userlist.asp"
