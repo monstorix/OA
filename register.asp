@@ -8,7 +8,8 @@
 '   1. 自助注册固定创建「记者」身份（编辑/管理员仍由管理员在用户管理中创建，
 '      权限分离）；
 '   2. 校验规则与 insert_user.asp/loginsave.asp 完全一致：用户名非空、≤20 字、
-'      不得含 ' 与 &、全站唯一；密码 6-32 位，存储 UCase(MD5(Trim(密码)))；
+'      不得含 ' 与 &、全站唯一；密码 6-32 位，存储 PwHash(Trim(密码))
+'      （bcrypt 渐进升级，legacy MD5 登录命中时自动重哈希）；
 '   3. 密保问题为可选设置（推荐）：问题 + 答案成对写入，答案存储
 '      UCase(MD5(NormAnswer(答案)))，与 findpass.asp 找回比对口径一致。
 '      NormAnswer 归一化：转小写 + 去首尾空格 + 去全部半/全角空格。
@@ -99,7 +100,7 @@ If Request.QueryString("doing") = "save" Then
             msgCls = "is-danger"
         Else
             strSql = "INSERT INTO oauser (urole, username, password, sec_q, sec_a) VALUES (" & _
-                     SqlStr("记者") & ", " & SqlStr(name) & ", " & SqlStr(UCase(md5(Trim(pass)))) & ", " & _
+                     SqlStr("记者") & ", " & SqlStr(name) & ", " & SqlStr(PwHash(Trim(pass))) & ", " & _
                      IIf(sqQ <> "", SqlStr(sqQ), "NULL") & ", " & _
                      IIf(sqQ <> "", SqlStr(UCase(md5(NormAnswer(sqA)))), "NULL") & ")"
             On Error Resume Next

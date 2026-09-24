@@ -694,7 +694,7 @@ Function CreateAdmin(ByVal cs, ByVal aName, ByVal aPass, ByRef errDesc, ByRef lo
     End If
 
     On Error Resume Next
-    cn.Execute "INSERT INTO oauser (username, password, urole) VALUES (" & SqlStr(aName) & ", " & SqlStr(UCase(md5(aPass))) & ", N'管理员')"
+    cn.Execute "INSERT INTO oauser (username, password, urole) VALUES (" & SqlStr(aName) & ", " & SqlStr(PwHash(aPass)) & ", N'管理员')"
     If Err.Number <> 0 Then
         errDesc = "创建管理员失败：" & Err.Description
         Err.Clear

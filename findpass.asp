@@ -12,7 +12,7 @@
 '      转小写 + 去全部半/全角空格，与 register/myinfo 设置端一致）；
 '   2. 会话级防爆破：连续答错 5 次强制回到第一步；
 '   3. 未设置密保的用户统一提示「不存在或未设置」，引导联系管理员；
-'   4. 新密码 6-32 位，存储 UCase(MD5(Trim(密码)))，与登录端一致；
+'   4. 新密码 6-32 位，存储 PwHash(Trim(密码))（bcrypt，与登录端一致）；
 '      答案正确但新密码不合规时不消耗尝试次数。
 If connReady = False Then
     Response.Redirect "install.asp"
@@ -121,7 +121,7 @@ ElseIf step = "2" Then
             Dim fpOk, strSqlFp
             fpOk = False
             If g3Ready Then
-                g3.Exec "UPDATE oauser SET password=? WHERE id=?", UCase(md5(Trim(np1))), fpId
+                g3.Exec "UPDATE oauser SET password=? WHERE id=?", PwHash(Trim(np1)), fpId
                 If Err.Number = 0 Then
                     fpOk = True
                 Else
@@ -137,7 +137,7 @@ ElseIf step = "2" Then
                 msg = "密码已重置，请使用新密码登录。"
                 msgCls = "is-success"
             Else
-                strSqlFp = "UPDATE oauser SET password=" & SqlStr(UCase(md5(Trim(np1)))) & " WHERE id=" & fpId
+                strSqlFp = "UPDATE oauser SET password=" & SqlStr(PwHash(Trim(np1))) & " WHERE id=" & fpId
                 conn.Execute strSqlFp
                 If Err.Number <> 0 Then
                     msg = "密码重置写入失败：" & Err.Description

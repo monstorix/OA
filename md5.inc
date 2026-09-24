@@ -29,6 +29,39 @@ Public Function MD5(sMessage)
     MD5 = MD5Pure(sMessage)
 End Function
 
+' ===== 密码哈希（bcrypt 渐进升级，复用上方 G3Crypto 实例）=====
+' PwHash：bcrypt 可用 → G3Crypto.HashPassword（$2 前缀 60 字符，内建盐）；
+'         不可用或哈希失败（原生返回空串）→ 回退 legacy UCase(MD5)。
+' PwVerify：按存储值前缀分流——$2* 走 VerifyPassword（抗时序攻击），
+'           其余按 legacy UCase(MD5) 等值比对。
+' 渐进迁移约定：登录等验证点命中 legacy 哈希且 bcrypt 可用时，原地重哈希
+' 升级存储（loginsave 实现）；新密码写入点一律 PwHash。密保答案 sec_a
+' 本阶段仍为 UCase(MD5(NormAnswer))，不属于本模块管辖。
+' oauser.password 为 varchar(225)，容纳 bcrypt 60 字符（2026-09-24 实查）。
+Public Function PwHash(ByVal plain)
+    If g3cMD5Ready Then
+        PwHash = g3cMD5.HashPassword(plain & "")
+        If Len(PwHash & "") > 0 Then Exit Function
+    End If
+    PwHash = UCase(MD5(plain))
+End Function
+
+Public Function PwVerify(ByVal plain, ByVal stored)
+    Dim r
+    stored = stored & ""
+    PwVerify = False
+    If Left(stored, 2) = "$2" And g3cMD5Ready Then
+        On Error Resume Next
+        Err.Clear
+        r = g3cMD5.VerifyPassword(plain & "", stored)
+        If Err.Number = 0 And (r = True) Then PwVerify = True
+        Err.Clear
+        On Error GoTo 0
+    Else
+        If UCase(MD5(plain)) = UCase(stored) Then PwVerify = True
+    End If
+End Function
+
 Private Const BITS_TO_A_BYTE = 8
 Private Const BYTES_TO_A_WORD = 4
 Private Const BITS_TO_A_WORD = 32
