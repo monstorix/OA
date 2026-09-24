@@ -8,10 +8,20 @@ Dim SITE_NAME
 Dim cfgSRaw, cfgSSec, cfgSRows, cfgSRow, cfgSPos, cfgSKey, cfgSVal, cfgSI
 Dim cfgSIndent, cfgSTrim2
 
-' 读取 UTF-8 文本（ADODB.Stream）：内建 3 次即时重试，抑制并发共享冲突
+' 读取 UTF-8 文本：【原生库迁移 G3Files】引擎原生 Read 优先（无 ADODB.Stream
+' 的并发共享冲突问题），不可用或失败（返回空串）回退 Stream 三次即时重试
 Function CfgSReadText(ByVal path)
-    Dim st, attempt
+    Dim st, attempt, g3f
     CfgSReadText = ""
+    On Error Resume Next
+    Err.Clear
+    Set g3f = Server.CreateObject("G3Files")
+    If Err.Number = 0 Then
+        CfgSReadText = g3f.Read(path, "utf-8")
+    End If
+    Err.Clear
+    On Error GoTo 0
+    If CfgSReadText <> "" Then Exit Function
     For attempt = 1 To 3
         On Error Resume Next
         Err.Clear

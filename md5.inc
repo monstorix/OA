@@ -1,4 +1,34 @@
 <%
+' md5.inc — MD5 摘要。【原生库迁移 G3Crypto】引擎原生 G3Crypto.MD5（Go 实现）
+' 优先，对象创建或摘要调用失败时自动回退本文件纯 VBScript 实现（MD5Pure）。
+' 两路语义等价：均返回 32 位十六进制摘要；本站全部调用方统一 UCase() 后
+' 入库比对，原生输出大小写差异被调用方归一，替换不改变既有数据口径。
+Dim g3cMD5, g3cMD5Ready
+g3cMD5Ready = False
+On Error Resume Next
+Err.Clear
+Set g3cMD5 = Server.CreateObject("G3Crypto")
+If Err.Number = 0 Then
+    g3cMD5Ready = True
+End If
+Err.Clear
+On Error GoTo 0
+
+Public Function MD5(sMessage)
+    Dim r
+    If g3cMD5Ready Then
+        On Error Resume Next
+        Err.Clear
+        r = g3cMD5.MD5(sMessage & "")
+        On Error GoTo 0
+        If Len(r & "") = 32 Then
+            MD5 = r
+            Exit Function
+        End If
+    End If
+    MD5 = MD5Pure(sMessage)
+End Function
+
 Private Const BITS_TO_A_BYTE = 8
 Private Const BYTES_TO_A_WORD = 4
 Private Const BITS_TO_A_WORD = 32
@@ -169,7 +199,7 @@ WordToHex = WordToHex & Right("0" & Hex(lByte), 2)
 Next
 End Function
 
-Public Function MD5(sMessage)
+Public Function MD5Pure(sMessage)
 m_lOnBits(0) = CLng(1)
 m_lOnBits(1) = CLng(3)
 m_lOnBits(2) = CLng(7)

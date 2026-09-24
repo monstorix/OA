@@ -53,7 +53,6 @@ Else
 End If
 
 ' score/doc_reporters 自适应（缺失时自动补建；失败则计分 UI 降级为提示）
-' 【编译指纹移位点】本页对引擎编译非确定性敏感，500 时改动本行附近注释强制重编译（重掷 #2）
 Dim scoreOk
 scoreOk = ScoreReady()
 

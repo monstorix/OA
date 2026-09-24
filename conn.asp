@@ -87,8 +87,20 @@ End Sub
 ' 并发请求同时读同一文件时偶发共享冲突（流打开失败 → 返回空），
 ' 内建 3 次即时重试抑制瞬时故障
 Function CfgReadText(ByVal path)
-    Dim st, attempt
+    Dim st, attempt, g3f
     CfgReadText = ""
+    ' 【原生库迁移 G3Files】引擎原生 Read 优先（无 ADODB.Stream 的并发共享
+    ' 冲突问题）；不可用或读取失败（返回空串，G3Files.Read 的失败语义）时
+    ' 回退旧 Stream 三次重试路径，两路失败语义一致
+    On Error Resume Next
+    Err.Clear
+    Set g3f = Server.CreateObject("G3Files")
+    If Err.Number = 0 Then
+        CfgReadText = g3f.Read(path, "utf-8")
+    End If
+    Err.Clear
+    On Error GoTo 0
+    If CfgReadText <> "" Then Exit Function
     For attempt = 1 To 3
         On Error Resume Next
         Err.Clear
