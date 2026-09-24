@@ -212,11 +212,27 @@ Select Case act
             msg = "同名标签已存在，请直接使用或换个名称"
         Else
             On Error Resume Next
-            ' ID 断层复用：显式分配最小可用ID（doc_tags 引用守卫），无空闲则追加
-            conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
-                         NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
-                         SqlStr(actName) & ", " & SqlStr(actColor) & ")"
-            If Err.Number <> 0 Then
+            ' ID 断层复用：显式分配最小可用ID（doc_tags 引用守卫），无空闲则追加。
+            ' 【CONN_MODE Stage B1】G3DB 路径：NextFreeIdG3 分配 + g3.Exec 参数化
+            ' + 写后回查（g3.Exec 失败静默——探针实证；回查未确认视同重名兜底）
+            Dim tagAddOk, rsV2, nextTagId
+            tagAddOk = False
+            If g3Ready Then
+                nextTagId = NextFreeIdG3(g3, "tags", "doc_tags", "tags_id")
+                g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", nextTagId, actName, actColor
+                If Err.Number <> 0 Then Err.Clear
+                Set rsV2 = g3.Query("SELECT id FROM tags WHERE id=?", nextTagId)
+                If Not IsEmpty(rsV2) Then
+                    If Not rsV2.EOF Then tagAddOk = True
+                    rsV2.Close
+                End If
+                Set rsV2 = Nothing
+            Else
+                nextTagId = NextFreeId(conn, "tags", "doc_tags", "tags_id")
+                conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & nextTagId & ", " & SqlStr(actName) & ", " & SqlStr(actColor) & ")"
+                If Err.Number = 0 Then tagAddOk = True
+            End If
+            If Not tagAddOk Then
                 ' 数据库唯一索引兜底（并发场景）
                 msg = "同名标签已存在，请直接使用或换个名称"
                 On Error GoTo 0
@@ -384,25 +400,54 @@ If colKw <> "" Then
             colTagIsNew = False
         Else
             On Error Resume Next
-            conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
-                         NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
-                         SqlStr(colKw) & ", " & SqlStr(colColor) & ")"
-            If Err.Number <> 0 Then
-                ' 数据库唯一索引兜底（并发场景）：复用现有同名标签
+            ' 【CONN_MODE Stage B1】G3DB 路径：NextFreeIdG3 分配 + g3.Exec 参数化
+            ' + 三态回查（g3.Exec 失败静默——探针实证）：按 ID 命中=新建；
+            ' 未命中再按名称回查=重名复用；仍无=创建失败（colTagId=0 提示）
+            Dim colNextId
+            If g3Ready Then
+                colNextId = NextFreeIdG3(g3, "tags", "doc_tags", "tags_id")
+                g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", colNextId, colKw, colColor
+                If Err.Number <> 0 Then Err.Clear
+                Set rsCount = g3.Query("SELECT id FROM tags WHERE id=?", colNextId)
+                If Not IsEmpty(rsCount) Then
+                    If Not rsCount.EOF Then
+                        colTagId = ValLng(rsCount("id") & "")
+                        colTagIsNew = True
+                    End If
+                    rsCount.Close
+                    Set rsCount = Nothing
+                End If
+                If colTagId = 0 Then
+                    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                    If Not rsCount.EOF Then
+                        colTagId = ValLng(rsCount("id") & "")
+                        colTagIsNew = False
+                    End If
+                    rsCount.Close
+                    Set rsCount = Nothing
+                End If
                 On Error GoTo 0
-                Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
-                If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
-                rsCount.Close
-                Set rsCount = Nothing
-                colTagIsNew = False
             Else
-                On Error GoTo 0
-                ' 显式指定 ID 插入不会更新 LAST_INSERT_ID()，按名称回查新标签 ID
-                Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
-                If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
-                rsCount.Close
-                Set rsCount = Nothing
-                colTagIsNew = True
+                conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
+                             NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
+                             SqlStr(colKw) & ", " & SqlStr(colColor) & ")"
+                If Err.Number <> 0 Then
+                    ' 数据库唯一索引兜底（并发场景）：复用现有同名标签
+                    On Error GoTo 0
+                    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                    If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
+                    rsCount.Close
+                    Set rsCount = Nothing
+                    colTagIsNew = False
+                Else
+                    On Error GoTo 0
+                    ' 显式指定 ID 插入不会更新 LAST_INSERT_ID()，按名称回查新标签 ID
+                    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                    If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
+                    rsCount.Close
+                    Set rsCount = Nothing
+                    colTagIsNew = True
+                End If
             End If
         End If
 
@@ -414,11 +459,19 @@ If colKw <> "" Then
             rsCount.Close
             Set rsCount = Nothing
             ' INSERT...SELECT 目标表可出现在子查询中（MySQL 明确允许），
-            ' NOT IN 先于写入求值，保证单语句原子完成去重挂接
-            conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) " & _
+            ' NOT IN 先于写入求值，保证单语句原子完成去重挂接。
+            ' 【CONN_MODE Stage B1】同一字面 SQL 双路下发（幂等语句无失败面；
+            ' 挂接计数由执行前后 COUNT 差自校验）
+            Dim colAttachSql
+            colAttachSql = "INSERT INTO doc_tags (doc_id, tags_id) " & _
                 "SELECT id, " & colTagId & " FROM doc " & _
                 "WHERE " & colMatch & " " & _
                 "AND id NOT IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & colTagId & ")"
+            If g3Ready Then
+                g3.Exec colAttachSql
+            Else
+                conn.Execute colAttachSql
+            End If
             colAttachCnt = matchedTotal - colAlreadyCnt
             If colAttachCnt < 0 Then colAttachCnt = 0
         Else
@@ -442,19 +495,37 @@ nmType1 = 0
 nmDone = False
 nmMsg = ""
 
-' site_settings KV 表自适应补建（CREATE IF NOT EXISTS 幂等；失败仅降级为只读默认阈值）
+' site_settings KV 表自适应补建（CREATE IF NOT EXISTS 幂等；失败仅降级为只读默认阈值）。
+' 【CONN_MODE Stage B1】G3DB 路径经 g3.Exec 下发 DDL（B1a 探针实证落库可靠），
+' 补建结果以 INFORMATION_SCHEMA 回查确认——g3.Exec 失败静默，Err 判定不可靠
 If IsEmpty(Session("NmSettingsReady")) Then
+    Dim nmOk
+    nmOk = False
     On Error Resume Next
-    conn.Execute "CREATE TABLE IF NOT EXISTS site_settings (" & _
-                 "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
-                 " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
-    If Err.Number <> 0 Then
-        Err.Clear
-        Session("NmSettingsReady") = False
+    If g3Ready Then
+        g3.Exec "CREATE TABLE IF NOT EXISTS site_settings (" & _
+                "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
+                " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        If Err.Number <> 0 Then Err.Clear
+        Set rsNm = Q("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES" & _
+                     " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='site_settings'")
+        If Not IsEmpty(rsNm) Then
+            nmOk = (ValLng(rsNm("cnt") & "") > 0)
+            rsNm.Close
+            Set rsNm = Nothing
+        End If
     Else
-        Session("NmSettingsReady") = True
+        conn.Execute "CREATE TABLE IF NOT EXISTS site_settings (" & _
+                     "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
+                     " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        If Err.Number = 0 Then
+            nmOk = True
+        Else
+            Err.Clear
+        End If
     End If
     On Error GoTo 0
+    Session("NmSettingsReady") = nmOk
 End If
 
 ' 保存提醒阈值（act=nmthresh POST；1-999 整数合法，非法不改动）
