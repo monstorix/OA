@@ -69,10 +69,15 @@ If Request.QueryString("doing") = "insert" Then
     If okInsert Then
         ' ID 断层复用：显式分配最小可用ID（doc.Reporter 引用守卫防止删除用户后
         ' 其历史稿件被错挂到新用户），无空闲ID时按 MAX+1 追加。
-        ' ID 分配固定走 ADODB conn（事务外资源，与 savedoc 同一口径）；
-        ' INSERT 本体走 G3DB 参数化，失败回退 ADODB 原拼接
+        ' 【CONN_MODE off】ID 分配双路：G3DB 优先（NextFreeIdG3 失败静默返回 0，
+        ' INSERT id=0 触发自增兜底），不可用时回退 ADODB conn——与 INSERT 本体
+        ' 的 g3 优先/ADODB 回退同分支口径
         Dim nextUid, insOk, rsV
-        nextUid = NextFreeId(conn, "oauser", "doc", "Reporter")
+        If g3Ready Then
+            nextUid = NextFreeIdG3(g3, "oauser", "doc", "Reporter")
+        Else
+            nextUid = NextFreeId(conn, "oauser", "doc", "Reporter")
+        End If
         insOk = False
         If g3Ready Then
             g3.Exec "INSERT INTO oauser (id, urole, username, password) VALUES (?, ?, ?, ?)", nextUid, userClass, user, UCase(md5(pass1))

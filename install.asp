@@ -189,7 +189,9 @@ Function TestConn(ByVal cs, ByRef errDesc)
 End Function
 
 ' 生成 config/site.yaml.asp 文本（ASP 壳护持 + 说明头，格式与发行版一致；
-' 值均经本页 HasBadSeq 校验，无引号/换行/定界符，无需再转义）
+' 值均经本页 HasBadSeq 校验，无引号/换行/定界符，无需再转义）。
+' adodb 键固定输出 eager：全新安装无既有模式可透传；对已运行 off 模式的站点
+' 重新执行安装向导会整体重写配置（本就重置数据库连接），模式一并复位 eager
 Function BuildYamlFile(ByVal sName, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd)
     Dim t
     t = "<%" & vbCrLf & _
@@ -217,6 +219,7 @@ Function BuildYamlFile(ByVal sName, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dU
         "'   name: " & dDb & vbCrLf & _
         "'   user: " & dUid & vbCrLf & _
         "'   password: " & dPwd & vbCrLf & _
+        "'   adodb: eager" & vbCrLf & _
         "%" & ">" & vbCrLf
     BuildYamlFile = t
 End Function

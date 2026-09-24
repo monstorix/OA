@@ -106,14 +106,31 @@ End Function
 
 
 ' 稿件最小可用 ID 分配（idalloc.asp 同口径的页面自足精简版——迁移动作仅本页
-' 使用，不为单一调用引入运行时包含；填洞优先，无洞回退 MAX+1）
+' 使用，不为单一调用引入运行时包含；填洞优先，无洞回退 MAX+1）。
+' 【CONN_MODE off】双路：G3DB 优先（失败静默返回 0，INSERT id=0 触发自增
+' 兜底，与 NextFreeIdG3 同语义），不可用时回退传入的 ADODB 连接
 Function NextDocId(ByVal cn)
-    Dim rr
-    Set rr = cn.Execute("SELECT COALESCE((SELECT MIN(g.gap) FROM (" & _
+    Dim rr, sql
+    sql = "SELECT COALESCE((SELECT MIN(g.gap) FROM (" & _
         "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id = a.id + 1 WHERE b.id IS NULL" & _
         " UNION ALL SELECT 1 AS gap FROM (SELECT 1 AS one) x WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id = 1)" & _
         ") g)," & _
-        " (SELECT COALESCE(MAX(id), 0) + 1 FROM doc)) AS freeId")
+        " (SELECT COALESCE(MAX(id), 0) + 1 FROM doc)) AS freeId"
+    If g3Ready Then
+        Set rr = g3.Query(sql)
+        If IsEmpty(rr) Then
+            NextDocId = 0
+            Exit Function
+        End If
+        If rr.EOF Then
+            rr.Close
+            Set rr = Nothing
+            NextDocId = 0
+            Exit Function
+        End If
+    Else
+        Set rr = cn.Execute(sql)
+    End If
     NextDocId = ValLng(rr("freeId") & "")
     rr.Close
     Set rr = Nothing

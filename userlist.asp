@@ -1,6 +1,7 @@
 <% @language="vbscript" %>
 <% adodbLazy = True %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp" -->
 <%
 ' 用户管理列表页（仅管理员）
 ' 权限模型：记者(jz)-编辑(bj)-管理员(admin) 三级
