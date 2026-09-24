@@ -20,6 +20,7 @@ let newDocCount = 0;
 const POLL_MS = 60000;
 let pollTimer = 0;
 let pollPaused = false; // 会话过期暂停标记：恢复后据此重启轮询
+let pollInFlight = false; // 重叠保护：上一轮未返回（网络悬挂/服务端阻塞）时跳过本轮，防止请求堆积
 
 // 通知权限需用户手势授权：页面内首次点击时申请
 if (window.Notification && Notification.permission === 'default') {
@@ -31,6 +32,8 @@ if (window.Notification && Notification.permission === 'default') {
 }
 
 const pollNewDocs = async () => {
+  if (pollInFlight) { return; }
+  pollInFlight = true;
   try {
     const res = await fetch(`newdoc_check.asp?since=${lastDocId}`, { cache: 'no-store' });
     if (!res.ok) { return; }
@@ -54,6 +57,7 @@ const pollNewDocs = async () => {
       }
     }
   } catch (e) { /* 网络异常忽略，等待下一轮 */ }
+  finally { pollInFlight = false; }
 };
 pollTimer = setInterval(pollNewDocs, POLL_MS);
 

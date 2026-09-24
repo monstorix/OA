@@ -20,11 +20,17 @@ If Err.Number = 0 Then
     g3Dsn = CFG_USER & ":" & CFG_PASS & "@tcp(" & CFG_SERVER & ":" & CFG_PORT & ")/" & CFG_DB
     If g3.Open("mysql", g3Dsn) Then
         g3Ready = True
-        ' 连接池上限：略高于引擎 vm_pool_size（10），防止极端并发放大 DB 连接数；
-        ' 连接最长寿命 1 小时，避免长期持有后的静默失效
-        g3.SetMaxOpenConns 20
-        g3.SetMaxIdleConns 10
-        g3.SetConnMaxLifetime 3600
+        ' 连接池调参（09-24 性能整定）：本对象为每请求一个实例，早退路径
+        ' （会话守卫重定向等）不会执行 g3.Close，其池内连接会滞留至寿命截止
+        ' ——原 3600 秒寿命 + MaxOpen 20 使泄漏在生产并发下累积至
+        ' max_connections 触顶，全部 DB 请求排队 60 秒触发 Deadline（偶发
+        ' 拖停的根因，Threads_connected 实测 40 并发请求后滞留不落）。
+        ' 现改为：寿命 60 秒（泄漏 1 分钟内自愈；连接重建成本微秒级，见
+        ' 09-23 基准 Open 20×=0.16ms）+ 单请求池上限 4（本站单请求最多
+        ' 1-2 条并行查询，savedoc 事务亦单连接）+ 空闲仅保留 1 条。
+        g3.SetMaxOpenConns 4
+        g3.SetMaxIdleConns 1
+        g3.SetConnMaxLifetime 60
     End If
     Err.Clear
 End If
