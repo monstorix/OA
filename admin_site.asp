@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="g3files.asp" -->
 <%
 ' admin_site.asp — 管理中心 · 站点信息（仅管理员）
 ' 配置唯一来源：config/site.yaml.asp（YAML 子集、ASP 壳护持，防口令泄露）。
@@ -62,6 +63,17 @@ End Function
 Function SaveUtf8File(ByVal path, ByVal text)
     Dim st, head, bin, b2, tmp, back, fso
     SaveUtf8File = False
+    ' 【原生库迁移 G3Files】原生直写（utf-8 无 BOM，自动建父目录）+ 读回验证。
+    ' 引擎实测：Write 不可禁用地做 EOL 归一（CRLF→LF，2026-09-24 诊断实证），
+    ' 故验证采用归一化比对（语义等价；Linux 惯例 LF 落盘，本站解析端 vbCr 中立）。
+    ' 对象不可用或写/验失败回退旧四步（字节级保真）。
+    If g3fResReady Then
+        If g3fRes.Write(path, text, "utf-8", "lf", False) Then
+            back = ReadUtf8File(path)
+            If back = text Or back = Replace(text, vbCrLf, vbLf) Then SaveUtf8File = True
+        End If
+        Exit Function
+    End If
     tmp = path & ".tmp.asp"
     Set st = Server.CreateObject("ADODB.Stream")
     st.Type = 2

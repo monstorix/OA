@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="md5.inc" -->
+<!--#include file="g3files.asp" -->
 <%
 ' install.asp — 站点安装向导（单页 · WordPress 式 5 分钟安装）
 ' 自足运行：不 include conn.asp/siteinfo.asp（二者可能尚不存在或无效），
@@ -52,6 +53,21 @@ End Function
 Function ReadUtf8File(ByVal path)
     Dim st, t
     ReadUtf8File = ""
+    ' 【原生库迁移 G3Files】原生 Read 优先（BOM 自动识别），不可用回退 Stream
+    If g3fResReady Then
+        On Error Resume Next
+        Err.Clear
+        ReadUtf8File = g3fRes.Read(path, "utf-8")
+        If Err.Number <> 0 Then
+            Err.Clear
+            ReadUtf8File = ""
+        End If
+        On Error GoTo 0
+        If ReadUtf8File <> "" Then
+            If Left(ReadUtf8File, 1) = ChrW(65279) Then ReadUtf8File = Mid(ReadUtf8File, 2)
+            Exit Function
+        End If
+    End If
     On Error Resume Next
     Set st = Server.CreateObject("ADODB.Stream")
     st.Type = 1
@@ -78,6 +94,17 @@ End Function
 Function SaveUtf8File(ByVal path, ByVal text)
     Dim st, head, bin, b2, tmp, back, fso
     SaveUtf8File = False
+    ' 【原生库迁移 G3Files】原生直写（utf-8 无 BOM，自动建父目录）+ 读回验证。
+    ' 引擎实测：Write 不可禁用地做 EOL 归一（CRLF→LF，2026-09-24 诊断实证），
+    ' 故验证采用归一化比对（语义等价；Linux 惯例 LF 落盘，本站解析端 vbCr 中立）。
+    ' 对象不可用或写/验失败回退旧四步（字节级保真）。
+    If g3fResReady Then
+        If g3fRes.Write(path, text, "utf-8", "lf", False) Then
+            back = ReadUtf8File(path)
+            If back = text Or back = Replace(text, vbCrLf, vbLf) Then SaveUtf8File = True
+        End If
+        Exit Function
+    End If
     tmp = path & ".tmp.asp"
     On Error Resume Next
     Set st = Server.CreateObject("ADODB.Stream")
