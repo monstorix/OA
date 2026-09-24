@@ -60,23 +60,21 @@ End Function
 ' ID 格式守卫：仅接受纯数字（1-9 位）；空参数返回 0（= 新建语义），
 ' 含字母等非法格式（如 1913k）或超长（溢出防护）返回 -1，由调用方按
 ' 「记录不存在」跳转 notfound 页——不再静默归零进入新建页（防误跳转与误写）。
-' 纯字符扫描实现（跨平台约束：不使用 RegExp 对象）
+' 【09-24 约束解除】VBScript.RegExp 为引擎原生（Go RE2），锚定模式
+' ^[0-9]{1,9}$ 与原纯字符扫描逐边界等价（探针 12 例）
 Function DocIdLng(ByVal s)
-    Dim t, j
+    Dim t, re
     t = Trim(s & "")
     DocIdLng = 0
     If t = "" Then Exit Function
-    If Len(t) > 9 Then
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "^[0-9]{1,9}$"
+    If re.Test(t) Then
+        DocIdLng = CLng(t)
+    Else
         DocIdLng = -1
-        Exit Function
     End If
-    For j = 1 To Len(t)
-        If InStr("0123456789", Mid(t, j, 1)) = 0 Then
-            DocIdLng = -1
-            Exit Function
-        End If
-    Next
-    DocIdLng = CLng(t)
+    Set re = Nothing
 End Function
 
 id = DocIdLng(Request.QueryString("id"))

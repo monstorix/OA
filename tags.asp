@@ -129,19 +129,15 @@ End Function
 ' 关键字空白剥离：剔除全部空白（含全角空格 U+3000）。
 ' 旧稿专栏名中的空格经 Word/HTML 转换后被 <span> 切断、剥标签后空白数量不定，
 ' 双侧（关键字与文本）统一剔除空白后比对，空格数量/类型差异全部免疫。
-' 纯字符遍历实现（跨平台约束：不使用 RegExp 对象）
+' 【09-24 约束解除】VBScript.RegExp 为引擎原生（Go RE2），字符类
+' [\t\n\v\f\r \x{3000}]+ 全局替换与原纯字符遍历等价（探针实测 7 种空白）
 Function StripSpace(ByVal s)
-    Dim t, i, ch, keep
-    t = s & ""
-    keep = ""
-    For i = 1 To Len(t)
-        ch = Mid(t, i, 1)
-        If ch <> " " And ch <> vbTab And ch <> vbCr And ch <> vbLf And _
-           ch <> vbVerticalTab And ch <> vbFormFeed And ch <> ChrW(12288) Then
-            keep = keep & ch
-        End If
-    Next
-    StripSpace = keep
+    Dim re
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "[\t\n\v\f\r \x{3000}]+"
+    re.Global = True
+    StripSpace = re.Replace(s & "", "")
+    Set re = Nothing
 End Function
 
 ' 匹配模式 → LIKE 模式串（kw 已过 SqlLike 转义）
@@ -213,20 +209,16 @@ Select Case act
         Else
             On Error Resume Next
             ' ID 断层复用：显式分配最小可用ID（doc_tags 引用守卫），无空闲则追加。
-            ' 【CONN_MODE Stage B1】G3DB 路径：NextFreeIdG3 分配 + g3.Exec 参数化
-            ' + 写后回查（g3.Exec 失败静默——探针实证；回查未确认视同重名兜底）
-            Dim tagAddOk, rsV2, nextTagId
+            ' 【CONN_MODE Stage B1】G3DB 路径：NextFreeIdG3 分配 + g3.Exec 参数化。
+            ' 【09-24 晚复核】g3.Exec 失败静默但 GetError() 记录详细错误（探针
+            ' 实证），Exec 后读 GetError 即可判定成败，替代原「写后回查」。
+            Dim tagAddOk, nextTagId
             tagAddOk = False
             If g3Ready Then
                 nextTagId = NextFreeIdG3(g3, "tags", "doc_tags", "tags_id")
                 g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", nextTagId, actName, actColor
                 If Err.Number <> 0 Then Err.Clear
-                Set rsV2 = g3.Query("SELECT id FROM tags WHERE id=?", nextTagId)
-                If Not IsEmpty(rsV2) Then
-                    If Not rsV2.EOF Then tagAddOk = True
-                    rsV2.Close
-                End If
-                Set rsV2 = Nothing
+                If g3.GetError() = "" Then tagAddOk = True
             Else
                 nextTagId = NextFreeId(conn, "tags", "doc_tags", "tags_id")
                 conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & nextTagId & ", " & SqlStr(actName) & ", " & SqlStr(actColor) & ")"
@@ -264,19 +256,15 @@ Select Case act
             msg = "同名标签已存在，请换个名称"
         Else
             On Error Resume Next
-            ' 【G3DB 迁移】参数化 UPDATE + 写后回查（g3.Exec 失败静默——探针
-            ' 实证，回查未确认则回退 ADODB 原拼接，重名竞态由 ADODB 正确抛 Err）
-            Dim saveOkT, rsV
+            ' 【G3DB 迁移】参数化 UPDATE。【09-24 晚复核】g3.Exec 失败静默但
+            ' GetError() 记录详细错误（探针实证），Exec 后读 GetError 判定成败，
+            ' 未确认则回退 ADODB 原拼接，重名竞态由 ADODB 正确抛 Err
+            Dim saveOkT
             saveOkT = False
             If g3Ready Then
                 g3.Exec "UPDATE tags SET name=?, color=? WHERE id=?", actName, actColor, actId
                 If Err.Number <> 0 Then Err.Clear
-                Set rsV = g3.Query("SELECT id FROM tags WHERE id=? AND name=?", actId, actName)
-                If Not IsEmpty(rsV) Then
-                    If Not rsV.EOF Then saveOkT = True
-                    rsV.Close
-                End If
-                Set rsV = Nothing
+                If g3.GetError() = "" Then saveOkT = True
             End If
             If Not saveOkT Then
                 conn.Execute "UPDATE tags SET name=" & SqlStr(actName) & ", color=" & SqlStr(actColor) & " WHERE id=" & actId
