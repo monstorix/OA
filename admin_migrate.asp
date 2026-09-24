@@ -2,6 +2,7 @@
 <!--#include file="./conn.asp"-->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
+<!--#include file="jsonout.asp"-->
 <%
 ' admin_migrate.asp — 管理中心 · 迁移数据体检与转换（仅管理员）
 '
@@ -518,10 +519,27 @@ If act = "assign" Then
     End If
     conn.Close
     Set conn = Nothing
+    ' 【原生库迁移 G3JSON】Stringify 优先（完整转义换行/控制字符——原 Replace
+    ' 仅处理反斜杠与引号，错误描述含换行即产出非法 JSON），不可用回退手拼
+    Dim jD, jOut
+    Set jD = Server.CreateObject("Scripting.Dictionary")
     If aMsg <> "" Then
-        Response.Write "{""ok"":false,""msg"":""" & Replace(Replace(aMsg, "\", "\\"), """", "\""") & """}"
+        jD.Add "ok", False
+        jD.Add "msg", aMsg
     Else
-        Response.Write "{""ok"":true,""assigned"":" & (aCntBefore - aCntAfter) & ",""bound"":" & (aBindAfter - aBindBefore) & "}"
+        jD.Add "ok", True
+        jD.Add "assigned", CLng(aCntBefore - aCntAfter)
+        jD.Add "bound", CLng(aBindAfter - aBindBefore)
+    End If
+    jOut = JsonOut(jD)
+    If jOut <> "" Then
+        Response.Write jOut
+    Else
+        If aMsg <> "" Then
+            Response.Write "{""ok"":false,""msg"":""" & Replace(Replace(aMsg, "\", "\\"), """", "\""") & """}"
+        Else
+            Response.Write "{""ok"":true,""assigned"":" & (aCntBefore - aCntAfter) & ",""bound"":" & (aBindAfter - aBindBefore) & "}"
+        End If
     End If
     Response.End
 End If
@@ -724,21 +742,50 @@ If act = "oldmig" Then
         Set oldRow = Nothing
     End If
     On Error GoTo 0
-    ' JSON 输出（错误最多回传 5 条）
+    ' JSON 输出（错误最多回传 5 条）。【原生库迁移 G3JSON】Stringify 优先：
+    ' Go 端转义完整覆盖换行/控制字符（JsonEsc 的 vbCr/Lf→空格替换为有损降级，
+    ' 裸控制字符本会使 JSON.parse 拒解），不可用回退手拼路径
+    Dim jErrItems, jErrN
     jErrs = ""
+    jErrN = 0
+    ReDim jErrItems(4)
     If oldErrs <> "" Then
         oldParts = Split(oldErrs, "|")
         For Each oldPart In oldParts
-            If oldPart <> "" Then jErrs = jErrs & IIf(jErrs <> "", ",", "") & JsonEsc(oldPart)
+            If oldPart <> "" Then
+                jErrs = jErrs & IIf(jErrs <> "", ",", "") & JsonEsc(oldPart)
+                If jErrN < 5 Then
+                    jErrItems(jErrN) = oldPart
+                    jErrN = jErrN + 1
+                End If
+            End If
         Next
     End If
+    Set jD = Server.CreateObject("Scripting.Dictionary")
+    jD.Add "ok", True
+    jD.Add "migrated", CLng(oldMigCnt)
+    jD.Add "remaining", CLng(oldRemain)
     If g3Ready Then
         g3.Close
         Set g3 = Nothing
     End If
     conn.Close
     Set conn = Nothing
-    Response.Write "{""ok"":true,""migrated"":" & oldMigCnt & ",""remaining"":" & oldRemain & ",""errors"":[" & jErrs & "]}"
+    If jErrN > 0 Then
+        ' 有错误：Stringify（Go 端完整转义，规避 JsonEsc 有损空格替换）
+        ReDim Preserve jErrItems(jErrN - 1)
+        jD.Add "errors", jErrItems
+        jOut = JsonOut(jD)
+    Else
+        ' 零错误：固定字面量（Split 零长度数组经 Stringify 呈现为 [""],
+        ' 与 legacy "errors":[] 不兼容——实测 09-24，故此分支不走 Stringify）
+        jOut = ""
+    End If
+    If jOut <> "" Then
+        Response.Write jOut
+    Else
+        Response.Write "{""ok"":true,""migrated"":" & oldMigCnt & ",""remaining"":" & oldRemain & ",""errors"":[" & jErrs & "]}"
+    End If
     Response.End
 End If
 
