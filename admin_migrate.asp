@@ -97,29 +97,13 @@ Function Q(ByVal sql)
     Set Q = r
 End Function
 
-' 【CONN_MODE Stage B1d】双路执行：g3.Exec 优先（g3Ready），g3 不可用回退
-' ADODB。仅用于幂等/无失败面/计数差自校验的语句——依赖单语句成败报告的
-' 写入请用回查确认模式（g3.Exec 失败静默——2026-09-24 探针实证）
-Sub W(ByVal sql)
-    If g3Ready Then
-        g3.Exec sql
-    Else
-        conn.Execute sql
-    End If
-End Sub
+' 【CONN_MODE Stage B1d/B2】双路执行 W 与结构增补 EnsureColG3 现由
+' docplain.asp 提供（本页包含 docplain——避免重定义）
+
 
 ' 结构增补（DDL）：g3.Exec + HasCol 回查确认，未确认回退 ADODB 原语句
 ' （ADODB 在 OERN 下正确抛 Err，保持既有 createdList/convErr 报告语义）
-Sub EnsureColG3(ByVal tbl, ByVal col, ByVal ddl, ByRef createdList)
-    If HasCol(tbl, col) Then Exit Sub
-    If g3Ready Then
-        g3.Exec ddl
-        If Not HasCol(tbl, col) Then conn.Execute ddl
-    Else
-        conn.Execute ddl
-    End If
-    If Not HasCol(tbl, col) Then Err.Clear
-End Sub
+
 
 ' 稿件最小可用 ID 分配（idalloc.asp 同口径的页面自足精简版——迁移动作仅本页
 ' 使用，不为单一调用引入运行时包含；填洞优先，无洞回退 MAX+1）

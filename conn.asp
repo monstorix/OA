@@ -25,6 +25,7 @@ Dim conn, connReady, connOpen
 Dim pageTitle
 Dim adodbLazy
 Dim CFG_DRIVER, CFG_SERVER, CFG_PORT, CFG_DB, CFG_USER, CFG_PASS
+Dim adodbMode
 Dim cfgZRaw, cfgZSec, cfgZRows, cfgZRow, cfgZPos, cfgZKey, cfgZVal, cfgZI
 Dim cfgZIndent, cfgZTrim2
 
@@ -34,9 +35,28 @@ Dim cfgZIndent, cfgZTrim2
 ' 默认（未置标志）保持 eager 行为：包含即打开，与历史语义完全一致。
 ' 页面 opt-in 前提：全部 conn.Execute 都在 EnsureConn 之后、全部释放
 ' 走 CloseConn，并完成强制回退演练（g3Ready=False 走全站回退分支）。
+' 【CONN_MODE Stage B2】yaml database.adodb: eager（默认）| off。
+' off = ADODB 全面退役：conn 为响亮失败 stub（任何 Execute 即 Err.Raise），
+' connReady=配置就绪（G3DB 承担实际访问），EnsureConn/CloseConn 自动旁路。
+' off 前置条件：全站无未迁移的 ADODB 触点（B1 已完成），并以反向演练验证。
 connOpen = False
+Class AdodbOffStub
+    Public Sub Execute(ByVal sql)
+        Err.Raise 5, "ADODB-Off", "database.adodb: off —— 页面触达 ADODB 回退分支"
+    End Sub
+    Public Sub Open
+        Err.Raise 5, "ADODB-Off", "database.adodb: off"
+    End Sub
+    Public Sub Close
+    End Sub
+    Public Property Let CommandTimeout(ByVal v)
+    End Property
+    Public Property Get CommandTimeout
+        CommandTimeout = 0
+    End Property
+End Class
 Sub EnsureConn()
-    If connOpen Then Exit Sub
+    If connOpen Or adodbMode = "off" Then Exit Sub
     On Error Resume Next
     Set conn = Server.CreateObject("ADODB.Connection")
     conn.ConnectionString = CFG_DRIVER & ";Server=" & CFG_SERVER & ";Port=" & CFG_PORT & _
@@ -167,6 +187,7 @@ If cfgZRaw <> "" Then
                         Case "database.name"     : CFG_DB = cfgZVal
                         Case "database.user"     : CFG_USER = cfgZVal
                         Case "database.password" : CFG_PASS = cfgZVal
+                        Case "database.adodb"    : adodbMode = cfgZVal
                     End Select
                 End If
             End If
@@ -175,9 +196,18 @@ If cfgZRaw <> "" Then
 End If
 
 connReady = False
-If adodbLazy = True Then
+adodbMode = LCase(Trim(adodbMode & ""))
+If adodbMode <> "off" And adodbMode <> "lazy" Then adodbMode = "eager"
+If adodbMode = "off" Then
+    ' 【CONN_MODE Stage B2】off：ADODB 退役——conn 为响亮失败 stub；
+    ' connReady=配置就绪（安装引导门据此放行，G3DB 承担实际访问）；
+    ' EnsureConn/CloseConn 自动旁路。前置：B1 已清零全站未迁移 ADODB 触点
+    connReady = (CFG_DB <> "")
+    Set conn = New AdodbOffStub
+ElseIf adodbLazy = True Then
     ' 【CONN_MODE Stage A】lazy：页面 opt-in 后不在包含期建连——首次
     ' conn.Execute 前调 EnsureConn()，释放统一走 CloseConn()（connOpen 守卫）
+    connOpen = False
 Else
     ' eager（默认）：保持原行为——包含即打开，connReady=打开成功
     On Error Resume Next
