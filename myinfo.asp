@@ -83,12 +83,12 @@ If Request.QueryString("doing") = "save" Then
         msg = "请输入当前登录密码以确认身份"
         msgCls = "is-danger"
     Else
-        ' 验证当前密码（存储值为 UCase(MD5(密码))，与登录端一致）
+        ' 验证当前密码（PwVerify 按存储前缀分流 bcrypt / legacy MD5，与登录端一致）
         Set rs = Q("SELECT password FROM oauser WHERE id=" & uid)
         If rs.EOF Then
             msg = "会话已失效，请重新登录后再试"
             msgCls = "is-danger"
-        ElseIf UCase(md5(oldPass)) <> UCase(rs("password") & "") Then
+        ElseIf Not PwVerify(oldPass, rs("password") & "") Then
             msg = "当前登录密码不正确"
             msgCls = "is-danger"
         Else
@@ -122,7 +122,7 @@ If Request.QueryString("doing") = "save" Then
         miOk = False
         If g3Ready Then
             If newPass <> "" Then
-                g3.Exec "UPDATE oauser SET username=?, password=? WHERE id=?", newName, UCase(md5(newPass)), uid
+                g3.Exec "UPDATE oauser SET username=?, password=? WHERE id=?", newName, PwHash(newPass), uid
             Else
                 g3.Exec "UPDATE oauser SET username=? WHERE id=?", newName, uid
             End If
@@ -141,7 +141,7 @@ If Request.QueryString("doing") = "save" Then
         End If
         If Not miOk Then
             strSql = "UPDATE oauser SET username=" & SqlStr(newName)
-            If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
+            If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(PwHash(newPass))
             strSql = strSql & " WHERE id=" & uid
             EnsureConn
             conn.Execute strSql
@@ -177,7 +177,7 @@ ElseIf Request.QueryString("doing") = "sq" Then
         If rs.EOF Then
             msg = "会话已失效，请重新登录后再试"
             msgCls = "is-danger"
-        ElseIf UCase(md5(sqPass)) <> UCase(rs("password") & "") Then
+        ElseIf Not PwVerify(sqPass, rs("password") & "") Then
             msg = "当前登录密码不正确"
             msgCls = "is-danger"
         Else

@@ -83,7 +83,7 @@ If Request.QueryString("doing") = "save" Then
             If g3Ready Then
                 newPass = Trim(Request.Form("new_pass") & "")
                 If newPass <> "" Then
-                    g3.Exec "UPDATE oauser SET username=?, urole=?, password=? WHERE id=?", userName, userClass, UCase(md5(newPass)), editId
+                    g3.Exec "UPDATE oauser SET username=?, urole=?, password=? WHERE id=?", userName, userClass, PwHash(newPass), editId
                 Else
                     g3.Exec "UPDATE oauser SET username=?, urole=? WHERE id=?", userName, userClass, editId
                 End If
@@ -103,7 +103,7 @@ If Request.QueryString("doing") = "save" Then
             If Not execOk Then
                 strSql = "UPDATE oauser SET username=" & SqlStr(userName) & ", urole=" & SqlStr(userClass)
                 newPass = Trim(Request.Form("new_pass") & "")
-                If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(UCase(md5(newPass)))
+                If newPass <> "" Then strSql = strSql & ", password=" & SqlStr(PwHash(newPass))
                 strSql = strSql & " WHERE id=" & editId
                 EnsureConn
                 conn.Execute strSql

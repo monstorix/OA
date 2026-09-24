@@ -80,7 +80,7 @@ If Request.QueryString("doing") = "insert" Then
         End If
         insOk = False
         If g3Ready Then
-            g3.Exec "INSERT INTO oauser (id, urole, username, password) VALUES (?, ?, ?, ?)", nextUid, userClass, user, UCase(md5(pass1))
+            g3.Exec "INSERT INTO oauser (id, urole, username, password) VALUES (?, ?, ?, ?)", nextUid, userClass, user, PwHash(pass1)
             If Err.Number = 0 Then
                 ' g3.Exec 失败静默（2026-09-24 探针实证）：回查确认落库，
                 ' 未确认则走 ADODB 回退（其 Err 语义可靠）
@@ -97,7 +97,7 @@ If Request.QueryString("doing") = "insert" Then
         If Not insOk Then
             strSql = "INSERT INTO oauser (id, urole, username, password) VALUES (" & _
                      nextUid & ", " & _
-                     SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(UCase(md5(pass1))) & ")"
+                     SqlStr(userClass) & ", " & SqlStr(user) & ", " & SqlStr(PwHash(pass1)) & ")"
             EnsureConn
             conn.Execute strSql
         End If
