@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="g3files.asp" -->
 <%
 ' admin_res.asp — 管理中心 · 资源维护（仅管理员）
 ' 板块一：本地静态资源清单 —— css/ 与 vendor/ 关键文件的体积与修改时间
@@ -33,12 +34,41 @@ Dim listHtml, relPath, fItem, fSize, fTime
 Dim ver, txtJs, txtCss, binJs, binCss, errJs, errCss, oldSize, newSize
 Dim okJs, okCss
 Dim cssTxt, cssBin, cssErr
+' 【原生库迁移 G3Http】引擎原生出站 HTTP（进程内可用，超时固定 10 秒，
+' 失败返回 Empty）。文本类资源（JS/CSS）经 String 返回；失败一律回退
+' 离线导入（res_import/ 流程完整保留，作为网络不可达时的兜底）。
+Dim g3h, g3hReady
+g3hReady = False
+On Error Resume Next
+Err.Clear
+Set g3h = Server.CreateObject("G3Http")
+If Err.Number = 0 Then
+    g3hReady = True
+End If
+Err.Clear
+On Error GoTo 0
 adminCur = "res"
 msg = ""
 msgCls = "is-success"
 
 Function ReadUtf8File(ByVal path)
     Dim st, t
+    ReadUtf8File = ""
+    ' 【原生库迁移 G3Files】原生 Read 优先（BOM 自动识别），不可用回退 Stream
+    If g3fResReady Then
+        On Error Resume Next
+        Err.Clear
+        ReadUtf8File = g3fRes.Read(path, "utf-8")
+        If Err.Number <> 0 Then
+            Err.Clear
+            ReadUtf8File = ""
+        End If
+        On Error GoTo 0
+        If ReadUtf8File <> "" Then
+            If Left(ReadUtf8File, 1) = ChrW(65279) Then ReadUtf8File = Mid(ReadUtf8File, 2)
+            Exit Function
+        End If
+    End If
     Set st = Server.CreateObject("ADODB.Stream")
     st.Type = 1
     st.Open
@@ -195,11 +225,91 @@ If act = "imp_edt" Then
     End If
 End If
 
+' ================= 动作四：Bulma 在线获取（G3Http，jsDelivr 直连） =================
+' 【原生库迁移 G3Http】引擎原生出站 HTTP（进程内可用），替代当年被沙箱拦截
+' 的 XML/HTTP COM 方案；文本经 Fetch 的 String 返回，校验口径与离线导入
+' 完全一致（体积下限 + 特征串），校验失败不触碰本地文件。网络不可达时
+' 提示走离线导入（res_import/ 流程保留为兜底）。
+Dim netTxt
+If act = "net_css" Then
+    If Not g3hReady Then
+        msg = "在线获取不可用（G3Http 组件未就绪），请改用离线导入"
+        msgCls = "is-danger"
+    Else
+        netTxt = g3h.Fetch("https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css")
+        If IsEmpty(netTxt) Or TypeName(netTxt) <> "String" Or netTxt = "" Then
+            msg = "在线获取失败（网络不可达或超时 10 秒），本地文件未改动。可改用离线导入。"
+            msgCls = "is-danger"
+        ElseIf Len(netTxt) < 200000 Or InStr(netTxt, "bulma") = 0 Then
+            msg = "在线获取中止：内容校验未通过，本地文件未改动。（实际 " & Len(netTxt) & _
+                  " 字符，特征串位置 " & InStr(netTxt, "bulma") & "）"
+            msgCls = "is-danger"
+        Else
+            InstallBulma Utf8BytesFromText(netTxt)
+        End If
+    End If
+End If
+
+' ================= 动作五：编辑器库在线获取（G3Http，jsDelivr 直连） =================
+If act = "net_edt" Then
+    If Not g3hReady Then
+        msg = "在线获取不可用（G3Http 组件未就绪），请改用离线导入"
+        msgCls = "is-danger"
+    Else
+        ver = Trim(Request.Form("ver") & "")
+        If ver = "" Then ver = pinVer
+        If Not IsVerOk(ver) Then
+            msg = "版本号格式不合法（示例：6.3.0、6.3.1-beta.1）"
+            msgCls = "is-danger"
+        Else
+            txtJs = g3h.Fetch("https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@" & ver & "/dist/index.js")
+            txtCss = g3h.Fetch("https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@" & ver & "/dist/css/style.css")
+            If IsEmpty(txtJs) Or IsEmpty(txtCss) Or TypeName(txtJs) <> "String" Or TypeName(txtCss) <> "String" Or txtJs = "" Or txtCss = "" Then
+                msg = "在线获取失败（网络不可达、超时 10 秒或版本不存在），本地文件未改动。可改用离线导入。"
+                msgCls = "is-danger"
+            ElseIf Not CheckEditorFiles(txtJs, txtCss, cssErr) Then
+                msg = "在线获取中止：" & cssErr & "，本地文件未改动。"
+                msgCls = "is-danger"
+            Else
+                InstallEditor Utf8BytesFromText(txtJs), Utf8BytesFromText(txtCss), ver
+            End If
+        End If
+    End If
+End If
+
+' 文本 → 无 BOM UTF-8 字节（仅内存转换，不经 SaveToFile——落盘统一走
+' SaveBytes 的临时文件安全路径）。与 SaveUtf8File 的 BOM 剥离口径一致。
+Function Utf8BytesFromText(ByVal text)
+    Dim st, head, bin
+    Utf8BytesFromText = Empty
+    Set st = Server.CreateObject("ADODB.Stream")
+    st.Type = 2
+    st.Charset = "utf-8"
+    st.Open
+    st.WriteText text
+    st.Position = 0
+    st.Type = 1
+    head = st.Read(3)
+    If head(0) = 239 And head(1) = 187 And head(2) = 191 Then
+        bin = st.Read(st.Size - 3)   ' 跳过 BOM 后的全部字节
+    Else
+        st.Position = 0
+        bin = st.Read(st.Size)
+    End If
+    st.Close
+    Set st = Nothing
+    Utf8BytesFromText = bin
+End Function
+
 ' DocEdit.asp 改写工具（与 admin_site.asp 同口径：utf-8 无 BOM；
 ' 安全版：临时文件 → 读回验证 → FSO 替换，失败不触碰原文件）
 Function SaveUtf8File(ByVal path, ByVal text)
     Dim st, head, bin, b2, tmp, back, fso
     SaveUtf8File = False
+    ' 【G3Files.Write 引擎缺陷记录 09-24】原计划原生直写坍缩四步法，实测 2.3.21
+    ' 的 G3Files.Write 全参数形态/绝对与相对路径/任意目录（含引擎可写目录）一律
+    ' 静默返回 False（Read/Exists/LoadFile 均正常）——疑似引擎侧缺陷，待引擎源码
+    ' 排查后重评。本页维持旧四步（生产环境久经验证）。
     tmp = path & ".tmp.asp"
     Set st = Server.CreateObject("ADODB.Stream")
     st.Type = 2
@@ -416,12 +526,13 @@ impStyleSize = FileLenIgnoreErr(impDir & "\style.css")
         </div>
 
         <div class="box">
-          <h2 class="title is-5">库升级（导入目录安装）</h2>
+          <h2 class="title is-5">库升级（在线获取 / 导入目录安装）</h2>
           <p class="help mb-2">
-            本站不使用在线拉取（服务器进程内出站 HTTP 被拦截，且 XML/HTTP 组件属
-            Windows 专属依赖，不利 Linux 迁移），升级统一采用离线导入：
-            在本机从官方 jsDelivr 下载发行文件放入站点目录 <code>res_import/</code>，
-            再点安装。校验口径（体积下限 + 特征串）自动把关，通过后备份再覆盖。
+            两条升级路径，校验口径一致（体积下限 + 特征串），通过后备份再覆盖：
+            <b>在线获取</b>——经引擎原生 G3Http 直连 jsDelivr（进程内出站，超时 10 秒），
+            网络不可达或校验失败时本地文件不会改动，可改走离线导入；
+            <b>离线导入</b>——在本机从官方 jsDelivr 下载发行文件放入站点目录
+            <code>res_import/</code> 后点安装（服务器无外网时的兜底）。
             官方下载地址（替换版本号即为对应版本）：<br>
             · Bulma：<code>https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css</code><br>
             · 编辑器 JS：<code>https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@版本/dist/index.js</code><br>
@@ -467,6 +578,25 @@ impStyleSize = FileLenIgnoreErr(impDir & "\style.css")
             </tbody>
           </table>
           </div>
+          <h3 class="title is-6 mt-4">在线获取</h3>
+          <div class="is-flex is-flex-wrap-wrap" style="gap:.75rem;align-items:flex-end;">
+            <form method="post" action="admin_res.asp?act=net_css" onsubmit="showPageLoading('正在从 jsDelivr 获取 Bulma…');">
+              <button class="button is-small is-link" type="submit"
+                data-confirm="确认从 jsDelivr 在线获取 bulma@1 官方压缩包并校验安装？（原文件自动备份；获取或校验失败不影响本地文件）">在线获取 Bulma@1</button>
+            </form>
+            <form method="post" action="admin_res.asp?act=net_edt" onsubmit="showPageLoading('正在从 jsDelivr 获取编辑器库…');">
+              <div class="field has-addons mb-0">
+                <div class="control">
+                  <input class="input is-small" type="text" name="ver" placeholder="版本号，默认 <%=Server.HTMLEncode(pinVer)%>" style="width:170px;">
+                </div>
+                <div class="control">
+                  <button class="button is-small is-link" type="submit"
+                    data-confirm="确认从 jsDelivr 在线获取指定版本编辑器库并校验安装？版本号变化时将同步改写 DocEdit.asp 引用（均自动备份）。"><span class="icon is-small"><i data-lucide="cloud-download"></i></span><span>在线获取编辑器</span></button>
+                </div>
+              </div>
+            </form>
+          </div>
+          <p class="help mt-2">G3Http 组件未就绪或网络失败时提示回退离线导入，本地文件全程不改动。</p>
           <p class="help mb-0">安装成功后导入文件仍保留在 res_import/ 中，确认无误后可自行删除。</p>
         </div>
       </div>

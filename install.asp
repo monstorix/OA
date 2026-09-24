@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="md5.inc" -->
+<!--#include file="g3files.asp" -->
 <%
 ' install.asp — 站点安装向导（单页 · WordPress 式 5 分钟安装）
 ' 自足运行：不 include conn.asp/siteinfo.asp（二者可能尚不存在或无效），
@@ -52,6 +53,21 @@ End Function
 Function ReadUtf8File(ByVal path)
     Dim st, t
     ReadUtf8File = ""
+    ' 【原生库迁移 G3Files】原生 Read 优先（BOM 自动识别），不可用回退 Stream
+    If g3fResReady Then
+        On Error Resume Next
+        Err.Clear
+        ReadUtf8File = g3fRes.Read(path, "utf-8")
+        If Err.Number <> 0 Then
+            Err.Clear
+            ReadUtf8File = ""
+        End If
+        On Error GoTo 0
+        If ReadUtf8File <> "" Then
+            If Left(ReadUtf8File, 1) = ChrW(65279) Then ReadUtf8File = Mid(ReadUtf8File, 2)
+            Exit Function
+        End If
+    End If
     On Error Resume Next
     Set st = Server.CreateObject("ADODB.Stream")
     st.Type = 1
@@ -78,6 +94,8 @@ End Function
 Function SaveUtf8File(ByVal path, ByVal text)
     Dim st, head, bin, b2, tmp, back, fso
     SaveUtf8File = False
+    ' 【G3Files.Write 引擎缺陷记录 09-24】原生直写坍缩经实测暂撤——2.3.21 的
+    ' G3Files.Write 全形态静默 False（Read 正常），待引擎源码排查后重评。
     tmp = path & ".tmp.asp"
     On Error Resume Next
     Set st = Server.CreateObject("ADODB.Stream")

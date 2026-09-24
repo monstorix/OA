@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="g3files.asp" -->
 <%
 ' admin_site.asp — 管理中心 · 站点信息（仅管理员）
 ' 配置唯一来源：config/site.yaml.asp（YAML 子集、ASP 壳护持，防口令泄露）。
@@ -62,6 +63,8 @@ End Function
 Function SaveUtf8File(ByVal path, ByVal text)
     Dim st, head, bin, b2, tmp, back, fso
     SaveUtf8File = False
+    ' 【G3Files.Write 引擎缺陷记录 09-24】原生直写坍缩经实测暂撤——2.3.21 的
+    ' G3Files.Write 全形态静默 False（Read 正常），待引擎源码排查后重评。
     tmp = path & ".tmp.asp"
     Set st = Server.CreateObject("ADODB.Stream")
     st.Type = 2
