@@ -129,28 +129,19 @@ Function SaveBytes(ByVal path, ByVal bin)
 End Function
 
 ' 版本号白名单：仅 数字.数字(.数字)... 及可选 -字母数字后缀（如 6.3.1-beta.1）
-' 纯字符遍历实现（不依赖 RegExp 对象）：字符集白名单 + 数字开头 + 至少一个点，
-' 足以阻断注入与路径穿越（该值仅用于 CDN URL 拼接与展示）
+' 【09-24 约束解除】引擎原生 RegExp 锚定模式承担「数字开头 + 白名单字符集」，
+' 「至少一个点」保留 InStr 判定（新旧对照探针 13 例 EQUAL 实证）
 Function IsVerOk(ByVal v)
-    Dim t, i, ch, hasDot
+    Dim t, re
     IsVerOk = False
     t = v & ""
     If Len(t) < 3 Or Len(t) > 30 Then Exit Function
-    If Mid(t, 1, 1) < "0" Or Mid(t, 1, 1) > "9" Then Exit Function
-    hasDot = False
-    For i = 1 To Len(t)
-        ch = Mid(t, i, 1)
-        If (ch >= "0" And ch <= "9") Or (ch >= "A" And ch <= "Z") Or (ch >= "a" And ch <= "z") Then
-            ' 数字与字母：允许
-        ElseIf ch = "." Then
-            hasDot = True
-        ElseIf ch = "-" Then
-            ' 连字符：允许（beta 等后缀）
-        Else
-            Exit Function   ' 白名单之外一律拒绝
-        End If
-    Next
-    IsVerOk = hasDot
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "^[0-9][0-9A-Za-z.\-]*$"
+    If Not re.Test(t) Then Exit Function
+    If InStr(t, ".") = 0 Then Exit Function
+    IsVerOk = True
+    Set re = Nothing
 End Function
 
 Function FmtKB(ByVal n)

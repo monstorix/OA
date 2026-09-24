@@ -402,22 +402,20 @@ End Function
 ' —— 修改痕迹（feature/collab-edit）——
 ' 存储格式（revDiff）：前端 diff-match-patch 对新旧正文【纯文本】做 diff 后，
 ' 每个操作输出「类型 \x1F 文本」，操作间以 \x1E 分隔；类型 E=相同 D=删除 I=插入。
-' 只存纯文本（无任何标签），展示端在此转义并包 del/ins——XSS 天然免疫，
-' 也不依赖 VBScript 缺失的正则对象做 HTML 清洗。
+' 只存纯文本（无任何标签），展示端在此转义并包 del/ins——XSS 天然免疫。
 
-' 入库前清洗：剥全部控制字符（仅保留 \x1E/\x1F 分隔符与 \t）
+' 入库前清洗：剥全部控制字符（仅保留 \x1E/\x1F 分隔符与 \t）。
+' 【09-24 约束解除】引擎原生 VBScript.RegExp（Go RE2）单遍 Replace：
+' 取反字符类 [^\t\x{1E}\x{1F}\x{20}-\x{FFFF}] 剥掉 0-8/10-29 控制符及
+' 增补平面字符（原 AscW<0 口径含 emoji 一并剥除，新式等价，新旧对照
+' 探针 6 例 EQUAL 实证）
 Function SanitizeRevDiff(ByVal s)
-    Dim t, out, i2, ch, code
-    t = s & ""
-    out = ""
-    For i2 = 1 To Len(t)
-        ch = Mid(t, i2, 1)
-        code = AscW(ch)
-        If code = 30 Or code = 31 Or code >= 32 Or code = 9 Then
-            out = out & ch
-        End If
-    Next
-    SanitizeRevDiff = out
+    Dim re
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "[^\t\x{1E}\x{1F}\x{20}-\x{FFFF}]"
+    re.Global = True
+    SanitizeRevDiff = re.Replace(s & "", "")
+    Set re = Nothing
 End Function
 
 ' 展示渲染：把 revDiff 文本转为带 del/ins 的 HTML（各段均经 HTMLEncode）

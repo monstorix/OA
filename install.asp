@@ -524,15 +524,16 @@ If act = "run" And Not installed Then
 End If
 
 ' 数据库名白名单（仅字母/数字/下划线——用于反引号 SQL 与连接串）
+' 【09-24 约束解除】引擎原生 RegExp 锚定模式，上限 64 位并入量词
+' （新旧对照探针 7 例 EQUAL 实证，含 64/65 边界与空串）
 Function DbNameOk(ByVal s)
-    Dim i, ch
+    Dim re
     DbNameOk = False
-    If s = "" Or Len(s) > 64 Then Exit Function
-    For i = 1 To Len(s)
-        ch = Mid(s, i, 1)
-        If Not ((ch >= "0" And ch <= "9") Or (ch >= "A" And ch <= "Z") Or (ch >= "a" And ch <= "z") Or ch = "_") Then Exit Function
-    Next
-    DbNameOk = True
+    If s = "" Then Exit Function
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "^[A-Za-z0-9_]{1,64}$"
+    DbNameOk = re.Test(s & "")
+    Set re = Nothing
 End Function
 
 ' 建表（6 张，外键依赖决定顺序：doc/doc_old/tags/oauser → doc_tags → doc_reporters）
