@@ -78,7 +78,7 @@ If Request.QueryString("doing") = "save" Then
         If CLng(rs("cnt")) > 0 Then
             msg = "该用户名已被其他用户占用"
         Else
-            Dim execOk, rsV
+            Dim execOk
             execOk = False
             If g3Ready Then
                 newPass = Trim(Request.Form("new_pass") & "")
@@ -87,18 +87,11 @@ If Request.QueryString("doing") = "save" Then
                 Else
                     g3.Exec "UPDATE oauser SET username=?, urole=? WHERE id=?", userName, userClass, editId
                 End If
-                If Err.Number = 0 Then
-                    ' g3.Exec 失败静默（2026-09-24 探针实证：唯一键冲突不抛 Err），
-                    ' 回查确认生效，未确认则走下方 ADODB 回退（其 Err 语义可靠）
-                    Set rsV = g3.Query("SELECT id FROM oauser WHERE id=? AND username=?", editId, userName)
-                    If Not IsEmpty(rsV) Then
-                        If Not rsV.EOF Then execOk = True
-                        rsV.Close
-                    End If
-                    Set rsV = Nothing
-                Else
-                    Err.Clear
-                End If
+                If Err.Number <> 0 Then Err.Clear
+                ' 【09-24 晚复核】g3.Exec 失败静默（探针实证：唯一键冲突不抛 Err）
+                ' 但 GetError() 记录详细错误，Exec 后读 GetError 判定成败，
+                ' 未确认则走下方 ADODB 回退（其 Err 语义可靠）
+                If g3.GetError() = "" Then execOk = True
             End If
             If Not execOk Then
                 strSql = "UPDATE oauser SET username=" & SqlStr(userName) & ", urole=" & SqlStr(userClass)

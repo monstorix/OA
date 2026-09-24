@@ -72,7 +72,7 @@ If Request.QueryString("doing") = "insert" Then
         ' 【CONN_MODE off】ID 分配双路：G3DB 优先（NextFreeIdG3 失败静默返回 0，
         ' INSERT id=0 触发自增兜底），不可用时回退 ADODB conn——与 INSERT 本体
         ' 的 g3 优先/ADODB 回退同分支口径
-        Dim nextUid, insOk, rsV
+        Dim nextUid, insOk
         If g3Ready Then
             nextUid = NextFreeIdG3(g3, "oauser", "doc", "Reporter")
         Else
@@ -81,18 +81,10 @@ If Request.QueryString("doing") = "insert" Then
         insOk = False
         If g3Ready Then
             g3.Exec "INSERT INTO oauser (id, urole, username, password) VALUES (?, ?, ?, ?)", nextUid, userClass, user, PwHash(pass1)
-            If Err.Number = 0 Then
-                ' g3.Exec 失败静默（2026-09-24 探针实证）：回查确认落库，
-                ' 未确认则走 ADODB 回退（其 Err 语义可靠）
-                Set rsV = g3.Query("SELECT id FROM oauser WHERE id=?", nextUid)
-                If Not IsEmpty(rsV) Then
-                    If Not rsV.EOF Then insOk = True
-                    rsV.Close
-                End If
-                Set rsV = Nothing
-            Else
-                Err.Clear
-            End If
+            If Err.Number <> 0 Then Err.Clear
+            ' 【09-24 晚复核】g3.Exec 失败静默但 GetError() 记录详细错误（探针
+            ' 实证），Exec 后读 GetError 判定成败，未确认则走 ADODB 回退
+            If g3.GetError() = "" Then insOk = True
         End If
         If Not insOk Then
             strSql = "INSERT INTO oauser (id, urole, username, password) VALUES (" & _

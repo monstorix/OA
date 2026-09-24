@@ -744,17 +744,22 @@ If act = "oldmig" Then
     On Error GoTo 0
     ' JSON 输出（错误最多回传 5 条）。【原生库迁移 G3JSON】Stringify 优先：
     ' Go 端转义完整覆盖换行/控制字符（JsonEsc 的 vbCr/Lf→空格替换为有损降级，
-    ' 裸控制字符本会使 JSON.parse 拒解），不可用回退手拼路径
+    ' 裸控制字符本会使 JSON.parse 拒解），不可用回退手拼路径。
+    ' 【09-24 晚复核】errors 数组改经 JsonNewArr 构造（NewArray 零长度经
+    ' Stringify 输出 []，消除 Split 零长度数组呈 [""] 的陷阱）——零错误
+    ' 分支亦统一走 Stringify；注意 Stringify 按键名排序输出（与手拼的
+    ' 插入序不同，JSON.parse 消费端无感）
     Dim jErrItems, jErrN
     jErrs = ""
     jErrN = 0
-    ReDim jErrItems(4)
+    jErrItems = JsonNewArr()
     If oldErrs <> "" Then
         oldParts = Split(oldErrs, "|")
         For Each oldPart In oldParts
             If oldPart <> "" Then
                 jErrs = jErrs & IIf(jErrs <> "", ",", "") & JsonEsc(oldPart)
                 If jErrN < 5 Then
+                    ReDim Preserve jErrItems(jErrN)
                     jErrItems(jErrN) = oldPart
                     jErrN = jErrN + 1
                 End If
@@ -765,22 +770,16 @@ If act = "oldmig" Then
     jD.Add "ok", True
     jD.Add "migrated", CLng(oldMigCnt)
     jD.Add "remaining", CLng(oldRemain)
+    If IsArray(jErrItems) Then
+        jD.Add "errors", jErrItems
+    End If
     If g3Ready Then
         g3.Close
         Set g3 = Nothing
     End If
     conn.Close
     Set conn = Nothing
-    If jErrN > 0 Then
-        ' 有错误：Stringify（Go 端完整转义，规避 JsonEsc 有损空格替换）
-        ReDim Preserve jErrItems(jErrN - 1)
-        jD.Add "errors", jErrItems
-        jOut = JsonOut(jD)
-    Else
-        ' 零错误：固定字面量（Split 零长度数组经 Stringify 呈现为 [""],
-        ' 与 legacy "errors":[] 不兼容——实测 09-24，故此分支不走 Stringify）
-        jOut = ""
-    End If
+    jOut = JsonOut(jD)
     If jOut <> "" Then
         Response.Write jOut
     Else

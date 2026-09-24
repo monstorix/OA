@@ -29,4 +29,20 @@ Function JsonOut(ByVal dict)
     End If
     On Error GoTo 0
 End Function
+
+' 新建空 JSON 数组容器（【09-24 晚探针】NewArray 经 Stringify 输出 []，且可
+' ReDim Preserve 后填充——替代 Split 零长度数组序列化为 [""] 的陷阱形态）。
+' g3j 不可用时返回 Empty，调用方以 IsArray 判别后自行回退手拼路径
+Function JsonNewArr()
+    JsonNewArr = Empty
+    If Not g3jReady Then Exit Function
+    On Error Resume Next
+    Err.Clear
+    JsonNewArr = g3j.NewArray()
+    If Err.Number <> 0 Then
+        Err.Clear
+        JsonNewArr = Empty
+    End If
+    On Error GoTo 0
+End Function
 %>

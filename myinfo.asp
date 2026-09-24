@@ -118,7 +118,7 @@ If Request.QueryString("doing") = "save" Then
 
     If saveOk Then
         ' 【G3DB 迁移】资料更新参数化（留空新密码则不改密），失败回退 ADODB 原拼接
-        Dim miOk, rsV
+        Dim miOk
         miOk = False
         If g3Ready Then
             If newPass <> "" Then
@@ -126,18 +126,11 @@ If Request.QueryString("doing") = "save" Then
             Else
                 g3.Exec "UPDATE oauser SET username=? WHERE id=?", newName, uid
             End If
-            If Err.Number = 0 Then
-                ' g3.Exec 失败静默（2026-09-24 探针实证）：回查确认生效，
-                ' 未确认则走 ADODB 回退（重名唯一索引竞态由其 Err 兜底）
-                Set rsV = g3.Query("SELECT id FROM oauser WHERE id=? AND username=?", uid, newName)
-                If Not IsEmpty(rsV) Then
-                    If Not rsV.EOF Then miOk = True
-                    rsV.Close
-                End If
-                Set rsV = Nothing
-            Else
-                Err.Clear
-            End If
+            If Err.Number <> 0 Then Err.Clear
+            ' 【09-24 晚复核】g3.Exec 失败静默但 GetError() 记录详细错误（探针
+            ' 实证），Exec 后读 GetError 判定成败，未确认则走 ADODB 回退
+            ' （重名唯一索引竞态由其 Err 兜底）
+            If g3.GetError() = "" Then miOk = True
         End If
         If Not miOk Then
             strSql = "UPDATE oauser SET username=" & SqlStr(newName)
