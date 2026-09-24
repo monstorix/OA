@@ -20,11 +20,11 @@ Dim isEditor
 isEditor = (Session("jb") = "bj" Or Session("jb") = "admin")
 
 ' —— 月份参数（规范化 YYYY-MM；非法回退当月）——
-' 【中价值组件盘点 · 日期】MonthNorm（docplain 共享助手）替代 IsDate(m & "-01")：
-' 美式区域会把 "09-03" 歧义解析为 2001-09-03（旧逻辑 ?m=09-03 静默显示
-' 2001-09 月报）；MonthNorm 形状+月区间双校验，失败回退当月
+' 【中价值组件盘点 · 日期】DateNorm（docplain 共享助手，mode="month"）替代
+' IsDate(m & "-01")：美式区域会把 "09-03" 歧义解析为 2001-09-03（旧逻辑
+' ?m=09-03 静默显示 2001-09 月报）；失败回退当月
 Dim m, dTmp
-m = MonthNorm(Request.QueryString("m"))
+m = DateNorm(Request.QueryString("m"), "month")
 If m = "" Then
     m = Year(Now()) & "-" & Right("0" & Month(Now()), 2)
 End If

@@ -62,45 +62,42 @@ Function FmtDbDateTime(ByVal v)
     FmtDbDateTime = s
 End Function
 
-' 【中价值组件盘点 · 日期】客户端日期字段守卫（savedoc gjdata 用）：
-' RegExp 形状（^\d{4}-\d{1,2}-\d{1,2}$）+ 区间校验 + DateSerial 分量比对
-' （滚动即非法：2026-02-30 / 非闰 02-29 / 0000 等全拒）。合法值规范化为
-' yyyy-mm-dd（接受非零填充），非法/空返回空串（调用方走既有 NULL 分支）。
-' 探针 15 例全符合预期。不用 G3DATE：其 Parse 失败抛引擎级 [9203] 且
-' OERN 兜不住（journal 实证），与输入校验场景根本冲突
-Function GjdataNorm(ByVal s)
-    Dim reN, aN, dN, yN, mN, dD
-    GjdataNorm = ""
+' 【中价值组件盘点 · 日期】客户端日期/月份参数守卫（savedoc gjdata 与
+' docscore 系月份参数共用；mode="date" 校验 yyyy-m-d，mode="month" 校验
+' yyyy-m）。RegExp 形状 + 区间 + DateSerial 滚动三重校验，合法值规范化
+' 为零填充形式（接受非零填充），非法/空返回空串（调用方走既有 NULL/当月
+' 回退分支）。探针 15+7 例全符合预期。
+' 【引擎规避】本函数必须保持单一形态：同族两函数（GjdataNorm+MonthNorm）
+' 并存于本合并单元会触发 axonvm 编译错（"Expected identifier, got
+' CommentToken" 伪标至文件头注释行，实测 t_doc4 二分定位）；独立探针页
+' 各自可编译，纯形态敏感，与 docscore_report 长链 1064/月份 500 同族
+Function DateNorm(ByVal s, ByVal mode)
+    Dim reD, aD, dD, yD, mD, ddD
+    DateNorm = ""
     s = Trim(s & "")
-    Set reN = Server.CreateObject("VBScript.RegExp")
-    reN.Pattern = "^\d{4}-\d{1,2}-\d{1,2}$"
-    If Not reN.Test(s) Then Exit Function
-    aN = Split(s, "-")
-    yN = CLng(aN(0))
-    mN = CLng(aN(1))
-    dD = CLng(aN(2))
-    If mN < 1 Or mN > 12 Or dD < 1 Or dD > 31 Then Exit Function
-    dN = DateSerial(yN, mN, dD)
-    If Year(dN) <> yN Or Month(dN) <> mN Or Day(dN) <> dD Then Exit Function
-    GjdataNorm = yN & "-" & Right("0" & mN, 2) & "-" & Right("0" & dD, 2)
-    Set reN = Nothing
-End Function
-
-' 【中价值组件盘点 · 日期】计分月份参数守卫（docscore/docscore_report 用）：
-' 形状 ^\d{4}-\d{1,2}$ + 月区间 1-12，规范化为零填充 yyyy-mm。
-' 替代 IsDate(m & "-01")：美式区域会把 "09-03" 歧义解析为 2001-09-03
-' （旧逻辑 ?m=09-03 静默显示 2001-09 月报）。失败返回空串，调用方回退当月
-Function MonthNorm(ByVal s)
-    Dim reM, mM
-    MonthNorm = ""
-    s = Trim(s & "")
-    Set reM = Server.CreateObject("VBScript.RegExp")
-    reM.Pattern = "^\d{4}-\d{1,2}$"
-    If Not reM.Test(s) Then Exit Function
-    mM = CLng(Mid(s, 6))
-    If mM < 1 Or mM > 12 Then Exit Function
-    MonthNorm = Left(s, 4) & "-" & Right("0" & mM, 2)
-    Set reM = Nothing
+    Set reD = Server.CreateObject("VBScript.RegExp")
+    If mode = "month" Then
+        reD.Pattern = "^\d{4}-\d{1,2}$"
+    Else
+        reD.Pattern = "^\d{4}-\d{1,2}-\d{1,2}$"
+    End If
+    If Not reD.Test(s) Then Exit Function
+    aD = Split(s, "-")
+    yD = CLng(aD(0))
+    mD = CLng(aD(1))
+    If mD < 1 Or mD > 12 Then Exit Function
+    If mode = "month" Then
+        DateNorm = yD & "-" & Right("0" & mD, 2)
+        Set reD = Nothing
+        Exit Function
+    End If
+    If UBound(aD) <> 2 Then Exit Function
+    ddD = CLng(aD(2))
+    If ddD < 1 Or ddD > 31 Then Exit Function
+    dD = DateSerial(yD, mD, ddD)
+    If Year(dD) <> yD Or Month(dD) <> mD Or Day(dD) <> ddD Then Exit Function
+    DateNorm = yD & "-" & Right("0" & mD, 2) & "-" & Right("0" & ddD, 2)
+    Set reD = Nothing
 End Function
 
 ' 【CONN_MODE Stage B1e/B2】docplain 自用查询助手（Dp 前缀避免与宿主页

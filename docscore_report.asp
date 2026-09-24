@@ -32,10 +32,10 @@ If Session("jb") <> "bj" And Session("jb") <> "admin" Then
 End If
 
 ' —— 月份参数（规范化 YYYY-MM；非法回退当月）——
-' 【中价值组件盘点 · 日期】MonthNorm（docplain 共享助手）替代 IsDate(m & "-01")：
-' 消除美式区域 "09-03"→2001-09 歧义解析；失败回退当月
+' 【中价值组件盘点 · 日期】DateNorm（docplain 共享助手，mode="month"）替代
+' IsDate(m & "-01")：消除美式区域 "09-03"→2001-09 歧义解析；失败回退当月
 Dim m
-m = MonthNorm(Request.QueryString("m"))
+m = DateNorm(Request.QueryString("m"), "month")
 If m = "" Then
     m = Year(Now()) & "-" & Right("0" & Month(Now()), 2)
 End If

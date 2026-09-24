@@ -119,8 +119,8 @@ collabOkW = CollabReady()
 ' 规避篡改与缺字段提交把主记者清零（曾引发保存后列表显示「未知记者」）
 docReporter  = Session("user_id") & ""
 If Not IsNumeric(docReporter) Then docReporter = "0"
-docGjdata    = GjdataNorm(Request.Form("gjdata") & "")
-' 播出时间校验【中价值组件盘点 · 日期】：GjdataNorm 严格守卫（docplain 共享
+docGjdata    = DateNorm(Request.Form("gjdata") & "", "date")
+' 播出时间校验【中价值组件盘点 · 日期】：DateNorm 严格守卫（docplain 共享
 ' 助手）——RegExp 形状 + 区间 + DateSerial 滚动三重校验，合法值规范化
 ' yyyy-mm-dd（含非零填充），非法/空返回空串走下方 NULL 分支。替代原
 ' IsDate 弱守卫（其接受 "09-03" 美式歧义解析与 "…… 08:00:00" 带时间
