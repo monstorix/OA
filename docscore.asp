@@ -68,13 +68,21 @@ strWhere = " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0"
 '    不再 LEFT JOIN（统计仅需稿件数，查询更轻）——
 Dim cntDocs, mineScore, rsStat
 If isEditor Then
-    Set rsStat = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
+    Set rsStat = Nothing
+    If g3Ready Then Set rsStat = g3.Query("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
+    If Not g3Ready Or IsEmpty(rsStat) Then Set rsStat = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
     cntDocs = CLng(rsStat("cnt") & "")
     rsStat.Close
     Set rsStat = Nothing
     mineScore = ""
 Else
-    Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
+    Set rsStat = Nothing
+    If g3Ready Then Set rsStat = g3.Query("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
+                              " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
+                              CLng(Session("user_id")) & strWhere)
+    If Not g3Ready Or IsEmpty(rsStat) Then Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
+                              " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
+                              CLng(Session("user_id")) & strWhere)
                               " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
                               CLng(Session("user_id")) & strWhere)
     cntDocs = CLng(rsStat("cnt") & "")
@@ -202,7 +210,13 @@ End If
 ' 不利于筛选，下拉只出现本月确实有稿可选的人
 Dim rsU
 If isEditor Then
-    Set rsU = conn.Execute("SELECT DISTINCT u.id, u.username FROM oauser u" & _
+    Set rsU = Nothing
+    If g3Ready Then Set rsU = g3.Query("SELECT DISTINCT u.id, u.username FROM oauser u" & _
+                           " INNER JOIN doc_reporters dr ON dr.user_id = u.id" & _
+                           " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                           " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & _
+                           " ORDER BY u.username ASC")
+    If Not g3Ready Or IsEmpty(rsU) Then Set rsU = conn.Execute("SELECT DISTINCT u.id, u.username FROM oauser u" & _
                            " INNER JOIN doc_reporters dr ON dr.user_id = u.id" & _
                            " INNER JOIN doc d ON d.id = dr.doc_id" & _
                            " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & _

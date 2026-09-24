@@ -43,7 +43,10 @@ End If
 ' MySQL 原生分页：COUNT(*) 取总数，LIMIT 偏移,行数 定位当前页。
 ' 不再依赖 ADO 游标分页（PageSize/AbsolutePage 在 MySQL ODBC 下不可靠）
 strSql = "SELECT COUNT(*) AS cnt FROM doc" & strWhere
-Set rsCount = conn.Execute(strSql)
+' 【CONN_MODE Stage B2】漏迁补课：次级读取双路化（g3 优先/ADODB 回退）
+Set rsCount = Nothing
+If g3Ready Then Set rsCount = g3.Query(strSql)
+If Not g3Ready Or IsEmpty(rsCount) Then Set rsCount = conn.Execute(strSql)
 totalRecords = CLng(rsCount("cnt"))
 rsCount.Close
 Set rsCount = Nothing
@@ -54,7 +57,9 @@ If iPageNum > totalPages Then iPageNum = totalPages
 
 ' 当前最大稿件ID：作为前端新稿件轮询的基线（替代旧的定时整页刷新）
 Dim newestDocId, rsNew
-Set rsNew = conn.Execute("SELECT COALESCE(MAX(id), 0) AS maxId FROM doc")
+Set rsNew = Nothing
+If g3Ready Then Set rsNew = g3.Query("SELECT COALESCE(MAX(id), 0) AS maxId FROM doc")
+If Not g3Ready Or IsEmpty(rsNew) Then Set rsNew = conn.Execute("SELECT COALESCE(MAX(id), 0) AS maxId FROM doc")
 newestDocId = CLng(rsNew("maxId"))
 rsNew.Close
 Set rsNew = Nothing

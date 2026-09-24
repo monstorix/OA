@@ -257,7 +257,10 @@ End If
 ' 主表别名 d 与列表查询一致——strWhere 中的 d.id（标签筛选）在此才能正确解析
 ' （doc 与 oauser JOIN 后均有 id 列，不加别名会报 Column 'id' is ambiguous）
 strSql = "SELECT COUNT(*) AS cnt FROM doc d" & strWhere
-Set rsCount = conn.Execute(strSql)
+' 【CONN_MODE Stage B2】漏迁补课：次级读取双路化
+Set rsCount = Nothing
+If g3Ready Then Set rsCount = g3.Query(strSql)
+If Not g3Ready Or IsEmpty(rsCount) Then Set rsCount = conn.Execute(strSql)
 totalRecords = CLng(rsCount("cnt"))
 rsCount.Close
 Set rsCount = Nothing
@@ -449,7 +452,9 @@ Set rs = Nothing
                   <option value=""<%If (Session("SearchTagid") & "") = "" Then%> selected<%End If%>>全部</option>
 <%
 ' 全站标签供下拉筛选（选中态回显：与会话回显键 tagid 一致时加 selected）
-Set rsT = conn.Execute("SELECT id, name FROM tags ORDER BY id ASC")
+Set rsT = Nothing
+If g3Ready Then Set rsT = g3.Query("SELECT id, name FROM tags ORDER BY id ASC")
+If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT id, name FROM tags ORDER BY id ASC")
 Do While Not rsT.EOF
     optSel = ""
     If (Session("SearchTagid") & "") = CStr(CLng(rsT("id"))) Then optSel = " selected"
