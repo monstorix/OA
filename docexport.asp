@@ -1,5 +1,7 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' docexport.asp — 稿件批量下载内容接口（act=list，供 gjgl 批量下载模式 fetch 调用）
@@ -24,16 +26,27 @@ Response.CacheControl = "no-store"
 Response.AddHeader "Pragma", "no-cache"
 Response.Expires = -1
 
+' 【G3DB 迁移】正文读取走 Q()：G3DB 优先（g3conn.asp），失败经 EnsureConn
+' 现场建连后回退 ADODB——SQL 文本两路完全一致
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then
+        EnsureConn
+        Set r = conn.Execute(sql)
+    End If
+    Set Q = r
+End Function
+
 Dim role, okSession
 role = Session("jb") & ""
 okSession = True
-If Not connReady Then okSession = False
+' 【CONN_MODE Stage A】lazy：connReady 在 EnsureConn 前不可判定，鉴权只看会话；
+' 库不可达时由下方 Q 回退路径的 EnsureConn 现场暴露
 If role = "" Then okSession = False
 If Not okSession Then
-    If connReady Then
-        conn.Close
-        Set conn = Nothing
-    End If
+    CloseConn
     Response.Write "{""ok"":false,""msg"":""登录状态已失效，请重新登录""}"
     Response.End
 End If
@@ -53,13 +66,13 @@ For j = 0 To UBound(parts)
     End If
 Next
 If idDic.Count = 0 Then
-    conn.Close
+    CloseConn
     Set conn = Nothing
     Response.Write "{""ok"":false,""msg"":""未指定要下载的记录号""}"
     Response.End
 End If
 If idDic.Count > 50 Then
-    conn.Close
+    CloseConn
     Set conn = Nothing
     Response.Write "{""ok"":false,""msg"":""一次最多下载 50 篇稿件，请缩小选择范围""}"
     Response.End
@@ -89,8 +102,9 @@ For k = 0 To UBound(idArr)
     curId = CLng(idArr(k))
     strSql = "SELECT DocTitle, DocContent FROM doc d WHERE d.id=" & curId
     strSql = strSql & scopeSql
-    Set rsD = Server.CreateObject("ADODB.RecordSet")
-    rsD.Open strSql, conn, 1, 1
+    Set rsD = Q(strSql)
+    EnsureConn
+rsD.Open strSql, conn, 1, 1
     If Not rsD.EOF Then
         docTitleV = rsD("DocTitle") & ""
         docHtmlV = rsD("DocContent") & ""
@@ -108,7 +122,7 @@ Next
 Response.Write "]"
 Response.Write ",""found"":" & foundCnt & "}"
 
-conn.Close
+CloseConn
 Set conn = Nothing
 
 ' —— 纯数字扫描（跨平台约束：不用 RegExp 对象）——

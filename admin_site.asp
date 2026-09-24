@@ -29,7 +29,7 @@ If connReady Then
 End If
 
 Dim adminCur, act, msg, msgCls
-Dim ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yRaw
+Dim ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb, yRaw
 Dim srv, port, dbname, uid, pwd, cs, drv, newContent, errDesc, snSaved, scSaved
 adminCur = "site"
 msg = ""
@@ -113,9 +113,10 @@ End Function
 
 ' 解析 yaml 文本为各项配置（零缩进无值键=段头，缩进子键按 段.键 匹配）。
 ' 剥壳前缀时用 Mid 保留行首缩进（缩进是区分段头与子键的唯一标志）。
-Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dDriver, ByRef dSrv, ByRef dPort, ByRef dDb, ByRef dUid, ByRef dPwd)
+Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dDriver, ByRef dSrv, ByRef dPort, ByRef dDb, ByRef dUid, ByRef dPwd, ByRef dAdodb)
     Dim rows, row, i, indent, t, pos, k, v, sec
     sName = "" : sScore = "" : dDriver = "" : dSrv = "" : dPort = "" : dDb = "" : dUid = "" : dPwd = ""
+    dAdodb = "eager"   ' 键缺失视为 eager（与 conn.asp 读取端兜底一致）
     sec = ""
     rows = Split(Replace(content, vbCr, ""), vbLf)
     For i = 0 To UBound(rows)
@@ -148,6 +149,7 @@ Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dDriver, ByRef dSr
                         Case "database.name"     : dDb = v
                         Case "database.user"     : dUid = v
                         Case "database.password" : dPwd = v
+                        Case "database.adodb"    : dAdodb = LCase(v)
                     End Select
                 End If
             End If
@@ -157,8 +159,9 @@ End Sub
 
 ' 按已知格式整体再生 yaml 内容（含 ASP 壳护持与说明头）。
 ' 值均为本页校验后的安全文本（无引号/换行/ASP 定界符），无需再转义；
-' scoreTotal 缺失时写默认 8（与 ScoreTotal 读取端兜底一致）
-Function BuildYaml(ByVal sName, ByVal sScore, ByVal dDriver, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd)
+' scoreTotal 缺失时写默认 8（与 ScoreTotal 读取端兜底一致）；
+' dAdodb 透传当前 CONN_MODE（eager|lazy|off），防止保存站点信息时丢失开关
+Function BuildYaml(ByVal sName, ByVal sScore, ByVal dDriver, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd, ByVal dAdodb)
     Dim t
     If sScore = "" Or Not IsNumeric(sScore) Then sScore = "8"
     t = "<%" & vbCrLf & _
@@ -186,6 +189,7 @@ Function BuildYaml(ByVal sName, ByVal sScore, ByVal dDriver, ByVal dSrv, ByVal d
         "'   name: " & dDb & vbCrLf & _
         "'   user: " & dUid & vbCrLf & _
         "'   password: " & dPwd & vbCrLf & _
+        "'   adodb: " & dAdodb & vbCrLf & _
         "%" & ">" & vbCrLf
     BuildYaml = t
 End Function
@@ -211,7 +215,7 @@ End Function
 
 ' ================= 读取当前配置（表单回显用） =================
 yRaw = ReadUtf8File(Server.MapPath("config/site.yaml.asp"))
-Call YamlParse(yRaw, ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd)
+Call YamlParse(yRaw, ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb)
 ' 缺省兜底（yaml 缺失/损坏时页面仍可用，保存时会据此重建配置）
 If yDriver = "" Then yDriver = "Driver=MySQL"
 If yPort = "" Then yPort = "3306"
@@ -233,7 +237,7 @@ If act = "sitename" Then
         msgCls = "is-danger"
     Else
         ' 仅更新 site.name，score_total 与 database 段沿用现值（整体再生，不拼接旧内容）
-        newContent = BuildYaml(snSaved, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd)
+        newContent = BuildYaml(snSaved, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb)
         On Error Resume Next
         BackupFile Server.MapPath("config/site.yaml.asp")
         If Err.Number <> 0 Then
@@ -283,7 +287,7 @@ If act = "dbconn" Then
         If drv = "" Then drv = "Driver=MySQL"
         cs = drv & ";Server=" & srv & ";Port=" & port & ";Database=" & dbname & ";Uid=" & uid & ";Pwd=" & pwd & ";"
         If TestConn(cs, errDesc) Then
-            newContent = BuildYaml(ySiteName, yScore, drv, srv, port, dbname, uid, pwd)
+            newContent = BuildYaml(ySiteName, yScore, drv, srv, port, dbname, uid, pwd, yAdodb)
             On Error Resume Next
             BackupFile Server.MapPath("config/site.yaml.asp")
             If Err.Number <> 0 Then
@@ -325,7 +329,7 @@ If act = "scorecfg" Then
     Else
         scSaved = CStr(CLng(CDbl(scSaved)))
         ' 仅更新 site.score_total，站点名称与 database 段沿用现值
-        newContent = BuildYaml(ySiteName, scSaved, yDriver, ySrv, yPort, yDb, yUid, yPwd)
+        newContent = BuildYaml(ySiteName, scSaved, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb)
         On Error Resume Next
         BackupFile Server.MapPath("config/site.yaml.asp")
         If Err.Number <> 0 Then

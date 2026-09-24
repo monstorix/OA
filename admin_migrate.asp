@@ -1,5 +1,6 @@
 <%@ Language=VBScript CodePage=65001 %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' admin_migrate.asp — 管理中心 · 迁移数据体检与转换（仅管理员）
@@ -47,7 +48,7 @@ act = Request.QueryString("act") & ""
 Dim mkDone, mkTotal, mkTag, mkType1, mkType0, mkSampleHtml, mkRow, mkT, mkIsNew, mkTypeText
 mkDone = False
 If act = "docmark" And Request.QueryString("go") = "1" Then
-    conn.Execute "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
+    W "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
     mkDone = True
 End If
 
@@ -80,15 +81,56 @@ Function SqlStr(ByVal s)
     SqlStr = "'" & t & "'"
 End Function
 
+' 【G3DB 迁移】只读查询（结构探测/数据体检/清单渲染/JSON 统计）统一经 Q()：
+' G3DB 优先，失败回退 ADODB，SQL 文本两路完全一致。
+' 【写入分工】本页全部写库动作（ALTER 结构增补、convert 原子 INSERT...SELECT
+' 转换、assign 批量指定、oldmig 逐行迁入）保留 ADODB——g3.Exec 失败静默
+' （2026-09-24 探针实证：主键冲突/坏 SQL 均 err=0 且不落库），本页写路径
+' 全部依赖 On Error Resume Next + Err.Number 报告成败，静默失败会虚报成功；
+' 且 DDL 归 ADODB 本就是迁移既定原则。这些是管理员冷路径，读多写少，
+' 读端 G3DB 化已覆盖页面的每请求开销
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    Set Q = r
+End Function
+
+' 【CONN_MODE Stage B1d/B2】双路执行 W 与结构增补 EnsureColG3 现由
+' docplain.asp 提供（本页包含 docplain——避免重定义）
+
+
+' 结构增补（DDL）：g3.Exec + HasCol 回查确认，未确认回退 ADODB 原语句
+' （ADODB 在 OERN 下正确抛 Err，保持既有 createdList/convErr 报告语义）
+
+
 ' 稿件最小可用 ID 分配（idalloc.asp 同口径的页面自足精简版——迁移动作仅本页
-' 使用，不为单一调用引入运行时包含；填洞优先，无洞回退 MAX+1）
+' 使用，不为单一调用引入运行时包含；填洞优先，无洞回退 MAX+1）。
+' 【CONN_MODE off】双路：G3DB 优先（失败静默返回 0，INSERT id=0 触发自增
+' 兜底，与 NextFreeIdG3 同语义），不可用时回退传入的 ADODB 连接
 Function NextDocId(ByVal cn)
-    Dim rr
-    Set rr = cn.Execute("SELECT COALESCE((SELECT MIN(g.gap) FROM (" & _
+    Dim rr, sql
+    sql = "SELECT COALESCE((SELECT MIN(g.gap) FROM (" & _
         "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id = a.id + 1 WHERE b.id IS NULL" & _
         " UNION ALL SELECT 1 AS gap FROM (SELECT 1 AS one) x WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id = 1)" & _
         ") g)," & _
-        " (SELECT COALESCE(MAX(id), 0) + 1 FROM doc)) AS freeId")
+        " (SELECT COALESCE(MAX(id), 0) + 1 FROM doc)) AS freeId"
+    If g3Ready Then
+        Set rr = g3.Query(sql)
+        If IsEmpty(rr) Then
+            NextDocId = 0
+            Exit Function
+        End If
+        If rr.EOF Then
+            rr.Close
+            Set rr = Nothing
+            NextDocId = 0
+            Exit Function
+        End If
+    Else
+        Set rr = cn.Execute(sql)
+    End If
     NextDocId = ValLng(rr("freeId") & "")
     rr.Close
     Set rr = Nothing
@@ -98,7 +140,7 @@ End Function
 Function HasCol(ByVal tbl, ByVal col)
     Dim r
     HasCol = False
-    Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
+    Set r = Q("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
                          " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" & tbl & "'" & _
                          " AND COLUMN_NAME = '" & col & "'")
     HasCol = (ValLng(r("cnt") & "") > 0)
@@ -109,7 +151,7 @@ End Function
 Function HasTbl(ByVal tbl)
     Dim r
     HasTbl = False
-    Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES" & _
+    Set r = Q("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES" & _
                          " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '" & tbl & "'")
     HasTbl = (ValLng(r("cnt") & "") > 0)
     r.Close
@@ -167,12 +209,12 @@ Sub ProbeData()
     repReady = HasTbl("doc_reporters")
     On Error Resume Next
     Dim r
-    Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM doc")
+    Set r = Q("SELECT COUNT(*) AS cnt FROM doc")
     dTotal = ValLng(r("cnt") & "")
     r.Close
     Set r = Nothing
     ' 主记者有效 / 缺失或悬空（NULL、0、指向已删除用户）
-    Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d WHERE d.Reporter IS NOT NULL AND d.Reporter <> 0" & _
+    Set r = Q("SELECT COUNT(*) AS cnt FROM doc d WHERE d.Reporter IS NOT NULL AND d.Reporter <> 0" & _
                          " AND EXISTS (SELECT 1 FROM oauser u WHERE u.id = d.Reporter)")
     dRepOk = ValLng(r("cnt") & "")
     r.Close
@@ -180,18 +222,18 @@ Sub ProbeData()
     dRepBad = dTotal - dRepOk
     If repReady Then
         ' 绑定行总数 / 悬空绑定（指向不存在稿件或用户）
-        Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_reporters")
+        Set r = Q("SELECT COUNT(*) AS cnt FROM doc_reporters")
         dBindRows = ValLng(r("cnt") & "")
         r.Close
         Set r = Nothing
-        Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_reporters dr" & _
+        Set r = Q("SELECT COUNT(*) AS cnt FROM doc_reporters dr" & _
                              " WHERE NOT EXISTS (SELECT 1 FROM doc d WHERE d.id = dr.doc_id)" & _
                              " OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id = dr.user_id)")
         dBindOrphan = ValLng(r("cnt") & "")
         r.Close
         Set r = Nothing
         ' 主记者有效但绑定表缺该行的稿件（转换将补绑定）
-        Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & _
+        Set r = Q("SELECT COUNT(*) AS cnt FROM doc d" & _
                              " INNER JOIN oauser u ON u.id = d.Reporter" & _
                              " WHERE d.Reporter > 0" & _
                              " AND NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)")
@@ -199,7 +241,7 @@ Sub ProbeData()
         r.Close
         Set r = Nothing
         ' 主记者缺失/悬空且存在绑定的稿件（转换可自愈回填首记者）
-        Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & _
+        Set r = Q("SELECT COUNT(*) AS cnt FROM doc d" & _
                              " WHERE (d.Reporter IS NULL OR d.Reporter = 0" & _
                              "        OR NOT EXISTS (SELECT 1 FROM oauser u2 WHERE u2.id = d.Reporter))" & _
                              " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id = d.id)")
@@ -262,40 +304,24 @@ If convDone Then
 
     ' doc 审稿/类型字段：缺失才 ALTER，补列后空值规范化（幂等：已有列不触碰）
     If Not HasCol("doc", "status") Then
-        conn.Execute "ALTER TABLE doc ADD COLUMN status bigint NULL"
-        If Err.Number = 0 Then
-            createdList = createdList & "status|"
-            conn.Execute "UPDATE doc SET status = 0 WHERE status IS NULL"   ' 规范化为「未审」
+        EnsureColG3 "doc", "status", "ALTER TABLE doc ADD COLUMN status bigint NULL", createdList
+        If HasCol("doc", "status") Then
+            W "UPDATE doc SET status = 0 WHERE status IS NULL"   ' 规范化为「未审」
             If Err.Number <> 0 Then Err.Clear
-        Else
-            Err.Clear
         End If
     End If
     If Not HasCol("doc", "type") Then
-        conn.Execute "ALTER TABLE doc ADD COLUMN type bigint NULL"
-        If Err.Number = 0 Then
-            createdList = createdList & "type|"
-            conn.Execute "UPDATE doc SET type = 0 WHERE type IS NULL"       ' 规范化为「电视」
+        EnsureColG3 "doc", "type", "ALTER TABLE doc ADD COLUMN type bigint NULL", createdList
+        If HasCol("doc", "type") Then
+            W "UPDATE doc SET type = 0 WHERE type IS NULL"       ' 规范化为「电视」
             If Err.Number <> 0 Then Err.Clear
-        Else
-            Err.Clear
         End If
     End If
     If Not HasCol("doc", "modder") Then
-        conn.Execute "ALTER TABLE doc ADD COLUMN modder int NULL"
-        If Err.Number = 0 Then
-            createdList = createdList & "modder|"
-        Else
-            Err.Clear
-        End If
+        EnsureColG3 "doc", "modder", "ALTER TABLE doc ADD COLUMN modder int NULL", createdList
     End If
     If Not HasCol("doc", "modtime") Then
-        conn.Execute "ALTER TABLE doc ADD COLUMN modtime datetime NULL"
-        If Err.Number = 0 Then
-            createdList = createdList & "modtime|"
-        Else
-            Err.Clear
-        End If
+        EnsureColG3 "doc", "modtime", "ALTER TABLE doc ADD COLUMN modtime datetime NULL", createdList
     End If
 
     ' oauser 密保字段（记者自助注册 + 登录页密保找回）：缺失才 ALTER。
@@ -303,20 +329,10 @@ If convDone Then
     ' 本自适应仅在全新库（两列皆缺）时补建新名——旧中文列的存在不代表
     ' sec_q 已就绪，旧库请先执行列改名再运行体检
     If Not HasCol("oauser", "sec_q") Then
-        conn.Execute "ALTER TABLE oauser ADD COLUMN sec_q varchar(100) NULL"
-        If Err.Number = 0 Then
-            createdList = createdList & "sec_q|"
-        Else
-            Err.Clear
-        End If
+        EnsureColG3 "oauser", "sec_q", "ALTER TABLE oauser ADD COLUMN sec_q varchar(100) NULL", createdList
     End If
     If Not HasCol("oauser", "sec_a") Then
-        conn.Execute "ALTER TABLE oauser ADD COLUMN sec_a varchar(225) NULL"
-        If Err.Number = 0 Then
-            createdList = createdList & "sec_a|"
-        Else
-            Err.Clear
-        End If
+        EnsureColG3 "oauser", "sec_a", "ALTER TABLE oauser ADD COLUMN sec_a varchar(225) NULL", createdList
     End If
 
     ' —— 二、数据转换（doc_reporters 就绪时执行；顺序：清悬空 → 补绑定 → 自愈） ——
@@ -325,9 +341,9 @@ If convDone Then
         ProbeData
         Dim orphanBefore
         orphanBefore = dBindOrphan
-        conn.Execute "DELETE FROM doc_reporters" & _
-                     " WHERE doc_id NOT IN (SELECT id FROM doc)" & _
-                     " OR user_id NOT IN (SELECT id FROM oauser)"
+        W "DELETE FROM doc_reporters" & _
+         " WHERE doc_id NOT IN (SELECT id FROM doc)" & _
+         " OR user_id NOT IN (SELECT id FROM oauser)"
         If Err.Number = 0 Then
             ProbeData
             convOrphan = orphanBefore - dBindOrphan
@@ -340,11 +356,11 @@ If convDone Then
         ProbeData
         Dim missingBefore
         missingBefore = dBindMissing
-        conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
-                     " SELECT d.id, d.Reporter FROM doc d" & _
-                     " INNER JOIN oauser u ON u.id = d.Reporter" & _
-                     " WHERE d.Reporter > 0" & _
-                     " AND NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)"
+        W "INSERT INTO doc_reporters (doc_id, user_id)" & _
+         " SELECT d.id, d.Reporter FROM doc d" & _
+         " INNER JOIN oauser u ON u.id = d.Reporter" & _
+         " WHERE d.Reporter > 0" & _
+         " AND NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)"
         If Err.Number = 0 Then
             ProbeData
             convBind = missingBefore - dBindMissing
@@ -358,11 +374,11 @@ If convDone Then
         ProbeData
         Dim healBefore
         healBefore = dRepHeal
-        conn.Execute "UPDATE doc d" & _
-                     " SET d.Reporter = (SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id = d.id)" & _
-                     " WHERE (d.Reporter IS NULL OR d.Reporter = 0" & _
-                     "        OR NOT EXISTS (SELECT 1 FROM oauser u2 WHERE u2.id = d.Reporter))" & _
-                     " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id = d.id)"
+        W "UPDATE doc d" & _
+         " SET d.Reporter = (SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id = d.id)" & _
+         " WHERE (d.Reporter IS NULL OR d.Reporter = 0" & _
+         "        OR NOT EXISTS (SELECT 1 FROM oauser u2 WHERE u2.id = d.Reporter))" & _
+         " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id = d.id)"
         If Err.Number = 0 Then
             ProbeData
             convHeal = healBefore - dRepHeal
@@ -380,17 +396,17 @@ If convDone Then
             ProbeData
             reBefore = dRepBad
             reBindBefore = dBindMissing
-            conn.Execute "UPDATE doc d INNER JOIN doc_old_map m ON m.doc_id = d.id" & _
-                         " SET d.Reporter = m.old_reporter" & _
-                         " WHERE (d.Reporter IS NULL OR d.Reporter = 0)" & _
-                         " AND m.old_reporter > 0" & _
-                         " AND EXISTS (SELECT 1 FROM oauser u WHERE u.id = m.old_reporter)"
+            W "UPDATE doc d INNER JOIN doc_old_map m ON m.doc_id = d.id" & _
+             " SET d.Reporter = m.old_reporter" & _
+             " WHERE (d.Reporter IS NULL OR d.Reporter = 0)" & _
+             " AND m.old_reporter > 0" & _
+             " AND EXISTS (SELECT 1 FROM oauser u WHERE u.id = m.old_reporter)"
             If Err.Number = 0 Then
-                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
-                             " SELECT d.id, d.Reporter FROM doc d" & _
-                             " INNER JOIN doc_old_map m ON m.doc_id = d.id" & _
-                             " WHERE d.Reporter > 0" & _
-                             " AND NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)"
+                W "INSERT INTO doc_reporters (doc_id, user_id)" & _
+                 " SELECT d.id, d.Reporter FROM doc d" & _
+                 " INNER JOIN doc_old_map m ON m.doc_id = d.id" & _
+                 " WHERE d.Reporter > 0" & _
+                 " AND NOT EXISTS (SELECT 1 FROM doc_reporters dr WHERE dr.doc_id = d.id AND dr.user_id = d.Reporter)"
             End If
             If Err.Number = 0 Then
                 ProbeData
@@ -451,7 +467,7 @@ If act = "assign" Then
     If aMsg = "" And aOkUsers <> "" Then
         ' 逐一校验用户存在（悬空用户ID 拒绝整批，防误挂）
         For Each aU2 In Split(aOkUsers, ",")
-            Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE ID = " & CLng(aU2))
+            Set aRsA = Q("SELECT COUNT(*) AS cnt FROM oauser WHERE ID = " & CLng(aU2))
             If ValLng(aRsA("cnt") & "") = 0 Then
                 aMsg = "记者ID " & aU2 & " 在用户表中不存在，请刷新页面后重选"
             End If
@@ -462,31 +478,31 @@ If act = "assign" Then
     End If
     If aMsg = "" And (aOkDocs = "" Or aOkUsers = "") Then aMsg = "未提供有效的稿件或记者清单"
     If aMsg = "" Then
-        Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)")
+        Set aRsA = Q("SELECT COUNT(*) AS cnt FROM doc WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)")
         aCntBefore = ValLng(aRsA("cnt") & "")
         aRsA.Close
         Set aRsA = Nothing
-        Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_reporters WHERE doc_id IN (" & aOkDocs & ")")
+        Set aRsA = Q("SELECT COUNT(*) AS cnt FROM doc_reporters WHERE doc_id IN (" & aOkDocs & ")")
         aBindBefore = ValLng(aRsA("cnt") & "")
         aRsA.Close
         Set aRsA = Nothing
-        conn.Execute "UPDATE doc SET Reporter = " & aMain & " WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)"
+        W "UPDATE doc SET Reporter = " & aMain & " WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)"
         If Err.Number = 0 Then
             ' 全部勾选用户（含主记者）逐个补建绑定：NOT EXISTS 防重，幂等
             For Each aU2 In Split(aOkUsers, ",")
-                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
-                             " SELECT d.id, " & CLng(aU2) & " FROM doc d" & _
-                             " WHERE d.id IN (" & aOkDocs & ") AND d.Reporter = " & aMain & _
-                             " AND NOT EXISTS (SELECT 1 FROM doc_reporters x WHERE x.doc_id = d.id AND x.user_id = " & CLng(aU2) & ")"
+                W "INSERT INTO doc_reporters (doc_id, user_id)" & _
+                 " SELECT d.id, " & CLng(aU2) & " FROM doc d" & _
+                 " WHERE d.id IN (" & aOkDocs & ") AND d.Reporter = " & aMain & _
+                 " AND NOT EXISTS (SELECT 1 FROM doc_reporters x WHERE x.doc_id = d.id AND x.user_id = " & CLng(aU2) & ")"
                 If Err.Number <> 0 Then Exit For
             Next
         End If
         If Err.Number = 0 Then
-            Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)")
+            Set aRsA = Q("SELECT COUNT(*) AS cnt FROM doc WHERE id IN (" & aOkDocs & ") AND (Reporter IS NULL OR Reporter = 0)")
             aCntAfter = ValLng(aRsA("cnt") & "")
             aRsA.Close
             Set aRsA = Nothing
-            Set aRsA = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_reporters WHERE doc_id IN (" & aOkDocs & ")")
+            Set aRsA = Q("SELECT COUNT(*) AS cnt FROM doc_reporters WHERE doc_id IN (" & aOkDocs & ")")
             aBindAfter = ValLng(aRsA("cnt") & "")
             aRsA.Close
             Set aRsA = Nothing
@@ -495,6 +511,10 @@ If act = "assign" Then
             aMsg = "执行失败：" & Err.Description
             Err.Clear
         End If
+    End If
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
     End If
     conn.Close
     Set conn = Nothing
@@ -515,7 +535,7 @@ Function UserIdExists(ByVal uid)
     Dim rr
     UserIdExists = False
     If uid <= 0 Then Exit Function
-    Set rr = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & uid)
+    Set rr = Q("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & uid)
     UserIdExists = (ValLng(rr("cnt") & "") > 0)
     rr.Close
     Set rr = Nothing
@@ -547,16 +567,17 @@ If act = "oldmig" Then
     oldMigCnt = 0
     oldRemain = 0
     ' 台账表：old_id 主键（一行只迁一次）+ doc_id 唯一（新稿不重复挂账）+ old_reporter 留档备查
-    conn.Execute "CREATE TABLE IF NOT EXISTS doc_old_map (" & _
-                 "old_id int NOT NULL," & _
-                 "doc_id int NOT NULL," & _
-                 "old_reporter int NULL," & _
-                 "migrated_at datetime NOT NULL," & _
-                 "PRIMARY KEY (old_id)," & _
-                 "UNIQUE KEY uq_oldmap_doc (doc_id)" & _
-                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-    If Err.Number <> 0 Then
-        oldErrs = "创建台账表 doc_old_map 失败：" & Err.Description
+    W "CREATE TABLE IF NOT EXISTS doc_old_map (" & _
+      "old_id int NOT NULL," & _
+      "doc_id int NOT NULL," & _
+      "old_reporter int NULL," & _
+      "migrated_at datetime NOT NULL," & _
+      "PRIMARY KEY (old_id)," & _
+      "UNIQUE KEY uq_oldmap_doc (doc_id)" & _
+      ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ' g3.Exec 失败静默（探针实证）——以 HasTbl 回查确认，未确认视为创建失败
+    If Not HasTbl("doc_old_map") Then
+        oldErrs = "创建台账表 doc_old_map 失败（或确认失败）"
         oldErrCnt = 1
         Err.Clear
     End If
@@ -583,7 +604,7 @@ If act = "oldmig" Then
 
         ' 阶段一：锁定本批待迁移 old_id（游标即取即关，写库前不持有 SELECT）
         oldIds = "|"
-        Set oldRow = conn.Execute("SELECT o.id FROM doc_old o" & _
+        Set oldRow = Q("SELECT o.id FROM doc_old o" & _
                                   " WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
                                   " ORDER BY o.id ASC LIMIT " & oldBatchCap)
         Do While Not oldRow.EOF
@@ -598,7 +619,7 @@ If act = "oldmig" Then
             If oldPart <> "" Then
                 oldSqlId = -1
                 oldSqlId = ValLng(oldPart)
-                Set oldRow = conn.Execute("SELECT " & oldCols & " FROM doc_old WHERE id=" & oldSqlId)
+                Set oldRow = Q("SELECT " & oldCols & " FROM doc_old WHERE id=" & oldSqlId)
                 If oldRow.EOF Then
                     oldRow.Close
                     Set oldRow = Nothing
@@ -640,8 +661,22 @@ If act = "oldmig" Then
                     Set oldRow = Nothing
 
                     nId = NextDocId(conn)
-                    conn.Execute "INSERT INTO doc (id, DocTitle, DocContent, Docdata, gjdata, Reporter, modder, modtime, status, type)" & _
-                                 " VALUES (" & nId & ", " & SqlStr(nTitle) & ", " & SqlStr(nContent) & ", " & nDocData & ", " & nGjdata & ", " & nRep & ", " & nModder & ", " & nModtime & ", " & nStatus & ", " & nType & ")"
+                    Dim insSql, insOk, rsV
+                    insSql = "INSERT INTO doc (id, DocTitle, DocContent, Docdata, gjdata, Reporter, modder, modtime, status, type)" & _
+                             " VALUES (" & nId & ", " & SqlStr(nTitle) & ", " & SqlStr(nContent) & ", " & nDocData & ", " & nGjdata & ", " & nRep & ", " & nModder & ", " & nModtime & ", " & nStatus & ", " & nType & ")"
+                    insOk = False
+                    If g3Ready Then
+                        g3.Exec insSql
+                        Set rsV = g3.Query("SELECT COUNT(*) AS cnt FROM doc WHERE id=?", nId)
+                        If Not IsEmpty(rsV) Then
+                            If Not rsV.EOF Then insOk = (ValLng(rsV("cnt") & "") = 1)
+                            rsV.Close
+                            Set rsV = Nothing
+                        End If
+                        If Not insOk Then conn.Execute insSql   ' 未确认→ADODB 回退（OERN 下 Err 可判）
+                    Else
+                        conn.Execute insSql
+                    End If
                     If Err.Number <> 0 Then
                         oldErrCnt = oldErrCnt + 1
                         If oldErrCnt <= 5 Then oldErrs = oldErrs & "doc_old #" & oldSqlId & " 写入稿件库失败：" & Err.Description & "|"
@@ -649,13 +684,28 @@ If act = "oldmig" Then
                     Else
                         ' 有效主记者补绑定（失败不致命：由「主记者绑定补全」转换自愈）
                         If nRep <> "NULL" Then
-                            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & nId & ", " & nRep & ")" & _
-                                         " ON DUPLICATE KEY UPDATE user_id = user_id"
+                            W "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & nId & ", " & nRep & ")" & _
+                              " ON DUPLICATE KEY UPDATE user_id = user_id"
                             If Err.Number <> 0 Then Err.Clear
                         End If
                         ' 台账记账（幂等依据；失败必须显式暴露——否则重复执行会二次迁移）
-                        conn.Execute "INSERT INTO doc_old_map (old_id, doc_id, old_reporter, migrated_at)" & _
-                                     " VALUES (" & oldSqlId & ", " & nId & ", " & IIf(nRepRaw > 0, CStr(nRepRaw), "NULL") & ", Now())"
+                        Dim ledOk, rsLed
+                        ledOk = False
+                        If g3Ready Then
+                            g3.Exec "INSERT INTO doc_old_map (old_id, doc_id, old_reporter, migrated_at)" & _
+                                    " VALUES (" & oldSqlId & ", " & nId & ", " & IIf(nRepRaw > 0, CStr(nRepRaw), "NULL") & ", Now())"
+                            Set rsLed = g3.Query("SELECT COUNT(*) AS cnt FROM doc_old_map WHERE old_id=?", oldSqlId)
+                            If Not IsEmpty(rsLed) Then
+                                If Not rsLed.EOF Then ledOk = (ValLng(rsLed("cnt") & "") = 1)
+                                rsLed.Close
+                                Set rsLed = Nothing
+                            End If
+                            If Not ledOk Then conn.Execute "INSERT INTO doc_old_map (old_id, doc_id, old_reporter, migrated_at)" & _
+                                         " VALUES (" & oldSqlId & ", " & nId & ", " & IIf(nRepRaw > 0, CStr(nRepRaw), "NULL") & ", Now())"
+                        Else
+                            conn.Execute "INSERT INTO doc_old_map (old_id, doc_id, old_reporter, migrated_at)" & _
+                                         " VALUES (" & oldSqlId & ", " & nId & ", " & IIf(nRepRaw > 0, CStr(nRepRaw), "NULL") & ", Now())"
+                        End If
                         If Err.Number <> 0 Then
                             oldErrCnt = oldErrCnt + 1
                             If oldErrCnt <= 5 Then oldErrs = oldErrs & "doc_old #" & oldSqlId & "（已入稿件库 id=" & nId & "）台账写入失败：" & Err.Description & "——请先人工核对再操作|"
@@ -668,7 +718,7 @@ If act = "oldmig" Then
             End If
         Next
         ' 剩余统计
-        Set oldRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old o WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)")
+        Set oldRow = Q("SELECT COUNT(*) AS cnt FROM doc_old o WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)")
         oldRemain = ValLng(oldRow("cnt") & "")
         oldRow.Close
         Set oldRow = Nothing
@@ -681,6 +731,10 @@ If act = "oldmig" Then
         For Each oldPart In oldParts
             If oldPart <> "" Then jErrs = jErrs & IIf(jErrs <> "", ",", "") & JsonEsc(oldPart)
         Next
+    End If
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
     End If
     conn.Close
     Set conn = Nothing
@@ -705,12 +759,12 @@ oldFixCnt = 0
 oldFixHtml = ""
 If stDocOld Then
     On Error Resume Next
-    Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old")
+    Set rOld = Q("SELECT COUNT(*) AS cnt FROM doc_old")
     oldTotal = ValLng(rOld("cnt") & "")
     rOld.Close
     Set rOld = Nothing
     If stOldMap Then
-        Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old_map")
+        Set rOld = Q("SELECT COUNT(*) AS cnt FROM doc_old_map")
         oldMigrated = ValLng(rOld("cnt") & "")
         rOld.Close
         Set rOld = Nothing
@@ -719,7 +773,7 @@ If stDocOld Then
     If oldPending < 0 Then oldPending = 0
     If oldPending > 0 Then
         ' 记者可回挂口径：Reporter 指向本系统现存用户
-        Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old o" & _
+        Set rOld = Q("SELECT COUNT(*) AS cnt FROM doc_old o" & _
                                 " WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
                                 " AND o.Reporter IS NOT NULL AND o.Reporter > 0" & _
                                 " AND EXISTS (SELECT 1 FROM oauser u WHERE u.id = o.Reporter)")
@@ -728,7 +782,7 @@ If stDocOld Then
         Set rOld = Nothing
         oldPendBad = oldPending - oldPendOk
         ' 待迁移样例（最新 10 条；【时区适配】DocData 字符串化防读取 +8 偏移）
-        Set rOld = conn.Execute("SELECT o.id, o.DocTitle, DATE_FORMAT(o.DocData, '%Y-%m-%d %H:%i:%s') AS DocData," & _
+        Set rOld = Q("SELECT o.id, o.DocTitle, DATE_FORMAT(o.DocData, '%Y-%m-%d %H:%i:%s') AS DocData," & _
                                 " CASE WHEN o.Reporter IS NULL THEN 'bad' WHEN o.Reporter = 0 THEN 'bad'" & _
                                 " WHEN EXISTS (SELECT 1 FROM oauser u WHERE u.id = o.Reporter) THEN 'ok' ELSE 'bad' END AS repk" & _
                                 " FROM doc_old o WHERE NOT EXISTS (SELECT 1 FROM doc_old_map m WHERE m.old_id = o.id)" & _
@@ -747,13 +801,13 @@ If stDocOld Then
     End If
     ' 已迁移稿件中主记者缺失/悬空清单（人工修正入口：编辑页改派浮层）
     If stOldMap Then
-        Set rOld = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_old_map m INNER JOIN doc d ON d.id = m.doc_id" & _
+        Set rOld = Q("SELECT COUNT(*) AS cnt FROM doc_old_map m INNER JOIN doc d ON d.id = m.doc_id" & _
                                 " WHERE d.Reporter IS NULL OR d.Reporter = 0 OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id = d.Reporter)")
         oldFixCnt = ValLng(rOld("cnt") & "")
         rOld.Close
         Set rOld = Nothing
         If oldFixCnt > 0 Then
-            Set rOld = conn.Execute("SELECT m.doc_id, d.DocTitle, m.old_reporter FROM doc_old_map m INNER JOIN doc d ON d.id = m.doc_id" & _
+            Set rOld = Q("SELECT m.doc_id, d.DocTitle, m.old_reporter FROM doc_old_map m INNER JOIN doc d ON d.id = m.doc_id" & _
                                     " WHERE d.Reporter IS NULL OR d.Reporter = 0 OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id = d.Reporter)" & _
                                     " ORDER BY m.doc_id DESC LIMIT 20")
             Do While Not rOld.EOF
@@ -792,13 +846,13 @@ unassnHtml = ""
 uaUserHtml = ""
 unassnOver = False
 On Error Resume Next
-Set uaRsU = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE Reporter IS NULL OR Reporter = 0")
+Set uaRsU = Q("SELECT COUNT(*) AS cnt FROM doc WHERE Reporter IS NULL OR Reporter = 0")
 If Err.Number = 0 Then
     unassnCnt = ValLng(uaRsU("cnt") & "")
     uaRsU.Close
     Set uaRsU = Nothing
     If unassnCnt > 0 Then
-        Set uaRsU = conn.Execute("SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, m.old_reporter FROM doc d" & _
+        Set uaRsU = Q("SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, m.old_reporter FROM doc d" & _
                                  " LEFT JOIN doc_old_map m ON m.doc_id = d.id" & _
                                  " WHERE d.Reporter IS NULL OR d.Reporter = 0 ORDER BY d.id LIMIT 500")
         Do While Not uaRsU.EOF
@@ -819,7 +873,7 @@ If Err.Number = 0 Then
     End If
 End If
 If Err.Number = 0 Then
-    Set uaRsU = conn.Execute("SELECT id, username, urole FROM oauser ORDER BY id")
+    Set uaRsU = Q("SELECT id, username, urole FROM oauser ORDER BY id")
     Do While Not uaRsU.EOF
         Select Case uaRsU("urole") & ""
             Case "管理员"
@@ -848,20 +902,20 @@ mkTag = 0
 mkType1 = 0
 mkType0 = 0
 mkSampleHtml = ""
-Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc")
+Set mkRow = Q("SELECT COUNT(*) AS cnt FROM doc")
 mkTotal = ValLng(mkRow("cnt") & "")
 mkRow.Close
-Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE DocTitle LIKE '%【新媒用稿】%'")
+Set mkRow = Q("SELECT COUNT(*) AS cnt FROM doc WHERE DocTitle LIKE '%【新媒用稿】%'")
 mkTag = ValLng(mkRow("cnt") & "")
 mkRow.Close
-Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE type+0=1")
+Set mkRow = Q("SELECT COUNT(*) AS cnt FROM doc WHERE type+0=1")
 mkType1 = ValLng(mkRow("cnt") & "")
 mkRow.Close
-Set mkRow = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE type+0=0")
+Set mkRow = Q("SELECT COUNT(*) AS cnt FROM doc WHERE type+0=0")
 mkType0 = ValLng(mkRow("cnt") & "")
 mkRow.Close
 ' 抽样清单：含标记稿件（最新 30 条），展示当前类型便于核对回填口径
-Set mkRow = conn.Execute("SELECT id, DocTitle, type+0 AS typeNum FROM doc" & _
+Set mkRow = Q("SELECT id, DocTitle, type+0 AS typeNum FROM doc" & _
     " WHERE DocTitle LIKE '%【新媒用稿】%' ORDER BY id DESC LIMIT 30")
 Do While Not mkRow.EOF
     mkIsNew = (ValLng(mkRow("typeNum") & "") = 1)
@@ -877,12 +931,16 @@ Do While Not mkRow.EOF
     mkRow.MoveNext
 Loop
 mkRow.Close
-Set mkRow = Nothing
+    Set mkRow = Nothing
 
-conn.Close
-Set conn = Nothing
-%>
-<!DOCTYPE html>
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
+    conn.Close
+    Set conn = Nothing
+    %>
+    <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
 <% pageTitle = "管理中心 - 迁移数据体检" %>

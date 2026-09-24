@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' savedocscore.asp — 集中计分页的批量保存（仅编辑/管理员）
@@ -83,7 +84,12 @@ If scoreOk Then
         Set bindCnt = Server.CreateObject("Scripting.Dictionary")
         Set bindUid = Server.CreateObject("Scripting.Dictionary")
         Dim rsBind, bId, bUid
-        Set rsBind = conn.Execute("SELECT doc_id, user_id FROM doc_reporters WHERE doc_id IN (" & idList & ")")
+        ' 绑定预取走 G3DB（g3conn.asp），失败回退 ADODB（两路输出一致）
+        Set rsBind = Nothing
+        If g3Ready Then Set rsBind = g3.Query("SELECT doc_id, user_id FROM doc_reporters WHERE doc_id IN (" & idList & ")")
+        ' Not g3Ready 前置：g3Ready=False 时 rsBind 为 Nothing 而 IsEmpty(Nothing)=False
+        ' （2026-09-24 探针实证），必须显式进回退，否则预取直接 crash
+        If Not g3Ready Or IsEmpty(rsBind) Then Set rsBind = conn.Execute("SELECT doc_id, user_id FROM doc_reporters WHERE doc_id IN (" & idList & ")")
         Do While Not rsBind.EOF
             bId = CLng(rsBind("doc_id"))
             bUid = CLng(rsBind("user_id"))
@@ -137,21 +143,54 @@ If scoreOk Then
                 If Not docOk Then
                     skipped = skipped + 1
                 Else
+                    ' 【G3DB 迁移】写入整批入同一事务——计分批次原子化；单条
+                    ' UPSERT 失败仍按原语义容错续写（MySQL 语句级失败不中断事务），
+                    ' G3DB 不可用回退 ADODB 逐条（原行为）
+                    Dim txS, txOpened
+                    txOpened = False
+                    If g3Ready Then
+                        Set txS = g3.Begin()
+                        If Not IsEmpty(txS) Then txOpened = True
+                        If Err.Number <> 0 Then Err.Clear
+                    End If
                     For Each uidV In postedDocs(docKey).Keys
                         v = postedDocs(docKey)(uidV)
                         If v = "#skip" Then
                             ' 非绑定配对：不写入
                         ElseIf v = "" Then
-                            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
-                                         docKey & ", " & uidV & ", NULL)" & _
-                                         " ON DUPLICATE KEY UPDATE user_id = user_id"
+                            ' 空得分 = 清除该记者计分：ON DUPLICATE 显式置 NULL
+                            ' （旧实现 UPDATE user_id = user_id 对已存在行不重置分数，
+                            '  与「全部留空 = 清空该稿计分」的设计不符——09-24 修复；
+                            '  未触碰的稿件因输入框预填现值而原值重提，不受影响）
+                            If txOpened Then
+                                txS.Exec "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (?, ?, NULL)" & _
+                                         " ON DUPLICATE KEY UPDATE score = NULL", docKey, uidV
+                            Else
+                                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
+                                             docKey & ", " & uidV & ", NULL)" & _
+                                             " ON DUPLICATE KEY UPDATE score = NULL"
+                            End If
                         Else
-                            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
-                                         docKey & ", " & uidV & ", " & CLng(CDbl(v)) & ")" & _
-                                         " ON DUPLICATE KEY UPDATE score = " & CLng(CDbl(v))
+                            If txOpened Then
+                                txS.Exec "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (?, ?, ?)" & _
+                                         " ON DUPLICATE KEY UPDATE score = ?", docKey, uidV, CLng(CDbl(v)), CLng(CDbl(v))
+                            Else
+                                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & _
+                                             docKey & ", " & uidV & ", " & CLng(CDbl(v)) & ")" & _
+                                             " ON DUPLICATE KEY UPDATE score = " & CLng(CDbl(v))
+                            End If
                         End If
                         If Err.Number <> 0 Then Err.Clear
                     Next
+                    If txOpened Then
+                        If Err.Number <> 0 Then
+                            Err.Clear
+                            txS.Rollback
+                        Else
+                            txS.Commit
+                        End If
+                        Set txS = Nothing
+                    End If
                     savedOk = savedOk + 1
                 End If
             End If
@@ -162,6 +201,10 @@ If scoreOk Then
     End If
 End If
 
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 If warnMsg <> "" Then

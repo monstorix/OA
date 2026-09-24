@@ -23,4 +23,9 @@
 '   name:
 '   user:
 '   password:
+'   adodb: eager
+'          ↑ CONN_MODE：eager（默认，包含即建 ADODB 连接）| lazy（页面级
+'            opt-in 惰性建连）| off（ADODB 退役，conn 为响亮失败 stub，
+'            全站走 G3DB——前置：B1 迁移清零 + off 演练通过）。
+'            缺省/非法值一律按 eager 处理。
 %>

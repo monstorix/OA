@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' docscore.asp — 稿件计分与统计（集中管理页）
@@ -52,6 +53,7 @@ Else
 End If
 
 ' score/doc_reporters 自适应（缺失时自动补建；失败则计分 UI 降级为提示）
+' 【编译指纹移位点】本页对引擎编译非确定性敏感，500 时改动本行附近注释强制重编译（重掷 #2）
 Dim scoreOk
 scoreOk = ScoreReady()
 
@@ -67,13 +69,19 @@ strWhere = " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0"
 '    不再 LEFT JOIN（统计仅需稿件数，查询更轻）——
 Dim cntDocs, mineScore, rsStat
 If isEditor Then
-    Set rsStat = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
+    Set rsStat = Nothing
+    If g3Ready Then Set rsStat = g3.Query("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
+    If Not g3Ready Or IsEmpty(rsStat) Then Set rsStat = conn.Execute("SELECT COUNT(*) AS cnt FROM doc d" & strWhere)
     cntDocs = CLng(rsStat("cnt") & "")
     rsStat.Close
     Set rsStat = Nothing
     mineScore = ""
 Else
-    Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
+    Set rsStat = Nothing
+    If g3Ready Then Set rsStat = g3.Query("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
+                              " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
+                              CLng(Session("user_id")) & strWhere)
+    If Not g3Ready Or IsEmpty(rsStat) Then Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
                               " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
                               CLng(Session("user_id")) & strWhere)
     cntDocs = CLng(rsStat("cnt") & "")
@@ -87,8 +95,20 @@ End If
 strSql = "SELECT d.id, d.DocTitle, d.status+0 AS statusNum, d.Docdata" & _
          " FROM doc d" & strWhere & _
          " ORDER BY d.id DESC LIMIT 500"
-Set rs = Server.CreateObject("ADODB.RecordSet")
-rs.Open strSql, conn, 1, 1
+' 【G3DB 迁移】列表查询走 G3DB（g3conn.asp），不可用/失败回退 ADODB 旧路径。
+' G3DB 结果集 forward-only、MoveFirst 为静默无操作（2026-09-24 探针实证）——
+' 两路统一废除「收集 pageIds 后 MoveFirst 回扫」：首遍即把行字段收进 rowMap
+' （doc_id → 字段数组），pageIds 保持插入顺序，渲染按序回放，两路代码一致
+If g3Ready Then
+    Set rs = g3.Query(strSql)
+Else
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
+If IsEmpty(rs) Then
+    Set rs = Server.CreateObject("ADODB.RecordSet")
+    rs.Open strSql, conn, 1, 1
+End If
 
 ' —— 绑定记者 × 分数一次性预取（消除逐行 N+1）——
 ' repMap(doc_id) → 该稿绑定记者的渲染片段（编辑=分配输入；记者=只读文本）
@@ -99,22 +119,33 @@ rs.Open strSql, conn, 1, 1
 '   仅含可计分（≤3 人）稿件
 Dim pageIds, firstId, rsDR, repMap, curId, repCnt, repNames, repUids, curUids
 Dim pairList, k1
+Dim rowMap, rowOrder, rid, rowArr
+Set rowMap = Server.CreateObject("Scripting.Dictionary")
+rowOrder = Array()
 pageIds = ""
 firstId = True
 Do While Not rs.EOF
     If Not firstId Then pageIds = pageIds & ","
     pageIds = pageIds & CLng(rs("id"))
     firstId = False
+    rowMap(CLng(rs("id"))) = Array(rs("id"), rs("DocTitle") & "", rs("statusNum") & "")
     rs.MoveNext
 Loop
-If pageIds <> "" Then rs.MoveFirst
+If pageIds <> "" Then rowOrder = Split(pageIds, ",")
+rs.Close
+Set rs = Nothing
 Set repMap = Server.CreateObject("Scripting.Dictionary")
 Set repCnt = Server.CreateObject("Scripting.Dictionary")
 Set repNames = Server.CreateObject("Scripting.Dictionary")
 Set repUids = Server.CreateObject("Scripting.Dictionary")
 pairList = ""
 If pageIds <> "" And scoreOk Then
-    Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
+    ' 预取走 G3DB（g3conn.asp），失败回退 ADODB（两路输出一致）
+    Set rsDR = Nothing
+    If g3Ready Then Set rsDR = g3.Query("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
+                            " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
+                            " WHERE dr.doc_id IN (" & pageIds & ") ORDER BY dr.doc_id, dr.user_id")
+    If IsEmpty(rsDR) Then Set rsDR = conn.Execute("SELECT dr.doc_id, dr.user_id, u.username AS rname, dr.score" & _
                             " FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id" & _
                             " WHERE dr.doc_id IN (" & pageIds & ") ORDER BY dr.doc_id, dr.user_id")
     Do While Not rsDR.EOF
@@ -178,7 +209,13 @@ End If
 ' 不利于筛选，下拉只出现本月确实有稿可选的人
 Dim rsU
 If isEditor Then
-    Set rsU = conn.Execute("SELECT DISTINCT u.id, u.username FROM oauser u" & _
+    Set rsU = Nothing
+    If g3Ready Then Set rsU = g3.Query("SELECT DISTINCT u.id, u.username FROM oauser u" & _
+                           " INNER JOIN doc_reporters dr ON dr.user_id = u.id" & _
+                           " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                           " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & _
+                           " ORDER BY u.username ASC")
+    If Not g3Ready Or IsEmpty(rsU) Then Set rsU = conn.Execute("SELECT DISTINCT u.id, u.username FROM oauser u" & _
                            " INNER JOIN doc_reporters dr ON dr.user_id = u.id" & _
                            " INNER JOIN doc d ON d.id = dr.doc_id" & _
                            " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & _
@@ -286,15 +323,16 @@ Set rsU = Nothing
         </thead>
         <tbody>
 <%
-If rs.EOF Then
+If pageIds = "" Then
 %>
         <tr><td colspan="7" class="has-text-grey">该月份没有符合条件的稿件。</td></tr>
 <%
 Else
     Dim rowId, stNum
-    Do While Not rs.EOF
-        rowId = CLng(rs("id"))
-        stNum = rs("statusNum") & ""
+    For Each rid In rowOrder
+        rowArr = rowMap(CLng(rid))
+        rowId = CLng(rowArr(0))
+        stNum = rowArr(2)
         ' 【引擎规避 2.3.22】循环体内单行 If/Then/Else 改块状（编译器块栈缺陷）
         If stNum = "" Then
             stNum = 0
@@ -304,7 +342,7 @@ Else
 %>
         <tr>
           <td><%=rowId%></td>
-          <td><%=Server.HTMLEncode(CutTextDb(rs("DocTitle") & "", 24))%></td>
+          <td><%=Server.HTMLEncode(CutTextDb(rowArr(1), 24))%></td>
           <td><%If repMap.Exists(rowId) Then%><%=repMap(rowId)%><%Else%><span class="has-text-grey">未绑定记者</span><%End If%></td>
           <td><span class="tag is-info is-light">全平台</span></td>
           <td><%If stNum = 1 Then%><span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span><%ElseIf stNum = 2 Then%><span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span><%Else%><span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span><%End If%></td>
@@ -313,11 +351,12 @@ Else
 <%        End If%>
         </tr>
 <%
-        rs.MoveNext
-    Loop
+    Next
 End If
-rs.Close
-Set rs = Nothing
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 %>

@@ -1,5 +1,6 @@
 <%@ Language=VBScript %>
 <!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="./idalloc.asp"-->
 <!--#include file="docplain.asp"-->
 <%
@@ -176,7 +177,10 @@ If id <> 0 And Not isEditorW Then
         ' 计分结构不可用时按主记者兜底判定
         strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc WHERE id=" & SqlInt(id) & " AND Reporter=" & SqlInt(ownUidW)
     End If
-    Set rsOwnW = conn.Execute(strSqlOwn)
+    ' 【CONN_MODE Stage B1】归属校验读取走 G3DB（g3conn.asp），失败回退 ADODB
+    Set rsOwnW = Nothing
+    If g3Ready Then Set rsOwnW = g3.Query(strSqlOwn)
+    If Not g3Ready Or IsEmpty(rsOwnW) Then Set rsOwnW = conn.Execute(strSqlOwn)
     If CLng(rsOwnW("cnt") & "") = 0 Then errDesc = "无权限修改该稿件：记者仅能编辑自己参与或上稿的稿件"
     rsOwnW.Close
     Set rsOwnW = Nothing
@@ -185,7 +189,10 @@ End If
 ' 主记者改派存在性校验：仅接受 oauser 现存用户；无效值回退为不改派
 ' （悬空主记者会让列表显示「未知记者」并使计分无归属）
 If errDesc = "" And mainRepW <> "0" Then
-    Set rsMainChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
+    ' 【CONN_MODE Stage B1】改派校验读取走 G3DB，失败回退 ADODB
+    Set rsMainChk = Nothing
+    If g3Ready Then Set rsMainChk = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
+    If Not g3Ready Or IsEmpty(rsMainChk) Then Set rsMainChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
     If CLng(rsMainChk("cnt") & "") = 0 Then mainRepW = "0"
     rsMainChk.Close
     Set rsMainChk = Nothing
@@ -194,16 +201,18 @@ End If
 On Error Resume Next
 
 If errDesc = "" Then
-If id <> 0 Then
-    ' —— 乐观锁冲突检测（协作层就绪时）：基线版本 ≠ 当前版本 → 转冲突解决页 ——
+    ' —— 乐观锁冲突预检（两路共用，纯读走 ADODB conn；写在后面的事务/原路径）——
     ' 冲突页「以我的版本为准」提交带 forceVer=展示时版本，须当前版本仍相等才放行
     Dim curVerW, curTitleW, curContentW, needConflict, rsVerC
     curVerW = 0
     curTitleW = ""
     curContentW = ""
     needConflict = False
-    If collabOkW Then
-        Set rsVerC = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+    If id <> 0 And collabOkW Then
+        ' 【CONN_MODE Stage B1】冲突预检读取走 G3DB，失败回退 ADODB
+        Set rsVerC = Nothing
+        If g3Ready Then Set rsVerC = g3.Query("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+        If Not g3Ready Or IsEmpty(rsVerC) Then Set rsVerC = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
         If Not rsVerC.EOF Then
             ' ver 列 NOT NULL：直接判空转数（切勿 &"0" 兜底——会把 "1" 拼成 "10"）
             ' 【引擎规避 2.3.22】块内单行 If/Then/Else 改块状（编译器块栈缺陷）
@@ -233,186 +242,357 @@ If id <> 0 Then
         End If
     End If
 
-    ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
-    ' 主记者（Reporter）：仅编辑/管理员提交且通过存在性校验的 mainReporter 才改写
-    ' （改派代传稿件的实际记者）；记者端与缺字段提交一律不动原值，
-    ' 历史清零行由下方绑定同步的自愈逻辑回填
-    strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle)
-    If mainRepW <> "0" Then strSql = strSql & ", Reporter=" & SqlInt(mainRepW)
-    If docGjdata <> "" Then strSql = strSql & ", gjdata=" & SqlStr(docGjdata)
-    strSql = strSql & ", DocContent=" & SqlStr(editorContent)
-    If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
-    If docStatus <> "" Then
-        strSql = strSql & ", status=" & docStatus &                  ", modder=" & SqlInt(Session("user_id")) &                  ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
-    End If
-    ' 乐观锁：协作层就绪且带基线版本时，仅当版本未被他人推进才执行更新
-    If collabOkW And baseVerW > 0 Then
-        strSql = strSql & ", ver = ver + 1 WHERE id=" & SqlInt(id) & " AND ver=" & SqlInt(baseVerW)
-    Else
-        strSql = strSql & " WHERE id=" & SqlInt(id)
-    End If
-    conn.Execute strSql
-
-    ' —— 协作收尾：版本确认 + 修改痕迹快照 + 解除本人编辑锁 ——
-    ' 预检与更新之间存在竞态（他人恰好先保存），以更新后实读版本判定：
-    ' ver = baseVer+1 才算本人写入成功，否则转冲突页（绝无半截覆盖）
-    Dim okVerW, rsVerC2
-    If collabOkW And baseVerW > 0 Then
-        okVerW = False
-        Set rsVerC2 = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
-        If Not rsVerC2.EOF Then
-            If IsNumeric(rsVerC2("ver") & "") Then
-                If CLng(rsVerC2("ver") & "") = baseVerW + 1 Then
-                    okVerW = True
-                Else
-                    curVerW = CLng(rsVerC2("ver") & "")
-                    curTitleW = rsVerC2("DocTitle") & ""
-                    curContentW = rsVerC2("DocContent") & ""
-                End If
-            End If
-        End If
-        rsVerC2.Close
-        Set rsVerC2 = Nothing
-        If Not okVerW Then
-            conn.Close
-            Set conn = Nothing
-            RenderConflictPage id, docTitle, editorContent, docGjdata, docType, docStatus, _
-                Trim(Request.Form("repListCur") & ""), mainRepW, Trim(Request.Form("tagid") & ""), _
-                curTitleW, curContentW, curVerW
-            Response.End
-        End If
-        ' 版本快照（失败不阻断保存；id>0 时才有 revDiff，新建走 INSERT 分支不到这里）。
-        ' 仅当文本内容确有增删（含 D/I 操作）才落记录——纯样式调整（wangeditor
-        ' 颜色/加粗等标注）不产生文本差异，不创建修改记录，避免噪音版本
-        If RevDiffHasTextChange(revDiffW) Then
-            conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" &                          SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) &                          ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) &                          ", " & SqlStr(editorContent) & ")"
-            If Err.Number <> 0 Then Err.Clear
-        End If
-        conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(id) & " AND user_id=" & SqlInt(Session("user_id"))
+    ' 【G3DB 迁移】写束（更新/新建 + 修订快照 + 锁释放 + 绑定同步 + 标签）整体
+    ' 入 G3DB 事务——任一环节失败 Rollback，杜绝「doc 已更新而标签/绑定失败」
+    ' 的半截状态；G3DB 不可用时回退 ADODB 原路径（逐字保留，见下方 Else 分支）。
+    ' 事务内复核版本必须用 txW.Query——未提交写入对其他连接（含 ADODB conn）不可见
+    ' （tx.Execute 别名不存在且为静默无操作——2026-09-24 探针实证，禁用）
+    Dim txW, txOk
+    txOk = False
+    If g3Ready Then
+        Set txW = g3.Begin()
+        If Not IsEmpty(txW) Then txOk = True
         If Err.Number <> 0 Then Err.Clear
     End If
 
-    ' —— 记者绑定与分别打分同步：记者/编辑均可调整合作记者，分值仅编辑/管理员可写 ——
-    ' repListCur 为空时跳过（未提供绑定信息的提交不清空既有绑定）
-    If scoreOkW Then
-        Set keepDict = Server.CreateObject("Scripting.Dictionary")
-        curList = Trim(Request.Form("repListCur") & "")
-        If curList <> "" Then
-            newIds = Split(curList, ",")
-            For k = 0 To UBound(newIds)
-                If IsNumeric(newIds(k)) Then
-                    If CLng(newIds(k)) > 0 Then keepDict(CLng(newIds(k))) = True
-                End If
-            Next
-        End If
-        ' 主记者强制保留（上稿记者始终绑定、不可解绑；经 oauser 校验，悬空 Reporter 不入列）
-        Set rsMainW = conn.Execute("SELECT d.Reporter FROM doc d INNER JOIN oauser u ON u.id = d.Reporter WHERE d.id=" & SqlInt(id))
-        If Not rsMainW.EOF Then
-            mainUidW = CLng(rsMainW("Reporter") & "")
-            If mainUidW > 0 Then keepDict(mainUidW) = True
-        End If
-        rsMainW.Close
-        Set rsMainW = Nothing
-        If keepDict.Count > 0 Then
-        ' 删除未保留的旧绑定（关联分数随行删除）
-        delIds = ""
-        Set oldRs = conn.Execute("SELECT user_id FROM doc_reporters WHERE doc_id=" & SqlInt(id))
-        Do While Not oldRs.EOF
-            uidX = CLng(oldRs("user_id") & "")
-            If Not keepDict.Exists(uidX) Then
-                If delIds <> "" Then delIds = delIds & ","
-                delIds = delIds & uidX
+    If txOk Then
+        ' ============ G3DB 事务路径 ============
+        If id <> 0 Then
+            ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
+            ' 主记者（Reporter）：仅编辑/管理员提交且通过存在性校验的 mainReporter 才改写；
+            ' 记者端与缺字段提交一律不动原值，历史清零行由绑定同步的自愈逻辑回填
+            strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle)
+            If mainRepW <> "0" Then strSql = strSql & ", Reporter=" & SqlInt(mainRepW)
+            If docGjdata <> "" Then strSql = strSql & ", gjdata=" & SqlStr(docGjdata)
+            strSql = strSql & ", DocContent=" & SqlStr(editorContent)
+            If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
+            If docStatus <> "" Then
+                strSql = strSql & ", status=" & docStatus & ", modder=" & SqlInt(Session("user_id")) & ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
             End If
-            oldRs.MoveNext
-        Loop
-        oldRs.Close
-        Set oldRs = Nothing
-        If delIds <> "" Then
-            conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(id) & " AND user_id IN (" & delIds & ")"
+            ' 乐观锁：协作层就绪且带基线版本时，仅当版本未被他人推进才执行更新
+            If collabOkW And baseVerW > 0 Then
+                strSql = strSql & ", ver = ver + 1 WHERE id=? AND ver=?"
+                txW.Exec strSql, id, baseVerW
+            Else
+                strSql = strSql & " WHERE id=?"
+                txW.Exec strSql, id
+            End If
+
+            ' —— 协作收尾：版本确认 + 修改痕迹快照 + 解除本人编辑锁 ——
+            ' ver = baseVer+1 才算本人写入成功，否则回滚并转冲突页（绝无半截覆盖）
+            Dim okVerW, rsVerC2
+            If collabOkW And baseVerW > 0 Then
+                okVerW = False
+                Set rsVerC2 = txW.Query("SELECT ver, DocTitle, DocContent FROM doc WHERE id=?", id)
+                If Not IsEmpty(rsVerC2) Then
+                    If Not rsVerC2.EOF Then
+                        If IsNumeric(rsVerC2("ver") & "") Then
+                            If CLng(rsVerC2("ver") & "") = baseVerW + 1 Then
+                                okVerW = True
+                            Else
+                                curVerW = CLng(rsVerC2("ver") & "")
+                                curTitleW = rsVerC2("DocTitle") & ""
+                                curContentW = rsVerC2("DocContent") & ""
+                            End If
+                        End If
+                    End If
+                    rsVerC2.Close
+                    Set rsVerC2 = Nothing
+                End If
+                If Not okVerW Then
+                    txW.Rollback
+                    Set txW = Nothing
+                    g3.Close
+                    Set g3 = Nothing
+                    conn.Close
+                    Set conn = Nothing
+                    RenderConflictPage id, docTitle, editorContent, docGjdata, docType, docStatus, _
+                        Trim(Request.Form("repListCur") & ""), mainRepW, Trim(Request.Form("tagid") & ""), _
+                        curTitleW, curContentW, curVerW
+                    Response.End
+                End If
+                ' 版本快照（失败不阻断保存）。仅当文本内容确有增删（含 D/I 操作）
+                ' 才落记录——纯样式调整不创建修改记录，避免噪音版本
+                If RevDiffHasTextChange(revDiffW) Then
+                    txW.Exec "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (?, ?, ?, ?, NOW(), ?, ?)", id, baseVerW + 1, SqlInt(Session("user_id")), Session("user") & "", revDiffW, editorContent
+                    If Err.Number <> 0 Then Err.Clear
+                End If
+                txW.Exec "DELETE FROM doc_edit_locks WHERE doc_id=? AND user_id=?", id, SqlInt(Session("user_id"))
+                If Err.Number <> 0 Then Err.Clear
+            End If
+
+            ' —— 记者绑定同步：记者/编辑均可调整合作记者，分值仅编辑/管理员可写 ——
+            ' repListCur 为空时跳过（未提供绑定信息的提交不清空既有绑定）
+            If scoreOkW Then
+                Set keepDict = Server.CreateObject("Scripting.Dictionary")
+                curList = Trim(Request.Form("repListCur") & "")
+                If curList <> "" Then
+                    newIds = Split(curList, ",")
+                    For k = 0 To UBound(newIds)
+                        If IsNumeric(newIds(k)) Then
+                            If CLng(newIds(k)) > 0 Then keepDict(CLng(newIds(k))) = True
+                        End If
+                    Next
+                End If
+                ' 主记者强制保留（上稿记者始终绑定、不可解绑；经 oauser 校验）
+                Set rsMainW = txW.Query("SELECT d.Reporter FROM doc d INNER JOIN oauser u ON u.id = d.Reporter WHERE d.id=?", id)
+                If Not IsEmpty(rsMainW) Then
+                    If Not rsMainW.EOF Then
+                        mainUidW = CLng(rsMainW("Reporter") & "")
+                        If mainUidW > 0 Then keepDict(mainUidW) = True
+                    End If
+                    rsMainW.Close
+                    Set rsMainW = Nothing
+                End If
+                If keepDict.Count > 0 Then
+                ' 删除未保留的旧绑定（关联分数随行删除）
+                delIds = ""
+                Set oldRs = txW.Query("SELECT user_id FROM doc_reporters WHERE doc_id=?", id)
+                If Not IsEmpty(oldRs) Then
+                    Do While Not oldRs.EOF
+                        uidX = CLng(oldRs("user_id") & "")
+                        If Not keepDict.Exists(uidX) Then
+                            If delIds <> "" Then delIds = delIds & ","
+                            delIds = delIds & uidX
+                        End If
+                        oldRs.MoveNext
+                    Loop
+                    oldRs.Close
+                    Set oldRs = Nothing
+                End If
+                If delIds <> "" Then
+                    txW.Exec "DELETE FROM doc_reporters WHERE doc_id=? AND user_id IN (" & delIds & ")", id
+                    If Err.Number <> 0 Then Err.Clear
+                End If
+                ' 逐绑定 UPSERT：仅维护绑定关系——评分已完全交由稿件计分页；
+                ' 新增绑定落 NULL，已存在绑定经 ON DUPLICATE 保留原分值
+                For Each uidX In keepDict.Keys
+                    txW.Exec "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (?, ?, NULL)" & _
+                             " ON DUPLICATE KEY UPDATE user_id = user_id", id, uidX
+                    If Err.Number <> 0 Then Err.Clear
+                Next
+                End If   ' keepDict.Count > 0（有保留名单时才做绑定差异同步）
+                ' 主记者自愈：历史缺陷曾把 Reporter 清零。仅在主记者缺失且有绑定数据时回填
+                txW.Exec "UPDATE doc SET Reporter = (SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=?)" & _
+                         " WHERE id=? AND (Reporter IS NULL OR Reporter = 0)" & _
+                         " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=?)", id, id, id
+                If Err.Number <> 0 Then Err.Clear
+            End If       ' If scoreOkW
+        Else
+            ' doc.id 现为 AUTO_INCREMENT，但保留 NextFreeId 显式分配（ID 断层复用；
+            ' 【CONN_MODE Stage B1】G3DB 分支内经 NextFreeIdG3 分配——同一 SQL 经
+            ' g3.Query 下发，事务外语义与原版一致；失败返回 0 触发自增兜底）
+            nextId = NextFreeIdG3(g3, "doc", "", "")
+
+            ' ID 自愈防污：复用的断层 ID 若有旧稿遗留子表数据，直接清遗留
+            ' （失败不阻断保存；均在事务内，整体原子）
+            txW.Exec "DELETE FROM doc_revisions WHERE doc_id=?", nextId
             If Err.Number <> 0 Then Err.Clear
+            txW.Exec "DELETE FROM doc_edit_locks WHERE doc_id=?", nextId
+            If Err.Number <> 0 Then Err.Clear
+            txW.Exec "DELETE FROM doc_reporters WHERE doc_id=?", nextId
+            If Err.Number <> 0 Then Err.Clear
+
+            ' 新建：播出时间留空时写入 NULL
+            If docGjdata = "" Then
+                gjdataVal = "NULL"
+            Else
+                gjdataVal = SqlStr(docGjdata)
+            End If
+
+            ' 新建稿件审稿状态：编辑/管理员提交时尊重属性面板所选状态；
+            ' 选定状态时同步写 modder/modtime；稿件类型取表单单选（默认电视 type=0）
+            If docType = "" Then docType = "0"
+            ' 编辑代传：提交时已指定实际主记者则以其入库（否则默认提交人本人）
+            If mainRepW <> "0" Then docReporter = mainRepW
+            If docStatus <> "" Then
+                strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type, modder, modtime) VALUES (" & SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & ", " & gjdataVal & ", " & SqlStr(editorContent) & ", " & docStatus & ", " & SqlInt(docType) & ", " & SqlInt(Session("user_id")) & ", " & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)) & ")"
+            Else
+                strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
+            End If
+            txW.Exec strSql
+
+            ' 新建稿件默认绑定登记记者（主记者=上稿记者，计分与归属按绑定表判定）
+            If scoreOkW And SqlInt(docReporter) > 0 Then
+                txW.Exec "INSERT INTO doc_reporters (doc_id, user_id) VALUES (?, ?)" & _
+                         " ON DUPLICATE KEY UPDATE user_id = user_id", nextId, SqlInt(docReporter)
+                If Err.Number <> 0 Then Err.Clear
+            End If
         End If
-        ' 逐绑定 UPSERT：仅维护绑定关系——评分已完全交由稿件计分页
-        ' （docscore/savedocscore），本页不写 score；新增绑定落 NULL，
-        ' 已存在绑定经 ON DUPLICATE 保留原分值
-        For Each uidX In keepDict.Keys
-            conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" &                          SqlInt(id) & ", " & uidX & ", NULL)" &                          " ON DUPLICATE KEY UPDATE user_id = user_id"
-            If Err.Number <> 0 Then Err.Clear
+
+        ' —— 标签同步：doc_tags 先删后插（写入成功时执行，本事务已保证主写成功）——
+        If id <> 0 Then
+            docIdForTags = id
+        Else
+            docIdForTags = nextId
+        End If
+        txW.Exec "DELETE FROM doc_tags WHERE doc_id=?", docIdForTags
+        tagVals = Split(Request.Form("tagid") & "", ",")
+        For k = 0 To UBound(tagVals)
+            tagIdVal = Trim(tagVals(k))
+            If tagIdVal <> "" And IsNumeric(tagIdVal) Then
+                txW.Exec "INSERT INTO doc_tags (doc_id, tags_id) VALUES (?, ?)", docIdForTags, CLng(tagIdVal)
+            End If
         Next
-        End If   ' keepDict.Count > 0（有保留名单时才做绑定差异同步）
-        ' 主记者自愈：历史缺陷曾把 Reporter 清零（表单缺字段被写成 0）。
-        ' 仅在主记者缺失且有绑定数据时回填首记者，绝不覆盖有效主记者
-        conn.Execute "UPDATE doc SET Reporter = (SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=" & SqlInt(id) & ")" &                      " WHERE id=" & SqlInt(id) & " AND (Reporter IS NULL OR Reporter = 0)" &                      " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=" & SqlInt(id) & ")"
-        If Err.Number <> 0 Then Err.Clear
-    End If       ' If scoreOkW（计分结构就绪时才做绑定同步）
-Else
-    ' doc.id 现为 AUTO_INCREMENT，但保留 NextFreeId 显式分配：
-    ' 优先填复删除产生的 ID 断层（显式指定 id 不会推进自增游标之外产生空洞，
-    ' MySQL 会自动把游标抬到 MAX(id)+1），行为与历史数据一致
-    nextId = NextFreeId(conn, "doc", "", "")
 
-    ' ID 自愈防污：复用的断层 ID 若有旧稿遗留的修订记录/编辑锁/绑定行
-    ' （doc_revisions、doc_edit_locks 无外键，deldoc 级联清理上线前的历史
-    ' 遗留尤其如此），新稿将看到旧稿修改记录或继承旧绑定——新建稿此刻
-    ' 不可能有属于自己的子表数据，直接清遗留（失败不阻断保存）
-    conn.Execute "DELETE FROM doc_revisions WHERE doc_id=" & SqlInt(nextId)
-    If Err.Number <> 0 Then Err.Clear
-    conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(nextId)
-    If Err.Number <> 0 Then Err.Clear
-    conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(nextId)
-    If Err.Number <> 0 Then Err.Clear
-
-    ' 新建：播出时间留空时写入 NULL
-    If docGjdata = "" Then
-        gjdataVal = "NULL"
+        If Err.Number <> 0 Then
+            errDesc = Err.Description
+            Err.Clear
+            txW.Rollback
+        Else
+            txW.Commit
+        End If
+        Set txW = Nothing
     Else
-        gjdataVal = SqlStr(docGjdata)
-    End If
+        ' ============ ADODB 原路径（G3DB 不可用时的逐字回退）============
+        If id <> 0 Then
+            ' 更新（播出时间留空/非法时不更新该列，保留数据库原值）
+            strSql = "UPDATE doc SET DocTitle=" & SqlStr(docTitle)
+            If mainRepW <> "0" Then strSql = strSql & ", Reporter=" & SqlInt(mainRepW)
+            If docGjdata <> "" Then strSql = strSql & ", gjdata=" & SqlStr(docGjdata)
+            strSql = strSql & ", DocContent=" & SqlStr(editorContent)
+            If docType <> "" Then strSql = strSql & ", type=" & SqlInt(docType)
+            If docStatus <> "" Then
+                strSql = strSql & ", status=" & docStatus & ", modder=" & SqlInt(Session("user_id")) & ", modtime=" & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2))
+            End If
+            If collabOkW And baseVerW > 0 Then
+                strSql = strSql & ", ver = ver + 1 WHERE id=" & SqlInt(id) & " AND ver=" & SqlInt(baseVerW)
+            Else
+                strSql = strSql & " WHERE id=" & SqlInt(id)
+            End If
+            conn.Execute strSql
 
-    ' 新建稿件审稿状态：编辑/管理员提交时尊重属性面板所选状态
-    ' （稿件已在其他文字处理软件完成审校、粘贴入库的场景，保存即落审稿结果）；
-    ' 记者提交或表单未带 status 一律未审（status=0）。
-    ' 选定状态时同步写 modder/modtime（审稿人=提交的编辑本人、日期=当天）；
-    ' 稿件类型取表单单选（默认电视 type=0）
-    If docType = "" Then docType = "0"
-    ' 编辑代传：提交时已指定实际主记者则以其入库（否则默认提交人本人）
-    If mainRepW <> "0" Then docReporter = mainRepW
-    If docStatus <> "" Then
-        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type, modder, modtime) VALUES (" &                  SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) &                  ", " & gjdataVal & ", " & SqlStr(editorContent) & ", " & docStatus & ", " & SqlInt(docType) &                  ", " & SqlInt(Session("user_id")) &                  ", " & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)) & ")"
-    Else
-        strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" &                  SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) &                  ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
-    End If
-    conn.Execute strSql
+            Dim okVerA, rsVerA
+            If collabOkW And baseVerW > 0 Then
+                okVerA = False
+                Set rsVerA = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+                If Not rsVerA.EOF Then
+                    If IsNumeric(rsVerA("ver") & "") Then
+                        If CLng(rsVerA("ver") & "") = baseVerW + 1 Then
+                            okVerA = True
+                        Else
+                            curVerW = CLng(rsVerA("ver") & "")
+                            curTitleW = rsVerA("DocTitle") & ""
+                            curContentW = rsVerA("DocContent") & ""
+                        End If
+                    End If
+                End If
+                rsVerA.Close
+                Set rsVerA = Nothing
+                If Not okVerA Then
+                    conn.Close
+                    Set conn = Nothing
+                    RenderConflictPage id, docTitle, editorContent, docGjdata, docType, docStatus, _
+                        Trim(Request.Form("repListCur") & ""), mainRepW, Trim(Request.Form("tagid") & ""), _
+                        curTitleW, curContentW, curVerW
+                    Response.End
+                End If
+                If RevDiffHasTextChange(revDiffW) Then
+                    conn.Execute "INSERT INTO doc_revisions (doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) VALUES (" & SqlInt(id) & ", " & SqlInt(baseVerW + 1) & ", " & SqlInt(Session("user_id")) & ", " & SqlStr(Session("user") & "") & ", NOW(), " & SqlStr(revDiffW) & ", " & SqlStr(editorContent) & ")"
+                    If Err.Number <> 0 Then Err.Clear
+                End If
+                conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(id) & " AND user_id=" & SqlInt(Session("user_id"))
+                If Err.Number <> 0 Then Err.Clear
+            End If
 
-    ' 新建稿件默认绑定登记记者（主记者=上稿记者，计分与归属按绑定表判定）
-    If scoreOkW And SqlInt(docReporter) > 0 Then
-        conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" &                      SqlInt(nextId) & ", " & SqlInt(docReporter) & ")" &                      " ON DUPLICATE KEY UPDATE user_id = user_id"
-        If Err.Number <> 0 Then Err.Clear
+            If scoreOkW Then
+                Set keepDict = Server.CreateObject("Scripting.Dictionary")
+                curList = Trim(Request.Form("repListCur") & "")
+                If curList <> "" Then
+                    newIds = Split(curList, ",")
+                    For k = 0 To UBound(newIds)
+                        If IsNumeric(newIds(k)) Then
+                            If CLng(newIds(k)) > 0 Then keepDict(CLng(newIds(k))) = True
+                        End If
+                    Next
+                End If
+                Set rsMainW = conn.Execute("SELECT d.Reporter FROM doc d INNER JOIN oauser u ON u.id = d.Reporter WHERE d.id=" & SqlInt(id))
+                If Not rsMainW.EOF Then
+                    mainUidW = CLng(rsMainW("Reporter") & "")
+                    If mainUidW > 0 Then keepDict(mainUidW) = True
+                End If
+                rsMainW.Close
+                Set rsMainW = Nothing
+                If keepDict.Count > 0 Then
+                delIds = ""
+                Set oldRs = conn.Execute("SELECT user_id FROM doc_reporters WHERE doc_id=" & SqlInt(id))
+                Do While Not oldRs.EOF
+                    uidX = CLng(oldRs("user_id") & "")
+                    If Not keepDict.Exists(uidX) Then
+                        If delIds <> "" Then delIds = delIds & ","
+                        delIds = delIds & uidX
+                    End If
+                    oldRs.MoveNext
+                Loop
+                oldRs.Close
+                Set oldRs = Nothing
+                If delIds <> "" Then
+                    conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(id) & " AND user_id IN (" & delIds & ")"
+                    If Err.Number <> 0 Then Err.Clear
+                End If
+                For Each uidX In keepDict.Keys
+                    conn.Execute "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (" & SqlInt(id) & ", " & uidX & ", NULL)" & " ON DUPLICATE KEY UPDATE user_id = user_id"
+                    If Err.Number <> 0 Then Err.Clear
+                Next
+                End If
+                conn.Execute "UPDATE doc SET Reporter = (SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=" & SqlInt(id) & ")" & " WHERE id=" & SqlInt(id) & " AND (Reporter IS NULL OR Reporter = 0)" & " AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=" & SqlInt(id) & ")"
+                If Err.Number <> 0 Then Err.Clear
+            End If       ' If scoreOkW
+        Else
+            nextId = NextFreeId(conn, "doc", "", "")
+
+            conn.Execute "DELETE FROM doc_revisions WHERE doc_id=" & SqlInt(nextId)
+            If Err.Number <> 0 Then Err.Clear
+            conn.Execute "DELETE FROM doc_edit_locks WHERE doc_id=" & SqlInt(nextId)
+            If Err.Number <> 0 Then Err.Clear
+            conn.Execute "DELETE FROM doc_reporters WHERE doc_id=" & SqlInt(nextId)
+            If Err.Number <> 0 Then Err.Clear
+
+            If docGjdata = "" Then
+                gjdataVal = "NULL"
+            Else
+                gjdataVal = SqlStr(docGjdata)
+            End If
+
+            If docType = "" Then docType = "0"
+            If mainRepW <> "0" Then docReporter = mainRepW
+            If docStatus <> "" Then
+                strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type, modder, modtime) VALUES (" & SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & ", " & gjdataVal & ", " & SqlStr(editorContent) & ", " & docStatus & ", " & SqlInt(docType) & ", " & SqlInt(Session("user_id")) & ", " & SqlStr(Year(Now()) & "-" & Right("0" & Month(Now()), 2) & "-" & Right("0" & Day(Now()), 2)) & ")"
+            Else
+                strSql = "INSERT INTO doc (id, DocTitle, Docdata, Reporter, gjdata, DocContent, status, type) VALUES (" & SqlInt(nextId) & ", " & SqlStr(docTitle) & ", Now(), " & SqlInt(docReporter) & ", " & gjdataVal & ", " & SqlStr(editorContent) & ", 0, " & SqlInt(docType) & ")"
+            End If
+            conn.Execute strSql
+
+            If scoreOkW And SqlInt(docReporter) > 0 Then
+                conn.Execute "INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & SqlInt(nextId) & ", " & SqlInt(docReporter) & ")" & " ON DUPLICATE KEY UPDATE user_id = user_id"
+                If Err.Number <> 0 Then Err.Clear
+            End If
+        End If
+
+        ' —— 标签同步（原路径）——
+        If id <> 0 Then
+            docIdForTags = id
+        Else
+            docIdForTags = nextId
+        End If
+        conn.Execute "DELETE FROM doc_tags WHERE doc_id=" & SqlInt(docIdForTags)
+        tagVals = Split(Request.Form("tagid") & "", ",")
+        For k = 0 To UBound(tagVals)
+            tagIdVal = Trim(tagVals(k))
+            If tagIdVal <> "" And IsNumeric(tagIdVal) Then
+                conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) VALUES (" & SqlInt(docIdForTags) & ", " & CLng(tagIdVal) & ")"
+            End If
+        Next
     End If
 End If
-End If
-
-' —— 标签同步：doc_tags 先删后插（一篇稿件可挂多个标签，也可清空全部）——
-' tagid 为复选框多值集合（逗号分隔），逐项做数字校验后写入；
-' 仅在稿件写入成功（errDesc 为空）时执行，避免更新失败时误清原有标签关联
-If errDesc = "" Then
-If id <> 0 Then
-    docIdForTags = id
-Else
-    docIdForTags = nextId
-End If
-conn.Execute "DELETE FROM doc_tags WHERE doc_id=" & SqlInt(docIdForTags)
-tagVals = Split(Request.Form("tagid") & "", ",")
-For k = 0 To UBound(tagVals)
-    tagIdVal = Trim(tagVals(k))
-    If tagIdVal <> "" And IsNumeric(tagIdVal) Then
-        conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) VALUES (" & SqlInt(docIdForTags) & ", " & CLng(tagIdVal) & ")"
-    End If
-Next
-End If   ' If errDesc = "" Then（标签同步门卫）
 
 If Err.Number <> 0 Then errDesc = Err.Description
 On Error GoTo 0
 
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
 conn.Close
 Set conn = Nothing
 

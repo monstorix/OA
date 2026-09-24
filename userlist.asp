@@ -1,5 +1,7 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp" -->
 <%
 ' 用户管理列表页（仅管理员）
 ' 权限模型：记者(jz)-编辑(bj)-管理员(admin) 三级
@@ -17,7 +19,7 @@ End If
 Dim adminCur
 adminCur = "users"
 
-Dim strSql, rs, rsCount, pageNo, i, totalRecords, totalPages
+Dim strSql, strCountSql, rs, rsCount, pageNo, i, totalRecords, totalPages
 Dim kw, strWhere, strKwUrl, pagerBase
 Const PAGE_SIZE = 20
 
@@ -58,7 +60,16 @@ pagerBase = "userlist.asp?kw=" & strKwUrl & "&page="
 
 ' MySQL 原生分页：COUNT(*) 取总数 + LIMIT 偏移,行数 定位当前页，
 ' 不再依赖 ADO 游标分页（PageSize/AbsolutePage 在 MySQL ODBC 下不可靠）
-Set rsCount = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser" & strWhere)
+' 【G3DB 迁移】两查询走 G3DB（g3conn.asp），不可用/失败回退 ADODB 旧路径；
+' SQL 文本两路完全一致（LIKE 关键词沿用 SqlLike 字面转义——含 % _ \ 的关键词
+' 两路检索语义相同，不做 CONCAT 参数化以免丢失通配符字面量语义）
+strCountSql = "SELECT COUNT(*) AS cnt FROM oauser" & strWhere
+Set rsCount = Nothing
+If g3Ready Then Set rsCount = g3.Query(strCountSql)
+If Not g3Ready Or IsEmpty(rsCount) Then
+    EnsureConn
+    Set rsCount = conn.Execute(strCountSql)
+End If
 totalRecords = CLng(rsCount("cnt"))
 rsCount.Close
 Set rsCount = Nothing
@@ -67,9 +78,15 @@ totalPages = (totalRecords + PAGE_SIZE - 1) \ PAGE_SIZE
 If totalPages < 1 Then totalPages = 1
 If pageNo > totalPages Then pageNo = totalPages
 
-Set rs = Server.CreateObject("ADODB.Recordset")
+Set rs = Nothing
 strSql = "SELECT id, username, urole FROM oauser" & strWhere & " ORDER BY id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
-rs.Open strSql, conn, 1, 1
+If g3Ready Then Set rs = g3.Query(strSql)
+' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
+If Not g3Ready Or IsEmpty(rs) Then
+    Set rs = Server.CreateObject("ADODB.Recordset")
+    EnsureConn
+    rs.Open strSql, conn, 1, 1
+End If
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -121,7 +138,9 @@ rs.Open strSql, conn, 1, 1
     </thead>
     <tbody>
     <%
-    If rs.EOF And rs.BOF Then
+    ' 空态判定用 COUNT 结果（G3DB 结果集为只进游标，不依赖 BOF 属性；
+    ' 两查询 WHERE 一致，COUNT=0 即当前条件无用户）
+    If totalRecords = 0 Then
     %>
     <tr><td colspan="4" class="has-text-grey">没有符合条件的用户！</td></tr>
     <%
@@ -174,7 +193,7 @@ rs.Open strSql, conn, 1, 1
     <%
     rs.Close
     Set rs = Nothing
-    conn.Close
+    CloseConn
     Set conn = Nothing
     %>
       </div>

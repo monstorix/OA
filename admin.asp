@@ -1,5 +1,7 @@
 <% @language="vbscript" %>
+<% adodbLazy = True %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <%
 ' admin.asp — 管理中心 · 总览（仅管理员）
 ' 集中式管理区主页：站点概况 + 各板块入口；板块切换经左侧竖排导航
@@ -17,10 +19,23 @@ End If
 Dim adminCur, cntUsers, cntDocs, cntTags, cntLinks, dbVer, rsC
 adminCur = "home"
 
+' 【G3DB 迁移】字面 SQL 只读查询统一经 Q()：G3DB 优先，失败回退 ADODB
+' （SQL 文本两路完全一致；SQL 均为本页内部常量或 CLng 守卫的 id，无注入面）
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then
+        EnsureConn
+        Set r = conn.Execute(sql)
+    End If
+    Set Q = r
+End Function
+
 ' 表内计数（表名为本页内部常量，无注入面）
 Function CntOf(ByVal tbl)
     Dim r
-    Set r = conn.Execute("SELECT COUNT(*) AS cnt FROM " & tbl)
+    Set r = Q("SELECT COUNT(*) AS cnt FROM " & tbl)
     CntOf = CLng(r("cnt"))
     r.Close
     Set r = Nothing
@@ -31,11 +46,15 @@ cntDocs = CntOf("doc")
 cntTags = CntOf("tags")
 cntLinks = CntOf("doc_tags")
 
-Set rsC = conn.Execute("SELECT VERSION() AS v")
+Set rsC = Q("SELECT VERSION() AS v")
 dbVer = rsC("v") & ""
 rsC.Close
 Set rsC = Nothing
-conn.Close
+If g3Ready Then
+    g3.Close
+    Set g3 = Nothing
+End If
+CloseConn
 Set conn = Nothing
 %>
 <!DOCTYPE html>

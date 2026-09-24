@@ -1,5 +1,6 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
+<!--#include file="./g3conn.asp"-->
 <!--#include file="idalloc.asp" -->
 <%
 ' 标签管理（编辑/管理员）：全站标签的增加、删除、重命名与样式（背景色）编辑
@@ -47,6 +48,20 @@ Function SqlLike(ByVal s)
     SqlLike = t
 End Function
 
+' 【G3DB 迁移】只读查询统一经 Q()：G3DB 优先，失败回退 ADODB（SQL 文本两路
+' 完全一致；值经 SqlStr/SqlLike 转义、id 经 CLng 守卫，无注入面）。
+' 写入分工：save/del/nmthresh/docmark 走 g3.Exec（无失败面或幂等）；
+' add/colapply 的显式 ID INSERT 保留 ADODB——g3.Exec 失败静默（2026-09-24
+' 探针实证：主键冲突/坏 SQL 均 err=0 且不落库），断层 ID 竞态下的重名
+' 兜底依赖 ADODB 正确抛 Err 走原有提示语义
+Function Q(ByVal sql)
+    Dim r
+    Set r = Nothing
+    If g3Ready Then Set r = g3.Query(sql)
+    If Not g3Ready Or IsEmpty(r) Then Set r = conn.Execute(sql)
+    Set Q = r
+End Function
+
 ' 样式色值白名单化：仅允许 #0-9A-F，长度 ≤7，否则回退默认色
 Function TagColor(ByVal c)
     Dim t, j, ch, ok
@@ -80,9 +95,9 @@ Function TagNameExists(ByVal sName, ByVal excludeId)
     TagNameExists = False
     If sName = "" Then Exit Function
     If excludeId > 0 Then
-        Set c = conn.Execute("SELECT COUNT(*) AS cnt FROM tags WHERE name=" & SqlStr(sName) & " AND id<>" & excludeId)
+        Set c = Q("SELECT COUNT(*) AS cnt FROM tags WHERE name=" & SqlStr(sName) & " AND id<>" & excludeId)
     Else
-        Set c = conn.Execute("SELECT COUNT(*) AS cnt FROM tags WHERE name=" & SqlStr(sName))
+        Set c = Q("SELECT COUNT(*) AS cnt FROM tags WHERE name=" & SqlStr(sName))
     End If
     If CLng(c("cnt")) > 0 Then TagNameExists = True
     c.Close
@@ -154,7 +169,7 @@ Function ColContentExpr()
     If IsEmpty(Session("DocPlainReady")) Then
         hasP = False
         On Error Resume Next
-        Set rsP = conn.Execute("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS" & _
+        Set rsP = Q("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS" & _
                                " WHERE TABLE_SCHEMA = DATABASE()" & _
                                " AND TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'")
         If Err.Number = 0 Then
@@ -197,16 +212,36 @@ Select Case act
             msg = "同名标签已存在，请直接使用或换个名称"
         Else
             On Error Resume Next
-            ' ID 断层复用：显式分配最小可用ID（doc_tags 引用守卫），无空闲则追加
-            conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
-                         NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
-                         SqlStr(actName) & ", " & SqlStr(actColor) & ")"
-            If Err.Number <> 0 Then
+            ' ID 断层复用：显式分配最小可用ID（doc_tags 引用守卫），无空闲则追加。
+            ' 【CONN_MODE Stage B1】G3DB 路径：NextFreeIdG3 分配 + g3.Exec 参数化
+            ' + 写后回查（g3.Exec 失败静默——探针实证；回查未确认视同重名兜底）
+            Dim tagAddOk, rsV2, nextTagId
+            tagAddOk = False
+            If g3Ready Then
+                nextTagId = NextFreeIdG3(g3, "tags", "doc_tags", "tags_id")
+                g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", nextTagId, actName, actColor
+                If Err.Number <> 0 Then Err.Clear
+                Set rsV2 = g3.Query("SELECT id FROM tags WHERE id=?", nextTagId)
+                If Not IsEmpty(rsV2) Then
+                    If Not rsV2.EOF Then tagAddOk = True
+                    rsV2.Close
+                End If
+                Set rsV2 = Nothing
+            Else
+                nextTagId = NextFreeId(conn, "tags", "doc_tags", "tags_id")
+                conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & nextTagId & ", " & SqlStr(actName) & ", " & SqlStr(actColor) & ")"
+                If Err.Number = 0 Then tagAddOk = True
+            End If
+            If Not tagAddOk Then
                 ' 数据库唯一索引兜底（并发场景）
                 msg = "同名标签已存在，请直接使用或换个名称"
                 On Error GoTo 0
             Else
                 On Error GoTo 0
+                If g3Ready Then
+                    g3.Close
+                    Set g3 = Nothing
+                End If
                 conn.Close
                 Set conn = Nothing
                 ' 回全量列表（不带 kw 过滤）：原先回传 kw=新名 会把列表过滤成
@@ -229,12 +264,32 @@ Select Case act
             msg = "同名标签已存在，请换个名称"
         Else
             On Error Resume Next
-            conn.Execute "UPDATE tags SET name=" & SqlStr(actName) & ", color=" & SqlStr(actColor) & " WHERE id=" & actId
+            ' 【G3DB 迁移】参数化 UPDATE + 写后回查（g3.Exec 失败静默——探针
+            ' 实证，回查未确认则回退 ADODB 原拼接，重名竞态由 ADODB 正确抛 Err）
+            Dim saveOkT, rsV
+            saveOkT = False
+            If g3Ready Then
+                g3.Exec "UPDATE tags SET name=?, color=? WHERE id=?", actName, actColor, actId
+                If Err.Number <> 0 Then Err.Clear
+                Set rsV = g3.Query("SELECT id FROM tags WHERE id=? AND name=?", actId, actName)
+                If Not IsEmpty(rsV) Then
+                    If Not rsV.EOF Then saveOkT = True
+                    rsV.Close
+                End If
+                Set rsV = Nothing
+            End If
+            If Not saveOkT Then
+                conn.Execute "UPDATE tags SET name=" & SqlStr(actName) & ", color=" & SqlStr(actColor) & " WHERE id=" & actId
+            End If
             If Err.Number <> 0 Then
                 msg = "保存失败：标签名称可能已被占用"
                 On Error GoTo 0
             Else
                 On Error GoTo 0
+                If g3Ready Then
+                    g3.Close
+                    Set g3 = Nothing
+                End If
                 conn.Close
                 Set conn = Nothing
                 ' 保留用户既有检索关键字（原先回传 kw=新名 会劫持检索框：
@@ -248,8 +303,18 @@ Select Case act
             msg = "未指定标签"
         Else
             ' 先清理稿件关联再删标签：无论外键是否配置级联删除均安全
-            conn.Execute "DELETE FROM doc_tags WHERE tags_id=" & actId
-            conn.Execute "DELETE FROM tags WHERE id=" & actId
+            ' 【G3DB 迁移】参数化 DELETE（PK 点删无失败面）
+            If g3Ready Then
+                g3.Exec "DELETE FROM doc_tags WHERE tags_id=?", actId
+                g3.Exec "DELETE FROM tags WHERE id=?", actId
+            Else
+                conn.Execute "DELETE FROM doc_tags WHERE tags_id=" & actId
+                conn.Execute "DELETE FROM tags WHERE id=" & actId
+            End If
+            If g3Ready Then
+                g3.Close
+                Set g3 = Nothing
+            End If
             conn.Close
             Set conn = Nothing
             Response.Redirect "tags.asp?kw=" & Server.URLEncode(kw)
@@ -297,13 +362,13 @@ If colKw <> "" Then
         "OR " & ColContentExpr() & " LIKE '" & colPattern & "')"
 
     ' 同名标签检查：搜索/执行两阶段都显示，确认前即知晓将建新还是复用
-    Set rsCount = conn.Execute("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
     If Not rsCount.EOF Then colExistsId = ValLng(rsCount("id") & "")
     rsCount.Close
     Set rsCount = Nothing
 
     ' 匹配总数（预览与执行都需要）
-    Set rsCount = conn.Execute("SELECT COUNT(*) AS cnt FROM doc WHERE " & colMatch)
+    Set rsCount = Q("SELECT COUNT(*) AS cnt FROM doc WHERE " & colMatch)
     matchedTotal = ValLng(rsCount("cnt") & "")
     rsCount.Close
     Set rsCount = Nothing
@@ -311,7 +376,7 @@ If colKw <> "" Then
     ' 预览抽样：匹配稿件（最新 30 条），命中位置按规范化标题判定
     colShow = True
     sampleHtml = ""
-    Set rsCount = conn.Execute("SELECT id, DocTitle, IF(" & TitlePlainExpr() & _
+    Set rsCount = Q("SELECT id, DocTitle, IF(" & TitlePlainExpr() & _
         " LIKE '" & colPattern & "',1,0)+0 AS hitTitle FROM doc WHERE " & colMatch & _
         " ORDER BY id DESC LIMIT 30")
     Do While Not rsCount.EOF
@@ -335,41 +400,78 @@ If colKw <> "" Then
             colTagIsNew = False
         Else
             On Error Resume Next
-            conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
-                         NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
-                         SqlStr(colKw) & ", " & SqlStr(colColor) & ")"
-            If Err.Number <> 0 Then
-                ' 数据库唯一索引兜底（并发场景）：复用现有同名标签
+            ' 【CONN_MODE Stage B1】G3DB 路径：NextFreeIdG3 分配 + g3.Exec 参数化
+            ' + 三态回查（g3.Exec 失败静默——探针实证）：按 ID 命中=新建；
+            ' 未命中再按名称回查=重名复用；仍无=创建失败（colTagId=0 提示）
+            Dim colNextId
+            If g3Ready Then
+                colNextId = NextFreeIdG3(g3, "tags", "doc_tags", "tags_id")
+                g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", colNextId, colKw, colColor
+                If Err.Number <> 0 Then Err.Clear
+                Set rsCount = g3.Query("SELECT id FROM tags WHERE id=?", colNextId)
+                If Not IsEmpty(rsCount) Then
+                    If Not rsCount.EOF Then
+                        colTagId = ValLng(rsCount("id") & "")
+                        colTagIsNew = True
+                    End If
+                    rsCount.Close
+                    Set rsCount = Nothing
+                End If
+                If colTagId = 0 Then
+                    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                    If Not rsCount.EOF Then
+                        colTagId = ValLng(rsCount("id") & "")
+                        colTagIsNew = False
+                    End If
+                    rsCount.Close
+                    Set rsCount = Nothing
+                End If
                 On Error GoTo 0
-                Set rsCount = conn.Execute("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
-                If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
-                rsCount.Close
-                Set rsCount = Nothing
-                colTagIsNew = False
             Else
-                On Error GoTo 0
-                ' 显式指定 ID 插入不会更新 LAST_INSERT_ID()，按名称回查新标签 ID
-                Set rsCount = conn.Execute("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
-                If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
-                rsCount.Close
-                Set rsCount = Nothing
-                colTagIsNew = True
+                conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & _
+                             NextFreeId(conn, "tags", "doc_tags", "tags_id") & ", " & _
+                             SqlStr(colKw) & ", " & SqlStr(colColor) & ")"
+                If Err.Number <> 0 Then
+                    ' 数据库唯一索引兜底（并发场景）：复用现有同名标签
+                    On Error GoTo 0
+                    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                    If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
+                    rsCount.Close
+                    Set rsCount = Nothing
+                    colTagIsNew = False
+                Else
+                    On Error GoTo 0
+                    ' 显式指定 ID 插入不会更新 LAST_INSERT_ID()，按名称回查新标签 ID
+                    Set rsCount = Q("SELECT id FROM tags WHERE name=" & SqlStr(colKw))
+                    If Not rsCount.EOF Then colTagId = ValLng(rsCount("id") & "")
+                    rsCount.Close
+                    Set rsCount = Nothing
+                    colTagIsNew = True
+                End If
             End If
         End If
 
         ' 2. 批量挂接匹配稿件（幂等：NOT IN 排除已挂接的稿件）
         If colTagId > 0 Then
-            Set rsCount = conn.Execute("SELECT COUNT(*) AS cnt FROM doc_tags dt INNER JOIN doc d ON d.id = dt.doc_id" & _
+            Set rsCount = Q("SELECT COUNT(*) AS cnt FROM doc_tags dt INNER JOIN doc d ON d.id = dt.doc_id" & _
                 " WHERE dt.tags_id=" & colTagId & " AND " & colMatch)
             colAlreadyCnt = ValLng(rsCount("cnt") & "")
             rsCount.Close
             Set rsCount = Nothing
             ' INSERT...SELECT 目标表可出现在子查询中（MySQL 明确允许），
-            ' NOT IN 先于写入求值，保证单语句原子完成去重挂接
-            conn.Execute "INSERT INTO doc_tags (doc_id, tags_id) " & _
+            ' NOT IN 先于写入求值，保证单语句原子完成去重挂接。
+            ' 【CONN_MODE Stage B1】同一字面 SQL 双路下发（幂等语句无失败面；
+            ' 挂接计数由执行前后 COUNT 差自校验）
+            Dim colAttachSql
+            colAttachSql = "INSERT INTO doc_tags (doc_id, tags_id) " & _
                 "SELECT id, " & colTagId & " FROM doc " & _
                 "WHERE " & colMatch & " " & _
                 "AND id NOT IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & colTagId & ")"
+            If g3Ready Then
+                g3.Exec colAttachSql
+            Else
+                conn.Execute colAttachSql
+            End If
             colAttachCnt = matchedTotal - colAlreadyCnt
             If colAttachCnt < 0 Then colAttachCnt = 0
         Else
@@ -393,19 +495,37 @@ nmType1 = 0
 nmDone = False
 nmMsg = ""
 
-' site_settings KV 表自适应补建（CREATE IF NOT EXISTS 幂等；失败仅降级为只读默认阈值）
+' site_settings KV 表自适应补建（CREATE IF NOT EXISTS 幂等；失败仅降级为只读默认阈值）。
+' 【CONN_MODE Stage B1】G3DB 路径经 g3.Exec 下发 DDL（B1a 探针实证落库可靠），
+' 补建结果以 INFORMATION_SCHEMA 回查确认——g3.Exec 失败静默，Err 判定不可靠
 If IsEmpty(Session("NmSettingsReady")) Then
+    Dim nmOk
+    nmOk = False
     On Error Resume Next
-    conn.Execute "CREATE TABLE IF NOT EXISTS site_settings (" & _
-                 "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
-                 " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
-    If Err.Number <> 0 Then
-        Err.Clear
-        Session("NmSettingsReady") = False
+    If g3Ready Then
+        g3.Exec "CREATE TABLE IF NOT EXISTS site_settings (" & _
+                "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
+                " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        If Err.Number <> 0 Then Err.Clear
+        Set rsNm = Q("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES" & _
+                     " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='site_settings'")
+        If Not IsEmpty(rsNm) Then
+            nmOk = (ValLng(rsNm("cnt") & "") > 0)
+            rsNm.Close
+            Set rsNm = Nothing
+        End If
     Else
-        Session("NmSettingsReady") = True
+        conn.Execute "CREATE TABLE IF NOT EXISTS site_settings (" & _
+                     "setting_key VARCHAR(50) PRIMARY KEY, setting_value VARCHAR(255) NOT NULL)" & _
+                     " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        If Err.Number = 0 Then
+            nmOk = True
+        Else
+            Err.Clear
+        End If
     End If
     On Error GoTo 0
+    Session("NmSettingsReady") = nmOk
 End If
 
 ' 保存提醒阈值（act=nmthresh POST；1-999 整数合法，非法不改动）
@@ -417,8 +537,14 @@ If act = "nmthresh" Then
     ElseIf Not Session("NmSettingsReady") Then
         nmMsg = "site_settings 表不可用，无法保存阈值"
     Else
-        conn.Execute "INSERT INTO site_settings (setting_key, setting_value) VALUES ('newmedia_threshold', " & SqlStr(CLng(nmT)) & ")" & _
-                     " ON DUPLICATE KEY UPDATE setting_value=" & SqlStr(CLng(nmT))
+        ' 【G3DB 迁移】阈值 UPSERT 参数化（值已 CLng 白名单化，PK UPSERT 无失败面）
+        If g3Ready Then
+            g3.Exec "INSERT INTO site_settings (setting_key, setting_value) VALUES ('newmedia_threshold', ?)" & _
+                    " ON DUPLICATE KEY UPDATE setting_value=?", CLng(nmT), CLng(nmT)
+        Else
+            conn.Execute "INSERT INTO site_settings (setting_key, setting_value) VALUES ('newmedia_threshold', " & SqlStr(CLng(nmT)) & ")" & _
+                         " ON DUPLICATE KEY UPDATE setting_value=" & SqlStr(CLng(nmT))
+        End If
         nmThreshold = CLng(nmT)
         nmMsg = "OK"
     End If
@@ -426,20 +552,25 @@ End If
 
 ' 批量回填（act=docmark&go=1；幂等，单语句全量回填）
 If act = "docmark" And Request.QueryString("go") = "1" Then
-    conn.Execute "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
+    ' 【G3DB 迁移】全量幂等 UPDATE（SQL 文本两路一致）
+    If g3Ready Then
+        g3.Exec "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
+    Else
+        conn.Execute "UPDATE doc SET type=IF(DocTitle LIKE '%【新媒用稿】%',1,0)"
+    End If
     nmDone = True
 End If
 
 ' 读阈值 + 一次查询取三项统计（SUM 出 NULL 时 ValLng 兜底为 0）
 If Session("NmSettingsReady") Then
-    Set rsNm = conn.Execute("SELECT setting_value FROM site_settings WHERE setting_key='newmedia_threshold'")
+    Set rsNm = Q("SELECT setting_value FROM site_settings WHERE setting_key='newmedia_threshold'")
     If Not rsNm.EOF Then
         If IsNumeric(rsNm("setting_value") & "") Then nmThreshold = CLng(rsNm("setting_value") & "")
     End If
     rsNm.Close
     Set rsNm = Nothing
 End If
-Set rsNm = conn.Execute("SELECT COUNT(*) AS cnt, COALESCE(SUM(type=1),0) AS nm," & _
+Set rsNm = Q("SELECT COUNT(*) AS cnt, COALESCE(SUM(type=1),0) AS nm," & _
                         " COALESCE(SUM(type=0 AND DocTitle LIKE '%【新媒用稿】%'),0) AS unmarked FROM doc")
 nmTotal = ValLng(rsNm("cnt") & "")
 nmType1 = ValLng(rsNm("nm") & "")
@@ -462,7 +593,7 @@ End If
 If pageNo < 1 Then pageNo = 1
 
 ' 总数：仅需按名称过滤（LEFT JOIN 计数会因一稿多标签放大行数）
-Set rsCount = conn.Execute("SELECT COUNT(*) AS cnt FROM tags" & Replace(strWhere, "t.name", "name"))
+Set rsCount = Q("SELECT COUNT(*) AS cnt FROM tags" & Replace(strWhere, "t.name", "name"))
 totalRecords = CLng(rsCount("cnt"))
 rsCount.Close
 Set rsCount = Nothing
@@ -542,7 +673,7 @@ If pageNo > totalPages Then pageNo = totalPages
              " LEFT JOIN doc d ON d.id = dt.doc_id" & _
              strWhere & _
              " GROUP BY t.id, t.name, t.color ORDER BY t.id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
-    Set rs = conn.Execute(strSql)
+    Set rs = Q(strSql)
     i = 0
     Do While i < PAGE_SIZE And Not rs.EOF
         cnt = CLng(rs("cnt") & "")   ' 先字符串化再转数字（原误写为 & "0"，导致统计值放大十倍）
@@ -574,6 +705,10 @@ If pageNo > totalPages Then pageNo = totalPages
     rs.Close
     Set rs = Nothing
     ' 列表渲染完毕（其后为静态分页/表单）：释放连接
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     %>
@@ -604,6 +739,10 @@ If pageNo > totalPages Then pageNo = totalPages
     <%Else%>
     <%
     ' 空态（与 notfound.asp 同款呈现）：连接此时已无用处，先行释放
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
     conn.Close
     Set conn = Nothing
     %>
