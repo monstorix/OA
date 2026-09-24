@@ -177,7 +177,10 @@ If id <> 0 And Not isEditorW Then
         ' 计分结构不可用时按主记者兜底判定
         strSqlOwn = "SELECT COUNT(*) AS cnt FROM doc WHERE id=" & SqlInt(id) & " AND Reporter=" & SqlInt(ownUidW)
     End If
-    Set rsOwnW = conn.Execute(strSqlOwn)
+    ' 【CONN_MODE Stage B1】归属校验读取走 G3DB（g3conn.asp），失败回退 ADODB
+    Set rsOwnW = Nothing
+    If g3Ready Then Set rsOwnW = g3.Query(strSqlOwn)
+    If Not g3Ready Or IsEmpty(rsOwnW) Then Set rsOwnW = conn.Execute(strSqlOwn)
     If CLng(rsOwnW("cnt") & "") = 0 Then errDesc = "无权限修改该稿件：记者仅能编辑自己参与或上稿的稿件"
     rsOwnW.Close
     Set rsOwnW = Nothing
@@ -186,7 +189,10 @@ End If
 ' 主记者改派存在性校验：仅接受 oauser 现存用户；无效值回退为不改派
 ' （悬空主记者会让列表显示「未知记者」并使计分无归属）
 If errDesc = "" And mainRepW <> "0" Then
-    Set rsMainChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
+    ' 【CONN_MODE Stage B1】改派校验读取走 G3DB，失败回退 ADODB
+    Set rsMainChk = Nothing
+    If g3Ready Then Set rsMainChk = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
+    If Not g3Ready Or IsEmpty(rsMainChk) Then Set rsMainChk = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & SqlInt(mainRepW))
     If CLng(rsMainChk("cnt") & "") = 0 Then mainRepW = "0"
     rsMainChk.Close
     Set rsMainChk = Nothing
@@ -203,7 +209,10 @@ If errDesc = "" Then
     curContentW = ""
     needConflict = False
     If id <> 0 And collabOkW Then
-        Set rsVerC = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+        ' 【CONN_MODE Stage B1】冲突预检读取走 G3DB，失败回退 ADODB
+        Set rsVerC = Nothing
+        If g3Ready Then Set rsVerC = g3.Query("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
+        If Not g3Ready Or IsEmpty(rsVerC) Then Set rsVerC = conn.Execute("SELECT ver, DocTitle, DocContent FROM doc WHERE id=" & SqlInt(id))
         If Not rsVerC.EOF Then
             ' ver 列 NOT NULL：直接判空转数（切勿 &"0" 兜底——会把 "1" 拼成 "10"）
             ' 【引擎规避 2.3.22】块内单行 If/Then/Else 改块状（编译器块栈缺陷）
@@ -371,8 +380,9 @@ If errDesc = "" Then
             End If       ' If scoreOkW
         Else
             ' doc.id 现为 AUTO_INCREMENT，但保留 NextFreeId 显式分配（ID 断层复用；
-            ' 经 ADODB conn 读取——ID 分配在事务外，语义与原版一致）
-            nextId = NextFreeId(conn, "doc", "", "")
+            ' 【CONN_MODE Stage B1】G3DB 分支内经 NextFreeIdG3 分配——同一 SQL 经
+            ' g3.Query 下发，事务外语义与原版一致；失败返回 0 触发自增兜底）
+            nextId = NextFreeIdG3(g3, "doc", "", "")
 
             ' ID 自愈防污：复用的断层 ID 若有旧稿遗留子表数据，直接清遗留
             ' （失败不阻断保存；均在事务内，整体原子）
