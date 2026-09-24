@@ -32,13 +32,12 @@ If Session("jb") <> "bj" And Session("jb") <> "admin" Then
 End If
 
 ' —— 月份参数（规范化 YYYY-MM；非法回退当月）——
-Dim m, dTmp
-m = Trim(Request.QueryString("m") & "")
-If m = "" Or Not IsDate(m & "-01") Then
+' 【中价值组件盘点 · 日期】MonthNorm（docplain 共享助手）替代 IsDate(m & "-01")：
+' 消除美式区域 "09-03"→2001-09 歧义解析；失败回退当月
+Dim m
+m = MonthNorm(Request.QueryString("m"))
+If m = "" Then
     m = Year(Now()) & "-" & Right("0" & Month(Now()), 2)
-Else
-    dTmp = CDate(m & "-01")
-    m = Year(dTmp) & "-" & Right("0" & Month(dTmp), 2)
 End If
 
 ' doc_reporters 自适应（补建失败则分数恒空，仍可输出篇目报表）

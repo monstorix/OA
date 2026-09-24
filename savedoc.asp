@@ -119,10 +119,12 @@ collabOkW = CollabReady()
 ' 规避篡改与缺字段提交把主记者清零（曾引发保存后列表显示「未知记者」）
 docReporter  = Session("user_id") & ""
 If Not IsNumeric(docReporter) Then docReporter = "0"
-docGjdata    = Trim(Request.Form("gjdata") & "")
-' 播出时间校验：仅接受合法日期值；空串/非法值不写入该列
-' （空串写入会触发 MySQL "Incorrect date value"）
-If docGjdata <> "" And Not IsDate(docGjdata) Then docGjdata = ""
+docGjdata    = GjdataNorm(Request.Form("gjdata") & "")
+' 播出时间校验【中价值组件盘点 · 日期】：GjdataNorm 严格守卫（docplain 共享
+' 助手）——RegExp 形状 + 区间 + DateSerial 滚动三重校验，合法值规范化
+' yyyy-mm-dd（含非零填充），非法/空返回空串走下方 NULL 分支。替代原
+' IsDate 弱守卫（其接受 "09-03" 美式歧义解析与 "…… 08:00:00" 带时间
+' 形式，直写 DATE 列有错年/截断风险）
 ' 稿件类型：type 0=全平台（电视） 1=新媒；
 ' 仅当表单携带 doctype 字段时才更新（缺省不动原值，防其他客户端提交时误重置）
 ' （兼容写法：不用 .Count 属性——AxonASP 对缺失字段取值后调用 .Count 会抛

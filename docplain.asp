@@ -62,6 +62,47 @@ Function FmtDbDateTime(ByVal v)
     FmtDbDateTime = s
 End Function
 
+' 【中价值组件盘点 · 日期】客户端日期字段守卫（savedoc gjdata 用）：
+' RegExp 形状（^\d{4}-\d{1,2}-\d{1,2}$）+ 区间校验 + DateSerial 分量比对
+' （滚动即非法：2026-02-30 / 非闰 02-29 / 0000 等全拒）。合法值规范化为
+' yyyy-mm-dd（接受非零填充），非法/空返回空串（调用方走既有 NULL 分支）。
+' 探针 15 例全符合预期。不用 G3DATE：其 Parse 失败抛引擎级 [9203] 且
+' OERN 兜不住（journal 实证），与输入校验场景根本冲突
+Function GjdataNorm(ByVal s)
+    Dim reN, aN, dN, yN, mN, dD
+    GjdataNorm = ""
+    s = Trim(s & "")
+    Set reN = Server.CreateObject("VBScript.RegExp")
+    reN.Pattern = "^\d{4}-\d{1,2}-\d{1,2}$"
+    If Not reN.Test(s) Then Exit Function
+    aN = Split(s, "-")
+    yN = CLng(aN(0))
+    mN = CLng(aN(1))
+    dD = CLng(aN(2))
+    If mN < 1 Or mN > 12 Or dD < 1 Or dD > 31 Then Exit Function
+    dN = DateSerial(yN, mN, dD)
+    If Year(dN) <> yN Or Month(dN) <> mN Or Day(dN) <> dD Then Exit Function
+    GjdataNorm = yN & "-" & Right("0" & mN, 2) & "-" & Right("0" & dD, 2)
+    Set reN = Nothing
+End Function
+
+' 【中价值组件盘点 · 日期】计分月份参数守卫（docscore/docscore_report 用）：
+' 形状 ^\d{4}-\d{1,2}$ + 月区间 1-12，规范化为零填充 yyyy-mm。
+' 替代 IsDate(m & "-01")：美式区域会把 "09-03" 歧义解析为 2001-09-03
+' （旧逻辑 ?m=09-03 静默显示 2001-09 月报）。失败返回空串，调用方回退当月
+Function MonthNorm(ByVal s)
+    Dim reM, mM
+    MonthNorm = ""
+    s = Trim(s & "")
+    Set reM = Server.CreateObject("VBScript.RegExp")
+    reM.Pattern = "^\d{4}-\d{1,2}$"
+    If Not reM.Test(s) Then Exit Function
+    mM = CLng(Mid(s, 6))
+    If mM < 1 Or mM > 12 Then Exit Function
+    MonthNorm = Left(s, 4) & "-" & Right("0" & mM, 2)
+    Set reM = Nothing
+End Function
+
 ' 【CONN_MODE Stage B1e/B2】docplain 自用查询助手（Dp 前缀避免与宿主页
 ' HasCol/ValLng 重名冲突——admin_migrate 同单元编译）。双路：g3.Query 优先
 ' （g3conn 由宿主页提供），失败/不可用回退 ADODB conn；off 模式下 conn 为
