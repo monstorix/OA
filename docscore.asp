@@ -53,7 +53,7 @@ Else
 End If
 
 ' score/doc_reporters 自适应（缺失时自动补建；失败则计分 UI 降级为提示）
-' 【编译指纹移位点】本页对引擎编译非确定性敏感，500 时改动本行附近注释强制重编译
+' 【编译指纹移位点】本页对引擎编译非确定性敏感，500 时改动本行附近注释强制重编译（重掷 #2）
 Dim scoreOk
 scoreOk = ScoreReady()
 
@@ -82,8 +82,6 @@ Else
                               " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
                               CLng(Session("user_id")) & strWhere)
     If Not g3Ready Or IsEmpty(rsStat) Then Set rsStat = conn.Execute("SELECT COUNT(DISTINCT d.id) AS cnt, COALESCE(SUM(dr.score),0) AS mine" & _
-                              " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
-                              CLng(Session("user_id")) & strWhere)
                               " FROM doc d LEFT JOIN doc_reporters dr ON dr.doc_id = d.id AND dr.user_id = " & _
                               CLng(Session("user_id")) & strWhere)
     cntDocs = CLng(rsStat("cnt") & "")
