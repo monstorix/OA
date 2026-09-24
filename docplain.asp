@@ -62,79 +62,6 @@ Function FmtDbDateTime(ByVal v)
     FmtDbDateTime = s
 End Function
 
-' 【CONN_MODE Stage B1e/B2】docplain 自用查询助手（Dp 前缀避免与宿主页
-' HasCol/ValLng 重名冲突——admin_migrate 同单元编译）。双路：g3.Query 优先
-' （g3conn 由宿主页提供），失败/不可用回退 ADODB conn；off 模式下 conn 为
-' 响亮失败 stub，由本层 On Error Resume Next 捕获并按既有降级语义处理
-Function DpValLng(ByVal v)
-    If IsArray(v) Then
-        DpValLng = 0
-        Exit Function
-    End If
-    v = Trim(v & "")
-    If IsNumeric(v) Then DpValLng = CLng(v) Else DpValLng = 0
-End Function
-
-Function DpHasCol(ByVal tbl, ByVal col)
-    Dim rs
-    DpHasCol = False
-    On Error Resume Next
-    Set rs = Nothing
-    If g3Ready Then Set rs = g3.Query("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
-        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" & tbl & "' AND COLUMN_NAME='" & col & "'")
-    If IsEmpty(rs) Then Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
-        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" & tbl & "' AND COLUMN_NAME='" & col & "'")
-    If Err.Number = 0 Then
-        If Not rs.EOF Then DpHasCol = (DpValLng(rs("cnt") & "") > 0)
-        rs.Close
-        Set rs = Nothing
-    Else
-        Err.Clear
-    End If
-    On Error GoTo 0
-End Function
-
-Function DpHasTbl(ByVal tbl)
-    Dim rs
-    DpHasTbl = False
-    On Error Resume Next
-    Set rs = Nothing
-    If g3Ready Then Set rs = g3.Query("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES" & _
-        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" & tbl & "'")
-    If IsEmpty(rs) Then Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.TABLES" & _
-        " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" & tbl & "'")
-    If Err.Number = 0 Then
-        If Not rs.EOF Then DpHasTbl = (DpValLng(rs("cnt") & "") > 0)
-        rs.Close
-        Set rs = Nothing
-    Else
-        Err.Clear
-    End If
-    On Error GoTo 0
-End Function
-
-' 双路执行（幂等/计数差自校验语句专用；依赖单语句成败报告的调用方自行回查）
-Sub W(ByVal sql)
-    If g3Ready Then
-        g3.Exec sql
-    Else
-        conn.Execute sql
-    End If
-End Sub
-
-' 结构增补（DDL）：g3.Exec + DpHasCol 回查确认，未确认回退 ADODB 原语句
-' （ADODB 在调用方 OERN 下正确抛 Err，保持既有降级语义）
-Sub EnsureColG3(ByVal tbl, ByVal col, ByVal ddl, ByRef createdList)
-    If DpHasCol(tbl, col) Then Exit Sub
-    If g3Ready Then
-        g3.Exec ddl
-        If Not DpHasCol(tbl, col) Then conn.Execute ddl
-    Else
-        conn.Execute ddl
-    End If
-    If Not DpHasCol(tbl, col) Then Err.Clear
-End Sub
-
 ' 检测并按需补建：无返回值，结果写入 Session("DocPlainReady")/Session("ScoreReady")
 Sub EnsureDocColumns()
     Dim rs, hasPlain, hasRep, hasTitlePlain, nm
@@ -142,14 +69,7 @@ Sub EnsureDocColumns()
     hasRep = False
     hasTitlePlain = False
     On Error Resume Next
-    ' 【CONN_MODE Stage B2】探测走 G3DB，失败回退 ADODB（两路 SQL 一致）
-    Set rs = Nothing
-    If g3Ready Then Set rs = g3.Query("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
-                          " WHERE TABLE_SCHEMA = DATABASE()" & _
-                          " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'" & _
-                          "   OR TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocTitlePlain'" & _
-                          "   OR TABLE_NAME = 'doc_reporters' AND COLUMN_NAME = 'doc_id')")
-    If IsEmpty(rs) Then Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
+    Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
                           " WHERE TABLE_SCHEMA = DATABASE()" & _
                           " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocPlain'" & _
                           "   OR TABLE_NAME = 'doc' AND COLUMN_NAME = 'DocTitlePlain'" & _
@@ -173,11 +93,11 @@ Sub EnsureDocColumns()
     End If
 
     If Not hasPlain Then
-        ' 【CONN_MODE Stage B2】DDL 经 W 双路 + DpHasCol 回查（g3.Exec 失败
-        ' 静默——探针实证；回查未确认按原降级语义置 Err 清理）
-        W "ALTER TABLE doc ADD COLUMN DocPlain mediumtext" & _
-          " GENERATED ALWAYS AS (regexp_replace(regexp_replace(coalesce(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')) STORED"
-        If Err.Number = 0 And DpHasCol("doc", "DocPlain") Then
+        conn.Execute "ALTER TABLE doc ADD COLUMN DocPlain mediumtext" & _
+                     " GENERATED ALWAYS AS (regexp_replace(regexp_replace(coalesce(DocContent,''),'<[^>]+>',' '),'[[:space:]　]+','')) STORED"
+        ' 【引擎规避 2.3.22】块 If 内的双分支单行 If/Then/Else 会损坏编译器块栈
+        ' （表现为漂移的 "Expected keyword If/End" 编译错误），必须改写为块状 If
+        If Err.Number = 0 Then
             hasPlain = True
         Else
             Err.Clear
@@ -186,9 +106,10 @@ Sub EnsureDocColumns()
 
     ' 标题剥离列：与搜索页 StripSpace 口径一致（仅剥空白，不剥 HTML——标题不含标签）
     If Not hasTitlePlain Then
-        W "ALTER TABLE doc ADD COLUMN DocTitlePlain mediumtext" & _
-          " GENERATED ALWAYS AS (regexp_replace(coalesce(DocTitle,''),'[[:space:]　]+','')) STORED"
-        If Err.Number = 0 And DpHasCol("doc", "DocTitlePlain") Then
+        conn.Execute "ALTER TABLE doc ADD COLUMN DocTitlePlain mediumtext" & _
+                     " GENERATED ALWAYS AS (regexp_replace(coalesce(DocTitle,''),'[[:space:]　]+','')) STORED"
+        ' 同上：块 If 内单行 If/Then/Else 改块状（引擎规避 2.3.22）
+        If Err.Number = 0 Then
             hasTitlePlain = True
         Else
             Err.Clear
@@ -196,16 +117,16 @@ Sub EnsureDocColumns()
     End If
 
     If Not hasRep Then
-        W "CREATE TABLE IF NOT EXISTS doc_reporters (" & _
-          "doc_id int NOT NULL," & _
-          "user_id int NOT NULL," & _
-          "score decimal(4,1) NULL," & _
-          "PRIMARY KEY (doc_id, user_id)," & _
-          "KEY FK_dr_user (user_id)," & _
-          "CONSTRAINT FK_dr_doc FOREIGN KEY (doc_id) REFERENCES doc (id) ON DELETE CASCADE ON UPDATE NO ACTION," & _
-          "CONSTRAINT FK_dr_user FOREIGN KEY (user_id) REFERENCES oauser (id) ON DELETE CASCADE ON UPDATE NO ACTION" & _
-          ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-        If Err.Number = 0 And DpHasTbl("doc_reporters") Then
+        conn.Execute "CREATE TABLE IF NOT EXISTS doc_reporters (" & _
+                     "doc_id int NOT NULL," & _
+                     "user_id int NOT NULL," & _
+                     "score decimal(4,1) NULL," & _
+                     "PRIMARY KEY (doc_id, user_id)," & _
+                     "KEY FK_dr_user (user_id)," & _
+                     "CONSTRAINT FK_dr_doc FOREIGN KEY (doc_id) REFERENCES doc (id) ON DELETE CASCADE ON UPDATE NO ACTION," & _
+                     "CONSTRAINT FK_dr_user FOREIGN KEY (user_id) REFERENCES oauser (id) ON DELETE CASCADE ON UPDATE NO ACTION" & _
+                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        If Err.Number = 0 Then
             hasRep = True
         Else
             Err.Clear
@@ -217,11 +138,7 @@ Sub EnsureDocColumns()
         ' 迁移完成后删除旧列（旧列与新表并存会造成双权威数据源）
         Dim hasOldScore
         hasOldScore = False
-        ' 【CONN_MODE Stage B2】探测双路（g3 优先/ADODB 回退）
-        Set rs = Nothing
-        If g3Ready Then Set rs = g3.Query("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
-                              " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc' AND COLUMN_NAME = 'score'")
-        If IsEmpty(rs) Then Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
+        Set rs = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
                               " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'doc' AND COLUMN_NAME = 'score'")
         If Err.Number = 0 Then
             hasOldScore = (CLng(rs("cnt") & "") > 0)
@@ -237,10 +154,7 @@ Sub EnsureDocColumns()
             ' 迁移分两步：先迁移全部绑定（含未打分稿件），再补历史分数值——
             ' 仅按 score IS NOT NULL 迁移会漏掉未打分稿件的记者绑定。
             ' INNER JOIN oauser：历史数据存在 Reporter 悬空（对应用户已删除），
-            ' 无 FK 校验的直迁会因约束失败整批回滚。
-            ' 【CONN_MODE Stage B2】本块保留 conn：一次性历史数据迁移，语句间
-            ' Err 链决定是否 DROP 旧列——off 模式下经 stub 响亮失败降级为
-            ' 「旧列保留、迁移跳过」，绝不因静默失败丢历史分数
+            ' 无 FK 校验的直迁会因约束失败整批回滚
             conn.Execute "INSERT INTO doc_reporters (doc_id, user_id)" & _
                          " SELECT d.id, d.Reporter FROM doc d" & _
                          " INNER JOIN oauser u ON u.id = d.Reporter" & _
@@ -260,9 +174,8 @@ Sub EnsureDocColumns()
         End If
 
         ' 兜底：已绑定 doc_reporters 但 doc.Reporter 为空的行（历史一致性），回填首记者
-        ' 【CONN_MODE Stage B2】幂等 UPDATE 双路下发
-        W "UPDATE doc d SET d.Reporter = (SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id = d.id)" & _
-          " WHERE d.Reporter IS NULL AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id = d.id)"
+        conn.Execute "UPDATE doc d SET d.Reporter = (SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id = d.id)" & _
+                     " WHERE d.Reporter IS NULL AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id = d.id)"
         If Err.Number <> 0 Then Err.Clear
     End If
     On Error GoTo 0
@@ -272,14 +185,7 @@ Sub EnsureDocColumns()
     Dim hasVer, hasRev, hasLock
     hasVer = False : hasRev = False : hasLock = False
     On Error Resume Next
-    ' 【CONN_MODE Stage B2】探测双路（g3 优先/ADODB 回退）
-    Set rs = Nothing
-    If g3Ready Then Set rs = g3.Query("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
-                          " WHERE TABLE_SCHEMA = DATABASE()" & _
-                          " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'ver'" & _
-                          "   OR TABLE_NAME = 'doc_revisions' AND COLUMN_NAME = 'doc_id'" & _
-                          "   OR TABLE_NAME = 'doc_edit_locks' AND COLUMN_NAME = 'doc_id')")
-    If IsEmpty(rs) Then Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
+    Set rs = conn.Execute("SELECT TABLE_NAME AS tn, COLUMN_NAME AS cn FROM INFORMATION_SCHEMA.COLUMNS" & _
                           " WHERE TABLE_SCHEMA = DATABASE()" & _
                           " AND (TABLE_NAME = 'doc' AND COLUMN_NAME = 'ver'" & _
                           "   OR TABLE_NAME = 'doc_revisions' AND COLUMN_NAME = 'doc_id'" & _
@@ -300,9 +206,9 @@ Sub EnsureDocColumns()
     Else
         On Error GoTo 0
         If Not hasVer Then
-            ' 乐观锁版本列：既有行按 DEFAULT 1 起版（【CONN_MODE Stage B2】W+回查）
-            W "ALTER TABLE doc ADD COLUMN ver int NOT NULL DEFAULT 1"
-            If Err.Number = 0 And DpHasCol("doc", "ver") Then
+            ' 乐观锁版本列：既有行按 DEFAULT 1 起版
+            conn.Execute "ALTER TABLE doc ADD COLUMN ver int NOT NULL DEFAULT 1"
+            If Err.Number = 0 Then
                 hasVer = True
             Else
                 Err.Clear
@@ -310,20 +216,19 @@ Sub EnsureDocColumns()
         End If
         If Not hasRev Then
             ' 版本快照：每次保存记录 diff 片段与新正文整份（供冲突对照与修改记录展示）
-            ' （【CONN_MODE Stage B2】W+DpHasTbl 回查）
-            W "CREATE TABLE IF NOT EXISTS doc_revisions (" & _
-              "id int NOT NULL AUTO_INCREMENT," & _
-              "doc_id int NOT NULL," & _
-              "ver int NOT NULL," & _
-              "editor_id int NOT NULL DEFAULT 0," & _
-              "editor_name varchar(20) NOT NULL DEFAULT ''," & _
-              "edit_time datetime NOT NULL," & _
-              "diff_html mediumtext," & _
-              "content mediumtext," & _
-              "PRIMARY KEY (id)," & _
-              "KEY FK_rev_doc (doc_id)" & _
-              ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            If Err.Number = 0 And DpHasTbl("doc_revisions") Then
+            conn.Execute "CREATE TABLE IF NOT EXISTS doc_revisions (" & _
+                         "id int NOT NULL AUTO_INCREMENT," & _
+                         "doc_id int NOT NULL," & _
+                         "ver int NOT NULL," & _
+                         "editor_id int NOT NULL DEFAULT 0," & _
+                         "editor_name varchar(20) NOT NULL DEFAULT ''," & _
+                         "edit_time datetime NOT NULL," & _
+                         "diff_html mediumtext," & _
+                         "content mediumtext," & _
+                         "PRIMARY KEY (id)," & _
+                         "KEY FK_rev_doc (doc_id)" & _
+                         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            If Err.Number = 0 Then
                 hasRev = True
             Else
                 Err.Clear
@@ -332,16 +237,15 @@ Sub EnsureDocColumns()
         If Not hasLock Then
             ' 编辑软锁：提示性登记（谁正在编辑），心跳超时自动失效；无外键——
             ' 锁是瞬态数据，用户/稿件删除不应牵联清理
-            ' （【CONN_MODE Stage B2】W+DpHasTbl 回查）
-            W "CREATE TABLE IF NOT EXISTS doc_edit_locks (" & _
-              "doc_id int NOT NULL," & _
-              "user_id int NOT NULL," & _
-              "user_name varchar(20) NOT NULL DEFAULT ''," & _
-              "hb_time datetime NOT NULL," & _
-              "PRIMARY KEY (doc_id, user_id)," & _
-              "KEY idx_lock_doc (doc_id)" & _
-              ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            If Err.Number = 0 And DpHasTbl("doc_edit_locks") Then
+            conn.Execute "CREATE TABLE IF NOT EXISTS doc_edit_locks (" & _
+                         "doc_id int NOT NULL," & _
+                         "user_id int NOT NULL," & _
+                         "user_name varchar(20) NOT NULL DEFAULT ''," & _
+                         "hb_time datetime NOT NULL," & _
+                         "PRIMARY KEY (doc_id, user_id)," & _
+                         "KEY idx_lock_doc (doc_id)" & _
+                         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            If Err.Number = 0 Then
                 hasLock = True
             Else
                 Err.Clear
