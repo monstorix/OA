@@ -207,11 +207,11 @@ Sub RnEnsureTables()
     Session("RundownErr") = ""
     ddl1 = "CREATE TABLE IF NOT EXISTS rundown (id int NOT NULL AUTO_INCREMENT, rdate date NOT NULL, title varchar(100) NOT NULL DEFAULT '', tpl_id int NOT NULL DEFAULT 0, status tinyint NOT NULL DEFAULT 0, creator_id int NOT NULL DEFAULT 0, creator_name varchar(20) NOT NULL DEFAULT '', create_time datetime NOT NULL, mod_time datetime NULL, remark varchar(255) NOT NULL DEFAULT '', colname varchar(50) NOT NULL DEFAULT '', PRIMARY KEY (id), KEY idx_rundown_date (rdate)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     ddl2 = "CREATE TABLE IF NOT EXISTS rundown_item (id int NOT NULL AUTO_INCREMENT, rundown_id int NOT NULL, sortno int NOT NULL DEFAULT 0, item_type tinyint NOT NULL DEFAULT 1, doc_id int NULL, colname varchar(50) NOT NULL DEFAULT '', title varchar(200) NOT NULL DEFAULT '', reporter varchar(100) NOT NULL DEFAULT '', duration varchar(20) NOT NULL DEFAULT '', source varchar(100) NOT NULL DEFAULT '', remark varchar(255) NOT NULL DEFAULT '', PRIMARY KEY (id), KEY idx_ri_rundown (rundown_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-    ddl3 = "CREATE TABLE IF NOT EXISTS rundown_tpl (id int NOT NULL AUTO_INCREMENT, name varchar(50) NOT NULL, scope tinyint NOT NULL DEFAULT 0, cols varchar(255) NOT NULL DEFAULT 'seq,colname,title,reporter,duration,source,remark', headtext varchar(100) NOT NULL DEFAULT '', signline varchar(255) NOT NULL DEFAULT '制作,审核', signstyle tinyint NOT NULL DEFAULT 0, paper tinyint NOT NULL DEFAULT 0, defcol varchar(50) NOT NULL DEFAULT '', titleprefix varchar(60) NOT NULL DEFAULT '{type}{col}', remark varchar(255) NOT NULL DEFAULT '', PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ddl3 = "CREATE TABLE IF NOT EXISTS rundown_tpl (id int NOT NULL AUTO_INCREMENT, name varchar(50) NOT NULL, scope tinyint NOT NULL DEFAULT 0, cols varchar(255) NOT NULL DEFAULT 'seq,colname,title,reporter,duration,source,remark', headtext varchar(100) NOT NULL DEFAULT '', signline varchar(255) NOT NULL DEFAULT '制作,审核', signstyle tinyint NOT NULL DEFAULT 0, paper tinyint NOT NULL DEFAULT 0, defcol varchar(50) NOT NULL DEFAULT '', titleprefix varchar(60) NOT NULL DEFAULT '{type}{col}', headprefix tinyint NOT NULL DEFAULT 0, remark varchar(255) NOT NULL DEFAULT '', PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     ddl4 = "CREATE TABLE IF NOT EXISTS rundown_col (id int NOT NULL AUTO_INCREMENT, name varchar(50) NOT NULL, sortno int NOT NULL DEFAULT 0, PRIMARY KEY (id), UNIQUE KEY uk_rn_col (name)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     ' 审播单（单篇稿件表单）模板：rowdef 为行定义文本（见 RnRenderDocForm 注释）；
     ' paper 0=横向 A4（左右两栏，竖切为 A5）/ 1=纵向 A4（上下两篇，横切为 A5）
-    ddl5 = "CREATE TABLE IF NOT EXISTS docform_tpl (id int NOT NULL AUTO_INCREMENT, name varchar(50) NOT NULL, headtext varchar(100) NOT NULL DEFAULT '审播单', rowdef mediumtext NOT NULL, paper tinyint NOT NULL DEFAULT 0, remark varchar(255) NOT NULL DEFAULT '', titleprefix varchar(60) NOT NULL DEFAULT '{type}{col}', PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    ddl5 = "CREATE TABLE IF NOT EXISTS docform_tpl (id int NOT NULL AUTO_INCREMENT, name varchar(50) NOT NULL, headtext varchar(100) NOT NULL DEFAULT '审播单', rowdef mediumtext NOT NULL, paper tinyint NOT NULL DEFAULT 0, headprefix tinyint NOT NULL DEFAULT 0, remark varchar(255) NOT NULL DEFAULT '', titleprefix varchar(60) NOT NULL DEFAULT '{type}{col}', PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
     On Error Resume Next
     ' —— 执行 DDL：g3 主路（off 模式唯一常态路径）；ADODB 仅 eager/lazy
     '    且 g3 不可用时兜底。CREATE IF NOT EXISTS 幂等，四句一气执行——
@@ -280,6 +280,12 @@ Sub RnEnsureTables()
         End If
     End If
     If okAll Then
+        If Not RnColOk("rundown_tpl", "headprefix", "ALTER TABLE rundown_tpl ADD COLUMN headprefix tinyint NOT NULL DEFAULT 0") Then
+            okAll = False
+            Session("RundownErr") = "列 rundown_tpl.headprefix 补建失败"
+        End If
+    End If
+    If okAll Then
         If Not RnColOk("docform_tpl", "paper", "ALTER TABLE docform_tpl ADD COLUMN paper tinyint NOT NULL DEFAULT 0") Then
             okAll = False
             Session("RundownErr") = "列 docform_tpl.paper 补建失败"
@@ -291,12 +297,18 @@ Sub RnEnsureTables()
             Session("RundownErr") = "列 docform_tpl.titleprefix 补建失败"
         End If
     End If
+    If okAll Then
+        If Not RnColOk("docform_tpl", "headprefix", "ALTER TABLE docform_tpl ADD COLUMN headprefix tinyint NOT NULL DEFAULT 0") Then
+            okAll = False
+            Session("RundownErr") = "列 docform_tpl.headprefix 补建失败"
+        End If
+    End If
     ' —— 结构体检：四表期望列齐备才算就绪（兜底「ALTER 未落地」与历史建表缺列；
     '    逐表一条 IN 计数查询，代价可忽略）——
     Dim shpTbls, shpCols, shpNeed, shpi, shpRs, shpShort
     shpTbls = Array("rundown", "rundown_item", "rundown_tpl", "rundown_col", "docform_tpl")
-    shpCols = Array("'id','rdate','title','tpl_id','status','creator_id','creator_name','create_time','mod_time','remark','colname'", "'id','rundown_id','sortno','item_type','doc_id','colname','title','reporter','duration','source','remark'", "'id','name','scope','cols','headtext','signline','remark','signstyle','paper','defcol','titleprefix'", "'id','name','sortno'", "'id','name','headtext','rowdef','paper','remark','titleprefix'")
-    shpNeed = Array(11, 11, 11, 3, 7)
+    shpCols = Array("'id','rdate','title','tpl_id','status','creator_id','creator_name','create_time','mod_time','remark','colname'", "'id','rundown_id','sortno','item_type','doc_id','colname','title','reporter','duration','source','remark'", "'id','name','scope','cols','headtext','signline','remark','signstyle','paper','defcol','titleprefix','headprefix'", "'id','name','sortno'", "'id','name','headtext','rowdef','paper','remark','titleprefix','headprefix'")
+    shpNeed = Array(11, 11, 12, 3, 8)
     If okAll Then
         For shpi = 0 To 4
             shpShort = True
@@ -366,7 +378,7 @@ Function RnTplById(ByVal tid)
     Dim rs, tidL
     tidL = RnValLng(tid)
     If tidL <= 0 Then Exit Function
-    Set rs = RnQ("SELECT id, name, scope+0 AS scopeNum, cols, headtext, signline, remark, signstyle+0 AS signstyleNum, paper+0 AS paperNum, defcol, titleprefix FROM rundown_tpl WHERE id=" & tidL)
+    Set rs = RnQ("SELECT id, name, scope+0 AS scopeNum, cols, headtext, signline, remark, signstyle+0 AS signstyleNum, paper+0 AS paperNum, defcol, titleprefix, headprefix+0 AS hpNum FROM rundown_tpl WHERE id=" & tidL)
     If rs.EOF Then
         rs.Close
         Set rs = Nothing
@@ -375,7 +387,8 @@ Function RnTplById(ByVal tid)
     ' 数组形态：0=id 1=name 2=scope 3=cols 4=headtext 5=signline 6=remark
     '           7=signstyle(0 横线/1 表格) 8=paper(0 横向/1 纵向) 9=defcol(默认栏目)
     '           10=titleprefix(标题前缀令牌：{platform}{type}{col})
-    RnTplById = Array(CLng(rs("id") & ""), rs("name") & "", CLng(rs("scopeNum") & ""), rs("cols") & "", rs("headtext") & "", rs("signline") & "", rs("remark") & "", CLng(rs("signstyleNum") & ""), CLng(rs("paperNum") & ""), rs("defcol") & "", rs("titleprefix") & "")
+    '           11=headprefix(表头 {title} 是否带前缀：1=带，0=仅原单标题)
+    RnTplById = Array(CLng(rs("id") & ""), rs("name") & "", CLng(rs("scopeNum") & ""), rs("cols") & "", rs("headtext") & "", rs("signline") & "", rs("remark") & "", CLng(rs("signstyleNum") & ""), CLng(rs("paperNum") & ""), rs("defcol") & "", rs("titleprefix") & "", CLng(rs("hpNum") & ""))
     rs.Close
     Set rs = Nothing
 End Function
@@ -716,7 +729,7 @@ End Function
 ' 逐稿取数并生成审播单行块（导出端点与打印视图共用；forms 由调用方 ReDim(99)）：
 ' idArr=稿件 id 数组，idCount=数量；tplArr=RnFormTplById 形态；outCount 出参为实际生成数
 Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByRef forms, ByRef outCount)
-    Dim k, curId, wantContent, strSql, rsL, rsT, tagRs, tagBuf, doc, cellHead, paperV
+    Dim k, curId, wantContent, strSql, rsL, rsT, tagRs, tagBuf, doc, cellHead, paperV, docHeadTitle
     Dim docTitle, docRep, docGj, docTypeV, docStatusV, docContent
     Dim docTypeNum, docTitleShow, pfTypeTag, pfColTags
     wantContent = (InStr(LCase(tplArr(3) & ""), "content") > 0)
@@ -802,7 +815,13 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
             doc("content") = docContent
             ' 每篇自带标题（切割后每张自洽）：仅模板表头占位符展开
             ' （{sitename}/{date}/{title}），不再附带记录号——单据标识由标题/日期承担
-            cellHead = RnHeadText(tplArr(2), siteName, docGj, docTitle)
+            ' 【表头前缀开关】模板 headprefix=1 时表头 {title} 取「带前缀标题」
+            ' （docTitleShow，与「稿件标题」取值单元格同串）；默认 0 仍取原稿标题
+            docHeadTitle = docTitle
+            If UBound(tplArr) >= 7 Then
+                If tplArr(7) = 1 Then docHeadTitle = docTitleShow
+            End If
+            cellHead = RnHeadText(tplArr(2), siteName, docGj, docHeadTitle)
             If outCount <= 99 Then
                 forms(outCount) = RnXlsCells(tplArr, doc, cellHead, paperV)
                 outCount = outCount + 1
@@ -1125,17 +1144,18 @@ End Function
 ' 审播单模板装载：返回 Array(id, name, headtext, rowdef, remark, paper, titleprefix)；
 ' paper：0=横向 A4（左右两栏）1=纵向 A4（上下两篇）；不存在返回 Empty
 ' titleprefix：标题前缀令牌（{platform}{type}{col}，与串联单同款，留空=不带前缀）
+' headprefix：表头 {title} 是否带前缀（1=带，0=仅原稿标题）；位于 tplArr(7)
 Function RnFormTplById(ByVal tid)
     Dim rs, tidL
     tidL = RnValLng(tid)
     If tidL <= 0 Then Exit Function
-    Set rs = RnQ("SELECT id, name, headtext, rowdef, paper+0 AS paperNum, remark, titleprefix FROM docform_tpl WHERE id=" & tidL)
+    Set rs = RnQ("SELECT id, name, headtext, rowdef, paper+0 AS paperNum, remark, titleprefix, headprefix+0 AS hpNum FROM docform_tpl WHERE id=" & tidL)
     If rs.EOF Then
         rs.Close
         Set rs = Nothing
         Exit Function
     End If
-    RnFormTplById = Array(CLng(rs("id") & ""), rs("name") & "", rs("headtext") & "", rs("rowdef") & "", rs("remark") & "", CLng(rs("paperNum") & ""), rs("titleprefix") & "")
+    RnFormTplById = Array(CLng(rs("id") & ""), rs("name") & "", rs("headtext") & "", rs("rowdef") & "", rs("remark") & "", CLng(rs("paperNum") & ""), rs("titleprefix") & "", CLng(rs("hpNum") & ""))
     rs.Close
     Set rs = Nothing
 End Function

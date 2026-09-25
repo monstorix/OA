@@ -9,6 +9,10 @@
 .rd-pick-item:last-child { border-bottom: 0; }
 .rd-pick-title { font-size: .8125rem; font-weight: 600; word-break: break-all; }
 .rd-pick-add { position: absolute; right: 0; top: .4rem; }
+/* 已在单中的稿件：整条淡化 + 右上「已在单中」标签占位（不再给「加入」按钮） */
+.rd-pick-added { opacity: .62; }
+.rd-pick-added .rd-pick-title { font-weight: 400; }
+.rd-pick-added .tag { position: absolute; right: 0; top: .4rem; }
 
 /* 2. 编排页条目表：行内编辑输入框自适应列宽（系统稿件行不另做视觉标记） */
 .rd-items td { vertical-align: middle; }

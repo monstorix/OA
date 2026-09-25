@@ -22,10 +22,24 @@ If Session("jb") <> "bj" And Session("jb") <> "admin" Then
     Response.End
 End If
 
-Dim kw, kwT, typeF, strSql, rsL, outItems, itN
+Dim kw, kwT, typeF, strSql, rsL, outItems, itN, rdId, addMap, rsA
 kw = Trim(Request.QueryString("kw") & "")
 typeF = Trim(Request.QueryString("type") & "")
 If typeF <> "0" And typeF <> "1" Then typeF = ""
+
+' 已加入标记：rd=串联单 id 时预取本单已含稿件 id 一次（避免逐行 EXISTS），
+' 供编排页把「已在单中」的稿件标记出来并禁用加入——从源头防重复
+rdId = RnValLng(Request.QueryString("rd"))
+Set addMap = Server.CreateObject("Scripting.Dictionary")
+If rdId > 0 Then
+    Set rsA = RnQ("SELECT doc_id FROM rundown_item WHERE rundown_id=" & rdId & " AND doc_id > 0")
+    Do While Not rsA.EOF
+        addMap(CLng(rsA("doc_id") & "")) = 1
+        rsA.MoveNext
+    Loop
+    rsA.Close
+    Set rsA = Nothing
+End If
 
 strSql = "SELECT d.id, d.DocTitle, u.username AS rname, d.type+0 AS typeNum, DATE_FORMAT(d.Docdata, '%Y-%m-%d') AS dd"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON u.id = d.Reporter WHERE 1=1"
@@ -47,7 +61,8 @@ Do While Not rsL.EOF
     outItems = outItems & ",""title"":" & RnJsonStr(rsL("DocTitle") & "")
     outItems = outItems & ",""rep"":" & RnJsonStr(rsL("rname") & "")
     outItems = outItems & ",""type"":" & CLng(rsL("typeNum") & "")
-    outItems = outItems & ",""date"":" & RnJsonStr(rsL("dd") & "") & "}"
+    outItems = outItems & ",""date"":" & RnJsonStr(rsL("dd") & "")
+    outItems = outItems & ",""added"":" & IIf(addMap.Exists(CLng(rsL("id") & "")), "true", "false") & "}"
     itN = itN + 1
     rsL.MoveNext
 Loop

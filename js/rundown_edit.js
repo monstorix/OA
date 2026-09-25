@@ -24,10 +24,12 @@
       return;
     }
     pickList.innerHTML = items.map((it) =>
-      '<div class="rd-pick-item">'
+      '<div class="rd-pick-item' + (it.added ? ' rd-pick-added' : '') + '">'
       + '<div class="rd-pick-title" title="' + esc(it.title) + '">' + esc(it.title) + '</div>'
       + '<div class="is-size-7 has-text-grey">' + esc(TYPE_NAME[it.type] || '') + (it.rep ? ' · ' + esc(it.rep) : '') + (it.date ? ' · ' + esc(it.date) : '') + '</div>'
-      + '<a class="button is-small is-link rd-pick-add" href="rundown_edit.asp?id=' + rundId + '&amp;act=adddoc&amp;doc_id=' + it.id + '">加入</a>'
+      + (it.added
+        ? '<span class="tag is-light is-small">已在单中</span>'
+        : '<a class="button is-small is-link rd-pick-add" href="rundown_edit.asp?id=' + rundId + '&amp;act=adddoc&amp;doc_id=' + it.id + '">加入</a>')
       + '</div>').join('');
   };
 
@@ -37,7 +39,8 @@
     pickBtn.classList.add('is-loading');
     try {
       const q = 'rundown_pick.asp?kw=' + encodeURIComponent(kwInput.value.trim())
-        + '&type=' + encodeURIComponent(typeSel.value || '');
+        + '&type=' + encodeURIComponent(typeSel.value || '')
+        + '&rd=' + rundId;
       const res = await fetch(q);
       const d = await res.json();
       if (!res.ok || !d.ok) {

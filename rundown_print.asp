@@ -22,7 +22,7 @@ If Not RnReady() Then
     Response.End
 End If
 
-Dim id, rsL, rdTitle, rdDateS, rdTplId, tplArr, blankRows, rdCol
+Dim id, rsL, rdTitle, rdDateS, rdTplId, tplArr, blankRows, rdCol, hdTitle
 Dim itIds, itCols, itTitles, itReps, itDurs, itSrcs, itRems, itCnt
 Dim strSql, tableHtml, headLine, bodyHtml
 
@@ -121,7 +121,14 @@ If paperV = 1 Then
 Else
     paperWord = "landscape"
 End If
-headLine = RnHeadText(tplArr(4), siteName, rdDateS, rdTitle)
+' 【表头前缀开关】模板 headprefix=1 时表头 {title} 带前缀：串联单为整单、
+' 无平台/类型，故仅 {col} 有值 → 【整单栏目】+本单标题（模板串中 {platform}/
+' {type} 由 RnPrefixByPat 自动省去括号）；默认 0 仍为原单标题
+hdTitle = rdTitle
+If UBound(tplArr) >= 11 Then
+    If tplArr(11) = 1 Then hdTitle = RnPrefixByPat(tplArr(10), "", "", rdCol) & rdTitle
+End If
+headLine = RnHeadText(tplArr(4), siteName, rdDateS, hdTitle)
 tableHtml = RnRenderTable(tplArr, rdDateS, rdTitle, rdItems, itCnt, blankRows)
 ' 总时长（分/秒口径）：**仅当模板启用了 duration 列才输出**——未启用时长属性
 ' 的清单不应在打印页露出总时长；启用时不可识别的非空时长单独计数提示，不静默吞掉

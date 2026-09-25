@@ -12,6 +12,7 @@
   const fRem = document.getElementById('tplFRem');
   const fDef = document.getElementById('tplFDef');
   const fPfx = document.getElementById('tplFPfx');
+  const fHp = document.getElementById('tplFHp');
 
   const openWith = (d) => {
     if (d) {
@@ -23,6 +24,7 @@
       fRem.value = d.rem || '';
       if (fDef) { fDef.value = d.defcol || ''; }
       if (fPfx) { fPfx.value = d.prefix || ''; }
+      if (fHp) { fHp.checked = (d.hp === '1'); }
       const scope = d.scope || '0';
       ['0', '1', '2'].forEach((v) => {
         const el = document.getElementById('tplScope' + v);
@@ -50,6 +52,7 @@
       fSign.value = '制作,审核';
       fRem.value = '';
       if (fDef) { fDef.value = ''; }
+      if (fHp) { fHp.checked = false; }
       ['0', '1', '2'].forEach((v) => {
         const el = document.getElementById('tplScope' + v);
         if (el) { el.checked = (v === '0'); }
@@ -89,6 +92,7 @@
     const fRows = document.getElementById('ftplFRows');
     const fRem = document.getElementById('ftplFRem');
     const fPfx = document.getElementById('ftplFPfx');
+    const fHp2 = document.getElementById('ftplFHp');
     const setPaper = (v) => {
       ['0', '1'].forEach((x) => {
         const el = document.getElementById('fPaper' + x);
@@ -105,6 +109,7 @@
         fRows.value = d.frows || '';
         fRem.value = d.frem || '';
         if (fPfx) { fPfx.value = d.fprefix || ''; }
+        if (fHp2) { fHp2.checked = (d.fhp === '1'); }
         setPaper(d.fpaper || '0');
       } else {
         fTitle.textContent = '新建审播单模板';
@@ -114,6 +119,7 @@
         fRows.value = DEFAULT_ROWS;
         fRem.value = '';
         if (fPfx) { fPfx.value = '{type}{col}'; }
+        if (fHp2) { fHp2.checked = false; }
         setPaper('0');
       }
       fModal.classList.add('is-active');

@@ -119,7 +119,7 @@ End If
 
 ' —— 拣选系统稿件（GET 链接）：校验存在性后带入标题/记者/来源；标题按模板前缀合成 ——
 If act = "adddoc" Then
-    Dim pDocId, ns2, pfTitle, pfRep, pfTypeNum, pfTpl, pfTypeTag, pfColTags, pSrc
+    Dim pDocId, ns2, pfTitle, pfRep, pfTypeNum, pfTpl, pfTypeTag, pfColTags, pSrc, dupCnt, rsDup
     pDocId = RnValLng(Request.QueryString("doc_id"))
     If pDocId > 0 Then
         pfTitle = ""
@@ -134,6 +134,18 @@ If act = "adddoc" Then
         rsL.Close
         Set rsL = Nothing
         If pfTitle <> "" Then
+            ' 【去重】同稿已在单中则不插入——重复加入会各带一份前缀形成重复条目。
+            ' 跳过并回带 msg=dup 由编排页提示；不改动既有条目（幂等，可反复点「加入」）
+            dupCnt = 0
+            Set rsDup = RnQ("SELECT COUNT(*) AS cnt FROM rundown_item WHERE rundown_id=" & id & " AND doc_id=" & pDocId)
+            If Not rsDup.EOF Then dupCnt = RnValLng(rsDup("cnt"))
+            rsDup.Close
+            Set rsDup = Nothing
+            If dupCnt > 0 Then
+                RnRelease
+                Response.Redirect "rundown_edit.asp?id=" & id & "&msg=dup"
+                Response.End
+            End If
             Set rsL = RnQ("SELECT COALESCE(MAX(sortno), 0) + 1 AS ns FROM rundown_item WHERE rundown_id=" & id)
             ns2 = RnValLng(rsL("ns"))
             rsL.Close
@@ -385,7 +397,7 @@ RnRelease
 <head>
 <% pageTitle = "编排串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261005">
+<link rel="stylesheet" href="css/rundown.css?v=20261006">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -405,6 +417,8 @@ RnRelease
     <div class="notification is-success is-light py-2">已保存。</div>
 <%ElseIf msg = "appcol" Then%>
     <div class="notification is-success is-light py-2">已把整单栏目应用到全部条目。</div>
+<%ElseIf msg = "dup" Then%>
+    <div class="notification is-warning is-light py-2">该稿件已在单中，已跳过重复加入（同一稿件在单内只保留一条）。</div>
 <%End If%>
 
     <% ' Project-Board 式单栏大表：拣选/自拟一律落为表格行，行内编辑统一保存 %>
@@ -619,7 +633,7 @@ End If
 </div>
 
 <!--#include file="pagefoot.asp"-->
-<script src="js/rundown_edit.js?v=20260929"></script>
+<script src="js/rundown_edit.js?v=20260930"></script>
 </body>
 </html>
 

@@ -107,7 +107,7 @@ If blankRows < 0 Then blankRows = 0
 If blankRows > 20 Then blankRows = 20
 Dim totSec, badDurCnt, durLine
 
-Dim k, curId, rsL, rdTitle, rdDateS, rdTplId, tplArr, itCnt, strSql, rdCol
+Dim k, curId, rsL, rdTitle, rdDateS, rdTplId, tplArr, itCnt, strSql, rdCol, hdTitle
 Dim itCols, itTitles, itReps, itDurs, itSrcs, itRems, rdItems, pi
 Dim headLine, bodyHtml, docName, firstDoc
 
@@ -165,7 +165,13 @@ For k = 0 To UBound(idArr)
         Loop
         rsL.Close
         Set rsL = Nothing
-        headLine = RnHeadText(tplArr(4), siteName, rdDateS, rdTitle)
+        ' 【表头前缀开关】模板 headprefix=1 时表头 {title} 取【整单栏目】+本单标题
+        ' （串联单为整单，无平台/类型，仅 {col} 有值）；默认 0 仍为原单标题
+        hdTitle = rdTitle
+        If UBound(tplArr) >= 11 Then
+            If tplArr(11) = 1 Then hdTitle = RnPrefixByPat(tplArr(10), "", "", rdCol) & rdTitle
+        End If
+        headLine = RnHeadText(tplArr(4), siteName, rdDateS, hdTitle)
         ' 总时长（分/秒口径）+ 不可识别计数提示；**仅当模板启用了 duration 列才输出**
         durLine = ""
         If RnColOn(tplArr, "duration") Then
