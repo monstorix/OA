@@ -208,6 +208,14 @@ body.editor-fullscreen { padding-top: 0 !important; }
   margin-right: 3px;
 }
 
+/* 11b. 类型标签徽章（tags.kind=2，一稿一个）：与专栏标签（纯色底、无图标）区分——
+        内描边 + 加粗，图标 data-lucide="tag" 由服务端内联，随上条规则缩放。
+        稿件库/搜索列表与批量挂接后的即时补挂（batchdl.js）共用本类 */
+.tag.tag-type {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25);
+  font-weight: 600;
+}
+
 /* 12. 审稿快捷按钮组（稿件库状态列）：窄列内纵向排列并留出呼吸间隙 */
 .review-actions {
   display: inline-flex;

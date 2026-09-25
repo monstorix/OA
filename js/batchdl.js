@@ -1,9 +1,10 @@
-/* batchdl.js — 稿件库批量下载模式（gjgl 专属）
-   交互：顶部「批量下载」激活多选模式（按钮组切换为 确认/取消 + ID 段输入），
-   勾选列表行复选框或按记录号区间加入选择，确认后打包为 ZIP 下载。
+/* batchdl.js — 稿件列表批量模式（稿件库 gjgl / 稿件搜索 search 共用）
+   交互：顶部「批量操作」激活多选模式（按钮组切换为 确认/取消 + ID 段输入），
+   勾选列表行复选框或按记录号区间加入选择，确认后打包为 ZIP 下载；
+   编辑/管理员另有「审播单打印」与「挂接标签」（doctag.asp，类型标签一稿一个）。
    数据：docexport.asp?act=list&ids=1,2,3 → JSON（服务端仅出标题与正文 HTML，
    权限与篇数上限在服务端把关）；ZIP 封装与 Word 兼容 .doc 外壳全部在前端完成。
-   依赖：ui.js（uiToast / uiSessExpired）；纯 ES6 + TypedArray，无第三方依赖。 */
+   依赖：ui.js（uiToast / uiConfirm / uiSessExpired）；纯 ES6 + TypedArray，无第三方依赖。 */
 (() => {
   'use strict';
 
@@ -279,6 +280,67 @@
       const ids = [...sel].sort((x, y) => x - y).join(',');
       const tpl = docformTpl ? (docformTpl.value || '0') : '0';
       window.open('docform_print.asp?ids=' + encodeURIComponent(ids) + '&tpl=' + encodeURIComponent(tpl), '_blank');
+    });
+  }
+
+  /* —— 批量挂接标签（编辑/管理员）：候选标签由服务端按 kind 注入 optgroup
+     （类型/专栏两组），服务端再以 tags.kind 为准重判，不信任前端 data-kind。
+     类型标签一稿一个（挂接即替换原有），专栏标签可多个（已挂的跳过）。
+     返回的 badge 为服务端渲染的同款徽章 HTML，直接补进当前页选中行，
+     避免整页刷新丢滚动位置；页外记录号下次加载即为最新。 —— */
+  const tagPick = document.getElementById('bdTagPick');
+  const tagBtn = document.getElementById('bdTagGo');
+  if (tagBtn && tagPick) {
+    // 把徽章补进当前页中已选中的行（类型标签先摘掉同组的旧徽章）
+    const applyBadge = (badge, isType) => {
+      if (!badge) { return; }
+      document.querySelectorAll('.bd-cb:checked').forEach((cb) => {
+        const row = cb.closest('tr');
+        if (!row) { return; }
+        const cell = row.querySelector('td[data-label="标签"]');
+        if (!cell) { return; }
+        if (isType) { cell.querySelectorAll('.tag-type').forEach((el) => el.remove()); }
+        cell.insertAdjacentHTML('beforeend', badge);
+      });
+      if (window.__initLucide) { window.__initLucide(); }
+    };
+    tagBtn.addEventListener('click', async () => {
+      if (!sel.size) { uiToast('请先勾选稿件或输入 ID 段', 'is-warning'); return; }
+      if (sel.size > MAX_BATCH) {
+        uiToast('一次最多挂接 ' + MAX_BATCH + ' 篇，当前已选 ' + sel.size + ' 篇，请缩小范围', 'is-warning');
+        return;
+      }
+      const tid = parseInt(tagPick.value, 10);
+      if (!tid || isNaN(tid)) { uiToast('请先在下拉框中选择要挂接的标签', 'is-warning'); return; }
+      const opt = tagPick.options[tagPick.selectedIndex];
+      const isType = (opt.getAttribute('data-kind') || '3') === '2';
+      const tn = (opt.textContent || '').trim();
+      const ask = isType
+        ? ('将选中的 ' + sel.size + ' 篇稿件设为类型标签「' + tn + '」？类型标签每稿仅一个，稿件原有的类型标签会被替换。')
+        : ('为选中的 ' + sel.size + ' 篇稿件挂接专栏标签「' + tn + '」？已挂接的稿件不会重复处理。');
+      const goOn = typeof window.uiConfirm === 'function' ? await window.uiConfirm(ask) : true;
+      if (!goOn) { return; }
+      const ids = [...sel].sort((x, y) => x - y).join(',');
+      tagBtn.disabled = true;
+      tagBtn.classList.add('is-loading');
+      try {
+        const res = await fetch('doctag.asp?ids=' + ids + '&tag=' + tid, { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.ok) {
+          if (d && d.msg === '登录状态已失效，请重新登录' && typeof window.uiSessExpired === 'function') {
+            window.uiSessExpired();
+          }
+          uiToast(d && d.msg ? d.msg : '标签挂接失败，请稍后重试', 'is-danger');
+          return;
+        }
+        applyBadge(d.badge, isType);
+        uiToast(d.msg || '标签已挂接', 'is-success');
+      } catch (err) {
+        uiToast(err && err.message ? ('挂接失败：' + err.message) : '网络异常，标签挂接失败', 'is-danger');
+      } finally {
+        tagBtn.disabled = false;
+        tagBtn.classList.remove('is-loading');
+      }
     });
   }
 })();
