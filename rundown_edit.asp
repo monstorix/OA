@@ -1,0 +1,611 @@
+<% @language="vbscript" %>
+<!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
+<!--#include file="docplain.asp"-->
+<!--#include file="rundown_lib.asp"-->
+<%
+' rundown_edit.asp — 串联单编排（基本信息 + 条目拣选/自拟/排序/批量保存）
+' 条目两类：item_type 0=系统稿件（doc_id 关联，拣选带入标题/记者/来源）、
+' 1=自拟条目（系统外新闻、转载等手工录入）。
+' 批量保存以 rowOrder（服务端渲染顺序）为准逐行 UPDATE（g3 事务，回退逐行
+' RnWrite）；排序交换走 (sortno,id) 双键邻位比较，规避同 sortno 死锁歧义。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
+If Session("jb") <> "bj" And Session("jb") <> "admin" Then
+    Response.Redirect "gjgl.asp?denied=area"
+    Response.End
+End If
+If Not RnReady() Then
+    RnRelease
+    Response.Redirect "rundown.asp?msg=fail"
+    Response.End
+End If
+
+Dim id, act, rsL, rsL2, rdTitle, rdDateS, rdTplId, rdRemark, rdCreator, rdCol
+Dim itIds(), itCols(), itTitles(), itReps(), itDurs(), itSrcs(), itRems(), itTypes(), itDocIds()
+Dim itCnt, strSql, okW, msg
+
+id = RnValLng(Request.QueryString("id"))
+If id <= 0 Then
+    RnRelease
+    Response.Redirect "rundown.asp"
+    Response.End
+End If
+
+' 单据存在性（不存在回列表）
+Set rsL = RnQ("SELECT title, tpl_id, remark, creator_name, colname, DATE_FORMAT(rdate, '%Y-%m-%d') AS rdateS FROM rundown WHERE id=" & id)
+If rsL.EOF Then
+    rsL.Close
+    Set rsL = Nothing
+    RnRelease
+    Response.Redirect "rundown.asp"
+    Response.End
+End If
+rdTitle = rsL("title") & ""
+rdTplId = RnValLng(rsL("tpl_id"))
+rdRemark = rsL("remark") & ""
+rdCreator = rsL("creator_name") & ""
+rdCol = rsL("colname") & ""
+rdDateS = rsL("rdateS") & ""
+rsL.Close
+Set rsL = Nothing
+
+act = Request.QueryString("act") & ""
+
+' ================= 动作处理（渲染前；出口释放资源）=================
+
+' —— 基本信息保存（POST）——
+If act = "meta" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POST" Then
+    Dim mTitle, mTpl, mRem, mCol
+    mTitle = Trim(Request.Form("title") & "")
+    mTpl = RnValLng(Request.Form("tpl_id"))
+    mRem = Trim(Request.Form("remark") & "")
+    ' 整单栏目（条目留空即继承，无需逐条填写）
+    mCol = Trim(Request.Form("colname") & "")
+    If Len(mCol) > 50 Then mCol = Left(mCol, 50)
+    If mTitle <> "" Then
+        strSql = "UPDATE rundown SET title='" & RnSqlStr(mTitle) & "', tpl_id=" & mTpl
+        strSql = strSql & ", remark='" & RnSqlStr(mRem) & "', colname='" & RnSqlStr(mCol) & "'"
+        strSql = strSql & ", mod_time=NOW() WHERE id=" & id
+        RnWrite strSql
+        RnColRegister mCol
+    End If
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id & "&msg=saved"
+    Response.End
+End If
+
+' —— 整单栏目一键应用到全部条目（GET 链接，显式动作，不经 confirm 之外的处理）——
+If act = "appcol" Then
+    If rdCol <> "" Then
+        strSql = "UPDATE rundown_item SET colname='" & RnSqlStr(rdCol) & "' WHERE rundown_id=" & id
+        RnWrite strSql
+    End If
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id & "&msg=appcol"
+    Response.End
+End If
+
+' —— 新增条目：POST=带字段表单；GET blank=1=空白行（行内补录，Project-Board 式）——
+If act = "itemadd" Then
+    Dim aCol, aTitle, aRep, aDur, aSrc, aRem, ns
+    aCol = Trim(Request.Form("colname") & "")
+    aTitle = Trim(Request.Form("title") & "")
+    aRep = Trim(Request.Form("reporter") & "")
+    aDur = Trim(Request.Form("duration") & "")
+    aSrc = Trim(Request.Form("source") & "")
+    aRem = Trim(Request.Form("remark") & "")
+    If Request.QueryString("blank") = "1" Then
+        aTitle = "（未命名）"
+    End If
+    aDur = RnDurNorm(aDur)
+    If aTitle <> "" Then
+        Set rsL = RnQ("SELECT COALESCE(MAX(sortno), 0) + 1 AS ns FROM rundown_item WHERE rundown_id=" & id)
+        ns = RnValLng(rsL("ns"))
+        rsL.Close
+        Set rsL = Nothing
+        strSql = "INSERT INTO rundown_item (rundown_id, sortno, item_type, colname, title, reporter, duration, source, remark) VALUES ("
+        strSql = strSql & id & ", " & ns & ", 1, '" & RnSqlStr(aCol) & "', '" & RnSqlStr(aTitle)
+        strSql = strSql & "', '" & RnSqlStr(aRep) & "', '" & RnSqlStr(aDur) & "', '" & RnSqlStr(aSrc) & "', '" & RnSqlStr(aRem) & "')"
+        RnWrite strSql
+        RnColRegister aCol
+    End If
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id
+    Response.End
+End If
+
+' —— 拣选系统稿件（GET 链接）：校验存在性后带入标题/记者/来源 ——
+If act = "adddoc" Then
+    Dim pDocId, ns2
+    pDocId = RnValLng(Request.QueryString("doc_id"))
+    If pDocId > 0 Then
+        Set rsL = RnQ("SELECT d.DocTitle, u.username AS rname, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON u.id = d.Reporter WHERE d.id=" & pDocId)
+        If Not rsL.EOF Then
+            Set rsL2 = RnQ("SELECT COALESCE(MAX(sortno), 0) + 1 AS ns FROM rundown_item WHERE rundown_id=" & id)
+            ns2 = RnValLng(rsL2("ns"))
+            rsL2.Close
+            Set rsL2 = Nothing
+            Dim pSrc
+            If CLng(rsL("typeNum") & "") = 1 Then
+                pSrc = "新媒体"
+            Else
+                pSrc = "标准"
+            End If
+            strSql = "INSERT INTO rundown_item (rundown_id, sortno, item_type, doc_id, title, reporter, source) VALUES ("
+            strSql = strSql & id & ", " & ns2 & ", 0, " & pDocId & ", '" & RnSqlStr(rsL("DocTitle") & "")
+            strSql = strSql & "', '" & RnSqlStr(rsL("rname") & "") & "', '" & pSrc & "')"
+            RnWrite strSql
+        End If
+        rsL.Close
+        Set rsL = Nothing
+    End If
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id
+    Response.End
+End If
+
+' —— 删除条目（GET 链接）——
+If act = "itemdel" Then
+    Dim dIid
+    dIid = RnValLng(Request.QueryString("iid"))
+    If dIid > 0 Then
+        RnWrite "DELETE FROM rundown_item WHERE id=" & dIid & " AND rundown_id=" & id
+    End If
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id
+    Response.End
+End If
+
+' —— 条目上移/下移（GET 链接）：(sortno,id) 双键定位邻位并互换 ——
+If act = "move" Then
+    Dim mvIid, mvDir, mvSort, nbId, nbSort
+    mvIid = RnValLng(Request.QueryString("iid"))
+    mvDir = Request.QueryString("dir") & ""
+    If mvIid > 0 And (mvDir = "up" Or mvDir = "down") Then
+        Set rsL = RnQ("SELECT sortno FROM rundown_item WHERE id=" & mvIid & " AND rundown_id=" & id)
+        If Not rsL.EOF Then
+            mvSort = RnValLng(rsL("sortno"))
+            rsL.Close
+            Set rsL = Nothing
+            If mvDir = "up" Then
+                strSql = "SELECT id, sortno FROM rundown_item WHERE rundown_id=" & id
+                strSql = strSql & " AND (sortno < " & mvSort & " OR (sortno = " & mvSort & " AND id < " & mvIid & "))"
+                strSql = strSql & " ORDER BY sortno DESC, id DESC LIMIT 1"
+            Else
+                strSql = "SELECT id, sortno FROM rundown_item WHERE rundown_id=" & id
+                strSql = strSql & " AND (sortno > " & mvSort & " OR (sortno = " & mvSort & " AND id > " & mvIid & "))"
+                strSql = strSql & " ORDER BY sortno ASC, id ASC LIMIT 1"
+            End If
+            Set rsL = RnQ(strSql)
+            If Not rsL.EOF Then
+                nbId = CLng(rsL("id") & "")
+                nbSort = RnValLng(rsL("sortno"))
+                rsL.Close
+                Set rsL = Nothing
+                RnWrite "UPDATE rundown_item SET sortno=" & nbSort & " WHERE id=" & mvIid
+                RnWrite "UPDATE rundown_item SET sortno=" & mvSort & " WHERE id=" & nbId
+            Else
+                rsL.Close
+                Set rsL = Nothing
+            End If
+        Else
+            rsL.Close
+            Set rsL = Nothing
+        End If
+    End If
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id
+    Response.End
+End If
+
+' —— 批量保存（POST）：rowOrder 顺序即渲染顺序，逐行 UPDATE 字段与序号 ——
+If act = "saveall" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POST" Then
+    Dim rowOrder, ordParts, oi, oiId, oiIdx, oiCol, oiTitle, oiRep, oiDur, oiSrc, oiRem
+    Dim useTx, txW, saveFail
+    rowOrder = Trim(Request.Form("rowOrder") & "")
+    ordParts = Split(rowOrder, ",")
+    useTx = False
+    saveFail = False
+    If g3Ready Then
+        On Error Resume Next
+        Err.Clear
+        Set txW = g3.Begin()
+        If Not IsEmpty(txW) Then useTx = True
+        Err.Clear
+        On Error GoTo 0
+    End If
+    oiIdx = 0
+    On Error Resume Next
+    For oi = 0 To UBound(ordParts)
+        oiId = RnValLng(ordParts(oi))
+        If oiId > 0 Then
+            oiIdx = oiIdx + 1
+            oiCol = Trim(Request.Form("rn_" & oiId & "_col") & "")
+            oiTitle = Trim(Request.Form("rn_" & oiId & "_title") & "")
+            oiRep = Trim(Request.Form("rn_" & oiId & "_rep") & "")
+            oiDur = Trim(Request.Form("rn_" & oiId & "_dur") & "")
+            oiSrc = Trim(Request.Form("rn_" & oiId & "_src") & "")
+            oiRem = Trim(Request.Form("rn_" & oiId & "_rem") & "")
+            If oiTitle = "" Then oiTitle = "（未命名）"
+            oiDur = RnDurNorm(oiDur)   ' 时长入库统一 m:ss（兼容 1分30秒/90/0130 等写法）
+            RnColRegister oiCol
+            If useTx Then
+                txW.Exec "UPDATE rundown_item SET colname=?, title=?, reporter=?, duration=?, source=?, remark=?, sortno=? WHERE id=? AND rundown_id=?", oiCol, oiTitle, oiRep, oiDur, oiSrc, oiRem, oiIdx, oiId, id
+                If Err.Number <> 0 Then
+                    Err.Clear
+                    saveFail = True
+                End If
+            Else
+                strSql = "UPDATE rundown_item SET colname='" & RnSqlStr(oiCol) & "', title='" & RnSqlStr(oiTitle) & "', reporter='" & RnSqlStr(oiRep)
+                strSql = strSql & "', duration='" & RnSqlStr(oiDur) & "', source='" & RnSqlStr(oiSrc) & "', remark='" & RnSqlStr(oiRem)
+                strSql = strSql & "', sortno=" & oiIdx & " WHERE id=" & oiId & " AND rundown_id=" & id
+                If Not RnWrite(strSql) Then saveFail = True
+            End If
+        End If
+    Next
+    If useTx Then
+        ' 任一行失败整体回滚（绝不提交半截保存）
+        If saveFail Then
+            Err.Clear
+            txW.Rollback
+        Else
+            txW.Commit
+        End If
+        Set txW = Nothing
+    End If
+    Err.Clear
+    On Error GoTo 0
+    RnWrite "UPDATE rundown SET mod_time=NOW() WHERE id=" & id
+    RnRelease
+    Response.Redirect "rundown_edit.asp?id=" & id & "&msg=saved"
+    Response.End
+End If
+
+' ================= 条目装载（渲染用）=================
+itCnt = 0
+ReDim itIds(199)
+ReDim itCols(199)
+ReDim itTitles(199)
+ReDim itReps(199)
+ReDim itDurs(199)
+ReDim itSrcs(199)
+ReDim itRems(199)
+ReDim itTypes(199)
+ReDim itDocIds(199)
+strSql = "SELECT id, sortno, item_type+0 AS typeNum, doc_id, colname, title, reporter, duration, source, remark"
+strSql = strSql & " FROM rundown_item WHERE rundown_id=" & id
+strSql = strSql & " ORDER BY sortno, id"
+Set rsL = RnQ(strSql)
+Do While Not rsL.EOF
+    If itCnt > 199 Then Exit Do
+    itIds(itCnt) = CLng(rsL("id") & "")
+    itTypes(itCnt) = CLng(rsL("typeNum") & "")
+    itDocIds(itCnt) = rsL("doc_id") & ""
+    itCols(itCnt) = rsL("colname") & ""
+    itTitles(itCnt) = rsL("title") & ""
+    itReps(itCnt) = rsL("reporter") & ""
+    itDurs(itCnt) = rsL("duration") & ""
+    itSrcs(itCnt) = rsL("source") & ""
+    itRems(itCnt) = rsL("remark") & ""
+    itCnt = itCnt + 1
+    rsL.MoveNext
+Loop
+rsL.Close
+Set rsL = Nothing
+
+' rowOrder（服务端渲染顺序）随表单提交，批量保存按此序写 sortno
+Dim rowOrderOut, ri
+rowOrderOut = ""
+For ri = 0 To itCnt - 1
+    If rowOrderOut <> "" Then rowOrderOut = rowOrderOut & ","
+    rowOrderOut = rowOrderOut & itIds(ri)
+Next
+
+' 合计时长（服务端初值，页面加载后由 js/rundown_edit.js 实时重算）
+Dim totSecE, badDurE, ei, secE
+totSecE = 0
+badDurE = 0
+For ei = 0 To itCnt - 1
+    secE = RnDurSec(itDurs(ei))
+    If secE < 0 Then
+        badDurE = badDurE + 1
+    Else
+        totSecE = totSecE + secE
+    End If
+Next
+
+' 模板下拉选项
+Dim tplIds2, tplNames2, tplScopes2, tplCnt2
+tplCnt2 = 0
+ReDim tplIds2(19)
+ReDim tplNames2(19)
+ReDim tplScopes2(19)
+Set rsL = RnQ("SELECT id, name, scope+0 AS scopeNum FROM rundown_tpl ORDER BY id")
+Do While Not rsL.EOF
+    If tplCnt2 > 19 Then Exit Do
+    tplIds2(tplCnt2) = CLng(rsL("id") & "")
+    tplNames2(tplCnt2) = rsL("name") & ""
+    tplScopes2(tplCnt2) = CLng(rsL("scopeNum") & "")
+    tplCnt2 = tplCnt2 + 1
+    rsL.MoveNext
+Loop
+rsL.Close
+Set rsL = Nothing
+
+' —— 字段同步：编单可编辑字段 = 该单所配模板的启用列 ——
+' 解析链与打印/导出完全一致（单据 tpl_id → 首个模板 → 内置全列），
+' 未启用列以 hidden 回传原值：模板只决定展示/打印形态，切换模板不丢数据。
+Dim tplArrE, colOn, edKeys, ekIdx, ek, tplCsvParts, tpI, nEditCols
+edKeys = Array("colname", "title", "reporter", "duration", "source", "remark")
+tplArrE = RnTplById(rdTplId)
+If Not IsArray(tplArrE) Then
+    If tplCnt2 > 0 Then
+        tplArrE = RnTplById(tplIds2(0))
+    End If
+End If
+If Not IsArray(tplArrE) Then
+    tplArrE = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "", "", "", 0, 0, "")
+End If
+Set colOn = Server.CreateObject("Scripting.Dictionary")
+tplCsvParts = Split(tplArrE(3) & "", ",")
+For tpI = 0 To UBound(tplCsvParts)
+    If RnColLabel(Trim(tplCsvParts(tpI))) <> "" Then colOn(Trim(tplCsvParts(tpI))) = True
+Next
+nEditCols = 0
+For ekIdx = 0 To UBound(edKeys)
+    If colOn.Exists(edKeys(ekIdx)) Then nEditCols = nEditCols + 1
+Next
+
+msg = Request.QueryString("msg") & ""
+
+' 栏目字典（datalist 输入建议；保存时新栏目自动登记，见 RnColRegister）
+Dim colCsv
+colCsv = RnColNamesCsv()
+RnRelease
+%>
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<% pageTitle = "编排串联单" %>
+<!--#include file="pagehead.asp"-->
+<link rel="stylesheet" href="css/rundown.css?v=20261005">
+</head>
+<body class="has-navbar-fixed-top">
+<!--#include file="nav.asp"-->
+<section class="section pt-3">
+  <div class="container is-fluid">
+    <div class="page-head">
+      <a class="button is-light" href="rundown.asp?rd=<%=Server.URLEncode(rdDateS)%>" aria-label="返回串联单列表" title="返回串联单列表">
+        <span class="icon"><i data-lucide="arrow-left"></i></span>
+      </a>
+      <h1 class="title is-4">编排串联单</h1>
+      <span class="page-head-sub"><%=RnHTM(rdDateS)%> · 创建人 <%=RnHTM(rdCreator)%></span>
+      <div class="page-head-actions">
+        <a class="button is-small is-light" href="rundown_print.asp?id=<%=id%>" target="_blank"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></a>
+      </div>
+    </div>
+<%If msg = "saved" Then%>
+    <div class="notification is-success is-light py-2">已保存。</div>
+<%ElseIf msg = "appcol" Then%>
+    <div class="notification is-success is-light py-2">已把整单栏目应用到全部条目。</div>
+<%End If%>
+
+    <% ' Project-Board 式单栏大表：拣选/自拟一律落为表格行，行内编辑统一保存 %>
+    <div class="box mb-3">
+      <h2 class="title is-6 mb-2">基本信息</h2>
+      <form method="post" action="rundown_edit.asp?id=<%=id%>&amp;act=meta">
+        <div class="field is-grouped is-grouped-multiline mb-0">
+          <div class="control is-expanded">
+            <input class="input" type="text" name="title" maxlength="100" value="<%=RnHTM(rdTitle)%>" required aria-label="标题">
+          </div>
+          <div class="control">
+            <span class="select">
+              <select name="tpl_id" aria-label="打印模板">
+<%
+Dim ti2
+For ti2 = 0 To tplCnt2 - 1
+%>
+                <option value="<%=tplIds2(ti2)%>"<%If tplIds2(ti2) = rdTplId Then%> selected<%End If%>><%=RnHTM(tplNames2(ti2))%>（<%=RnScopeName(tplScopes2(ti2))%>）</option>
+<%
+Next
+If tplCnt2 = 0 Then
+%>
+                <option value="0">（暂无模板）</option>
+<%End If%>
+              </select>
+            </span>
+          </div>
+          <div class="control">
+            <input class="input" type="text" name="colname" list="colList" maxlength="50" value="<%=RnHTM(rdCol)%>" placeholder="整单栏目" aria-label="整单栏目" title="同一播出单通常同属一个栏目；条目留空即继承本栏目">
+          </div>
+          <div class="control is-expanded">
+            <input class="input" type="text" name="remark" maxlength="255" placeholder="备注（选填）" value="<%=RnHTM(rdRemark)%>">
+          </div>
+          <div class="control">
+            <button type="submit" class="button is-link"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存信息</span></button>
+          </div>
+<%If rdCol <> "" Then%>
+          <div class="control">
+            <a class="button is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=appcol" data-confirm="确定将本单栏目「<%=RnHTM(rdCol)%>」覆盖到全部条目吗？" title="把整单栏目写入每条条目（覆盖各条目已填栏目）">应用到全部条目</a>
+          </div>
+<%End If%>
+        </div>
+        <p class="help mt-2 mb-0">栏目为整单属性（条目留空即继承，个别条目可单独覆盖）；打印模板决定条目的可编辑字段与打印形态，切换模板后保存即生效（隐藏字段的数据会原样保留）。</p>
+      </form>
+    </div>
+
+    <% ' 条目编排大表：一行一条目，批量保存一次写回（含顺序） %>
+    <form method="post" action="rundown_edit.asp?id=<%=id%>&amp;act=saveall" id="rdItemsForm">
+      <input type="hidden" name="rowOrder" value="<%=RnHTM(rowOrderOut)%>">
+      <div class="box mb-3">
+        <div class="level mb-2">
+          <div class="level-left">
+            <div class="level-item">
+              <h2 class="title is-6 mb-0">播出条目（<%=itCnt%>）</h2>
+<%If colOn.Exists("duration") Then%>
+              <span class="tag is-light ml-2" id="rdTotal" title="全部条目时长合计">合计 <%=RnDurHuman(totSecE)%><%If badDurE > 0 Then%>（<%=badDurE%> 条待核）<%End If%></span>
+<%End If%>
+              <span class="tag is-light is-small ml-2" title="字段由所配模板的启用列决定">模板：<%=RnHTM(tplArrE(1))%>（<%=nEditCols%> 项可编辑）</span>
+            </div>
+          </div>
+          <div class="level-right">
+            <div class="level-item">
+              <div class="buttons mb-0">
+                <button type="button" class="button is-small" id="pickOpenBtn">
+                  <span class="icon is-small"><i data-lucide="file-search"></i></span><span>从稿件库拣选</span>
+                </button>
+                <a class="button is-small" href="rundown_edit.asp?id=<%=id%>&amp;act=itemadd&amp;blank=1">
+                  <span class="icon is-small"><i data-lucide="plus"></i></span><span>空白条目</span>
+                </a>
+                <button type="submit" class="button is-small is-link"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存全部条目</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="help mt-0 mb-2">表格内直接编辑，完成后点「保存全部条目」；拣稿、空白条目、调序、删除会离开本页。字段随所配模板的启用列显示（在「模板与栏目管理」调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，右上角实时合计<%End If%>。</p>
+        <div class="table-container rd-items-box">
+        <table class="table is-fullwidth is-narrow rd-items">
+        <thead>
+        <tr>
+          <th>#</th>
+<%For ekIdx = 0 To UBound(edKeys)%><%If colOn.Exists(edKeys(ekIdx)) Then%><th><%=RnColLabel(edKeys(ekIdx))%></th><%End If%><%Next%>
+          <th></th>
+        </tr>
+        </thead>
+        <tbody>
+<%
+Dim ri2
+For ri2 = 0 To itCnt - 1
+%>
+        <tr class="rd-item">
+          <td class="td-nowrap"><%=ri2 + 1%></td>
+<%
+For ekIdx = 0 To UBound(edKeys)
+    ek = edKeys(ekIdx)
+    If colOn.Exists(ek) Then
+        Select Case ek
+            Case "colname"
+%>
+          <td><input class="input is-small rd-in" type="text" list="colList" name="rn_<%=itIds(ri2)%>_col" maxlength="50" value="<%=RnHTM(itCols(ri2))%>"<%If rdCol <> "" Then%> placeholder="继承：<%=RnHTM(rdCol)%>" title="留空即继承整单栏目「<%=RnHTM(rdCol)%>」"<%End If%>></td>
+<%
+            Case "title"
+%>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_title" maxlength="200" value="<%=RnHTM(itTitles(ri2))%>"<%If itTypes(ri2) = 0 Then%> readonly title="标题以稿件库为准"<%End If%>></td>
+<%
+            Case "reporter"
+%>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_rep" maxlength="100" value="<%=RnHTM(itReps(ri2))%>"></td>
+<%
+            Case "duration"
+%>
+          <td><input class="input is-small rd-in rd-dur<%If RnDurSec(itDurs(ri2)) < 0 Then%> rd-dur-bad<%End If%>" type="text" name="rn_<%=itIds(ri2)%>_dur" maxlength="20" value="<%=RnHTM(itDurs(ri2))%>" placeholder="如 1:30" title="支持 1:30 / 1分30秒 / 90 等写法，自动换算为 m:ss"></td>
+<%
+            Case "source"
+%>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_src" maxlength="100" value="<%=RnHTM(itSrcs(ri2))%>"></td>
+<%
+            Case "remark"
+%>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_rem" maxlength="255" value="<%=RnHTM(itRems(ri2))%>"></td>
+<%
+        End Select
+    End If
+Next
+%>
+          <td class="td-nowrap td-actions">
+            <a class="button is-small is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=move&amp;iid=<%=itIds(ri2)%>&amp;dir=up" aria-label="上移" title="上移"><span class="icon is-small"><i data-lucide="arrow-up"></i></span></a>
+            <a class="button is-small is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=move&amp;iid=<%=itIds(ri2)%>&amp;dir=down" aria-label="下移" title="下移"><span class="icon is-small"><i data-lucide="arrow-down"></i></span></a>
+            <a class="button is-small is-danger is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=itemdel&amp;iid=<%=itIds(ri2)%>" data-confirm="确定删除该条目吗？" data-danger aria-label="删除" title="删除"><span class="icon is-small"><i data-lucide="x"></i></span></a>
+            <% ' 未启用列以 hidden 原值回传：模板只决定展示/打印形态，保存不丢数据 %>
+<%
+For ekIdx = 0 To UBound(edKeys)
+    ek = edKeys(ekIdx)
+    If Not colOn.Exists(ek) Then
+        Select Case ek
+            Case "colname"
+%><input type="hidden" name="rn_<%=itIds(ri2)%>_col" value="<%=RnHTM(itCols(ri2))%>"><%
+            Case "title"
+%><input type="hidden" name="rn_<%=itIds(ri2)%>_title" value="<%=RnHTM(itTitles(ri2))%>"><%
+            Case "reporter"
+%><input type="hidden" name="rn_<%=itIds(ri2)%>_rep" value="<%=RnHTM(itReps(ri2))%>"><%
+            Case "duration"
+%><input type="hidden" name="rn_<%=itIds(ri2)%>_dur" value="<%=RnHTM(itDurs(ri2))%>"><%
+            Case "source"
+%><input type="hidden" name="rn_<%=itIds(ri2)%>_src" value="<%=RnHTM(itSrcs(ri2))%>"><%
+            Case "remark"
+%><input type="hidden" name="rn_<%=itIds(ri2)%>_rem" value="<%=RnHTM(itRems(ri2))%>"><%
+        End Select
+    End If
+Next
+%>
+          </td>
+        </tr>
+<%
+Next
+If itCnt = 0 Then
+%>
+        <tr><td colspan="<%=nEditCols + 2%>" class="has-text-centered has-text-grey">暂无条目：点「从稿件库拣选」加入系统稿件，或「空白条目」后行内录入。</td></tr>
+<%End If%>
+        </tbody>
+        </table>
+        </div>
+      </div>
+    </form>
+    <% ' 栏目输入建议（datalist；字典由「模板与栏目管理」维护 + 保存自动收录） %>
+    <datalist id="colList">
+<%
+Dim colPairs, cpi
+If colCsv <> "" Then
+    colPairs = Split(colCsv, ",")
+    For cpi = 0 To UBound(colPairs)
+%>
+      <option value="<%=RnHTM(colPairs(cpi))%>">
+<%
+    Next
+End If
+%>
+    </datalist>
+  </div>
+</section>
+
+<% ' 稿件拣选弹窗（js/rundown_edit.js 唤起与搜索；「加入」写入条目后返回） %>
+<div class="modal" id="pickModal">
+  <div class="modal-background" data-close-pick></div>
+  <div class="modal-card ui-modal-sm rd-pick-modal">
+    <header class="modal-card-head">
+      <p class="modal-card-title">从稿件库拣选</p>
+      <button type="button" class="delete" aria-label="关闭" data-close-pick></button>
+    </header>
+    <section class="modal-card-body">
+      <div class="field has-addons mb-2">
+        <div class="control is-expanded">
+          <input class="input is-small" type="text" id="pickKw" placeholder="标题关键字" autocomplete="off">
+        </div>
+        <div class="control">
+          <span class="select is-small">
+            <select id="pickType" aria-label="稿件类型">
+              <option value="">全部</option>
+              <option value="0">标准</option>
+              <option value="1">新媒</option>
+            </select>
+          </span>
+        </div>
+        <div class="control">
+          <button type="button" class="button is-small is-link" id="pickBtn"><span class="icon is-small"><i data-lucide="search"></i></span><span>搜索</span></button>
+        </div>
+      </div>
+      <div id="pickList" class="rd-pick-list">
+        <p class="help mb-0">输入关键字搜索稿件库，点「加入」写入条目（带入标题/记者/来源）。</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!--#include file="pagefoot.asp"-->
+<script src="js/rundown_edit.js?v=20260929"></script>
+</body>
+</html>
+

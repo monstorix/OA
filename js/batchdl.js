@@ -140,11 +140,6 @@
   };
 
   const pad2 = (n) => String(n).padStart(2, '0');
-  const zipName = (n) => {
-    const d = new Date();
-    return '稿件批量下载_' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate())
-      + '_' + pad2(d.getHours()) + pad2(d.getMinutes()) + '_' + n + '篇.zip';
-  };
 
   /* —— 批量模式切换：body.bd-mode 驱动选择列显隐（site.css §25）—— */
   const updateCount = () => { countTag.textContent = '已选 ' + sel.size + ' 篇'; };
@@ -206,47 +201,84 @@
   }));
 
   // 确认下载：取内容 → 逐篇包成 Word 兼容 .doc → 前端打包 ZIP
-  goBtn.addEventListener('click', async () => {
+  const runExport = async (opts) => {
+    const btn = opts.btn;
+    const max = opts.max || MAX_BATCH;
     if (!sel.size) {
       uiToast('请先勾选稿件或输入 ID 段', 'is-warning');
       return;
     }
-    if (sel.size > MAX_BATCH) {
-      uiToast('一次最多下载 ' + MAX_BATCH + ' 篇，当前已选 ' + sel.size + ' 篇，请缩小范围', 'is-warning');
+    if (sel.size > max) {
+      uiToast('一次最多 ' + opts.verb + ' ' + max + ' 篇，当前已选 ' + sel.size + ' 篇，请缩小范围', 'is-warning');
       return;
     }
     const ids = [...sel].sort((x, y) => x - y).join(',');
-    goBtn.disabled = true;
-    goBtn.classList.add('is-loading');
+    btn.disabled = true;
+    btn.classList.add('is-loading');
     try {
-      const res = await fetch('docexport.asp?act=list&ids=' + ids, { cache: 'no-store' });
+      const res = await fetch(opts.url.replace('__IDS__', ids), { cache: 'no-store' });
       const d = await res.json();
       if (!res.ok || !d.ok) {
         if (d && d.msg === '登录状态已失效，请重新登录' && typeof window.uiSessExpired === 'function') {
           window.uiSessExpired();
         }
-        uiToast(d && d.msg ? d.msg : '获取稿件内容失败，请稍后重试', 'is-danger');
+        uiToast(d && d.msg ? d.msg : opts.failMsg, 'is-danger');
         return;
       }
       if (!d.docs.length) {
-        uiToast('没有可下载的稿件（记录号不存在或无权限）', 'is-warning');
+        uiToast('没有可处理的稿件（记录号不存在或无权限）', 'is-warning');
         return;
       }
+      /* 两种来源：稿件库接口返回编辑器 HTML（前端补 Word 外壳）；
+         审播单接口已返回整份 Word 文档（服务端外壳） */
       const files = d.docs.map((doc) => ({
-        name: safeName(doc.title) + '(' + doc.id + ').doc',
-        data: textEnc.encode(wordDocHtml(doc.title, doc.html))
+        name: safeName(doc.name || doc.title) + '(' + doc.id + ').doc',
+        data: textEnc.encode('\ufeff' + (opts.wrapDoc ? wordDocHtml(doc.title, doc.html) : doc.html))
       }));
-      saveBlob(buildZip(files), zipName(files.length));
-      uiToast('已打包 ' + files.length + ' 篇稿件，请在浏览器下载栏查看', 'is-success');
+      const now = new Date();
+      const stamp = now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate())
+        + '_' + pad2(now.getHours()) + pad2(now.getMinutes());
+      saveBlob(buildZip(files), opts.zipPrefix + stamp + '_' + files.length + '份.zip');
+      uiToast('已生成 ' + files.length + ' 份' + opts.noun + '，请在浏览器下载栏查看', 'is-success');
       if (files.length < sel.size) {
-        uiToast('有 ' + (sel.size - files.length) + ' 篇因无权限或记录不存在被跳过', 'is-warning');
+        uiToast('有 ' + (sel.size - files.length) + ' 篇因记录不存在被跳过', 'is-warning');
       }
-      setMode(false);
+      if (opts.exitMode) { setMode(false); }
     } catch (err) {
-      uiToast('网络异常，打包下载失败', 'is-danger');
+      /* 暴露真实错误（脚本级异常不再被笼统报成「网络异常」，避免误诊为服务端问题） */
+      uiToast(err && err.message ? ('导出失败：' + err.message) : ('网络异常，' + opts.failMsg), 'is-danger');
     } finally {
-      goBtn.disabled = false;
-      goBtn.classList.remove('is-loading');
+      btn.disabled = false;
+      btn.classList.remove('is-loading');
     }
+  };
+
+  goBtn.addEventListener('click', () => {
+    runExport({
+      btn: goBtn,
+      url: 'docexport.asp?act=list&ids=__IDS__',
+      verb: '下载',
+      noun: '稿件',
+      zipPrefix: '稿件批量下载_',
+      failMsg: '获取稿件内容失败，请稍后重试',
+      exitMode: true,
+      wrapDoc: true
+    });
   });
+
+  /* —— 审播单：新窗口打开打印视图（该页自带「打印/另存为 PDF」「下载 HTML」「下载 xls」）
+     同一批选中稿件，模板可选；编辑/管理员可见（按钮存在才绑定） —— */
+  const docformBtn = document.getElementById('bdDocform');
+  const docformTpl = document.getElementById('bdFormTpl');
+  if (docformBtn) {
+    docformBtn.addEventListener('click', () => {
+      if (!sel.size) {
+        uiToast('请先勾选稿件或输入 ID 段', 'is-warning');
+        return;
+      }
+      const ids = [...sel].sort((x, y) => x - y).join(',');
+      const tpl = docformTpl ? (docformTpl.value || '0') : '0';
+      window.open('docform_print.asp?ids=' + encodeURIComponent(ids) + '&tpl=' + encodeURIComponent(tpl), '_blank');
+    });
+  }
 })();

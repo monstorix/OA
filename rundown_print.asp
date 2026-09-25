@@ -1,0 +1,228 @@
+<% @language="vbscript" %>
+<!--#include file="./conn.asp"-->
+<!--#include file="./g3conn.asp"-->
+<!--#include file="docplain.asp"-->
+<!--#include file="rundown_lib.asp"-->
+<%
+' rundown_print.asp — 串联单打印/核对视图（线上核对 + 线下打印手签）
+' 模板解析顺序：?tpl= 指定 → 单据 tpl_id → 首个模板 → 内置默认形态；
+' 模板被删时自动回退，绝不因模板缺失而不可打印。?blank=N 追加 N 行
+' 空白手填行（0~20，线下补记用）。
+If Session("jb") = "" Then
+    Response.Redirect "login.asp?exp=1"
+    Response.End
+End If
+If Session("jb") <> "bj" And Session("jb") <> "admin" Then
+    Response.Redirect "gjgl.asp?denied=area"
+    Response.End
+End If
+If Not RnReady() Then
+    RnRelease
+    Response.Redirect "rundown.asp?msg=fail"
+    Response.End
+End If
+
+Dim id, rsL, rdTitle, rdDateS, rdTplId, tplArr, blankRows, rdCol
+Dim itIds, itCols, itTitles, itReps, itDurs, itSrcs, itRems, itCnt
+Dim strSql, tableHtml, headLine, bodyHtml
+
+id = RnValLng(Request.QueryString("id"))
+If id <= 0 Then
+    RnRelease
+    Response.Redirect "rundown.asp"
+    Response.End
+End If
+
+Set rsL = RnQ("SELECT title, tpl_id, colname, DATE_FORMAT(rdate, '%Y-%m-%d') AS rdateS FROM rundown WHERE id=" & id)
+If rsL.EOF Then
+    rsL.Close
+    Set rsL = Nothing
+    RnRelease
+    Response.Redirect "rundown.asp"
+    Response.End
+End If
+rdTitle = rsL("title") & ""
+rdTplId = RnValLng(rsL("tpl_id"))
+rdCol = rsL("colname") & ""
+rdDateS = rsL("rdateS") & ""
+rsL.Close
+Set rsL = Nothing
+
+' 模板解析：?tpl= 覆盖 → 单据 tpl_id → 首个模板 → 内置默认
+Dim tplReq
+tplReq = RnValLng(Request.QueryString("tpl"))
+If tplReq > 0 Then rdTplId = tplReq
+tplArr = RnTplById(rdTplId)
+If Not IsArray(tplArr) Then
+    Set rsL = RnQ("SELECT id FROM rundown_tpl ORDER BY id LIMIT 1")
+    If Not rsL.EOF Then
+        tplArr = RnTplById(CLng(rsL("id") & ""))
+    End If
+    rsL.Close
+    Set rsL = Nothing
+End If
+If Not IsArray(tplArr) Then
+    tplArr = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "{sitename} 播出串联单", "制作,审核", "内置默认形态（未找到可用模板）", 0, 0, "")
+End If
+
+' 条目装载
+itCnt = 0
+ReDim itIds(199)
+ReDim itCols(199)
+ReDim itTitles(199)
+ReDim itReps(199)
+ReDim itDurs(199)
+ReDim itSrcs(199)
+ReDim itRems(199)
+strSql = "SELECT colname, title, reporter, duration, source, remark FROM rundown_item WHERE rundown_id=" & id
+strSql = strSql & " ORDER BY sortno, id"
+Set rsL = RnQ(strSql)
+Do While Not rsL.EOF
+    If itCnt > 199 Then Exit Do
+    itCols(itCnt) = rsL("colname") & ""
+    ' 整单栏目继承：条目留空时回填本单栏目（打印/导出口径）
+    If itCols(itCnt) = "" Then itCols(itCnt) = rdCol
+    itTitles(itCnt) = rsL("title") & ""
+    itReps(itCnt) = rsL("reporter") & ""
+    itDurs(itCnt) = rsL("duration") & ""
+    itSrcs(itCnt) = rsL("source") & ""
+    itRems(itCnt) = rsL("remark") & ""
+    itCnt = itCnt + 1
+    rsL.MoveNext
+Loop
+rsL.Close
+Set rsL = Nothing
+
+' 条目字段数组打包为 RnRenderTable 形态（前置 id/sortno/type/doc_id 占位）
+Dim rdItems(), packed, pi
+ReDim rdItems(199)
+For pi = 0 To itCnt - 1
+    rdItems(pi) = Array(0, pi + 1, 1, 0, itCols(pi), itTitles(pi), itReps(pi), itDurs(pi), itSrcs(pi), itRems(pi))
+Next
+
+' 空白补记行：默认 8 行（播出单常规留白），?blank=N（0~20）可覆盖
+Dim blankRaw
+blankRaw = Trim(Request.QueryString("blank") & "")
+If blankRaw = "" Then
+    blankRows = 8
+Else
+    blankRows = RnValLng(blankRaw)
+End If
+If blankRows < 0 Then blankRows = 0
+If blankRows > 20 Then blankRows = 20
+
+Dim siteName, paperV, paperWord
+siteName = SiteYamlValue("site.name", "融媒体稿件系统")
+' 纸张方向：tplArr(8) 0=横向 A4（默认）/ 1=纵向 A4
+paperV = RnValLng(tplArr(8))
+If paperV <> 1 Then paperV = 0
+If paperV = 1 Then
+    paperWord = "portrait"
+Else
+    paperWord = "landscape"
+End If
+headLine = RnHeadText(tplArr(4), siteName, rdDateS, rdTitle)
+tableHtml = RnRenderTable(tplArr, rdDateS, rdTitle, rdItems, itCnt, blankRows)
+' 总时长（分/秒口径）：**仅当模板启用了 duration 列才输出**——未启用时长属性
+' 的清单不应在打印页露出总时长；启用时不可识别的非空时长单独计数提示，不静默吞掉
+Dim totSec, badDurCnt, durLine
+durLine = ""
+If RnColOn(tplArr, "duration") Then
+    totSec = RnDurSum(rdItems, itCnt, badDurCnt)
+    durLine = "　总时长：" & RnDurHuman(totSec)
+    If badDurCnt > 0 Then
+        durLine = durLine & "（另有 " & badDurCnt & " 条时长待核）"
+    End If
+End If
+bodyHtml = "<h1 class=""rd-head"">" & RnHTM(headLine) & "</h1>"
+bodyHtml = bodyHtml & "<p class=""rd-subline"">播出日期：" & RnHTM(rdDateS) & durLine & "</p>"
+bodyHtml = bodyHtml & tableHtml
+
+' 模板切换下拉（全量模板；js/rundown_print.js 切换后带 tpl 参数重载）
+Dim swIds(), swNames(), swCnt
+swCnt = 0
+ReDim swIds(19)
+ReDim swNames(19)
+Set rsL = RnQ("SELECT id, name FROM rundown_tpl ORDER BY id")
+Do While Not rsL.EOF
+    If swCnt > 19 Then Exit Do
+    swIds(swCnt) = CLng(rsL("id") & "")
+    swNames(swCnt) = rsL("name") & ""
+    swCnt = swCnt + 1
+    rsL.MoveNext
+Loop
+rsL.Close
+Set rsL = Nothing
+
+RnRelease
+%>
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<% ' 与 pagehead.asp 同款头部【内联】——预览页需保证配色/图标与主站一致，
+   ' 但向已编译页面新增 include 可能因引擎 include 缓存不生效，故此处直接内联 %>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%=RnHTM(headLine)%></title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1/css/bulma.min.css" onerror="this.onerror=null;this.href='css/bulma.min.css';">
+<link rel="stylesheet" href="css/site.css?v=20261007">
+<script src="js/ui.js?v=20261001"></script>
+<script src="js/lucide-init.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
+  onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
+<script>document.addEventListener('DOMContentLoaded', function () { if (window.__initLucide) window.__initLucide(); });</script>
+<link rel="stylesheet" href="css/rundown.css?v=20261005">
+<% ' 纸张方向由模板决定（横向/纵向 A4）。@page 必须**顶层**声明（paged media 专用，
+   ' 无需也不能包在 @media print 里——包起来后 Chrome 打印预览不采纳 size，
+   ' 仍按上次/默认纸张方向出图，实测表现为「屏幕预览撑满、打印却撑不满」）。
+   ' 与审播单打印页（rundown_lib RnRenderDocFormHtml）保持同一范式 %>
+<style>@page { size: A4 <%=paperWord%>; margin: 12mm; }</style>
+</head>
+<body class="rd-print-body">
+  <% ' 工具栏（Bulma level 规范）：打印走浏览器原生；下载为 Word 兼容 doc %>
+  <div class="rd-toolbar">
+    <div class="level mb-0">
+      <div class="level-left">
+        <div class="level-item">
+          <a class="button is-small is-light" href="rundown_edit.asp?id=<%=id%>"><span class="icon is-small"><i data-lucide="arrow-left"></i></span><span>返回编排</span></a>
+          <span class="select is-small ml-2">
+            <select id="tplSwitch" data-cur="<%=CLng(tplArr(0))%>" aria-label="切换模板">
+<%
+Dim si
+If swCnt = 0 Then
+%>
+              <option value="0" selected><%=RnHTM(tplArr(1))%>（当前）</option>
+<%
+Else
+    For si = 0 To swCnt - 1
+%>
+              <option value="<%=swIds(si)%>"<%If swIds(si) = CLng(tplArr(0)) Then%> selected<%End If%>><%=RnHTM(swNames(si))%></option>
+<%
+    Next
+End If
+%>
+            </select>
+          </span>
+          <span class="help mb-0 ml-2" title="空白补记行默认 8 行，可在 URL 加 &amp;blank=N 调整（0–20）">表格与标头即打印形态</span>
+        </div>
+      </div>
+      <div class="level-right">
+        <div class="level-item">
+          <div class="buttons mb-0">
+            <button type="button" class="button is-small" id="rdDocBtn"><span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 doc</span></button>
+            <button type="button" class="button is-small is-link" id="rdPrintBtn"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <section class="section rd-print-section">
+    <div class="container">
+      <div id="rdPrint" class="rd-print<%If paperV = 1 Then%> rd-portrait<%End If%>" data-paper="<%=paperV%>">
+        <%=bodyHtml%>
+      </div>
+    </div>
+  </section>
+<script src="js/rundown_print.js?v=20260928"></script>
+</body>
+</html>

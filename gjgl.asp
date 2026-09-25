@@ -159,6 +159,40 @@ If Not rs.EOF Then
 End If
 rs.Close
 Set rs = Nothing
+
+' 审播单模板选项（仅编辑/管理员；表可能尚未创建——OERN 兜底为空并回退默认模板，
+' off 模式下绝不触 conn，保证稿件库本身不受影响）
+Dim dfIds, dfNames, dfCnt
+dfCnt = 0
+ReDim dfIds(19)
+ReDim dfNames(19)
+If Session("jb") = "bj" Or Session("jb") = "admin" Then
+    On Error Resume Next
+    Err.Clear
+    Set rsT = Nothing
+    If g3Ready Then
+        Set rsT = g3.Query("SELECT id, name FROM docform_tpl ORDER BY id LIMIT 20")
+    End If
+    If IsEmpty(rsT) Then
+        If adodbMode <> "off" Then
+            Set rsT = conn.Execute("SELECT id, name FROM docform_tpl ORDER BY id LIMIT 20")
+        End If
+    End If
+    If Err.Number = 0 Then
+        If Not IsEmpty(rsT) Then
+            Do While Not rsT.EOF
+                If dfCnt > 19 Then Exit Do
+                dfIds(dfCnt) = CLng(rsT("id") & "")
+                dfNames(dfCnt) = rsT("name") & ""
+                dfCnt = dfCnt + 1
+                rsT.MoveNext
+            Loop
+            rsT.Close
+        End If
+    End If
+    Err.Clear
+    On Error GoTo 0
+End If
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -171,18 +205,15 @@ Set rs = Nothing
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <div class="level mb-2">
-      <div class="level-left">
-        <div class="level-item"><h1 class="title is-4 mb-0">稿件库</h1></div>
-      </div>
+    <div class="page-head">
+      <h1 class="title is-4">稿件库</h1>
       <% ' 列表为空时中央空态框已有创建入口，右上角按钮隐藏避免重复 %>
       <%If totalRecords > 0 Then%>
-      <div class="level-right">
-        <div class="level-item">
+      <div class="page-head-actions">
           <% ' 常态：批量下载（上传左侧）+ 上传稿件；批量模式（js/batchdl.js）下整组隐藏 %>
           <div class="buttons mb-0" id="bdNormal">
-            <button type="button" class="button" id="bdEnter" title="多选稿件后打包下载为 zip（内含每篇 doc 文件）">
-              <span class="icon is-small"><i data-lucide="folder-down"></i></span><span>批量下载</span>
+            <button type="button" class="button" id="bdEnter" title="进入批量模式：勾选或按 ID 段选择稿件，可打包下载，也可生成审播单">
+              <span class="icon is-small"><i data-lucide="layers"></i></span><span>批量操作</span>
             </button>
             <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
           </div>
@@ -193,12 +224,36 @@ Set rs = Nothing
             <span class="has-text-grey is-size-7">–</span>
             <input class="input is-small bd-id-input" id="bdTo" type="number" min="1" placeholder="截止ID" aria-label="截止记录号">
             <button type="button" class="button is-small" id="bdRange" title="将记录号区间内的稿件加入选择（含未在当前页显示的记录）">加入ID段</button>
-            <button type="button" class="button is-small is-link" id="bdGo">
+            <% ' 分组分隔：选择控制 │ 稿件输出 │ 审播单输出 │ 退出 %>
+            <span class="bd-divider" aria-hidden="true"></span>
+            <button type="button" class="button is-small is-link" id="bdGo" title="将选中稿件打包为 zip（每篇一个 doc）">
               <span class="icon is-small"><i data-lucide="download"></i></span><span>确认下载</span>
             </button>
+            <% ' 审播单：编辑/管理员专用（审签用表），模板可选，使用同一批选中稿件 %>
+<%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
+            <span class="bd-divider" aria-hidden="true"></span>
+            <span class="select is-small" title="审播单模板（在「资源管理 → 播审单模板」中调整）">
+              <select id="bdFormTpl" aria-label="审播单模板">
+<%If dfCnt = 0 Then%>
+                <option value="0">默认模板</option>
+<%
+Else
+    Dim dfI
+    For dfI = 0 To dfCnt - 1
+%>
+                <option value="<%=dfIds(dfI)%>"><%=Server.HTMLEncode(dfNames(dfI))%></option>
+<%
+    Next
+End If%>
+              </select>
+            </span>
+            <button type="button" class="button is-small is-link is-light" id="bdDocform" title="打开审播单打印视图：每页两篇（A5 对切），可直接打印或另存为 PDF">
+              <span class="icon is-small"><i data-lucide="clipboard-check"></i></span><span>审播单打印/PDF</span>
+            </button>
+<%End If%>
+            <span class="bd-divider" aria-hidden="true"></span>
             <button type="button" class="button is-small" id="bdCancel">取消</button>
           </div>
-        </div>
       </div>
       <%End If%>
     </div>
@@ -239,7 +294,7 @@ Set rs = Nothing
         Else
             docStatus = CLng(docStatus)
         End If
-        ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
+        ' 稿件类型：0=标准稿件 1=新媒（历史行 NULL 视为标准）
         docType = rowArr(6)
         If docType = "" Then
             docType = 0
@@ -252,7 +307,7 @@ Set rs = Nothing
       <td class="bd-cell" data-label="选择"><input type="checkbox" class="bd-cb" value="<%=rowId%>" aria-label="选择稿件 <%=Server.HTMLEncode(CutText(docTitle, 20))%>"></td>
       <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
       <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
+      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">标准</span><%End If%></td>
       <td data-label="标签"><%
           ' 标签：来自页前一次性预取的 tagMap（见主查询后），行内无数据库查询；
           ' color 已在写入端白名单校验
@@ -348,7 +403,7 @@ End Select
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script src="js/gjgl.js?v=20260923-2"></script>
 <%End If%>
-<script src="js/batchdl.js?v=20260923-2"></script>
+<script src="js/batchdl.js?v=20261003"></script>
 </body>
 </html>
 <%
