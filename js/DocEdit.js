@@ -782,7 +782,7 @@ const printDoc = () => {
   }
   const title = document.getElementById('DocTitle').value || '未命名稿件';
   const reporter = document.getElementById('ReporterName').value || '';
-  const typeName = document.getElementById('docTypeVal').value === '1' ? '新媒稿件' : '全平台（电视）稿件';
+  const typeName = document.getElementById('docTypeVal').value === '1' ? '新媒稿件' : '标准稿件';
   const submitTime = document.getElementById('docSubmitTime').value;
   const modName = document.getElementById('modderNameVal').value;
   const modTime = document.getElementById('modTimeVal').value;

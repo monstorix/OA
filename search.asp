@@ -178,7 +178,7 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     ' doc_tags 无 id 列，外层 id 无歧义）
     tagid = Session("SearchTagid") & ""
     If tagid <> "" And IsNumeric(tagid) Then strWhere = strWhere & " AND d.id IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & CLng(tagid) & ")"
-    ' 稿件类型筛选：0=全平台（电视） 1=新媒
+    ' 稿件类型筛选：0=标准稿件 1=新媒
     tagid = Session("SearchDocType") & ""
     If tagid = "0" Or tagid = "1" Then strWhere = strWhere & " AND d.type=" & tagid
     gjdata = SqlStr(Session("SearchGjdata") & "")
@@ -378,7 +378,9 @@ Set rs = Nothing
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">稿件搜索</h1>
+    <div class="page-head">
+      <h1 class="title is-4">稿件搜索</h1>
+    </div>
 
     <form action="search.asp?ssxs=shi" method="post" onsubmit="if (!jcDoc()) return false; showPageLoading('正在检索…');">
       <div class="box">
@@ -434,7 +436,7 @@ Set rs = Nothing
               <div class="control select is-small" style="width:100%;">
                 <select name="docType" style="width:100%;">
                   <option value=""<%If (Session("SearchDocType") & "") = "" Then%> selected<%End If%>>全部</option>
-                  <option value="0"<%If (Session("SearchDocType") & "") = "0" Then%> selected<%End If%>>全平台（电视）</option>
+                  <option value="0"<%If (Session("SearchDocType") & "") = "0" Then%> selected<%End If%>>标准稿件</option>
                   <option value="1"<%If (Session("SearchDocType") & "") = "1" Then%> selected<%End If%>>新媒</option>
                 </select>
               </div>
@@ -523,7 +525,7 @@ Set rsT = Nothing
         docPlay     = FormatPlayDate(rowArr(3) & "")
         docReporter = rowArr(6)
         If docReporter = "" Then docReporter = "未知记者"
-        ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
+        ' 稿件类型：0=标准稿件 1=新媒（历史行 NULL 视为标准）
         docType = rowArr(5)
         If docType = "" Then
             docType = 0
@@ -535,7 +537,7 @@ Set rsT = Nothing
     <tr>
       <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
       <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
+      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">标准</span><%End If%></td>
       <td data-label="标签"><%
           ' 标签：当页一次性预取（tagMap，doc_id → 已转义徽章 HTML），渲染时查
           ' 内存即可——不再逐行发查询（原实现一页 20 行即 20 次数据库往返）

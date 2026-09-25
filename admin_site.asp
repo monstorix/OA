@@ -372,7 +372,9 @@ End If
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">管理中心 · 站点信息</h1>
+    <div class="page-head">
+      <h1 class="title is-4">管理中心 · 站点信息</h1>
+    </div>
     <div class="columns">
       <aside class="column is-2-desktop is-3-tablet">
         <!--#include file="admin_menu.asp"-->

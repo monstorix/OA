@@ -106,7 +106,7 @@ End Function
 
 ' 新建时的默认值
 docTitle = ""
-' 稿件类型：type 0=全平台（电视） 1=新媒，默认电视
+' 稿件类型：type 0=标准稿件 1=新媒，默认标准
 docType = 0
 ' doc.Reporter 为 Int，登记记者的用户ID（关联 oauser.id）
 docReporter = Session("user_id") & ""
@@ -382,11 +382,11 @@ End If
 <section class="section pt-3">
   <div class="container is-fluid">
     <% ' WP 经典式双栏布局：左栏标题+编辑器（三分之二），右栏四个面板（≤768px 自动堆叠） %>
-    <div class="is-flex is-align-items-center mb-3">
-      <button type="button" class="button is-light mr-2" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
+    <div class="page-head">
+      <button type="button" class="button is-light" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
         <span class="icon"><i data-lucide="arrow-left"></i></span>
       </button>
-      <h1 class="title is-4 mb-0">编辑稿件</h1>
+      <h1 class="title is-4">编辑稿件</h1>
     </div>
 <% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
 <%If collabOn And lockHtml <> "" Then%>
@@ -496,7 +496,7 @@ Set rsRepAll = Nothing
             <div class="ufield">
               <div class="ufield-label"><label class="label is-small mb-0">稿件类型</label></div>
               <div class="ufield-body">
-                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台</label>
+                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>标准</label>
                 <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
               </div>
             </div>
@@ -631,7 +631,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20260923-2"></script>
+<script src="js/DocEdit.js?v=20260929"></script>
 </body>
 </html>
  

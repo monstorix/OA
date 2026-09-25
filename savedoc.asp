@@ -125,7 +125,7 @@ docGjdata    = DateNorm(Request.Form("gjdata") & "", "date")
 ' yyyy-mm-dd（含非零填充），非法/空返回空串走下方 NULL 分支。替代原
 ' IsDate 弱守卫（其接受 "09-03" 美式歧义解析与 "…… 08:00:00" 带时间
 ' 形式，直写 DATE 列有错年/截断风险）
-' 稿件类型：type 0=全平台（电视） 1=新媒；
+' 稿件类型：type 0=标准稿件 1=新媒；
 ' 仅当表单携带 doctype 字段时才更新（缺省不动原值，防其他客户端提交时误重置）
 ' （兼容写法：不用 .Count 属性——AxonASP 对缺失字段取值后调用 .Count 会抛
 '   "Object required"，与 IIS 行为不同；字段缺失与字段为空在此场景语义等价）
@@ -401,7 +401,7 @@ If errDesc = "" Then
             End If
 
             ' 新建稿件审稿状态：编辑/管理员提交时尊重属性面板所选状态；
-            ' 选定状态时同步写 modder/modtime；稿件类型取表单单选（默认电视 type=0）
+            ' 选定状态时同步写 modder/modtime；稿件类型取表单单选（默认标准 type=0）
             If docType = "" Then docType = "0"
             ' 编辑代传：提交时已指定实际主记者则以其入库（否则默认提交人本人）
             If mainRepW <> "0" Then docReporter = mainRepW

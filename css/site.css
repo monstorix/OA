@@ -630,10 +630,43 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
 body.bd-mode .table th.bd-cell { display: table-cell; }
 body.bd-mode .table.is-card-list td.bd-cell { display: table-cell; }
 .bd-id-input { width: 6em; }
+/* 批量工具条功能分组竖线（选择控制 │ 稿件输出 │ 审播单输出 │ 退出） */
+.bd-divider { width: 1px; height: 1.75rem; background: hsl(0, 0%, 84%); margin: 0 .35rem; flex: none; }
 /* 批量工具条等高修正：小号控件组（≈32px）低于常态标准按钮（40px），
    切换模式时标头行会上下跳动——以标准按钮高度预留 min-height 并垂直
    居中，两种模式下行高一致 */
 #bdNormal, #bdBar { align-items: center; min-height: 2.5rem; }
 @media screen and (max-width: 768px) {
   body.bd-mode .table.is-card-list td.bd-cell { display: flex; align-items: baseline; }
+}
+
+/* 26. 页面标头行统一（标题左 / 操作右）。
+      各页原用 .level 或 is-flex 承载标头：行高＝最高子元素，混排标准按钮(40px)、
+      小号控件(32px)、输入框(36px) 时行高在不同页面/不同状态下偶发抖动——
+      统一为固定 min-height 的 flex 行，标题与操作组垂直居中、间距一致。
+      用法：<div class="page-head"><h1 class="title is-4">标题</h1>
+              <div class="page-head-actions">…按钮/表单…</div></div> */
+.page-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-height: 2.75rem;
+  margin-bottom: .75rem;
+}
+.page-head h1.title, .page-head h2.title { margin-bottom: 0; line-height: 1.25; }
+.page-head .page-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.page-head .page-head-actions .buttons { margin-bottom: 0; align-items: center; }
+.page-head .page-head-actions .field.has-addons { margin-bottom: 0; }
+/* 标头内的返回按钮与小字说明：与标题基线对齐（紧凑但不改变行高） */
+.page-head .page-head-sub { font-size: .8125rem; color: hsl(0, 0%, 45%); }
+@media screen and (max-width: 768px) {
+  /* 窄屏：操作组独占次行，避免标题被挤压换行 */
+  .page-head .page-head-actions { margin-left: 0; width: 100%; }
 }

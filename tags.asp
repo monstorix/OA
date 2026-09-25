@@ -470,7 +470,7 @@ End If
 
 ' —— 新媒用稿标记（编辑/管理员均可执行）：计数 / 提醒阈值 / 批量回填 ——
 ' 原为管理员专属（admin_migrate 板块五），现下放至本页：编辑不主动标记时，
-' 未标记稿件长期积累并混入电视稿计分口径（计分仅统计 type=0），超过阈值
+' 未标记稿件长期积累并混入标准稿计分口径（计分仅统计 type=0），超过阈值
 ' 本页顶部即提醒。阈值存 site_settings KV 表（本页自适应补建，探测结果按
 ' 会话缓存），不写入 config/site.yaml.asp——避免多文件同步维护 yaml 模板，
 ' 也避免编辑权限触碰含数据库口令的配置文件。回填口径与迁移体检板块五一致。
@@ -600,11 +600,12 @@ If pageNo > totalPages Then pageNo = totalPages
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">标签管理</h1>
+    <div class="page-head">
+      <h1 class="title is-4">标签管理</h1>
+    </div>
     <div class="columns">
-<% ' 管理中心侧栏仅管理员渲染：编辑在管理中心只有标签管理一个功能，
-   ' 侧栏与页标题/导航重复显示无意义，隐藏后内容区占满整行 %>
-<%If Session("jb") = "admin" Then%>
+<% ' 资源管理侧栏：管理员与编辑均渲染（编辑为简化版菜单：标签管理 + 播审单模板） %>
+<%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
       <aside class="column is-2-desktop is-3-tablet">
         <!--#include file="admin_menu.asp"-->
       </aside>
@@ -636,7 +637,7 @@ If pageNo > totalPages Then pageNo = totalPages
     <% ' 新媒稿件非侵入式提醒（非模态，不阻断页面操作）：未标记数超阈值即展示 %>
     <%If nmUnmarked > nmThreshold Then%>
     <div class="notification is-warning is-light py-2">
-      <strong>新媒稿件提醒：</strong>当前有 <strong><%=nmUnmarked%></strong> 篇稿件标题含【新媒用稿】但仍标记为「电视」，已超过提醒阈值（<%=nmThreshold%> 篇）。未标记的新媒稿件会混入电视稿计分口径，建议在下方「新媒用稿标记」中一键回填。
+      <strong>新媒稿件提醒：</strong>当前有 <strong><%=nmUnmarked%></strong> 篇稿件标题含【新媒用稿】但仍标记为「标准」，已超过提醒阈值（<%=nmThreshold%> 篇）。未标记的新媒稿件会混入标准稿计分口径，建议在下方「新媒用稿标记」中一键回填。
     </div>
     <%End If%>
 
@@ -834,7 +835,7 @@ If pageNo > totalPages Then pageNo = totalPages
     <div class="box">
       <h2 class="title is-6 mb-2">新媒用稿标记</h2>
       <%If nmDone Then%>
-      <div class="notification is-success is-light py-2">回填已执行：标题含【新媒用稿】→ 新媒，否则 → 电视（幂等，可重复执行）。下方统计即最新状态。</div>
+      <div class="notification is-success is-light py-2">回填已执行：标题含【新媒用稿】→ 新媒，否则 → 标准（幂等，可重复执行）。下方统计即最新状态。</div>
       <%End If%>
       <%If nmMsg <> "" Then%>
       <%If nmMsg = "OK" Then%>
@@ -843,7 +844,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(nmMsg)%></div>
       <%End If%>
       <%End If%>
-      <p class="help mb-2">按稿件标题中的【新媒用稿】标记一键回填类型（含标记 → 新媒，无标记 → 电视），编辑与管理员均可执行，与迁移体检的口径一致。注意：无标记的手工指定类型会被覆盖为电视，执行前请确认。未标记数超过提醒阈值时，本页顶部会持续提示。</p>
+      <p class="help mb-2">按稿件标题中的【新媒用稿】标记一键回填类型（含标记 → 新媒，无标记 → 标准），编辑与管理员均可执行，与迁移体检的口径一致。注意：无标记的手工指定类型会被覆盖为标准，执行前请确认。未标记数超过提醒阈值时，本页顶部会持续提示。</p>
       <div class="level mb-2">
         <div class="level-left"><div class="level-item"><span class="is-size-7">稿件总数 <strong><%=nmTotal%></strong>　　标题含【新媒用稿】且未标记 <strong<%If nmUnmarked > nmThreshold Then%> class="has-text-danger"<%End If%>><%=nmUnmarked%></strong>　　当前新媒 <strong><%=nmType1%></strong></span></div></div>
       </div>
@@ -851,7 +852,7 @@ If pageNo > totalPages Then pageNo = totalPages
         <div class="control"><label class="label is-small mb-0" for="nmThreshold">提醒阈值</label></div>
         <div class="control"><input class="input is-small" type="number" id="nmThreshold" name="threshold" min="1" max="999" value="<%=nmThreshold%>" style="width:6rem;" form="fnmThreshold"></div>
         <div class="control"><button class="button is-small" type="submit" form="fnmThreshold">保存阈值</button></div>
-        <div class="control"><a class="button is-small is-primary is-link" href="tags.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 电视（幂等，可重复执行；无标记的手工指定类型会被覆盖为电视）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span></a></div>
+        <div class="control"><a class="button is-small is-primary is-link" href="tags.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 标准（幂等，可重复执行；无标记的手工指定类型会被覆盖为标准）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span></a></div>
       </div>
       <form id="fnmThreshold" method="post" action="tags.asp?act=nmthresh"></form>
     </div>

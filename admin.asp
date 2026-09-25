@@ -67,7 +67,9 @@ Set conn = Nothing
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">管理中心</h1>
+    <div class="page-head">
+      <h1 class="title is-4">管理中心</h1>
+    </div>
     <div class="columns">
       <aside class="column is-2-desktop is-3-tablet">
         <!--#include file="admin_menu.asp"-->
@@ -159,6 +161,7 @@ Set conn = Nothing
             <a class="button is-link is-light" href="admin_res.asp"><span class="icon is-small"><i data-lucide="package"></i></span><span>库与组件升级</span></a>
             <a class="button is-link is-light" href="admin_migrate.asp"><span class="icon is-small"><i data-lucide="arrow-right-left"></i></span><span>迁移数据体检</span></a>
             <a class="button is-link is-light" href="tags.asp"><span class="icon is-small"><i data-lucide="tags"></i></span><span>标签管理</span></a>
+            <a class="button is-link is-light" href="rundown_tpl.asp"><span class="icon is-small"><i data-lucide="layout-template"></i></span><span>播审单模板</span></a>
           </div>
         </div>
       </div>
