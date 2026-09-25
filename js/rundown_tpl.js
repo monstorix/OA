@@ -11,6 +11,7 @@
   const fSign = document.getElementById('tplFSign');
   const fRem = document.getElementById('tplFRem');
   const fDef = document.getElementById('tplFDef');
+  const fPfx = document.getElementById('tplFPfx');
 
   const openWith = (d) => {
     if (d) {
@@ -21,6 +22,7 @@
       fSign.value = d.sign || '';
       fRem.value = d.rem || '';
       if (fDef) { fDef.value = d.defcol || ''; }
+      if (fPfx) { fPfx.value = d.prefix || ''; }
       const scope = d.scope || '0';
       ['0', '1', '2'].forEach((v) => {
         const el = document.getElementById('tplScope' + v);
@@ -86,6 +88,7 @@
     const fHead = document.getElementById('ftplFHead');
     const fRows = document.getElementById('ftplFRows');
     const fRem = document.getElementById('ftplFRem');
+    const fPfx = document.getElementById('ftplFPfx');
     const setPaper = (v) => {
       ['0', '1'].forEach((x) => {
         const el = document.getElementById('fPaper' + x);
@@ -101,6 +104,7 @@
         fHead.value = d.fhead || '';
         fRows.value = d.frows || '';
         fRem.value = d.frem || '';
+        if (fPfx) { fPfx.value = d.fprefix || ''; }
         setPaper(d.fpaper || '0');
       } else {
         fTitle.textContent = '新建审播单模板';
@@ -109,6 +113,7 @@
         fHead.value = '{sitename} 审播单';
         fRows.value = DEFAULT_ROWS;
         fRem.value = '';
+        if (fPfx) { fPfx.value = '{type}{col}'; }
         setPaper('0');
       }
       fModal.classList.add('is-active');

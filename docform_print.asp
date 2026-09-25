@@ -63,7 +63,7 @@ If Not IsArray(tplArr) Then
     Set rsL = Nothing
 End If
 If Not IsArray(tplArr) Then
-    tplArr = Array(0, "审播单（默认）", "{sitename} 审播单", "稿件标题|title" & vbLf & "来源（记者）|reporter;播出时间|gjdata" & vbLf & "初审人|blank" & vbLf & "复审人|blank" & vbLf & "终审人|blank" & vbLf & "播音|blank;备注|blank", "", 0)
+    tplArr = Array(0, "审播单（默认）", "{sitename} 审播单", "稿件标题|title" & vbLf & "来源（记者）|reporter;播出时间|gjdata" & vbLf & "初审人|blank" & vbLf & "复审人|blank" & vbLf & "终审人|blank" & vbLf & "播音|blank;备注|blank", "", 0, "{type}{col}")
 End If
 
 siteName = SiteYamlValue("site.name", "融媒体稿件系统")

@@ -117,30 +117,44 @@ If act = "itemadd" Then
     Response.End
 End If
 
-' —— 拣选系统稿件（GET 链接）：校验存在性后带入标题/记者/来源 ——
+' —— 拣选系统稿件（GET 链接）：校验存在性后带入标题/记者/来源；标题按模板前缀合成 ——
 If act = "adddoc" Then
-    Dim pDocId, ns2
+    Dim pDocId, ns2, pfTitle, pfRep, pfTypeNum, pfTpl, pfTypeTag, pfColTags, pSrc
     pDocId = RnValLng(Request.QueryString("doc_id"))
     If pDocId > 0 Then
+        pfTitle = ""
+        pfRep = ""
+        pfTypeNum = 0
         Set rsL = RnQ("SELECT d.DocTitle, u.username AS rname, d.type+0 AS typeNum FROM doc d LEFT JOIN oauser u ON u.id = d.Reporter WHERE d.id=" & pDocId)
         If Not rsL.EOF Then
-            Set rsL2 = RnQ("SELECT COALESCE(MAX(sortno), 0) + 1 AS ns FROM rundown_item WHERE rundown_id=" & id)
-            ns2 = RnValLng(rsL2("ns"))
-            rsL2.Close
-            Set rsL2 = Nothing
-            Dim pSrc
-            If CLng(rsL("typeNum") & "") = 1 Then
+            pfTitle = rsL("DocTitle") & ""
+            pfRep = rsL("rname") & ""
+            pfTypeNum = CLng(rsL("typeNum") & "")
+        End If
+        rsL.Close
+        Set rsL = Nothing
+        If pfTitle <> "" Then
+            Set rsL = RnQ("SELECT COALESCE(MAX(sortno), 0) + 1 AS ns FROM rundown_item WHERE rundown_id=" & id)
+            ns2 = RnValLng(rsL("ns"))
+            rsL.Close
+            Set rsL = Nothing
+            If pfTypeNum = 1 Then
                 pSrc = "新媒体"
             Else
                 pSrc = "标准"
             End If
+            ' 标题前缀：按本单模板的 titleprefix 令牌合成（{platform}{type}{col}），
+            ' 拣稿时快照落库——打印/导出/编辑页天然一致；标签分类缺失时自动略去对应括号
+            pfTpl = RnTplById(rdTplId)
+            If IsArray(pfTpl) Then
+                RnDocTags pDocId, pfTypeTag, pfColTags
+                pfTitle = RnTitlePrefix(pfTpl, RnPlatName(pfTypeNum), pfTypeTag, pfColTags) & pfTitle
+            End If
             strSql = "INSERT INTO rundown_item (rundown_id, sortno, item_type, doc_id, title, reporter, source) VALUES ("
-            strSql = strSql & id & ", " & ns2 & ", 0, " & pDocId & ", '" & RnSqlStr(rsL("DocTitle") & "")
-            strSql = strSql & "', '" & RnSqlStr(rsL("rname") & "") & "', '" & pSrc & "')"
+            strSql = strSql & id & ", " & ns2 & ", 0, " & pDocId & ", '" & RnSqlStr(pfTitle)
+            strSql = strSql & "', '" & RnSqlStr(pfRep) & "', '" & pSrc & "')"
             RnWrite strSql
         End If
-        rsL.Close
-        Set rsL = Nothing
     End If
     RnRelease
     Response.Redirect "rundown_edit.asp?id=" & id

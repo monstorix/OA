@@ -32,7 +32,7 @@ act = Request.QueryString("act") & ""
 
 ' —— 模板保存（POST，弹窗表单提交）——
 If act = "save" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POST" Then
-    Dim sId, sName, sScope, sCols, sHead, sSign, sRem, sStyle, sPaper, sDef, sColList, c
+    Dim sId, sName, sScope, sCols, sHead, sSign, sRem, sStyle, sPaper, sDef, sPfx, sColList, c
     sId = RnValLng(Request.Form("id"))
     sName = Trim(Request.Form("name") & "")
     sScope = RnValLng(Request.Form("scope"))
@@ -46,6 +46,9 @@ If act = "save" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POS
     ' 默认栏目：新建串联单时预填（整单栏目，条目留空继承）
     sDef = Trim(Request.Form("defcol") & "")
     If Len(sDef) > 50 Then sDef = Left(sDef, 50)
+    ' 标题前缀令牌（拣稿入单时合成）：{platform} 平台 / {type} 类型标签 / {col} 专栏标签
+    sPfx = Trim(Request.Form("titleprefix") & "")
+    If Len(sPfx) > 60 Then sPfx = Left(sPfx, 60)
     sRem = Trim(Request.Form("remark") & "")
     ' 列组合：仅接受白名单键，按规范顺序输出
     sColList = ""
@@ -67,12 +70,13 @@ If act = "save" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POS
             strSql = strSql & "', signline='" & RnSqlStr(sSign) & "', signstyle=" & sStyle
             strSql = strSql & ", paper=" & sPaper
             strSql = strSql & ", defcol='" & RnSqlStr(sDef) & "'"
+            strSql = strSql & ", titleprefix='" & RnSqlStr(sPfx) & "'"
             strSql = strSql & ", remark='" & RnSqlStr(sRem) & "' WHERE id=" & sId
         Else
-            strSql = "INSERT INTO rundown_tpl (name, scope, cols, headtext, signline, signstyle, paper, defcol, remark) VALUES ('"
+            strSql = "INSERT INTO rundown_tpl (name, scope, cols, headtext, signline, signstyle, paper, defcol, titleprefix, remark) VALUES ('"
             strSql = strSql & RnSqlStr(sName) & "', " & sScope & ", '" & RnSqlStr(sColList) & "', '"
             strSql = strSql & RnSqlStr(sHead) & "', '" & RnSqlStr(sSign) & "', " & sStyle & ", " & sPaper & ", '"
-            strSql = strSql & RnSqlStr(sDef) & "', '" & RnSqlStr(sRem) & "')"
+            strSql = strSql & RnSqlStr(sDef) & "', '" & RnSqlStr(sPfx) & "', '" & RnSqlStr(sRem) & "')"
         End If
         RnColRegister sDef
         If RnWrite(strSql) Then
@@ -100,7 +104,7 @@ End If
 
 ' —— 审播单模板保存（POST）/ 删除（GET）——
 If act = "fsave" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POST" Then
-    Dim fId, fName, fHead, fRows, fRem, fPaper
+    Dim fId, fName, fHead, fRows, fRem, fPaper, fPfx
     fId = RnValLng(Request.Form("fid"))
     fName = Trim(Request.Form("fname") & "")
     fHead = Trim(Request.Form("fhead") & "")
@@ -111,6 +115,9 @@ If act = "fsave" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "PO
     ' 纸张方向：0 横向（左右两栏）/ 1 纵向（上下两篇），两种皆每页两篇
     fPaper = RnValLng(Request.Form("fpaper"))
     If fPaper <> 1 Then fPaper = 0
+    ' 标题前缀令牌（与串联单同款）：{platform} 平台 / {type} 类型标签 / {col} 专栏标签
+    fPfx = Trim(Request.Form("ftitleprefix") & "")
+    If Len(fPfx) > 60 Then fPfx = Left(fPfx, 60)
     If fHead = "" Then fHead = "审播单"
     msg = ""
     If fName = "" Or Trim(fRows) = "" Then
@@ -119,11 +126,12 @@ If act = "fsave" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "PO
         If fId > 0 Then
             strSql = "UPDATE docform_tpl SET name='" & RnSqlStr(fName) & "', headtext='" & RnSqlStr(fHead)
             strSql = strSql & "', rowdef='" & RnSqlStr(fRows) & "', paper=" & fPaper
+            strSql = strSql & ", titleprefix='" & RnSqlStr(fPfx) & "'"
             strSql = strSql & ", remark='" & RnSqlStr(fRem) & "' WHERE id=" & fId
         Else
-            strSql = "INSERT INTO docform_tpl (name, headtext, rowdef, paper, remark) VALUES ('"
+            strSql = "INSERT INTO docform_tpl (name, headtext, rowdef, paper, titleprefix, remark) VALUES ('"
             strSql = strSql & RnSqlStr(fName) & "', '" & RnSqlStr(fHead) & "', '" & RnSqlStr(fRows)
-            strSql = strSql & "', " & fPaper & ", '" & RnSqlStr(fRem) & "')"
+            strSql = strSql & "', " & fPaper & ", '" & RnSqlStr(fPfx) & "', '" & RnSqlStr(fRem) & "')"
         End If
         If RnWrite(strSql) Then
             msg = "saved"
@@ -169,7 +177,7 @@ If act = "colDel" Then
 End If
 
 ' —— 模板列表 ——
-Dim lIds(), lNames(), lScopes(), lColsL(), lHeads(), lSigns(), lRems(), lStyles(), lPapers(), lDefs(), lCnt
+Dim lIds(), lNames(), lScopes(), lColsL(), lHeads(), lSigns(), lRems(), lStyles(), lPapers(), lDefs(), lPfxs(), lCnt
 lCnt = 0
 ReDim lIds(49)
 ReDim lNames(49)
@@ -181,7 +189,8 @@ ReDim lRems(49)
 ReDim lStyles(49)
 ReDim lPapers(49)
 ReDim lDefs(49)
-Set rsL = RnQ("SELECT id, name, scope+0 AS scopeNum, cols, headtext, signline, remark, signstyle+0 AS styleNum, paper+0 AS paperNum, defcol FROM rundown_tpl ORDER BY id")
+ReDim lPfxs(49)
+Set rsL = RnQ("SELECT id, name, scope+0 AS scopeNum, cols, headtext, signline, remark, signstyle+0 AS styleNum, paper+0 AS paperNum, defcol, titleprefix FROM rundown_tpl ORDER BY id")
 Do While Not rsL.EOF
     If lCnt > 49 Then Exit Do
     lIds(lCnt) = CLng(rsL("id") & "")
@@ -194,6 +203,7 @@ Do While Not rsL.EOF
     lStyles(lCnt) = CLng(rsL("styleNum") & "")
     lPapers(lCnt) = CLng(rsL("paperNum") & "")
     lDefs(lCnt) = rsL("defcol") & ""
+    lPfxs(lCnt) = rsL("titleprefix") & ""
     lCnt = lCnt + 1
     rsL.MoveNext
 Loop
@@ -205,7 +215,7 @@ Dim adminCur
 adminCur = "tpl"
 
 ' —— 审播单模板列表 ——
-Dim fIds(), fNames(), fHeads(), fRows(), fRems(), fPapers(), fCnt
+Dim fIds(), fNames(), fHeads(), fRows(), fRems(), fPapers(), fPfxs(), fCnt
 fCnt = 0
 ReDim fIds(49)
 ReDim fNames(49)
@@ -213,7 +223,8 @@ ReDim fHeads(49)
 ReDim fRows(49)
 ReDim fRems(49)
 ReDim fPapers(49)
-Set rsL = RnQ("SELECT id, name, headtext, rowdef, paper+0 AS paperNum, remark FROM docform_tpl ORDER BY id")
+ReDim fPfxs(49)
+Set rsL = RnQ("SELECT id, name, headtext, rowdef, paper+0 AS paperNum, remark, titleprefix FROM docform_tpl ORDER BY id")
 Do While Not rsL.EOF
     If fCnt > 49 Then Exit Do
     fIds(fCnt) = CLng(rsL("id") & "")
@@ -222,6 +233,7 @@ Do While Not rsL.EOF
     fRows(fCnt) = rsL("rowdef") & ""
     fRems(fCnt) = rsL("remark") & ""
     fPapers(fCnt) = CLng(rsL("paperNum") & "")
+    fPfxs(fCnt) = rsL("titleprefix") & ""
     fCnt = fCnt + 1
     rsL.MoveNext
 Loop
@@ -339,7 +351,7 @@ For li2 = 0 To lCnt - 1
               <button type="button" class="button is-small is-link is-light tpl-edit-btn"
                 data-id="<%=lIds(li2)%>" data-name="<%=RnHTM(lNames(li2))%>" data-scope="<%=lScopes(li2)%>"
                 data-cols="<%=RnHTM(lColsL(li2))%>" data-head="<%=RnHTM(lHeads(li2))%>"
-                data-sign="<%=RnHTM(lSigns(li2))%>" data-style="<%=lStyles(li2)%>" data-paper="<%=lPapers(li2)%>" data-defcol="<%=RnHTM(lDefs(li2))%>" data-rem="<%=RnHTM(lRems(li2))%>">
+                data-sign="<%=RnHTM(lSigns(li2))%>" data-style="<%=lStyles(li2)%>" data-paper="<%=lPapers(li2)%>" data-defcol="<%=RnHTM(lDefs(li2))%>" data-prefix="<%=RnHTM(lPfxs(li2))%>" data-rem="<%=RnHTM(lRems(li2))%>">
                 <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
               </button>
               <a class="button is-small is-danger is-light" href="rundown_tpl.asp?act=del&amp;id=<%=lIds(li2)%>" data-confirm="确定删除该模板吗？" data-danger>删除</a>
@@ -392,7 +404,7 @@ For fi = 0 To fCnt - 1
             <td class="td-actions">
               <button type="button" class="button is-small is-link is-light ftpl-edit-btn"
                 data-fid="<%=fIds(fi)%>" data-fname="<%=RnHTM(fNames(fi))%>" data-fhead="<%=RnHTM(fHeads(fi))%>"
-                data-frows="<%=Replace(RnHTM(fRows(fi)), vbLf, "&#10;")%>" data-fpaper="<%=fPapers(fi)%>" data-frem="<%=RnHTM(fRems(fi))%>">
+                data-frows="<%=Replace(RnHTM(fRows(fi)), vbLf, "&#10;")%>" data-fpaper="<%=fPapers(fi)%>" data-fprefix="<%=RnHTM(fPfxs(fi))%>" data-frem="<%=RnHTM(fRems(fi))%>">
                 <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
               </button>
               <a class="button is-small is-danger is-light" href="rundown_tpl.asp?act=fdel&amp;id=<%=fIds(fi)%>" data-confirm="确定删除该审播单模板吗？" data-danger>删除</a>
@@ -508,6 +520,11 @@ Next
           <label class="label is-small mb-0">默认栏目（新建串联单时预填；条目留空即继承）</label>
           <div class="control"><input class="input is-small" type="text" name="defcol" id="tplFDef" list="tplColList" maxlength="50" placeholder="如：新闻／专题，留空则不预填"></div>
         </div>
+        <div class="field">
+          <label class="label is-small mb-0">标题前缀（拣稿入单时按令牌合成，留空=不带前缀）</label>
+          <div class="control"><input class="input is-small" type="text" name="titleprefix" id="tplFPfx" maxlength="60" placeholder="{platform}{type}{col}"></div>
+          <p class="help mb-0"><code>{platform}</code> 平台（标准/新媒）·<code>{type}</code> 类型标签（如 时政）·<code>{col}</code> 专栏标签（可多个，各自成括号）；缺项自动略去，例：<code>{type}{col}</code> → 【时政】【中国农民丰收节】标题</p>
+        </div>
         <datalist id="tplColList">
 <%
 Dim c4
@@ -556,6 +573,11 @@ Next
             <label class="radio is-size-7"><input type="radio" name="fpaper" value="0" id="fPaper0">A4 横向（左右两篇，沿中线竖切）</label>
             <label class="radio is-size-7"><input type="radio" name="fpaper" value="1" id="fPaper1">A4 纵向（上下两篇，沿中线横切）</label>
           </div>
+        </div>
+        <div class="field">
+          <label class="label is-small mb-0">标题前缀（拣稿生成时按令牌合成，留空=不带前缀）</label>
+          <div class="control"><input class="input is-small" type="text" name="ftitleprefix" id="ftplFPfx" maxlength="60" placeholder="{type}{col}"></div>
+          <p class="help mb-0"><code>{platform}</code> 平台（标准/新媒）·<code>{type}</code> 类型标签·<code>{col}</code> 专栏标签（可多个）；缺项自动略去，例：<code>{type}{col}</code> → 【时政】【中国农民丰收节】标题</p>
         </div>
         <div class="field">
           <label class="label is-small mb-0">行定义（每行一个表格行；多个「标签|取值键」用 ; 分隔）</label>
