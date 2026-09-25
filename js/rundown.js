@@ -4,13 +4,18 @@
 
   const MAX_BATCH = 30; // 与服务端 rundown_export.asp 上限一致
 
+  /* 【勿加整体 early-return】当日无串联单时页面走空态分支，导出工具条整体
+     不渲染 → rdCount/rdTplSel/rdExport 全为 null。若在此处 `return`，下方
+     弹窗接线（新建 / 按日期段批量导出）会一并被跳过，表现为按钮点击静默
+     无反应且控制台无报错（历史缺陷）。故改为各功能块各自守卫。 */
   const countTag = document.getElementById('rdCount');
   const tplSel = document.getElementById('rdTplSel');
   const exportBtn = document.getElementById('rdExport');
-  if (!countTag || !tplSel || !exportBtn) { return; }
 
   const sel = new Set();
-  const updateCount = () => { countTag.textContent = '已选 ' + sel.size + ' 份'; };
+  const updateCount = () => {
+    if (countTag) { countTag.textContent = '已选 ' + sel.size + ' 份'; }
+  };
 
   /* —— 新建串联单弹窗（Esc/遮罩/× 关闭）——
      栏目预填：随所选模板的默认栏目（data-defcol）带出，用户可改 */
@@ -147,7 +152,8 @@
   if (rxZip) { rxZip.addEventListener('click', () => rxRun(rxZip, false)); }
   if (rxMerge) { rxMerge.addEventListener('click', () => rxRun(rxMerge, true)); }
 
-  exportBtn.addEventListener('click', async () => {
+  /* 打包下载所选：仅列表非空（工具条渲染）时接线 */
+  const doBatchExport = async () => {
     if (!sel.size) {
       uiToast('请先勾选要下载的串联单', 'is-warning');
       return;
@@ -186,5 +192,6 @@
       exportBtn.disabled = false;
       exportBtn.classList.remove('is-loading');
     }
-  });
+  };
+  if (exportBtn && tplSel) { exportBtn.addEventListener('click', doBatchExport); }
 })();
