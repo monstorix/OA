@@ -69,6 +69,87 @@ Function DocIdLng(ByVal s)
     Set re = Nothing
 End Function
 
+' —— 标签三分类（tags.kind：1 平台 / 2 类型 / 3 专栏）——
+' 本页未包含 docplain.asp（向既有页面新增 include 有引擎缓存风险），故自带轻量探测，
+' 探测结果按 Session 缓存；列不存在时一切按旧行为（全部当专栏）写入，零风险降级。
+Function TagKindOK()
+    Dim rsTK, tkOk
+    If IsEmpty(Session("TagKindColOk")) Then
+        tkOk = False
+        On Error Resume Next
+        Set rsTK = Nothing
+        If g3Ready Then Set rsTK = g3.Query("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
+            " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='tags' AND COLUMN_NAME='kind'")
+        If IsEmpty(rsTK) Then Set rsTK = conn.Execute("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
+            " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='tags' AND COLUMN_NAME='kind'")
+        If Err.Number = 0 Then
+            If Not rsTK.EOF Then tkOk = (CLng(rsTK("cnt") & "") > 0)
+            rsTK.Close
+            Set rsTK = Nothing
+        End If
+        Err.Clear
+        On Error GoTo 0
+        Session("TagKindColOk") = tkOk
+    End If
+    TagKindOK = Session("TagKindColOk")
+End Function
+
+' 待挂标签按分类过滤：平台标签忽略（派生自 doc.type，不落 doc_tags）、
+' 类型标签单值（只保留提交顺序中的首个）、专栏标签多值全留；
+' kind 列未就绪或未知 id 时保持原样（旧行为）
+Function TagIdsFiltered(ByVal rawCsv)
+    Dim parts, k, s, idSql, rsK, idMap, outS, typeDone, kn
+    TagIdsFiltered = rawCsv
+    If Not TagKindOK() Then Exit Function
+    parts = Split(rawCsv & "", ",")
+    idSql = ""
+    For k = 0 To UBound(parts)
+        s = Trim(parts(k))
+        If s <> "" And IsNumeric(s) Then
+            If idSql <> "" Then idSql = idSql & ","
+            idSql = idSql & CLng(s)
+        End If
+    Next
+    If idSql = "" Then Exit Function
+    Set idMap = Server.CreateObject("Scripting.Dictionary")
+    On Error Resume Next
+    Set rsK = Nothing
+    If g3Ready Then Set rsK = g3.Query("SELECT id, kind+0 AS kN FROM tags WHERE id IN (" & idSql & ")")
+    If IsEmpty(rsK) Then Set rsK = conn.Execute("SELECT id, kind+0 AS kN FROM tags WHERE id IN (" & idSql & ")")
+    If Err.Number = 0 Then
+        Do While Not rsK.EOF
+            idMap(CLng(rsK("id") & "")) = CLng(rsK("kN") & "")
+            rsK.MoveNext
+        Loop
+        rsK.Close
+        Set rsK = Nothing
+    End If
+    Err.Clear
+    On Error GoTo 0
+    outS = ""
+    typeDone = False
+    For k = 0 To UBound(parts)
+        s = Trim(parts(k))
+        If s <> "" And IsNumeric(s) Then
+            kn = -1
+            If idMap.Exists(CLng(s)) Then kn = idMap(CLng(s))
+            If kn = 1 Then
+                ' 平台标签：不落绑定表
+            ElseIf kn = 2 Then
+                If Not typeDone Then
+                    typeDone = True
+                    If outS <> "" Then outS = outS & ","
+                    outS = outS & CLng(s)
+                End If
+            Else
+                If outS <> "" Then outS = outS & ","
+                outS = outS & CLng(s)
+            End If
+        End If
+    Next
+    TagIdsFiltered = outS
+End Function
+
 id = DocIdLng(Request.QueryString("id"))
 If id = -1 Then
     conn.Close
@@ -427,7 +508,8 @@ If errDesc = "" Then
             docIdForTags = nextId
         End If
         txW.Exec "DELETE FROM doc_tags WHERE doc_id=?", docIdForTags
-        tagVals = Split(Request.Form("tagid") & "", ",")
+        ' 分类过滤：平台忽略 / 类型单值 / 专栏多值（kind 列未就绪时原样返回）
+        tagVals = Split(TagIdsFiltered(Request.Form("tagid") & ""), ",")
         For k = 0 To UBound(tagVals)
             tagIdVal = Trim(tagVals(k))
             If tagIdVal <> "" And IsNumeric(tagIdVal) Then
@@ -576,7 +658,8 @@ If errDesc = "" Then
             docIdForTags = nextId
         End If
         conn.Execute "DELETE FROM doc_tags WHERE doc_id=" & SqlInt(docIdForTags)
-        tagVals = Split(Request.Form("tagid") & "", ",")
+        ' 分类过滤：平台忽略 / 类型单值 / 专栏多值（kind 列未就绪时原样返回）
+        tagVals = Split(TagIdsFiltered(Request.Form("tagid") & ""), ",")
         For k = 0 To UBound(tagVals)
             tagIdVal = Trim(tagVals(k))
             If tagIdVal <> "" And IsNumeric(tagIdVal) Then

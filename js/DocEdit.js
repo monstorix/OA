@@ -681,15 +681,30 @@ let tagExpanded = false;
 const tagById = (id) => TAG_DATA.find((t) => t.id === id) || null;
 const isSelected = (id) => tagSel.includes(id);
 
+// 标签三分类（服务端 tags.kind）：1 平台 / 2 类型 / 3 专栏。
+// 平台标签由「稿件属性 → 平台标签」单选承载，不出现在本面板；
+// 类型标签为稿件级类目（单选），专栏标签可多选。
+const KIND_TYPE = 2;
+const tagKind = (t) => (t && typeof t.kind === 'number' ? t.kind : 3);
+const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
+
 const renderTagSel = () => {
   const box = document.getElementById('tagSelBox');
   box.innerHTML = '';
-  for (const id of tagSel) {
+  // 类型标签（单选）排在最前，一眼可确认稿件类目
+  const ordered = [...tagSel].sort((a, b) => (isTypeTag(tagById(b)) ? 1 : 0) - (isTypeTag(tagById(a)) ? 1 : 0));
+  for (const id of ordered) {
     const t = tagById(id);
     if (!t) { continue; }
     const chip = document.createElement('span');
     chip.className = 'tag-chip';
     chip.style.background = t.color;
+    if (isTypeTag(t)) {
+      chip.style.borderLeft = '3px solid #1d5caf';
+      chip.title = '类型标签（稿件类目，单选）';
+    } else {
+      chip.title = '专栏标签';
+    }
     chip.textContent = t.name;
     const x = document.createElement('a');
     x.href = 'javascript:void(0)';
@@ -715,7 +730,12 @@ const removeTag = (id) => {
 };
 
 const addTag = (id) => {
-  tagSel.push(id);
+  const t = tagById(id);
+  // 类型标签单值：加入新的类型标签先移除旧的（与服务端单值约束一致）
+  if (isTypeTag(t)) {
+    tagSel = tagSel.filter((x) => !isTypeTag(tagById(x)));
+  }
+  if (!tagSel.includes(id)) { tagSel.push(id); }
   renderTagSel();
   renderTagList(document.getElementById('tagSearch').value);
 };
@@ -735,14 +755,26 @@ const renderTagList = (kwRaw) => {
     // 默认候选：最近加入的 5 个标签，避免标签膨胀后候选项过长
     items = [...unselected].sort((a, b) => b.id - a.id).slice(0, TAG_RECENT);
   }
-  for (const t of items) {
-    const chip = document.createElement('span');
-    chip.className = 'tag-opt';
-    chip.style.background = t.color;
-    chip.title = '点击加入';
-    chip.textContent = t.name;
-    chip.onclick = () => addTag(t.id);
-    list.appendChild(chip);
+  // 分组呈现：类型（单选）与专栏（多选）分开，避免误把专栏当类目
+  const groups = [
+    { label: '类型标签（单选，如 时政 / 民生）', list: items.filter(isTypeTag), type: true },
+    { label: '专栏标签（可多选，如 中国农民丰收节）', list: items.filter((t) => !isTypeTag(t)), type: false },
+  ];
+  for (const g of groups) {
+    if (!g.list.length) { continue; }
+    const hd = document.createElement('div');
+    hd.textContent = g.label;
+    hd.style.cssText = 'font-size:.6875rem;color:#7a7a7a;margin:.25rem 0 .15rem;';
+    list.appendChild(hd);
+    for (const t of g.list) {
+      const chip = document.createElement('span');
+      chip.className = 'tag-opt';
+      chip.style.background = t.color;
+      chip.title = g.type ? '点击设为类型标签（将替换当前类型标签）' : '点击加入专栏标签';
+      chip.textContent = t.name;
+      chip.onclick = () => addTag(t.id);
+      list.appendChild(chip);
+    }
   }
   // 展开按钮：仅在无搜索关键字且未选标签数超过默认展示数时出现
   const toggle = document.getElementById('tagToggle');

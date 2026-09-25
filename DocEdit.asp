@@ -188,6 +188,7 @@ If id <> 0 Then
     Set rs = Nothing
 
     ' 读取当前稿件已挂标签ID集合（doc_tags 关联表）
+    ' 标签分类列（tags.kind）自愈：失败不缓存，下一请求重试
     Set rs = Q("SELECT tags_id FROM doc_tags WHERE doc_id=" & id)
     Do While Not rs.EOF
         docTagMap(CLng(rs("tags_id"))) = True
@@ -494,10 +495,11 @@ Set rsRepAll = Nothing
           <div class="box mb-3 doc-attr-panel">
             <h2 class="title is-6 mb-2">稿件属性</h2>
             <div class="ufield">
-              <div class="ufield-label"><label class="label is-small mb-0">稿件类型</label></div>
+              <div class="ufield-label"><label class="label is-small mb-0">平台标签</label></div>
               <div class="ufield-body">
                 <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>标准</label>
                 <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
+                <p class="help mt-0 mb-0">决定计分口径与单据平台标识。</p>
               </div>
             </div>
             <div class="ufield">
@@ -539,12 +541,25 @@ Set rsRepAll = Nothing
 ' （隐藏域 tagid 由脚本维护，保存时随表单提交，后端同步逻辑不变）
 tagJs = ""
 tagSelJs = ""
-Set rsAllTags = Q("SELECT id, name, color FROM tags ORDER BY id ASC")
+' kind：1 平台 / 2 类型 / 3 专栏——前端据此把「类型」渲染为单选、其余多选；
+' 分类列未就绪时全部按专栏（3）输出（行为与旧版一致）
+Dim tagKindOn, tagKindNum
+tagKindOn = TagKindReady()
+If tagKindOn Then
+    Set rsAllTags = Q("SELECT id, name, color, kind+0 AS kindNum FROM tags ORDER BY id ASC")
+Else
+    Set rsAllTags = Q("SELECT id, name, color FROM tags ORDER BY id ASC")
+End If
 Do While Not rsAllTags.EOF
     hasTags = True
+    If tagKindOn Then
+        tagKindNum = DpValLng(rsAllTags("kindNum") & "")
+    Else
+        tagKindNum = 3
+    End If
     If tagJs <> "" Then tagJs = tagJs & ","
     ' 严格 JSON 格式（键带引号），供前端 JSON.parse 解析
-    tagJs = tagJs & "{""id"":" & CLng(rsAllTags("id")) & ",""name"":" & JsStr(rsAllTags("name") & "") & ",""color"":" & JsStr(TagColor(rsAllTags("color"))) & "}"
+    tagJs = tagJs & "{""id"":" & CLng(rsAllTags("id")) & ",""name"":" & JsStr(rsAllTags("name") & "") & ",""color"":" & JsStr(TagColor(rsAllTags("color"))) & ",""kind"":" & tagKindNum & "}"
     If docTagMap.Exists(CLng(rsAllTags("id"))) Then
         If tagSelJs <> "" Then tagSelJs = tagSelJs & ","
         tagSelJs = tagSelJs & CStr(CLng(rsAllTags("id")))
@@ -631,7 +646,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20260929"></script>
+<script src="js/DocEdit.js?v=20260930"></script>
 </body>
 </html>
  

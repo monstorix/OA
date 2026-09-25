@@ -22,9 +22,11 @@ adminCur = "tags"
 
 Dim msg, strSql, rs, rsCount
 Dim pageNo, i, totalRecords, totalPages
-Dim kw, strWhere, strKwUrl, pagerBase
+Dim kw, strWhere, strWhereCnt, strKwUrl, pagerBase
 Dim act, actId, actName, actColor, palette, paletteName, i2
 Dim cnt
+Dim tagKindOk, actKind, okMsg, pltArr
+okMsg = ""
 Const PAGE_SIZE = 20
 msg = ""
 
@@ -103,6 +105,95 @@ Function TagNameExists(ByVal sName, ByVal excludeId)
     c.Close
     Set c = Nothing
 End Function
+
+' 分类名（kind：1 平台 / 2 类型 / 3 专栏；非法值按专栏呈现）
+Function KindName(ByVal k)
+    Select Case ValLng(k)
+        Case 1
+            KindName = "平台"
+        Case 2
+            KindName = "类型"
+        Case Else
+            KindName = "专栏"
+    End Select
+End Function
+
+' tags.kind 列探测（本页未包含 docplain.asp，自带轻量探测；实时查询、不缓存结论）
+Function TagKindCol()
+    Dim rsKC
+    TagKindCol = False
+    On Error Resume Next
+    Set rsKC = Nothing
+    Set rsKC = Q("SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS" & _
+                 " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='tags' AND COLUMN_NAME='kind'")
+    If Not IsEmpty(rsKC) Then
+        If Not rsKC.EOF Then TagKindCol = (ValLng(rsKC("cnt") & "") > 0)
+        rsKC.Close
+        Set rsKC = Nothing
+    End If
+    Err.Clear
+    On Error GoTo 0
+End Function
+
+' tags.kind 自适应补建（缺失才 ALTER；失败不缓存 → 下一请求重试；未就绪按「全部当专栏」降级）
+Sub EnsureTagKindCol()
+    Session("TagKindReady") = False
+    On Error Resume Next
+    Err.Clear
+    If Not TagKindCol() Then
+        If g3Ready Then
+            g3.Exec "ALTER TABLE tags ADD COLUMN kind tinyint NOT NULL DEFAULT 3"
+        Else
+            conn.Execute "ALTER TABLE tags ADD COLUMN kind tinyint NOT NULL DEFAULT 3"
+        End If
+        If Err.Number <> 0 Then Err.Clear
+    End If
+    Err.Clear
+    On Error GoTo 0
+    If TagKindCol() Then Session("TagKindReady") = True
+End Sub
+
+' 平台标签（派生自 doc.type）显示名/配色：存 site_settings，默认标准/新媒。
+' 返回 Array(name0, color0, name1, color1)
+Function PlatCfg()
+    Dim n0, c0, n1, c1, rsP, v
+    n0 = "标准"
+    c0 = "#D6EAF8"
+    n1 = "新媒"
+    c1 = "#FDEBD0"
+    If Session("NmSettingsReady") Then
+        Set rsP = Q("SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN" & _
+                    " ('tag_platform_0_name','tag_platform_0_color','tag_platform_1_name','tag_platform_1_color')")
+        Do While Not rsP.EOF
+            v = rsP("setting_value") & ""
+            Select Case rsP("setting_key") & ""
+                Case "tag_platform_0_name"
+                    If Trim(v) <> "" Then n0 = Left(Trim(v), 20)
+                Case "tag_platform_0_color"
+                    c0 = TagColor(v)
+                Case "tag_platform_1_name"
+                    If Trim(v) <> "" Then n1 = Left(Trim(v), 20)
+                Case "tag_platform_1_color"
+                    c1 = TagColor(v)
+            End Select
+            rsP.MoveNext
+        Loop
+        rsP.Close
+        Set rsP = Nothing
+    End If
+    PlatCfg = Array(n0, c0, n1, c1)
+End Function
+
+' KV 设置写入（g3 参数化 UPSERT；失败回退 ADODB 拼接）
+Sub SaveSetting(ByVal k, ByVal v)
+    If g3Ready Then
+        g3.Exec "INSERT INTO site_settings (setting_key, setting_value) VALUES (?, ?)" & _
+                " ON DUPLICATE KEY UPDATE setting_value=?", k, v, v
+    Else
+        conn.Execute "INSERT INTO site_settings (setting_key, setting_value) VALUES (" & _
+                     SqlStr(k) & ", " & SqlStr(v) & ") ON DUPLICATE KEY UPDATE setting_value=" & SqlStr(v)
+    End If
+End Sub
 
 ' ===== 旧专栏标签化辅助（自 fix_doctype.asp 并入，逻辑与口径保持一致） =====
 
@@ -196,10 +287,17 @@ Else
     actId = CLng(actId)
 End If
 
+' 分类列（tags.kind）自愈：失败不缓存 → 下一请求重试；未就绪时全按「专栏」降级
+If IsEmpty(Session("TagKindReady")) Then EnsureTagKindCol
+tagKindOk = (Session("TagKindReady") = True)
+
 Select Case act
     Case "add"
         actName = Trim(Request.Form("name") & "")
         actColor = TagColor(Request.Form("color"))
+        ' 分类：仅类型/专栏可手工创建（平台标签派生自稿件类型，不由标签行承载）
+        actKind = ValLng(Request.Form("kind"))
+        If actKind <> 2 Then actKind = 3
         If actName = "" Then
             msg = "标签名称不能为空"
         ElseIf Len(actName) > 50 Then
@@ -216,12 +314,20 @@ Select Case act
             tagAddOk = False
             If g3Ready Then
                 nextTagId = NextFreeIdG3(g3, "tags", "doc_tags", "tags_id")
-                g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", nextTagId, actName, actColor
+                If tagKindOk Then
+                    g3.Exec "INSERT INTO tags (id, name, color, kind) VALUES (?, ?, ?, ?)", nextTagId, actName, actColor, actKind
+                Else
+                    g3.Exec "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)", nextTagId, actName, actColor
+                End If
                 If Err.Number <> 0 Then Err.Clear
                 If g3.GetError() = "" Then tagAddOk = True
             Else
                 nextTagId = NextFreeId(conn, "tags", "doc_tags", "tags_id")
-                conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & nextTagId & ", " & SqlStr(actName) & ", " & SqlStr(actColor) & ")"
+                If tagKindOk Then
+                    conn.Execute "INSERT INTO tags (id, name, color, kind) VALUES (" & nextTagId & ", " & SqlStr(actName) & ", " & SqlStr(actColor) & ", " & actKind & ")"
+                Else
+                    conn.Execute "INSERT INTO tags (id, name, color) VALUES (" & nextTagId & ", " & SqlStr(actName) & ", " & SqlStr(actColor) & ")"
+                End If
                 If Err.Number = 0 Then tagAddOk = True
             End If
             If Not tagAddOk Then
@@ -246,6 +352,8 @@ Select Case act
     Case "save"
         actName = Trim(Request.Form("name") & "")
         actColor = TagColor(Request.Form("color"))
+        actKind = ValLng(Request.Form("kind"))
+        If actKind <> 2 Then actKind = 3
         If actId = 0 Then
             msg = "未指定标签"
         ElseIf actName = "" Then
@@ -262,12 +370,20 @@ Select Case act
             Dim saveOkT
             saveOkT = False
             If g3Ready Then
-                g3.Exec "UPDATE tags SET name=?, color=? WHERE id=?", actName, actColor, actId
+                If tagKindOk Then
+                    g3.Exec "UPDATE tags SET name=?, color=?, kind=? WHERE id=?", actName, actColor, actKind, actId
+                Else
+                    g3.Exec "UPDATE tags SET name=?, color=? WHERE id=?", actName, actColor, actId
+                End If
                 If Err.Number <> 0 Then Err.Clear
                 If g3.GetError() = "" Then saveOkT = True
             End If
             If Not saveOkT Then
-                conn.Execute "UPDATE tags SET name=" & SqlStr(actName) & ", color=" & SqlStr(actColor) & " WHERE id=" & actId
+                If tagKindOk Then
+                    conn.Execute "UPDATE tags SET name=" & SqlStr(actName) & ", color=" & SqlStr(actColor) & ", kind=" & actKind & " WHERE id=" & actId
+                Else
+                    conn.Execute "UPDATE tags SET name=" & SqlStr(actName) & ", color=" & SqlStr(actColor) & " WHERE id=" & actId
+                End If
             End If
             If Err.Number <> 0 Then
                 msg = "保存失败：标签名称可能已被占用"
@@ -306,6 +422,65 @@ Select Case act
             conn.Close
             Set conn = Nothing
             Response.Redirect "tags.asp?kw=" & Server.URLEncode(kw)
+            Response.End
+        End If
+    Case "kindfix"
+        ' 体检①：无效分类归一为「专栏」（含历史 kind=1 行——平台标签不由标签行承载）
+        If tagKindOk Then
+            If g3Ready Then
+                g3.Exec "UPDATE tags SET kind=3 WHERE kind NOT IN (2,3)"
+            Else
+                conn.Execute "UPDATE tags SET kind=3 WHERE kind NOT IN (2,3)"
+            End If
+            If g3Ready Then
+                g3.Close
+                Set g3 = Nothing
+            End If
+            conn.Close
+            Set conn = Nothing
+        End If
+        Response.Redirect "tags.asp?fixed=kind"
+        Response.End
+    Case "typefix"
+        ' 体检②：一稿多类型标签 → 每稿仅保留 tags_id 最小的一条（类型标签应为单值）
+        If tagKindOk Then
+            strSql = "DELETE dt FROM doc_tags dt" & _
+                     " INNER JOIN tags t ON t.id = dt.tags_id AND t.kind = 2" & _
+                     " INNER JOIN (SELECT dt2.doc_id AS did, MIN(dt2.tags_id) AS keepId" & _
+                     " FROM doc_tags dt2 INNER JOIN tags t2 ON t2.id = dt2.tags_id AND t2.kind = 2" & _
+                     " GROUP BY dt2.doc_id HAVING COUNT(*) > 1) x ON x.did = dt.doc_id" & _
+                     " WHERE dt.tags_id <> x.keepId"
+            If g3Ready Then
+                g3.Exec strSql
+            Else
+                conn.Execute strSql
+            End If
+            If g3Ready Then
+                g3.Close
+                Set g3 = Nothing
+            End If
+            conn.Close
+            Set conn = Nothing
+        End If
+        Response.Redirect "tags.asp?fixed=type"
+        Response.End
+    Case "platsave"
+        ' 平台标签显示名/配色（存 site_settings；平台归属仍由 doc.type 唯一决定）
+        Dim pN0, pN1, pC0, pC1
+        pN0 = Left(Trim(Request.Form("pname0") & ""), 20)
+        pN1 = Left(Trim(Request.Form("pname1") & ""), 20)
+        If pN0 = "" Then pN0 = "标准"
+        If pN1 = "" Then pN1 = "新媒"
+        pC0 = TagColor(Request.Form("pcolor0"))
+        pC1 = TagColor(Request.Form("pcolor1"))
+        If Not Session("NmSettingsReady") Then
+            msg = "site_settings 表不可用，无法保存平台标签设置"
+        Else
+            SaveSetting "tag_platform_0_name", pN0
+            SaveSetting "tag_platform_0_color", pC0
+            SaveSetting "tag_platform_1_name", pN1
+            SaveSetting "tag_platform_1_color", pC1
+            Response.Redirect "tags.asp?fixed=plat"
             Response.End
         End If
 End Select
@@ -566,11 +741,60 @@ nmUnmarked = ValLng(rsNm("unmarked") & "")
 rsNm.Close
 Set rsNm = Nothing
 
+' —— 三分类准备：平台标签配置与计数、分类筛选、体检统计、回执文案 ——
+pltArr = PlatCfg()
+Dim pltCnt0, pltCnt1, rsPl, kdFilter, kindBadCnt, kindMultiCnt, kindNum
+Set rsPl = Q("SELECT COALESCE(SUM(type=0),0) AS c0, COALESCE(SUM(type=1),0) AS c1 FROM doc")
+pltCnt0 = ValLng(rsPl("c0") & "")
+pltCnt1 = ValLng(rsPl("c1") & "")
+rsPl.Close
+Set rsPl = Nothing
+
+kdFilter = ValLng(Request.QueryString("kd"))
+If kdFilter <> 2 And kdFilter <> 3 Then kdFilter = 0
+
+kindBadCnt = 0
+kindMultiCnt = 0
+If tagKindOk Then
+    Set rsPl = Q("SELECT COUNT(*) AS cnt FROM tags WHERE kind NOT IN (2,3)")
+    kindBadCnt = ValLng(rsPl("cnt") & "")
+    rsPl.Close
+    Set rsPl = Nothing
+    Set rsPl = Q("SELECT COUNT(*) AS cnt FROM (SELECT dt.doc_id FROM doc_tags dt" & _
+                 " INNER JOIN tags t ON t.id=dt.tags_id AND t.kind=2 GROUP BY dt.doc_id HAVING COUNT(*)>1) x")
+    kindMultiCnt = ValLng(rsPl("cnt") & "")
+    rsPl.Close
+    Set rsPl = Nothing
+End If
+
+okMsg = ""
+Select Case Request.QueryString("fixed") & ""
+    Case "kind" : okMsg = "无效分类已归一为「专栏」。"
+    Case "type" : okMsg = "一稿多类型标签已清理（每稿保留最早的一条）。"
+    Case "plat" : okMsg = "平台标签的显示名与配色已保存。"
+End Select
+
 ' —— 检索与分页 ——
 strWhere = ""
-If kw <> "" Then strWhere = " WHERE t.name LIKE '%" & SqlLike(kw) & "%'"
+strWhereCnt = ""
+If kw <> "" Then
+    strWhere = " WHERE t.name LIKE '%" & SqlLike(kw) & "%'"
+    strWhereCnt = " WHERE name LIKE '%" & SqlLike(kw) & "%'"
+End If
+If kdFilter > 0 And tagKindOk Then
+    If strWhere = "" Then
+        strWhere = " WHERE t.kind=" & kdFilter
+    Else
+        strWhere = strWhere & " AND t.kind=" & kdFilter
+    End If
+    If strWhereCnt = "" Then
+        strWhereCnt = " WHERE kind=" & kdFilter
+    Else
+        strWhereCnt = strWhereCnt & " AND kind=" & kdFilter
+    End If
+End If
 strKwUrl = Server.URLEncode(kw)
-pagerBase = "tags.asp?kw=" & strKwUrl & "&page="
+pagerBase = "tags.asp?kw=" & strKwUrl & "&kd=" & kdFilter & "&page="
 
 pageNo = Request.QueryString("page")
 If pageNo = "" Or Not IsNumeric(pageNo) Then
@@ -580,8 +804,8 @@ Else
 End If
 If pageNo < 1 Then pageNo = 1
 
-' 总数：仅需按名称过滤（LEFT JOIN 计数会因一稿多标签放大行数）
-Set rsCount = Q("SELECT COUNT(*) AS cnt FROM tags" & Replace(strWhere, "t.name", "name"))
+' 总数：仅需按名称/分类过滤（LEFT JOIN 计数会因一稿多标签放大行数）
+Set rsCount = Q("SELECT COUNT(*) AS cnt FROM tags" & strWhereCnt)
 totalRecords = CLng(rsCount("cnt"))
 rsCount.Close
 Set rsCount = Nothing
@@ -634,12 +858,46 @@ If pageNo > totalPages Then pageNo = totalPages
     </div>
     <%End If%>
 
+    <%If okMsg <> "" Then%>
+    <div class="notification is-success is-light py-2"><%=Server.HTMLEncode(okMsg)%></div>
+    <%End If%>
+
+    <%If Not tagKindOk Then%>
+    <div class="notification is-warning is-light py-2">
+      标签分类列（tags.kind）尚未就绪：本页已尝试自动补建，失败时不缓存、刷新本页将重试；当前所有标签按「专栏」处理，不影响既有功能。
+    </div>
+    <%End If%>
+
+    <% ' —— 标签分类体检（结构性检查；语义说明并入「平台标签与类型标记」块）—— %>
+    <div class="box py-3">
+      <div class="level mb-1">
+        <div class="level-left"><div class="level-item"><h2 class="title is-6 mb-0">标签体检</h2></div></div>
+        <div class="level-right"><div class="level-item">
+          <span class="is-size-7 has-text-grey">分类列 <%If tagKindOk Then%>已就绪<%Else%>未就绪（刷新重试）<%End If%>
+          　无效分类 <strong<%If kindBadCnt > 0 Then%> class="has-text-danger"<%End If%>><%=kindBadCnt%></strong>
+          　一稿多类型 <strong<%If kindMultiCnt > 0 Then%> class="has-text-danger"<%End If%>><%=kindMultiCnt%></strong></span>
+        </div></div>
+      </div>
+      <div class="buttons mb-0">
+        <a class="button is-small is-light<%If kindBadCnt = 0 Then%> is-static<%End If%>" href="tags.asp?act=kindfix" data-confirm="将无效分类的标签统一归为「专栏」？"><span class="icon is-small"><i data-lucide="wrench"></i></span><span>归一无效分类</span></a>
+        <a class="button is-small is-light<%If kindMultiCnt = 0 Then%> is-static<%End If%>" href="tags.asp?act=typefix" data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？"><span class="icon is-small"><i data-lucide="eraser"></i></span><span>清理重复类型标签</span></a>
+        <span class="help mb-0 ml-2">类型标签（如 时政）每稿 1 个；专栏标签（如 中国农民丰收节）可多个；平台（标准/新媒）由稿件类型决定，不在此挂接。</span>
+      </div>
+    </div>
+
     <% ' 新媒稿件非侵入式提醒（非模态，不阻断页面操作）：未标记数超阈值即展示 %>
     <%If nmUnmarked > nmThreshold Then%>
     <div class="notification is-warning is-light py-2">
       <strong>新媒稿件提醒：</strong>当前有 <strong><%=nmUnmarked%></strong> 篇稿件标题含【新媒用稿】但仍标记为「标准」，已超过提醒阈值（<%=nmThreshold%> 篇）。未标记的新媒稿件会混入标准稿计分口径，建议在下方「新媒用稿标记」中一键回填。
     </div>
     <%End If%>
+
+    <% ' 分类筛选（全部 / 类型 / 专栏）——平台标签不在本列表，见上方三类总览 %>
+    <div class="buttons mb-2">
+      <a class="button is-small<%If kdFilter = 0 Then%> is-link<%End If%>" href="tags.asp?kw=<%=strKwUrl%>">全部</a>
+      <a class="button is-small<%If kdFilter = 2 Then%> is-link<%End If%>" href="tags.asp?kw=<%=strKwUrl%>&amp;kd=2">类型标签</a>
+      <a class="button is-small<%If kdFilter = 3 Then%> is-link<%End If%>" href="tags.asp?kw=<%=strKwUrl%>&amp;kd=3">专栏标签</a>
+    </div>
 
     <%If totalRecords > 0 Then%>
     <div class="table-container">
@@ -649,6 +907,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <th>ID</th>
       <th>预览</th>
       <th>标签名称</th>
+      <th>分类</th>
       <th>背景色</th>
       <th>使用稿件数</th>
       <th>操作</th>
@@ -657,21 +916,38 @@ If pageNo > totalPages Then pageNo = totalPages
     <tbody>
     <%
     ' LEFT JOIN 统计使用数；GROUP BY 保证一标签一行
-    strSql = "SELECT t.id, t.name, t.color, COUNT(d.id) AS cnt" & _
-             " FROM tags t LEFT JOIN doc_tags dt ON dt.tags_id = t.id" & _
-             " LEFT JOIN doc d ON d.id = dt.doc_id" & _
-             strWhere & _
-             " GROUP BY t.id, t.name, t.color ORDER BY t.id ASC LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
+    If tagKindOk Then
+        strSql = "SELECT t.id, t.name, t.color, t.kind+0 AS kindNum, COUNT(d.id) AS cnt"
+    Else
+        strSql = "SELECT t.id, t.name, t.color, COUNT(d.id) AS cnt"
+    End If
+    strSql = strSql & " FROM tags t LEFT JOIN doc_tags dt ON dt.tags_id = t.id" & _
+             " LEFT JOIN doc d ON d.id = dt.doc_id" & strWhere
+    If tagKindOk Then
+        strSql = strSql & " GROUP BY t.id, t.name, t.color, t.kind ORDER BY t.kind ASC, t.id ASC"
+    Else
+        strSql = strSql & " GROUP BY t.id, t.name, t.color ORDER BY t.id ASC"
+    End If
+    strSql = strSql & " LIMIT " & ((pageNo - 1) * PAGE_SIZE) & ", " & PAGE_SIZE
     Set rs = Q(strSql)
     i = 0
     Do While i < PAGE_SIZE And Not rs.EOF
         cnt = CLng(rs("cnt") & "")   ' 先字符串化再转数字（原误写为 & "0"，导致统计值放大十倍）
+        If tagKindOk Then
+            kindNum = ValLng(rs("kindNum") & "")
+        Else
+            kindNum = 3
+        End If
     %>
     <form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onsubmit="showPageLoading('正在保存…');"></form>
     <tr>
       <td><%=rs("id")%></td>
       <td><%Response.Write "<span class=""tag"" style=""background:" & TagColor(rs("color")) & """>" & Server.HTMLEncode(rs("name") & "") & "</span>"%></td>
       <td><input form="fsave<%=rs("id")%>" class="input" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>" style="width:12rem;"></td>
+      <td><div class="select"><select form="fsave<%=rs("id")%>" name="kind"<%If Not tagKindOk Then%> disabled title="分类列尚未就绪（刷新后重试）"<%End If%>>
+        <option value="2"<%If kindNum = 2 Then%> selected<%End If%>>类型（稿件类目，单值）</option>
+        <option value="3"<%If kindNum <> 2 Then%> selected<%End If%>>专栏（可多值）</option>
+      </select></div></td>
       <td><div class="select"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
     <%
             For i2 = 0 To UBound(palette)
@@ -776,6 +1052,10 @@ If pageNo > totalPages Then pageNo = totalPages
           <div class="control"><label class="label mb-0" for="name">新增标签</label></div>
           <div class="control"><input class="input" type="text" id="name" name="name" maxlength="50" placeholder="标签名称 / 旧专栏名称" style="width:15rem;" value="<%=Server.HTMLEncode(colKw)%>"></div>
           <div class="control"><span class="tag prev-add" id="prevAdd">预览</span></div>
+          <div class="control"><div class="select"><select name="kind" aria-label="标签分类">
+            <option value="3" selected>专栏（可多值）</option>
+            <option value="2">类型（稿件类目，单值）</option>
+          </select></div></div>
           <div class="control"><div class="select"><select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
     <%
     For i2 = 0 To UBound(palette)
@@ -788,7 +1068,7 @@ If pageNo > totalPages Then pageNo = totalPages
           <div class="control"><button class="button is-link" type="submit" formaction="tags.asp?act=add"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
           <div class="control"><button class="button" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>搜索旧稿挂接</span></button></div>
         </div>
-        <p class="help mb-0 mt-2">「增加」直接创建标签；「搜索旧稿挂接」按名称在旧稿标题与正文全文中检索（双侧空白不敏感，正文剥离 HTML 标签），预览匹配样例后确认创建（或复用同名）标签并批量挂接——可借此快速建立专栏标签。删除标签会同时解除所有稿件与它的关联。</p>
+        <p class="help mb-0 mt-2">「增加」按所选分类直接创建标签；「搜索旧稿挂接」按名称在旧稿标题与正文全文中检索（双侧空白不敏感，正文剥离 HTML 标签），预览匹配样例后确认创建（或复用同名）标签并批量挂接——挂接的标签一律为<b>专栏</b>。删除标签会同时解除所有稿件与它的关联。</p>
       </form>
 
       <%If colShow And colKw <> "" Then%>
@@ -833,7 +1113,7 @@ If pageNo > totalPages Then pageNo = totalPages
     </div>
 
     <div class="box">
-      <h2 class="title is-6 mb-2">新媒用稿标记</h2>
+      <h2 class="title is-6 mb-2">平台标签与类型标记</h2>
       <%If nmDone Then%>
       <div class="notification is-success is-light py-2">回填已执行：标题含【新媒用稿】→ 新媒，否则 → 标准（幂等，可重复执行）。下方统计即最新状态。</div>
       <%End If%>
@@ -844,7 +1124,29 @@ If pageNo > totalPages Then pageNo = totalPages
       <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(nmMsg)%></div>
       <%End If%>
       <%End If%>
-      <p class="help mb-2">按稿件标题中的【新媒用稿】标记一键回填类型（含标记 → 新媒，无标记 → 标准），编辑与管理员均可执行，与迁移体检的口径一致。注意：无标记的手工指定类型会被覆盖为标准，执行前请确认。未标记数超过提醒阈值时，本页顶部会持续提示。</p>
+      <p class="help mb-2">平台标签（标准 / 新媒）由稿件类型决定，此处只调显示名与配色；阈值与回填按标题【新媒用稿】标记批量纠正类型（含标记 → 新媒，无标记 → 标准，幂等，与迁移体检同口径；无标记的手工指定类型会被覆盖为标准）。</p>
+      <% ' 平台标签设置（显示名/配色）与新媒标记整合一处，避免独立区块占版面 %>
+      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-2">
+        <div class="control"><label class="label is-small mb-0">平台标签</label></div>
+        <div class="control"><span class="tag" style="background:<%=pltArr(1)%>"><%=Server.HTMLEncode(pltArr(0) & "")%></span></div>
+        <div class="control"><input form="fplat" class="input is-small" type="text" name="pname0" maxlength="20" value="<%=Server.HTMLEncode(pltArr(0) & "")%>" style="width:7rem;" aria-label="标准平台显示名"></div>
+        <div class="control"><div class="select is-small"><select form="fplat" name="pcolor0" aria-label="标准平台配色">
+<%For i2 = 0 To UBound(palette)%>
+          <option value="<%=palette(i2)%>" style="background:<%=palette(i2)%>"<%If UCase(TagColor(pltArr(1))) = UCase(palette(i2)) Then%> selected<%End If%>><%=Server.HTMLEncode(paletteName(i2))%></option>
+<%Next%>
+        </select></div></div>
+        <div class="control"><span class="is-size-7 has-text-grey"><%=pltCnt0%> 篇</span></div>
+        <div class="control" style="margin-left:1rem;"><span class="tag" style="background:<%=pltArr(3)%>"><%=Server.HTMLEncode(pltArr(2) & "")%></span></div>
+        <div class="control"><input form="fplat" class="input is-small" type="text" name="pname1" maxlength="20" value="<%=Server.HTMLEncode(pltArr(2) & "")%>" style="width:7rem;" aria-label="新媒平台显示名"></div>
+        <div class="control"><div class="select is-small"><select form="fplat" name="pcolor1" aria-label="新媒平台配色">
+<%For i2 = 0 To UBound(palette)%>
+          <option value="<%=palette(i2)%>" style="background:<%=palette(i2)%>"<%If UCase(TagColor(pltArr(3))) = UCase(palette(i2)) Then%> selected<%End If%>><%=Server.HTMLEncode(paletteName(i2))%></option>
+<%Next%>
+        </select></div></div>
+        <div class="control"><span class="is-size-7 has-text-grey"><%=pltCnt1%> 篇</span></div>
+        <div class="control"><button class="button is-small is-link" type="submit" form="fplat"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存平台设置</span></button></div>
+      </div>
+      <form id="fplat" method="post" action="tags.asp?act=platsave"></form>
       <div class="level mb-2">
         <div class="level-left"><div class="level-item"><span class="is-size-7">稿件总数 <strong><%=nmTotal%></strong>　　标题含【新媒用稿】且未标记 <strong<%If nmUnmarked > nmThreshold Then%> class="has-text-danger"<%End If%>><%=nmUnmarked%></strong>　　当前新媒 <strong><%=nmType1%></strong></span></div></div>
       </div>
