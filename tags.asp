@@ -1,6 +1,7 @@
 <% @language="vbscript" %>
 <!--#include file="conn.asp" -->
 <!--#include file="./g3conn.asp"-->
+<!--#include file="platcfg.asp"-->
 <!--#include file="idalloc.asp" -->
 <%
 ' 标签管理（编辑/管理员）：全站标签的增加、删除、重命名与样式（背景色）编辑
@@ -153,36 +154,8 @@ Sub EnsureTagKindCol()
     If TagKindCol() Then Session("TagKindReady") = True
 End Sub
 
-' 平台标签（派生自 doc.type）显示名/配色：存 site_settings，默认标准/新媒。
-' 返回 Array(name0, color0, name1, color1)
-Function PlatCfg()
-    Dim n0, c0, n1, c1, rsP, v
-    n0 = "标准"
-    c0 = "#D6EAF8"
-    n1 = "新媒"
-    c1 = "#FDEBD0"
-    If Session("NmSettingsReady") Then
-        Set rsP = Q("SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN" & _
-                    " ('tag_platform_0_name','tag_platform_0_color','tag_platform_1_name','tag_platform_1_color')")
-        Do While Not rsP.EOF
-            v = rsP("setting_value") & ""
-            Select Case rsP("setting_key") & ""
-                Case "tag_platform_0_name"
-                    If Trim(v) <> "" Then n0 = Left(Trim(v), 20)
-                Case "tag_platform_0_color"
-                    c0 = TagColor(v)
-                Case "tag_platform_1_name"
-                    If Trim(v) <> "" Then n1 = Left(Trim(v), 20)
-                Case "tag_platform_1_color"
-                    c1 = TagColor(v)
-            End Select
-            rsP.MoveNext
-        Loop
-        rsP.Close
-        Set rsP = Nothing
-    End If
-    PlatCfg = Array(n0, c0, n1, c1)
-End Function
+' 平台标签（派生自 doc.type）显示名/配色读取：统一实现见 platcfg.asp 的 PlatCfg()
+' （稿件库/搜索/本页共用一个口径，避免列表端再硬编码 标准/新媒 与固定配色）
 
 ' KV 设置写入（g3 参数化 UPSERT；失败回退 ADODB 拼接）
 Sub SaveSetting(ByVal k, ByVal v)
@@ -834,7 +807,7 @@ If pageNo > totalPages Then pageNo = totalPages
         <!--#include file="admin_menu.asp"-->
       </aside>
 <%End If%>
-      <div class="column">
+      <div class="column admin-main-col">
 
     <form class="box" action="tags.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
@@ -868,31 +841,17 @@ If pageNo > totalPages Then pageNo = totalPages
     </div>
     <%End If%>
 
-    <% ' —— 标签分类体检（结构性检查；语义说明并入「平台标签与类型标记」块）—— %>
-    <div class="box py-3">
-      <div class="level mb-1">
-        <div class="level-left"><div class="level-item"><h2 class="title is-6 mb-0">标签体检</h2></div></div>
-        <div class="level-right"><div class="level-item">
-          <span class="is-size-7 has-text-grey">分类列 <%If tagKindOk Then%>已就绪<%Else%>未就绪（刷新重试）<%End If%>
-          　无效分类 <strong<%If kindBadCnt > 0 Then%> class="has-text-danger"<%End If%>><%=kindBadCnt%></strong>
-          　一稿多类型 <strong<%If kindMultiCnt > 0 Then%> class="has-text-danger"<%End If%>><%=kindMultiCnt%></strong></span>
-        </div></div>
-      </div>
-      <div class="buttons mb-0">
-        <a class="button is-small is-light<%If kindBadCnt = 0 Then%> is-static<%End If%>" href="tags.asp?act=kindfix" data-confirm="将无效分类的标签统一归为「专栏」？"><span class="icon is-small"><i data-lucide="wrench"></i></span><span>归一无效分类</span></a>
-        <a class="button is-small is-light<%If kindMultiCnt = 0 Then%> is-static<%End If%>" href="tags.asp?act=typefix" data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？"><span class="icon is-small"><i data-lucide="eraser"></i></span><span>清理重复类型标签</span></a>
-        <span class="help mb-0 ml-2">类型标签（如 时政）每稿 1 个；专栏标签（如 中国农民丰收节）可多个；平台（标准/新媒）由稿件类型决定，不在此挂接。</span>
+    <% ' —— 标签列表（页面主任务）：结构体检压成一行状态（异常项才标红），
+       ' 维护动作与分类筛选同处一行，列表本身不再被配置区块挤在中间 —— %>
+    <div class="is-flex is-flex-wrap-wrap is-align-items-center mb-1">
+      <span class="is-size-7 has-text-grey">分类列 <%If tagKindOk Then%>已就绪<%Else%>未就绪（刷新重试）<%End If%>　无效分类 <strong<%If kindBadCnt > 0 Then%> class="has-text-danger"<%End If%>><%=kindBadCnt%></strong>　一稿多类型 <strong<%If kindMultiCnt > 0 Then%> class="has-text-danger"<%End If%>><%=kindMultiCnt%></strong></span>
+      <div class="buttons mb-0 ml-auto">
+        <a class="button is-small is-light<%If kindBadCnt = 0 Then%> is-static<%End If%>" href="tags.asp?act=kindfix" data-confirm="将无效分类的标签统一归为「专栏」？" title="把分类值异常（非 类型/专栏）的标签统一归为专栏"><span class="icon is-small"><i data-lucide="wrench"></i></span><span>归一无效分类</span></a>
+        <a class="button is-small is-light<%If kindMultiCnt = 0 Then%> is-static<%End If%>" href="tags.asp?act=typefix" data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？" title="类型标签每稿仅 1 个；清理历史多挂"><span class="icon is-small"><i data-lucide="eraser"></i></span><span>清理重复类型标签</span></a>
       </div>
     </div>
 
-    <% ' 新媒稿件非侵入式提醒（非模态，不阻断页面操作）：未标记数超阈值即展示 %>
-    <%If nmUnmarked > nmThreshold Then%>
-    <div class="notification is-warning is-light py-2">
-      <strong>新媒稿件提醒：</strong>当前有 <strong><%=nmUnmarked%></strong> 篇稿件标题含【新媒用稿】但仍标记为「标准」，已超过提醒阈值（<%=nmThreshold%> 篇）。未标记的新媒稿件会混入标准稿计分口径，建议在下方「新媒用稿标记」中一键回填。
-    </div>
-    <%End If%>
-
-    <% ' 分类筛选（全部 / 类型 / 专栏）——平台标签不在本列表，见上方三类总览 %>
+    <% ' 分类筛选（全部 / 类型 / 专栏）——平台标签派生自稿件类型，不在本列表 %>
     <div class="buttons mb-2">
       <a class="button is-small<%If kdFilter = 0 Then%> is-link<%End If%>" href="tags.asp?kw=<%=strKwUrl%>">全部</a>
       <a class="button is-small<%If kdFilter = 2 Then%> is-link<%End If%>" href="tags.asp?kw=<%=strKwUrl%>&amp;kd=2">类型标签</a>
@@ -909,7 +868,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <th>标签名称</th>
       <th>分类</th>
       <th>背景色</th>
-      <th>使用稿件数</th>
+      <th class="td-nowrap" title="该标签已挂接的稿件数">使用数</th>
       <th>操作</th>
     </tr>
     </thead>
@@ -942,11 +901,20 @@ If pageNo > totalPages Then pageNo = totalPages
     <form id="fsave<%=rs("id")%>" method="post" action="tags.asp?act=save&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" onsubmit="showPageLoading('正在保存…');"></form>
     <tr>
       <td><%=rs("id")%></td>
-      <td><%Response.Write "<span class=""tag"" style=""background:" & TagColor(rs("color")) & """>" & Server.HTMLEncode(rs("name") & "") & "</span>"%></td>
-      <td><input form="fsave<%=rs("id")%>" class="input" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>" style="width:12rem;"></td>
-      <td><div class="select"><select form="fsave<%=rs("id")%>" name="kind"<%If Not tagKindOk Then%> disabled title="分类列尚未就绪（刷新后重试）"<%End If%>>
-        <option value="2"<%If kindNum = 2 Then%> selected<%End If%>>类型（稿件类目，单值）</option>
-        <option value="3"<%If kindNum <> 2 Then%> selected<%End If%>>专栏（可多值）</option>
+      <td><%
+          ' 预览列：与稿件列表同款徽章（统一规范 tag + has-icon + tag-badge），
+          ' 按分类换图标（类型 tag / 专栏 hash）；id 供右侧配色下拉实时改底色
+          ' （旧版 onchange 引用了并不存在的 prev<id>，改色时预览色不动）
+          If kindNum = 2 Then
+              Response.Write "<span class=""tag has-icon tag-badge tag-type"" id=""prev" & rs("id") & """ style=""background:" & TagColor(rs("color")) & """><i data-lucide=""tag""></i>" & Server.HTMLEncode(rs("name") & "") & "</span>"
+          Else
+              Response.Write "<span class=""tag has-icon tag-badge tag-col"" id=""prev" & rs("id") & """ style=""background:" & TagColor(rs("color")) & """><i data-lucide=""hash""></i>" & Server.HTMLEncode(rs("name") & "") & "</span>"
+          End If
+      %></td>
+      <td><input form="fsave<%=rs("id")%>" class="input" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>" style="width:100%;min-width:7rem;"></td>
+      <td><div class="select"><select form="fsave<%=rs("id")%>" name="kind"<%If Not tagKindOk Then%> disabled<%End If%> title="<%If Not tagKindOk Then%>分类列尚未就绪（刷新后重试）<%Else%>类型：稿件类目，每稿 1 个；专栏：可多值（活动/专栏名）<%End If%>">
+        <option value="2" title="稿件类目，每稿仅 1 个"<%If kindNum = 2 Then%> selected<%End If%>>类型</option>
+        <option value="3" title="可多值，如专栏/活动名"<%If kindNum <> 2 Then%> selected<%End If%>>专栏</option>
       </select></div></td>
       <td><div class="select"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
     <%
@@ -959,8 +927,8 @@ If pageNo > totalPages Then pageNo = totalPages
       </select></div></td>
       <td><%If cnt = 0 Then%><span class="has-text-grey">未使用</span><%Else%><%=cnt%> 篇<%End If%></td>
       <td>
-        <button form="fsave<%=rs("id")%>" class="button is-link is-light" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
-        <a class="button is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <button form="fsave<%=rs("id")%>" class="button is-small is-link is-light" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span></button>
+        <a class="button is-small is-danger is-light" href="tags.asp?act=del&amp;id=<%=rs("id")%>&amp;kw=<%=strKwUrl%>" data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
     <%
@@ -1015,7 +983,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <span class="icon is-large has-text-warning"><i data-lucide="tags"></i></span>
       <%If kw = "" Then%>
       <h2 class="title is-5 mt-3 mb-1">还没有任何标签</h2>
-      <p class="help mb-0">使用下方「新增标签」创建第一个标签，可直接创建，也可搜索旧稿批量挂接。</p>
+      <p class="help mb-0">使用下方「新增标签 / 旧稿挂接」创建第一个标签，可直接创建，也可搜索旧稿批量挂接。</p>
       <div class="buttons is-centered mt-4 mb-1">
         <button type="button" class="button is-link" onclick="var el=document.getElementById('name');if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.focus();}">
           <span class="icon is-small"><i data-lucide="plus"></i></span><span>新增标签</span>
@@ -1034,10 +1002,11 @@ If pageNo > totalPages Then pageNo = totalPages
     <%End If%>
 
     <div class="box">
+      <h2 class="title is-6 mb-2">新增标签 / 旧稿挂接</h2>
       <%If act = "colapply" And colMsg = "" And colTagId > 0 Then%>
       <div class="notification is-success is-light py-2">
         已<%If colTagIsNew Then%>创建新标签<%Else%>复用现有标签<%End If%>
-        <span class="tag" style="background:<%=TagColor(colColor)%>"><%=Server.HTMLEncode(colKw)%></span>
+        <span class="tag has-icon tag-badge tag-col" style="background:<%=TagColor(colColor)%>"><i data-lucide="hash"></i><%=Server.HTMLEncode(colKw)%></span>
         （ID=<%=colTagId%>），新挂接 <%=colAttachCnt%> 篇<%If colAlreadyCnt > 0 Then%>（另有 <%=colAlreadyCnt%> 篇此前已挂接，保持不变）<%End If%>。
       </div>
       <%End If%>
@@ -1049,9 +1018,9 @@ If pageNo > totalPages Then pageNo = totalPages
          ' 「增加」经 formaction 直接建标签；「搜索旧稿挂接」走 colsearch 预览流程 %>
       <form method="post" action="tags.asp?act=colsearch" onsubmit="showPageLoading('正在提交…');">
         <div class="field is-grouped is-align-items-center mb-0">
-          <div class="control"><label class="label mb-0" for="name">新增标签</label></div>
+          <div class="control"><label class="label mb-0" for="name">标签名称</label></div>
           <div class="control"><input class="input" type="text" id="name" name="name" maxlength="50" placeholder="标签名称 / 旧专栏名称" style="width:15rem;" value="<%=Server.HTMLEncode(colKw)%>"></div>
-          <div class="control"><span class="tag prev-add" id="prevAdd">预览</span></div>
+          <div class="control"><span class="tag has-icon tag-badge prev-add" id="prevAdd"><i data-lucide="tag"></i>预览</span></div>
           <div class="control"><div class="select"><select name="kind" aria-label="标签分类">
             <option value="3" selected>专栏（可多值）</option>
             <option value="2">类型（稿件类目，单值）</option>
@@ -1068,15 +1037,15 @@ If pageNo > totalPages Then pageNo = totalPages
           <div class="control"><button class="button is-link" type="submit" formaction="tags.asp?act=add"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
           <div class="control"><button class="button" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>搜索旧稿挂接</span></button></div>
         </div>
-        <p class="help mb-0 mt-2">「增加」按所选分类直接创建标签；「搜索旧稿挂接」按名称在旧稿标题与正文全文中检索（双侧空白不敏感，正文剥离 HTML 标签），预览匹配样例后确认创建（或复用同名）标签并批量挂接——挂接的标签一律为<b>专栏</b>。删除标签会同时解除所有稿件与它的关联。</p>
+        <p class="help mb-0 mt-2"><b>分类口径</b>：类型标签（如 时政）每篇稿件仅 1 个——挂接新类型会替换旧的；专栏标签（如 中国农民丰收节）可多值；平台标签（标准/新媒）由稿件类型决定，不在此创建或挂接。「<b>增加</b>」按所选分类直接创建标签；「<b>搜索旧稿挂接</b>」按名称在旧稿标题与正文全文中检索（双侧空白不敏感，正文剥离 HTML 标签），预览匹配样例后确认创建（或复用同名）标签并批量挂接——该流程挂接的一律为<b>专栏</b>。删除标签会同时解除所有稿件与它的关联。</p>
       </form>
 
       <%If colShow And colKw <> "" Then%>
       <hr class="my-3">
       <p class="mb-2">
-        为 <span class="tag" style="background:<%=TagColor(colColor)%>"><%=Server.HTMLEncode(colKw)%></span> 匹配到 <strong><%=matchedTotal%></strong> 篇旧稿。
+        为 <span class="tag has-icon tag-badge tag-col" style="background:<%=TagColor(colColor)%>"><i data-lucide="hash"></i><%=Server.HTMLEncode(colKw)%></span> 匹配到 <strong><%=matchedTotal%></strong> 篇旧稿。
         <%If colExistsId > 0 Then%>
-        同名标签已存在：<span class="tag" style="background:#EAECEE">ID=<%=colExistsId%></span>，确认后将<strong>复用</strong>该标签挂接。
+        同名标签已存在：<span class="tag is-light">ID=<%=colExistsId%></span>，确认后将<strong>复用</strong>该标签挂接。
         <%Else%>
         确认后将创建新标签并批量挂接。
         <%End If%>
@@ -1112,23 +1081,12 @@ If pageNo > totalPages Then pageNo = totalPages
       <%End If%>
     </div>
 
+    <% ' —— 平台标签：只调显示名与底色（归属由 doc.type 决定，不在此挂接） —— %>
     <div class="box">
-      <h2 class="title is-6 mb-2">平台标签与类型标记</h2>
-      <%If nmDone Then%>
-      <div class="notification is-success is-light py-2">回填已执行：标题含【新媒用稿】→ 新媒，否则 → 标准（幂等，可重复执行）。下方统计即最新状态。</div>
-      <%End If%>
-      <%If nmMsg <> "" Then%>
-      <%If nmMsg = "OK" Then%>
-      <div class="notification is-success is-light py-2">提醒阈值已保存。</div>
-      <%Else%>
-      <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(nmMsg)%></div>
-      <%End If%>
-      <%End If%>
-      <p class="help mb-2">平台标签（标准 / 新媒）由稿件类型决定，此处只调显示名与配色；阈值与回填按标题【新媒用稿】标记批量纠正类型（含标记 → 新媒，无标记 → 标准，幂等，与迁移体检同口径；无标记的手工指定类型会被覆盖为标准）。</p>
-      <% ' 平台标签设置（显示名/配色）与新媒标记整合一处，避免独立区块占版面 %>
-      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-2">
-        <div class="control"><label class="label is-small mb-0">平台标签</label></div>
-        <div class="control"><span class="tag" style="background:<%=pltArr(1)%>"><%=Server.HTMLEncode(pltArr(0) & "")%></span></div>
+      <h2 class="title is-6 mb-2">平台标签</h2>
+      <p class="help mb-2">平台标签（标准 / 新媒）派生自稿件类型，不是标签表里的行、不能在此挂接；此处调整的是它在全站（稿件库、搜索列表徽章、单据标题前缀）显示的名称与底色。</p>
+      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
+        <div class="control"><span class="tag has-icon tag-badge tag-pf" style="background:<%=TagColor(pltArr(1))%>"><i data-lucide="tv"></i><%=Server.HTMLEncode(pltArr(0) & "")%></span></div>
         <div class="control"><input form="fplat" class="input is-small" type="text" name="pname0" maxlength="20" value="<%=Server.HTMLEncode(pltArr(0) & "")%>" style="width:7rem;" aria-label="标准平台显示名"></div>
         <div class="control"><div class="select is-small"><select form="fplat" name="pcolor0" aria-label="标准平台配色">
 <%For i2 = 0 To UBound(palette)%>
@@ -1136,7 +1094,7 @@ If pageNo > totalPages Then pageNo = totalPages
 <%Next%>
         </select></div></div>
         <div class="control"><span class="is-size-7 has-text-grey"><%=pltCnt0%> 篇</span></div>
-        <div class="control" style="margin-left:1rem;"><span class="tag" style="background:<%=pltArr(3)%>"><%=Server.HTMLEncode(pltArr(2) & "")%></span></div>
+        <div class="control" style="margin-left:1rem;"><span class="tag has-icon tag-badge tag-pf" style="background:<%=TagColor(pltArr(3))%>"><i data-lucide="smartphone"></i><%=Server.HTMLEncode(pltArr(2) & "")%></span></div>
         <div class="control"><input form="fplat" class="input is-small" type="text" name="pname1" maxlength="20" value="<%=Server.HTMLEncode(pltArr(2) & "")%>" style="width:7rem;" aria-label="新媒平台显示名"></div>
         <div class="control"><div class="select is-small"><select form="fplat" name="pcolor1" aria-label="新媒平台配色">
 <%For i2 = 0 To UBound(palette)%>
@@ -1147,6 +1105,29 @@ If pageNo > totalPages Then pageNo = totalPages
         <div class="control"><button class="button is-small is-link" type="submit" form="fplat"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存平台设置</span></button></div>
       </div>
       <form id="fplat" method="post" action="tags.asp?act=platsave"></form>
+    </div>
+
+    <% ' —— 稿件类型标记：按标题【新媒用稿】批量回填 doc.type（编辑/管理员均可）——
+       ' 与「平台标签」分块：本块作用于稿件类型（平台归属的数据源），非标签挂接；
+       ' 超阈值提醒也归入本块，不再悬在列表上方 —— %>
+    <div class="box">
+      <h2 class="title is-6 mb-2">稿件类型标记（新媒用稿）</h2>
+      <%If nmDone Then%>
+      <div class="notification is-success is-light py-2">回填已执行：标题含【新媒用稿】→ 新媒，否则 → 标准（幂等，可重复执行）。下方统计即最新状态。</div>
+      <%End If%>
+      <%If nmMsg <> "" Then%>
+      <%If nmMsg = "OK" Then%>
+      <div class="notification is-success is-light py-2">提醒阈值已保存。</div>
+      <%Else%>
+      <div class="notification is-danger is-light py-2"><%=Server.HTMLEncode(nmMsg)%></div>
+      <%End If%>
+      <%End If%>
+      <%If nmUnmarked > nmThreshold Then%>
+      <div class="notification is-warning is-light py-2">
+        <strong>新媒稿件提醒：</strong>当前有 <strong><%=nmUnmarked%></strong> 篇稿件标题含【新媒用稿】但仍标记为「标准」，已超过提醒阈值（<%=nmThreshold%> 篇）。未标记的新媒稿件会混入标准稿计分口径，建议点下方「一键回填全部类型」。
+      </div>
+      <%End If%>
+      <p class="help mb-2">按标题中的【新媒用稿】标记批量纠正稿件类型（含标记 → 新媒，无标记 → 标准），幂等可重复执行，与迁移体检同一口径；<b>无标记的手工指定类型会被覆盖为标准</b>，执行前请确认。本操作只改稿件类型（即平台标签归属），不动任何标签挂接。</p>
       <div class="level mb-2">
         <div class="level-left"><div class="level-item"><span class="is-size-7">稿件总数 <strong><%=nmTotal%></strong>　　标题含【新媒用稿】且未标记 <strong<%If nmUnmarked > nmThreshold Then%> class="has-text-danger"<%End If%>><%=nmUnmarked%></strong>　　当前新媒 <strong><%=nmType1%></strong></span></div></div>
       </div>
@@ -1154,7 +1135,7 @@ If pageNo > totalPages Then pageNo = totalPages
         <div class="control"><label class="label is-small mb-0" for="nmThreshold">提醒阈值</label></div>
         <div class="control"><input class="input is-small" type="number" id="nmThreshold" name="threshold" min="1" max="999" value="<%=nmThreshold%>" style="width:6rem;" form="fnmThreshold"></div>
         <div class="control"><button class="button is-small" type="submit" form="fnmThreshold">保存阈值</button></div>
-        <div class="control"><a class="button is-small is-primary is-link" href="tags.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 标准（幂等，可重复执行；无标记的手工指定类型会被覆盖为标准）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span></a></div>
+        <div class="control"><a class="button is-small is-link" href="tags.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 标准（幂等，可重复执行；无标记的手工指定类型会被覆盖为标准）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span></a></div>
       </div>
       <form id="fnmThreshold" method="post" action="tags.asp?act=nmthresh"></form>
     </div>

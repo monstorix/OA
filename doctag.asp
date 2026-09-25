@@ -243,21 +243,21 @@ If addedCnt <> docsCnt - beforeCnt Then
     Fail "标签挂接未完全成功（应处理 " & docsCnt & " 篇、实际新增 " & addedCnt & " 条），请刷新页面重试"
 End If
 
-' —— 回执文案 + 徽章 HTML（与列表页渲染同款：类型标签带图标+描边类 tag-type，
-' 专栏标签保留纯色底；前端据此在当前页选中行即时补挂，无需整页刷新）——
+' —— 回执文案 + 徽章 HTML（与列表页渲染同款：统一规范 tag + has-icon + tag-badge，
+' 种类只靠分类图标区分——类型 tag / 专栏 hash；前端据此在当前页选中行即时补挂）——
 Dim okMsg, badgeHtml
 If tagKind = 2 Then
     okMsg = "已将 " & addedCnt & " 篇稿件设为类型标签「" & tagName & "」"
     If clearedCnt > 0 Then
         okMsg = okMsg & "（替换掉原有类型标签关联 " & clearedCnt & " 条）"
     End If
-    badgeHtml = "<span class=""tag has-icon tag-type"" style=""background:" & tagColorV & """ title=""类型标签""><i data-lucide=""tag""></i>" & Server.HTMLEncode(tagName) & "</span> "
+    badgeHtml = "<span class=""tag has-icon tag-badge tag-type"" style=""background:" & tagColorV & """ title=""类型标签""><i data-lucide=""tag""></i>" & Server.HTMLEncode(tagName) & "</span> "
 Else
     okMsg = "已为 " & addedCnt & " 篇稿件挂接专栏标签「" & tagName & "」"
     If beforeCnt > 0 Then
         okMsg = okMsg & "，" & beforeCnt & " 篇此前已挂接（未重复处理）"
     End If
-    badgeHtml = "<span class=""tag"" style=""background:" & tagColorV & """ title=""专栏标签"">" & Server.HTMLEncode(tagName) & "</span> "
+    badgeHtml = "<span class=""tag has-icon tag-badge tag-col"" style=""background:" & tagColorV & """ title=""专栏标签""><i data-lucide=""hash""></i>" & Server.HTMLEncode(tagName) & "</span> "
 End If
 If addedCnt = 0 And tagKind = 3 Then
     okMsg = "所选 " & docsCnt & " 篇稿件均已挂接专栏标签「" & tagName & "」，无需重复处理"

@@ -2,6 +2,7 @@
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
 <!--#include file="./g3conn.asp"-->
+<!--#include file="platcfg.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' 稿件搜索页
@@ -341,9 +342,9 @@ If Not rs.EOF Then
         curHtml = ""
         If tagMap.Exists(curId) Then curHtml = tagMap(curId)
         If CLng("0" & (rsT("kN") & "")) = 2 Then
-            curHtml = curHtml & "<span class=""tag has-icon tag-type"" style=""background:" & TagColor(rsT("color") & "") & """ title=""类型标签""><i data-lucide=""tag""></i>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+            curHtml = curHtml & "<span class=""tag has-icon tag-badge tag-type"" style=""background:" & TagColor(rsT("color") & "") & """ title=""类型标签""><i data-lucide=""tag""></i>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
         Else
-            curHtml = curHtml & "<span class=""tag"" style=""background:" & TagColor(rsT("color") & "") & """ title=""专栏标签"">" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+            curHtml = curHtml & "<span class=""tag has-icon tag-badge tag-col"" style=""background:" & TagColor(rsT("color") & "") & """ title=""专栏标签""><i data-lucide=""hash""></i>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
         End If
         tagMap(curId) = curHtml
         rsT.MoveNext
@@ -379,6 +380,11 @@ If Not rs.EOF Then
 End If
 rs.Close
 Set rs = Nothing
+
+' 平台标签显示名/配色（site_settings，实现见 platcfg.asp）：搜索结果「类型」列的
+' 平台徽章与「标签」列的类型/专栏徽章同构渲染（名称/配色取平台配置，改后立即生效）
+Dim pltArr
+pltArr = PlatCfg()
 
 ' 批量挂接候选标签（仅编辑/管理员；kind：2 类型 / 3 专栏，平台标签不参与挂接）。
 ' 与稿件库（gjgl.asp）同款：类型标签每稿 1 个（挂接即替换原有），专栏标签可多个；
@@ -660,8 +666,16 @@ Set rsT = Nothing
       <td class="bd-cell" data-label="选择"><input type="checkbox" class="bd-cb" value="<%=rowId%>" aria-label="选择稿件 <%=Server.HTMLEncode(CutText(docTitle, 20))%>"></td>
       <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
       <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">标准</span><%End If%></td>
-      <td data-label="标签"><%
+      <td data-label="类型"><%
+          ' 平台徽章（派生自 doc.type）：与标签徽章同构，仅换分类图标
+          ' （标准=tv / 新媒=smartphone），名称与底色取平台配置
+          If docType = 1 Then
+              Response.Write "<span class=""tag has-icon tag-badge tag-pf"" style=""background:" & TagColor(pltArr(3)) & """ title=""平台标签""><i data-lucide=""smartphone""></i>" & Server.HTMLEncode(pltArr(2) & "") & "</span>"
+          Else
+              Response.Write "<span class=""tag has-icon tag-badge tag-pf"" style=""background:" & TagColor(pltArr(1)) & """ title=""平台标签""><i data-lucide=""tv""></i>" & Server.HTMLEncode(pltArr(0) & "") & "</span>"
+          End If
+      %></td>
+      <td class="td-tags" data-label="标签"><%
           ' 标签：当页一次性预取（tagMap，doc_id → 已转义徽章 HTML），渲染时查
           ' 内存即可——不再逐行发查询（原实现一页 20 行即 20 次数据库往返）
           docTags = ""
