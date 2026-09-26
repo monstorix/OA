@@ -235,7 +235,7 @@ RnRelease
 <head>
 <% pageTitle = "播出串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261005">
+<link rel="stylesheet" href="css/rundown.css?v=20261007">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -263,31 +263,29 @@ RnRelease
 <%End If%>
 
     <% ' 新建入口 + 模板管理入口 + 日期段批量入口（后两者走弹窗，不占版面） %>
-    <div class="buttons mb-3">
+    <div class="buttons mb-3" id="rdNormal">
       <button type="button" class="button is-link" id="rdCreateBtn">
         <span class="icon is-small"><i data-lucide="plus"></i></span><span>新建串联单</span>
       </button>
-      <button type="button" class="button is-light" id="rdRangeBtn">
-        <span class="icon is-small"><i data-lucide="calendar-range"></i></span><span>按日期段批量导出</span>
+      <button type="button" class="button is-light" id="rdBatchBtn">
+        <span class="icon is-small"><i data-lucide="download"></i></span><span>批量导出</span>
       </button>
       <a class="button is-light" href="rundown_tpl.asp">
         <span class="icon is-small"><i data-lucide="table-properties"></i></span><span>模板与栏目管理</span>
       </a>
     </div>
-
-<%If listCnt = 0 Then%>
-    <div class="box has-text-centered py-5 mt-5">
-      <span class="icon is-large has-text-warning"><i data-lucide="clapperboard"></i></span>
-      <h2 class="title is-5 mt-3 mb-1">该日期还没有串联单</h2>
-      <p class="help mb-0">点上方「新建串联单」创建当日编排。</p>
-    </div>
-<%Else%>
-    <% ' 批量导出工具条：模板选择 + 下载所选（js/rundown.js 打包 zip） %>
-    <div class="level mb-1">
-      <div class="level-left">
-        <div class="level-item">
-          <span class="tag is-info is-light" id="rdCount">已选 0 份</span>
-          <span class="select is-small ml-2">
+    <% ' 批量导出模式工具条（js/rundown.js 切换显示）：来源二选一——
+       ' 按选择=勾选行导出（≤30 份）；按日期段=跨日+栏目（≤50 份）；
+       ' 两种来源均支持 打包 zip / 合并单文件 doc；选择列随批量模式显隐 %>
+    <div class="box py-2 mb-3 is-hidden" id="rdBar">
+      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
+        <div class="control"><span class="tag is-info is-light" id="rdCount">已选 0 份</span></div>
+        <div class="control">
+          <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
+          <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
+        </div>
+        <div class="control" id="rdPaneSel">
+          <span class="select is-small">
             <select id="rdTplSel" aria-label="导出模板">
 <%If tplCnt = 0 Then%>
               <option value="0">（暂无模板）</option>
@@ -300,12 +298,63 @@ RnRelease
 End If%>
             </select>
           </span>
-          <button type="button" class="button is-small is-link ml-2" id="rdExport">
-            <span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载所选</span>
-          </button>
+        </div>
+        <div class="control is-hidden" id="rdPaneRange">
+          <input class="input is-small" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
+          <span class="is-size-7 has-text-grey mx-1">–</span>
+          <input class="input is-small" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
+          <span class="select is-small">
+            <select id="rxCol" aria-label="栏目筛选">
+              <option value="">全部栏目</option>
+<%
+Dim rxPairs, rxi
+If colCsv <> "" Then
+    rxPairs = Split(colCsv, ",")
+    For rxi = 0 To UBound(rxPairs)
+%>
+              <option value="<%=RnHTM(rxPairs(rxi))%>"><%=RnHTM(rxPairs(rxi))%></option>
+<%
+    Next
+End If
+%>
+            </select>
+          </span>
+          <span class="select is-small">
+            <select id="rxTpl" aria-label="覆盖模板">
+              <option value="0">按各单自身模板</option>
+<%
+If tplCnt > 0 Then
+    For ti = 0 To tplCnt - 1
+%>
+              <option value="<%=tplIds(ti)%>"><%=RnHTM(tplNames(ti))%></option>
+<%
+    Next
+End If
+%>
+            </select>
+          </span>
+          <input class="input is-small rx-blank" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）" style="width:4.5rem;">
+        </div>
+        <div class="control">
+          <button type="button" class="button is-small is-link" id="rdZip"><span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span></button>
+        </div>
+        <div class="control">
+          <button type="button" class="button is-small" id="rdMerge"><span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span></button>
+        </div>
+        <div class="control">
+          <button type="button" class="button is-small" id="rdExit"><span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span></button>
         </div>
       </div>
+      <p class="help mt-1 mb-0">按选择：勾选列表行后打包（≤30 份）；按日期段：跨日 + 栏目筛选（≤50 份），合并文件按第一份的纸张方向排版，各单之间自动分页。</p>
     </div>
+
+<%If listCnt = 0 Then%>
+    <div class="box has-text-centered py-5 mt-5">
+      <span class="icon is-large has-text-warning"><i data-lucide="clapperboard"></i></span>
+      <h2 class="title is-5 mt-3 mb-1">该日期还没有串联单</h2>
+      <p class="help mb-0">点上方「新建串联单」创建当日编排。</p>
+    </div>
+<%Else%>
     <div class="table-container">
     <table class="table is-fullwidth is-striped is-hoverable is-narrow">
     <thead>
@@ -424,86 +473,9 @@ End If
       </div>
     </div>
 
-    <% ' 日期段批量导出浮层（按钮 #rdRangeBtn 唤起；js/rundown.js 接线） %>
-    <div class="modal" id="rangeModal">
-      <div class="modal-background" data-close-range></div>
-      <div class="modal-card ui-modal-sm">
-        <header class="modal-card-head">
-          <p class="modal-card-title">按日期段批量导出 / 打印</p>
-          <button type="button" class="delete" aria-label="关闭" data-close-range></button>
-        </header>
-        <section class="modal-card-body">
-          <div class="field is-grouped is-grouped-multiline">
-            <div class="control">
-              <label class="label is-small mb-0">开始日期</label>
-              <input class="input" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
-            </div>
-            <div class="control">
-              <label class="label is-small mb-0">结束日期</label>
-              <input class="input" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
-            </div>
-          </div>
-          <div class="field">
-            <label class="label is-small mb-0">栏目（可选）</label>
-            <div class="control">
-              <span class="select is-fullwidth">
-                <select id="rxCol" aria-label="栏目筛选">
-                  <option value="">全部栏目</option>
-<%
-Dim rxPairs, rxi
-If colCsv <> "" Then
-    rxPairs = Split(colCsv, ",")
-    For rxi = 0 To UBound(rxPairs)
-%>
-                  <option value="<%=RnHTM(rxPairs(rxi))%>"><%=RnHTM(rxPairs(rxi))%></option>
-<%
-    Next
-End If
-%>
-                </select>
-              </span>
-            </div>
-          </div>
-          <div class="field">
-            <label class="label is-small mb-0">导出模板</label>
-            <div class="control">
-              <span class="select is-fullwidth">
-                <select id="rxTpl" aria-label="导出模板">
-                  <option value="0">按各单自身模板</option>
-<%
-If tplCnt > 0 Then
-    For ti = 0 To tplCnt - 1
-%>
-                  <option value="<%=tplIds(ti)%>"><%=RnHTM(tplNames(ti))%></option>
-<%
-    Next
-End If
-%>
-                </select>
-              </span>
-            </div>
-          </div>
-          <div class="field mb-0">
-            <label class="label is-small mb-0">空白补记行（0–20）</label>
-            <div class="control">
-              <input class="input rx-blank" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）">
-            </div>
-          </div>
-          <p class="help mt-2 mb-0">按播出日期段筛选（可限定栏目），一次最多 50 份；合并文件按第一份的纸张方向排版，各单之间自动分页。</p>
-        </section>
-        <footer class="modal-card-foot">
-          <button type="button" class="button is-link" id="rxZip">
-            <span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载（每单一文件）</span>
-          </button>
-          <button type="button" class="button is-light" id="rxMerge">
-            <span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span>
-          </button>
-        </footer>
-      </div>
-    </div>
 
 <!--#include file="pagefoot.asp"-->
 <script src="js/ziputil.js?v=20260926"></script>
-<script src="js/rundown.js?v=20261004"></script>
+<script src="js/rundown.js?v=20261005"></script>
 </body>
 </html>

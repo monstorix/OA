@@ -1,16 +1,26 @@
-/* rundown.js — 播出串联单列表页：多选批量打包下载（ziputil.js 提供构装） */
+/* rundown.js — 播出串联单列表页：批量导出模式（按选择 / 按日期段，一体化切换，
+   ziputil.js 提供构装）。交互对齐稿件库「批量操作」：单开关进入/退出批量态，
+   工具条内切换导出来源。 */
 (() => {
   'use strict';
 
   const MAX_BATCH = 30; // 与服务端 rundown_export.asp 上限一致
 
-  /* 【勿加整体 early-return】当日无串联单时页面走空态分支，导出工具条整体
-     不渲染 → rdCount/rdTplSel/rdExport 全为 null。若在此处 `return`，下方
-     弹窗接线（新建 / 按日期段批量导出）会一并被跳过，表现为按钮点击静默
-     无反应且控制台无报错（历史缺陷）。故改为各功能块各自守卫。 */
+  /* 【勿加整体 early-return】当日无串联单时页面走空态分支，列表区块不渲染，
+     相关元素为 null——各功能块各自守卫（历史缺陷：整体 return 会把新建/批量
+     接线一并跳过，表现为按钮点击静默无反应且控制台无报错） */
   const countTag = document.getElementById('rdCount');
   const tplSel = document.getElementById('rdTplSel');
-  const exportBtn = document.getElementById('rdExport');
+  const exportBtn = document.getElementById('rdZip');
+  const mergeBtn = document.getElementById('rdMerge');
+  const batchBtn = document.getElementById('rdBatchBtn');
+  const exitBtn = document.getElementById('rdExit');
+  const normalBar = document.getElementById('rdNormal');
+  const batchBar = document.getElementById('rdBar');
+  const modeSelInput = document.getElementById('rdModeSel');
+  const modeRangeInput = document.getElementById('rdModeRange');
+  const paneSel = document.getElementById('rdPaneSel');
+  const paneRange = document.getElementById('rdPaneRange');
 
   const sel = new Set();
   const updateCount = () => {
@@ -22,15 +32,15 @@
   const createModal = document.getElementById('createModal');
   const createBtn = document.getElementById('rdCreateBtn');
   if (createModal && createBtn) {
-    const tplSel = document.getElementById('rdTplSel2');
+    const tplSel2 = document.getElementById('rdTplSel2');
     const colIn = document.getElementById('rdColIn');
     const fillDefCol = () => {
-      if (!tplSel || !colIn) { return; }
-      const opt = tplSel.options[tplSel.selectedIndex];
+      if (!tplSel2 || !colIn) { return; }
+      const opt = tplSel2.options[tplSel2.selectedIndex];
       const def = opt ? (opt.getAttribute('data-defcol') || '') : '';
       colIn.value = def;
     };
-    if (tplSel) { tplSel.addEventListener('change', fillDefCol); }
+    if (tplSel2) { tplSel2.addEventListener('change', fillDefCol); }
     const closeCreate = () => { createModal.classList.remove('is-active'); };
     createBtn.addEventListener('click', () => {
       fillDefCol();
@@ -44,23 +54,25 @@
     });
   }
 
-  /* —— 日期段批量导出浮层（Esc/遮罩/× 关闭；打开时聚焦起始日期）——
-     条件区从常驻 details 折叠块改为按钮 + 浮层，列表页首屏不再被批量表单占据 */
-  const rangeModal = document.getElementById('rangeModal');
-  const rangeBtn = document.getElementById('rdRangeBtn');
-  if (rangeModal && rangeBtn) {
-    const closeRange = () => { rangeModal.classList.remove('is-active'); };
-    rangeBtn.addEventListener('click', () => {
-      rangeModal.classList.add('is-active');
-      const firstDate = rangeModal.querySelector('#rxFrom');
-      if (firstDate) { firstDate.focus(); }
-    });
-    rangeModal.querySelectorAll('[data-close-range]').forEach((el) => el.addEventListener('click', closeRange));
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && rangeModal.classList.contains('is-active')) { closeRange(); }
-    });
-  }
+  /* —— 批量导出模式开关（对齐稿件库「批量操作」）：进入后显示选择列与工具条 —— */
+  const setBatch = (on) => {
+    document.body.classList.toggle('rd-batch', on);
+    if (normalBar) { normalBar.classList.toggle('is-hidden', on); }
+    if (batchBar) { batchBar.classList.toggle('is-hidden', !on); }
+    if (on) { updateCount(); }
+  };
+  if (batchBtn) { batchBtn.addEventListener('click', () => setBatch(true)); }
+  if (exitBtn) { exitBtn.addEventListener('click', () => setBatch(false)); }
 
+  /* —— 导出来源模式切换：按选择（勾选行）/ 按日期段（跨日 + 栏目）—— */
+  const setMode = (m) => {
+    if (paneSel) { paneSel.classList.toggle('is-hidden', m !== 'sel'); }
+    if (paneRange) { paneRange.classList.toggle('is-hidden', m !== 'range'); }
+  };
+  if (modeSelInput) { modeSelInput.addEventListener('change', () => setMode('sel')); }
+  if (modeRangeInput) { modeRangeInput.addEventListener('change', () => setMode('range')); }
+
+  /* —— 勾选汇总（批量模式下选择列可见）—— */
   document.addEventListener('change', (e) => {
     if (!e.target.classList || !e.target.classList.contains('rd-sel')) { return; }
     const id = parseInt(e.target.value, 10);
@@ -69,15 +81,7 @@
     updateCount();
   });
 
-  /* —— 按日期段批量导出（跨日）：打包 zip 或合并为单文件 doc —— */
-  const rxZip = document.getElementById('rxZip');
-  const rxMerge = document.getElementById('rxMerge');
-  const rxF = document.getElementById('rxFrom');
-  const rxT = document.getElementById('rxTo');
-  const rxCol = document.getElementById('rxCol');
-  const rxTpl = document.getElementById('rxTpl');
-  const rxBlank = document.getElementById('rxBlank');
-
+  /* —— 导出执行（两模式共用）：打包 zip / 合并为单文件 doc —— */
   const rxStamp = () => {
     const d = new Date();
     return d.getFullYear() + OaZip.pad2(d.getMonth() + 1) + OaZip.pad2(d.getDate())
@@ -101,22 +105,40 @@
       + bodyHtml + '</body></html>';
   };
 
-  const rxRun = async (btn, merge) => {
-    if (!rxF || !rxT) { return; }
+  const runExport = async (merge) => {
     if (!window.OaZip) {
       uiToast('页面脚本未加载完成，请刷新页面后重试', 'is-warning');
       return;
     }
-    if (!rxF.value && !rxT.value) {
-      uiToast('请选择日期段', 'is-warning');
-      return;
-    }
     const p = new URLSearchParams();
-    p.set('from', rxF.value || '');
-    p.set('to', rxT.value || '');
-    p.set('col', rxCol ? rxCol.value : '');
-    p.set('tpl', rxTpl ? rxTpl.value : '0');
-    p.set('blank', rxBlank ? String(parseInt(rxBlank.value, 10) || 0) : '8');
+    const byRange = !!(modeRangeInput && modeRangeInput.checked);
+    if (byRange) {
+      const rxF = document.getElementById('rxFrom');
+      const rxT = document.getElementById('rxTo');
+      const rxCol = document.getElementById('rxCol');
+      const rxBlank = document.getElementById('rxBlank');
+      if ((!rxF || !rxF.value) && (!rxT || !rxT.value)) {
+        uiToast('请选择日期段', 'is-warning');
+        return;
+      }
+      p.set('from', rxF ? rxF.value : '');
+      p.set('to', rxT ? rxT.value : '');
+      p.set('col', rxCol ? rxCol.value : '');
+      p.set('tpl', tplSel ? tplSel.value : '0');
+      p.set('blank', rxBlank ? String(parseInt(rxBlank.value, 10) || 0) : '8');
+    } else {
+      if (!sel.size) {
+        uiToast('请先勾选要下载的串联单', 'is-warning');
+        return;
+      }
+      if (sel.size > MAX_BATCH) {
+        uiToast('一次最多导出 ' + MAX_BATCH + ' 份，请缩小选择范围', 'is-warning');
+        return;
+      }
+      p.set('ids', [...sel].sort((x, y) => x - y).join(','));
+      p.set('tpl', tplSel ? tplSel.value : '0');
+    }
+    const btn = merge ? mergeBtn : exportBtn;
     btn.disabled = true;
     btn.classList.add('is-loading');
     try {
@@ -124,6 +146,10 @@
       const d = await res.json();
       if (!res.ok || !d.ok) {
         uiToast(d && d.msg ? d.msg : '导出失败，请稍后重试', 'is-danger');
+        return;
+      }
+      if (!d.docs.length) {
+        uiToast('没有符合条件的串联单', 'is-warning');
         return;
       }
       const enc = new TextEncoder();
@@ -149,49 +175,6 @@
     }
   };
 
-  if (rxZip) { rxZip.addEventListener('click', () => rxRun(rxZip, false)); }
-  if (rxMerge) { rxMerge.addEventListener('click', () => rxRun(rxMerge, true)); }
-
-  /* 打包下载所选：仅列表非空（工具条渲染）时接线 */
-  const doBatchExport = async () => {
-    if (!sel.size) {
-      uiToast('请先勾选要下载的串联单', 'is-warning');
-      return;
-    }
-    if (sel.size > MAX_BATCH) {
-      uiToast('一次最多导出 ' + MAX_BATCH + ' 份，请缩小选择范围', 'is-warning');
-      return;
-    }
-    const ids = [...sel].sort((x, y) => x - y).join(',');
-    exportBtn.disabled = true;
-    exportBtn.classList.add('is-loading');
-    try {
-      const res = await fetch('rundown_export.asp?ids=' + ids + '&tpl=' + encodeURIComponent(tplSel.value || '0'));
-      const d = await res.json();
-      if (!res.ok || !d.ok) {
-        uiToast(d && d.msg ? d.msg : '导出失败，请稍后重试', 'is-danger');
-        return;
-      }
-      if (!d.docs.length) {
-        uiToast('没有可导出的串联单', 'is-warning');
-        return;
-      }
-      const enc = new TextEncoder();
-      const files = d.docs.map((doc) => ({
-        name: OaZip.safeName(doc.name) + '(' + doc.id + ').doc',
-        data: enc.encode('\ufeff' + doc.html)
-      }));
-      const now = new Date();
-      const zipName = '串联单导出_' + now.getFullYear() + OaZip.pad2(now.getMonth() + 1) + OaZip.pad2(now.getDate())
-        + '_' + OaZip.pad2(now.getHours()) + OaZip.pad2(now.getMinutes()) + '_' + files.length + '份.zip';
-      OaZip.saveBlob(OaZip.buildZip(files), zipName);
-      uiToast('已打包 ' + files.length + ' 份串联单，请在浏览器下载栏查看', 'is-success');
-    } catch (err) {
-      uiToast(err && err.message ? ('导出失败：' + err.message) : '网络异常，批量导出失败', 'is-danger');
-    } finally {
-      exportBtn.disabled = false;
-      exportBtn.classList.remove('is-loading');
-    }
-  };
-  if (exportBtn && tplSel) { exportBtn.addEventListener('click', doBatchExport); }
+  if (exportBtn) { exportBtn.addEventListener('click', () => runExport(false)); }
+  if (mergeBtn) { mergeBtn.addEventListener('click', () => runExport(true)); }
 })();

@@ -2,8 +2,12 @@
    rundown.css — 播出串联单（列表 / 编排 / 打印视图，屏幕 + 打印）
    ============================================================ */
 
-/* 1. 列表页：批量选择列与拣选列表 */
-.rd-sel-cell { width: 2.5em; text-align: center; }
+/* 1. 列表页：批量选择列与拣选列表。
+      选择列默认隐藏，进入批量导出模式（js/rundown.js 给 body 加 rd-batch）显示；
+      常态/批量两组头部按钮等高，避免切换跳动 */
+.rd-sel-cell { width: 2.5em; text-align: center; display: none; }
+body.rd-batch .rd-sel-cell { display: table-cell; }
+#rdNormal, #rdBar { align-items: center; min-height: 2.5rem; }
 .rd-pick-list { max-height: 320px; overflow: auto; }
 .rd-pick-item { position: relative; padding: .35rem 4em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
 .rd-pick-item:last-child { border-bottom: 0; }
