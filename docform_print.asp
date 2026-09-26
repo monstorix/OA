@@ -105,11 +105,12 @@ If dl = "1" Then
 End If
 
 ' 在线打印视图：工具栏 + 同一份文档（工具栏在打印时由 @media print 隐藏）
-toolbar = "<div class=""rdx-toolbar"" style=""position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid #ddd;padding:.6rem 1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;"">"
-toolbar = toolbar & "<button type=""button"" onclick=""window.print();"" style=""padding:.35rem .9rem;background:#1d5caf;color:#fff;border:0;border-radius:4px;cursor:pointer;"">打印 / 另存为 PDF</button>"
-toolbar = toolbar & "<a href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=1"" download=""" & outName & ".html"" style=""padding:.35rem .9rem;background:#f2f2f2;border:1px solid #ddd;border-radius:4px;color:#333;text-decoration:none;"">下载 HTML</a>"
-toolbar = toolbar & "<a href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=xls"" download=""" & outName & ".xls"" style=""padding:.35rem .9rem;background:#f2f2f2;border:1px solid #ddd;border-radius:4px;color:#333;text-decoration:none;"">下载 xls</a>"
-toolbar = toolbar & "<span style=""font-size:.8125rem;color:#666;"">共 " & fCnt & " 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>"
+toolbar = "<div class=""rdx-toolbar"">"
+toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-primary"" onclick=""window.print();"">打印 / 另存为 PDF</button>"
+toolbar = toolbar & "<a class=""rt-btn"" href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=1"" download=""" & outName & ".html"">下载 HTML</a>"
+toolbar = toolbar & "<a class=""rt-btn"" href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=xls"" download=""" & outName & ".xls"">下载 xls</a>"
+toolbar = toolbar & "<a class=""rt-btn"" href=""gjgl.asp"">返回稿件库</a>"
+toolbar = toolbar & "<span class=""rt-meta"">共 " & fCnt & " 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>"
 toolbar = toolbar & "</div>"
 htmlDoc = RnRenderDocFormHtml(forms, fCnt, paperV, outName, siteName, toolbar)
 

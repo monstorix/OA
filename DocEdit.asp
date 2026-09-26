@@ -495,14 +495,6 @@ Set rsRepAll = Nothing
           <div class="box mb-3 doc-attr-panel">
             <h2 class="title is-6 mb-2">稿件属性</h2>
             <div class="ufield">
-              <div class="ufield-label"><label class="label is-small mb-0">平台标签</label></div>
-              <div class="ufield-body">
-                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>标准</label>
-                <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
-                <p class="help mt-0 mb-0">决定计分口径与单据平台标识。</p>
-              </div>
-            </div>
-            <div class="ufield">
               <div class="ufield-label"><label class="label is-small mb-0" for="gjdata">播出时间</label></div>
               <div class="ufield-body"><input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>"></div>
             </div>
@@ -531,6 +523,15 @@ Set rsRepAll = Nothing
           <% ' mb-3 不加：末面板与编辑器底对齐（CSS 间距助手带 !important 不可覆盖） %>
           <div class="box">
             <h2 class="title is-6 mb-2">标签</h2>
+            <% ' 平台标签（即稿件类型，单选）移入本面板：平台/类型/专栏三类一处触达 %>
+            <div class="field">
+              <label class="label is-small mb-0">平台（单选）</label>
+              <div class="control is-flex" style="gap:.4rem 1rem;">
+                <label class="radio is-size-7"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>标准</label>
+                <label class="radio is-size-7"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
+              </div>
+              <p class="help mt-0 mb-1">平台＝稿件类型，决定计分口径与单据平台标识；类型标签每稿一个，专栏标签可多个。</p>
+            </div>
             <div class="control">
             <span id="tagSelBox" class="tag-sel"></span>
             <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
@@ -646,7 +647,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20260930"></script>
+<script src="js/DocEdit.js?v=20261001"></script>
 </body>
 </html>
  

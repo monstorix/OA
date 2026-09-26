@@ -682,11 +682,19 @@ const tagById = (id) => TAG_DATA.find((t) => t.id === id) || null;
 const isSelected = (id) => tagSel.includes(id);
 
 // 标签三分类（服务端 tags.kind）：1 平台 / 2 类型 / 3 专栏。
-// 平台标签由「稿件属性 → 平台标签」单选承载，不出现在本面板；
+// 平台标签＝稿件类型单选（name=doctype，已移入本面板顶部），不出现在标签点选列表；
 // 类型标签为稿件级类目（单选），专栏标签可多选。
 const KIND_TYPE = 2;
 const tagKind = (t) => (t && typeof t.kind === 'number' ? t.kind : 3);
 const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
+
+// 平台标签变更时同步隐藏域，供打印/导出文案取用
+const docTypeVal = document.getElementById('docTypeVal');
+document.querySelectorAll('input[name="doctype"]').forEach((r) => {
+  r.addEventListener('change', () => {
+    if (docTypeVal) { docTypeVal.value = r.value; }
+  });
+});
 
 const renderTagSel = () => {
   const box = document.getElementById('tagSelBox');

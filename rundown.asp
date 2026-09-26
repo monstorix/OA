@@ -337,7 +337,7 @@ For li = 0 To listCnt - 1
       <td class="td-nowrap"><%=RnHTM(listCreated(li))%></td>
       <td class="td-actions">
         <a class="button is-small is-link is-light" href="rundown_edit.asp?id=<%=listIds(li)%>"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编排</span></a>
-        <a class="button is-small is-light" href="rundown_print.asp?id=<%=listIds(li)%>" target="_blank"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></a>
+        <a class="button is-small is-light" href="rundown_print.asp?id=<%=listIds(li)%>" target="_blank" title="打印、下载 doc 与纯文本导出"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span></a>
         <a class="button is-small is-danger is-light" href="rundown.asp?act=del&amp;id=<%=listIds(li)%>" data-confirm="确定删除该串联单及其全部条目吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>

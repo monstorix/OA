@@ -1060,6 +1060,13 @@ Function RnRenderDocFormHtml(ByRef forms, ByVal n, ByVal paper, ByVal docName, B
     h = h & " td.rdx-title{font-weight:700;}"
     h = h & " td.rdx-label{background:#f2f2f2;font-weight:600;white-space:nowrap;}"
     h = h & " td.rdx-val{text-align:left;}"
+    ' 工具栏：自包含文档不加载 Bulma，故按钮样式内置于本样式块；
+    ' font-family 显式声明（UA 对未样式化 button 用默认字体，曾致与页面字体不一致）
+    h = h & " .rdx-toolbar{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid #ddd;padding:.6rem 1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;font-family:""Microsoft YaHei"",SimSun,system-ui,sans-serif;}"
+    h = h & " .rdx-toolbar .rt-btn{display:inline-flex;align-items:center;gap:.3rem;padding:.35rem .9rem;border:1px solid #ddd;border-radius:4px;background:#f2f2f2;color:#333;text-decoration:none;font-size:.875rem;font-family:inherit;cursor:pointer;}"
+    h = h & " .rdx-toolbar .rt-btn:hover{filter:brightness(.96);}"
+    h = h & " .rdx-toolbar .rt-btn.rt-primary{background:#1d5caf;border-color:#1d5caf;color:#fff;}"
+    h = h & " .rdx-toolbar .rt-meta{font-size:.8125rem;color:#666;margin-left:auto;}"
     h = h & " @media print{body{background:#fff;} .rdx-page{width:auto;margin:0;box-shadow:none;} .rdx-toolbar{display:none !important;}}"
     h = h & "</style></head><body class=""rdx-body"
     If portrait Then h = h & " rdx-portrait"
