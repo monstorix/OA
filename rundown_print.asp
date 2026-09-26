@@ -62,7 +62,7 @@ If Not IsArray(tplArr) Then
     Set rsL = Nothing
 End If
 If Not IsArray(tplArr) Then
-    tplArr = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "{sitename} 播出串联单", "制作,审核", "内置默认形态（未找到可用模板）", 0, 0, "")
+    tplArr = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "{sitename} 播出串联单", "制作,审核", "内置默认形态（未找到可用模板）", 0, 0, "", "{type}{col}", 0, "", "")
 End If
 
 ' 条目装载
@@ -145,6 +145,10 @@ bodyHtml = "<h1 class=""rd-head"">" & RnHTM(headLine) & "</h1>"
 bodyHtml = bodyHtml & "<p class=""rd-subline"">播出日期：" & RnHTM(rdDateS) & durLine & "</p>"
 bodyHtml = bodyHtml & tableHtml
 
+' 纯文本导出内容（模板 txthead/txtitem 令牌合成；「纯文本」浮层的复制/下载来源）
+Dim txtBody
+txtBody = RnTextExport(tplArr, siteName, rdDateS, rdTitle, rdCol, rdItems, itCnt)
+
 ' 模板切换下拉（全量模板；js/rundown_print.js 切换后带 tpl 参数重载）
 Dim swIds(), swNames(), swCnt
 swCnt = 0
@@ -216,6 +220,7 @@ End If
       <div class="level-right">
         <div class="level-item">
           <div class="buttons mb-0">
+            <button type="button" class="button is-small" id="rdTxtBtn" title="复制/下载本单的纯文本版（格式由模板「纯文本导出」定义）"><span class="icon is-small"><i data-lucide="file-text"></i></span><span>纯文本</span></button>
             <button type="button" class="button is-small" id="rdDocBtn"><span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 doc</span></button>
             <button type="button" class="button is-small is-link" id="rdPrintBtn"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></button>
           </div>
@@ -230,6 +235,24 @@ End If
       </div>
     </div>
   </section>
-<script src="js/rundown_print.js?v=20260928"></script>
+<% ' 纯文本导出浮层：内容已按模板令牌在服务端合成，复制/下载均在客户端完成 %>
+<div class="modal" id="txtModal">
+  <div class="modal-background" data-close-txt></div>
+  <div class="modal-card ui-modal-sm">
+    <header class="modal-card-head">
+      <p class="modal-card-title">纯文本导出</p>
+      <button type="button" class="delete" aria-label="关闭" data-close-txt></button>
+    </header>
+    <section class="modal-card-body">
+      <textarea id="txtArea" class="textarea is-small" readonly rows="14" spellcheck="false"><%=Server.HTMLEncode(txtBody)%></textarea>
+      <p class="help mt-2 mb-0">文本由模板「纯文本导出」令牌合成，可在「模板与栏目管理」中自定义格式。</p>
+    </section>
+    <footer class="modal-card-foot">
+      <button type="button" class="button is-link" id="txtCopyBtn"><span class="icon is-small"><i data-lucide="clipboard-copy"></i></span><span>复制文本</span></button>
+      <button type="button" class="button is-light" id="txtDlBtn"><span class="icon is-small"><i data-lucide="download"></i></span><span>下载 .txt</span></button>
+    </footer>
+  </div>
+</div>
+<script src="js/rundown_print.js?v=20261002"></script>
 </body>
 </html>

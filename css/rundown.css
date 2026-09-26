@@ -114,15 +114,11 @@ body.rd-print-body {
 /* 7. 模板与栏目管理：弹窗尺寸、栏目字典列表 */
 .rd-pick-modal { width: min(92vw, 520px); }
 .rd-tpl-modal { width: min(92vw, 640px); }
-.rd-col-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem;
-  padding: .25rem 0;
-  border-bottom: 1px solid hsl(0, 0%, 93%);
+/* 栏目字典：标签云布局（横向填充换行，替代原单列纵排），条目多时限高滚动 */
+.rd-col-cloud {
+  max-height: 240px;
+  overflow: auto;
 }
-.rd-col-item:last-child { border-bottom: 0; }
 .rd-pick-item { position: relative; padding: .35rem 4.5em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
 .rd-pick-item:last-child { border-bottom: 0; }
 .rd-pick-title { font-size: .8125rem; font-weight: 600; word-break: break-all; }

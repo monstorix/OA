@@ -53,4 +53,53 @@
       if (typeof uiToast === 'function') { uiToast('已生成 doc 文件，请在浏览器下载栏查看', 'is-success'); }
     });
   }
+
+  /* —— 纯文本导出浮层：内容已由服务端按模板令牌合成，复制/下载均在客户端完成 —— */
+  const txtModal = document.getElementById('txtModal');
+  const txtBtn = document.getElementById('rdTxtBtn');
+  const txtArea = document.getElementById('txtArea');
+  if (txtModal && txtBtn && txtArea) {
+    const closeTxt = () => { txtModal.classList.remove('is-active'); };
+    txtBtn.addEventListener('click', () => {
+      txtModal.classList.add('is-active');
+      txtArea.focus();
+      txtArea.select();
+    });
+    txtModal.querySelectorAll('[data-close-txt]').forEach((el) => el.addEventListener('click', closeTxt));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && txtModal.classList.contains('is-active')) { closeTxt(); }
+    });
+    // 复制：优先剪贴板 API；http 环境无该 API 时退回「选区 + execCommand」
+    const copyTxt = async () => {
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(txtArea.value);
+          ok = true;
+        }
+      } catch (e1) { ok = false; }
+      if (!ok) {
+        txtArea.focus();
+        txtArea.select();
+        try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      }
+      if (typeof uiToast === 'function') {
+        uiToast(ok ? '已复制到剪贴板' : '复制失败，请手动全选复制', ok ? 'is-success' : 'is-danger');
+      }
+    };
+    const dlTxt = () => {
+      const blob = new Blob(['\ufeff', txtArea.value], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (document.title.replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').trim() || '播出串联单') + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      if (typeof uiToast === 'function') { uiToast('已下载 .txt 文件，请在浏览器下载栏查看', 'is-success'); }
+    };
+    document.getElementById('txtCopyBtn').addEventListener('click', copyTxt);
+    document.getElementById('txtDlBtn').addEventListener('click', dlTxt);
+  }
 })();

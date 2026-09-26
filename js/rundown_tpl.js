@@ -13,6 +13,8 @@
   const fDef = document.getElementById('tplFDef');
   const fPfx = document.getElementById('tplFPfx');
   const fHp = document.getElementById('tplFHp');
+  const fTxtHead = document.getElementById('tplFTxtHead');
+  const fTxtItem = document.getElementById('tplFTxtItem');
 
   const openWith = (d) => {
     if (d) {
@@ -25,6 +27,8 @@
       if (fDef) { fDef.value = d.defcol || ''; }
       if (fPfx) { fPfx.value = d.prefix || ''; }
       if (fHp) { fHp.checked = (d.hp === '1'); }
+      if (fTxtHead) { fTxtHead.value = d.txthead || ''; }
+      if (fTxtItem) { fTxtItem.value = d.txtitem || ''; }
       const scope = d.scope || '0';
       ['0', '1', '2'].forEach((v) => {
         const el = document.getElementById('tplScope' + v);
@@ -53,6 +57,9 @@
       fRem.value = '';
       if (fDef) { fDef.value = ''; }
       if (fHp) { fHp.checked = false; }
+      if (fPfx) { fPfx.value = '{type}{col}'; }
+      if (fTxtHead) { fTxtHead.value = ''; }
+      if (fTxtItem) { fTxtItem.value = ''; }
       ['0', '1', '2'].forEach((v) => {
         const el = document.getElementById('tplScope' + v);
         if (el) { el.checked = (v === '0'); }
@@ -80,6 +87,17 @@
   modal.querySelectorAll('[data-close-tpl]').forEach((el) => el.addEventListener('click', closeTpl));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modal.classList.contains('is-active')) { closeTpl(); }
+  });
+
+  /* —— 参数分组页签：data-tpane 关联同名 pane，点击切换显示 —— */
+  modal.querySelectorAll('#tplTabs [data-tpane]').forEach((li) => {
+    li.addEventListener('click', () => {
+      modal.querySelectorAll('#tplTabs [data-tpane]').forEach((x) => x.classList.remove('is-active'));
+      modal.querySelectorAll('.tpl-pane').forEach((p) => p.classList.add('is-hidden'));
+      li.classList.add('is-active');
+      const pane = modal.querySelector('#' + li.getAttribute('data-tpane'));
+      if (pane) { pane.classList.remove('is-hidden'); }
+    });
   });
 
   /* —— 审播单模板弹窗（行定义多行文本；新建时预填默认六行结构）—— */

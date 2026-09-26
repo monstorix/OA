@@ -32,7 +32,7 @@ act = Request.QueryString("act") & ""
 
 ' —— 模板保存（POST，弹窗表单提交）——
 If act = "save" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POST" Then
-    Dim sId, sName, sScope, sCols, sHead, sSign, sRem, sStyle, sPaper, sDef, sPfx, sColList, c, sHp
+    Dim sId, sName, sScope, sCols, sHead, sSign, sRem, sStyle, sPaper, sDef, sPfx, sColList, c, sHp, sTxtHead, sTxtItem
     sId = RnValLng(Request.Form("id"))
     sName = Trim(Request.Form("name") & "")
     sScope = RnValLng(Request.Form("scope"))
@@ -52,6 +52,11 @@ If act = "save" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POS
     ' 表头 {title} 是否带前缀（0/1）：1=打印/导出单据表头也用带前缀标题
     sHp = RnValLng(Request.Form("headprefix"))
     If sHp <> 1 Then sHp = 0
+    ' 纯文本导出格式（留空＝内置默认：开头 {sitename}{colname}（{date}），时长{duration}…／条目 {seq}. {title}）
+    sTxtHead = Trim(Request.Form("txthead") & "")
+    If Len(sTxtHead) > 200 Then sTxtHead = Left(sTxtHead, 200)
+    sTxtItem = Trim(Request.Form("txtitem") & "")
+    If Len(sTxtItem) > 120 Then sTxtItem = Left(sTxtItem, 120)
     sRem = Trim(Request.Form("remark") & "")
     ' 列组合：仅接受白名单键，按规范顺序输出
     sColList = ""
@@ -75,12 +80,14 @@ If act = "save" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POS
             strSql = strSql & ", defcol='" & RnSqlStr(sDef) & "'"
             strSql = strSql & ", titleprefix='" & RnSqlStr(sPfx) & "'"
             strSql = strSql & ", headprefix=" & sHp
+            strSql = strSql & ", txthead='" & RnSqlStr(sTxtHead) & "'"
+            strSql = strSql & ", txtitem='" & RnSqlStr(sTxtItem) & "'"
             strSql = strSql & ", remark='" & RnSqlStr(sRem) & "' WHERE id=" & sId
         Else
-            strSql = "INSERT INTO rundown_tpl (name, scope, cols, headtext, signline, signstyle, paper, defcol, titleprefix, headprefix, remark) VALUES ('"
+            strSql = "INSERT INTO rundown_tpl (name, scope, cols, headtext, signline, signstyle, paper, defcol, titleprefix, headprefix, txthead, txtitem, remark) VALUES ('"
             strSql = strSql & RnSqlStr(sName) & "', " & sScope & ", '" & RnSqlStr(sColList) & "', '"
             strSql = strSql & RnSqlStr(sHead) & "', '" & RnSqlStr(sSign) & "', " & sStyle & ", " & sPaper & ", '"
-            strSql = strSql & RnSqlStr(sDef) & "', '" & RnSqlStr(sPfx) & "', " & sHp & ", '" & RnSqlStr(sRem) & "')"
+            strSql = strSql & RnSqlStr(sDef) & "', '" & RnSqlStr(sPfx) & "', " & sHp & ", '" & RnSqlStr(sTxtHead) & "', '" & RnSqlStr(sTxtItem) & "', '" & RnSqlStr(sRem) & "')"
         End If
         RnColRegister sDef
         If RnWrite(strSql) Then
@@ -185,7 +192,7 @@ If act = "colDel" Then
 End If
 
 ' —— 模板列表 ——
-Dim lIds(), lNames(), lScopes(), lColsL(), lHeads(), lSigns(), lRems(), lStyles(), lPapers(), lDefs(), lPfxs(), lHps(), lCnt
+Dim lIds(), lNames(), lScopes(), lColsL(), lHeads(), lSigns(), lRems(), lStyles(), lPapers(), lDefs(), lPfxs(), lHps(), lTxtHeads(), lTxtItems(), lCnt
 lCnt = 0
 ReDim lIds(49)
 ReDim lNames(49)
@@ -199,7 +206,9 @@ ReDim lPapers(49)
 ReDim lDefs(49)
 ReDim lPfxs(49)
 ReDim lHps(49)
-Set rsL = RnQ("SELECT id, name, scope+0 AS scopeNum, cols, headtext, signline, remark, signstyle+0 AS styleNum, paper+0 AS paperNum, defcol, titleprefix, headprefix+0 AS hpNum FROM rundown_tpl ORDER BY id")
+ReDim lTxtHeads(49)
+ReDim lTxtItems(49)
+Set rsL = RnQ("SELECT id, name, scope+0 AS scopeNum, cols, headtext, signline, remark, signstyle+0 AS styleNum, paper+0 AS paperNum, defcol, titleprefix, headprefix+0 AS hpNum, txthead, txtitem FROM rundown_tpl ORDER BY id")
 Do While Not rsL.EOF
     If lCnt > 49 Then Exit Do
     lIds(lCnt) = CLng(rsL("id") & "")
@@ -214,6 +223,8 @@ Do While Not rsL.EOF
     lDefs(lCnt) = rsL("defcol") & ""
     lPfxs(lCnt) = rsL("titleprefix") & ""
     lHps(lCnt) = CLng(rsL("hpNum") & "")
+    lTxtHeads(lCnt) = rsL("txthead") & ""
+    lTxtItems(lCnt) = rsL("txtitem") & ""
     lCnt = lCnt + 1
     rsL.MoveNext
 Loop
@@ -275,6 +286,7 @@ RnRelease
 <head>
 <% pageTitle = "播审单模板管理" %>
 <!--#include file="pagehead.asp"-->
+<link rel="stylesheet" href="css/rundown.css?v=20261006">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -311,9 +323,10 @@ RnRelease
     <div class="notification is-info is-light py-2">审播单模板已删除（生成时将回退到其余模板）。</div>
 <%End If%>
 
-    <div class="columns is-variable is-4">
-      <div class="column is-three-quarters">
-        <% ' 模板列表：编辑/新建走弹窗（data-* 预填，js/rundown_tpl.js） %>
+    <% ' 模板列表：编辑/新建走弹窗（data-* 预填，js/rundown_tpl.js）。
+       ' 各板块纵向全宽排列：外层已有侧栏，内层再并排分栏在任何笔记本宽度
+       ' 都会挤压右侧（实测），故不使用嵌套 columns %>
+
         <div class="box">
           <div class="level mb-2">
             <div class="level-left">
@@ -363,7 +376,7 @@ For li2 = 0 To lCnt - 1
               <button type="button" class="button is-small is-link is-light tpl-edit-btn"
                 data-id="<%=lIds(li2)%>" data-name="<%=RnHTM(lNames(li2))%>" data-scope="<%=lScopes(li2)%>"
                 data-cols="<%=RnHTM(lColsL(li2))%>" data-head="<%=RnHTM(lHeads(li2))%>"
-                data-sign="<%=RnHTM(lSigns(li2))%>" data-style="<%=lStyles(li2)%>" data-paper="<%=lPapers(li2)%>" data-defcol="<%=RnHTM(lDefs(li2))%>" data-prefix="<%=RnHTM(lPfxs(li2))%>" data-rem="<%=RnHTM(lRems(li2))%>" data-hp="<%=lHps(li2)%>">
+                data-sign="<%=RnHTM(lSigns(li2))%>" data-style="<%=lStyles(li2)%>" data-paper="<%=lPapers(li2)%>" data-defcol="<%=RnHTM(lDefs(li2))%>" data-prefix="<%=RnHTM(lPfxs(li2))%>" data-rem="<%=RnHTM(lRems(li2))%>" data-hp="<%=lHps(li2)%>" data-txthead="<%=RnHTM(lTxtHeads(li2))%>" data-txtitem="<%=RnHTM(lTxtItems(li2))%>">
                 <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
               </button>
               <a class="button is-small is-danger is-light" href="rundown_tpl.asp?act=del&amp;id=<%=lIds(li2)%>" data-confirm="确定删除该模板吗？" data-danger>删除</a>
@@ -430,9 +443,6 @@ Next
           </div>
 <%End If%>
         </div>
-      </div>
-
-      <div class="column is-one-quarter">
         <% ' 栏目字典：编排页栏目输入建议；保存条目时新栏目自动收录 %>
         <div class="box">
           <h2 class="title is-6 mb-2">栏目字典（<%=cCnt%>）</h2>
@@ -442,29 +452,29 @@ Next
               <input class="input is-small" type="text" name="name" maxlength="50" placeholder="栏目名称" required>
             </div>
             <div class="control">
-              <button type="submit" class="button is-small is-link"><span class="icon is-small"><i data-lucide="plus"></i></span></button>
+              <button type="submit" class="button is-small is-link"><span class="icon is-small"><i data-lucide="plus"></i></span><span class="is-hidden-mobile">新增</span></button>
             </div>
           </form>
 <%If cCnt = 0 Then%>
           <p class="has-text-grey is-size-7 mb-0">暂无栏目。</p>
 <%Else%>
-          <div class="rd-col-list">
+          <% ' 标签云布局：横向填充换行，充分利用宽度；删除钮内嵌于标签，天然对齐 %>
+          <div class="rd-col-cloud">
+            <div class="field is-grouped is-grouped-multiline mb-0">
 <%
 Dim ci
 For ci = 0 To cCnt - 1
 %>
-            <div class="rd-col-item">
-              <span><%=RnHTM(cNames(ci))%></span>
-              <a class="button is-small is-danger is-light" href="rundown_tpl.asp?act=colDel&amp;id=<%=cIds(ci)%>" data-confirm="确定删除栏目「<%=RnHTM(cNames(ci))%>」吗？" data-danger aria-label="删除"><span class="icon is-small"><i data-lucide="x"></i></span></a>
-            </div>
+              <div class="control">
+                <span class="tag is-light is-medium"><%=RnHTM(cNames(ci))%><a class="delete is-small" href="rundown_tpl.asp?act=colDel&amp;id=<%=cIds(ci)%>" data-confirm="确定删除栏目「<%=RnHTM(cNames(ci))%>」吗？" data-danger aria-label="删除栏目 <%=RnHTM(cNames(ci))%>" title="删除"></a></span>
+              </div>
 <%
 Next
 %>
+            </div>
           </div>
 <%End If%>
         </div>
-      </div>
-    </div>
       </div>
     </div>
   </div>
@@ -493,6 +503,15 @@ Next
             <label class="radio is-size-7"><input type="radio" name="scope" value="2" id="tplScope2">新媒体</label>
           </div>
         </div>
+        <% ' 参数分组页签：模板参数随功能增长，按用途分三组降低表单密度 %>
+        <div class="tabs is-small mb-0" id="tplTabs">
+          <ul>
+            <li class="is-active" data-tpane="tpane1"><a>打印表格</a></li>
+            <li data-tpane="tpane2"><a>标题前缀</a></li>
+            <li data-tpane="tpane3"><a>纯文本导出</a></li>
+          </ul>
+        </div>
+        <div class="tpl-pane" id="tpane1">
         <div class="field">
           <label class="label is-small mb-0">表格列（至少一列；列序按规范固定）</label>
           <div class="control is-flex is-flex-wrap-wrap" style="gap:.4rem 1rem;">
@@ -528,6 +547,8 @@ Next
             <label class="radio is-size-7"><input type="radio" name="paper" value="1" id="tplPaper1">A4 纵向</label>
           </div>
         </div>
+        </div>
+        <div class="tpl-pane is-hidden" id="tpane2">
         <div class="field">
           <label class="label is-small mb-0">默认栏目（新建串联单时预填；条目留空即继承）</label>
           <div class="control"><input class="input is-small" type="text" name="defcol" id="tplFDef" list="tplColList" maxlength="50" placeholder="如：新闻／专题，留空则不预填"></div>
@@ -540,6 +561,19 @@ Next
         <div class="field">
           <label class="checkbox is-size-7"><input type="checkbox" name="headprefix" id="tplFHp" value="1"> 单据表头也带前缀（表头 <code>{title}</code>）</label>
           <p class="help mb-0">勾选后，打印/导出的单据表头 <code>{title}</code> 也显示带前缀标题——串联单是整单、无平台/类型，故只取<strong>【整单栏目】</strong>+本单标题；不勾选则表头只用原单标题（默认）。</p>
+        </div>
+        </div>
+        <div class="tpl-pane is-hidden" id="tpane3">
+        <div class="field">
+          <label class="label is-small mb-0">纯文本导出·开头行（打印页「纯文本」按钮的复制/下载内容）</label>
+          <div class="control"><input class="input is-small" type="text" name="txthead" id="tplFTxtHead" maxlength="200" placeholder="{sitename}{colname}（{date}），时长{duration}，节目单如下。"></div>
+          <p class="help mb-0">令牌：<code>{sitename}</code> 站点名 · <code>{colname}</code> 整单栏目 · <code>{date}</code> 播出日期 · <code>{duration}</code> 总时长 · <code>{title}</code> 单据标题</p>
+        </div>
+        <div class="field mb-0">
+          <label class="label is-small mb-0">纯文本导出·条目行（每条一行，自动编号）</label>
+          <div class="control"><input class="input is-small" type="text" name="txtitem" id="tplFTxtItem" maxlength="120" placeholder="{seq}. {title}"></div>
+          <p class="help mb-0">令牌：<code>{seq}</code> 序号 · <code>{title}</code> 条目标题（已含拣稿前缀）· <code>{colname}</code> 条目栏目 · <code>{dur}</code> 条目时长 · <code>{remark}</code> 备注</p>
+        </div>
         </div>
         <datalist id="tplColList">
 <%
@@ -618,6 +652,6 @@ Next
 </div>
 
 <!--#include file="pagefoot.asp"-->
-<script src="js/rundown_tpl.js?v=20261007"></script>
+<script src="js/rundown_tpl.js?v=20261008"></script>
 </body>
 </html>
