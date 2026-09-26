@@ -603,6 +603,9 @@ Set conn = Nothing
             <%If Not hasTags Then%>
             <p class="help mt-1 mb-0">暂无可选标签，可由编辑在「标签管理」中创建。</p>
             <%End If%>
+            <% ' 标签数据/已选集合（前端标签选择器的数据源；隐藏域 tagid 随选中态由 JS 同步） %>
+            <input type="hidden" id="tagData" value="<%=Server.HTMLEncode(tagJs)%>">
+            <input type="hidden" id="tagSelData" value="<%=tagSelJs%>">
             </div>
             <input type="hidden" id="docTypeVal" value="<%=docType%>">
             <input type="hidden" id="ReporterName" value="<%=Server.HTMLEncode(docReporterName)%>">
