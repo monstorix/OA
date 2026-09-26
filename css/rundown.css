@@ -177,3 +177,21 @@ body.rd-print-body {
 @media screen and (max-width: 768px) {
   .rd-meta-item.is-mid, .rd-meta-item.is-grow { flex: 1 1 100%; }
 }
+
+/* 9. 模板页「行定义语法」说明：取值键速查表（键名＋释义成列，扫读友好）
+      替代原先一段长散文；排版细则收进 <details>，默认收起 */
+.rd-syntax-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .9rem;
+  color: hsl(0, 0%, 35%);
+}
+.rd-syntax-keys > span { white-space: nowrap; }
+.rd-syntax-more { margin-top: .35rem; }
+.rd-syntax-more > summary {
+  cursor: pointer;
+  font-size: .8125rem;
+  color: hsl(0, 0%, 45%);
+  list-style: revert;
+}
+.rd-syntax-more > summary:hover { color: var(--bulma-link, #1d5caf); }

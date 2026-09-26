@@ -182,7 +182,7 @@ RnRelease
 <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
   onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
 <script>document.addEventListener('DOMContentLoaded', function () { if (window.__initLucide) window.__initLucide(); });</script>
-<link rel="stylesheet" href="css/rundown.css?v=20261012">
+<link rel="stylesheet" href="css/rundown.css?v=20261013">
 <% ' 纸张方向由模板决定（横向/纵向 A4）。@page 必须**顶层**声明（paged media 专用，
    ' 无需也不能包在 @media print 里——包起来后 Chrome 打印预览不采纳 size，
    ' 仍按上次/默认纸张方向出图，实测表现为「屏幕预览撑满、打印却撑不满」）。

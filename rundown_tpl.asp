@@ -286,7 +286,7 @@ RnRelease
 <head>
 <% pageTitle = "模板与栏目管理" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261012">
+<link rel="stylesheet" href="css/rundown.css?v=20261013">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -405,7 +405,9 @@ Next
               </div>
             </div>
           </div>
-          <p class="help mt-0 mb-2">行定义语法：每行一个表格行，行内可写多个「标签|取值键」并用 <code>;</code> 分隔；取值键：<code>title</code> 标题、<code>reporter</code> 记者、<code>gjdata</code> 播出时间、<code>doctype</code> 类型、<code>tags</code> 标签、<code>status</code> 审稿状态、<code>docid</code> 记录号、<code>content</code> 正文、<code>blank</code> 空白手签栏。<b>所有行统一为「说明列｜内容列」网格</b>：同一模板内列宽与列数由最多键的一行决定，键少的行由末个内容格跨列补齐（列上下严格对齐）；标题行预留约 1/4 张 A5，手签行与正文行各有固定书写高度。生成 <b>xls 单文件</b>：每页两篇（A5 对切）、含页面设置与切割参考线。</p>
+          <% ' 语法说明整体收进「新建/编辑」弹窗（那才是编辑行定义的地方），
+             ' 列表区只留一行指路，版面保持干净 %>
+          <p class="help mt-0 mb-2">行定义语法、取值键速查与排版细则见「新建审播单模板」／「编辑」弹窗。</p>
 <%If fCnt = 0 Then%>
           <p class="has-text-grey is-size-7">还没有审播单模板；系统就绪时会自动播种默认模板。</p>
 <%Else%>
@@ -513,7 +515,8 @@ Next
         </div>
         <div class="tpl-pane" id="tpane1">
         <div class="field">
-          <label class="label is-small mb-0">表格列（至少一列；列序按规范固定）</label>
+          <label class="label is-small mb-0">表格列</label>
+          <p class="help mt-0 mb-1">至少一列；列序按规范固定。</p>
           <div class="control is-flex is-flex-wrap-wrap" style="gap:.4rem 1rem;">
 <%
 Dim c3
@@ -526,11 +529,17 @@ Next
           </div>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">表头标题（占位 {sitename} {date} {title}）</label>
+          <label class="label is-small mb-0">表头标题</label>
           <div class="control"><input class="input is-small" type="text" name="headtext" id="tplFHead" maxlength="100" placeholder="{sitename} 播出串联单"></div>
+          <div class="rd-syntax-keys is-size-7 mt-1">
+            <span><code>{sitename}</code> 站点名</span>
+            <span><code>{date}</code> 播出日期</span>
+            <span><code>{title}</code> 单据标题</span>
+          </div>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">手签行（逗号分隔，如：制作,审核,值班主编）</label>
+          <label class="label is-small mb-0">手签行</label>
+          <p class="help mt-0 mb-1">逗号分隔，如：<code>制作,审核,值班主编</code>。</p>
           <div class="control"><input class="input is-small" type="text" name="signline" id="tplFSign" maxlength="255"></div>
         </div>
         <div class="field">
@@ -550,13 +559,20 @@ Next
         </div>
         <div class="tpl-pane is-hidden" id="tpane2">
         <div class="field">
-          <label class="label is-small mb-0">默认栏目（新建串联单时预填；条目留空即继承）</label>
+          <label class="label is-small mb-0">默认栏目</label>
+          <p class="help mt-0 mb-1">新建串联单时预填；条目留空即继承本栏目。</p>
           <div class="control"><input class="input is-small" type="text" name="defcol" id="tplFDef" list="tplColList" maxlength="50" placeholder="如：新闻／专题，留空则不预填"></div>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">标题前缀（拣稿入单时按令牌合成，留空=不带前缀）</label>
+          <label class="label is-small mb-0">标题前缀</label>
+          <p class="help mt-0 mb-1">拣稿入单时按令牌合成；留空＝不带前缀。</p>
           <div class="control"><input class="input is-small" type="text" name="titleprefix" id="tplFPfx" maxlength="60" placeholder="{platform}{type}{col}"></div>
-          <p class="help mb-0"><code>{platform}</code> 平台（标准/新媒）·<code>{type}</code> 类型标签（如 时政）·<code>{col}</code> 专栏标签（可多个，各自成括号）；缺项自动略去，例：<code>{type}{col}</code> → 【时政】【中国农民丰收节】标题</p>
+          <div class="rd-syntax-keys is-size-7 mt-1">
+            <span><code>{platform}</code> 平台（标准／新媒）</span>
+            <span><code>{type}</code> 类型标签（如 时政）</span>
+            <span><code>{col}</code> 专栏标签（可多个）</span>
+          </div>
+          <p class="help mt-1 mb-0">缺项自动略去，例：<code>{type}{col}</code> → 【时政】【中国农民丰收节】稿件标题</p>
         </div>
         <div class="field">
           <label class="checkbox is-size-7"><input type="checkbox" name="headprefix" id="tplFHp" value="1"> 单据表头也带前缀（表头 <code>{title}</code>）</label>
@@ -565,14 +581,28 @@ Next
         </div>
         <div class="tpl-pane is-hidden" id="tpane3">
         <div class="field">
-          <label class="label is-small mb-0">纯文本导出·开头行（打印页「纯文本」按钮的复制/下载内容）</label>
+          <label class="label is-small mb-0">纯文本导出·开头行</label>
+          <p class="help mt-0 mb-1">打印页「纯文本」按钮的复制／下载内容；整单一行。</p>
           <div class="control"><input class="input is-small" type="text" name="txthead" id="tplFTxtHead" maxlength="200" placeholder="{sitename}{colname}（{date}），时长{duration}，节目单如下。"></div>
-          <p class="help mb-0">令牌：<code>{sitename}</code> 站点名 · <code>{colname}</code> 整单栏目 · <code>{date}</code> 播出日期 · <code>{duration}</code> 总时长 · <code>{title}</code> 单据标题</p>
+          <div class="rd-syntax-keys is-size-7 mt-1">
+            <span><code>{sitename}</code> 站点名</span>
+            <span><code>{colname}</code> 整单栏目</span>
+            <span><code>{date}</code> 播出日期</span>
+            <span><code>{duration}</code> 总时长</span>
+            <span><code>{title}</code> 单据标题</span>
+          </div>
         </div>
         <div class="field mb-0">
-          <label class="label is-small mb-0">纯文本导出·条目行（每条一行，自动编号）</label>
+          <label class="label is-small mb-0">纯文本导出·条目行</label>
+          <p class="help mt-0 mb-1">每条一行，自动编号。</p>
           <div class="control"><input class="input is-small" type="text" name="txtitem" id="tplFTxtItem" maxlength="120" placeholder="{seq}. {title}"></div>
-          <p class="help mb-0">令牌：<code>{seq}</code> 序号 · <code>{title}</code> 条目标题（已含拣稿前缀）· <code>{colname}</code> 条目栏目 · <code>{dur}</code> 条目时长 · <code>{remark}</code> 备注</p>
+          <div class="rd-syntax-keys is-size-7 mt-1">
+            <span><code>{seq}</code> 序号</span>
+            <span><code>{title}</code> 条目标题（已含拣稿前缀）</span>
+            <span><code>{colname}</code> 条目栏目</span>
+            <span><code>{dur}</code> 条目时长</span>
+            <span><code>{remark}</code> 备注</span>
+          </div>
         </div>
         </div>
         <datalist id="tplColList">
@@ -614,29 +644,57 @@ Next
           <div class="control"><input class="input is-small" type="text" name="fname" id="ftplFName" maxlength="50" required></div>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">表头标题（占位 {sitename} {date} {title}）</label>
+          <label class="label is-small mb-0">表头标题</label>
           <div class="control"><input class="input is-small" type="text" name="fhead" id="ftplFHead" maxlength="100" placeholder="{sitename} 审播单"></div>
+          <div class="rd-syntax-keys is-size-7 mt-1">
+            <span><code>{sitename}</code> 站点名</span>
+            <span><code>{date}</code> 播出日期</span>
+            <span><code>{title}</code> 单据标题</span>
+          </div>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">纸张方向（均为每页两篇、A5 对切）</label>
+          <label class="label is-small mb-0">纸张方向</label>
+          <p class="help mt-0 mb-1">均为每页两篇、A5 对切。</p>
           <div class="control is-flex" style="gap:.4rem 1rem;">
             <label class="radio is-size-7"><input type="radio" name="fpaper" value="0" id="fPaper0">A4 横向（左右两篇，沿中线竖切）</label>
             <label class="radio is-size-7"><input type="radio" name="fpaper" value="1" id="fPaper1">A4 纵向（上下两篇，沿中线横切）</label>
           </div>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">标题前缀（拣稿生成时按令牌合成，留空=不带前缀）</label>
+          <label class="label is-small mb-0">标题前缀</label>
+          <p class="help mt-0 mb-1">拣稿生成时按令牌合成；留空＝不带前缀。</p>
           <div class="control"><input class="input is-small" type="text" name="ftitleprefix" id="ftplFPfx" maxlength="60" placeholder="{type}{col}"></div>
-          <p class="help mb-0"><code>{platform}</code> 平台（标准/新媒）·<code>{type}</code> 类型标签·<code>{col}</code> 专栏标签（可多个）；缺项自动略去，例：<code>{type}{col}</code> → 【时政】【中国农民丰收节】标题</p>
+          <div class="rd-syntax-keys is-size-7 mt-1">
+            <span><code>{platform}</code> 平台（标准／新媒）</span>
+            <span><code>{type}</code> 类型标签（如 时政）</span>
+            <span><code>{col}</code> 专栏标签（可多个）</span>
+          </div>
+          <p class="help mt-1 mb-0">缺项自动略去，例：<code>{type}{col}</code> → 【时政】【中国农民丰收节】稿件标题</p>
         </div>
         <div class="field">
           <label class="checkbox is-size-7"><input type="checkbox" name="fheadprefix" id="ftplFHp" value="1"> 单据表头也带前缀（表头 <code>{title}</code>）</label>
           <p class="help mb-0">勾选后，审播单表头 <code>{title}</code> 也显示带前缀标题（与「稿件标题」格同串，如【时政】原稿标题）；不勾选则表头只用原稿标题（默认）。</p>
         </div>
         <div class="field">
-          <label class="label is-small mb-0">行定义（每行一个表格行；多个「标签|取值键」用 ; 分隔）</label>
+          <label class="label is-small mb-0">行定义</label>
+          <p class="help mt-0 mb-1">每行一个表格行；行内可写多个「标签|取值键」，用 <code>;</code> 分隔。</p>
           <div class="control"><textarea class="textarea is-small" name="frowdef" id="ftplFRows" rows="8" spellcheck="false"></textarea></div>
-          <p class="help mb-0">取值键：<code>title</code>／<code>reporter</code>／<code>gjdata</code>／<code>doctype</code>／<code>tags</code>／<code>status</code>／<code>docid</code>／<code>content</code>／<code>blank</code>（blank 为空白手签栏）。</p>
+          <% ' 取值键速查与排版细则：原在列表区上方，现随「行定义」字段归位到这里 %>
+          <div class="rd-syntax-keys is-size-7 mt-2">
+            <span><code>title</code> 标题</span>
+            <span><code>reporter</code> 记者</span>
+            <span><code>gjdata</code> 播出时间</span>
+            <span><code>doctype</code> 类型</span>
+            <span><code>tags</code> 标签</span>
+            <span><code>status</code> 审稿状态</span>
+            <span><code>docid</code> 记录号</span>
+            <span><code>content</code> 正文</span>
+            <span><code>blank</code> 空白手签栏</span>
+          </div>
+          <details class="rd-syntax-more">
+            <summary>排版细则与生成方式</summary>
+            <p class="help mb-0 mt-1">所有行统一为「说明列｜内容列」网格：列宽与列数由最多键的一行决定，键少的行由末个内容格跨列补齐（列上下严格对齐）；标题行预留约 1/4 张 A5，手签行与正文行各有固定书写高度。生成 <b>xls 单文件</b>：每页两篇（A5 对切）、含页面设置与切割参考线。</p>
+          </details>
         </div>
         <div class="field mb-0">
           <label class="label is-small mb-0">备注</label>
