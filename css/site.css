@@ -693,3 +693,11 @@ body.bd-mode .table.is-card-list td.bd-cell { display: table-cell; }
   /* 窄屏：操作组独占次行，避免标题被挤压换行 */
   .page-head .page-head-actions { margin-left: 0; width: 100%; }
 }
+
+/* 27. 列表行悬停对比度：Bulma 1 的 hover 色取 scheme-main-bis（与行底色几乎无差），
+      稿件管理/搜索/串联单列表等各列表在不同屏幕与环境光下难以辨认当前行——
+      浅色主题下加深一档；仅覆盖变量，随主题与 Bulma 升级自动一致 */
+html[data-theme="light"] {
+  --bulma-table-row-hover-background-color: hsl(221, 14%, 91%);
+  --bulma-table-striped-row-even-hover-background-color: hsl(221, 14%, 89%);
+}
