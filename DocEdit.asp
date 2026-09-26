@@ -521,29 +521,37 @@ Set rsRepAll = Nothing
             </div>
           </div>
           <% ' mb-3 不加：末面板与编辑器底对齐（CSS 间距助手带 !important 不可覆盖） %>
-          <div class="box">
-            <h2 class="title is-6 mb-2">标签</h2>
-            <% ' 平台标签（即稿件类型，单选）移入本面板：平台/类型/专栏三类一处触达 %>
-            <div class="field">
-              <label class="label is-small mb-0">平台（单选）</label>
-              <div class="control is-flex" style="gap:.4rem 1rem;">
-                <label class="radio is-size-7"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>标准</label>
-                <label class="radio is-size-7"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
-              </div>
-              <p class="help mt-0 mb-1">平台＝稿件类型，决定计分口径与单据平台标识；类型标签每稿一个，专栏标签可多个。</p>
-            </div>
-            <div class="control">
-            <span id="tagSelBox" class="tag-sel"></span>
-            <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
-            <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
-            <span id="tagList"></span>
 <%
-' 全站标签数据与当前稿件已选标签输出为 JS 数组，由前端渲染搜索+点选控件
+' —— 平台标签显示名（site_settings 可改名；读取失败回退 标准/新媒；不做缓存取最新值）——
+Dim plat0, plat1, rsPlat
+plat0 = "标准"
+plat1 = "新媒"
+On Error Resume Next
+Err.Clear
+Set rsPlat = Nothing
+If g3Ready Then Set rsPlat = g3.Query("SELECT setting_key, setting_value FROM site_settings" & _
+    " WHERE setting_key IN ('tag_platform_0_name','tag_platform_1_name')")
+If IsEmpty(rsPlat) Then
+    If adodbMode <> "off" Then Set rsPlat = conn.Execute("SELECT setting_key, setting_value FROM site_settings" & _
+        " WHERE setting_key IN ('tag_platform_0_name','tag_platform_1_name')")
+End If
+If Err.Number = 0 And Not IsEmpty(rsPlat) Then
+    Do While Not rsPlat.EOF
+        If (rsPlat("setting_key") & "") = "tag_platform_0_name" And Trim(rsPlat("setting_value") & "") <> "" Then plat0 = Left(Trim(rsPlat("setting_value") & ""), 20)
+        If (rsPlat("setting_key") & "") = "tag_platform_1_name" And Trim(rsPlat("setting_value") & "") <> "" Then plat1 = Left(Trim(rsPlat("setting_value") & ""), 20)
+        rsPlat.MoveNext
+    Loop
+    rsPlat.Close
+    Set rsPlat = Nothing
+End If
+Err.Clear
+On Error GoTo 0
+' —— 全站标签数据与当前稿件已选标签输出为 JS 数组，由前端渲染搜索+点选控件 ——
 ' （隐藏域 tagid 由脚本维护，保存时随表单提交，后端同步逻辑不变）
-tagJs = ""
-tagSelJs = ""
 ' kind：1 平台 / 2 类型 / 3 专栏——前端据此把「类型」渲染为单选、其余多选；
 ' 分类列未就绪时全部按专栏（3）输出（行为与旧版一致）
+tagJs = ""
+tagSelJs = ""
 Dim tagKindOn, tagKindNum
 tagKindOn = TagKindReady()
 If tagKindOn Then
@@ -577,11 +585,24 @@ End If
 conn.Close
 Set conn = Nothing
 %>
-            <input type="hidden" id="tagData" value="<%=Server.HTMLEncode(tagJs)%>">
-            <input type="hidden" id="tagSelData" value="<%=tagSelJs%>">
-<%If Not hasTags Then%>
-            <span class="has-text-grey is-size-7">暂无可选标签，可由编辑在「标签管理」中创建</span>
-<%End If%>
+          <div class="box">
+            <h2 class="title is-6 mb-2">标签</h2>
+            <% ' 平台标签（即稿件类型，单选）与类型/专栏同面板、同标签形态；显示名可在标签管理改名 %>
+            <div class="field">
+              <div class="control is-flex" style="gap:.35rem;flex-wrap:wrap;">
+                <label class="tag is-medium plat-opt<%If docType = 0 Then%> is-selected<%End If%>"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>><%=Server.HTMLEncode(plat0)%></label>
+                <label class="tag is-medium plat-opt<%If docType = 1 Then%> is-selected<%End If%>"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>><%=Server.HTMLEncode(plat1)%></label>
+              </div>
+            </div>
+            <div class="control">
+            <span id="tagSelBox" class="tag-sel"></span>
+            <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+            <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
+            <span id="tagList"></span>
+            <% ' 无标签提示为块级独立行，避免与输入控件同行挤压 %>
+            <%If Not hasTags Then%>
+            <p class="help mt-1 mb-0">暂无可选标签，可由编辑在「标签管理」中创建。</p>
+            <%End If%>
             </div>
             <input type="hidden" id="docTypeVal" value="<%=docType%>">
             <input type="hidden" id="ReporterName" value="<%=Server.HTMLEncode(docReporterName)%>">

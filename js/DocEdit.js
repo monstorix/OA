@@ -693,6 +693,10 @@ const docTypeVal = document.getElementById('docTypeVal');
 document.querySelectorAll('input[name="doctype"]').forEach((r) => {
   r.addEventListener('change', () => {
     if (docTypeVal) { docTypeVal.value = r.value; }
+    // 平台 chip 选中态（与标签点选同款视觉语言）
+    document.querySelectorAll('.plat-opt').forEach((chip) => {
+      chip.classList.toggle('is-selected', chip.querySelector('input').checked);
+    });
   });
 });
 
@@ -704,8 +708,9 @@ const renderTagSel = () => {
   for (const id of ordered) {
     const t = tagById(id);
     if (!t) { continue; }
+    // Bulma tag + 内嵌 delete：与全站徽章规范一致
     const chip = document.createElement('span');
-    chip.className = 'tag-chip';
+    chip.className = 'tag is-medium';
     chip.style.background = t.color;
     if (isTypeTag(t)) {
       chip.style.borderLeft = '3px solid #1d5caf';
@@ -714,11 +719,11 @@ const renderTagSel = () => {
       chip.title = '专栏标签';
     }
     chip.textContent = t.name;
-    const x = document.createElement('a');
-    x.href = 'javascript:void(0)';
-    x.className = 'tag-x';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'delete is-small';
     x.title = '移除';
-    x.textContent = '×';
+    x.setAttribute('aria-label', '移除标签 ' + t.name);
     x.onclick = () => removeTag(t.id);
     chip.appendChild(x);
     box.appendChild(chip);
@@ -765,18 +770,18 @@ const renderTagList = (kwRaw) => {
   }
   // 分组呈现：类型（单选）与专栏（多选）分开，避免误把专栏当类目
   const groups = [
-    { label: '类型标签（单选，如 时政 / 民生）', list: items.filter(isTypeTag), type: true },
-    { label: '专栏标签（可多选，如 中国农民丰收节）', list: items.filter((t) => !isTypeTag(t)), type: false },
+    { label: '类型（单选）', list: items.filter(isTypeTag), type: true },
+    { label: '专栏（可多选）', list: items.filter((t) => !isTypeTag(t)), type: false },
   ];
   for (const g of groups) {
     if (!g.list.length) { continue; }
     const hd = document.createElement('div');
+    hd.className = 'tag-group-hd';
     hd.textContent = g.label;
-    hd.style.cssText = 'font-size:.6875rem;color:#7a7a7a;margin:.25rem 0 .15rem;';
     list.appendChild(hd);
     for (const t of g.list) {
       const chip = document.createElement('span');
-      chip.className = 'tag-opt';
+      chip.className = 'tag is-light is-medium tag-cand';
       chip.style.background = t.color;
       chip.title = g.type ? '点击设为类型标签（将替换当前类型标签）' : '点击加入专栏标签';
       chip.textContent = t.name;

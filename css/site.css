@@ -110,24 +110,15 @@ body.has-navbar-fixed-top > .footer {
 /* 下拉浮层压过右栏 sticky 面板（z 10）与编辑区，防右缘遮挡 */
 .w-e-bar .w-e-drop-panel, .w-e-bar .w-e-select-list { z-index: 20; }
 
-/* 6. 标签选择器（DocEdit 编辑页专用） */
-.tag-sel { display: block; }
-.tag-chip, .tag-opt {
-  display: inline-block;
-  height: 24px;
-  line-height: 22px;
-  padding: 0 8px;
-  margin: 2px 4px 2px 0;
-  border: 1px solid rgba(0, 0, 0, .25);
-  border-radius: 4px;
-  font-size: .8rem;
-  box-sizing: border-box;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-.tag-chip .tag-x { margin-left: 5px; color: #C00; text-decoration: none; font-weight: bold; }
-.tag-opt { cursor: pointer; }
-.tag-opt:hover { outline: 2px solid var(--bulma-link); }
+/* 6. 标签选择器（DocEdit 编辑页）：与 Bulma tag 对齐（旧自定义 chip 样式移除，
+      渲染端直接输出 .tag/.delete 结构），仅保留候选可点态/分组标题/平台单选选中态 */
+.tag-cand { cursor: pointer; }
+.tag-cand:hover { box-shadow: 0 0 0 2px var(--bulma-link, #1d5caf); }
+.tag-group-hd { font-size: .6875rem; color: hsl(0, 0%, 48%); margin: .25rem 0 .15rem; }
+.plat-opt { cursor: pointer; }
+.plat-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.plat-opt.is-selected { background: var(--bulma-link, #1d5caf) !important; color: #fff; }
+.plat-opt.is-selected .delete { background-color: hsl(0, 0%, 100%); }
 
 /* 7. 编辑器容器 */
 /* 【勿加 overflow】wangEditor 的下拉浮层（.w-e-drop-panel/.w-e-select-list）
