@@ -39,6 +39,95 @@ ElseIf IsNumeric(jf) And jf <> "" Then
     jfWhere = " AND d.id IN (SELECT doc_id FROM doc_reporters WHERE user_id = " & CLng(jf) & ")"
 End If
 
+' —— 类型标签筛选（仅编辑/管理员）——
+' 目的：集中给某一类稿件（如「时政」）打分。**专栏标签不参与筛选**——专栏稿件无需打分，
+' 列表里的标签列只是展示参考。选项在服务端一次性读入数组：rsU 游标在页面后段才开启，
+' 若在其后再发查询会成为嵌套游标，故这里先取完（数组供 HTML 段渲染选项）
+Dim tg, tgWhere, tagKindOn, rsTK
+tg = Trim(Request.QueryString("tg") & "")
+tgWhere = ""
+If isEditor And tg <> "" And IsNumeric(tg) Then
+    ' 严格按「类型标签」放行：即便有人手改 URL 传专栏/平台标签 id 也不参与筛选
+    ' （专栏稿件无需打分；平台归属派生自 doc.type 不是标签行）
+    Set rsTK = Nothing
+    If g3Ready Then Set rsTK = g3.Query("SELECT kind+0 AS kN FROM tags WHERE id=" & CLng(tg))
+    If Not g3Ready Or IsEmpty(rsTK) Then Set rsTK = conn.Execute("SELECT kind+0 AS kN FROM tags WHERE id=" & CLng(tg))
+    If Not IsEmpty(rsTK) Then
+        If Not rsTK.EOF Then
+            If CLng("0" & (rsTK("kN") & "")) = 2 Then
+                tgWhere = " AND d.id IN (SELECT doc_id FROM doc_tags WHERE tags_id = " & CLng(tg) & ")"
+            Else
+                tg = ""
+            End If
+        End If
+        rsTK.Close
+        Set rsTK = Nothing
+    End If
+End If
+Dim ttIds, ttNames, ttCnt2, rsTT
+ttCnt2 = 0
+ReDim ttIds(49)
+ReDim ttNames(49)
+tagKindOn = TagKindReady()
+If isEditor And tagKindOn Then
+    Set rsTT = Nothing
+    If g3Ready Then Set rsTT = g3.Query("SELECT id, name FROM tags WHERE kind=2 ORDER BY id LIMIT 50")
+    If Not g3Ready Or IsEmpty(rsTT) Then Set rsTT = conn.Execute("SELECT id, name FROM tags WHERE kind=2 ORDER BY id LIMIT 50")
+    If Not IsEmpty(rsTT) Then
+        Do While Not rsTT.EOF
+            If ttCnt2 > 49 Then Exit Do
+            ttIds(ttCnt2) = CLng(rsTT("id") & "")
+            ttNames(ttCnt2) = rsTT("name") & ""
+            ttCnt2 = ttCnt2 + 1
+            rsTT.MoveNext
+        Loop
+        rsTT.Close
+        Set rsTT = Nothing
+    End If
+End If
+
+' 表格列宽（固定布局按百分比；两组各凑满 100%）——记分区因此稳定落在右侧，
+' 不再像自动布局那样把余量堆在记分区右边
+Dim wId, wTitle, wTags, wScore, wStat, wAct
+If isEditor Then
+    wId = "7%"
+    wTitle = "25%"
+    wTags = "18%"
+    wScore = "24%"
+    wStat = "14%"
+    wAct = "12%"
+Else
+    wId = "8%"
+    wTitle = "32%"
+    wTags = "20%"
+    wScore = "26%"
+    wStat = "14%"
+    wAct = ""
+End If
+
+' 标签底色白名单化（与稿件库/搜索页同款，保证徽章背景色安全）
+Function TagColor(ByVal c)
+    Dim tC, jC, chC, okC
+    tC = Trim(c & "")
+    If tC = "" Then
+        TagColor = "#E5ECF9"
+        Exit Function
+    End If
+    okC = True
+    For jC = 1 To Len(tC)
+        chC = Mid(tC, jC, 1)
+        If InStr("#0123456789abcdefABCDEF", chC) = 0 Then
+            okC = False
+            Exit For
+        End If
+    Next
+    If okC And Len(tC) <= 7 Then
+        TagColor = tC
+    Else
+        TagColor = "#E5ECF9"
+    End If
+End Function
+
 ' 相邻月份与翻月链接参数：上月/下月快捷按钮使历史回顾一键可达
 ' （月份输入框太隐蔽，实测记者端难以发现可回看历史）；
 ' 编辑端翻月时保留当前记者筛选（jf），记者端无此参数
@@ -46,10 +135,11 @@ Dim mPrev, mNext, navQ
 dTmp = CDate(m & "-01")
 mPrev = Year(DateAdd("m", -1, dTmp)) & "-" & Right("0" & Month(DateAdd("m", -1, dTmp)), 2)
 mNext = Year(DateAdd("m", 1, dTmp)) & "-" & Right("0" & Month(DateAdd("m", 1, dTmp)), 2)
-If isEditor And jf <> "" And IsNumeric(jf) Then
-    navQ = "&jf=" & Server.URLEncode(jf)
-Else
-    navQ = ""
+' 翻月链接保留当前筛选（记者 + 类型标签），否则翻月即丢筛选条件
+navQ = ""
+If isEditor Then
+    If jf <> "" And IsNumeric(jf) Then navQ = navQ & "&jf=" & Server.URLEncode(jf)
+    If tg <> "" And IsNumeric(tg) Then navQ = navQ & "&tg=" & Server.URLEncode(tg)
 End If
 
 ' score/doc_reporters 自适应（缺失时自动补建；失败则计分 UI 降级为提示）
@@ -61,7 +151,7 @@ Dim totalScore
 totalScore = ScoreTotal()
 
 Dim strWhere, strSql, rs, isSaved
-strWhere = " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & jfWhere
+strWhere = " WHERE DATE_FORMAT(d.Docdata, '%Y-%m') = '" & m & "' AND d.type = 0" & jfWhere & tgWhere
 
 ' —— 统计（精炼整合）：当月稿件数全员展示；记者另展示本人合计得分。
 '    原「已评稿次数」「全体记者合计得分」不实用，已去除；编辑端计数
@@ -133,6 +223,39 @@ Loop
 If pageIds <> "" Then rowOrder = Split(pageIds, ",")
 rs.Close
 Set rs = Nothing
+
+' —— 标签徽章一次性预取（与稿件库同款：单条 IN 查询 + 同形徽章，消除逐行 N+1）——
+' 类型标签（kind=2）与专栏标签同列展示：专栏稿件无需打分，该列仅作参考。
+' kind 列未就绪时按「全部当专栏」降级（与全站口径一致）
+Dim tagMap, rsTg, kindSql2, curTagDoc, curTagHtml
+Set tagMap = Server.CreateObject("Scripting.Dictionary")
+If pageIds <> "" Then
+    If tagKindOn Then
+        kindSql2 = "t.kind+0 AS kN"
+    Else
+        kindSql2 = "3 AS kN"
+    End If
+    Set rsTg = Nothing
+    If g3Ready Then Set rsTg = g3.Query("SELECT dt.doc_id, t.name, t.color, " & kindSql2 & " FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
+    If Not g3Ready Or IsEmpty(rsTg) Then Set rsTg = conn.Execute("SELECT dt.doc_id, t.name, t.color, " & kindSql2 & " FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
+    If Not IsEmpty(rsTg) Then
+        Do While Not rsTg.EOF
+            curTagDoc = CLng(rsTg("doc_id"))
+            curTagHtml = ""
+            If tagMap.Exists(curTagDoc) Then curTagHtml = tagMap(curTagDoc)
+            If CLng("0" & (rsTg("kN") & "")) = 2 Then
+                curTagHtml = curTagHtml & "<span class=""tag has-icon tag-badge tag-type"" style=""background:" & TagColor(rsTg("color") & "") & """ title=""类型标签""><i data-lucide=""tag""></i>" & Server.HTMLEncode(rsTg("name") & "") & "</span> "
+            Else
+                curTagHtml = curTagHtml & "<span class=""tag has-icon tag-badge tag-col"" style=""background:" & TagColor(rsTg("color") & "") & """ title=""专栏标签""><i data-lucide=""hash""></i>" & Server.HTMLEncode(rsTg("name") & "") & "</span> "
+            End If
+            tagMap(curTagDoc) = curTagHtml
+            rsTg.MoveNext
+        Loop
+        rsTg.Close
+        Set rsTg = Nothing
+    End If
+End If
+
 Set repMap = Server.CreateObject("Scripting.Dictionary")
 Set repCnt = Server.CreateObject("Scripting.Dictionary")
 Set repNames = Server.CreateObject("Scripting.Dictionary")
@@ -298,6 +421,24 @@ Set rsU = Nothing
               </select>
             </span>
           </div>
+          <% ' 类型标签筛选：只给该类稿件打分（专栏标签不参与——专栏稿件无需打分） %>
+<%If tagKindOn And ttCnt2 > 0 Then%>
+          <div class="control">
+            <span class="select is-small">
+              <select name="tg" title="按类型标签筛选：只显示该类稿件（如 时政），便于集中打分">
+                <option value="">全部类型</option>
+<%
+Dim ttI
+For ttI = 0 To ttCnt2 - 1
+%>
+                <option value="<%=ttIds(ttI)%>"<%If tg = CStr(ttIds(ttI)) Then%> selected<%End If%>><%=Server.HTMLEncode(ttNames(ttI))%></option>
+<%
+Next
+%>
+              </select>
+            </span>
+          </div>
+<%End If%>
 <%End If%>
           <div class="control"><button class="button is-small is-link" type="submit"><span class="icon is-small"><i data-lucide="calendar"></i></span><span>按月查看</span></button></div>
         </div>
@@ -308,22 +449,26 @@ Set rsU = Nothing
       <input type="hidden" name="m" value="<%=m%>">
       <input type="hidden" name="pairs" value="<%=pairList%>">
       <div class="table-container">
-      <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+      <% ' 列宽用固定表格布局（.ds-table）按百分比分配：去掉平台列后各列不再由内容
+         ' 争抢宽度，记分区因此稳定落在右侧（原自动布局把余量留在记分区右侧，观感松散）。
+         ' 宽度随角色不同（记者端无预览列），两组各凑满 100% %>
+      <table class="table is-fullwidth is-striped is-hoverable is-narrow ds-table">
         <thead>
         <tr>
-          <th>记录号</th>
-          <th>稿件标题</th>
-          <th style="min-width:16em;">参与记者与得分</th>
-          <% ' 平台列已移除：本页只统计标准稿件（type=0），恒为「标准」无信息量 %>
-          <th>审稿状态</th>
-<%If isEditor Then%><th style="width:6em;">预览</th><%End If%>
+          <th style="width:<%=wId%>;">记录号</th>
+          <th style="width:<%=wTitle%>;">稿件标题</th>
+          <% ' 类型/专栏标签列（与稿件管理表同款徽章同列展示）：专栏稿件无需打分，仅作参考 %>
+          <th style="width:<%=wTags%>;">类型 / 专栏</th>
+          <th style="width:<%=wScore%>;">参与记者与得分</th>
+          <th style="width:<%=wStat%>;">审稿状态</th>
+<%If isEditor Then%><th style="width:<%=wAct%>;">预览</th><%End If%>
         </tr>
         </thead>
         <tbody>
 <%
 If pageIds = "" Then
 %>
-        <tr><td colspan="<%If isEditor Then%>5<%Else%>4<%End If%>" class="has-text-grey">该月份没有符合条件的稿件。</td></tr>
+        <tr><td colspan="<%If isEditor Then%>6<%Else%>5<%End If%>" class="has-text-grey">该月份没有符合条件的稿件。</td></tr>
 <%
 Else
     Dim rowId, stNum
@@ -341,6 +486,7 @@ Else
         <tr>
           <td><%=rowId%></td>
           <td><%=Server.HTMLEncode(CutTextDb(rowArr(1), 24))%></td>
+          <td class="td-tags"><%If tagMap.Exists(rowId) Then%><%=tagMap(rowId)%><%Else%><span class="has-text-grey">—</span><%End If%></td>
           <td><%If repMap.Exists(rowId) Then%><%=repMap(rowId)%><%Else%><span class="has-text-grey">未绑定记者</span><%End If%></td>
           <td><%If stNum = 1 Then%><span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span><%ElseIf stNum = 2 Then%><span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span><%Else%><span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span><%End If%></td>
 <%        If isEditor Then%>

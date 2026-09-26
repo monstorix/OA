@@ -725,3 +725,10 @@ html[data-theme="light"] {
   .score-actions .buttons { margin-left: 0 !important; }
   .score-actions .buttons .button { width: 100%; }
 }
+
+/* 29. 计分页表格（.ds-table）：固定表格布局，列宽由页面按百分比给定。
+      自动布局会把「移除平台列」后空出的余量堆在记分区右侧（观感松散）；固定布局让
+      列宽可控、记分区稳定落在右侧。标签列沿用 .td-tags 的换行与行高规则。 */
+.ds-table { table-layout: fixed; }
+.ds-table th, .ds-table td { vertical-align: middle; }
+.ds-table td.td-tags { vertical-align: top; }
