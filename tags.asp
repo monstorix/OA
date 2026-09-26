@@ -812,10 +812,10 @@ If pageNo > totalPages Then pageNo = totalPages
     <form class="box" action="tags.asp" method="get" onsubmit="showPageLoading('正在搜索…');">
       <div class="field is-grouped">
         <div class="control">
-          <input class="input" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:15rem;">
+          <input class="input is-small" type="text" id="kw" name="kw" value="<%=Server.HTMLEncode(kw)%>" placeholder="按名称模糊查询" style="width:11rem;">
         </div>
-        <div class="control"><button class="button is-link" type="submit">搜索</button></div>
-        <%If kw <> "" Then%><div class="control"><a class="button is-light" href="tags.asp">清除条件</a></div><%End If%>
+        <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
+        <%If kw <> "" Then%><div class="control"><a class="button is-small is-light" href="tags.asp">清除条件</a></div><%End If%>
       </div>
     </form>
 
@@ -911,12 +911,12 @@ If pageNo > totalPages Then pageNo = totalPages
               Response.Write "<span class=""tag has-icon tag-badge tag-col"" id=""prev" & rs("id") & """ style=""background:" & TagColor(rs("color")) & """><i data-lucide=""hash""></i>" & Server.HTMLEncode(rs("name") & "") & "</span>"
           End If
       %></td>
-      <td><input form="fsave<%=rs("id")%>" class="input" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>" style="width:100%;min-width:7rem;"></td>
-      <td><div class="select"><select form="fsave<%=rs("id")%>" name="kind"<%If Not tagKindOk Then%> disabled<%End If%> title="<%If Not tagKindOk Then%>分类列尚未就绪（刷新后重试）<%Else%>类型：稿件类目，每稿 1 个；专栏：可多值（活动/专栏名）<%End If%>">
+      <td><input form="fsave<%=rs("id")%>" class="input is-small" type="text" name="name" maxlength="50" value="<%=Server.HTMLEncode(rs("name") & "")%>" style="width:100%;min-width:7rem;"></td>
+      <td><div class="select is-small"><select form="fsave<%=rs("id")%>" name="kind"<%If Not tagKindOk Then%> disabled<%End If%> title="<%If Not tagKindOk Then%>分类列尚未就绪（刷新后重试）<%Else%>类型：稿件类目，每稿 1 个；专栏：可多值（活动/专栏名）<%End If%>">
         <option value="2" title="稿件类目，每稿仅 1 个"<%If kindNum = 2 Then%> selected<%End If%>>类型</option>
         <option value="3" title="可多值，如专栏/活动名"<%If kindNum <> 2 Then%> selected<%End If%>>专栏</option>
       </select></div></td>
-      <td><div class="select"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
+      <td><div class="select is-small"><select form="fsave<%=rs("id")%>" name="color" onchange="document.getElementById('prev<%=rs("id")%>').style.background=this.value;">
     <%
             For i2 = 0 To UBound(palette)
                 Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
@@ -985,7 +985,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <h2 class="title is-5 mt-3 mb-1">还没有任何标签</h2>
       <p class="help mb-0">使用下方「新增标签 / 旧稿挂接」创建第一个标签，可直接创建，也可搜索旧稿批量挂接。</p>
       <div class="buttons is-centered mt-4 mb-1">
-        <button type="button" class="button is-link" onclick="var el=document.getElementById('name');if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.focus();}">
+        <button type="button" class="button is-small is-link" onclick="var el=document.getElementById('name');if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.focus();}">
           <span class="icon is-small"><i data-lucide="plus"></i></span><span>新增标签</span>
         </button>
       </div>
@@ -993,7 +993,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <h2 class="title is-5 mt-3 mb-1">没有符合条件的标签</h2>
       <p class="help mb-0">未找到名称含「<%=Server.HTMLEncode(kw)%>」的标签，可更换关键字或清除条件后重试。</p>
       <div class="buttons is-centered mt-4 mb-1">
-        <a class="button is-link" href="tags.asp">
+        <a class="button is-small is-link" href="tags.asp">
           <span class="icon is-small"><i data-lucide="filter-x"></i></span><span>清除条件</span>
         </a>
       </div>
@@ -1018,14 +1018,14 @@ If pageNo > totalPages Then pageNo = totalPages
          ' 「增加」经 formaction 直接建标签；「搜索旧稿挂接」走 colsearch 预览流程 %>
       <form method="post" action="tags.asp?act=colsearch" onsubmit="showPageLoading('正在提交…');">
         <div class="field is-grouped is-align-items-center mb-0">
-          <div class="control"><label class="label mb-0" for="name">标签名称</label></div>
-          <div class="control"><input class="input" type="text" id="name" name="name" maxlength="50" placeholder="标签名称 / 旧专栏名称" style="width:15rem;" value="<%=Server.HTMLEncode(colKw)%>"></div>
+          <div class="control"><label class="label is-small mb-0" for="name">标签名称</label></div>
+          <div class="control"><input class="input is-small" type="text" id="name" name="name" maxlength="50" placeholder="标签名称 / 旧专栏名称" style="width:11rem;" value="<%=Server.HTMLEncode(colKw)%>"></div>
           <div class="control"><span class="tag has-icon tag-badge prev-add" id="prevAdd"><i data-lucide="tag"></i>预览</span></div>
-          <div class="control"><div class="select"><select name="kind" aria-label="标签分类">
+          <div class="control"><div class="select is-small"><select name="kind" aria-label="标签分类">
             <option value="3" selected>专栏（可多值）</option>
             <option value="2">类型（稿件类目，单值）</option>
           </select></div></div>
-          <div class="control"><div class="select"><select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
+          <div class="control"><div class="select is-small"><select name="color" onchange="document.getElementById('prevAdd').style.background=this.value;">
     <%
     For i2 = 0 To UBound(palette)
         Response.Write "<option value=""" & palette(i2) & """ style=""background:" & palette(i2) & """"
@@ -1034,8 +1034,8 @@ If pageNo > totalPages Then pageNo = totalPages
     Next
     %>
           </select></div></div>
-          <div class="control"><button class="button is-link" type="submit" formaction="tags.asp?act=add"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
-          <div class="control"><button class="button" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>搜索旧稿挂接</span></button></div>
+          <div class="control"><button class="button is-small is-link" type="submit" formaction="tags.asp?act=add"><span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span></button></div>
+          <div class="control"><button class="button is-small" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>搜索旧稿挂接</span></button></div>
         </div>
         <p class="help mb-0 mt-2"><b>分类口径</b>：类型标签（如 时政）每篇稿件仅 1 个——挂接新类型会替换旧的；专栏标签（如 中国农民丰收节）可多值；平台标签（标准/新媒）由稿件类型决定，不在此创建或挂接。「<b>增加</b>」按所选分类直接创建标签；「<b>搜索旧稿挂接</b>」按名称在旧稿标题与正文全文中检索（双侧空白不敏感，正文剥离 HTML 标签），预览匹配样例后确认创建（或复用同名）标签并批量挂接——该流程挂接的一律为<b>专栏</b>。删除标签会同时解除所有稿件与它的关联。</p>
       </form>
@@ -1074,7 +1074,7 @@ If pageNo > totalPages Then pageNo = totalPages
         <input type="hidden" name="name" value="<%=Server.HTMLEncode(colKw)%>">
         <input type="hidden" name="mode" value="<%=Server.HTMLEncode(colMode)%>">
         <input type="hidden" name="color" value="<%=Server.HTMLEncode(colColor)%>">
-        <button class="button is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>确认添加：建标签并挂接全部匹配稿件</span></button>
+        <button class="button is-small is-primary is-link" type="submit"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>确认添加：建标签并挂接全部匹配稿件</span></button>
         <p class="help mb-0 mt-1">挂接前会自动排除已挂接的稿件；重复执行不会产生重复关联。</p>
       </form>
       <%End If%>
