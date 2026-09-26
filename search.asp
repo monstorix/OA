@@ -496,7 +496,9 @@ End If
 <%=tgOptHtml%>
               </select>
             </span>
-            <button type="button" class="button is-small is-link is-light" id="bdTagGo" title="将选中稿件挂接为所选标签">
+            <% ' 非主要操作统一用默认（带外阴影）中性按钮，与稿件库/串联单工具条一致：
+               ' 仅「确认下载」为实心主操作；避免 is-link is-light 被 Bulma 覆盖为浅蓝无阴影 %>
+            <button type="button" class="button is-small" id="bdTagGo" title="将选中稿件挂接为所选标签">
               <span class="icon is-small"><i data-lucide="tag"></i></span><span>挂接标签</span>
             </button>
 <%End If%>

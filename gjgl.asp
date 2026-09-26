@@ -334,7 +334,10 @@ Else
 End If%>
               </select>
             </span>
-            <button type="button" class="button is-small is-link is-light" id="bdDocform" title="打开审播单打印视图：每页两篇（A5 对切），可直接打印或另存为 PDF">
+            <% ' 非主要操作统一用默认（带外阴影）中性按钮：与串联单工具条同款——
+               ' 仅「确认下载」为实心主操作；is-link is-light 会被 Bulma 的
+               ' .button.is-link.is-light 覆盖为浅蓝无阴影，形成第三种观感，故弃用 %>
+            <button type="button" class="button is-small" id="bdDocform" title="打开审播单打印视图：每页两篇（A5 对切），可直接打印或另存为 PDF">
               <span class="icon is-small"><i data-lucide="clipboard-check"></i></span><span>审播单打印/PDF</span>
             </button>
             <% ' 批量挂接标签：候选按 kind 分组（类型每稿 1 个、挂接即替换原有；专栏可多个）；
@@ -347,7 +350,7 @@ End If%>
 <%=tgOptHtml%>
               </select>
             </span>
-            <button type="button" class="button is-small is-link is-light" id="bdTagGo" title="将选中稿件挂接为所选标签">
+            <button type="button" class="button is-small" id="bdTagGo" title="将选中稿件挂接为所选标签">
               <span class="icon is-small"><i data-lucide="tag"></i></span><span>挂接标签</span>
             </button>
 <%End If%>
