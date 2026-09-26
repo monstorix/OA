@@ -235,7 +235,7 @@ RnRelease
 <head>
 <% pageTitle = "播出串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261007">
+<link rel="stylesheet" href="css/rundown.css?v=20261009">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -278,31 +278,36 @@ RnRelease
        ' 按选择=勾选行导出（≤30 份）；按日期段=跨日+栏目（≤50 份）；
        ' 两种来源均支持 打包 zip / 合并单文件 doc；选择列随批量模式显隐 %>
     <div class="box py-2 mb-3 is-hidden" id="rdBar">
-      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
-        <div class="control"><span class="tag is-info is-light" id="rdCount">已选 0 份</span></div>
-        <div class="control">
-          <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
-          <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
-        </div>
-        <div class="control" id="rdPaneSel">
-          <span class="select is-small">
-            <select id="rdTplSel" aria-label="导出模板">
-<%If tplCnt = 0 Then%>
-              <option value="0">（暂无模板）</option>
-<%Else
+      <% ' 主行：已选计数 · 来源切换 · 模板（两来源共用）· 操作按钮 —— 高度恒定 %>
+      <div class="rd-bar-main">
+        <span class="tag is-info is-light" id="rdCount">已选 0 份</span>
+        <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
+        <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
+        <span class="select is-small">
+          <select id="rdTplSel" aria-label="导出模板">
+            <option value="0">按各单自身模板</option>
+<%If tplCnt > 0 Then
     For ti = 0 To tplCnt - 1
 %>
-              <option value="<%=tplIds(ti)%>"><%=RnHTM(tplNames(ti))%>（<%=RnScopeName(tplScopes(ti))%>）</option>
+            <option value="<%=tplIds(ti)%>"><%=RnHTM(tplNames(ti))%>（<%=RnScopeName(tplScopes(ti))%>）</option>
 <%
     Next
 End If%>
-            </select>
-          </span>
+          </select>
+        </span>
+        <button type="button" class="button is-small is-link" id="rdZip"><span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span></button>
+        <button type="button" class="button is-small" id="rdMerge"><span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span></button>
+        <button type="button" class="button is-small" id="rdExit"><span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span></button>
+      </div>
+      <% ' 参数行：来源参数各自一组，行有固定最小高度——切换来源时工具条不跳动 %>
+      <div class="rd-src-row">
+        <div class="rd-src-pane" id="rdPaneSel">
+          <span class="is-size-7 has-text-grey">勾选下方列表行后打包，一次最多 30 份。</span>
         </div>
-        <div class="control is-hidden" id="rdPaneRange">
-          <input class="input is-small" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
-          <span class="is-size-7 has-text-grey mx-1">–</span>
-          <input class="input is-small" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
+        <div class="rd-src-pane is-hidden" id="rdPaneRange">
+          <input class="input is-small rd-date" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
+          <span class="rd-sep">–</span>
+          <input class="input is-small rd-date" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
           <span class="select is-small">
             <select id="rxCol" aria-label="栏目筛选">
               <option value="">全部栏目</option>
@@ -319,33 +324,11 @@ End If
 %>
             </select>
           </span>
-          <span class="select is-small">
-            <select id="rxTpl" aria-label="覆盖模板">
-              <option value="0">按各单自身模板</option>
-<%
-If tplCnt > 0 Then
-    For ti = 0 To tplCnt - 1
-%>
-              <option value="<%=tplIds(ti)%>"><%=RnHTM(tplNames(ti))%></option>
-<%
-    Next
-End If
-%>
-            </select>
-          </span>
-          <input class="input is-small rx-blank" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）" style="width:4.5rem;">
-        </div>
-        <div class="control">
-          <button type="button" class="button is-small is-link" id="rdZip"><span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span></button>
-        </div>
-        <div class="control">
-          <button type="button" class="button is-small" id="rdMerge"><span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span></button>
-        </div>
-        <div class="control">
-          <button type="button" class="button is-small" id="rdExit"><span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span></button>
+          <label class="is-size-7 has-text-grey" for="rxBlank">空白补记行</label>
+          <input class="input is-small rd-num" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）">
+          <span class="is-size-7 has-text-grey">一次最多 50 份</span>
         </div>
       </div>
-      <p class="help mt-1 mb-0">按选择：勾选列表行后打包（≤30 份）；按日期段：跨日 + 栏目筛选（≤50 份），合并文件按第一份的纸张方向排版，各单之间自动分页。</p>
     </div>
 
 <%If listCnt = 0 Then%>

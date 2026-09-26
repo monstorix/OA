@@ -7,7 +7,26 @@
       常态/批量两组头部按钮等高，避免切换跳动 */
 .rd-sel-cell { width: 2.5em; text-align: center; display: none; }
 body.rd-batch .rd-sel-cell { display: table-cell; }
+
+/* 批量导出工具条（rundown.asp #rdBar）：两行结构。
+   主行 = 已选计数/来源切换/模板/操作按钮；参数行 = 各来源的参数组，**固定最小高度**——
+   否则「按选择」（仅一行说明）与「按日期段」（日期+栏目+数字控件）切换时
+   工具条高度变化，界面上下跳动（实测反馈）。日期与数字控件给显式宽度：
+   input[type=date] 固有宽度偏大，会挤占版面并触发参数行折行 */
 #rdNormal, #rdBar { align-items: center; min-height: 2.5rem; }
+#rdBar .rd-bar-main,
+#rdBar .rd-src-row,
+#rdBar .rd-src-pane {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+#rdBar .rd-src-row { min-height: 2.25rem; margin-top: .35rem; }
+#rdBar .rd-src-row:empty { display: none; }
+#rdBar .rd-date { width: 9.25rem; }
+#rdBar .rd-num { width: 4.25rem; }
+#rdBar .rd-sep { color: hsl(0, 0%, 60%); }
 .rd-pick-list { max-height: 320px; overflow: auto; }
 .rd-pick-item { position: relative; padding: .35rem 4em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
 .rd-pick-item:last-child { border-bottom: 0; }
