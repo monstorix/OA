@@ -745,6 +745,11 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
     Dim k, curId, wantContent, strSql, rsL, rsT, tagRs, tagBuf, doc, cellHead, paperV, docHeadTitle
     Dim docTitle, docRep, docGj, docTypeV, docStatusV, docContent
     Dim docTypeNum, docTitleShow, pfTypeTag, pfColTags
+    Dim platN0, platN1
+    ' 平台显示名每批只查一次（site_settings 主键读），循环内按下标取用——
+    ' 避免批量导出/打印时逐稿重复查询（N+1）
+    platN0 = RnPlatName(0)
+    platN1 = RnPlatName(1)
     wantContent = (InStr(LCase(tplArr(3) & ""), "content") > 0)
     paperV = RnValLng(tplArr(5))
     If paperV <> 1 Then paperV = 0
@@ -815,7 +820,11 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
             docTitleShow = docTitle
             If UBound(tplArr) >= 6 Then
                 RnDocTags curId, pfTypeTag, pfColTags
-                docTitleShow = RnPrefixByPat(tplArr(6), RnPlatName(docTypeNum), pfTypeTag, pfColTags) & docTitle
+                If docTypeNum = 1 Then
+                    docTitleShow = RnPrefixByPat(tplArr(6), platN1, pfTypeTag, pfColTags) & docTitle
+                Else
+                    docTitleShow = RnPrefixByPat(tplArr(6), platN0, pfTypeTag, pfColTags) & docTitle
+                End If
             End If
             Set doc = Server.CreateObject("Scripting.Dictionary")
             doc("title") = docTitleShow

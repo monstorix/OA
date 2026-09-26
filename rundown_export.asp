@@ -135,7 +135,7 @@ For k = 0 To UBound(idArr)
             Set rsL = Nothing
         End If
         If Not IsArray(tplArr) Then
-            tplArr = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "{sitename} 播出串联单", "制作,审核", "", 0, 0, "")
+            tplArr = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "{sitename} 播出串联单", "制作,审核", "", 0, 0, "", "{type}{col}", 0, "", "")
         End If
         ' 条目装载
         itCnt = 0

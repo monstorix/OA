@@ -89,9 +89,10 @@ Function TagKindOK()
         End If
         Err.Clear
         On Error GoTo 0
-        Session("TagKindColOk") = tkOk
+        ' 只有成功才缓存（失败留空 → 下一请求重试）
+        If tkOk Then Session("TagKindColOk") = True
     End If
-    TagKindOK = Session("TagKindColOk")
+    TagKindOK = (Session("TagKindColOk") = True)
 End Function
 
 ' 待挂标签按分类过滤：平台标签忽略（派生自 doc.type，不落 doc_tags）、

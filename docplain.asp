@@ -435,14 +435,14 @@ Function TagKindReady()
     If IsEmpty(Session("TagKindReady")) Then
         EnsureTagKind
     End If
-    TagKindReady = Session("TagKindReady")
+    TagKindReady = (Session("TagKindReady") = True)
 End Function
 
-' tags.kind 自适应补建：缺失才 ALTER（幂等）；结果以实时探测确认——
-' 失败不写缓存 → 下一请求重试（并发首触丢写自愈）。ADODB off 模式下若 g3 不可用，
+' tags.kind 自适应补建：缺失才 ALTER（幂等）；**只有成功才写 Session**——
+' 失败留空 → 下一请求重试（并发首触丢写自愈）。ADODB off 模式下若 g3 不可用，
 ' W 触到 stub 的异常被 OERN 吸收，判定为未就绪，页面按「全部当专栏」降级不报错。
+' 判定统一用「= True」（空值与 False 均视为未就绪）
 Sub EnsureTagKind()
-    Session("TagKindReady") = False
     On Error Resume Next
     Err.Clear
     If Not DpHasCol("tags", "kind") Then

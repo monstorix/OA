@@ -136,9 +136,9 @@ Function TagKindCol()
     On Error GoTo 0
 End Function
 
-' tags.kind 自适应补建（缺失才 ALTER；失败不缓存 → 下一请求重试；未就绪按「全部当专栏」降级）
+' tags.kind 自适应补建（缺失才 ALTER；**只有成功才写 Session**，失败留空 →
+' 下一请求重试；未就绪按「全部当专栏」降级。判定统一用「= True」）
 Sub EnsureTagKindCol()
-    Session("TagKindReady") = False
     On Error Resume Next
     Err.Clear
     If Not TagKindCol() Then
