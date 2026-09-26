@@ -24,9 +24,16 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 }
 #rdBar .rd-src-row { min-height: 2.25rem; margin-top: .35rem; }
 #rdBar .rd-src-row:empty { display: none; }
+/* 行内条件标签统一最小宽度：两个来源的首个控件（模板下拉）起止位置一致，
+   切换来源时除内容替换外不发生横向位移（「导出模板」4 字 / 「模板」2 字） */
+#rdBar .rd-src-pane > label { min-width: 4rem; }
 #rdBar .rd-date { width: 9.25rem; }
 #rdBar .rd-num { width: 4.25rem; }
 #rdBar .rd-sep { color: hsl(0, 0%, 60%); }
+
+/* 列表标头日期控件（.rd-daypick）：与左侧翻页小按钮同尺寸（is-small 由标记给），
+   并给固定宽度——input[type=date] 固有宽度偏大，会把「查看当日」推得远近不一 */
+.rd-daypick .input { width: 9.25rem; }
 .rd-pick-list { max-height: 320px; overflow: auto; }
 .rd-pick-item { position: relative; padding: .35rem 4em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
 .rd-pick-item:last-child { border-bottom: 0; }

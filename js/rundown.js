@@ -116,15 +116,18 @@
       const rxF = document.getElementById('rxFrom');
       const rxT = document.getElementById('rxTo');
       const rxCol = document.getElementById('rxCol');
+      const rxTpl = document.getElementById('rxTpl');
       const rxBlank = document.getElementById('rxBlank');
       if ((!rxF || !rxF.value) && (!rxT || !rxT.value)) {
         uiToast('请选择日期段', 'is-warning');
         return;
       }
+      /* 按日期段：模板是**筛选条件**之一（服务端 AND tpl_id=X），
+         故取参数行内的 #rxTpl；主行的 rdTplSel 只属按选择模式（套用排版） */
       p.set('from', rxF ? rxF.value : '');
       p.set('to', rxT ? rxT.value : '');
       p.set('col', rxCol ? rxCol.value : '');
-      p.set('tpl', tplSel ? tplSel.value : '0');
+      p.set('tpl', rxTpl ? rxTpl.value : '0');
       p.set('blank', rxBlank ? String(parseInt(rxBlank.value, 10) || 0) : '8');
     } else {
       if (!sel.size) {

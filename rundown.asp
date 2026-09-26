@@ -23,6 +23,43 @@ Dim act, rdFilter, rsL, rsN, msg, strSql
 Dim rdDate, rdTitle, rdRemark, rdTplId, rdCol, newId, okW
 Dim delId, txW
 
+' —— 播出日期筛选（rd）在**动作处理之前**解析 ——
+' 列表页会被「写操作」的 GET/POST 再次命中（del/create…），这些请求必须带回当前查看
+' 的日期，否则重定向后回到「今天」，管理历史档案时每次操作都被踢回本日（实测反馈）。
+' 本块只做纯字符串处理（不触 DB），故可安全置于「结构未就绪」守卫之前
+Dim rdTodayStr
+rdFilter = DateNorm(Trim(Request.QueryString("rd") & ""), "date")
+rdTodayStr = ""
+
+' 列表页跳转串：把当前查看日期一并带回（keepDate 空则不附加 rd）
+Function RdListUrl(ByVal qs, ByVal keepDate)
+    Dim u
+    u = "rundown.asp"
+    If qs <> "" Then u = u & "?" & qs
+    If keepDate <> "" Then
+        If InStr(u, "?") > 0 Then
+            u = u & "&rd=" & Server.URLEncode(keepDate)
+        Else
+            u = u & "?rd=" & Server.URLEncode(keepDate)
+        End If
+    End If
+    RdListUrl = u
+End Function
+
+' 日期串 ±N 天（输入输出均为 YYYY-MM-DD；非法输入返回空串）
+Function RdShiftDay(ByVal dStr, ByVal dNum)
+    Dim aD, dD
+    RdShiftDay = ""
+    If dStr = "" Then Exit Function
+    aD = Split(dStr, "-")
+    If UBound(aD) <> 2 Then Exit Function
+    If Not IsNumeric(aD(0)) Then Exit Function
+    If Not IsNumeric(aD(1)) Then Exit Function
+    If Not IsNumeric(aD(2)) Then Exit Function
+    dD = DateSerial(CLng(aD(0)), CLng(aD(1)), CLng(aD(2)) + dNum)
+    RdShiftDay = Year(dD) & "-" & Right("0" & Month(dD), 2) & "-" & Right("0" & Day(dD), 2)
+End Function
+
 ' —— 结构未就绪提示（并发首触 DDL 丢失时自愈重试，不 500）——
 If Not RnReady() Then
     RnRelease
@@ -48,6 +85,16 @@ If Not RnReady() Then
     Response.End
 End If
 
+' 「今天」基准与全站既有口径一致（DB 侧 CURDATE，避免应用/DB 时区不一致时错位）；
+' 需 DB 就绪，故置于守卫之后
+Set rsL = RnQ("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS todayS")
+rdTodayStr = rsL("todayS") & ""
+rsL.Close
+Set rsL = Nothing
+If rdTodayStr = "" Then
+    rdTodayStr = Year(Date()) & "-" & Right("0" & Month(Date()), 2) & "-" & Right("0" & Day(Date()), 2)
+End If
+
 ' ================= 动作处理（渲染前完成，出口均释放资源）=================
 act = Request.QueryString("act") & ""
 
@@ -62,8 +109,10 @@ If act = "create" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "P
     rdTplId = RnValLng(Request.Form("tpl_id"))
     If rdTplId < 0 Then rdTplId = 0
     If rdDate = "" Or rdTitle = "" Then
+        ' 回执仍停在用户当时查看的日期（rdDate 优先，回退请求携带的 rd）
+        If rdDate = "" Then rdDate = rdFilter
         RnRelease
-        Response.Redirect "rundown.asp?msg=badinput"
+        Response.Redirect RdListUrl("msg=badinput", rdDate)
         Response.End
     End If
     ' 显式分配最小可用 ID（AUTO_INCREMENT 表接受显式主键；避免插入后
@@ -87,7 +136,7 @@ If act = "create" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "P
     End If
     If newId <= 0 Then
         RnRelease
-        Response.Redirect "rundown.asp?msg=fail"
+        Response.Redirect RdListUrl("msg=fail", rdDate)
         Response.End
     End If
     strSql = "INSERT INTO rundown (id, rdate, title, tpl_id, status, creator_id, creator_name, create_time, remark, colname) VALUES ("
@@ -99,7 +148,7 @@ If act = "create" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "P
     If okW Then
         Response.Redirect "rundown_edit.asp?id=" & newId
     Else
-        Response.Redirect "rundown.asp?msg=fail"
+        Response.Redirect RdListUrl("msg=fail", rdDate)
     End If
     Response.End
 End If
@@ -145,15 +194,12 @@ If act = "del" Then
         End If
     End If
     RnRelease
-    Response.Redirect "rundown.asp?msg=deleted"
+    ' 删除后仍停在当前查看的日期（rd 由删除链接带回；缺省则回今天）
+    Response.Redirect RdListUrl("msg=deleted", rdFilter)
     Response.End
 End If
 
 ' ================= 列表渲染 =================
-rdFilter = Trim(Request.QueryString("rd") & "")
-If rdFilter <> "" Then
-    rdFilter = DateNorm(rdFilter, "date")
-End If
 msg = Request.QueryString("msg") & ""
 
 ' 默认模板选项（新建与批量导出共用；defcol = 模板默认栏目，新建时预填）
@@ -175,6 +221,20 @@ Do While Not rsL.EOF
 Loop
 rsL.Close
 Set rsL = Nothing
+
+' 模板下拉选项（两处复用，文案由调用方给）：
+'   按选择 → 「导出模板」：套用所选模板排版（覆盖各单自身模板）
+'   按日期段 → 「模板」：作为多条件筛选之一（只导出用该模板建的串联单）
+' firstLabel 为「不指定 / 全部」项文案（值恒为 0）
+Sub RdTplOpts(ByVal firstLabel)
+    Dim oi
+    Response.Write "<option value=""0"">" & RnHTM(firstLabel) & "</option>"
+    If tplCnt > 0 Then
+        For oi = 0 To tplCnt - 1
+            Response.Write "<option value=""" & tplIds(oi) & """>" & RnHTM(tplNames(oi)) & "（" & RnScopeName(tplScopes(oi)) & "）</option>"
+        Next
+    End If
+End Sub
 
 ' 当日（或筛选日）串联单列表（条目数子查询，单行聚合避免 N+1）
 Dim listIds, listDates, listTitles, listCreator, listCreated, listTplName, listCnt2, listCnt, listCols
@@ -222,11 +282,13 @@ colCsv = RnColNamesCsv()
 Dim rdShow
 rdShow = rdFilter
 If rdShow = "" Then
-    Set rsL = RnQ("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS todayS")
-    rdShow = rsL("todayS") & ""
-    rsL.Close
-    Set rsL = Nothing
+    rdShow = rdTodayStr
 End If
+
+' 日期翻页（逐日浏览历史档案）：相邻两日由显示值推算，串非法时按钮自动隐藏
+Dim rdPrev, rdNext
+rdPrev = RdShiftDay(rdShow, -1)
+rdNext = RdShiftDay(rdShow, 1)
 
 RnRelease
 %>
@@ -235,7 +297,7 @@ RnRelease
 <head>
 <% pageTitle = "播出串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261009">
+<link rel="stylesheet" href="css/rundown.css?v=20261011">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -243,13 +305,24 @@ RnRelease
   <div class="container is-fluid">
     <div class="page-head">
       <h1 class="title is-4">播出串联单</h1>
+      <% ' 日期翻页：逐日浏览历史档案（与日期控件同为「查看某日」入口，故同放标头右侧） %>
       <div class="page-head-actions">
-          <form method="get" action="rundown.asp" class="field has-addons mb-0">
+          <div class="buttons mb-0">
+            <a class="button is-small" href="rundown.asp?rd=<%=Server.URLEncode(rdPrev)%>" title="查看前一日（逐日浏览历史档案）">
+              <span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>前一日</span>
+            </a>
+            <a class="button is-small<%If rdShow = rdTodayStr Then%> is-static<%End If%>" href="rundown.asp?rd=<%=Server.URLEncode(rdTodayStr)%>" title="回到今天">今天</a>
+            <a class="button is-small" href="rundown.asp?rd=<%=Server.URLEncode(rdNext)%>" title="查看后一日">
+              <span>后一日</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
+            </a>
+          </div>
+          <% ' 日期控件与「查看当日」按钮同为 is-small：与左侧翻页按钮同尺寸，避免大小混排 %>
+          <form method="get" action="rundown.asp" class="rd-daypick field has-addons mb-0">
             <div class="control">
-              <input class="input" type="date" name="rd" value="<%=RnHTM(rdShow)%>" aria-label="播出日期">
+              <input class="input is-small" type="date" name="rd" value="<%=RnHTM(rdShow)%>" aria-label="播出日期">
             </div>
             <div class="control">
-              <button type="submit" class="button is-link"><span class="icon is-small"><i data-lucide="calendar-search"></i></span><span>查看当日</span></button>
+              <button type="submit" class="button is-small is-link"><span class="icon is-small"><i data-lucide="calendar-search"></i></span><span>查看当日</span></button>
             </div>
           </form>
       </div>
@@ -278,30 +351,26 @@ RnRelease
        ' 按选择=勾选行导出（≤30 份）；按日期段=跨日+栏目（≤50 份）；
        ' 两种来源均支持 打包 zip / 合并单文件 doc；选择列随批量模式显隐 %>
     <div class="box py-2 mb-3 is-hidden" id="rdBar">
-      <% ' 主行：已选计数 · 来源切换 · 模板（两来源共用）· 操作按钮 —— 高度恒定 %>
+      <% ' 主行：已选计数 · 来源切换 · 操作按钮 —— 高度恒定（条件随来源在参数行整组切换） %>
       <div class="rd-bar-main">
         <span class="tag is-info is-light" id="rdCount">已选 0 份</span>
         <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
         <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
-        <span class="select is-small">
-          <select id="rdTplSel" aria-label="导出模板">
-            <option value="0">按各单自身模板</option>
-<%If tplCnt > 0 Then
-    For ti = 0 To tplCnt - 1
-%>
-            <option value="<%=tplIds(ti)%>"><%=RnHTM(tplNames(ti))%>（<%=RnScopeName(tplScopes(ti))%>）</option>
-<%
-    Next
-End If%>
-          </select>
-        </span>
         <button type="button" class="button is-small is-link" id="rdZip"><span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span></button>
         <button type="button" class="button is-small" id="rdMerge"><span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span></button>
         <button type="button" class="button is-small" id="rdExit"><span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span></button>
       </div>
-      <% ' 参数行：来源参数各自一组，行有固定最小高度——切换来源时工具条不跳动 %>
+      <% ' 参数行：**每个来源自带完整条件组（含模板）**，行高固定——切换来源时布局不跳动。
+         ' 模板在两处语义不同：按选择＝套用模板排版（覆盖）；按日期段＝多条件筛选之一。
+         ' 原先把模板放在主行「共用」，切换后既像按选择专属、又在日期段模式下无筛选作用（实测反馈） %>
       <div class="rd-src-row">
         <div class="rd-src-pane" id="rdPaneSel">
+          <label class="is-size-7 has-text-grey" for="rdTplSel">导出模板</label>
+          <span class="select is-small">
+            <select id="rdTplSel" aria-label="导出模板" title="按选择导出所用模板：默认各单用自身模板，也可统一套用某个模板排版">
+              <%RdTplOpts "按各单自身模板"%>
+            </select>
+          </span>
           <span class="is-size-7 has-text-grey">勾选下方列表行后打包，一次最多 30 份。</span>
         </div>
         <div class="rd-src-pane is-hidden" id="rdPaneRange">
@@ -322,6 +391,12 @@ If colCsv <> "" Then
     Next
 End If
 %>
+            </select>
+          </span>
+          <label class="is-size-7 has-text-grey" for="rxTpl">模板</label>
+          <span class="select is-small">
+            <select id="rxTpl" aria-label="模板筛选" title="多条件筛选之一：选择具体模板＝只导出用该模板建的串联单（日期段 ∧ 栏目 ∧ 模板）">
+              <%RdTplOpts "全部模板"%>
             </select>
           </span>
           <label class="is-size-7 has-text-grey" for="rxBlank">空白补记行</label>
@@ -370,7 +445,8 @@ For li = 0 To listCnt - 1
       <td class="td-actions">
         <a class="button is-small is-link is-light" href="rundown_edit.asp?id=<%=listIds(li)%>"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编排</span></a>
         <a class="button is-small is-light" href="rundown_print.asp?id=<%=listIds(li)%>" target="_blank" title="打印、下载 doc 与纯文本导出"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span></a>
-        <a class="button is-small is-danger is-light" href="rundown.asp?act=del&amp;id=<%=listIds(li)%>" data-confirm="确定删除该串联单及其全部条目吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <% ' 删除链接带回当前查看日期：否则重定向回「今天」，管理历史档案时被踢回本日 %>
+        <a class="button is-small is-danger is-light" href="rundown.asp?act=del&amp;id=<%=listIds(li)%>&amp;rd=<%=Server.URLEncode(rdShow)%>" data-confirm="确定删除该串联单及其全部条目吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
 <%
@@ -459,6 +535,6 @@ End If
 
 <!--#include file="pagefoot.asp"-->
 <script src="js/ziputil.js?v=20260926"></script>
-<script src="js/rundown.js?v=20261005"></script>
+<script src="js/rundown.js?v=20261006"></script>
 </body>
 </html>

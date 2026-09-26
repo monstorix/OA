@@ -26,7 +26,7 @@ End If
 
 ' —— 选单两种入口：ids（页面勾选）或 from/to/col（日期段 + 栏目，跨日输出）——
 ' 日期段模式服务端解析单据列表（按日期、ID 排序），上限 50 份
-Dim idList, parts, j, seg, idDic, idArr, rangeMode, rfFrom, rfTo, rfCol
+Dim idList, parts, j, seg, idDic, idArr, rangeMode, rfFrom, rfTo, rfCol, rfTpl
 Dim rangeSql, rsL0
 Set idDic = Server.CreateObject("Scripting.Dictionary")
 rangeMode = False
@@ -48,6 +48,12 @@ If rfFrom <> "" Or rfTo <> "" Then
     If rfCol <> "" Then
         rangeSql = rangeSql & " AND colname='" & RnSqlStr(rfCol) & "'"
     End If
+    ' 模板＝多条件筛选之一（与栏目同性质）：只导出用该模板建的串联单。
+    ' 过滤后每条单据的自身模板即所选模板，故渲染仍走「覆盖 tpl_id」分支，二者结果等价
+    rfTpl = RnValLng(Request.QueryString("tpl"))
+    If rfTpl > 0 Then
+        rangeSql = rangeSql & " AND tpl_id=" & rfTpl
+    End If
     rangeSql = rangeSql & " ORDER BY rdate, id LIMIT 51"
     Set rsL0 = RnQ(rangeSql)
     Do While Not rsL0.EOF
@@ -59,7 +65,7 @@ If rfFrom <> "" Or rfTo <> "" Then
     Set rsL0 = Nothing
     If idDic.Count = 0 Then
         RnRelease
-        Response.Write "{""ok"":false,""msg"":""该日期段（含栏目筛选）没有串联单""}"
+        Response.Write "{""ok"":false,""msg"":""该日期段（含栏目、模板筛选）没有串联单""}"
         Response.End
     End If
     If idDic.Count > 50 Then
