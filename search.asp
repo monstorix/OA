@@ -2,6 +2,7 @@
 <!--#include file="./config.asp"-->
 <!--#include file="./conn.asp"-->
 <!--#include file="./g3conn.asp"-->
+<!--#include file="platcfg.asp"-->
 <!--#include file="docplain.asp"-->
 <%
 ' 稿件搜索页
@@ -178,7 +179,7 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     ' doc_tags 无 id 列，外层 id 无歧义）
     tagid = Session("SearchTagid") & ""
     If tagid <> "" And IsNumeric(tagid) Then strWhere = strWhere & " AND d.id IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & CLng(tagid) & ")"
-    ' 稿件类型筛选：0=全平台（电视） 1=新媒
+    ' 稿件类型筛选：0=标准稿件 1=新媒
     tagid = Session("SearchDocType") & ""
     If tagid = "0" Or tagid = "1" Then strWhere = strWhere & " AND d.type=" & tagid
     gjdata = SqlStr(Session("SearchGjdata") & "")
@@ -320,19 +321,32 @@ If Not rs.EOF Then
     rowOrder = Split(pageIds, ",")
     ' 预取走 G3DB（g3conn.asp），查询失败回退 ADODB——预取失败时 tagMap/
     ' extraMap 留空，列表按既有降级语义仅显示主记者
+    ' 徽章按分类区分：类型标签（kind=2，一稿一个）带图标 + tag-type 描边类，
+    ' 专栏标签（kind=3，可多个）保留纯色底——kind 列未就绪时全部按专栏渲染
+    Dim kindSql
+    If TagKindReady() Then
+        kindSql = "t.kind+0 AS kN"
+    Else
+        kindSql = "3 AS kN"
+    End If
     Set rsT = Nothing
-    If g3Ready Then Set rsT = g3.Query("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
+    If g3Ready Then Set rsT = g3.Query("SELECT dt.doc_id, t.name, t.color, " & kindSql & " FROM doc_tags dt" & _
                            " INNER JOIN tags t ON dt.tags_id = t.id" & _
                            " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
     ' Not g3Ready 前置：g3Ready=False 时 rsT 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
-    If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color FROM doc_tags dt" & _
+    If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT dt.doc_id, t.name, t.color, " & kindSql & " FROM doc_tags dt" & _
                            " INNER JOIN tags t ON dt.tags_id = t.id" & _
                            " WHERE dt.doc_id IN (" & pageIds & ") ORDER BY dt.doc_id, t.id")
     Do While Not rsT.EOF
         curId = CLng(rsT("doc_id"))
         curHtml = ""
         If tagMap.Exists(curId) Then curHtml = tagMap(curId)
-        tagMap(curId) = curHtml & "<span class=""tag"" style=""background:" & TagColor(rsT("color") & "") & """>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+        If CLng("0" & (rsT("kN") & "")) = 2 Then
+            curHtml = curHtml & "<span class=""tag has-icon tag-badge tag-type"" style=""background:" & TagColor(rsT("color") & "") & """ title=""类型标签""><i data-lucide=""tag""></i>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+        Else
+            curHtml = curHtml & "<span class=""tag has-icon tag-badge tag-col"" style=""background:" & TagColor(rsT("color") & "") & """ title=""专栏标签""><i data-lucide=""hash""></i>" & Server.HTMLEncode(rsT("name") & "") & "</span> "
+        End If
+        tagMap(curId) = curHtml
         rsT.MoveNext
     Loop
     rsT.Close
@@ -366,6 +380,76 @@ If Not rs.EOF Then
 End If
 rs.Close
 Set rs = Nothing
+
+' 平台标签显示名/配色（site_settings，实现见 platcfg.asp）：搜索结果「类型」列的
+' 平台徽章与「标签」列的类型/专栏徽章同构渲染（名称/配色取平台配置，改后立即生效）
+Dim pltArr
+pltArr = PlatCfg()
+
+' 批量挂接候选标签（仅编辑/管理员；kind：2 类型 / 3 专栏，平台标签不参与挂接）。
+' 与稿件库（gjgl.asp）同款：类型标签每稿 1 个（挂接即替换原有），专栏标签可多个；
+' 上限 200 条，kind 列未就绪时全部按专栏列出；选项 HTML 在此拼装（空组不渲染）
+Dim tgIds, tgNames, tgKinds, tgCnt, tgOptHtml, tgI, tgPass, tgKn, tgBlock
+Dim tgSql
+tgCnt = 0
+tgOptHtml = ""
+ReDim tgIds(199)
+ReDim tgNames(199)
+ReDim tgKinds(199)
+If Session("jb") = "bj" Or Session("jb") = "admin" Then
+    If TagKindReady() Then
+        tgSql = "SELECT id, name, kind+0 AS kN FROM tags WHERE kind IN (2,3) ORDER BY kind, name LIMIT 200"
+    Else
+        tgSql = "SELECT id, name, 3 AS kN FROM tags ORDER BY name LIMIT 200"
+    End If
+    On Error Resume Next
+    Err.Clear
+    Set rsT = Nothing
+    If g3Ready Then
+        Set rsT = g3.Query(tgSql)
+    End If
+    If IsEmpty(rsT) Then
+        If adodbMode <> "off" Then
+            Set rsT = conn.Execute(tgSql)
+        End If
+    End If
+    If Err.Number = 0 Then
+        If Not IsEmpty(rsT) Then
+            Do While Not rsT.EOF
+                If tgCnt > 199 Then Exit Do
+                tgIds(tgCnt) = CLng(rsT("id") & "")
+                tgNames(tgCnt) = rsT("name") & ""
+                tgKinds(tgCnt) = CLng("0" & (rsT("kN") & ""))
+                If tgKinds(tgCnt) <> 2 Then tgKinds(tgCnt) = 3
+                tgCnt = tgCnt + 1
+                rsT.MoveNext
+            Loop
+            rsT.Close
+        End If
+    End If
+    Err.Clear
+    On Error GoTo 0
+    For tgPass = 0 To 1
+        If tgPass = 0 Then
+            tgKn = 2
+        Else
+            tgKn = 3
+        End If
+        tgBlock = ""
+        For tgI = 0 To tgCnt - 1
+            If tgKinds(tgI) = tgKn Then
+                tgBlock = tgBlock & "<option value=""" & tgIds(tgI) & """ data-kind=""" & tgKn & """>" & Server.HTMLEncode(tgNames(tgI)) & "</option>"
+            End If
+        Next
+        If tgBlock <> "" Then
+            If tgKn = 2 Then
+                tgOptHtml = tgOptHtml & "<optgroup label=""类型标签（每稿 1 个）"">" & tgBlock & "</optgroup>"
+            Else
+                tgOptHtml = tgOptHtml & "<optgroup label=""专栏标签（可多个）"">" & tgBlock & "</optgroup>"
+            End If
+        End If
+    Next
+End If
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
@@ -378,7 +462,53 @@ Set rs = Nothing
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">稿件搜索</h1>
+    <div class="page-head">
+      <h1 class="title is-4">稿件搜索</h1>
+      <% ' 列表为空时不渲染批量工具条（无行可选）；批量模式由 js/batchdl.js 驱动 %>
+      <%If totalRecords > 0 Then%>
+      <div class="page-head-actions">
+          <% ' 常态：批量操作入口；批量模式（body.bd-mode）下整组隐藏 %>
+          <div class="buttons mb-0" id="bdNormal">
+            <button type="button" class="button" id="bdEnter" title="进入批量模式：勾选或按 ID 段选择稿件，可打包下载；编辑/管理员还可批量挂接标签">
+              <span class="icon is-small"><i data-lucide="layers"></i></span><span>批量操作</span>
+            </button>
+          </div>
+          <% ' 批量模式工具条：确认/取消 + ID 段加入（默认隐藏，body.bd-mode 时显示） %>
+          <div class="buttons mb-0 is-hidden" id="bdBar">
+            <span class="tag is-info is-light" id="bdCount">已选 0 篇</span>
+            <input class="input is-small bd-id-input" id="bdFrom" type="number" min="1" placeholder="起始ID" aria-label="起始记录号">
+            <span class="has-text-grey is-size-7">–</span>
+            <input class="input is-small bd-id-input" id="bdTo" type="number" min="1" placeholder="截止ID" aria-label="截止记录号">
+            <button type="button" class="button is-small" id="bdRange" title="将记录号区间内的稿件加入选择（含未在当前页显示的记录）">加入ID段</button>
+            <% ' 分组分隔：选择控制 │ 稿件输出 │ 标签挂接 │ 退出 %>
+            <span class="bd-divider" aria-hidden="true"></span>
+            <button type="button" class="button is-small is-link" id="bdGo" title="将选中稿件打包为 zip（每篇一个 doc）">
+              <span class="icon is-small"><i data-lucide="download"></i></span><span>确认下载</span>
+            </button>
+            <% ' 批量挂接标签：编辑/管理员专用；候选按 kind 分组（类型每稿 1 个、挂接即替换原有；专栏可多个）；
+               ' 全站尚无标签（或候选查询失败）时不渲染本组 %>
+<%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
+<%If tgCnt > 0 Then%>
+            <span class="bd-divider" aria-hidden="true"></span>
+            <span class="select is-small" title="批量挂接标签：类型标签每稿仅 1 个（挂接即替换原有），专栏标签可多个（已挂接的自动跳过）">
+              <select id="bdTagPick" aria-label="选择要挂接的标签">
+                <option value="0">挂接标签…</option>
+<%=tgOptHtml%>
+              </select>
+            </span>
+            <% ' 非主要操作统一用默认（带外阴影）中性按钮，与稿件库/串联单工具条一致：
+               ' 仅「确认下载」为实心主操作；避免 is-link is-light 被 Bulma 覆盖为浅蓝无阴影 %>
+            <button type="button" class="button is-small" id="bdTagGo" title="将选中稿件挂接为所选标签">
+              <span class="icon is-small"><i data-lucide="tag"></i></span><span>挂接标签</span>
+            </button>
+<%End If%>
+<%End If%>
+            <span class="bd-divider" aria-hidden="true"></span>
+            <button type="button" class="button is-small" id="bdCancel">取消</button>
+          </div>
+      </div>
+      <%End If%>
+    </div>
 
     <form action="search.asp?ssxs=shi" method="post" onsubmit="if (!jcDoc()) return false; showPageLoading('正在检索…');">
       <div class="box">
@@ -434,7 +564,7 @@ Set rs = Nothing
               <div class="control select is-small" style="width:100%;">
                 <select name="docType" style="width:100%;">
                   <option value=""<%If (Session("SearchDocType") & "") = "" Then%> selected<%End If%>>全部</option>
-                  <option value="0"<%If (Session("SearchDocType") & "") = "0" Then%> selected<%End If%>>全平台（电视）</option>
+                  <option value="0"<%If (Session("SearchDocType") & "") = "0" Then%> selected<%End If%>>标准稿件</option>
                   <option value="1"<%If (Session("SearchDocType") & "") = "1" Then%> selected<%End If%>>新媒</option>
                 </select>
               </div>
@@ -502,9 +632,11 @@ Set rsT = Nothing
     <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
     <thead>
     <tr>
+      <% ' 批量选择列：默认隐藏，批量模式（body.bd-mode）下由 site.css §25 显示 %>
+      <th class="bd-cell"></th>
       <th>记录号</th>
       <th>稿件标题</th>
-      <th>类型</th>
+      <th>平台</th>
       <th>标签</th>
       <th>记者</th>
       <th>播出时间</th>
@@ -523,7 +655,7 @@ Set rsT = Nothing
         docPlay     = FormatPlayDate(rowArr(3) & "")
         docReporter = rowArr(6)
         If docReporter = "" Then docReporter = "未知记者"
-        ' 稿件类型：0=全平台（电视） 1=新媒（历史行 NULL 视为全平台）
+        ' 稿件类型：0=标准稿件 1=新媒（历史行 NULL 视为标准）
         docType = rowArr(5)
         If docType = "" Then
             docType = 0
@@ -533,10 +665,19 @@ Set rsT = Nothing
         If docType <> 0 And docType <> 1 Then docType = 0
     %>
     <tr>
+      <td class="bd-cell" data-label="选择"><input type="checkbox" class="bd-cb" value="<%=rowId%>" aria-label="选择稿件 <%=Server.HTMLEncode(CutText(docTitle, 20))%>"></td>
       <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
       <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td data-label="类型"><%If docType = 1 Then%><span class="tag is-warning is-light">新媒</span><%Else%><span class="tag is-info is-light">全平台</span><%End If%></td>
-      <td data-label="标签"><%
+      <td class="td-tags" data-label="平台"><%
+          ' 平台徽章（派生自 doc.type）：与标签徽章同构，仅换分类图标
+          ' （标准=tv / 新媒=smartphone），名称与底色取平台配置
+          If docType = 1 Then
+              Response.Write "<span class=""tag has-icon tag-badge tag-pf"" style=""background:" & TagColor(pltArr(3)) & """ title=""平台标签""><i data-lucide=""smartphone""></i>" & Server.HTMLEncode(pltArr(2) & "") & "</span>"
+          Else
+              Response.Write "<span class=""tag has-icon tag-badge tag-pf"" style=""background:" & TagColor(pltArr(1)) & """ title=""平台标签""><i data-lucide=""tv""></i>" & Server.HTMLEncode(pltArr(0) & "") & "</span>"
+          End If
+      %></td>
+      <td class="td-tags" data-label="标签"><%
           ' 标签：当页一次性预取（tagMap，doc_id → 已转义徽章 HTML），渲染时查
           ' 内存即可——不再逐行发查询（原实现一页 20 行即 20 次数据库往返）
           docTags = ""
@@ -626,6 +767,8 @@ Set rsT = Nothing
   </div>
 </div>
 <script src="js/search.js"></script>
+<% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
+<script src="js/batchdl.js?v=20261013"></script>
 
 </body>
 </html>

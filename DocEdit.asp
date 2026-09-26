@@ -106,7 +106,7 @@ End Function
 
 ' 新建时的默认值
 docTitle = ""
-' 稿件类型：type 0=全平台（电视） 1=新媒，默认电视
+' 稿件类型：type 0=标准稿件 1=新媒，默认标准
 docType = 0
 ' doc.Reporter 为 Int，登记记者的用户ID（关联 oauser.id）
 docReporter = Session("user_id") & ""
@@ -188,6 +188,7 @@ If id <> 0 Then
     Set rs = Nothing
 
     ' 读取当前稿件已挂标签ID集合（doc_tags 关联表）
+    ' 标签分类列（tags.kind）自愈：失败不缓存，下一请求重试
     Set rs = Q("SELECT tags_id FROM doc_tags WHERE doc_id=" & id)
     Do While Not rs.EOF
         docTagMap(CLng(rs("tags_id"))) = True
@@ -382,11 +383,11 @@ End If
 <section class="section pt-3">
   <div class="container is-fluid">
     <% ' WP 经典式双栏布局：左栏标题+编辑器（三分之二），右栏四个面板（≤768px 自动堆叠） %>
-    <div class="is-flex is-align-items-center mb-3">
-      <button type="button" class="button is-light mr-2" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
-        <span class="icon"><i data-lucide="arrow-left"></i></span>
+    <div class="page-head">
+      <button type="button" class="button is-small is-light" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
+        <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
       </button>
-      <h1 class="title is-4 mb-0">编辑稿件</h1>
+      <h1 class="title is-4">编辑稿件</h1>
     </div>
 <% ' 编辑软锁提示：他人正打开本稿编辑（心跳 90 秒内） %>
 <%If collabOn And lockHtml <> "" Then%>
@@ -494,13 +495,6 @@ Set rsRepAll = Nothing
           <div class="box mb-3 doc-attr-panel">
             <h2 class="title is-6 mb-2">稿件属性</h2>
             <div class="ufield">
-              <div class="ufield-label"><label class="label is-small mb-0">稿件类型</label></div>
-              <div class="ufield-body">
-                <label class="radio"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>>全平台</label>
-                <label class="radio"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>>新媒</label>
-              </div>
-            </div>
-            <div class="ufield">
               <div class="ufield-label"><label class="label is-small mb-0" for="gjdata">播出时间</label></div>
               <div class="ufield-body"><input class="input is-small" type="date" id="gjdata" name="gjdata" value="<%=Server.HTMLEncode(docGjdata)%>"></div>
             </div>
@@ -527,24 +521,54 @@ Set rsRepAll = Nothing
             </div>
           </div>
           <% ' mb-3 不加：末面板与编辑器底对齐（CSS 间距助手带 !important 不可覆盖） %>
-          <div class="box">
-            <h2 class="title is-6 mb-2">标签</h2>
-            <div class="control">
-            <span id="tagSelBox" class="tag-sel"></span>
-            <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
-            <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
-            <span id="tagList"></span>
 <%
-' 全站标签数据与当前稿件已选标签输出为 JS 数组，由前端渲染搜索+点选控件
+' —— 平台标签显示名（site_settings 可改名；读取失败回退 标准/新媒；不做缓存取最新值）——
+Dim plat0, plat1, rsPlat
+plat0 = "标准"
+plat1 = "新媒"
+On Error Resume Next
+Err.Clear
+Set rsPlat = Nothing
+If g3Ready Then Set rsPlat = g3.Query("SELECT setting_key, setting_value FROM site_settings" & _
+    " WHERE setting_key IN ('tag_platform_0_name','tag_platform_1_name')")
+If IsEmpty(rsPlat) Then
+    If adodbMode <> "off" Then Set rsPlat = conn.Execute("SELECT setting_key, setting_value FROM site_settings" & _
+        " WHERE setting_key IN ('tag_platform_0_name','tag_platform_1_name')")
+End If
+If Err.Number = 0 And Not IsEmpty(rsPlat) Then
+    Do While Not rsPlat.EOF
+        If (rsPlat("setting_key") & "") = "tag_platform_0_name" And Trim(rsPlat("setting_value") & "") <> "" Then plat0 = Left(Trim(rsPlat("setting_value") & ""), 20)
+        If (rsPlat("setting_key") & "") = "tag_platform_1_name" And Trim(rsPlat("setting_value") & "") <> "" Then plat1 = Left(Trim(rsPlat("setting_value") & ""), 20)
+        rsPlat.MoveNext
+    Loop
+    rsPlat.Close
+    Set rsPlat = Nothing
+End If
+Err.Clear
+On Error GoTo 0
+' —— 全站标签数据与当前稿件已选标签输出为 JS 数组，由前端渲染搜索+点选控件 ——
 ' （隐藏域 tagid 由脚本维护，保存时随表单提交，后端同步逻辑不变）
+' kind：1 平台 / 2 类型 / 3 专栏——前端据此把「类型」渲染为单选、其余多选；
+' 分类列未就绪时全部按专栏（3）输出（行为与旧版一致）
 tagJs = ""
 tagSelJs = ""
-Set rsAllTags = Q("SELECT id, name, color FROM tags ORDER BY id ASC")
+Dim tagKindOn, tagKindNum
+tagKindOn = TagKindReady()
+If tagKindOn Then
+    Set rsAllTags = Q("SELECT id, name, color, kind+0 AS kindNum FROM tags ORDER BY id ASC")
+Else
+    Set rsAllTags = Q("SELECT id, name, color FROM tags ORDER BY id ASC")
+End If
 Do While Not rsAllTags.EOF
     hasTags = True
+    If tagKindOn Then
+        tagKindNum = DpValLng(rsAllTags("kindNum") & "")
+    Else
+        tagKindNum = 3
+    End If
     If tagJs <> "" Then tagJs = tagJs & ","
     ' 严格 JSON 格式（键带引号），供前端 JSON.parse 解析
-    tagJs = tagJs & "{""id"":" & CLng(rsAllTags("id")) & ",""name"":" & JsStr(rsAllTags("name") & "") & ",""color"":" & JsStr(TagColor(rsAllTags("color"))) & "}"
+    tagJs = tagJs & "{""id"":" & CLng(rsAllTags("id")) & ",""name"":" & JsStr(rsAllTags("name") & "") & ",""color"":" & JsStr(TagColor(rsAllTags("color"))) & ",""kind"":" & tagKindNum & "}"
     If docTagMap.Exists(CLng(rsAllTags("id"))) Then
         If tagSelJs <> "" Then tagSelJs = tagSelJs & ","
         tagSelJs = tagSelJs & CStr(CLng(rsAllTags("id")))
@@ -561,11 +585,27 @@ End If
 conn.Close
 Set conn = Nothing
 %>
+          <div class="box">
+            <h2 class="title is-6 mb-2">标签</h2>
+            <% ' 平台标签（即稿件类型，单选）与类型/专栏同面板、同标签形态；显示名可在标签管理改名 %>
+            <div class="field">
+              <div class="control is-flex" style="gap:.35rem;flex-wrap:wrap;">
+                <label class="tag is-medium plat-opt<%If docType = 0 Then%> is-selected<%End If%>"><input type="radio" name="doctype" value="0"<%If docType = 0 Then%> checked<%End If%>><%=Server.HTMLEncode(plat0)%></label>
+                <label class="tag is-medium plat-opt<%If docType = 1 Then%> is-selected<%End If%>"><input type="radio" name="doctype" value="1"<%If docType = 1 Then%> checked<%End If%>><%=Server.HTMLEncode(plat1)%></label>
+              </div>
+            </div>
+            <div class="control">
+            <span id="tagSelBox" class="tag-sel"></span>
+            <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;" placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+            <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
+            <span id="tagList"></span>
+            <% ' 无标签提示为块级独立行，避免与输入控件同行挤压 %>
+            <%If Not hasTags Then%>
+            <p class="help mt-1 mb-0">暂无可选标签，可由编辑在「标签管理」中创建。</p>
+            <%End If%>
+            <% ' 标签数据/已选集合（前端标签选择器的数据源；隐藏域 tagid 随选中态由 JS 同步） %>
             <input type="hidden" id="tagData" value="<%=Server.HTMLEncode(tagJs)%>">
             <input type="hidden" id="tagSelData" value="<%=tagSelJs%>">
-<%If Not hasTags Then%>
-            <span class="has-text-grey is-size-7">暂无可选标签，可由编辑在「标签管理」中创建</span>
-<%End If%>
             </div>
             <input type="hidden" id="docTypeVal" value="<%=docType%>">
             <input type="hidden" id="ReporterName" value="<%=Server.HTMLEncode(docReporterName)%>">
@@ -631,7 +671,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js"></script>
-<script src="js/DocEdit.js?v=20260923-2"></script>
+<script src="js/DocEdit.js?v=20261001"></script>
 </body>
 </html>
  

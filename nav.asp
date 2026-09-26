@@ -23,8 +23,12 @@ End If
       <a class="navbar-item" href="gjgl.asp"><span class="icon is-small mr-1"><i data-lucide="file-text"></i></span>稿件管理</a>
       <a class="navbar-item" href="search.asp"><span class="icon is-small mr-1"><i data-lucide="search"></i></span>稿件搜索</a>
       <a class="navbar-item" href="docscore.asp"><span class="icon is-small mr-1"><i data-lucide="clipboard-list"></i></span>稿件计分</a>
+<%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
+      <a class="navbar-item" href="rundown.asp"><span class="icon is-small mr-1"><i data-lucide="clapperboard"></i></span>播出串联单</a>
+<%End If%>
+<% ' 编辑：资源管理入口（内含 标签管理 + 模板与栏目管理 侧栏）；管理员走管理中心 %>
 <%If Session("jb") = "bj" Then%>
-      <a class="navbar-item" href="tags.asp"><span class="icon is-small mr-1"><i data-lucide="tags"></i></span>标签管理</a>
+      <a class="navbar-item" href="tags.asp"><span class="icon is-small mr-1"><i data-lucide="library"></i></span>资源管理</a>
 <%End If%>
 <%If Session("jb") = "admin" Then%>
       <a class="navbar-item" href="admin.asp"><span class="icon is-small mr-1"><i data-lucide="settings"></i></span>管理中心</a>

@@ -681,21 +681,49 @@ let tagExpanded = false;
 const tagById = (id) => TAG_DATA.find((t) => t.id === id) || null;
 const isSelected = (id) => tagSel.includes(id);
 
+// 标签三分类（服务端 tags.kind）：1 平台 / 2 类型 / 3 专栏。
+// 平台标签＝稿件类型单选（name=doctype，已移入本面板顶部），不出现在标签点选列表；
+// 类型标签为稿件级类目（单选），专栏标签可多选。
+const KIND_TYPE = 2;
+const tagKind = (t) => (t && typeof t.kind === 'number' ? t.kind : 3);
+const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
+
+// 平台标签变更时同步隐藏域，供打印/导出文案取用
+const docTypeVal = document.getElementById('docTypeVal');
+document.querySelectorAll('input[name="doctype"]').forEach((r) => {
+  r.addEventListener('change', () => {
+    if (docTypeVal) { docTypeVal.value = r.value; }
+    // 平台 chip 选中态（与标签点选同款视觉语言）
+    document.querySelectorAll('.plat-opt').forEach((chip) => {
+      chip.classList.toggle('is-selected', chip.querySelector('input').checked);
+    });
+  });
+});
+
 const renderTagSel = () => {
   const box = document.getElementById('tagSelBox');
   box.innerHTML = '';
-  for (const id of tagSel) {
+  // 类型标签（单选）排在最前，一眼可确认稿件类目
+  const ordered = [...tagSel].sort((a, b) => (isTypeTag(tagById(b)) ? 1 : 0) - (isTypeTag(tagById(a)) ? 1 : 0));
+  for (const id of ordered) {
     const t = tagById(id);
     if (!t) { continue; }
+    // Bulma tag + 内嵌 delete：与全站徽章规范一致
     const chip = document.createElement('span');
-    chip.className = 'tag-chip';
+    chip.className = 'tag is-medium';
     chip.style.background = t.color;
+    if (isTypeTag(t)) {
+      chip.style.borderLeft = '3px solid #1d5caf';
+      chip.title = '类型标签（稿件类目，单选）';
+    } else {
+      chip.title = '专栏标签';
+    }
     chip.textContent = t.name;
-    const x = document.createElement('a');
-    x.href = 'javascript:void(0)';
-    x.className = 'tag-x';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'delete is-small';
     x.title = '移除';
-    x.textContent = '×';
+    x.setAttribute('aria-label', '移除标签 ' + t.name);
     x.onclick = () => removeTag(t.id);
     chip.appendChild(x);
     box.appendChild(chip);
@@ -715,7 +743,12 @@ const removeTag = (id) => {
 };
 
 const addTag = (id) => {
-  tagSel.push(id);
+  const t = tagById(id);
+  // 类型标签单值：加入新的类型标签先移除旧的（与服务端单值约束一致）
+  if (isTypeTag(t)) {
+    tagSel = tagSel.filter((x) => !isTypeTag(tagById(x)));
+  }
+  if (!tagSel.includes(id)) { tagSel.push(id); }
   renderTagSel();
   renderTagList(document.getElementById('tagSearch').value);
 };
@@ -735,14 +768,26 @@ const renderTagList = (kwRaw) => {
     // 默认候选：最近加入的 5 个标签，避免标签膨胀后候选项过长
     items = [...unselected].sort((a, b) => b.id - a.id).slice(0, TAG_RECENT);
   }
-  for (const t of items) {
-    const chip = document.createElement('span');
-    chip.className = 'tag-opt';
-    chip.style.background = t.color;
-    chip.title = '点击加入';
-    chip.textContent = t.name;
-    chip.onclick = () => addTag(t.id);
-    list.appendChild(chip);
+  // 分组呈现：类型（单选）与专栏（多选）分开，避免误把专栏当类目
+  const groups = [
+    { label: '类型（单选）', list: items.filter(isTypeTag), type: true },
+    { label: '专栏（可多选）', list: items.filter((t) => !isTypeTag(t)), type: false },
+  ];
+  for (const g of groups) {
+    if (!g.list.length) { continue; }
+    const hd = document.createElement('div');
+    hd.className = 'tag-group-hd';
+    hd.textContent = g.label;
+    list.appendChild(hd);
+    for (const t of g.list) {
+      const chip = document.createElement('span');
+      chip.className = 'tag is-light is-medium tag-cand';
+      chip.style.background = t.color;
+      chip.title = g.type ? '点击设为类型标签（将替换当前类型标签）' : '点击加入专栏标签';
+      chip.textContent = t.name;
+      chip.onclick = () => addTag(t.id);
+      list.appendChild(chip);
+    }
   }
   // 展开按钮：仅在无搜索关键字且未选标签数超过默认展示数时出现
   const toggle = document.getElementById('tagToggle');
@@ -782,7 +827,7 @@ const printDoc = () => {
   }
   const title = document.getElementById('DocTitle').value || '未命名稿件';
   const reporter = document.getElementById('ReporterName').value || '';
-  const typeName = document.getElementById('docTypeVal').value === '1' ? '新媒稿件' : '全平台（电视）稿件';
+  const typeName = document.getElementById('docTypeVal').value === '1' ? '新媒稿件' : '标准稿件';
   const submitTime = document.getElementById('docSubmitTime').value;
   const modName = document.getElementById('modderNameVal').value;
   const modTime = document.getElementById('modTimeVal').value;

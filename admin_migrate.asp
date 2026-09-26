@@ -16,7 +16,7 @@
 '   一、结构体检与增补：manifest 逐项探测 INFORMATION_SCHEMA，缺失才建——
 '       doc.DocPlain 生成列、doc_reporters 表（含旧 doc.score 数据一次性迁移，
 '       由公共自适应层 docplain.asp 的 EnsureDocColumns 承担）、
-'       doc.status/type/modder/modtime 列（补列后空值规范化：type→0 电视、
+'       doc.status/type/modder/modtime 列（补列后空值规范化：type→0 标准、
 '       status→0 未审，modder/modtime 留空待审稿流程写入）；
 '   二、数据转换（原子 INSERT...SELECT + NOT EXISTS / NOT EXISTS 去重防重）：
 '       1. 悬空绑定清理：doc_reporters 中指向不存在稿件/用户的行；
@@ -43,9 +43,9 @@ act = Request.QueryString("act") & ""
 
 ' —— 五、新媒用稿标记（按【新媒用稿】标题标签回填 type，幂等） ——
 ' 自 fix_doctype.asp 并入迁移体检：管理员处理迁移数据时无需再跳转独立页面。
-' DocTitle 含【新媒用稿】→ type=1（新媒），否则 type=0（电视）；
+' DocTitle 含【新媒用稿】→ type=1（新媒），否则 type=0（标准）；
 ' 单条 UPDATE 全量回填，可重复执行。注意：无标记的手工指定 type 会被覆盖为
-' 电视——执行前请确认该口径符合当前数据处理阶段
+' 标准——执行前请确认该口径符合当前数据处理阶段
 Dim mkDone, mkTotal, mkTag, mkType1, mkType0, mkSampleHtml, mkRow, mkT, mkIsNew, mkTypeText
 mkDone = False
 If act = "docmark" And Request.QueryString("go") = "1" Then
@@ -314,7 +314,7 @@ If convDone Then
     If Not HasCol("doc", "type") Then
         EnsureColG3 "doc", "type", "ALTER TABLE doc ADD COLUMN type bigint NULL", createdList
         If HasCol("doc", "type") Then
-            W "UPDATE doc SET type = 0 WHERE type IS NULL"       ' 规范化为「电视」
+            W "UPDATE doc SET type = 0 WHERE type IS NULL"       ' 规范化为「标准」
             If Err.Number <> 0 Then Err.Clear
         End If
     End If
@@ -603,7 +603,7 @@ If act = "oldmig" Then
     If oldErrCnt = 0 Then
         ' doc_old 列结构自适应：老表可能缺少 gjdata/modder/modtime/status/type
         ' （真实承接表曾缺 type 导致整批静默失败），缺失列按安全默认值处理：
-        ' type→0（全平台）、status→0（未审）、modder/modtime/gjdata→NULL
+        ' type→0（标准）、status→0（未审）、modder/modtime/gjdata→NULL
         Dim oldHasGj, oldHasMod, oldHasMt, oldHasStatus, oldHasType, oldCols
         oldHasGj = HasCol("doc_old", "gjdata")
         oldHasMod = HasCol("doc_old", "modder")
@@ -968,7 +968,7 @@ Do While Not mkRow.EOF
     If mkIsNew Then
         mkTypeText = "<span class=""tag is-success is-light"">新媒</span>"
     Else
-        mkTypeText = "<span class=""tag is-light"">电视</span>"
+        mkTypeText = "<span class=""tag is-light"">标准</span>"
     End If
     mkT = mkRow("DocTitle") & ""
     If Len(mkT) > 30 Then mkT = Left(mkT, 30) & "…"
@@ -996,7 +996,9 @@ mkRow.Close
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <h1 class="title is-4">管理中心 · 迁移数据体检</h1>
+    <div class="page-head">
+      <h1 class="title is-4">管理中心 · 迁移数据体检</h1>
+    </div>
     <div class="columns">
       <aside class="column is-2-desktop is-3-tablet">
         <!--#include file="admin_menu.asp"-->
@@ -1028,7 +1030,7 @@ mkRow.Close
     <div class="notification is-warning is-light py-2"><%=stillWarn%></div>
     <%End If%>
     <%If mkDone Then%>
-    <div class="notification is-success is-light py-2">新媒用稿标记已执行：标题含【新媒用稿】→ 新媒，否则 → 电视。可重复执行（幂等），「新媒标记」选项卡的统计即最新状态。</div>
+    <div class="notification is-success is-light py-2">新媒用稿标记已执行：标题含【新媒用稿】→ 新媒，否则 → 标准。可重复执行（幂等），「新媒标记」选项卡的统计即最新状态。</div>
     <%End If%>
 
     <% ' 五板块 Bulma 选项卡：服务端动作（如 docmark）经 data-init 指定初始卡，
@@ -1063,7 +1065,7 @@ mkRow.Close
           </tr>
           <tr>
             <td>doc.status / type /<br>modder / modtime</td>
-            <td>审稿流程与稿件类型（全平台/新媒）字段；补列后空值规范化为未审/电视<%If Not stStatusGrpOk Then%><br><span class="has-text-danger is-size-7">缺失列：<%=Server.HTMLEncode(Trim(stStatusGrpMiss))%></span><%End If%></td>
+            <td>审稿流程与稿件类型（标准/新媒）字段；补列后空值规范化为未审/标准<%If Not stStatusGrpOk Then%><br><span class="has-text-danger is-size-7">缺失列：<%=Server.HTMLEncode(Trim(stStatusGrpMiss))%></span><%End If%></td>
             <td><%If stStatusGrpOk Then%><span class="tag is-success is-light">已就绪</span><%Else%><span class="tag is-warning">缺失·将增补</span><%End If%></td>
           </tr>
           <tr>
@@ -1200,14 +1202,14 @@ mkRow.Close
     <!-- ===== 五、新媒用稿标记 ===== -->
     <div class="box is-hidden" id="migP5">
       <h2 class="title is-5">五、新媒用稿标记</h2>
-      <p class="help mb-2">按旧稿标题中的【新媒用稿】标记一键回填稿件类型（含【新媒用稿】→ 新媒，否则 → 电视），随迁移体检一并处理，无需跳转独立页面。操作幂等，可重复执行；无标记的手工指定类型会被覆盖为电视，执行前请确认口径。编辑（非管理员）亦可在「标签管理」页执行相同回填，并配置未标记提醒阈值。</p>
+      <p class="help mb-2">按旧稿标题中的【新媒用稿】标记一键回填稿件类型（含【新媒用稿】→ 新媒，否则 → 标准），随迁移体检一并处理，无需跳转独立页面。操作幂等，可重复执行；无标记的手工指定类型会被覆盖为标准，执行前请确认口径。编辑（非管理员）亦可在「标签管理」页执行相同回填，并配置未标记提醒阈值。</p>
       <div class="table-container">
       <table class="table is-fullwidth is-narrow">
         <tbody>
           <tr><th style="width:14em;">稿件总数</th><td><%=mkTotal%></td></tr>
           <tr><th>标题含【新媒用稿】</th><td><%=mkTag%></td></tr>
           <tr><th>当前新媒（type=1）</th><td><%=mkType1%></td></tr>
-          <tr><th>当前电视（type=0）</th><td><%=mkType0%></td></tr>
+          <tr><th>当前标准（type=0）</th><td><%=mkType0%></td></tr>
         </tbody>
       </table>
       </div>
@@ -1219,7 +1221,7 @@ mkRow.Close
       </table>
       </div>
       <%End If%>
-      <a class="button is-primary is-link mt-2" href="admin_migrate.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 电视（幂等，可重复执行）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>执行回填</span></a>
+      <a class="button is-primary is-link mt-2" href="admin_migrate.asp?act=docmark&amp;go=1" data-confirm="确认按【新媒用稿】标题标签回填全部稿件类型？含标记 → 新媒，无标记 → 标准（幂等，可重复执行）。"><span class="icon is-small"><i data-lucide="wand-2"></i></span><span>执行回填</span></a>
     </div>
 
     <div class="buttons mt-4">

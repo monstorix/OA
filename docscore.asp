@@ -5,12 +5,12 @@
 <%
 ' docscore.asp — 稿件计分与统计（集中管理页）
 ' 角色：
-'   编辑/管理员（bj/admin）：当月「全平台」稿件的统一打分（一稿多记分别打分、
+'   编辑/管理员（bj/admin）：当月「标准」稿件的统一打分（一稿多记分别打分、
 '                           批量保存）、按月与记者筛选、正文快速预览弹窗、
 '                           月度 XLS 报表入口
 '   记者（jz）：只读查看自己参与稿件的数据与得分统计（按月筛选），无打分权
 ' 归属月：按提交时间 Docdata 的年月（记者当月工作量口径）
-' 统计口径：仅计全平台稿件（type=0），新媒稿件不参与计分
+' 统计口径：仅计标准稿件（type=0），新媒稿件不参与计分
 If Session("jb") = "" Then
     Response.Redirect "login.asp?exp=1"
     Response.End
@@ -241,12 +241,9 @@ End Function
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <div class="level mb-2">
-      <div class="level-left">
-        <div class="level-item"><h1 class="title is-4 mb-0">稿件计分<%If Not isEditor Then%> · 我的统计<%End If%></h1></div>
-      </div>
-      <div class="level-right">
-        <div class="level-item is-flex is-align-items-center">
+    <div class="page-head">
+      <h1 class="title is-4">稿件计分<%If Not isEditor Then%> · 我的统计<%End If%></h1>
+      <div class="page-head-actions">
           <% ' 统计精炼整合：当月稿件数全员；记者另见本人合计（原统计卡片行与
              ' 口径提示已去除，数字内联到报表下载按钮左侧，节省纵向空间） %>
           <span class="is-size-7 has-text-grey mr-2">当月稿件 <strong class="has-text-dark"><%=cntDocs%></strong></span>
@@ -261,7 +258,6 @@ End Function
              '    名、按 URL 存成 .asp；带值则双浏览器均以属性值为准命名 %>
           <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" download="score_<%=m%>.xls" title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
 <%End If%>
-        </div>
       </div>
     </div>
 
@@ -315,7 +311,7 @@ Set rsU = Nothing
           <th>记录号</th>
           <th>稿件标题</th>
           <th style="min-width:16em;">参与记者与得分</th>
-          <th>类型</th>
+          <th>平台</th>
           <th>审稿状态</th>
 <%If isEditor Then%><th style="width:6em;">预览</th><%End If%>
         </tr>
@@ -343,7 +339,7 @@ Else
           <td><%=rowId%></td>
           <td><%=Server.HTMLEncode(CutTextDb(rowArr(1), 24))%></td>
           <td><%If repMap.Exists(rowId) Then%><%=repMap(rowId)%><%Else%><span class="has-text-grey">未绑定记者</span><%End If%></td>
-          <td><span class="tag is-info is-light">全平台</span></td>
+          <td><span class="tag is-info is-light">标准</span></td>
           <td><%If stNum = 1 Then%><span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span><%ElseIf stNum = 2 Then%><span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span><%Else%><span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span><%End If%></td>
 <%        If isEditor Then%>
           <td><button type="button" class="button is-small is-light" onclick="openPreview(<%=rowId%>);"><span class="icon is-small"><i data-lucide="eye"></i></span><span>预览</span></button></td>

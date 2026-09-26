@@ -110,24 +110,18 @@ body.has-navbar-fixed-top > .footer {
 /* 下拉浮层压过右栏 sticky 面板（z 10）与编辑区，防右缘遮挡 */
 .w-e-bar .w-e-drop-panel, .w-e-bar .w-e-select-list { z-index: 20; }
 
-/* 6. 标签选择器（DocEdit 编辑页专用） */
-.tag-sel { display: block; }
-.tag-chip, .tag-opt {
-  display: inline-block;
-  height: 24px;
-  line-height: 22px;
-  padding: 0 8px;
-  margin: 2px 4px 2px 0;
-  border: 1px solid rgba(0, 0, 0, .25);
-  border-radius: 4px;
-  font-size: .8rem;
-  box-sizing: border-box;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-.tag-chip .tag-x { margin-left: 5px; color: #C00; text-decoration: none; font-weight: bold; }
-.tag-opt { cursor: pointer; }
-.tag-opt:hover { outline: 2px solid var(--bulma-link); }
+/* 6. 标签选择器（DocEdit 编辑页）：与 Bulma tag 对齐（旧自定义 chip 样式移除，
+      渲染端直接输出 .tag/.delete 结构），仅保留候选可点态/分组标题/平台单选选中态。
+      间距：已选 chip 与候选 chip 各留右下间距（不再相互贴合），已选区与搜索框留出纵向间隔 */
+.tag-sel { display: block; margin-bottom: .4rem; }
+.tag-sel .tag, .tag-cand { margin: 2px 4px 2px 0; }
+.tag-cand { cursor: pointer; }
+.tag-cand:hover { box-shadow: 0 0 0 2px var(--bulma-link, #1d5caf); }
+.tag-group-hd { font-size: .6875rem; color: hsl(0, 0%, 48%); margin: .25rem 0 .15rem; }
+.plat-opt { cursor: pointer; }
+.plat-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.plat-opt.is-selected { background: var(--bulma-link, #1d5caf) !important; color: #fff; }
+.plat-opt.is-selected .delete { background-color: hsl(0, 0%, 100%); }
 
 /* 7. 编辑器容器 */
 /* 【勿加 overflow】wangEditor 的下拉浮层（.w-e-drop-panel/.w-e-select-list）
@@ -207,6 +201,25 @@ body.editor-fullscreen { padding-top: 0 !important; }
   vertical-align: -0.15em;
   margin-right: 3px;
 }
+
+/* 11b. 列表徽章规范：标签三分类（平台/类型/专栏）同构——
+        一律 tag + has-icon + tag-badge（勿用 tag-chip：§6 已有同名类给 DocEdit
+        标签选择器）：尺寸/内边距沿用 Bulma .tag，图标位与 600 字重来自上一条
+        .tag.has-icon，内描边由 .tag-badge 提供；种类只靠「分类图标 + 自配底色」
+        区分：平台 tv/smartphone、类型 tag、专栏 hash。底色一律内联自配
+        （平台取 site_settings 平台配色、标签取 tags.color）。
+        tag-pf/tag-type/tag-col 为种类标记类（tag-type 同时是前端替换类型徽章的
+        选择器，见 js/batchdl.js）；审稿状态、合作记者等语义徽章不属标签体系，
+        维持 Bulma is-* is-light 不加描边——由此形成「标签徽章（自配色+描边）」
+        与「状态徽章（语义色）」两条互不混淆的视觉线 */
+.tag.tag-badge {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22);
+  font-weight: 600;
+}
+
+/* 11c. 标签列（.td-tags）：一稿可挂多个专栏标签，徽章换行后行高需留出上下呼吸，
+        否则两行徽章紧贴（实测间隙 0px）。仅作用于列表里带该类的单元格 */
+.table td.td-tags { line-height: 2; }
 
 /* 12. 审稿快捷按钮组（稿件库状态列）：窄列内纵向排列并留出呼吸间隙 */
 .review-actions {
@@ -537,6 +550,10 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
 .table-container {
   -webkit-overflow-scrolling: touch;
 }
+/* 22.2b 管理区两栏的内容列（admin_menu 侧栏 + 内容列）：flex 项默认 min-width:auto
+       会被表内不可压缩控件（固定宽输入框/长选项下拉）顶宽，整页出现横向滚动、
+       右侧按钮被裁——置 0 后由 .table-container 内部消化超宽 */
+.admin-main-col { min-width: 0; }
 @media screen and (max-width: 768px) {
   .table-container .table { min-width: 42rem; }
   /* 区块左右留白收紧：Bulma 默认 1.5rem，小屏下让内容多占约一成宽度 */
@@ -630,10 +647,51 @@ nav.navbar.is-link .navbar-burger span { background-color: #fff; }
 body.bd-mode .table th.bd-cell { display: table-cell; }
 body.bd-mode .table.is-card-list td.bd-cell { display: table-cell; }
 .bd-id-input { width: 6em; }
+/* 批量工具条功能分组竖线（选择控制 │ 稿件输出 │ 审播单输出 │ 退出） */
+.bd-divider { width: 1px; height: 1.75rem; background: hsl(0, 0%, 84%); margin: 0 .35rem; flex: none; }
 /* 批量工具条等高修正：小号控件组（≈32px）低于常态标准按钮（40px），
    切换模式时标头行会上下跳动——以标准按钮高度预留 min-height 并垂直
    居中，两种模式下行高一致 */
 #bdNormal, #bdBar { align-items: center; min-height: 2.5rem; }
 @media screen and (max-width: 768px) {
   body.bd-mode .table.is-card-list td.bd-cell { display: flex; align-items: baseline; }
+}
+
+/* 26. 页面标头行统一（标题左 / 操作右）。
+      各页原用 .level 或 is-flex 承载标头：行高＝最高子元素，混排标准按钮(40px)、
+      小号控件(32px)、输入框(36px) 时行高在不同页面/不同状态下偶发抖动——
+      统一为固定 min-height 的 flex 行，标题与操作组垂直居中、间距一致。
+      用法：<div class="page-head"><h1 class="title is-4">标题</h1>
+              <div class="page-head-actions">…按钮/表单…</div></div> */
+.page-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-height: 2.75rem;
+  margin-bottom: .75rem;
+}
+.page-head h1.title, .page-head h2.title { margin-bottom: 0; line-height: 1.25; }
+.page-head .page-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.page-head .page-head-actions .buttons { margin-bottom: 0; align-items: center; }
+.page-head .page-head-actions .field.has-addons { margin-bottom: 0; }
+/* 标头内的返回按钮与小字说明：与标题基线对齐（紧凑但不改变行高） */
+.page-head .page-head-sub { font-size: .8125rem; color: hsl(0, 0%, 45%); }
+@media screen and (max-width: 768px) {
+  /* 窄屏：操作组独占次行，避免标题被挤压换行 */
+  .page-head .page-head-actions { margin-left: 0; width: 100%; }
+}
+
+/* 27. 列表行悬停对比度：Bulma 1 的 hover 色取 scheme-main-bis（与行底色几乎无差），
+      稿件管理/搜索/串联单列表等各列表在不同屏幕与环境光下难以辨认当前行——
+      浅色主题下加深一档；仅覆盖变量，随主题与 Bulma 升级自动一致 */
+html[data-theme="light"] {
+  --bulma-table-row-hover-background-color: hsl(221, 14%, 91%);
+  --bulma-table-striped-row-even-hover-background-color: hsl(221, 14%, 89%);
 }

@@ -238,7 +238,9 @@ Set conn = Nothing
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-max-desktop">
-    <h1 class="title is-4">个人信息</h1>
+    <div class="page-head">
+      <h1 class="title is-4">个人信息</h1>
+    </div>
     <%If msg <> "" Then%>
     <div class="notification <%=msgCls%> is-light py-2"><%=Server.HTMLEncode(msg)%></div>
     <%End If%>

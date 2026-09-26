@@ -429,6 +429,30 @@ Function ScoreReady()
     ScoreReady = Session("ScoreReady")
 End Function
 
+' —— 标签三分类（kind：1 平台 / 2 类型 / 3 专栏）——
+' tags.kind 列是否就绪（首查时顺带补建；供编辑/保存等读写方判定）
+Function TagKindReady()
+    If IsEmpty(Session("TagKindReady")) Then
+        EnsureTagKind
+    End If
+    TagKindReady = (Session("TagKindReady") = True)
+End Function
+
+' tags.kind 自适应补建：缺失才 ALTER（幂等）；**只有成功才写 Session**——
+' 失败留空 → 下一请求重试（并发首触丢写自愈）。ADODB off 模式下若 g3 不可用，
+' W 触到 stub 的异常被 OERN 吸收，判定为未就绪，页面按「全部当专栏」降级不报错。
+' 判定统一用「= True」（空值与 False 均视为未就绪）
+Sub EnsureTagKind()
+    On Error Resume Next
+    Err.Clear
+    If Not DpHasCol("tags", "kind") Then
+        W "ALTER TABLE tags ADD COLUMN kind tinyint NOT NULL DEFAULT 3"
+    End If
+    Err.Clear
+    On Error GoTo 0
+    If DpHasCol("tags", "kind") Then Session("TagKindReady") = True
+End Sub
+
 ' 协作层是否就绪（doc.ver 乐观锁 + doc_revisions 快照 + doc_edit_locks 软锁）
 Function CollabReady()
     If IsEmpty(Session("CollabReady")) Then
