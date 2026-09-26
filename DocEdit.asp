@@ -384,8 +384,8 @@ End If
   <div class="container is-fluid">
     <% ' WP 经典式双栏布局：左栏标题+编辑器（三分之二），右栏四个面板（≤768px 自动堆叠） %>
     <div class="page-head">
-      <button type="button" class="button is-light" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
-        <span class="icon"><i data-lucide="arrow-left"></i></span>
+      <button type="button" class="button is-small is-light" onclick="returnToList();" aria-label="返回稿件库" title="返回稿件库">
+        <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
       </button>
       <h1 class="title is-4">编辑稿件</h1>
     </div>

@@ -152,3 +152,28 @@ body.rd-print-body {
 .rd-pick-item { position: relative; padding: .35rem 4.5em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
 .rd-pick-item:last-child { border-bottom: 0; }
 .rd-pick-title { font-size: .8125rem; font-weight: 600; word-break: break-all; }
+
+/* 8. 编排页「基本信息」：与下方条目表的行内编辑同尺度（控件 is-small），
+      每项带可见标注。两行栅格——标题整宽，模板/栏目/备注一行；
+      标注在下、控件在下的堆叠让各输入框功能一目了然（原先仅靠 placeholder 提示） */
+.rd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .5rem 1rem;
+}
+.rd-meta + .rd-meta { margin-top: .5rem; }
+.rd-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  min-width: 0;
+}
+.rd-meta-item > .label { margin-bottom: 0; white-space: nowrap; }
+.rd-meta-item.is-wide { flex: 1 1 100%; }
+.rd-meta-item.is-mid { flex: 0 1 13rem; }
+.rd-meta-item.is-grow { flex: 1 1 14rem; }
+.rd-meta-item .select, .rd-meta-item .select select { width: 100%; }
+@media screen and (max-width: 768px) {
+  .rd-meta-item.is-mid, .rd-meta-item.is-grow { flex: 1 1 100%; }
+}

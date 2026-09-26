@@ -397,20 +397,21 @@ RnRelease
 <head>
 <% pageTitle = "编排串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261006">
+<link rel="stylesheet" href="css/rundown.css?v=20261012">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
     <div class="page-head">
-      <a class="button is-light" href="rundown.asp?rd=<%=Server.URLEncode(rdDateS)%>" aria-label="返回串联单列表" title="返回串联单列表">
-        <span class="icon"><i data-lucide="arrow-left"></i></span>
+      <a class="button is-small is-light" href="rundown.asp?rd=<%=Server.URLEncode(rdDateS)%>" aria-label="返回串联单列表" title="返回串联单列表">
+        <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
       </a>
       <h1 class="title is-4">编排串联单</h1>
       <span class="page-head-sub"><%=RnHTM(rdDateS)%> · 创建人 <%=RnHTM(rdCreator)%></span>
       <div class="page-head-actions">
-        <a class="button is-small is-light" href="rundown_print.asp?id=<%=id%>" target="_blank"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></a>
+        <% ' 与列表页行内按钮同款「打印 / 导出」：同一入口（打印视图含 打印 / doc / 纯文本 三出口） %>
+        <a class="button is-small is-light" href="rundown_print.asp?id=<%=id%>" target="_blank" title="打印、下载 doc 与纯文本导出"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span></a>
       </div>
     </div>
 <%If msg = "saved" Then%>
@@ -421,17 +422,40 @@ RnRelease
     <div class="notification is-warning is-light py-2">该稿件已在单中，已跳过重复加入（同一稿件在单内只保留一条）。</div>
 <%End If%>
 
-    <% ' Project-Board 式单栏大表：拣选/自拟一律落为表格行，行内编辑统一保存 %>
+    <% ' 基本信息：与下方拣选表格统一——同样的小尺寸控件 + 逐项可见标注（label）；
+       ' 表头行也与条目表同构（左标题 / 右操作按钮），两块的视觉语言一致 %>
     <div class="box mb-3">
-      <h2 class="title is-6 mb-2">基本信息</h2>
-      <form method="post" action="rundown_edit.asp?id=<%=id%>&amp;act=meta">
-        <div class="field is-grouped is-grouped-multiline mb-0">
-          <div class="control is-expanded">
-            <input class="input" type="text" name="title" maxlength="100" value="<%=RnHTM(rdTitle)%>" required aria-label="标题">
+      <div class="level mb-2">
+        <div class="level-left">
+          <div class="level-item"><h2 class="title is-6 mb-0">基本信息</h2></div>
+        </div>
+        <div class="level-right">
+          <div class="level-item">
+            <div class="buttons mb-0">
+              <button type="submit" form="rdMetaForm" class="button is-small is-link">
+                <span class="icon is-small"><i data-lucide="save"></i></span><span>保存信息</span>
+              </button>
+<%If rdCol <> "" Then%>
+              <a class="button is-small" href="rundown_edit.asp?id=<%=id%>&amp;act=appcol" data-confirm="确定将本单栏目「<%=RnHTM(rdCol)%>」覆盖到全部条目吗？" title="把整单栏目写入每条条目（覆盖各条目已填栏目）">
+                <span class="icon is-small"><i data-lucide="copy"></i></span><span>应用到全部条目</span>
+              </a>
+<%End If%>
+            </div>
           </div>
-          <div class="control">
-            <span class="select">
-              <select name="tpl_id" aria-label="打印模板">
+        </div>
+      </div>
+      <form method="post" action="rundown_edit.asp?id=<%=id%>&amp;act=meta" id="rdMetaForm">
+        <div class="rd-meta">
+          <div class="rd-meta-item is-wide">
+            <label class="label is-small mb-0" for="rdMetaTitle">标题（必填）</label>
+            <input class="input is-small" id="rdMetaTitle" type="text" name="title" maxlength="100" value="<%=RnHTM(rdTitle)%>" required title="单据标题，出现在打印件抬头与列表">
+          </div>
+        </div>
+        <div class="rd-meta">
+          <div class="rd-meta-item is-mid">
+            <label class="label is-small mb-0" for="rdMetaTpl">打印模板</label>
+            <span class="select is-small">
+              <select id="rdMetaTpl" name="tpl_id" title="决定条目的可编辑字段与打印形态；切换后保存即生效（隐藏字段数据原样保留）">
 <%
 Dim ti2
 For ti2 = 0 To tplCnt2 - 1
@@ -446,22 +470,16 @@ If tplCnt2 = 0 Then
               </select>
             </span>
           </div>
-          <div class="control">
-            <input class="input" type="text" name="colname" list="colList" maxlength="50" value="<%=RnHTM(rdCol)%>" placeholder="整单栏目" aria-label="整单栏目" title="同一播出单通常同属一个栏目；条目留空即继承本栏目">
+          <div class="rd-meta-item is-mid">
+            <label class="label is-small mb-0" for="rdMetaCol">整单栏目</label>
+            <input class="input is-small" id="rdMetaCol" type="text" name="colname" list="colList" maxlength="50" value="<%=RnHTM(rdCol)%>" placeholder="如：那坡新闻" title="同一播出单通常同属一个栏目；条目留空即继承本栏目">
           </div>
-          <div class="control is-expanded">
-            <input class="input" type="text" name="remark" maxlength="255" placeholder="备注（选填）" value="<%=RnHTM(rdRemark)%>">
+          <div class="rd-meta-item is-grow">
+            <label class="label is-small mb-0" for="rdMetaRemark">备注（选填）</label>
+            <input class="input is-small" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="<%=RnHTM(rdRemark)%>" placeholder="内部说明，不打印" title="仅内部参考，不进入打印件">
           </div>
-          <div class="control">
-            <button type="submit" class="button is-link"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存信息</span></button>
-          </div>
-<%If rdCol <> "" Then%>
-          <div class="control">
-            <a class="button is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=appcol" data-confirm="确定将本单栏目「<%=RnHTM(rdCol)%>」覆盖到全部条目吗？" title="把整单栏目写入每条条目（覆盖各条目已填栏目）">应用到全部条目</a>
-          </div>
-<%End If%>
         </div>
-        <p class="help mt-2 mb-0">栏目为整单属性（条目留空即继承，个别条目可单独覆盖）；打印模板决定条目的可编辑字段与打印形态，切换模板后保存即生效（隐藏字段的数据会原样保留）。</p>
+        <p class="help mt-2 mb-0">栏目为整单属性（条目留空即继承，个别条目可单独覆盖）；切换打印模板后需点「保存信息」生效。</p>
       </form>
     </div>
 
@@ -493,7 +511,9 @@ If tplCnt2 = 0 Then
             </div>
           </div>
         </div>
-        <p class="help mt-0 mb-2">表格内直接编辑，完成后点「保存全部条目」；拣稿、空白条目、调序、删除会离开本页。字段随所配模板的启用列显示（在「模板与栏目管理」调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，右上角实时合计<%End If%>。</p>
+        <% ' 操作说明按**当前实现**逐条核对（拣稿＝弹窗内「加入」后整页刷新、同稿去重、
+           ' 标题含模板前缀；合计标在标题右侧而非右上角；未保存的行内改动会被这些跳转丢弃） %>
+        <p class="help mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回；<b>拣稿「加入」、空白条目、调序、删除都会整页刷新，未保存的行内改动会丢失</b>。字段随所配打印模板的启用列显示（在「模板与栏目管理」中调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，标题旁实时合计<%End If%>。</p>
         <div class="table-container rd-items-box">
         <table class="table is-fullwidth is-narrow rd-items">
         <thead>
@@ -521,11 +541,11 @@ For ekIdx = 0 To UBound(edKeys)
 <%
             Case "title"
 %>
-          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_title" maxlength="200" value="<%=RnHTM(itTitles(ri2))%>"<%If itTypes(ri2) = 0 Then%> readonly title="标题以稿件库为准"<%End If%>></td>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_title" maxlength="200" value="<%=RnHTM(itTitles(ri2))%>"<%If itTypes(ri2) = 0 Then%> readonly<%End If%> title="拣稿带入的标题（含模板前缀）不可改；自拟条目可直接编辑"></td>
 <%
             Case "reporter"
 %>
-          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_rep" maxlength="100" value="<%=RnHTM(itReps(ri2))%>"></td>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_rep" maxlength="100" value="<%=RnHTM(itReps(ri2))%>" placeholder="记者/编辑" title="拣稿时带入稿件记者，可改；空白条目请手填"></td>
 <%
             Case "duration"
 %>
@@ -533,7 +553,7 @@ For ekIdx = 0 To UBound(edKeys)
 <%
             Case "source"
 %>
-          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_src" maxlength="100" value="<%=RnHTM(itSrcs(ri2))%>"></td>
+          <td><input class="input is-small rd-in" type="text" name="rn_<%=itIds(ri2)%>_src" maxlength="100" value="<%=RnHTM(itSrcs(ri2))%>" placeholder="标准 / 新媒体" title="拣稿时按稿件类型自动带入（标准／新媒体），可改"></td>
 <%
             Case "remark"
 %>
@@ -626,7 +646,9 @@ End If
         </div>
       </div>
       <div id="pickList" class="rd-pick-list">
-        <p class="help mb-0">输入关键字搜索稿件库，点「加入」写入条目（带入标题/记者/来源）。</p>
+        <% ' 与 rundown_edit act=adddoc 的实际行为一致：带入标题（含模板前缀）/记者/来源；
+           ' 不含时长与备注；同稿去重；点「加入」后整页刷新 %>
+        <p class="help mb-0">按标题关键字搜索稿件库（可限定类型），点「加入」写入条目：带入<b>标题（含所选模板的标题前缀）</b>、记者、来源（标准／新媒），时长与备注留空待填；同一稿件在单内只保留一条，「已在单中」表示已加入。</p>
       </div>
     </section>
   </div>
