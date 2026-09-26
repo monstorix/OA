@@ -111,7 +111,10 @@ body.has-navbar-fixed-top > .footer {
 .w-e-bar .w-e-drop-panel, .w-e-bar .w-e-select-list { z-index: 20; }
 
 /* 6. 标签选择器（DocEdit 编辑页）：与 Bulma tag 对齐（旧自定义 chip 样式移除，
-      渲染端直接输出 .tag/.delete 结构），仅保留候选可点态/分组标题/平台单选选中态 */
+      渲染端直接输出 .tag/.delete 结构），仅保留候选可点态/分组标题/平台单选选中态。
+      间距：已选 chip 与候选 chip 各留右下间距（不再相互贴合），已选区与搜索框留出纵向间隔 */
+.tag-sel { display: block; margin-bottom: .4rem; }
+.tag-sel .tag, .tag-cand { margin: 2px 4px 2px 0; }
 .tag-cand { cursor: pointer; }
 .tag-cand:hover { box-shadow: 0 0 0 2px var(--bulma-link, #1d5caf); }
 .tag-group-hd { font-size: .6875rem; color: hsl(0, 0%, 48%); margin: .25rem 0 .15rem; }

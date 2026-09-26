@@ -634,7 +634,7 @@ Set rsT = Nothing
       <th class="bd-cell"></th>
       <th>记录号</th>
       <th>稿件标题</th>
-      <th>类型</th>
+      <th>平台</th>
       <th>标签</th>
       <th>记者</th>
       <th>播出时间</th>
@@ -666,7 +666,7 @@ Set rsT = Nothing
       <td class="bd-cell" data-label="选择"><input type="checkbox" class="bd-cb" value="<%=rowId%>" aria-label="选择稿件 <%=Server.HTMLEncode(CutText(docTitle, 20))%>"></td>
       <td class="td-nowrap" data-label="记录号"><%=rowId%></td>
       <td class="td-title" data-label="稿件标题" title="<%=Server.HTMLEncode(docTitle)%>"><%=CutText(docTitle, 20)%></td>
-      <td data-label="类型"><%
+      <td class="td-tags" data-label="平台"><%
           ' 平台徽章（派生自 doc.type）：与标签徽章同构，仅换分类图标
           ' （标准=tv / 新媒=smartphone），名称与底色取平台配置
           If docType = 1 Then

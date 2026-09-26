@@ -311,7 +311,7 @@ Set rsU = Nothing
           <th>记录号</th>
           <th>稿件标题</th>
           <th style="min-width:16em;">参与记者与得分</th>
-          <th>类型</th>
+          <th>平台</th>
           <th>审稿状态</th>
 <%If isEditor Then%><th style="width:6em;">预览</th><%End If%>
         </tr>
