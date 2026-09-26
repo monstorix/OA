@@ -695,3 +695,33 @@ html[data-theme="light"] {
   --bulma-table-row-hover-background-color: hsl(221, 14%, 91%);
   --bulma-table-striped-row-even-hover-background-color: hsl(221, 14%, 89%);
 }
+
+/* 28. 计分页吸底保存条（.score-actions）
+      生产环境当月稿件可达上百篇，保存按钮原先只在表格末尾，编辑需反复滚到底部。
+      改为此条：position:sticky + bottom，随页面滚动固定在视口底部，随时可保存进度；
+      左侧状态文字由 js/docscore.js 切换（有未保存改动时 .is-dirty 变红）。 */
+.score-actions {
+  position: sticky;
+  bottom: .75rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-top: .75rem;
+  padding: .6rem .9rem;
+  background: var(--bulma-scheme-main, #fff);
+  border: 1px solid var(--bulma-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
+}
+.score-actions .buttons { align-items: center; }
+.score-actions-state { font-size: .8125rem; color: hsl(0, 0%, 45%); }
+.score-actions-state.is-dirty { color: hsl(348, 86%, 44%); font-weight: 600; }
+.score-actions-state.is-clean { color: hsl(141, 53%, 31%); }
+@media screen and (max-width: 768px) {
+  /* 窄屏：状态文字与按钮分两行，按钮整宽便于点按 */
+  .score-actions { flex-direction: column; align-items: stretch; bottom: .5rem; }
+  .score-actions .buttons { margin-left: 0 !important; }
+  .score-actions .buttons .button { width: 100%; }
+}

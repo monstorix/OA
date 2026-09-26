@@ -257,6 +257,9 @@ End Function
              ' ② 空值 download 会让部分浏览器忽略 Content-Disposition 的文件
              '    名、按 URL 存成 .asp；带值则双浏览器均以属性值为准命名 %>
           <a class="button is-link is-light" href="docscore_report.asp?m=<%=m%>" download="score_<%=m%>.xls" title="下载当月 XLS 报表"><span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出当月报表 (XLS)</span></a>
+          <% ' 顶部保存入口（form 属性关联计分表单）：与底部吸底保存条双入口，
+             ' 长表（几十~上百篇）时不必回滚到底部 %>
+          <button class="button is-link" type="submit" form="scoreForm" title="保存本月计分（Ctrl+S）"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存计分</span></button>
 <%End If%>
       </div>
     </div>
@@ -301,7 +304,7 @@ Set rsU = Nothing
       </form>
     </div>
 
-    <form method="post" action="savedocscore.asp">
+    <form method="post" action="savedocscore.asp" id="scoreForm">
       <input type="hidden" name="m" value="<%=m%>">
       <input type="hidden" name="pairs" value="<%=pairList%>">
       <div class="table-container">
@@ -311,7 +314,7 @@ Set rsU = Nothing
           <th>记录号</th>
           <th>稿件标题</th>
           <th style="min-width:16em;">参与记者与得分</th>
-          <th>平台</th>
+          <% ' 平台列已移除：本页只统计标准稿件（type=0），恒为「标准」无信息量 %>
           <th>审稿状态</th>
 <%If isEditor Then%><th style="width:6em;">预览</th><%End If%>
         </tr>
@@ -320,7 +323,7 @@ Set rsU = Nothing
 <%
 If pageIds = "" Then
 %>
-        <tr><td colspan="7" class="has-text-grey">该月份没有符合条件的稿件。</td></tr>
+        <tr><td colspan="<%If isEditor Then%>5<%Else%>4<%End If%>" class="has-text-grey">该月份没有符合条件的稿件。</td></tr>
 <%
 Else
     Dim rowId, stNum
@@ -339,7 +342,6 @@ Else
           <td><%=rowId%></td>
           <td><%=Server.HTMLEncode(CutTextDb(rowArr(1), 24))%></td>
           <td><%If repMap.Exists(rowId) Then%><%=repMap(rowId)%><%Else%><span class="has-text-grey">未绑定记者</span><%End If%></td>
-          <td><span class="tag is-info is-light">标准</span></td>
           <td><%If stNum = 1 Then%><span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span><%ElseIf stNum = 2 Then%><span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span><%Else%><span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span><%End If%></td>
 <%        If isEditor Then%>
           <td><button type="button" class="button is-small is-light" onclick="openPreview(<%=rowId%>);"><span class="icon is-small"><i data-lucide="eye"></i></span><span>预览</span></button></td>
@@ -360,8 +362,15 @@ Set conn = Nothing
       </div>
 
 <%If isEditor And scoreOk Then%>
-      <div class="ufield-actions">
-        <button class="button is-link" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存本月计分</span></button>
+      <% ' 吸底保存条：表格可达上百行，保存按钮固定在视口底部（sticky），
+         ' 滚动到任何位置都能随时保存进度；左侧显示「是否有未保存改动」，
+         ' 由 js/docscore.js 依据输入变化切换（提交时重置） %>
+      <div class="score-actions" id="scoreBar">
+        <span class="score-actions-state" id="scoreDirty">尚未修改</span>
+        <span class="has-text-grey is-size-7">当月 <strong><%=cntDocs%></strong> 篇 · Ctrl+S 亦可保存</span>
+        <span class="buttons mb-0 ml-auto">
+          <button class="button is-link" type="submit"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存本月计分</span></button>
+        </span>
       </div>
 <%End If%>
     </form>
@@ -381,7 +390,7 @@ Set conn = Nothing
     </section>
   </div>
 </div>
-<script src="js/docscore.js"></script>
+<script src="js/docscore.js?v=20261017"></script>
 <%End If%>
 
 <!--#include file="pagefoot.asp"-->

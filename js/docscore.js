@@ -54,6 +54,24 @@ document.addEventListener('keydown', function (e) {
      合计 ≠ 总分则阻止提交并提示（记录号定位）；全部通过 → 触发页面遮罩后放行 */
   var form = document.querySelector('form[action="savedocscore.asp"]');
   if (form) {
+    /* —— 吸底保存条状态：只要有输入改动就提示「有未保存的改动」（红色）——
+       生产环境当月可达上百篇，编辑常改几篇就保存一次，需要明确的未保存提示 */
+    var dirtyEl = document.getElementById('scoreDirty');
+    var markDirty = function () {
+      if (!dirtyEl) { return; }
+      dirtyEl.textContent = '有未保存的改动';
+      dirtyEl.classList.add('is-dirty');
+      dirtyEl.classList.remove('is-clean');
+    };
+    form.addEventListener('input', markDirty);
+    form.addEventListener('change', markDirty);
+    /* Ctrl/⌘+S 保存（编辑端才有该表单）：走 requestSubmit 以复用下面的合计校验 */
+    document.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey)) { return; }
+      if (e.key !== 's' && e.key !== 'S') { return; }
+      e.preventDefault();
+      if (typeof form.requestSubmit === 'function') { form.requestSubmit(); } else { form.submit(); }
+    });
     form.addEventListener('submit', function (e) {
       var bad = [];
       document.querySelectorAll('.ds-sum').forEach(function (tag) {
@@ -70,6 +88,13 @@ document.addEventListener('keydown', function (e) {
         return;
       }
       if (typeof showPageLoading === 'function') { showPageLoading('正在保存计分…'); }
+    });
+    /* 提交状态提示：注册在校验之后——校验未通过时 e.defaultPrevented 已为真，不误报「正在保存」 */
+    form.addEventListener('submit', function (e) {
+      if (e.defaultPrevented || !dirtyEl) { return; }
+      dirtyEl.textContent = '正在保存…';
+      dirtyEl.classList.remove('is-dirty');
+      dirtyEl.classList.add('is-clean');
     });
   }
 })();
