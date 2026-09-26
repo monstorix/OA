@@ -397,7 +397,7 @@ RnRelease
 <head>
 <% pageTitle = "编排串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261012">
+<link rel="stylesheet" href="css/rundown.css?v=20261013">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -512,8 +512,10 @@ If tplCnt2 = 0 Then
           </div>
         </div>
         <% ' 操作说明按**当前实现**逐条核对（拣稿＝弹窗内「加入」后整页刷新、同稿去重、
-           ' 标题含模板前缀；合计标在标题右侧而非右上角；未保存的行内改动会被这些跳转丢弃） %>
-        <p class="help mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回；<b>拣稿「加入」、空白条目、调序、删除都会整页刷新，未保存的行内改动会丢失</b>。字段随所配打印模板的启用列显示（在「模板与栏目管理」中调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，标题旁实时合计<%End If%>。</p>
+           ' 标题含模板前缀；合计标在标题右侧而非右上角）。丢失范围只限「表格内已改未保存」的内容——
+           ' 措辞须点明这一点，否则用户会误以为每次添加都要先点一次保存 %>
+        <p class="help mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回。字段随所配打印模板的启用列显示（在「模板与栏目管理」中调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，标题旁实时合计<%End If%>。</p>
+        <p class="help mt-0 mb-2 has-text-grey"><span class="icon is-small"><i data-lucide="info"></i></span><span>「加入 / 空白条目 / 调序 / 删除」会整页刷新：<b>仅表格内已改动但尚未保存的内容会被丢弃</b>（已保存的条目不受影响）。若当前表格有改动，先点「保存全部条目」再执行这些操作。</span></p>
         <div class="table-container rd-items-box">
         <table class="table is-fullwidth is-narrow rd-items">
         <thead>
@@ -648,7 +650,7 @@ End If
       <div id="pickList" class="rd-pick-list">
         <% ' 与 rundown_edit act=adddoc 的实际行为一致：带入标题（含模板前缀）/记者/来源；
            ' 不含时长与备注；同稿去重；点「加入」后整页刷新 %>
-        <p class="help mb-0">按标题关键字搜索稿件库（可限定类型），点「加入」写入条目：带入<b>标题（含所选模板的标题前缀）</b>、记者、来源（标准／新媒），时长与备注留空待填；同一稿件在单内只保留一条，「已在单中」表示已加入。</p>
+        <p class="help mb-0">按标题关键字搜索稿件库（可限定类型），点「加入」写入条目：带入<b>标题（含所选模板的标题前缀）</b>、记者、来源（标准／新媒），时长与备注留空待填；同一稿件在单内只保留一条，「已在单中」表示已加入。加入后本页会刷新——<b>表格内未保存的改动会丢失</b>。</p>
       </div>
     </section>
   </div>
