@@ -801,7 +801,7 @@ If pageNo > totalPages Then pageNo = totalPages
       <h1 class="title is-4">标签管理</h1>
     </div>
     <div class="columns">
-<% ' 资源管理侧栏：管理员与编辑均渲染（编辑为简化版菜单：标签管理 + 播审单模板） %>
+<% ' 资源管理侧栏：管理员与编辑均渲染（编辑为简化版菜单：标签管理 + 模板与栏目管理） %>
 <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
       <aside class="column is-2-desktop is-3-tablet">
         <!--#include file="admin_menu.asp"-->

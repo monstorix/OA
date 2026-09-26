@@ -284,9 +284,9 @@ RnRelease
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
-<% pageTitle = "播审单模板管理" %>
+<% pageTitle = "模板与栏目管理" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261006">
+<link rel="stylesheet" href="css/rundown.css?v=20261012">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -294,13 +294,13 @@ RnRelease
   <div class="container is-fluid">
     <% ' 标头行置于页级（与全站一致：标题左上角、操作右对齐），侧栏其下 %>
     <div class="page-head">
-      <h1 class="title is-4">播审单模板管理</h1>
+      <h1 class="title is-4">模板与栏目管理</h1>
       <div class="page-head-actions">
         <a class="button is-light" href="rundown.asp"><span class="icon is-small"><i data-lucide="arrow-left"></i></span><span>返回串联单</span></a>
       </div>
     </div>
     <div class="columns">
-      <% ' 资源管理侧栏（编辑：标签管理 + 播审单模板；管理员：管理中心完整菜单） %>
+      <% ' 资源管理侧栏（编辑：标签管理 + 模板与栏目管理；管理员：管理中心完整菜单） %>
       <aside class="column is-2-desktop is-3-tablet">
         <!--#include file="admin_menu.asp"-->
       </aside>

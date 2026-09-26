@@ -319,7 +319,7 @@ End If
             <% ' 审播单：编辑/管理员专用（审签用表），模板可选，使用同一批选中稿件 %>
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
             <span class="bd-divider" aria-hidden="true"></span>
-            <span class="select is-small" title="审播单模板（在「资源管理 → 播审单模板」中调整）">
+            <span class="select is-small" title="审播单模板（在「模板与栏目管理」中调整）">
               <select id="bdFormTpl" aria-label="审播单模板">
 <%If dfCnt = 0 Then%>
                 <option value="0">默认模板</option>

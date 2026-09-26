@@ -161,7 +161,7 @@ Set conn = Nothing
             <a class="button is-link is-light" href="admin_res.asp"><span class="icon is-small"><i data-lucide="package"></i></span><span>库与组件升级</span></a>
             <a class="button is-link is-light" href="admin_migrate.asp"><span class="icon is-small"><i data-lucide="arrow-right-left"></i></span><span>迁移数据体检</span></a>
             <a class="button is-link is-light" href="tags.asp"><span class="icon is-small"><i data-lucide="tags"></i></span><span>标签管理</span></a>
-            <a class="button is-link is-light" href="rundown_tpl.asp"><span class="icon is-small"><i data-lucide="layout-template"></i></span><span>播审单模板</span></a>
+            <a class="button is-link is-light" href="rundown_tpl.asp"><span class="icon is-small"><i data-lucide="layout-template"></i></span><span>模板与栏目管理</span></a>
           </div>
         </div>
       </div>
