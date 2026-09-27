@@ -297,7 +297,7 @@ RnRelease
 <head>
 <% pageTitle = "播出串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261013">
+<link rel="stylesheet" href="css/rundown.css?v=20261016">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -356,8 +356,21 @@ RnRelease
         <span class="tag is-info is-light" id="rdCount">已选 0 份</span>
         <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
         <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
+        <% ' 输出格式：表格 doc（打印表格）/ txt 纯文本（模板「纯文本导出」令牌合成）。
+           ' 与来源正交，故置于主行；选 txt 时另显「合并为 Word（纯文本）」按钮 %>
+        <span class="rd-field">
+          <label class="is-size-7 has-text-grey" for="rdFmt">格式</label>
+          <span class="select is-small">
+            <select id="rdFmt" aria-label="输出格式" title="表格 doc＝打印表格；txt 纯文本＝按模板「纯文本导出」的开头行/条目行令牌合成">
+              <option value="doc">表格 doc</option>
+              <option value="txt">纯文本 txt</option>
+            </select>
+          </span>
+        </span>
         <button type="button" class="button is-small is-link" id="rdZip"><span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span></button>
         <button type="button" class="button is-small" id="rdMerge"><span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span></button>
+        <% ' 仅 txt 模式显示：把各单纯文本按序拼成一份 Word（纯文本排版，分页保留） %>
+        <button type="button" class="button is-small is-hidden" id="rdZipWord"><span class="icon is-small"><i data-lucide="file-text"></i></span><span>合并为 Word（纯文本）</span></button>
         <button type="button" class="button is-small" id="rdExit"><span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span></button>
       </div>
       <% ' 参数行：**每个来源自带完整条件组（含模板）**，行高固定——切换来源时布局不跳动。
@@ -365,42 +378,55 @@ RnRelease
          ' 原先把模板放在主行「共用」，切换后既像按选择专属、又在日期段模式下无筛选作用（实测反馈） %>
       <div class="rd-src-row">
         <div class="rd-src-pane" id="rdPaneSel">
-          <label class="is-size-7 has-text-grey" for="rdTplSel">导出模板</label>
-          <span class="select is-small">
-            <select id="rdTplSel" aria-label="导出模板" title="按选择导出所用模板：默认各单用自身模板，也可统一套用某个模板排版">
-              <%RdTplOpts "按各单自身模板"%>
-            </select>
+          <% ' 标签与控件包成 .rd-field：组内紧贴(.35rem)、组间留 1rem——
+             ' 原先子项等距 .5rem 且标签被强制 4rem 宽，导致「模板」标签看起来贴在前一个下拉上 %>
+          <span class="rd-field">
+            <label class="is-size-7 has-text-grey" for="rdTplSel">导出模板</label>
+            <span class="select is-small">
+              <select id="rdTplSel" aria-label="导出模板" title="按选择导出所用模板：默认各单用自身模板，也可统一套用某个模板排版">
+                <%RdTplOpts "按各单自身模板"%>
+              </select>
+            </span>
           </span>
           <span class="is-size-7 has-text-grey">勾选下方列表行后打包，一次最多 30 份。</span>
         </div>
         <div class="rd-src-pane is-hidden" id="rdPaneRange">
-          <input class="input is-small rd-date" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
-          <span class="rd-sep">–</span>
-          <input class="input is-small rd-date" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
-          <span class="select is-small">
-            <select id="rxCol" aria-label="栏目筛选">
-              <option value="">全部栏目</option>
+          <span class="rd-field">
+            <input class="input is-small rd-date" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
+            <span class="rd-sep">–</span>
+            <input class="input is-small rd-date" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
+          </span>
+          <span class="rd-field">
+            <label class="is-size-7 has-text-grey" for="rxCol">栏目</label>
+            <span class="select is-small">
+              <select id="rxCol" aria-label="栏目筛选">
+                <option value="">全部栏目</option>
 <%
 Dim rxPairs, rxi
 If colCsv <> "" Then
     rxPairs = Split(colCsv, ",")
     For rxi = 0 To UBound(rxPairs)
 %>
-              <option value="<%=RnHTM(rxPairs(rxi))%>"><%=RnHTM(rxPairs(rxi))%></option>
+                <option value="<%=RnHTM(rxPairs(rxi))%>"><%=RnHTM(rxPairs(rxi))%></option>
 <%
     Next
 End If
 %>
-            </select>
+              </select>
+            </span>
           </span>
-          <label class="is-size-7 has-text-grey" for="rxTpl">模板</label>
-          <span class="select is-small">
-            <select id="rxTpl" aria-label="模板筛选" title="多条件筛选之一：选择具体模板＝只导出用该模板建的串联单（日期段 ∧ 栏目 ∧ 模板）">
-              <%RdTplOpts "全部模板"%>
-            </select>
+          <span class="rd-field">
+            <label class="is-size-7 has-text-grey" for="rxTpl">模板</label>
+            <span class="select is-small">
+              <select id="rxTpl" aria-label="模板筛选" title="多条件筛选之一：选择具体模板＝只导出用该模板建的串联单（日期段 ∧ 栏目 ∧ 模板）">
+                <%RdTplOpts "全部模板"%>
+              </select>
+            </span>
           </span>
-          <label class="is-size-7 has-text-grey" for="rxBlank">空白补记行</label>
-          <input class="input is-small rd-num" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）">
+          <span class="rd-field">
+            <label class="is-size-7 has-text-grey" for="rxBlank">空白补记行</label>
+            <input class="input is-small rd-num" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）">
+          </span>
           <span class="is-size-7 has-text-grey">一次最多 50 份</span>
         </div>
       </div>
@@ -535,6 +561,6 @@ End If
 
 <!--#include file="pagefoot.asp"-->
 <script src="js/ziputil.js?v=20260926"></script>
-<script src="js/rundown.js?v=20261006"></script>
+<script src="js/rundown.js?v=20261007"></script>
 </body>
 </html>

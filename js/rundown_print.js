@@ -99,7 +99,33 @@
       setTimeout(() => URL.revokeObjectURL(url), 3000);
       if (typeof uiToast === 'function') { uiToast('已下载 .txt 文件，请在浏览器下载栏查看', 'is-success'); }
     };
+    /* 纯文本 → Word（.doc）：内容与 textarea 完全一致，逐行保留换行（<pre>），
+       纸张方向随当前模板（#rdPrint data-paper），单文件形态便于流转/盖章 */
+    const dlDoc = () => {
+      const size = (printArea && printArea.getAttribute('data-paper') === '1') ? 'portrait' : 'landscape';
+      const escT = (s) => String(s || '')
+        .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head>'
+        + '<meta charset="utf-8"><title>' + escT(document.title) + '</title>'
+        + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+        + '<style>@page{size:A4 ' + size + ';margin:1.8cm;}'
+        + ' body{font-family:SimSun,"Microsoft YaHei",serif;font-size:12pt;color:#000;}'
+        + ' pre.rd-pre{font-family:inherit;font-size:12pt;white-space:pre-wrap;word-break:break-all;margin:0;}</style></head><body>'
+        + '<pre class="rd-pre">' + escT(txtArea.value) + '</pre></body></html>';
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (document.title.replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').trim() || '播出串联单') + '.doc';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      if (typeof uiToast === 'function') { uiToast('已按纯文本生成 doc 文件，请在浏览器下载栏查看', 'is-success'); }
+    };
     document.getElementById('txtCopyBtn').addEventListener('click', copyTxt);
     document.getElementById('txtDlBtn').addEventListener('click', dlTxt);
+    const txtDocBtn = document.getElementById('txtDocBtn');
+    if (txtDocBtn) { txtDocBtn.addEventListener('click', dlDoc); }
   }
 })();

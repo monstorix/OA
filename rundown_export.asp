@@ -101,6 +101,12 @@ Dim tplReq, siteName
 tplReq = RnValLng(Request.QueryString("tpl"))
 siteName = SiteYamlValue("site.name", "融媒体稿件系统")
 
+' 输出格式：fmt=txt → 返回纯文本（模板「纯文本导出」令牌合成，与打印页「纯文本」同一助手）；
+' 默认（或 fmt=doc）→ 返回表格 HTML（原有行为）。纯文本只有 text 字段，不返回 body/html
+Dim fmtTxt
+fmtTxt = False
+If LCase(Trim(Request.QueryString("fmt") & "")) = "txt" Then fmtTxt = True
+
 ' 空白补记行：默认 8 行（与打印页一致），?blank=N（0~20）可覆盖
 Dim blankRows, blankRaw2
 blankRaw2 = Trim(Request.QueryString("blank") & "")
@@ -115,7 +121,7 @@ Dim totSec, badDurCnt, durLine
 
 Dim k, curId, rsL, rdTitle, rdDateS, rdTplId, tplArr, itCnt, strSql, rdCol, hdTitle
 Dim itCols, itTitles, itReps, itDurs, itSrcs, itRems, rdItems, pi
-Dim headLine, bodyHtml, docName, firstDoc
+Dim headLine, bodyHtml, bodyText, docName, firstDoc
 
 Response.Write "{""ok"":true,""docs"":["
 firstDoc = True
@@ -191,12 +197,21 @@ For k = 0 To UBound(idArr)
         bodyHtml = bodyHtml & "<p class=""rd-subline"">播出日期：" & RnHTM(rdDateS) & durLine & "</p>"
         bodyHtml = bodyHtml & RnRenderTable(tplArr, rdDateS, rdTitle, rdItems, itCnt, blankRows)
         docName = rdDateS & "_" & rdTitle
+        ' 纯文本（fmt=txt）：与打印页「纯文本」按钮同一助手，保证两边口径一致
+        bodyText = ""
+        If fmtTxt Then
+            bodyText = RnTextExport(tplArr, siteName, rdDateS, rdTitle, rdCol, rdItems, itCnt)
+        End If
         If Not firstDoc Then Response.Write ","
-        ' body 供前端「合并为单文件」拼接（分页）；html 为整份 Word 文档（逐个下载用）
         Response.Write "{""id"":" & curId & ",""name"":" & RnJsonStr(docName)
         Response.Write ",""paper"":" & RnValLng(tplArr(8))
-        Response.Write ",""body"":" & RnJsonStr(bodyHtml)
-        Response.Write ",""html"":" & RnJsonStr(RnWordDocHtml(headLine, bodyHtml, tplArr(8))) & "}"
+        If fmtTxt Then
+            Response.Write ",""text"":" & RnJsonStr(bodyText) & "}"
+        Else
+            ' body 供前端「合并为单文件」拼接（分页）；html 为整份 Word 文档（逐个下载用）
+            Response.Write ",""body"":" & RnJsonStr(bodyHtml)
+            Response.Write ",""html"":" & RnJsonStr(RnWordDocHtml(headLine, bodyHtml, tplArr(8))) & "}"
+        End If
         firstDoc = False
     Else
         rsL.Close

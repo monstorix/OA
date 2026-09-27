@@ -182,7 +182,7 @@ RnRelease
 <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
   onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
 <script>document.addEventListener('DOMContentLoaded', function () { if (window.__initLucide) window.__initLucide(); });</script>
-<link rel="stylesheet" href="css/rundown.css?v=20261013">
+<link rel="stylesheet" href="css/rundown.css?v=20261016">
 <% ' 纸张方向由模板决定（横向/纵向 A4）。@page 必须**顶层**声明（paged media 专用，
    ' 无需也不能包在 @media print 里——包起来后 Chrome 打印预览不采纳 size，
    ' 仍按上次/默认纸张方向出图，实测表现为「屏幕预览撑满、打印却撑不满」）。
@@ -250,9 +250,11 @@ End If
     <footer class="modal-card-foot">
       <button type="button" class="button is-link" id="txtCopyBtn"><span class="icon is-small"><i data-lucide="clipboard-copy"></i></span><span>复制文本</span></button>
       <button type="button" class="button is-light" id="txtDlBtn"><span class="icon is-small"><i data-lucide="download"></i></span><span>下载 .txt</span></button>
+      <% ' 纯文本 → Word：内容与上面 textarea 完全一致，仅换一种载体（保留换行、纸张随模板方向） %>
+      <button type="button" class="button is-light" id="txtDocBtn"><span class="icon is-small"><i data-lucide="file-text"></i></span><span>下载为 Word</span></button>
     </footer>
   </div>
 </div>
-<script src="js/rundown_print.js?v=20261002"></script>
+<script src="js/rundown_print.js?v=20261003"></script>
 </body>
 </html>

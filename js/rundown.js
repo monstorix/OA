@@ -105,12 +105,33 @@
       + bodyHtml + '</body></html>';
   };
 
-  const runExport = async (merge) => {
+  /* 纯文本 → Word 外壳：逐单一个 <pre> 原样保留换行，单与单之间分页。
+     用于「合并为 Word（纯文本）」——与表格 doc 是两种形态，内容取自模板的纯文本令牌 */
+  const rxWordWrapText = (paper, blocks) => {
+    const size = paper === '1' ? 'portrait' : 'landscape';
+    const escT = (s) => String(s || '')
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const body = blocks.map((t, i) => '<pre class="rd-pre' + (i ? ' rd-pgbrk' : '') + '">' + escT(t) + '</pre>').join('');
+    return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head>'
+      + '<meta charset="utf-8"><title>串联单纯文本合并导出</title>'
+      + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+      + '<style>@page{size:A4 ' + size + ';margin:1.8cm;}'
+      + ' body{font-family:SimSun,"Microsoft YaHei",serif;font-size:12pt;color:#000;}'
+      + ' pre.rd-pre{font-family:inherit;font-size:12pt;white-space:pre-wrap;word-break:break-all;margin:0;}'
+      + ' pre.rd-pgbrk{page-break-before:always;}</style></head><body>'
+      + body + '</body></html>';
+  };
+
+  /* shape：'zip' 打包下载 / 'merge' 合并为单文件 / 'word' 合并为 Word（仅纯文本模式）。
+     输出格式（#rdFmt）与来源（按选择/按日期段）正交，二者组合成 6 种出口 */
+  const runExport = async (shape) => {
     if (!window.OaZip) {
       uiToast('页面脚本未加载完成，请刷新页面后重试', 'is-warning');
       return;
     }
+    const isTxt = !!(fmtSel && fmtSel.value === 'txt');
     const p = new URLSearchParams();
+    p.set('fmt', isTxt ? 'txt' : 'doc');
     const byRange = !!(modeRangeInput && modeRangeInput.checked);
     if (byRange) {
       const rxF = document.getElementById('rxFrom');
@@ -141,9 +162,11 @@
       p.set('ids', [...sel].sort((x, y) => x - y).join(','));
       p.set('tpl', tplSel ? tplSel.value : '0');
     }
-    const btn = merge ? mergeBtn : exportBtn;
-    btn.disabled = true;
-    btn.classList.add('is-loading');
+    const btn = shape === 'zip' ? exportBtn : (shape === 'merge' ? mergeBtn : wordBtn);
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add('is-loading');
+    }
     try {
       const res = await fetch('rundown_export.asp?' + p.toString(), { cache: 'no-store' });
       const d = await res.json();
@@ -156,7 +179,27 @@
         return;
       }
       const enc = new TextEncoder();
-      if (merge) {
+      if (isTxt) {
+        /* —— 纯文本形态：逐单一个 txt / 合并单个 txt / 合并为 Word（纯文本排版）—— */
+        if (shape === 'word') {
+          const html = rxWordWrapText(d.docs[0].paper, d.docs.map((x) => x.text || ''));
+          OaZip.saveBlob(new Blob(['\ufeff', html], { type: 'application/msword' }),
+            '串联单纯文本合并_' + rxStamp() + '_' + d.docs.length + '份.doc');
+          uiToast('已把 ' + d.docs.length + ' 份纯文本合并为单个 doc（分页保留）', 'is-success');
+        } else if (shape === 'merge') {
+          const merged = d.docs.map((x) => x.text || '').join('\r\n\r\n');
+          OaZip.saveBlob(new Blob(['\ufeff', merged], { type: 'text/plain;charset=utf-8' }),
+            '串联单纯文本_' + rxStamp() + '_' + d.docs.length + '份.txt');
+          uiToast('已合并 ' + d.docs.length + ' 份纯文本为单个 txt', 'is-success');
+        } else {
+          const txtFiles = d.docs.map((x) => ({
+            name: OaZip.safeName(x.name) + '(' + x.id + ').txt',
+            data: enc.encode('\ufeff' + (x.text || ''))
+          }));
+          OaZip.saveBlob(OaZip.buildZip(txtFiles), '串联单纯文本_' + rxStamp() + '_' + txtFiles.length + '份.zip');
+          uiToast('已打包 ' + txtFiles.length + ' 份纯文本（每单一 txt）', 'is-success');
+        }
+      } else if (shape === 'merge') {
         const parts = d.docs.map((x) => x.body).join('<div style="page-break-before:always"></div>');
         const html = rxWordWrap(d.docs[0].paper, parts);
         OaZip.saveBlob(new Blob(['\ufeff', html], { type: 'application/msword' }),
@@ -173,11 +216,32 @@
     } catch (err) {
       uiToast(err && err.message ? ('导出失败：' + err.message) : '网络异常，导出失败', 'is-danger');
     } finally {
-      btn.disabled = false;
-      btn.classList.remove('is-loading');
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+      }
     }
   };
 
-  if (exportBtn) { exportBtn.addEventListener('click', () => runExport(false)); }
-  if (mergeBtn) { mergeBtn.addEventListener('click', () => runExport(true)); }
+  /* —— 输出格式切换：txt 时显示「合并为 Word（纯文本）」，并把两个动作按钮标注格式 —— */
+  const fmtSel = document.getElementById('rdFmt');
+  const wordBtn = document.getElementById('rdZipWord');
+  const btnLabel = (btn, text) => {
+    if (!btn) { return; }
+    const s = btn.querySelector('span:last-child');
+    if (s) { s.textContent = text; }
+  };
+  const applyFmt = () => {
+    const isTxt = !!(fmtSel && fmtSel.value === 'txt');
+    if (wordBtn) { wordBtn.classList.toggle('is-hidden', !isTxt); }
+    btnLabel(exportBtn, isTxt ? '打包下载 (.txt)' : '打包下载 (.doc)');
+    btnLabel(mergeBtn, isTxt ? '合并为单文件 (.txt)' : '合并为单文件 (.doc)');
+  };
+  if (fmtSel) {
+    fmtSel.addEventListener('change', applyFmt);
+    applyFmt();
+  }
+  if (exportBtn) { exportBtn.addEventListener('click', () => runExport('zip')); }
+  if (mergeBtn) { mergeBtn.addEventListener('click', () => runExport('merge')); }
+  if (wordBtn) { wordBtn.addEventListener('click', () => runExport('word')); }
 })();
