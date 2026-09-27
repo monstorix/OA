@@ -3,7 +3,31 @@
 <!--#include file="./g3conn.asp"-->
 <%
 ' 删除稿件（编辑/管理员：gjgl.asp 列表中的删除入口对编辑和管理员显示）
+'
+' 就地删除（AJAX）：列表页的删除链接由 js/listlive.js 在**确认弹窗之后**改走本分支——
+' 原来点删除会整页离开列表 → 「删除成功」页 → 2 秒 meta refresh 回跳 → 列表整页重载，
+' 一次删除造成 3~4 秒中断并丢失勾选/滚动。改走 JSON 后由前端就地刷新结果区。
+' 要求 ajax=1 **且** 请求头 X-Live-Del: 1（地址栏手改 ajax=1 仍走正常 HTML 流程）；
+' 任何失败都回 JSON ok:false，前端据此回退到原链接（即下面这套正常页面流程）——
+' 故本分支不改变既有语义，只是多一条出口。
+Dim isAjaxDel
+isAjaxDel = (Trim(Request.QueryString("ajax") & "") = "1" _
+    And Trim(Request.ServerVariables("HTTP_X_LIVE_DEL") & "") = "1")
+
+Sub LiveDelJson(ByVal okFlag, ByVal msg)
+    Response.ContentType = "application/json"
+    If okFlag Then
+        Response.Write "{""ok"":true}"
+    Else
+        Response.Write "{""ok"":false,""msg"":""" & Replace(msg & "", """", "'") & """}"
+    End If
+End Sub
+
 If Session("jb") <> "admin" And Session("jb") <> "bj" Then
+    If isAjaxDel Then
+        LiveDelJson False, "无权限删除稿件"
+        Response.End
+    End If
     ' 越权删除：回稿件库并经 denied 标记触发自动消隐弹框提示
     Response.Redirect "gjgl.asp?denied=del"
     Response.End
@@ -34,6 +58,10 @@ id = DocIdLng(Request.QueryString("id"))
 If id = -1 Then
     conn.Close
     Set conn = Nothing
+    If isAjaxDel Then
+        LiveDelJson False, "稿件记录号格式不正确"
+        Response.End
+    End If
     Response.Redirect "notfound.asp?t=doc"
     Response.End
 End If
@@ -95,6 +123,16 @@ If g3Ready Then
 End If
 conn.Close
 Set conn = Nothing
+
+' 就地删除出口：资源已在上面释放完毕，此处只回结果（前端据此就地刷新列表）
+If isAjaxDel Then
+    If id = 0 Then
+        LiveDelJson False, "未指定要删除的稿件"
+    Else
+        LiveDelJson True, ""
+    End If
+    Response.End
+End If
 %>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
