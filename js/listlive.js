@@ -1,0 +1,187 @@
+/* listlive.js — 列表页「结果区局部刷新」共用实现（search.asp / gjgl.asp 共用）
+   背景：检索/筛选条件随 URL 往返后（见 search.asp 顶部说明），URL 即唯一真相来源，
+   于是「局部刷新」只是换一种取数方式——请求同一 URL 并加 ajax=1，
+   服务端只回结果区片段，前端替换该节点即可。
+
+   页面侧（服务端渲染）只需在结果区容器上声明，本脚本自初始化：
+     <div id="srResult" data-live-page="gjgl.asp"
+          data-live-form="srForm"                       ← 无检索表单的页面省略此项
+          data-live-sync="keyword,scope,jzmc,...">      ← 需按 URL 回填的表单字段
+   取数 URL 与服务端约定（两页一致）：
+     · 加 ajax=1，并带请求头 X-SR-Part: 1；服务端校验通过才回片段
+     · 片段 = 结果区容器本身（表格 + 分页条 / 空态卡）
+
+   设计约束（与项目既有约定一致）：
+     · 回退路径完整：表单仍是原生 GET、链接仍是可点 href；fetch 失败 / 非 2xx /
+       响应里没有结果区容器（会话过期 → 登录页）→ 一律整页导航，与改造前一致；
+     · ajax=1 只用于取数，**绝不写进历史/地址栏**（否则刷新或分享会拿到半截页）；
+     · 不弹全屏遮罩：结果区轻微变淡作就地反馈（被接管的链接在服务端标 data-noload，
+       避免 js/pageload.js 先弹遮罩又无人关闭）；
+     · 批量模式下不接管：勾选集在 js/batchdl.js 内部（sel），局部换行会让选择集与
+       实际行脱节（可能把上一页稿件一起打包）→ 整页导航，保持既有行为；
+     · 表单值以 URL 为准（翻页/前进后退后按 URL 回填），与整页导航所见一致。 */
+(function () {
+  'use strict';
+
+  const root = document.getElementById('srResult');
+  if (!root) { return; }
+  const page = root.getAttribute('data-live-page') || '';
+  if (!page) { return; }
+
+  const formId = root.getAttribute('data-live-form') || '';
+  const syncNames = (root.getAttribute('data-live-sync') || '').split(',')
+    .map((s) => s.trim()).filter(Boolean);
+  const formEl = () => (formId ? document.getElementById(formId) : null);
+  const esc = page.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const linkRe = new RegExp('^' + esc + '(\\?|$)');
+  let timer = null;
+
+  /* 用 URL 回填表单（值相同不赋值，避免打断正在输入的光标位置） */
+  const syncForm = (u) => {
+    const f = formEl();
+    if (!f || !syncNames.length) { return; }
+    syncNames.forEach((n) => {
+      const el = f.elements[n];
+      if (!el) { return; }
+      const v = u.searchParams.get(n) || '';
+      if (el.value !== v) { el.value = v; }
+    });
+  };
+
+  /* 取同一 URL 的结果区片段并替换；push=false 时不写历史（popstate 回放用） */
+  const navigate = async (url, push) => {
+    const cur = document.getElementById('srResult');
+    if (!cur || typeof fetch !== 'function' || document.body.classList.contains('bd-mode')) {
+      location.href = url;                       // 批量模式 / 无 fetch 能力 → 整页导航
+      return;
+    }
+    const u = new URL(url, location.href);
+    const fetchUrl = new URL(u.toString());      // 取数 URL 另起一份：ajax=1 不入历史
+    fetchUrl.searchParams.set('ajax', '1');
+    cur.style.opacity = '.45';
+    try {
+      const res = await fetch(fetchUrl.toString(), { cache: 'no-store', headers: { 'X-SR-Part': '1' } });
+      if (!res.ok) { throw new Error('HTTP ' + res.status); }
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const fresh = doc.getElementById('srResult');
+      if (!fresh) { throw new Error('局部视图缺失'); }
+      cur.replaceWith(fresh);
+      syncForm(u);
+      if (push && history.pushState) {
+        history.pushState({ live: 1 }, '', u.pathname + (u.search || ''));
+      }
+      if (typeof window.__initLucide === 'function') { window.__initLucide(); }
+      if (typeof hidePageLoading === 'function') { hidePageLoading(); }
+      document.dispatchEvent(new Event('listlive:updated'));
+    } catch (err) {
+      location.href = url;                       // 异常一律回退整页（等价改造前行为）
+    }
+  };
+
+  /* 检索表单提交（搜索按钮 / 回车 / 下拉与日期 change / 关键字防抖）——服务端
+     onsubmit="return listLiveSubmit(event)" 调用；无 JS 时表单原生 GET 提交 */
+  window.listLiveSubmit = (ev) => {
+    if (ev) { ev.preventDefault(); }
+    if (timer) { clearTimeout(timer); timer = null; }
+    const f = formEl();
+    if (!f) { return true; }
+    if (typeof jcDoc === 'function' && !jcDoc()) { return false; }
+    const qs = new URLSearchParams(new FormData(f)).toString();
+    navigate(page + '?' + qs, true);
+    return false;
+  };
+
+  /* 分页、清除条件等本页链接接管为局部刷新（href 仍是完整 URL，即回退路径） */
+  document.addEventListener('click', (ev) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) { return; }
+    const a = ev.target.closest('a');
+    if (!a || a.target === '_blank' || a.hasAttribute('data-confirm')) { return; }
+    const href = a.getAttribute('href') || '';
+    if (!linkRe.test(href)) { return; }
+    ev.preventDefault();
+    navigate(a.href, true);
+  });
+
+  /* 即时筛选：关键字输入防抖 350ms；下拉/日期 change 立即生效（都先过页面自身校验） */
+  (() => {
+    const f = formEl();
+    if (!f) { return; }
+    const kwEl = f.elements['keyword'];
+    if (kwEl) {
+      kwEl.addEventListener('input', () => {
+        if (timer) { clearTimeout(timer); }
+        timer = setTimeout(() => { window.listLiveSubmit(null); }, 350);
+      });
+    }
+    ['scope', 'docType', 'tagid', 'gjdata', 'docdata', 'docdataks', 'docdatajs'].forEach((n) => {
+      const el = f.elements[n];
+      if (el) { el.addEventListener('change', () => { window.listLiveSubmit(null); }); }
+    });
+  })();
+
+  /* 「跳转」按钮与页码回车：js/ui.js 的 goPage 原为整页跳转，本页改为局部刷新 */
+  if (typeof window.goPage === 'function') {
+    window.goPage = (base) => {
+      const input = document.getElementById('pgnum');
+      if (!input) { return; }
+      let v = parseInt(input.value, 10);
+      let max = parseInt(input.getAttribute('data-max'), 10);
+      if (isNaN(v) || v < 1) { v = 1; }
+      if (isNaN(max) || max < 1) { max = 1; }
+      if (v > max) { v = max; }
+      navigate(base + v, true);
+    };
+  }
+
+  /* 前进/后退：URL 已变，按 URL 取结果区（与整页导航观感一致） */
+  window.addEventListener('popstate', () => {
+    if (!document.getElementById('srResult')) { return; }
+    navigate(location.pathname + location.search, false);
+  });
+
+  /* ==================== 就地删除（列表行内「删除」） ====================
+     服务端在删除链接上标 data-live-del；本处理器用**捕获阶段**接管：
+     js/ui.js 的 data-confirm 委托在冒泡阶段且确认后直接 window.location.href 整页跳转，
+     捕获阶段先拦下并自行调用 uiConfirm，可保持同一弹窗观感，同时不离开列表页。
+     任何失败（网络、非 JSON、ok:false）一律回退到原链接（=原来那套页面流程，语义不变）。 */
+  const delNow = async (href) => {
+    const cur = document.getElementById('srResult');
+    const url = new URL(href, location.href);
+    url.searchParams.set('ajax', '1');
+    if (cur) { cur.style.opacity = '.45'; }
+    try {
+      const res = await fetch(url.toString(), { cache: 'no-store', headers: { 'X-Live-Del': '1' } });
+      const data = await res.json();          // 非 JSON（会话过期→登录页等）会抛错 → 回退
+      if (!res.ok || !data || data.ok !== true) {
+        if (typeof uiToast === 'function') { uiToast((data && data.msg) || '删除失败，改用常规方式重试', 'is-warning'); }
+        location.href = href;
+        return;
+      }
+      if (typeof uiToast === 'function') { uiToast('已删除该稿件', 'is-success'); }
+      const hadRows = !!(cur && cur.querySelector('.bd-cb'));
+      await navigate(location.href, false);   // 就地刷新结果区：合计/页码由服务端重算
+      const after = document.getElementById('srResult');
+      if (hadRows && after && !after.querySelector('.bd-cb')) {
+        location.reload();                    // 结果已空：右上角批量入口需随之收隐，整页刷新
+      }
+    } catch (err) {
+      location.href = href;
+    }
+  };
+
+  document.addEventListener('click', (ev) => {
+    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) { return; }
+    const a = ev.target.closest('a[data-live-del]');
+    if (!a) { return; }
+    const href = a.getAttribute('href') || '';
+    if (!href) { return; }
+    ev.preventDefault();
+    ev.stopPropagation();                     // 同时抑制 ui.js 的整页确认跳转与 pageload 的遮罩
+    if (typeof uiConfirm !== 'function') { location.href = href; return; }
+    uiConfirm(a.getAttribute('data-confirm') || '确定删除吗？', { danger: a.hasAttribute('data-danger') })
+      .then((yes) => { if (yes) { delNow(href); } });
+  }, true);
+
+  /* 供其它脚本复用 */
+  window.listLive = { navigate, delNow, page, rootId: 'srResult' };
+})();

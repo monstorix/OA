@@ -280,7 +280,16 @@ If Session("jb") = "bj" Or Session("jb") = "admin" Then
         End If
     Next
 End If
+
+' 局部刷新模式（ajax=1 + 请求头 X-SR-Part: 1）：只输出结果区（#srResult），不输出外壳与尾部——
+' 与 search.asp 同一套约定与同一前端模块（js/listlive.js）；条件/页码本就随 URL 往返，
+' 故不需要第二套查询逻辑。额外要求请求头：防「地址栏手改 ajax=1 只拿到半截页」，
+' 也让片段 URL 不可能经历史/书签复现
+Dim ajaxReq
+ajaxReq = (Trim(Request.QueryString("ajax") & "") = "1" And Trim(Request.ServerVariables("HTTP_X_SR_PART") & "") = "1")
 %>
+<% ' —— 外壳起点：局部刷新模式一律跳过（只留结果区 #srResult）—— %>
+<%If Not ajaxReq Then%>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -361,6 +370,12 @@ End If%>
       </div>
       <%End If%>
     </div>
+<% ' —— 外壳终点：以下只余结果区，局部刷新（ajax=1）只回这一段 —— %>
+<%End If%>
+
+    <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡）。
+       ' data-live-* 即该模块的全部接线；本页无检索表单，故省略 data-live-form（只接翻页） %>
+    <div id="srResult" data-live-page="gjgl.asp">
     <%If totalRecords > 0 Then%>
     <div class="table-container">
     <% ' is-card-list：≤768px 由 site.css §22.4 转为卡片式列表（隐藏标头，td 显示 data-label 字段名） %>
@@ -455,7 +470,9 @@ End If%>
       <td class="td-actions">
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
-        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <% ' data-live-del：由 js/listlive.js 捕获接管为就地删除（确认后就地刷新，不离开列表页）；
+           ' data-confirm/data-danger 保留——脚本不可用时由 js/ui.js 走原来的整页流程 %>
+        <a class="button is-small is-danger is-light" data-live-del="1" href="deldoc.asp?id=<%=rowId%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
         <%End If%>
       </td>
     </tr>
@@ -486,6 +503,9 @@ End If%>
     conn.Close
     Set conn = Nothing
     %>
+    </div>
+<% ' —— 尾部（容器闭合 + 软提示 + 页脚脚本）也属外壳，局部刷新一律跳过 —— %>
+<%If Not ajaxReq Then%>
   </div>
 </section>
 
@@ -515,9 +535,12 @@ End Select
 <input type="hidden" id="newestDocId" value="<%=newestDocId%>">
 <script src="js/gjgl.js?v=20260923-2"></script>
 <%End If%>
+<% ' 结果区局部刷新（翻页）：与搜索页共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
+<script src="js/listlive.js?v=20261019"></script>
 <script src="js/batchdl.js?v=20261013"></script>
 </body>
 </html>
+<%End If%>
 <%
 ' 截断文本并做 HTML 转义
 Function CutText(s, n)
@@ -572,18 +595,20 @@ End Function
 ' 分页导航（Bulma level + buttons：首页/上一页/页码跳转/下一页/末页）
 Sub ShowNavBar()
     Dim base
+    ' data-noload：分页链接由 js/listlive.js 接管为局部刷新（preventDefault 后 fetch），
+    ' 导航不会真正发生——没这个标记的话 js/pageload.js 会弹出全屏遮罩且无人关闭
     base = "gjgl.asp?iPageNum="
     Response.Write "<nav class=""level""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
     Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then
-        Response.Write "<a class=""button is-small"" href=""" & base & "1"">首页</a><a class=""button is-small"" href=""" & base & (iPageNum - 1) & """>上一页</a>"
+        Response.Write "<a class=""button is-small"" data-noload href=""" & base & "1"">首页</a><a class=""button is-small"" data-noload href=""" & base & (iPageNum - 1) & """>上一页</a>"
     Else
         Response.Write "<button type=""button"" class=""button is-small"" disabled>首页</button><button type=""button"" class=""button is-small"" disabled>上一页</button>"
     End If
     Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & iPageNum & """ onkeydown=""if(event.keyCode===13){goPage('" & base & "');}"">"
     Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
     If iPageNum < totalPages Then
-        Response.Write "<a class=""button is-small"" href=""" & base & (iPageNum + 1) & """>下一页</a><a class=""button is-small"" href=""" & base & totalPages & """>末页</a>"
+        Response.Write "<a class=""button is-small"" data-noload href=""" & base & (iPageNum + 1) & """>下一页</a><a class=""button is-small"" data-noload href=""" & base & totalPages & """>末页</a>"
     Else
         Response.Write "<button type=""button"" class=""button is-small"" disabled>下一页</button><button type=""button"" class=""button is-small"" disabled>末页</button>"
     End If

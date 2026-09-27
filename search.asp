@@ -605,7 +605,7 @@ End If
        '   iPageNum=1 → 改条件提交后回到第 1 页（否则可能带着旧页码）
        ' onsubmit 交给 js/search.js 的 srSubmit：有 JS 时局部刷新，无 JS 或脚本异常时
        ' 表单按原生 GET 提交（回退路径与改造前完全一致） %>
-    <form id="srForm" action="search.asp" method="get" onsubmit="return srSubmit(event);">
+    <form id="srForm" action="search.asp" method="get" onsubmit="return listLiveSubmit(event);">
       <input type="hidden" name="ssxs" value="shi">
       <input type="hidden" name="iPageNum" value="1">
       <div class="box">
@@ -724,8 +724,9 @@ Set rsT = Nothing
 <% ' —— 外壳终点：以下只余结果区，局部刷新（ajax=1）只回这一段 —— %>
 <%End If%>
 
-    <% ' 结果区容器：js/search.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡） %>
-    <div id="srResult">
+    <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡）。
+       ' data-live-* 即该模块的全部接线（页面与检索条件字段），无 JS 时表单/链接原生可用 %>
+    <div id="srResult" data-live-page="search.asp" data-live-form="srForm" data-live-sync="keyword,scope,jzmc,docType,tagid,gjdata,docdata,docdataks,docdatajs">
     <%If totalRecords > 0 Then%>
     <% ' mt-5：box 是 form 内最后子元素拿不到 Bulma 的底边距，结果区（卡片/表格）统一与空态卡同款 24px 呼吸间距 %>
     <div class="table-container mt-5">
@@ -812,8 +813,9 @@ Set rsT = Nothing
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
         <% ' 删除后回跳到「当前这套检索条件 + 当前页码」的结果页（back 由服务端白名单校验）：
-           ' 原先 deldoc 一律回稿件库，从检索结果里删除会被弹走、条件丢失 %>
-        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>&amp;back=<%=Server.URLEncode("search.asp?" & QsCrit() & "&iPageNum=" & iPageNum)%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+           ' 原先 deldoc 一律回稿件库，从检索结果里删除会被弹走、条件丢失。
+           ' data-live-del：脚本可用时就地删除（不再离开结果页）；back 是无脚本/失败时的回退目标 %>
+        <a class="button is-small is-danger is-light" data-live-del="1" href="deldoc.asp?id=<%=rowId%>&amp;back=<%=Server.URLEncode("search.asp?" & QsCrit() & "&iPageNum=" & iPageNum)%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
         <%End If%>
         <%End If%>
       </td>
@@ -873,8 +875,10 @@ Set rsT = Nothing
     </section>
   </div>
 </div>
+<% ' 结果区局部刷新（筛选/翻页/即时检索）：与稿件库共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
+<script src="js/listlive.js?v=20261019"></script>
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
-<script src="js/search.js?v=20261018"></script>
+<script src="js/search.js?v=20261019"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
 <script src="js/batchdl.js?v=20261013"></script>
 
