@@ -15,13 +15,18 @@ const pvClose = () => {
 };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pvClose(); } });
 
-/* 提交时间段成对校验（局部刷新与整页提交共用；listlive.js 会调用它） */
+/* 提交时间区间校验（局部刷新与整页提交共用；listlive.js 会调用它）：
+   区间已允许只填一端（原「必须同时填写」的配对规则随「单日/区间」合并取消），
+   这里只处理两端颠倒——自动对调并提示，服务端同口径（也会对调），两边结果一致。
+   无 JS 时不做此纠正，仍由服务端对调，结果一致。 */
 const jcDoc = () => {
-  const ks = document.getElementById('docdataks').value;
-  const js = document.getElementById('docdatajs').value;
-  if ((ks !== '' || js !== '') && (ks === '' || js === '')) {
-    uiToast('提交时间段的起止日期必须同时填写', 'is-danger');
-    return false;
+  const ks = document.getElementById('docdataks');
+  const js = document.getElementById('docdatajs');
+  if (ks && js && ks.value && js.value && ks.value > js.value) {
+    const t = ks.value;
+    ks.value = js.value;
+    js.value = t;
+    uiToast('起止日期已自动对调', 'is-info');
   }
   return true;
 };

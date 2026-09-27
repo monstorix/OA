@@ -22,7 +22,7 @@ End If
 
 Dim strSql, rs, rsCount, iLoop
 Dim iPageNum, iRowsPerPage, totalRecords, totalPages, strWhere, strOrder
-Dim kw, kwLike, kwScope, jzmc, gjdata, docdata, docdataks, docdatajs, tagid
+Dim kw, kwLike, kwScope, jzmc, gjdata, docdataks, docdatajs, tagid
 Dim rowId, docTitle, docSubmit, docPlay, docReporter
 Dim docTags, rsT, docType
 Dim hasAdvanced, optSel
@@ -147,7 +147,8 @@ iRowsPerPage = 20
 '   兼容：历史书签里的翻页串 sffy=shi 同样视为已提交，不至于变成空结果。
 ' —— URL 是不可信输入：短串统一 Trim；日期走白名单校验（值会进 SQL 字面量）；
 '    自身链接用的规范串统一 URL 编码（同时消掉写进 HTML 属性/JS 字符串的引号越界）。
-Dim qsKw, qsScope, qsJzmc, qsType, qsTag, qsGj, qsDoc, qsKs, qsJs, qsSub
+Dim qsKw, qsScope, qsJzmc, qsType, qsTag, qsGj, qsKs, qsJs, qsSub, qsSwap
+Dim advCnt, tgKnCur, tgKn2, tplQ
 
 ' —— 部署瞬时护栏：**旧标签页**里的检索表单仍是 POST（action=search.asp?ssxs=shi）——
 ' 条件在表单体而不在 URL，按新逻辑会被当成「空条件提交」而列出全部稿件。
@@ -226,10 +227,19 @@ Function QsCrit()
     If qsType <> "" Then p = p & "&docType=" & Server.URLEncode(qsType)
     If qsTag <> "" Then p = p & "&tagid=" & Server.URLEncode(qsTag)
     If qsGj <> "" Then p = p & "&gjdata=" & Server.URLEncode(qsGj)
-    If qsDoc <> "" Then p = p & "&docdata=" & Server.URLEncode(qsDoc)
     If qsKs <> "" Then p = p & "&docdataks=" & Server.URLEncode(qsKs)
     If qsJs <> "" Then p = p & "&docdatajs=" & Server.URLEncode(qsJs)
     QsCrit = p
+End Function
+
+' 排序参数后缀：默认（相关度）时不写 sort/dir，URL 保持干净；
+' 分页链接与删除回跳都带上它，翻页/回跳后排序不丢
+Function SortSuffix()
+    If sortKey = "" Then
+        SortSuffix = ""
+    Else
+        SortSuffix = "&sort=" & sortKey & "&dir=" & sortDir
+    End If
 End Function
 
 ' 读参数并就地归一化：白名单外的取值一律归位为「全部」/丢弃，进 SQL 前即已安全
@@ -244,10 +254,33 @@ If qsType <> "0" And qsType <> "1" Then qsType = ""
 qsTag = QsGet("tagid")
 If Not QsDigits(qsTag) Then qsTag = ""
 qsGj = DateOk(QsGet("gjdata"))
-qsDoc = DateOk(QsGet("docdata"))
+' 提交时间：**单一区间**——原先「提交时间」（单日，LIKE 匹配）与「提交时间段」（区间）
+' 两个控件语义重叠（单日 ⊂ 区间），合并为一个区间；可只填一端（单日即两端同日），
+' 两端颠倒时自动对调。旧链接里的 docdata 参数保留兼容：按「单日」并入区间
 qsKs = DateOk(QsGet("docdataks"))
 qsJs = DateOk(QsGet("docdatajs"))
+If qsKs = "" And qsJs = "" Then
+    qsKs = DateOk(QsGet("docdata"))
+    qsJs = qsKs
+End If
+If qsKs <> "" And qsJs <> "" And qsKs > qsJs Then
+    qsSwap = qsKs
+    qsKs = qsJs
+    qsJs = qsSwap
+End If
 qsSub = (QsGet("ssxs") = "shi" Or QsGet("sffy") = "shi")
+
+' —— 排序（URL 参数 sort / dir，白名单）——
+' 「筛选」决定看哪些、「排序」决定先看哪个，语义正交；为免入口繁复，排序只提供收敛的
+' 几项（相关度·记录号·播出时间·提交时间·记者），且**不做列头排序**——≤768px 表格会变
+' 卡片列表、表头隐藏，列头排序在移动端不可用。
+' 方向由单参数 dir 控制（只认 asc/desc，其余归位 desc）；NULL 值恒排最后（(x IS NULL) 前置键）。
+' sort 为空（或非白名单值）＝默认：搜索页为「相关度」，稿件库为记录号倒序。
+Dim sortKey, sortDir
+sortKey = QsGet("sort")
+sortDir = QsGet("dir")
+If sortDir <> "asc" Then sortDir = "desc"
+If sortKey <> "id" And sortKey <> "play" And sortKey <> "submit" And sortKey <> "reporter" Then sortKey = ""
 
 ' 局部刷新模式（ajax=1）：只输出结果区（#srResult），不输出外壳（head/nav/工具条/检索面板/脚本）。
 ' 供 js/search.js 在「筛选、翻页、即时检索」时 fetch 同一 URL 的结果区做替换——条件本就随
@@ -288,24 +321,30 @@ If qsSub Then
     If tagid = "0" Or tagid = "1" Then strWhere = strWhere & " AND d.type=" & tagid
     gjdata = SqlStr(qsGj & "")
     If gjdata <> "" Then strWhere = strWhere & " AND gjdata='" & gjdata & "'"
-    docdata = SqlStr(qsDoc & "")
-    If docdata <> "" Then strWhere = strWhere & " AND Docdata LIKE '%" & docdata & "%'"
+    ' 提交时间区间：两端各自独立生效（只填一端即按该端起算/截止）。
+    ' 提交时间为 datetime（保存时写入含时刻的 Now()）：结束边界用「次日零点前开区间」
+    ' 而非 <= 当日零点，否则截止日当天提交的稿件会被整批漏掉
     docdataks = SqlStr(qsKs & "")
     docdatajs = SqlStr(qsJs & "")
-    If docdataks <> "" And docdatajs <> "" Then
-        ' 提交时间为 datetime（保存时写入含时刻的 Now()）：结束边界用「次日零点
-        ' 前开区间」而非 <= 当日零点，否则截止日当天提交的稿件会被整批漏掉
-        strWhere = strWhere & " AND Docdata >= '" & docdataks & " 00:00:00'"
-        strWhere = strWhere & " AND Docdata < DATE_ADD('" & docdatajs & "', INTERVAL 1 DAY)"
-    End If
-    ' 排序：范围含标题（全部）时标题命中的稿件优先于仅正文命中（判定口径与
-    ' WHERE 一致）；仅标题时命中行全是标题命中、仅正文时全是正文命中，
-    ' 两种情况优先级排序无意义，直接按 id 倒序。排序与条件同源（都由 URL 重建），
-    ' 因此各页顺序恒定，翻页不会出现同一稿件跨页漂移
-    strOrder = " ORDER BY d.id DESC"
-    If kwLike <> "" And kwScope = "" Then
-        strOrder = " ORDER BY (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%') DESC"
-        strOrder = strOrder & ", d.id DESC"
+    If docdataks <> "" Then strWhere = strWhere & " AND Docdata >= '" & docdataks & " 00:00:00'"
+    If docdatajs <> "" Then strWhere = strWhere & " AND Docdata < DATE_ADD('" & docdatajs & "', INTERVAL 1 DAY)"
+    ' 排序：默认「相关度」——范围含标题（全部）时标题命中的稿件优先于仅正文命中
+    ' （判定口径与 WHERE 一致）；仅标题/仅正文时优先级无意义，直接按 id 倒序。
+    ' 显式选了其他键（sortKey 非空）则按该键排，相关度不再参与（避免两套顺序叠加）。
+    ' 排序与条件同源（都由 URL 重建），故各页顺序恒定，翻页不会出现同稿跨页漂移
+    If sortKey = "play" Then
+        strOrder = " ORDER BY (d.gjdata IS NULL) ASC, d.gjdata " & UCase(sortDir) & ", d.id DESC"
+    ElseIf sortKey = "submit" Then
+        strOrder = " ORDER BY (d.Docdata IS NULL) ASC, d.Docdata " & UCase(sortDir) & ", d.id DESC"
+    ElseIf sortKey = "reporter" Then
+        strOrder = " ORDER BY u.username " & UCase(sortDir) & ", d.id DESC"
+    ElseIf sortKey = "id" Then
+        strOrder = " ORDER BY d.id " & UCase(sortDir)
+    Else
+        strOrder = " ORDER BY d.id DESC"
+        If kwLike <> "" And kwScope = "" Then
+            strOrder = " ORDER BY (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%') DESC, d.id DESC"
+        End If
     End If
 Else
     ' 未提交检索（直接访问，或点「清除条件」后进入）：沿用「未搜索不显示结果」
@@ -328,14 +367,16 @@ If Session("jb") = "jz" Then
     End If
 End If
 
-' 高级筛选激活标记：任一高级条件非空时，筛选区自动展开并回显
-hasAdvanced = False
-If (qsJzmc & "") <> "" Or (qsType & "") <> "" Or (qsTag & "") <> "" _
-    Or (qsGj & "") <> "" Or (qsDoc & "") <> "" _
-    Or (qsKs & "") <> "" Or (qsJs & "") <> "" _
-    Or (qsScope & "") <> "" Then
-    hasAdvanced = True
-End If
+' 高级筛选：生效条数（面板摘要显示「高级筛选（N）」——一眼看出里面有没有生效条件）
+' 与自动展开标记（任一条件非空即展开）。提交时间区间整体算一条
+advCnt = 0
+If (qsJzmc & "") <> "" Then advCnt = advCnt + 1
+If (qsType & "") <> "" Then advCnt = advCnt + 1
+If (qsTag & "") <> "" Then advCnt = advCnt + 1
+If (qsGj & "") <> "" Then advCnt = advCnt + 1
+If (qsKs & "") <> "" Or (qsJs & "") <> "" Then advCnt = advCnt + 1
+If (qsScope & "") <> "" Then advCnt = advCnt + 1
+hasAdvanced = (advCnt > 0)
 
 ' MySQL 原生分页：COUNT(*) 取总数，LIMIT 偏移,行数 定位当前页。
 ' 主表别名 d 与列表查询一致——strWhere 中的 d.id（标签筛选）在此才能正确解析
@@ -612,7 +653,18 @@ End If
         <!-- 主搜索：标题 / 正文内容模糊搜索（正文已迁移为 HTML 长文本，支持 LIKE 命中） -->
         <div class="field has-addons">
           <div class="control is-expanded">
-            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(qsKw)%>" placeholder="输入关键字，默认匹配标题与正文；高级筛选可限定范围">
+            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(qsKw)%>" placeholder="输入关键字（默认标题+正文，右侧可限定范围）">
+          </div>
+          <% ' 关键字范围：原是高级面板里的一项，与关键字分处两处（同一维度的两半）。
+             ' 移到关键字右侧后语义完整、面板少一项，且改范围不必展开面板 %>
+          <div class="control">
+            <span class="select is-medium">
+              <select name="scope" aria-label="关键字范围" title="关键字匹配范围：标题+正文 / 仅标题 / 仅正文">
+                <option value=""<%If qsScope = "" Then%> selected<%End If%>>标题+正文</option>
+                <option value="title"<%If qsScope = "title" Then%> selected<%End If%>>仅标题</option>
+                <option value="content"<%If qsScope = "content" Then%> selected<%End If%>>仅正文</option>
+              </select>
+            </span>
           </div>
           <div class="control">
             <% ' is-hidden-mobile：移动端按钮只留图标省宽度；aria-label 补足可访问性 %>
@@ -631,38 +683,50 @@ End If
           <%End If%>
         </div>
 
-        <!-- 高级筛选：关键字范围 / 记者 / 类型 / 标签 / 日期条件，默认折叠（原生 details 元素，无需 JS）；
-              任一高级条件生效时自动展开，翻页后保持回显 -->
+        <!-- 高级筛选（原生 details，无需 JS）：按维度分组——平台·标签 / 记者 / 播出·提交时间；
+              默认折叠，任一条件生效时自动展开并在摘要显示生效条数，翻页后保持回显 -->
         <details class="mt-3"<%If hasAdvanced Then%> open<%End If%>>
-          <summary class="has-text-link is-unselectable" style="cursor:pointer;">高级筛选</summary>
-          <% ' 不加 is-mobile：移动端各筛选字段整行堆叠（触控更友好），≥平板维持多列网格 %>
+          <summary class="has-text-link is-unselectable" style="cursor:pointer;">高级筛选<%If advCnt > 0 Then%>（<%=advCnt%>）<%End If%></summary>
+          <% ' 面板按维度分组排布：稿件属性（平台·标签）／人员（记者）／时间（播出·提交）。
+             ' 关键字范围已移回关键字右侧（同一维度的两半不再分处两地）。
+             ' 各选项均与实际数据联动：平台名取 site_settings（与列表徽章同一来源）、
+             ' 标签按类型/专栏分组（与稿件库「挂接标签」下拉同口径）、记者取实际有稿件的账号 %>
           <div class="columns is-multiline mt-2">
+          <% ' 记者：原为自由文本输入（无法确认有效账号、无提示）→ 下拉，只列实际有稿件的账号 %>
           <div class="column is-3">
             <div class="field">
-              <label class="label is-small">关键字范围</label>
+              <label class="label is-small">记者</label>
               <div class="control select is-small" style="width:100%;">
-                <select name="scope" style="width:100%;">
-                  <option value=""<%If (qsScope & "") = "" Then%> selected<%End If%>>全部（标题+正文）</option>
-                  <option value="title"<%If (qsScope & "") = "title" Then%> selected<%End If%>>仅标题</option>
-                  <option value="content"<%If (qsScope & "") = "content" Then%> selected<%End If%>>仅正文</option>
+                <select name="jzmc" style="width:100%;" title="按记者筛选（仅列出实际有稿件的账号）">
+                  <option value=""<%If (qsJzmc & "") = "" Then%> selected<%End If%>>全部记者</option>
+<%
+Set rsT = Nothing
+tplQ = "SELECT u.username, COUNT(*) AS c FROM doc d INNER JOIN oauser u ON u.id = d.Reporter GROUP BY u.username ORDER BY u.username LIMIT 300"
+If g3Ready Then Set rsT = g3.Query(tplQ)
+If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute(tplQ)
+Do While Not rsT.EOF
+    optSel = ""
+    If (qsJzmc & "") = (rsT("username") & "") Then optSel = " selected"
+    Response.Write "<option value=""" & Server.HTMLEncode(rsT("username") & "") & """" & optSel & ">" & Server.HTMLEncode(rsT("username") & "") & "（" & CLng(rsT("c") & "") & "）</option>"
+    rsT.MoveNext
+Loop
+rsT.Close
+Set rsT = Nothing
+%>
                 </select>
               </div>
             </div>
           </div>
+          <% ' 平台：原名「稿件类型」——列表列名与徽章都叫「平台」，取值就是 doc.type；
+             ' 选项文字改用实际平台名（管理端改名后筛选与列表同步） %>
           <div class="column is-3">
             <div class="field">
-              <label class="label is-small">记者名称</label>
-              <div class="control"><input class="input is-small" type="text" name="jzmc" value="<%=Server.HTMLEncode(qsJzmc & "")%>"></div>
-            </div>
-          </div>
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">稿件类型</label>
+              <label class="label is-small">平台</label>
               <div class="control select is-small" style="width:100%;">
-                <select name="docType" style="width:100%;">
-                  <option value=""<%If (qsType & "") = "" Then%> selected<%End If%>>全部</option>
-                  <option value="0"<%If (qsType & "") = "0" Then%> selected<%End If%>>标准稿件</option>
-                  <option value="1"<%If (qsType & "") = "1" Then%> selected<%End If%>>新媒</option>
+                <select name="docType" style="width:100%;" title="按平台筛选（与列表「平台」列同源）">
+                  <option value=""<%If (qsType & "") = "" Then%> selected<%End If%>>全部平台</option>
+                  <option value="0"<%If (qsType & "") = "0" Then%> selected<%End If%>><%=Server.HTMLEncode(pltArr(0) & "")%></option>
+                  <option value="1"<%If (qsType & "") = "1" Then%> selected<%End If%>><%=Server.HTMLEncode(pltArr(2) & "")%></option>
                 </select>
               </div>
             </div>
@@ -671,19 +735,35 @@ End If
             <div class="field">
               <label class="label is-small">标签</label>
               <div class="control select is-small" style="width:100%;">
-                <select name="tagid" style="width:100%;">
-                  <option value=""<%If (qsTag & "") = "" Then%> selected<%End If%>>全部</option>
+                <select name="tagid" style="width:100%;" title="按标签筛选：类型标签每稿 1 个，专栏标签可多个">
+                  <option value=""<%If (qsTag & "") = "" Then%> selected<%End If%>>全部标签</option>
 <%
-' 全站标签供下拉筛选（选中态回显：与会话回显键 tagid 一致时加 selected）
+' 标签分组呈现（kind：2=类型标签每稿 1 个、3=专栏标签可多个，其余归「其它」兜底）——
+' 与稿件库「挂接标签」下拉同口径；提交/回显仍是标签 id，筛选语义不变
 Set rsT = Nothing
-If g3Ready Then Set rsT = g3.Query("SELECT id, name FROM tags ORDER BY id ASC")
-If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT id, name FROM tags ORDER BY id ASC")
+tplQ = "SELECT id, name, kind+0 AS kN FROM tags ORDER BY kind, name LIMIT 300"
+If g3Ready Then Set rsT = g3.Query(tplQ)
+If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute(tplQ)
+tgKnCur = -1
 Do While Not rsT.EOF
+    tgKn2 = CLng(rsT("kN") & "")
+    If tgKn2 <> tgKnCur Then
+        If tgKnCur <> -1 Then Response.Write "</optgroup>"
+        If tgKn2 = 2 Then
+            Response.Write "<optgroup label=""类型标签（每稿 1 个）"">"
+        ElseIf tgKn2 = 3 Then
+            Response.Write "<optgroup label=""专栏标签（可多个）"">"
+        Else
+            Response.Write "<optgroup label=""其它标签"">"
+        End If
+        tgKnCur = tgKn2
+    End If
     optSel = ""
     If (qsTag & "") = CStr(CLng(rsT("id"))) Then optSel = " selected"
     Response.Write "<option value=""" & CLng(rsT("id")) & """" & optSel & ">" & Server.HTMLEncode(rsT("name") & "") & "</option>"
     rsT.MoveNext
 Loop
+If tgKnCur <> -1 Then Response.Write "</optgroup>"
 rsT.Close
 Set rsT = Nothing
 %>
@@ -694,22 +774,18 @@ Set rsT = Nothing
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">播出时间</label>
-              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(qsGj & "")%>"></div>
+              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(qsGj & "")%>" title="按播出日期筛选（与列表「播出时间」列同源）"></div>
             </div>
           </div>
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">提交时间</label>
-              <div class="control"><input class="input is-small" type="date" name="docdata" value="<%=Server.HTMLEncode(qsDoc & "")%>"></div>
-            </div>
-          </div>
+          <% ' 提交时间：原「提交时间（单日）」+「提交时间段（区间）」两个控件语义重叠（单日 ⊂ 区间），
+             ' 合并为一个区间并允许只填一端——少一个控件、少一条配对校验（起止颠倒由脚本/服务端自动对调） %>
           <div class="column is-6">
             <div class="field">
-              <label class="label is-small">提交时间段</label>
+              <label class="label is-small">提交时间（可只填一端）</label>
               <div class="control is-flex is-align-items-center">
-                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(qsKs & "")%>">
+                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(qsKs & "")%>" title="起始日（含）">
                 <span class="mx-2">--</span>
-                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(qsJs & "")%>">
+                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(qsJs & "")%>" title="截止日（含）">
               </div>
             </div>
           </div>
@@ -726,8 +802,10 @@ Set rsT = Nothing
 
     <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡）。
        ' data-live-* 即该模块的全部接线（页面与检索条件字段），无 JS 时表单/链接原生可用 %>
-    <div id="srResult" data-live-page="search.asp" data-live-form="srForm" data-live-sync="keyword,scope,jzmc,docType,tagid,gjdata,docdata,docdataks,docdatajs">
+    <div id="srResult" data-live-page="search.asp" data-live-form="srForm" data-live-sync="keyword,scope,jzmc,docType,tagid,gjdata,docdataks,docdatajs">
     <%If totalRecords > 0 Then%>
+    <% ' 排序条（筛选面板之外、结果区之上：与筛选分层，避免入口繁复） %>
+    <%SortBar()%>
     <% ' mt-5：box 是 form 内最后子元素拿不到 Bulma 的底边距，结果区（卡片/表格）统一与空态卡同款 24px 呼吸间距 %>
     <div class="table-container mt-5">
     <% ' is-card-list：≤768px 由 site.css §22.4 转为卡片式列表（隐藏标头，td 显示 data-label 字段名） %>
@@ -815,7 +893,7 @@ Set rsT = Nothing
         <% ' 删除后回跳到「当前这套检索条件 + 当前页码」的结果页（back 由服务端白名单校验）：
            ' 原先 deldoc 一律回稿件库，从检索结果里删除会被弹走、条件丢失。
            ' data-live-del：脚本可用时就地删除（不再离开结果页）；back 是无脚本/失败时的回退目标 %>
-        <a class="button is-small is-danger is-light" data-live-del="1" href="deldoc.asp?id=<%=rowId%>&amp;back=<%=Server.URLEncode("search.asp?" & QsCrit() & "&iPageNum=" & iPageNum)%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <a class="button is-small is-danger is-light" data-live-del="1" href="deldoc.asp?id=<%=rowId%>&amp;back=<%=Server.URLEncode("search.asp?" & QsCrit() & SortSuffix() & "&iPageNum=" & iPageNum)%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
         <%End If%>
         <%End If%>
       </td>
@@ -878,7 +956,7 @@ Set rsT = Nothing
 <% ' 结果区局部刷新（筛选/翻页/即时检索）：与稿件库共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
 <script src="js/listlive.js?v=20261019"></script>
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
-<script src="js/search.js?v=20261019"></script>
+<script src="js/search.js?v=20261020"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
 <script src="js/batchdl.js?v=20261013"></script>
 
@@ -886,6 +964,53 @@ Set rsT = Nothing
 </html>
 <%End If%>
 <%
+' 排序链接目标串：rel（回默认口径）不写 sort/dir，URL 保持干净
+Function SortQs(ByVal k, ByVal d)
+    If k = "rel" Then
+        SortQs = QsCrit()
+    Else
+        SortQs = QsCrit() & "&sort=" & k & "&dir=" & d
+    End If
+End Function
+
+' 结果区排序条：与「筛选」分层——筛选在检索面板、排序在结果区上方（不做列头排序：
+' ≤768px 表格变卡片列表、表头隐藏，列头排序在移动端不可用）。链接带 data-noload，
+' 由 js/listlive.js 接管为局部刷新；href 仍是完整 URL，无脚本可直接点。
+Sub SortBar()
+    Response.Write "<div class=""level is-mobile mb-2""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
+    SortItem "rel", "相关度"
+    SortItem "id", "记录号"
+    SortItem "play", "播出时间"
+    SortItem "submit", "提交时间"
+    SortItem "reporter", "记者"
+    Response.Write "</div></div></div></div>"
+End Sub
+
+' 单个排序按钮：当前项高亮并带方向箭头，点击即反向（相关度无方向，恒为默认口径）
+Sub SortItem(ByVal k, ByVal lbl)
+    Dim cur, nd, cls, arrow
+    cur = (sortKey = k) Or (k = "rel" And sortKey = "")
+    nd = sortDir
+    arrow = ""
+    If k <> "rel" And cur Then
+        If sortDir = "asc" Then
+            nd = "desc"
+            arrow = " ↑"
+        Else
+            nd = "asc"
+            arrow = " ↓"
+        End If
+    End If
+    If cur Then
+        cls = " is-link"
+    Else
+        cls = ""
+    End If
+    Response.Write "<a class=""button is-small" & cls & """ data-noload href=""search.asp?" & SortQs(k, nd) & """"
+    If cur Then Response.Write " title=""当前排序，点此反向"""
+    Response.Write ">" & lbl & arrow & "</a>"
+End Sub
+
 ' 分页导航（Bulma level + buttons：首页/上一页/页码跳转/下一页/末页）
 Sub ShowNavBar()
     Dim base
@@ -893,7 +1018,7 @@ Sub ShowNavBar()
     ' 翻页结果因此自足——不再依赖 Session，多标签页/刷新/分享都拿到同一套条件
     ' data-noload：这些链接由 js/search.js 接管为局部刷新（preventDefault 后 fetch），
     ' 导航不会真正发生——没这个标记的话 js/pageload.js 会弹出全屏遮罩且无人关闭
-    base = "search.asp?" & QsCrit() & "&iPageNum="
+    base = "search.asp?" & QsCrit() & SortSuffix() & "&iPageNum="
     Response.Write "<nav class=""level""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
     Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then

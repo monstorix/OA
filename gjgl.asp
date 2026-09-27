@@ -34,6 +34,17 @@ If iPageNum < 1 Then iPageNum = 1
 
 iRowsPerPage = 30
 
+' —— 排序（URL 参数 sort / dir，白名单）——
+' 与 search.asp 同一套约定：「筛选」决定看哪些、「排序」决定先看哪个，语义正交；为免入口
+' 繁复，只提供收敛的几项且**不做列头排序**——≤768px 表格会变卡片列表、表头隐藏，
+' 列头排序在移动端不可用。本页无检索面板，排序条即结果区上方那一行。
+' sort 为空＝默认记录号倒序；方向只认 asc/desc（其余归位 desc）；NULL 值恒排最后。
+Dim sortKey, sortDir
+sortKey = Trim(Request.QueryString("sort") & "")
+sortDir = Trim(Request.QueryString("dir") & "")
+If sortDir <> "asc" Then sortDir = "desc"
+If sortKey <> "id" And sortKey <> "play" And sortKey <> "submit" And sortKey <> "reporter" Then sortKey = ""
+
 ' 按角色构建 WHERE：记者仅可见自己的稿件；编辑/管理员可见全部
 strWhere = ""
 If Session("jb") = "jz" Then
@@ -77,7 +88,20 @@ Set rsNew = Nothing
 strSql = "SELECT d.id, d.DocTitle, DATE_FORMAT(d.Docdata, '%Y-%m-%d %H:%i:%s') AS Docdata, DATE_FORMAT(d.gjdata, '%Y-%m-%d %H:%i:%s') AS gjdata, d.status+0 AS statusNum, d.type+0 AS typeNum"
 strSql = strSql & ", u.username AS reporterName"
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON d.Reporter = u.id" & strWhere
-strSql = strSql & " ORDER BY d.id DESC LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
+' 排序：白名单键 → ORDER BY；NULL 值恒排最后（(x IS NULL) 前置键），
+' 同键再按记录号倒序——保证同名/NULL 行也有稳定顺序，翻页不漂移
+If sortKey = "play" Then
+    strSql = strSql & " ORDER BY (d.gjdata IS NULL) ASC, d.gjdata " & UCase(sortDir) & ", d.id DESC"
+ElseIf sortKey = "submit" Then
+    strSql = strSql & " ORDER BY (d.Docdata IS NULL) ASC, d.Docdata " & UCase(sortDir) & ", d.id DESC"
+ElseIf sortKey = "reporter" Then
+    strSql = strSql & " ORDER BY u.username " & UCase(sortDir) & ", d.id DESC"
+ElseIf sortKey = "id" Then
+    strSql = strSql & " ORDER BY d.id " & UCase(sortDir)
+Else
+    strSql = strSql & " ORDER BY d.id DESC"
+End If
+strSql = strSql & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerPage
 ' 【G3DB 迁移】列表查询走 G3DB（g3conn.asp），不可用/失败回退 ADODB 旧路径。
 ' G3DB 结果集为 forward-only、MoveFirst 为静默无操作（2026-09-24 探针实证），
 ' 故两路统一废除「收集 pageIds 后 MoveFirst 回扫」——首遍即把行字段收进
@@ -377,6 +401,8 @@ End If%>
        ' data-live-* 即该模块的全部接线；本页无检索表单，故省略 data-live-form（只接翻页） %>
     <div id="srResult" data-live-page="gjgl.asp">
     <%If totalRecords > 0 Then%>
+    <% ' 排序条（结果区之上：与批量工具条/筛选分层，避免入口繁复） %>
+    <%SortBar()%>
     <div class="table-container">
     <% ' is-card-list：≤768px 由 site.css §22.4 转为卡片式列表（隐藏标头，td 显示 data-label 字段名） %>
     <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
@@ -592,12 +618,66 @@ Function TagColor(ByVal c)
     End If
 End Function
 
+' 排序参数后缀（放在 ? 之后、iPageNum 之前）：默认口径不写参数，URL 保持干净
+Function SortSuffix()
+    If sortKey = "" Then
+        SortSuffix = ""
+    Else
+        SortSuffix = "sort=" & sortKey & "&dir=" & sortDir & "&"
+    End If
+End Function
+
+' 排序链接目标串：默认口径（记录号倒序）回干净 URL，其余带 sort/dir
+Function SortQs(ByVal k, ByVal d)
+    If (k = "id" And d = "desc") Then
+        SortQs = "gjgl.asp"
+    Else
+        SortQs = "gjgl.asp?sort=" & k & "&dir=" & d
+    End If
+End Function
+
+' 结果区排序条：与 search.asp 同款（不做列头排序：≤768px 表格变卡片列表、表头隐藏）；
+' 链接带 data-noload，由 js/listlive.js 接管为局部刷新，href 仍是完整 URL
+Sub SortBar()
+    Response.Write "<div class=""level is-mobile mb-2""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
+    SortItem "id", "记录号"
+    SortItem "play", "播出时间"
+    SortItem "submit", "提交时间"
+    SortItem "reporter", "记者"
+    Response.Write "</div></div></div></div>"
+End Sub
+
+' 单个排序按钮：当前项高亮并带方向箭头，点击即反向（sort 为空即默认＝记录号倒序）
+Sub SortItem(ByVal k, ByVal lbl)
+    Dim cur, nd, cls, arrow
+    cur = (sortKey = k) Or (k = "id" And sortKey = "")
+    nd = sortDir
+    arrow = ""
+    If cur Then
+        If sortDir = "asc" Then
+            nd = "desc"
+            arrow = " ↑"
+        Else
+            nd = "asc"
+            arrow = " ↓"
+        End If
+    End If
+    If cur Then
+        cls = " is-link"
+    Else
+        cls = ""
+    End If
+    Response.Write "<a class=""button is-small" & cls & """ data-noload href=""" & SortQs(k, nd) & """"
+    If cur Then Response.Write " title=""当前排序，点此反向"""
+    Response.Write ">" & lbl & arrow & "</a>"
+End Sub
+
 ' 分页导航（Bulma level + buttons：首页/上一页/页码跳转/下一页/末页）
 Sub ShowNavBar()
     Dim base
     ' data-noload：分页链接由 js/listlive.js 接管为局部刷新（preventDefault 后 fetch），
     ' 导航不会真正发生——没这个标记的话 js/pageload.js 会弹出全屏遮罩且无人关闭
-    base = "gjgl.asp?iPageNum="
+    base = "gjgl.asp?" & SortSuffix() & "iPageNum="
     Response.Write "<nav class=""level""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
     Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then
