@@ -710,7 +710,7 @@ End If
 <script src="js/ziputil.js?v=20260926"></script>
 <script src="js/rundown.js?v=20261007"></script>
 <% ' 结果区局部刷新（日期翻页 / 切日期 / 就地删除）：与搜索页、稿件库共用同一实现 %>
-<script src="js/listlive.js?v=20261025"></script>
+<script src="js/listlive.js?v=20261027"></script>
 </body>
 </html>
 <%End If%>

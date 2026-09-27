@@ -809,7 +809,11 @@ Set rsT = Nothing
             <div class="field mb-0">
               <div class="control">
                 <button class="button is-small is-link" type="submit">应用筛选</button>
-                <button class="button is-small" type="reset">重置条件</button>
+                <% ' 重置条件＝**清空全部条件并立即出结果**（走「空条件提交＝浏览全部稿件」这一既有语义）。
+                   ' 原为 type="reset"：原生重置只把控件恢复成服务端渲染的「当前条件」，不发任何请求
+                   ' → 列表不动，用户会以为重置对列表没作用（实测反馈）。
+                   ' href 即无脚本回退路径；data-noload 防 js/pageload.js 弹全屏遮罩（该链接被局部刷新接管） %>
+                <a class="button is-small" data-noload href="search.asp?ssxs=shi&iPageNum=1">重置条件</a>
               </div>
             </div>
           </div>
@@ -974,7 +978,7 @@ Set rsT = Nothing
   </div>
 </div>
 <% ' 结果区局部刷新（筛选/翻页/即时检索）：与稿件库共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
-<script src="js/listlive.js?v=20261025"></script>
+<script src="js/listlive.js?v=20261027"></script>
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
 <script src="js/search.js?v=20261020"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>

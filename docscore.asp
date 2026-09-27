@@ -565,7 +565,7 @@ Set conn = Nothing
 <script src="js/docscore.js?v=20261021"></script>
 <%End If%>
 <% ' 结果区局部刷新（按月查看 / 上月 / 下月）：与搜索页、稿件库、串联单共用同一实现 %>
-<script src="js/listlive.js?v=20261025"></script>
+<script src="js/listlive.js?v=20261027"></script>
 
 <!--#include file="pagefoot.asp"-->
 </body>

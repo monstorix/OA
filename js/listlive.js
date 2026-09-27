@@ -133,22 +133,33 @@
     navigate(a.href, true);
   });
 
-  /* 即时筛选：关键字输入防抖 350ms；下拉/日期 change 立即生效（都先过页面自身校验） */
-  (() => {
+  /* 即时筛选：关键字输入防抖 350ms；**表单内其余可交互字段** change 立即生效（都先过页面自身校验）。
+     绑定范围按表单实际字段动态推导，不用硬编码名单——原名单漏了记者（jzmc），表现为
+     「选了记者却什么都没发生」，且日后新增字段还会再漏一次。
+     两点必须注意：
+       · 表单可能位于片段内（如计分页）→ 每次片段替换后要重新绑定，故监听 listlive:updated；
+       · 外壳表单不会被替换 → 用 dataset 标记防重复绑定（否则一次 change 提交两次）。 */
+  const bindAuto = () => {
     const f = formEl();
     if (!f) { return; }
-    const kwEl = f.elements['keyword'];
-    if (kwEl) {
-      kwEl.addEventListener('input', () => {
+    const kw = f.elements['keyword'];
+    if (kw && kw.dataset.liveBound !== '1') {
+      kw.dataset.liveBound = '1';
+      kw.addEventListener('input', () => {
         if (timer) { clearTimeout(timer); }
         timer = setTimeout(() => { window.listLiveSubmit(null); }, 350);
       });
     }
-    ['scope', 'docType', 'tagid', 'gjdata', 'docdata', 'docdataks', 'docdatajs'].forEach((n) => {
-      const el = f.elements[n];
-      if (el) { el.addEventListener('change', () => { window.listLiveSubmit(null); }); }
+    Array.prototype.forEach.call(f.elements, (el) => {
+      if (!el.name || el === kw || el.dataset.liveBound === '1') { return; }
+      const ty = (el.type || '').toLowerCase();
+      if (ty === 'hidden' || ty === 'submit' || ty === 'button' || ty === 'reset' || ty === 'file') { return; }
+      el.dataset.liveBound = '1';
+      el.addEventListener('change', () => { window.listLiveSubmit(null); });
     });
-  })();
+  };
+  bindAuto();
+  document.addEventListener('listlive:updated', bindAuto);
 
   /* 「跳转」按钮与页码回车：js/ui.js 的 goPage 原为整页跳转，本页改为局部刷新 */
   if (typeof window.goPage === 'function') {
