@@ -670,7 +670,7 @@ Set conn = Nothing
 window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\/script>');
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
-<script src="js/revdiff.js"></script>
+<script src="js/revdiff.js?v=20261019"></script>
 <script src="js/DocEdit.js?v=20261001"></script>
 </body>
 </html>

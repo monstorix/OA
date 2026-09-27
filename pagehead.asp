@@ -13,7 +13,7 @@
 <script src="js/ui.js?v=20260923-2"></script>
 <% ' lucide-init.js 必须同步执行（勿加 defer）：下方内联脚本在解析期注册
    ' DOMContentLoaded 监听，defer 会导致注册时 __initLucide 尚未定义而失效 %>
-<script src="js/lucide-init.js"></script>
+<script src="js/lucide-init.js?v=20261019"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
   onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
 <script>document.addEventListener('DOMContentLoaded', function () { if (window.__initLucide) window.__initLucide(); });</script>

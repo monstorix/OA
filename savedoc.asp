@@ -727,7 +727,7 @@ End If
   </div>
 </section>
 <!--#include file="pagefoot.asp"-->
-<script src="js/savedoc.js"></script>
+<script src="js/savedoc.js?v=20261019"></script>
 </body>
 </html>
 <%
@@ -798,7 +798,7 @@ Sub RenderConflictPage(ByVal cId, ByVal myTitle, ByVal myContent, ByVal myGjdata
 <textarea id="cvLatest" hidden><%=Server.HTMLEncode(curContent)%></textarea>
 <textarea id="cvMine" hidden><%=Server.HTMLEncode(myContent)%></textarea>
 <script src="vendor/dmp/diff_match_patch.js"></script>
-<script src="js/revdiff.js"></script>
+<script src="js/revdiff.js?v=20261019"></script>
 <script>
 (function () {
   'use strict';

@@ -1233,7 +1233,7 @@ mkRow.Close
   </div>
 </section>
 
-<script src="js/admin_migrate.js"></script>
+<script src="js/admin_migrate.js?v=20261019"></script>
 
 <!--#include file="pagefoot.asp"-->
 </body>
