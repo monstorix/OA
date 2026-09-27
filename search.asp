@@ -978,7 +978,7 @@ Set rsT = Nothing
   </div>
 </div>
 <% ' 结果区局部刷新（筛选/翻页/即时检索）：与稿件库共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
-<script src="js/listlive.js?v=20261027"></script>
+<script src="js/listlive.js?v=20261028"></script>
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
 <script src="js/search.js?v=20261020"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>

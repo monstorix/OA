@@ -42,13 +42,19 @@
   const linkRe = new RegExp('^' + esc + '(\\?|$)');
   let timer = null;
 
-  /* 用 URL 回填表单（值相同不赋值，避免打断正在输入的光标位置） */
+  /* 用 URL 回填表单（值相同不赋值，避免打断正在输入的光标位置）。
+     【IME 关键】跳过**当前获得焦点**的控件：用拼音/五笔等输入法打字时，控件里的值是
+     「尚未上屏的组合串」，而 URL 里是上一次已提交的词；此时回填会把正在输入的词抹掉，
+     表现为「打着字结果区一刷新、输入被打断」（实测反馈）。焦点不在该控件时（如点了
+     翻页链接、切了页码）才回填——与「URL 是唯一真相来源」不冲突：用户回车或点「搜索」
+     时，以他自己控件里的当前输入为准。 */
   const syncForm = (u) => {
     const f = formEl();
     if (!f || !syncNames.length) { return; }
     syncNames.forEach((n) => {
       const el = f.elements[n];
       if (!el) { return; }
+      if (el === document.activeElement) { return; }   // 正在编辑（含输入法组合期）→ 不回填
       const v = u.searchParams.get(n) || '';
       if (el.value !== v) { el.value = v; }
     });
@@ -118,6 +124,16 @@
     if (!f) { return true; }
     if (typeof jcDoc === 'function' && !jcDoc()) { return false; }
     const qs = new URLSearchParams(new FormData(f)).toString();
+    /* 条件与页码都没变 → 不发请求也不刷结果区（防抖补触发、连点两次「搜索」、
+       或「删掉几个字又打回原词」等情况都会走到这里；这是「反复触发查询」的另一半来源）。
+       比较时忽略参数顺序、ajax 标记与空值参数；界面不动，用户看到的仍是当前结果，语义不变。 */
+    const norm = (sp) => Array.from(sp.entries())
+      .filter((kv) => kv[0] !== 'ajax' && kv[1] !== '')   // 空值参数不算条件（表单总会带，
+      .map((kv) => kv[0] + '=' + kv[1])                   // 而 URL 常省略它们——不归一化则判定失效）
+      .sort().join('&');
+    if (norm(new URL(location.href).searchParams) === norm(new URLSearchParams(qs))) {
+      return false;
+    }
     navigate(page + '?' + qs, true);
     return false;
   };
@@ -145,9 +161,28 @@
     const kw = f.elements['keyword'];
     if (kw && kw.dataset.liveBound !== '1') {
       kw.dataset.liveBound = '1';
-      kw.addEventListener('input', () => {
+      /* 关键字防抖。CJK 输入法必须单独处理：组合期间（拼音串→候选词）浏览器会持续抛
+         input，若照旧防抖，半成品串（如 "ma"）会被发去查询，且查询回来时正好打断输入。故：
+           · compositionstart → 标记组合中，并取消已排队的查询；
+           · 组合期间的 input → 直接忽略（ev.isComposing 作兜底：个别环境不抛组合事件）；
+           · compositionend → 词已上屏，用稍长的防抖（600ms）排一次查询——「逐词输入」时
+             不至于每上屏一个词就查一次（这正是「反复触发查询」的主要来源）。 */
+      let composing = false;
+      const schedule = (ms) => {
         if (timer) { clearTimeout(timer); }
-        timer = setTimeout(() => { window.listLiveSubmit(null); }, 350);
+        timer = setTimeout(() => { window.listLiveSubmit(null); }, ms);
+      };
+      kw.addEventListener('compositionstart', () => {
+        composing = true;
+        if (timer) { clearTimeout(timer); timer = null; }
+      });
+      kw.addEventListener('compositionend', () => {
+        composing = false;
+        schedule(600);
+      });
+      kw.addEventListener('input', (ev) => {
+        if (composing || (ev && ev.isComposing)) { return; }
+        schedule(350);
       });
     }
     Array.prototype.forEach.call(f.elements, (el) => {

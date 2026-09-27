@@ -562,7 +562,7 @@ End Select
 <script src="js/gjgl.js?v=20260923-2"></script>
 <%End If%>
 <% ' 结果区局部刷新（翻页）：与搜索页共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
-<script src="js/listlive.js?v=20261027"></script>
+<script src="js/listlive.js?v=20261028"></script>
 <script src="js/batchdl.js?v=20261013"></script>
 </body>
 </html>
