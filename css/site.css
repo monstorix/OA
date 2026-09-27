@@ -732,3 +732,40 @@ html[data-theme="light"] {
 .ds-table { table-layout: fixed; }
 .ds-table th, .ds-table td { vertical-align: middle; }
 .ds-table td.td-tags { vertical-align: top; }
+
+/* 30. 搜索页「高级筛选」行（.sr-filters）：一行「组内紧凑、组间留白」的弹性行，装不下自动折行。
+      为什么不用 Bulma 栅格：实测 bulma 1.0.4 中——.columns 仅在 ≥769px 由
+      `.columns:not(.is-desktop){display:flex}` 变成 flex，视口更窄时退化为 block，
+      各列立刻变成「全宽纵向堆叠」；而 1.0 又删除了 0.x 的 .is-variable（本仓库已核对：
+      css/bulma.min.css 中 is-variable 出现 0 次）。故本区域不再依赖 .columns：
+      字段宽度**由内容决定**（flex:0 0 auto），因此既不会被压窄，标注也不会溢出到相邻字段
+      （字段宽度 = 标注与控件的较大者），折行位置随宽度自然变化，不存在断点玄学。
+      容器 align-items:flex-end：各字段底部对齐 → 同行控件同一基线（标注折行也不影响）。 */
+.sr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .85rem 1.25rem;
+}
+.sr-filters .sr-field {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  flex: 0 0 auto;
+}
+.sr-filters .sr-field > .label { margin-bottom: 0; }
+.sr-filters .sr-dates { display: flex; align-items: center; gap: .5rem; }
+.sr-filters .sr-dates .input { width: 9.5rem; }
+.sr-filters .sr-actions { flex-direction: row; align-items: flex-end; gap: .5rem; }
+
+/* 31. 自有类 vs Bulma 的分工约定（第四十一轮审计）
+      ——「能由 Bulma 表达的一律用 Bulma 类；自有类仅在下列两种情况保留」：
+      (1) Bulma 1.0 没有该能力：如 .tag-badge（标签徽章描边）、.is-card-list（窄屏表格转卡片）、
+          .td-nowrap（1.0 无 nowrap 助手）、.score-*（吸底保存条）、.rd-*（串联单排版）、
+          .pgnum-w（分页跳转输入框）、.page-head（标题+动作行，.level 在窄屏不会折行）；
+      (2) Bulma 有但按其默认实现会更差：如 .ufield*（刻意不用 field is-horizontal 的内部
+          比例/断点）、.tag.has-icon（刻意不套 .icon 容器以免撑高 2em 徽章，见 §11）、
+          .ui-modal-sm（.modal-card 的紧凑变体，Bulma 无小号弹窗）、.sr-filters（.columns
+          仅在 ≥769px 为 flex，窄视口会整列堆叠，见 §30）。
+      新增自有类前先确认 Bulma 1.0 确实无能或更差；若属「Bulma 有且等价」则改用 Bulma 类。
+      （第四十轮已修掉：.is-variable、tag 的 is-small、.control.select 合并包装） */

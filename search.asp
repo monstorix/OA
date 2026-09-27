@@ -691,14 +691,20 @@ End If
              ' 关键字范围已移回关键字右侧（同一维度的两半不再分处两地）。
              ' 各选项均与实际数据联动：平台名取 site_settings（与列表徽章同一来源）、
              ' 标签按类型/专栏分组（与稿件库「挂接标签」下拉同口径）、记者取实际有稿件的账号 %>
-          <div class="columns is-multiline mt-2">
+          <% ' 排列方式：.sr-filters = 一行「组内紧凑、组间留白」的弹性行（见 css/site.css §30），
+             ' 每个字段（.sr-field）宽度由内容决定、装不下自动折行；**刻意不用 Bulma 栅格**——
+             ' 本仓库的 bulma 1.0.4 中 .columns 仅在 ≥769px 才是 flex（.columns:not(.is-desktop)），
+             ' 更窄的视口会退化成 block、各列全宽纵向堆叠，且 1.0 已删除 .is-variable。
+             ' 关键字范围已移回关键字行，此处只剩 记者 / 平台 / 标签 / 播出时间 / 提交区间 + 动作 %>
+          <div class="sr-filters mt-2">
           <% ' 记者：原为自由文本输入（无法确认有效账号、无提示）→ 下拉，只列实际有稿件的账号 %>
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">记者</label>
-              <div class="control select is-small" style="width:100%;">
-                <select name="jzmc" style="width:100%;" title="按记者筛选（仅列出实际有稿件的账号）">
-                  <option value=""<%If (qsJzmc & "") = "" Then%> selected<%End If%>>全部记者</option>
+          <div class="sr-field">
+            <div class="field mb-0">
+              <label class="label is-small" for="srJzmc">记者</label>
+              <div class="control">
+                <span class="select is-small is-fullwidth">
+                  <select id="srJzmc" name="jzmc" title="按记者筛选（仅列出实际有稿件的账号）">
+                    <option value=""<%If (qsJzmc & "") = "" Then%> selected<%End If%>>全部记者</option>
 <%
 Set rsT = Nothing
 tplQ = "SELECT u.username, COUNT(*) AS c FROM doc d INNER JOIN oauser u ON u.id = d.Reporter GROUP BY u.username ORDER BY u.username LIMIT 300"
@@ -713,30 +719,34 @@ Loop
 rsT.Close
 Set rsT = Nothing
 %>
-                </select>
+                  </select>
+                </span>
               </div>
             </div>
           </div>
           <% ' 平台：原名「稿件类型」——列表列名与徽章都叫「平台」，取值就是 doc.type；
              ' 选项文字改用实际平台名（管理端改名后筛选与列表同步） %>
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">平台</label>
-              <div class="control select is-small" style="width:100%;">
-                <select name="docType" style="width:100%;" title="按平台筛选（与列表「平台」列同源）">
-                  <option value=""<%If (qsType & "") = "" Then%> selected<%End If%>>全部平台</option>
-                  <option value="0"<%If (qsType & "") = "0" Then%> selected<%End If%>><%=Server.HTMLEncode(pltArr(0) & "")%></option>
-                  <option value="1"<%If (qsType & "") = "1" Then%> selected<%End If%>><%=Server.HTMLEncode(pltArr(2) & "")%></option>
-                </select>
+          <div class="sr-field">
+            <div class="field mb-0">
+              <label class="label is-small" for="srPlat">平台</label>
+              <div class="control">
+                <span class="select is-small is-fullwidth">
+                  <select id="srPlat" name="docType" title="按平台筛选（与列表「平台」列同源）">
+                    <option value=""<%If (qsType & "") = "" Then%> selected<%End If%>>全部平台</option>
+                    <option value="0"<%If (qsType & "") = "0" Then%> selected<%End If%>><%=Server.HTMLEncode(pltArr(0) & "")%></option>
+                    <option value="1"<%If (qsType & "") = "1" Then%> selected<%End If%>><%=Server.HTMLEncode(pltArr(2) & "")%></option>
+                  </select>
+                </span>
               </div>
             </div>
           </div>
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">标签</label>
-              <div class="control select is-small" style="width:100%;">
-                <select name="tagid" style="width:100%;" title="按标签筛选：类型标签每稿 1 个，专栏标签可多个">
-                  <option value=""<%If (qsTag & "") = "" Then%> selected<%End If%>>全部标签</option>
+          <div class="sr-field">
+            <div class="field mb-0">
+              <label class="label is-small" for="srTag">标签</label>
+              <div class="control">
+                <span class="select is-small is-fullwidth">
+                  <select id="srTag" name="tagid" title="按标签筛选：类型标签每稿 1 个，专栏标签可多个">
+                    <option value=""<%If (qsTag & "") = "" Then%> selected<%End If%>>全部标签</option>
 <%
 ' 标签分组呈现（kind：2=类型标签每稿 1 个、3=专栏标签可多个，其余归「其它」兜底）——
 ' 与稿件库「挂接标签」下拉同口径；提交/回显仍是标签 id，筛选语义不变
@@ -767,32 +777,42 @@ If tgKnCur <> -1 Then Response.Write "</optgroup>"
 rsT.Close
 Set rsT = Nothing
 %>
-                </select>
+                  </select>
+                </span>
               </div>
             </div>
           </div>
-          <div class="column is-3">
-            <div class="field">
-              <label class="label is-small">播出时间</label>
-              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(qsGj & "")%>" title="按播出日期筛选（与列表「播出时间」列同源）"></div>
+          <div class="sr-field">
+            <div class="field mb-0">
+              <label class="label is-small" for="srGj">播出时间</label>
+              <div class="control">
+                <input class="input is-small" id="srGj" type="date" name="gjdata" value="<%=Server.HTMLEncode(qsGj & "")%>" title="按播出日期筛选（与列表「播出时间」列同源）">
+              </div>
             </div>
           </div>
           <% ' 提交时间：原「提交时间（单日）」+「提交时间段（区间）」两个控件语义重叠（单日 ⊂ 区间），
              ' 合并为一个区间并允许只填一端——少一个控件、少一条配对校验（起止颠倒由脚本/服务端自动对调） %>
-          <div class="column is-6">
-            <div class="field">
-              <label class="label is-small">提交时间（可只填一端）</label>
-              <div class="control is-flex is-align-items-center">
+          <div class="sr-field">
+            <div class="field mb-0">
+              <label class="label is-small" for="docdataks">提交时间（可只填一端）</label>
+              <div class="control sr-dates">
                 <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(qsKs & "")%>" title="起始日（含）">
-                <span class="mx-2">--</span>
+                <span class="has-text-grey">–</span>
                 <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(qsJs & "")%>" title="截止日（含）">
               </div>
             </div>
           </div>
+          <% ' 动作按钮：与左侧控件同尺寸（is-small，配合容器的 align-items:flex-end → 同一底线），
+             ' 不再像原先那样单独一行、只靠 12px 上边距（长标注换行时显得「贴住」上面）；
+             ' 两按钮间距由 .sr-actions 的 gap 提供，故不再需要 ml-2（否则双重间距） %>
+          <div class="sr-field sr-actions">
+            <div class="field mb-0">
+              <div class="control">
+                <button class="button is-small is-link" type="submit">应用筛选</button>
+                <button class="button is-small" type="reset">重置条件</button>
+              </div>
+            </div>
           </div>
-          <div class="field is-grouped">
-            <div class="control"><button class="button is-link" type="submit">应用筛选</button></div>
-            <div class="control"><button class="button" type="reset">重置条件</button></div>
           </div>
         </details>
       </div>
@@ -954,7 +974,7 @@ Set rsT = Nothing
   </div>
 </div>
 <% ' 结果区局部刷新（筛选/翻页/即时检索）：与稿件库共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
-<script src="js/listlive.js?v=20261020"></script>
+<script src="js/listlive.js?v=20261025"></script>
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
 <script src="js/search.js?v=20261020"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
