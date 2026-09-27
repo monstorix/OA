@@ -12,10 +12,9 @@
 ' 【引擎规避 2.3.22】全文件禁用单行 If...Then...Else 双分支写法。
 Dim g3, g3Ready
 g3Ready = False
-On Error Resume Next
-Err.Clear
-Set g3 = Server.CreateObject("G3DB")
-If Err.Number = 0 Then
+' Crt：G3DB 创建在并发下同样可能间歇失败；三次重试后仍失败才走 ADODB 回退分支
+Set g3 = Crt("G3DB")
+If Not g3 Is Nothing Then
     Dim g3Dsn
     g3Dsn = CFG_USER & ":" & CFG_PASS & "@tcp(" & CFG_SERVER & ":" & CFG_PORT & ")/" & CFG_DB
     If g3.Open("mysql", g3Dsn) Then
@@ -32,7 +31,5 @@ If Err.Number = 0 Then
         g3.SetMaxIdleConns 1
         g3.SetConnMaxLifetime 60
     End If
-    Err.Clear
 End If
-On Error GoTo 0
 %>

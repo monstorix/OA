@@ -28,7 +28,7 @@ End If
 ' 日期段模式服务端解析单据列表（按日期、ID 排序），上限 50 份
 Dim idList, parts, j, seg, idDic, idArr, rangeMode, rfFrom, rfTo, rfCol, rfTpl
 Dim rangeSql, rsL0
-Set idDic = Server.CreateObject("Scripting.Dictionary")
+Set idDic = Crt("Scripting.Dictionary")
 rangeMode = False
 rfFrom = Trim(Request.QueryString("from") & "")
 rfTo = Trim(Request.QueryString("to") & "")

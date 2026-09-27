@@ -28,7 +28,7 @@ If Session("jb") <> "bj" And Session("jb") <> "admin" Then
 End If
 
 Dim idList, parts, j, seg, idDic, idArr
-Set idDic = Server.CreateObject("Scripting.Dictionary")
+Set idDic = Crt("Scripting.Dictionary")
 idList = Trim(Request.QueryString("ids") & "")
 parts = Split(idList, ",")
 For j = 0 To UBound(parts)

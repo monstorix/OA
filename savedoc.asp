@@ -59,7 +59,7 @@ Function DocIdLng(ByVal s)
     t = Trim(s & "")
     DocIdLng = 0
     If t = "" Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "^[0-9]{1,9}$"
     If re.Test(t) Then
         DocIdLng = CLng(t)
@@ -112,7 +112,7 @@ Function TagIdsFiltered(ByVal rawCsv)
         End If
     Next
     If idSql = "" Then Exit Function
-    Set idMap = Server.CreateObject("Scripting.Dictionary")
+    Set idMap = Crt("Scripting.Dictionary")
     On Error Resume Next
     Set rsK = Nothing
     If g3Ready Then Set rsK = g3.Query("SELECT id, kind+0 AS kN FROM tags WHERE id IN (" & idSql & ")")
@@ -406,7 +406,7 @@ If errDesc = "" Then
             ' —— 记者绑定同步：记者/编辑均可调整合作记者，分值仅编辑/管理员可写 ——
             ' repListCur 为空时跳过（未提供绑定信息的提交不清空既有绑定）
             If scoreOkW Then
-                Set keepDict = Server.CreateObject("Scripting.Dictionary")
+                Set keepDict = Crt("Scripting.Dictionary")
                 curList = Trim(Request.Form("repListCur") & "")
                 If curList <> "" Then
                     newIds = Split(curList, ",")
@@ -579,7 +579,7 @@ If errDesc = "" Then
             End If
 
             If scoreOkW Then
-                Set keepDict = Server.CreateObject("Scripting.Dictionary")
+                Set keepDict = Crt("Scripting.Dictionary")
                 curList = Trim(Request.Form("repListCur") & "")
                 If curList <> "" Then
                     newIds = Split(curList, ",")

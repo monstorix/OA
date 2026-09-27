@@ -40,7 +40,7 @@ End If
 ' 已加入标记：rd=串联单 id 时预取本单已含稿件 id 一次（避免逐行 EXISTS），
 ' 供编排页把「已在单中」的稿件标记出来并禁用加入——从源头防重复
 rdId = RnValLng(Request.QueryString("rd"))
-Set addMap = Server.CreateObject("Scripting.Dictionary")
+Set addMap = Crt("Scripting.Dictionary")
 If rdId > 0 Then
     Set rsA = RnQ("SELECT doc_id FROM rundown_item WHERE rundown_id=" & rdId & " AND doc_id > 0")
     Do While Not rsA.EOF

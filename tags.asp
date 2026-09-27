@@ -197,7 +197,7 @@ End Function
 ' [\t\n\v\f\r \x{3000}]+ 全局替换与原纯字符遍历等价（探针实测 7 种空白）
 Function StripSpace(ByVal s)
     Dim re
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "[\t\n\v\f\r \x{3000}]+"
     re.Global = True
     StripSpace = re.Replace(s & "", "")

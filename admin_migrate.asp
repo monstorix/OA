@@ -522,7 +522,7 @@ If act = "assign" Then
     ' 【原生库迁移 G3JSON】Stringify 优先（完整转义换行/控制字符——原 Replace
     ' 仅处理反斜杠与引号，错误描述含换行即产出非法 JSON），不可用回退手拼
     Dim jD, jOut
-    Set jD = Server.CreateObject("Scripting.Dictionary")
+    Set jD = Crt("Scripting.Dictionary")
     If aMsg <> "" Then
         jD.Add "ok", False
         jD.Add "msg", aMsg
@@ -766,7 +766,7 @@ If act = "oldmig" Then
             End If
         Next
     End If
-    Set jD = Server.CreateObject("Scripting.Dictionary")
+    Set jD = Crt("Scripting.Dictionary")
     jD.Add "ok", True
     jD.Add "migrated", CLng(oldMigCnt)
     jD.Add "remaining", CLng(oldRemain)

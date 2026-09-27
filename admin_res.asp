@@ -69,7 +69,7 @@ Function ReadUtf8File(ByVal path)
             Exit Function
         End If
     End If
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 1
     st.Open
     st.LoadFromFile path
@@ -86,7 +86,7 @@ End Function
 ' 备份为 原名.bak.asp（同 admin_site.asp 口径）
 Sub BackupFile(ByVal path)
     Dim f2
-    Set f2 = Server.CreateObject("Scripting.FileSystemObject")
+    Set f2 = Crt("Scripting.FileSystemObject")
     f2.CopyFile path, path & ".bak.asp", True
     Set f2 = Nothing
 End Sub
@@ -103,14 +103,14 @@ Function SaveBytes(ByVal path, ByVal bin)
     SaveBytes = False
     If LenB(bin) = 0 Then Exit Function
     tmp = path & ".tmp"
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 1
     st.Open
     st.Write bin
     st.SaveToFile tmp, 2      ' adSaveCreateOverWrite（只针对临时文件）
     st.Close
     Set st = Nothing
-    Set chk = Server.CreateObject("ADODB.Stream")
+    Set chk = Crt("ADODB.Stream")
     chk.Type = 1
     chk.Open
     chk.LoadFromFile tmp
@@ -121,7 +121,7 @@ Function SaveBytes(ByVal path, ByVal bin)
     End If
     chk.Close
     Set chk = Nothing
-    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    Set fso = Crt("Scripting.FileSystemObject")
     fso.CopyFile tmp, path, True
     fso.DeleteFile tmp, True
     Set fso = Nothing
@@ -136,7 +136,7 @@ Function IsVerOk(ByVal v)
     IsVerOk = False
     t = v & ""
     If Len(t) < 3 Or Len(t) > 30 Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "^[0-9][0-9A-Za-z.\-]*$"
     If Not re.Test(t) Then Exit Function
     If InStr(t, ".") = 0 Then Exit Function
@@ -273,7 +273,7 @@ End If
 Function Utf8BytesFromText(ByVal text)
     Dim st, head, bin
     Utf8BytesFromText = Empty
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 2
     st.Charset = "utf-8"
     st.Open
@@ -310,7 +310,7 @@ Function SaveUtf8File(ByVal path, ByVal text)
         Exit Function
     End If
     tmp = path & ".tmp.asp"
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 2
     st.Charset = "utf-8"
     st.Open
@@ -327,7 +327,7 @@ Function SaveUtf8File(ByVal path, ByVal text)
     st.Close
     Set st = Nothing
     If LenB(bin) = 0 Then Exit Function
-    Set b2 = Server.CreateObject("ADODB.Stream")
+    Set b2 = Crt("ADODB.Stream")
     b2.Type = 1
     b2.Open
     b2.Write bin
@@ -336,7 +336,7 @@ Function SaveUtf8File(ByVal path, ByVal text)
     Set b2 = Nothing
     back = ReadUtf8File(tmp)
     If back <> text Then Exit Function
-    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    Set fso = Crt("Scripting.FileSystemObject")
     fso.CopyFile tmp, path, True
     fso.DeleteFile tmp, True
     Set fso = Nothing
@@ -348,7 +348,7 @@ Function FileLenIgnoreErr(ByVal path)
     On Error Resume Next
     FileLenIgnoreErr = 0
     Dim f2
-    Set f2 = Server.CreateObject("Scripting.FileSystemObject")
+    Set f2 = Crt("Scripting.FileSystemObject")
     If f2.FileExists(path) Then FileLenIgnoreErr = f2.GetFile(path).Size
     Set f2 = Nothing
     On Error GoTo 0
@@ -439,7 +439,7 @@ Function ReadImportFile(ByVal path, ByRef txtOut)
     ReadImportFile = Empty
     txtOut = ""
     On Error Resume Next
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 1
     st.Open
     st.LoadFromFile path
@@ -459,7 +459,7 @@ End Function
 ' ================= 资源清单 =================
 ' （relPath 数组元素为本页内部常量，无注入面）
 listHtml = ""
-Set fso = Server.CreateObject("Scripting.FileSystemObject")
+Set fso = Crt("Scripting.FileSystemObject")
 For Each relPath In Array("css/bulma.min.css", "css/site.css", "vendor/wangeditor/index.js", "vendor/wangeditor/style.css")
     fSize = -1
     fTime = ""
@@ -484,7 +484,7 @@ Set fso = Nothing
 ' 不存在则自动创建；统计三个目标文件的就绪状态（供 UI 与按钮禁用态使用）
 Dim impDir, impCssSize, impJsSize, impStyleSize
 impDir = Server.MapPath("res_import")
-Set fso = Server.CreateObject("Scripting.FileSystemObject")
+Set fso = Crt("Scripting.FileSystemObject")
 On Error Resume Next
 If Not fso.FolderExists(impDir) Then fso.CreateFolder impDir
 On Error GoTo 0

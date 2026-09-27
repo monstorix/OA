@@ -157,7 +157,7 @@ If tagKind <> 2 Then tagKind = 3
 ' —— ID 清单解析：CSV → 去重数字集合（Dictionary 保序），与 docexport 同口径 ——
 Dim parts, j, seg
 Dim idDic, idArr, idCsv
-Set idDic = Server.CreateObject("Scripting.Dictionary")
+Set idDic = Crt("Scripting.Dictionary")
 parts = Split(Trim(Request.QueryString("ids") & ""), ",")
 For j = 0 To UBound(parts)
     seg = Trim(parts(j))

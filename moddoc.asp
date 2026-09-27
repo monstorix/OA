@@ -31,7 +31,7 @@ Function DocIdLng(ByVal s)
     t = Trim(s & "")
     DocIdLng = 0
     If t = "" Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "^[0-9]{1,9}$"
     If re.Test(t) Then
         DocIdLng = CLng(t)

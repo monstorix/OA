@@ -121,7 +121,7 @@ If g3Ready Then
 End If
 ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
 If Not g3Ready Or IsEmpty(rs) Then
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     EnsureConn
     rs.Open "SELECT id, username, urole FROM oauser WHERE id=" & editId, conn, 1, 1
 End If

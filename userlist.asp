@@ -83,7 +83,7 @@ strSql = "SELECT id, username, urole FROM oauser" & strWhere & " ORDER BY id ASC
 If g3Ready Then Set rs = g3.Query(strSql)
 ' Not g3Ready 前置：g3Ready=False 时 rs 为 Nothing 而 IsEmpty(Nothing)=False（探针实证）
 If Not g3Ready Or IsEmpty(rs) Then
-    Set rs = Server.CreateObject("ADODB.Recordset")
+    Set rs = Crt("ADODB.Recordset")
     EnsureConn
     rs.Open strSql, conn, 1, 1
 End If

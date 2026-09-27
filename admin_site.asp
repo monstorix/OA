@@ -40,7 +40,7 @@ msgCls = "is-success"
 
 Function ReadUtf8File(ByVal path)
     Dim st, t
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 1
     st.Open
     st.LoadFromFile path
@@ -75,7 +75,7 @@ Function SaveUtf8File(ByVal path, ByVal text)
         Exit Function
     End If
     tmp = path & ".tmp.asp"
-    Set st = Server.CreateObject("ADODB.Stream")
+    Set st = Crt("ADODB.Stream")
     st.Type = 2
     st.Charset = "utf-8"
     st.Open
@@ -92,7 +92,7 @@ Function SaveUtf8File(ByVal path, ByVal text)
     st.Close
     Set st = Nothing
     If LenB(bin) = 0 Then Exit Function
-    Set b2 = Server.CreateObject("ADODB.Stream")
+    Set b2 = Crt("ADODB.Stream")
     b2.Type = 1
     b2.Open
     b2.Write bin
@@ -101,7 +101,7 @@ Function SaveUtf8File(ByVal path, ByVal text)
     Set b2 = Nothing
     back = ReadUtf8File(tmp)  ' 读回验证：内容与原文一致才允许替换
     If back <> text Then Exit Function
-    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    Set fso = Crt("Scripting.FileSystemObject")
     fso.CopyFile tmp, path, True
     fso.DeleteFile tmp, True
     Set fso = Nothing
@@ -111,7 +111,7 @@ End Function
 ' 备份为 原名.bak.asp（.asp 后缀：被请求时只会当作脚本执行，不泄露源码）
 Sub BackupFile(ByVal path)
     Dim fso
-    Set fso = Server.CreateObject("Scripting.FileSystemObject")
+    Set fso = Crt("Scripting.FileSystemObject")
     fso.CopyFile path, path & ".bak.asp", True
     Set fso = Nothing
 End Sub

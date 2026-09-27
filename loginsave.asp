@@ -57,7 +57,7 @@ If user <> "" And m <> 9 Then
     End If
     If IsEmpty(rs) Then
         strSql = "SELECT * FROM oauser WHERE username='" & user & "'"
-        Set rs = Server.CreateObject("ADODB.Recordset")
+        Set rs = Crt("ADODB.Recordset")
         EnsureConn
         rs.Open strSql, conn, 1, 3
     End If

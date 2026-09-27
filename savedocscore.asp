@@ -42,7 +42,7 @@ If scoreOk Then
     ' —— 1. 解析配对与得分：posted(docId) → Dictionary(uid → 得分文本) ——
     Dim pairs, pArr, pairParts, docId, uidX, v, k1
     Dim postedDocs, tmpDict
-    Set postedDocs = Server.CreateObject("Scripting.Dictionary")
+    Set postedDocs = Crt("Scripting.Dictionary")
     pairs = Trim(Request.Form("pairs") & "")
     If pairs <> "" Then
         pArr = Split(pairs, ",")
@@ -54,7 +54,7 @@ If scoreOk Then
                     uidX = CLng(pairParts(1))
                     If docId > 0 And uidX > 0 Then
                         If Not postedDocs.Exists(docId) Then
-                            Set tmpDict = Server.CreateObject("Scripting.Dictionary")
+                            Set tmpDict = Crt("Scripting.Dictionary")
                             Set postedDocs(docId) = tmpDict
                         End If
                         v = Trim(Request.Form("s_" & docId & "_" & uidX) & "")
@@ -81,8 +81,8 @@ If scoreOk Then
     skipped = 0
     savedOk = 0
     If idList <> "" Then
-        Set bindCnt = Server.CreateObject("Scripting.Dictionary")
-        Set bindUid = Server.CreateObject("Scripting.Dictionary")
+        Set bindCnt = Crt("Scripting.Dictionary")
+        Set bindUid = Crt("Scripting.Dictionary")
         Dim rsBind, bId, bUid
         ' 绑定预取走 G3DB（g3conn.asp），失败回退 ADODB（两路输出一致）
         Set rsBind = Nothing
@@ -95,7 +95,7 @@ If scoreOk Then
             bUid = CLng(rsBind("user_id"))
             If Not bindCnt.Exists(bId) Then
                 bindCnt(bId) = 0
-                Set bindUid(bId) = Server.CreateObject("Scripting.Dictionary")
+                Set bindUid(bId) = Crt("Scripting.Dictionary")
             End If
             bindCnt(bId) = bindCnt(bId) + 1
             bindUid(bId)(bUid) = True

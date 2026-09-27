@@ -44,7 +44,7 @@ Function DocIdLng(ByVal s)
     t = Trim(s & "")
     DocIdLng = 0
     If t = "" Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "^[0-9]{1,9}$"
     If re.Test(t) Then
         DocIdLng = CLng(t)
@@ -74,7 +74,7 @@ Dim backUrl, backRaw, bRe
 backUrl = "gjgl.asp"
 backRaw = Trim(Request.QueryString("back") & "")
 If backRaw <> "" And Len(backRaw) <= 300 Then
-    Set bRe = Server.CreateObject("VBScript.RegExp")
+    Set bRe = Crt("VBScript.RegExp")
     bRe.Pattern = "^(search|gjgl)\.asp(\?[A-Za-z0-9%&=_\.\+-]*)?$"
     If bRe.Test(backRaw) Then backUrl = backRaw
     Set bRe = Nothing

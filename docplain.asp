@@ -75,7 +75,7 @@ Function DateNorm(ByVal s, ByVal mode)
     Dim reD, aD, dD, yD, mD, ddD
     DateNorm = ""
     s = Trim(s & "")
-    Set reD = Server.CreateObject("VBScript.RegExp")
+    Set reD = Crt("VBScript.RegExp")
     If mode = "month" Then
         reD.Pattern = "^\d{4}-\d{1,2}$"
     Else
@@ -473,7 +473,7 @@ End Function
 ' 探针 6 例 EQUAL 实证）
 Function SanitizeRevDiff(ByVal s)
     Dim re
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "[^\t\x{1E}\x{1F}\x{20}-\x{FFFF}]"
     re.Global = True
     SanitizeRevDiff = re.Replace(s & "", "")

@@ -435,7 +435,7 @@ End If
 If Not IsArray(tplArrE) Then
     tplArrE = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "", "", "", 0, 0, "")
 End If
-Set colOn = Server.CreateObject("Scripting.Dictionary")
+Set colOn = Crt("Scripting.Dictionary")
 tplCsvParts = Split(tplArrE(3) & "", ",")
 For tpI = 0 To UBound(tplCsvParts)
     If RnColLabel(Trim(tplCsvParts(tpI))) <> "" Then colOn(Trim(tplCsvParts(tpI))) = True

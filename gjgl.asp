@@ -110,23 +110,23 @@ strSql = strSql & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " & iRowsPerP
 If g3Ready Then
     Set rs = g3.Query(strSql)
 Else
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
 End If
 If IsEmpty(rs) Then
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
 End If
 
 ' 标签一次性预取（消除逐行 N+1 查询）：先收集当页 doc_id（自增主键，无注入面），
 ' 再以一条 IN 查询取回全部关联标签，聚合为 Dictionary（doc_id → 已转义徽章 HTML），
 ' 行渲染时直接查内存。原实现每行发一次查询，一页 20 行即 20 次数据库往返。
-Set rowMap = Server.CreateObject("Scripting.Dictionary")
+Set rowMap = Crt("Scripting.Dictionary")
 rowOrder = Array()
-Set tagMap = Server.CreateObject("Scripting.Dictionary")
+Set tagMap = Crt("Scripting.Dictionary")
 ' 合作记者预取容器：doc_id → 名单（、连接，已转义）与人数（绑定表除主记者外）
-Set extraMap = Server.CreateObject("Scripting.Dictionary")
-Set extraCnt = Server.CreateObject("Scripting.Dictionary")
+Set extraMap = Crt("Scripting.Dictionary")
+Set extraCnt = Crt("Scripting.Dictionary")
 If Not rs.EOF Then
     pageIds = ""
     firstId = True

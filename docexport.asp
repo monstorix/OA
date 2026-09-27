@@ -54,7 +54,7 @@ End If
 ' —— ID 清单解析：CSV → 去重数字集合（Dictionary 保序），纯数字扫描不用
 ' IsNumeric（规避 1e3 / &HFF / 1,234 等歧义），超 9 位拒绝（溢出防护）——
 Dim idList, parts, j, seg, idDic, idArr, strSql
-Set idDic = Server.CreateObject("Scripting.Dictionary")
+Set idDic = Crt("Scripting.Dictionary")
 idList = Trim(Request.QueryString("ids") & "")
 parts = Split(idList, ",")
 For j = 0 To UBound(parts)

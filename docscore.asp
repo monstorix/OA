@@ -191,11 +191,11 @@ strSql = "SELECT d.id, d.DocTitle, d.status+0 AS statusNum, d.Docdata" & _
 If g3Ready Then
     Set rs = g3.Query(strSql)
 Else
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
 End If
 If IsEmpty(rs) Then
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
 End If
 
@@ -209,7 +209,7 @@ End If
 Dim pageIds, firstId, rsDR, repMap, curId, repCnt, repNames, repUids, curUids
 Dim pairList, k1
 Dim rowMap, rowOrder, rid, rowArr
-Set rowMap = Server.CreateObject("Scripting.Dictionary")
+Set rowMap = Crt("Scripting.Dictionary")
 rowOrder = Array()
 pageIds = ""
 firstId = True
@@ -228,7 +228,7 @@ Set rs = Nothing
 ' 类型标签（kind=2）与专栏标签同列展示：专栏稿件无需打分，该列仅作参考。
 ' kind 列未就绪时按「全部当专栏」降级（与全站口径一致）
 Dim tagMap, rsTg, kindSql2, curTagDoc, curTagHtml
-Set tagMap = Server.CreateObject("Scripting.Dictionary")
+Set tagMap = Crt("Scripting.Dictionary")
 If pageIds <> "" Then
     If tagKindOn Then
         kindSql2 = "t.kind+0 AS kN"
@@ -256,10 +256,10 @@ If pageIds <> "" Then
     End If
 End If
 
-Set repMap = Server.CreateObject("Scripting.Dictionary")
-Set repCnt = Server.CreateObject("Scripting.Dictionary")
-Set repNames = Server.CreateObject("Scripting.Dictionary")
-Set repUids = Server.CreateObject("Scripting.Dictionary")
+Set repMap = Crt("Scripting.Dictionary")
+Set repCnt = Crt("Scripting.Dictionary")
+Set repNames = Crt("Scripting.Dictionary")
+Set repUids = Crt("Scripting.Dictionary")
 pairList = ""
 If pageIds <> "" And scoreOk Then
     ' 预取走 G3DB（g3conn.asp），失败回退 ADODB（两路输出一致）
@@ -278,7 +278,7 @@ If pageIds <> "" And scoreOk Then
         Else
             repCnt(curId) = 1
             repNames(curId) = Server.HTMLEncode(rsDR("rname") & "")
-            Set repUids(curId) = Server.CreateObject("Scripting.Dictionary")
+            Set repUids(curId) = Crt("Scripting.Dictionary")
             repMap(curId) = ""
         End If
         Set curUids = repUids(curId)

@@ -28,7 +28,7 @@ End If
 
 Dim ids, parts, j, seg, idDic, idArr, dl, tplReq, tplArr, rsL
 Dim siteName, paperV, fCnt, forms(), outName, stamp, nowD, htmlDoc, toolbar
-Set idDic = Server.CreateObject("Scripting.Dictionary")
+Set idDic = Crt("Scripting.Dictionary")
 ids = Trim(Request.QueryString("ids") & "")
 parts = Split(ids, ",")
 For j = 0 To UBound(parts)

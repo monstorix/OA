@@ -67,7 +67,7 @@ Function DocIdLng(ByVal s)
     t = Trim(s & "")
     DocIdLng = 0
     If t = "" Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Pattern = "^[0-9]{1,9}$"
     If re.Test(t) Then
         DocIdLng = CLng(t)
@@ -121,7 +121,7 @@ docModder = ""
 docModderName = ""
 docModtime = ""
 ' 标签：docTagMap 记录当前稿件已挂标签ID；hasTags 标记全站是否有可选标签
-Set docTagMap = Server.CreateObject("Scripting.Dictionary")
+Set docTagMap = Crt("Scripting.Dictionary")
 hasTags = False
 
 If id <> 0 Then
@@ -269,7 +269,7 @@ Else
 End If
 
 ' 绑定记者与各自得分（doc_reporters，一稿可多记，分别打分；score 十分制 0~10 可一位小数）
-Set repList = Server.CreateObject("Scripting.Dictionary")   ' user_id -> Array(用户名, 得分文本)
+Set repList = Crt("Scripting.Dictionary")   ' user_id -> Array(用户名, 得分文本)
 If ScoreReady() Then
     If id <> 0 Then
         Set rsScore = Q("SELECT dr.user_id, u.username AS rname, dr.score" & _

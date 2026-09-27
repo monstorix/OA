@@ -826,7 +826,7 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
                     docTitleShow = RnPrefixByPat(tplArr(6), platN0, pfTypeTag, pfColTags) & docTitle
                 End If
             End If
-            Set doc = Server.CreateObject("Scripting.Dictionary")
+            Set doc = Crt("Scripting.Dictionary")
             doc("title") = docTitleShow
             doc("reporter") = docRep
             doc("gjdata") = docGj
@@ -1240,7 +1240,7 @@ Function RnDurSec(ByVal s)
     t = Replace(t, "：", ":")
     t = Replace(t, " ", "")
     t = Replace(t, "　", "")
-    Set re = Server.CreateObject("VBScript.RegExp")
+    Set re = Crt("VBScript.RegExp")
     re.Global = False
     re.IgnoreCase = True
     ' m:ss
