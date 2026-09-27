@@ -55,22 +55,55 @@ Class AdodbOffStub
         CommandTimeout = 0
     End Property
 End Class
+' 共用的对象创建入口：引擎在并发下会间歇性 CreateObject 失败
+' （"Invalid class string" 0x800401E3，引擎级；09-20 曾在 ADODB.Stream 上 root-cause，
+'  修法即「重试 3 次」——本函数把同一做法提为全站可用的助手）。
+' 三次仍失败时返回 Nothing，调用方沿用各自既有的失败分支（不引入新的错误语义）。
+' 仅热路径（每请求必经处）建议使用；一次性页面路径无需包裹。
+Function Crt(ByVal progId)
+    Dim i, o
+    Set Crt = Nothing
+    For i = 1 To 3
+        On Error Resume Next
+        Err.Clear
+        Set o = Server.CreateObject(progId)
+        If Err.Number = 0 Then
+            If Not o Is Nothing Then
+                On Error GoTo 0
+                Set Crt = o
+                Exit Function
+            End If
+        End If
+        Err.Clear
+        On Error GoTo 0
+    Next
+End Function
+
 Sub EnsureConn()
     If connOpen Or adodbMode = "off" Then Exit Sub
-    On Error Resume Next
-    Set conn = Server.CreateObject("ADODB.Connection")
-    conn.ConnectionString = CFG_DRIVER & ";Server=" & CFG_SERVER & ";Port=" & CFG_PORT & _
-        ";Database=" & CFG_DB & ";Uid=" & CFG_USER & ";Pwd=" & CFG_PASS & ";"
-    conn.Open
-    If Err.Number = 0 Then
-        connOpen = True
-        connReady = True
-    Else
+    ' 【引擎级并发 flaky】本子程序是全站建连的唯一入口（eager：include 即调），
+    ' 一次 CreateObject 间歇失败 = 该请求 500（生产实测日志 L89 即本处 CreateObject）。
+    ' 故照 CfgReadText 的既有做法重试 3 次；三次仍失败则保持原
+    ' 「connOpen/connReady=False」语义，页面按各自既有 fallback 分支处理。
+    Dim attempt
+    For attempt = 1 To 3
+        On Error Resume Next
         Err.Clear
-        connOpen = False
-        connReady = False
-    End If
-    On Error GoTo 0
+        Set conn = Server.CreateObject("ADODB.Connection")
+        conn.ConnectionString = CFG_DRIVER & ";Server=" & CFG_SERVER & ";Port=" & CFG_PORT & _
+            ";Database=" & CFG_DB & ";Uid=" & CFG_USER & ";Pwd=" & CFG_PASS & ";"
+        conn.Open
+        If Err.Number = 0 Then
+            connOpen = True
+            connReady = True
+        Else
+            Err.Clear
+            connOpen = False
+            connReady = False
+        End If
+        On Error GoTo 0
+        If connOpen Then Exit Sub
+    Next
 End Sub
 Sub CloseConn()
     If connOpen Then

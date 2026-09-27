@@ -440,11 +440,11 @@ strSql = strSql & strOrder & " LIMIT " & ((iPageNum - 1) * iRowsPerPage) & ", " 
 If g3Ready Then
     Set rs = g3.Query(strSql)
 Else
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
 End If
 If IsEmpty(rs) Then
-    Set rs = Server.CreateObject("ADODB.RecordSet")
+    Set rs = Crt("ADODB.RecordSet")
     rs.Open strSql, conn, 1, 1
 End If
 
@@ -453,11 +453,11 @@ End If
 ' 合作记者（绑定表中除主记者外）同样一条 IN 查询聚合为名单/人数——原实现每行
 ' 发一次标签查询，一页 20 行即 20 次数据库往返。绑定表缺失（ScoreReady 为 False）
 ' 或空结果集时跳过合作记者——记者列退化为仅主记者
-Set rowMap = Server.CreateObject("Scripting.Dictionary")
+Set rowMap = Crt("Scripting.Dictionary")
 rowOrder = Array()
-Set tagMap = Server.CreateObject("Scripting.Dictionary")
-Set extraMap = Server.CreateObject("Scripting.Dictionary")
-Set extraCnt = Server.CreateObject("Scripting.Dictionary")
+Set tagMap = Crt("Scripting.Dictionary")
+Set extraMap = Crt("Scripting.Dictionary")
+Set extraCnt = Crt("Scripting.Dictionary")
 If Not rs.EOF Then
     pageIds = ""
     firstId = True
