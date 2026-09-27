@@ -346,6 +346,16 @@ End If
 
 isSaved = (Request.QueryString("saved") & "" = "1")
 
+' 局部刷新模式（ajax=1 + 请求头 X-SR-Part: 1）：只输出结果区 #srResult，不输出绝对外框
+' （head/nav/section/container/预览浮窗/脚本）——切换月份时不再整页重绘，减少视觉闪烁。
+' 【片段边界原则】凡随查询参数变化的内容都必须在片段内：月份导航链接、导出链接、统计数字、
+' 记者/类型下拉的选中态、计分表与吸底条。放在外壳里会一直停留在「上次整页加载」的参数上
+' （曾出现的缺陷：切月后再点上月/下月原地不动）。与 search/gjgl/rundown 同一套约定
+' （前端 js/listlive.js 共用；外壳里确需随参数更新的元素用其「外壳镜像」机制）。
+Dim ajaxReq
+ajaxReq = (Trim(Request.QueryString("ajax") & "") = "1" _
+    And Trim(Request.ServerVariables("HTTP_X_SR_PART") & "") = "1")
+
 ' 标题截断（超长加省略号）——与 gjgl/search 同口径
 Function CutTextDb(ByVal s, ByVal n)
     Dim t
@@ -354,6 +364,8 @@ Function CutTextDb(ByVal s, ByVal n)
     CutTextDb = t
 End Function
 %>
+<% ' —— 外壳起点：局部刷新模式一律跳过（只留结果区 #srResult）—— %>
+<%If Not ajaxReq Then%>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -364,6 +376,16 @@ End Function
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
+<% ' —— 外壳终点：绝对外框到此结束，**片段从这里开始**。
+   ' 凡「随查询参数变化」的内容必须在片段内，否则局部刷新后外壳仍是旧参数渲染的：
+   ' 上月/下月链接会一直指向同一目标（表现为「切过一次后再点原地不动」），导出链接与
+   ' 统计数字也会停留在旧月份。故片段含：页头（统计/导出/保存）+ 提示 + 月份筛选框
+   ' + 计分表单 + 表格 + 吸底条；预览浮窗与脚本留在尾部外壳，避免重复初始化。 %>
+<%End If%>
+    <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点。
+       ' 月份框、记者/类型下拉都在片段内 → **不需要 data-live-sync**（服务端按当前 URL
+       ' 重新渲染，选中态天然正确）；data-live-form 仍保留，供 listLiveSubmit 读取表单 %>
+    <div id="srResult" data-live-page="docscore.asp" data-live-form="dsMonthForm">
     <div class="page-head">
       <h1 class="title is-4">稿件计分<%If Not isEditor Then%> · 我的统计<%End If%></h1>
       <div class="page-head-actions">
@@ -392,16 +414,18 @@ End Function
     <%If Not scoreOk Then%><div class="notification is-warning is-light py-2">数据库缺少计分表且自动创建未成功（可能账号无权限），请联系管理员手工初始化。</div><%End If%>
 
     <div class="box py-3">
-      <form method="get" action="docscore.asp" onsubmit="showPageLoading('正在筛选…');">
+      <% ' id/onsubmit：由 js/listlive.js 接管（按月查看走局部刷新，不再整页重绘）；
+         ' data-noload：上月/下月链接同样局部刷新，避免全局遮罩弹出后无人关闭 %>
+      <form id="dsMonthForm" method="get" action="docscore.asp" onsubmit="return listLiveSubmit(event);">
         <div class="field is-grouped">
           <div class="control">
-            <a class="button is-small" href="docscore.asp?m=<%=mPrev%><%=navQ%>" title="查看上一月"><span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>上月</span></a>
+            <a class="button is-small" data-noload href="docscore.asp?m=<%=mPrev%><%=navQ%>" title="查看上一月"><span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>上月</span></a>
           </div>
           <div class="control">
             <input class="input is-small" type="month" name="m" value="<%=m%>" title="按提交月份筛选">
           </div>
           <div class="control">
-            <a class="button is-small" href="docscore.asp?m=<%=mNext%><%=navQ%>" title="查看下一月"><span class="icon is-small"><i data-lucide="chevron-right"></i></span><span>下月</span></a>
+            <a class="button is-small" data-noload href="docscore.asp?m=<%=mNext%><%=navQ%>" title="查看下一月"><span class="icon is-small"><i data-lucide="chevron-right"></i></span><span>下月</span></a>
           </div>
 <%If isEditor Then%>
           <div class="control">
@@ -444,7 +468,6 @@ Next
         </div>
       </form>
     </div>
-
     <form method="post" action="savedocscore.asp" id="scoreForm">
       <input type="hidden" name="m" value="<%=m%>">
       <input type="hidden" name="pairs" value="<%=pairList%>">
@@ -520,6 +543,9 @@ Set conn = Nothing
       </div>
 <%End If%>
     </form>
+    </div>
+<% ' —— 尾部（容器闭合 + 预览浮窗 + 脚本）也属外壳，局部刷新一律跳过 —— %>
+<%If Not ajaxReq Then%>
   </div>
 </section>
 
@@ -536,9 +562,12 @@ Set conn = Nothing
     </section>
   </div>
 </div>
-<script src="js/docscore.js?v=20261017"></script>
+<script src="js/docscore.js?v=20261021"></script>
 <%End If%>
+<% ' 结果区局部刷新（按月查看 / 上月 / 下月）：与搜索页、稿件库、串联单共用同一实现 %>
+<script src="js/listlive.js?v=20261025"></script>
 
 <!--#include file="pagefoot.asp"-->
 </body>
 </html>
+<%End If%>

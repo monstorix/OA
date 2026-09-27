@@ -54,12 +54,36 @@
     });
   };
 
+  /* 外壳镜像：外壳区（片段之外）里「随参数变化」的元素不会被片段替换——翻页链接的 href、
+     日期默认值等会一直停留在「上一次整页加载」的参数上（症状：切过一次后再点原地不动）。
+     约定：外壳元素标 data-live-mirror="键"，片段内放一份隐藏的权威值 data-live-src="键"；
+     这里把 href / value 拷回，并按 data-live-mirror-class 同步某个类的有无。
+     源与目标都缺失时静默跳过（该机制是增量的，未标记者不受影响）。 */
+  const mirror = (fresh) => {
+    document.querySelectorAll('[data-live-mirror]').forEach((el) => {
+      const key = el.getAttribute('data-live-mirror');
+      const src = fresh.querySelector('[data-live-src="' + key + '"]');
+      if (!src) { return; }
+      if (src.hasAttribute('href')) { el.setAttribute('href', src.getAttribute('href')); }
+      if (src.hasAttribute('value')) { el.setAttribute('value', src.getAttribute('value')); }
+      const cls = el.getAttribute('data-live-mirror-class');
+      if (cls) { el.classList.toggle(cls, src.classList.contains(cls)); }
+    });
+  };
+
   /* 取同一 URL 的结果区片段并替换；push=false 时不写历史（popstate 回放用） */
   const navigate = async (url, push) => {
     const cur = document.getElementById('srResult');
     if (!cur || typeof fetch !== 'function' || inBatchMode()) {
       location.href = url;                       // 批量模式 / 无 fetch 能力 → 整页导航
       return;
+    }
+    /* 页面级护栏（页面可选提供）：返回 Promise<boolean>；false = 放弃本次跳转。
+       计分页用它守住「有未保存的计分改动」——先弹确认，用户取消则不切月份、也不刷新 */
+    if (typeof window.listLiveGuard === 'function') {
+      let goOn = true;
+      try { goOn = await window.listLiveGuard(url); } catch (err) { goOn = true; }
+      if (!goOn) { return; }
     }
     const u = new URL(url, location.href);
     const fetchUrl = new URL(u.toString());      // 取数 URL 另起一份：ajax=1 不入历史
@@ -72,6 +96,7 @@
       const fresh = doc.getElementById('srResult');
       if (!fresh) { throw new Error('局部视图缺失'); }
       cur.replaceWith(fresh);
+      mirror(fresh);                             // 外壳镜像（见上）
       syncForm(u);
       if (push && history.pushState) {
         history.pushState({ live: 1 }, '', u.pathname + (u.search || ''));

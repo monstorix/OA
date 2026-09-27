@@ -427,11 +427,11 @@ RnRelease
              ' 导航不真正发生——没这个标记的话 js/pageload.js 会弹全屏遮罩且无人关闭；
              ' 排序后缀随行，切日期后排序不丢 %>
           <div class="buttons mb-0">
-            <a class="button is-small" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdPrev)%><%=RdBackSuffix()%>" title="查看前一日（逐日浏览历史档案）">
+            <a class="button is-small" data-live-mirror="rdPrev" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdPrev)%><%=RdBackSuffix()%>" title="查看前一日（逐日浏览历史档案）">
               <span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>前一日</span>
             </a>
-            <a class="button is-small<%If rdShow = rdTodayStr Then%> is-static<%End If%>" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdTodayStr)%><%=RdBackSuffix()%>" title="回到今天">今天</a>
-            <a class="button is-small" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdNext)%><%=RdBackSuffix()%>" title="查看后一日">
+            <a class="button is-small<%If rdShow = rdTodayStr Then%> is-static<%End If%>" data-live-mirror="rdToday" data-live-mirror-class="is-static" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdTodayStr)%><%=RdBackSuffix()%>" title="回到今天">今天</a>
+            <a class="button is-small" data-live-mirror="rdNext" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdNext)%><%=RdBackSuffix()%>" title="查看后一日">
               <span>后一日</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
             </a>
           </div>
@@ -514,9 +514,9 @@ RnRelease
         </div>
         <div class="rd-src-pane is-hidden" id="rdPaneRange">
           <span class="rd-field">
-            <input class="input is-small rd-date" type="date" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
+            <input class="input is-small rd-date" type="date" data-live-mirror="rxFrom" id="rxFrom" value="<%=RnHTM(rdShow)%>" aria-label="开始日期">
             <span class="rd-sep">–</span>
-            <input class="input is-small rd-date" type="date" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
+            <input class="input is-small rd-date" type="date" data-live-mirror="rxTo" id="rxTo" value="<%=RnHTM(rdShow)%>" aria-label="结束日期">
           </span>
           <span class="rd-field">
             <label class="is-size-7 has-text-grey" for="rxCol">栏目</label>
@@ -559,7 +559,19 @@ End If
     <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点。
        ' data-live-form：日期控件表单（切日期走局部刷新）；data-live-row：行元素选择器——
        ' 就地删除后就地刷新时判断是否已空（空则整页刷新，右上角批量入口需随之收隐） %>
-    <div id="srResult" data-live-page="rundown.asp" data-live-form="rdDayForm" data-live-sync="rd" data-live-row=".rd-sel">
+    <div id="srResult" data-live-page="rundown.asp" data-live-form="rdDayForm" data-live-sync="rd,sort,dir" data-live-row=".rd-sel">
+    <% ' 外壳镜像源（**必需**）：外壳里的翻页链接/日期默认值不会被片段替换，会一直指向
+       ' 「上一次整页加载」的参数（症状：切过一次后再点原地不动）。故在片段内放一份隐藏的
+       ' 权威值，由 js/listlive.js 拷回外壳标了 data-live-mirror="同名键" 的元素。
+       ' 用内联 display:none 而非 hidden 属性：Bulma 1 的层叠可能让 UA 的 [hidden] 失效 %>
+    <span style="display:none">
+      <a data-live-src="rdPrev" href="rundown.asp?rd=<%=Server.URLEncode(rdPrev)%><%=RdBackSuffix()%>"></a>
+      <a data-live-src="rdToday"<%If rdShow = rdTodayStr Then%> class="is-static"<%End If%> href="rundown.asp?rd=<%=Server.URLEncode(rdTodayStr)%><%=RdBackSuffix()%>"></a>
+      <a data-live-src="rdNext" href="rundown.asp?rd=<%=Server.URLEncode(rdNext)%><%=RdBackSuffix()%>"></a>
+      <input type="hidden" data-live-src="rxFrom" value="<%=RnHTM(rdShow)%>">
+      <input type="hidden" data-live-src="rxTo" value="<%=RnHTM(rdShow)%>">
+      <input type="hidden" data-live-src="rdate" value="<%=RnHTM(rdShow)%>">
+    </span>
 <%If listCnt = 0 Then%>
     <div class="box has-text-centered py-5 mt-5">
       <span class="icon is-large has-text-warning"><i data-lucide="clapperboard"></i></span>
@@ -632,7 +644,7 @@ Next
           <section class="modal-card-body">
             <div class="field">
               <label class="label is-small mb-0">播出日期</label>
-              <div class="control"><input class="input" type="date" name="rdate" value="<%=RnHTM(rdShow)%>" required></div>
+              <div class="control"><input class="input" type="date" name="rdate" data-live-mirror="rdate" value="<%=RnHTM(rdShow)%>" required></div>
             </div>
             <div class="field">
               <label class="label is-small mb-0">标题</label>
@@ -698,7 +710,7 @@ End If
 <script src="js/ziputil.js?v=20260926"></script>
 <script src="js/rundown.js?v=20261007"></script>
 <% ' 结果区局部刷新（日期翻页 / 切日期 / 就地删除）：与搜索页、稿件库共用同一实现 %>
-<script src="js/listlive.js?v=20261020"></script>
+<script src="js/listlive.js?v=20261025"></script>
 </body>
 </html>
 <%End If%>
