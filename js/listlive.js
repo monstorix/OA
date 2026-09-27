@@ -31,6 +31,12 @@
   const formId = root.getAttribute('data-live-form') || '';
   const syncNames = (root.getAttribute('data-live-sync') || '').split(',')
     .map((s) => s.trim()).filter(Boolean);
+  /* 行元素选择器：就地删除后就地刷新时用来判断「结果是否已空」 */
+  const rowSel = root.getAttribute('data-live-row') || '.bd-cb';
+  /* 批量模式避让：勾选集在各页自己的脚本里（稿件库/搜索 bd-mode、串联单 rd-batch），
+    局部换行会让选择集与实际行脱节（可能把上一批次也一起导出）→ 整页导航保持原样 */
+  const inBatchMode = () => document.body.classList.contains('bd-mode')
+    || document.body.classList.contains('rd-batch');
   const formEl = () => (formId ? document.getElementById(formId) : null);
   const esc = page.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const linkRe = new RegExp('^' + esc + '(\\?|$)');
@@ -51,7 +57,7 @@
   /* 取同一 URL 的结果区片段并替换；push=false 时不写历史（popstate 回放用） */
   const navigate = async (url, push) => {
     const cur = document.getElementById('srResult');
-    if (!cur || typeof fetch !== 'function' || document.body.classList.contains('bd-mode')) {
+    if (!cur || typeof fetch !== 'function' || inBatchMode()) {
       location.href = url;                       // 批量模式 / 无 fetch 能力 → 整页导航
       return;
     }
@@ -157,12 +163,12 @@
         location.href = href;
         return;
       }
-      if (typeof uiToast === 'function') { uiToast('已删除该稿件', 'is-success'); }
-      const hadRows = !!(cur && cur.querySelector('.bd-cb'));
+      if (typeof uiToast === 'function') { uiToast('已删除', 'is-success'); }
+      const hadRows = !!(cur && cur.querySelector(rowSel));
       await navigate(location.href, false);   // 就地刷新结果区：合计/页码由服务端重算
       const after = document.getElementById('srResult');
-      if (hadRows && after && !after.querySelector('.bd-cb')) {
-        location.reload();                    // 结果已空：右上角批量入口需随之收隐，整页刷新
+      if (hadRows && after && !after.querySelector(rowSel)) {
+        location.reload();                    // 结果已空：区域外的批量/导出入口需随之收隐，整页刷新
       }
     } catch (err) {
       location.href = href;

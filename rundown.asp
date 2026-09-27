@@ -21,7 +21,7 @@ End If
 
 Dim act, rdFilter, rsL, rsN, msg, strSql
 Dim rdDate, rdTitle, rdRemark, rdTplId, rdCol, newId, okW
-Dim delId, txW
+Dim delId, txW, sortKey, sortDir, isAjaxDel, ajaxReq
 
 ' —— 播出日期筛选（rd）在**动作处理之前**解析 ——
 ' 列表页会被「写操作」的 GET/POST 再次命中（del/create…），这些请求必须带回当前查看
@@ -30,6 +30,51 @@ Dim delId, txW
 Dim rdTodayStr
 rdFilter = DateNorm(Trim(Request.QueryString("rd") & ""), "date")
 rdTodayStr = ""
+
+' —— 排序 / 局部刷新 / 就地删除的请求级开关（同为纯字符串判断，可置于守卫之前）——
+' 排序（sort / dir，白名单）：本页按「播出日期」浏览，排序只在当日这批单据内部有意义，
+' 故键取「最近创建（默认，等价 id 倒序）·标题·栏目·条目数」——与 search/gjgl 同款约定：
+' 筛选/定位决定看哪一批，排序决定批内先后；不做列头排序（窄屏表头会隐藏）
+sortKey = Trim(Request.QueryString("sort") & "")
+sortDir = Trim(Request.QueryString("dir") & "")
+If sortDir <> "asc" Then sortDir = "desc"
+If sortKey <> "title" And sortKey <> "colname" And sortKey <> "items" Then sortKey = ""
+
+' 局部刷新模式（ajax=1 + 请求头 X-SR-Part: 1）：只回结果区（#srResult）
+ajaxReq = (Trim(Request.QueryString("ajax") & "") = "1" And Trim(Request.ServerVariables("HTTP_X_SR_PART") & "") = "1")
+
+' 就地删除（ajax=1 + 请求头 X-Live-Del: 1）：与 deldoc.asp 同款约定——
+' 日期翻页/删除不再整页重载；失败一律回 {ok:false}，前端回退到原链接（即原有跳转流程）
+isAjaxDel = (Trim(Request.QueryString("ajax") & "") = "1" _
+    And Trim(Request.ServerVariables("HTTP_X_LIVE_DEL") & "") = "1")
+
+Sub RdJson(ByVal okFlag, ByVal msg)
+    Response.ContentType = "application/json"
+    If okFlag Then
+        Response.Write "{""ok"":true}"
+    Else
+        Response.Write "{""ok"":false,""msg"":""" & Replace(msg & "", """", "'") & """}"
+    End If
+End Sub
+
+' 排序参数后缀（拼在 ? 之后）：默认口径不写参数，URL 保持干净；
+' 日期翻页、删除回跳、日期控件表单都带上它，切日期/回跳后排序不丢
+Function RdSortSuffix()
+    If sortKey = "" Then
+        RdSortSuffix = ""
+    Else
+        RdSortSuffix = "sort=" & sortKey & "&dir=" & sortDir & "&"
+    End If
+End Function
+
+' 同上，但用于「已有查询串之后」的追加（跳转串、删除回跳）
+Function RdBackSuffix()
+    If sortKey = "" Then
+        RdBackSuffix = ""
+    Else
+        RdBackSuffix = "&sort=" & sortKey & "&dir=" & sortDir
+    End If
+End Function
 
 ' 列表页跳转串：把当前查看日期一并带回（keepDate 空则不附加 rd）
 Function RdListUrl(ByVal qs, ByVal keepDate)
@@ -59,6 +104,53 @@ Function RdShiftDay(ByVal dStr, ByVal dNum)
     dD = DateSerial(CLng(aD(0)), CLng(aD(1)), CLng(aD(2)) + dNum)
     RdShiftDay = Year(dD) & "-" & Right("0" & Month(dD), 2) & "-" & Right("0" & Day(dD), 2)
 End Function
+
+' 排序链接目标串：默认口径（最近创建）回干净 URL，其余带 sort/dir。
+' rd 必须带上——否则点排序会跳到今天；调用点在渲染期（rdShow 已赋值）
+Function RdSortQs(ByVal k, ByVal d)
+    Dim u
+    u = "rundown.asp?rd=" & Server.URLEncode(rdShow)
+    If Not (k = "id" And d = "desc") Then
+        u = u & "&sort=" & k & "&dir=" & d
+    End If
+    RdSortQs = u
+End Function
+
+' 结果区排序条：与 search/gjgl 同款（不做列头排序——窄屏表头会隐藏）。本页按「播出日期」
+' 浏览，排序只在当日这批单据内部有意义，故键取 最近创建（默认）/标题/栏目/条目数
+Sub SortBar()
+    Response.Write "<div class=""level is-mobile mb-3""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
+    SortItem "id", "最近创建"
+    SortItem "title", "标题"
+    SortItem "colname", "栏目"
+    SortItem "items", "条目数"
+    Response.Write "</div></div></div></div>"
+End Sub
+
+' 单个排序按钮：当前项高亮并带方向箭头，点击即反向（sort 为空即默认＝最近创建/记录号倒序）
+Sub SortItem(ByVal k, ByVal lbl)
+    Dim cur, nd, cls, arrow
+    cur = (sortKey = k) Or (k = "id" And sortKey = "")
+    nd = sortDir
+    arrow = ""
+    If cur Then
+        If sortDir = "asc" Then
+            nd = "desc"
+            arrow = " ↑"
+        Else
+            nd = "asc"
+            arrow = " ↓"
+        End If
+    End If
+    If cur Then
+        cls = " is-link"
+    Else
+        cls = ""
+    End If
+    Response.Write "<a class=""button is-small" & cls & """ data-noload href=""" & RdSortQs(k, nd) & """"
+    If cur Then Response.Write " title=""当前排序，点此反向"""
+    Response.Write ">" & lbl & arrow & "</a>"
+End Sub
 
 ' —— 结构未就绪提示（并发首触 DDL 丢失时自愈重试，不 500）——
 If Not RnReady() Then
@@ -194,8 +286,20 @@ If act = "del" Then
         End If
     End If
     RnRelease
+    ' 就地删除出口（列表页确认后调用）：资源已释放，只回结果，由前端就地刷新列表；
+    ' 失败同样回 JSON，前端据此回退到原链接（即下面这套正常跳转流程）
+    If isAjaxDel Then
+        If delId <= 0 Then
+            RdJson False, "未指定要删除的串联单"
+        ElseIf okW Then
+            RdJson True, ""
+        Else
+            RdJson False, "删除失败，请重试"
+        End If
+        Response.End
+    End If
     ' 删除后仍停在当前查看的日期（rd 由删除链接带回；缺省则回今天）
-    Response.Redirect RdListUrl("msg=deleted", rdFilter)
+    Response.Redirect RdListUrl("msg=deleted" & RdBackSuffix(), rdFilter)
     Response.End
 End If
 
@@ -256,7 +360,17 @@ If rdFilter <> "" Then
 Else
     strSql = strSql & " WHERE r.rdate = CURDATE()"
 End If
-strSql = strSql & " ORDER BY r.id DESC LIMIT 100"
+' 排序：白名单键 → ORDER BY（批内排序）。NULL 值恒排最后，同键再按 id 倒序，
+' 保证同名/NULL 行次序确定；itemCnt 是选择列表里的条目数子查询别名
+If sortKey = "title" Then
+    strSql = strSql & " ORDER BY (r.title IS NULL) ASC, r.title " & UCase(sortDir) & ", r.id DESC LIMIT 100"
+ElseIf sortKey = "colname" Then
+    strSql = strSql & " ORDER BY (r.colname IS NULL) ASC, r.colname " & UCase(sortDir) & ", r.id DESC LIMIT 100"
+ElseIf sortKey = "items" Then
+    strSql = strSql & " ORDER BY itemCnt " & UCase(sortDir) & ", r.id DESC LIMIT 100"
+Else
+    strSql = strSql & " ORDER BY r.id DESC LIMIT 100"
+End If
 Set rsL = RnQ(strSql)
 Do While Not rsL.EOF
     If listCnt > 99 Then Exit Do
@@ -292,6 +406,8 @@ rdNext = RdShiftDay(rdShow, 1)
 
 RnRelease
 %>
+<% ' —— 外壳起点：局部刷新模式一律跳过（只留结果区 #srResult）—— %>
+<%If Not ajaxReq Then%>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -307,17 +423,23 @@ RnRelease
       <h1 class="title is-4">播出串联单</h1>
       <% ' 日期翻页：逐日浏览历史档案（与日期控件同为「查看某日」入口，故同放标头右侧） %>
       <div class="page-head-actions">
+          <% ' data-noload：翻页链接由 js/listlive.js 接管为局部刷新（preventDefault 后 fetch），
+             ' 导航不真正发生——没这个标记的话 js/pageload.js 会弹全屏遮罩且无人关闭；
+             ' 排序后缀随行，切日期后排序不丢 %>
           <div class="buttons mb-0">
-            <a class="button is-small" href="rundown.asp?rd=<%=Server.URLEncode(rdPrev)%>" title="查看前一日（逐日浏览历史档案）">
+            <a class="button is-small" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdPrev)%><%=RdBackSuffix()%>" title="查看前一日（逐日浏览历史档案）">
               <span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>前一日</span>
             </a>
-            <a class="button is-small<%If rdShow = rdTodayStr Then%> is-static<%End If%>" href="rundown.asp?rd=<%=Server.URLEncode(rdTodayStr)%>" title="回到今天">今天</a>
-            <a class="button is-small" href="rundown.asp?rd=<%=Server.URLEncode(rdNext)%>" title="查看后一日">
+            <a class="button is-small<%If rdShow = rdTodayStr Then%> is-static<%End If%>" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdTodayStr)%><%=RdBackSuffix()%>" title="回到今天">今天</a>
+            <a class="button is-small" data-noload href="rundown.asp?rd=<%=Server.URLEncode(rdNext)%><%=RdBackSuffix()%>" title="查看后一日">
               <span>后一日</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
             </a>
           </div>
-          <% ' 日期控件与「查看当日」按钮同为 is-small：与左侧翻页按钮同尺寸，避免大小混排 %>
-          <form method="get" action="rundown.asp" class="rd-daypick field has-addons mb-0">
+          <% ' 日期控件与「查看当日」按钮同为 is-small：与左侧翻页按钮同尺寸，避免大小混排。
+             ' id 供 js/listlive.js 接管（切日期走局部刷新）；排序随隐藏域带回 %>
+          <form id="rdDayForm" method="get" action="rundown.asp" class="rd-daypick field has-addons mb-0">
+            <input type="hidden" name="sort" value="<%=RnHTM(sortKey)%>">
+            <input type="hidden" name="dir" value="<%=RnHTM(sortDir)%>">
             <div class="control">
               <input class="input is-small" type="date" name="rd" value="<%=RnHTM(rdShow)%>" aria-label="播出日期">
             </div>
@@ -431,7 +553,13 @@ End If
         </div>
       </div>
     </div>
+<% ' —— 外壳终点：以下只余结果区，局部刷新（ajax=1）只回这一段 —— %>
+<%End If%>
 
+    <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点。
+       ' data-live-form：日期控件表单（切日期走局部刷新）；data-live-row：行元素选择器——
+       ' 就地删除后就地刷新时判断是否已空（空则整页刷新，右上角批量入口需随之收隐） %>
+    <div id="srResult" data-live-page="rundown.asp" data-live-form="rdDayForm" data-live-sync="rd" data-live-row=".rd-sel">
 <%If listCnt = 0 Then%>
     <div class="box has-text-centered py-5 mt-5">
       <span class="icon is-large has-text-warning"><i data-lucide="clapperboard"></i></span>
@@ -439,6 +567,8 @@ End If
       <p class="help mb-0">点上方「新建串联单」创建当日编排。</p>
     </div>
 <%Else%>
+    <% ' 排序条（结果区之上：与日期翻页/批量工具条分层） %>
+    <%SortBar()%>
     <div class="table-container">
     <table class="table is-fullwidth is-striped is-hoverable is-narrow">
     <thead>
@@ -472,7 +602,9 @@ For li = 0 To listCnt - 1
         <a class="button is-small is-link is-light" href="rundown_edit.asp?id=<%=listIds(li)%>"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编排</span></a>
         <a class="button is-small is-light" href="rundown_print.asp?id=<%=listIds(li)%>" target="_blank" title="打印、下载 doc 与纯文本导出"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span></a>
         <% ' 删除链接带回当前查看日期：否则重定向回「今天」，管理历史档案时被踢回本日 %>
-        <a class="button is-small is-danger is-light" href="rundown.asp?act=del&amp;id=<%=listIds(li)%>&amp;rd=<%=Server.URLEncode(rdShow)%>" data-confirm="确定删除该串联单及其全部条目吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <% ' data-live-del：由 js/listlive.js 捕获接管为就地删除（确认后就地刷新，不离开列表页）；
+           ' data-confirm/data-danger 保留——脚本不可用时由 js/ui.js 走原来的整页流程 %>
+        <a class="button is-small is-danger is-light" data-live-del="1" href="rundown.asp?act=del&amp;id=<%=listIds(li)%>&amp;rd=<%=Server.URLEncode(rdShow)%><%=Replace(RdBackSuffix(), "&", "&amp;")%>" data-confirm="确定删除该串联单及其全部条目吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
       </td>
     </tr>
 <%
@@ -482,6 +614,9 @@ Next
     </table>
     </div>
 <%End If%>
+    </div>
+<% ' —— 尾部（容器闭合 + 弹窗 + 页脚脚本）也属外壳，局部刷新一律跳过 —— %>
+<%If Not ajaxReq Then%>
   </div>
 </section>
 
@@ -562,5 +697,8 @@ End If
 <!--#include file="pagefoot.asp"-->
 <script src="js/ziputil.js?v=20260926"></script>
 <script src="js/rundown.js?v=20261007"></script>
+<% ' 结果区局部刷新（日期翻页 / 切日期 / 就地删除）：与搜索页、稿件库共用同一实现 %>
+<script src="js/listlive.js?v=20261020"></script>
 </body>
 </html>
+<%End If%>
