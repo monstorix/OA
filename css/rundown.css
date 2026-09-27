@@ -20,13 +20,21 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .5rem;
+  gap: .5rem 1rem;
 }
+/* 主行更紧凑（计数/来源/格式/按钮之间不需要 1rem） */
+#rdBar .rd-bar-main { gap: .5rem .75rem; }
 #rdBar .rd-src-row { min-height: 2.25rem; margin-top: .35rem; }
 #rdBar .rd-src-row:empty { display: none; }
-/* 行内条件标签统一最小宽度：两个来源的首个控件（模板下拉）起止位置一致，
-   切换来源时除内容替换外不发生横向位移（「导出模板」4 字 / 「模板」2 字） */
-#rdBar .rd-src-pane > label { min-width: 4rem; }
+/* 条件分组（.rd-field）：标签与其控件紧贴成组（内 .35rem），组与组之间 1rem。
+   **取代原先「标签 min-width:4rem + 所有子项等距 .5rem」的写法**——那种写法下
+   「模板」这类短标签左右间距相同，视觉上会贴到前一个下拉上（实测反馈） */
+#rdBar .rd-field {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+#rdBar .rd-field > label { white-space: nowrap; }
 #rdBar .rd-date { width: 9.25rem; }
 #rdBar .rd-num { width: 4.25rem; }
 #rdBar .rd-sep { color: hsl(0, 0%, 60%); }
@@ -34,15 +42,34 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 /* 列表标头日期控件（.rd-daypick）：与左侧翻页小按钮同尺寸（is-small 由标记给），
    并给固定宽度——input[type=date] 固有宽度偏大，会把「查看当日」推得远近不一 */
 .rd-daypick .input { width: 9.25rem; }
-.rd-pick-list { max-height: 320px; overflow: auto; }
-.rd-pick-item { position: relative; padding: .35rem 4em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
+
+/* 拣稿浮窗列表（js/rundown_edit.js：「加入」为异步写入，浮窗不关闭、可连续挑选）——
+   **只放大列表空间**：列表更高、标题更大、悬停高亮；顶栏搜索区与底栏按钮保持小尺寸，
+   避免笔记本屏幕上顶/底占位过多显得挤压 */
+.rd-pick-list { max-height: min(58vh, 520px); overflow: auto; margin: 0 -.25rem; }
+/* 顶/底栏紧凑：小尺寸控件下 Bulma 默认 1.5rem 内边距显得空，压到 .7rem/1rem；
+   搜索行与列表之间只留一行间距 */
+.rd-pick-modal .modal-card-head,
+.rd-pick-modal .modal-card-foot { padding: .7rem 1rem; }
+.rd-pick-body { padding: 1rem; }
+.rd-pick-body .field.has-addons { margin-bottom: .75rem !important; }
+.rd-pick-item {
+  position: relative;
+  padding: .55rem 6em .55rem .25rem;
+  border-bottom: 1px solid hsl(0, 0%, 93%);
+}
 .rd-pick-item:last-child { border-bottom: 0; }
-.rd-pick-title { font-size: .8125rem; font-weight: 600; word-break: break-all; }
-.rd-pick-add { position: absolute; right: 0; top: .4rem; }
+.rd-pick-item:hover { background: hsl(221, 14%, 97%); }
+.rd-pick-title { font-size: .9375rem; font-weight: 600; word-break: break-word; line-height: 1.35; }
+.rd-pick-meta { font-size: .75rem; color: hsl(0, 0%, 45%); margin-top: .2rem; }
+.rd-pick-add { position: absolute; right: .25rem; top: .6rem; }
 /* 已在单中的稿件：整条淡化 + 右上「已在单中」标签占位（不再给「加入」按钮） */
 .rd-pick-added { opacity: .62; }
 .rd-pick-added .rd-pick-title { font-weight: 400; }
-.rd-pick-added .tag { position: absolute; right: 0; top: .4rem; }
+.rd-pick-added .tag { position: absolute; right: .25rem; top: .7rem; }
+/* 浮窗底部：本次已加入计数 + 完成按钮 */
+.rd-pick-foot { display: flex; align-items: center; gap: .5rem; }
+.rd-pick-count { font-size: .8125rem; color: hsl(0, 0%, 45%); }
 
 /* 2. 编排页条目表：行内编辑输入框自适应列宽（系统稿件行不另做视觉标记） */
 .rd-items td { vertical-align: middle; }
@@ -142,16 +169,15 @@ body.rd-print-body {
 .rd-form-val { height: 2.2em; }
 
 /* 7. 模板与栏目管理：弹窗尺寸、栏目字典列表 */
-.rd-pick-modal { width: min(92vw, 520px); }
+/* 拣稿浮窗：宽度取**中等尺寸**（原 520px 偏窄、780px 在 1366 笔记本上顶/底控件显得松散），
+   列表空间靠 .rd-pick-list 的高度放大，而非整体放大浮窗 */
+.rd-pick-modal { width: min(92vw, 660px); }
 .rd-tpl-modal { width: min(92vw, 640px); }
 /* 栏目字典：标签云布局（横向填充换行，替代原单列纵排），条目多时限高滚动 */
 .rd-col-cloud {
   max-height: 240px;
   overflow: auto;
 }
-.rd-pick-item { position: relative; padding: .35rem 4.5em .35rem 0; border-bottom: 1px solid hsl(0, 0%, 93%); }
-.rd-pick-item:last-child { border-bottom: 0; }
-.rd-pick-title { font-size: .8125rem; font-weight: 600; word-break: break-all; }
 
 /* 8. 编排页「基本信息」：与下方条目表的行内编辑同尺度（控件 is-small），
       每项带可见标注。两行栅格——标题整宽，模板/栏目/备注一行；

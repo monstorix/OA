@@ -120,6 +120,11 @@ End If
 ' —— 拣选系统稿件（GET 链接）：校验存在性后带入标题/记者/来源；标题按模板前缀合成 ——
 If act = "adddoc" Then
     Dim pDocId, ns2, pfTitle, pfRep, pfTypeNum, pfTpl, pfTypeTag, pfColTags, pSrc, dupCnt, rsDup
+    Dim ajaxAdd, rsCR, crBuf
+    ' ajax=1：拣稿浮窗内「加入」用 fetch 调用，返回 JSON 而不整页跳转——
+    ' 浮窗保持打开，可连续添加多条（原先每加一条即关闭并重载，无法沉浸式操作）
+    ajaxAdd = False
+    If Trim(Request.QueryString("ajax") & "") = "1" Then ajaxAdd = True
     pDocId = RnValLng(Request.QueryString("doc_id"))
     If pDocId > 0 Then
         pfTitle = ""
@@ -133,9 +138,35 @@ If act = "adddoc" Then
         End If
         rsL.Close
         Set rsL = Nothing
+        ' —— 合作记者并入「记者」列（原先只带主记者，表格里看不到合作者）——
+        ' 条件与稿件库/审播单同口径：绑定表中除主记者外的其余记者（顿号连接）；
+        ' 主记者为空（历史数据/未指派）时把绑定记者全部带入，避免记者列留空
+        If ScoreReady() Then
+            crBuf = ""
+            Set rsCR = RnQ("SELECT u.username AS rname FROM doc_reporters dr" & _
+                           " INNER JOIN oauser u ON u.id = dr.user_id" & _
+                           " INNER JOIN doc d ON d.id = dr.doc_id" & _
+                           " WHERE dr.doc_id=" & pDocId & " AND (d.Reporter IS NULL OR dr.user_id <> d.Reporter)" & _
+                           " ORDER BY dr.user_id")
+            Do While Not rsCR.EOF
+                If crBuf <> "" Then crBuf = crBuf & "、"
+                crBuf = crBuf & (rsCR("rname") & "")
+                rsCR.MoveNext
+            Loop
+            rsCR.Close
+            Set rsCR = Nothing
+            If crBuf <> "" Then
+                If pfRep = "" Then
+                    pfRep = crBuf
+                Else
+                    pfRep = pfRep & "、" & crBuf
+                End If
+            End If
+        End If
         If pfTitle <> "" Then
             ' 【去重】同稿已在单中则不插入——重复加入会各带一份前缀形成重复条目。
-            ' 跳过并回带 msg=dup 由编排页提示；不改动既有条目（幂等，可反复点「加入」）
+            ' 跳过并回带 msg=dup 由编排页提示（AJAX 时返回 dup:true 由浮窗就地标记）；
+            ' 不改动既有条目（幂等，可反复点「加入」）
             dupCnt = 0
             Set rsDup = RnQ("SELECT COUNT(*) AS cnt FROM rundown_item WHERE rundown_id=" & id & " AND doc_id=" & pDocId)
             If Not rsDup.EOF Then dupCnt = RnValLng(rsDup("cnt"))
@@ -143,6 +174,12 @@ If act = "adddoc" Then
             Set rsDup = Nothing
             If dupCnt > 0 Then
                 RnRelease
+                If ajaxAdd Then
+                    Response.ContentType = "application/json"
+                    Response.Charset = "utf-8"
+                    Response.Write "{""ok"":true,""dup"":true}"
+                    Response.End
+                End If
                 Response.Redirect "rundown_edit.asp?id=" & id & "&msg=dup"
                 Response.End
             End If
@@ -169,6 +206,13 @@ If act = "adddoc" Then
         End If
     End If
     RnRelease
+    If ajaxAdd Then
+        ' 浮窗就地标记「已在单中」即可，无需返回条目 id（关闭浮窗时按新增数决定是否重载）
+        Response.ContentType = "application/json"
+        Response.Charset = "utf-8"
+        Response.Write "{""ok"":true,""dup"":false,""doc"":" & pDocId & "}"
+        Response.End
+    End If
     Response.Redirect "rundown_edit.asp?id=" & id
     Response.End
 End If
@@ -186,8 +230,13 @@ If act = "itemdel" Then
 End If
 
 ' —— 条目上移/下移（GET 链接）：(sortno,id) 双键定位邻位并互换 ——
+' ajax=1：表格内的排序按钮用 fetch 调用，成功后不整页重载（DOM 已就地交换），
+' 失败/到边界时返回 JSON 由前端回滚并提示
 If act = "move" Then
-    Dim mvIid, mvDir, mvSort, nbId, nbSort
+    Dim mvIid, mvDir, mvSort, nbId, nbSort, mvOk, ajaxMv
+    mvOk = False
+    ajaxMv = False
+    If Trim(Request.QueryString("ajax") & "") = "1" Then ajaxMv = True
     mvIid = RnValLng(Request.QueryString("iid"))
     mvDir = Request.QueryString("dir") & ""
     If mvIid > 0 And (mvDir = "up" Or mvDir = "down") Then
@@ -213,6 +262,7 @@ If act = "move" Then
                 Set rsL = Nothing
                 RnWrite "UPDATE rundown_item SET sortno=" & nbSort & " WHERE id=" & mvIid
                 RnWrite "UPDATE rundown_item SET sortno=" & mvSort & " WHERE id=" & nbId
+                mvOk = True
             Else
                 rsL.Close
                 Set rsL = Nothing
@@ -223,6 +273,16 @@ If act = "move" Then
         End If
     End If
     RnRelease
+    If ajaxMv Then
+        Response.ContentType = "application/json"
+        Response.Charset = "utf-8"
+        If mvOk Then
+            Response.Write "{""ok"":true}"
+        Else
+            Response.Write "{""ok"":false,""msg"":""已到边界或条目不存在""}"
+        End If
+        Response.End
+    End If
     Response.Redirect "rundown_edit.asp?id=" & id
     Response.End
 End If
@@ -397,7 +457,7 @@ RnRelease
 <head>
 <% pageTitle = "编排串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261013">
+<link rel="stylesheet" href="css/rundown.css?v=20261016">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->
@@ -511,11 +571,12 @@ If tplCnt2 = 0 Then
             </div>
           </div>
         </div>
-        <% ' 操作说明按**当前实现**逐条核对（拣稿＝弹窗内「加入」后整页刷新、同稿去重、
-           ' 标题含模板前缀；合计标在标题右侧而非右上角）。丢失范围只限「表格内已改未保存」的内容——
-           ' 措辞须点明这一点，否则用户会误以为每次添加都要先点一次保存 %>
+        <% ' 操作说明按**当前实现**逐条核对：
+           '   · 「加入」（拣稿）与「调序」已改为异步（fetch + 就地更新）——不刷新页面、不会丢改动；
+           '   · 「空白条目 / 删除 / 应用到全部条目」仍是整页跳转——会丢弃表格内未保存的行内改动；
+           '   · 合计标签在标题右侧（非右上角）。措辞须点明丢失范围，避免误以为每次添加都要先保存 %>
         <p class="help mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回。字段随所配打印模板的启用列显示（在「模板与栏目管理」中调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，标题旁实时合计<%End If%>。</p>
-        <p class="help mt-0 mb-2 has-text-grey"><span class="icon is-small"><i data-lucide="info"></i></span><span>「加入 / 空白条目 / 调序 / 删除」会整页刷新：<b>仅表格内已改动但尚未保存的内容会被丢弃</b>（已保存的条目不受影响）。若当前表格有改动，先点「保存全部条目」再执行这些操作。</span></p>
+        <p class="help mt-0 mb-2 has-text-grey"><span class="icon is-small"><i data-lucide="info"></i></span><span><b>「加入」（拣稿）与「调序」是异步操作</b>：不刷新页面、不会丢失行内改动。「空白条目 / 删除 / 应用到全部条目」会整页刷新——<b>仅表格内已改动但尚未保存的内容会被丢弃</b>（已保存的条目不受影响），有改动请先点「保存全部条目」。</span></p>
         <div class="table-container rd-items-box">
         <table class="table is-fullwidth is-narrow rd-items">
         <thead>
@@ -530,8 +591,9 @@ If tplCnt2 = 0 Then
 Dim ri2
 For ri2 = 0 To itCnt - 1
 %>
-        <tr class="rd-item">
-          <td class="td-nowrap"><%=ri2 + 1%></td>
+        <% ' data-iid：排序时 JS 就地交换行并重建 rowOrder 隐藏域（保存全部条目按新序写回） %>
+        <tr class="rd-item" data-iid="<%=itIds(ri2)%>">
+          <td class="td-nowrap rd-seq"><%=ri2 + 1%></td>
 <%
 For ekIdx = 0 To UBound(edKeys)
     ek = edKeys(ekIdx)
@@ -566,8 +628,10 @@ For ekIdx = 0 To UBound(edKeys)
 Next
 %>
           <td class="td-nowrap td-actions">
-            <a class="button is-small is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=move&amp;iid=<%=itIds(ri2)%>&amp;dir=up" aria-label="上移" title="上移"><span class="icon is-small"><i data-lucide="arrow-up"></i></span></a>
-            <a class="button is-small is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=move&amp;iid=<%=itIds(ri2)%>&amp;dir=down" aria-label="下移" title="下移"><span class="icon is-small"><i data-lucide="arrow-down"></i></span></a>
+            <% ' 排序按钮：JS 拦截后就地交换 DOM + fetch 落库（不整页重载）；
+               ' href 保留为无脚本/失败时的回退 %>
+            <a class="button is-small is-light rd-mv" data-noload data-iid="<%=itIds(ri2)%>" data-dir="up" href="rundown_edit.asp?id=<%=id%>&amp;act=move&amp;iid=<%=itIds(ri2)%>&amp;dir=up" aria-label="上移" title="上移"><span class="icon is-small"><i data-lucide="arrow-up"></i></span></a>
+            <a class="button is-small is-light rd-mv" data-noload data-iid="<%=itIds(ri2)%>" data-dir="down" href="rundown_edit.asp?id=<%=id%>&amp;act=move&amp;iid=<%=itIds(ri2)%>&amp;dir=down" aria-label="下移" title="下移"><span class="icon is-small"><i data-lucide="arrow-down"></i></span></a>
             <a class="button is-small is-danger is-light" href="rundown_edit.asp?id=<%=id%>&amp;act=itemdel&amp;iid=<%=itIds(ri2)%>" data-confirm="确定删除该条目吗？" data-danger aria-label="删除" title="删除"><span class="icon is-small"><i data-lucide="x"></i></span></a>
             <% ' 未启用列以 hidden 原值回传：模板只决定展示/打印形态，保存不丢数据 %>
 <%
@@ -621,7 +685,8 @@ End If
   </div>
 </section>
 
-<% ' 稿件拣选弹窗（js/rundown_edit.js 唤起与搜索；「加入」写入条目后返回） %>
+<% ' 稿件拣选弹窗（js/rundown_edit.js 唤起与搜索）：点「加入」走 fetch 写入，
+    ' 浮窗不关闭、可就地连续添加；关闭（完成）时若有新增才重载表格 %>
 <div class="modal" id="pickModal">
   <div class="modal-background" data-close-pick></div>
   <div class="modal-card ui-modal-sm rd-pick-modal">
@@ -629,15 +694,17 @@ End If
       <p class="modal-card-title">从稿件库拣选</p>
       <button type="button" class="delete" aria-label="关闭" data-close-pick></button>
     </header>
-    <section class="modal-card-body">
+    <% ' 搜索区与底部按钮回归小尺寸（与页面其它控件同尺度）：只把「列表空间」放大，
+       ' 避免笔记本屏幕上顶栏/底栏占位过多显得挤压 %>
+    <section class="modal-card-body rd-pick-body">
       <div class="field has-addons mb-2">
         <div class="control is-expanded">
-          <input class="input is-small" type="text" id="pickKw" placeholder="标题关键字" autocomplete="off">
+          <input class="input is-small" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" autocomplete="off">
         </div>
         <div class="control">
           <span class="select is-small">
             <select id="pickType" aria-label="稿件类型">
-              <option value="">全部</option>
+              <option value="">全部类型</option>
               <option value="0">标准</option>
               <option value="1">新媒</option>
             </select>
@@ -648,16 +715,22 @@ End If
         </div>
       </div>
       <div id="pickList" class="rd-pick-list">
-        <% ' 与 rundown_edit act=adddoc 的实际行为一致：带入标题（含模板前缀）/记者/来源；
-           ' 不含时长与备注；同稿去重；点「加入」后整页刷新 %>
-        <p class="help mb-0">按标题关键字搜索稿件库（可限定类型），点「加入」写入条目：带入<b>标题（含所选模板的标题前缀）</b>、记者、来源（标准／新媒），时长与备注留空待填；同一稿件在单内只保留一条，「已在单中」表示已加入。加入后本页会刷新——<b>表格内未保存的改动会丢失</b>。</p>
+        <% ' 与 rundown_edit act=adddoc 的实际行为一致：带入标题（含模板前缀）/记者（含合作记者）/来源；
+           ' 不含时长与备注；同稿去重；「加入」为异步写入，浮窗保持打开 %>
+        <p class="help mb-0">按标题关键字搜索稿件库（可限定类型），点「加入」写入条目：带入<b>标题（含所选模板的标题前缀）</b>、记者（含合作记者）、来源（标准／新媒），时长与备注留空待填；同一稿件在单内只保留一条，「已在单中」表示已加入。点「加入」不会关闭本窗；关闭时若表格有未保存改动会先提示。</p>
       </div>
     </section>
+    <footer class="modal-card-foot rd-pick-foot">
+      <span class="rd-pick-count" id="pickAdded">本次已加入 0 条</span>
+      <span class="buttons mb-0 ml-auto">
+        <button type="button" class="button is-small is-link" id="pickDone" data-close-pick>完成（刷新表格）</button>
+      </span>
+    </footer>
   </div>
 </div>
 
 <!--#include file="pagefoot.asp"-->
-<script src="js/rundown_edit.js?v=20260930"></script>
+<script src="js/rundown_edit.js?v=20261002"></script>
 </body>
 </html>
 

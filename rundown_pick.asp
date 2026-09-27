@@ -23,9 +23,19 @@ If Session("jb") <> "bj" And Session("jb") <> "admin" Then
 End If
 
 Dim kw, kwT, typeF, strSql, rsL, outItems, itN, rdId, addMap, rsA
+Dim coopSql, repAll
 kw = Trim(Request.QueryString("kw") & "")
 typeF = Trim(Request.QueryString("type") & "")
 If typeF <> "0" And typeF <> "1" Then typeF = ""
+
+' 记者列与「加入」写入表格的口径一致：主记者 + 合作记者（绑定表其余记者，顿号连接）。
+' 绑定表未就绪（ScoreReady=False）时不带该子查询，退化为仅主记者
+coopSql = ""
+If ScoreReady() Then
+    coopSql = "(SELECT GROUP_CONCAT(u2.username ORDER BY dr.user_id SEPARATOR '、')" & _
+              " FROM doc_reporters dr INNER JOIN oauser u2 ON u2.id = dr.user_id" & _
+              " WHERE dr.doc_id = d.id AND (d.Reporter IS NULL OR dr.user_id <> d.Reporter)) AS coop"
+End If
 
 ' 已加入标记：rd=串联单 id 时预取本单已含稿件 id 一次（避免逐行 EXISTS），
 ' 供编排页把「已在单中」的稿件标记出来并禁用加入——从源头防重复
@@ -42,6 +52,7 @@ If rdId > 0 Then
 End If
 
 strSql = "SELECT d.id, d.DocTitle, u.username AS rname, d.type+0 AS typeNum, DATE_FORMAT(d.Docdata, '%Y-%m-%d') AS dd"
+If coopSql <> "" Then strSql = strSql & ", " & coopSql
 strSql = strSql & " FROM doc d LEFT JOIN oauser u ON u.id = d.Reporter WHERE 1=1"
 If typeF <> "" Then
     strSql = strSql & " AND d.type=" & CLng(typeF)
@@ -59,7 +70,20 @@ Do While Not rsL.EOF
     If itN > 0 Then outItems = outItems & ","
     outItems = outItems & "{""id"":" & CLng(rsL("id") & "")
     outItems = outItems & ",""title"":" & RnJsonStr(rsL("DocTitle") & "")
-    outItems = outItems & ",""rep"":" & RnJsonStr(rsL("rname") & "")
+    ' 记者展示＝主记者 + 合作记者（与写入表格的值一致，便于拣稿时核对）
+    repAll = rsL("rname") & ""
+    If coopSql <> "" Then
+        If Not IsEmpty(rsL("coop")) Then
+            If (rsL("coop") & "") <> "" Then
+                If repAll = "" Then
+                    repAll = rsL("coop") & ""
+                Else
+                    repAll = repAll & "、" & (rsL("coop") & "")
+                End If
+            End If
+        End If
+    End If
+    outItems = outItems & ",""rep"":" & RnJsonStr(repAll)
     outItems = outItems & ",""type"":" & CLng(rsL("typeNum") & "")
     outItems = outItems & ",""date"":" & RnJsonStr(rsL("dd") & "")
     outItems = outItems & ",""added"":" & IIf(addMap.Exists(CLng(rsL("id") & "")), "true", "false") & "}"

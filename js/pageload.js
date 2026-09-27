@@ -24,6 +24,9 @@ document.addEventListener('click', (e) => {
   /* 下载链接（Content-Disposition: attachment）不发生页面导航，遮罩将无人隐藏，
      会永久停留——凡带 download 属性的链接一律不弹遮罩 */
   if (a.hasAttribute('download')) { return; }
+  /* AJAX 链接（点击后由脚本 preventDefault 再 fetch，同样不发生页面导航）：
+     标记 data-noload 即不弹遮罩，避免遮罩停留无人关闭（同 download 的成因） */
+  if (a.hasAttribute('data-noload')) { return; }
   if (/\.asp(\?|$)/i.test(href)) {
     showPageLoading('正在加载…');
   }
