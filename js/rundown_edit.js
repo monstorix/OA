@@ -51,7 +51,7 @@
         + '<div class="rd-pick-title" title="' + esc(it.title) + '">' + esc(it.title) + '</div>'
         + '<div class="rd-pick-meta">' + esc(TYPE_NAME[it.type] || '') + (it.rep ? ' · ' + esc(it.rep) : '') + (it.date ? ' · ' + esc(it.date) : '') + '</div>'
         + (it.added
-          ? '<span class="tag is-light is-small">已在单中</span>'
+          ? '<span class="tag is-light">已在单中</span>'
           : '<a class="button is-small is-link rd-pick-add" data-noload href="rundown_edit.asp?id=' + rundId + '&amp;act=adddoc&amp;doc_id=' + it.id + '">加入</a>')
         + '</div>').join('');
     };
@@ -84,7 +84,7 @@
       const row = a.closest('.rd-pick-item');
       if (row) { row.classList.add('rd-pick-added'); }
       const tag = document.createElement('span');
-      tag.className = 'tag is-light is-small';
+      tag.className = 'tag is-light';
       tag.textContent = '已在单中';
       a.replaceWith(tag);
       addedCount += 1;

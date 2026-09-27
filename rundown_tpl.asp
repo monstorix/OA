@@ -366,11 +366,11 @@ For li2 = 0 To lCnt - 1
 %>
           <tr>
             <td><%=RnHTM(lNames(li2))%><%If lRems(li2) <> "" Then%><p class="help mb-0"><%=RnHTM(lRems(li2))%></p><%End If%></td>
-            <td><span class="tag is-light is-small"><%=RnScopeName(lScopes(li2))%></span></td>
+            <td><span class="tag is-light"><%=RnScopeName(lScopes(li2))%></span></td>
             <td class="is-size-7"><%If lDefs(li2) = "" Then%><span class="has-text-grey">—</span><%Else%><%=RnHTM(lDefs(li2))%><%End If%></td>
             <td class="is-size-7"><%=colCntShow%> 列</td>
             <td class="is-size-7"><%=RnHTM(lSigns(li2))%></td>
-            <td><span class="tag is-light is-small"><%=styleName%></span></td>
+            <td><span class="tag is-light"><%=styleName%></span></td>
             <td class="is-size-7"><%=paperName%></td>
             <td class="td-actions">
               <button type="button" class="button is-small is-link is-light tpl-edit-btn"

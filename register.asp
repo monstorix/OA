@@ -194,8 +194,9 @@ Set conn = Nothing
               <p class="help mb-2">设置后忘记密码时可在登录页自助找回；跳过则需联系管理员重置密码。</p>
               <div class="field">
                 <label class="label is-small" for="sq_q">密保问题</label>
-                <div class="control select is-small" style="width:100%;">
-                  <select id="sq_q" name="sq_q" style="width:100%;" data-custom-target="sqCustomWrap">
+                <div class="control">
+                  <div class="select is-small is-fullwidth">
+                    <select id="sq_q" name="sq_q" data-custom-target="sqCustomWrap">
                     <option value="">不设置（可稍后在个人信息中完善）</option>
 <%
 Dim sqPresets, sqP
@@ -208,6 +209,7 @@ Next
 %>
                     <option value="custom"<%If sqQ <> "" And sqQCustom <> "" Then%> selected<%End If%>>自定义问题…</option>
                   </select>
+                  </div>
                 </div>
               </div>
               <div class="field" id="sqCustomWrap" style="display:none;">

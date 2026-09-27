@@ -400,7 +400,8 @@ End If
       <% ' 乐观锁基线 + 修改痕迹（由 revdiff.js 在提交前生成） %>
       <input type="hidden" name="baseVer" id="baseVer" value="<%If collabOn Then%><%=baseVer%><%Else%>0<%End If%>">
       <input type="hidden" name="RevDiff" id="RevDiff" value="">
-      <div class="columns is-variable is-4">
+      <% ' 列间距：Bulma 1.0 已删除 .is-variable，间距修饰直接写在容器上（is-4 = 1rem，与旧写法等值） %>
+      <div class="columns is-4">
         <% ' 左栏：标题 + 编辑器（移动端整栏堆叠；桌面 flex 撑满与右栏底对齐） %>
         <div class="column is-three-quarters doc-left-col">
           <div class="field mb-2">

@@ -554,7 +554,7 @@ If tplCnt2 = 0 Then
 <%If colOn.Exists("duration") Then%>
               <span class="tag is-light ml-2" id="rdTotal" title="全部条目时长合计">合计 <%=RnDurHuman(totSecE)%><%If badDurE > 0 Then%>（<%=badDurE%> 条待核）<%End If%></span>
 <%End If%>
-              <span class="tag is-light is-small ml-2" title="字段由所配模板的启用列决定">模板：<%=RnHTM(tplArrE(1))%>（<%=nEditCols%> 项可编辑）</span>
+              <span class="tag is-light ml-2" title="字段由所配模板的启用列决定">模板：<%=RnHTM(tplArrE(1))%>（<%=nEditCols%> 项可编辑）</span>
             </div>
           </div>
           <div class="level-right">
@@ -577,7 +577,7 @@ If tplCnt2 = 0 Then
            '   · 合计标签在标题右侧（非右上角）。措辞须点明丢失范围，避免误以为每次添加都要先保存 %>
         <p class="help mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回。字段随所配打印模板的启用列显示（在「模板与栏目管理」中调整）<%If colOn.Exists("duration") Then%>；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code> 等写法，保存时自动换算为 <code>m:ss</code>，标题旁实时合计<%End If%>。</p>
         <p class="help mt-0 mb-2 has-text-grey"><span class="icon is-small"><i data-lucide="info"></i></span><span><b>「加入」（拣稿）与「调序」是异步操作</b>：不刷新页面、不会丢失行内改动。「空白条目 / 删除 / 应用到全部条目」会整页刷新——<b>仅表格内已改动但尚未保存的内容会被丢弃</b>（已保存的条目不受影响），有改动请先点「保存全部条目」。</span></p>
-        <div class="table-container rd-items-box">
+        <div class="table-container">
         <table class="table is-fullwidth is-narrow rd-items">
         <thead>
         <tr>
@@ -730,7 +730,7 @@ End If
 </div>
 
 <!--#include file="pagefoot.asp"-->
-<script src="js/rundown_edit.js?v=20261002"></script>
+<script src="js/rundown_edit.js?v=20261025"></script>
 </body>
 </html>
 
