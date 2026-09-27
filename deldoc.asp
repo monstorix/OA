@@ -38,6 +38,20 @@ If id = -1 Then
     Response.End
 End If
 
+' 删除后的返回目标（back 参数）：承接 search.asp「从检索结果里删除 → 回到同一套
+' 条件与页码的结果页」，缺省仍回稿件库；原先一律回稿件库，删除会把用户弹走。
+' 防开放重定向：白名单只放行站内两个列表页 + 其查询串（锚定页面名，禁止 //、
+' 协议前缀与外站），长度上限 300；非法值静默丢弃并回退默认
+Dim backUrl, backRaw, bRe
+backUrl = "gjgl.asp"
+backRaw = Trim(Request.QueryString("back") & "")
+If backRaw <> "" And Len(backRaw) <= 300 Then
+    Set bRe = Server.CreateObject("VBScript.RegExp")
+    bRe.Pattern = "^(search|gjgl)\.asp(\?[A-Za-z0-9%&=_\.\+-]*)?$"
+    If bRe.Test(backRaw) Then backUrl = backRaw
+    Set bRe = Nothing
+End If
+
 If id <> 0 Then
     ' 【G3DB 迁移】五表删除入同一事务——doc 主行与四张子表（tags/reporters/
     ' revisions/locks）原子清除，中途失败整体回滚，杜绝「主行删了子表留下」
@@ -86,7 +100,7 @@ Set conn = Nothing
 <html lang="zh-CN" data-theme="light">
 <head>
 <% pageTitle = "删除稿件" %>
-<meta http-equiv="refresh" content="2; url=gjgl.asp">
+<meta http-equiv="refresh" content="2; url=<%=Server.HTMLEncode(backUrl)%>">
 <!--#include file="pagehead.asp"-->
 </head>
 <body class="has-navbar-fixed-top">
@@ -95,7 +109,12 @@ Set conn = Nothing
   <div class="container is-max-desktop">
     <div class="message is-success">
       <div class="message-header">删除成功</div>
-      <div class="message-body">稿件已删除，系统自动返回稿件列表。</div>
+      <div class="message-body">稿件已删除，2 秒后自动返回；也可点下方按钮立即返回。</div>
+    </div>
+    <div class="buttons is-centered mt-3 mb-0">
+      <a class="button is-link" href="<%=Server.HTMLEncode(backUrl)%>">
+        <span class="icon is-small"><i data-lucide="arrow-left"></i></span><span>立即返回</span>
+      </a>
     </div>
   </div>
 </section>

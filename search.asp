@@ -137,29 +137,133 @@ If iPageNum < 1 Then iPageNum = 1
 
 iRowsPerPage = 20
 
-' 构建查询条件：
-'   表单提交（ssxs=shi 且非翻页回传）→ 依据表单值生成条件；表单值逐键存入
-'   Session("SearchKw") 等纯字符串键，供翻页后表单回显——不用 Dictionary 对象
-'   （会话序列化对对象类型不可靠，曾致翻页后搜索框回显偶发丢失）
-'   翻页回传（sffy=shi）→ 复用 Session 中的条件、排序与回显键
-'   直接访问 → 空条件（WHERE 1=2，沿用"未搜索不显示结果"）并清空回显键
-If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
-    Session("SearchKw")        = Trim(Request.Form("keyword") & "")
-    Session("SearchJzmc")      = Trim(Request.Form("jzmc") & "")
-    Session("SearchDocType")   = Trim(Request.Form("docType") & "")
-    Session("SearchTagid")     = Trim(Request.Form("tagid") & "")
-    Session("SearchGjdata")    = Trim(Request.Form("gjdata") & "")
-    Session("SearchDocdata")   = Trim(Request.Form("docdata") & "")
-    Session("SearchDocdataks") = Trim(Request.Form("docdataks") & "")
-    Session("SearchDocdatajs") = Trim(Request.Form("docdatajs") & "")
-    Session("SearchScope")     = Trim(Request.Form("scope") & "")
+' 构建查询条件（**条件一律来自 URL，不再寄存 Session**）：
+'   原实现把条件逐键写入 Session("SearchKw") 等，而翻页链接只带 iPageNum——于是
+'   同一账号开多个标签页各搜一套条件时会互相覆盖（后一次提交冲掉前一次），
+'   刷新/收藏/把结果链接发给同事也全部失效（实测确认的缺陷）。
+'   现在：表单改 GET，条件随 URL 往返 → 多标签页天然独立、URL 可刷新/收藏/分享、
+'   浏览器后退回到上一次结果；服务端每次请求按 URL 重建 WHERE/ORDER（无状态、可重复）。
+'   提交标记 ssxs=shi：空条件提交＝浏览全部稿件（原语义）；无标记的直接访问＝无结果。
+'   兼容：历史书签里的翻页串 sffy=shi 同样视为已提交，不至于变成空结果。
+' —— URL 是不可信输入：短串统一 Trim；日期走白名单校验（值会进 SQL 字面量）；
+'    自身链接用的规范串统一 URL 编码（同时消掉写进 HTML 属性/JS 字符串的引号越界）。
+Dim qsKw, qsScope, qsJzmc, qsType, qsTag, qsGj, qsDoc, qsKs, qsJs, qsSub
 
+' —— 部署瞬时护栏：**旧标签页**里的检索表单仍是 POST（action=search.asp?ssxs=shi）——
+' 条件在表单体而不在 URL，按新逻辑会被当成「空条件提交」而列出全部稿件。
+' 故识别到「POST + ssxs=shi」即把表单值整理成规范 GET 串 302 过去（POST/Redirect/GET），
+' 用户不刷新旧页面也能拿到正确结果；表单值同样走白名单/日期校验后才进入跳转串。
+If Request.ServerVariables("REQUEST_METHOD") = "POST" And Trim(Request.Form("ssxs") & "") = "shi" Then
+    Dim lgQs, lgV
+    lgQs = "ssxs=shi"
+    lgV = Trim(Request.Form("keyword") & "")
+    If lgV <> "" Then lgQs = lgQs & "&keyword=" & Server.URLEncode(lgV)
+    lgV = Trim(Request.Form("scope") & "")
+    If lgV = "title" Or lgV = "content" Then lgQs = lgQs & "&scope=" & lgV
+    lgV = Trim(Request.Form("jzmc") & "")
+    If lgV <> "" Then lgQs = lgQs & "&jzmc=" & Server.URLEncode(lgV)
+    lgV = Trim(Request.Form("docType") & "")
+    If lgV = "0" Or lgV = "1" Then lgQs = lgQs & "&docType=" & lgV
+    lgV = Trim(Request.Form("tagid") & "")
+    If QsDigits(lgV) Then lgQs = lgQs & "&tagid=" & lgV
+    lgV = DateOk(Request.Form("gjdata") & "")
+    If lgV <> "" Then lgQs = lgQs & "&gjdata=" & lgV
+    lgV = DateOk(Request.Form("docdata") & "")
+    If lgV <> "" Then lgQs = lgQs & "&docdata=" & lgV
+    lgV = DateOk(Request.Form("docdataks") & "")
+    If lgV <> "" Then lgQs = lgQs & "&docdataks=" & lgV
+    lgV = DateOk(Request.Form("docdatajs") & "")
+    If lgV <> "" Then lgQs = lgQs & "&docdatajs=" & lgV
+    Response.Redirect "search.asp?" & lgQs & "&iPageNum=1"
+    Response.End
+End If
+
+Function QsGet(ByVal qName)
+    QsGet = Trim(Request.QueryString(qName) & "")
+End Function
+
+' 纯数字校验（项目既有口径：^[0-9]{1,9}$，与 DocIdLng 一致）
+Function QsDigits(ByVal s)
+    Dim t, re
+    t = Trim(s & "")
+    QsDigits = False
+    If t = "" Then Exit Function
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "^[0-9]{1,9}$"
+    QsDigits = re.Test(t)
+    Set re = Nothing
+End Function
+
+' 日期校验：只接受真实存在的 YYYY-MM-DD——正则挡格式，DateSerial 往返比对挡
+' 越界值（02-31 会被正规化为 03-03，比对不等即判非法）；不合法一律当未填。
+' 传字符串而非参数名：URL 路径与本页下文的「旧标签页 POST 桥」共用同一口径
+Function DateOk(ByVal t)
+    Dim y, m, d, dd, re
+    DateOk = ""
+    t = Trim(t & "")
+    If t = "" Then Exit Function
+    Set re = Server.CreateObject("VBScript.RegExp")
+    re.Pattern = "^\d{4}-\d{2}-\d{2}$"
+    If re.Test(t) Then
+        y = CLng(Left(t, 4))
+        m = CLng(Mid(t, 6, 2))
+        d = CLng(Right(t, 2))
+        If y >= 1900 And y <= 2200 Then
+            dd = DateSerial(y, m, d)
+            If Year(dd) = y And Month(dd) = m And Day(dd) = d Then DateOk = t
+        End If
+    End If
+    Set re = Nothing
+End Function
+
+' 自身链接（分页、行内删除回跳）用的规范查询串：只列非空条件，值统一 URL 编码
+Function QsCrit()
+    Dim p
+    p = "ssxs=shi"
+    If qsKw <> "" Then p = p & "&keyword=" & Server.URLEncode(qsKw)
+    If qsScope <> "" Then p = p & "&scope=" & Server.URLEncode(qsScope)
+    If qsJzmc <> "" Then p = p & "&jzmc=" & Server.URLEncode(qsJzmc)
+    If qsType <> "" Then p = p & "&docType=" & Server.URLEncode(qsType)
+    If qsTag <> "" Then p = p & "&tagid=" & Server.URLEncode(qsTag)
+    If qsGj <> "" Then p = p & "&gjdata=" & Server.URLEncode(qsGj)
+    If qsDoc <> "" Then p = p & "&docdata=" & Server.URLEncode(qsDoc)
+    If qsKs <> "" Then p = p & "&docdataks=" & Server.URLEncode(qsKs)
+    If qsJs <> "" Then p = p & "&docdatajs=" & Server.URLEncode(qsJs)
+    QsCrit = p
+End Function
+
+' 读参数并就地归一化：白名单外的取值一律归位为「全部」/丢弃，进 SQL 前即已安全
+qsKw = QsGet("keyword")
+qsScope = QsGet("scope")
+If qsScope <> "title" And qsScope <> "content" Then qsScope = ""
+qsJzmc = QsGet("jzmc")
+qsType = QsGet("docType")
+If qsType <> "0" And qsType <> "1" Then qsType = ""
+' 标签 id：按项目既有口径 ^[0-9]{1,9}$ 校验（比 IsNumeric 更严——全角数字、
+' 科学计数法等写法一律丢弃），保证进 SQL 的只有纯数字
+qsTag = QsGet("tagid")
+If Not QsDigits(qsTag) Then qsTag = ""
+qsGj = DateOk(QsGet("gjdata"))
+qsDoc = DateOk(QsGet("docdata"))
+qsKs = DateOk(QsGet("docdataks"))
+qsJs = DateOk(QsGet("docdatajs"))
+qsSub = (QsGet("ssxs") = "shi" Or QsGet("sffy") = "shi")
+
+' 局部刷新模式（ajax=1）：只输出结果区（#srResult），不输出外壳（head/nav/工具条/检索面板/脚本）。
+' 供 js/search.js 在「筛选、翻页、即时检索」时 fetch 同一 URL 的结果区做替换——条件本就随
+' URL 往返，故 AJAX 只是换一种取数方式，服务端不必有第二套查询逻辑（避免双份实现漂移）。
+' 额外要求请求头 X-SR-Part: 1（前端 fetch 自带）：既防「有人在地址栏手改 ajax=1 只拿到半截页」，
+' 也让片段模式永远不会经浏览器历史/书签复现
+Dim ajaxReq
+ajaxReq = (QsGet("ajax") = "1" And Trim(Request.ServerVariables("HTTP_X_SR_PART") & "") = "1")
+
+If qsSub Then
     strWhere = " WHERE 1=1"
-    kw = Trim(Session("SearchKw") & "")
+    kw = qsKw
     kwLike = SqlLike(StripSpace(kw))
     ' 关键字范围：title=仅标题 content=仅正文 其余（含空）=标题与正文都筛；
     ' 白名单外的值一律归位为「全部」
-    kwScope = Session("SearchScope") & ""
+    kwScope = qsScope & ""
     If kwScope <> "title" And kwScope <> "content" Then kwScope = ""
     ' 主搜索：按「关键字范围」命中。双侧空白不敏感（关键字与文本均剔除
     ' 全部空白后比对，正文剥离 HTML 标签）——空格数量、全/半角、被内联标签
@@ -173,21 +277,21 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
             strWhere = strWhere & " AND (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%' OR " & ContentPlainExpr() & " LIKE '%" & kwLike & "%')"
         End If
     End If
-    jzmc = SqlStr(Session("SearchJzmc") & "")
+    jzmc = SqlStr(qsJzmc & "")
     If jzmc <> "" Then strWhere = strWhere & " AND Reporter IN (SELECT id FROM oauser WHERE username='" & jzmc & "')"
     ' 标签筛选：选中的标签须挂在该稿件上（doc_tags 关联子查询；
     ' doc_tags 无 id 列，外层 id 无歧义）
-    tagid = Session("SearchTagid") & ""
+    tagid = qsTag & ""
     If tagid <> "" And IsNumeric(tagid) Then strWhere = strWhere & " AND d.id IN (SELECT doc_id FROM doc_tags WHERE tags_id=" & CLng(tagid) & ")"
     ' 稿件类型筛选：0=标准稿件 1=新媒
-    tagid = Session("SearchDocType") & ""
+    tagid = qsType & ""
     If tagid = "0" Or tagid = "1" Then strWhere = strWhere & " AND d.type=" & tagid
-    gjdata = SqlStr(Session("SearchGjdata") & "")
+    gjdata = SqlStr(qsGj & "")
     If gjdata <> "" Then strWhere = strWhere & " AND gjdata='" & gjdata & "'"
-    docdata = SqlStr(Session("SearchDocdata") & "")
+    docdata = SqlStr(qsDoc & "")
     If docdata <> "" Then strWhere = strWhere & " AND Docdata LIKE '%" & docdata & "%'"
-    docdataks = SqlStr(Session("SearchDocdataks") & "")
-    docdatajs = SqlStr(Session("SearchDocdatajs") & "")
+    docdataks = SqlStr(qsKs & "")
+    docdatajs = SqlStr(qsJs & "")
     If docdataks <> "" And docdatajs <> "" Then
         ' 提交时间为 datetime（保存时写入含时刻的 Now()）：结束边界用「次日零点
         ' 前开区间」而非 <= 当日零点，否则截止日当天提交的稿件会被整批漏掉
@@ -196,37 +300,20 @@ If Request("ssxs") = "shi" And Request("sffy") <> "shi" Then
     End If
     ' 排序：范围含标题（全部）时标题命中的稿件优先于仅正文命中（判定口径与
     ' WHERE 一致）；仅标题时命中行全是标题命中、仅正文时全是正文命中，
-    ' 两种情况优先级排序无意义，直接按 id 倒序。排序随条件一并保存，
-    ' 翻页复用保证顺序一致
+    ' 两种情况优先级排序无意义，直接按 id 倒序。排序与条件同源（都由 URL 重建），
+    ' 因此各页顺序恒定，翻页不会出现同一稿件跨页漂移
     strOrder = " ORDER BY d.id DESC"
     If kwLike <> "" And kwScope = "" Then
         strOrder = " ORDER BY (" & TitlePlainExpr() & " LIKE '%" & kwLike & "%') DESC"
         strOrder = strOrder & ", d.id DESC"
     End If
-    Session("SearchWhere") = strWhere
-    Session("SearchOrder") = strOrder
-ElseIf Request("sffy") = "shi" Then
-    ' 翻页回传：条件与排序复用 Session；回显键原样生效
-    strWhere = Session("SearchWhere") & ""
-    strOrder = Session("SearchOrder") & ""
-    If strOrder = "" Then strOrder = " ORDER BY d.id DESC"
 Else
-    Session("SearchKw") = ""
-    Session("SearchJzmc") = ""
-    Session("SearchDocType") = ""
-    Session("SearchTagid") = ""
-    Session("SearchGjdata") = ""
-    Session("SearchDocdata") = ""
-    Session("SearchDocdataks") = ""
-    Session("SearchDocdatajs") = ""
-    Session("SearchScope") = ""
+    ' 未提交检索（直接访问，或点「清除条件」后进入）：沿用「未搜索不显示结果」
     strWhere = " WHERE 1=2"
     strOrder = " ORDER BY d.id DESC"
-    Session("SearchWhere") = strWhere
-    Session("SearchOrder") = strOrder
 End If
 
-' 翻页回传时 Session 过期会使 strWhere 落空（无 WHERE 全表泄漏），安全兜底为无结果
+' 兜底：条件串落空时安全归位为无结果（防「无 WHERE」意外返回全表）
 If Trim(strWhere) = "" Then strWhere = " WHERE 1=2"
 
 ' 记者可见范围（全站检索）：所有人都能索引全站稿件；记者对非本人稿件
@@ -243,10 +330,10 @@ End If
 
 ' 高级筛选激活标记：任一高级条件非空时，筛选区自动展开并回显
 hasAdvanced = False
-If (Session("SearchJzmc") & "") <> "" Or (Session("SearchDocType") & "") <> "" Or (Session("SearchTagid") & "") <> "" _
-    Or (Session("SearchGjdata") & "") <> "" Or (Session("SearchDocdata") & "") <> "" _
-    Or (Session("SearchDocdataks") & "") <> "" Or (Session("SearchDocdatajs") & "") <> "" _
-    Or (Session("SearchScope") & "") <> "" Then
+If (qsJzmc & "") <> "" Or (qsType & "") <> "" Or (qsTag & "") <> "" _
+    Or (qsGj & "") <> "" Or (qsDoc & "") <> "" _
+    Or (qsKs & "") <> "" Or (qsJs & "") <> "" _
+    Or (qsScope & "") <> "" Then
     hasAdvanced = True
 End If
 
@@ -451,6 +538,8 @@ If Session("jb") = "bj" Or Session("jb") = "admin" Then
     Next
 End If
 %>
+<% ' —— 外壳起点：局部刷新模式一律跳过（只留结果区 #srResult）—— %>
+<%If Not ajaxReq Then%>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light">
 <head>
@@ -510,12 +599,20 @@ End If
       <%End If%>
     </div>
 
-    <form action="search.asp?ssxs=shi" method="post" onsubmit="if (!jcDoc()) return false; showPageLoading('正在检索…');">
+    <% ' 检索条件随 URL 往返（GET）：多标签页各持一套条件、结果 URL 可刷新/收藏/分享。
+       ' 注意 GET 表单会丢弃 action 上的查询串，故「已提交」标记与页码必须做成隐藏域：
+       '   ssxs=shi → 空条件提交＝浏览全部稿件（与旧行为一致）
+       '   iPageNum=1 → 改条件提交后回到第 1 页（否则可能带着旧页码）
+       ' onsubmit 交给 js/search.js 的 srSubmit：有 JS 时局部刷新，无 JS 或脚本异常时
+       ' 表单按原生 GET 提交（回退路径与改造前完全一致） %>
+    <form id="srForm" action="search.asp" method="get" onsubmit="return srSubmit(event);">
+      <input type="hidden" name="ssxs" value="shi">
+      <input type="hidden" name="iPageNum" value="1">
       <div class="box">
         <!-- 主搜索：标题 / 正文内容模糊搜索（正文已迁移为 HTML 长文本，支持 LIKE 命中） -->
         <div class="field has-addons">
           <div class="control is-expanded">
-            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(Session("SearchKw") & "")%>" placeholder="输入关键字，默认匹配标题与正文；高级筛选可限定范围">
+            <input class="input is-medium" type="text" name="keyword" value="<%=Server.HTMLEncode(qsKw)%>" placeholder="输入关键字，默认匹配标题与正文；高级筛选可限定范围">
           </div>
           <div class="control">
             <% ' is-hidden-mobile：移动端按钮只留图标省宽度；aria-label 补足可访问性 %>
@@ -545,9 +642,9 @@ End If
               <label class="label is-small">关键字范围</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="scope" style="width:100%;">
-                  <option value=""<%If (Session("SearchScope") & "") = "" Then%> selected<%End If%>>全部（标题+正文）</option>
-                  <option value="title"<%If (Session("SearchScope") & "") = "title" Then%> selected<%End If%>>仅标题</option>
-                  <option value="content"<%If (Session("SearchScope") & "") = "content" Then%> selected<%End If%>>仅正文</option>
+                  <option value=""<%If (qsScope & "") = "" Then%> selected<%End If%>>全部（标题+正文）</option>
+                  <option value="title"<%If (qsScope & "") = "title" Then%> selected<%End If%>>仅标题</option>
+                  <option value="content"<%If (qsScope & "") = "content" Then%> selected<%End If%>>仅正文</option>
                 </select>
               </div>
             </div>
@@ -555,7 +652,7 @@ End If
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">记者名称</label>
-              <div class="control"><input class="input is-small" type="text" name="jzmc" value="<%=Server.HTMLEncode(Session("SearchJzmc") & "")%>"></div>
+              <div class="control"><input class="input is-small" type="text" name="jzmc" value="<%=Server.HTMLEncode(qsJzmc & "")%>"></div>
             </div>
           </div>
           <div class="column is-3">
@@ -563,9 +660,9 @@ End If
               <label class="label is-small">稿件类型</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="docType" style="width:100%;">
-                  <option value=""<%If (Session("SearchDocType") & "") = "" Then%> selected<%End If%>>全部</option>
-                  <option value="0"<%If (Session("SearchDocType") & "") = "0" Then%> selected<%End If%>>标准稿件</option>
-                  <option value="1"<%If (Session("SearchDocType") & "") = "1" Then%> selected<%End If%>>新媒</option>
+                  <option value=""<%If (qsType & "") = "" Then%> selected<%End If%>>全部</option>
+                  <option value="0"<%If (qsType & "") = "0" Then%> selected<%End If%>>标准稿件</option>
+                  <option value="1"<%If (qsType & "") = "1" Then%> selected<%End If%>>新媒</option>
                 </select>
               </div>
             </div>
@@ -575,7 +672,7 @@ End If
               <label class="label is-small">标签</label>
               <div class="control select is-small" style="width:100%;">
                 <select name="tagid" style="width:100%;">
-                  <option value=""<%If (Session("SearchTagid") & "") = "" Then%> selected<%End If%>>全部</option>
+                  <option value=""<%If (qsTag & "") = "" Then%> selected<%End If%>>全部</option>
 <%
 ' 全站标签供下拉筛选（选中态回显：与会话回显键 tagid 一致时加 selected）
 Set rsT = Nothing
@@ -583,7 +680,7 @@ If g3Ready Then Set rsT = g3.Query("SELECT id, name FROM tags ORDER BY id ASC")
 If Not g3Ready Or IsEmpty(rsT) Then Set rsT = conn.Execute("SELECT id, name FROM tags ORDER BY id ASC")
 Do While Not rsT.EOF
     optSel = ""
-    If (Session("SearchTagid") & "") = CStr(CLng(rsT("id"))) Then optSel = " selected"
+    If (qsTag & "") = CStr(CLng(rsT("id"))) Then optSel = " selected"
     Response.Write "<option value=""" & CLng(rsT("id")) & """" & optSel & ">" & Server.HTMLEncode(rsT("name") & "") & "</option>"
     rsT.MoveNext
 Loop
@@ -597,22 +694,22 @@ Set rsT = Nothing
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">播出时间</label>
-              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(Session("SearchGjdata") & "")%>"></div>
+              <div class="control"><input class="input is-small" type="date" name="gjdata" value="<%=Server.HTMLEncode(qsGj & "")%>"></div>
             </div>
           </div>
           <div class="column is-3">
             <div class="field">
               <label class="label is-small">提交时间</label>
-              <div class="control"><input class="input is-small" type="date" name="docdata" value="<%=Server.HTMLEncode(Session("SearchDocdata") & "")%>"></div>
+              <div class="control"><input class="input is-small" type="date" name="docdata" value="<%=Server.HTMLEncode(qsDoc & "")%>"></div>
             </div>
           </div>
           <div class="column is-6">
             <div class="field">
               <label class="label is-small">提交时间段</label>
               <div class="control is-flex is-align-items-center">
-                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(Session("SearchDocdataks") & "")%>">
+                <input class="input is-small" type="date" name="docdataks" id="docdataks" value="<%=Server.HTMLEncode(qsKs & "")%>">
                 <span class="mx-2">--</span>
-                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(Session("SearchDocdatajs") & "")%>">
+                <input class="input is-small" type="date" name="docdatajs" id="docdatajs" value="<%=Server.HTMLEncode(qsJs & "")%>">
               </div>
             </div>
           </div>
@@ -624,7 +721,11 @@ Set rsT = Nothing
         </details>
       </div>
     </form>
+<% ' —— 外壳终点：以下只余结果区，局部刷新（ajax=1）只回这一段 —— %>
+<%End If%>
 
+    <% ' 结果区容器：js/search.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡） %>
+    <div id="srResult">
     <%If totalRecords > 0 Then%>
     <% ' mt-5：box 是 form 内最后子元素拿不到 Bulma 的底边距，结果区（卡片/表格）统一与空态卡同款 24px 呼吸间距 %>
     <div class="table-container mt-5">
@@ -710,7 +811,9 @@ Set rsT = Nothing
         <%Else%>
         <a class="button is-small is-link is-light" href="DocEdit.asp?id=<%=rowId%>" target="_blank"><span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span></a>
         <%If Session("jb") = "admin" Or Session("jb") = "bj" Then%>
-        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
+        <% ' 删除后回跳到「当前这套检索条件 + 当前页码」的结果页（back 由服务端白名单校验）：
+           ' 原先 deldoc 一律回稿件库，从检索结果里删除会被弹走、条件丢失 %>
+        <a class="button is-small is-danger is-light" href="deldoc.asp?id=<%=rowId%>&amp;back=<%=Server.URLEncode("search.asp?" & QsCrit() & "&iPageNum=" & iPageNum)%>" data-confirm="确定删除该稿件吗？" data-danger><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></a>
         <%End If%>
         <%End If%>
       </td>
@@ -730,7 +833,8 @@ Set rsT = Nothing
       <h2 class="title is-5 mt-3 mb-1">没有符合条件的稿件</h2>
       <p class="help mb-0">试试调整或清除检索条件，也可以创建新稿件。</p>
       <div class="buttons is-centered mt-4 mb-1">
-        <a class="button is-link" href="search.asp">
+        <% ' data-noload：同样由 js/search.js 接管为局部刷新（并把检索表单恢复为空） %>
+        <a class="button is-link" data-noload href="search.asp">
           <span class="icon is-small"><i data-lucide="filter-x"></i></span><span>清除条件</span>
         </a>
         <a class="button" href="DocEdit.asp">
@@ -747,6 +851,9 @@ Set rsT = Nothing
     conn.Close
     Set conn = Nothing
     %>
+    </div>
+<% ' —— 尾部（容器闭合 + 页脚脚本 + 预览浮窗）也属外壳，局部刷新一律跳过 —— %>
+<%If Not ajaxReq Then%>
   </div>
 </section>
 
@@ -766,28 +873,34 @@ Set rsT = Nothing
     </section>
   </div>
 </div>
-<script src="js/search.js"></script>
+<% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
+<script src="js/search.js?v=20261018"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
 <script src="js/batchdl.js?v=20261013"></script>
 
 </body>
 </html>
+<%End If%>
 <%
 ' 分页导航（Bulma level + buttons：首页/上一页/页码跳转/下一页/末页）
 Sub ShowNavBar()
     Dim base
-    base = "search.asp?sffy=shi&iPageNum="
+    ' 分页链接携带**全部检索条件**（QsCrit 统一 URL 编码、只列非空项）：
+    ' 翻页结果因此自足——不再依赖 Session，多标签页/刷新/分享都拿到同一套条件
+    ' data-noload：这些链接由 js/search.js 接管为局部刷新（preventDefault 后 fetch），
+    ' 导航不会真正发生——没这个标记的话 js/pageload.js 会弹出全屏遮罩且无人关闭
+    base = "search.asp?" & QsCrit() & "&iPageNum="
     Response.Write "<nav class=""level""><div class=""level-left""><div class=""level-item""><span class=""has-text-grey"">合计 " & totalRecords & " 条</span></div></div>"
     Response.Write "<div class=""level-right""><div class=""buttons"">"
     If iPageNum > 1 Then
-        Response.Write "<a class=""button is-small"" href=""" & base & "1"">首页</a><a class=""button is-small"" href=""" & base & (iPageNum - 1) & """>上一页</a>"
+        Response.Write "<a class=""button is-small"" data-noload href=""" & base & "1"">首页</a><a class=""button is-small"" data-noload href=""" & base & (iPageNum - 1) & """>上一页</a>"
     Else
         Response.Write "<button type=""button"" class=""button is-small"" disabled>首页</button><button type=""button"" class=""button is-small"" disabled>上一页</button>"
     End If
     Response.Write "<input type=""text"" id=""pgnum"" class=""input is-small pgnum-w"" data-max=""" & totalPages & """ value=""" & iPageNum & """ onkeydown=""if(event.keyCode===13){goPage('" & base & "');}"">"
     Response.Write "<span class=""button is-static is-small"">/ " & totalPages & " 页</span>"
     If iPageNum < totalPages Then
-        Response.Write "<a class=""button is-small"" href=""" & base & (iPageNum + 1) & """>下一页</a><a class=""button is-small"" href=""" & base & totalPages & """>末页</a>"
+        Response.Write "<a class=""button is-small"" data-noload href=""" & base & (iPageNum + 1) & """>下一页</a><a class=""button is-small"" data-noload href=""" & base & totalPages & """>末页</a>"
     Else
         Response.Write "<button type=""button"" class=""button is-small"" disabled>下一页</button><button type=""button"" class=""button is-small"" disabled>末页</button>"
     End If
