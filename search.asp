@@ -49,16 +49,23 @@ End Function
 ' 关键字空白剥离：剔除全部空白（含全角空格 U+3000）。
 ' 旧稿文本中的空格经 Word/HTML 转换后被 <span> 切断、数量不定，
 ' 双侧（关键字与文本）统一剔除空白后比对，空格数量/类型差异全部免疫。
-' 【09-24 约束解除】VBScript.RegExp 为引擎原生（Go RE2），字符类
-' [\t\n\v\f\r \x{3000}]+ 全局替换与原纯字符遍历等价（探针实测 7 种空白）；
-' 仅用于关键字/标题等短串，与 SQL 侧 DocPlain 的剥离口径一致
+' 【为何用纯字符扫描而非 RegExp】本函数位于**每次关键字检索的必经路径**
+' （kwLike = SqlLike(StripSpace(kw))），而引擎在并发下会间歇性 CreateObject 失败
+' （Invalid class string 0x800401E3，引擎级；见项目记忆 09-20 条，当时修法即「重试 + 避免频繁创建」）。
+' 每请求创建一个 COM 对象等于给该风险开一扇常开门，故改回纯字符扫描——
+' 09-24 探针已实证与 RegExp 版等价（剥离半角 \t\n\v\f\r 空格 与 全角 U+3000），
+' 与 SQL 侧 DocPlain 的剥离口径一致
 Function StripSpace(ByVal s)
-    Dim re
-    Set re = Server.CreateObject("VBScript.RegExp")
-    re.Pattern = "[\t\n\v\f\r \x{3000}]+"
-    re.Global = True
-    StripSpace = re.Replace(s & "", "")
-    Set re = Nothing
+    Dim t, i, c, out
+    t = s & ""
+    out = ""
+    For i = 1 To Len(t)
+        c = AscW(Mid(t, i, 1))
+        If c <> 9 And c <> 10 And c <> 11 And c <> 12 And c <> 13 And c <> 32 And c <> &H3000 Then
+            out = out & Mid(t, i, 1)
+        End If
+    Next
+    StripSpace = out
 End Function
 
 ' SQL 侧文本规范化表达式（与 StripSpace 口径一致）：
@@ -175,6 +182,16 @@ If Request.ServerVariables("REQUEST_METHOD") = "POST" And Trim(Request.Form("ssx
     If lgV <> "" Then lgQs = lgQs & "&docdataks=" & lgV
     lgV = DateOk(Request.Form("docdatajs") & "")
     If lgV <> "" Then lgQs = lgQs & "&docdatajs=" & lgV
+    ' —— 早退前必须关连接 ——
+    ' 本页第 2-6 行的 include 已打开 G3DB/ADODB 连接，而引擎不因请求结束自动归还池连接；
+    ' 「早退路径不 Close」是项目记忆里查实过的根因（连接池滞留 → 顶到 max_connections → 全站 60s Deadline）。
+    ' 写法与页尾收尾一致
+    If g3Ready Then
+        g3.Close
+        Set g3 = Nothing
+    End If
+    conn.Close
+    Set conn = Nothing
     Response.Redirect "search.asp?" & lgQs & "&iPageNum=1"
     Response.End
 End If
@@ -184,37 +201,44 @@ Function QsGet(ByVal qName)
 End Function
 
 ' 纯数字校验（项目既有口径：^[0-9]{1,9}$，与 DocIdLng 一致）
+' 纯字符扫描（不建 RegExp 对象，理由同 StripSpace：热路径避开创 COM 的并发风险）
 Function QsDigits(ByVal s)
-    Dim t, re
+    Dim t, i, c
     t = Trim(s & "")
     QsDigits = False
-    If t = "" Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
-    re.Pattern = "^[0-9]{1,9}$"
-    QsDigits = re.Test(t)
-    Set re = Nothing
+    If t = "" Or Len(t) > 9 Then Exit Function
+    For i = 1 To Len(t)
+        c = AscW(Mid(t, i, 1))
+        If c < 48 Or c > 57 Then Exit Function
+    Next
+    QsDigits = True
 End Function
 
-' 日期校验：只接受真实存在的 YYYY-MM-DD——正则挡格式，DateSerial 往返比对挡
-' 越界值（02-31 会被正规化为 03-03，比对不等即判非法）；不合法一律当未填。
-' 传字符串而非参数名：URL 路径与本页下文的「旧标签页 POST 桥」共用同一口径
+' 日期校验：只接受真实存在的 YYYY-MM-DD——先逐字符判形状（10 位、第 5/8 位为 '-'、
+' 其余为 ASCII 数字；全角数字、科学计数法等写法自然被挡），再用 DateSerial 往返比对挡越界值
+' （02-31 会被正规化为 03-03，比对不等即判非法）；不合法一律当未填。
+' 传字符串而非参数名：URL 路径与本页下文的「旧标签页 POST 桥」共用同一口径。
+' 同样用纯字符扫描（不建 RegExp 对象，理由同 StripSpace）
 Function DateOk(ByVal t)
-    Dim y, m, d, dd, re
+    Dim i, c, y, m, d, dd
     DateOk = ""
     t = Trim(t & "")
-    If t = "" Then Exit Function
-    Set re = Server.CreateObject("VBScript.RegExp")
-    re.Pattern = "^\d{4}-\d{2}-\d{2}$"
-    If re.Test(t) Then
-        y = CLng(Left(t, 4))
-        m = CLng(Mid(t, 6, 2))
-        d = CLng(Right(t, 2))
-        If y >= 1900 And y <= 2200 Then
-            dd = DateSerial(y, m, d)
-            If Year(dd) = y And Month(dd) = m And Day(dd) = d Then DateOk = t
+    If Len(t) <> 10 Then Exit Function
+    For i = 1 To 10
+        c = AscW(Mid(t, i, 1))
+        If i = 5 Or i = 8 Then
+            If c <> 45 Then Exit Function          ' 必须是 '-'
+        ElseIf c < 48 Or c > 57 Then
+            Exit Function
         End If
+    Next
+    y = CLng(Left(t, 4))
+    m = CLng(Mid(t, 6, 2))
+    d = CLng(Right(t, 2))
+    If y >= 1900 And y <= 2200 Then
+        dd = DateSerial(y, m, d)
+        If Year(dd) = y And Month(dd) = m And Day(dd) = d Then DateOk = t
     End If
-    Set re = Nothing
 End Function
 
 ' 自身链接（分页、行内删除回跳）用的规范查询串：只列非空条件，值统一 URL 编码
