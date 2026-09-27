@@ -806,8 +806,8 @@ Set rsT = Nothing
     <%If totalRecords > 0 Then%>
     <% ' 排序条（筛选面板之外、结果区之上：与筛选分层，避免入口繁复） %>
     <%SortBar()%>
-    <% ' mt-5：box 是 form 内最后子元素拿不到 Bulma 的底边距，结果区（卡片/表格）统一与空态卡同款 24px 呼吸间距 %>
-    <div class="table-container mt-5">
+    <% ' 呼吸间距已由上方排序条承担（mt-5 + mb-3）：表格与排序条属同一组，不再重复加 24px %>
+    <div class="table-container">
     <% ' is-card-list：≤768px 由 site.css §22.4 转为卡片式列表（隐藏标头，td 显示 data-label 字段名） %>
     <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
     <thead>
@@ -977,7 +977,9 @@ End Function
 ' ≤768px 表格变卡片列表、表头隐藏，列头排序在移动端不可用）。链接带 data-noload，
 ' 由 js/listlive.js 接管为局部刷新；href 仍是完整 URL，无脚本可直接点。
 Sub SortBar()
-    Response.Write "<div class=""level is-mobile mb-2""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
+    ' mt-5 mb-3：搜索面板是 form 内最后元素、拿不到 Bulma 的底边距，故结果区**首个元素**
+    ' 承担 24px 呼吸间距——排序条现在就是首个元素（原挂表格上，被排序条挡住 → 与面板贴住）
+    Response.Write "<div class=""level is-mobile mt-5 mb-3""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
     SortItem "rel", "相关度"
     SortItem "id", "记录号"
     SortItem "play", "播出时间"

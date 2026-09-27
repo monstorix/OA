@@ -639,7 +639,8 @@ End Function
 ' 结果区排序条：与 search.asp 同款（不做列头排序：≤768px 表格变卡片列表、表头隐藏）；
 ' 链接带 data-noload，由 js/listlive.js 接管为局部刷新，href 仍是完整 URL
 Sub SortBar()
-    Response.Write "<div class=""level is-mobile mb-2""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
+    ' mb-3：与搜索页排序条同口径（条与表格属同一组，取 12px）；上方间距由 .page-head 提供（12px）
+    Response.Write "<div class=""level is-mobile mb-3""><div class=""level-left""><div class=""level-item""><span class=""is-size-7 has-text-grey mr-1"">排序</span></div><div class=""level-item""><div class=""buttons are-small"">"
     SortItem "id", "记录号"
     SortItem "play", "播出时间"
     SortItem "submit", "提交时间"
