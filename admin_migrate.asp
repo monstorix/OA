@@ -1006,8 +1006,8 @@ mkRow.Close
       <div class="column">
 
     <p class="help mb-3">
-      适用于再次从旧系统迁移/补齐数据之后：自动识别迁移库带回的旧结构与旧的单人记者数据形态，
-      智能增补新功能所需字段、把单记者数据转换为绑定表记录；并可将 doc_old 承接的旧库稿件正式迁入稿件库。
+      用于核对并补齐新版功能所需的数据库结构，并把历史数据规整为新版口径：自动识别缺失字段，
+      智能增补、把单人记者数据转换为绑定表记录；若库中存在承接旧稿件的 doc_old 表，还可将其内容正式迁入稿件库。
       全部转换幂等（可重复执行），原子语句防重，不触碰既有有效数据。
     </p>
 
@@ -1019,7 +1019,7 @@ mkRow.Close
         <li>悬空绑定清理：<%Response.Write ConvTxt(convOrphan, "行")%></li>
         <li>主记者绑定补全：<%Response.Write ConvTxt(convBind, "行")%></li>
         <li>主记者自愈回填：<%Response.Write ConvTxt(convHeal, "篇")%></li>
-        <li>主记者按旧库ID回挂（doc_old 台账对号）：<%Response.Write ConvTxt(convRe, "篇")%><%If convRe >= 0 Then%>（补建绑定 <%Response.Write ConvTxt(convReBind, "行")%>）<%End If%></li>
+        <li>主记者按台账回挂（doc_old 对号）：<%Response.Write ConvTxt(convRe, "篇")%><%If convRe >= 0 Then%>（补建绑定 <%Response.Write ConvTxt(convReBind, "行")%>）<%End If%></li>
       </ul>
     </div>
     <%End If%>
@@ -1048,7 +1048,7 @@ mkRow.Close
     <!-- ===== 一、结构体检与增补 ===== -->
     <div class="box" id="migP1">
       <h2 class="title is-5">一、结构体检与增补</h2>
-      <p class="help mb-2">「执行转换」时缺失项自动补建（ALTER/CREATE，缺失才建）；就绪项不触碰。DocPlain 与 doc_reporters 由公共自适应层（docplain.asp）按需补建，旧版 doc.score 计分列如被带回将自动迁移至绑定表后移除。</p>
+      <p class="help mb-2">「执行转换」时缺失项自动补建（ALTER/CREATE，缺失才建）；就绪项不触碰。DocPlain 与 doc_reporters 由公共自适应层（docplain.asp）按需补建。库中若存在旧的单人计分列（doc.score），会自动转换到绑定表后移除——全新安装的站点不会出现该列，无需处理。</p>
       <div class="table-container">
       <table class="table is-fullwidth is-narrow">
         <thead><tr><th style="width:14em;">目标结构</th><th>用途（新功能依赖）</th><th style="width:9em;">状态</th></tr></thead>
@@ -1086,7 +1086,7 @@ mkRow.Close
     <!-- ===== 二、数据体检与转换 ===== -->
     <div class="box is-hidden" id="migP2">
       <h2 class="title is-5">二、数据体检与转换</h2>
-      <p class="help mb-2">单人记者旧数据 → 新绑定表口径：主记者补绑定、悬空主记者按绑定回填、悬空绑定清理。转换仅在点击「执行转换」后进行。</p>
+      <p class="help mb-2">记者计分绑定口径：主记者补绑定、悬空主记者按绑定回填、悬空绑定清理。转换仅在点击「执行转换」后进行。</p>
       <div class="table-container">
       <table class="table is-fullwidth is-narrow">
         <thead><tr><th style="width:16em;">体检项</th><th style="width:7em;">数量</th><th>说明与处理方式</th></tr></thead>
@@ -1106,15 +1106,15 @@ mkRow.Close
       <p class="help mb-0 has-text-danger">数据体检异常：<%=Server.HTMLEncode(dataErr)%></p>
       <%End If%>
       <%If Not repReady Then%>
-      <p class="help mb-0 has-text-warning-dark">doc_reporters 表缺失：执行转换时将自动建表并迁移旧数据（含旧 doc.score 计分）。</p>
+      <p class="help mb-0 has-text-warning-dark">doc_reporters 表缺失：执行转换时将自动建表（若库中存在旧的单人计分列，会一并转换入表）。</p>
       <%End If%>
 
-      <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" data-confirm="确认执行结构增补、数据转换、主记者自愈与按旧库ID回挂？&#10;操作幂等，可重复执行；不会修改既有有效数据。">
+      <form method="post" action="admin_migrate.asp?act=convert" class="mt-3" data-confirm="确认执行结构增补、数据转换、主记者自愈与台账回挂（doc_old 有承接数据时）？&#10;操作幂等，可重复执行；不会修改既有有效数据。">
         <button class="button is-primary is-link" type="submit">
           <span class="icon is-small"><i data-lucide="arrow-right-left"></i></span>
           <span>执行转换</span>
         </button>
-        <p class="help mb-0 mt-1">按钮执行：结构增补 + 数据转换 + 自愈 + 按旧库ID回挂。执行后本会话立即生效；其他在线用户需重新登录后刷新结构缓存。</p>
+        <p class="help mb-0 mt-1">按钮执行：结构增补 + 数据转换 + 自愈 + 台账回挂（仅 doc_old 有承接数据时）。执行后本会话立即生效；其他在线用户需重新登录后刷新结构缓存。</p>
       </form>
     </div>
 

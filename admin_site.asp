@@ -5,7 +5,7 @@
 ' admin_site.asp — 管理中心 · 站点信息（仅管理员）
 ' 配置唯一来源：config/site.yaml.asp（YAML 子集、ASP 壳护持，防口令泄露）。
 ' 板块一：站点名称修改 —— 整体重生 yaml（仅更新 site.name，database.adodb 开关沿用现值）。
-' 板块二：数据库连接**自检** —— 连接参数已归属引擎配置（G3DB 移植完成）：
+' 板块二：数据库连接**自检** —— 连接参数由运行环境（引擎配置）提供：
 '         axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，代码侧 G3DB.OpenFromEnv 读取；
 '         本站配置不再保存 server/port/name/user/password，故本页只做「真实建连一次」的自检。
 ' 安全机制：
@@ -182,11 +182,11 @@ Function BuildYaml(ByVal sName, ByVal sScore, ByVal dAdodb)
         "' 直接下发，数据库口令将随之泄露；包一层 ASP 定界符（内容置于 VBScript" & vbCrLf & _
         "' 注释中，行首以 ""' "" 前缀保护）后，任何直接访问只会得到空白输出。" & vbCrLf & _
         "'" & vbCrLf & _
-        "' 数据库连接**不在此处**：G3DB 移植完成后，连接由引擎自身配置提供——" & vbCrLf & _
+        "' 数据库连接**不在此处**：连接由引擎自身配置提供——" & vbCrLf & _
         "'   /opt/axonasp/config/axonasp.toml 的 [g3db] 段（mysql_host/mysql_port/mysql_user/" & vbCrLf & _
         "'   mysql_pass/mysql_database），或等价的 MYSQL_HOST/MYSQL_PORT/MYSQL_USER/" & vbCrLf & _
         "'   MYSQL_PASS/MYSQL_DATABASE 环境变量；代码侧用 G3DB.OpenFromEnv 读取。" & vbCrLf & _
-        "' 此处只保留 database.adodb 一个开关（off=不使用 ADODB 回退路径，为当前唯一运行形态）。" & vbCrLf & _
+        "' 此处只有 database.adodb 一个开关（off=不使用 ADODB 回退路径，全站经引擎原生库访问数据库；推荐且为缺省值）。" & vbCrLf & _
         "'" & vbCrLf & _
         "' 修改方式（任选其一，均立即生效）：" & vbCrLf & _
         "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称；数据库连接另有自检按钮；" & vbCrLf & _
@@ -245,7 +245,7 @@ If act = "sitename" Then
 End If
 
 ' ================= 板块二：数据库连接自检 =================
-' 连接参数已归属**引擎配置**（G3DB 移植完成）：axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，
+' 连接参数由**引擎配置**提供：axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，
 ' 代码侧由 G3DB.OpenFromEnv 读取（见 g3conn.asp）。本站配置不再持有 server/port/name/user/password，
 ' 因此本板块从「编辑连接信息」改为「自检」：真实建连并执行一次查询，便于改完引擎配置后立即确认。
 If act = "dbcheck" Then
@@ -358,14 +358,14 @@ End If
         <div class="box">
           <h2 class="title is-5">数据库连接</h2>
           <p class="help mb-2">
-            数据库连接<strong>不由本站配置维护</strong>：G3DB 移植完成后，连接参数归属运行环境——
+            数据库连接<strong>由运行环境统一提供</strong>，本站不保存连接参数——
             引擎配置文件 <code>axonasp.toml</code> 的 <code>[g3db]</code> 段
             （<code>mysql_host</code> / <code>mysql_port</code> / <code>mysql_user</code> /
             <code>mysql_pass</code> / <code>mysql_database</code>），或等价的
             <code>MYSQL_HOST</code> / <code>MYSQL_PORT</code> / <code>MYSQL_USER</code> /
             <code>MYSQL_PASS</code> / <code>MYSQL_DATABASE</code> 环境变量。
-            站点配置文件 <code>config/site.yaml.asp</code> 只保留 <code>database.adodb</code> 开关，
-            不再保存服务器、账号与口令。改动引擎配置后需<strong>重启引擎</strong>生效。
+            站点配置文件 <code>config/site.yaml.asp</code> 仅保存 <code>database.adodb</code> 开关，
+            不含服务器、账号与口令。改动引擎配置后需<strong>重启引擎</strong>生效。
           </p>
           <form method="post" action="admin_site.asp?act=dbcheck" onsubmit="showPageLoading('正在测试数据库连接…');">
             <button class="button is-link" type="submit">

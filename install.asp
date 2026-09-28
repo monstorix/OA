@@ -218,11 +218,11 @@ Function BuildYamlFile(ByVal sName)
         "' 直接下发，数据库口令将随之泄露；包一层 ASP 定界符（内容置于 VBScript" & vbCrLf & _
         "' 注释中，行首以 ""' "" 前缀保护）后，任何直接访问只会得到空白输出。" & vbCrLf & _
         "'" & vbCrLf & _
-        "' 数据库连接**不在此处**：G3DB 移植完成后，连接由引擎自身配置提供——" & vbCrLf & _
+        "' 数据库连接**不在此处**：连接由引擎自身配置提供——" & vbCrLf & _
         "'   /opt/axonasp/config/axonasp.toml 的 [g3db] 段（mysql_host/mysql_port/mysql_user/" & vbCrLf & _
         "'   mysql_pass/mysql_database），或等价的 MYSQL_HOST/MYSQL_PORT/MYSQL_USER/" & vbCrLf & _
         "'   MYSQL_PASS/MYSQL_DATABASE 环境变量；代码侧用 G3DB.OpenFromEnv 读取。" & vbCrLf & _
-        "' 此处只保留 database.adodb 一个开关（off=不使用 ADODB 回退路径，为当前唯一运行形态）。" & vbCrLf & _
+        "' 此处只有 database.adodb 一个开关（off=不使用 ADODB 回退路径，全站经引擎原生库访问数据库；推荐且为缺省值）。" & vbCrLf & _
         "'" & vbCrLf & _
         "' 修改方式（任选其一，均立即生效）：" & vbCrLf & _
         "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称；数据库连接另有自检按钮；" & vbCrLf & _
@@ -279,14 +279,10 @@ Function DirWritable()
     On Error GoTo 0
 End Function
 
-' 已安装深度判定：现有配置能连库且 oauser 表有数据
-' （install.lock 缺失时的兜底防线，防止已部署站点被任何人重装覆盖）
-' 配置来源优先 config/site.yaml.asp（新架构）；解析不到连接参数时回退
-' 旧版 conn.asp 字面量解析（兼容升级前的旧部署）。
 ' 已安装深度判定：引擎配置能连库且 oauser 表有数据
 ' （install.lock 缺失时的兜底防线，防止已部署站点被任何人重装覆盖）
 ' 连接来源＝**引擎配置**（axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，G3DB.OpenFromEnv），
-' 与运行期完全同源；不再解析站点配置/旧 conn.asp 字面量（yaml 已不保存连接参数）。
+' 与运行期完全同源（本站配置不含连接参数，无需也不应另行解析）。
 ' 本页为一次性引导页、且刻意不 include conn.asp（配置可能尚不存在），故直接建对象、不经 Crt。
 Function DetectInstalledByConn()
     Dim db, rs, cnt
@@ -832,9 +828,14 @@ dirOk = DirWritable()
             <div class="field-label is-normal"><label class="label" for="db_pwd">密码</label></div>
             <div class="field-body"><div class="field">
               <div class="control"><input class="input" type="password" id="db_pwd" name="db_pwd" autocomplete="new-password" placeholder="数据库账号密码"></div>
-              <p class="help mb-0">仅用于写入站点配置文件，不会明文展示。</p>
+              <p class="help mb-0">仅用于本次安装建库建表，不会写入站点配置文件，也不明文展示。</p>
             </div></div>
           </div>
+          <p class="help has-text-grey mb-0 mt-2">
+            这些参数仅用于安装期建库与建表；站点运行时的数据库连接由引擎配置
+            （<code>axonasp.toml</code> 的 <code>[g3db]</code> 段，或 <code>MYSQL_*</code> 环境变量）提供，
+            请确保两者指向同一个数据库。
+          </p>
         </div>
 
         <% ' 分节卡片三：站点信息 %>
