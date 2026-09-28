@@ -5,7 +5,7 @@
 .DESCRIPTION
   把"旧系统 Access 库 → 本系统 doc_old → doc"这条链收拢成一个入口。
   重活（Word COM 转换）仍由 Convert-DocToHtml.ps1 完成，本脚本负责：
-    · 单一配置（migrate.config.psd1）与单一入口（migrate.cmd）
+    · 单一配置（migrate.config.ini）与单一入口（migrate.cmd）
     · 预检：PowerShell/Word/mysql/路径/目标表/VBA 常量一致性
     · 元数据装载（ExportDocMeta.bas 产物 → doc_old）
     · 正文转换编排（含断点续跑与多分片）
@@ -57,12 +57,41 @@ function Ensure-Dir {
 }
 
 # ================= 配置 / 口令 / mysql =================
+# 单一配置来源：migrate.config.ini（与三个 Access 模块共用同一份）。
+# 显式按 UTF-8 读取（不用 Get-Content -Encoding，避免 PS 5.1 的编码歧义）。
+function Read-IniFile {
+    param([string]$Path)
+    $cfg = @{}
+    $txt = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+    foreach ($raw in ($txt -split "`r?`n")) {
+        $line = $raw.Trim()
+        if ($line -eq '') { continue }
+        if ($line.StartsWith(';') -or $line.StartsWith('#') -or $line.StartsWith('[')) { continue }
+        $p = $line.IndexOf('=')
+        if ($p -lt 1) { continue }
+        $k = $line.Substring(0, $p).Trim()
+        $v = $line.Substring($p + 1).Trim()
+        if ($k -ne '') { $cfg[$k] = $v }
+    }
+    return $cfg
+}
+
 function Get-ToolConfig {
     param([string]$Path)
-    if ([string]::IsNullOrWhiteSpace($Path)) { $Path = Join-Path $script:ToolDir 'migrate.config.psd1' }
-    if (-not (Test-Path -LiteralPath $Path)) { throw ('找不到配置文件: ' + $Path) }
+    if ([string]::IsNullOrWhiteSpace($Path)) { $Path = Join-Path $script:ToolDir 'migrate.config.ini' }
+    if (-not (Test-Path -LiteralPath $Path)) {
+        throw ('找不到配置文件: ' + $Path + '（应放在工具包目录；可在站点后台「管理中心 → 迁移数据体检 → 迁移准备」生成并下载）')
+    }
     Say ('配置文件: ' + $Path)
-    return (Import-PowerShellDataFile -LiteralPath $Path)
+    $cfg = Read-IniFile -Path $Path
+    $required = @('SourceMdb', 'ExportedFiles', 'WorkDir', 'OutDir', 'MetaSql', 'MetaReport',
+                  'ContentSql', 'DbHost', 'DbPort', 'DbName', 'DbUser', 'TargetTable', 'DocTable',
+                  'UserTable', 'DocIdCol', 'BlobCol', 'UserIdCol', 'UserNameCol', 'MysqlExe',
+                  'WordRestartEvery', 'Partitions', 'MetaBatchRows')
+    $miss = @()
+    foreach ($k in $required) { if (-not $cfg.ContainsKey($k)) { $miss += $k } }
+    if ($miss.Count -gt 0) { throw ('配置文件缺少键: ' + ($miss -join ', ')) }
+    return $cfg
 }
 
 function Resolve-MysqlExe {
@@ -73,7 +102,7 @@ function Resolve-MysqlExe {
         return $c.Source
     }
     if (Test-Path -LiteralPath $Name) { return $Name }
-    throw ('找不到 mysql 客户端: ' + $Name + ' —— 请把 migrate.config.psd1 的 MysqlExe 配成完整路径')
+    throw ('找不到 mysql 客户端: ' + $Name + ' —— 请把 migrate.config.ini 的 MysqlExe 配成完整路径')
 }
 
 function Set-DbPassword {
@@ -119,7 +148,9 @@ function Query-Scalar {
     }
 }
 
-# ================= VBA 常量一致性 =================
+# ================= VBA 侧配置指向校验 =================
+# 表名/列名/路径已全部移入 INI，三个 .bas 里只剩一个常量 CFG_INI（指向本 INI）。
+# 因此校验从 13 项降为 3 项：只需确认它们都指向工具包目录下的 migrate.config.ini。
 function Get-VbaConst {
     param([string]$File, [string]$Name)
     $path = Join-Path $script:ToolDir $File
@@ -133,35 +164,17 @@ function Get-VbaConst {
 
 function Test-VbaConfig {
     param($Cfg)
-    $pairs = @(
-        @('ExportOLE.bas', 'CFG_OUT_DIR', $Cfg.ExportedFiles, 'ExportedFiles'),
-        @('ExportOLE.bas', 'CFG_TABLE', $Cfg.DocTable, 'DocTable'),
-        @('ExportOLE.bas', 'CFG_ID_COL', $Cfg.DocIdCol, 'DocIdCol'),
-        @('ExportOLE.bas', 'CFG_BLOB_COL', $Cfg.BlobCol, 'BlobCol'),
-        @('ExportDocMeta.bas', 'CFG_OUT_SQL', $Cfg.MetaSql, 'MetaSql'),
-        @('ExportDocMeta.bas', 'CFG_OUT_REPORT', $Cfg.MetaReport, 'MetaReport'),
-        @('ExportDocMeta.bas', 'CFG_TABLE_DOC', $Cfg.DocTable, 'DocTable'),
-        @('ExportDocMeta.bas', 'CFG_TARGET_TABLE', $Cfg.TargetTable, 'TargetTable'),
-        @('DataMigrate.bas', 'TBL_DOC', $Cfg.DocTable, 'DocTable'),
-        @('DataMigrate.bas', 'TBL_USER', $Cfg.UserTable, 'UserTable'),
-        @('DataMigrate.bas', 'FLD_DOC_ID', $Cfg.DocIdCol, 'DocIdCol'),
-        @('DataMigrate.bas', 'FLD_USER_ID', $Cfg.UserIdCol, 'UserIdCol'),
-        @('DataMigrate.bas', 'FLD_USER_NAME', $Cfg.UserNameCol, 'UserNameCol')
-    )
-    [int]$mismatch = 0
-    [int]$checked = 0
-    foreach ($p in $pairs) {
-        $v = Get-VbaConst -File $p[0] -Name $p[1]
-        if ($null -eq $v) { Note ($p[0] + ' 未找到常量 ' + $p[1] + '（跳过）'); continue }
-        $checked++
-        $a = ([string]$v).Trim().TrimEnd('\')
-        $b = ([string]$p[2]).Trim().TrimEnd('\')
-        if ($a -ine $b) {
-            Bad ($p[0] + ' 的 ' + $p[1] + '=["' + $v + '"] 与配置 ' + $p[3] + '=["' + $p[2] + '"] 不一致')
-            $mismatch++
+    $want = Join-Path $script:ToolDir 'migrate.config.ini'
+    [int]$bad = 0
+    foreach ($f in @('DataMigrate.bas', 'ExportOLE.bas', 'ExportDocMeta.bas')) {
+        $v = Get-VbaConst -File $f -Name 'CFG_INI'
+        if ($null -eq $v) { Note ($f + ' 未找到 CFG_INI（跳过）'); continue }
+        if (([string]$v).Trim() -ine $want) {
+            Bad ($f + ' 的 CFG_INI=["' + $v + '"] 未指向 ' + $want)
+            $bad++
         }
     }
-    if ($mismatch -eq 0) { Ok ('VBA 常量与配置一致（核对 ' + $checked + ' 项）') }
+    if ($bad -eq 0) { Ok '三个 .bas 的 CFG_INI 均指向本工具包的 migrate.config.ini' }
 }
 
 # ================= 预检 =================

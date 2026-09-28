@@ -1,4 +1,4 @@
-<% @language="vbscript" %>
+<%@ Language=VBScript CodePage=65001 %>
 <!--#include file="./conn.asp"-->
 <!--#include file="./g3conn.asp"-->
 <!--#include file="docplain.asp"-->
@@ -182,6 +182,9 @@ Sub AddStep(ByVal no, ByVal title, ByVal whereTxt, ByVal howTxt, ByVal expectTxt
     stepHtml = stepHtml & li
 End Sub
 %>
+
+    <!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
 <head>
 <!--#include file="pagehead.asp"-->
 </head>

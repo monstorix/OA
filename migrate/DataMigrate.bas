@@ -30,22 +30,44 @@ Option Explicit
 ' WARNING: this module MODIFIES the legacy database (adds Reporter/modder/status
 '          to Doc and writes tbl_MigrationLog). Run it on a COPY: duplicate the
 '          whole .mdb first and keep the original untouched as evidence.
-' The table/column names in the Configuration block below are copy-specific;
-' migrate.cmd check compares TBL_DOC/TBL_USER/FLD_* with migrate.config.psd1.
+' Table/column names now come from migrate.config.ini (single source, read via
+' MigrateConfig.bas) -- nothing to keep in sync by hand for each legacy copy.
+' migrate.cmd check compares the CFG_INI path below with the toolkit location.
 '=====================================================================
 
-'---------------- Config (must match migrate.config.psd1) -------------------
-Private Const TBL_DOC As String = "Doc"
-Private Const TBL_USER As String = "oauser"
+'---------------- Config -----------------------------------------------------
+' Single source of truth: migrate.config.ini (read via MigrateConfig.bas).
+' Only the path to that INI is kept here; everything else is read from it.
+Private Const CFG_INI As String = "D:\Migrate\toolkit\migrate.config.ini"
+
+Private TBL_DOC As String
+Private TBL_USER As String
+Private FLD_DOC_ID As String
+Private FLD_USER_ID As String
+Private FLD_USER_NAME As String
+
+' This module's own bookkeeping, unrelated to the site schema
 Private Const TBL_LOG As String = "tbl_MigrationLog"
-
-Private Const FLD_DOC_ID As String = "id"          ' <- verify per copy
-Private Const FLD_USER_ID As String = "ID"         ' <- verify per copy
-Private Const FLD_USER_NAME As String = "UserName" ' <- verify per copy
 Private Const USER_FILTER As String = ""
-
 Private Const CONFIRM_BEFORE_RUN As Boolean = True
-'---------------------------------------------------------------------
+
+Private Function LoadCfg() As Boolean
+    Dim missing As String
+    LoadCfg = False
+    If Not CfgLoadChecked(CFG_INI, "DocTable,UserTable,DocIdCol,UserIdCol,UserNameCol", missing) Then
+        MsgBox CfgMissingMsg(CFG_INI) & vbCrLf & vbCrLf & _
+               "Required keys: DocTable, UserTable, DocIdCol, UserIdCol, UserNameCol" & _
+               IIf(Len(missing) > 0, vbCrLf & "Missing: " & missing, ""), vbCritical, "DataMigrate"
+        Exit Function
+    End If
+    TBL_DOC = CfgGet("DocTable")
+    TBL_USER = CfgGet("UserTable")
+    FLD_DOC_ID = CfgGet("DocIdCol")
+    FLD_USER_ID = CfgGet("UserIdCol")
+    FLD_USER_NAME = CfgGet("UserNameCol")
+    LoadCfg = True
+End Function
+'------------------------------------------------------------------------------
 
 ' Field names actually resolved for THIS database copy
 Private mDocID As String, mJzmz As String, mZprmz As String
@@ -60,6 +82,7 @@ Private mRemap As String
 
 '--------------------------- Main routine ----------------------------
 Public Sub Migrate_Doc_TransitionalData()
+    If Not LoadCfg() Then Exit Sub
     Dim conn As ADODB.Connection, rs As ADODB.Recordset
     Dim total As Long, okRep As Long, missRep As Long
     Dim okMod As Long, missMod As Long
@@ -361,6 +384,7 @@ End Sub
 
 ' Public utility: dump every table and its columns to Immediate window
 Public Sub Report_Schema()
+    If Not LoadCfg() Then Exit Sub
     Dim conn As ADODB.Connection, rs As ADODB.Recordset
     Set conn = CurrentProject.Connection
     Set rs = conn.OpenSchema(adSchemaTables)
@@ -580,6 +604,7 @@ End Function
 
 '===================== Backup / verify =====================
 Public Sub Backup_DocTable()
+    If Not LoadCfg() Then Exit Sub
     Dim conn As ADODB.Connection, bak As String
     Set conn = CurrentProject.Connection
     bak = TBL_DOC & "_BAK_" & Format$(Now(), "yyyymmdd_hhnnss")
@@ -590,6 +615,7 @@ End Sub
 ' Hardened: falls back to default field names when the module-level
 ' resolved names are empty (e.g. Verify run standalone before migration).
 Public Sub Verify_Doc_Migration()
+    If Not LoadCfg() Then Exit Sub
     Dim conn As ADODB.Connection, rs As ADODB.Recordset, msg As String
     Dim rep As String, modder As String, st As String
     On Error GoTo ErrHandler

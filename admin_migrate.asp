@@ -1100,12 +1100,14 @@ mkRow.Close
 
     <% ' ---- 〇、迁移准备：工具包文件清单与导入校验数据（全部只读）----
        tkFso = Server.CreateObject("Scripting.FileSystemObject")
-       tkList = Array("README.md", "TECHNICAL.md", "migrate.cmd", "Migrate.ps1", "migrate.config.psd1", _
-                      "Convert-DocToHtml.ps1", "DataMigrate.bas", "ExportOLE.bas", "ExportDocMeta.bas")
+       tkList = Array("README.md", "TECHNICAL.md", "migrate.cmd", "Migrate.ps1", _
+                      "Convert-DocToHtml.ps1", "MigrateConfig.bas", "DataMigrate.bas", "ExportOLE.bas", _
+                      "ExportDocMeta.bas", "migrate.config.ini")
        tkDesc = Array("操作手册（运维看这份）", "开发维护说明（编码约定/配置对照）", "唯一入口（批处理）", _
-                      "编排器：预检/元数据/转换/报告", "唯一配置（用下面第 2 步生成）", _
-                      "正文转换引擎（Word COM，LibreOffice 为后备）", "第 ① 步：库内过渡迁移（Access 模块）", _
-                      "第 ② 步：导出 .doc（Access 模块）", "第 ③ 步：导出元数据（Access 模块）")
+                      "编排器：预检/元数据/转换/报告", _
+                      "正文转换引擎（Word COM，LibreOffice 为后备）", "公共模块：读取 migrate.config.ini", _
+                      "第 ① 步：库内过渡迁移（Access 模块）", "第 ② 步：导出 .doc（Access 模块）", _
+                      "第 ③ 步：导出元数据（Access 模块）", "唯一配置（随包可用；建议用下面第 2 步按你的路径重新生成）")
        tkRows = ""
        For tkI = 0 To UBound(tkList)
            tkName = tkList(tkI)
@@ -1174,9 +1176,10 @@ mkRow.Close
 
       <h3 class="title is-6 mt-4">2. 生成配置（不含口令）</h3>
       <p class="help mb-2">
-        填好后生成 <code>migrate.config.psd1</code>，与工具包放在同一目录。
+        填好后生成 <code>migrate.config.ini</code>，与工具包放在同一目录——它是工具包的<strong>唯一配置</strong>：
+        命令行脚本与三个 Access 模块都读这一份，路径/表名只需在这里生成一次。
         数据库<strong>口令不写入文件</strong>：运行工具包时用 <code>set MYSQL_PWD=口令</code> 提供。
-        <%If prepRoot <> "D:\Migrate" Then%><span class="has-text-warning-dark">工作目录不是默认的 D:\Migrate：三个 .bas 里的 CFG_ 常量需同步修改（migrate.cmd check 会逐条核对）。</span><%End If%>
+        <%If prepRoot <> "D:\Migrate" Then%><span class="has-text-warning-dark">工作目录不是默认的 D:\Migrate 时，三个 .bas 里的 CFG_INI 常量（各一处，指向本文件）需同步修改，migrate.cmd check 会核对。</span><%End If%>
       </p>
       <form method="post" action="admin_migrate.asp?act=prep">
         <div class="sr-filters">
@@ -1216,9 +1219,9 @@ mkRow.Close
       <%End If%>
       <%If prepDone Then%>
       <div class="notification is-success is-light py-2 is-size-7 mb-0 mt-2">
-        配置已生成：点击下载并保存为 <code>migrate.config.psd1</code>（UTF-8 含 BOM），放到工具包目录即可。
+        配置已生成：点击下载并保存为 <code>migrate.config.ini</code>（UTF-8），放到工具包目录即可（三个 .bas 的 CFG_INI 默认就指向那里）。
       </div>
-      <a class="button is-small is-link mt-2" href="migrate_dl.asp?<%=prepQs%>"><span class="icon is-small"><i data-lucide="download"></i></span><span>下载 migrate.config.psd1</span></a>
+      <a class="button is-small is-link mt-2" href="migrate_dl.asp?<%=prepQs%>"><span class="icon is-small"><i data-lucide="download"></i></span><span>下载 migrate.config.ini</span></a>
       <%End If%>
 
       <h3 class="title is-6 mt-4">3. 导入后校验</h3>

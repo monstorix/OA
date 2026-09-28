@@ -11,17 +11,38 @@ Option Explicit
 ' Order: (1) DataMigrate.bas -> (2) this module -> (3) ExportDocMeta.bas
 '        -> (4) migrate.cmd meta  -> (5) migrate.cmd convert
 ' Always work on a COPY of the legacy database; keep the original read-only.
-' The CFG_ constants below must match migrate.config.psd1 -- migrate.cmd check
-' compares them automatically and fails on any mismatch.
+' Paths and table/column names come from migrate.config.ini (single source, read
+' via MigrateConfig.bas). Only CFG_INI is kept here; migrate.cmd check compares
+' it with the toolkit location.
 '=====================================================================
 
-'---------------- Config (must match migrate.config.psd1) --------------------
-Private Const CFG_OUT_DIR  As String = "D:\Migrate\ExportedFiles\"   ' = ExportedFiles
-Private Const CFG_TABLE    As String = "Doc"                          ' = DocTable
-Private Const CFG_ID_COL   As String = "ID"                           ' legacy PK column (may differ per copy)
-Private Const CFG_BLOB_COL As String = "DocContent"                   ' body BLOB column (same)
+'---------------- Config (single source: migrate.config.ini) -------------------
+Private Const CFG_INI As String = "D:\Migrate\toolkit\migrate.config.ini"
+
+Private CFG_OUT_DIR As String
+Private CFG_TABLE As String
+Private CFG_ID_COL As String
+Private CFG_BLOB_COL As String
+
+Private Function LoadCfg() As Boolean
+    Dim missing As String
+    LoadCfg = False
+    If Not CfgLoadChecked(CFG_INI, "ExportedFiles,DocTable,DocIdCol,BlobCol", missing) Then
+        MsgBox CfgMissingMsg(CFG_INI) & vbCrLf & vbCrLf & _
+               "Required keys: ExportedFiles, DocTable, DocIdCol, BlobCol" & _
+               IIf(Len(missing) > 0, vbCrLf & "Missing: " & missing, ""), vbCritical, "ExportOLE"
+        Exit Function
+    End If
+    CFG_OUT_DIR = CfgGet("ExportedFiles")
+    CFG_TABLE = CfgGet("DocTable")
+    CFG_ID_COL = CfgGet("DocIdCol")
+    CFG_BLOB_COL = CfgGet("BlobCol")
+    If Right$(CFG_OUT_DIR, 1) <> "\" Then CFG_OUT_DIR = CFG_OUT_DIR & "\"
+    LoadCfg = True
+End Function
 '------------------------------------------------------------------------------
 Public Sub ExtractOLEObjects()
+    If Not LoadCfg() Then Exit Sub
     Dim rs As ADODB.Recordset
     Dim blob() As Byte
     Dim filePath As String

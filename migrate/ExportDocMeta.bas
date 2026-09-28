@@ -26,15 +26,36 @@ Option Explicit
 '       so UTF-8 Chinese in comments/messages would be garbled.
 '=====================================================================
 
-'----------------------- Config (must match migrate.config.psd1) -------------
-' migrate.cmd check compares these constants with the config file and fails on
-' any mismatch, so keep them in sync (they are the "verify per copy" values).
-Private Const CFG_OUT_SQL As String = "D:\Migrate\out\import_meta.sql"      ' = MetaSql
-Private Const CFG_OUT_REPORT As String = "D:\Migrate\out\meta_report.txt"   ' = MetaReport
-Private Const CFG_TABLE_DOC As String = "Doc"                              ' = DocTable
-Private Const CFG_TARGET_TABLE As String = "doc_old"                       ' = TargetTable
-Private Const CFG_ID_COL As String = "id"                                  ' legacy PK column (may differ per copy)
-Private Const CFG_BATCH_ROWS As Long = 200                                 ' rows per transaction
+'----------------------- Config (single source: migrate.config.ini) -----------
+' Paths / table names come from migrate.config.ini via MigrateConfig.bas; only
+' CFG_INI is kept here (migrate.cmd check compares it with the toolkit location).
+Private Const CFG_INI As String = "D:\Migrate\toolkit\migrate.config.ini"
+
+Private CFG_OUT_SQL As String
+Private CFG_OUT_REPORT As String
+Private CFG_TABLE_DOC As String
+Private CFG_TARGET_TABLE As String
+Private CFG_ID_COL As String
+Private CFG_BATCH_ROWS As Long
+
+Private Function LoadCfg() As Boolean
+    Dim missing As String
+    LoadCfg = False
+    If Not CfgLoadChecked(CFG_INI, "MetaSql,MetaReport,DocTable,TargetTable,DocIdCol", missing) Then
+        MsgBox CfgMissingMsg(CFG_INI) & vbCrLf & vbCrLf & _
+               "Required keys: MetaSql, MetaReport, DocTable, TargetTable, DocIdCol" & _
+               IIf(Len(missing) > 0, vbCrLf & "Missing: " & missing, ""), vbCritical, "ExportDocMeta"
+        Exit Function
+    End If
+    CFG_OUT_SQL = CfgGet("MetaSql")
+    CFG_OUT_REPORT = CfgGet("MetaReport")
+    CFG_TABLE_DOC = CfgGet("DocTable")
+    CFG_TARGET_TABLE = CfgGet("TargetTable")
+    CFG_ID_COL = CfgGet("DocIdCol")
+    CFG_BATCH_ROWS = CfgGetLong("MetaBatchRows")
+    If CFG_BATCH_ROWS < 1 Then CFG_BATCH_ROWS = 200
+    LoadCfg = True
+End Function
 '------------------------------------------------------------------------------
 
 ' Metadata spec: source column, target column, type (S=text D=date N=number)
@@ -53,6 +74,7 @@ Private Function MetaSpecs() As Variant
 End Function
 
 Public Sub ExportDocMeta()
+    If Not LoadCfg() Then Exit Sub
     Dim conn As ADODB.Connection
     Dim rs As ADODB.Recordset
     Dim st As ADODB.Stream

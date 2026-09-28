@@ -49,8 +49,8 @@
 2. **拿到工具包并生成配置**
    登录站点 → `管理中心 → 迁移数据体检 → 迁移准备`：
    - 该页逐文件列出工具包并可直接下载；把它们**解压到同一个目录**，例：`D:\Migrate\toolkit\`
-   - 在同一页填好路径与数据库信息 → 点「生成配置」→ 下载 `migrate.config.psd1`，放进工具包目录
-     （**口令不写在文件里**，见下一步）
+   - 在同一页填好路径与数据库信息 → 点「生成配置」→ 下载 `migrate.config.ini`，放进工具包目录
+     （这是工具包的**唯一配置**：命令行脚本与 Access 里的宏都读它；**口令不写在文件里**，见下一步）
 
 3. **给口令（只在本窗口有效）**
 
@@ -154,7 +154,7 @@ migrate.cmd convert
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `找不到 mysql 客户端` | mysql.exe 不在 PATH | 装客户端，或在 `migrate.config.psd1` 里把 `MysqlExe` 写成完整路径 |
+| `找不到 mysql 客户端` | mysql.exe 不在 PATH | 装客户端，或在 `migrate.config.ini` 里把 `MysqlExe` 写成完整路径 |
 | `未提供数据库口令` | 没设置环境变量 | 重新 `set MYSQL_PWD=口令`（新开的窗口要重设） |
 | 启动 Word 失败 | 没装 Word 或被占用 | 确认装了 Microsoft Word；关掉正在编辑文档的 Word 窗口 |
 | 转换很久没动静 / Word 卡住 | Word 长时间运行后假死 | 中止后**直接重跑**（会自动跳过已完成）；把 `WordRestartEvery` 调小（如 100）再跑 |
@@ -164,6 +164,7 @@ migrate.cmd convert
 | 端口/口令/主机写错 | 配置或环境变量有误 | 改 `migrate.config.psd1` 或重设 `MYSQL_PWD`；再跑 `migrate.cmd check` |
 | 磁盘空间不足 | 中间 HTML 与导出 .doc 占空间 | 清理 `doc_work\`（保留日志）；或换到更大的盘（配置里改 `WorkDir`） |
 | 想看整体进度 | — | 网页端 `迁移数据体检 → 分步引导`（自动识别做到哪一步） |
+| 弹窗提示 `Configuration file not readable` 或 `Missing: Xxx` | 工具包目录里没有 `migrate.config.ini`，或该文件缺少提示的键 | 回「迁移准备」重新生成并下载，放到工具包目录 |
 
 ---
 
@@ -185,12 +186,14 @@ migrate.cmd convert
 | 文件 | 用途 | 什么时候用 |
 |---|---|---|
 | `migrate.cmd` | **唯一入口** | 每次都在命令行跑它 |
-| `migrate.config.psd1` | **唯一配置** | 由网页「迁移准备」生成，或手工编辑 |
+| `migrate.config.ini` | **唯一配置**（命令行与三个 Access 宏都读它） | 由网页「迁移准备」生成 |
 | `Migrate.ps1` | 编排器 | 由 `migrate.cmd` 自动调用，不用管 |
 | `Convert-DocToHtml.ps1` | 正文转换引擎 | 由编排器调用，不用管 |
 | `DataMigrate.bas` | 第 ① 步 | 导入 Access 运行 |
 | `ExportOLE.bas` | 第 ② 步 | 导入 Access 运行 |
 | `ExportDocMeta.bas` | 第 ③ 步 | 导入 Access 运行 |
+| `MigrateConfig.bas` | 公共模块：读取 `migrate.config.ini` | 与上面三个 `.bas` 一起导入 Access |
+| `migrate.config.ini` | **唯一配置**（随包可用，含逐项说明） | 建议用「迁移准备」按你的路径重新生成 |
 | `README.md` / `TECHNICAL.md` | 本手册 / 开发维护说明 | 遇到疑难时查 |
 
 > 维护或二次开发请读 [`TECHNICAL.md`](TECHNICAL.md)：编码约定、配置项与宏常量对照、内部实现与验证方式都在那里。
