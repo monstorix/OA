@@ -33,10 +33,13 @@
     .map((s) => s.trim()).filter(Boolean);
   /* 行元素选择器：就地删除后就地刷新时用来判断「结果是否已空」 */
   const rowSel = root.getAttribute('data-live-row') || '.bd-cb';
-  /* 批量模式避让：勾选集在各页自己的脚本里（稿件库/搜索 bd-mode、串联单 rd-batch），
-    局部换行会让选择集与实际行脱节（可能把上一批次也一起导出）→ 整页导航保持原样 */
-  const inBatchMode = () => document.body.classList.contains('bd-mode')
-    || document.body.classList.contains('rd-batch');
+  /* 批量模式避让：若勾选集只存在内存里，局部换行会让它与新行脱节（可能把上一批次也导出）
+     → 默认整页导航。页面若已把选择集**持久化**（如稿件库/搜索的 sessionStorage 方案，
+     见 js/batchdl.js，它在 listlive:updated 后按选择集回填勾选），
+     可在结果区标 data-live-batch-keep="1" 声明「批量模式下同样走局部刷新」 */
+  const batchKeep = root.getAttribute('data-live-batch-keep') === '1';
+  const inBatchMode = () => !batchKeep && (document.body.classList.contains('bd-mode')
+    || document.body.classList.contains('rd-batch'));
   const formEl = () => (formId ? document.getElementById(formId) : null);
   const esc = page.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const linkRe = new RegExp('^' + esc + '(\\?|$)');

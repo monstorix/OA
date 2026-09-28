@@ -338,7 +338,9 @@ ajaxReq = (Trim(Request.QueryString("ajax") & "") = "1" And Trim(Request.ServerV
             <a class="button is-link" href="DocEdit.asp"><span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span></a>
           </div>
           <% ' 批量模式工具条：确认/取消 + ID 段加入（默认隐藏，body.bd-mode 时显示） %>
-          <div class="buttons mb-0 is-hidden" id="bdBar">
+          <% ' data-bd-store：跨页勾选的存储键（js/batchdl.js 按它把选择集存 sessionStorage，
+             ' 翻页后自动恢复；退出批量模式即清空） %>
+          <div class="buttons mb-0 is-hidden" id="bdBar" data-bd-store="gjgl">
             <span class="tag is-info is-light" id="bdCount">已选 0 篇</span>
             <input class="input is-small bd-id-input" id="bdFrom" type="number" min="1" placeholder="起始ID" aria-label="起始记录号">
             <span class="has-text-grey is-size-7">–</span>
@@ -399,7 +401,8 @@ End If%>
 
     <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡）。
        ' data-live-* 即该模块的全部接线；本页无检索表单，故省略 data-live-form（只接翻页） %>
-    <div id="srResult" data-live-page="gjgl.asp">
+    <% ' data-live-batch-keep：选择集已持久化 → 批量模式下也走局部刷新（翻页不整页重绘） %>
+    <div id="srResult" data-live-page="gjgl.asp" data-live-batch-keep="1">
     <%If totalRecords > 0 Then%>
     <% ' 排序条（结果区之上：与批量工具条/筛选分层，避免入口繁复） %>
     <%SortBar()%>
@@ -562,8 +565,8 @@ End Select
 <script src="js/gjgl.js?v=20260923-2"></script>
 <%End If%>
 <% ' 结果区局部刷新（翻页）：与搜索页共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
-<script src="js/listlive.js?v=20261028"></script>
-<script src="js/batchdl.js?v=20261013"></script>
+<script src="js/listlive.js?v=20261029"></script>
+<script src="js/batchdl.js?v=20261028"></script>
 </body>
 </html>
 <%End If%>

@@ -628,7 +628,9 @@ End If
             </button>
           </div>
           <% ' 批量模式工具条：确认/取消 + ID 段加入（默认隐藏，body.bd-mode 时显示） %>
-          <div class="buttons mb-0 is-hidden" id="bdBar">
+          <% ' data-bd-store：跨页勾选的存储键（js/batchdl.js 按它把选择集存 sessionStorage，
+             ' 翻页后自动恢复；退出批量模式即清空） %>
+          <div class="buttons mb-0 is-hidden" id="bdBar" data-bd-store="search">
             <span class="tag is-info is-light" id="bdCount">已选 0 篇</span>
             <input class="input is-small bd-id-input" id="bdFrom" type="number" min="1" placeholder="起始ID" aria-label="起始记录号">
             <span class="has-text-grey is-size-7">–</span>
@@ -850,7 +852,7 @@ Set rsT = Nothing
 
     <% ' 结果区容器：js/listlive.js 局部刷新时整块替换此节点（表格 + 分页条 / 空态卡）。
        ' data-live-* 即该模块的全部接线（页面与检索条件字段），无 JS 时表单/链接原生可用 %>
-    <div id="srResult" data-live-page="search.asp" data-live-form="srForm" data-live-sync="keyword,scope,jzmc,docType,tagid,gjdata,docdataks,docdatajs">
+    <div id="srResult" data-live-page="search.asp" data-live-form="srForm" data-live-sync="keyword,scope,jzmc,docType,tagid,gjdata,docdataks,docdatajs" data-live-batch-keep="1">
     <%If totalRecords > 0 Then%>
     <% ' 排序条（筛选面板之外、结果区之上：与筛选分层，避免入口繁复） %>
     <%SortBar()%>
@@ -1002,11 +1004,11 @@ Set rsT = Nothing
   </div>
 </div>
 <% ' 结果区局部刷新（筛选/翻页/即时检索）：与稿件库共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
-<script src="js/listlive.js?v=20261028"></script>
+<script src="js/listlive.js?v=20261029"></script>
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
 <script src="js/search.js?v=20261020"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
-<script src="js/batchdl.js?v=20261013"></script>
+<script src="js/batchdl.js?v=20261028"></script>
 
 </body>
 </html>

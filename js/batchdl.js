@@ -22,7 +22,7 @@
   const goBtn = document.getElementById('bdGo');
   const cancelBtn = document.getElementById('bdCancel');
 
-  const sel = new Set(); // 已选记录号（含未在当前页显示的 ID 段目标）
+  const sel = new Set(); // 已选记录号（含未在当前页显示的 ID 段目标、含其他页勾选）
 
   /* —— ZIP 构装（STORE 不压缩）：稿件 doc 体积有限，压缩收益小，
      免去引入压缩库；CRC32 用查表法在 TypedArray 上进行，远快于服务端脚本 —— */
@@ -142,16 +142,78 @@
 
   const pad2 = (n) => String(n).padStart(2, '0');
 
+  /* —— 跨页勾选持久化（sessionStorage）——
+     列表翻页是整页导航（即使局部刷新也会替换结果区），内存里的 sel 必然丢失，
+     表现为「跨页勾选即失效」。故按**页面键**把选择集存进 sessionStorage：
+       · 用 sessionStorage 而非 localStorage：勾选是本标签页的临时工作集，
+         多标签各挑各的互不干扰（与全站「多标签页各自独立」的既有口径一致）；
+       · 页面键由服务端在工具条上显式声明（#bdBar 的 data-bd-store），可读、可测；
+       · 恢复时自动回到批量模式并回填当前页可见行的勾选状态；
+       · 退出批量模式即同时清空内存与存储，与既有语义一致；
+       · 存储不可用（隐私模式等）或未声明键时静默降级为原来的「仅当前页」行为。 */
+  const storeKey = (bdBar.getAttribute('data-bd-store') || '').trim();
+  const store = {
+    read() {
+      if (!storeKey) { return []; }
+      try {
+        const raw = window.sessionStorage.getItem('oa:bdsel:' + storeKey) || '';
+        return raw.split(',').map((s) => parseInt(s, 10)).filter((n) => !isNaN(n) && n > 0);
+      } catch (err) { return []; }
+    },
+    write() {
+      if (!storeKey) { return; }
+      try {
+        window.sessionStorage.setItem('oa:bdsel:' + storeKey, [...sel].sort((a, b) => a - b).join(','));
+      } catch (err) { /* 降级：仅内存选择集 */ }
+    },
+    clear() {
+      if (!storeKey) { return; }
+      try { window.sessionStorage.removeItem('oa:bdsel:' + storeKey); } catch (err) { /* 忽略 */ }
+    },
+  };
+
+  /* 当前页可见行的勾选状态与选择集对齐（进入页面、ID 段加入、局部刷新后都要调用） */
+  const applyChecks = () => {
+    document.querySelectorAll('.bd-cb').forEach((cb) => {
+      cb.checked = sel.has(parseInt(cb.value, 10));
+    });
+  };
+
+  /* 计数：总数 + 其中不在当前页的篇数——跨页勾选时给用户一个明确提醒
+     （正文保持简短，完整构成放 title，避免工具条被撑长） */
+  const updateCount = () => {
+    let onPage = 0;
+    document.querySelectorAll('.bd-cb').forEach((cb) => {
+      if (sel.has(parseInt(cb.value, 10))) { onPage += 1; }
+    });
+    const other = sel.size - onPage;
+    countTag.title = other > 0
+      ? ('共 ' + sel.size + ' 篇：本页 ' + onPage + ' 篇，其他页 ' + other + ' 篇')
+      : ('本页 ' + onPage + ' 篇');
+    countTag.textContent = other > 0
+      ? ('已选 ' + sel.size + ' 篇（含其他页 ' + other + ' 篇）')
+      : ('已选 ' + sel.size + ' 篇');
+  };
+
   /* —— 批量模式切换：body.bd-mode 驱动选择列显隐（site.css §25）—— */
-  const updateCount = () => { countTag.textContent = '已选 ' + sel.size + ' 篇'; };
   const setMode = (on) => {
     document.body.classList.toggle('bd-mode', on);
     bdNormal.classList.toggle('is-hidden', on);
     bdBar.classList.toggle('is-hidden', !on);
-    if (!on) {
+    if (on) {
+      applyChecks();
+      updateCount();
+    } else {
+      /* 退出即清空（含跨页选择集）。清空前给一次简明反馈——
+         跨页勾选可能累积了多页成果，误按 Esc 时用户需要知道它已被清除 */
+      const cleared = sel.size;
       sel.clear();
+      store.clear();
       document.querySelectorAll('.bd-cb').forEach((cb) => { cb.checked = false; });
       updateCount();
+      if (cleared > 0) {
+        uiToast('已退出批量模式，清除了 ' + cleared + ' 篇选择', 'is-info');
+      }
     }
   };
   enterBtn.addEventListener('click', () => setMode(true));
@@ -169,6 +231,7 @@
     const id = parseInt(e.target.value, 10);
     if (isNaN(id)) { return; }
     if (e.target.checked) { sel.add(id); } else { sel.delete(id); }
+    store.write();                       // 跨页勾选：立即落盘
     updateCount();
   });
 
@@ -187,19 +250,32 @@
       return;
     }
     let added = 0;
-    document.querySelectorAll('.bd-cb').forEach((cb) => {
-      const id = parseInt(cb.value, 10);
-      if (id >= a && id <= b && !cb.checked) { cb.checked = true; sel.add(id); added += 1; }
-    });
     for (let id = a; id <= b; id++) {
       if (!sel.has(id)) { sel.add(id); added += 1; }
     }
+    applyChecks();                       // 可见行按选择集统一回填（与跨页恢复同一条路径）
+    store.write();
     updateCount();
     uiToast('已加入 ' + added + ' 篇（区间内未显示的记录号已计入，下载时按权限过滤）', 'is-info');
   });
   [fromInput, toInput].forEach((inp) => inp.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); rangeBtn.click(); }
   }));
+
+  /* 列表页局部刷新（js/listlive.js）替换结果区后，新行的勾选要按选择集回填——
+     这也是「批量模式下允许局部刷新」的前提：选择集不依赖 DOM，替换后仍可复原 */
+  document.addEventListener('listlive:updated', () => {
+    applyChecks();
+    updateCount();
+  });
+
+  /* 首次进入：恢复跨页选择集；非空即自动回到批量模式，翻页不再打断勾选 */
+  store.read().forEach((id) => { sel.add(id); });
+  if (sel.size) {
+    setMode(true);
+  } else {
+    updateCount();
+  }
 
   // 确认下载：取内容 → 逐篇包成 Word 兼容 .doc → 前端打包 ZIP
   const runExport = async (opts) => {
