@@ -689,6 +689,15 @@ body.bd-mode .table.is-card-list td.bd-cell { display: table-cell; }
   color: hsl(0, 0%, 48%);
   letter-spacing: .02em;
 }
+
+/* 25c. 批量模式让出标头行（编辑器反馈：多选操作栏加长后，稍小屏幕下会被挤到标头下一行、
+     引起上下跳动）。§26 已规定窄屏下 .page-head-actions 独占次行，操作栏自身再折行时整块
+     高度就变、下方内容上下弹。批量模式激活时隐藏标头标题：操作栏直接占这一行，既不再被
+     挤下去，也把标头那一行空间让给操作（呼应「多利用一些空间」）。
+     行高仍由 .page-head 的 min-height(2.75rem) 保底，进出模式不会塌成 0；
+     操作组同时取消右靠（原 margin-left:auto），标题隐藏后从行首排布，读起来像一条模式栏。 */
+body.bd-mode .page-head h1.title { display: none; }
+body.bd-mode .page-head .page-head-actions { margin-left: 0; }
 /* 批量工具条等高修正：小号控件组（≈32px）低于常态标准按钮（40px），
    切换模式时标头行会上下跳动——以标准按钮高度预留 min-height 并垂直
    居中，两种模式下行高一致 */
