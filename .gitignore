@@ -1,3 +1,6 @@
 *.bak.asp
 site.yaml.asp
 install.lock
+# 迁移工具包的输出（SQL/日志/跳过清单，按需保留在本机）
+migrate/out/
+migrate/doc_work/
