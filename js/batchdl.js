@@ -195,11 +195,20 @@
       : ('已选 ' + sel.size + ' 篇');
   };
 
+  /* 工具条显隐同步：结果区无可勾选行时整组隐藏（列表为空自然没有可选项）。
+     外壳不会被局部刷新重渲染，故必须由这里同步——否则「空结果 → 有结果」时
+     批量入口永远不会出现（用户实测：只有整页刷新才可能看到）。
+     改查询条件、翻页等造成的可见行数变化都走同一条路径。 */
+  const syncBar = () => {
+    const has = document.querySelectorAll('.bd-cb').length > 0;
+    const on = document.body.classList.contains('bd-mode');
+    bdNormal.classList.toggle('is-hidden', !has || on);
+    bdBar.classList.toggle('is-hidden', !has || !on);
+  };
+
   /* —— 批量模式切换：body.bd-mode 驱动选择列显隐（site.css §25）—— */
   const setMode = (on) => {
     document.body.classList.toggle('bd-mode', on);
-    bdNormal.classList.toggle('is-hidden', on);
-    bdBar.classList.toggle('is-hidden', !on);
     if (on) {
       applyChecks();
       updateCount();
@@ -215,6 +224,7 @@
         uiToast('已退出批量模式，清除了 ' + cleared + ' 篇选择', 'is-info');
       }
     }
+    syncBar();
   };
   enterBtn.addEventListener('click', () => setMode(true));
   cancelBtn.addEventListener('click', () => setMode(false));
@@ -267,6 +277,7 @@
   document.addEventListener('listlive:updated', () => {
     applyChecks();
     updateCount();
+    syncBar();
   });
 
   /* 首次进入：恢复跨页选择集；非空即自动回到批量模式，翻页不再打断勾选 */
@@ -276,6 +287,7 @@
   } else {
     updateCount();
   }
+  syncBar();
 
   // 确认下载：取内容 → 逐篇包成 Word 兼容 .doc → 前端打包 ZIP
   const runExport = async (opts) => {

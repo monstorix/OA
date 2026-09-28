@@ -328,10 +328,13 @@ ajaxReq = (Trim(Request.QueryString("ajax") & "") = "1" And Trim(Request.ServerV
     <div class="page-head">
       <h1 class="title is-4">稿件库</h1>
       <% ' 列表为空时中央空态框已有创建入口，右上角按钮隐藏避免重复 %>
-      <%If totalRecords > 0 Then%>
+      <% ' 批量工具条：**外壳内恒定渲染**——局部刷新只替换 #srResult、不会重渲染外壳，
+           ' 若按 totalRecords 决定「是否渲染」，则「从空结果变成有结果」时工具条永不出现
+           ' （用户实测：只有整页刷新后才可能看到）。故始终输出、空结果时带 is-hidden，
+           ' 之后由 js/batchdl.js 在 listlive:updated 时按结果区是否有行同步显隐。 %>
       <div class="page-head-actions">
           <% ' 常态：批量下载（上传左侧）+ 上传稿件；批量模式（js/batchdl.js）下整组隐藏 %>
-          <div class="buttons mb-0" id="bdNormal">
+          <div class="buttons mb-0<%If totalRecords = 0 Then%> is-hidden<%End If%>" id="bdNormal">
             <button type="button" class="button" id="bdEnter" title="进入批量模式：勾选或按 ID 段选择稿件，可打包下载，也可生成审播单">
               <span class="icon is-small"><i data-lucide="layers"></i></span><span>批量操作</span>
             </button>
@@ -394,7 +397,6 @@ End If%>
             <button type="button" class="button is-small" id="bdCancel">取消</button>
           </div>
       </div>
-      <%End If%>
     </div>
 <% ' —— 外壳终点：以下只余结果区，局部刷新（ajax=1）只回这一段 —— %>
 <%End If%>
@@ -566,7 +568,7 @@ End Select
 <%End If%>
 <% ' 结果区局部刷新（翻页）：与搜索页共用同一实现，接线由 #srResult 的 data-live-* 声明 %>
 <script src="js/listlive.js?v=20261029"></script>
-<script src="js/batchdl.js?v=20261028"></script>
+<script src="js/batchdl.js?v=20261029"></script>
 </body>
 </html>
 <%End If%>

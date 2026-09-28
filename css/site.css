@@ -369,6 +369,33 @@ body.editor-fullscreen { padding-top: 0 !important; }
   opacity: 0;
   transition: opacity .4s ease;
 }
+/* 21b. toast 文字对比兜底（用户实测：深蓝底上是近乎黑字，对比度不足）。
+     根因：Bulma 1.0 用 --bulma-*-invert-l（10% 亮度）生成 .notification.is-* 的文字色，
+     深色底上得到近黑字。本站 toast 语义色固定，故显式指定：
+       深色底（info/link/primary/success/danger 的非 is-light）→ 白字 + 半透明关闭钮；
+       浅底（is-light 系列）与 warning（黄底）→ 深字。 */
+.ui-toast.is-info:not(.is-light),
+.ui-toast.is-link:not(.is-light),
+.ui-toast.is-primary:not(.is-light),
+.ui-toast.is-success:not(.is-light),
+.ui-toast.is-danger:not(.is-light) {
+  color: #fff;
+}
+.ui-toast.is-info:not(.is-light) .delete,
+.ui-toast.is-link:not(.is-light) .delete,
+.ui-toast.is-primary:not(.is-light) .delete,
+.ui-toast.is-success:not(.is-light) .delete,
+.ui-toast.is-danger:not(.is-light) .delete {
+  background-color: rgba(255, 255, 255, .4);
+}
+.ui-toast.is-warning:not(.is-light),
+.ui-toast.is-info.is-light,
+.ui-toast.is-link.is-light,
+.ui-toast.is-primary.is-light,
+.ui-toast.is-success.is-light,
+.ui-toast.is-danger.is-light {
+  color: var(--bulma-text-strong, hsl(0, 0%, 21%));
+}
 .ui-confirm-msg {
   white-space: pre-line;
 }

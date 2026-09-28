@@ -619,10 +619,13 @@ End If
     <div class="page-head">
       <h1 class="title is-4">稿件搜索</h1>
       <% ' 列表为空时不渲染批量工具条（无行可选）；批量模式由 js/batchdl.js 驱动 %>
-      <%If totalRecords > 0 Then%>
+      <% ' 批量工具条：**外壳内恒定渲染**——局部刷新只替换 #srResult、不会重渲染外壳，
+           ' 若按 totalRecords 决定「是否渲染」，则「从空结果变成有结果」时工具条永不出现
+           ' （用户实测：只有整页刷新后才可能看到）。故始终输出、空结果时带 is-hidden，
+           ' 之后由 js/batchdl.js 在 listlive:updated 时按结果区是否有行同步显隐。 %>
       <div class="page-head-actions">
           <% ' 常态：批量操作入口；批量模式（body.bd-mode）下整组隐藏 %>
-          <div class="buttons mb-0" id="bdNormal">
+          <div class="buttons mb-0<%If totalRecords = 0 Then%> is-hidden<%End If%>" id="bdNormal">
             <button type="button" class="button" id="bdEnter" title="进入批量模式：勾选或按 ID 段选择稿件，可打包下载；编辑/管理员还可批量挂接标签">
               <span class="icon is-small"><i data-lucide="layers"></i></span><span>批量操作</span>
             </button>
@@ -663,7 +666,6 @@ End If
             <button type="button" class="button is-small" id="bdCancel">取消</button>
           </div>
       </div>
-      <%End If%>
     </div>
 
     <% ' 检索条件随 URL 往返（GET）：多标签页各持一套条件、结果 URL 可刷新/收藏/分享。
@@ -1008,7 +1010,7 @@ Set rsT = Nothing
 <% ' 版本参数必备：否则改了 search.js 浏览器仍吃缓存旧版（原先漏写） %>
 <script src="js/search.js?v=20261020"></script>
 <% ' 批量模式（多选 → 打包下载 / 批量挂接标签）：与稿件库共用同一脚本 %>
-<script src="js/batchdl.js?v=20261028"></script>
+<script src="js/batchdl.js?v=20261029"></script>
 
 </body>
 </html>
