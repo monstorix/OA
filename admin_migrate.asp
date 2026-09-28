@@ -1041,8 +1041,9 @@ mkRow.Close
 <!--#include file="nav.asp"-->
 <section class="section pt-3">
   <div class="container is-fluid">
-    <div class="page-head">
-      <h1 class="title is-4">管理中心 · 迁移数据体检</h1>
+    <div class="page-head is-flex is-align-items-center mb-2">
+      <h1 class="title is-4 mb-0">管理中心 · 迁移数据体检</h1>
+      <a class="button is-small is-light ml-3" href="migrate_guide.asp"><span class="icon is-small"><i data-lucide="list-checks"></i></span><span>分步引导</span></a>
     </div>
     <div class="columns">
       <aside class="column is-2-desktop is-3-tablet">
@@ -1099,12 +1100,12 @@ mkRow.Close
 
     <% ' ---- 〇、迁移准备：工具包文件清单与导入校验数据（全部只读）----
        tkFso = Server.CreateObject("Scripting.FileSystemObject")
-       tkList = Array("README.md", "migrate.cmd", "Migrate.ps1", "migrate.config.psd1", _
+       tkList = Array("README.md", "TECHNICAL.md", "migrate.cmd", "Migrate.ps1", "migrate.config.psd1", _
                       "Convert-DocToHtml.ps1", "DataMigrate.bas", "ExportOLE.bas", "ExportDocMeta.bas")
-       tkDesc = Array("操作手册（先看这个）", "唯一入口（批处理）", "编排器：预检/元数据/转换/报告", _
-                      "唯一配置（用下面第 2 步生成）", "正文转换引擎（Word COM，LibreOffice 为后备）", _
-                      "第 ① 步：库内过渡迁移（Access 模块）", "第 ② 步：导出 .doc（Access 模块）", _
-                      "第 ③ 步：导出元数据（Access 模块）")
+       tkDesc = Array("操作手册（运维看这份）", "开发维护说明（编码约定/配置对照）", "唯一入口（批处理）", _
+                      "编排器：预检/元数据/转换/报告", "唯一配置（用下面第 2 步生成）", _
+                      "正文转换引擎（Word COM，LibreOffice 为后备）", "第 ① 步：库内过渡迁移（Access 模块）", _
+                      "第 ② 步：导出 .doc（Access 模块）", "第 ③ 步：导出元数据（Access 模块）")
        tkRows = ""
        For tkI = 0 To UBound(tkList)
            tkName = tkList(tkI)

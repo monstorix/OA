@@ -1,262 +1,196 @@
-# 旧系统数据迁移工具包（migrate/）
+# 旧系统数据迁移 · 操作手册
 
-把「旧系统 Access 库 → 本系统 `doc_old` → 正式库 `doc`」这条链收拢成**一个入口、一份配置、一套报告**。
+**目标**：把旧系统（Access）里的稿件**完整、正确地**迁入本站；迁移完成后旧库保持只读、可随时对账。
 
-> 本工具包只负责**离线重活**（Access 取数、Word 转 HTML、写 SQL、导库）。
-> 入库之后的**迁入与体检**在网页端完成：`管理中心 → 迁移数据体检`。
+**怎么用这份文档**：按 §1 → §4 顺序执行即可；出错查 §5；要交差看 §6。
+本页只讲**怎么把事做对**。编码约定、脚本内部结构、配置对照表等开发细节见 [`TECHNICAL.md`](TECHNICAL.md)。
 
 ---
 
-## 0. 为什么是「离线工具包」而不是网页上传
+## 0. 全景（30 秒看懂）
 
-| 事实 | 结论 |
+```
+旧库 Access ──①过渡迁移──②导出正文──③导出元数据──┐
+                                                  ↓
+                       站点数据库 doc_old ←──④导入元数据（命令行）
+                                                  ↓
+                       ⑤转 HTML 并入正文（命令行，最耗时）
+                                                  ↓
+                       网页端：结构体检 → 数据转换 → 旧库迁移 →（可选）无主指定 / 新媒标记
+```
+
+- ①~③ 在 **Access 里点宏**；④⑤ 在 **Windows 命令行**跑；最后在**网页**上收尾。
+- 全程**幂等**：任何一步都可以重复执行、中断可续跑，不会重复迁入。
+- 网页进度看板：`管理中心 → 迁移数据体检 → 分步引导`（自动显示做到哪一步了）。
+
+---
+
+## 1. 开工前（约 10 分钟）
+
+### 1.1 确认这台 Windows 电脑具备
+
+| 项 | 说明 |
 |---|---|
-| 旧库 200M+，且正文是 **OLE 包装的 .doc 二进制** | 引擎上传上限 25M，且服务端没有 Access/Word |
-| `.doc → HTML` 需要 **Word COM**（保留修订/批注处理），LibreOffice 只是后备通道 | 这一步只能在**装了 Word 的 Windows** 上做 |
-| Access 库跨平台承载能力差 | 旧库不上服务器，只在本地 Windows 操作 |
+| Microsoft Access | 用来跑旧库里的三个宏 |
+| Microsoft Word 2007+ | 把 .doc 正文转成网页正文（必需） |
+| Windows PowerShell 5.1 | 系统自带；**不要**用 PowerShell 7 |
+| mysql.exe | 能连站点数据库的客户端（不在 PATH 就记下完整路径） |
+| 磁盘空间 | 工作盘留出「旧库正文体积 × 2」的余量 |
 
-所以流程固定为：**在旧库所在（或已复制旧库）的 Windows 机器上跑工具包 → 数据直接写入站点数据库 → 网页端体检与迁入**。
+### 1.2 做三件事
 
----
+1. **复制旧库（务必）**
+   第 ① 步会改动库结构，所以只在副本上做，原始档案保持不动作为对证：
 
-## 1. 前置条件（缺一不可）
-
-| 项 | 要求 | 怎么确认 |
-|---|---|---|
-| 操作系统 | Windows（64 位） | — |
-| PowerShell | **Windows PowerShell 5.1**（`powershell.exe`，**不是** pwsh 7） | `migrate.cmd check` 会自检 |
-| Microsoft Word | 2007 及以上（用于 .doc 转换） | `migrate.cmd check` 会启动一次 Word 探测 |
-| Microsoft Access | 用于运行三个 `.bas` 模块（复制旧库后在其中执行） | — |
-| MySQL 客户端 | `mysql.exe` 在 PATH，或在配置里写完整路径 | `migrate.cmd check` 会自检 |
-| 网络 | 能连到站点数据库（本机/内网均可） | `check` 会读一次目标表 |
-| 磁盘 | 工作盘预留 ≥ 旧库正文体积的 2 倍 | `check` 会报告剩余空间 |
-| 数据库口令 | 通过环境变量提供，**不写入任何文件** | 见下节 |
-
-### 口令怎么给（不落盘）
-
-```cmd
-rem 只在当前命令行窗口有效（推荐）
-set MYSQL_PWD=你的口令
-migrate.cmd check
-```
-
-或写入用户环境变量（注意：本机其他程序可读）：
-
-```cmd
-setx MIGRATE_DBPASS 你的口令
-```
-
-> ⚠️ 历史脚本 `run_convert.bat` 曾把口令**明文写在文件里**，已删除。
-> 如果该口令仍在使用，建议在数据库侧**改一次口令**（工作副本、备份、聊天记录里可能仍有残留）。
-
----
-
-## 2. 数据流总览（5 步）
-
-| 步 | 在哪做 | 工具 | 输入 → 输出 | 可重复执行？ |
-|---|---|---|---|---|
-| ① 库内过渡迁移 | Access（**旧库副本**） | `DataMigrate.bas` | `Doc` 增列 `Reporter/modder/status` 并写值、用户名→ID 匹配、状态映射；另建 `tbl_MigrationLog` | ✅ 幂等 |
-| ② 导出正文 | 同上 | `ExportOLE.bas` | `Doc.DocContent`（OLE BLOB）→ `ExportedFiles\<id>.doc` | ✅ 覆盖重写 |
-| ③ 导出元数据 | 同上 | `ExportDocMeta.bas` | `Doc` 元数据 → `out\import_meta.sql` + `out\meta_report.txt` | ✅ `ON DUPLICATE KEY UPDATE` |
-| ④ 装载元数据 | Windows 命令行 | `migrate.cmd meta` | `import_meta.sql` → 数据库 `doc_old`（**不含正文**） | ✅ 幂等 |
-| ⑤ 转换正文 | 同上 | `migrate.cmd convert` | `ExportedFiles\*.doc` → HTML 清洗 → `doc_old.DocContent`（并入） | ✅ 幂等 + 断点续跑 |
-| 收尾 | **网页端** | `管理中心 → 迁移数据体检` | `doc_old` → `doc`（台账 `doc_old_map` 记录对应关系） | ✅ 幂等 |
-
-**为什么③④要先于⑤**：正文转换用「并入模式」——**只 UPDATE 目标表里已存在的 ID，不新增行**。
-所以必须先把元数据（含 `id`）装进 `doc_old`，否则整批会进「孤儿清单」而不入库。
-
----
-
-## 3. 一次性准备
-
-1. **复制旧库**（务必）：
    ```
    copy 旧系统.mdb  D:\Migrate\g3.mdb
    ```
-   第 ① 步会**修改**库结构，所以只在副本上做；原始档案保持不动，作为对证。
 
-2. **获取并放置工具包**（两种方式任选）：
-   - **从站点下载（推荐）**：登录后进入 `管理中心 → 迁移数据体检 → 迁移准备`，
-     那里逐文件列出了工具包（含大小与用途）并提供直链下载；
-   - 或直接从发行包/仓库的 `migrate/` 目录复制。
-   放到 Windows 机器上的**同一个目录**（默认 `D:\Migrate\toolkit\`，可自定；
-   工具包内部用 `%~dp0` 取路径，**不写死**，放哪都行）。
+2. **拿到工具包并生成配置**
+   登录站点 → `管理中心 → 迁移数据体检 → 迁移准备`：
+   - 该页逐文件列出工具包并可直接下载；把它们**解压到同一个目录**，例：`D:\Migrate\toolkit\`
+   - 在同一页填好路径与数据库信息 → 点「生成配置」→ 下载 `migrate.config.psd1`，放进工具包目录
+     （**口令不写在文件里**，见下一步）
 
-3. **准备配置**：可在上述「迁移准备」面板填好路径与数据库信息，点「生成配置」后
-   **下载 `migrate.config.psd1`**（含 UTF-8 BOM，直接可用；**不含口令**）；也可手工编辑。
-   配置里必须与 `.bas` 同步的项：
+3. **给口令（只在本窗口有效）**
 
-   | 配置项 | 同时对应脚本里的常量 |
-   |---|---|
-   | `ExportedFiles` | `ExportOLE.bas` → `CFG_OUT_DIR` |
-   | `MetaSql` / `MetaReport` | `ExportDocMeta.bas` → `CFG_OUT_SQL` / `CFG_OUT_REPORT` |
-   | `TargetTable` | `ExportDocMeta.bas` → `CFG_TARGET_TABLE` |
-   | `DocTable` | `ExportOLE.bas`、`ExportDocMeta.bas` 的 `CFG_TABLE*`；`DataMigrate.bas` 的 `TBL_DOC` |
-   | `UserTable` | `DataMigrate.bas` → `TBL_USER` |
-   | `DocIdCol` | `ExportOLE.bas` → `CFG_ID_COL`；`DataMigrate.bas` → `FLD_DOC_ID` |
-   | `BlobCol` | `ExportOLE.bas` → `CFG_BLOB_COL` |
-   | `UserIdCol` / `UserNameCol` | `DataMigrate.bas` → `FLD_USER_ID` / `FLD_USER_NAME` |
+   ```
+   set MYSQL_PWD=你的数据库口令
+   ```
 
-   **不用自己核对**：`migrate.cmd check` 会把上面 13 项逐条比对，不一致直接报错。
-   （这替代了老流程里「每份旧库手工 verify per copy」的做法。）
+### 1.3 自检（必须先过这一关）
 
-4. **确认目标库/表就绪**：站点安装向导已建 `doc_old` 空表；`check` 会验它可读且含 `DocContent` 列。
-
----
-
-## 4. 操作步骤
-
-### 第 0 步：预检（先跑这个）
-
-```cmd
+```
 cd /d D:\Migrate\toolkit
-set MYSQL_PWD=你的口令
 migrate.cmd check
 ```
 
-预期：`PowerShell 5.1 / 配置 / 口令 / doc_old 可读 / mysql / Word COM / VBA 常量一致` 全部 `[OK]`。
-有 `[失败]` 就先按提示处理，别往下走。
+看到全部 `[OK]` 再往下做。若出现 `[失败]`，按提示处理；预检就是用来**在动手之前**把问题暴露出来的。
 
-### 第 1~3 步：在 Access 副本里运行三个模块
+---
 
-打开 `D:\Migrate\g3.mdb`（副本）→ `Alt+F11` → 文件 → 导入文件 → 依次导入三个 `.bas` → 依次运行：
+## 2. 五步执行
 
-| 顺序 | 模块 | 过程名 | 产物 |
-|---|---|---|---|
-| ① | `DataMigrate.bas` | `Migrate_Doc_TransitionalData` | 库内 `Reporter/modder/status` + `tbl_MigrationLog` |
-| ② | `ExportOLE.bas` | `ExtractOLEObjects` | `D:\Migrate\ExportedFiles\*.doc` |
-| ③ | `ExportDocMeta.bas` | `ExportDocMeta` | `D:\Migrate\out\import_meta.sql` + `meta_report.txt` |
+> 每步都给「怎么做」和「正常结果」。做完一步再进下一步。
 
-> 运行前请确认 `DataMigrate.bas` 顶部 Configuration 区的表名/列名与旧库一致
-> （`check` 已按配置核对过；若你的旧库列名特殊，改 `.bas` 与配置两边）。
-> 三个 `.bas` 保持**纯 ASCII**（Access 按系统 ANSI 导入，UTF-8 中文会乱码），所以模块内提示是英文。
+### 第 ① 步 过渡迁移（Access）
 
-### 第 4 步：装载元数据
+- **怎么做**：打开 `D:\Migrate\g3.mdb`（副本）→ `Alt+F11` → 文件 → 导入文件 → 导入 `DataMigrate.bas`
+  → 运行过程 `Migrate_Doc_TransitionalData`
+- **正常结果**：弹出统计框，显示记者匹配成功/未匹配条数、状态分布；库内新增
+  `Reporter / modder / status` 三列（并留下日志表 `tbl_MigrationLog`）
+- **留意**：匹配不上记者的条目会记在日志里，不影响后续步骤
 
-```cmd
+### 第 ② 步 导出正文（Access）
+
+- **怎么做**：导入 `ExportOLE.bas` → 运行过程 `ExtractOLEObjects`
+- **正常结果**：`D:\Migrate\ExportedFiles\` 出现一批 `<编号>.doc`，数量≈旧库稿件数
+- **大概耗时**：几分钟（纯磁盘导出）
+
+### 第 ③ 步 导出元数据（Access）
+
+- **怎么做**：导入 `ExportDocMeta.bas` → 运行过程 `ExportDocMeta`
+- **正常结果**：弹窗显示导出行数；生成 `D:\Migrate\out\import_meta.sql` 与 `meta_report.txt`
+- **记住这个行数**：后面要跟中间表行数对账
+
+### 第 ④ 步 导入元数据（命令行）
+
+```
 migrate.cmd meta
 ```
 
-预期：`元数据导入完成` + `doc_old 行数：0 → N` + 与 `meta_report.txt` 的 `Rows` 对账一致。
+- **正常结果**：`元数据导入完成` + `doc_old 行数：0 → N`，并显示与 `meta_report.txt` 的对账结果
+- **报错怎么办**：`out\meta_import_stderr.log` 里有 mysql 的原始错误文本
 
-### 第 5 步：转换正文（耗时最长，可中断续跑）
+### 第 ⑤ 步 转换并入正文（命令行，最耗时）
 
-先小样试跑：
+先小样试跑 20 篇：
 
-```cmd
+```
 migrate.cmd convert -Limit 20
 ```
 
-确认这 20 篇在网页端「迁移体检」里看上去正常后，正式全量：
+到网页端 `迁移数据体检` 里看一眼这 20 篇正文是否正常，然后正式全量：
 
-```cmd
+```
 migrate.cmd convert
 ```
 
-- 中断了？**直接再跑一遍**：工具包会自动生成「跳过清单」（目标表里已有正文的 ID）跳过已完成的。
-- 要全量重跑：`migrate.cmd convert -NoResume`。
-- 想加速：`migrate.cmd convert -Partitions 4`（会同时开多个 Word 实例，按 CPU/内存调整）。
-
-### 收尾：网页端迁入与体检
-
-管理中心 → **迁移数据体检**，按标签页顺序：
-
-1. **结构体检** → 执行转换（补列/补表，幂等）
-2. **数据转换** → 执行转换（主记者绑定与自愈）
-3. **旧库迁移** → 开始迁移（`doc_old` → `doc`，每批 200 篇，自动连续执行直到完成）
-4. **无主指定** → 批量指定主记者（迁移后少量缺失可在此处理）
-5. **新媒标记** → 按标题回填稿件类型
-
-迁移完成后 `doc_old` 仍保留（只读），可随时对账；确认无误后再由运维决定是否清理。
+- **正常结果**：结束时日志显示 `对账: 应并入=N  孤儿跳过=0`，并打印合并后审计
+- **大概耗时**：每篇约 1~3 秒；几千篇通常 1~2 小时
+- **中断了**：**直接再跑一遍**即可（自动跳过已完成的）
+- **要全量重跑**：`migrate.cmd convert -NoResume`
+- **想快一点**：`migrate.cmd convert -Partitions 4`（会同时开多个 Word 实例，按机器配置谨慎使用）
 
 ---
 
-## 5. 报告与对账
+## 3. 网页端收尾
 
-| 位置 | 内容 |
-|---|---|
-| `out\report-<时间>.txt` | 每次 `migrate.cmd` 运行的完整输出（含预检结论） |
-| `out\meta_report.txt` | 第 ③ 步导出行数、空值统计、跳过的列、源库路径 |
-| `out\skip_ids.txt` | 断点续跑清单（下一次 `convert` 会跳过这些 ID） |
-| `doc_work\convert_p<N>.log` | 每分片的转换日志（`[完成]/[失败]/[隔离]/[并入跳过]`） |
-| `out\meta_import_stderr.log` | 元数据导入失败时的 mysql 错误文本 |
-| 网页端「旧库迁移」面板 | 总数 / 待迁移 / 主记者可回挂与需人工指定 的实时统计 |
+进入 `管理中心 → 迁移数据体检`，按选项卡顺序点按钮（每步幂等，可重复点）：
 
-**一次成功迁移的三个对账点**：
-
-1. `meta_report.txt` 的 `Rows` ≈ `doc_old` 行数；
-2. 转换日志里 `对账: 应并入=N 孤儿跳过=0`（**孤儿不为 0 说明第 ④ 步没装好**）；
-3. 网页端「旧库迁移」显示 `待迁移 = 0`，且「已迁移稿件主记者缺失/悬空」清单处理完毕。
-
----
-
-## 6. 常见问题
-
-| 现象 | 原因与处理 |
-|---|---|
-| `找不到 mysql 客户端` | 装客户端，或把 `MysqlExe` 配成完整路径 |
-| `未提供数据库口令` | 先 `set MYSQL_PWD=...`（注意 `setlocal` 只在本窗口有效） |
-| 启动 Word 失败 | 确认装了 Word；若 WPS 占了 `.doc` 关联，仍应能启动 Word（脚本用 COM 明确调用 Word） |
-| 转换卡住/Word 无响应 | 脚本每 `WordRestartEvery` 份会重启 Word；把该值调小（如 100）再跑，断点续跑会跳过已完成 |
-| 日志里大量 `[并入跳过]`（孤儿） | `doc_old` 缺这些 ID → 回第 ④ 步（或旧库 `id` 与导出文件名不一致，检查 `DocIdCol`） |
-| 日志里 `[隔离]` 的文件 | 该文档异常（受保护/损坏）；清单在 `doc_work\quarantine_p<N>.txt`，可人工另存为 .doc 后重跑 |
-| 提示 `VBA 常量与配置不一致` | 按提示把 `.bas` 里的常量或配置改成一致（两者必须同值） |
-| 元数据导入报 `Unknown table 'doc_old'` | 站点还没安装/未建表：先跑安装向导，或用网页端迁移体检的「结构体检」建表 |
-| 中文在 Access 里乱码 | `.bas` 必须保持**纯 ASCII**（提示信息用英文）；不要把 UTF-8 中文写进 `.bas` |
-
----
-
-## 7. 工具包文件清单
-
-| 文件 | 作用 | 用户需要改吗 |
+| 顺序 | 选项卡 | 做什么 |
 |---|---|---|
-| `migrate.cmd` | **唯一入口**（拉起 PowerShell 5.1，转交参数） | 否 |
-| `Migrate.ps1` | 编排器：预检 / 元数据 / 转换 / 报告 | 否 |
-| `migrate.config.psd1` | **唯一配置** | ✅ 必改（路径/库/表名） |
-| `Convert-DocToHtml.ps1` | 正文转换引擎（Word COM + LibreOffice 后备 → SQL） | 否（参数由编排器传） |
-| `DataMigrate.bas` | 第 ① 步（Access） | 表名/列名不同才改 |
-| `ExportOLE.bas` | 第 ② 步（Access） | 同上 |
-| `ExportDocMeta.bas` | 第 ③ 步（Access，新增） | 同上 |
-| `README.md` | 本文档 | 否 |
+| 1 | 结构体检 | 「执行转换」：按需补列补表（缺才建，不动已有数据） |
+| 2 | 数据转换 | 「执行转换」：主记者绑定与自愈 |
+| 3 | **旧库迁移** | 「开始迁移」：把 `doc_old` 迁入正式稿件库（每批 200 篇自动连续执行到完成） |
+| 4（可选） | 无主指定 | 把「主记者缺失/悬空」的稿件批量指派 |
+| 5（可选） | 新媒标记 | 按标题【新媒用稿】回填稿件类型 |
+
+**收尾后**：`doc_old` 仍保留（只读），可随时对账；是否清理由运维决定。
 
 ---
 
-## 8. 工程约定（改工具包时请遵守）
+## 4. 什么算「迁移正确」（验收 3 条）
 
-1. **`.bas` 保持纯 ASCII**：Access 按系统 ANSI 导入，UTF-8 中文必乱码；面向用户的提示写英文。
-2. **`.ps1` / `.psd1` 存为 UTF-8 **带 BOM**：Windows PowerShell 5.1 对无 BOM 文件按 ANSI 解码，中文会乱码。
-3. **`.cmd` 用 UTF-8 无 BOM** + 首行 `chcp 65001`：BOM 会让 cmd 误解析第一行。
-4. **口令永不落盘**：只走环境变量；日志与报告里不出现口令。
-5. **工作副本原则**：第 ① 步会改库结构，只在副本上做。
-6. **配置单一来源**：路径/表名只写在 `migrate.config.psd1`，靠 `check` 与 `.bas` 常量互相校验。
-7. **幂等优先**：每一步都允许重复执行（`ON DUPLICATE KEY UPDATE` / 台账 / 跳过清单）。
+1. **元数据对账**：`out\meta_report.txt` 里的 `Rows` ≈ 数据库 `doc_old` 行数；
+2. **正文对账**：转换日志出现 `应并入=N  孤儿跳过=0`（**孤儿不为 0 说明第 ④ 步没导入好**）；
+3. **迁入对账**：网页端「旧库迁移」显示 **待迁移 = 0**，且「无主稿件」清单已处理完（或已确认可接受）。
+
+网页端 `迁移数据体检 → 迁移准备 → 重新校验` 会直接把这三条的状态读出来。
 
 ---
 
-## 9. 本期（一期）范围与后续
+## 5. 出问题怎么办（按现象查）
 
-**已完成**
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `找不到 mysql 客户端` | mysql.exe 不在 PATH | 装客户端，或在 `migrate.config.psd1` 里把 `MysqlExe` 写成完整路径 |
+| `未提供数据库口令` | 没设置环境变量 | 重新 `set MYSQL_PWD=口令`（新开的窗口要重设） |
+| 启动 Word 失败 | 没装 Word 或被占用 | 确认装了 Microsoft Word；关掉正在编辑文档的 Word 窗口 |
+| 转换很久没动静 / Word 卡住 | Word 长时间运行后假死 | 中止后**直接重跑**（会自动跳过已完成）；把 `WordRestartEvery` 调小（如 100）再跑 |
+| 日志大量 `[并入跳过]` | `doc_old` 里没有这些编号 | 回第 ④ 步重导；若仍不对，检查 `DocIdCol` 是否与旧库一致 |
+| 某些文档进 `[隔离]` | 文档受保护/损坏 | 清单在 `doc_work\quarantine_p*.txt`；手工另存为 .doc 后重跑 |
+| 元数据对账不符 | 用旧产物导入，或中途改过 Access 数据 | 重新运行第 ③ 步，再 `migrate.cmd meta` |
+| 端口/口令/主机写错 | 配置或环境变量有误 | 改 `migrate.config.psd1` 或重设 `MYSQL_PWD`；再跑 `migrate.cmd check` |
+| 磁盘空间不足 | 中间 HTML 与导出 .doc 占空间 | 清理 `doc_work\`（保留日志）；或换到更大的盘（配置里改 `WorkDir`） |
+| 想看整体进度 | — | 网页端 `迁移数据体检 → 分步引导`（自动识别做到哪一步） |
 
-- 单入口 `migrate.cmd` + 单配置 `migrate.config.psd1`（取代原先散落、写死路径的 `run_convert.bat`）
-- 去掉明文口令与硬编码路径；口令改走环境变量
-- 新增 `ExportDocMeta.bas`：**补齐 `doc_old` 元数据装载闭环**（此前这一步在仓库里没有任何实现，正文并入必然大面积落孤儿）
-- `-SkipList` 断点续跑 + 统一报告（`out\report-*.txt`）+ 13 项 VBA 常量↔配置自动核对
-- 预检阶段化：PowerShell/Word/mysql/路径/磁盘/目标表/VBA 一致性
+---
 
-**二期（网页侧轻接线，已完成）**
+## 6. 交差与反馈
 
-- `管理中心 → 迁移数据体检 → 迁移准备`（新选项卡）：工具包逐文件直链下载（含大小/用途）、
-  填表即生成并下载 `migrate.config.psd1`（不含口令）、以及「导入后校验」状态卡与结论；
-  全新迁移的站点默认落在该选项卡，已导入过数据的站点仍默认落在「结构体检」。
-- 安装向导完成页把「导入旧系统数据」改为指向「迁移准备」的两步引导（下载离线工具包 → 导入后回页迁入）。
-- 下载端点 `migrate_dl.asp`（仅管理员，参数校验后生成配置，UTF-8 带 BOM，`Content-Disposition: attachment`）。
+- **进度/验收数据**：网页端 `管理中心 → 迁移数据体检 → **分步引导**`——它按数据库实况自动标出
+  每一步是否完成，并告诉你「现在该做哪一步」；工具包下载与一键校验在 `迁移准备` 选项卡。
+- **需要开发协助时，请提供这三个文件**（都在 `out\` / `doc_work\`）：
+  1. `out\report-*.txt`（最近一次运行的完整输出，含预检结论）
+  2. `out\meta_report.txt`（元数据导出行数与空值统计）
+  3. `doc_work\convert_p*.log` 的**末尾 20 行**（转换对账与失败清单）
 
-**后续（三期，可选）**
+---
 
-- 网页端「迁入前准备」面板：展示本手册要点、生成配置片段（不含口令）、提供「我已导入 `doc_old`」一键校验
-- 安装向导完成页给出「全新使用 / 从旧系统迁入」两条引导（**不改动安装向导本体**）
-- 若确需向导感，再单独加一个迁移引导页（分步清单 + 进度勾选）
+## 7. 工具包一览
 
-> ⚠️ 说明：本工具包代码在开发环境（Linux）**无法实际运行验证**，因此第一次使用请务必先跑
-> `migrate.cmd check`，并把输出（`out\report-*.txt`）反馈回来——预检的设计目标就是让问题在
-> 「动手之前」暴露。
+默认放到 `D:\Migrate\toolkit\`（内部用相对路径，放哪都行）。
+
+| 文件 | 用途 | 什么时候用 |
+|---|---|---|
+| `migrate.cmd` | **唯一入口** | 每次都在命令行跑它 |
+| `migrate.config.psd1` | **唯一配置** | 由网页「迁移准备」生成，或手工编辑 |
+| `Migrate.ps1` | 编排器 | 由 `migrate.cmd` 自动调用，不用管 |
+| `Convert-DocToHtml.ps1` | 正文转换引擎 | 由编排器调用，不用管 |
+| `DataMigrate.bas` | 第 ① 步 | 导入 Access 运行 |
+| `ExportOLE.bas` | 第 ② 步 | 导入 Access 运行 |
+| `ExportDocMeta.bas` | 第 ③ 步 | 导入 Access 运行 |
+| `README.md` / `TECHNICAL.md` | 本手册 / 开发维护说明 | 遇到疑难时查 |
+
+> 维护或二次开发请读 [`TECHNICAL.md`](TECHNICAL.md)：编码约定、配置项与宏常量对照、内部实现与验证方式都在那里。

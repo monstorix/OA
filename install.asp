@@ -728,7 +728,7 @@ End Function
             <li>在「管理中心 → 标签管理」建立常用稿件标签；</li>
             <li>到「稿件库」上传第一篇稿件（标题旁的上传按钮）；</li>
             <li>需要时在「管理中心 → 站点信息」调整站点名称与数据库连接。</li>
-            <li>如需从旧系统迁入数据：到「管理中心 → 迁移数据体检 → <strong>迁移准备</strong>」下载<strong>离线迁移工具包</strong>（在装有 Access 与 Word 的 Windows 电脑上运行：取数 → 转 HTML → 导入中间表），数据导入后再回到该页完成结构增补、数据转换与迁入（幂等，可重复执行）。</li>
+            <li>如需从旧系统迁入数据：打开「管理中心 → 迁移数据体检 → <strong>分步引导</strong>」，照它列出的步骤做即可——先在 Windows 电脑（装有 Access 与 Word）上用<strong>离线工具包</strong>取数、转 HTML、导入中间表，再回网页端点几下完成迁入；每步都有「怎么做 / 正常结果」，页面还会按数据库实况自动标出进度。</li>
           </ol>
         </div>
         <div class="notification is-warning is-light py-2 is-size-6">
