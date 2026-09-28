@@ -182,20 +182,6 @@ Function HasBadSeq(ByVal s)
         Or InStr(s, vbCr) > 0 Or InStr(s, vbLf) > 0)
 End Function
 
-' 从 conn.asp 文本解析连接串单项（纯字符串定位，键名大小写不敏感）
-Function CfgVal(ByVal content, ByVal key)
-    Dim p, e, v
-    CfgVal = ""
-    p = InStr(1, content, key & "=", 1)
-    If p = 0 Then Exit Function
-    p = p + Len(key) + 1
-    e = InStr(p, content, ";")
-    If e = 0 Then e = Len(content) + 1
-    v = Mid(content, p, e - p)
-    v = Replace(v, """", "")
-    CfgVal = Trim(v)
-End Function
-
 ' 用候选连接串真实打开一次连接（8 秒快速失败）
 Function TestConn(ByVal cs, ByRef errDesc)
     Dim t
@@ -217,9 +203,9 @@ End Function
 
 ' 生成 config/site.yaml.asp 文本（ASP 壳护持 + 说明头，格式与发行版一致；
 ' 值均经本页 HasBadSeq 校验，无引号/换行/定界符，无需再转义）。
-' adodb 键固定输出 eager：全新安装无既有模式可透传；对已运行 off 模式的站点
-' 重新执行安装向导会整体重写配置（本就重置数据库连接），模式一并复位 eager
-Function BuildYamlFile(ByVal sName, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd)
+' **不写数据库连接**：连接归引擎配置（见文件头说明），此处仅 site.name/site.score_total 与
+' database.adodb 开关；新装站点一律写 off（G3DB 为唯一运行形态，无 ADODB 连接串可用）。
+Function BuildYamlFile(ByVal sName)
     Dim t
     t = "<%" & vbCrLf & _
         "' ==================================================================" & vbCrLf & _
@@ -232,21 +218,21 @@ Function BuildYamlFile(ByVal sName, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dU
         "' 直接下发，数据库口令将随之泄露；包一层 ASP 定界符（内容置于 VBScript" & vbCrLf & _
         "' 注释中，行首以 ""' "" 前缀保护）后，任何直接访问只会得到空白输出。" & vbCrLf & _
         "'" & vbCrLf & _
+        "' 数据库连接**不在此处**：G3DB 移植完成后，连接由引擎自身配置提供——" & vbCrLf & _
+        "'   /opt/axonasp/config/axonasp.toml 的 [g3db] 段（mysql_host/mysql_port/mysql_user/" & vbCrLf & _
+        "'   mysql_pass/mysql_database），或等价的 MYSQL_HOST/MYSQL_PORT/MYSQL_USER/" & vbCrLf & _
+        "'   MYSQL_PASS/MYSQL_DATABASE 环境变量；代码侧用 G3DB.OpenFromEnv 读取。" & vbCrLf & _
+        "' 此处只保留 database.adodb 一个开关（off=不使用 ADODB 回退路径，为当前唯一运行形态）。" & vbCrLf & _
+        "'" & vbCrLf & _
         "' 修改方式（任选其一，均立即生效）：" & vbCrLf & _
-        "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称与数据库连接；" & vbCrLf & _
+        "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称；数据库连接另有自检按钮；" & vbCrLf & _
         "'   2. 直接编辑本文件（保持两级缩进 + 冒号 + 空格 + 值的写法）。" & vbCrLf & _
         "' ==================================================================" & vbCrLf & _
         "' site:" & vbCrLf & _
         "'   name: " & sName & vbCrLf & _
         "'   score_total: 8" & vbCrLf & _
         "' database:" & vbCrLf & _
-        "'   driver: Driver=MySQL" & vbCrLf & _
-        "'   server: " & dSrv & vbCrLf & _
-        "'   port: " & dPort & vbCrLf & _
-        "'   name: " & dDb & vbCrLf & _
-        "'   user: " & dUid & vbCrLf & _
-        "'   password: " & dPwd & vbCrLf & _
-        "'   adodb: eager" & vbCrLf & _
+        "'   adodb: off" & vbCrLf & _
         "%" & ">" & vbCrLf
     BuildYamlFile = t
 End Function
@@ -297,77 +283,27 @@ End Function
 ' （install.lock 缺失时的兜底防线，防止已部署站点被任何人重装覆盖）
 ' 配置来源优先 config/site.yaml.asp（新架构）；解析不到连接参数时回退
 ' 旧版 conn.asp 字面量解析（兼容升级前的旧部署）。
+' 已安装深度判定：引擎配置能连库且 oauser 表有数据
+' （install.lock 缺失时的兜底防线，防止已部署站点被任何人重装覆盖）
+' 连接来源＝**引擎配置**（axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，G3DB.OpenFromEnv），
+' 与运行期完全同源；不再解析站点配置/旧 conn.asp 字面量（yaml 已不保存连接参数）。
+' 本页为一次性引导页、且刻意不 include conn.asp（配置可能尚不存在），故直接建对象、不经 Crt。
 Function DetectInstalledByConn()
-    Dim txt, cs, srv, port, dbn, uid, pwd, drv, cn, rs, cnt
-    Dim rows, row, i, t, pos, k, v, indent, sec
+    Dim db, rs, cnt
     DetectInstalledByConn = False
-    srv = "" : port = "" : dbn = "" : uid = "" : pwd = "" : drv = ""
-    ' ---- 优先：解析 config/site.yaml.asp（与全站解析器同口径） ----
-    txt = ReadUtf8File(Server.MapPath("config/site.yaml.asp"))
-    If txt <> "" Then
-        sec = ""
-        rows = Split(Replace(txt, vbCr, ""), vbLf)
-        For i = 0 To UBound(rows)
-            row = rows(i)
-            If Left(row, 2) = "' " Then
-                row = Mid(row, 3)
-            ElseIf row = "'" Then
-                row = ""
-            End If
-            row = RTrim(row)
-            If Trim(row) <> "" And Left(Trim(row), 1) <> "#" Then
-                indent = (Left(row, 1) = " ")
-                t = Trim(row)
-                pos = InStr(t, ":")
-                If pos > 0 Then
-                    k = Trim(Left(t, pos - 1))
-                    v = Trim(Mid(t, pos + 1))
-                    If Len(v) >= 2 And Left(v, 1) = """" And Right(v, 1) = """" Then
-                        v = Mid(v, 2, Len(v) - 2)
-                    End If
-                    If v = "" And Not indent Then
-                        sec = k
-                    ElseIf indent Then
-                        Select Case sec & "." & k
-                            Case "database.driver"   : drv = v
-                            Case "database.server"   : srv = v
-                            Case "database.port"     : port = v
-                            Case "database.name"     : dbn = v
-                            Case "database.user"     : uid = v
-                            Case "database.password" : pwd = v
-                        End Select
-                    End If
-                End If
-            End If
-        Next
-    End If
-    ' ---- 回退：旧版 conn.asp 字面量连接串（升级前的旧部署） ----
-    If srv = "" Or dbn = "" Or uid = "" Then
-        txt = ReadUtf8File(Server.MapPath("conn.asp"))
-        srv = CfgVal(txt, "Server")
-        port = CfgVal(txt, "Port")
-        dbn = CfgVal(txt, "Database")
-        uid = CfgVal(txt, "Uid")
-        pwd = CfgVal(txt, "Pwd")
-    End If
-    If srv = "" Or dbn = "" Or uid = "" Then Exit Function
-    If port = "" Then port = "3306"
-    If drv = "" Then drv = "Driver=MySQL"
-    cs = drv & ";Server=" & srv & ";Port=" & port & ";Database=" & dbn & ";Uid=" & uid & ";Pwd=" & pwd & ";"
-    If Not TestConn(cs, "") Then Exit Function
     On Error Resume Next
-    Set cn = Server.CreateObject("ADODB.Connection")
-    cn.Open cs
-    Set rs = cn.Execute("SELECT COUNT(*) AS cnt FROM oauser")
+    Err.Clear
+    Set db = Server.CreateObject("G3DB")
+    If Err.Number <> 0 Or db Is Nothing Then Exit Function
+    If Not db.OpenFromEnv("mysql") Then Exit Function
+    Err.Clear
+    Set rs = db.Query("SELECT COUNT(*) AS cnt FROM oauser")
     If Err.Number = 0 Then
         cnt = CLng(rs("cnt") & "")
-        rs.Close
         If cnt > 0 Then DetectInstalledByConn = True
-    Else
-        Err.Clear
     End If
-    cn.Close
-    Set cn = Nothing
+    Err.Clear
+    db.Close
     On Error GoTo 0
 End Function
 
@@ -465,7 +401,7 @@ If act = "run" And Not installed Then
         ' ---------- 步骤 4：写入 config/site.yaml.asp（站点配置唯一来源） ----------
         If okAdmin And stepErr = "" Then
             Dim yamlText
-            yamlText = BuildYamlFile(siteName, dbServer, dbPort, dbName, dbUid, dbPwd)
+            yamlText = BuildYamlFile(siteName)
             On Error Resume Next
             EnsureConfigDir
             If Err.Number <> 0 Then
@@ -477,7 +413,9 @@ If act = "run" And Not installed Then
                 BackupIfExists Server.MapPath("config/site.yaml.asp")
                 okCfgFile = SaveUtf8File(Server.MapPath("config/site.yaml.asp"), yamlText)
                 If okCfgFile Then
-                    stepLog = stepLog & "站点配置已写入 config/site.yaml.asp。<br>"
+                    stepLog = stepLog & "站点配置已写入 config/site.yaml.asp（仅站点名称/总分/adodb 开关）。<br>" & _
+                        "数据库连接由引擎配置提供（axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量）；" & _
+                        "本页填写的连接参数只用于本次建库建表，不会写入站点配置。请确认引擎配置已就绪后重启引擎。<br>"
                 Else
                     stepErr = "写入 config/site.yaml.asp 失败（目录权限或验证未通过）——数据库与表已就绪，可手工按上述参数创建配置文件后重跑本向导补全后续步骤"
                 End If

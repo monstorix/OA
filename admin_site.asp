@@ -4,10 +4,10 @@
 <%
 ' admin_site.asp — 管理中心 · 站点信息（仅管理员）
 ' 配置唯一来源：config/site.yaml.asp（YAML 子集、ASP 壳护持，防口令泄露）。
-' 板块一：站点名称修改 —— 整体重生 yaml（仅更新 site.name，database 段不变）。
-' 板块二：数据库连接信息修改 —— 表单收集 Server/Port/Database/Uid/Pwd，
-'         先用新连接串真实打开一次连接（测试不过不改任何文件），
-'         测试通过后备份并整体重生 yaml（driver 前缀与站点名沿用现值）。
+' 板块一：站点名称修改 —— 整体重生 yaml（仅更新 site.name，database.adodb 开关沿用现值）。
+' 板块二：数据库连接**自检** —— 连接参数已归属引擎配置（G3DB 移植完成）：
+'         axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，代码侧 G3DB.OpenFromEnv 读取；
+'         本站配置不再保存 server/port/name/user/password，故本页只做「真实建连一次」的自检。
 ' 安全机制：
 '   * 写入值统一校验：禁止 CR/LF、双引号与 ASP 定界符（杜绝切断脚本块
 '     或配置字面量），规则简单可靠；
@@ -30,8 +30,8 @@ If connReady Then
 End If
 
 Dim adminCur, act, msg, msgCls
-Dim ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb, yRaw
-Dim srv, port, dbname, uid, pwd, cs, drv, newContent, errDesc, snSaved, scSaved
+Dim ySiteName, yScore, yAdodb, yRaw
+Dim newContent, snSaved, scSaved, dbt, dbOk, dbErr
 adminCur = "site"
 msg = ""
 msgCls = "is-success"
@@ -125,10 +125,10 @@ End Function
 
 ' 解析 yaml 文本为各项配置（零缩进无值键=段头，缩进子键按 段.键 匹配）。
 ' 剥壳前缀时用 Mid 保留行首缩进（缩进是区分段头与子键的唯一标志）。
-Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dDriver, ByRef dSrv, ByRef dPort, ByRef dDb, ByRef dUid, ByRef dPwd, ByRef dAdodb)
+Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dAdodb)
     Dim rows, row, i, indent, t, pos, k, v, sec
-    sName = "" : sScore = "" : dDriver = "" : dSrv = "" : dPort = "" : dDb = "" : dUid = "" : dPwd = ""
-    dAdodb = "eager"   ' 键缺失视为 eager（与 conn.asp 读取端兜底一致）
+    sName = "" : sScore = ""
+    dAdodb = "off"     ' 键缺失视为 off（与 conn.asp 读取端兜底一致；yaml 已不再保存连接参数）
     sec = ""
     rows = Split(Replace(content, vbCr, ""), vbLf)
     For i = 0 To UBound(rows)
@@ -155,12 +155,6 @@ Sub YamlParse(ByVal content, ByRef sName, ByRef sScore, ByRef dDriver, ByRef dSr
                     Select Case sec & "." & k
                         Case "site.name"         : sName = v
                         Case "site.score_total"  : sScore = v
-                        Case "database.driver"   : dDriver = v
-                        Case "database.server"   : dSrv = v
-                        Case "database.port"     : dPort = v
-                        Case "database.name"     : dDb = v
-                        Case "database.user"     : dUid = v
-                        Case "database.password" : dPwd = v
                         Case "database.adodb"    : dAdodb = LCase(v)
                     End Select
                 End If
@@ -172,8 +166,9 @@ End Sub
 ' 按已知格式整体再生 yaml 内容（含 ASP 壳护持与说明头）。
 ' 值均为本页校验后的安全文本（无引号/换行/ASP 定界符），无需再转义；
 ' scoreTotal 缺失时写默认 8（与 ScoreTotal 读取端兜底一致）；
-' dAdodb 透传当前 CONN_MODE（eager|lazy|off），防止保存站点信息时丢失开关
-Function BuildYaml(ByVal sName, ByVal sScore, ByVal dDriver, ByVal dSrv, ByVal dPort, ByVal dDb, ByVal dUid, ByVal dPwd, ByVal dAdodb)
+' dAdodb 透传当前开关（eager|lazy|off），防止保存站点信息时丢失；
+' **不再写入 database 的 server/port/name/user/password**——连接归引擎配置（见文件头与 yaml 说明）
+Function BuildYaml(ByVal sName, ByVal sScore, ByVal dAdodb)
     Dim t
     If sScore = "" Or Not IsNumeric(sScore) Then sScore = "8"
     t = "<%" & vbCrLf & _
@@ -187,50 +182,29 @@ Function BuildYaml(ByVal sName, ByVal sScore, ByVal dDriver, ByVal dSrv, ByVal d
         "' 直接下发，数据库口令将随之泄露；包一层 ASP 定界符（内容置于 VBScript" & vbCrLf & _
         "' 注释中，行首以 ""' "" 前缀保护）后，任何直接访问只会得到空白输出。" & vbCrLf & _
         "'" & vbCrLf & _
+        "' 数据库连接**不在此处**：G3DB 移植完成后，连接由引擎自身配置提供——" & vbCrLf & _
+        "'   /opt/axonasp/config/axonasp.toml 的 [g3db] 段（mysql_host/mysql_port/mysql_user/" & vbCrLf & _
+        "'   mysql_pass/mysql_database），或等价的 MYSQL_HOST/MYSQL_PORT/MYSQL_USER/" & vbCrLf & _
+        "'   MYSQL_PASS/MYSQL_DATABASE 环境变量；代码侧用 G3DB.OpenFromEnv 读取。" & vbCrLf & _
+        "' 此处只保留 database.adodb 一个开关（off=不使用 ADODB 回退路径，为当前唯一运行形态）。" & vbCrLf & _
+        "'" & vbCrLf & _
         "' 修改方式（任选其一，均立即生效）：" & vbCrLf & _
-        "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称与数据库连接；" & vbCrLf & _
+        "'   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称；数据库连接另有自检按钮；" & vbCrLf & _
         "'   2. 直接编辑本文件（保持两级缩进 + 冒号 + 空格 + 值的写法）。" & vbCrLf & _
         "' ==================================================================" & vbCrLf & _
         "' site:" & vbCrLf & _
         "'   name: " & sName & vbCrLf & _
         "'   score_total: " & sScore & vbCrLf & _
         "' database:" & vbCrLf & _
-        "'   driver: " & dDriver & vbCrLf & _
-        "'   server: " & dSrv & vbCrLf & _
-        "'   port: " & dPort & vbCrLf & _
-        "'   name: " & dDb & vbCrLf & _
-        "'   user: " & dUid & vbCrLf & _
-        "'   password: " & dPwd & vbCrLf & _
         "'   adodb: " & dAdodb & vbCrLf & _
         "%" & ">" & vbCrLf
     BuildYaml = t
 End Function
 
-' 用候选连接串真实打开一次连接（ConnectionTimeout 8 秒，快速失败）
-Function TestConn(ByVal cs, ByRef errDesc)
-    Dim t
-    errDesc = ""
-    TestConn = False
-    On Error Resume Next
-    Set t = Server.CreateObject("ADODB.Connection")
-    t.ConnectionTimeout = 8
-    t.Open cs
-    If Err.Number <> 0 Then
-        errDesc = Err.Description & "（0x" & Hex(Err.Number) & "）"
-    Else
-        t.Close
-        TestConn = True
-    End If
-    Set t = Nothing
-    On Error GoTo 0
-End Function
-
 ' ================= 读取当前配置（表单回显用） =================
 yRaw = ReadUtf8File(Server.MapPath("config/site.yaml.asp"))
-Call YamlParse(yRaw, ySiteName, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb)
+Call YamlParse(yRaw, ySiteName, yScore, yAdodb)
 ' 缺省兜底（yaml 缺失/损坏时页面仍可用，保存时会据此重建配置）
-If yDriver = "" Then yDriver = "Driver=MySQL"
-If yPort = "" Then yPort = "3306"
 If ySiteName = "" Then ySiteName = "融媒体稿件系统"
 If yScore = "" Or Not IsNumeric(yScore) Then yScore = "8"
 
@@ -248,8 +222,8 @@ If act = "sitename" Then
         msg = "站点名称不能包含双引号、换行或 ASP 定界符"
         msgCls = "is-danger"
     Else
-        ' 仅更新 site.name，score_total 与 database 段沿用现值（整体再生，不拼接旧内容）
-        newContent = BuildYaml(snSaved, yScore, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb)
+        ' 仅更新 site.name，score_total 与 database.adodb 沿用现值（整体再生，不拼接旧内容）
+        newContent = BuildYaml(snSaved, yScore, yAdodb)
         On Error Resume Next
         BackupFile Server.MapPath("config/site.yaml.asp")
         If Err.Number <> 0 Then
@@ -270,57 +244,41 @@ If act = "sitename" Then
     End If
 End If
 
-' ================= 板块二：数据库连接信息 =================
-If act = "dbconn" Then
-    srv = Trim(Request.Form("srv") & "")
-    port = Trim(Request.Form("port") & "")
-    dbname = Trim(Request.Form("dbname") & "")
-    uid = Trim(Request.Form("uid") & "")
-    pwd = Request.Form("pwd") & ""
-    If port = "" Then
-        port = "3306"
-    ElseIf Not IsNumeric(port) Then
-        port = ""
-    End If
-    If srv = "" Or dbname = "" Or uid = "" Then
-        msg = "服务器、数据库与用户名不能为空"
-        msgCls = "is-danger"
-    ElseIf port = "" Then
-        msg = "端口必须为数字"
-        msgCls = "is-danger"
-    ElseIf HasBadSeq(srv) Or HasBadSeq(port) Or HasBadSeq(dbname) Or HasBadSeq(uid) Or HasBadSeq(pwd) _
-        Or InStr(srv & port & dbname & uid & pwd, ";") > 0 Then
-        msg = "连接信息不能包含分号、双引号、换行或 ASP 定界符"
-        msgCls = "is-danger"
+' ================= 板块二：数据库连接自检 =================
+' 连接参数已归属**引擎配置**（G3DB 移植完成）：axonasp.toml 的 [g3db] 段或 MYSQL_* 环境变量，
+' 代码侧由 G3DB.OpenFromEnv 读取（见 g3conn.asp）。本站配置不再持有 server/port/name/user/password，
+' 因此本板块从「编辑连接信息」改为「自检」：真实建连并执行一次查询，便于改完引擎配置后立即确认。
+If act = "dbcheck" Then
+    dbOk = False
+    dbErr = ""
+    Set dbt = Crt("G3DB")
+    If dbt Is Nothing Then
+        dbErr = "无法创建 G3DB 对象（引擎库不可用）"
     Else
-        If pwd = "" Then pwd = yPwd   ' 留空沿用现有密码
-        ' 驱动前缀沿用现值（Linux 迁移时只需在 yaml 中调整 driver，本页不改动）
-        drv = yDriver
-        If drv = "" Then drv = "Driver=MySQL"
-        cs = drv & ";Server=" & srv & ";Port=" & port & ";Database=" & dbname & ";Uid=" & uid & ";Pwd=" & pwd & ";"
-        If TestConn(cs, errDesc) Then
-            newContent = BuildYaml(ySiteName, yScore, drv, srv, port, dbname, uid, pwd, yAdodb)
+        If dbt.OpenFromEnv("mysql") Then
             On Error Resume Next
-            BackupFile Server.MapPath("config/site.yaml.asp")
-            If Err.Number <> 0 Then
-                msg = "备份原配置文件失败：" & Err.Description
-                msgCls = "is-danger"
+            Err.Clear
+            Dim rsProbe
+            Set rsProbe = dbt.Query("SELECT 1 AS ok")
+            If Err.Number = 0 Then
+                dbOk = True
             Else
+                dbErr = "建连成功但查询失败：" & Err.Description
                 Err.Clear
-                If Not SaveUtf8File(Server.MapPath("config/site.yaml.asp"), newContent) Then
-                    msg = "写入失败（原文件未改动，可从 config/site.yaml.asp.bak.asp 恢复，可重试）"
-                    msgCls = "is-danger"
-                    If Err.Number <> 0 Then msg = msg & "：" & Err.Description
-                Else
-                    msg = "数据库连接信息已更新，连接测试通过。原文件已备份为 config/site.yaml.asp.bak.asp。"
-                    ySrv = srv : yPort = port : yDb = dbname : yUid = uid : yPwd = pwd
-                End If
             End If
             On Error GoTo 0
+            dbt.Close
         Else
-            msg = "连接测试失败，原连接信息未做任何改动：" & errDesc
-            msgCls = "is-danger"
+            dbErr = dbt.LastError & ""
+            If dbErr = "" Then dbErr = "OpenFromEnv 返回失败（未给出原因）"
         End If
+    End If
+    If dbOk Then
+        msg = "数据库连接正常：来源为引擎配置（axonasp.toml 的 [g3db] 段，或 MYSQL_* 环境变量）。"
+        msgCls = "is-success"
+    Else
+        msg = "数据库连接失败：" & dbErr & "。请检查引擎配置（修改后需重启引擎）后重试。"
+        msgCls = "is-danger"
     End If
 End If
 
@@ -341,7 +299,7 @@ If act = "scorecfg" Then
     Else
         scSaved = CStr(CLng(CDbl(scSaved)))
         ' 仅更新 site.score_total，站点名称与 database 段沿用现值
-        newContent = BuildYaml(ySiteName, scSaved, yDriver, ySrv, yPort, yDb, yUid, yPwd, yAdodb)
+        newContent = BuildYaml(ySiteName, scSaved, yAdodb)
         On Error Resume Next
         BackupFile Server.MapPath("config/site.yaml.asp")
         If Err.Number <> 0 Then
@@ -398,37 +356,21 @@ End If
         </div>
 
         <div class="box">
-          <h2 class="title is-5">数据库连接信息</h2>
+          <h2 class="title is-5">数据库连接</h2>
           <p class="help mb-2">
-            当前连接：Server <%=Server.HTMLEncode(ySrv)%> · Port <%=Server.HTMLEncode(yPort)%> ·
-            Database <%=Server.HTMLEncode(yDb)%> · Uid <%=Server.HTMLEncode(yUid)%> · 密码已配置（不回显）。
-            保存前会用新连接信息做一次真实连接测试，测试不通过则不改动任何文件；
-            改写 config/site.yaml.asp 前自动备份为 site.yaml.asp.bak.asp（异常时可用其恢复）。
+            数据库连接<strong>不由本站配置维护</strong>：G3DB 移植完成后，连接参数归属运行环境——
+            引擎配置文件 <code>axonasp.toml</code> 的 <code>[g3db]</code> 段
+            （<code>mysql_host</code> / <code>mysql_port</code> / <code>mysql_user</code> /
+            <code>mysql_pass</code> / <code>mysql_database</code>），或等价的
+            <code>MYSQL_HOST</code> / <code>MYSQL_PORT</code> / <code>MYSQL_USER</code> /
+            <code>MYSQL_PASS</code> / <code>MYSQL_DATABASE</code> 环境变量。
+            站点配置文件 <code>config/site.yaml.asp</code> 只保留 <code>database.adodb</code> 开关，
+            不再保存服务器、账号与口令。改动引擎配置后需<strong>重启引擎</strong>生效。
           </p>
-          <form method="post" action="admin_site.asp?act=dbconn" onsubmit="showPageLoading('正在测试并保存连接信息…');">
-            <div class="ufield">
-              <div class="ufield-label"><label class="label" for="srv">服务器</label></div>
-              <div class="ufield-body"><input class="input" type="text" id="srv" name="srv" value="<%=Server.HTMLEncode(ySrv)%>" required></div>
-            </div>
-            <div class="ufield">
-              <div class="ufield-label"><label class="label" for="port">端口</label></div>
-              <div class="ufield-body"><input class="input" type="text" id="port" name="port" value="<%=Server.HTMLEncode(yPort)%>" required></div>
-            </div>
-            <div class="ufield">
-              <div class="ufield-label"><label class="label" for="dbname">数据库</label></div>
-              <div class="ufield-body"><input class="input" type="text" id="dbname" name="dbname" value="<%=Server.HTMLEncode(yDb)%>" required></div>
-            </div>
-            <div class="ufield">
-              <div class="ufield-label"><label class="label" for="uid">用户名</label></div>
-              <div class="ufield-body"><input class="input" type="text" id="uid" name="uid" value="<%=Server.HTMLEncode(yUid)%>" required></div>
-            </div>
-            <div class="ufield">
-              <div class="ufield-label"><label class="label" for="pwd">密码</label></div>
-              <div class="ufield-body"><input class="input" type="password" id="pwd" name="pwd" autocomplete="new-password" placeholder="留空则沿用现有密码"></div>
-            </div>
-            <div class="ufield-actions">
-              <button class="button is-link" type="submit"><span class="icon is-small"><i data-lucide="database"></i></span><span>测试并保存</span></button>
-            </div>
+          <form method="post" action="admin_site.asp?act=dbcheck" onsubmit="showPageLoading('正在测试数据库连接…');">
+            <button class="button is-link" type="submit">
+              <span class="icon is-small"><i data-lucide="database"></i></span><span>测试数据库连接</span>
+            </button>
           </form>
         </div>
 

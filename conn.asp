@@ -4,7 +4,9 @@ Option Explicit
 ' 配置唯一来源：config/site.yaml.asp（YAML 子集、ASP 壳护持，防口令泄露）。
 ' 职责：解析配置 → 打开数据库连接 → 声明 pageTitle（满足页面级 Option
 ' Explicit）。站点名称 SITE_NAME 由 siteinfo.asp 装载（本页不涉及）。
-' 数据库迁移（Linux/AxonASP）仅需调整 yaml 中 database.driver 前缀。
+' 数据库连接来自引擎配置（axonasp.toml [g3db] 或 MYSQL_* 环境变量，见 g3conn.asp 的 OpenFromEnv）；
+' 本文件仍保留 CFG_* 与 ADODB 回退代码，但 yaml 已不再写入这些参数（见 config/site.yaml.asp 说明），
+' 故 database.adodb 缺省兜底为 off。
 
 ' ================= 浏览器门禁：IE 内核统一送往承接页 =================
 ' 本系统前端（Bulma 1 / WangEditor / Lucide）均不支持 IE，IE 下样式与
@@ -242,7 +244,11 @@ End If
 
 connReady = False
 adodbMode = LCase(Trim(adodbMode & ""))
-If adodbMode <> "off" And adodbMode <> "lazy" Then adodbMode = "eager"
+' 【键缺失/非法时兜底为 off，而非 eager】G3DB 移植完成后连接由引擎配置提供（G3DB.OpenFromEnv），
+' yaml 里已不再保存 server/user/password 等参数 → 若此处仍兜底 eager，等于让一个没有连接串的
+' ADODB 路径成为默认形态（打开会静默失败）。off 则是「明确不使用 ADODB」：任何触达回退分支的
+' 调用都会由 AdodbOffStub 响亮报错，便于发现残留触点。
+If adodbMode <> "off" And adodbMode <> "lazy" Then adodbMode = "off"
 If adodbMode = "off" Then
     ' 【CONN_MODE Stage B2】off：ADODB 退役——conn 为响亮失败 stub；
     ' connReady=配置就绪（安装引导门据此放行，G3DB 承担实际访问）；
