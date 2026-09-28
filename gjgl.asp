@@ -345,18 +345,27 @@ ajaxReq = (Trim(Request.QueryString("ajax") & "") = "1" And Trim(Request.ServerV
              ' 翻页后自动恢复；退出批量模式即清空） %>
           <div class="buttons mb-0 is-hidden" id="bdBar" data-bd-store="gjgl">
             <span class="tag is-info is-light" id="bdCount">已选 0 篇</span>
+            <span class="bd-divider" aria-hidden="true"></span>
+            <span class="bd-group">
+            <span class="bd-group-label">选择</span>
             <input class="input is-small bd-id-input" id="bdFrom" type="number" min="1" placeholder="起始ID" aria-label="起始记录号">
             <span class="has-text-grey is-size-7">–</span>
             <input class="input is-small bd-id-input" id="bdTo" type="number" min="1" placeholder="截止ID" aria-label="截止记录号">
             <button type="button" class="button is-small" id="bdRange" title="将记录号区间内的稿件加入选择（含未在当前页显示的记录）">加入ID段</button>
+            </span>
             <% ' 分组分隔：选择控制 │ 稿件输出 │ 审播单输出 │ 退出 %>
             <span class="bd-divider" aria-hidden="true"></span>
+            <span class="bd-group">
+            <span class="bd-group-label">导出</span>
             <button type="button" class="button is-small is-link" id="bdGo" title="将选中稿件打包为 zip（每篇一个 doc）">
               <span class="icon is-small"><i data-lucide="download"></i></span><span>确认下载</span>
             </button>
+            </span>
             <% ' 审播单：编辑/管理员专用（审签用表），模板可选，使用同一批选中稿件 %>
 <%If Session("jb") = "bj" Or Session("jb") = "admin" Then%>
             <span class="bd-divider" aria-hidden="true"></span>
+            <span class="bd-group">
+            <span class="bd-group-label">审播单</span>
             <span class="select is-small" title="审播单模板（在「模板与栏目管理」中调整）">
               <select id="bdFormTpl" aria-label="审播单模板">
 <%If dfCnt = 0 Then%>
@@ -378,10 +387,13 @@ End If%>
             <button type="button" class="button is-small" id="bdDocform" title="打开审播单打印视图：每页两篇（A5 对切），可直接打印或另存为 PDF">
               <span class="icon is-small"><i data-lucide="clipboard-check"></i></span><span>审播单打印/PDF</span>
             </button>
+            </span>
             <% ' 批量挂接标签：候选按 kind 分组（类型每稿 1 个、挂接即替换原有；专栏可多个）；
                ' 全站尚无标签（或候选查询失败）时不渲染本组 %>
 <%If tgCnt > 0 Then%>
             <span class="bd-divider" aria-hidden="true"></span>
+            <span class="bd-group">
+            <span class="bd-group-label">标签</span>
             <span class="select is-small" title="批量挂接标签：类型标签每稿仅 1 个（挂接即替换原有），专栏标签可多个（已挂接的自动跳过）">
               <select id="bdTagPick" aria-label="选择要挂接的标签">
                 <option value="0">挂接标签…</option>
@@ -391,6 +403,7 @@ End If%>
             <button type="button" class="button is-small" id="bdTagGo" title="将选中稿件挂接为所选标签">
               <span class="icon is-small"><i data-lucide="tag"></i></span><span>挂接标签</span>
             </button>
+            </span>
 <%End If%>
 <%End If%>
             <span class="bd-divider" aria-hidden="true"></span>

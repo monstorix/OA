@@ -676,6 +676,19 @@ body.bd-mode .table.is-card-list td.bd-cell { display: table-cell; }
 .bd-id-input { width: 6em; }
 /* 批量工具条功能分组竖线（选择控制 │ 稿件输出 │ 审播单输出 │ 退出） */
 .bd-divider { width: 1px; height: 1.75rem; background: hsl(0, 0%, 84%); margin: 0 .35rem; flex: none; }
+/* 25b. 批量工具条的功能分组标注（编辑器反馈「三栏没有明显标注、偶尔分不清功能」）。
+     结构：.bd-group = 一组「小标签 + 该组控件」（组内 gap .4rem）；组与组之间另有 .bd-divider
+     与 Bulma .buttons 的 gap（.75rem）——组内紧、组间松，标签因此不会看起来贴到上一组控件上
+     （与串联单参数行「标签归属靠间距层级」同一条经验）。标签 2-3 字、灰色小字、不换行。 */
+.bd-group { display: inline-flex; align-items: center; gap: .4rem; }
+.bd-group-label {
+  flex: none;
+  white-space: nowrap;
+  font-size: .6875rem;
+  line-height: 1.2;
+  color: hsl(0, 0%, 48%);
+  letter-spacing: .02em;
+}
 /* 批量工具条等高修正：小号控件组（≈32px）低于常态标准按钮（40px），
    切换模式时标头行会上下跳动——以标准按钮高度预留 min-height 并垂直
    居中，两种模式下行高一致 */
