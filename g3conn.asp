@@ -15,10 +15,27 @@ g3Ready = False
 ' Crt：G3DB 创建在并发下同样可能间歇失败；三次重试后仍失败才走 ADODB 回退分支
 Set g3 = Crt("G3DB")
 If Not g3 Is Nothing Then
-    Dim g3Dsn
-    g3Dsn = CFG_USER & ":" & CFG_PASS & "@tcp(" & CFG_SERVER & ":" & CFG_PORT & ")/" & CFG_DB
-    If g3.Open("mysql", g3Dsn) Then
+    ' 【连接来源优先级】先走**引擎配置**：AxonASP 自身配置文件（axonasp.toml 的 [g3db] 段，
+    ' 或 MYSQL_HOST/PORT/USER/PASS/DATABASE 环境变量）即可指定数据库，OpenFromEnv 直接读取
+    ' —— 站点 yaml 里的 database.* 因此不再是唯一来源（G3DB 移植完成后本可全部移除，
+    ' 现保留为过渡期回退：老部署未配引擎配置时仍能连上，迁移期零中断）。
+    ' 细节：OpenFromEnv 失败后该对象状态未定义，回退用**新实例**再试严谨一些。
+    Dim g3Dsn, g3b
+    If g3.OpenFromEnv("mysql") Then
         g3Ready = True
+    ElseIf CFG_SERVER <> "" And CFG_DB <> "" Then
+        Set g3b = Crt("G3DB")
+        If Not g3b Is Nothing Then
+            g3Dsn = CFG_USER & ":" & CFG_PASS & "@tcp(" & CFG_SERVER & ":" & CFG_PORT & ")/" & CFG_DB
+            If g3b.Open("mysql", g3Dsn) Then
+                Set g3 = g3b
+                g3Ready = True
+            Else
+                Set g3b = Nothing
+            End If
+        End If
+    End If
+    If g3Ready Then
         ' 连接池调参（09-24 性能整定）：本对象为每请求一个实例，早退路径
         ' （会话守卫重定向等）不会执行 g3.Close，其池内连接会滞留至寿命截止
         ' ——原 3600 秒寿命 + MaxOpen 20 使泄漏在生产并发下累积至
