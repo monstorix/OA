@@ -13,7 +13,7 @@
 '   /opt/axonasp/config/axonasp.toml 的 [g3db] 段（mysql_host/mysql_port/mysql_user/
 '   mysql_pass/mysql_database），或等价的 MYSQL_HOST/MYSQL_PORT/MYSQL_USER/
 '   MYSQL_PASS/MYSQL_DATABASE 环境变量；代码侧用 G3DB.OpenFromEnv 读取。
-' 此处只有 database.adodb 一个开关（off：不使用 ADODB 回退路径，全站经引擎原生库访问数据库；推荐且为缺省值）。
+' 此处只有 database.adodb 一个开关（off=不使用 ADODB 回退路径，全站经引擎原生库访问数据库；推荐且为缺省值）。
 '
 ' 修改方式（任选其一，均立即生效）：
 '   1. 管理中心 → 站点信息（admin_site.asp）在线修改站点名称；数据库连接另有自检按钮；
