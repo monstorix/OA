@@ -161,7 +161,7 @@ migrate.cmd convert
 | 日志大量 `[并入跳过]` | `doc_old` 里没有这些编号 | 回第 ④ 步重导；若仍不对，检查 `DocIdCol` 是否与旧库一致 |
 | 某些文档进 `[隔离]` | 文档受保护/损坏 | 清单在 `doc_work\quarantine_p*.txt`；手工另存为 .doc 后重跑 |
 | 元数据对账不符 | 用旧产物导入，或中途改过 Access 数据 | 重新运行第 ③ 步，再 `migrate.cmd meta` |
-| 端口/口令/主机写错 | 配置或环境变量有误 | 改 `migrate.config.psd1` 或重设 `MYSQL_PWD`；再跑 `migrate.cmd check` |
+| 端口/口令/主机写错 | 配置或环境变量有误 | 改 `migrate.config.ini` 或重设 `MYSQL_PWD`；再跑 `migrate.cmd check` |
 | 磁盘空间不足 | 中间 HTML 与导出 .doc 占空间 | 清理 `doc_work\`（保留日志）；或换到更大的盘（配置里改 `WorkDir`） |
 | 想看整体进度 | — | 网页端 `迁移数据体检 → 分步引导`（自动识别做到哪一步） |
 | 弹窗提示 `Configuration file not readable` 或 `Missing: Xxx` | 工具包目录里没有 `migrate.config.ini`，或该文件缺少提示的键 | 回「迁移准备」重新生成并下载，放到工具包目录 |

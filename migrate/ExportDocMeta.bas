@@ -107,7 +107,7 @@ Public Sub ExportDocMeta()
     rs.Open "SELECT * FROM [" & CFG_TABLE_DOC & "]", conn, adOpenForwardOnly, adLockReadOnly, adCmdText
     If Err.Number <> 0 Then
         MsgBox "Cannot open source table [" & CFG_TABLE_DOC & "]:" & vbCrLf & Err.Description & vbCrLf & vbCrLf & _
-               "Check CFG_TABLE_DOC here and DocTable in migrate.config.psd1.", vbCritical, "ExportDocMeta"
+               "Check requirements in migrate.config.ini (key: DocTable / DocIdCol).", vbCritical, "ExportDocMeta"
         Err.Clear
         On Error GoTo 0
         Exit Sub
@@ -120,7 +120,7 @@ Public Sub ExportDocMeta()
     Next f
     If Not idOk Then
         MsgBox "Primary key column [" & CFG_ID_COL & "] not found in [" & CFG_TABLE_DOC & "]." & vbCrLf & _
-               "Adjust CFG_ID_COL here and DocIdCol in migrate.config.psd1.", vbCritical, "ExportDocMeta"
+               "Check requirements in migrate.config.ini (key: DocIdCol).", vbCritical, "ExportDocMeta"
         rs.Close
         Set rs = Nothing
         Exit Sub
