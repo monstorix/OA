@@ -41,6 +41,51 @@ adminCur = "migrate"
 Dim act
 act = Request.QueryString("act") & ""
 
+' —— 〇、迁移准备（离线工具包下载 / 生成配置 / 导入后校验）——
+' 本段只做参数校验与只读检查，不写数据库；工具包文件由 migrate/ 目录直链下载。
+Dim tkList, tkDesc, tkRows, tkI, tkName, tkSize, tkFso, tkPath
+Dim prepDone, prepQs, prepErr, prepRoot, prepMdb, prepHost, prepPort, prepDb, prepUser
+Dim prepTick, prepVerdict, prepVerdictCls, prepFilled, prepFresh
+prepDone = False : prepErr = "" : prepTick = False
+prepRoot = "D:\Migrate" : prepHost = "127.0.0.1" : prepPort = "3306" : prepUser = "root"
+
+' 单值校验：禁止换行/引号/尖括号/分号——生成文件与 URL 都要安全
+Function PrepVal(ByVal s)
+    Dim x
+    x = Trim(s & "")
+    If InStr(x, vbCr) > 0 Or InStr(x, vbLf) > 0 Or InStr(x, """") > 0 Or InStr(x, "'") > 0 _
+       Or InStr(x, "<") > 0 Or InStr(x, ">") > 0 Or InStr(x, ";") > 0 Then
+        PrepVal = ""
+    Else
+        PrepVal = x
+    End If
+End Function
+
+If act = "prep" Then
+    prepRoot = PrepVal(Request.Form("p_root") & "")
+    prepMdb = PrepVal(Request.Form("p_mdb") & "")
+    prepHost = PrepVal(Request.Form("p_host") & "")
+    prepPort = PrepVal(Request.Form("p_port") & "")
+    prepDb = PrepVal(Request.Form("p_db") & "")
+    prepUser = PrepVal(Request.Form("p_user") & "")
+    If prepRoot = "" Then prepRoot = "D:\Migrate"
+    If prepMdb = "" Then prepMdb = prepRoot & "\g3.mdb"
+    If prepHost = "" Then prepHost = "127.0.0.1"
+    If prepPort = "" Then prepPort = "3306"
+    If prepUser = "" Then prepUser = "root"
+    If prepDb = "" Then
+        prepErr = "数据库名不能为空——就是本站正在使用的库名（例如 gjxt）"
+    ElseIf Not IsNumeric(prepPort) Then
+        prepErr = "端口必须是数字"
+    Else
+        prepQs = "cfg=1&root=" & Server.URLEncode(prepRoot) & "&mdb=" & Server.URLEncode(prepMdb) & _
+                 "&host=" & Server.URLEncode(prepHost) & "&port=" & Server.URLEncode(prepPort) & _
+                 "&db=" & Server.URLEncode(prepDb) & "&user=" & Server.URLEncode(prepUser)
+        prepDone = True
+    End If
+End If
+If act = "tcheck" Then prepTick = True
+
 ' —— 五、新媒用稿标记（按【新媒用稿】标题标签回填 type，幂等） ——
 ' 自 fix_doctype.asp 并入迁移体检：管理员处理迁移数据时无需再跳转独立页面。
 ' DocTitle 含【新媒用稿】→ type=1（新媒），否则 type=0（标准）；
@@ -1033,11 +1078,18 @@ mkRow.Close
     <div class="notification is-success is-light py-2">新媒用稿标记已执行：标题含【新媒用稿】→ 新媒，否则 → 标准。可重复执行（幂等），「新媒标记」选项卡的统计即最新状态。</div>
     <%End If%>
 
-    <% ' 五板块 Bulma 选项卡：服务端动作（如 docmark）经 data-init 指定初始卡，
-       ' 前端切换写入 URL 锚点，自动刷新后凭 hash 回到原卡 %>
-    <div class="tabs is-boxed" id="migTabs"<%If mkDone Then%> data-init="migP5"<%End If%>>
+    <% ' 迁移准备是否「全新」（doc_old 未建或无行）→ 决定默认落在哪个选项卡；
+       ' 必须在选项卡渲染前算好，且**不能放进上面 If stDocOld Then 块内**
+       ' （表不存在时那个块整段跳过，prepFresh 会永远是 Empty）%>
+    <%prepFresh = (Not stDocOld) Or (oldTotal = 0)%>
+    <% ' 六板块 Bulma 选项卡：服务端动作（如 docmark）经 data-init 指定初始卡，
+       ' 前端切换写入 URL 锚点，自动刷新后凭 hash 回到原卡；
+       ' 全新迁移的站点（doc_old 未建或无行）默认落在「迁移准备」引导页，
+       ' 已导入过数据的站点仍默认落在「结构体检」，不打扰既有操作习惯 %>
+    <div class="tabs is-boxed" id="migTabs"<%If prepFresh Then%> data-init="migP0"<%ElseIf mkDone Then%> data-init="migP5"<%End If%>>
       <ul>
-        <li class="is-active" data-panel="migP1"><a><span class="icon is-small"><i data-lucide="stethoscope"></i></span><span>结构体检</span></a></li>
+        <li<%If prepFresh Then%> class="is-active"<%End If%> data-panel="migP0"><a><span class="icon is-small"><i data-lucide="package-check"></i></span><span>迁移准备</span></a></li>
+        <li<%If Not prepFresh Then%> class="is-active"<%End If%> data-panel="migP1"><a><span class="icon is-small"><i data-lucide="stethoscope"></i></span><span>结构体检</span></a></li>
         <li data-panel="migP2"><a><span class="icon is-small"><i data-lucide="refresh-cw"></i></span><span>数据转换</span></a></li>
         <li data-panel="migP3"><a><span class="icon is-small"><i data-lucide="folder-input"></i></span><span>旧库迁移</span></a></li>
         <li data-panel="migP4"><a><span class="icon is-small"><i data-lucide="user-check"></i></span><span>无主指定</span></a></li>
@@ -1045,8 +1097,160 @@ mkRow.Close
       </ul>
     </div>
 
+    <% ' ---- 〇、迁移准备：工具包文件清单与导入校验数据（全部只读）----
+       tkFso = Server.CreateObject("Scripting.FileSystemObject")
+       tkList = Array("README.md", "migrate.cmd", "Migrate.ps1", "migrate.config.psd1", _
+                      "Convert-DocToHtml.ps1", "DataMigrate.bas", "ExportOLE.bas", "ExportDocMeta.bas")
+       tkDesc = Array("操作手册（先看这个）", "唯一入口（批处理）", "编排器：预检/元数据/转换/报告", _
+                      "唯一配置（用下面第 2 步生成）", "正文转换引擎（Word COM，LibreOffice 为后备）", _
+                      "第 ① 步：库内过渡迁移（Access 模块）", "第 ② 步：导出 .doc（Access 模块）", _
+                      "第 ③ 步：导出元数据（Access 模块）")
+       tkRows = ""
+       For tkI = 0 To UBound(tkList)
+           tkName = tkList(tkI)
+           tkPath = Server.MapPath("migrate/" & tkName)
+           tkSize = "—"
+           If tkFso.FileExists(tkPath) Then tkSize = FormatNumber(tkFso.GetFile(tkPath).Size / 1024, 1) & " KB"
+           tkRows = tkRows & "<tr><td><a href=""migrate/" & tkName & """ download><code>" & tkName & _
+                    "</code></a></td><td class=""has-text-grey"">" & tkSize & "</td><td>" & tkDesc(tkI) & "</td></tr>"
+       Next
+       Set tkFso = Nothing
+
+       ' 已有正文行数（用于「导入后校验」）
+       prepFilled = 0
+       If stDocOld Then
+           On Error Resume Next
+           Set rOld = Q("SELECT COUNT(*) AS cnt FROM doc_old WHERE DocContent IS NOT NULL AND DocContent <> ''")
+           prepFilled = ValLng(rOld("cnt") & "")
+           rOld.Close
+           Set rOld = Nothing
+           On Error GoTo 0
+       End If
+
+       ' 校验结论（仅点击「重新校验」后显示）
+       prepVerdict = "" : prepVerdictCls = "is-info"
+       If prepTick Then
+           If Not stDocOld Then
+               prepVerdict = "doc_old 中间表尚未建立：请先到「结构体检」执行一次转换（会按需补建表）。"
+               prepVerdictCls = "is-warning"
+           ElseIf oldTotal = 0 Then
+               prepVerdict = "doc_old 还是空的：请先在 Windows 上运行离线工具包（① DataMigrate → ② ExportOLE → ③ ExportDocMeta → migrate.cmd meta），完成后本页数字会自动更新。"
+               prepVerdictCls = "is-warning"
+           ElseIf prepFilled = 0 Then
+               prepVerdict = "已导入 " & oldTotal & " 行元数据，但正文还是空的：请继续运行第 ⑤ 步 migrate.cmd convert（可重复执行，自动跳过已完成）。"
+               prepVerdictCls = "is-warning"
+           ElseIf prepFilled < oldTotal Then
+               prepVerdict = "部分完成：正文 " & prepFilled & "/" & oldTotal & " 行。再运行一次 migrate.cmd convert 可补齐剩余 " & (oldTotal - prepFilled) & " 行。"
+               prepVerdictCls = "is-info"
+           Else
+               prepVerdict = "正文齐备（" & prepFilled & "/" & oldTotal & " 行）。可以到「旧库迁移」开始迁入正式库。"
+               prepVerdictCls = "is-success"
+           End If
+       End If
+    %>
+
+    <!-- ===== 〇、迁移准备（离线工具包 + 导入校验） ===== -->
+    <div class="box<%If Not prepFresh Then%> is-hidden<%End If%>" id="migP0">
+      <h2 class="title is-5">〇、迁移准备（从旧系统迁入数据）</h2>
+      <p class="help mb-2">
+        旧系统数据在 <strong>Access</strong> 库中，正文是 OLE 包装的 .doc 二进制（示例库 200M 以上），
+        无法用网页上传、也难以在服务端转换——必须在<strong>装有 Access 与 Word 的 Windows 电脑</strong>上，
+        用下面的离线工具包完成取数与转换；产物直接写入本站数据库的中间表 <code>doc_old</code>，
+        再回到本页完成迁入与体检。全过程幂等，可中断、可重复执行。
+      </p>
+
+      <h3 class="title is-6 mt-4">1. 下载离线工具包</h3>
+      <p class="help mb-2">
+        把下列文件放到 Windows 机器的<strong>同一个目录</strong>（默认 <code>D:\Migrate\toolkit\</code>，可自定），
+        先读 <code>README.md</code>；首次务必先运行 <code>migrate.cmd check</code> 做预检。
+      </p>
+      <div class="table-container">
+        <table class="table is-fullwidth is-narrow is-size-7">
+          <thead><tr><th style="width:16em;">文件</th><th style="width:7em;">大小</th><th>用途</th></tr></thead>
+          <tbody><%=tkRows%></tbody>
+        </table>
+      </div>
+
+      <h3 class="title is-6 mt-4">2. 生成配置（不含口令）</h3>
+      <p class="help mb-2">
+        填好后生成 <code>migrate.config.psd1</code>，与工具包放在同一目录。
+        数据库<strong>口令不写入文件</strong>：运行工具包时用 <code>set MYSQL_PWD=口令</code> 提供。
+        <%If prepRoot <> "D:\Migrate" Then%><span class="has-text-warning-dark">工作目录不是默认的 D:\Migrate：三个 .bas 里的 CFG_ 常量需同步修改（migrate.cmd check 会逐条核对）。</span><%End If%>
+      </p>
+      <form method="post" action="admin_migrate.asp?act=prep">
+        <div class="sr-filters">
+          <div class="sr-field">
+            <label class="label" for="p_root">Windows 工作目录</label>
+            <div class="control"><input class="input is-small" type="text" id="p_root" name="p_root" value="<%=Server.HTMLEncode(prepRoot)%>" size="20"></div>
+          </div>
+          <div class="sr-field">
+            <label class="label" for="p_mdb">旧库副本路径</label>
+            <div class="control"><input class="input is-small" type="text" id="p_mdb" name="p_mdb" value="<%=Server.HTMLEncode(prepMdb)%>" size="26" placeholder="D:\Migrate\g3.mdb"></div>
+          </div>
+          <div class="sr-field">
+            <label class="label" for="p_host">数据库主机</label>
+            <div class="control"><input class="input is-small" type="text" id="p_host" name="p_host" value="<%=Server.HTMLEncode(prepHost)%>" size="14"></div>
+          </div>
+          <div class="sr-field">
+            <label class="label" for="p_port">端口</label>
+            <div class="control"><input class="input is-small" type="text" id="p_port" name="p_port" value="<%=Server.HTMLEncode(prepPort)%>" size="6"></div>
+          </div>
+          <div class="sr-field">
+            <label class="label" for="p_db">数据库名</label>
+            <div class="control"><input class="input is-small" type="text" id="p_db" name="p_db" value="<%=Server.HTMLEncode(prepDb)%>" size="12" placeholder="如 gjxt"></div>
+          </div>
+          <div class="sr-field">
+            <label class="label" for="p_user">数据库账号</label>
+            <div class="control"><input class="input is-small" type="text" id="p_user" name="p_user" value="<%=Server.HTMLEncode(prepUser)%>" size="12"></div>
+          </div>
+          <div class="sr-field sr-actions">
+            <div class="field mb-0"><div class="control">
+              <button class="button is-small is-link" type="submit">生成配置</button>
+            </div></div>
+          </div>
+        </div>
+      </form>
+      <%If prepErr <> "" Then%>
+      <div class="notification is-danger is-light py-2 is-size-7 mb-0 mt-2"><%=Server.HTMLEncode(prepErr)%></div>
+      <%End If%>
+      <%If prepDone Then%>
+      <div class="notification is-success is-light py-2 is-size-7 mb-0 mt-2">
+        配置已生成：点击下载并保存为 <code>migrate.config.psd1</code>（UTF-8 含 BOM），放到工具包目录即可。
+      </div>
+      <a class="button is-small is-link mt-2" href="migrate_dl.asp?<%=prepQs%>"><span class="icon is-small"><i data-lucide="download"></i></span><span>下载 migrate.config.psd1</span></a>
+      <%End If%>
+
+      <h3 class="title is-6 mt-4">3. 导入后校验</h3>
+      <div class="table-container">
+        <table class="table is-narrow is-size-7 mb-2">
+          <tbody>
+            <tr>
+              <td style="width:12em;">doc_old 中间表</td>
+              <td><%If stDocOld Then%><span class="tag is-success is-light">已建</span><%Else%><span class="tag is-danger is-light">未建</span>——请先到「结构体检」执行一次转换（会按需补建）<%End If%></td>
+            </tr>
+            <tr><td>元数据行数</td><td><strong><%=oldTotal%></strong> 行（工具包第 ①~④ 步的产物）</td></tr>
+            <tr>
+              <td>已有正文</td>
+              <td><strong><%=prepFilled%></strong> 行<%If oldTotal > 0 And prepFilled < oldTotal Then%> · 尚缺 <strong><%=oldTotal - prepFilled%></strong> 行（重跑 <code>migrate.cmd convert</code> 会自动跳过已完成）<%End If%></td>
+            </tr>
+            <tr>
+              <td>已迁入正式库</td>
+              <td><strong><%=oldMigrated%></strong> 行（台账 doc_old_map）<%If oldTotal > 0 And oldMigrated < oldTotal Then%> · 待迁移 <strong><%=oldPending%></strong> 行<%End If%></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <%If prepTick Then%>
+      <div class="notification <%=prepVerdictCls%> is-light py-2 is-size-7 mb-0"><%=prepVerdict%></div>
+      <%End If%>
+      <div class="buttons mt-2">
+        <a class="button is-small is-light" href="admin_migrate.asp?act=tcheck"><span class="icon is-small"><i data-lucide="clipboard-check"></i></span><span>重新校验</span></a>
+        <a class="button is-small is-link" href="admin_migrate.asp#migP3"><span class="icon is-small"><i data-lucide="folder-input"></i></span><span>去「旧库迁移」</span></a>
+      </div>
+    </div>
+
     <!-- ===== 一、结构体检与增补 ===== -->
-    <div class="box" id="migP1">
+    <div class="box<%If prepFresh Then%> is-hidden<%End If%>" id="migP1">
       <h2 class="title is-5">一、结构体检与增补</h2>
       <p class="help mb-2">「执行转换」时缺失项自动补建（ALTER/CREATE，缺失才建）；就绪项不触碰。DocPlain 与 doc_reporters 由公共自适应层（docplain.asp）按需补建。库中若存在旧的单人计分列（doc.score），会自动转换到绑定表后移除——全新安装的站点不会出现该列，无需处理。</p>
       <div class="table-container">
@@ -1233,7 +1437,7 @@ mkRow.Close
   </div>
 </section>
 
-<script src="js/admin_migrate.js?v=20261019"></script>
+<script src="js/admin_migrate.js?v=20260929"></script>
 
 <!--#include file="pagefoot.asp"-->
 </body>

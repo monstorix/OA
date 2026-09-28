@@ -125,13 +125,13 @@ if (uaAssignBtn) {
   });
 }
 
-/* —— 五板块选项卡（Bulma tabs）：点击切换 + URL 锚点记忆 ——
+/* —— 六板块选项卡（Bulma tabs）：点击切换 + URL 锚点记忆 ——
    批量迁移/指定的自动刷新会保留 hash，刷新后回到原选项卡；
    服务端动作（如新媒标记完成）经 #migTabs[data-init] 指定初始选项卡。 */
 (() => {
   const tabs = document.getElementById('migTabs');
   if (!tabs) { return; }
-  const PANELS = ['migP1', 'migP2', 'migP3', 'migP4', 'migP5'];
+  const PANELS = ['migP0', 'migP1', 'migP2', 'migP3', 'migP4', 'migP5'];
   const activate = (key) => {
     tabs.querySelectorAll('li[data-panel]').forEach((li) => {
       li.classList.toggle('is-active', li.dataset.panel === key);
@@ -150,5 +150,9 @@ if (uaAssignBtn) {
   });
   const h = (location.hash || '').replace('#', '');
   const init = PANELS.includes(h) ? h : (PANELS.includes(tabs.dataset.init) ? tabs.dataset.init : 'migP1');
-  if (init !== 'migP1') { activate(init); }
+  /* 服务端已把「默认卡」渲染成 is-active（迁移准备 migP0 或 结构体检 migP1），
+     仅当目标卡与服务端默认卡不同才需要 JS 切换，避免白闪 */
+  const srvDefault = tabs.querySelector('li.is-active[data-panel]');
+  const srvKey = srvDefault ? srvDefault.dataset.panel : 'migP1';
+  if (init !== srvKey) { activate(init); }
 })();
