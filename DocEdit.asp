@@ -420,6 +420,12 @@ End If
           <div class="editor-area">
             <div id="toolbar-container"></div>
             <div id="editor-container"></div>
+            <% ' 字数统计条：随编辑实时刷新（口径与刷新时机见 DocEdit.js 的 updateWordCount），
+               '  供编辑预估稿件长度；位于 .editor-area 内，全屏编辑时同样可见 %>
+            <div class="word-count-bar" id="wordCountBar">
+              <span class="icon is-small"><i data-lucide="sigma"></i></span>
+              <span>字数 <strong id="wordCountNum">0</strong></span>
+            </div>
             <!-- 编辑前的既有正文（经 HTMLEncode 安全嵌入），供编辑器初始化 -->
             <textarea id="InitialContent" style="display:none;"><%=Server.HTMLEncode(docContent)%></textarea>
             <!-- 编辑器 HTML 正文，提交前由编辑器同步至此隐藏域 -->
@@ -672,7 +678,7 @@ window.wangEditor || document.write('<script src="vendor/wangeditor/index.js"><\
 </script>
 <script src="vendor/dmp/diff_match_patch.js"></script>
 <script src="js/revdiff.js?v=20261019"></script>
-<script src="js/DocEdit.js?v=20261001"></script>
+<script src="js/DocEdit.js?v=20261101"></script>
 </body>
 </html>
  

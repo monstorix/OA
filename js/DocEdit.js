@@ -408,6 +408,24 @@ const applyLegacyStyle = () => {
 
 const legacyStyleBlock = () => legacyCss ? '<style data-legacy="1">' + legacyCss + '</style>' : '';
 
+// —— 字数统计（编辑预估稿件长度用） ——
+// 口径与 Word「字数」一致：中日韩字符/全角符号逐个计 1，连续西文字母/数字串计 1 个词；
+// 空白与半角标点不计。取 editor.getText() 纯文本统计，不受 HTML 标签干扰。
+const WORD_CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]/g;
+function calcWordCount(text) {
+  if (!text) return 0;
+  const cjk = text.match(WORD_CJK_RE);
+  let n = cjk ? cjk.length : 0;
+  const words = text.replace(WORD_CJK_RE, ' ').match(/[A-Za-z0-9]+/g);
+  if (words) n += words.length;
+  return n;
+}
+function updateWordCount() {
+  const num = document.getElementById('wordCountNum');
+  if (!num || !editor) return;
+  num.textContent = String(calcWordCount(editor.getText()));
+}
+
 const initEditor = () => {
   if (!window.wangEditor) {
     // 脚本可能尚未就绪，稍后重试
@@ -447,7 +465,7 @@ const initEditor = () => {
           ]
         }
       },
-      onChange: (e) => { document.getElementById('EditorContent').value = legacyStyleBlock() + e.getHtml(); }
+      onChange: (e) => { document.getElementById('EditorContent').value = legacyStyleBlock() + e.getHtml(); updateWordCount(); }
     }
   });
   window.wangEditor.createToolbar({
@@ -463,6 +481,8 @@ const initEditor = () => {
   // 保存前与最终内容 diff 即得本次修改痕迹（feature/collab-edit）
   document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
   collabBaseHtml = document.getElementById('EditorContent').value;
+  // 打开既有稿件时先显示一次初始字数
+  updateWordCount();
 
   // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
   // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）

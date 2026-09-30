@@ -818,3 +818,21 @@ html[data-theme="light"] {
           仅在 ≥769px 为 flex，窄视口会整列堆叠，见 §30）。
       新增自有类前先确认 Bulma 1.0 确实无能或更差；若属「Bulma 有且等价」则改用 Bulma 类。
       （第四十轮已修掉：.is-variable、tag 的 is-small、.control.select 合并包装） */
+
+/* 32. 稿件编辑页字数统计条（.word-count-bar）
+      编辑器下方右对齐的细字条，编辑据此预估稿件长度；仅 DocEdit.asp 使用。
+      Bulma 无此能力（非表单控件、非标签徽章），故保留自有类。
+      位于 .editor-area 内 flex 列的末位：不设 flex，按内容取高，
+      编辑器容器（flex:1 1 0）吸收剩余空间，统计条不会被拉伸。 */
+.word-count-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .25rem;
+  margin-top: .25rem;
+  font-size: .75rem;
+  color: hsl(0, 0%, 45%);
+  user-select: none;
+}
+.word-count-bar .icon { color: hsl(0, 0%, 60%); }
+.word-count-bar strong { color: hsl(0, 0%, 29%); font-weight: 600; }
