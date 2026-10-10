@@ -17,7 +17,9 @@ If userId <> "" And IsNumeric(userId) Then
             Err.Clear
         End If
     End If
-    If Not lkOk Then
+    If Not lkOk And adodbMode <> "off" Then
+        ' off 模式跳过 ADODB 兜底（stub 必抛 Err 5 → 登出 500；off 下 sflk 在线
+        ' 标记由下次登录复位，不影响会话销毁本身）
         EnsureConn
         conn.Execute "UPDATE oauser SET sflk=0 WHERE id=" & CLng(userId)
     End If

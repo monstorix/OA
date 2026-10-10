@@ -177,7 +177,12 @@ Function ValLng(ByVal v)
         Exit Function
     End If
     v = Trim(v & "")
-    If IsNumeric(v) Then ValLng = CLng(v) Else ValLng = 0
+    ' 块状分支（引擎单行 If/Then/Else 双分支有块栈损坏缺陷，全站禁用）
+    If IsNumeric(v) Then
+        ValLng = CLng(v)
+    Else
+        ValLng = 0
+    End If
 End Function
 
 ' 专栏名规范化：剔除用户可能连同【】一起粘贴的括号与首尾空白（长度上限与标签一致）

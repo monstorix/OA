@@ -253,7 +253,14 @@ If adodbMode = "off" Then
     ' 【CONN_MODE Stage B2】off：ADODB 退役——conn 为响亮失败 stub；
     ' connReady=配置就绪（安装引导门据此放行，G3DB 承担实际访问）；
     ' EnsureConn/CloseConn 自动旁路。前置：B1 已清零全站未迁移 ADODB 触点
-    connReady = (CFG_DB <> "")
+    ' 【10-10 修正】9e4fe36 把 database.* 移出 yaml（连接改由引擎配置 [g3db] 段 /
+    ' MYSQL_* 环境变量承载，代码侧 G3DB.OpenFromEnv 建连）后，CFG_DB 恒为空，
+    ' 旧判定 connReady=(CFG_DB<>"") 恒 False → loginsave/register/findpass 的
+    ' 安装引导门全开，登录/自助注册/找回密码一律被踹到 install.asp（实测：
+    ' 「一直跳安装锁提示」的真因，非数据库丢失）。off 模式下「配置就绪」的正确
+    ' 含义 = 站点 yaml 存在且非空（DB 连通性属引擎配置职责，缺配置时由各页
+    ' g3Ready=False 的既有降级语义呈现，不再误导到安装向导）
+    connReady = (cfgZRaw <> "")
     Set conn = New AdodbOffStub
 ElseIf adodbLazy = True Then
     ' 【CONN_MODE Stage A】lazy：页面 opt-in 后不在包含期建连——首次

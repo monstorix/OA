@@ -110,7 +110,12 @@ Function DpValLng(ByVal v)
         Exit Function
     End If
     v = Trim(v & "")
-    If IsNumeric(v) Then DpValLng = CLng(v) Else DpValLng = 0
+    ' 块状分支（引擎单行 If/Then/Else 双分支有块栈损坏缺陷，全站禁用）
+    If IsNumeric(v) Then
+        DpValLng = CLng(v)
+    Else
+        DpValLng = 0
+    End If
 End Function
 
 Function DpHasCol(ByVal tbl, ByVal col)

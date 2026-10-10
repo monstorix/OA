@@ -114,7 +114,12 @@ Function ValLng(ByVal v)
         Exit Function
     End If
     v = Trim(v & "")
-    If IsNumeric(v) Then ValLng = CLng(v) Else ValLng = 0
+    ' 块状分支（引擎单行 If/Then/Else 双分支有块栈损坏缺陷，全站禁用）
+    If IsNumeric(v) Then
+        ValLng = CLng(v)
+    Else
+        ValLng = 0
+    End If
 End Function
 
 ' SQL 字面量安全化（与 savedoc/tags 同口径：\ 与 ' 均加倍后包引号）
@@ -304,7 +309,12 @@ End Sub
 
 ' IIf 兼容函数（VBScript 无内置 IIf；仅本页内部使用）
 Function IIf(ByVal cond, ByVal a, ByVal b)
-    If cond Then IIf = a Else IIf = b
+    ' 块状分支（引擎单行 If/Then/Else 双分支有块栈损坏缺陷，全站禁用）
+    If cond Then
+        IIf = a
+    Else
+        IIf = b
+    End If
 End Function
 
 ' 转换量展示：-1 表示因前置结构未就绪而跳过
