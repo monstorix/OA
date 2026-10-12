@@ -37,10 +37,11 @@
   const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
   // 待保存摘要统一加「保存后应用」徽标：面板改动只写入单元格显示层，属编辑
-  // 预览，保存成功并刷新后才会真正生效/呈现——比「不打印」语义更明确
+  // 预览，保存成功并刷新后才会真正生效/呈现——比「不打印」语义更明确。
+  // 「点击调整」提示语同样徽标化（灰描边小牌），与文档内容视觉分层
   const setPendBtn = (td, summary) => {
     td.querySelector('.rdx-tagbtn').innerHTML
-      = '<span class="rdx-nopill">保存后应用</span>' + esc(summary) + '（点击调整）';
+      = '<span class="rdx-nopill">保存后应用</span>' + esc(summary) + '<span class="rdx-hintpill">点击调整</span>';
   };
 
   /* —— 记者面板（搜索 + 多选 + 设为主；对齐稿件编辑页选择器体验） ——
@@ -248,7 +249,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'rdx-tagbtn';
-      b.textContent = td.textContent + '（点击调整）';
+      b.innerHTML = esc(td.textContent) + '<span class="rdx-hintpill">点击调整</span>';
       b.addEventListener('click', () => { openRmodal(td); });
       return b;
     }
@@ -256,7 +257,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'rdx-tagbtn';
-      b.textContent = td.textContent + '（点击调整）';
+      b.innerHTML = esc(td.textContent) + '<span class="rdx-hintpill">点击调整</span>';
       b.addEventListener('click', () => { openTmodal(td); });
       return b;
     }
@@ -419,6 +420,7 @@
     + '.rdx-cand{border:1px solid #d6d6d6;background:#fff;border-radius:4px;padding:.25rem .55rem;font:inherit;font-size:.8125rem;cursor:pointer;color:#333;font-family:inherit;}'
     + '.rdx-cand:hover{border-color:#1d5caf;color:#1d5caf;}'
     + '.rdx-tagbtn{border:1px dashed rgba(29,92,175,.5);background:rgba(29,92,175,.05);color:inherit;font:inherit;padding:2px 6px;border-radius:3px;cursor:pointer;max-width:100%;text-align:left;}'
-    + '.rdx-nopill{display:inline-block;border:1px solid rgba(29,92,175,.45);background:#e8eff9;color:#1d5caf;font-size:.6875rem;font-weight:600;border-radius:8px;padding:0 .4rem;margin-right:.35rem;vertical-align:1px;line-height:1.3;}';
+    + '.rdx-nopill{display:inline-block;border:1px solid rgba(29,92,175,.45);background:#e8eff9;color:#1d5caf;font-size:.6875rem;font-weight:600;border-radius:8px;padding:0 .4rem;margin-right:.35rem;vertical-align:1px;line-height:1.3;}'
+    + '.rdx-hintpill{display:inline-block;border:1px solid #c9c9c9;background:#f4f4f4;color:#777;font-size:.6875rem;border-radius:8px;padding:0 .4rem;margin-left:.35rem;vertical-align:1px;line-height:1.3;}';
   document.head.appendChild(st);
 })();
