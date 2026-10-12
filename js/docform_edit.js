@@ -2,9 +2,8 @@
    编辑模式：td[data-doc][data-k]（由 RnXlsCells 输出）就地编辑：
      title/gjdata → 文本框（title 初值取 data-raw=原稿标题，前缀属渲染层）
      status/doctype → 下拉白名单
-     reporter → 主记者下拉（#rdxUsers 岛；只动 doc.Reporter，合作绑定不变）
-     tags → 点击打开双维面板（类型单选含「无」+ 专栏多选，#rdxTags 岛；
-            替换语义与 doctag/编辑页一致：类型一稿一个、专栏可多值）
+     reporter → 面板：搜索 + 多选 + 设为主（rm/rc 全量同步绑定；原主绑定保留）
+     tags → 面板：类型单选（含「无」）+ 专栏多选（双维全量替换，doctag 语义）
    保存 → docmeta_edit.asp 批量回写（绝不触碰正文）→ 刷新（滚动位置保留）。
    仅在线视图加载（dl=1 离线自包含文档不带工具栏与脚本）。 */
 (() => {
@@ -32,6 +31,131 @@
     t.textContent = msg;
     document.body.appendChild(t);
     setTimeout(() => { t.remove(); }, 2600);
+  };
+
+  /* —— 记者面板（搜索 + 多选 + 设为主；对齐稿件编辑页选择器体验） ——
+     语义：主记者 1 人 + 合作记者 N 人；保存按 rm/rc 全量同步绑定（原主绑定
+     保留——用稿分不丢，改派后自然变为合作；与编辑页代传一致）。
+     仅列表页常见误改被防住：原主不在候选表（超上限/停用）时面板仍以其为
+     当前主显示，保存原值不变即可，不会被静默替换。 */
+  const userName = (id) => {
+    const u = usersList.find((x) => String(x.id) === String(id));
+    return u ? u.name : ('#' + id);
+  };
+  let rmodal = null;
+  const closeRmodal = () => {
+    if (rmodal) { rmodal.remove(); rmodal = null; }
+  };
+  const openRmodal = (td) => {
+    closeRmodal();
+    const state = {
+      main: td.dataset.uid || '',
+      subs: (td.dataset.subs || '').split(',').filter((x) => x !== ''),
+      q: '',
+    };
+    const ov = document.createElement('div');
+    ov.className = 'rdx-tmodal';
+    document.body.appendChild(ov);
+    rmodal = ov;
+
+    const render = () => {
+      const sel = [state.main].concat(state.subs).filter((x) => x !== '');
+      const kw = state.q.trim().toLowerCase();
+      const cands = usersList.filter((u) => sel.indexOf(String(u.id)) < 0
+        && (!kw || String(u.name).toLowerCase().indexOf(kw) >= 0)).slice(0, 30);
+      ov.innerHTML = '<div class="rdx-tcard">'
+        + '<header>调整记者 <span style="font-weight:400;font-size:.8125rem;color:#777">（稿件 #' + (td.dataset.doc || '') + '）</span></header>'
+        + '<div class="rdx-tbody">'
+        + '<div class="rdx-tgrp"><h4>已选（点击「设为主」切换主记者；至少保留 1 人）</h4>'
+        + '<div class="rdx-chips">'
+        + (state.main
+          ? '<span class="rdx-chip rdx-chipmain">★ ' + String(td.dataset.repmain || userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+            + '<button type="button" class="rdx-chipx" data-x="' + state.main + '" title="移除">×</button>'
+            + '<button type="button" class="rdx-chipmain-b" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
+          : '')
+        + state.subs.map((id) => '<span class="rdx-chip">' + String(userName(id)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          + '<button type="button" class="rdx-chipx" data-x="' + id + '" title="移除">×</button>'
+          + '<button type="button" class="rdx-chipmain-b" data-m="' + id + '" title="设为主记者">设为主</button></span>').join('')
+        + '</div></div>'
+        + '<div class="rdx-tgrp"><h4>搜索并添加记者</h4>'
+        + '<input type="text" class="rdx-q" placeholder="输入姓名关键字过滤…" value="' + state.q.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') + '">'
+        + '<div class="rdx-cands">'
+        + (cands.length
+          ? cands.map((u) => '<button type="button" class="rdx-cand" data-a="' + u.id + '">＋ ' + String(u.name).replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</button>').join('')
+          : '<span style="font-size:.8125rem;color:#777">无匹配候选</span>')
+        + '</div></div>'
+        + '<p class="rdx-thint">保存后：主记者更新；被移除者的绑定删除；新加入者为合作记者（稿件编辑页仍可细调）。</p>'
+        + '</div>'
+        + '<div class="rdx-tfoot"><button type="button" class="rdx-tbtn" data-act="cancel">取消</button>'
+        + '<button type="button" class="rdx-tbtn rt-primary" data-act="ok">确定</button></div>'
+        + '</div>';
+      const q = ov.querySelector('.rdx-q');
+      q.addEventListener('input', () => { state.q = q.value; render(); const nq = ov.querySelector('.rdx-q'); nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); });
+      q.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const first = ov.querySelector('.rdx-cand');
+          if (first) { first.click(); }
+        }
+      });
+    };
+    render();
+
+    ov.addEventListener('click', (ev) => {
+      const act = ev.target.closest('[data-act]');
+      const cand = ev.target.closest('[data-a]');
+      const del = ev.target.closest('[data-x]');
+      const mkM = ev.target.closest('[data-m]');
+      if (act) {
+        if (act.getAttribute('data-act') === 'cancel') { closeRmodal(); return; }
+        if (!state.main) {
+          const hint = ov.querySelector('.rdx-thint');
+          hint.textContent = '至少保留 1 名记者（当前为空），请先添加或恢复。';
+          hint.style.color = '#b3261e';
+          return;
+        }
+        td.dataset.pendRm = state.main;
+        td.dataset.pendRc = state.subs.join(',');
+        const mainN = String(userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+        td.querySelector('.rdx-tagbtn').textContent = '主：' + mainN + (state.subs.length ? '；合作：' + state.subs.map(userName).join('、') : '；合作：无') + '（点击调整）';
+        dirty = true;
+        closeRmodal();
+        return;
+      }
+      if (cand) {
+        const id = cand.getAttribute('data-a');
+        if (!state.main) { state.main = id; } else if (state.subs.indexOf(id) < 0) { state.subs.push(id); }
+        state.q = '';
+        render();
+        dirty = true;
+        return;
+      }
+      if (del) {
+        const id = del.getAttribute('data-x');
+        if (String(state.main) === String(id)) {
+          if (state.subs.length) {
+            state.main = state.subs.shift(); // 移除主记者：顺位提升
+          } else {
+            return; // 至少保留 1 人
+          }
+        } else {
+          state.subs = state.subs.filter((x) => x !== id);
+        }
+        render();
+        dirty = true;
+        return;
+      }
+      if (mkM && !mkM.disabled) {
+        const id = mkM.getAttribute('data-m');
+        if (String(state.main) !== String(id)) {
+          state.subs = state.subs.filter((x) => x !== id);
+          state.subs.unshift(state.main);
+          state.main = id;
+          render();
+          dirty = true;
+        }
+      }
+    });
   };
 
   /* —— 标签双维面板（类型单选 + 专栏多选；确定后写入 td 待存摘要） —— */
@@ -112,22 +236,12 @@
       return sel;
     }
     if (k === 'reporter') {
-      const sel = document.createElement('select');
-      sel.className = 'rdx-ed-sel';
-      const uid = td.dataset.uid || '';
-      let found = false;
-      sel.appendChild(new Option('（未设记者）', ''));
-      usersList.forEach((u) => {
-        const o = new Option(u.name, String(u.id));
-        if (String(u.id) === uid) { o.selected = true; found = true; }
-        sel.appendChild(o);
-      });
-      if (uid && !found) {
-        // 当前主记者不在候选表（超 200 上限/已停用等）：保留原值避免误改
-        const o = new Option(td.dataset.repmain || ('#' + uid), uid, false, true);
-        sel.appendChild(o);
-      }
-      return sel;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'rdx-tagbtn';
+      b.textContent = td.textContent + '（点击调整）';
+      b.addEventListener('click', () => { openRmodal(td); });
+      return b;
     }
     if (k === 'tags') {
       const b = document.createElement('button');
@@ -216,6 +330,12 @@
           fd.append('tc' + base, td.dataset.pendC || '');
           has = true;
         }
+      } else if (k === 'reporter') {
+        if (td.dataset.pendRm !== undefined) {
+          fd.append('rm' + base, td.dataset.pendRm || '0');
+          fd.append('rc' + base, td.dataset.pendRc || '');
+          has = true;
+        }
       } else {
         const ctrl = td.querySelector('.rdx-ed-inp, .rdx-ed-sel');
         if (!ctrl) { return; }
@@ -225,7 +345,6 @@
         if (k === 'gjdata') { fd.append('g' + base, v); has = true; }
         if (k === 'status') { fd.append('s' + base, v); has = true; }
         if (k === 'doctype') { fd.append('y' + base, v); has = true; }
-        if (k === 'reporter') { fd.append('r' + base, v); has = true; }
       }
       if (has) {
         fd.append('i' + base, id);
@@ -279,6 +398,17 @@
     + '.rdx-tfoot{padding:.7rem 1rem;border-top:1px solid #ddd;display:flex;gap:.5rem;justify-content:flex-end;}'
     + '.rdx-tbtn{padding:.35rem .9rem;border:1px solid #ddd;border-radius:4px;background:#f2f2f2;color:#333;cursor:pointer;font:inherit;font-size:.875rem;font-family:inherit;}'
     + '.rdx-tbtn.rt-primary{background:#1d5caf;border-color:#1d5caf;color:#fff;}'
+    + '.rdx-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.3rem;}'
+    + '.rdx-chip{display:inline-flex;align-items:center;gap:.35rem;border:1px solid #d6d6d6;background:#f7f7f7;border-radius:14px;padding:.15rem .5rem;font-size:.8125rem;}'
+    + '.rdx-chip.rdx-chipmain{border-color:#1d5caf;background:#e8eff9;color:#1d5caf;font-weight:600;}'
+    + '.rdx-chipx{border:none;background:transparent;color:#999;cursor:pointer;font-size:.9rem;padding:0 .1rem;line-height:1;}'
+    + '.rdx-chip.rdx-chipmain .rdx-chipx{color:#1d5caf;}'
+    + '.rdx-chipmain-b{border:1px solid #d6d6d6;background:#fff;color:#555;border-radius:10px;font-size:.6875rem;padding:.05rem .4rem;cursor:pointer;font-family:inherit;}'
+    + '.rdx-chipmain-b[disabled]{border-color:#1d5caf;background:#1d5caf;color:#fff;cursor:default;}'
+    + '.rdx-q{width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:4px;padding:.4rem .5rem;font:inherit;font-size:.875rem;margin-bottom:.5rem;font-family:inherit;}'
+    + '.rdx-cands{display:flex;flex-wrap:wrap;gap:.35rem;max-height:10rem;overflow:auto;}'
+    + '.rdx-cand{border:1px solid #d6d6d6;background:#fff;border-radius:4px;padding:.25rem .55rem;font:inherit;font-size:.8125rem;cursor:pointer;color:#333;font-family:inherit;}'
+    + '.rdx-cand:hover{border-color:#1d5caf;color:#1d5caf;}'
     + '.rdx-tagbtn{border:1px dashed rgba(29,92,175,.5);background:rgba(29,92,175,.05);color:inherit;font:inherit;padding:2px 6px;border-radius:3px;cursor:pointer;max-width:100%;text-align:left;}';
   document.head.appendChild(st);
 })();

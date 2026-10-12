@@ -183,7 +183,7 @@ If RnTagKindReady() Then
 End If
 toolbar = toolbar & "<script type=""application/json"" id=""rdxUsers"">[" & uJson & "]</script>"
 toolbar = toolbar & "<script type=""application/json"" id=""rdxTags"">{""type"":[" & tJsonT & "],""col"":[" & tJsonC & "]}</script>"
-toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261022""></script>"
+toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261023""></script>"
 toolbar = toolbar & "</div>"
 htmlDoc = RnRenderDocFormHtml(forms, fCnt, paperV, outName, siteName, toolbar)
 

@@ -10,8 +10,11 @@
 '   g<k>  —— 播出时间（yyyy-mm-dd，IsDate 校验；空=不更新）
 '   s<k>  —— 审稿状态（0 未审 / 1 已通过 / 2 未通过；空=不更新）
 '   y<k>  —— 稿件类型（0 标准 / 1 新媒；空=不更新）
-'   r<k>  —— 主记者改派（oauser.id；改派只动 doc.Reporter + 主记者绑定 upsert
-'            （savedoc 代传同款），doc_reporters 其余合作绑定维持不变）
+'   rm<k> + rc<k> —— 记者全量同步（成对提交，任一出现即执行）：
+'            rm=主记者 uid（改派目标；"0"=维持现主）；rc=合作记者 uid CSV（可空）。
+'            绑定同步语义（与编辑页代传同款）：新主 upsert 绑定；**原主记者绑定
+'            永远保留**（其用稿分不丢，改派后自然变为合作记者）；合作集按 rc
+'            增删，已存在绑定不动（分数保留）。
 '   tt<k> + tc<k> —— 标签替换（二者成对提交，任一出现即按「双维全量替换」执行：
 '            tt=类型标签 id（0=清除类型；tags.kind=2 一稿一个）；tc=专栏标签 id
 '            CSV（空=清除全部专栏；tags.kind=3 可多个）——与 doctag/编辑页语义一致
@@ -104,6 +107,33 @@ Function ExecOne(ByVal sql)
     End If
 End Function
 
+' CSV 成员判定/剔除（纯数字元素；InCsv 返回 1/0）
+Function InCsv(ByVal csv, ByVal v)
+    Dim p, a
+    InCsv = 0
+    If Trim(csv & "") = "" Then Exit Function
+    a = Split(csv, ",")
+    For p = 0 To UBound(a)
+        If Trim(a(p)) = Trim(v & "") Then
+            InCsv = 1
+            Exit Function
+        End If
+    Next
+End Function
+
+Function RmCsv(ByVal csv, ByVal v)
+    Dim p, a, out
+    out = ""
+    a = Split(csv, ",")
+    For p = 0 To UBound(a)
+        If Trim(a(p)) <> Trim(v & "") And Trim(a(p)) <> "" Then
+            If out <> "" Then out = out & ","
+            out = out & Trim(a(p))
+        End If
+    Next
+    RmCsv = out
+End Function
+
 Dim role
 role = Session("jb") & ""
 If role <> "bj" And role <> "admin" Then
@@ -127,22 +157,23 @@ If n > 100 Then
 End If
 
 ' —— 先取值并校验（任何一行非法即整体拒绝）——
-Dim dIds(), dT(), dG(), dS(), dY(), dR()
-Dim dHasT(), dHasG(), dHasS(), dHasY(), dHasR(), dHasTG()
+Dim dIds(), dT(), dG(), dS(), dY(), dRM(), dRC()
+Dim dHasT(), dHasG(), dHasS(), dHasY(), dHasRM(), dHasTG()
 Dim dTT(), dTC()
 ReDim dIds(n - 1)
 ReDim dT(n - 1)
 ReDim dG(n - 1)
 ReDim dS(n - 1)
 ReDim dY(n - 1)
-ReDim dR(n - 1)
+ReDim dRM(n - 1)
+ReDim dRC(n - 1)
 ReDim dTT(n - 1)
 ReDim dTC(n - 1)
 ReDim dHasT(n - 1)
 ReDim dHasG(n - 1)
 ReDim dHasS(n - 1)
 ReDim dHasY(n - 1)
-ReDim dHasR(n - 1)
+ReDim dHasRM(n - 1)
 ReDim dHasTG(n - 1)
 Dim dIdRaw, vTmp, cParts, ci, cId, rsV
 For k = 0 To n - 1
@@ -185,30 +216,72 @@ For k = 0 To n - 1
         dY(k) = CLng(vTmp)
         dHasY(k) = True
     End If
-    ' 主记者改派：uid 必须存在于 oauser（改派只动 doc.Reporter + 绑定 upsert）
-    vTmp = Trim(Request.Form("r" & k) & "")
-    dHasR(k) = False
+    ' 记者全量同步：rm（主，"0"=维持现主）+ rc（合作 CSV）；JS 成对提交。
+    ' rm>0 须存在于 oauser；rc 各 uid 须存在，去重并剔除与 rm 相同者
+    vTmp = Trim(Request.Form("rm" & k) & "")
+    dHasRM(k) = False
     If vTmp <> "" Then
-        If Len(vTmp) > 9 Or Not PureDigits(vTmp) Then
-            Fail "第 " & (k + 1) & " 行记者标识无效"
-        End If
-        dR(k) = CLng(vTmp)
-        Set rsV = Nothing
-        If g3Ready Then Set rsV = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & dR(k))
-        If IsEmpty(rsV) Then
-            If adodbMode <> "off" Then Set rsV = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & dR(k))
-        End If
-        If IsEmpty(rsV) Then
-            Fail "当前无可用数据库通路，请稍后重试"
-        End If
-        If CLng("0" & (rsV("cnt") & "")) = 0 Then
+        If vTmp <> "0" Then
+            If Len(vTmp) > 9 Or Not PureDigits(vTmp) Then
+                Fail "第 " & (k + 1) & " 行主记者标识无效"
+            End If
+            dRM(k) = CLng(vTmp)
+            Set rsV = Nothing
+            If g3Ready Then Set rsV = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & dRM(k))
+            If IsEmpty(rsV) Then
+                If adodbMode <> "off" Then Set rsV = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & dRM(k))
+            End If
+            If IsEmpty(rsV) Then
+                Fail "当前无可用数据库通路，请稍后重试"
+            End If
+            If CLng("0" & (rsV("cnt") & "")) = 0 Then
+                rsV.Close
+                Set rsV = Nothing
+                Fail "第 " & (k + 1) & " 行所选主记者不存在"
+            End If
             rsV.Close
             Set rsV = Nothing
-            Fail "第 " & (k + 1) & " 行所选记者不存在"
+        Else
+            dRM(k) = 0
         End If
-        rsV.Close
-        Set rsV = Nothing
-        dHasR(k) = True
+        dRC(k) = ""
+        cParts = Split(Trim(Request.Form("rc" & k) & ""), ",")
+        For ci = 0 To UBound(cParts)
+            cId = Trim(cParts(ci))
+            If cId <> "" Then
+                If Len(cId) > 9 Or Not PureDigits(cId) Then
+                    Fail "第 " & (k + 1) & " 行合作记者标识无效"
+                End If
+                If InCsv(dRC(k), cId) = 0 Then
+                    If dRC(k) <> "" Then dRC(k) = dRC(k) & ","
+                    dRC(k) = dRC(k) & CLng(cId)
+                End If
+            End If
+        Next
+        If InCsv(dRC(k), dRM(k) & "") = 1 Then dRC(k) = RmCsv(dRC(k), dRM(k) & "")
+        ' rc 各 uid 必须存在（逐个 COUNT，合作名单通常 ≤3）
+        cParts = Split(dRC(k), ",")
+        For ci = 0 To UBound(cParts)
+            cId = Trim(cParts(ci))
+            If cId <> "" Then
+                Set rsV = Nothing
+                If g3Ready Then Set rsV = g3.Query("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & CLng(cId))
+                If IsEmpty(rsV) Then
+                    If adodbMode <> "off" Then Set rsV = conn.Execute("SELECT COUNT(*) AS cnt FROM oauser WHERE id=" & CLng(cId))
+                End If
+                If IsEmpty(rsV) Then
+                    Fail "当前无可用数据库通路，请稍后重试"
+                End If
+                If CLng("0" & (rsV("cnt") & "")) = 0 Then
+                    rsV.Close
+                    Set rsV = Nothing
+                    Fail "第 " & (k + 1) & " 行所选合作记者不存在"
+                End If
+                rsV.Close
+                Set rsV = Nothing
+            End If
+        Next
+        dHasRM(k) = True
     End If
     ' 标签替换：tt（类型，0=清除）/ tc（专栏 CSV，空=清除）；任一出现即双维全量替换
     vTmp = Trim(Request.Form("tt" & k) & "")
@@ -273,7 +346,7 @@ For k = 0 To n - 1
         End If
     End If
     If (Not dHasT(k)) And (Not dHasG(k)) And (Not dHasS(k)) And (Not dHasY(k)) _
-       And (Not dHasR(k)) And (Not dHasTG(k)) Then
+       And (Not dHasRM(k)) And (Not dHasTG(k)) Then
         Fail "第 " & (k + 1) & " 行没有可更新的字段"
     End If
 Next
@@ -281,6 +354,7 @@ Next
 ' —— 批量执行（值全白名单化 → 字面 SQL 两路一致；行内任一操作失败记该行失败，
 '      稿件可能已被删除——个别行缺失不整体失败，按实存数回报）——
 Dim savedCnt, failCnt, setSql, strSql, rowOk
+Dim finMain, curB, wantB, delB, oldMain
 savedCnt = 0
 failCnt = 0
 For k = 0 To n - 1
@@ -303,12 +377,94 @@ For k = 0 To n - 1
     If setSql <> "" Then
         If Not ExecOne("UPDATE doc SET " & setSql & " WHERE id=" & dIds(k)) Then rowOk = False
     End If
-    ' ② 主记者改派（doc.Reporter + 主记者绑定 upsert，savedoc 代传同款）
-    If dHasR(k) Then
-        If Not ExecOne("UPDATE doc SET Reporter=" & dR(k) & " WHERE id=" & dIds(k)) Then rowOk = False
+    ' ② 记者全量同步（rm/rc）：主更新 + 绑定集合同步——新主 upsert；原主绑定
+    '      永远保留（用稿分不丢，改派后自然变为合作）；合作按 rc 增删（已有不动，
+    '      分数保留）；绑定表未就绪时仅改 doc.Reporter
+    If dHasRM(k) Then
+        ' 原主记者先读（保护其绑定——用稿分不丢）；rm=0 时它同时是终态主
+        oldMain = ""
+        Set rsV = Nothing
+        If g3Ready Then Set rsV = g3.Query("SELECT Reporter FROM doc WHERE id=" & dIds(k))
+        If IsEmpty(rsV) Then
+            If adodbMode <> "off" Then Set rsV = conn.Execute("SELECT Reporter FROM doc WHERE id=" & dIds(k))
+        End If
+        If IsEmpty(rsV) Then
+            rowOk = False
+        End If
+        If rowOk Then
+            If rsV.EOF Then
+                rowOk = False
+            Else
+                oldMain = Trim(rsV("Reporter") & "")
+            End If
+            rsV.Close
+            Set rsV = Nothing
+        End If
+        If dRM(k) > 0 And rowOk Then
+            If Not ExecOne("UPDATE doc SET Reporter=" & dRM(k) & " WHERE id=" & dIds(k)) Then rowOk = False
+        End If
         If rowOk And ScoreReady() Then
-            If Not ExecOne("INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & dIds(k) & ", " & dR(k) & ")" & _
-                           " ON DUPLICATE KEY UPDATE user_id = user_id") Then rowOk = False
+            ' 终态主：rm>0 取 rm，否则维持原主
+            finMain = ""
+            If dRM(k) > 0 Then
+                finMain = dRM(k) & ""
+            Else
+                finMain = oldMain
+            End If
+            If rowOk Then
+                ' 读当前绑定全集（含主记者）
+                curB = ""
+                Set rsV = Nothing
+                If g3Ready Then Set rsV = g3.Query("SELECT user_id FROM doc_reporters WHERE doc_id=" & dIds(k) & " ORDER BY user_id")
+                If IsEmpty(rsV) Then
+                    If adodbMode <> "off" Then Set rsV = conn.Execute("SELECT user_id FROM doc_reporters WHERE doc_id=" & dIds(k) & " ORDER BY user_id")
+                End If
+                If IsEmpty(rsV) Then
+                    rowOk = False
+                End If
+                If rowOk Then
+                    Do While Not rsV.EOF
+                        If curB <> "" Then curB = curB & ","
+                        curB = curB & CLng("0" & (rsV("user_id") & ""))
+                        rsV.MoveNext
+                    Loop
+                    rsV.Close
+                    Set rsV = Nothing
+                    ' 终态绑定集 = 终态主 + rc 合作 + 原主（保护）
+                    wantB = dRC(k)
+                    If finMain <> "" And InCsv(wantB, finMain) = 0 Then
+                        If wantB <> "" Then wantB = wantB & ","
+                        wantB = wantB & finMain
+                    End If
+                    If oldMain <> "" And InCsv(wantB, oldMain) = 0 Then
+                        If wantB <> "" Then wantB = wantB & ","
+                        wantB = wantB & oldMain
+                    End If
+                    ' 删除：现有绑定中不在终态集者
+                    delB = ""
+                    cParts = Split(curB, ",")
+                    For ci = 0 To UBound(cParts)
+                        cId = Trim(cParts(ci))
+                        If cId <> "" And InCsv(wantB, cId) = 0 Then
+                            If delB <> "" Then delB = delB & ","
+                            delB = delB & cId
+                        End If
+                    Next
+                    If delB <> "" Then
+                        If Not ExecOne("DELETE FROM doc_reporters WHERE doc_id=" & dIds(k) & " AND user_id IN (" & delB & ")") Then rowOk = False
+                    End If
+                    ' 新增：终态集中尚无绑定者（不加 score 列 → NULL，与 savedoc 一致）
+                    If rowOk Then
+                        cParts = Split(wantB, ",")
+                        For ci = 0 To UBound(cParts)
+                            cId = Trim(cParts(ci))
+                            If cId <> "" And InCsv(curB, cId) = 0 Then
+                                If Not ExecOne("INSERT INTO doc_reporters (doc_id, user_id) VALUES (" & dIds(k) & ", " & CLng(cId) & ")") Then rowOk = False
+                            End If
+                        Next
+                    End If
+                End If
+            End If
         End If
     End If
     ' ③ 标签双维全量替换（先清后插；kind 删除走多表 DELETE——已实证可用）

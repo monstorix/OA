@@ -748,7 +748,7 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
     Dim docTitle, docRep, docGj, docTypeV, docStatusV, docContent
     Dim docTypeNum, docTitleShow, pfTypeTag, pfColTags
     Dim platN0, platN1
-    Dim repUidV, tagIdsBuf, docRepMain
+    Dim repUidV, tagIdsBuf, docRepMain, repSubIds
     ' 平台显示名每批只查一次（site_settings 主键读），循环内按下标取用——
     ' 避免批量导出/打印时逐稿重复查询（N+1）
     platN0 = RnPlatName(0)
@@ -794,12 +794,16 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
             rsL.Close
             Set rsL = Nothing
             ' 合作记者：一稿多记时追加绑定表中除主记者外的其余记者（顿号连接）；
-            ' 绑定表未就绪（ScoreReady=False）时退化为仅主记者，与稿件库列表同口径
+            ' 绑定表未就绪（ScoreReady=False）时退化为仅主记者，与稿件库列表同口径。
+            ' repSubIds 同步收集合作记者 user_id CSV（打印页记者面板回显用）
+            repSubIds = ""
             If ScoreReady() Then
-                Set rsT = RnQ("SELECT u.username AS rname FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id INNER JOIN doc d ON d.id = dr.doc_id WHERE dr.doc_id=" & curId & " AND (d.Reporter IS NULL OR dr.user_id <> d.Reporter) ORDER BY dr.user_id")
+                Set rsT = RnQ("SELECT dr.user_id, u.username AS rname FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id INNER JOIN doc d ON d.id = dr.doc_id WHERE dr.doc_id=" & curId & " AND (d.Reporter IS NULL OR dr.user_id <> d.Reporter) ORDER BY dr.user_id")
                 Do While Not rsT.EOF
                     If docRep <> "" Then docRep = docRep & "、"
                     docRep = docRep & (rsT("rname") & "")
+                    If repSubIds <> "" Then repSubIds = repSubIds & ","
+                    repSubIds = repSubIds & CLng(rsT("user_id") & "")
                     rsT.MoveNext
                 Loop
                 rsT.Close
@@ -846,6 +850,7 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
             ' （面板回显按分类岛自行分组；显示串仍是「主、合作」组合与顿号标签串）
             doc("repUid") = repUidV
             doc("repMain") = docRepMain
+            doc("repSubIds") = repSubIds
             doc("tagIds") = tagIdsBuf
             doc("doctype") = docTypeV
             doc("status") = docStatusV
@@ -970,9 +975,10 @@ Function RnXlsCells(ByVal tplArr, ByVal doc, ByVal headLine, ByVal paper)
                         Case "doctype"
                             edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""doctype"""
                         Case "reporter"
-                            ' data-uid=主记者 id（下拉回显）；显示串仍是「主、合作」组合，
-                            ' 改派只动 doc.Reporter，合作绑定维持不变（与编辑页代传同口径）
-                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""reporter"" data-uid=""" & RnHTM(doc("repUid") & "") & """ data-repmain=""" & RnHTM(doc("repMain") & "") & """"
+                            ' data-uid=主记者 id、data-subs=合作记者 id CSV（面板回显）；
+                            ' 显示串仍是「主、合作」组合，保存按 rm/rc 全量同步绑定
+                            ' （原主记者绑定保留——其用稿分不丢，语义与编辑页代传一致）
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""reporter"" data-uid=""" & RnHTM(doc("repUid") & "") & """ data-repmain=""" & RnHTM(doc("repMain") & "") & """ data-subs=""" & RnHTM(doc("repSubIds") & "") & """"
                         Case "tags"
                             ' data-tids=当前标签 id CSV（面板回显）；id 分组由分类岛在 JS 侧完成
                             edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""tags"" data-tids=""" & RnHTM(doc("tagIds") & "") & """"
