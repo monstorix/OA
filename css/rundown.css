@@ -221,3 +221,31 @@ body.rd-print-body {
   list-style: revert;
 }
 .rd-syntax-more > summary:hover { color: var(--bulma-link, #1d5caf); }
+
+/* 10. 打印页快速编辑（rundown_print 编辑模式，body.rpe-mode）：
+      条目单元格就地变无边框输入框，视觉上仍是同一张打印表；
+      蓝色内描边标记可编辑区，打印态全部还原（编辑不进纸面） */
+.rd-ed-inp {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+body.rpe-mode .rd-it-tr td {
+  box-shadow: inset 0 0 0 1px rgba(29, 92, 175, .28);
+}
+body.rpe-mode .rd-it-tr td:focus-within {
+  box-shadow: inset 0 0 0 2px rgba(29, 92, 175, .55);
+  background: rgba(29, 92, 175, .04);
+}
+@media print {
+  body.rpe-mode .rd-it-tr td {
+    box-shadow: none;
+    background: transparent;
+  }
+}

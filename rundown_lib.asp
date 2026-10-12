@@ -480,7 +480,9 @@ Function RnRenderTable(ByVal tplArr, ByVal rdDate, ByVal rdTitle, ByRef itemsArr
     h = h & "</tr></thead><tbody>"
     For i = 0 To itemCount - 1
         it = itemsArr(i)
-        h = h & "<tr>"
+        ' rd-it-tr：条目行标记（打印页快速编辑据此定位；空白/签名/空态行不带，
+        ' class 无样式定义，对打印与 doc 导出零影响）
+        h = h & "<tr class=""rd-it-tr"">"
         For n = 0 To UBound(cols)
             k = Trim(cols(n))
             Select Case k
@@ -828,6 +830,9 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
             End If
             Set doc = Crt("Scripting.Dictionary")
             doc("title") = docTitleShow
+            ' titleRaw = 不带前缀的原稿标题：打印页快速编辑的输入初值/回写口径
+            ' （编辑保存的是 doc.DocTitle 本体，前缀属模板渲染层，保存后刷新重渲染）
+            doc("titleRaw") = docTitle
             doc("reporter") = docRep
             doc("gjdata") = docGj
             doc("doctype") = docTypeV
@@ -872,7 +877,7 @@ End Sub
 Function RnXlsCells(ByVal tplArr, ByVal doc, ByVal headLine, ByVal paper)
     Dim rows(), rc, lines, li, row, pairs, pi, pr, lbl, key, cells, tall
     Dim np, maxPairs, gridCols, lblPct, valPct, used, span, sumH, targetH, fi
-    Dim hKey, hWant
+    Dim hKey, hWant, edAttr
     lines = Split(Replace(tplArr(3) & "", vbCr, ""), vbLf)
     ' —— 第一遍：统计最大对数（决定统一网格列数）——
     maxPairs = 1
@@ -938,13 +943,27 @@ Function RnXlsCells(ByVal tplArr, ByVal doc, ByVal headLine, ByVal paper)
                     If hWant > tall Then tall = hWant
                     ' 说明列（统一窄列）
                     cells = cells & "<td class=""rdx-label"" style=""width:" & lblPct & "%"">" & RnHTM(lbl) & "</td>"
+                    ' 内容列编辑属性（docform_print 快速编辑定位用；title 额外带
+                    ' data-raw=原稿标题——显示值可能含模板前缀，编辑与回写只针对本体；
+                    ' blank/content/docid/tags 不可编辑，xls/html 下载出口带上亦无害）
+                    edAttr = ""
+                    Select Case hKey
+                        Case "title"
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""title"" data-raw=""" & RnHTM(doc("titleRaw") & "") & """"
+                        Case "gjdata"
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""gjdata"""
+                        Case "status"
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""status"""
+                        Case "doctype"
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""doctype"""
+                    End Select
                     ' 内容列：对数不足时末格跨列补齐，保证列网格对齐
                     span = 1
                     If used = np Then span = (maxPairs - np) * 2 + 1
                     If span > 1 Then
-                        cells = cells & "<td class=""rdx-val"" colspan=""" & span & """>" & RnFormVal(key, doc) & "</td>"
+                        cells = cells & "<td class=""rdx-val""" & edAttr & " colspan=""" & span & """>" & RnFormVal(key, doc) & "</td>"
                     Else
-                        cells = cells & "<td class=""rdx-val"" style=""width:" & valPct & "%"">" & RnFormVal(key, doc) & "</td>"
+                        cells = cells & "<td class=""rdx-val""" & edAttr & " style=""width:" & valPct & "%"">" & RnFormVal(key, doc) & "</td>"
                     End If
                 End If
             Next

@@ -413,7 +413,7 @@ RnRelease
 <head>
 <% pageTitle = "播出串联单" %>
 <!--#include file="pagehead.asp"-->
-<link rel="stylesheet" href="css/rundown.css?v=20261016">
+<link rel="stylesheet" href="css/rundown.css?v=20261020">
 </head>
 <body class="has-navbar-fixed-top">
 <!--#include file="nav.asp"-->

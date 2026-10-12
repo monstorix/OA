@@ -128,4 +128,147 @@
     const txtDocBtn = document.getElementById('txtDocBtn');
     if (txtDocBtn) { txtDocBtn.addEventListener('click', dlDoc); }
   }
+
+  /* ================= 快速编辑（批量表格就地改元数据） =================
+     编辑模式：条目行（.rd-it-tr）内、模板启用列（seq 只读）的单元格就地变输入框，
+     失焦即收集；保存 = 全量提交脏单元格 → rundown_item_edit.asp（Ajax 批量回写，
+     服务端归一化时长/登记栏目）→ 成功后刷新（滚动位置保留）以重算总时长与待核数。
+     与打印预览共存：编辑控件仅屏幕态可见（@media print 还原为纯文本），打印不受影响。 */
+  const edBtn = document.getElementById('rdEditBtn');
+  const saveBtn = document.getElementById('rdSaveBtn');
+  const edIsland = document.getElementById('rdEdData');
+  if (edBtn && saveBtn && edIsland && printArea) {
+    let edData = null;
+    let edOn = false;
+    let dirty = false;
+    try { edData = JSON.parse(edIsland.textContent || '{}'); } catch (e) { edData = null; }
+
+    // 编辑输入框：无边框透明，贴行高，视觉上仍是一张表
+    const mkInput = (val) => {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'rd-ed-inp';
+      inp.value = val;
+      return inp;
+    };
+
+    const setEdUI = () => {
+      document.body.classList.toggle('rpe-mode', edOn);
+      edBtn.classList.toggle('is-link', edOn);
+      edBtn.classList.toggle('is-light', !edOn);
+      saveBtn.classList.toggle('is-hidden', !edOn);
+      saveBtn.disabled = false;
+      saveBtn.classList.remove('is-loading');
+    };
+
+    const enterEdit = () => {
+      const rows = printArea.querySelectorAll('.rd-table tbody tr.rd-it-tr');
+      if (!edData || !edData.cols || !edData.ids || rows.length !== edData.ids.length) {
+        if (typeof uiToast === 'function') { uiToast('表格结构与数据不一致，请刷新页面后重试', 'is-danger'); }
+        return;
+      }
+      rows.forEach((tr) => {
+        const tds = tr.children;
+        edData.cols.forEach((key, ci) => {
+          const td = tds[ci];
+          if (!td || key === 'seq' || td.querySelector('input')) { return; }
+          const inp = mkInput(td.textContent);
+          inp.dataset.k = key;
+          inp.dataset.orig = inp.value;
+          inp.addEventListener('input', () => {
+            if (inp.value !== inp.dataset.orig) { dirty = true; }
+          });
+          inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); }
+          });
+          td.textContent = '';
+          td.appendChild(inp);
+        });
+      });
+      edOn = true;
+      dirty = false;
+      setEdUI();
+      const first = printArea.querySelector('.rd-ed-inp');
+      if (first) { first.focus(); }
+    };
+
+    const exitEdit = () => {
+      printArea.querySelectorAll('.rd-it-tr').forEach((tr) => {
+        tr.querySelectorAll('input.rd-ed-inp').forEach((inp) => {
+          const td = inp.closest('td');
+          td.textContent = inp.dataset.orig;
+        });
+      });
+      edOn = false;
+      dirty = false;
+      setEdUI();
+    };
+
+    edBtn.addEventListener('click', () => {
+      if (!edOn) { enterEdit(); return; }
+      if (dirty && typeof uiConfirm === 'function') {
+        uiConfirm('放弃未保存的修改？').then((ok) => { if (ok) { exitEdit(); } });
+        return;
+      }
+      exitEdit();
+    });
+
+    saveBtn.addEventListener('click', () => {
+      const rows = printArea.querySelectorAll('.rd-table tbody tr.rd-it-tr');
+      const fd = new FormData();
+      fd.append('rd', String(edData.rd || 0));
+      let n = 0;
+      rows.forEach((tr, ri) => {
+        const id = edData.ids[ri];
+        const base = String(n);
+        let has = false;
+        edData.cols.forEach((key, ci) => {
+          if (key === 'seq') { return; }
+          const inp = tr.children[ci] ? tr.children[ci].querySelector('input.rd-ed-inp') : null;
+          if (!inp) { return; }
+          const map = { colname: 'c', title: 't', reporter: 'r', duration: 'd', source: 's', remark: 'm' };
+          const fld = map[key];
+          if (!fld) { return; }
+          fd.append(fld + base, inp.value);
+          has = true;
+        });
+        if (has) {
+          fd.append('i' + base, String(id));
+          n += 1;
+        }
+      });
+      if (n === 0) {
+        if (typeof uiToast === 'function') { uiToast('没有可保存的条目', 'is-warning'); }
+        return;
+      }
+      fd.append('n', String(n));
+      saveBtn.disabled = true;
+      saveBtn.classList.add('is-loading');
+      fetch('rundown_item_edit.asp', { method: 'POST', body: fd, cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d.ok) {
+            if (d.msg === '登录状态已失效，请重新登录' && typeof window.uiSessExpired === 'function') { window.uiSessExpired(); }
+            if (typeof uiToast === 'function') { uiToast(d.msg || '保存失败，请稍后重试', 'is-danger'); }
+            saveBtn.disabled = false;
+            saveBtn.classList.remove('is-loading');
+            return;
+          }
+          try { sessionStorage.setItem('rdPrintScroll', String(window.scrollY)); } catch (e2) {}
+          if (typeof uiToast === 'function') { uiToast('已保存 ' + (d.saved || 0) + ' 条，正在刷新…', 'is-success'); }
+          location.reload();
+        })
+        .catch((err) => {
+          if (typeof uiToast === 'function') { uiToast(err && err.message ? ('保存失败：' + err.message) : '网络异常，保存失败', 'is-danger'); }
+          saveBtn.disabled = false;
+          saveBtn.classList.remove('is-loading');
+        });
+    });
+
+    // 刷新后恢复滚动位置（编辑批量表格时页面可能很长）
+    try {
+      const sy = parseInt(sessionStorage.getItem('rdPrintScroll') || '0', 10);
+      if (sy > 0) { sessionStorage.removeItem('rdPrintScroll'); window.addEventListener('load', () => window.scrollTo(0, sy)); }
+    } catch (e3) {}
+  }
 })();

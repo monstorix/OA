@@ -105,12 +105,28 @@ If dl = "1" Then
 End If
 
 ' 在线打印视图：工具栏 + 同一份文档（工具栏在打印时由 @media print 隐藏）
+' 【快速编辑】编辑/保存按钮与脚本仅在线视图存在（dl=1 自包含离线文档不带）；
+' 可编辑单元格由 RnXlsCells 输出 data-doc/data-k（title 另带 data-raw=原稿标题）
 toolbar = "<div class=""rdx-toolbar"">"
+toolbar = toolbar & "<button type=""button"" class=""rt-btn"" id=""rdxEditBtn"">编辑信息</button>"
+toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-primary"" id=""rdxSaveBtn"" style=""display:none;"">保存修改</button>"
 toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-primary"" onclick=""window.print();"">打印 / 另存为 PDF</button>"
 toolbar = toolbar & "<a class=""rt-btn"" href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=1"" download=""" & outName & ".html"">下载 HTML</a>"
 toolbar = toolbar & "<a class=""rt-btn"" href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=xls"" download=""" & outName & ".xls"">下载 xls</a>"
 toolbar = toolbar & "<a class=""rt-btn"" href=""gjgl.asp"">返回稿件库</a>"
 toolbar = toolbar & "<span class=""rt-meta"">共 " & fCnt & " 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>"
+' 编辑态样式（自包含文档约定：样式随工具栏内联，打印态由 RnRenderDocFormHtml 的
+' @media print 隐藏工具栏，编辑痕迹亦须还原——此处补两条打印还原规则）
+toolbar = toolbar & "<style>"
+toolbar = toolbar & ".rdx-toolbar .rt-btn.rt-on{background:#1d5caf;border-color:#1d5caf;color:#fff;}"
+toolbar = toolbar & "body.rdx-edmode td.rdx-val[data-doc]{box-shadow:inset 0 0 0 1px rgba(29,92,175,.35);}"
+toolbar = toolbar & ".rdx-ed-inp,.rdx-ed-sel{width:100%;border:none;outline:none;background:transparent;font:inherit;color:inherit;padding:0;margin:0;box-sizing:border-box;}"
+toolbar = toolbar & ".rdx-ed-sel{appearance:none;-webkit-appearance:none;}"
+toolbar = toolbar & ".rdx-edtoast{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99;background:#1d5caf;color:#fff;padding:.5rem 1rem;border-radius:4px;font-size:.875rem;box-shadow:0 2px 8px rgba(0,0,0,.2);font-family:inherit;}"
+toolbar = toolbar & ".rdx-edtoast.edx-bad{background:#b3261e;}"
+toolbar = toolbar & "@media print{body.rdx-edmode td.rdx-val[data-doc]{box-shadow:none;} .rdx-ed-inp,.rdx-ed-sel{border:none;background:transparent;}}"
+toolbar = toolbar & "</style>"
+toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261020""></script>"
 toolbar = toolbar & "</div>"
 htmlDoc = RnRenderDocFormHtml(forms, fCnt, paperV, outName, siteName, toolbar)
 

@@ -65,7 +65,9 @@ If Not IsArray(tplArr) Then
     tplArr = Array(0, "默认模板", 0, "seq,colname,title,reporter,duration,source,remark", "{sitename} 播出串联单", "制作,审核", "内置默认形态（未找到可用模板）", 0, 0, "", "{type}{col}", 0, "", "")
 End If
 
-' 条目装载
+' 条目装载（含真 id：打印页快速编辑按 id 回写 rundown_item）
+Dim edIds(), edIdsJson
+ReDim edIds(199)
 itCnt = 0
 ReDim itIds(199)
 ReDim itCols(199)
@@ -74,11 +76,12 @@ ReDim itReps(199)
 ReDim itDurs(199)
 ReDim itSrcs(199)
 ReDim itRems(199)
-strSql = "SELECT colname, title, reporter, duration, source, remark FROM rundown_item WHERE rundown_id=" & id
+strSql = "SELECT id, colname, title, reporter, duration, source, remark FROM rundown_item WHERE rundown_id=" & id
 strSql = strSql & " ORDER BY sortno, id"
 Set rsL = RnQ(strSql)
 Do While Not rsL.EOF
     If itCnt > 199 Then Exit Do
+    edIds(itCnt) = CLng(rsL("id") & "")
     itCols(itCnt) = rsL("colname") & ""
     ' 整单栏目继承：条目留空时回填本单栏目（打印/导出口径）
     If itCols(itCnt) = "" Then itCols(itCnt) = rdCol
@@ -93,11 +96,29 @@ Loop
 rsL.Close
 Set rsL = Nothing
 
-' 条目字段数组打包为 RnRenderTable 形态（前置 id/sortno/type/doc_id 占位）
+' 条目字段数组打包为 RnRenderTable 形态（首位填真 id 供快速编辑回写；
+' RnRenderTable/RnDurSum/RnTextExport 均不消费该位，兼容既有口径）
 Dim rdItems(), packed, pi
 ReDim rdItems(199)
 For pi = 0 To itCnt - 1
-    rdItems(pi) = Array(0, pi + 1, 1, 0, itCols(pi), itTitles(pi), itReps(pi), itDurs(pi), itSrcs(pi), itRems(pi))
+    rdItems(pi) = Array(edIds(pi), pi + 1, 1, 0, itCols(pi), itTitles(pi), itReps(pi), itDurs(pi), itSrcs(pi), itRems(pi))
+Next
+
+' —— 快速编辑数据岛：ids 与条目行序一一对应；cols = 模板有效列键顺序
+' （JS 按列序与 td 索引对应，seq 列只读）——
+Dim edCols, edColArr, edColI, edIdsI
+edCols = ""
+edColArr = Split(tplArr(3) & "", ",")
+For edColI = 0 To UBound(edColArr)
+    If RnColLabel(Trim(edColArr(edColI))) <> "" Then
+        If edCols <> "" Then edCols = edCols & ","
+        edCols = edCols & """" & Trim(edColArr(edColI)) & """"
+    End If
+Next
+edIdsJson = ""
+For edIdsI = 0 To itCnt - 1
+    If edIdsJson <> "" Then edIdsJson = edIdsJson & ","
+    edIdsJson = edIdsJson & edIds(edIdsI)
 Next
 
 ' 空白补记行：默认 8 行（播出单常规留白），?blank=N（0~20）可覆盖
@@ -182,7 +203,7 @@ RnRelease
 <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.min.js"
   onerror="var s=document.createElement('script');s.defer=true;s.src='vendor/lucide/lucide.min.js';s.onload=window.__initLucide;document.head.appendChild(s);"></script>
 <script>document.addEventListener('DOMContentLoaded', function () { if (window.__initLucide) window.__initLucide(); });</script>
-<link rel="stylesheet" href="css/rundown.css?v=20261016">
+<link rel="stylesheet" href="css/rundown.css?v=20261020">
 <% ' 纸张方向由模板决定（横向/纵向 A4）。@page 必须**顶层**声明（paged media 专用，
    ' 无需也不能包在 @media print 里——包起来后 Chrome 打印预览不采纳 size，
    ' 仍按上次/默认纸张方向出图，实测表现为「屏幕预览撑满、打印却撑不满」）。
@@ -220,6 +241,9 @@ End If
       <div class="level-right">
         <div class="level-item">
           <div class="buttons mb-0">
+            <% ' 快速编辑：条目单元格就地改（元数据快照，不经编排页）；保存走 Ajax 批量回写 %>
+            <button type="button" class="button is-small<%If itCnt > 0 Then%> is-light<%Else%> is-static<%End If%>" id="rdEditBtn"<%If itCnt = 0 Then%> disabled title="本单暂无条目"<%End If%>><span class="icon is-small"><i data-lucide="pen-line"></i></span><span>编辑</span></button>
+            <button type="button" class="button is-small is-hidden" id="rdSaveBtn"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存修改</span></button>
             <button type="button" class="button is-small" id="rdTxtBtn" title="复制/下载本单的纯文本版（格式由模板「纯文本导出」定义）"><span class="icon is-small"><i data-lucide="file-text"></i></span><span>纯文本</span></button>
             <button type="button" class="button is-small" id="rdDocBtn"><span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 doc</span></button>
             <button type="button" class="button is-small is-link" id="rdPrintBtn"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></button>
@@ -255,6 +279,8 @@ End If
     </footer>
   </div>
 </div>
-<script src="js/rundown_print.js?v=20261003"></script>
+<% ' 快速编辑数据岛：ids 与条目行序一一对应，cols 为模板有效列键顺序（JS 按列序对位） %>
+<script type="application/json" id="rdEdData">{"rd":<%=CLng(id)%>,"cols":[<%=edCols%>],"ids":[<%=edIdsJson%>]}</script>
+<script src="js/rundown_print.js?v=20261020"></script>
 </body>
 </html>
