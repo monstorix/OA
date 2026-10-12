@@ -104,13 +104,32 @@ If dl = "1" Then
     Response.End
 End If
 
+' RdSvg —— 工具栏内联 SVG 图标（Lucide 0.462 路径节选；自包含文档不加载
+' 图标字体，print/xls 双出口亦不受影响——仅在线工具栏字符串内使用）
+Function RdSvg(ByVal name)
+    Dim p
+    p = ""
+    Select Case LCase(name)
+        Case "pen"
+            p = "<path d=""M12 20h9""/><path d=""M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z""/>"
+        Case "save"
+            p = "<path d=""M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z""/><path d=""M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7""/><path d=""M7 3v4a1 1 0 0 0 1 1h7""/>"
+        Case "print"
+            p = "<path d=""M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2""/><path d=""M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6""/><rect x=""6"" y=""14"" width=""12"" height=""8"" rx=""1""/>"
+    End Select
+    RdSvg = "<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2"" stroke-linecap=""round"" stroke-linejoin=""round"" aria-hidden=""true"">" & p & "</svg>"
+End Function
+
 ' 在线打印视图：工具栏 + 同一份文档（工具栏在打印时由 @media print 隐藏）
 ' 【快速编辑】编辑/保存按钮与脚本仅在线视图存在（dl=1 自包含离线文档不带）；
 ' 可编辑单元格由 RnXlsCells 输出 data-doc/data-k（title 另带 data-raw=原稿标题）
+' 【视觉分层（10-12 用户反馈）】工具栏按功能分色避免连片蓝：编辑（模式开关，
+' 激活=蓝实底）/ 保存修改（唯一绿色实底，仅在编辑态出现，夹在两个蓝钮之间）/
+' 打印（常驻主操作蓝实底）；三钮均带内联 SVG 图标（自包含文档无图标字体）
 toolbar = "<div class=""rdx-toolbar"">"
-toolbar = toolbar & "<button type=""button"" class=""rt-btn"" id=""rdxEditBtn"">编辑信息</button>"
-toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-primary"" id=""rdxSaveBtn"" style=""display:none;"">保存修改</button>"
-toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-primary"" onclick=""window.print();"">打印 / 另存为 PDF</button>"
+toolbar = toolbar & "<button type=""button"" class=""rt-btn"" id=""rdxEditBtn"">" & RdSvg("pen") & "<span>编辑信息</span></button>"
+toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-save"" id=""rdxSaveBtn"" style=""display:none;"">" & RdSvg("save") & "<span id=""rdxSaveLbl"">保存修改</span></button>"
+toolbar = toolbar & "<button type=""button"" class=""rt-btn rt-primary"" onclick=""window.print();"">" & RdSvg("print") & "<span>打印 / 另存为 PDF</span></button>"
 toolbar = toolbar & "<a class=""rt-btn"" href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=1"" download=""" & outName & ".html"">下载 HTML</a>"
 toolbar = toolbar & "<a class=""rt-btn"" href=""docform_print.asp?ids=" & Server.URLEncode(ids) & "&amp;tpl=" & tplReq & "&amp;dl=xls"" download=""" & outName & ".xls"">下载 xls</a>"
 toolbar = toolbar & "<a class=""rt-btn"" href=""gjgl.asp"">返回稿件库</a>"
@@ -118,15 +137,19 @@ toolbar = toolbar & "<span class=""rt-meta"">共 " & fCnt & " 篇 · 每页两�
 ' 编辑态样式（自包含文档约定：样式随工具栏内联，打印态由 RnRenderDocFormHtml 的
 ' @media print 隐藏工具栏，编辑痕迹亦须还原——此处补两条打印还原规则）
 toolbar = toolbar & "<style>"
+toolbar = toolbar & ".rdx-toolbar .rt-btn{display:inline-flex;align-items:center;gap:.35rem;}"
+toolbar = toolbar & ".rdx-toolbar .rt-btn svg{width:14px;height:14px;flex:none;}"
 toolbar = toolbar & ".rdx-toolbar .rt-btn.rt-on{background:#1d5caf;border-color:#1d5caf;color:#fff;}"
+toolbar = toolbar & ".rdx-toolbar .rt-btn.rt-save{background:#1f7a3d;border-color:#1f7a3d;color:#fff;}"
+toolbar = toolbar & ".rdx-toolbar .rt-btn.rt-save[disabled]{opacity:.6;cursor:default;}"
 toolbar = toolbar & "body.rdx-edmode td.rdx-val[data-doc]{box-shadow:inset 0 0 0 1px rgba(29,92,175,.35);}"
 toolbar = toolbar & ".rdx-ed-inp,.rdx-ed-sel{width:100%;border:none;outline:none;background:transparent;font:inherit;color:inherit;padding:0;margin:0;box-sizing:border-box;}"
 toolbar = toolbar & ".rdx-ed-sel{appearance:none;-webkit-appearance:none;}"
-toolbar = toolbar & ".rdx-edtoast{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99;background:#1d5caf;color:#fff;padding:.5rem 1rem;border-radius:4px;font-size:.875rem;box-shadow:0 2px 8px rgba(0,0,0,.2);font-family:inherit;}"
+toolbar = toolbar & ".rdx-edtoast{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99;background:#1f7a3d;color:#fff;padding:.5rem 1rem;border-radius:4px;font-size:.875rem;box-shadow:0 2px 8px rgba(0,0,0,.2);font-family:inherit;}"
 toolbar = toolbar & ".rdx-edtoast.edx-bad{background:#b3261e;}"
 toolbar = toolbar & "@media print{body.rdx-edmode td.rdx-val[data-doc]{box-shadow:none;} .rdx-ed-inp,.rdx-ed-sel{border:none;background:transparent;}}"
 toolbar = toolbar & "</style>"
-toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261020""></script>"
+toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261021""></script>"
 toolbar = toolbar & "</div>"
 htmlDoc = RnRenderDocFormHtml(forms, fCnt, paperV, outName, siteName, toolbar)
 

@@ -136,13 +136,16 @@
       return;
     }
     fd.append('n', String(n));
-    saveBtn.textContent = '保存中…';
+    const saveLbl = document.getElementById('rdxSaveLbl');
+    saveBtn.disabled = true;
+    if (saveLbl) { saveLbl.textContent = '保存中…'; }
     fetch('docmeta_edit.asp', { method: 'POST', body: fd, cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (!d.ok) {
           toast(d.msg || '保存失败，请稍后重试', true);
-          saveBtn.textContent = '保存修改';
+          saveBtn.disabled = false;
+          if (saveLbl) { saveLbl.textContent = '保存修改'; }
           return;
         }
         try { sessionStorage.setItem('rdxScroll', String(window.scrollY)); } catch (e2) {}
@@ -151,7 +154,8 @@
       })
       .catch((err) => {
         toast(err && err.message ? ('保存失败：' + err.message) : '网络异常，保存失败', true);
-        saveBtn.textContent = '保存修改';
+        saveBtn.disabled = false;
+        if (saveLbl) { saveLbl.textContent = '保存修改'; }
       });
   });
 

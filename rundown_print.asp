@@ -241,9 +241,10 @@ End If
       <div class="level-right">
         <div class="level-item">
           <div class="buttons mb-0">
-            <% ' 快速编辑：条目单元格就地改（元数据快照，不经编排页）；保存走 Ajax 批量回写 %>
+            <% ' 快速编辑：条目单元格就地改（元数据快照，不经编排页）；保存走 Ajax 批量回写。
+               ' 视觉分层：编辑=模式开关（激活蓝）、保存=唯一绿实底、打印=常驻主操作蓝 %>
             <button type="button" class="button is-small<%If itCnt > 0 Then%> is-light<%Else%> is-static<%End If%>" id="rdEditBtn"<%If itCnt = 0 Then%> disabled title="本单暂无条目"<%End If%>><span class="icon is-small"><i data-lucide="pen-line"></i></span><span>编辑</span></button>
-            <button type="button" class="button is-small is-hidden" id="rdSaveBtn"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存修改</span></button>
+            <button type="button" class="button is-small is-success is-hidden" id="rdSaveBtn"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存修改</span></button>
             <button type="button" class="button is-small" id="rdTxtBtn" title="复制/下载本单的纯文本版（格式由模板「纯文本导出」定义）"><span class="icon is-small"><i data-lucide="file-text"></i></span><span>纯文本</span></button>
             <button type="button" class="button is-small" id="rdDocBtn"><span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 doc</span></button>
             <button type="button" class="button is-small is-link" id="rdPrintBtn"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></button>
