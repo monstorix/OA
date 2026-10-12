@@ -66,80 +66,60 @@
     };
     const ov = document.createElement('div');
     ov.className = 'rdx-tmodal';
+    // 骨架只建一次：搜索框元素在输入全程保持同一个 DOM 节点——若随 input 事件
+    // 整层重绘，CJK 输入法的组合态会被替换打断（拼音缓冲丢失，无法打中文）
+    ov.innerHTML = '<div class="rdx-tcard">'
+      + '<header>调整记者 <span style="font-weight:400;font-size:.8125rem;color:#777">（稿件 #' + (td.dataset.doc || '') + '）</span></header>'
+      + '<div class="rdx-tbody">'
+      + '<div class="rdx-tgrp"><h4>已选（点击「设为主」切换主记者；至少保留 1 人）</h4>'
+      + '<div class="rdx-chips"></div></div>'
+      + '<div class="rdx-tgrp"><h4>搜索并添加记者</h4>'
+      + '<input type="text" class="rdx-q" placeholder="输入姓名关键字过滤…">'
+      + '<div class="rdx-cands"></div></div>'
+      + '<p class="rdx-thint">保存后：主记者更新；被移除者的绑定删除；新加入者为合作记者（稿件编辑页仍可细调）。</p>'
+      + '</div>'
+      + '<div class="rdx-tfoot"><button type="button" class="rdx-tbtn" data-act="cancel">取消</button>'
+      + '<button type="button" class="rdx-tbtn rt-primary" data-act="ok">确定</button></div>'
+      + '</div>';
     document.body.appendChild(ov);
     rmodal = ov;
+    const chipsEl = ov.querySelector('.rdx-chips');
+    const candsEl = ov.querySelector('.rdx-cands');
+    const q = ov.querySelector('.rdx-q');
 
-    const render = () => {
-      const sel = [state.main].concat(state.subs).filter((x) => x !== '');
-      const kw = state.q.trim().toLowerCase();
-      const cands = usersList.filter((u) => sel.indexOf(String(u.id)) < 0
-        && (!kw || String(u.name).toLowerCase().indexOf(kw) >= 0)).slice(0, 30);
-      ov.innerHTML = '<div class="rdx-tcard">'
-        + '<header>调整记者 <span style="font-weight:400;font-size:.8125rem;color:#777">（稿件 #' + (td.dataset.doc || '') + '）</span></header>'
-        + '<div class="rdx-tbody">'
-        + '<div class="rdx-tgrp"><h4>已选（点击「设为主」切换主记者；至少保留 1 人）</h4>'
-        + '<div class="rdx-chips">'
-        + (state.main
-          ? '<span class="rdx-chip rdx-chipmain">★ ' + String(state.main === td.dataset.uid ? (td.dataset.repmain || userName(state.main)) : userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-            + '<button type="button" class="rdx-chipx" data-x="' + state.main + '" title="移除">×</button>'
-            + '<button type="button" class="rdx-chipmain-b" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
-          : '')
+    const renderChips = () => {
+      chipsEl.innerHTML = (state.main
+        ? '<span class="rdx-chip rdx-chipmain">★ ' + String(state.main === td.dataset.uid ? (td.dataset.repmain || userName(state.main)) : userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          + '<button type="button" class="rdx-chipx" data-x="' + state.main + '" title="移除">×</button>'
+          + '<button type="button" class="rdx-chipmain-b" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
+        : '')
         + state.subs.map((id) => '<span class="rdx-chip">' + String(userName(id)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
           + '<button type="button" class="rdx-chipx" data-x="' + id + '" title="移除">×</button>'
-          + '<button type="button" class="rdx-chipmain-b" data-m="' + id + '" title="设为主记者">设为主</button></span>').join('')
-        + '</div></div>'
-        + '<div class="rdx-tgrp"><h4>搜索并添加记者</h4>'
-        + '<input type="text" class="rdx-q" placeholder="输入姓名关键字过滤…" value="' + state.q.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;') + '">'
-        + '<div class="rdx-cands">'
-        + (cands.length
-          ? cands.map((u) => '<button type="button" class="rdx-cand" data-a="' + u.id + '">＋ ' + String(u.name).replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</button>').join('')
-          : '<span style="font-size:.8125rem;color:#777">无匹配候选</span>')
-        + '</div></div>'
-        + '<p class="rdx-thint">保存后：主记者更新；被移除者的绑定删除；新加入者为合作记者（稿件编辑页仍可细调）。</p>'
-        + '</div>'
-        + '<div class="rdx-tfoot"><button type="button" class="rdx-tbtn" data-act="cancel">取消</button>'
-        + '<button type="button" class="rdx-tbtn rt-primary" data-act="ok">确定</button></div>'
-        + '</div>';
-      const q = ov.querySelector('.rdx-q');
-      q.addEventListener('input', () => { state.q = q.value; render(); const nq = ov.querySelector('.rdx-q'); nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); });
-      q.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') {
-          ev.preventDefault();
-          const first = ov.querySelector('.rdx-cand');
-          if (first) { first.click(); }
-        }
-      });
+          + '<button type="button" class="rdx-chipmain-b" data-m="' + id + '" title="设为主记者">设为主</button></span>').join('');
     };
-    render();
+    const renderCands = () => {
+      const sel = [state.main].concat(state.subs).filter((x) => x !== '');
+      const kw = q.value.trim().toLowerCase();
+      const cands = usersList.filter((u) => sel.indexOf(String(u.id)) < 0
+        && (!kw || String(u.name).toLowerCase().indexOf(kw) >= 0)).slice(0, 30);
+      candsEl.innerHTML = (cands.length
+        ? cands.map((u) => '<button type="button" class="rdx-cand" data-a="' + u.id + '">＋ ' + String(u.name).replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</button>').join('')
+        : '<span style="font-size:.8125rem;color:#777">无匹配候选</span>');
+    };
 
-    ov.addEventListener('click', (ev) => {
-      const act = ev.target.closest('[data-act]');
-      const cand = ev.target.closest('[data-a]');
+    // 仅重绘候选列表（输入框不动），IME 组合全程不受影响
+    q.addEventListener('input', renderCands);
+    q.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const first = candsEl.querySelector('.rdx-cand');
+        if (first) { first.click(); }
+      }
+    });
+    // 委托监听：chips/候选随渲染重建，无需逐个绑事件
+    chipsEl.addEventListener('click', (ev) => {
       const del = ev.target.closest('[data-x]');
       const mkM = ev.target.closest('[data-m]');
-      if (act) {
-        if (act.getAttribute('data-act') === 'cancel') { closeRmodal(); return; }
-        if (!state.main) {
-          const hint = ov.querySelector('.rdx-thint');
-          hint.textContent = '至少保留 1 名记者（当前为空），请先添加或恢复。';
-          hint.style.color = '#b3261e';
-          return;
-        }
-        td.dataset.pendRm = state.main;
-        td.dataset.pendRc = state.subs.join(',');
-        setPendBtn(td, '主：' + userName(state.main) + (state.subs.length ? '；合作：' + state.subs.map(userName).join('、') : '；合作：无'));
-        dirty = true;
-        closeRmodal();
-        return;
-      }
-      if (cand) {
-        const id = cand.getAttribute('data-a');
-        if (!state.main) { state.main = id; } else if (state.subs.indexOf(id) < 0) { state.subs.push(id); }
-        state.q = '';
-        render();
-        dirty = true;
-        return;
-      }
       if (del) {
         const id = del.getAttribute('data-x');
         if (String(state.main) === String(id)) {
@@ -151,21 +131,49 @@
         } else {
           state.subs = state.subs.filter((x) => x !== id);
         }
-        render();
-        dirty = true;
-        return;
-      }
-      if (mkM && !mkM.disabled) {
+      } else if (mkM && !mkM.disabled) {
         const id = mkM.getAttribute('data-m');
         if (String(state.main) !== String(id)) {
           state.subs = state.subs.filter((x) => x !== id);
           state.subs.unshift(state.main);
           state.main = id;
-          render();
-          dirty = true;
         }
+      } else {
+        return;
       }
+      dirty = true;
+      renderChips();
+      renderCands();
     });
+    candsEl.addEventListener('click', (ev) => {
+      const cand = ev.target.closest('[data-a]');
+      if (!cand) { return; }
+      const id = cand.getAttribute('data-a');
+      if (!state.main) { state.main = id; } else if (state.subs.indexOf(id) < 0) { state.subs.push(id); }
+      dirty = true;
+      renderChips();
+      renderCands();
+      q.focus(); // 连续录入：保持输入焦点
+    });
+    ov.addEventListener('click', (ev) => {
+      const act = ev.target.closest('[data-act]');
+      if (!act) { return; }
+      if (act.getAttribute('data-act') === 'cancel') { closeRmodal(); return; }
+      if (!state.main) {
+        const hint = ov.querySelector('.rdx-thint');
+        hint.textContent = '至少保留 1 名记者（当前为空），请先添加或恢复。';
+        hint.style.color = '#b3261e';
+        return;
+      }
+      td.dataset.pendRm = state.main;
+      td.dataset.pendRc = state.subs.join(',');
+      setPendBtn(td, '主：' + userName(state.main) + (state.subs.length ? '；合作：' + state.subs.map(userName).join('、') : '；合作：无'));
+      dirty = true;
+      closeRmodal();
+    });
+    renderChips();
+    renderCands();
+    q.focus();
   };
 
   /* —— 标签双维面板（类型单选 + 专栏多选；确定后写入 td 待存摘要） —— */
