@@ -36,11 +36,11 @@
   // HTML 转义（候选/标签名来自数据岛 JSON，注入 innerHTML 前必须转义）
   const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-  // 待保存摘要统一加「不打印」徽标：面板改动只写入单元格显示层，属编辑预览，
-  // 打印态由 @media print 还原为纯文本——徽标消除「会印进纸面」的误解
+  // 待保存摘要统一加「保存后应用」徽标：面板改动只写入单元格显示层，属编辑
+  // 预览，保存成功并刷新后才会真正生效/呈现——比「不打印」语义更明确
   const setPendBtn = (td, summary) => {
     td.querySelector('.rdx-tagbtn').innerHTML
-      = '<span class="rdx-nopill">不打印</span>' + esc(summary) + '（点击调整）';
+      = '<span class="rdx-nopill">保存后应用</span>' + esc(summary) + '（点击调整）';
   };
 
   /* —— 记者面板（搜索 + 多选 + 设为主；对齐稿件编辑页选择器体验） ——
