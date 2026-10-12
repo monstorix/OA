@@ -149,7 +149,41 @@ toolbar = toolbar & ".rdx-edtoast{position:fixed;top:10px;left:50%;transform:tra
 toolbar = toolbar & ".rdx-edtoast.edx-bad{background:#b3261e;}"
 toolbar = toolbar & "@media print{body.rdx-edmode td.rdx-val[data-doc]{box-shadow:none;} .rdx-ed-inp,.rdx-ed-sel{border:none;background:transparent;}}"
 toolbar = toolbar & "</style>"
-toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261021""></script>"
+' 快速编辑数据岛：记者候选（oauser 全量 ≤200，主记者改派下拉）与标签分类
+' （kind：2 类型=单选 / 3 专栏=多选；分类列未就绪时 tags 岛为空 → JS 禁用标签编辑）
+Dim uRs, uJson, tRs, tJsonT, tJsonC
+uJson = ""
+tJsonT = ""
+tJsonC = ""
+Set uRs = RnQ("SELECT id, username FROM oauser ORDER BY username LIMIT 200")
+Do While Not uRs.EOF
+    If uJson <> "" Then uJson = uJson & ","
+    uJson = uJson & "{""id"":" & CLng(uRs("id") & "") & ",""name"":""" & Replace(Replace(uRs("username") & "", "\", "\\"), """", "\""") & """}"
+    uRs.MoveNext
+Loop
+uRs.Close
+Set uRs = Nothing
+If RnTagKindReady() Then
+    Set tRs = RnQ("SELECT id, name FROM tags WHERE kind=2 ORDER BY name LIMIT 100")
+    Do While Not tRs.EOF
+        If tJsonT <> "" Then tJsonT = tJsonT & ","
+        tJsonT = tJsonT & "{""id"":" & CLng(tRs("id") & "") & ",""name"":""" & Replace(Replace(tRs("name") & "", "\", "\\"), """", "\""") & """}"
+        tRs.MoveNext
+    Loop
+    tRs.Close
+    Set tRs = Nothing
+    Set tRs = RnQ("SELECT id, name FROM tags WHERE kind=3 ORDER BY name LIMIT 200")
+    Do While Not tRs.EOF
+        If tJsonC <> "" Then tJsonC = tJsonC & ","
+        tJsonC = tJsonC & "{""id"":" & CLng(tRs("id") & "") & ",""name"":""" & Replace(Replace(tRs("name") & "", "\", "\\"), """", "\""") & """}"
+        tRs.MoveNext
+    Loop
+    tRs.Close
+    Set tRs = Nothing
+End If
+toolbar = toolbar & "<script type=""application/json"" id=""rdxUsers"">[" & uJson & "]</script>"
+toolbar = toolbar & "<script type=""application/json"" id=""rdxTags"">{""type"":[" & tJsonT & "],""col"":[" & tJsonC & "]}</script>"
+toolbar = toolbar & "<script src=""js/docform_edit.js?v=20261022""></script>"
 toolbar = toolbar & "</div>"
 htmlDoc = RnRenderDocFormHtml(forms, fCnt, paperV, outName, siteName, toolbar)
 

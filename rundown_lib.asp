@@ -748,6 +748,7 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
     Dim docTitle, docRep, docGj, docTypeV, docStatusV, docContent
     Dim docTypeNum, docTitleShow, pfTypeTag, pfColTags
     Dim platN0, platN1
+    Dim repUidV, tagIdsBuf, docRepMain
     ' 平台显示名每批只查一次（site_settings 主键读），循环内按下标取用——
     ' 避免批量导出/打印时逐稿重复查询（N+1）
     platN0 = RnPlatName(0)
@@ -760,15 +761,17 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
         curId = CLng(idArr(k))
         ' 正文仅在模板确实引用 content 时读取（避免无谓搬大字段）
         If wantContent Then
-            strSql = "SELECT d.DocTitle, u.username AS rname, DATE_FORMAT(d.gjdata, '%Y-%m-%d') AS gjS, d.type+0 AS typeNum, d.status+0 AS statusNum, d.DocContent"
+            strSql = "SELECT d.DocTitle, d.Reporter, u.username AS rname, DATE_FORMAT(d.gjdata, '%Y-%m-%d') AS gjS, d.type+0 AS typeNum, d.status+0 AS statusNum, d.DocContent"
         Else
-            strSql = "SELECT d.DocTitle, u.username AS rname, DATE_FORMAT(d.gjdata, '%Y-%m-%d') AS gjS, d.type+0 AS typeNum, d.status+0 AS statusNum"
+            strSql = "SELECT d.DocTitle, d.Reporter, u.username AS rname, DATE_FORMAT(d.gjdata, '%Y-%m-%d') AS gjS, d.type+0 AS typeNum, d.status+0 AS statusNum"
         End If
         strSql = strSql & " FROM doc d LEFT JOIN oauser u ON u.id = d.Reporter WHERE d.id=" & curId
         Set rsL = RnQ(strSql)
         If Not rsL.EOF Then
             docTitle = rsL("DocTitle") & ""
             docRep = rsL("rname") & ""
+            docRepMain = docRep
+            repUidV = rsL("Reporter") & ""
             docGj = rsL("gjS") & ""
             docTypeNum = CLng(rsL("typeNum") & "")
             If docTypeNum = 1 Then
@@ -802,17 +805,21 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
                 rsT.Close
                 Set rsT = Nothing
             End If
-            ' 标签（顿号连接；分类就绪时类型在前、专栏在后）
+            ' 标签（顿号连接；分类就绪时类型在前、专栏在后）；tagIdsBuf 同步收集
+            ' 标签 id CSV（就地编辑面板回显用，与显示串同序）
             tagBuf = ""
+            tagIdsBuf = ""
             Set tagRs = Nothing
             If RnTagKindReady() Then
-                Set tagRs = RnQ("SELECT t.name FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & curId & " ORDER BY t.kind, t.id")
+                Set tagRs = RnQ("SELECT t.id, t.name FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & curId & " ORDER BY t.kind, t.id")
             Else
-                Set tagRs = RnQ("SELECT t.name FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & curId & " ORDER BY t.id")
+                Set tagRs = RnQ("SELECT t.id, t.name FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id WHERE dt.doc_id=" & curId & " ORDER BY t.id")
             End If
             Do While Not tagRs.EOF
                 If tagBuf <> "" Then tagBuf = tagBuf & "、"
                 tagBuf = tagBuf & (tagRs("name") & "")
+                If tagIdsBuf <> "" Then tagIdsBuf = tagIdsBuf & ","
+                tagIdsBuf = tagIdsBuf & CLng(tagRs("id") & "")
                 tagRs.MoveNext
             Loop
             tagRs.Close
@@ -835,6 +842,11 @@ Sub RnDocformForms(ByRef idArr, ByVal idCount, ByVal tplArr, ByVal siteName, ByR
             doc("titleRaw") = docTitle
             doc("reporter") = docRep
             doc("gjdata") = docGj
+            ' 就地编辑口径：repUid/repMain=主记者（改派目标）；tagIds=当前标签 id CSV
+            ' （面板回显按分类岛自行分组；显示串仍是「主、合作」组合与顿号标签串）
+            doc("repUid") = repUidV
+            doc("repMain") = docRepMain
+            doc("tagIds") = tagIdsBuf
             doc("doctype") = docTypeV
             doc("status") = docStatusV
             doc("tags") = tagBuf
@@ -943,9 +955,10 @@ Function RnXlsCells(ByVal tplArr, ByVal doc, ByVal headLine, ByVal paper)
                     If hWant > tall Then tall = hWant
                     ' 说明列（统一窄列）
                     cells = cells & "<td class=""rdx-label"" style=""width:" & lblPct & "%"">" & RnHTM(lbl) & "</td>"
-                    ' 内容列编辑属性（docform_print 快速编辑定位用；title 额外带
-                    ' data-raw=原稿标题——显示值可能含模板前缀，编辑与回写只针对本体；
-                    ' blank/content/docid/tags 不可编辑，xls/html 下载出口带上亦无害）
+                    ' 内容列编辑属性（docform_print 快速编辑定位用）：可编辑键 =
+                    ' title（data-raw=原稿标题，前缀属渲染层）/ gjdata / status /
+                    ' doctype / reporter（data-uid=主记者 id）/ tags（data-tids=id CSV）；
+                    ' blank/content/docid 不可编辑；xls/html 下载出口带上属性亦无害
                     edAttr = ""
                     Select Case hKey
                         Case "title"
@@ -956,6 +969,13 @@ Function RnXlsCells(ByVal tplArr, ByVal doc, ByVal headLine, ByVal paper)
                             edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""status"""
                         Case "doctype"
                             edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""doctype"""
+                        Case "reporter"
+                            ' data-uid=主记者 id（下拉回显）；显示串仍是「主、合作」组合，
+                            ' 改派只动 doc.Reporter，合作绑定维持不变（与编辑页代传同口径）
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""reporter"" data-uid=""" & RnHTM(doc("repUid") & "") & """ data-repmain=""" & RnHTM(doc("repMain") & "") & """"
+                        Case "tags"
+                            ' data-tids=当前标签 id CSV（面板回显）；id 分组由分类岛在 JS 侧完成
+                            edAttr = " data-doc=""" & RnHTM(doc("docid") & "") & """ data-k=""tags"" data-tids=""" & RnHTM(doc("tagIds") & "") & """"
                     End Select
                     ' 内容列：对数不足时末格跨列补齐，保证列网格对齐
                     span = 1
