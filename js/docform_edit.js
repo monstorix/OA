@@ -33,6 +33,16 @@
     setTimeout(() => { t.remove(); }, 2600);
   };
 
+  // HTML 转义（候选/标签名来自数据岛 JSON，注入 innerHTML 前必须转义）
+  const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+  // 待保存摘要统一加「不打印」徽标：面板改动只写入单元格显示层，属编辑预览，
+  // 打印态由 @media print 还原为纯文本——徽标消除「会印进纸面」的误解
+  const setPendBtn = (td, summary) => {
+    td.querySelector('.rdx-tagbtn').innerHTML
+      = '<span class="rdx-nopill">不打印</span>' + esc(summary) + '（点击调整）';
+  };
+
   /* —— 记者面板（搜索 + 多选 + 设为主；对齐稿件编辑页选择器体验） ——
      语义：主记者 1 人 + 合作记者 N 人；保存按 rm/rc 全量同步绑定（原主绑定
      保留——用稿分不丢，改派后自然变为合作；与编辑页代传一致）。
@@ -69,7 +79,7 @@
         + '<div class="rdx-tgrp"><h4>已选（点击「设为主」切换主记者；至少保留 1 人）</h4>'
         + '<div class="rdx-chips">'
         + (state.main
-          ? '<span class="rdx-chip rdx-chipmain">★ ' + String(td.dataset.repmain || userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          ? '<span class="rdx-chip rdx-chipmain">★ ' + String(state.main === td.dataset.uid ? (td.dataset.repmain || userName(state.main)) : userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
             + '<button type="button" class="rdx-chipx" data-x="' + state.main + '" title="移除">×</button>'
             + '<button type="button" class="rdx-chipmain-b" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
           : '')
@@ -116,8 +126,7 @@
         }
         td.dataset.pendRm = state.main;
         td.dataset.pendRc = state.subs.join(',');
-        const mainN = String(userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-        td.querySelector('.rdx-tagbtn').textContent = '主：' + mainN + (state.subs.length ? '；合作：' + state.subs.map(userName).join('、') : '；合作：无') + '（点击调整）';
+        setPendBtn(td, '主：' + userName(state.main) + (state.subs.length ? '；合作：' + state.subs.map(userName).join('、') : '；合作：无'));
         dirty = true;
         closeRmodal();
         return;
@@ -193,8 +202,6 @@
       if (act.getAttribute('data-act') === 'cancel') { closeTmodal(); return; }
       const tt = ov.querySelector('input[name="rdxTT"]:checked');
       const tids = [...ov.querySelectorAll('input[name="rdxTC"]:checked')].map((c) => c.value);
-      td.dataset.pendT = tt ? tt.value : '0';
-      td.dataset.pendC = tids.join(',');
       const tName = (() => {
         if (!tt || tt.value === '0') { return '无'; }
         const f = tagsType.find((t) => String(t.id) === tt.value);
@@ -204,7 +211,9 @@
         const f = tagsCol.find((t) => String(t.id) === id);
         return f ? f.name : ('#' + id);
       });
-      td.querySelector('.rdx-tagbtn').textContent = '类型：' + tName + (cNames.length ? '；专栏：' + cNames.join('、') : '；专栏：无') + '（点击调整）';
+      td.dataset.pendT = tt ? tt.value : '0';
+      td.dataset.pendC = tids.join(',');
+      setPendBtn(td, '类型：' + tName + (cNames.length ? '；专栏：' + cNames.join('、') : '；专栏：无'));
       dirty = true;
       closeTmodal();
     });
@@ -409,6 +418,7 @@
     + '.rdx-cands{display:flex;flex-wrap:wrap;gap:.35rem;max-height:10rem;overflow:auto;}'
     + '.rdx-cand{border:1px solid #d6d6d6;background:#fff;border-radius:4px;padding:.25rem .55rem;font:inherit;font-size:.8125rem;cursor:pointer;color:#333;font-family:inherit;}'
     + '.rdx-cand:hover{border-color:#1d5caf;color:#1d5caf;}'
-    + '.rdx-tagbtn{border:1px dashed rgba(29,92,175,.5);background:rgba(29,92,175,.05);color:inherit;font:inherit;padding:2px 6px;border-radius:3px;cursor:pointer;max-width:100%;text-align:left;}';
+    + '.rdx-tagbtn{border:1px dashed rgba(29,92,175,.5);background:rgba(29,92,175,.05);color:inherit;font:inherit;padding:2px 6px;border-radius:3px;cursor:pointer;max-width:100%;text-align:left;}'
+    + '.rdx-nopill{display:inline-block;border:1px solid rgba(29,92,175,.45);background:#e8eff9;color:#1d5caf;font-size:.6875rem;font-weight:600;border-radius:8px;padding:0 .4rem;margin-right:.35rem;vertical-align:1px;line-height:1.3;}';
   document.head.appendChild(st);
 })();
