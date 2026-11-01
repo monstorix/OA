@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}登录 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="columns is-centered">
+  <div class="column is-4-desktop is-6-tablet">
+    <div class="box">
+      <h1 class="title is-5 mb-4">登录</h1>
+      {% if error %}
+        <div class="notification is-danger is-light py-2">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="field">
+          <label class="label is-small mb-1" for="username">用户名</label>
+          <div class="control">
+            <input class="input" type="text" id="username" name="username"
+                   maxlength="20" value="{{ username }}" autocomplete="username" required autofocus>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label is-small mb-1" for="password">密码</label>
+          <div class="control">
+            <input class="input" type="password" id="password" name="password"
+                   maxlength="32" autocomplete="current-password" required>
+          </div>
+        </div>
+        <div class="field mt-4">
+          <div class="control">
+            <button class="button is-link is-fullwidth" type="submit">登录</button>
+          </div>
+        </div>
+      </form>
+      <p class="help mt-3 mb-0">沿用原系统账号，无需重新注册。</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

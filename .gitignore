@@ -9,3 +9,11 @@ templates/rundown.xlsx
 templates/up_tmp/
 templates/out/
 templates/wrk/
+
+# Django 新栈运行时文件
+v2/.secret_key
+v2/.env
+v2/staticfiles/
+v2/media/
+__pycache__/
+*.pyc
