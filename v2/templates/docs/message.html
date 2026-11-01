@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}操作未完成 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="container is-max-desktop">
+  <div class="message {% if danger %}is-danger{% else %}is-warning{% endif %}">
+    <div class="message-header">操作未完成</div>
+    <div class="message-body">{{ message }}</div>
+  </div>
+  <div class="buttons">
+    {% if doc_id %}
+      <a class="button" href="{% url 'docs_edit' doc_id %}">返回编辑（保留已填内容）</a>
+    {% endif %}
+    <a class="button is-light" href="{% url 'docs_list' %}">返回稿件库</a>
+  </div>
+</div>
+{% endblock %}

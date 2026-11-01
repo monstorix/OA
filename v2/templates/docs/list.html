@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}稿件库 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">稿件库</h1>
+  <div class="page-head-actions">
+    <a class="button is-link" href="{% url 'docs_new' %}">
+      <span class="icon is-small"><i data-lucide="upload"></i></span>
+      <span>上传稿件</span>
+    </a>
+  </div>
+</div>
+
+{% if denied_msg %}
+  <div id="deniedToast" class="notification is-warning denied-toast" role="alert">
+    <span class="icon is-medium mr-2" style="flex:none;"><i data-lucide="shield-alert"></i></span>
+    <span>{{ denied_msg }}</span>
+  </div>
+{% endif %}
+
+{% if total %}
+  <div id="srResult">
+    <div class="level is-mobile mb-3">
+      <div class="level-left">
+        <div class="level-item"><span class="is-size-7 has-text-grey mr-1">排序</span></div>
+        <div class="level-item">
+          <div class="buttons are-small">
+            <a class="button is-small{% if current_sort == 'id' %} is-link{% endif %}"
+               href="{% url 'docs_list' %}?sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
+              记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+            </a>
+            <a class="button is-small{% if current_sort == 'play' %} is-link{% endif %}"
+               href="{% url 'docs_list' %}?sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
+              播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+            </a>
+            <a class="button is-small{% if current_sort == 'submit' %} is-link{% endif %}"
+               href="{% url 'docs_list' %}?sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
+              提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+            </a>
+            <a class="button is-small{% if current_sort == 'reporter' %} is-link{% endif %}"
+               href="{% url 'docs_list' %}?sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
+              记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
+        <thead>
+          <tr>
+            <th>记录号</th>
+            <th>稿件标题</th>
+            <th>平台</th>
+            <th>标签</th>
+            <th>记者</th>
+            <th>播出时间</th>
+            <th>提交时间</th>
+            <th>审稿状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td class="td-nowrap" data-label="记录号">{{ row.id }}</td>
+            <td class="td-title" data-label="稿件标题" title="{{ row.title }}">{{ row.title|truncatechars:22 }}</td>
+            <td class="td-tags" data-label="平台">
+              <span class="tag has-icon tag-badge tag-pf" style="background:{{ row.platform_color }};" title="平台标签">
+                <i data-lucide="{% if row.type == 1 %}smartphone{% else %}tv{% endif %}"></i>{{ row.platform_name }}
+              </span>
+            </td>
+            <td class="td-tags" data-label="标签">
+              {% for tag in row.tags %}
+                {% if tag.kind == 2 %}
+                  <span class="tag has-icon tag-badge tag-type" style="background:{{ tag.color }};" title="类型标签">
+                    <i data-lucide="tag"></i>{{ tag.name }}
+                  </span>
+                {% else %}
+                  <span class="tag has-icon tag-badge tag-col" style="background:{{ tag.color }};" title="专栏标签">
+                    <i data-lucide="hash"></i>{{ tag.name }}
+                  </span>
+                {% endif %}
+              {% endfor %}
+            </td>
+            <td data-label="记者">
+              {{ row.reporter|truncatechars:20 }}
+              {% if row.extra_count %}
+                <span class="tag has-icon is-link is-light" title="合作记者：{{ row.extra_names }}">
+                  <i data-lucide="users"></i>+{{ row.extra_count }}
+                </span>
+              {% endif %}
+            </td>
+            <td class="td-nowrap" data-label="播出时间">{{ row.play }}</td>
+            <td class="td-nowrap" data-label="提交时间">{{ row.submit }}</td>
+            <td data-label="审稿状态">
+              {% if row.status == 1 %}
+                <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span>
+              {% elif row.status == 2 %}
+                <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span>
+              {% elif is_editor %}
+                <form method="post" action="{% url 'docs_review' row.id 1 %}" class="review-actions">
+                  {% csrf_token %}
+                  <button class="button is-small is-success" type="submit" formaction="{% url 'docs_review' row.id 1 %}">
+                    <span class="icon is-small"><i data-lucide="check"></i></span><span>通过</span>
+                  </button>
+                  <button class="button is-small is-danger" type="submit" formaction="{% url 'docs_review' row.id 2 %}">
+                    <span class="icon is-small"><i data-lucide="x"></i></span><span>不通过</span>
+                  </button>
+                </form>
+              {% else %}
+                <span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span>
+              {% endif %}
+            </td>
+            <td class="td-actions">
+              <a class="button is-small is-link is-light" href="{% url 'docs_edit' row.id %}" target="_blank">
+                <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
+              </a>
+              {% if is_editor %}
+                <form method="post" action="{% url 'docs_delete' row.id %}" class="is-inline-block"
+                      data-confirm="确定删除该稿件吗？" data-danger>
+                  {% csrf_token %}
+                  <button class="button is-small is-danger is-light" type="submit">
+                    <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
+                  </button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <nav class="level">
+      <div class="level-left">
+        <div class="level-item"><span class="has-text-grey">合计 {{ total }} 条</span></div>
+      </div>
+      <div class="level-right">
+        <div class="buttons">
+          {% if page > 1 %}
+            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}1">首页</a>
+            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
+          {% else %}
+            <button type="button" class="button is-small" disabled>首页</button>
+            <button type="button" class="button is-small" disabled>上一页</button>
+          {% endif %}
+          <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
+                 value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'docs_list' %}{{ page_base }}');}">
+          <span class="button is-static is-small">/ {{ total_pages }} 页</span>
+          {% if page < total_pages %}
+            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
+            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}{{ total_pages }}">末页</a>
+          {% else %}
+            <button type="button" class="button is-small" disabled>下一页</button>
+            <button type="button" class="button is-small" disabled>末页</button>
+          {% endif %}
+          <button type="button" class="button is-small is-link" onclick="goPage('{% url 'docs_list' %}{{ page_base }}')">跳转</button>
+        </div>
+      </div>
+    </nav>
+  </div>
+{% else %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="inbox"></i></span>
+    <h2 class="title is-5 mt-3 mb-1">
+      {% if current_user.role == 'jz' %}还没有属于您的稿件{% else %}稿件库还没有稿件{% endif %}
+    </h2>
+    <p class="help mb-0">点击下方按钮创建第一篇稿件。</p>
+    <div class="buttons is-centered mt-4 mb-1">
+      <a class="button is-link" href="{% url 'docs_new' %}">
+        <span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span>
+      </a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+<script>
+  (function () {
+    var t = document.getElementById('deniedToast');
+    if (!t) { return; }
+    setTimeout(function () {
+      t.classList.add('denied-toast-out');
+      setTimeout(function () { t.remove(); }, 500);
+    }, 3500);
+  })();
+</script>
+{% endblock %}

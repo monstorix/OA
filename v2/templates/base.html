@@ -9,7 +9,7 @@
   <script defer src="{% static 'lucide/lucide.min.js' %}"></script>
   {% block head %}{% endblock %}
 </head>
-<body class="has-navbar-fixed-top">
+<body class="has-navbar-fixed-top"{% block body_attrs %}{% endblock %}>
   <nav class="navbar is-fixed-top is-light" role="navigation" aria-label="主导航">
     <div class="container is-fluid">
       <div class="navbar-brand">
@@ -17,6 +17,11 @@
         <span class="tag is-light is-small mt-3 ml-2">新栈 v2 · 建设中</span>
       </div>
       <div class="navbar-menu is-active">
+        <div class="navbar-start">
+          {% if current_user.is_authenticated %}
+            <a class="navbar-item is-size-7" href="{% url 'docs_list' %}">稿件库</a>
+          {% endif %}
+        </div>
         <div class="navbar-end">
           {% if current_user.is_authenticated %}
             <span class="navbar-item is-size-7 has-text-grey">
