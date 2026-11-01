@@ -191,6 +191,74 @@ If act = "colDel" Then
     Response.End
 End If
 
+' —— XLSX 导出模板上传（multipart POST）：串联单 XLSX 模板导出用 ——
+' 落盘 templates/up_tmp → G3ZIP 验证为有效工作簿（必含 xl/workbook.xml）→ 就位 templates/rundown.xlsx
+If act = "xlsxup" And UCase(Request.ServerVariables("REQUEST_METHOD") & "") = "POST" Then
+    Dim fsoX, upX, savedN, upTmpL, oi1, tmpName, tmpRel, okZip, zX, zl, zi1
+    Set fsoX = Server.CreateObject("G3FILES")
+    If Not fsoX.Exists("templates/up_tmp") Then fsoX.Mkdir "templates/up_tmp"
+    upTmpL = fsoX.List("templates/up_tmp")
+    If IsArray(upTmpL) Then
+        For oi1 = 0 To UBound(upTmpL)
+            fsoX.Delete "templates/up_tmp/" & upTmpL(oi1)
+        Next
+    End If
+    savedN = -1
+    Err.Clear
+    On Error Resume Next
+    Set upX = Server.CreateObject("Persits.Upload")
+    If Err.Number = 0 Then
+        upX.AllowExtensions "xlsx"
+        upX.SetUseAllowedOnly True
+        upX.SetMaxSize 8388608
+        savedN = upX.Save("templates/up_tmp")
+    End If
+    If Err.Number <> 0 Then savedN = -1
+    On Error GoTo 0
+    tmpName = ""
+    If savedN = 1 Then
+        upTmpL = fsoX.List("templates/up_tmp")
+        If IsArray(upTmpL) Then
+            If UBound(upTmpL) >= 0 Then tmpName = upTmpL(0) & ""
+        End If
+    End If
+    tmpRel = "templates/up_tmp/" & tmpName
+    okZip = False
+    If tmpName <> "" Then
+        Set zX = Server.CreateObject("G3ZIP")
+        If zX.Open(tmpRel) Then
+            zl = zX.List()
+            For zi1 = 0 To UBound(zl)
+                If zl(zi1) = "xl/workbook.xml" Then okZip = True
+            Next
+            zX.Close
+        End If
+        Set zX = Nothing
+    End If
+    If Not okZip Then
+        If tmpName <> "" Then fsoX.Delete tmpRel
+        RnRelease
+        Response.Redirect "rundown_tpl.asp?msg=xlsxup_bad"
+        Response.End
+    End If
+    If fsoX.Exists("templates/rundown.xlsx") Then fsoX.Delete "templates/rundown.xlsx"
+    fsoX.Copy tmpRel, "templates/rundown.xlsx"
+    fsoX.Delete tmpRel
+    RnRelease
+    Response.Redirect "rundown_tpl.asp?msg=xlsxup_ok"
+    Response.End
+End If
+' —— XLSX 导出模板删除（GET 链接）——
+If act = "xlsxdel" Then
+    Dim fsoX2
+    Set fsoX2 = Server.CreateObject("G3FILES")
+    fsoX2.Delete "templates/rundown.xlsx"
+    Set fsoX2 = Nothing
+    RnRelease
+    Response.Redirect "rundown_tpl.asp?msg=xlsxdel"
+    Response.End
+End If
+
 ' —— 模板列表 ——
 Dim lIds(), lNames(), lScopes(), lColsL(), lHeads(), lSigns(), lRems(), lStyles(), lPapers(), lDefs(), lPfxs(), lHps(), lTxtHeads(), lTxtItems(), lCnt
 lCnt = 0
@@ -279,6 +347,14 @@ Loop
 rsL.Close
 Set rsL = Nothing
 
+' —— XLSX 导出模板就绪状态（打印页「下载 → XLSX 模板」入口依赖此文件）——
+Dim fsoX3, xlsxReady, xlsxSize
+Set fsoX3 = Server.CreateObject("G3FILES")
+xlsxReady = fsoX3.Exists("templates/rundown.xlsx")
+xlsxSize = 0
+If xlsxReady Then xlsxSize = fsoX3.Size("templates/rundown.xlsx")
+Set fsoX3 = Nothing
+
 RnRelease
 %>
 <!DOCTYPE html>
@@ -321,6 +397,14 @@ RnRelease
     <div class="notification is-danger is-light py-2">审播单模板的名称与行定义均为必填。</div>
 <%ElseIf msg = "fdeleted" Then%>
     <div class="notification is-info is-light py-2">审播单模板已删除（生成时将回退到其余模板）。</div>
+<%ElseIf msg = "xlsxup_ok" Then%>
+    <div class="notification is-success is-light py-2">XLSX 导出模板已更新，打印页「下载 → XLSX 模板」即刻生效。</div>
+<%ElseIf msg = "xlsxup_bad" Then%>
+    <div class="notification is-danger is-light py-2">上传的文件不是有效的 .xlsx 工作簿，请检查后重试（.xls 请先另存为 .xlsx）。</div>
+<%ElseIf msg = "xlsxup_fail" Then%>
+    <div class="notification is-danger is-light py-2">上传失败，请重试（仅支持 .xlsx，8MB 以内）。</div>
+<%ElseIf msg = "xlsxdel" Then%>
+    <div class="notification is-info is-light py-2">XLSX 导出模板已删除，打印页导出方式恢复为仅硬布局。</div>
 <%End If%>
 
     <% ' 模板列表：编辑/新建走弹窗（data-* 预填，js/rundown_tpl.js）。
@@ -475,6 +559,32 @@ Next
 %>
             </div>
           </div>
+<%End If%>
+        </div>
+        <% ' XLSX 导出模板（串联单）：用户自排空表 + 令牌 → 原生 xlsx 逐格填充下载 %>
+        <div class="box">
+          <h2 class="title is-6 mb-2">XLSX 导出模板（串联单）</h2>
+          <p class="help mt-0 mb-2">上传自行排版的 .xlsx 空表作为串联单导出模板：打印页「下载」选「XLSX 模板」即按此表逐格填充生成。仅支持 .xlsx（8MB 内），.xls 请先另存为 .xlsx。</p>
+<%If xlsxReady Then%>
+          <p class="is-size-7 mb-2"><span class="tag is-success is-light mb-0">已就绪</span>　<code>templates/rundown.xlsx</code>（<%=xlsxSize%> 字节）　<a href="templates/rundown.xlsx" title="下载当前模板核对">下载当前模板</a></p>
+<%Else%>
+          <p class="is-size-7 mb-2"><span class="tag is-light mb-0">未上传</span>　打印页「下载」仅提供硬布局 doc。</p>
+<%End If%>
+          <p class="is-size-7 mb-1">占位令牌（写在单元格文本里，替换后不留痕）：</p>
+          <ul class="is-size-7 ml-4 mt-0 mb-2">
+            <li>表头/任意单元格：<code>{sitename}</code> 台名、<code>{date}</code> 播出日期、<code>{title}</code> 单据标题、<code>{col}</code> 整单栏目、<code>{totdur}</code> 总时长</li>
+            <li>条目块（含下列令牌的连续行，按条数自动克隆，样式/合并/行高原样保留）：<code>{i_seq}</code> 序号、<code>{i_colname}</code> 栏目、<code>{i_title}</code> 标题、<code>{i_reporter}</code> 记者、<code>{i_duration}</code> 时长、<code>{i_source}</code> 来源、<code>{i_remark}</code> 备注</li>
+          </ul>
+          <form method="post" action="rundown_tpl.asp?act=xlsxup" enctype="multipart/form-data" class="field has-addons mb-2">
+            <div class="control is-expanded">
+              <input class="input is-small" type="file" name="tplfile" accept=".xlsx" required>
+            </div>
+            <div class="control">
+              <button type="submit" class="button is-small is-link"><span class="icon is-small"><i data-lucide="upload"></i></span><span class="is-hidden-mobile">上传<%If xlsxReady Then%>替换<%End If%></span></button>
+            </div>
+          </form>
+<%If xlsxReady Then%>
+          <a class="button is-small is-danger is-light" href="rundown_tpl.asp?act=xlsxdel" data-confirm="确定删除 XLSX 导出模板吗？删除后打印页仅保留硬布局导出。" data-danger>删除模板</a>
 <%End If%>
         </div>
       </div>

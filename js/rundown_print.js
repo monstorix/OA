@@ -24,6 +24,14 @@
 
   if (docBtn && printArea) {
     docBtn.addEventListener('click', () => {
+      // 导出方式切换：XLSX 模板 → 服务端逐格填充下载（rundown_xlsx.asp）；硬布局 → 浏览器合成 doc
+      const expSel = document.getElementById('expFmt');
+      if (expSel && expSel.value === 'xlsx') {
+        const rdId = new URL(location.href).searchParams.get('id') || '0';
+        if (typeof uiToast === 'function') { uiToast('正在按 XLSX 模板生成，请在下载栏查看', 'is-success'); }
+        location.href = 'rundown_xlsx.asp?id=' + encodeURIComponent(rdId);
+        return;
+      }
       const title = document.title || '播出串联单';
       const bodyHtml = printArea.innerHTML;
       // 纸张方向随模板（#rdPrint data-paper：0 横向 / 1 纵向）

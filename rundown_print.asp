@@ -134,6 +134,11 @@ If blankRows > 20 Then blankRows = 20
 
 Dim siteName, paperV, paperWord
 siteName = SiteYamlValue("site.name", "融媒体稿件系统")
+' XLSX 导出模板就绪状态（「下载 → XLSX 模板」入口；模板由模板与栏目管理页上传）
+Dim xlsxReady, fsoP
+Set fsoP = Server.CreateObject("G3FILES")
+xlsxReady = fsoP.Exists("templates/rundown.xlsx")
+Set fsoP = Nothing
 ' 纸张方向：tplArr(8) 0=横向 A4（默认）/ 1=纵向 A4
 paperV = RnValLng(tplArr(8))
 If paperV <> 1 Then paperV = 0
@@ -246,7 +251,14 @@ End If
             <button type="button" class="button is-small<%If itCnt > 0 Then%> is-light<%Else%> is-static<%End If%>" id="rdEditBtn"<%If itCnt = 0 Then%> disabled title="本单暂无条目"<%End If%>><span class="icon is-small"><i data-lucide="pen-line"></i></span><span>编辑</span></button>
             <button type="button" class="button is-small is-success is-hidden" id="rdSaveBtn"><span class="icon is-small"><i data-lucide="save"></i></span><span>保存修改</span></button>
             <button type="button" class="button is-small" id="rdTxtBtn" title="复制/下载本单的纯文本版（格式由模板「纯文本导出」定义）"><span class="icon is-small"><i data-lucide="file-text"></i></span><span>纯文本</span></button>
-            <button type="button" class="button is-small" id="rdDocBtn"><span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 doc</span></button>
+            <% ' 导出方式：硬布局 doc（浏览器合成，原有） / XLSX 模板（管理页上传的空表逐格填充） %>
+            <span class="select is-small mb-0" title="「下载」的生成方式">
+              <select id="expFmt">
+                <option value="doc" selected>硬布局 doc</option>
+                <option value="xlsx"<%If Not xlsxReady Then%> disabled<%End If%>><%If xlsxReady Then%>XLSX 模板<%Else%>XLSX 模板（未上传）<%End If%></option>
+              </select>
+            </span>
+            <button type="button" class="button is-small" id="rdDocBtn"><span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载</span></button>
             <button type="button" class="button is-small is-link" id="rdPrintBtn"><span class="icon is-small"><i data-lucide="printer"></i></span><span>打印</span></button>
           </div>
         </div>
@@ -282,6 +294,6 @@ End If
 </div>
 <% ' 快速编辑数据岛：ids 与条目行序一一对应，cols 为模板有效列键顺序（JS 按列序对位） %>
 <script type="application/json" id="rdEdData">{"rd":<%=CLng(id)%>,"cols":[<%=edCols%>],"ids":[<%=edIdsJson%>]}</script>
-<script src="js/rundown_print.js?v=20261020"></script>
+<script src="js/rundown_print.js?v=20261102"></script>
 </body>
 </html>
