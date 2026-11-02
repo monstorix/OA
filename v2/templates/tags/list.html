@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}标签管理 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">标签管理</h1>
+</div>
+
+<form class="box" method="get" action="{% url 'tags_list' %}">
+  <div class="field is-grouped">
+    <div class="control">
+      <input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询" style="width:11rem;">
+    </div>
+    <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
+    {% if kw %}
+      <div class="control"><a class="button is-small is-light" href="{% url 'tags_list' %}">清除条件</a></div>
+    {% endif %}
+  </div>
+</form>
+
+{% if msg %}
+  <div class="notification is-danger is-light py-2">{{ msg }}</div>
+{% endif %}
+{% if ok_msg %}
+  <div class="notification is-success is-light py-2">{{ ok_msg }}</div>
+{% endif %}
+
+<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-1">
+  <span class="is-size-7 has-text-grey">
+    无效分类 <strong{% if bad_kind %} class="has-text-danger"{% endif %}>{{ bad_kind }}</strong>
+    　一稿多类型 <strong{% if multi_type %} class="has-text-danger"{% endif %}>{{ multi_type }}</strong>
+  </span>
+  <div class="buttons mb-0 ml-auto">
+    <form method="post" action="{% url 'tag_kindfix' %}">
+      {% csrf_token %}
+      <button class="button is-small is-light" type="submit"{% if not bad_kind %} disabled{% endif %}
+              data-confirm="将无效分类的标签统一归为「专栏」？">
+        <span class="icon is-small"><i data-lucide="wrench"></i></span><span>归一无效分类</span>
+      </button>
+    </form>
+    <form method="post" action="{% url 'tag_typefix' %}">
+      {% csrf_token %}
+      <button class="button is-small is-light" type="submit"{% if not multi_type %} disabled{% endif %}
+              data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
+        <span class="icon is-small"><i data-lucide="eraser"></i></span><span>清理重复类型标签</span>
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="buttons mb-2">
+  <a class="button is-small{% if kd == 0 %} is-link{% endif %}" href="{% url 'tags_list' %}?kw={{ kw|urlencode }}">全部</a>
+  <a class="button is-small{% if kd == 2 %} is-link{% endif %}" href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=2">类型标签</a>
+  <a class="button is-small{% if kd == 3 %} is-link{% endif %}" href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=3">专栏标签</a>
+</div>
+
+{% if rows %}
+  {% for row in rows %}
+    <form id="fsave{{ row.id }}" method="post" action="{% url 'tag_save' row.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="kw" value="{{ kw }}">
+    </form>
+  {% endfor %}
+  <div class="table-container">
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>预览</th>
+          <th>标签名称</th>
+          <th>分类</th>
+          <th>背景色</th>
+          <th class="td-nowrap" title="该标签已挂接的稿件数">使用数</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.id }}</td>
+          <td>
+            <span id="prev{{ row.id }}"
+                  class="tag has-icon tag-badge {% if row.kind == 2 %}tag-type{% else %}tag-col{% endif %}"
+                  style="background:{{ row.color }};">
+              <i data-lucide="{% if row.kind == 2 %}tag{% else %}hash{% endif %}"></i>{{ row.name }}
+            </span>
+          </td>
+          <td>
+            <input form="fsave{{ row.id }}" class="input is-small" type="text" name="name"
+                   maxlength="50" value="{{ row.name }}" style="width:100%;min-width:7rem;">
+          </td>
+          <td>
+            <div class="select is-small">
+              <select form="fsave{{ row.id }}" name="kind" title="类型：每稿 1 个；专栏：可多值">
+                <option value="2"{% if row.kind == 2 %} selected{% endif %}>类型</option>
+                <option value="3"{% if row.kind == 3 %} selected{% endif %}>专栏</option>
+              </select>
+            </div>
+          </td>
+          <td>
+            <div class="select is-small">
+              <select form="fsave{{ row.id }}" name="color"
+                      onchange="document.getElementById('prev{{ row.id }}').style.background=this.value;">
+                {% for p in palette %}
+                  <option value="{{ p.value }}" style="background:{{ p.value }};"{% if row.color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </td>
+          <td>
+            {% if row.usage %}{{ row.usage }} 篇{% else %}<span class="has-text-grey">未使用</span>{% endif %}
+          </td>
+          <td>
+            <button form="fsave{{ row.id }}" class="button is-small is-link is-light" type="submit">
+              <span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span>
+            </button>
+            <button form="fsave{{ row.id }}" class="button is-small is-danger is-light" type="submit"
+                    formaction="{% url 'tag_delete' row.id %}"
+                    data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger>
+              <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
+            </button>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="level">
+    <div class="level-left">
+      <div class="level-item"><span class="has-text-grey">合计 {{ total }} 个标签</span></div>
+    </div>
+    <div class="level-right">
+      <div class="buttons">
+        {% if page > 1 %}
+          <a class="button is-small" href="{% url 'tags_list' %}{{ page_base }}1">首页</a>
+          <a class="button is-small" href="{% url 'tags_list' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
+        {% else %}
+          <button type="button" class="button is-small" disabled>首页</button>
+          <button type="button" class="button is-small" disabled>上一页</button>
+        {% endif %}
+        <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
+               value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'tags_list' %}{{ page_base }}');}">
+        <span class="button is-static is-small">/ {{ total_pages }} 页</span>
+        {% if page < total_pages %}
+          <a class="button is-small" href="{% url 'tags_list' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
+          <a class="button is-small" href="{% url 'tags_list' %}{{ page_base }}{{ total_pages }}">末页</a>
+        {% else %}
+          <button type="button" class="button is-small" disabled>下一页</button>
+          <button type="button" class="button is-small" disabled>末页</button>
+        {% endif %}
+        <button type="button" class="button is-small is-link" onclick="goPage('{% url 'tags_list' %}{{ page_base }}')">跳转</button>
+      </div>
+    </div>
+  </nav>
+{% else %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="tags"></i></span>
+    {% if kw %}
+      <h2 class="title is-5 mt-3 mb-1">没有符合条件的标签</h2>
+      <p class="help mb-0">未找到名称含「{{ kw }}」的标签，可更换关键字或清除条件后重试。</p>
+      <div class="buttons is-centered mt-4 mb-1">
+        <a class="button is-small is-link" href="{% url 'tags_list' %}">清除条件</a>
+      </div>
+    {% else %}
+      <h2 class="title is-5 mt-3 mb-1">还没有任何标签</h2>
+      <p class="help mb-0">使用下方「新增标签」创建第一个类型或专栏标签。</p>
+    {% endif %}
+  </div>
+{% endif %}
+
+<div class="box">
+  <h2 class="title is-6 mb-2">新增标签</h2>
+  <form method="post" action="{% url 'tag_add' %}">
+    {% csrf_token %}
+    <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
+      <div class="control">
+        <input class="input is-small" type="text" id="name" name="name" maxlength="50"
+               placeholder="标签名称" style="width:11rem;" required>
+      </div>
+      <div class="control">
+        <div class="select is-small">
+          <select name="kind" aria-label="标签分类">
+            <option value="3" selected>专栏（可多值）</option>
+            <option value="2">类型（稿件类目，单值）</option>
+          </select>
+        </div>
+      </div>
+      <div class="control">
+        <div class="select is-small">
+          <select name="color" aria-label="背景色">
+            {% for p in palette %}
+              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if forloop.first %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="control">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span>
+        </button>
+      </div>
+    </div>
+    <p class="help mb-0 mt-2">类型标签每篇稿件仅 1 个；专栏标签可多值；平台标签由稿件类型决定，不在此创建。</p>
+  </form>
+</div>
+
+<div class="box">
+  <h2 class="title is-6 mb-2">平台标签</h2>
+  <p class="help mb-2">平台标签派生自稿件类型，不是标签表里的行；此处只调整全站显示名与底色。</p>
+  <form method="post" action="{% url 'tag_platform_save' %}">
+    {% csrf_token %}
+    <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
+      <div class="control">
+        <span class="tag has-icon tag-badge tag-pf" style="background:{{ platform0_color }};">
+          <i data-lucide="tv"></i>{{ platform0_name }}
+        </span>
+      </div>
+      <div class="control">
+        <input class="input is-small" type="text" name="pname0" maxlength="20" value="{{ platform0_name }}"
+               style="width:7rem;" aria-label="标准平台显示名">
+      </div>
+      <div class="control">
+        <div class="select is-small">
+          <select name="pcolor0" aria-label="标准平台配色">
+            {% for p in palette %}
+              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if platform0_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="control"><span class="is-size-7 has-text-grey">{{ platform0_count }} 篇</span></div>
+
+      <div class="control" style="margin-left:1rem;">
+        <span class="tag has-icon tag-badge tag-pf" style="background:{{ platform1_color }};">
+          <i data-lucide="smartphone"></i>{{ platform1_name }}
+        </span>
+      </div>
+      <div class="control">
+        <input class="input is-small" type="text" name="pname1" maxlength="20" value="{{ platform1_name }}"
+               style="width:7rem;" aria-label="新媒平台显示名">
+      </div>
+      <div class="control">
+        <div class="select is-small">
+          <select name="pcolor1" aria-label="新媒平台配色">
+            {% for p in palette %}
+              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if platform1_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="control"><span class="is-size-7 has-text-grey">{{ platform1_count }} 篇</span></div>
+
+      <div class="control">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存平台设置</span>
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+{% endblock %}
