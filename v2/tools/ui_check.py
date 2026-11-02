@@ -267,12 +267,16 @@ def check_pages_no_js_error(page, doc_id: int, rundown_id: int) -> None:
         collected.setdefault(current["path"], []).append(str(exc))
 
     page.on("pageerror", on_error)
+    bad = []
     for path in paths:
         current["path"] = path
-        page.goto(BASE + path, wait_until="load")
+        # 模板语法错误会渲染成 500，且往往不产生 JS 异常——必须断言状态码
+        resp = page.goto(BASE + path, wait_until="load")
         page.wait_for_timeout(400)
-    bad = ["%s → %s" % (p, errs[0][:60]) for p, errs in collected.items()]
-    check("主要页面无未捕获 JS 异常", not bad, "%d 个页面异常" % len(bad) if bad else "%d 页" % len(paths))
+        if resp is not None and resp.status >= 400:
+            bad.append("%s → HTTP %d" % (path, resp.status))
+    bad += ["%s → %s" % (p, errs[0][:60]) for p, errs in collected.items()]
+    check("主要页面无 4xx/5xx 与 JS 异常", not bad, "%d 个页面异常" % len(bad) if bad else "%d 页" % len(paths))
     for item in bad:
         print("      · %s" % item)
 

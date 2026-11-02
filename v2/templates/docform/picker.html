@@ -149,7 +149,7 @@
     var boxes = Array.prototype.slice.call(document.querySelectorAll('.df-cb'));
     var count = document.getElementById('dfCount');
     function refresh() {
-      // 结果为空时 #dfCount 不存在（{% if rows %} 内），直接返回，避免空结果页抛错
+      // 结果为空时该行不渲染，#dfCount 不存在，直接返回避免空结果页抛错
       if (!count) { return; }
       var n = boxes.filter(function (cb) { return cb.checked; }).length;
       count.textContent = '已选 ' + n + ' 篇';
