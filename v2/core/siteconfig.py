@@ -6,6 +6,11 @@
 
 from __future__ import annotations
 
+import os
+import re
+import tempfile
+from pathlib import Path
+
 from django.conf import settings
 
 _CACHE: dict = {}
@@ -63,3 +68,70 @@ def score_total() -> int:
         return int(_sections().get("site", {}).get("score_total") or 8)
     except ValueError:
         return 8
+
+
+def update_site_values(name: str, score: int) -> None:
+    """行级更新 config/site.yaml.asp 的 site.name / site.score_total，保留其余内容。"""
+    path = settings.REPO_DIR / "config" / "site.yaml.asp"
+    raw = path.read_text(encoding="utf-8")
+    lines = raw.splitlines()
+    out: list[str] = []
+    section = ""
+    site_header = -1
+    last_site_key = -1
+    seen_name = False
+    seen_score = False
+    for line in lines:
+        match = re.match(r"^(' ?)(.*)$", line)
+        if match is None:
+            out.append(line)
+            continue
+        quote_prefix, body = match.groups()
+        stripped = body.strip()
+        if not stripped or stripped.startswith("#"):
+            out.append(line)
+            continue
+        indent = len(body) - len(body.lstrip(" "))
+        if indent == 0 and stripped.endswith(":"):
+            section = stripped[:-1].strip()
+            if section == "site":
+                site_header = len(out)
+            out.append(line)
+            continue
+        if section == "site" and ":" in stripped:
+            key = stripped.split(":", 1)[0].strip()
+            if key == "name":
+                out.append(quote_prefix + body[:indent] + "name: " + name)
+                seen_name = True
+                last_site_key = len(out) - 1
+                continue
+            if key == "score_total":
+                out.append(quote_prefix + body[:indent] + "score_total: " + str(score))
+                seen_score = True
+                last_site_key = len(out) - 1
+                continue
+            last_site_key = len(out)
+        out.append(line)
+
+    inserts = []
+    if not seen_name:
+        inserts.append(("  name: ", name))
+    if not seen_score:
+        inserts.append(("  score_total: ", str(score)))
+    if inserts:
+        position = last_site_key + 1 if last_site_key >= 0 else site_header + 1
+        for offset, (key_text, value) in enumerate(inserts):
+            out.insert(position + offset, "' " + key_text + value)
+
+    backup = path.with_suffix(".bak.asp")
+    backup.write_text(raw, encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix="site_yaml_", suffix=".asp", dir=str(path.parent))
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        tmp_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        os.replace(tmp_path, path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+    _CACHE.clear()

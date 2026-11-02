@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}用户管理 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">用户管理</h1>
+  <div class="page-head-actions">
+    <div class="buttons mb-0">
+      <a class="button is-small is-light" href="{% url 'site_settings' %}">
+        <span class="icon is-small"><i data-lucide="settings"></i></span><span>站点设置</span>
+      </a>
+      <a class="button is-small is-link" href="{% url 'user_new' %}">
+        <span class="icon is-small"><i data-lucide="user-plus"></i></span><span>新增用户</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if message %}
+  <div class="notification is-info is-light py-2">{{ message }}</div>
+{% endif %}
+
+<form class="box" method="get" action="{% url 'user_list' %}">
+  <div class="field is-grouped mb-0">
+    <div class="control"><input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="按用户名搜索" style="width:12rem;"></div>
+    <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
+    {% if kw %}<div class="control"><a class="button is-small is-light" href="{% url 'user_list' %}">清除条件</a></div>{% endif %}
+  </div>
+</form>
+
+{% if rows %}
+  <div class="table-container">
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+      <thead><tr><th>ID</th><th>用户名</th><th>身份</th><th>主记稿件</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.id }}</td>
+          <td>{{ row.username }}{% if row.is_self %} <span class="tag is-light is-small">当前账号</span>{% endif %}</td>
+          <td><span class="tag {{ row.role_class }}">{{ row.urole }}</span></td>
+          <td>{{ row.doc_count }} 篇</td>
+          <td class="td-actions">
+            <a class="button is-small is-link is-light" href="{% url 'user_edit' row.id %}">
+              <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
+            </a>
+            {% if not row.is_self %}
+              <form method="post" action="{% url 'user_delete' row.id %}" class="is-inline-block"
+                    data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
+                {% csrf_token %}
+                <button class="button is-small is-danger is-light" type="submit">
+                  <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
+                </button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="level">
+    <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 {{ total }} 名用户</span></div></div>
+    <div class="level-right">
+      <div class="buttons">
+        {% if page > 1 %}
+          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}1">首页</a>
+          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
+        {% else %}
+          <button class="button is-small" type="button" disabled>首页</button>
+          <button class="button is-small" type="button" disabled>上一页</button>
+        {% endif %}
+        <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
+               value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'user_list' %}{{ page_base }}');}">
+        <span class="button is-static is-small">/ {{ total_pages }} 页</span>
+        {% if page < total_pages %}
+          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
+          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}{{ total_pages }}">末页</a>
+        {% else %}
+          <button class="button is-small" type="button" disabled>下一页</button>
+          <button class="button is-small" type="button" disabled>末页</button>
+        {% endif %}
+        <button class="button is-small is-link" type="button" onclick="goPage('{% url 'user_list' %}{{ page_base }}')">跳转</button>
+      </div>
+    </div>
+  </nav>
+{% else %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="users"></i></span>
+    <h2 class="title is-5 mt-3 mb-1">没有匹配的用户</h2>
+    <p class="help mb-0">可调整搜索条件，或新增用户。</p>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+{% endblock %}

@@ -27,6 +27,8 @@
               <a class="navbar-item is-size-7" href="{% url 'docform_picker' %}">审播单</a>
               {% if current_user.role == 'admin' %}
                 <a class="navbar-item is-size-7" href="{% url 'migrate' %}">迁移体检</a>
+                <a class="navbar-item is-size-7" href="{% url 'user_list' %}">用户管理</a>
+                <a class="navbar-item is-size-7" href="{% url 'site_settings' %}">站点设置</a>
               {% endif %}
             {% endif %}
           {% endif %}
