@@ -1,0 +1,106 @@
+{% load static %}<!doctype html>
+<html lang="zh-CN" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <script defer src="{% static 'lucide/lucide.min.js' %}"></script>
+  <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <nav class="navbar sm:navbar-expand bg-1 fg-2 sticky-top">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="{% url 'home' %}">{{ site_name }}</a>
+      <span class="navbar-text fg-3 small">v2 · Bootstrap 6</span>
+      <button class="btn-icon navbar-toggler ms-auto" type="button"
+              data-bs-toggle="drawer" data-bs-target="#appNav"
+              aria-controls="appNav" aria-expanded="false" aria-label="打开导航">
+        <span class="navbar-toggler-icon" aria-hidden="true"></span>
+      </button>
+      <dialog class="drawer drawer-end" id="appNav" tabindex="-1" aria-labelledby="appNavLabel">
+        <div class="drawer-header">
+          <h2 class="drawer-title h5" id="appNavLabel">导航</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
+        </div>
+        <div class="drawer-body">
+          <div class="sm:d-flex sm:align-items-center w-100">
+            <ul class="navbar-nav">
+              {% if current_user.is_authenticated %}
+                {% with view=request.resolver_match.url_name %}
+                  <li class="nav-item">
+                    <button class="nav-link{% if active_nav == 'content' %} active{% endif %}" type="button"
+                            data-bs-toggle="menu" aria-expanded="false">内容生产</button>
+                    <div class="menu">
+                      <a class="menu-item{% if view == 'docs_list' or view == 'docs_new' or view == 'docs_edit' %} active{% endif %}"
+                         href="{% url 'docs_list' %}">稿件库</a>
+                      <a class="menu-item{% if view == 'doc_search' %} active{% endif %}" href="{% url 'doc_search' %}">稿件检索</a>
+                      <a class="menu-item{% if view == 'scores' or view == 'score_report' %} active{% endif %}" href="{% url 'scores' %}">稿件计分</a>
+                      {% if current_user.role == 'bj' or current_user.role == 'admin' %}
+                        <a class="menu-item{% if view == 'docform_picker' or view == 'docform_print' %} active{% endif %}"
+                           href="{% url 'docform_picker' %}">审播单</a>
+                        <a class="menu-item{% if view == 'rd_list' or view == 'rd_edit' or view == 'rd_print' %} active{% endif %}"
+                           href="{% url 'rd_list' %}">播出串联单</a>
+                      {% endif %}
+                    </div>
+                  </li>
+                  {% if current_user.role == 'bj' or current_user.role == 'admin' %}
+                    <li class="nav-item">
+                      <button class="nav-link{% if active_nav == 'resources' %} active{% endif %}" type="button"
+                              data-bs-toggle="menu" aria-expanded="false">内容资源</button>
+                      <div class="menu">
+                        <a class="menu-item{% if view == 'tags_list' or view == 'tag_attach' or view == 'tag_maint' %} active{% endif %}"
+                           href="{% url 'tags_list' %}">标签库</a>
+                        <a class="menu-item{% if view == 'templates' %} active{% endif %}" href="{% url 'templates' %}">模板与栏目</a>
+                      </div>
+                    </li>
+                  {% endif %}
+                  {% if current_user.role == 'admin' %}
+                    <li class="nav-item">
+                      <button class="nav-link{% if active_nav == 'system' %} active{% endif %}" type="button"
+                              data-bs-toggle="menu" aria-expanded="false">系统管理</button>
+                      <div class="menu">
+                        <a class="menu-item{% if view == 'manage_home' %} active{% endif %}" href="{% url 'manage_home' %}">管理概览</a>
+                        <a class="menu-item{% if view == 'user_list' or view == 'user_new' or view == 'user_edit' %} active{% endif %}"
+                           href="{% url 'user_list' %}">用户与权限</a>
+                        <a class="menu-item{% if view == 'site_settings' %} active{% endif %}" href="{% url 'site_settings' %}">站点设置</a>
+                        <a class="menu-item{% if view == 'migrate' %} active{% endif %}" href="{% url 'migrate' %}">数据迁移体检</a>
+                      </div>
+                    </li>
+                  {% endif %}
+                {% endwith %}
+              {% endif %}
+            </ul>
+
+            <ul class="navbar-nav sm:ms-auto">
+              {% if current_user.is_authenticated %}
+                <span class="navbar-text fg-3">{{ current_user.username }}（{{ current_user.role_label }}）</span>
+                <li class="nav-item"><a class="nav-link" href="{% url 'myinfo' %}">我的资料</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'logout' %}">退出</a></li>
+              {% else %}
+                <li class="nav-item"><a class="nav-link" href="{% url 'register' %}">记者注册</a></li>
+                <li class="nav-item"><a class="nav-link" href="{% url 'login' %}">登录</a></li>
+              {% endif %}
+            </ul>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  </nav>
+
+  <main class="container-fluid py-4 px-3 sm:px-4">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

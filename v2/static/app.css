@@ -2,6 +2,14 @@
    目标：模板不直接依赖框架修饰类；后续迁移 Bootstrap 6 时只替换这些组件的实现。
    命名统一使用 app-*，与旧站 css/site.css 的页面类保持隔离。 */
 
+:root {
+  --app-accent: #1d5caf;
+  --app-muted: hsl(0, 0%, 45%);
+  --app-border: hsl(0, 0%, 92%);
+  --app-surface: #fff;
+  --app-surface-muted: hsl(221, 14%, 96%);
+}
+
 /* ---------- 1. 顶部导航分组 ---------- */
 .app-nav-group {
   position: relative;
@@ -23,8 +31,8 @@
 .app-nav-toggle:hover,
 .app-nav-group.is-open > .app-nav-toggle,
 .app-nav-group.is-active > .app-nav-toggle {
-  background: var(--bulma-scheme-main, #fff);
-  color: var(--bulma-link, #1d5caf);
+  background: var(--app-surface);
+  color: var(--app-accent);
 }
 .app-nav-toggle .icon { transition: transform .15s ease; }
 .app-nav-group.is-open > .app-nav-toggle .icon { transform: rotate(180deg); }
@@ -56,9 +64,9 @@
 }
 .app-nav-menu a:hover { background: hsl(221, 14%, 96%); }
 .app-nav-menu a.is-active {
-  color: var(--bulma-link, #1d5caf);
+  color: var(--app-accent);
   font-weight: 600;
-  background: hsl(221, 14%, 96%);
+  background: var(--app-surface-muted);
 }
 
 @media screen and (max-width: 768px) {
@@ -207,7 +215,7 @@
 }
 .app-module-link:first-of-type { border-top: 0; }
 .app-module-link:hover { background: hsl(221, 14%, 97%); }
-.app-module-link .icon { margin-top: .15rem; color: var(--bulma-link, #1d5caf); }
+.app-module-link .icon { margin-top: .15rem; color: var(--app-accent); }
 .app-module-name { font-weight: 600; font-size: .9rem; }
 .app-module-desc { color: hsl(0, 0%, 45%); font-size: .75rem; margin-top: .1rem; }
 .app-module-meta { margin-left: auto; color: hsl(0, 0%, 50%); font-size: .75rem; white-space: nowrap; }

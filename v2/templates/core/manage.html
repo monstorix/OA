@@ -1,90 +1,120 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}管理概览 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">管理概览</h1>
   <span class="app-page-sub">内容资源与系统配置的分组入口</span>
   <div class="app-page-actions">
-    <a class="button is-small is-link" href="{% url 'user_new' %}">
-      <span class="icon is-small"><i data-lucide="user-plus"></i></span><span>新建用户</span>
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'user_new' %}">
+      <i data-lucide="user-plus" class="me-1"></i>新建用户
     </a>
   </div>
 </header>
 
-<div class="app-stat-grid">
-  <div class="app-stat">
-    <div class="app-stat-label">稿件总数</div>
-    <div class="app-stat-value">{{ doc_count }}</div>
+<div class="row g-3 mb-4">
+  <div class="col-12 sm:col-6 xl:col">
+    <div class="card card-body">
+      <div class="fg-3 small">稿件总数</div>
+      <div class="fs-3 fw-bold">{{ doc_count }}</div>
+    </div>
   </div>
-  <div class="app-stat">
-    <div class="app-stat-label">未审稿件</div>
-    <div class="app-stat-value">{{ pending_count }}</div>
+  <div class="col-12 sm:col-6 xl:col">
+    <div class="card card-body">
+      <div class="fg-3 small">未审稿件</div>
+      <div class="fs-3 fw-bold">{{ pending_count }}</div>
+    </div>
   </div>
-  <div class="app-stat">
-    <div class="app-stat-label">用户</div>
-    <div class="app-stat-value">{{ user_count }}</div>
+  <div class="col-12 sm:col-6 xl:col">
+    <div class="card card-body">
+      <div class="fg-3 small">用户</div>
+      <div class="fs-3 fw-bold">{{ user_count }}</div>
+    </div>
   </div>
-  <div class="app-stat">
-    <div class="app-stat-label">标签</div>
-    <div class="app-stat-value">{{ tag_count }}</div>
+  <div class="col-12 sm:col-6 xl:col">
+    <div class="card card-body">
+      <div class="fg-3 small">标签</div>
+      <div class="fs-3 fw-bold">{{ tag_count }}</div>
+    </div>
   </div>
-  <div class="app-stat">
-    <div class="app-stat-label">串联单</div>
-    <div class="app-stat-value">{{ rundown_count }}</div>
+  <div class="col-12 sm:col-6 xl:col">
+    <div class="card card-body">
+      <div class="fg-3 small">串联单</div>
+      <div class="fs-3 fw-bold">{{ rundown_count }}</div>
+    </div>
   </div>
 </div>
 
-<div class="app-group-grid">
-  <section class="app-module-group">
-    <h2>内容资源</h2>
-    <a class="app-module-link" href="{% url 'tags_list' %}">
-      <span class="icon is-small"><i data-lucide="tags"></i></span>
-      <span>
-        <span class="app-module-name">标签库</span>
-        <span class="app-module-desc">标签维护、批量挂接、平台显示与一致性修复</span>
-      </span>
-      <span class="app-module-meta">{{ tag_count }} 个</span>
-    </a>
-    <a class="app-module-link" href="{% url 'templates' %}">
-      <span class="icon is-small"><i data-lucide="layout-template"></i></span>
-      <span>
-        <span class="app-module-name">模板与栏目</span>
-        <span class="app-module-desc">串联单模板、审播单模板、栏目字典与 XLSX 模板</span>
-      </span>
-      <span class="app-module-meta">{{ rundown_tpl_count }} / {{ docform_tpl_count }}</span>
-    </a>
-  </section>
+<div class="row g-4">
+  <div class="col-12 lg:col-6">
+    <section class="card h-100">
+      <div class="card-header">
+        <h2 class="h5 mb-0">内容资源</h2>
+      </div>
+      <ul class="list-group list-group-flush">
+        <li class="list-group-item p-0">
+          <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'tags_list' %}">
+            <i data-lucide="tags" class="mt-1"></i>
+            <span>
+              <span class="d-block fw-semibold">标签库</span>
+              <span class="d-block fg-3 small">标签维护、批量挂接、平台显示与一致性修复</span>
+            </span>
+            <span class="ms-auto fg-3 small">{{ tag_count }} 个</span>
+          </a>
+        </li>
+        <li class="list-group-item p-0">
+          <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'templates' %}">
+            <i data-lucide="layout-template" class="mt-1"></i>
+            <span>
+              <span class="d-block fw-semibold">模板与栏目</span>
+              <span class="d-block fg-3 small">串联单模板、审播单模板、栏目字典与 XLSX 模板</span>
+            </span>
+            <span class="ms-auto fg-3 small">{{ rundown_tpl_count }} / {{ docform_tpl_count }}</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+  </div>
 
-  <section class="app-module-group">
-    <h2>系统管理</h2>
-    <a class="app-module-link" href="{% url 'user_list' %}">
-      <span class="icon is-small"><i data-lucide="users"></i></span>
-      <span>
-        <span class="app-module-name">用户与权限</span>
-        <span class="app-module-desc">账号、角色与记者关联稿件管理</span>
-      </span>
-      <span class="app-module-meta">{{ user_count }} 个账号</span>
-    </a>
-    <a class="app-module-link" href="{% url 'site_settings' %}">
-      <span class="icon is-small"><i data-lucide="globe"></i></span>
-      <span>
-        <span class="app-module-name">站点设置</span>
-        <span class="app-module-desc">站点名称与稿件总分</span>
-      </span>
-      <span class="app-module-meta">运行配置</span>
-    </a>
-    <a class="app-module-link" href="{% url 'migrate' %}">
-      <span class="icon is-small"><i data-lucide="arrow-right-left"></i></span>
-      <span>
-        <span class="app-module-name">数据迁移体检</span>
-        <span class="app-module-desc">结构探测、数据转换与旧稿迁入</span>
-      </span>
-      <span class="app-module-meta">一次性运维</span>
-    </a>
-  </section>
+  <div class="col-12 lg:col-6">
+    <section class="card h-100">
+      <div class="card-header">
+        <h2 class="h5 mb-0">系统管理</h2>
+      </div>
+      <ul class="list-group list-group-flush">
+        <li class="list-group-item p-0">
+          <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'user_list' %}">
+            <i data-lucide="users" class="mt-1"></i>
+            <span>
+              <span class="d-block fw-semibold">用户与权限</span>
+              <span class="d-block fg-3 small">账号、角色与记者关联稿件管理</span>
+            </span>
+            <span class="ms-auto fg-3 small">{{ user_count }} 个账号</span>
+          </a>
+        </li>
+        <li class="list-group-item p-0">
+          <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'site_settings' %}">
+            <i data-lucide="globe" class="mt-1"></i>
+            <span>
+              <span class="d-block fw-semibold">站点设置</span>
+              <span class="d-block fg-3 small">站点名称与稿件总分</span>
+            </span>
+            <span class="ms-auto fg-3 small">运行配置</span>
+          </a>
+        </li>
+        <li class="list-group-item p-0">
+          <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'migrate' %}">
+            <i data-lucide="arrow-right-left" class="mt-1"></i>
+            <span>
+              <span class="d-block fw-semibold">数据迁移体检</span>
+              <span class="d-block fg-3 small">结构探测、数据转换与旧稿迁入</span>
+            </span>
+            <span class="ms-auto fg-3 small">一次性运维</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+  </div>
 </div>
-
 {% endblock %}
