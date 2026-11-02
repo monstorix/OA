@@ -36,16 +36,23 @@
   font-weight: 600;
   letter-spacing: .02em;
 }
-.app-navbar .navbar-text { color: rgba(255, 255, 255, .92); }
+.app-navbar .navbar-text { color: #fff; }
+.app-navbar .btn-icon {
+  color: #fff;
+  background: transparent;
+  border-color: transparent;
+}
+.app-navbar .btn-icon:hover,
+.app-navbar .btn-icon:focus-visible {
+  color: #fff;
+  background: rgba(255, 255, 255, .18);
+  border-color: transparent;
+}
 .app-navbar .badge {
   color: #fff;
-  background: rgba(255, 255, 255, .2);
-  border-color: rgba(255, 255, 255, .32);
-}
-.app-navbar .btn-icon { color: #fff; }
-.app-navbar .btn-icon:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, .16);
+  font-weight: 600;
+  background: rgba(255, 255, 255, .28);
+  border-color: rgba(255, 255, 255, .55);
 }
 .app-navbar .btn-outline {
   color: #fff;
@@ -315,17 +322,12 @@ main { overflow-x: clip; }
 }
 .doc-edit .editor-body .w-e-text-container { min-height: 26rem; }
 
-/* 作者：已绑定行 / 主记者改派浮层 / 合作记者勾选列表 */
-.doc-edit .doc-rep-wrap { position: relative; }
+/* 作者：主记者改派浮层 / 合作记者勾选列表 */
 .doc-edit .doc-main-pick {
-  position: absolute;
-  top: 0;
-  left: 0;
   z-index: 60;
   width: 15rem;
 }
 .doc-edit .doc-rep-more > summary {
-  color: var(--bs-primary-base);
   cursor: pointer;
 }
 
@@ -389,35 +391,6 @@ main { overflow-x: clip; }
   align-items: center;
   justify-content: center;
   background: rgba(255, 255, 255, .72);
-}
-.doc-edit .doc-saving-box {
-  display: flex;
-  align-items: center;
-  padding: .7rem 1.1rem;
-  font-size: .9rem;
-  background: #fff;
-  border: 1px solid var(--bs-border-color);
-  border-radius: .5rem;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
-}
-
-/* 属性面板元信息（提交/审核/编号） */
-.doc-edit .doc-meta-list {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: .2rem .7rem;
-  padding-top: .6rem;
-  margin-top: .6rem;
-  font-size: .8125rem;
-  border-top: 1px dashed var(--bs-border-color);
-}
-.doc-edit .doc-meta-list dt {
-  font-weight: 400;
-  color: #7a8aa5;
-}
-.doc-edit .doc-meta-list dd {
-  margin: 0;
-  color: #33475f;
 }
 
 /* ---------- 按钮对比度校正 ----------

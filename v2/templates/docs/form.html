@@ -75,10 +75,10 @@
       <div class="col-12 lg:col-3 doc-side-col" id="docSideCol">
         <div class="card card-body mb-3">
           <h2 class="h6 mb-2">作者信息</h2>
-          <div class="doc-rep-wrap">
+          <div class="doc-rep-wrap position-relative">
             <div id="repRows" class="mb-2"></div>
             {% if is_editor %}
-              <div id="mainPick" class="doc-main-pick card shadow-sm p-2" style="display:none;">
+              <div id="mainPick" class="doc-main-pick card shadow-sm p-2 position-absolute top-0 start-0" style="display:none;">
                 <input class="form-control form-control-sm" type="text" id="mainPickSearch"
                        placeholder="输入姓名筛选记者" autocomplete="off">
                 <div id="mainPickList" class="list-group list-group-flush overflow-auto mt-1" style="max-height:13rem;"></div>
@@ -86,7 +86,7 @@
             {% endif %}
           </div>
           <details class="doc-rep-more">
-            <summary class="small">添加 / 调整合作记者（可多选）</summary>
+            <summary class="small fg-primary">添加 / 调整合作记者（可多选）</summary>
             <input class="form-control form-control-sm mt-2" type="text" id="repSearch"
                    placeholder="输入用户名过滤" autocomplete="off">
             <div id="repListBox" class="border rounded p-2 overflow-auto mt-2" style="max-height:14rem;">
@@ -132,13 +132,13 @@
             {% endif %}
           </div>
 
-          <dl class="doc-meta-list mb-0">
-            <dt>提交</dt>
-            <dd>{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}</dd>
-            <dt>审核</dt>
-            <dd>{% if modder_name %}{{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}{% else %}未审{% endif %}</dd>
-            <dt>编号</dt>
-            <dd>{% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }}{% endif %}</dd>
+          <dl class="row g-1 small mb-0 border-top pt-2 mt-2">
+            <dt class="col-4 fg-3">提交</dt>
+            <dd class="col-8 mb-0">{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}</dd>
+            <dt class="col-4 fg-3">审核</dt>
+            <dd class="col-8 mb-0">{% if modder_name %}{{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}{% else %}未审{% endif %}</dd>
+            <dt class="col-4 fg-3">编号</dt>
+            <dd class="col-8 mb-0">{% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }}{% endif %}</dd>
           </dl>
         </div>
 
@@ -230,8 +230,8 @@
   </form>
 
   <div class="doc-saving" id="docSavingOverlay" hidden>
-    <div class="doc-saving-box">
-      <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
+    <div class="card shadow-sm d-flex flex-row align-items-center gap-2 px-3 py-2">
+      <div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div>
       <span id="docSavingText">正在保存…</span>
     </div>
   </div>
