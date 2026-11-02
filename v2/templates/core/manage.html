@@ -46,6 +46,44 @@
   </div>
 </div>
 
+<section class="card card-body mb-4">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h6 mb-0">版本与运行环境</h2>
+    <span class="app-page-sub">只读概览；升级通过代码仓库部署，本页不提供修改</span>
+    <span class="badge theme-secondary ms-auto">v{{ env.app_version }}</span>
+  </div>
+  <div class="app-adv-grid">
+    <div>
+      <div class="fg-3 small">应用版本</div>
+      <div class="fw-semibold">v{{ env.app_version }}</div>
+    </div>
+    <div>
+      <div class="fg-3 small">Django / Python</div>
+      <div class="fw-semibold">{{ env.django }} / {{ env.python }}</div>
+    </div>
+    <div>
+      <div class="fg-3 small">数据库</div>
+      <div class="fw-semibold">MySQL {{ env.db_version }}（{{ env.charset }}）</div>
+    </div>
+    <div>
+      <div class="fg-3 small">目标库</div>
+      <div class="fw-semibold">{{ env.db_name }} @ {{ env.db_server }}</div>
+    </div>
+    <div>
+      <div class="fg-3 small">表数量</div>
+      <div class="fw-semibold">{{ env.tables }}</div>
+    </div>
+    <div>
+      <div class="fg-3 small">静态资源</div>
+      <div class="fw-semibold">{{ env.static_files }} 个文件 / {{ env.static_size }}</div>
+    </div>
+    <div>
+      <div class="fg-3 small">运行平台</div>
+      <div class="fw-semibold">{{ env.platform }}</div>
+    </div>
+  </div>
+</section>
+
 <div class="row g-4">
   <div class="col-12 lg:col-6">
     <section class="card h-100">

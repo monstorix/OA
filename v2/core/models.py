@@ -47,7 +47,6 @@ class OAUser(models.Model):
     urole = models.CharField(max_length=50, null=True, blank=True)
     username = models.CharField(max_length=20, null=True, blank=True)
     password = models.CharField(max_length=225, null=True, blank=True)
-    sflk = models.BooleanField(null=True, blank=True)
     sec_q = models.CharField(max_length=100, null=True, blank=True)
     sec_a = models.CharField(max_length=225, null=True, blank=True)
 

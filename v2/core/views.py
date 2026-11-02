@@ -100,3 +100,10 @@ def keepalive(request):
     response["Pragma"] = "no-cache"
     response["Expires"] = "0"
     return response
+
+
+def legacy_page(request):
+    """旧浏览器承接页：仅提示，不做跳转（避免旧站那种回跳循环）。"""
+    from core.legacy import force_url
+
+    return render(request, "core/legacy.html", {"force_url": force_url(request)}, status=200)

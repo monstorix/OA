@@ -10,6 +10,7 @@ from django.shortcuts import redirect, render
 
 from core.auth import hash_password
 from core.decorators import role_required
+from core.sysinfo import environment
 from core.models import (
     Doc,
     DocEditLock,
@@ -48,6 +49,7 @@ def manage_home(request):
             "rundown_count": Rundown.objects.count(),
             "rundown_tpl_count": RundownTpl.objects.count(),
             "docform_tpl_count": DocformTpl.objects.count(),
+            "env": environment(),
         },
     )
 

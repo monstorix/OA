@@ -1,0 +1,185 @@
+"""安装向导（命令行）：环境自检 → 建表/补结构 → 初始化管理员 → 下一步提示。
+
+设计取向（与旧站 `install.asp` 的区别）：
+- 旧站把安装做进 Web 前端（897 行页面），部署期就要对着浏览器点，且页面上要处理
+  「已安装判定/锁文件/模板校验」等一大堆状态，维护成本高；
+- 这里改为 `manage.py` 子命令：**纯命令行、可脚本化、失败即非零退出**，
+  结构建表复用「数据迁移体检」的同一套探测/补齐逻辑（单一事实来源）。
+
+用法：
+    python3 manage.py install --check          # 只自检，不写库
+    python3 manage.py install                 # 交互式：自检 → 补结构 → 建管理员
+    python3 manage.py install --yes --admin-user admin --admin-pass '******'
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import django
+from django.conf import settings
+from django.core.management.base import BaseCommand
+from django.db import connection
+
+from core import siteconfig
+
+OK = "\033[32m✓\033[0m"
+BAD = "\033[31m✗\033[0m"
+WARN = "\033[33m!\033[0m"
+
+
+def say(mark: str, label: str, detail: str = "") -> None:
+    print("  %s %-34s %s" % (mark, label, detail))
+
+
+class Command(BaseCommand):
+    help = "安装向导：环境自检、建表与结构补齐、初始化管理员（命令行版）"
+
+    def add_arguments(self, parser):
+        parser.add_argument("--check", action="store_true", help="只做环境自检，不写数据库")
+        parser.add_argument("--yes", action="store_true", help="不询问，直接执行")
+        parser.add_argument("--admin-user", default="", help="管理员用户名（非交互）")
+        parser.add_argument("--admin-pass", default="", help="管理员口令（非交互；建议用环境变量传入）")
+
+    # ------------------------------------------------------------------ 自检
+    def _check_env(self) -> list[str]:
+        problems: list[str] = []
+        print("\n[1/3] 环境自检")
+
+        py = "%d.%d.%d" % sys.version_info[:3]
+        ok = sys.version_info >= (3, 10)
+        say(OK if ok else BAD, "Python 版本", py + ("" if ok else "（需 ≥ 3.10）"))
+        if not ok:
+            problems.append("Python 版本过低")
+
+        say(OK, "Django 版本", django.get_version())
+
+        db = connection.settings_dict
+        say(OK, "数据库配置", "%s@%s:%s/%s" % (db.get("USER"), db.get("HOST") or "localhost",
+                                              db.get("PORT") or "3306", db.get("NAME")))
+        try:
+            with connection.cursor() as cur:
+                cur.execute("SELECT VERSION()")
+                version = cur.fetchone()[0]
+            say(OK, "数据库连通", version)
+        except Exception as exc:  # noqa: BLE001
+            say(BAD, "数据库连通", str(exc)[:90])
+            problems.append("数据库不可连接")
+            return problems
+
+        cfg_path = settings.REPO_DIR / "config" / "site.yaml.asp"
+        if cfg_path.exists():
+            say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
+                cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
+        else:
+            say(WARN, "站点配置", "%s 不存在，将使用默认站点名" % cfg_path)
+
+        static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))), "static")
+        must = ["app.css", "vendor/bootstrap6/bootstrap.min.css", "vendor/wangeditor/index.js"]
+        missing = [m for m in must if not os.path.exists(os.path.join(static_dir, m))]
+        say(OK if not missing else BAD, "静态资源", "齐全" if not missing else "缺少 " + "、".join(missing))
+        if missing:
+            problems.append("静态资源缺失")
+
+        if not os.environ.get("DJANGO_SECRET_KEY") and "dev" not in str(
+                connection.settings_dict.get("HOST") or ""):
+            say(WARN, "DJANGO_SECRET_KEY", "未通过环境变量设置（生产建议显式设置）")
+        return problems
+
+    # ------------------------------------------------------------------ 建表
+    def _ensure_tables(self) -> list[str]:
+        from core import migrate_views as mv
+
+        print("\n[2/3] 表结构与生成列")
+        checks, columns, tables = mv._probe_structure()
+        bad = [c["label"] for c in checks if not c["ok"]]
+        if not bad:
+            say(OK, "结构完整", "8 张表与 10 个必需列均已存在")
+            return []
+        say(WARN, "需补齐", "、".join(bad))
+        errors = mv._fix_structure(columns, tables)
+        if errors:
+            for item in errors:
+                say(BAD, "补齐失败", item[:90])
+            return errors
+        checks, _columns, _tables = mv._probe_structure()
+        still = [c["label"] for c in checks if not c["ok"]]
+        if still:
+            say(BAD, "仍未补齐", "、".join(still))
+            return still
+        say(OK, "结构补齐完成", "已按需创建表/列")
+        return []
+
+    # ------------------------------------------------------------------ 管理员
+    def _ensure_admin(self, username: str, password: str, interactive: bool) -> list[str]:
+        from core.auth import hash_password, role_of
+        from core.models import OAUser
+
+        print("\n[3/3] 管理员账号")
+        exists = OAUser.objects.filter(urole="管理员").exists()
+        if exists:
+            first = OAUser.objects.filter(urole="管理员").order_by("id").first()
+            say(OK, "已存在管理员", "%s（跳过创建）" % (first.username if first else "-"))
+            return []
+
+        if not username and interactive:
+            username = input("  管理员用户名 [admin]：").strip() or "admin"
+        if not password and interactive:
+            import getpass
+
+            password = getpass.getpass("  管理员口令（≥6 位）：")
+        if not username or not password:
+            say(WARN, "未提供账号", "可用 --admin-user/--admin-pass 指定；也可稍后用「用户与权限」新建")
+            return []
+        if len(password) < 6:
+            say(BAD, "口令过短", "至少 6 位")
+            return ["管理员口令过短"]
+        if OAUser.objects.filter(username=username).exists():
+            say(BAD, "用户名已存在", username)
+            return ["管理员用户名已存在"]
+
+        OAUser.objects.create(username=username, password=hash_password(password),
+                              urole="管理员")
+        say(OK, "已创建管理员", "%s（角色归一为 %s）" % (username, role_of("管理员")))
+        return []
+
+    def handle(self, *args, **opts):
+        check_only = opts["check"]
+        interactive = not opts["yes"] and sys.stdin.isatty()
+
+        print("=" * 66)
+        print(" 稿件系统 v2 · 安装向导%s" % ("（仅自检）" if check_only else ""))
+        print("=" * 66)
+
+        problems = self._check_env()
+        if problems or check_only:
+            if check_only:
+                print("\n自检结束：%s" % ("全部通过" if not problems else "存在问题"))
+            else:
+                print("\n自检未通过，已停止：%s" % "；".join(problems))
+            if problems and not check_only:
+                raise SystemExit(1)
+            return
+
+        if interactive and not check_only:
+            answer = input("\n即将建表/补结构，继续？[Y/n] ").strip().lower()
+            if answer not in ("", "y", "yes"):
+                print("已取消")
+                return
+
+        errors = self._ensure_tables()
+        if errors:
+            raise SystemExit(1)
+
+        errors = self._ensure_admin(opts["admin_user"], opts["admin_pass"], interactive)
+        if errors:
+            raise SystemExit(1)
+
+        print("\n" + "-" * 66)
+        print("安装完成。下一步：")
+        print("  1) 旧库数据迁入：python3 manage.py migrate_guide")
+        print("  2) 启动服务：    python3 manage.py runserver 0.0.0.0:8000")
+        print("  3) 首次登录后到「站点设置」确认站点名与评分上限")
+        print("-" * 66)

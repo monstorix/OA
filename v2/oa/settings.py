@@ -75,7 +75,11 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "core.middleware.CurrentUserMiddleware",
+    # 旧浏览器（IE/旧 EdgeHTML）就地渲染承接页；放最后，此时 request.user 已就绪
+    "core.middleware.LegacyBrowserMiddleware",
 ]
+
+APP_VERSION = "2.0.0"
 
 ROOT_URLCONF = "oa.urls"
 

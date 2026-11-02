@@ -65,6 +65,8 @@ python3 manage.py runserver 127.0.0.1:8802
   顺带修正 `score_views` 的角色口径漂移。
 - `docs_views.py` 拆除为 `docs_edit` / `docs_list` / `docs_export`；
   `rundown_views.py` 拆除为 `rd_common`（常量+助手）/ `rd_list` / `rd_edit` / `rd_export`。
+- **运维入口已 CLI 化**：`manage.py install`（安装向导）、`manage.py migrate_guide`（旧库迁入引导）。
+- 管理概览含「版本与运行环境」只读卡片；IE/旧 EdgeHTML 由 `LegacyBrowserMiddleware` 就地提示。
 - 新增 **`v2/tools/ui_check.py`**（playwright 行为级检查，14 项：平台切换、记者搜索、标签点选/移除、打印输出、docx 下载请求、修订浮层、移动端抽屉，另扫 15 个页面的 JS 异常）。
 - 新增 **`v2/tools/regress.py`**（57 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
   匿名拦截、稿件全链路 9 项、串联单导出 3 项、串联单写流程 12 项、公共函数契约 5 项、附件响应、keepalive、模板列表。

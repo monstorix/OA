@@ -648,6 +648,47 @@ def group_misc() -> None:
 
     check("接线：JS 选择器全部可达", _wiring_selectors)
 
+    def _legacy_gate():
+        """IE / 旧 EdgeHTML：就地渲染承接页（200，不跳转），并有 force 出口。"""
+        ie_ua = "Mozilla/5.0 (Windows NT 6.1; WOW64; Trident/7.0; rv:11.0) like Gecko"
+        ie = Client(HTTP_HOST="localhost", HTTP_USER_AGENT=ie_ua)
+        resp = ie.get("/docs/")
+        html = resp.content.decode("utf-8", "replace")
+        assert resp.status_code == 200, "承接页返回 %s" % resp.status_code
+        assert "浏览器版本过旧" in html, "IE 未被承接"
+        assert "force=1" in html, "缺少「仍要访问」出口"
+        forced = ie.get("/docs/?force=1").content.decode("utf-8", "replace")
+        assert "浏览器版本过旧" not in forced, "force=1 未放行"
+        modern = Client(HTTP_HOST="localhost").get("/docs/").content.decode("utf-8", "replace")
+        assert "浏览器版本过旧" not in modern, "现代浏览器被误拦"
+        return "IE 拦截 / force 放行 / 现代放行"
+
+    check("旧浏览器：IE 承接页与放行", _legacy_gate)
+
+    def _sysinfo_card():
+        """管理概览只读展示版本与环境（原「资源升级页」的裁剪形态）。"""
+        html = get(client, "/manage/")
+        assert "版本与运行环境" in html, "缺少版本卡片"
+        assert "v%s" % settings.APP_VERSION in html, "缺少应用版本号"
+        assert "静态资源" in html and "表数量" in html, "缺少环境明细"
+        return "v%s" % settings.APP_VERSION
+
+    check("管理概览：版本与环境", _sysinfo_card)
+
+    def _cli_wizards():
+        """安装与迁移引导已改为 manage.py 子命令（前端不再有这两个页面）。"""
+        import os as _os
+
+        base = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                             "core", "management", "commands")
+        for name in ("install.py", "migrate_guide.py"):
+            assert _os.path.exists(_os.path.join(base, name)), "缺少命令 %s" % name
+        html = get(client, "/migrate/")
+        assert "安装" not in html.split("<main")[0], "前端不应再出现安装入口"
+        return "install / migrate_guide"
+
+    check("引导类功能已在 CLI", _cli_wizards)
+
     def _tpl_page():
         tpl = DocformTpl.objects.order_by("id").first()
         if not tpl:

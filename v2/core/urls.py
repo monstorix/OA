@@ -26,6 +26,8 @@ urlpatterns = [
     path("users/", include("core.user_urls")),
     path("manage/", user_views.manage_home, name="manage_home"),
     path("site/", user_views.site_settings, name="site_settings"),
+    # 旧浏览器承接页（中间件命中 IE 时就地渲染；此路由供「仍要访问」与直链使用）
+    path("legacy/", views.legacy_page, name="legacy"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("healthz", views.health, name="health"),
