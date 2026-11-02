@@ -22,13 +22,7 @@
     td.rdx-label { background: #f2f2f2; font-weight: 600; white-space: nowrap; }
     td.rdx-val { text-align: left; }
     .rdx-toolbar { position: sticky; top: 0; z-index: 9; background: #fff; border-bottom: 1px solid #ddd; padding: .6rem 1rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; font-family: "Microsoft YaHei", SimSun, system-ui, sans-serif; }
-    .rdx-toolbar .rt-btn { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .9rem; border: 1px solid #ddd; border-radius: 4px; background: #f2f2f2; color: #333; text-decoration: none; font-size: .875rem; font-family: inherit; cursor: pointer; }
-    .rdx-toolbar .rt-btn:hover { filter: brightness(.96); }
-    .rdx-toolbar .rt-btn.rt-primary { background: #1d5caf; border-color: #1d5caf; color: #fff; }
-    .rdx-toolbar .rt-btn.rt-on { background: #1d5caf; border-color: #1d5caf; color: #fff; }
-    .rdx-toolbar .rt-btn.rt-save { background: #1f7a3d; border-color: #1f7a3d; color: #fff; }
-    .rdx-toolbar .rt-btn.rt-save[disabled] { opacity: .6; cursor: default; }
-    .rdx-toolbar .rt-meta { font-size: .8125rem; color: #666; margin-left: auto; }
+    .rdx-toolbar .rdx-meta { font-size: .8125rem; color: #666; margin-left: auto; }
     body.rdx-edmode td.rdx-val[data-doc] { box-shadow: inset 0 0 0 1px rgba(29,92,175,.35); }
     .rdx-ed-inp, .rdx-ed-sel { width: 100%; border: none; outline: none; background: transparent; font: inherit; color: inherit; padding: 0; margin: 0; box-sizing: border-box; }
     .rdx-ed-sel { appearance: none; -webkit-appearance: none; }
@@ -50,13 +44,15 @@
 {% if not offline %}
   <div class="rdx-toolbar">
     {% csrf_token %}
-    <button type="button" class="rt-btn" id="rdxEditBtn">编辑信息</button>
-    <button type="button" class="rt-btn rt-save" id="rdxSaveBtn" style="display:none;"><span id="rdxSaveLbl">保存修改</span></button>
-    <button type="button" class="rt-btn rt-primary" id="rdxPrintBtn">打印 / 另存为 PDF</button>
-    <a class="rt-btn" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
-    <a class="rt-btn" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
-    <a class="rt-btn" href="{% url 'docform_picker' %}">返回选择</a>
-    <span class="rt-meta">共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>
+    <div class="buttons mb-0">
+      <button type="button" class="button is-small is-light" id="rdxEditBtn">编辑信息</button>
+      <button type="button" class="button is-small is-success" id="rdxSaveBtn" style="display:none;"><span id="rdxSaveLbl">保存修改</span></button>
+      <button type="button" class="button is-small is-link" id="rdxPrintBtn">打印 / 另存为 PDF</button>
+      <a class="button is-small" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
+      <a class="button is-small" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
+      <a class="button is-small is-light" href="{% url 'docform_picker' %}">返回选择</a>
+    </div>
+    <span class="rdx-meta">共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>
   </div>
 {% endif %}
 {% for page in pages %}

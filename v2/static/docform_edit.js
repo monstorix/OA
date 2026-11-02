@@ -304,7 +304,8 @@
     edOn = true;
     dirty = false;
     document.body.classList.add('rdx-edmode');
-    edBtn.classList.add('rt-on');
+    edBtn.classList.remove('is-light');
+    edBtn.classList.add('is-link');
     saveBtn.disabled = false;
     const lbl = document.getElementById('rdxSaveLbl');
     if (lbl) { lbl.textContent = '保存修改'; }
@@ -321,7 +322,8 @@
     edOn = false;
     dirty = false;
     document.body.classList.remove('rdx-edmode');
-    edBtn.classList.remove('rt-on');
+    edBtn.classList.remove('is-link');
+    edBtn.classList.add('is-light');
     saveBtn.style.display = 'none';
   };
 
