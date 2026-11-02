@@ -120,4 +120,6 @@ def site(request):
         "nav_sections": sections,
         "active_nav": active_section["key"] if active_section else "",
         "active_section": active_section,
+        # 账号页（登录/注册/找回密码）自身已有引导按钮，顶栏不再重复展示
+        "auth_page": view_name in ("login", "register", "findpass"),
     }
