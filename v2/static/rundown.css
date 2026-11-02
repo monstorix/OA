@@ -1,0 +1,251 @@
+/* ============================================================
+   rundown.css — 播出串联单（列表 / 编排 / 打印视图，屏幕 + 打印）
+   ============================================================ */
+
+/* 1. 列表页：批量选择列与拣选列表。
+      选择列默认隐藏，进入批量导出模式（js/rundown.js 给 body 加 rd-batch）显示；
+      常态/批量两组头部按钮等高，避免切换跳动 */
+.rd-sel-cell { width: 2.5em; text-align: center; display: none; }
+body.rd-batch .rd-sel-cell { display: table-cell; }
+
+/* 批量导出工具条（rundown.asp #rdBar）：两行结构。
+   主行 = 已选计数/来源切换/模板/操作按钮；参数行 = 各来源的参数组，**固定最小高度**——
+   否则「按选择」（仅一行说明）与「按日期段」（日期+栏目+数字控件）切换时
+   工具条高度变化，界面上下跳动（实测反馈）。日期与数字控件给显式宽度：
+   input[type=date] 固有宽度偏大，会挤占版面并触发参数行折行 */
+#rdNormal, #rdBar { align-items: center; min-height: 2.5rem; }
+#rdBar .rd-bar-main,
+#rdBar .rd-src-row,
+#rdBar .rd-src-pane {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+/* 主行更紧凑（计数/来源/格式/按钮之间不需要 1rem） */
+#rdBar .rd-bar-main { gap: .5rem .75rem; }
+#rdBar .rd-src-row { min-height: 2.25rem; margin-top: .35rem; }
+#rdBar .rd-src-row:empty { display: none; }
+/* 条件分组（.rd-field）：标签与其控件紧贴成组（内 .35rem），组与组之间 1rem。
+   **取代原先「标签 min-width:4rem + 所有子项等距 .5rem」的写法**——那种写法下
+   「模板」这类短标签左右间距相同，视觉上会贴到前一个下拉上（实测反馈） */
+#rdBar .rd-field {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+#rdBar .rd-field > label { white-space: nowrap; }
+#rdBar .rd-date { width: 9.25rem; }
+#rdBar .rd-num { width: 4.25rem; }
+#rdBar .rd-sep { color: hsl(0, 0%, 60%); }
+
+/* 列表标头日期控件（.rd-daypick）：与左侧翻页小按钮同尺寸（is-small 由标记给），
+   并给固定宽度——input[type=date] 固有宽度偏大，会把「查看当日」推得远近不一 */
+.rd-daypick .input { width: 9.25rem; }
+
+/* 拣稿浮窗列表（js/rundown_edit.js：「加入」为异步写入，浮窗不关闭、可连续挑选）——
+   **只放大列表空间**：列表更高、标题更大、悬停高亮；顶栏搜索区与底栏按钮保持小尺寸，
+   避免笔记本屏幕上顶/底占位过多显得挤压 */
+.rd-pick-list { max-height: min(58vh, 520px); overflow: auto; margin: 0 -.25rem; }
+/* 顶/底栏紧凑：小尺寸控件下 Bulma 默认 1.5rem 内边距显得空，压到 .7rem/1rem；
+   搜索行与列表之间只留一行间距 */
+.rd-pick-modal .modal-card-head,
+.rd-pick-modal .modal-card-foot { padding: .7rem 1rem; }
+.rd-pick-body { padding: 1rem; }
+.rd-pick-body .field.has-addons { margin-bottom: .75rem !important; }
+.rd-pick-item {
+  position: relative;
+  padding: .55rem 6em .55rem .25rem;
+  border-bottom: 1px solid hsl(0, 0%, 93%);
+}
+.rd-pick-item:last-child { border-bottom: 0; }
+.rd-pick-item:hover { background: hsl(221, 14%, 97%); }
+.rd-pick-title { font-size: .9375rem; font-weight: 600; word-break: break-word; line-height: 1.35; }
+.rd-pick-meta { font-size: .75rem; color: hsl(0, 0%, 45%); margin-top: .2rem; }
+.rd-pick-add { position: absolute; right: .25rem; top: .6rem; }
+/* 已在单中的稿件：整条淡化 + 右上「已在单中」标签占位（不再给「加入」按钮） */
+.rd-pick-added { opacity: .62; }
+.rd-pick-added .rd-pick-title { font-weight: 400; }
+.rd-pick-added .tag { position: absolute; right: .25rem; top: .7rem; }
+/* 浮窗底部：本次已加入计数 + 完成按钮 */
+.rd-pick-foot { display: flex; align-items: center; gap: .5rem; }
+.rd-pick-count { font-size: .8125rem; color: hsl(0, 0%, 45%); }
+
+/* 2. 编排页条目表：行内编辑输入框自适应列宽（系统稿件行不另做视觉标记） */
+.rd-items td { vertical-align: middle; }
+.rd-items .rd-in { width: 100%; min-width: 4em; }
+.rd-items .rd-dur { max-width: 6em; }
+/* 时长不可识别：红框提示（提交时拦截并定位到首个出错行） */
+.rd-dur-bad { border-color: hsl(348, 86%, 61%) !important; background: hsl(348, 100%, 96%) !important; }
+
+/* 3. 打印视图：屏幕端以 A4 纸张形态预览，工具栏吸顶（Bulma level）
+      底色填充修正：site.css 的 html,body{height:100%} 会让 body 背景只铺满
+      一屏，长纸（纵向）下方露白；此处解除高度锁定并保底 100vh */
+body.rd-print-body {
+  background: hsl(0, 0%, 88%);
+  height: auto;
+  min-height: 100vh;
+}
+.rd-toolbar {
+  padding: .75rem 1.25rem;
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid hsl(0, 0%, 86%);
+}
+.rd-print-section { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+/* 纸面＝可打印区（A4 减打印页 12mm 边距）：横向 273×184mm（高度留 2mm 容错）、
+   纵向 186×270mm；flex 纵向布局使表格撑满剩余高度（行高按比例提升，
+   尽可能用满纸面），内容超出时 min-height 仍会让纸盒自然增高不溢出。
+   内衬 4mm：屏幕预览的白纸边缘也留白，不贴边（与审播单预览一致） */
+.rd-print {
+  width: 273mm;
+  min-height: 184mm;
+  margin: 0 auto;
+  background: #fff;
+  padding: 0 4mm;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+}
+.rd-print .rd-head { font-size: 18pt; font-weight: 700; text-align: center; margin: 0 0 8px; }
+.rd-print .rd-subline { margin: 0 0 8px; font-size: 11.5pt; }
+
+/* 4. 串联单表格（打印/导出与屏幕预览共用同一套形态）
+      字号/行高按播出单阅读距离放大，行高保证空白补记行可手写 */
+/* 表格占满纸面剩余高度：不足一页时余量全部落到【内容行】（条目行 + 空白补记行）。
+   要点（CSS 表格高度分配规则）：**带指定 height 的行不参与余量分配**，
+   余量归「无指定高度」的行——因此
+     · 表头行 th 显式 height（固定，不被撑大）
+     · 内容行 td **不写 height**，其最小书写高度改用 padding 表达（等效值）
+   若反过来给 td 指定 height，唯一无高度的表头行会独吞全部余量（实测踩到） */
+.rd-table { border-collapse: collapse; width: 100%; }
+.rd-table th, .rd-table td { border: 1px solid #000; padding: 7px 8px; font-size: 12pt; }
+.rd-table th { background: hsl(0, 0%, 93%); text-align: center; height: 2.2em; }
+.rd-table td { vertical-align: top; }
+.rd-print .rd-table { flex: 1 1 auto; }
+.rd-c-seq { text-align: center; width: 3.2em; }
+.rd-c-title { text-align: left; }
+/* 空态行不参与余量吸收（否则「本单暂无条目」单行会被撑成整页大空框） */
+.rd-empty { text-align: center; color: hsl(0, 0%, 55%); height: 2.2em; }
+/* 签名区形态一：下划线手签行（表格下方） */
+.rd-sign { margin-top: 14px; display: flex; flex-wrap: wrap; }
+.rd-sign-item { margin-right: 28px; }
+.rd-sign-line { display: inline-block; width: 5em; border-bottom: 1px solid #000; }
+/* 签名区形态二：签名行并入主表（同一大框内，每个签名人一行：签名|签字|日期） */
+.rd-sign-tr .rd-sign-name { font-weight: 600; white-space: nowrap; }
+.rd-sign-tr .rd-sign-box { text-align: center; color: hsl(0, 0%, 55%); height: 2.4em; }
+
+/* 纸张方向：默认横向 A4；模板选纵向时加 .rd-portrait（@page 由打印页内联输出）。
+   纵向纸面窄，列多时收紧内边距与字号，保证 7 列仍可容纳 */
+.rd-print.rd-portrait { width: 186mm; min-height: 270mm; }
+.rd-print.rd-portrait .rd-table th,
+.rd-print.rd-portrait .rd-table td { padding: 5px 5px; font-size: 11pt; }
+.rd-print.rd-portrait .rd-head { font-size: 16pt; }
+
+/* 5. 窄屏：纸张宽度自适应（预览仍保持表格形态） */
+@media screen and (max-width: 768px) {
+  .rd-print, .rd-print.rd-portrait { width: auto; margin: 0 .5rem; padding: 6mm; }
+}
+
+/* 6. 打印：仅保留打印区（工具栏/页底隐去）；方向见页内 @page 内联样式 */
+@media print {
+  .rd-toolbar { display: none; }
+  body.rd-print-body { background: #fff; }
+  .rd-print-section { padding: 0 !important; }
+  /* 打印时宽度随页面盒（@page 12mm 边距）自适应；高度按可打印区撑满。
+     两个方向都显式写全，不依赖选择器特异性与声明顺序（避免方向切换时
+     遗漏覆盖导致「按默认横向排版、纵向纸撑不满」）*/
+  .rd-print { width: auto; min-height: 184mm; margin: 0; padding: 0 4mm; box-shadow: none; }
+  .rd-print.rd-portrait { width: auto; min-height: 270mm; }
+}
+
+/* 6.5 审播单表单（标签|取值 行式表格；导出 doc 与在线预览共用形态） */
+.rd-form { border-collapse: collapse; width: 100%; }
+.rd-form td { border: 1px solid #000; padding: 6px 8px; }
+.rd-form-label { background: hsl(0, 0%, 93%); width: 22%; white-space: nowrap; font-weight: 600; }
+.rd-form-val { height: 2.2em; }
+
+/* 7. 模板与栏目管理：弹窗尺寸、栏目字典列表 */
+/* 拣稿浮窗：宽度取**中等尺寸**（原 520px 偏窄、780px 在 1366 笔记本上顶/底控件显得松散），
+   列表空间靠 .rd-pick-list 的高度放大，而非整体放大浮窗 */
+.rd-pick-modal { width: min(92vw, 660px); }
+.rd-tpl-modal { width: min(92vw, 640px); }
+/* 栏目字典：标签云布局（横向填充换行，替代原单列纵排），条目多时限高滚动 */
+.rd-col-cloud {
+  max-height: 240px;
+  overflow: auto;
+}
+
+/* 8. 编排页「基本信息」：与下方条目表的行内编辑同尺度（控件 is-small），
+      每项带可见标注。两行栅格——标题整宽，模板/栏目/备注一行；
+      标注在下、控件在下的堆叠让各输入框功能一目了然（原先仅靠 placeholder 提示） */
+.rd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .5rem 1rem;
+}
+.rd-meta + .rd-meta { margin-top: .5rem; }
+.rd-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  min-width: 0;
+}
+.rd-meta-item > .label { margin-bottom: 0; white-space: nowrap; }
+.rd-meta-item.is-wide { flex: 1 1 100%; }
+.rd-meta-item.is-mid { flex: 0 1 13rem; }
+.rd-meta-item.is-grow { flex: 1 1 14rem; }
+.rd-meta-item .select, .rd-meta-item .select select { width: 100%; }
+@media screen and (max-width: 768px) {
+  .rd-meta-item.is-mid, .rd-meta-item.is-grow { flex: 1 1 100%; }
+}
+
+/* 9. 模板页「行定义语法」说明：取值键速查表（键名＋释义成列，扫读友好）
+      替代原先一段长散文；排版细则收进 <details>，默认收起 */
+.rd-syntax-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .9rem;
+  color: hsl(0, 0%, 35%);
+}
+.rd-syntax-keys > span { white-space: nowrap; }
+.rd-syntax-more { margin-top: .35rem; }
+.rd-syntax-more > summary {
+  cursor: pointer;
+  font-size: .8125rem;
+  color: hsl(0, 0%, 45%);
+  list-style: revert;
+}
+.rd-syntax-more > summary:hover { color: var(--bulma-link, #1d5caf); }
+
+/* 10. 打印页快速编辑（rundown_print 编辑模式，body.rpe-mode）：
+      条目单元格就地变无边框输入框，视觉上仍是同一张打印表；
+      蓝色内描边标记可编辑区，打印态全部还原（编辑不进纸面） */
+.rd-ed-inp {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+body.rpe-mode .rd-it-tr td {
+  box-shadow: inset 0 0 0 1px rgba(29, 92, 175, .28);
+}
+body.rpe-mode .rd-it-tr td:focus-within {
+  box-shadow: inset 0 0 0 2px rgba(29, 92, 175, .55);
+  background: rgba(29, 92, 175, .04);
+}
+@media print {
+  body.rpe-mode .rd-it-tr td {
+    box-shadow: none;
+    background: transparent;
+  }
+}
