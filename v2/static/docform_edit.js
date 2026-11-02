@@ -99,12 +99,11 @@
     const renderChips = () => {
       chipsEl.innerHTML = (state.main
         ? '<span class="badge theme-primary d-inline-flex align-items-center gap-1">★ ' + String(state.main === td.dataset.uid ? (td.dataset.repmain || userName(state.main)) : userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-          + '<button type="button" class="rdx-chipx chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold" data-x="' + state.main + '" title="移除" aria-label="移除">×</button>'
-          + '<button type="button" class="rdx-chipmain-b btn btn-sm border bg-body py-0 px-1 small" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
+          + '<button type="button" class="rdx-chipx chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold" data-x="' + state.main + '" title="移除" aria-label="移除">×</button></span>'
         : '')
         + state.subs.map((id) => '<span class="badge theme-secondary d-inline-flex align-items-center gap-1">' + String(userName(id)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-          + '<button type="button" class="rdx-chipx chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold" data-x="' + id + '" title="移除" aria-label="移除">×</button>'
-          + '<button type="button" class="rdx-chipmain-b btn btn-sm border bg-body py-0 px-1 small" data-m="' + id + '" title="设为主记者">设为主</button></span>').join('');
+          + '<button type="button" class="rdx-chipmain-b btn btn-link btn-sm p-0 text-decoration-none" data-m="' + id + '" title="设为主记者">设为主</button>'
+          + '<button type="button" class="rdx-chipx chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold" data-x="' + id + '" title="移除" aria-label="移除">×</button></span>').join('');
     };
     const renderCands = () => {
       const sel = [state.main].concat(state.subs).filter((x) => x !== '');
