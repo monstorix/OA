@@ -41,7 +41,6 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 
 /* 列表标头日期控件（.rd-daypick）：与左侧翻页小按钮同尺寸（is-small 由标记给），
    并给固定宽度——input[type=date] 固有宽度偏大，会把「查看当日」推得远近不一 */
-.rd-daypick .input { width: 9.25rem; }
 
 /* 拣稿浮窗列表（js/rundown_edit.js：「加入」为异步写入，浮窗不关闭、可连续挑选）——
    **只放大列表空间**：列表更高、标题更大、悬停高亮；顶栏搜索区与底栏按钮保持小尺寸，
@@ -49,10 +48,7 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 .rd-pick-list { max-height: min(58vh, 520px); overflow: auto; margin: 0 -.25rem; }
 /* 顶/底栏紧凑：小尺寸控件下 Bulma 默认 1.5rem 内边距显得空，压到 .7rem/1rem；
    搜索行与列表之间只留一行间距 */
-.rd-pick-modal .modal-card-head,
-.rd-pick-modal .modal-card-foot { padding: .7rem 1rem; }
 .rd-pick-body { padding: 1rem; }
-.rd-pick-body .field.has-addons { margin-bottom: .75rem !important; }
 .rd-pick-item {
   position: relative;
   padding: .55rem 6em .55rem .25rem;
@@ -66,7 +62,6 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 /* 已在单中的稿件：整条淡化 + 右上「已在单中」标签占位（不再给「加入」按钮） */
 .rd-pick-added { opacity: .62; }
 .rd-pick-added .rd-pick-title { font-weight: 400; }
-.rd-pick-added .tag { position: absolute; right: .25rem; top: .7rem; }
 /* 浮窗底部：本次已加入计数 + 完成按钮 */
 .rd-pick-foot { display: flex; align-items: center; gap: .5rem; }
 .rd-pick-count { font-size: .8125rem; color: hsl(0, 0%, 45%); }
@@ -184,7 +179,6 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 .rd-meta-item.is-wide { flex: 1 1 100%; }
 .rd-meta-item.is-mid { flex: 0 1 13rem; }
 .rd-meta-item.is-grow { flex: 1 1 14rem; }
-.rd-meta-item .select, .rd-meta-item .select select { width: 100%; }
 @media screen and (max-width: 768px) {
   .rd-meta-item.is-mid, .rd-meta-item.is-grow { flex: 1 1 100%; }
 }

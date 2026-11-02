@@ -53,7 +53,6 @@
     edBtn.classList.toggle('theme-secondary', !edOn);
     saveBtn.classList.toggle('d-none', !edOn);
     saveBtn.disabled = false;
-    saveBtn.classList.remove('is-loading');
   }
 
   function enterEdit() {
