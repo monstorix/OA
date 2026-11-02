@@ -535,6 +535,64 @@ def group_common() -> None:
     check("页面：越界页码不 500", _paging_pages)
 
 
+# ---------------------------------------------------------------- 分页
+def group_paging() -> None:
+    """检索翻页：造 22 篇稿件（每页 20），验证第 2 页与第 1 页不重叠。
+
+    这个检查是为了防住一类真实缺陷：`page` 被解析后又被重置为 1，
+    页码永远无效、翻页点了没反应——页面仍返回 200，肉眼也不容易发现。
+    """
+    from django.db import connection
+    from datetime import datetime as _dt
+
+    client = client_for()
+    marker = "__regress_page__"
+
+    def _cleanup():
+        ids = list(Doc.objects.filter(DocTitle__startswith=marker).values_list("id", flat=True))
+        if not ids:
+            return
+        marks = ",".join(["%s"] * len(ids))
+        with connection.cursor() as cur:
+            for table in ("doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
+                try:
+                    cur.execute("DELETE FROM %s WHERE doc_id IN (%s)" % (table, marks), ids)
+                except Exception:  # noqa: BLE001
+                    pass
+            cur.execute("DELETE FROM doc WHERE id IN (%s)" % marks, ids)
+
+    _cleanup()
+    try:
+        for i in range(22):
+            Doc.objects.create(
+                DocTitle="%s%02d" % (marker, i), DocContent="<p>分页夹具</p>",
+                Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+            )
+
+        def _page_ids(html: str) -> set[str]:
+            return set(re.findall(r"%s(\d{2})" % marker, html))
+
+        def _check_paging():
+            first = _page_ids(get(client, "/search/?ssxs=shi"))
+            second = _page_ids(get(client, "/search/?ssxs=shi&iPageNum=2"))
+            assert first, "第 1 页为空"
+            assert second, "第 2 页为空（翻页未生效）"
+            assert not (first & second), "两页内容重叠：页码被重置，翻页无效"
+            return "第1页 %d 条 / 第2页 %d 条" % (len(first), len(second))
+
+        check("检索：翻页生效", _check_paging)
+
+        def _check_out_of_range():
+            html = get(client, "/search/?ssxs=shi&iPageNum=99")
+            ids = _page_ids(html)
+            assert ids, "越界页码应回落到末页而不是空"
+            return "越界回落到末页（%d 条）" % len(ids)
+
+        check("检索：越界页码回落末页", _check_out_of_range)
+    finally:
+        _cleanup()
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -608,6 +666,7 @@ GROUPS = {
     "rundown_write": group_rundown_write,
     "misc": group_misc,
     "common": group_common,
+    "paging": group_paging,
 }
 
 

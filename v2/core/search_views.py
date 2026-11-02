@@ -68,7 +68,6 @@ def doc_search(request):
     rows = []
     total = 0
     total_pages = 1
-    page = 1
     if submitted:
         queryset = Doc.objects.all()
         if kw:
