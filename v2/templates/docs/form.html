@@ -72,7 +72,13 @@
         </div>
       </div>
 
-      <div class="col-12 lg:col-3 doc-side-col" id="docSideCol">
+      <div class="col-12 lg:col-3">
+        <dialog class="drawer md:drawer md:drawer-end doc-side-drawer" id="docSideCol" aria-label="稿件面板">
+          <div class="drawer-header">
+            <h2 class="drawer-title h5">稿件面板</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
+          </div>
+          <div class="drawer-body">
         <div class="card card-body mb-3">
           <h2 class="h6 mb-2">作者信息</h2>
           <div class="doc-rep-wrap position-relative">
@@ -173,14 +179,18 @@
           <input type="hidden" id="modderNameVal" value="{{ modder_name }}">
           <input type="hidden" id="modTimeVal" value="{{ modtime }}">
         </div>
+          </div>
+        </dialog>
       </div>
     </div>
 
-    <button type="button" id="panelToggle" class="btn-solid theme-primary doc-panel-fab"
+    <button type="button" id="panelToggle"
+            class="btn-solid theme-primary btn-icon rounded-circle shadow position-fixed bottom-0 end-0 m-3 d-inline-flex md:d-none"
+            style="width:2.9rem;height:2.9rem;padding:0;z-index:1040;"
+            data-bs-toggle="drawer" data-bs-target="#docSideCol" aria-controls="docSideCol"
             aria-label="稿件面板" title="稿件面板">
       <i class="bi bi-sliders"></i>
     </button>
-    <div id="panelBackdrop" class="doc-panel-backdrop"></div>
 
     {% if revision_items %}
       <dialog class="dialog dialog-lg dialog-scrollable" id="revModal">
@@ -229,7 +239,8 @@
     <input type="hidden" name="EditorContent" id="docxContent">
   </form>
 
-  <div class="doc-saving" id="docSavingOverlay" hidden>
+  <div class="doc-saving position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+       id="docSavingOverlay" hidden>
     <div class="card shadow-sm d-flex flex-row align-items-center gap-2 px-3 py-2">
       <div class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></div>
       <span id="docSavingText">正在保存…</span>

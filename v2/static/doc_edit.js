@@ -616,34 +616,8 @@ const doSubmit = (e) => {
       if (e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); revShow(revIdx + 1); }
     }
-    if (e.key !== 'Escape') { return; }
-    const side = document.getElementById('docSideCol');
-    if (side && side.classList.contains('is-active')) {
-      side.classList.remove('is-active');
-      const bd = document.getElementById('panelBackdrop');
-      if (bd) bd.classList.remove('is-active');
-    }
   });
 })();
-
-/* 移动端面板抽屉（≤768px）：贴边按钮呼出/收起右栏面板浮层 */
-const panelFab = document.getElementById('panelToggle');
-if (panelFab) {
-  panelFab.addEventListener('click', function () {
-    const side = document.getElementById('docSideCol');
-    const bd = document.getElementById('panelBackdrop');
-    if (!side) { return; }
-    const open = side.classList.toggle('is-active');
-    if (bd) { bd.classList.toggle('is-active', open); }
-  });
-  const panelBd = document.getElementById('panelBackdrop');
-  if (panelBd) {
-    panelBd.addEventListener('click', function () {
-      document.getElementById('docSideCol').classList.remove('is-active');
-      panelBd.classList.remove('is-active');
-    });
-  }
-}
 
 window.addEventListener('DOMContentLoaded', initEditor);
 

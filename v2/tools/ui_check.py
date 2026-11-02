@@ -229,26 +229,41 @@ def check_print_and_download(page) -> None:
         check("下载按钮发出 docx 导出请求", bool(hit), hit[0].split("?")[0] if hit else "无请求")
 
 
+def check_desktop_panel(page) -> None:
+    """≥768px：响应式 drawer 应自动回到静态栏，悬浮按钮隐藏。"""
+    fab_visible = page.locator("#panelToggle").is_visible()
+    side = page.locator("#docSideCol")
+    pos = side.evaluate("el => getComputedStyle(el).position")
+    width = side.evaluate("el => el.getBoundingClientRect().width")
+    check("桌面端悬浮按钮隐藏", not fab_visible, "可见=%s" % fab_visible)
+    check("桌面端侧栏为静态栏", pos == "static" and width > 0, "%s / %.0fpx" % (pos, width))
+
+
 def check_mobile_panel(context) -> None:
     page = context.new_page()
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(BASE + "/docs/new/", wait_until="load")
     page.wait_for_timeout(500)
     fab = page.locator("#panelToggle")
+    side = page.locator("#docSideCol")
     if not fab.is_visible():
         check("移动端侧栏按钮可见", False, "390px 下仍不可见")
     else:
-        before = page.locator("#docSideCol").get_attribute("class") or ""
+        check("移动端侧栏初始收起", not side.evaluate("el => el.open"))
         fab.click()
-        page.wait_for_timeout(250)
-        after = page.locator("#docSideCol").get_attribute("class") or ""
-        backdrop = page.locator("#panelBackdrop").get_attribute("class") or ""
-        check("移动端侧栏抽屉打开", "is-active" in after and "is-active" in backdrop,
-              "%s → %s" % (before.strip()[-16:], after.strip()[-16:]))
-        page.evaluate("document.getElementById('panelBackdrop').click()")
-        page.wait_for_timeout(250)
-        check("点遮罩收起抽屉",
-              "is-active" not in (page.locator("#docSideCol").get_attribute("class") or ""))
+        page.wait_for_timeout(400)
+        opened = side.evaluate("el => el.open")
+        modal = side.evaluate("el => { try { return el.matches(':modal'); } catch (e) { return null; } }")
+        check("BS6 原生 drawer 打开", opened, "open=%s 原生模态=%s" % (opened, modal))
+        page.locator("#docSideCol .btn-close").click()
+        page.wait_for_timeout(400)
+        check("关闭按钮收起抽屉", not side.evaluate("el => el.open"))
+
+        fab.click()
+        page.wait_for_timeout(400)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        check("Esc 收起抽屉", not side.evaluate("el => el.open"))
     page.close()
 
 
@@ -330,6 +345,7 @@ def main() -> int:
             page.wait_for_timeout(700)
 
             print("— 编辑页：平台 / 记者 / 标签 / 修订 / 打印导出 —")
+            check_desktop_panel(page)
             check_doc_type(page)
             check_reporter_filter(page)
             check_tags(page)

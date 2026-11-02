@@ -310,8 +310,9 @@ main { overflow-x: clip; }
 
 /* ---------- 5. 稿件编辑页（Bootstrap 6） ----------
    结构：左列（标题 + 编辑器）/ 右列（作者、属性、标签三张卡）。
-   ≤768px 右列改为右侧滑出面板（#panelToggle 呼出、#panelBackdrop 收起）；
-   面板由 DocEdit.js 切换 .is-active，因此保留这一层布局样式，外观取 BS6 token。 */
+   右列是 BS6 原生响应式 drawer：<768px 由 #panelToggle（data-bs-toggle 触发）
+   滑出，≥768px 自动回到静态栏；开关、遮罩、Esc 均由 Bootstrap 接管，
+   这里只需把 drawer-body 的默认横排改回纵排。 */
 /* 编辑器区：占满左列剩余高度；外框、背景、圆角由 Bootstrap .card 承担 */
 .doc-edit .doc-left-col {
   display: flex;
@@ -336,60 +337,21 @@ main { overflow-x: clip; }
 .doc-edit .tag-cand:hover { box-shadow: 0 0 0 2px var(--bs-primary-base); }
 .doc-edit .tag-cand { margin: 2px 4px 2px 0; }
 
-/* 移动端抽屉与遮罩 */
-.doc-edit .doc-panel-fab {
-  position: fixed;
-  right: 1rem;
-  bottom: 1.25rem;
-  z-index: 1040;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.9rem;
-  height: 2.9rem;
-  padding: 0;
-  border-radius: 50%;
-  box-shadow: var(--bs-box-shadow);
+/* 移动端右栏：BS6 响应式 drawer（<768px 抽屉，≥768px 回到静态栏） */
+.doc-side-drawer .drawer-body {
+  flex-direction: column;
+  align-items: stretch;
 }
-.doc-edit .doc-panel-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1045;
-  display: none;
-  background: rgba(0, 0, 0, .3);
-}
-.doc-edit .doc-panel-backdrop.is-active { display: block; }
 
 @media screen and (max-width: 768px) {
-  .doc-edit .doc-side-col {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1050;
-    width: min(88vw, 21rem);
-    margin: 0;
-    padding: .85rem;
-    overflow-y: auto;
-    background: var(--bs-bg-body);
-    box-shadow: var(--bs-box-shadow-lg);
-    transform: translateX(105%);
-    transition: transform .2s ease;
-  }
-  .doc-edit .doc-side-col.is-active { transform: translateX(0); }
-  .doc-edit .doc-panel-fab { display: inline-flex; }
   .doc-edit .editor-body { min-height: 20rem; }
   .doc-edit .editor-body .w-e-text-container { min-height: 20rem; }
 }
 
-/* 保存遮罩 */
+/* 保存遮罩：定位/铺满/居中已由工具类承担，这里只保留半透明底色与层级
+   （BS6 无「全屏过渡遮罩」组件；保存会立即导航离开页面，用 dialog 反而过重） */
 .doc-edit .doc-saving {
-  position: fixed;
-  inset: 0;
   z-index: 1070;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: rgba(255, 255, 255, .72);
 }
 
