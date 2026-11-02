@@ -4,12 +4,10 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">模板与栏目管理</h1>
-  <div class="page-head-actions">
-    <a class="button is-small is-light" href="{% url 'rd_list' %}">返回串联单</a>
-  </div>
-</div>
+<header class="app-page-header">
+  <h1 class="app-page-title">模板与栏目</h1>
+  <span class="app-page-sub">串联单模板、审播单模板、栏目字典与 XLSX 模板</span>
+</header>
 
 {% if message %}
   <div class="notification is-success is-light py-2">{{ message }}</div>

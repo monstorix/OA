@@ -4,19 +4,21 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">用户管理</h1>
-  <div class="page-head-actions">
-    <div class="buttons mb-0">
-      <a class="button is-small is-light" href="{% url 'site_settings' %}">
-        <span class="icon is-small"><i data-lucide="settings"></i></span><span>站点设置</span>
-      </a>
-      <a class="button is-small is-link" href="{% url 'user_new' %}">
-        <span class="icon is-small"><i data-lucide="user-plus"></i></span><span>新增用户</span>
-      </a>
-    </div>
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
+    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+  </a>
+  <h1 class="app-page-title">用户与权限</h1>
+  <span class="app-page-sub">账号、角色与记者关联稿件管理</span>
+  <div class="app-page-actions">
+    <a class="button is-small is-light" href="{% url 'site_settings' %}">
+      <span class="icon is-small"><i data-lucide="settings"></i></span><span>站点设置</span>
+    </a>
+    <a class="button is-small is-link" href="{% url 'user_new' %}">
+      <span class="icon is-small"><i data-lucide="user-plus"></i></span><span>新增用户</span>
+    </a>
   </div>
-</div>
+</header>
 
 {% if message %}
   <div class="notification is-info is-light py-2">{{ message }}</div>

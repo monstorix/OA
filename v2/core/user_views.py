@@ -10,7 +10,16 @@ from django.shortcuts import redirect, render
 
 from core.auth import hash_password
 from core.decorators import role_required
-from core.models import Doc, DocEditLock, DocReporter, OAUser
+from core.models import (
+    Doc,
+    DocEditLock,
+    DocReporter,
+    DocformTpl,
+    OAUser,
+    Rundown,
+    RundownTpl,
+    Tag,
+)
 from core.siteconfig import score_total, site_name, update_site_values
 
 ROLES = ["记者", "编辑", "管理员"]
@@ -47,6 +56,27 @@ def _password_error(pass1: str, pass2: str) -> str:
     if pass1.strip() != pass2.strip():
         return "两次输入的密码不一致"
     return ""
+
+
+@role_required()
+def manage_home(request):
+    """管理概览：状态摘要 + 内容资源 / 系统管理分组入口。"""
+    denied = _admin_guard(request)
+    if denied:
+        return denied
+    return render(
+        request,
+        "core/manage.html",
+        {
+            "doc_count": Doc.objects.count(),
+            "pending_count": Doc.objects.filter(status=0).count(),
+            "user_count": OAUser.objects.count(),
+            "tag_count": Tag.objects.count(),
+            "rundown_count": Rundown.objects.count(),
+            "rundown_tpl_count": RundownTpl.objects.count(),
+            "docform_tpl_count": DocformTpl.objects.count(),
+        },
+    )
 
 
 @role_required()

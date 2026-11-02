@@ -3,12 +3,13 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <a class="button is-small is-light" href="{% url 'user_list' %}" aria-label="返回用户管理">
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
     <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
   </a>
-  <h1 class="title is-4">站点设置</h1>
-</div>
+  <h1 class="app-page-title">站点设置</h1>
+  <span class="app-page-sub">站点名称与稿件总分</span>
+</header>
 
 {% if message %}
   <div class="notification {% if danger %}is-danger{% else %}is-success{% endif %} is-light py-2">{{ message }}</div>

@@ -1,0 +1,222 @@
+/* app.css — v2 语义化页面骨架与导航分组
+   目标：模板不直接依赖框架修饰类；后续迁移 Bootstrap 6 时只替换这些组件的实现。
+   命名统一使用 app-*，与旧站 css/site.css 的页面类保持隔离。 */
+
+/* ---------- 1. 顶部导航分组 ---------- */
+.app-nav-group {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.app-nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  height: 3.25rem;
+  padding: 0 .75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.app-nav-toggle:hover,
+.app-nav-group.is-open > .app-nav-toggle,
+.app-nav-group.is-active > .app-nav-toggle {
+  background: var(--bulma-scheme-main, #fff);
+  color: var(--bulma-link, #1d5caf);
+}
+.app-nav-toggle .icon { transition: transform .15s ease; }
+.app-nav-group.is-open > .app-nav-toggle .icon { transform: rotate(180deg); }
+
+.app-nav-menu {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 12rem;
+  padding: .35rem 0;
+  background: #fff;
+  border: 1px solid hsl(0, 0%, 90%);
+  border-radius: .4rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+}
+.app-nav-group.is-open > .app-nav-menu,
+.app-nav-group:focus-within > .app-nav-menu,
+.app-nav-group:hover > .app-nav-menu {
+  display: block;
+}
+.app-nav-menu a {
+  display: block;
+  padding: .45rem .95rem;
+  color: hsl(0, 0%, 25%);
+  font-size: .8125rem;
+  white-space: nowrap;
+}
+.app-nav-menu a:hover { background: hsl(221, 14%, 96%); }
+.app-nav-menu a.is-active {
+  color: var(--bulma-link, #1d5caf);
+  font-weight: 600;
+  background: hsl(221, 14%, 96%);
+}
+
+@media screen and (max-width: 768px) {
+  .app-nav-group {
+    display: block;
+    width: 100%;
+  }
+  .app-nav-toggle {
+    width: 100%;
+    height: 2.5rem;
+    justify-content: space-between;
+    font-weight: 600;
+  }
+  .app-nav-menu,
+  .app-nav-group:hover > .app-nav-menu,
+  .app-nav-group:focus-within > .app-nav-menu {
+    position: static;
+    display: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 0 .25rem 1rem;
+  }
+  .app-nav-group.is-open > .app-nav-menu { display: block; }
+}
+
+/* ---------- 2. 页面标题栏（列表 / 工作台 / 设置 / 打印共用） ---------- */
+.app-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .85rem;
+  min-height: 2.75rem;
+  margin-bottom: 1rem;
+}
+.app-page-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.app-page-sub {
+  color: hsl(0, 0%, 45%);
+  font-size: .8125rem;
+}
+.app-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-left: auto;
+}
+.app-page-actions .buttons { margin-bottom: 0; }
+.app-page-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .35rem;
+  color: inherit;
+}
+.app-page-back:hover { background: hsl(221, 14%, 96%); }
+
+/* ---------- 3. 筛选条 / 批量条 / 区块 ---------- */
+.app-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .65rem .85rem;
+  padding: .85rem 1rem;
+  margin-bottom: .85rem;
+  background: #fff;
+  border: 1px solid hsl(0, 0%, 92%);
+  border-radius: .5rem;
+}
+.app-filter-bar .field { margin-bottom: 0; }
+
+.app-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  padding: .55rem .85rem;
+  margin-bottom: .85rem;
+  background: hsl(221, 70%, 97%);
+  border: 1px solid hsl(221, 60%, 88%);
+  border-radius: .5rem;
+}
+.app-selection-bar .buttons { margin-bottom: 0; }
+
+.app-section { margin-bottom: 1rem; }
+.app-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin-bottom: .75rem;
+}
+.app-section-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.app-section-actions { margin-left: auto; display: flex; gap: .5rem; }
+
+/* ---------- 4. 管理中心分组卡片 ---------- */
+.app-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: .85rem;
+  margin-bottom: 1rem;
+}
+.app-stat {
+  padding: 1rem 1.15rem;
+  background: #fff;
+  border: 1px solid hsl(0, 0%, 92%);
+  border-radius: .5rem;
+}
+.app-stat-label { color: hsl(0, 0%, 45%); font-size: .8125rem; }
+.app-stat-value { margin-top: .2rem; font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
+
+.app-group-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.app-module-group {
+  padding: 1rem 1.15rem;
+  background: #fff;
+  border: 1px solid hsl(0, 0%, 92%);
+  border-radius: .5rem;
+}
+.app-module-group h2 {
+  margin: 0 0 .65rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.app-module-link {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: .55rem .25rem;
+  border-top: 1px solid hsl(0, 0%, 95%);
+  color: inherit;
+}
+.app-module-link:first-of-type { border-top: 0; }
+.app-module-link:hover { background: hsl(221, 14%, 97%); }
+.app-module-link .icon { margin-top: .15rem; color: var(--bulma-link, #1d5caf); }
+.app-module-name { font-weight: 600; font-size: .9rem; }
+.app-module-desc { color: hsl(0, 0%, 45%); font-size: .75rem; margin-top: .1rem; }
+.app-module-meta { margin-left: auto; color: hsl(0, 0%, 50%); font-size: .75rem; white-space: nowrap; }
+
+@media screen and (max-width: 900px) {
+  .app-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-group-grid { grid-template-columns: 1fr; }
+}
+@media screen and (max-width: 768px) {
+  .app-page-actions { margin-left: 0; width: 100%; }
+  .app-stat-grid { grid-template-columns: 1fr 1fr; }
+}

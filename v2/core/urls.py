@@ -24,6 +24,7 @@ urlpatterns = [
     path("scores/save/", score_views.score_save, name="scores_save"),
     path("scores/report/", score_views.score_report, name="score_report"),
     path("users/", include("core.user_urls")),
+    path("manage/", user_views.manage_home, name="manage_home"),
     path("site/", user_views.site_settings, name="site_settings"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),

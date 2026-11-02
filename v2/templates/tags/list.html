@@ -4,9 +4,10 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">标签管理</h1>
-</div>
+<header class="app-page-header">
+  <h1 class="app-page-title">标签库</h1>
+  <span class="app-page-sub">标签维护、批量挂接与平台显示</span>
+</header>
 
 <form class="box" method="get" action="{% url 'tags_list' %}">
   <div class="field is-grouped">

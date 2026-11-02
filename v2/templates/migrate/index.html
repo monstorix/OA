@@ -4,9 +4,13 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">迁移数据体检</h1>
-</div>
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
+    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+  </a>
+  <h1 class="app-page-title">数据迁移体检</h1>
+  <span class="app-page-sub">一次性运维：结构探测、数据转换与旧稿迁入</span>
+</header>
 
 {% if action_result %}
   <div class="notification is-success is-light py-2">{{ action_result }}</div>

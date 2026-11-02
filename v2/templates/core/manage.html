@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}管理概览 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <h1 class="app-page-title">管理概览</h1>
+  <span class="app-page-sub">内容资源与系统配置的分组入口</span>
+  <div class="app-page-actions">
+    <a class="button is-small is-link" href="{% url 'user_new' %}">
+      <span class="icon is-small"><i data-lucide="user-plus"></i></span><span>新建用户</span>
+    </a>
+  </div>
+</header>
+
+<div class="app-stat-grid">
+  <div class="app-stat">
+    <div class="app-stat-label">稿件总数</div>
+    <div class="app-stat-value">{{ doc_count }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">未审稿件</div>
+    <div class="app-stat-value">{{ pending_count }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">用户</div>
+    <div class="app-stat-value">{{ user_count }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">标签</div>
+    <div class="app-stat-value">{{ tag_count }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">串联单</div>
+    <div class="app-stat-value">{{ rundown_count }}</div>
+  </div>
+</div>
+
+<div class="app-group-grid">
+  <section class="app-module-group">
+    <h2>内容资源</h2>
+    <a class="app-module-link" href="{% url 'tags_list' %}">
+      <span class="icon is-small"><i data-lucide="tags"></i></span>
+      <span>
+        <span class="app-module-name">标签库</span>
+        <span class="app-module-desc">标签维护、批量挂接、平台显示与一致性修复</span>
+      </span>
+      <span class="app-module-meta">{{ tag_count }} 个</span>
+    </a>
+    <a class="app-module-link" href="{% url 'templates' %}">
+      <span class="icon is-small"><i data-lucide="layout-template"></i></span>
+      <span>
+        <span class="app-module-name">模板与栏目</span>
+        <span class="app-module-desc">串联单模板、审播单模板、栏目字典与 XLSX 模板</span>
+      </span>
+      <span class="app-module-meta">{{ rundown_tpl_count }} / {{ docform_tpl_count }}</span>
+    </a>
+  </section>
+
+  <section class="app-module-group">
+    <h2>系统管理</h2>
+    <a class="app-module-link" href="{% url 'user_list' %}">
+      <span class="icon is-small"><i data-lucide="users"></i></span>
+      <span>
+        <span class="app-module-name">用户与权限</span>
+        <span class="app-module-desc">账号、角色与记者关联稿件管理</span>
+      </span>
+      <span class="app-module-meta">{{ user_count }} 个账号</span>
+    </a>
+    <a class="app-module-link" href="{% url 'site_settings' %}">
+      <span class="icon is-small"><i data-lucide="globe"></i></span>
+      <span>
+        <span class="app-module-name">站点设置</span>
+        <span class="app-module-desc">站点名称与稿件总分</span>
+      </span>
+      <span class="app-module-meta">运行配置</span>
+    </a>
+    <a class="app-module-link" href="{% url 'migrate' %}">
+      <span class="icon is-small"><i data-lucide="arrow-right-left"></i></span>
+      <span>
+        <span class="app-module-name">数据迁移体检</span>
+        <span class="app-module-desc">结构探测、数据转换与旧稿迁入</span>
+      </span>
+      <span class="app-module-meta">一次性运维</span>
+    </a>
+  </section>
+</div>
+
+{% endblock %}
