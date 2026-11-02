@@ -204,6 +204,25 @@ def doc_search(request):
         key: build_sort_link(key, next_dir if current_sort == key else "desc")
         for key in ("id", "play", "submit", "reporter")
     }
+    # 检索页顶部摘要：已生效条件 + 高级筛选项计数（决定折叠区是否默认展开）
+    active_filters = []
+    if kw_raw:
+        active_filters.append("关键字：%s" % kw_raw[:40])
+    if jzmc:
+        active_filters.append("记者：%s" % jzmc)
+    if type_raw in ("0", "1"):
+        active_filters.append("平台：%s" % ("标准" if type_raw == "0" else "新媒"))
+    if tagid:
+        tag_row = Tag.objects.filter(pk=tagid).first()
+        active_filters.append("标签：%s" % (tag_row.name if tag_row else tagid))
+    if gjdata:
+        active_filters.append("播出日期：%s" % gjdata.strftime("%Y-%m-%d"))
+    if ks or js:
+        active_filters.append("提交时间：%s ~ %s" % (
+            ks.strftime("%Y-%m-%d") if ks else "…",
+            js.strftime("%Y-%m-%d") if js else "…"))
+    adv_count = sum(1 for value in (jzmc, type_raw, tagid, gjdata, ks, js) if value)
+
     return render(
         request,
         "search/index.html",
@@ -232,6 +251,9 @@ def doc_search(request):
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
             "docform_templates": list(DocformTpl.objects.order_by("id")),
             "next_url": request.get_full_path(),
+            "active_filters": active_filters,
+            "adv_active": bool(adv_count),
+            "adv_count": adv_count,
             "batch_msg": (
                 f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
                 if (request.GET.get("tagged") or "").isdigit()

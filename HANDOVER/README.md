@@ -50,6 +50,14 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-02 第五轮）要点 — 外观与逻辑
+
+- **两级导航**：主栏（分组，点击即进入）+ 组内子栏（sticky，图标 + 文字，1 次点击切页）。
+  结构集中在 `core/context_processors.py` 的 `NAV_SECTIONS`，按角色过滤。
+- **检索页**：主搜索框独占一行 + 范围分段按钮 + 高级筛选 `collapse`（有生效条件时自动展开）+ 已生效条件 chips。
+- **批量条**吸底（`#boBar`），长列表滚动时仍可操作。
+- 工具栏模式约定见 `03-验证与后续.md` 第九轮表格（collapse / offcanvas / dropdown / 吸底条 / btn-group）。
+
 ## 本轮（2026-11-02 第四轮）要点 — P2 结构整理
 
 - 抽出 `core/common.py`（`to_int`/`is_editor`/`user_exists`/`parse_date`/`parse_ids`/`SAFE_FILENAME`…）
@@ -58,7 +66,7 @@ python3 manage.py runserver 127.0.0.1:8802
 - `docs_views.py` 拆除为 `docs_edit` / `docs_list` / `docs_export`；
   `rundown_views.py` 拆除为 `rd_common`（常量+助手）/ `rd_list` / `rd_edit` / `rd_export`。
 - 新增 **`v2/tools/ui_check.py`**（playwright 行为级检查，14 项：平台切换、记者搜索、标签点选/移除、打印输出、docx 下载请求、修订浮层、移动端抽屉，另扫 15 个页面的 JS 异常）。
-- 新增 **`v2/tools/regress.py`**（55 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
+- 新增 **`v2/tools/regress.py`**（57 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
   匿名拦截、稿件全链路 9 项、串联单导出 3 项、串联单写流程 12 项、公共函数契约 5 项、附件响应、keepalive、模板列表。
   **任何结构改动后先跑它**（`python3 tools/regress.py`，失败退出码 1）。
 

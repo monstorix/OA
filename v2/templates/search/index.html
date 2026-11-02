@@ -8,67 +8,87 @@
   <span class="app-page-sub">标题、正文与记者/平台/标签/日期组合检索</span>
 </header>
 
-<form class="card card-body mb-3" method="get" action="{% url 'doc_search' %}">
+<form class="app-search-hero" method="get" action="{% url 'doc_search' %}">
   <input type="hidden" name="ssxs" value="shi">
-  <div class="row g-2 mb-2">
-    <div class="col-12 lg:col-9">
-      <label class="form-label" for="srKeyword">关键字</label>
-      <input class="form-control form-control-sm" id="srKeyword" type="text" name="keyword"
-             value="{{ kw }}" placeholder="标题 / 正文关键字（空白不敏感）">
-    </div>
-    <div class="col-12 lg:col-3">
-      <label class="form-label" for="srScope">范围</label>
-      <select class="form-control form-control-sm" id="srScope" name="scope">
-        <option value=""{% if not scope %} selected{% endif %}>标题 + 正文</option>
-        <option value="title"{% if scope == 'title' %} selected{% endif %}>仅标题</option>
-        <option value="content"{% if scope == 'content' %} selected{% endif %}>仅正文</option>
-      </select>
-    </div>
+
+  {# 主输入：一屏内唯一「大声」的元素 #}
+  <div class="input-group input-group-lg app-search-hero-input">
+    <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+    <input class="form-control" type="text" id="srKeyword" name="keyword" value="{{ kw }}"
+           placeholder="搜索标题或正文；留空则只用筛选条件" autocomplete="off">
+    <button class="btn-solid theme-primary" type="submit">检索</button>
   </div>
-  <div class="row g-2 align-items-end">
-    <div class="col-6 sm:col-4 lg:col-2">
-      <label class="form-label" for="srJzmc">记者</label>
-      <select class="form-control form-control-sm" name="jzmc" id="srJzmc">
-        <option value="">全部记者</option>
-        {% for item in reporter_options %}
-          <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
-        {% endfor %}
-      </select>
+
+  {# 次级：范围分段 + 高级筛选开关 + 已生效条件摘要 #}
+  <div class="app-search-hero-bar">
+    <div class="btn-group btn-group-sm" role="group" aria-label="检索范围">
+      <input type="radio" class="btn-check" name="scope" id="scopeAll" value=""{% if not scope %} checked{% endif %}>
+      <label class="btn-outline theme-secondary" for="scopeAll">标题+正文</label>
+      <input type="radio" class="btn-check" name="scope" id="scopeTitle" value="title"{% if scope == 'title' %} checked{% endif %}>
+      <label class="btn-outline theme-secondary" for="scopeTitle">仅标题</label>
+      <input type="radio" class="btn-check" name="scope" id="scopeContent" value="content"{% if scope == 'content' %} checked{% endif %}>
+      <label class="btn-outline theme-secondary" for="scopeContent">仅正文</label>
     </div>
-    <div class="col-6 sm:col-4 lg:col-2">
-      <label class="form-label" for="srType">平台</label>
-      <select class="form-control form-control-sm" name="docType" id="srType">
-        <option value=""{% if not type_filter %} selected{% endif %}>全部平台</option>
-        <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
-        <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
-      </select>
-    </div>
-    <div class="col-6 sm:col-4 lg:col-2">
-      <label class="form-label" for="srTag">标签</label>
-      <select class="form-control form-control-sm" name="tagid" id="srTag">
-        <option value="">全部标签</option>
-        {% for tag in tag_options %}
-          <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-6 sm:col-4 lg:col-2">
-      <label class="form-label" for="srGj">播出日期</label>
-      <input class="form-control form-control-sm" type="date" id="srGj" name="gjdata" value="{{ gjdata }}">
-    </div>
-    <div class="col-12 sm:col-8 lg:col-2">
-      <label class="form-label">提交时间（可只填一端）</label>
-      <div class="input-group input-group-sm">
-        <input class="form-control" type="date" name="docdataks" value="{{ docdataks }}" aria-label="起始日">
-        <span class="input-group-text">—</span>
-        <input class="form-control" type="date" name="docdatajs" value="{{ docdatajs }}" aria-label="截止日">
+
+    <button class="btn-link app-adv-toggle" type="button" data-bs-toggle="collapse"
+            data-bs-target="#advFilters" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
+            aria-controls="advFilters" id="advToggle">
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>高级筛选
+      {% if adv_count %}<span class="badge">{{ adv_count }}</span>{% endif %}
+      <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
+    </button>
+
+    {% if active_filters %}
+      <div class="app-search-chips ms-auto">
+        {% for item in active_filters %}<span class="app-chip">{{ item }}</span>{% endfor %}
+        <a class="app-chip-clear" href="{% url 'doc_search' %}">清除全部</a>
       </div>
-    </div>
-    <div class="col-12 lg:col-2">
-      <div class="d-flex gap-2">
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-search me-1"></i>检索
-        </button>
+    {% endif %}
+  </div>
+
+  {# 高级筛选：默认收起；有生效的高级条件时由服务端加 show，避免「条件看不见」 #}
+  <div class="collapse{% if adv_active %} show{% endif %}" id="advFilters">
+    <div class="app-adv-grid">
+      <div>
+        <label class="form-label" for="srJzmc">记者</label>
+        <select class="form-control form-control-sm" name="jzmc" id="srJzmc">
+          <option value="">全部记者</option>
+          {% for item in reporter_options %}
+            <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="srType">平台</label>
+        <select class="form-control form-control-sm" name="docType" id="srType">
+          <option value=""{% if not type_filter %} selected{% endif %}>全部平台</option>
+          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
+          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="srTag">标签</label>
+        <select class="form-control form-control-sm" name="tagid" id="srTag">
+          <option value="">全部标签</option>
+          {% for tag in tag_options %}
+            <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="srGjdate">播出日期</label>
+        <input class="form-control form-control-sm" type="date" name="gjdate" id="srGjdate" value="{{ gjdata }}">
+      </div>
+      <div class="app-adv-wide">
+        <label class="form-label">提交时间（可只填一端）</label>
+        <div class="input-group input-group-sm">
+          <input class="form-control" type="date" name="docdataks" value="{{ docdataks }}" aria-label="起始日">
+          <span class="input-group-text">—</span>
+          <input class="form-control" type="date" name="docdatajs" value="{{ docdatajs }}" aria-label="截止日">
+        </div>
+      </div>
+      <div class="app-adv-actions">
+        <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-funnel me-1"></i>应用条件</button>
         <a class="btn-outline theme-secondary btn-sm" href="{% url 'doc_search' %}">清除条件</a>
       </div>
     </div>

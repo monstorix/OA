@@ -99,6 +99,34 @@ def group_pages() -> None:
     for path in paths:
         check("页面 %s" % path, _one(path))
 
+    def _subnav():
+        """两级导航：主栏存在、组内子栏存在且当前项标记 aria-current。"""
+        html = get(client, "/docs/")
+        assert 'app-nav-top' in html, "缺少一级主栏"
+        assert 'app-subnav' in html, "缺少组内子栏"
+        assert 'aria-current="page"' in html, "当前项未标记"
+        assert html.count('app-subnav-list') == 1, "子栏结构异常"
+        # 跨组页面：子栏应换成该组的项
+        html2 = get(client, "/users/")
+        assert "用户与权限" in html2, "系统管理组子栏缺失"
+        return "主栏 + 子栏"
+
+    check("导航：一级主栏 + 组内子栏", _subnav)
+
+    def _search_hero():
+        """检索页：主搜索框 + 高级筛选折叠 + 已生效条件摘要。"""
+        empty = get(client, "/search/")
+        assert "app-search-hero" in empty, "缺少主搜索区"
+        assert 'id="advFilters"' in empty, "缺少高级筛选折叠区"
+        assert "collapse show" not in empty, "无条件时不应默认展开"
+        filled = get(client, "/search/?ssxs=shi&keyword=x&docType=1")
+        assert "collapse show" in filled, "有高级条件时应默认展开"
+        assert "app-chip" in filled, "缺少已生效条件摘要"
+        assert "平台：新媒" in filled, "摘要未反映平台条件"
+        return "折叠/展开/摘要均正确"
+
+    check("检索页：主搜索框与折叠筛选", _search_hero)
+
     def _edit_contract():
         html = get(client, "/docs/new/")
         need = ["docForm", "DocTitle", "EditorContent", "repRows", "tagSelBox",

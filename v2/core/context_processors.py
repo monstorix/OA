@@ -1,34 +1,123 @@
-"""模板上下文：站点名、当前用户与导航分组。"""
+"""模板上下文：站点名、当前用户与两级导航。
+
+导航结构（两级）：
+    一级（顶部主栏）：内容生产 / 内容资源 / 系统管理——点击**直接进入该组首个页面**（1 次点击）；
+    二级（组内子栏）：当前组的页面清单（带图标），sticky 吸附在主栏下方。
+
+这样「切换同一组内的页面」永远是 1 次点击；只有「跨组」才需要再点一次主栏，
+而且主栏本身也是链接、带图标，不需要先展开菜单。
+"""
+
+from __future__ import annotations
+
+from django.urls import NoReverseMatch, reverse
 
 from core.siteconfig import site_name
 
-NAV_GROUPS = {
-    "content": {
-        "docs_list", "docs_new", "docs_edit", "docs_save", "doc_preview",
-        "doc_search", "scores", "score_report",
-        "docform_picker", "docform_print",
-        "rd_list", "rd_create", "rd_edit", "rd_print",
+# 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
+WORK_ROLES = frozenset({"bj", "admin"})
+
+NAV_SECTIONS = (
+    {
+        "key": "content",
+        "label": "内容生产",
+        "icon": "bi-collection-play",
+        "items": (
+            ("docs_list", "稿件库", "bi-folder2-open",
+             {"docs_list", "docs_new", "docs_edit", "docs_save", "docs_new_check",
+              "docs_delete", "docs_review", "docs_edit_lock", "docs_batch_tag",
+              "docs_batch_download", "docs_export_docx"},
+             None),
+            ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, None),
+            ("scores", "稿件计分", "bi-star", {"scores", "score_save", "score_report"}, None),
+            ("docform_picker", "审播单", "bi-clipboard-check",
+             {"docform_picker", "docform_print", "docform_xlsx", "docform_meta"}, WORK_ROLES),
+            ("rd_list", "播出串联单", "bi-list-ol",
+             {"rd_list", "rd_edit", "rd_print", "rd_create", "rd_delete", "rd_meta",
+              "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_save_items", "rd_delete_item",
+              "rd_move_item", "rd_item_quick_edit", "rd_pick", "rd_options",
+              "rd_append_docs", "rd_export", "rd_xlsx"}, WORK_ROLES),
+        ),
     },
-    "resources": {
-        "tags_list", "tag_attach", "tag_attach_apply", "tag_maint", "templates",
+    {
+        "key": "resources",
+        "label": "内容资源",
+        "icon": "bi-tags",
+        "items": (
+            ("tags_list", "标签库", "bi-tags",
+             {"tags_list", "tag_attach", "tag_attach_apply", "tag_maint"}, WORK_ROLES),
+            ("templates", "模板与栏目", "bi-layout-text-window",
+             {"templates", "template_save", "template_delete"}, WORK_ROLES),
+        ),
     },
-    "system": {
-        "manage_home", "user_list", "user_new", "user_edit",
-        "site_settings", "migrate",
+    {
+        "key": "system",
+        "label": "系统管理",
+        "icon": "bi-gear",
+        "items": (
+            ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, frozenset({"admin"})),
+            ("user_list", "用户与权限", "bi-people",
+             {"user_list", "user_new", "user_edit", "user_delete"}, frozenset({"admin"})),
+            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, frozenset({"admin"})),
+            ("migrate", "数据迁移体检", "bi-arrow-left-right", {"migrate"}, frozenset({"admin"})),
+        ),
     },
-    "account": {"myinfo", "register", "findpass", "login"},
-}
+)
+
+
+def _safe_reverse(name: str) -> str:
+    try:
+        return reverse(name)
+    except NoReverseMatch:
+        return ""
+
+
+def _build_sections(role: str) -> list[dict]:
+    sections = []
+    for raw in NAV_SECTIONS:
+        items = []
+        for url_name, label, icon, matches, roles in raw["items"]:
+            if roles is not None and role not in roles:
+                continue
+            url = _safe_reverse(url_name)
+            if not url:
+                continue
+            items.append({
+                "url": url, "label": label, "icon": icon, "matches": matches, "name": url_name,
+            })
+        if items:
+            sections.append({
+                "key": raw["key"], "label": raw["label"], "icon": raw["icon"],
+                "url": items[0]["url"], "items": items,
+            })
+    return sections
 
 
 def site(request):
+    user = getattr(request, "user", None)
+    role = getattr(user, "role", "") or ""
     view_name = getattr(getattr(request, "resolver_match", None), "url_name", "") or ""
-    active_nav = ""
-    for group, names in NAV_GROUPS.items():
-        if view_name in names:
-            active_nav = group
+
+    sections = _build_sections(role)
+    active_section = None
+    active_item = None
+    for section in sections:
+        for item in section["items"]:
+            if view_name and view_name in item["matches"]:
+                active_section, active_item = section, item
+                break
+        if active_section:
             break
+
+    # 给模板一个现成的 active 标记，避免模板里再做集合判断
+    for section in sections:
+        for item in section["items"]:
+            item["active"] = item is active_item
+
     return {
         "site_name": site_name(),
-        "current_user": getattr(request, "user", None),
-        "active_nav": active_nav,
+        "current_user": user,
+        "nav_sections": sections,
+        "active_nav": active_section["key"] if active_section else "",
+        "active_section": active_section,
     }

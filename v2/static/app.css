@@ -10,6 +10,72 @@
   --app-surface-muted: hsl(221, 14%, 96%);
 }
 
+/* ---------- 0. 两级导航：主栏（分组）+ 组内子栏 ---------- */
+/* 主栏是链接而不是菜单开关：进入某组只需 1 次点击；组内切页永远 1 次。 */
+.app-navbar {
+  --app-navbar-h: 3.4rem;
+  min-height: var(--app-navbar-h);
+  border-bottom: 1px solid rgba(0, 0, 0, .08);
+}
+.app-navbar .navbar-brand {
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+.app-nav-top { gap: .15rem; }
+.app-nav-top .nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: .45rem .75rem;
+  border-radius: .4rem;
+  color: inherit;
+  opacity: .82;
+  font-size: .95rem;
+  white-space: nowrap;
+}
+.app-nav-top .nav-link:hover { opacity: 1; background: rgba(255, 255, 255, .14); }
+.app-nav-top .nav-link.active { opacity: 1; font-weight: 600; background: rgba(255, 255, 255, .2); }
+
+.app-subnav {
+  position: sticky;
+  top: var(--app-navbar-h, 3.4rem);
+  z-index: 1025;
+  background: var(--app-surface);
+  border-bottom: 1px solid var(--app-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+.app-subnav-list {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-subnav-list::-webkit-scrollbar { display: none; }
+.app-subnav .nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: .55rem .8rem;
+  color: var(--app-muted);
+  font-size: .9rem;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.app-subnav .nav-link:hover { color: var(--app-accent); }
+.app-subnav .nav-link.active {
+  color: var(--app-accent);
+  font-weight: 600;
+  border-bottom-color: var(--app-accent);
+}
+@media (max-width: 575.98px) {
+  .app-subnav { top: 3.2rem; }
+}
+
+/* 抽屉里的分组标题（原先依赖 Bulma 的 .menu-label，迁移后补上） */
+.menu-label {
+  margin: .75rem 0 .35rem;
+  color: var(--app-muted);
+  font-size: .75rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
 /* ---------- 1. 页面标题栏（列表 / 工作台 / 设置 / 打印共用） ---------- */
 .app-page-header {
   display: flex;
@@ -47,7 +113,93 @@
 }
 .app-page-back:hover { background: hsl(221, 14%, 96%); }
 
+/* ---------- 1.5 检索页：主搜索框 + 折叠筛选 ---------- */
+/* 一屏内只有一个「大声」的元素（搜索框），其余筛选收进折叠区。 */
+.app-search-hero {
+  padding: 1rem 1.1rem 1.05rem;
+  margin-bottom: 1rem;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: .75rem;
+}
+.app-search-hero-input .form-control { font-size: 1.05rem; }
+.app-search-hero-input .input-group-text {
+  background: var(--app-surface-muted);
+  border-right: 0;
+  color: var(--app-muted);
+}
+.app-search-hero-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem 1rem;
+  margin-top: .85rem;
+}
+/* 范围分段按钮：Bootstrap btn-check 的选中态（项目按钮不是 .btn，需自己补） */
+.btn-check:checked + .btn-outline.theme-secondary {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: #fff;
+}
+.app-adv-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .15rem;
+  padding: .2rem .4rem;
+  border: 0;
+  background: none;
+  color: var(--app-accent);
+  font-size: .9rem;
+}
+.app-adv-toggle .badge {
+  background: var(--app-accent);
+  color: #fff;
+  font-weight: 500;
+  margin-left: .15rem;
+}
+.app-adv-caret { transition: transform .18s ease; }
+.app-adv-toggle[aria-expanded="true"] .app-adv-caret { transform: rotate(180deg); }
+.app-search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+}
+.app-chip {
+  padding: .12rem .6rem;
+  background: var(--app-surface-muted);
+  border-radius: 999px;
+  color: var(--app-muted);
+  font-size: .8rem;
+}
+.app-chip-clear { font-size: .8rem; }
+.app-adv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  gap: .75rem 1rem;
+  margin-top: .9rem;
+  padding-top: .9rem;
+  border-top: 1px dashed var(--app-border);
+}
+.app-adv-actions {
+  display: flex;
+  align-items: end;
+  gap: .5rem;
+}
+@media (min-width: 992px) {
+  .app-adv-wide { grid-column: span 2; }
+}
+
 /* ---------- 2. 筛选条 / 批量条 / 区块 ---------- */
+/* 批量操作条：仅在勾选后出现，吸底显示，长列表滚动时也能直接操作 */
+#boBar {
+  position: sticky;
+  bottom: .75rem;
+  z-index: 1020;
+  box-shadow: 0 .35rem 1rem rgba(0, 0, 0, .12);
+  border-color: var(--app-accent) !important;
+}
+#boBar .badge { font-weight: 500; }
 .app-filter-bar {
   display: flex;
   flex-wrap: wrap;
