@@ -1,7 +1,6 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}稿件库 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 {% if newdoc_alert %}
@@ -11,155 +10,146 @@
   <h1 class="app-page-title">稿件库</h1>
   <span class="app-page-sub">浏览、筛选与批量处理稿件</span>
   <div class="app-page-actions">
-    <a class="button is-small is-link" href="{% url 'docs_new' %}">
-      <span class="icon is-small"><i data-lucide="upload"></i></span>
-      <span>上传稿件</span>
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
+      <i class="bi bi-upload me-1"></i>上传稿件
     </a>
   </div>
 </header>
 
 {% if denied_msg %}
-  <div id="deniedToast" class="notification is-warning denied-toast" role="alert">
-    <span class="icon is-medium mr-2" style="flex:none;"><i data-lucide="shield-alert"></i></span>
-    <span>{{ denied_msg }}</span>
-  </div>
+  <div id="deniedToast" class="alert theme-warning" role="alert">{{ denied_msg }}</div>
 {% endif %}
 {% if batch_msg %}
-  <div class="notification is-success is-light py-2">{{ batch_msg }}</div>
+  <div class="alert theme-success" role="alert">{{ batch_msg }}</div>
 {% endif %}
 
 {% include "docs/_batch_bar.html" %}
 
 {% if total %}
   <div id="srResult">
-    <div class="level is-mobile mb-3">
-      <div class="level-left">
-        <div class="level-item"><span class="is-size-7 has-text-grey mr-1">排序</span></div>
-        <div class="level-item">
-          <div class="buttons are-small">
-            <a class="button is-small{% if current_sort == 'id' %} is-link{% endif %}"
-               href="{% url 'docs_list' %}?sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
-              记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-            </a>
-            <a class="button is-small{% if current_sort == 'play' %} is-link{% endif %}"
-               href="{% url 'docs_list' %}?sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
-              播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-            </a>
-            <a class="button is-small{% if current_sort == 'submit' %} is-link{% endif %}"
-               href="{% url 'docs_list' %}?sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
-              提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-            </a>
-            <a class="button is-small{% if current_sort == 'reporter' %} is-link{% endif %}"
-               href="{% url 'docs_list' %}?sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
-              记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-            </a>
-          </div>
-        </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <span class="fg-3 small">排序</span>
+      <div class="d-flex flex-wrap gap-1">
+        <a class="btn-sm {% if current_sort == 'id' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+           href="{% url 'docs_list' %}?sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
+          记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+        </a>
+        <a class="btn-sm {% if current_sort == 'play' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+           href="{% url 'docs_list' %}?sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
+          播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+        </a>
+        <a class="btn-sm {% if current_sort == 'submit' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+           href="{% url 'docs_list' %}?sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
+          提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+        </a>
+        <a class="btn-sm {% if current_sort == 'reporter' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+           href="{% url 'docs_list' %}?sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
+          记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+        </a>
       </div>
     </div>
 
-    <div class="table-container">
-      <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
-        <thead>
-          <tr>
-            <th style="width:2.5em;"><input type="checkbox" id="boAll" aria-label="全选当前页"></th>
-            <th>记录号</th>
-            <th>稿件标题</th>
-            <th>平台</th>
-            <th>标签</th>
-            <th>记者</th>
-            <th>播出时间</th>
-            <th>提交时间</th>
-            <th>审稿状态</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for row in rows %}
-          <tr>
-            <td><input type="checkbox" class="bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-            <td class="td-nowrap" data-label="记录号">{{ row.id }}</td>
-            <td class="td-title" data-label="稿件标题" title="{{ row.title }}">{{ row.title|truncatechars:22 }}</td>
-            <td class="td-tags" data-label="平台">
-              <span class="tag has-icon tag-badge tag-pf" style="background:{{ row.platform_color }};" title="平台标签">
-                <i data-lucide="{% if row.type == 1 %}smartphone{% else %}tv{% endif %}"></i>{{ row.platform_name }}
-              </span>
-            </td>
-            <td class="td-tags" data-label="标签">
-              {% for tag in row.tags %}
-                {% if tag.kind == 2 %}
-                  <span class="tag has-icon tag-badge tag-type" style="background:{{ tag.color }};" title="类型标签">
-                    <i data-lucide="tag"></i>{{ tag.name }}
+    <div class="table-card">
+      <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col" style="width:2.5em;"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
+              <th scope="col">记录号</th>
+              <th scope="col">稿件标题</th>
+              <th scope="col">平台</th>
+              <th scope="col">标签</th>
+              <th scope="col">记者</th>
+              <th scope="col">播出时间</th>
+              <th scope="col">提交时间</th>
+              <th scope="col">审稿状态</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
+              <td class="text-nowrap">{{ row.id }}</td>
+              <td title="{{ row.title }}">{{ row.title|truncatechars:22 }}</td>
+              <td>
+                <span class="badge" style="background:{{ row.platform_color }};color:#1f1f1f;" title="平台标签">
+                  <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
+                </span>
+              </td>
+              <td>
+                {% for tag in row.tags %}
+                  <span class="badge me-1" style="background:{{ tag.color }};color:#1f1f1f;"
+                        title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
+                    <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i>{{ tag.name }}
                   </span>
-                {% else %}
-                  <span class="tag has-icon tag-badge tag-col" style="background:{{ tag.color }};" title="专栏标签">
-                    <i data-lucide="hash"></i>{{ tag.name }}
+                {% endfor %}
+              </td>
+              <td>
+                {{ row.reporter|truncatechars:20 }}
+                {% if row.extra_count %}
+                  <span class="badge theme-secondary" title="合作记者：{{ row.extra_names }}">
+                    <i class="bi bi-people me-1"></i>+{{ row.extra_count }}
                   </span>
                 {% endif %}
-              {% endfor %}
-            </td>
-            <td data-label="记者">
-              {{ row.reporter|truncatechars:20 }}
-              {% if row.extra_count %}
-                <span class="tag has-icon is-link is-light" title="合作记者：{{ row.extra_names }}">
-                  <i data-lucide="users"></i>+{{ row.extra_count }}
-                </span>
-              {% endif %}
-            </td>
-            <td class="td-nowrap" data-label="播出时间">{{ row.play }}</td>
-            <td class="td-nowrap" data-label="提交时间">{{ row.submit }}</td>
-            <td data-label="审稿状态">
-              {% if row.status == 1 %}
-                <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span>
-              {% elif row.status == 2 %}
-                <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span>
-              {% elif is_editor %}
-                <form method="post" action="{% url 'docs_review' row.id 1 %}" class="review-actions">
-                  {% csrf_token %}
-                  <button class="button is-small is-success" type="submit" formaction="{% url 'docs_review' row.id 1 %}">
-                    <span class="icon is-small"><i data-lucide="check"></i></span><span>通过</span>
-                  </button>
-                  <button class="button is-small is-danger" type="submit" formaction="{% url 'docs_review' row.id 2 %}">
-                    <span class="icon is-small"><i data-lucide="x"></i></span><span>不通过</span>
-                  </button>
-                </form>
-              {% else %}
-                <span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span>
-              {% endif %}
-            </td>
-            <td class="td-actions">
-              <a class="button is-small is-link is-light" href="{% url 'docs_edit' row.id %}" target="_blank">
-                <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
-              </a>
-              {% if is_editor %}
-                <form method="post" action="{% url 'docs_delete' row.id %}" class="is-inline-block"
-                      data-confirm="确定删除该稿件吗？" data-danger>
-                  {% csrf_token %}
-                  <button class="button is-small is-danger is-light" type="submit">
-                    <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
-                  </button>
-                </form>
-              {% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
+              </td>
+              <td class="text-nowrap">{{ row.play }}</td>
+              <td class="text-nowrap">{{ row.submit }}</td>
+              <td>
+                {% if row.status == 1 %}
+                  <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
+                {% elif row.status == 2 %}
+                  <span class="badge theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
+                {% elif is_editor %}
+                  <form method="post" action="{% url 'docs_review' row.id 1 %}" class="d-flex gap-1">
+                    {% csrf_token %}
+                    <button class="btn-outline theme-success btn-sm" type="submit" formaction="{% url 'docs_review' row.id 1 %}">
+                      <i class="bi bi-check-lg me-1"></i>通过
+                    </button>
+                    <button class="btn-outline theme-danger btn-sm" type="submit" formaction="{% url 'docs_review' row.id 2 %}">
+                      <i class="bi bi-x-lg me-1"></i>不通过
+                    </button>
+                  </form>
+                {% else %}
+                  <span class="badge theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">
+                <div class="d-flex align-items-center gap-1">
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank">
+                    <i class="bi bi-pencil me-1"></i>编辑
+                  </a>
+                  {% if is_editor %}
+                    <form method="post" action="{% url 'docs_delete' row.id %}" class="d-inline"
+                          data-confirm="确定删除该稿件吗？" data-danger>
+                      {% csrf_token %}
+                      <button class="btn-subtle theme-danger btn-sm" type="submit">
+                        <i class="bi bi-trash me-1"></i>删除
+                      </button>
+                    </form>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
 
     {% url 'docs_list' as page_url %}
-    {% include "partials/pagination.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
+    {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
   </div>
 {% else %}
-  <div class="box has-text-centered py-5 mt-5">
-    <span class="icon is-large has-text-warning"><i data-lucide="inbox"></i></span>
-    <h2 class="title is-5 mt-3 mb-1">
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-inbox fs-1 fg-3"></i>
+    <h2 class="h5 mt-3 mb-1">
       {% if current_user.role == 'jz' %}还没有属于您的稿件{% else %}稿件库还没有稿件{% endif %}
     </h2>
-    <p class="help mb-0">点击下方按钮创建第一篇稿件。</p>
-    <div class="buttons is-centered mt-4 mb-1">
-      <a class="button is-link" href="{% url 'docs_new' %}">
-        <span class="icon is-small"><i data-lucide="upload"></i></span><span>上传稿件</span>
+    <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
+    <div>
+      <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
+        <i class="bi bi-upload me-1"></i>上传稿件
       </a>
     </div>
   </div>
@@ -167,17 +157,13 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
 <script src="{% static 'batchops.js' %}?v=20261102"></script>
 <script src="{% static 'docs_newdoc.js' %}?v=20261102"></script>
 <script>
   (function () {
-    var t = document.getElementById('deniedToast');
-    if (!t) { return; }
-    setTimeout(function () {
-      t.classList.add('denied-toast-out');
-      setTimeout(function () { t.remove(); }, 500);
-    }, 3500);
+    var el = document.getElementById('deniedToast');
+    if (!el) { return; }
+    setTimeout(function () { el.remove(); }, 3500);
   })();
 </script>
 {% endblock %}

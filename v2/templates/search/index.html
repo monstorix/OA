@@ -1,7 +1,6 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}稿件检索 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
@@ -9,226 +8,214 @@
   <span class="app-page-sub">标题、正文与记者/平台/标签/日期组合检索</span>
 </header>
 
-<form class="box" method="get" action="{% url 'doc_search' %}">
+<form class="card card-body mb-3" method="get" action="{% url 'doc_search' %}">
   <input type="hidden" name="ssxs" value="shi">
-  <div class="field is-grouped is-grouped-multiline mb-2">
-    <div class="control is-expanded">
-      <input class="input is-small" type="text" name="keyword" value="{{ kw }}" placeholder="标题 / 正文关键字（空白不敏感）">
+  <div class="row g-2 mb-2">
+    <div class="col-12 lg:col-9">
+      <label class="form-label" for="srKeyword">关键字</label>
+      <input class="form-control form-control-sm" id="srKeyword" type="text" name="keyword"
+             value="{{ kw }}" placeholder="标题 / 正文关键字（空白不敏感）">
     </div>
-    <div class="control">
-      <div class="select is-small">
-        <select name="scope" aria-label="关键字范围">
-          <option value=""{% if not scope %} selected{% endif %}>标题 + 正文</option>
-          <option value="title"{% if scope == 'title' %} selected{% endif %}>仅标题</option>
-          <option value="content"{% if scope == 'content' %} selected{% endif %}>仅正文</option>
-        </select>
-      </div>
+    <div class="col-12 lg:col-3">
+      <label class="form-label" for="srScope">范围</label>
+      <select class="form-control form-control-sm" id="srScope" name="scope">
+        <option value=""{% if not scope %} selected{% endif %}>标题 + 正文</option>
+        <option value="title"{% if scope == 'title' %} selected{% endif %}>仅标题</option>
+        <option value="content"{% if scope == 'content' %} selected{% endif %}>仅正文</option>
+      </select>
     </div>
   </div>
-  <div class="field is-grouped is-grouped-multiline mb-0">
-    <div class="control">
-      <label class="label is-small mb-1" for="srJzmc">记者</label>
-      <div class="select is-small">
-        <select name="jzmc" id="srJzmc">
-          <option value="">全部记者</option>
-          {% for item in reporter_options %}
-            <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
-          {% endfor %}
-        </select>
+  <div class="row g-2 align-items-end">
+    <div class="col-6 sm:col-4 lg:col-2">
+      <label class="form-label" for="srJzmc">记者</label>
+      <select class="form-control form-control-sm" name="jzmc" id="srJzmc">
+        <option value="">全部记者</option>
+        {% for item in reporter_options %}
+          <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 sm:col-4 lg:col-2">
+      <label class="form-label" for="srType">平台</label>
+      <select class="form-control form-control-sm" name="docType" id="srType">
+        <option value=""{% if not type_filter %} selected{% endif %}>全部平台</option>
+        <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
+        <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
+      </select>
+    </div>
+    <div class="col-6 sm:col-4 lg:col-2">
+      <label class="form-label" for="srTag">标签</label>
+      <select class="form-control form-control-sm" name="tagid" id="srTag">
+        <option value="">全部标签</option>
+        {% for tag in tag_options %}
+          <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 sm:col-4 lg:col-2">
+      <label class="form-label" for="srGj">播出日期</label>
+      <input class="form-control form-control-sm" type="date" id="srGj" name="gjdata" value="{{ gjdata }}">
+    </div>
+    <div class="col-12 sm:col-8 lg:col-2">
+      <label class="form-label">提交时间（可只填一端）</label>
+      <div class="input-group input-group-sm">
+        <input class="form-control" type="date" name="docdataks" value="{{ docdataks }}" aria-label="起始日">
+        <span class="input-group-text">—</span>
+        <input class="form-control" type="date" name="docdatajs" value="{{ docdatajs }}" aria-label="截止日">
       </div>
     </div>
-    <div class="control">
-      <label class="label is-small mb-1" for="srType">平台</label>
-      <div class="select is-small">
-        <select name="docType" id="srType">
-          <option value=""{% if not type_filter %} selected{% endif %}>全部平台</option>
-          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
-          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
-        </select>
-      </div>
-    </div>
-    <div class="control">
-      <label class="label is-small mb-1" for="srTag">标签</label>
-      <div class="select is-small">
-        <select name="tagid" id="srTag">
-          <option value="">全部标签</option>
-          {% for tag in tag_options %}
-            <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-    </div>
-    <div class="control">
-      <label class="label is-small mb-1" for="srGj">播出日期</label>
-      <input class="input is-small" type="date" id="srGj" name="gjdata" value="{{ gjdata }}">
-    </div>
-    <div class="control">
-      <label class="label is-small mb-1">提交时间（可只填一端）</label>
-      <div class="field has-addons mb-0">
-        <div class="control"><input class="input is-small" type="date" name="docdataks" value="{{ docdataks }}" aria-label="起始日"></div>
-        <div class="control"><span class="button is-static is-small">—</span></div>
-        <div class="control"><input class="input is-small" type="date" name="docdatajs" value="{{ docdatajs }}" aria-label="截止日"></div>
-      </div>
-    </div>
-    <div class="control">
-      <label class="label is-small mb-1">&nbsp;</label>
-      <div class="buttons mb-0">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="search"></i></span><span>检索</span>
+    <div class="col-12 lg:col-2">
+      <div class="d-flex gap-2">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-search me-1"></i>检索
         </button>
-        <a class="button is-small is-light" href="{% url 'doc_search' %}">清除条件</a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'doc_search' %}">清除条件</a>
       </div>
     </div>
   </div>
 </form>
 
 {% if batch_msg %}
-  <div class="notification is-success is-light py-2">{{ batch_msg }}</div>
+  <div class="alert theme-success" role="alert">{{ batch_msg }}</div>
 {% endif %}
 
 {% include "docs/_batch_bar.html" %}
 
 {% if not submitted %}
-  <div class="box has-text-centered py-5 mt-5">
-    <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>
-    <h2 class="title is-5 mt-3 mb-1">输入条件开始检索</h2>
-    <p class="help mb-0">关键字对标题与正文做空白不敏感匹配；可留空关键字、仅用记者/平台/标签/日期筛选。</p>
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-search fs-1 fg-3"></i>
+    <h2 class="h5 mt-3 mb-1">输入条件开始检索</h2>
+    <p class="fg-3 mb-0">关键字对标题与正文做空白不敏感匹配；可留空关键字、仅用记者/平台/标签/日期筛选。</p>
   </div>
 {% elif rows %}
-  <div class="level is-mobile mb-3">
-    <div class="level-left">
-      <div class="level-item"><span class="is-size-7 has-text-grey mr-1">排序</span></div>
-      <div class="level-item">
-        <div class="buttons are-small">
-          <a class="button is-small{% if current_sort == 'id' %} is-link{% endif %}" href="{{ sort_links.id }}">记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
-          <a class="button is-small{% if current_sort == 'play' %} is-link{% endif %}" href="{{ sort_links.play }}">播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
-          <a class="button is-small{% if current_sort == 'submit' %} is-link{% endif %}" href="{{ sort_links.submit }}">提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
-          <a class="button is-small{% if current_sort == 'reporter' %} is-link{% endif %}" href="{{ sort_links.reporter }}">记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
-        </div>
-      </div>
-      <div class="level-item"><span class="is-size-7 has-text-grey">合计 {{ total }} 条</span></div>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <span class="fg-3 small">排序</span>
+    <div class="d-flex flex-wrap gap-1">
+      <a class="btn-sm {% if current_sort == 'id' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}" href="{{ sort_links.id }}">记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+      <a class="btn-sm {% if current_sort == 'play' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}" href="{{ sort_links.play }}">播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+      <a class="btn-sm {% if current_sort == 'submit' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}" href="{{ sort_links.submit }}">提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+      <a class="btn-sm {% if current_sort == 'reporter' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}" href="{{ sort_links.reporter }}">记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
     </div>
+    <span class="fg-3 small ms-auto">合计 {{ total }} 条</span>
   </div>
 
-  <div class="table-container">
-    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
-      <thead>
-        <tr>
-          <th style="width:2.5em;"><input type="checkbox" id="boAll" aria-label="全选当前页"></th>
-          <th>记录号</th>
-          <th>稿件标题</th>
-          <th>平台</th>
-          <th>标签</th>
-          <th>记者</th>
-          <th>播出时间</th>
-          <th>提交时间</th>
-          <th>审稿状态</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for row in rows %}
-        <tr>
-          <td><input type="checkbox" class="bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-          <td class="td-nowrap">{{ row.id }}</td>
-          <td class="td-title" title="{{ row.title }}">{{ row.title|truncatechars:24 }}</td>
-          <td class="td-tags">
-            <span class="tag has-icon tag-badge tag-pf" style="background:{{ row.platform_color }};" title="平台标签">
-              <i data-lucide="{% if row.type == 1 %}smartphone{% else %}tv{% endif %}"></i>{{ row.platform_name }}
-            </span>
-          </td>
-          <td class="td-tags">
-            {% for tag in row.tags %}
-              {% if tag.kind == 2 %}
-                <span class="tag has-icon tag-badge tag-type" style="background:{{ tag.color }};" title="类型标签"><i data-lucide="tag"></i>{{ tag.name }}</span>
-              {% else %}
-                <span class="tag has-icon tag-badge tag-col" style="background:{{ tag.color }};" title="专栏标签"><i data-lucide="hash"></i>{{ tag.name }}</span>
+  <div class="table-card">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col" style="width:2.5em;"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
+            <th scope="col">记录号</th>
+            <th scope="col">稿件标题</th>
+            <th scope="col">平台</th>
+            <th scope="col">标签</th>
+            <th scope="col">记者</th>
+            <th scope="col">播出时间</th>
+            <th scope="col">提交时间</th>
+            <th scope="col">审稿状态</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
+            <td class="text-nowrap">{{ row.id }}</td>
+            <td title="{{ row.title }}">{{ row.title|truncatechars:24 }}</td>
+            <td>
+              <span class="badge" style="background:{{ row.platform_color }};color:#1f1f1f;" title="平台标签">
+                <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
+              </span>
+            </td>
+            <td>
+              {% for tag in row.tags %}
+                <span class="badge me-1" style="background:{{ tag.color }};color:#1f1f1f;"
+                      title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
+                  <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i>{{ tag.name }}
+                </span>
+              {% endfor %}
+            </td>
+            <td>
+              {{ row.reporter|truncatechars:20 }}
+              {% if row.extra_count %}
+                <span class="badge theme-secondary" title="合作记者：{{ row.extra_names }}">
+                  <i class="bi bi-people me-1"></i>+{{ row.extra_count }}
+                </span>
               {% endif %}
-            {% endfor %}
-          </td>
-          <td>
-            {{ row.reporter|truncatechars:20 }}
-            {% if row.extra_count %}
-              <span class="tag has-icon is-link is-light" title="合作记者：{{ row.extra_names }}"><i data-lucide="users"></i>+{{ row.extra_count }}</span>
-            {% endif %}
-          </td>
-          <td class="td-nowrap">{{ row.play }}</td>
-          <td class="td-nowrap">{{ row.submit }}</td>
-          <td>
-            {% if row.status == 1 %}
-              <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span>
-            {% elif row.status == 2 %}
-              <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span>
-            {% else %}
-              <span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span>
-            {% endif %}
-          </td>
-          <td class="td-actions">
-            {% if row.own %}
-              <a class="button is-small is-link is-light" href="{% url 'docs_edit' row.id %}" target="_blank">
-                <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
-              </a>
-            {% endif %}
-            <button type="button" class="button is-small is-info is-light" data-pv="{{ row.id }}">
-              <span class="icon is-small"><i data-lucide="eye"></i></span><span>{% if row.own %}预览{% else %}只读预览{% endif %}</span>
-            </button>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+            </td>
+            <td class="text-nowrap">{{ row.play }}</td>
+            <td class="text-nowrap">{{ row.submit }}</td>
+            <td>
+              {% if row.status == 1 %}
+                <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
+              {% elif row.status == 2 %}
+                <span class="badge theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
+              {% else %}
+                <span class="badge theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                {% if row.own %}
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank">
+                    <i class="bi bi-pencil me-1"></i>编辑
+                  </a>
+                {% endif %}
+                <button type="button" class="btn-outline theme-secondary btn-sm" data-pv="{{ row.id }}">
+                  <i class="bi bi-eye me-1"></i>{% if row.own %}预览{% else %}只读预览{% endif %}
+                </button>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 
   {% url 'doc_search' as page_url %}
-  {% include "partials/pagination.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
+  {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
 {% else %}
-  <div class="box has-text-centered py-5 mt-5">
-    <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>
-    <h2 class="title is-5 mt-3 mb-1">没有符合条件的稿件</h2>
-    <p class="help mb-0">请调整关键字或筛选条件后重试。</p>
-    <div class="buttons is-centered mt-4 mb-1">
-      <a class="button is-link" href="{% url 'doc_search' %}">清除条件</a>
-    </div>
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-search fs-1 fg-3"></i>
+    <h2 class="h5 mt-3 mb-1">没有符合条件的稿件</h2>
+    <p class="fg-3 mb-3">请调整关键字或筛选条件后重试。</p>
+    <div><a class="btn-solid theme-primary btn-sm" href="{% url 'doc_search' %}">清除条件</a></div>
   </div>
 {% endif %}
 
-<div class="modal" id="pvModal">
-  <div class="modal-background" data-close-pv></div>
-  <div class="modal-card" style="width:min(96vw,980px);">
-    <header class="modal-card-head">
-      <p class="modal-card-title">稿件只读预览</p>
-      <button type="button" class="delete" aria-label="关闭" data-close-pv></button>
-    </header>
-    <section class="modal-card-body p-0">
-      <iframe id="pvFrame" sandbox="" style="width:100%;height:72vh;border:0;background:#fff;" title="稿件预览"></iframe>
-    </section>
+<dialog class="dialog" id="pvDialog" style="width:min(96vw,980px);">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">稿件只读预览</h2>
+    <button type="button" class="btn-close" data-close-pv aria-label="关闭"></button>
   </div>
-</div>
+  <div class="dialog-body p-0">
+    <iframe id="pvFrame" sandbox="" style="width:100%;height:72vh;border:0;background:#fff;" title="稿件预览"></iframe>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
 <script src="{% static 'batchops.js' %}?v=20261102"></script>
 <script>
   (function () {
-    const modal = document.getElementById('pvModal');
-    const frame = document.getElementById('pvFrame');
-    function pvClose() {
-      modal.classList.remove('is-active');
+    var dialog = document.getElementById('pvDialog');
+    var frame = document.getElementById('pvFrame');
+    if (!dialog || !frame) { return; }
+    function closePreview() {
+      if (dialog.open) { dialog.close(); }
       frame.src = 'about:blank';
     }
-    document.addEventListener('click', function (e) {
-      const btn = e.target.closest ? e.target.closest('[data-pv]') : null;
+    document.addEventListener('click', function (event) {
+      var btn = event.target.closest ? event.target.closest('[data-pv]') : null;
       if (btn) {
         frame.src = '/docs/' + btn.getAttribute('data-pv') + '/preview/';
-        modal.classList.add('is-active');
+        if (!dialog.open) { dialog.showModal(); }
         return;
       }
-      if (e.target.closest && e.target.closest('[data-close-pv]')) { pvClose(); }
+      if (event.target.closest && event.target.closest('[data-close-pv]')) { closePreview(); }
     });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && modal.classList.contains('is-active')) { pvClose(); }
-    });
+    dialog.addEventListener('close', function () { frame.src = 'about:blank'; });
   })();
 </script>
 {% endblock %}

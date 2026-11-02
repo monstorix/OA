@@ -1,45 +1,41 @@
 {% load static %}
-<div class="app-selection-bar is-hidden" id="boBar"
+<div class="card card-body d-none mb-3" id="boBar"
      data-download-url="{% url 'docs_batch_download' %}"
      data-docform-url="{% url 'docform_print' %}"
      data-options-url="{% url 'rd_options' %}"
      data-append-url="{% url 'rd_append_docs' %}"
      data-csrf="{{ csrf_token }}">
-  <div class="is-flex is-flex-wrap-wrap is-align-items-center" style="gap:.5rem .75rem;">
-    <span class="tag is-info is-light" id="boCount">已选 0 篇</span>
-    <button type="button" class="button is-small is-link" id="boDownload">
-      <span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span class="badge theme-info" id="boCount">已选 0 篇</span>
+    <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload">
+      <i class="bi bi-download me-1"></i>打包下载
     </button>
     {% if is_editor %}
-      <span class="is-size-7 has-text-grey">|</span>
-      <span class="is-size-7 has-text-grey">审播单</span>
-      <div class="select is-small">
-        <select id="boTpl" aria-label="审播单模板">
-          <option value="0">默认模板</option>
-          {% for tpl in docform_templates %}
-            <option value="{{ tpl.id }}">{{ tpl.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <button type="button" class="button is-small" id="boDocform">
-        <span class="icon is-small"><i data-lucide="printer"></i></span><span>生成审播单</span>
+      <span class="vr"></span>
+      <span class="fg-3 small">审播单</span>
+      <select id="boTpl" class="form-control form-control-sm" aria-label="审播单模板" style="max-width:11rem;">
+        <option value="0">默认模板</option>
+        {% for tpl in docform_templates %}
+          <option value="{{ tpl.id }}">{{ tpl.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform">
+        <i class="bi bi-printer me-1"></i>生成审播单
       </button>
-      <button type="button" class="button is-small" id="boRdAppend">
-        <span class="icon is-small"><i data-lucide="clapperboard"></i></span><span>加入串联单</span>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boRdAppend">
+        <i class="bi bi-list-check me-1"></i>加入串联单
       </button>
       {% if tag_options %}
-        <span class="is-size-7 has-text-grey">|</span>
-        <span class="is-size-7 has-text-grey">挂接标签</span>
-        <div class="select is-small">
-          <select id="boTag" aria-label="批量挂接标签">
-            <option value="0">选择标签…</option>
-            {% for tag in tag_options %}
-              <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <button type="button" class="button is-small" id="boTagGo">
-          <span class="icon is-small"><i data-lucide="tag"></i></span><span>挂接</span>
+        <span class="vr"></span>
+        <span class="fg-3 small">挂接标签</span>
+        <select id="boTag" class="form-control form-control-sm" aria-label="批量挂接标签" style="max-width:13rem;">
+          <option value="0">选择标签…</option>
+          {% for tag in tag_options %}
+            <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="boTagGo">
+          <i class="bi bi-tag me-1"></i>挂接
         </button>
       {% endif %}
       <form method="post" action="{% url 'docs_batch_tag' %}" id="boTagForm">
@@ -52,38 +48,31 @@
 </div>
 
 {% if is_editor %}
-<div class="modal" id="rdAppendModal">
-  <div class="modal-background" data-close-rd-append></div>
-  <div class="modal-card ui-modal-sm">
-    <header class="modal-card-head">
-      <p class="modal-card-title">加入串联单</p>
-      <button type="button" class="delete" aria-label="关闭" data-close-rd-append></button>
-    </header>
-    <form id="rdAppendForm">
-      <section class="modal-card-body">
-        <div class="field">
-          <label class="label is-small mb-1" for="rdAppendDate">播出日期</label>
-          <div class="control"><input class="input is-small" id="rdAppendDate" type="date" value="{% now 'Y-m-d' %}"></div>
-        </div>
-        <div class="field mb-0">
-          <label class="label is-small mb-1" for="rdAppendRd">目标串联单</label>
-          <div class="control">
-            <div class="select is-small is-fullwidth">
-              <select id="rdAppendRd" aria-label="目标串联单">
-                <option value="">加载中…</option>
-              </select>
-            </div>
-          </div>
-          <p class="help mt-1 mb-0" id="rdAppendHint">已选稿件将追加到该单末尾；已在本单的稿件会自动跳过。</p>
-        </div>
-      </section>
-      <footer class="modal-card-foot">
-        <button class="button is-small is-link" type="submit" id="rdAppendSubmit">
-          <span class="icon is-small"><i data-lucide="plus"></i></span><span>加入</span>
-        </button>
-        <button class="button is-small is-light" type="button" data-close-rd-append>取消</button>
-      </footer>
-    </form>
-  </div>
-</div>
+<dialog class="dialog" id="rdAppendModal">
+  <form id="rdAppendForm">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5">加入串联单</h2>
+      <button type="button" class="btn-close" data-close-rd-append aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="mb-3">
+        <label class="form-label" for="rdAppendDate">播出日期</label>
+        <input class="form-control form-control-sm" id="rdAppendDate" type="date" value="{% now 'Y-m-d' %}">
+      </div>
+      <div class="mb-0">
+        <label class="form-label" for="rdAppendRd">目标串联单</label>
+        <select id="rdAppendRd" class="form-control form-control-sm" aria-label="目标串联单">
+          <option value="">加载中…</option>
+        </select>
+        <div class="form-text" id="rdAppendHint">已选稿件将追加到该单末尾；已在本单的稿件会自动跳过。</div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit" id="rdAppendSubmit">
+        <i class="bi bi-plus-lg me-1"></i>加入
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-close-rd-append>取消</button>
+    </div>
+  </form>
+</dialog>
 {% endif %}

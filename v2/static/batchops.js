@@ -15,7 +15,7 @@
   function refresh() {
     const ids = selected();
     count.textContent = '已选 ' + ids.length + ' 篇';
-    bar.classList.toggle('is-hidden', ids.length === 0);
+    bar.classList.toggle('d-none', ids.length === 0);
     if (all) { all.checked = boxes.length > 0 && ids.length === boxes.length; }
   }
 
@@ -79,7 +79,7 @@
       .replace(/"/g, '&quot;');
 
     function closeAppend() {
-      appendModal.classList.remove('is-active');
+      if (appendModal.open) { appendModal.close(); }
     }
 
     function loadRundowns() {
@@ -105,14 +105,15 @@
 
     appendBtn.addEventListener('click', function () {
       if (!selected().length) { toast('请先勾选稿件'); return; }
-      appendModal.classList.add('is-active');
+      if (appendModal.open) {
+        appendModal.close();
+      } else {
+        appendModal.showModal();
+      }
       loadRundowns();
     });
     appendModal.querySelectorAll('[data-close-rd-append]').forEach((el) => {
       el.addEventListener('click', closeAppend);
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && appendModal.classList.contains('is-active')) { closeAppend(); }
     });
     if (appendDate) { appendDate.addEventListener('change', loadRundowns); }
 
