@@ -707,9 +707,10 @@ const renderTagSel = () => {
     chip.textContent = t.name;
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'btn-close btn-close-sm';
+    x.className = 'chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold';
     x.title = '移除';
     x.setAttribute('aria-label', '移除标签 ' + t.name);
+    x.textContent = '×';
     x.onclick = () => removeTag(t.id);
     chip.appendChild(x);
     box.appendChild(chip);

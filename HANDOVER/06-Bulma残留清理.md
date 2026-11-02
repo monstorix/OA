@@ -114,3 +114,47 @@ chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
 ### 回归
 
 `regress` 65/65、`ui_check` 全绿（含记者弹层交互之外的编辑页闭环）、接线审计 0 处断线。
+
+## 六、样式框架标准化（对照 Bootstrap 6 官方参考，第 1 批）
+
+依据：getbootstrap.com/llms-full.txt（1.3MB 全文已本地留存核对）。
+关键发现：**BS6 原生提供本项目的整套主题类**——`btn-solid/btn-outline/btn-subtle/btn-text` ×
+`theme-*`、`badge theme-*`、`badge-subtle`、`alert theme-*`、`fg-1/2/3`、`bg-1/2`、
+`theme-inverse`、`theme-reset`，全部由 `--bs-theme-*` 变量驱动，主题色来自
+`--bs-primary-base/bg/fg/…` 变量组。
+
+据此完成（`app.css` 722 → 618 行）：
+
+1. **品牌色走标准覆盖点**：`:root` 覆盖 `--bs-primary-base/bg/fg/emphasis/bg-subtle/bg-muted/
+   border/focus-ring/contrast`（值为原 `--app-accent #1d5caf` 及其配套浅色）——
+   等价于 Sass 的 `$theme-colors` 覆盖，无需重编译；`--app-accent` 变为
+   `var(--bs-primary-base)` 的别名。
+2. **删除对比度 hack**：原 `.btn-solid.theme-primary/danger/success { --bs-theme-bg: *-600 }`
+   三条不再需要（品牌基色 #1d5caf 对白字对比度 ≈ 5.7:1，达 WCAG AA）。
+3. **删除 24 组零使用规则**（ASP 期管理页/筛选条遗存）：`app-filter-bar`、`app-selection-bar`、
+   `app-section*`、`app-stat*`、`app-group-grid`、`app-module*`、`app-adv-toggle`、`app-toolbar-bar`、
+   `.btn-check:checked` 选中态等。
+4. **颜色字面量 → BS token**：`hsl(0,0%,45%)` → `--bs-secondary-color`、
+   `hsl(221,14%,96/97%)` → `--bs-tertiary-bg`、`hsl(0,0%,92/86%)` → `--bs-border-color`、
+   `#eef2f7/#eef1f6/#e6ebf2/#d7dde6/#e3e8ef/#eef2f8/#e8eef7` → 对应 token、
+   `#c9d9f0/#f0f5fc` → `--bs-primary-border/bg-subtle`（这些 token 经 `light-dark()` 支持暗色模式）。
+
+实测：`--bs-primary-base = #1d5caf`、实心主题按钮计算底色 `oklch(0.504 0.2016 240)`（即 #1d5caf）、
+页面截图核对无版式漂移；regress 65/65、ui_check 全绿。
+
+### chip「末端空白/变形」修复（第 3 项反馈）
+
+诊断（浏览器实测子元素盒模型）：`btn-close btn-close-sm` 是 **20×20 的透明方块**，
+而徽标字号只有 12px —— X 字形很小、占位很大，即「末端大空白」；
+「主 / 设为主」按钮（`btn btn-sm`）高 32px 与徽标不齐，即「变形」。
+
+修复：弃用 `btn-close`，改**纯文本 ×** + Bootstrap 工具类
+（`chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold`，颜色继承徽标）；
+「主 / 设为主」按钮加 `py-0 px-1 small` 与徽标字号对齐。编辑页标签 chip 同步此方案
+（`doc_edit.js`），`ui_check` 选择器同步为 `button.chip-x`。
+
+### 待办（第 2、3 批）
+
+- **第 2 批**：`doc-edit` 页面布局（约 280 行）改用 Bootstrap 栅格/工具类重写；
+- **第 3 批**：`rundown.css` 列表/编排段（`.rd-bar/.rd-field/.rd-pick-*` 等）同法重建；
+  颜色字面量已在本批统一为 token，剩余是布局结构。

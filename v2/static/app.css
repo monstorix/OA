@@ -3,11 +3,20 @@
    命名统一使用 app-*，与旧站 css/site.css 的页面类保持隔离。 */
 
 :root {
-  --app-accent: #1d5caf;
-  --app-muted: hsl(0, 0%, 45%);
-  --app-border: hsl(0, 0%, 92%);
-  --app-surface: #fff;
-  --app-surface-muted: hsl(221, 14%, 96%);
+  /* 品牌主色：按 Bootstrap 6 标准方式覆盖主题色变量（等价于 Sass 的 $theme-colors 覆盖，
+     无需重编译）。--bs-theme-* 派生量供 .btn-solid/.btn-outline/.badge/.alert theme-primary 使用 */
+  --bs-primary-base: #1d5caf;
+  --bs-primary-bg: #1d5caf;
+  --bs-primary-fg: #1d5caf;
+  --bs-primary-fg-emphasis: #164a8c;
+  --bs-primary-bg-subtle: #e8eff9;
+  --bs-primary-bg-muted: #d5e2f5;
+  --bs-primary-border: #b9cfe9;
+  --bs-primary-focus-ring: rgba(29, 92, 175, .35);
+  --bs-primary-contrast: #fff;
+
+  /* 兼容别名：既有规则里的 --app-accent 统一指向主题基色 */
+  --app-accent: var(--bs-primary-base);
 }
 
 /* ---------- 0. 两级导航：主栏（分组）+ 组内子栏 ---------- */
@@ -101,7 +110,7 @@
   line-height: 1.3;
 }
 .app-page-sub {
-  color: hsl(0, 0%, 45%);
+  color: var(--bs-secondary-color);
   font-size: .8125rem;
 }
 .app-page-actions {
@@ -120,7 +129,7 @@
   border-radius: .35rem;
   color: inherit;
 }
-.app-page-back:hover { background: hsl(221, 14%, 96%); }
+.app-page-back:hover { background: var(--bs-tertiary-bg); }
 
 /* ---------- 1.5 检索页：主搜索框 + 折叠筛选 ---------- */
 /* 一屏内只有一个「大声」的元素（搜索框），其余筛选收进折叠区。 */
@@ -145,29 +154,7 @@
   margin-top: .85rem;
 }
 /* 范围分段按钮：Bootstrap btn-check 的选中态（项目按钮不是 .btn，需自己补） */
-.btn-check:checked + .btn-outline.theme-secondary {
-  background: var(--app-accent);
-  border-color: var(--app-accent);
-  color: #fff;
-}
-.app-adv-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: .15rem;
-  padding: .2rem .4rem;
-  border: 0;
-  background: none;
-  color: var(--app-accent);
-  font-size: .9rem;
-}
-.app-adv-toggle .badge {
-  background: var(--app-accent);
-  color: #fff;
-  font-weight: 500;
-  margin-left: .15rem;
-}
 .app-adv-caret { transition: transform .18s ease; }
-.app-adv-toggle[aria-expanded="true"] .app-adv-caret { transform: rotate(180deg); }
 .app-search-chips {
   display: flex;
   flex-wrap: wrap;
@@ -227,13 +214,6 @@
   border-right: 0;
   color: var(--app-muted);
 }
-.app-toolbar-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem;
-  margin-top: .65rem;
-}
 .app-adv-btn {
   display: inline-flex;
   align-items: center;
@@ -257,92 +237,7 @@
   border-color: var(--app-accent) !important;
 }
 #boBar .badge { font-weight: 500; }
-.app-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: .65rem .85rem;
-  padding: .85rem 1rem;
-  margin-bottom: .85rem;
-  background: #fff;
-  border: 1px solid hsl(0, 0%, 92%);
-  border-radius: .5rem;
-}
-
-.app-selection-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem .75rem;
-  padding: .55rem .85rem;
-  margin-bottom: .85rem;
-  background: hsl(221, 70%, 97%);
-  border: 1px solid hsl(221, 60%, 88%);
-  border-radius: .5rem;
-}
-
-.app-section { margin-bottom: 1rem; }
-.app-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem .75rem;
-  margin-bottom: .75rem;
-}
-.app-section-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.app-section-actions { margin-left: auto; display: flex; gap: .5rem; }
-
 /* ---------- 3. 管理中心分组卡片 ---------- */
-.app-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: .85rem;
-  margin-bottom: 1rem;
-}
-.app-stat {
-  padding: 1rem 1.15rem;
-  background: #fff;
-  border: 1px solid hsl(0, 0%, 92%);
-  border-radius: .5rem;
-}
-.app-stat-label { color: hsl(0, 0%, 45%); font-size: .8125rem; }
-.app-stat-value { margin-top: .2rem; font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
-
-.app-group-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-.app-module-group {
-  padding: 1rem 1.15rem;
-  background: #fff;
-  border: 1px solid hsl(0, 0%, 92%);
-  border-radius: .5rem;
-}
-.app-module-group h2 {
-  margin: 0 0 .65rem;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.app-module-link {
-  display: flex;
-  align-items: flex-start;
-  gap: .75rem;
-  padding: .55rem .25rem;
-  border-top: 1px solid hsl(0, 0%, 95%);
-  color: inherit;
-}
-.app-module-link:first-of-type { border-top: 0; }
-.app-module-link:hover { background: hsl(221, 14%, 97%); }
-.app-module-link .icon { margin-top: .15rem; color: var(--app-accent); }
-.app-module-name { font-weight: 600; font-size: .9rem; }
-.app-module-desc { color: hsl(0, 0%, 45%); font-size: .75rem; margin-top: .1rem; }
-.app-module-meta { margin-left: auto; color: hsl(0, 0%, 50%); font-size: .75rem; white-space: nowrap; }
-
 /* ---------- 4. 表格行内编辑与行菜单 ---------- */
 .tag-row .tag-field:disabled {
   border-color: transparent;
@@ -362,7 +257,7 @@
   cursor: pointer;
 }
 .app-row-menu > summary::-webkit-details-marker { display: none; }
-.app-row-menu[open] > summary { box-shadow: 0 0 0 1px hsl(0, 0%, 86%); }
+.app-row-menu[open] > summary { box-shadow: 0 0 0 1px var(--bs-border-color); }
 .app-row-menu-list {
   position: absolute;
   right: 0;
@@ -410,7 +305,7 @@
   white-space: nowrap;
   border-radius: .25rem;
 }
-.app-export-menu-list a:hover { background: hsl(221, 14%, 96%); }
+.app-export-menu-list a:hover { background: var(--bs-tertiary-bg); }
 
 @media screen and (max-width: 900px) {
   .app-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -463,7 +358,7 @@
   border: 1px solid var(--doc-line);
   border-radius: .5rem;
 }
-.doc-edit .editor-toolbar { border-bottom: 1px solid #eef1f6; }
+.doc-edit .editor-toolbar { border-bottom: 1px solid var(--bs-tertiary-bg); }
 .doc-edit .editor-body {
   flex: 1 1 auto;
   min-height: 26rem;
@@ -479,7 +374,7 @@
   color: #6b7280;
   font-size: .78rem;
   background: var(--doc-soft);
-  border-top: 1px solid #eef1f6;
+  border-top: 1px solid var(--bs-tertiary-bg);
 }
 
 /* 右侧面板 */
@@ -516,7 +411,7 @@
   border-radius: 3px;
   cursor: pointer;
 }
-.doc-edit .mp-item:hover { background: #eef2f7; }
+.doc-edit .mp-item:hover { background: var(--bs-tertiary-bg); }
 .doc-edit .doc-rep-more > summary {
   color: var(--app-accent);
   cursor: pointer;
@@ -642,7 +537,7 @@
   align-items: flex-start;
   gap: .75rem;
   padding: .85rem 1rem;
-  border-bottom: 1px solid #eef1f6;
+  border-bottom: 1px solid var(--bs-tertiary-bg);
 }
 .doc-edit .doc-rev-title {
   flex: 1 1 auto;
@@ -661,7 +556,7 @@
   justify-content: space-between;
   gap: .75rem;
   padding: .45rem 1rem;
-  border-bottom: 1px solid #e8eef7;
+  border-bottom: 1px solid var(--bs-border-color);
 }
 .doc-edit .doc-rev-modal .rev-pager-pos {
   font-size: .875rem;
@@ -699,7 +594,7 @@
   padding-top: .6rem;
   margin-top: .6rem;
   font-size: .8125rem;
-  border-top: 1px dashed #e6ebf2;
+  border-top: 1px dashed var(--bs-border-color);
 }
 .doc-edit .doc-meta-list dt {
   font-weight: 400;

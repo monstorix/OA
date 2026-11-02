@@ -145,13 +145,13 @@ def check_tags(page) -> None:
 
     # 新加入的 chip 是 #tagSelBox 里最后一个带删除按钮的
     chips = page.locator("#tagSelBox .badge")
-    removed = chips.nth(chips.count() - 1).locator("button.btn-close")
+    removed = chips.nth(chips.count() - 1).locator("button.chip-x, button[class*=chip-x]")
     if removed.count():
         removed.first.click()
         page.wait_for_timeout(180)
         check("移除标签后隐藏域 -1", sel_count() == before, "%d → %d" % (after_add, sel_count()))
     else:
-        check("选中 chip 含移除按钮", False, "未找到 button.btn-close")
+        check("选中 chip 含移除按钮", False, "未找到 button.chip-x")
 
     # 候选过滤：输入不存在的关键字应清空候选
     page.evaluate("""() => {
