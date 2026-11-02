@@ -61,20 +61,20 @@ function renderReps() {
   list.forEach(function (uid) {
     var isMain = (String(uid) === String(mainUid));
     var cur = (repScores[uid] !== undefined) ? repScores[uid] : '';
-    var mainHtml = isMain ? '<span class="is-size-7 has-text-grey" style="flex:none;">主记</span>' : '';
-    var scoreHtml = (cur !== '') ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="has-text-grey">尚未评分</span>';
-    var delHtml = isMain ? '' : '<button type="button" class="button is-small is-light rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>';
+    var mainHtml = isMain ? '<span class="small fg-3" style="flex:none;">主记</span>' : '';
+    var scoreHtml = (cur !== '') ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="fg-3">尚未评分</span>';
+    var delHtml = isMain ? '' : '<button type="button" class="btn-subtle theme-danger btn-sm rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>';
     var badge;
     if (isMain && isEditorUiJs) {
       // 编辑端：主记者徽章即改派入口（▾ 指示可点击，弹出姓名搜索点选浮层）
-      badge = '<button type="button" class="tag is-primary main-pick-btn" title="点击改派主记者" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '<span style="font-size:.75em;margin-left:.3em;">▾</span></button>';
+      badge = '<button type="button" class="badge theme-primary main-pick-btn" title="点击改派主记者" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '<span style="font-size:.75em;margin-left:.3em;">▾</span></button>';
     } else {
-      badge = '<span class="tag ' + (isMain ? 'is-primary' : 'is-link is-light') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
+      badge = '<span class="badge ' + (isMain ? 'theme-primary' : 'theme-secondary') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
     }
-    rows += '<div class="is-flex is-align-items-center mb-1" style="gap:.4rem;flex-wrap:wrap;">' + badge + mainHtml +
+    rows += '<div class="d-flex align-items-center mb-1" style="gap:.4rem;flex-wrap:wrap;">' + badge + mainHtml +
       '<span>' + scoreHtml + '</span>' + delHtml + '</div>';
   });
-  document.getElementById('repRows').innerHTML = rows || '<span class="has-text-grey is-size-7">未绑定记者</span>';
+  document.getElementById('repRows').innerHTML = rows || '<span class="fg-3 small">未绑定记者</span>';
   // 隐藏清单：主记者 + 合作记者（保存端按其同步绑定）；主记者改派值同步提交
   var hid = document.getElementsByName('repListCur')[0];
   if (hid) hid.value = list.join(',');
@@ -105,9 +105,9 @@ function renderMainPick(kw) {
     var nm = repUsers[uk];
     if (k !== '' && nm.toLowerCase().indexOf(k) < 0) continue;
     html += '<div class="mp-item" data-uid="' + escHtmlS(uk) + '">' + escHtmlS(nm) +
-      (String(uk) === String(mainUid) ? ' <span class="has-text-grey is-size-7">当前</span>' : '') + '</div>';
+      (String(uk) === String(mainUid) ? ' <span class="fg-3 small">当前</span>' : '') + '</div>';
   }
-  document.getElementById('mainPickList').innerHTML = html || '<div class="has-text-grey is-size-7" style="padding:2px 6px;">无匹配用户</div>';
+  document.getElementById('mainPickList').innerHTML = html || '<div class="fg-3 small" style="padding:2px 6px;">无匹配用户</div>';
 }
 if (mainPick) {
   document.addEventListener('click', function (e) {
@@ -519,11 +519,11 @@ const setSessionAlive = (ok) => {
   if (!b) {
     b = document.createElement('div');
     b.id = 'sessExpiredBanner';
-    b.className = 'notification is-warning sess-banner';
+    b.className = 'alert theme-warning sess-banner';
     b.innerHTML = '<span>登录状态已过期：在新窗口重新登录后，<b>无需刷新本页</b>即可继续编辑与保存。</span>' +
       '<span class="sess-banner-actions">' +
-      '<button type="button" class="button is-small is-warning" id="sessReLogin">新窗口重新登录</button>' +
-      '<button type="button" class="button is-small is-light" id="sessCheckBack">我已重新登录，继续编辑</button>' +
+      '<button type="button" class="btn-outline theme-secondary btn-sm" id="sessReLogin">新窗口重新登录</button>' +
+      '<button type="button" class="btn-outline theme-secondary btn-sm" id="sessCheckBack">我已重新登录，继续编辑</button>' +
       '</span>';
     document.body.appendChild(b);
     document.getElementById('sessReLogin').addEventListener('click', () => { window.open('/login/', '_blank'); });
@@ -696,7 +696,7 @@ const renderTagSel = () => {
     if (!t) { continue; }
     // Bulma tag + 内嵌 delete：与全站徽章规范一致
     const chip = document.createElement('span');
-    chip.className = 'tag is-medium';
+    chip.className = 'badge theme-secondary';
     chip.style.background = t.color;
     if (isTypeTag(t)) {
       chip.style.borderLeft = '3px solid #1d5caf';
@@ -707,7 +707,7 @@ const renderTagSel = () => {
     chip.textContent = t.name;
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'delete is-small';
+    x.className = 'btn-close btn-close-sm';
     x.title = '移除';
     x.setAttribute('aria-label', '移除标签 ' + t.name);
     x.onclick = () => removeTag(t.id);
@@ -767,7 +767,7 @@ const renderTagList = (kwRaw) => {
     list.appendChild(hd);
     for (const t of g.list) {
       const chip = document.createElement('span');
-      chip.className = 'tag is-light is-medium tag-cand';
+      chip.className = 'badge theme-secondary tag-cand';
       chip.style.background = t.color;
       chip.title = g.type ? '点击设为类型标签（将替换当前类型标签）' : '点击加入专栏标签';
       chip.textContent = t.name;

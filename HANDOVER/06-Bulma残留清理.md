@@ -26,6 +26,24 @@
 
 验证：`regress` 65/65、接线审计 0 处断线、`node --check` 通过。
 
+## 二・五、第 2 批已完成（`doc_edit.js` + `app.css` 兼容层）
+
+- `doc_edit.js` 15 处类名映射：
+  - 记者 chip：`tag is-primary/is-link is-light` → `badge theme-primary/theme-secondary`；
+    主记改派按钮 `main-pick-btn` 改 `badge`（保留 JS/样式钩子）；
+  - 合作记者移除按钮：`button is-small is-light` → `btn-subtle theme-danger btn-sm`；
+  - 会话横幅：`notification is-warning sess-banner` → `alert theme-warning sess-banner`；
+    两个操作按钮 → `btn-outline theme-secondary btn-sm`；
+  - 标签 chip（选中态/候选态）：`tag is-medium/is-light` → `badge theme-secondary`（保留 `tag-cand` 钩子）；
+    chip 的 ×：`delete is-small` → `btn-close btn-close-sm`；
+  - 文本修饰：`is-size-7/has-text-grey` → `small/fg-3`；`is-flex/is-align-items-center` → `d-flex/align-items-center`。
+- `app.css` 删除兼容层整段 **78 行**（`.doc-edit .tag/.delete/.button/.notification/.is-size-7/.has-text-*/.is-flex…`）；
+  `.main-pick-btn` 精简为一条 `cursor`；`.doc-meta-list`/`.doc-saving-*` 是项目类，保留。
+- `ui_check` 同步更新选择器：`#tagSelBox .tag` → `.badge`、`button.delete` → `button.btn-close`。
+
+验证：`regress` 65/65、`ui_check` 全绿（含「点选标签 → chip 出现 → × 移除」闭环）、接线审计 0 处断线、
+截图确认 chip 为 Bootstrap 徽标形态。
+
 ## 三、下一批（按影响面排序）
 
 ### 第 2 批：`doc_edit.js` + `app.css` 兼容层（41 + 39）
