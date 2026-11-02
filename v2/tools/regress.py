@@ -593,6 +593,44 @@ def group_paging() -> None:
         _cleanup()
 
 
+# ---------------------------------------------------------------- 模板工作台
+def group_templates() -> None:
+    """单据 × 路径 四种视图、内置模板下载、新建对话框自动弹出。"""
+    client = client_for()
+
+    def _views():
+        seen = []
+        for doc, path in (("rundown", "table"), ("docform", "table"),
+                          ("rundown", "xlsx"), ("docform", "xlsx")):
+            html = get(client, "/templates/?doc=%s&path=%s" % (doc, path))
+            assert "Excel 模板" in html, "%s/%s 缺少路径切换" % (doc, path)
+            assert "自制表" in html, "%s/%s 缺少路径切换" % (doc, path)
+            seen.append("%s-%s" % (doc, path))
+        return " ".join(seen)
+
+    check("模板工作台：单据×路径四种视图", _views)
+
+    def _builtin():
+        for kind in ("rundown", "docform"):
+            resp = client.get("/templates/?doc=%s&path=xlsx&download=builtin-%s" % (kind, kind))
+            assert resp.status_code == 200, "%s 内置模板下载返回 %s" % (kind, resp.status_code)
+            assert resp.content[:2] == b"PK", "%s 下载的不是 xlsx" % kind
+            assert "filename*=UTF-8" in resp["Content-Disposition"], "%s 文件名未编码" % kind
+        return "两种单据均可下载"
+
+    check("模板工作台：内置模板下载", _builtin)
+
+    def _dialog():
+        html = get(client, "/templates/?doc=rundown&path=table&new=1")
+        assert "data-auto-open" in html, "新建对话框未自动打开"
+        assert 'id="tplEditor"' in html, "缺少编辑对话框"
+        html2 = get(client, "/templates/?doc=docform&path=table&new=1")
+        assert "rowdef" in html2, "审播单表单缺少行定义"
+        return "串联单 / 审播单"
+
+    check("模板工作台：新建对话框", _dialog)
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -708,6 +746,7 @@ GROUPS = {
     "misc": group_misc,
     "common": group_common,
     "paging": group_paging,
+    "templates": group_templates,
 }
 
 

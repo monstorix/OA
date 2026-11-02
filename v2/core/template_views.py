@@ -1,20 +1,27 @@
-"""串联单 / 审播单模板与栏目字典管理（v2）。
+"""模板与栏目工作台（v2）。
 
-对应旧站 rundown_tpl.asp 的核心管理能力，并补上 XLSX 模板上传/删除；
-XLSX 填充由 rundown_views 用 openpyxl 逐格完成。
+对应旧站 `rundown_tpl.asp`，但按「先选单据、再选产出路径」重排：
+
+    单据：串联单 / 审播单
+    路径：自制表（决定打印/Word 版式）  或  Excel 模板（决定 XLSX 导出）
+
+两条路径互不干扰——这是最容易误解的一点，页面上用一句话和字段对照表钉死。
+XLSX 模板文件存放在 MEDIA_ROOT，填充由 `rd_common` / `docform_views` 的 openpyxl 代码完成。
 """
 
 from __future__ import annotations
 
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
 from django.shortcuts import redirect, render
 
-from core.decorators import role_required
-from core.models import DocformTpl, RundownCol, RundownTpl
 from core.common import is_editor, to_int
+from core.decorators import role_required
+from core.http_utils import XLSX_CONTENT_TYPE, attachment_response
+from core.models import DocformTpl, RundownCol, RundownTpl
 
 COL_KEYS = ["seq", "colname", "title", "reporter", "duration", "source", "remark"]
 COL_LABELS = {
@@ -36,32 +43,153 @@ DEFAULT_ROWDEF = (
     "播音|blank;备注|blank"
 )
 
-def xlsx_template_path() -> Path:
-    return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
+# ---------------------------------------------------------------- XLSX 模板
+XLSX_FILES = {"rundown": "rundown_template.xlsx", "docform": "docform_template.xlsx"}
+XLSX_LABELS = {"rundown": "串联单", "docform": "审播单"}
 
-def _xlsx_info() -> dict:
-    path = xlsx_template_path()
+# 字段对照表：页面上直接展示，用户照此改 Excel（含「复制」按钮）
+XLSX_TOKENS = {
+    "rundown": [
+        ("单头", "{sitename}", "站点名", "那坡融媒稿件系统"),
+        ("单头", "{date}", "播出日期", "2026-11-02"),
+        ("单头", "{title}", "单据标题", "今日要闻串联单"),
+        ("单头", "{col}", "栏目（未填则用整单栏目）", "今日要闻"),
+        ("单头", "{totdur}", "总时长", "12:30"),
+        ("条目行", "{i_seq}", "序号", "1"),
+        ("条目行", "{i_colname}", "条目栏目", "今日要闻"),
+        ("条目行", "{i_title}", "标题", "县城新区正式通车"),
+        ("条目行", "{i_reporter}", "记者", "张三"),
+        ("条目行", "{i_duration}", "时长", "1:20"),
+        ("条目行", "{i_source}", "来源", "本台"),
+        ("条目行", "{i_remark}", "备注", "—"),
+    ],
+    "docform": [
+        ("单头", "{sitename}", "站点名", "那坡融媒稿件系统"),
+        ("单头", "{date}", "生成日期", "2026-11-02"),
+        ("单头", "{count}", "稿件篇数", "12"),
+        ("单头", "{tplname}", "模板名称", "审播单"),
+        ("条目行", "{i_seq}", "序号", "1"),
+        ("条目行", "{i_title}", "标题", "县城新区正式通车"),
+        ("条目行", "{i_reporter}", "记者", "张三"),
+        ("条目行", "{i_gjdate}", "播出日期", "2026-11-02"),
+        ("条目行", "{i_type}", "平台类型", "标准"),
+        ("条目行", "{i_tags}", "标签", "民生、时政"),
+        ("条目行", "{i_status}", "审稿状态", "已通过"),
+    ],
+}
+
+
+def xlsx_template_path(kind: str = "rundown") -> Path:
+    return Path(settings.MEDIA_ROOT) / XLSX_FILES.get(kind, XLSX_FILES["rundown"])
+
+
+def _xlsx_info(kind: str) -> dict:
+    path = xlsx_template_path(kind)
     if not path.exists():
-        return {"exists": False, "size": 0, "time": ""}
+        return {"exists": False, "size": 0, "time": "", "kind": kind}
     stat = path.stat()
     return {
         "exists": True,
         "size": round(stat.st_size / 1024, 1),
         "time": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
+        "kind": kind,
     }
+
+
+def build_builtin_xlsx(kind: str) -> bytes:
+    """生成「带令牌的空模板」，供用户下载后调整样式与字段。
+
+    这样「未上传模板」也不再是死路：下载内置模板 → 在 Excel 里改 → 上传，
+    改的是版式，字段含义由令牌保证不变。
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, Side
+
+    wb = Workbook()
+    ws = wb.active
+    thin = Side(style="thin", color="999999")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    if kind == "rundown":
+        ws["A1"] = "{sitename} 播出串联单"
+        ws["A1"].font = Font(bold=True, size=14)
+        ws["A2"] = "播出日期：{date}    栏目：{col}    总时长：{totdur}"
+        headers = ["{i_seq}", "{i_colname}", "{i_title}", "{i_reporter}",
+                   "{i_duration}", "{i_source}", "{i_remark}"]
+        widths = [7, 14, 42, 11, 9, 13, 18]
+        start_row = 4
+    else:
+        ws["A1"] = "{sitename} 审播单"
+        ws["A1"].font = Font(bold=True, size=14)
+        ws["A2"] = "生成日期：{date}    共 {count} 篇    模板：{tplname}"
+        headers = ["{i_seq}", "{i_title}", "{i_reporter}", "{i_gjdate}",
+                   "{i_type}", "{i_tags}", "{i_status}"]
+        widths = [7, 42, 11, 13, 10, 18, 11]
+        start_row = 4
+
+    for index, (title, width) in enumerate(zip(headers, widths), start=1):
+        cell = ws.cell(row=start_row, column=index, value=title)
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = border
+        ws.column_dimensions[cell.column_letter].width = width
+    # 再垫一行空白（带边框），提示"条目行可复制多少行都行"
+    for index in range(1, len(headers) + 1):
+        ws.cell(row=start_row + 1, column=index, value="").border = border
+
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def _download(request):
+    """只读下载：当前模板 / 内置模板（GET 链接，不写库）。"""
+    what = (request.GET.get("download") or "").strip()
+    if not what:
+        return None
+    kind = "docform" if "docform" in what else "rundown"
+    label = XLSX_LABELS[kind]
+    if what.startswith("builtin"):
+        return attachment_response(build_builtin_xlsx(kind), "内置模板_%s.xlsx" % label)
+    path = xlsx_template_path(kind)
+    if not path.exists():
+        return redirect("/templates/?doc=%s&path=xlsx&msg=nofile" % kind)
+    return attachment_response(path.read_bytes(),
+                               "当前模板_%s.xlsx" % label, XLSX_CONTENT_TYPE)
+
 
 def _clip(value, length: int) -> str:
     return (value or "").strip()[:length]
 
+
 def _cols_from_post(post) -> str:
     selected = [key for key in COL_KEYS if post.get(f"col_{key}") == "1"]
     return ",".join(selected) if selected else ",".join(COL_KEYS)
+
+
+def _kind(value: str | None) -> str:
+    return "docform" if (value or "").strip() == "docform" else "rundown"
+
+
+def _path(value: str | None) -> str:
+    return "xlsx" if (value or "").strip() == "xlsx" else "table"
+
 
 @role_required()
 def template_page(request):
     if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
+    downloaded = _download(request)
+    if downloaded is not None:
+        return downloaded
+
+    active_doc = _kind(request.GET.get("doc"))
+    active_path = _path(request.GET.get("path"))
+    if active_doc == "docform" and active_path == "table":
+        pass  # 审播单同样支持两条路径，无需特殊处理
+
+    back = "/templates/?doc=%s&path=%s" % (active_doc, active_path)
     message = ""
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
@@ -92,12 +220,12 @@ def template_page(request):
                     RundownTpl.objects.create(**values)
                 if values["defcol"]:
                     RundownCol.objects.get_or_create(name=values["defcol"], defaults={"sortno": 0})
-                return redirect("/templates/?msg=saved")
+                return redirect(back + "&msg=saved")
         elif action == "rundown_delete":
             tpl_id = to_int(request.POST.get("id"), 0)
             if tpl_id > 0:
                 RundownTpl.objects.filter(pk=tpl_id).delete()
-            return redirect("/templates/?msg=deleted")
+            return redirect(back + "&msg=deleted")
         elif action == "docform_save":
             tpl_id = to_int(request.POST.get("id"), 0)
             name = _clip(request.POST.get("name"), 50)
@@ -118,38 +246,45 @@ def template_page(request):
                     DocformTpl.objects.filter(pk=tpl_id).update(**values)
                 else:
                     DocformTpl.objects.create(**values)
-                return redirect("/templates/?msg=fsaved")
+                return redirect(back + "&msg=fsaved")
         elif action == "docform_delete":
             tpl_id = to_int(request.POST.get("id"), 0)
             if tpl_id > 0:
                 DocformTpl.objects.filter(pk=tpl_id).delete()
-            return redirect("/templates/?msg=fdeleted")
+            return redirect(back + "&msg=fdeleted")
         elif action == "col_add":
             name = _clip(request.POST.get("name"), 50)
             if name:
                 RundownCol.objects.get_or_create(name=name, defaults={"sortno": 0})
-            return redirect("/templates/?msg=colsaved")
+            return redirect(back + "&msg=colsaved")
         elif action == "col_delete":
             col_id = to_int(request.POST.get("id"), 0)
             if col_id > 0:
                 RundownCol.objects.filter(pk=col_id).delete()
-            return redirect("/templates/?msg=coldeleted")
-        elif action == "xlsx_upload":
+            return redirect(back + "&msg=coldeleted")
+        elif action in ("xlsx_upload", "xlsx_delete"):
+            kind = _kind(request.POST.get("kind") or active_doc)
+            prefix = "/templates/?doc=%s&path=xlsx" % kind
+            if action == "xlsx_delete":
+                path = xlsx_template_path(kind)
+                if path.exists():
+                    path.unlink()
+                return redirect(prefix + "&msg=xlsxdel")
             upload = request.FILES.get("file")
             if upload is None:
-                return redirect("/templates/?msg=xlsxnone")
+                return redirect(prefix + "&msg=xlsxnone")
             if not upload.name.lower().endswith(".xlsx"):
-                return redirect("/templates/?msg=xlsxtype")
+                return redirect(prefix + "&msg=xlsxtype")
             if upload.size > 8 * 1024 * 1024:
-                return redirect("/templates/?msg=xlsxbig")
+                return redirect(prefix + "&msg=xlsxbig")
             try:
                 from openpyxl import load_workbook
 
                 upload.seek(0)
                 load_workbook(upload, read_only=True).close()
             except Exception:  # noqa: BLE001
-                return redirect("/templates/?msg=xlsxbad")
-            target = xlsx_template_path()
+                return redirect(prefix + "&msg=xlsxbad")
+            target = xlsx_template_path(kind)
             target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_suffix(".uploading")
             upload.seek(0)
@@ -157,50 +292,44 @@ def template_page(request):
                 for chunk in upload.chunks():
                     fh.write(chunk)
             tmp.replace(target)
-            return redirect("/templates/?msg=xlsxok")
-        elif action == "xlsx_delete":
-            path = xlsx_template_path()
-            if path.exists():
-                path.unlink()
-            return redirect("/templates/?msg=xlsxdel")
+            return redirect(prefix + "&msg=xlsxok")
 
-    edit_rd = None
-    edit_id = to_int(request.GET.get("edit_rd"), 0)
-    if edit_id > 0:
-        tpl = RundownTpl.objects.filter(pk=edit_id).first()
-        if tpl:
-            edit_rd = {
-                "id": tpl.id,
-                "name": tpl.name or "",
-                "scope": to_int(tpl.scope, 0),
-                "cols_list": [x.strip() for x in (tpl.cols or "").split(",") if x.strip()],
-                "headtext": tpl.headtext or "",
-                "signline": tpl.signline or "",
-                "signstyle": to_int(tpl.signstyle, 0),
-                "paper": to_int(tpl.paper, 0),
-                "defcol": tpl.defcol or "",
-                "titleprefix": tpl.titleprefix or "",
-                "headprefix": to_int(tpl.headprefix, 0),
-                "txthead": tpl.txthead or "",
-                "txtitem": tpl.txtitem or "",
-                "remark": tpl.remark or "",
-            }
-
-    edit_df = None
-    edit_fid = to_int(request.GET.get("edit_df"), 0)
-    if edit_fid > 0:
-        tpl = DocformTpl.objects.filter(pk=edit_fid).first()
-        if tpl:
-            edit_df = {
-                "id": tpl.id,
-                "name": tpl.name or "",
-                "headtext": tpl.headtext or "",
-                "rowdef": tpl.rowdef or "",
-                "paper": to_int(tpl.paper, 0),
-                "titleprefix": tpl.titleprefix or "",
-                "headprefix": to_int(tpl.headprefix, 0),
-                "remark": tpl.remark or "",
-            }
+    # ---------------- 表单回填（新建与编辑共用同一个对话框） ----------------
+    editing = {}
+    if active_doc == "rundown":
+        edit_id = to_int(request.GET.get("edit"), 0)
+        tpl = RundownTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+        editing = {
+            "open": bool(tpl) or request.GET.get("new") == "1",
+            "id": tpl.id if tpl else 0,
+            "name": (tpl.name if tpl else "") or "",
+            "scope": to_int(tpl.scope, 0) if tpl else 0,
+            "col_keys": [x.strip() for x in ((tpl.cols if tpl else "") or "").split(",") if x.strip()],
+            "headtext": (tpl.headtext if tpl else "") or "",
+            "signline": (tpl.signline if tpl else "") or "",
+            "signstyle": to_int(tpl.signstyle, 0) if tpl else 0,
+            "paper": to_int(tpl.paper, 0) if tpl else 0,
+            "defcol": (tpl.defcol if tpl else "") or "",
+            "titleprefix": (tpl.titleprefix if tpl else "") or "",
+            "headprefix": to_int(tpl.headprefix, 0) if tpl else 0,
+            "txthead": (tpl.txthead if tpl else "") or "",
+            "txtitem": (tpl.txtitem if tpl else "") or "",
+            "remark": (tpl.remark if tpl else "") or "",
+        }
+    else:
+        edit_id = to_int(request.GET.get("edit"), 0)
+        tpl = DocformTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+        editing = {
+            "open": bool(tpl) or request.GET.get("new") == "1",
+            "id": tpl.id if tpl else 0,
+            "name": (tpl.name if tpl else "") or "",
+            "headtext": (tpl.headtext if tpl else "") or "审播单",
+            "rowdef": (tpl.rowdef if tpl else "") or DEFAULT_ROWDEF,
+            "paper": to_int(tpl.paper, 0) if tpl else 0,
+            "titleprefix": (tpl.titleprefix if tpl else "") or "{type}{col}",
+            "headprefix": to_int(tpl.headprefix, 0) if tpl else 0,
+            "remark": (tpl.remark if tpl else "") or "",
+        }
 
     messages = {
         "saved": "串联单模板已保存。",
@@ -209,12 +338,13 @@ def template_page(request):
         "fdeleted": "审播单模板已删除。",
         "colsaved": "栏目已登记。",
         "coldeleted": "栏目已删除。",
-        "xlsxok": "XLSX 模板已上传。",
-        "xlsxdel": "XLSX 模板已删除。",
+        "xlsxok": "XLSX 模板已上传，之后的「下载 XLSX」会按该文件生成。",
+        "xlsxdel": "XLSX 模板已删除，导出回退系统内置版式。",
         "xlsxnone": "请选择要上传的 .xlsx 文件。",
         "xlsxtype": "仅支持 .xlsx 格式（旧 .xls 请先另存为 .xlsx）。",
         "xlsxbig": "模板文件超过 8MB 上限。",
         "xlsxbad": "文件不是有效的 XLSX 工作簿。",
+        "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
     }
     message = message or messages.get((request.GET.get("msg") or "").strip(), "")
 
@@ -240,22 +370,24 @@ def template_page(request):
         }
         for t in DocformTpl.objects.order_by("id")
     ]
-    columns = list(RundownCol.objects.order_by("sortno", "id")[:100])
 
     return render(
         request,
         "templates/index.html",
         {
             "message": message,
+            "active_doc": active_doc,
+            "active_path": active_path,
+            "active_label": XLSX_LABELS[active_doc],
             "rundown_tpls": rundown_tpls,
             "docform_tpls": docform_tpls,
-            "columns": columns,
+            "columns": list(RundownCol.objects.order_by("sortno", "id")[:100]),
             "col_keys": [{"key": key, "label": COL_LABELS[key]} for key in COL_KEYS],
             "scopes": SCOPES,
-            "edit_rd": edit_rd,
-            "edit_df": edit_df,
-            "default_cols": COL_KEYS,
+            "editing": editing,
             "default_rowdef": DEFAULT_ROWDEF,
-            "xlsx": _xlsx_info(),
+            "xlsx": _xlsx_info(active_doc),
+            "xlsx_other": _xlsx_info("docform" if active_doc == "rundown" else "rundown"),
+            "xlsx_tokens": XLSX_TOKENS[active_doc],
         },
     )
