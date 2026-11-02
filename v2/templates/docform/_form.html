@@ -4,7 +4,8 @@
     <tr style="height:{{ row.height }}px">
       {% for cell in row.cells %}
         <td class="rdx-label">{{ cell.label }}</td>
-        <td class="rdx-val" colspan="{{ cell.colspan }}">{% if cell.html %}{{ cell.value|safe }}{% elif cell.value %}{{ cell.value }}{% else %}&nbsp;{% endif %}</td>
+        <td class="rdx-val" colspan="{{ cell.colspan }}"
+          {% if cell.editable %}data-doc="{{ cell.data_doc }}" data-k="{{ cell.data_k }}"{% if cell.data_raw %} data-raw="{{ cell.data_raw }}"{% endif %}{% if cell.data_k == 'reporter' %} data-uid="{{ cell.data_uid }}" data-repmain="{{ cell.data_repmain }}" data-subs="{{ cell.data_subs }}"{% endif %}{% if cell.data_k == 'tags' %} data-tids="{{ cell.data_tids }}"{% endif %}{% endif %}>{% if cell.html %}{{ cell.value|safe }}{% elif cell.value %}{{ cell.value }}{% else %}&nbsp;{% endif %}</td>
       {% endfor %}
     </tr>
   {% endfor %}

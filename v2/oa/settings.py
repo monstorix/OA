@@ -127,6 +127,7 @@ USE_TZ = False
 # —— 静态资源：直接复用旧站现有 css/js/vendor，避免复制粘贴 ——
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [
+    BASE_DIR / "static",
     REPO_DIR / "css",
     REPO_DIR / "js",
     REPO_DIR / "vendor",

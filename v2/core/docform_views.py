@@ -10,15 +10,16 @@ from __future__ import annotations
 import html
 import io
 import re
-from datetime import datetime
+from datetime import date, datetime, time
 from urllib.parse import quote
 
-from django.db import connection
-from django.http import HttpResponse
+from django.db import connection, transaction
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
-from core.models import Doc, DocformTpl, OAUser
+from core.models import Doc, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 
@@ -34,10 +35,33 @@ DEFAULT_ROWDEF = (
 )
 TAG_RE = re.compile(r"<[^>]+>")
 SAFE_FILENAME = re.compile(r"[^\w\u4e00-\u9fff.-]+")
+DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+
+
+def _parse_digits(raw) -> int:
+    text = str(raw or "").strip()
+    if not text or len(text) > 9 or not text.isdigit():
+        return -1
+    return int(text)
+
+
+def _parse_date_strict(raw) -> date | None:
+    text = str(raw or "").strip()
+    match = DATE_RE.match(text)
+    if not match:
+        return None
+    try:
+        return date(*(int(x) for x in match.groups()))
+    except ValueError:
+        return None
 
 
 def _is_editor(user) -> bool:
     return getattr(user, "role", "") in EDITOR_ROLES
+
+
+def _user_exists(uid: int) -> bool:
+    return uid > 0 and OAUser.objects.filter(pk=uid).exists()
 
 
 def _editor_guard(request):
@@ -104,22 +128,26 @@ def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -
     return text.replace("{col}", columns)
 
 
-def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
+def _doc_tags(doc_id: int) -> tuple[str, int, list[str], list[int]]:
     type_name = ""
+    type_id = 0
     columns: list[str] = []
+    column_ids: list[int] = []
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT t.name, t.kind FROM doc_tags dt INNER JOIN tags t ON t.id = dt.tags_id "
+            "SELECT t.id, t.name, t.kind FROM doc_tags dt INNER JOIN tags t ON t.id = dt.tags_id "
             "WHERE dt.doc_id=%s ORDER BY t.kind, t.id",
             [doc_id],
         )
-        for name, kind in cur.fetchall():
+        for tag_id, name, kind in cur.fetchall():
             kind = _to_int(kind, 3)
             if kind == 2 and not type_name:
                 type_name = name or ""
+                type_id = int(tag_id)
             elif kind != 1:
                 columns.append(name or "")
-    return type_name, columns
+                column_ids.append(int(tag_id))
+    return type_name, type_id, columns, column_ids
 
 
 def _doc_values(
@@ -130,26 +158,35 @@ def _doc_values(
     main_id = doc.Reporter or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
     cos: list[str] = []
+    coop_ids: list[int] = []
     if doc.Reporter:
         with connection.cursor() as cur:
             cur.execute(
-                "SELECT u.username FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id "
+                "SELECT dr.user_id, u.username FROM doc_reporters dr "
+                "INNER JOIN oauser u ON u.id = dr.user_id "
                 "WHERE dr.doc_id=%s AND dr.user_id <> %s ORDER BY dr.user_id",
                 [doc.id, doc.Reporter],
             )
-            cos = [row[0] or "" for row in cur.fetchall() if row[0]]
+            for uid, name in cur.fetchall():
+                coop_ids.append(int(uid))
+                if name:
+                    cos.append(name)
     else:
         with connection.cursor() as cur:
             cur.execute(
-                "SELECT u.username FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id "
+                "SELECT dr.user_id, u.username FROM doc_reporters dr "
+                "INNER JOIN oauser u ON u.id = dr.user_id "
                 "WHERE dr.doc_id=%s ORDER BY dr.user_id",
                 [doc.id],
             )
-            cos = [row[0] or "" for row in cur.fetchall() if row[0]]
+            for uid, name in cur.fetchall():
+                coop_ids.append(int(uid))
+                if name:
+                    cos.append(name)
 
     reporter = "、".join([name for name in [main_name, *cos] if name])
     doc_type = 1 if _to_int(doc.type, 0) == 1 else 0
-    type_tag, col_tags = _doc_tags(doc.id)
+    type_tag, type_id, col_tags, col_ids = _doc_tags(doc.id)
     prefix = _prefix_text(tpl["titleprefix"], platform_names[doc_type], type_tag, "、".join(col_tags))
     title_show = prefix + (doc.DocTitle or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
@@ -165,6 +202,10 @@ def _doc_values(
         "status": status_text,
         "docid": f"#{doc.id}",
         "content": doc.DocContent or "",
+        "rep_uid": doc.Reporter or 0,
+        "rep_main": main_name,
+        "rep_sub_ids": ",".join(str(uid) for uid in coop_ids),
+        "tag_ids": ",".join(str(tag_id) for tag_id in [type_id, *col_ids] if tag_id),
     }
 
 
@@ -228,6 +269,14 @@ def _build_doc_payload(doc: Doc, tpl: dict, platforms: dict[int, tuple[str, str]
                     "value": value if key != "blank" else "",
                     "html": key == "content",
                     "colspan": colspan,
+                    "editable": key in ("title", "gjdata", "status", "doctype", "reporter", "tags"),
+                    "data_doc": doc.id,
+                    "data_k": key,
+                    "data_raw": values["title_raw"] if key == "title" else "",
+                    "data_uid": str(values["rep_uid"]) if key == "reporter" else "",
+                    "data_repmain": values["rep_main"] if key == "reporter" else "",
+                    "data_subs": values["rep_sub_ids"] if key == "reporter" else "",
+                    "data_tids": values["tag_ids"] if key == "tags" else "",
                 }
             )
         rows.append({"height": max(_row_height(pair["key"], len(pairs)) for pair in pairs), "cells": cells})
@@ -253,6 +302,191 @@ def _pages(payloads: list[dict]) -> list[dict]:
         pages.append({"a": payloads[index], "b": payloads[index + 1] if index + 1 < len(payloads) else None})
         index += 2
     return pages
+
+
+@require_POST
+@role_required()
+def docform_meta(request):
+    """审播单打印页快速编辑：只改稿件元数据，绝不触碰 DocContent。"""
+    if not _is_editor(request.user):
+        return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
+
+    n = _to_int(request.POST.get("n"), 0)
+    if n < 1 or n > 100:
+        return JsonResponse({"ok": False, "msg": "一次最多保存 100 篇"})
+
+    rows = []
+    for index in range(n):
+        doc_id = _parse_digits(request.POST.get(f"i{index}"))
+        if doc_id <= 0:
+            return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行缺少稿件标识，请刷新页面后重试"})
+        title = (request.POST.get(f"t{index}") or "").strip()[:200]
+        gj_raw = (request.POST.get(f"g{index}") or "").strip()
+        status_raw = (request.POST.get(f"s{index}") or "").strip()
+        type_raw = (request.POST.get(f"y{index}") or "").strip()
+        rm_raw = (request.POST.get(f"rm{index}") or "").strip()
+        rc_raw = (request.POST.get(f"rc{index}") or "").strip()
+        tt_raw = (request.POST.get(f"tt{index}") or "").strip()
+        tc_raw = (request.POST.get(f"tc{index}") or "").strip()
+
+        gjdate = None
+        if gj_raw:
+            gjdate = _parse_date_strict(gj_raw)
+            if gjdate is None:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行播出时间格式无效（应为 yyyy-mm-dd）"})
+        if status_raw and status_raw not in ("0", "1", "2"):
+            return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行审稿状态取值无效"})
+        if type_raw and type_raw not in ("0", "1"):
+            return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行稿件类型取值无效"})
+
+        main_uid = 0
+        if rm_raw:
+            main_uid = _parse_digits(rm_raw)
+            if main_uid < 0:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行主记者标识无效"})
+            if main_uid > 0 and not _user_exists(main_uid):
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所选主记者不存在"})
+        sub_ids = []
+        for chunk in rc_raw.split(","):
+            uid = _parse_digits(chunk)
+            if not chunk.strip():
+                continue
+            if uid <= 0:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行合作记者标识无效"})
+            if uid not in sub_ids:
+                sub_ids.append(uid)
+        for uid in sub_ids:
+            if not _user_exists(uid):
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所选合作记者不存在"})
+
+        type_tag_id = 0
+        column_tag_ids = []
+        if tt_raw:
+            type_tag_id = _parse_digits(tt_raw)
+            if type_tag_id < 0:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行类型标签标识无效"})
+        for chunk in tc_raw.split(","):
+            tag_id = _parse_digits(chunk)
+            if not chunk.strip():
+                continue
+            if tag_id <= 0:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行专栏标签标识无效"})
+            if tag_id not in column_tag_ids:
+                column_tag_ids.append(tag_id)
+
+        if type_tag_id > 0:
+            tag = Tag.objects.filter(pk=type_tag_id).first()
+            if tag is None or _to_int(tag.kind, 3) != 2:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所选类型标签不存在或分类不符"})
+        for tag_id in column_tag_ids:
+            tag = Tag.objects.filter(pk=tag_id).first()
+            if tag is None or _to_int(tag.kind, 3) != 3:
+                return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所含专栏标签不存在或分类不符"})
+
+        has_rep = bool(rm_raw)
+        has_tags = bool(tt_raw) or bool(tc_raw)
+        if not any((title, gj_raw, status_raw, type_raw, has_rep, has_tags)):
+            return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行没有可更新的字段"})
+
+        rows.append(
+            {
+                "id": doc_id,
+                "title": title,
+                "gjdate": gjdate,
+                "status": int(status_raw) if status_raw else None,
+                "type": int(type_raw) if type_raw else None,
+                "main_uid": main_uid,
+                "has_rep": has_rep,
+                "sub_ids": sub_ids,
+                "has_tags": has_tags,
+                "type_tag_id": type_tag_id,
+                "column_tag_ids": column_tag_ids,
+            }
+        )
+
+    saved = 0
+    fail = 0
+    for row in rows:
+        try:
+            with transaction.atomic():
+                doc = Doc.objects.filter(pk=row["id"]).first()
+                if doc is None:
+                    fail += 1
+                    continue
+                old_main = _to_int(doc.Reporter, 0)
+                updates = {}
+                if row["title"]:
+                    updates["DocTitle"] = row["title"]
+                if row["gjdate"]:
+                    updates["gjdata"] = datetime.combine(row["gjdate"], time.min)
+                if row["status"] is not None:
+                    updates["status"] = row["status"]
+                    updates["modder"] = request.user.id
+                    updates["modtime"] = datetime.combine(date.today(), time.min)
+                if row["type"] is not None:
+                    updates["type"] = row["type"]
+                if row["has_rep"] and row["main_uid"] > 0:
+                    updates["Reporter"] = row["main_uid"]
+                if updates:
+                    Doc.objects.filter(pk=row["id"]).update(**updates)
+
+                if row["has_rep"]:
+                    final_main = row["main_uid"] if row["main_uid"] > 0 else old_main
+                    with connection.cursor() as cur:
+                        cur.execute("SELECT user_id FROM doc_reporters WHERE doc_id=%s", [row["id"]])
+                        current = {int(item[0]) for item in cur.fetchall()}
+                    want = set(row["sub_ids"])
+                    if final_main > 0:
+                        want.add(final_main)
+                    if old_main > 0:
+                        want.add(old_main)
+                    stale = current - want
+                    if stale:
+                        with connection.cursor() as cur:
+                            cur.execute(
+                                "DELETE FROM doc_reporters WHERE doc_id=%s AND user_id IN ("
+                                + ",".join(["%s"] * len(stale)) + ")",
+                                [row["id"], *sorted(stale)],
+                            )
+                    for uid in sorted(want - current):
+                        with connection.cursor() as cur:
+                            cur.execute(
+                                "INSERT INTO doc_reporters (doc_id,user_id) VALUES (%s,%s) "
+                                "ON DUPLICATE KEY UPDATE user_id=user_id",
+                                [row["id"], uid],
+                            )
+
+                if row["has_tags"]:
+                    with connection.cursor() as cur:
+                        cur.execute(
+                            "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id IN "
+                            "(SELECT id FROM tags WHERE kind=2)",
+                            [row["id"]],
+                        )
+                        if row["type_tag_id"] > 0:
+                            cur.execute(
+                                "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s)",
+                                [row["id"], row["type_tag_id"]],
+                            )
+                        cur.execute(
+                            "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id IN "
+                            "(SELECT id FROM tags WHERE kind=3)",
+                            [row["id"]],
+                        )
+                        for tag_id in row["column_tag_ids"]:
+                            cur.execute(
+                                "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s)",
+                                [row["id"], tag_id],
+                            )
+            saved += 1
+        except Exception:  # noqa: BLE001 —— 单行失败不阻断其余行
+            fail += 1
+
+    if saved == 0:
+        return JsonResponse({"ok": False, "msg": "保存未成功（稿件可能已被删除），请刷新页面重试"})
+    response = JsonResponse({"ok": True, "saved": saved, "fail": fail})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @role_required()
@@ -326,6 +560,21 @@ def docform_print(request):
     if not context or not docs:
         return redirect("/docform/")
     context["offline"] = (request.GET.get("dl") or "") == "1"
+    if not context["offline"]:
+        context["users_data"] = [
+            {"id": u.id, "name": u.username or ""}
+            for u in OAUser.objects.order_by("username")[:200]
+        ]
+        context["tags_data"] = {
+            "type": [
+                {"id": t.id, "name": t.name or ""}
+                for t in Tag.objects.filter(kind=2).order_by("name")[:100]
+            ],
+            "col": [
+                {"id": t.id, "name": t.name or ""}
+                for t in Tag.objects.filter(kind=3).order_by("name")[:200]
+            ],
+        }
     response = render(request, "docform/print.html", context)
     if context["offline"]:
         name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.html"
