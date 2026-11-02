@@ -1,183 +1,174 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编排串联单 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}">{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{% url 'rd_list' %}?rd={{ rd_date }}" aria-label="返回串联单列表" title="返回串联单列表">
-    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+    <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">编排串联单</h1>
   <span class="app-page-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
   <div class="app-page-actions">
-    <button type="submit" form="rdMetaForm" class="button is-small is-light">
-      <span class="icon is-small"><i data-lucide="save"></i></span><span>保存信息</span>
+    <button type="submit" form="rdMetaForm" class="btn-outline theme-secondary btn-sm">
+      <i class="bi bi-save me-1"></i>保存信息
     </button>
-    <button type="submit" form="rdItemsForm" class="button is-small is-link">
-      <span class="icon is-small"><i data-lucide="save"></i></span><span>保存全部条目</span>
+    <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm">
+      <i class="bi bi-save me-1"></i>保存全部条目
     </button>
-    <a class="button is-small is-light" href="{% url 'rd_print' rd.id %}" target="_blank">
-      <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' rd.id %}" target="_blank">
+      <i class="bi bi-printer me-1"></i>打印 / 导出
     </a>
   </div>
 </header>
 
 {% if msg %}
-  <div class="notification is-success is-light py-2">{{ msg }}</div>
+  <div class="alert theme-success" role="alert">{{ msg }}</div>
 {% endif %}
 
-<div class="box mb-3">
-  <div class="level mb-2">
-    <div class="level-left"><h2 class="title is-6 mb-0">基本信息</h2></div>
-    <div class="level-right">
-      <div class="buttons mb-0">
-        {% if rd.colname %}
-          <button type="submit" form="rdApplyColForm" class="button is-small"
-                  data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
-            <span class="icon is-small"><i data-lucide="copy"></i></span><span>应用到全部条目</span>
-          </button>
-        {% endif %}
-      </div>
-    </div>
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h2 class="h5 mb-0">基本信息</h2>
+    {% if rd.colname %}
+      <button type="submit" form="rdApplyColForm" class="btn-outline theme-secondary btn-sm"
+              data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
+        <i class="bi bi-copy me-1"></i>应用到全部条目
+      </button>
+    {% endif %}
   </div>
   <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
     {% csrf_token %}
-    <div class="rd-meta">
+    <div class="rd-meta mb-2">
       <div class="rd-meta-item is-wide">
-        <label class="label is-small mb-0" for="rdMetaTitle">标题（必填）</label>
-        <input class="input is-small" id="rdMetaTitle" type="text" name="title" maxlength="100" value="{{ rd.title }}" required>
+        <label class="form-label" for="rdMetaTitle">标题（必填）</label>
+        <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title" maxlength="100" value="{{ rd.title }}" required>
       </div>
     </div>
     <div class="rd-meta">
       <div class="rd-meta-item is-mid">
-        <label class="label is-small mb-0" for="rdMetaTpl">打印模板</label>
-        <div class="select is-small">
-          <select id="rdMetaTpl" name="tpl_id">
-            <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
-            {% for item in templates %}
-              <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
+        <label class="form-label" for="rdMetaTpl">打印模板</label>
+        <select class="form-control form-control-sm" id="rdMetaTpl" name="tpl_id">
+          <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
+          {% for item in templates %}
+            <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
       </div>
       <div class="rd-meta-item is-mid">
-        <label class="label is-small mb-0" for="rdMetaCol">整单栏目</label>
-        <input class="input is-small" id="rdMetaCol" type="text" name="colname" list="colList"
+        <label class="form-label" for="rdMetaCol">整单栏目</label>
+        <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
                maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
       </div>
       <div class="rd-meta-item is-grow">
-        <label class="label is-small mb-0" for="rdMetaRemark">备注（选填）</label>
-        <input class="input is-small" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="{{ rd.remark }}">
+        <label class="form-label" for="rdMetaRemark">备注（选填）</label>
+        <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="{{ rd.remark }}">
       </div>
     </div>
-    <p class="help mt-2 mb-0">切换打印模板后需点「保存信息」生效；字段展示以模板启用列为准，未启用列的数据仍保留。</p>
+    <p class="form-text mt-2 mb-0">切换打印模板后需点「保存信息」生效；字段展示以模板启用列为准，未启用列的数据仍保留。</p>
   </form>
   <form method="post" action="{% url 'rd_apply_col' rd.id %}" id="rdApplyColForm">{% csrf_token %}</form>
-</div>
+</section>
 
 <form method="post" action="{% url 'rd_save_items' rd.id %}" id="rdItemsForm">
   {% csrf_token %}
   <input type="hidden" name="rowOrder" value="{{ row_order }}">
-  <div class="box mb-3">
-    <div class="level mb-2">
-      <div class="level-left">
-        <div class="level-item">
-          <h2 class="title is-6 mb-0">播出条目（{{ rows|length }}）</h2>
-          {% if show_duration %}
-            <span class="tag is-light ml-2" title="全部条目时长合计">
-              合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
-            </span>
-          {% endif %}
-          <span class="tag is-light ml-2">模板：{{ tpl.name }}</span>
-        </div>
+  <section class="card card-body mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
+        {% if show_duration %}
+          <span class="badge theme-secondary" title="全部条目时长合计">
+            合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
+          </span>
+        {% endif %}
+        <span class="badge theme-secondary">模板：{{ tpl.name }}</span>
       </div>
-      <div class="level-right">
-        <div class="level-item">
-          <div class="buttons mb-0">
-            <button type="button" class="button is-small" id="pickOpenBtn">
-              <span class="icon is-small"><i data-lucide="file-search"></i></span><span>从稿件库拣选</span>
-            </button>
-            <button type="submit" form="rdBlankForm" class="button is-small">
-              <span class="icon is-small"><i data-lucide="plus"></i></span><span>空白条目</span>
-            </button>
-          </div>
-        </div>
+      <div class="d-flex flex-wrap gap-1">
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
+          <i class="bi bi-search me-1"></i>从稿件库拣选
+        </button>
+        <button type="submit" form="rdBlankForm" class="btn-outline theme-secondary btn-sm">
+          <i class="bi bi-plus-lg me-1"></i>空白条目
+        </button>
       </div>
     </div>
-    <p class="help mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时归一为 <code>m:ss</code>。</p>
+    <p class="form-text mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时归一为 <code>m:ss</code>。</p>
 
-    <div class="table-container">
-      <table class="table is-fullwidth is-narrow rd-items">
-        <thead>
-          <tr>
-            <th>#</th>
-            {% if 'colname' in enabled_keys %}<th>栏目</th>{% endif %}
-            {% if 'title' in enabled_keys %}<th>标题</th>{% endif %}
-            {% if 'reporter' in enabled_keys %}<th>记者/编辑</th>{% endif %}
-            {% if 'duration' in enabled_keys %}<th>时长</th>{% endif %}
-            {% if 'source' in enabled_keys %}<th>来源</th>{% endif %}
-            {% if 'remark' in enabled_keys %}<th>备注</th>{% endif %}
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for row in rows %}
-          <tr class="rd-item" data-iid="{{ row.id }}">
-            <td class="td-nowrap rd-seq">{{ forloop.counter }}</td>
-            {% if 'colname' in enabled_keys %}
-              <td><input class="input is-small rd-in" type="text" list="colList" name="rn_{{ row.id }}_col"
-                         maxlength="50" value="{{ row.colname }}"{% if rd.colname %} placeholder="继承：{{ rd.colname }}"{% endif %}></td>
-            {% endif %}
-            {% if 'title' in enabled_keys %}
-              <td><input class="input is-small rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
-                         value="{{ row.title }}"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含模板前缀）不可改"{% endif %}></td>
-            {% endif %}
-            {% if 'reporter' in enabled_keys %}
-              <td><input class="input is-small rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
-                         value="{{ row.reporter }}" placeholder="记者/编辑"></td>
-            {% endif %}
-            {% if 'duration' in enabled_keys %}
-              <td><input class="input is-small rd-in rd-dur" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
-                         value="{{ row.duration }}" placeholder="如 1:30"></td>
-            {% endif %}
-            {% if 'source' in enabled_keys %}
-              <td><input class="input is-small rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
-                         value="{{ row.source }}" placeholder="标准 / 新媒体"></td>
-            {% endif %}
-            {% if 'remark' in enabled_keys %}
-              <td><input class="input is-small rd-in" type="text" name="rn_{{ row.id }}_rem" maxlength="255"
-                         value="{{ row.remark }}"></td>
-            {% endif %}
-            <td class="td-nowrap td-actions">
-              <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'up' %}"
-                      class="button is-small is-light" title="上移">
-                <span class="icon is-small"><i data-lucide="arrow-up"></i></span>
-              </button>
-              <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'down' %}"
-                      class="button is-small is-light" title="下移">
-                <span class="icon is-small"><i data-lucide="arrow-down"></i></span>
-              </button>
-              <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
-                      class="button is-small is-danger is-light" data-confirm="确定删除该条目吗？" data-danger title="删除">
-                <span class="icon is-small"><i data-lucide="x"></i></span>
-              </button>
-              {% if 'colname' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_col" value="{{ row.colname }}">{% endif %}
-              {% if 'title' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_title" value="{{ row.title }}">{% endif %}
-              {% if 'reporter' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_rep" value="{{ row.reporter }}">{% endif %}
-              {% if 'duration' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_dur" value="{{ row.duration }}">{% endif %}
-              {% if 'source' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_src" value="{{ row.source }}">{% endif %}
-              {% if 'remark' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_rem" value="{{ row.remark }}">{% endif %}
-            </td>
-          </tr>
-        {% empty %}
-          <tr><td colspan="8" class="has-text-centered has-text-grey">暂无条目：点「从稿件库拣选」加入系统稿件，或「空白条目」后行内录入。</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
+    <div class="table-card">
+      <div class="table-responsive">
+        <table class="table table-striped align-middle mb-0 rd-items">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              {% if 'colname' in enabled_keys %}<th scope="col">栏目</th>{% endif %}
+              {% if 'title' in enabled_keys %}<th scope="col">标题</th>{% endif %}
+              {% if 'reporter' in enabled_keys %}<th scope="col">记者/编辑</th>{% endif %}
+              {% if 'duration' in enabled_keys %}<th scope="col">时长</th>{% endif %}
+              {% if 'source' in enabled_keys %}<th scope="col">来源</th>{% endif %}
+              {% if 'remark' in enabled_keys %}<th scope="col">备注</th>{% endif %}
+              <th scope="col"></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr class="rd-item" data-iid="{{ row.id }}">
+              <td class="text-nowrap rd-seq">{{ forloop.counter }}</td>
+              {% if 'colname' in enabled_keys %}
+                <td><input class="form-control form-control-sm rd-in" type="text" list="colList" name="rn_{{ row.id }}_col"
+                           maxlength="50" value="{{ row.colname }}"{% if rd.colname %} placeholder="继承：{{ rd.colname }}"{% endif %}></td>
+              {% endif %}
+              {% if 'title' in enabled_keys %}
+                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
+                           value="{{ row.title }}"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含模板前缀）不可改"{% endif %}></td>
+              {% endif %}
+              {% if 'reporter' in enabled_keys %}
+                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
+                           value="{{ row.reporter }}" placeholder="记者/编辑"></td>
+              {% endif %}
+              {% if 'duration' in enabled_keys %}
+                <td><input class="form-control form-control-sm rd-in rd-dur" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
+                           value="{{ row.duration }}" placeholder="如 1:30"></td>
+              {% endif %}
+              {% if 'source' in enabled_keys %}
+                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
+                           value="{{ row.source }}" placeholder="标准 / 新媒体"></td>
+              {% endif %}
+              {% if 'remark' in enabled_keys %}
+                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rem" maxlength="255"
+                           value="{{ row.remark }}"></td>
+              {% endif %}
+              <td class="text-nowrap">
+                <div class="d-flex align-items-center gap-1">
+                  <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'up' %}"
+                          class="btn-outline theme-secondary btn-sm" title="上移">
+                    <i class="bi bi-arrow-up"></i>
+                  </button>
+                  <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'down' %}"
+                          class="btn-outline theme-secondary btn-sm" title="下移">
+                    <i class="bi bi-arrow-down"></i>
+                  </button>
+                  <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
+                          class="btn-subtle theme-danger btn-sm" data-confirm="确定删除该条目吗？" data-danger title="删除">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                </div>
+                {% if 'colname' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_col" value="{{ row.colname }}">{% endif %}
+                {% if 'title' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_title" value="{{ row.title }}">{% endif %}
+                {% if 'reporter' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_rep" value="{{ row.reporter }}">{% endif %}
+                {% if 'duration' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_dur" value="{{ row.duration }}">{% endif %}
+                {% if 'source' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_src" value="{{ row.source }}">{% endif %}
+                {% if 'remark' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_rem" value="{{ row.remark }}">{% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="8" class="text-center fg-3">暂无条目：点「从稿件库拣选」加入系统稿件，或「空白条目」后行内录入。</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
+  </section>
 </form>
 
 <form method="post" action="{% url 'rd_add_item' rd.id %}" id="rdBlankForm">{% csrf_token %}</form>
@@ -186,63 +177,53 @@
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
 
-<div class="modal" id="pickModal">
-  <div class="modal-background" data-close-pick></div>
-  <div class="modal-card ui-modal-sm rd-pick-modal">
-    <header class="modal-card-head">
-      <p class="modal-card-title">从稿件库拣选</p>
-      <button type="button" class="delete" aria-label="关闭" data-close-pick></button>
-    </header>
-    <section class="modal-card-body rd-pick-body">
-      <div class="field is-grouped is-grouped-multiline mb-2">
-        <div class="control is-expanded">
-          <input class="input is-small" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" autocomplete="off">
-        </div>
-        <div class="control">
-          <div class="select is-small">
-            <select id="pickType" aria-label="稿件类型">
-              <option value="">全部类型</option>
-              <option value="0">标准</option>
-              <option value="1">新媒</option>
-            </select>
-          </div>
-        </div>
-        <div class="control">
-          <div class="select is-small">
-            <select id="pickStatus" aria-label="审稿状态">
-              <option value="">全部状态</option>
-              <option value="0">未审</option>
-              <option value="1">已通过</option>
-              <option value="2">未通过</option>
-            </select>
-          </div>
-        </div>
-        <div class="control">
-          <input class="input is-small" type="date" id="pickGj" aria-label="播出日期" style="width:9.5rem;">
-        </div>
-        <div class="control">
-          <button type="button" class="button is-small is-link" id="pickBtn">搜索</button>
-        </div>
-      </div>
-      <div id="pickList" class="rd-pick-list">
-        <p class="help mb-0">搜索并点「加入」：带入标题（含模板前缀）、记者（含合作记者）、来源；同一稿件在单内只保留一条。</p>
-      </div>
-    </section>
-    <footer class="modal-card-foot rd-pick-foot">
-      <span class="rd-pick-count" id="pickAdded">本次已加入 0 条</span>
-      <span class="buttons mb-0 ml-auto">
-        <button type="button" class="button is-small is-link" data-close-pick>完成（刷新表格）</button>
-      </span>
-    </footer>
+<dialog class="dialog" id="pickModal" style="width:min(92vw,660px);">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">从稿件库拣选</h2>
+    <button type="button" class="btn-close" data-close-pick aria-label="关闭"></button>
   </div>
-</div>
+  <div class="dialog-body rd-pick-body">
+    <div class="row g-2 mb-2">
+      <div class="col-12 lg:col-5">
+        <input class="form-control form-control-sm" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" autocomplete="off">
+      </div>
+      <div class="col-6 sm:col-3 lg:col-2">
+        <select class="form-control form-control-sm" id="pickType" aria-label="稿件类型">
+          <option value="">全部类型</option>
+          <option value="0">标准</option>
+          <option value="1">新媒</option>
+        </select>
+      </div>
+      <div class="col-6 sm:col-3 lg:col-2">
+        <select class="form-control form-control-sm" id="pickStatus" aria-label="审稿状态">
+          <option value="">全部状态</option>
+          <option value="0">未审</option>
+          <option value="1">已通过</option>
+          <option value="2">未通过</option>
+        </select>
+      </div>
+      <div class="col-8 sm:col-4 lg:col-auto">
+        <input class="form-control form-control-sm" type="date" id="pickGj" aria-label="播出日期">
+      </div>
+      <div class="col-4 sm:col-2 lg:col-auto">
+        <button type="button" class="btn-solid theme-primary btn-sm w-100" id="pickBtn">搜索</button>
+      </div>
+    </div>
+    <div id="pickList" class="rd-pick-list">
+      <p class="form-text mb-0">搜索并点「加入」：带入标题（含模板前缀）、记者（含合作记者）、来源；同一稿件在单内只保留一条。</p>
+    </div>
+  </div>
+  <div class="dialog-footer rd-pick-foot">
+    <span class="rd-pick-count" id="pickAdded">本次已加入 0 条</span>
+    <button type="button" class="btn-solid theme-primary btn-sm ms-auto" data-close-pick>完成（刷新表格）</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
 <script>
   (function () {
-    var modal = document.getElementById('pickModal');
+    var dialog = document.getElementById('pickModal');
     var list = document.getElementById('pickList');
     var kwInput = document.getElementById('pickKw');
     var typeSel = document.getElementById('pickType');
@@ -261,19 +242,18 @@
         .replace(/"/g, '&quot;');
     }
     function openModal() {
-      modal.classList.add('is-active');
+      if (!dialog.open) { dialog.showModal(); }
       loadPick();
     }
     function closeModal() {
-      modal.classList.remove('is-active');
-      if (addedCount > 0) { window.location.reload(); }
+      if (dialog.open) { dialog.close(); }
     }
     function setAddedCount() {
       countEl.textContent = '本次已加入 ' + addedCount + ' 条';
     }
     function renderItems(items) {
       if (!items.length) {
-        list.innerHTML = '<p class="help mb-0">没有匹配的稿件。</p>';
+        list.innerHTML = '<p class="form-text mb-0">没有匹配的稿件。</p>';
         return;
       }
       var html = '';
@@ -285,14 +265,14 @@
           '<div class="rd-pick-meta">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
           (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id + '</div>' +
           (it.added
-            ? '<span class="tag is-success is-light">已在单中</span>'
-            : '<button type="button" class="button is-small is-link rd-pick-add" data-id="' + it.id + '">加入</button>') +
+            ? '<span class="badge theme-success">已在单中</span>'
+            : '<button type="button" class="btn-solid theme-primary btn-sm rd-pick-add" data-id="' + it.id + '">加入</button>') +
           '</div>';
       });
       list.innerHTML = html;
     }
     function loadPick() {
-      list.innerHTML = '<p class="help mb-0">正在搜索…</p>';
+      list.innerHTML = '<p class="form-text mb-0">正在搜索…</p>';
       var url = pickBase + '&kw=' + encodeURIComponent(kwInput.value.trim()) +
         '&type=' + encodeURIComponent(typeSel.value) +
         '&status=' + encodeURIComponent(statusSel ? statusSel.value : '') +
@@ -304,7 +284,7 @@
           renderItems(data.items || []);
         })
         .catch(function (err) {
-          list.innerHTML = '<p class="help has-text-danger mb-0">' + esc(err.message) + '</p>';
+          list.innerHTML = '<p class="form-text fg-danger mb-0">' + esc(err.message) + '</p>';
         });
     }
     function addDoc(id, btn) {
@@ -324,7 +304,7 @@
           var item = btn.closest('.rd-pick-item');
           if (item) {
             item.classList.add('rd-pick-added');
-            btn.outerHTML = '<span class="tag is-success is-light">已在单中</span>';
+            btn.outerHTML = '<span class="badge theme-success">已在单中</span>';
           }
         })
         .catch(function (err) {
@@ -337,6 +317,9 @@
     if (openBtn) { openBtn.addEventListener('click', openModal); }
     document.querySelectorAll('[data-close-pick]').forEach(function (el) {
       el.addEventListener('click', closeModal);
+    });
+    dialog.addEventListener('close', function () {
+      if (addedCount > 0) { window.location.reload(); }
     });
     document.getElementById('pickBtn').addEventListener('click', loadPick);
     kwInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadPick(); } });

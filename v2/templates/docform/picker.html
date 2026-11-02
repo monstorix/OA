@@ -1,127 +1,115 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}审播单 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">审播单</h1>
   <span class="app-page-sub">选择稿件并生成 A5 对切审播单；也可在稿件库勾选后直接生成</span>
   <div class="app-page-actions">
-    <a class="button is-small is-light" href="{% url 'docs_list' %}">
-      <span class="icon is-small"><i data-lucide="file-text"></i></span><span>从稿件库选择</span>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
+      <i class="bi bi-file-text me-1"></i>从稿件库选择
     </a>
   </div>
 </header>
 
-<div class="app-filter-bar">
-  <form method="get" action="{% url 'docform_picker' %}" class="field is-grouped is-grouped-multiline mb-0">
-    <div class="control">
-      <input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="标题关键字" style="width:14rem;">
-    </div>
-    <div class="control">
-      <div class="select is-small">
-        <select name="type" aria-label="稿件类型">
-          <option value=""{% if not type_filter %} selected{% endif %}>全部类型</option>
-          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
-          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
-        </select>
-      </div>
-    </div>
-    <div class="control">
-      <div class="select is-small">
-        <select name="status" aria-label="审稿状态">
-          <option value=""{% if not status_filter %} selected{% endif %}>全部状态</option>
-          <option value="0"{% if status_filter == '0' %} selected{% endif %}>未审</option>
-          <option value="1"{% if status_filter == '1' %} selected{% endif %}>已通过</option>
-          <option value="2"{% if status_filter == '2' %} selected{% endif %}>未通过</option>
-        </select>
-      </div>
-    </div>
-    <div class="control">
-      <input class="input is-small" type="date" name="gj" value="{{ gjdate }}" aria-label="播出日期" style="width:9.5rem;">
-    </div>
-    <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
+<div class="card card-body mb-3">
+  <form method="get" action="{% url 'docform_picker' %}" class="d-flex flex-wrap align-items-center gap-2">
+    <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}"
+           placeholder="标题关键字" style="max-width:16rem;">
+    <select class="form-control form-control-sm" name="type" aria-label="稿件类型" style="max-width:9rem;">
+      <option value=""{% if not type_filter %} selected{% endif %}>全部类型</option>
+      <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
+      <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
+    </select>
+    <select class="form-control form-control-sm" name="status" aria-label="审稿状态" style="max-width:9rem;">
+      <option value=""{% if not status_filter %} selected{% endif %}>全部状态</option>
+      <option value="0"{% if status_filter == '0' %} selected{% endif %}>未审</option>
+      <option value="1"{% if status_filter == '1' %} selected{% endif %}>已通过</option>
+      <option value="2"{% if status_filter == '2' %} selected{% endif %}>未通过</option>
+    </select>
+    <input class="form-control form-control-sm" type="date" name="gj" value="{{ gjdate }}"
+           aria-label="播出日期" style="max-width:10rem;">
+    <button class="btn-solid theme-primary btn-sm" type="submit">
+      <i class="bi bi-search me-1"></i>搜索
+    </button>
     {% if kw or type_filter or status_filter or gjdate %}
-      <div class="control"><a class="button is-small is-light" href="{% url 'docform_picker' %}">清除条件</a></div>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'docform_picker' %}">清除条件</a>
     {% endif %}
   </form>
 </div>
-<p class="help mt-2 mb-3">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
+<p class="form-text mb-3">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
 
 {% if rows %}
   <form method="get" action="{% url 'docform_print' %}">
-    <div class="box mb-3">
-      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
-        <div class="control">
-          <label class="checkbox is-size-7"><input type="checkbox" id="dfAll"> 全选</label>
+    <div class="card card-body mb-3">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="form-field">
+          <input class="check" type="checkbox" id="dfAll">
+          <label for="dfAll">全选</label>
         </div>
-        <div class="control">
-          <div class="select is-small">
-            <select name="tpl" aria-label="审播单模板">
-              <option value="0">默认模板</option>
-              {% for tpl in templates %}
-                <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-        <div class="control">
-          <button class="button is-small is-link" type="submit">
-            <span class="icon is-small"><i data-lucide="printer"></i></span><span>生成审播单</span>
-          </button>
-        </div>
-        <div class="control"><span class="tag is-light" id="dfCount">已选 0 篇</span></div>
+        <select class="form-control form-control-sm" name="tpl" aria-label="审播单模板" style="max-width:15rem;">
+          <option value="0">默认模板</option>
+          {% for tpl in templates %}
+            <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
+          {% endfor %}
+        </select>
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-printer me-1"></i>生成审播单
+        </button>
+        <span class="badge theme-secondary" id="dfCount">已选 0 篇</span>
       </div>
     </div>
 
-    <div class="table-container">
-      <table class="table is-fullwidth is-striped is-hoverable is-narrow">
-        <thead>
-          <tr>
-            <th style="width:2.5em;"></th>
-            <th>记录号</th>
-            <th>稿件标题</th>
-            <th>记者</th>
-            <th>平台</th>
-            <th>播出时间</th>
-            <th>审稿状态</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for row in rows %}
-          <tr>
-            <td><input type="checkbox" class="df-cb" name="ids" value="{{ row.id }}" aria-label="选择 {{ row.title }}"></td>
-            <td class="td-nowrap">{{ row.id }}</td>
-            <td class="td-title" title="{{ row.title }}">{{ row.title }}</td>
-            <td>{{ row.reporter }}</td>
-            <td>
-              <span class="tag has-icon is-light">
-                <i data-lucide="{% if row.type == 1 %}smartphone{% else %}tv{% endif %}"></i>{% if row.type == 1 %}新媒{% else %}标准{% endif %}
-              </span>
-            </td>
-            <td class="td-nowrap">{{ row.date }}</td>
-            <td>
-              {% if row.status == 1 %}
-                <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span>
-              {% elif row.status == 2 %}
-                <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span>
-              {% else %}
-                <span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span>
-              {% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
+    <div class="table-card">
+      <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col" style="width:2.5em;"></th>
+              <th scope="col">记录号</th>
+              <th scope="col">稿件标题</th>
+              <th scope="col">记者</th>
+              <th scope="col">平台</th>
+              <th scope="col">播出时间</th>
+              <th scope="col">审稿状态</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><input type="checkbox" class="check df-cb" name="ids" value="{{ row.id }}" aria-label="选择 {{ row.title }}"></td>
+              <td class="text-nowrap">{{ row.id }}</td>
+              <td title="{{ row.title }}">{{ row.title }}</td>
+              <td>{{ row.reporter }}</td>
+              <td>
+                <span class="badge theme-secondary">
+                  <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{% if row.type == 1 %}新媒{% else %}标准{% endif %}
+                </span>
+              </td>
+              <td class="text-nowrap">{{ row.date }}</td>
+              <td>
+                {% if row.status == 1 %}
+                  <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
+                {% elif row.status == 2 %}
+                  <span class="badge theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
+                {% else %}
+                  <span class="badge theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </form>
-  <p class="help">列表为最近 50 篇；可用上方搜索缩小范围。</p>
+  <p class="form-text mt-2">列表为最近 50 篇；可用上方搜索缩小范围。</p>
 {% else %}
-  <div class="box has-text-centered py-5 mt-5">
-    <span class="icon is-large has-text-warning"><i data-lucide="file-text"></i></span>
-    <h2 class="title is-5 mt-3 mb-1">没有匹配的稿件</h2>
-    <p class="help mb-0">请调整搜索条件，或先在稿件库上传稿件。</p>
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-file-text fs-1 fg-3"></i>
+    <h2 class="h5 mt-3 mb-1">没有匹配的稿件</h2>
+    <p class="fg-3 mb-0">请调整搜索条件，或先在稿件库上传稿件。</p>
   </div>
 {% endif %}
 {% endblock %}

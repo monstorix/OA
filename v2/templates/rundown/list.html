@@ -1,7 +1,6 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}播出串联单 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}">{% endblock %}
 
 {% block content %}
@@ -9,276 +8,252 @@
   <h1 class="app-page-title">播出串联单</h1>
   <span class="app-page-sub">按播出日期编排、打印与批量导出</span>
   <div class="app-page-actions">
-    <div class="buttons mb-0">
-      <a class="button is-small" href="{% url 'rd_list' %}?rd={{ prev_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看前一日">
-        <span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>前一日</span>
+    <div class="d-flex flex-wrap gap-1">
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?rd={{ prev_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看前一日">
+        <i class="bi bi-chevron-left me-1"></i>前一日
       </a>
-      <a class="button is-small{% if target == today %} is-static{% endif %}" href="{% url 'rd_list' %}?rd={{ today }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}">今天</a>
-      <a class="button is-small" href="{% url 'rd_list' %}?rd={{ next_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看后一日">
-        <span>后一日</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?rd={{ today }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}">今天</a>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?rd={{ next_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看后一日">
+        后一日<i class="bi bi-chevron-right ms-1"></i>
       </a>
       {% if rows %}
-        <button type="button" class="button is-small" id="rdBatchBtn">
-          <span class="icon is-small"><i data-lucide="download"></i></span><span>批量导出</span>
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="rdBatchBtn">
+          <i class="bi bi-download me-1"></i>批量导出
         </button>
       {% endif %}
-      <a class="button is-small is-light" href="{% url 'templates' %}">
-        <span class="icon is-small"><i data-lucide="table-properties"></i></span><span>模板与栏目管理</span>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}">
+        <i class="bi bi-table me-1"></i>模板与栏目
       </a>
     </div>
-    <form method="get" action="{% url 'rd_list' %}" class="field has-addons mb-0">
+    <form method="get" action="{% url 'rd_list' %}" class="d-flex gap-1">
       {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
-      <div class="control"><input class="input is-small rd-daypick" type="date" name="rd" value="{{ target }}" aria-label="播出日期"></div>
-      <div class="control"><button class="button is-small is-light" type="submit">查看当日</button></div>
+      <input class="form-control form-control-sm rd-daypick-input" type="date" name="rd" value="{{ target }}" aria-label="播出日期" style="max-width:10rem;">
+      <button class="btn-outline theme-secondary btn-sm" type="submit">查看当日</button>
     </form>
-    <button type="button" class="button is-small is-link" id="rdCreateOpen">
-      <span class="icon is-small"><i data-lucide="plus"></i></span><span>新建串联单</span>
+    <button type="button" class="btn-solid theme-primary btn-sm"
+            data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+      <i class="bi bi-plus-lg me-1"></i>新建串联单
     </button>
   </div>
 </header>
 
 {% if msg %}
-  <div class="notification is-info is-light py-2">{{ msg }}</div>
+  <div class="alert theme-info" role="alert">{{ msg }}</div>
 {% endif %}
 
 {% if rows %}
-  <div class="box py-2 mb-3 is-hidden" id="rdBar" data-export-url="{% url 'rd_export' %}">
+  <div class="card card-body d-none mb-3" id="rdBar" data-export-url="{% url 'rd_export' %}">
     <div class="rd-bar-main">
-      <span class="tag is-info is-light" id="rdCount">已选 0 份</span>
-      <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
-      <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
+      <span class="badge theme-info" id="rdCount">已选 0 份</span>
+      <div class="form-field">
+        <input class="radio" type="radio" name="rdMode" value="sel" id="rdModeSel" checked>
+        <label for="rdModeSel">按选择</label>
+      </div>
+      <div class="form-field">
+        <input class="radio" type="radio" name="rdMode" value="range" id="rdModeRange">
+        <label for="rdModeRange">按日期段</label>
+      </div>
       <span class="rd-field">
-        <label class="is-size-7 has-text-grey" for="rdFmt">格式</label>
-        <span class="select is-small">
-          <select id="rdFmt" aria-label="输出格式" title="表格 doc＝打印表格；txt 纯文本＝按模板「纯文本导出」的开头行/条目行令牌合成">
-            <option value="doc">表格 doc</option>
-            <option value="txt">纯文本 txt</option>
-          </select>
-        </span>
+        <label for="rdFmt">格式</label>
+        <select id="rdFmt" class="form-control form-control-sm" aria-label="输出格式" style="max-width:11rem;">
+          <option value="doc">表格 doc</option>
+          <option value="txt">纯文本 txt</option>
+        </select>
       </span>
-      <button type="button" class="button is-small is-link" id="rdZip">
-        <span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span>
+      <button type="button" class="btn-solid theme-primary btn-sm" id="rdZip">
+        <i class="bi bi-download me-1"></i><span>打包下载</span>
       </button>
-      <button type="button" class="button is-small" id="rdMerge">
-        <span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdMerge">
+        <i class="bi bi-files me-1"></i><span>合并为单文件</span>
       </button>
-      <button type="button" class="button is-small is-hidden" id="rdZipWord">
-        <span class="icon is-small"><i data-lucide="file-text"></i></span><span>合并为 Word（纯文本）</span>
+      <button type="button" class="btn-outline theme-secondary btn-sm d-none" id="rdZipWord">
+        <i class="bi bi-file-text me-1"></i><span>合并为 Word（纯文本）</span>
       </button>
-      <button type="button" class="button is-small" id="rdExit">
-        <span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdExit">
+        <i class="bi bi-x-lg me-1"></i>退出批量
       </button>
     </div>
     <div class="rd-src-row">
       <div class="rd-src-pane" id="rdPaneSel">
         <span class="rd-field">
-          <label class="is-size-7 has-text-grey" for="rdTplSel">导出模板</label>
-          <span class="select is-small">
-            <select id="rdTplSel" aria-label="导出模板" title="默认各单用自身模板，也可统一套用某个模板排版">
-              <option value="0">按各单自身模板</option>
-              {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
-            </select>
-          </span>
+          <label for="rdTplSel">导出模板</label>
+          <select id="rdTplSel" class="form-control form-control-sm" aria-label="导出模板" style="max-width:14rem;">
+            <option value="0">按各单自身模板</option>
+            {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
+          </select>
         </span>
-        <span class="is-size-7 has-text-grey">勾选下方列表行后导出，一次最多 50 份。</span>
+        <span class="fg-3 small">勾选下方列表行后导出，一次最多 50 份。</span>
       </div>
-      <div class="rd-src-pane is-hidden" id="rdPaneRange">
+      <div class="rd-src-pane d-none" id="rdPaneRange">
         <span class="rd-field">
-          <input class="input is-small rd-date" type="date" id="rxFrom" value="{{ target }}" aria-label="开始日期">
+          <input class="form-control form-control-sm" type="date" id="rxFrom" value="{{ target }}" aria-label="开始日期" style="max-width:10rem;">
           <span class="rd-sep">–</span>
-          <input class="input is-small rd-date" type="date" id="rxTo" value="{{ target }}" aria-label="结束日期">
+          <input class="form-control form-control-sm" type="date" id="rxTo" value="{{ target }}" aria-label="结束日期" style="max-width:10rem;">
         </span>
         <span class="rd-field">
-          <label class="is-size-7 has-text-grey" for="rxCol">栏目</label>
-          <span class="select is-small">
-            <select id="rxCol" aria-label="栏目筛选">
-              <option value="">全部栏目</option>
-              {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
-            </select>
-          </span>
+          <label for="rxCol">栏目</label>
+          <select id="rxCol" class="form-control form-control-sm" aria-label="栏目筛选" style="max-width:9rem;">
+            <option value="">全部栏目</option>
+            {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+          </select>
         </span>
         <span class="rd-field">
-          <label class="is-size-7 has-text-grey" for="rxTpl">模板</label>
-          <span class="select is-small">
-            <select id="rxTpl" aria-label="模板筛选" title="多条件筛选之一：选择具体模板＝只导出用该模板建的串联单">
-              <option value="0">全部模板</option>
-              {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
-            </select>
-          </span>
+          <label for="rxTpl">模板</label>
+          <select id="rxTpl" class="form-control form-control-sm" aria-label="模板筛选" style="max-width:13rem;">
+            <option value="0">全部模板</option>
+            {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
+          </select>
         </span>
         <span class="rd-field">
-          <label class="is-size-7 has-text-grey" for="rxBlank">空白补记行</label>
-          <input class="input is-small rd-num" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）">
+          <label for="rxBlank">空白补记行</label>
+          <input class="form-control form-control-sm" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" style="max-width:5.5rem;">
         </span>
-        <span class="is-size-7 has-text-grey">一次最多 50 份</span>
+        <span class="fg-3 small">一次最多 50 份</span>
       </div>
     </div>
   </div>
 {% endif %}
 
 {% if rows %}
-  <div class="level is-mobile mb-3">
-    <div class="level-left">
-      <div class="level-item"><span class="is-size-7 has-text-grey mr-1">排序</span></div>
-      <div class="level-item">
-        <div class="buttons are-small">
-          <a class="button is-small{% if current_sort == 'id' %} is-link{% endif %}"
-             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
-            最近创建{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-          </a>
-          <a class="button is-small{% if current_sort == 'title' %} is-link{% endif %}"
-             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=title&amp;dir={% if current_sort == 'title' %}{{ next_dir }}{% else %}desc{% endif %}">
-            标题{% if current_sort == 'title' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-          </a>
-          <a class="button is-small{% if current_sort == 'colname' %} is-link{% endif %}"
-             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=colname&amp;dir={% if current_sort == 'colname' %}{{ next_dir }}{% else %}desc{% endif %}">
-            栏目{% if current_sort == 'colname' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-          </a>
-          <a class="button is-small{% if current_sort == 'items' %} is-link{% endif %}"
-             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=items&amp;dir={% if current_sort == 'items' %}{{ next_dir }}{% else %}desc{% endif %}">
-            条目数{% if current_sort == 'items' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-          </a>
-        </div>
-      </div>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <span class="fg-3 small">排序</span>
+    <div class="d-flex flex-wrap gap-1">
+      <a class="btn-sm {% if current_sort == 'id' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
+        最近创建{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+      </a>
+      <a class="btn-sm {% if current_sort == 'title' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=title&amp;dir={% if current_sort == 'title' %}{{ next_dir }}{% else %}desc{% endif %}">
+        标题{% if current_sort == 'title' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+      </a>
+      <a class="btn-sm {% if current_sort == 'colname' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=colname&amp;dir={% if current_sort == 'colname' %}{{ next_dir }}{% else %}desc{% endif %}">
+        栏目{% if current_sort == 'colname' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+      </a>
+      <a class="btn-sm {% if current_sort == 'items' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=items&amp;dir={% if current_sort == 'items' %}{{ next_dir }}{% else %}desc{% endif %}">
+        条目数{% if current_sort == 'items' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
+      </a>
     </div>
   </div>
 
-  <div class="table-container">
-    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
-      <thead>
-        <tr>
-          <th class="rd-sel-cell"></th>
-          <th>日期</th>
-          <th>标题</th>
-          <th>栏目</th>
-          <th>模板</th>
-          <th>条目</th>
-          <th>创建人</th>
-          <th>创建时间</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for row in rows %}
-        <tr>
-          <td class="rd-sel-cell">
-            <input type="checkbox" class="rd-sel" value="{{ row.id }}" aria-label="选择 {{ row.title }}">
-          </td>
-          <td class="td-nowrap">{{ row.date }}</td>
-          <td class="td-title" title="{{ row.title }}">{{ row.title }}</td>
-          <td>{% if row.colname %}{{ row.colname }}{% else %}<span class="has-text-grey">—</span>{% endif %}</td>
-          <td>{% if row.tpl_name %}{{ row.tpl_name }}{% else %}<span class="has-text-grey">未指定</span>{% endif %}</td>
-          <td>{{ row.items }}</td>
-          <td>{{ row.creator }}</td>
-          <td class="td-nowrap">{{ row.created }}</td>
-          <td class="td-actions">
-            <a class="button is-small is-link is-light" href="{% url 'rd_edit' row.id %}">
-              <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编排</span>
-            </a>
-            <a class="button is-small is-light" href="{% url 'rd_print' row.id %}" target="_blank">
-              <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span>
-            </a>
-            <form method="post" action="{% url 'rd_delete' row.id %}" class="is-inline-block"
-                  data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
-              {% csrf_token %}
-              <button class="button is-small is-danger is-light" type="submit">
-                <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
-              </button>
-            </form>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <div class="table-card">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th class="rd-sel-cell" scope="col"></th>
+            <th scope="col">日期</th>
+            <th scope="col">标题</th>
+            <th scope="col">栏目</th>
+            <th scope="col">模板</th>
+            <th scope="col">条目</th>
+            <th scope="col">创建人</th>
+            <th scope="col">创建时间</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td class="rd-sel-cell">
+              <input type="checkbox" class="check rd-sel" value="{{ row.id }}" aria-label="选择 {{ row.title }}">
+            </td>
+            <td class="text-nowrap">{{ row.date }}</td>
+            <td title="{{ row.title }}">{{ row.title }}</td>
+            <td>{% if row.colname %}{{ row.colname }}{% else %}<span class="fg-3">—</span>{% endif %}</td>
+            <td>{% if row.tpl_name %}{{ row.tpl_name }}{% else %}<span class="fg-3">未指定</span>{% endif %}</td>
+            <td>{{ row.items }}</td>
+            <td>{{ row.creator }}</td>
+            <td class="text-nowrap">{{ row.created }}</td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}">
+                  <i class="bi bi-pencil me-1"></i>编排
+                </a>
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank">
+                  <i class="bi bi-printer me-1"></i>打印
+                </a>
+                <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
+                      data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
+                  {% csrf_token %}
+                  <button class="btn-subtle theme-danger btn-sm" type="submit">
+                    <i class="bi bi-trash me-1"></i>删除
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 {% else %}
-  <div class="box has-text-centered py-5 mt-5">
-    <span class="icon is-large has-text-warning"><i data-lucide="clapperboard"></i></span>
-    <h2 class="title is-5 mt-3 mb-1">该日期还没有串联单</h2>
-    <p class="help mb-0">点右上角「新建串联单」创建当日编排。</p>
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-list-check fs-1 fg-3"></i>
+    <h2 class="h5 mt-3 mb-1">该日期还没有串联单</h2>
+    <p class="fg-3 mb-3">点右上角「新建串联单」创建当日编排。</p>
+    <div>
+      <button type="button" class="btn-solid theme-primary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+        <i class="bi bi-plus-lg me-1"></i>新建串联单
+      </button>
+    </div>
   </div>
 {% endif %}
 
-<div class="modal" id="rdCreateModal">
-  <div class="modal-background" data-rd-close></div>
-  <div class="modal-card ui-modal-sm">
-    <header class="modal-card-head">
-      <p class="modal-card-title">新建串联单</p>
-      <button type="button" class="delete" aria-label="关闭" data-rd-close></button>
-    </header>
-    <form method="post" action="{% url 'rd_create' %}">
-      {% csrf_token %}
-      <section class="modal-card-body">
-        <div class="field">
-          <label class="label is-small mb-1" for="rdNewDate">播出日期</label>
-          <div class="control"><input class="input is-small" id="rdNewDate" type="date" name="rdate" value="{{ target }}" required></div>
-        </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="rdNewTitle">标题</label>
-          <div class="control"><input class="input is-small" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required></div>
-        </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="rdTplPick">打印模板</label>
-          <div class="control">
-            <div class="select is-small is-fullwidth">
-              <select name="tpl_id" id="rdTplPick" aria-label="打印模板">
-                <option value="0">默认模板</option>
-                {% for tpl in templates %}
-                  <option value="{{ tpl.id }}" data-defcol="{{ tpl.defcol }}">{{ tpl.name }}（{{ tpl.scope_label }}）</option>
-                {% endfor %}
-              </select>
-            </div>
-          </div>
-        </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="rdColIn">整单栏目（可留空）</label>
-          <div class="control"><input class="input is-small" type="text" name="colname" id="rdColIn" list="rdColList" maxlength="50"></div>
-        </div>
-        <div class="field mb-0">
-          <label class="label is-small mb-1" for="rdNewRemark">备注（选填）</label>
-          <div class="control"><input class="input is-small" id="rdNewRemark" type="text" name="remark" maxlength="255"></div>
-        </div>
-      </section>
-      <footer class="modal-card-foot">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="plus"></i></span><span>创建并编排</span>
-        </button>
-        <button class="button is-small is-light" type="button" data-rd-close>取消</button>
-      </footer>
-    </form>
-  </div>
-</div>
+<dialog class="dialog" id="rdCreateModal">
+  <form method="post" action="{% url 'rd_create' %}">
+    {% csrf_token %}
+    <div class="dialog-header">
+      <h2 class="dialog-title h5">新建串联单</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="mb-3">
+        <label class="form-label" for="rdNewDate">播出日期</label>
+        <input class="form-control form-control-sm" id="rdNewDate" type="date" name="rdate" value="{{ target }}" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="rdNewTitle">标题</label>
+        <input class="form-control form-control-sm" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="rdTplPick">打印模板</label>
+        <select class="form-control" name="tpl_id" id="rdTplPick">
+          <option value="0">默认模板</option>
+          {% for tpl in templates %}
+            <option value="{{ tpl.id }}" data-defcol="{{ tpl.defcol }}">{{ tpl.name }}（{{ tpl.scope_label }}）</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="rdColIn">整单栏目（可留空）</label>
+        <input class="form-control form-control-sm" type="text" name="colname" id="rdColIn" list="rdColList" maxlength="50">
+      </div>
+      <div class="mb-0">
+        <label class="form-label" for="rdNewRemark">备注（选填）</label>
+        <input class="form-control form-control-sm" id="rdNewRemark" type="text" name="remark" maxlength="255">
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-plus-lg me-1"></i>创建并编排
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
 <datalist id="rdColList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
 <script src="{% static 'rundown_batch.js' %}?v=20261102"></script>
 <script>
   (function () {
-    var modal = document.getElementById('rdCreateModal');
-    var openBtn = document.getElementById('rdCreateOpen');
-    function openCreate() {
-      if (!modal) { return; }
-      modal.classList.add('is-active');
-      var dateInput = document.getElementById('rdNewDate');
-      if (dateInput) { dateInput.focus(); }
-    }
-    function closeCreate() {
-      if (modal) { modal.classList.remove('is-active'); }
-    }
-    if (modal && openBtn) {
-      openBtn.addEventListener('click', openCreate);
-      modal.querySelectorAll('[data-rd-close]').forEach(function (el) {
-        el.addEventListener('click', closeCreate);
-      });
-      document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape' && modal.classList.contains('is-active')) { closeCreate(); }
-      });
-    }
-
     var sel = document.getElementById('rdTplPick');
     var col = document.getElementById('rdColIn');
     if (!sel || !col) { return; }

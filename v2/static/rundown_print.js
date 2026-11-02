@@ -47,9 +47,11 @@
 
   function setEdUI() {
     document.body.classList.toggle('rpe-mode', edOn);
-    edBtn.classList.toggle('is-link', edOn);
-    edBtn.classList.toggle('is-light', !edOn);
-    saveBtn.classList.toggle('is-hidden', !edOn);
+    edBtn.classList.toggle('btn-solid', edOn);
+    edBtn.classList.toggle('theme-primary', edOn);
+    edBtn.classList.toggle('btn-outline', !edOn);
+    edBtn.classList.toggle('theme-secondary', !edOn);
+    saveBtn.classList.toggle('d-none', !edOn);
     saveBtn.disabled = false;
     saveBtn.classList.remove('is-loading');
   }

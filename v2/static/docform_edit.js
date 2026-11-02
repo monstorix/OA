@@ -304,8 +304,8 @@
     edOn = true;
     dirty = false;
     document.body.classList.add('rdx-edmode');
-    edBtn.classList.remove('is-light');
-    edBtn.classList.add('is-link');
+    edBtn.classList.remove('btn-outline', 'theme-secondary');
+    edBtn.classList.add('btn-solid', 'theme-primary');
     saveBtn.disabled = false;
     const lbl = document.getElementById('rdxSaveLbl');
     if (lbl) { lbl.textContent = '保存修改'; }
@@ -322,8 +322,8 @@
     edOn = false;
     dirty = false;
     document.body.classList.remove('rdx-edmode');
-    edBtn.classList.remove('is-link');
-    edBtn.classList.add('is-light');
+    edBtn.classList.remove('btn-solid', 'theme-primary');
+    edBtn.classList.add('btn-outline', 'theme-secondary');
     saveBtn.style.display = 'none';
   };
 

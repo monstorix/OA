@@ -29,7 +29,7 @@
 
   function setBatch(on) {
     document.body.classList.toggle('rd-batch', on);
-    bar.classList.toggle('is-hidden', !on);
+    bar.classList.toggle('d-none', !on);
     if (on) { refresh(); }
   }
 
@@ -43,15 +43,15 @@
   boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
 
   function setMode(mode) {
-    if (paneSel) { paneSel.classList.toggle('is-hidden', mode !== 'sel'); }
-    if (paneRange) { paneRange.classList.toggle('is-hidden', mode !== 'range'); }
+    if (paneSel) { paneSel.classList.toggle('d-none', mode !== 'sel'); }
+    if (paneRange) { paneRange.classList.toggle('d-none', mode !== 'range'); }
   }
   if (modeSel) { modeSel.addEventListener('change', function () { setMode('sel'); }); }
   if (modeRange) { modeRange.addEventListener('change', function () { setMode('range'); }); }
 
   function applyFmt() {
     var isTxt = !!(fmtSel && fmtSel.value === 'txt');
-    if (wordBtn) { wordBtn.classList.toggle('is-hidden', !isTxt); }
+    if (wordBtn) { wordBtn.classList.toggle('d-none', !isTxt); }
     label(zipBtn, isTxt ? '打包下载 (.txt)' : '打包下载 (.doc)');
     label(mergeBtn, isTxt ? '合并为单文件 (.txt)' : '合并为单文件 (.doc)');
   }

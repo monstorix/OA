@@ -5,41 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ head_line }}</title>
-  <link rel="stylesheet" href="{% static 'bulma.min.css' %}">
-  <link rel="stylesheet" href="{% static 'site.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
   <link rel="stylesheet" href="{% static 'app.css' %}">
   <link rel="stylesheet" href="{% static 'rundown.css' %}">
-  <script defer src="{% static 'lucide/lucide.min.js' %}"></script>
   <style>@page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }</style>
 </head>
 <body class="rd-print-body">
   <div class="rd-toolbar">
     <header class="app-page-header mb-0">
       <a class="app-page-back" href="{% url 'rd_edit' rd.id %}" aria-label="返回编排" title="返回编排">
-        <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+        <i class="bi bi-arrow-left"></i>
       </a>
       <div>
         <h1 class="app-page-title">播出串联单</h1>
         <span class="app-page-sub">{{ rd_date }} · {{ rd.title }}</span>
       </div>
       <div class="app-page-actions">
-        <div class="select is-small">
-          <select id="tplSwitch" data-cur="{{ tpl.id }}" aria-label="切换模板">
-            <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
-            {% for item in templates %}
-              <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <button type="button" class="button is-small is-light" id="rdEditBtn"{% if not print_rows %} disabled title="本单暂无条目"{% endif %}>
-          <span class="icon is-small"><i data-lucide="pen-line"></i></span><span>编辑信息</span>
+        <select class="form-control form-control-sm" id="tplSwitch" data-cur="{{ tpl.id }}" aria-label="切换模板" style="max-width:13rem;">
+          <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
+          {% for item in templates %}
+            <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="rdEditBtn"{% if not print_rows %} disabled title="本单暂无条目"{% endif %}>
+          <i class="bi bi-pencil me-1"></i>编辑信息
         </button>
-        <button type="button" class="button is-small is-success is-hidden" id="rdSaveBtn">
-          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存修改</span>
+        <button type="button" class="btn-solid theme-success btn-sm d-none" id="rdSaveBtn">
+          <i class="bi bi-check-lg me-1"></i>保存修改
         </button>
         <details class="app-export-menu">
-          <summary class="button is-small is-light">
-            <span class="icon is-small"><i data-lucide="download"></i></span><span>导出</span>
+          <summary class="btn-outline theme-secondary btn-sm">
+            <i class="bi bi-download me-1"></i>导出
           </summary>
           <div class="app-export-menu-list">
             <a href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}" download>下载 doc</a>
@@ -47,16 +44,16 @@
             <a href="{% url 'rd_xlsx' rd.id %}{% if tpl.id %}?tpl={{ tpl.id }}{% endif %}" download>下载 XLSX</a>
           </div>
         </details>
-        <button type="button" class="button is-small is-link" id="rdPrintBtn">
-          <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / PDF</span>
+        <button type="button" class="btn-solid theme-primary btn-sm" id="rdPrintBtn">
+          <i class="bi bi-printer me-1"></i>打印 / PDF
         </button>
       </div>
     </header>
-    <p class="help mb-0 mt-1" title="空白补记行默认 8 行，可在 URL 加 &amp;blank=N 调整（0–20）">表格与标头即打印形态；空白补记行 {{ blank_rows|length }} 行。</p>
+    <p class="form-text mb-0 mt-1" title="空白补记行默认 8 行，可在 URL 加 &amp;blank=N 调整（0–20）">表格与标头即打印形态；空白补记行 {{ blank_rows|length }} 行。</p>
   </div>
 
-  <section class="section rd-print-section">
-    <div class="container">
+  <section class="rd-print-section">
+    <div class="container-fluid">
       <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %}" data-paper="{{ paper }}" data-save-url="{% url 'rd_item_quick_edit' rd.id %}">
         <h1 class="rd-head">{{ head_line }}</h1>
         <p class="rd-subline">播出日期：{{ rd_date }}{% if show_duration %}　总时长：{{ total_duration }}{% if bad_duration %}（另有 {{ bad_duration }} 条时长待核）{% endif %}{% endif %}</p>
@@ -111,7 +108,7 @@
   </section>
 
   {{ ed_data|json_script:"rdEdData" }}
-  <script src="{% static 'ui.js' %}?v=20261102"></script>
+  <script src="{% static 'bs_ui.js' %}?v=20261102"></script>
   <script src="{% static 'rundown_print.js' %}?v=20261102"></script>
 </body>
 </html>
