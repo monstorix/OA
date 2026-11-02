@@ -649,6 +649,76 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
 
 @require_POST
 @role_required()
+def rd_item_quick_edit(request, rd_id: int):
+    """打印页快速编辑：批量回写条目元数据快照，不触碰稿件主表。"""
+    if not _is_editor(request.user):
+        return JsonResponse(
+            {"ok": False, "msg": "只有编辑或管理员可以修改串联单条目"}, status=403
+        )
+    if not Rundown.objects.filter(pk=rd_id).exists():
+        return JsonResponse({"ok": False, "msg": "串联单不存在或已被删除"}, status=404)
+
+    count_raw = (request.POST.get("n") or "").strip()
+    if not count_raw.isdigit():
+        return JsonResponse({"ok": False, "msg": "未指定要保存的行"}, status=400)
+    count = int(count_raw)
+    if count < 1:
+        return JsonResponse({"ok": False, "msg": "未指定要保存的行"}, status=400)
+    if count > 200:
+        return JsonResponse({"ok": False, "msg": "一次最多保存 200 条"}, status=400)
+
+    rows = []
+    for index in range(count):
+        item_id = _to_int(request.POST.get(f"i{index}"), 0)
+        if item_id <= 0:
+            return JsonResponse(
+                {"ok": False, "msg": f"第 {index + 1} 行缺少条目标识，请刷新页面后重试"},
+                status=400,
+            )
+        rows.append(
+            {
+                "id": item_id,
+                "colname": (request.POST.get(f"c{index}") or "").strip()[:50],
+                "title": (request.POST.get(f"t{index}") or "").strip()[:200] or "（未命名）",
+                "reporter": (request.POST.get(f"r{index}") or "").strip()[:100],
+                "duration": _duration_norm(request.POST.get(f"d{index}"))[:20],
+                "source": (request.POST.get(f"s{index}") or "").strip()[:100],
+                "remark": (request.POST.get(f"m{index}") or "").strip()[:255],
+            }
+        )
+
+    item_ids = [row["id"] for row in rows]
+    existing = set(
+        RundownItem.objects.filter(rundown_id=rd_id, id__in=item_ids).values_list(
+            "id", flat=True
+        )
+    )
+    if any(item_id not in existing for item_id in item_ids):
+        return JsonResponse(
+            {"ok": False, "msg": "部分条目不属于该串联单，请刷新页面后重试"}, status=400
+        )
+
+    with transaction.atomic():
+        for row in rows:
+            RundownItem.objects.filter(pk=row["id"], rundown_id=rd_id).update(
+                colname=row["colname"],
+                title=row["title"],
+                reporter=row["reporter"],
+                duration=row["duration"],
+                source=row["source"],
+                remark=row["remark"],
+            )
+            _register_col(row["colname"])
+        Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+
+    return JsonResponse(
+        {"ok": True, "saved": count, "fail": 0},
+        json_dumps_params={"ensure_ascii": False},
+    )
+
+
+@require_POST
+@role_required()
 def rd_save_items(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -1128,6 +1198,11 @@ def rd_print(request, rd_id: int):
             "signstyle": tpl["signstyle"],
             "sign_inline": tpl["signstyle"] == 1,
             "sign_name_span": max(0, len(tpl["cols"]) - 2),
+            "ed_data": {
+                "rd": rundown.id,
+                "cols": tpl["cols"],
+                "ids": [row["id"] for row in rows],
+            },
         },
     )
 

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{{ head_line }}</title>
   <link rel="stylesheet" href="{% static 'bulma.min.css' %}">
   <link rel="stylesheet" href="{% static 'site.css' %}">
@@ -32,6 +33,18 @@
       <div class="level-right">
         <div class="level-item">
           <div class="buttons mb-0">
+            <button type="button" class="button is-small is-light" id="rdEditBtn"{% if not print_rows %} disabled title="本单暂无条目"{% endif %}>
+              <span class="icon is-small"><i data-lucide="pen-line"></i></span><span>编辑</span>
+            </button>
+            <button type="button" class="button is-small is-success is-hidden" id="rdSaveBtn">
+              <span class="icon is-small"><i data-lucide="save"></i></span><span>保存修改</span>
+            </button>
+            <a class="button is-small" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}" download>
+              <span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 doc</span>
+            </a>
+            <a class="button is-small" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}" download>
+              <span class="icon is-small"><i data-lucide="file-text"></i></span><span>纯文本</span>
+            </a>
             <a class="button is-small" href="{% url 'rd_xlsx' rd.id %}{% if tpl.id %}?tpl={{ tpl.id }}{% endif %}" download>
               <span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载 XLSX</span>
             </a>
@@ -46,7 +59,7 @@
 
   <section class="section rd-print-section">
     <div class="container">
-      <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %}" data-paper="{{ paper }}">
+      <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %}" data-paper="{{ paper }}" data-save-url="{% url 'rd_item_quick_edit' rd.id %}">
         <h1 class="rd-head">{{ head_line }}</h1>
         <p class="rd-subline">播出日期：{{ rd_date }}{% if show_duration %}　总时长：{{ total_duration }}{% if bad_duration %}（另有 {{ bad_duration }} 条时长待核）{% endif %}{% endif %}</p>
         <table class="rd-table">
@@ -99,17 +112,8 @@
     </div>
   </section>
 
-  <script>
-    window.addEventListener('DOMContentLoaded', function () {
-      if (window.lucide && typeof window.lucide.createIcons === 'function') { window.lucide.createIcons(); }
-    });
-    document.getElementById('rdPrintBtn').addEventListener('click', function () { window.print(); });
-    document.getElementById('tplSwitch').addEventListener('change', function () {
-      var tpl = this.value;
-      var url = "{% url 'rd_print' rd.id %}";
-      if (tpl && tpl !== '0') { url += '?tpl=' + encodeURIComponent(tpl); }
-      window.location.href = url;
-    });
-  </script>
+  {{ ed_data|json_script:"rdEdData" }}
+  <script src="{% static 'ui.js' %}?v=20261102"></script>
+  <script src="{% static 'rundown_print.js' %}?v=20261102"></script>
 </body>
 </html>
