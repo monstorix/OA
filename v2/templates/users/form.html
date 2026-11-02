@@ -1,64 +1,62 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% block title %}{% if target %}编辑用户{% else %}新增用户{% endif %} · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <a class="button is-small is-light" href="{% url 'user_list' %}" aria-label="返回用户列表">
-    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'user_list' %}" aria-label="返回用户列表">
+    <i class="bi bi-arrow-left"></i>
   </a>
-  <h1 class="title is-4">{% if target %}编辑用户{% else %}新增用户{% endif %}</h1>
-</div>
+  <h1 class="app-page-title">{% if target %}编辑用户{% else %}新增用户{% endif %}</h1>
+  <span class="app-page-sub">账号、身份与登录密码</span>
+</header>
 
-<div class="columns is-centered">
-  <div class="column is-5-desktop is-7-tablet">
-    <div class="box">
+<div class="row justify-content-center">
+  <div class="col-12 lg:col-5">
+    <div class="card card-body">
       {% if target %}
-        <p class="is-size-7 has-text-grey mb-3">用户 ID：{{ target.id }}{% if is_self %}（当前登录账号）{% endif %}</p>
+        <p class="fg-3 small mb-3">用户 ID：{{ target.id }}{% if is_self %}（当前登录账号）{% endif %}</p>
       {% endif %}
       {% if error %}
-        <div class="notification is-danger is-light py-2">{{ error }}</div>
+        <div class="alert theme-danger" role="alert">{{ error }}</div>
       {% endif %}
       <form method="post" action="{% if target %}{% url 'user_edit' target.id %}{% else %}{% url 'user_new' %}{% endif %}">
         {% csrf_token %}
-        <div class="field">
-          <label class="label is-small mb-1" for="u-name">用户名</label>
-          <div class="control"><input class="input is-small" type="text" id="u-name" name="username" maxlength="20"
-            value="{{ form.username }}" required></div>
+        <div class="mb-3">
+          <label class="form-label" for="u-name">用户名</label>
+          <input class="form-control form-control-sm" type="text" id="u-name" name="username" maxlength="20"
+                 value="{{ form.username }}" required>
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="u-role">身份</label>
-          <div class="control">
-            {% if is_self %}
-              <span class="tag is-danger is-light">{{ form.urole }}</span>
+        <div class="mb-3">
+          <label class="form-label" for="u-role">身份</label>
+          {% if is_self %}
+            <div>
+              <span class="badge theme-danger">{{ form.urole }}</span>
               <input type="hidden" name="urole" value="{{ form.urole }}">
-              <p class="help mb-0">不能修改自己的管理员身份（避免失去管理能力）。</p>
-            {% else %}
-              <div class="select is-small">
-                <select id="u-role" name="urole">
-                  {% for role in roles %}
-                    <option value="{{ role }}"{% if form.urole == role %} selected{% endif %}>{{ role }}</option>
-                  {% endfor %}
-                </select>
-              </div>
-            {% endif %}
-          </div>
+              <p class="form-text mb-0">不能修改自己的管理员身份（避免失去管理能力）。</p>
+            </div>
+          {% else %}
+            <select class="form-control form-control-sm" id="u-role" name="urole">
+              {% for role in roles %}
+                <option value="{{ role }}"{% if form.urole == role %} selected{% endif %}>{{ role }}</option>
+              {% endfor %}
+            </select>
+          {% endif %}
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="u-pass">{% if target %}新密码（留空则不修改）{% else %}密码{% endif %}</label>
-          <div class="control"><input class="input is-small" type="password" id="u-pass" name="password" maxlength="32"
-            placeholder="6-32 位" autocomplete="new-password"{% if not target %} required{% endif %}></div>
+        <div class="mb-3">
+          <label class="form-label" for="u-pass">{% if target %}新密码（留空则不修改）{% else %}密码{% endif %}</label>
+          <input class="form-control form-control-sm" type="password" id="u-pass" name="password" maxlength="32"
+                 placeholder="6-32 位" autocomplete="new-password"{% if not target %} required{% endif %}>
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="u-pass2">确认密码</label>
-          <div class="control"><input class="input is-small" type="password" id="u-pass2" name="password2" maxlength="32"
-            autocomplete="new-password"{% if not target %} required{% endif %}></div>
+        <div class="mb-3">
+          <label class="form-label" for="u-pass2">确认密码</label>
+          <input class="form-control form-control-sm" type="password" id="u-pass2" name="password2" maxlength="32"
+                 autocomplete="new-password"{% if not target %} required{% endif %}>
         </div>
-        <div class="buttons mt-3 mb-0">
-          <button class="button is-small is-link" type="submit">
-            <span class="icon is-small"><i data-lucide="save"></i></span><span>保存用户</span>
+        <div class="d-flex gap-2 mt-3">
+          <button class="btn-solid theme-primary btn-sm" type="submit">
+            <i class="bi bi-save me-1"></i>保存用户
           </button>
-          <a class="button is-small is-light" href="{% url 'user_list' %}">取消</a>
+          <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_list' %}">取消</a>
         </div>
       </form>
     </div>

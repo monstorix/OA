@@ -1,41 +1,33 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% block title %}登录 · {{ site_name }}{% endblock %}
 
 {% block content %}
-<div class="columns is-centered">
-  <div class="column is-4-desktop is-6-tablet">
-    <div class="box">
-      <h1 class="title is-5 mb-4">登录</h1>
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-4">
+    <div class="card card-body">
+      <h1 class="h3 mb-4">登录</h1>
       {% if error %}
-        <div class="notification is-danger is-light py-2">{{ error }}</div>
+        <div class="alert theme-danger" role="alert">{{ error }}</div>
       {% endif %}
       <form method="post" action="{% url 'login' %}">
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next }}">
-        <div class="field">
-          <label class="label is-small mb-1" for="username">用户名</label>
-          <div class="control">
-            <input class="input" type="text" id="username" name="username"
-                   maxlength="20" value="{{ username }}" autocomplete="username" required autofocus>
-          </div>
+        <div class="mb-3">
+          <label class="form-label" for="username">用户名</label>
+          <input class="form-control" type="text" id="username" name="username"
+                 maxlength="20" value="{{ username }}" autocomplete="username" required autofocus>
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="password">密码</label>
-          <div class="control">
-            <input class="input" type="password" id="password" name="password"
-                   maxlength="32" autocomplete="current-password" required>
-          </div>
+        <div class="mb-4">
+          <label class="form-label" for="password">密码</label>
+          <input class="form-control" type="password" id="password" name="password"
+                 maxlength="32" autocomplete="current-password" required>
         </div>
-        <div class="field mt-4">
-          <div class="control">
-            <button class="button is-link is-fullwidth" type="submit">登录</button>
-          </div>
-        </div>
+        <button class="btn-solid theme-primary w-100" type="submit">登录</button>
       </form>
-      <p class="help mt-3 mb-0">沿用原系统账号，无需重新注册。</p>
-      <div class="buttons is-centered mt-3 mb-0">
-        <a class="button is-small is-light" href="{% url 'findpass' %}">忘记密码？</a>
-        <a class="button is-small is-light" href="{% url 'register' %}">记者注册</a>
+      <p class="form-text mt-3 mb-0">沿用原系统账号，无需重新注册。</p>
+      <div class="d-flex justify-content-center gap-2 mt-3">
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'findpass' %}">忘记密码？</a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'register' %}">记者注册</a>
       </div>
     </div>
   </div>

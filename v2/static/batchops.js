@@ -130,7 +130,6 @@
         body.set('ids', ids.join(','));
         if (appendSubmit) {
           appendSubmit.disabled = true;
-          appendSubmit.classList.add('is-loading');
         }
         try {
           const response = await fetch(appendUrl, {
@@ -151,7 +150,6 @@
         } finally {
           if (appendSubmit) {
             appendSubmit.disabled = false;
-            appendSubmit.classList.remove('is-loading');
           }
         }
       });

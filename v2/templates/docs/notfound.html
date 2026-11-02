@@ -1,15 +1,14 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% block title %}记录不存在 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="box has-text-centered py-5 mt-5">
-  <span class="icon is-large has-text-warning"><i data-lucide="file-question"></i></span>
-  <h2 class="title is-5 mt-3 mb-1">稿件记录不存在</h2>
-  <p class="help mb-0">该稿件可能已被删除，或链接中的记录号不正确。</p>
-  <div class="buttons is-centered mt-4 mb-1">
-    <a class="button is-light" href="javascript:history.back();">返回上一页</a>
-    <a class="button is-link" href="{% url 'docs_list' %}">返回稿件库</a>
+<div class="card card-body text-center py-5 mt-4">
+  <i class="bi bi-file-earmark-x fs-2 fg-3"></i>
+  <h2 class="h5 mt-3 mb-1">稿件记录不存在</h2>
+  <p class="fg-3 mb-3">该稿件可能已被删除，或链接中的记录号不正确。</p>
+  <div class="d-flex justify-content-center gap-2">
+    <a class="btn-outline theme-secondary btn-sm" href="javascript:history.back();">返回上一页</a>
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_list' %}">返回稿件库</a>
   </div>
 </div>
 {% endblock %}

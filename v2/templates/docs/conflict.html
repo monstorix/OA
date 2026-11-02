@@ -1,51 +1,52 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}保存冲突 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'revdiff.css' %}">{% endblock %}
 
 {% block content %}
-<div class="container is-max-desktop">
-  <div class="message is-warning">
-    <div class="message-header">保存冲突 · 检测到他人先保存了新版本</div>
-    <div class="message-body">
-      您编辑期间，其他用户已保存过该稿件（当前版本 v{{ current.ver }}）。您的修改<b>未被写入</b>，
-      可对照下方差异后选择处理方式。
+<div class="row justify-content-center">
+  <div class="col-12 lg:col-9">
+    <div class="alert theme-warning" role="alert">
+      <h2 class="h5 mb-2">保存冲突 · 检测到他人先保存了新版本</h2>
+      <p class="mb-0">
+        您编辑期间，其他用户已保存过该稿件（当前版本 v{{ current.ver }}）。您的修改<strong>未被写入</strong>，
+        可对照下方差异后选择处理方式。
+      </p>
     </div>
-  </div>
 
-  <div class="box">
-    <h2 class="title is-6 mb-2">标题对照</h2>
-    <p class="is-size-6 mb-1"><span class="has-text-weight-bold">最新：</span>{{ current.title }}</p>
-    <p class="is-size-6 mb-0"><span class="has-text-weight-bold">我的：</span>{{ my.title }}
-      {% if my.title == current.title %}<span class="tag is-light ml-1">相同</span>{% endif %}
-    </p>
-  </div>
-
-  <div class="box">
-    <h2 class="title is-6 mb-2">正文差异（<span class="has-text-success">绿色为我的版本新增</span> / <span class="has-text-danger">红色删除线为最新版有而我的版本没有</span>）</h2>
-    <div id="confDiff" class="rev-diff">正在生成差异对照……</div>
-  </div>
-
-  <form id="confForm" method="post" action="{% url 'docs_save' doc_id %}">
-    {% csrf_token %}
-    <input type="hidden" name="DocTitle" value="{{ my.title }}">
-    <input type="hidden" name="EditorContent" value="{{ my.content }}">
-    <input type="hidden" name="gjdata" value="{{ my.gjdata }}">
-    <input type="hidden" name="doctype" value="{{ my.doctype }}">
-    <input type="hidden" name="status" value="{{ my.status }}">
-    <input type="hidden" name="repListCur" value="{{ my.rep_list_cur }}">
-    <input type="hidden" name="mainReporter" value="{{ my.main_reporter }}">
-    <input type="hidden" name="tagid" value="{{ my.tag_csv }}">
-    <input type="hidden" name="baseVer" value="{{ current.ver }}">
-    <input type="hidden" name="forceVer" value="{{ current.ver }}">
-    <input type="hidden" name="RevDiff" id="RevDiff" value="">
-    <div class="buttons">
-      <button class="button is-danger" type="submit">以我的版本为准覆盖保存（v{{ current.ver }} → v{{ current.ver|add:'1' }}）</button>
-      <a class="button" href="{% url 'docs_edit' doc_id %}">放弃本次修改（载入最新版）</a>
-      <a class="button is-light" href="{% url 'docs_list' %}">返回列表</a>
+    <div class="card card-body mb-3">
+      <h2 class="h5 mb-2">标题对照</h2>
+      <p class="mb-1"><strong>最新：</strong>{{ current.title }}</p>
+      <p class="mb-0"><strong>我的：</strong>{{ my.title }}
+        {% if my.title == current.title %}<span class="badge theme-secondary ms-1">相同</span>{% endif %}
+      </p>
     </div>
-  </form>
+
+    <div class="card card-body mb-3">
+      <h2 class="h5 mb-2">正文差异（<span class="fg-success">绿色为我的版本新增</span> / <span class="fg-danger">红色删除线为最新版有而我的版本没有</span>）</h2>
+      <div id="confDiff" class="rev-diff">正在生成差异对照……</div>
+    </div>
+
+    <form id="confForm" method="post" action="{% url 'docs_save' doc_id %}">
+      {% csrf_token %}
+      <input type="hidden" name="DocTitle" value="{{ my.title }}">
+      <input type="hidden" name="EditorContent" value="{{ my.content }}">
+      <input type="hidden" name="gjdata" value="{{ my.gjdata }}">
+      <input type="hidden" name="doctype" value="{{ my.doctype }}">
+      <input type="hidden" name="status" value="{{ my.status }}">
+      <input type="hidden" name="repListCur" value="{{ my.rep_list_cur }}">
+      <input type="hidden" name="mainReporter" value="{{ my.main_reporter }}">
+      <input type="hidden" name="tagid" value="{{ my.tag_csv }}">
+      <input type="hidden" name="baseVer" value="{{ current.ver }}">
+      <input type="hidden" name="forceVer" value="{{ current.ver }}">
+      <input type="hidden" name="RevDiff" id="RevDiff" value="">
+      <div class="d-flex flex-wrap gap-2">
+        <button class="btn-solid theme-danger" type="submit">以我的版本为准覆盖保存（v{{ current.ver }} → v{{ current.ver|add:'1' }}）</button>
+        <a class="btn-outline theme-secondary" href="{% url 'docs_edit' doc_id %}">放弃本次修改（载入最新版）</a>
+        <a class="btn-outline theme-secondary" href="{% url 'docs_list' %}">返回列表</a>
+      </div>
+    </form>
+  </div>
 </div>
 
 <textarea id="cvLatest" hidden>{{ current.content }}</textarea>

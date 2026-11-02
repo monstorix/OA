@@ -128,7 +128,6 @@
     var btn = shape === 'word' ? wordBtn : (shape === 'merge' ? mergeBtn : zipBtn);
     if (btn) {
       btn.disabled = true;
-      btn.classList.add('is-loading');
     }
     try {
       var response = await fetch(exportUrl + '?' + params.toString(), { cache: 'no-store' });
@@ -150,7 +149,6 @@
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.classList.remove('is-loading');
       }
     }
   }

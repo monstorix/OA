@@ -1,91 +1,88 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}迁移数据体检 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+    <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">数据迁移体检</h1>
   <span class="app-page-sub">一次性运维：结构探测、数据转换与旧稿迁入</span>
 </header>
 
 {% if action_result %}
-  <div class="notification is-success is-light py-2">{{ action_result }}</div>
+  <div class="alert theme-success" role="alert">{{ action_result }}</div>
 {% endif %}
 {% if fix_result %}
-  <div class="notification is-danger is-light py-2">
+  <div class="alert theme-danger" role="alert">
     结构补齐失败：{{ fix_result|join:"；" }}
   </div>
 {% endif %}
 {% if convert_result and convert_result.errors %}
-  <div class="notification is-danger is-light py-2">
+  <div class="alert theme-danger" role="alert">
     转换错误：{{ convert_result.errors|join:"；" }}
   </div>
 {% endif %}
 
-<div class="box mb-3">
-  <div class="level mb-2">
-    <div class="level-left"><h2 class="title is-6 mb-0">一、结构体检</h2></div>
-    <div class="level-right">
-      <form method="post" action="{% url 'migrate' %}">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="fixstruct">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="wrench"></i></span><span>补齐缺失结构</span>
-        </button>
-      </form>
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h5 mb-0">一、结构体检</h2>
+    <form class="ms-auto" method="post" action="{% url 'migrate' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="fixstruct">
+      <button class="btn-outline theme-secondary btn-sm" type="submit">
+        <i class="bi bi-wrench me-1"></i>补齐缺失结构
+      </button>
+    </form>
+  </div>
+  <p class="form-text mb-2">缺失项 <strong{% if missing_count %} class="fg-danger"{% endif %}>{{ missing_count }}</strong> 个；补齐动作幂等，仅创建缺失的表/列。</p>
+  <div class="table-card">
+    <div class="table-responsive">
+      <table class="table table-striped table-sm align-middle mb-0">
+        <thead><tr><th scope="col">状态</th><th scope="col">项目</th><th scope="col">类别</th></tr></thead>
+        <tbody>
+        {% for item in checks %}
+          <tr>
+            <td>
+              {% if item.ok %}
+                <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>就绪</span>
+              {% else %}
+                <span class="badge theme-danger"><i class="bi bi-x-lg me-1"></i>缺失</span>
+              {% endif %}
+            </td>
+            <td><code>{{ item.label }}</code></td>
+            <td class="fg-3">{{ item.group }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
-  <p class="help mb-2">缺失项 <strong{% if missing_count %} class="has-text-danger"{% endif %}>{{ missing_count }}</strong> 个；补齐动作幂等，仅创建缺失的表/列。</p>
-  <div class="table-container">
-    <table class="table is-fullwidth is-narrow is-striped">
-      <thead><tr><th>状态</th><th>项目</th><th>类别</th></tr></thead>
-      <tbody>
-      {% for item in checks %}
-        <tr>
-          <td>
-            {% if item.ok %}
-              <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>就绪</span>
-            {% else %}
-              <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>缺失</span>
-            {% endif %}
-          </td>
-          <td><code>{{ item.label }}</code></td>
-          <td class="has-text-grey">{{ item.group }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
+</section>
 
-<div class="box mb-3">
-  <div class="level mb-2">
-    <div class="level-left"><h2 class="title is-6 mb-0">二、数据转换</h2></div>
-    <div class="level-right">
-      <form method="post" action="{% url 'migrate' %}" data-confirm="执行数据转换？悬空绑定会被清理、缺失主记者绑定会补齐、可自愈的主记者会回填。">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="convert">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="refresh-cw"></i></span><span>执行转换</span>
-        </button>
-      </form>
-    </div>
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h5 mb-0">二、数据转换</h2>
+    <form class="ms-auto" method="post" action="{% url 'migrate' %}" data-confirm="执行数据转换？悬空绑定会被清理、缺失主记者绑定会补齐、可自愈的主记者会回填。">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="convert">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-arrow-repeat me-1"></i>执行转换
+      </button>
+    </form>
   </div>
-  <div class="columns is-multiline is-mobile">
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">稿件总数</p><p class="title is-6 mb-0">{{ data_stats.total }}</p></div></div>
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">主记者有效</p><p class="title is-6 mb-0">{{ data_stats.rep_ok }}</p></div></div>
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">主记者缺失/悬空</p><p class="title is-6 mb-0{% if data_stats.rep_bad %} has-text-danger{% endif %}">{{ data_stats.rep_bad }}</p></div></div>
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">绑定行</p><p class="title is-6 mb-0">{% if data_stats.bind_rows == -1 %}—{% else %}{{ data_stats.bind_rows }}{% endif %}</p></div></div>
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">悬空绑定</p><p class="title is-6 mb-0{% if data_stats.bind_orphan > 0 %} has-text-danger{% endif %}">{% if data_stats.bind_orphan == -1 %}—{% else %}{{ data_stats.bind_orphan }}{% endif %}</p></div></div>
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">缺失主记者绑定</p><p class="title is-6 mb-0">{% if data_stats.bind_missing == -1 %}—{% else %}{{ data_stats.bind_missing }}{% endif %}</p></div></div>
-    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">可自愈主记者</p><p class="title is-6 mb-0">{% if data_stats.rep_heal == -1 %}—{% else %}{{ data_stats.rep_heal }}{% endif %}</p></div></div>
+  <div class="row g-3">
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">稿件总数</div><div class="h5 mb-0">{{ data_stats.total }}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">主记者有效</div><div class="h5 mb-0">{{ data_stats.rep_ok }}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">主记者缺失/悬空</div><div class="h5 mb-0{% if data_stats.rep_bad %} fg-danger{% endif %}">{{ data_stats.rep_bad }}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">绑定行</div><div class="h5 mb-0">{% if data_stats.bind_rows == -1 %}—{% else %}{{ data_stats.bind_rows }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">悬空绑定</div><div class="h5 mb-0{% if data_stats.bind_orphan > 0 %} fg-danger{% endif %}">{% if data_stats.bind_orphan == -1 %}—{% else %}{{ data_stats.bind_orphan }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">缺失主记者绑定</div><div class="h5 mb-0">{% if data_stats.bind_missing == -1 %}—{% else %}{{ data_stats.bind_missing }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">可自愈主记者</div><div class="h5 mb-0">{% if data_stats.rep_heal == -1 %}—{% else %}{{ data_stats.rep_heal }}{% endif %}</div></div></div>
   </div>
   {% if convert_result %}
-    <div class="notification is-info is-light py-2 mb-0">
+    <div class="alert theme-info mt-3 mb-0" role="status">
       本次转换：清理悬空绑定
       <strong>{% if convert_result.orphan == -1 %}跳过{% else %}{{ convert_result.orphan }} 行{% endif %}</strong>，
       补齐主记者绑定
@@ -95,130 +92,121 @@
       按台账回挂 <strong>{{ convert_result.reattach }} 篇</strong>{% endif %}。
     </div>
   {% endif %}
-  <p class="help mt-2 mb-0">全部转换幂等（可重复执行）；不会覆盖已有有效主记者。</p>
-</div>
+  <p class="form-text mt-2 mb-0">全部转换幂等（可重复执行）；不会覆盖已有有效主记者。</p>
+</section>
 
-<div class="box mb-3">
-  <h2 class="title is-6 mb-2">三、旧库迁移（doc_old → doc）</h2>
+<section class="card card-body mb-3">
+  <h2 class="h5 mb-2">三、旧库迁移（doc_old → doc）</h2>
   {% if not old_stats.exists %}
-    <div class="notification is-warning is-light py-2">
+    <div class="alert theme-warning" role="alert">
       <code>doc_old</code> 中间表尚未建立：请先由离线迁移工具导入元数据，或在旧站执行迁移准备。
     </div>
   {% else %}
-    <p class="help mb-2">旧表只读；每行事务化迁入（稿件 + 绑定 + 台账一起成功或回滚）。单批 200 行，可连续执行至完成。</p>
-    <div class="level mb-2">
-      <div class="level-left">
-        <div class="level-item">
-          <span class="is-size-7">
-            总数 <strong>{{ old_stats.total }}</strong>
-            　已迁 <strong>{{ old_stats.migrated }}</strong>
-            　待迁 <strong{% if old_stats.pending %} class="has-text-danger"{% endif %}>{{ old_stats.pending }}</strong>
-            　正文齐备 <strong>{{ old_stats.filled }}</strong>
-            　可回挂记者 <strong>{{ old_stats.pending_ok }}</strong>
-            　记者不可回挂 <strong>{{ old_stats.pending_bad }}</strong>
-          </span>
-        </div>
-      </div>
-      <div class="level-right">
-        <div class="level-item">
-          <button type="button" class="button is-small is-link" id="oldMigBtn"{% if not old_stats.pending %} disabled{% endif %}>
-            <span class="icon is-small"><i data-lucide="folder-input"></i></span><span>开始迁入</span>
-          </button>
-        </div>
-      </div>
+    <p class="form-text mb-2">旧表只读；每行事务化迁入（稿件 + 绑定 + 台账一起成功或回滚）。单批 200 行，可连续执行至完成。</p>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <span class="small">
+        总数 <strong>{{ old_stats.total }}</strong>
+        　已迁 <strong>{{ old_stats.migrated }}</strong>
+        　待迁 <strong{% if old_stats.pending %} class="fg-danger"{% endif %}>{{ old_stats.pending }}</strong>
+        　正文齐备 <strong>{{ old_stats.filled }}</strong>
+        　可回挂记者 <strong>{{ old_stats.pending_ok }}</strong>
+        　记者不可回挂 <strong>{{ old_stats.pending_bad }}</strong>
+      </span>
+      <button type="button" class="btn-solid theme-primary btn-sm ms-auto" id="oldMigBtn"{% if not old_stats.pending %} disabled{% endif %}>
+        <i class="bi bi-box-arrow-in-down me-1"></i>开始迁入
+      </button>
     </div>
-    <div id="oldMigStatus" class="notification is-light py-2 mb-0" style="display:none;"></div>
+    <div id="oldMigStatus" class="alert theme-info d-none mb-0" role="status"></div>
     {% if old_stats.fix_count %}
-      <div class="notification is-warning is-light py-2">
+      <div class="alert theme-warning mt-3">
         已迁移稿件中仍有 <strong>{{ old_stats.fix_count }}</strong> 篇主记者缺失/悬空，可在「无主指定」处理或到稿件编辑页改派。
-        <div class="table-container mt-2">
-          <table class="table is-fullwidth is-narrow is-size-7">
-            <thead><tr><th>稿件ID</th><th>标题</th><th>旧库记者ID</th></tr></thead>
-            <tbody>
-            {% for row in old_stats.fix_rows %}
-              <tr><td>{{ row.doc_id }}</td><td>{{ row.title }}</td><td>{{ row.old_reporter|default:"—" }}</td></tr>
-            {% endfor %}
-            </tbody>
-          </table>
+        <div class="table-card mt-2">
+          <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle mb-0">
+              <thead><tr><th scope="col">稿件ID</th><th scope="col">标题</th><th scope="col">旧库记者ID</th></tr></thead>
+              <tbody>
+              {% for row in old_stats.fix_rows %}
+                <tr><td>{{ row.doc_id }}</td><td>{{ row.title }}</td><td>{{ row.old_reporter|default:"—" }}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     {% endif %}
   {% endif %}
-</div>
+</section>
 
-<div class="box mb-3">
-  <div class="level mb-2">
-    <div class="level-left"><h2 class="title is-6 mb-0">四、无主稿件批量指定</h2></div>
-    <div class="level-right"><span class="tag is-light">当前无主 {{ unassigned_count }} 篇</span></div>
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h5 mb-0">四、无主稿件批量指定</h2>
+    <span class="badge-subtle theme-secondary ms-auto">当前无主 {{ unassigned_count }} 篇</span>
   </div>
   {% if unassigned_rows %}
-    <div class="columns">
-      <div class="column is-7">
-        <div class="table-container" style="max-height:420px;overflow:auto;">
-          <table class="table is-fullwidth is-narrow is-size-7">
-            <thead><tr><th style="width:2.5em;"></th><th>ID</th><th>标题</th><th>提交时间</th></tr></thead>
-            <tbody>
-            {% for row in unassigned_rows %}
-              <tr>
-                <td><input type="checkbox" class="ua-dcb" value="{{ row.id }}"></td>
-                <td>{{ row.id }}</td>
-                <td>{{ row.title }}</td>
-                <td class="td-nowrap">{{ row.date }}</td>
-              </tr>
-            {% endfor %}
-            </tbody>
-          </table>
+    <div class="row g-3">
+      <div class="col-12 lg:col-7">
+        <div class="table-card">
+          <div class="table-responsive" style="max-height:420px;">
+            <table class="table table-striped table-sm align-middle mb-0">
+              <thead><tr><th scope="col" style="width:2.5em;"></th><th scope="col">ID</th><th scope="col">标题</th><th scope="col">提交时间</th></tr></thead>
+              <tbody>
+              {% for row in unassigned_rows %}
+                <tr>
+                  <td><input type="checkbox" class="check ua-dcb" value="{{ row.id }}" aria-label="选择稿件 {{ row.id }}"></td>
+                  <td>{{ row.id }}</td>
+                  <td>{{ row.title }}</td>
+                  <td class="text-nowrap">{{ row.date }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div class="buttons mt-2 mb-0">
-          <button type="button" class="button is-small is-light" id="uaAllDocs">全选</button>
-          <button type="button" class="button is-small is-light" id="uaNoneDocs">清空</button>
+        <div class="d-flex gap-2 mt-2">
+          <button type="button" class="btn-outline theme-secondary btn-sm" id="uaAllDocs">全选</button>
+          <button type="button" class="btn-outline theme-secondary btn-sm" id="uaNoneDocs">清空</button>
         </div>
       </div>
-      <div class="column is-5">
-        <input class="input is-small mb-2" type="text" id="uaUserSearch" placeholder="搜索记者">
-        <div style="max-height:360px;overflow:auto;border:1px solid hsl(0,0%,90%);border-radius:4px;padding:.35rem .5rem;">
+      <div class="col-12 lg:col-5">
+        <input class="form-control form-control-sm mb-2" type="text" id="uaUserSearch" placeholder="搜索记者" aria-label="搜索记者">
+        <div class="border rounded p-2" style="max-height:360px;overflow:auto;">
           {% for u in users %}
-            <label class="ua-user-row" data-name="{{ u.username|lower }}" style="display:flex;align-items:center;gap:.4rem;padding:2px 0;">
-              <input type="checkbox" class="ua-ucb" value="{{ u.id }}" data-name="{{ u.username }}">
+            <label class="ua-user-row d-flex align-items-center gap-2 py-1" data-name="{{ u.username|lower }}">
+              <input type="checkbox" class="check ua-ucb" value="{{ u.id }}" data-name="{{ u.username }}">
               <span>{{ u.username }}</span>
-              <span class="tag is-small is-light">{{ u.urole }}</span>
+              <span class="badge-subtle theme-secondary">{{ u.urole }}</span>
             </label>
           {% endfor %}
         </div>
-        <p class="help mt-2 mb-1" id="uaOrder">已选记者：—（首位为主记者）</p>
-        <button type="button" class="button is-small is-link" id="uaGo">
-          <span class="icon is-small"><i data-lucide="user-check"></i></span><span>批量指定</span>
+        <p class="form-text mt-2 mb-1" id="uaOrder">已选记者：—（首位为主记者）</p>
+        <button type="button" class="btn-solid theme-primary btn-sm" id="uaGo">
+          <i class="bi bi-person-check me-1"></i>批量指定
         </button>
-        <div id="uaStatus" class="notification is-light py-2 mt-2 mb-0" style="display:none;"></div>
+        <div id="uaStatus" class="alert theme-info d-none mt-2 mb-0" role="status"></div>
       </div>
     </div>
   {% else %}
-    <p class="help mb-0">当前没有无主稿件。</p>
+    <p class="form-text mb-0">当前没有无主稿件。</p>
   {% endif %}
-</div>
+</section>
 
-<div class="box">
-  <h2 class="title is-6 mb-2">五、新媒用稿标记</h2>
-  <p class="help mb-2">按标题中的【新媒用稿】批量回填稿件类型：含标记 → 新媒，否则 → 标准。幂等，可重复执行；<b>无标记的手工指定类型会被覆盖为标准</b>。</p>
-  <div class="level mb-2">
-    <div class="level-left">
-      <div class="level-item"><span class="is-size-7">稿件总数 <strong>{{ total_docs }}</strong>　标题含标记 <strong>{{ tag_marked }}</strong>　当前新媒 <strong>{{ newmedia }}</strong></span></div>
-    </div>
-    <div class="level-right">
-      <form method="post" action="{% url 'migrate' %}" data-confirm="确认按【新媒用稿】标题标记回填全部稿件类型？">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="docmark">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span>
-        </button>
-      </form>
-    </div>
+<section class="card card-body">
+  <h2 class="h5 mb-2">五、新媒用稿标记</h2>
+  <p class="form-text mb-2">按标题中的【新媒用稿】批量回填稿件类型：含标记 → 新媒，否则 → 标准。幂等，可重复执行；<strong>无标记的手工指定类型会被覆盖为标准</strong>。</p>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <span class="small">稿件总数 <strong>{{ total_docs }}</strong>　标题含标记 <strong>{{ tag_marked }}</strong>　当前新媒 <strong>{{ newmedia }}</strong></span>
+    <form class="ms-auto" method="post" action="{% url 'migrate' %}" data-confirm="确认按【新媒用稿】标题标记回填全部稿件类型？">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="docmark">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-magic me-1"></i>一键回填全部类型
+      </button>
+    </form>
   </div>
-</div>
+</section>
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
 <script>
   const MIG_CSRF = "{{ csrf_token }}";
   const OLD_URL = "{% url 'migrate_oldmig' %}";
@@ -230,8 +218,7 @@
     if (!btn) { return; }
     btn.addEventListener('click', async function () {
       btn.disabled = true;
-      status.style.display = '';
-      status.className = 'notification is-info is-light py-2';
+      status.className = 'alert theme-info mb-0';
       let migrated = 0;
       let errors = [];
       try {
@@ -250,11 +237,11 @@
           status.textContent = '已迁入 ' + migrated + ' 篇，剩余 ' + data.remaining + ' 篇…';
           if (!data.remaining || data.migrated === 0) { break; }
         }
-        status.className = 'notification is-success is-light py-2';
+        status.className = 'alert theme-success mb-0';
         status.textContent = '迁入完成：本次共 ' + migrated + ' 篇' + (errors.length ? '；错误：' + errors.join('；') : '');
         setTimeout(function () { window.location.reload(); }, 1200);
       } catch (err) {
-        status.className = 'notification is-danger is-light py-2';
+        status.className = 'alert theme-danger mb-0';
         status.textContent = err.message;
         btn.disabled = false;
       }
@@ -302,7 +289,7 @@
     go.addEventListener('click', async function () {
       const pickedDocs = docs.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; });
       if (!pickedDocs.length || !order.length) {
-        if (window.uiToast) { uiToast('请选择稿件与记者', 'is-warning'); }
+        if (window.uiToast) { uiToast('请选择稿件与记者', 'warning'); }
         return;
       }
       go.disabled = true;
@@ -317,13 +304,11 @@
         });
         const data = await res.json();
         if (!data.ok) { throw new Error(data.msg || '指定失败'); }
-        status.style.display = '';
-        status.className = 'notification is-success is-light py-2';
+        status.className = 'alert theme-success mt-2 mb-0';
         status.textContent = '已指定 ' + data.assigned + ' 篇，新增绑定 ' + data.bound + ' 行。';
         setTimeout(function () { window.location.reload(); }, 1000);
       } catch (err) {
-        status.style.display = '';
-        status.className = 'notification is-danger is-light py-2';
+        status.className = 'alert theme-danger mt-2 mb-0';
         status.textContent = err.message;
         go.disabled = false;
       }

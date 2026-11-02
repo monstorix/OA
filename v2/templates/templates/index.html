@@ -1,7 +1,6 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}模板与栏目管理 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
@@ -10,289 +9,279 @@
 </header>
 
 {% if message %}
-  <div class="notification is-success is-light py-2">{{ message }}</div>
+  <div class="alert theme-success" role="alert">{{ message }}</div>
 {% endif %}
 
-<div class="box mb-3">
-  <h2 class="title is-6 mb-2">串联单打印模板</h2>
-  <div class="table-container">
-    <table class="table is-fullwidth is-narrow is-striped">
-      <thead><tr><th>ID</th><th>名称</th><th>适用范围</th><th>启用列</th><th>纸张</th><th>默认栏目</th><th>操作</th></tr></thead>
-      <tbody>
-      {% for tpl in rundown_tpls %}
-        <tr>
-          <td>{{ tpl.id }}</td>
-          <td>{{ tpl.name }}</td>
-          <td>{{ tpl.scope }}</td>
-          <td class="is-size-7">{{ tpl.cols|join:"、" }}</td>
-          <td>{{ tpl.paper }}</td>
-          <td>{% if tpl.defcol %}{{ tpl.defcol }}{% else %}<span class="has-text-grey">—</span>{% endif %}</td>
-          <td class="td-actions">
-            <a class="button is-small is-link is-light" href="{% url 'templates' %}?edit_rd={{ tpl.id }}">
-              <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
-            </a>
-            <form method="post" action="{% url 'templates' %}" class="is-inline-block"
-                  data-confirm="确定删除该串联单模板吗？已引用它的串联单打印时会自动回退默认模板。" data-danger>
-              {% csrf_token %}
-              <input type="hidden" name="action" value="rundown_delete">
-              <input type="hidden" name="id" value="{{ tpl.id }}">
-              <button class="button is-small is-danger is-light" type="submit"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></button>
-            </form>
-          </td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="7" class="has-text-centered has-text-grey">暂无串联单模板</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
+<section class="card card-body mb-4">
+  <h2 class="h5 mb-3">串联单打印模板</h2>
+  <div class="table-card mb-4">
+    <div class="table-responsive">
+      <table class="table table-striped table-sm align-middle mb-0">
+        <thead><tr><th scope="col">ID</th><th scope="col">名称</th><th scope="col">适用范围</th><th scope="col">启用列</th><th scope="col">纸张</th><th scope="col">默认栏目</th><th scope="col">操作</th></tr></thead>
+        <tbody>
+        {% for tpl in rundown_tpls %}
+          <tr>
+            <td>{{ tpl.id }}</td>
+            <td>{{ tpl.name }}</td>
+            <td>{{ tpl.scope }}</td>
+            <td class="small">{{ tpl.cols|join:"、" }}</td>
+            <td>{{ tpl.paper }}</td>
+            <td>{% if tpl.defcol %}{{ tpl.defcol }}{% else %}<span class="fg-3">—</span>{% endif %}</td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}?edit_rd={{ tpl.id }}">
+                  <i class="bi bi-pencil me-1"></i>编辑
+                </a>
+                <form method="post" action="{% url 'templates' %}" class="d-inline"
+                      data-confirm="确定删除该串联单模板吗？已引用它的串联单打印时会自动回退默认模板。" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="rundown_delete">
+                  <input type="hidden" name="id" value="{{ tpl.id }}">
+                  <button class="btn-subtle theme-danger btn-sm" type="submit"><i class="bi bi-trash me-1"></i>删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center fg-3">暂无串联单模板</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-</div>
 
-<div class="box mb-3">
-  <h2 class="title is-6 mb-2">{% if edit_rd %}编辑串联单模板 #{{ edit_rd.id }}{% else %}新建串联单模板{% endif %}</h2>
+  <h3 class="h6 mb-2">{% if edit_rd %}编辑串联单模板 #{{ edit_rd.id }}{% else %}新建串联单模板{% endif %}</h3>
   <form method="post" action="{% url 'templates' %}">
     {% csrf_token %}
     <input type="hidden" name="action" value="rundown_save">
     <input type="hidden" name="id" value="{{ edit_rd.id|default:0 }}">
-    <div class="field is-grouped is-grouped-multiline mb-2">
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">名称（必填）</label>
-        <input class="input is-small" type="text" name="name" maxlength="50" required value="{{ edit_rd.name|default:'' }}">
+    <div class="row g-2 mb-2">
+      <div class="col-12 lg:col-4">
+        <label class="form-label">名称（必填）</label>
+        <input class="form-control form-control-sm" type="text" name="name" maxlength="50" required value="{{ edit_rd.name|default:'' }}">
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">适用范围</label>
-        <div class="select is-small">
-          <select name="scope">
-            {% for value, label in scopes.items %}
-              <option value="{{ value }}"{% if edit_rd.scope == value or not edit_rd and value == 0 %} selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
+      <div class="col-6 lg:col-2">
+        <label class="form-label">适用范围</label>
+        <select class="form-control form-control-sm" name="scope">
+          {% for value, label in scopes.items %}
+            <option value="{{ value }}"{% if edit_rd.scope == value or not edit_rd and value == 0 %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">纸张方向</label>
-        <div class="select is-small">
-          <select name="paper">
-            <option value="0"{% if edit_rd.paper != 1 %} selected{% endif %}>横向 A4</option>
-            <option value="1"{% if edit_rd.paper == 1 %} selected{% endif %}>纵向 A4</option>
-          </select>
-        </div>
+      <div class="col-6 lg:col-2">
+        <label class="form-label">纸张方向</label>
+        <select class="form-control form-control-sm" name="paper">
+          <option value="0"{% if edit_rd.paper != 1 %} selected{% endif %}>横向 A4</option>
+          <option value="1"{% if edit_rd.paper == 1 %} selected{% endif %}>纵向 A4</option>
+        </select>
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">签名形态</label>
-        <div class="select is-small">
-          <select name="signstyle">
-            <option value="0"{% if edit_rd.signstyle != 1 %} selected{% endif %}>表格下手写线</option>
-            <option value="1"{% if edit_rd.signstyle == 1 %} selected{% endif %}>并入表格签名行</option>
-          </select>
-        </div>
+      <div class="col-6 lg:col-2">
+        <label class="form-label">签名形态</label>
+        <select class="form-control form-control-sm" name="signstyle">
+          <option value="0"{% if edit_rd.signstyle != 1 %} selected{% endif %}>表格下手写线</option>
+          <option value="1"{% if edit_rd.signstyle == 1 %} selected{% endif %}>并入表格签名行</option>
+        </select>
       </div>
     </div>
 
-    <div class="field mb-2">
-      <label class="label is-small mb-1">启用列（按固定顺序输出）</label>
-      <div class="is-flex is-flex-wrap-wrap" style="gap:.35rem 1rem;">
+    <div class="mb-2">
+      <label class="form-label">启用列（按固定顺序输出）</label>
+      <div class="d-flex flex-wrap gap-3">
         {% for item in col_keys %}
-          <label class="checkbox is-size-7">
-            <input type="checkbox" name="col_{{ item.key }}" value="1"
+          <div class="form-field">
+            <input class="check" type="checkbox" name="col_{{ item.key }}" value="1"
               {% if edit_rd %}{% if item.key in edit_rd.cols_list %} checked{% endif %}{% else %} checked{% endif %}>
-            {{ item.label }}
-          </label>
+            <label>{{ item.label }}</label>
+          </div>
         {% endfor %}
       </div>
-      <p class="help mb-0">一项未选时按全列处理。</p>
+      <div class="form-text">一项未选时按全列处理。</div>
     </div>
 
-    <div class="field is-grouped is-grouped-multiline mb-2">
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">表头标题（占位：{sitename} {date} {title}）</label>
-        <input class="input is-small" type="text" name="headtext" maxlength="100" value="{{ edit_rd.headtext|default:'' }}" placeholder="{sitename} 播出串联单">
+    <div class="row g-2 mb-2">
+      <div class="col-12 lg:col-4">
+        <label class="form-label">表头标题（占位：{sitename} {date} {title}）</label>
+        <input class="form-control form-control-sm" type="text" name="headtext" maxlength="100" value="{{ edit_rd.headtext|default:'' }}" placeholder="{sitename} 播出串联单">
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">默认栏目</label>
-        <input class="input is-small" type="text" name="defcol" maxlength="50" list="colList" value="{{ edit_rd.defcol|default:'' }}">
+      <div class="col-6 lg:col-2">
+        <label class="form-label">默认栏目</label>
+        <input class="form-control form-control-sm" type="text" name="defcol" maxlength="50" list="colList" value="{{ edit_rd.defcol|default:'' }}">
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">标题前缀令牌</label>
-        <input class="input is-small" type="text" name="titleprefix" maxlength="60" value="{{ edit_rd.titleprefix|default:'{type}{col}' }}" placeholder="{platform}{type}{col}">
+      <div class="col-6 lg:col-2">
+        <label class="form-label">标题前缀令牌</label>
+        <input class="form-control form-control-sm" type="text" name="titleprefix" maxlength="60" value="{{ edit_rd.titleprefix|default:'{type}{col}' }}" placeholder="{platform}{type}{col}">
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">手签行（逗号分隔）</label>
-        <input class="input is-small" type="text" name="signline" maxlength="255" value="{{ edit_rd.signline|default:'制作,审核' }}">
+      <div class="col-12 lg:col-2">
+        <label class="form-label">手签行（逗号分隔）</label>
+        <input class="form-control form-control-sm" type="text" name="signline" maxlength="255" value="{{ edit_rd.signline|default:'制作,审核' }}">
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">&nbsp;</label>
-        <label class="checkbox is-size-7"><input type="checkbox" name="headprefix" value="1"{% if edit_rd.headprefix == 1 %} checked{% endif %}> 表头也用带前缀标题</label>
+      <div class="col-12 lg:col-2 d-flex align-items-end">
+        <div class="form-field">
+          <input class="check" type="checkbox" name="headprefix" value="1"{% if edit_rd.headprefix == 1 %} checked{% endif %}>
+          <label>表头也用带前缀标题</label>
+        </div>
       </div>
     </div>
 
-    <div class="field is-grouped is-grouped-multiline mb-2">
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">纯文本开头格式</label>
-        <input class="input is-small" type="text" name="txthead" maxlength="200" value="{{ edit_rd.txthead|default:'' }}" placeholder="{sitename}{colname}（{date}），时长{duration}，节目单如下。">
+    <div class="row g-2 mb-2">
+      <div class="col-12 lg:col-4">
+        <label class="form-label">纯文本开头格式</label>
+        <input class="form-control form-control-sm" type="text" name="txthead" maxlength="200" value="{{ edit_rd.txthead|default:'' }}" placeholder="{sitename}{colname}（{date}），时长{duration}，节目单如下。">
       </div>
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">纯文本条目格式</label>
-        <input class="input is-small" type="text" name="txtitem" maxlength="120" value="{{ edit_rd.txtitem|default:'' }}" placeholder="{seq}. {title}">
+      <div class="col-12 lg:col-4">
+        <label class="form-label">纯文本条目格式</label>
+        <input class="form-control form-control-sm" type="text" name="txtitem" maxlength="120" value="{{ edit_rd.txtitem|default:'' }}" placeholder="{seq}. {title}">
       </div>
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">备注</label>
-        <input class="input is-small" type="text" name="remark" maxlength="255" value="{{ edit_rd.remark|default:'' }}">
+      <div class="col-12 lg:col-4">
+        <label class="form-label">备注</label>
+        <input class="form-control form-control-sm" type="text" name="remark" maxlength="255" value="{{ edit_rd.remark|default:'' }}">
       </div>
     </div>
-    <div class="buttons mb-0">
-      <button class="button is-small is-link" type="submit">
-        <span class="icon is-small"><i data-lucide="save"></i></span><span>保存串联单模板</span>
-      </button>
-      {% if edit_rd %}<a class="button is-small is-light" href="{% url 'templates' %}">取消编辑</a>{% endif %}
+    <div class="d-flex gap-2">
+      <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-save me-1"></i>保存串联单模板</button>
+      {% if edit_rd %}<a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}">取消编辑</a>{% endif %}
     </div>
   </form>
-</div>
+</section>
 
-<div class="box mb-3">
-  <h2 class="title is-6 mb-2">审播单模板</h2>
-  <div class="table-container">
-    <table class="table is-fullwidth is-narrow is-striped">
-      <thead><tr><th>ID</th><th>名称</th><th>纸张</th><th>行数</th><th>备注</th><th>操作</th></tr></thead>
-      <tbody>
-      {% for tpl in docform_tpls %}
-        <tr>
-          <td>{{ tpl.id }}</td>
-          <td>{{ tpl.name }}</td>
-          <td>{{ tpl.paper }}</td>
-          <td>{{ tpl.rows }}</td>
-          <td>{{ tpl.remark }}</td>
-          <td class="td-actions">
-            <a class="button is-small is-link is-light" href="{% url 'templates' %}?edit_df={{ tpl.id }}">
-              <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
-            </a>
-            <form method="post" action="{% url 'templates' %}" class="is-inline-block"
-                  data-confirm="确定删除该审播单模板吗？已引用它的审播单会回退默认模板。" data-danger>
-              {% csrf_token %}
-              <input type="hidden" name="action" value="docform_delete">
-              <input type="hidden" name="id" value="{{ tpl.id }}">
-              <button class="button is-small is-danger is-light" type="submit"><span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span></button>
-            </form>
-          </td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="6" class="has-text-centered has-text-grey">暂无审播单模板</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
+<section class="card card-body mb-4">
+  <h2 class="h5 mb-3">审播单模板</h2>
+  <div class="table-card mb-4">
+    <div class="table-responsive">
+      <table class="table table-striped table-sm align-middle mb-0">
+        <thead><tr><th scope="col">ID</th><th scope="col">名称</th><th scope="col">纸张</th><th scope="col">行数</th><th scope="col">备注</th><th scope="col">操作</th></tr></thead>
+        <tbody>
+        {% for tpl in docform_tpls %}
+          <tr>
+            <td>{{ tpl.id }}</td>
+            <td>{{ tpl.name }}</td>
+            <td>{{ tpl.paper }}</td>
+            <td>{{ tpl.rows }}</td>
+            <td>{{ tpl.remark }}</td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}?edit_df={{ tpl.id }}">
+                  <i class="bi bi-pencil me-1"></i>编辑
+                </a>
+                <form method="post" action="{% url 'templates' %}" class="d-inline"
+                      data-confirm="确定删除该审播单模板吗？已引用它的审播单会回退默认模板。" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="docform_delete">
+                  <input type="hidden" name="id" value="{{ tpl.id }}">
+                  <button class="btn-subtle theme-danger btn-sm" type="submit"><i class="bi bi-trash me-1"></i>删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="text-center fg-3">暂无审播单模板</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-</div>
 
-<div class="box mb-3">
-  <h2 class="title is-6 mb-2">{% if edit_df %}编辑审播单模板 #{{ edit_df.id }}{% else %}新建审播单模板{% endif %}</h2>
+  <h3 class="h6 mb-2">{% if edit_df %}编辑审播单模板 #{{ edit_df.id }}{% else %}新建审播单模板{% endif %}</h3>
   <form method="post" action="{% url 'templates' %}">
     {% csrf_token %}
     <input type="hidden" name="action" value="docform_save">
     <input type="hidden" name="id" value="{{ edit_df.id|default:0 }}">
-    <div class="field is-grouped is-grouped-multiline mb-2">
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">名称（必填）</label>
-        <input class="input is-small" type="text" name="name" maxlength="50" required value="{{ edit_df.name|default:'' }}">
+    <div class="row g-2 mb-2">
+      <div class="col-12 lg:col-3">
+        <label class="form-label">名称（必填）</label>
+        <input class="form-control form-control-sm" type="text" name="name" maxlength="50" required value="{{ edit_df.name|default:'' }}">
       </div>
-      <div class="control is-expanded">
-        <label class="label is-small mb-1">表头标题</label>
-        <input class="input is-small" type="text" name="headtext" maxlength="100" value="{{ edit_df.headtext|default:'审播单' }}">
+      <div class="col-12 lg:col-3">
+        <label class="form-label">表头标题</label>
+        <input class="form-control form-control-sm" type="text" name="headtext" maxlength="100" value="{{ edit_df.headtext|default:'审播单' }}">
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">纸张方向</label>
-        <div class="select is-small">
-          <select name="paper">
-            <option value="0"{% if edit_df.paper != 1 %} selected{% endif %}>横向（左右两篇）</option>
-            <option value="1"{% if edit_df.paper == 1 %} selected{% endif %}>纵向（上下两篇）</option>
-          </select>
+      <div class="col-6 lg:col-2">
+        <label class="form-label">纸张方向</label>
+        <select class="form-control form-control-sm" name="paper">
+          <option value="0"{% if edit_df.paper != 1 %} selected{% endif %}>横向（左右两篇）</option>
+          <option value="1"{% if edit_df.paper == 1 %} selected{% endif %}>纵向（上下两篇）</option>
+        </select>
+      </div>
+      <div class="col-6 lg:col-2">
+        <label class="form-label">标题前缀令牌</label>
+        <input class="form-control form-control-sm" type="text" name="titleprefix" maxlength="60" value="{{ edit_df.titleprefix|default:'{type}{col}' }}">
+      </div>
+      <div class="col-12 lg:col-2 d-flex align-items-end">
+        <div class="form-field">
+          <input class="check" type="checkbox" name="headprefix" value="1"{% if edit_df.headprefix == 1 %} checked{% endif %}>
+          <label>表头也用带前缀标题</label>
         </div>
       </div>
-      <div class="control">
-        <label class="label is-small mb-1">标题前缀令牌</label>
-        <input class="input is-small" type="text" name="titleprefix" maxlength="60" value="{{ edit_df.titleprefix|default:'{type}{col}' }}">
-      </div>
-      <div class="control">
-        <label class="label is-small mb-1">&nbsp;</label>
-        <label class="checkbox is-size-7"><input type="checkbox" name="headprefix" value="1"{% if edit_df.headprefix == 1 %} checked{% endif %}> 表头也用带前缀标题</label>
-      </div>
     </div>
-    <div class="field mb-2">
-      <label class="label is-small mb-1">行定义（每行一组，格式 <code>标签|取值键</code>，同行多组用 <code>;</code> 分隔）</label>
-      <textarea class="textarea is-small" name="rowdef" rows="8" required>{{ edit_df.rowdef|default:default_rowdef }}</textarea>
-      <p class="help mb-0">取值键：title / reporter / gjdata / doctype / tags / status / docid / content / blank。</p>
+    <div class="mb-2">
+      <label class="form-label">行定义（每行一组，格式 <code>标签|取值键</code>，同行多组用 <code>;</code> 分隔）</label>
+      <textarea class="form-control" name="rowdef" rows="8" required>{{ edit_df.rowdef|default:default_rowdef }}</textarea>
+      <div class="form-text">取值键：title / reporter / gjdata / doctype / tags / status / docid / content / blank。</div>
     </div>
-    <div class="field mb-2">
-      <label class="label is-small mb-1">备注</label>
-      <input class="input is-small" type="text" name="remark" maxlength="255" value="{{ edit_df.remark|default:'' }}">
+    <div class="mb-2">
+      <label class="form-label">备注</label>
+      <input class="form-control form-control-sm" type="text" name="remark" maxlength="255" value="{{ edit_df.remark|default:'' }}">
     </div>
-    <div class="buttons mb-0">
-      <button class="button is-small is-link" type="submit">
-        <span class="icon is-small"><i data-lucide="save"></i></span><span>保存审播单模板</span>
-      </button>
-      {% if edit_df %}<a class="button is-small is-light" href="{% url 'templates' %}">取消编辑</a>{% endif %}
+    <div class="d-flex gap-2">
+      <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-save me-1"></i>保存审播单模板</button>
+      {% if edit_df %}<a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}">取消编辑</a>{% endif %}
     </div>
   </form>
-</div>
+</section>
 
-<div class="box">
-  <h2 class="title is-6 mb-2">栏目字典</h2>
-  <div class="is-flex is-flex-wrap-wrap mb-2" style="gap:.4rem;">
+<section class="card card-body mb-4">
+  <h2 class="h5 mb-2">栏目字典</h2>
+  <div class="d-flex flex-wrap gap-2 mb-3">
     {% for col in columns %}
-      <span class="tag is-light is-medium">
+      <span class="badge theme-secondary d-inline-flex align-items-center gap-1">
         {{ col.name }}
-        <form method="post" action="{% url 'templates' %}" class="is-inline-block" data-confirm="确定删除栏目「{{ col.name }}」吗？">
+        <form method="post" action="{% url 'templates' %}" class="d-inline" data-confirm="确定删除栏目「{{ col.name }}」吗？">
           {% csrf_token %}
           <input type="hidden" name="action" value="col_delete">
           <input type="hidden" name="id" value="{{ col.id }}">
-          <button type="submit" class="delete is-small" aria-label="删除栏目 {{ col.name }}"></button>
+          <button type="submit" class="btn-close" aria-label="删除栏目 {{ col.name }}"></button>
         </form>
       </span>
     {% empty %}
-      <span class="has-text-grey is-size-7">暂无栏目，新增后会出现在编排页的输入建议中。</span>
+      <span class="fg-3 small">暂无栏目，新增后会出现在编排页的输入建议中。</span>
     {% endfor %}
   </div>
-  <form method="post" action="{% url 'templates' %}" class="field has-addons mb-0">
+  <form method="post" action="{% url 'templates' %}" class="d-flex gap-2">
     {% csrf_token %}
     <input type="hidden" name="action" value="col_add">
-    <div class="control"><input class="input is-small" type="text" name="name" maxlength="50" placeholder="新栏目名称" required></div>
-    <div class="control"><button class="button is-small" type="submit">增加栏目</button></div>
+    <input class="form-control form-control-sm" type="text" name="name" maxlength="50" placeholder="新栏目名称" required style="max-width:18rem;">
+    <button class="btn-solid theme-primary btn-sm" type="submit">增加栏目</button>
   </form>
-</div>
+</section>
 
 <datalist id="colList">
   {% for col in columns %}<option value="{{ col.name }}">{% endfor %}
 </datalist>
 
-<div class="box mt-3">
-  <h2 class="title is-6 mb-2">XLSX 导出模板（串联单）</h2>
-  <p class="help mb-2">
+<section class="card card-body">
+  <h2 class="h5 mb-2">XLSX 导出模板（串联单）</h2>
+  <p class="form-text mb-2">
     上传空白 .xlsx 作为打印模板：单头令牌 <code>{sitename}</code> <code>{date}</code> <code>{title}</code> <code>{col}</code> <code>{totdur}</code>；
     条目块使用连续且含 <code>{i_seq}</code> <code>{i_colname}</code> <code>{i_title}</code> <code>{i_reporter}</code> <code>{i_duration}</code> <code>{i_source}</code> <code>{i_remark}</code> 的行，系统按条目数克隆并保留样式。
     未上传时使用系统内置生成版式。
   </p>
   {% if xlsx.exists %}
-    <div class="notification is-info is-light py-2">
+    <div class="alert theme-info" role="alert">
       当前模板：<strong>{{ xlsx.size }} KB</strong>，上传于 {{ xlsx.time }}。
-      <form method="post" action="{% url 'templates' %}" class="is-inline-block ml-2" data-confirm="确定删除 XLSX 模板吗？删除后使用系统内置版式。">
+      <form method="post" action="{% url 'templates' %}" class="d-inline ms-2" data-confirm="确定删除 XLSX 模板吗？删除后使用系统内置版式。">
         {% csrf_token %}
         <input type="hidden" name="action" value="xlsx_delete">
-        <button class="button is-small is-danger is-light" type="submit">删除模板</button>
+        <button class="btn-subtle theme-danger btn-sm" type="submit">删除模板</button>
       </form>
     </div>
   {% else %}
-    <div class="notification is-light py-2">尚未上传 XLSX 模板，当前使用系统内置版式。</div>
+    <div class="alert theme-secondary" role="alert">尚未上传 XLSX 模板，当前使用系统内置版式。</div>
   {% endif %}
-  <form method="post" action="{% url 'templates' %}" enctype="multipart/form-data">
+  <form method="post" action="{% url 'templates' %}" enctype="multipart/form-data" class="d-flex gap-2">
     {% csrf_token %}
     <input type="hidden" name="action" value="xlsx_upload">
-    <div class="field has-addons mb-0">
-      <div class="control"><input class="input is-small" type="file" name="file" accept=".xlsx" required></div>
-      <div class="control"><button class="button is-small is-link" type="submit">上传模板</button></div>
-    </div>
+    <input class="form-control form-control-sm" type="file" name="file" accept=".xlsx" required style="max-width:20rem;">
+    <button class="btn-solid theme-primary btn-sm" type="submit">上传模板</button>
   </form>
-</div>
-{% endblock %}
-
-{% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
+</section>
 {% endblock %}

@@ -1,109 +1,99 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% block title %}我的资料 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">我的资料</h1>
-</div>
+<header class="app-page-header">
+  <h1 class="app-page-title">我的资料</h1>
+  <span class="app-page-sub">账号、密码与密保设置</span>
+</header>
 
 {% if message %}
-  <div class="notification {% if danger %}is-danger{% else %}is-success{% endif %} is-light py-2">{{ message }}</div>
+  <div class="alert {% if danger %}theme-danger{% else %}theme-success{% endif %}" role="alert">{{ message }}</div>
 {% endif %}
 
-<div class="columns">
-  <div class="column is-6">
-    <div class="box">
-      <h2 class="title is-6 mb-2">账号信息</h2>
-      <p class="is-size-7 has-text-grey mb-3">当前身份：{{ user_obj.username }}（{{ user_obj.role_label }}）</p>
+<div class="row g-4">
+  <div class="col-12 lg:col-6">
+    <section class="card card-body h-100">
+      <h2 class="h5 mb-2">账号信息</h2>
+      <p class="fg-3 small mb-3">当前身份：{{ user_obj.username }}（{{ user_obj.role_label }}）</p>
       <form method="post" action="{% url 'myinfo' %}">
         {% csrf_token %}
         <input type="hidden" name="action" value="profile">
-        <div class="field">
-          <label class="label is-small mb-1" for="mi-name">用户名</label>
-          <div class="control"><input class="input is-small" type="text" id="mi-name" name="user_name" maxlength="20"
-            value="{{ user_obj.username }}" required></div>
+        <div class="mb-3">
+          <label class="form-label" for="mi-name">用户名</label>
+          <input class="form-control form-control-sm" type="text" id="mi-name" name="user_name" maxlength="20"
+                 value="{{ user_obj.username }}" required>
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="mi-np1">新密码（留空则不修改）</label>
-          <div class="control"><input class="input is-small" type="password" id="mi-np1" name="new_pass" maxlength="32"
-            placeholder="6-32 位" autocomplete="new-password"></div>
+        <div class="mb-3">
+          <label class="form-label" for="mi-np1">新密码（留空则不修改）</label>
+          <input class="form-control form-control-sm" type="password" id="mi-np1" name="new_pass" maxlength="32"
+                 placeholder="6-32 位" autocomplete="new-password">
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="mi-np2">确认新密码</label>
-          <div class="control"><input class="input is-small" type="password" id="mi-np2" name="new_pass2" maxlength="32"
-            autocomplete="new-password"></div>
+        <div class="mb-3">
+          <label class="form-label" for="mi-np2">确认新密码</label>
+          <input class="form-control form-control-sm" type="password" id="mi-np2" name="new_pass2" maxlength="32"
+                 autocomplete="new-password">
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="mi-old">当前登录密码（确认身份）</label>
-          <div class="control"><input class="input is-small" type="password" id="mi-old" name="old_pass" maxlength="32"
-            autocomplete="current-password" required></div>
+        <div class="mb-3">
+          <label class="form-label" for="mi-old">当前登录密码（确认身份）</label>
+          <input class="form-control form-control-sm" type="password" id="mi-old" name="old_pass" maxlength="32"
+                 autocomplete="current-password" required>
         </div>
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存资料</span>
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-save me-1"></i>保存资料
         </button>
       </form>
-    </div>
+    </section>
   </div>
 
-  <div class="column is-6">
-    <div class="box">
-      <div class="level mb-2">
-        <div class="level-left">
-          <div class="level-item"><h2 class="title is-6 mb-0">密保设置</h2></div>
-        </div>
-        <div class="level-right">
-          <div class="level-item">
-            {% if sec_set %}
-              <span class="tag has-icon is-success is-light"><i data-lucide="shield-check"></i>已设置</span>
-            {% else %}
-              <span class="tag has-icon is-warning is-light"><i data-lucide="shield-alert"></i>未设置</span>
-            {% endif %}
-          </div>
-        </div>
+  <div class="col-12 lg:col-6">
+    <section class="card card-body h-100">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h2 class="h5 mb-0">密保设置</h2>
+        {% if sec_set %}
+          <span class="badge theme-success"><i class="bi bi-shield-check me-1"></i>已设置</span>
+        {% else %}
+          <span class="badge theme-warning"><i class="bi bi-shield-exclamation me-1"></i>未设置</span>
+        {% endif %}
       </div>
       {% if sec_set %}
-        <p class="is-size-7 mb-1"><span class="has-text-grey">当前密保问题：</span>{{ user_obj.sec_q }}</p>
-        <p class="help mb-2">答案已加密保存，不会显示；可用当前密码重新设置问题与答案。</p>
+        <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.sec_q }}</p>
+        <p class="form-text mb-2">答案已加密保存，不会显示；可用当前密码重新设置问题与答案。</p>
       {% else %}
-        <p class="help mb-2">尚未设置密保问题：忘记密码时只能联系管理员重置。建议现在设置。</p>
+        <p class="form-text mb-2">尚未设置密保问题：忘记密码时只能联系管理员重置。建议现在设置。</p>
       {% endif %}
       <form method="post" action="{% url 'myinfo' %}">
         {% csrf_token %}
         <input type="hidden" name="action" value="sq">
-        <div class="field">
-          <label class="label is-small mb-1" for="sq_q">密保问题</label>
-          <div class="control">
-            <div class="select is-small is-fullwidth">
-              <select id="sq_q" name="sq_q" data-custom-target="sqCustomWrap">
-                {% for q in sec_presets %}
-                  <option value="{{ q }}"{% if user_obj.sec_q == q %} selected{% endif %}>{{ q }}</option>
-                {% endfor %}
-                <option value="custom"{% if sec_set and user_obj.sec_q not in sec_presets %} selected{% endif %}>自定义问题…</option>
-              </select>
-            </div>
-          </div>
+        <div class="mb-3">
+          <label class="form-label" for="sq_q">密保问题</label>
+          <select class="form-control form-control-sm" id="sq_q" name="sq_q">
+            {% for q in sec_presets %}
+              <option value="{{ q }}"{% if user_obj.sec_q == q %} selected{% endif %}>{{ q }}</option>
+            {% endfor %}
+            <option value="custom"{% if sec_set and user_obj.sec_q not in sec_presets %} selected{% endif %}>自定义问题…</option>
+          </select>
         </div>
-        <div class="field" id="sqCustomWrap" style="display:none;">
-          <label class="label is-small mb-1" for="sq_q_custom">自定义问题</label>
-          <div class="control"><input class="input is-small" type="text" id="sq_q_custom" name="sq_q_custom"
-            maxlength="50" value="{% if sec_set and user_obj.sec_q not in sec_presets %}{{ user_obj.sec_q }}{% endif %}" placeholder="2-50 字"></div>
+        <div class="mb-3 d-none" id="sqCustomWrap">
+          <label class="form-label" for="sq_q_custom">自定义问题</label>
+          <input class="form-control form-control-sm" type="text" id="sq_q_custom" name="sq_q_custom"
+                 maxlength="50" value="{% if sec_set and user_obj.sec_q not in sec_presets %}{{ user_obj.sec_q }}{% endif %}" placeholder="2-50 字">
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="sq_a">密保答案</label>
-          <div class="control"><input class="input is-small" type="text" id="sq_a" name="sq_a" maxlength="50"
-            placeholder="填写新的密保答案" autocomplete="off" required></div>
+        <div class="mb-3">
+          <label class="form-label" for="sq_a">密保答案</label>
+          <input class="form-control form-control-sm" type="text" id="sq_a" name="sq_a" maxlength="50"
+                 placeholder="填写新的密保答案" autocomplete="off" required>
         </div>
-        <div class="field">
-          <label class="label is-small mb-1" for="sq_pass">当前登录密码（确认身份）</label>
-          <div class="control"><input class="input is-small" type="password" id="sq_pass" name="old_pass" maxlength="32"
-            autocomplete="current-password" required></div>
+        <div class="mb-3">
+          <label class="form-label" for="sq_pass">当前登录密码（确认身份）</label>
+          <input class="form-control form-control-sm" type="password" id="sq_pass" name="old_pass" maxlength="32"
+                 autocomplete="current-password" required>
         </div>
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="shield-check"></i></span><span>保存密保</span>
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-shield-check me-1"></i>保存密保
         </button>
       </form>
-    </div>
+    </section>
   </div>
 </div>
 {% endblock %}
@@ -114,7 +104,7 @@
     const sel = document.getElementById('sq_q');
     const wrap = document.getElementById('sqCustomWrap');
     if (!sel || !wrap) { return; }
-    const sync = () => { wrap.style.display = sel.value === 'custom' ? '' : 'none'; };
+    const sync = () => { wrap.classList.toggle('d-none', sel.value !== 'custom'); };
     sel.addEventListener('change', sync);
     sync();
   })();

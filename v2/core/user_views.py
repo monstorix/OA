@@ -24,7 +24,7 @@ from core.siteconfig import score_total, site_name, update_site_values
 
 ROLES = ["记者", "编辑", "管理员"]
 PAGE_SIZE = 20
-ROLE_TAG = {"记者": "is-success is-light", "编辑": "is-info is-light", "管理员": "is-danger is-light"}
+ROLE_TAG = {"记者": "theme-success", "编辑": "theme-info", "管理员": "theme-danger"}
 
 
 def _to_int(raw, default: int = 0) -> int:

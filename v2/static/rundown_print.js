@@ -153,7 +153,6 @@
     formData.append('n', String(n));
 
     saveBtn.disabled = true;
-    saveBtn.classList.add('is-loading');
     try {
       var tokenMeta = document.querySelector('meta[name="csrf-token"]');
       var response = await fetch(printArea.getAttribute('data-save-url'), {
@@ -166,14 +165,12 @@
       if (contentType.indexOf('application/json') === -1) {
         toast('登录状态可能已失效，请刷新页面后重试', 'is-danger');
         saveBtn.disabled = false;
-        saveBtn.classList.remove('is-loading');
         return;
       }
       var data = await response.json();
       if (!data || !data.ok) {
         toast((data && data.msg) || '保存失败，请稍后重试', 'is-danger');
         saveBtn.disabled = false;
-        saveBtn.classList.remove('is-loading');
         return;
       }
       try { sessionStorage.setItem('rdPrintScroll', String(window.scrollY)); } catch (err) {}
@@ -182,7 +179,6 @@
     } catch (err) {
       toast('保存失败：' + (err && err.message ? err.message : '网络异常'), 'is-danger');
       saveBtn.disabled = false;
-      saveBtn.classList.remove('is-loading');
     }
   });
 

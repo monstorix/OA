@@ -1,68 +1,63 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% block title %}记者注册 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="columns is-centered">
-  <div class="column is-5-desktop is-7-tablet">
-    <div class="box">
-      <h1 class="title is-4 has-text-centered">记者注册</h1>
-      <p class="help has-text-centered">仅用于<b>记者</b>账号自助注册；编辑 / 管理员账号请联系管理员创建。</p>
-      <hr class="my-2">
+<div class="row justify-content-center">
+  <div class="col-12 col-md-8 col-lg-5">
+    <div class="card card-body">
+      <h1 class="h4 text-center">记者注册</h1>
+      <p class="form-text text-center">仅用于<strong>记者</strong>账号自助注册；编辑 / 管理员账号请联系管理员创建。</p>
+      <hr>
       {% if success %}
-        <div class="notification is-success is-light py-2">{{ success }}</div>
-        <div class="has-text-centered mt-3">
-          <a class="button is-link" href="{% url 'login' %}">前往登录</a>
+        <div class="alert theme-success" role="alert">{{ success }}</div>
+        <div class="text-center mt-3">
+          <a class="btn-solid theme-primary" href="{% url 'login' %}">前往登录</a>
         </div>
       {% else %}
         {% if error %}
-          <div class="notification is-danger is-light py-2">{{ error }}</div>
+          <div class="alert theme-danger" role="alert">{{ error }}</div>
         {% endif %}
         <form method="post" action="{% url 'register' %}">
           {% csrf_token %}
-          <div class="field">
-            <label class="label is-small mb-1" for="reg-name">用户名</label>
-            <div class="control"><input class="input is-small" type="text" id="reg-name" name="name" maxlength="20"
-              value="{{ form.name }}" placeholder="登录用，最长 20 字" autocomplete="username" required></div>
+          <div class="mb-3">
+            <label class="form-label" for="reg-name">用户名</label>
+            <input class="form-control form-control-sm" type="text" id="reg-name" name="name" maxlength="20"
+                   value="{{ form.name }}" placeholder="登录用，最长 20 字" autocomplete="username" required>
           </div>
-          <div class="field">
-            <label class="label is-small mb-1" for="reg-pass">密码</label>
-            <div class="control"><input class="input is-small" type="password" id="reg-pass" name="pass" maxlength="32"
-              placeholder="6-32 位" autocomplete="new-password" required></div>
+          <div class="mb-3">
+            <label class="form-label" for="reg-pass">密码</label>
+            <input class="form-control form-control-sm" type="password" id="reg-pass" name="pass" maxlength="32"
+                   placeholder="6-32 位" autocomplete="new-password" required>
           </div>
-          <div class="field">
-            <label class="label is-small mb-1" for="reg-pass2">确认密码</label>
-            <div class="control"><input class="input is-small" type="password" id="reg-pass2" name="pass2" maxlength="32"
-              autocomplete="new-password" required></div>
+          <div class="mb-3">
+            <label class="form-label" for="reg-pass2">确认密码</label>
+            <input class="form-control form-control-sm" type="password" id="reg-pass2" name="pass2" maxlength="32"
+                   autocomplete="new-password" required>
           </div>
 
-          <p class="heading mt-4 mb-1">密保设置 <span class="tag is-info is-light">推荐</span></p>
-          <p class="help mb-2">设置后忘记密码时可在登录页自助找回；跳过则需联系管理员重置密码。</p>
-          <div class="field">
-            <label class="label is-small mb-1" for="sq_q">密保问题</label>
-            <div class="control">
-              <div class="select is-small is-fullwidth">
-                <select id="sq_q" name="sq_q" data-custom-target="sqCustomWrap">
-                  <option value="">不设置（可稍后在个人信息中完善）</option>
-                  {% for q in sec_presets %}
-                    <option value="{{ q }}"{% if form.sq_q == q %} selected{% endif %}>{{ q }}</option>
-                  {% endfor %}
-                  <option value="custom"{% if form.sq_q == 'custom' %} selected{% endif %}>自定义问题…</option>
-                </select>
-              </div>
-            </div>
+          <h2 class="h6 mt-4 mb-1">密保设置 <span class="badge theme-info">推荐</span></h2>
+          <p class="form-text mb-2">设置后忘记密码时可在登录页自助找回；跳过则需联系管理员重置密码。</p>
+          <div class="mb-3">
+            <label class="form-label" for="sq_q">密保问题</label>
+            <select class="form-control form-control-sm" id="sq_q" name="sq_q">
+              <option value="">不设置（可稍后在个人信息中完善）</option>
+              {% for q in sec_presets %}
+                <option value="{{ q }}"{% if form.sq_q == q %} selected{% endif %}>{{ q }}</option>
+              {% endfor %}
+              <option value="custom"{% if form.sq_q == 'custom' %} selected{% endif %}>自定义问题…</option>
+            </select>
           </div>
-          <div class="field" id="sqCustomWrap" style="display:none;">
-            <label class="label is-small mb-1" for="sq_q_custom">自定义问题</label>
-            <div class="control"><input class="input is-small" type="text" id="sq_q_custom" name="sq_q_custom"
-              maxlength="50" value="{{ form.sq_q_custom }}" placeholder="2-50 字"></div>
+          <div class="mb-3 d-none" id="sqCustomWrap">
+            <label class="form-label" for="sq_q_custom">自定义问题</label>
+            <input class="form-control form-control-sm" type="text" id="sq_q_custom" name="sq_q_custom"
+                   maxlength="50" value="{{ form.sq_q_custom }}" placeholder="2-50 字">
           </div>
-          <div class="field">
-            <label class="label is-small mb-1" for="sq_a">密保答案</label>
-            <div class="control"><input class="input is-small" type="text" id="sq_a" name="sq_a" maxlength="50"
-              value="{{ form.sq_a }}" placeholder="找回密码时需回答此问题" autocomplete="off"></div>
+          <div class="mb-3">
+            <label class="form-label" for="sq_a">密保答案</label>
+            <input class="form-control form-control-sm" type="text" id="sq_a" name="sq_a" maxlength="50"
+                   value="{{ form.sq_a }}" placeholder="找回密码时需回答此问题" autocomplete="off">
           </div>
-          <button class="button is-link is-fullwidth mt-3" type="submit">注册</button>
+          <button class="btn-solid theme-primary w-100 mt-3" type="submit">注册</button>
         </form>
       {% endif %}
     </div>
@@ -76,7 +71,7 @@
     const sel = document.getElementById('sq_q');
     const wrap = document.getElementById('sqCustomWrap');
     if (!sel || !wrap) { return; }
-    const sync = () => { wrap.style.display = sel.value === 'custom' ? '' : 'none'; };
+    const sync = () => { wrap.classList.toggle('d-none', sel.value !== 'custom'); };
     sel.addEventListener('change', sync);
     sync();
   })();

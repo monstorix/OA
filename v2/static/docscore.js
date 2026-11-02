@@ -12,7 +12,7 @@
     dirty = value;
     if (dirtyLabel) {
       dirtyLabel.textContent = value ? '有未保存修改' : '尚未修改';
-      dirtyLabel.className = value ? 'is-size-7 has-text-warning' : 'is-size-7 has-text-grey';
+      dirtyLabel.className = value ? 'small fg-warning' : 'small fg-3';
     }
   }
 
@@ -31,13 +31,13 @@
       filled += 1;
     });
     badge.textContent = String(sum);
-    badge.classList.remove('is-success', 'is-danger', 'is-light');
+    badge.classList.remove('theme-success', 'theme-danger', 'theme-secondary', 'theme-warning');
     if (!filled) {
-      badge.classList.add('is-light');
+      badge.classList.add('theme-secondary');
     } else if (sum === total) {
-      badge.classList.add('is-success');
+      badge.classList.add('theme-success');
     } else {
-      badge.classList.add('is-danger');
+      badge.classList.add('theme-danger');
     }
   }
 

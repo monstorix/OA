@@ -1,79 +1,80 @@
-{% extends "base.html" %}
-{% load static %}
+{% extends "base_bs6.html" %}
 {% block title %}用户管理 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+    <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">用户与权限</h1>
   <span class="app-page-sub">账号、角色与记者关联稿件管理</span>
   <div class="app-page-actions">
-    <a class="button is-small is-light" href="{% url 'site_settings' %}">
-      <span class="icon is-small"><i data-lucide="settings"></i></span><span>站点设置</span>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'site_settings' %}">
+      <i class="bi bi-gear me-1"></i>站点设置
     </a>
-    <a class="button is-small is-link" href="{% url 'user_new' %}">
-      <span class="icon is-small"><i data-lucide="user-plus"></i></span><span>新增用户</span>
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'user_new' %}">
+      <i class="bi bi-person-plus me-1"></i>新增用户
     </a>
   </div>
 </header>
 
 {% if message %}
-  <div class="notification is-info is-light py-2">{{ message }}</div>
+  <div class="alert theme-info" role="alert">{{ message }}</div>
 {% endif %}
 
-<form class="box" method="get" action="{% url 'user_list' %}">
-  <div class="field is-grouped mb-0">
-    <div class="control"><input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="按用户名搜索" style="width:12rem;"></div>
-    <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
-    {% if kw %}<div class="control"><a class="button is-small is-light" href="{% url 'user_list' %}">清除条件</a></div>{% endif %}
+<form class="card card-body mb-3" method="get" action="{% url 'user_list' %}">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}"
+           placeholder="按用户名搜索" style="max-width:16rem;">
+    <button class="btn-solid theme-primary btn-sm" type="submit">搜索</button>
+    {% if kw %}<a class="btn-outline theme-secondary btn-sm" href="{% url 'user_list' %}">清除条件</a>{% endif %}
   </div>
 </form>
 
 {% if rows %}
-  <div class="table-container">
-    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
-      <thead><tr><th>ID</th><th>用户名</th><th>身份</th><th>主记稿件</th><th>操作</th></tr></thead>
-      <tbody>
-      {% for row in rows %}
-        <tr>
-          <td>{{ row.id }}</td>
-          <td>{{ row.username }}{% if row.is_self %} <span class="tag is-light is-small">当前账号</span>{% endif %}</td>
-          <td><span class="tag {{ row.role_class }}">{{ row.urole }}</span></td>
-          <td>{{ row.doc_count }} 篇</td>
-          <td class="td-actions">
-            <a class="button is-small is-link is-light" href="{% url 'user_edit' row.id %}">
-              <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
-            </a>
-            {% if not row.is_self %}
-              <form method="post" action="{% url 'user_delete' row.id %}" class="is-inline-block"
-                    data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
-                {% csrf_token %}
-                <button class="button is-small is-danger is-light" type="submit">
-                  <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
-                </button>
-              </form>
-            {% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <div class="table-card">
+    <div class="table-responsive">
+      <table class="table table-striped table-hover align-middle mb-0">
+        <thead>
+          <tr><th scope="col">ID</th><th scope="col">用户名</th><th scope="col">身份</th><th scope="col">主记稿件</th><th scope="col">操作</th></tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>{{ row.id }}</td>
+            <td>{{ row.username }}{% if row.is_self %} <span class="badge theme-secondary">当前账号</span>{% endif %}</td>
+            <td><span class="badge {{ row.role_class }}">{{ row.urole }}</span></td>
+            <td>{{ row.doc_count }} 篇</td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_edit' row.id %}">
+                  <i class="bi bi-pencil me-1"></i>编辑
+                </a>
+                {% if not row.is_self %}
+                  <form method="post" action="{% url 'user_delete' row.id %}" class="d-inline"
+                        data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
+                    {% csrf_token %}
+                    <button class="btn-subtle theme-danger btn-sm" type="submit">
+                      <i class="bi bi-trash me-1"></i>删除
+                    </button>
+                  </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 
   {% url 'user_list' as page_url %}
-  {% include "partials/pagination.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
+  {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
 {% else %}
-  <div class="box has-text-centered py-5 mt-5">
-    <span class="icon is-large has-text-warning"><i data-lucide="users"></i></span>
-    <h2 class="title is-5 mt-3 mb-1">没有匹配的用户</h2>
-    <p class="help mb-0">可调整搜索条件，或新增用户。</p>
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-people fs-2 fg-3"></i>
+    <h2 class="h5 mt-3 mb-1">没有匹配的用户</h2>
+    <p class="fg-3 mb-0">可调整搜索条件，或新增用户。</p>
   </div>
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
 {% endblock %}

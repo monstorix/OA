@@ -1,51 +1,50 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% block title %}站点设置 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
+    <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">站点设置</h1>
   <span class="app-page-sub">站点名称与稿件总分</span>
 </header>
 
 {% if message %}
-  <div class="notification {% if danger %}is-danger{% else %}is-success{% endif %} is-light py-2">{{ message }}</div>
+  <div class="alert {% if danger %}theme-danger{% else %}theme-success{% endif %}" role="alert">{{ message }}</div>
 {% endif %}
 
-<div class="columns">
-  <div class="column is-6">
-    <div class="box">
-      <h2 class="title is-6 mb-2">站点信息</h2>
+<div class="row g-4">
+  <div class="col-12 lg:col-6">
+    <section class="card card-body h-100">
+      <h2 class="h5 mb-3">站点信息</h2>
       <form method="post" action="{% url 'site_settings' %}">
         {% csrf_token %}
-        <div class="field">
-          <label class="label is-small mb-1" for="site-name">站点名称</label>
-          <div class="control"><input class="input is-small" type="text" id="site-name" name="site_name"
-            maxlength="30" value="{{ name_value }}" required></div>
-          <p class="help mb-0">显示在页面标题、导航与打印单据抬头中，全站即时生效。</p>
+        <div class="mb-3">
+          <label class="form-label" for="site-name">站点名称</label>
+          <input class="form-control form-control-sm" type="text" id="site-name" name="site_name"
+                 maxlength="30" value="{{ name_value }}" required>
+          <div class="form-text">显示在页面标题、导航与打印单据抬头中，全站即时生效。</div>
         </div>
-        <div class="field mt-3">
-          <label class="label is-small mb-1" for="site-score">稿件总分</label>
-          <div class="control"><input class="input is-small" type="number" id="site-score" name="score_total"
-            min="1" max="100" step="1" value="{{ score_value }}" required style="width:8rem;"></div>
-          <p class="help mb-0">编辑在计分页按该总分向主记与合作记者分配（1-100 整数）。</p>
+        <div class="mb-3">
+          <label class="form-label" for="site-score">稿件总分</label>
+          <input class="form-control form-control-sm" type="number" id="site-score" name="score_total"
+                 min="1" max="100" step="1" value="{{ score_value }}" required style="max-width:9rem;">
+          <div class="form-text">编辑在计分页按该总分向主记与合作记者分配（1-100 整数）。</div>
         </div>
-        <button class="button is-small is-link mt-3" type="submit">
-          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存站点信息</span>
+        <button class="btn-solid theme-primary btn-sm mt-2" type="submit">
+          <i class="bi bi-save me-1"></i>保存站点信息
         </button>
       </form>
-    </div>
+    </section>
   </div>
-  <div class="column is-6">
-    <div class="box">
-      <h2 class="title is-6 mb-2">配置说明</h2>
-      <p class="help mb-2">站点配置写入 <code>config/site.yaml.asp</code> 的 <code>site</code> 段，写入前自动备份为 <code>site.yaml.asp.bak.asp</code>。</p>
-      <p class="help mb-2">数据库连接不在本页维护：由引擎 <code>axonasp.toml</code> 的 <code>[g3db]</code> 段提供，避免在仓库内保存口令。</p>
-      <p class="help mb-0">用户管理请返回 <a href="{% url 'user_list' %}">用户列表</a>。</p>
-    </div>
+  <div class="col-12 lg:col-6">
+    <section class="card card-body h-100">
+      <h2 class="h5 mb-3">配置说明</h2>
+      <p class="form-text mb-2">站点配置写入 <code>config/site.yaml.asp</code> 的 <code>site</code> 段，写入前自动备份为 <code>site.yaml.asp.bak.asp</code>。</p>
+      <p class="form-text mb-2">数据库连接不在本页维护：由引擎 <code>axonasp.toml</code> 的 <code>[g3db]</code> 段提供，避免在仓库内保存口令。</p>
+      <p class="form-text mb-0">用户管理请返回 <a href="{% url 'user_list' %}">用户列表</a>。</p>
+    </section>
   </div>
 </div>
 {% endblock %}
