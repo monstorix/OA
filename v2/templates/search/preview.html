@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <style>
+    body { margin: 0; background: #fff; color: #1f1f1f; font-family: "Microsoft YaHei", SimSun, system-ui, sans-serif; font-size: 15px; line-height: 1.75; }
+    .pv-banner { position: sticky; top: 0; z-index: 2; background: #fff8e6; border-bottom: 1px solid #f0deac; color: #8a6d3b; padding: 8px 24px; font-size: 13px; }
+    .pv-wrap { max-width: 860px; margin: 0 auto; padding: 20px 24px 48px; }
+    .pv-title { font-size: 24px; line-height: 1.35; font-weight: 700; margin: 0 0 10px; word-break: break-word; }
+    .pv-meta { font-size: 13px; color: #777; display: flex; flex-wrap: wrap; gap: 6px 16px; padding-bottom: 12px; border-bottom: 1px solid #eee; margin-bottom: 16px; }
+    .pv-tag { display: inline-block; border: 1px solid rgba(0,0,0,.22); border-radius: 4px; padding: 0 7px; margin: 0 4px 4px 0; font-size: 13px; }
+    .pv-content img { max-width: 100%; height: auto; }
+    .pv-content table { border-collapse: collapse; max-width: 100%; }
+    .pv-content td, .pv-content th { border: 1px solid #bbb; padding: 4px 8px; }
+    .pv-content p { margin: 0 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="pv-banner">当前为只读预览（{{ platform_name }} · {{ status_text }}）</div>
+  <div class="pv-wrap">
+    <h1 class="pv-title">{{ title }}</h1>
+    <div class="pv-meta">
+      <span>记录号 #{{ doc.id }}</span>
+      <span>记者：{{ reporter }}</span>
+      <span>播出：{{ play_date|default:"—" }}</span>
+      <span>提交：{{ submit_time|default:"—" }}</span>
+      {% for tag in tags %}<span class="pv-tag" style="background:{{ tag.color }};">{{ tag.name }}</span>{% endfor %}
+    </div>
+    <div class="pv-content">{{ content|safe }}</div>
+  </div>
+</body>
+</html>

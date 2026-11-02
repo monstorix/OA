@@ -2,10 +2,11 @@
 
 from django.urls import include, path
 
-from core import views
+from core import search_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("search/", search_views.doc_search, name="doc_search"),
     path("docs/", include("core.docs_urls")),
     path("tags/", include("core.tags_urls")),
     path("rundown/", include("core.rundown_urls")),

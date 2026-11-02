@@ -21,6 +21,12 @@ from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
+from core.doclist import collaborator_map as _collaborator_map
+from core.doclist import doc_type_of as _doc_type
+from core.doclist import fmt_datetime as _fmt_datetime
+from core.doclist import fmt_play_date as _fmt_play_date
+from core.doclist import status_of as _status
+from core.doclist import tag_map as _tag_map
 from core.models import Doc, DocRevision, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
@@ -35,18 +41,6 @@ _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
 def _is_editor(user) -> bool:
     return getattr(user, "role", "") in EDITOR_ROLES
-
-
-def _fmt_datetime(value: datetime | None) -> str:
-    return value.strftime("%Y/%m/%d %H:%M") if value else ""
-
-
-def _fmt_play_date(value: datetime | None) -> str:
-    if not value:
-        return ""
-    if value.hour == 0 and value.minute == 0 and value.second == 0:
-        return value.strftime("%Y-%m-%d")
-    return value.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _today() -> str:
@@ -72,70 +66,6 @@ def _to_int(raw, default: int = 0) -> int:
         return int(str(raw).strip())
     except (TypeError, ValueError):
         return default
-
-
-def _status(value) -> int:
-    """审稿状态：0=未审 1=通过 2=不通过（历史 NULL 视为未审）。"""
-    number = _to_int(value, 0)
-    return number if number in (0, 1, 2) else 0
-
-
-def _doc_type(value) -> int:
-    """稿件类型：0=标准 1=新媒（其余归标准）。"""
-    return 1 if _to_int(value, 0) == 1 else 0
-
-
-def _in_clause(ids: list[int]) -> tuple[str, list[int]]:
-    return ",".join(["%s"] * len(ids)), list(ids)
-
-
-def _tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
-    if not doc_ids:
-        return {}
-    placeholder, params = _in_clause(doc_ids)
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT dt.doc_id, t.id, t.name, t.color, t.kind "
-            "FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id "
-            f"WHERE dt.doc_id IN ({placeholder}) ORDER BY dt.doc_id, t.id",
-            params,
-        )
-        rows = cur.fetchall()
-    result: dict[int, list[dict]] = {}
-    for doc_id, tag_id, name, color, kind in rows:
-        kind = _to_int(kind, 3)
-        result.setdefault(int(doc_id), []).append(
-            {
-                "id": int(tag_id),
-                "name": name or "",
-                "color": _tag_color(color),
-                "kind": 2 if kind == 2 else 3,
-            }
-        )
-    return result
-
-
-def _collaborator_map(doc_ids: list[int]) -> dict[int, dict]:
-    """合作记者（绑定表中主记者以外的记者），一次 IN 查询取回。"""
-    if not doc_ids:
-        return {}
-    placeholder, params = _in_clause(doc_ids)
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT dr.doc_id, u.username FROM doc_reporters dr "
-            "INNER JOIN oauser u ON u.id = dr.user_id "
-            "INNER JOIN doc d ON d.id = dr.doc_id "
-            f"WHERE dr.doc_id IN ({placeholder}) AND dr.user_id <> d.Reporter "
-            "ORDER BY dr.doc_id, dr.user_id",
-            params,
-        )
-        rows = cur.fetchall()
-    result: dict[int, dict] = {}
-    for doc_id, name in rows:
-        item = result.setdefault(int(doc_id), {"count": 0, "names": []})
-        item["count"] += 1
-        item["names"].append(name or "")
-    return result
 
 
 @role_required()

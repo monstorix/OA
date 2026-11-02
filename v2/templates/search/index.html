@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}稿件检索 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">稿件检索</h1>
+</div>
+
+<form class="box" method="get" action="{% url 'doc_search' %}">
+  <input type="hidden" name="ssxs" value="shi">
+  <div class="field is-grouped is-grouped-multiline mb-2">
+    <div class="control is-expanded">
+      <input class="input is-small" type="text" name="keyword" value="{{ kw }}" placeholder="标题 / 正文关键字（空白不敏感）">
+    </div>
+    <div class="control">
+      <div class="select is-small">
+        <select name="scope" aria-label="关键字范围">
+          <option value=""{% if not scope %} selected{% endif %}>标题 + 正文</option>
+          <option value="title"{% if scope == 'title' %} selected{% endif %}>仅标题</option>
+          <option value="content"{% if scope == 'content' %} selected{% endif %}>仅正文</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div class="field is-grouped is-grouped-multiline mb-0">
+    <div class="control">
+      <label class="label is-small mb-1" for="srJzmc">记者</label>
+      <div class="select is-small">
+        <select name="jzmc" id="srJzmc">
+          <option value="">全部记者</option>
+          {% for item in reporter_options %}
+            <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="control">
+      <label class="label is-small mb-1" for="srType">平台</label>
+      <div class="select is-small">
+        <select name="docType" id="srType">
+          <option value=""{% if not type_filter %} selected{% endif %}>全部平台</option>
+          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
+          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
+        </select>
+      </div>
+    </div>
+    <div class="control">
+      <label class="label is-small mb-1" for="srTag">标签</label>
+      <div class="select is-small">
+        <select name="tagid" id="srTag">
+          <option value="">全部标签</option>
+          {% for tag in tag_options %}
+            <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="control">
+      <label class="label is-small mb-1" for="srGj">播出日期</label>
+      <input class="input is-small" type="date" id="srGj" name="gjdata" value="{{ gjdata }}">
+    </div>
+    <div class="control">
+      <label class="label is-small mb-1">提交时间（可只填一端）</label>
+      <div class="field has-addons mb-0">
+        <div class="control"><input class="input is-small" type="date" name="docdataks" value="{{ docdataks }}" aria-label="起始日"></div>
+        <div class="control"><span class="button is-static is-small">—</span></div>
+        <div class="control"><input class="input is-small" type="date" name="docdatajs" value="{{ docdatajs }}" aria-label="截止日"></div>
+      </div>
+    </div>
+    <div class="control">
+      <label class="label is-small mb-1">&nbsp;</label>
+      <div class="buttons mb-0">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="search"></i></span><span>检索</span>
+        </button>
+        <a class="button is-small is-light" href="{% url 'doc_search' %}">清除条件</a>
+      </div>
+    </div>
+  </div>
+</form>
+
+{% if not submitted %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>
+    <h2 class="title is-5 mt-3 mb-1">输入条件开始检索</h2>
+    <p class="help mb-0">关键字对标题与正文做空白不敏感匹配；可留空关键字、仅用记者/平台/标签/日期筛选。</p>
+  </div>
+{% elif rows %}
+  <div class="level is-mobile mb-3">
+    <div class="level-left">
+      <div class="level-item"><span class="is-size-7 has-text-grey mr-1">排序</span></div>
+      <div class="level-item">
+        <div class="buttons are-small">
+          <a class="button is-small{% if current_sort == 'id' %} is-link{% endif %}" href="{{ sort_links.id }}">记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+          <a class="button is-small{% if current_sort == 'play' %} is-link{% endif %}" href="{{ sort_links.play }}">播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+          <a class="button is-small{% if current_sort == 'submit' %} is-link{% endif %}" href="{{ sort_links.submit }}">提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+          <a class="button is-small{% if current_sort == 'reporter' %} is-link{% endif %}" href="{{ sort_links.reporter }}">记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}</a>
+        </div>
+      </div>
+      <div class="level-item"><span class="is-size-7 has-text-grey">合计 {{ total }} 条</span></div>
+    </div>
+  </div>
+
+  <div class="table-container">
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+      <thead>
+        <tr>
+          <th>记录号</th>
+          <th>稿件标题</th>
+          <th>平台</th>
+          <th>标签</th>
+          <th>记者</th>
+          <th>播出时间</th>
+          <th>提交时间</th>
+          <th>审稿状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="td-nowrap">{{ row.id }}</td>
+          <td class="td-title" title="{{ row.title }}">{{ row.title|truncatechars:24 }}</td>
+          <td class="td-tags">
+            <span class="tag has-icon tag-badge tag-pf" style="background:{{ row.platform_color }};" title="平台标签">
+              <i data-lucide="{% if row.type == 1 %}smartphone{% else %}tv{% endif %}"></i>{{ row.platform_name }}
+            </span>
+          </td>
+          <td class="td-tags">
+            {% for tag in row.tags %}
+              {% if tag.kind == 2 %}
+                <span class="tag has-icon tag-badge tag-type" style="background:{{ tag.color }};" title="类型标签"><i data-lucide="tag"></i>{{ tag.name }}</span>
+              {% else %}
+                <span class="tag has-icon tag-badge tag-col" style="background:{{ tag.color }};" title="专栏标签"><i data-lucide="hash"></i>{{ tag.name }}</span>
+              {% endif %}
+            {% endfor %}
+          </td>
+          <td>
+            {{ row.reporter|truncatechars:20 }}
+            {% if row.extra_count %}
+              <span class="tag has-icon is-link is-light" title="合作记者：{{ row.extra_names }}"><i data-lucide="users"></i>+{{ row.extra_count }}</span>
+            {% endif %}
+          </td>
+          <td class="td-nowrap">{{ row.play }}</td>
+          <td class="td-nowrap">{{ row.submit }}</td>
+          <td>
+            {% if row.status == 1 %}
+              <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span>
+            {% elif row.status == 2 %}
+              <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span>
+            {% else %}
+              <span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span>
+            {% endif %}
+          </td>
+          <td class="td-actions">
+            {% if row.own %}
+              <a class="button is-small is-link is-light" href="{% url 'docs_edit' row.id %}" target="_blank">
+                <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
+              </a>
+            {% endif %}
+            <button type="button" class="button is-small is-info is-light" data-pv="{{ row.id }}">
+              <span class="icon is-small"><i data-lucide="eye"></i></span><span>{% if row.own %}预览{% else %}只读预览{% endif %}</span>
+            </button>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="level">
+    <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 {{ total }} 条</span></div></div>
+    <div class="level-right">
+      <div class="buttons">
+        {% if page > 1 %}
+          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}1">首页</a>
+          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
+        {% else %}
+          <button type="button" class="button is-small" disabled>首页</button>
+          <button type="button" class="button is-small" disabled>上一页</button>
+        {% endif %}
+        <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
+               value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'doc_search' %}{{ page_base }}');}">
+        <span class="button is-static is-small">/ {{ total_pages }} 页</span>
+        {% if page < total_pages %}
+          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
+          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}{{ total_pages }}">末页</a>
+        {% else %}
+          <button type="button" class="button is-small" disabled>下一页</button>
+          <button type="button" class="button is-small" disabled>末页</button>
+        {% endif %}
+        <button type="button" class="button is-small is-link" onclick="goPage('{% url 'doc_search' %}{{ page_base }}')">跳转</button>
+      </div>
+    </div>
+  </nav>
+{% else %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>
+    <h2 class="title is-5 mt-3 mb-1">没有符合条件的稿件</h2>
+    <p class="help mb-0">请调整关键字或筛选条件后重试。</p>
+    <div class="buttons is-centered mt-4 mb-1">
+      <a class="button is-link" href="{% url 'doc_search' %}">清除条件</a>
+    </div>
+  </div>
+{% endif %}
+
+<div class="modal" id="pvModal">
+  <div class="modal-background" data-close-pv></div>
+  <div class="modal-card" style="width:min(96vw,980px);">
+    <header class="modal-card-head">
+      <p class="modal-card-title">稿件只读预览</p>
+      <button type="button" class="delete" aria-label="关闭" data-close-pv></button>
+    </header>
+    <section class="modal-card-body p-0">
+      <iframe id="pvFrame" sandbox="" style="width:100%;height:72vh;border:0;background:#fff;" title="稿件预览"></iframe>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+<script>
+  (function () {
+    const modal = document.getElementById('pvModal');
+    const frame = document.getElementById('pvFrame');
+    function pvClose() {
+      modal.classList.remove('is-active');
+      frame.src = 'about:blank';
+    }
+    document.addEventListener('click', function (e) {
+      const btn = e.target.closest ? e.target.closest('[data-pv]') : null;
+      if (btn) {
+        frame.src = '/docs/' + btn.getAttribute('data-pv') + '/preview/';
+        modal.classList.add('is-active');
+        return;
+      }
+      if (e.target.closest && e.target.closest('[data-close-pv]')) { pvClose(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal.classList.contains('is-active')) { pvClose(); }
+    });
+  })();
+</script>
+{% endblock %}
