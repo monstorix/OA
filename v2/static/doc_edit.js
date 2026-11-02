@@ -609,14 +609,12 @@ const doSubmit = (e) => {
   if (revNext) { revNext.addEventListener('click', function () { revShow(revIdx + 1); }); }
   if (revOnly) { revOnly.addEventListener('change', revApply); }
   window.toggleRevPanel = function () {
-    revModal.classList.toggle('is-active');
-    if (revModal.classList.contains('is-active')) { revApply(); }
+    if (revModal.open) { revModal.close(); } else { revModal.showModal(); revApply(); }
   };
   document.addEventListener('keydown', function (e) {
-    if (revModal.classList.contains('is-active')) {
-      if (e.key === 'Escape') { revModal.classList.remove('is-active'); }
-      else if (revView.length > 1 && e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
-      else if (revView.length > 1 && e.key === 'ArrowRight') { e.preventDefault(); revShow(revIdx + 1); }
+    if (revModal.open && revView.length > 1) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); revShow(revIdx + 1); }
     }
     if (e.key !== 'Escape') { return; }
     const side = document.getElementById('docSideCol');
@@ -672,19 +670,12 @@ const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
 // 选择器必须与模板/CSS 的 .doc-plat-opt 一致——旧写法 .plat-opt 匹配不到，
 // 表现为「能切换但按钮不变色」，看起来像按钮没反应。
 const docTypeVal = document.getElementById('docTypeVal');
-const syncPlatOpts = () => {
-  document.querySelectorAll('.doc-plat-opt').forEach((chip) => {
-    const input = chip.querySelector('input');
-    chip.classList.toggle('is-selected', !!(input && input.checked));
-  });
-};
+// 平台切换（btn-check 分段控件）的选中态由 :checked 原生驱动；这里只同步隐藏域
 document.querySelectorAll('input[name="doctype"]').forEach((r) => {
   r.addEventListener('change', () => {
     if (docTypeVal) { docTypeVal.value = r.value; }
-    syncPlatOpts();
   });
 });
-syncPlatOpts();
 
 const renderTagSel = () => {
   const box = document.getElementById('tagSelBox');

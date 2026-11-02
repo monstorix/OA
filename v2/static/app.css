@@ -329,19 +329,6 @@
 }
 
 /* 标题行：输入框撑满，修改记录按钮固定宽 */
-.doc-edit .doc-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: .5rem;
-  margin-bottom: .6rem;
-}
-.doc-edit .doc-title-row .form-control {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
-}
 .doc-edit .doc-rev-btn { flex: 0 0 auto; }
 
 /* 编辑器区：占满左列剩余高度 */
@@ -431,30 +418,6 @@
 }
 
 /* 标签：平台单选 + 已选徽章 + 候选 */
-.doc-edit .doc-plat-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem;
-}
-.doc-edit .doc-plat-opt {
-  padding: .18rem .7rem;
-  font-size: .8125rem;
-  color: #33475f;
-  cursor: pointer;
-  background: #f1f4f9;
-  border: 1px solid #e0e6ef;
-  border-radius: 1rem;
-}
-.doc-edit .doc-plat-opt input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.doc-edit .doc-plat-opt.is-selected {
-  color: #fff;
-  background: var(--app-accent);
-  border-color: var(--app-accent);
-}
 .doc-edit .doc-tag-sel { display: block; margin-bottom: .4rem; }
 .doc-edit .doc-tag-list { display: block; margin-top: .4rem; }
 .doc-edit .tag-group-hd {
@@ -514,57 +477,6 @@
 }
 
 /* 修改记录浮层（脚本通过 .is-active 切换显隐） */
-.doc-edit .doc-rev-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 1060;
-  display: none;
-  padding: 5vh 1rem;
-  overflow-y: auto;
-  background: rgba(0, 0, 0, .45);
-}
-.doc-edit .doc-rev-modal.is-active { display: block; }
-.doc-edit .doc-rev-dialog {
-  max-width: 46rem;
-  margin: 0 auto;
-  overflow: hidden;
-  background: #fff;
-  border-radius: .5rem;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
-}
-.doc-edit .doc-rev-head {
-  display: flex;
-  align-items: flex-start;
-  gap: .75rem;
-  padding: .85rem 1rem;
-  border-bottom: 1px solid var(--bs-tertiary-bg);
-}
-.doc-edit .doc-rev-title {
-  flex: 1 1 auto;
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.doc-edit .doc-rev-body {
-  max-height: 70vh;
-  padding: .35rem 1rem 1rem;
-  overflow-y: auto;
-}
-.doc-edit .doc-rev-modal .rev-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-  padding: .45rem 1rem;
-  border-bottom: 1px solid var(--bs-border-color);
-}
-.doc-edit .doc-rev-modal .rev-pager-pos {
-  font-size: .875rem;
-  color: #7a8aa5;
-  white-space: nowrap;
-}
-.doc-edit .doc-rev-modal .rev-diff { max-height: none; overflow-y: visible; }
-
 /* 保存遮罩 */
 .doc-edit .doc-saving {
   position: fixed;

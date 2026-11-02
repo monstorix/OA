@@ -77,22 +77,22 @@ def wait_server(timeout: float = 25.0) -> bool:
 
 
 def check_doc_type(page) -> None:
-    opts = page.locator(".doc-plat-opt")
-    if opts.count() != 2:
-        check("平台按钮存在 2 个", False, "实际 %d" % opts.count())
+    labels = page.locator('.btn-group[aria-label="稿件平台"] label')
+    if labels.count() != 2:
+        check("平台按钮存在 2 个", False, "实际 %d" % labels.count())
         return
 
     def states():
-        classes = [opts.nth(i).get_attribute("class") or "" for i in range(opts.count())]
-        return ["is-selected" in c for c in classes], page.locator("#docTypeVal").input_value()
+        checked = [page.locator("#doctype0").is_checked(), page.locator("#doctype1").is_checked()]
+        return checked, page.locator("#docTypeVal").input_value()
 
-    opts.nth(1).click()
+    labels.nth(1).click()
     page.wait_for_timeout(180)
     sel, hidden = states()
     check("点「新媒」后选中态切换", sel == [False, True], "选中=%s" % sel)
     check("隐藏域 docTypeVal 同步为 1", hidden == "1", "值=%s" % hidden)
 
-    opts.nth(0).click()
+    labels.nth(0).click()
     page.wait_for_timeout(180)
     sel, hidden = states()
     check("点回「标准」后恢复", sel == [True, False] and hidden == "0", "选中=%s 值=%s" % (sel, hidden))
@@ -180,10 +180,10 @@ def check_rev_panel(page) -> None:
         return
     page.evaluate("toggleRevPanel()")
     page.wait_for_timeout(150)
-    opened = "is-active" in (modal.get_attribute("class") or "")
+    opened = modal.evaluate("el => el.open")
     page.keyboard.press("Escape")
     page.wait_for_timeout(150)
-    closed = "is-active" not in (modal.get_attribute("class") or "")
+    closed = not modal.evaluate("el => el.open")
     check("修改记录浮层可开可关", opened and closed, "开=%s 关=%s" % (opened, closed))
 
 
