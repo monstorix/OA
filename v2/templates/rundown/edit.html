@@ -194,7 +194,7 @@
       <button type="button" class="delete" aria-label="关闭" data-close-pick></button>
     </header>
     <section class="modal-card-body rd-pick-body">
-      <div class="field has-addons mb-2">
+      <div class="field is-grouped is-grouped-multiline mb-2">
         <div class="control is-expanded">
           <input class="input is-small" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" autocomplete="off">
         </div>
@@ -206,6 +206,19 @@
               <option value="1">新媒</option>
             </select>
           </div>
+        </div>
+        <div class="control">
+          <div class="select is-small">
+            <select id="pickStatus" aria-label="审稿状态">
+              <option value="">全部状态</option>
+              <option value="0">未审</option>
+              <option value="1">已通过</option>
+              <option value="2">未通过</option>
+            </select>
+          </div>
+        </div>
+        <div class="control">
+          <input class="input is-small" type="date" id="pickGj" aria-label="播出日期" style="width:9.5rem;">
         </div>
         <div class="control">
           <button type="button" class="button is-small is-link" id="pickBtn">搜索</button>
@@ -233,6 +246,8 @@
     var list = document.getElementById('pickList');
     var kwInput = document.getElementById('pickKw');
     var typeSel = document.getElementById('pickType');
+    var statusSel = document.getElementById('pickStatus');
+    var gjInput = document.getElementById('pickGj');
     var countEl = document.getElementById('pickAdded');
     var openBtn = document.getElementById('pickOpenBtn');
     var pickBase = "{% url 'rd_pick' %}?rd={{ rd.id }}";
@@ -264,9 +279,10 @@
       var html = '';
       items.forEach(function (it) {
         var typeName = it.type === 1 ? '新媒' : '标准';
+        var statusName = { 0: '未审', 1: '已通过', 2: '未通过' }[it.status] || '未审';
         html += '<div class="rd-pick-item' + (it.added ? ' rd-pick-added' : '') + '">' +
           '<div class="rd-pick-title">' + esc(it.title) + '</div>' +
-          '<div class="rd-pick-meta">' + esc(typeName) + ' · ' + esc(it.rep || '未知记者') +
+          '<div class="rd-pick-meta">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
           (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id + '</div>' +
           (it.added
             ? '<span class="tag is-success is-light">已在单中</span>'
@@ -278,7 +294,9 @@
     function loadPick() {
       list.innerHTML = '<p class="help mb-0">正在搜索…</p>';
       var url = pickBase + '&kw=' + encodeURIComponent(kwInput.value.trim()) +
-        '&type=' + encodeURIComponent(typeSel.value);
+        '&type=' + encodeURIComponent(typeSel.value) +
+        '&status=' + encodeURIComponent(statusSel ? statusSel.value : '') +
+        '&gj=' + encodeURIComponent(gjInput ? gjInput.value : '');
       fetch(url, { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (data) {

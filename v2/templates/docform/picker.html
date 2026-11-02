@@ -6,7 +6,12 @@
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">审播单</h1>
-  <span class="app-page-sub">选择稿件并生成 A5 对切审播单</span>
+  <span class="app-page-sub">选择稿件并生成 A5 对切审播单；也可在稿件库勾选后直接生成</span>
+  <div class="app-page-actions">
+    <a class="button is-small is-light" href="{% url 'docs_list' %}">
+      <span class="icon is-small"><i data-lucide="file-text"></i></span><span>从稿件库选择</span>
+    </a>
+  </div>
 </header>
 
 <div class="app-filter-bar">
@@ -23,8 +28,21 @@
         </select>
       </div>
     </div>
+    <div class="control">
+      <div class="select is-small">
+        <select name="status" aria-label="审稿状态">
+          <option value=""{% if not status_filter %} selected{% endif %}>全部状态</option>
+          <option value="0"{% if status_filter == '0' %} selected{% endif %}>未审</option>
+          <option value="1"{% if status_filter == '1' %} selected{% endif %}>已通过</option>
+          <option value="2"{% if status_filter == '2' %} selected{% endif %}>未通过</option>
+        </select>
+      </div>
+    </div>
+    <div class="control">
+      <input class="input is-small" type="date" name="gj" value="{{ gjdate }}" aria-label="播出日期" style="width:9.5rem;">
+    </div>
     <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
-    {% if kw or type_filter %}
+    {% if kw or type_filter or status_filter or gjdate %}
       <div class="control"><a class="button is-small is-light" href="{% url 'docform_picker' %}">清除条件</a></div>
     {% endif %}
   </form>
@@ -52,11 +70,6 @@
           <button class="button is-small is-link" type="submit">
             <span class="icon is-small"><i data-lucide="printer"></i></span><span>生成审播单</span>
           </button>
-        </div>
-        <div class="control">
-          <a class="button is-small is-light" href="{% url 'templates' %}">
-            <span class="icon is-small"><i data-lucide="table-properties"></i></span><span>模板管理</span>
-          </a>
         </div>
         <div class="control"><span class="tag is-light" id="dfCount">已选 0 篇</span></div>
       </div>

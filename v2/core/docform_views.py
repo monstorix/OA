@@ -499,9 +499,15 @@ def docform_picker(request):
         return denied
     kw = (request.GET.get("kw") or "").strip()
     type_raw = (request.GET.get("type") or "").strip()
+    status_raw = (request.GET.get("status") or "").strip()
+    gjdate = _parse_date_strict(request.GET.get("gj"))
     queryset = Doc.objects.all()
     if type_raw in ("0", "1"):
         queryset = queryset.filter(type=int(type_raw))
+    if status_raw in ("0", "1", "2"):
+        queryset = queryset.filter(status=int(status_raw))
+    if gjdate is not None:
+        queryset = queryset.filter(gjdata__date=gjdate)
     if kw:
         queryset = queryset.filter(DocTitle__icontains=kw)
     docs = list(queryset.order_by("-id")[:50])
@@ -530,6 +536,8 @@ def docform_picker(request):
             "rows": rows,
             "kw": kw,
             "type_filter": type_raw,
+            "status_filter": status_raw if status_raw in ("0", "1", "2") else "",
+            "gjdate": gjdate.strftime("%Y-%m-%d") if gjdate else "",
             "templates": templates,
         },
     )

@@ -780,10 +780,16 @@ def rd_pick(request):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     kw = (request.GET.get("kw") or "").strip()
     type_raw = (request.GET.get("type") or "").strip()
+    status_raw = (request.GET.get("status") or "").strip()
+    gjdate = _parse_date(request.GET.get("gj"))
     rd_id = _to_int(request.GET.get("rd"), 0)
     queryset = Doc.objects.all()
     if type_raw in ("0", "1"):
         queryset = queryset.filter(type=int(type_raw))
+    if status_raw in ("0", "1", "2"):
+        queryset = queryset.filter(status=int(status_raw))
+    if gjdate is not None:
+        queryset = queryset.filter(gjdata__date=gjdate)
     if kw:
         queryset = queryset.filter(DocTitle__icontains=kw)
     docs = list(queryset.order_by("-id")[:20])
@@ -813,6 +819,7 @@ def rd_pick(request):
                 "title": doc.DocTitle or "",
                 "rep": display,
                 "type": 1 if _to_int(doc.type, 0) == 1 else 0,
+                "status": _to_int(doc.status, 0),
                 "date": doc.DocData.strftime("%Y-%m-%d") if doc.DocData else "",
                 "added": doc.id in added,
             }
