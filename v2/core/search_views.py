@@ -11,14 +11,13 @@ import re
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
-from django.db import connection
 from django.db.models import Case, F, IntegerField, OuterRef, Q, Subquery, When
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
-from core.models import Doc, DocTag, DocformTpl, OAUser, Tag
+from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
 
 ROWS_PER_PAGE = 20
@@ -54,12 +53,10 @@ def _to_int(raw, default: int = 0) -> int:
 
 
 def _reporter_options() -> list[dict]:
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT DISTINCT u.id, u.username FROM oauser u "
-            "INNER JOIN doc d ON d.Reporter=u.id ORDER BY u.username"
-        )
-        return [{"id": row[0], "name": row[1] or ""} for row in cur.fetchall()]
+    users = OAUser.objects.filter(
+        id__in=Doc.objects.exclude(Reporter__isnull=True).values("Reporter")
+    ).order_by("username")
+    return [{"id": user.id, "name": user.username or ""} for user in users]
 
 
 @role_required()
@@ -176,14 +173,11 @@ def doc_search(request):
 
         own_ids: set[int] = set()
         if not is_editor and doc_ids:
-            with connection.cursor() as cur:
-                cur.execute(
-                    "SELECT doc_id FROM doc_reporters WHERE user_id=%s AND doc_id IN ("
-                    + ",".join(["%s"] * len(doc_ids))
-                    + ")",
-                    [user.id, *doc_ids],
-                )
-                own_ids = {int(row[0]) for row in cur.fetchall()}
+            own_ids = set(
+                DocReporter.objects.filter(
+                    doc_id__in=doc_ids, user_id=user.id
+                ).values_list("doc_id", flat=True)
+            )
 
         for doc in docs:
             status = status_of(doc.status)

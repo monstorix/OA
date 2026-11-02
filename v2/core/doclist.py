@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from django.db import connection
-
+from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.tagconfig import tag_color
 
 
@@ -39,23 +38,24 @@ def doc_type_of(value) -> int:
 def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
     if not doc_ids:
         return {}
-    placeholder = ",".join(["%s"] * len(doc_ids))
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT dt.doc_id, t.id, t.name, t.color, t.kind "
-            "FROM doc_tags dt INNER JOIN tags t ON dt.tags_id = t.id "
-            f"WHERE dt.doc_id IN ({placeholder}) ORDER BY dt.doc_id, t.id",
-            doc_ids,
-        )
-        rows = cur.fetchall()
+    links = list(
+        DocTag.objects.filter(doc_id__in=doc_ids)
+        .order_by("doc_id", "tags_id")
+        .values_list("doc_id", "tags_id")
+    )
+    tag_ids = {int(tag_id) for _, tag_id in links}
+    tags = {tag.id: tag for tag in Tag.objects.filter(id__in=tag_ids)}
     result: dict[int, list[dict]] = {}
-    for doc_id, tag_id, name, color, kind in rows:
+    for doc_id, tag_id in links:
+        tag = tags.get(int(tag_id))
+        if tag is None:
+            continue
         result.setdefault(int(doc_id), []).append(
             {
                 "id": int(tag_id),
-                "name": name or "",
-                "color": tag_color(color),
-                "kind": 2 if int(kind or 3) == 2 else 3,
+                "name": tag.name or "",
+                "color": tag_color(tag.color),
+                "kind": 2 if int(tag.kind or 3) == 2 else 3,
             }
         )
     return result
@@ -64,20 +64,25 @@ def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
 def collaborator_map(doc_ids: list[int]) -> dict[int, dict]:
     if not doc_ids:
         return {}
-    placeholder = ",".join(["%s"] * len(doc_ids))
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT dr.doc_id, u.username FROM doc_reporters dr "
-            "INNER JOIN oauser u ON u.id = dr.user_id "
-            "INNER JOIN doc d ON d.id = dr.doc_id "
-            f"WHERE dr.doc_id IN ({placeholder}) AND dr.user_id <> d.Reporter "
-            "ORDER BY dr.doc_id, dr.user_id",
-            doc_ids,
+    main_ids = dict(
+        Doc.objects.filter(id__in=doc_ids).values_list("id", "Reporter")
+    )
+    links = list(
+        DocReporter.objects.filter(doc_id__in=doc_ids)
+        .order_by("doc_id", "user_id")
+        .values_list("doc_id", "user_id")
+    )
+    users = {
+        user.id: user.username or ""
+        for user in OAUser.objects.filter(
+            id__in={int(uid) for _, uid in links}
         )
-        rows = cur.fetchall()
+    }
     result: dict[int, dict] = {}
-    for doc_id, name in rows:
+    for doc_id, user_id in links:
+        if int(user_id) == int(main_ids.get(int(doc_id)) or 0):
+            continue
         item = result.setdefault(int(doc_id), {"count": 0, "names": []})
         item["count"] += 1
-        item["names"].append(name or "")
+        item["names"].append(users.get(int(user_id), "（已删除用户）"))
     return result

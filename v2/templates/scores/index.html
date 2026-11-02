@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}稿件计分 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">稿件计分</h1>
+  <div class="page-head-actions">
+    <div class="buttons mb-0">
+      {% if is_editor %}
+        <a class="button is-small is-light" href="{% url 'score_report' %}?m={{ month }}"
+           download="score_{{ month }}.xlsx">
+          <span class="icon is-small"><i data-lucide="file-spreadsheet"></i></span><span>导出月报</span>
+        </a>
+        {% if pairs %}
+          <button class="button is-small is-link" type="submit" form="scoreForm" data-score-save>
+            <span class="icon is-small"><i data-lucide="save"></i></span><span>保存计分</span>
+          </button>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="box">
+  <form method="get" action="{% url 'scores' %}" class="is-flex is-flex-wrap-wrap is-align-items-flex-end" style="gap:.75rem;">
+    <div class="field mb-0">
+      <label class="label is-small mb-1">月份</label>
+      <div class="control"><input class="input is-small" type="month" name="m" value="{{ month }}"></div>
+    </div>
+    {% if is_editor %}
+      <div class="field mb-0">
+        <label class="label is-small mb-1">记者</label>
+        <div class="control">
+          <div class="select is-small">
+            <select name="jf">
+              <option value="0">全部记者</option>
+              {% for user in reporter_options %}
+                <option value="{{ user.id }}"{% if jf == user.id %} selected{% endif %}>{{ user.username }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+    <div class="field mb-0">
+      <label class="label is-small mb-1">标签</label>
+      <div class="control">
+        <div class="select is-small">
+          <select name="tg">
+            <option value="0">全部标签</option>
+            {% for tag in tag_options %}
+              <option value="{{ tag.id }}"{% if tg == tag.id %} selected{% endif %}>{{ tag.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="field mb-0"><div class="control"><button class="button is-small is-link" type="submit">筛选</button></div></div>
+    <div class="field mb-0"><div class="control"><a class="button is-small is-light" href="{% url 'scores' %}?m={{ month }}">清除筛选</a></div></div>
+  </form>
+</div>
+
+<div class="level mb-3">
+  <div class="level-left">
+    <div class="level-item">
+      <div class="buttons has-addons mb-0">
+        <a class="button is-small" href="{% url 'scores' %}?m={{ prev_month }}{{ filter_q }}" title="上一月">
+          <span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>上月</span>
+        </a>
+        <a class="button is-small is-static">{{ month }}</a>
+        <a class="button is-small" href="{% url 'scores' %}?m={{ next_month }}{{ filter_q }}" title="下一月">
+          <span>下月</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
+        </a>
+      </div>
+    </div>
+  </div>
+  <div class="level-right">
+    <div class="level-item">
+      {% if is_editor %}
+        <span class="is-size-7 has-text-grey">当月标准稿件 <strong class="has-text-dark">{{ count_docs }}</strong> 篇 · 每稿总分 <strong class="has-text-dark">{{ total }}</strong> 分</span>
+      {% else %}
+        <span class="is-size-7 has-text-grey">参与稿件 <strong class="has-text-dark">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="has-text-dark">{{ mine_score }}</strong> 分</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if notice %}<div class="notification is-success is-light py-2">{{ notice }}</div>{% endif %}
+{% if warning %}<div class="notification is-warning is-light py-2">{{ warning }}</div>{% endif %}
+
+{% if rows %}
+  {% if is_editor %}
+    <form method="post" action="{% url 'scores_save' %}" id="scoreForm">
+      {% csrf_token %}
+      <input type="hidden" name="m" value="{{ month }}">
+      <input type="hidden" name="pairs" value="{{ pairs }}">
+      {% else %}
+      <div>
+  {% endif %}
+      <div class="table-container">
+        <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+          <thead>
+            <tr>
+              <th style="width:4.5em;">记录号</th>
+              <th>稿件</th>
+              <th style="width:12em;">标签 / 日期</th>
+              <th style="width:30%;">参与记者与得分</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="td-nowrap">{{ row.doc.id }}</td>
+              <td>
+                <div class="is-flex is-flex-wrap-wrap is-align-items-center" style="gap:.35rem;">
+                  <span class="tag is-small" style="background:{{ row.platform_color }};">{{ row.platform_name }}</span>
+                  <strong>{{ row.title }}</strong>
+                  {% if row.status_code == 1 %}<span class="tag is-success is-light is-small">已通过</span>
+                  {% elif row.status_code == 2 %}<span class="tag is-danger is-light is-small">未通过</span>
+                  {% else %}<span class="tag is-warning is-light is-small">未审</span>{% endif %}
+                </div>
+              </td>
+              <td>
+                <div class="is-flex is-flex-wrap-wrap" style="gap:.25rem;">
+                  {% for tag in row.tags %}
+                    <span class="tag is-small" style="background:{{ tag.color }};">{{ tag.name }}</span>
+                  {% endfor %}
+                </div>
+                <div class="is-size-7 has-text-grey mt-1">
+                  播出 {{ row.play_date|default:"—" }}<br>提交 {{ row.submit_date|default:"—" }}
+                </div>
+              </td>
+              <td>
+                {% if row.p_count == 0 %}
+                  <span class="has-text-grey is-size-7">未绑定记者（不可计分）</span>
+                {% elif row.p_count > 3 %}
+                  <span class="tag is-warning is-light" title="参与记者：{{ row.names }}">综合报道（{{ row.p_count }} 名记者）· 不计分</span>
+                {% elif row.can_score %}
+                  {% for p in row.participants %}
+                    <div class="is-flex is-align-items-center mb-1" style="gap:.35rem;">
+                      <span style="min-width:5.5em;display:inline-block;">{{ p.name }}</span>
+                      <input class="input is-small score-input" type="number" step="1" min="0" max="{{ total }}"
+                             name="s_{{ row.doc.id }}_{{ p.uid }}" data-doc="{{ row.doc.id }}"
+                             value="{% if p.score is not None %}{{ p.score }}{% endif %}" placeholder="—" title="{{ p.name }}">
+                    </div>
+                  {% endfor %}
+                  <div class="is-flex is-align-items-center mt-1">
+                    <span class="is-size-7 has-text-grey">分配合计</span>
+                    <span class="tag is-small is-light ds-sum mx-1" data-doc="{{ row.doc.id }}" data-total="{{ total }}">0</span>
+                    <span class="is-size-7 has-text-grey">/ {{ total }} 分</span>
+                  </div>
+                {% else %}
+                  {% for p in row.participants %}
+                    <div class="mb-1">
+                      <span class="has-text-grey">{{ p.name }}：</span>
+                      {% if p.score is None %}
+                        <span class="has-text-grey">尚未评分</span>
+                      {% else %}
+                        <strong>{{ p.score }} 分</strong>
+                      {% endif %}
+                    </div>
+                  {% endfor %}
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if is_editor %}
+        <div class="level mt-3 mb-0">
+          <div class="level-left">
+            <div class="level-item"><span class="is-size-7 has-text-grey" id="scoreDirty">尚未修改</span></div>
+          </div>
+          <div class="level-right">
+            <div class="level-item">
+              {% if pairs %}
+                <button class="button is-small is-link" type="submit" data-score-save>
+                  <span class="icon is-small"><i data-lucide="save"></i></span><span>保存计分</span>
+                </button>
+              {% else %}
+                <span class="has-text-grey is-size-7">本月无可计分稿件</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endif %}
+    {% if is_editor %}</form>{% else %}</div>{% endif %}
+
+  <p class="help mt-3 mb-0">
+    规则：每稿总分 {{ total }} 分，由编辑在主记与合作记者间分配；各记者 0~{{ total }} 整数，
+    <b>非空合计须等于 {{ total }}</b>，全部留空则清空该稿计分；参与记者超过 3 名的综合报道不计分。
+  </p>
+{% else %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="calculator"></i></span>
+    <h2 class="title is-5 mt-3 mb-1">本月没有可显示的稿件</h2>
+    <p class="help mb-0">仅统计提交时间落在所选月份的标准稿件。</p>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+<script src="{% static 'docscore.js' %}?v=20261102"></script>
+{% endblock %}

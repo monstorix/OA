@@ -19,7 +19,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
-from core.models import Doc, DocformTpl, OAUser, Tag
+from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 
@@ -432,9 +432,11 @@ def docform_meta(request):
 
                 if row["has_rep"]:
                     final_main = row["main_uid"] if row["main_uid"] > 0 else old_main
-                    with connection.cursor() as cur:
-                        cur.execute("SELECT user_id FROM doc_reporters WHERE doc_id=%s", [row["id"]])
-                        current = {int(item[0]) for item in cur.fetchall()}
+                    current = set(
+                        DocReporter.objects.filter(doc_id=row["id"]).values_list(
+                            "user_id", flat=True
+                        )
+                    )
                     want = set(row["sub_ids"])
                     if final_main > 0:
                         want.add(final_main)
@@ -442,42 +444,43 @@ def docform_meta(request):
                         want.add(old_main)
                     stale = current - want
                     if stale:
+                        DocReporter.objects.filter(
+                            doc_id=row["id"], user_id__in=stale
+                        ).delete()
+                    new_uids = sorted(want - current)
+                    if new_uids:
                         with connection.cursor() as cur:
-                            cur.execute(
-                                "DELETE FROM doc_reporters WHERE doc_id=%s AND user_id IN ("
-                                + ",".join(["%s"] * len(stale)) + ")",
-                                [row["id"], *sorted(stale)],
-                            )
-                    for uid in sorted(want - current):
-                        with connection.cursor() as cur:
-                            cur.execute(
-                                "INSERT INTO doc_reporters (doc_id,user_id) VALUES (%s,%s) "
-                                "ON DUPLICATE KEY UPDATE user_id=user_id",
-                                [row["id"], uid],
-                            )
+                            for uid in new_uids:
+                                cur.execute(
+                                    "INSERT INTO doc_reporters (doc_id,user_id) VALUES (%s,%s) "
+                                    "ON DUPLICATE KEY UPDATE user_id=user_id",
+                                    [row["id"], uid],
+                                )
 
                 if row["has_tags"]:
-                    with connection.cursor() as cur:
-                        cur.execute(
-                            "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id IN "
-                            "(SELECT id FROM tags WHERE kind=2)",
-                            [row["id"]],
-                        )
-                        if row["type_tag_id"] > 0:
-                            cur.execute(
-                                "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s)",
-                                [row["id"], row["type_tag_id"]],
-                            )
-                        cur.execute(
-                            "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id IN "
-                            "(SELECT id FROM tags WHERE kind=3)",
-                            [row["id"]],
-                        )
-                        for tag_id in row["column_tag_ids"]:
-                            cur.execute(
-                                "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s)",
-                                [row["id"], tag_id],
-                            )
+                    type_ids = list(
+                        Tag.objects.filter(kind=2).values_list("id", flat=True)
+                    )
+                    column_ids = list(
+                        Tag.objects.filter(kind=3).values_list("id", flat=True)
+                    )
+                    DocTag.objects.filter(
+                        doc_id=row["id"], tags_id__in=type_ids
+                    ).delete()
+                    DocTag.objects.filter(
+                        doc_id=row["id"], tags_id__in=column_ids
+                    ).delete()
+                    new_tags: list[int] = []
+                    if row["type_tag_id"] > 0:
+                        new_tags.append(row["type_tag_id"])
+                    new_tags.extend(row["column_tag_ids"])
+                    if new_tags:
+                        with connection.cursor() as cur:
+                            for tag_id in new_tags:
+                                cur.execute(
+                                    "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s)",
+                                    [row["id"], tag_id],
+                                )
             saved += 1
         except Exception:  # noqa: BLE001 —— 单行失败不阻断其余行
             fail += 1

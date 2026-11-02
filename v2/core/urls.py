@@ -3,7 +3,7 @@
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from core import account_views, search_views, user_views, views
+from core import account_views, score_views, search_views, user_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -20,6 +20,9 @@ urlpatterns = [
     path("docform/", include("core.docform_urls")),
     path("migrate/", include("core.migrate_urls")),
     path("templates/", include("core.template_urls")),
+    path("scores/", score_views.score_page, name="scores"),
+    path("scores/save/", score_views.score_save, name="scores_save"),
+    path("scores/report/", score_views.score_report, name="score_report"),
     path("users/", include("core.user_urls")),
     path("site/", user_views.site_settings, name="site_settings"),
     path("login/", views.login_view, name="login"),

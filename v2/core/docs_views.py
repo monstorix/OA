@@ -31,7 +31,7 @@ from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
 from core.doclist import tag_map as _tag_map
-from core.models import Doc, DocformTpl, DocRevision, OAUser, Tag
+from core.models import Doc, DocEditLock, DocformTpl, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 
@@ -183,12 +183,7 @@ def _own_ok(user, doc) -> bool:
         return True
     if doc.Reporter == user.id:
         return True
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT 1 FROM doc_reporters WHERE doc_id=%s AND user_id=%s LIMIT 1",
-            [doc.id, user.id],
-        )
-        return cur.fetchone() is not None
+    return DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists()
 
 
 def _render_rev_diff(diff_text: str | None) -> str:
@@ -303,9 +298,9 @@ def doc_edit(request, doc_id: int = 0):
         if resolved:
             reporter_name = resolved
 
-    with connection.cursor() as cur:
-        cur.execute("SELECT tags_id FROM doc_tags WHERE doc_id=%s", [doc_id])
-        selected_tag_ids = [int(row[0]) for row in cur.fetchall()]
+    selected_tag_ids = list(
+        DocTag.objects.filter(doc_id=doc_id).values_list("tags_id", flat=True)
+    )
 
     tags = list(Tag.objects.order_by("id").values("id", "name", "color", "kind"))
     tag_json_parts = []
@@ -433,27 +428,20 @@ def _sync_reporters(cur, doc_id: int, rep_list_raw: str, main_uid: int, *, creat
     if not keep:
         return
 
-    cur.execute("SELECT user_id FROM doc_reporters WHERE doc_id=%s", [doc_id])
-    stale = {int(row[0]) for row in cur.fetchall()} - keep
+    stale = set(
+        DocReporter.objects.filter(doc_id=doc_id).values_list("user_id", flat=True)
+    ) - keep
     if stale:
-        cur.execute(
-            "DELETE FROM doc_reporters WHERE doc_id=%s AND user_id IN ("
-            + ",".join(["%s"] * len(stale)) + ")",
-            [doc_id, *sorted(stale)],
-        )
+        DocReporter.objects.filter(doc_id=doc_id, user_id__in=stale).delete()
     for uid in sorted(keep):
         cur.execute(
             "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (%s, %s, NULL) "
             "ON DUPLICATE KEY UPDATE user_id = user_id",
             [doc_id, uid],
         )
-    cur.execute(
-        "UPDATE doc SET Reporter = "
-        "(SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=%s) "
-        "WHERE id=%s AND (Reporter IS NULL OR Reporter = 0) "
-        "AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=%s)",
-        [doc_id, doc_id, doc_id],
-    )
+    current_main = Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first()
+    if not current_main:
+        Doc.objects.filter(pk=doc_id).update(Reporter=min(keep))
 
 
 def _next_free_id() -> int:
@@ -698,14 +686,10 @@ def doc_batch_download(request):
     user = request.user
     queryset = Doc.objects.filter(id__in=ids)
     if not _is_editor(user):
-        bound_ids: set[int] = set()
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT doc_id FROM doc_reporters WHERE user_id=%s AND doc_id IN ("
-                + ",".join(["%s"] * len(ids)) + ")",
-                [user.id, *ids],
-            )
-            bound_ids = {int(row[0]) for row in cur.fetchall()}
+        bound_ids = set(
+            DocReporter.objects.filter(doc_id__in=ids, user_id=user.id)
+            .values_list("doc_id", flat=True)
+        )
         queryset = queryset.filter(Q(Reporter=user.id) | Q(id__in=bound_ids))
     found = {doc.id: doc for doc in queryset}
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
@@ -788,11 +772,9 @@ def doc_review(request, doc_id: int, st: int):
     doc = Doc.objects.filter(pk=doc_id).first()
     if doc is None:
         return render(request, "docs/notfound.html", status=404)
-    with connection.cursor() as cur:
-        cur.execute(
-            "UPDATE doc SET status=%s, modder=%s, modtime=%s WHERE id=%s",
-            [st, request.user.id, _today(), doc_id],
-        )
+    Doc.objects.filter(pk=doc_id).update(
+        status=st, modder=request.user.id, modtime=datetime.now()
+    )
     return redirect("/docs/")
 
 
@@ -804,7 +786,9 @@ def doc_delete(request, doc_id: int):
     if not Doc.objects.filter(pk=doc_id).exists():
         return render(request, "docs/notfound.html", status=404)
     with transaction.atomic():
-        with connection.cursor() as cur:
-            for table in ("doc", "doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
-                cur.execute(f"DELETE FROM {table} WHERE " + ("id=%s" if table == "doc" else "doc_id=%s"), [doc_id])
+        DocTag.objects.filter(doc_id=doc_id).delete()
+        DocReporter.objects.filter(doc_id=doc_id).delete()
+        DocRevision.objects.filter(doc_id=doc_id).delete()
+        DocEditLock.objects.filter(doc_id=doc_id).delete()
+        Doc.objects.filter(pk=doc_id).delete()
     return redirect("/docs/")

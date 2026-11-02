@@ -16,13 +16,14 @@ from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Count, Max
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
+from core.doclist import collaborator_map, tag_map
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
@@ -195,18 +196,13 @@ def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     """返回 (类型标签名, 专栏标签名顿号串)。"""
     type_name = ""
     columns: list[str] = []
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT t.name, t.kind FROM doc_tags dt INNER JOIN tags t ON t.id = dt.tags_id "
-            "WHERE dt.doc_id=%s ORDER BY t.kind, t.id",
-            [doc_id],
-        )
-        for name, kind in cur.fetchall():
-            kind = _to_int(kind, 3)
-            if kind == 2 and not type_name:
-                type_name = name or ""
-            elif kind != 1:
-                columns.append(name or "")
+    for tag in tag_map([doc_id]).get(doc_id, []):
+        kind = _to_int(tag.get("kind"), 3)
+        name = tag.get("name") or ""
+        if kind == 2 and not type_name:
+            type_name = name
+        elif kind != 1:
+            columns.append(name)
     return type_name, "、".join(columns)
 
 
@@ -215,21 +211,7 @@ def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
     if doc is None:
         return None
     reporter = OAUser.objects.filter(pk=doc.Reporter).values_list("username", flat=True).first() or ""
-    coops: list[str] = []
-    with connection.cursor() as cur:
-        if doc.Reporter:
-            cur.execute(
-                "SELECT u.username FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id "
-                "WHERE dr.doc_id=%s AND dr.user_id <> %s ORDER BY dr.user_id",
-                [doc.id, doc.Reporter],
-            )
-        else:
-            cur.execute(
-                "SELECT u.username FROM doc_reporters dr INNER JOIN oauser u ON u.id = dr.user_id "
-                "WHERE dr.doc_id=%s ORDER BY dr.user_id",
-                [doc.id],
-            )
-        coops = [row[0] or "" for row in cur.fetchall() if row[0]]
+    coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
 
     if reporter and coops:
         reporter_display = reporter + "、" + "、".join(coops)
@@ -707,20 +689,10 @@ def rd_pick(request):
     reporters = dict(
         OAUser.objects.filter(id__in=[d.Reporter for d in docs if d.Reporter]).values_list("id", "username")
     )
-    coops: dict[int, list[str]] = {}
-    if doc_ids:
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT dr.doc_id, u.username FROM doc_reporters dr "
-                "INNER JOIN oauser u ON u.id = dr.user_id "
-                "INNER JOIN doc d ON d.id = dr.doc_id "
-                "WHERE dr.doc_id IN (" + ",".join(["%s"] * len(doc_ids)) + ") "
-                "AND (d.Reporter IS NULL OR dr.user_id <> d.Reporter) "
-                "ORDER BY dr.doc_id, dr.user_id",
-                doc_ids,
-            )
-            for doc_id, name in cur.fetchall():
-                coops.setdefault(int(doc_id), []).append(name or "")
+    coops: dict[int, list[str]] = {
+        doc_id: entry["names"]
+        for doc_id, entry in collaborator_map(doc_ids).items()
+    }
     added = set()
     if rd_id > 0:
         added = set(
