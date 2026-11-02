@@ -403,7 +403,7 @@
       </div>
     </form>
   {% else %}
-    <form method="post" action="{% url 'templates' %}?doc=docform&path=table">
+    <form method="post" action="{% url 'templates' %}?doc=docform&path=table" data-rowdef-form>
       {% csrf_token %}
       <input type="hidden" name="action" value="docform_save">
       <input type="hidden" name="id" value="{{ editing.id }}">
@@ -436,11 +436,27 @@
                    value="{{ editing.titleprefix }}" placeholder="{type}{col}">
           </div>
           <div class="col-12">
-            <label class="form-label" for="dfRowdef">
-              行定义（每行一组，格式 <code>标签|取值键</code>，同行多组用 <code>;</code> 分隔）
-            </label>
-            <textarea class="form-control" id="dfRowdef" name="rowdef" rows="10" required>{{ editing.rowdef }}</textarea>
-            <div class="form-text">取值键：title / reporter / gjdata / doctype / tags / status / docid / content / blank。</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <span class="form-label mb-0">行定义</span>
+              <span class="badge theme-secondary" id="rowdefHint">0 行 / 0 组</span>
+              <button type="button" class="btn-outline theme-secondary btn-sm ms-auto" id="rowdefAdvanced">高级（文本）</button>
+              <button type="button" class="btn-outline theme-secondary btn-sm" id="rowdefAddLine">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加一行
+              </button>
+            </div>
+            <div class="row g-3">
+              <div class="col-12 lg:col-7">
+                <div id="rowdefEditor"></div>
+                <label class="form-label small mt-2" for="dfRowdef">文本形式（提交值与高级模式）</label>
+                <textarea class="form-control form-control-sm d-none font-monospace" id="dfRowdef" name="rowdef"
+                          rows="8" required>{{ editing.rowdef }}</textarea>
+              </div>
+              <div class="col-12 lg:col-5">
+                <div class="form-label small">缩略预览（示例数据）</div>
+                <div id="rowdefPreview" class="border rounded p-2 bg-body"></div>
+              </div>
+            </div>
+            <div class="form-text">每行一组「标签 + 取值键」；同一行加多组会并排显示（如「记者 | 播出日期」）。</div>
           </div>
           <div class="col-12 sm:col-8">
             <label class="form-label" for="dfRemark">备注</label>
@@ -470,6 +486,8 @@
 {% endblock %}
 
 {% block scripts %}
+{{ rowdef_keys|json_script:"rowdefKeys" }}
+<script src="{% static 'tpl_rowdef.js' %}?v=20261102"></script>
 <script>
   (function () {
     var dlg = document.getElementById('tplEditor');

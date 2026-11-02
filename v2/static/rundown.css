@@ -86,6 +86,7 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
    尽可能用满纸面），内容超出时 min-height 仍会让纸盒自然增高不溢出。
    内衬 4mm：屏幕预览的白纸边缘也留白，不贴边（与审播单预览一致） */
 .rd-print {
+  font-family: SimSun, "Microsoft YaHei", serif;
   width: 273mm;
   min-height: 184mm;
   margin: 0 auto;

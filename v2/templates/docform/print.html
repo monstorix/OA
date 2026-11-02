@@ -1,5 +1,5 @@
 {% load static %}<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,11 +12,14 @@
   {# 只保留「打印必需」的版面度量与 JS 注入控件样式；装饰全部交给 Bootstrap #}
   <style>
     @page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }
-    body { margin: 0; font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
+    /* 关键：字体/字号只给「纸面」，不要写在 body 上——
+       否则工具条、按钮、页头这些全站组件也会被拉成宋体，看起来"没继承全站样式" */
+    body { margin: 0; }
 
     /* 版心：A4 一页放两篇（A5 对切），尺寸只能用 mm 表达 */
     .rdx-page { width: 273mm; min-height: 184mm; margin: 0 auto 6mm; padding: 0 5mm;
-                box-sizing: border-box; page-break-after: always; }
+                box-sizing: border-box; page-break-after: always;
+                font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
     .rdx-page:last-child { page-break-after: auto; }
     body.rdx-portrait .rdx-page { width: 186mm; }
     .rdx-sheet { width: 100%; height: 182mm; border-collapse: collapse; }

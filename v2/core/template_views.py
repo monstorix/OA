@@ -389,5 +389,7 @@ def template_page(request):
             "xlsx": _xlsx_info(active_doc),
             "xlsx_other": _xlsx_info("docform" if active_doc == "rundown" else "rundown"),
             "xlsx_tokens": XLSX_TOKENS[active_doc],
+            "rowdef_keys": ["title", "reporter", "gjdata", "doctype", "tags",
+                            "status", "docid", "content", "blank"],
         },
     )
