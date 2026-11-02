@@ -337,10 +337,30 @@ main { overflow-x: clip; }
 .doc-edit .tag-cand:hover { box-shadow: 0 0 0 2px var(--bs-primary-base); }
 .doc-edit .tag-cand { margin: 2px 4px 2px 0; }
 
-/* 移动端右栏：BS6 响应式 drawer（<768px 抽屉，≥768px 回到静态栏） */
+/* 移动端右栏：BS6 响应式 drawer（<768px 抽屉，≥768px 回到静态栏）。
+   BS6 的静态化规则只写在 md 媒体块里，会被文件后方的基础 .drawer 规则
+   用令牌重新覆盖（阴影/圆角/裁切），这里显式还原；移动端则以 0 inset 贴边，
+   避免四周留白挤占抽屉宽度。 */
+.doc-side-drawer {
+  /* 必须带单位：BS6 用 calc(100% - var(--bs-drawer-inset) * 2) 算最大高度，
+     无单位的 0 会让整条声明失效，抽屉高度便不再受视口约束。 */
+  --bs-drawer-inset: 0px;
+  --bs-drawer-border-radius: 0;
+}
 .doc-side-drawer .drawer-body {
   flex-direction: column;
   align-items: stretch;
+}
+@media screen and (min-width: 768px) {
+  .doc-side-drawer {
+    --bs-drawer-box-shadow: none;
+    overflow: visible;
+  }
+}
+@media screen and (max-width: 767.98px) {
+  /* 窄屏取消 BS6 预留的滚动条槽：抽屉打开后 html 不再滚动，
+     仍预留槽位会让抽屉与右边缘之间留下一条 15px 空白。 */
+  :root { scrollbar-gutter: auto; }
 }
 
 @media screen and (max-width: 768px) {

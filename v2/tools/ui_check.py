@@ -255,6 +255,13 @@ def check_mobile_panel(context) -> None:
         opened = side.evaluate("el => el.open")
         modal = side.evaluate("el => { try { return el.matches(':modal'); } catch (e) { return null; } }")
         check("BS6 原生 drawer 打开", opened, "open=%s 原生模态=%s" % (opened, modal))
+        rect = side.evaluate("el => { const r = el.getBoundingClientRect();"
+                             " return {w: r.width, right: r.right, h: r.height}; }")
+        vw = page.evaluate("innerWidth")
+        vh = page.evaluate("innerHeight")
+        check("抽屉贴边且不超出视口",
+              abs(rect["right"] - vw) <= 1 and rect["w"] >= vw - 1 and rect["h"] <= vh + 1,
+              "%.0fx%.0f，右缘 %.0f/%.0f" % (rect["w"], rect["h"], rect["right"], vw))
         page.locator("#docSideCol .btn-close").click()
         page.wait_for_timeout(400)
         check("关闭按钮收起抽屉", not side.evaluate("el => el.open"))
