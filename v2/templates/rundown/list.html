@@ -16,6 +16,11 @@
       <a class="button is-small" href="{% url 'rd_list' %}?rd={{ next_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看后一日">
         <span>后一日</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
       </a>
+      {% if rows %}
+        <button type="button" class="button is-small" id="rdBatchBtn">
+          <span class="icon is-small"><i data-lucide="download"></i></span><span>批量导出</span>
+        </button>
+      {% endif %}
       <a class="button is-small is-light" href="{% url 'templates' %}">
         <span class="icon is-small"><i data-lucide="table-properties"></i></span><span>模板与栏目管理</span>
       </a>
@@ -73,6 +78,81 @@
 </div>
 
 {% if rows %}
+  <div class="box py-2 mb-3 is-hidden" id="rdBar" data-export-url="{% url 'rd_export' %}">
+    <div class="rd-bar-main">
+      <span class="tag is-info is-light" id="rdCount">已选 0 份</span>
+      <label class="radio is-size-7"><input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按选择</label>
+      <label class="radio is-size-7"><input type="radio" name="rdMode" value="range" id="rdModeRange">按日期段</label>
+      <span class="rd-field">
+        <label class="is-size-7 has-text-grey" for="rdFmt">格式</label>
+        <span class="select is-small">
+          <select id="rdFmt" aria-label="输出格式" title="表格 doc＝打印表格；txt 纯文本＝按模板「纯文本导出」的开头行/条目行令牌合成">
+            <option value="doc">表格 doc</option>
+            <option value="txt">纯文本 txt</option>
+          </select>
+        </span>
+      </span>
+      <button type="button" class="button is-small is-link" id="rdZip">
+        <span class="icon is-small"><i data-lucide="download"></i></span><span>打包下载</span>
+      </button>
+      <button type="button" class="button is-small" id="rdMerge">
+        <span class="icon is-small"><i data-lucide="files"></i></span><span>合并为单文件</span>
+      </button>
+      <button type="button" class="button is-small is-hidden" id="rdZipWord">
+        <span class="icon is-small"><i data-lucide="file-text"></i></span><span>合并为 Word（纯文本）</span>
+      </button>
+      <button type="button" class="button is-small" id="rdExit">
+        <span class="icon is-small"><i data-lucide="x"></i></span><span>退出批量</span>
+      </button>
+    </div>
+    <div class="rd-src-row">
+      <div class="rd-src-pane" id="rdPaneSel">
+        <span class="rd-field">
+          <label class="is-size-7 has-text-grey" for="rdTplSel">导出模板</label>
+          <span class="select is-small">
+            <select id="rdTplSel" aria-label="导出模板" title="默认各单用自身模板，也可统一套用某个模板排版">
+              <option value="0">按各单自身模板</option>
+              {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
+            </select>
+          </span>
+        </span>
+        <span class="is-size-7 has-text-grey">勾选下方列表行后导出，一次最多 50 份。</span>
+      </div>
+      <div class="rd-src-pane is-hidden" id="rdPaneRange">
+        <span class="rd-field">
+          <input class="input is-small rd-date" type="date" id="rxFrom" value="{{ target }}" aria-label="开始日期">
+          <span class="rd-sep">–</span>
+          <input class="input is-small rd-date" type="date" id="rxTo" value="{{ target }}" aria-label="结束日期">
+        </span>
+        <span class="rd-field">
+          <label class="is-size-7 has-text-grey" for="rxCol">栏目</label>
+          <span class="select is-small">
+            <select id="rxCol" aria-label="栏目筛选">
+              <option value="">全部栏目</option>
+              {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+            </select>
+          </span>
+        </span>
+        <span class="rd-field">
+          <label class="is-size-7 has-text-grey" for="rxTpl">模板</label>
+          <span class="select is-small">
+            <select id="rxTpl" aria-label="模板筛选" title="多条件筛选之一：选择具体模板＝只导出用该模板建的串联单">
+              <option value="0">全部模板</option>
+              {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
+            </select>
+          </span>
+        </span>
+        <span class="rd-field">
+          <label class="is-size-7 has-text-grey" for="rxBlank">空白补记行</label>
+          <input class="input is-small rd-num" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" title="空白补记行数（0–20）">
+        </span>
+        <span class="is-size-7 has-text-grey">一次最多 50 份</span>
+      </div>
+    </div>
+  </div>
+{% endif %}
+
+{% if rows %}
   <div class="level is-mobile mb-3">
     <div class="level-left">
       <div class="level-item"><span class="is-size-7 has-text-grey mr-1">排序</span></div>
@@ -103,6 +183,7 @@
     <table class="table is-fullwidth is-striped is-hoverable is-narrow">
       <thead>
         <tr>
+          <th class="rd-sel-cell"></th>
           <th>日期</th>
           <th>标题</th>
           <th>栏目</th>
@@ -116,6 +197,9 @@
       <tbody>
       {% for row in rows %}
         <tr>
+          <td class="rd-sel-cell">
+            <input type="checkbox" class="rd-sel" value="{{ row.id }}" aria-label="选择 {{ row.title }}">
+          </td>
           <td class="td-nowrap">{{ row.date }}</td>
           <td class="td-title" title="{{ row.title }}">{{ row.title }}</td>
           <td>{% if row.colname %}{{ row.colname }}{% else %}<span class="has-text-grey">—</span>{% endif %}</td>
@@ -154,6 +238,7 @@
 
 {% block scripts %}
 <script src="{% static 'ui.js' %}?v=20261102"></script>
+<script src="{% static 'rundown_batch.js' %}?v=20261102"></script>
 <script>
   (function () {
     var sel = document.getElementById('rdTplPick');

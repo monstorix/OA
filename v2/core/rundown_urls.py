@@ -8,6 +8,7 @@ urlpatterns = [
     path("", rundown_views.rd_list, name="rd_list"),
     path("create/", rundown_views.rd_create, name="rd_create"),
     path("pick/", rundown_views.rd_pick, name="rd_pick"),
+    path("export/", rundown_views.rd_export, name="rd_export"),
     path("<int:rd_id>/edit/", rundown_views.rd_edit, name="rd_edit"),
     path("<int:rd_id>/meta/", rundown_views.rd_meta, name="rd_meta"),
     path("<int:rd_id>/apply-col/", rundown_views.rd_apply_col, name="rd_apply_col"),

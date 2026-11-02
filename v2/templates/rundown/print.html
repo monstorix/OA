@@ -66,12 +66,29 @@
                 {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
               </tr>
             {% endfor %}
-            {% if not print_rows and not blank_rows %}
+            {% if sign_inline and sign_lines %}
+              {% if sign_name_span %}
+                {% for line in sign_lines %}
+                  <tr class="rd-sign-tr">
+                    <td colspan="{{ sign_name_span }}" class="rd-sign-name">{{ line }}</td>
+                    <td class="rd-sign-box">签字</td>
+                    <td class="rd-sign-box">日期</td>
+                  </tr>
+                {% endfor %}
+              {% else %}
+                {% for line in sign_lines %}
+                  <tr class="rd-sign-tr">
+                    <td colspan="{{ print_cols|length }}" class="rd-sign-name">{{ line }}　签字：＿＿＿＿＿　日期：＿＿＿＿＿</td>
+                  </tr>
+                {% endfor %}
+              {% endif %}
+            {% endif %}
+            {% if not print_rows and not blank_rows and not sign_lines %}
               <tr><td colspan="{{ print_cols|length }}" class="rd-empty">本单暂无条目</td></tr>
             {% endif %}
           </tbody>
         </table>
-        {% if sign_lines %}
+        {% if sign_lines and not sign_inline %}
           <div class="rd-sign">
             {% for line in sign_lines %}
               <span class="rd-sign-item">{{ line }}：<span class="rd-sign-line"></span></span>
