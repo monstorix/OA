@@ -39,14 +39,14 @@
   </div>
   <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
     {% csrf_token %}
-    <div class="rd-meta mb-2">
-      <div class="rd-meta-item is-wide">
+    <div class="row g-2 mb-2">
+      <div class="col-12 lg:col-9">
         <label class="form-label" for="rdMetaTitle">标题（必填）</label>
         <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title" maxlength="100" value="{{ rd.title }}" required>
       </div>
     </div>
-    <div class="rd-meta">
-      <div class="rd-meta-item is-mid">
+    <div class="row g-2">
+      <div class="col-6 lg:col-3">
         <label class="form-label" for="rdMetaTpl">打印模板</label>
         <select class="form-control form-control-sm" id="rdMetaTpl" name="tpl_id">
           <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
@@ -55,12 +55,12 @@
           {% endfor %}
         </select>
       </div>
-      <div class="rd-meta-item is-mid">
+      <div class="col-6 lg:col-3">
         <label class="form-label" for="rdMetaCol">整单栏目</label>
         <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
                maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
       </div>
-      <div class="rd-meta-item is-grow">
+      <div class="col">
         <label class="form-label" for="rdMetaRemark">备注（选填）</label>
         <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="{{ rd.remark }}">
       </div>
@@ -182,7 +182,7 @@
     <h2 class="dialog-title h5">从稿件库拣选</h2>
     <button type="button" class="btn-close" data-close-pick aria-label="关闭"></button>
   </div>
-  <div class="dialog-body rd-pick-body">
+  <div class="dialog-body">
     <div class="row g-2 mb-2">
       <div class="col-12 lg:col-5">
         <input class="form-control form-control-sm" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" autocomplete="off">
@@ -209,12 +209,12 @@
         <button type="button" class="btn-solid theme-primary btn-sm w-100" id="pickBtn">搜索</button>
       </div>
     </div>
-    <div id="pickList" class="rd-pick-list">
+    <div id="pickList" class="list-group list-group-flush overflow-auto" style="max-height:min(58vh,520px);">
       <p class="form-text mb-0">搜索并点「加入」：带入标题（含模板前缀）、记者（含合作记者）、来源；同一稿件在单内只保留一条。</p>
     </div>
   </div>
-  <div class="dialog-footer rd-pick-foot">
-    <span class="rd-pick-count" id="pickAdded">本次已加入 0 条</span>
+  <div class="dialog-footer d-flex align-items-center gap-2">
+    <span class="small text-body-secondary" id="pickAdded">本次已加入 0 条</span>
     <button type="button" class="btn-solid theme-primary btn-sm ms-auto" data-close-pick>完成（刷新表格）</button>
   </div>
 </dialog>
@@ -260,13 +260,13 @@
       items.forEach(function (it) {
         var typeName = it.type === 1 ? '新媒' : '标准';
         var statusName = { 0: '未审', 1: '已通过', 2: '未通过' }[it.status] || '未审';
-        html += '<div class="rd-pick-item' + (it.added ? ' rd-pick-added' : '') + '">' +
-          '<div class="rd-pick-title">' + esc(it.title) + '</div>' +
-          '<div class="rd-pick-meta">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
+        html += '<div class="rd-pick-item list-group-item position-relative px-3' + (it.added ? ' rd-pick-added' : '') + '">' +
+          '<div class="rd-pick-title fw-semibold text-break">' + esc(it.title) + '</div>' +
+          '<div class="rd-pick-meta small text-body-secondary mt-1">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
           (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id + '</div>' +
           (it.added
             ? '<span class="badge theme-success">已在单中</span>'
-            : '<button type="button" class="btn-solid theme-primary btn-sm rd-pick-add" data-id="' + it.id + '">加入</button>') +
+            : '<button type="button" class="btn-solid theme-primary btn-sm rd-pick-add position-absolute top-50 end-0 translate-middle-y" data-id="' + it.id + '">加入</button>') +
           '</div>';
       });
       list.innerHTML = html;

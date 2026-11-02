@@ -13,63 +13,28 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
    否则「按选择」（仅一行说明）与「按日期段」（日期+栏目+数字控件）切换时
    工具条高度变化，界面上下跳动（实测反馈）。日期与数字控件给显式宽度：
    input[type=date] 固有宽度偏大，会挤占版面并触发参数行折行 */
-#rdNormal, #rdBar { align-items: center; min-height: 2.5rem; }
 #rdBar .rd-bar-main,
 #rdBar .rd-src-row,
-#rdBar .rd-src-pane {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem 1rem;
-}
 /* 主行更紧凑（计数/来源/格式/按钮之间不需要 1rem） */
-#rdBar .rd-bar-main { gap: .5rem .75rem; }
 #rdBar .rd-src-row { min-height: 2.25rem; margin-top: .35rem; }
 #rdBar .rd-src-row:empty { display: none; }
 /* 条件分组（.rd-field）：标签与其控件紧贴成组（内 .35rem），组与组之间 1rem。
    **取代原先「标签 min-width:4rem + 所有子项等距 .5rem」的写法**——那种写法下
    「模板」这类短标签左右间距相同，视觉上会贴到前一个下拉上（实测反馈） */
-#rdBar .rd-field {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-}
-#rdBar .rd-field > label { white-space: nowrap; }
-#rdBar .rd-date { width: 9.25rem; }
-#rdBar .rd-num { width: 4.25rem; }
-#rdBar .rd-sep { color: hsl(0, 0%, 60%); }
-
 /* 列表标头日期控件（.rd-daypick）：与左侧翻页小按钮同尺寸（is-small 由标记给），
    并给固定宽度——input[type=date] 固有宽度偏大，会把「查看当日」推得远近不一 */
 
 /* 拣稿浮窗列表（js/rundown_edit.js：「加入」为异步写入，浮窗不关闭、可连续挑选）——
    **只放大列表空间**：列表更高、标题更大、悬停高亮；顶栏搜索区与底栏按钮保持小尺寸，
    避免笔记本屏幕上顶/底占位过多显得挤压 */
-.rd-pick-list { max-height: min(58vh, 520px); overflow: auto; margin: 0 -.25rem; }
 /* 顶/底栏紧凑：小尺寸控件下 Bulma 默认 1.5rem 内边距显得空，压到 .7rem/1rem；
    搜索行与列表之间只留一行间距 */
-.rd-pick-body { padding: 1rem; }
-.rd-pick-item {
-  position: relative;
-  padding: .55rem 6em .55rem .25rem;
-  border-bottom: 1px solid hsl(0, 0%, 93%);
-}
-.rd-pick-item:last-child { border-bottom: 0; }
-.rd-pick-item:hover { background: hsl(221, 14%, 97%); }
-.rd-pick-title { font-size: .9375rem; font-weight: 600; word-break: break-word; line-height: 1.35; }
-.rd-pick-meta { font-size: .75rem; color: hsl(0, 0%, 45%); margin-top: .2rem; }
-.rd-pick-add { position: absolute; right: .25rem; top: .6rem; }
 /* 已在单中的稿件：整条淡化 + 右上「已在单中」标签占位（不再给「加入」按钮） */
-.rd-pick-added { opacity: .62; }
-.rd-pick-added .rd-pick-title { font-weight: 400; }
 /* 浮窗底部：本次已加入计数 + 完成按钮 */
-.rd-pick-foot { display: flex; align-items: center; gap: .5rem; }
-.rd-pick-count { font-size: .8125rem; color: hsl(0, 0%, 45%); }
+/* 批量候选条目：淡化（状态类，JS 切换） */
+.rd-pick-added { opacity: .62; }
 
 /* 2. 编排页条目表：行内编辑输入框自适应列宽（系统稿件行不另做视觉标记） */
-.rd-items td { vertical-align: middle; }
-.rd-items .rd-in { width: 100%; min-width: 4em; }
-.rd-items .rd-dur { max-width: 6em; }
 /* 时长不可识别：红框提示（提交时拦截并定位到首个出错行） */
 .rd-dur-bad { border-color: hsl(348, 86%, 61%) !important; background: hsl(348, 100%, 96%) !important; }
 
@@ -169,16 +134,6 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
   gap: .5rem 1rem;
 }
 .rd-meta + .rd-meta { margin-top: .5rem; }
-.rd-meta-item {
-  display: flex;
-  flex-direction: column;
-  gap: .25rem;
-  min-width: 0;
-}
-.rd-meta-item > .label { margin-bottom: 0; white-space: nowrap; }
-.rd-meta-item.is-wide { flex: 1 1 100%; }
-.rd-meta-item.is-mid { flex: 0 1 13rem; }
-.rd-meta-item.is-grow { flex: 1 1 14rem; }
 @media screen and (max-width: 768px) {
   .rd-meta-item.is-mid, .rd-meta-item.is-grow { flex: 1 1 100%; }
 }

@@ -158,3 +158,23 @@ chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
 - **第 2 批**：`doc-edit` 页面布局（约 280 行）改用 Bootstrap 栅格/工具类重写；
 - **第 3 批**：`rundown.css` 列表/编排段（`.rd-bar/.rd-field/.rd-pick-*` 等）同法重建；
   颜色字面量已在本批统一为 token，剩余是布局结构。
+
+## 六、BS5→BS6 全量迁移审计（按官方 llms-full.txt 迁移章节逐项核对）
+
+| 审计项 | 结果 |
+|---|---|
+| v5 中缀响应式类（`col-md-8` 等） | 发现 6 处（login/register/findpass），已改 `md:col-8` |
+| `.btn-check` 位置 | 编辑页已按 BS6 修正（label 容器 + 嵌套 input）；全站无其它 input 位置用法 |
+| `btn-close-white` | 无使用（BS6 已移除，mask 用 currentcolor） |
+| `text-muted` | 无使用（BS6 建议 text-body-secondary） |
+| `offcanvas` | 无使用（BS6 更名 drawer；项目自绘抽屉同名，见下） |
+| `.modal` / `data-bs-toggle="modal"` | 无使用（弹窗统一为 `<dialog class="dialog">`） |
+| `data-bs-toggle="dropdown"` | 无使用（BS6 为 menu 组件，项目已有自绘） |
+| `--bs-*-transition` 组合 token 覆盖 | 无（BS6 拆分为 -property/-duration/-timing） |
+| 断点变更（lg 992→1024、xl 1200→1280、xxl→2xl） | 项目使用的 `sm:/lg:` 前缀语法与 BS6 一致，无硬编码像素断点，无需改动 |
+| Popper→Floating UI | bundled JS 已含，无需处理 |
+
+**注意**：BS6 原生新增 `drawer` 组件（data API 与类名 `.drawer`），与项目 `bs_ui.js`
+自绘的 `.drawer`（`<dialog>` 实现）同名同 API 形态——当前无冲突（自绘优先级更高），
+但后续升级 vendor 时需核对；已在本文档记录。
+
