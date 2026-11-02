@@ -80,7 +80,11 @@
           {% for tpl in rundown_tpls %}
             <tr>
               <td class="text-nowrap">{{ tpl.id }}</td>
-              <td>{{ tpl.name }}{% if tpl.remark %}<div class="fg-3 small">{{ tpl.remark }}</div>{% endif %}</td>
+              <td>
+                {{ tpl.name }}
+                {% if tpl.id == default_id %}<span class="badge theme-primary ms-1">默认</span>{% endif %}
+                {% if tpl.remark %}<div class="fg-3 small">{{ tpl.remark }}</div>{% endif %}
+              </td>
               <td class="text-nowrap">{{ tpl.scope }}</td>
               <td class="text-nowrap">{{ tpl.paper }}</td>
               <td class="small">{{ tpl.cols|join:"、" }}</td>
@@ -90,6 +94,16 @@
                      href="{% url 'templates' %}?doc=rundown&path=table&edit={{ tpl.id }}">
                     <i class="bi bi-pencil me-1"></i>编辑
                   </a>
+                  <form method="post" action="{% url 'templates' %}?doc=rundown&path=table" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="{% if tpl.id == default_id %}clear_default{% else %}set_default{% endif %}">
+                    <input type="hidden" name="kind" value="rundown">
+                    <input type="hidden" name="id" value="{{ tpl.id }}">
+                    <button class="btn-subtle theme-secondary btn-sm" type="submit"
+                            title="{% if tpl.id == default_id %}取消后打印/导出回退第一条{% else %}打印/导出未指定模板时使用它{% endif %}">
+                      {% if tpl.id == default_id %}取消默认{% else %}设为默认{% endif %}
+                    </button>
+                  </form>
                   <form method="post" action="{% url 'templates' %}?doc=rundown&path=table" class="d-inline"
                         data-confirm="确定删除模板「{{ tpl.name }}」吗？已引用它的串联单打印时会回退默认模板。" data-danger>
                     {% csrf_token %}
@@ -130,7 +144,10 @@
           {% for tpl in docform_tpls %}
             <tr>
               <td class="text-nowrap">{{ tpl.id }}</td>
-              <td>{{ tpl.name }}</td>
+              <td>
+                {{ tpl.name }}
+                {% if tpl.id == default_id %}<span class="badge theme-primary ms-1">默认</span>{% endif %}
+              </td>
               <td class="text-nowrap">{{ tpl.paper }}</td>
               <td class="text-nowrap">{{ tpl.rows }}</td>
               <td class="small">{{ tpl.remark }}</td>
@@ -140,6 +157,16 @@
                      href="{% url 'templates' %}?doc=docform&path=table&edit={{ tpl.id }}">
                     <i class="bi bi-pencil me-1"></i>编辑
                   </a>
+                  <form method="post" action="{% url 'templates' %}?doc=docform&path=table" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="{% if tpl.id == default_id %}clear_default{% else %}set_default{% endif %}">
+                    <input type="hidden" name="kind" value="docform">
+                    <input type="hidden" name="id" value="{{ tpl.id }}">
+                    <button class="btn-subtle theme-secondary btn-sm" type="submit"
+                            title="{% if tpl.id == default_id %}取消后打印/导出回退第一条{% else %}打印/导出未指定模板时使用它{% endif %}">
+                      {% if tpl.id == default_id %}取消默认{% else %}设为默认{% endif %}
+                    </button>
+                  </form>
                   <form method="post" action="{% url 'templates' %}?doc=docform&path=table" class="d-inline"
                         data-confirm="确定删除审播单模板「{{ tpl.name }}」吗？" data-danger>
                     {% csrf_token %}
@@ -173,7 +200,7 @@
               data-bs-toggle="collapse" data-bs-target="#colDict" aria-expanded="false" aria-controls="colDict">
         <i class="bi bi-chevron-down app-adv-caret" aria-hidden="true"></i>
         <span class="h6 mb-0">栏目字典</span>
-        <span class="app-page-sub">（{{ columns|length }} 个；作为编排页与模板「栏目」列的输入建议）</span>
+        <span class="app-page-sub">（{{ columns|length }} 个；作为编排页输入建议，与模板行标签重名时会在预览里标注「栏目」）</span>
       </button>
     </div>
     <div class="collapse" id="colDict">
@@ -487,6 +514,7 @@
 
 {% block scripts %}
 {{ rowdef_keys|json_script:"rowdefKeys" }}
+{{ col_names|json_script:"colNames" }}
 <script src="{% static 'tpl_rowdef.js' %}?v=20261102"></script>
 <script>
   (function () {

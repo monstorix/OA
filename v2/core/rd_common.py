@@ -30,6 +30,7 @@ from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTp
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import SAFE_FILENAME, is_editor, parse_date, prefix_text, to_int
+from core.tpldefault import get_default_id
 
 
 
@@ -190,6 +191,10 @@ def _template_payload(tpl: RundownTpl | None) -> dict:
 
 def _template_for(tpl_id: int) -> dict:
     tpl = RundownTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
+    if tpl is None:
+        # 未指定模板 → 用「设为默认」的那套；没有再回退到第一条
+        default_id = get_default_id("rundown")
+        tpl = RundownTpl.objects.filter(pk=default_id).first() if default_id else None
     if tpl is None:
         tpl = RundownTpl.objects.order_by("id").first()
     return _template_payload(tpl)

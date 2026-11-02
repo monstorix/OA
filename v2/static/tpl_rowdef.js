@@ -31,6 +31,11 @@
     content: '（正文摘要）',
     blank: ''
   };
+  var COLS = (function () {
+    var el = document.getElementById('colNames');
+    try { return JSON.parse((el || {}).textContent || '[]'); } catch (e) { return []; }
+  })();
+
   var KEY_LABEL = {
     title: '标题', reporter: '记者', gjdata: '播出日期', doctype: '平台类型',
     tags: '标签', status: '审稿状态', docid: '记录号', content: '正文', blank: '留空'
@@ -121,7 +126,11 @@
       groups.forEach(function (group) {
         var key = group.key;
         var value = key === 'blank' ? '' : (SAMPLE[key] !== undefined ? SAMPLE[key] : '—');
-        html.push('<td class="table-light fw-semibold text-nowrap" style="width:28%;">' + escapeHtml(group.label || '　') + '</td>');
+        var isCol = group.label && COLS.indexOf(group.label.trim()) >= 0;
+        html.push('<td class="table-light fw-semibold text-nowrap" style="width:28%;">' +
+          escapeHtml(group.label || '　') +
+          (isCol ? '<span class="badge theme-secondary ms-1" title="该标签也是栏目字典条目（仅提示，不影响打印）">栏目</span>' : '') +
+          '</td>');
         html.push('<td>' + (value ? escapeHtml(value) : '&nbsp;') + '</td>');
       });
       html.push('</tr>');
@@ -130,7 +139,12 @@
     html.push('</tbody></table>');
     preview.innerHTML = rows ? html.join('') : '<p class="fg-3 small mb-0">（无内容）</p>';
     if (hint) {
-      hint.textContent = rows + ' 行 / ' + lines.reduce(function (n, g) { return n + g.length; }, 0) + ' 组';
+      var groups = lines.reduce(function (n, g) { return n + g.length; }, 0);
+      var matched = 0;
+      lines.forEach(function (gs) {
+        gs.forEach(function (g) { if (g.label && COLS.indexOf(g.label.trim()) >= 0) { matched += 1; } });
+      });
+      hint.textContent = rows + ' 行 / ' + groups + ' 组' + (matched ? '（' + matched + ' 个标签已是栏目）' : '');
     }
   }
 

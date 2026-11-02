@@ -22,6 +22,7 @@ from core.common import is_editor, to_int
 from core.decorators import role_required
 from core.http_utils import XLSX_CONTENT_TYPE, attachment_response
 from core.models import DocformTpl, RundownCol, RundownTpl
+from core.tpldefault import clear_default, get_default_id, set_default_id
 
 COL_KEYS = ["seq", "colname", "title", "reporter", "duration", "source", "remark"]
 COL_LABELS = {
@@ -225,6 +226,8 @@ def template_page(request):
             tpl_id = to_int(request.POST.get("id"), 0)
             if tpl_id > 0:
                 RundownTpl.objects.filter(pk=tpl_id).delete()
+                if get_default_id("rundown") == tpl_id:
+                    clear_default("rundown")
             return redirect(back + "&msg=deleted")
         elif action == "docform_save":
             tpl_id = to_int(request.POST.get("id"), 0)
@@ -251,7 +254,16 @@ def template_page(request):
             tpl_id = to_int(request.POST.get("id"), 0)
             if tpl_id > 0:
                 DocformTpl.objects.filter(pk=tpl_id).delete()
+                if get_default_id("docform") == tpl_id:
+                    clear_default("docform")
             return redirect(back + "&msg=fdeleted")
+        elif action in ("set_default", "clear_default"):
+            kind = _kind(request.POST.get("kind") or active_doc)
+            if action == "set_default":
+                set_default_id(kind, to_int(request.POST.get("id"), 0))
+                return redirect("/templates/?doc=%s&path=table&msg=defaultok" % kind)
+            clear_default(kind)
+            return redirect("/templates/?doc=%s&path=table&msg=defaultoff" % kind)
         elif action == "col_add":
             name = _clip(request.POST.get("name"), 50)
             if name:
@@ -345,6 +357,8 @@ def template_page(request):
         "xlsxbig": "模板文件超过 8MB 上限。",
         "xlsxbad": "文件不是有效的 XLSX 工作簿。",
         "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
+        "defaultok": "已设为默认模板：打印/导出未指定模板时使用它。",
+        "defaultoff": "已取消默认模板，回退为第一条。",
     }
     message = message or messages.get((request.GET.get("msg") or "").strip(), "")
 
@@ -389,6 +403,8 @@ def template_page(request):
             "xlsx": _xlsx_info(active_doc),
             "xlsx_other": _xlsx_info("docform" if active_doc == "rundown" else "rundown"),
             "xlsx_tokens": XLSX_TOKENS[active_doc],
+            "default_id": get_default_id(active_doc),
+            "col_names": [col.name for col in RundownCol.objects.order_by("sortno", "id")[:200]],
             "rowdef_keys": ["title", "reporter", "gjdata", "doctype", "tags",
                             "status", "docid", "content", "blank"],
         },

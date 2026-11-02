@@ -23,6 +23,7 @@ from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import DATE_RE, is_editor, parse_ids, prefix_text, to_int, user_exists
+from core.tpldefault import get_default_id
 
 FORM_KEYS = {"title", "reporter", "gjdata", "doctype", "tags", "status", "docid", "content", "blank"}
 DEFAULT_ROWDEF = (
@@ -81,6 +82,10 @@ def _template_payload(tpl: DocformTpl | None) -> dict:
 
 def _template_for(tpl_id: int) -> dict:
     tpl = DocformTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
+    if tpl is None:
+        # 未指定模板 → 用「设为默认」的那套；没有再回退到第一条
+        default_id = get_default_id("docform")
+        tpl = DocformTpl.objects.filter(pk=default_id).first() if default_id else None
     if tpl is None:
         tpl = DocformTpl.objects.order_by("id").first()
     return _template_payload(tpl)
