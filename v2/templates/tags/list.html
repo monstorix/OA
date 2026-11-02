@@ -46,22 +46,23 @@
       </thead>
       <tbody>
       {% for row in rows %}
-        <tr>
+        <tr class="tag-row">
           <td>{{ row.id }}</td>
           <td>
             <span id="prev{{ row.id }}"
                   class="tag has-icon tag-badge {% if row.kind == 2 %}tag-type{% else %}tag-col{% endif %}"
-                  style="background:{{ row.color }};">
-              <i data-lucide="{% if row.kind == 2 %}tag{% else %}hash{% endif %}"></i>{{ row.name }}
+                  style="background:{{ row.color }};" data-tag-preview>
+              <i data-lucide="{% if row.kind == 2 %}tag{% else %}hash{% endif %}"></i><span data-tag-preview-text>{{ row.name }}</span>
             </span>
           </td>
           <td>
-            <input form="fsave{{ row.id }}" class="input is-small" type="text" name="name"
-                   maxlength="50" value="{{ row.name }}" style="width:100%;min-width:7rem;">
+            <input form="fsave{{ row.id }}" class="input is-small tag-field" type="text" name="name"
+                   maxlength="50" value="{{ row.name }}" data-orig="{{ row.name }}" style="width:100%;min-width:7rem;" disabled>
           </td>
           <td>
             <div class="select is-small">
-              <select form="fsave{{ row.id }}" name="kind" title="类型：每稿 1 个；专栏：可多值">
+              <select form="fsave{{ row.id }}" name="kind" class="tag-field" data-orig="{{ row.kind }}"
+                      title="类型：每稿 1 个；专栏：可多值" disabled>
                 <option value="2"{% if row.kind == 2 %} selected{% endif %}>类型</option>
                 <option value="3"{% if row.kind == 3 %} selected{% endif %}>专栏</option>
               </select>
@@ -69,8 +70,7 @@
           </td>
           <td>
             <div class="select is-small">
-              <select form="fsave{{ row.id }}" name="color"
-                      onchange="document.getElementById('prev{{ row.id }}').style.background=this.value;">
+              <select form="fsave{{ row.id }}" name="color" class="tag-field" data-orig="{{ row.color }}" disabled>
                 {% for p in palette %}
                   <option value="{{ p.value }}" style="background:{{ p.value }};"{% if row.color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
                 {% endfor %}
@@ -80,15 +80,24 @@
           <td>
             {% if row.usage %}{{ row.usage }} 篇{% else %}<span class="has-text-grey">未使用</span>{% endif %}
           </td>
-          <td>
-            <button form="fsave{{ row.id }}" class="button is-small is-link is-light" type="submit">
+          <td class="td-actions">
+            <button type="button" class="button is-small is-link is-light tag-edit-btn">
+              <span class="icon is-small"><i data-lucide="square-pen"></i></span><span>编辑</span>
+            </button>
+            <button form="fsave{{ row.id }}" class="button is-small is-link tag-save-btn is-hidden" type="submit">
               <span class="icon is-small"><i data-lucide="save"></i></span><span>保存</span>
             </button>
-            <button form="fsave{{ row.id }}" class="button is-small is-danger is-light" type="submit"
-                    formaction="{% url 'tag_delete' row.id %}"
-                    data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger>
-              <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
-            </button>
+            <button type="button" class="button is-small is-light tag-cancel-btn is-hidden">取消</button>
+            <details class="app-row-menu tag-more">
+              <summary class="button is-small is-light">更多</summary>
+              <div class="app-row-menu-list">
+                <button form="fsave{{ row.id }}" class="button is-small is-danger is-light" type="submit"
+                        formaction="{% url 'tag_delete' row.id %}"
+                        data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger>
+                  <span class="icon is-small"><i data-lucide="trash-2"></i></span><span>删除</span>
+                </button>
+              </div>
+            </details>
           </td>
         </tr>
       {% endfor %}
@@ -178,6 +187,7 @@
 
 {% block scripts %}
 <script src="{% static 'ui.js' %}?v=20261102"></script>
+<script src="{% static 'tags_list.js' %}?v=20261102"></script>
 <script>
   (function () {
     var modal = document.getElementById('tagAddModal');

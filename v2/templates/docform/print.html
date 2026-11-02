@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>审播单 · {{ count }} 篇</title>
-  {% if not offline %}<link rel="stylesheet" href="{% static 'bulma.min.css' %}">{% endif %}
+  {% if not offline %}
+    <link rel="stylesheet" href="{% static 'bulma.min.css' %}">
+    <link rel="stylesheet" href="{% static 'app.css' %}">
+  {% endif %}
   <style>
     @page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }
     body { margin: 0; background: {% if offline %}#fff{% else %}#e8e8e8{% endif %}; font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
@@ -44,15 +47,25 @@
 {% if not offline %}
   <div class="rdx-toolbar">
     {% csrf_token %}
-    <div class="buttons mb-0">
-      <button type="button" class="button is-small is-light" id="rdxEditBtn">编辑信息</button>
-      <button type="button" class="button is-small is-success" id="rdxSaveBtn" style="display:none;"><span id="rdxSaveLbl">保存修改</span></button>
-      <button type="button" class="button is-small is-link" id="rdxPrintBtn">打印 / 另存为 PDF</button>
-      <a class="button is-small" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
-      <a class="button is-small" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
-      <a class="button is-small is-light" href="{% url 'docform_picker' %}">返回选择</a>
-    </div>
-    <span class="rdx-meta">共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>
+    <header class="app-page-header mb-0">
+      <a class="app-page-back" href="{% url 'docform_picker' %}" aria-label="返回选择" title="返回选择">←</a>
+      <div>
+        <h1 class="app-page-title">审播单</h1>
+        <span class="app-page-sub">共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>
+      </div>
+      <div class="app-page-actions">
+        <button type="button" class="button is-small is-light" id="rdxEditBtn">编辑信息</button>
+        <button type="button" class="button is-small is-success" id="rdxSaveBtn" style="display:none;"><span id="rdxSaveLbl">保存修改</span></button>
+        <details class="app-export-menu">
+          <summary class="button is-small is-light">导出</summary>
+          <div class="app-export-menu-list">
+            <a href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
+            <a href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
+          </div>
+        </details>
+        <button type="button" class="button is-small is-link" id="rdxPrintBtn">打印 / PDF</button>
+      </div>
+    </header>
   </div>
 {% endif %}
 {% for page in pages %}

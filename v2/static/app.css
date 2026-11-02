@@ -212,6 +212,76 @@
 .app-module-desc { color: hsl(0, 0%, 45%); font-size: .75rem; margin-top: .1rem; }
 .app-module-meta { margin-left: auto; color: hsl(0, 0%, 50%); font-size: .75rem; white-space: nowrap; }
 
+/* ---------- 5. 表格行内编辑与行菜单 ---------- */
+.tag-row .tag-field:disabled {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  opacity: 1;
+  padding-left: 0;
+}
+.tag-row .select:has(select:disabled)::after { display: none; }
+
+.app-row-menu {
+  position: relative;
+  display: inline-block;
+}
+.app-row-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.app-row-menu > summary::-webkit-details-marker { display: none; }
+.app-row-menu[open] > summary { box-shadow: 0 0 0 1px hsl(0, 0%, 86%); }
+.app-row-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + .25rem);
+  z-index: 40;
+  min-width: 7rem;
+  padding: .3rem;
+  background: #fff;
+  border: 1px solid hsl(0, 0%, 90%);
+  border-radius: .4rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+}
+.app-row-menu-list button,
+.app-row-menu-list a {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+
+/* ---------- 6. 打印页导出菜单 ---------- */
+.app-export-menu { position: relative; display: inline-block; }
+.app-export-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.app-export-menu > summary::-webkit-details-marker { display: none; }
+.app-export-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + .25rem);
+  z-index: 40;
+  min-width: 10rem;
+  padding: .3rem;
+  background: #fff;
+  border: 1px solid hsl(0, 0%, 90%);
+  border-radius: .4rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+}
+.app-export-menu-list a {
+  display: block;
+  padding: .45rem .7rem;
+  color: inherit;
+  font-size: .8125rem;
+  white-space: nowrap;
+  border-radius: .25rem;
+}
+.app-export-menu-list a:hover { background: hsl(221, 14%, 96%); }
+
 @media screen and (max-width: 900px) {
   .app-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-group-grid { grid-template-columns: 1fr; }
