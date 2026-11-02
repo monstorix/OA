@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from django.db import connection, transaction
 from django.db.models import F, OuterRef, Subquery
@@ -21,19 +21,16 @@ from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
-from core.models import Doc, DocRevision, OAUser, SiteSetting, Tag
+from core.models import Doc, DocRevision, OAUser, Tag
+from core.tagconfig import platform_cfg as _platform_cfg
+from core.tagconfig import tag_color as _tag_color
 
 ROWS_PER_PAGE = 30
 EDITOR_ROLES = {"bj", "admin"}
 SORT_KEYS = {"id", "play", "submit", "reporter"}
 EDITOR_UROLES = {"编辑", "管理员", "总监", "副总", "制片人", "责任编辑"}
-DEFAULT_PLATFORM = {
-    0: ("标准", "#D6EAF8"),
-    1: ("新媒", "#FCF3CF"),
-}
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
-_SAFE_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{1,6}$")
 
 
 def _is_editor(user) -> bool:
@@ -75,36 +72,6 @@ def _to_int(raw, default: int = 0) -> int:
         return int(str(raw).strip())
     except (TypeError, ValueError):
         return default
-
-
-def _tag_color(raw: str | None) -> str:
-    value = (raw or "").strip()
-    return value if _SAFE_COLOR_RE.match(value) else "#E5ECF9"
-
-
-def _platform_cfg() -> dict[int, tuple[str, str]]:
-    names = dict(DEFAULT_PLATFORM)
-    rows = SiteSetting.objects.filter(
-        setting_key__in=[
-            "tag_platform_0_name",
-            "tag_platform_0_color",
-            "tag_platform_1_name",
-            "tag_platform_1_color",
-        ]
-    ).values_list("setting_key", "setting_value")
-    for key, value in rows:
-        text = (value or "").strip()
-        if not text:
-            continue
-        if key == "tag_platform_0_name":
-            names[0] = (text[:20], names[0][1])
-        elif key == "tag_platform_0_color":
-            names[0] = (names[0][0], _tag_color(text))
-        elif key == "tag_platform_1_name":
-            names[1] = (text[:20], names[1][1])
-        elif key == "tag_platform_1_color":
-            names[1] = (names[1][0], _tag_color(text))
-    return names
 
 
 def _status(value) -> int:
@@ -361,7 +328,7 @@ def doc_edit(request, doc_id: int = 0):
         main_uid = reporter_uid
         reporter_name = ""
 
-        if modtime:
+        if doc.modder:
             modder_name = (
                 OAUser.objects.filter(pk=doc.modder).values_list("username", flat=True).first()
                 or ""
@@ -498,6 +465,55 @@ def _user_exists(uid: int) -> bool:
     return uid > 0 and OAUser.objects.filter(pk=uid).exists()
 
 
+def _sync_reporters(cur, doc_id: int, rep_list_raw: str, main_uid: int, *, create: bool = False) -> None:
+    """同步稿件-记者绑定。
+
+    旧站注释声明「repListCur 为空＝未提供绑定信息，不清空既有绑定」，
+    但其实现会在空清单时只保留主记者、删掉全部合作记者（遗留缺陷）。
+    这里按注释本意实现：更新时清单为空直接跳过；新建时至少绑定主记者。
+    """
+    raw = (rep_list_raw or "").strip()
+    if not raw and not create:
+        return
+
+    keep: set[int] = set()
+    for chunk in raw.split(","):
+        uid = _to_int(chunk, 0)
+        if uid > 0:
+            keep.add(uid)
+    if _user_exists(main_uid):
+        keep.add(main_uid)
+    if not keep:
+        return
+
+    existing_users = set(OAUser.objects.filter(id__in=keep).values_list("id", flat=True))
+    keep &= existing_users
+    if not keep:
+        return
+
+    cur.execute("SELECT user_id FROM doc_reporters WHERE doc_id=%s", [doc_id])
+    stale = {int(row[0]) for row in cur.fetchall()} - keep
+    if stale:
+        cur.execute(
+            "DELETE FROM doc_reporters WHERE doc_id=%s AND user_id IN ("
+            + ",".join(["%s"] * len(stale)) + ")",
+            [doc_id, *sorted(stale)],
+        )
+    for uid in sorted(keep):
+        cur.execute(
+            "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (%s, %s, NULL) "
+            "ON DUPLICATE KEY UPDATE user_id = user_id",
+            [doc_id, uid],
+        )
+    cur.execute(
+        "UPDATE doc SET Reporter = "
+        "(SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=%s) "
+        "WHERE id=%s AND (Reporter IS NULL OR Reporter = 0) "
+        "AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=%s)",
+        [doc_id, doc_id, doc_id],
+    )
+
+
 def _next_free_id() -> int:
     sql = (
         "SELECT COALESCE("
@@ -539,12 +555,12 @@ def _conflict_page(request, doc_id: int, current: dict, my_state: dict):
     )
 
 
-def _message_page(request, message: str, doc_id: int = 0, danger: bool = True):
+def _message_page(request, message: str, doc_id: int = 0, danger: bool = True, status: int = 200):
     return render(
         request,
         "docs/message.html",
         {"message": message, "doc_id": doc_id, "danger": danger},
-        status=403 if danger and "权限" in message else 200,
+        status=status,
     )
 
 
@@ -577,7 +593,13 @@ def doc_save(request, doc_id: int = 0):
         if doc is None:
             return render(request, "docs/notfound.html", status=404)
         if not _own_ok(user, doc):
-            return _message_page(request, "无权限修改该稿件：记者仅能编辑自己参与或上稿的稿件", doc_id, danger=False)
+            return _message_page(
+                request,
+                "无权限修改该稿件：记者仅能编辑自己参与或上稿的稿件",
+                doc_id,
+                danger=False,
+                status=403,
+            )
 
     # —— 乐观锁冲突预检（与旧站同口径）——
     if doc_id:
@@ -600,39 +622,28 @@ def doc_save(request, doc_id: int = 0):
             base_ver = current_ver
 
     updated = True
+    write_doc_id = doc_id
     try:
         with transaction.atomic():
             with connection.cursor() as cur:
                 if doc_id:
-                    sets = ["DocTitle=%s"]
-                    params: list = [title]
+                    updates = {"DocTitle": title, "DocContent": content}
                     if main_reporter:
-                        sets.append("Reporter=%s")
-                        params.append(main_reporter)
+                        updates["Reporter"] = main_reporter
                     if gjdata:
-                        sets.append("gjdata=%s")
-                        params.append(gjdata)
-                    sets.append("DocContent=%s")
-                    params.append(content)
+                        updates["gjdata"] = datetime.strptime(gjdata, "%Y-%m-%d")
                     if doc_type is not None:
-                        sets.append("type=%s")
-                        params.append(doc_type)
+                        updates["type"] = doc_type
                     if status is not None:
-                        sets.append("status=%s")
-                        sets.append("modder=%s")
-                        sets.append("modtime=%s")
-                        params.extend([status, user.id, _today()])
-                    where = "id=%s"
-                    where_params: list = [doc_id]
+                        updates["status"] = status
+                        updates["modder"] = user.id
+                        updates["modtime"] = datetime.combine(date.today(), time.min)
+                    queryset = Doc.objects.filter(pk=doc_id)
                     if base_ver > 0:
-                        sets.append("ver = ver + 1")
-                        where += " AND ver=%s"
-                        where_params.append(base_ver)
-                    cur.execute(
-                        "UPDATE doc SET " + ", ".join(sets) + " WHERE " + where,
-                        params + where_params,
-                    )
-                    if base_ver > 0 and cur.rowcount == 0:
+                        queryset = queryset.filter(ver=base_ver)
+                        updates["ver"] = F("ver") + 1
+                    updated_count = queryset.update(**updates)
+                    if base_ver > 0 and updated_count == 0:
                         updated = False
                     if updated and base_ver > 0:
                         if _rev_diff_has_text_change(rev_diff):
@@ -648,53 +659,19 @@ def doc_save(request, doc_id: int = 0):
                         )
 
                     if updated:
-                        keep: set[int] = set()
-                        if rep_list_cur.strip():
-                            for chunk in rep_list_cur.split(","):
-                                uid = _to_int(chunk, 0)
-                                if uid > 0:
-                                    keep.add(uid)
-                        main_uid = _to_int(
+                        main_uid = main_reporter or _to_int(
                             Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first(),
                             0,
                         )
-                        if _user_exists(main_uid):
-                            keep.add(main_uid)
-                        if keep:
-                            cur.execute(
-                                "SELECT user_id FROM doc_reporters WHERE doc_id=%s", [doc_id]
-                            )
-                            existing = {int(row[0]) for row in cur.fetchall()}
-                            stale = existing - keep
-                            if stale:
-                                cur.execute(
-                                    "DELETE FROM doc_reporters WHERE doc_id=%s AND user_id IN ("
-                                    + ",".join(["%s"] * len(stale))
-                                    + ")",
-                                    [doc_id, *sorted(stale)],
-                                )
-                            for uid in sorted(keep):
-                                cur.execute(
-                                    "INSERT INTO doc_reporters (doc_id, user_id, score) "
-                                    "VALUES (%s, %s, NULL) "
-                                    "ON DUPLICATE KEY UPDATE user_id = user_id",
-                                    [doc_id, uid],
-                                )
-                            cur.execute(
-                                "UPDATE doc SET Reporter = "
-                                "(SELECT MIN(user_id) FROM doc_reporters WHERE doc_id=%s) "
-                                "WHERE id=%s AND (Reporter IS NULL OR Reporter = 0) "
-                                "AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=%s)",
-                                [doc_id, doc_id, doc_id],
-                            )
+                        _sync_reporters(cur, doc_id, rep_list_cur, main_uid)
                 else:
-                    next_id = _next_free_id()
+                    write_doc_id = _next_free_id()
                     for child_table in ("doc_revisions", "doc_edit_locks", "doc_reporters"):
-                        cur.execute(f"DELETE FROM {child_table} WHERE doc_id=%s", [next_id])
+                        cur.execute(f"DELETE FROM {child_table} WHERE doc_id=%s", [write_doc_id])
 
                     reporter_uid = main_reporter if main_reporter else user.id
                     columns = ["id", "DocTitle", "Docdata", "Reporter", "gjdata", "DocContent"]
-                    values: list = [next_id, title, datetime.now(), reporter_uid]
+                    values: list = [write_doc_id, title, datetime.now(), reporter_uid]
                     values.append(gjdata if gjdata else None)
                     values.append(content)
                     if status is not None:
@@ -710,23 +687,22 @@ def doc_save(request, doc_id: int = 0):
                         f"INSERT INTO doc ({','.join(columns)}) VALUES ({placeholders})",
                         values,
                     )
-                    if reporter_uid > 0:
-                        cur.execute(
-                            "INSERT INTO doc_reporters (doc_id, user_id) VALUES (%s, %s) "
-                            "ON DUPLICATE KEY UPDATE user_id = user_id",
-                            [next_id, reporter_uid],
-                        )
-                    doc_id = next_id
+                    _sync_reporters(cur, write_doc_id, rep_list_cur, reporter_uid, create=True)
 
                 if updated:
-                    cur.execute("DELETE FROM doc_tags WHERE doc_id=%s", [doc_id])
+                    cur.execute("DELETE FROM doc_tags WHERE doc_id=%s", [write_doc_id])
                     for tag_id in tag_ids:
                         cur.execute(
                             "INSERT INTO doc_tags (doc_id, tags_id) VALUES (%s, %s)",
-                            [doc_id, tag_id],
+                            [write_doc_id, tag_id],
                         )
     except Exception as exc:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
-        return _message_page(request, f"稿件写入数据库时发生错误，内容尚未保存：{exc}", doc_id)
+        return _message_page(
+            request,
+            f"稿件写入数据库时发生错误，内容尚未保存：{exc}",
+            doc_id,
+            status=500,
+        )
 
     if not updated:
         current = Doc.objects.filter(pk=doc_id).values("DocTitle", "DocContent", "ver").first()
@@ -751,6 +727,9 @@ def doc_review(request, doc_id: int, st: int):
         return redirect("/docs/?denied=review")
     if st not in (1, 2):
         return HttpResponseBadRequest("审稿状态不合法")
+    doc = Doc.objects.filter(pk=doc_id).first()
+    if doc is None:
+        return render(request, "docs/notfound.html", status=404)
     with connection.cursor() as cur:
         cur.execute(
             "UPDATE doc SET status=%s, modder=%s, modtime=%s WHERE id=%s",
@@ -764,6 +743,8 @@ def doc_review(request, doc_id: int, st: int):
 def doc_delete(request, doc_id: int):
     if not _is_editor(request.user):
         return redirect("/docs/?denied=del")
+    if not Doc.objects.filter(pk=doc_id).exists():
+        return render(request, "docs/notfound.html", status=404)
     with transaction.atomic():
         with connection.cursor() as cur:
             for table in ("doc", "doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
