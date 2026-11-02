@@ -86,7 +86,7 @@
   {% if current_user.is_authenticated and active_section %}
     <nav class="app-subnav bg-1" aria-label="{{ active_section.label }}（组内导航）">
       <div class="container-fluid">
-        <ul class="nav app-subnav-list flex-nowrap">
+        <ul class="nav nav-underline app-subnav-list flex-nowrap">
           {% for it in active_section.items %}
             <li class="nav-item">
               <a class="nav-link{% if it.active %} active{% endif %}" href="{{ it.url }}"

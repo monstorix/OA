@@ -50,17 +50,15 @@
 
     <div class="collapse{% if adv_active %} show{% endif %}" id="advScore">
       <div class="app-adv-grid">
-        {% if is_editor %}
-          <div>
-            <label class="form-label" for="scoreReporter">记者</label>
-            <select class="form-control form-control-sm" id="scoreReporter" name="jf">
-              <option value="0">全部记者</option>
-              {% for user in reporter_options %}
-                <option value="{{ user.id }}"{% if jf == user.id %} selected{% endif %}>{{ user.username }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        {% endif %}
+        <div>
+          <label class="form-label" for="scoreReporter">记者</label>
+          <select class="form-control form-control-sm" id="scoreReporter" name="jf">
+            <option value="0">全部记者</option>
+            {% for user in reporter_options %}
+              <option value="{{ user.id }}"{% if jf == user.id %} selected{% endif %}>{{ user.username }}</option>
+            {% endfor %}
+          </select>
+        </div>
         <div>
           <label class="form-label" for="scoreTag">标签</label>
           <select class="form-control form-control-sm" id="scoreTag" name="tg">
@@ -97,6 +95,7 @@
   </span>
 </div>
 
+{% if filter_hint %}<div class="alert theme-warning" role="alert">{{ filter_hint }}</div>{% endif %}
 {% if notice %}<div class="alert theme-success" role="alert">{{ notice }}</div>{% endif %}
 {% if warning %}<div class="alert theme-warning" role="alert">{{ warning }}</div>{% endif %}
 

@@ -94,11 +94,10 @@ def score_page(request):
     start, end, prev_month, next_month = _month_bounds(month)
     is_editor = common.is_editor(request.user)
     total = score_total()
-    reporter_filter = 0
-    tag_filter = 0
-    if is_editor:
-        reporter_filter = _int(request.GET.get("jf"))
-        tag_filter = _int(request.GET.get("tg"))
+    # 记者/标签筛选对所有角色开放；非编辑的可见范围仍限于本人参与的稿件，
+    # 因此选他人时会得到空结果，用 filter_hint 说明原因。
+    reporter_filter = _int(request.GET.get("jf"))
+    tag_filter = _int(request.GET.get("tg"))
 
     month_docs = Doc.objects.filter(type=0, DocData__gte=start, DocData__lt=end)
     filtered = month_docs
@@ -193,6 +192,9 @@ def score_page(request):
         name = next((t.name for t in tag_options if t.id == tag_filter), str(tag_filter))
         active_filters.append("标签：%s" % name)
     adv_count = sum(1 for value in (reporter_filter, tag_filter) if value)
+    filter_hint = ""
+    if not is_editor and reporter_filter and reporter_filter != request.user.id:
+        filter_hint = "记者账号只能查看本人参与的稿件，选择其他记者时结果为空。"
 
     return render(
         request,
@@ -217,6 +219,7 @@ def score_page(request):
             "active_filters": active_filters,
             "adv_active": bool(adv_count),
             "adv_count": adv_count,
+            "filter_hint": filter_hint,
             "notice": notice,
             "warning": warning,
         },

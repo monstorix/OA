@@ -48,6 +48,9 @@
   scrollbar-width: none;
 }
 .app-subnav-list::-webkit-scrollbar { display: none; }
+/* 下划线由 Bootstrap 的 .nav-underline 提供：它给 .nav-link 一条透明的
+   border-block-end，激活时把颜色设为 currentColor。因此这里**不能写 border:0**，
+   否则下划线会被覆盖掉（曾因此看起来仍像纯文字/按钮）。只覆盖颜色、间距与背景。 */
 .app-subnav .nav-link {
   display: inline-flex;
   align-items: center;
@@ -55,14 +58,20 @@
   color: var(--app-muted);
   font-size: .9rem;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
+  background: none;
 }
-.app-subnav .nav-link:hover { color: var(--app-accent); }
+.app-subnav .nav-link:hover,
+.app-subnav .nav-link:focus {
+  color: var(--app-accent);
+  background: none;
+}
 .app-subnav .nav-link.active {
   color: var(--app-accent);
   font-weight: 600;
-  border-bottom-color: var(--app-accent);
+  background: none;
 }
+/* 让指示条更粗一点，与 1px 的分隔线区分开 */
+.app-subnav { --bs-nav-underline-border-width: .15rem; }
 @media (max-width: 575.98px) {
   .app-subnav { top: 3.2rem; }
 }
@@ -203,9 +212,12 @@
 .app-toolbar-main {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  /* 基线对齐：带标签的控件（label+input）比按钮高，居中会让按钮悬在半空 */
+  align-items: flex-end;
   gap: .55rem .75rem;
 }
+/* 条件摘要与主行其它元素不同高，单独垂直居中 */
+.app-toolbar-main > .app-search-chips { align-self: center; }
 .app-toolbar-search {
   flex: 1 1 17rem;
   max-width: 30rem;
