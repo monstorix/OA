@@ -18,40 +18,25 @@ from django.shortcuts import redirect, render
 from core.decorators import role_required
 from core.models import Doc, DocTag, SiteSetting, Tag
 from core.tagconfig import PALETTE, platform_cfg, tag_color
+from core.common import is_editor, to_int
 
 SPACE_RE = re.compile(r"\s+")
 
 PAGE_SIZE = 20
-EDITOR_ROLES = {"bj", "admin"}
-
-
-def _is_editor(user) -> bool:
-    return getattr(user, "role", "") in EDITOR_ROLES
-
-
-def _to_int(raw, default: int = 0) -> int:
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return default
-
 
 def _redirect(path: str = "/tags/", **params):
     return redirect(f"{path}?{urlencode(params)}" if params else path)
-
 
 def _normalize_col(raw: str | None) -> str:
     """专栏名规范化：去掉用户可能一并粘贴的【】，保留内部空格。"""
     text = (raw or "").strip().replace("【", "").replace("】", "").strip()
     return text[:50]
 
-
 def _match_pattern(name: str, mode: str) -> str:
     compact = SPACE_RE.sub("", name or "")
     if not compact:
         return ""
     return f"【{compact}】" if mode != "any" else compact
-
 
 def _attach_queryset(name: str, mode: str):
     pattern = _match_pattern(name, mode)
@@ -64,22 +49,20 @@ def _attach_queryset(name: str, mode: str):
         pattern,
     )
 
-
 def _palette_options():
     return [{"name": name, "value": value} for name, value in PALETTE]
-
 
 @role_required()
 def tag_list(request):
     user = request.user
-    if not _is_editor(user):
+    if not is_editor(user):
         return redirect("/docs/?denied=area")
 
     kw = (request.GET.get("kw") or "").strip()
-    kd = _to_int(request.GET.get("kd"), 0)
+    kd = to_int(request.GET.get("kd"), 0)
     if kd not in (2, 3):
         kd = 0
-    page = max(1, _to_int(request.GET.get("page"), 1))
+    page = max(1, to_int(request.GET.get("page"), 1))
 
     queryset = Tag.objects.all()
     if kw:
@@ -109,7 +92,7 @@ def tag_list(request):
             "id": tag.id,
             "name": tag.name or "",
             "color": tag_color(tag.color),
-            "kind": 2 if _to_int(tag.kind, 3) == 2 else 3,
+            "kind": 2 if to_int(tag.kind, 3) == 2 else 3,
             "usage": usage.get(tag.id, 0),
         }
         for tag in tags
@@ -147,11 +130,10 @@ def tag_list(request):
         },
     )
 
-
 @role_required()
 def tag_maint(request):
     """平台标签显示配置与历史数据一致性维护。"""
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     doc_total = Doc.objects.count()
@@ -193,11 +175,10 @@ def tag_maint(request):
         },
     )
 
-
 @role_required()
 def tag_attach(request):
     """旧稿专栏标签化：按关键字或【标记】预览匹配，确认后批量挂接。"""
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     name = _normalize_col(request.GET.get("name"))
@@ -228,8 +209,8 @@ def tag_attach(request):
     applied = (request.GET.get("applied") or "") == "1"
     if applied:
         context["ok_msg"] = (
-            f"已挂接 {_to_int(request.GET.get('attached'), 0)} 篇"
-            f"（此前已挂接 {_to_int(request.GET.get('already'), 0)} 篇保持不变）。"
+            f"已挂接 {to_int(request.GET.get('attached'), 0)} 篇"
+            f"（此前已挂接 {to_int(request.GET.get('already'), 0)} 篇保持不变）。"
         )
 
     if not name:
@@ -238,7 +219,7 @@ def tag_attach(request):
     queryset, pattern = _attach_queryset(name, mode)
     existing = Tag.objects.filter(name=name).first()
     context["existing"] = existing
-    if existing is not None and _to_int(existing.kind, 3) != 3:
+    if existing is not None and to_int(existing.kind, 3) != 3:
         context["conflict"] = "同名标签已存在且不是专栏标签，请更换名称后再挂接。"
         return render(request, "tags/attach.html", context)
 
@@ -257,13 +238,12 @@ def tag_attach(request):
     ]
     return render(request, "tags/attach.html", context)
 
-
 @role_required()
 def tag_attach_apply(request):
     """确认挂接：创建或复用同名专栏标签，按匹配结果幂等批量挂接。"""
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     name = _normalize_col(request.POST.get("name"))
@@ -278,7 +258,7 @@ def tag_attach_apply(request):
         return _redirect("/tags/attach/", name=name, mode=mode, err="none")
 
     tag = Tag.objects.filter(name=name).first()
-    if tag is not None and _to_int(tag.kind, 3) != 3:
+    if tag is not None and to_int(tag.kind, 3) != 3:
         return _redirect("/tags/attach/", name=name, mode=mode, err="kind")
 
     created = False
@@ -316,12 +296,11 @@ def tag_attach_apply(request):
         created=1 if created else 0,
     )
 
-
 @role_required()
 def tag_add(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     name = (request.POST.get("name") or "").strip()
@@ -341,12 +320,11 @@ def tag_add(request):
         return _redirect(err="dup")
     return _redirect(added=name)
 
-
 @role_required()
 def tag_save(request, tag_id: int):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     tag = Tag.objects.filter(pk=tag_id).first()
@@ -371,12 +349,11 @@ def tag_save(request, tag_id: int):
         return _redirect(err="dup", kw=kw)
     return _redirect(kw=kw)
 
-
 @role_required()
 def tag_delete(request, tag_id: int):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     tag = Tag.objects.filter(pk=tag_id).first()
@@ -389,22 +366,20 @@ def tag_delete(request, tag_id: int):
         tag.delete()
     return _redirect(kw=kw)
 
-
 @role_required()
 def tag_kindfix(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
     Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
     return _redirect("/tags/maint/", fixed="kind")
-
 
 @role_required()
 def tag_typefix(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
     with transaction.atomic():
         with connection.cursor() as cur:
@@ -422,12 +397,11 @@ def tag_typefix(request):
                 )
     return _redirect("/tags/maint/", fixed="type")
 
-
 @role_required()
 def tag_platform_save(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     pname0 = (request.POST.get("pname0") or "").strip()[:20] or "标准"

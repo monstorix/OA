@@ -27,11 +27,12 @@ from django.views.decorators.http import require_POST
 from core.decorators import role_required
 from core.doclist import collaborator_map, tag_map
 from core.docx_export import html_to_docx
+from core.http_utils import attachment_response
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
+from core.common import SAFE_FILENAME, is_editor, parse_date, to_int
 
-EDITOR_ROLES = {"bj", "admin"}
 COL_LABELS = {
     "seq": "序号",
     "colname": "栏目",
@@ -43,51 +44,24 @@ COL_LABELS = {
 }
 DEFAULT_COLS = "seq,colname,title,reporter,duration,source,remark"
 EDIT_KEYS = ["colname", "title", "reporter", "duration", "source", "remark"]
-DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 DUR_MMSS = re.compile(r"^([0-9]{1,3}):([0-9]{1,2})$")
 DUR_MINSEC = re.compile(r"^([0-9]{1,3})分([0-9]{1,2})秒$")
 DUR_MIN = re.compile(r"^([0-9]{1,3})分$")
 DUR_SEC = re.compile(r"^([0-9]{1,4})秒$")
 DUR_NUM = re.compile(r"^[0-9]{1,4}$")
-SAFE_FILENAME = re.compile(r"[^\w\u4e00-\u9fff.-]+")
 TOKEN_RE = re.compile(r"\{[a-z]+\}")
 MAX_EXPORT = 50
 DEFAULT_BLANK_ROWS = 8
 DEFAULT_TXT_HEAD = "{sitename}{colname}（{date}），时长{duration}，节目单如下。"
 DEFAULT_TXT_ITEM = "{seq}. {title}"
 
-
-def _is_editor(user) -> bool:
-    return getattr(user, "role", "") in EDITOR_ROLES
-
-
 def _editor_area_guard(request):
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
     return None
 
-
-def _to_int(raw, default: int = 0) -> int:
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return default
-
-
-def _parse_date(raw: str | None) -> date | None:
-    text = (raw or "").strip()
-    match = DATE_RE.match(text)
-    if not match:
-        return None
-    try:
-        return date(*(int(x) for x in match.groups()))
-    except ValueError:
-        return None
-
-
 def _shift_day(value: date, delta: int) -> date:
     return value + timedelta(days=delta)
-
 
 def _register_col(name: str | None) -> None:
     value = (name or "").strip()[:50]
@@ -97,7 +71,6 @@ def _register_col(name: str | None) -> None:
         RundownCol.objects.get_or_create(name=value, defaults={"sortno": 0})
     except Exception:  # noqa: BLE001 —— 栏目字典登记失败不应阻断编排
         pass
-
 
 def _duration_seconds(raw: str | None) -> int:
     """时长解析：空串视为 0；无法识别返回 -1。"""
@@ -127,7 +100,6 @@ def _duration_seconds(raw: str | None) -> int:
         return int(text)
     return -1
 
-
 def _duration_norm(raw: str | None) -> str:
     text = (raw or "").strip()
     if not text:
@@ -137,7 +109,6 @@ def _duration_norm(raw: str | None) -> str:
         return text
     return f"{seconds // 60}:{seconds % 60:02d}"
 
-
 def _duration_human(seconds: int) -> str:
     seconds = max(0, seconds)
     minutes = seconds // 60
@@ -146,12 +117,10 @@ def _duration_human(seconds: int) -> str:
         return f"{minutes // 60} 小时 {minutes % 60} 分"
     return f"{minutes} 分 {rest} 秒"
 
-
 def _effective_cols(raw: str | None) -> list[str]:
     keys = [item.strip().lower() for item in (raw or "").split(",")]
     keys = [key for key in keys if key in COL_LABELS]
     return keys or DEFAULT_COLS.split(",")
-
 
 def _template_payload(tpl: RundownTpl | None) -> dict:
     if tpl is None:
@@ -173,26 +142,24 @@ def _template_payload(tpl: RundownTpl | None) -> dict:
     return {
         "id": tpl.id,
         "name": tpl.name or "",
-        "scope": _to_int(tpl.scope, 0),
+        "scope": to_int(tpl.scope, 0),
         "cols": _effective_cols(tpl.cols),
         "headtext": tpl.headtext or "",
         "signline": tpl.signline or "",
-        "signstyle": _to_int(tpl.signstyle, 0),
-        "paper": 1 if _to_int(tpl.paper, 0) == 1 else 0,
+        "signstyle": to_int(tpl.signstyle, 0),
+        "paper": 1 if to_int(tpl.paper, 0) == 1 else 0,
         "defcol": tpl.defcol or "",
         "titleprefix": tpl.titleprefix or "",
-        "headprefix": _to_int(tpl.headprefix, 0),
+        "headprefix": to_int(tpl.headprefix, 0),
         "txthead": tpl.txthead or "",
         "txtitem": tpl.txtitem or "",
     }
-
 
 def _template_for(tpl_id: int) -> dict:
     tpl = RundownTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
     if tpl is None:
         tpl = RundownTpl.objects.order_by("id").first()
     return _template_payload(tpl)
-
 
 def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -> str:
     text = pattern or ""
@@ -203,20 +170,18 @@ def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -
     columns = "".join(f"【{item.strip()}】" for item in column_csv.split("、") if item.strip())
     return text.replace("{col}", columns)
 
-
 def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     """返回 (类型标签名, 专栏标签名顿号串)。"""
     type_name = ""
     columns: list[str] = []
     for tag in tag_map([doc_id]).get(doc_id, []):
-        kind = _to_int(tag.get("kind"), 3)
+        kind = to_int(tag.get("kind"), 3)
         name = tag.get("name") or ""
         if kind == 2 and not type_name:
             type_name = name
         elif kind != 1:
             columns.append(name)
     return type_name, "、".join(columns)
-
 
 def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
     doc = Doc.objects.filter(pk=doc_id).first()
@@ -232,7 +197,7 @@ def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
     else:
         reporter_display = "、".join(coops)
 
-    doc_type = 1 if _to_int(doc.type, 0) == 1 else 0
+    doc_type = 1 if to_int(doc.type, 0) == 1 else 0
     platforms = platform_cfg()
     type_tag, col_tags = _doc_tag_parts(doc.id)
     prefix = _prefix_text(tpl.get("titleprefix") or "", platforms[doc_type][0], type_tag, col_tags)
@@ -243,7 +208,6 @@ def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
         "source": "新媒体" if doc_type == 1 else "标准",
         "type": doc_type,
     }
-
 
 def _head_text(tpl: dict, rd: Rundown) -> str:
     text = tpl.get("headtext") or "{sitename} 播出串联单"
@@ -257,7 +221,6 @@ def _head_text(tpl: dict, rd: Rundown) -> str:
         .replace("{title}", title)
     )
 
-
 def _item_rows(rd: Rundown) -> list[dict]:
     items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))
     rows = []
@@ -266,7 +229,7 @@ def _item_rows(rd: Rundown) -> list[dict]:
             {
                 "id": item.id,
                 "sortno": item.sortno,
-                "item_type": _to_int(item.item_type, 1),
+                "item_type": to_int(item.item_type, 1),
                 "doc_id": item.doc_id or 0,
                 "colname": item.colname or "",
                 "title": item.title or "",
@@ -277,7 +240,6 @@ def _item_rows(rd: Rundown) -> list[dict]:
             }
         )
     return rows
-
 
 def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     total = 0
@@ -290,7 +252,6 @@ def _duration_sum(rows: list[dict]) -> tuple[int, int]:
             total += seconds
     return total, bad
 
-
 def _col_suggestions() -> list[str]:
     names = list(RundownCol.objects.order_by("sortno", "id").values_list("name", flat=True)[:50])
     seen = set(names)
@@ -301,7 +262,6 @@ def _col_suggestions() -> list[str]:
             seen.add(text)
     return names
 
-
 @role_required()
 def rd_list(request):
     denied = _editor_area_guard(request)
@@ -309,7 +269,7 @@ def rd_list(request):
         return denied
 
     today = date.today()
-    target = _parse_date(request.GET.get("rd")) or today
+    target = parse_date(request.GET.get("rd")) or today
     sort_key = (request.GET.get("sort") or "").strip()
     sort_dir = (request.GET.get("dir") or "").strip()
     if sort_key not in ("id", "title", "colname", "items"):
@@ -356,8 +316,8 @@ def rd_list(request):
         {
             "id": t.id,
             "name": t.name or "",
-            "scope": _to_int(t.scope, 0),
-            "scope_label": {1: "标准稿件", 2: "新媒体"}.get(_to_int(t.scope, 0), "通用"),
+            "scope": to_int(t.scope, 0),
+            "scope_label": {1: "标准稿件", 2: "新媒体"}.get(to_int(t.scope, 0), "通用"),
             "defcol": t.defcol or "",
         }
         for t in RundownTpl.objects.order_by("id")
@@ -393,17 +353,16 @@ def rd_list(request):
         },
     )
 
-
 @require_POST
 @role_required()
 def rd_create(request):
     denied = _editor_area_guard(request)
     if denied:
         return denied
-    rdate = _parse_date(request.POST.get("rdate"))
+    rdate = parse_date(request.POST.get("rdate"))
     title = (request.POST.get("title") or "").strip()[:100]
     remark = (request.POST.get("remark") or "").strip()[:255]
-    tpl_id = _to_int(request.POST.get("tpl_id"), 0)
+    tpl_id = to_int(request.POST.get("tpl_id"), 0)
     colname = (request.POST.get("colname") or "").strip()[:50]
     if rdate is None or not title:
         return redirect(f"/rundown/?rd={request.POST.get('rdate') or ''}&msg=badinput")
@@ -427,7 +386,6 @@ def rd_create(request):
     _register_col(colname)
     return redirect(f"/rundown/{rundown.id}/edit/")
 
-
 @role_required()
 def rd_edit(request, rd_id: int):
     denied = _editor_area_guard(request)
@@ -444,7 +402,7 @@ def rd_edit(request, rd_id: int):
         {
             "id": t.id,
             "name": t.name or "",
-            "scope": _to_int(t.scope, 0),
+            "scope": to_int(t.scope, 0),
         }
         for t in RundownTpl.objects.order_by("id")
     ]
@@ -474,7 +432,6 @@ def rd_edit(request, rd_id: int):
         },
     )
 
-
 @require_POST
 @role_required()
 def rd_meta(request, rd_id: int):
@@ -487,7 +444,7 @@ def rd_meta(request, rd_id: int):
     title = (request.POST.get("title") or "").strip()[:100]
     if not title:
         return redirect(f"/rundown/{rd_id}/edit/")
-    tpl_id = _to_int(request.POST.get("tpl_id"), 0)
+    tpl_id = to_int(request.POST.get("tpl_id"), 0)
     if tpl_id > 0 and not RundownTpl.objects.filter(pk=tpl_id).exists():
         tpl_id = 0
     colname = (request.POST.get("colname") or "").strip()[:50]
@@ -502,7 +459,6 @@ def rd_meta(request, rd_id: int):
     _register_col(colname)
     return redirect(f"/rundown/{rd_id}/edit/?msg=saved")
 
-
 @require_POST
 @role_required()
 def rd_apply_col(request, rd_id: int):
@@ -516,7 +472,6 @@ def rd_apply_col(request, rd_id: int):
         RundownItem.objects.filter(rundown_id=rd_id).update(colname=rundown.colname)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/?msg=appcol")
-
 
 @require_POST
 @role_required()
@@ -552,7 +507,6 @@ def rd_add_item(request, rd_id: int):
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/")
 
-
 @require_POST
 @role_required()
 def rd_add_doc(request, rd_id: int):
@@ -562,7 +516,7 @@ def rd_add_doc(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
-    doc_id = _to_int(request.POST.get("doc_id"), 0)
+    doc_id = to_int(request.POST.get("doc_id"), 0)
     if doc_id <= 0:
         return JsonResponse({"ok": False, "msg": "未指定稿件"}, status=400)
     if RundownItem.objects.filter(rundown_id=rd_id, doc_id=doc_id).exists():
@@ -591,7 +545,6 @@ def rd_add_doc(request, rd_id: int):
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return JsonResponse({"ok": True, "dup": False})
 
-
 @require_POST
 @role_required()
 def rd_delete_item(request, rd_id: int, item_id: int):
@@ -601,7 +554,6 @@ def rd_delete_item(request, rd_id: int, item_id: int):
     RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).delete()
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/")
-
 
 @require_POST
 @role_required()
@@ -625,12 +577,11 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/")
 
-
 @require_POST
 @role_required()
 def rd_item_quick_edit(request, rd_id: int):
     """打印页快速编辑：批量回写条目元数据快照，不触碰稿件主表。"""
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return JsonResponse(
             {"ok": False, "msg": "只有编辑或管理员可以修改串联单条目"}, status=403
         )
@@ -648,7 +599,7 @@ def rd_item_quick_edit(request, rd_id: int):
 
     rows = []
     for index in range(count):
-        item_id = _to_int(request.POST.get(f"i{index}"), 0)
+        item_id = to_int(request.POST.get(f"i{index}"), 0)
         if item_id <= 0:
             return JsonResponse(
                 {"ok": False, "msg": f"第 {index + 1} 行缺少条目标识，请刷新页面后重试"},
@@ -695,7 +646,6 @@ def rd_item_quick_edit(request, rd_id: int):
         json_dumps_params={"ensure_ascii": False},
     )
 
-
 @require_POST
 @role_required()
 def rd_save_items(request, rd_id: int):
@@ -707,7 +657,7 @@ def rd_save_items(request, rd_id: int):
         return redirect("/rundown/")
     order = []
     for chunk in (request.POST.get("rowOrder") or "").split(","):
-        value = _to_int(chunk, 0)
+        value = to_int(chunk, 0)
         if value > 0:
             order.append(value)
     existing = set(RundownItem.objects.filter(rundown_id=rd_id).values_list("id", flat=True))
@@ -736,7 +686,6 @@ def rd_save_items(request, rd_id: int):
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/?msg=saved")
 
-
 @require_POST
 @role_required()
 def rd_delete(request, rd_id: int):
@@ -752,16 +701,15 @@ def rd_delete(request, rd_id: int):
         Rundown.objects.filter(pk=rd_id).delete()
     return redirect(f"/rundown/?rd={target}&msg=deleted")
 
-
 @role_required()
 def rd_pick(request):
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     kw = (request.GET.get("kw") or "").strip()
     type_raw = (request.GET.get("type") or "").strip()
     status_raw = (request.GET.get("status") or "").strip()
-    gjdate = _parse_date(request.GET.get("gj"))
-    rd_id = _to_int(request.GET.get("rd"), 0)
+    gjdate = parse_date(request.GET.get("gj"))
+    rd_id = to_int(request.GET.get("rd"), 0)
     queryset = Doc.objects.all()
     if type_raw in ("0", "1"):
         queryset = queryset.filter(type=int(type_raw))
@@ -797,21 +745,20 @@ def rd_pick(request):
                 "id": doc.id,
                 "title": doc.DocTitle or "",
                 "rep": display,
-                "type": 1 if _to_int(doc.type, 0) == 1 else 0,
-                "status": _to_int(doc.status, 0),
+                "type": 1 if to_int(doc.type, 0) == 1 else 0,
+                "status": to_int(doc.status, 0),
                 "date": doc.DocData.strftime("%Y-%m-%d") if doc.DocData else "",
                 "added": doc.id in added,
             }
         )
     return JsonResponse({"ok": True, "items": items}, json_dumps_params={"ensure_ascii": False})
 
-
 @role_required()
 def rd_options(request):
     """按播出日期返回可选串联单，供稿件库批量“加入串联单”使用。"""
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
-    target = _parse_date(request.GET.get("rd")) or date.today()
+    target = parse_date(request.GET.get("rd")) or date.today()
     rundowns = list(Rundown.objects.filter(rdate=target).order_by("id"))
     counts: dict[int, int] = {}
     if rundowns:
@@ -838,14 +785,13 @@ def rd_options(request):
         json_dumps_params={"ensure_ascii": False},
     )
 
-
 @require_POST
 @role_required()
 def rd_append_docs(request):
     """把稿件库勾选的稿件批量加入指定串联单（跳过已在本单的稿件）。"""
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
-    rd_id = _to_int(request.POST.get("rd"), 0)
+    rd_id = to_int(request.POST.get("rd"), 0)
     ids = _parse_export_ids(request.POST.get("ids"))
     if rd_id <= 0:
         return JsonResponse({"ok": False, "msg": "未指定串联单"}, status=400)
@@ -907,7 +853,6 @@ def rd_append_docs(request):
         json_dumps_params={"ensure_ascii": False},
     )
 
-
 def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
     rows = _item_rows(rundown)
     full_columns = rundown.colname or ""
@@ -932,15 +877,12 @@ def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
     total_seconds, bad = _duration_sum(rows)
     return rows, print_rows, blank_cells, total_seconds, bad
 
-
 def _fill_tokens(pattern: str, values: dict[str, str]) -> str:
     """一次性替换模板令牌：不把替换结果再交给后续令牌（避免内容被二次解析）。"""
     return TOKEN_RE.sub(lambda match: values.get(match.group(0), match.group(0)), pattern or "")
 
-
 def _sign_lines(tpl: dict) -> list[str]:
     return [item.strip() for item in (tpl.get("signline") or "").split(",") if item.strip()]
-
 
 def _export_table_html(tpl: dict, rows: list[dict], full_col: str, blank_rows: int) -> str:
     columns = tpl["cols"]
@@ -972,7 +914,7 @@ def _export_table_html(tpl: dict, rows: list[dict], full_col: str, blank_rows: i
         )
 
     sign_lines = _sign_lines(tpl)
-    inline_sign = _to_int(tpl.get("signstyle"), 0) == 1
+    inline_sign = to_int(tpl.get("signstyle"), 0) == 1
     if inline_sign and sign_lines:
         if len(columns) >= 3:
             name_span = len(columns) - 2
@@ -1005,7 +947,6 @@ def _export_table_html(tpl: dict, rows: list[dict], full_col: str, blank_rows: i
         )
     return html
 
-
 def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int) -> str:
     subline = "播出日期：" + (rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")
     if "duration" in tpl["cols"]:
@@ -1018,7 +959,6 @@ def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int)
         f'<p class="rd-subline">{escape(subline)}</p>'
         + _export_table_html(tpl, rows, rd.colname or "", blank_rows)
     )
-
 
 def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
     """模板 txthead/txtitem 令牌合成纯文本；空令牌模式采用内置默认。"""
@@ -1055,7 +995,6 @@ def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
         )
     return head + "".join("\r\n" + line for line in lines)
 
-
 def _export_entry_name(rd: Rundown, ext: str) -> str:
     base = (
         f"{rd.rdate.strftime('%Y-%m-%d')}_{rd.title or ''}"
@@ -1065,23 +1004,12 @@ def _export_entry_name(rd: Rundown, ext: str) -> str:
     safe = SAFE_FILENAME.sub("_", base).strip("_") or "串联单"
     return f"{safe}({rd.id}).{ext}"
 
-
-def _attachment_response(data: bytes, filename: str, content_type: str) -> HttpResponse:
-    suffix = Path(filename).suffix or ".dat"
-    response = HttpResponse(data, content_type=content_type)
-    response["Content-Disposition"] = (
-        f'attachment; filename="export{suffix}"; filename*=UTF-8\'\'{quote(filename)}'
-    )
-    return response
-
-
 def _export_error(message: str) -> JsonResponse:
     return JsonResponse(
         {"ok": False, "msg": message},
         status=400,
         json_dumps_params={"ensure_ascii": False},
     )
-
 
 def _parse_export_ids(raw: str | None) -> list[int]:
     seen: set[int] = set()
@@ -1093,7 +1021,6 @@ def _parse_export_ids(raw: str | None) -> list[int]:
         if value > 0:
             seen.add(value)
     return sorted(seen)
-
 
 @role_required()
 def rd_export(request):
@@ -1112,15 +1039,15 @@ def rd_export(request):
         shape = "zip"
     if shape == "word" and fmt != "txt":
         shape = "merge"
-    blank_rows = min(max(_to_int(request.GET.get("blank"), DEFAULT_BLANK_ROWS), 0), 20)
-    tpl_override = _to_int(request.GET.get("tpl"), 0)
+    blank_rows = min(max(to_int(request.GET.get("blank"), DEFAULT_BLANK_ROWS), 0), 20)
+    tpl_override = to_int(request.GET.get("tpl"), 0)
 
     from_raw = (request.GET.get("from") or "").strip()
     to_raw = (request.GET.get("to") or "").strip()
     range_mode = bool(from_raw or to_raw)
     if range_mode:
-        start = _parse_date(from_raw) or _parse_date(to_raw)
-        end = _parse_date(to_raw) or start
+        start = parse_date(from_raw) or parse_date(to_raw)
+        end = parse_date(to_raw) or start
         if start is None or end is None:
             return _export_error("日期段无效")
         queryset = Rundown.objects.filter(rdate__range=(start, end))
@@ -1151,7 +1078,7 @@ def rd_export(request):
     template_cache: dict[int, dict] = {}
 
     def resolve_template(rundown: Rundown) -> dict:
-        tpl_id = tpl_override or _to_int(rundown.tpl_id, 0)
+        tpl_id = tpl_override or to_int(rundown.tpl_id, 0)
         if tpl_id not in template_cache:
             template_cache[tpl_id] = _template_for(tpl_id)
         return template_cache[tpl_id]
@@ -1200,7 +1127,7 @@ def rd_export(request):
                         _export_entry_name(found[entry["id"]], "docx"),
                         html_to_docx(entry["head"], entry["body"]),
                     )
-        return _attachment_response(
+        return attachment_response(
             stream.getvalue(),
             f"{prefix}_{stamp}_{count}份.zip",
             "application/zip",
@@ -1214,7 +1141,7 @@ def rd_export(request):
             )
             for index, entry in enumerate(entries)
         )
-        return _attachment_response(
+        return attachment_response(
             html_to_docx("串联单纯文本合并导出", body),
             f"串联单纯文本合并_{stamp}_{count}份.docx",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1222,7 +1149,7 @@ def rd_export(request):
 
     if fmt == "txt":
         merged = "\ufeff" + "\r\n\r\n".join(entry["text"] for entry in entries)
-        return _attachment_response(
+        return attachment_response(
             merged.encode("utf-8"),
             f"串联单纯文本_{stamp}_{count}份.txt",
             "text/plain",
@@ -1231,13 +1158,11 @@ def rd_export(request):
     body = '<div class="docx-page-break"></div>'.join(
         entry["body"] for entry in entries
     )
-    return _attachment_response(
+    return attachment_response(
         html_to_docx("串联单合并导出", body),
         f"串联单合并_{stamp}_{count}份.docx",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
-
-
 
 @role_required()
 def rd_print(request, rd_id: int):
@@ -1247,9 +1172,9 @@ def rd_print(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("/rundown/")
-    tpl_req = _to_int(request.GET.get("tpl"), 0)
+    tpl_req = to_int(request.GET.get("tpl"), 0)
     tpl = _template_for(tpl_req or rundown.tpl_id)
-    blank_rows = _to_int(request.GET.get("blank"), 8)
+    blank_rows = to_int(request.GET.get("blank"), 8)
     blank_rows = min(max(blank_rows, 0), 20)
     rows, print_rows, blank_cells, total_seconds, bad = _print_payload(rundown, tpl, blank_rows)
     head_line = _head_text(tpl, rundown)
@@ -1286,10 +1211,8 @@ def rd_print(request, rd_id: int):
         },
     )
 
-
 def _xlsx_template_path() -> Path:
     return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
-
 
 def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
     return {
@@ -1301,7 +1224,6 @@ def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
         "{i_source}": item["source"],
         "{i_remark}": item["remark"],
     }
-
 
 def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
     """按 {i_*} 条目块克隆填充上传的 XLSX 模板，保留样式/行高/合并单元格。"""
@@ -1439,7 +1361,6 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
     workbook.save(stream)
     return stream.getvalue()
 
-
 def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
     filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.xlsx"
     filename = SAFE_FILENAME.sub("_", filename).strip("_") or "串联单.xlsx"
@@ -1451,7 +1372,6 @@ def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
         f"attachment; filename=\"rundown.xlsx\"; filename*=UTF-8''{quote(filename)}"
     )
     return response
-
 
 def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
     if _xlsx_template_path().exists():
@@ -1544,7 +1464,6 @@ def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
 
     return _xlsx_download(rundown, data)
 
-
 @role_required()
 def rd_xlsx(request, rd_id: int):
     denied = _editor_area_guard(request)
@@ -1553,5 +1472,5 @@ def rd_xlsx(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("/rundown/")
-    tpl = _template_for(_to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
+    tpl = _template_for(to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
     return _xlsx_response(rundown, tpl)

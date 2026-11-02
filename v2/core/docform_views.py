@@ -11,19 +11,19 @@ import html
 import io
 import re
 from datetime import date, datetime, time
-from urllib.parse import quote
 
 from django.db import connection, transaction
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
+from core.http_utils import clean_filename, set_attachment, xlsx_response
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
+from core.common import DATE_RE, is_editor, to_int, user_exists
 
-EDITOR_ROLES = {"bj", "admin"}
 FORM_KEYS = {"title", "reporter", "gjdata", "doctype", "tags", "status", "docid", "content", "blank"}
 DEFAULT_ROWDEF = (
     "稿件标题|title\n"
@@ -34,16 +34,12 @@ DEFAULT_ROWDEF = (
     "播音|blank;备注|blank"
 )
 TAG_RE = re.compile(r"<[^>]+>")
-SAFE_FILENAME = re.compile(r"[^\w\u4e00-\u9fff.-]+")
-DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
-
 
 def _parse_digits(raw) -> int:
     text = str(raw or "").strip()
     if not text or len(text) > 9 or not text.isdigit():
         return -1
     return int(text)
-
 
 def _parse_date_strict(raw) -> date | None:
     text = str(raw or "").strip()
@@ -55,20 +51,10 @@ def _parse_date_strict(raw) -> date | None:
     except ValueError:
         return None
 
-
-def _is_editor(user) -> bool:
-    return getattr(user, "role", "") in EDITOR_ROLES
-
-
-def _user_exists(uid: int) -> bool:
-    return uid > 0 and OAUser.objects.filter(pk=uid).exists()
-
-
 def _editor_guard(request):
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
     return None
-
 
 def _template_payload(tpl: DocformTpl | None) -> dict:
     if tpl is None:
@@ -93,30 +79,20 @@ def _template_payload(tpl: DocformTpl | None) -> dict:
         "remark": tpl.remark or "",
     }
 
-
 def _template_for(tpl_id: int) -> dict:
     tpl = DocformTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
     if tpl is None:
         tpl = DocformTpl.objects.order_by("id").first()
     return _template_payload(tpl)
 
-
-def _to_int(raw, default: int = 0) -> int:
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return default
-
-
 def _parse_ids(values: list[str]) -> list[int]:
     result: list[int] = []
     for raw in values:
         for chunk in (raw or "").split(","):
-            value = _to_int(chunk, 0)
+            value = to_int(chunk, 0)
             if 0 < value <= 999999999 and value not in result:
                 result.append(value)
     return result
-
 
 def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -> str:
     text = pattern or ""
@@ -126,7 +102,6 @@ def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -
     text = text.replace("{type}", f"【{type_name}】" if type_name else "")
     columns = "".join(f"【{item.strip()}】" for item in column_csv.split("、") if item.strip())
     return text.replace("{col}", columns)
-
 
 def _doc_tags(doc_id: int) -> tuple[str, int, list[str], list[int]]:
     type_name = ""
@@ -140,7 +115,7 @@ def _doc_tags(doc_id: int) -> tuple[str, int, list[str], list[int]]:
             [doc_id],
         )
         for tag_id, name, kind in cur.fetchall():
-            kind = _to_int(kind, 3)
+            kind = to_int(kind, 3)
             if kind == 2 and not type_name:
                 type_name = name or ""
                 type_id = int(tag_id)
@@ -148,7 +123,6 @@ def _doc_tags(doc_id: int) -> tuple[str, int, list[str], list[int]]:
                 columns.append(name or "")
                 column_ids.append(int(tag_id))
     return type_name, type_id, columns, column_ids
-
 
 def _doc_values(
     doc: Doc,
@@ -185,12 +159,12 @@ def _doc_values(
                     cos.append(name)
 
     reporter = "、".join([name for name in [main_name, *cos] if name])
-    doc_type = 1 if _to_int(doc.type, 0) == 1 else 0
+    doc_type = 1 if to_int(doc.type, 0) == 1 else 0
     type_tag, type_id, col_tags, col_ids = _doc_tags(doc.id)
     prefix = _prefix_text(tpl["titleprefix"], platform_names[doc_type], type_tag, "、".join(col_tags))
     title_show = prefix + (doc.DocTitle or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
-    status = _to_int(doc.status, 0)
+    status = to_int(doc.status, 0)
     status_text = {1: "已通过", 2: "未通过"}.get(status, "未审")
     return {
         "title": title_show,
@@ -208,7 +182,6 @@ def _doc_values(
         "tag_ids": ",".join(str(tag_id) for tag_id in [type_id, *col_ids] if tag_id),
     }
 
-
 def _head_line(tpl: dict, values: dict[str, str]) -> str:
     text = tpl["headtext"] or "{sitename} 审播单"
     title = values["title"] if tpl["headprefix"] == 1 else values["title_raw"]
@@ -218,7 +191,6 @@ def _head_line(tpl: dict, values: dict[str, str]) -> str:
         .replace("{title}", title)
     )
 
-
 def _row_height(key: str, pair_count: int) -> int:
     if key == "title":
         return 200
@@ -227,7 +199,6 @@ def _row_height(key: str, pair_count: int) -> int:
     if key == "content":
         return 96
     return 40
-
 
 def _build_doc_payload(doc: Doc, tpl: dict, platforms: dict[int, tuple[str, str]]) -> dict:
     values = _doc_values(doc, tpl, {k: v[0] for k, v in platforms.items()})
@@ -287,13 +258,11 @@ def _build_doc_payload(doc: Doc, tpl: dict, platforms: dict[int, tuple[str, str]
         "grid_cols": max_pairs * 2,
     }
 
-
 def _load_docs(ids: list[int]) -> list[Doc]:
     if not ids:
         return []
     found = {doc.id: doc for doc in Doc.objects.filter(id__in=ids)}
     return [found[doc_id] for doc_id in ids if doc_id in found]
-
 
 def _pages(payloads: list[dict]) -> list[dict]:
     pages = []
@@ -303,15 +272,14 @@ def _pages(payloads: list[dict]) -> list[dict]:
         index += 2
     return pages
 
-
 @require_POST
 @role_required()
 def docform_meta(request):
     """审播单打印页快速编辑：只改稿件元数据，绝不触碰 DocContent。"""
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
 
-    n = _to_int(request.POST.get("n"), 0)
+    n = to_int(request.POST.get("n"), 0)
     if n < 1 or n > 100:
         return JsonResponse({"ok": False, "msg": "一次最多保存 100 篇"})
 
@@ -344,7 +312,7 @@ def docform_meta(request):
             main_uid = _parse_digits(rm_raw)
             if main_uid < 0:
                 return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行主记者标识无效"})
-            if main_uid > 0 and not _user_exists(main_uid):
+            if main_uid > 0 and not user_exists(main_uid):
                 return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所选主记者不存在"})
         sub_ids = []
         for chunk in rc_raw.split(","):
@@ -356,7 +324,7 @@ def docform_meta(request):
             if uid not in sub_ids:
                 sub_ids.append(uid)
         for uid in sub_ids:
-            if not _user_exists(uid):
+            if not user_exists(uid):
                 return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所选合作记者不存在"})
 
         type_tag_id = 0
@@ -376,11 +344,11 @@ def docform_meta(request):
 
         if type_tag_id > 0:
             tag = Tag.objects.filter(pk=type_tag_id).first()
-            if tag is None or _to_int(tag.kind, 3) != 2:
+            if tag is None or to_int(tag.kind, 3) != 2:
                 return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所选类型标签不存在或分类不符"})
         for tag_id in column_tag_ids:
             tag = Tag.objects.filter(pk=tag_id).first()
-            if tag is None or _to_int(tag.kind, 3) != 3:
+            if tag is None or to_int(tag.kind, 3) != 3:
                 return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行所含专栏标签不存在或分类不符"})
 
         has_rep = bool(rm_raw)
@@ -413,7 +381,7 @@ def docform_meta(request):
                 if doc is None:
                     fail += 1
                     continue
-                old_main = _to_int(doc.Reporter, 0)
+                old_main = to_int(doc.Reporter, 0)
                 updates = {}
                 if row["title"]:
                     updates["DocTitle"] = row["title"]
@@ -491,7 +459,6 @@ def docform_meta(request):
     response["Cache-Control"] = "no-store"
     return response
 
-
 @role_required()
 def docform_picker(request):
     denied = _editor_guard(request)
@@ -519,9 +486,9 @@ def docform_picker(request):
             "id": doc.id,
             "title": doc.DocTitle or "",
             "reporter": reporters.get(doc.Reporter, "") or "未知记者",
-            "type": 1 if _to_int(doc.type, 0) == 1 else 0,
+            "type": 1 if to_int(doc.type, 0) == 1 else 0,
             "date": doc.DocData.strftime("%Y-%m-%d") if doc.DocData else "",
-            "status": _to_int(doc.status, 0),
+            "status": to_int(doc.status, 0),
         }
         for doc in docs
     ]
@@ -542,13 +509,12 @@ def docform_picker(request):
         },
     )
 
-
 def _print_context(request, ids_value: list[str]):
     ids = _parse_ids(ids_value)
     if not ids:
         return None, None
     ids = ids[:100]
-    tpl = _template_for(_to_int(request.GET.get("tpl"), 0))
+    tpl = _template_for(to_int(request.GET.get("tpl"), 0))
     platforms = platform_cfg()
     docs = _load_docs(ids)
     payloads = [_build_doc_payload(doc, tpl, platforms) for doc in docs]
@@ -559,7 +525,6 @@ def _print_context(request, ids_value: list[str]):
         "count": len(payloads),
         "ids_csv": ",".join(str(doc.id) for doc in docs),
     }, docs
-
 
 @role_required()
 def docform_print(request):
@@ -589,14 +554,11 @@ def docform_print(request):
     response = render(request, "docform/print.html", context)
     if context["offline"]:
         name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.html"
-        name = SAFE_FILENAME.sub("_", name)
-        response["Content-Disposition"] = f"attachment; filename=\"docform.html\"; filename*=UTF-8''{quote(name)}"
+        set_attachment(response, clean_filename(name, "html", fallback="审播单.html"))
     return response
-
 
 def _plain(text: str) -> str:
     return html.unescape(TAG_RE.sub(" ", text or "")).strip()
-
 
 @role_required()
 def docform_xlsx(request):
@@ -680,10 +642,4 @@ def docform_xlsx(request):
     stream = io.BytesIO()
     workbook.save(stream)
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.xlsx"
-    name = SAFE_FILENAME.sub("_", name) or "审播单.xlsx"
-    response = HttpResponse(
-        stream.getvalue(),
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
-    response["Content-Disposition"] = f"attachment; filename=\"docform.xlsx\"; filename*=UTF-8''{quote(name)}"
-    return response
+    return xlsx_response(stream.getvalue(), clean_filename(name, "xlsx", fallback="审播单.xlsx"))

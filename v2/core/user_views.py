@@ -21,24 +21,16 @@ from core.models import (
     Tag,
 )
 from core.siteconfig import score_total, site_name, update_site_values
+from core.common import to_int
 
 ROLES = ["记者", "编辑", "管理员"]
 PAGE_SIZE = 20
 ROLE_TAG = {"记者": "theme-success", "编辑": "theme-info", "管理员": "theme-danger"}
 
-
-def _to_int(raw, default: int = 0) -> int:
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return default
-
-
 def _admin_guard(request):
     if request.user.role != "admin":
         return redirect("/docs/?denied=area")
     return None
-
 
 def _username_error(name: str) -> str:
     if not name:
@@ -49,14 +41,12 @@ def _username_error(name: str) -> str:
         return "用户名不能包含换行或控制字符"
     return ""
 
-
 def _password_error(pass1: str, pass2: str) -> str:
     if len(pass1) < 6 or len(pass1) > 32:
         return "密码必须为 6-32 位"
     if pass1.strip() != pass2.strip():
         return "两次输入的密码不一致"
     return ""
-
 
 @role_required()
 def manage_home(request):
@@ -78,7 +68,6 @@ def manage_home(request):
         },
     )
 
-
 @role_required()
 def user_list(request):
     denied = _admin_guard(request)
@@ -90,7 +79,7 @@ def user_list(request):
         queryset = queryset.filter(username__icontains=kw)
     total = queryset.count()
     total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
-    page = max(1, _to_int(request.GET.get("page"), 1))
+    page = max(1, to_int(request.GET.get("page"), 1))
     page = min(page, total_pages)
     users = list(queryset.order_by("id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])
 
@@ -140,7 +129,6 @@ def user_list(request):
         },
     )
 
-
 @role_required()
 def user_new(request):
     denied = _admin_guard(request)
@@ -175,7 +163,6 @@ def user_new(request):
         "users/form.html",
         {"error": error, "form": form, "roles": ROLES, "target": None, "is_self": False},
     )
-
 
 @role_required()
 def user_edit(request, uid: int):
@@ -237,7 +224,6 @@ def user_edit(request, uid: int):
         },
     )
 
-
 @role_required()
 def user_delete(request, uid: int):
     denied = _admin_guard(request)
@@ -260,7 +246,6 @@ def user_delete(request, uid: int):
         DocEditLock.objects.filter(user_id=target.id).delete()
         OAUser.objects.filter(pk=target.id).delete()
     return redirect("/users/?msg=deleted")
-
 
 @role_required()
 def site_settings(request):

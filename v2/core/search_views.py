@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.db.models import Case, F, IntegerField, OuterRef, Q, Subquery, When
@@ -19,38 +19,14 @@ from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
+from core.common import is_editor, parse_date, to_int
+import core.common as common
 
 ROWS_PER_PAGE = 20
-EDITOR_ROLES = {"bj", "admin"}
 SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
-DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-
-
-def _is_editor(user) -> bool:
-    return getattr(user, "role", "") in EDITOR_ROLES
-
 
 def _strip_space(text: str | None) -> str:
     return SPACE_RE.sub("", text or "")
-
-
-def _parse_date(raw: str | None) -> date | None:
-    text = (raw or "").strip()
-    match = DATE_RE.match(text)
-    if not match:
-        return None
-    try:
-        return date(*(int(x) for x in match.groups()))
-    except ValueError:
-        return None
-
-
-def _to_int(raw, default: int = 0) -> int:
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return default
-
 
 def _reporter_options() -> list[dict]:
     users = OAUser.objects.filter(
@@ -58,11 +34,10 @@ def _reporter_options() -> list[dict]:
     ).order_by("username")
     return [{"id": user.id, "name": user.username or ""} for user in users]
 
-
 @role_required()
 def doc_search(request):
     user = request.user
-    is_editor = _is_editor(user)
+    is_editor = common.is_editor(user)
     submitted = (request.GET.get("ssxs") or "") == "shi"
 
     kw_raw = (request.GET.get("keyword") or "").strip()
@@ -72,11 +47,11 @@ def doc_search(request):
         scope = ""
     jzmc = (request.GET.get("jzmc") or "").strip()
     type_raw = (request.GET.get("docType") or "").strip()
-    tagid = _to_int(request.GET.get("tagid"), 0)
-    gjdata = _parse_date(request.GET.get("gjdata"))
-    ks = _parse_date(request.GET.get("docdataks"))
-    js = _parse_date(request.GET.get("docdatajs"))
-    legacy_day = _parse_date(request.GET.get("docdata"))
+    tagid = to_int(request.GET.get("tagid"), 0)
+    gjdata = parse_date(request.GET.get("gjdata"))
+    ks = parse_date(request.GET.get("docdataks"))
+    js = parse_date(request.GET.get("docdatajs"))
+    legacy_day = parse_date(request.GET.get("docdata"))
     if legacy_day and not (ks or js):
         ks = legacy_day
         js = legacy_day
@@ -90,7 +65,7 @@ def doc_search(request):
     if sort_dir not in ("asc", "desc"):
         sort_dir = "desc"
 
-    page = max(1, _to_int(request.GET.get("iPageNum"), 1))
+    page = max(1, to_int(request.GET.get("iPageNum"), 1))
     rows = []
     total = 0
     total_pages = 1
@@ -266,7 +241,6 @@ def doc_search(request):
             ),
         },
     )
-
 
 @require_GET
 @role_required()

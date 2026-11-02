@@ -50,6 +50,14 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-02 第四轮）要点 — P2 结构整理
+
+- 抽出 `core/common.py`（`to_int`/`is_editor`/`user_exists`/`parse_date`/`parse_ids`/`SAFE_FILENAME`…）
+  与 `core/http_utils.py`（附件响应/docx/xlsx/zip），消除 7 份重复实现与 5 处不一致的下载头；
+  顺带修正 `score_views` 的角色口径漂移。
+- `docs_views.py` 拆除为 `docs_edit` / `docs_list` / `docs_export`。
+- 新增 **`v2/tools/regress.py`**（36 项回归基线，写操作自清理）。**任何结构改动后先跑它**。
+
 ## 本轮（2026-11-02 第三轮）要点
 
 - 修 **批量挂接标签** 断线（`tagid` 从未提交）；编辑页标签指派经端到端验证正常。

@@ -18,6 +18,7 @@ from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
 from core.models import Doc, OAUser
+from core.common import user_exists
 
 STRUCT_CHECKS = [
     ("doc.DocPlain", "doc", "DocPlain"),
@@ -42,7 +43,6 @@ STRUCT_TABLES = [
     "doc_old_map",
 ]
 
-
 def _probe_structure():
     with connection.cursor() as cur:
         cur.execute(
@@ -60,7 +60,6 @@ def _probe_structure():
     for table in STRUCT_TABLES:
         checks.append({"label": f"{table} 表", "ok": table in tables, "group": "表"})
     return checks, columns, tables
-
 
 def _fix_structure(columns: set, tables: set) -> list[str]:
     """补齐缺失结构；返回失败说明（空列表=全部成功/无需补建）。"""
@@ -127,7 +126,6 @@ def _fix_structure(columns: set, tables: set) -> list[str]:
             cur.execute("UPDATE doc SET type=0 WHERE type IS NULL")
     return errors
 
-
 def _probe_data() -> dict:
     total = Doc.objects.count()
     with connection.cursor() as cur:
@@ -171,7 +169,6 @@ def _probe_data() -> dict:
         )
         result["rep_heal"] = int(cur.fetchone()[0])
     return result
-
 
 def _convert_data() -> dict:
     result = {"orphan": -1, "binding": -1, "heal": -1, "reattach": -1, "errors": []}
@@ -223,7 +220,6 @@ def _convert_data() -> dict:
     except Exception as exc:  # noqa: BLE001
         result["errors"].append(str(exc))
     return result
-
 
 def _old_stats() -> dict:
     _, _, tables = _probe_structure()
@@ -280,7 +276,6 @@ def _old_stats() -> dict:
                 ]
     return stats
 
-
 def _next_free_id() -> int:
     with connection.cursor() as cur:
         cur.execute(
@@ -292,7 +287,6 @@ def _next_free_id() -> int:
         )
         return int(cur.fetchone()[0])
 
-
 def _old_columns() -> set[str]:
     with connection.cursor() as cur:
         cur.execute(
@@ -300,7 +294,6 @@ def _old_columns() -> set[str]:
             "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='doc_old'"
         )
         return {row[0] for row in cur.fetchall()}
-
 
 def _cdb(raw):
     if not raw:
@@ -316,11 +309,6 @@ def _cdb(raw):
         except ValueError:
             continue
     return None
-
-
-def _user_exists(uid: int) -> bool:
-    return uid > 0 and OAUser.objects.filter(pk=uid).exists()
-
 
 @require_POST
 @role_required()
@@ -371,9 +359,9 @@ def migrate_oldmig(request):
                     continue
                 values = dict(zip(select_cols + optional, row))
                 reporter_raw = int(values.get("Reporter") or 0)
-                reporter = reporter_raw if _user_exists(reporter_raw) else None
+                reporter = reporter_raw if user_exists(reporter_raw) else None
                 modder_raw = int(values.get("modder") or 0) if "modder" in values else 0
-                modder = modder_raw if _user_exists(modder_raw) else None
+                modder = modder_raw if user_exists(modder_raw) else None
                 status = int(values.get("status") or 0) if "status" in values else 0
                 status = status if status in (0, 1, 2) else 0
                 dtype = int(values.get("type") or 0) if "type" in values else 0
@@ -422,7 +410,6 @@ def migrate_oldmig(request):
         json_dumps_params={"ensure_ascii": False},
     )
 
-
 def _parse_ids(raw: str) -> list[int]:
     values = []
     for chunk in (raw or "").split(","):
@@ -433,7 +420,6 @@ def _parse_ids(raw: str) -> list[int]:
         if value > 0 and value not in values:
             values.append(value)
     return values
-
 
 @require_POST
 @role_required()
@@ -495,7 +481,6 @@ def migrate_assign(request):
             "bound": after_bind - before_bind,
         }
     )
-
 
 @role_required()
 def migrate_page(request):

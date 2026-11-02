@@ -1,0 +1,66 @@
+"""通用 HTTP 响应：附件下载、文件名净化、docx/xlsx/zip 产物。
+
+此前这套 `Content-Disposition` 拼装在 5 个模块里各写了一遍，且细节并不一致
+（ASCII 回退名有的写 `export.docx`、有的写 `docform.html`、score 干脆只有中文名）。
+统一到本模块后：中文名走 RFC 5987 `filename*=`，同时保留 ASCII 回退名。
+
+批量 id 的解析放在 `core.common.parse_ids`（与请求无关，属纯函数）。
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from pathlib import Path
+from urllib.parse import quote
+
+from django.http import HttpResponse
+
+from core.common import SAFE_FILENAME
+
+DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+ZIP_CONTENT_TYPE = "application/zip"
+
+def clean_filename(title: str, ext: str, *, prefix: str | int | None = None,
+                   used: set[str] | None = None, fallback: str = "未命名稿件") -> str:
+    """生成安全文件名 `[prefix_]标题.ext`；传入 used 集合时自动去重（`_2`、`_3`…）。"""
+    base = SAFE_FILENAME.sub("_", title or "").strip("_")[:80] or fallback
+    if prefix not in (None, ""):
+        base = "%s_%s" % (prefix, base)
+    ext = (ext or "").lstrip(".")
+    name = "%s.%s" % (base, ext) if ext else base
+    if used is None:
+        return name
+    counter = 2
+    while name in used:
+        name = "%s_%d.%s" % (base, counter, ext) if ext else "%s_%d" % (base, counter)
+        counter += 1
+    used.add(name)
+    return name
+
+def set_attachment(response: HttpResponse, filename: str) -> HttpResponse:
+    """就地把已有响应标成附件下载（内容已渲染/流式写入时用）。"""
+    suffix = Path(filename).suffix or ".dat"
+    response["Content-Disposition"] = (
+        "attachment; filename=\"export%s\"; filename*=UTF-8''%s" % (suffix, quote(filename))
+    )
+    return response
+
+def attachment_response(data, filename: str, content_type: str = "application/octet-stream") -> HttpResponse:
+    """附件下载响应：ASCII 回退名 + RFC 5987 的 UTF-8 名。"""
+    return set_attachment(HttpResponse(data, content_type=content_type), filename)
+
+def docx_response(data, filename: str) -> HttpResponse:
+    return attachment_response(data, filename, DOCX_CONTENT_TYPE)
+
+def xlsx_response(data, filename: str) -> HttpResponse:
+    return attachment_response(data, filename, XLSX_CONTENT_TYPE)
+
+def zip_response(entries, filename: str) -> HttpResponse:
+    """把 `[(zip 内文件名, bytes), ...]` 打成 zip 并作为附件返回。"""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for entry_name, payload in entries:
+            bundle.writestr(entry_name, payload)
+    return attachment_response(buffer.getvalue(), filename, ZIP_CONTENT_TYPE)

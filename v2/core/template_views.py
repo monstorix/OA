@@ -14,8 +14,8 @@ from django.shortcuts import redirect, render
 
 from core.decorators import role_required
 from core.models import DocformTpl, RundownCol, RundownTpl
+from core.common import is_editor, to_int
 
-EDITOR_ROLES = {"bj", "admin"}
 COL_KEYS = ["seq", "colname", "title", "reporter", "duration", "source", "remark"]
 COL_LABELS = {
     "seq": "序号",
@@ -36,21 +36,8 @@ DEFAULT_ROWDEF = (
     "播音|blank;备注|blank"
 )
 
-
-def _is_editor(user) -> bool:
-    return getattr(user, "role", "") in EDITOR_ROLES
-
-
-def _to_int(raw, default: int = 0) -> int:
-    try:
-        return int(str(raw).strip())
-    except (TypeError, ValueError):
-        return default
-
-
 def xlsx_template_path() -> Path:
     return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
-
 
 def _xlsx_info() -> dict:
     path = xlsx_template_path()
@@ -63,41 +50,38 @@ def _xlsx_info() -> dict:
         "time": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
     }
 
-
 def _clip(value, length: int) -> str:
     return (value or "").strip()[:length]
-
 
 def _cols_from_post(post) -> str:
     selected = [key for key in COL_KEYS if post.get(f"col_{key}") == "1"]
     return ",".join(selected) if selected else ",".join(COL_KEYS)
 
-
 @role_required()
 def template_page(request):
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=area")
 
     message = ""
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
         if action == "rundown_save":
-            tpl_id = _to_int(request.POST.get("id"), 0)
+            tpl_id = to_int(request.POST.get("id"), 0)
             name = _clip(request.POST.get("name"), 50)
             if not name:
                 message = "模板名称不能为空。"
             else:
                 values = {
                     "name": name,
-                    "scope": min(max(_to_int(request.POST.get("scope"), 0), 0), 2),
+                    "scope": min(max(to_int(request.POST.get("scope"), 0), 0), 2),
                     "cols": _cols_from_post(request.POST),
                     "headtext": _clip(request.POST.get("headtext"), 100),
                     "signline": _clip(request.POST.get("signline"), 255) or "制作,审核",
-                    "signstyle": 1 if _to_int(request.POST.get("signstyle"), 0) == 1 else 0,
-                    "paper": 1 if _to_int(request.POST.get("paper"), 0) == 1 else 0,
+                    "signstyle": 1 if to_int(request.POST.get("signstyle"), 0) == 1 else 0,
+                    "paper": 1 if to_int(request.POST.get("paper"), 0) == 1 else 0,
                     "defcol": _clip(request.POST.get("defcol"), 50),
                     "titleprefix": _clip(request.POST.get("titleprefix"), 60),
-                    "headprefix": 1 if _to_int(request.POST.get("headprefix"), 0) == 1 else 0,
+                    "headprefix": 1 if to_int(request.POST.get("headprefix"), 0) == 1 else 0,
                     "txthead": _clip(request.POST.get("txthead"), 200),
                     "txtitem": _clip(request.POST.get("txtitem"), 120),
                     "remark": _clip(request.POST.get("remark"), 255),
@@ -110,12 +94,12 @@ def template_page(request):
                     RundownCol.objects.get_or_create(name=values["defcol"], defaults={"sortno": 0})
                 return redirect("/templates/?msg=saved")
         elif action == "rundown_delete":
-            tpl_id = _to_int(request.POST.get("id"), 0)
+            tpl_id = to_int(request.POST.get("id"), 0)
             if tpl_id > 0:
                 RundownTpl.objects.filter(pk=tpl_id).delete()
             return redirect("/templates/?msg=deleted")
         elif action == "docform_save":
-            tpl_id = _to_int(request.POST.get("id"), 0)
+            tpl_id = to_int(request.POST.get("id"), 0)
             name = _clip(request.POST.get("name"), 50)
             rowdef = (request.POST.get("rowdef") or "").replace("\r\n", "\n").replace("\r", "\n")[:4000]
             if not name or not rowdef.strip():
@@ -125,9 +109,9 @@ def template_page(request):
                     "name": name,
                     "headtext": _clip(request.POST.get("headtext"), 100) or "审播单",
                     "rowdef": rowdef,
-                    "paper": 1 if _to_int(request.POST.get("paper"), 0) == 1 else 0,
+                    "paper": 1 if to_int(request.POST.get("paper"), 0) == 1 else 0,
                     "titleprefix": _clip(request.POST.get("titleprefix"), 60),
-                    "headprefix": 1 if _to_int(request.POST.get("headprefix"), 0) == 1 else 0,
+                    "headprefix": 1 if to_int(request.POST.get("headprefix"), 0) == 1 else 0,
                     "remark": _clip(request.POST.get("remark"), 255),
                 }
                 if tpl_id > 0:
@@ -136,7 +120,7 @@ def template_page(request):
                     DocformTpl.objects.create(**values)
                 return redirect("/templates/?msg=fsaved")
         elif action == "docform_delete":
-            tpl_id = _to_int(request.POST.get("id"), 0)
+            tpl_id = to_int(request.POST.get("id"), 0)
             if tpl_id > 0:
                 DocformTpl.objects.filter(pk=tpl_id).delete()
             return redirect("/templates/?msg=fdeleted")
@@ -146,7 +130,7 @@ def template_page(request):
                 RundownCol.objects.get_or_create(name=name, defaults={"sortno": 0})
             return redirect("/templates/?msg=colsaved")
         elif action == "col_delete":
-            col_id = _to_int(request.POST.get("id"), 0)
+            col_id = to_int(request.POST.get("id"), 0)
             if col_id > 0:
                 RundownCol.objects.filter(pk=col_id).delete()
             return redirect("/templates/?msg=coldeleted")
@@ -181,29 +165,29 @@ def template_page(request):
             return redirect("/templates/?msg=xlsxdel")
 
     edit_rd = None
-    edit_id = _to_int(request.GET.get("edit_rd"), 0)
+    edit_id = to_int(request.GET.get("edit_rd"), 0)
     if edit_id > 0:
         tpl = RundownTpl.objects.filter(pk=edit_id).first()
         if tpl:
             edit_rd = {
                 "id": tpl.id,
                 "name": tpl.name or "",
-                "scope": _to_int(tpl.scope, 0),
+                "scope": to_int(tpl.scope, 0),
                 "cols_list": [x.strip() for x in (tpl.cols or "").split(",") if x.strip()],
                 "headtext": tpl.headtext or "",
                 "signline": tpl.signline or "",
-                "signstyle": _to_int(tpl.signstyle, 0),
-                "paper": _to_int(tpl.paper, 0),
+                "signstyle": to_int(tpl.signstyle, 0),
+                "paper": to_int(tpl.paper, 0),
                 "defcol": tpl.defcol or "",
                 "titleprefix": tpl.titleprefix or "",
-                "headprefix": _to_int(tpl.headprefix, 0),
+                "headprefix": to_int(tpl.headprefix, 0),
                 "txthead": tpl.txthead or "",
                 "txtitem": tpl.txtitem or "",
                 "remark": tpl.remark or "",
             }
 
     edit_df = None
-    edit_fid = _to_int(request.GET.get("edit_df"), 0)
+    edit_fid = to_int(request.GET.get("edit_df"), 0)
     if edit_fid > 0:
         tpl = DocformTpl.objects.filter(pk=edit_fid).first()
         if tpl:
@@ -212,9 +196,9 @@ def template_page(request):
                 "name": tpl.name or "",
                 "headtext": tpl.headtext or "",
                 "rowdef": tpl.rowdef or "",
-                "paper": _to_int(tpl.paper, 0),
+                "paper": to_int(tpl.paper, 0),
                 "titleprefix": tpl.titleprefix or "",
-                "headprefix": _to_int(tpl.headprefix, 0),
+                "headprefix": to_int(tpl.headprefix, 0),
                 "remark": tpl.remark or "",
             }
 
@@ -238,9 +222,9 @@ def template_page(request):
         {
             "id": t.id,
             "name": t.name or "",
-            "scope": SCOPES.get(_to_int(t.scope, 0), "通用"),
+            "scope": SCOPES.get(to_int(t.scope, 0), "通用"),
             "cols": [COL_LABELS.get(x.strip(), x.strip()) for x in (t.cols or "").split(",") if x.strip()],
-            "paper": "纵向" if _to_int(t.paper, 0) == 1 else "横向",
+            "paper": "纵向" if to_int(t.paper, 0) == 1 else "横向",
             "defcol": t.defcol or "",
             "remark": t.remark or "",
         }
@@ -250,7 +234,7 @@ def template_page(request):
         {
             "id": t.id,
             "name": t.name or "",
-            "paper": "纵向" if _to_int(t.paper, 0) == 1 else "横向",
+            "paper": "纵向" if to_int(t.paper, 0) == 1 else "横向",
             "rows": len([x for x in (t.rowdef or "").splitlines() if x.strip()]),
             "remark": t.remark or "",
         }

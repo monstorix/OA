@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+
 import re
 from collections import OrderedDict, defaultdict
 from datetime import date
@@ -15,17 +17,15 @@ from django.urls import reverse
 
 from core.decorators import role_required
 from core.doclist import fmt_datetime, fmt_play_date, status_of, tag_map
+from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.siteconfig import score_total, site_name
 from core.tagconfig import platform_cfg
+from core.common import is_editor
+import core.common as common
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 INT_RE = re.compile(r"^\d+$")
-
-
-def _is_editor(user) -> bool:
-    return user.role in ("admin", "editor")
-
 
 def _month_norm(raw: str | None) -> str:
     value = (raw or "").strip()
@@ -33,7 +33,6 @@ def _month_norm(raw: str | None) -> str:
         return value
     today = date.today()
     return f"{today.year:04d}-{today.month:02d}"
-
 
 def _month_bounds(value: str) -> tuple[date, date, str, str]:
     year, month = (int(part) for part in value.split("-"))
@@ -51,7 +50,6 @@ def _month_bounds(value: str) -> tuple[date, date, str, str]:
         prev_value = f"{year:04d}-{month - 1:02d}"
         next_value = f"{year:04d}-{month + 1:02d}"
     return start, end, prev_value, next_value
-
 
 def _bindings(ids: list[int]) -> dict[int, list[dict]]:
     result: dict[int, list[dict]] = {}
@@ -78,7 +76,6 @@ def _bindings(ids: list[int]) -> dict[int, list[dict]]:
         )
     return result
 
-
 def _valid_doc_ids(ids: list[int], start: date, end: date) -> set[int]:
     if not ids:
         return set()
@@ -87,17 +84,15 @@ def _valid_doc_ids(ids: list[int], start: date, end: date) -> set[int]:
         .values_list("id", flat=True)
     )
 
-
 def _int(raw) -> int:
     value = str(raw or "").strip()
     return int(value) if value.isdigit() else 0
-
 
 @role_required()
 def score_page(request):
     month = _month_norm(request.GET.get("m"))
     start, end, prev_month, next_month = _month_bounds(month)
-    is_editor = _is_editor(request.user)
+    is_editor = common.is_editor(request.user)
     total = score_total()
     reporter_filter = 0
     tag_filter = 0
@@ -215,12 +210,11 @@ def score_page(request):
         },
     )
 
-
 @role_required()
 def score_save(request):
     if request.method != "POST":
         return redirect("scores")
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return redirect("/docs/?denied=review")
     month = _month_norm(request.POST.get("m"))
     start, end, _, _ = _month_bounds(month)
@@ -289,7 +283,6 @@ def score_save(request):
     query = urlencode({"m": month, "saved": saved, "skipped": skipped})
     return redirect(f"{reverse('scores')}?{query}")
 
-
 def _report_groups(start: date, end: date):
     docs = {
         doc.id: doc.DocTitle or ""
@@ -316,10 +309,9 @@ def _report_groups(start: date, end: date):
         result[name] = sorted(grouped[name], key=lambda item: item["id"], reverse=True)
     return result
 
-
 @role_required()
 def score_report(request):
-    if not _is_editor(request.user):
+    if not is_editor(request.user):
         return HttpResponse("仅编辑与管理员可导出报表", status=403)
     month = _month_norm(request.GET.get("m"))
     start, end, _, _ = _month_bounds(month)
@@ -412,9 +404,6 @@ def score_report(request):
     ws.freeze_panes = f"A{header_row + 1}"
 
     output = f"score_{month}.xlsx"
-    response = HttpResponse(
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-    wb.save(response)
-    response["Content-Disposition"] = f'attachment; filename="{output}"'
-    return response
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return xlsx_response(buffer.getvalue(), output)
