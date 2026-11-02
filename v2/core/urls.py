@@ -10,6 +10,7 @@ urlpatterns = [
     path("tags/", include("core.tags_urls")),
     path("rundown/", include("core.rundown_urls")),
     path("docform/", include("core.docform_urls")),
+    path("migrate/", include("core.migrate_urls")),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("healthz", views.health, name="health"),

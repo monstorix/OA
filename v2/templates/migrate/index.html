@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}迁移数据体检 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">迁移数据体检</h1>
+</div>
+
+{% if action_result %}
+  <div class="notification is-success is-light py-2">{{ action_result }}</div>
+{% endif %}
+{% if fix_result %}
+  <div class="notification is-danger is-light py-2">
+    结构补齐失败：{{ fix_result|join:"；" }}
+  </div>
+{% endif %}
+{% if convert_result and convert_result.errors %}
+  <div class="notification is-danger is-light py-2">
+    转换错误：{{ convert_result.errors|join:"；" }}
+  </div>
+{% endif %}
+
+<div class="box mb-3">
+  <div class="level mb-2">
+    <div class="level-left"><h2 class="title is-6 mb-0">一、结构体检</h2></div>
+    <div class="level-right">
+      <form method="post" action="{% url 'migrate' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="fixstruct">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="wrench"></i></span><span>补齐缺失结构</span>
+        </button>
+      </form>
+    </div>
+  </div>
+  <p class="help mb-2">缺失项 <strong{% if missing_count %} class="has-text-danger"{% endif %}>{{ missing_count }}</strong> 个；补齐动作幂等，仅创建缺失的表/列。</p>
+  <div class="table-container">
+    <table class="table is-fullwidth is-narrow is-striped">
+      <thead><tr><th>状态</th><th>项目</th><th>类别</th></tr></thead>
+      <tbody>
+      {% for item in checks %}
+        <tr>
+          <td>
+            {% if item.ok %}
+              <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>就绪</span>
+            {% else %}
+              <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>缺失</span>
+            {% endif %}
+          </td>
+          <td><code>{{ item.label }}</code></td>
+          <td class="has-text-grey">{{ item.group }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="box mb-3">
+  <div class="level mb-2">
+    <div class="level-left"><h2 class="title is-6 mb-0">二、数据转换</h2></div>
+    <div class="level-right">
+      <form method="post" action="{% url 'migrate' %}" data-confirm="执行数据转换？悬空绑定会被清理、缺失主记者绑定会补齐、可自愈的主记者会回填。">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="convert">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="refresh-cw"></i></span><span>执行转换</span>
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="columns is-multiline is-mobile">
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">稿件总数</p><p class="title is-6 mb-0">{{ data_stats.total }}</p></div></div>
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">主记者有效</p><p class="title is-6 mb-0">{{ data_stats.rep_ok }}</p></div></div>
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">主记者缺失/悬空</p><p class="title is-6 mb-0{% if data_stats.rep_bad %} has-text-danger{% endif %}">{{ data_stats.rep_bad }}</p></div></div>
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">绑定行</p><p class="title is-6 mb-0">{% if data_stats.bind_rows == -1 %}—{% else %}{{ data_stats.bind_rows }}{% endif %}</p></div></div>
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">悬空绑定</p><p class="title is-6 mb-0{% if data_stats.bind_orphan > 0 %} has-text-danger{% endif %}">{% if data_stats.bind_orphan == -1 %}—{% else %}{{ data_stats.bind_orphan }}{% endif %}</p></div></div>
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">缺失主记者绑定</p><p class="title is-6 mb-0">{% if data_stats.bind_missing == -1 %}—{% else %}{{ data_stats.bind_missing }}{% endif %}</p></div></div>
+    <div class="column is-3"><div class="box py-3"><p class="heading mb-1">可自愈主记者</p><p class="title is-6 mb-0">{% if data_stats.rep_heal == -1 %}—{% else %}{{ data_stats.rep_heal }}{% endif %}</p></div></div>
+  </div>
+  {% if convert_result %}
+    <div class="notification is-info is-light py-2 mb-0">
+      本次转换：清理悬空绑定
+      <strong>{% if convert_result.orphan == -1 %}跳过{% else %}{{ convert_result.orphan }} 行{% endif %}</strong>，
+      补齐主记者绑定
+      <strong>{% if convert_result.binding == -1 %}跳过{% else %}{{ convert_result.binding }} 行{% endif %}</strong>，
+      自愈主记者
+      <strong>{% if convert_result.heal == -1 %}跳过{% else %}{{ convert_result.heal }} 篇{% endif %}</strong>{% if convert_result.reattach >= 0 %}，
+      按台账回挂 <strong>{{ convert_result.reattach }} 篇</strong>{% endif %}。
+    </div>
+  {% endif %}
+  <p class="help mt-2 mb-0">全部转换幂等（可重复执行）；不会覆盖已有有效主记者。</p>
+</div>
+
+<div class="box mb-3">
+  <h2 class="title is-6 mb-2">三、旧库迁移（doc_old → doc）</h2>
+  {% if not old_stats.exists %}
+    <div class="notification is-warning is-light py-2">
+      <code>doc_old</code> 中间表尚未建立：请先由离线迁移工具导入元数据，或在旧站执行迁移准备。
+    </div>
+  {% else %}
+    <p class="help mb-2">旧表只读；每行事务化迁入（稿件 + 绑定 + 台账一起成功或回滚）。单批 200 行，可连续执行至完成。</p>
+    <div class="level mb-2">
+      <div class="level-left">
+        <div class="level-item">
+          <span class="is-size-7">
+            总数 <strong>{{ old_stats.total }}</strong>
+            　已迁 <strong>{{ old_stats.migrated }}</strong>
+            　待迁 <strong{% if old_stats.pending %} class="has-text-danger"{% endif %}>{{ old_stats.pending }}</strong>
+            　正文齐备 <strong>{{ old_stats.filled }}</strong>
+            　可回挂记者 <strong>{{ old_stats.pending_ok }}</strong>
+            　记者不可回挂 <strong>{{ old_stats.pending_bad }}</strong>
+          </span>
+        </div>
+      </div>
+      <div class="level-right">
+        <div class="level-item">
+          <button type="button" class="button is-small is-link" id="oldMigBtn"{% if not old_stats.pending %} disabled{% endif %}>
+            <span class="icon is-small"><i data-lucide="folder-input"></i></span><span>开始迁入</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="oldMigStatus" class="notification is-light py-2 mb-0" style="display:none;"></div>
+    {% if old_stats.fix_count %}
+      <div class="notification is-warning is-light py-2">
+        已迁移稿件中仍有 <strong>{{ old_stats.fix_count }}</strong> 篇主记者缺失/悬空，可在「无主指定」处理或到稿件编辑页改派。
+        <div class="table-container mt-2">
+          <table class="table is-fullwidth is-narrow is-size-7">
+            <thead><tr><th>稿件ID</th><th>标题</th><th>旧库记者ID</th></tr></thead>
+            <tbody>
+            {% for row in old_stats.fix_rows %}
+              <tr><td>{{ row.doc_id }}</td><td>{{ row.title }}</td><td>{{ row.old_reporter|default:"—" }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<div class="box mb-3">
+  <div class="level mb-2">
+    <div class="level-left"><h2 class="title is-6 mb-0">四、无主稿件批量指定</h2></div>
+    <div class="level-right"><span class="tag is-light">当前无主 {{ unassigned_count }} 篇</span></div>
+  </div>
+  {% if unassigned_rows %}
+    <div class="columns">
+      <div class="column is-7">
+        <div class="table-container" style="max-height:420px;overflow:auto;">
+          <table class="table is-fullwidth is-narrow is-size-7">
+            <thead><tr><th style="width:2.5em;"></th><th>ID</th><th>标题</th><th>提交时间</th></tr></thead>
+            <tbody>
+            {% for row in unassigned_rows %}
+              <tr>
+                <td><input type="checkbox" class="ua-dcb" value="{{ row.id }}"></td>
+                <td>{{ row.id }}</td>
+                <td>{{ row.title }}</td>
+                <td class="td-nowrap">{{ row.date }}</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="buttons mt-2 mb-0">
+          <button type="button" class="button is-small is-light" id="uaAllDocs">全选</button>
+          <button type="button" class="button is-small is-light" id="uaNoneDocs">清空</button>
+        </div>
+      </div>
+      <div class="column is-5">
+        <input class="input is-small mb-2" type="text" id="uaUserSearch" placeholder="搜索记者">
+        <div style="max-height:360px;overflow:auto;border:1px solid hsl(0,0%,90%);border-radius:4px;padding:.35rem .5rem;">
+          {% for u in users %}
+            <label class="ua-user-row" data-name="{{ u.username|lower }}" style="display:flex;align-items:center;gap:.4rem;padding:2px 0;">
+              <input type="checkbox" class="ua-ucb" value="{{ u.id }}" data-name="{{ u.username }}">
+              <span>{{ u.username }}</span>
+              <span class="tag is-small is-light">{{ u.urole }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <p class="help mt-2 mb-1" id="uaOrder">已选记者：—（首位为主记者）</p>
+        <button type="button" class="button is-small is-link" id="uaGo">
+          <span class="icon is-small"><i data-lucide="user-check"></i></span><span>批量指定</span>
+        </button>
+        <div id="uaStatus" class="notification is-light py-2 mt-2 mb-0" style="display:none;"></div>
+      </div>
+    </div>
+  {% else %}
+    <p class="help mb-0">当前没有无主稿件。</p>
+  {% endif %}
+</div>
+
+<div class="box">
+  <h2 class="title is-6 mb-2">五、新媒用稿标记</h2>
+  <p class="help mb-2">按标题中的【新媒用稿】批量回填稿件类型：含标记 → 新媒，否则 → 标准。幂等，可重复执行；<b>无标记的手工指定类型会被覆盖为标准</b>。</p>
+  <div class="level mb-2">
+    <div class="level-left">
+      <div class="level-item"><span class="is-size-7">稿件总数 <strong>{{ total_docs }}</strong>　标题含标记 <strong>{{ tag_marked }}</strong>　当前新媒 <strong>{{ newmedia }}</strong></span></div>
+    </div>
+    <div class="level-right">
+      <form method="post" action="{% url 'migrate' %}" data-confirm="确认按【新媒用稿】标题标记回填全部稿件类型？">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="docmark">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="wand-2"></i></span><span>一键回填全部类型</span>
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+<script>
+  const MIG_CSRF = "{{ csrf_token }}";
+  const OLD_URL = "{% url 'migrate_oldmig' %}";
+  const ASSIGN_URL = "{% url 'migrate_assign' %}";
+
+  (function () {
+    const btn = document.getElementById('oldMigBtn');
+    const status = document.getElementById('oldMigStatus');
+    if (!btn) { return; }
+    btn.addEventListener('click', async function () {
+      btn.disabled = true;
+      status.style.display = '';
+      status.className = 'notification is-info is-light py-2';
+      let migrated = 0;
+      let errors = [];
+      try {
+        while (true) {
+          const body = new URLSearchParams();
+          body.append('go', '1');
+          const res = await fetch(OLD_URL, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': MIG_CSRF, 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+          });
+          const data = await res.json();
+          if (!data.ok) { throw new Error(data.msg || '迁移失败'); }
+          migrated += data.migrated || 0;
+          errors = errors.concat(data.errors || []);
+          status.textContent = '已迁入 ' + migrated + ' 篇，剩余 ' + data.remaining + ' 篇…';
+          if (!data.remaining || data.migrated === 0) { break; }
+        }
+        status.className = 'notification is-success is-light py-2';
+        status.textContent = '迁入完成：本次共 ' + migrated + ' 篇' + (errors.length ? '；错误：' + errors.join('；') : '');
+        setTimeout(function () { window.location.reload(); }, 1200);
+      } catch (err) {
+        status.className = 'notification is-danger is-light py-2';
+        status.textContent = err.message;
+        btn.disabled = false;
+      }
+    });
+  })();
+
+  (function () {
+    const docs = Array.prototype.slice.call(document.querySelectorAll('.ua-dcb'));
+    const users = Array.prototype.slice.call(document.querySelectorAll('.ua-ucb'));
+    const go = document.getElementById('uaGo');
+    const status = document.getElementById('uaStatus');
+    const orderEl = document.getElementById('uaOrder');
+    if (!go) { return; }
+    let order = [];
+    function renderOrder() {
+      orderEl.textContent = order.length
+        ? '已选记者：' + order.map(function (uid, idx) {
+            const cb = users.find(function (item) { return item.value === uid; });
+            return (idx === 0 ? '【主记】' : '') + (cb ? cb.getAttribute('data-name') : uid);
+          }).join('、')
+        : '已选记者：—（首位为主记者）';
+    }
+    users.forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        if (cb.checked) {
+          if (order.indexOf(cb.value) < 0) { order.push(cb.value); }
+        } else {
+          order = order.filter(function (value) { return value !== cb.value; });
+        }
+        renderOrder();
+      });
+    });
+    document.getElementById('uaAllDocs').addEventListener('click', function () {
+      docs.forEach(function (cb) { cb.checked = true; });
+    });
+    document.getElementById('uaNoneDocs').addEventListener('click', function () {
+      docs.forEach(function (cb) { cb.checked = false; });
+    });
+    document.getElementById('uaUserSearch').addEventListener('input', function () {
+      const kw = this.value.trim().toLowerCase();
+      document.querySelectorAll('.ua-user-row').forEach(function (row) {
+        row.style.display = (!kw || row.getAttribute('data-name').indexOf(kw) >= 0) ? '' : 'none';
+      });
+    });
+    go.addEventListener('click', async function () {
+      const pickedDocs = docs.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; });
+      if (!pickedDocs.length || !order.length) {
+        if (window.uiToast) { uiToast('请选择稿件与记者', 'is-warning'); }
+        return;
+      }
+      go.disabled = true;
+      const body = new URLSearchParams();
+      body.append('docs', pickedDocs.join(','));
+      body.append('users', order.join(','));
+      try {
+        const res = await fetch(ASSIGN_URL, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': MIG_CSRF, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString()
+        });
+        const data = await res.json();
+        if (!data.ok) { throw new Error(data.msg || '指定失败'); }
+        status.style.display = '';
+        status.className = 'notification is-success is-light py-2';
+        status.textContent = '已指定 ' + data.assigned + ' 篇，新增绑定 ' + data.bound + ' 行。';
+        setTimeout(function () { window.location.reload(); }, 1000);
+      } catch (err) {
+        status.style.display = '';
+        status.className = 'notification is-danger is-light py-2';
+        status.textContent = err.message;
+        go.disabled = false;
+      }
+    });
+  })();
+</script>
+{% endblock %}

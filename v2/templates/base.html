@@ -24,6 +24,9 @@
               <a class="navbar-item is-size-7" href="{% url 'tags_list' %}">标签管理</a>
               <a class="navbar-item is-size-7" href="{% url 'rd_list' %}">串联单</a>
               <a class="navbar-item is-size-7" href="{% url 'docform_picker' %}">审播单</a>
+              {% if current_user.role == 'admin' %}
+                <a class="navbar-item is-size-7" href="{% url 'migrate' %}">迁移体检</a>
+              {% endif %}
             {% endif %}
           {% endif %}
         </div>
