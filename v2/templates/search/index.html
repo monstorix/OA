@@ -81,6 +81,12 @@
   </div>
 </form>
 
+{% if batch_msg %}
+  <div class="notification is-success is-light py-2">{{ batch_msg }}</div>
+{% endif %}
+
+{% include "docs/_batch_bar.html" %}
+
 {% if not submitted %}
   <div class="box has-text-centered py-5 mt-5">
     <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>
@@ -107,6 +113,7 @@
     <table class="table is-fullwidth is-striped is-hoverable is-narrow">
       <thead>
         <tr>
+          <th style="width:2.5em;"><input type="checkbox" id="boAll" aria-label="全选当前页"></th>
           <th>记录号</th>
           <th>稿件标题</th>
           <th>平台</th>
@@ -121,6 +128,7 @@
       <tbody>
       {% for row in rows %}
         <tr>
+          <td><input type="checkbox" class="bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
           <td class="td-nowrap">{{ row.id }}</td>
           <td class="td-title" title="{{ row.title }}">{{ row.title|truncatechars:24 }}</td>
           <td class="td-tags">
@@ -222,6 +230,7 @@
 
 {% block scripts %}
 <script src="{% static 'ui.js' %}?v=20261102"></script>
+<script src="{% static 'batchops.js' %}?v=20261102"></script>
 <script>
   (function () {
     const modal = document.getElementById('pvModal');

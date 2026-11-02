@@ -20,6 +20,11 @@
     <span>{{ denied_msg }}</span>
   </div>
 {% endif %}
+{% if batch_msg %}
+  <div class="notification is-success is-light py-2">{{ batch_msg }}</div>
+{% endif %}
+
+{% include "docs/_batch_bar.html" %}
 
 {% if total %}
   <div id="srResult">
@@ -53,6 +58,7 @@
       <table class="table is-fullwidth is-striped is-hoverable is-narrow is-card-list">
         <thead>
           <tr>
+            <th style="width:2.5em;"><input type="checkbox" id="boAll" aria-label="全选当前页"></th>
             <th>记录号</th>
             <th>稿件标题</th>
             <th>平台</th>
@@ -67,6 +73,7 @@
         <tbody>
         {% for row in rows %}
           <tr>
+            <td><input type="checkbox" class="bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
             <td class="td-nowrap" data-label="记录号">{{ row.id }}</td>
             <td class="td-title" data-label="稿件标题" title="{{ row.title }}">{{ row.title|truncatechars:22 }}</td>
             <td class="td-tags" data-label="平台">
@@ -182,6 +189,7 @@
 
 {% block scripts %}
 <script src="{% static 'ui.js' %}?v=20261102"></script>
+<script src="{% static 'batchops.js' %}?v=20261102"></script>
 <script>
   (function () {
     var t = document.getElementById('deniedToast');

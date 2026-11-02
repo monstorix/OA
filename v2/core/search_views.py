@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET
 
 from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
-from core.models import Doc, DocTag, OAUser, Tag
+from core.models import Doc, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
 
 ROWS_PER_PAGE = 20
@@ -263,6 +263,13 @@ def doc_search(request):
             "is_editor": is_editor,
             "reporter_options": _reporter_options(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
+            "docform_templates": list(DocformTpl.objects.order_by("id")),
+            "next_url": request.get_full_path(),
+            "batch_msg": (
+                f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
+                if (request.GET.get("tagged") or "").isdigit()
+                else ("标签无效，未执行挂接。" if request.GET.get("tagged") == "bad" else "")
+            ),
         },
     )
 

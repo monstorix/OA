@@ -9,14 +9,18 @@
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import zipfile
 from datetime import date, datetime, time
+from urllib.parse import quote
 
 from django.db import connection, transaction
-from django.db.models import F, OuterRef, Subquery
-from django.http import HttpResponseBadRequest
+from django.db.models import F, OuterRef, Q, Subquery
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
@@ -27,7 +31,7 @@ from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
 from core.doclist import tag_map as _tag_map
-from core.models import Doc, DocRevision, OAUser, Tag
+from core.models import Doc, DocformTpl, DocRevision, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 
@@ -160,6 +164,14 @@ def doc_list(request):
             "current_sort": current_sort,
             "next_dir": next_dir,
             "page_base": f"?sort={sort_key}&dir={sort_dir}&iPageNum=" if sort_key else "?iPageNum=",
+            "next_url": request.get_full_path(),
+            "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
+            "docform_templates": list(DocformTpl.objects.order_by("id")),
+            "batch_msg": (
+                f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
+                if (request.GET.get("tagged") or "").isdigit()
+                else ("标签无效，未执行挂接。" if request.GET.get("tagged") == "bad" else "")
+            ),
         },
     )
 
@@ -648,6 +660,122 @@ def doc_save(request, doc_id: int = 0):
         )
 
     return redirect("/docs/")
+
+
+def _batch_ids(source) -> list[int]:
+    values: list[int] = []
+    raw = source.getlist("ids") if hasattr(source, "getlist") else []
+    if not raw:
+        raw = [source.get("ids", "")]
+    for chunk in raw:
+        for piece in (chunk or "").split(","):
+            piece = piece.strip()
+            if piece.isdigit():
+                value = int(piece)
+                if value > 0 and value not in values:
+                    values.append(value)
+    return values
+
+
+def _safe_doc_filename(doc_id: int, title: str, used: set[str]) -> str:
+    base = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", title or "").strip()[:80] or "未命名稿件"
+    name = f"{doc_id}_{base}.doc"
+    counter = 2
+    while name in used:
+        name = f"{doc_id}_{base}_{counter}.doc"
+        counter += 1
+    used.add(name)
+    return name
+
+
+@role_required()
+def doc_batch_download(request):
+    ids = _batch_ids(request.GET)
+    if not ids:
+        return HttpResponseBadRequest("未选择稿件")
+    if len(ids) > 100:
+        return HttpResponseBadRequest("一次最多打包 100 篇稿件")
+    user = request.user
+    queryset = Doc.objects.filter(id__in=ids)
+    if not _is_editor(user):
+        bound_ids: set[int] = set()
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT doc_id FROM doc_reporters WHERE user_id=%s AND doc_id IN ("
+                + ",".join(["%s"] * len(ids)) + ")",
+                [user.id, *ids],
+            )
+            bound_ids = {int(row[0]) for row in cur.fetchall()}
+        queryset = queryset.filter(Q(Reporter=user.id) | Q(id__in=bound_ids))
+    found = {doc.id: doc for doc in queryset}
+    docs = [found[doc_id] for doc_id in ids if doc_id in found]
+    if not docs:
+        return HttpResponseBadRequest("没有可下载的稿件")
+
+    platforms = _platform_cfg()
+    users = dict(
+        OAUser.objects.filter(id__in=[d.Reporter for d in docs if d.Reporter]).values_list("id", "username")
+    )
+    buffer = io.BytesIO()
+    used_names: set[str] = set()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for doc in docs:
+            dtype = _doc_type(doc.type)
+            ctx = {
+                "title": doc.DocTitle or "",
+                "reporter": users.get(doc.Reporter, "未知记者"),
+                "play_date": _fmt_play_date(doc.gjdata),
+                "submit_time": _fmt_datetime(doc.DocData),
+                "status_text": {1: "已通过", 2: "未通过"}.get(_status(doc.status), "未审"),
+                "platform_name": platforms[dtype][0],
+                "content": doc.DocContent or "",
+            }
+            html = render_to_string("docs/export_doc.html", ctx)
+            data = ("\ufeff" + html).encode("utf-8")
+            bundle.writestr(_safe_doc_filename(doc.id, doc.DocTitle or "", used_names), data)
+
+    filename = f"稿件打包_{datetime.now().strftime('%Y%m%d%H%M')}_{len(docs)}篇.zip"
+    response = HttpResponse(buffer.getvalue(), content_type="application/zip")
+    response["Content-Disposition"] = (
+        f"attachment; filename=\"docs.zip\"; filename*=UTF-8''{quote(filename)}"
+    )
+    return response
+
+
+@require_POST
+@role_required()
+def doc_batch_tag(request):
+    if not _is_editor(request.user):
+        return redirect("/docs/?denied=area")
+    ids = _batch_ids(request.POST)
+    tag_id = _to_int(request.POST.get("tagid"), 0)
+    next_url = request.POST.get("next") or "/docs/"
+    if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
+        next_url = "/docs/"
+    tag = Tag.objects.filter(pk=tag_id).first()
+    if not ids or tag is None or _to_int(tag.kind, 3) not in (2, 3):
+        separator = "&" if "?" in next_url else "?"
+        return redirect(f"{next_url}{separator}tagged=bad")
+    kind = _to_int(tag.kind, 3)
+    existing = set(Doc.objects.filter(id__in=ids).values_list("id", flat=True))
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            for doc_id in ids:
+                if doc_id not in existing:
+                    continue
+                if kind == 2:
+                    cur.execute(
+                        "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id IN "
+                        "(SELECT id FROM tags WHERE kind=2)",
+                        [doc_id],
+                    )
+                cur.execute(
+                    "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s) "
+                    "ON DUPLICATE KEY UPDATE tags_id=tags_id",
+                    [doc_id, tag_id],
+                )
+    separator = "&" if "?" in next_url else "?"
+    return redirect(f"{next_url}{separator}tagged={len(existing)}")
 
 
 @require_POST

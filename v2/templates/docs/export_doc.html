@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->
+  <style>
+    @page { size: A4; margin: 2.54cm; }
+    body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-height: 1.8; color: #000; }
+    .doc-head { text-align: left; font-size: 10.5pt; border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 10px; }
+    .doc-head .htitle { font-size: 12pt; font-weight: bold; margin-left: 12px; }
+    .doc-head .hlabel { color: #555; margin-right: 4px; }
+    .doc-body img { max-width: 100%; }
+    .doc-body p { margin: 0 0 6px; }
+    .doc-body table { border-collapse: collapse; }
+    .doc-body td, .doc-body th { border: 1px solid #000; padding: 4px 8px; }
+  </style>
+</head>
+<body>
+  <div class="doc-head">
+    <div><span class="hlabel">{{ platform_name }}</span><span class="htitle">{{ title }}</span></div>
+    <div><span class="hlabel">提交：</span>{{ reporter }}{% if submit_time %}　{{ submit_time }}{% endif %}　<span class="hlabel">播出：</span>{{ play_date|default:"—" }}　<span class="hlabel">状态：</span>{{ status_text }}</div>
+  </div>
+  <div class="doc-body">{{ content|safe }}</div>
+</body>
+</html>
