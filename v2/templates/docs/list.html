@@ -4,6 +4,9 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
+{% if newdoc_alert %}
+  <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
+{% endif %}
 <div class="page-head">
   <h1 class="title is-4">稿件库</h1>
   <div class="page-head-actions">
@@ -190,6 +193,7 @@
 {% block scripts %}
 <script src="{% static 'ui.js' %}?v=20261102"></script>
 <script src="{% static 'batchops.js' %}?v=20261102"></script>
+<script src="{% static 'docs_newdoc.js' %}?v=20261102"></script>
 <script>
   (function () {
     var t = document.getElementById('deniedToast');

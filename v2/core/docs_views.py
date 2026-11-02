@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 from django.db import connection, transaction
 from django.db.models import F, OuterRef, Q, Subquery
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils.html import escape
@@ -148,6 +148,10 @@ def doc_list(request):
         "area": "无权限访问该管理区域，已返回稿件库",
     }
     denied_msg = denied_messages.get((request.GET.get("denied") or "").strip(), "")
+    if _is_editor(user):
+        newest_doc_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
+    else:
+        newest_doc_id = 0
 
     return render(
         request,
@@ -158,6 +162,8 @@ def doc_list(request):
             "page": page,
             "total_pages": total_pages,
             "is_editor": _is_editor(user),
+            "newdoc_alert": _is_editor(user),
+            "newest_doc_id": newest_doc_id,
             "denied_msg": denied_msg,
             "sort_key": sort_key,
             "sort_dir": sort_dir,
@@ -174,6 +180,19 @@ def doc_list(request):
             ),
         },
     )
+
+
+def docs_new_check(request):
+    """新稿件轻量轮询：返回 since 之后的新稿件数与当前最大 ID。"""
+    user = request.user
+    if not getattr(user, "is_authenticated", False):
+        return JsonResponse({"ok": False}, status=401)
+    since = max(0, _to_int(request.GET.get("since"), 0))
+    if not _is_editor(user):
+        return JsonResponse({"ok": True, "cnt": 0, "maxId": since})
+    max_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
+    count = Doc.objects.filter(id__gt=since).count() if max_id > since else 0
+    return JsonResponse({"ok": True, "cnt": count, "maxId": max_id})
 
 
 def _own_ok(user, doc) -> bool:
