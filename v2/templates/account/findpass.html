@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}找回密码 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="columns is-centered">
+  <div class="column is-5-desktop is-7-tablet">
+    <div class="box">
+      <h1 class="title is-4 has-text-centered">找回密码</h1>
+      {% if success %}
+        <div class="notification is-success is-light py-2">{{ message }}</div>
+        <div class="has-text-centered mt-3">
+          <a class="button is-link" href="{% url 'login' %}">前往登录</a>
+        </div>
+      {% else %}
+        <p class="help has-text-centered mb-2">
+          {% if step == 1 %}第一步 · 输入用户名{% else %}第二步 · 验证密保答案并设置新密码{% endif %}
+        </p>
+        {% if message %}
+          <div class="notification is-danger is-light py-2">{{ message }}</div>
+        {% endif %}
+        {% if step == 1 %}
+          <form method="post" action="{% url 'findpass' %}">
+            {% csrf_token %}
+            <input type="hidden" name="step" value="1">
+            <div class="field">
+              <label class="label is-small mb-1" for="fp-name">用户名</label>
+              <div class="control"><input class="input is-small" type="text" id="fp-name" name="name" maxlength="20"
+                autocomplete="username" required></div>
+            </div>
+            <button class="button is-link is-fullwidth mt-3" type="submit">下一步：验证密保问题</button>
+          </form>
+          <p class="help has-text-centered mt-3 mb-0">尚未设置密保的用户请联系管理员重置密码。</p>
+        {% else %}
+          <form method="post" action="{% url 'findpass' %}">
+            {% csrf_token %}
+            <input type="hidden" name="step" value="2">
+            <div class="field">
+              <label class="label is-small mb-1">账号</label>
+              <div class="control"><input class="input is-small" type="text" value="{{ username }}" readonly></div>
+            </div>
+            <div class="field">
+              <label class="label is-small mb-1">密保问题</label>
+              <div class="control"><input class="input is-small" type="text" value="{{ question }}" readonly></div>
+            </div>
+            <div class="field">
+              <label class="label is-small mb-1" for="fp-ans">密保答案</label>
+              <div class="control"><input class="input is-small" type="password" id="fp-ans" name="ans" maxlength="50"
+                autocomplete="off" required></div>
+            </div>
+            <div class="field">
+              <label class="label is-small mb-1" for="fp-np1">新密码</label>
+              <div class="control"><input class="input is-small" type="password" id="fp-np1" name="np1" maxlength="32"
+                placeholder="6-32 位" autocomplete="new-password" required></div>
+            </div>
+            <div class="field">
+              <label class="label is-small mb-1" for="fp-np2">确认新密码</label>
+              <div class="control"><input class="input is-small" type="password" id="fp-np2" name="np2" maxlength="32"
+                autocomplete="new-password" required></div>
+            </div>
+            <p class="help mb-2">剩余尝试次数：{{ tries_left }} / 5</p>
+            <button class="button is-link is-fullwidth" type="submit">重置密码</button>
+          </form>
+          <p class="help has-text-centered mt-3 mb-0"><a href="{% url 'findpass' %}?restart=1">换一个账号</a></p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

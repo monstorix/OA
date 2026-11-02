@@ -79,9 +79,14 @@ def authenticate(username: str, password: str):
     user = OAUser.objects.filter(username=username).first()
     if user is None:
         return None
-    if not verify_password(password, user.password or ""):
-        return None
-    return user
+    stored = user.password or ""
+    if verify_password(password, stored):
+        return user
+    # 旧站注册/登录按 Trim(密码) 处理；兼容带首尾空格的输入与历史哈希
+    stripped = password.strip()
+    if stripped != password and verify_password(stripped, stored):
+        return user
+    return None
 
 
 def load_current_user(session):

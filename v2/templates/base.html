@@ -37,10 +37,23 @@
               {{ current_user.username }}（{{ current_user.role_label }}）
             </span>
             <div class="navbar-item">
+              <a class="button is-small is-light" href="{% url 'myinfo' %}">
+                <span class="icon is-small"><i data-lucide="user-round"></i></span>
+                <span>我的资料</span>
+              </a>
+            </div>
+            <div class="navbar-item">
               <a class="button is-small is-light" href="{% url 'logout' %}">
                 <span class="icon is-small"><i data-lucide="log-out"></i></span>
                 <span>退出</span>
               </a>
+            </div>
+          {% else %}
+            <div class="navbar-item">
+              <a class="button is-small is-light" href="{% url 'register' %}">记者注册</a>
+            </div>
+            <div class="navbar-item">
+              <a class="button is-small is-link" href="{% url 'login' %}">登录</a>
             </div>
           {% endif %}
         </div>

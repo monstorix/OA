@@ -1,12 +1,19 @@
 """核心域路由。"""
 
 from django.urls import include, path
+from django.views.generic import RedirectView
 
-from core import search_views, views
+from core import account_views, search_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
     path("search/", search_views.doc_search, name="doc_search"),
+    path("register/", account_views.register_view, name="register"),
+    path("findpass/", account_views.findpass_view, name="findpass"),
+    path("myinfo/", account_views.myinfo_view, name="myinfo"),
+    path("register.asp", RedirectView.as_view(pattern_name="register", permanent=False)),
+    path("findpass.asp", RedirectView.as_view(pattern_name="findpass", permanent=False)),
+    path("myinfo.asp", RedirectView.as_view(pattern_name="myinfo", permanent=False)),
     path("docs/", include("core.docs_urls")),
     path("tags/", include("core.tags_urls")),
     path("rundown/", include("core.rundown_urls")),
