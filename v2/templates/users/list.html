@@ -30,9 +30,9 @@
       <button class="btn-solid theme-primary" type="submit">搜索</button>
     </div>
     {% if kw %}
-      <div class="app-search-chips ms-auto">
-        <span class="app-chip">用户名：{{ kw }}</span>
-        <a class="app-chip-clear" href="{% url 'user_list' %}">清除条件</a>
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        <span class="badge badge-subtle theme-secondary">用户名：{{ kw }}</span>
+        <a class="btn-text theme-secondary btn-sm" href="{% url 'user_list' %}">清除条件</a>
       </div>
     {% endif %}
   </div>

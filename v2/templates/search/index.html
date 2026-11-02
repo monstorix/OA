@@ -22,12 +22,18 @@
   {# 次级：范围分段 + 高级筛选开关 + 已生效条件摘要 #}
   <div class="app-search-hero-bar">
     <div class="d-flex align-items-center gap-2">
-      <label class="form-label small mb-0 text-nowrap" for="srScope">范围</label>
-      <select class="form-control form-control-sm" id="srScope" name="scope" style="width:auto;">
-        <option value=""{% if not scope %} selected{% endif %}>标题 + 正文</option>
-        <option value="title"{% if scope == 'title' %} selected{% endif %}>仅标题</option>
-        <option value="content"{% if scope == 'content' %} selected{% endif %}>仅正文</option>
-      </select>
+      <span class="form-label small mb-0 text-nowrap">范围</span>
+      <div class="btn-group btn-group-sm" role="group" aria-label="检索范围">
+        <label class="btn-check btn-outline theme-primary">
+          <input type="radio" name="scope" value=""{% if not scope %} checked{% endif %}>标题 + 正文
+        </label>
+        <label class="btn-check btn-outline theme-primary">
+          <input type="radio" name="scope" value="title"{% if scope == 'title' %} checked{% endif %}>仅标题
+        </label>
+        <label class="btn-check btn-outline theme-primary">
+          <input type="radio" name="scope" value="content"{% if scope == 'content' %} checked{% endif %}>仅正文
+        </label>
+      </div>
     </div>
 
     <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
@@ -39,9 +45,9 @@
     </button>
 
     {% if active_filters %}
-      <div class="app-search-chips ms-auto">
-        {% for item in active_filters %}<span class="app-chip">{{ item }}</span>{% endfor %}
-        <a class="app-chip-clear" href="{% url 'doc_search' %}">清除全部</a>
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        {% for item in active_filters %}<span class="badge badge-subtle theme-secondary">{{ item }}</span>{% endfor %}
+        <a class="btn-text theme-secondary btn-sm" href="{% url 'doc_search' %}">清除全部</a>
       </div>
     {% endif %}
   </div>
@@ -59,12 +65,18 @@
         </select>
       </div>
       <div>
-        <label class="form-label" for="srType">平台</label>
-        <select class="form-control form-control-sm" name="docType" id="srType">
-          <option value=""{% if not type_filter %} selected{% endif %}>全部平台</option>
-          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
-          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
-        </select>
+        <span class="form-label d-block">平台</span>
+        <div class="btn-group btn-group-sm" role="group" aria-label="平台">
+          <label class="btn-check btn-outline theme-primary">
+            <input type="radio" name="docType" value=""{% if not type_filter %} checked{% endif %}>全部
+          </label>
+          <label class="btn-check btn-outline theme-primary">
+            <input type="radio" name="docType" value="0"{% if type_filter == '0' %} checked{% endif %}>标准
+          </label>
+          <label class="btn-check btn-outline theme-primary">
+            <input type="radio" name="docType" value="1"{% if type_filter == '1' %} checked{% endif %}>新媒
+          </label>
+        </div>
       </div>
       <div>
         <label class="form-label" for="srTag">标签</label>

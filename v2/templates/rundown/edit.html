@@ -214,7 +214,7 @@
     </div>
   </div>
   <div class="dialog-footer d-flex align-items-center gap-2">
-    <span class="small text-body-secondary" id="pickAdded">本次已加入 0 条</span>
+    <span class="small fg-3" id="pickAdded">本次已加入 0 条</span>
     <button type="button" class="btn-solid theme-primary btn-sm ms-auto" data-close-pick>完成（刷新表格）</button>
   </div>
 </dialog>
@@ -262,7 +262,7 @@
         var statusName = { 0: '未审', 1: '已通过', 2: '未通过' }[it.status] || '未审';
         html += '<div class="rd-pick-item list-group-item position-relative px-3' + (it.added ? ' rd-pick-added' : '') + '">' +
           '<div class="rd-pick-title fw-semibold text-break">' + esc(it.title) + '</div>' +
-          '<div class="rd-pick-meta small text-body-secondary mt-1">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
+          '<div class="rd-pick-meta small fg-3 mt-1">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
           (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id + '</div>' +
           (it.added
             ? '<span class="badge theme-success">已在单中</span>'

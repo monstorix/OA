@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{% static 'rundown.css' %}">
   <style>@page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }</style>
 </head>
-<body class="rd-print-body bg-body-secondary">
+<body class="rd-print-body">
   <div class="rd-toolbar sticky-top bg-body border-bottom px-3 py-2">
     <header class="app-page-header mb-0">
       <a class="app-page-back" href="{% url 'rd_edit' rd.id %}" aria-label="返回编排" title="返回编排">
@@ -22,7 +22,7 @@
         <span class="app-page-sub">{{ rd_date }} · {{ rd.title }}</span>
       </div>
       <div class="app-page-actions">
-        <select class="form-control form-control-sm" id="tplSwitch" data-cur="{{ tpl.id }}" aria-label="切换模板" style="max-width:13rem;">
+        <select class="form-control" id="tplSwitch" data-cur="{{ tpl.id }}" aria-label="切换模板" style="max-width:13rem;">
           <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
           {% for item in templates %}
             <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>

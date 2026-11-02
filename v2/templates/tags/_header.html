@@ -15,17 +15,25 @@
   {% endif %}
 </header>
 
-<ul class="nav nav-tabs mb-3">
-  <li class="nav-item">
-    <a class="nav-link{% if active_tab == 'list' %} active{% endif %}" href="{% url 'tags_list' %}"{% if active_tab == 'list' %} aria-current="page"{% endif %}>标签库</a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link{% if active_tab == 'attach' %} active{% endif %}" href="{% url 'tag_attach' %}"{% if active_tab == 'attach' %} aria-current="page"{% endif %}>批量挂接</a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link{% if active_tab == 'maint' %} active{% endif %}" href="{% url 'tag_maint' %}"{% if active_tab == 'maint' %} aria-current="page"{% endif %}>平台与维护</a>
-  </li>
-</ul>
+<nav class="mb-3" aria-label="标签工作台">
+  <ul class="nav nav-underline">
+    <li class="nav-item">
+      <a class="nav-link{% if active_tab == 'list' %} active{% endif %}" href="{% url 'tags_list' %}"{% if active_tab == 'list' %} aria-current="page"{% endif %}>
+        <i class="bi bi-tags me-1" aria-hidden="true"></i>标签库
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{% if active_tab == 'attach' %} active{% endif %}" href="{% url 'tag_attach' %}"{% if active_tab == 'attach' %} aria-current="page"{% endif %}>
+        <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>批量挂接
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{% if active_tab == 'maint' %} active{% endif %}" href="{% url 'tag_maint' %}"{% if active_tab == 'maint' %} aria-current="page"{% endif %}>
+        <i class="bi bi-sliders me-1" aria-hidden="true"></i>平台与维护
+      </a>
+    </li>
+  </ul>
+</nav>
 
 {% if msg %}
   <div class="alert theme-danger mb-3" role="alert">{{ msg }}</div>

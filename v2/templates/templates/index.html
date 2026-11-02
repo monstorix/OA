@@ -13,13 +13,15 @@
   <ul class="nav nav-underline">
     <li class="nav-item">
       <a class="nav-link{% if active_doc == 'rundown' %} active{% endif %}"
-         href="{% url 'templates' %}?doc=rundown&path={{ active_path }}">
+         href="{% url 'templates' %}?doc=rundown&path={{ active_path }}"
+         {% if active_doc == 'rundown' %}aria-current="page"{% endif %}>
         <i class="bi bi-list-ol me-1" aria-hidden="true"></i>播出串联单
       </a>
     </li>
     <li class="nav-item">
       <a class="nav-link{% if active_doc == 'docform' %} active{% endif %}"
-         href="{% url 'templates' %}?doc=docform&path={{ active_path }}">
+         href="{% url 'templates' %}?doc=docform&path={{ active_path }}"
+         {% if active_doc == 'docform' %}aria-current="page"{% endif %}>
         <i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>审播单
       </a>
     </li>
@@ -27,16 +29,17 @@
 </nav>
 
 {# ---------- 产出路径切换 ---------- #}
-<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+<form method="get" action="{% url 'templates' %}" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <input type="hidden" name="doc" value="{{ active_doc }}">
   <div class="btn-group btn-group-sm" role="group" aria-label="产出路径">
-    <a class="{% if active_path == 'table' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-       href="{% url 'templates' %}?doc={{ active_doc }}&path=table">
-      <i class="bi bi-table me-1" aria-hidden="true"></i>自制表（打印版式）
-    </a>
-    <a class="{% if active_path == 'xlsx' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-       href="{% url 'templates' %}?doc={{ active_doc }}&path=xlsx">
-      <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Excel 模板（XLSX 导出）
-    </a>
+    <label class="btn-check btn-outline theme-primary">
+      <input type="radio" name="path" value="table"{% if active_path == 'table' %} checked{% endif %} data-auto-submit>
+      <i class="bi bi-table me-1" aria-hidden="true"></i>自制表<span class="d-none sm:d-inline">（打印版式）</span>
+    </label>
+    <label class="btn-check btn-outline theme-primary">
+      <input type="radio" name="path" value="xlsx"{% if active_path == 'xlsx' %} checked{% endif %} data-auto-submit>
+      <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Excel 模板<span class="d-none sm:d-inline">（XLSX 导出）</span>
+    </label>
   </div>
   <span class="app-page-sub">
     {% if active_path == 'table' %}
@@ -45,7 +48,7 @@
       只影响「下载 XLSX」；打印仍用自制表
     {% endif %}
   </span>
-</div>
+</form>
 
 {% if message %}
   <div class="alert theme-info" role="alert">{{ message }}</div>
@@ -53,7 +56,7 @@
 
 {% if active_path == 'table' %}
   {# ======================= 路径 A：自制表 ======================= #}
-  <section class="card">
+  <section class="card overflow-hidden max-w-100">
     <div class="card-header d-flex flex-wrap align-items-center gap-2">
       <h2 class="h6 mb-0">{{ active_label }}打印模板</h2>
       <span class="app-page-sub">共 {% if active_doc == 'rundown' %}{{ rundown_tpls|length }}{% else %}{{ docform_tpls|length }}{% endif %} 套</span>
@@ -64,8 +67,9 @@
     </div>
 
     {% if active_doc == 'rundown' %}
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
           <thead>
             <tr>
               <th scope="col" style="width:4em;">ID</th>
@@ -126,10 +130,12 @@
           {% endfor %}
           </tbody>
         </table>
+        </div>
       </div>
     {% else %}
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
           <thead>
             <tr>
               <th scope="col" style="width:4em;">ID</th>
@@ -189,6 +195,7 @@
           {% endfor %}
           </tbody>
         </table>
+        </div>
       </div>
     {% endif %}
   </section>
@@ -377,6 +384,13 @@
             <label class="form-label" for="rdSign">签署行（逗号分隔）</label>
             <input class="form-control form-control-sm" id="rdSign" type="text" name="signline" maxlength="255"
                    value="{{ editing.signline }}" placeholder="制作,审核">
+          </div>
+          <div class="col-12 sm:col-6 d-flex align-items-end">
+            <div class="form-field">
+              <input class="check" type="checkbox" id="rdSignStyle" name="signstyle" value="1"
+                     {% if editing.signstyle == 1 %}checked{% endif %}>
+              <label for="rdSignStyle">签名并入表格（不另加手写线）</label>
+            </div>
           </div>
           <div class="col-12">
             <label class="form-label">打印列</label>

@@ -121,7 +121,7 @@ def group_pages() -> None:
         assert "collapse show" not in empty, "无条件时不应默认展开"
         filled = get(client, "/search/?ssxs=shi&keyword=x&docType=1")
         assert "collapse show" in filled, "有高级条件时应默认展开"
-        assert "app-chip" in filled, "缺少已生效条件摘要"
+        assert "badge badge-subtle theme-secondary" in filled, "缺少已生效条件摘要"
         assert "平台：新媒" in filled, "摘要未反映平台条件"
         return "折叠/展开/摘要均正确"
 

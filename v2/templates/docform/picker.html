@@ -30,9 +30,9 @@
     </button>
 
     {% if active_filters %}
-      <div class="app-search-chips ms-auto">
-        {% for item in active_filters %}<span class="app-chip">{{ item }}</span>{% endfor %}
-        <a class="app-chip-clear" href="{% url 'docform_picker' %}">清除全部</a>
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        {% for item in active_filters %}<span class="badge badge-subtle theme-secondary">{{ item }}</span>{% endfor %}
+        <a class="btn-text theme-secondary btn-sm" href="{% url 'docform_picker' %}">清除全部</a>
       </div>
     {% endif %}
   </div>
@@ -40,12 +40,18 @@
   <div class="collapse{% if adv_active %} show{% endif %}" id="advPicker">
     <div class="app-adv-grid">
       <div>
-        <label class="form-label" for="pkType">稿件类型</label>
-        <select class="form-control form-control-sm" id="pkType" name="type">
-          <option value=""{% if not type_filter %} selected{% endif %}>全部类型</option>
-          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
-          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
-        </select>
+        <span class="form-label d-block">稿件类型</span>
+        <div class="btn-group btn-group-sm" role="group" aria-label="稿件类型">
+          <label class="btn-check btn-outline theme-primary">
+            <input type="radio" name="type" value=""{% if not type_filter %} checked{% endif %}>全部
+          </label>
+          <label class="btn-check btn-outline theme-primary">
+            <input type="radio" name="type" value="0"{% if type_filter == '0' %} checked{% endif %}>标准
+          </label>
+          <label class="btn-check btn-outline theme-primary">
+            <input type="radio" name="type" value="1"{% if type_filter == '1' %} checked{% endif %}>新媒
+          </label>
+        </div>
       </div>
       <div>
         <label class="form-label" for="pkStatus">审稿状态</label>

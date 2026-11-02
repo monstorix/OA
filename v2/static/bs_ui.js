@@ -106,6 +106,13 @@
     });
   });
 
+  /* 分段筛选：radio 改变即提交所属 GET 表单。显式声明，避免各页各写内联事件。 */
+  document.addEventListener('change', function (event) {
+    var el = event.target;
+    if (!el || !el.matches || !el.matches('[data-auto-submit]') || !el.form) { return; }
+    if (el.form.requestSubmit) { el.form.requestSubmit(); } else { el.form.submit(); }
+  });
+
   window.uiToast = toast;
   window.uiConfirm = confirm;
 

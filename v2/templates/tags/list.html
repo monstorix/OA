@@ -13,17 +13,20 @@
       <button class="btn-solid theme-primary" type="submit">搜索</button>
     </div>
     <div class="btn-group btn-group-sm" role="group" aria-label="标签类型">
-      <a class="{% if kd == 0 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'tags_list' %}?kw={{ kw|urlencode }}">全部</a>
-      <a class="{% if kd == 2 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=2">类型标签</a>
-      <a class="{% if kd == 3 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=3">专栏标签</a>
+      <label class="btn-check btn-outline theme-primary">
+        <input type="radio" name="kd" value="0"{% if kd == 0 %} checked{% endif %} data-auto-submit>全部
+      </label>
+      <label class="btn-check btn-outline theme-primary">
+        <input type="radio" name="kd" value="2"{% if kd == 2 %} checked{% endif %} data-auto-submit>类型标签
+      </label>
+      <label class="btn-check btn-outline theme-primary">
+        <input type="radio" name="kd" value="3"{% if kd == 3 %} checked{% endif %} data-auto-submit>专栏标签
+      </label>
     </div>
     {% if kw %}
-      <div class="app-search-chips ms-auto">
-        <span class="app-chip">关键字：{{ kw }}</span>
-        <a class="app-chip-clear" href="{% url 'tags_list' %}">清除条件</a>
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        <span class="badge badge-subtle theme-secondary">关键字：{{ kw }}</span>
+        <a class="btn-text theme-secondary btn-sm" href="{% url 'tags_list' %}">清除条件</a>
       </div>
     {% endif %}
   </div>
