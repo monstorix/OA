@@ -22,6 +22,7 @@
             <a class="navbar-item is-size-7" href="{% url 'docs_list' %}">稿件库</a>
             {% if current_user.role == 'bj' or current_user.role == 'admin' %}
               <a class="navbar-item is-size-7" href="{% url 'tags_list' %}">标签管理</a>
+              <a class="navbar-item is-size-7" href="{% url 'rd_list' %}">串联单</a>
             {% endif %}
           {% endif %}
         </div>

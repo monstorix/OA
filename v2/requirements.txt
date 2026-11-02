@@ -3,9 +3,9 @@
 Django>=5.2,<6.0
 PyMySQL>=1.1
 bcrypt>=4.0
+openpyxl>=3.1
 
-# 后续模块按需启用（当前基础阶段未引入）：
-# openpyxl>=3.1     # XLSX 模板逐格填充（串联单 / 审播单导出）
+# 后续模块按需启用：
 # python-docx>=1.1  # 原生 .docx 导出（替代现 HTML 伪装 .doc）
 # bleach>=6.1       # 富文本 HTML 清洗
 # WeasyPrint>=62    # 服务端 PDF（打印页另存）
