@@ -150,7 +150,7 @@ document.addEventListener('change', function (e) {
 document.addEventListener('input', function (e) {
   if (e.target.id === 'repSearch') {
     var kw = e.target.value.trim();
-    document.querySelectorAll('#repListBox .rep-row').forEach(function (row) {
+    document.querySelectorAll('#repListBox .doc-rep-row').forEach(function (row) {
       row.style.display = (kw === '' || row.getAttribute('data-name').indexOf(kw) >= 0) ? '' : 'none';
     });
   }
@@ -668,17 +668,23 @@ const KIND_TYPE = 2;
 const tagKind = (t) => (t && typeof t.kind === 'number' ? t.kind : 3);
 const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
 
-// 平台标签变更时同步隐藏域，供打印/导出文案取用
+// 平台标签（标准/新媒）变更时同步隐藏域与选中态，供打印/导出与视觉取用。
+// 选择器必须与模板/CSS 的 .doc-plat-opt 一致——旧写法 .plat-opt 匹配不到，
+// 表现为「能切换但按钮不变色」，看起来像按钮没反应。
 const docTypeVal = document.getElementById('docTypeVal');
+const syncPlatOpts = () => {
+  document.querySelectorAll('.doc-plat-opt').forEach((chip) => {
+    const input = chip.querySelector('input');
+    chip.classList.toggle('is-selected', !!(input && input.checked));
+  });
+};
 document.querySelectorAll('input[name="doctype"]').forEach((r) => {
   r.addEventListener('change', () => {
     if (docTypeVal) { docTypeVal.value = r.value; }
-    // 平台 chip 选中态（与标签点选同款视觉语言）
-    document.querySelectorAll('.plat-opt').forEach((chip) => {
-      chip.classList.toggle('is-selected', chip.querySelector('input').checked);
-    });
+    syncPlatOpts();
   });
 });
+syncPlatOpts();
 
 const renderTagSel = () => {
   const box = document.getElementById('tagSelBox');
