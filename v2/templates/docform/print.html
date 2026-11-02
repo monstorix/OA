@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
     <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
     <link rel="stylesheet" href="{% static 'app.css' %}">
+    <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   {% endif %}
   {# 只保留「打印必需」的版面度量与 JS 注入控件样式；装饰全部交给 Bootstrap #}
   <style>
@@ -69,13 +70,14 @@
       <div class="app-page-actions">
         <button type="button" class="btn-outline theme-secondary btn-sm" id="rdxEditBtn">编辑信息</button>
         <button type="button" class="btn-solid theme-success btn-sm" id="rdxSaveBtn" style="display:none;"><span id="rdxSaveLbl">保存修改</span></button>
-        <details class="app-export-menu">
-          <summary class="btn-outline theme-secondary btn-sm">导出</summary>
-          <div class="app-export-menu-list">
-            <a href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
-            <a href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
+        <div class="position-relative">
+          <button type="button" class="btn-outline theme-secondary btn-sm"
+                  data-bs-toggle="menu" aria-expanded="false">导出</button>
+          <div class="menu">
+            <a class="menu-item" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
+            <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
           </div>
-        </details>
+        </div>
         <button type="button" class="btn-solid theme-primary btn-sm" id="rdxPrintBtn">打印 / PDF</button>
       </div>
     </header>

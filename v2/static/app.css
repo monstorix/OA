@@ -98,6 +98,18 @@
 /* 宽表由 .table-responsive 自行横向滚动，页面本身不出现横向滚动条 */
 main { overflow-x: clip; }
 
+/* BS6 alpha：dialog 内容包在 form 时，form 必须承担 dialog 的纵向 flex 布局；
+   否则 header/body/footer 会各自堆叠，body 无法收缩、footer 被推到视口外。 */
+.dialog > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.dialog > form > .dialog-body { min-height: 0; }
+/* 可滚动 dialog 的 body 需要 min-height:0 才会真正收缩并在内部滚动 */
+.dialog-scrollable .dialog-body { min-height: 0; }
+
 .app-page-header {
   display: flex;
   flex-wrap: wrap;
@@ -239,7 +251,7 @@ main { overflow-x: clip; }
 }
 #boBar .badge { font-weight: 500; }
 /* ---------- 3. 管理中心分组卡片 ---------- */
-/* ---------- 4. 表格行内编辑与行菜单 ---------- */
+/* ---------- 4. 表格行内编辑 ---------- */
 .tag-row .tag-field:disabled {
   border-color: transparent;
   background: transparent;
@@ -249,70 +261,11 @@ main { overflow-x: clip; }
   padding-left: 0;
 }
 
-.app-row-menu {
-  position: relative;
-  display: inline-block;
-}
-.app-row-menu > summary {
-  list-style: none;
-  cursor: pointer;
-}
-.app-row-menu > summary::-webkit-details-marker { display: none; }
-.app-row-menu[open] > summary { box-shadow: 0 0 0 1px var(--bs-border-color); }
-.app-row-menu-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + .25rem);
-  z-index: 40;
-  min-width: 7rem;
-  padding: .3rem;
-  background: #fff;
-  border: 1px solid hsl(0, 0%, 90%);
-  border-radius: .4rem;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
-}
-.app-row-menu-list button,
-.app-row-menu-list a {
-  display: flex;
-  width: 100%;
-  justify-content: flex-start;
-  white-space: nowrap;
-}
-
-/* ---------- 5. 打印页导出菜单 ---------- */
-.app-export-menu { position: relative; display: inline-block; }
-.app-export-menu > summary {
-  list-style: none;
-  cursor: pointer;
-}
-.app-export-menu > summary::-webkit-details-marker { display: none; }
-.app-export-menu-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + .25rem);
-  z-index: 40;
-  min-width: 10rem;
-  padding: .3rem;
-  background: #fff;
-  border: 1px solid hsl(0, 0%, 90%);
-  border-radius: .4rem;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
-}
-.app-export-menu-list a {
-  display: block;
-  padding: .45rem .7rem;
-  color: inherit;
-  font-size: .8125rem;
-  white-space: nowrap;
-  border-radius: .25rem;
-}
-.app-export-menu-list a:hover { background: var(--bs-bg-3); }
-
 @media screen and (max-width: 768px) {
   .app-page-actions { margin-left: 0; width: 100%; }
 }
 
-/* ---------- 6. 稿件编辑页（Bootstrap 6） ----------
+/* ---------- 5. 稿件编辑页（Bootstrap 6） ----------
    结构：左列（标题 + 编辑器）/ 右列（发布、作者、属性、标签四张卡），
    ≤768px 右列改为右侧滑出抽屉（#panelToggle 呼出、#panelBackdrop 收起）。
    脚本仍是共享的 js/DocEdit.js（旧站同用，不改），它按 id 操作 DOM；

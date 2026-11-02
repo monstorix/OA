@@ -91,13 +91,13 @@
       body.push('<div class="flex-grow-1 d-flex flex-wrap gap-2">');
       groups.forEach(function (group, groupIndex) {
         body.push(
-          '<span class="d-inline-flex align-items-center gap-1">' +
-          '<input class="form-control form-control-sm" style="width:9rem;" data-role="label" ' +
+          '<span class="d-flex align-items-center gap-1" style="flex:1 1 14rem; min-width:14rem;">' +
+          '<input class="form-control form-control-sm" style="flex:1 1 7rem; min-width:0;" data-role="label" ' +
           'data-line="' + lineIndex + '" data-group="' + groupIndex + '" ' +
           'value="' + escapeHtml(group.label) + '" placeholder="标签">' +
-          '<select class="form-control form-control-sm" style="width:8.5rem;" data-role="key" ' +
+          '<select class="form-control form-control-sm" style="flex:1 1 7rem; min-width:0;" data-role="key" ' +
           'data-line="' + lineIndex + '" data-group="' + groupIndex + '">' + keyOptions(group.key) + '</select>' +
-          '<button type="button" class="btn-subtle theme-danger btn-sm" data-role="del-group" ' +
+          '<button type="button" class="btn-subtle theme-danger btn-sm flex-shrink-0" data-role="del-group" ' +
           'data-line="' + lineIndex + '" data-group="' + groupIndex + '" title="删除该组">×</button>' +
           '</span>'
         );
@@ -119,11 +119,12 @@
   }
 
   function renderPreview() {
-    var html = ['<table class="table table-bordered table-sm align-middle mb-0"><tbody>'];
+    var html = ['<div class="table-responsive"><table class="table table-bordered table-sm align-middle mb-0" style="table-layout:fixed;"><tbody>'];
     var rows = 0;
+    var maxGroups = lines.reduce(function (n, groups) { return Math.max(n, groups.length); }, 0);
     lines.forEach(function (groups) {
       html.push('<tr>');
-      groups.forEach(function (group) {
+      groups.forEach(function (group, groupIndex) {
         var key = group.key;
         var value = key === 'blank' ? '' : (SAMPLE[key] !== undefined ? SAMPLE[key] : '—');
         var isCol = group.label && COLS.indexOf(group.label.trim()) >= 0;
@@ -131,12 +132,17 @@
           escapeHtml(group.label || '　') +
           (isCol ? '<span class="badge theme-secondary ms-1" title="该标签也是栏目字典条目（仅提示，不影响打印）">栏目</span>' : '') +
           '</td>');
-        html.push('<td>' + (value ? escapeHtml(value) : '&nbsp;') + '</td>');
+        var colspan = 1;
+        if (groupIndex === groups.length - 1 && groups.length < maxGroups) {
+          colspan = 1 + (maxGroups - groups.length) * 2;
+        }
+        html.push('<td class="text-break"' + (colspan > 1 ? ' colspan="' + colspan + '"' : '') + '>' +
+          (value ? escapeHtml(value) : '&nbsp;') + '</td>');
       });
       html.push('</tr>');
       rows += 1;
     });
-    html.push('</tbody></table>');
+    html.push('</tbody></table></div>');
     preview.innerHTML = rows ? html.join('') : '<p class="fg-3 small mb-0">（无内容）</p>';
     if (hint) {
       var groups = lines.reduce(function (n, g) { return n + g.length; }, 0);

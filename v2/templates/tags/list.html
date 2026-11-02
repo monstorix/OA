@@ -94,16 +94,17 @@
                   <i class="bi bi-check-lg me-1"></i>保存
                 </button>
                 <button type="button" class="btn-outline theme-secondary btn-sm tag-cancel-btn d-none">取消</button>
-                <details class="app-row-menu tag-more">
-                  <summary class="btn-outline theme-secondary btn-sm">更多</summary>
-                  <div class="app-row-menu-list">
-                    <button form="fsave{{ row.id }}" class="btn-subtle theme-danger btn-sm" type="submit"
+                <div class="position-relative tag-more">
+                  <button type="button" class="btn-outline theme-secondary btn-sm"
+                          data-bs-toggle="menu" aria-expanded="false">更多</button>
+                  <div class="menu">
+                    <button form="fsave{{ row.id }}" class="menu-item theme-danger" type="submit"
                             formaction="{% url 'tag_delete' row.id %}"
                             data-confirm="确定删除该标签吗？所有稿件与它的关联将一并移除。" data-danger>
                       <i class="bi bi-trash me-1"></i>删除
                     </button>
                   </div>
-                </details>
+                </div>
               </div>
             </td>
           </tr>

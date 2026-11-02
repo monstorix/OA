@@ -343,7 +343,7 @@
 {% endif %}
 
 {# ---------- 编辑抽屉（服务端渲染，自动弹出） ---------- #}
-<dialog class="dialog" id="tplEditor"{% if editing.open %} data-auto-open{% endif %}>
+<dialog class="dialog dialog-lg dialog-scrollable" id="tplEditor"{% if editing.open %} data-auto-open{% endif %}>
   {% if active_doc == 'rundown' %}
     <form method="post" action="{% url 'templates' %}?doc=rundown&path=table">
       {% csrf_token %}
@@ -454,24 +454,24 @@
       </div>
       <div class="dialog-body">
         <div class="row g-3">
-          <div class="col-12 sm:col-4">
+          <div class="col-12 sm:col-6">
             <label class="form-label" for="dfName">名称（必填）</label>
             <input class="form-control form-control-sm" id="dfName" type="text" name="name" maxlength="50"
                    required value="{{ editing.name }}">
           </div>
-          <div class="col-12 sm:col-4">
+          <div class="col-12 sm:col-6">
             <label class="form-label" for="dfHead">表头标题</label>
             <input class="form-control form-control-sm" id="dfHead" type="text" name="headtext" maxlength="100"
                    value="{{ editing.headtext }}">
           </div>
-          <div class="col-6 sm:col-2">
+          <div class="col-6 sm:col-3">
             <label class="form-label" for="dfPaper">纸张方向</label>
             <select class="form-control form-control-sm" id="dfPaper" name="paper">
               <option value="0"{% if editing.paper != 1 %} selected{% endif %}>横向（左右两篇）</option>
               <option value="1"{% if editing.paper == 1 %} selected{% endif %}>纵向（上下两篇）</option>
             </select>
           </div>
-          <div class="col-6 sm:col-2">
+          <div class="col-6 sm:col-3">
             <label class="form-label" for="dfPrefix">标题前缀令牌</label>
             <input class="form-control form-control-sm" id="dfPrefix" type="text" name="titleprefix" maxlength="60"
                    value="{{ editing.titleprefix }}" placeholder="{type}{col}">

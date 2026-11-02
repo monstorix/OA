@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
   <link rel="stylesheet" href="{% static 'app.css' %}">
   <link rel="stylesheet" href="{% static 'rundown.css' %}">
+  <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   <style>@page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }</style>
 </head>
 <body class="rd-print-body">
@@ -34,16 +35,17 @@
         <button type="button" class="btn-solid theme-success btn-sm d-none" id="rdSaveBtn">
           <i class="bi bi-check-lg me-1"></i>保存修改
         </button>
-        <details class="app-export-menu">
-          <summary class="btn-outline theme-secondary btn-sm">
+        <div class="position-relative">
+          <button type="button" class="btn-outline theme-secondary btn-sm"
+                  data-bs-toggle="menu" aria-expanded="false">
             <i class="bi bi-download me-1"></i>导出
-          </summary>
-          <div class="app-export-menu-list">
-            <a href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}" download>下载 doc</a>
-            <a href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}" download>下载纯文本</a>
-            <a href="{% url 'rd_xlsx' rd.id %}{% if tpl.id %}?tpl={{ tpl.id }}{% endif %}" download>下载 XLSX</a>
+          </button>
+          <div class="menu">
+            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}" download>下载 doc</a>
+            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}" download>下载纯文本</a>
+            <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}{% if tpl.id %}?tpl={{ tpl.id }}{% endif %}" download>下载 XLSX</a>
           </div>
-        </details>
+        </div>
         <button type="button" class="btn-solid theme-primary btn-sm" id="rdPrintBtn">
           <i class="bi bi-printer me-1"></i>打印 / PDF
         </button>
