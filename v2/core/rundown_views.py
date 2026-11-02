@@ -26,6 +26,7 @@ from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
 from core.doclist import collaborator_map, tag_map
+from core.docx_export import html_to_docx
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
@@ -54,28 +55,6 @@ MAX_EXPORT = 50
 DEFAULT_BLANK_ROWS = 8
 DEFAULT_TXT_HEAD = "{sitename}{colname}（{date}），时长{duration}，节目单如下。"
 DEFAULT_TXT_ITEM = "{seq}. {title}"
-WORD_STYLE = (
-    "@page{size:A4 {paper};margin:1.8cm;}"
-    "body{font-family:SimSun,\"Microsoft YaHei\",serif;font-size:12pt;color:#000;}"
-    "h1.rd-head{font-size:18pt;text-align:center;margin:0 0 8px;}"
-    "p.rd-subline{margin:0 0 8px;font-size:11.5pt;}"
-    "table.rd-table{border-collapse:collapse;width:100%;}"
-    ".rd-table th,.rd-table td{border:1px solid #000;padding:5px 8px;height:1.9em;}"
-    ".rd-table th{background:#eee;} .rd-c-title{text-align:left;}"
-    ".rd-sign-name{font-weight:600;} .rd-sign-box{text-align:center;}"
-    ".rd-sign{margin-top:14px;} .rd-sign-item{margin-right:28px;}"
-)
-WORD_STYLE_TEXT = (
-    "@page{size:A4 {paper};margin:1.8cm;}"
-    "body{font-family:SimSun,\"Microsoft YaHei\",serif;font-size:12pt;color:#000;}"
-    "pre.rd-pre{font-family:inherit;font-size:12pt;white-space:pre-wrap;word-break:break-all;margin:0;}"
-    "pre.rd-pgbrk{page-break-before:always;}"
-)
-WORD_NS = (
-    '<html xmlns:o="urn:schemas-microsoft-com:office:office" '
-    'xmlns:w="urn:schemas-microsoft-com:office:word" '
-    'xmlns="http://www.w3.org/TR/REC-html40">'
-)
 
 
 def _is_editor(user) -> bool:
@@ -1041,19 +1020,6 @@ def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int)
     )
 
 
-def _word_doc_html(title: str, body: str, paper: int, text_mode: bool = False) -> str:
-    style = (WORD_STYLE_TEXT if text_mode else WORD_STYLE).replace(
-        "{paper}", "portrait" if paper == 1 else "landscape"
-    )
-    return (
-        WORD_NS
-        + '<head><meta charset="utf-8"><title>' + escape(title) + "</title>"
-        + "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View>"
-        + "</w:WordDocument></xml><![endif]-->"
-        + "<style>" + style + "</style></head><body>" + body + "</body></html>"
-    )
-
-
 def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
     """模板 txthead/txtitem 令牌合成纯文本；空令牌模式采用内置默认。"""
     head_pattern = (tpl.get("txthead") or "").strip() or DEFAULT_TXT_HEAD
@@ -1201,7 +1167,7 @@ def rd_export(request):
                     "paper": tpl["paper"],
                     "text": _text_export(tpl, rundown, rows),
                     "body": "",
-                    "html": "",
+                    "head": "",
                 }
             )
         else:
@@ -1212,7 +1178,7 @@ def rd_export(request):
                     "paper": tpl["paper"],
                     "text": "",
                     "body": body,
-                    "html": _word_doc_html(_head_text(tpl, rundown), body, tpl["paper"]),
+                    "head": _head_text(tpl, rundown),
                 }
             )
 
@@ -1224,12 +1190,16 @@ def rd_export(request):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
             for entry in entries:
-                ext = "txt" if fmt == "txt" else "doc"
-                content = entry["text"] if fmt == "txt" else entry["html"]
-                archive.writestr(
-                    _export_entry_name(found[entry["id"]], ext),
-                    ("\ufeff" + content).encode("utf-8"),
-                )
+                if fmt == "txt":
+                    archive.writestr(
+                        _export_entry_name(found[entry["id"]], "txt"),
+                        ("\ufeff" + entry["text"]).encode("utf-8"),
+                    )
+                else:
+                    archive.writestr(
+                        _export_entry_name(found[entry["id"]], "docx"),
+                        html_to_docx(entry["head"], entry["body"]),
+                    )
         return _attachment_response(
             stream.getvalue(),
             f"{prefix}_{stamp}_{count}份.zip",
@@ -1238,14 +1208,16 @@ def rd_export(request):
 
     if fmt == "txt" and shape == "word":
         body = "".join(
-            f'<pre class="rd-pre{" rd-pgbrk" if index else ""}">{escape(entry["text"])}</pre>'
+            ("" if index == 0 else '<div class="docx-page-break"></div>')
+            + "".join(
+                f"<p>{escape(line)}</p>" for line in (entry["text"] or "").splitlines()
+            )
             for index, entry in enumerate(entries)
         )
-        html = _word_doc_html("串联单纯文本合并导出", body, entries[0]["paper"], text_mode=True)
         return _attachment_response(
-            ("\ufeff" + html).encode("utf-8"),
-            f"串联单纯文本合并_{stamp}_{count}份.doc",
-            "application/msword",
+            html_to_docx("串联单纯文本合并导出", body),
+            f"串联单纯文本合并_{stamp}_{count}份.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         )
 
     if fmt == "txt":
@@ -1256,14 +1228,13 @@ def rd_export(request):
             "text/plain",
         )
 
-    body = '<div style="page-break-before:always"></div>'.join(
+    body = '<div class="docx-page-break"></div>'.join(
         entry["body"] for entry in entries
     )
-    html = _word_doc_html("串联单合并导出", body, entries[0]["paper"])
     return _attachment_response(
-        ("\ufeff" + html).encode("utf-8"),
-        f"串联单合并_{stamp}_{count}份.doc",
-        "application/msword",
+        html_to_docx("串联单合并导出", body),
+        f"串联单合并_{stamp}_{count}份.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
 
 

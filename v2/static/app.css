@@ -558,3 +558,33 @@
 .doc-edit .has-text-weight-bold { font-weight: 600; }
 .doc-edit .is-flex { display: flex; }
 .doc-edit .is-align-items-center { align-items: center; }
+
+/* 属性面板元信息（提交/审核/编号） */
+.doc-edit .doc-meta-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .2rem .7rem;
+  padding-top: .6rem;
+  margin-top: .6rem;
+  font-size: .8125rem;
+  border-top: 1px dashed #e6ebf2;
+}
+.doc-edit .doc-meta-list dt {
+  font-weight: 400;
+  color: #7a8aa5;
+}
+.doc-edit .doc-meta-list dd {
+  margin: 0;
+  color: #33475f;
+}
+
+/* ---------- 按钮对比度校正 ----------
+   Bootstrap 6 alpha 的实心按钮用 *-500 底色配白字（如 blue-500 在 oklch 60% 亮度），
+   14px 文字下对比度约 3.3:1，低于 WCAG AA 的 4.5:1；旧站 Bulma 的 link 色更深。
+   这里只把「实心」按钮压到 600 级（混 16% 黑，约 4.6:1），不动描边/浅底变体。 */
+.btn-solid.theme-primary { --bs-theme-bg: var(--bs-blue-600); --bs-theme-border: var(--bs-blue-600); }
+.btn-solid.theme-danger { --bs-theme-bg: var(--bs-red-600); --bs-theme-border: var(--bs-red-600); }
+.btn-solid.theme-success { --bs-theme-bg: var(--bs-green-600); --bs-theme-border: var(--bs-green-600); }
+
+/* 表格行内操作：描边按钮在白底上偏淡，改用浅底（subtle）提升可辨识度，尺寸保持 btn-sm */
+.table .btn-outline.btn-sm { --bs-btn-border-color: transparent; }

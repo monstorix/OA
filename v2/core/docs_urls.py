@@ -13,6 +13,7 @@ urlpatterns = [
     path("<int:doc_id>/preview/", search_views.doc_preview, name="doc_preview"),
     path("save/<int:doc_id>/", docs_views.doc_save, name="docs_save"),
     path("batch/download/", docs_views.doc_batch_download, name="docs_batch_download"),
+    path("export/docx/", docs_views.doc_export_docx, name="docs_export_docx"),
     path("batch/tag/", docs_views.doc_batch_tag, name="docs_batch_tag"),
     path("<int:doc_id>/delete/", docs_views.doc_delete, name="docs_delete"),
     path("<int:doc_id>/review/<int:st>/", docs_views.doc_review, name="docs_review"),

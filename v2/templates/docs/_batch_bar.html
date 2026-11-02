@@ -41,6 +41,7 @@
       <form method="post" action="{% url 'docs_batch_tag' %}" id="boTagForm">
         {% csrf_token %}
         <input type="hidden" name="ids" id="boIds">
+        <input type="hidden" name="tagid" id="boTagId">
         <input type="hidden" name="next" value="{{ next_url }}">
       </form>
     {% endif %}

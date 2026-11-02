@@ -50,6 +50,16 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-02 第三轮）要点
+
+- 修 **批量挂接标签** 断线（`tagid` 从未提交）；编辑页标签指派经端到端验证正常。
+- **去 ASP 妥协**：`keepalive` 改原生；`.doc`（HTML 伪装）全部改 `python-docx` 生成真 `.docx`；
+  编辑页脚本/CSS 收入 v2（`doc_edit.js`、`revdiff.*`、`vendor/dmp`、`vendor/wangeditor`），
+  以便旧 ASP 实现迁到单独分支后 v2 仍自包含。
+- **编辑页右栏改造**：删除「发布」卡，打印/下载并入页头；右栏为 作者 / 属性（含提交·审核·编号）/ 标签。
+- **按钮对比度**：实心按钮压到 `*-600`；列表行内操作改 `btn-subtle`。
+- 详见 [03-验证与后续.md](./03-验证与后续.md) 的「ASP 妥协项盘点」。
+
 ## 最关键的下一步
 
 1. ✅ 编辑页已迁 `base_bs6.html`，脚本契约（全部 DOM id）保持不变。

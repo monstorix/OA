@@ -31,6 +31,7 @@ from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
 from core.doclist import tag_map as _tag_map
+from core.docx_export import html_to_docx
 from core.models import Doc, DocEditLock, DocformTpl, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
@@ -736,13 +737,37 @@ def _batch_ids(source) -> list[int]:
 
 def _safe_doc_filename(doc_id: int, title: str, used: set[str]) -> str:
     base = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", title or "").strip()[:80] or "未命名稿件"
-    name = f"{doc_id}_{base}.doc"
+    name = f"{doc_id}_{base}.docx"
     counter = 2
     while name in used:
-        name = f"{doc_id}_{base}_{counter}.doc"
+        name = f"{doc_id}_{base}_{counter}.docx"
         counter += 1
     used.add(name)
     return name
+
+
+def _docx_filename(title: str) -> str:
+    base = re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", title or "").strip()[:80] or "未命名稿件"
+    return f"{base}.docx"
+
+
+@require_POST
+@role_required()
+def doc_export_docx(request):
+    """单篇稿件导出为原生 .docx。
+
+    以**提交的标题与正文**为准，因此未保存的草稿也能导出（与旧站行为一致）。
+    """
+    title = (request.POST.get("DocTitle") or "").strip() or "未命名稿件"
+    content = request.POST.get("EditorContent") or ""
+    response = HttpResponse(
+        html_to_docx(title, content),
+        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    response["Content-Disposition"] = (
+        f"attachment; filename=\"doc.docx\"; filename*=UTF-8''{quote(_docx_filename(title))}"
+    )
+    return response
 
 
 @role_required()
@@ -774,17 +799,13 @@ def doc_batch_download(request):
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
         for doc in docs:
             dtype = _doc_type(doc.type)
-            ctx = {
-                "title": doc.DocTitle or "",
-                "reporter": users.get(doc.Reporter, "未知记者"),
-                "play_date": _fmt_play_date(doc.gjdata),
-                "submit_time": _fmt_datetime(doc.DocData),
-                "status_text": {1: "已通过", 2: "未通过"}.get(_status(doc.status), "未审"),
-                "platform_name": platforms[dtype][0],
-                "content": doc.DocContent or "",
-            }
-            html = render_to_string("docs/export_doc.html", ctx)
-            data = ("\ufeff" + html).encode("utf-8")
+            header = [
+                "类型：" + platforms[dtype][0] + "　　记者：" + users.get(doc.Reporter, "未知记者"),
+                "播出日期：" + (_fmt_play_date(doc.gjdata) or "—")
+                + "　　提交：" + (_fmt_datetime(doc.DocData) or "—")
+                + "　　审核：" + {1: "已通过", 2: "未通过"}.get(_status(doc.status), "未审"),
+            ]
+            data = html_to_docx(doc.DocTitle or "未命名稿件", doc.DocContent or "", header_lines=header)
             bundle.writestr(_safe_doc_filename(doc.id, doc.DocTitle or "", used_names), data)
 
     filename = f"稿件打包_{datetime.now().strftime('%Y%m%d%H%M')}_{len(docs)}篇.zip"

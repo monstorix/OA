@@ -59,6 +59,7 @@
       if (!ids.length) { toast('请先勾选稿件'); return; }
       if (!tag || tag.value === '0') { toast('请选择要挂接的标签'); return; }
       document.getElementById('boIds').value = ids.join(',');
+      document.getElementById('boTagId').value = tag.value;
       document.getElementById('boTagForm').requestSubmit();
     });
   }

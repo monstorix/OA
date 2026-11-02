@@ -5,7 +5,7 @@
 
 {% block head %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css"
-      onerror="this.onerror=null;this.href='{% static 'wangeditor/style.css' %}';">
+      onerror="this.onerror=null;this.href='{% static 'vendor/wangeditor/style.css' %}';">
 <link rel="stylesheet" href="{% static 'revdiff.css' %}">
 {% endblock %}
 
@@ -20,6 +20,12 @@
       {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
     </span>
     <div class="app-page-actions">
+      <button class="btn-outline theme-secondary btn-sm" type="button" onclick="printDoc();">
+        <i class="bi bi-printer me-1"></i>打印
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" onclick="downDocx();">
+        <i class="bi bi-file-earmark-word me-1"></i>下载 docx
+      </button>
       <button class="btn-solid theme-primary btn-sm" type="submit" form="docForm">
         <i class="bi bi-check2-circle me-1"></i>保存到服务器
       </button>
@@ -68,18 +74,6 @@
 
       <div class="col-12 lg:col-3 doc-side-col" id="docSideCol">
         <div class="card card-body doc-panel">
-          <h2 class="doc-panel-title">发布</h2>
-          <div class="d-grid gap-2">
-            <button class="btn-outline theme-secondary btn-sm" type="button" onclick="printDoc();">
-              <i class="bi bi-printer me-1"></i>打印稿件
-            </button>
-            <button class="btn-outline theme-secondary btn-sm" type="button" onclick="downDoc();">
-              <i class="bi bi-download me-1"></i>下载稿件（doc）
-            </button>
-          </div>
-        </div>
-
-        <div class="card card-body doc-panel">
           <h2 class="doc-panel-title">作者信息</h2>
           <div class="doc-rep-wrap">
             <div id="repRows" class="mb-2"></div>
@@ -111,27 +105,41 @@
 
         <div class="card card-body doc-panel">
           <h2 class="doc-panel-title">稿件属性</h2>
+
           <div class="mb-2">
-            <label class="form-label small mb-1" for="gjdata">播出时间</label>
+            <label class="form-label small mb-1" for="gjdata">
+              <i class="bi bi-calendar-event me-1"></i>播出时间
+            </label>
             <input class="form-control form-control-sm" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
           </div>
-          <div>
-            <label class="form-label small mb-1" for="status">审稿状态</label>
+
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="status">
+              <i class="bi bi-clipboard-check me-1"></i>审稿状态
+            </label>
             {% if is_editor %}
               <select class="form-control form-control-sm" id="status" name="status">
                 <option value="0"{% if status == 0 %} selected{% endif %}>未审</option>
                 <option value="1"{% if status == 1 %} selected{% endif %}>通过</option>
                 <option value="2"{% if status == 2 %} selected{% endif %}>不通过</option>
               </select>
+              <div class="form-text mb-0">编辑可改；记者端只读。</div>
             {% else %}
-              <div>
+              <div class="d-flex align-items-center gap-2">
                 <span class="badge {% if status == 1 %}theme-success{% elif status == 2 %}theme-danger{% else %}theme-warning{% endif %}">{{ status_text }}</span>
+                <span class="small fg-3">由编辑审核后更新</span>
               </div>
             {% endif %}
-            {% if modder_name %}
-              <p class="form-text mb-0">审稿人：{{ modder_name }}{% if modtime %}（{{ modtime }}）{% endif %}</p>
-            {% endif %}
           </div>
+
+          <dl class="doc-meta-list mb-0">
+            <dt>提交</dt>
+            <dd>{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}</dd>
+            <dt>审核</dt>
+            <dd>{% if modder_name %}{{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}{% else %}未审{% endif %}</dd>
+            <dt>编号</dt>
+            <dd>{% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }}{% endif %}</dd>
+          </dl>
         </div>
 
         <div class="card card-body doc-panel">
@@ -217,6 +225,12 @@
     {% endif %}
   </form>
 
+  <form id="docxForm" method="post" action="{% url 'docs_export_docx' %}" hidden>
+    {% csrf_token %}
+    <input type="hidden" name="DocTitle" id="docxTitle">
+    <input type="hidden" name="EditorContent" id="docxContent">
+  </form>
+
   <div class="doc-saving" id="docSavingOverlay" hidden>
     <div class="doc-saving-box">
       <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
@@ -229,11 +243,11 @@
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/index.js"></script>
 <script>
-  window.wangEditor || document.write('<script src="{% static 'wangeditor/index.js' %}"><\/script>');
+  window.wangEditor || document.write('<script src="{% static 'vendor/wangeditor/index.js' %}"><\/script>');
 </script>
-<script src="{% static 'dmp/diff_match_patch.js' %}"></script>
+<script src="{% static 'vendor/dmp/diff_match_patch.js' %}"></script>
 <script src="{% static 'revdiff.js' %}"></script>
-<script src="{% static 'DocEdit.js' %}?v=20261102"></script>
+<script src="{% static 'doc_edit.js' %}?v=20261103"></script>
 <script src="{% static 'docs_collab.js' %}?v=20261102b"></script>
 <script>
   /* 保存遮罩：替代旧 pageload.js（其依赖旧站 #pageLoading 与 .asp 链接判定） */
@@ -247,6 +261,14 @@
     var box = document.getElementById('docSavingOverlay');
     if (box) { box.hidden = true; }
   };
+
+  /* 原生 docx 下载：把当前编辑器内容交给服务端用 python-docx 生成（支持未保存草稿） */
+  function downDocx() {
+    if (!editor) { uiToast('编辑器尚未加载完成，请稍候再下载', 'danger'); return; }
+    document.getElementById('docxTitle').value = document.getElementById('DocTitle').value;
+    document.getElementById('docxContent').value = legacyStyleBlock() + editor.getHtml();
+    document.getElementById('docxForm').submit();
+  }
 
   function v2Submit(e) {
     var titleInput = document.getElementById('DocTitle');
