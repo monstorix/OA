@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ site_name }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
   <link rel="stylesheet" href="{% static 'app.css' %}">
-  <script defer src="{% static 'lucide/lucide.min.js' %}"></script>
   <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   {% block head %}{% endblock %}
 </head>
@@ -94,13 +94,19 @@
     {% block content %}{% endblock %}
   </main>
 
-  <script>
-    window.addEventListener('DOMContentLoaded', function () {
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons();
-      }
-    });
-  </script>
+  <dialog class="dialog" id="appConfirmDialog">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5">请确认</h2>
+      <button type="button" class="btn-close" data-confirm-cancel aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body"><p class="mb-0" id="appConfirmMsg"></p></div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-outline theme-secondary" data-confirm-cancel>取消</button>
+      <button type="button" class="btn-solid theme-primary" data-confirm-ok>确认</button>
+    </div>
+  </dialog>
+
+  <script src="{% static 'bs_ui.js' %}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

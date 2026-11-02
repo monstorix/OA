@@ -1,0 +1,122 @@
+/* bs_ui.js — Bootstrap 6 版全站交互：toast 与声明式确认对话框。 */
+(function () {
+  'use strict';
+
+  var dialog = document.getElementById('appConfirmDialog');
+  var msgEl = document.getElementById('appConfirmMsg');
+  var okBtn = dialog ? dialog.querySelector('[data-confirm-ok]') : null;
+  var resolver = null;
+
+  function themeFor(type) {
+    var text = String(type || '');
+    if (text.indexOf('danger') !== -1) { return 'theme-danger'; }
+    if (text.indexOf('success') !== -1) { return 'theme-success'; }
+    if (text.indexOf('warning') !== -1) { return 'theme-warning'; }
+    if (text.indexOf('info') !== -1) { return 'theme-info'; }
+    return 'theme-secondary';
+  }
+
+  function toast(message, type) {
+    var container = document.getElementById('appToastStack');
+    if (!container) {
+      container = document.createElement('div');
+      container.id = 'appToastStack';
+      container.className = 'd-flex flex-column gap-2 position-fixed top-0 start-50 translate-middle-x p-3';
+      container.style.zIndex = '1100';
+      document.body.appendChild(container);
+    }
+    var el = document.createElement('div');
+    el.className = 'alert ' + themeFor(type) + ' shadow-sm mb-0';
+    el.setAttribute('role', 'alert');
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(function () {
+      el.classList.add('fade');
+      setTimeout(function () { el.remove(); }, 300);
+    }, 3500);
+  }
+
+  function finish(ok) {
+    var resolve = resolver;
+    resolver = null;
+    if (dialog && dialog.open) { dialog.close(); }
+    if (resolve) { resolve(ok); }
+  }
+
+  function confirm(message, options) {
+    if (!dialog) { return Promise.resolve(window.confirm(message)); }
+    if (msgEl) { msgEl.textContent = message; }
+    var danger = !!(options && options.danger);
+    if (okBtn) {
+      okBtn.className = 'btn-solid ' + (danger ? 'theme-danger' : 'theme-primary');
+    }
+    if (!dialog.open) { dialog.showModal(); }
+    if (okBtn) { okBtn.focus(); }
+    return new Promise(function (resolve) { resolver = resolve; });
+  }
+
+  if (dialog) {
+    dialog.querySelectorAll('[data-confirm-cancel]').forEach(function (el) {
+      el.addEventListener('click', function () { finish(false); });
+    });
+    dialog.querySelectorAll('[data-confirm-ok]').forEach(function (el) {
+      el.addEventListener('click', function () { finish(true); });
+    });
+    dialog.addEventListener('close', function () {
+      if (resolver) {
+        var resolve = resolver;
+        resolver = null;
+        resolve(false);
+      }
+    });
+    dialog.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      finish(false);
+    });
+  }
+
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest ? event.target.closest('[data-confirm]') : null;
+    if (!el || el.tagName === 'FORM') { return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    confirm(el.getAttribute('data-confirm'), { danger: el.hasAttribute('data-danger') }).then(function (ok) {
+      if (!ok) { return; }
+      if (el.tagName === 'A' && el.getAttribute('href')) {
+        window.location.href = el.getAttribute('href');
+        return;
+      }
+      if (el.form) {
+        if (el.form.requestSubmit) { el.form.requestSubmit(el); } else { el.form.submit(); }
+        return;
+      }
+      if (el.getAttribute('href')) { window.location.href = el.getAttribute('href'); }
+    });
+  });
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target.closest ? event.target.closest('form[data-confirm]') : null;
+    if (!form || form.dataset.confirmed === '1') { return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    confirm(form.getAttribute('data-confirm'), { danger: form.hasAttribute('data-danger') }).then(function (ok) {
+      if (!ok) { return; }
+      form.dataset.confirmed = '1';
+      if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+    });
+  });
+
+  window.uiToast = toast;
+  window.uiConfirm = confirm;
+
+  window.goPage = function (base) {
+    var input = document.getElementById('pgnum');
+    if (!input) { return; }
+    var pageNo = parseInt(input.value, 10);
+    var maxPage = parseInt(input.getAttribute('data-max'), 10);
+    if (isNaN(pageNo) || pageNo < 1) { pageNo = 1; }
+    if (isNaN(maxPage) || maxPage < 1) { maxPage = 1; }
+    if (pageNo > maxPage) { pageNo = maxPage; }
+    window.location.href = base + pageNo;
+  };
+})();

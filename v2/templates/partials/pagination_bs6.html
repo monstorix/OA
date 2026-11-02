@@ -1,0 +1,33 @@
+{% comment %}
+Bootstrap 6 通用分页条。用法：
+  {% url 'tags_list' as page_url %}
+  {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="个标签" %}
+{% endcomment %}
+<nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3" aria-label="分页">
+  <div class="fg-3 small">合计 {{ total }} {{ unit }}</div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <ul class="pagination mb-0">
+      <li class="page-item{% if page <= 1 %} disabled{% endif %}">
+        {% if page > 1 %}<a class="page-link" href="{{ page_url }}{{ page_base }}1">首页</a>{% else %}<span class="page-link">首页</span>{% endif %}
+      </li>
+      <li class="page-item{% if page <= 1 %} disabled{% endif %}">
+        {% if page > 1 %}<a class="page-link" href="{{ page_url }}{{ page_base }}{{ page|add:'-1' }}">上一页</a>{% else %}<span class="page-link">上一页</span>{% endif %}
+      </li>
+      <li class="page-item disabled"><span class="page-link">{{ page }} / {{ total_pages }}</span></li>
+      <li class="page-item{% if page >= total_pages %} disabled{% endif %}">
+        {% if page < total_pages %}<a class="page-link" href="{{ page_url }}{{ page_base }}{{ page|add:'1' }}">下一页</a>{% else %}<span class="page-link">下一页</span>{% endif %}
+      </li>
+      <li class="page-item{% if page >= total_pages %} disabled{% endif %}">
+        {% if page < total_pages %}<a class="page-link" href="{{ page_url }}{{ page_base }}{{ total_pages }}">末页</a>{% else %}<span class="page-link">末页</span>{% endif %}
+      </li>
+    </ul>
+    <div class="input-group input-group-sm" style="width:auto;">
+      <input type="text" id="pgnum" class="form-control" data-max="{{ total_pages }}"
+             value="{{ page }}" style="width:4.5rem;"
+             onkeydown="if(event.keyCode===13){goPage('{{ page_url }}{{ page_base }}');}">
+      <span class="input-group-text">页</span>
+      <button class="btn-outline theme-secondary" type="button"
+              onclick="goPage('{{ page_url }}{{ page_base }}')">跳转</button>
+    </div>
+  </div>
+</nav>

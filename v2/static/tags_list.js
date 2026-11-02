@@ -15,8 +15,10 @@
     if (text) { text.textContent = (nameInput && nameInput.value.trim()) || '标签预览'; }
     if (colorSel) { tag.style.background = colorSel.value; }
     if (kindSel) {
-      tag.classList.toggle('tag-type', kindSel.value === '2');
-      tag.classList.toggle('tag-col', kindSel.value !== '2');
+      var icon = tag.querySelector('i');
+      if (icon) {
+        icon.className = 'bi ' + (kindSel.value === '2' ? 'bi-tag' : 'bi-hash') + ' me-1';
+      }
     }
   }
 
@@ -30,10 +32,10 @@
     function setEditing(on) {
       row.classList.toggle('is-editing', on);
       fields.forEach(function (field) { field.disabled = !on; });
-      if (editBtn) { editBtn.classList.toggle('is-hidden', on); }
-      if (saveBtn) { saveBtn.classList.toggle('is-hidden', !on); }
-      if (cancelBtn) { cancelBtn.classList.toggle('is-hidden', !on); }
-      if (more) { more.classList.toggle('is-hidden', on); }
+      if (editBtn) { editBtn.classList.toggle('d-none', on); }
+      if (saveBtn) { saveBtn.classList.toggle('d-none', !on); }
+      if (cancelBtn) { cancelBtn.classList.toggle('d-none', !on); }
+      if (more) { more.classList.toggle('d-none', on); }
       if (on) {
         var nameInput = row.querySelector('input[name="name"]');
         if (nameInput) { nameInput.focus(); }
