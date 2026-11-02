@@ -2,37 +2,37 @@
 
 from django.urls import path
 
-from core import rundown_views
+from core import rd_edit, rd_export, rd_list
 
 urlpatterns = [
-    path("", rundown_views.rd_list, name="rd_list"),
-    path("create/", rundown_views.rd_create, name="rd_create"),
-    path("pick/", rundown_views.rd_pick, name="rd_pick"),
-    path("options/", rundown_views.rd_options, name="rd_options"),
-    path("append-docs/", rundown_views.rd_append_docs, name="rd_append_docs"),
-    path("export/", rundown_views.rd_export, name="rd_export"),
-    path("<int:rd_id>/edit/", rundown_views.rd_edit, name="rd_edit"),
-    path("<int:rd_id>/meta/", rundown_views.rd_meta, name="rd_meta"),
-    path("<int:rd_id>/apply-col/", rundown_views.rd_apply_col, name="rd_apply_col"),
-    path("<int:rd_id>/items/add/", rundown_views.rd_add_item, name="rd_add_item"),
-    path("<int:rd_id>/items/add-doc/", rundown_views.rd_add_doc, name="rd_add_doc"),
-    path("<int:rd_id>/items/save/", rundown_views.rd_save_items, name="rd_save_items"),
+    path("", rd_list.rd_list, name="rd_list"),
+    path("create/", rd_list.rd_create, name="rd_create"),
+    path("pick/", rd_list.rd_pick, name="rd_pick"),
+    path("options/", rd_list.rd_options, name="rd_options"),
+    path("append-docs/", rd_list.rd_append_docs, name="rd_append_docs"),
+    path("export/", rd_export.rd_export, name="rd_export"),
+    path("<int:rd_id>/edit/", rd_edit.rd_edit, name="rd_edit"),
+    path("<int:rd_id>/meta/", rd_edit.rd_meta, name="rd_meta"),
+    path("<int:rd_id>/apply-col/", rd_edit.rd_apply_col, name="rd_apply_col"),
+    path("<int:rd_id>/items/add/", rd_edit.rd_add_item, name="rd_add_item"),
+    path("<int:rd_id>/items/add-doc/", rd_edit.rd_add_doc, name="rd_add_doc"),
+    path("<int:rd_id>/items/save/", rd_edit.rd_save_items, name="rd_save_items"),
     path(
         "<int:rd_id>/items/quick-edit/",
-        rundown_views.rd_item_quick_edit,
+        rd_edit.rd_item_quick_edit,
         name="rd_item_quick_edit",
     ),
     path(
         "<int:rd_id>/items/<int:item_id>/delete/",
-        rundown_views.rd_delete_item,
+        rd_edit.rd_delete_item,
         name="rd_delete_item",
     ),
     path(
         "<int:rd_id>/items/<int:item_id>/move/<str:direction>/",
-        rundown_views.rd_move_item,
+        rd_edit.rd_move_item,
         name="rd_move_item",
     ),
-    path("<int:rd_id>/delete/", rundown_views.rd_delete, name="rd_delete"),
-    path("<int:rd_id>/print/", rundown_views.rd_print, name="rd_print"),
-    path("<int:rd_id>/xlsx/", rundown_views.rd_xlsx, name="rd_xlsx"),
+    path("<int:rd_id>/delete/", rd_list.rd_delete, name="rd_delete"),
+    path("<int:rd_id>/print/", rd_export.rd_print, name="rd_print"),
+    path("<int:rd_id>/xlsx/", rd_export.rd_xlsx, name="rd_xlsx"),
 ]

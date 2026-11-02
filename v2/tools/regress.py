@@ -33,7 +33,7 @@ from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 from django.test import Client  # noqa: E402
 
-from core.models import Doc, DocformTpl, Rundown, Tag  # noqa: E402
+from core.models import Doc, DocformTpl, Rundown, RundownItem, Tag  # noqa: E402
 
 # 旧框架残留标记：任一页面出现即视为迁移回退
 LEGACY_MARKERS = (
@@ -270,6 +270,161 @@ def group_rundown() -> None:
     check("串联单：导出 fmt=txt shape=word", _docx("word", "txt"))
 
 
+# ---------------------------------------------------------------- 串联单写流程
+def group_rundown_write() -> None:
+    """新建 → 改字段 → 应用栏目 → 加条目 → 存条目 → 快速编辑 → 排序 → 加稿件 → 删除。"""
+    from datetime import date as _date
+
+    client = client_for()
+    marker = "__regress_rd__"
+    box = {"id": 0}
+
+    def _cleanup():
+        for rd in Rundown.objects.filter(title__startswith=marker):
+            RundownItem.objects.filter(rundown_id=rd.id).delete()
+            rd.delete()
+
+    _cleanup()
+
+    def _create():
+        resp = client.post("/rundown/create/", {
+            "rdate": _date.today().isoformat(), "title": marker, "remark": "回归",
+            "tpl_id": "0", "colname": "回归栏目",
+        })
+        assert resp.status_code in (200, 302), "新建返回 %s" % resp.status_code
+        rd = Rundown.objects.filter(title__startswith=marker).order_by("-id").first()
+        assert rd, "串联单未落库"
+        box["id"] = rd.id
+        return "id=%d" % rd.id
+
+    try:
+        check("串联单：新建", _create)
+
+        def _meta():
+            resp = client.post("/rundown/%d/meta/" % box["id"], {
+                "title": marker + "改", "remark": "回归2", "tpl_id": "0", "colname": "回归栏目",
+            })
+            assert resp.status_code in (200, 302), "整单字段返回 %s" % resp.status_code
+            rd = Rundown.objects.get(pk=box["id"])
+            assert rd.title == marker + "改", "标题未更新：%s" % rd.title
+            return rd.title
+
+        check("串联单：整单字段保存", _meta)
+
+        def _apply_col():
+            resp = client.post("/rundown/%d/apply-col/" % box["id"], {"colname": "回归新栏目"})
+            assert resp.status_code in (200, 302), "应用栏目返回 %s" % resp.status_code
+            return "ok"
+
+        check("串联单：整单应用栏目", _apply_col)
+
+        def _add_item():
+            resp = client.post("/rundown/%d/items/add/" % box["id"], {
+                "colname": "回归条目栏目", "title": "回归条目", "reporter": "记者",
+                "duration": "1:30", "source": "来源", "remark": "",
+            })
+            assert resp.status_code in (200, 302), "加条目返回 %s" % resp.status_code
+            items = list(RundownItem.objects.filter(rundown_id=box["id"]))
+            assert len(items) == 1, "条目数 %d" % len(items)
+            assert items[0].duration in ("1:30", "01:30"), "时长未归一：%s" % items[0].duration
+            return "时长=%s" % items[0].duration
+
+        check("串联单：加条目（时长归一）", _add_item)
+
+        def _save_items():
+            item = RundownItem.objects.filter(rundown_id=box["id"]).first()
+            key = "rn_%d_" % item.id
+            payload = {
+                "rowOrder": str(item.id),
+                key + "col": "回归栏目2", key + "title": "条目改名", key + "rep": "记者乙",
+                key + "dur": "2分5秒", key + "src": "来源乙", key + "rem": "",
+            }
+            resp = client.post("/rundown/%d/items/save/" % box["id"], payload)
+            assert resp.status_code in (200, 302), "存条目返回 %s" % resp.status_code
+            item.refresh_from_db()
+            assert item.title == "条目改名", "标题未更新：%s" % item.title
+            assert item.duration == "2:05", "时长换算错：%s" % item.duration
+            return "2分5秒→%s" % item.duration
+
+        check("串联单：条目批量保存", _save_items)
+
+        def _quick_edit():
+            item = RundownItem.objects.filter(rundown_id=box["id"]).first()
+            resp = client.post("/rundown/%d/items/quick-edit/" % box["id"], {
+                "n": "1", "i0": str(item.id),
+                "c0": "快速栏目", "t0": "快速改名", "r0": "记者丙",
+                "d0": "3:10", "s0": "快速来源", "m0": "",
+            })
+            assert resp.status_code == 200, "快速编辑返回 %s" % resp.status_code
+            body = resp.json()
+            assert body.get("ok") is True, body
+            item.refresh_from_db()
+            assert item.title == "快速改名", "快速编辑未生效：%s" % item.title
+            return "ok"
+
+        check("串联单：打印页快速编辑", _quick_edit)
+
+        def _move():
+            item = RundownItem.objects.filter(rundown_id=box["id"]).first()
+            resp = client.post("/rundown/%d/items/%d/move/down/" % (box["id"], item.id), {})
+            assert resp.status_code in (200, 302), "排序返回 %s" % resp.status_code
+            return "ok"
+
+        check("串联单：条目排序", _move)
+
+        def _add_doc():
+            doc = Doc.objects.order_by("-id").first()
+            if not doc:
+                return "无稿件（跳过）"
+            before = RundownItem.objects.filter(rundown_id=box["id"]).count()
+            resp = client.post("/rundown/%d/items/add-doc/" % box["id"], {"doc_id": str(doc.id)})
+            assert resp.status_code in (200, 302), "加稿件返回 %s" % resp.status_code
+            after = RundownItem.objects.filter(rundown_id=box["id"]).count()
+            assert after == before + 1, "条目数 %d → %d" % (before, after)
+            return "doc_id=%d" % doc.id
+
+        check("串联单：从稿件加入条目", _add_doc)
+
+        def _append():
+            doc = Doc.objects.order_by("-id").first()
+            if not doc:
+                return "无稿件（跳过）"
+            resp = client.post("/rundown/append-docs/", {"rd": str(box["id"]), "ids": str(doc.id)})
+            assert resp.status_code in (200, 302), "追加稿件返回 %s" % resp.status_code
+            return "ok"
+
+        check("串联单：批量追加稿件", _append)
+
+        def _picker():
+            for path in ("/rundown/pick/?rd=%d" % box["id"], "/rundown/options/"):
+                resp = client.get(path)
+                assert resp.status_code == 200, "%s 返回 %s" % (path, resp.status_code)
+            return "pick/options 200"
+
+        check("串联单：挑稿与选项接口", _picker)
+
+        def _delete_item():
+            item = RundownItem.objects.filter(rundown_id=box["id"]).first()
+            before = RundownItem.objects.filter(rundown_id=box["id"]).count()
+            resp = client.post("/rundown/%d/items/%d/delete/" % (box["id"], item.id), {})
+            assert resp.status_code in (200, 302), "删条目返回 %s" % resp.status_code
+            after = RundownItem.objects.filter(rundown_id=box["id"]).count()
+            assert after == before - 1, "条目数 %d → %d" % (before, after)
+            return "ok"
+
+        check("串联单：删除条目", _delete_item)
+
+        def _delete_rd():
+            resp = client.post("/rundown/%d/delete/" % box["id"], {})
+            assert resp.status_code in (200, 302), "删串联单返回 %s" % resp.status_code
+            assert not Rundown.objects.filter(pk=box["id"]).exists(), "串联单仍在"
+            return "已删除"
+
+        check("串联单：删除整单", _delete_rd)
+    finally:
+        _cleanup()
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -324,6 +479,7 @@ GROUPS = {
     "pages": group_pages,
     "docs": group_docs,
     "rundown": group_rundown,
+    "rundown_write": group_rundown_write,
     "misc": group_misc,
 }
 
