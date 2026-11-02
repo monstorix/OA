@@ -1,7 +1,10 @@
 {% load static %}
 <div class="app-selection-bar is-hidden" id="boBar"
      data-download-url="{% url 'docs_batch_download' %}"
-     data-docform-url="{% url 'docform_print' %}">
+     data-docform-url="{% url 'docform_print' %}"
+     data-options-url="{% url 'rd_options' %}"
+     data-append-url="{% url 'rd_append_docs' %}"
+     data-csrf="{{ csrf_token }}">
   <div class="is-flex is-flex-wrap-wrap is-align-items-center" style="gap:.5rem .75rem;">
     <span class="tag is-info is-light" id="boCount">已选 0 篇</span>
     <button type="button" class="button is-small is-link" id="boDownload">
@@ -20,6 +23,9 @@
       </div>
       <button type="button" class="button is-small" id="boDocform">
         <span class="icon is-small"><i data-lucide="printer"></i></span><span>生成审播单</span>
+      </button>
+      <button type="button" class="button is-small" id="boRdAppend">
+        <span class="icon is-small"><i data-lucide="clapperboard"></i></span><span>加入串联单</span>
       </button>
       {% if tag_options %}
         <span class="is-size-7 has-text-grey">|</span>
@@ -44,3 +50,40 @@
     {% endif %}
   </div>
 </div>
+
+{% if is_editor %}
+<div class="modal" id="rdAppendModal">
+  <div class="modal-background" data-close-rd-append></div>
+  <div class="modal-card ui-modal-sm">
+    <header class="modal-card-head">
+      <p class="modal-card-title">加入串联单</p>
+      <button type="button" class="delete" aria-label="关闭" data-close-rd-append></button>
+    </header>
+    <form id="rdAppendForm">
+      <section class="modal-card-body">
+        <div class="field">
+          <label class="label is-small mb-1" for="rdAppendDate">播出日期</label>
+          <div class="control"><input class="input is-small" id="rdAppendDate" type="date" value="{% now 'Y-m-d' %}"></div>
+        </div>
+        <div class="field mb-0">
+          <label class="label is-small mb-1" for="rdAppendRd">目标串联单</label>
+          <div class="control">
+            <div class="select is-small is-fullwidth">
+              <select id="rdAppendRd" aria-label="目标串联单">
+                <option value="">加载中…</option>
+              </select>
+            </div>
+          </div>
+          <p class="help mt-1 mb-0" id="rdAppendHint">已选稿件将追加到该单末尾；已在本单的稿件会自动跳过。</p>
+        </div>
+      </section>
+      <footer class="modal-card-foot">
+        <button class="button is-small is-link" type="submit" id="rdAppendSubmit">
+          <span class="icon is-small"><i data-lucide="plus"></i></span><span>加入</span>
+        </button>
+        <button class="button is-small is-light" type="button" data-close-rd-append>取消</button>
+      </footer>
+    </form>
+  </div>
+</div>
+{% endif %}

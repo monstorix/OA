@@ -827,6 +827,108 @@ def rd_pick(request):
     return JsonResponse({"ok": True, "items": items}, json_dumps_params={"ensure_ascii": False})
 
 
+@role_required()
+def rd_options(request):
+    """按播出日期返回可选串联单，供稿件库批量“加入串联单”使用。"""
+    if not _is_editor(request.user):
+        return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
+    target = _parse_date(request.GET.get("rd")) or date.today()
+    rundowns = list(Rundown.objects.filter(rdate=target).order_by("id"))
+    counts: dict[int, int] = {}
+    if rundowns:
+        for row in (
+            RundownItem.objects.filter(rundown_id__in=[r.id for r in rundowns])
+            .values("rundown_id")
+            .annotate(cnt=Count("id"))
+        ):
+            counts[row["rundown_id"]] = row["cnt"]
+    return JsonResponse(
+        {
+            "ok": True,
+            "date": target.strftime("%Y-%m-%d"),
+            "items": [
+                {
+                    "id": r.id,
+                    "title": r.title or "",
+                    "colname": r.colname or "",
+                    "items": counts.get(r.id, 0),
+                }
+                for r in rundowns
+            ],
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
+
+
+@require_POST
+@role_required()
+def rd_append_docs(request):
+    """把稿件库勾选的稿件批量加入指定串联单（跳过已在本单的稿件）。"""
+    if not _is_editor(request.user):
+        return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
+    rd_id = _to_int(request.POST.get("rd"), 0)
+    ids = _parse_export_ids(request.POST.get("ids"))
+    if rd_id <= 0:
+        return JsonResponse({"ok": False, "msg": "未指定串联单"}, status=400)
+    if not ids:
+        return JsonResponse({"ok": False, "msg": "未选择稿件"}, status=400)
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+
+    tpl = _template_for(rundown.tpl_id)
+    existing = set(
+        RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list(
+            "doc_id", flat=True
+        )
+    )
+    max_sort = (
+        RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"]
+        or 0
+    )
+    added = 0
+    duplicated = 0
+    missing = 0
+    with transaction.atomic():
+        for doc_id in ids:
+            if doc_id in existing:
+                duplicated += 1
+                continue
+            snapshot = _doc_snapshot(doc_id, tpl)
+            if snapshot is None:
+                missing += 1
+                continue
+            max_sort += 1
+            RundownItem.objects.create(
+                rundown_id=rd_id,
+                sortno=max_sort,
+                item_type=0,
+                doc_id=doc_id,
+                colname="",
+                title=snapshot["title"][:200],
+                reporter=snapshot["reporter"][:100],
+                duration="",
+                source=snapshot["source"][:100],
+                remark="",
+            )
+            existing.add(doc_id)
+            added += 1
+        if added:
+            Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "added": added,
+            "duplicated": duplicated,
+            "missing": missing,
+            "rd": rd_id,
+            "title": rundown.title or "",
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
+
+
 def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
     rows = _item_rows(rundown)
     full_columns = rundown.colname or ""

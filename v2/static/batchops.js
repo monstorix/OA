@@ -62,4 +62,98 @@
       document.getElementById('boTagForm').requestSubmit();
     });
   }
+
+  const appendBtn = document.getElementById('boRdAppend');
+  const appendModal = document.getElementById('rdAppendModal');
+  if (appendBtn && appendModal) {
+    const appendForm = document.getElementById('rdAppendForm');
+    const appendDate = document.getElementById('rdAppendDate');
+    const appendRd = document.getElementById('rdAppendRd');
+    const appendSubmit = document.getElementById('rdAppendSubmit');
+    const optionsUrl = bar.getAttribute('data-options-url');
+    const appendUrl = bar.getAttribute('data-append-url');
+    const csrf = bar.getAttribute('data-csrf') || '';
+
+    const esc = (value) => String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+    function closeAppend() {
+      appendModal.classList.remove('is-active');
+    }
+
+    function loadRundowns() {
+      if (!appendRd || !appendDate) { return; }
+      appendRd.innerHTML = '<option value="">加载中…</option>';
+      fetch(optionsUrl + '?rd=' + encodeURIComponent(appendDate.value), { cache: 'no-store' })
+        .then((response) => response.json())
+        .then((data) => {
+          if (!data || !data.ok) { throw new Error((data && data.msg) || '加载失败'); }
+          if (!data.items.length) {
+            appendRd.innerHTML = '<option value="">该日期没有串联单</option>';
+            return;
+          }
+          appendRd.innerHTML = data.items.map((item) =>
+            '<option value="' + item.id + '">' + esc(item.title) + '（' + item.items + ' 条）</option>'
+          ).join('');
+        })
+        .catch((err) => {
+          appendRd.innerHTML = '<option value="">加载失败，请重试</option>';
+          toast(err && err.message ? err.message : '加载失败', 'is-danger');
+        });
+    }
+
+    appendBtn.addEventListener('click', function () {
+      if (!selected().length) { toast('请先勾选稿件'); return; }
+      appendModal.classList.add('is-active');
+      loadRundowns();
+    });
+    appendModal.querySelectorAll('[data-close-rd-append]').forEach((el) => {
+      el.addEventListener('click', closeAppend);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && appendModal.classList.contains('is-active')) { closeAppend(); }
+    });
+    if (appendDate) { appendDate.addEventListener('change', loadRundowns); }
+
+    if (appendForm) {
+      appendForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const ids = selected();
+        const rdId = appendRd ? appendRd.value : '';
+        if (!ids.length) { toast('请先勾选稿件'); return; }
+        if (!rdId) { toast('请选择目标串联单'); return; }
+
+        const body = new URLSearchParams();
+        body.set('rd', rdId);
+        body.set('ids', ids.join(','));
+        if (appendSubmit) {
+          appendSubmit.disabled = true;
+          appendSubmit.classList.add('is-loading');
+        }
+        try {
+          const response = await fetch(appendUrl, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString(),
+            cache: 'no-store'
+          });
+          const data = await response.json();
+          if (!data || !data.ok) { throw new Error((data && data.msg) || '加入失败'); }
+          const parts = ['已加入 ' + data.added + ' 篇'];
+          if (data.duplicated) { parts.push('跳过重复 ' + data.duplicated + ' 篇'); }
+          if (data.missing) { parts.push('缺失 ' + data.missing + ' 篇'); }
+          toast(parts.join('，'), 'is-success');
+          closeAppend();
+        } catch (err) {
+          toast(err && err.message ? err.message : '加入失败', 'is-danger');
+        } finally {
+          if (appendSubmit) {
+            appendSubmit.disabled = false;
+            appendSubmit.classList.remove('is-loading');
+          }
+        }
+      });
+    }
+  }
 })();
