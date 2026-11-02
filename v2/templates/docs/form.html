@@ -49,11 +49,11 @@
 
     <div class="row g-3">
       <div class="col-12 lg:col-9 doc-left-col">
-        <div class="doc-title-row">
-          <input class="form-control" type="text" id="DocTitle" name="DocTitle" maxlength="100"
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <input class="form-control flex-grow-1" type="text" id="DocTitle" name="DocTitle" maxlength="100"
                  placeholder="在此输入稿件标题" value="{{ title }}">
           {% if revision_items %}
-            <button type="button" class="btn-outline theme-secondary btn-sm doc-rev-btn" onclick="toggleRevPanel();"
+            <button type="button" class="btn-outline theme-secondary btn-sm flex-shrink-0" onclick="toggleRevPanel();"
                     title="查看本稿的历次修改（当前版本 v{{ base_ver }}）">
               <i class="bi bi-clock-history me-1"></i>修改记录
               <span class="badge theme-primary ms-1">{{ revision_items|length }}</span>
@@ -73,8 +73,8 @@
       </div>
 
       <div class="col-12 lg:col-3 doc-side-col" id="docSideCol">
-        <div class="card card-body doc-panel">
-          <h2 class="doc-panel-title">作者信息</h2>
+        <div class="card card-body mb-3">
+          <h2 class="h6 mb-2">作者信息</h2>
           <div class="doc-rep-wrap">
             <div id="repRows" class="mb-2"></div>
             {% if is_editor %}
@@ -89,9 +89,9 @@
             <summary class="small">添加 / 调整合作记者（可多选）</summary>
             <input class="form-control form-control-sm mt-2" type="text" id="repSearch"
                    placeholder="输入用户名过滤" autocomplete="off">
-            <div id="repListBox" class="doc-rep-list mt-2">
+            <div id="repListBox" class="border rounded p-2 overflow-auto mt-2" style="max-height:14rem;">
               {% for u in reporter_users %}
-                <label class="doc-rep-row" data-name="{{ u.username }}">
+                <label class="doc-rep-row d-flex align-items-center py-1" data-name="{{ u.username }}">
                   <input type="checkbox" class="rep-cb me-1" name="rep_{{ u.id }}" value="1"{% if u.id in bound_ids %} checked{% endif %}>
                   <span>{{ u.username }}<span class="fg-3 small">（{{ u.urole }}）</span></span>
                 </label>
@@ -103,8 +103,8 @@
           <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
         </div>
 
-        <div class="card card-body doc-panel">
-          <h2 class="doc-panel-title">稿件属性</h2>
+        <div class="card card-body mb-3">
+          <h2 class="h6 mb-2">稿件属性</h2>
 
           <div class="mb-2">
             <label class="form-label small mb-1" for="gjdata">
@@ -142,8 +142,8 @@
           </dl>
         </div>
 
-        <div class="card card-body doc-panel">
-          <h2 class="doc-panel-title">标签</h2>
+        <div class="card card-body">
+          <h2 class="h6 mb-2">标签</h2>
           <div class="btn-group btn-group-sm" role="group" aria-label="稿件平台">
             <label class="btn-check btn-outline theme-primary">
               <input type="radio" name="doctype" value="0"{% if doc_type == 0 %} checked{% endif %}>{{ platform0_name }}
@@ -152,15 +152,15 @@
               <input type="radio" name="doctype" value="1"{% if doc_type == 1 %} checked{% endif %}>{{ platform1_name }}
             </label>
           </div>
-          <div class="mt-2">
-            <span id="tagSelBox" class="doc-tag-sel"></span>
+          <div class="d-block mb-2">
+            <span id="tagSelBox" class="d-block"></span>
             <div class="d-flex gap-2">
               <input type="text" id="tagSearch" class="form-control form-control-sm"
                      placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
               <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0"
                      value="展开全部" style="display:none;" onclick="toggleTagList();">
             </div>
-            <span id="tagList" class="doc-tag-list"></span>
+            <span id="tagList" class="d-block mt-2"></span>
             {% if not tag_json %}
               <p class="form-text mb-0">暂无可选标签，可由编辑在「标签管理」中创建。</p>
             {% endif %}
@@ -183,8 +183,7 @@
     <div id="panelBackdrop" class="doc-panel-backdrop"></div>
 
     {% if revision_items %}
-      <dialog class="dialog" id="revModal">
-        <div>
+      <dialog class="dialog dialog-lg dialog-scrollable" id="revModal">
           <div class="dialog-header">
             <h2 class="dialog-title h5" id="revModalTitle">修改记录（{{ revision_items|length }}）
               <span class="badge theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
@@ -196,7 +195,7 @@
               <input type="checkbox" class="check" id="revOnlyEditor"> 仅看编辑
             </label>
           </div>
-          <div class="rev-pager d-flex align-items-center gap-2 mb-2" id="revPager" hidden>
+          <div class="rev-pager d-flex align-items-center gap-2 px-3 mb-2" id="revPager" hidden>
             <button type="button" class="btn-outline theme-secondary btn-sm" id="revPrev" aria-label="上一条" title="上一条">
               <i class="bi bi-chevron-left"></i>
             </button>
@@ -293,11 +292,6 @@
     return true;
   }
 
-  /* 修改记录浮层：DocEdit.js 通过切换 .is-active 控制显隐，此处只补 Esc 关闭的兜底 */
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') { return; }
-    var m = document.getElementById('revModal');
-    if (m && m.classList.contains('is-active')) { m.classList.remove('is-active'); }
-  });
+  /* 原生 dialog 已自带 Esc 关闭行为，无需额外兜底 */
 </script>
 {% endblock %}

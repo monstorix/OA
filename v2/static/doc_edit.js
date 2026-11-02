@@ -754,7 +754,7 @@ const renderTagList = (kwRaw) => {
   for (const g of groups) {
     if (!g.list.length) { continue; }
     const hd = document.createElement('div');
-    hd.className = 'tag-group-hd';
+    hd.className = 'fg-3 small mt-2 mb-1';
     hd.textContent = g.label;
     list.appendChild(hd);
     for (const t of g.list) {
