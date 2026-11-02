@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""界面接线检查（真实浏览器）：标准/新媒切换、记者搜索过滤、侧栏开合。
+"""界面接线检查（真实浏览器）：编辑页全部主要交互 + 主要页面无 JS 异常。
 
 为什么需要它：`regress.py` 检查的是「服务端渲染 + HTTP 行为」，看不到 JS 与 DOM 的接线。
 历史上两处失效都是这个原因——
   · 平台切换更新 `.plat-opt` 的选中态，而模板里是 `.doc-plat-opt` → 点了不变色；
   · 记者搜索过滤 `#repListBox .rep-row`，而模板里是 `.doc-rep-row` → 过滤完全不生效。
-静态选择器审计（`tools/audit_wiring.py`）能抓「模板里根本没有这个类」，
-但抓不住「类改了名但 JS 仍能跑」的行为差异，所以两者互补。
+`tools/audit_wiring.py` 能抓「模板里根本没有这个类」，但抓不住「类在、行为断」，
+所以两者互补；本脚本补的是**行为级**证据。
+
+覆盖：
+  1. 标准/新媒切换（选中态 + 隐藏域同步 + 打印文案随类型变化）
+  2. 记者搜索过滤与恢复
+  3. 标签候选过滤、点选加入、移除、隐藏域 tagid 同步
+  4. 修改记录浮层开合（Esc 关闭）
+  5. 打印（拦截 window.open 校验排版内容）、下载 docx（校验请求发出）
+  6. 移动端（390px）侧栏抽屉开合
+  7. 主要页面逐个打开，断言无未捕获 JS 异常
 
 用法：
-    cd v2 && python3 tools/ui_check.py             # 默认 8877 端口临时起服务
+    cd v2 && python3 tools/ui_check.py
     cd v2 && UI_PORT=8899 python3 tools/ui_check.py
 
-依赖：playwright（`pip install playwright && playwright install chromium`）。
-缺依赖时打印提示并退出码 0（不阻塞本地开发）。
+依赖：playwright（pip install playwright && playwright install chromium）。
+缺依赖时打印提示并以 0 退出（不阻塞本地开发）。
 """
 
 from __future__ import annotations
@@ -36,15 +45,23 @@ django.setup()
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
+from core.models import Doc, DocRevision, Rundown  # noqa: E402
+
 PORT = int(os.environ.get("UI_PORT", "8877"))
 BASE = "http://127.0.0.1:%d" % PORT
 FAILS: list[str] = []
+SKIPS: list[str] = []
 
 
 def check(label: str, condition: bool, detail: str = "") -> None:
-    print("  %s %-28s %s" % ("✓" if condition else "✗", label, detail))
+    print("  %s %-32s %s" % ("✓" if condition else "✗", label, detail))
     if not condition:
         FAILS.append(label)
+
+
+def skip(label: str, why: str) -> None:
+    print("  - %-32s %s" % (label, why))
+    SKIPS.append(label)
 
 
 def wait_server(timeout: float = 25.0) -> bool:
@@ -59,6 +76,207 @@ def wait_server(timeout: float = 25.0) -> bool:
     return False
 
 
+def check_doc_type(page) -> None:
+    opts = page.locator(".doc-plat-opt")
+    if opts.count() != 2:
+        check("平台按钮存在 2 个", False, "实际 %d" % opts.count())
+        return
+
+    def states():
+        classes = [opts.nth(i).get_attribute("class") or "" for i in range(opts.count())]
+        return ["is-selected" in c for c in classes], page.locator("#docTypeVal").input_value()
+
+    opts.nth(1).click()
+    page.wait_for_timeout(180)
+    sel, hidden = states()
+    check("点「新媒」后选中态切换", sel == [False, True], "选中=%s" % sel)
+    check("隐藏域 docTypeVal 同步为 1", hidden == "1", "值=%s" % hidden)
+
+    opts.nth(0).click()
+    page.wait_for_timeout(180)
+    sel, hidden = states()
+    check("点回「标准」后恢复", sel == [True, False] and hidden == "0", "选中=%s 值=%s" % (sel, hidden))
+
+
+def check_reporter_filter(page) -> None:
+    rows = page.locator("#repListBox .doc-rep-row")
+    total = rows.count()
+    if total < 2:
+        skip("记者搜索过滤", "记者不足 2 行")
+        return
+
+    def visible_count():
+        return sum(1 for i in range(total) if rows.nth(i).evaluate('el => el.style.display !== "none"'))
+
+    keyword = (rows.nth(0).get_attribute("data-name") or "a")[:1]
+    page.evaluate("""(kw) => {
+        const el = document.getElementById('repSearch');
+        el.value = kw;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""", keyword)
+    page.wait_for_timeout(180)
+    kept = visible_count()
+    check("记者搜索「%s」过滤生效" % keyword, 0 < kept < total, "可见 %d/%d" % (kept, total))
+
+    page.evaluate("""() => {
+        const el = document.getElementById('repSearch');
+        el.value = '';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+    page.wait_for_timeout(180)
+    check("清空搜索后恢复", visible_count() == total, "可见 %d/%d" % (visible_count(), total))
+
+
+def check_tags(page) -> None:
+    cands = page.locator("#tagList .tag-cand")
+    if cands.count() < 1:
+        skip("标签点选", "无候选标签")
+        return
+
+    def sel_count() -> int:
+        return page.locator("#tagSelBox input[name='tagid']").count()
+
+    before = sel_count()
+    first_name = cands.nth(0).inner_text().strip()
+    cands.nth(0).click()
+    page.wait_for_timeout(180)
+    after_add = sel_count()
+    check("点选标签后隐藏域 +1", after_add == before + 1, "%d → %d（%s）" % (before, after_add, first_name))
+
+    # 新加入的 chip 是 #tagSelBox 里最后一个带删除按钮的
+    chips = page.locator("#tagSelBox .tag")
+    removed = chips.nth(chips.count() - 1).locator("button.delete")
+    if removed.count():
+        removed.first.click()
+        page.wait_for_timeout(180)
+        check("移除标签后隐藏域 -1", sel_count() == before, "%d → %d" % (after_add, sel_count()))
+    else:
+        check("选中 chip 含移除按钮", False, "未找到 button.delete")
+
+    # 候选过滤：输入不存在的关键字应清空候选
+    page.evaluate("""() => {
+        const el = document.getElementById('tagSearch');
+        el.value = '__no_such_tag__';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+    page.wait_for_timeout(150)
+    check("标签搜索可过滤候选", page.locator("#tagList .tag-cand").count() == 0,
+          "剩余 %d 个" % page.locator("#tagList .tag-cand").count())
+
+    page.evaluate("""() => {
+        const el = document.getElementById('tagSearch');
+        el.value = '';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }""")
+    page.wait_for_timeout(150)
+    check("清空标签搜索后候选恢复", page.locator("#tagList .tag-cand").count() >= 1,
+          "剩余 %d 个" % page.locator("#tagList .tag-cand").count())
+
+
+def check_rev_panel(page) -> None:
+    modal = page.locator("#revModal")
+    if not modal.count():
+        skip("修改记录浮层", "该稿件无修订记录面板")
+        return
+    page.evaluate("toggleRevPanel()")
+    page.wait_for_timeout(150)
+    opened = "is-active" in (modal.get_attribute("class") or "")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    closed = "is-active" not in (modal.get_attribute("class") or "")
+    check("修改记录浮层可开可关", opened and closed, "开=%s 关=%s" % (opened, closed))
+
+
+def check_print_and_download(page) -> None:
+    has_editor = page.locator(".w-e-text-container").count() > 0
+    if not has_editor:
+        skip("打印输出", "编辑器未加载")
+    else:
+        page.evaluate("""() => {
+            window.__sink = [];
+            window.open = function () {
+                const buf = [];
+                window.__sink.push(buf);
+                return {
+                    document: { open(){}, close(){}, write(s){ buf.push(String(s)); } },
+                    focus(){}, print(){ window.__printed = (window.__printed || 0) + 1; },
+                    close(){},
+                };
+            };
+        }""")
+        page.evaluate("document.getElementById('DocTitle').value = '__ui_check_title__'")
+        page.evaluate("document.getElementById('docTypeVal').value = '1'")
+        page.evaluate("printDoc()")
+        page.wait_for_timeout(300)
+        joined = page.evaluate("(window.__sink || []).map(b => b.join('')).join('')")
+        check("打印窗口收到稿件标题", "__ui_check_title__" in (joined or ""), "长度 %d" % len(joined or ""))
+        check("打印文案跟随稿件类型", "新媒稿件" in (joined or ""),
+              "含新媒稿件=%s" % ("新媒稿件" in (joined or "")))
+
+    requests: list[str] = []
+    page.on("request", lambda req: requests.append(req.url))
+    clicked = page.evaluate("""() => {
+        if (typeof downDocx !== 'function') { return false; }
+        downDocx();
+        return true;
+    }""")
+    if not clicked:
+        skip("下载 docx 请求", "未找到 downDocx()")
+    else:
+        page.wait_for_timeout(700)
+        hit = [u for u in requests if "/docs/export/docx/" in u]
+        check("下载按钮发出 docx 导出请求", bool(hit), hit[0].split("?")[0] if hit else "无请求")
+
+
+def check_mobile_panel(context) -> None:
+    page = context.new_page()
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(BASE + "/docs/new/", wait_until="load")
+    page.wait_for_timeout(500)
+    fab = page.locator("#panelToggle")
+    if not fab.is_visible():
+        check("移动端侧栏按钮可见", False, "390px 下仍不可见")
+    else:
+        before = page.locator("#docSideCol").get_attribute("class") or ""
+        fab.click()
+        page.wait_for_timeout(250)
+        after = page.locator("#docSideCol").get_attribute("class") or ""
+        backdrop = page.locator("#panelBackdrop").get_attribute("class") or ""
+        check("移动端侧栏抽屉打开", "is-active" in after and "is-active" in backdrop,
+              "%s → %s" % (before.strip()[-16:], after.strip()[-16:]))
+        page.evaluate("document.getElementById('panelBackdrop').click()")
+        page.wait_for_timeout(250)
+        check("点遮罩收起抽屉",
+              "is-active" not in (page.locator("#docSideCol").get_attribute("class") or ""))
+    page.close()
+
+
+def check_pages_no_js_error(page, doc_id: int, rundown_id: int) -> None:
+    paths = ["/", "/docs/", "/search/?kw=a", "/scores/", "/tags/", "/tags/attach/",
+             "/tags/maint/", "/docform/", "/rundown/", "/templates/", "/users/",
+             "/migrate/", "/myinfo/"]
+    if doc_id:
+        paths.append("/docs/%d/edit/" % doc_id)
+    if rundown_id:
+        paths += ["/rundown/%d/edit/" % rundown_id]
+
+    current = {"path": ""}
+    collected: dict[str, list[str]] = {}
+
+    def on_error(exc):
+        collected.setdefault(current["path"], []).append(str(exc))
+
+    page.on("pageerror", on_error)
+    for path in paths:
+        current["path"] = path
+        page.goto(BASE + path, wait_until="load")
+        page.wait_for_timeout(400)
+    bad = ["%s → %s" % (p, errs[0][:60]) for p, errs in collected.items()]
+    check("主要页面无未捕获 JS 异常", not bad, "%d 个页面异常" % len(bad) if bad else "%d 页" % len(paths))
+    for item in bad:
+        print("      · %s" % item)
+
+
 def main() -> int:
     try:
         from playwright.sync_api import sync_playwright
@@ -69,6 +287,19 @@ def main() -> int:
     store = SessionStore()
     store["uid"] = 1
     store.save()
+
+    # 修订浮层仅在存在修订记录时渲染：没有就临时造一条，finally 里删掉
+    doc_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
+    rundown_id = Rundown.objects.order_by("-id").values_list("id", flat=True).first() or 0
+    rev_made = False
+    if doc_id and not DocRevision.objects.filter(doc_id=doc_id).exists():
+        from django.utils import timezone
+
+        DocRevision.objects.create(
+            doc_id=doc_id, ver=999, editor_id=1, editor_name="__ui_check__",
+            edit_time=timezone.now(), diff_html="I\x1fUI 检查新增行", content="",
+        )
+        rev_made = True
 
     server = subprocess.Popen(
         [sys.executable, "manage.py", "runserver", str(PORT), "--noreload", "--verbosity", "0"],
@@ -91,69 +322,31 @@ def main() -> int:
             page.on("pageerror", lambda exc: js_errors.append(str(exc)))
 
             page.goto(BASE + "/docs/new/", wait_until="load")
-            page.wait_for_timeout(600)
+            page.wait_for_timeout(700)
 
-            # ---- 1) 标准/新媒 切换（视觉选中态 + 隐藏域） ----
-            opts = page.locator(".doc-plat-opt")
-            check("平台按钮存在 2 个", opts.count() == 2, "实际 %d" % opts.count())
-            if opts.count() == 2:
-                def states():
-                    classes = [opts.nth(i).get_attribute("class") or "" for i in range(opts.count())]
-                    return ["is-selected" in c for c in classes], page.locator("#docTypeVal").input_value()
+            print("— 编辑页：平台 / 记者 / 标签 / 修订 / 打印导出 —")
+            check_doc_type(page)
+            check_reporter_filter(page)
+            check_tags(page)
+            check_print_and_download(page)
+            check("编辑页无 JS 异常", not js_errors, "; ".join(js_errors[:2]))
 
-                opts.nth(1).click()
-                page.wait_for_timeout(200)
-                sel, hidden = states()
-                check("点「新媒」后选中态切换", sel == [False, True], "选中=%s" % sel)
-                check("隐藏域 docTypeVal 同步为 1", hidden == "1", "值=%s" % hidden)
+            if doc_id:
+                print("\n— 已有稿件：修订记录浮层 —")
+                page.goto(BASE + "/docs/%d/edit/" % doc_id, wait_until="load")
+                page.wait_for_timeout(600)
+                check_rev_panel(page)
 
-                opts.nth(0).click()
-                page.wait_for_timeout(200)
-                sel, hidden = states()
-                check("点回「标准」后恢复", sel == [True, False] and hidden == "0", "选中=%s 值=%s" % (sel, hidden))
+            print("\n— 移动端（390px）—")
+            check_mobile_panel(context)
 
-            # ---- 2) 记者搜索过滤 ----
-            rows = page.locator("#repListBox .doc-rep-row")
-            total = rows.count()
-            check("记者行渲染", total >= 1, "%d 行" % total)
-            if total >= 2:
-                def visible_count():
-                    return sum(1 for i in range(total)
-                               if rows.nth(i).evaluate('el => el.style.display !== "none"'))
+            print("\n— 主要页面 JS 异常扫描 —")
+            check_pages_no_js_error(page, doc_id, rundown_id)
 
-                keyword = (rows.nth(0).get_attribute("data-name") or "a")[:1]
-                page.evaluate("""(kw) => {
-                    const el = document.getElementById('repSearch');
-                    el.value = kw;
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                }""", keyword)
-                page.wait_for_timeout(200)
-                kept = visible_count()
-                check("搜索「%s」后过滤生效" % keyword, 0 < kept < total, "可见 %d/%d" % (kept, total))
-
-                page.evaluate("""() => {
-                    const el = document.getElementById('repSearch');
-                    el.value = '';
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                }""")
-                page.wait_for_timeout(200)
-                check("清空搜索后恢复", visible_count() == total, "可见 %d/%d" % (visible_count(), total))
-
-            # ---- 3) 侧栏开合（桌面端 FAB 隐藏时跳过，不算失败） ----
-            fab = page.locator("#panelToggle")
-            if fab.count() and fab.is_visible():
-                before = page.locator("#docSideCol").get_attribute("class") or ""
-                fab.click()
-                page.wait_for_timeout(250)
-                after = page.locator("#docSideCol").get_attribute("class") or ""
-                check("侧栏开合改变 is-active", ("is-active" in before) != ("is-active" in after),
-                      "%s → %s" % (before.strip()[-24:], after.strip()[-24:]))
-            else:
-                print("  - 侧栏按钮在桌面端不可见（该断点下侧栏常驻，跳过）")
-
-            check("页面无 JS 报错", not js_errors, "; ".join(js_errors[:2]))
             browser.close()
     finally:
+        if rev_made:
+            DocRevision.objects.filter(doc_id=doc_id, editor_name="__ui_check__").delete()
         server.terminate()
         try:
             server.wait(timeout=8)
@@ -161,6 +354,8 @@ def main() -> int:
             server.kill()
 
     print()
+    if SKIPS:
+        print("跳过 %d 项：%s" % (len(SKIPS), "；".join(SKIPS)))
     if FAILS:
         print("失败 %d 项：%s" % (len(FAILS), "；".join(FAILS)))
         return 1

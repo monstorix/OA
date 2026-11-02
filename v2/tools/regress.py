@@ -178,6 +178,29 @@ def group_docs() -> None:
 
         check("稿件：编辑页回显", _edit_render)
 
+        def _rev_panel():
+            """有修订记录时编辑页必须能渲染（曾因常量被误删导致 500）。"""
+            from datetime import datetime as _dt
+
+            from core.models import DocRevision
+
+            doc = Doc.objects.filter(DocTitle=title).order_by("-id").first()
+            assert doc, "前置失败：无稿件"
+            DocRevision.objects.filter(doc_id=doc.id).delete()
+            DocRevision.objects.create(
+                doc_id=doc.id, ver=1, editor_id=1, editor_name="__regress__",
+                edit_time=_dt.now(), diff_html="I\x1f回归新增行", content="",
+            )
+            try:
+                html = get(client, "/docs/%d/edit/" % doc.id)
+            finally:
+                DocRevision.objects.filter(doc_id=doc.id).delete()
+            assert "revModal" in html, "修订浮层未渲染"
+            assert "修改记录" in html, "修订标题缺失"
+            return "浮层已渲染"
+
+        check("稿件：修订记录浮层渲染", _rev_panel)
+
         def _export_docx():
             resp = client.post("/docs/export/docx/",
                                {"DocTitle": title, "EditorContent": "<p>导出正文</p><table><tr><td>1</td></tr></table>"})

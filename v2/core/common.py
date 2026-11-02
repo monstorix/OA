@@ -15,8 +15,14 @@ from datetime import date
 
 from core.models import OAUser
 
-# 可编辑/可审核的角色：bj=编辑，admin=管理员
+# 可编辑/可审核的角色（代码角色）：bj=编辑，admin=管理员
 EDITOR_ROLES = frozenset({"bj", "admin"})
+
+# 同上的**中文角色标签**：用于 OAUser.urole（库里存的是「编辑/管理员/总监…」这类中文值），
+# 与 EDITOR_ROLES 是两套词表，不能混用。
+# ⚠ 曾因「只有一处引用」被误判为死常量删除，导致有修订记录的稿件打开即 500——
+#   修改/合并常量前请先 grep 引用点，别只看定义。
+EDITOR_UROLES = frozenset({"编辑", "管理员", "总监", "副总", "制片人", "责任编辑"})
 
 # 统一的日期解析口径（放宽到 1~2 位月日，兼容 "2026-1-2" 这类历史输入）
 DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")

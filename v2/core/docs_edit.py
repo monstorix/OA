@@ -28,7 +28,7 @@ from core.doclist import status_of as _status
 from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
-from core.common import is_editor, to_int, user_exists
+from core.common import EDITOR_UROLES, is_editor, to_int, user_exists
 import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
