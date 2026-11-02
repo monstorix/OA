@@ -104,10 +104,10 @@ function renderMainPick(kw) {
   for (var uk in repUsers) {
     var nm = repUsers[uk];
     if (k !== '' && nm.toLowerCase().indexOf(k) < 0) continue;
-    html += '<div class="mp-item" data-uid="' + escHtmlS(uk) + '">' + escHtmlS(nm) +
+    html += '<div class="mp-item list-group-item list-group-item-action py-1" data-uid="' + escHtmlS(uk) + '">' + escHtmlS(nm) +
       (String(uk) === String(mainUid) ? ' <span class="fg-3 small">当前</span>' : '') + '</div>';
   }
-  document.getElementById('mainPickList').innerHTML = html || '<div class="fg-3 small" style="padding:2px 6px;">无匹配用户</div>';
+  document.getElementById('mainPickList').innerHTML = html || '<div class="list-group-item fg-3 small py-1">无匹配用户</div>';
 }
 if (mainPick) {
   document.addEventListener('click', function (e) {

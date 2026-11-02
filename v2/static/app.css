@@ -15,6 +15,9 @@
   --bs-primary-focus-ring: rgba(29, 92, 175, .35);
   --bs-primary-contrast: #fff;
 
+  /* 主导航天蓝渐变：沿用旧站 install.css 的品牌渐变 */
+  --app-navbar-gradient: linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%);
+
   /* 兼容别名：既有规则里的 --app-accent 统一指向主题基色 */
   --app-accent: var(--bs-primary-base);
 }
@@ -24,11 +27,44 @@
 .app-navbar {
   --app-navbar-h: 3.4rem;
   min-height: var(--app-navbar-h);
-  border-bottom: 1px solid rgba(0, 0, 0, .08);
+  color: #fff;
+  background: var(--app-navbar-gradient);
+  border-bottom: 1px solid rgba(255, 255, 255, .18);
 }
 .app-navbar .navbar-brand {
+  color: #fff;
   font-weight: 600;
   letter-spacing: .02em;
+}
+.app-navbar .navbar-text { color: rgba(255, 255, 255, .92); }
+.app-navbar .badge {
+  color: #fff;
+  background: rgba(255, 255, 255, .2);
+  border-color: rgba(255, 255, 255, .32);
+}
+.app-navbar .btn-icon { color: #fff; }
+.app-navbar .btn-icon:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, .16);
+}
+.app-navbar .btn-outline {
+  color: #fff;
+  border-color: rgba(255, 255, 255, .6);
+}
+.app-navbar .btn-outline:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, .16);
+  border-color: #fff;
+}
+.app-navbar .btn-solid.theme-primary {
+  color: #164a8c;
+  background: #fff;
+  border-color: #fff;
+}
+.app-navbar .btn-solid.theme-primary:hover {
+  color: #164a8c;
+  background: #eaf3ff;
+  border-color: #eaf3ff;
 }
 .app-nav-top { gap: .15rem; }
 .app-nav-top .nav-link {
@@ -36,13 +72,13 @@
   align-items: center;
   padding: .45rem .75rem;
   border-radius: .4rem;
-  color: inherit;
-  opacity: .82;
+  color: #fff;
+  opacity: .9;
   font-size: .95rem;
   white-space: nowrap;
 }
-.app-nav-top .nav-link:hover { opacity: 1; background: rgba(255, 255, 255, .14); }
-.app-nav-top .nav-link.active { opacity: 1; font-weight: 600; background: rgba(255, 255, 255, .2); }
+.app-nav-top .nav-link:hover { opacity: 1; background: rgba(255, 255, 255, .16); }
+.app-nav-top .nav-link.active { opacity: 1; font-weight: 600; background: rgba(255, 255, 255, .24); }
 
 .app-subnav {
   position: sticky;
@@ -266,49 +302,18 @@ main { overflow-x: clip; }
 }
 
 /* ---------- 5. 稿件编辑页（Bootstrap 6） ----------
-   结构：左列（标题 + 编辑器）/ 右列（发布、作者、属性、标签四张卡），
-   ≤768px 右列改为右侧滑出抽屉（#panelToggle 呼出、#panelBackdrop 收起）。
-   脚本仍是共享的 js/DocEdit.js（旧站同用，不改），它按 id 操作 DOM；
-   其「生成片段」里带的是旧站类名（tag/delete/is-size-7 等），
-   故在本节末尾提供一层**作用域限定的兼容样式**，使 Bulma 可整体移除。 */
-.doc-edit {
-  --doc-ink: #1f2d3d;
-  --doc-line: #dfe5ee;
-  --doc-soft: #fafbfd;
-}
-
-/* 编辑器区：占满左列剩余高度 */
+   结构：左列（标题 + 编辑器）/ 右列（作者、属性、标签三张卡）。
+   ≤768px 右列改为右侧滑出面板（#panelToggle 呼出、#panelBackdrop 收起）；
+   面板由 DocEdit.js 切换 .is-active，因此保留这一层布局样式，外观取 BS6 token。 */
+/* 编辑器区：占满左列剩余高度；外框、背景、圆角由 Bootstrap .card 承担 */
 .doc-edit .doc-left-col {
   display: flex;
   flex-direction: column;
 }
-.doc-edit .editor-area {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  overflow: hidden;
-  background: #fff;
-  border: 1px solid var(--doc-line);
-  border-radius: .5rem;
-}
-.doc-edit .editor-toolbar { border-bottom: 1px solid var(--bs-bg-3); }
 .doc-edit .editor-body {
-  flex: 1 1 auto;
   min-height: 26rem;
-  overflow-y: auto;
 }
 .doc-edit .editor-body .w-e-text-container { min-height: 26rem; }
-.doc-edit .editor-status {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: .35rem;
-  padding: .3rem .75rem;
-  color: #6b7280;
-  font-size: .78rem;
-  background: var(--doc-soft);
-  border-top: 1px solid var(--bs-bg-3);
-}
 
 /* 作者：已绑定行 / 主记者改派浮层 / 合作记者勾选列表 */
 .doc-edit .doc-rep-wrap { position: relative; }
@@ -318,23 +323,7 @@ main { overflow-x: clip; }
   left: 0;
   z-index: 60;
   width: 15rem;
-  padding: .5rem;
-  background: #fff;
-  border: 1px solid var(--doc-line);
-  border-radius: .4rem;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
 }
-.doc-edit .doc-main-pick-list {
-  max-height: 13rem;
-  margin-top: .35rem;
-  overflow: auto;
-}
-.doc-edit .mp-item {
-  padding: 2px 6px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.doc-edit .mp-item:hover { background: var(--bs-bg-3); }
 .doc-edit .doc-rep-more > summary {
   color: var(--bs-primary-base);
   cursor: pointer;
@@ -358,7 +347,7 @@ main { overflow-x: clip; }
   height: 2.9rem;
   padding: 0;
   border-radius: 50%;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+  box-shadow: var(--bs-box-shadow);
 }
 .doc-edit .doc-panel-backdrop {
   position: fixed;
@@ -380,8 +369,8 @@ main { overflow-x: clip; }
     margin: 0;
     padding: .85rem;
     overflow-y: auto;
-    background: #fff;
-    box-shadow: -6px 0 20px rgba(0, 0, 0, .18);
+    background: var(--bs-bg-body);
+    box-shadow: var(--bs-box-shadow-lg);
     transform: translateX(105%);
     transition: transform .2s ease;
   }
@@ -407,7 +396,7 @@ main { overflow-x: clip; }
   padding: .7rem 1.1rem;
   font-size: .9rem;
   background: #fff;
-  border: 1px solid var(--doc-line);
+  border: 1px solid var(--bs-border-color);
   border-radius: .5rem;
   box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
 }

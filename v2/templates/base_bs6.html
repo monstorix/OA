@@ -12,7 +12,7 @@
 </head>
 <body{% block body_attrs %}{% endblock %}>
   {# ---------- 一级：主栏（点击即进入该组首个页面，不再是「先展开再点」） ---------- #}
-  <nav class="navbar app-navbar bg-1 fg-2 sticky-top">
+  <nav class="navbar app-navbar sticky-top">
     <div class="container-fluid">
       <a class="navbar-brand d-flex align-items-center gap-2 me-3" href="{% url 'home' %}">
         <i class="bi bi-broadcast" aria-hidden="true"></i><span>{{ site_name }}</span>
@@ -30,7 +30,7 @@
         </ul>
 
         <div class="ms-auto d-none sm:d-flex align-items-center gap-2">
-          <span class="navbar-text fg-3 small">{{ current_user.username }}</span>
+          <span class="navbar-text small">{{ current_user.username }}</span>
           <span class="badge badge-subtle theme-primary">{{ current_user.role_label }}</span>
           <a class="btn-icon" href="{% url 'myinfo' %}" title="我的资料" aria-label="我的资料"><i class="bi bi-person-gear"></i></a>
           <a class="btn-icon" href="{% url 'logout' %}" title="退出登录" aria-label="退出登录"><i class="bi bi-box-arrow-right"></i></a>

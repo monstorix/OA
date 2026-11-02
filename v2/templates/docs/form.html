@@ -61,10 +61,10 @@
           {% endif %}
         </div>
 
-        <div class="editor-area">
-          <div id="toolbar-container" class="editor-toolbar"></div>
-          <div id="editor-container" class="editor-body"></div>
-          <div class="editor-status" id="wordCountBar">
+        <div class="editor-area card flex-grow-1 overflow-hidden mb-0">
+          <div id="toolbar-container" class="editor-toolbar border-bottom"></div>
+          <div id="editor-container" class="editor-body flex-grow-1 overflow-auto"></div>
+          <div class="editor-status d-flex align-items-center justify-content-end gap-1 px-2 py-1 small fg-3 border-top bg-1" id="wordCountBar">
             <i class="bi bi-sigma me-1"></i>字数 <strong id="wordCountNum">0</strong>
           </div>
           <textarea id="InitialContent" hidden>{{ content }}</textarea>
@@ -78,10 +78,10 @@
           <div class="doc-rep-wrap">
             <div id="repRows" class="mb-2"></div>
             {% if is_editor %}
-              <div id="mainPick" class="doc-main-pick" style="display:none;">
+              <div id="mainPick" class="doc-main-pick card shadow-sm p-2" style="display:none;">
                 <input class="form-control form-control-sm" type="text" id="mainPickSearch"
                        placeholder="输入姓名筛选记者" autocomplete="off">
-                <div id="mainPickList" class="doc-main-pick-list"></div>
+                <div id="mainPickList" class="list-group list-group-flush overflow-auto mt-1" style="max-height:13rem;"></div>
               </div>
             {% endif %}
           </div>
