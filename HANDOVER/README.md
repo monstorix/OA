@@ -3,21 +3,21 @@
 - 更新时间：2026-11-02
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
-- 当前提交：`4e9d275 refactor(v2): 稿件编辑页之外的页面迁移到 Bootstrap 6`
+- 当前提交：见 `git log -1`（编辑页迁移提交之后）
 - 新栈目录：`v2/`（Django 5.2 + Python 3.14）
 - 数据库：与旧 ASP 站共用的 MariaDB 旧库，零建表、零迁移
 
 ## 一句话状态
 
-模块迁移和前端 Bootstrap 6 重构已基本完成；唯一仍使用旧 `base.html` / Bulma / Lucide 的页面是稿件编辑页 `v2/templates/docs/form.html`。另有审播单打印页 `docform/print.html` 已改用 Bootstrap 样式，但仍加载旧 `ui.js` 仅用于 `uiConfirm`。UX 复盘报告已完成，导航分组、页面骨架、标签工作台、审播单/串联单拣选与打印工具栏等结构性改造已落地。
+**模块迁移与 Bootstrap 6 重构均已完成**：全部 24 个模板统一 `extends "base_bs6.html"`，v2 侧不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移，并保住 WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑；桌面与移动端（抽屉）均已在真实浏览器中验收。⚠ 旧 ASP 站仍在使用的 `css/bulma.min.css`、`css/site.css`、`js/ui.js`、`js/DocEdit.js`、`vendor/lucide` 位于仓库根目录，由 `STATICFILES_DIRS` 暴露给 v2，**当前不能删除**（详见 03 文档「共享资产」一节）。
 
 ## 三大任务
 
 | 任务 | 目标 | 当前状态 |
 | --- | --- | --- |
-| 1. 模块迁移 | 对照旧 ASP 功能做规范 Python 实现，避免功能损失，同时去掉旧 ASP 维护包袱 | 功能面基本完成；编辑页后端完成、UI 待迁移 |
+| 1. 模块迁移 | 对照旧 ASP 功能做规范 Python 实现，避免功能损失，同时去掉旧 ASP 维护包袱 | **完成** |
 | 2. UX 复盘 | 梳理信息架构、页面骨架、按钮层级与三条核心工作流的不合理之处 | 复盘报告完成，P0/P1 结构改造大部分已实施 |
-| 3. 前端重构 | 用 Bootstrap 6 标准组件替代 Bulma 与早期自定义组件 | 除稿件编辑页外，页面已全部切换 |
+| 3. 前端重构 | 用 Bootstrap 6 标准组件替代 Bulma 与早期自定义组件 | **完成**（含编辑页；v2 侧零旧资产引用） |
 
 详细拆解见：
 
@@ -52,8 +52,8 @@ python3 manage.py runserver 127.0.0.1:8802
 
 ## 最关键的下一步
 
-1. 迁移 `v2/templates/docs/form.html` 到 `base_bs6.html`，保留 WangEditor、修订记录、编辑锁、冲突处理等既有逻辑。
-2. 将 `v2/templates/docform/print.html` 的 `ui.js` 引用替换为 `bs_ui.js`（或补上原生确认对话框）。
-3. 在浏览器中验收编辑页及其保存/冲突/打印链路。
-4. 确认没有页面再引用旧资产后，删除 `base.html`、Bulma、Lucide、`ui.js`、`pagination.html` 与 `app_nav.js`，并清理 `app.css` 中仅供旧导航使用的样式。
-5. 提交编辑页迁移与遗留清理。
+1. ✅ 编辑页已迁 `base_bs6.html`，脚本契约（全部 DOM id）保持不变。
+2. ✅ `docform/print.html` 已改用 `bs_ui.js`。
+3. ✅ 浏览器验收完成：桌面/移动端截图、编辑器加载、修改记录浮层（含 Esc 关闭）、标签点选与移除、移动端抽屉、`keepalive` 心跳无 4xx、无 JS 异常。
+4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
+5. 建议下一步：真实数据下的「保存 / 冲突 / 打印 / 下载」端到端走查（见 03「遗留清单」）；以及把仍被旧 ASP 站共享的根目录资产在旧站下线时一并清理。

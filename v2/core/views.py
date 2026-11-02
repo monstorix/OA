@@ -81,3 +81,22 @@ def health(request):
         },
         json_dumps_params={"ensure_ascii": False},
     )
+
+
+def keepalive(request):
+    """会话保活探针（兼容旧站 js/DocEdit.js 的相对路径 keepalive.asp）。
+
+    旧站靠 ASP 会话闲置计时；新栈是签名 Cookie，会话有效与否即 uid 能否解析。
+    为保持「浏览器开着就会话不断」的行为，命中时标记会话已修改，
+    由会话中间件重发 Cookie、顺延过期时间（SESSION_COOKIE_AGE）。
+    返回 {"ok": bool}，绝不重定向；响应禁止任何层级缓存
+    （旧站曾因缓存了 {"ok":false} 导致过期横幅常驻、保存被误拦）。
+    """
+    authed = bool(getattr(request.user, "is_authenticated", False))
+    if authed:
+        request.session.modified = True
+    response = JsonResponse({"ok": authed})
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response["Pragma"] = "no-cache"
+    response["Expires"] = "0"
+    return response

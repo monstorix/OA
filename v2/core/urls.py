@@ -1,6 +1,6 @@
 """核心域路由。"""
 
-from django.urls import include, path
+from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
 from core import account_views, score_views, search_views, user_views, views
@@ -29,4 +29,8 @@ urlpatterns = [
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("healthz", views.health, name="health"),
+    path("keepalive/", views.keepalive, name="keepalive"),
+    # 旧站 js/DocEdit.js 以相对路径 fetch("keepalive.asp")，解析结果带目录前缀
+    # （/docs/new/keepalive.asp 等），故按后缀匹配，末位兜底。
+    re_path(r"^.*keepalive\.asp$", views.keepalive),
 ]

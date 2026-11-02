@@ -10,7 +10,7 @@
   <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   {% block head %}{% endblock %}
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
   <nav class="navbar sm:navbar-expand bg-1 fg-2 sticky-top">
     <div class="container-fluid">
       <a class="navbar-brand" href="{% url 'home' %}">{{ site_name }}</a>

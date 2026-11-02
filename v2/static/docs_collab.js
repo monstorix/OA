@@ -31,7 +31,7 @@
     if (!banner) {
       banner = document.createElement('div');
       banner.id = 'editLockBanner';
-      banner.className = 'notification is-warning is-light py-2';
+      banner.className = 'alert theme-warning d-flex flex-wrap align-items-center gap-2';
       var form = document.forms.myform;
       if (form && form.parentNode) {
         form.parentNode.insertBefore(banner, form);
@@ -42,10 +42,10 @@
     var names = others.map(function (item) { return item.name; }).join('、');
     banner.textContent = '';
     var label = document.createElement('span');
-    label.className = 'is-size-7 has-text-weight-bold mr-1';
+    label.className = 'fw-semibold small';
     label.textContent = '注意：';
     var text = document.createElement('span');
-    text.className = 'is-size-7';
+    text.className = 'small';
     text.textContent = names + ' 正在编辑此稿，保存时如遇冲突将给出对照与处理选项。';
     banner.appendChild(label);
     banner.appendChild(text);

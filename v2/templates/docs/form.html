@@ -1,7 +1,7 @@
-{% extends "base.html" %}
+{% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编辑稿件 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0" data-keepalive="off"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
+{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css"
@@ -10,218 +10,223 @@
 {% endblock %}
 
 {% block content %}
-<header class="app-page-header">
-  <a class="app-page-back" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
-    <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
-  </a>
-  <h1 class="app-page-title">{% if is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
-  <span class="app-page-sub">
-    {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
-  </span>
-  <div class="app-page-actions">
-    <button class="button is-small is-link" type="submit" form="docForm">
-      <span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span>
-    </button>
-  </div>
-</header>
+<div class="doc-edit">
+  <header class="app-page-header">
+    <a class="app-page-back" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
+      <i class="bi bi-arrow-left"></i>
+    </a>
+    <h1 class="app-page-title">{% if is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
+    <span class="app-page-sub">
+      {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
+    </span>
+    <div class="app-page-actions">
+      <button class="btn-solid theme-primary btn-sm" type="submit" form="docForm">
+        <i class="bi bi-check2-circle me-1"></i>保存到服务器
+      </button>
+    </div>
+  </header>
 
-{% if lock_others %}
-  <div class="notification is-warning is-light py-2" id="editLockBanner">
-    <span class="is-size-7 has-text-weight-bold mr-1">注意：</span>
-    {% for lock in lock_others %}
-      <span class="tag is-warning is-light mr-1"><i data-lucide="pen-line"></i>{{ lock.name }} 正在编辑</span>
-    {% endfor %}
-    <span class="is-size-7 has-text-grey">保存时如遇冲突将给出对照与处理选项。</span>
-  </div>
-{% endif %}
+  {% if lock_others %}
+    <div class="alert theme-warning d-flex flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
+      <span class="fw-semibold small">注意：</span>
+      {% for lock in lock_others %}
+        <span class="badge theme-warning"><i class="bi bi-pencil-square me-1"></i>{{ lock.name }} 正在编辑</span>
+      {% endfor %}
+      <span class="small fg-3">保存时如遇冲突将给出对照与处理选项。</span>
+    </div>
+  {% endif %}
 
-<form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
-  {% csrf_token %}
-  <input type="hidden" name="baseVer" id="baseVer" value="{{ base_ver }}">
-  <input type="hidden" name="RevDiff" id="RevDiff" value="">
+  <form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
+    {% csrf_token %}
+    <input type="hidden" name="baseVer" id="baseVer" value="{{ base_ver }}">
+    <input type="hidden" name="RevDiff" id="RevDiff" value="">
 
-  <div class="columns is-4">
-    <div class="column is-three-quarters doc-left-col">
-      <div class="field mb-2">
-        <div class="control doc-title-row">
-          <input class="input" type="text" id="DocTitle" name="DocTitle" maxlength="100"
+    <div class="row g-3">
+      <div class="col-12 lg:col-9 doc-left-col">
+        <div class="doc-title-row">
+          <input class="form-control" type="text" id="DocTitle" name="DocTitle" maxlength="100"
                  placeholder="在此输入稿件标题" value="{{ title }}">
           {% if revision_items %}
-            <button type="button" class="button is-light rev-head-btn" onclick="toggleRevPanel();"
+            <button type="button" class="btn-outline theme-secondary btn-sm doc-rev-btn" onclick="toggleRevPanel();"
                     title="查看本稿的历次修改（当前版本 v{{ base_ver }}）">
-              <span class="icon is-small"><i data-lucide="history"></i></span>
-              <span>修改记录 <strong class="has-text-link">{{ revision_items|length }}</strong> 条</span>
+              <i class="bi bi-clock-history me-1"></i>修改记录
+              <span class="badge theme-primary ms-1">{{ revision_items|length }}</span>
             </button>
           {% endif %}
         </div>
-      </div>
-      <div class="editor-area">
-        <div id="toolbar-container"></div>
-        <div id="editor-container"></div>
-        <div class="word-count-bar" id="wordCountBar">
-          <span class="icon is-small"><i data-lucide="sigma"></i></span>
-          <span>字数 <strong id="wordCountNum">0</strong></span>
-        </div>
-        <textarea id="InitialContent" style="display:none;">{{ content }}</textarea>
-        <textarea name="EditorContent" id="EditorContent" style="display:none;"></textarea>
-      </div>
-    </div>
 
-    <div class="column is-one-quarter doc-side-col" id="docSideCol">
-      <div class="box doc-publish-panel mb-3">
-        <h2 class="title is-6 mb-2">发布</h2>
-        <button class="button is-fullwidth" type="button" onclick="printDoc();">
-          <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印稿件</span>
-        </button>
-        <button class="button is-fullwidth mt-2" type="button" onclick="downDoc();">
-          <span class="icon is-small"><i data-lucide="file-down"></i></span><span>下载稿件（doc）</span>
-        </button>
-      </div>
-
-      <div class="box mb-3">
-        <h2 class="title is-6 mb-2">作者信息</h2>
-        <div style="position:relative;">
-          <div id="repRows" class="mb-1"></div>
-          {% if is_editor %}
-            <div id="mainPick" style="display:none;position:absolute;top:0;left:0;z-index:60;background:#fff;border:1px solid hsl(0,0%,86%);border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.12);padding:.5rem;width:240px;">
-              <input class="input is-small" type="text" id="mainPickSearch" placeholder="输入姓名筛选记者" autocomplete="off">
-              <div id="mainPickList" style="max-height:220px;overflow:auto;margin-top:.35rem;"></div>
-            </div>
-          {% endif %}
-        </div>
-        <details class="mt-1">
-          <summary class="is-size-7 has-text-link" style="cursor:pointer;">添加 / 调整合作记者（可多选）</summary>
-          <input class="input is-small mt-1" type="text" id="repSearch" placeholder="输入用户名过滤" autocomplete="off" style="max-width:220px;">
-          <div id="repListBox" class="mt-1" style="max-height:200px;overflow:auto;border:1px solid hsl(0,0%,90%);border-radius:4px;padding:.25rem .5rem;">
-            {% for u in reporter_users %}
-              <label class="rep-row" data-name="{{ u.username }}" style="display:flex;align-items:center;padding:2px 0;">
-                <input type="checkbox" class="rep-cb mr-1" name="rep_{{ u.id }}" value="1"{% if u.id in bound_ids %} checked{% endif %}>
-                <span>{{ u.username }}<span class="has-text-grey is-size-7">（{{ u.urole }}）</span></span>
-              </label>
-            {% endfor %}
+        <div class="editor-area">
+          <div id="toolbar-container" class="editor-toolbar"></div>
+          <div id="editor-container" class="editor-body"></div>
+          <div class="editor-status" id="wordCountBar">
+            <i class="bi bi-sigma me-1"></i>字数 <strong id="wordCountNum">0</strong>
           </div>
-        </details>
-        {{ rep_data|json_script:"repData" }}
-        <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
-        <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
+          <textarea id="InitialContent" hidden>{{ content }}</textarea>
+          <textarea name="EditorContent" id="EditorContent" hidden></textarea>
+        </div>
       </div>
 
-      <div class="box mb-3 doc-attr-panel">
-        <h2 class="title is-6 mb-2">稿件属性</h2>
-        <div class="ufield">
-          <div class="ufield-label"><label class="label is-small mb-0" for="gjdata">播出时间</label></div>
-          <div class="ufield-body">
-            <input class="input is-small" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
+      <div class="col-12 lg:col-3 doc-side-col" id="docSideCol">
+        <div class="card card-body doc-panel">
+          <h2 class="doc-panel-title">发布</h2>
+          <div class="d-grid gap-2">
+            <button class="btn-outline theme-secondary btn-sm" type="button" onclick="printDoc();">
+              <i class="bi bi-printer me-1"></i>打印稿件
+            </button>
+            <button class="btn-outline theme-secondary btn-sm" type="button" onclick="downDoc();">
+              <i class="bi bi-download me-1"></i>下载稿件（doc）
+            </button>
           </div>
         </div>
-        <div class="ufield">
-          <div class="ufield-label"><label class="label is-small mb-0" for="status">审稿状态</label></div>
-          <div class="ufield-body">
+
+        <div class="card card-body doc-panel">
+          <h2 class="doc-panel-title">作者信息</h2>
+          <div class="doc-rep-wrap">
+            <div id="repRows" class="mb-2"></div>
             {% if is_editor %}
-              <div class="select is-small is-fullwidth">
-                <select id="status" name="status">
-                  <option value="0"{% if status == 0 %} selected{% endif %}>未审</option>
-                  <option value="1"{% if status == 1 %} selected{% endif %}>通过</option>
-                  <option value="2"{% if status == 2 %} selected{% endif %}>不通过</option>
-                </select>
+              <div id="mainPick" class="doc-main-pick" style="display:none;">
+                <input class="form-control form-control-sm" type="text" id="mainPickSearch"
+                       placeholder="输入姓名筛选记者" autocomplete="off">
+                <div id="mainPickList" class="doc-main-pick-list"></div>
               </div>
+            {% endif %}
+          </div>
+          <details class="doc-rep-more">
+            <summary class="small">添加 / 调整合作记者（可多选）</summary>
+            <input class="form-control form-control-sm mt-2" type="text" id="repSearch"
+                   placeholder="输入用户名过滤" autocomplete="off">
+            <div id="repListBox" class="doc-rep-list mt-2">
+              {% for u in reporter_users %}
+                <label class="doc-rep-row" data-name="{{ u.username }}">
+                  <input type="checkbox" class="rep-cb me-1" name="rep_{{ u.id }}" value="1"{% if u.id in bound_ids %} checked{% endif %}>
+                  <span>{{ u.username }}<span class="fg-3 small">（{{ u.urole }}）</span></span>
+                </label>
+              {% endfor %}
+            </div>
+          </details>
+          {{ rep_data|json_script:"repData" }}
+          <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
+          <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
+        </div>
+
+        <div class="card card-body doc-panel">
+          <h2 class="doc-panel-title">稿件属性</h2>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="gjdata">播出时间</label>
+            <input class="form-control form-control-sm" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
+          </div>
+          <div>
+            <label class="form-label small mb-1" for="status">审稿状态</label>
+            {% if is_editor %}
+              <select class="form-control form-control-sm" id="status" name="status">
+                <option value="0"{% if status == 0 %} selected{% endif %}>未审</option>
+                <option value="1"{% if status == 1 %} selected{% endif %}>通过</option>
+                <option value="2"{% if status == 2 %} selected{% endif %}>不通过</option>
+              </select>
             {% else %}
-              <span class="tag {% if status == 1 %}is-success{% elif status == 2 %}is-danger{% else %}is-warning is-light{% endif %}">{{ status_text }}</span>
+              <div>
+                <span class="badge {% if status == 1 %}theme-success{% elif status == 2 %}theme-danger{% else %}theme-warning{% endif %}">{{ status_text }}</span>
+              </div>
             {% endif %}
             {% if modder_name %}
-              <p class="help mb-0">
-                <span class="is-size-7 has-text-grey">审稿人：</span>
-                <span class="is-size-7">{{ modder_name }}{% if modtime %}（{{ modtime }}）{% endif %}</span>
-              </p>
+              <p class="form-text mb-0">审稿人：{{ modder_name }}{% if modtime %}（{{ modtime }}）{% endif %}</p>
             {% endif %}
           </div>
         </div>
-      </div>
 
-      <div class="box">
-        <h2 class="title is-6 mb-2">标签</h2>
-        <div class="field">
-          <div class="control is-flex" style="gap:.35rem;flex-wrap:wrap;">
-            <label class="tag is-medium plat-opt{% if doc_type == 0 %} is-selected{% endif %}">
+        <div class="card card-body doc-panel">
+          <h2 class="doc-panel-title">标签</h2>
+          <div class="doc-plat-row">
+            <label class="doc-plat-opt{% if doc_type == 0 %} is-selected{% endif %}">
               <input type="radio" name="doctype" value="0"{% if doc_type == 0 %} checked{% endif %}>{{ platform0_name }}
             </label>
-            <label class="tag is-medium plat-opt{% if doc_type == 1 %} is-selected{% endif %}">
+            <label class="doc-plat-opt{% if doc_type == 1 %} is-selected{% endif %}">
               <input type="radio" name="doctype" value="1"{% if doc_type == 1 %} checked{% endif %}>{{ platform1_name }}
             </label>
           </div>
+          <div class="mt-2">
+            <span id="tagSelBox" class="doc-tag-sel"></span>
+            <div class="d-flex gap-2">
+              <input type="text" id="tagSearch" class="form-control form-control-sm"
+                     placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+              <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0"
+                     value="展开全部" style="display:none;" onclick="toggleTagList();">
+            </div>
+            <span id="tagList" class="doc-tag-list"></span>
+            {% if not tag_json %}
+              <p class="form-text mb-0">暂无可选标签，可由编辑在「标签管理」中创建。</p>
+            {% endif %}
+            <input type="hidden" id="tagData" value="{{ tag_json }}">
+            <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
+          </div>
+          <input type="hidden" id="docTypeVal" value="{{ doc_type }}">
+          <input type="hidden" id="ReporterName" value="{{ reporter_name }}">
+          <input type="hidden" id="docSubmitTime" value="{{ submit_time }}">
+          <input type="hidden" id="modderNameVal" value="{{ modder_name }}">
+          <input type="hidden" id="modTimeVal" value="{{ modtime }}">
         </div>
-        <div class="control">
-          <span id="tagSelBox" class="tag-sel"></span>
-          <input type="text" id="tagSearch" class="input is-small" style="width:220px;display:inline-block;"
-                 placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
-          <input type="button" id="tagToggle" class="button is-small" value="展开全部" style="display:none;" onclick="toggleTagList();">
-          <span id="tagList"></span>
-          {% if not tag_json %}
-            <p class="help mt-1 mb-0">暂无可选标签，可由编辑在「标签管理」中创建。</p>
-          {% endif %}
-          <input type="hidden" id="tagData" value="{{ tag_json }}">
-          <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
-        </div>
-        <input type="hidden" id="docTypeVal" value="{{ doc_type }}">
-        <input type="hidden" id="ReporterName" value="{{ reporter_name }}">
-        <input type="hidden" id="docSubmitTime" value="{{ submit_time }}">
-        <input type="hidden" id="modderNameVal" value="{{ modder_name }}">
-        <input type="hidden" id="modTimeVal" value="{{ modtime }}">
       </div>
+    </div>
+
+    <button type="button" id="panelToggle" class="btn-solid theme-primary doc-panel-fab"
+            aria-label="稿件面板" title="稿件面板">
+      <i class="bi bi-sliders"></i>
+    </button>
+    <div id="panelBackdrop" class="doc-panel-backdrop"></div>
+
+    {% if revision_items %}
+      <div class="doc-rev-modal" id="revModal" role="dialog" aria-modal="true" aria-labelledby="revModalTitle">
+        <div class="doc-rev-dialog">
+          <div class="doc-rev-head">
+            <h2 class="doc-rev-title" id="revModalTitle">修改记录（{{ revision_items|length }}）
+              <span class="badge theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
+            </h2>
+            <button type="button" class="btn-close" aria-label="关闭" onclick="toggleRevPanel();"></button>
+          </div>
+          <div class="rev-filter">
+            <label class="d-inline-flex align-items-center gap-1 small" for="revOnlyEditor">
+              <input type="checkbox" class="check" id="revOnlyEditor"> 仅看编辑
+            </label>
+          </div>
+          <div class="rev-pager" id="revPager" hidden>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="revPrev" aria-label="上一条" title="上一条">
+              <i class="bi bi-chevron-left"></i>
+            </button>
+            <span class="rev-pager-pos" id="revPos"></span>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="revNext" aria-label="下一条" title="下一条">
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          </div>
+          <div class="doc-rev-body">
+            <div class="rev-list">
+              {% for rev in revision_items %}
+                <div class="rev-item {% if rev.editor %}rev-editor{% else %}rev-rep{% endif %}">
+                  <p class="rev-meta">
+                    <b>{{ rev.name }}</b>
+                    {% if rev.editor %}<span class="badge theme-primary">编辑</span>{% else %}<span class="badge">记者</span>{% endif %}
+                    修改于 {{ rev.time }}
+                  </p>
+                  <div class="rev-diff">{{ rev.diff_html|safe }}</div>
+                </div>
+              {% endfor %}
+              <p class="rev-empty" id="revEmpty" hidden>暂无编辑记录</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </form>
+
+  <div class="doc-saving" id="docSavingOverlay" hidden>
+    <div class="doc-saving-box">
+      <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
+      <span id="docSavingText">正在保存…</span>
     </div>
   </div>
-
-  <button type="button" id="panelToggle" class="button is-link panel-fab" aria-label="稿件面板" title="稿件面板">
-    <span class="icon"><i data-lucide="sliders-horizontal"></i></span>
-  </button>
-  <div id="panelBackdrop" class="panel-backdrop"></div>
-
-  {% if revision_items %}
-    <div class="modal" id="revModal">
-      <div class="modal-background" onclick="toggleRevPanel();"></div>
-      <div class="modal-card ui-modal-sm ui-modal-rev">
-        <header class="modal-card-head">
-          <p class="modal-card-title">修改记录（{{ revision_items|length }}）
-            <span class="tag is-link is-light ml-2" style="vertical-align:middle;" title="当前版本号">v{{ base_ver }}</span>
-          </p>
-          <button type="button" class="delete" aria-label="关闭" onclick="toggleRevPanel();"></button>
-        </header>
-        <div class="rev-filter">
-          <label class="checkbox is-size-7"><input type="checkbox" id="revOnlyEditor">仅看编辑</label>
-        </div>
-        <div class="rev-pager" id="revPager" hidden>
-          <button type="button" class="button is-small is-light" id="revPrev" aria-label="上一条" title="上一条">
-            <span class="icon"><i data-lucide="chevron-left"></i></span>
-          </button>
-          <span class="rev-pager-pos" id="revPos"></span>
-          <button type="button" class="button is-small is-light" id="revNext" aria-label="下一条" title="下一条">
-            <span class="icon"><i data-lucide="chevron-right"></i></span>
-          </button>
-        </div>
-        <section class="modal-card-body">
-          <div class="rev-list">
-            {% for rev in revision_items %}
-              <div class="rev-item {% if rev.editor %}rev-editor{% else %}rev-rep{% endif %}">
-                <p class="rev-meta">
-                  <b>{{ rev.name }}</b>
-                  {% if rev.editor %}<span class="tag is-small is-link">编辑</span>{% else %}<span class="tag is-small">记者</span>{% endif %}
-                  修改于 {{ rev.time }}
-                </p>
-                <div class="rev-diff">{{ rev.diff_html|safe }}</div>
-              </div>
-            {% endfor %}
-            <p class="rev-empty" id="revEmpty" hidden>暂无编辑记录</p>
-          </div>
-        </section>
-      </div>
-    </div>
-  {% endif %}
-</form>
+</div>
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'ui.js' %}?v=20261102"></script>
-<script src="{% static 'pageload.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/index.js"></script>
 <script>
   window.wangEditor || document.write('<script src="{% static 'wangeditor/index.js' %}"><\/script>');
@@ -229,19 +234,31 @@
 <script src="{% static 'dmp/diff_match_patch.js' %}"></script>
 <script src="{% static 'revdiff.js' %}"></script>
 <script src="{% static 'DocEdit.js' %}?v=20261102"></script>
-<script src="{% static 'docs_collab.js' %}?v=20261102"></script>
+<script src="{% static 'docs_collab.js' %}?v=20261102b"></script>
 <script>
+  /* 保存遮罩：替代旧 pageload.js（其依赖旧站 #pageLoading 与 .asp 链接判定） */
+  window.showPageLoading = function (text) {
+    var box = document.getElementById('docSavingOverlay');
+    var txt = document.getElementById('docSavingText');
+    if (txt && text) { txt.textContent = text; }
+    if (box) { box.hidden = false; }
+  };
+  window.hidePageLoading = function () {
+    var box = document.getElementById('docSavingOverlay');
+    if (box) { box.hidden = true; }
+  };
+
   function v2Submit(e) {
     var titleInput = document.getElementById('DocTitle');
     if (!titleInput.value.trim()) {
       if (e) { e.preventDefault(); }
-      if (window.uiToast) { uiToast('标题不可为空', 'is-danger'); }
+      uiToast('标题不可为空', 'danger');
       titleInput.focus();
       return false;
     }
     if (!editor) {
       if (e) { e.preventDefault(); }
-      if (window.uiToast) { uiToast('编辑器尚未加载完成，请稍候再保存', 'is-danger'); }
+      uiToast('编辑器尚未加载完成，请稍候再保存', 'danger');
       return false;
     }
     document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
@@ -251,8 +268,15 @@
         ? makeRevDiff(collabBaseHtml, document.getElementById('EditorContent').value)
         : '';
     }
-    if (typeof showPageLoading === 'function') { showPageLoading('正在保存稿件…'); }
+    showPageLoading('正在保存稿件…');
     return true;
   }
+
+  /* 修改记录浮层：DocEdit.js 通过切换 .is-active 控制显隐，此处只补 Esc 关闭的兜底 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') { return; }
+    var m = document.getElementById('revModal');
+    if (m && m.classList.contains('is-active')) { m.classList.remove('is-active'); }
+  });
 </script>
 {% endblock %}

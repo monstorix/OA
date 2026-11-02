@@ -10,90 +10,7 @@
   --app-surface-muted: hsl(221, 14%, 96%);
 }
 
-/* ---------- 1. 顶部导航分组 ---------- */
-.app-nav-group {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-}
-.app-nav-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  height: 3.25rem;
-  padding: 0 .75rem;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.app-nav-toggle:hover,
-.app-nav-group.is-open > .app-nav-toggle,
-.app-nav-group.is-active > .app-nav-toggle {
-  background: var(--app-surface);
-  color: var(--app-accent);
-}
-.app-nav-toggle .icon { transition: transform .15s ease; }
-.app-nav-group.is-open > .app-nav-toggle .icon { transform: rotate(180deg); }
-
-.app-nav-menu {
-  display: none;
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 30;
-  min-width: 12rem;
-  padding: .35rem 0;
-  background: #fff;
-  border: 1px solid hsl(0, 0%, 90%);
-  border-radius: .4rem;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
-}
-.app-nav-group.is-open > .app-nav-menu,
-.app-nav-group:focus-within > .app-nav-menu,
-.app-nav-group:hover > .app-nav-menu {
-  display: block;
-}
-.app-nav-menu a {
-  display: block;
-  padding: .45rem .95rem;
-  color: hsl(0, 0%, 25%);
-  font-size: .8125rem;
-  white-space: nowrap;
-}
-.app-nav-menu a:hover { background: hsl(221, 14%, 96%); }
-.app-nav-menu a.is-active {
-  color: var(--app-accent);
-  font-weight: 600;
-  background: var(--app-surface-muted);
-}
-
-@media screen and (max-width: 768px) {
-  .app-nav-group {
-    display: block;
-    width: 100%;
-  }
-  .app-nav-toggle {
-    width: 100%;
-    height: 2.5rem;
-    justify-content: space-between;
-    font-weight: 600;
-  }
-  .app-nav-menu,
-  .app-nav-group:hover > .app-nav-menu,
-  .app-nav-group:focus-within > .app-nav-menu {
-    position: static;
-    display: none;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 0 0 .25rem 1rem;
-  }
-  .app-nav-group.is-open > .app-nav-menu { display: block; }
-}
-
-/* ---------- 2. 页面标题栏（列表 / 工作台 / 设置 / 打印共用） ---------- */
+/* ---------- 1. 页面标题栏（列表 / 工作台 / 设置 / 打印共用） ---------- */
 .app-page-header {
   display: flex;
   flex-wrap: wrap;
@@ -119,7 +36,6 @@
   gap: .5rem;
   margin-left: auto;
 }
-.app-page-actions .buttons { margin-bottom: 0; }
 .app-page-back {
   display: inline-flex;
   align-items: center;
@@ -131,7 +47,7 @@
 }
 .app-page-back:hover { background: hsl(221, 14%, 96%); }
 
-/* ---------- 3. 筛选条 / 批量条 / 区块 ---------- */
+/* ---------- 2. 筛选条 / 批量条 / 区块 ---------- */
 .app-filter-bar {
   display: flex;
   flex-wrap: wrap;
@@ -143,7 +59,6 @@
   border: 1px solid hsl(0, 0%, 92%);
   border-radius: .5rem;
 }
-.app-filter-bar .field { margin-bottom: 0; }
 
 .app-selection-bar {
   display: flex;
@@ -156,7 +71,6 @@
   border: 1px solid hsl(221, 60%, 88%);
   border-radius: .5rem;
 }
-.app-selection-bar .buttons { margin-bottom: 0; }
 
 .app-section { margin-bottom: 1rem; }
 .app-section-head {
@@ -173,7 +87,7 @@
 }
 .app-section-actions { margin-left: auto; display: flex; gap: .5rem; }
 
-/* ---------- 4. 管理中心分组卡片 ---------- */
+/* ---------- 3. 管理中心分组卡片 ---------- */
 .app-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
@@ -220,7 +134,7 @@
 .app-module-desc { color: hsl(0, 0%, 45%); font-size: .75rem; margin-top: .1rem; }
 .app-module-meta { margin-left: auto; color: hsl(0, 0%, 50%); font-size: .75rem; white-space: nowrap; }
 
-/* ---------- 5. 表格行内编辑与行菜单 ---------- */
+/* ---------- 4. 表格行内编辑与行菜单 ---------- */
 .tag-row .tag-field:disabled {
   border-color: transparent;
   background: transparent;
@@ -229,7 +143,6 @@
   opacity: 1;
   padding-left: 0;
 }
-.tag-row .select:has(select:disabled)::after { display: none; }
 
 .app-row-menu {
   position: relative;
@@ -261,7 +174,7 @@
   white-space: nowrap;
 }
 
-/* ---------- 6. 打印页导出菜单 ---------- */
+/* ---------- 5. 打印页导出菜单 ---------- */
 .app-export-menu { position: relative; display: inline-block; }
 .app-export-menu > summary {
   list-style: none;
@@ -298,3 +211,350 @@
   .app-page-actions { margin-left: 0; width: 100%; }
   .app-stat-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- 6. 稿件编辑页（Bootstrap 6） ----------
+   结构：左列（标题 + 编辑器）/ 右列（发布、作者、属性、标签四张卡），
+   ≤768px 右列改为右侧滑出抽屉（#panelToggle 呼出、#panelBackdrop 收起）。
+   脚本仍是共享的 js/DocEdit.js（旧站同用，不改），它按 id 操作 DOM；
+   其「生成片段」里带的是旧站类名（tag/delete/is-size-7 等），
+   故在本节末尾提供一层**作用域限定的兼容样式**，使 Bulma 可整体移除。 */
+.doc-edit {
+  --doc-ink: #1f2d3d;
+  --doc-line: #dfe5ee;
+  --doc-soft: #fafbfd;
+}
+
+/* 标题行：输入框撑满，修改记录按钮固定宽 */
+.doc-edit .doc-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: .5rem;
+  margin-bottom: .6rem;
+}
+.doc-edit .doc-title-row .form-control {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.doc-edit .doc-rev-btn { flex: 0 0 auto; }
+
+/* 编辑器区：占满左列剩余高度 */
+.doc-edit .doc-left-col {
+  display: flex;
+  flex-direction: column;
+}
+.doc-edit .editor-area {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--doc-line);
+  border-radius: .5rem;
+}
+.doc-edit .editor-toolbar { border-bottom: 1px solid #eef1f6; }
+.doc-edit .editor-body {
+  flex: 1 1 auto;
+  min-height: 26rem;
+  overflow-y: auto;
+}
+.doc-edit .editor-body .w-e-text-container { min-height: 26rem; }
+.doc-edit .editor-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem;
+  padding: .3rem .75rem;
+  color: #6b7280;
+  font-size: .78rem;
+  background: var(--doc-soft);
+  border-top: 1px solid #eef1f6;
+}
+
+/* 右侧面板 */
+.doc-edit .doc-panel { margin-bottom: .75rem; }
+.doc-edit .doc-panel:last-child { margin-bottom: 0; }
+.doc-edit .doc-panel-title {
+  margin: 0 0 .6rem;
+  font-size: .95rem;
+  font-weight: 600;
+  color: var(--doc-ink);
+}
+
+/* 作者：已绑定行 / 主记者改派浮层 / 合作记者勾选列表 */
+.doc-edit .doc-rep-wrap { position: relative; }
+.doc-edit .doc-main-pick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 15rem;
+  padding: .5rem;
+  background: #fff;
+  border: 1px solid var(--doc-line);
+  border-radius: .4rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+}
+.doc-edit .doc-main-pick-list {
+  max-height: 13rem;
+  margin-top: .35rem;
+  overflow: auto;
+}
+.doc-edit .mp-item {
+  padding: 2px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.doc-edit .mp-item:hover { background: #eef2f7; }
+.doc-edit .doc-rep-more > summary {
+  color: var(--app-accent);
+  cursor: pointer;
+}
+.doc-edit .doc-rep-list {
+  max-height: 14rem;
+  padding: .25rem .5rem;
+  overflow: auto;
+  border: 1px solid #eceff4;
+  border-radius: .4rem;
+}
+.doc-edit .doc-rep-row {
+  display: flex;
+  align-items: center;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+/* 标签：平台单选 + 已选徽章 + 候选 */
+.doc-edit .doc-plat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.doc-edit .doc-plat-opt {
+  padding: .18rem .7rem;
+  font-size: .8125rem;
+  color: #33475f;
+  cursor: pointer;
+  background: #f1f4f9;
+  border: 1px solid #e0e6ef;
+  border-radius: 1rem;
+}
+.doc-edit .doc-plat-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.doc-edit .doc-plat-opt.is-selected {
+  color: #fff;
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+}
+.doc-edit .doc-tag-sel { display: block; margin-bottom: .4rem; }
+.doc-edit .doc-tag-list { display: block; margin-top: .4rem; }
+.doc-edit .tag-group-hd {
+  margin: .3rem 0 .15rem;
+  font-size: .6875rem;
+  color: #7a8aa5;
+}
+.doc-edit .tag-cand { cursor: pointer; }
+.doc-edit .tag-cand:hover { box-shadow: 0 0 0 2px var(--app-accent); }
+.doc-edit .tag-sel .tag,
+.doc-edit .tag-cand { margin: 2px 4px 2px 0; }
+
+/* 移动端抽屉与遮罩 */
+.doc-edit .doc-panel-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: 1.25rem;
+  z-index: 1040;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.doc-edit .doc-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1045;
+  display: none;
+  background: rgba(0, 0, 0, .3);
+}
+.doc-edit .doc-panel-backdrop.is-active { display: block; }
+
+@media screen and (max-width: 768px) {
+  .doc-edit .doc-side-col {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1050;
+    width: min(88vw, 21rem);
+    margin: 0;
+    padding: .85rem;
+    overflow-y: auto;
+    background: #fff;
+    box-shadow: -6px 0 20px rgba(0, 0, 0, .18);
+    transform: translateX(105%);
+    transition: transform .2s ease;
+  }
+  .doc-edit .doc-side-col.is-active { transform: translateX(0); }
+  .doc-edit .doc-panel-fab { display: inline-flex; }
+  .doc-edit .editor-body { min-height: 20rem; }
+  .doc-edit .editor-body .w-e-text-container { min-height: 20rem; }
+}
+
+/* 修改记录浮层（脚本通过 .is-active 切换显隐） */
+.doc-edit .doc-rev-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  display: none;
+  padding: 5vh 1rem;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, .45);
+}
+.doc-edit .doc-rev-modal.is-active { display: block; }
+.doc-edit .doc-rev-dialog {
+  max-width: 46rem;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+  border-radius: .5rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+}
+.doc-edit .doc-rev-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: .85rem 1rem;
+  border-bottom: 1px solid #eef1f6;
+}
+.doc-edit .doc-rev-title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.doc-edit .doc-rev-body {
+  max-height: 70vh;
+  padding: .35rem 1rem 1rem;
+  overflow-y: auto;
+}
+.doc-edit .doc-rev-modal .rev-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .45rem 1rem;
+  border-bottom: 1px solid #e8eef7;
+}
+.doc-edit .doc-rev-modal .rev-pager-pos {
+  font-size: .875rem;
+  color: #7a8aa5;
+  white-space: nowrap;
+}
+.doc-edit .doc-rev-modal .rev-diff { max-height: none; overflow-y: visible; }
+
+/* 保存遮罩 */
+.doc-edit .doc-saving {
+  position: fixed;
+  inset: 0;
+  z-index: 1070;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, .72);
+}
+.doc-edit .doc-saving-box {
+  display: flex;
+  align-items: center;
+  padding: .7rem 1.1rem;
+  font-size: .9rem;
+  background: #fff;
+  border: 1px solid var(--doc-line);
+  border-radius: .5rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+}
+
+/* ===== 兼容层：共享脚本 js/DocEdit.js 生成片段中的旧站类名 =====
+   作用域限于 .doc-edit，故不影响其它页面；DocEdit.js 退役后可整段删除。 */
+.doc-edit .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .1rem .55rem;
+  font-size: .8125rem;
+  line-height: 1.7;
+  color: #1f2d3d;
+  background: #eef2f7;
+  border-radius: .35rem;
+}
+.doc-edit .tag.is-medium { font-size: .875rem; padding: .15rem .6rem; }
+.doc-edit .tag.is-light { background: #eef2f7; }
+.doc-edit .tag.is-primary { color: #fff; background: var(--app-accent); }
+.doc-edit .tag.is-link { color: var(--app-accent); background: #e8f0fb; }
+.doc-edit .main-pick-btn {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.doc-edit .delete {
+  position: relative;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(10, 10, 10, .25);
+  cursor: pointer;
+}
+.doc-edit .delete::before,
+.doc-edit .delete::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: .62rem;
+  height: 2px;
+  content: "";
+  background: #fff;
+}
+.doc-edit .delete::before { transform: translate(-50%, -50%) rotate(45deg); }
+.doc-edit .delete::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.doc-edit .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .2rem .55rem;
+  font: inherit;
+  font-size: .8125rem;
+  color: #24303f;
+  background: #fff;
+  border: 1px solid #d7dde6;
+  border-radius: .3rem;
+  cursor: pointer;
+}
+.doc-edit .button.is-small { padding: .1rem .45rem; font-size: .75rem; }
+.doc-edit .button.is-light { background: #f4f6f9; }
+.doc-edit .button.is-warning { color: #fff; background: #d99a1a; border-color: #c08a12; }
+.doc-edit .notification {
+  padding: .55rem .85rem;
+  margin-bottom: .75rem;
+  border-radius: .4rem;
+}
+.doc-edit .notification.is-warning {
+  color: #7a5a00;
+  background: #fff8e6;
+  border: 1px solid #f2d38a;
+}
+.doc-edit .is-size-7 { font-size: .8125rem; }
+.doc-edit .has-text-grey { color: #6b7280; }
+.doc-edit .has-text-link { color: var(--app-accent); }
+.doc-edit .has-text-weight-bold { font-weight: 600; }
+.doc-edit .is-flex { display: flex; }
+.doc-edit .is-align-items-center { align-items: center; }

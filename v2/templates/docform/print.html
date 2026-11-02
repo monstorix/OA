@@ -95,7 +95,7 @@
 {% if not offline %}
   {{ users_data|json_script:"rdxUsers" }}
   {{ tags_data|json_script:"rdxTags" }}
-  <script src="{% static 'ui.js' %}?v=20261102"></script>
+  <script src="{% static 'bs_ui.js' %}?v=20261102"></script>
   <script src="{% static 'docform_edit.js' %}?v=20261102"></script>
   <script>
     document.getElementById('rdxPrintBtn').addEventListener('click', function () { window.print(); });
