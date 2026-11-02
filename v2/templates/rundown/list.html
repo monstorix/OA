@@ -43,18 +43,18 @@
 
 {% if rows %}
   <div class="card card-body d-none mb-3" id="rdBar" data-export-url="{% url 'rd_export' %}">
-    <div class="rd-bar-main">
+    <div class="rd-bar-main d-flex flex-wrap align-items-center gap-2">
       <span class="badge theme-info" id="rdCount">已选 0 份</span>
-      <div class="form-field">
-        <input class="radio" type="radio" name="rdMode" value="sel" id="rdModeSel" checked>
-        <label for="rdModeSel">按选择</label>
+      <div class="form-check form-check-inline mb-0">
+        <input class="form-check-input" type="radio" name="rdMode" value="sel" id="rdModeSel" checked>
+        <label class="form-check-label" for="rdModeSel">按选择</label>
       </div>
-      <div class="form-field">
-        <input class="radio" type="radio" name="rdMode" value="range" id="rdModeRange">
-        <label for="rdModeRange">按日期段</label>
+      <div class="form-check form-check-inline mb-0">
+        <input class="form-check-input" type="radio" name="rdMode" value="range" id="rdModeRange">
+        <label class="form-check-label" for="rdModeRange">按日期段</label>
       </div>
-      <span class="rd-field">
-        <label for="rdFmt">格式</label>
+      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
+        <label class="form-label mb-0" for="rdFmt">格式</label>
         <select id="rdFmt" class="form-control form-control-sm" aria-label="输出格式" style="max-width:11rem;">
           <option value="doc">表格 doc</option>
           <option value="txt">纯文本 txt</option>
@@ -73,9 +73,9 @@
         <i class="bi bi-x-lg me-1"></i>退出批量
       </button>
     </div>
-    <div class="rd-src-row">
-      <div class="rd-src-pane" id="rdPaneSel">
-        <span class="rd-field">
+    <div class="rd-src-row d-flex flex-wrap align-items-center gap-2 mt-1">
+      <div class="rd-src-pane d-flex flex-wrap align-items-center gap-2" id="rdPaneSel">
+        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
           <label for="rdTplSel">导出模板</label>
           <select id="rdTplSel" class="form-control form-control-sm" aria-label="导出模板" style="max-width:14rem;">
             <option value="0">按各单自身模板</option>
@@ -84,27 +84,27 @@
         </span>
         <span class="fg-3 small">勾选下方列表行后导出，一次最多 50 份。</span>
       </div>
-      <div class="rd-src-pane d-none" id="rdPaneRange">
-        <span class="rd-field">
+      <div class="rd-src-pane d-none d-flex flex-wrap align-items-center gap-2" id="rdPaneRange">
+        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
           <input class="form-control form-control-sm" type="date" id="rxFrom" value="{{ target }}" aria-label="开始日期" style="max-width:10rem;">
           <span class="rd-sep">–</span>
           <input class="form-control form-control-sm" type="date" id="rxTo" value="{{ target }}" aria-label="结束日期" style="max-width:10rem;">
         </span>
-        <span class="rd-field">
+        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
           <label for="rxCol">栏目</label>
           <select id="rxCol" class="form-control form-control-sm" aria-label="栏目筛选" style="max-width:9rem;">
             <option value="">全部栏目</option>
             {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
           </select>
         </span>
-        <span class="rd-field">
+        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
           <label for="rxTpl">模板</label>
           <select id="rxTpl" class="form-control form-control-sm" aria-label="模板筛选" style="max-width:13rem;">
             <option value="0">全部模板</option>
             {% for tpl in templates %}<option value="{{ tpl.id }}">{{ tpl.name }}</option>{% endfor %}
           </select>
         </span>
-        <span class="rd-field">
+        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
           <label for="rxBlank">空白补记行</label>
           <input class="form-control form-control-sm" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" style="max-width:5.5rem;">
         </span>

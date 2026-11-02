@@ -83,7 +83,8 @@ def check_doc_type(page) -> None:
         return
 
     def states():
-        checked = [page.locator("#doctype0").is_checked(), page.locator("#doctype1").is_checked()]
+        radios = page.locator('input[name="doctype"]')
+        checked = [radios.nth(0).is_checked(), radios.nth(1).is_checked()]
         return checked, page.locator("#docTypeVal").input_value()
 
     labels.nth(1).click()
