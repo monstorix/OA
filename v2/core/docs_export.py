@@ -28,9 +28,6 @@ from core.tagconfig import platform_cfg as _platform_cfg
 
 from core.common import parse_ids, is_editor
 
-ROWS_PER_PAGE = 30
-SORT_KEYS = {"id", "play", "submit", "reporter"}
-EDITOR_UROLES = {"编辑", "管理员", "总监", "副总", "制片人", "责任编辑"}
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 

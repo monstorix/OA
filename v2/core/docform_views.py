@@ -22,7 +22,7 @@ from core.http_utils import clean_filename, set_attachment, xlsx_response
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-from core.common import DATE_RE, is_editor, to_int, user_exists
+from core.common import DATE_RE, is_editor, parse_ids, prefix_text, to_int, user_exists
 
 FORM_KEYS = {"title", "reporter", "gjdata", "doctype", "tags", "status", "docid", "content", "blank"}
 DEFAULT_ROWDEF = (
@@ -85,24 +85,6 @@ def _template_for(tpl_id: int) -> dict:
         tpl = DocformTpl.objects.order_by("id").first()
     return _template_payload(tpl)
 
-def _parse_ids(values: list[str]) -> list[int]:
-    result: list[int] = []
-    for raw in values:
-        for chunk in (raw or "").split(","):
-            value = to_int(chunk, 0)
-            if 0 < value <= 999999999 and value not in result:
-                result.append(value)
-    return result
-
-def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -> str:
-    text = pattern or ""
-    if not text.strip():
-        return ""
-    text = text.replace("{platform}", f"【{platform}】" if platform else "")
-    text = text.replace("{type}", f"【{type_name}】" if type_name else "")
-    columns = "".join(f"【{item.strip()}】" for item in column_csv.split("、") if item.strip())
-    return text.replace("{col}", columns)
-
 def _doc_tags(doc_id: int) -> tuple[str, int, list[str], list[int]]:
     type_name = ""
     type_id = 0
@@ -161,7 +143,7 @@ def _doc_values(
     reporter = "、".join([name for name in [main_name, *cos] if name])
     doc_type = 1 if to_int(doc.type, 0) == 1 else 0
     type_tag, type_id, col_tags, col_ids = _doc_tags(doc.id)
-    prefix = _prefix_text(tpl["titleprefix"], platform_names[doc_type], type_tag, "、".join(col_tags))
+    prefix = prefix_text(tpl["titleprefix"], platform_names[doc_type], type_tag, "、".join(col_tags))
     title_show = prefix + (doc.DocTitle or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
     status = to_int(doc.status, 0)
@@ -510,7 +492,7 @@ def docform_picker(request):
     )
 
 def _print_context(request, ids_value: list[str]):
-    ids = _parse_ids(ids_value)
+    ids = parse_ids(ids_value)
     if not ids:
         return None, None
     ids = ids[:100]

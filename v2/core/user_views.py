@@ -21,32 +21,15 @@ from core.models import (
     Tag,
 )
 from core.siteconfig import score_total, site_name, update_site_values
-from core.common import to_int
+from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, to_int, total_pages_of, username_error
 
 ROLES = ["记者", "编辑", "管理员"]
-PAGE_SIZE = 20
 ROLE_TAG = {"记者": "theme-success", "编辑": "theme-info", "管理员": "theme-danger"}
 
 def _admin_guard(request):
     if request.user.role != "admin":
         return redirect("/docs/?denied=area")
     return None
-
-def _username_error(name: str) -> str:
-    if not name:
-        return "用户名不能为空"
-    if len(name) > 20:
-        return "用户名不能超过 20 字"
-    if any(ord(ch) < 32 for ch in name):
-        return "用户名不能包含换行或控制字符"
-    return ""
-
-def _password_error(pass1: str, pass2: str) -> str:
-    if len(pass1) < 6 or len(pass1) > 32:
-        return "密码必须为 6-32 位"
-    if pass1.strip() != pass2.strip():
-        return "两次输入的密码不一致"
-    return ""
 
 @role_required()
 def manage_home(request):
@@ -78,10 +61,9 @@ def user_list(request):
     if kw:
         queryset = queryset.filter(username__icontains=kw)
     total = queryset.count()
-    total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
-    page = max(1, to_int(request.GET.get("page"), 1))
-    page = min(page, total_pages)
-    users = list(queryset.order_by("id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])
+    total_pages = total_pages_of(total, PAGE_SIZE)
+    page = clamp_page(request.GET.get("page"), total_pages)
+    users = page_slice(queryset.order_by("id"), page, PAGE_SIZE)
 
     doc_counts = {}
     if users:
@@ -146,7 +128,7 @@ def user_new(request):
         if form["urole"] not in ROLES:
             error = "用户身份无效"
         else:
-            error = _username_error(form["username"]) or _password_error(
+            error = username_error(form["username"]) or password_error(
                 form["password"], form["password2"]
             )
         if not error and OAUser.objects.filter(username=form["username"]).exists():
@@ -192,9 +174,9 @@ def user_edit(request, uid: int):
         elif is_self and form["urole"] != "管理员":
             error = "不能修改自己的管理员身份（避免失去管理能力）"
         else:
-            error = _username_error(form["username"])
+            error = username_error(form["username"])
             if not error and form["password"].strip():
-                error = _password_error(form["password"], form["password2"])
+                error = password_error(form["password"], form["password2"])
             if not error and OAUser.objects.filter(username=form["username"]).exclude(pk=target.id).exists():
                 error = "该用户名已被其他用户占用"
             if (

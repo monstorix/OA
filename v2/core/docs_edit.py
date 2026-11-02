@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
 
-from core.doclist import doc_type_of as _doc_type
+from core.doclist import doc_type_of as _doc_type, next_free_id
 from core.doclist import fmt_datetime as _fmt_datetime
 
 from core.doclist import status_of as _status
@@ -31,9 +31,6 @@ from core.tagconfig import tag_color as _tag_color
 from core.common import is_editor, to_int, user_exists
 import core.common as common
 
-ROWS_PER_PAGE = 30
-SORT_KEYS = {"id", "play", "submit", "reporter"}
-EDITOR_UROLES = {"编辑", "管理员", "总监", "副总", "制片人", "责任编辑"}
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
@@ -369,20 +366,6 @@ def _sync_reporters(cur, doc_id: int, rep_list_raw: str, main_uid: int, *, creat
     if not current_main:
         Doc.objects.filter(pk=doc_id).update(Reporter=min(keep))
 
-def _next_free_id() -> int:
-    sql = (
-        "SELECT COALESCE("
-        "(SELECT MIN(g.gap) FROM ("
-        "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id = a.id + 1 WHERE b.id IS NULL"
-        " UNION ALL "
-        "SELECT 1 AS gap FROM (SELECT 1 AS one) x WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id = 1)"
-        ") g), (SELECT COALESCE(MAX(id), 0) + 1 FROM doc)) AS freeId"
-    )
-    with connection.cursor() as cur:
-        cur.execute(sql)
-        row = cur.fetchone()
-    return int(row[0]) if row else 0
-
 def _posted_state(request) -> dict:
     tag_values = request.POST.getlist("tagid") or [request.POST.get("tagid", "")]
     return {
@@ -516,7 +499,7 @@ def doc_save(request, doc_id: int = 0):
                         )
                         _sync_reporters(cur, doc_id, rep_list_cur, main_uid)
                 else:
-                    write_doc_id = _next_free_id()
+                    write_doc_id = next_free_id()
                     for child_table in ("doc_revisions", "doc_edit_locks", "doc_reporters"):
                         cur.execute(f"DELETE FROM {child_table} WHERE doc_id=%s", [write_doc_id])
 

@@ -27,11 +27,10 @@ from core.doclist import tag_map as _tag_map
 from core.models import Doc, DocEditLock, DocformTpl, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 
-from core.common import parse_ids, is_editor, to_int
+from core.common import clamp_page, is_editor, page_slice, parse_ids, to_int, total_pages_of
 
-ROWS_PER_PAGE = 30
+ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
 SORT_KEYS = {"id", "play", "submit", "reporter"}
-EDITOR_UROLES = {"编辑", "管理员", "总监", "副总", "制片人", "责任编辑"}
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
@@ -50,9 +49,8 @@ def doc_list(request):
         queryset = queryset.filter(Reporter=user.id)
 
     total = queryset.count()
-    total_pages = max(1, (total + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE)
-    page = to_int(request.GET.get("iPageNum"), 1)
-    page = min(max(page, 1), total_pages)
+    total_pages = total_pages_of(total, ROWS_PER_PAGE)
+    page = clamp_page(request.GET.get("iPageNum"), total_pages)
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
@@ -72,8 +70,7 @@ def doc_list(request):
     else:
         queryset = queryset.order_by("-id")
 
-    offset = (page - 1) * ROWS_PER_PAGE
-    docs = list(queryset[offset : offset + ROWS_PER_PAGE])
+    docs = page_slice(queryset, page, ROWS_PER_PAGE)
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
     collaborators = _collaborator_map(doc_ids)

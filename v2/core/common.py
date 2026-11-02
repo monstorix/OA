@@ -21,6 +21,26 @@ EDITOR_ROLES = frozenset({"bj", "admin"})
 # 统一的日期解析口径（放宽到 1~2 位月日，兼容 "2026-1-2" 这类历史输入）
 DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
+# 列表页默认每页条数（稿件表因行高更矮，另用 30，见 docs_list）
+PAGE_SIZE = 20
+
+
+def total_pages_of(total: int, per_page: int = PAGE_SIZE) -> int:
+    """总页数，至少 1 页（空结果也返回 1，避免模板出现 0 页）。"""
+    return max(1, (total + per_page - 1) // per_page)
+
+
+def clamp_page(raw, total_pages: int) -> int:
+    """把请求里的页码夹到 1..total_pages。"""
+    return min(max(to_int(raw, 1), 1), total_pages)
+
+
+def page_slice(rows, page: int, per_page: int = PAGE_SIZE) -> list:
+    """按页码切片（Django QuerySet 与 list 都适用）。"""
+    offset = (page - 1) * per_page
+    return list(rows[offset:offset + per_page])
+
+
 # 文件名净化：保留字母数字、汉字、点与连字符（其余替换为下划线）
 SAFE_FILENAME = re.compile(r"[^\w\u4e00-\u9fff.-]+")
 
@@ -76,6 +96,20 @@ def parse_ids(source) -> list[int]:
             if 0 < value <= 999999999 and value not in values:
                 values.append(value)
     return values
+
+def prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -> str:
+    """把标题前缀模板里的 {platform}/{type}/{col} 占位替换成【…】形式。
+
+    审播单与串联单共用同一套模板列配置，此前的两份实现逐字相同。
+    """
+    text = pattern or ""
+    if not text.strip():
+        return ""
+    text = text.replace("{platform}", f"【{platform}】" if platform else "")
+    text = text.replace("{type}", f"【{type_name}】" if type_name else "")
+    columns = "".join(f"【{item.strip()}】" for item in column_csv.split("、") if item.strip())
+    return text.replace("{col}", columns)
+
 
 def password_error(pass1: str, pass2: str | None = None) -> str:
     """口令校验：长度 6-32；传了 pass2 时要求两次一致。返回错误文案，空串表示通过。"""

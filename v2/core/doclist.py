@@ -86,3 +86,23 @@ def collaborator_map(doc_ids: list[int]) -> dict[int, dict]:
         item["count"] += 1
         item["names"].append(users.get(int(user_id), "（已删除用户）"))
     return result
+
+
+def next_free_id() -> int:
+    """doc 表的下一个可用 id（优先填最小空洞，否则 MAX+1）。
+
+    稿件新建与旧库迁移都用它，两处 SQL 原本各写一份、语义相同。
+    """
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT COALESCE((SELECT MIN(g.gap) FROM ("
+            "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id = a.id + 1 "
+            "WHERE b.id IS NULL "
+            "UNION ALL SELECT 1 AS gap FROM (SELECT 1 AS one) x "
+            "WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id = 1)"
+            ") g), (SELECT COALESCE(MAX(id), 0) + 1 FROM doc))"
+        )
+        row = cur.fetchone()
+    return int(row[0]) if row else 1

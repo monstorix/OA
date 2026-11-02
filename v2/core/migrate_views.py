@@ -17,8 +17,9 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
+from core.doclist import next_free_id
 from core.models import Doc, OAUser
-from core.common import user_exists
+from core.common import parse_ids, user_exists
 
 STRUCT_CHECKS = [
     ("doc.DocPlain", "doc", "DocPlain"),
@@ -276,17 +277,6 @@ def _old_stats() -> dict:
                 ]
     return stats
 
-def _next_free_id() -> int:
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT COALESCE((SELECT MIN(g.gap) FROM ("
-            "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id=a.id+1 WHERE b.id IS NULL "
-            "UNION ALL SELECT 1 AS gap FROM (SELECT 1 AS one) x "
-            "WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id=1)"
-            ") g), (SELECT COALESCE(MAX(id),0)+1 FROM doc))"
-        )
-        return int(cur.fetchone()[0])
-
 def _old_columns() -> set[str]:
     with connection.cursor() as cur:
         cur.execute(
@@ -366,7 +356,7 @@ def migrate_oldmig(request):
                 status = status if status in (0, 1, 2) else 0
                 dtype = int(values.get("type") or 0) if "type" in values else 0
                 dtype = dtype if dtype in (0, 1) else 0
-                new_id = _next_free_id()
+                new_id = next_free_id()
                 with connection.cursor() as cur:
                     cur.execute(
                         "INSERT INTO doc (id, DocTitle, DocContent, Docdata, gjdata, Reporter, "
@@ -410,24 +400,13 @@ def migrate_oldmig(request):
         json_dumps_params={"ensure_ascii": False},
     )
 
-def _parse_ids(raw: str) -> list[int]:
-    values = []
-    for chunk in (raw or "").split(","):
-        chunk = chunk.strip()
-        if not chunk.isdigit():
-            continue
-        value = int(chunk)
-        if value > 0 and value not in values:
-            values.append(value)
-    return values
-
 @require_POST
 @role_required()
 def migrate_assign(request):
     if request.user.role != "admin":
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
-    docs = _parse_ids(request.POST.get("docs") or "")
-    users = _parse_ids(request.POST.get("users") or "")
+    docs = parse_ids(request.POST.get("docs") or "")
+    users = parse_ids(request.POST.get("users") or "")
     if not docs or not users:
         return JsonResponse({"ok": False, "msg": "未提供有效的稿件或记者清单"})
     if len(docs) > 500:

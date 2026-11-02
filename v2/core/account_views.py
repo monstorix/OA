@@ -15,6 +15,7 @@ from django.shortcuts import redirect, render
 from core.auth import hash_password, verify_password
 from core.decorators import role_required
 from core.models import OAUser
+from core.common import password_error, username_error
 
 SEC_PRESETS = [
     "您就读的小学全称是什么？",
@@ -31,24 +32,6 @@ def norm_answer(raw: str | None) -> str:
 
 def answer_hash(raw: str | None) -> str:
     return hashlib.md5(norm_answer(raw).encode("utf-8")).hexdigest().upper()
-
-
-def _username_error(name: str) -> str:
-    if not name:
-        return "用户名不能为空"
-    if len(name) > 20:
-        return "用户名不能超过 20 字"
-    if any(ord(ch) < 32 for ch in name):
-        return "用户名不能包含换行或控制字符"
-    return ""
-
-
-def _password_error(pass1: str, pass2: str | None = None) -> str:
-    if len(pass1) < 6 or len(pass1) > 32:
-        return "密码必须为 6-32 位"
-    if pass2 is not None and pass1.strip() != pass2.strip():
-        return "两次输入的密码不一致"
-    return ""
 
 
 def _password_matches(raw: str, stored: str | None) -> bool:
@@ -74,7 +57,7 @@ def register_view(request):
             "sq_a": (request.POST.get("sq_a") or "").strip(),
         }
         question = form["sq_q_custom"] if form["sq_q"] == "custom" else form["sq_q"]
-        error = _username_error(form["name"]) or _password_error(form["pass"], form["pass2"])
+        error = username_error(form["name"]) or password_error(form["pass"], form["pass2"])
         if not error and (question or form["sq_a"]):
             if not question:
                 error = "已填写密保答案：请选择或输入密保问题"
@@ -159,7 +142,7 @@ def findpass_view(request):
                             request.session["fp_tries"] = tries
                             message = f"密保答案不正确（还可尝试 {5 - tries} 次）"
                     else:
-                        password_error = _password_error(new1, new2)
+                        password_error = password_error(new1, new2)
                         if password_error:
                             message = password_error.replace(
                                 "两次输入的密码", "两次输入的新密码"
@@ -217,9 +200,9 @@ def myinfo_view(request):
             elif not (verify_password(old_pass, user.password or "") or verify_password(old_pass.strip(), user.password or "")):
                 message, danger = "当前登录密码不正确", True
             else:
-                error = _username_error(new_name)
+                error = username_error(new_name)
                 if not error and new_pass.strip():
-                    error = _password_error(new_pass, new_pass2)
+                    error = password_error(new_pass, new_pass2)
                 if not error and OAUser.objects.filter(username=new_name).exclude(pk=user.id).exists():
                     error = "该用户名已被其他用户占用"
                 if error:

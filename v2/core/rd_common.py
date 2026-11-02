@@ -29,7 +29,7 @@ from core.http_utils import attachment_response
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-from core.common import SAFE_FILENAME, is_editor, parse_date, to_int
+from core.common import SAFE_FILENAME, is_editor, parse_date, prefix_text, to_int
 
 
 
@@ -195,16 +195,6 @@ def _template_for(tpl_id: int) -> dict:
     return _template_payload(tpl)
 
 
-def _prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) -> str:
-    text = pattern or ""
-    if not text.strip():
-        return ""
-    text = text.replace("{platform}", f"【{platform}】" if platform else "")
-    text = text.replace("{type}", f"【{type_name}】" if type_name else "")
-    columns = "".join(f"【{item.strip()}】" for item in column_csv.split("、") if item.strip())
-    return text.replace("{col}", columns)
-
-
 def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     """返回 (类型标签名, 专栏标签名顿号串)。"""
     type_name = ""
@@ -236,7 +226,7 @@ def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
     doc_type = 1 if to_int(doc.type, 0) == 1 else 0
     platforms = platform_cfg()
     type_tag, col_tags = _doc_tag_parts(doc.id)
-    prefix = _prefix_text(tpl.get("titleprefix") or "", platforms[doc_type][0], type_tag, col_tags)
+    prefix = prefix_text(tpl.get("titleprefix") or "", platforms[doc_type][0], type_tag, col_tags)
     title = prefix + (doc.DocTitle or "")
     return {
         "title": title,
@@ -251,7 +241,7 @@ def _head_text(tpl: dict, rd: Rundown) -> str:
     site = site_name()
     title = rd.title or ""
     if tpl.get("headprefix") == 1:
-        title = _prefix_text(tpl.get("titleprefix") or "", "", "", rd.colname or "") + title
+        title = prefix_text(tpl.get("titleprefix") or "", "", "", rd.colname or "") + title
     return (
         text.replace("{sitename}", site)
         .replace("{date}", rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")

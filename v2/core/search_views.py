@@ -19,10 +19,9 @@ from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
-from core.common import is_editor, parse_date, to_int
+from core.common import PAGE_SIZE, clamp_page, is_editor, page_slice, parse_date, to_int, total_pages_of
 import core.common as common
 
-ROWS_PER_PAGE = 20
 SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
 
 def _strip_space(text: str | None) -> str:
@@ -103,8 +102,8 @@ def doc_search(request):
             )
 
         total = queryset.count()
-        total_pages = max(1, (total + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE)
-        page = min(page, total_pages)
+        total_pages = total_pages_of(total, PAGE_SIZE)
+        page = clamp_page(page, total_pages)
 
         reporter_name = Subquery(
             OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
@@ -139,8 +138,7 @@ def doc_search(request):
         else:
             queryset = queryset.order_by("-id")
 
-        offset = (page - 1) * ROWS_PER_PAGE
-        docs = list(queryset[offset : offset + ROWS_PER_PAGE])
+        docs = page_slice(queryset, page, PAGE_SIZE)
         doc_ids = [doc.id for doc in docs]
         tags = tag_map(doc_ids)
         collaborators = collaborator_map(doc_ids)

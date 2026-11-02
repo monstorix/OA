@@ -425,6 +425,65 @@ def group_rundown_write() -> None:
         _cleanup()
 
 
+# ---------------------------------------------------------------- 公共函数与分页
+def group_common() -> None:
+    """`core.common` 的契约（原 7 份重复实现的合并点）+ 越界翻页不 500。"""
+    from core import common
+
+    def _password():
+        assert common.password_error("123") == "密码必须为 6-32 位", "短口令未拦截"
+        assert common.password_error("a" * 33) == "密码必须为 6-32 位", "超长口令未拦截"
+        assert common.password_error("abcdef", "abcdeg") == "两次输入的密码不一致", "不一致未拦截"
+        assert common.password_error("abcdef", " abcdef ") == "", "前后空格应被容忍"
+        assert common.password_error("abcdef") == "", "单参数（改密场景）应通过"
+        return "4 种情形"
+
+    check("公共：口令校验", _password)
+
+    def _username():
+        assert common.username_error("") == "用户名不能为空"
+        assert common.username_error("a" * 21) == "用户名不能超过 20 字"
+        assert common.username_error("bad\nname") == "用户名不能包含换行或控制字符"
+        assert common.username_error("张三") == ""
+        return "4 种情形"
+
+    check("公共：用户名校验", _username)
+
+    def _prefix():
+        got = common.prefix_text("{platform}{type}{col}标题", "央视", "消息", "要闻、财经")
+        assert got == "【央视】【消息】【要闻】【财经】标题", got
+        assert common.prefix_text("", "央视", "", "") == "", "空模板应返回空串"
+        assert common.prefix_text("{platform}x", "", "", "") == "x", "空平台不留残留括号"
+        return got
+
+    check("公共：标题前缀模板", _prefix)
+
+    def _paging_helpers():
+        assert common.total_pages_of(0) == 1, "空结果应为 1 页"
+        assert common.total_pages_of(20) == 1
+        assert common.total_pages_of(21) == 2
+        assert common.total_pages_of(60, 30) == 2
+        assert common.clamp_page("999", 3) == 3, "超大页码应夹到末页"
+        assert common.clamp_page("0", 3) == 1, "0 应夹到首页"
+        assert common.clamp_page("abc", 3) == 1, "非法页码回落首页"
+        assert len(common.page_slice(list(range(100)), 2, 30)) == 30
+        assert common.page_slice(list(range(100)), 2, 30)[0] == 30
+        assert common.page_slice(list(range(5)), 9, 30) == [], "越界页应返回空"
+        return "3 个助手"
+
+    check("公共：分页助手", _paging_helpers)
+
+    def _paging_pages():
+        client = client_for()
+        for path in ("/docs/?iPageNum=999", "/tags/?page=999", "/users/?page=999",
+                     "/search/?kw=a&iPageNum=999", "/rundown/?rd=2026-11-02"):
+            resp = client.get(path)
+            assert resp.status_code == 200, "%s 返回 %s" % (path, resp.status_code)
+        return "5 个入口"
+
+    check("页面：越界页码不 500", _paging_pages)
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -481,6 +540,7 @@ GROUPS = {
     "rundown": group_rundown,
     "rundown_write": group_rundown_write,
     "misc": group_misc,
+    "common": group_common,
 }
 
 

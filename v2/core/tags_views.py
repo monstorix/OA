@@ -18,11 +18,10 @@ from django.shortcuts import redirect, render
 from core.decorators import role_required
 from core.models import Doc, DocTag, SiteSetting, Tag
 from core.tagconfig import PALETTE, platform_cfg, tag_color
-from core.common import is_editor, to_int
+from core.common import PAGE_SIZE, clamp_page, is_editor, page_slice, to_int, total_pages_of
 
 SPACE_RE = re.compile(r"\s+")
 
-PAGE_SIZE = 20
 
 def _redirect(path: str = "/tags/", **params):
     return redirect(f"{path}?{urlencode(params)}" if params else path)
@@ -71,9 +70,9 @@ def tag_list(request):
         queryset = queryset.filter(kind=kd)
 
     total = queryset.count()
-    total_pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
-    page = min(page, total_pages)
-    tags = list(queryset.order_by("kind", "id")[(page - 1) * PAGE_SIZE : page * PAGE_SIZE])
+    total_pages = total_pages_of(total, PAGE_SIZE)
+    page = clamp_page(page, total_pages)
+    tags = page_slice(queryset.order_by("kind", "id"), page, PAGE_SIZE)
 
     usage: dict[int, int] = {}
     if tags:

@@ -57,8 +57,8 @@ python3 manage.py runserver 127.0.0.1:8802
   顺带修正 `score_views` 的角色口径漂移。
 - `docs_views.py` 拆除为 `docs_edit` / `docs_list` / `docs_export`；
   `rundown_views.py` 拆除为 `rd_common`（常量+助手）/ `rd_list` / `rd_edit` / `rd_export`。
-- 新增 **`v2/tools/regress.py`**（48 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
-  匿名拦截、稿件全链路 9 项、串联单导出 3 项、串联单写流程 12 项、附件响应、keepalive、模板列表。
+- 新增 **`v2/tools/regress.py`**（53 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
+  匿名拦截、稿件全链路 9 项、串联单导出 3 项、串联单写流程 12 项、公共函数契约 5 项、附件响应、keepalive、模板列表。
   **任何结构改动后先跑它**（`python3 tools/regress.py`，失败退出码 1）。
 
 ## 本轮（2026-11-02 第三轮）要点
