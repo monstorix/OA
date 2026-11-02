@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>审播单 · {{ count }} 篇</title>
+  <style>
+    @page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }
+    body { margin: 0; background: {% if offline %}#fff{% else %}#e8e8e8{% endif %}; font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
+    .rdx-page { width: 273mm; min-height: 184mm; margin: 0 auto 6mm; padding: 0 5mm; box-sizing: border-box; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); page-break-after: always; }
+    .rdx-page:last-child { page-break-after: auto; }
+    body.rdx-portrait .rdx-page { width: 186mm; }
+    .rdx-sheet { width: 100%; height: 182mm; border-collapse: collapse; }
+    body.rdx-portrait .rdx-sheet { height: 268mm; }
+    .rdx-cell { vertical-align: top; padding: 0; width: 48%; height: 100%; }
+    .rdx-cut-v { width: 8mm; border-left: 1px dashed #999; }
+    .rdx-cut-h { height: 8mm; border-top: 1px dashed #999; }
+    .rdx-form { width: 100%; height: 100%; border-collapse: collapse; }
+    .rdx-form td { border: 1px solid #000; padding: 2px 5px; vertical-align: middle; }
+    td.rdx-head { font-size: 15pt; font-weight: 700; text-align: center; padding: 3px 6px; }
+    td.rdx-label { background: #f2f2f2; font-weight: 600; white-space: nowrap; }
+    td.rdx-val { text-align: left; }
+    .rdx-toolbar { position: sticky; top: 0; z-index: 9; background: #fff; border-bottom: 1px solid #ddd; padding: .6rem 1rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; font-family: "Microsoft YaHei", SimSun, system-ui, sans-serif; }
+    .rdx-toolbar .rt-btn { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .9rem; border: 1px solid #ddd; border-radius: 4px; background: #f2f2f2; color: #333; text-decoration: none; font-size: .875rem; font-family: inherit; cursor: pointer; }
+    .rdx-toolbar .rt-btn:hover { filter: brightness(.96); }
+    .rdx-toolbar .rt-btn.rt-primary { background: #1d5caf; border-color: #1d5caf; color: #fff; }
+    .rdx-toolbar .rt-meta { font-size: .8125rem; color: #666; margin-left: auto; }
+    @media print {
+      body { background: #fff; }
+      .rdx-page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+      .rdx-toolbar { display: none !important; }
+    }
+  </style>
+</head>
+<body class="rdx-body{% if paper == 1 %} rdx-portrait{% endif %}">
+{% if not offline %}
+  <div class="rdx-toolbar">
+    <button type="button" class="rt-btn rt-primary" id="rdxPrintBtn">打印 / 另存为 PDF</button>
+    <a class="rt-btn" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
+    <a class="rt-btn" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
+    <a class="rt-btn" href="{% url 'docform_picker' %}">返回选择</a>
+    <span class="rt-meta">共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>
+  </div>
+{% endif %}
+{% for page in pages %}
+  <div class="rdx-page">
+    {% if paper == 1 %}
+      <table class="rdx-sheet">
+        <tr><td class="rdx-cell">{% include "docform/_form.html" with payload=page.a %}</td></tr>
+        {% if page.b %}
+          <tr><td class="rdx-cut-h"></td></tr>
+          <tr><td class="rdx-cell">{% include "docform/_form.html" with payload=page.b %}</td></tr>
+        {% endif %}
+      </table>
+    {% else %}
+      <table class="rdx-sheet">
+        <tr>
+          <td class="rdx-cell">{% include "docform/_form.html" with payload=page.a %}</td>
+          <td class="rdx-cut-v"></td>
+          <td class="rdx-cell">{% if page.b %}{% include "docform/_form.html" with payload=page.b %}{% else %}&nbsp;{% endif %}</td>
+        </tr>
+      </table>
+    {% endif %}
+  </div>
+{% endfor %}
+{% if not offline %}
+  <script>
+    document.getElementById('rdxPrintBtn').addEventListener('click', function () { window.print(); });
+  </script>
+{% endif %}
+</body>
+</html>

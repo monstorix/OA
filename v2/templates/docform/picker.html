@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}审播单 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="title is-4">审播单</h1>
+</div>
+
+<div class="box mb-3">
+  <form method="get" action="{% url 'docform_picker' %}" class="field is-grouped is-grouped-multiline mb-0">
+    <div class="control">
+      <input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="标题关键字" style="width:14rem;">
+    </div>
+    <div class="control">
+      <div class="select is-small">
+        <select name="type" aria-label="稿件类型">
+          <option value=""{% if not type_filter %} selected{% endif %}>全部类型</option>
+          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
+          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
+        </select>
+      </div>
+    </div>
+    <div class="control"><button class="button is-small is-link" type="submit">搜索</button></div>
+    {% if kw or type_filter %}
+      <div class="control"><a class="button is-small is-light" href="{% url 'docform_picker' %}">清除条件</a></div>
+    {% endif %}
+  </form>
+  <p class="help mt-2 mb-0">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
+</div>
+
+{% if rows %}
+  <form method="get" action="{% url 'docform_print' %}">
+    <div class="box mb-3">
+      <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
+        <div class="control">
+          <label class="checkbox is-size-7"><input type="checkbox" id="dfAll"> 全选</label>
+        </div>
+        <div class="control">
+          <div class="select is-small">
+            <select name="tpl" aria-label="审播单模板">
+              <option value="0">默认模板</option>
+              {% for tpl in templates %}
+                <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="control">
+          <button class="button is-small is-link" type="submit">
+            <span class="icon is-small"><i data-lucide="printer"></i></span><span>生成审播单</span>
+          </button>
+        </div>
+        <div class="control"><span class="tag is-light" id="dfCount">已选 0 篇</span></div>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table class="table is-fullwidth is-striped is-hoverable is-narrow">
+        <thead>
+          <tr>
+            <th style="width:2.5em;"></th>
+            <th>记录号</th>
+            <th>稿件标题</th>
+            <th>记者</th>
+            <th>平台</th>
+            <th>播出时间</th>
+            <th>审稿状态</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><input type="checkbox" class="df-cb" name="ids" value="{{ row.id }}" aria-label="选择 {{ row.title }}"></td>
+            <td class="td-nowrap">{{ row.id }}</td>
+            <td class="td-title" title="{{ row.title }}">{{ row.title }}</td>
+            <td>{{ row.reporter }}</td>
+            <td>
+              <span class="tag has-icon is-light">
+                <i data-lucide="{% if row.type == 1 %}smartphone{% else %}tv{% endif %}"></i>{% if row.type == 1 %}新媒{% else %}标准{% endif %}
+              </span>
+            </td>
+            <td class="td-nowrap">{{ row.date }}</td>
+            <td>
+              {% if row.status == 1 %}
+                <span class="tag has-icon is-success is-light"><i data-lucide="check"></i>已通过</span>
+              {% elif row.status == 2 %}
+                <span class="tag has-icon is-danger is-light"><i data-lucide="x"></i>未通过</span>
+              {% else %}
+                <span class="tag has-icon is-warning is-light"><i data-lucide="clock"></i>未审</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+  <p class="help">列表为最近 50 篇；可用上方搜索缩小范围。</p>
+{% else %}
+  <div class="box has-text-centered py-5 mt-5">
+    <span class="icon is-large has-text-warning"><i data-lucide="file-text"></i></span>
+    <h2 class="title is-5 mt-3 mb-1">没有匹配的稿件</h2>
+    <p class="help mb-0">请调整搜索条件，或先在稿件库上传稿件。</p>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var all = document.getElementById('dfAll');
+    var boxes = Array.prototype.slice.call(document.querySelectorAll('.df-cb'));
+    var count = document.getElementById('dfCount');
+    function refresh() {
+      var n = boxes.filter(function (cb) { return cb.checked; }).length;
+      count.textContent = '已选 ' + n + ' 篇';
+      if (all) { all.checked = boxes.length > 0 && n === boxes.length; }
+    }
+    if (all) {
+      all.addEventListener('change', function () {
+        boxes.forEach(function (cb) { cb.checked = all.checked; });
+        refresh();
+      });
+    }
+    boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
+    refresh();
+  })();
+</script>
+{% endblock %}
