@@ -11,8 +11,8 @@
   <link rel="stylesheet" href="{% static 'rundown.css' %}">
   <style>@page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }</style>
 </head>
-<body class="rd-print-body">
-  <div class="rd-toolbar">
+<body class="rd-print-body bg-body-secondary">
+  <div class="rd-toolbar sticky-top bg-body border-bottom px-3 py-2">
     <header class="app-page-header mb-0">
       <a class="app-page-back" href="{% url 'rd_edit' rd.id %}" aria-label="返回编排" title="返回编排">
         <i class="bi bi-arrow-left"></i>
@@ -52,60 +52,61 @@
     <p class="form-text mb-0 mt-1" title="空白补记行默认 8 行，可在 URL 加 &amp;blank=N 调整（0–20）">表格与标头即打印形态；空白补记行 {{ blank_rows|length }} 行。</p>
   </div>
 
-  <section class="rd-print-section">
-    <div class="container-fluid">
-      <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %}" data-paper="{{ paper }}" data-save-url="{% url 'rd_item_quick_edit' rd.id %}">
-        <h1 class="rd-head">{{ head_line }}</h1>
-        <p class="rd-subline">播出日期：{{ rd_date }}{% if show_duration %}　总时长：{{ total_duration }}{% if bad_duration %}（另有 {{ bad_duration }} 条时长待核）{% endif %}{% endif %}</p>
-        <table class="rd-table">
-          <thead>
-            <tr>
-              {% for label in print_cols %}<th>{{ label }}</th>{% endfor %}
+  <main class="container-fluid py-3 px-3 sm:px-4">
+    <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %} bg-white shadow-sm mx-auto"
+         data-paper="{{ paper }}" data-save-url="{% url 'rd_item_quick_edit' rd.id %}">
+      <h1 class="rd-head text-center fw-bold">{{ head_line }}</h1>
+      <p class="rd-subline text-center">
+        播出日期：{{ rd_date }}{% if show_duration %}　总时长：{{ total_duration }}{% if bad_duration %}（另有 {{ bad_duration }} 条时长待核）{% endif %}{% endif %}
+      </p>
+      <table class="rd-table table table-bordered align-middle mb-0">
+        <thead>
+          <tr>
+            {% for label in print_cols %}<th scope="col">{{ label }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in print_rows %}
+            <tr class="rd-it-tr">
+              {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
             </tr>
-          </thead>
-          <tbody>
-            {% for row in print_rows %}
-              <tr class="rd-it-tr">
-                {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
-              </tr>
-            {% endfor %}
-            {% for row in blank_rows %}
-              <tr class="rd-blank-tr">
-                {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
-              </tr>
-            {% endfor %}
-            {% if sign_inline and sign_lines %}
-              {% if sign_name_span %}
-                {% for line in sign_lines %}
-                  <tr class="rd-sign-tr">
-                    <td colspan="{{ sign_name_span }}" class="rd-sign-name">{{ line }}</td>
-                    <td class="rd-sign-box">签字</td>
-                    <td class="rd-sign-box">日期</td>
-                  </tr>
-                {% endfor %}
-              {% else %}
-                {% for line in sign_lines %}
-                  <tr class="rd-sign-tr">
-                    <td colspan="{{ print_cols|length }}" class="rd-sign-name">{{ line }}　签字：＿＿＿＿＿　日期：＿＿＿＿＿</td>
-                  </tr>
-                {% endfor %}
-              {% endif %}
+          {% endfor %}
+          {% for row in blank_rows %}
+            <tr class="rd-blank-tr">
+              {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+            </tr>
+          {% endfor %}
+          {% if sign_inline and sign_lines %}
+            {% if sign_name_span %}
+              {% for line in sign_lines %}
+                <tr class="rd-sign-tr">
+                  <td colspan="{{ sign_name_span }}" class="rd-sign-name">{{ line }}</td>
+                  <td class="rd-sign-box">签字</td>
+                  <td class="rd-sign-box">日期</td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              {% for line in sign_lines %}
+                <tr class="rd-sign-tr">
+                  <td colspan="{{ print_cols|length }}" class="rd-sign-name">{{ line }}　签字：＿＿＿＿＿　日期：＿＿＿＿＿</td>
+                </tr>
+              {% endfor %}
             {% endif %}
-            {% if not print_rows and not blank_rows and not sign_lines %}
-              <tr><td colspan="{{ print_cols|length }}" class="rd-empty">本单暂无条目</td></tr>
-            {% endif %}
-          </tbody>
-        </table>
-        {% if sign_lines and not sign_inline %}
-          <div class="rd-sign">
-            {% for line in sign_lines %}
-              <span class="rd-sign-item">{{ line }}：<span class="rd-sign-line"></span></span>
-            {% endfor %}
-          </div>
-        {% endif %}
-      </div>
+          {% endif %}
+          {% if not print_rows and not blank_rows and not sign_lines %}
+            <tr><td colspan="{{ print_cols|length }}" class="rd-empty text-center fg-3">本单暂无条目</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+      {% if sign_lines and not sign_inline %}
+        <div class="rd-sign d-flex flex-wrap mt-3">
+          {% for line in sign_lines %}
+            <span class="rd-sign-item me-4">{{ line }}：<span class="rd-sign-line"></span></span>
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
-  </section>
+  </main>
 
   {{ ed_data|json_script:"rdEdData" }}
   <script src="{% static 'bs_ui.js' %}?v=20261102"></script>

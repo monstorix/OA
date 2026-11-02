@@ -81,20 +81,6 @@ body.rd-batch .rd-sel-cell { display: table-cell; }
 /* 3. 打印视图：屏幕端以 A4 纸张形态预览，工具栏吸顶（Bulma level）
       底色填充修正：site.css 的 html,body{height:100%} 会让 body 背景只铺满
       一屏，长纸（纵向）下方露白；此处解除高度锁定并保底 100vh */
-body.rd-print-body {
-  background: hsl(0, 0%, 88%);
-  height: auto;
-  min-height: 100vh;
-}
-.rd-toolbar {
-  padding: .75rem 1.25rem;
-  background: #fff;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  border-bottom: 1px solid hsl(0, 0%, 86%);
-}
-.rd-print-section { padding-top: 1rem !important; padding-bottom: 1rem !important; }
 /* 纸面＝可打印区（A4 减打印页 12mm 边距）：横向 273×184mm（高度留 2mm 容错）、
    纵向 186×270mm；flex 纵向布局使表格撑满剩余高度（行高按比例提升，
    尽可能用满纸面），内容超出时 min-height 仍会让纸盒自然增高不溢出。
@@ -121,6 +107,8 @@ body.rd-print-body {
      · 表头行 th 显式 height（固定，不被撑大）
      · 内容行 td **不写 height**，其最小书写高度改用 padding 表达（等效值）
    若反过来给 td 指定 height，唯一无高度的表头行会独吞全部余量（实测踩到） */
+/* 印刷要求：黑边、密排。Bootstrap 的 table-bordered 边框是浅灰、间距偏松，
+   故只保留这一组度量规则；其余（条纹/对齐/表头底色）交给 .table 等原生类 */
 .rd-table { border-collapse: collapse; width: 100%; }
 .rd-table th, .rd-table td { border: 1px solid #000; padding: 7px 8px; font-size: 12pt; }
 .rd-table th { background: hsl(0, 0%, 93%); text-align: center; height: 2.2em; }
@@ -129,10 +117,7 @@ body.rd-print-body {
 .rd-c-seq { text-align: center; width: 3.2em; }
 .rd-c-title { text-align: left; }
 /* 空态行不参与余量吸收（否则「本单暂无条目」单行会被撑成整页大空框） */
-.rd-empty { text-align: center; color: hsl(0, 0%, 55%); height: 2.2em; }
 /* 签名区形态一：下划线手签行（表格下方） */
-.rd-sign { margin-top: 14px; display: flex; flex-wrap: wrap; }
-.rd-sign-item { margin-right: 28px; }
 .rd-sign-line { display: inline-block; width: 5em; border-bottom: 1px solid #000; }
 /* 签名区形态二：签名行并入主表（同一大框内，每个签名人一行：签名|签字|日期） */
 .rd-sign-tr .rd-sign-name { font-weight: 600; white-space: nowrap; }
@@ -154,7 +139,6 @@ body.rd-print-body {
 @media print {
   .rd-toolbar { display: none; }
   body.rd-print-body { background: #fff; }
-  .rd-print-section { padding: 0 !important; }
   /* 打印时宽度随页面盒（@page 12mm 边距）自适应；高度按可打印区撑满。
      两个方向都显式写全，不依赖选择器特异性与声明顺序（避免方向切换时
      遗漏覆盖导致「按默认横向排版、纵向纸撑不满」）*/

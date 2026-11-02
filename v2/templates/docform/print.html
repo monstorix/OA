@@ -9,10 +9,14 @@
     <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
     <link rel="stylesheet" href="{% static 'app.css' %}">
   {% endif %}
+  {# 只保留「打印必需」的版面度量与 JS 注入控件样式；装饰全部交给 Bootstrap #}
   <style>
     @page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }
-    body { margin: 0; background: {% if offline %}#fff{% else %}#e8e8e8{% endif %}; font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
-    .rdx-page { width: 273mm; min-height: 184mm; margin: 0 auto 6mm; padding: 0 5mm; box-sizing: border-box; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); page-break-after: always; }
+    body { margin: 0; font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
+
+    /* 版心：A4 一页放两篇（A5 对切），尺寸只能用 mm 表达 */
+    .rdx-page { width: 273mm; min-height: 184mm; margin: 0 auto 6mm; padding: 0 5mm;
+                box-sizing: border-box; page-break-after: always; }
     .rdx-page:last-child { page-break-after: auto; }
     body.rdx-portrait .rdx-page { width: 186mm; }
     .rdx-sheet { width: 100%; height: 182mm; border-collapse: collapse; }
@@ -20,21 +24,25 @@
     .rdx-cell { vertical-align: top; padding: 0; width: 48%; height: 100%; }
     .rdx-cut-v { width: 8mm; border-left: 1px dashed #999; }
     .rdx-cut-h { height: 8mm; border-top: 1px dashed #999; }
+
+    /* 单据表格：边框与字号是印刷要求，Bootstrap 的 table 默认值不适合 A5 密排 */
     .rdx-form { width: 100%; height: 100%; border-collapse: collapse; }
     .rdx-form td { border: 1px solid #000; padding: 2px 5px; vertical-align: middle; }
     td.rdx-head { font-size: 15pt; font-weight: 700; text-align: center; padding: 3px 6px; }
     td.rdx-label { background: #f2f2f2; font-weight: 600; white-space: nowrap; }
     td.rdx-val { text-align: left; }
-    .rdx-toolbar { position: sticky; top: 0; z-index: 9; background: #fff; border-bottom: 1px solid #ddd; padding: .6rem 1rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; font-family: "Microsoft YaHei", SimSun, system-ui, sans-serif; }
-    .rdx-toolbar .rdx-meta { font-size: .8125rem; color: #666; margin-left: auto; }
-    body.rdx-edmode td.rdx-val[data-doc] { box-shadow: inset 0 0 0 1px rgba(29,92,175,.35); }
-    .rdx-ed-inp, .rdx-ed-sel { width: 100%; border: none; outline: none; background: transparent; font: inherit; color: inherit; padding: 0; margin: 0; box-sizing: border-box; }
+
+    /* JS 注入的就地编辑控件（class 名由 docform_edit.js 使用，勿改） */
+    .rdx-ed-inp, .rdx-ed-sel { width: 100%; border: none; outline: none; background: transparent;
+                               font: inherit; color: inherit; padding: 0; margin: 0; box-sizing: border-box; }
     .rdx-ed-sel { appearance: none; -webkit-appearance: none; }
-    .rdx-edtoast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 99; background: #1f7a3d; color: #fff; padding: .5rem 1rem; border-radius: 4px; font-size: .875rem; box-shadow: 0 2px 8px rgba(0,0,0,.2); font-family: inherit; }
-    .rdx-edtoast.edx-bad { background: #b3261e; }
-    .rdx-tagbtn { border: 1px dashed rgba(29,92,175,.5); background: rgba(29,92,175,.05); color: inherit; font: inherit; padding: 2px 6px; border-radius: 3px; cursor: pointer; max-width: 100%; text-align: left; }
-    .rdx-nopill { display: inline-block; border: 1px solid rgba(29,92,175,.45); background: #e8eff9; color: #1d5caf; font-size: .6875rem; font-weight: 600; border-radius: 8px; padding: 0 .4rem; margin-right: .35rem; vertical-align: 1px; line-height: 1.3; }
-    .rdx-hintpill { display: inline-block; border: 1px solid #c9c9c9; background: #f4f4f4; color: #777; font-size: .6875rem; border-radius: 8px; padding: 0 .4rem; margin-left: .35rem; vertical-align: 1px; line-height: 1.3; }
+    body.rdx-edmode td.rdx-val[data-doc] { box-shadow: inset 0 0 0 1px rgba(29, 92, 175, .35); }
+    .rdx-edtoast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 99;
+                   padding: .5rem 1rem; border-radius: .25rem; font-size: .875rem;
+                   font-family: "Microsoft YaHei", SimSun, sans-serif; }
+    .rdx-nopill, .rdx-hintpill { font-size: .6875rem; line-height: 1.3; padding: 0 .4rem;
+                                 border-radius: .5rem; vertical-align: 1px; display: inline-block; }
+
     @media print {
       body { background: #fff; }
       .rdx-page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
@@ -44,10 +52,9 @@
     }
   </style>
 </head>
-<body class="rdx-body{% if paper == 1 %} rdx-portrait{% endif %}" data-keepalive="off">
+<body class="rdx-body{% if paper == 1 %} rdx-portrait{% endif %}{% if offline %} bg-white{% else %} bg-body-secondary{% endif %}" data-keepalive="off">
 {% if not offline %}
-  <div class="rdx-toolbar">
-    {% csrf_token %}
+  <div class="rdx-toolbar sticky-top bg-body border-bottom px-3 py-2">
     <header class="app-page-header mb-0">
       <a class="app-page-back" href="{% url 'docform_picker' %}" aria-label="返回选择" title="返回选择">
         <i class="bi bi-arrow-left"></i>
@@ -72,7 +79,7 @@
   </div>
 {% endif %}
 {% for page in pages %}
-  <div class="rdx-page">
+  <div class="rdx-page bg-white shadow-sm">
     {% if paper == 1 %}
       <table class="rdx-sheet">
         <tr><td class="rdx-cell">{% include "docform/_form.html" with payload=page.a %}</td></tr>
