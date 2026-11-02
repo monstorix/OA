@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import io
 import re
+from copy import copy
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from urllib.parse import quote
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import Count, Max
 from django.http import HttpResponse, JsonResponse
@@ -808,7 +811,178 @@ def rd_print(request, rd_id: int):
     )
 
 
+def _xlsx_template_path() -> Path:
+    return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
+
+
+def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
+    return {
+        "{i_seq}": str(seq),
+        "{i_colname}": item["colname"] or full_col,
+        "{i_title}": item["title"],
+        "{i_reporter}": item["reporter"],
+        "{i_duration}": item["duration"],
+        "{i_source}": item["source"],
+        "{i_remark}": item["remark"],
+    }
+
+
+def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
+    """按 {i_*} 条目块克隆填充上传的 XLSX 模板，保留样式/行高/合并单元格。"""
+    from openpyxl import load_workbook
+
+    rows = _item_rows(rundown)
+    total_seconds, _bad = _duration_sum(rows)
+    full_col = rundown.colname or ""
+    header_values = {
+        "{sitename}": site_name(),
+        "{date}": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
+        "{title}": rundown.title or "",
+        "{col}": full_col,
+        "{totdur}": _duration_human(total_seconds) if "duration" in tpl["cols"] else "",
+    }
+    item_values = [_item_token_values(row, index + 1, full_col) for index, row in enumerate(rows)]
+    if not item_values:
+        item_values = [_item_token_values(
+            {"colname": "", "title": "", "reporter": "", "duration": "", "source": "", "remark": ""},
+            1,
+            full_col,
+        )]
+
+    workbook = load_workbook(_xlsx_template_path())
+    for sheet in workbook.worksheets:
+        max_row = sheet.max_row
+        max_col = sheet.max_column
+        block_rows = []
+        for row_index in range(1, max_row + 1):
+            if any(
+                isinstance(sheet.cell(row=row_index, column=col_index).value, str)
+                and "{i_" in sheet.cell(row=row_index, column=col_index).value
+                for col_index in range(1, max_col + 1)
+            ):
+                block_rows.append(row_index)
+        block_start = min(block_rows) if block_rows else 0
+        block_end = max(block_rows) if block_rows else 0
+        block_h = block_end - block_start + 1 if block_rows else 0
+        item_count = len(item_values)
+
+        for row in sheet.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str):
+                    for key, replacement in header_values.items():
+                        cell.value = cell.value.replace(key, replacement)
+
+        if not block_rows:
+            continue
+
+        style_rows = []
+        for offset in range(block_h):
+            source_row = block_start + offset
+            cells = {}
+            for col_index in range(1, max_col + 1):
+                source = sheet.cell(row=source_row, column=col_index)
+                cells[col_index] = {
+                    "value": source.value,
+                    "style": {
+                        "font": copy(source.font) if source.has_style else None,
+                        "fill": copy(source.fill) if source.has_style else None,
+                        "border": copy(source.border) if source.has_style else None,
+                        "alignment": copy(source.alignment) if source.has_style else None,
+                        "protection": copy(source.protection) if source.has_style else None,
+                        "number_format": source.number_format,
+                    }
+                }
+            style_rows.append({"height": sheet.row_dimensions[source_row].height, "cells": cells})
+        block_merges = [
+            m for m in sheet.merged_cells.ranges
+            if m.min_row >= block_start and m.max_row <= block_end
+        ]
+        below_merges = [m for m in sheet.merged_cells.ranges if m.min_row > block_end]
+        below_heights = {
+            row_index: sheet.row_dimensions[row_index].height
+            for row_index in range(block_end + 1, max_row + 1)
+            if sheet.row_dimensions[row_index].height is not None
+        }
+
+        delta = item_count * block_h - block_h
+        if delta > 0:
+            sheet.insert_rows(block_end + 1, delta)
+            for row_index, height in below_heights.items():
+                sheet.row_dimensions[row_index + delta].height = height
+            current = {str(m): m for m in sheet.merged_cells.ranges}
+            for merged in below_merges:
+                shifted = (
+                    merged.min_col, merged.min_row + delta,
+                    merged.max_col, merged.max_row + delta,
+                )
+                shifted_str = f"{sheet.cell(row=shifted[1], column=shifted[0]).coordinate}:{sheet.cell(row=shifted[3], column=shifted[2]).coordinate}"
+                if shifted_str not in current:
+                    try:
+                        sheet.merged_cells.ranges.remove(merged)
+                    except (KeyError, ValueError):
+                        pass
+                    sheet.merge_cells(
+                        start_row=merged.min_row + delta, start_column=merged.min_col,
+                        end_row=merged.max_row + delta, end_column=merged.max_col,
+                    )
+
+        for item_index in range(item_count):
+            values = item_values[item_index]
+            for offset in range(block_h):
+                target_row = block_start + item_index * block_h + offset
+                if item_index > 0:
+                    if style_rows[offset]["height"] is not None:
+                        sheet.row_dimensions[target_row].height = style_rows[offset]["height"]
+                    for col_index, info in style_rows[offset]["cells"].items():
+                        style = info["style"]
+                        target = sheet.cell(row=target_row, column=col_index)
+                        target.value = info["value"]
+                        if style["font"] is not None:
+                            target.font = copy(style["font"])
+                            target.fill = copy(style["fill"])
+                            target.border = copy(style["border"])
+                            target.alignment = copy(style["alignment"])
+                            target.protection = copy(style["protection"])
+                        target.number_format = style["number_format"]
+                    for merged in block_merges:
+                        sheet.merge_cells(
+                            start_row=merged.min_row + item_index * block_h,
+                            start_column=merged.min_col,
+                            end_row=merged.max_row + item_index * block_h,
+                            end_column=merged.max_col,
+                        )
+                for col_index in range(1, max_col + 1):
+                    cell = sheet.cell(row=target_row, column=col_index)
+                    if isinstance(cell.value, str) and "{i_" in cell.value:
+                        text = cell.value
+                        for key, replacement in values.items():
+                            text = text.replace(key, replacement)
+                        cell.value = text
+
+    stream = io.BytesIO()
+    workbook.save(stream)
+    return stream.getvalue()
+
+
+def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
+    filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.xlsx"
+    filename = SAFE_FILENAME.sub("_", filename).strip("_") or "串联单.xlsx"
+    response = HttpResponse(
+        data,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    response["Content-Disposition"] = (
+        f"attachment; filename=\"rundown.xlsx\"; filename*=UTF-8''{quote(filename)}"
+    )
+    return response
+
+
 def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
+    if _xlsx_template_path().exists():
+        try:
+            return _xlsx_download(rundown, _fill_xlsx_template(rundown, tpl))
+        except Exception:  # noqa: BLE001 —— 模板损坏时回退内置版式
+            pass
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -892,16 +1066,7 @@ def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
     workbook.save(stream)
     data = stream.getvalue()
 
-    filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.xlsx"
-    filename = SAFE_FILENAME.sub("_", filename).strip("_") or "串联单.xlsx"
-    response = HttpResponse(
-        data,
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
-    response["Content-Disposition"] = (
-        f"attachment; filename=\"rundown.xlsx\"; filename*=UTF-8''{quote(filename)}"
-    )
-    return response
+    return _xlsx_download(rundown, data)
 
 
 @role_required()

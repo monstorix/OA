@@ -1,11 +1,15 @@
 """串联单 / 审播单模板与栏目字典管理（v2）。
 
-对应旧站 rundown_tpl.asp 的核心管理能力；旧站的 XLSX 模板上传暂未纳入
-（当前 v2 XLSX 为 openpyxl 原生生成）。
+对应旧站 rundown_tpl.asp 的核心管理能力，并补上 XLSX 模板上传/删除；
+XLSX 填充由 rundown_views 用 openpyxl 逐格完成。
 """
 
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+
+from django.conf import settings
 from django.shortcuts import redirect, render
 
 from core.decorators import role_required
@@ -42,6 +46,22 @@ def _to_int(raw, default: int = 0) -> int:
         return int(str(raw).strip())
     except (TypeError, ValueError):
         return default
+
+
+def xlsx_template_path() -> Path:
+    return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
+
+
+def _xlsx_info() -> dict:
+    path = xlsx_template_path()
+    if not path.exists():
+        return {"exists": False, "size": 0, "time": ""}
+    stat = path.stat()
+    return {
+        "exists": True,
+        "size": round(stat.st_size / 1024, 1),
+        "time": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
+    }
 
 
 def _clip(value, length: int) -> str:
@@ -130,6 +150,35 @@ def template_page(request):
             if col_id > 0:
                 RundownCol.objects.filter(pk=col_id).delete()
             return redirect("/templates/?msg=coldeleted")
+        elif action == "xlsx_upload":
+            upload = request.FILES.get("file")
+            if upload is None:
+                return redirect("/templates/?msg=xlsxnone")
+            if not upload.name.lower().endswith(".xlsx"):
+                return redirect("/templates/?msg=xlsxtype")
+            if upload.size > 8 * 1024 * 1024:
+                return redirect("/templates/?msg=xlsxbig")
+            try:
+                from openpyxl import load_workbook
+
+                upload.seek(0)
+                load_workbook(upload, read_only=True).close()
+            except Exception:  # noqa: BLE001
+                return redirect("/templates/?msg=xlsxbad")
+            target = xlsx_template_path()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".uploading")
+            upload.seek(0)
+            with tmp.open("wb") as fh:
+                for chunk in upload.chunks():
+                    fh.write(chunk)
+            tmp.replace(target)
+            return redirect("/templates/?msg=xlsxok")
+        elif action == "xlsx_delete":
+            path = xlsx_template_path()
+            if path.exists():
+                path.unlink()
+            return redirect("/templates/?msg=xlsxdel")
 
     edit_rd = None
     edit_id = _to_int(request.GET.get("edit_rd"), 0)
@@ -176,6 +225,12 @@ def template_page(request):
         "fdeleted": "审播单模板已删除。",
         "colsaved": "栏目已登记。",
         "coldeleted": "栏目已删除。",
+        "xlsxok": "XLSX 模板已上传。",
+        "xlsxdel": "XLSX 模板已删除。",
+        "xlsxnone": "请选择要上传的 .xlsx 文件。",
+        "xlsxtype": "仅支持 .xlsx 格式（旧 .xls 请先另存为 .xlsx）。",
+        "xlsxbig": "模板文件超过 8MB 上限。",
+        "xlsxbad": "文件不是有效的 XLSX 工作簿。",
     }
     message = message or messages.get((request.GET.get("msg") or "").strip(), "")
 
@@ -217,5 +272,6 @@ def template_page(request):
             "edit_df": edit_df,
             "default_cols": COL_KEYS,
             "default_rowdef": DEFAULT_ROWDEF,
+            "xlsx": _xlsx_info(),
         },
     )

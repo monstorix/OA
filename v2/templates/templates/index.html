@@ -264,6 +264,35 @@
 <datalist id="colList">
   {% for col in columns %}<option value="{{ col.name }}">{% endfor %}
 </datalist>
+
+<div class="box mt-3">
+  <h2 class="title is-6 mb-2">XLSX 导出模板（串联单）</h2>
+  <p class="help mb-2">
+    上传空白 .xlsx 作为打印模板：单头令牌 <code>{sitename}</code> <code>{date}</code> <code>{title}</code> <code>{col}</code> <code>{totdur}</code>；
+    条目块使用连续且含 <code>{i_seq}</code> <code>{i_colname}</code> <code>{i_title}</code> <code>{i_reporter}</code> <code>{i_duration}</code> <code>{i_source}</code> <code>{i_remark}</code> 的行，系统按条目数克隆并保留样式。
+    未上传时使用系统内置生成版式。
+  </p>
+  {% if xlsx.exists %}
+    <div class="notification is-info is-light py-2">
+      当前模板：<strong>{{ xlsx.size }} KB</strong>，上传于 {{ xlsx.time }}。
+      <form method="post" action="{% url 'templates' %}" class="is-inline-block ml-2" data-confirm="确定删除 XLSX 模板吗？删除后使用系统内置版式。">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="xlsx_delete">
+        <button class="button is-small is-danger is-light" type="submit">删除模板</button>
+      </form>
+    </div>
+  {% else %}
+    <div class="notification is-light py-2">尚未上传 XLSX 模板，当前使用系统内置版式。</div>
+  {% endif %}
+  <form method="post" action="{% url 'templates' %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="xlsx_upload">
+    <div class="field has-addons mb-0">
+      <div class="control"><input class="input is-small" type="file" name="file" accept=".xlsx" required></div>
+      <div class="control"><button class="button is-small is-link" type="submit">上传模板</button></div>
+    </div>
+  </form>
+</div>
 {% endblock %}
 
 {% block scripts %}
