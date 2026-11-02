@@ -107,3 +107,8 @@ def legacy_page(request):
     from core.legacy import force_url
 
     return render(request, "core/legacy.html", {"force_url": force_url(request)}, status=200)
+
+
+def not_found(request, exception=None):
+    """全局 404：品牌化页面（替代 Django 默认页）。"""
+    return render(request, "404.html", status=404)

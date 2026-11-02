@@ -7,9 +7,13 @@
   <h1 class="app-page-title">管理概览</h1>
   <span class="app-page-sub">内容资源与系统配置的分组入口</span>
   <div class="app-page-actions">
-    <a class="btn-solid theme-primary btn-sm" href="{% url 'user_new' %}">
-      <i class="bi bi-person-plus me-1"></i>新建用户
+    {# 概览页是「入口页」，不放单一业务的主动作；这里给一个全局刷新与设置入口 #}
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'site_settings' %}">
+      <i class="bi bi-sliders me-1"></i>站点设置
     </a>
+    <button class="btn-solid theme-primary btn-sm" type="button" onclick="location.reload()">
+      <i class="bi bi-arrow-clockwise me-1"></i>刷新数据
+    </button>
   </div>
 </header>
 
