@@ -187,13 +187,14 @@ chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
 | # | 反馈 | 根因与实现 | 实测 |
 |---|---|---|---|
 | 1 | 登录页全宽拉伸、顶栏重复按钮 | 列宽为 md:col-8（768-1023px 即 8/12 宽）；顶栏未登录按钮与页内引导重复 | 列改 sm:col-10 md:col-6 lg:col-4（卡片 468px@1500）；context 新增 auth_page，账号页顶栏不再渲染注册/登录按钮（顶栏「记者注册」仅剩卡片内 1 处）；register/findpass 同步收窄 |
-| 2 | 副导航滚动时背景透明 | 上一批标准化移除了 :root 的 --app-surface，.app-subnav 的 var(--app-surface) 失效 | 改用 --bs-body-bg（连同 --app-border/--app-muted/--app-accent 全部换成 BS token：--bs-border-color/--bs-secondary-color/--bs-primary-base） |
-| 3 | 主按钮显眼度降低 | 页头动作区按钮都带 btn-sm | .app-page-actions .btn 用 BS6 变量恢复基准尺寸（--bs-btn-padding-y/x、--bs-btn-font-size），页头按钮 26 → 32px |
+| 2 | 副导航滚动时背景透明 | 首次修复改用 `--bs-body-bg`，但这是 Bootstrap 5 变量；BS6 中不存在，CSS 变量失效后背景回落为透明 | 改为 BS6 实际存在的 `--bs-bg-1`；同时把 `--bs-secondary-color`/`--bs-tertiary-bg`/`--app-surface-muted` 等 BS5/旧别名分别改为 `--bs-fg-3`/`--bs-bg-3`/`--bs-bg-2` |
+| 3 | 主按钮显眼度降低 | 页头动作区按钮都带 `btn-sm`；首次修复写的 `.app-page-actions .btn` 选择器不存在（BS6 按钮基类不是 `.btn`），规则从未生效 | 改为 `.app-page-actions :is(.btn-solid,.btn-outline,.btn-subtle,.btn-text)`，用 BS6 的 `--bs-btn-input-*` 变量还原默认尺寸；实测按钮 38px 高、16px 字号 |
 | 4 | 表格斑马纹对比度不足、页面缺呼吸感 | — | 全站列表表格去 table-striped（9 个文件，保留 table-hover）；主区内边距 px-3 sm:px-4 → px-4 sm:px-5；迁移页字段映射表保留 table-bordered（结构性表格） |
 | 5 | 用户身份显示 | — | 顶栏改为 用户名 + badge badge-subtle theme-primary 徽章（BS6 原生 subtle 徽章） |
 
-实测（playwright 截图与计算样式）：登录卡片 468px@1500；身份徽章「管理员」；页头主按钮 32px；
-表格类 table table-hover align-middle mb-0 且无 table-striped；15 页 JS/4xx 扫描无异常；regress 65/65。
+实测（playwright 计算样式）：登录卡片 468px@1500；身份徽章「管理员」；页头按钮 38px/16px；
+副导航滚动后背景为不透明 `oklch(0.976 …)`；表格类 table table-hover align-middle mb-0 且无 table-striped；
+15 页 JS/4xx 扫描无异常；regress 65/65。
 
 ### 第 2/3 批（样式标准化）后续
 
