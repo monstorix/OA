@@ -488,9 +488,11 @@
             <div class="row g-3">
               <div class="col-12 lg:col-7">
                 <div id="rowdefEditor"></div>
-                <label class="form-label small mt-2" for="dfRowdef">文本形式（提交值与高级模式）</label>
-                <textarea class="form-control form-control-sm d-none font-monospace" id="dfRowdef" name="rowdef"
-                          rows="8" required>{{ editing.rowdef }}</textarea>
+                <div id="rowdefTextBox" class="d-none">
+                  <label class="form-label small mt-2" for="dfRowdef">文本形式（提交值与高级模式）</label>
+                  <textarea class="form-control form-control-sm font-monospace" id="dfRowdef" name="rowdef"
+                            rows="8" required>{{ editing.rowdef }}</textarea>
+                </div>
               </div>
               <div class="col-12 lg:col-5">
                 <div class="form-label small">缩略预览（示例数据）</div>

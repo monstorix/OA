@@ -14,6 +14,7 @@
   if (!form) { return; }
   var textarea = form.querySelector('[name="rowdef"]');
   var editor = form.querySelector('#rowdefEditor');
+  var textBox = form.querySelector('#rowdefTextBox');
   var preview = form.querySelector('#rowdefPreview');
   var toggle = form.querySelector('#rowdefAdvanced');
   var hint = form.querySelector('#rowdefHint');
@@ -205,19 +206,26 @@
     });
   }
 
-  // 高级（文本）模式：直接改文本，失焦时重新解析
+  // 高级（文本）模式：隐藏图形编辑器，文本域占据同一位置；失焦时重新解析
   if (toggle) {
     toggle.addEventListener('click', function () {
-      var advanced = !textarea.classList.toggle('d-none');
+      editor.classList.toggle('d-none');
+      var advanced = editor.classList.contains('d-none');
+      if (textBox) { textBox.classList.toggle('d-none', !advanced); }
       toggle.textContent = advanced ? '回到图形编辑' : '高级（文本）';
-      if (!advanced) {
+      if (advanced) {
+        serialize();
+        textarea.focus();
+        textarea.scrollIntoView({ block: 'nearest' });
+      } else {
         lines = parse(textarea.value);
         render();
+        editor.scrollIntoView({ block: 'nearest' });
       }
     });
   }
   textarea.addEventListener('blur', function () {
-    if (!textarea.classList.contains('d-none')) {
+    if (!textarea.closest('.d-none')) {
       lines = parse(textarea.value);
       renderPreview();
     }
