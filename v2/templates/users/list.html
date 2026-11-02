@@ -22,12 +22,19 @@
   <div class="alert theme-info" role="alert">{{ message }}</div>
 {% endif %}
 
-<form class="card card-body mb-3" method="get" action="{% url 'user_list' %}">
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}"
-           placeholder="按用户名搜索" style="max-width:16rem;">
-    <button class="btn-solid theme-primary btn-sm" type="submit">搜索</button>
-    {% if kw %}<a class="btn-outline theme-secondary btn-sm" href="{% url 'user_list' %}">清除条件</a>{% endif %}
+<form class="app-toolbar" method="get" action="{% url 'user_list' %}">
+  <div class="app-toolbar-main">
+    <div class="input-group input-group-sm app-toolbar-search">
+      <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+      <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="按用户名搜索">
+      <button class="btn-solid theme-primary" type="submit">搜索</button>
+    </div>
+    {% if kw %}
+      <div class="app-search-chips ms-auto">
+        <span class="app-chip">用户名：{{ kw }}</span>
+        <a class="app-chip-clear" href="{% url 'user_list' %}">清除条件</a>
+      </div>
+    {% endif %}
   </div>
 </form>
 

@@ -13,31 +13,59 @@
   </div>
 </header>
 
-<div class="card card-body mb-3">
-  <form method="get" action="{% url 'docform_picker' %}" class="d-flex flex-wrap align-items-center gap-2">
-    <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}"
-           placeholder="标题关键字" style="max-width:16rem;">
-    <select class="form-control form-control-sm" name="type" aria-label="稿件类型" style="max-width:9rem;">
-      <option value=""{% if not type_filter %} selected{% endif %}>全部类型</option>
-      <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
-      <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
-    </select>
-    <select class="form-control form-control-sm" name="status" aria-label="审稿状态" style="max-width:9rem;">
-      <option value=""{% if not status_filter %} selected{% endif %}>全部状态</option>
-      <option value="0"{% if status_filter == '0' %} selected{% endif %}>未审</option>
-      <option value="1"{% if status_filter == '1' %} selected{% endif %}>已通过</option>
-      <option value="2"{% if status_filter == '2' %} selected{% endif %}>未通过</option>
-    </select>
-    <input class="form-control form-control-sm" type="date" name="gj" value="{{ gjdate }}"
-           aria-label="播出日期" style="max-width:10rem;">
-    <button class="btn-solid theme-primary btn-sm" type="submit">
-      <i class="bi bi-search me-1"></i>搜索
+<form class="app-toolbar" method="get" action="{% url 'docform_picker' %}">
+  <div class="app-toolbar-main">
+    <div class="input-group input-group-sm app-toolbar-search">
+      <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+      <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="标题关键字">
+      <button class="btn-solid theme-primary" type="submit">搜索</button>
+    </div>
+
+    <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
+            data-bs-target="#advPicker" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
+            aria-controls="advPicker">
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>高级筛选
+      {% if adv_count %}<span class="badge">{{ adv_count }}</span>{% endif %}
+      <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
     </button>
-    {% if kw or type_filter or status_filter or gjdate %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'docform_picker' %}">清除条件</a>
+
+    {% if active_filters %}
+      <div class="app-search-chips ms-auto">
+        {% for item in active_filters %}<span class="app-chip">{{ item }}</span>{% endfor %}
+        <a class="app-chip-clear" href="{% url 'docform_picker' %}">清除全部</a>
+      </div>
     {% endif %}
-  </form>
-</div>
+  </div>
+
+  <div class="collapse{% if adv_active %} show{% endif %}" id="advPicker">
+    <div class="app-adv-grid">
+      <div>
+        <label class="form-label" for="pkType">稿件类型</label>
+        <select class="form-control form-control-sm" id="pkType" name="type">
+          <option value=""{% if not type_filter %} selected{% endif %}>全部类型</option>
+          <option value="0"{% if type_filter == '0' %} selected{% endif %}>标准</option>
+          <option value="1"{% if type_filter == '1' %} selected{% endif %}>新媒</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="pkStatus">审稿状态</label>
+        <select class="form-control form-control-sm" id="pkStatus" name="status">
+          <option value=""{% if not status_filter %} selected{% endif %}>全部状态</option>
+          <option value="0"{% if status_filter == '0' %} selected{% endif %}>未审</option>
+          <option value="1"{% if status_filter == '1' %} selected{% endif %}>已通过</option>
+          <option value="2"{% if status_filter == '2' %} selected{% endif %}>未通过</option>
+        </select>
+      </div>
+      <div>
+        <label class="form-label" for="pkGj">播出日期</label>
+        <input class="form-control form-control-sm" id="pkGj" type="date" name="gj" value="{{ gjdate }}">
+      </div>
+      <div class="app-adv-actions">
+        <button class="btn-solid theme-primary btn-sm" type="submit">应用条件</button>
+      </div>
+    </div>
+  </div>
+</form>
 <p class="form-text mb-3">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
 
 {% if rows %}
@@ -121,6 +149,8 @@
     var boxes = Array.prototype.slice.call(document.querySelectorAll('.df-cb'));
     var count = document.getElementById('dfCount');
     function refresh() {
+      // 结果为空时 #dfCount 不存在（{% if rows %} 内），直接返回，避免空结果页抛错
+      if (!count) { return; }
       var n = boxes.filter(function (cb) { return cb.checked; }).length;
       count.textContent = '已选 ' + n + ' 篇';
       if (all) { all.checked = boxes.length > 0 && n === boxes.length; }

@@ -56,7 +56,7 @@ python3 manage.py runserver 127.0.0.1:8802
   结构集中在 `core/context_processors.py` 的 `NAV_SECTIONS`，按角色过滤。
 - **检索页**：主搜索框独占一行 + 范围分段按钮 + 高级筛选 `collapse`（有生效条件时自动展开）+ 已生效条件 chips。
 - **批量条**吸底（`#boBar`），长列表滚动时仍可操作。
-- 工具栏模式约定见 `03-验证与后续.md` 第九轮表格（collapse / offcanvas / dropdown / 吸底条 / btn-group）。
+- 工具栏模式约定见 `03-验证与后续.md` 第九轮表格；第十轮已把 `app-toolbar` 模式铺到标签库 / 用户列表 / 计分页 / 审播单选择页（主行 = 搜索 + 高级筛选按钮 + 条件 chips，折叠区 = 其余筛选项）。
 
 ## 本轮（2026-11-02 第四轮）要点 — P2 结构整理
 

@@ -21,36 +21,58 @@
   </div>
 </header>
 
-<section class="card card-body mb-3">
-  <form method="get" action="{% url 'scores' %}" class="row g-2 align-items-end">
-    <div class="col-12 sm:col-6 lg:col-3">
-      <label class="form-label small" for="scoreMonth">月份</label>
-      <input class="form-control form-control-sm" id="scoreMonth" type="month" name="m" value="{{ month }}">
-    </div>
-    {% if is_editor %}
-      <div class="col-12 sm:col-6 lg:col-3">
-        <label class="form-label small" for="scoreReporter">记者</label>
-        <select class="form-control form-control-sm" id="scoreReporter" name="jf">
-          <option value="0">全部记者</option>
-          {% for user in reporter_options %}
-            <option value="{{ user.id }}"{% if jf == user.id %} selected{% endif %}>{{ user.username }}</option>
-          {% endfor %}
-        </select>
+<section class="app-toolbar">
+  <form method="get" action="{% url 'scores' %}">
+    <div class="app-toolbar-main">
+      <div class="d-flex align-items-end gap-2">
+        <div>
+          <label class="form-label small mb-1" for="scoreMonth">月份</label>
+          <input class="form-control form-control-sm" id="scoreMonth" type="month" name="m" value="{{ month }}">
+        </div>
+        <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-funnel me-1"></i>筛选</button>
       </div>
-    {% endif %}
-    <div class="col-12 sm:col-6 lg:col-3">
-      <label class="form-label small" for="scoreTag">标签</label>
-      <select class="form-control form-control-sm" id="scoreTag" name="tg">
-        <option value="0">全部标签</option>
-        {% for tag in tag_options %}
-          <option value="{{ tag.id }}"{% if tg == tag.id %} selected{% endif %}>{{ tag.name }}</option>
-        {% endfor %}
-      </select>
+
+      <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
+              data-bs-target="#advScore" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
+              aria-controls="advScore">
+        <i class="bi bi-sliders me-1" aria-hidden="true"></i>高级筛选
+        {% if adv_count %}<span class="badge">{{ adv_count }}</span>{% endif %}
+        <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
+      </button>
+
+      {% if active_filters %}
+        <div class="app-search-chips ms-auto">
+          {% for item in active_filters %}<span class="app-chip">{{ item }}</span>{% endfor %}
+          <a class="app-chip-clear" href="{% url 'scores' %}?m={{ month }}">清除筛选</a>
+        </div>
+      {% endif %}
     </div>
-    <div class="col-12 sm:col-6 lg:col-3">
-      <div class="d-flex gap-2">
-        <button class="btn-solid theme-primary btn-sm" type="submit">筛选</button>
-        <a class="btn-outline theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}">清除筛选</a>
+
+    <div class="collapse{% if adv_active %} show{% endif %}" id="advScore">
+      <div class="app-adv-grid">
+        {% if is_editor %}
+          <div>
+            <label class="form-label" for="scoreReporter">记者</label>
+            <select class="form-control form-control-sm" id="scoreReporter" name="jf">
+              <option value="0">全部记者</option>
+              {% for user in reporter_options %}
+                <option value="{{ user.id }}"{% if jf == user.id %} selected{% endif %}>{{ user.username }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endif %}
+        <div>
+          <label class="form-label" for="scoreTag">标签</label>
+          <select class="form-control form-control-sm" id="scoreTag" name="tg">
+            <option value="0">全部标签</option>
+            {% for tag in tag_options %}
+              <option value="{{ tag.id }}"{% if tg == tag.id %} selected{% endif %}>{{ tag.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="app-adv-actions">
+          <button class="btn-solid theme-primary btn-sm" type="submit">应用条件</button>
+        </div>
       </div>
     </div>
   </form>

@@ -21,16 +21,16 @@
 
   {# 次级：范围分段 + 高级筛选开关 + 已生效条件摘要 #}
   <div class="app-search-hero-bar">
-    <div class="btn-group btn-group-sm" role="group" aria-label="检索范围">
-      <input type="radio" class="btn-check" name="scope" id="scopeAll" value=""{% if not scope %} checked{% endif %}>
-      <label class="btn-outline theme-secondary" for="scopeAll">标题+正文</label>
-      <input type="radio" class="btn-check" name="scope" id="scopeTitle" value="title"{% if scope == 'title' %} checked{% endif %}>
-      <label class="btn-outline theme-secondary" for="scopeTitle">仅标题</label>
-      <input type="radio" class="btn-check" name="scope" id="scopeContent" value="content"{% if scope == 'content' %} checked{% endif %}>
-      <label class="btn-outline theme-secondary" for="scopeContent">仅正文</label>
+    <div class="d-flex align-items-center gap-2">
+      <label class="form-label small mb-0 text-nowrap" for="srScope">范围</label>
+      <select class="form-control form-control-sm" id="srScope" name="scope" style="width:auto;">
+        <option value=""{% if not scope %} selected{% endif %}>标题 + 正文</option>
+        <option value="title"{% if scope == 'title' %} selected{% endif %}>仅标题</option>
+        <option value="content"{% if scope == 'content' %} selected{% endif %}>仅正文</option>
+      </select>
     </div>
 
-    <button class="btn-link app-adv-toggle" type="button" data-bs-toggle="collapse"
+    <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
             data-bs-target="#advFilters" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
             aria-controls="advFilters" id="advToggle">
       <i class="bi bi-sliders me-1" aria-hidden="true"></i>高级筛选

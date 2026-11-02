@@ -5,25 +5,29 @@
 {% block content %}
 {% include "tags/_header.html" %}
 
-<form class="card card-body mb-3" method="get" action="{% url 'tags_list' %}">
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}"
-           placeholder="按名称模糊查询" style="max-width:18rem;">
-    <button class="btn-solid theme-primary btn-sm" type="submit">搜索</button>
+<form class="app-toolbar" method="get" action="{% url 'tags_list' %}">
+  <div class="app-toolbar-main">
+    <div class="input-group input-group-sm app-toolbar-search">
+      <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+      <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询">
+      <button class="btn-solid theme-primary" type="submit">搜索</button>
+    </div>
+    <div class="btn-group btn-group-sm" role="group" aria-label="标签类型">
+      <a class="{% if kd == 0 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'tags_list' %}?kw={{ kw|urlencode }}">全部</a>
+      <a class="{% if kd == 2 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=2">类型标签</a>
+      <a class="{% if kd == 3 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
+         href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=3">专栏标签</a>
+    </div>
     {% if kw %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'tags_list' %}">清除条件</a>
+      <div class="app-search-chips ms-auto">
+        <span class="app-chip">关键字：{{ kw }}</span>
+        <a class="app-chip-clear" href="{% url 'tags_list' %}">清除条件</a>
+      </div>
     {% endif %}
   </div>
 </form>
-
-<div class="d-flex flex-wrap gap-2 mb-3">
-  <a class="btn-sm {% if kd == 0 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-     href="{% url 'tags_list' %}?kw={{ kw|urlencode }}">全部</a>
-  <a class="btn-sm {% if kd == 2 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-     href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=2">类型标签</a>
-  <a class="btn-sm {% if kd == 3 %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-     href="{% url 'tags_list' %}?kw={{ kw|urlencode }}&amp;kd=3">专栏标签</a>
-</div>
 
 {% if rows %}
   {% for row in rows %}

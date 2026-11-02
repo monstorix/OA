@@ -190,6 +190,51 @@
   .app-adv-wide { grid-column: span 2; }
 }
 
+/* ---------- 1.6 通用工具栏（列表页统一版式）---------- */
+/* 结构：主行（搜索框 + 高级筛选按钮 + 已生效条件）+ 折叠区（其余筛选项）。
+   与检索页同源，只是搜索框尺寸小一号、更紧凑。 */
+.app-toolbar {
+  padding: .8rem .9rem;
+  margin-bottom: .85rem;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: .6rem;
+}
+.app-toolbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem .75rem;
+}
+.app-toolbar-search {
+  flex: 1 1 17rem;
+  max-width: 30rem;
+}
+.app-toolbar-search .input-group-text {
+  background: var(--app-surface-muted);
+  border-right: 0;
+  color: var(--app-muted);
+}
+.app-toolbar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .65rem;
+}
+.app-adv-btn {
+  display: inline-flex;
+  align-items: center;
+}
+.app-adv-btn .badge {
+  background: var(--app-accent);
+  color: #fff;
+  font-weight: 500;
+  margin-left: .25rem;
+}
+.app-adv-btn .app-adv-caret { transition: transform .18s ease; }
+.app-adv-btn[aria-expanded="true"] .app-adv-caret { transform: rotate(180deg); }
+
 /* ---------- 2. 筛选条 / 批量条 / 区块 ---------- */
 /* 批量操作条：仅在勾选后出现，吸底显示，长列表滚动时也能直接操作 */
 #boBar {

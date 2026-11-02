@@ -185,6 +185,15 @@ def score_page(request):
         if skipped_count:
             warning = f"{skipped_count} 篇因无绑定记者、综合报道或分配合计不等于总分而被跳过。"
 
+    active_filters = []
+    if reporter_filter:
+        name = next((u.username for u in reporter_options if u.id == reporter_filter), str(reporter_filter))
+        active_filters.append("记者：%s" % name)
+    if tag_filter:
+        name = next((t.name for t in tag_options if t.id == tag_filter), str(tag_filter))
+        active_filters.append("标签：%s" % name)
+    adv_count = sum(1 for value in (reporter_filter, tag_filter) if value)
+
     return render(
         request,
         "scores/index.html",
@@ -205,6 +214,9 @@ def score_page(request):
             "tag_options": tag_options,
             "jf": reporter_filter,
             "tg": tag_filter,
+            "active_filters": active_filters,
+            "adv_active": bool(adv_count),
+            "adv_count": adv_count,
             "notice": notice,
             "warning": warning,
         },

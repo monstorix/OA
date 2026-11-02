@@ -441,6 +441,20 @@ def docform_meta(request):
     response["Cache-Control"] = "no-store"
     return response
 
+def _picker_filters(kw: str, type_raw: str, status_raw: str, gjdate) -> list[str]:
+    """审播单选择页的「已生效条件」摘要。"""
+    items = []
+    if kw:
+        items.append("关键字：%s" % kw)
+    if type_raw in ("0", "1"):
+        items.append("类型：%s" % ("标准" if type_raw == "0" else "新媒"))
+    if status_raw in ("0", "1", "2"):
+        items.append("状态：%s" % {"0": "未审", "1": "已通过", "2": "未通过"}[status_raw])
+    if gjdate:
+        items.append("播出日期：%s" % gjdate.strftime("%Y-%m-%d"))
+    return items
+
+
 @role_required()
 def docform_picker(request):
     denied = _editor_guard(request)
@@ -488,6 +502,9 @@ def docform_picker(request):
             "status_filter": status_raw if status_raw in ("0", "1", "2") else "",
             "gjdate": gjdate.strftime("%Y-%m-%d") if gjdate else "",
             "templates": templates,
+            "active_filters": _picker_filters(kw, type_raw, status_raw, gjdate),
+            "adv_active": bool(type_raw or status_raw or gjdate),
+            "adv_count": sum(1 for value in (type_raw, status_raw, gjdate) if value),
         },
     )
 
