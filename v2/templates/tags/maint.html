@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}标签维护 · {{ site_name }}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+
+{% block content %}
+{% include "tags/_header.html" %}
+
+<div class="app-stat-grid">
+  <div class="app-stat">
+    <div class="app-stat-label">{{ platform0_name }} 稿件</div>
+    <div class="app-stat-value">{{ platform0_count }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">{{ platform1_name }} 稿件</div>
+    <div class="app-stat-value">{{ platform1_count }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">无效分类</div>
+    <div class="app-stat-value{% if bad_kind %} has-text-danger{% endif %}">{{ bad_kind }}</div>
+  </div>
+  <div class="app-stat">
+    <div class="app-stat-label">一稿多类型</div>
+    <div class="app-stat-value{% if multi_type %} has-text-danger{% endif %}">{{ multi_type }}</div>
+  </div>
+</div>
+
+<div class="box">
+  <div class="app-section-head">
+    <h2 class="app-section-title">数据一致性</h2>
+    <div class="app-section-actions">
+      <form method="post" action="{% url 'tag_kindfix' %}">
+        {% csrf_token %}
+        <button class="button is-small is-light" type="submit"{% if not bad_kind %} disabled{% endif %}
+                data-confirm="将无效分类的标签统一归为「专栏」？">
+          <span class="icon is-small"><i data-lucide="wrench"></i></span><span>归一无效分类</span>
+        </button>
+      </form>
+      <form method="post" action="{% url 'tag_typefix' %}">
+        {% csrf_token %}
+        <button class="button is-small is-light" type="submit"{% if not multi_type %} disabled{% endif %}
+                data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
+          <span class="icon is-small"><i data-lucide="eraser"></i></span><span>清理重复类型标签</span>
+        </button>
+      </form>
+    </div>
+  </div>
+  <p class="help mb-0">「无效分类」指分类值不是类型/专栏的历史标签；「一稿多类型」指同一稿件挂接了多个类型标签。两项修复均为幂等操作，可重复执行。</p>
+</div>
+
+<div class="box">
+  <div class="app-section-head">
+    <h2 class="app-section-title">平台标签显示</h2>
+  </div>
+  <p class="help mb-2">平台标签派生自稿件类型，不是标签表里的行；此处只调整全站显示名与底色。</p>
+  <form method="post" action="{% url 'tag_platform_save' %}">
+    {% csrf_token %}
+    <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
+      <div class="control">
+        <span class="tag has-icon tag-badge tag-pf" style="background:{{ platform0_color }};">
+          <i data-lucide="tv"></i>{{ platform0_name }}
+        </span>
+      </div>
+      <div class="control">
+        <input class="input is-small" type="text" name="pname0" maxlength="20" value="{{ platform0_name }}"
+               style="width:7rem;" aria-label="标准平台显示名">
+      </div>
+      <div class="control">
+        <div class="select is-small">
+          <select name="pcolor0" aria-label="标准平台配色">
+            {% for p in palette %}
+              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if platform0_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="control"><span class="is-size-7 has-text-grey">{{ platform0_count }} 篇</span></div>
+
+      <div class="control" style="margin-left:1rem;">
+        <span class="tag has-icon tag-badge tag-pf" style="background:{{ platform1_color }};">
+          <i data-lucide="smartphone"></i>{{ platform1_name }}
+        </span>
+      </div>
+      <div class="control">
+        <input class="input is-small" type="text" name="pname1" maxlength="20" value="{{ platform1_name }}"
+               style="width:7rem;" aria-label="新媒平台显示名">
+      </div>
+      <div class="control">
+        <div class="select is-small">
+          <select name="pcolor1" aria-label="新媒平台配色">
+            {% for p in palette %}
+              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if platform1_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="control"><span class="is-size-7 has-text-grey">{{ platform1_count }} 篇</span></div>
+
+      <div class="control">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存平台设置</span>
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'ui.js' %}?v=20261102"></script>
+{% endblock %}

@@ -1,16 +1,13 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}标签管理 · {{ site_name }}{% endblock %}
+{% block title %}标签库 · {{ site_name }}{% endblock %}
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<header class="app-page-header">
-  <h1 class="app-page-title">标签库</h1>
-  <span class="app-page-sub">标签维护、批量挂接与平台显示</span>
-</header>
+{% include "tags/_header.html" %}
 
-<form class="box" method="get" action="{% url 'tags_list' %}">
-  <div class="field is-grouped">
+<form class="app-filter-bar" method="get" action="{% url 'tags_list' %}">
+  <div class="field is-grouped mb-0">
     <div class="control">
       <input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询" style="width:11rem;">
     </div>
@@ -20,36 +17,6 @@
     {% endif %}
   </div>
 </form>
-
-{% if msg %}
-  <div class="notification is-danger is-light py-2">{{ msg }}</div>
-{% endif %}
-{% if ok_msg %}
-  <div class="notification is-success is-light py-2">{{ ok_msg }}</div>
-{% endif %}
-
-<div class="is-flex is-flex-wrap-wrap is-align-items-center mb-1">
-  <span class="is-size-7 has-text-grey">
-    无效分类 <strong{% if bad_kind %} class="has-text-danger"{% endif %}>{{ bad_kind }}</strong>
-    　一稿多类型 <strong{% if multi_type %} class="has-text-danger"{% endif %}>{{ multi_type }}</strong>
-  </span>
-  <div class="buttons mb-0 ml-auto">
-    <form method="post" action="{% url 'tag_kindfix' %}">
-      {% csrf_token %}
-      <button class="button is-small is-light" type="submit"{% if not bad_kind %} disabled{% endif %}
-              data-confirm="将无效分类的标签统一归为「专栏」？">
-        <span class="icon is-small"><i data-lucide="wrench"></i></span><span>归一无效分类</span>
-      </button>
-    </form>
-    <form method="post" action="{% url 'tag_typefix' %}">
-      {% csrf_token %}
-      <button class="button is-small is-light" type="submit"{% if not multi_type %} disabled{% endif %}
-              data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
-        <span class="icon is-small"><i data-lucide="eraser"></i></span><span>清理重复类型标签</span>
-      </button>
-    </form>
-  </div>
-</div>
 
 <div class="buttons mb-2">
   <a class="button is-small{% if kd == 0 %} is-link{% endif %}" href="{% url 'tags_list' %}?kw={{ kw|urlencode }}">全部</a>
@@ -142,103 +109,123 @@
       </div>
     {% else %}
       <h2 class="title is-5 mt-3 mb-1">还没有任何标签</h2>
-      <p class="help mb-0">使用下方「新增标签」创建第一个类型或专栏标签。</p>
+      <p class="help mb-0">新建第一个类型或专栏标签，或在「批量挂接」中从旧稿生成。</p>
+      <div class="buttons is-centered mt-4 mb-1">
+        <button type="button" class="button is-small is-link" data-tag-add-open>
+          <span class="icon is-small"><i data-lucide="plus"></i></span><span>新建标签</span>
+        </button>
+      </div>
     {% endif %}
   </div>
 {% endif %}
 
-<div class="box">
-  <h2 class="title is-6 mb-2">新增标签</h2>
-  <form method="post" action="{% url 'tag_add' %}">
-    {% csrf_token %}
-    <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
-      <div class="control">
-        <input class="input is-small" type="text" id="name" name="name" maxlength="50"
-               placeholder="标签名称" style="width:11rem;" required>
-      </div>
-      <div class="control">
-        <div class="select is-small">
-          <select name="kind" aria-label="标签分类">
-            <option value="3" selected>专栏（可多值）</option>
-            <option value="2">类型（稿件类目，单值）</option>
-          </select>
+<div class="modal" id="tagAddModal">
+  <div class="modal-background" data-tag-add-close></div>
+  <div class="modal-card ui-modal-sm">
+    <header class="modal-card-head">
+      <p class="modal-card-title">新建标签</p>
+      <button type="button" class="delete" aria-label="关闭" data-tag-add-close></button>
+    </header>
+    <form method="post" action="{% url 'tag_add' %}">
+      {% csrf_token %}
+      <section class="modal-card-body">
+        <div class="field">
+          <label class="label is-small mb-1" for="tagAddName">标签名称</label>
+          <div class="control"><input class="input is-small" id="tagAddName" type="text" name="name" maxlength="50" required></div>
         </div>
-      </div>
-      <div class="control">
-        <div class="select is-small">
-          <select name="color" aria-label="背景色">
-            {% for p in palette %}
-              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if forloop.first %} selected{% endif %}>{{ p.name }}</option>
-            {% endfor %}
-          </select>
+        <div class="field">
+          <label class="label is-small mb-1">预览</label>
+          <div class="control">
+            <span id="tagAddPreview" class="tag has-icon tag-badge tag-col" style="background:{{ palette.0.value }};">
+              <i data-lucide="hash"></i><span id="tagAddPreviewText">标签预览</span>
+            </span>
+          </div>
         </div>
-      </div>
-      <div class="control">
+        <div class="field">
+          <label class="label is-small mb-1" for="tagAddKind">分类</label>
+          <div class="control">
+            <div class="select is-small is-fullwidth">
+              <select id="tagAddKind" name="kind">
+                <option value="3" selected>专栏（可多值）</option>
+                <option value="2">类型（每稿仅 1 个）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="field mb-0">
+          <label class="label is-small mb-1" for="tagAddColor">背景色</label>
+          <div class="control">
+            <div class="select is-small is-fullwidth">
+              <select id="tagAddColor" name="color">
+                {% for p in palette %}
+                  <option value="{{ p.value }}"{% if forloop.first %} selected{% endif %}>{{ p.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+      <footer class="modal-card-foot">
         <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="plus"></i></span><span>增加</span>
+          <span class="icon is-small"><i data-lucide="plus"></i></span><span>创建标签</span>
         </button>
-      </div>
-    </div>
-    <p class="help mb-0 mt-2">类型标签每篇稿件仅 1 个；专栏标签可多值；平台标签由稿件类型决定，不在此创建。</p>
-  </form>
-</div>
-
-<div class="box">
-  <h2 class="title is-6 mb-2">平台标签</h2>
-  <p class="help mb-2">平台标签派生自稿件类型，不是标签表里的行；此处只调整全站显示名与底色。</p>
-  <form method="post" action="{% url 'tag_platform_save' %}">
-    {% csrf_token %}
-    <div class="field is-grouped is-grouped-multiline is-align-items-center mb-0">
-      <div class="control">
-        <span class="tag has-icon tag-badge tag-pf" style="background:{{ platform0_color }};">
-          <i data-lucide="tv"></i>{{ platform0_name }}
-        </span>
-      </div>
-      <div class="control">
-        <input class="input is-small" type="text" name="pname0" maxlength="20" value="{{ platform0_name }}"
-               style="width:7rem;" aria-label="标准平台显示名">
-      </div>
-      <div class="control">
-        <div class="select is-small">
-          <select name="pcolor0" aria-label="标准平台配色">
-            {% for p in palette %}
-              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if platform0_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-      <div class="control"><span class="is-size-7 has-text-grey">{{ platform0_count }} 篇</span></div>
-
-      <div class="control" style="margin-left:1rem;">
-        <span class="tag has-icon tag-badge tag-pf" style="background:{{ platform1_color }};">
-          <i data-lucide="smartphone"></i>{{ platform1_name }}
-        </span>
-      </div>
-      <div class="control">
-        <input class="input is-small" type="text" name="pname1" maxlength="20" value="{{ platform1_name }}"
-               style="width:7rem;" aria-label="新媒平台显示名">
-      </div>
-      <div class="control">
-        <div class="select is-small">
-          <select name="pcolor1" aria-label="新媒平台配色">
-            {% for p in palette %}
-              <option value="{{ p.value }}" style="background:{{ p.value }};"{% if platform1_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-      <div class="control"><span class="is-size-7 has-text-grey">{{ platform1_count }} 篇</span></div>
-
-      <div class="control">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存平台设置</span>
-        </button>
-      </div>
-    </div>
-  </form>
+        <button class="button is-small is-light" type="button" data-tag-add-close>取消</button>
+      </footer>
+    </form>
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{% static 'ui.js' %}?v=20261102"></script>
+<script>
+  (function () {
+    var modal = document.getElementById('tagAddModal');
+    if (!modal) { return; }
+    var nameInput = document.getElementById('tagAddName');
+    var kindSel = document.getElementById('tagAddKind');
+    var colorSel = document.getElementById('tagAddColor');
+    var preview = document.getElementById('tagAddPreview');
+    var previewText = document.getElementById('tagAddPreviewText');
+
+    function refreshPreview() {
+      var name = (nameInput && nameInput.value.trim()) || '标签预览';
+      if (previewText) { previewText.textContent = name; }
+      if (preview) {
+        preview.style.background = colorSel ? colorSel.value : '#E5ECF9';
+        preview.classList.toggle('tag-type', kindSel && kindSel.value === '2');
+        preview.classList.toggle('tag-col', !kindSel || kindSel.value !== '2');
+      }
+    }
+
+    function openAdd() {
+      modal.classList.add('is-active');
+      if (nameInput) { nameInput.focus(); }
+    }
+    function closeAdd() {
+      modal.classList.remove('is-active');
+    }
+
+    document.querySelectorAll('#tagAddOpen, [data-tag-add-open]').forEach(function (el) {
+      el.addEventListener('click', openAdd);
+    });
+    modal.querySelectorAll('[data-tag-add-close]').forEach(function (el) {
+      el.addEventListener('click', closeAdd);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && modal.classList.contains('is-active')) { closeAdd(); }
+    });
+    if (nameInput) { nameInput.addEventListener('input', refreshPreview); }
+    if (kindSel) { kindSel.addEventListener('change', refreshPreview); }
+    if (colorSel) { colorSel.addEventListener('change', refreshPreview); }
+    if (colorSel) {
+      Array.prototype.forEach.call(colorSel.options, function (option) {
+        if (option.value.toLowerCase() === colorSel.value.toLowerCase()) {
+          option.selected = true;
+        }
+      });
+    }
+    refreshPreview();
+  })();
+</script>
 {% endblock %}

@@ -44,7 +44,7 @@
                     <span class="icon is-small"><i data-lucide="chevron-down"></i></span>
                   </button>
                   <div class="app-nav-menu">
-                    <a href="{% url 'tags_list' %}"{% if view == 'tags_list' %} class="is-active"{% endif %}>标签库</a>
+                    <a href="{% url 'tags_list' %}"{% if view == 'tags_list' or view == 'tag_attach' or view == 'tag_attach_apply' or view == 'tag_maint' %} class="is-active"{% endif %}>标签库</a>
                     <a href="{% url 'templates' %}"{% if view == 'templates' %} class="is-active"{% endif %}>模板与栏目</a>
                   </div>
                 </div>

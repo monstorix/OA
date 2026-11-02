@@ -9,7 +9,9 @@ NAV_GROUPS = {
         "docform_picker", "docform_print",
         "rd_list", "rd_create", "rd_edit", "rd_print",
     },
-    "resources": {"tags_list", "templates"},
+    "resources": {
+        "tags_list", "tag_attach", "tag_attach_apply", "tag_maint", "templates",
+    },
     "system": {
         "manage_home", "user_list", "user_new", "user_edit",
         "site_settings", "migrate",

@@ -7,15 +7,19 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlencode
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
 
 from core.decorators import role_required
 from core.models import Doc, DocTag, SiteSetting, Tag
 from core.tagconfig import PALETTE, platform_cfg, tag_color
+
+SPACE_RE = re.compile(r"\s+")
 
 PAGE_SIZE = 20
 EDITOR_ROLES = {"bj", "admin"}
@@ -32,8 +36,37 @@ def _to_int(raw, default: int = 0) -> int:
         return default
 
 
-def _redirect(**params):
-    return redirect("/tags/?" + urlencode(params) if params else "/tags/")
+def _redirect(path: str = "/tags/", **params):
+    return redirect(f"{path}?{urlencode(params)}" if params else path)
+
+
+def _normalize_col(raw: str | None) -> str:
+    """专栏名规范化：去掉用户可能一并粘贴的【】，保留内部空格。"""
+    text = (raw or "").strip().replace("【", "").replace("】", "").strip()
+    return text[:50]
+
+
+def _match_pattern(name: str, mode: str) -> str:
+    compact = SPACE_RE.sub("", name or "")
+    if not compact:
+        return ""
+    return f"【{compact}】" if mode != "any" else compact
+
+
+def _attach_queryset(name: str, mode: str):
+    pattern = _match_pattern(name, mode)
+    if not pattern:
+        return Doc.objects.none(), pattern
+    return (
+        Doc.objects.filter(
+            Q(DocTitlePlain__contains=pattern) | Q(DocPlain__contains=pattern)
+        ),
+        pattern,
+    )
+
+
+def _palette_options():
+    return [{"name": name, "value": value} for name, value in PALETTE]
 
 
 @role_required()
@@ -82,6 +115,45 @@ def tag_list(request):
         for tag in tags
     ]
 
+    error_messages = {
+        "name": "标签名称不能为空",
+        "long": "标签名称不能超过 50 字",
+        "dup": "同名标签已存在，请换个名称",
+        "missing": "未指定标签",
+        "fail": "操作失败，请重试",
+    }
+    msg = error_messages.get((request.GET.get("err") or "").strip(), "")
+
+    added = (request.GET.get("added") or "").strip()[:50]
+    ok_msg = f"标签「{added}」已创建。" if added else ""
+
+    page_base = "?" + urlencode({"kw": kw, "kd": kd}) + "&page=" if (kw or kd) else "?page="
+
+    return render(
+        request,
+        "tags/list.html",
+        {
+            "active_tab": "list",
+            "rows": rows,
+            "total": total,
+            "page": page,
+            "total_pages": total_pages,
+            "kw": kw,
+            "kd": kd,
+            "msg": msg,
+            "ok_msg": ok_msg,
+            "palette": _palette_options(),
+            "page_base": page_base,
+        },
+    )
+
+
+@role_required()
+def tag_maint(request):
+    """平台标签显示配置与历史数据一致性维护。"""
+    if not _is_editor(request.user):
+        return redirect("/docs/?denied=area")
+
     doc_total = Doc.objects.count()
     newmedia = Doc.objects.filter(type=1).count()
     platforms = platform_cfg()
@@ -96,39 +168,20 @@ def tag_list(request):
         )
         multi_type = int(cur.fetchone()[0])
 
-    error_messages = {
-        "name": "标签名称不能为空",
-        "long": "标签名称不能超过 50 字",
-        "dup": "同名标签已存在，请换个名称",
-        "missing": "未指定标签",
-        "fail": "操作失败，请重试",
-    }
-    msg = error_messages.get((request.GET.get("err") or "").strip(), "")
-
-    added = (request.GET.get("added") or "").strip()[:50]
-    ok_msg = f"标签「{added}」已创建。" if added else ""
     fixed_messages = {
         "kind": "无效分类已归一为「专栏」。",
         "type": "一稿多类型标签已清理（每稿保留最早的一条）。",
         "plat": "平台标签的显示名与配色已保存。",
     }
-    ok_msg = ok_msg or fixed_messages.get((request.GET.get("fixed") or "").strip(), "")
-
-    page_base = "?" + urlencode({"kw": kw, "kd": kd}) + "&page=" if (kw or kd) else "?page="
+    ok_msg = fixed_messages.get((request.GET.get("fixed") or "").strip(), "")
 
     return render(
         request,
-        "tags/list.html",
+        "tags/maint.html",
         {
-            "rows": rows,
-            "total": total,
-            "page": page,
-            "total_pages": total_pages,
-            "kw": kw,
-            "kd": kd,
-            "msg": msg,
+            "active_tab": "maint",
             "ok_msg": ok_msg,
-            "palette": [{"name": name, "value": value} for name, value in PALETTE],
+            "palette": _palette_options(),
             "platform0_name": platforms[0][0],
             "platform0_color": platforms[0][1],
             "platform0_count": doc_total - newmedia,
@@ -137,8 +190,130 @@ def tag_list(request):
             "platform1_count": newmedia,
             "bad_kind": bad_kind,
             "multi_type": multi_type,
-            "page_base": page_base,
         },
+    )
+
+
+@role_required()
+def tag_attach(request):
+    """旧稿专栏标签化：按关键字或【标记】预览匹配，确认后批量挂接。"""
+    if not _is_editor(request.user):
+        return redirect("/docs/?denied=area")
+
+    name = _normalize_col(request.GET.get("name"))
+    mode = "any" if (request.GET.get("mode") or "") == "any" else "marker"
+    color = tag_color(request.GET.get("color"))
+    pattern = _match_pattern(name, mode)
+
+    context = {
+        "active_tab": "attach",
+        "name": name,
+        "mode": mode,
+        "color": color,
+        "palette": _palette_options(),
+        "matched_total": 0,
+        "samples": [],
+        "existing": None,
+        "conflict": "",
+    }
+
+    error_messages = {
+        "name": "请先输入标签名称，再搜索旧稿挂接。",
+        "none": "没有匹配的稿件。",
+        "kind": "同名标签已存在且不是专栏标签，请更换名称。",
+        "fail": "标签创建失败，请重试。",
+    }
+    context["msg"] = error_messages.get((request.GET.get("err") or "").strip(), "")
+
+    applied = (request.GET.get("applied") or "") == "1"
+    if applied:
+        context["ok_msg"] = (
+            f"已挂接 {_to_int(request.GET.get('attached'), 0)} 篇"
+            f"（此前已挂接 {_to_int(request.GET.get('already'), 0)} 篇保持不变）。"
+        )
+
+    if not name:
+        return render(request, "tags/attach.html", context)
+
+    queryset, pattern = _attach_queryset(name, mode)
+    existing = Tag.objects.filter(name=name).first()
+    context["existing"] = existing
+    if existing is not None and _to_int(existing.kind, 3) != 3:
+        context["conflict"] = "同名标签已存在且不是专栏标签，请更换名称后再挂接。"
+        return render(request, "tags/attach.html", context)
+
+    total = queryset.count()
+    samples = list(
+        queryset.order_by("-id").values("id", "DocTitle", "DocTitlePlain")[:30]
+    )
+    context["matched_total"] = total
+    context["samples"] = [
+        {
+            "id": row["id"],
+            "title": row["DocTitle"] or "",
+            "hit": "标题" if pattern in (row["DocTitlePlain"] or "") else "正文",
+        }
+        for row in samples
+    ]
+    return render(request, "tags/attach.html", context)
+
+
+@role_required()
+def tag_attach_apply(request):
+    """确认挂接：创建或复用同名专栏标签，按匹配结果幂等批量挂接。"""
+    if request.method != "POST":
+        return HttpResponseBadRequest("仅支持 POST")
+    if not _is_editor(request.user):
+        return redirect("/docs/?denied=area")
+
+    name = _normalize_col(request.POST.get("name"))
+    mode = "any" if (request.POST.get("mode") or "") == "any" else "marker"
+    color = tag_color(request.POST.get("color"))
+    if not name:
+        return _redirect("/tags/attach/", err="name")
+
+    queryset, _pattern = _attach_queryset(name, mode)
+    doc_ids = list(queryset.values_list("id", flat=True))
+    if not doc_ids:
+        return _redirect("/tags/attach/", name=name, mode=mode, err="none")
+
+    tag = Tag.objects.filter(name=name).first()
+    if tag is not None and _to_int(tag.kind, 3) != 3:
+        return _redirect("/tags/attach/", name=name, mode=mode, err="kind")
+
+    created = False
+    if tag is None:
+        try:
+            tag = Tag.objects.create(name=name, color=color, kind=3)
+            created = True
+        except IntegrityError:
+            tag = Tag.objects.filter(name=name).first()
+    if tag is None:
+        return _redirect("/tags/attach/", name=name, mode=mode, err="fail")
+
+    already = set(
+        DocTag.objects.filter(tags_id=tag.id, doc_id__in=doc_ids).values_list(
+            "doc_id", flat=True
+        )
+    )
+    new_ids = [doc_id for doc_id in doc_ids if doc_id not in already]
+    if new_ids:
+        with transaction.atomic():
+            with connection.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s) "
+                    "ON DUPLICATE KEY UPDATE tags_id=tags_id",
+                    [(doc_id, tag.id) for doc_id in new_ids],
+                )
+    return _redirect(
+        "/tags/attach/",
+        name=name,
+        mode=mode,
+        applied=1,
+        attached=len(new_ids),
+        already=len(already),
+        tag=tag.id,
+        created=1 if created else 0,
     )
 
 
@@ -222,7 +397,7 @@ def tag_kindfix(request):
     if not _is_editor(request.user):
         return redirect("/docs/?denied=area")
     Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
-    return _redirect(fixed="kind")
+    return _redirect("/tags/maint/", fixed="kind")
 
 
 @role_required()
@@ -245,7 +420,7 @@ def tag_typefix(request):
                     "AND tags_id IN (SELECT id FROM tags WHERE kind = 2)",
                     [int(doc_id), int(keep_id)],
                 )
-    return _redirect(fixed="type")
+    return _redirect("/tags/maint/", fixed="type")
 
 
 @role_required()
@@ -268,4 +443,4 @@ def tag_platform_save(request):
             SiteSetting.objects.update_or_create(
                 setting_key=key, defaults={"setting_value": value}
             )
-    return _redirect(fixed="plat")
+    return _redirect("/tags/maint/", fixed="plat")

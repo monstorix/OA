@@ -1,0 +1,36 @@
+{% comment %}
+标签工作台共用头部：标题、主操作、页签与全局消息。
+需要 active_tab（list / attach / maint）、msg、ok_msg。
+{% endcomment %}
+<header class="app-page-header">
+  <h1 class="app-page-title">标签库</h1>
+  <span class="app-page-sub">标签维护、旧稿批量挂接与平台显示</span>
+  {% if active_tab == 'list' %}
+    <div class="app-page-actions">
+      <button type="button" class="button is-small is-link" id="tagAddOpen">
+        <span class="icon is-small"><i data-lucide="plus"></i></span><span>新建标签</span>
+      </button>
+    </div>
+  {% endif %}
+</header>
+
+<div class="tabs is-boxed">
+  <ul>
+    <li{% if active_tab == 'list' %} class="is-active"{% endif %}>
+      <a href="{% url 'tags_list' %}"{% if active_tab == 'list' %} aria-current="page"{% endif %}>标签库</a>
+    </li>
+    <li{% if active_tab == 'attach' %} class="is-active"{% endif %}>
+      <a href="{% url 'tag_attach' %}"{% if active_tab == 'attach' %} aria-current="page"{% endif %}>批量挂接</a>
+    </li>
+    <li{% if active_tab == 'maint' %} class="is-active"{% endif %}>
+      <a href="{% url 'tag_maint' %}"{% if active_tab == 'maint' %} aria-current="page"{% endif %}>平台与维护</a>
+    </li>
+  </ul>
+</div>
+
+{% if msg %}
+  <div class="notification is-danger is-light py-2">{{ msg }}</div>
+{% endif %}
+{% if ok_msg %}
+  <div class="notification is-success is-light py-2">{{ ok_msg }}</div>
+{% endif %}
