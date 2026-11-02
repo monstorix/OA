@@ -13,7 +13,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
 
 from django.db import connection, transaction
@@ -195,6 +195,54 @@ def docs_new_check(request):
     return JsonResponse({"ok": True, "cnt": count, "maxId": max_id})
 
 
+def _active_locks(doc_id: int, user_id: int) -> list[dict]:
+    now = datetime.now()
+    rows = (
+        DocEditLock.objects.filter(
+            doc_id=doc_id, hb_time__gte=now - timedelta(seconds=90)
+        )
+        .exclude(user_id=user_id)
+        .order_by("user_id")
+    )
+    return [
+        {
+            "name": row.user_name or "未知用户",
+            "secs": max(0, int((now - row.hb_time).total_seconds())) if row.hb_time else 0,
+        }
+        for row in rows
+    ]
+
+
+def doc_edit_lock(request, doc_id: int):
+    """编辑软锁心跳：登记/释放本人标记，返回其他活跃编辑者。"""
+    user = request.user
+    if not getattr(user, "is_authenticated", False):
+        return JsonResponse({"ok": False}, status=401)
+    act = (request.GET.get("act") or "").strip()
+    if act not in ("hb", "release") or not Doc.objects.filter(pk=doc_id).exists():
+        return JsonResponse({"ok": False}, status=400)
+
+    now = datetime.now()
+    stale_before = now - timedelta(minutes=10)
+    with connection.cursor() as cur:
+        cur.execute("DELETE FROM doc_edit_locks WHERE hb_time < %s", [stale_before])
+        if act == "release":
+            cur.execute(
+                "DELETE FROM doc_edit_locks WHERE doc_id=%s AND user_id=%s",
+                [doc_id, user.id],
+            )
+        else:
+            cur.execute(
+                "INSERT INTO doc_edit_locks (doc_id,user_id,user_name,hb_time) "
+                "VALUES (%s,%s,%s,%s) ON DUPLICATE KEY UPDATE "
+                "user_name=VALUES(user_name), hb_time=VALUES(hb_time)",
+                [doc_id, user.id, user.username or "", now],
+            )
+
+    others = [] if act == "release" else _active_locks(doc_id, user.id)
+    return JsonResponse({"ok": True, "others": others}, json_dumps_params={"ensure_ascii": False})
+
+
 def _own_ok(user, doc) -> bool:
     if _is_editor(user):
         return True
@@ -339,6 +387,7 @@ def doc_edit(request, doc_id: int = 0):
 
     platforms = _platform_cfg()
     revision_items = _revision_items(doc_id, users_by_id, users_by_name) if doc_id else []
+    lock_others = _active_locks(doc_id, user.id) if doc_id else []
 
     rep_data = {
         "users": {str(u["id"]): (u["username"] or "") for u in users},
@@ -377,6 +426,7 @@ def doc_edit(request, doc_id: int = 0):
             "platform0_name": platforms[0][0],
             "platform1_name": platforms[1][0],
             "revision_items": revision_items,
+            "lock_others": lock_others,
         },
     )
 

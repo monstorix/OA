@@ -9,6 +9,7 @@ urlpatterns = [
     path("new/", docs_views.doc_edit, {"doc_id": 0}, name="docs_new"),
     path("new-check/", docs_views.docs_new_check, name="docs_new_check"),
     path("<int:doc_id>/edit/", docs_views.doc_edit, name="docs_edit"),
+    path("<int:doc_id>/edit-lock/", docs_views.doc_edit_lock, name="docs_edit_lock"),
     path("<int:doc_id>/preview/", search_views.doc_preview, name="doc_preview"),
     path("save/<int:doc_id>/", docs_views.doc_save, name="docs_save"),
     path("batch/download/", docs_views.doc_batch_download, name="docs_batch_download"),

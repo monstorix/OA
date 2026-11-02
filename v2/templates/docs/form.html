@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}编辑稿件 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0" data-keepalive="off"{% endblock %}
+{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0" data-keepalive="off"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css"
@@ -16,6 +16,16 @@
   </button>
   <h1 class="title is-4">编辑稿件</h1>
 </div>
+
+{% if lock_others %}
+  <div class="notification is-warning is-light py-2" id="editLockBanner">
+    <span class="is-size-7 has-text-weight-bold mr-1">注意：</span>
+    {% for lock in lock_others %}
+      <span class="tag is-warning is-light mr-1"><i data-lucide="pen-line"></i>{{ lock.name }} 正在编辑</span>
+    {% endfor %}
+    <span class="is-size-7 has-text-grey">保存时如遇冲突将给出对照与处理选项。</span>
+  </div>
+{% endif %}
 
 <form name="myform" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
   {% csrf_token %}
@@ -214,6 +224,7 @@
 <script src="{% static 'dmp/diff_match_patch.js' %}"></script>
 <script src="{% static 'revdiff.js' %}"></script>
 <script src="{% static 'DocEdit.js' %}?v=20261102"></script>
+<script src="{% static 'docs_collab.js' %}?v=20261102"></script>
 <script>
   function v2Submit(e) {
     var titleInput = document.getElementById('DocTitle');
