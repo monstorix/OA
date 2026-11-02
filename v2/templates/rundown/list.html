@@ -16,6 +16,9 @@
       <a class="button is-small" href="{% url 'rd_list' %}?rd={{ next_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看后一日">
         <span>后一日</span><span class="icon is-small"><i data-lucide="chevron-right"></i></span>
       </a>
+      <a class="button is-small is-light" href="{% url 'templates' %}">
+        <span class="icon is-small"><i data-lucide="table-properties"></i></span><span>模板与栏目管理</span>
+      </a>
     </div>
     <form method="get" action="{% url 'rd_list' %}" class="field has-addons mb-0">
       {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}

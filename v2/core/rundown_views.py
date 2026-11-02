@@ -82,7 +82,7 @@ def _register_col(name: str | None) -> None:
     if not value:
         return
     try:
-        RundownCol.objects.get_or_create(name=value)
+        RundownCol.objects.get_or_create(name=value, defaults={"sortno": 0})
     except Exception:  # noqa: BLE001 —— 栏目字典登记失败不应阻断编排
         pass
 
