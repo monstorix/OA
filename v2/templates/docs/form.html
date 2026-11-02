@@ -10,12 +10,20 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <button type="button" class="button is-small is-light" onclick="v2Return();" aria-label="返回稿件库" title="返回稿件库">
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
     <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
-  </button>
-  <h1 class="title is-4">编辑稿件</h1>
-</div>
+  </a>
+  <h1 class="app-page-title">{% if is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
+  <span class="app-page-sub">
+    {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
+  </span>
+  <div class="app-page-actions">
+    <button class="button is-small is-link" type="submit" form="docForm">
+      <span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span>
+    </button>
+  </div>
+</header>
 
 {% if lock_others %}
   <div class="notification is-warning is-light py-2" id="editLockBanner">
@@ -27,7 +35,7 @@
   </div>
 {% endif %}
 
-<form name="myform" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
+<form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
   {% csrf_token %}
   <input type="hidden" name="baseVer" id="baseVer" value="{{ base_ver }}">
   <input type="hidden" name="RevDiff" id="RevDiff" value="">
@@ -62,9 +70,6 @@
     <div class="column is-one-quarter doc-side-col" id="docSideCol">
       <div class="box doc-publish-panel mb-3">
         <h2 class="title is-6 mb-2">发布</h2>
-        <button class="button is-primary is-fullwidth mb-2" type="submit">
-          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存到服务器</span>
-        </button>
         <button class="button is-fullwidth" type="button" onclick="printDoc();">
           <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印稿件</span>
         </button>
@@ -248,9 +253,6 @@
     }
     if (typeof showPageLoading === 'function') { showPageLoading('正在保存稿件…'); }
     return true;
-  }
-  function v2Return() {
-    window.location.href = "{% url 'docs_list' %}";
   }
 </script>
 {% endblock %}

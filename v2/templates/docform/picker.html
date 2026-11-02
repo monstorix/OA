@@ -4,11 +4,12 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">审播单</h1>
-</div>
+<header class="app-page-header">
+  <h1 class="app-page-title">审播单</h1>
+  <span class="app-page-sub">选择稿件并生成 A5 对切审播单</span>
+</header>
 
-<div class="box mb-3">
+<div class="app-filter-bar">
   <form method="get" action="{% url 'docform_picker' %}" class="field is-grouped is-grouped-multiline mb-0">
     <div class="control">
       <input class="input is-small" type="text" name="kw" value="{{ kw }}" placeholder="标题关键字" style="width:14rem;">
@@ -27,8 +28,8 @@
       <div class="control"><a class="button is-small is-light" href="{% url 'docform_picker' %}">清除条件</a></div>
     {% endif %}
   </form>
-  <p class="help mt-2 mb-0">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
 </div>
+<p class="help mt-2 mb-3">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
 
 {% if rows %}
   <form method="get" action="{% url 'docform_print' %}">

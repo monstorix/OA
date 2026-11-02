@@ -7,15 +7,16 @@
 {% if newdoc_alert %}
   <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
 {% endif %}
-<div class="page-head">
-  <h1 class="title is-4">稿件库</h1>
-  <div class="page-head-actions">
-    <a class="button is-link" href="{% url 'docs_new' %}">
+<header class="app-page-header">
+  <h1 class="app-page-title">稿件库</h1>
+  <span class="app-page-sub">浏览、筛选与批量处理稿件</span>
+  <div class="app-page-actions">
+    <a class="button is-small is-link" href="{% url 'docs_new' %}">
       <span class="icon is-small"><i data-lucide="upload"></i></span>
       <span>上传稿件</span>
     </a>
   </div>
-</div>
+</header>
 
 {% if denied_msg %}
   <div id="deniedToast" class="notification is-warning denied-toast" role="alert">
@@ -146,33 +147,8 @@
       </table>
     </div>
 
-    <nav class="level">
-      <div class="level-left">
-        <div class="level-item"><span class="has-text-grey">合计 {{ total }} 条</span></div>
-      </div>
-      <div class="level-right">
-        <div class="buttons">
-          {% if page > 1 %}
-            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}1">首页</a>
-            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
-          {% else %}
-            <button type="button" class="button is-small" disabled>首页</button>
-            <button type="button" class="button is-small" disabled>上一页</button>
-          {% endif %}
-          <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
-                 value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'docs_list' %}{{ page_base }}');}">
-          <span class="button is-static is-small">/ {{ total_pages }} 页</span>
-          {% if page < total_pages %}
-            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
-            <a class="button is-small" href="{% url 'docs_list' %}{{ page_base }}{{ total_pages }}">末页</a>
-          {% else %}
-            <button type="button" class="button is-small" disabled>下一页</button>
-            <button type="button" class="button is-small" disabled>末页</button>
-          {% endif %}
-          <button type="button" class="button is-small is-link" onclick="goPage('{% url 'docs_list' %}{{ page_base }}')">跳转</button>
-        </div>
-      </div>
-    </nav>
+    {% url 'docs_list' as page_url %}
+    {% include "partials/pagination.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
   </div>
 {% else %}
   <div class="box has-text-centered py-5 mt-5">

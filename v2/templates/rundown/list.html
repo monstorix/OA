@@ -5,9 +5,10 @@
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}">{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">播出串联单</h1>
-  <div class="page-head-actions">
+<header class="app-page-header">
+  <h1 class="app-page-title">播出串联单</h1>
+  <span class="app-page-sub">按播出日期编排、打印与批量导出</span>
+  <div class="app-page-actions">
     <div class="buttons mb-0">
       <a class="button is-small" href="{% url 'rd_list' %}?rd={{ prev_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看前一日">
         <span class="icon is-small"><i data-lucide="chevron-left"></i></span><span>前一日</span>
@@ -28,54 +29,17 @@
     <form method="get" action="{% url 'rd_list' %}" class="field has-addons mb-0">
       {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
       <div class="control"><input class="input is-small rd-daypick" type="date" name="rd" value="{{ target }}" aria-label="播出日期"></div>
-      <div class="control"><button class="button is-small is-link" type="submit">查看当日</button></div>
+      <div class="control"><button class="button is-small is-light" type="submit">查看当日</button></div>
     </form>
+    <button type="button" class="button is-small is-link" id="rdCreateOpen">
+      <span class="icon is-small"><i data-lucide="plus"></i></span><span>新建串联单</span>
+    </button>
   </div>
-</div>
+</header>
 
 {% if msg %}
   <div class="notification is-info is-light py-2">{{ msg }}</div>
 {% endif %}
-
-<div class="box mb-3">
-  <h2 class="title is-6 mb-2">新建串联单</h2>
-  <form method="post" action="{% url 'rd_create' %}">
-    {% csrf_token %}
-    <div class="field is-grouped is-grouped-multiline mb-0">
-      <div class="control">
-        <input class="input is-small rd-daypick" type="date" name="rdate" value="{{ target }}" required aria-label="播出日期">
-      </div>
-      <div class="control">
-        <input class="input is-small" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required style="width:16rem;">
-      </div>
-      <div class="control">
-        <div class="select is-small">
-          <select name="tpl_id" id="rdTplPick" aria-label="打印模板">
-            <option value="0">默认模板</option>
-            {% for tpl in templates %}
-              <option value="{{ tpl.id }}" data-defcol="{{ tpl.defcol }}">{{ tpl.name }}（{{ tpl.scope_label }}）</option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-      <div class="control">
-        <input class="input is-small" type="text" name="colname" id="rdColIn" list="rdColList"
-               maxlength="50" placeholder="整单栏目（可留空）" style="width:10rem;">
-      </div>
-      <div class="control">
-        <input class="input is-small" type="text" name="remark" maxlength="255" placeholder="备注（选填）" style="width:12rem;">
-      </div>
-      <div class="control">
-        <button class="button is-small is-link" type="submit">
-          <span class="icon is-small"><i data-lucide="plus"></i></span><span>创建并编排</span>
-        </button>
-      </div>
-    </div>
-  </form>
-  <datalist id="rdColList">
-    {% for name in col_names %}<option value="{{ name }}">{% endfor %}
-  </datalist>
-</div>
 
 {% if rows %}
   <div class="box py-2 mb-3 is-hidden" id="rdBar" data-export-url="{% url 'rd_export' %}">
@@ -231,9 +195,62 @@
   <div class="box has-text-centered py-5 mt-5">
     <span class="icon is-large has-text-warning"><i data-lucide="clapperboard"></i></span>
     <h2 class="title is-5 mt-3 mb-1">该日期还没有串联单</h2>
-    <p class="help mb-0">在上方填写日期与标题即可创建当日编排。</p>
+    <p class="help mb-0">点右上角「新建串联单」创建当日编排。</p>
   </div>
 {% endif %}
+
+<div class="modal" id="rdCreateModal">
+  <div class="modal-background" data-rd-close></div>
+  <div class="modal-card ui-modal-sm">
+    <header class="modal-card-head">
+      <p class="modal-card-title">新建串联单</p>
+      <button type="button" class="delete" aria-label="关闭" data-rd-close></button>
+    </header>
+    <form method="post" action="{% url 'rd_create' %}">
+      {% csrf_token %}
+      <section class="modal-card-body">
+        <div class="field">
+          <label class="label is-small mb-1" for="rdNewDate">播出日期</label>
+          <div class="control"><input class="input is-small" id="rdNewDate" type="date" name="rdate" value="{{ target }}" required></div>
+        </div>
+        <div class="field">
+          <label class="label is-small mb-1" for="rdNewTitle">标题</label>
+          <div class="control"><input class="input is-small" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required></div>
+        </div>
+        <div class="field">
+          <label class="label is-small mb-1" for="rdTplPick">打印模板</label>
+          <div class="control">
+            <div class="select is-small is-fullwidth">
+              <select name="tpl_id" id="rdTplPick" aria-label="打印模板">
+                <option value="0">默认模板</option>
+                {% for tpl in templates %}
+                  <option value="{{ tpl.id }}" data-defcol="{{ tpl.defcol }}">{{ tpl.name }}（{{ tpl.scope_label }}）</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label is-small mb-1" for="rdColIn">整单栏目（可留空）</label>
+          <div class="control"><input class="input is-small" type="text" name="colname" id="rdColIn" list="rdColList" maxlength="50"></div>
+        </div>
+        <div class="field mb-0">
+          <label class="label is-small mb-1" for="rdNewRemark">备注（选填）</label>
+          <div class="control"><input class="input is-small" id="rdNewRemark" type="text" name="remark" maxlength="255"></div>
+        </div>
+      </section>
+      <footer class="modal-card-foot">
+        <button class="button is-small is-link" type="submit">
+          <span class="icon is-small"><i data-lucide="plus"></i></span><span>创建并编排</span>
+        </button>
+        <button class="button is-small is-light" type="button" data-rd-close>取消</button>
+      </footer>
+    </form>
+  </div>
+</div>
+<datalist id="rdColList">
+  {% for name in col_names %}<option value="{{ name }}">{% endfor %}
+</datalist>
 {% endblock %}
 
 {% block scripts %}
@@ -241,6 +258,27 @@
 <script src="{% static 'rundown_batch.js' %}?v=20261102"></script>
 <script>
   (function () {
+    var modal = document.getElementById('rdCreateModal');
+    var openBtn = document.getElementById('rdCreateOpen');
+    function openCreate() {
+      if (!modal) { return; }
+      modal.classList.add('is-active');
+      var dateInput = document.getElementById('rdNewDate');
+      if (dateInput) { dateInput.focus(); }
+    }
+    function closeCreate() {
+      if (modal) { modal.classList.remove('is-active'); }
+    }
+    if (modal && openBtn) {
+      openBtn.addEventListener('click', openCreate);
+      modal.querySelectorAll('[data-rd-close]').forEach(function (el) {
+        el.addEventListener('click', closeCreate);
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && modal.classList.contains('is-active')) { closeCreate(); }
+      });
+    }
+
     var sel = document.getElementById('rdTplPick');
     var col = document.getElementById('rdColIn');
     if (!sel || !col) { return; }

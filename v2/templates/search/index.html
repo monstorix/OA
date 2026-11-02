@@ -4,9 +4,10 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">稿件检索</h1>
-</div>
+<header class="app-page-header">
+  <h1 class="app-page-title">稿件检索</h1>
+  <span class="app-page-sub">标题、正文与记者/平台/标签/日期组合检索</span>
+</header>
 
 <form class="box" method="get" action="{% url 'doc_search' %}">
   <input type="hidden" name="ssxs" value="shi">
@@ -178,31 +179,8 @@
     </table>
   </div>
 
-  <nav class="level">
-    <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 {{ total }} 条</span></div></div>
-    <div class="level-right">
-      <div class="buttons">
-        {% if page > 1 %}
-          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}1">首页</a>
-          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
-        {% else %}
-          <button type="button" class="button is-small" disabled>首页</button>
-          <button type="button" class="button is-small" disabled>上一页</button>
-        {% endif %}
-        <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
-               value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'doc_search' %}{{ page_base }}');}">
-        <span class="button is-static is-small">/ {{ total_pages }} 页</span>
-        {% if page < total_pages %}
-          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
-          <a class="button is-small" href="{% url 'doc_search' %}{{ page_base }}{{ total_pages }}">末页</a>
-        {% else %}
-          <button type="button" class="button is-small" disabled>下一页</button>
-          <button type="button" class="button is-small" disabled>末页</button>
-        {% endif %}
-        <button type="button" class="button is-small is-link" onclick="goPage('{% url 'doc_search' %}{{ page_base }}')">跳转</button>
-      </div>
-    </div>
-  </nav>
+  {% url 'doc_search' as page_url %}
+  {% include "partials/pagination.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
 {% else %}
   <div class="box has-text-centered py-5 mt-5">
     <span class="icon is-large has-text-warning"><i data-lucide="scan-search"></i></span>

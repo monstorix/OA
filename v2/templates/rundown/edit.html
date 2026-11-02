@@ -5,18 +5,24 @@
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}">{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <a class="button is-small is-light" href="{% url 'rd_list' %}?rd={{ rd_date }}" aria-label="返回串联单列表" title="返回串联单列表">
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'rd_list' %}?rd={{ rd_date }}" aria-label="返回串联单列表" title="返回串联单列表">
     <span class="icon is-small"><i data-lucide="arrow-left"></i></span>
   </a>
-  <h1 class="title is-4">编排串联单</h1>
-  <span class="page-head-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
-  <div class="page-head-actions">
+  <h1 class="app-page-title">编排串联单</h1>
+  <span class="app-page-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
+  <div class="app-page-actions">
+    <button type="submit" form="rdMetaForm" class="button is-small is-light">
+      <span class="icon is-small"><i data-lucide="save"></i></span><span>保存信息</span>
+    </button>
+    <button type="submit" form="rdItemsForm" class="button is-small is-link">
+      <span class="icon is-small"><i data-lucide="save"></i></span><span>保存全部条目</span>
+    </button>
     <a class="button is-small is-light" href="{% url 'rd_print' rd.id %}" target="_blank">
       <span class="icon is-small"><i data-lucide="printer"></i></span><span>打印 / 导出</span>
     </a>
   </div>
-</div>
+</header>
 
 {% if msg %}
   <div class="notification is-success is-light py-2">{{ msg }}</div>
@@ -27,9 +33,6 @@
     <div class="level-left"><h2 class="title is-6 mb-0">基本信息</h2></div>
     <div class="level-right">
       <div class="buttons mb-0">
-        <button type="submit" form="rdMetaForm" class="button is-small is-link">
-          <span class="icon is-small"><i data-lucide="save"></i></span><span>保存信息</span>
-        </button>
         {% if rd.colname %}
           <button type="submit" form="rdApplyColForm" class="button is-small"
                   data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
@@ -98,9 +101,6 @@
             </button>
             <button type="submit" form="rdBlankForm" class="button is-small">
               <span class="icon is-small"><i data-lucide="plus"></i></span><span>空白条目</span>
-            </button>
-            <button type="submit" class="button is-small is-link">
-              <span class="icon is-small"><i data-lucide="save"></i></span><span>保存全部条目</span>
             </button>
           </div>
         </div>

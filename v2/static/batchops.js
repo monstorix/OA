@@ -15,6 +15,7 @@
   function refresh() {
     const ids = selected();
     count.textContent = '已选 ' + ids.length + ' 篇';
+    bar.classList.toggle('is-hidden', ids.length === 0);
     if (all) { all.checked = boxes.length > 0 && ids.length === boxes.length; }
   }
 

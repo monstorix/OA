@@ -4,9 +4,10 @@
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 
 {% block content %}
-<div class="page-head">
-  <h1 class="title is-4">稿件计分</h1>
-  <div class="page-head-actions">
+<header class="app-page-header">
+  <h1 class="app-page-title">稿件计分</h1>
+  <span class="app-page-sub">按月分配稿件总分并导出月报</span>
+  <div class="app-page-actions">
     <div class="buttons mb-0">
       {% if is_editor %}
         <a class="button is-small is-light" href="{% url 'score_report' %}?m={{ month }}"
@@ -21,7 +22,7 @@
       {% endif %}
     </div>
   </div>
-</div>
+</header>
 
 <div class="box">
   <form method="get" action="{% url 'scores' %}" class="is-flex is-flex-wrap-wrap is-align-items-flex-end" style="gap:.75rem;">

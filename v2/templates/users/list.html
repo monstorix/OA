@@ -63,31 +63,8 @@
     </table>
   </div>
 
-  <nav class="level">
-    <div class="level-left"><div class="level-item"><span class="has-text-grey">合计 {{ total }} 名用户</span></div></div>
-    <div class="level-right">
-      <div class="buttons">
-        {% if page > 1 %}
-          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}1">首页</a>
-          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}{{ page|add:'-1' }}">上一页</a>
-        {% else %}
-          <button class="button is-small" type="button" disabled>首页</button>
-          <button class="button is-small" type="button" disabled>上一页</button>
-        {% endif %}
-        <input type="text" id="pgnum" class="input is-small pgnum-w" data-max="{{ total_pages }}"
-               value="{{ page }}" onkeydown="if(event.keyCode===13){goPage('{% url 'user_list' %}{{ page_base }}');}">
-        <span class="button is-static is-small">/ {{ total_pages }} 页</span>
-        {% if page < total_pages %}
-          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}{{ page|add:'1' }}">下一页</a>
-          <a class="button is-small" href="{% url 'user_list' %}{{ page_base }}{{ total_pages }}">末页</a>
-        {% else %}
-          <button class="button is-small" type="button" disabled>下一页</button>
-          <button class="button is-small" type="button" disabled>末页</button>
-        {% endif %}
-        <button class="button is-small is-link" type="button" onclick="goPage('{% url 'user_list' %}{{ page_base }}')">跳转</button>
-      </div>
-    </div>
-  </nav>
+  {% url 'user_list' as page_url %}
+  {% include "partials/pagination.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
 {% else %}
   <div class="box has-text-centered py-5 mt-5">
     <span class="icon is-large has-text-warning"><i data-lucide="users"></i></span>
