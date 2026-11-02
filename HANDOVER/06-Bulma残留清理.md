@@ -77,3 +77,40 @@
 - **算**：`class` 属性或 JS 生成字符串里的 Bulma 类名、CSS 里以 Bulma 类名为选择器的规则；
 - **不算**：项目自有的 `is-mid/is-grow/is-wide/is-active/rd-*/doc-*/app-*`（只是沿用了 `is-` 前缀，
   与 Bulma 无关）、Bootstrap 自带的 `navbar-brand`、以及 `vendor/` 下的第三方资源。
+
+## 五、第 3 批已完成（打印页记者编辑弹层 + revdiff + menu-label）
+
+### 打印页「记者编辑」弹层（用户反馈）
+
+`docform_edit.js` 自绘的浮层（`rdx-tmodal/rdx-tcard/rdx-tbody/…`，样式由脚本注入
+`st.textContent`，连字体都是 "Microsoft YaHei"/SimSun，与全站不一致）改为**全站 `.dialog` 组件**：
+
+- `createElement('div').rdx-tmodal` → `createElement('dialog').dialog` + `showModal()/close()`；
+- 结构改 `dialog-header/body/footer`，标题 `dialog-title`，关闭按钮 `btn-close`；
+- 已选记者：`rdx-chip/rdx-chipmain` → `badge theme-secondary/theme-primary`；
+  移除按钮 `rdx-chipx` → `btn-close btn-close-sm`（**保留 `rdx-chipx` 类名作事件钩子**）；
+  「设为主」按钮改 `btn btn-sm border bg-body`；
+- 候选按钮：`rdx-cand` → `btn-outline theme-secondary btn-sm`（保留类名钩子）；
+- 搜索框：`rdx-q` → `form-control form-control-sm`；
+- 脚本注入的 CSS 从 20+ 条压缩到**只剩 `.rdx-tagbtn` 一条**（就地编辑的虚线按钮）。
+
+就地编辑提示 `rdx-nopill/rdx-hintpill` → `badge theme-primary/theme-secondary align-top`。
+
+实测：进入编辑模式 → 点记者单元格 → `dialog[open]` 出现（白底、12px 圆角、标题「调整记者（稿件 #3）」、
+chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
+
+### 其余
+
+- `revdiff.css`：`.rev-list .rev-meta .tag` 为死规则（修订列表身份徽章已是 `badge`），已删；
+  其余 `rev-*` 为项目自有类。
+- `.menu-label` → `.app-menu-label`（`base_bs6.html` 2 处 + `app.css`）——避免与 Bulma 同名混淆。
+
+### 终态扫描
+
+全站（模板 class / CSS 选择器 / JS 类名字符串）残留仅剩**项目自有命名**：
+`is-active`（面板开合）、`is-selected`（平台切换）、`is-mid/is-grow/is-wide`（密度修饰）、
+`is-editing`（行编辑标记）、`navbar-brand`（Bootstrap 原生）——Bulma 影响已清零。
+
+### 回归
+
+`regress` 65/65、`ui_check` 全绿（含记者弹层交互之外的编辑页闭环）、接线审计 0 处断线。

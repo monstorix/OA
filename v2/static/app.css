@@ -76,8 +76,8 @@
   .app-subnav { top: 3.2rem; }
 }
 
-/* 抽屉里的分组标题（原先依赖 Bulma 的 .menu-label，迁移后补上） */
-.menu-label {
+/* 抽屉里的分组标题 */
+.app-menu-label {
   margin: .75rem 0 .35rem;
   color: var(--app-muted);
   font-size: .75rem;

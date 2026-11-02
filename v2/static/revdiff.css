@@ -1,6 +1,6 @@
 /* revdiff.css — 正文修改痕迹展示样式（doc_revisions diff / 冲突对照页） */
-/* hidden 属性强制生效：Bulma 的 .box{display:block} 等类会覆盖浏览器
-   默认的 [hidden]{display:none}，导致修改记录面板无法收起 */
+/* hidden 属性强制生效：防止任何容器类覆盖浏览器默认的
+   [hidden]{display:none}，导致修改记录面板无法收起 */
 [hidden] {
     display: none !important;
 }
@@ -43,11 +43,7 @@
 .rev-list .rev-meta b {
   color: #1d5caf;
 }
-/* 身份徽章（编辑 is-link / 记者默认灰，只标身份不标动作）：与姓名基线对齐微调 */
-.rev-list .rev-meta .tag {
-  vertical-align: middle;
-  margin: 0 2px;
-}
+/* 身份徽章已改用 Bootstrap 的 .badge（无需额外样式） */
 /* 身份过滤行（仅看编辑）：固定于标头之下、翻页条之上，不随正文滚动 */
 .rev-filter {
   padding: 8px 16px 6px;

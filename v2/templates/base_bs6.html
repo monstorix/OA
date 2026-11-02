@@ -55,7 +55,7 @@
         <div class="drawer-body">
           {% if current_user.is_authenticated %}
             {% for sec in nav_sections %}
-              <p class="menu-label">{{ sec.label }}</p>
+              <p class="app-menu-label">{{ sec.label }}</p>
               <ul class="nav flex-column mb-3">
                 {% for it in sec.items %}
                   <li class="nav-item">
@@ -66,7 +66,7 @@
                 {% endfor %}
               </ul>
             {% endfor %}
-            <p class="menu-label">账号</p>
+            <p class="app-menu-label">账号</p>
             <ul class="nav flex-column">
               <li class="nav-item"><a class="nav-link" href="{% url 'myinfo' %}"><i class="bi bi-person-gear me-2"></i>我的资料</a></li>
               <li class="nav-item"><a class="nav-link" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2"></i>退出</a></li>

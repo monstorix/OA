@@ -41,7 +41,7 @@
   // 「点击调整」提示语同样徽标化（灰描边小牌），与文档内容视觉分层
   const setPendBtn = (td, summary) => {
     td.querySelector('.rdx-tagbtn').innerHTML
-      = '<span class="rdx-nopill">保存后应用</span>' + esc(summary) + '<span class="rdx-hintpill">点击调整</span>';
+      = '<span class="badge theme-primary align-top me-1">保存后应用</span>' + esc(summary) + '<span class="badge theme-secondary align-top ms-1">点击调整</span>';
   };
 
   /* —— 记者面板（搜索 + 多选 + 设为主；对齐稿件编辑页选择器体验） ——
@@ -55,7 +55,11 @@
   };
   let rmodal = null;
   const closeRmodal = () => {
-    if (rmodal) { rmodal.remove(); rmodal = null; }
+    if (rmodal) {
+      if (typeof rmodal.close === 'function') { rmodal.close(); }
+      rmodal.remove();
+      rmodal = null;
+    }
   };
   const openRmodal = (td) => {
     closeRmodal();
@@ -64,24 +68,29 @@
       subs: (td.dataset.subs || '').split(',').filter((x) => x !== ''),
       q: '',
     };
-    const ov = document.createElement('div');
-    ov.className = 'rdx-tmodal';
+    const ov = document.createElement('dialog');
+    ov.className = 'dialog';
     // 骨架只建一次：搜索框元素在输入全程保持同一个 DOM 节点——若随 input 事件
     // 整层重绘，CJK 输入法的组合态会被替换打断（拼音缓冲丢失，无法打中文）
     ov.innerHTML = '<div class="rdx-tcard">'
-      + '<header>调整记者 <span style="font-weight:400;font-size:.8125rem;color:#777">（稿件 #' + (td.dataset.doc || '') + '）</span></header>'
-      + '<div class="rdx-tbody">'
-      + '<div class="rdx-tgrp"><h4>已选（点击「设为主」切换主记者；至少保留 1 人）</h4>'
-      + '<div class="rdx-chips"></div></div>'
-      + '<div class="rdx-tgrp"><h4>搜索并添加记者</h4>'
-      + '<input type="text" class="rdx-q" placeholder="输入姓名关键字过滤…">'
-      + '<div class="rdx-cands"></div></div>'
-      + '<p class="rdx-thint">保存后：主记者更新；被移除者的绑定删除；新加入者为合作记者（稿件编辑页仍可细调）。</p>'
+      + '<div class="dialog-header">'
+      + '<h2 class="dialog-title h5">调整记者 <span class="fg-3 small fw-normal">（稿件 #' + (td.dataset.doc || '') + '）</span></h2>'
+      + '<button type="button" class="btn-close" data-act="cancel" aria-label="关闭"></button>'
       + '</div>'
-      + '<div class="rdx-tfoot"><button type="button" class="rdx-tbtn" data-act="cancel">取消</button>'
-      + '<button type="button" class="rdx-tbtn rt-primary" data-act="ok">确定</button></div>'
+      + '<div class="dialog-body">'
+      + '<div class="mb-3"><h4 class="h6 fw-semibold mb-2">已选（点击「设为主」切换主记者；至少保留 1 人）</h4>'
+      + '<div class="rdx-chips d-flex flex-wrap gap-2 mb-1"></div></div>'
+      + '<div class="mb-2"><h4 class="h6 fw-semibold mb-2">搜索并添加记者</h4>'
+      + '<input type="text" class="rdx-q form-control form-control-sm mb-2" placeholder=""输入姓名关键字过滤…">'
+      + '<div class="rdx-cands d-flex flex-wrap gap-2" style="max-height:10rem;overflow:auto;"></div></div>'
+      + '<p class="form-text mb-0">保存后：主记者更新；被移除者的绑定删除；新加入者为合作记者（稿件编辑页仍可细调）。</p>'
+      + '</div>'
+      + '<div class="dialog-footer">'
+      + '<button type="button" class="btn-outline theme-secondary btn-sm" data-act="cancel">取消</button>'
+      + '<button type="button" class="btn-solid theme-primary btn-sm" data-act="ok">确定</button></div>'
       + '</div>';
     document.body.appendChild(ov);
+    ov.showModal();
     rmodal = ov;
     const chipsEl = ov.querySelector('.rdx-chips');
     const candsEl = ov.querySelector('.rdx-cands');
@@ -89,13 +98,13 @@
 
     const renderChips = () => {
       chipsEl.innerHTML = (state.main
-        ? '<span class="rdx-chip rdx-chipmain">★ ' + String(state.main === td.dataset.uid ? (td.dataset.repmain || userName(state.main)) : userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-          + '<button type="button" class="rdx-chipx" data-x="' + state.main + '" title="移除">×</button>'
-          + '<button type="button" class="rdx-chipmain-b" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
+        ? '<span class="badge theme-primary d-inline-flex align-items-center gap-1">★ ' + String(state.main === td.dataset.uid ? (td.dataset.repmain || userName(state.main)) : userName(state.main)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          + '<button type="button" class="rdx-chipx btn-close btn-close-sm" data-x="' + state.main + '" title="移除"></button>'
+          + '<button type="button" class="rdx-chipmain-b btn btn-sm border bg-body" data-m="' + state.main + '" title="已是主记者" disabled>主</button></span>'
         : '')
-        + state.subs.map((id) => '<span class="rdx-chip">' + String(userName(id)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-          + '<button type="button" class="rdx-chipx" data-x="' + id + '" title="移除">×</button>'
-          + '<button type="button" class="rdx-chipmain-b" data-m="' + id + '" title="设为主记者">设为主</button></span>').join('');
+        + state.subs.map((id) => '<span class="badge theme-secondary d-inline-flex align-items-center gap-1">' + String(userName(id)).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+          + '<button type="button" class="rdx-chipx btn-close btn-close-sm" data-x="' + id + '" title="移除"></button>'
+          + '<button type="button" class="rdx-chipmain-b btn btn-sm border bg-body" data-m="' + id + '" title="设为主记者">设为主</button></span>').join('');
     };
     const renderCands = () => {
       const sel = [state.main].concat(state.subs).filter((x) => x !== '');
@@ -103,8 +112,8 @@
       const cands = usersList.filter((u) => sel.indexOf(String(u.id)) < 0
         && (!kw || String(u.name).toLowerCase().indexOf(kw) >= 0)).slice(0, 30);
       candsEl.innerHTML = (cands.length
-        ? cands.map((u) => '<button type="button" class="rdx-cand" data-a="' + u.id + '">＋ ' + String(u.name).replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</button>').join('')
-        : '<span style="font-size:.8125rem;color:#777">无匹配候选</span>');
+        ? cands.map((u) => '<button type="button" class="rdx-cand btn-outline theme-secondary btn-sm" data-a=""' + u.id + '">＋ ' + String(u.name).replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</button>').join('')
+        : '<span class="fg-3 small">无匹配候选</span>');
     };
 
     // 仅重绘候选列表（输入框不动），IME 组合全程不受影响
@@ -257,7 +266,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'rdx-tagbtn';
-      b.innerHTML = esc(td.textContent) + '<span class="rdx-hintpill">点击调整</span>';
+      b.innerHTML = esc(td.textContent) + '<span class="badge theme-secondary align-top ms-1">点击调整</span>';
       b.addEventListener('click', () => { openRmodal(td); });
       return b;
     }
@@ -265,7 +274,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'rdx-tagbtn';
-      b.innerHTML = esc(td.textContent) + '<span class="rdx-hintpill">点击调整</span>';
+      b.innerHTML = esc(td.textContent) + '<span class="badge theme-secondary align-top ms-1">点击调整</span>';
       b.addEventListener('click', () => { openTmodal(td); });
       return b;
     }
@@ -419,30 +428,6 @@
 
   // 标签面板样式（自包含注入；确定=主操作蓝、取消=灰）
   const st = document.createElement('style');
-  st.textContent = '.rdx-tmodal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:98;display:flex;align-items:center;justify-content:center;font-family:"Microsoft YaHei",SimSun,system-ui,sans-serif;}'
-    + '.rdx-tcard{background:#fff;max-width:26rem;width:92vw;max-height:80vh;display:flex;flex-direction:column;border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.25);color:#111;}'
-    + '.rdx-tcard header{padding:.7rem 1rem;border-bottom:1px solid #ddd;font-weight:600;}'
-    + '.rdx-tbody{padding:.8rem 1rem;overflow:auto;}'
-    + '.rdx-tgrp{margin-bottom:.6rem;}'
-    + '.rdx-tgrp h4{margin:.2rem 0 .45rem;font-size:.8125rem;color:#555;font-weight:600;}'
-    + '.rdx-topt{display:inline-flex;align-items:center;gap:.25rem;margin:0 .9rem .35rem 0;font-size:.875rem;cursor:pointer;}'
-    + '.rdx-thint{font-size:.75rem;color:#888;margin:.4rem 0 0;}'
-    + '.rdx-tfoot{padding:.7rem 1rem;border-top:1px solid #ddd;display:flex;gap:.5rem;justify-content:flex-end;}'
-    + '.rdx-tbtn{padding:.35rem .9rem;border:1px solid #ddd;border-radius:4px;background:#f2f2f2;color:#333;cursor:pointer;font:inherit;font-size:.875rem;font-family:inherit;}'
-    + '.rdx-tbtn.rt-primary{background:#1d5caf;border-color:#1d5caf;color:#fff;}'
-    + '.rdx-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.3rem;}'
-    + '.rdx-chip{display:inline-flex;align-items:center;gap:.35rem;border:1px solid #d6d6d6;background:#f7f7f7;border-radius:14px;padding:.15rem .5rem;font-size:.8125rem;}'
-    + '.rdx-chip.rdx-chipmain{border-color:#1d5caf;background:#e8eff9;color:#1d5caf;font-weight:600;}'
-    + '.rdx-chipx{border:none;background:transparent;color:#999;cursor:pointer;font-size:.9rem;padding:0 .1rem;line-height:1;}'
-    + '.rdx-chip.rdx-chipmain .rdx-chipx{color:#1d5caf;}'
-    + '.rdx-chipmain-b{border:1px solid #d6d6d6;background:#fff;color:#555;border-radius:10px;font-size:.6875rem;padding:.05rem .4rem;cursor:pointer;font-family:inherit;}'
-    + '.rdx-chipmain-b[disabled]{border-color:#1d5caf;background:#1d5caf;color:#fff;cursor:default;}'
-    + '.rdx-q{width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:4px;padding:.4rem .5rem;font:inherit;font-size:.875rem;margin-bottom:.5rem;font-family:inherit;}'
-    + '.rdx-cands{display:flex;flex-wrap:wrap;gap:.35rem;max-height:10rem;overflow:auto;}'
-    + '.rdx-cand{border:1px solid #d6d6d6;background:#fff;border-radius:4px;padding:.25rem .55rem;font:inherit;font-size:.8125rem;cursor:pointer;color:#333;font-family:inherit;}'
-    + '.rdx-cand:hover{border-color:#1d5caf;color:#1d5caf;}'
-    + '.rdx-tagbtn{border:1px dashed rgba(29,92,175,.5);background:rgba(29,92,175,.05);color:inherit;font:inherit;padding:2px 6px;border-radius:3px;cursor:pointer;max-width:100%;text-align:left;}'
-    + '.rdx-nopill{display:inline-block;border:1px solid rgba(29,92,175,.45);background:#e8eff9;color:#1d5caf;font-size:.6875rem;font-weight:600;border-radius:8px;padding:0 .4rem;margin-right:.35rem;vertical-align:1px;line-height:1.3;}'
-    + '.rdx-hintpill{display:inline-block;border:1px solid #c9c9c9;background:#f4f4f4;color:#777;font-size:.6875rem;border-radius:8px;padding:0 .4rem;margin-left:.35rem;vertical-align:1px;line-height:1.3;}';
+  st.textContent = '.rdx-tagbtn{border:1px dashed rgba(29,92,175,.5);background:rgba(29,92,175,.05);color:inherit;font:inherit;padding:2px 6px;border-radius:3px;cursor:pointer;max-width:100%;text-align:left;}';
   document.head.appendChild(st);
 })();
