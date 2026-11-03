@@ -9,7 +9,7 @@ import re
 
 from datetime import datetime
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import F, OuterRef, Subquery
 from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
@@ -162,22 +162,20 @@ def doc_batch_tag(request):
         return redirect(f"{next_url}{separator}tagged=bad")
     kind = to_int(tag.kind, 3)
     existing = set(Doc.objects.filter(id__in=ids).values_list("id", flat=True))
+    targets = [doc_id for doc_id in ids if doc_id in existing]
     with transaction.atomic():
-        with connection.cursor() as cur:
-            for doc_id in ids:
-                if doc_id not in existing:
-                    continue
-                if kind == 2:
-                    cur.execute(
-                        "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id IN "
-                        "(SELECT id FROM tags WHERE kind=2)",
-                        [doc_id],
-                    )
-                cur.execute(
-                    "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s) "
-                    "ON DUPLICATE KEY UPDATE tags_id=tags_id",
-                    [doc_id, tag_id],
-                )
+        if kind == 2:
+            # 同类别标签互斥：按 doc_id 集合一次删除，而不是逐篇 DELETE
+            DocTag.objects.filter(
+                doc_id__in=targets,
+                tags_id__in=Tag.objects.filter(kind=2).values("id"),
+            ).delete()
+        # 批量挂接：N 篇一次往返（原实现逐篇 INSERT），ignore_conflicts 等价于
+        # 原来的 ON DUPLICATE KEY UPDATE（已存在的关联直接跳过）
+        DocTag.objects.bulk_create(
+            [DocTag(doc_id=doc_id, tags_id=tag_id) for doc_id in targets],
+            ignore_conflicts=True,
+        )
     separator = "&" if "?" in next_url else "?"
     return redirect(f"{next_url}{separator}tagged={len(existing)}")
 

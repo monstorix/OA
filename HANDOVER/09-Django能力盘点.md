@@ -119,7 +119,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | 2 | **404/500 统一**：手写 404 页 → `Http404` + 品牌 `handler404/500` | 6 处已改；新增品牌 500 页；删除失效模板 `docs/notfound.html` | ✅ 2026-11-04 |
 | 3 | **日志**：`logging.getLogger("oa.*")` + `LOGGING` 输出 stderr | 已完成：`oa` 命名空间 + `django.request`；保存失败/口令升级失败已接 `logger.exception/warning`；生产即 `journalctl -u oa` | ✅ 2026-11-04 |
 | 4 | **分页**：自研 `page_slice` → `Paginator` | 新增 `common.paginate()`（内部 `Paginator.get_page`），4 个列表页各 3–4 行样板收敛为 1 行；**注意** `get_page(0)` 会夹到末页，已归一回首页 | ✅ 2026-11-04 |
-| 5 | **批量写入**：`bulk_create(ignore_conflicts=True)` | 迁移/批量挂标 | 待做（先用 2 万条导入测基线） |
+| 5 | **批量写入**：`bulk_create(ignore_conflicts=True)` | 已完成「批量挂接」：N 篇从 N 次往返变 1 次，同类标签清理也改为集合删除。**保留**：`tags_views` 已是 `executemany`；计分保存的 upsert 与 `migrate` 的运维 SQL 收益/风险不符，暂不动 | ✅（部分）2026-11-04 |
 | 6 | **Forms 试点**：用户管理页 | 0 使用 | 待做（只试点一页） |
 | 7 | **PermissionDenied + handler403** | 现为 `redirect(...?denied=)` | 待做（改动面较大，单独一轮） |
 
