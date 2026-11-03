@@ -23,10 +23,9 @@ from core.models import (
     Tag,
 )
 from core.siteconfig import score_total, site_name
-from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, to_int, total_pages_of, username_error
+from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, total_pages_of, username_error
 
 ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-success"}
-
 
 def _groups() -> list[dict]:
     """可选身份组（来自 /roles/ 的配置）。"""
@@ -35,15 +34,12 @@ def _groups() -> list[dict]:
     keys = sorted(config["groups"], key=lambda k: (order.index(k) if k in order else 99, k))
     return [{"key": k, "label": config["groups"][k]["label"]} for k in keys]
 
-
 def _group_label(key: str) -> str:
     return rbac.load_config()["groups"].get(key, {}).get("label", key)
-
 
 def _has_roles_perm(group_key: str) -> bool:
     perms = rbac.load_config()["groups"].get(group_key, {}).get("perms", set())
     return "roles.manage" in perms
-
 
 def _admin_count(exclude_uid: int = 0) -> int:
     """还有几个账号能管权限（用于“至少保留一名”守卫）。"""
@@ -54,7 +50,6 @@ def _admin_count(exclude_uid: int = 0) -> int:
         if _has_roles_perm(rbac.group_key_for(user)):
             count += 1
     return count
-
 
 def _write_legacy_urole(uid: int, group: str) -> None:
     """共存期把组同步回旧站能读的 urole；列被删后自动跳过。"""

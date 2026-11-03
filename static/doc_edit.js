@@ -30,7 +30,7 @@ var ensureRepCb = function (uid) {
   if (!cb) {
     cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.className = 'rep-cb mr-1';
+    cb.className = 'rep-cb me-1';
     cb.name = 'rep_' + uid;
     cb.value = '1';
     cb.checked = true;

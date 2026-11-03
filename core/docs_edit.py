@@ -185,7 +185,7 @@ def doc_edit(request, doc_id: int = 0):
         if doc is None:
             return render(request, "docs/notfound.html", status=404)
         if not _own_ok(user, doc):
-            return redirect(f"/docs/?denied=edit")
+            return redirect("/docs/?denied=edit")
 
         title = doc.DocTitle or ""
         content = doc.DocContent or ""

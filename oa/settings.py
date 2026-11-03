@@ -86,6 +86,7 @@ MIDDLEWARE = [
     "core.middleware.CurrentUserMiddleware",
     # 旧浏览器（IE/旧 EdgeHTML）就地渲染承接页；放最后，此时 request.user 已就绪
     "core.middleware.LegacyBrowserMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 APP_VERSION = "2.0.0"
@@ -146,6 +147,18 @@ DATABASES = {
 
 # —— 会话：签名 Cookie，无需建表（旧库零改动）——
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+X_FRAME_OPTIONS = "SAMEORIGIN"  # 预览弹层为同源 iframe，不受影响
+
+# —— 部署加固：上线机设置 OA_HTTPS=1（Nginx 终止 TLS 后反代）时启用 ——
+# 本地开发不设该变量，行为不变。
+if os.environ.get("OA_HTTPS", "") == "1":
+    SECURE_SSL_REDIRECT = False  # TLS 由 Nginx 强制，应用层不再重定向以免环路
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 SESSION_COOKIE_NAME = "oav2sid"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"

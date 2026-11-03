@@ -5,31 +5,30 @@
 
 from __future__ import annotations
 
-import io
-import re
-import zipfile
-from copy import copy
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from urllib.parse import quote
 
-from django.conf import settings
+
+
+
+from datetime import date, datetime
+
+
+
+
 from django.db import transaction
 from django.db.models import Count, Max
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.utils.html import escape
+
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
-from core.doclist import collaborator_map, tag_map
-from core.docx_export import html_to_docx
-from core.http_utils import attachment_response
-from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
-from core.siteconfig import site_name
-from core.tagconfig import platform_cfg
-from core.common import SAFE_FILENAME, is_editor, parse_date, to_int
+from core.doclist import collaborator_map
 
+
+from core.models import Doc, OAUser, Rundown, RundownItem, RundownTpl
+
+
+from core.common import is_editor, parse_date, to_int
 
 from core.rd_common import _col_suggestions, _doc_snapshot, _editor_area_guard, _parse_export_ids, _register_col, _shift_day, _template_for
 
@@ -124,7 +123,6 @@ def rd_list(request):
         },
     )
 
-
 @require_POST
 @role_required()
 def rd_create(request):
@@ -157,7 +155,6 @@ def rd_create(request):
     )
     _register_col(colname)
     return redirect(f"/rundown/{rundown.id}/edit/")
-
 
 @role_required()
 def rd_pick(request):
@@ -211,7 +208,6 @@ def rd_pick(request):
         )
     return JsonResponse({"ok": True, "items": items}, json_dumps_params={"ensure_ascii": False})
 
-
 @role_required()
 def rd_options(request):
     """按播出日期返回可选串联单，供稿件库批量“加入串联单”使用。"""
@@ -244,7 +240,6 @@ def rd_options(request):
         json_dumps_params={"ensure_ascii": False},
     )
 
-
 @require_POST
 @role_required()
 def rd_delete(request, rd_id: int):
@@ -259,7 +254,6 @@ def rd_delete(request, rd_id: int):
         RundownItem.objects.filter(rundown_id=rd_id).delete()
         Rundown.objects.filter(pk=rd_id).delete()
     return redirect(f"/rundown/?rd={target}&msg=deleted")
-
 
 @require_POST
 @role_required()

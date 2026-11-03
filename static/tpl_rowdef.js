@@ -129,7 +129,7 @@
         var key = group.key;
         var value = key === 'blank' ? '' : (SAMPLE[key] !== undefined ? SAMPLE[key] : '—');
         var isCol = group.label && COLS.indexOf(group.label.trim()) >= 0;
-        html.push('<td class="table-light fw-semibold text-nowrap" style="width:28%;">' +
+        html.push('<td class="cell-muted fw-semibold text-nowrap" style="width:28%;">' +
           escapeHtml(group.label || '　') +
           (isCol ? '<span class="badge theme-secondary ms-1" title="该标签也是栏目字典条目（仅提示，不影响打印）">栏目</span>' : '') +
           '</td>');

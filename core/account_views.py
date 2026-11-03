@@ -144,9 +144,10 @@ def findpass_view(request):
                             request.session["fp_tries"] = tries
                             message = f"密保答案不正确（还可尝试 {5 - tries} 次）"
                     else:
-                        password_error = password_error(new1, new2)
-                        if password_error:
-                            message = password_error.replace(
+                        # 局部赋值会遮蔽导入的同名函数（UnboundLocalError），必须换名
+                        pwd_err = password_error(new1, new2)
+                        if pwd_err:
+                            message = pwd_err.replace(
                                 "两次输入的密码", "两次输入的新密码"
                             ).replace("密码必须", "新密码必须")
                         else:

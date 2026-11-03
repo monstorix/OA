@@ -5,31 +5,30 @@
 
 from __future__ import annotations
 
-import io
-import re
-import zipfile
-from copy import copy
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from urllib.parse import quote
 
-from django.conf import settings
+
+
+
+from datetime import datetime
+
+
+
+
 from django.db import transaction
-from django.db.models import Count, Max
-from django.http import HttpResponse, JsonResponse
+from django.db.models import Max
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
-from django.utils.html import escape
+
 from django.views.decorators.http import require_POST
 
 from core.decorators import role_required
-from core.doclist import collaborator_map, tag_map
-from core.docx_export import html_to_docx
-from core.http_utils import attachment_response
-from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
-from core.siteconfig import site_name
-from core.tagconfig import platform_cfg
-from core.common import SAFE_FILENAME, is_editor, parse_date, to_int
 
+
+
+from core.models import Rundown, RundownItem, RundownTpl
+
+
+from core.common import is_editor, to_int
 
 from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col, _template_for
 
@@ -79,7 +78,6 @@ def rd_edit(request, rd_id: int):
         },
     )
 
-
 @require_POST
 @role_required()
 def rd_meta(request, rd_id: int):
@@ -107,7 +105,6 @@ def rd_meta(request, rd_id: int):
     _register_col(colname)
     return redirect(f"/rundown/{rd_id}/edit/?msg=saved")
 
-
 @require_POST
 @role_required()
 def rd_apply_col(request, rd_id: int):
@@ -121,7 +118,6 @@ def rd_apply_col(request, rd_id: int):
         RundownItem.objects.filter(rundown_id=rd_id).update(colname=rundown.colname)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/?msg=appcol")
-
 
 @require_POST
 @role_required()
@@ -156,7 +152,6 @@ def rd_add_item(request, rd_id: int):
     _register_col(colname)
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/")
-
 
 @require_POST
 @role_required()
@@ -196,7 +191,6 @@ def rd_add_doc(request, rd_id: int):
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return JsonResponse({"ok": True, "dup": False})
 
-
 @require_POST
 @role_required()
 def rd_delete_item(request, rd_id: int, item_id: int):
@@ -206,7 +200,6 @@ def rd_delete_item(request, rd_id: int, item_id: int):
     RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).delete()
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/")
-
 
 @require_POST
 @role_required()
@@ -229,7 +222,6 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
             RundownItem.objects.filter(pk=item.id).update(sortno=seq)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return redirect(f"/rundown/{rd_id}/edit/")
-
 
 @require_POST
 @role_required()
@@ -299,7 +291,6 @@ def rd_item_quick_edit(request, rd_id: int):
         {"ok": True, "saved": count, "fail": 0},
         json_dumps_params={"ensure_ascii": False},
     )
-
 
 @require_POST
 @role_required()

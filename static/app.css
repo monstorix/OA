@@ -161,6 +161,18 @@
   text-transform: uppercase;
 }
 
+/* 模板行定义表格的标签列：中性浅底（BS6 移除了 table-light，此处按项目令牌补位） */
+.cell-muted {
+  background: var(--app-surface-muted);
+}
+
+/* 会话过期横幅：左侧文案 + 右侧动作区 */
+.sess-banner-actions {
+  display: flex;
+  gap: .5rem;
+  margin-left: auto;
+}
+
 /* ---------- 1. 页面标题栏（列表 / 工作台 / 设置 / 打印共用） ---------- */
 /* 宽表由 .table-responsive 自行横向滚动，页面本身不出现横向滚动条 */
 main { overflow-x: clip; }

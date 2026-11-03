@@ -8,31 +8,29 @@ from __future__ import annotations
 
 import io
 import re
-import zipfile
+
 from copy import copy
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
-from django.db import transaction
-from django.db.models import Count, Max
-from django.http import HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
-from django.utils.html import escape
-from django.views.decorators.http import require_POST
 
-from core.decorators import require_perm, role_required
+
+from django.http import HttpResponse, JsonResponse
+
+from django.utils.html import escape
+
+
+from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
-from core.docx_export import html_to_docx
-from core.http_utils import attachment_response
+
+
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-from core.common import SAFE_FILENAME, parse_date, prefix_text, to_int
+from core.common import SAFE_FILENAME, prefix_text, to_int
 from core.tpldefault import get_default_id
-
-
 
 COL_LABELS = {
     "seq": "序号",
@@ -44,51 +42,36 @@ COL_LABELS = {
     "remark": "备注",
 }
 
-
 DEFAULT_COLS = "seq,colname,title,reporter,duration,source,remark"
-
 
 EDIT_KEYS = ["colname", "title", "reporter", "duration", "source", "remark"]
 
-
 DUR_MMSS = re.compile(r"^([0-9]{1,3}):([0-9]{1,2})$")
-
 
 DUR_MINSEC = re.compile(r"^([0-9]{1,3})分([0-9]{1,2})秒$")
 
-
 DUR_MIN = re.compile(r"^([0-9]{1,3})分$")
-
 
 DUR_SEC = re.compile(r"^([0-9]{1,4})秒$")
 
-
 DUR_NUM = re.compile(r"^[0-9]{1,4}$")
-
 
 TOKEN_RE = re.compile(r"\{[a-z]+\}")
 
-
 MAX_EXPORT = 50
-
 
 DEFAULT_BLANK_ROWS = 8
 
-
 DEFAULT_TXT_HEAD = "{sitename}{colname}（{date}），时长{duration}，节目单如下。"
 
-
 DEFAULT_TXT_ITEM = "{seq}. {title}"
-
 
 def _editor_area_guard(request):
     """串联单编排/删除类动作：需要 rundown.edit 权限。"""
     return require_perm(request, "rundown.edit")
 
-
 def _shift_day(value: date, delta: int) -> date:
     return value + timedelta(days=delta)
-
 
 def _register_col(name: str | None) -> None:
     value = (name or "").strip()[:50]
@@ -98,7 +81,6 @@ def _register_col(name: str | None) -> None:
         RundownCol.objects.get_or_create(name=value, defaults={"sortno": 0})
     except Exception:  # noqa: BLE001 —— 栏目字典登记失败不应阻断编排
         pass
-
 
 def _duration_seconds(raw: str | None) -> int:
     """时长解析：空串视为 0；无法识别返回 -1。"""
@@ -128,7 +110,6 @@ def _duration_seconds(raw: str | None) -> int:
         return int(text)
     return -1
 
-
 def _duration_norm(raw: str | None) -> str:
     text = (raw or "").strip()
     if not text:
@@ -138,7 +119,6 @@ def _duration_norm(raw: str | None) -> str:
         return text
     return f"{seconds // 60}:{seconds % 60:02d}"
 
-
 def _duration_human(seconds: int) -> str:
     seconds = max(0, seconds)
     minutes = seconds // 60
@@ -147,12 +127,10 @@ def _duration_human(seconds: int) -> str:
         return f"{minutes // 60} 小时 {minutes % 60} 分"
     return f"{minutes} 分 {rest} 秒"
 
-
 def _effective_cols(raw: str | None) -> list[str]:
     keys = [item.strip().lower() for item in (raw or "").split(",")]
     keys = [key for key in keys if key in COL_LABELS]
     return keys or DEFAULT_COLS.split(",")
-
 
 def _template_payload(tpl: RundownTpl | None) -> dict:
     if tpl is None:
@@ -187,7 +165,6 @@ def _template_payload(tpl: RundownTpl | None) -> dict:
         "txtitem": tpl.txtitem or "",
     }
 
-
 def _template_for(tpl_id: int) -> dict:
     tpl = RundownTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
     if tpl is None:
@@ -197,7 +174,6 @@ def _template_for(tpl_id: int) -> dict:
     if tpl is None:
         tpl = RundownTpl.objects.order_by("id").first()
     return _template_payload(tpl)
-
 
 def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     """返回 (类型标签名, 专栏标签名顿号串)。"""
@@ -211,7 +187,6 @@ def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
         elif kind != 1:
             columns.append(name)
     return type_name, "、".join(columns)
-
 
 def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
     doc = Doc.objects.filter(pk=doc_id).first()
@@ -239,7 +214,6 @@ def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
         "type": doc_type,
     }
 
-
 def _head_text(tpl: dict, rd: Rundown) -> str:
     text = tpl.get("headtext") or "{sitename} 播出串联单"
     site = site_name()
@@ -251,7 +225,6 @@ def _head_text(tpl: dict, rd: Rundown) -> str:
         .replace("{date}", rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")
         .replace("{title}", title)
     )
-
 
 def _item_rows(rd: Rundown) -> list[dict]:
     items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))
@@ -273,7 +246,6 @@ def _item_rows(rd: Rundown) -> list[dict]:
         )
     return rows
 
-
 def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     total = 0
     bad = 0
@@ -285,7 +257,6 @@ def _duration_sum(rows: list[dict]) -> tuple[int, int]:
             total += seconds
     return total, bad
 
-
 def _col_suggestions() -> list[str]:
     names = list(RundownCol.objects.order_by("sortno", "id").values_list("name", flat=True)[:50])
     seen = set(names)
@@ -295,7 +266,6 @@ def _col_suggestions() -> list[str]:
             names.append(text)
             seen.add(text)
     return names
-
 
 def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
     rows = _item_rows(rundown)
@@ -321,15 +291,12 @@ def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
     total_seconds, bad = _duration_sum(rows)
     return rows, print_rows, blank_cells, total_seconds, bad
 
-
 def _fill_tokens(pattern: str, values: dict[str, str]) -> str:
     """一次性替换模板令牌：不把替换结果再交给后续令牌（避免内容被二次解析）。"""
     return TOKEN_RE.sub(lambda match: values.get(match.group(0), match.group(0)), pattern or "")
 
-
 def _sign_lines(tpl: dict) -> list[str]:
     return [item.strip() for item in (tpl.get("signline") or "").split(",") if item.strip()]
-
 
 def _export_table_html(tpl: dict, rows: list[dict], full_col: str, blank_rows: int) -> str:
     columns = tpl["cols"]
@@ -394,7 +361,6 @@ def _export_table_html(tpl: dict, rows: list[dict], full_col: str, blank_rows: i
         )
     return html
 
-
 def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int) -> str:
     subline = "播出日期：" + (rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")
     if "duration" in tpl["cols"]:
@@ -407,7 +373,6 @@ def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int)
         f'<p class="rd-subline">{escape(subline)}</p>'
         + _export_table_html(tpl, rows, rd.colname or "", blank_rows)
     )
-
 
 def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
     """模板 txthead/txtitem 令牌合成纯文本；空令牌模式采用内置默认。"""
@@ -444,7 +409,6 @@ def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
         )
     return head + "".join("\r\n" + line for line in lines)
 
-
 def _export_entry_name(rd: Rundown, ext: str) -> str:
     base = (
         f"{rd.rdate.strftime('%Y-%m-%d')}_{rd.title or ''}"
@@ -454,14 +418,12 @@ def _export_entry_name(rd: Rundown, ext: str) -> str:
     safe = SAFE_FILENAME.sub("_", base).strip("_") or "串联单"
     return f"{safe}({rd.id}).{ext}"
 
-
 def _export_error(message: str) -> JsonResponse:
     return JsonResponse(
         {"ok": False, "msg": message},
         status=400,
         json_dumps_params={"ensure_ascii": False},
     )
-
 
 def _parse_export_ids(raw: str | None) -> list[int]:
     seen: set[int] = set()
@@ -474,10 +436,8 @@ def _parse_export_ids(raw: str | None) -> list[int]:
             seen.add(value)
     return sorted(seen)
 
-
 def _xlsx_template_path() -> Path:
     return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
-
 
 def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
     return {
@@ -489,7 +449,6 @@ def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
         "{i_source}": item["source"],
         "{i_remark}": item["remark"],
     }
-
 
 def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
     """按 {i_*} 条目块克隆填充上传的 XLSX 模板，保留样式/行高/合并单元格。"""
@@ -627,7 +586,6 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
     workbook.save(stream)
     return stream.getvalue()
 
-
 def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
     filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.xlsx"
     filename = SAFE_FILENAME.sub("_", filename).strip("_") or "串联单.xlsx"
@@ -639,7 +597,6 @@ def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
         f"attachment; filename=\"rundown.xlsx\"; filename*=UTF-8''{quote(filename)}"
     )
     return response
-
 
 def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
     if _xlsx_template_path().exists():

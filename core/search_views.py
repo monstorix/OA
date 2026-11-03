@@ -22,14 +22,13 @@ from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
 from core import rbac
 from core import scope as doc_scope
-from core.common import PAGE_SIZE, clamp_page, is_editor, page_slice, parse_date, to_int, total_pages_of
+from core.common import PAGE_SIZE, clamp_page, page_slice, parse_date, to_int, total_pages_of
 import core.common as common
 
 SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
 
 def _strip_space(text: str | None) -> str:
     return SPACE_RE.sub("", text or "")
-
 
 def _highlight(text: str, kw: str) -> str:
     """把命中关键字包成 <mark>，其余部分转义。

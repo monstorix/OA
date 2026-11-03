@@ -6,30 +6,29 @@
 from __future__ import annotations
 
 import io
-import re
-import zipfile
-from copy import copy
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from urllib.parse import quote
 
-from django.conf import settings
-from django.db import transaction
-from django.db.models import Count, Max
-from django.http import HttpResponse, JsonResponse
+import zipfile
+
+from datetime import datetime
+
+
+
+
+
+
+
 from django.shortcuts import redirect, render
 from django.utils.html import escape
-from django.views.decorators.http import require_POST
+
 
 from core.decorators import role_required
-from core.doclist import collaborator_map, tag_map
+
 from core.docx_export import html_to_docx
 from core.http_utils import attachment_response
-from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
-from core.siteconfig import site_name
-from core.tagconfig import platform_cfg
-from core.common import SAFE_FILENAME, is_editor, parse_date, to_int
+from core.models import Rundown, RundownTpl
 
+
+from core.common import parse_date, to_int
 
 from core.rd_common import COL_LABELS, DEFAULT_BLANK_ROWS, MAX_EXPORT, _duration_human, _editor_area_guard, _export_body_html, _export_entry_name, _export_error, _head_text, _item_rows, _parse_export_ids, _print_payload, _sign_lines, _template_for, _text_export, _xlsx_response
 
@@ -175,7 +174,6 @@ def rd_export(request):
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
 
-
 @role_required()
 def rd_print(request, rd_id: int):
     denied = _editor_area_guard(request)
@@ -222,7 +220,6 @@ def rd_print(request, rd_id: int):
             },
         },
     )
-
 
 @role_required()
 def rd_xlsx(request, rd_id: int):

@@ -1405,7 +1405,63 @@ def group_scope() -> None:
         Doc.objects.filter(id__in=[other_doc.id, own_doc.id]).delete()
 
 
+def group_account() -> None:
+    """找回密码流程：答错限次、改密校验、改密成功。
+
+    动机：改密分支曾因局部变量遮蔽导入函数（password_error = password_error(...)）
+    而必然 UnboundLocalError——流程级回归此前没有覆盖 /findpass/，属于盲区。
+    """
+    from core.account_views import answer_hash
+    from core.auth import verify_password
+    from core.models import OAUser
+
+    user = OAUser.objects.filter(username="__regress_fp__").first()
+    if user is None:
+        user = OAUser.objects.create(
+            username="__regress_fp__", password="!",
+            sec_q="回归密保问题?", sec_a=answer_hash("回归答案"),
+        )
+
+    def _flow():
+        client = client_for()  # 未登录也可走找回密码
+        client.post("/findpass/", {"step": "1", "name": "__regress_fp__"})
+        # 答错：进入限次计数
+        resp = client.post("/findpass/", {"step": "2", "ans": "错误答案", "np1": "", "np2": ""})
+        assert "还可尝试" in resp.content.decode("utf-8", "replace"), "答错未进入限次提示"
+        # 答对但新口令不合法：应提示校验错误，而不是 500（回归点）
+        resp = client.post("/findpass/", {"step": "2", "ans": "回归答案", "np1": "123", "np2": "123"})
+        html = resp.content.decode("utf-8", "replace")
+        assert resp.status_code == 200, "改密校验分支返回 %d" % resp.status_code
+        assert "新密码必须" in html, "口令校验错误未提示（原遮蔽 bug 表现为 500）"
+        # 答对且口令合法：重置成功
+        resp = client.post("/findpass/", {"step": "2", "ans": "回归答案", "np1": "regress-密码1", "np2": "regress-密码1"})
+        html = resp.content.decode("utf-8", "replace")
+        assert "密码已重置" in html, "改密成功提示缺失"
+        user.refresh_from_db()
+        assert verify_password("regress-密码1", user.password), "新口令未落库"
+        return "限次 / 校验 / 重置 三步全通"
+
+    try:
+        check("账号：找回密码流程", _flow)
+    finally:
+        OAUser.objects.filter(username="__regress_fp__").delete()
+
+
+def group_frontend() -> None:
+    """前端 BS6 合规门禁（tools/fe_audit.py）：BS5/BS4/Bulma 残留 = 0。"""
+    import subprocess
+    import sys as _sys
+    result = subprocess.run([_sys.executable, 'tools/fe_audit.py'],
+                            capture_output=True, text=True)
+    tail = [l for l in result.stdout.splitlines() if l.startswith('[')]
+    assert result.returncode == 0, '前端合规红线: ' + ' | '.join(
+        l for l in tail if l.startswith('[红线]')) or 'fe_audit 失败'
+    check('前端：BS6 合规门禁', lambda: ' / '.join(l.replace('[通过] ', '') for l in tail if l.startswith('[通过]')))
+
+
 GROUPS = {
+    "frontend": group_frontend,
+    "account": group_account,
     "scope": group_scope,
     "pages": group_pages,
     "docs": group_docs,
