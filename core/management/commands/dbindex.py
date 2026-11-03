@@ -1,0 +1,85 @@
+"""数据库索引体检与创建（无 migrations 项目的手工 DDL 补丁）。
+
+背景：本项目的表结构由 SQL 手工维护（不用 Django migrations），历史上 `doc`
+表只有主键。计分页按 `type=... AND DocData BETWEEN ...` 过滤时走全表扫描，
+而 InnoDB 聚集索引会连正文大字段一起读——2 万行时单次查询约 200ms。
+实测建 `(type, DocData)` 后执行计划从 `type=ALL rows=20003` 变为
+`type=range rows=3`，耗时降到 0~1ms。
+
+用法：
+    python3 manage.py dbindex --check     # 只体检，缺失即非零退出（可用于验收）
+    python3 manage.py dbindex --apply     # 补齐缺失索引（幂等）
+"""
+
+from __future__ import annotations
+
+from django.core.management.base import BaseCommand
+from django.db import connection
+
+# (表, 索引名, 列, 覆盖的查询路径)
+INDEXES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+    ("doc", "idx_doc_type_data", ("type", "DocData"),
+     "计分/审播单/检索：按类型 + 提交时间范围过滤（全表扫描 → range）"),
+    ("doc", "idx_doc_data", ("DocData",),
+     "稿件库：只按提交时间排序/过滤时使用"),
+    ("doc", "idx_doc_reporter", ("Reporter",),
+     "可见范围与按记者过滤（scope/列表/计分）"),
+    ("doc", "idx_doc_gjdata", ("gjdata",),
+     "按播出日期过滤（稿件库、检索、串联单挑稿）"),
+)
+
+OK = "\033[32m✓\033[0m"
+BAD = "\033[31m✗\033[0m"
+
+
+class Command(BaseCommand):
+    help = "数据库索引体检与创建（幂等）"
+
+    def add_arguments(self, parser):
+        parser.add_argument("--check", action="store_true", help="只体检，缺失则非零退出")
+        parser.add_argument("--apply", action="store_true", help="补齐缺失索引")
+
+    # ---------------------------------------------------------------- 内部
+    @staticmethod
+    def _existing(table: str) -> dict[str, tuple[str, ...]]:
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT index_name, column_name FROM information_schema.statistics "
+                "WHERE table_schema = DATABASE() AND table_name = %s "
+                "ORDER BY index_name, seq_in_index",
+                [table],
+            )
+            found: dict[str, list[str]] = {}
+            for name, column in cur.fetchall():
+                found.setdefault(name, []).append(column)
+        return {name: tuple(cols) for name, cols in found.items()}
+
+    def handle(self, *args, **opts):
+        apply_missing = opts["apply"]
+        missing = []
+        for table, name, columns, reason in INDEXES:
+            existing = self._existing(table)
+            if name in existing:
+                ok = existing[name] == columns
+                self.stdout.write("  %s %-22s 已存在 %s" % (
+                    OK if ok else BAD, name,
+                    "" if ok else "但列不符：实际 %s，期望 %s" % (existing[name], columns)))
+                continue
+            missing.append((table, name, columns, reason))
+            self.stdout.write("  %s %-22s 缺失：%s（%s）" % (BAD, name, "+".join(columns), reason))
+
+        if not missing:
+            self.stdout.write("\n索引齐备。")
+            return
+
+        if not apply_missing:
+            self.stdout.write("\n共缺 %d 个索引；加 --apply 创建（大表建索引期间建议避开高峰）。"
+                              % len(missing))
+            raise SystemExit(1)
+
+        for table, name, columns, _reason in missing:
+            sql = "CREATE INDEX %s ON %s (%s)" % (name, table, ", ".join(columns))
+            self.stdout.write("  执行：%s" % sql)
+            with connection.cursor() as cur:
+                cur.execute(sql)
+        self.stdout.write("\n已创建 %d 个索引。" % len(missing))

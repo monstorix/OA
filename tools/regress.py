@@ -1553,7 +1553,19 @@ def group_dbconf() -> None:
                 os.environ.pop(k, None)
         return 'export/引号/注释/不覆盖'
 
+    def _indexes():
+        """关键查询路径的索引必须齐备（全表扫描 2 万行时单查约 200ms）。"""
+        import subprocess
+        import sys as _sys
+
+        result = subprocess.run([_sys.executable, 'manage.py', 'dbindex', '--check'],
+                                capture_output=True, text=True)
+        assert result.returncode == 0, '索引体检失败：%s' % ((result.stdout or result.stderr).strip()[-300:])
+        return '4 个索引齐备'
+
     try:
+        # 索引检查要读真实库，必须排在会临时改 env 的用例之前
+        check('数据库配置：关键索引齐备', _indexes)
         check('数据库配置：MYSQL_PASSWORD 别名', _alias)
         check('数据库配置：manage.py 加载 .env', _dotenv)
         check('数据库配置：MYSQL_PASS 回退与优先级', _pass_fallback)
