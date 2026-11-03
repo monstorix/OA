@@ -1072,6 +1072,70 @@ def group_site() -> None:
     check("站点：登录背景深色判定", _dark_preset)
 
 
+# ---------------------------------------------------------------- 主题配色
+def group_theme() -> None:
+    """主题：目录/令牌、站点默认与用户覆盖的优先级、页面实际生效。"""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from django.test import override_settings
+
+    from core import siteconfig, themes
+    from core.models import OAUser
+
+    def _catalog():
+        assert len(themes.KEYS) == 5, themes.KEYS
+        assert "blue" in themes.KEYS and "ink" in themes.KEYS
+        style = themes.token_style("ink")
+        assert "--app-navbar-gradient" in style and "linear-gradient" in style
+        assert themes.token_style("不存在") == themes.token_style(themes.DEFAULT)
+        return "5 套配色，令牌完整"
+
+    check("主题：目录与令牌", _catalog)
+
+    user = OAUser.objects.order_by("id").first()
+
+    def _resolve():
+        src = settings.SITE_CONFIG
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "site.yaml"
+            shutil.copy(src, cfg)
+            with override_settings(SITE_CONFIG=cfg):
+                siteconfig._CACHE.clear()
+                themes.set_user_choice(user.id, "")
+                siteconfig.set_site_values({"theme": "warm"})
+                key, is_user = themes.resolve(user)
+                assert (key, is_user) == ("warm", False), (key, is_user)
+
+                themes.set_user_choice(user.id, "paper")
+                key, is_user = themes.resolve(user)
+                assert (key, is_user) == ("paper", True), (key, is_user)
+
+                key, _ = themes.resolve(user, preview="ink")
+                assert key == "ink", key
+
+                themes.set_user_choice(user.id, "非法主题")
+                assert themes.user_choice(user.id) == "paper", "非法值不应被保存"
+
+                themes.set_user_choice(user.id, "")
+                assert themes.user_choice(user.id) == ""
+        siteconfig._CACHE.clear()
+        return "站点默认/用户覆盖/预览均正确"
+
+    check("主题：解析优先级", _resolve)
+
+    def _page():
+        html = client_for(1).get("/docs/?theme=ink").content.decode("utf-8")
+        assert 'data-theme="ink"' in html, "页面未标记主题"
+        assert "--bs-primary-base" in html and "--app-navbar-gradient" in html
+        html2 = client_for(1).get("/manage/").content.decode("utf-8")
+        assert "data-theme=" in html2
+        return "页面带 data-theme 与令牌"
+
+    check("主题：页面实际生效", _page)
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -1216,6 +1280,7 @@ GROUPS = {
     "rbac": group_rbac,
     "legacy": group_legacy,
     "site": group_site,
+    "theme": group_theme,
     "paging": group_paging,
     "templates": group_templates,
 }

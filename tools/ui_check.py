@@ -323,6 +323,30 @@ def check_print_toolbar(page, path: str, label: str) -> None:
           "%d 行 / %d 个控件" % (metrics["rows"], metrics["count"]))
 
 
+def check_theme_switch(page) -> None:
+    """主题：我的资料里切换配色立即生效，并能恢复成“跟随站点”。"""
+    page.goto(BASE + "/myinfo/", wait_until="load")
+    page.wait_for_timeout(300)
+    before = page.evaluate("() => document.documentElement.dataset.theme")
+    if page.locator("#themeCard input[value='ink']").count() == 0:
+        skip("主题：个人切换", "我的资料没有配色卡片")
+        return
+
+    page.check("#themeCard input[value='ink']")
+    page.click("#themeCard button[type=submit]")
+    page.wait_for_load_state("load")
+    page.wait_for_timeout(300)
+    after = page.evaluate("() => document.documentElement.dataset.theme")
+    check("主题：个人切换生效", after == "ink", "%s → %s" % (before, after))
+
+    page.check("#themeCard input[value='']")
+    page.click("#themeCard button[type=submit]")
+    page.wait_for_load_state("load")
+    page.wait_for_timeout(300)
+    back = page.evaluate("() => document.documentElement.dataset.theme")
+    check("主题：恢复跟随站点", back == before, "%s（预期 %s）" % (back, before))
+
+
 def check_footer(page) -> None:
     """页脚：贴住视口底部（页面短时不留空白），“回到顶部”可用。"""
     page.goto(BASE + "/users/", wait_until="load")
@@ -618,6 +642,9 @@ def main() -> int:
 
             print("\n— 页脚 —")
             check_footer(page)
+
+            print("\n— 主题配色 —")
+            check_theme_switch(page)
 
             print("\n— 打印页工具条 —")
             if rundown_id:

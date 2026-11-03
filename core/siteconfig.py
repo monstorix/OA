@@ -90,6 +90,11 @@ def site_logo() -> str:
     return (_sections().get("site", {}).get("logo") or "").strip()
 
 
+def site_theme() -> str:
+    """全站默认配色主题（`site.theme`，空表示天蓝）。"""
+    return (_sections().get("site", {}).get("theme") or "").strip()
+
+
 def login_bg_value() -> str:
     """登录背景的原始配置：`preset:<名>` / `/media/...` / 空。"""
     return (_sections().get("site", {}).get("login_bg") or "").strip()

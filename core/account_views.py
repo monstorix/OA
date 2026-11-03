@@ -13,7 +13,7 @@ from django.db import IntegrityError
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password, verify_password
-from core import rbac
+from core import rbac, themes
 from core.decorators import role_required
 from core.models import OAUser
 from core.common import password_error, username_error
@@ -241,6 +241,16 @@ def myinfo_view(request):
                 )
                 user = OAUser.objects.get(pk=user.id)
                 message = "密保问题已保存"
+        elif action == "theme":
+            choice = (request.POST.get("theme") or "").strip()
+            if choice and not themes.valid(choice):
+                message, danger = "配色无效", True
+            else:
+                themes.set_user_choice(user.id, choice)
+                message = (
+                    "已恢复为站点配色" if not choice
+                    else "界面配色已切换为「%s」" % themes.theme(choice)["label"]
+                )
 
     return render(
         request,
@@ -248,6 +258,8 @@ def myinfo_view(request):
         {
             "user_obj": user,
             "sec_set": bool((user.sec_q or "").strip() and (user.sec_a or "").strip()),
+            "theme_choice": themes.user_choice(user.id),
+            "theme_options": themes.options(),
             "message": message,
             "danger": danger,
             "sec_presets": SEC_PRESETS,

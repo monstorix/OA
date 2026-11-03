@@ -8,6 +8,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import redirect, render
 
+from core import rbac, siteconfig, themes
 from core.auth import hash_password
 from core.decorators import require_perm, role_required
 from core.sysinfo import environment
@@ -21,7 +22,6 @@ from core.models import (
     RundownTpl,
     Tag,
 )
-from core import rbac, siteconfig
 from core.siteconfig import score_total, site_name
 from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, to_int, total_pages_of, username_error
 
@@ -319,6 +319,13 @@ def site_settings(request):
             siteconfig.set_site_values({"login_bg": ""})
             siteconfig.drop_brand_image(old)
             message = "已恢复默认背景。"
+        elif action == "theme":
+            key = (request.POST.get("theme") or "").strip()
+            if not themes.valid(key):
+                message, danger = "配色主题无效", True
+            else:
+                siteconfig.set_site_values({"theme": key})
+                message = "站点配色已更新为「%s」。" % themes.theme(key)["label"]
         else:
             name_value = (request.POST.get("site_name") or "").strip()
             score_raw = (request.POST.get("score_total") or "").strip()
@@ -352,6 +359,8 @@ def site_settings(request):
             "bg_kind": bg_kind,
             "bg_detail": bg_detail,
             "bg_css": siteconfig.login_bg_css(),
+            "site_theme": themes.site_default(),
+            "theme_options": themes.options(),
             "presets": [
                 {"key": key, "label": label, "css": css}
                 for key, (label, css) in siteconfig.PRESET_BACKGROUNDS.items()

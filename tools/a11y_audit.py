@@ -394,7 +394,16 @@ def main(argv: list[str]) -> int:
         if "--dump" in argv:
             path = argv[argv.index("--dump") + 1]
             return dump_page(store, path)
-        pages = list(PAGES)
+        if "--themes" in argv:
+            # 逐套配色审计：主要页面带 ?theme= 预览（导航、按钮、徽标、链接都跟着变）
+            base_pages = [p for p in PAGES if p[1] in ("/docs/", "/manage/", "/users/")]
+            pages = []
+            for key in ("blue", "sky", "ink", "warm", "paper"):
+                for label, path in base_pages:
+                    sep = "&" if "?" in path else "?"
+                    pages.append(("%s·%s" % (label, key), path + sep + "theme=" + key))
+        else:
+            pages = list(PAGES)
         doc = Doc.objects.order_by("-id").first()
         if doc:
             pages.append(("稿件编辑", "/docs/%d/edit/" % doc.id))

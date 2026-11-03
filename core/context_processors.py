@@ -16,7 +16,7 @@ from django.urls import NoReverseMatch, reverse
 
 from django.conf import settings
 
-from core import rbac
+from core import rbac, themes
 from core.siteconfig import login_bg_css, login_bg_dark, site_logo, site_name
 
 # 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
@@ -136,11 +136,20 @@ def site(request):
     # （Django 模板不支持带参数调用，因此不用 `can(...)`）
     permissions = rbac.permissions_for(user)
 
+    # 主题：账号自选 → 站点默认 → 天蓝；?theme= 仅供已登录用户预览
+    theme_key, theme_is_user = themes.resolve(
+        user, (request.GET.get("theme") or "").strip()
+    )
+
     return {
         "site_name": site_name(),
         "site_logo": site_logo(),
         "login_bg_css": login_bg_css(),
         "login_bg_dark": login_bg_dark(),
+        "theme": theme_key,
+        "theme_style": themes.token_style(theme_key),
+        "theme_is_user": theme_is_user,
+        "theme_options": themes.options(),
         "current_user": user,
         "nav_sections": sections,
         "active_nav": active_section["key"] if active_section else "",

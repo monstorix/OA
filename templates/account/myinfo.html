@@ -95,6 +95,46 @@
       </form>
     </section>
   </div>
+
+  <div class="col-12 lg:col-6">
+    <section class="card card-body h-100" id="themeCard">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0">界面配色</h2>
+        {% if theme_is_user %}
+          <span class="badge badge-subtle theme-primary">已自定义</span>
+        {% else %}
+          <span class="badge badge-subtle theme-secondary">跟随站点</span>
+        {% endif %}
+      </div>
+      <p class="app-list-hint mb-3">只影响你自己的界面；想恢复就选「跟随站点」。</p>
+      <form method="post" action="{% url 'myinfo' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="theme">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <label class="app-theme-swatch" title="跟随站点默认">
+            <input class="radio" type="radio" name="theme" value=""
+                   {% if not theme_choice %}checked{% endif %}>
+            <span class="app-theme-swatch-chip app-theme-swatch-chip--auto">
+              <i class="bi bi-magic" aria-hidden="true"></i>
+            </span>
+            <span class="small">跟随站点</span>
+          </label>
+          {% for item in theme_options %}
+            <label class="app-theme-swatch" title="{{ item.label }}">
+              <input class="radio" type="radio" name="theme" value="{{ item.key }}"
+                     {% if theme_choice == item.key %}checked{% endif %}>
+              <span class="app-theme-swatch-chip" style="background: {{ item.swatch }};"></span>
+              <span class="small">{{ item.label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-palette me-1"></i>应用配色
+        </button>
+      </form>
+      <p class="form-text mb-0 mt-3">背景图由管理员在「站点设置」统一配置，普通账号不能单独上传。</p>
+    </section>
+  </div>
 </div>
 {% endblock %}
 
