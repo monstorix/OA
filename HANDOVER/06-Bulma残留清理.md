@@ -155,9 +155,9 @@ chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
 
 ### 待办（第 2、3 批）
 
-- **第 2 批**：`doc-edit` 页面布局（约 280 行）改用 Bootstrap 栅格/工具类重写；
-- **第 3 批**：`rundown.css` 列表/编排段（`.rd-bar/.rd-field/.rd-pick-*` 等）同法重建；
-  颜色字面量已在本批统一为 token，剩余是布局结构。
+- **第 2 批**：✅ 2026-11-03 已完成——`doc-edit` 页面布局改用 Bootstrap 卡片与工具类，移动端右栏改为 BS6 原生响应式 drawer（详见 07 与 03 第十二轮）。
+- **第 3 批**：`rundown.css` 列表/编排段（`.rd-bar/.rd-field/.rd-pick-*` 等）仍可继续用同法重建；
+  颜色字面量已统一为 token，剩余是布局结构。
 
 ## 六、BS5→BS6 全量迁移审计（按官方 llms-full.txt 迁移章节逐项核对）
 
@@ -174,9 +174,9 @@ chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
 | 断点变更（lg 992→1024、xl 1200→1280、xxl→2xl） | 项目使用的 `sm:/lg:` 前缀语法与 BS6 一致，无硬编码像素断点，无需改动 |
 | Popper→Floating UI | bundled JS 已含，无需处理 |
 
-**注意**：BS6 原生新增 `drawer` 组件（data API 与类名 `.drawer`），与项目 `bs_ui.js`
-自绘的 `.drawer`（`<dialog>` 实现）同名同 API 形态——当前无冲突（自绘优先级更高），
-但后续升级 vendor 时需核对；已在本文档记录。
+**注意**：BS6 原生新增 `drawer` 组件（data API 与类名 `.drawer`）。项目早期移动导航抽屉
+已直接使用该组件（`<dialog class="drawer drawer-end">` + `data-bs-toggle="drawer"`），
+`bs_ui.js` 中没有同名自绘实现；编辑页右栏也已于 2026-11-03 迁到原生响应式 drawer。
 
 
 ## 七、UI/UX 修整（2026-11-02，设计原则确立后第一批）
@@ -198,6 +198,15 @@ chips 1 / 候选 3、确定按钮就位）→ 取消即关；无 JS 异常。
 
 ### 第 2/3 批（样式标准化）后续
 
-- 第 2 批：doc-edit 页面布局（约 280 行）改 Bootstrap 栅格/工具类重写；
-- 第 3 批：rundown.css 列表/编排段（.rd-bar/.rd-field/.rd-pick-* 等）同法重建；
-  颜色字面量已在本批统一为 token，剩余是布局结构。
+- 第 2 批：✅ 已完成（编辑页布局与移动端抽屉）。
+- 第 3 批：rundown.css 列表/编排段（.rd-bar/.rd-field/.rd-pick-* 等）仍可按同法重建；
+  颜色字面量已统一为 token，剩余是布局结构。
+
+## 八、2026-11-03 收尾
+
+- 编辑页布局完成 BS6 化：标题行、编辑器画布、字数条、合作记者、属性元信息、主记者浮层、修改记录、保存遮罩。
+- 移动端右栏改用 BS6 原生响应式 `<dialog class="drawer md:drawer drawer-end">`；
+  `app.css` 中的 `.doc-panel-fab`、`.doc-panel-backdrop`、`.doc-side-col`、`.doc-saving-box` 等
+  Bulma 时期妥协规则已删除；`doc_edit.js` 中的 `.is-active` 抽屉开关与手写 Esc 一并删除。
+- 终态：v2 侧 Bulma 类名与为其编写的兼容层已清零；剩余 `doc-*` 仅作编辑器画布与浮层的定位钩子，
+  打印纸面 CSS（`rd-*`/`rdx-*`/`pv-*`）为有意例外。
