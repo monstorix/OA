@@ -54,12 +54,12 @@
         <h2 class="h5 mb-0">站点配色</h2>
         <span class="app-list-hint">全站默认；账号可在「我的资料」里覆盖</span>
       </div>
-      <div class="app-theme-preview mb-3" style="background: {{ site_theme_spec.gradient }};">
+      <div class="app-theme-preview mb-3" style="background: {{ site_theme_spec.gradient }}; color: {{ site_theme_spec.nav_fg }};">
         <span class="app-theme-preview-brand">
           <i class="bi bi-broadcast" aria-hidden="true"></i>
           <span>{{ site_name }}</span>
         </span>
-        <span class="app-theme-preview-btn" style="color: {{ site_theme_spec.emphasis }};">
+        <span class="app-theme-preview-btn" style="color: {{ site_theme_spec.contrast }};">
           <i class="bi bi-upload" aria-hidden="true"></i>上传稿件
         </span>
       </div>
