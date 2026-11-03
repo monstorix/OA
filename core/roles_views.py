@@ -23,11 +23,17 @@ KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{1,23}$")
 
 
 def _catalog_by_group(checked: set[str]) -> list[dict]:
+    # 按组名聚合到首次出现的位置。CATALOG 末尾允许追加新权限（位掩码下标
+    # 不可变），但同名组必须合成一个框，否则「检索」会前后出现两次。
     blocks: list[dict] = []
+    index: dict[str, dict] = {}
     for key, label, group in perms_cat.CATALOG:
-        if not blocks or blocks[-1]["title"] != group:
-            blocks.append({"title": group, "items": []})
-        blocks[-1]["items"].append(
+        block = index.get(group)
+        if block is None:
+            block = {"title": group, "items": []}
+            index[group] = block
+            blocks.append(block)
+        block["items"].append(
             {"key": key, "label": label, "checked": key in checked}
         )
     return blocks

@@ -921,6 +921,20 @@ def group_rbac() -> None:
 
     check("权限：默认矩阵（管理⊃编辑⊃记者）", _defaults)
 
+    def _matrix_blocks():
+        from core.roles_views import _catalog_by_group
+
+        blocks = _catalog_by_group(set())
+        titles = [b["title"] for b in blocks]
+        dup = {t for t in titles if titles.count(t) > 1}
+        assert not dup, "权限矩阵同组出现多个框：%s（CATALOG 末尾追加新权限后必须聚合）" % dup
+        search = next(b for b in blocks if b["title"] == "检索")
+        keys = [i["key"] for i in search["items"]]
+        assert keys == ["search.use", "search.scope.group", "search.scope.all"], "检索组应含 3 项：%s" % keys
+        return "%d 个组，检索 3 项单框" % len(blocks)
+
+    check("权限：矩阵按组聚合（检索单框）", _matrix_blocks)
+
     def _guards():
         page = admin_client.get("/roles/")
         assert page.status_code == 200, "管理员打开 /roles/ 返回 %s" % page.status_code
