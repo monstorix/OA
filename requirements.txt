@@ -9,4 +9,5 @@ openpyxl>=3.1
 python-docx>=1.1  # 原生 .docx 导出（已启用：稿件与串联单导出）
 # bleach>=6.1       # 富文本 HTML 清洗
 # WeasyPrint>=62    # 服务端 PDF（打印页另存）
-# gunicorn>=22      # 生产 WSGI 运行器
+# gunicorn 不在此启用：生产用发行版系统包（Ubuntu `apt install gunicorn` /
+# Arch `python-gunicorn`），版本维护交给包管理器，详见 HANDOVER/08 的 A7
