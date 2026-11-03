@@ -110,7 +110,7 @@ def measure(page, name: str) -> None:
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
-    from core.models import Doc, Rundown
+    from core.models import Doc, Rundown, RundownTpl
 
     pages = list(PAGES)
     rundown = Rundown.objects.order_by("-id").first()
@@ -121,6 +121,9 @@ def main() -> int:
     doc = Doc.objects.order_by("-id").first()
     if doc:
         pages.append(("docform-print", "/docform/print/?ids=%d" % doc.id))
+    tpl = RundownTpl.objects.order_by("id").first()
+    if tpl:
+        pages.append(("templates-copy", "/templates/?doc=rundown&path=table&copy=%d" % tpl.id))
 
     os.makedirs(SHOTS, exist_ok=True)
     store = SessionStore()

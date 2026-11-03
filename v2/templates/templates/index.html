@@ -101,6 +101,11 @@
                      href="{% url 'templates' %}?doc=rundown&path=table&edit={{ tpl.id }}">
                     <i class="bi bi-pencil me-1"></i>编辑
                   </a>
+                  <a class="btn-outline theme-secondary btn-sm"
+                     href="{% url 'templates' %}?doc=rundown&path=table&copy={{ tpl.id }}"
+                     title="复制为新模板" aria-label="复制为新模板">
+                    <i class="bi bi-copy"></i>
+                  </a>
                   <form method="post" action="{% url 'templates' %}?doc=rundown&path=table" class="d-inline">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="{% if tpl.id == default_id %}clear_default{% else %}set_default{% endif %}">
@@ -162,6 +167,11 @@
                   <a class="btn-outline theme-secondary btn-sm"
                      href="{% url 'templates' %}?doc=docform&path=table&edit={{ tpl.id }}">
                     <i class="bi bi-pencil me-1"></i>编辑
+                  </a>
+                  <a class="btn-outline theme-secondary btn-sm"
+                     href="{% url 'templates' %}?doc=docform&path=table&copy={{ tpl.id }}"
+                     title="复制为新模板" aria-label="复制为新模板">
+                    <i class="bi bi-copy"></i>
                   </a>
                   <form method="post" action="{% url 'templates' %}?doc=docform&path=table" class="d-inline">
                     {% csrf_token %}
@@ -340,7 +350,7 @@
       <input type="hidden" name="action" value="rundown_save">
       <input type="hidden" name="id" value="{{ editing.id }}">
       <div class="dialog-header">
-        <h2 class="dialog-title h5">{% if editing.id %}编辑串联单模板 #{{ editing.id }}{% else %}新建串联单模板{% endif %}</h2>
+        <h2 class="dialog-title h5">{% if editing.copy_of %}复制串联单模板：{{ editing.copy_of }}{% elif editing.id %}编辑串联单模板 #{{ editing.id }}{% else %}新建串联单模板{% endif %}</h2>
         <button type="button" class="btn-close" onclick="document.getElementById('tplEditor').close()" aria-label="关闭"></button>
       </div>
       <div class="dialog-body">
@@ -439,7 +449,7 @@
       <input type="hidden" name="action" value="docform_save">
       <input type="hidden" name="id" value="{{ editing.id }}">
       <div class="dialog-header">
-        <h2 class="dialog-title h5">{% if editing.id %}编辑审播单模板 #{{ editing.id }}{% else %}新建审播单模板{% endif %}</h2>
+        <h2 class="dialog-title h5">{% if editing.copy_of %}复制审播单模板：{{ editing.copy_of }}{% elif editing.id %}编辑审播单模板 #{{ editing.id }}{% else %}新建审播单模板{% endif %}</h2>
         <button type="button" class="btn-close" onclick="document.getElementById('tplEditor').close()" aria-label="关闭"></button>
       </div>
       <div class="dialog-body">

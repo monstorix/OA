@@ -163,6 +163,13 @@ def _clip(value, length: int) -> str:
     return (value or "").strip()[:length]
 
 
+def _copy_name(name: str) -> str:
+    """复制模板时的默认名称：「原名称（副本）」，不超名称长度上限。"""
+    suffix = "（副本）"
+    base = (name or "").strip() or "模板"
+    return (base[: max(0, 50 - len(suffix))] + suffix)[:50]
+
+
 def _cols_from_post(post) -> str:
     selected = [key for key in COL_KEYS if post.get(f"col_{key}") == "1"]
     return ",".join(selected) if selected else ",".join(COL_KEYS)
@@ -306,41 +313,54 @@ def template_page(request):
             tmp.replace(target)
             return redirect(prefix + "&msg=xlsxok")
 
-    # ---------------- 表单回填（新建与编辑共用同一个对话框） ----------------
+    # ---------------- 表单回填（新建/编辑/复制共用同一个对话框） ----------------
+    # `?copy=<id>`：字段从原模板拷过来，但 id 置 0（保存时就是新建），名称加「（副本）」，
+    # 用户可以在弹层里改名后再保存。
     editing = {}
+    copy_id = to_int(request.GET.get("copy"), 0)
     if active_doc == "rundown":
         edit_id = to_int(request.GET.get("edit"), 0)
-        tpl = RundownTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+        src = RundownTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+        is_copy = False
+        if src is None and copy_id > 0:
+            src = RundownTpl.objects.filter(pk=copy_id).first()
+            is_copy = src is not None
         editing = {
-            "open": bool(tpl) or request.GET.get("new") == "1",
-            "id": tpl.id if tpl else 0,
-            "name": (tpl.name if tpl else "") or "",
-            "scope": to_int(tpl.scope, 0) if tpl else 0,
-            "col_keys": [x.strip() for x in ((tpl.cols if tpl else "") or "").split(",") if x.strip()],
-            "headtext": (tpl.headtext if tpl else "") or "",
-            "signline": (tpl.signline if tpl else "") or "",
-            "signstyle": to_int(tpl.signstyle, 0) if tpl else 0,
-            "paper": to_int(tpl.paper, 0) if tpl else 0,
-            "defcol": (tpl.defcol if tpl else "") or "",
-            "titleprefix": (tpl.titleprefix if tpl else "") or "",
-            "headprefix": to_int(tpl.headprefix, 0) if tpl else 0,
-            "txthead": (tpl.txthead if tpl else "") or "",
-            "txtitem": (tpl.txtitem if tpl else "") or "",
-            "remark": (tpl.remark if tpl else "") or "",
+            "open": bool(src) or request.GET.get("new") == "1",
+            "id": 0 if is_copy else (src.id if src else 0),
+            "copy_of": (src.name or "") if is_copy else "",
+            "name": _copy_name(src.name) if is_copy else ((src.name if src else "") or ""),
+            "scope": to_int(src.scope, 0) if src else 0,
+            "col_keys": [x.strip() for x in ((src.cols if src else "") or "").split(",") if x.strip()],
+            "headtext": (src.headtext if src else "") or "",
+            "signline": (src.signline if src else "") or "",
+            "signstyle": to_int(src.signstyle, 0) if src else 0,
+            "paper": to_int(src.paper, 0) if src else 0,
+            "defcol": (src.defcol if src else "") or "",
+            "titleprefix": (src.titleprefix if src else "") or "",
+            "headprefix": to_int(src.headprefix, 0) if src else 0,
+            "txthead": (src.txthead if src else "") or "",
+            "txtitem": (src.txtitem if src else "") or "",
+            "remark": (src.remark if src else "") or "",
         }
     else:
         edit_id = to_int(request.GET.get("edit"), 0)
-        tpl = DocformTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+        src = DocformTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+        is_copy = False
+        if src is None and copy_id > 0:
+            src = DocformTpl.objects.filter(pk=copy_id).first()
+            is_copy = src is not None
         editing = {
-            "open": bool(tpl) or request.GET.get("new") == "1",
-            "id": tpl.id if tpl else 0,
-            "name": (tpl.name if tpl else "") or "",
-            "headtext": (tpl.headtext if tpl else "") or "审播单",
-            "rowdef": (tpl.rowdef if tpl else "") or DEFAULT_ROWDEF,
-            "paper": to_int(tpl.paper, 0) if tpl else 0,
-            "titleprefix": (tpl.titleprefix if tpl else "") or "{type}{col}",
-            "headprefix": to_int(tpl.headprefix, 0) if tpl else 0,
-            "remark": (tpl.remark if tpl else "") or "",
+            "open": bool(src) or request.GET.get("new") == "1",
+            "id": 0 if is_copy else (src.id if src else 0),
+            "copy_of": (src.name or "") if is_copy else "",
+            "name": _copy_name(src.name) if is_copy else ((src.name if src else "") or ""),
+            "headtext": (src.headtext if src else "") or "审播单",
+            "rowdef": (src.rowdef if src else "") or DEFAULT_ROWDEF,
+            "paper": to_int(src.paper, 0) if src else 0,
+            "titleprefix": (src.titleprefix if src else "") or "{type}{col}",
+            "headprefix": to_int(src.headprefix, 0) if src else 0,
+            "remark": (src.remark if src else "") or "",
         }
 
     messages = {

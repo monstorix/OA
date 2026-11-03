@@ -33,7 +33,7 @@ from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 from django.test import Client  # noqa: E402
 
-from core.models import Doc, DocformTpl, Rundown, RundownItem, Tag  # noqa: E402
+from core.models import Doc, DocformTpl, Rundown, RundownItem, RundownTpl, Tag  # noqa: E402
 
 # 旧框架残留标记：任一页面出现即视为迁移回退
 LEGACY_MARKERS = (
@@ -809,6 +809,52 @@ def group_templates() -> None:
                 tpldefault.clear_default("rundown")
 
     check("模板工作台：默认模板优先级与回退", _default_tpl)
+
+    def _copy_tpl():
+        """复制模板：弹层预填但 id 置 0（保存即新建，不会覆盖原模板）。"""
+        from core.models import DocformTpl
+        from core.template_views import COL_KEYS
+        from core.common import to_int as _to_int
+
+        tpl = RundownTpl.objects.order_by("id").first()
+        ftpl = DocformTpl.objects.order_by("id").first()
+        if tpl is None and ftpl is None:
+            return "无模板（跳过）"
+
+        if tpl is not None:
+            html = get(client, "/templates/?doc=rundown&path=table&copy=%d" % tpl.id)
+            assert "data-auto-open" in html, "复制没有自动打开弹层"
+            assert 'name="id" value="0"' in html, "复制时 id 没有置 0（保存会覆盖原模板）"
+            assert "（副本）" in html, "复制没有预填「（副本）」名称"
+            assert "复制串联单模板" in html, "弹层标题没标记为复制"
+
+            selected = [key for key in COL_KEYS if key in (tpl.cols or "").split(",")]
+            payload = {
+                "action": "rundown_save", "id": "0", "name": "__regress_copy__",
+                "scope": str(_to_int(tpl.scope, 0)), "headtext": tpl.headtext or "",
+                "signline": tpl.signline or "", "paper": str(_to_int(tpl.paper, 0)),
+                "titleprefix": tpl.titleprefix or "", "remark": "",
+            }
+            for key in selected:
+                payload["col_" + key] = "1"
+            before = RundownTpl.objects.count()
+            resp = client.post("/templates/?doc=rundown&path=table", payload)
+            assert resp.status_code in (200, 302), "复制保存返回 %s" % resp.status_code
+            assert RundownTpl.objects.count() == before + 1, "复制保存没有新增模板"
+            new = RundownTpl.objects.filter(name="__regress_copy__").first()
+            assert new is not None, "复制的新模板未落库"
+            expected = ",".join(selected) if selected else ",".join(COL_KEYS)
+            assert (new.cols or "") == expected, "复制后列定义不一致：%s" % new.cols
+            RundownTpl.objects.filter(pk=new.pk).delete()
+
+        if ftpl is not None:
+            html = get(client, "/templates/?doc=docform&path=table&copy=%d" % ftpl.id)
+            assert "复制审播单模板" in html, "审播单复制弹层标题不对"
+            assert 'name="id" value="0"' in html, "审播单复制时 id 没有置 0"
+
+        return "串联单 / 审播单复制入口就绪"
+
+    check("模板工作台：复制模板", _copy_tpl)
 
 
 # ---------------------------------------------------------------- 其它
