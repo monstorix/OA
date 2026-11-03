@@ -772,6 +772,44 @@ def group_templates() -> None:
 
     check("模板工作台：新建对话框", _dialog)
 
+    def _default_tpl():
+        """P4：默认模板优先于「第一条」，且设置/取消可逆。
+
+        旧站的回退是「取第一条」，改动模板顺序会悄悄改变打印结果；
+        这里锁住显式默认的优先级与可撤销性。
+        """
+        from core import tpldefault
+        from core.models import RundownTpl
+        from core.rd_common import _template_for
+
+        tpls = list(RundownTpl.objects.order_by("id")[:2])
+        if len(tpls) < 2:
+            return "模板不足 2 套（跳过）"
+        first_id, second_id = tpls[0].id, tpls[1].id
+        before = tpldefault.get_default_id("rundown")
+        try:
+            resp = client.post("/templates/?doc=rundown&path=table",
+                               {"action": "set_default", "kind": "rundown", "id": str(second_id)})
+            assert resp.status_code in (200, 302), "设置默认返回 %s" % resp.status_code
+            assert tpldefault.get_default_id("rundown") == second_id, "默认模板未落库"
+            html = get(client, "/templates/?doc=rundown&path=table")
+            assert "取消默认" in html, "列表未显示「取消默认」（默认未生效）"
+            assert _template_for(0)["id"] == second_id, "未指定模板时没选默认模板"
+
+            resp = client.post("/templates/?doc=rundown&path=table",
+                               {"action": "clear_default", "kind": "rundown"})
+            assert resp.status_code in (200, 302), "取消默认返回 %s" % resp.status_code
+            assert tpldefault.get_default_id("rundown") == 0, "取消默认未生效"
+            assert _template_for(0)["id"] == first_id, "取消默认后没回退到第一条"
+            return "默认 #%d → 取消回退 #%d" % (second_id, first_id)
+        finally:
+            if before:
+                tpldefault.set_default_id("rundown", before)
+            else:
+                tpldefault.clear_default("rundown")
+
+    check("模板工作台：默认模板优先级与回退", _default_tpl)
+
 
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
