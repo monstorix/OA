@@ -51,6 +51,16 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-03 第十八轮）要点 — 页脚与底部空间
+
+- **找到“预留空间”的真正原因**：BS6 alpha 的 `.dialog` 未打开时仍 `display:flex`，
+  一个隐藏弹窗就撑出 600px，页面底部凭空多一截。已统一 `.dialog:not([open]){display:none}`。
+- **新页脚**（34px 状态条）：`© 年份 站点名 · v2.0.0 [并行试运行]` + `健康检查` + `回到顶部`；
+  短页贴底、长页跟底；打印页不带；`OA_PARALLEL=1` 才显示并行徽标。
+- **编辑页刚好一屏**：`.doc-edit` 限高 + 右栏自滚，不再把页脚挤到屏外。
+- 坑：`{# … #}` 不能跳行（多行注释用 `{% comment %}`）。
+- **验证**：`regress` 76/76；`ui_check` 44 项（页脚贴底 + 回到顶部）；`ux_probe` 逐页量页脚位置。
+
 ## 本轮（2026-11-03 第十七轮）要点 — 布局规范 + 切换器修正
 
 - **切换器选中态修正**（真问题）：BS6 把 `:active` 与 `.btn-check:has(input:checked)` 写在同一组，
@@ -196,6 +206,5 @@ python3 manage.py runserver 127.0.0.1:8802
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
    - 样式修复类任务可继续下发；每轮结束跑 `a11y_audit` + `regress` + `ui_check`；
-   - 模板工作台 P1–P4 已全部落地（含复制）；下一步据用户安排：移除 ASP 文件的前期准备；
-   - 并行部署到生产 nginx 观察真实数据量前，建议先跑一次 `manage.py install --check` + `regress` + `ui_check`；
+   - 部署并行期记得设 `OA_PARALLEL=1`（页脚会显示并行标识）；生产首跑建议 `manage.py install --check` + `regress`；
    - 旧站下线时：删除根目录共享资产、把 `config/site.yaml.asp` 的站点名/计分上限切到 `SiteSetting`。

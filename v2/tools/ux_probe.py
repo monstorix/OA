@@ -70,6 +70,30 @@ def measure(page, name: str) -> None:
             const card = document.querySelector('.table-card');
             out.hasTable = !!table;
             out.hasTableCard = !!card;
+
+            const footer = document.querySelector('.app-footer');
+            out.footerBottom = footer ? Math.round(footer.getBoundingClientRect().bottom) : null;
+            out.footerTop = footer ? Math.round(footer.getBoundingClientRect().top) : null;
+            out.bodyH = Math.round(document.body.getBoundingClientRect().height);
+            var m = document.querySelector('main');
+            out.mainH = m ? Math.round(m.getBoundingClientRect().height) : null;
+            out.viewportH = window.innerHeight;
+            out.docH = document.documentElement.scrollHeight;
+            out.scrollY = Math.round(window.scrollY);
+            var maxB = 0, who = '';
+            document.querySelectorAll('body *').forEach(function (el) {
+                var r = el.getBoundingClientRect();
+                if (r.bottom > maxB) { maxB = r.bottom; who = el.tagName + '.' + String(el.className || '').slice(0, 28); }
+            });
+            out.deepest = Math.round(maxB);
+            out.deepestWho = who;
+            var dlg = document.querySelector('dialog.dialog');
+            if (dlg) {
+                out.dlgDisplay = getComputedStyle(dlg).display;
+                out.dlgOpen = dlg.open;
+                out.dlgH = Math.round(dlg.getBoundingClientRect().height);
+            }
+
             if (!table) { return out; }
             out.tableLeft = table.getBoundingClientRect().left;
             const title = document.querySelector('.app-page-title');
@@ -106,6 +130,17 @@ def measure(page, name: str) -> None:
               % (dx, data["headCheck"]["x"], data["rowCheck"]["x"]))
         print("  复选框列宽: %.1fpx（单元格宽 %.1fpx）"
               % (data["headCheck"]["w"], data.get("cellWidth") or 0))
+    if data.get("footerBottom") is not None:
+        gap = (data["viewportH"] or 0) - data["footerBottom"]
+        print("  页脚：底边 %spx / 视口 %spx（差 %spx）；页面高 %spx%s"
+              % (data["footerBottom"], data["viewportH"], gap, data["docH"],
+                 "（需滚动）" if (data["docH"] or 0) > (data["viewportH"] or 0) else "（一屏）"))
+        print("        main %spx / body %spx / scrollY %s"
+              % (data.get("mainH"), data.get("bodyH"), data.get("scrollY")))
+        print("        deepest %s (%s)" % (data.get("deepest"), data.get("deepestWho")))
+        if data.get("dlgDisplay"):
+            print("        dialog: display=%s open=%s h=%s"
+                  % (data.get("dlgDisplay"), data.get("dlgOpen"), data.get("dlgH")))
 
 
 def main() -> int:
@@ -122,6 +157,7 @@ def main() -> int:
     doc = Doc.objects.order_by("-id").first()
     if doc:
         pages.append(("docform-print", "/docform/print/?ids=%d" % doc.id))
+        pages.append(("docs-edit", "/docs/%d/edit/" % doc.id))
     tpl = RundownTpl.objects.order_by("id").first()
     if tpl:
         pages.append(("templates-copy", "/templates/?doc=rundown&path=table&copy=%d" % tpl.id))

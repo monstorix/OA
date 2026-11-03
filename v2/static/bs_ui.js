@@ -113,6 +113,14 @@
     if (el.form.requestSubmit) { el.form.requestSubmit(); } else { el.form.submit(); }
   });
 
+  /* 页脚「回到顶部」：声明式接管，避免每页写内联 onclick */
+  document.addEventListener('click', function (event) {
+    var el = event.target;
+    if (!el || !el.closest || !el.closest('[data-scroll-top]')) { return; }
+    event.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
   window.uiToast = toast;
   window.uiConfirm = confirm;
 

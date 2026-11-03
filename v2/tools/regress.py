@@ -146,6 +146,18 @@ def group_pages() -> None:
 
     check("权限：匿名被拦截", _anon)
 
+    def _footer():
+        """页脚：短页也要有一条状态条（版号 + 出口），打印页不得带。"""
+        html = get(client, "/docs/")
+        assert 'class="app-footer' in html, "缺少页脚"
+        assert "v%s" % settings.APP_VERSION in html, "页脚缺版本号"
+        if doc_id:
+            printed = client.get("/docform/print/?ids=%d" % doc_id).content.decode("utf-8", "replace")
+            assert "app-footer" not in printed, "打印页不应包含页脚"
+        return "v%s" % settings.APP_VERSION
+
+    check("页脚：状态条与版本号", _footer)
+
 
 # ---------------------------------------------------------------- 稿件写流程
 def group_docs() -> None:

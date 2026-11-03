@@ -442,6 +442,50 @@ main { overflow-x: clip; }
   .app-page-actions { margin-left: 0; width: 100%; }
 }
 
+/* ---------- 4.8 页脚（状态条） ----------
+   旧站 Bulma 的 .footer 很高但只写版权；v2 改为一条紧凑状态条：
+   左侧版权/版本/并行标识，右侧出口。页面短时由 body 的 flex 把页脚压到
+   视口底部（不再是空白），页面长时自然排在内容之后。 */
+.app-footer {
+  border-top: 1px solid var(--bs-border-color);
+  background: var(--bs-bg-1);
+  color: var(--bs-fg-3);
+  font-size: .78rem;
+  line-height: 1.5;
+  padding: .45rem 0;
+}
+.app-footer-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+.app-footer-link:hover,
+.app-footer-link:focus-visible {
+  color: var(--bs-primary-base);
+  text-decoration: underline;
+}
+@media print {
+  .app-footer { display: none; }
+}
+
+/* 主内容区：短页时吸收剩余高度（把页脚顶到底部），长页时**不收缩**。
+   只写 flex-grow 不够：body 被 100vh 限高时，长页面的 main 会被压回视口高，
+   内容溢出到页脚下面（已实测：main 744 / body 900 / 页面 1170）。 */
+.app-main { flex: 1 0 auto; }
+
+/* BS6 alpha 的 `.dialog` 总是 display:flex，未 open 时只靠 opacity/visibility 隐藏，
+   但仍占据文档流（实测一个隐藏的模板弹窗就撑出 600px），页面底部因此凭空多出一大截，
+   而且页脚会被顶到“空白之上”。原生 <dialog> 未打开时不应参与布局：
+   BS6 在关闭动画结束后才移除 [open]，所以动画不受影响。 */
+.dialog:not([open]) { display: none; }
+/* 响应式抽屉在 ≥768px 是静态栏（本来就不带 [open]），只在窄屏隐藏未打开的 */
+@media (max-width: 767.98px) {
+  .drawer:not([open]) { display: none; }
+}
+
 /* ---------- 5. 稿件编辑页（Bootstrap 6） ----------
    结构：左列（标题 + 编辑器）/ 右列（作者、属性、标签三张卡）。
    右列是 BS6 原生响应式 drawer：<768px 由 #panelToggle（data-bs-toggle 触发）
@@ -451,6 +495,25 @@ main { overflow-x: clip; }
 .doc-edit .doc-left-col {
   display: flex;
   flex-direction: column;
+}
+/* 编辑页把剩余视口高度交给编辑器（旧站 footer 撤掉后，底部不能再留一条空白）：
+   编辑区随窗口变高，页面刚好一屏，页脚贴底。
+   13.5rem = 主栏 3.4 + 子栏 2.6 + 页头 ~2.8 + 页脚 2.1 + 主区 padding 2.6（实测值）。 */
+.doc-edit {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 13.5rem);
+  min-height: calc(100dvh - 13.5rem);
+}
+.doc-edit > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.doc-edit > form > .row {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .doc-edit .editor-body {
   min-height: 26rem;
@@ -484,6 +547,15 @@ main { overflow-x: clip; }
 .doc-side-drawer .drawer-body {
   flex-direction: column;
   align-items: stretch;
+}
+/* ≥768px：右栏是静态栏。三张卡在 900px 高的屏幕上会比编辑区高，
+   让右栏自己滚（而不是把整页撑出滚动条、把页脚挤到屏外）。 */
+@media screen and (min-width: 768px) {
+  .doc-side-drawer .drawer-body {
+    max-height: calc(100vh - 13.5rem);
+    max-height: calc(100dvh - 13.5rem);
+    overflow-y: auto;
+  }
 }
 @media screen and (min-width: 768px) {
   .doc-side-drawer {

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from django.urls import NoReverseMatch, reverse
 
+from django.conf import settings
+
 from core.siteconfig import site_name
 
 # 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
@@ -122,4 +124,7 @@ def site(request):
         "active_section": active_section,
         # 账号页（登录/注册/找回密码）自身已有引导按钮，顶栏不再重复展示
         "auth_page": view_name in ("login", "register", "findpass"),
+        # 页脚：版本与并行试运行标识
+        "app_version": settings.APP_VERSION,
+        "parallel_mode": settings.PARALLEL_MODE,
     }

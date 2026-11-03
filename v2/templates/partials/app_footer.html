@@ -1,0 +1,21 @@
+{% comment %}
+页脚：只承担「版权 / 版本 / 运行状态 / 出口」四件事，高度约 34px。
+页面短时由 body 的 flex 布局把它压到视口底部，不再留大块空白（见 07 文档 3.16）。
+{% endcomment %}
+<footer class="app-footer mt-auto">
+  <div class="container-fluid d-flex flex-wrap align-items-center gap-2 px-4 sm:px-5">
+    <span>© {% now "Y" %} {{ site_name }}</span>
+    <span class="app-footer-sep" aria-hidden="true">·</span>
+    <span>v{{ app_version }}</span>
+    {% if parallel_mode %}
+      <span class="badge badge-subtle theme-warning ms-1"
+            title="当前与旧 ASP 站并行运行，共用同一个数据库">并行试运行</span>
+    {% endif %}
+
+    <div class="ms-auto d-flex align-items-center gap-3">
+      <a class="app-footer-link" href="/healthz" target="_blank" rel="noopener"
+         title="服务健康检查（JSON）">健康检查</a>
+      <button class="app-footer-link" type="button" data-scroll-top>回到顶部</button>
+    </div>
+  </div>
+</footer>

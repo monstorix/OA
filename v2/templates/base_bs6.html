@@ -10,7 +10,7 @@
   <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   {% block head %}{% endblock %}
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body class="app-body d-flex flex-column min-vh-100"{% block body_attrs %}{% endblock %}>
   {# ---------- 一级：主栏（点击即进入该组首个页面，不再是「先展开再点」） ---------- #}
   <nav class="navbar app-navbar sticky-top">
     <div class="container-fluid">
@@ -103,9 +103,11 @@
     </nav>
   {% endif %}
 
-  <main class="container-fluid py-4 px-4 sm:px-5">
+  <main class="app-main container-fluid py-4 px-4 sm:px-5">
     {% block content %}{% endblock %}
   </main>
+
+  {% include "partials/app_footer.html" %}
 
   <dialog class="dialog" id="appConfirmDialog">
     <div class="dialog-header">

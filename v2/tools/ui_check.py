@@ -323,6 +323,34 @@ def check_print_toolbar(page, path: str, label: str) -> None:
           "%d 行 / %d 个控件" % (metrics["rows"], metrics["count"]))
 
 
+def check_footer(page) -> None:
+    """页脚：贴住视口底部（页面短时不留空白），“回到顶部”可用。"""
+    page.goto(BASE + "/users/", wait_until="load")
+    page.wait_for_timeout(300)
+    data = page.evaluate(
+        """() => {
+            const f = document.querySelector('.app-footer');
+            return {
+                has: !!f,
+                bottom: f ? Math.round(f.getBoundingClientRect().bottom) : null,
+                vh: window.innerHeight,
+            };
+        }"""
+    )
+    if not data.get("has"):
+        skip("页脚", "页面无页脚")
+        return
+    check("页脚贴住视口底部", abs(data["bottom"] - data["vh"]) <= 1,
+          "底边 %s / 视口 %s" % (data["bottom"], data["vh"]))
+
+    page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_timeout(250)
+    page.click("[data-scroll-top]")
+    page.wait_for_timeout(800)
+    top = page.evaluate("() => Math.round(window.scrollY)")
+    check("页脚「回到顶部」生效", top == 0, "scrollY=%s" % top)
+
+
 def check_conflict_flow(page) -> None:
     """他人先保存 → 冲突对照页（差异已渲染）→ 覆盖保存。
 
@@ -587,6 +615,9 @@ def main() -> int:
                 check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
             check_help_dialog(page, "/templates/?doc=rundown&path=table", "tplHelp", "模板与栏目")
             check_help_dialog(page, "/migrate/", "migrateHelp", "迁移体检")
+
+            print("\n— 页脚 —")
+            check_footer(page)
 
             print("\n— 打印页工具条 —")
             if rundown_id:
