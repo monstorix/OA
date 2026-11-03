@@ -1,0 +1,22 @@
+{% extends "base_bs6.html" %}
+{% block title %}服务暂时不可用 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+  <div class="col-12 lg:col-7 xl:col-6">
+    <div class="card card-body text-center py-5">
+      <i class="bi bi-exclamation-triangle fs-2 fg-3"></i>
+      <h1 class="h4 mt-3 mb-2">服务暂时不可用</h1>
+      <p class="fg-3 mb-3">
+        服务器处理这次请求时出错了，可能是数据库繁忙或正在升级维护。<br>
+        请稍后重试；若持续出现，请联系管理员并把当前时间告知对方。
+      </p>
+      <div class="d-flex justify-content-center gap-2">
+        <a class="btn-solid theme-primary btn-sm" href="/">
+          <i class="bi bi-house me-1"></i>回到首页
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

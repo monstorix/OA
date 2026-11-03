@@ -12,6 +12,7 @@ from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.db.models import Case, F, IntegerField, OuterRef, Q, Subquery, When
+from django.http import Http404
 from django.shortcuts import render
 from django.utils.html import escape
 from django.views.decorators.http import require_GET
@@ -318,10 +319,10 @@ def doc_search(request):
 def doc_preview(request, doc_id: int):
     doc = Doc.objects.filter(pk=doc_id).first()
     if doc is None:
-        return render(request, "docs/notfound.html", status=404)
+        raise Http404
     # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
-        return render(request, "docs/notfound.html", status=404)
+        raise Http404
     platforms = platform_cfg()
     dtype = doc_type_of(doc.type)
     status = status_of(doc.status)

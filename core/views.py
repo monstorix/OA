@@ -71,6 +71,16 @@ def logout_view(request):
     return redirect("login")
 
 
+def brand_404(request, exception=None):
+    """统一 404（DEBUG=False 时由 handler404 调用；页面与站点风格一致）。"""
+    return render(request, "404.html", status=404)
+
+
+def brand_500(request):
+    """统一 500：不暴露异常细节，只给可操作提示。"""
+    return render(request, "500.html", status=500)
+
+
 @role_required()
 def home(request):
     """首页直接进稿件库（沿用旧站 Bulma 的习惯，不再做“基础状态”占位页）。"""

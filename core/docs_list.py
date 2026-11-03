@@ -11,7 +11,7 @@ from datetime import datetime
 
 from django.db import connection, transaction
 from django.db.models import F, OuterRef, Subquery
-from django.http import HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
 from django.shortcuts import redirect, render
 
@@ -194,7 +194,7 @@ def doc_review(request, doc_id: int, st: int):
         return HttpResponseBadRequest("审稿状态不合法")
     doc = Doc.objects.filter(pk=doc_id).first()
     if doc is None:
-        return render(request, "docs/notfound.html", status=404)
+        raise Http404
     Doc.objects.filter(pk=doc_id).update(
         status=st, modder=request.user.id, modtime=datetime.now()
     )
@@ -206,7 +206,7 @@ def doc_delete(request, doc_id: int):
     if not is_editor(request.user):
         return redirect(reverse("docs_list") + "?denied=del")
     if not Doc.objects.filter(pk=doc_id).exists():
-        return render(request, "docs/notfound.html", status=404)
+        raise Http404
     with transaction.atomic():
         DocTag.objects.filter(doc_id=doc_id).delete()
         DocReporter.objects.filter(doc_id=doc_id).delete()

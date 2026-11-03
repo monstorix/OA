@@ -45,3 +45,7 @@ if settings.LEGACY_ASP_ROUTES:
         # （/docs/new/keepalive.asp 等），故按后缀匹配，末位兜底。
         re_path(r"^.*keepalive\.asp$", views.keepalive),
     ]
+
+# 品牌错误页（DEBUG=False 时生效）
+handler404 = "core.views.brand_404"
+handler500 = "core.views.brand_500"

@@ -12,7 +12,7 @@ from datetime import date, datetime, time, timedelta
 
 from django.db import connection, transaction
 from django.db.models import F
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.shortcuts import redirect, render
 
@@ -177,7 +177,7 @@ def doc_edit(request, doc_id: int = 0):
     if doc_id:
         doc = Doc.objects.filter(pk=doc_id).first()
         if doc is None:
-            return render(request, "docs/notfound.html", status=404)
+            raise Http404
         if not _own_ok(user, doc):
             return redirect(reverse("docs_list") + "?denied=edit")
 
@@ -436,7 +436,7 @@ def doc_save(request, doc_id: int = 0):
     if doc_id:
         doc = Doc.objects.filter(pk=doc_id).first()
         if doc is None:
-            return render(request, "docs/notfound.html", status=404)
+            raise Http404
         if not _own_ok(user, doc):
             return _message_page(
                 request,
