@@ -51,6 +51,15 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-03 第十六轮）要点 — 颜色与对比度规范
+
+- 新增 `tools/a11y_audit.py`：逐页实测对比度（含渐变/半透明合成）、`--palette` 语义色矩阵、`--icons` 间距审计。
+- **修掉 7 组不达标**：实心 success 2.82、danger 4.42；浅底上的 success/warning/info 3.1–3.7；主栏白字叠白底 3.5–3.8。
+- 改为**覆盖 `--bs-success/danger/warning/info-*` token**（实心 700、浅底文字 700/800），所有组件自动一致；删掉逐个 `.btn-solid.theme-*` 局部修正。
+- 品牌主色统一 `#1d5caf`（徽标与实心按钮不再一深一浅）。
+- 规范写入 07 文档 **3.13 颜色与对比度**、**3.14 图标规范**（含图标语义映射表）。
+- 结果：16 页 / 0 低对比 / 0 无名图标按钮 / 0 间距违规。
+
 ## 本轮（2026-11-03 第十五轮）要点 — 模板复制
 
 - 模板行动作：编辑 · **复制（图标）** · 设为默认 · 删除；串联单/审播单两套一致。
@@ -175,6 +184,7 @@ python3 manage.py runserver 127.0.0.1:8802
 4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
-   - 模板工作台 P1–P4 已全部落地（含复制）；下一步据用户安排：样式修复任务 → 移除 ASP 文件的前期准备；
+   - 样式修复类任务可继续下发；每轮结束跑 `a11y_audit` + `regress` + `ui_check`；
+   - 模板工作台 P1–P4 已全部落地（含复制）；下一步据用户安排：移除 ASP 文件的前期准备；
    - 并行部署到生产 nginx 观察真实数据量前，建议先跑一次 `manage.py install --check` + `regress` + `ui_check`；
    - 旧站下线时：删除根目录共享资产、把 `config/site.yaml.asp` 的站点名/计分上限切到 `SiteSetting`。
