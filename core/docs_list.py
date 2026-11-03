@@ -73,7 +73,7 @@ def doc_list(request):
     docs, page, total_pages, total = paginate(queryset, request.GET.get("iPageNum"), ROWS_PER_PAGE)
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
-    collaborators = _collaborator_map(doc_ids)
+    collaborators = _collaborator_map(doc_ids, {d.id: d.Reporter for d in docs})
     platforms = _platform_cfg()
 
     rows = []
@@ -137,7 +137,8 @@ def doc_list(request):
             "page_base": f"?sort={sort_key}&dir={sort_dir}&iPageNum=" if sort_key else "?iPageNum=",
             "next_url": request.get_full_path(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
-            "docform_templates": list(DocformTpl.objects.order_by("id")),
+            # 新建弹层只有编辑用得上；非编辑不必付这次查询
+            "docform_templates": list(DocformTpl.objects.order_by("id")) if is_editor(user) else [],
             "batch_msg": (
                 f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
                 if (request.GET.get("tagged") or "").isdigit()

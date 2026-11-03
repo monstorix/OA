@@ -89,7 +89,7 @@
               <td data-cell="名称">
                 <span class="fw-semibold">{{ tpl.name }}</span>
                 <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
-                {% if tpl.id == default_id %}<span class="badge theme-primary ms-1">默认</span>{% endif %}
+                {% if tpl.id == default_id %}<span class="badge badge-subtle theme-primary ms-1">默认</span>{% endif %}
                 {% if tpl.remark %}<div class="app-list-hint">{{ tpl.remark }}</div>{% endif %}
               </td>
               <td data-cell="适用范围" class="text-nowrap">{{ tpl.scope }}</td>
@@ -157,7 +157,7 @@
               <td data-cell="名称">
                 <span class="fw-semibold">{{ tpl.name }}</span>
                 <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
-                {% if tpl.id == default_id %}<span class="badge theme-primary ms-1">默认</span>{% endif %}
+                {% if tpl.id == default_id %}<span class="badge badge-subtle theme-primary ms-1">默认</span>{% endif %}
               </td>
               <td data-cell="纸张" class="text-nowrap">{{ tpl.paper }}</td>
               <td data-cell="行数" class="text-nowrap">{{ tpl.rows }}</td>
@@ -251,9 +251,9 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h6 mb-0">{{ active_label }} XLSX 导出模板</h2>
       {% if xlsx.exists %}
-        <span class="badge theme-success">已上传</span>
+        <span class="badge badge-subtle theme-success">已上传</span>
       {% else %}
-        <span class="badge theme-secondary">未上传 · 使用系统内置版式</span>
+        <span class="badge badge-subtle theme-secondary">未上传 · 使用系统内置版式</span>
       {% endif %}
       <span class="app-page-sub ms-auto">生效范围：仅「下载 XLSX」</span>
     </div>
@@ -479,7 +479,7 @@
           <div class="col-12">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
               <span class="form-label mb-0">行定义</span>
-              <span class="badge theme-secondary" id="rowdefHint">0 行 / 0 组</span>
+              <span class="badge badge-subtle theme-secondary" id="rowdefHint">0 行 / 0 组</span>
               <button type="button" class="btn-outline theme-secondary btn-sm ms-auto" id="rowdefAdvanced">高级（文本）</button>
               <button type="button" class="btn-outline theme-secondary btn-sm" id="rowdefAddLine">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加一行

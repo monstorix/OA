@@ -24,7 +24,9 @@ from core.models import SiteSetting
 GROUP_PREFIX = "rbac_group_"
 UROLE_PREFIX = "rbac_urole_"
 USER_PREFIX = "rbac_user_"
-CACHE_TTL = 10.0
+# 权限配置缓存：每次请求都要读一次，10s 太短——远程数据库下几乎每页都要重查。
+# 改动权限时本进程会 bust_cache；多进程部署下其它 worker 最迟 60s 生效，可接受。
+CACHE_TTL = 60.0
 
 _cache: dict = {"at": 0.0, "data": None}
 

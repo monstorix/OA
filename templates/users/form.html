@@ -30,7 +30,7 @@
           <label class="form-label" for="u-role">身份组</label>
           {% if is_self %}
             <div>
-              <span class="badge theme-secondary">
+              <span class="badge badge-subtle theme-secondary">
                 {% for g in groups %}{% if g.key == form.group %}{{ g.label }}{% endif %}{% endfor %}
               </span>
               <input type="hidden" name="group" value="{{ form.group }}">

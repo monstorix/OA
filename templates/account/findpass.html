@@ -62,7 +62,7 @@
               <input class="form-control form-control-sm" type="password" id="fp-np2" name="np2" maxlength="32"
                      autocomplete="new-password" required>
             </div>
-            <p class="form-text mb-2">剩余尝试次数：<span class="badge theme-secondary">{{ tries_left }} / 5</span></p>
+            <p class="form-text mb-2">剩余尝试次数：<span class="badge badge-subtle theme-secondary">{{ tries_left }} / 5</span></p>
             <button class="btn-solid theme-primary w-100" type="submit">重置密码</button>
           </form>
           <p class="form-text text-center mt-3 mb-0"><a href="{% url 'findpass' %}?restart=1">换一个账号</a></p>

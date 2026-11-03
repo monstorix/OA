@@ -207,6 +207,10 @@ def set_site_values(values: dict[str, str]) -> None:
         if tmp_path.exists():
             tmp_path.unlink()
     _CACHE.clear()
+    # 平台名/配色也在 site_settings 里，保存后让它的缓存立即失效
+    from core.tagconfig import bust_platform_cache
+
+    bust_platform_cache()
 
 
 def update_site_values(name: str, score: int) -> None:

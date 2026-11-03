@@ -75,10 +75,11 @@ def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
     return result
 
 
-def collaborator_map(doc_ids: list[int]) -> dict[int, dict]:
+def collaborator_map(doc_ids: list[int], main_map: dict | None = None) -> dict[int, dict]:
+    """合作记者映射。main_map 可由调用方传入（列表行已带 Reporter），省一次查询。"""
     if not doc_ids:
         return {}
-    main_ids = dict(
+    main_ids = main_map if main_map is not None else dict(
         Doc.objects.filter(id__in=doc_ids).values_list("id", "Reporter")
     )
     links = list(

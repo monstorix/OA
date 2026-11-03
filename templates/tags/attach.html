@@ -47,11 +47,11 @@
     {% else %}
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h5 mb-0">匹配结果</h2>
-        <span class="badge theme-secondary">共 {{ matched_total }} 篇</span>
+        <span class="badge badge-subtle theme-secondary">共 {{ matched_total }} 篇</span>
       </div>
 
       {% if existing %}
-        <p class="fg-3 small mb-2">同名标签已存在：<span class="badge theme-secondary">ID={{ existing.id }}</span>，确认后将<strong>复用</strong>该标签挂接。</p>
+        <p class="fg-3 small mb-2">同名标签已存在：<span class="badge badge-subtle theme-secondary">ID={{ existing.id }}</span>，确认后将<strong>复用</strong>该标签挂接。</p>
       {% else %}
         <p class="fg-3 small mb-2">同名标签不存在，确认后将创建新专栏标签并批量挂接。</p>
       {% endif %}

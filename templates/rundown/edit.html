@@ -82,11 +82,11 @@
       <div class="d-flex flex-wrap align-items-center gap-2">
         <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
         {% if show_duration %}
-          <span class="badge theme-secondary" title="全部条目时长合计">
+          <span class="badge badge-subtle theme-secondary" title="全部条目时长合计">
             合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
           </span>
         {% endif %}
-        <span class="badge theme-secondary">模板：{{ tpl.name }}</span>
+        <span class="badge badge-subtle theme-secondary">模板：{{ tpl.name }}</span>
       </div>
       <div class="d-flex flex-wrap gap-1">
         <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
@@ -289,7 +289,7 @@
           '<div class="rd-pick-meta small fg-3 mt-1">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
           (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id + '</div>' +
           (it.added
-            ? '<span class="badge theme-success">已在单中</span>'
+            ? '<span class="badge badge-subtle theme-success">已在单中</span>'
             : '<button type="button" class="btn-solid theme-primary btn-sm rd-pick-add position-absolute top-50 end-0 translate-middle-y" data-id="' + it.id + '">加入</button>') +
           '</div>';
       });
@@ -328,7 +328,7 @@
           var item = btn.closest('.rd-pick-item');
           if (item) {
             item.classList.add('rd-pick-added');
-            btn.outerHTML = '<span class="badge theme-success">已在单中</span>';
+            btn.outerHTML = '<span class="badge badge-subtle theme-success">已在单中</span>';
           }
         })
         .catch(function (err) {

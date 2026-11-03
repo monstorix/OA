@@ -56,7 +56,7 @@
             <button type="button" class="btn-outline theme-secondary btn-sm flex-shrink-0" onclick="toggleRevPanel();"
                     title="查看本稿的历次修改（当前版本 v{{ base_ver }}）">
               <i class="bi bi-clock-history me-1"></i>修改记录
-              <span class="badge theme-primary ms-1">{{ revision_items|length }}</span>
+              <span class="badge badge-subtle theme-primary ms-1">{{ revision_items|length }}</span>
             </button>
           {% endif %}
         </div>
@@ -196,7 +196,7 @@
       <dialog class="dialog dialog-lg dialog-scrollable" id="revModal">
           <div class="dialog-header">
             <h2 class="dialog-title h5" id="revModalTitle">修改记录（{{ revision_items|length }}）
-              <span class="badge theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
+              <span class="badge badge-subtle theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
             </h2>
             <button type="button" class="btn-close" aria-label="关闭" onclick="toggleRevPanel();"></button>
           </div>

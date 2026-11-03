@@ -53,7 +53,7 @@
     {# 右侧只放「已选 + 生成」两个控件：再多会把按钮挤到第二行 #}
     {% if rows %}
       <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
-        <span class="badge theme-info" id="dfCount">已选 0 篇</span>
+        <span class="badge badge-subtle theme-info" id="dfCount">已选 0 篇</span>
         <button class="btn-solid theme-primary btn-sm" type="submit" form="docformPickForm">
           <i class="bi bi-printer me-1"></i>生成审播单
         </button>
@@ -121,18 +121,18 @@
               <td class="col-title" title="{{ row.title }}"><span class="text-truncate d-block">{{ row.title }}</span></td>
               <td class="d-none md:d-table-cell">{{ row.reporter }}</td>
               <td class="d-none md:d-table-cell">
-                <span class="badge theme-secondary">
+                <span class="badge badge-subtle theme-secondary">
                   <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{% if row.type == 1 %}新媒{% else %}标准{% endif %}
                 </span>
               </td>
               <td class="text-nowrap d-none md:d-table-cell">{{ row.date }}</td>
               <td class="text-nowrap">
                 {% if row.status == 1 %}
-                  <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
+                  <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
                 {% elif row.status == 2 %}
-                  <span class="badge theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
+                  <span class="badge badge-subtle theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
                 {% else %}
-                  <span class="badge theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
+                  <span class="badge badge-subtle theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
                 {% endif %}
               </td>
             </tr>
