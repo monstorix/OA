@@ -13,19 +13,6 @@ import hashlib
 import bcrypt
 from django.conf import settings
 
-ROLE_LABELS = {"jz": "记者", "bj": "编辑", "admin": "管理员"}
-
-# 旧站 loginsave.asp 的角色归一规则（总监/副总/制片人/责任编辑 → 编辑权限）
-_UROLE_TO_ROLE = {
-    "管理员": "admin",
-    "编辑": "bj",
-    "记者": "jz",
-    "总监": "bj",
-    "副总": "bj",
-    "制片人": "bj",
-    "责任编辑": "bj",
-}
-
 
 class AnonymousOAUser:
     """未登录占位对象（提供模板所需的最小属性）。"""
@@ -40,8 +27,8 @@ class AnonymousOAUser:
 
 
 def role_of(urole: str | None) -> str:
-    """中文角色名 → 权限代号（jz/bj/admin）。未知角色按记者处理。"""
-    return _UROLE_TO_ROLE.get((urole or "").strip(), "jz")
+    """（已废弃）中文角色名 → 代码角色。授权改由 core.rbac 处理，保留只为兼容脚本。"""
+    return {"管理员": "admin", "编辑": "bj", "记者": "jz"}.get((urole or "").strip(), "jz")
 
 
 def verify_password(raw: str, stored: str) -> bool:

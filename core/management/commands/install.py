@@ -114,14 +114,15 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ 管理员
     def _ensure_admin(self, username: str, password: str, interactive: bool) -> list[str]:
+        from core import rbac
         from core.auth import hash_password
         from core.models import OAUser
 
         print("\n[3/3] 管理员账号")
-        exists = OAUser.objects.filter(urole="管理员").exists()
-        if exists:
-            first = OAUser.objects.filter(urole="管理员").order_by("id").first()
-            say(OK, "已存在管理员", "%s（跳过创建）" % (first.username if first else "-"))
+        # “管理员”= 任何具备 roles.manage 的账号（不依赖旧库 urole）
+        managers = [u for u in OAUser.objects.order_by("id") if rbac.has_perm(u, "roles.manage")]
+        if managers:
+            say(OK, "已存在管理员", "%s（跳过创建）" % managers[0].username)
             return []
 
         if not username and interactive:
@@ -140,8 +141,9 @@ class Command(BaseCommand):
             say(BAD, "用户名已存在", username)
             return ["管理员用户名已存在"]
 
-        OAUser.objects.create(username=username, password=hash_password(password),
-                              urole="管理员")
+        user = OAUser.objects.create(username=username, password=hash_password(password))
+        rbac.set_user_group(user.id, "admin")
+        rbac.set_legacy_urole(user.id, "admin")
         say(OK, "已创建管理员", "%s（身份组：admin，拥有全部权限）" % username)
         return []
 

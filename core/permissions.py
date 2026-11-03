@@ -33,11 +33,11 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("tags.manage", "标签库维护", "资源"),
     ("tags.attach", "旧稿批量挂接标签", "资源"),
     ("templates.manage", "模板与栏目", "资源"),
-    ("users.manage", "用户管理", "系统"),
-    ("roles.manage", "身份组与权限", "系统"),
+    ("users.manage", "账号管理", "系统"),
+    ("roles.manage", "权限设置", "系统"),
     ("site.manage", "站点设置", "系统"),
     ("migrate.run", "迁移体检", "系统"),
-    ("sysinfo.view", "版本与运行环境", "系统"),
+    ("sysinfo.view", "管理概览", "系统"),
 )
 
 PERM_KEYS: tuple[str, ...] = tuple(item[0] for item in CATALOG)

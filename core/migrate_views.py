@@ -502,7 +502,10 @@ def migrate_page(request):
         }
         for doc in unassigned
     ]
-    users = list(OAUser.objects.order_by("id").values("id", "username", "urole"))
+    users = [
+        {"id": u.id, "username": u.username or "", "group": rbac.label_for(u)}
+        for u in OAUser.objects.order_by("id")
+    ]
 
     total_docs = Doc.objects.count()
     newmedia = Doc.objects.filter(type=1).count()

@@ -63,6 +63,16 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-03 第二十一轮）要点 — 遗留列清理 + 权限页重构
+
+- **`manage.py legacy`**：`check/adopt/backup/drop/heal/restore`。本机真实删过 `urole`/`sflk`
+  并跑通全量回归，再用 json 备份回滚——**删列后有回滚路**。
+- **模型彻底解耦**：`OAUser` 不再映射 `urole`/`sflk`；旧角色改走 `rbac.urole_of()`（列删了就没）。
+  用户新建/注册/安装管理员都不再写中文角色（共存期通过 `set_legacy_urole` 双写，删列后自动跳过）。
+- **权限页重构**：左侧纵排菜单 + 右侧单对象；矩阵三列，整页 900px 一屏；删掉开发者向说明。
+- **菜单改名**：账号管理（原“用户与权限”）/ 权限设置（原“身份与权限”）。
+- **验证**：`regress` 85/85；`ui_check` 44 项；`a11y_audit` 17 页全绿。
+
 ## 本轮（2026-11-03 第二十轮）要点 — 权限模型 + 报告归档
 
 - **两份专题报告已归档到 `HANDOVER/`**（`UX复盘与重构建议.md`、`前端框架迁移可行性报告.md`），链接已改。
@@ -239,7 +249,7 @@ python3 manage.py runserver 127.0.0.1:8802
 4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
-   - **权限配置**：上线后到 `/roles/` 检查「旧角色 → 组」是否符合实际岗位（尤其是总监/制片人/责任编辑）；
+   - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
      并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
    - 样式/功能任务可继续下发；每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import time
 
+from django.db import connection
+
 from core import permissions as perms_cat
 from core.models import SiteSetting
 
@@ -88,8 +90,8 @@ def group_key_for(user) -> str:
     uid = getattr(user, "id", None)
     if uid and str(uid) in config["users"]:
         return config["users"][str(uid)]
-    urole = (getattr(user, "urole", "") or "").strip()
-    group = config["urole"].get(urole, "reporter")
+    urole = urole_of(user)
+    group = config["urole"].get(urole, "reporter") if urole else "reporter"
     return group if group in config["groups"] else "reporter"
 
 
@@ -116,6 +118,90 @@ def has_perm(user, perm: str) -> bool:
 def can(user, perm: str) -> bool:
     """模板里用的名字（`{% if can('docs.delete') %}`）。"""
     return has_perm(user, perm)
+
+
+# ---------------------------------------------------------------- 旧库列探测
+# 旧库（与 ASP 共用）里的遗留列：`sflk` 早已不读；`urole` 只作为「中文角色→组」的输入。
+# 旧站下线后可以用 `manage.py legacy drop` 把 `urole` 删掉，这里的探测会自动变 False，
+# 所有写 urole 的代码路径随之失效，不需要再改一遍代码。
+LEGACY_UROLE = "urole"
+LEGACY_SFLK = "sflk"
+
+_legacy_cache: dict = {"at": 0.0, "columns": None}
+
+
+def oauser_columns(force: bool = False) -> set[str]:
+    now = time.time()
+    cached = _legacy_cache["columns"]
+    if cached is not None and not force and now - _legacy_cache["at"] < CACHE_TTL:
+        return cached
+    try:
+        with connection.cursor() as cursor:
+            desc = connection.introspection.get_table_description(cursor, "oauser")
+        columns = {item.name for item in desc}
+    except Exception:  # noqa: BLE001 —— 表/库不可用时按「仍有」处理，避免误删逻辑
+        columns = {LEGACY_UROLE, LEGACY_SFLK}
+    _legacy_cache["at"] = now
+    _legacy_cache["columns"] = columns
+    return columns
+
+
+def legacy_urole_available() -> bool:
+    return LEGACY_UROLE in oauser_columns()
+
+
+def urole_of(user) -> str:
+    """读旧库 urole（列已删 → 空串）。直接走 SQL，不依赖模型字段。
+
+    只在「账号没有直接指派」时才会走到这里；`legacy adopt` 后基本不会触发。
+    """
+    uid = getattr(user, "id", None)
+    if not uid or not legacy_urole_available():
+        return ""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT `urole` FROM `oauser` WHERE `id` = %s", [uid])
+            row = cursor.fetchone()
+    except Exception:  # noqa: BLE001
+        return ""
+    return (row[0] or "").strip() if row else ""
+
+
+def urole_values() -> list[str]:
+    """库里出现过的 urole 值（列已删 → 空列表）。供「旧角色映射」页使用。"""
+    if not legacy_urole_available():
+        return []
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT DISTINCT `urole` FROM `oauser` WHERE `urole` IS NOT NULL AND `urole` <> ''"
+            )
+            return sorted({(row[0] or "").strip() for row in cursor.fetchall() if row[0]})
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def set_legacy_urole(uid: int, group: str) -> None:
+    """共存期把组写回旧站能读的 urole；列已删时什么也不做。"""
+    if not legacy_urole_available():
+        return
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE `oauser` SET `urole` = %s WHERE `id` = %s",
+                [legacy_urole_label(group), uid],
+            )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def legacy_urole_label(group: str) -> str:
+    """新组 → 旧站能懂的 urole 中文值（共存期写回用；未知组给记者）。"""
+    return {
+        "admin": "管理员",
+        "editor": "编辑",
+        "reporter": "记者",
+    }.get(group, "记者")
 
 
 # ---------------------------------------------------------------- 写入（管理页）

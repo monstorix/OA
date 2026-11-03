@@ -1,17 +1,17 @@
 {% extends "base_bs6.html" %}
-{% block title %}身份与权限 · {{ site_name }}{% endblock %}
+{% block title %}权限设置 · {{ site_name }}{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
     <i class="bi bi-arrow-left"></i>
   </a>
-  <h1 class="app-page-title">身份与权限</h1>
-  <span class="app-page-sub">组是「权限的集合」；旧中文角色通过映射进组，单个用户可单独指派</span>
+  <h1 class="app-page-title">权限设置</h1>
+  <span class="app-page-sub">身份组决定账号能做什么；具体账号在「账号管理」里指定组</span>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rolesHelp"
-            title="配置说明" aria-label="配置说明">
+            title="帮助" aria-label="帮助">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
   </div>
@@ -21,176 +21,186 @@
   <div class="alert {% if danger %}theme-danger{% else %}theme-success{% endif %}" role="alert">{{ message }}</div>
 {% endif %}
 
-{# ---------- 组切换 ---------- #}
-<section class="app-list">
-  <header class="app-list-head">
-    <h2 class="app-list-title">身份组</h2>
-    <span class="badge badge-subtle theme-secondary">{{ groups|length }} 个</span>
-    <div class="app-list-actions">
-      <button type="button" class="btn-outline theme-secondary btn-sm"
+<div class="row g-3">
+  {# ---------- 左侧：纵排菜单 ---------- #}
+  <aside class="col-12 lg:col-3">
+    <div class="card card-body p-2">
+      <p class="app-menu-label">身份组</p>
+      <nav class="nav flex-column" aria-label="身份组">
+        {% for g in groups %}
+          <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'groups' and g.key == active_key %} active{% endif %}"
+             href="/roles/?g={{ g.key }}"
+             {% if view == 'groups' and g.key == active_key %}aria-current="page"{% endif %}>
+            <i class="bi bi-people me-2" aria-hidden="true"></i>
+            <span class="text-truncate">{{ g.label }}</span>
+            <span class="badge badge-subtle theme-secondary ms-auto">{{ g.count }}</span>
+          </a>
+        {% endfor %}
+      </nav>
+
+      <p class="app-menu-label mt-3">分配方式</p>
+      <nav class="nav flex-column" aria-label="分配方式">
+        <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'users' %} active{% endif %}" href="/roles/?view=users"
+           {% if view == 'users' %}aria-current="page"{% endif %}>
+          <i class="bi bi-person-check me-2" aria-hidden="true"></i><span>按用户指派</span>
+        </a>
+        {% if legacy %}
+          <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'urole' %} active{% endif %}" href="/roles/?view=urole"
+             {% if view == 'urole' %}aria-current="page"{% endif %}>
+            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i><span>旧角色映射</span>
+          </a>
+        {% endif %}
+      </nav>
+
+      <button type="button" class="btn-outline theme-secondary btn-sm w-100 mt-3"
               data-bs-toggle="dialog" data-bs-target="#newGroup">
-        <i class="bi bi-plus-lg me-1"></i>新建组
+        <i class="bi bi-plus-lg me-1"></i>新建身份组
       </button>
     </div>
-  </header>
-  <nav class="pt-2" aria-label="身份组">
-    <ul class="nav nav-underline">
-      {% for g in groups %}
-        <li class="nav-item">
-          <a class="nav-link{% if g.key == active_key %} active{% endif %}" href="/roles/?g={{ g.key }}"
-             {% if g.key == active_key %}aria-current="page"{% endif %}>
-            {{ g.label }}
-            <span class="badge badge-subtle theme-secondary ms-1">{{ g.count }}</span>
-            {% if g.builtin %}<span class="badge badge-subtle theme-primary ms-1">内置</span>{% endif %}
-          </a>
-        </li>
-      {% endfor %}
-    </ul>
-  </nav>
-</section>
+  </aside>
 
-<div class="row g-3">
-  {# ---------- 权限矩阵 ---------- #}
-  <div class="col-12 lg:col-8">
-    <form method="post" class="card card-body h-100">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="save_group">
-      <input type="hidden" name="key" value="{{ active_key }}">
-      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h2 class="h5 mb-0">「{{ active_label }}」的权限</h2>
-        <span class="badge badge-subtle theme-secondary">已勾 {{ active_perms|length }} / {{ perm_count }}</span>
-        <div class="ms-auto d-flex gap-2">
-          <button class="btn-solid theme-primary btn-sm" type="submit">
-            <i class="bi bi-save me-1"></i>保存权限
-          </button>
-          {% if not active_builtin %}
-            <button class="btn-subtle theme-danger btn-sm" type="submit" form="deleteGroupForm"
-                    data-confirm="删除该身份组？引用它的用户会回退到旧角色映射。">
-              <i class="bi bi-trash"></i>
+  {# ---------- 右侧：当前选中项 ---------- #}
+  <div class="col-12 lg:col-9">
+    {% if view == 'groups' %}
+      <form method="post" class="card card-body">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_group">
+        <input type="hidden" name="key" value="{{ active_key }}">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <h2 class="h5 mb-0">{{ active_label }}</h2>
+          <span class="badge badge-subtle theme-secondary">{{ active_perms|length }} / {{ perm_count }} 项权限</span>
+          {% if active_builtin %}<span class="badge badge-subtle theme-primary">内置组</span>{% endif %}
+          <div class="ms-auto d-flex gap-2">
+            <button class="btn-solid theme-primary btn-sm" type="submit">
+              <i class="bi bi-save me-1"></i>保存
             </button>
-          {% endif %}
+            {% if not active_builtin %}
+              <button class="btn-subtle theme-danger btn-sm" type="submit" form="deleteGroupForm"
+                      data-confirm="删除该身份组？使用它的账号会回退为「记者」。">
+                <i class="bi bi-trash"></i>
+              </button>
+            {% endif %}
+          </div>
         </div>
-      </div>
 
-      <div class="mb-3" style="max-width:24rem;">
-        <label class="form-label" for="groupLabel">组名称</label>
-        <input class="form-control form-control-sm" id="groupLabel" type="text" name="label"
-               maxlength="30" value="{{ active_label }}" required>
-      </div>
+        <div class="row g-3">
+          <div class="col-12 md:col-6 lg:col-4">
+            <label class="form-label" for="groupLabel">名称</label>
+            <input class="form-control form-control-sm" id="groupLabel" type="text" name="label"
+                   maxlength="30" value="{{ active_label }}" required>
+          </div>
+        </div>
 
-      <div class="row g-3">
-        {% for block in catalog %}
-          <div class="col-12 lg:col-6">
-            <div class="border rounded p-2 h-100">
-              <div class="fw-semibold small mb-2">{{ block.title }}</div>
-              <div class="d-flex flex-column gap-1">
-                {% for item in block.items %}
-                  <div class="form-field">
-                    <input class="check" type="checkbox" id="perm_{{ item.key }}" name="perm"
-                           value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-                    <label for="perm_{{ item.key }}">{{ item.label }}</label>
-                  </div>
-                {% endfor %}
+        <div class="row g-2 mt-1">
+          {% for block in catalog %}
+            <div class="col-12 md:col-6 lg:col-4">
+              <div class="border rounded p-2 h-100">
+                <div class="fw-semibold small mb-2">{{ block.title }}</div>
+                <div class="d-flex flex-column gap-1">
+                  {% for item in block.items %}
+                    <div class="form-field">
+                      <input class="check" type="checkbox" id="perm_{{ item.key }}" name="perm"
+                             value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
+                      <label for="perm_{{ item.key }}">{{ item.label }}</label>
+                    </div>
+                  {% endfor %}
+                </div>
               </div>
             </div>
-          </div>
-        {% endfor %}
-      </div>
-    </form>
-    {% if not active_builtin %}
-      <form method="post" id="deleteGroupForm" class="d-none">
+          {% endfor %}
+        </div>
+      </form>
+      {% if not active_builtin %}
+        <form method="post" id="deleteGroupForm" class="d-none">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="delete_group">
+          <input type="hidden" name="key" value="{{ active_key }}">
+        </form>
+      {% endif %}
+
+    {% elif view == 'users' %}
+      <form method="post" class="card card-body">
         {% csrf_token %}
-        <input type="hidden" name="action" value="delete_group">
-        <input type="hidden" name="key" value="{{ active_key }}">
+        <input type="hidden" name="action" value="save_users">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <h2 class="h5 mb-0">按用户指派</h2>
+          <span class="app-list-hint">留空 = 按旧角色映射；指派后以这里为准</span>
+          <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
+            <i class="bi bi-save me-1"></i>保存
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover app-table app-table--compact">
+            <thead>
+              <tr>
+                <th scope="col" style="width:4.5em;">ID</th>
+                <th scope="col">用户名</th>
+                <th scope="col">当前身份组</th>
+                <th scope="col" style="width:13em;">指派为</th>
+              </tr>
+            </thead>
+            <tbody>
+            {% for u in users %}
+              <tr>
+                <td class="text-nowrap">{{ u.id }}</td>
+                <td>{{ u.username }}</td>
+                <td>
+                  <span class="badge badge-subtle theme-secondary">{{ u.group_label }}</span>
+                </td>
+                <td>
+                  <select class="form-control form-control-sm" name="user:{{ u.id }}"
+                          aria-label="{{ u.username }} 的身份组">
+                    <option value="">（按旧角色映射）</option>
+                    {% for g in groups %}
+                      <option value="{{ g.key }}"{% if u.override == g.key %} selected{% endif %}>{{ g.label }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </form>
+
+    {% elif view == 'urole' %}
+      <form method="post" class="card card-body">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_uroles">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <h2 class="h5 mb-0">旧角色映射</h2>
+          <span class="app-list-hint">旧站按中文角色判断，这里只决定它在当前系统中算哪个组</span>
+          <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
+            <i class="bi bi-save me-1"></i>保存
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table app-table app-table--compact">
+            <thead>
+              <tr><th scope="col">旧角色</th><th scope="col" style="width:14em;">对应身份组</th></tr>
+            </thead>
+            <tbody>
+              {% for item in uroles %}
+                <tr>
+                  <td>{{ item.name }}</td>
+                  <td>
+                    <select class="form-control form-control-sm" name="urole:{{ item.name }}"
+                            aria-label="{{ item.name }} 对应的身份组">
+                      <option value="">（默认：记者）</option>
+                      {% for g in groups %}
+                        <option value="{{ g.key }}"{% if item.group == g.key %} selected{% endif %}>{{ g.label }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </form>
     {% endif %}
   </div>
-
-  {# ---------- 旧角色映射 + 用户指派 ---------- #}
-  <div class="col-12 lg:col-4">
-    <form method="post" class="card card-body mb-3">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="save_uroles">
-      <h2 class="h6 mb-2">旧角色 → 身份组</h2>
-      <p class="app-list-hint mb-2">旧库 <code>oauser.urole</code> 的中文角色名保持不变，这里只决定它落到哪个组。</p>
-      {% for item in uroles %}
-        <div class="d-flex align-items-center gap-2 mb-2">
-          <span class="small flex-grow-1">{{ item.name }}</span>
-          <select class="form-control form-control-sm" name="urole:{{ item.name }}" aria-label="{{ item.name }} 对应身份组" style="max-width:9rem;">
-            <option value="">（默认：记者）</option>
-            {% for g in groups %}
-              <option value="{{ g.key }}"{% if item.group == g.key %} selected{% endif %}>{{ g.label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-      {% empty %}
-        <p class="app-list-hint mb-0">还没有用户角色数据。</p>
-      {% endfor %}
-      <button class="btn-outline theme-secondary btn-sm mt-1" type="submit">保存映射</button>
-    </form>
-
-    <div class="card card-body">
-      <h2 class="h6 mb-2">权限说明</h2>
-      <ul class="app-list-hint mb-0 ps-3">
-        <li>代码只判断权限（如 <code>docs.delete</code>），不再判断“记者/编辑”。</li>
-        <li>用户的直接指派优先于旧角色映射。</li>
-        <li>内置组不能删除，但可以调整权限；改错了把权限全部勾回即可。</li>
-      </ul>
-    </div>
-  </div>
 </div>
-
-{# ---------- 用户指派 ---------- #}
-<section class="app-list mt-4">
-  <header class="app-list-head">
-    <h2 class="app-list-title">按用户指派</h2>
-    <span class="badge badge-subtle theme-secondary">{{ users|length }} 个账号（最多显示 200）</span>
-    <span class="app-list-hint">留空 = 按旧角色映射；指派后立即覆盖</span>
-  </header>
-  <form method="post">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="save_users">
-    <div class="table-responsive">
-      <table class="table table-hover app-table">
-        <thead>
-          <tr>
-            <th scope="col" style="width:5em;">ID</th>
-            <th scope="col">用户名</th>
-            <th scope="col" class="d-none md:d-table-cell">旧角色（urole）</th>
-            <th scope="col">当前身份组</th>
-            <th scope="col" style="width:13em;">直接指派</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for u in users %}
-          <tr>
-            <td class="text-nowrap">{{ u.id }}</td>
-            <td>{{ u.username }}</td>
-            <td class="d-none md:d-table-cell">{{ u.urole }}</td>
-            <td>
-              <span class="badge badge-subtle theme-secondary">{{ u.group_label }}</span>
-              {% if u.override %}<span class="badge badge-subtle theme-primary ms-1">已指派</span>{% endif %}
-            </td>
-            <td>
-              <select class="form-control form-control-sm" name="user:{{ u.id }}" aria-label="{{ u.username }} 的身份组">
-                <option value="">（按旧角色映射）</option>
-                {% for g in groups %}
-                  <option value="{{ g.key }}"{% if u.override == g.key %} selected{% endif %}>{{ g.label }}</option>
-                {% endfor %}
-              </select>
-            </td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="mt-2">
-      <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-save me-1"></i>保存用户指派
-      </button>
-    </div>
-  </form>
-</section>
 
 {# ---------- 新建组 ---------- #}
 <dialog class="dialog" id="newGroup">
@@ -203,13 +213,13 @@
     </div>
     <div class="dialog-body">
       <div class="mb-3">
-        <label class="form-label" for="newGroupKey">组标识（英文，用作内部键）</label>
+        <label class="form-label" for="newGroupKey">标识</label>
         <input class="form-control form-control-sm" id="newGroupKey" type="text" name="key"
                maxlength="24" placeholder="如 producer" required pattern="[a-z][a-z0-9_-]{1,23}">
-        <div class="form-text">小写字母开头，可含数字、下划线、短横线；建好后不建议再改。</div>
+        <div class="form-text">小写字母开头，建立后不建议修改。</div>
       </div>
       <div class="mb-0">
-        <label class="form-label" for="newGroupLabel">组名称（显示用）</label>
+        <label class="form-label" for="newGroupLabel">名称</label>
         <input class="form-control form-control-sm" id="newGroupLabel" type="text" name="label"
                maxlength="30" placeholder="如 制片人">
       </div>
@@ -223,20 +233,16 @@
 
 <dialog class="dialog" id="rolesHelp">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">身份与权限怎么配</h2>
+    <h2 class="dialog-title h5">怎么用</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>建组</strong>：点「新建组」，给一个英文标识和中文名称（如 producer / 制片人）。</li>
-      <li><strong>勾权限</strong>：在上面的矩阵里勾选这个组能做的事，保存即时生效（最长 10 秒缓存）。</li>
-      <li><strong>映射旧角色</strong>：右侧把旧库的中文角色（编辑/总监/记者…）指到组上，旧数据不用改。</li>
-      <li><strong>按用户指派</strong>：需要例外时，在下方给单个账号直接指定组，优先于角色映射。</li>
+      <li>在左侧选一个身份组，勾选它能做的事，保存即生效。</li>
+      <li>账号默认按“旧角色映射”分组；需要例外时用「按用户指派」单独指定。</li>
+      <li>要新增岗位，点「新建身份组」，建好后去「账号管理」给账号选这个组。</li>
     </ol>
-    <p class="fg-3 small mb-0">
-      配置保存在 <code>site_settings</code>（<code>rbac_*</code> 键），不改旧库表结构；
-      旧站仍按它自己的中文角色判断，两边互不影响。
-    </p>
+    <p class="fg-3 small mb-0">内置组（管理员/编辑/记者）不能删除，但权限可以调整。</p>
   </div>
   <div class="dialog-footer">
     <button class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>

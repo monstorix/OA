@@ -9,6 +9,7 @@ from django.db.models import Count
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password
+from core import rbac
 from core.decorators import require_perm, role_required
 from core.sysinfo import environment
 from core.models import (
@@ -24,8 +25,40 @@ from core.models import (
 from core.siteconfig import score_total, site_name, update_site_values
 from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, to_int, total_pages_of, username_error
 
-ROLES = ["记者", "编辑", "管理员"]
-ROLE_TAG = {"记者": "theme-success", "编辑": "theme-info", "管理员": "theme-danger"}
+ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-success"}
+
+
+def _groups() -> list[dict]:
+    """可选身份组（来自 /roles/ 的配置）。"""
+    config = rbac.load_config()
+    order = ["admin", "editor", "reporter"]
+    keys = sorted(config["groups"], key=lambda k: (order.index(k) if k in order else 99, k))
+    return [{"key": k, "label": config["groups"][k]["label"]} for k in keys]
+
+
+def _group_label(key: str) -> str:
+    return rbac.load_config()["groups"].get(key, {}).get("label", key)
+
+
+def _has_roles_perm(group_key: str) -> bool:
+    perms = rbac.load_config()["groups"].get(group_key, {}).get("perms", set())
+    return "roles.manage" in perms
+
+
+def _admin_count(exclude_uid: int = 0) -> int:
+    """还有几个账号能管权限（用于“至少保留一名”守卫）。"""
+    count = 0
+    for user in OAUser.objects.all():
+        if user.id == exclude_uid:
+            continue
+        if _has_roles_perm(rbac.group_key_for(user)):
+            count += 1
+    return count
+
+
+def _write_legacy_urole(uid: int, group: str) -> None:
+    """共存期把组同步回旧站能读的 urole；列被删后自动跳过。"""
+    rbac.set_legacy_urole(uid, group)
 
 def _admin_guard(request, perm: str = "users.manage"):
     """管理员页面的统一入口：不再判断中文角色，改看权限。"""
@@ -89,8 +122,9 @@ def user_list(request):
         {
             "id": u.id,
             "username": u.username or "",
-            "urole": u.urole or "记者",
-            "role_class": ROLE_TAG.get(u.urole or "记者", "is-light"),
+            "group_key": u.role,
+            "group_label": _group_label(u.role),
+            "role_class": ROLE_TAG.get(u.role, "theme-secondary"),
             "doc_count": doc_counts.get(u.id, 0),
             "is_self": u.id == request.user.id,
         }
@@ -118,16 +152,17 @@ def user_new(request):
     if denied:
         return denied
     error = ""
-    form = {"username": "", "urole": "记者", "password": "", "password2": ""}
+    groups = _groups()
+    form = {"username": "", "group": "reporter", "password": "", "password2": ""}
     if request.method == "POST":
         form = {
             "username": (request.POST.get("username") or "").strip(),
-            "urole": (request.POST.get("urole") or "记者").strip(),
+            "group": (request.POST.get("group") or "reporter").strip(),
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
-        if form["urole"] not in ROLES:
-            error = "用户身份无效"
+        if form["group"] not in {g["key"] for g in groups}:
+            error = "身份组无效"
         else:
             error = username_error(form["username"]) or password_error(
                 form["password"], form["password2"]
@@ -135,16 +170,17 @@ def user_new(request):
         if not error and OAUser.objects.filter(username=form["username"]).exists():
             error = "该用户名已存在，请换一个"
         if not error:
-            OAUser.objects.create(
-                urole=form["urole"],
+            user = OAUser.objects.create(
                 username=form["username"],
                 password=hash_password(form["password"].strip()),
             )
+            rbac.set_user_group(user.id, form["group"])
+            rbac.set_legacy_urole(user.id, form["group"])
             return redirect("/users/?msg=created")
     return render(
         request,
         "users/form.html",
-        {"error": error, "form": form, "roles": ROLES, "target": None, "is_self": False},
+        {"error": error, "form": form, "groups": groups, "target": None, "is_self": False},
     )
 
 @role_required()
@@ -156,9 +192,11 @@ def user_edit(request, uid: int):
     if target is None:
         return redirect("/users/?msg=missing")
     error = ""
+    groups = _groups()
+    current_group = target.role
     form = {
         "username": target.username or "",
-        "urole": target.urole or "记者",
+        "group": current_group,
         "password": "",
         "password2": "",
     }
@@ -166,14 +204,14 @@ def user_edit(request, uid: int):
     if request.method == "POST":
         form = {
             "username": (request.POST.get("username") or "").strip(),
-            "urole": (request.POST.get("urole") or target.urole or "记者").strip(),
+            "group": (request.POST.get("group") or current_group).strip(),
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
-        if form["urole"] not in ROLES:
-            error = "用户身份无效"
-        elif is_self and form["urole"] != "管理员":
-            error = "不能修改自己的管理员身份（避免失去管理能力）"
+        if form["group"] not in {g["key"] for g in groups}:
+            error = "身份组无效"
+        elif is_self and not _has_roles_perm(form["group"]):
+            error = "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）"
         else:
             error = username_error(form["username"])
             if not error and form["password"].strip():
@@ -182,16 +220,18 @@ def user_edit(request, uid: int):
                 error = "该用户名已被其他用户占用"
             if (
                 not error
-                and target.urole == "管理员"
-                and form["urole"] != "管理员"
-                and OAUser.objects.filter(urole="管理员").count() <= 1
+                and _has_roles_perm(current_group)
+                and not _has_roles_perm(form["group"])
+                and _admin_count(exclude_uid=target.id) <= 0
             ):
-                error = "至少保留一名管理员"
+                error = "至少保留一名能管理权限的账号"
         if not error:
-            values = {"username": form["username"], "urole": form["urole"]}
+            values = {"username": form["username"]}
             if form["password"].strip():
                 values["password"] = hash_password(form["password"].strip())
             OAUser.objects.filter(pk=target.id).update(**values)
+            rbac.set_user_group(target.id, form["group"])
+            _write_legacy_urole(target.id, form["group"])
             if is_self:
                 request.session["uname"] = form["username"]
             return redirect("/users/?msg=saved")
@@ -201,7 +241,7 @@ def user_edit(request, uid: int):
         {
             "error": error,
             "form": form,
-            "roles": ROLES,
+            "groups": groups,
             "target": target,
             "is_self": is_self,
         },
@@ -219,7 +259,7 @@ def user_delete(request, uid: int):
         return redirect("/users/?msg=missing")
     if target.id == request.user.id:
         return redirect("/users/?msg=self")
-    if target.urole == "管理员" and OAUser.objects.filter(urole="管理员").count() <= 1:
+    if _has_roles_perm(rbac.group_key_for(target)) and _admin_count(exclude_uid=target.id) <= 0:
         return redirect("/users/?msg=lastadmin")
     doc_count = Doc.objects.filter(Reporter=target.id).count()
     bind_count = DocReporter.objects.filter(user_id=target.id).count()

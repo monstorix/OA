@@ -20,3 +20,6 @@ media/
 __pycache__/
 *.pyc
 .screenshots/
+
+# 旧库列备份（manage.py legacy backup 输出，含用户角色，不入库）
+backups/

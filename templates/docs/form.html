@@ -99,7 +99,7 @@
               {% for u in reporter_users %}
                 <label class="doc-rep-row d-flex align-items-center py-1" data-name="{{ u.username }}">
                   <input type="checkbox" class="rep-cb me-1" name="rep_{{ u.id }}" value="1"{% if u.id in bound_ids %} checked{% endif %}>
-                  <span>{{ u.username }}<span class="fg-3 small">（{{ u.urole }}）</span></span>
+                  <span>{{ u.username }}<span class="fg-3 small">（{{ u.group }}）</span></span>
                 </label>
               {% endfor %}
             </div>
@@ -220,7 +220,7 @@
                 <div class="rev-item {% if rev.editor %}rev-editor{% else %}rev-rep{% endif %}">
                   <p class="rev-meta">
                     <b>{{ rev.name }}</b>
-                    {% if rev.editor %}<span class="badge theme-primary">编辑</span>{% else %}<span class="badge">记者</span>{% endif %}
+                    {% if rev.editor %}<span class="badge badge-subtle theme-primary">{{ rev.group }}</span>{% else %}<span class="badge badge-subtle theme-secondary">{{ rev.group }}</span>{% endif %}
                     修改于 {{ rev.time }}
                   </p>
                   <div class="rev-diff">{{ rev.diff_html|safe }}</div>

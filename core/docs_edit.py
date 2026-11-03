@@ -28,7 +28,7 @@ from core.doclist import status_of as _status
 from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
-from core.common import EDITOR_UROLES, is_editor, to_int, user_exists
+from core.common import is_editor, to_int, user_exists
 import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
@@ -141,19 +141,19 @@ def _render_rev_diff(diff_text: str | None) -> str:
             parts.append(chunk)
     return "".join(parts)
 
-def _revision_items(doc_id: int, users_by_id: dict[int, str], users_by_name: dict[str, str]):
+def _revision_items(doc_id: int, users_by_id: dict[int, dict], users_by_name: dict[str, dict]):
     revisions = list(DocRevision.objects.filter(doc_id=doc_id).order_by("-id")[:8])
     items = []
     for rev in revisions:
         rendered = _render_rev_diff(rev.diff_html)
         if not rendered:
             continue
-        urole = users_by_id.get(rev.editor_id or 0) or users_by_name.get(rev.editor_name or "") or "记者"
-        is_editor_rev = urole in EDITOR_UROLES
+        author = users_by_id.get(rev.editor_id or 0) or users_by_name.get(rev.editor_name or "") or {}
         items.append(
             {
                 "name": rev.editor_name or "",
-                "editor": is_editor_rev,
+                "group": author.get("label", "—"),
+                "editor": bool(author.get("editor")),
                 "time": _fmt_datetime(rev.edit_time),
                 "diff_html": rendered,
             }
@@ -222,13 +222,21 @@ def doc_edit(request, doc_id: int = 0):
     if not reporter_name:
         reporter_name = "未知记者"
 
-    users = list(OAUser.objects.order_by("id").values("id", "username", "urole"))
-    users_by_id = {u["id"]: (u["urole"] or "") for u in users}
-    users_by_name = {}
+    users = list(OAUser.objects.order_by("id"))
+    from core import rbac as _rbac
+
+    users_by_id = {
+        u.id: {
+            "label": _rbac.label_for(u),
+            "editor": _rbac.has_perm(u, "docs.edit.any"),
+        }
+        for u in users
+    }
+    users_by_name: dict[str, dict] = {}
     for u in users:
-        users_by_name.setdefault(u["username"] or "", u["urole"] or "")
+        users_by_name.setdefault(u.username or "", users_by_id[u.id])
     if doc_id and reporter_uid:
-        resolved = next((u["username"] for u in users if u["id"] == reporter_uid), "")
+        resolved = next((u.username for u in users if u.id == reporter_uid), "")
         if resolved:
             reporter_name = resolved
 
@@ -257,7 +265,7 @@ def doc_edit(request, doc_id: int = 0):
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
 
     rep_data = {
-        "users": {str(u["id"]): (u["username"] or "") for u in users},
+        "users": {str(u.id): (u.username or "") for u in users},
         "init": bound_ids,
         "scores": {str(uid): score for uid, score in scores.items()},
         "main": main_uid,
@@ -287,7 +295,11 @@ def doc_edit(request, doc_id: int = 0):
             "rep_data": rep_data,
             "rep_init_csv": ",".join(str(x) for x in bound_ids),
             "bound_ids": bound_ids,
-            "reporter_users": [u for u in users if u["id"] != main_uid],
+            "reporter_users": [
+                {"id": u.id, "username": u.username or "",
+                 "group": users_by_id[u.id]["label"]}
+                for u in users if u.id != main_uid
+            ],
             "tag_json": ",".join(tag_json_parts),
             "tag_sel_csv": ",".join(str(x) for x in selected_tag_ids),
             "platform0_name": platforms[0][0],

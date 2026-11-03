@@ -27,17 +27,19 @@
                  value="{{ form.username }}" required>
         </div>
         <div class="mb-3">
-          <label class="form-label" for="u-role">身份</label>
+          <label class="form-label" for="u-role">身份组</label>
           {% if is_self %}
             <div>
-              <span class="badge theme-danger">{{ form.urole }}</span>
-              <input type="hidden" name="urole" value="{{ form.urole }}">
-              <p class="form-text mb-0">不能修改自己的管理员身份（避免失去管理能力）。</p>
+              <span class="badge theme-secondary">
+                {% for g in groups %}{% if g.key == form.group %}{{ g.label }}{% endif %}{% endfor %}
+              </span>
+              <input type="hidden" name="group" value="{{ form.group }}">
+              <p class="form-text mb-0">自己的身份组不能在用户页改（避免失去管理能力），请在「权限设置」里调整。</p>
             </div>
           {% else %}
-            <select class="form-control form-control-sm" id="u-role" name="urole">
-              {% for role in roles %}
-                <option value="{{ role }}"{% if form.urole == role %} selected{% endif %}>{{ role }}</option>
+            <select class="form-control form-control-sm" id="u-role" name="group">
+              {% for g in groups %}
+                <option value="{{ g.key }}"{% if form.group == g.key %} selected{% endif %}>{{ g.label }}</option>
               {% endfor %}
             </select>
           {% endif %}

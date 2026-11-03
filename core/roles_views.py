@@ -1,13 +1,15 @@
-"""身份组与权限（原「角色」）：管理员在此定义组、勾选权限、做映射。
+"""权限设置：身份组（= 权限集合）、按用户指派、旧角色映射。
 
-设计要点：
-- 授权单位是**权限**（`core.permissions.CATALOG`），组只是权限的集合；
-- 旧库 `oauser.urole`（中文角色名）保持不动，只维护「中文角色 → 组」的映射；
-- 单个用户可以额外直接指派到某个组（优先于角色映射）；
-- 全部配置写入 `site_settings`（`rbac_*` 键），不新增表、不改旧库结构。
+页面结构是「左侧纵排菜单 + 右侧内容」：左侧选一个组或一种分配方式，右侧只显示该对象，
+避免把矩阵、映射、用户表全部堆在一屏里。
+
+旧库 `oauser.urole` 只在尚未删除该列时才有「旧角色映射」这一项；
+删列后页面自动少一块，不需要改代码。
 """
 
 from __future__ import annotations
+
+import re
 
 from django.shortcuts import redirect, render
 
@@ -17,17 +19,10 @@ from core.common import to_int
 from core.decorators import require_perm, role_required
 from core.models import OAUser
 
-KEY_RE = r"^[a-z][a-z0-9_-]{1,23}$"
-
-
-def _ok_key(key: str) -> bool:
-    import re
-
-    return bool(re.match(KEY_RE, key or ""))
+KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{1,23}$")
 
 
 def _catalog_by_group(checked: set[str]) -> list[dict]:
-    """权限目录按「稿件/检索/…」分组，供模板渲染勾选矩阵。"""
     blocks: list[dict] = []
     for key, label, group in perms_cat.CATALOG:
         if not blocks or blocks[-1]["title"] != group:
@@ -38,6 +33,21 @@ def _catalog_by_group(checked: set[str]) -> list[dict]:
     return blocks
 
 
+def _groups_view(config: dict) -> list[dict]:
+    ordered = sorted(
+        config["groups"].items(), key=lambda kv: (not kv[1]["builtin"], kv[0])
+    )
+    return [
+        {
+            "key": key,
+            "label": spec["label"],
+            "builtin": spec["builtin"],
+            "count": len(spec["perms"]),
+        }
+        for key, spec in ordered
+    ]
+
+
 @role_required()
 def roles_page(request):
     denied = require_perm(request, "roles.manage")
@@ -46,6 +56,7 @@ def roles_page(request):
 
     message = ""
     danger = False
+    legacy = rbac.legacy_urole_available()
 
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
@@ -53,7 +64,7 @@ def roles_page(request):
             key = (request.POST.get("key") or "").strip()
             label = (request.POST.get("label") or "").strip()
             perms = [p for p in request.POST.getlist("perm") if p in perms_cat.ALL_PERMS]
-            if key in perms_cat.DEFAULT_GROUPS or _ok_key(key):
+            if key in perms_cat.DEFAULT_GROUPS or KEY_RE.match(key or ""):
                 rbac.save_group(key, label or key, perms)
                 return redirect("/roles/?g=%s&msg=saved" % key)
             message = "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。"
@@ -61,7 +72,7 @@ def roles_page(request):
         elif action == "new_group":
             key = (request.POST.get("key") or "").strip().lower()
             label = (request.POST.get("label") or "").strip()
-            if not _ok_key(key):
+            if not KEY_RE.match(key or ""):
                 message = "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。"
                 danger = True
             elif key in rbac.load_config(force=True)["groups"]:
@@ -78,85 +89,77 @@ def roles_page(request):
             else:
                 rbac.delete_group(key)
                 return redirect("/roles/?msg=deleted")
-        elif action == "save_uroles":
+        elif action == "save_uroles" and legacy:
             for field, value in request.POST.items():
                 if field.startswith("urole:"):
                     rbac.set_urole_group(field[len("urole:"):], (value or "").strip())
-            return redirect("/roles/?msg=urole")
+            return redirect("/roles/?view=urole&msg=urole")
         elif action == "save_users":
             for field, value in request.POST.items():
                 if field.startswith("user:"):
                     uid = to_int(field[len("user:"):], 0)
                     if uid > 0:
                         rbac.set_user_group(uid, (value or "").strip())
-            return redirect("/roles/?msg=user")
+            return redirect("/roles/?view=users&msg=user")
 
     config = rbac.load_config(force=True)
-    groups = []
-    for key, spec in sorted(
-        config["groups"].items(), key=lambda kv: (not kv[1]["builtin"], kv[0])
-    ):
-        groups.append({
-            "key": key,
-            "label": spec["label"],
-            "builtin": spec["builtin"],
-            "count": len(spec["perms"]),
-            "label_dirty": spec["label"] != key,
-        })
+    groups = _groups_view(config)
+
+    # 左侧菜单当前项：view=groups（默认）/ users / urole
+    view = (request.GET.get("view") or "").strip()
+    if view not in ("users", "urole"):
+        view = "groups"
+    if view == "urole" and not legacy:
+        view = "groups"
 
     active_key = (request.GET.get("g") or "").strip()
     if active_key not in config["groups"]:
         active_key = groups[0]["key"] if groups else ""
     active = config["groups"].get(active_key) or {"label": "", "perms": set(), "builtin": False}
 
-    # 旧角色：库里实际出现过的 + 默认映射里列出的
-    urole_values = sorted({
-        (value or "").strip()
-        for value in OAUser.objects.values_list("urole", flat=True)
-        if (value or "").strip()
-    } | set(config["urole"].keys()))
-    uroles = [
-        {"name": name, "group": config["urole"].get(name, ""),
-         "fallback": name not in config["urole"]}
-        for name in urole_values
-    ]
+    context = {
+        "groups": groups,
+        "legacy": legacy,
+        "view": view,
+        "active_key": active_key,
+        "active_label": active.get("label", ""),
+        "active_builtin": bool(active.get("builtin")),
+        "active_perms": active.get("perms", set()),
+        "catalog": _catalog_by_group(set(active.get("perms", set()))),
+        "perm_count": len(perms_cat.PERM_KEYS),
+        "message": message,
+        "danger": danger,
+    }
 
-    users = []
-    for user in OAUser.objects.order_by("id")[:200]:
-        override = config["users"].get(str(user.id), "")
-        group_key = rbac.group_key_for(user)
-        users.append({
-            "id": user.id,
-            "username": user.username or "",
-            "urole": (user.urole or "").strip() or "—",
-            "group_key": group_key,
-            "group_label": config["groups"].get(group_key, {}).get("label", group_key),
-            "override": override,
-        })
+    if view == "users":
+        context["users"] = [
+            {
+                "id": user.id,
+                "username": user.username or "",
+                "group_key": user.role,
+                "group_label": config["groups"].get(user.role, {}).get("label", user.role),
+                "override": config["users"].get(str(user.id), ""),
+            }
+            for user in OAUser.objects.order_by("id")[:300]
+        ]
+    elif view == "urole":
+        urole_values = sorted(set(rbac.urole_values()) | set(config["urole"].keys()))
+        context["uroles"] = [
+            {"name": name, "group": config["urole"].get(name, "")}
+            for name in urole_values
+        ]
 
-    messages = {
-        "saved": "组「%s」的权限已保存。" % active.get("label", ""),
-        "created": "已新建组。",
-        "deleted": "组已删除（引用它的用户回退到角色映射）。",
+    flash = {
+        "saved": "权限已保存。",
+        "created": "已新建身份组。",
+        "deleted": "身份组已删除，相关账号回退为「记者」。",
         "urole": "旧角色映射已保存。",
         "user": "用户指派已保存。",
-    }
-    flash = messages.get((request.GET.get("msg") or "").strip(), "")
+    }.get((request.GET.get("msg") or "").strip(), "")
+    if view == "urole" and (request.GET.get("msg") or "") == "urole":
+        context["message"] = flash
+        context["danger"] = False
+    else:
+        context["message"] = context["message"] or flash
 
-    return render(
-        request,
-        "users/roles.html",
-        {
-            "groups": groups,
-            "active_key": active_key,
-            "active_label": active.get("label", ""),
-            "active_builtin": bool(active.get("builtin")),
-            "active_perms": active.get("perms", set()),
-            "catalog": _catalog_by_group(set(active.get("perms", set()))),
-            "uroles": uroles,
-            "users": users,
-            "message": message or flash,
-            "danger": danger,
-            "perm_count": len(perms_cat.PERM_KEYS),
-        },
-    )
+    return render(request, "users/roles.html", context)

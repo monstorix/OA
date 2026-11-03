@@ -108,7 +108,7 @@ def group_pages() -> None:
         assert html.count('app-subnav-list') == 1, "子栏结构异常"
         # 跨组页面：子栏应换成该组的项
         html2 = get(client, "/users/")
-        assert "用户与权限" in html2, "系统管理组子栏缺失"
+        assert "账号管理" in html2, "系统管理组子栏缺失"
         return "主栏 + 子栏"
 
     check("导航：一级主栏 + 组内子栏", _subnav)
@@ -321,16 +321,13 @@ def group_collab() -> None:
     """
     from django.db import connection
 
-    from core.common import EDITOR_UROLES
+    from core import rbac
     from core.models import DocRevision, OAUser
 
-    other = (
-        OAUser.objects.exclude(id=1)
-        .filter(urole__in=sorted(EDITOR_UROLES))
-        .order_by("id")
-        .first()
-        or OAUser.objects.exclude(id=1).order_by("id").first()
-    )
+    candidates = list(OAUser.objects.exclude(id=1).order_by("id"))
+    other = next((u for u in candidates if rbac.has_perm(u, "docs.edit.any")), None)
+    if other is None and candidates:
+        other = candidates[0]
     if other is None:
         check("协作：双账号（库里只有一个用户，跳过）", lambda: "skipped")
         return
@@ -869,7 +866,7 @@ def group_templates() -> None:
     check("模板工作台：复制模板", _copy_tpl)
 
 
-# ---------------------------------------------------------------- 身份与权限
+# ---------------------------------------------------------------- 权限设置
 
 def group_rbac() -> None:
     """身份组/权限：默认矩阵、页面守门、改权限即时生效、用户直接指派。"""
@@ -877,9 +874,13 @@ def group_rbac() -> None:
     from core import rbac
     from core.models import OAUser
 
-    admin = OAUser.objects.filter(urole="管理员").order_by("id").first()
-    editor = OAUser.objects.filter(urole="编辑").order_by("id").first()
-    reporter = OAUser.objects.filter(urole="记者").order_by("id").first()
+    users = list(OAUser.objects.order_by("id"))
+    by_group: dict[str, object] = {}
+    for user in users:
+        by_group.setdefault(rbac.group_key_for(user), user)
+    admin = by_group.get("admin")
+    editor = by_group.get("editor")
+    reporter = by_group.get("reporter")
     if not (admin and editor and reporter):
         check("权限：三种角色齐备（跳过）", lambda: "skipped")
         return
@@ -904,6 +905,9 @@ def group_rbac() -> None:
     def _guards():
         page = admin_client.get("/roles/")
         assert page.status_code == 200, "管理员打开 /roles/ 返回 %s" % page.status_code
+        for suffix in ("?g=admin", "?view=users", "?view=urole"):
+            resp = admin_client.get("/roles/" + suffix)
+            assert resp.status_code == 200, "/roles/%s 返回 %s" % (suffix, resp.status_code)
         for label, client in (("编辑", editor_client), ("记者", reporter_client)):
             resp = client.get("/roles/")
             assert resp.status_code == 302, "%s 打开 /roles/ 应被拒，实际 %s" % (label, resp.status_code)
@@ -915,6 +919,7 @@ def group_rbac() -> None:
     check("权限：管理页守门", _guards)
 
     original = set(rbac.load_config(force=True)["groups"]["reporter"]["perms"])
+    original_override = rbac.load_config(force=True)["users"].get(str(reporter.id), "")
     try:
         def _grant():
             rbac.save_group("reporter", "记者", original | {"docs.delete"})
@@ -935,15 +940,52 @@ def group_rbac() -> None:
         check("权限：用户直接指派优先", _assign)
     finally:
         rbac.save_group("reporter", "记者", original)
-        rbac.set_user_group(reporter.id, "")
+        rbac.set_user_group(reporter.id, original_override)
         rbac.bust_cache()
 
     def _restored():
         assert not rbac.has_perm(reporter, "docs.delete"), "清理后记者仍有删除权"
-        assert rbac.group_key_for(reporter) == "reporter", rbac.group_key_for(reporter)
+        expected = original_override or "reporter"
+        assert rbac.group_key_for(reporter) == expected, rbac.group_key_for(reporter)
         return "已恢复默认"
 
     check("权限：清理后恢复默认", _restored)
+
+
+# ---------------------------------------------------------------- 遗留列
+def group_legacy() -> None:
+    """旧库遗留列（urole/sflk）：模型不映射、体检命令可用、页面随列状态自适应。"""
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    from core import rbac
+    from core.models import OAUser
+
+    def _model_fields():
+        names = {field.name for field in OAUser._meta.fields}
+        assert "urole" not in names and "sflk" not in names, "模型仍在映射遗留列：%s" % names
+        return "模型字段不含 urole/sflk"
+
+    check("遗留列：模型不再映射", _model_fields)
+
+    def _check_cmd():
+        out = StringIO()
+        call_command("legacy", "check", stdout=out)
+        text = out.getvalue()
+        assert "遗留列" in text, text[:120]
+        return "体检命令可用"
+
+    check("遗留列：体检命令", _check_cmd)
+
+    def _page_consistent():
+        html = client_for(1).get("/roles/").content.decode("utf-8")
+        has_menu = 'href="/roles/?view=urole"' in html
+        expected = rbac.legacy_urole_available()
+        assert has_menu == expected, "菜单与列状态不一致（menu=%s, col=%s）" % (has_menu, expected)
+        return "一致（%s）" % ("有 urole 列" if expected else "已删列")
+
+    check("遗留列：权限设置页随列状态自适应", _page_consistent)
 
 
 # ---------------------------------------------------------------- 其它
@@ -1088,6 +1130,7 @@ GROUPS = {
     "misc": group_misc,
     "common": group_common,
     "rbac": group_rbac,
+    "legacy": group_legacy,
     "paging": group_paging,
     "templates": group_templates,
 }

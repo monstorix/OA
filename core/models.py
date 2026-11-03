@@ -41,10 +41,13 @@ class Doc(models.Model):
 
 
 class OAUser(models.Model):
-    """用户表。urole 为旧库的中文角色名，经 core.rbac 映射到身份组后得出权限。"""
+    """用户表。身份组/权限不在旧库：见 `core.rbac`（存于 site_settings）。
+
+    旧库的 `urole`（中文角色名）与 `sflk` 已不再映射——v2 不读写这两列，
+    旧站下线后可以用 `manage.py legacy drop` 直接删列，不影响新栈。
+    """
 
     id = models.AutoField(primary_key=True)
-    urole = models.CharField(max_length=50, null=True, blank=True)
     username = models.CharField(max_length=20, null=True, blank=True)
     password = models.CharField(max_length=225, null=True, blank=True)
     sec_q = models.CharField(max_length=100, null=True, blank=True)

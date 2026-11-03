@@ -60,9 +60,9 @@ NAV_SECTIONS = (
         "icon": "bi-gear",
         "items": (
             ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, "sysinfo.view"),
-            ("user_list", "用户与权限", "bi-people",
+            ("user_list", "账号管理", "bi-people",
              {"user_list", "user_new", "user_edit", "user_delete"}, "users.manage"),
-            ("roles_page", "身份与权限", "bi-shield-lock", {"roles_page"}, "roles.manage"),
+            ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
             ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
             ("migrate", "数据迁移体检", "bi-arrow-left-right", {"migrate"}, "migrate.run"),
         ),

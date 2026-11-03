@@ -13,6 +13,7 @@ from django.db import IntegrityError
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password, verify_password
+from core import rbac
 from core.decorators import role_required
 from core.models import OAUser
 from core.common import password_error, username_error
@@ -69,8 +70,7 @@ def register_view(request):
             error = "该用户名已存在，请换一个或直接登录"
         if not error:
             try:
-                OAUser.objects.create(
-                    urole="记者",
+                user = OAUser.objects.create(
                     username=form["name"],
                     password=hash_password(form["pass"].strip()),
                     sec_q=question or None,
@@ -79,7 +79,9 @@ def register_view(request):
             except IntegrityError:
                 error = "该用户名已存在，请换一个或直接登录"
             else:
-                success = f"注册成功！账号「{form['name']}」已创建（记者身份），请使用该用户名登录。"
+                rbac.set_user_group(user.id, "reporter")
+                rbac.set_legacy_urole(user.id, "reporter")
+                success = f"注册成功！账号「{form['name']}」已创建（记者身份组），请使用该用户名登录。"
                 form = {"name": "", "pass": "", "pass2": "", "sq_q": "", "sq_q_custom": "", "sq_a": ""}
 
     return render(
