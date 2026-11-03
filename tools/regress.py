@@ -1473,7 +1473,45 @@ def group_frontend() -> None:
     check('前端：BS6 合规门禁', lambda: ' / '.join(l.replace('[通过] ', '') for l in tail if l.startswith('[通过]')))
 
 
+def group_dbconf() -> None:
+    """数据库配置链：env 别名（MYSQL_PASSWORD）与来源标注。"""
+    from oa.settings import _engine_db_conf
+
+    saved = {k: os.environ.pop(k) for k in list(os.environ)
+             if k.startswith('MYSQL_') or k == 'OA_DB_CONFIG'}
+
+    def _alias():
+        os.environ['MYSQL_PASSWORD'] = 'alias-pass'
+        os.environ['MYSQL_HOST'] = 'conf-test-host'
+        conf = _engine_db_conf()
+        assert conf['password'] == 'alias-pass', 'PASSWORD 别名未生效'
+        assert conf['host'] == 'conf-test-host', 'env 应优先于 toml/默认'
+        assert conf['_sources']['password'] == 'env'
+        assert conf['_sources']['host'] == 'env'
+        return 'PASSWORD 别名 + env 优先'
+
+    def _pass_fallback():
+        os.environ.pop('MYSQL_PASSWORD', None)
+        os.environ['MYSQL_PASS'] = 'legacy-pass'
+        conf = _engine_db_conf()
+        assert conf['password'] == 'legacy-pass', '旧写法 MYSQL_PASS 未生效'
+        os.environ['MYSQL_PASSWORD'] = 'new-pass'
+        conf = _engine_db_conf()
+        assert conf['password'] == 'new-pass', 'PASSWORD 应优先于 PASS'
+        return 'PASS 回退 / PASSWORD 优先'
+
+    try:
+        check('数据库配置：MYSQL_PASSWORD 别名', _alias)
+        check('数据库配置：MYSQL_PASS 回退与优先级', _pass_fallback)
+    finally:
+        for k in list(os.environ):
+            if k.startswith('MYSQL_'):
+                del os.environ[k]
+        os.environ.update(saved)
+
+
 GROUPS = {
+    "dbconf": group_dbconf,
     "frontend": group_frontend,
     "account": group_account,
     "scope": group_scope,

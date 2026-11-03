@@ -54,12 +54,33 @@ def _engine_db_conf() -> dict:
             conf = tomllib.load(fh).get("db", {})
     except (OSError, tomllib.TOMLDecodeError):
         conf = {}
+    def _pick(env_keys, toml_key, default):
+        """env（多个别名按序尝试）→ TOML → 默认；返回 (值, 来源)。"""
+        for key in env_keys:
+            value = os.environ.get(key, "").strip()
+            if value:
+                return value, "env"
+        if conf.get(toml_key) not in (None, ""):
+            return conf[toml_key], "toml"
+        return default, "default"
+
+    name, name_src = _pick(("MYSQL_DATABASE",), "name", "gjxt")
+    user, user_src = _pick(("MYSQL_USER",), "user", "gjxt")
+    # 口令接受两种惯用名：MYSQL_PASSWORD 与 MYSQL_PASS（历史写法）
+    password, pass_src = _pick(("MYSQL_PASSWORD", "MYSQL_PASS"), "password", "")
+    host, host_src = _pick(("MYSQL_HOST",), "host", "127.0.0.1")
+    port_raw, port_src = _pick(("MYSQL_PORT",), "port", "3306")
     return {
-        "name": os.environ.get("MYSQL_DATABASE") or conf.get("name") or "gjxt",
-        "user": os.environ.get("MYSQL_USER") or conf.get("user") or "gjxt",
-        "password": os.environ.get("MYSQL_PASS") or conf.get("password") or "",
-        "host": os.environ.get("MYSQL_HOST") or conf.get("host") or "127.0.0.1",
-        "port": int(os.environ.get("MYSQL_PORT") or conf.get("port") or 3306),
+        "name": name,
+        "user": user,
+        "password": password,
+        "host": host,
+        "port": int(port_raw),
+        # install --check 用：显示每项来自哪里，便于排查「似乎没读 env」
+        "_sources": {
+            "name": name_src, "user": user_src, "password": pass_src,
+            "host": host_src, "port": port_src,
+        },
     }
 
 
@@ -131,6 +152,10 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "oa.wsgi.application"
+
+# 每项数据库配置的来源（env/toml/default），供 install --check 显示；
+# 单独存放，避免非标准键混进 DATABASES 传给数据库后端。
+DB_CONF_SOURCES = _db.pop("_sources")
 
 DATABASES = {
     "default": {

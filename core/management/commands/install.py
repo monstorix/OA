@@ -56,8 +56,28 @@ class Command(BaseCommand):
         say(OK, "Django 版本", django.get_version())
 
         db = connection.settings_dict
-        say(OK, "数据库配置", "%s@%s:%s/%s" % (db.get("USER"), db.get("HOST") or "localhost",
-                                              db.get("PORT") or "3306", db.get("NAME")))
+        sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
+        if sources:
+            counts = {}
+            for src in sources.values():
+                counts[src] = counts.get(src, 0) + 1
+            summary = "+".join("%s×%d" % (k, v) for k, v in sorted(counts.items()))
+        else:
+            summary = "旧版配置（无来源标注）"
+        say(OK, "数据库配置", "%s@%s:%s/%s（来源：%s）" % (
+            db.get("USER"), db.get("HOST") or "localhost",
+            db.get("PORT") or "3306", db.get("NAME"), summary))
+        if sources.get("password") == "default" and not db.get("PASSWORD"):
+            say(WARN, "数据库口令", "未通过环境变量（MYSQL_PASSWORD）或 TOML 提供")
+            problems.append("数据库口令未配置")
+        env_keys = ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_DATABASE", "MYSQL_USER",
+                    "MYSQL_PASSWORD", "MYSQL_PASS", "OA_DB_CONFIG")
+        if all(not os.environ.get(k) for k in env_keys) and (settings.BASE_DIR / ".env").exists():
+            say(WARN, "数据库配置来源", "未发现 MYSQL_* 环境变量，但项目根有 .env ——"
+                "它只由 systemd 的 EnvironmentFile 注入；手动执行自检请先："
+                "set -a; source .env; set +a")
+        elif all(not os.environ.get(k) for k in env_keys) and not sources.get("host"):
+            say(WARN, "数据库配置来源", "环境变量与 TOML 均未配置，正在使用内置默认值")
         try:
             with connection.cursor() as cur:
                 cur.execute("SELECT VERSION()")
