@@ -1619,8 +1619,38 @@ def group_search() -> None:
         assert result.returncode == 0, '检索索引未就绪：%s' % (result.stdout or result.stderr)[-200:]
         return '结构就绪且全覆盖'
 
+    def _short_ascii():
+        """英文短词（<3）曾因查询端补 `_` 而永不命中，必须退化 LIKE 后能搜到。"""
+        doc = Doc.objects.create(DocTitle="__regress_srch_C__ ddd", DocContent="<p>英文短词</p>",
+                                 Reporter=1, type=0, status=0, ver=1, DocData=_dt.now())
+        try:
+            with connection.cursor() as cur:
+                cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                            [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
+            html = get(client_for(), "/search/?ssxs=shi&keyword=dd")
+            assert ('data-pv="%d"' % doc.id) in html, "英文短词检索不到（应退化 LIKE）"
+            return "dd → ddd 命中"
+        finally:
+            doc.delete()
+
+    def _degrade():
+        """DDL 未执行（索引不可用）时必须降级为纯 LIKE，不能 500。"""
+        from core import search_index
+
+        original = search_index.available
+        try:
+            search_index.available = lambda: False
+            resp = client_for().get("/search/?ssxs=shi&keyword=防汛")
+            assert resp.status_code == 200, "索引不可用时返回 %d（应降级 LIKE）" % resp.status_code
+        finally:
+            search_index.available = original
+            search_index.reset_cache()
+        return "降级 LIKE，状态 200"
+
     try:
         check('检索：中文命中与范围隔离', _cases)
+        check('检索：英文短词退化 LIKE', _short_ascii)
+        check('检索：索引不可用时降级', _degrade)
         check('检索：索引结构与覆盖度', _coverage)
     finally:
         Doc.objects.filter(id__in=[a.id, b.id]).delete()

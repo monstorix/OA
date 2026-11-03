@@ -105,7 +105,8 @@ def doc_search(request):
         if kw:
             # 先用 FULLTEXT（bigram 预筛）缩小候选，再叠加原来的 LIKE 精筛：
             # 预筛保证不扫全表，精筛保证「连续子串」语义（bigram 分散命中不算）。
-            expr = search_index.query_expr(kw)
+            # 索引未就绪（DDL 未执行）时降级为纯 LIKE，绝不让检索页 500
+            expr = search_index.query_expr(kw) if search_index.available() else ""
             if expr:
                 if scope == "title":
                     queryset = queryset.extra(

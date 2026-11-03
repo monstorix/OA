@@ -95,6 +95,19 @@ class Command(BaseCommand):
             say(WARN, "站点配置", "尚无 %s，当前使用默认站点名（%s）；"
                 "首次在「站点设置」页保存后会自动生成" % (shown, siteconfig.site_name()))
 
+        # 检索索引：未就绪时检索降级为 LIKE（不 500，但慢）；
+        # 非 --check 的安装流程会自动创建并回填，这里只提示状态。
+        try:
+            from core import search_index
+
+            if search_index.available():
+                say(OK, "检索索引", "已就绪")
+            else:
+                say(WARN, "检索索引", "未就绪：检索将降级为 LIKE；"
+                    "执行 manage.py searchsync --init 后回填（安装流程会自动做）")
+        except Exception as exc:  # noqa: BLE001
+            say(WARN, "检索索引", str(exc)[:70])
+
         static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.dirname(os.path.abspath(__file__))))), "static")
         must = ["app.css", "vendor/bootstrap6/bootstrap.min.css", "vendor/wangeditor/index.js"]
@@ -198,6 +211,13 @@ class Command(BaseCommand):
         errors = self._ensure_admin(opts["admin_user"], opts["admin_pass"], interactive)
         if errors:
             raise SystemExit(1)
+
+        # 检索索引（幂等）：避免「代码已上线、DDL 未执行」时检索页 500
+        from django.core.management import call_command
+
+        print("\n检索索引：")
+        call_command("searchsync", init=True)
+        call_command("searchsync")
 
         print("\n" + "-" * 66)
         print("安装完成。下一步：")

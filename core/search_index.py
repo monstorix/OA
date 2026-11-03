@@ -67,7 +67,12 @@ def tokens_of(text: str) -> str:
 
 
 def query_expr(keyword: str) -> str:
-    """关键词 → MATCH 查询串（`+` 前缀表示必须命中）；不可编码时返回空串。"""
+    """关键词 → MATCH 查询串（`+` 前缀表示必须命中）；不可编码时返回空串。
+
+    注意英文/数字：索引里存的是**原词**（不足 3 字符的才补 `_`），因此查询不能
+    对短词补位去匹配（`dd` 补成 `dd_` 永远配不上已存的 `ddd`）；不足 3 字符
+    直接返回空串交给 LIKE，避免「搜不出结果」。
+    """
     kw = (keyword or "").strip().lower()
     if not kw:
         return ""
@@ -76,10 +81,50 @@ def query_expr(keyword: str) -> str:
             return ""                       # 单字：交给 LIKE
         return " ".join("+" + _pair(kw[i], kw[i + 1]) for i in range(len(kw) - 1))
     if re.fullmatch(r"[a-z0-9]+", kw):
-        return "+" + _pad(kw)
+        return "+" + kw if len(kw) >= 3 else ""
     return ""                               # 混合关键词（空格/标点）：交给 LIKE
 
 
 def like_pattern(keyword: str) -> str:
     """精筛用的 LIKE 模式（与旧行为一致：包含匹配）。"""
     return "%" + keyword + "%"
+
+
+_STATE = {"checked": False, "ok": False}
+
+
+def reset_cache() -> None:
+    """DDL 变更后（或测试里）重新探测。"""
+    _STATE["checked"] = False
+    _STATE["ok"] = False
+
+
+def available() -> bool:
+    """检索索引是否就绪（两个 token 列 + 三个 FULLTEXT）。
+
+    调用方在未就绪时**降级为纯 LIKE**：曾经因为「代码先上线、DDL 没执行」，
+    `MATCH(DocTokens)` 直接 Unknown column → 检索页 500。降级慢一点，但不会挂。
+    结果按进程缓存，`--init` 后重启服务即可（或用 reset_cache 显式刷新）。
+    """
+    if _STATE["checked"]:
+        return _STATE["ok"]
+    ok = False
+    try:
+        from django.db import connection
+
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                "WHERE table_schema=DATABASE() AND table_name='doc' "
+                "AND column_name IN ('DocTitleTokens','DocTokens')")
+            columns = cur.fetchone()[0]
+            cur.execute(
+                "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics "
+                "WHERE table_schema=DATABASE() AND table_name='doc' "
+                "AND index_type='FULLTEXT'")
+            indexes = cur.fetchone()[0]
+        ok = columns >= 2 and indexes >= 3
+    except Exception:  # noqa: BLE001 —— 探测失败按不可用处理，宁可慢不可挂
+        ok = False
+    _STATE["checked"], _STATE["ok"] = True, ok
+    return ok
