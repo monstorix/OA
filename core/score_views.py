@@ -228,7 +228,7 @@ def score_save(request):
     if request.method != "POST":
         return redirect("scores")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=review")
+        return redirect(reverse("docs_list") + "?denied=review")
     month = _month_norm(request.POST.get("m"))
     start, end, _, _ = _month_bounds(month)
     total = score_total()

@@ -39,7 +39,7 @@ def rd_edit(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
 
     tpl = _template_for(rundown.tpl_id)
     rows = _item_rows(rundown)
@@ -86,7 +86,7 @@ def rd_meta(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     title = (request.POST.get("title") or "").strip()[:100]
     if not title:
         return redirect(f"/rundown/{rd_id}/edit/")
@@ -113,7 +113,7 @@ def rd_apply_col(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     if rundown.colname:
         RundownItem.objects.filter(rundown_id=rd_id).update(colname=rundown.colname)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
@@ -127,7 +127,7 @@ def rd_add_item(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     colname = (request.POST.get("colname") or "").strip()[:50]
     title = (request.POST.get("title") or "").strip()[:200] or "（未命名）"
     reporter = (request.POST.get("reporter") or "").strip()[:100]
@@ -300,7 +300,7 @@ def rd_save_items(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     order = []
     for chunk in (request.POST.get("rowOrder") or "").split(","):
         value = to_int(chunk, 0)

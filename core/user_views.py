@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 from django.db import transaction
 from django.db.models import Count
+from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from core import rbac, siteconfig, themes
@@ -171,7 +172,7 @@ def user_new(request):
             )
             rbac.set_user_group(user.id, form["group"])
             rbac.set_legacy_urole(user.id, form["group"])
-            return redirect("/users/?msg=created")
+            return redirect(reverse("user_list") + "?msg=created")
     return render(
         request,
         "users/form.html",
@@ -185,7 +186,7 @@ def user_edit(request, uid: int):
         return denied
     target = OAUser.objects.filter(pk=uid).first()
     if target is None:
-        return redirect("/users/?msg=missing")
+        return redirect(reverse("user_list") + "?msg=missing")
     error = ""
     groups = _groups()
     current_group = target.role
@@ -229,7 +230,7 @@ def user_edit(request, uid: int):
             _write_legacy_urole(target.id, form["group"])
             if is_self:
                 request.session["uname"] = form["username"]
-            return redirect("/users/?msg=saved")
+            return redirect(reverse("user_list") + "?msg=saved")
     return render(
         request,
         "users/form.html",
@@ -248,22 +249,22 @@ def user_delete(request, uid: int):
     if denied:
         return denied
     if request.method != "POST":
-        return redirect("/users/")
+        return redirect("user_list")
     target = OAUser.objects.filter(pk=uid).first()
     if target is None:
-        return redirect("/users/?msg=missing")
+        return redirect(reverse("user_list") + "?msg=missing")
     if target.id == request.user.id:
-        return redirect("/users/?msg=self")
+        return redirect(reverse("user_list") + "?msg=self")
     if _has_roles_perm(rbac.group_key_for(target)) and _admin_count(exclude_uid=target.id) <= 0:
-        return redirect("/users/?msg=lastadmin")
+        return redirect(reverse("user_list") + "?msg=lastadmin")
     doc_count = Doc.objects.filter(Reporter=target.id).count()
     bind_count = DocReporter.objects.filter(user_id=target.id).count()
     if doc_count or bind_count:
-        return redirect("/users/?msg=inuse")
+        return redirect(reverse("user_list") + "?msg=inuse")
     with transaction.atomic():
         DocEditLock.objects.filter(user_id=target.id).delete()
         OAUser.objects.filter(pk=target.id).delete()
-    return redirect("/users/?msg=deleted")
+    return redirect(reverse("user_list") + "?msg=deleted")
 
 @role_required()
 def site_settings(request):

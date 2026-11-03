@@ -13,6 +13,7 @@ from datetime import date, datetime, time, timedelta
 from django.db import connection, transaction
 from django.db.models import F
 from django.http import JsonResponse
+from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from django.utils.html import escape
@@ -178,7 +179,7 @@ def doc_edit(request, doc_id: int = 0):
         if doc is None:
             return render(request, "docs/notfound.html", status=404)
         if not _own_ok(user, doc):
-            return redirect("/docs/?denied=edit")
+            return redirect(reverse("docs_list") + "?denied=edit")
 
         title = doc.DocTitle or ""
         content = doc.DocContent or ""
@@ -566,4 +567,4 @@ def doc_save(request, doc_id: int = 0):
             _posted_state(request),
         )
 
-    return redirect("/docs/")
+    return redirect("docs_list")

@@ -16,6 +16,7 @@ from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
+from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from core.common import is_editor, to_int
@@ -186,7 +187,7 @@ def _path(value: str | None) -> str:
 @role_required()
 def template_page(request):
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     downloaded = _download(request)
     if downloaded is not None:

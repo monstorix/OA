@@ -181,7 +181,7 @@ def rd_print(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     tpl_req = to_int(request.GET.get("tpl"), 0)
     tpl = _template_for(tpl_req or rundown.tpl_id)
     blank_rows = to_int(request.GET.get("blank"), 8)
@@ -228,6 +228,6 @@ def rd_xlsx(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     tpl = _template_for(to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
     return _xlsx_response(rundown, tpl)

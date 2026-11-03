@@ -109,6 +109,31 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 4. **Forms 试点**——只动「用户管理」一个页面，评估后再议；
 5. 每次改动后跑 `python3 tools/regress.py` + `python3 tools/ui_check.py`。
 
+## 4.5 推进路线与状态（2026-11-04 起）
+
+按「收益 ÷ 风险」排序，逐项独立提交、每项跑 `regress` + `ui_check`：
+
+| # | 迁移项 | 现状 | 状态 |
+| --- | --- | --- | --- |
+| 1 | **路由反解**：52 处硬编码路径 → `reverse()` | 统计：静态+query 32、f-string 20 | 进行中 |
+| 2 | **404 统一**：手写 `render(notfound, 404)` → `get_object_or_404` + `handler404` | 20+ 处 | 待做（需确认 `DEBUG=0` 下品牌 404 与 `DEBUG=1` 调试页的差异） |
+| 3 | **日志**：`logging.getLogger("oa.*")` + `LOGGING` 输出 stderr | 0 处 | 待做（纯增量，风险最低，但收益偏"运维"） |
+| 4 | **分页**：自研 `page_slice` → `Paginator` | 5 个列表页 | 待做 |
+| 5 | **批量写入**：`bulk_create(ignore_conflicts=True)` | 迁移/批量挂标 | 待做（先用 2 万条导入测基线） |
+| 6 | **Forms 试点**：用户管理页 | 0 使用 | 待做（只试点一页） |
+| 7 | **PermissionDenied + handler403** | 现为 `redirect(...?denied=)` | 待做（改动面较大，单独一轮） |
+
+### 本轮已完成的结论（供后续参考）
+
+| 结论 | 落点 |
+| --- | --- |
+| 稿件可见范围统一为 `scope`（own/group/all），覆盖列表/检索/预览/计分 | `core/scope.py`、`rbac` 权限 `search.scope.*` |
+| 只读他人稿：列表按 `can_edit` 切换「编辑/阅读」，预览弹框抽公共件 | `scope.can_edit`、`partials/preview_dialog.html` |
+| 检索：bigram + FULLTEXT（**临时**，等上游 ngram） | `core/search_index.py`、`manage.py searchsync` |
+| 索引：`dbindex` 管理 4 个关键索引 | `manage.py dbindex` |
+| 口令：MD5 惰性 rehash + 审计 + 策略 8-64 + 登录限速 | `core/auth.py`、`manage.py pwdaudit` |
+| 权限接口：借 `contrib.auth` 的对象级 `has_perm(perm, obj)` 与 `user.has_perm` | `core/rbac.py`、`core/models.py` |
+
 ## 5. 前端（BS6）结论
 
 - `tools/fe_audit.py` 已扩到四类红线：BS5 禁用类（含 BS4 时代的 `form-group`/`custom-*`/

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from core import permissions as perms_cat
@@ -94,19 +95,19 @@ def roles_page(request):
                 danger = True
             else:
                 rbac.delete_group(key)
-                return redirect("/roles/?msg=deleted")
+                return redirect(reverse("roles_page") + "?msg=deleted")
         elif action == "save_uroles" and legacy:
             for field, value in request.POST.items():
                 if field.startswith("urole:"):
                     rbac.set_urole_group(field[len("urole:"):], (value or "").strip())
-            return redirect("/roles/?view=urole&msg=urole")
+            return redirect(reverse("roles_page") + "?view=urole&msg=urole")
         elif action == "save_users":
             for field, value in request.POST.items():
                 if field.startswith("user:"):
                     uid = to_int(field[len("user:"):], 0)
                     if uid > 0:
                         rbac.set_user_group(uid, (value or "").strip())
-            return redirect("/roles/?view=users&msg=user")
+            return redirect(reverse("roles_page") + "?view=users&msg=user")
 
     config = rbac.load_config(force=True)
     groups = _groups_view(config)

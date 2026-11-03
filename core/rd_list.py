@@ -248,7 +248,7 @@ def rd_delete(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return redirect("/rundown/")
+        return redirect("rd_list")
     target = rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else ""
     with transaction.atomic():
         RundownItem.objects.filter(rundown_id=rd_id).delete()

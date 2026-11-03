@@ -12,6 +12,7 @@ from datetime import datetime
 from django.db import connection, transaction
 from django.db.models import F, OuterRef, Subquery
 from django.http import HttpResponseBadRequest
+from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from django.views.decorators.http import require_POST
@@ -153,7 +154,7 @@ def doc_list(request):
 @role_required()
 def doc_batch_tag(request):
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
     ids = parse_ids(request.POST)
     tag_id = to_int(request.POST.get("tagid"), 0)
     next_url = request.POST.get("next") or "/docs/"
@@ -188,7 +189,7 @@ def doc_batch_tag(request):
 @role_required()
 def doc_review(request, doc_id: int, st: int):
     if not is_editor(request.user):
-        return redirect("/docs/?denied=review")
+        return redirect(reverse("docs_list") + "?denied=review")
     if st not in (1, 2):
         return HttpResponseBadRequest("审稿状态不合法")
     doc = Doc.objects.filter(pk=doc_id).first()
@@ -197,13 +198,13 @@ def doc_review(request, doc_id: int, st: int):
     Doc.objects.filter(pk=doc_id).update(
         status=st, modder=request.user.id, modtime=datetime.now()
     )
-    return redirect("/docs/")
+    return redirect("docs_list")
 
 @require_POST
 @role_required()
 def doc_delete(request, doc_id: int):
     if not is_editor(request.user):
-        return redirect("/docs/?denied=del")
+        return redirect(reverse("docs_list") + "?denied=del")
     if not Doc.objects.filter(pk=doc_id).exists():
         return render(request, "docs/notfound.html", status=404)
     with transaction.atomic():
@@ -212,4 +213,4 @@ def doc_delete(request, doc_id: int):
         DocRevision.objects.filter(doc_id=doc_id).delete()
         DocEditLock.objects.filter(doc_id=doc_id).delete()
         Doc.objects.filter(pk=doc_id).delete()
-    return redirect("/docs/")
+    return redirect("docs_list")

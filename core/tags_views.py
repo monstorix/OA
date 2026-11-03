@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.http import HttpResponseBadRequest
+from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from core.decorators import role_required
@@ -55,7 +56,7 @@ def _palette_options():
 def tag_list(request):
     user = request.user
     if not is_editor(user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     kw = (request.GET.get("kw") or "").strip()
     kd = to_int(request.GET.get("kd"), 0)
@@ -133,7 +134,7 @@ def tag_list(request):
 def tag_maint(request):
     """平台标签显示配置与历史数据一致性维护。"""
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     doc_total = Doc.objects.count()
     newmedia = Doc.objects.filter(type=1).count()
@@ -178,7 +179,7 @@ def tag_maint(request):
 def tag_attach(request):
     """旧稿专栏标签化：按关键字或【标记】预览匹配，确认后批量挂接。"""
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     name = _normalize_col(request.GET.get("name"))
     mode = "any" if (request.GET.get("mode") or "") == "any" else "marker"
@@ -243,7 +244,7 @@ def tag_attach_apply(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     name = _normalize_col(request.POST.get("name"))
     mode = "any" if (request.POST.get("mode") or "") == "any" else "marker"
@@ -300,7 +301,7 @@ def tag_add(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     name = (request.POST.get("name") or "").strip()
     color = tag_color(request.POST.get("color"))
@@ -324,7 +325,7 @@ def tag_save(request, tag_id: int):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     tag = Tag.objects.filter(pk=tag_id).first()
     if tag is None:
@@ -353,7 +354,7 @@ def tag_delete(request, tag_id: int):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     tag = Tag.objects.filter(pk=tag_id).first()
     if tag is None:
@@ -370,7 +371,7 @@ def tag_kindfix(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
     Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
     return _redirect("/tags/maint/", fixed="kind")
 
@@ -379,7 +380,7 @@ def tag_typefix(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
     with transaction.atomic():
         with connection.cursor() as cur:
             cur.execute(
@@ -401,7 +402,7 @@ def tag_platform_save(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
+        return redirect(reverse("docs_list") + "?denied=area")
 
     pname0 = (request.POST.get("pname0") or "").strip()[:20] or "标准"
     pname1 = (request.POST.get("pname1") or "").strip()[:20] or "新媒"

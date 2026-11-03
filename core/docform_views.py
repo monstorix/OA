@@ -538,7 +538,7 @@ def docform_print(request):
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
     context, docs = _print_context(request, values)
     if not context or not docs:
-        return redirect("/docform/")
+        return redirect("docform_picker")
     context["offline"] = (request.GET.get("dl") or "") == "1"
     if not context["offline"]:
         context["users_data"] = [
@@ -691,7 +691,7 @@ def docform_xlsx(request):
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
     context, docs = _print_context(request, values)
     if not context or not docs:
-        return redirect("/docform/")
+        return redirect("docform_picker")
 
     # 上传了 XLSX 模板就用它（列表式版式，便于在 Excel 里二次调整）；
     # 否则保持原有「A5 对切表单」内置版式。
