@@ -9,6 +9,13 @@
   </a>
   <h1 class="app-page-title">数据迁移体检</h1>
   <span class="app-page-sub">一次性运维：结构探测、数据转换与旧稿迁入</span>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#migrateHelp"
+            title="体检步骤与风险" aria-label="体检步骤与风险">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
 </header>
 
 {% if action_result %}
@@ -28,6 +35,7 @@
 <section class="card card-body mb-3">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h2 class="h5 mb-0">一、结构体检</h2>
+    <span class="badge badge-subtle {% if missing_count %}theme-danger{% else %}theme-success{% endif %}">缺失 {{ missing_count }} 项</span>
     <form class="ms-auto" method="post" action="{% url 'migrate' %}">
       {% csrf_token %}
       <input type="hidden" name="action" value="fixstruct">
@@ -36,10 +44,8 @@
       </button>
     </form>
   </div>
-  <p class="form-text mb-2">缺失项 <strong{% if missing_count %} class="fg-danger"{% endif %}>{{ missing_count }}</strong> 个；补齐动作幂等，仅创建缺失的表/列。</p>
-  <div class="table-card">
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
+  <div class="table-responsive">
+      <table class="table table-sm app-table">
         <thead><tr><th scope="col">状态</th><th scope="col">项目</th><th scope="col">类别</th></tr></thead>
         <tbody>
         {% for item in checks %}
@@ -57,7 +63,6 @@
         {% endfor %}
         </tbody>
       </table>
-    </div>
   </div>
 </section>
 
@@ -92,7 +97,6 @@
       按台账回挂 <strong>{{ convert_result.reattach }} 篇</strong>{% endif %}。
     </div>
   {% endif %}
-  <p class="form-text mt-2 mb-0">全部转换幂等（可重复执行）；不会覆盖已有有效主记者。</p>
 </section>
 
 <section class="card card-body mb-3">
@@ -102,7 +106,6 @@
       <code>doc_old</code> 中间表尚未建立：请先由离线迁移工具导入元数据，或在旧站执行迁移准备。
     </div>
   {% else %}
-    <p class="form-text mb-2">旧表只读；每行事务化迁入（稿件 + 绑定 + 台账一起成功或回滚）。单批 200 行，可连续执行至完成。</p>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <span class="small">
         总数 <strong>{{ old_stats.total }}</strong>
@@ -120,9 +123,8 @@
     {% if old_stats.fix_count %}
       <div class="alert theme-warning mt-3">
         已迁移稿件中仍有 <strong>{{ old_stats.fix_count }}</strong> 篇主记者缺失/悬空，可在「无主指定」处理或到稿件编辑页改派。
-        <div class="table-card mt-2">
-          <div class="table-responsive">
-            <table class="table table-bordered table-sm align-middle mb-0">
+        <div class="table-responsive mt-2">
+            <table class="table table-bordered table-sm app-table">
               <thead><tr><th scope="col">稿件ID</th><th scope="col">标题</th><th scope="col">旧库记者ID</th></tr></thead>
               <tbody>
               {% for row in old_stats.fix_rows %}
@@ -130,7 +132,6 @@
               {% endfor %}
               </tbody>
             </table>
-          </div>
         </div>
       </div>
     {% endif %}
@@ -145,9 +146,8 @@
   {% if unassigned_rows %}
     <div class="row g-3">
       <div class="col-12 lg:col-7">
-        <div class="table-card">
-          <div class="table-responsive" style="max-height:420px;">
-            <table class="table table-sm align-middle mb-0">
+        <div class="table-responsive" style="max-height:420px;">
+            <table class="table table-sm app-table">
               <thead><tr><th scope="col" style="width:2.5em;"></th><th scope="col">ID</th><th scope="col">标题</th><th scope="col">提交时间</th></tr></thead>
               <tbody>
               {% for row in unassigned_rows %}
@@ -160,7 +160,6 @@
               {% endfor %}
               </tbody>
             </table>
-          </div>
         </div>
         <div class="d-flex gap-2 mt-2">
           <button type="button" class="btn-outline theme-secondary btn-sm" id="uaAllDocs">全选</button>
@@ -192,10 +191,9 @@
 
 <section class="card card-body">
   <h2 class="h5 mb-2">五、新媒用稿标记</h2>
-  <p class="form-text mb-2">按标题中的【新媒用稿】批量回填稿件类型：含标记 → 新媒，否则 → 标准。幂等，可重复执行；<strong>无标记的手工指定类型会被覆盖为标准</strong>。</p>
   <div class="d-flex flex-wrap align-items-center gap-2">
     <span class="small">稿件总数 <strong>{{ total_docs }}</strong>　标题含标记 <strong>{{ tag_marked }}</strong>　当前新媒 <strong>{{ newmedia }}</strong></span>
-    <form class="ms-auto" method="post" action="{% url 'migrate' %}" data-confirm="确认按【新媒用稿】标题标记回填全部稿件类型？">
+    <form class="ms-auto" method="post" action="{% url 'migrate' %}" data-confirm="确认按【新媒用稿】标题标记回填全部稿件类型？无标记稿件如果被手工指定为新媒，会被改回标准。">
       {% csrf_token %}
       <input type="hidden" name="action" value="docmark">
       <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -204,6 +202,30 @@
     </form>
   </div>
 </section>
+
+{# 步骤与风险说明：原来每节一段的技术描述集中到这里（07 设计系统 3.12） #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="migrateHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">数据迁移体检怎么用</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ol class="mb-3">
+      <li><strong>结构体检</strong>：列出必需的表与列；「补齐缺失结构」只创建缺的，可重复执行。检索依赖正文生成列，首次部署必须先跑这一步。</li>
+      <li><strong>数据转换</strong>：清理悬空绑定、补齐主记者绑定、可自愈的主记者回填。可重复执行，且不会覆盖已有的有效主记者。</li>
+      <li><strong>旧库迁移</strong>：<code>doc_old</code> 只读；每行事务化迁入（稿件 + 绑定 + 台账一起成功或回滚），单批 200 行，可连续点至完成。</li>
+      <li><strong>无主指定</strong>：勾选稿件与记者后批量指定；记者可多选，<strong>首位为主记者</strong>。</li>
+      <li><strong>新媒标记</strong>：按标题里的【新媒用稿】回填类型；可重复执行，但无标记的手工类型会被改回标准。</li>
+    </ol>
+    <p class="fg-3 small mb-0">
+      本页是一次性运维入口，日常业务不使用。每一步都会写库，执行前建议先看一遍上面的体检结果；
+      安装与离线工具包引导在命令行：<code>manage.py install</code> / <code>manage.py migrate_guide</code>。
+    </p>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

@@ -45,6 +45,7 @@ PAGES = [
     ("templates-df", "/templates/?doc=docform&path=table"),
     ("tags", "/tags/"),
     ("users", "/users/"),
+    ("migrate", "/migrate/"),
 ]
 
 

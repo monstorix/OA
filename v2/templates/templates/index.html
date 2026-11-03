@@ -6,6 +6,13 @@
 <header class="app-page-header">
   <h1 class="app-page-title">模板与栏目</h1>
   <span class="app-page-sub">先选单据，再选产出路径：自制表管打印，Excel 模板管导出</span>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#tplHelp"
+            title="模板说明" aria-label="模板说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
 </header>
 
 {# ---------- 单据切换 ---------- #}
@@ -41,13 +48,6 @@
       <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Excel 模板<span class="d-none sm:d-inline">（XLSX 导出）</span>
     </label>
   </div>
-  <span class="app-page-sub">
-    {% if active_path == 'table' %}
-      决定浏览器打印 / Word 导出的版式
-    {% else %}
-      只影响「下载 XLSX」；打印仍用自制表
-    {% endif %}
-  </span>
 </form>
 
 {% if message %}
@@ -329,12 +329,6 @@
         </tbody>
       </table>
     </div>
-    <div class="card-body py-2">
-      <p class="form-text mb-0">
-        规则：条目行必须<strong>连续</strong>且含 <code>{i_seq}</code>；系统按条目数向下克隆该行。
-        打印仍走「自制表」，本模板只影响 Excel 导出。
-      </p>
-    </div>
   </section>
 {% endif %}
 
@@ -495,7 +489,7 @@
                 <div id="rowdefPreview" class="border rounded p-2 bg-body"></div>
               </div>
             </div>
-            <div class="form-text">每行一组「标签 + 取值键」；同一行加多组会并排显示（如「记者 | 播出日期」）。</div>
+            <div class="form-text">每行：标签 + 取值键；同行多组会并排显示。</div>
           </div>
           <div class="col-12 sm:col-8">
             <label class="form-label" for="dfRemark">备注</label>
@@ -522,6 +516,30 @@
 <datalist id="colList">
   {% for col in columns %}<option value="{{ col.name }}">{% endfor %}
 </datalist>
+
+{# 模板规则：原来分散在列表底部的说明收到这里（07 设计系统 3.12） #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="tplHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">模板与栏目怎么用</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ol class="mb-3">
+      <li><strong>先选单据，再选路径</strong>：串联单与审播单各有自己的一套模板，互不影响。</li>
+      <li><strong>自制表（管打印）</strong>：模板里的「行定义」每行一组「标签 | 取值键」，取值键只能从下拉清单选；同一行加多组会并排显示。
+          设了默认模板后，未指定模板的单据都用它（都未设默认时用第一条）。</li>
+      <li><strong>Excel 模板（管 XLSX 导出）</strong>：只影响「下载 XLSX」，打印仍走自制表。
+          单头写 <code>{sitename}</code>、<code>{date}</code>、<code>{title}</code>、<code>{col}</code>、<code>{totdur}</code>；条目行必须<strong>连续</strong>且含 <code>{i_seq}</code>，其余 <code>{i_colname}</code>、<code>{i_title}</code>、<code>{i_reporter}</code>、<code>{i_duration}</code>、<code>{i_source}</code>、<code>{i_remark}</code> 按行替换，样式与合并单元格会保留。</li>
+      <li><strong>栏目字典</strong>：只作为编排页的输入建议；与模板行标签同名时会在预览里标注「栏目」，不会自动写进模板。</li>
+    </ol>
+    <p class="fg-3 small mb-0">
+      未上传 Excel 模板时使用系统内置版式（可以直接用）；把「下载内置模板」的令牌保留、只改字体列宽，再上传即可生效。
+    </p>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

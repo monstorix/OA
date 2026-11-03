@@ -560,6 +560,8 @@ def main() -> int:
             check_help_dialog(page, "/docform/", "pickerHelp", "审播单")
             if rundown_id:
                 check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
+            check_help_dialog(page, "/templates/?doc=rundown&path=table", "tplHelp", "模板与栏目")
+            check_help_dialog(page, "/migrate/", "migrateHelp", "迁移体检")
 
             print("\n— 双账号：保存冲突与覆盖 —")
             check_conflict_flow(page)
