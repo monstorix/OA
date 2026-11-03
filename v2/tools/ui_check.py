@@ -231,6 +231,50 @@ def check_edit_lock_banner(page, doc_id: int) -> None:
         set_other_lock(False)
 
 
+def check_list_layout(page) -> None:
+    """列表页版式契约：无外框卡片、全选与行内复选框对齐、表头/表格同左缘。
+
+    这三条是列表页最容易回退的地方（外加表头背景），所以放在浏览器层锁住：
+    服务端回归看不到几何，模板里换个 class 就能默默回退。
+    """
+    page.goto(BASE + "/docs/", wait_until="load")
+    page.wait_for_timeout(400)
+
+    metrics = page.evaluate(
+        """() => {
+            const table = document.querySelector('table.app-table');
+            if (!table) { return null; }
+            const head = table.querySelector('thead .check');
+            const row = table.querySelector('tbody .check');
+            const title = document.querySelector('.app-page-title');
+            const th = table.querySelector('thead th');
+            const a = head ? head.getBoundingClientRect() : null;
+            const b = row ? row.getBoundingClientRect() : null;
+            return {
+                tableCard: document.querySelectorAll('.table-card').length,
+                tableLeft: table.getBoundingClientRect().left,
+                titleLeft: title ? title.getBoundingClientRect().left : null,
+                headX: a ? a.left + a.width / 2 : null,
+                rowX: b ? b.left + b.width / 2 : null,
+                theadBg: th ? getComputedStyle(th).backgroundColor : null,
+            };
+        }"""
+    )
+    if not metrics:
+        skip("列表页版式", "稿件库当前无数据")
+        return
+    check("列表不再套 .table-card 外框", metrics["tableCard"] == 0,
+          "命中 %d 个" % metrics["tableCard"])
+    if metrics["headX"] is not None and metrics["rowX"] is not None:
+        delta = abs(metrics["headX"] - metrics["rowX"])
+        check("全选与行内复选框对齐", delta < 0.5, "偏差 %.2fpx" % delta)
+    if metrics["titleLeft"] is not None:
+        delta = abs(metrics["tableLeft"] - metrics["titleLeft"])
+        check("表格与页面标题同左缘", delta < 1, "偏差 %.1fpx" % delta)
+    check("表头有浅底色", metrics["theadBg"] not in (None, "rgba(0, 0, 0, 0)"),
+          metrics["theadBg"] or "无")
+
+
 def check_conflict_flow(page) -> None:
     """他人先保存 → 冲突对照页（差异已渲染）→ 覆盖保存。
 
@@ -244,7 +288,8 @@ def check_conflict_flow(page) -> None:
     title = "__ui_check_conflict__"
 
     def cleanup() -> None:
-        ids = list(Doc.objects.filter(DocTitle=title).values_list("id", flat=True))
+        # 覆盖保存后标题会变成“…我的”，必须用前缀匹配，否则清不干净（曾因此残留测试稿）
+        ids = list(Doc.objects.filter(DocTitle__startswith=title).values_list("id", flat=True))
         if not ids:
             return
         marks = ",".join(["%s"] * len(ids))
@@ -423,8 +468,15 @@ def main() -> int:
     store["uid"] = 1
     store.save()
 
-    # 修订浮层仅在存在修订记录时渲染：没有就临时造一条，finally 里删掉
-    doc_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
+    # 修订浮层仅在存在修订记录时渲染：没有就临时造一条，finally 里删掉。
+    # 必须排除本脚本自己的夹具：冲突用例会在中途把那些稿件清掉，提前取它们的 id 会 404。
+    doc_id = (
+        Doc.objects.exclude(DocTitle__startswith="__ui_check_conflict__")
+        .order_by("-id")
+        .values_list("id", flat=True)
+        .first()
+        or 0
+    )
     rundown_id = Rundown.objects.order_by("-id").values_list("id", flat=True).first() or 0
     rev_made = False
     if doc_id and not DocRevision.objects.filter(doc_id=doc_id).exists():
@@ -436,9 +488,11 @@ def main() -> int:
         )
         rev_made = True
 
+    # 不能接 PIPE 又不读：runserver 的访问日志会写满管道缓冲区并阻塞服务端，
+    # 表现为「跑到某一步页面就再也不返回」。
     server = subprocess.Popen(
         [sys.executable, "manage.py", "runserver", str(PORT), "--noreload", "--verbosity", "0"],
-        cwd=V2, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        cwd=V2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
         if not wait_server():
@@ -475,6 +529,9 @@ def main() -> int:
 
                 print("\n— 已有稿件：他人编辑锁 —")
                 check_edit_lock_banner(page, doc_id)
+
+            print("\n— 列表页版式 —")
+            check_list_layout(page)
 
             print("\n— 双账号：保存冲突与覆盖 —")
             check_conflict_flow(page)

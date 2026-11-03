@@ -293,6 +293,82 @@ main { overflow-x: clip; }
   border-color: var(--bs-primary-base) !important;
 }
 #boBar .badge { font-weight: 500; }
+
+/* ---------- 2.5 数据列表（列表页统一版式） ----------
+   BS6 的 .table-card 本身就是「描边 + 圆角 + 裁切」的容器，再放进 .card 会叠出
+   两层边框，卡片内边距还让表格与页头错位。数据列表统一改为直接铺在页面背景上：
+   无外框、无圆角、无阴影，只保留表头浅底与行分隔线。
+   需要卡片感的场景（对话框内、字段对照表）继续用 .table-card。 */
+
+/* 列表标题行：标题 + 计数/说明 + 右侧动作，与表格共用一条左缘 */
+.app-list { margin-bottom: 1rem; }
+.app-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+.app-list-title { margin: 0; font-size: .95rem; font-weight: 600; }
+.app-list-hint { color: var(--bs-fg-3); font-size: .8125rem; }
+.app-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-inline-start: auto;
+}
+
+/* 数据表：表头浅底 + 行分隔线，无外框 */
+.app-table {
+  --bs-table-cell-padding-y: .55rem;
+  --bs-table-cell-padding-x: .65rem;
+  margin-bottom: 0;
+}
+.app-table > thead > tr > * {
+  --bs-table-bg: var(--bs-bg-2);
+  color: var(--bs-fg-3);
+  font-size: .78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.app-table > tbody > tr > * { vertical-align: middle; }
+
+/* 复选框列：表头与行内同一列宽、同一居中方式。
+   .check 是 appearance:none 的 20px 方块且不带 vertical-align，默认按基线对齐；
+   而 BS6 的 thead 是 vertical-align:bottom，两者叠在一起就会错位。 */
+.app-table .col-check { width: 2.75rem; padding-inline: 0; text-align: center; }
+.app-table .col-check .check { display: block; margin: .125rem auto; }
+.app-table .rd-sel-cell .check { display: block; margin: .125rem auto; }
+
+/* 标题列：单行省略，长标题不把行高撑成两行（完整标题放 title 属性）。
+   窄屏必须放行换行：text-truncate 的 nowrap 会让 min-content 等于整串标题，
+   表格因此必然比视口宽，又变成一条横向滚动条。 */
+.app-table .col-title { max-width: 28rem; }
+.app-table .col-title .text-truncate { max-width: 100%; }
+@media (max-width: 767.98px) {
+  /* 窄屏收窄单元格内距：列数已减少，再按桌面间距会把操作列挤出可视区 */
+  .app-table { --bs-table-cell-padding-x: .45rem; }
+  .app-table .col-title { max-width: none; }
+  .app-table .col-title .text-truncate {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+/* 列表里的标题链接默认当正文读，悬停才显得可点，避免整列蓝色下划线 */
+.app-table .col-title a { color: inherit; text-decoration: none; }
+.app-table .col-title a:hover,
+.app-table .col-title a:focus-visible { color: var(--bs-primary-base); text-decoration: underline; }
+
+/* 单元格内的徽标组：统一 4px 间距，避免多个 me-1 叠加造成的挤压 */
+.app-cell-tags { display: flex; flex-wrap: wrap; gap: .25rem; }
+
+/* 动态底色的平台/标签徽标：底色来自数据库，文字统一深色以保证对比度 */
+.app-badge-tint { color: var(--bs-fg-1); }
+
 /* ---------- 3. 管理中心分组卡片 ---------- */
 /* ---------- 4. 表格行内编辑 ---------- */
 .tag-row .tag-field:disabled {

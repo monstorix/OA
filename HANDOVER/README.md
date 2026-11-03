@@ -51,6 +51,17 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-03 第八轮）要点 — 列表页版式统一
+
+- **新建一套数据列表版式**：`.app-list`（标题行：标题 + 计数 + 右侧动作）+ `.table-responsive` + `.app-table`（**无外框**，表头浅底 + 行分隔线）。取代了「`.card` 里套 `.table-card`」的双层框，表格与页头左缘对齐。适用范围：稿件库、审播单选择、计分、串联单、标签、用户、模板清单。
+- **复选框对齐**：新增 `.col-check`（固定列宽、无左右内距、居中），`.check` 改 `display:block;margin:auto`，表头 `vertical-align:middle`——BS6 的 `.check` 没有 `vertical-align`，`thead` 又是 `bottom`，不处理就对不齐。
+- **单元格不再拥挤**：徽标改 `.app-cell-tags`（`gap`）成组排列，动态底色徽标统一 `.app-badge-tint`（深字）；计分页标签补图标与文字色；行内按钮只留图标时补 `title`/`aria-label`。
+- **模板页瘦身**：去掉大卡片与 `table-card`，改成扁平列表（窄屏 `md:table-stacked` 变块状卡片）；栏目字典从「卡片 + 折叠」压成一条横向面板（chips + 行内新增）。
+- **窄屏策略**：次要列 `d-none md:d-table-cell`、标题列窄屏放行换行、窄屏收窄单元格内距、计分表 `md:table-stacked`。8 个列表页在 390px 下横向溢出均为 0px。
+- **新工具**：`tools/bs6_lookup.py`（查本地 BS6 CSS，替代 shell 扫 min.css）、`tools/ux_probe.py`（8 页截图 + 几何断言）。
+- **坑位**：dev server 的 stdout 不能接 `PIPE` 又不读——缓冲区写满后服务端阻塞在 write 上，表现为「从第 N 个页面开始永远加载不完」。
+- **验证**：`regress` 72/72；`ui_check` 全绿（新增 4 项列表版式断言）；`ux_probe` 8 页×2 尺寸截图核对。
+
 ## 本轮（2026-11-03 第七轮）要点 — 双账号协作走查自动化
 
 - **双账号冲突走查不再靠人工**：`regress` 新增 `collab` 组（两个签名会话）：编辑锁双向可见 → 编辑页出现「他人正在编辑」横幅 → 他人先保存后用过期 `baseVer` 提交 → 冲突页且**不误写**（ver 不动、正文不变）→ `forceVer` 覆盖保存（ver+1、写入修订）→ 保存后锁释放（0 行残留）。
@@ -113,6 +124,5 @@ python3 manage.py runserver 127.0.0.1:8802
 4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
-   - 人工看一眼打印对话框（浏览器原生 UI，无法断言）；
-   - 旧站下线时：删除根目录共享资产、把 `config/site.yaml.asp` 的站点名/计分上限切到 `SiteSetting`；
-   - 按 `05-模板工作台UX研判.md` 里仍在的体验项继续打磨（列表密度、移动端表格）。
+   - 列表页版式已统一（第八轮）；可继续打磨的体验项：检索结果页的信息密度、播审单/串联单浏览器工具栏的拥挤（串联单页头一行 6 个控件）、打印对话框人工过目；
+   - 旧站下线时：删除根目录共享资产、把 `config/site.yaml.asp` 的站点名/计分上限切到 `SiteSetting`。

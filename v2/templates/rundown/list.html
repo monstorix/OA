@@ -115,41 +115,45 @@
 {% endif %}
 
 {% if rows %}
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <span class="fg-3 small">排序</span>
-    <div class="d-flex flex-wrap gap-1">
-      <a class="btn-sm {% if current_sort == 'id' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
-        最近创建{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-      </a>
-      <a class="btn-sm {% if current_sort == 'title' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=title&amp;dir={% if current_sort == 'title' %}{{ next_dir }}{% else %}desc{% endif %}">
-        标题{% if current_sort == 'title' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-      </a>
-      <a class="btn-sm {% if current_sort == 'colname' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=colname&amp;dir={% if current_sort == 'colname' %}{{ next_dir }}{% else %}desc{% endif %}">
-        栏目{% if current_sort == 'colname' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-      </a>
-      <a class="btn-sm {% if current_sort == 'items' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-         href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=items&amp;dir={% if current_sort == 'items' %}{{ next_dir }}{% else %}desc{% endif %}">
-        条目数{% if current_sort == 'items' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-      </a>
-    </div>
-  </div>
+  <section class="app-list">
+    <header class="app-list-head">
+      <h2 class="app-list-title">当日串联单</h2>
+      <span class="badge badge-subtle theme-secondary">共 {{ rows|length }} 份</span>
+      <div class="app-list-actions">
+        <span class="app-list-hint">排序</span>
+        <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
+          <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
+            最近创建{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+          </a>
+          <a class="btn-{% if current_sort == 'title' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=title&amp;dir={% if current_sort == 'title' %}{{ next_dir }}{% else %}desc{% endif %}">
+            标题{% if current_sort == 'title' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+          </a>
+          <a class="btn-{% if current_sort == 'colname' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=colname&amp;dir={% if current_sort == 'colname' %}{{ next_dir }}{% else %}desc{% endif %}">
+            栏目{% if current_sort == 'colname' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+          </a>
+          <a class="btn-{% if current_sort == 'items' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+             href="{% url 'rd_list' %}?rd={{ target }}&amp;sort=items&amp;dir={% if current_sort == 'items' %}{{ next_dir }}{% else %}desc{% endif %}">
+            条目数{% if current_sort == 'items' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+          </a>
+        </div>
+      </div>
+    </header>
 
-  <div class="table-card">
     <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+      <table class="table table-hover app-table">
         <thead>
           <tr>
             <th class="rd-sel-cell" scope="col"></th>
-            <th scope="col">日期</th>
+            <th scope="col" class="d-none md:d-table-cell">日期</th>
             <th scope="col">标题</th>
             <th scope="col">栏目</th>
-            <th scope="col">模板</th>
-            <th scope="col">条目</th>
-            <th scope="col">创建人</th>
-            <th scope="col">创建时间</th>
+            <th scope="col" class="d-none md:d-table-cell">模板</th>
+            <th scope="col" class="d-none md:d-table-cell">条目</th>
+            <th scope="col" class="d-none md:d-table-cell">创建人</th>
+            <th scope="col" class="d-none md:d-table-cell">创建时间</th>
             <th scope="col">操作</th>
           </tr>
         </thead>
@@ -159,26 +163,26 @@
             <td class="rd-sel-cell">
               <input type="checkbox" class="check rd-sel" value="{{ row.id }}" aria-label="选择 {{ row.title }}">
             </td>
-            <td class="text-nowrap">{{ row.date }}</td>
-            <td title="{{ row.title }}">{{ row.title }}</td>
+            <td class="text-nowrap d-none md:d-table-cell">{{ row.date }}</td>
+            <td class="col-title" title="{{ row.title }}"><span class="text-truncate d-block">{{ row.title }}</span></td>
             <td>{% if row.colname %}{{ row.colname }}{% else %}<span class="fg-3">—</span>{% endif %}</td>
-            <td>{% if row.tpl_name %}{{ row.tpl_name }}{% else %}<span class="fg-3">未指定</span>{% endif %}</td>
-            <td>{{ row.items }}</td>
-            <td>{{ row.creator }}</td>
-            <td class="text-nowrap">{{ row.created }}</td>
+            <td class="d-none md:d-table-cell">{% if row.tpl_name %}{{ row.tpl_name }}{% else %}<span class="fg-3">未指定</span>{% endif %}</td>
+            <td class="d-none md:d-table-cell">{{ row.items }}</td>
+            <td class="d-none md:d-table-cell">{{ row.creator }}</td>
+            <td class="text-nowrap d-none md:d-table-cell">{{ row.created }}</td>
             <td class="text-nowrap">
               <div class="d-flex align-items-center gap-1">
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}">
-                  <i class="bi bi-pencil me-1"></i>编排
+                  <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编排</span>
                 </a>
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank">
-                  <i class="bi bi-printer me-1"></i>打印
+                  <i class="bi bi-printer me-1"></i><span class="d-none md:d-inline">打印</span>
                 </a>
                 <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
                       data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
                   {% csrf_token %}
-                  <button class="btn-subtle theme-danger btn-sm" type="submit">
-                    <i class="bi bi-trash me-1"></i>删除
+                  <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除串联单" aria-label="删除串联单">
+                    <i class="bi bi-trash"></i>
                   </button>
                 </form>
               </div>
@@ -188,7 +192,7 @@
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-list-check fs-2 fg-3"></i>

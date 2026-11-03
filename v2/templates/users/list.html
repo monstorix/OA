@@ -39,19 +39,18 @@
 </form>
 
 {% if rows %}
-  <div class="table-card">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+  <div class="table-responsive">
+      <table class="table table-hover app-table">
         <thead>
-          <tr><th scope="col">ID</th><th scope="col">用户名</th><th scope="col">身份</th><th scope="col">主记稿件</th><th scope="col">操作</th></tr>
+          <tr><th scope="col" class="d-none md:d-table-cell">ID</th><th scope="col">用户名</th><th scope="col">身份</th><th scope="col" class="d-none md:d-table-cell">主记稿件</th><th scope="col">操作</th></tr>
         </thead>
         <tbody>
         {% for row in rows %}
           <tr>
-            <td>{{ row.id }}</td>
+            <td class="d-none md:d-table-cell">{{ row.id }}</td>
             <td>{{ row.username }}{% if row.is_self %} <span class="badge theme-secondary">当前账号</span>{% endif %}</td>
             <td><span class="badge {{ row.role_class }}">{{ row.urole }}</span></td>
-            <td>{{ row.doc_count }} 篇</td>
+            <td class="d-none md:d-table-cell">{{ row.doc_count }} 篇</td>
             <td class="text-nowrap">
               <div class="d-flex align-items-center gap-1">
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_edit' row.id %}">
@@ -72,7 +71,6 @@
         {% endfor %}
         </tbody>
       </table>
-    </div>
   </div>
 
   {% url 'user_list' as page_url %}

@@ -56,44 +56,47 @@
 
 {% if active_path == 'table' %}
   {# ======================= 路径 A：自制表 ======================= #}
-  <section class="card overflow-hidden max-w-100">
-    <div class="card-header d-flex flex-wrap align-items-center gap-2">
-      <h2 class="h6 mb-0">{{ active_label }}打印模板</h2>
-      <span class="app-page-sub">共 {% if active_doc == 'rundown' %}{{ rundown_tpls|length }}{% else %}{{ docform_tpls|length }}{% endif %} 套</span>
-      <a class="btn-solid theme-primary btn-sm ms-auto"
-         href="{% url 'templates' %}?doc={{ active_doc }}&path=table&new=1">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建模板
-      </a>
-    </div>
+  <section class="app-list">
+    <header class="app-list-head">
+      <h2 class="app-list-title">{{ active_label }}打印模板</h2>
+      <span class="badge badge-subtle theme-secondary">
+        共 {% if active_doc == 'rundown' %}{{ rundown_tpls|length }}{% else %}{{ docform_tpls|length }}{% endif %} 套
+      </span>
+      <span class="app-list-hint">决定浏览器打印 / Word 导出的版式</span>
+      <div class="app-list-actions">
+        <a class="btn-solid theme-primary btn-sm"
+           href="{% url 'templates' %}?doc={{ active_doc }}&path=table&new=1">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建模板
+        </a>
+      </div>
+    </header>
 
-    {% if active_doc == 'rundown' %}
-      <div class="table-card">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+    <div class="table-responsive">
+      {% if active_doc == 'rundown' %}
+        <table class="table table-hover app-table md:table-stacked">
           <thead>
             <tr>
-              <th scope="col" style="width:4em;">ID</th>
               <th scope="col">名称</th>
               <th scope="col">适用范围</th>
               <th scope="col">纸张</th>
               <th scope="col">栏目</th>
-              <th scope="col" style="width:8em;">操作</th>
+              <th scope="col">操作</th>
             </tr>
           </thead>
           <tbody>
           {% for tpl in rundown_tpls %}
             <tr>
-              <td class="text-nowrap">{{ tpl.id }}</td>
-              <td>
-                {{ tpl.name }}
+              <td data-cell="名称">
+                <span class="fw-semibold">{{ tpl.name }}</span>
+                <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
                 {% if tpl.id == default_id %}<span class="badge theme-primary ms-1">默认</span>{% endif %}
-                {% if tpl.remark %}<div class="fg-3 small">{{ tpl.remark }}</div>{% endif %}
+                {% if tpl.remark %}<div class="app-list-hint">{{ tpl.remark }}</div>{% endif %}
               </td>
-              <td class="text-nowrap">{{ tpl.scope }}</td>
-              <td class="text-nowrap">{{ tpl.paper }}</td>
-              <td class="small">{{ tpl.cols|join:"、" }}</td>
-              <td class="text-nowrap">
-                <div class="d-flex align-items-center gap-1">
+              <td data-cell="适用范围" class="text-nowrap">{{ tpl.scope }}</td>
+              <td data-cell="纸张" class="text-nowrap">{{ tpl.paper }}</td>
+              <td data-cell="栏目" class="small fg-3">{{ tpl.cols|join:"、" }}</td>
+              <td data-cell="操作" class="text-nowrap">
+                <div class="d-flex flex-wrap align-items-center gap-1">
                   <a class="btn-outline theme-secondary btn-sm"
                      href="{% url 'templates' %}?doc=rundown&path=table&edit={{ tpl.id }}">
                     <i class="bi bi-pencil me-1"></i>编辑
@@ -113,15 +116,17 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="rundown_delete">
                     <input type="hidden" name="id" value="{{ tpl.id }}">
-                    <button class="btn-subtle theme-danger btn-sm" type="submit"><i class="bi bi-trash"></i></button>
+                    <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除模板" aria-label="删除模板">
+                      <i class="bi bi-trash"></i>
+                    </button>
                   </form>
                 </div>
               </td>
             </tr>
           {% empty %}
             <tr>
-              <td colspan="6" class="text-center py-5">
-                <i class="bi bi-table fs-3 fg-3" aria-hidden="true"></i>
+              <td colspan="5" class="text-center py-5">
+                <i class="bi bi-table fs-2 fg-3" aria-hidden="true"></i>
                 <p class="mb-2 mt-2">还没有串联单模板</p>
                 <a class="btn-solid theme-primary btn-sm"
                    href="{% url 'templates' %}?doc=rundown&path=table&new=1">创建第一套模板</a>
@@ -130,35 +135,30 @@
           {% endfor %}
           </tbody>
         </table>
-        </div>
-      </div>
-    {% else %}
-      <div class="table-card">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+      {% else %}
+        <table class="table table-hover app-table md:table-stacked">
           <thead>
             <tr>
-              <th scope="col" style="width:4em;">ID</th>
               <th scope="col">名称</th>
               <th scope="col">纸张</th>
               <th scope="col">行数</th>
               <th scope="col">备注</th>
-              <th scope="col" style="width:8em;">操作</th>
+              <th scope="col">操作</th>
             </tr>
           </thead>
           <tbody>
           {% for tpl in docform_tpls %}
             <tr>
-              <td class="text-nowrap">{{ tpl.id }}</td>
-              <td>
-                {{ tpl.name }}
+              <td data-cell="名称">
+                <span class="fw-semibold">{{ tpl.name }}</span>
+                <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
                 {% if tpl.id == default_id %}<span class="badge theme-primary ms-1">默认</span>{% endif %}
               </td>
-              <td class="text-nowrap">{{ tpl.paper }}</td>
-              <td class="text-nowrap">{{ tpl.rows }}</td>
-              <td class="small">{{ tpl.remark }}</td>
-              <td class="text-nowrap">
-                <div class="d-flex align-items-center gap-1">
+              <td data-cell="纸张" class="text-nowrap">{{ tpl.paper }}</td>
+              <td data-cell="行数" class="text-nowrap">{{ tpl.rows }}</td>
+              <td data-cell="备注" class="small fg-3">{{ tpl.remark }}</td>
+              <td data-cell="操作" class="text-nowrap">
+                <div class="d-flex flex-wrap align-items-center gap-1">
                   <a class="btn-outline theme-secondary btn-sm"
                      href="{% url 'templates' %}?doc=docform&path=table&edit={{ tpl.id }}">
                     <i class="bi bi-pencil me-1"></i>编辑
@@ -178,15 +178,17 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="docform_delete">
                     <input type="hidden" name="id" value="{{ tpl.id }}">
-                    <button class="btn-subtle theme-danger btn-sm" type="submit"><i class="bi bi-trash"></i></button>
+                    <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除模板" aria-label="删除模板">
+                      <i class="bi bi-trash"></i>
+                    </button>
                   </form>
                 </div>
               </td>
             </tr>
           {% empty %}
             <tr>
-              <td colspan="6" class="text-center py-5">
-                <i class="bi bi-clipboard fs-3 fg-3" aria-hidden="true"></i>
+              <td colspan="5" class="text-center py-5">
+                <i class="bi bi-clipboard fs-2 fg-3" aria-hidden="true"></i>
                 <p class="mb-2 mt-2">还没有审播单模板</p>
                 <a class="btn-solid theme-primary btn-sm"
                    href="{% url 'templates' %}?doc=docform&path=table&new=1">创建第一套模板</a>
@@ -195,47 +197,41 @@
           {% endfor %}
           </tbody>
         </table>
-        </div>
-      </div>
-    {% endif %}
+      {% endif %}
+    </div>
   </section>
 
-  {# 栏目字典：只影响编排页的输入建议，收进折叠区 #}
-  <section class="card mt-3">
-    <div class="card-header">
-      <button class="btn-link p-0 text-decoration-none d-flex align-items-center gap-2" type="button"
-              data-bs-toggle="collapse" data-bs-target="#colDict" aria-expanded="false" aria-controls="colDict">
-        <i class="bi bi-chevron-down app-adv-caret" aria-hidden="true"></i>
-        <span class="h6 mb-0">栏目字典</span>
-        <span class="app-page-sub">（{{ columns|length }} 个；作为编排页输入建议，与模板行标签重名时会在预览里标注「栏目」）</span>
-      </button>
-    </div>
-    <div class="collapse" id="colDict">
-      <div class="card-body">
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          {% for col in columns %}
-            <span class="badge theme-secondary d-inline-flex align-items-center gap-1">
-              {{ col.name }}
-              <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=table" class="d-inline"
-                    data-confirm="确定删除栏目「{{ col.name }}」吗？">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="col_delete">
-                <input type="hidden" name="id" value="{{ col.id }}">
-                <button type="submit" class="btn-close" aria-label="删除栏目 {{ col.name }}"></button>
-              </form>
-            </span>
-          {% empty %}
-            <span class="fg-3 small">暂无栏目。新增后会出现在编排页的输入建议中。</span>
-          {% endfor %}
-        </div>
-        <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=table" class="d-flex gap-2">
+  {# 栏目字典：只影响编排页的输入建议，做成一条紧凑的横向面板 #}
+  <section class="app-list mt-4">
+    <header class="app-list-head">
+      <h2 class="app-list-title">栏目字典</h2>
+      <span class="badge badge-subtle theme-secondary">{{ columns|length }} 个</span>
+      <span class="app-list-hint">作为编排页输入建议；与模板行标签重名时会在预览里标注「栏目」</span>
+      <div class="app-list-actions">
+        <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=table" class="d-flex gap-1">
           {% csrf_token %}
           <input type="hidden" name="action" value="col_add">
           <input class="form-control form-control-sm" type="text" name="name" maxlength="50"
-                 placeholder="新栏目名称" required style="max-width:18rem;">
-          <button class="btn-outline theme-secondary btn-sm" type="submit"><i class="bi bi-plus-lg me-1"></i>增加栏目</button>
+                 placeholder="新栏目名称" required style="max-width:12rem;">
+          <button class="btn-outline theme-secondary btn-sm" type="submit"><i class="bi bi-plus-lg me-1"></i>添加</button>
         </form>
       </div>
+    </header>
+    <div class="d-flex flex-wrap align-items-center gap-2 pt-3">
+      {% for col in columns %}
+        <span class="badge badge-subtle theme-secondary d-inline-flex align-items-center gap-1">
+          {{ col.name }}
+          <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=table" class="d-inline"
+                data-confirm="确定删除栏目「{{ col.name }}」吗？">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="col_delete">
+            <input type="hidden" name="id" value="{{ col.id }}">
+            <button type="submit" class="btn-close" aria-label="删除栏目 {{ col.name }}"></button>
+          </form>
+        </span>
+      {% empty %}
+        <span class="app-list-hint">暂无栏目。新增后会出现在编排页的输入建议中。</span>
+      {% endfor %}
     </div>
   </section>
 

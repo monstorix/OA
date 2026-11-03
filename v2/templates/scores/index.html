@@ -106,41 +106,45 @@
       <input type="hidden" name="m" value="{{ month }}">
       <input type="hidden" name="pairs" value="{{ pairs }}">
   {% endif %}
-      <div class="table-card">
-        <div class="table-responsive">
-          <table class="table table-hover table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th scope="col" style="width:4.5em;">记录号</th>
-                <th scope="col">稿件</th>
-                <th scope="col" style="width:12em;">标签 / 日期</th>
-                <th scope="col" style="width:30%;">参与记者与得分</th>
-              </tr>
-            </thead>
-            <tbody>
-            {% for row in rows %}
-              <tr>
-                <td class="text-nowrap">{{ row.doc.id }}</td>
-                <td>
-                  <div class="d-flex flex-wrap align-items-center gap-1">
-                    <span class="badge" style="background:{{ row.platform_color }};">{{ row.platform_name }}</span>
-                    <strong>{{ row.title }}</strong>
-                    {% if row.status_code == 1 %}<span class="badge-subtle theme-success">已通过</span>
-                    {% elif row.status_code == 2 %}<span class="badge-subtle theme-danger">未通过</span>
-                    {% else %}<span class="badge-subtle theme-warning">未审</span>{% endif %}
-                  </div>
-                </td>
-                <td>
-                  <div class="d-flex flex-wrap gap-1">
-                    {% for tag in row.tags %}
-                      <span class="badge" style="background:{{ tag.color }};">{{ tag.name }}</span>
-                    {% endfor %}
-                  </div>
-                  <div class="small fg-3 mt-1">
-                    播出 {{ row.play_date|default:"—" }}<br>提交 {{ row.submit_date|default:"—" }}
-                  </div>
-                </td>
-                <td>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm app-table md:table-stacked">
+          <thead>
+            <tr>
+              <th scope="col" class="d-none md:d-table-cell" style="width:4.5em;">记录号</th>
+              <th scope="col">稿件</th>
+              <th scope="col" style="width:13em;">标签 / 日期</th>
+              <th scope="col" style="width:30%;">参与记者与得分</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="text-nowrap d-none md:d-table-cell">{{ row.doc.id }}</td>
+              <td class="col-title" data-cell="稿件">
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
+                    <i class="bi {% if row.doc.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
+                  </span>
+                  <strong>{{ row.title }}</strong>
+                  {% if row.status_code == 1 %}<span class="badge-subtle theme-success">已通过</span>
+                  {% elif row.status_code == 2 %}<span class="badge-subtle theme-danger">未通过</span>
+                  {% else %}<span class="badge-subtle theme-warning">未审</span>{% endif %}
+                </div>
+              </td>
+              <td data-cell="标签与日期">
+                <div class="app-cell-tags">
+                  {% for tag in row.tags %}
+                    <span class="badge app-badge-tint" style="background:{{ tag.color }};"
+                          title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
+                      <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i>{{ tag.name }}
+                    </span>
+                  {% endfor %}
+                </div>
+                <div class="small fg-3 mt-1">
+                  播出 {{ row.play_date|default:"—" }}<br>提交 {{ row.submit_date|default:"—" }}
+                </div>
+              </td>
+              <td data-cell="参与记者与得分">
                   {% if row.p_count == 0 %}
                     <span class="small fg-3">未绑定记者（不可计分）</span>
                   {% elif row.p_count > 3 %}
@@ -177,7 +181,6 @@
             {% endfor %}
             </tbody>
           </table>
-        </div>
       </div>
       {% if is_editor %}
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3">

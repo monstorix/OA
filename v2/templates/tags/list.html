@@ -39,24 +39,23 @@
       <input type="hidden" name="kw" value="{{ kw }}">
     </form>
   {% endfor %}
-  <div class="table-card mb-2">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+  <div class="table-responsive">
+      <table class="table table-hover app-table">
         <thead>
           <tr>
-            <th scope="col">ID</th>
+            <th scope="col" class="d-none md:d-table-cell">ID</th>
             <th scope="col">预览</th>
             <th scope="col">标签名称</th>
             <th scope="col">分类</th>
             <th scope="col">背景色</th>
-            <th scope="col" title="该标签已挂接的稿件数">使用数</th>
+            <th scope="col" class="d-none md:d-table-cell" title="该标签已挂接的稿件数">使用数</th>
             <th scope="col">操作</th>
           </tr>
         </thead>
         <tbody>
         {% for row in rows %}
           <tr class="tag-row">
-            <td>{{ row.id }}</td>
+            <td class="d-none md:d-table-cell">{{ row.id }}</td>
             <td>
               <span id="prev{{ row.id }}"
                     class="badge {% if row.kind == 2 %}theme-primary{% else %}theme-secondary{% endif %}"
@@ -82,7 +81,7 @@
                 {% endfor %}
               </select>
             </td>
-            <td>
+            <td class="d-none md:d-table-cell">
               {% if row.usage %}{{ row.usage }} 篇{% else %}<span class="fg-3">未使用</span>{% endif %}
             </td>
             <td class="text-nowrap">
@@ -111,7 +110,6 @@
         {% endfor %}
         </tbody>
       </table>
-    </div>
   </div>
 
   {% url 'tags_list' as page_url %}

@@ -17,3 +17,7 @@ v2/staticfiles/
 v2/media/
 __pycache__/
 *.pyc
+
+# 本地验收截图（tools/ux_probe.py 输出，不入库）
+.screenshots/
+v2/*.log

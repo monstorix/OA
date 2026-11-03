@@ -76,53 +76,51 @@
 
 {% if rows %}
   <form method="get" action="{% url 'docform_print' %}">
-    <div class="card card-body mb-3">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="form-field">
-          <input class="check" type="checkbox" id="dfAll">
-          <label for="dfAll">全选</label>
+    <section class="app-list">
+      <header class="app-list-head">
+        <h2 class="app-list-title">可选稿件</h2>
+        <span class="badge theme-info" id="dfCount">已选 0 篇</span>
+        <span class="app-list-hint">列表为最近 50 篇；可用上方搜索缩小范围</span>
+        <div class="app-list-actions">
+          <select class="form-control form-control-sm" name="tpl" aria-label="审播单模板" style="max-width:15rem;">
+            <option value="0">默认模板</option>
+            {% for tpl in templates %}
+              <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
+            {% endfor %}
+          </select>
+          <button class="btn-solid theme-primary btn-sm" type="submit">
+            <i class="bi bi-printer me-1"></i>生成审播单
+          </button>
         </div>
-        <select class="form-control form-control-sm" name="tpl" aria-label="审播单模板" style="max-width:15rem;">
-          <option value="0">默认模板</option>
-          {% for tpl in templates %}
-            <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
-          {% endfor %}
-        </select>
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-printer me-1"></i>生成审播单
-        </button>
-        <span class="badge theme-secondary" id="dfCount">已选 0 篇</span>
-      </div>
-    </div>
+      </header>
 
-    <div class="table-card">
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover app-table">
           <thead>
             <tr>
-              <th scope="col" style="width:2.5em;"></th>
-              <th scope="col">记录号</th>
+              <th scope="col" class="col-check"><input type="checkbox" class="check" id="dfAll" aria-label="全选当前列表"></th>
+              <th scope="col" class="d-none md:d-table-cell">记录号</th>
               <th scope="col">稿件标题</th>
-              <th scope="col">记者</th>
-              <th scope="col">平台</th>
-              <th scope="col">播出时间</th>
+              <th scope="col" class="d-none md:d-table-cell">记者</th>
+              <th scope="col" class="d-none md:d-table-cell">平台</th>
+              <th scope="col" class="d-none md:d-table-cell">播出时间</th>
               <th scope="col">审稿状态</th>
             </tr>
           </thead>
           <tbody>
           {% for row in rows %}
             <tr>
-              <td><input type="checkbox" class="check df-cb" name="ids" value="{{ row.id }}" aria-label="选择 {{ row.title }}"></td>
-              <td class="text-nowrap">{{ row.id }}</td>
-              <td title="{{ row.title }}">{{ row.title }}</td>
-              <td>{{ row.reporter }}</td>
-              <td>
+              <td class="col-check"><input type="checkbox" class="check df-cb" name="ids" value="{{ row.id }}" aria-label="选择 {{ row.title }}"></td>
+              <td class="text-nowrap d-none md:d-table-cell">{{ row.id }}</td>
+              <td class="col-title" title="{{ row.title }}"><span class="text-truncate d-block">{{ row.title }}</span></td>
+              <td class="d-none md:d-table-cell">{{ row.reporter }}</td>
+              <td class="d-none md:d-table-cell">
                 <span class="badge theme-secondary">
                   <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{% if row.type == 1 %}新媒{% else %}标准{% endif %}
                 </span>
               </td>
-              <td class="text-nowrap">{{ row.date }}</td>
-              <td>
+              <td class="text-nowrap d-none md:d-table-cell">{{ row.date }}</td>
+              <td class="text-nowrap">
                 {% if row.status == 1 %}
                   <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
                 {% elif row.status == 2 %}
@@ -136,9 +134,8 @@
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   </form>
-  <p class="form-text mt-2">列表为最近 50 篇；可用上方搜索缩小范围。</p>
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-file-text fs-2 fg-3"></i>

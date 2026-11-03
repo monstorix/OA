@@ -27,41 +27,46 @@
 
 {% if total %}
   <div id="srResult">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-      <span class="fg-3 small">排序</span>
-      <div class="d-flex flex-wrap gap-1">
-        <a class="btn-sm {% if current_sort == 'id' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-           href="{% url 'docs_list' %}?sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
-          记录号{% if current_sort == 'id' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-        </a>
-        <a class="btn-sm {% if current_sort == 'play' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-           href="{% url 'docs_list' %}?sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
-          播出时间{% if current_sort == 'play' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-        </a>
-        <a class="btn-sm {% if current_sort == 'submit' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-           href="{% url 'docs_list' %}?sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
-          提交时间{% if current_sort == 'submit' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-        </a>
-        <a class="btn-sm {% if current_sort == 'reporter' %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %}"
-           href="{% url 'docs_list' %}?sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
-          记者{% if current_sort == 'reporter' %}{% if sort_dir == 'asc' %} ↑{% else %} ↓{% endif %}{% endif %}
-        </a>
-      </div>
-    </div>
+    <section class="app-list">
+      <header class="app-list-head">
+        <h2 class="app-list-title">稿件</h2>
+        <span class="badge badge-subtle theme-secondary">共 {{ total }} 条</span>
+        <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
+        <div class="app-list-actions">
+          <span class="app-list-hint">排序</span>
+          <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
+            <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+               href="{% url 'docs_list' %}?sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
+              记录号{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+            </a>
+            <a class="btn-{% if current_sort == 'play' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+               href="{% url 'docs_list' %}?sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
+              播出时间{% if current_sort == 'play' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+            </a>
+            <a class="btn-{% if current_sort == 'submit' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+               href="{% url 'docs_list' %}?sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
+              提交时间{% if current_sort == 'submit' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+            </a>
+            <a class="btn-{% if current_sort == 'reporter' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+               href="{% url 'docs_list' %}?sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
+              记者{% if current_sort == 'reporter' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
+            </a>
+          </div>
+        </div>
+      </header>
 
-    <div class="table-card">
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover app-table">
           <thead>
             <tr>
-              <th scope="col" style="width:2.5em;"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
-              <th scope="col">记录号</th>
+              <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
+              <th scope="col" class="d-none md:d-table-cell">记录号</th>
               <th scope="col">稿件标题</th>
-              <th scope="col">平台</th>
-              <th scope="col">标签</th>
-              <th scope="col">记者</th>
-              <th scope="col">播出时间</th>
-              <th scope="col">提交时间</th>
+              <th scope="col" class="d-none md:d-table-cell">平台</th>
+              <th scope="col" class="d-none md:d-table-cell">标签</th>
+              <th scope="col" class="d-none md:d-table-cell">记者</th>
+              <th scope="col" class="d-none md:d-table-cell">播出时间</th>
+              <th scope="col" class="d-none md:d-table-cell">提交时间</th>
               <th scope="col">审稿状态</th>
               <th scope="col">操作</th>
             </tr>
@@ -69,33 +74,38 @@
           <tbody>
           {% for row in rows %}
             <tr>
-              <td><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-              <td class="text-nowrap">{{ row.id }}</td>
-              <td title="{{ row.title }}">{{ row.title|truncatechars:22 }}</td>
-              <td>
-                <span class="badge" style="background:{{ row.platform_color }};color:#1f1f1f;" title="平台标签">
+              <td class="col-check"><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
+              <td class="text-nowrap d-none md:d-table-cell">{{ row.id }}</td>
+              <td class="col-title">
+                <a class="text-truncate d-block" href="{% url 'docs_edit' row.id %}" target="_blank"
+                   title="{{ row.title }}">{{ row.title }}</a>
+              </td>
+              <td class="d-none md:d-table-cell">
+                <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
                   <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
                 </span>
               </td>
-              <td>
-                {% for tag in row.tags %}
-                  <span class="badge me-1" style="background:{{ tag.color }};color:#1f1f1f;"
-                        title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-                    <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i>{{ tag.name }}
-                  </span>
-                {% endfor %}
+              <td class="d-none md:d-table-cell">
+                <div class="app-cell-tags">
+                  {% for tag in row.tags %}
+                    <span class="badge app-badge-tint" style="background:{{ tag.color }};"
+                          title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
+                      <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i>{{ tag.name }}
+                    </span>
+                  {% endfor %}
+                </div>
               </td>
-              <td>
-                {{ row.reporter|truncatechars:20 }}
+              <td class="d-none md:d-table-cell">
+                {{ row.reporter }}
                 {% if row.extra_count %}
-                  <span class="badge theme-secondary" title="合作记者：{{ row.extra_names }}">
-                    <i class="bi bi-people me-1"></i>+{{ row.extra_count }}
+                  <span class="badge badge-subtle theme-secondary ms-1" title="合作记者：{{ row.extra_names }}">
+                    <i class="bi bi-people me-1"></i>{{ row.extra_count }}
                   </span>
                 {% endif %}
               </td>
-              <td class="text-nowrap">{{ row.play }}</td>
-              <td class="text-nowrap">{{ row.submit }}</td>
-              <td>
+              <td class="text-nowrap d-none md:d-table-cell">{{ row.play }}</td>
+              <td class="text-nowrap d-none md:d-table-cell">{{ row.submit }}</td>
+              <td class="text-nowrap">
                 {% if row.status == 1 %}
                   <span class="badge theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
                 {% elif row.status == 2 %}
@@ -103,11 +113,13 @@
                 {% elif is_editor %}
                   <form method="post" action="{% url 'docs_review' row.id 1 %}" class="d-flex gap-1">
                     {% csrf_token %}
-                    <button class="btn-subtle theme-success btn-sm" type="submit" formaction="{% url 'docs_review' row.id 1 %}">
-                      <i class="bi bi-check-lg me-1"></i>通过
+                    <button class="btn-subtle theme-success btn-sm" type="submit" title="通过" aria-label="通过"
+                            formaction="{% url 'docs_review' row.id 1 %}">
+                      <i class="bi bi-check-lg"></i>
                     </button>
-                    <button class="btn-subtle theme-danger btn-sm" type="submit" formaction="{% url 'docs_review' row.id 2 %}">
-                      <i class="bi bi-x-lg me-1"></i>不通过
+                    <button class="btn-subtle theme-danger btn-sm" type="submit" title="不通过" aria-label="不通过"
+                            formaction="{% url 'docs_review' row.id 2 %}">
+                      <i class="bi bi-x-lg"></i>
                     </button>
                   </form>
                 {% else %}
@@ -116,15 +128,16 @@
               </td>
               <td class="text-nowrap">
                 <div class="d-flex align-items-center gap-1">
-                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank">
-                    <i class="bi bi-pencil me-1"></i>编辑
+                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
+                     title="在新窗口打开编辑页">
+                    <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编辑</span>
                   </a>
                   {% if is_editor %}
                     <form method="post" action="{% url 'docs_delete' row.id %}" class="d-inline"
                           data-confirm="确定删除该稿件吗？" data-danger>
                       {% csrf_token %}
-                      <button class="btn-subtle theme-danger btn-sm" type="submit">
-                        <i class="bi bi-trash me-1"></i>删除
+                      <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除稿件" aria-label="删除稿件">
+                        <i class="bi bi-trash"></i>
                       </button>
                     </form>
                   {% endif %}
@@ -135,7 +148,7 @@
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
 
     {% url 'docs_list' as page_url %}
     {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
