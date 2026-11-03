@@ -31,11 +31,10 @@ class LegacyBrowserMiddleware:
 
 
 class SlowRequestMiddleware:
-    """记录耗时超过阈值的请求（含状态码）。
+    """记录耗时超过阈值的请求（含状态码），并附上该请求的逐条 SQL 耗时与身份。
 
-    用途：生产出现 504/卡顿时，先看 journal 里有没有这条——它直接给出「哪个 URL
-    慢、慢在服务端多少毫秒」，避免只能靠猜（DB 锁等待 / worker 排队 / 慢查询）。
-    阈值默认 1000ms，可用 OA_SLOW_MS 调整；只记超过阈值的一次，不刷日志。
+    用途：生产出现 504/卡顿时，journal 里的这条会直接给出「哪个 URL、哪个用户、
+    哪条 SQL 慢」，不用再猜。阈值默认 1000ms，可用 OA_SLOW_MS 调整。
     """
 
     def __init__(self, get_response):
@@ -48,10 +47,27 @@ class SlowRequestMiddleware:
         self.logger = logging.getLogger("oa.slow")
 
     def __call__(self, request):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
         start = time.perf_counter()
-        response = self.get_response(request)
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.get_response(request)
         elapsed = (time.perf_counter() - start) * 1000
         if elapsed >= self.threshold:
-            self.logger.warning("慢请求 %6.0fms %s %s -> %s", elapsed, request.method,
-                                request.get_full_path()[:160], getattr(response, "status_code", "?"))
+            self.logger.warning(
+                "慢请求 %6.0fms %s %s -> %s user=%s(%s)",
+                elapsed, request.method, request.get_full_path()[:160],
+                getattr(response, "status_code", "?"),
+                getattr(request.user, "username", "?"), getattr(request.user, "id", "?"),
+            )
+            # 逐条 SQL 耗时（降序）：哪一条占了大头一目了然
+            entries = sorted(
+                ((float(q["time"]) * 1000, " ".join(q["sql"].split())) for q in ctx.captured_queries),
+                reverse=True,
+            )
+            for ms, sql in entries[:6]:
+                self.logger.warning("  SQL %7.0fms %s", ms, sql[:200])
+            if len(entries) > 6:
+                self.logger.warning("  … 共 %d 条 SQL", len(entries))
         return response

@@ -54,10 +54,18 @@ def _group_member_ids(user) -> list[int]:
 
 
 def own_q(user) -> Q:
-    """本人参与（主记者或合作记者）的稿件。"""
-    return Q(Reporter=user.id) | Q(
-        id__in=DocReporter.objects.filter(user_id=user.id).values("doc_id")
+    """本人参与（主记者或合作记者）的稿件。
+
+    注意：合作稿的匹配**必须用字面量 id 列表**而不是 `id__in=子查询`——
+    MySQL/MariaDB 对 `OR col IN (子查询)` 会改写成 DEPENDENT SUBQUERY（每行执行
+    一次子查询）；生产库在远端时每次子查询就是一次网络往返，2 万行的列表页
+    实测 86 秒（本机 RTT≈0 只有 15ms，掩盖了问题）。字面量 IN 列表走索引，
+    且本人参与的稿件通常只有几十篇，列表很小。
+    """
+    coop_ids = list(
+        DocReporter.objects.filter(user_id=user.id).values_list("doc_id", flat=True)
     )
+    return Q(Reporter=user.id) | Q(id__in=coop_ids)
 
 
 def filter_q(user) -> Q:
