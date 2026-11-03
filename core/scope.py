@@ -1,0 +1,95 @@
+"""检索/预览的可见范围（唯一判定入口）。
+
+三层范围，由身份组权限决定（权限页可勾选）：
+
+    own   仅本人参与/上稿的稿件（默认）
+    group 本人 + 同身份组同事的稿件
+    all   全部稿件
+
+权限键在 `permissions.py` 末尾追加，不改变既有位掩码下标；
+判定优先级 all > group > own，因此「同时勾选」不会产生歧义。
+"""
+
+from __future__ import annotations
+
+from django.db.models import Q
+
+from core import rbac
+from core.models import DocReporter, OAUser
+
+SCOPE_OWN = "own"
+SCOPE_GROUP = "group"
+SCOPE_ALL = "all"
+
+_TITLES = {
+    SCOPE_OWN: "仅本人参与的稿件",
+    SCOPE_GROUP: "本人与本组同事的稿件",
+    SCOPE_ALL: "全部稿件",
+}
+
+
+def scope_of(user) -> str:
+    """当前用户的检索范围。"""
+    if rbac.has_perm(user, "search.scope.all"):
+        return SCOPE_ALL
+    if rbac.has_perm(user, "search.scope.group"):
+        return SCOPE_GROUP
+    return SCOPE_OWN
+
+
+def title_of(scope: str) -> str:
+    return _TITLES.get(scope, _TITLES[SCOPE_OWN])
+
+
+def _group_member_ids(user) -> list[int]:
+    """同身份组的用户 id（不包含自己）。用户量级小，直接遍历判定。"""
+    key = rbac.group_key_for(user)
+    ids = []
+    for item in OAUser.objects.all().only("id", "username"):
+        if item.id == getattr(user, "id", None):
+            continue
+        if rbac.group_key_for(item) == key:
+            ids.append(item.id)
+    return ids
+
+
+def own_q(user) -> Q:
+    """本人参与（主记者或合作记者）的稿件。"""
+    return Q(Reporter=user.id) | Q(
+        id__in=DocReporter.objects.filter(user_id=user.id).values("doc_id")
+    )
+
+
+def filter_q(user) -> Q:
+    """可直接用于 filter() 的范围条件（all 时为空 Q）。"""
+    scope = scope_of(user)
+    if scope == SCOPE_ALL:
+        return Q()
+    condition = own_q(user)
+    if scope == SCOPE_OWN:
+        return condition
+    members = _group_member_ids(user)
+    return condition | Q(Reporter__in=members) if members else condition
+
+
+def can_see(user, doc) -> bool:
+    """单篇可见性（预览用）：与列表口径保持一致。"""
+    scope = scope_of(user)
+    if scope == SCOPE_ALL:
+        return True
+    if getattr(doc, "Reporter", None) == getattr(user, "id", None):
+        return True
+    if DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists():
+        return True
+    if scope == SCOPE_GROUP:
+        return doc.Reporter in set(_group_member_ids(user))
+    return False
+
+
+def note(user) -> str:
+    """页面上的一句话提示；全量范围时无需提示。"""
+    scope = scope_of(user)
+    if scope == SCOPE_ALL:
+        return ""
+    tail = "如需检索更多，请联系管理员在「权限设置」中调整。"
+    return "当前检索范围：%s。%s" % (title_of(scope), tail)

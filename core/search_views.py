@@ -20,6 +20,8 @@ from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
+from core import rbac
+from core import scope as doc_scope
 from core.common import PAGE_SIZE, clamp_page, is_editor, page_slice, parse_date, to_int, total_pages_of
 import core.common as common
 
@@ -99,7 +101,8 @@ def doc_search(request):
     total = 0
     total_pages = 1
     if submitted:
-        queryset = Doc.objects.all()
+        # 可见范围由身份组权限决定（own / group / all），与预览口径一致
+        queryset = Doc.objects.all().filter(doc_scope.filter_q(user))
         if kw:
             if scope == "title":
                 queryset = queryset.filter(DocTitlePlain__contains=kw)
@@ -277,6 +280,8 @@ def doc_search(request):
             "sort_links": sort_links,
             "page_base": page_base,
             "is_editor": is_editor,
+            "search_scope": doc_scope.scope_of(user),
+            "scope_note": doc_scope.note(user),
             "reporter_options": _reporter_options(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
             "docform_templates": list(DocformTpl.objects.order_by("id")),
@@ -297,6 +302,9 @@ def doc_search(request):
 def doc_preview(request, doc_id: int):
     doc = Doc.objects.filter(pk=doc_id).first()
     if doc is None:
+        return render(request, "docs/notfound.html", status=404)
+    # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
+    if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
         return render(request, "docs/notfound.html", status=404)
     platforms = platform_cfg()
     dtype = doc_type_of(doc.type)

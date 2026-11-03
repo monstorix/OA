@@ -38,7 +38,21 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("site.manage", "站点设置", "系统"),
     ("migrate.run", "迁移体检", "系统"),
     ("sysinfo.view", "管理概览", "系统"),
+    # —— 检索可见范围（追加在末尾，位掩码下标不变）——
+    ("search.scope.group", "检索本组同事的稿件", "检索"),
+    ("search.scope.all", "检索全部稿件", "检索"),
 )
+
+# 目录版本：只增不减。旧配置（位掩码里没有新权限）在 rbac 里按 UPGRADE_GRANTS 回填一次
+CATALOG_VERSION = 2
+
+# 版本 < 2 时，为内置组补授的权限（不覆盖管理员已做的其它调整）
+UPGRADE_GRANTS: dict[int, dict[str, set]] = {
+    2: {
+        "admin": {"search.scope.group", "search.scope.all"},
+        "editor": {"search.scope.group", "search.scope.all"},
+    },
+}
 
 PERM_KEYS: tuple[str, ...] = tuple(item[0] for item in CATALOG)
 PERM_LABELS: dict[str, str] = {item[0]: item[1] for item in CATALOG}

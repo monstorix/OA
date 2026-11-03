@@ -49,6 +49,25 @@ def _default_config() -> dict:
     }
 
 
+VERSION_KEY = "rbac_version"
+
+
+def _apply_upgrades(config: dict, stored_version: int) -> bool:
+    """把旧配置补到当前目录版本。返回是否有改动（需要落库）。"""
+    changed = False
+    for version in range(stored_version + 1, perms_cat.CATALOG_VERSION + 1):
+        grants = perms_cat.UPGRADE_GRANTS.get(version) or {}
+        for group_key, extra in grants.items():
+            spec = config["groups"].get(group_key)
+            if spec is None:
+                continue
+            missing = set(extra) - spec["perms"]
+            if missing:
+                spec["perms"] |= missing
+                changed = True
+    return changed
+
+
 def load_config(force: bool = False) -> dict:
     now = time.time()
     if not force and _cache["data"] is not None and now - _cache["at"] < CACHE_TTL:
@@ -78,6 +97,23 @@ def load_config(force: bool = False) -> dict:
             uid = key[len(USER_PREFIX):]
             if value.strip():
                 config["users"][uid] = value.strip()
+
+    # 目录版本升级：旧位掩码里没有新权限，按 UPGRADE_GRANTS 补授一次并落库。
+    # 只补内置组的新增项，不动管理员对其它权限的自定义。
+    try:
+        stored = int((dict(rows).get(VERSION_KEY) or "0").strip() or 0)
+    except ValueError:
+        stored = 0
+    if stored < perms_cat.CATALOG_VERSION:
+        if _apply_upgrades(config, stored):
+            for group_key in perms_cat.UPGRADE_GRANTS.get(perms_cat.CATALOG_VERSION, {}):
+                spec = config["groups"].get(group_key)
+                if spec:
+                    save_group(group_key, spec["label"], spec["perms"])
+        SiteSetting.objects.update_or_create(
+            setting_key=VERSION_KEY,
+            defaults={"setting_value": str(perms_cat.CATALOG_VERSION)},
+        )
 
     _cache["at"] = now
     _cache["data"] = config

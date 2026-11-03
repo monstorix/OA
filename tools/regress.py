@@ -1323,7 +1323,90 @@ def group_misc() -> None:
     check("模板列表", _tpl_page)
 
 
+def group_scope() -> None:
+    """检索可见范围：身份组权限 own / group / all 的端到端效果。
+
+    这一组覆盖的是「权限 → 查询过滤 → 预览放行」整条链，
+    而不是只测权限函数本身——只测函数的话，忘了在视图里 filter 就会漏。
+    """
+    from datetime import datetime as _dt
+
+    from core import rbac
+    from core import scope as doc_scope
+    from core.models import Doc, OAUser
+
+    # urole 是遗留列，不是 Django 字段；按身份组挑选（与权限判定同源）
+    reporter = next(
+        (u for u in OAUser.objects.exclude(id=1).order_by("id")
+         if rbac.group_key_for(u) == "reporter"),
+        None,
+    )
+    if reporter is None:
+        check("检索范围：需要一名记者账号", False, "库内无 urole=记者 的用户")
+        return
+
+    other_doc = Doc.objects.create(
+        DocTitle="__regress_scope_other__", DocContent="<p>其他记者的稿件</p>",
+        Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+    )
+    own_doc = Doc.objects.create(
+        DocTitle="__regress_scope_own__", DocContent="<p>本人稿件</p>",
+        Reporter=reporter.id, type=0, status=0, ver=1, DocData=_dt.now(),
+    )
+    group_key = rbac.group_key_for(reporter)
+    spec = rbac.group_of(reporter)
+    original = set(spec["perms"])
+    client = client_for(reporter.id)
+
+    def _own_only():
+        # 关键字会在页面回显，必须看结果行里的预览链接才能判断「是否检索到」
+        # 结果行用 data-pv 带 id，预览链接由 JS 拼装——断言要看 data-pv
+        other_link = 'data-pv="%d"' % other_doc.id
+        own_link = 'data-pv="%d"' % own_doc.id
+        html = get(client, "/search/?ssxs=shi&keyword=__regress_scope_other__")
+        assert other_link not in html, "仅本人范围却检索到他人稿件"
+        own = get(client, "/search/?ssxs=shi&keyword=__regress_scope_own__")
+        assert own_link in own, "本人稿件未出现在结果里"
+        preview = client.get("/docs/%d/preview/" % other_doc.id)
+        assert preview.status_code == 404, "预览他人稿件应 404"
+        return "他人不可见 / 本人可见 / 预览 404"
+
+    def _note():
+        html = get(client, "/search/")
+        assert "当前检索范围" in html, "页面缺少范围提示"
+        return "提示条已渲染"
+
+    def _all_scope():
+        rbac.save_group(group_key, spec["label"], original | {"search.scope.all"})
+        rbac.bust_cache()
+        assert doc_scope.scope_of(reporter) == doc_scope.SCOPE_ALL, "权限未生效"
+        html = get(client, "/search/?ssxs=shi&keyword=__regress_scope_other__")
+        assert ('data-pv="%d"' % other_doc.id) in html, "授予 all 后仍检索不到他人稿件"
+        preview = client.get("/docs/%d/preview/" % other_doc.id)
+        assert preview.status_code == 200, "授予 all 后预览应放行"
+        return "全部可见 / 预览 200"
+
+    def _group_scope():
+        rbac.save_group(group_key, spec["label"], original | {"search.scope.group"})
+        rbac.bust_cache()
+        assert doc_scope.scope_of(reporter) == doc_scope.SCOPE_GROUP, "本组权限未生效"
+        html = get(client, "/search/?ssxs=shi&keyword=__regress_scope_other__")
+        assert ('data-pv="%d"' % other_doc.id) not in html, "本组范围却看到外组（管理员）稿件"
+        return "跨组不可见"
+
+    try:
+        check("检索范围：仅本人（默认）", _own_only)
+        check("检索范围：页面提示当前范围", _note)
+        check("检索范围：授予「全部」后生效", _all_scope)
+        check("检索范围：本组不含外组", _group_scope)
+    finally:
+        rbac.save_group(group_key, spec["label"], original)
+        rbac.bust_cache()
+        Doc.objects.filter(id__in=[other_doc.id, own_doc.id]).delete()
+
+
 GROUPS = {
+    "scope": group_scope,
     "pages": group_pages,
     "docs": group_docs,
     "collab": group_collab,

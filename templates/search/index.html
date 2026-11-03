@@ -8,6 +8,13 @@
   <span class="app-page-sub">标题、正文与记者/平台/标签/日期组合检索</span>
 </header>
 
+{% if scope_note %}
+  <div class="alert theme-info d-flex align-items-start gap-2 py-2" role="status">
+    <i class="bi bi-eye mt-1" aria-hidden="true"></i>
+    <span class="small">{{ scope_note }}</span>
+  </div>
+{% endif %}
+
 <form class="app-search-hero" method="get" action="{% url 'doc_search' %}">
   <input type="hidden" name="ssxs" value="shi">
 
