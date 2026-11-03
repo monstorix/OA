@@ -1,23 +1,29 @@
+# ---------- 旧 ASP 站（v1/）：源码入库，运行时产物不入库 ----------
 *.bak.asp
 site.yaml.asp
 install.lock
-# 迁移工具包的输出（SQL/日志/跳过清单，按需保留在本机）
-migrate/out/
-migrate/doc_work/
-# XLSX 导出模板与运行时产物（模板为站点运行数据，不入库）
-templates/rundown.xlsx
-templates/up_tmp/
-templates/out/
-templates/wrk/
+v1/migrate/out/
+v1/migrate/doc_work/
+v1/templates/rundown.xlsx
+v1/templates/up_tmp/
+v1/templates/out/
+v1/templates/wrk/
 
-# Django 新栈运行时文件
+# ---------- v2（迁到仓库根后）运行时文件 ----------
+.secret_key
+.env
+staticfiles/
+media/
+*.log
+
+# ---------- 通用 ----------
+__pycache__/
+*.pyc
+.screenshots/
+
+# ---------- 过渡期（v2 尚未提到根目录时） ----------
 v2/.secret_key
 v2/.env
 v2/staticfiles/
 v2/media/
-__pycache__/
-*.pyc
-
-# 本地验收截图（tools/ux_probe.py 输出，不入库）
-.screenshots/
 v2/*.log
