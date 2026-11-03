@@ -30,7 +30,7 @@ from core.models import Doc, DocEditLock, DocformTpl, DocReporter, DocRevision, 
 from core.tagconfig import platform_cfg as _platform_cfg
 
 from core import scope as doc_scope
-from core.common import clamp_page, is_editor, page_slice, parse_ids, to_int, total_pages_of
+from core.common import is_editor, paginate, parse_ids, to_int
 
 ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
 SORT_KEYS = {"id", "play", "submit", "reporter"}
@@ -52,10 +52,6 @@ def doc_list(request):
     # 等于所有人都能看到全部稿件。
     queryset = Doc.objects.all().filter(doc_scope.filter_q(user))
 
-    total = queryset.count()
-    total_pages = total_pages_of(total, ROWS_PER_PAGE)
-    page = clamp_page(request.GET.get("iPageNum"), total_pages)
-
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
     )
@@ -74,7 +70,7 @@ def doc_list(request):
     else:
         queryset = queryset.order_by("-id")
 
-    docs = page_slice(queryset, page, ROWS_PER_PAGE)
+    docs, page, total_pages, total = paginate(queryset, request.GET.get("iPageNum"), ROWS_PER_PAGE)
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
     collaborators = _collaborator_map(doc_ids)

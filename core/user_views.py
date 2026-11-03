@@ -24,7 +24,7 @@ from core.models import (
     Tag,
 )
 from core.siteconfig import score_total, site_name
-from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, total_pages_of, username_error
+from core.common import PAGE_SIZE, paginate, password_error, username_error
 
 ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-success"}
 
@@ -90,10 +90,7 @@ def user_list(request):
     queryset = OAUser.objects.all()
     if kw:
         queryset = queryset.filter(username__icontains=kw)
-    total = queryset.count()
-    total_pages = total_pages_of(total, PAGE_SIZE)
-    page = clamp_page(request.GET.get("page"), total_pages)
-    users = page_slice(queryset.order_by("id"), page, PAGE_SIZE)
+    users, page, total_pages, total = paginate(queryset.order_by("id"), request.GET.get("page"), PAGE_SIZE)
 
     doc_counts = {}
     if users:

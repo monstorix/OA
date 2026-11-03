@@ -23,7 +23,7 @@ from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
 from core import rbac, search_index
 from core import scope as doc_scope
-from core.common import PAGE_SIZE, clamp_page, page_slice, parse_date, to_int, total_pages_of
+from core.common import PAGE_SIZE, paginate, parse_date, to_int
 import core.common as common
 
 SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
@@ -150,10 +150,6 @@ def doc_search(request):
                 DocData__lt=datetime.combine(js + timedelta(days=1), time.min)
             )
 
-        total = queryset.count()
-        total_pages = total_pages_of(total, PAGE_SIZE)
-        page = clamp_page(page, total_pages)
-
         reporter_name = Subquery(
             OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
         )
@@ -187,7 +183,7 @@ def doc_search(request):
         else:
             queryset = queryset.order_by("-id")
 
-        docs = page_slice(queryset, page, PAGE_SIZE)
+        docs, page, total_pages, total = paginate(queryset, request.GET.get("iPageNum"), PAGE_SIZE)
         doc_ids = [doc.id for doc in docs]
         tags = tag_map(doc_ids)
         collaborators = collaborator_map(doc_ids)

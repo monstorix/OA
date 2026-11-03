@@ -19,7 +19,7 @@ from django.shortcuts import redirect, render
 from core.decorators import role_required
 from core.models import Doc, DocTag, SiteSetting, Tag
 from core.tagconfig import PALETTE, platform_cfg, tag_color
-from core.common import PAGE_SIZE, clamp_page, is_editor, page_slice, to_int, total_pages_of
+from core.common import PAGE_SIZE, is_editor, paginate, to_int
 
 SPACE_RE = re.compile(r"\s+")
 
@@ -70,10 +70,7 @@ def tag_list(request):
     if kd:
         queryset = queryset.filter(kind=kd)
 
-    total = queryset.count()
-    total_pages = total_pages_of(total, PAGE_SIZE)
-    page = clamp_page(page, total_pages)
-    tags = page_slice(queryset.order_by("kind", "id"), page, PAGE_SIZE)
+    tags, page, total_pages, total = paginate(queryset.order_by("kind", "id"), page, PAGE_SIZE)
 
     usage: dict[int, int] = {}
     if tags:

@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import re
+
+from django.core.paginator import Paginator
 from datetime import date
 
 from core.models import OAUser
@@ -22,8 +24,23 @@ DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 PAGE_SIZE = 20
 
 
+def paginate(rows, raw_page, per_page: int = PAGE_SIZE) -> tuple[list, int, int, int]:
+    """分页的唯一入口（内部用 Django `Paginator`，边界与越界夹取交给框架）。
+
+    返回 `(items, page, total_pages, total)`：
+    - `page` 已夹到 `1..total_pages`（空结果时 total_pages=1、page=1）；
+    - 非法页码（`abc`、`0`、超大值）由 `get_page()` 统一处理，不再各页各写一遍；
+    - `Paginator` 只 count 一次，避免「先手动 count 再切片」的重复查询。
+    """
+    paginator = Paginator(rows, per_page)
+    # `get_page(0)` 会夹到**最后一页**（Django 把非正整数当越界），而用户输入 0
+    # 更像是"没填"——先归一为 1，与旧实现（clamp_page）的行为保持一致。
+    page_obj = paginator.get_page(max(1, to_int(raw_page, 1)))
+    return list(page_obj.object_list), page_obj.number, paginator.num_pages, paginator.count
+
+
 def total_pages_of(total: int, per_page: int = PAGE_SIZE) -> int:
-    """总页数，至少 1 页（空结果也返回 1，避免模板出现 0 页）。"""
+    """（兼容保留）按总数算页数；新代码请用 `paginate()`。"""
     return max(1, (total + per_page - 1) // per_page)
 
 

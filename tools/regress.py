@@ -683,7 +683,20 @@ def group_common() -> None:
         assert len(common.page_slice(list(range(100)), 2, 30)) == 30
         assert common.page_slice(list(range(100)), 2, 30)[0] == 30
         assert common.page_slice(list(range(5)), 9, 30) == [], "越界页应返回空"
-        return "3 个助手"
+        # 新入口（Django Paginator）：边界语义必须与旧助手一致，
+        # 尤其是 0/非法页 → 首页（Paginator.get_page(0) 会夹到末页，已归一）
+        rows = list(range(1, 46))
+        items, page, pages, total = common.paginate(rows, "2", 20)
+        assert (page, pages, total, len(items), items[0]) == (2, 3, 45, 20, 21), "第二页不符"
+        items, page, pages, _ = common.paginate(rows, "0", 20)
+        assert page == 1, "0 应回首页"
+        items, page, pages, _ = common.paginate(rows, "abc", 20)
+        assert page == 1, "非法页码应回首页"
+        items, page, pages, _ = common.paginate(rows, "99", 20)
+        assert (page, len(items)) == (3, 5), "越界页应夹到末页"
+        items, page, pages, total = common.paginate([], "5", 20)
+        assert (page, pages, total, items) == (1, 1, 0, []), "空结果应为 1 页 0 条"
+        return "3 个旧助手 + paginate 边界"
 
     check("公共：分页助手", _paging_helpers)
 
