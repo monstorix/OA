@@ -68,4 +68,7 @@
   setInterval(heartbeat, 30000);
   window.addEventListener('pagehide', release);
   window.addEventListener('beforeunload', release);
+
+  /* 手动触发一次心跳：供调试/检查脚本在「他人已释放」后立即刷新横幅，不必等 30 秒。 */
+  window.docCollabTick = heartbeat;
 })();

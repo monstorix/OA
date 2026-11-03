@@ -35,20 +35,20 @@
         <li>旧库 <code>managed = False</code>，零建表、零迁移</li>
         <li>认证兼容 bcrypt 与遗留 MD5，角色归一沿用旧站规则</li>
         <li>签名 Cookie 会话，旧库零改动</li>
-        <li>Bootstrap 6 与 Bootstrap Icons 已本地化</li>
-        <li>语义化页面骨架与 Bootstrap 版确认框、toast、分页</li>
+        <li>Bootstrap 6 与 Bootstrap Icons 已本地化，页面无 Bulma / Lucide 引用</li>
+        <li>导出统一为原生 <code>.docx</code> / <code>.xlsx</code>，不再用 HTML 伪装表格文件</li>
       </ul>
     </section>
   </div>
   <div class="col-12 lg:col-6">
     <section class="card card-body h-100">
-      <h2 class="h5 mb-2">迁移进度</h2>
+      <h2 class="h5 mb-2">迁移状态</h2>
       <ul class="mb-0">
-        <li>已迁移：管理概览、标签工作台、稿件库、检索</li>
-        <li>已迁移：审播单、播出串联单及其打印页</li>
-        <li>已迁移：登录、注册、找回密码、我的资料</li>
-        <li>进行中：用户管理、站点设置、模板管理、迁移体检、稿件计分</li>
-        <li>待单独迁移：稿件编辑页（WangEditor 三栏布局）</li>
+        <li>业务模块已全部迁移：稿件（含编辑页）、检索、计分、标签、审播单、播出串联单、模板与栏目</li>
+        <li>账号与系统管理已全部迁移：登录 / 注册 / 找回、用户管理、站点设置、管理概览、迁移体检</li>
+        <li>安装与迁移引导改为命令行：<code>manage.py install</code> / <code>manage.py migrate_guide</code></li>
+        <li>运维能力：健康检查、版本与运行环境（只读）、旧浏览器承接页、全局 404</li>
+        <li>共存期与旧 ASP 站同库运行；根目录共享静态资源待旧站下线后一并清理</li>
       </ul>
     </section>
   </div>

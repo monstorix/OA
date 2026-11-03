@@ -37,6 +37,9 @@ V2 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, V2)
 os.chdir(V2)
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
+# playwright 的 sync API 会在本线程挂一个事件循环，Django 据此判定为「异步上下文」
+# 而拒绝同步 ORM 调用。本脚本的数据库访问都是阻塞式夹具（造/查/清），不是真异步任务。
+os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "1")
 
 import django  # noqa: E402
 
@@ -186,6 +189,111 @@ def check_rev_panel(page) -> None:
     page.wait_for_timeout(150)
     closed = not modal.evaluate("el => el.open")
     check("修改记录浮层可开可关", opened and closed, "开=%s 关=%s" % (opened, closed))
+
+
+def check_edit_lock_banner(page, doc_id: int) -> None:
+    """他人活跃编辑时编辑页出现横幅；对方释放后，心跳把它撤掉。
+
+    横幅是「两个人同时在改同一稿件」的唯一可见提示，服务端只渲染一份静态 HTML，
+    后续增删都靠 `docs_collab.js` 的心跳——只有真浏览器能验证这一段。
+    """
+    if not doc_id:
+        skip("编辑锁横幅", "无稿件")
+        return
+    from datetime import datetime as _dt
+
+    from django.db import connection
+
+    def set_other_lock(active: bool) -> None:
+        with connection.cursor() as cur:
+            cur.execute("DELETE FROM doc_edit_locks WHERE doc_id=%s AND user_id=3", [doc_id])
+            if active:
+                cur.execute(
+                    "INSERT INTO doc_edit_locks (doc_id,user_id,user_name,hb_time) VALUES (%s,3,%s,%s)",
+                    [doc_id, "__ui_check__", _dt.now()],
+                )
+
+    set_other_lock(True)
+    try:
+        page.goto(BASE + "/docs/%d/edit/" % doc_id, wait_until="load")
+        page.wait_for_timeout(700)
+        banner = page.locator("#editLockBanner")
+        shown = banner.count() == 1 and "__ui_check__" in (banner.inner_text() or "")
+        check("他人编辑时出现锁横幅", shown, (banner.inner_text() if banner.count() else "无横幅"))
+
+        # 对方释放后，下一次心跳应当把横幅撒掉（不等 30 秒，直接触发一次心跳）
+        set_other_lock(False)
+        page.evaluate("() => { if (window.docCollabTick) { window.docCollabTick(); } }")
+        page.wait_for_timeout(700)
+        check("对方释放后横幅消失", page.locator("#editLockBanner").count() == 0,
+              "剩余横幅 %d" % page.locator("#editLockBanner").count())
+    finally:
+        set_other_lock(False)
+
+
+def check_conflict_flow(page) -> None:
+    """他人先保存 → 冲突对照页（差异已渲染）→ 覆盖保存。
+
+    服务端回归能看到「返回了冲突页」，但看不到差异对照是否真的算出来、
+    覆盖按钮提交后是否回到列表并成功落库——这两步只有浏览器能证明。
+    """
+    from datetime import datetime as _dt
+
+    from django.db import connection
+
+    title = "__ui_check_conflict__"
+
+    def cleanup() -> None:
+        ids = list(Doc.objects.filter(DocTitle=title).values_list("id", flat=True))
+        if not ids:
+            return
+        marks = ",".join(["%s"] * len(ids))
+        with connection.cursor() as cur:
+            for table in ("doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
+                try:
+                    cur.execute("DELETE FROM %s WHERE doc_id IN (%s)" % (table, marks), ids)
+                except Exception:  # noqa: BLE001
+                    pass
+            cur.execute("DELETE FROM doc WHERE id IN (%s)" % marks, ids)
+
+    cleanup()
+    doc = Doc.objects.create(
+        DocTitle=title, DocContent="<p>初始正文</p>",
+        Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+    )
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    try:
+        page.goto(BASE + "/docs/%d/edit/" % doc.id, wait_until="load")
+        page.wait_for_selector("#editor-container .w-e-text-container", timeout=20000)
+
+        # 模拟「他人先保存」：把版本推到 2，页面里的 baseVer 仍是 1
+        Doc.objects.filter(pk=doc.id).update(ver=2, DocContent="<p>他人的正文</p>")
+        page.evaluate("document.getElementById('DocTitle').value = '__ui_check_conflict__我的'")
+        page.click('button[type="submit"][form="docForm"]')
+        try:
+            page.wait_for_selector("text=保存冲突", timeout=20000)
+        except Exception:  # noqa: BLE001
+            pass
+
+        on_conflict = page.locator("#confDiff").count() == 1
+        diff = page.locator("#confDiff").inner_text() if on_conflict else ""
+        check("过期保存进入冲突页", on_conflict and "保存冲突" in page.inner_text("body"),
+              page.url)
+        check("差异对照已渲染", bool(diff.strip()) and "正在生成差异对照" not in diff,
+              (diff.strip()[:40] or "空"))
+
+        page.click('#confForm button[type="submit"]')
+        try:
+            page.wait_for_url(lambda url: url.path.rstrip("/").endswith("/docs"), timeout=20000)
+        except Exception:  # noqa: BLE001
+            pass
+        doc.refresh_from_db()
+        check("覆盖保存生效并回到列表", page.url.rstrip("/").endswith("/docs") and int(doc.ver) == 3,
+              "url=%s ver=%s" % (page.url, doc.ver))
+        check("冲突流程无 JS 异常", not errors, "; ".join(errors[:2]))
+    finally:
+        cleanup()
 
 
 def check_print_and_download(page) -> None:
@@ -364,6 +472,12 @@ def main() -> int:
                 page.goto(BASE + "/docs/%d/edit/" % doc_id, wait_until="load")
                 page.wait_for_timeout(600)
                 check_rev_panel(page)
+
+                print("\n— 已有稿件：他人编辑锁 —")
+                check_edit_lock_banner(page, doc_id)
+
+            print("\n— 双账号：保存冲突与覆盖 —")
+            check_conflict_flow(page)
 
             print("\n— 移动端（390px）—")
             check_mobile_panel(context)

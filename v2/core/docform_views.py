@@ -2,7 +2,7 @@
 
 版式语义沿用旧站：每张 A4 放两篇（横向左右、纵向上下），虚线为切割参考；
 行定义来自 docform_tpl.rowdef（`标签|取值键`，同行多组用 `;` 分隔）。
-旧站打印页的“就地快速编辑”暂未移植，本轮先保证生成/打印/导出链路。
+打印页的「就地快速编辑」（旧站 docmeta_edit.asp）由 docform_meta + docform_edit.js 承担。
 """
 
 from __future__ import annotations

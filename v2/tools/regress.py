@@ -300,6 +300,139 @@ def group_docs() -> None:
         _cleanup()
 
 
+# ---------------------------------------------------------------- 双账号协作
+def group_collab() -> None:
+    """双账号协作：编辑软锁提示 + 乐观锁冲突对照 + 覆盖保存 + 锁释放。
+
+    单人保存只走「版本自增」那条路；锁提示与冲突分支**只有第二个账号在场时才会触发**，
+    所以这组用两个独立签名会话跑。历史上这类分支失效也是无声的（页面照样 200）。
+    """
+    from django.db import connection
+
+    from core.common import EDITOR_UROLES
+    from core.models import DocRevision, OAUser
+
+    other = (
+        OAUser.objects.exclude(id=1)
+        .filter(urole__in=sorted(EDITOR_UROLES))
+        .order_by("id")
+        .first()
+        or OAUser.objects.exclude(id=1).order_by("id").first()
+    )
+    if other is None:
+        check("协作：双账号（库里只有一个用户，跳过）", lambda: "skipped")
+        return
+
+    a = client_for()          # 管理员
+    b = client_for(other.id)  # 另一账号
+    title = "__regress_collab__"
+
+    def _cleanup():
+        ids = list(Doc.objects.filter(DocTitle__startswith=title).values_list("id", flat=True))
+        if not ids:
+            return
+        marks = ",".join(["%s"] * len(ids))
+        with connection.cursor() as cur:
+            for table in ("doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
+                try:
+                    cur.execute("DELETE FROM %s WHERE doc_id IN (%s)" % (table, marks), ids)
+                except Exception:  # noqa: BLE001
+                    pass
+            cur.execute("DELETE FROM doc WHERE id IN (%s)" % marks, ids)
+
+    def _doc():
+        doc = Doc.objects.filter(DocTitle__startswith=title).order_by("-id").first()
+        assert doc, "前置失败：协作稿件不存在"
+        return doc
+
+    _cleanup()
+    try:
+        def _create():
+            resp = a.post("/docs/save/0/", {"DocTitle": title, "EditorContent": "<p>初版</p>",
+                                            "doctype": "0", "gjdata": "", "status": "0"})
+            assert resp.status_code in (200, 302), "保存返回 %s" % resp.status_code
+            doc = _doc()
+            assert int(doc.ver) == 1, "新稿版本应为 1，实际 %s" % doc.ver
+            return "id=%d ver=%s" % (doc.id, doc.ver)
+
+        check("协作：新建稿件", _create)
+
+        def _locks():
+            url = "/docs/%d/edit-lock/" % _doc().id
+            first = a.get(url + "?act=hb")
+            assert first.status_code == 200, "心跳返回 %s" % first.status_code
+            assert first.json()["others"] == [], "首个用户不该看到他人锁：%s" % first.json()
+            seen_by_b = [o["name"] for o in b.get(url + "?act=hb").json()["others"]]
+            assert seen_by_b == ["admin"], "第二账号未看到他人锁：%s" % seen_by_b
+            seen_by_a = [o["name"] for o in a.get(url + "?act=hb").json()["others"]]
+            assert seen_by_a == [other.username], "第一账号未看到对方锁：%s" % seen_by_a
+            return "双向可见（admin ↔ %s）" % other.username
+
+        check("协作：编辑锁双向可见", _locks)
+
+        def _banner():
+            html = get(a, "/docs/%d/edit/" % _doc().id)
+            assert 'id="editLockBanner"' in html, "编辑页未渲染他人编辑横幅"
+            assert "%s 正在编辑" % other.username in html, "横幅未带出编辑者名"
+            return "提示 %s" % other.username
+
+        check("协作：编辑页他人编辑提示", _banner)
+
+        def _stale_save():
+            doc = _doc()
+            resp = a.post("/docs/save/%d/" % doc.id,
+                          {"DocTitle": title, "EditorContent": "<p>A 的版本</p>",
+                           "baseVer": "1", "doctype": "0", "gjdata": "", "status": "0"})
+            assert resp.status_code in (200, 302), "A 保存返回 %s" % resp.status_code
+            doc.refresh_from_db()
+            assert int(doc.ver) == 2, "A 保存后版本应为 2，实际 %s" % doc.ver
+
+            resp = b.post("/docs/save/%d/" % doc.id,
+                          {"DocTitle": title + "B", "EditorContent": "<p>B 的版本</p>",
+                           "baseVer": "1", "doctype": "0", "gjdata": "", "status": "0"})
+            html = resp.content.decode("utf-8", "replace")
+            assert resp.status_code == 200, "冲突页返回 %s" % resp.status_code
+            assert "保存冲突" in html, "未渲染冲突页"
+            assert "以我的版本为准覆盖保存" in html, "冲突页缺少覆盖按钮"
+            assert title + "B" in html, "冲突页未回显我方标题"
+            doc.refresh_from_db()
+            assert int(doc.ver) == 2, "冲突时不该写库，版本被改成 %s" % doc.ver
+            assert "A 的版本" in (doc.DocContent or ""), "冲突时正文被覆盖：%s" % doc.DocContent
+            return "过期保存被拦下（v2 未动）"
+
+        check("协作：过期保存进入冲突页", _stale_save)
+
+        def _force_save():
+            doc = _doc()
+            before = int(doc.ver)
+            resp = b.post("/docs/save/%d/" % doc.id,
+                          {"DocTitle": title + "B", "EditorContent": "<p>B 的版本</p>",
+                           "baseVer": str(before), "forceVer": str(before),
+                           "RevDiff": "I\x1fB 的版本",
+                           "doctype": "0", "gjdata": "", "status": "0"})
+            assert resp.status_code == 302, "覆盖保存返回 %s" % resp.status_code
+            doc.refresh_from_db()
+            assert int(doc.ver) == before + 1, "覆盖后版本应为 %d，实际 %s" % (before + 1, doc.ver)
+            assert "B 的版本" in (doc.DocContent or ""), "覆盖后正文未更新"
+            revisions = DocRevision.objects.filter(doc_id=doc.id).count()
+            assert revisions >= 1, "覆盖保存未写修订记录"
+            return "v%d → v%d，修订 %d 条" % (before, before + 1, revisions)
+
+        check("协作：覆盖保存并留修订", _force_save)
+
+        def _locks_released():
+            doc = _doc()
+            with connection.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM doc_edit_locks WHERE doc_id=%s", [doc.id])
+                left = cur.fetchone()[0]
+            assert left == 0, "保存后仍有 %d 条编辑锁未释放" % left
+            return "无残留锁"
+
+        check("协作：保存后释放自己的锁", _locks_released)
+    finally:
+        _cleanup()
+
+
 # ---------------------------------------------------------------- 串联单导出
 def group_rundown() -> None:
     client = client_for()
@@ -646,6 +779,20 @@ def group_misc() -> None:
 
     check("keepalive 语义", _keepalive)
 
+    def _global_404():
+        """全局 404：关闭 DEBUG 时必须走品牌页（旧站 notfound.asp 的等价物）。"""
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            resp = client.get("/__no_such_page__/")
+        assert resp.status_code == 404, "未知地址返回 %s" % resp.status_code
+        html = resp.content.decode("utf-8", "replace")
+        assert "没有找到这个页面" in html, "未使用品牌化 404 页"
+        assert "Traceback" not in html, "404 页泄露了异常堆栈"
+        return "品牌页 404"
+
+    check("全局 404 品牌页", _global_404)
+
     def _exports_attach():
         """审播单 xlsx / 离线 html / 计分表 xlsx：确认都是附件且文件名带 UTF-8 名。"""
         doc = Doc.objects.order_by("-id").first()
@@ -741,6 +888,7 @@ def group_misc() -> None:
 GROUPS = {
     "pages": group_pages,
     "docs": group_docs,
+    "collab": group_collab,
     "rundown": group_rundown,
     "rundown_write": group_rundown_write,
     "misc": group_misc,
