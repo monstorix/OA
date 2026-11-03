@@ -69,20 +69,30 @@ def _reporter_options() -> list[dict]:
 def doc_search(request):
     user = request.user
     is_editor = common.is_editor(user)
-    submitted = (request.GET.get("ssxs") or "") == "shi"
+    # 参数规范化：新名优先、旧 ASP 名兼容（已有书签/外链不失效）。
+    # 旧名：ssxs(提交标志) / jzmc(记者) / docType / tagid / gjdata / docdataks / docdatajs / iPageNum
+    def _get(*names, default=""):
+        for name in names:
+            value = request.GET.get(name)
+            if value not in (None, ""):
+                return value
+        return default
 
-    kw_raw = (request.GET.get("keyword") or "").strip()
+    submitted = (request.GET.get("q") == "1" or _get("ssxs") == "shi"
+                 or bool(_get("keyword")))
+
+    kw_raw = _get("keyword").strip()
     kw = _strip_space(kw_raw)
     scope = (request.GET.get("scope") or "").strip()
     if scope not in ("title", "content"):
         scope = ""
-    jzmc = (request.GET.get("jzmc") or "").strip()
-    type_raw = (request.GET.get("docType") or "").strip()
-    tagid = to_int(request.GET.get("tagid"), 0)
-    gjdata = parse_date(request.GET.get("gjdata"))
-    ks = parse_date(request.GET.get("docdataks"))
-    js = parse_date(request.GET.get("docdatajs"))
-    legacy_day = parse_date(request.GET.get("docdata"))
+    jzmc = _get("reporter", "jzmc").strip()
+    type_raw = _get("type", "docType").strip()
+    tagid = to_int(_get("tag", "tagid"), 0)
+    gjdata = parse_date(_get("play", "gjdata", "gjdate"))
+    ks = parse_date(_get("from", "docdataks"))
+    js = parse_date(_get("to", "docdatajs"))
+    legacy_day = parse_date(_get("docdata"))
     if legacy_day and not (ks or js):
         ks = legacy_day
         js = legacy_day
@@ -96,7 +106,7 @@ def doc_search(request):
     if sort_dir not in ("asc", "desc"):
         sort_dir = "desc"
 
-    page = max(1, to_int(request.GET.get("iPageNum"), 1))
+    page = max(1, to_int(_get("page", "iPageNum"), 1))
     rows = []
     total = 0
     total_pages = 1
@@ -183,7 +193,7 @@ def doc_search(request):
         else:
             queryset = queryset.order_by("-id")
 
-        docs, page, total_pages, total = paginate(queryset, request.GET.get("iPageNum"), PAGE_SIZE)
+        docs, page, total_pages, total = paginate(queryset, _get("page", "iPageNum"), PAGE_SIZE)
         doc_ids = [doc.id for doc in docs]
         tags = tag_map(doc_ids)
         collaborators = collaborator_map(doc_ids)
@@ -221,20 +231,21 @@ def doc_search(request):
                 }
             )
 
+    # 生成链接时一律用新参数名（旧名只在入口兼容），URL 不再出现 abbr. ASP 命名
     params = {
-        "ssxs": "shi",
+        "q": "1",
         "keyword": kw_raw,
         "scope": scope,
-        "jzmc": jzmc,
-        "docType": type_raw,
-        "tagid": str(tagid) if tagid else "",
-        "gjdata": gjdata.strftime("%Y-%m-%d") if gjdata else "",
-        "docdataks": ks.strftime("%Y-%m-%d") if ks else "",
-        "docdatajs": js.strftime("%Y-%m-%d") if js else "",
+        "reporter": jzmc,
+        "type": type_raw,
+        "tag": str(tagid) if tagid else "",
+        "play": gjdata.strftime("%Y-%m-%d") if gjdata else "",
+        "from": ks.strftime("%Y-%m-%d") if ks else "",
+        "to": js.strftime("%Y-%m-%d") if js else "",
         "sort": sort_key,
         "dir": sort_dir,
     }
-    page_base = "?" + urlencode({k: v for k, v in params.items() if v}) + "&iPageNum="
+    page_base = "?" + urlencode({k: v for k, v in params.items() if v}) + "&page="
 
     current_sort = sort_key or ("title" if kw and scope != "content" else "id")
     next_dir = "asc" if sort_dir == "desc" else "desc"

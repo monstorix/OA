@@ -128,7 +128,7 @@ def group_pages() -> None:
         assert "app-search-hero" in empty, "缺少主搜索区"
         assert 'id="advFilters"' in empty, "缺少高级筛选折叠区"
         assert "collapse show" not in empty, "无条件时不应默认展开"
-        filled = get(client, "/search/?ssxs=shi&keyword=x&docType=1")
+        filled = get(client, "/search/?q=1&keyword=x&docType=1")
         assert "collapse show" in filled, "有高级条件时应默认展开"
         assert "badge badge-subtle theme-secondary" in filled, "缺少已生效条件摘要"
         assert "平台：新媒" in filled, "摘要未反映平台条件"
@@ -785,7 +785,7 @@ def group_paging() -> None:
 
         def _highlight():
             """命中关键字必须在标题里高亮（否则用户看不出为什么匹配）。"""
-            html = get(client, "/search/?ssxs=shi&keyword=__regress_page__")
+            html = get(client, "/search/?q=1&keyword=__regress_page__")
             assert "<mark>" in html, "检索结果未高亮命中关键字"
             assert "&lt;mark&gt;" not in html, "高亮片段被当成普通文本转义了"
             return "标题命中已高亮"
@@ -1480,9 +1480,9 @@ def group_scope() -> None:
         # 结果行用 data-pv 带 id，预览链接由 JS 拼装——断言要看 data-pv
         other_link = 'data-pv="%d"' % other_doc.id
         own_link = 'data-pv="%d"' % own_doc.id
-        html = get(client, "/search/?ssxs=shi&keyword=__regress_scope_other__")
+        html = get(client, "/search/?q=1&keyword=__regress_scope_other__")
         assert other_link not in html, "仅本人范围却检索到他人稿件"
-        own = get(client, "/search/?ssxs=shi&keyword=__regress_scope_own__")
+        own = get(client, "/search/?q=1&keyword=__regress_scope_own__")
         assert own_link in own, "本人稿件未出现在结果里"
         preview = client.get("/docs/%d/preview/" % other_doc.id)
         assert preview.status_code == 404, "预览他人稿件应 404"
@@ -1497,7 +1497,7 @@ def group_scope() -> None:
         rbac.save_group(group_key, spec["label"], original | {"search.scope.all"})
         rbac.bust_cache()
         assert doc_scope.scope_of(reporter) == doc_scope.SCOPE_ALL, "权限未生效"
-        html = get(client, "/search/?ssxs=shi&keyword=__regress_scope_other__")
+        html = get(client, "/search/?q=1&keyword=__regress_scope_other__")
         assert ('data-pv="%d"' % other_doc.id) in html, "授予 all 后仍检索不到他人稿件"
         preview = client.get("/docs/%d/preview/" % other_doc.id)
         assert preview.status_code == 200, "授予 all 后预览应放行"
@@ -1507,7 +1507,7 @@ def group_scope() -> None:
         rbac.save_group(group_key, spec["label"], original | {"search.scope.group"})
         rbac.bust_cache()
         assert doc_scope.scope_of(reporter) == doc_scope.SCOPE_GROUP, "本组权限未生效"
-        html = get(client, "/search/?ssxs=shi&keyword=__regress_scope_other__")
+        html = get(client, "/search/?q=1&keyword=__regress_scope_other__")
         assert ('data-pv="%d"' % other_doc.id) not in html, "本组范围却看到外组（管理员）稿件"
         return "跨组不可见"
 
@@ -1695,13 +1695,15 @@ def group_search() -> None:
                             [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
 
         client = client_for()
-        both = get(client, "/search/?ssxs=shi&keyword=防汛")
+        both = get(client, "/search/?q=1&keyword=防汛")
         assert ('data-pv="%d"' % a.id) in both, '标题命中缺失'
         assert ('data-pv="%d"' % b.id) in both, '正文命中缺失'
-        title_only = get(client, "/search/?ssxs=shi&keyword=防汛&scope=title")
+        title_only = get(client, "/search/?q=1&keyword=防汛&scope=title")
         assert ('data-pv="%d"' % a.id) in title_only, '仅标题范围漏标题命中'
         assert ('data-pv="%d"' % b.id) not in title_only, '仅标题范围误含正文命中'
-        body_only = get(client, "/search/?ssxs=shi&keyword=防汛&scope=content")
+        legacy = get(client, "/search/?ssxs=shi&keyword=防汛")
+        assert ('data-pv="%d"' % a.id) in legacy, "旧参数 ssxs 兼容性被破坏"
+        body_only = get(client, "/search/?q=1&keyword=防汛&scope=content")
         assert ('data-pv="%d"' % b.id) in body_only, '仅正文范围漏正文命中'
         assert ('data-pv="%d"' % a.id) not in body_only, '仅正文范围误含标题命中'
         return '标题 / 正文 / 范围隔离 3 例'
@@ -1722,7 +1724,7 @@ def group_search() -> None:
             with connection.cursor() as cur:
                 cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
                             [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
-            html = get(client_for(), "/search/?ssxs=shi&keyword=dd")
+            html = get(client_for(), "/search/?q=1&keyword=dd")
             assert ('data-pv="%d"' % doc.id) in html, "英文短词检索不到（应退化 LIKE）"
             return "dd → ddd 命中"
         finally:
@@ -1735,7 +1737,7 @@ def group_search() -> None:
         original = search_index.available
         try:
             search_index.available = lambda: False
-            resp = client_for().get("/search/?ssxs=shi&keyword=防汛")
+            resp = client_for().get("/search/?q=1&keyword=防汛")
             assert resp.status_code == 200, "索引不可用时返回 %d（应降级 LIKE）" % resp.status_code
         finally:
             search_index.available = original

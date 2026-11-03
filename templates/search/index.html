@@ -16,7 +16,7 @@
 {% endif %}
 
 <form class="app-search-hero" method="get" action="{% url 'doc_search' %}">
-  <input type="hidden" name="ssxs" value="shi">
+  <input type="hidden" name="q" value="1">
 
   {# 主输入：一屏内唯一「大声」的元素 #}
   <div class="input-group input-group-lg app-search-hero-input">
@@ -64,7 +64,7 @@
     <div class="app-adv-grid">
       <div>
         <label class="form-label" for="srJzmc">记者</label>
-        <select class="form-control form-control-sm" name="jzmc" id="srJzmc">
+        <select class="form-control form-control-sm" name="reporter" id="srJzmc">
           <option value="">全部记者</option>
           {% for item in reporter_options %}
             <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
@@ -75,19 +75,19 @@
         <span class="form-label d-block">平台</span>
         <div class="btn-group btn-group-sm" role="group" aria-label="平台">
           <label class="btn-check btn-outline theme-primary">
-            <input type="radio" name="docType" value=""{% if not type_filter %} checked{% endif %}>全部
+            <input type="radio" name="type" value=""{% if not type_filter %} checked{% endif %}>全部
           </label>
           <label class="btn-check btn-outline theme-primary">
-            <input type="radio" name="docType" value="0"{% if type_filter == '0' %} checked{% endif %}>标准
+            <input type="radio" name="type" value="0"{% if type_filter == '0' %} checked{% endif %}>标准
           </label>
           <label class="btn-check btn-outline theme-primary">
-            <input type="radio" name="docType" value="1"{% if type_filter == '1' %} checked{% endif %}>新媒
+            <input type="radio" name="type" value="1"{% if type_filter == '1' %} checked{% endif %}>新媒
           </label>
         </div>
       </div>
       <div>
         <label class="form-label" for="srTag">标签</label>
-        <select class="form-control form-control-sm" name="tagid" id="srTag">
+        <select class="form-control form-control-sm" name="tag" id="srTag">
           <option value="">全部标签</option>
           {% for tag in tag_options %}
             <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
@@ -96,14 +96,14 @@
       </div>
       <div>
         <label class="form-label" for="srGjdate">播出日期</label>
-        <input class="form-control form-control-sm" type="date" name="gjdate" id="srGjdate" value="{{ gjdata }}">
+        <input class="form-control form-control-sm" type="date" name="play" id="srGjdate" value="{{ gjdata }}">
       </div>
       <div class="app-adv-wide">
         <label class="form-label">提交时间（可只填一端）</label>
         <div class="input-group input-group-sm">
-          <input class="form-control" type="date" name="docdataks" value="{{ docdataks }}" aria-label="起始日">
+          <input class="form-control" type="date" name="from" value="{{ docdataks }}" aria-label="起始日">
           <span class="input-group-text">—</span>
-          <input class="form-control" type="date" name="docdatajs" value="{{ docdatajs }}" aria-label="截止日">
+          <input class="form-control" type="date" name="to" value="{{ docdatajs }}" aria-label="截止日">
         </div>
       </div>
       <div class="app-adv-actions">

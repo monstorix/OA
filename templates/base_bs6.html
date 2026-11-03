@@ -129,6 +129,23 @@
   </dialog>
 
   <script src="{% static 'bs_ui.js' %}?v={{ asset_version }}"></script>
+  <script>
+    // 一次性提示参数（denied / msg / saved / skipped / tagged…）服务端已读并渲染过，
+    // 这里从地址栏摘掉：避免刷新重复提示，也不让它跟着分享链接到处跑。
+    (function () {
+      var ONE_SHOT = ['denied', 'msg', 'saved', 'skipped', 'tagged', 'err'];
+      try {
+        var url = new URL(window.location.href);
+        var changed = false;
+        ONE_SHOT.forEach(function (key) {
+          if (url.searchParams.has(key)) { url.searchParams.delete(key); changed = true; }
+        });
+        if (changed) {
+          window.history.replaceState({}, '', url.pathname + (url.search || '') + url.hash);
+        }
+      } catch (e) { /* 老浏览器忽略 */ }
+    })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
