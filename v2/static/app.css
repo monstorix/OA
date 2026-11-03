@@ -178,6 +178,23 @@ main { overflow-x: clip; }
   gap: .5rem;
   margin-left: auto;
 }
+/* 自动外边距 + 可收缩的坑：flex 会先把剩余空间分给 auto 外边距，
+   再把这一簇内容压窄，表现出来就是「动作莫名掉到第二行」。
+   桌面端禁止收缩：空间不够时整簇换行，而不是内部挤成两行。
+   窄屏保留收缩，避免整簇超出视口。 */
+@media (min-width: 768px) {
+  .app-page-actions,
+  .app-toolbar-main > .ms-auto { flex-shrink: 0; }
+}
+/* 打印/工作台工具条变体：标题块吸收剩余空间，动作区保持自然宽度。
+   不走 margin-left:auto——自动外边距会先分走剩余空间，再把动作区压得比
+   max-content 更窄，最后那个按钮就会掉到第二行（已实测）。 */
+.app-page-header--split .app-page-actions {
+  margin-left: 0;
+  width: max-content;
+  max-width: 100%;
+}
+.app-page-header--split .app-page-headline { flex: 1 1 0; }
 /* 页头动作区按 Bootstrap 默认按钮尺寸渲染：
    模板中历史遗留的 btn-sm 只缩小该元素自身，这里用 BS6 的尺寸变量还原，
    不改模板结构，也不引入新的自绘组件。 */
@@ -200,6 +217,17 @@ main { overflow-x: clip; }
   color: inherit;
 }
 .app-page-back:hover { background: var(--bs-bg-3); }
+/* 页头标题块：副标题过长时单行省略，不把右侧动作区挤到第二行。
+   不要把标题块设为 flex-grow：它与“自动外边距”的动作区争抢空间时，
+   会把动作区压得比 max-content 更窄，导致按钮换行。让标题占它需要的宽度、
+   只在空间不够时收缩（min-width:0 允许省略号）。 */
+.app-page-headline { min-width: 0; flex: 0 1 auto; }
+.app-page-headline .app-page-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ---------- 1.5 检索页：主搜索框 + 折叠筛选 ---------- */
 /* 一屏内只有一个「大声」的元素（搜索框），其余筛选收进折叠区。 */

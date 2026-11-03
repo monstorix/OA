@@ -298,6 +298,31 @@ def check_help_dialog(page, path: str, dialog_id: str, label: str) -> None:
     check("%s 帮助弹层可关闭" % label, closed, "closed=%s" % closed)
 
 
+def check_print_toolbar(page, path: str, label: str) -> None:
+    """打印页工具条：动作必须排在**一行**。
+
+    这里踩过真坑：`<select class="form-control">` 自带 `width:100%`，在 flex 动作区里
+    会把容器的 max-content 算成 min-content，导致最后一个按钮挤到第二行。
+    """
+    page.goto(BASE + path, wait_until="load")
+    page.wait_for_timeout(300)
+    metrics = page.evaluate(
+        """() => {
+            const box = document.querySelector('.app-page-actions');
+            if (!box) { return null; }
+            const tops = [...box.children]
+                .filter((el) => el.offsetParent !== null)
+                .map((el) => Math.round(el.getBoundingClientRect().top));
+            return { rows: new Set(tops).size, count: tops.length };
+        }"""
+    )
+    if not metrics:
+        skip("%s 工具条" % label, "无动作区")
+        return
+    check("%s 工具条动作单行" % label, metrics["rows"] == 1,
+          "%d 行 / %d 个控件" % (metrics["rows"], metrics["count"]))
+
+
 def check_conflict_flow(page) -> None:
     """他人先保存 → 冲突对照页（差异已渲染）→ 覆盖保存。
 
@@ -562,6 +587,12 @@ def main() -> int:
                 check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
             check_help_dialog(page, "/templates/?doc=rundown&path=table", "tplHelp", "模板与栏目")
             check_help_dialog(page, "/migrate/", "migrateHelp", "迁移体检")
+
+            print("\n— 打印页工具条 —")
+            if rundown_id:
+                check_print_toolbar(page, "/rundown/%d/print/" % rundown_id, "串联单打印")
+            if doc_id:
+                check_print_toolbar(page, "/docform/print/?ids=%d" % doc_id, "审播单打印")
 
             print("\n— 双账号：保存冲突与覆盖 —")
             check_conflict_flow(page)

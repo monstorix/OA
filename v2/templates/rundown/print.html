@@ -14,16 +14,17 @@
 </head>
 <body class="rd-print-body">
   <div class="rd-toolbar sticky-top bg-body border-bottom px-3 py-2">
-    <header class="app-page-header mb-0">
+    <header class="app-page-header app-page-header--split mb-0">
       <a class="app-page-back" href="{% url 'rd_edit' rd.id %}" aria-label="返回编排" title="返回编排">
         <i class="bi bi-arrow-left"></i>
       </a>
-      <div>
+      <div class="app-page-headline">
         <h1 class="app-page-title">播出串联单</h1>
-        <span class="app-page-sub">{{ rd_date }} · {{ rd.title }}</span>
+        <span class="app-page-sub">{{ rd_date }} · {{ rd.title }} · 空白行 {{ blank_rows|length }}</span>
       </div>
       <div class="app-page-actions">
-        <select class="form-control" id="tplSwitch" data-cur="{{ tpl.id }}" aria-label="切换模板" style="max-width:13rem;">
+        {# 模板切换是「看哪份版式」，放动作区最左；编辑/保存成对 #}
+        <select class="form-control" id="tplSwitch" data-cur="{{ tpl.id }}" aria-label="切换模板" style="width:12rem;">
           <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
           {% for item in templates %}
             <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
@@ -35,10 +36,11 @@
         <button type="button" class="btn-solid theme-success btn-sm d-none" id="rdSaveBtn">
           <i class="bi bi-check-lg me-1"></i>保存修改
         </button>
+        {# 导出与打印同属输出：导出收成图标菜单 #}
         <div class="position-relative">
-          <button type="button" class="btn-outline theme-secondary btn-sm"
-                  data-bs-toggle="menu" aria-expanded="false">
-            <i class="bi bi-download me-1"></i>导出
+          <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+                  data-bs-toggle="menu" aria-expanded="false" title="导出文件" aria-label="导出文件">
+            <i class="bi bi-download" aria-hidden="true"></i>
           </button>
           <div class="menu">
             <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}" download>下载 doc</a>
@@ -51,7 +53,6 @@
         </button>
       </div>
     </header>
-    <p class="small fg-3 mb-0 mt-1">空白补记行 {{ blank_rows|length }} 行</p>
   </div>
 
   <main class="container-fluid py-3 px-3 sm:px-4">
