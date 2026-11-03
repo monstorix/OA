@@ -50,7 +50,10 @@ def doc_list(request):
     # 可见范围统一由身份组权限决定（own/group/all）；原先按旧角色字段
     # `user.role == "jz"` 过滤，但该字段在权限重构后已无人赋值（恒为 guest），
     # 等于所有人都能看到全部稿件。
-    queryset = Doc.objects.all().filter(doc_scope.filter_q(user))
+    # 列表只取展示列：DocContent/DocPlain 是长文本，深分页（大 OFFSET）时
+    # 每个被跳过的行都会被读取，携带大字段会把扫描成本放大几个数量级
+    # （v1/gjgl.asp 当年同样因此把 SELECT d.* 改成了只取展示列）。
+    queryset = Doc.objects.all().filter(doc_scope.filter_q(user)).defer("DocContent", "DocPlain")
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
