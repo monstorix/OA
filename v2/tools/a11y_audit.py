@@ -116,6 +116,8 @@ AUDIT_JS = r"""() => {
     '.app-navbar .navbar-brand', '.app-navbar .nav-link', '.app-navbar .btn-icon',
     '.app-subnav .nav-link.active', '.app-subnav .nav-link:not(.active)',
     '.btn-solid', '.btn-outline', '.btn-subtle', '.btn-text',
+    // 分段切换器（btn-check 的 label 本体；选中态单独取）
+    '.btn-check', '.btn-check:has(input:checked)',
     '.badge', '.badge-subtle',
     '.menu-item', '.alert',
     '.app-page-title', '.app-page-sub', '.app-list-hint', '.fg-3',
@@ -243,6 +245,33 @@ def dump_palette(store) -> int:
           });
         });
       });
+
+      // 分段切换器（btn-check）：未选 / 选中两种状态
+      themes.forEach((theme) => {
+        [false, true].forEach((checked) => {
+          const label = document.createElement('label');
+          label.className = 'btn-check btn-outline theme-' + theme;
+          label.style.marginRight = '6px';
+          const input = document.createElement('input');
+          input.type = 'radio';
+          input.name = 'pal-' + theme;
+          input.checked = checked;
+          label.appendChild(input);
+          label.appendChild(document.createTextNode('Aa'));
+          box.appendChild(label);
+          const cs = getComputedStyle(label);
+          const fg = toRgba(cs.color);
+          let bg = toRgba(cs.backgroundColor);
+          if (bg[3] < 0.999) {
+            bg = [0, 1, 2].map((k) => bg[k] * bg[3] + 255 * (1 - bg[3])).concat(1);
+          }
+          out.push({
+            theme, kind: checked ? 'btn-check:on' : 'btn-check:off',
+            fg: hex(fg), bg: hex(bg),
+            ratio: Math.round(ratio(fg, bg) * 100) / 100,
+          });
+        });
+      });
       box.remove();
       return out;
     }"""
@@ -310,6 +339,31 @@ def dump_icons() -> int:
     return 0 if not hits else 1
 
 
+def dump_page(store, path: str) -> int:
+    """打印某个页面所有被审计组合的实际前景/背景/对比度（调样式时定位用）。"""
+    from playwright.sync_api import sync_playwright
+
+    js = AUDIT_JS.replace("return { issues, icons, combos: [...seen.values()].length };",
+                          "return { issues, icons, all: [...seen.values()] };")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_cookies([{
+            "name": settings.SESSION_COOKIE_NAME, "value": store.session_key,
+            "domain": "127.0.0.1", "path": "/",
+        }])
+        page = ctx.new_page()
+        page.goto(BASE + path, wait_until="load")
+        page.wait_for_timeout(350)
+        data = page.evaluate(js)
+        browser.close()
+
+    for row in sorted(data.get("all", []), key=lambda x: x["ratio"]):
+        print("%5.2f  %-26s %-34s %s on %s  「%s」"
+              % (row["ratio"], row["sel"], row["cls"][:34], row["fg"], row["bg"], row["sample"]))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     from playwright.sync_api import sync_playwright
 
@@ -335,6 +389,9 @@ def main(argv: list[str]) -> int:
 
         if "--palette" in argv:
             return dump_palette(store)
+        if "--dump" in argv:
+            path = argv[argv.index("--dump") + 1]
+            return dump_page(store, path)
         pages = list(PAGES)
         doc = Doc.objects.order_by("-id").first()
         if doc:

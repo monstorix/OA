@@ -42,6 +42,7 @@ PAGES = [
     ("scores", "/scores/"),
     ("search", "/search/?ssxs=shi&keyword=h"),
     ("templates-rd", "/templates/?doc=rundown&path=table"),
+    ("templates-xlsx", "/templates/?doc=rundown&path=xlsx"),
     ("templates-df", "/templates/?doc=docform&path=table"),
     ("tags", "/tags/"),
     ("users", "/users/"),

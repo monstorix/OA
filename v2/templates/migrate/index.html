@@ -78,13 +78,13 @@
     </form>
   </div>
   <div class="row g-3">
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">稿件总数</div><div class="h5 mb-0">{{ data_stats.total }}</div></div></div>
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">主记者有效</div><div class="h5 mb-0">{{ data_stats.rep_ok }}</div></div></div>
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">主记者缺失/悬空</div><div class="h5 mb-0{% if data_stats.rep_bad %} fg-danger{% endif %}">{{ data_stats.rep_bad }}</div></div></div>
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">绑定行</div><div class="h5 mb-0">{% if data_stats.bind_rows == -1 %}—{% else %}{{ data_stats.bind_rows }}{% endif %}</div></div></div>
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">悬空绑定</div><div class="h5 mb-0{% if data_stats.bind_orphan > 0 %} fg-danger{% endif %}">{% if data_stats.bind_orphan == -1 %}—{% else %}{{ data_stats.bind_orphan }}{% endif %}</div></div></div>
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">缺失主记者绑定</div><div class="h5 mb-0">{% if data_stats.bind_missing == -1 %}—{% else %}{{ data_stats.bind_missing }}{% endif %}</div></div></div>
-    <div class="col-12 sm:col-6 lg:col-3"><div class="card card-body py-3"><div class="small fg-3 mb-1">可自愈主记者</div><div class="h5 mb-0">{% if data_stats.rep_heal == -1 %}—{% else %}{{ data_stats.rep_heal }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">稿件总数</div><div class="h5 mb-0">{{ data_stats.total }}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">主记者有效</div><div class="h5 mb-0">{{ data_stats.rep_ok }}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">主记者缺失/悬空</div><div class="h5 mb-0{% if data_stats.rep_bad %} fg-danger{% endif %}">{{ data_stats.rep_bad }}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">绑定行</div><div class="h5 mb-0">{% if data_stats.bind_rows == -1 %}—{% else %}{{ data_stats.bind_rows }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">悬空绑定</div><div class="h5 mb-0{% if data_stats.bind_orphan > 0 %} fg-danger{% endif %}">{% if data_stats.bind_orphan == -1 %}—{% else %}{{ data_stats.bind_orphan }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">缺失主记者绑定</div><div class="h5 mb-0">{% if data_stats.bind_missing == -1 %}—{% else %}{{ data_stats.bind_missing }}{% endif %}</div></div></div>
+    <div class="col-12 sm:col-6 lg:col-3"><div class="border rounded px-3 py-3"><div class="small fg-3 mb-1">可自愈主记者</div><div class="h5 mb-0">{% if data_stats.rep_heal == -1 %}—{% else %}{{ data_stats.rep_heal }}{% endif %}</div></div></div>
   </div>
   {% if convert_result %}
     <div class="alert theme-info mt-3 mb-0" role="status">

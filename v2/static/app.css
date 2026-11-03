@@ -515,5 +515,17 @@ main { overflow-x: clip; }
    btn-solid primary 却是 blue-600）。现改为只调 `--bs-success/danger/...` token，
    所有用到该语义色的组件（徽标/实心按钮/浅底按钮/提示条）自动一致。 */
 
+/* 分段切换器（btn-check）选中态：要「选中」而不是「按下」
+   BS6 把 `:active` 与 `.btn-check:has(input:checked)` 写在同一组，选中态拿的是 active 变体：
+   底色 `l * .9`（品牌蓝 #1d5caf 会变成 #004bab）、文字 `l * .9`（白字变成 #dedede）。
+   在页面上看起来就是「发灰的白字 + 跳色的蓝」。这里改回主题原色 + 纯白字，
+   与主按钮/徽标保持同一个品牌蓝（对比度 6.56:1）。 */
+.btn-outline.btn-check:has(input:checked),
+.btn-solid.btn-check:has(input:checked) {
+  --bs-btn-active-bg: var(--bs-theme-bg);
+  --bs-btn-active-border-color: var(--bs-theme-bg);
+  --bs-btn-active-color: var(--bs-theme-contrast);
+}
+
 /* 表格行内操作：描边按钮在白底上偏淡，改用浅底（subtle）提升可辨识度，尺寸保持 btn-sm */
 .table .btn-outline.btn-sm { --bs-btn-border-color: transparent; }
