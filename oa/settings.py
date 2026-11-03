@@ -2,8 +2,9 @@
 
 设计要点：
 1. 代码与旧站 ASP 同仓但独立目录；两栈共用同一 MariaDB，按模块灰度切换。
-2. 数据库口令不入仓库：优先取 MYSQL_* 环境变量（与引擎一致），
-   否则读引擎 /opt/axonasp/config/axonasp.toml 的 [g3db] 段。
+2. 数据库口令不入仓库：优先取 `MYSQL_*` 环境变量；如需文件，用**本项目自己的**
+   `OA_DB_CONFIG`（TOML 的 `[db]` 段）。不再读 axonasp 的配置——旧站下线时
+   axonasp 会被卸载，新栈不能把启动依赖挂在它身上。
 3. 会话用签名 Cookie，基础阶段不向共享库新增任何表（零 migrate）。
 """
 
@@ -34,22 +35,31 @@ def _load_secret_key() -> str:
 
 
 def _engine_db_conf() -> dict:
-    """复用引擎 [g3db] 配置，避免在仓库里保存数据库口令。"""
-    toml_path = Path(
-        os.environ.get("AXONASP_CONFIG", "/opt/axonasp/config/axonasp.toml")
-    )
+    """数据库连接：`MYSQL_*` 环境变量 → `OA_DB_CONFIG`（本项目 TOML 的 [db] 段）→ 本机默认。
+
+    历史上曾回退读 axonasp 的 `[g3db]`：那套工具在旧站下线时会一起卸载，
+    新栈不能依赖它。如需文件式配置，请自建 `config/db.toml`（不进仓库）：
+
+        [db]
+        name = "gjxt"
+        user = "gjxt"
+        password = "..."
+        host = "127.0.0.1"
+        port = 3306
+    """
     conf: dict = {}
+    cfg_path = os.environ.get("OA_DB_CONFIG", "").strip() or str(BASE_DIR / "config" / "db.toml")
     try:
-        with toml_path.open("rb") as fh:
-            conf = tomllib.load(fh).get("g3db", {})
+        with Path(cfg_path).expanduser().open("rb") as fh:
+            conf = tomllib.load(fh).get("db", {})
     except (OSError, tomllib.TOMLDecodeError):
         conf = {}
     return {
-        "name": os.environ.get("MYSQL_DATABASE") or conf.get("mysql_database") or "gjxt",
-        "user": os.environ.get("MYSQL_USER") or conf.get("mysql_user") or "gjxt",
-        "password": os.environ.get("MYSQL_PASS") or conf.get("mysql_pass") or "",
-        "host": os.environ.get("MYSQL_HOST") or conf.get("mysql_host") or "127.0.0.1",
-        "port": int(os.environ.get("MYSQL_PORT") or conf.get("mysql_port") or 3306),
+        "name": os.environ.get("MYSQL_DATABASE") or conf.get("name") or "gjxt",
+        "user": os.environ.get("MYSQL_USER") or conf.get("user") or "gjxt",
+        "password": os.environ.get("MYSQL_PASS") or conf.get("password") or "",
+        "host": os.environ.get("MYSQL_HOST") or conf.get("host") or "127.0.0.1",
+        "port": int(os.environ.get("MYSQL_PORT") or conf.get("port") or 3306),
     }
 
 

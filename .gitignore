@@ -1,6 +1,7 @@
 # ---------- 旧 ASP 站（v1/）：源码入库，运行时产物不入库 ----------
 *.bak.asp
 site.yaml.asp
+config/*.bak
 install.lock
 v1/migrate/out/
 v1/migrate/doc_work/
@@ -12,6 +13,7 @@ v1/templates/wrk/
 # ---------- v2（仓库根）：运行时文件 ----------
 .secret_key
 .env
+config/db.toml
 staticfiles/
 media/
 *.log

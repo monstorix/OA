@@ -6,7 +6,7 @@
   <title>{% block title %}{{ site_name }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
-  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <link rel="stylesheet" href="{% static 'app.css' %}?v={{ asset_version }}">
   <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   {% block head %}{% endblock %}
 </head>
@@ -128,7 +128,7 @@
     </div>
   </dialog>
 
-  <script src="{% static 'bs_ui.js' %}"></script>
+  <script src="{% static 'bs_ui.js' %}?v={{ asset_version }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

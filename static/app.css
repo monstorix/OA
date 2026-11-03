@@ -544,6 +544,19 @@ main { overflow-x: clip; }
 .auth-brand { text-align: center; margin-bottom: 1rem; }
 .auth-brand img { max-height: 3.5rem; max-width: 16rem; }
 .auth-brand .auth-brand-icon { font-size: 2rem; color: var(--bs-primary-base); }
+/* 深色背景（墨色预设 / 自定义图片）：品牌文字反白，图片额外加半透明底保证可读 */
+.auth-page--dark .auth-brand { color: #fff; }
+.auth-page--dark .auth-brand .auth-brand-icon { color: #fff; }
+.auth-page--dark .auth-brand h1 { color: #fff; }
+.auth-page--dark .auth-brand {
+  padding: .6rem 1rem;
+  border-radius: var(--bs-radius-4);
+  background: rgba(15, 23, 42, .38);
+  backdrop-filter: blur(2px);
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
 
 /* BS6 alpha 的 `.dialog` 总是 display:flex，未 open 时只靠 opacity/visibility 隐藏，
    但仍占据文档流（实测一个隐藏的模板弹窗就撑出 600px），页面底部因此凭空多出一大截，

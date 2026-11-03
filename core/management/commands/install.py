@@ -83,9 +83,9 @@ class Command(BaseCommand):
         if missing:
             problems.append("静态资源缺失")
 
-        if not os.environ.get("DJANGO_SECRET_KEY") and "dev" not in str(
+        if not os.environ.get("OA_SECRET_KEY") and "dev" not in str(
                 connection.settings_dict.get("HOST") or ""):
-            say(WARN, "DJANGO_SECRET_KEY", "未通过环境变量设置（生产建议显式设置）")
+            say(WARN, "OA_SECRET_KEY", "未通过环境变量设置（生产建议显式设置）")
         return problems
 
     # ------------------------------------------------------------------ 建表

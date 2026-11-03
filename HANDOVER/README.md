@@ -62,7 +62,7 @@ python3 tools/check_static.py     # 模板引用的静态文件是否都存在
 python3 manage.py runserver 127.0.0.1:8802
 ```
 
-数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
+数据库连接优先读 `MYSQL_*` 环境变量；也可用 `OA_DB_CONFIG` 指向本项目自己的 TOML（`[db]` 段）。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
 
 ## 本轮（2026-11-03 第二十二轮）要点 — 上线前最终修补
 

@@ -10,12 +10,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from django.urls import NoReverseMatch, reverse
 
 from django.conf import settings
 
 from core import rbac
-from core.siteconfig import login_bg_css, site_logo, site_name
+from core.siteconfig import login_bg_css, login_bg_dark, site_logo, site_name
 
 # 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
 # 导航项按「权限」过滤，而不是按角色；None = 登录即可见
@@ -98,6 +100,18 @@ def _build_sections(user) -> list[dict]:
     return sections
 
 
+def _asset_version() -> str:
+    """静态样式/脚本的缓存指纹（app.css 的 mtime）。
+
+    登录页这类布局改动如果被浏览器缓存住旧 app.css，会出现「背景只铺一条、卡片全宽」
+    的假故障（服务端已正确渲染）。带上 ?v= 后改样式即自动失效。
+    """
+    try:
+        return str(int((Path(settings.BASE_DIR) / "static" / "app.css").stat().st_mtime))
+    except OSError:
+        return settings.APP_VERSION
+
+
 def site(request):
     user = getattr(request, "user", None)
     view_name = getattr(getattr(request, "resolver_match", None), "url_name", "") or ""
@@ -126,6 +140,7 @@ def site(request):
         "site_name": site_name(),
         "site_logo": site_logo(),
         "login_bg_css": login_bg_css(),
+        "login_bg_dark": login_bg_dark(),
         "current_user": user,
         "nav_sections": sections,
         "active_nav": active_section["key"] if active_section else "",
@@ -135,5 +150,6 @@ def site(request):
         "auth_page": view_name in ("login", "register", "findpass"),
         # 页脚：版本与并行试运行标识
         "app_version": settings.APP_VERSION,
+        "asset_version": _asset_version(),
         "parallel_mode": settings.PARALLEL_MODE,
     }

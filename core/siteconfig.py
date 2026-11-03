@@ -27,6 +27,8 @@ PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
     "paper": ("新闻纸", "linear-gradient(155deg,#f8f8f6 0%,#ecebe5 100%)"),
 }
 DEFAULT_PRESET = "sky"
+# 深色预设：登录页品牌文字需要反白（否则深底深字）
+DARK_PRESETS = frozenset({"ink"})
 
 
 def _sections() -> dict:
@@ -113,6 +115,17 @@ def login_bg_kind() -> tuple[str, str]:
     if value.startswith(("/media/", "http://", "https://")):
         return "image", value
     return "", ""
+
+
+def login_bg_dark() -> bool:
+    """登录背景是否为深色（决定品牌文字用白字还是深色字）。
+
+    图片背景无法判断明暗，统一按“可能偏暗”处理（模板会给品牌区加半透明底）。
+    """
+    kind, value = login_bg_kind()
+    if kind == "preset":
+        return value in DARK_PRESETS
+    return kind == "image"
 
 
 def set_site_values(values: dict[str, str]) -> None:

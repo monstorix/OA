@@ -1045,6 +1045,32 @@ def group_site() -> None:
 
     check("站点：设置页与登录页", _pages)
 
+    def _cache_bust():
+        html = client_for(1).get("/docs/").content.decode("utf-8")
+        assert "app.css?v=" in html, "app.css 未带缓存指纹"
+        assert "bs_ui.js?v=" in html, "bs_ui.js 未带缓存指纹"
+        return "静态资源带 ?v="
+
+    check("站点：静态资源缓存指纹", _cache_bust)
+
+    def _dark_preset():
+        src = settings.SITE_CONFIG
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "site.yaml"
+            shutil.copy(src, cfg)
+            with override_settings(SITE_CONFIG=cfg):
+                siteconfig._CACHE.clear()
+                siteconfig.set_site_values({"login_bg": "preset:ink"})
+                assert siteconfig.login_bg_dark(), "墨色预设应视为深色"
+                siteconfig.set_site_values({"login_bg": "preset:sky"})
+                assert not siteconfig.login_bg_dark(), "晨雾蓝预设应为浅色"
+                siteconfig.set_site_values({"login_bg": ""})
+                assert not siteconfig.login_bg_dark()
+        siteconfig._CACHE.clear()
+        return "深/浅背景判定正确"
+
+    check("站点：登录背景深色判定", _dark_preset)
+
 
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:

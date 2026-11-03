@@ -3,8 +3,9 @@
 {% block title %}登录 · {{ site_name }}{% endblock %}
 
 {% block content %}
-<div class="auth-page" style="background: {{ login_bg_css }};">
-  <div class="auth-card">
+<div class="auth-page d-flex align-items-center justify-content-center{% if login_bg_dark %} auth-page--dark{% endif %}"
+     style="background: {{ login_bg_css }}; min-height: 100vh;">
+  <div class="auth-card w-100" style="max-width: 24rem;">
     <div class="auth-brand">
       {% if site_logo %}
         <img src="{{ site_logo }}" alt="{{ site_name }}">
@@ -33,7 +34,6 @@
         </div>
         <button class="btn-solid theme-primary w-100" type="submit">登录</button>
       </form>
-      <p class="form-text mt-3 mb-0">沿用原系统账号，无需重新注册。</p>
       <div class="d-flex justify-content-center gap-2 mt-3">
         <a class="btn-outline theme-secondary btn-sm" href="{% url 'findpass' %}">忘记密码？</a>
         <a class="btn-outline theme-secondary btn-sm" href="{% url 'register' %}">记者注册</a>
