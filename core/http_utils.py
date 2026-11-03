@@ -40,11 +40,16 @@ def clean_filename(title: str, ext: str, *, prefix: str | int | None = None,
     return name
 
 def set_attachment(response: HttpResponse, filename: str) -> HttpResponse:
-    """就地把已有响应标成附件下载（内容已渲染/流式写入时用）。"""
+    """就地把已有响应标成附件下载（内容已渲染/流式写入时用）。
+
+    统一 Cache-Control: no-store（v1/docexport.asp 的经验）：正文导出含敏感内容，
+    必须防止中间层/浏览器缓存陈旧正文或越权缓存。
+    """
     suffix = Path(filename).suffix or ".dat"
     response["Content-Disposition"] = (
         "attachment; filename=\"export%s\"; filename*=UTF-8''%s" % (suffix, quote(filename))
     )
+    response["Cache-Control"] = "no-store"
     return response
 
 def attachment_response(data, filename: str, content_type: str = "application/octet-stream") -> HttpResponse:

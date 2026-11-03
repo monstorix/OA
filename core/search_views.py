@@ -353,6 +353,8 @@ def doc_preview(request, doc_id: int):
             "content": content,
         },
     )
+    # 正文敏感：禁止任何缓存（v1/docexport.asp 经验——防陈旧正文与越权缓存）
+    response["Cache-Control"] = "no-store"
     response["Content-Security-Policy"] = (
         "sandbox; default-src 'none'; style-src 'unsafe-inline'; "
         "img-src * data:; font-src * data:"
