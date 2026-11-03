@@ -347,6 +347,25 @@ main { overflow-x: clip; }
 .app-adv-btn .app-adv-caret { transition: transform .18s ease; }
 .app-adv-btn[aria-expanded="true"] .app-adv-caret { transform: rotate(180deg); }
 
+/* ---------- 1.6 表单保存条：吸底常驻 ----------
+   长表格（计分、串联单条目）滚动时按钮始终在视口内，不必滚到底部找保存。
+   与 #boBar 同一视觉语言，但常驻（批量条只在勾选后出现）。 */
+.app-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1020;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-top: .75rem;
+  padding: .6rem .85rem;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: .5rem;
+  box-shadow: 0 -.35rem 1rem rgba(0, 0, 0, .08);
+}
+
 /* ---------- 2. 筛选条 / 批量条 / 区块 ---------- */
 /* 批量操作条：仅在勾选后出现，吸底显示，长列表滚动时也能直接操作 */
 #boBar {

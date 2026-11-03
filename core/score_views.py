@@ -21,6 +21,7 @@ from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.siteconfig import score_total, site_name
 from core.tagconfig import platform_cfg
+from core import scope as doc_scope
 from core.common import is_editor
 import core.common as common
 
@@ -100,12 +101,9 @@ def score_page(request):
     tag_filter = _int(request.GET.get("tg"))
 
     month_docs = Doc.objects.filter(type=0, DocData__gte=start, DocData__lt=end)
-    filtered = month_docs
-    if not is_editor:
-        filtered = filtered.filter(
-            id__in=DocReporter.objects.filter(user_id=request.user.id).values("doc_id")
-        )
-    elif reporter_filter:
+    # 可见范围统一走身份组权限（编辑默认 all，记者默认 own）
+    filtered = month_docs.filter(doc_scope.filter_q(request.user))
+    if reporter_filter:
         filtered = filtered.filter(
             id__in=DocReporter.objects.filter(user_id=reporter_filter).values("doc_id")
         )

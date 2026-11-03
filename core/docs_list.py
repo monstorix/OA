@@ -28,6 +28,7 @@ from core.doclist import tag_map as _tag_map
 from core.models import Doc, DocEditLock, DocformTpl, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 
+from core import scope as doc_scope
 from core.common import clamp_page, is_editor, page_slice, parse_ids, to_int, total_pages_of
 
 ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
@@ -45,9 +46,10 @@ def doc_list(request):
     if sort_key not in SORT_KEYS:
         sort_key = ""
 
-    queryset = Doc.objects.all()
-    if getattr(user, "role", "") == "jz":
-        queryset = queryset.filter(Reporter=user.id)
+    # 可见范围统一由身份组权限决定（own/group/all）；原先按旧角色字段
+    # `user.role == "jz"` 过滤，但该字段在权限重构后已无人赋值（恒为 guest），
+    # 等于所有人都能看到全部稿件。
+    queryset = Doc.objects.all().filter(doc_scope.filter_q(user))
 
     total = queryset.count()
     total_pages = total_pages_of(total, ROWS_PER_PAGE)
@@ -125,6 +127,7 @@ def doc_list(request):
             "page": page,
             "total_pages": total_pages,
             "is_editor": is_editor(user),
+            "scope_note": doc_scope.note(user),
             "newdoc_alert": is_editor(user),
             "newest_doc_id": newest_doc_id,
             "denied_msg": denied_msg,

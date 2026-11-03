@@ -142,7 +142,7 @@ def roles_page(request):
             {
                 "id": user.id,
                 "username": user.username or "",
-                "group_key": user.role,
+                "group_key": rbac.group_key_for(user),
                 "group_label": config["groups"].get(user.role, {}).get("label", user.role),
                 "override": config["users"].get(str(user.id), ""),
             }

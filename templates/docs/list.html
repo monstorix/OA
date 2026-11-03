@@ -3,6 +3,12 @@
 {% block title %}稿件库 · {{ site_name }}{% endblock %}
 
 {% block content %}
+{% if scope_note %}
+  <div class="alert theme-info d-flex align-items-start gap-2 py-2 mb-3" role="status">
+    <i class="bi bi-eye mt-1" aria-hidden="true"></i>
+    <span class="small">{{ scope_note }}</span>
+  </div>
+{% endif %}
 {% if newdoc_alert %}
   <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
 {% endif %}

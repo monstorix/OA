@@ -23,7 +23,7 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("docs.review", "审稿（通过/不通过）", "稿件"),
     ("docs.export", "导出/下载稿件", "稿件"),
     ("docs.tag", "批量挂接标签", "稿件"),
-    ("search.use", "稿件检索", "检索"),
+    ("search.use", "稿件检索", "检索与可见范围"),
     ("scores.view", "查看稿件计分", "计分"),
     ("scores.edit", "编辑稿件计分", "计分"),
     ("docform.use", "审播单：拣选/打印/导出", "单据"),
@@ -39,8 +39,8 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("migrate.run", "迁移体检", "系统"),
     ("sysinfo.view", "管理概览", "系统"),
     # —— 检索可见范围（追加在末尾，位掩码下标不变）——
-    ("search.scope.group", "检索本组同事的稿件", "检索"),
-    ("search.scope.all", "检索全部稿件", "检索"),
+    ("search.scope.group", "可阅读本组同事的稿件（列表/检索/计分）", "检索与可见范围"),
+    ("search.scope.all", "可阅读全部稿件（列表/检索/计分）", "检索与可见范围"),
 )
 
 # 目录版本：只增不减。旧配置（位掩码里没有新权限）在 rbac 里按 UPGRADE_GRANTS 回填一次

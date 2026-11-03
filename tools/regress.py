@@ -928,10 +928,10 @@ def group_rbac() -> None:
         titles = [b["title"] for b in blocks]
         dup = {t for t in titles if titles.count(t) > 1}
         assert not dup, "权限矩阵同组出现多个框：%s（CATALOG 末尾追加新权限后必须聚合）" % dup
-        search = next(b for b in blocks if b["title"] == "检索")
+        search = next(b for b in blocks if b["title"] == "检索与可见范围")
         keys = [i["key"] for i in search["items"]]
         assert keys == ["search.use", "search.scope.group", "search.scope.all"], "检索组应含 3 项：%s" % keys
-        return "%d 个组，检索 3 项单框" % len(blocks)
+        return "%d 个组，可见范围 3 项单框" % len(blocks)
 
     check("权限：矩阵按组聚合（检索单框）", _matrix_blocks)
 
@@ -1413,7 +1413,7 @@ def group_scope() -> None:
 
     def _note():
         html = get(client, "/search/")
-        assert "当前检索范围" in html, "页面缺少范围提示"
+        assert "当前可见范围" in html, "页面缺少范围提示"
         return "提示条已渲染"
 
     def _all_scope():
@@ -1437,6 +1437,20 @@ def group_scope() -> None:
     try:
         check("检索范围：仅本人（默认）", _own_only)
         check("检索范围：页面提示当前范围", _note)
+        def _list_scope():
+            """稿件库列表与检索同一口径：默认只看本人，授予 all 后可见全部。"""
+            client = client_for(reporter.id)
+            ours = "/docs/%d/edit/" % other_doc.id
+            html = get(client, "/docs/")
+            assert ours not in html, "默认范围却看到他人稿件"
+            assert "当前可见范围" in html, "列表缺少范围提示"
+            rbac.save_group(group_key, spec["label"], original | {"search.scope.all"})
+            rbac.bust_cache()
+            html2 = get(client, "/docs/")
+            assert ours in html2, "授予 all 后列表仍看不到他人稿件"
+            return "own 隐藏 / all 可见"
+
+        check("可见范围：稿件库列表同口径", _list_scope)
         check("检索范围：授予「全部」后生效", _all_scope)
         check("检索范围：本组不含外组", _group_scope)
     finally:

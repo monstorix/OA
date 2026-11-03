@@ -117,7 +117,7 @@ def user_list(request):
         {
             "id": u.id,
             "username": u.username or "",
-            "group_key": u.role,
+            "group_key": rbac.group_key_for(u),
             "group_label": _group_label(u.role),
             "role_class": ROLE_TAG.get(u.role, "theme-secondary"),
             "doc_count": doc_counts.get(u.id, 0),
