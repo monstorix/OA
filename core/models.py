@@ -41,7 +41,7 @@ class Doc(models.Model):
 
 
 class OAUser(models.Model):
-    """用户表。urole 为中文角色名，具体权限由 core.auth.role_of 归一。"""
+    """用户表。urole 为旧库的中文角色名，经 core.rbac 映射到身份组后得出权限。"""
 
     id = models.AutoField(primary_key=True)
     urole = models.CharField(max_length=50, null=True, blank=True)
@@ -69,15 +69,16 @@ class OAUser(models.Model):
 
     @property
     def role(self) -> str:
-        from core.auth import role_of
+        """身份组 key（admin/editor/reporter 或自定义组）。"""
+        from core import rbac
 
-        return role_of(self.urole)
+        return rbac.group_key_for(self)
 
     @property
     def role_label(self) -> str:
-        from core.auth import ROLE_LABELS
+        from core import rbac
 
-        return ROLE_LABELS.get(self.role, self.role)
+        return rbac.label_for(self)
 
 
 class Tag(models.Model):

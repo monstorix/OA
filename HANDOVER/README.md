@@ -39,13 +39,13 @@
 
 ## 现有专题报告
 
-- [UX复盘与重构建议.md](../UX复盘与重构建议.md)
+- [UX复盘与重构建议.md](./UX复盘与重构建议.md)
   - 旧站入口盘点、信息架构问题、四种页面原型、标签/审播单/串联单工作流、优先级建议。
-- [前端框架迁移可行性报告.md](../前端框架迁移可行性报告.md)
+- [前端框架迁移可行性报告.md](./前端框架迁移可行性报告.md)
   - Foundation / Bootstrap / 保留 Bulma 的对比、迁移路径与风险。
 - Bootstrap 6 官方 LLM 参考：`https://getbootstrap.com/llms-full.txt`
 
-这两份报告已纳入版本库，位于仓库根目录。
+这两份专题报告已随 HANDOVER 归档，作为后续参考。
 
 ## 新会话快速启动
 
@@ -62,6 +62,17 @@ python3 manage.py runserver 127.0.0.1:8802
 ```
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
+
+## 本轮（2026-11-03 第二十轮）要点 — 权限模型 + 报告归档
+
+- **两份专题报告已归档到 `HANDOVER/`**（`UX复盘与重构建议.md`、`前端框架迁移可行性报告.md`），链接已改。
+- **授权从「中文角色」改为「权限」**：新增 `core/permissions.py`（23 个权限键）+ `core/rbac.py`
+  （内置 admin/editor/reporter + 自定义组、旧角色映射、用户直接指派）；配置存 `site_settings` 的 `rbac_*` 键，**零建表**。
+- **新管理页 `/roles/`**：组页签 + 权限矩阵 + 旧角色→组映射 + 按用户指派；默认矩阵与迁移前行为一致。
+- **代码去硬编码**：导航按权限过滤；`_admin_guard`/`migrate`/`docform`/`rundown`/`docs._own_ok` 全部改看权限；
+  `is_editor` 退化为 `docs.edit.any` 的别名。
+- **sflk**：代码已零引用（旧库列保留、不改结构）。
+- **验证**：`regress` **82/82**（新增 `rbac` 5 项）；`ui_check` 44 项；`a11y_audit` 17 页全绿。
 
 ## 本轮（2026-11-03 第十九轮）要点 — 分支预清理（v1/ + 根目录）
 
@@ -228,7 +239,7 @@ python3 manage.py runserver 127.0.0.1:8802
 4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
+   - **权限配置**：上线后到 `/roles/` 检查「旧角色 → 组」是否符合实际岗位（尤其是总监/制片人/责任编辑）；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
      并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
-   - 样式修复类任务可继续下发；每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`；
-   - 旧站下线时：把站点名/计分上限从 `config/site.yaml.asp` 切到 `SiteSetting`，再删除 `v1/`。
+   - 样式/功能任务可继续下发；每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。

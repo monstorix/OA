@@ -109,10 +109,15 @@ def doc_edit_lock(request, doc_id: int):
     return JsonResponse({"ok": True, "others": others}, json_dumps_params={"ensure_ascii": False})
 
 def _own_ok(user, doc) -> bool:
-    if is_editor(user):
+    """能否改这份稿件：有 docs.edit.any 就看全部；否则需 docs.edit.own 且确实是自己的。"""
+    from core import rbac
+
+    if rbac.has_perm(user, "docs.edit.any"):
         return True
     if not doc:
         return True
+    if not rbac.has_perm(user, "docs.edit.own"):
+        return False
     if doc.Reporter == user.id:
         return True
     return DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists()

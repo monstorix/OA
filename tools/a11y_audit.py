@@ -49,6 +49,7 @@ PAGES = [
     ("串联单", "/rundown/"),
     ("模板", "/templates/?doc=rundown&path=table"),
     ("用户", "/users/"),
+    ("身份与权限", "/roles/"),
     ("迁移", "/migrate/"),
     ("管理概览", "/manage/"),
     ("我的资料", "/myinfo/"),

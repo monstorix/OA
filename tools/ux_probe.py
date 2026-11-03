@@ -34,7 +34,7 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa
 
 PORT = int(os.environ.get("UI_PORT", "8881"))
 BASE = "http://127.0.0.1:%d" % PORT
-SHOTS = os.path.join(os.path.dirname(V2), ".screenshots")
+SHOTS = os.path.join(V2, ".screenshots")
 
 PAGES = [
     ("docs", "/docs/"),
@@ -46,6 +46,7 @@ PAGES = [
     ("templates-df", "/templates/?doc=docform&path=table"),
     ("tags", "/tags/"),
     ("users", "/users/"),
+    ("roles", "/roles/"),
     ("migrate", "/migrate/"),
 ]
 

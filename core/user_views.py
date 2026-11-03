@@ -9,7 +9,7 @@ from django.db.models import Count
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
 from core.sysinfo import environment
 from core.models import (
     Doc,
@@ -27,15 +27,14 @@ from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, to_in
 ROLES = ["记者", "编辑", "管理员"]
 ROLE_TAG = {"记者": "theme-success", "编辑": "theme-info", "管理员": "theme-danger"}
 
-def _admin_guard(request):
-    if request.user.role != "admin":
-        return redirect("/docs/?denied=area")
-    return None
+def _admin_guard(request, perm: str = "users.manage"):
+    """管理员页面的统一入口：不再判断中文角色，改看权限。"""
+    return require_perm(request, perm)
 
 @role_required()
 def manage_home(request):
     """管理概览：状态摘要 + 内容资源 / 系统管理分组入口。"""
-    denied = _admin_guard(request)
+    denied = _admin_guard(request, "sysinfo.view")
     if denied:
         return denied
     return render(
@@ -233,7 +232,7 @@ def user_delete(request, uid: int):
 
 @role_required()
 def site_settings(request):
-    denied = _admin_guard(request)
+    denied = _admin_guard(request, "site.manage")
     if denied:
         return denied
     message = ""

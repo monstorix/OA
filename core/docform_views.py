@@ -17,12 +17,13 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
+from core import rbac
 from core.http_utils import clean_filename, set_attachment, xlsx_response
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-from core.common import DATE_RE, is_editor, parse_ids, prefix_text, to_int, user_exists
+from core.common import DATE_RE, parse_ids, prefix_text, to_int, user_exists
 from core.tpldefault import get_default_id
 
 FORM_KEYS = {"title", "reporter", "gjdata", "doctype", "tags", "status", "docid", "content", "blank"}
@@ -53,9 +54,8 @@ def _parse_date_strict(raw) -> date | None:
         return None
 
 def _editor_guard(request):
-    if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
-    return None
+    """审播单打印页的就地编辑/元数据修改：需要 docform.meta 权限。"""
+    return require_perm(request, "docform.meta")
 
 def _template_payload(tpl: DocformTpl | None) -> dict:
     if tpl is None:
@@ -263,7 +263,7 @@ def _pages(payloads: list[dict]) -> list[dict]:
 @role_required()
 def docform_meta(request):
     """审播单打印页快速编辑：只改稿件元数据，绝不触碰 DocContent。"""
-    if not is_editor(request.user):
+    if not rbac.has_perm(request.user, "docform.meta"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
 
     n = to_int(request.POST.get("n"), 0)

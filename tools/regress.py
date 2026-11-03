@@ -869,6 +869,83 @@ def group_templates() -> None:
     check("模板工作台：复制模板", _copy_tpl)
 
 
+# ---------------------------------------------------------------- 身份与权限
+
+def group_rbac() -> None:
+    """身份组/权限：默认矩阵、页面守门、改权限即时生效、用户直接指派。"""
+    from core import permissions as perms_cat
+    from core import rbac
+    from core.models import OAUser
+
+    admin = OAUser.objects.filter(urole="管理员").order_by("id").first()
+    editor = OAUser.objects.filter(urole="编辑").order_by("id").first()
+    reporter = OAUser.objects.filter(urole="记者").order_by("id").first()
+    if not (admin and editor and reporter):
+        check("权限：三种角色齐备（跳过）", lambda: "skipped")
+        return
+
+    admin_client = client_for(admin.id)
+    editor_client = client_for(editor.id)
+    reporter_client = client_for(reporter.id)
+
+    def _defaults():
+        a = rbac.permissions_for(admin)
+        e = rbac.permissions_for(editor)
+        r = rbac.permissions_for(reporter)
+        assert a == set(perms_cat.ALL_PERMS), "管理员应拥有全部权限"
+        assert e == set(perms_cat.ALL_PERMS - perms_cat.EDITOR_ONLY), "编辑权限集不符：%s" % (e ^ (perms_cat.ALL_PERMS - perms_cat.EDITOR_ONLY))
+        assert r == {"docs.view", "docs.create", "docs.edit.own", "docs.export",
+                     "search.use", "scores.view"}, "记者权限集不符：%s" % sorted(r)
+        assert e < a and r < e, "权限集应逐级收窄"
+        return "管理 %d / 编辑 %d / 记者 %d" % (len(a), len(e), len(r))
+
+    check("权限：默认矩阵（管理⊃编辑⊃记者）", _defaults)
+
+    def _guards():
+        page = admin_client.get("/roles/")
+        assert page.status_code == 200, "管理员打开 /roles/ 返回 %s" % page.status_code
+        for label, client in (("编辑", editor_client), ("记者", reporter_client)):
+            resp = client.get("/roles/")
+            assert resp.status_code == 302, "%s 打开 /roles/ 应被拒，实际 %s" % (label, resp.status_code)
+            assert resp["Location"].startswith("/docs/?denied=area"), resp["Location"]
+        resp = editor_client.get("/users/")
+        assert resp.status_code == 302, "编辑打开 /users/ 应被拒，实际 %s" % resp.status_code
+        return "管理员 200；编辑/记者 302"
+
+    check("权限：管理页守门", _guards)
+
+    original = set(rbac.load_config(force=True)["groups"]["reporter"]["perms"])
+    try:
+        def _grant():
+            rbac.save_group("reporter", "记者", original | {"docs.delete"})
+            rbac.bust_cache()
+            assert rbac.has_perm(reporter, "docs.delete"), "加权限后未生效"
+            return "记者临时获得 docs.delete"
+
+        check("权限：改组权限即时生效", _grant)
+
+        def _assign():
+            rbac.set_user_group(reporter.id, "editor")
+            rbac.bust_cache()
+            assert rbac.has_perm(reporter, "docs.manage") or rbac.has_perm(reporter, "rundown.edit"), \
+                "直接指派未生效"
+            assert rbac.group_key_for(reporter) == "editor", rbac.group_key_for(reporter)
+            return "记者 → editor"
+
+        check("权限：用户直接指派优先", _assign)
+    finally:
+        rbac.save_group("reporter", "记者", original)
+        rbac.set_user_group(reporter.id, "")
+        rbac.bust_cache()
+
+    def _restored():
+        assert not rbac.has_perm(reporter, "docs.delete"), "清理后记者仍有删除权"
+        assert rbac.group_key_for(reporter) == "reporter", rbac.group_key_for(reporter)
+        return "已恢复默认"
+
+    check("权限：清理后恢复默认", _restored)
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -1010,6 +1087,7 @@ GROUPS = {
     "rundown_write": group_rundown_write,
     "misc": group_misc,
     "common": group_common,
+    "rbac": group_rbac,
     "paging": group_paging,
     "templates": group_templates,
 }

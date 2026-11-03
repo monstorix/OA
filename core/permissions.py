@@ -1,0 +1,101 @@
+"""权限目录：v2 的授权单位是「权限」，不是「角色」。
+
+背景：旧库 `oauser.urole` 存中文角色名（管理员/记者/编辑/总监…），旧站用
+`if 角色 = 编辑 then` 这类硬编码分支决定能做什么。新栈改为：
+
+- **权限目录**固定（本文件 `CATALOG`），代码只判断 `has_perm("docs.delete")` 这类能力；
+- **身份组**（admin/editor/reporter + 任意自定义组）由管理员在页面上勾选权限；
+- **旧中文角色 → 身份组** 的映射也可在页面上改，旧库字段保持不变。
+
+权限键一旦发布就不要改名；新增权限只允许**追加到末尾** —— 组的授权用位掩码
+存储（`site_settings` 的值列只有 255 字符，位掩码最省），下标即本文件里的顺序。
+"""
+
+from __future__ import annotations
+
+# (权限键, 中文名, 分组标题) —— 顺序即位掩码下标，只能追加
+CATALOG: tuple[tuple[str, str, str], ...] = (
+    ("docs.view", "查看稿件库", "稿件"),
+    ("docs.create", "新建稿件", "稿件"),
+    ("docs.edit.own", "编辑本人参与/上稿的稿件", "稿件"),
+    ("docs.edit.any", "编辑任意稿件", "稿件"),
+    ("docs.delete", "删除稿件", "稿件"),
+    ("docs.review", "审稿（通过/不通过）", "稿件"),
+    ("docs.export", "导出/下载稿件", "稿件"),
+    ("docs.tag", "批量挂接标签", "稿件"),
+    ("search.use", "稿件检索", "检索"),
+    ("scores.view", "查看稿件计分", "计分"),
+    ("scores.edit", "编辑稿件计分", "计分"),
+    ("docform.use", "审播单：拣选/打印/导出", "单据"),
+    ("docform.meta", "审播单：打印页快速编辑", "单据"),
+    ("rundown.use", "串联单：查看/打印/导出", "单据"),
+    ("rundown.edit", "串联单：编排与删除", "单据"),
+    ("tags.manage", "标签库维护", "资源"),
+    ("tags.attach", "旧稿批量挂接标签", "资源"),
+    ("templates.manage", "模板与栏目", "资源"),
+    ("users.manage", "用户管理", "系统"),
+    ("roles.manage", "身份组与权限", "系统"),
+    ("site.manage", "站点设置", "系统"),
+    ("migrate.run", "迁移体检", "系统"),
+    ("sysinfo.view", "版本与运行环境", "系统"),
+)
+
+PERM_KEYS: tuple[str, ...] = tuple(item[0] for item in CATALOG)
+PERM_LABELS: dict[str, str] = {item[0]: item[1] for item in CATALOG}
+PERM_GROUPS: dict[str, str] = {item[0]: item[2] for item in CATALOG}
+ALL_PERMS: frozenset[str] = frozenset(PERM_KEYS)
+
+EDITOR_ONLY = frozenset({
+    "users.manage", "roles.manage", "site.manage", "migrate.run", "sysinfo.view",
+})
+
+# 默认身份组：与迁移前的行为一一对应（管理员全权 / 编辑除系统管理外全权 / 记者最小集）
+DEFAULT_GROUPS: dict[str, dict] = {
+    "admin": {"label": "管理员", "perms": set(ALL_PERMS), "builtin": True},
+    "editor": {"label": "编辑", "perms": set(ALL_PERMS - EDITOR_ONLY), "builtin": True},
+    "reporter": {
+        "label": "记者",
+        "perms": {"docs.view", "docs.create", "docs.edit.own", "docs.export",
+                  "search.use", "scores.view"},
+        "builtin": True,
+    },
+}
+
+# 旧站 loginsave.asp 的中文角色 → 身份组（管理员可在页面上改）
+DEFAULT_UROLE_MAP: dict[str, str] = {
+    "管理员": "admin",
+    "编辑": "editor",
+    "记者": "reporter",
+    "总监": "editor",
+    "副总": "editor",
+    "制片人": "editor",
+    "责任编辑": "editor",
+}
+
+
+def encode_mask(perms) -> str:
+    """权限集合 → 36 进制位掩码字符串（空集合返回 "0"）。"""
+    value = 0
+    for perm in perms:
+        if perm in PERM_KEYS:
+            value |= 1 << PERM_KEYS.index(perm)
+    if value == 0:
+        return "0"
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    out = []
+    while value:
+        value, rem = divmod(value, 36)
+        out.append(digits[rem])
+    return "".join(reversed(out))
+
+
+def decode_mask(mask: str) -> set[str]:
+    """36 进制位掩码 → 权限集合（非法输入按空处理）。"""
+    mask = (mask or "").strip().lower() or "0"
+    try:
+        value = int(mask, 36)
+    except ValueError:
+        return set()
+    return {
+        perm for index, perm in enumerate(PERM_KEYS) if value & (1 << index)
+    }

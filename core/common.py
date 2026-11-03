@@ -15,7 +15,9 @@ from datetime import date
 
 from core.models import OAUser
 
-# 可编辑/可审核的角色（代码角色）：bj=编辑，admin=管理员
+# 可编辑/可审核的“代码角色”（bj=编辑、admin=管理员）。
+# ⚠ 自 2026-11-03 起授权改由权限模型承担（core.permissions / core.rbac），
+#   本常量仅保留作历史兼容；新代码请用 `rbac.has_perm(user, "docs.edit.any")`。
 EDITOR_ROLES = frozenset({"bj", "admin"})
 
 # 同上的**中文角色标签**：用于 OAUser.urole（库里存的是「编辑/管理员/总监…」这类中文值），
@@ -58,8 +60,13 @@ def to_int(raw, default: int = 0) -> int:
         return default
 
 def is_editor(user) -> bool:
-    """是否具备编辑/管理员权限（记者为 False）。"""
-    return getattr(user, "role", "") in EDITOR_ROLES
+    """是否具备「编辑任意稿件」权限（即旧口径的编辑/管理员）。
+
+    兼容别名：新代码应直接用 `rbac.has_perm(user, "docs.edit.any")` 或模板里的 `can(...)`。
+    """
+    from core import rbac
+
+    return rbac.has_perm(user, "docs.edit.any")
 
 def user_exists(uid: int) -> bool:
     """用户是否存在（用于校验表单里的记者/审稿人 id）。"""

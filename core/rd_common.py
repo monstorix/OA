@@ -22,14 +22,14 @@ from django.shortcuts import redirect, render
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
 from core.doclist import collaborator_map, tag_map
 from core.docx_export import html_to_docx
 from core.http_utils import attachment_response
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-from core.common import SAFE_FILENAME, is_editor, parse_date, prefix_text, to_int
+from core.common import SAFE_FILENAME, parse_date, prefix_text, to_int
 from core.tpldefault import get_default_id
 
 
@@ -82,9 +82,8 @@ DEFAULT_TXT_ITEM = "{seq}. {title}"
 
 
 def _editor_area_guard(request):
-    if not is_editor(request.user):
-        return redirect("/docs/?denied=area")
-    return None
+    """串联单编排/删除类动作：需要 rundown.edit 权限。"""
+    return require_perm(request, "rundown.edit")
 
 
 def _shift_day(value: date, delta: int) -> date:

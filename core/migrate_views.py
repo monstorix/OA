@@ -16,10 +16,11 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
 from core.doclist import next_free_id
 from core.models import Doc, OAUser
 from core.common import parse_ids, user_exists
+from core import rbac
 
 STRUCT_CHECKS = [
     ("doc.DocPlain", "doc", "DocPlain"),
@@ -303,7 +304,7 @@ def _cdb(raw):
 @require_POST
 @role_required()
 def migrate_oldmig(request):
-    if request.user.role != "admin":
+    if not rbac.has_perm(request.user, "migrate.run"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     _, _, tables = _probe_structure()
     if "doc_old" not in tables:
@@ -403,7 +404,7 @@ def migrate_oldmig(request):
 @require_POST
 @role_required()
 def migrate_assign(request):
-    if request.user.role != "admin":
+    if not rbac.has_perm(request.user, "migrate.run"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     docs = parse_ids(request.POST.get("docs") or "")
     users = parse_ids(request.POST.get("users") or "")
@@ -463,8 +464,9 @@ def migrate_assign(request):
 
 @role_required()
 def migrate_page(request):
-    if request.user.role != "admin":
-        return redirect("/docs/?denied=area")
+    denied = require_perm(request, "migrate.run")
+    if denied:
+        return denied
 
     action_result = ""
     convert_result = None

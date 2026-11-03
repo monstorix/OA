@@ -14,11 +14,11 @@ from django.urls import NoReverseMatch, reverse
 
 from django.conf import settings
 
+from core import rbac
 from core.siteconfig import site_name
 
 # 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
-WORK_ROLES = frozenset({"bj", "admin"})
-
+# 导航项按「权限」过滤，而不是按角色；None = 登录即可见
 NAV_SECTIONS = (
     {
         "key": "content",
@@ -29,16 +29,18 @@ NAV_SECTIONS = (
              {"docs_list", "docs_new", "docs_edit", "docs_save", "docs_new_check",
               "docs_delete", "docs_review", "docs_edit_lock", "docs_batch_tag",
               "docs_batch_download", "docs_export_docx"},
-             None),
-            ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, None),
-            ("scores", "稿件计分", "bi-star", {"scores", "score_save", "score_report"}, None),
+             "docs.view"),
+            ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, "search.use"),
+            ("scores", "稿件计分", "bi-star", {"scores", "score_save", "score_report"}, "scores.view"),
             ("docform_picker", "审播单", "bi-clipboard-check",
-             {"docform_picker", "docform_print", "docform_xlsx", "docform_meta"}, WORK_ROLES),
+             {"docform_picker", "docform_print", "docform_xlsx", "docform_meta"},
+             "docform.use"),
             ("rd_list", "播出串联单", "bi-list-ol",
              {"rd_list", "rd_edit", "rd_print", "rd_create", "rd_delete", "rd_meta",
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_save_items", "rd_delete_item",
               "rd_move_item", "rd_item_quick_edit", "rd_pick", "rd_options",
-              "rd_append_docs", "rd_export", "rd_xlsx"}, WORK_ROLES),
+              "rd_append_docs", "rd_export", "rd_xlsx"},
+             "rundown.use"),
         ),
     },
     {
@@ -47,9 +49,9 @@ NAV_SECTIONS = (
         "icon": "bi-tags",
         "items": (
             ("tags_list", "标签库", "bi-tags",
-             {"tags_list", "tag_attach", "tag_attach_apply", "tag_maint"}, WORK_ROLES),
+             {"tags_list", "tag_attach", "tag_attach_apply", "tag_maint"}, "tags.manage"),
             ("templates", "模板与栏目", "bi-layout-text-window",
-             {"templates", "template_save", "template_delete"}, WORK_ROLES),
+             {"templates", "template_save", "template_delete"}, "templates.manage"),
         ),
     },
     {
@@ -57,11 +59,12 @@ NAV_SECTIONS = (
         "label": "系统管理",
         "icon": "bi-gear",
         "items": (
-            ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, frozenset({"admin"})),
+            ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, "sysinfo.view"),
             ("user_list", "用户与权限", "bi-people",
-             {"user_list", "user_new", "user_edit", "user_delete"}, frozenset({"admin"})),
-            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, frozenset({"admin"})),
-            ("migrate", "数据迁移体检", "bi-arrow-left-right", {"migrate"}, frozenset({"admin"})),
+             {"user_list", "user_new", "user_edit", "user_delete"}, "users.manage"),
+            ("roles_page", "身份与权限", "bi-shield-lock", {"roles_page"}, "roles.manage"),
+            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
+            ("migrate", "数据迁移体检", "bi-arrow-left-right", {"migrate"}, "migrate.run"),
         ),
     },
 )
@@ -74,12 +77,12 @@ def _safe_reverse(name: str) -> str:
         return ""
 
 
-def _build_sections(role: str) -> list[dict]:
+def _build_sections(user) -> list[dict]:
     sections = []
     for raw in NAV_SECTIONS:
         items = []
-        for url_name, label, icon, matches, roles in raw["items"]:
-            if roles is not None and role not in roles:
+        for url_name, label, icon, matches, perm in raw["items"]:
+            if perm and not rbac.has_perm(user, perm):
                 continue
             url = _safe_reverse(url_name)
             if not url:
@@ -97,10 +100,9 @@ def _build_sections(role: str) -> list[dict]:
 
 def site(request):
     user = getattr(request, "user", None)
-    role = getattr(user, "role", "") or ""
     view_name = getattr(getattr(request, "resolver_match", None), "url_name", "") or ""
 
-    sections = _build_sections(role)
+    sections = _build_sections(user) if getattr(user, "is_authenticated", False) else []
     active_section = None
     active_item = None
     for section in sections:
@@ -116,12 +118,17 @@ def site(request):
         for item in section["items"]:
             item["active"] = item is active_item
 
+    # 每个请求算一次权限集：模板里统一用 `{% if 'docs.delete' in permissions %}`
+    # （Django 模板不支持带参数调用，因此不用 `can(...)`）
+    permissions = rbac.permissions_for(user)
+
     return {
         "site_name": site_name(),
         "current_user": user,
         "nav_sections": sections,
         "active_nav": active_section["key"] if active_section else "",
         "active_section": active_section,
+        "permissions": permissions,
         # 账号页（登录/注册/找回密码）自身已有引导按钮，顶栏不再重复展示
         "auth_page": view_name in ("login", "register", "findpass"),
         # 页脚：版本与并行试运行标识

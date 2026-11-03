@@ -4,7 +4,7 @@ from django.conf import settings
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
-from core import account_views, score_views, search_views, user_views, views
+from core import account_views, roles_views, score_views, search_views, user_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -22,6 +22,7 @@ urlpatterns = [
     path("scores/save/", score_views.score_save, name="scores_save"),
     path("scores/report/", score_views.score_report, name="score_report"),
     path("users/", include("core.user_urls")),
+    path("roles/", roles_views.roles_page, name="roles_page"),
     path("manage/", user_views.manage_home, name="manage_home"),
     path("site/", user_views.site_settings, name="site_settings"),
     # 旧浏览器承接页（中间件命中 IE 时就地渲染；此路由供「仍要访问」与直链使用）
