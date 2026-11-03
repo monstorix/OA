@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 
 from core import rbac, siteconfig, themes
 from core.auth import hash_password
+from core.forms import UserCreateForm
 from core.decorators import require_perm, role_required
 from core.sysinfo import environment
 from core.models import (
@@ -154,22 +155,18 @@ def user_new(request):
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
-        if form["group"] not in {g["key"] for g in groups}:
-            error = "身份组无效"
-        else:
-            error = username_error(form["username"]) or password_error(
-                form["password"], form["password2"]
-            )
-        if not error and OAUser.objects.filter(username=form["username"]).exists():
-            error = "该用户名已存在，请换一个"
-        if not error:
+        # Forms 试点：校验集中在 core.forms.UserCreateForm，视图只处理成功分支
+        form_obj = UserCreateForm(request.POST, groups=groups)
+        if form_obj.is_valid():
+            data = form_obj.cleaned_data
             user = OAUser.objects.create(
-                username=form["username"],
-                password=hash_password(form["password"].strip()),
+                username=data["username"],
+                password=hash_password(data["password"].strip()),
             )
-            rbac.set_user_group(user.id, form["group"])
-            rbac.set_legacy_urole(user.id, form["group"])
+            rbac.set_user_group(user.id, data["group"])
+            rbac.set_legacy_urole(user.id, data["group"])
             return redirect(reverse("user_list") + "?msg=created")
+        error = form_obj.first_error
     return render(
         request,
         "users/form.html",

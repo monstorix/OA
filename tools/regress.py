@@ -700,6 +700,31 @@ def group_common() -> None:
 
     check("公共：分页助手", _paging_helpers)
 
+    def _user_form():
+        """Forms 试点：用户新建的校验与文案（与迁移前一致）。"""
+        from core import rbac as _rbac
+        from core.forms import UserCreateForm
+
+        groups = [{"key": k} for k in _rbac.load_config()["groups"]]
+
+        def err(**kw):
+            data = {"username": "__ft__", "password": "Abcdef12",
+                    "password2": "Abcdef12", "group": "reporter"}
+            data.update(kw)
+            form = UserCreateForm(data, groups=groups)
+            return form.is_valid(), form.first_error
+
+        assert err(username="  ")[1] == "用户名不能为空", "空用户名文案不符"
+        assert err(username="admin")[1] == "该用户名已存在，请换一个", "重名未拦截"
+        assert err(password="abc", password2="abc")[1] == "密码必须为 8-64 位", "弱口令未拦截"
+        assert err(password2="Abcdef13")[1] == "两次输入的密码不一致", "不一致未拦截"
+        assert err(group="nope")[1] == "身份组无效", "非法组未拦截"
+        ok, msg = err(username="__ft_ok__")
+        assert ok and msg == "", "合法输入被误拒：%s" % msg
+        return "空值/重名/弱口令/不一致/非法组/合法"
+
+    check("公共：Forms 试点（用户新建）", _user_form)
+
     def _paging_pages():
         client = client_for()
         for path in ("/docs/?iPageNum=999", "/tags/?page=999", "/users/?page=999",
