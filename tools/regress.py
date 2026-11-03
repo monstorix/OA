@@ -1526,8 +1526,36 @@ def group_dbconf() -> None:
         assert conf['password'] == 'new-pass', 'PASSWORD 应优先于 PASS'
         return 'PASS 回退 / PASSWORD 优先'
 
+    def _dotenv():
+        """manage.py 的 .env 加载：支持 export/引号/注释，且不覆盖已有变量。"""
+        import sys as _sys
+        import tempfile
+        from pathlib import Path
+
+        _sys.path.insert(0, os.getcwd())
+        import manage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / '.env'
+            path.write_text('\n'.join([
+                '# comment',
+                'export OA_T_A=yes',
+                "OA_T_B='quoted'",
+                'OA_T_KEEP=from-file',
+                '',
+            ]), encoding='utf-8')
+            os.environ['OA_T_KEEP'] = 'from-shell'
+            manage._load_dotenv(str(path))
+            assert os.environ.get('OA_T_A') == 'yes', 'export 前缀未解析'
+            assert os.environ.get('OA_T_B') == 'quoted', '引号未剥离'
+            assert os.environ.get('OA_T_KEEP') == 'from-shell', '不得覆盖已有变量'
+            for k in ('OA_T_A', 'OA_T_B', 'OA_T_KEEP'):
+                os.environ.pop(k, None)
+        return 'export/引号/注释/不覆盖'
+
     try:
         check('数据库配置：MYSQL_PASSWORD 别名', _alias)
+        check('数据库配置：manage.py 加载 .env', _dotenv)
         check('数据库配置：MYSQL_PASS 回退与优先级', _pass_fallback)
     finally:
         for k in list(os.environ):

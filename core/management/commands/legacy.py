@@ -25,7 +25,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import connection
 
-from core import rbac
+from core import dbmeta, rbac
 from core.models import SiteSetting
 
 TABLE = "oauser"
@@ -122,6 +122,9 @@ class Command(BaseCommand):
         import contextlib
 
         with contextlib.redirect_stdout(self.stdout):
+            # 先把「连的是哪个库、配置来自哪里」打出来：手动执行时若 env 没进
+            # 进程，配置会静默回退到 db.toml/默认值，连错库要靠这行才能察觉。
+            print("数据库：%s" % dbmeta.describe())
             if action == "check":
                 self._check(existing, targets, missing)
             elif action == "adopt":
