@@ -108,6 +108,16 @@ class Command(BaseCommand):
         except Exception as exc:  # noqa: BLE001
             say(WARN, "检索索引", str(exc)[:70])
 
+        # 数据库索引：缺失会让列表/计分在 2 万行时退化到全表扫描（曾致单页 86s）
+        try:
+            from django.core.management import call_command as _cc
+
+            _cc("dbindex", check=True)
+        except SystemExit:
+            problems.append("数据库索引缺失：python3 manage.py dbindex --apply")
+        except Exception as exc:  # noqa: BLE001
+            say(WARN, "数据库索引", str(exc)[:70])
+
         static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.dirname(os.path.abspath(__file__))))), "static")
         must = ["app.css", "vendor/bootstrap6/bootstrap.min.css", "vendor/wangeditor/index.js"]
