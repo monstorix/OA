@@ -1576,7 +1576,58 @@ def group_dbconf() -> None:
         os.environ.update(saved)
 
 
+def group_search() -> None:
+    """中文检索：FULLTEXT(bigram) 预筛 + LIKE 精筛，以及范围（标题/正文）语义。
+
+    背景：MariaDB 无 ngram 解析器，正文 LIKE 在长正文下约 900ms（5000 条
+    3500 字样例）；bigram 词元 + 复合 FULLTEXT 后降到 15ms 量级。
+    """
+    from datetime import datetime as _dt
+
+    from django.db import connection
+
+    from core.models import Doc
+    from core.search_index import tokens_of
+
+    a = Doc.objects.create(DocTitle="__regress_srch_A__ | 防汛演练", DocContent="<p>普通正文</p>",
+                           Reporter=1, type=0, status=0, ver=1, DocData=_dt.now())
+    b = Doc.objects.create(DocTitle="__regress_srch_B__ | 普通标题", DocContent="<p>今天开展防汛应急演练</p>",
+                           Reporter=1, type=0, status=0, ver=1, DocData=_dt.now())
+    def _cases():
+        with connection.cursor() as cur:
+            for doc in (a, b):
+                cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                            [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
+
+        client = client_for()
+        both = get(client, "/search/?ssxs=shi&keyword=防汛")
+        assert ('data-pv="%d"' % a.id) in both, '标题命中缺失'
+        assert ('data-pv="%d"' % b.id) in both, '正文命中缺失'
+        title_only = get(client, "/search/?ssxs=shi&keyword=防汛&scope=title")
+        assert ('data-pv="%d"' % a.id) in title_only, '仅标题范围漏标题命中'
+        assert ('data-pv="%d"' % b.id) not in title_only, '仅标题范围误含正文命中'
+        body_only = get(client, "/search/?ssxs=shi&keyword=防汛&scope=content")
+        assert ('data-pv="%d"' % b.id) in body_only, '仅正文范围漏正文命中'
+        assert ('data-pv="%d"' % a.id) not in body_only, '仅正文范围误含标题命中'
+        return '标题 / 正文 / 范围隔离 3 例'
+
+    def _coverage():
+        import subprocess
+        import sys as _sys
+        result = subprocess.run([_sys.executable, 'manage.py', 'searchsync', '--check'],
+                                capture_output=True, text=True)
+        assert result.returncode == 0, '检索索引未就绪：%s' % (result.stdout or result.stderr)[-200:]
+        return '结构就绪且全覆盖'
+
+    try:
+        check('检索：中文命中与范围隔离', _cases)
+        check('检索：索引结构与覆盖度', _coverage)
+    finally:
+        Doc.objects.filter(id__in=[a.id, b.id]).delete()
+
+
 GROUPS = {
+    "search": group_search,
     "dbconf": group_dbconf,
     "frontend": group_frontend,
     "account": group_account,

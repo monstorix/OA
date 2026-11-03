@@ -1,0 +1,79 @@
+"""中文检索的索引层：应用层二元组（bigram）+ MariaDB/MySQL 通用 FULLTEXT。
+
+为什么不用 ngram 解析器：`WITH PARSER ngram` 是 MySQL 5.7+ 专有能力，MariaDB
+没有该插件（实测报 `Function 'ngram' is not defined`）。而 MariaDB 的默认分词器
+对中文按「非字母数字」切分，中文整句会被视为一个 token，搜「天气」命中 0 条。
+
+平替做法（实测有效，且不改服务器参数）：
+  1. 写入时把文本切成二元组，每对用下划线连接成 3 字符词元：`天气` → `天_气`；
+     MariaDB 默认 `innodb_ft_min_token_size=3`，2 字符会被忽略，加下划线正好补齐；
+  2. 词元**去重后**空格拼接存进 `DocTokens` / `DocTitleTokens` 列（去重后约
+     1KB/千字正文，避免同一 bigram 重复占位）；
+  3. 检索时把关键词按同一规则编码，`MATCH ... AGAINST('+天_气 +气很' IN BOOLEAN
+     MODE)` 预筛，再叠加原来的 LIKE 精筛（bigram 分散命中不等于连续子串）。
+
+短词退化：单字中文、1–2 字符英文无法构成 bigram，返回空串，调用方继续用 LIKE。
+"""
+
+from __future__ import annotations
+
+import re
+
+CJK = r"\u4e00-\u9fff"
+_TOKEN_RE = re.compile(r"[%s]+|[a-z0-9]+" % CJK)
+_CJK_ONE = re.compile(r"^[%s]$" % CJK)
+_TAG_RE = re.compile(r"(?is)<(script|style)[^>]*>.*?</\1>|<[^>]+>")
+_SPACE_RE = re.compile(r"[\s\u00a0\u3000]+")
+
+
+def strip_html(text: str) -> str:
+    """去标签、反转义常见实体、压缩空白（索引层只需纯文本）。"""
+    text = _TAG_RE.sub(" ", text or "")
+    text = (text.replace("&nbsp;", " ").replace("&amp;", "&")
+                .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"'))
+    return _SPACE_RE.sub(" ", text).strip()
+
+
+def _pair(a: str, b: str) -> str:
+    return a + "_" + b
+
+
+def _pad(word: str) -> str:
+    """英文数字词补足到 3 字符，越过 min_token_size 门槛。"""
+    return word if len(word) >= 3 else word + "_" * (3 - len(word))
+
+
+def tokens_of(text: str) -> str:
+    """文本 → 去重后的词元串（写入列用）。"""
+    plain = strip_html(text).lower()
+    out: set[str] = set()
+    for m in _TOKEN_RE.finditer(plain):
+        chunk = m.group(0)
+        if _CJK_ONE.match(chunk[0]):
+            if len(chunk) == 1:
+                out.add(chunk + "__")      # 孤立单字补足 3 字符
+            else:
+                for i in range(len(chunk) - 1):
+                    out.add(_pair(chunk[i], chunk[i + 1]))
+        else:
+            out.add(_pad(chunk))
+    return " ".join(sorted(out))
+
+
+def query_expr(keyword: str) -> str:
+    """关键词 → MATCH 查询串（`+` 前缀表示必须命中）；不可编码时返回空串。"""
+    kw = (keyword or "").strip().lower()
+    if not kw:
+        return ""
+    if re.fullmatch(r"[%s]+" % CJK, kw):
+        if len(kw) == 1:
+            return ""                       # 单字：交给 LIKE
+        return " ".join("+" + _pair(kw[i], kw[i + 1]) for i in range(len(kw) - 1))
+    if re.fullmatch(r"[a-z0-9]+", kw):
+        return "+" + _pad(kw)
+    return ""                               # 混合关键词（空格/标点）：交给 LIKE
+
+
+def like_pattern(keyword: str) -> str:
+    """精筛用的 LIKE 模式（与旧行为一致：包含匹配）。"""
+    return "%" + keyword + "%"

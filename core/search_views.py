@@ -20,7 +20,7 @@ from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
-from core import rbac
+from core import rbac, search_index
 from core import scope as doc_scope
 from core.common import PAGE_SIZE, clamp_page, page_slice, parse_date, to_int, total_pages_of
 import core.common as common
@@ -103,6 +103,22 @@ def doc_search(request):
         # 可见范围由身份组权限决定（own / group / all），与预览口径一致
         queryset = Doc.objects.all().filter(doc_scope.filter_q(user))
         if kw:
+            # 先用 FULLTEXT（bigram 预筛）缩小候选，再叠加原来的 LIKE 精筛：
+            # 预筛保证不扫全表，精筛保证「连续子串」语义（bigram 分散命中不算）。
+            expr = search_index.query_expr(kw)
+            if expr:
+                if scope == "title":
+                    queryset = queryset.extra(
+                        where=["MATCH(DocTitleTokens) AGAINST (%s IN BOOLEAN MODE)"], params=[expr])
+                elif scope == "content":
+                    queryset = queryset.extra(
+                        where=["MATCH(DocTokens) AGAINST (%s IN BOOLEAN MODE)"], params=[expr])
+                else:
+                    # 必须用「双列单次 MATCH」：MATCH(a) OR MATCH(b) 用不了 FULLTEXT
+                    # 索引（实测退化为全表），双列复合索引才有 type=fulltext。
+                    queryset = queryset.extra(
+                        where=["MATCH(DocTitleTokens, DocTokens) AGAINST (%s IN BOOLEAN MODE)"],
+                        params=[expr])
             if scope == "title":
                 queryset = queryset.filter(DocTitlePlain__contains=kw)
             elif scope == "content":

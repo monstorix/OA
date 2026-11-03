@@ -29,6 +29,7 @@ from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUs
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 from core.common import is_editor, to_int, user_exists
+from core.search_index import tokens_of
 import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
@@ -547,6 +548,11 @@ def doc_save(request, doc_id: int = 0):
                             "INSERT INTO doc_tags (doc_id, tags_id) VALUES (%s, %s)",
                             [write_doc_id, tag_id],
                         )
+                    # 检索索引：标题/正文与 LIKE 精筛列同步（FULLTEXT 用 bigram 词元）
+                    cur.execute(
+                        "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                        [tokens_of(title), tokens_of(content), write_doc_id],
+                    )
     except Exception as exc:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
         return _message_page(
             request,
