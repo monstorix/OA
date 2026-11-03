@@ -1,6 +1,12 @@
 """中文检索的索引层：应用层二元组（bigram）+ MariaDB/MySQL 通用 FULLTEXT。
 
-为什么不用 ngram 解析器：`WITH PARSER ngram` 是 MySQL 5.7+ 专有能力，MariaDB
+**这是临时缓解措施，不是终态。** MariaDB 上游正在加入 ngram 支持
+（https://github.com/MariaDB/server/pull/6001），合入正式版并稳定后应切回原生的
+`WITH PARSER ngram`（对 `DocTitlePlain` / `DocPlain` 直接建 FULLTEXT），届时本模块、
+`manage.py searchsync`、`DocTokens`/`DocTitleTokens` 两列与保存路径里的同步调用都可
+整体拆除；拆除清单与回滚步骤见 HANDOVER/08 的 A6「关于检索索引」。
+
+为什么现在不用 ngram：`WITH PARSER ngram` 是 MySQL 5.7+ 专有能力，当前 MariaDB
 没有该插件（实测报 `Function 'ngram' is not defined`）。而 MariaDB 的默认分词器
 对中文按「非字母数字」切分，中文整句会被视为一个 token，搜「天气」命中 0 条。
 

@@ -1,7 +1,8 @@
 """检索索引维护：建列/建 FULLTEXT、回填历史稿件、体检覆盖度。
 
-背景与方案见 `core/search_index.py` 顶部说明（MariaDB 无 ngram 解析器，
-用应用层 bigram + 3 字符编码走默认分词器）。
+**临时措施**：MariaDB 上游正在加入 ngram 支持（MariaDB/server#6001），待稳定后
+本命令连同 `core/search_index.py` 一并拆除，改用原生 `WITH PARSER ngram`。
+背景与拆除清单见 `core/search_index.py` 顶部说明与 HANDOVER/08 的 A6。
 
 用法：
     python3 manage.py searchsync --init     # 建两列 + 两个 FULLTEXT 索引（幂等）
