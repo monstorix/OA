@@ -140,7 +140,7 @@
 <section class="card card-body mb-3">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <h2 class="h5 mb-0">四、无主稿件批量指定</h2>
-    <span class="badge-subtle theme-secondary ms-auto">当前无主 {{ unassigned_count }} 篇</span>
+    <span class="badge badge-subtle theme-secondary ms-auto">当前无主 {{ unassigned_count }} 篇</span>
   </div>
   {% if unassigned_rows %}
     <div class="row g-3">
@@ -174,7 +174,7 @@
             <label class="ua-user-row d-flex align-items-center gap-2 py-1" data-name="{{ u.username|lower }}">
               <input type="checkbox" class="check ua-ucb" value="{{ u.id }}" data-name="{{ u.username }}">
               <span>{{ u.username }}</span>
-              <span class="badge-subtle theme-secondary">{{ u.urole }}</span>
+              <span class="badge badge-subtle theme-secondary">{{ u.urole }}</span>
             </label>
           {% endfor %}
         </div>

@@ -8,28 +8,14 @@
   <h1 class="app-page-title">播出串联单</h1>
   <span class="app-page-sub">按播出日期编排、打印与批量导出</span>
   <div class="app-page-actions">
-    <div class="d-flex flex-wrap gap-1">
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?rd={{ prev_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看前一日">
-        <i class="bi bi-chevron-left me-1"></i>前一日
-      </a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?rd={{ today }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}">今天</a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?rd={{ next_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看后一日">
-        后一日<i class="bi bi-chevron-right ms-1"></i>
-      </a>
-      {% if rows %}
-        <button type="button" class="btn-outline theme-secondary btn-sm" id="rdBatchBtn">
-          <i class="bi bi-download me-1"></i>批量导出
-        </button>
-      {% endif %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}">
-        <i class="bi bi-table me-1"></i>模板与栏目
-      </a>
-    </div>
-    <form method="get" action="{% url 'rd_list' %}" class="d-flex gap-1">
-      {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
-      <input class="form-control form-control-sm rd-daypick-input" type="date" name="rd" value="{{ target }}" aria-label="播出日期" style="max-width:10rem;">
-      <button class="btn-outline theme-secondary btn-sm" type="submit">查看当日</button>
-    </form>
+    {% if rows %}
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdBatchBtn">
+        <i class="bi bi-download me-1"></i>批量导出
+      </button>
+    {% endif %}
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}">
+      <i class="bi bi-table me-1"></i>模板与栏目
+    </a>
     <button type="button" class="btn-solid theme-primary btn-sm"
             data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
       <i class="bi bi-plus-lg me-1"></i>新建串联单
@@ -114,12 +100,26 @@
   </div>
 {% endif %}
 
-{% if rows %}
-  <section class="app-list">
-    <header class="app-list-head">
-      <h2 class="app-list-title">当日串联单</h2>
-      <span class="badge badge-subtle theme-secondary">共 {{ rows|length }} 份</span>
+{# 日期浏览与排序放进列表标题行，页头只留动作：避免一行挤 6 个控件 #}
+<section class="app-list">
+  <header class="app-list-head">
+    <div class="btn-group btn-group-sm" role="group" aria-label="按播出日期切换">
+      <a class="btn-outline theme-secondary" href="{% url 'rd_list' %}?rd={{ prev_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看前一日">
+        <i class="bi bi-chevron-left me-1"></i>前一日
+      </a>
+      <a class="btn-outline theme-secondary" href="{% url 'rd_list' %}?rd={{ today }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}">今天</a>
+      <a class="btn-outline theme-secondary" href="{% url 'rd_list' %}?rd={{ next_day }}{% if sort_key %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}{% endif %}" title="查看后一日">
+        后一日<i class="bi bi-chevron-right ms-1"></i>
+      </a>
+    </div>
+    <form method="get" action="{% url 'rd_list' %}" class="d-flex gap-1">
+      {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
+      <input class="form-control form-control-sm rd-daypick-input" type="date" name="rd" value="{{ target }}" aria-label="播出日期" style="max-width:10rem;">
+      <button class="btn-outline theme-secondary btn-sm" type="submit">查看当日</button>
+    </form>
+    {% if rows %}
       <div class="app-list-actions">
+        <span class="badge badge-subtle theme-secondary">共 {{ rows|length }} 份</span>
         <span class="app-list-hint">排序</span>
         <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
           <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
@@ -140,8 +140,10 @@
           </a>
         </div>
       </div>
-    </header>
+    {% endif %}
+  </header>
 
+  {% if rows %}
     <div class="table-responsive">
       <table class="table table-hover app-table">
         <thead>
@@ -192,20 +194,20 @@
         </tbody>
       </table>
     </div>
-  </section>
-{% else %}
-  <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-list-check fs-2 fg-3"></i>
-    <h2 class="h5 mt-3 mb-1">该日期还没有串联单</h2>
-    <p class="fg-3 mb-3">点右上角「新建串联单」创建当日编排。</p>
-    <div>
-      <button type="button" class="btn-solid theme-primary btn-sm"
-              data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
-        <i class="bi bi-plus-lg me-1"></i>新建串联单
-      </button>
+  {% else %}
+    <div class="card card-body text-center py-5 mt-4">
+      <i class="bi bi-list-check fs-2 fg-3"></i>
+      <h2 class="h5 mt-3 mb-1">该日期还没有串联单</h2>
+      <p class="fg-3 mb-3">选其他日期，或用右上角「新建串联单」创建当日编排。</p>
+      <div>
+        <button type="button" class="btn-solid theme-primary btn-sm"
+                data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+          <i class="bi bi-plus-lg me-1"></i>新建串联单
+        </button>
+      </div>
     </div>
-  </div>
-{% endif %}
+  {% endif %}
+</section>
 
 <dialog class="dialog" id="rdCreateModal">
   <form method="post" action="{% url 'rd_create' %}">

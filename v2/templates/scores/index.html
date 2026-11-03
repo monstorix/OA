@@ -76,28 +76,31 @@
   </form>
 </section>
 
-<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-  <div class="btn-group btn-group-sm" role="group" aria-label="月份切换">
-    <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ prev_month }}{{ filter_q }}" title="上一月">
-      <i class="bi bi-chevron-left me-1"></i>上月
-    </a>
-    <button class="btn-outline theme-secondary" type="button" disabled>{{ month }}</button>
-    <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ next_month }}{{ filter_q }}" title="下一月">
-      下月<i class="bi bi-chevron-right ms-1"></i>
-    </a>
-  </div>
-  <span class="small fg-3 ms-auto">
-    {% if is_editor %}
-      当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿总分 <strong class="fg-1">{{ total }}</strong> 分
-    {% else %}
-      参与稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="fg-1">{{ mine_score }}</strong> 分
-    {% endif %}
-  </span>
-</div>
-
 {% if filter_hint %}<div class="alert theme-warning" role="alert">{{ filter_hint }}</div>{% endif %}
 {% if notice %}<div class="alert theme-success" role="alert">{{ notice }}</div>{% endif %}
 {% if warning %}<div class="alert theme-warning" role="alert">{{ warning }}</div>{% endif %}
+
+<section class="app-list">
+  <header class="app-list-head">
+    <div class="btn-group btn-group-sm" role="group" aria-label="月份切换">
+      <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ prev_month }}{{ filter_q }}" title="上一月">
+        <i class="bi bi-chevron-left me-1"></i>上月
+      </a>
+      <button class="btn-outline theme-secondary" type="button" disabled>{{ month }}</button>
+      <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ next_month }}{{ filter_q }}" title="下一月">
+        下月<i class="bi bi-chevron-right ms-1"></i>
+      </a>
+    </div>
+    <div class="app-list-actions">
+      <span class="app-list-hint">
+        {% if is_editor %}
+          当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿总分 <strong class="fg-1">{{ total }}</strong> 分
+        {% else %}
+          参与稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="fg-1">{{ mine_score }}</strong> 分
+        {% endif %}
+      </span>
+    </div>
+  </header>
 
 {% if rows %}
   {% if is_editor %}
@@ -126,9 +129,9 @@
                     <i class="bi {% if row.doc.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
                   </span>
                   <strong>{{ row.title }}</strong>
-                  {% if row.status_code == 1 %}<span class="badge-subtle theme-success">已通过</span>
-                  {% elif row.status_code == 2 %}<span class="badge-subtle theme-danger">未通过</span>
-                  {% else %}<span class="badge-subtle theme-warning">未审</span>{% endif %}
+                  {% if row.status_code == 1 %}<span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>已通过</span>
+                  {% elif row.status_code == 2 %}<span class="badge badge-subtle theme-danger"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>未通过</span>
+                  {% else %}<span class="badge badge-subtle theme-warning"><i class="bi bi-clock me-1" aria-hidden="true"></i>未审</span>{% endif %}
                 </div>
               </td>
               <td data-cell="标签与日期">
@@ -148,7 +151,7 @@
                   {% if row.p_count == 0 %}
                     <span class="small fg-3">未绑定记者（不可计分）</span>
                   {% elif row.p_count > 3 %}
-                    <span class="badge-subtle theme-warning" title="参与记者：{{ row.names }}">综合报道（{{ row.p_count }} 名记者）· 不计分</span>
+                    <span class="badge badge-subtle theme-warning" title="参与记者：{{ row.names }}"><i class="bi bi-people me-1" aria-hidden="true"></i>综合报道（{{ row.p_count }} 名记者）· 不计分</span>
                   {% elif row.can_score %}
                     {% for p in row.participants %}
                       <div class="d-flex align-items-center gap-2 mb-1">
@@ -161,7 +164,7 @@
                     {% endfor %}
                     <div class="d-flex align-items-center gap-2 mt-1">
                       <span class="small fg-3">分配合计</span>
-                      <span class="badge-subtle theme-secondary ds-sum" data-doc="{{ row.doc.id }}" data-total="{{ total }}">0</span>
+                      <span class="badge badge-subtle theme-secondary ds-sum" data-doc="{{ row.doc.id }}" data-total="{{ total }}">0</span>
                       <span class="small fg-3">/ {{ total }} 分</span>
                     </div>
                   {% else %}
@@ -209,6 +212,7 @@
     <p class="form-text mb-0">仅统计提交时间落在所选月份的标准稿件。</p>
   </div>
 {% endif %}
+</section>
 {% endblock %}
 
 {% block scripts %}
