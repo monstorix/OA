@@ -36,6 +36,7 @@
 - [02-架构与约定.md](./02-架构与约定.md)
 - [03-验证与后续.md](./03-验证与后续.md)
 - [07-设计系统.md](./07-设计系统.md)（当前与后续页面必须遵守的 Bootstrap 6 组件规范）
+- [08-旧站下线清单.md](./08-旧站下线清单.md)（并行试运行 → 正式切换 → 清理，含回滚手册）
 
 ## 现有专题报告
 
@@ -249,7 +250,9 @@ python3 manage.py runserver 127.0.0.1:8802
 4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
+   - **上线前最终修补**（试用反馈 3 项：稿件库标题列宽度 / 站点 Logo 与登录背景 / 系统管理按钮与顺序），
+     完成后按 [08-旧站下线清单.md](./08-旧站下线清单.md) 的阶段 A 验收；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
      并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
-   - 样式/功能任务可继续下发；每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。
+   - 每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。
