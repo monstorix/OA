@@ -1396,6 +1396,12 @@ def group_scope() -> None:
     group_key = rbac.group_key_for(reporter)
     spec = rbac.group_of(reporter)
     original = set(spec["perms"])
+    # 前置：把该组重置为出厂默认，避免上次中断残留的 scope 授权让后面的用例连锁失败
+    from core import permissions as perms_cat
+
+    if group_key in perms_cat.DEFAULT_GROUPS:
+        rbac.save_group(group_key, spec["label"], set(perms_cat.DEFAULT_GROUPS[group_key]["perms"]))
+        rbac.bust_cache()
     client = client_for(reporter.id)
 
     def _own_only():
@@ -1447,8 +1453,12 @@ def group_scope() -> None:
             rbac.save_group(group_key, spec["label"], original | {"search.scope.all"})
             rbac.bust_cache()
             html2 = get(client, "/docs/")
-            assert ours in html2, "授予 all 后列表仍看不到他人稿件"
-            return "own 隐藏 / all 可见"
+            # 可见但不可编辑：应出现「阅读」按钮（data-pv），且没有编辑链接
+            assert ('data-pv="%d"' % other_doc.id) in html2, "授予 all 后未出现阅读入口"
+            assert ours not in html2, "无编辑权却仍渲染编辑链接"
+            # 预览本身必须放行（越权时才 404）
+            assert client.get("/docs/%d/preview/" % other_doc.id).status_code == 200, "只读预览被拒"
+            return "own 隐藏 / all 只读可见"
 
         check("可见范围：稿件库列表同口径", _list_scope)
         check("检索范围：授予「全部」后生效", _all_scope)

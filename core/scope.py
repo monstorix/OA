@@ -86,6 +86,22 @@ def can_see(user, doc) -> bool:
     return False
 
 
+def can_edit(user, doc) -> bool:
+    """能否改这份稿件（唯一判定，列表按钮与保存校验共用）。
+
+    有 `docs.edit.any` → 全部；否则需 `docs.edit.own` 且是主记者或合作记者。
+    """
+    if rbac.has_perm(user, "docs.edit.any"):
+        return True
+    if not doc:
+        return True
+    if not rbac.has_perm(user, "docs.edit.own"):
+        return False
+    if doc.Reporter == getattr(user, "id", None):
+        return True
+    return DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists()
+
+
 def note(user) -> str:
     """页面上的一句话提示；全量范围时无需提示。"""
     scope = scope_of(user)

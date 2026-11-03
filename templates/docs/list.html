@@ -81,8 +81,14 @@
               <td class="col-check"><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
               <td class="text-nowrap col-aux">{{ row.id }}</td>
               <td class="col-title">
-                <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
-                   title="{{ row.title }}">{{ row.title }}</a>
+                {% if row.can_edit %}
+                  <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
+                     title="{{ row.title }}">{{ row.title }}</a>
+                {% else %}
+                  {# 只读他人稿：点标题即打开只读预览，而不是进编辑页被拒 #}
+                  <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
+                          title="{{ row.title }}（只读预览）">{{ row.title }}</button>
+                {% endif %}
               </td>
               <td class="d-none lg:d-table-cell">
                 <div class="d-flex flex-wrap gap-1">
@@ -136,10 +142,18 @@
               </td>
               <td class="text-nowrap">
                 <div class="d-flex align-items-center gap-1">
-                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
-                     title="在新窗口打开编辑页">
-                    <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编辑</span>
-                  </a>
+                  {% if row.can_edit %}
+                    <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
+                       title="在新窗口打开编辑页">
+                      <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编辑</span>
+                    </a>
+                  {% else %}
+                    {# 无编辑权（如只读他人稿）时给「阅读」而不是点进去被拒 #}
+                    <button type="button" class="btn-subtle theme-secondary btn-sm" data-pv="{{ row.id }}"
+                            title="只读预览">
+                      <i class="bi bi-book me-1"></i><span class="d-none md:d-inline">阅读</span>
+                    </button>
+                  {% endif %}
                   {% if is_editor %}
                     <form method="post" action="{% url 'docs_delete' row.id %}" class="d-inline"
                           data-confirm="确定删除该稿件吗？" data-danger>
@@ -175,6 +189,7 @@
     </div>
   </div>
 {% endif %}
+{% include "partials/preview_dialog.html" %}
 {% endblock %}
 
 {% block scripts %}

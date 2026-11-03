@@ -464,6 +464,18 @@ main { overflow-x: clip; }
 @media (min-width: 1600px) {
   .app-table .col-aux { display: table-cell; }
 }
+/* 只读行：标题改成按钮（触发只读预览），外观与标题链接一致 */
+.app-table .col-title .app-title-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-accent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.app-table .col-title .app-title-btn:hover { text-decoration: underline; }
+
 .app-table .col-title .app-title-link {
   display: -webkit-box;
   -webkit-line-clamp: 2;

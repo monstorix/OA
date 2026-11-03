@@ -110,18 +110,10 @@ def doc_edit_lock(request, doc_id: int):
     return JsonResponse({"ok": True, "others": others}, json_dumps_params={"ensure_ascii": False})
 
 def _own_ok(user, doc) -> bool:
-    """能否改这份稿件：有 docs.edit.any 就看全部；否则需 docs.edit.own 且确实是自己的。"""
-    from core import rbac
+    """能否改这份稿件：判定逻辑在 `core.scope.can_edit`（列表按钮共用同一口径）。"""
+    from core import scope as doc_scope
 
-    if rbac.has_perm(user, "docs.edit.any"):
-        return True
-    if not doc:
-        return True
-    if not rbac.has_perm(user, "docs.edit.own"):
-        return False
-    if doc.Reporter == user.id:
-        return True
-    return DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists()
+    return doc_scope.can_edit(user, doc)
 
 def _render_rev_diff(diff_text: str | None) -> str:
     """旧站 RenderRevDiff 的等价实现：纯文本操作序列 → 转义后的 del/ins。"""

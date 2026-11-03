@@ -243,38 +243,9 @@
   </div>
 {% endif %}
 
-<dialog class="dialog" id="pvDialog" style="width:min(96vw,980px);">
-  <div class="dialog-header">
-    <h2 class="dialog-title h5">稿件只读预览</h2>
-    <button type="button" class="btn-close" data-close-pv aria-label="关闭"></button>
-  </div>
-  <div class="dialog-body p-0">
-    <iframe id="pvFrame" sandbox="" style="width:100%;height:72vh;border:0;background:#fff;" title="稿件预览"></iframe>
-  </div>
-</dialog>
+{% include "partials/preview_dialog.html" %}
 {% endblock %}
 
 {% block scripts %}
 <script src="{% static 'batchops.js' %}?v=20261102"></script>
-<script>
-  (function () {
-    var dialog = document.getElementById('pvDialog');
-    var frame = document.getElementById('pvFrame');
-    if (!dialog || !frame) { return; }
-    function closePreview() {
-      if (dialog.open) { dialog.close(); }
-      frame.src = 'about:blank';
-    }
-    document.addEventListener('click', function (event) {
-      var btn = event.target.closest ? event.target.closest('[data-pv]') : null;
-      if (btn) {
-        frame.src = '/docs/' + btn.getAttribute('data-pv') + '/preview/';
-        if (!dialog.open) { dialog.showModal(); }
-        return;
-      }
-      if (event.target.closest && event.target.closest('[data-close-pv]')) { closePreview(); }
-    });
-    dialog.addEventListener('close', function () { frame.src = 'about:blank'; });
-  })();
-</script>
 {% endblock %}

@@ -100,6 +100,8 @@ def doc_list(request):
                 "tags": tags.get(doc.id, []),
                 "extra_count": collaborators.get(doc.id, {}).get("count", 0),
                 "extra_names": "、".join(collaborators.get(doc.id, {}).get("names", [])),
+                # 无编辑权时列表显示「阅读」而非「编辑」（避免点进去才被拒）
+                "can_edit": doc_scope.can_edit(user, doc),
             }
         )
 
