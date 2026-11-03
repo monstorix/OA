@@ -633,12 +633,14 @@ def group_common() -> None:
     from core import common
 
     def _password():
-        assert common.password_error("123") == "密码必须为 6-32 位", "短口令未拦截"
-        assert common.password_error("a" * 33) == "密码必须为 6-32 位", "超长口令未拦截"
-        assert common.password_error("abcdef", "abcdeg") == "两次输入的密码不一致", "不一致未拦截"
-        assert common.password_error("abcdef", " abcdef ") == "", "前后空格应被容忍"
-        assert common.password_error("abcdef") == "", "单参数（改密场景）应通过"
-        return "4 种情形"
+        assert common.password_error("Ab1!xyz") == "密码必须为 8-64 位", "短口令未拦截"
+        assert common.password_error("A" * 65) == "密码必须为 8-64 位", "超长口令未拦截"
+        assert common.password_error("aaaaaaaa") == "密码不能是重复的同一字符", "全同字符未拦截"
+        assert common.password_error("12345678") == "密码过于常见，请更换更复杂的密码", "弱口令未拦截"
+        assert common.password_error("Ab1!xyz9", "Ab1!xya") == "两次输入的密码不一致", "不一致未拦截"
+        assert common.password_error("Ab1!xyz9", " Ab1!xyz9 ") == "", "前后空格应被容忍"
+        assert common.password_error("Ab1!xyz9") == "", "单参数（改密场景）应通过"
+        return "7 种情形"
 
     check("公共：口令校验", _password)
 
@@ -1680,7 +1682,53 @@ def group_search() -> None:
         Doc.objects.filter(id__in=[a.id, b.id]).delete()
 
 
+def group_auth() -> None:
+    """登录安全：历史 MD5 惰性升级为 bcrypt；连续失败限速。"""
+    import hashlib
+
+    from core.auth import hash_password
+    from core.models import OAUser
+
+    def _rehash():
+        legacy = OAUser.objects.create(
+            username="__regress_md5__",
+            password=hashlib.md5(b"legacy-pass-1").hexdigest().upper(),
+        )
+        try:
+            # 必须用未登录的 Client：client_for() 自带会话，登录视图会直接跳转
+            resp = Client(HTTP_HOST="localhost").post(
+                "/login/", {"username": "__regress_md5__", "password": "legacy-pass-1"})
+            assert resp.status_code == 302, "MD5 账号登录失败"
+            legacy.refresh_from_db()
+            assert legacy.password.startswith("$2"), "登录后未升级为 bcrypt"
+            again = Client(HTTP_HOST="localhost").post(
+                "/login/", {"username": "__regress_md5__", "password": "legacy-pass-1"})
+            assert again.status_code == 302, "升级后无法登录"
+            return "MD5 → bcrypt，升级后仍可登录"
+        finally:
+            legacy.delete()
+
+    def _throttle():
+        user = OAUser.objects.create(username="__regress_thr__",
+                                     password=hash_password("right-pass-1"))
+        try:
+            c = Client(HTTP_HOST="localhost")
+            for _ in range(5):
+                c.post("/login/", {"username": "__regress_thr__", "password": "wrong-pass"})
+            resp = c.post("/login/", {"username": "__regress_thr__", "password": "right-pass-1"})
+            html = resp.content.decode("utf-8", "replace")
+            assert resp.status_code == 200, "锁定期间仍登录成功"
+            assert "尝试次数过多" in html, "未提示锁定"
+            return "5 次失败后锁定"
+        finally:
+            user.delete()
+
+    check("登录：MD5 惰性升级", _rehash)
+    check("登录：连续失败限速", _throttle)
+
+
 GROUPS = {
+    "auth": group_auth,
     "search": group_search,
     "dbconf": group_dbconf,
     "frontend": group_frontend,

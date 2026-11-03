@@ -1,0 +1,111 @@
+"""口令安全审计：MD5 存量、共享口令、可猜中的弱口令。
+
+背景：旧站口令是**无盐 MD5**（32 位十六进制），新代码用 bcrypt。历史账号只要不改密
+就一直停留在 MD5，而 MD5 无盐 → 库一旦泄露等同明文；同一明文在库里是同一个哈希，
+所以「多人共享同一口令」可以直接被看出来（这也是迁移前唯一的取证机会）。
+
+**顺序很重要**：先在旧哈希上跑本审计（`--export` 出清单），再开登录惰性 rehash
+（`core.auth.authenticate`）。一旦 rehash，同明文会变成不同盐的哈希，共享关系就查不到了。
+
+用法：
+    python3 manage.py pwdaudit                # 摘要
+    python3 manage.py pwdaudit --export a.txt # 另存「共享口令 / 弱口令」账号清单
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+
+from django.core.management.base import BaseCommand
+from django.db import connection
+
+# MD5 无盐 → 可以本地算哈希比对；bcrypt 做不到（这正是要尽快清掉 MD5 的原因之一）
+WEAK = (
+    "123456", "1234567", "12345678", "123456789", "1234567890",
+    "111111", "11111111", "000000", "00000000", "888888", "88888888",
+    "password", "passw0rd", "qwerty", "qwerty123", "abc123", "abc12345",
+    "admin", "admin123", "administrator", "root", "test", "test123",
+    "666666", "123123", "112233", "a123456", "1qaz2wsx", "qazwsx",
+    "woaini", "5201314", "iloveyou", "woaini1314", "asdfghjkl",
+)
+
+OK = "\033[32m✓\033[0m"
+BAD = "\033[31m✗\033[0m"
+WARN = "\033[33m!\033[0m"
+
+
+def _is_md5(stored: str) -> bool:
+    return len(stored or "") == 32 and re.fullmatch(r"[0-9a-fA-F]{32}", stored) is not None
+
+
+def _md5(raw: str) -> str:
+    return hashlib.md5(raw.encode("utf-8")).hexdigest().upper()
+
+
+class Command(BaseCommand):
+    help = "口令安全审计（MD5 存量 / 共享口令 / 弱口令）"
+
+    def add_arguments(self, parser):
+        parser.add_argument("--export", default="", help="把问题账号清单写到文件")
+
+    def handle(self, *args, **opts):
+        with connection.cursor() as cur:
+            cur.execute("SELECT id, username, password FROM oauser ORDER BY id")
+            rows = [(i, n or "", p or "") for i, n, p in cur.fetchall()]
+
+        total = len(rows)
+        md5_rows = [r for r in rows if _is_md5(r[2])]
+        bcrypt_rows = [r for r in rows if r[2].startswith("$2")]
+        other = [r for r in rows if r not in md5_rows and r not in bcrypt_rows]
+
+        self.stdout.write("账号总数 %d" % total)
+        self.stdout.write("  %s bcrypt：%d" % (OK, len(bcrypt_rows)))
+        self.stdout.write("  %s MD5（无盐，需尽快淘汰）：%d%s" % (
+            BAD if md5_rows else OK, len(md5_rows),
+            "" if not md5_rows else "  占 %.0f%%" % (100.0 * len(md5_rows) / total)))
+        if other:
+            self.stdout.write("  %s 其他/空口令：%d" % (WARN, len(other)))
+
+        # 共享口令：同一哈希对应多个账号
+        by_hash: dict[str, list[str]] = {}
+        for _, name, pwd in md5_rows:
+            by_hash.setdefault(pwd, []).append(name)
+        shared = {h: names for h, names in by_hash.items() if len(names) > 1}
+        self.stdout.write("\n%s 共享同一口令的分组：%d 组，涉及 %d 个账号" % (
+            BAD if shared else OK, len(shared), sum(len(v) for v in shared.values())))
+        for names in sorted(shared.values(), key=len, reverse=True)[:10]:
+            self.stdout.write("   %2d 人：%s" % (len(names), "、".join(names[:8]) +
+                                                ("…" if len(names) > 8 else "")))
+
+        # 弱口令：只对 MD5 有效（无盐可直接验算）
+        weak_hits = []
+        if md5_rows:
+            table = {_md5(w): w for w in WEAK}
+            for _, name, pwd in md5_rows:
+                if pwd.upper() in table:
+                    weak_hits.append((name, table[pwd.upper()]))
+        self.stdout.write("\n%s 可被直接猜中的弱口令：%d 个账号" % (
+            BAD if weak_hits else OK, len(weak_hits)))
+        for name, pwd in weak_hits[:10]:
+            self.stdout.write("   %-12s → %s" % (name, pwd))
+
+        if opts["export"]:
+            path = opts["export"]
+            buf = io.StringIO()
+            buf.write("# OA 口令审计清单（%d 账号 / MD5 %d）\n" % (total, len(md5_rows)))
+            buf.write("\n[共享口令]\n")
+            for names in sorted(shared.values(), key=len, reverse=True):
+                buf.write("  %2d 人：%s\n" % (len(names), "、".join(names)))
+            buf.write("\n[弱口令]\n")
+            for name, pwd in weak_hits:
+                buf.write("  %-12s → %s\n" % (name, pwd))
+            buf.write("\n[仍为 MD5 的账号]\n")
+            for _, name, _p in md5_rows:
+                buf.write("  %s\n" % name)
+            io.open(path, "w", encoding="utf-8").write(buf.getvalue())
+            self.stdout.write("\n清单已写入 %s" % path)
+
+        self.stdout.write("\n建议顺序：① 导出清单并通知相关人改密 → ② 观察一周 → "
+                          "③ 登录惰性 rehash 兜底升级剩余 MD5 → ④ 复查本命令确认归零")

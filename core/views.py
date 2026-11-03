@@ -22,9 +22,31 @@ def login_view(request):
     if request.method == "POST":
         username = (request.POST.get("username") or "").strip()
         password = request.POST.get("password") or ""
-        user = authenticate(username, password)
-        if user is None:
-            error = "用户名或密码不正确"
+        # 失败限速：同一会话连续 5 次失败后锁 5 分钟，挡住脚本化的口令猜测。
+        # 注意：会话存在签名 Cookie 里，清 Cookie 可绕过——真正的分布式限速应放
+        # 数据库或缓存；这里先挡住最常见的暴力尝试，不引入新依赖。
+        import time as _time
+
+        now = _time.time()
+        locked_until = float(request.session.get("login_locked_until") or 0)
+        if locked_until > now:
+            error = "尝试次数过多，请 %d 秒后再试" % int(locked_until - now)
+            user = None
+            locked = True
+        else:
+            locked = False
+            user = authenticate(username, password)
+        if locked:
+            pass
+        elif user is None:
+            fails = int(request.session.get("login_fails") or 0) + 1
+            if fails >= 5:
+                request.session["login_locked_until"] = now + 300
+                request.session["login_fails"] = 0
+                error = "尝试次数过多，请 5 分钟后再试"
+            else:
+                request.session["login_fails"] = fails
+                error = "用户名或密码不正确（还可尝试 %d 次）" % (5 - fails)
         else:
             request.session.flush()
             request.session["uid"] = user.id

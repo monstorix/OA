@@ -69,7 +69,7 @@
 | 项 | 原理由（已变化的部分） | 新结论 |
 | --- | --- | --- |
 | 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | 约束解除，**可评估**：收益是「空环境一键建库」，成本是要为 14 张既有表 + 生成列 + FULLTEXT 写初始 migration。建议等 D3 之后单独做一次试点（先 `inspectdb` 比对） |
-| 迁到 `contrib.auth` | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 约束仅部分解除（历史口令仍是 MD5）。收益/风险比仍差，**保持不建议**；可做的是「登录时惰性 rehash 成 bcrypt」，与 auth 迁移无关 |
+| 迁到 `contrib.auth` | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 约束仅部分解除（历史口令仍是 MD5）。收益/风险比仍差，**保持不建议**；真正的问题不是「没用 contrib.auth」，而是**无盐 MD5 存量**——已用「审计 + 登录惰性 rehash + 策略收紧」处理（见 03 的 2026-11-04 安全整改），与是否迁 auth 无关 |
 | 用 `permission_required` | 自研 `perm_required` 对接权限目录 | 与旧站无关，**保持不建议** |
 
 ## 3. 数据库层专项（68 处原生 SQL 的去向）

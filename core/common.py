@@ -113,10 +113,25 @@ def prefix_text(pattern: str, platform: str, type_name: str, column_csv: str) ->
     return text.replace("{col}", columns)
 
 
+# 常见弱口令（与新密码策略配套）：命中即拒绝。旧站允许 6 位且无黑名单，
+# 导致大量账号使用同一批弱口令；新设/改密时从这里开始收紧。
+WEAK_PASSWORDS = frozenset({
+    "123456", "1234567", "12345678", "123456789", "1234567890",
+    "111111", "11111111", "000000", "00000000", "888888", "88888888",
+    "password", "passw0rd", "qwerty", "qwerty123", "abc123", "abc12345",
+    "admin", "admin123", "administrator", "666666", "123123", "112233",
+    "a123456", "1qaz2wsx", "qazwsx", "5201314", "woaini1314", "iloveyou",
+})
+
+
 def password_error(pass1: str, pass2: str | None = None) -> str:
-    """口令校验：长度 6-32；传了 pass2 时要求两次一致。返回错误文案，空串表示通过。"""
-    if len(pass1) < 6 or len(pass1) > 32:
-        return "密码必须为 6-32 位"
+    """口令校验：8-64 位、非全同字符、非常见弱口令；传了 pass2 时要求两次一致。"""
+    if len(pass1) < 8 or len(pass1) > 64:
+        return "密码必须为 8-64 位"
+    if len(set(pass1)) == 1:
+        return "密码不能是重复的同一字符"
+    if pass1.strip().lower() in WEAK_PASSWORDS:
+        return "密码过于常见，请更换更复杂的密码"
     if pass2 is not None and pass1.strip() != pass2.strip():
         return "两次输入的密码不一致"
     return ""

@@ -56,8 +56,35 @@ def hash_password(raw: str) -> str:
     return hashed
 
 
+def _is_legacy_md5(stored: str) -> bool:
+    """旧站口令是无盐 MD5（32 位十六进制）——库泄露等同明文，登录时应顺手升级。"""
+    import re
+
+    return len(stored or "") == 32 and re.fullmatch(r"[0-9a-fA-F]{32}", stored) is not None
+
+
+def _upgrade_hash(user, raw: str, stored: str) -> None:
+    """把历史 MD5 口令就地升级为 bcrypt（登录成功后调用，用户无感）。
+
+    带 `password=stored` 条件，避免与其它进程的并发改密互相覆盖；失败静默，
+    不影响本次登录（升级是尽力而为）。
+    """
+    if not _is_legacy_md5(stored):
+        return
+    from core.models import OAUser
+
+    try:
+        OAUser.objects.filter(pk=user.id, password=stored).update(password=hash_password(raw))
+    except Exception:  # noqa: BLE001 —— 升级失败不该挡住登录
+        return
+
+
 def authenticate(username: str, password: str):
-    """按用户名+口令认证，成功返回 OAUser，失败返回 None。"""
+    """按用户名+口令认证，成功返回 OAUser，失败返回 None。
+
+    认证成功时若存储仍是历史 MD5，立即重写为 bcrypt（惰性升级），
+    这样不改密的老账号也会逐步脱离无盐哈希。
+    """
     from core.models import OAUser
 
     username = (username or "").strip()
@@ -68,10 +95,12 @@ def authenticate(username: str, password: str):
         return None
     stored = user.password or ""
     if verify_password(password, stored):
+        _upgrade_hash(user, password, stored)
         return user
     # 旧站注册/登录按 Trim(密码) 处理；兼容带首尾空格的输入与历史哈希
     stripped = password.strip()
     if stripped != password and verify_password(stripped, stored):
+        _upgrade_hash(user, stripped, stored)
         return user
     return None
 
