@@ -275,23 +275,27 @@ def check_list_layout(page) -> None:
           metrics["theadBg"] or "无")
 
 
-def check_help_dialog(page) -> None:
+def check_help_dialog(page, path: str, dialog_id: str, label: str) -> None:
     """帮助入口：图标按钮能拆开弹层、能关闭（帮助文字不再常驻界面）。"""
-    page.goto(BASE + "/docform/", wait_until="load")
+    page.goto(BASE + path, wait_until="load")
     page.wait_for_timeout(300)
-    trigger = page.locator('[data-bs-target="#pickerHelp"]')
+    trigger = page.locator('[data-bs-target="#%s"]' % dialog_id)
     if trigger.count() == 0:
-        skip("帮助弹层", "页面无帮助入口")
+        skip("帮助弹层（%s）" % label, "页面无帮助入口")
         return
     trigger.first.click()
     page.wait_for_timeout(350)
-    opened = page.evaluate("() => { const d = document.getElementById('pickerHelp'); return !!d && d.open; }")
-    check("帮助弹层可打开", opened, "open=%s" % opened)
+    opened = page.evaluate(
+        "(id) => { const d = document.getElementById(id); return !!d && d.open; }", dialog_id
+    )
+    check("%s 帮助弹层可打开" % label, opened, "open=%s" % opened)
     # 关闭走弹层内的按钮（BS6 的 Esc 依赖焦点在 dialog 内，不在这里断言）
-    page.click('#pickerHelp .dialog-footer [data-bs-dismiss="dialog"]')
-    page.wait_for_timeout(300)
-    closed = page.evaluate("() => { const d = document.getElementById('pickerHelp'); return !!d && !d.open; }")
-    check("帮助弹层可关闭", closed, "closed=%s" % closed)
+    page.click('#%s .dialog-footer [data-bs-dismiss="dialog"]' % dialog_id)
+    page.wait_for_timeout(700)
+    closed = page.evaluate(
+        "(id) => { const d = document.getElementById(id); return !!d && !d.open; }", dialog_id
+    )
+    check("%s 帮助弹层可关闭" % label, closed, "closed=%s" % closed)
 
 
 def check_conflict_flow(page) -> None:
@@ -553,7 +557,9 @@ def main() -> int:
             check_list_layout(page)
 
             print("\n— 帮助入口 —")
-            check_help_dialog(page)
+            check_help_dialog(page, "/docform/", "pickerHelp", "审播单")
+            if rundown_id:
+                check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
 
             print("\n— 双账号：保存冲突与覆盖 —")
             check_conflict_flow(page)

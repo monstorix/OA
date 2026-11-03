@@ -20,6 +20,11 @@
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' rd.id %}" target="_blank">
       <i class="bi bi-printer me-1"></i>打印 / 导出
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#rdEditHelp"
+            title="编排说明" aria-label="编排说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -65,7 +70,6 @@
         <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="{{ rd.remark }}">
       </div>
     </div>
-    <p class="form-text mt-2 mb-0">切换打印模板后需点「保存信息」生效；字段展示以模板启用列为准，未启用列的数据仍保留。</p>
   </form>
   <form method="post" action="{% url 'rd_apply_col' rd.id %}" id="rdApplyColForm">{% csrf_token %}</form>
 </section>
@@ -93,11 +97,9 @@
         </button>
       </div>
     </div>
-    <p class="form-text mt-0 mb-2">表格内直接编辑，改完点「保存全部条目」一次写回；时长支持 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时归一为 <code>m:ss</code>。</p>
 
-    <div class="table-card">
-      <div class="table-responsive">
-        <table class="table align-middle mb-0 rd-items">
+    <div class="table-responsive">
+      <table class="table table-hover app-table rd-items">
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -128,7 +130,7 @@
               {% endif %}
               {% if 'duration' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in rd-dur" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
-                           value="{{ row.duration }}" placeholder="如 1:30"></td>
+                           value="{{ row.duration }}" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"></td>
               {% endif %}
               {% if 'source' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
@@ -166,7 +168,6 @@
           {% endfor %}
           </tbody>
         </table>
-      </div>
     </div>
   </section>
 </form>
@@ -176,6 +177,29 @@
 <datalist id="colList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
+
+{# 编排说明：原来分散在两处的常驻段落收到这里（07 设计系统 3.12） #}
+<dialog class="dialog" id="rdEditHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">编排串联单怎么用</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ol class="mb-3">
+      <li><strong>基本信息</strong>：填标题、选打印模板与整单栏目，改完点「保存信息」。切换模板后要再保存一次才生效；表格只显示模板启用的列，未启用列的数据仍保留。</li>
+      <li><strong>加条目</strong>：「从稿件库拣选」带入系统稿件（标题含模板前缀、记者含合作记者、来源），或「空白条目」手工录入。</li>
+      <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目。</li>
+      <li><strong>保存</strong>：表格内直接编辑，改完点右上角「保存全部条目」一次写回。</li>
+    </ol>
+    <p class="fg-3 small mb-0">
+      时长可写 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时统一归一为 <code>m:ss</code>。
+      打印与导出走「打印 / 导出」，导出格式在打印页选。
+    </p>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 
 <dialog class="dialog" id="pickModal" style="width:min(92vw,660px);">
   <div class="dialog-header">
@@ -210,7 +234,7 @@
       </div>
     </div>
     <div id="pickList" class="list-group list-group-flush overflow-auto" style="max-height:min(58vh,520px);">
-      <p class="form-text mb-0">搜索并点「加入」：带入标题（含模板前缀）、记者（含合作记者）、来源；同一稿件在单内只保留一条。</p>
+      <p class="form-text mb-0">点「加入」带入标题、记者与来源；同一稿件只保留一条。</p>
     </div>
   </div>
   <div class="dialog-footer d-flex align-items-center gap-2">

@@ -115,6 +115,7 @@ def main() -> int:
     rundown = Rundown.objects.order_by("-id").first()
     if rundown and rundown.rdate:
         pages.append(("rundown", "/rundown/?rd=%s" % rundown.rdate.strftime("%Y-%m-%d")))
+        pages.append(("rundown-edit", "/rundown/%d/edit/" % rundown.id))
 
     os.makedirs(SHOTS, exist_ok=True)
     store = SessionStore()
