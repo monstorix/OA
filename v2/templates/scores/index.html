@@ -23,13 +23,17 @@
 
 <section class="app-toolbar">
   <form method="get" action="{% url 'scores' %}">
+    {# 月份只保留一个控件：用上月/下月切换，不再叠一个 month 输入框 + 筛选按钮 #}
+    <input type="hidden" name="m" value="{{ month }}">
     <div class="app-toolbar-main">
-      <div class="d-flex align-items-end gap-2">
-        <div>
-          <label class="form-label small mb-1" for="scoreMonth">月份</label>
-          <input class="form-control form-control-sm" id="scoreMonth" type="month" name="m" value="{{ month }}">
-        </div>
-        <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-funnel me-1"></i>筛选</button>
+      <div class="btn-group btn-group-sm" role="group" aria-label="月份切换">
+        <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ prev_month }}{{ filter_q }}" title="上一月">
+          <i class="bi bi-chevron-left me-1"></i>上月
+        </a>
+        <button class="btn-outline theme-secondary" type="button" disabled>{{ month }}</button>
+        <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ next_month }}{{ filter_q }}" title="下一月">
+          下月<i class="bi bi-chevron-right ms-1"></i>
+        </a>
       </div>
 
       <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
@@ -41,11 +45,19 @@
       </button>
 
       {% if active_filters %}
-        <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        <div class="d-flex flex-wrap align-items-center gap-2">
           {% for item in active_filters %}<span class="badge badge-subtle theme-secondary">{{ item }}</span>{% endfor %}
           <a class="btn-text theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}">清除筛选</a>
         </div>
       {% endif %}
+
+      <span class="app-list-hint ms-auto">
+        {% if is_editor %}
+          当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿总分 <strong class="fg-1">{{ total }}</strong> 分
+        {% else %}
+          参与稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="fg-1">{{ mine_score }}</strong> 分
+        {% endif %}
+      </span>
     </div>
 
     <div class="collapse{% if adv_active %} show{% endif %}" id="advScore">
@@ -79,28 +91,6 @@
 {% if filter_hint %}<div class="alert theme-warning" role="alert">{{ filter_hint }}</div>{% endif %}
 {% if notice %}<div class="alert theme-success" role="alert">{{ notice }}</div>{% endif %}
 {% if warning %}<div class="alert theme-warning" role="alert">{{ warning }}</div>{% endif %}
-
-<section class="app-list">
-  <header class="app-list-head">
-    <div class="btn-group btn-group-sm" role="group" aria-label="月份切换">
-      <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ prev_month }}{{ filter_q }}" title="上一月">
-        <i class="bi bi-chevron-left me-1"></i>上月
-      </a>
-      <button class="btn-outline theme-secondary" type="button" disabled>{{ month }}</button>
-      <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ next_month }}{{ filter_q }}" title="下一月">
-        下月<i class="bi bi-chevron-right ms-1"></i>
-      </a>
-    </div>
-    <div class="app-list-actions">
-      <span class="app-list-hint">
-        {% if is_editor %}
-          当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿总分 <strong class="fg-1">{{ total }}</strong> 分
-        {% else %}
-          参与稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="fg-1">{{ mine_score }}</strong> 分
-        {% endif %}
-      </span>
-    </div>
-  </header>
 
 {% if rows %}
   {% if is_editor %}
@@ -212,7 +202,6 @@
     <p class="form-text mb-0">仅统计提交时间落在所选月份的标准稿件。</p>
   </div>
 {% endif %}
-</section>
 {% endblock %}
 
 {% block scripts %}

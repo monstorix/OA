@@ -5,11 +5,16 @@
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">审播单</h1>
-  <span class="app-page-sub">选择稿件并生成 A5 对切审播单；也可在稿件库勾选后直接生成</span>
+  <span class="app-page-sub">选择稿件并生成 A5 对切审播单</span>
   <div class="app-page-actions">
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
       <i class="bi bi-file-text me-1"></i>从稿件库选择
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#pickerHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -29,10 +34,29 @@
       <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
     </button>
 
+    {% if rows %}
+      <select class="form-control form-control-sm" name="tpl" form="docformPickForm" aria-label="审播单模板" style="max-width:15rem;">
+        <option value="0">默认模板</option>
+        {% for tpl in templates %}
+          <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
+        {% endfor %}
+      </select>
+    {% endif %}
+
     {% if active_filters %}
-      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+      <div class="d-flex flex-wrap align-items-center gap-2">
         {% for item in active_filters %}<span class="badge badge-subtle theme-secondary">{{ item }}</span>{% endfor %}
         <a class="btn-text theme-secondary btn-sm" href="{% url 'docform_picker' %}">清除全部</a>
+      </div>
+    {% endif %}
+
+    {# 右侧只放「已选 + 生成」两个控件：再多会把按钮挤到第二行 #}
+    {% if rows %}
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        <span class="badge theme-info" id="dfCount">已选 0 篇</span>
+        <button class="btn-solid theme-primary btn-sm" type="submit" form="docformPickForm">
+          <i class="bi bi-printer me-1"></i>生成审播单
+        </button>
       </div>
     {% endif %}
   </div>
@@ -72,28 +96,10 @@
     </div>
   </div>
 </form>
-<p class="form-text mb-3">勾选稿件（最多 100 篇）后生成：每张 A4 两篇、A5 尺寸对切；虚线为切割参考线。</p>
 
 {% if rows %}
-  <form method="get" action="{% url 'docform_print' %}">
+  <form method="get" action="{% url 'docform_print' %}" id="docformPickForm">
     <section class="app-list">
-      <header class="app-list-head">
-        <h2 class="app-list-title">可选稿件</h2>
-        <span class="badge theme-info" id="dfCount">已选 0 篇</span>
-        <span class="app-list-hint">列表为最近 50 篇；可用上方搜索缩小范围</span>
-        <div class="app-list-actions">
-          <select class="form-control form-control-sm" name="tpl" aria-label="审播单模板" style="max-width:15rem;">
-            <option value="0">默认模板</option>
-            {% for tpl in templates %}
-              <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
-            {% endfor %}
-          </select>
-          <button class="btn-solid theme-primary btn-sm" type="submit">
-            <i class="bi bi-printer me-1"></i>生成审播单
-          </button>
-        </div>
-      </header>
-
       <div class="table-responsive">
         <table class="table table-hover app-table">
           <thead>
@@ -143,6 +149,28 @@
     <p class="fg-3 mb-0">请调整搜索条件，或先在稿件库上传稿件。</p>
   </div>
 {% endif %}
+
+{# 使用说明：帮助类文字收进弹层，不占列表空间（见 07 设计系统 3.12） #}
+<dialog class="dialog" id="pickerHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">审播单怎么用</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ol class="mb-3">
+      <li>用上方搜索框和高级筛选缩小范围（列表为最近 50 篇）。</li>
+      <li>勾选需要上单的稿件，单次最多 100 篇；表头复选框可全选当前列表。</li>
+      <li>在右上角选模板，点「生成审播单」。</li>
+    </ol>
+    <p class="fg-3 small mb-0">
+      排版：每张 A4 放两篇（横向左右 / 纵向上下），稿件按 A5 尺寸对切，虚线为切割参考线。
+      也可在稿件库勾选稿件后直接生成。
+    </p>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}
