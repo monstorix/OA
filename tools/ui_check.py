@@ -18,8 +18,8 @@
   7. 主要页面逐个打开，断言无未捕获 JS 异常
 
 用法：
-    cd v2 && python3 tools/ui_check.py
-    cd v2 && UI_PORT=8899 python3 tools/ui_check.py
+    cd <仓库根> && python3 tools/ui_check.py
+    cd <仓库根> && UI_PORT=8899 python3 tools/ui_check.py
 
 依赖：playwright（pip install playwright && playwright install chromium）。
 缺依赖时打印提示并以 0 退出（不阻塞本地开发）。

@@ -81,6 +81,27 @@ MIDDLEWARE = [
 APP_VERSION = "2.0.0"
 # 并行试运行：与旧 ASP 站共用同一库、同时对外服务时置 1（页脚会提示，避免误以为已完全切换）
 PARALLEL_MODE = os.environ.get("OA_PARALLEL", "0") == "1"
+# 旧站 .asp 入口的兼容路由（register.asp 等 302）；旧站下线后设 0 即可整体撤掉
+LEGACY_ASP_ROUTES = os.environ.get("OA_LEGACY_ASP", "1") == "1"
+
+
+def _site_config_path() -> Path:
+    """站点配置文件：优先环境变量，其次非 .asp 名，最后兼容旧站文件名。
+
+    旧站把 YAML 放在 `config/site.yaml.asp`；新站自包含后不再应依赖 .asp 文件名，
+    共存期继续读旧文件，独立部署时建一个 `config/site.yaml` 即可彻底断开。
+    """
+    override = os.environ.get("OA_SITE_CONFIG")
+    if override:
+        return Path(override).expanduser()
+    for candidate in (BASE_DIR / "config" / "site.yaml",
+                      BASE_DIR / "config" / "site.yaml.asp"):
+        if candidate.exists():
+            return candidate
+    return BASE_DIR / "config" / "site.yaml.asp"
+
+
+SITE_CONFIG = _site_config_path()
 
 ROOT_URLCONF = "oa.urls"
 

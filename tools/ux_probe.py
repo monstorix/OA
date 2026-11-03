@@ -7,7 +7,7 @@
   3. 列表页是否还残留 .table-card（外框卡片）
   4. 表头是否真的拿到了浅底色
 
-用法：cd v2 && python3 tools/ux_probe.py
+用法：cd <仓库根> && python3 tools/ux_probe.py
 截图写到仓库根目录 .screenshots/。
 """
 

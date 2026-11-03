@@ -6,8 +6,8 @@
 换算 WCAG 对比度；同时检查「纯图标按钮」有没有 aria-label/title。
 
 用法：
-    cd v2 && python3 tools/a11y_audit.py           # 全量
-    cd v2 && python3 tools/a11y_audit.py --min 4.5 # 只看不达标的
+    cd <仓库根> && python3 tools/a11y_audit.py           # 全量
+    cd <仓库根> && python3 tools/a11y_audit.py --min 4.5 # 只看不达标的
 
 退出码：0 = 全部达标；1 = 有未达标项（CI 用）。
 """

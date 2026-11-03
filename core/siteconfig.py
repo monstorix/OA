@@ -17,7 +17,7 @@ _CACHE: dict = {}
 
 
 def _sections() -> dict:
-    path = settings.BASE_DIR / "config" / "site.yaml.asp"
+    path = settings.SITE_CONFIG
     try:
         mtime = path.stat().st_mtime
     except OSError:
@@ -71,8 +71,8 @@ def score_total() -> int:
 
 
 def update_site_values(name: str, score: int) -> None:
-    """行级更新 config/site.yaml.asp 的 site.name / site.score_total，保留其余内容。"""
-    path = settings.BASE_DIR / "config" / "site.yaml.asp"
+    """行级更新站点 YAML（`settings.SITE_CONFIG`）的 site.name / site.score_total，保留其余内容。"""
+    path = settings.SITE_CONFIG
     raw = path.read_text(encoding="utf-8")
     lines = raw.splitlines()
     out: list[str] = []
@@ -123,9 +123,10 @@ def update_site_values(name: str, score: int) -> None:
         for offset, (key_text, value) in enumerate(inserts):
             out.insert(position + offset, "' " + key_text + value)
 
-    backup = path.with_suffix(".bak.asp")
+    # 备份名跟随原文件名（site.yaml → site.yaml.bak；site.yaml.asp → site.yaml.asp.bak）
+    backup = path.with_name(path.name + ".bak")
     backup.write_text(raw, encoding="utf-8")
-    fd, tmp_name = tempfile.mkstemp(prefix="site_yaml_", suffix=".asp", dir=str(path.parent))
+    fd, tmp_name = tempfile.mkstemp(prefix="site_yaml_", dir=str(path.parent))
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:

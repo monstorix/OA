@@ -5,7 +5,7 @@
 （历史上批量挂接标签就是这样失效的：视图读 tagid，页面从不提交）。
 
 用法：
-    cd v2 && python3 tools/audit_wiring.py
+    cd <仓库根> && python3 tools/audit_wiring.py
 
 输出三部分：
     1. 每个视图读取的 POST 键；

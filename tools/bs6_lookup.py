@@ -7,7 +7,7 @@ min.css 也不现实。这个脚本来做「按选择器找规则」和「确认
 输出有界（每条规则截断、总量有上限）。
 
 用法：
-    cd v2
+    cd <仓库根>
     python3 tools/bs6_lookup.py .check .form-field       # 按选择器子串找规则
     python3 tools/bs6_lookup.py --grep table --limit 40  # 正则找规则
     python3 tools/bs6_lookup.py --has .table-stacked .dialog

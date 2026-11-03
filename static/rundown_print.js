@@ -2,10 +2,6 @@
 (function () {
   'use strict';
 
-  if (window.lucide && typeof window.lucide.createIcons === 'function') {
-    window.lucide.createIcons();
-  }
-
   var printArea = document.getElementById('rdPrint');
   var printBtn = document.getElementById('rdPrintBtn');
   var tplSel = document.getElementById('tplSwitch');

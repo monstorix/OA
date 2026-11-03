@@ -6,9 +6,9 @@ Django 的测试库是**空库**，所有查询都会 1146 失败。因此这里
 在**真实库**上跑，写操作用可识别的标题并在 `finally` 里删除干净。
 
 用法：
-    cd v2 && python3 tools/regress.py            # 全跑
-    cd v2 && python3 tools/regress.py pages      # 只跑某组
-    cd v2 && python3 tools/regress.py --list     # 列出检查组
+    cd <仓库根> && python3 tools/regress.py            # 全跑
+    cd <仓库根> && python3 tools/regress.py pages      # 只跑某组
+    cd <仓库根> && python3 tools/regress.py --list     # 列出检查组
 
 退出码：0 全通过；1 有失败（CI/重构前后对比用）。
 """
@@ -883,6 +883,18 @@ def group_misc() -> None:
         return "登录 True / 匿名 False"
 
     check("keepalive 语义", _keepalive)
+
+    def _legacy_routes():
+        """旧站 .asp 入口的过渡兼容（受 OA_LEGACY_ASP 开关控制，默认开）。"""
+        resp = client.get("/register.asp", follow=False)
+        assert resp.status_code == 302, "register.asp 返回 %s" % resp.status_code
+        assert resp["Location"].startswith("/register/"), resp["Location"]
+        keep = client.get("/keepalive.asp")
+        assert keep.status_code == 200, "keepalive.asp 返回 %s" % keep.status_code
+        assert keep.json() == {"ok": True}, keep.content[:80]
+        return "register.asp 302 → /register/；keepalive.asp 200"
+
+    check("旧站 .asp 兼容路由", _legacy_routes)
 
     def _global_404():
         """全局 404：关闭 DEBUG 时必须走品牌页（旧站 notfound.asp 的等价物）。"""

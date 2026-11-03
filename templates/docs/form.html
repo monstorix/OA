@@ -250,10 +250,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/index.js"></script>
-<script>
-  window.wangEditor || document.write('<script src="{% static 'vendor/wangeditor/index.js' %}"><\/script>');
-</script>
+{# 富文本编辑器：只用本地 vendor（旧版先请求 CDN 再回退，内网/断网时会在页头上挂几秒） #}
+<script src="{% static 'vendor/wangeditor/index.js' %}"></script>
 <script src="{% static 'vendor/dmp/diff_match_patch.js' %}"></script>
 <script src="{% static 'revdiff.js' %}"></script>
 <script src="{% static 'doc_edit.js' %}?v=20261104"></script>

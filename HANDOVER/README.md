@@ -3,13 +3,24 @@
 - 更新时间：2026-11-03
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
-- 当前提交：`4e0624c`（编辑页侧栏间距与移动端抽屉贴边修正）
-- 新栈目录：`v2/`（Django 5.2 + Python 3.14）
+- 新栈位置：**仓库根**（`manage.py` 在根目录；Django 5.2 + Python 3.14）
+- 旧 ASP 站：已整体移入 **`v1/`**（部署时单独指向该目录即可）
 - 数据库：与旧 ASP 站共用的 MariaDB 旧库，零建表、零迁移
+
+## 仓库布局（2026-11-03 起）
+
+```text
+/home/monstorix/Git/OA
+├── manage.py / oa/ / core/ / templates/ / static/ / tools/   Django 新栈（即原 v2/）
+├── config/            站点 YAML（site.yaml.asp 为共存期文件，可换成 site.yaml）
+├── v1/                旧 ASP 站（*.asp、css/、js/、vendor/、res_import/、migrate/）
+├── HANDOVER/          交接文档
+└── UX复盘与重构建议.md / 前端框架迁移可行性报告.md
+```
 
 ## 一句话状态
 
-**模块迁移与 Bootstrap 6 重构均已完成**：全部 24 个模板统一 `extends "base_bs6.html"`，v2 侧不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。桌面静态栏与移动端抽屉均已在真实浏览器中验收。⚠ 旧 ASP 站仍在使用的 `css/bulma.min.css`、`css/site.css`、`js/ui.js`、`js/DocEdit.js`、`vendor/lucide` 位于仓库根目录，由 `STATICFILES_DIRS` 暴露给 v2，**当前不能删除**（详见 03 文档「共享资产」一节）。
+**模块迁移与 Bootstrap 6 重构均已完成**：全部 24 个模板统一 `extends "base_bs6.html"`，新栈不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。**2026-11-03 已完成分支预清理**：旧 ASP 文件全部归入 `v1/`，新栈提到仓库根，静态资源自包含（不再通过 `STATICFILES_DIRS` 借用旧站目录）。
 
 ## 三大任务
 
@@ -39,17 +50,29 @@
 ## 新会话快速启动
 
 ```bash
-cd /home/monstorix/Git/OA/v2
+cd /home/monstorix/Git/OA
 
 # 基础检查
 python3 manage.py check
 node --check static/bs_ui.js
+python3 tools/check_static.py     # 模板引用的静态文件是否都存在
 
 # 启动开发服务
 python3 manage.py runserver 127.0.0.1:8802
 ```
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
+
+## 本轮（2026-11-03 第十九轮）要点 — 分支预清理（v1/ + 根目录）
+
+- **布局变更**：旧 ASP 站（109 个文件）全部归入 `v1/`；新栈提到仓库根（`manage.py` 在根）。
+- **上次“转移失败”的真相**：文件其实已复制到 `v1/`，只是没 `git add`；36 个被删跟踪文件逐个比对，**丢失 0**。
+  真正障碍是环境：长链 `git mv` 触发沙箱 bwrap 失败（命令未执行）、fish 不支持 heredoc。
+- **路径解耦**：删掉 `REPO_DIR`、`STATICFILES_DIRS` 只留 `static/`、配置文件改读 `SITE_CONFIG`（`OA_SITE_CONFIG` → `site.yaml` → `site.yaml.asp`）。
+- **ASP 残留清理**：`.asp` 兼容路由改为 `OA_LEGACY_ASP` 开关；删 `rundown_print.js` 的 lucide 残留；
+  编辑页 WangEditor 改**只用本地**（不再等 CDN）。
+- **新工具** `tools/check_static.py`：模板静态引用完整性（当前 37 处引用 / 0 缺失）。
+- **验证**：`regress` 77/77；`ui_check` 44 项；`a11y_audit` 全绿。
 
 ## 本轮（2026-11-03 第十八轮）要点 — 页脚与底部空间
 
@@ -182,8 +205,8 @@ python3 manage.py runserver 127.0.0.1:8802
   `rundown_views.py` 拆除为 `rd_common`（常量+助手）/ `rd_list` / `rd_edit` / `rd_export`。
 - **运维入口已 CLI 化**：`manage.py install`（安装向导）、`manage.py migrate_guide`（旧库迁入引导）。
 - 管理概览含「版本与运行环境」只读卡片；IE/旧 EdgeHTML 由 `LegacyBrowserMiddleware` 就地提示。
-- 新增 **`v2/tools/ui_check.py`**（playwright 行为级检查，14 项：平台切换、记者搜索、标签点选/移除、打印输出、docx 下载请求、修订浮层、移动端抽屉，另扫 15 个页面的 JS 异常）。
-- 新增 **`v2/tools/regress.py`**（57 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
+- 新增 **`tools/ui_check.py`**（playwright 行为级检查，14 项：平台切换、记者搜索、标签点选/移除、打印输出、docx 下载请求、修订浮层、移动端抽屉，另扫 15 个页面的 JS 异常）。
+- 新增 **`tools/regress.py`**（57 项回归基线，写操作自清理）：页面 20 项、编辑页契约、
   匿名拦截、稿件全链路 9 项、串联单导出 3 项、串联单写流程 12 项、公共函数契约 5 项、附件响应、keepalive、模板列表。
   **任何结构改动后先跑它**（`python3 tools/regress.py`，失败退出码 1）。
 
@@ -205,6 +228,7 @@ python3 manage.py runserver 127.0.0.1:8802
 4. ✅ 已删除 v2 自有旧资产（`base.html`、`partials/pagination.html`、`static/app_nav.js`）与 `app.css` 中仅供旧导航使用的样式。
 5. ✅ 双账号「锁提示 / 冲突对照 / 覆盖保存 / 锁释放」已自动化为回归项（`regress collab` + `ui_check`）。
 6. 建议下一步：
-   - 样式修复类任务可继续下发；每轮结束跑 `a11y_audit` + `regress` + `ui_check`；
-   - 部署并行期记得设 `OA_PARALLEL=1`（页脚会显示并行标识）；生产首跑建议 `manage.py install --check` + `regress`；
-   - 旧站下线时：删除根目录共享资产、把 `config/site.yaml.asp` 的站点名/计分上限切到 `SiteSetting`。
+   - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
+     并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
+   - 样式修复类任务可继续下发；每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`；
+   - 旧站下线时：把站点名/计分上限从 `config/site.yaml.asp` 切到 `SiteSetting`，再删除 `v1/`。
