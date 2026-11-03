@@ -132,6 +132,27 @@ def main() -> int:
         print("[报告] 未知类（多为 JS 锚点，人工复核）:")
         for tok, ps in sorted(unknown.items()):
             print("   %-24s %s" % (tok, ", ".join(ps)))
+    # ---------- 幽灵 CSS 令牌：var(--app-*) 引用必须有定义 ----------
+    # themes.py 运行时注入的 --app-nav-*/--app-navbar-* 视为已定义（静态扫描看不到）。
+    injected = set(re.findall(r'"(--app-[a-z0-9-]+):', io.open(
+        'core/themes.py', encoding='utf-8', errors='replace').read()))
+    local_defined = set(re.findall(r'(--app-[a-z0-9-]+)\s*:', app_css))
+    app_used = set(re.findall(r'var\(\s*(--app-[a-z0-9-]+)', app_css))
+    for f in files:
+        app_used |= set(re.findall(
+            r'var\(\s*(--app-[a-z0-9-]+)',
+            io.open(f, encoding='utf-8', errors='replace').read()))
+    ghost = sorted(
+        v for v in app_used
+        if v not in local_defined and v not in injected and v not in bs6
+    )
+    if ghost:
+        fail = True
+        print('[红线] 幽灵 CSS 令牌（引用未定义，背景/边框会透明）：')
+        for v in ghost:
+            print('   %-24s' % v)
+    else:
+        print('[通过] 幽灵 CSS 令牌：无')
     return 1 if fail else 0
 
 

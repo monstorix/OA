@@ -15,6 +15,13 @@
   --bs-primary-focus-ring: rgba(29, 92, 175, .35);
   --bs-primary-contrast: #fff;
 
+  /* ---------- 项目语义别名（表面/边框/静音文字）----------
+     统一映射到 BS6 原生令牌：随 5 套配色主题自动适配。
+     历史教训：自造 var(--app-surface) 而不定义，副导航与计分保存条先后
+     踩成透明背景（0871720 与本次）。新增样式前先查这里有没有令牌。 */
+  --app-surface: var(--bs-bg-body);
+  --app-surface-muted: var(--bs-bg-3);
+  --app-border: var(--bs-border-color);
   /* ---------- 语义色：对比度修正 ----------
      BS6 alpha 的 success/danger/warning/info 默认取 500/600 级：
      · 做实心底配白字：success 只有 2.82:1、danger 4.42:1；

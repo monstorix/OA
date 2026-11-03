@@ -31,6 +31,7 @@ THEMES: dict[str, dict] = {
         "nav_badge": "rgba(0, 0, 0, .28)",
         "nav_badge_border": "rgba(255, 255, 255, .55)",
         "nav_outline_border": "rgba(255, 255, 255, .6)",
+        "nav_outline_border_hover": "rgba(255, 255, 255, .95)",
         "nav_outline_hover": "rgba(255, 255, 255, .16)",
         "nav_border": "rgba(255, 255, 255, .18)",
         "primary": "#1d5caf",
@@ -52,6 +53,7 @@ THEMES: dict[str, dict] = {
         "nav_badge": "rgba(31, 78, 121, .10)",
         "nav_badge_border": "rgba(31, 78, 121, .30)",
         "nav_outline_border": "rgba(31, 78, 121, .35)",
+        "nav_outline_border_hover": "rgba(31, 78, 121, .55)",
         "nav_outline_hover": "rgba(31, 78, 121, .12)",
         "nav_border": "rgba(31, 78, 121, .18)",
         "primary": "#1f5f93",
@@ -73,6 +75,7 @@ THEMES: dict[str, dict] = {
         "nav_badge": "rgba(255, 255, 255, .16)",
         "nav_badge_border": "rgba(255, 255, 255, .40)",
         "nav_outline_border": "rgba(255, 255, 255, .45)",
+        "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
         "nav_outline_hover": "rgba(255, 255, 255, .12)",
         "nav_border": "rgba(255, 255, 255, .18)",
         "primary": "#334155",
@@ -94,6 +97,7 @@ THEMES: dict[str, dict] = {
         "nav_badge": "rgba(124, 63, 10, .10)",
         "nav_badge_border": "rgba(124, 63, 10, .30)",
         "nav_outline_border": "rgba(124, 63, 10, .35)",
+        "nav_outline_border_hover": "rgba(124, 63, 10, .55)",
         "nav_outline_hover": "rgba(124, 63, 10, .12)",
         "nav_border": "rgba(124, 63, 10, .18)",
         "primary": "#b45309",
@@ -115,6 +119,7 @@ THEMES: dict[str, dict] = {
         "nav_badge": "rgba(68, 64, 60, .10)",
         "nav_badge_border": "rgba(68, 64, 60, .30)",
         "nav_outline_border": "rgba(68, 64, 60, .35)",
+        "nav_outline_border_hover": "rgba(68, 64, 60, .55)",
         "nav_outline_hover": "rgba(68, 64, 60, .12)",
         "nav_border": "rgba(68, 64, 60, .18)",
         "primary": "#57534e",
@@ -163,6 +168,7 @@ def token_style(key: str | None) -> str:
         "--app-nav-badge: %(nav_badge)s;"
         "--app-nav-badge-border: %(nav_badge_border)s;"
         "--app-nav-outline-border: %(nav_outline_border)s;"
+        "--app-nav-outline-border-hover: %(nav_outline_border_hover)s;"
         "--app-nav-outline-hover: %(nav_outline_hover)s;"
         "--app-nav-border: %(nav_border)s;"
     )
