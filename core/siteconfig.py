@@ -198,6 +198,14 @@ def update_site_values(name: str, score: int) -> None:
 
 # ---------------------------------------------------------------- 品牌图片
 MAX_BRAND_BYTES = 2 * 1024 * 1024
+MAX_SVG_BYTES = 512 * 1024
+
+# SVG 里不允许出现的东西：脚本、事件钩子、外部引用（防 XSS / 防内网探测）
+_SVG_FORBIDDEN = (
+    "<script", "<foreignobject", "<iframe", "<embed", "<object",
+    "javascript:", "onload=", "onerror=", "onclick=", "onmouseover=",
+    'xlink:href="http', "xlink:href='http", 'href="http', "href='http",
+)
 
 
 def _image_suffix(head: bytes) -> str:
@@ -211,25 +219,63 @@ def _image_suffix(head: bytes) -> str:
     return ""
 
 
-def save_brand_image(uploaded, prefix: str) -> tuple[str, str]:
-    """保存上传的 Logo / 登录背景，返回 (url, 错误)。只收 png/jpg/webp，≤ 2MB。"""
+def _looks_svg(head: bytes) -> bool:
+    text = head.lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    return text.startswith(b"<svg") or text.startswith(b"<?xml")
+
+
+def _svg_problem(data: bytes) -> str:
+    """返回 SVG 的问题描述；空串表示可用。"""
+    if len(data) > MAX_SVG_BYTES:
+        return "SVG 不能超过 512KB"
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "SVG 需存为 UTF-8 文本"
+    low = text.lower()
+    if "<svg" not in low:
+        return "不是有效的 SVG"
+    for token in _SVG_FORBIDDEN:
+        if token in low:
+            return "SVG 含不允许的内容（脚本/事件/外链）"
+    return ""
+
+
+def save_brand_image(uploaded, prefix: str, allow_svg: bool = False) -> tuple[str, str]:
+    """保存上传图片，返回 (url, 错误)。
+
+    - 位图只收 PNG / JPG / WEBP，≤ 2MB；
+    - `allow_svg=True`（目前只给 Logo）时额外收 SVG：≤512KB、UTF-8、无脚本/事件/外链；
+    - Logo 用 SVG 在缩放时不失真，是设计首选。
+    """
     if uploaded is None or not getattr(uploaded, "size", 0):
         return "", "没有选择文件"
     if uploaded.size > MAX_BRAND_BYTES:
         return "", "图片不能超过 2MB"
-    head = uploaded.read(16) or b""
+    head = uploaded.read(1024) or b""
     uploaded.seek(0)
+
     suffix = _image_suffix(head)
+    if not suffix and allow_svg and _looks_svg(head):
+        data = uploaded.read(MAX_SVG_BYTES + 1)
+        uploaded.seek(0)
+        problem = _svg_problem(data)
+        if problem:
+            return "", problem
+        suffix = ".svg"
     if not suffix:
-        return "", "只支持 PNG / JPG / WEBP 图片"
+        return "", "只支持 PNG / JPG / WEBP 图片" if not allow_svg else "只支持 PNG / JPG / WEBP / SVG 图片"
 
     folder = Path(settings.MEDIA_ROOT) / "site"
     folder.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d%H%M%S")
     path = folder / ("%s-%s%s" % (prefix, stamp, suffix))
     with path.open("wb") as fh:
-        for chunk in uploaded.chunks():
-            fh.write(chunk)
+        if suffix == ".svg":
+            fh.write(data)
+        else:
+            for chunk in uploaded.chunks():
+                fh.write(chunk)
     return (settings.MEDIA_URL.rstrip("/") + "/site/" + path.name), ""
 
 

@@ -1034,6 +1034,37 @@ def group_site() -> None:
 
     check("站点：Logo 与登录背景配置", _brand_roundtrip)
 
+    def _svg_logo():
+        src = settings.SITE_CONFIG
+        svg_ok = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                  b'<rect width="10" height="10"/></svg>')
+        svg_bad = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "site.yaml"
+            shutil.copy(src, cfg)
+            media = Path(tmp) / "media"
+            media.mkdir()
+            with override_settings(SITE_CONFIG=cfg, MEDIA_ROOT=str(media)):
+                siteconfig._CACHE.clear()
+                url, err = siteconfig.save_brand_image(
+                    SimpleUploadedFile("logo.svg", svg_ok), "logo", allow_svg=True
+                )
+                assert not err and url.endswith(".svg"), (url, err)
+
+                bad_url, bad_err = siteconfig.save_brand_image(
+                    SimpleUploadedFile("logo.svg", svg_bad), "logo", allow_svg=True
+                )
+                assert not bad_url and "不允许" in bad_err, bad_err
+
+                bg_url, bg_err = siteconfig.save_brand_image(
+                    SimpleUploadedFile("bg.svg", svg_ok), "login-bg"
+                )
+                assert not bg_url and "PNG" in bg_err, bg_err
+        siteconfig._CACHE.clear()
+        return "SVG Logo 可用；带脚本的 SVG 与背景 SVG 被拒"
+
+    check("站点：SVG Logo 校验", _svg_logo)
+
     def _pages():
         admin_client = client_for(1)
         site_html = admin_client.get("/site/").content.decode("utf-8")

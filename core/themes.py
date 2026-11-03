@@ -104,7 +104,13 @@ def token_style(key: str | None) -> str:
 
 def options() -> list[dict]:
     return [
-        {"key": key, "label": spec["label"], "swatch": spec["swatch"]}
+        {
+            "key": key,
+            "label": spec["label"],
+            "swatch": spec["swatch"],
+            "gradient": spec["gradient"],
+            "emphasis": spec["emphasis"],
+        }
         for key, spec in THEMES.items()
     ]
 

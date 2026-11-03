@@ -323,6 +323,48 @@ def check_print_toolbar(page, path: str, label: str) -> None:
           "%d 行 / %d 个控件" % (metrics["rows"], metrics["count"]))
 
 
+def check_site_grid(page) -> None:
+    """站点设置：2×2 卡片对齐（同一行等高、同宽），且无横向溢出。"""
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(BASE + "/site/", wait_until="load")
+    page.wait_for_timeout(300)
+    data = page.evaluate(
+        """() => {
+            const cards = [...document.querySelectorAll('main > .row > div > .card')];
+            return {
+                count: cards.length,
+                boxes: cards.map(c => {
+                    const r = c.getBoundingClientRect();
+                    return {x: Math.round(r.x), y: Math.round(r.y),
+                            w: Math.round(r.width), h: Math.round(r.height)};
+                }),
+                docW: document.documentElement.scrollWidth,
+                inner: window.innerWidth,
+            };
+        }"""
+    )
+    boxes = data["boxes"]
+    if len(boxes) < 4:
+        skip("站点设置：卡片布局", "只找到 %d 张卡片" % len(boxes))
+        return
+    row1 = abs(boxes[0]["y"] - boxes[1]["y"]) <= 1 and abs(boxes[0]["w"] - boxes[1]["w"]) <= 1
+    row2 = abs(boxes[2]["y"] - boxes[3]["y"]) <= 1 and abs(boxes[2]["w"] - boxes[3]["w"]) <= 1
+    check("站点设置：卡片两列对齐", row1 and row2,
+          "y/w=%s" % [(b["y"], b["w"]) for b in boxes])
+    check("站点设置：1440px 无横向溢出", data["docW"] <= data["inner"] + 1,
+          "文档 %s / 视口 %s" % (data["docW"], data["inner"]))
+
+    page.set_viewport_size({"width": 390, "height": 900})
+    page.goto(BASE + "/site/", wait_until="load")
+    page.wait_for_timeout(250)
+    narrow = page.evaluate(
+        "() => ({docW: document.documentElement.scrollWidth, inner: window.innerWidth})"
+    )
+    check("站点设置：390px 无横向溢出", narrow["docW"] <= narrow["inner"] + 1,
+          "文档 %s / 视口 %s" % (narrow["docW"], narrow["inner"]))
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+
 def check_theme_switch(page) -> None:
     """主题：我的资料里切换配色立即生效，并能恢复成“跟随站点”。"""
     page.goto(BASE + "/myinfo/", wait_until="load")
@@ -645,6 +687,9 @@ def main() -> int:
 
             print("\n— 主题配色 —")
             check_theme_switch(page)
+
+            print("\n— 站点设置布局 —")
+            check_site_grid(page)
 
             print("\n— 打印页工具条 —")
             if rundown_id:

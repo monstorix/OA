@@ -283,7 +283,9 @@ def site_settings(request):
     if request.method == "POST":
         action = (request.POST.get("action") or "info").strip()
         if action == "logo":
-            url, err = siteconfig.save_brand_image(request.FILES.get("logo"), "logo")
+            url, err = siteconfig.save_brand_image(
+                request.FILES.get("logo"), "logo", allow_svg=True
+            )
             if err:
                 message, danger = err, True
             else:
@@ -360,6 +362,7 @@ def site_settings(request):
             "bg_detail": bg_detail,
             "bg_css": siteconfig.login_bg_css(),
             "site_theme": themes.site_default(),
+            "site_theme_spec": themes.theme(themes.site_default()),
             "theme_options": themes.options(),
             "presets": [
                 {"key": key, "label": label, "css": css}

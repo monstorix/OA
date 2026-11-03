@@ -536,11 +536,13 @@ main { overflow-x: clip; }
   display: inline-flex;
   align-items: center;
   gap: .4rem;
+  min-width: 0;
   padding: .25rem .55rem .25rem .25rem;
   border: 1px solid var(--bs-border-color);
   border-radius: var(--bs-radius-4);
   cursor: pointer;
 }
+.app-theme-swatch .small { min-width: 0; }
 .app-theme-swatch:has(input:checked) {
   border-color: var(--bs-primary-base);
   box-shadow: 0 0 0 1px var(--bs-primary-base);
@@ -549,15 +551,50 @@ main { overflow-x: clip; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 1.5rem;
+  width: 2.2rem;
+  height: 1.4rem;
   border-radius: var(--bs-radius-3);
   border: 1px solid rgba(0, 0, 0, .08);
-  font-size: .85rem;
+  font-size: .8rem;
+  flex-shrink: 0;
 }
+.app-theme-swatch .small { font-size: .82rem; line-height: 1.2; }
 .app-theme-swatch-chip--auto {
   background: var(--bs-bg-2);
   color: var(--bs-fg-3);
+}
+
+/* 站点配色预览条：一条迷你导航，直接看出渐变与主按钮的搭配 */
+.app-theme-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 3.25rem;
+  padding: 0 .9rem;
+  border-radius: var(--bs-radius-4);
+  color: #fff;
+  overflow: hidden;
+}
+.app-theme-preview-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  font-size: .95rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.app-theme-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  flex-shrink: 0;
+  padding: .2rem .65rem;
+  border-radius: .35rem;
+  background: #fff;
+  font-size: .8rem;
+  font-weight: 600;
 }
 
 /* 登录页：背景图/渐变 + 居中卡片 ± 品牌 */
