@@ -1,0 +1,95 @@
+# 09 · Django 能力盘点与框架债务评估
+
+> 目的：迁移已具备上线基础，但 ASP 时代的框架思路仍有残留。本文评估「哪些 Django
+> 原生能力已用好、哪些还在手写、哪些**不该**改」，避免为了「用尽框架」而引入风险。
+> 数据来源：`python3 tools/django_audit.py`（可随时复跑，数字会随代码变化）。
+
+---
+
+## 0. 一句话结论
+
+**数据库访问已基本 ORM 化（原生 SQL 集中在迁移工具与保存事务），真正的短板在
+「请求层样板」和「运维可观测性」**——不是缺框架能力，而是缺系统性使用：
+
+| 维度 | 评价 |
+| --- | --- |
+| 查询构造 | 好：`annotate`/`Subquery`/`F`/`Q` 共 35 处，检索、列表都在用 |
+| 事务 | 好：18 处 `transaction.atomic`，写操作基本包在事务里 |
+| 数据访问 | 可接受：68 处原生 SQL，其中 **35 处在 `migrate_views`**（运维工具，可留） |
+| 表单与校验 | 弱：0 个 Django Form，全部手写 POST 解析 + 手写校验 |
+| 分页 | 弱：0 个 `Paginator`，自研 `page_slice` 5 处 |
+| 错误/日志 | 弱：`get_object_or_404` 0 处、`logging` 0 处（无结构化日志，生产排障靠 journal） |
+| 路由反解 | 弱：68 处硬编码 `redirect("/docs/…")`，`reverse()` 仅 3 处 |
+
+---
+
+## 1. 已用好、不必再动的部分
+
+- **ORM 表达力**：`Subquery(OuterRef)` 取记者名、`Q` 组合可见范围、`F` 做版本自增与排序；
+  计分/检索的批量取数（`tag_map`、`collaborator_map`、`bindings`）都避免了逐行查询。
+- **事务边界**：保存稿件（含版本冲突、修订记录、标签重写）在单个 `atomic()` 内，语义正确。
+- **权限模型**：`rbac` + 权限目录 + 位掩码，比 `contrib.auth` 的 `Permission` 更贴合旧库
+  （旧库没有 `auth_*` 表，且口令是 MD5/bcrypt 混合格式）。**不建议**迁到 `contrib.auth`。
+- **模型 `managed=False`**：14 个模型全部映射既有表，属刻意为之；改用 migrations 会与旧站
+  共表冲突。索引统一由 `manage.py dbindex` 管理，模型里写 `Meta.indexes` 不会生效也不必写。
+
+## 2. 值得迁移（按收益/风险排序）
+
+### 2.1 高收益、低风险（建议下一轮就做）
+
+| 项 | 现状 | 迁移到 | 收益 |
+| --- | --- | --- | --- |
+| 404 处理 | 手写 `Doc.objects.filter(pk=…).first()` + `render(notfound, 404)` 重复出现 | `get_object_or_404(Doc, pk=…)`（配 `handler404`） | 少 20+ 处样板，且异常路径统一 |
+| 路由反解 | 68 处 `redirect("/docs/…")`、`f"/rundown/{id}/edit/"` | `reverse("docs_list")` / `redirect("docs_edit", doc_id=…)` | 改路由不再全库搜字符串；带参数的 URL 不易拼错 |
+| 日志 | 无 `logging`，异常只回显给用户 | `logging.getLogger("oa.<模块>")`，配置 `LOGGING` 输出到 stderr（journal 收集） | 生产排障可追溯；与 gunicorn 日志同一出口 |
+
+### 2.2 中等收益（做完 2.1 后评估）
+
+| 项 | 现状 | 迁移到 | 说明 |
+| --- | --- | --- | --- |
+| 分页 | 自研 `page_slice/clamp_page/total_pages_of` 各页复用 | `django.core.paginator.Paginator` + `get_page()` | 边界条件（空结果、越界页）已由框架保证；迁移点 5 处，模板沿用现有分页 partial |
+| 批量写入 | `migrate` 导入、标签批量挂接逐条 `execute` | `bulk_create(ignore_conflicts=True)` / `bulk_update` | 迁移 2 万条时可显著提速；注意 `managed=False` 表用 ORM 批量写仍可行 |
+| 关联取数 | 0 处 `select_related/prefetch_related` | 列表页按需加 `select_related("…")` | 目前靠 `Subquery` 规避了 N+1，但新增关联字段时容易退回 N+1，建议先测量再改 |
+
+### 2.3 需要试点、不宜全量
+
+- **Django Forms / ModelForm**：目前 0 使用，全部手写解析与校验（如 `username_error`、
+  `password_error`、`parse_date`）。全量重写风险高（表单交互定制多、错误文案要与旧站一致）。
+  **建议只对「用户管理」「标签维护」「站点设置」这三类简单表单试点**，验证
+  `Form.clean_*` + 模板渲染的收益，再决定是否推广到稿件编辑。
+- **CBV（ListView/CreateView）**：`views.generic` 仅 1 处。列表页的筛选、排序、批量操作
+  与模板强耦合，改成 CBV 收益有限、改动面大。**保持 FBV**。
+
+### 2.4 明确不建议
+
+| 项 | 理由 |
+| --- | --- |
+| 迁到 `migrations` | 与旧站共表，DDL 由 `dbindex`/`searchsync` 显式管理更可控；迁移历史会与旧库现状打架 |
+| 迁到 `contrib.auth` | 旧库无 `auth_*` 表，口令为 MD5（旧）/bcrypt（新）混合，自研 session 已稳定 |
+| 用 `permission_required` | 自研 `perm_required` 直接对接权限目录（位掩码 + 组），语义更贴合 |
+
+## 3. 数据库层专项（68 处原生 SQL 的去向）
+
+| 位置 | 数量 | 判断 |
+| --- | --- | --- |
+| `migrate_views.py` | 35 | **保留**：数据迁移/体检工具，动态 DDL 与批量修复用 SQL 更直接 |
+| `docs_edit.py` | 12 | **部分可迁移**：保存事务里的 `INSERT … ON DUPLICATE`、版本自增可用 ORM 表达，但生成列与并发控制需谨慎，建议单点试点 |
+| `docform_views.py` / `tags_views.py` / `docs_list.py` 等 | 21 | 多为「批量插入关联表」，可改 `bulk_create(ignore_conflicts=True)` |
+| `rbac.py` / `sysinfo.py` / `search_index.py` | 7 | **保留**：`information_schema` 探测、`SHOW INDEX`、`MATCH … AGAINST` 本就没有 ORM 对应 |
+
+## 4. 建议的推进顺序
+
+1. **2.1 三项**（404 / reverse / logging）——机械改动，回归可全覆盖，一次提交；
+2. **分页统一到 Paginator**——影响 5 个列表页，靠 `regress pages` 兜底；
+3. **批量写入**——先用 `migrate` 的 2 万条导入测一次耗时，再替换；
+4. **Forms 试点**——只动「用户管理」一个页面，评估后再议；
+5. 每次改动后跑 `python3 tools/regress.py` + `python3 tools/ui_check.py`。
+
+## 5. 前端（BS6）结论
+
+- `tools/fe_audit.py` 已扩到四类红线：BS5 禁用类（含 BS4 时代的 `form-group`/`custom-*`/
+  `input-group-append`/`float-left`/`sr-only` 等）、BS4 间距类、Bulma `is-*`/`has-*`、
+  BS4 `data-toggle/data-target/data-dismiss` 属性；**当前全部为 0**。
+- `data-bs-toggle="dialog|drawer|menu"` 是 BS6 的新 API（不再是 `modal`/`offcanvas`），
+  项目已在用原生语义，无需改。
+- 剩下的「未知类」报告项均为 JS 选择器锚点（`bo-cb`、`rdx-*` 等），非样式缺失。

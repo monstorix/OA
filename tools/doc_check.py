@@ -38,7 +38,7 @@ def code_env_names():
 
 
 def main(argv):
-    docs = argv or ["HANDOVER/08-迭代清单.md"]
+    docs = argv or ["HANDOVER/08-迭代清单.md", "HANDOVER/09-Django能力盘点.md"]
     problems = []
     envs = code_env_names()
     django_cmds = {f[:-3] for f in os.listdir("core/management/commands")
