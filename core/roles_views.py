@@ -57,7 +57,7 @@ def _groups_view(config: dict) -> list[dict]:
 
 @role_required()
 def roles_page(request):
-    denied = require_perm(request, "roles.manage")
+    denied = require_perm(request, "roles.manage", raise_exception=True)
     if denied:
         return denied
 

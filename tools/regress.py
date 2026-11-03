@@ -1009,13 +1009,16 @@ def group_rbac() -> None:
         for suffix in ("?g=admin", "?view=users", "?view=urole"):
             resp = admin_client.get("/roles/" + suffix)
             assert resp.status_code == 200, "/roles/%s 返回 %s" % (suffix, resp.status_code)
+        # 页面级入口走原生 403（品牌页）；列表内操作仍是重定向提示
         for label, client in (("编辑", editor_client), ("记者", reporter_client)):
             resp = client.get("/roles/")
-            assert resp.status_code == 302, "%s 打开 /roles/ 应被拒，实际 %s" % (label, resp.status_code)
-            assert resp["Location"].startswith("/docs/?denied=area"), resp["Location"]
+            assert resp.status_code == 403, "%s 打开 /roles/ 应 403，实际 %s" % (label, resp.status_code)
+            assert "无权访问" in resp.content.decode("utf-8", "replace"), "403 未命中品牌页"
         resp = editor_client.get("/users/")
-        assert resp.status_code == 302, "编辑打开 /users/ 应被拒，实际 %s" % resp.status_code
-        return "管理员 200；编辑/记者 302"
+        assert resp.status_code == 403, "编辑打开 /users/ 应 403，实际 %s" % resp.status_code
+        resp = editor_client.get("/migrate/")
+        assert resp.status_code == 403, "编辑打开 /migrate/ 应 403，实际 %s" % resp.status_code
+        return "管理员 200；编辑/记者 403（品牌页）"
 
     check("权限：管理页守门", _guards)
 

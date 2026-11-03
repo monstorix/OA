@@ -464,7 +464,7 @@ def migrate_assign(request):
 
 @role_required()
 def migrate_page(request):
-    denied = require_perm(request, "migrate.run")
+    denied = require_perm(request, "migrate.run", raise_exception=True)
     if denied:
         return denied
 

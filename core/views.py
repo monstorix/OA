@@ -71,6 +71,11 @@ def logout_view(request):
     return redirect("login")
 
 
+def brand_403(request, exception=None):
+    """统一 403：权限不足（handler403）。页面说明原因并给返回入口。"""
+    return render(request, "403.html", status=403)
+
+
 def brand_404(request, exception=None):
     """统一 404（DEBUG=False 时由 handler404 调用；页面与站点风格一致）。"""
     return render(request, "404.html", status=404)

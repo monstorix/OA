@@ -121,7 +121,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | 4 | **分页**：自研 `page_slice` → `Paginator` | 新增 `common.paginate()`（内部 `Paginator.get_page`），4 个列表页各 3–4 行样板收敛为 1 行；**注意** `get_page(0)` 会夹到末页，已归一回首页 | ✅ 2026-11-04 |
 | 5 | **批量写入**：`bulk_create(ignore_conflicts=True)` | 已完成「批量挂接」：N 篇从 N 次往返变 1 次，同类标签清理也改为集合删除。**保留**：`tags_views` 已是 `executemany`；计分保存的 upsert 与 `migrate` 的运维 SQL 收益/风险不符，暂不动 | ✅（部分）2026-11-04 |
 | 6 | **Forms 试点**：用户管理页 | 已完成：`core/forms.py` 的 `UserCreateForm` 接管新建校验（空值文案与迁移前一致），视图只处理成功分支；模板未改 | ✅ 2026-11-04 |
-| 7 | **PermissionDenied + handler403** | 现为 `redirect(...?denied=)` | 待做（改动面较大，单独一轮） |
+| 7 | **PermissionDenied + handler403** | 已完成：管理页（roles/users/migrate）改抛 `PermissionDenied` → 品牌 403；列表内操作保留重定向提示（两种语义按场景分工）；`django.request` 提到 ERROR，403 由 `oa.authz` 记一行审计（无栈） | ✅ 2026-11-04 |
 
 ### 本轮已完成的结论（供后续参考）
 

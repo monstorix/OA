@@ -232,7 +232,9 @@ LOGGING = {
         # 业务日志独立命名空间，便于按 oa.* 过滤；仍输出到同一 stderr
         "oa": {"handlers": ["console"], "level": "INFO", "propagate": False},
         # Django 的 4xx/5xx（含 handler500）统一进 journal
-        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        # 4xx（含 403/404）不进 journal：403 由 require_perm 记一行审计，404 有 nginx
+        # access log；只要 5xx 带栈，避免正常越权把日志刷满
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
     },
     "root": {"handlers": ["console"], "level": "WARNING"},
 }

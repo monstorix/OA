@@ -47,5 +47,6 @@ if settings.LEGACY_ASP_ROUTES:
     ]
 
 # 品牌错误页（DEBUG=False 时生效）
+handler403 = "core.views.brand_403"
 handler404 = "core.views.brand_404"
 handler500 = "core.views.brand_500"

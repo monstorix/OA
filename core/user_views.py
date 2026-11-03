@@ -59,7 +59,7 @@ def _write_legacy_urole(uid: int, group: str) -> None:
 
 def _admin_guard(request, perm: str = "users.manage"):
     """管理员页面的统一入口：不再判断中文角色，改看权限。"""
-    return require_perm(request, perm)
+    return require_perm(request, perm, raise_exception=True)
 
 @role_required()
 def manage_home(request):
