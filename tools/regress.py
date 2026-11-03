@@ -1043,6 +1043,32 @@ def group_site() -> None:
 
     check("站点：登录背景有默认值", _presets)
 
+    def _bootstrap():
+        """独立部署自举：无任何配置文件时，首次保存应创建 config/site.yaml。
+
+        背景：兜底路径曾指向旧站的 site.yaml.asp，独立部署机上读不到、
+        首次保存还会因 read_text 直接 FileNotFoundError。
+        """
+        src = settings.SITE_CONFIG
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "site.yaml"
+            assert not cfg.exists(), "前置：目标文件不应存在"
+            with override_settings(SITE_CONFIG=cfg):
+                siteconfig._CACHE.clear()
+                siteconfig.set_site_values({"name": "自举站点", "score_total": "10"})
+                assert cfg.exists(), "首次保存未创建配置文件"
+                assert siteconfig.site_name() == "自举站点", "自举后站点名未生效"
+                assert siteconfig.score_total() == 10, "自举后总分未生效"
+                # 第二次保存走「文件已存在」的行级更新路径
+                siteconfig.update_site_values("自举站点二", 12)
+                assert siteconfig.site_name() == "自举站点二", "二次更新未生效"
+                assert siteconfig.score_total() == 12, "二次更新总分未生效"
+        with override_settings(SITE_CONFIG=src):
+            siteconfig._CACHE.clear()
+        return "创建 + 首写 + 二写"
+
+    check("站点：无配置文件时自举创建", _bootstrap)
+
     def _brand_roundtrip():
         src = settings.SITE_CONFIG
         with tempfile.TemporaryDirectory() as tmp:

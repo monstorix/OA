@@ -134,10 +134,27 @@ def login_bg_dark() -> bool:
     return kind == "image"
 
 
+# 独立部署（无任何旧站文件）时的初始模板：沿用行首单引号的注释壳格式，
+# 与旧站 ASP include 兼容，解析器/行级更新共用同一格式约定。
+INIT_TEMPLATE = (
+    "' OA 站点配置（行首单引号沿用旧站 ASP include 的注释壳格式，请保留）\n"
+    "'site:\n"
+    "'   name: 融媒体稿件系统\n"
+    "'   score_total: 8\n"
+)
+
+
 def set_site_values(values: dict[str, str]) -> None:
-    """行级更新站点 YAML 的 `site` 段，保留其余内容（含旧站注释壳）。"""
+    """行级更新站点 YAML 的 `site` 段，保留其余内容（含旧站注释壳）。
+
+    文件不存在时（独立部署首次保存）按初始模板自举，生成 `config/site.yaml`。
+    """
     path = settings.SITE_CONFIG
-    raw = path.read_text(encoding="utf-8")
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raw = INIT_TEMPLATE
+        path.parent.mkdir(parents=True, exist_ok=True)
     lines = raw.splitlines()
     out: list[str] = []
     section = ""

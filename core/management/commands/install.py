@@ -90,10 +90,21 @@ class Command(BaseCommand):
 
         cfg_path = settings.SITE_CONFIG
         if cfg_path.exists():
-            say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
-                cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
+            if cfg_path.name == "site.yaml.asp":
+                say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
+                    cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
+                say(WARN, "站点配置来源", "仍在读旧站命名的 site.yaml.asp——"
+                    "建议复制为 config/site.yaml，独立部署后不再依赖旧站文件")
+            else:
+                say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
+                    cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
         else:
-            say(WARN, "站点配置", "%s 不存在，将使用默认站点名" % cfg_path)
+            try:
+                shown = cfg_path.relative_to(settings.BASE_DIR)
+            except ValueError:      # OA_SITE_CONFIG 可指向项目外，直接显示绝对路径
+                shown = cfg_path
+            say(WARN, "站点配置", "尚无 %s，当前使用默认站点名（%s）；"
+                "首次在「站点设置」页保存后会自动生成" % (shown, siteconfig.site_name()))
 
         static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.dirname(os.path.abspath(__file__))))), "static")

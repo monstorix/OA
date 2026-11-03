@@ -120,8 +120,10 @@ LEGACY_ASP_ROUTES = os.environ.get("OA_LEGACY_ASP", "1") == "1"
 def _site_config_path() -> Path:
     """站点配置文件：优先环境变量，其次非 .asp 名，最后兼容旧站文件名。
 
-    旧站把 YAML 放在 `config/site.yaml.asp`；新站自包含后不再应依赖 .asp 文件名，
-    共存期继续读旧文件，独立部署时建一个 `config/site.yaml` 即可彻底断开。
+    旧站把 YAML 放在 `config/site.yaml.asp`（行首带单引号的 ASP include
+    注释壳格式）；共存期继续读旧文件。**兜底必须是新文件名 `site.yaml`**：
+    独立部署（不在 AXONASP 站点内）没有旧文件，此时读它得到默认值，
+    「站点设置」页首次保存也会创建它——从此与旧文件名彻底无关。
     """
     override = os.environ.get("OA_SITE_CONFIG")
     if override:
@@ -130,7 +132,7 @@ def _site_config_path() -> Path:
                       BASE_DIR / "config" / "site.yaml.asp"):
         if candidate.exists():
             return candidate
-    return BASE_DIR / "config" / "site.yaml.asp"
+    return BASE_DIR / "config" / "site.yaml"
 
 
 SITE_CONFIG = _site_config_path()
