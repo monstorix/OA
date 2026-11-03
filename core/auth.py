@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 
 import bcrypt
 from django.conf import settings
@@ -82,6 +83,8 @@ def _upgrade_hash(user, raw: str, stored: str) -> None:
     try:
         OAUser.objects.filter(pk=user.id, password=stored).update(password=hash_password(raw))
     except Exception:  # noqa: BLE001 —— 升级失败不该挡住登录
+        logging.getLogger("oa.auth").warning(
+            "历史 MD5 口令升级失败 user=%s（本次登录已放行）", getattr(user, "id", "?"))
         return
 
 

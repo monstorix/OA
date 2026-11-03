@@ -19,6 +19,10 @@ from django.shortcuts import redirect, render
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
 
+import logging
+
+logger = logging.getLogger("oa.docs")
+
 from core.decorators import role_required
 
 from core.doclist import doc_type_of as _doc_type, next_free_id
@@ -547,6 +551,9 @@ def doc_save(request, doc_id: int = 0):
                         [tokens_of(title), tokens_of(content), write_doc_id],
                     )
     except Exception as exc:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
+        # 用户看到的是友好提示，完整栈进 journal（journalctl -u oa）
+        logger.exception("稿件保存失败 doc_id=%s user=%s", doc_id or write_doc_id,
+                         getattr(user, "id", "?"))
         return _message_page(
             request,
             f"稿件写入数据库时发生错误，内容尚未保存：{exc}",

@@ -214,11 +214,25 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # 与旧站 G3Crypto.HashPassword 同口径（cost=10，前缀 $2a$）
 PASSWORD_BCRYPT_ROUNDS = 10
 
+# 日志统一走 stderr：gunicorn 的 error.log 收 stderr，systemd 下即进 journal
+# （查看：journalctl -u oa -n 100 --no-pager）。不额外写文件，避免轮转负担。
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {
-        "console": {"class": "logging.StreamHandler"},
+    "formatters": {
+        "oa": {
+            "format": "%(asctime)s %(levelname)-7s [%(name)s] %(message)s",
+            "datefmt": "%Y-%m-%d %H:%M:%S",
+        },
     },
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "oa"},
+    },
+    "loggers": {
+        # 业务日志独立命名空间，便于按 oa.* 过滤；仍输出到同一 stderr
+        "oa": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # Django 的 4xx/5xx（含 handler500）统一进 journal
+        "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+    "root": {"handlers": ["console"], "level": "WARNING"},
 }

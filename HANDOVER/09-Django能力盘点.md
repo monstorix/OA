@@ -117,7 +117,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | --- | --- | --- | --- |
 | 1 | **路由反解**：硬编码路径 → `reverse()` | 已完成 41 处（11 个文件：静态路径 + 静态 query）；剩 11 处是含变量的 f-string 与三元表达式，风险高于收益，暂留 | ✅ 2026-11-04 |
 | 2 | **404/500 统一**：手写 404 页 → `Http404` + 品牌 `handler404/500` | 6 处已改；新增品牌 500 页；删除失效模板 `docs/notfound.html` | ✅ 2026-11-04 |
-| 3 | **日志**：`logging.getLogger("oa.*")` + `LOGGING` 输出 stderr | 0 处 | 待做（纯增量，风险最低，但收益偏"运维"） |
+| 3 | **日志**：`logging.getLogger("oa.*")` + `LOGGING` 输出 stderr | 已完成：`oa` 命名空间 + `django.request`；保存失败/口令升级失败已接 `logger.exception/warning`；生产即 `journalctl -u oa` | ✅ 2026-11-04 |
 | 4 | **分页**：自研 `page_slice` → `Paginator` | 5 个列表页 | 待做 |
 | 5 | **批量写入**：`bulk_create(ignore_conflicts=True)` | 迁移/批量挂标 | 待做（先用 2 万条导入测基线） |
 | 6 | **Forms 试点**：用户管理页 | 0 使用 | 待做（只试点一页） |

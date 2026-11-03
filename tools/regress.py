@@ -1755,7 +1755,28 @@ def group_auth() -> None:
     check("登录：连续失败限速", _throttle)
 
 
+def group_logs() -> None:
+    """日志：业务命名空间与 stderr 出口（生产即 journal）。"""
+    import logging
+
+    from django.conf import settings
+
+    def _config():
+        cfg = settings.LOGGING
+        assert "oa" in cfg["loggers"], "缺少 oa 业务日志命名空间"
+        handler = cfg["loggers"]["oa"]["handlers"][0]
+        cls = cfg["handlers"][handler]["class"]
+        assert cls.endswith("StreamHandler"), "日志应走 StreamHandler（stderr→journal）"
+        assert "django.request" in cfg["loggers"], "Django 请求日志未接入"
+        logger = logging.getLogger("oa.docs")
+        assert logger.isEnabledFor(logging.INFO), "oa 日志级别未生效"
+        return "stderr 出口 + oa/django.request 命名空间"
+
+    check("日志：配置与出口", _config)
+
+
 GROUPS = {
+    "logs": group_logs,
     "auth": group_auth,
     "search": group_search,
     "dbconf": group_dbconf,
