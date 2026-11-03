@@ -383,6 +383,35 @@ main { overflow-x: clip; }
 }
 .app-table > tbody > tr > * { vertical-align: middle; }
 
+/* 提示条：BS6 的 .alert 没有外边距，默认会给一条 1rem 间距，
+   避免警告/成功提示紧贴下方内容；确实需要紧贴的地方模板里加 `mb-0`。 */
+.alert:not(.mb-0):not(.alert-inline) {
+  margin-bottom: 1rem;
+}
+
+/* 列表时间列：一行“播/提”，比两列各占 8.5rem 更省宽度 */
+.app-time-line {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .8rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.app-time-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 .2rem;
+  border-radius: .2rem;
+  background: var(--bs-bg-2);
+  color: var(--bs-fg-3);
+  font-size: .7rem;
+  flex-shrink: 0;
+}
+
 /* 复选框列：表头与行内同一列宽、同一居中方式。
    .check 是 appearance:none 的 20px 方块且不带 vertical-align，默认按基线对齐；
    而 BS6 的 thead 是 vertical-align:bottom，两者叠在一起就会错位。 */

@@ -651,6 +651,16 @@ def group_common() -> None:
 
     check("公共：标题前缀模板", _prefix)
 
+    def _short_time():
+        from core.doclist import short_datetime
+
+        assert short_datetime("2026-09-24 20:00:00") == "09-24 20:00"
+        assert short_datetime("2026-09-24") == "09-24"
+        assert short_datetime("") == ""
+        return "09-24 20:00 / 09-24"
+
+    check("公共：列表时间简写", _short_time)
+
     def _paging_helpers():
         assert common.total_pages_of(0) == 1, "空结果应为 1 页"
         assert common.total_pages_of(20) == 1
@@ -1002,9 +1012,11 @@ def group_site() -> None:
 
     def _presets():
         assert siteconfig.PRESET_BACKGROUNDS, "预设背景为空"
+        assert "blue" in siteconfig.PRESET_BACKGROUNDS, "缺少天蓝预设"
+        assert siteconfig.DEFAULT_PRESET == "blue", siteconfig.DEFAULT_PRESET
         css = siteconfig.login_bg_css()
         assert "gradient" in css, css
-        return "%d 套预设" % len(siteconfig.PRESET_BACKGROUNDS)
+        return "%d 套预设（默认天蓝）" % len(siteconfig.PRESET_BACKGROUNDS)
 
     check("站点：登录背景有默认值", _presets)
 

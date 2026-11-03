@@ -389,6 +389,49 @@ def check_theme_switch(page) -> None:
     check("主题：恢复跟随站点", back == before, "%s（预期 %s）" % (back, before))
 
 
+def check_alert_spacing(page) -> None:
+    """提示条（alert）与下方内容之间要有边距，不能贴在一起。"""
+    page.goto(BASE + "/docs/?denied=area", wait_until="load")
+    page.wait_for_timeout(300)
+    data = page.evaluate(
+        """() => {
+            const a = document.querySelector('main .alert');
+            if (!a) { return {found: false}; }
+            return {found: true, mb: parseFloat(getComputedStyle(a).marginBottom)};
+        }"""
+    )
+    if not data.get("found"):
+        skip("提示条间距", "页面没有 alert")
+        return
+    check("提示条与下方内容有间距", data["mb"] >= 8, "margin-bottom=%spx" % data["mb"])
+
+
+def check_time_column(page) -> None:
+    """稿件库：播出/提交同列常驻（md+），不因宽度被藏起来。"""
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto(BASE + "/docs/", wait_until="load")
+    page.wait_for_timeout(300)
+    data = page.evaluate(
+        """() => {
+            const th = [...document.querySelectorAll('table.app-table thead th')]
+                .find(h => h.textContent.includes('播出'));
+            const cell = document.querySelector('table.app-table tbody td .app-time-line');
+            const visible = el => {
+                if (!el) { return false; }
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && getComputedStyle(el).display !== 'none';
+            };
+            return {
+                hasHeader: !!th && visible(th),
+                hasCell: visible(cell),
+                headerText: th ? th.textContent.trim() : '',
+            };
+        }"""
+    )
+    check("稿件库：时间列常驻可见", data["hasHeader"] and data["hasCell"],
+          "表头=%r" % data.get("headerText"))
+
+
 def check_footer(page) -> None:
     """页脚：贴住视口底部（页面短时不留空白），“回到顶部”可用。"""
     page.goto(BASE + "/users/", wait_until="load")
@@ -687,6 +730,10 @@ def main() -> int:
 
             print("\n— 主题配色 —")
             check_theme_switch(page)
+
+            print("\n— 列表时间列 / 提示条间距 —")
+            check_time_column(page)
+            check_alert_spacing(page)
 
             print("\n— 站点设置布局 —")
             check_site_grid(page)

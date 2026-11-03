@@ -20,6 +20,7 @@ from core.decorators import role_required
 from core.doclist import collaborator_map as _collaborator_map
 from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
+from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
 from core.doclist import tag_map as _tag_map
@@ -87,6 +88,8 @@ def doc_list(request):
                 "title": doc.DocTitle or "",
                 "submit": _fmt_datetime(doc.DocData),
                 "play": _fmt_play_date(doc.gjdata),
+                "submit_short": _short_datetime(_fmt_datetime(doc.DocData)),
+                "play_short": _short_datetime(_fmt_play_date(doc.gjdata)),
                 "reporter": doc.reporter_name or "未知记者",
                 "status": status,
                 "type": dtype,

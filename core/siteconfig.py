@@ -19,14 +19,15 @@ from django.conf import settings
 
 _CACHE: dict = {}
 
-# 登录页预设背景（不依赖图片文件；没有上传背景时用第一个）
+# 登录页预设背景（不依赖图片文件；没有上传背景时用默认那套）
 PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
+    "blue": ("天蓝", "linear-gradient(155deg, #eaf3ff 0%, #cfe4fb 48%, #a8cdf3 100%)"),
     "sky": ("晨雾蓝", "linear-gradient(155deg,#eef6ff 0%,#d7e9ff 48%,#bcd8f7 100%)"),
     "ink": ("墨色", "linear-gradient(155deg,#243449 0%,#141c2b 60%,#0b1020 100%)"),
     "warm": ("暖阳", "linear-gradient(155deg,#fff8ef 0%,#ffe9cf 55%,#ffd9ae 100%)"),
     "paper": ("新闻纸", "linear-gradient(155deg,#f8f8f6 0%,#ecebe5 100%)"),
 }
-DEFAULT_PRESET = "sky"
+DEFAULT_PRESET = "blue"
 # 深色预设：登录页品牌文字需要反白（否则深底深字）
 DARK_PRESETS = frozenset({"ink"})
 

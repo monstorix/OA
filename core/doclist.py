@@ -20,6 +20,20 @@ def fmt_play_date(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def short_datetime(text: str) -> str:
+    """把 `2026-09-24 20:00:00` / `2026-09-24` 压成 `09-24 20:00` / `09-24`。
+
+    列表里时间只起“扫一眼”的作用，完整值放 `title` 悬停看；这样一列能同时放下
+    播出与提交，不用把两列都藏起来。
+    """
+    text = (text or "").strip()
+    if len(text) < 10:
+        return text
+    day = text[5:10]
+    clock = text[11:16] if len(text) >= 16 else ""
+    return (day + " " + clock).strip()
+
+
 def status_of(value) -> int:
     try:
         number = int(str(value).strip())
