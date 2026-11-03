@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 
 from django.db.models import Case, F, IntegerField, OuterRef, Q, Subquery, When
 from django.shortcuts import render
+from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
 from core.decorators import role_required
@@ -26,6 +27,35 @@ SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
 
 def _strip_space(text: str | None) -> str:
     return SPACE_RE.sub("", text or "")
+
+
+def _highlight(text: str, kw: str) -> str:
+    """把命中关键字包成 <mark>，其余部分转义。
+
+    与检索口径一致：对「去掉空白后包含」的命中做展示时，
+    允许关键字各字符之间夹任意空白（如搜「央视新闻」也能高亮「央视 新闻」）。
+    """
+    if not kw or len(kw) > 30:
+        return escape(text)
+    pattern = re.compile(r"\s*".join(re.escape(ch) for ch in kw), re.IGNORECASE)
+    # 先把命中区间合并（关键字只有一个字符时，相邻字会各成一个区间，
+    # 相邻两个 <mark> 各带内距，看上去像凭空多了空格）
+    ranges: list[list[int]] = []
+    for match in pattern.finditer(text):
+        if match.start() == match.end():
+            continue
+        if ranges and match.start() <= ranges[-1][1]:
+            ranges[-1][1] = match.end()
+        else:
+            ranges.append([match.start(), match.end()])
+    parts: list[str] = []
+    last = 0
+    for start, end in ranges:
+        parts.append(escape(text[last:start]))
+        parts.append("<mark>%s</mark>" % escape(text[start:end]))
+        last = end
+    parts.append(escape(text[last:]))
+    return "".join(parts)
 
 def _reporter_options() -> list[dict]:
     users = OAUser.objects.filter(
@@ -160,6 +190,7 @@ def doc_search(request):
                 {
                     "id": doc.id,
                     "title": doc.DocTitle or "",
+                    "title_html": _highlight(doc.DocTitle or "", kw),
                     "submit": fmt_datetime(doc.DocData),
                     "play": fmt_play_date(doc.gjdata),
                     "reporter": doc.reporter_name or "未知记者",

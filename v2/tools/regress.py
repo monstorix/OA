@@ -715,6 +715,15 @@ def group_paging() -> None:
 
         check("检索：翻页生效", _check_paging)
 
+        def _highlight():
+            """命中关键字必须在标题里高亮（否则用户看不出为什么匹配）。"""
+            html = get(client, "/search/?ssxs=shi&keyword=__regress_page__")
+            assert "<mark>" in html, "检索结果未高亮命中关键字"
+            assert "&lt;mark&gt;" not in html, "高亮片段被当成普通文本转义了"
+            return "标题命中已高亮"
+
+        check("检索：标题命中高亮", _highlight)
+
         def _check_out_of_range():
             html = get(client, "/search/?ssxs=shi&iPageNum=99")
             ids = _page_ids(html)

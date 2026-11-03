@@ -391,6 +391,17 @@ main { overflow-x: clip; }
 .app-table .col-title a:hover,
 .app-table .col-title a:focus-visible { color: var(--bs-primary-base); text-decoration: underline; }
 
+/* 密集列表：行高再收一档（检索结果这类「列多、要看很多行」的表） */
+.app-table--compact { --bs-table-cell-padding-y: .4rem; }
+
+/* 检索命中高亮：默认 yellow 太重，压成品牌浅底 */
+.app-table mark {
+  padding: 0 .15em;
+  border-radius: .15rem;
+  background: #fff3bf;
+  color: inherit;
+}
+
 /* 单元格内的徽标组：统一 4px 间距，避免多个 me-1 叠加造成的挤压 */
 .app-cell-tags { display: flex; flex-wrap: wrap; gap: .25rem; }
 
