@@ -147,13 +147,29 @@ def permissions_for(user) -> frozenset[str]:
     return frozenset(group_of(user).get("perms") or ())
 
 
-def has_perm(user, perm: str) -> bool:
+def has_perm(user, perm: str, obj=None) -> bool:
+    """是否具备某权限；传 obj 时为**对象级**判定（对齐 Django 的 `has_perm(perm, obj)`）。
+
+    对象级目前只有「稿件编辑」是有意义的（`docs.edit.own/any`），其余权限与具体
+    对象无关，按全局判定返回——这样调用方可以统一写成 `has_perm(user, p, doc)`,
+    不必自己判断哪条权限需要对象。
+    """
+    if obj is not None:
+        return _object_perm(user, perm, obj)
     return perm in permissions_for(user)
 
 
-def can(user, perm: str) -> bool:
-    """模板里用的名字（`{% if can('docs.delete') %}`）。"""
+def _object_perm(user, perm: str, obj) -> bool:
+    if perm in ("docs.edit.own", "docs.edit.any"):
+        from core import scope
+
+        return scope.can_edit(user, obj)
     return has_perm(user, perm)
+
+
+def can(user, perm: str, obj=None) -> bool:
+    """模板里用的名字（`{% if can('docs.delete') %}`）。"""
+    return has_perm(user, perm, obj)
 
 
 # ---------------------------------------------------------------- 旧库列探测

@@ -923,6 +923,34 @@ def group_rbac() -> None:
 
     check("权限：默认矩阵（管理⊃编辑⊃记者）", _defaults)
 
+    def _object_perm():
+        """对象级判定：has_perm(perm, obj) 与 user.has_perm 形态（对齐 Django）。"""
+        from datetime import datetime as _dt
+
+        from core.models import Doc
+
+        rep = next((u for u in OAUser.objects.exclude(id=1)
+                    if rbac.group_key_for(u) == "reporter"), None)
+        if rep is None:
+            return "无记者账号（跳过）"
+        admin = OAUser.objects.get(pk=1)
+        mine = Doc.objects.create(DocTitle="__objperm_mine__", Reporter=rep.id, type=0,
+                                  status=0, ver=1, DocData=_dt.now())
+        other = Doc.objects.create(DocTitle="__objperm_other__", Reporter=1, type=0,
+                                   status=0, ver=1, DocData=_dt.now())
+        try:
+            assert rep.has_perm("docs.edit.own", mine), "本人稿件应可编辑"
+            assert not rep.has_perm("docs.edit.own", other), "他人稿件不应可编辑"
+            assert admin.has_perm("docs.edit.own", other), "管理员应可编辑任意稿件"
+            assert rep.has_perms(["docs.view", "docs.create"]), "has_perms 组合判断失败"
+            from core import scope as _scope
+            assert rep.has_perm("docs.edit.own", mine) == _scope.can_edit(rep, mine), "与 can_edit 不一致"
+            return "本人/他人/管理员 三态一致"
+        finally:
+            Doc.objects.filter(id__in=[mine.id, other.id]).delete()
+
+    check("权限：对象级判定（has_perm 带 obj）", _object_perm)
+
     def _matrix_blocks():
         from core.roles_views import _catalog_by_group
 

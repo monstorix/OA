@@ -53,6 +53,17 @@ class OAUser(models.Model):
     sec_q = models.CharField(max_length=100, null=True, blank=True)
     sec_a = models.CharField(max_length=225, null=True, blank=True)
 
+    # ---- 权限判定的对象方法（对齐 Django 的 user.has_perm(perm, obj) 形态）----
+    # 真实判定仍在 core.rbac（身份组 + 位掩码），这里只是让它长得像 Django，
+    # 视图与模板不必再 import rbac 才能提问。
+    def has_perm(self, perm: str, obj=None) -> bool:
+        from core import rbac
+
+        return rbac.has_perm(self, perm, obj)
+
+    def has_perms(self, perms, obj=None) -> bool:
+        return all(self.has_perm(p, obj) for p in perms)
+
     class Meta:
         managed = False
         db_table = "oauser"

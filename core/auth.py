@@ -25,6 +25,12 @@ class AnonymousOAUser:
     role = "guest"
     role_label = "未登录"
 
+    def has_perm(self, perm: str, obj=None) -> bool:
+        return False
+
+    def has_perms(self, perms, obj=None) -> bool:
+        return False
+
 
 def role_of(urole: str | None) -> str:
     """（已废弃）中文角色名 → 代码角色。授权改由 core.rbac 处理，保留只为兼容脚本。"""

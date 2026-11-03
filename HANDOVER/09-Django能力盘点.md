@@ -29,7 +29,8 @@
   计分/检索的批量取数（`tag_map`、`collaborator_map`、`bindings`）都避免了逐行查询。
 - **事务边界**：保存稿件（含版本冲突、修订记录、标签重写）在单个 `atomic()` 内，语义正确。
 - **权限模型**：`rbac` + 权限目录 + 位掩码，比 `contrib.auth` 的 `Permission` 更贴合旧库
-  （旧库没有 `auth_*` 表，且口令是 MD5/bcrypt 混合格式）。**不建议**迁到 `contrib.auth`。
+  （旧库没有 `auth_*` 表，且口令是 MD5/bcrypt 混合格式）。**不搬 `auth_*` 表**，
+  但已按 2.5 借用它的接口语义（对象级 `has_perm(perm, obj)`、`user.has_perm`）。
 - **模型 `managed=False`**：14 个模型全部映射既有表，属刻意为之；改用 migrations 会与旧站
   共表冲突。索引统一由 `manage.py dbindex` 管理，模型里写 `Meta.indexes` 不会生效也不必写。
 
@@ -69,8 +70,27 @@
 | 项 | 原理由（已变化的部分） | 新结论 |
 | --- | --- | --- |
 | 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | 约束解除，**可评估**：收益是「空环境一键建库」，成本是要为 14 张既有表 + 生成列 + FULLTEXT 写初始 migration。建议等 D3 之后单独做一次试点（先 `inspectdb` 比对） |
-| 迁到 `contrib.auth` | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 约束仅部分解除（历史口令仍是 MD5）。收益/风险比仍差，**保持不建议**；真正的问题不是「没用 contrib.auth」，而是**无盐 MD5 存量**——已用「审计 + 登录惰性 rehash + 策略收紧」处理（见 03 的 2026-11-04 安全整改），与是否迁 auth 无关 |
+| 迁到 `contrib.auth`（**表结构**） | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 不搬表：会引入 5 张 `auth_*`/`contenttypes` 表与 migrations，和「`managed=False` + 手工 DDL」冲突。**但它的接口设计值得借**，见 2.5 |
 | 用 `permission_required` | 自研 `perm_required` 对接权限目录 | 与旧站无关，**保持不建议** |
+
+### 2.5 借鉴 `contrib.auth` 的设计（不搬表，只借语义）
+
+Django 权限系统的价值不只在实现，更在这套约定——我们按「能借就借」处理：
+
+| 设计 | 我们的对应 | 状态 |
+| --- | --- | --- |
+| 权限命名 `app.action_model` | 权限目录已是 `docs.edit.own` 这类「资源.动作.范围」 | ✅ 已一致 |
+| 模板上下文 `perms` | 注入 `permissions` 集合，`{% if 'docs.delete' in permissions %}` | ✅ 已一致 |
+| `Group` 组合权限 | 身份组（admin/editor/reporter + 自定义） | ✅ 已一致 |
+| `has_perm(user, perm, obj=None)` **对象级** | 本轮补齐：`rbac.has_perm(user, perm, obj)`，`docs.edit.*` 走 `scope.can_edit` | ✅ 新增 |
+| `user.has_perm(perm, obj)` / `has_perms([...])` | 本轮补齐：`OAUser` 加对象方法；匿名占位对象恒 False | ✅ 新增 |
+| `PermissionDenied` + `handler403` | 当前用 `redirect("…?denied=edit")` + 提示条 | ⏳ 待做（见下） |
+| 模型级默认四件套（add/change/delete/view） | 我们的目录更细（`docs.edit.own`/`any`、`docs.tag`、`scores.edit`） | 无需对齐 |
+
+**待做（下一步）**：把「拒绝」从重定向改成 `raise PermissionDenied` + 统一 403 页。
+好处是语义准确（403 而非 302）、`?denied=` 这类查询参数可以退休、且能配合
+`perm_required(raise_exception=True)` 统一写法。改动面较大（涉及各视图的 `redirect(...?denied=)`
+与模板提示条），建议单独一轮做，并先保留重定向作为兼容。
 
 ## 3. 数据库层专项（68 处原生 SQL 的去向）
 
