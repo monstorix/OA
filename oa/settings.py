@@ -13,8 +13,7 @@ import os
 import tomllib
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent      # .../OA/v2
-REPO_DIR = BASE_DIR.parent                             # .../OA（旧站 webroot）
+BASE_DIR = Path(__file__).resolve().parent.parent      # 仓库根（manage.py 所在处）
 
 
 def _load_secret_key() -> str:
@@ -130,15 +129,11 @@ TIME_ZONE = "Asia/Shanghai"
 USE_I18N = True
 USE_TZ = False
 
-# —— 静态资源：直接复用旧站现有 css/js/vendor，避免复制粘贴 ——
+# —— 静态资源：v2 自包含（bootstrap / icons / 业务脚本都在 static/ 下）——
+# 旧 ASP 站的 css/js/vendor 已归入 v1/，不再通过 STATICFILES_DIRS 共享；
+# 两边同时上线时应各自部署各自的前端资源。
 STATIC_URL = "/static/"
-STATICFILES_DIRS = [
-    BASE_DIR / "static",
-    REPO_DIR / "css",
-    REPO_DIR / "js",
-    REPO_DIR / "vendor",
-    REPO_DIR / "res_import",
-]
+STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"

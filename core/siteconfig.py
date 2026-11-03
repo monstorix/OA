@@ -17,7 +17,7 @@ _CACHE: dict = {}
 
 
 def _sections() -> dict:
-    path = settings.REPO_DIR / "config" / "site.yaml.asp"
+    path = settings.BASE_DIR / "config" / "site.yaml.asp"
     try:
         mtime = path.stat().st_mtime
     except OSError:
@@ -72,7 +72,7 @@ def score_total() -> int:
 
 def update_site_values(name: str, score: int) -> None:
     """行级更新 config/site.yaml.asp 的 site.name / site.score_total，保留其余内容。"""
-    path = settings.REPO_DIR / "config" / "site.yaml.asp"
+    path = settings.BASE_DIR / "config" / "site.yaml.asp"
     raw = path.read_text(encoding="utf-8")
     lines = raw.splitlines()
     out: list[str] = []

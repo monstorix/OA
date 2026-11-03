@@ -9,7 +9,7 @@ v1/templates/up_tmp/
 v1/templates/out/
 v1/templates/wrk/
 
-# ---------- v2（迁到仓库根后）运行时文件 ----------
+# ---------- v2（仓库根）：运行时文件 ----------
 .secret_key
 .env
 staticfiles/
@@ -20,10 +20,3 @@ media/
 __pycache__/
 *.pyc
 .screenshots/
-
-# ---------- 过渡期（v2 尚未提到根目录时） ----------
-v2/.secret_key
-v2/.env
-v2/staticfiles/
-v2/media/
-v2/*.log

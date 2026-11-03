@@ -68,7 +68,7 @@ class Command(BaseCommand):
             problems.append("数据库不可连接")
             return problems
 
-        cfg_path = settings.REPO_DIR / "config" / "site.yaml.asp"
+        cfg_path = settings.BASE_DIR / "config" / "site.yaml.asp"
         if cfg_path.exists():
             say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
                 cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
