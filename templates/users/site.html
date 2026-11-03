@@ -7,44 +7,157 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">站点设置</h1>
-  <span class="app-page-sub">站点名称与稿件总分</span>
+  <span class="app-page-sub">站点名称、稿件总分、站点 Logo 与登录页背景</span>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#siteHelp" title="帮助" aria-label="帮助">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
 </header>
 
 {% if message %}
   <div class="alert {% if danger %}theme-danger{% else %}theme-success{% endif %}" role="alert">{{ message }}</div>
 {% endif %}
 
-<div class="row g-4">
+<div class="row g-3">
+  {# ---------- 站点信息 ---------- #}
+  <div class="col-12 lg:col-6">
+    <form method="post" class="card card-body h-100">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="info">
+      <h2 class="h5 mb-3">站点信息</h2>
+      <div class="mb-3">
+        <label class="form-label" for="site-name">站点名称</label>
+        <input class="form-control form-control-sm" type="text" id="site-name" name="site_name"
+               maxlength="30" value="{{ name_value }}" required>
+        <div class="form-text">显示在标题、导航与打印单据抬头。</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="site-score">稿件总分</label>
+        <input class="form-control form-control-sm" type="number" id="site-score" name="score_total"
+               min="1" max="100" step="1" value="{{ score_value }}" required style="max-width:9rem;">
+        <div class="form-text">计分页按该总分向主记与合作记者分配。</div>
+      </div>
+      <button class="btn-solid theme-primary btn-sm mt-auto align-self-start" type="submit">
+        <i class="bi bi-save me-1"></i>保存站点信息
+      </button>
+    </form>
+  </div>
+
+  {# ---------- 站点 Logo ---------- #}
   <div class="col-12 lg:col-6">
     <section class="card card-body h-100">
-      <h2 class="h5 mb-3">站点信息</h2>
-      <form method="post" action="{% url 'site_settings' %}">
+      <h2 class="h5 mb-3">站点 Logo</h2>
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="app-logo-preview" aria-label="当前 Logo 预览">
+          {% if logo_value %}
+            <img src="{{ logo_value }}" alt="站点 Logo">
+          {% else %}
+            <i class="bi bi-broadcast" aria-hidden="true"></i>
+          {% endif %}
+        </div>
+        <div class="small fg-3">
+          建议使用透明底 PNG，高度 32–64px；未设置时显示内置图标。
+        </div>
+      </div>
+
+      <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap align-items-end gap-2 mb-2">
         {% csrf_token %}
-        <div class="mb-3">
-          <label class="form-label" for="site-name">站点名称</label>
-          <input class="form-control form-control-sm" type="text" id="site-name" name="site_name"
-                 maxlength="30" value="{{ name_value }}" required>
-          <div class="form-text">显示在页面标题、导航与打印单据抬头中，全站即时生效。</div>
+        <input type="hidden" name="action" value="logo">
+        <div class="flex-grow-1" style="min-width:14rem;">
+          <label class="form-label" for="logoFile">上传新 Logo</label>
+          <input class="form-control form-control-sm" type="file" id="logoFile" name="logo"
+                 accept="image/png,image/jpeg,image/webp" required>
         </div>
-        <div class="mb-3">
-          <label class="form-label" for="site-score">稿件总分</label>
-          <input class="form-control form-control-sm" type="number" id="site-score" name="score_total"
-                 min="1" max="100" step="1" value="{{ score_value }}" required style="max-width:9rem;">
-          <div class="form-text">编辑在计分页按该总分向主记与合作记者分配（1-100 整数）。</div>
-        </div>
-        <button class="btn-solid theme-primary btn-sm mt-2" type="submit">
-          <i class="bi bi-save me-1"></i>保存站点信息
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-upload me-1"></i>上传
         </button>
       </form>
+      {% if logo_value %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="logo_clear">
+          <button class="btn-subtle theme-secondary btn-sm" type="submit">恢复默认图标</button>
+        </form>
+      {% endif %}
+      <p class="form-text mb-0 mt-2">支持 PNG / JPG / WEBP，单张不超过 2MB。</p>
     </section>
   </div>
-  <div class="col-12 lg:col-6">
-    <section class="card card-body h-100">
-      <h2 class="h5 mb-3">配置说明</h2>
-      <p class="form-text mb-2">站点配置写入 <code>config/site.yaml.asp</code> 的 <code>site</code> 段，写入前自动备份为 <code>site.yaml.asp.bak.asp</code>。</p>
-      <p class="form-text mb-2">数据库连接不在本页维护：由引擎 <code>axonasp.toml</code> 的 <code>[g3db]</code> 段提供，避免在仓库内保存口令。</p>
-      <p class="form-text mb-0">用户管理请返回 <a href="{% url 'user_list' %}">用户列表</a>。</p>
+
+  {# ---------- 登录页背景 ---------- #}
+  <div class="col-12">
+    <section class="card card-body">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <h2 class="h5 mb-0">登录页背景</h2>
+        <span class="badge badge-subtle theme-secondary">
+          {% if bg_kind == 'image' %}自定义图片{% elif bg_kind == 'preset' %}预设：{{ bg_detail }}{% else %}默认预设{% endif %}
+        </span>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-12 lg:col-5">
+          <div class="app-bg-preview" style="background: {{ bg_css }};"></div>
+        </div>
+
+        <div class="col-12 lg:col-7">
+          <form method="post" class="mb-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="bg_preset">
+            <div class="form-label">预设背景</div>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+              {% for item in presets %}
+                <label class="app-bg-swatch" title="{{ item.label }}">
+                  <input class="radio" type="radio" name="preset" value="{{ item.key }}"
+                         {% if bg_kind == 'preset' and bg_detail == item.key %}checked{% endif %}>
+                  <span class="app-bg-swatch-chip" style="background: {{ item.css }};"></span>
+                  <span class="small">{{ item.label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <button class="btn-outline theme-secondary btn-sm" type="submit">应用预设</button>
+          </form>
+
+          <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap align-items-end gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="bg_upload">
+            <div class="flex-grow-1" style="min-width:14rem;">
+              <label class="form-label" for="bgFile">上传自定义背景</label>
+              <input class="form-control form-control-sm" type="file" id="bgFile" name="login_bg"
+                     accept="image/png,image/jpeg,image/webp" required>
+            </div>
+            <button class="btn-solid theme-primary btn-sm" type="submit">
+              <i class="bi bi-upload me-1"></i>上传并应用
+            </button>
+          </form>
+          {% if bg_kind %}
+            <form method="post" class="mt-2">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="bg_clear">
+              <button class="btn-subtle theme-secondary btn-sm" type="submit">恢复默认背景</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
     </section>
   </div>
 </div>
+
+<dialog class="dialog" id="siteHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">站点设置说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>站点名称与稿件总分全站即时生效，打印单据也会同步。</li>
+      <li>Logo 显示在顶部导航左上角；未上传时用内置图标。</li>
+      <li>登录页背景可选用预设，或上传一张图片（建议 1920×1080 以内）。</li>
+      <li>上传的新文件会替换旧文件，旧图自动清理。</li>
+    </ul>
+  </div>
+  <div class="dialog-footer">
+    <button class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}

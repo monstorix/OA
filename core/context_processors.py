@@ -15,7 +15,7 @@ from django.urls import NoReverseMatch, reverse
 from django.conf import settings
 
 from core import rbac
-from core.siteconfig import site_name
+from core.siteconfig import login_bg_css, site_logo, site_name
 
 # 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
 # 导航项按「权限」过滤，而不是按角色；None = 登录即可见
@@ -60,10 +60,10 @@ NAV_SECTIONS = (
         "icon": "bi-gear",
         "items": (
             ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, "sysinfo.view"),
+            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
             ("user_list", "账号管理", "bi-people",
              {"user_list", "user_new", "user_edit", "user_delete"}, "users.manage"),
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
-            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
             ("migrate", "数据迁移体检", "bi-arrow-left-right", {"migrate"}, "migrate.run"),
         ),
     },
@@ -124,6 +124,8 @@ def site(request):
 
     return {
         "site_name": site_name(),
+        "site_logo": site_logo(),
+        "login_bg_css": login_bg_css(),
         "current_user": user,
         "nav_sections": sections,
         "active_nav": active_section["key"] if active_section else "",

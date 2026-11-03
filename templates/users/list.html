@@ -1,5 +1,5 @@
 {% extends "base_bs6.html" %}
-{% block title %}用户管理 · {{ site_name }}{% endblock %}
+{% block title %}账号管理 · {{ site_name }}{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
@@ -7,13 +7,10 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">账号管理</h1>
-  <span class="app-page-sub">账号、角色与记者关联稿件管理</span>
+  <span class="app-page-sub">账号与身份组；权限细则在「权限设置」</span>
   <div class="app-page-actions">
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'site_settings' %}">
-      <i class="bi bi-gear me-1"></i>站点设置
-    </a>
     <a class="btn-solid theme-primary btn-sm" href="{% url 'user_new' %}">
-      <i class="bi bi-person-plus me-1"></i>新增用户
+      <i class="bi bi-person-plus me-1"></i>新增账号
     </a>
   </div>
 </header>

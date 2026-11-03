@@ -390,19 +390,32 @@ main { overflow-x: clip; }
 .app-table .col-check .check { display: block; margin: .125rem auto; }
 .app-table .rd-sel-cell .check { display: block; margin: .125rem auto; }
 
-/* 标题列：单行省略，长标题不把行高撑成两行（完整标题放 title 属性）。
-   窄屏必须放行换行：text-truncate 的 nowrap 会让 min-content 等于整串标题，
-   表格因此必然比视口宽，又变成一条横向滚动条。 */
-.app-table .col-title { max-width: 28rem; }
-.app-table .col-title .text-truncate { max-width: 100%; }
+/* 标题列：占满剩余宽度，最多两行后省略（完整标题放 title 属性）。
+   其余列固定宽度，避免长标题把其它列挤没；窄屏才允许换行，
+   否则 nowrap 会让 min-content 等于整串标题，表格必然横溢。 */
+.app-table .col-title { width: auto; min-width: 22rem; }
+/* 次要列（记录号/播出/提交）：只有很宽的屏幕才显示，其余宽度全给标题 */
+.app-table .col-aux { display: none; }
+@media (min-width: 1600px) {
+  .app-table .col-aux { display: table-cell; }
+}
+.app-table .col-title .app-title-link {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.45;
+  max-width: 100%;
+}
 @media (max-width: 767.98px) {
   /* 窄屏收窄单元格内距：列数已减少，再按桌面间距会把操作列挤出可视区 */
   .app-table { --bs-table-cell-padding-x: .45rem; }
-  .app-table .col-title { max-width: none; }
-  .app-table .col-title .text-truncate {
+  .app-table .col-title { min-width: 10rem; }
+  .app-table .col-title .app-title-link {
+    display: block;
+    -webkit-line-clamp: unset;
     white-space: normal;
     overflow: visible;
-    text-overflow: clip;
   }
 }
 /* 列表里的标题链接默认当正文读，悬停才显得可点，避免整列蓝色下划线 */
@@ -475,6 +488,62 @@ main { overflow-x: clip; }
    只写 flex-grow 不够：body 被 100vh 限高时，长页面的 main 会被压回视口高，
    内容溢出到页脚下面（已实测：main 744 / body 900 / 页面 1170）。 */
 .app-main { flex: 1 0 auto; }
+
+/* ---------- 品牌：Logo / 登录背景 ---------- */
+.app-navbar .app-brand-logo { height: 1.75rem; width: auto; display: block; }
+.app-logo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 6.5rem;
+  height: 3.25rem;
+  padding: .35rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-radius-4);
+  background: var(--bs-bg-1);
+  color: var(--bs-fg-3);
+  font-size: 1.5rem;
+}
+.app-logo-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+.app-bg-preview {
+  height: 10rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-radius-4);
+}
+.app-bg-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .25rem .5rem .25rem .25rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-radius-4);
+  cursor: pointer;
+}
+.app-bg-swatch:has(input:checked) {
+  border-color: var(--bs-primary-base);
+  box-shadow: 0 0 0 1px var(--bs-primary-base);
+}
+.app-bg-swatch-chip {
+  width: 2.5rem;
+  height: 1.5rem;
+  border-radius: var(--bs-radius-3);
+  border: 1px solid rgba(0, 0, 0, .08);
+}
+
+/* 登录页：背景图/渐变 + 居中卡片 ± 品牌 */
+.auth-main { flex: 1 0 auto; display: flex; flex-direction: column; }
+.auth-page {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+.auth-card { width: 100%; max-width: 24rem; }
+.auth-brand { text-align: center; margin-bottom: 1rem; }
+.auth-brand img { max-height: 3.5rem; max-width: 16rem; }
+.auth-brand .auth-brand-icon { font-size: 2rem; color: var(--bs-primary-base); }
 
 /* BS6 alpha 的 `.dialog` 总是 display:flex，未 open 时只靠 opacity/visibility 隐藏，
    但仍占据文档流（实测一个隐藏的模板弹窗就撑出 600px），页面底部因此凭空多出一大截，

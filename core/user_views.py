@@ -9,7 +9,6 @@ from django.db.models import Count
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password
-from core import rbac
 from core.decorators import require_perm, role_required
 from core.sysinfo import environment
 from core.models import (
@@ -22,7 +21,8 @@ from core.models import (
     RundownTpl,
     Tag,
 )
-from core.siteconfig import score_total, site_name, update_site_values
+from core import rbac, siteconfig
+from core.siteconfig import score_total, site_name
 from core.common import PAGE_SIZE, clamp_page, page_slice, password_error, to_int, total_pages_of, username_error
 
 ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-success"}
@@ -279,31 +279,83 @@ def site_settings(request):
     danger = False
     name_value = site_name()
     score_value = score_total()
+
     if request.method == "POST":
-        name_value = (request.POST.get("site_name") or "").strip()
-        score_raw = (request.POST.get("score_total") or "").strip()
-        if not name_value:
-            message, danger = "站点名称不能为空", True
-        elif len(name_value) > 30:
-            message, danger = "站点名称不能超过 30 字", True
-        elif any(ch in name_value for ch in '"<>\r\n'):
-            message, danger = "站点名称不能包含引号、尖括号或换行", True
-        elif not score_raw.isdigit() or not (1 <= int(score_raw) <= 100):
-            message, danger = "稿件总分须为 1-100 的整数", True
-        else:
-            try:
-                update_site_values(name_value, int(score_raw))
-            except Exception as exc:  # noqa: BLE001
-                message, danger = f"写入站点配置失败：{exc}", True
+        action = (request.POST.get("action") or "info").strip()
+        if action == "logo":
+            url, err = siteconfig.save_brand_image(request.FILES.get("logo"), "logo")
+            if err:
+                message, danger = err, True
             else:
-                message = "站点信息已保存，全站即时生效。"
-                score_value = int(score_raw)
+                old = siteconfig.site_logo()
+                siteconfig.set_site_values({"logo": url})
+                siteconfig.drop_brand_image(old)
+                message = "站点 Logo 已更新。"
+        elif action == "logo_clear":
+            old = siteconfig.site_logo()
+            siteconfig.set_site_values({"logo": ""})
+            siteconfig.drop_brand_image(old)
+            message = "已恢复默认站点图标。"
+        elif action == "bg_preset":
+            preset = (request.POST.get("preset") or "").strip()
+            if preset not in siteconfig.PRESET_BACKGROUNDS:
+                message, danger = "预设背景无效", True
+            else:
+                old = siteconfig.login_bg_value()
+                siteconfig.set_site_values({"login_bg": "preset:" + preset})
+                siteconfig.drop_brand_image(old)
+                message = "登录页背景已更新。"
+        elif action == "bg_upload":
+            url, err = siteconfig.save_brand_image(request.FILES.get("login_bg"), "login-bg")
+            if err:
+                message, danger = err, True
+            else:
+                old = siteconfig.login_bg_value()
+                siteconfig.set_site_values({"login_bg": url})
+                siteconfig.drop_brand_image(old)
+                message = "登录页背景已更新。"
+        elif action == "bg_clear":
+            old = siteconfig.login_bg_value()
+            siteconfig.set_site_values({"login_bg": ""})
+            siteconfig.drop_brand_image(old)
+            message = "已恢复默认背景。"
+        else:
+            name_value = (request.POST.get("site_name") or "").strip()
+            score_raw = (request.POST.get("score_total") or "").strip()
+            if not name_value:
+                message, danger = "站点名称不能为空", True
+            elif len(name_value) > 30:
+                message, danger = "站点名称不能超过 30 字", True
+            elif any(ch in name_value for ch in '"<>\r\n'):
+                message, danger = "站点名称不能包含引号、尖括号或换行", True
+            elif not score_raw.isdigit() or not (1 <= int(score_raw) <= 100):
+                message, danger = "稿件总分须为 1-100 的整数", True
+            else:
+                try:
+                    siteconfig.set_site_values({
+                        "name": name_value, "score_total": str(int(score_raw))
+                    })
+                except Exception as exc:  # noqa: BLE001
+                    message, danger = f"写入站点配置失败：{exc}", True
+                else:
+                    message = "站点信息已保存，全站即时生效。"
+                    score_value = int(score_raw)
+
+    bg_kind, bg_detail = siteconfig.login_bg_kind()
     return render(
         request,
         "users/site.html",
         {
             "name_value": name_value,
             "score_value": score_value,
+            "logo_value": siteconfig.site_logo(),
+            "bg_kind": bg_kind,
+            "bg_detail": bg_detail,
+            "bg_css": siteconfig.login_bg_css(),
+            "presets": [
+                {"key": key, "label": label, "css": css}
+                for key, (label, css) in siteconfig.PRESET_BACKGROUNDS.items()
+            ],
             "message": message,
             "danger": danger,
         },

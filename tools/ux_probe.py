@@ -46,6 +46,7 @@ PAGES = [
     ("templates-df", "/templates/?doc=docform&path=table"),
     ("tags", "/tags/"),
     ("users", "/users/"),
+    ("site", "/site/"),
     ("roles", "/roles/"),
     ("roles-users", "/roles/?view=users"),
     ("roles-urole", "/roles/?view=urole"),
@@ -119,6 +120,10 @@ def measure(page, name: str) -> None:
                 const c = cell.getBoundingClientRect();
                 out.cellWidth = c.width;
             }
+            const titleCell = table.querySelector('tbody .col-title');
+            if (titleCell) {
+                out.titleWidth = Math.round(titleCell.getBoundingClientRect().width);
+            }
             return out;
         }"""
     )
@@ -133,6 +138,8 @@ def measure(page, name: str) -> None:
               % (dx, data["headCheck"]["x"], data["rowCheck"]["x"]))
         print("  复选框列宽: %.1fpx（单元格宽 %.1fpx）"
               % (data["headCheck"]["w"], data.get("cellWidth") or 0))
+    if data.get("titleWidth"):
+        print("  标题列宽: %spx" % data["titleWidth"])
     if data.get("footerBottom") is not None:
         gap = (data["viewportH"] or 0) - data["footerBottom"]
         print("  页脚：底边 %spx / 视口 %spx（差 %spx）；页面高 %spx%s"

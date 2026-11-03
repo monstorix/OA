@@ -2,8 +2,12 @@
 {% block title %}找回密码 · {{ site_name }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-  <div class="col-12 sm:col-10 md:col-6 lg:col-5">
+<div class="auth-page" style="background: {{ login_bg_css }};">
+  <div class="auth-card">
+    <div class="auth-brand">
+      {% if site_logo %}<img src="{{ site_logo }}" alt="{{ site_name }}">{% else %}<i class="bi bi-broadcast auth-brand-icon" aria-hidden="true"></i>{% endif %}
+      <h1 class="h4 mt-2 mb-0">{{ site_name }}</h1>
+    </div>
     <div class="card card-body">
       <h1 class="h4 text-center">找回密码</h1>
       {% if success %}

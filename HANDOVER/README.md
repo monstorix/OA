@@ -64,6 +64,15 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；否则读 `/opt/axonasp/config/axonasp.toml` 的 `[g3db]` 段。仓库不保存数据库口令。
 
+## 本轮（2026-11-03 第二十二轮）要点 — 上线前最终修补
+
+- **稿件库标题列**：1440px 下 338px → **709px**（两行截断 + 固定其他列 + `.col-aux` 次要列 ≥1600px 才显示）。
+- **站点品牌**：`/site/` 可上传 Logo 与登录背景（PNG/JPG/WEBP ≤2MB，落 `media/site/`），
+  登录背景 4 套预设兑底；登录/注册/找回密码改为全屏 `.auth-page`（无主栏与页脚）。
+- **系统管理 IA**：子栏顺序 → 管理概览 / 站点设置 / 账号管理 / 权限设置 / 迁移体检；
+  概览补「权限设置」卡片、图标与子栏对齐；账号管理去掉重复跳转按钮。
+- **验证**：`regress` 88/88；`ui_check` 44 项；`a11y_audit` 18 页全绿。
+
 ## 本轮（2026-11-03 第二十一轮）要点 — 遗留列清理 + 权限页重构
 
 - **`manage.py legacy`**：`check/adopt/backup/drop/heal/restore`。本机真实删过 `urole`/`sflk`

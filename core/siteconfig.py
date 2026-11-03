@@ -1,7 +1,10 @@
-"""读取旧站 config/site.yaml.asp 的配置子集。
+"""读取站点配置（`config/site.yaml` 或兼容旧站的 `site.yaml.asp`）。
 
 旧站把 YAML 放在 ASP 注释壳里（`' ` 前缀）以防口令外泄；这里去壳后
 解析两级 section.key，按文件 mtime 缓存，站点信息改动即时生效。
+
+`site` 段目前包含：`name`（站点名）、`score_total`（稿件总分）、
+`logo`（Logo 地址，可为空）、`login_bg`（`preset:<名>` 或图片地址）。
 """
 
 from __future__ import annotations
@@ -9,11 +12,21 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from django.conf import settings
 
 _CACHE: dict = {}
+
+# 登录页预设背景（不依赖图片文件；没有上传背景时用第一个）
+PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
+    "sky": ("晨雾蓝", "linear-gradient(155deg,#eef6ff 0%,#d7e9ff 48%,#bcd8f7 100%)"),
+    "ink": ("墨色", "linear-gradient(155deg,#243449 0%,#141c2b 60%,#0b1020 100%)"),
+    "warm": ("暖阳", "linear-gradient(155deg,#fff8ef 0%,#ffe9cf 55%,#ffd9ae 100%)"),
+    "paper": ("新闻纸", "linear-gradient(155deg,#f8f8f6 0%,#ecebe5 100%)"),
+}
+DEFAULT_PRESET = "sky"
 
 
 def _sections() -> dict:
@@ -70,8 +83,40 @@ def score_total() -> int:
         return 8
 
 
-def update_site_values(name: str, score: int) -> None:
-    """行级更新站点 YAML（`settings.SITE_CONFIG`）的 site.name / site.score_total，保留其余内容。"""
+def site_logo() -> str:
+    """自定义 Logo 地址（未设置返回空，模板回退到内置图标）。"""
+    return (_sections().get("site", {}).get("logo") or "").strip()
+
+
+def login_bg_value() -> str:
+    """登录背景的原始配置：`preset:<名>` / `/media/...` / 空。"""
+    return (_sections().get("site", {}).get("login_bg") or "").strip()
+
+
+def login_bg_css() -> str:
+    """登录页背景的 CSS 值（渐变或图片），总能返回一个可用值。"""
+    value = login_bg_value()
+    if value.startswith("preset:"):
+        name = value.split(":", 1)[1].strip()
+        return PRESET_BACKGROUNDS.get(name, PRESET_BACKGROUNDS[DEFAULT_PRESET])[1]
+    if value.startswith(("/media/", "http://", "https://")):
+        safe = value.replace("'", "%27").replace(")", "%29")
+        return "url('%s') center / cover no-repeat" % safe
+    return PRESET_BACKGROUNDS[DEFAULT_PRESET][1]
+
+
+def login_bg_kind() -> tuple[str, str]:
+    """给设置页区分展示：('preset', 名) / ('image', 地址) / ('', '')。"""
+    value = login_bg_value()
+    if value.startswith("preset:"):
+        return "preset", value.split(":", 1)[1].strip()
+    if value.startswith(("/media/", "http://", "https://")):
+        return "image", value
+    return "", ""
+
+
+def set_site_values(values: dict[str, str]) -> None:
+    """行级更新站点 YAML 的 `site` 段，保留其余内容（含旧站注释壳）。"""
     path = settings.SITE_CONFIG
     raw = path.read_text(encoding="utf-8")
     lines = raw.splitlines()
@@ -79,8 +124,7 @@ def update_site_values(name: str, score: int) -> None:
     section = ""
     site_header = -1
     last_site_key = -1
-    seen_name = False
-    seen_score = False
+    seen = {key: False for key in values}
     for line in lines:
         match = re.match(r"^(' ?)(.*)$", line)
         if match is None:
@@ -100,28 +144,19 @@ def update_site_values(name: str, score: int) -> None:
             continue
         if section == "site" and ":" in stripped:
             key = stripped.split(":", 1)[0].strip()
-            if key == "name":
-                out.append(quote_prefix + body[:indent] + "name: " + name)
-                seen_name = True
-                last_site_key = len(out) - 1
-                continue
-            if key == "score_total":
-                out.append(quote_prefix + body[:indent] + "score_total: " + str(score))
-                seen_score = True
+            if key in values:
+                out.append(quote_prefix + body[:indent] + key + ": " + values[key])
+                seen[key] = True
                 last_site_key = len(out) - 1
                 continue
             last_site_key = len(out)
         out.append(line)
 
-    inserts = []
-    if not seen_name:
-        inserts.append(("  name: ", name))
-    if not seen_score:
-        inserts.append(("  score_total: ", str(score)))
+    inserts = [(key, value) for key, value in values.items() if not seen[key]]
     if inserts:
         position = last_site_key + 1 if last_site_key >= 0 else site_header + 1
-        for offset, (key_text, value) in enumerate(inserts):
-            out.insert(position + offset, "' " + key_text + value)
+        for offset, (key, value) in enumerate(inserts):
+            out.insert(position + offset, "'   %s: %s" % (key, value))
 
     # 备份名跟随原文件名（site.yaml → site.yaml.bak；site.yaml.asp → site.yaml.asp.bak）
     backup = path.with_name(path.name + ".bak")
@@ -136,3 +171,58 @@ def update_site_values(name: str, score: int) -> None:
         if tmp_path.exists():
             tmp_path.unlink()
     _CACHE.clear()
+
+
+def update_site_values(name: str, score: int) -> None:
+    """兼容旧调用：只改站点名与总分。"""
+    set_site_values({"name": str(name), "score_total": str(score)})
+
+
+# ---------------------------------------------------------------- 品牌图片
+MAX_BRAND_BYTES = 2 * 1024 * 1024
+
+
+def _image_suffix(head: bytes) -> str:
+    """按文件头判类型，不信扩展名。"""
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return ".webp"
+    return ""
+
+
+def save_brand_image(uploaded, prefix: str) -> tuple[str, str]:
+    """保存上传的 Logo / 登录背景，返回 (url, 错误)。只收 png/jpg/webp，≤ 2MB。"""
+    if uploaded is None or not getattr(uploaded, "size", 0):
+        return "", "没有选择文件"
+    if uploaded.size > MAX_BRAND_BYTES:
+        return "", "图片不能超过 2MB"
+    head = uploaded.read(16) or b""
+    uploaded.seek(0)
+    suffix = _image_suffix(head)
+    if not suffix:
+        return "", "只支持 PNG / JPG / WEBP 图片"
+
+    folder = Path(settings.MEDIA_ROOT) / "site"
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    path = folder / ("%s-%s%s" % (prefix, stamp, suffix))
+    with path.open("wb") as fh:
+        for chunk in uploaded.chunks():
+            fh.write(chunk)
+    return (settings.MEDIA_URL.rstrip("/") + "/site/" + path.name), ""
+
+
+def drop_brand_image(url: str) -> None:
+    """删除站点目录下旧的品牌图片（仅限 /media/site/，防误删）。"""
+    if not url or not url.startswith(settings.MEDIA_URL.rstrip("/") + "/site/"):
+        return
+    name = url.rsplit("/", 1)[-1]
+    path = Path(settings.MEDIA_ROOT) / "site" / name
+    try:
+        if path.is_file():
+            path.unlink()
+    except OSError:
+        pass

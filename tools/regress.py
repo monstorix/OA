@@ -988,6 +988,64 @@ def group_legacy() -> None:
     check("遗留列：权限设置页随列状态自适应", _page_consistent)
 
 
+# ---------------------------------------------------------------- 站点设置 / 品牌
+def group_site() -> None:
+    """站点配置：登录背景默认值、Logo/背景上传与校验、设置页与登录页。"""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.test import Client, override_settings
+
+    from core import siteconfig
+
+    def _presets():
+        assert siteconfig.PRESET_BACKGROUNDS, "预设背景为空"
+        css = siteconfig.login_bg_css()
+        assert "gradient" in css, css
+        return "%d 套预设" % len(siteconfig.PRESET_BACKGROUNDS)
+
+    check("站点：登录背景有默认值", _presets)
+
+    def _brand_roundtrip():
+        src = settings.SITE_CONFIG
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "site.yaml"
+            shutil.copy(src, cfg)
+            media = Path(tmp) / "media"
+            media.mkdir()
+            with override_settings(SITE_CONFIG=cfg, MEDIA_ROOT=str(media)):
+                siteconfig._CACHE.clear()
+                png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+                url, err = siteconfig.save_brand_image(
+                    SimpleUploadedFile("logo.png", png), "logo"
+                )
+                assert not err and url.startswith("/media/site/logo-"), (url, err)
+                siteconfig.set_site_values({"logo": url, "login_bg": "preset:ink"})
+                assert siteconfig.site_logo() == url, siteconfig.site_logo()
+                assert "linear-gradient" in siteconfig.login_bg_css()
+                bad, err2 = siteconfig.save_brand_image(
+                    SimpleUploadedFile("x.txt", b"hello"), "logo"
+                )
+                assert not bad and "PNG" in err2, err2
+        siteconfig._CACHE.clear()
+        return "上传 / 预设 / 拒绝非图片 均正常"
+
+    check("站点：Logo 与登录背景配置", _brand_roundtrip)
+
+    def _pages():
+        admin_client = client_for(1)
+        site_html = admin_client.get("/site/").content.decode("utf-8")
+        assert "登录页背景" in site_html, "设置页缺少背景块"
+        assert 'enctype="multipart/form-data"' in site_html, "设置页缺少上传表单"
+        login_html = Client(HTTP_HOST="localhost").get("/login/").content.decode("utf-8")
+        assert "auth-page" in login_html, "登录页未使用品牌布局"
+        return "设置页 / 登录页就绪"
+
+    check("站点：设置页与登录页", _pages)
+
+
 # ---------------------------------------------------------------- 其它
 def group_misc() -> None:
     client = client_for()
@@ -1131,6 +1189,7 @@ GROUPS = {
     "common": group_common,
     "rbac": group_rbac,
     "legacy": group_legacy,
+    "site": group_site,
     "paging": group_paging,
     "templates": group_templates,
 }
