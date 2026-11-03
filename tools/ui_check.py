@@ -613,7 +613,7 @@ def check_mobile_panel(context) -> None:
 
 
 def check_pages_no_js_error(page, doc_id: int, rundown_id: int) -> None:
-    paths = ["/", "/docs/", "/search/?kw=a", "/scores/", "/tags/", "/tags/attach/",
+    paths = ["/docs/", "/search/?kw=a", "/scores/", "/tags/", "/tags/attach/",
              "/tags/maint/", "/docform/", "/rundown/", "/templates/", "/users/",
              "/migrate/", "/myinfo/"]
     if doc_id:

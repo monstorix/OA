@@ -82,7 +82,7 @@ def group_pages() -> None:
     rundown = Rundown.objects.order_by("-id").first()
     rd_id = rundown.id if rundown else 0
 
-    paths = ["/", "/docs/", "/docs/new/", "/search/", "/scores/", "/tags/",
+    paths = ["/docs/", "/docs/new/", "/search/", "/scores/", "/tags/",
              "/tags/attach/", "/tags/maint/", "/docform/", "/rundown/",
              "/templates/", "/users/", "/site/", "/migrate/", "/myinfo/", "/manage/"]
     if doc_id:
@@ -98,6 +98,15 @@ def group_pages() -> None:
 
     for path in paths:
         check("页面 %s" % path, _one(path))
+
+    def _home_redirect():
+        """沿用旧站习惯：登录后直接进稿件库（不再有基础状态占位页）。"""
+        resp = client.get("/", follow=False)
+        assert resp.status_code == 302, "首页应 302，实际 %s" % resp.status_code
+        assert resp["Location"].startswith("/docs/"), resp["Location"]
+        return "302 → /docs/"
+
+    check("首页：直接进稿件库", _home_redirect)
 
     def _subnav():
         """两级导航：主栏存在、组内子栏存在且当前项标记 aria-current。"""

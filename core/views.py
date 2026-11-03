@@ -1,4 +1,4 @@
-"""核心视图：登录/登出、首页占位、健康检查。"""
+"""核心视图：登录/登出、首页跳转、健康检查、旧浏览器承接页。"""
 
 from __future__ import annotations
 
@@ -9,14 +9,13 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 from core.auth import authenticate
 from core.decorators import role_required
-from core.models import Doc, OAUser, Rundown, RundownItem, Tag
 from core.siteconfig import site_name
 
 
 def login_view(request):
     """登录：兼容旧库 bcrypt / 遗留 MD5，成功后写入签名 Cookie 会话。"""
     if getattr(request.user, "is_authenticated", False):
-        return redirect("home")
+        return redirect("docs_list")
 
     error = ""
     username = ""
@@ -31,11 +30,11 @@ def login_view(request):
             request.session["uid"] = user.id
             request.session["uname"] = user.username or ""
             request.session["role"] = user.role
-            nxt = request.POST.get("next") or request.GET.get("next") or ""
+            nxt = request.POST.get("next") or request.GET.get("next") or "/docs/"
             if not nxt or not url_has_allowed_host_and_scheme(
                 nxt, {request.get_host()}, require_https=request.is_secure()
             ):
-                nxt = "/"
+                nxt = "/docs/"
             return redirect(nxt)
 
     return render(
@@ -52,15 +51,8 @@ def logout_view(request):
 
 @role_required()
 def home(request):
-    """首页占位：用真实计数验证旧库连通与模型映射正确。"""
-    stats = [
-        ("稿件", Doc.objects.count()),
-        ("用户", OAUser.objects.count()),
-        ("标签", Tag.objects.count()),
-        ("串联单", Rundown.objects.count()),
-        ("串联单条目", RundownItem.objects.count()),
-    ]
-    return render(request, "core/home.html", {"stats": stats})
+    """首页直接进稿件库（沿用旧站 Bulma 的习惯，不再做“基础状态”占位页）。"""
+    return redirect("docs_list")
 
 
 def health(request):
