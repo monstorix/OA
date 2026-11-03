@@ -100,6 +100,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # 慢请求日志放最外层：能测到整条链路（含其它中间件）
+    "core.middleware.SlowRequestMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -157,6 +159,22 @@ WSGI_APPLICATION = "oa.wsgi.application"
 
 # 每项数据库配置的来源（env/toml/default），供 install --check 显示；
 # 单独存放，避免非标准键混进 DATABASES 传给数据库后端。
+def _db_options() -> dict:
+    """连接选项。`OA_DB_TIMEOUT`（秒）开启单条语句上限，防「查询挂住 → 网关 504」。
+
+    MariaDB 用 `max_statement_time`（秒）；MySQL 8 对应 `max_execution_time`（毫秒），
+    本项目跑 MariaDB，故用前者。默认不设：迁移/维护类长任务不受影响。
+    """
+    options = {"charset": "utf8mb4"}
+    limit = os.environ.get("OA_DB_TIMEOUT", "").strip()
+    if limit:
+        try:
+            options["init_command"] = "SET SESSION max_statement_time=%s" % float(limit)
+        except ValueError:
+            pass
+    return options
+
+
 DB_CONF_SOURCES = _db.pop("_sources")
 
 DATABASES = {
@@ -167,7 +185,7 @@ DATABASES = {
         "PASSWORD": _db["password"],
         "HOST": _db["host"],
         "PORT": str(_db["port"]),
-        "OPTIONS": {"charset": "utf8mb4"},
+        "OPTIONS": _db_options(),
         "CONN_MAX_AGE": 60,
     }
 }

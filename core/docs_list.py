@@ -70,7 +70,9 @@ def doc_list(request):
     else:
         queryset = queryset.order_by("-id")
 
-    docs, page, total_pages, total = paginate(queryset, request.GET.get("iPageNum"), ROWS_PER_PAGE)
+    # 页码：新名 page 优先，旧名 iPageNum 兼容（老书签/外链不失效）
+    page_raw = request.GET.get("page") or request.GET.get("iPageNum")
+    docs, page, total_pages, total = paginate(queryset, page_raw, ROWS_PER_PAGE)
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
     collaborators = _collaborator_map(doc_ids, {d.id: d.Reporter for d in docs})
@@ -134,7 +136,7 @@ def doc_list(request):
             "sort_dir": sort_dir,
             "current_sort": current_sort,
             "next_dir": next_dir,
-            "page_base": f"?sort={sort_key}&dir={sort_dir}&iPageNum=" if sort_key else "?iPageNum=",
+            "page_base": (f"?sort={sort_key}&dir={sort_dir}&page=" if sort_key else "?page="),
             "next_url": request.get_full_path(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
             # 新建弹层只有编辑用得上；非编辑不必付这次查询
