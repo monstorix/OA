@@ -33,8 +33,7 @@ NAV_SECTIONS = (
               "docs_batch_download", "docs_export_docx"},
              "docs.view"),
             ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, "search.use"),
-            ("recycle_view", "回收站", "bi-trash3",
-             {"recycle_view", "recycle_restore", "recycle_purge"}, "docs.recycle.view"),
+
             ("scores", "稿件计分", "bi-star", {"scores", "score_save", "score_report"}, "scores.view"),
             ("docform_picker", "审播单", "bi-clipboard-check",
              {"docform_picker", "docform_print", "docform_xlsx", "docform_meta"},

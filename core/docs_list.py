@@ -279,7 +279,7 @@ def archive_view(request):
     months = (
         Doc.objects.exclude(gjdata__isnull=True)
         .extra(select={"m": "DATE_FORMAT(gjdata, '%%Y-%%m')"})
-        .values("m").order_by("-m")[:24]
+        .values("m").distinct().order_by("-m")[:24]
     )
     return render(
         request,
