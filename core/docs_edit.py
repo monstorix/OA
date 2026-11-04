@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import difflib
+import html as html_lib
 import json
 import re
 
@@ -136,6 +138,8 @@ def _render_rev_diff(diff_text: str | None) -> str:
             parts.append(f"<del>{chunk}</del>")
         elif kind == "I":
             parts.append(f"<ins>{chunk}</ins>")
+        elif kind == "T":
+            parts.append(f'<span class="rev-note">{chunk}</span>')
         else:
             parts.append(chunk)
     return "".join(parts)
@@ -262,6 +266,7 @@ def doc_edit(request, doc_id: int = 0):
 
     platforms = _platform_cfg()
     revision_items = _revision_items(doc_id, users_by_id, users_by_name) if doc_id else []
+    revision_total = DocRevision.objects.filter(doc_id=doc_id).count() if doc_id else 0
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
 
     rep_data = {
@@ -305,6 +310,7 @@ def doc_edit(request, doc_id: int = 0):
             "platform0_name": platforms[0][0],
             "platform1_name": platforms[1][0],
             "revision_items": revision_items,
+            "revision_total": revision_total,
             "lock_others": lock_others,
         },
     )
@@ -314,9 +320,47 @@ def _sanitize_rev_diff(raw: str | None) -> str:
 
 def _rev_diff_has_text_change(diff_text: str) -> bool:
     for segment in diff_text.split("\x1e"):
-        if segment[:1] in ("D", "I"):
+        if segment[:1] in ("D", "I", "T"):
             return True
     return False
+
+
+def _plain_text(fragment: str | None) -> str:
+    """去标签取纯文本（服务端兜底比对用）。"""
+    text = re.sub(r"<[^>]+>", " ", fragment or "")
+    text = html_lib.unescape(text)
+    return re.sub(r"[\s\u00a0]+", " ", text).strip()
+
+
+def _fallback_rev_diff(old_html: str | None, new_html: str | None) -> str:
+    """客户端未提供 RevDiff 时的服务端兜底差异（字符级 opcode → 本站格式）。
+
+    避免“JS 关闭 / 直接 POST / 旧入口”的保存变成无痕修改；超长正文不逐字比对
+    （O(n²) 风险），由调用方补一条说明，修订行仍保留内容快照。
+    """
+    old, new = _plain_text(old_html), _plain_text(new_html)
+    if old == new:
+        return ""
+    if len(old) > 4000 or len(new) > 4000:
+        return ""
+    segments = []
+    matcher = difflib.SequenceMatcher(None, old, new, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            segments.append("E\x1f" + old[i1:i2])
+        else:
+            if i2 > i1:
+                segments.append("D\x1f" + old[i1:i2])
+            if j2 > j1:
+                segments.append("I\x1f" + new[j1:j2])
+    return "\x1e".join(seg for seg in segments if len(seg) > 2)
+
+
+def _rev_note(text: str) -> str:
+    """元数据变更说明段（T 型）：标题/日期/平台/状态的变化也能进修改记录。"""
+    clean = (text or "").replace("\x1e", " ").replace("\x1f", " ").strip()
+    return ("T\x1f" + clean) if clean else ""
+
 
 def _filter_tag_ids(raw_values: list[str]) -> list[int]:
     ids: list[int] = []
@@ -479,6 +523,22 @@ def doc_save(request, doc_id: int = 0):
         with transaction.atomic():
             with connection.cursor() as cur:
                 if doc_id:
+                    # 旧值用于“是否真的改了什么”与修订内容（客户端 diff 不可全信）
+                    old_row = Doc.objects.filter(pk=doc_id).values(
+                        "DocTitle", "DocContent", "gjdata", "status", "type", "ver"
+                    ).first() or {}
+                    new_day = datetime.strptime(gjdata, "%Y-%m-%d").date() if gjdata else None
+                    old_day = old_row.get("gjdata")
+                    old_day = old_day.date() if hasattr(old_day, "date") else old_day
+                    title_changed = (old_row.get("DocTitle") or "") != title
+                    body_changed = (old_row.get("DocContent") or "") != content
+                    day_changed = bool(gjdata) and old_day != new_day
+                    type_changed = doc_type is not None and to_int(old_row.get("type"), 0) != doc_type
+                    status_changed = status is not None and to_int(old_row.get("status"), 0) != status
+                    changed = (title_changed or body_changed or day_changed
+                               or type_changed or status_changed)
+                    old_ver = to_int(old_row.get("ver"), 0)
+
                     updates = {"DocTitle": title, "DocContent": content}
                     if main_reporter:
                         updates["Reporter"] = main_reporter
@@ -493,18 +553,47 @@ def doc_save(request, doc_id: int = 0):
                     queryset = Doc.objects.filter(pk=doc_id)
                     if base_ver > 0:
                         queryset = queryset.filter(ver=base_ver)
+                    # 只有真的改了才升版号：空保存不再白涨版本
+                    if changed:
                         updates["ver"] = F("ver") + 1
                     updated_count = queryset.update(**updates)
                     if base_ver > 0 and updated_count == 0:
                         updated = False
-                    if updated and base_ver > 0:
-                        if _rev_diff_has_text_change(rev_diff):
+                    if updated and changed:
+                        # 修订一律由服务端判定：正文/标题/播出日期/平台/状态任一变化都留痕
+                        diff = rev_diff
+                        if body_changed and not _rev_diff_has_text_change(diff):
+                            diff = _fallback_rev_diff(old_row.get("DocContent"), content)
+                        notes = []
+                        if title_changed:
+                            notes.append("标题：%s → %s" % (old_row.get("DocTitle") or "（空）", title or "（空）"))
+                        if day_changed:
+                            notes.append("播出日期：%s → %s" % (old_day or "（空）", new_day or "（空）"))
+                        if type_changed:
+                            names = _platform_cfg()
+                            old_type = to_int(old_row.get("type"), 0)
+                            notes.append("平台：%s → %s" % (
+                                names.get(old_type, ("标准",))[0],
+                                names.get(doc_type, ("标准",))[0],
+                            ))
+                        if status_changed:
+                            labels = {0: "待审", 1: "已通过", 2: "未通过"}
+                            notes.append("状态：%s → %s" % (
+                                labels.get(to_int(old_row.get("status"), 0), "待审"),
+                                labels.get(status, "待审"),
+                            ))
+                        if body_changed and not diff:
+                            notes.append("正文已修改（内容较长，未逐字比对；本版已存快照）")
+                        for note in notes:
+                            diff += ("\x1e" if diff else "") + _rev_note(note)
+                        if diff:
                             cur.execute(
                                 "INSERT INTO doc_revisions "
                                 "(doc_id, ver, editor_id, editor_name, edit_time, diff_html, content) "
                                 "VALUES (%s, %s, %s, %s, NOW(), %s, %s)",
-                                [doc_id, base_ver + 1, user.id, user.username or "", rev_diff, content],
+                                [doc_id, old_ver + 1, user.id, user.username or "", diff, content],
                             )
+                    if updated:
                         cur.execute(
                             "DELETE FROM doc_edit_locks WHERE doc_id=%s AND user_id=%s",
                             [doc_id, user.id],

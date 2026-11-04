@@ -27,6 +27,21 @@
   text-decoration: none;
   padding: 0 2px;
 }
+/* 元数据变更说明（标题/播出日期/平台/状态）：不参与正文差异，单独一行弱化展示 */
+.rev-diff .rev-note {
+  display: block;
+  margin: 4px 0;
+  padding: 2px 6px;
+  border-left: 3px solid var(--bs-primary-base);
+  background: #f2f6fd;
+  color: var(--bs-fg-2);
+  font-size: 0.875rem;
+}
+/* 记录总数提示（最近 N 条 / 共 M 条） */
+.rev-count {
+  color: var(--bs-fg-2);
+  font-weight: 400;
+}
 /* 编辑页修改记录列表 */
 .rev-list .rev-item {
   padding: 8px 0;

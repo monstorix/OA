@@ -58,6 +58,7 @@
       var txt = esc(seg.slice(2));
       if (kind === 'D') { out += '<del>' + txt + '</del>'; }
       else if (kind === 'I') { out += '<ins>' + txt + '</ins>'; }
+      else if (kind === 'T') { out += '<span class="rev-note">' + txt + '</span>'; }
       else { out += txt; }
     });
     return out;
