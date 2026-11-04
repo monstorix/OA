@@ -433,33 +433,58 @@ def check_time_column(page) -> None:
 
 
 def check_archive_toggle(page) -> None:
-    """存储池：按日期/按记者 分段切换必须真的切换区块（CSS 选择器别写错）。"""
+    """存储池：记者总览与多选合并；口径切换是服务端渲染，只剩一个选择面。"""
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(BASE + "/docs/archive/", wait_until="load")
     page.wait_for_timeout(300)
+
     before = page.evaluate(
         """() => {
-            const r = document.getElementById('blockReporter');
-            const d = document.getElementById('blockDate');
-            const vis = el => !!el && getComputedStyle(el).display !== 'none';
-            return {rep: vis(r), date: vis(d)};
+            const form = document.getElementById('archiveForm');
+            const date = document.getElementById('blockDate');
+            return {
+                form: !!form, date: !!date,
+                boxes: document.querySelectorAll('.arc-cb').length,
+                apply: document.querySelectorAll("form[action='/docs/archive/apply/']").length,
+            };
         }"""
     )
-    check("存储池：默认显示按记者", before["rep"] and not before["date"], str(before))
-    actions = page.locator("form[action='/docs/archive/apply/']").count()
-    check("存储池：提交表单指向 apply 端点", actions >= 1, "找到 %d 个" % actions)
+    check("存储池：默认显示记者多选", before["form"] and not before["date"], str(before))
+    check("存储池：提交表单指向 apply 端点", before["apply"] >= 1,
+          "找到 %d 个" % before["apply"])
 
-    # btn-check 的 input 被 label 盖住，点 label（native label 会转发给 input）
-    page.click(".archive-filters label:has(input[value='date'])")
-    page.wait_for_timeout(200)
+    if before["boxes"]:
+        page.check(".arc-cb")
+        page.wait_for_timeout(150)
+        picked = page.evaluate(
+            """() => ({
+                count: (document.getElementById('arcCount') || {}).textContent || '',
+                sum: (document.getElementById('arcSum') || {}).textContent || '',
+                enabled: (!document.getElementById('arcArchive').disabled ||
+                          !document.getElementById('arcRestore').disabled),
+                confirm: document.getElementById('arcArchive').getAttribute('data-confirm') || '',
+            })"""
+        )
+        check("存储池：勾选后实时汇总人数与篇数",
+              "已选 1 位记者" in picked["count"] and picked["enabled"], str(picked))
+        check("存储池：确认文案跟随选择", "1 位记者" in picked["confirm"],
+              picked["confirm"][:48])
+    else:
+        skip("存储池：勾选后实时汇总人数与篇数", "库里没有带稿件的记者")
+
+    # btn-check 的 input 被 label 盖住，点 label（native label 会转发给 input 并提交 GET）
+    page.click("section.app-list .app-list-actions label:has(input[value='date'])")
+    page.wait_for_load_state("load")
+    page.wait_for_timeout(300)
     after = page.evaluate(
-        """() => {
-            const r = document.getElementById('blockReporter');
-            const d = document.getElementById('blockDate');
-            const vis = el => !!el && getComputedStyle(el).display !== 'none';
-            return {rep: vis(r), date: vis(d)};
-        }"""
+        """() => ({
+            form: !!document.getElementById('archiveForm'),
+            date: !!document.getElementById('blockDate'),
+            hint: document.body.textContent.includes('查询命中'),
+        })"""
     )
-    check("存储池：切到按日期范围生效", after["date"] and not after["rep"], str(after))
+    check("存储池：切到按日期生效", after["date"] and not after["form"] and after["hint"],
+          str(after))
 
 
 def check_footer(page) -> None:

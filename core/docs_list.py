@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from django.db import transaction
-from django.db.models import F, Max, OuterRef, Q, Subquery
+from django.db.models import Count, F, Max, OuterRef, Q, Subquery
 from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -349,22 +349,28 @@ def _archive_filters(data) -> tuple:
 
 @role_required()
 def archive_view(request):
-    """存储池管理：批量归档/还原 + 冷备总览 + 操作台账。
+    """存储池管理：一个选择面 + 一份台账。
 
-    「归档后不知道谁在里面」「想不起上次按什么条件操作的」都源于只有 `doc.pool`
-    这个**当前状态**、没有**历史**。本页同时给出三样东西：
-      1. 当前状态——每位记者的热区/冷备篇数与最近一次归档，可直接筛选或一键反向；
-      2. 操作台账——谁在何时按什么条件动了多少篇（`doc_pool_log`）；
-      3. 条件回填——点台账里的「复用条件」可回到该次操作的口径重新预览。
+    页面只留两段：① 归档范围（记者总览表即多选名单；同一区块可切到按播出日期）；
+    ② 操作台账。合并的理由：总览与多选名单本来就是同一批记者，分开等于把名单
+    列两遍，人越多越难对照；勾选列也正好承接原来逐行的「归档 / 还原」动作。
+
+    记者口径不再单独做「命中预览」——表格里已给出每人的热区/冷备篇数，勾选条
+    实时汇总，直接提交即可；日期口径才需要一次「查询命中」再执行。
     """
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
     include_archived = doclist.archive_include_enabled()
     result = request.GET.get("result", "")
+    scope_mode = "date" if (request.GET.get("mode") or "") == "date" else "reporter"
+    kw = (request.GET.get("kw") or "").strip()
+    date_from = (request.GET.get("from") or "").strip()
+    date_to = (request.GET.get("to") or "").strip()
+    # 台账「复用条件」会带回 ?reporters=1,2：复原勾选，而不是再给一份重复的预览
+    selected_ids = [to_int(v, 0) for v in request.GET.getlist("reporters") if to_int(v, 0)]
 
     pool_stats = doclist.pool_stats_by_reporter()
-    last_ops = doclist.last_pool_op_by_reporter()
     latest_submit = {
         row["Reporter"]: row["last"]
         for row in Doc.objects.values("Reporter").annotate(last=Max("DocData"))
@@ -373,7 +379,6 @@ def archive_view(request):
     for person in OAUser.objects.order_by("id"):
         stat = pool_stats.get(person.id, {})
         hot, cold = int(stat.get("hot", 0)), int(stat.get("cold", 0))
-        op = last_ops.get(person.id) or {}
         reporters.append({
             "id": person.id,
             "name": person.username or ("#%d" % person.id),
@@ -381,46 +386,52 @@ def archive_view(request):
             "cold": cold,
             "total": hot + cold,
             "last_submit": (str(latest_submit.get(person.id) or ""))[:10] or "—",
-            # 入库时间来自稿件本身（两种归档口径都成立）；操作人来自台账
+            # 入库时间来自稿件本身（两种归档口径都成立）
             "pool_at": stat.get("last_at"),
-            "last_op_at": op.get("at"),
-            "last_op_user": op.get("user", ""),
-            "last_op_action": doclist.POOL_ACTION_LABELS.get(op.get("action", ""), ""),
         })
-    # 总览表把「冷备多的」排前面：管理员最想先看到谁已经在里面
-    overview = sorted(
-        [r for r in reporters if r["total"]],
-        key=lambda r: (-r["cold"], r["id"]),
-    )
     totals = {
         "hot": sum(r["hot"] for r in reporters),
         "cold": sum(r["cold"] for r in reporters),
     }
     totals["total"] = totals["hot"] + totals["cold"]
 
-    months = (
-        Doc.objects.exclude(gjdata__isnull=True)
-        .filter(gjdata__gte=datetime.now() - timedelta(days=730))
-        .extra(select={"m": "DATE_FORMAT(gjdata, '%%Y-%%m')"})
-        .values("m").distinct().order_by("-m")[:24]
-    )
+    # 只列有稿件的账号：没有稿件的账号归档/还原都无意义，只会把名单拉长
+    rows = [r for r in reporters if r["total"]]
+    if kw:
+        needle = kw.lower()
+        rows = [r for r in rows if needle in r["name"].lower()]
+    # 冷备多的排前面：管理员最想先看到谁已经在里面
+    rows.sort(key=lambda r: (-r["cold"], r["id"]))
+
+    selected = set(selected_ids)
+    selected_rows = [r for r in rows if r["id"] in selected]
+    selected_hot = sum(r["hot"] for r in selected_rows)
+    selected_cold = sum(r["cold"] for r in selected_rows)
 
     preview = None
-    if request.method == "GET" and request.GET:
-        mode, q, desc = _archive_filters(request.GET)
-        if q is not None:
+    date_error = ""
+    if scope_mode == "date" and (date_from or date_to):
+        _, q, desc = _archive_filters(request.GET)
+        if q is None:
+            date_error = desc
+        else:
             base = Doc.objects.filter(q).exclude(deleted_at__isnull=False)
-            preview = {"count": base.count(), "desc": desc, "mode": mode,
-                       "reporters": [to_int(v, 0) for v in request.GET.getlist("reporters") if to_int(v, 0)],
-                       "f": (request.GET.get("from") or ""), "t": (request.GET.get("to") or "")}
+            # 同时给出热区/冷备拆分：全是冷备时「移入」没有意义，全在热区时「移回」也没有
+            agg = base.aggregate(total=Count("id"), cold=Count("id", filter=Q(pool=1)))
+            count, cold = int(agg["total"] or 0), int(agg["cold"] or 0)
+            preview = {"count": count, "cold": cold, "hot": count - cold, "desc": desc}
 
     return render(
         request,
         "docs/archive.html",
-        {"reporters": reporters, "overview": overview, "totals": totals,
+        {"rows": rows, "totals": totals, "scope_mode": scope_mode, "kw": kw,
+         "selected_ids": selected_ids, "selected_count": len(selected_rows),
+         "selected_hot": selected_hot, "selected_cold": selected_cold,
+         "date_from": date_from, "date_to": date_to, "date_error": date_error,
          "logs": doclist.recent_pool_logs(20),
          "include_archived": include_archived,
-         "months": [m["m"] for m in months], "preview": preview, "result": result},
+         "result_level": request.GET.get("level", ""),
+         "preview": preview, "result": result},
     )
 
 
@@ -451,9 +462,12 @@ def archive_apply(request):
         result = "已%s把冷备池纳入查询。" % ("" if on else "取消")
         return redirect(reverse("archive_view") + "?result=" + quote(result))
 
-    mode, q, desc = _archive_filters(request.POST)
-    if q is None or action not in ("archive", "restore"):
+    if action not in ("archive", "restore"):
         return redirect(reverse("archive_view"))
+    mode, q, desc = _archive_filters(request.POST)
+    if q is None:
+        # 空选择/非法日期不能静默跳回（用户会以为点了没反应）：把原因带回页面
+        return redirect(reverse("archive_view") + "?result=" + quote(desc) + "&level=warn")
 
     reporter_ids = (
         [to_int(v, 0) for v in request.POST.getlist("reporters") if to_int(v, 0)]

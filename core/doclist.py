@@ -185,27 +185,6 @@ def pool_stats_by_reporter() -> dict:
     return stats
 
 
-def last_pool_op_by_reporter(limit: int = 300) -> dict:
-    """每位记者最近一次「按记者」归档/还原操作（从最近台账倒推）。
-
-    台账条数很少（管理员批量操作），扫最近 300 笔足够；比给每位记者存一个
-    「最后归档时间」字段更省且不会出现双写不一致。
-    """
-    from core.models import DocPoolLog
-
-    result: dict[int, dict] = {}
-    for log in DocPoolLog.objects.filter(mode="reporter").order_by("-id")[:limit]:
-        for part in (log.reporter_ids or "").split(","):
-            part = part.strip()
-            if not part.isdigit():
-                continue
-            rid = int(part)
-            if rid not in result:
-                result[rid] = {"at": log.created_at, "user": log.user_name,
-                               "action": log.action}
-    return result
-
-
 def recent_pool_logs(limit: int = 20) -> list:
     """最近的操作台账（新的在前），附动作中文名与记者名。"""
     from core.models import DocPoolLog

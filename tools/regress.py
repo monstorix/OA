@@ -750,7 +750,7 @@ def group_storage() -> None:
 
     from core import doclist, htmlsan
     from core.common import to_int
-    from core.models import Doc, DocRevision, SiteSetting
+    from core.models import Doc, DocRevision, OAUser, SiteSetting
     from core.search_index import tokens_of
 
     client = client_for()
@@ -835,16 +835,49 @@ def group_storage() -> None:
         for url in ("/docs/archive/", "/docs/recycle/"):
             resp = client.get(url)
             assert resp.status_code == 200, "%s 返回 %s" % (url, resp.status_code)
-        for url in ("/docs/archive/?mode=reporter&reporters=1",
-                    "/docs/archive/?mode=date&from=2026-01-01&to=2026-12-31"):
-            resp = client.get(url)
-            assert resp.status_code == 200, "%s 返回 %s（条件预览不应 500）" % (url, resp.status_code)
-        # 按钮必须提交到 apply 端点：漏写 action 时会 POST 回本页（GET 视图），点了没反应
-        html = get(client, "/docs/archive/?mode=date&from=2026-01-01&to=2026-12-31")
-        assert html.count("/docs/archive/apply/") >= 3, "表单缺少 action，提交会回到本页"
-        return "回收站/存储池与两种条件预览均 200，apply 表单就位"
 
-    check("存储池：页面与条件预览", _archive_pages)
+        # 记者口径：总览表本身就是多选名单；两种口径不应同时铺开
+        html = get(client, "/docs/archive/")
+        assert 'id="archiveForm"' in html, "记者口径缺少多选表"
+        assert 'id="blockDate"' not in html, "两种口径同时出现，页面又乱了"
+        assert 'name="reporters"' in html, "多选表缺少 reporters 字段"
+        # 批量操作与「纳入查询」开关都必须提交到 apply 端点（漏 action 会静默无反应）
+        assert html.count("/docs/archive/apply/") >= 2, "批量操作或开关表单缺少 action"
+
+        # 日期口径：同一区块替换成日期表单，查询命中后才出现执行条
+        html = get(client, "/docs/archive/?mode=date&from=2026-01-01&to=2026-12-31")
+        assert 'id="blockDate"' in html and 'id="archiveForm"' not in html, \
+            "日期口径未替换记者多选表"
+        assert "命中" in html, "日期口径没有给出命中数"
+        assert "热区" in html and "冷备" in html, "日期命中缺少热区/冷备拆分"
+        assert "/docs/archive/apply/" in html, "日期口径缺少执行表单"
+
+        # 记者搜索：命中回显条件，无命中给空态（而不是 404 或整表照列）
+        rid = (Doc.objects.exclude(Reporter__isnull=True)
+               .values_list("Reporter", flat=True).first())
+        if rid:
+            name = OAUser.objects.filter(id=rid).values_list("username", flat=True).first() or ""
+            if name:
+                resp = client.get("/docs/archive/", {"mode": "reporter", "kw": name})
+                assert resp.status_code == 200, resp.status_code
+                body = resp.content.decode("utf-8", "replace")
+                assert ("记者：%s" % name) in body, "搜索条件未回显"
+                resp = client.get("/docs/archive/", {"mode": "reporter", "kw": "__no_such__"})
+                assert "没有匹配" in resp.content.decode("utf-8", "replace"), "无命中时缺空态"
+        return "两种口径各自单面呈现，搜索与空态正常"
+
+    check("存储池：页面与口径切换", _archive_pages)
+
+    def _archive_validation():
+        resp = client.post("/docs/archive/apply/",
+                           {"mode": "reporter", "action": "archive"}, follow=True)
+        assert "未选择记者" in resp.content.decode("utf-8", "replace"), "空选择没有提示"
+        resp = client.post("/docs/archive/apply/",
+                           {"mode": "date", "from": "bad", "action": "archive"}, follow=True)
+        assert "格式不正确" in resp.content.decode("utf-8", "replace"), "非法日期没有提示"
+        return "空选择/非法日期都有原因提示"
+
+    check("存储池：无效条件有提示", _archive_validation)
 
     def _archive_flow():
         """端到端：归档→列表/检索隐藏→纳入查询后可见→还原。"""
@@ -1000,6 +1033,10 @@ def group_storage() -> None:
             assert "记者冷备总览" in html and "操作记录" in html, "存储池页缺少总览/台账"
             assert reporter.username in html, "总览未列出记者"
             assert "复用条件" in html, "台账缺少复用条件入口"
+
+            # 「复用条件」回到记者口径时应复原勾选，而不是再给一份重复的预览
+            reused = get(client, "/docs/archive/?mode=reporter&reporters=%d" % reporter.id)
+            assert "已选 1 位记者" in reused, "复用条件未复原勾选人数"
 
             cold = get(client, "/docs/?pool=1&reporter=%d" % reporter.id)
             assert marker + " poolA" in cold and marker + " poolB" in cold, \
