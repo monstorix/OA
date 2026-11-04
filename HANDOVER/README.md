@@ -41,6 +41,7 @@
 - [10-ASP经验移植清单.md](./10-ASP经验移植清单.md)（v1 的 262 条经验注释归档与移植结论）
 - [11-存储架构研判.md](./11-存储架构研判.md)（稿件分流/回收站/分区表研判：20 万行 POC 数据支撑）
 - [12-审计报告.md](./12-审计报告.md)（2026-11-04 新功能审计：P0 XSS/500 修复 + BS6 幽灵类清理）
+- [13-数据库引擎研判.md](./13-数据库引擎研判.md)（数据库去向：Django 原生 + PostgreSQL 方案对比、2 万行无损迁移演练与基准）
 
 ## 现有专题报告
 
@@ -67,6 +68,20 @@ python3 manage.py runserver 127.0.0.1:8802
 ```
 
 数据库连接优先读 `MYSQL_*` 环境变量；也可用 `OA_DB_CONFIG` 指向本项目自己的 TOML（`[db]` 段）。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
+
+## 本轮（2026-11-05）要点 — 数据库引擎研判 + 2 万行无损迁移演练
+
+- **结论**：性能不是换库理由（2 万行两库同量级）；真正的债是「结构不由 Django 表达」。
+  推荐 **Django 原生化（migrations/managed/GeneratedField/CompositePrimaryKey）→ PostgreSQL 18**，
+  分三阶段，先原地原生化再灰度切库。详见 [13-数据库引擎研判.md](./13-数据库引擎研判.md)。
+- **证据**：`manage.py dbport`（audit/snapshot/restore/verify）把 20,000 篇 / 100,367 行
+  从 MariaDB 13 迁到 PostgreSQL 18，存储列与生成列**逐行 SHA-256 全部一致**；
+  快照 2.0s、恢复 5.8s、序列与 `AUTO_INCREMENT` 对齐。
+- **基准**：列表/深页/计数/聚合差异 1–3ms；PG 检索快一个数量级（pg_trgm 替代 bigram）；写入 PG 慢 2.7×
+  （100 行 4ms，绝对值小）。
+- **工具**：`tools/db_bench.py`（2 万行夹具 + 两库基准）、`tools/pg_native_poc.py`
+  （Django 原生模型在 PG 实建验证）、`oa/settings_postgres.py`（灰度只读配置）。
+- **验证**：`regress` **137/137**（新增 `dbport` 5 项纯函数/只读检查）；`manage.py check` 无问题；`doc_check` 全部一致。
 
 ## 本轮（2026-11-04）要点 — 存储池页面收敛
 
@@ -305,6 +320,8 @@ python3 manage.py runserver 127.0.0.1:8802
 6. 建议下一步：
    - **上线前最终修补**（试用反馈 3 项：稿件库标题列宽度 / 站点 Logo 与登录背景 / 系统管理按钮与顺序），
      完成后按 [08-迭代清单.md](./08-迭代清单.md) 的阶段 A 验收；
+   - **数据库演进**：先做 13 文档的**阶段 1**（MariaDB 原地原生化：初始 migration + `managed=True` +
+     `GeneratedField`/`CompositePrimaryKey`），再评估 PostgreSQL 灰度；迁移工具与基准已就绪；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
      并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
