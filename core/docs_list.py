@@ -10,7 +10,7 @@ import re
 from datetime import datetime
 
 from django.db import transaction
-from django.db.models import F, OuterRef, Subquery
+from django.db.models import Count, F, Max, OuterRef, Q, Subquery
 from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -265,15 +265,54 @@ def recycle_purge(request, doc_id: int):
 
 
 @role_required()
+def _archive_filters(data) -> tuple:
+    """解析归档条件（GET 预览与 POST 执行共用同一解析）。
+
+    两种口径**互斥**（分段切换，不组合）——语义清晰优先，用户不必猜
+    「记者和日期是同时选还是只能选一种」：
+    - reporter：勾选的记者（可多选）；
+    - date：播出日期起止范围。
+    返回 (mode, Q 或 None, 描述文案)；条件为空时 Q 为 None。
+    """
+    mode = data.get("mode") if data.get("mode") in ("reporter", "date") else "reporter"
+    if mode == "reporter":
+        ids = [to_int(v, 0) for v in data.getlist("reporters") if to_int(v, 0)]
+        if not ids:
+            return mode, None, "未选择记者"
+        names = list(
+            OAUser.objects.filter(id__in=ids).values_list("username", flat=True)
+        )
+        desc = "记者：%s" % ("、".join(n or "#%d" % i for n, i in zip(names, ids)) or str(ids))
+        return mode, Q(Reporter__in=ids), desc
+    f, t = (data.get("from") or "").strip(), (data.get("to") or "").strip()
+    if not f and not t:
+        return mode, None, "未填写日期范围"
+    q = Q()
+    desc = "播出日期："
+    if f:
+        q &= Q(gjdata__gte=f)
+        desc += f + " 起"
+    if t:
+        q &= Q(gjdata__lte=t)
+        desc += (" ~ " if f else "") + t + " 止"
+    return mode, q, desc
+
+
 def archive_view(request):
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
     """存储池管理：按记者/时间范围批量归档、还原；含冷备查询开关。"""
     include_archived = doclist.archive_include_enabled()
+    result = request.GET.get("result", "")
+    stats = {
+        row["Reporter"]: row
+        for row in Doc.objects.values("Reporter").annotate(n=Count("id"), last=Max("DocData"))
+    }
     reporters = [
         {"id": u.id, "name": u.username or ("#%d" % u.id),
-         "docs": Doc.objects.filter(Reporter=u.id).count()}
+         "docs": stats.get(u.id, {}).get("n", 0),
+         "last": (str(stats.get(u.id, {}).get("last") or ""))[:10] or "—"}
         for u in OAUser.objects.order_by("id")
     ]
     months = (
@@ -281,11 +320,21 @@ def archive_view(request):
         .extra(select={"m": "DATE_FORMAT(gjdata, '%%Y-%%m')"})
         .values("m").distinct().order_by("-m")[:24]
     )
+
+    preview = None
+    if request.method == "GET" and request.GET:
+        mode, q, desc = _archive_filters(request.GET)
+        if q is not None:
+            base = Doc.objects.filter(q).exclude(deleted_at__isnull=False)
+            preview = {"count": base.count(), "desc": desc, "mode": mode,
+                       "reporters": [to_int(v, 0) for v in request.GET.getlist("reporters") if to_int(v, 0)],
+                       "f": (request.GET.get("from") or ""), "t": (request.GET.get("to") or "")}
+
     return render(
         request,
         "docs/archive.html",
         {"reporters": reporters, "include_archived": include_archived,
-         "months": [m["m"] for m in months]},
+         "months": [m["m"] for m in months], "preview": preview, "result": result},
     )
 
 
@@ -297,23 +346,13 @@ def archive_apply(request):
         return denied
     """按条件批量归档/还原（动作=archive|restore，记者与时间范围可组合）。"""
     action = request.POST.get("action")
-    reporters = [to_int(v, 0) for v in request.POST.getlist("reporters") if to_int(v, 0)]
-    months = [m for m in request.POST.getlist("months") if re.fullmatch(r"\d{4}-\d{2}", m)]
-    qs = Doc.objects.all()
-    if reporters:
-        qs = qs.filter(Reporter__in=reporters)
-    if months:
-        qs = qs.filter(gjdata__regex=r"^(" + "|".join(months) + ")")
-    if action == "set_include":
-        # 冷备查询开关：写 site_settings，对所有列表/检索生效
-        from core.models import SiteSetting
+    mode, q, desc = _archive_filters(request.POST)
+    if q is None or action not in ("archive", "restore"):
+        return redirect(reverse("archive_view"))
+    n = (Doc.objects.filter(q).exclude(deleted_at__isnull=False)
+         .update(pool=1 if action == "archive" else 0))
+    result = "%s：%d 篇已%s冷备池。" % (
+        desc, n, "移入" if action == "archive" else "移出")
+    from urllib.parse import quote
 
-        SiteSetting.objects.update_or_create(
-            setting_key="archive_include",
-            defaults={"setting_value": "1" if request.POST.get("on") == "1" else "0"},
-        )
-    elif action == "archive":
-        qs.update(pool=1)
-    elif action == "restore":
-        qs.update(pool=0)
-    return redirect(reverse("archive_view"))
+    return redirect(reverse("archive_view") + "?result=" + quote(result))

@@ -1,50 +1,93 @@
 {% extends "base_bs6.html" %}
 {% block title %}存储池管理 · {{ site_name }}{% endblock %}
 
+{% block head_extra %}
+<style>
+  #blockDate { display: none; }
+  #modeDate:checked ~ #blockDate { display: block; }
+  #modeDate:checked ~ #blockReporter { display: none; }
+</style>
+{% endblock %}
+
 {% block content %}
 <header class="app-page-header">
-  <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
+  <a class="app-page-back" href="{% url "manage_home" %}" aria-label="返回管理概览" title="返回管理概览">
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">存储池管理</h1>
-  <span class="app-page-sub">按记者与时间范围把稿件批量移入/移出冷备池；冷备默认不参与列表与检索</span>
+  <span class="app-page-sub">按记者活跃度或时间范围批量归档；先预览命中，再执行</span>
 </header>
 
-<div class="card card-body mb-4">
-  <form method="post" action="{% url 'archive_apply' %}" class="d-flex flex-wrap align-items-end gap-3">
-    {% csrf_token %}
-    <div>
-      <label class="form-label small mb-1">范围</label>
-      <select class="form-control form-control-sm" name="action">
-        <option value="archive">移入冷备池</option>
-        <option value="restore">移回热区</option>
-      </select>
+{% if result %}<div class="alert theme-success">{{ result }}</div>{% endif %}
+
+<form method="get" class="card card-body mb-4">
+  <input type="radio" class="btn-check" name="mode" id="modeReporter" value="reporter" autocomplete="off" {% if preview.mode != "date" %}checked{% endif %}>
+  <label class="btn btn-outline theme-secondary btn-sm" for="modeReporter">按记者</label>
+  <input type="radio" class="btn-check" name="mode" id="modeDate" value="date" autocomplete="off" {% if preview.mode == "date" %}checked{% endif %}>
+  <label class="btn btn-outline theme-secondary btn-sm" for="modeDate">按日期范围</label>
+
+  <div id="blockReporter" class="mt-3">
+    <label class="form-label small mb-1">选择记者（可多选；括号内为稿件数与最近投稿）</label>
+    <select class="form-control form-control-sm" name="reporters" multiple size="8" style="min-width:14rem;" aria-label="记者（可多选）">
+      {% for r in reporters %}
+      <option value="{{ r.id }}" {% if r.id in preview.reporters %}selected{% endif %}>
+        {{ r.name }}（{{ r.docs }} 篇{% if r.last %} / 最近 {{ r.last }}{% endif %}）</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div id="blockDate" class="mt-3">
+    <div class="d-flex align-items-center gap-2">
+      <label class="form-label small mb-0" for="fFrom">播出日期从</label>
+      <input class="form-control form-control-sm" type="date" id="fFrom" name="from" value="{{ preview.f }}">
+      <label class="form-label small mb-0" for="fTo">至</label>
+      <input class="form-control form-control-sm" type="date" id="fTo" name="to" value="{{ preview.t }}">
     </div>
-    <div>
-      <label class="form-label small mb-1">记者</label>
-      <select class="form-control form-control-sm" name="reporters" multiple size="8"
-              style="min-width:12rem;" aria-label="记者（可多选）">
-        {% for r in reporters %}<option value="{{ r.id }}">{{ r.name }}（{{ r.docs }} 篇）</option>{% endfor %}
-      </select>
-    </div>
-    <div>
-      <label class="form-label small mb-1">播出月份</label>
-      <select class="form-control form-control-sm" name="months" multiple size="8"
-              style="min-width:7rem;" aria-label="播出月份（可多选）">
-        {% for m in months %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
-      </select>
-    </div>
-    <button class="btn-solid theme-primary btn-sm" type="submit">执行</button>
-  </form>
-  <p class="form-text mb-0 mt-2">注意：执行会直接改写这些稿件的存储池标记；冷备稿默认不参与列表与检索，可通过下方开关临时纳入。</p>
+  </div>
+
+  <button class="btn-subtle theme-secondary btn-sm mt-3" type="submit">
+    <i class="bi bi-search me-1"></i>查询命中</button>
+</form>
+
+{% if preview %}
+<div class="card card-body">
+  <div class="d-flex align-items-center gap-2">
+    <strong>{{ preview.count }}</strong> 篇命中 · {{ preview.desc }}
+  </div>
+  <div class="d-flex gap-2 mt-3">
+    <form method="post" class="d-inline">{% csrf_token %}
+      <input type="hidden" name="mode" value="{{ preview.mode }}">
+      {% for rid in preview.reporters %}<input type="hidden" name="reporters" value="{{ rid }}">{% endfor %}
+      <input type="hidden" name="from" value="{{ preview.f }}">
+      <input type="hidden" name="to" value="{{ preview.t }}">
+      <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive"
+              data-confirm="将把这些稿件移入冷备池（列表/检索默认不再显示），确定？">
+        <i class="bi bi-archive me-1"></i>移入冷备池</button>
+    </form>
+    <form method="post" class="d-inline">{% csrf_token %}
+      <input type="hidden" name="mode" value="{{ preview.mode }}">
+      {% for rid in preview.reporters %}<input type="hidden" name="reporters" value="{{ rid }}">{% endfor %}
+      <input type="hidden" name="from" value="{{ preview.f }}">
+      <input type="hidden" name="to" value="{{ preview.t }}">
+      <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore"
+              data-confirm="将这些稿件移回热区，确定？">
+        <i class="bi bi-box-arrow-in-down me-1"></i>移回热区</button>
+    </form>
+  </div>
 </div>
+{% endif %}
 
 <form method="post" class="card card-body">{% csrf_token %}
-  <div class="d-flex align-items-center gap-2">
-    <input class="switch" type="checkbox" role="switch" id="inc" name="on"
-           value="1" {% if include_archived %}checked{% endif %}>
-    <label class="form-label small mb-0" for="inc">把冷备池纳入查询（临时预览，不改变存储池标记）</label>
+  <input type="hidden" name="mode" value="reporter">
+  <input type="hidden" name="action" value="set_include">
+  <div class="d-flex align-items-center gap-3">
+    <div class="d-flex align-items-center gap-2">
+      <input class="switch" type="checkbox" role="switch" id="inc" name="on"
+             value="1" {% if include_archived %}checked{% endif %}>
+      <label class="form-label small mb-0" for="inc">把冷备池纳入查询（全站列表与检索临时预览）</label>
+    </div>
+    <button class="btn-outline theme-secondary btn-sm" type="submit">保存</button>
   </div>
-  <button class="btn-outline theme-secondary btn-sm mt-2" type="submit">保存</button>
 </form>
+
 {% endblock %}
