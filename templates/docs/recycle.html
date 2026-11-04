@@ -16,7 +16,7 @@
     {% for row in rows %}
       <tr>
         <td class="col-title">{{ row.DocTitle }}</td>
-        <td class="text-nowrap col-aux">{{ row.deleted_at|date:"Y-m-d H:i" }}</td>
+        <td class="text-nowrap col-aux">{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
         <td>{{ row.deleted_by_name }}</td>
         <td class="text-nowrap">
           {% if can_restore %}

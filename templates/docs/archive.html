@@ -19,15 +19,15 @@
     </div>
     <div>
       <label class="form-label small mb-1">记者</label>
-      <select class="form-control form-control-sm" name="reporter">
-        <option value="0">全部记者</option>
+      <select class="form-control form-control-sm" name="reporters" multiple size="8"
+              style="min-width:12rem;" aria-label="记者（可多选）">
         {% for r in reporters %}<option value="{{ r.id }}">{{ r.name }}（{{ r.docs }} 篇）</option>{% endfor %}
       </select>
     </div>
     <div>
       <label class="form-label small mb-1">播出月份</label>
-      <select class="form-control form-control-sm" name="month">
-        <option value="">不限</option>
+      <select class="form-control form-control-sm" name="months" multiple size="8"
+              style="min-width:7rem;" aria-label="播出月份（可多选）">
         {% for m in months %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
       </select>
     </div>

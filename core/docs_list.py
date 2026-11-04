@@ -297,13 +297,13 @@ def archive_apply(request):
         return denied
     """按条件批量归档/还原（动作=archive|restore，记者与时间范围可组合）。"""
     action = request.POST.get("action")
-    reporter = to_int(request.POST.get("reporter"), 0)
-    month = (request.POST.get("month") or "").strip()
+    reporters = [to_int(v, 0) for v in request.POST.getlist("reporters") if to_int(v, 0)]
+    months = [m for m in request.POST.getlist("months") if re.fullmatch(r"\d{4}-\d{2}", m)]
     qs = Doc.objects.all()
-    if reporter:
-        qs = qs.filter(Reporter=reporter)
-    if re.fullmatch(r"\d{4}-\d{2}", month):
-        qs = qs.filter(gjdata__startswith=month)
+    if reporters:
+        qs = qs.filter(Reporter__in=reporters)
+    if months:
+        qs = qs.filter(gjdata__regex=r"^(" + "|".join(months) + ")")
     if action == "set_include":
         # 冷备查询开关：写 site_settings，对所有列表/检索生效
         from core.models import SiteSetting
