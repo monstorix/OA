@@ -17,6 +17,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from core import doclist
 from core.decorators import require_perm, role_required
 from core import rbac
 from core.http_utils import clean_filename, set_attachment, xlsx_response
@@ -469,7 +470,7 @@ def docform_picker(request):
     type_raw = (request.GET.get("type") or "").strip()
     status_raw = (request.GET.get("status") or "").strip()
     gjdate = _parse_date_strict(request.GET.get("gj"))
-    queryset = Doc.objects.all()
+    queryset = Doc.objects.all().filter(doclist.pool_q())
     if type_raw in ("0", "1"):
         queryset = queryset.filter(type=int(type_raw))
     if status_raw in ("0", "1", "2"):

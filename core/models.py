@@ -29,6 +29,10 @@ class Doc(models.Model):
     type = models.BigIntegerField(null=True, blank=True)
     DocPlain = models.TextField(null=True, blank=True)       # STORED 生成列（只读）
     ver = models.IntegerField(null=True, blank=True)
+    # 回收站与存储池（结构由 manage.py docstorage 管理）
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    deleted_by = models.IntegerField(null=True, blank=True)
+    pool = models.IntegerField(default=0)
     DocTitlePlain = models.TextField(null=True, blank=True)  # STORED 生成列（只读）
 
     class Meta:

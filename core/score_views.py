@@ -22,6 +22,7 @@ from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.siteconfig import score_total, site_name
 from core.tagconfig import platform_cfg
 from core import scope as doc_scope
+from core import doclist
 from core.common import is_editor
 import core.common as common
 
@@ -100,7 +101,9 @@ def score_page(request):
     reporter_filter = _int(request.GET.get("jf"))
     tag_filter = _int(request.GET.get("tg"))
 
-    month_docs = Doc.objects.filter(type=0, DocData__gte=start, DocData__lt=end)
+    month_docs = (Doc.objects
+                  .filter(type=0, DocData__gte=start, DocData__lt=end)
+                  .filter(doclist.pool_q(doclist.archive_include_enabled())))
     # 可见范围统一走身份组权限（编辑默认 all，记者默认 own）
     filtered = month_docs.filter(doc_scope.filter_q(request.user))
     if reporter_filter:

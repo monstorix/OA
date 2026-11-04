@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from django.db.models import Q
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.tagconfig import tag_color
 
@@ -101,6 +102,31 @@ def collaborator_map(doc_ids: list[int], main_map: dict | None = None) -> dict[i
         item["count"] += 1
         item["names"].append(users.get(int(user_id), "（已删除用户）"))
     return result
+
+
+def archive_include_enabled() -> bool:
+    """站点开关：是否把冷备池纳入查询（site_settings.archive_include=1）。"""
+    from core.models import SiteSetting
+
+    return SiteSetting.objects.filter(
+        setting_key="archive_include", setting_value="1"
+    ).exists()
+
+
+def pool_q(include_archived: bool = False) -> Q:
+    """展示性查询的范围过滤（唯一入口）：排除回收站，默认排除冷备池。
+
+    - 回收站：deleted_at 非空（软删除）；
+    - 冷备池：pool=1（管理员按记者活跃/时间范围批量归档），默认不参与查询；
+    - include_archived=True 时的语义是「管理员显式要求把冷备区纳入本次查询」。
+
+    只应用于**展示性列表/检索**；编辑、保存、详情直达不受影响（归档稿仍可
+    通过直达链接打开）。
+    """
+    condition = Q(deleted_at__isnull=True)
+    if include_archived:
+        return condition & Q(pool__in=(0, 1))
+    return condition & Q(pool=0)
 
 
 def next_free_id() -> int:

@@ -23,6 +23,7 @@ from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
+from core import doclist
 from core.doclist import status_of as _status
 from core.doclist import tag_map as _tag_map
 
@@ -53,7 +54,12 @@ def doc_list(request):
     # 列表只取展示列：DocContent/DocPlain 是长文本，深分页（大 OFFSET）时
     # 每个被跳过的行都会被读取，携带大字段会把扫描成本放大几个数量级
     # （v1/gjgl.asp 当年同样因此把 SELECT d.* 改成了只取展示列）。
-    queryset = Doc.objects.all().filter(doc_scope.filter_q(user)).defer("DocContent", "DocPlain")
+    # 存储池：默认只查热区（pool=0）；管理员可在站点设置开「包含冷备」
+    include_archived = doclist.archive_include_enabled()
+    queryset = (Doc.objects.all()
+                .filter(doc_scope.filter_q(user))
+                .filter(doclist.pool_q(include_archived))
+                .defer("DocContent", "DocPlain"))
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
