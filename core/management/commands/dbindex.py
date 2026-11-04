@@ -13,6 +13,9 @@
 
 from __future__ import annotations
 
+import sys
+import time
+
 from django.core.management.base import BaseCommand
 from django.db import connection
 
@@ -57,6 +60,11 @@ class Command(BaseCommand):
         return {name: tuple(cols) for name, cols in found.items()}
 
     def handle(self, *args, **opts):
+        # 建索引在大表上可能数十秒：行缓冲 + 每步 flush，重定向到日志也能实时看到
+        try:
+            sys.stdout.reconfigure(line_buffering=True)
+        except Exception:  # noqa: BLE001
+            pass
         apply_missing = opts["apply"]
         missing = []
         for table, name, columns, reason in INDEXES:
@@ -69,6 +77,7 @@ class Command(BaseCommand):
                 continue
             missing.append((table, name, columns, reason))
             self.stdout.write("  %s %-22s 缺失：%s（%s）" % (BAD, name, "+".join(columns), reason))
+        self.stdout.flush()
 
         if not missing:
             self.stdout.write("\n索引齐备。")
@@ -79,9 +88,16 @@ class Command(BaseCommand):
                               % len(missing))
             raise SystemExit(1)
 
-        for table, name, columns, _reason in missing:
+        started = time.monotonic()
+        for index, (table, name, columns, _reason) in enumerate(missing, 1):
             sql = "CREATE INDEX %s ON %s (%s)" % (name, table, ", ".join(columns))
-            self.stdout.write("  执行：%s" % sql)
+            self.stdout.write("→ [%d/%d] %s（建索引期间表可读，写入可能短暂阻塞）"
+                              % (index, len(missing), sql))
+            self.stdout.flush()
+            step = time.monotonic()
             with connection.cursor() as cur:
                 cur.execute(sql)
-        self.stdout.write("\n已创建 %d 个索引。" % len(missing))
+            self.stdout.write("  %s 完成（%.1fs）" % (OK, time.monotonic() - step))
+            self.stdout.flush()
+        self.stdout.write("\n已创建 %d 个索引（总用时 %.1fs）。"
+                          % (len(missing), time.monotonic() - started))

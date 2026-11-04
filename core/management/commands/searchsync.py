@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+import sys
+
 from django.core.management.base import BaseCommand
 from django.db import connection
 
@@ -97,12 +99,18 @@ class Command(BaseCommand):
             after_id = rows[-1][0]
             total += len(rows)
             self.stdout.write("  已处理 %d 篇" % total)
+            self.stdout.flush()
             if len(rows) < BATCH:
                 break
         return total
 
     # ------------------------------------------------------------------ 主流程
     def handle(self, *args, **opts):
+        # 回填 2 万篇会跑几分钟：行缓冲，重定向到日志也能逐批看到进度
+        try:
+            sys.stdout.reconfigure(line_buffering=True)
+        except Exception:  # noqa: BLE001
+            pass
         if opts["init"]:
             self.stdout.write("初始化检索索引：")
             changed = self._init()
