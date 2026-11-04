@@ -902,6 +902,44 @@ def group_storage() -> None:
                 setting_key="archive_include", defaults={"setting_value": original_value}
             )
 
+    def _id_monotonic():
+        """编号纯追加：彻底删除留下的空洞不得被新稿回填。"""
+        a = Doc.objects.create(
+            DocTitle=marker + " idA", DocContent="<p>a</p>",
+            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        )
+        b = Doc.objects.create(
+            DocTitle=marker + " idB", DocContent="<p>b</p>",
+            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        )
+        try:
+            assert b.id > a.id, "新建编号应递增：%s -> %s" % (a.id, b.id)
+            doclist.hard_delete(a.id)  # 造一个中间空洞
+            nxt = doclist.next_doc_id()
+            assert nxt >= b.id + 1, "取号回填了空洞：next=%s，max=%s" % (nxt, b.id)
+
+            # 尾号被彻底删除也不能复用（AUTO_INCREMENT 对 DELETE 不回退）
+            doclist.hard_delete(b.id)
+            tail_nxt = doclist.next_doc_id()
+            assert tail_nxt > b.id, "尾号被复用：next=%s，删掉的是 %s" % (tail_nxt, b.id)
+
+            resp = client.post("/docs/save/0/", {
+                "DocTitle": marker + " idNew",
+                "EditorContent": "<p>new</p>",
+                "baseVer": "0", "gjdata": "", "doctype": "0",
+            })
+            assert resp.status_code in (302, 200), resp.status_code
+            new = Doc.objects.filter(DocTitle=marker + " idNew").first()
+            assert new is not None, "新建稿件未入库"
+            assert new.id > b.id, "新稿复用了早期 ID：%s" % new.id
+        finally:
+            for item in (a, b):
+                Doc.objects.filter(pk=item.id).delete()
+            Doc.objects.filter(DocTitle=marker + " idNew").delete()
+        return "空洞 %s 未被复用；新稿取 %s" % (a.id, b.id + 1)
+
+    check("稿件编号：不复用空洞", _id_monotonic)
+
     def _soft_delete_flow():
         doc = Doc.objects.create(
             DocTitle=marker + " del", DocContent="<p>x</p>",

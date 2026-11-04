@@ -148,7 +148,7 @@
 | gjgl.asp:9 | 本页（Option Explicit 生效）不得重复声明这些变量 |
 | gjgl.asp:243 | 上限 200 条避免超长下拉；kind 列未就绪时全部按专栏列出。 |
 | gjgl.asp:639 | 排序参数后缀（放在 ? 之后、iPageNum 之前）：默认口径不写参数，URL 保持干净 |
-| idalloc.asp:8 | tags.id 被 doc_tags.tags_id 引用），跳过不复用，避免复用后新旧数据错挂； |
+| idalloc.asp:8 | tags.id 被 doc_tags.tags_id 引用），跳过不复用，避免复用后新旧数据错挂；**新栈已改为纯追加（不复用任何空洞），该风险自然消失** |
 | keepalive.asp:4 | 仅轻触 ASP 会话以防闲置过期（引擎会话固定 20 分钟闲置失效且 Session.Timeout |
 | keepalive.asp:7 | 会话已失效时返回 ok:false（绝不重定向），由前端呈现友好引导。 |
 | legacy.asp:9 | 兼容：IE8+（X-UA-Compatible edge 模式）——纯 ES5 脚本、无 flex/grid、 |

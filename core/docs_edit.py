@@ -10,7 +10,7 @@ import re
 
 from datetime import date, datetime, time, timedelta
 
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import F
 from django.http import Http404, JsonResponse
 from django.urls import reverse
@@ -25,7 +25,7 @@ logger = logging.getLogger("oa.docs")
 
 from core.decorators import role_required
 
-from core.doclist import doc_type_of as _doc_type, next_free_id
+from core.doclist import doc_type_of as _doc_type, next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
 
 from core.doclist import status_of as _status
@@ -517,9 +517,8 @@ def doc_save(request, doc_id: int = 0):
                         )
                         _sync_reporters(cur, doc_id, rep_list_cur, main_uid)
                 else:
-                    write_doc_id = next_free_id()
-                    for child_table in ("doc_revisions", "doc_edit_locks", "doc_reporters"):
-                        cur.execute(f"DELETE FROM {child_table} WHERE doc_id=%s", [write_doc_id])
+                    # 编号纯追加（MAX+1），不填补回收站留下的空洞：见 doclist.next_doc_id
+                    write_doc_id = next_doc_id()
 
                     reporter_uid = main_reporter if main_reporter else user.id
                     columns = ["id", "DocTitle", "Docdata", "Reporter", "gjdata", "DocContent"]
@@ -535,10 +534,19 @@ def doc_save(request, doc_id: int = 0):
                     columns.append("type")
                     values.append(doc_type if doc_type is not None else 0)
                     placeholders = ",".join(["%s"] * len(columns))
-                    cur.execute(
-                        f"INSERT INTO doc ({','.join(columns)}) VALUES ({placeholders})",
-                        values,
-                    )
+                    insert_sql = f"INSERT INTO doc ({','.join(columns)}) VALUES ({placeholders})"
+                    # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
+                    # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。
+                    for attempt in range(3):
+                        values[0] = write_doc_id
+                        try:
+                            with transaction.atomic():
+                                cur.execute(insert_sql, values)
+                            break
+                        except IntegrityError:
+                            if attempt == 2:
+                                raise
+                            write_doc_id = next_doc_id()
                     _sync_reporters(cur, write_doc_id, rep_list_cur, reporter_uid, create=True)
 
                 if updated:

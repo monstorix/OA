@@ -143,7 +143,8 @@ def hard_delete(doc_id: int) -> None:
     """彻底删除：清理全部子表。
 
     doc_revisions / doc_edit_locks / doc_reporters / doc_tags 均无外键约束，
-    必须显式删——否则 next_free_id 复用 ID 后，新稿会看到旧稿的遗留行。
+    必须显式删，否则扫尾会留下孤儿行（编号不复用后不会再“串”到新稿，
+    但孤儿行仍会污染按 doc_id 的统计与修订面板）。
     """
     from django.db import transaction
 
@@ -166,21 +167,33 @@ def recycle_purge_expired(days: int = 30) -> int:
     return len(ids)
 
 
-def next_free_id() -> int:
-    """doc 表的下一个可用 id（优先填最小空洞，否则 MAX+1）。
+def next_doc_id() -> int:
+    """doc 表的下一个编号：``MAX(id)+1`` 与 ``AUTO_INCREMENT`` 取大值——只增不退。
 
-    稿件新建与旧库迁移都用它，两处 SQL 原本各写一份、语义相同。
+    旧站 `idalloc.asp` 是「最小空洞优先」的分配器（还带引用守卫）；新栈改成纯追加，
+    原因：稿件编号是对外可见的——打印稿、外部链接、串联动单条目
+    （`rundown_item.doc_id`）、迁移对账表（`doc_old_map.doc_id`）都按它引用。
+    一旦回收站彻底删除造成空洞又被新稿填上，旧编号就会指向另一篇内容，
+    这类错位事后极难发现。代价只是编号不连续，完全可接受。
+
+    为什么还要看 AUTO_INCREMENT：只算 MAX+1 时，如果“最大的那几篇”被彻底删除，
+    MAX 会回退，新稿就会复用刚刚删掉的尾号；AUTO_INCREMENT 对 DELETE 不会回退，
+    两者取大才能保证编号单调。
     """
     from django.db import connection
 
     with connection.cursor() as cur:
+        cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM doc")
+        max_next = int(cur.fetchone()[0] or 1)
         cur.execute(
-            "SELECT COALESCE((SELECT MIN(g.gap) FROM ("
-            "SELECT a.id + 1 AS gap FROM doc a LEFT JOIN doc b ON b.id = a.id + 1 "
-            "WHERE b.id IS NULL "
-            "UNION ALL SELECT 1 AS gap FROM (SELECT 1 AS one) x "
-            "WHERE NOT EXISTS (SELECT 1 FROM doc WHERE id = 1)"
-            ") g), (SELECT COALESCE(MAX(id), 0) + 1 FROM doc))"
+            "SELECT AUTO_INCREMENT FROM information_schema.tables "
+            "WHERE table_schema = DATABASE() AND table_name = 'doc'"
         )
         row = cur.fetchone()
-    return int(row[0]) if row else 1
+    auto_next = int(row[0]) if row and row[0] else 1
+    return max(max_next, auto_next)
+
+
+def next_free_id() -> int:
+    """（已废弃）旧名，等价于 ``next_doc_id()``；保留仅为兼容外部脚本。"""
+    return next_doc_id()

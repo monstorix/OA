@@ -17,7 +17,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
 from core.decorators import require_perm, role_required
-from core.doclist import next_free_id
+from core.doclist import next_doc_id
 from core.models import Doc, OAUser
 from core.common import parse_ids, user_exists
 from core import rbac
@@ -357,7 +357,7 @@ def migrate_oldmig(request):
                 status = status if status in (0, 1, 2) else 0
                 dtype = int(values.get("type") or 0) if "type" in values else 0
                 dtype = dtype if dtype in (0, 1) else 0
-                new_id = next_free_id()
+                new_id = next_doc_id()
                 with connection.cursor() as cur:
                     cur.execute(
                         "INSERT INTO doc (id, DocTitle, DocContent, Docdata, gjdata, Reporter, "
