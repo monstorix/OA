@@ -1015,11 +1015,13 @@ def group_storage() -> None:
             stored = Doc.objects.filter(pk=doc.id).values_list("DocContent", flat=True).first()
             assert "<strong>" in (stored or ""), "格式调整未落库：%r" % stored
 
-            # ⑤ 正文+标题同时改：一条记录，带标题说明段
+            # ⑤ 正文+标题同时改：仍只一条正文记录（元数据记录属后续提升方向，暂不实现）
             _save(DocTitle=title + "-改名2", EditorContent="<p>三次稿</p>")
             revs = _revisions()
-            assert len(revs) == 2 and "T\x1f标题：" in revs[-1].diff_html, \
-                "正文+标题同时改未带说明：%r" % (revs[-1].diff_html if len(revs) > 1 else "")
+            assert len(revs) == 2 and "D\x1f" in revs[-1].diff_html and "标题：" not in revs[-1].diff_html, \
+                "正文记录不应混入元数据说明：%r" % (revs[-1].diff_html if len(revs) > 1 else "")
+            assert (Doc.objects.filter(pk=doc.id).values_list("DocTitle", flat=True).first()
+                    == title + "-改名2"), "标题未保存"
             vers = [item.ver for item in revs]
             assert len(set(vers)) == len(vers) and vers == sorted(vers), "修订版号重复或乱序：%s" % vers
 
@@ -1035,7 +1037,7 @@ def group_storage() -> None:
                 "跳号后记录串到了其它稿件"
 
             html = get(client, "/docs/%d/edit/" % doc.id)
-            assert "rev-note" in html and "标题：" in html, "修改记录面板未展示标题变更说明"
+            assert "修改记录" in html, "修改记录入口未渲染"
         finally:
             Doc.objects.filter(pk=doc.id).delete()
             DocRevision.objects.filter(doc_id=doc.id).delete()

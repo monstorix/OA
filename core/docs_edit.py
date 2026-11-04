@@ -523,19 +523,10 @@ def doc_save(request, doc_id: int = 0):
         with transaction.atomic():
             with connection.cursor() as cur:
                 if doc_id:
-                    # 旧值用于“是否真的改了什么”与修订内容（客户端 diff 不可全信）
-                    old_row = Doc.objects.filter(pk=doc_id).values(
-                        "DocTitle", "DocContent", "gjdata", "status", "type", "ver"
-                    ).first() or {}
-                    new_day = datetime.strptime(gjdata, "%Y-%m-%d").date() if gjdata else None
-                    old_day = old_row.get("gjdata")
-                    old_day = old_day.date() if hasattr(old_day, "date") else old_day
-                    title_changed = (old_row.get("DocTitle") or "") != title
-                    # “内容变化”以**纯文本**为准（与 ASP 一致：加粗/改色等格式调整不算修改记录）
+                    # 旧值用于“正文是否真的改了”（客户端 diff 不可全信）
+                    old_row = Doc.objects.filter(pk=doc_id).values("DocContent", "ver").first() or {}
+                    # 是否变化以**纯文本**为准：加粗/改色/换行等格式调整不算内容修改
                     content_changed = _plain_text(old_row.get("DocContent")) != _plain_text(content)
-                    day_changed = bool(gjdata) and old_day != new_day
-                    type_changed = doc_type is not None and to_int(old_row.get("type"), 0) != doc_type
-                    status_changed = status is not None and to_int(old_row.get("status"), 0) != status
                     old_ver = to_int(old_row.get("ver"), 0)
 
                     updates = {"DocTitle": title, "DocContent": content}
@@ -552,8 +543,8 @@ def doc_save(request, doc_id: int = 0):
                     queryset = Doc.objects.filter(pk=doc_id)
                     if base_ver > 0:
                         queryset = queryset.filter(ver=base_ver)
-                    # 版号只随“正文文本”变化递增：每个版号恰好对应一条修改记录，
-                    # 纯格式/只改元数据的保存不涨版（也不再产生无内容的记录）
+                    # 版号只随“正文文本”变化递增：每个版号恰好对应一条修改记录；
+                    # 纯格式不涨版；元数据变更的留痕属于后续提升方向（见 HANDOVER/03）
                     if content_changed:
                         updates["ver"] = F("ver") + 1
                     updated_count = queryset.update(**updates)
@@ -563,28 +554,9 @@ def doc_save(request, doc_id: int = 0):
                         diff = rev_diff
                         if not _rev_diff_has_text_change(diff):
                             diff = _fallback_rev_diff(old_row.get("DocContent"), content)
-                        notes = []
-                        if title_changed:
-                            notes.append("标题：%s → %s" % (old_row.get("DocTitle") or "（空）", title or "（空）"))
-                        if day_changed:
-                            notes.append("播出日期：%s → %s" % (old_day or "（空）", new_day or "（空）"))
-                        if type_changed:
-                            names = _platform_cfg()
-                            old_type = to_int(old_row.get("type"), 0)
-                            notes.append("平台：%s → %s" % (
-                                names.get(old_type, ("标准",))[0],
-                                names.get(doc_type, ("标准",))[0],
-                            ))
-                        if status_changed:
-                            labels = {0: "待审", 1: "已通过", 2: "未通过"}
-                            notes.append("状态：%s → %s" % (
-                                labels.get(to_int(old_row.get("status"), 0), "待审"),
-                                labels.get(status, "待审"),
-                            ))
                         if not diff:
-                            notes.append("正文已修改（内容较长，未逐字比对；本版已存快照）")
-                        for note in notes:
-                            diff += ("\x1e" if diff else "") + _rev_note(note)
+                            # 超长正文不逐字比对：仍要留一条记录（快照在 content 列）
+                            diff = _rev_note("正文已修改（内容较长，未逐字比对；本版已存快照）")
                         if diff:
                             cur.execute(
                                 "INSERT INTO doc_revisions "
