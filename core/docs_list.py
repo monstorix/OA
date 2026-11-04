@@ -226,7 +226,7 @@ def recycle_view(request):
     """回收站：软删稿列表（只读），可恢复/彻底删除（需 docs.recycle.restore）。"""
     expired = recycle_purge_expired(days=30)
     rows = list(
-        Doc.all_objects.filter(deleted_at__isnull=False)
+        Doc.objects.filter(deleted_at__isnull=False)
         .order_by("-deleted_at")
         .values("id", "DocTitle", "deleted_at", "deleted_by")[:200]
     )

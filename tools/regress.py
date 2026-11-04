@@ -1536,6 +1536,46 @@ def group_scope() -> None:
             return "own 隐藏 / all 只读可见"
 
         check("可见范围：稿件库列表同口径", _list_scope)
+
+        def _archive_pool():
+            """存储池：冷备稿（pool=1）默认不可见；archive_include 开关把冷备区
+            纳入「自己的可见范围」——但绝不绕过 scope（他人稿仍不可见）。"""
+            from core.models import SiteSetting
+
+            # 前置：开关与池标记重置（上次中断可能残留）
+            SiteSetting.objects.filter(setting_key="archive_include").delete()
+            Doc.objects.all().update(pool=0)
+            rbac.save_group(group_key, spec["label"], original)
+            rbac.bust_cache()
+            client = client_for(rep.id if False else reporter.id)
+            # 自己的稿进冷备池 + 他人稿也进冷备池（验证开关不绕过 scope）
+            own_archived = Doc.objects.create(
+                DocTitle="__pool_own__", DocContent="<p>x</p>", Reporter=reporter.id,
+                type=0, status=1, ver=1, DocData=_dt.now(), pool=1)
+            other_doc.pool = 1
+            other_doc.save(update_fields=["pool"])
+            try:
+                html = get(client, "/docs/")
+                assert "__pool_own__" not in html, "自己的冷备稿仍出现在列表"
+                assert ('data-pv="%d"' % other_doc.id) not in html, "他人冷备稿出现在列表"
+                assert "当前可见范围" in html, "列表缺少范围提示"
+                SiteSetting.objects.update_or_create(
+                    setting_key="archive_include", defaults={"setting_value": "1"})
+                html2 = get(client, "/docs/")
+                assert "__pool_own__" in html2, "开关开启后自己的冷备稿不可见"
+                assert ('data-pv="%d"' % other_doc.id) not in html2, "开关绕过了 scope"
+                SiteSetting.objects.update_or_create(
+                    setting_key="archive_include", defaults={"setting_value": "0"})
+                html3 = get(client, "/docs/")
+                assert "__pool_own__" not in html3, "开关关闭后冷备稿仍可见"
+                return "冷备隐藏 / 开关纳入（不绕过 scope）/ 关闭恢复"
+            finally:
+                own_archived.delete()
+                other_doc.pool = 0
+                other_doc.save(update_fields=["pool"])
+
+        check("可见范围：存储池归档与开关", _archive_pool)
+        check("可见范围：存储池归档与开关", _archive_pool)
         check("检索范围：授予「全部」后生效", _all_scope)
         check("检索范围：本组不含外组", _group_scope)
     finally:

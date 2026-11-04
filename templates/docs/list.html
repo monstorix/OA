@@ -20,14 +20,12 @@
       <i class="bi bi-upload me-1"></i>上传稿件
     </a>
     {% if 'docs.recycle.view' in permissions %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'recycle_view' %}">
-        <i class="bi bi-trash3 me-1"></i>回收站
-      </a>
+      <a class="btn-subtle theme-secondary btn-sm" href="{% url 'recycle_view' %}"
+         title="回收站" aria-label="回收站"><i class="bi bi-trash3"></i></a>
     {% endif %}
     {% if 'docs.archive.manage' in permissions %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'archive_view' %}">
-        <i class="bi bi-archive me-1"></i>存储池
-      </a>
+      <a class="btn-subtle theme-secondary btn-sm" href="{% url 'archive_view' %}"
+         title="存储池管理" aria-label="存储池管理"><i class="bi bi-archive"></i></a>
     {% endif %}
   </div>
 </header>

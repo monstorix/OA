@@ -20,11 +20,11 @@
         <td>{{ row.deleted_by_name }}</td>
         <td class="text-nowrap">
           {% if can_restore %}
-            <form method="post" action="{% url recycle_restore row.id %}" class="d-inline">{% csrf_token %}
+            <form method="post" action="{% url 'recycle_restore' row.id %}" class="d-inline">{% csrf_token %}
               <button class="btn-subtle theme-success btn-sm" type="submit">
                 <i class="bi bi-arrow-counterclockwise me-1"></i>恢复</button>
             </form>
-            <form method="post" action="{% url recycle_purge row.id %}" class="d-inline" data-confirm="彻底删除后不可恢复，确定？" data-danger>{% csrf_token %}
+            <form method="post" action="{% url 'recycle_purge' row.id %}" class="d-inline" data-confirm="彻底删除后不可恢复，确定？" data-danger>{% csrf_token %}
               <button class="btn-subtle theme-danger btn-sm" type="submit" title="彻底删除" aria-label="彻底删除">
                 <i class="bi bi-trash"></i></button>
             </form>
