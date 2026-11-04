@@ -2277,7 +2277,92 @@ def group_logs() -> None:
     check("日志：配置与出口", _config)
 
 
+def group_dbport() -> None:
+    """数据库可移植性工具：纯函数与只读盘点（不写库）。"""
+    from datetime import date, datetime
+    from decimal import Decimal
+
+    from core import dbport
+
+    def _generated():
+        expr = ("regexp_replace(regexp_replace(coalesce(`DocContent`,''),"
+                "'<[^>]+>',' '),'[[:space:]　]+','')")
+        out = dbport.pg_generated_expr(expr)
+        assert out.count(", 'g'") == 2, "嵌套 regexp_replace 未各自补 'g'：%s" % out
+        assert '\"DocContent\"' in out, "标识符未改为双引号：%s" % out
+        assert out == ("regexp_replace(regexp_replace(coalesce(\"DocContent\",''),"
+                       " '<[^>]+>', ' ', 'g'), '[[:space:]　]+', '', 'g')"), out
+        return "2 处 'g' + 双引号"
+
+    def _encoding():
+        values = [None, "天气", 7, bytes(b"\x01"), Decimal("9.5"),
+                  datetime(2026, 11, 5, 8, 0, 0, 6000), date(2026, 11, 5)]
+        cols = [dbport.Column("x", 1, t, t, True, None) for t in
+                ("text", "text", "int", "bit", "decimal", "datetime", "date")]
+        for value, col in zip(values, cols):
+            enc = dbport.encode(value)
+            back = dbport.decode(enc, col)
+            if isinstance(value, datetime):
+                assert back == value, "datetime 往返不一致：%r → %r" % (value, back)
+            elif isinstance(value, date):
+                assert back == value, "date 往返不一致"
+            elif isinstance(value, Decimal):
+                assert back == value, "Decimal 往返不一致"
+            elif isinstance(value, bytes):
+                assert back is True, "bit(1) 应归一为 bool"
+            else:
+                assert back == value, "%r 往返不一致：%r" % (value, back)
+        return "7 类取值往返一致"
+
+    def _types():
+        cases = {
+            ("int", "int(11)"): "integer",
+            ("bigint", "bigint(20)"): "bigint",
+            ("longtext", "longtext"): "text",
+            ("datetime", "datetime"): "timestamp without time zone",
+            ("bit", "bit(1)"): "boolean",
+            ("decimal", "decimal(4,1)"): "numeric(4,1)",
+            ("varchar", "varchar(20)"): "varchar(20)",
+        }
+        for (dtype, ctype), want in cases.items():
+            col = dbport.Column("x", 1, dtype, ctype, True, None)
+            got = dbport.pg_type(col)
+            assert got == want, "%s → %s（期望 %s）" % (ctype, got, want)
+        return "%d 类映射正确" % len(cases)
+
+    def _trigram():
+        cols = [
+            dbport.Column("DocPlain", 1, "longtext", "longtext", True, None,
+                          genexpr="regexp_replace(`DocContent`,'<[^>]+>',' ')"),
+            dbport.Column("DocTitlePlain", 2, "mediumtext", "mediumtext", True, None,
+                          genexpr="regexp_replace(`DocTitle`,'[[:space:]]+','')"),
+            dbport.Column("DocTokens", 3, "mediumtext", "mediumtext", True, None),
+        ]
+        table = dbport.TableMeta(
+            name="doc", columns=cols,
+            indexes=[dbport.Index("ft_doc", False, "FULLTEXT", ["DocTokens"])])
+        plans = dbport.trigram_plan(table)
+        assert {p["column"] for p in plans} == {"DocPlain"}, plans
+        return "FULLTEXT → %s" % plans[0]["column"]
+
+    def _audit():
+        report = dbport.audit()
+        assert len(report["tables"]) >= 15, "盘点表数异常"
+        assert report["portability"]["generated_columns"] >= 2, "生成列未计入"
+        assert report["portability"]["fulltext_indexes"] >= 3, "FULLTEXT 未计入"
+        return "%d 表 / 生成列 %d / FULLTEXT %d" % (
+            len(report["tables"]), report["portability"]["generated_columns"],
+            report["portability"]["fulltext_indexes"])
+
+    check("数据库工具：生成列表达式改写", _generated)
+    check("数据库工具：编码/解码往返", _encoding)
+    check("数据库工具：类型映射", _types)
+    check("数据库工具：FULLTEXT→trigram 计划", _trigram)
+    check("数据库工具：只读盘点", _audit)
+
+
 GROUPS = {
+    "dbport": group_dbport,
     "logs": group_logs,
     "auth": group_auth,
     "search": group_search,

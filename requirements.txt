@@ -5,6 +5,10 @@ PyMySQL>=1.1
 bcrypt>=4.0
 openpyxl>=3.1
 
+# PostgreSQL 目标库（迁移演练 / 未来生产；见 HANDOVER/13）
+# 发行版包也可：Arch/CachyOS `pacman -S python-psycopg`
+# psycopg[binary]>=3.1
+
 # 后续模块按需启用：
 python-docx>=1.1  # 原生 .docx 导出（已启用：稿件与串联单导出）
 # bleach>=6.1       # 富文本 HTML 清洗
