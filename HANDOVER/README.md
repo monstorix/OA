@@ -71,6 +71,8 @@ python3 manage.py runserver 127.0.0.1:8802
 
 ## 本轮（2026-11-05）要点 — 数据库引擎研判 + 2 万行无损迁移演练
 
+- **状态**：**研判完成 · 决策待拍板 · 实施未启动**。结论与 6 项待拍板决策已收入
+  [13-数据库引擎研判.md](./13-数据库引擎研判.md) 第 8 节；拍板前不按推荐动生产结构。
 - **结论**：性能不是换库理由（2 万行两库同量级）；真正的债是「结构不由 Django 表达」。
   推荐 **Django 原生化（migrations/managed/GeneratedField/CompositePrimaryKey）→ PostgreSQL 18**，
   分三阶段，先原地原生化再灰度切库。详见 [13-数据库引擎研判.md](./13-数据库引擎研判.md)。
@@ -320,8 +322,9 @@ python3 manage.py runserver 127.0.0.1:8802
 6. 建议下一步：
    - **上线前最终修补**（试用反馈 3 项：稿件库标题列宽度 / 站点 Logo 与登录背景 / 系统管理按钮与顺序），
      完成后按 [08-迭代清单.md](./08-迭代清单.md) 的阶段 A 验收；
-   - **数据库演进**：先做 13 文档的**阶段 1**（MariaDB 原地原生化：初始 migration + `managed=True` +
-     `GeneratedField`/`CompositePrimaryKey`），再评估 PostgreSQL 灰度；迁移工具与基准已就绪；
+   - **数据库演进**：**先等 13 文档第 8 节的 6 项决策拍板**；拍板后再做阶段 1
+     （MariaDB 原地原生化：初始 migration + `managed=True` + `GeneratedField`/`CompositePrimaryKey`），
+     再评估 PostgreSQL 灰度；迁移工具与基准已就绪；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
      并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
