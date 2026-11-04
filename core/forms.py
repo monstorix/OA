@@ -26,8 +26,8 @@ class UserCreateForm(forms.Form):
 
     # 空值文案要与迁移前的页面一致（Django 默认是「这个字段是必填项。」）
     username = forms.CharField(error_messages={"required": "用户名不能为空"})
-    password = forms.CharField(error_messages={"required": "密码必须为 8-64 位"})
-    password2 = forms.CharField(error_messages={"required": "两次输入的密码不一致"})
+    password = forms.CharField(error_messages={"required": "密码必须为 6-32 位"})
+    password2 = forms.CharField(error_messages={"required": "请再次输入密码"})
     group = forms.CharField(error_messages={"required": "身份组无效"})
 
     def __init__(self, *args, groups=None, **kwargs):

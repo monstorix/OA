@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
 
 from django.core.management.base import BaseCommand
@@ -104,8 +105,14 @@ class Command(BaseCommand):
             buf.write("\n[仍为 MD5 的账号]\n")
             for _, name, _p in md5_rows:
                 buf.write("  %s\n" % name)
-            io.open(path, "w", encoding="utf-8").write(buf.getvalue())
-            self.stdout.write("\n清单已写入 %s" % path)
+            with io.open(path, "w", encoding="utf-8") as fh:
+                fh.write(buf.getvalue())
+            # 清单含明文弱口令：只给属主读写，避免同机其他账号顺手读到
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+            self.stdout.write("  清单已写入 %s（含明文，权限 600，用完请删除）" % path)
 
         self.stdout.write("\n建议顺序：① 导出清单并通知相关人改密 → ② 观察一周 → "
                           "③ 登录惰性 rehash 兜底升级剩余 MD5 → ④ 复查本命令确认归零")

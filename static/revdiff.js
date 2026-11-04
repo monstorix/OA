@@ -12,11 +12,17 @@
     return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001D]/g, '');
   }
 
-  /* HTML → 纯文本（分离节点读 textContent，标签结构不参与 diff） */
+  /* HTML → 纯文本（用 DOMParser：解析过程中不会加载图片、不会执行脚本，
+     而 innerHTML 插入的 <img onerror> 会真的发请求/执行） */
   function stripHtml(html) {
-    var d = document.createElement('div');
-    d.innerHTML = String(html == null ? '' : html);
-    return cleanText(d.textContent || '');
+    try {
+      var doc = new DOMParser().parseFromString(String(html == null ? '' : html), 'text/html');
+      return cleanText(doc.body ? doc.body.textContent || '' : '');
+    } catch (e) {
+      var d = document.createElement('div');
+      d.innerHTML = String(html == null ? '' : html);
+      return cleanText(d.textContent || '');
+    }
   }
 
   function esc(s) {

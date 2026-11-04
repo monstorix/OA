@@ -35,6 +35,7 @@ from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 from core.common import is_editor, to_int, user_exists
 from core.search_index import tokens_of
+from core import htmlsan
 import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
@@ -186,7 +187,8 @@ def doc_edit(request, doc_id: int = 0):
             return redirect(reverse("docs_list") + "?denied=edit")
 
         title = doc.DocTitle or ""
-        content = doc.DocContent or ""
+        # 正文按原样回填给编辑器（innerHTML），历史数据可能带脚本/事件属性，先洗一遍
+        content = htmlsan.clean(doc.DocContent or "")
         gjdata = doc.gjdata.strftime("%Y-%m-%d") if doc.gjdata else ""
         doc_type = _doc_type(doc.type)
         status = _status(doc.status)
@@ -419,7 +421,8 @@ def doc_save(request, doc_id: int = 0):
     user = request.user
     is_editor = common.is_editor(user)
     title = (request.POST.get("DocTitle") or "").strip()
-    content = request.POST.get("EditorContent") or ""
+    # 入库前统一清洗：正文来自富文本编辑器，但请求可被构造（存储型 XSS 防线）
+    content = htmlsan.clean(request.POST.get("EditorContent") or "")
     gjdata = _norm_date(request.POST.get("gjdata"))
     doctype_raw = (request.POST.get("doctype") or "").strip()
     doc_type = None if doctype_raw == "" else (1 if doctype_raw == "1" else 0)
@@ -457,14 +460,14 @@ def doc_save(request, doc_id: int = 0):
             return _conflict_page(
                 request,
                 doc_id,
-                {"title": doc.DocTitle or "", "content": doc.DocContent or "", "ver": current_ver},
+                {"title": doc.DocTitle or "", "content": htmlsan.clean(doc.DocContent or ""), "ver": current_ver},
                 _posted_state(request),
             )
         if force_ver <= 0 and base_ver > 0 and current_ver != base_ver:
             return _conflict_page(
                 request,
                 doc_id,
-                {"title": doc.DocTitle or "", "content": doc.DocContent or "", "ver": current_ver},
+                {"title": doc.DocTitle or "", "content": htmlsan.clean(doc.DocContent or ""), "ver": current_ver},
                 _posted_state(request),
             )
         if force_ver > 0:
@@ -568,7 +571,7 @@ def doc_save(request, doc_id: int = 0):
             doc_id,
             {
                 "title": (current or {}).get("DocTitle") or "",
-                "content": (current or {}).get("DocContent") or "",
+                "content": htmlsan.clean((current or {}).get("DocContent") or ""),
                 "ver": to_int((current or {}).get("ver"), 0),
             },
             _posted_state(request),

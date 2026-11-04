@@ -20,6 +20,7 @@ from django.views.decorators.http import require_POST
 from core import doclist
 from core.decorators import require_perm, role_required
 from core import rbac
+from core import htmlsan
 from core.http_utils import clean_filename, set_attachment, xlsx_response
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.siteconfig import site_name
@@ -163,7 +164,7 @@ def _doc_values(
         "tags": "、".join(tag_values),
         "status": status_text,
         "docid": f"#{doc.id}",
-        "content": doc.DocContent or "",
+        "content": htmlsan.clean(doc.DocContent or ""),
         "rep_uid": doc.Reporter or 0,
         "rep_main": main_name,
         "rep_sub_ids": ",".join(str(uid) for uid in coop_ids),

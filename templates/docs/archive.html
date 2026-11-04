@@ -1,11 +1,12 @@
 {% extends "base_bs6.html" %}
 {% block title %}存储池管理 · {{ site_name }}{% endblock %}
 
-{% block head_extra %}
+{% block head %}
 <style>
+  /* 用 :has 而不是「兄弟选择器」：切换按钮包在按钮组里，输入框不再是目标块的直接兄弟 */
   #blockDate { display: none; }
-  #modeDate:checked ~ #blockDate { display: block; }
-  #modeDate:checked ~ #blockReporter { display: none; }
+  .archive-filters:has(#modeDate:checked) #blockDate { display: block; }
+  .archive-filters:has(#modeDate:checked) #blockReporter { display: none; }
 </style>
 {% endblock %}
 
@@ -20,11 +21,17 @@
 
 {% if result %}<div class="alert theme-success">{{ result }}</div>{% endif %}
 
-<form method="get" class="card card-body mb-4">
-  <input type="radio" class="btn-check" name="mode" id="modeReporter" value="reporter" autocomplete="off" {% if preview.mode != "date" %}checked{% endif %}>
-  <label class="btn btn-outline theme-secondary btn-sm" for="modeReporter">按记者</label>
-  <input type="radio" class="btn-check" name="mode" id="modeDate" value="date" autocomplete="off" {% if preview.mode == "date" %}checked{% endif %}>
-  <label class="btn btn-outline theme-secondary btn-sm" for="modeDate">按日期范围</label>
+<form method="get" class="card card-body mb-4 archive-filters">
+  <div class="d-flex flex-wrap gap-2" role="group" aria-label="归档条件">
+    <label class="btn-check btn-outline theme-primary">
+      <input type="radio" name="mode" value="reporter" autocomplete="off"
+             {% if preview.mode != "date" %}checked{% endif %}>按记者
+    </label>
+    <label class="btn-check btn-outline theme-primary">
+      <input type="radio" name="mode" id="modeDate" value="date" autocomplete="off"
+             {% if preview.mode == "date" %}checked{% endif %}>按日期范围
+    </label>
+  </div>
 
   <div id="blockReporter" class="mt-3">
     <label class="form-label small mb-1">选择记者（可多选；括号内为稿件数与最近投稿）</label>

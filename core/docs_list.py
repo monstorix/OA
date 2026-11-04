@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery
@@ -27,7 +27,7 @@ from core import doclist, rbac
 from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
-from core.models import Doc, DocformTpl, DocTag, OAUser, Tag
+from core.models import Doc, DocformTpl, DocTag, OAUser, SiteSetting, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 
 from core import scope as doc_scope
@@ -225,11 +225,9 @@ def recycle_view(request):
         return denied
     """回收站：软删稿列表（只读），可恢复/彻底删除（需 docs.recycle.restore）。"""
     expired = recycle_purge_expired(days=30)
-    rows = list(
-        Doc.objects.filter(deleted_at__isnull=False)
-        .order_by("-deleted_at")
-        .values("id", "DocTitle", "deleted_at", "deleted_by")[:200]
-    )
+    qs = Doc.objects.filter(deleted_at__isnull=False)
+    total = qs.count()
+    rows = list(qs.order_by("-deleted_at").values("id", "DocTitle", "deleted_at", "deleted_by")[:200])
     deleted_by = {
         u.id: u.username
         for u in OAUser.objects.filter(id__in=[r["deleted_by"] for r in rows if r["deleted_by"]])
@@ -239,7 +237,7 @@ def recycle_view(request):
     return render(
         request,
         "docs/recycle.html",
-        {"rows": rows, "expired": expired,
+        {"rows": rows, "total": total, "expired": expired,
          "can_restore": rbac.has_perm(request.user, "docs.recycle.restore")},
     )
 
@@ -264,7 +262,6 @@ def recycle_purge(request, doc_id: int):
     return redirect("recycle_view")
 
 
-@role_required()
 def _archive_filters(data) -> tuple:
     """解析归档条件（GET 预览与 POST 执行共用同一解析）。
 
@@ -298,11 +295,12 @@ def _archive_filters(data) -> tuple:
     return mode, q, desc
 
 
+@role_required()
 def archive_view(request):
+    """存储池管理：按记者/时间范围批量归档、还原；含冷备查询开关。"""
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
-    """存储池管理：按记者/时间范围批量归档、还原；含冷备查询开关。"""
     include_archived = doclist.archive_include_enabled()
     result = request.GET.get("result", "")
     stats = {
@@ -317,6 +315,7 @@ def archive_view(request):
     ]
     months = (
         Doc.objects.exclude(gjdata__isnull=True)
+        .filter(gjdata__gte=datetime.now() - timedelta(days=730))
         .extra(select={"m": "DATE_FORMAT(gjdata, '%%Y-%%m')"})
         .values("m").distinct().order_by("-m")[:24]
     )
@@ -341,11 +340,22 @@ def archive_view(request):
 @role_required()
 @require_POST
 def archive_apply(request):
+    """存储池动作：archive/restore 批量改 pool；set_include 存全站开关。"""
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
-    """按条件批量归档/还原（动作=archive|restore，记者与时间范围可组合）。"""
     action = request.POST.get("action")
+    if action == "set_include":
+        # 「把冷备池纳入查询」是站点级开关（site_settings.archive_include）
+        on = "1" if (request.POST.get("on") or "") == "1" else ""
+        SiteSetting.objects.update_or_create(
+            setting_key="archive_include", defaults={"setting_value": on}
+        )
+        result = "已%s把冷备池纳入查询。" % ("" if on else "取消")
+        from urllib.parse import quote
+
+        return redirect(reverse("archive_view") + "?result=" + quote(result))
+
     mode, q, desc = _archive_filters(request.POST)
     if q is None or action not in ("archive", "restore"):
         return redirect(reverse("archive_view"))

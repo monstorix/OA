@@ -18,8 +18,8 @@ INDEXES = (
     ("idx_doc_pool_id", "(pool, id)"),
 )
 
-OK = "[32m✓[0m"
-BAD = "[31m✗[0m"
+OK = "\033[32m✓\033[0m"
+BAD = "\033[31m✗\033[0m"
 
 
 class Command(BaseCommand):

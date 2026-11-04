@@ -49,6 +49,9 @@ BS5_BANNED = (
 BS4_ATTR = ("data-toggle=", "data-target=", "data-dismiss=", "data-ride=", "data-parent=")
 # BS4 间距类：与 BS6 的 me-/ms- 极易混淆，单独拦截
 BS4_SPACING = re.compile(r"^(?:mr|ml|pl|pr)-\d")
+# BS5 字号类 fs-1 … fs-6：BS6 改成了 fs-xs/sm/md/lg/xl/2xl…，
+# 写 fs-2/fs-3 在 BS6 里完全无效（不报错，只是不生效）——幽灵类必须拦。
+BS5_FONT = re.compile(r"^fs-[1-6]$")
 
 
 def css_classes(text: str) -> set:
@@ -101,6 +104,8 @@ def main() -> int:
         if not legacy_only:
             # 只报「BS6 与项目 CSS 都没有」的：BS6 若仍保留同名类则不算 BS5 残留
             if base.startswith(BS5_BANNED) and base not in bs6 and base not in appc:
+                banned.append((tok, sorted(paths)[:2]))
+            if BS5_FONT.match(base):
                 banned.append((tok, sorted(paths)[:2]))
             if BS4_SPACING.match(tok):
                 spacing.append((tok, sorted(paths)[:2]))

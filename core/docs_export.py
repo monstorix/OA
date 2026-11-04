@@ -22,6 +22,7 @@ from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
 
 from core.docx_export import html_to_docx
+from core import htmlsan
 from core.http_utils import clean_filename, docx_response, zip_response
 from core.models import Doc, DocReporter, OAUser
 from core.tagconfig import platform_cfg as _platform_cfg
@@ -77,7 +78,7 @@ def doc_batch_download(request):
                 + "　　提交：" + (_fmt_datetime(doc.DocData) or "—")
                 + "　　审核：" + {1: "已通过", 2: "未通过"}.get(_status(doc.status), "未审"),
             ]
-            data = html_to_docx(doc.DocTitle or "未命名稿件", doc.DocContent or "", header_lines=header)
+            data = html_to_docx(doc.DocTitle or "未命名稿件", htmlsan.clean(doc.DocContent or ""), header_lines=header)
             name = clean_filename(doc.DocTitle or "", "docx", prefix=doc.id, used=used_names)
             entries.append((name, data))
 

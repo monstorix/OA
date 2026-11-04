@@ -84,7 +84,8 @@ def group_pages() -> None:
 
     paths = ["/docs/", "/docs/new/", "/search/", "/scores/", "/tags/",
              "/tags/attach/", "/tags/maint/", "/docform/", "/rundown/",
-             "/templates/", "/users/", "/site/", "/migrate/", "/myinfo/", "/manage/"]
+             "/templates/", "/users/", "/site/", "/migrate/", "/myinfo/", "/manage/",
+             "/docs/recycle/", "/docs/archive/"]
     if doc_id:
         paths += ["/docs/%d/edit/" % doc_id, "/docform/print/?ids=%d" % doc_id]
     if rd_id:
@@ -738,6 +739,142 @@ def group_common() -> None:
         return "5 个入口"
 
     check("页面：越界页码不 500", _paging_pages)
+
+
+# ---------------------------------------------------------------- 存储池 / 回收站 / 富文本清洗
+def group_storage() -> None:
+    """回收站、存储池、正文清洗（HTML 白名单）。"""
+    from datetime import datetime as _dt
+
+    from django.db import connection
+
+    from core import doclist, htmlsan
+    from core.models import Doc, SiteSetting
+
+    client = client_for()
+    marker = "__regress_storage__"
+
+    def _cleanup():
+        ids = list(Doc.objects.filter(DocTitle__startswith=marker).values_list("id", flat=True))
+        if not ids:
+            return
+        marks = ",".join(["%s"] * len(ids))
+        with connection.cursor() as cur:
+            for table in ("doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
+                try:
+                    cur.execute("DELETE FROM %s WHERE doc_id IN (%s)" % (table, marks), ids)
+                except Exception:  # noqa: BLE001
+                    pass
+            cur.execute("DELETE FROM doc WHERE id IN (%s)" % marks, ids)
+
+    _cleanup()
+
+    def _sanitizer():
+        cases = [
+            ("<p>hi</p><script>alert(1)</script>", "<p>hi</p>"),
+            ("<img src=x onerror=alert(1)>", "<img>"),
+            ('<a href="javascript:alert(1)">x</a>', "<a>x</a>"),
+            ('<p style="background:url(http://evil)">x</p>', "<p>x</p>"),
+            ('<iframe src="//evil"></iframe><p>ok</p>', "<p>ok</p>"),
+        ]
+        for raw, want in cases:
+            got = htmlsan.clean(raw)
+            assert got == want, "清洗结果不符：%r -> %r（预期 %r）" % (raw, got, want)
+        keep = '<p style="text-align:center"><strong>标题</strong><a href="https://x" target="_blank">链</a></p>'
+        kept = htmlsan.clean(keep)
+        assert "<strong>" in kept and "text-align:center" in kept and "rel=\"noopener" in kept
+        return "5 类危险输入被剔除，排版保留"
+
+    check("正文清洗：脚本/事件/伪协议", _sanitizer)
+
+    def _preview_xss():
+        doc = Doc.objects.create(
+            DocTitle=marker + " xss",
+            DocContent='<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>',
+            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        )
+        try:
+            html = get(client, "/docs/%d/preview/" % doc.id)
+            assert "<script" not in html.lower(), "预览页仍输出 <script"
+            assert "onerror" not in html.lower(), "预览页仍输出事件属性"
+            assert "ok" in html, "正常正文被误删"
+        finally:
+            Doc.objects.filter(pk=doc.id).delete()
+        return "预览页已过滤脚本与事件属性"
+
+    check("正文清洗：预览页不再输出脚本", _preview_xss)
+
+    def _save_sanitized():
+        doc = Doc.objects.create(
+            DocTitle=marker + " save", DocContent="<p>base</p>",
+            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        )
+        try:
+            resp = client.post("/docs/save/%d/" % doc.id, {
+                "DocTitle": marker + " save",
+                "EditorContent": '<p>正文</p><script>alert(1)</script>',
+                "baseVer": "1", "gjdata": "", "doctype": "0",
+            })
+            assert resp.status_code in (302, 200), resp.status_code
+            stored = Doc.objects.filter(pk=doc.id).values_list("DocContent", flat=True).first() or ""
+            assert "<script" not in stored.lower(), "入库内容未清洗：%r" % stored[:60]
+            assert "正文" in stored, "正常正文丢了"
+        finally:
+            Doc.objects.filter(pk=doc.id).delete()
+        return "保存链路已清洗"
+
+    check("正文清洗：入库前清洗", _save_sanitized)
+
+    def _archive_pages():
+        for url in ("/docs/archive/", "/docs/recycle/"):
+            resp = client.get(url)
+            assert resp.status_code == 200, "%s 返回 %s" % (url, resp.status_code)
+        for url in ("/docs/archive/?mode=reporter&reporters=1",
+                    "/docs/archive/?mode=date&from=2026-01-01&to=2026-12-31"):
+            resp = client.get(url)
+            assert resp.status_code == 200, "%s 返回 %s（条件预览不应 500）" % (url, resp.status_code)
+        return "回收站/存储池与两种条件预览均 200"
+
+    check("存储池：页面与条件预览", _archive_pages)
+
+    original = SiteSetting.objects.filter(setting_key="archive_include").first()
+    original_value = original.setting_value if original else None
+    try:
+        def _toggle_include():
+            resp = client.post("/docs/archive/apply/", {"action": "set_include", "on": "1"})
+            assert resp.status_code == 302, resp.status_code
+            assert doclist.archive_include_enabled(), "开关未写入 site_settings"
+            resp = client.post("/docs/archive/apply/", {"action": "set_include"})
+            assert not doclist.archive_include_enabled(), "开关未按预期关闭"
+            return "开关可开可关"
+
+        check("存储池：纳入查询开关持久化", _toggle_include)
+    finally:
+        if original_value is None:
+            SiteSetting.objects.filter(setting_key="archive_include").delete()
+        else:
+            SiteSetting.objects.update_or_create(
+                setting_key="archive_include", defaults={"setting_value": original_value}
+            )
+
+    def _soft_delete_flow():
+        doc = Doc.objects.create(
+            DocTitle=marker + " del", DocContent="<p>x</p>",
+            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        )
+        try:
+            doclist.soft_delete(doc.id, 1)
+            assert Doc.objects.filter(pk=doc.id, deleted_at__isnull=False).exists()
+            html = get(client, "/docs/recycle/")
+            assert marker + " del" in html, "回收站未列出软删稿件"
+            doclist.restore(doc.id)
+            assert Doc.objects.filter(pk=doc.id, deleted_at__isnull=True).exists()
+        finally:
+            Doc.objects.filter(pk=doc.id).delete()
+        return "软删→进回收站→恢复"
+
+    check("回收站：软删与恢复", _soft_delete_flow)
+    _cleanup()
 
 
 # ---------------------------------------------------------------- 分页
@@ -1882,6 +2019,7 @@ GROUPS = {
     "site": group_site,
     "theme": group_theme,
     "paging": group_paging,
+    "storage": group_storage,
     "templates": group_templates,
 }
 

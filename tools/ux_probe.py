@@ -38,6 +38,8 @@ SHOTS = os.path.join(V2, ".screenshots")
 
 PAGES = [
     ("docs", "/docs/"),
+    ("recycle", "/docs/recycle/"),
+    ("archive", "/docs/archive/"),
     ("picker", "/docform/"),
     ("scores", "/scores/"),
     ("search", "/search/?ssxs=shi&keyword=h"),

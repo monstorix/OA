@@ -41,6 +41,8 @@ BASE = "http://127.0.0.1:%d" % PORT
 # 需要审计的页面（登录后可达的主要界面）
 PAGES = [
     ("稿件库", "/docs/"),
+    ("回收站", "/docs/recycle/"),
+    ("存储池", "/docs/archive/"),
     ("检索", "/search/?ssxs=shi"),
     ("计分", "/scores/"),
     ("标签", "/tags/"),

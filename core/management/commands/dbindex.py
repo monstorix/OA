@@ -26,6 +26,8 @@ INDEXES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
      "可见范围与按记者过滤（scope/列表/计分）"),
     ("doc", "idx_doc_gjdata", ("gjdata",),
      "按播出日期过滤（稿件库、检索、串联单挑稿）"),
+    ("doc", "idx_doc_deleted", ("deleted_at",),
+     "回收站：软删列表与 30 天惰性清理（每次进回收站都会扫 deleted_at）"),
 )
 
 OK = "\033[32m✓\033[0m"

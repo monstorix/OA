@@ -8,42 +8,68 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">回收站</h1>
-  <span class="app-page-sub">已删除稿件保留 30 天，超期自动彻底删除；{{ expired }} 篇本次已清理</span>
+  <span class="app-page-sub">已删除稿件保留 30 天，超期自动彻底删除</span>
 </header>
 
-{% if rows %}
-<section class="app-table">
-  <table class="table table-hover app-table">
-    <thead><tr><th class="col-title">标题</th><th>删除时间</th><th>删除人</th><th style="width:11rem;">操作</th></tr></thead>
-    <tbody>
-    {% for row in rows %}
-      <tr>
-        <td class="col-title">{{ row.DocTitle }}</td>
-        <td class="text-nowrap col-aux">{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
-        <td>{{ row.deleted_by_name }}</td>
-        <td class="text-nowrap">
-          {% if can_restore %}
-            <form method="post" action="{% url 'recycle_restore' row.id %}" class="d-inline">{% csrf_token %}
-              <button class="btn-subtle theme-success btn-sm" type="submit">
-                <i class="bi bi-arrow-counterclockwise me-1"></i>恢复</button>
-            </form>
-            <form method="post" action="{% url 'recycle_purge' row.id %}" class="d-inline" data-confirm="彻底删除后不可恢复，确定？" data-danger>{% csrf_token %}
-              <button class="btn-subtle theme-danger btn-sm" type="submit" title="彻底删除" aria-label="彻底删除">
-                <i class="bi bi-trash"></i></button>
-            </form>
-          {% else %}<span class="fg-3 small">需回收站权限</span>{% endif %}
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
-{% else %}
-<div class="card card-body text-center py-5 mt-4">
-  <i class="bi bi-trash3 fs-2 fg-3"></i>
-  <h2 class="h5 mt-3 mb-1">回收站是空的</h2>
-  <p class="fg-3 mb-0">删除的稿件会在这里保留 30 天。</p>
-</div>
+{% if expired %}
+  <div class="alert theme-info" role="status">本次已自动彻底删除 {{ expired }} 篇超期稿件。</div>
 {% endif %}
 
+<section class="app-list">
+  <header class="app-list-head">
+    <h2 class="app-list-title">已删除稿件</h2>
+    <span class="badge badge-subtle theme-secondary">{{ total }} 篇</span>
+    <span class="app-list-hint">恢复或彻底删除需要「回收站」权限{% if total > 200 %}；仅列出最近 200 篇{% endif %}</span>
+  </header>
+
+  {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table app-table--compact">
+        <thead>
+          <tr>
+            <th scope="col" class="col-title">标题</th>
+            <th scope="col" style="width:9.5rem;">删除时间</th>
+            <th scope="col" style="width:7rem;">删除人</th>
+            <th scope="col" style="width:8.5rem;">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td class="col-title">{{ row.DocTitle|default:"（无标题）" }}</td>
+            <td class="text-nowrap">{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
+            <td>{{ row.deleted_by_name }}</td>
+            <td class="text-nowrap">
+              {% if can_restore %}
+                <div class="d-flex align-items-center gap-1">
+                  <form method="post" action="{% url 'recycle_restore' row.id %}">{% csrf_token %}
+                    <button class="btn-subtle theme-success btn-sm" type="submit">
+                      <i class="bi bi-arrow-counterclockwise me-1"></i>恢复
+                    </button>
+                  </form>
+                  <form method="post" action="{% url 'recycle_purge' row.id %}"
+                        data-confirm="彻底删除后不可恢复，确定？" data-danger>{% csrf_token %}
+                    <button class="btn-subtle theme-danger btn-sm" type="submit"
+                            title="彻底删除" aria-label="彻底删除">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                </div>
+              {% else %}
+                <span class="fg-3 small">需回收站权限</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-5">
+      <i class="bi bi-trash3 fs-2xl fg-3" aria-hidden="true"></i>
+      <h2 class="h5 mt-3 mb-1">回收站是空的</h2>
+      <p class="fg-3 mb-0">删除的稿件会在这里保留 30 天。</p>
+    </div>
+  {% endif %}
+</section>
 {% endblock %}

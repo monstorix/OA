@@ -23,6 +23,7 @@ from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
 from core import rbac, search_index
 from core import scope as doc_scope
+from core import htmlsan
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
 import core.common as common
 
@@ -335,7 +336,7 @@ def doc_preview(request, doc_id: int):
     status = status_of(doc.status)
     reporter = OAUser.objects.filter(pk=doc.Reporter).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])
-    content = doc.DocContent or ""
+    content = htmlsan.clean(doc.DocContent or "")
     response = render(
         request,
         "search/preview.html",

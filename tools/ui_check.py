@@ -432,6 +432,34 @@ def check_time_column(page) -> None:
           "表头=%r" % data.get("headerText"))
 
 
+def check_archive_toggle(page) -> None:
+    """存储池：按日期/按记者 分段切换必须真的切换区块（CSS 选择器别写错）。"""
+    page.goto(BASE + "/docs/archive/", wait_until="load")
+    page.wait_for_timeout(300)
+    before = page.evaluate(
+        """() => {
+            const r = document.getElementById('blockReporter');
+            const d = document.getElementById('blockDate');
+            const vis = el => !!el && getComputedStyle(el).display !== 'none';
+            return {rep: vis(r), date: vis(d)};
+        }"""
+    )
+    check("存储池：默认显示按记者", before["rep"] and not before["date"], str(before))
+
+    # btn-check 的 input 被 label 盖住，点 label（native label 会转发给 input）
+    page.click(".archive-filters label:has(input[value='date'])")
+    page.wait_for_timeout(200)
+    after = page.evaluate(
+        """() => {
+            const r = document.getElementById('blockReporter');
+            const d = document.getElementById('blockDate');
+            const vis = el => !!el && getComputedStyle(el).display !== 'none';
+            return {rep: vis(r), date: vis(d)};
+        }"""
+    )
+    check("存储池：切到按日期范围生效", after["date"] and not after["rep"], str(after))
+
+
 def check_footer(page) -> None:
     """页脚：贴住视口底部（页面短时不留空白），“回到顶部”可用。"""
     page.goto(BASE + "/users/", wait_until="load")
@@ -615,7 +643,7 @@ def check_mobile_panel(context) -> None:
 def check_pages_no_js_error(page, doc_id: int, rundown_id: int) -> None:
     paths = ["/docs/", "/search/?kw=a", "/scores/", "/tags/", "/tags/attach/",
              "/tags/maint/", "/docform/", "/rundown/", "/templates/", "/users/",
-             "/migrate/", "/myinfo/"]
+             "/migrate/", "/myinfo/", "/docs/recycle/", "/docs/archive/"]
     if doc_id:
         paths.append("/docs/%d/edit/" % doc_id)
     if rundown_id:
@@ -734,6 +762,9 @@ def main() -> int:
             print("\n— 列表时间列 / 提示条间距 —")
             check_time_column(page)
             check_alert_spacing(page)
+
+            print("\n— 存储池分段切换 —")
+            check_archive_toggle(page)
 
             print("\n— 站点设置布局 —")
             check_site_grid(page)
