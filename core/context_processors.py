@@ -30,7 +30,8 @@ NAV_SECTIONS = (
             ("docs_list", "稿件库", "bi-folder2-open",
              {"docs_list", "docs_new", "docs_edit", "docs_save", "docs_new_check",
               "docs_delete", "docs_review", "docs_edit_lock", "docs_batch_tag",
-              "docs_batch_download", "docs_export_docx"},
+              "docs_batch_download", "docs_export_docx", "recycle_view",
+              "recycle_restore", "recycle_purge"},
              "docs.view"),
             ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, "search.use"),
 

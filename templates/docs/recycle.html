@@ -4,6 +4,9 @@
 
 {% block content %}
 <header class="app-page-header">
+  <a class="app-page-back" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
+    <i class="bi bi-arrow-left"></i>
+  </a>
   <h1 class="app-page-title">回收站</h1>
   <span class="app-page-sub">已删除稿件保留 30 天，超期自动彻底删除；{{ expired }} 篇本次已清理</span>
 </header>
