@@ -9,6 +9,13 @@
     <span class="small">{{ scope_note }}</span>
   </div>
 {% endif %}
+{% if filter_note %}
+  <div class="alert theme-secondary d-flex align-items-center gap-2 py-2 mb-3 flex-wrap" role="status">
+    <i class="bi bi-funnel" aria-hidden="true"></i>
+    <span class="small">当前筛选：{{ filter_note }}</span>
+    <a class="btn-subtle theme-secondary btn-sm ms-auto" href="{% url 'docs_list' %}">清除筛选</a>
+  </div>
+{% endif %}
 {% if newdoc_alert %}
   <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
 {% endif %}
@@ -47,19 +54,19 @@
           <span class="app-list-hint">排序</span>
           <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
             <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
+               href="{% url 'docs_list' %}?{{ filter_qs }}sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
               记录号{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
             </a>
             <a class="btn-{% if current_sort == 'play' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
+               href="{% url 'docs_list' %}?{{ filter_qs }}sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
               播出时间{% if current_sort == 'play' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
             </a>
             <a class="btn-{% if current_sort == 'submit' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
+               href="{% url 'docs_list' %}?{{ filter_qs }}sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
               提交时间{% if current_sort == 'submit' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
             </a>
             <a class="btn-{% if current_sort == 'reporter' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
+               href="{% url 'docs_list' %}?{{ filter_qs }}sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
               记者{% if current_sort == 'reporter' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
             </a>
           </div>
@@ -94,6 +101,7 @@
                   <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
                           title="{{ row.title }}（只读预览）">{{ row.title }}</button>
                 {% endif %}
+                {% if row.cold %}<span class="badge badge-subtle theme-warning ms-1">冷备</span>{% endif %}
               </td>
               <td class="d-none lg:d-table-cell">
                 <div class="d-flex flex-wrap gap-1">

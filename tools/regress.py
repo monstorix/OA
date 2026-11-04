@@ -756,6 +756,10 @@ def group_storage() -> None:
     client = client_for()
     marker = "__regress_storage__"
 
+    from core.models import DocPoolLog as _PoolLog
+
+    _log_start = _PoolLog.objects.order_by("-id").values_list("id", flat=True).first() or 0
+
     def _cleanup():
         ids = list(Doc.objects.filter(DocTitle__startswith=marker).values_list("id", flat=True))
         if not ids:
@@ -962,6 +966,69 @@ def group_storage() -> None:
 
     check("回收站：软删与恢复", _soft_delete_flow)
 
+    def _pool_log():
+        """存储池台账：归档/还原各留一笔，总览显示冷备数，列表可按池+记者直达。"""
+        from core import rbac as _rbac
+        from core.models import DocPoolLog, OAUser
+
+        reporter = next((u for u in OAUser.objects.exclude(id=1)
+                         if _rbac.group_key_for(u) == "reporter"), None)
+        if reporter is None:
+            return "无记者账号（跳过）"
+        before = DocPoolLog.objects.order_by("-id").values_list("id", flat=True).first() or 0
+        a = Doc.objects.create(DocTitle=marker + " poolA", DocContent="<p>a</p>",
+                               Reporter=reporter.id, type=0, status=1, ver=1,
+                               DocData=_dt(2026, 1, 5, 9), gjdata=_dt(2026, 1, 5, 9))
+        b = Doc.objects.create(DocTitle=marker + " poolB", DocContent="<p>b</p>",
+                               Reporter=reporter.id, type=0, status=1, ver=1,
+                               DocData=_dt(2026, 2, 5, 9), gjdata=_dt(2026, 2, 5, 9))
+        try:
+            client.post("/docs/archive/apply/", {
+                "mode": "reporter", "reporters": str(reporter.id), "action": "archive"})
+            assert Doc.objects.filter(id__in=[a.id, b.id], pool=1).count() == 2, "归档未生效"
+            assert Doc.objects.filter(id__in=[a.id, b.id], pool_at__isnull=False).count() == 2, \
+                "归档未记录入库时间（总览的『最近入库』会空）"
+
+            log = DocPoolLog.objects.filter(id__gt=before).order_by("-id").first()
+            assert log is not None, "归档后没有写台账"
+            assert log.action == "archive" and log.mode == "reporter", \
+                "台账动作/口径不符：%s/%s" % (log.action, log.mode)
+            assert log.doc_count == 2, "台账篇数不符：%s" % log.doc_count
+            assert str(reporter.id) in log.reporter_ids.split(","), "台账未记记者 id"
+
+            html = get(client, "/docs/archive/")
+            assert "记者冷备总览" in html and "操作记录" in html, "存储池页缺少总览/台账"
+            assert reporter.username in html, "总览未列出记者"
+            assert "复用条件" in html, "台账缺少复用条件入口"
+
+            cold = get(client, "/docs/?pool=1&reporter=%d" % reporter.id)
+            assert marker + " poolA" in cold and marker + " poolB" in cold, \
+                "按池+记者筛选没取到冷备稿"
+            assert "当前筛选" in cold, "列表缺少筛选提示"
+            hot = get(client, "/docs/?pool=0&reporter=%d" % reporter.id)
+            assert marker + " poolA" not in hot, "pool=0 仍出现冷备稿"
+
+            # 按日期归档也要能反映「最近入库」：pool_at 与口径无关
+            client.post("/docs/archive/apply/", {
+                "mode": "date", "from": "2026-01-01", "to": "2026-02-28",
+                "action": "archive"})
+            assert Doc.objects.filter(id__in=[a.id, b.id], pool_at__isnull=False).count() == 2, \
+                "按日期归档未记录入库时间"
+
+            client.post("/docs/archive/apply/", {
+                "mode": "reporter", "reporters": str(reporter.id), "action": "restore"})
+            assert Doc.objects.filter(id__in=[a.id, b.id], pool=0).count() == 2, "还原未生效"
+            assert Doc.objects.filter(id__in=[a.id, b.id], pool_at__isnull=True).count() == 2, \
+                "还原后未清空入库时间"
+            last = DocPoolLog.objects.filter(id__gt=before).order_by("-id").first()
+            assert last.action == "restore", "还原未写台账"
+            return "台账 2 笔 / 总览 / 池+记者筛选 均正常"
+        finally:
+            Doc.objects.filter(id__in=[a.id, b.id]).delete()
+            DocPoolLog.objects.filter(id__gt=before).delete()
+
+    check("存储池：操作台账与冷备总览", _pool_log)
+
     def _history_precision():
         """编辑记录只随正文文本变化：格式/元数据不产记录不涨版，跳号不串稿。"""
         title = marker + " hist"
@@ -1045,6 +1112,10 @@ def group_storage() -> None:
 
     check("编辑记录：准确性（含编号跳号）", _history_precision)
     _cleanup()
+    # 台账是长期履历：测试制造的记录必须清掉，否则会污染开发库的「操作记录」
+    from core.models import DocPoolLog as _PoolLog
+
+    _PoolLog.objects.filter(id__gt=_log_start).delete()
 
 
 # ---------------------------------------------------------------- 分页
@@ -1854,7 +1925,7 @@ def group_scope() -> None:
             Doc.objects.all().update(pool=0)
             rbac.save_group(group_key, spec["label"], original)
             rbac.bust_cache()
-            client = client_for(rep.id if False else reporter.id)
+            client = client_for(reporter.id)
             # 自己的稿进冷备池 + 他人稿也进冷备池（验证开关不绕过 scope）
             own_archived = Doc.objects.create(
                 DocTitle="__pool_own__", DocContent="<p>x</p>", Reporter=reporter.id,

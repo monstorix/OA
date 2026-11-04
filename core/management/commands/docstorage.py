@@ -19,10 +19,35 @@ COLUMNS = (
     ("deleted_at", "DATETIME NULL"),
     ("deleted_by", "INT NULL"),
     ("pool", "TINYINT NOT NULL DEFAULT 0"),
+    # 入库时间：总览里「该记者最近一篇何时进冷备」直接取 MAX(pool_at)，
+    # 按记者/按日期两种归档口径都成立（台账只能按记者归属）。
+    ("pool_at", "DATETIME NULL"),
 )
 
 INDEXES = (
     ("idx_doc_pool_id", "(pool, id)"),
+)
+
+# 附属表：与 doc 的存储状态配套。`doc.pool` 只反映「现在」，操作历史要看这张台账。
+TABLES = (
+    (
+        "doc_pool_log",
+        """CREATE TABLE IF NOT EXISTS doc_pool_log (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  created_at DATETIME NOT NULL,
+  user_id INT NOT NULL,
+  user_name VARCHAR(64) NOT NULL DEFAULT '',
+  action VARCHAR(16) NOT NULL,
+  mode VARCHAR(16) NOT NULL DEFAULT '',
+  cond_text VARCHAR(255) NOT NULL DEFAULT '',
+  doc_count INT NOT NULL DEFAULT 0,
+  reporter_ids VARCHAR(255) NOT NULL DEFAULT '',
+  date_from DATE NULL,
+  date_to DATE NULL,
+  PRIMARY KEY (id),
+  KEY idx_pool_log_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci""",
+    ),
 )
 
 OK = "\033[32m✓\033[0m"
@@ -66,6 +91,12 @@ class Command(BaseCommand):
                         "WHERE table_schema=DATABASE() AND table_name=%s", ["doc"])
             return {r[0] for r in cur.fetchall()}
 
+    def _tables(self) -> set:
+        with connection.cursor() as cur:
+            cur.execute("SELECT table_name FROM information_schema.tables "
+                        "WHERE table_schema=DATABASE()")
+            return {r[0] for r in cur.fetchall()}
+
     def _row_count(self) -> int:
         try:
             with connection.cursor() as cur:
@@ -96,6 +127,22 @@ class Command(BaseCommand):
             self.say()
 
         problems = []
+        # 附属表用 CREATE TABLE IF NOT EXISTS：秒级、不动 doc 大表，可安全重复执行
+        tables = self._tables()
+        for name, ddl in TABLES:
+            if opts["init"] and name not in tables:
+                self.say("→ 创建表 %s" % name)
+                step = time.monotonic()
+                with connection.cursor() as cur:
+                    cur.execute(ddl)
+                self.say("  %s 完成（%.1fs）" % (OK, time.monotonic() - step))
+                tables.add(name)
+            mark = OK if name in tables else BAD
+            self.say("  %s 表 %-14s %s" % (mark, name, "就绪" if name in tables else "缺失"))
+            if name not in tables:
+                problems.append("表缺失")
+        self.say()
+
         for index, (name, ddl) in enumerate(COLUMNS, 1):
             if opts["init"] and name not in cols:
                 self.say("→ [%d/%d] 添加列 %s：%s"

@@ -16,11 +16,85 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">存储池管理</h1>
-  <span class="app-page-sub">按记者活跃度或时间范围批量归档；先预览命中，再执行</span>
+  <span class="app-page-sub">先看谁已入库，再按记者或时间范围批量归档；每次操作都留台账</span>
 </header>
 
-{% if result %}<div class="alert theme-success">{{ result }}</div>{% endif %}
+{% if result %}<div class="alert theme-success" role="status">{{ result }}</div>{% endif %}
 
+{# ---------- 1. 当前状态：哪位记者的资料已在冷备里 ---------- #}
+<section class="app-list mb-4">
+  <header class="app-list-head">
+    <h2 class="app-list-title">记者冷备总览</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ totals.total }} 篇</span>
+    <span class="badge badge-subtle theme-info">热区 {{ totals.hot }}</span>
+    <span class="badge badge-subtle theme-warning">冷备 {{ totals.cold }}</span>
+    <span class="app-list-hint">按冷备篇数排序 · 可直接筛选或一键反向</span>
+  </header>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm app-table">
+      <thead>
+        <tr>
+          <th scope="col" style="width:12rem;">记者</th>
+          <th scope="col" class="text-nowrap" style="width:4.5rem;">热区</th>
+          <th scope="col" class="text-nowrap" style="width:6.5rem;">冷备</th>
+          <th scope="col" class="d-none md:d-table-cell" style="width:7.5rem;">最近投稿</th>
+          <th scope="col" class="d-none lg:d-table-cell" style="width:13rem;"
+              title="该记者最新一篇稿件进入冷备的时间（按日期归档也会反映）">最近入库</th>
+          <th scope="col" style="width:15rem;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in overview %}
+        <tr>
+          <td class="text-nowrap">{{ r.name }}</td>
+          <td class="text-nowrap">{{ r.hot }}</td>
+          <td class="text-nowrap">
+            {{ r.cold }}
+            {% if r.cold %}<span class="badge badge-subtle theme-warning ms-1">已入库</span>{% endif %}
+          </td>
+          <td class="text-nowrap d-none md:d-table-cell">{{ r.last_submit }}</td>
+          <td class="text-nowrap d-none lg:d-table-cell">
+            {% if r.pool_at %}
+              {{ r.pool_at|date:"Y-m-d H:i" }}
+              {% if r.last_op_user %}<span class="fg-3">· {{ r.last_op_user }}</span>{% endif %}
+            {% else %}
+              <span class="fg-3">未入库</span>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if r.cold %}
+              <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=1&amp;reporter={{ r.id }}"
+                 title="在稿件库只看此人的冷备稿">看冷备</a>
+            {% endif %}
+            <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=all&amp;reporter={{ r.id }}"
+               title="在稿件库看此人的热区与冷备">全部</a>
+            {% if r.cold %}
+              <form method="post" action="{% url 'archive_apply' %}" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="mode" value="reporter">
+                <input type="hidden" name="reporters" value="{{ r.id }}">
+                <button class="btn-subtle theme-success btn-sm" type="submit" name="action" value="restore"
+                        data-confirm="把 {{ r.name }} 的 {{ r.cold }} 篇稿件移回热区？">还原</button>
+              </form>
+            {% endif %}
+            {% if r.hot %}
+              <form method="post" action="{% url 'archive_apply' %}" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="mode" value="reporter">
+                <input type="hidden" name="reporters" value="{{ r.id }}">
+                <button class="btn-subtle theme-secondary btn-sm" type="submit" name="action" value="archive"
+                        data-confirm="把 {{ r.name }} 的 {{ r.hot }} 篇稿件移入冷备池？">归档</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="fg-3">暂无带稿件的记者。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{# ---------- 2. 批量条件 ---------- #}
 <form method="get" class="card card-body mb-4 archive-filters">
   <div class="d-flex flex-wrap gap-2" role="group" aria-label="归档条件">
     <label class="btn-check btn-outline theme-primary">
@@ -34,11 +108,11 @@
   </div>
 
   <div id="blockReporter" class="mt-3">
-    <label class="form-label small mb-1">选择记者（可多选；括号内为稿件数与最近投稿）</label>
-    <select class="form-control form-control-sm" name="reporters" multiple size="8" style="min-width:14rem;" aria-label="记者（可多选）">
+    <label class="form-label small mb-1">选择记者（可多选；括号内为热区/冷备篇数与最近投稿）</label>
+    <select class="form-control form-control-sm" name="reporters" multiple size="8" style="min-width:18rem;" aria-label="记者（可多选）">
       {% for r in reporters %}
       <option value="{{ r.id }}" {% if r.id in preview.reporters %}selected{% endif %}>
-        {{ r.name }}（{{ r.docs }} 篇{% if r.last %} / 最近 {{ r.last }}{% endif %}）</option>
+        {{ r.name }}（热区 {{ r.hot }} / 冷备 {{ r.cold }}{% if r.last_submit != "—" %} · 最近 {{ r.last_submit }}{% endif %}）</option>
       {% endfor %}
     </select>
   </div>
@@ -57,7 +131,7 @@
 </form>
 
 {% if preview %}
-<div class="card card-body">
+<div class="card card-body mb-4">
   <div class="d-flex align-items-center gap-2">
     <strong>{{ preview.count }}</strong> 篇命中 · {{ preview.desc }}
   </div>
@@ -84,7 +158,7 @@
 </div>
 {% endif %}
 
-<form method="post" action="{% url 'archive_apply' %}" class="card card-body">{% csrf_token %}
+<form method="post" action="{% url 'archive_apply' %}" class="card card-body mb-4">{% csrf_token %}
   <input type="hidden" name="mode" value="reporter">
   <input type="hidden" name="action" value="set_include">
   <div class="d-flex align-items-center gap-3">
@@ -96,5 +170,60 @@
     <button class="btn-outline theme-secondary btn-sm" type="submit">保存</button>
   </div>
 </form>
+
+{# ---------- 3. 历史：每次操作都留痕 ---------- #}
+<section class="app-list">
+  <header class="app-list-head">
+    <h2 class="app-list-title">操作记录</h2>
+    <span class="app-list-hint">最近 {{ logs|length }} 笔 · 记录条件而非稿件列表，可一键复用复核</span>
+  </header>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm app-table">
+      <thead>
+        <tr>
+          <th scope="col" class="d-none md:d-table-cell" style="width:9.5rem;">时间</th>
+          <th scope="col" style="width:7rem;">操作人</th>
+          <th scope="col" style="width:7rem;">动作</th>
+          <th scope="col" class="col-title">条件</th>
+          <th scope="col" class="text-nowrap" style="width:4.5rem;">篇数</th>
+          <th scope="col" style="width:5.5rem;">复核</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="text-nowrap d-none md:d-table-cell">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          <td>{{ log.user_name|default:"—" }}</td>
+          <td>
+            {% if log.action == "archive" %}
+              <span class="badge badge-subtle theme-warning">{{ log.action_label }}</span>
+            {% elif log.action == "restore" %}
+              <span class="badge badge-subtle theme-success">{{ log.action_label }}</span>
+            {% else %}
+              <span class="badge badge-subtle theme-info">{{ log.action_label }}</span>
+            {% endif %}
+          </td>
+          <td class="col-title">
+            {{ log.cond_text }}
+            {% if log.reporter_names %}<span class="fg-3 small">（{{ log.reporter_names }}）</span>{% endif %}
+            <span class="fg-3 small">· {{ log.mode_label }}</span>
+          </td>
+          <td class="text-nowrap">{{ log.doc_count }}</td>
+          <td>
+            {% if log.reuse_qs %}
+              <a class="btn-subtle theme-secondary btn-sm" href="{% url 'archive_view' %}?{{ log.reuse_qs }}"
+                 title="用本次操作的条件重新预览">复用条件</a>
+            {% else %}
+              <span class="fg-3 small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="fg-3">暂无操作记录。执行一次归档或还原后会在这里留痕。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 
 {% endblock %}

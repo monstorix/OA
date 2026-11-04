@@ -33,6 +33,8 @@ class Doc(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True)
     deleted_by = models.IntegerField(null=True, blank=True)
     pool = models.IntegerField(default=0)
+    # 入库时间：`pool=1` 时有效，用于「谁最近进的冷备」「入冷备多久了」
+    pool_at = models.DateTimeField(null=True, blank=True)
     DocTitlePlain = models.TextField(null=True, blank=True)  # STORED 生成列（只读）
 
     class Meta:
@@ -292,3 +294,33 @@ class DocOldMap(models.Model):
     class Meta:
         managed = False
         db_table = "doc_old_map"
+
+
+class DocPoolLog(models.Model):
+    """存储池操作台账：每次批量归档/还原/开关变更一笔（只写不改）。
+
+    为什么要有这张表：`doc.pool` 只是**当前状态**，看不到「谁在什么时候把哪些人
+    的稿件放进去了」。管理员追溯设置、或想单独捞回某位记者的稿件时无从下手。
+    台账记录**条件**而不是「受影响的稿件 id 列表」——批次可能上千篇，逐条存 id
+    既臃肿又难读；条件（记者 / 日期范围）+ 篇数足以复现与审计，配合稿件的
+    `Reporter`/`gjdata` 不会变，回放是可靠的。
+
+    `user_name` 存快照：账号改名或停用后，历史记录仍应读得懂。
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    created_at = models.DateTimeField()
+    user_id = models.IntegerField()
+    user_name = models.CharField(max_length=64, default="")
+    action = models.CharField(max_length=16)      # archive / restore / include
+    mode = models.CharField(max_length=16, default="")   # reporter / date / site
+    cond_text = models.CharField(max_length=255, default="")
+    doc_count = models.IntegerField(default=0)
+    reporter_ids = models.CharField(max_length=255, default="")  # 逗号分隔，便于回溯
+    date_from = models.DateField(null=True, blank=True)
+    date_to = models.DateField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "doc_pool_log"
+        ordering = ["-id"]

@@ -8,9 +8,10 @@ from __future__ import annotations
 import re
 
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 from django.db import transaction
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery
+from django.db.models import F, Max, OuterRef, Q, Subquery
 from django.http import Http404, HttpResponseBadRequest
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -56,10 +57,23 @@ def doc_list(request):
     # （v1/gjgl.asp 当年同样因此把 SELECT d.* 改成了只取展示列）。
     # 存储池：默认只查热区（pool=0）；管理员可在站点设置开「包含冷备」
     include_archived = doclist.archive_include_enabled()
+    # 存储池筛选：存储池页的「仅看此人冷备」等入口用 `?pool=1&reporter=N` 直达。
+    # 不传时按站点开关（默认只看热区）；pool=all 表示热区与冷备都看。
+    pool_filter = (request.GET.get("pool") or "").strip()
+    reporter_filter = to_int(request.GET.get("reporter"), 0)
     queryset = (Doc.objects.all()
                 .filter(doc_scope.filter_q(user))
-                .filter(doclist.pool_q(include_archived))
                 .defer("DocContent", "DocPlain"))
+    if pool_filter in ("0", "1", "all"):
+        queryset = queryset.filter(deleted_at__isnull=True)
+        if pool_filter == "1":
+            queryset = queryset.filter(pool=1)
+        elif pool_filter == "0":
+            queryset = queryset.filter(pool=0)
+    else:
+        queryset = queryset.filter(doclist.pool_q(include_archived))
+    if reporter_filter:
+        queryset = queryset.filter(Reporter=reporter_filter)
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
@@ -110,11 +124,38 @@ def doc_list(request):
                 "extra_names": "、".join(collaborators.get(doc.id, {}).get("names", [])),
                 # 无编辑权时列表显示「阅读」而非「编辑」（避免点进去才被拒）
                 "can_edit": doc_scope.can_edit(user, doc),
+                # 冷备标记：仅在「纳入查询」或显式 pool 筛选时可能出现，给行加标识
+                "cold": int(doc.pool or 0) == 1,
             }
         )
 
     current_sort = sort_key or "id"
     next_dir = "asc" if sort_dir == "desc" else "desc"
+
+    # 筛选条件要带进排序链接与分页链接，否则翻页/换序会把筛选丢掉
+    base_params = []
+    if pool_filter:
+        base_params.append("pool=%s" % pool_filter)
+    if reporter_filter:
+        base_params.append("reporter=%d" % reporter_filter)
+    filter_qs = ("&".join(base_params) + "&") if base_params else ""
+    sort_params = list(base_params)
+    if sort_key:
+        sort_params += ["sort=%s" % sort_key, "dir=%s" % sort_dir]
+    page_base = ("?" + "&".join(sort_params) + "&page=") if sort_params else "?page="
+
+    filter_note = ""
+    if reporter_filter or pool_filter:
+        bits = []
+        if reporter_filter:
+            name = (
+                OAUser.objects.filter(pk=reporter_filter)
+                .values_list("username", flat=True).first() or ("#%d" % reporter_filter)
+            )
+            bits.append("记者：%s" % name)
+        bits.append({"1": "范围：冷备池", "0": "范围：热区",
+                     "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
+        filter_note = " / ".join(bits)
 
     denied_messages = {
         "edit": "无权限编辑该稿件：记者仅能编辑本人上稿或参与合作的稿件",
@@ -145,7 +186,11 @@ def doc_list(request):
             "sort_dir": sort_dir,
             "current_sort": current_sort,
             "next_dir": next_dir,
-            "page_base": (f"?sort={sort_key}&dir={sort_dir}&page=" if sort_key else "?page="),
+            "page_base": page_base,
+            "filter_qs": filter_qs,
+            "filter_note": filter_note,
+            "pool_filter": pool_filter,
+            "reporter_filter": reporter_filter,
             "next_url": request.get_full_path(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
             # 新建弹层只有编辑用得上；非编辑不必付这次查询
@@ -304,22 +349,55 @@ def _archive_filters(data) -> tuple:
 
 @role_required()
 def archive_view(request):
-    """存储池管理：按记者/时间范围批量归档、还原；含冷备查询开关。"""
+    """存储池管理：批量归档/还原 + 冷备总览 + 操作台账。
+
+    「归档后不知道谁在里面」「想不起上次按什么条件操作的」都源于只有 `doc.pool`
+    这个**当前状态**、没有**历史**。本页同时给出三样东西：
+      1. 当前状态——每位记者的热区/冷备篇数与最近一次归档，可直接筛选或一键反向；
+      2. 操作台账——谁在何时按什么条件动了多少篇（`doc_pool_log`）；
+      3. 条件回填——点台账里的「复用条件」可回到该次操作的口径重新预览。
+    """
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
     include_archived = doclist.archive_include_enabled()
     result = request.GET.get("result", "")
-    stats = {
-        row["Reporter"]: row
-        for row in Doc.objects.values("Reporter").annotate(n=Count("id"), last=Max("DocData"))
+
+    pool_stats = doclist.pool_stats_by_reporter()
+    last_ops = doclist.last_pool_op_by_reporter()
+    latest_submit = {
+        row["Reporter"]: row["last"]
+        for row in Doc.objects.values("Reporter").annotate(last=Max("DocData"))
     }
-    reporters = [
-        {"id": u.id, "name": u.username or ("#%d" % u.id),
-         "docs": stats.get(u.id, {}).get("n", 0),
-         "last": (str(stats.get(u.id, {}).get("last") or ""))[:10] or "—"}
-        for u in OAUser.objects.order_by("id")
-    ]
+    reporters = []
+    for person in OAUser.objects.order_by("id"):
+        stat = pool_stats.get(person.id, {})
+        hot, cold = int(stat.get("hot", 0)), int(stat.get("cold", 0))
+        op = last_ops.get(person.id) or {}
+        reporters.append({
+            "id": person.id,
+            "name": person.username or ("#%d" % person.id),
+            "hot": hot,
+            "cold": cold,
+            "total": hot + cold,
+            "last_submit": (str(latest_submit.get(person.id) or ""))[:10] or "—",
+            # 入库时间来自稿件本身（两种归档口径都成立）；操作人来自台账
+            "pool_at": stat.get("last_at"),
+            "last_op_at": op.get("at"),
+            "last_op_user": op.get("user", ""),
+            "last_op_action": doclist.POOL_ACTION_LABELS.get(op.get("action", ""), ""),
+        })
+    # 总览表把「冷备多的」排前面：管理员最想先看到谁已经在里面
+    overview = sorted(
+        [r for r in reporters if r["total"]],
+        key=lambda r: (-r["cold"], r["id"]),
+    )
+    totals = {
+        "hot": sum(r["hot"] for r in reporters),
+        "cold": sum(r["cold"] for r in reporters),
+    }
+    totals["total"] = totals["hot"] + totals["cold"]
+
     months = (
         Doc.objects.exclude(gjdata__isnull=True)
         .filter(gjdata__gte=datetime.now() - timedelta(days=730))
@@ -339,7 +417,9 @@ def archive_view(request):
     return render(
         request,
         "docs/archive.html",
-        {"reporters": reporters, "include_archived": include_archived,
+        {"reporters": reporters, "overview": overview, "totals": totals,
+         "logs": doclist.recent_pool_logs(20),
+         "include_archived": include_archived,
          "months": [m["m"] for m in months], "preview": preview, "result": result},
     )
 
@@ -347,29 +427,51 @@ def archive_view(request):
 @role_required()
 @require_POST
 def archive_apply(request):
-    """存储池动作：archive/restore 批量改 pool；set_include 存全站开关。"""
+    """存储池动作：archive/restore 批量改 pool；set_include 存全站开关。
+
+    批量改动与台账写入放在**同一事务**：要么都生效，要么都不生效。否则会出现
+    「稿件进了冷备池、台账却没记」这种事后无法追溯的状态。
+    """
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
     action = request.POST.get("action")
+
     if action == "set_include":
         # 「把冷备池纳入查询」是站点级开关（site_settings.archive_include）
         on = "1" if (request.POST.get("on") or "") == "1" else ""
-        SiteSetting.objects.update_or_create(
-            setting_key="archive_include", defaults={"setting_value": on}
-        )
+        with transaction.atomic():
+            SiteSetting.objects.update_or_create(
+                setting_key="archive_include", defaults={"setting_value": on}
+            )
+            doclist.log_pool_op(
+                request.user, "include", mode="site",
+                cond_text="纳入查询：%s" % ("开" if on else "关"),
+            )
         result = "已%s把冷备池纳入查询。" % ("" if on else "取消")
-        from urllib.parse import quote
-
         return redirect(reverse("archive_view") + "?result=" + quote(result))
 
     mode, q, desc = _archive_filters(request.POST)
     if q is None or action not in ("archive", "restore"):
         return redirect(reverse("archive_view"))
-    n = (Doc.objects.filter(q).exclude(deleted_at__isnull=False)
-         .update(pool=1 if action == "archive" else 0))
+
+    reporter_ids = (
+        [to_int(v, 0) for v in request.POST.getlist("reporters") if to_int(v, 0)]
+        if mode == "reporter" else []
+    )
+    date_from = date_to = None
+    if mode == "date":
+        date_from = parse_date(request.POST.get("from"))
+        date_to = parse_date(request.POST.get("to"))
+
+    into_pool = 1 if action == "archive" else 0
+    with transaction.atomic():
+        n = (Doc.objects.filter(q).exclude(deleted_at__isnull=False)
+             .update(pool=into_pool, pool_at=(datetime.now() if into_pool else None)))
+        doclist.log_pool_op(
+            request.user, action, mode=mode, cond_text=desc, doc_count=n,
+            reporter_ids=reporter_ids, date_from=date_from, date_to=date_to,
+        )
     result = "%s：%d 篇已%s冷备池。" % (
         desc, n, "移入" if action == "archive" else "移出")
-    from urllib.parse import quote
-
     return redirect(reverse("archive_view") + "?result=" + quote(result))

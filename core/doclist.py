@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from django.db.models import Q
+from django.db.models import Count, Max, Q
 from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import tag_color
 
@@ -127,6 +127,120 @@ def pool_q(include_archived: bool = False) -> Q:
     if include_archived:
         return condition & Q(pool__in=(0, 1))
     return condition & Q(pool=0)
+
+
+POOL_ACTION_LABELS = {
+    "archive": "移入冷备",
+    "restore": "移回热区",
+    "include": "查询开关",
+}
+
+
+def log_pool_op(user, action: str, *, mode: str = "", cond_text: str = "",
+                doc_count: int = 0, reporter_ids=(), date_from=None,
+                date_to=None) -> None:
+    """写一笔存储池操作台账（调用方应在同一事务内，与改动一起提交）。
+
+    `reporter_ids` 只对「按记者」口径有意义；日期口径记 `date_from/date_to`。
+    用户名为快照，账号改名/停用后仍读得懂。
+    """
+    from core.models import DocPoolLog
+
+    DocPoolLog.objects.create(
+        created_at=datetime.now(),
+        user_id=getattr(user, "id", 0) or 0,
+        user_name=(getattr(user, "username", "") or "")[:64],
+        action=action[:16],
+        mode=(mode or "")[:16],
+        cond_text=(cond_text or "")[:255],
+        doc_count=max(0, int(doc_count)),
+        reporter_ids=",".join(str(i) for i in reporter_ids if i)[:255],
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+
+def pool_stats_by_reporter() -> dict:
+    """每位记者的热区/冷备篇数（一次分组查询，供存储池总览表）。
+
+    返回 `{reporter_id: {"hot": n, "cold": n}}`；只统计未删除稿件。
+    """
+    stats: dict[int, dict] = {}
+    rows = (
+        Doc.objects.filter(deleted_at__isnull=True)
+        .values("Reporter", "pool")
+        .annotate(n=Count("id"), last_at=Max("pool_at"))
+    )
+    for row in rows:
+        item = stats.setdefault(
+            int(row["Reporter"] or 0), {"hot": 0, "cold": 0, "last_at": None}
+        )
+        if int(row["pool"] or 0) == 1:
+            item["cold"] += int(row["n"])
+            # 入库时间取该记者冷备稿里最新的一篇（按日期归档也能反映出来）
+            if row["last_at"] and (item["last_at"] is None or row["last_at"] > item["last_at"]):
+                item["last_at"] = row["last_at"]
+        else:
+            item["hot"] += int(row["n"])
+    return stats
+
+
+def last_pool_op_by_reporter(limit: int = 300) -> dict:
+    """每位记者最近一次「按记者」归档/还原操作（从最近台账倒推）。
+
+    台账条数很少（管理员批量操作），扫最近 300 笔足够；比给每位记者存一个
+    「最后归档时间」字段更省且不会出现双写不一致。
+    """
+    from core.models import DocPoolLog
+
+    result: dict[int, dict] = {}
+    for log in DocPoolLog.objects.filter(mode="reporter").order_by("-id")[:limit]:
+        for part in (log.reporter_ids or "").split(","):
+            part = part.strip()
+            if not part.isdigit():
+                continue
+            rid = int(part)
+            if rid not in result:
+                result[rid] = {"at": log.created_at, "user": log.user_name,
+                               "action": log.action}
+    return result
+
+
+def recent_pool_logs(limit: int = 20) -> list:
+    """最近的操作台账（新的在前），附动作中文名与记者名。"""
+    from core.models import DocPoolLog
+
+    logs = list(DocPoolLog.objects.order_by("-id")[:limit])
+    ids = set()
+    for log in logs:
+        for part in (log.reporter_ids or "").split(","):
+            if part.strip().isdigit():
+                ids.add(int(part))
+    names = dict(OAUser.objects.filter(id__in=ids).values_list("id", "username"))
+    mode_labels = {"reporter": "按记者", "date": "按日期", "site": "站点开关"}
+    for log in logs:
+        log.action_label = POOL_ACTION_LABELS.get(log.action, log.action)
+        log.mode_label = mode_labels.get(log.mode, log.mode or "—")
+        log.reporter_names = "、".join(
+            names.get(int(p), "#%s" % p)
+            for p in (log.reporter_ids or "").split(",")
+            if p.strip().isdigit()
+        )
+        # 「复用条件」链接：把该次操作的口径填回筛选表单，便于复核或反向执行。
+        # 批次可能很大，存条件而不是 id 列表正是为了这里能一键回放。
+        parts = []
+        if log.mode == "reporter" and log.reporter_ids:
+            parts.append("mode=reporter")
+            parts += ["reporters=%s" % p.strip()
+                      for p in log.reporter_ids.split(",") if p.strip().isdigit()]
+        elif log.mode == "date":
+            parts.append("mode=date")
+            if log.date_from:
+                parts.append("from=%s" % log.date_from.isoformat())
+            if log.date_to:
+                parts.append("to=%s" % log.date_to.isoformat())
+        log.reuse_qs = "&".join(parts)
+    return logs
 
 
 def soft_delete(doc_id: int, user_id: int) -> None:
