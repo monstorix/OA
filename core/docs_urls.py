@@ -16,5 +16,10 @@ urlpatterns = [
     path("export/docx/", docs_export.doc_export_docx, name="docs_export_docx"),
     path("batch/tag/", docs_list.doc_batch_tag, name="docs_batch_tag"),
     path("<int:doc_id>/delete/", docs_list.doc_delete, name="docs_delete"),
+    path("recycle/", docs_list.recycle_view, name="recycle_view"),
+    path("recycle/<int:doc_id>/restore/", docs_list.recycle_restore, name="recycle_restore"),
+    path("recycle/<int:doc_id>/purge/", docs_list.recycle_purge, name="recycle_purge"),
+    path("archive/", docs_list.archive_view, name="archive_view"),
+    path("archive/apply/", docs_list.archive_apply, name="archive_apply"),
     path("<int:doc_id>/review/<int:st>/", docs_list.doc_review, name="docs_review"),
 ]

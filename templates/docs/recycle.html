@@ -1,0 +1,46 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}回收站 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <h1 class="app-page-title">回收站</h1>
+  <span class="app-page-sub">已删除稿件保留 30 天，超期自动彻底删除；{{ expired }} 篇本次已清理</span>
+</header>
+
+{% if rows %}
+<section class="app-table">
+  <table class="table table-hover app-table">
+    <thead><tr><th class="col-title">标题</th><th>删除时间</th><th>删除人</th><th style="width:11rem;">操作</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td class="col-title">{{ row.DocTitle }}</td>
+        <td class="text-nowrap col-aux">{{ row.deleted_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ row.deleted_by_name }}</td>
+        <td class="text-nowrap">
+          {% if can_restore %}
+            <form method="post" action="{% url recycle_restore row.id %}" class="d-inline">{% csrf_token %}
+              <button class="btn-subtle theme-success btn-sm" type="submit">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>恢复</button>
+            </form>
+            <form method="post" action="{% url recycle_purge row.id %}" class="d-inline" data-confirm="彻底删除后不可恢复，确定？" data-danger>{% csrf_token %}
+              <button class="btn-subtle theme-danger btn-sm" type="submit" title="彻底删除" aria-label="彻底删除">
+                <i class="bi bi-trash"></i></button>
+            </form>
+          {% else %}<span class="fg-3 small">需回收站权限</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<div class="card card-body text-center py-5 mt-4">
+  <i class="bi bi-trash3 fs-2 fg-3"></i>
+  <h2 class="h5 mt-3 mb-1">回收站是空的</h2>
+  <p class="fg-3 mb-0">删除的稿件会在这里保留 30 天。</p>
+</div>
+{% endif %}
+
+{% endblock %}

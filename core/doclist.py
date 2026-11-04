@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from django.db.models import Q
-from core.models import Doc, DocReporter, DocTag, OAUser, Tag
+from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUser, Tag
 from core.tagconfig import tag_color
 
 
@@ -127,6 +127,43 @@ def pool_q(include_archived: bool = False) -> Q:
     if include_archived:
         return condition & Q(pool__in=(0, 1))
     return condition & Q(pool=0)
+
+
+def soft_delete(doc_id: int, user_id: int) -> None:
+    """软删除：进回收站（30 天惰性彻底删除）。"""
+    Doc.objects.filter(id=doc_id).update(deleted_at=datetime.now(), deleted_by=user_id)
+
+
+def restore(doc_id: int) -> None:
+    """从回收站恢复。"""
+    Doc.objects.filter(id=doc_id).update(deleted_at=None, deleted_by=None)
+
+
+def hard_delete(doc_id: int) -> None:
+    """彻底删除：清理全部子表。
+
+    doc_revisions / doc_edit_locks / doc_reporters / doc_tags 均无外键约束，
+    必须显式删——否则 next_free_id 复用 ID 后，新稿会看到旧稿的遗留行。
+    """
+    from django.db import transaction
+
+    with transaction.atomic():
+        DocTag.objects.filter(doc_id=doc_id).delete()
+        DocReporter.objects.filter(doc_id=doc_id).delete()
+        DocRevision.objects.filter(doc_id=doc_id).delete()
+        DocEditLock.objects.filter(doc_id=doc_id).delete()
+        Doc.objects.filter(pk=doc_id).delete()
+
+
+def recycle_purge_expired(days: int = 30) -> int:
+    """惰性清理：彻底删除软删超过 N 天的稿件（进回收站页时顺带执行）。"""
+    from datetime import timedelta
+
+    cutoff = datetime.now() - timedelta(days=days)
+    ids = list(Doc.objects.filter(deleted_at__lt=cutoff).values_list("id", flat=True))
+    for doc_id in ids:
+        hard_delete(doc_id)
+    return len(ids)
 
 
 def next_free_id() -> int:

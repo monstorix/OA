@@ -1,0 +1,47 @@
+{% extends "base_bs6.html" %}
+{% block title %}存储池管理 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <h1 class="app-page-title">存储池管理</h1>
+  <span class="app-page-sub">按记者与时间范围把稿件批量移入/移出冷备池；冷备默认不参与列表与检索</span>
+</header>
+
+<div class="card card-body mb-4">
+  <form method="post" action="{% url archive_apply %}" class="d-flex flex-wrap align-items-end gap-3">
+    {% csrf_token %}
+    <div>
+      <label class="form-label small mb-1">范围</label>
+      <select class="form-control form-control-sm" name="action">
+        <option value="archive">移入冷备池</option>
+        <option value="restore">移回热区</option>
+      </select>
+    </div>
+    <div>
+      <label class="form-label small mb-1">记者</label>
+      <select class="form-control form-control-sm" name="reporter">
+        <option value="0">全部记者</option>
+        {% for r in reporters %}<option value="{{ r.id }}">{{ r.name }}（{{ r.docs }} 篇）</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="form-label small mb-1">播出月份</label>
+      <select class="form-control form-control-sm" name="month">
+        <option value="">不限</option>
+        {% for m in months %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn-solid theme-primary btn-sm" type="submit">执行</button>
+  </form>
+  <p class="form-text mb-0 mt-2">注意：执行会直接改写这些稿件的存储池标记；冷备稿默认不参与列表与检索，可通过下方开关临时纳入。</p>
+</div>
+
+<form method="post" class="card card-body">{% csrf_token %}
+  <div class="d-flex align-items-center gap-2">
+    <input class="switch" type="checkbox" role="switch" id="inc" name="on"
+           value="1" {% if include_archived %}checked{% endif %}>
+    <label class="form-label small mb-0" for="inc">把冷备池纳入查询（临时预览，不改变存储池标记）</label>
+  </div>
+  <button class="btn-outline theme-secondary btn-sm mt-2" type="submit">保存</button>
+</form>
+{% endblock %}

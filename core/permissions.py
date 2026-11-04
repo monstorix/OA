@@ -41,13 +41,21 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     # —— 检索可见范围（追加在末尾，位掩码下标不变）——
     ("search.scope.group", "可阅读本组同事的稿件（列表/检索/计分）", "检索与可见范围"),
     ("search.scope.all", "可阅读全部稿件（列表/检索/计分）", "检索与可见范围"),
+    # —— 回收站与存储池（只能追加到末尾）——
+    ("docs.recycle.view", "查看稿件回收站", "稿件"),
+    ("docs.recycle.restore", "从回收站恢复/彻底删除稿件", "稿件"),
+    ("docs.archive.manage", "批量归档/还原稿件（存储池）", "稿件"),
 )
 
 # 目录版本：只增不减。旧配置（位掩码里没有新权限）在 rbac 里按 UPGRADE_GRANTS 回填一次
-CATALOG_VERSION = 2
+CATALOG_VERSION = 3
 
 # 版本 < 2 时，为内置组补授的权限（不覆盖管理员已做的其它调整）
 UPGRADE_GRANTS: dict[int, dict[str, set]] = {
+    3: {
+        # 回收站/归档默认仅 admin（已列入 EDITOR_ONLY，editor 无需回填）
+        "admin": {"docs.recycle.view", "docs.recycle.restore", "docs.archive.manage"},
+    },
     2: {
         "admin": {"search.scope.group", "search.scope.all"},
         "editor": {"search.scope.group", "search.scope.all"},
@@ -61,6 +69,7 @@ ALL_PERMS: frozenset[str] = frozenset(PERM_KEYS)
 
 EDITOR_ONLY = frozenset({
     "users.manage", "roles.manage", "site.manage", "migrate.run", "sysinfo.view",
+    "docs.recycle.view", "docs.recycle.restore", "docs.archive.manage",
 })
 
 # 默认身份组：与迁移前的行为一一对应（管理员全权 / 编辑除系统管理外全权 / 记者最小集）

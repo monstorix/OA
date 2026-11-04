@@ -313,8 +313,12 @@ def group_docs() -> None:
             assert doc, "前置失败：无稿件"
             resp = client.post("/docs/%d/delete/" % doc.id, {})
             assert resp.status_code in (200, 302), "删除返回 %s" % resp.status_code
-            assert not Doc.objects.filter(id=doc.id).exists(), "稿件仍在"
-            return "已删除"
+            # 软删除语义：列表不可见（deleted_at 非空被过滤），回收站可查
+            doc.refresh_from_db()
+            assert doc.deleted_at is not None, "删除后未进入回收站"
+            resp = client.get("/docs/")
+            assert title not in resp.content.decode("utf-8", "replace"), "软删稿仍出现在列表"
+            return "已进回收站"
 
         check("稿件：删除", _delete)
     finally:

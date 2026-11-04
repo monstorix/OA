@@ -17,17 +17,17 @@ from django.shortcuts import redirect, render
 
 from django.views.decorators.http import require_POST
 
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
 from core.doclist import collaborator_map as _collaborator_map
 from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
-from core import doclist
-from core.doclist import status_of as _status
+from core import doclist, rbac
+from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
-from core.models import Doc, DocEditLock, DocformTpl, DocReporter, DocRevision, DocTag, OAUser, Tag
+from core.models import Doc, DocformTpl, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 
 from core import scope as doc_scope
@@ -213,10 +213,107 @@ def doc_delete(request, doc_id: int):
         return redirect(reverse("docs_list") + "?denied=del")
     if not Doc.objects.filter(pk=doc_id).exists():
         raise Http404
-    with transaction.atomic():
-        DocTag.objects.filter(doc_id=doc_id).delete()
-        DocReporter.objects.filter(doc_id=doc_id).delete()
-        DocRevision.objects.filter(doc_id=doc_id).delete()
-        DocEditLock.objects.filter(doc_id=doc_id).delete()
-        Doc.objects.filter(pk=doc_id).delete()
+    # 软删除：进回收站（30 天惰性彻底删除）；彻底删除在回收站页由管理员执行
+    _soft_delete(doc_id, request.user.id)
     return redirect("docs_list")
+
+
+@role_required()
+def recycle_view(request):
+    denied = require_perm(request, "docs.recycle.view")
+    if denied:
+        return denied
+    """回收站：软删稿列表（只读），可恢复/彻底删除（需 docs.recycle.restore）。"""
+    expired = recycle_purge_expired(days=30)
+    rows = list(
+        Doc.all_objects.filter(deleted_at__isnull=False)
+        .order_by("-deleted_at")
+        .values("id", "DocTitle", "deleted_at", "deleted_by")[:200]
+    )
+    deleted_by = {
+        u.id: u.username
+        for u in OAUser.objects.filter(id__in=[r["deleted_by"] for r in rows if r["deleted_by"]])
+    }
+    for r in rows:
+        r["deleted_by_name"] = deleted_by.get(r["deleted_by"], "—")
+    return render(
+        request,
+        "docs/recycle.html",
+        {"rows": rows, "expired": expired,
+         "can_restore": rbac.has_perm(request.user, "docs.recycle.restore")},
+    )
+
+
+@role_required()
+@require_POST
+def recycle_restore(request, doc_id: int):
+    denied = require_perm(request, "docs.recycle.restore")
+    if denied:
+        return denied
+    _restore(doc_id)
+    return redirect("recycle_view")
+
+
+@role_required()
+@require_POST
+def recycle_purge(request, doc_id: int):
+    denied = require_perm(request, "docs.recycle.restore")
+    if denied:
+        return denied
+    _hard_delete(doc_id)
+    return redirect("recycle_view")
+
+
+@role_required()
+def archive_view(request):
+    denied = require_perm(request, "docs.archive.manage")
+    if denied:
+        return denied
+    """存储池管理：按记者/时间范围批量归档、还原；含冷备查询开关。"""
+    include_archived = doclist.archive_include_enabled()
+    reporters = [
+        {"id": u.id, "name": u.username or ("#%d" % u.id),
+         "docs": Doc.objects.filter(Reporter=u.id).count()}
+        for u in OAUser.objects.order_by("id")
+    ]
+    months = (
+        Doc.objects.exclude(gjdata__isnull=True)
+        .extra(select={"m": "DATE_FORMAT(gjdata, '%%Y-%%m')"})
+        .values("m").order_by("-m")[:24]
+    )
+    return render(
+        request,
+        "docs/archive.html",
+        {"reporters": reporters, "include_archived": include_archived,
+         "months": [m["m"] for m in months]},
+    )
+
+
+@role_required()
+@require_POST
+def archive_apply(request):
+    denied = require_perm(request, "docs.archive.manage")
+    if denied:
+        return denied
+    """按条件批量归档/还原（动作=archive|restore，记者与时间范围可组合）。"""
+    action = request.POST.get("action")
+    reporter = to_int(request.POST.get("reporter"), 0)
+    month = (request.POST.get("month") or "").strip()
+    qs = Doc.objects.all()
+    if reporter:
+        qs = qs.filter(Reporter=reporter)
+    if re.fullmatch(r"\d{4}-\d{2}", month):
+        qs = qs.filter(gjdata__startswith=month)
+    if action == "set_include":
+        # 冷备查询开关：写 site_settings，对所有列表/检索生效
+        from core.models import SiteSetting
+
+        SiteSetting.objects.update_or_create(
+            setting_key="archive_include",
+            defaults={"setting_value": "1" if request.POST.get("on") == "1" else "0"},
+        )
+    elif action == "archive":
+        qs.update(pool=1)
+    elif action == "restore":
+        qs.update(pool=0)
+    return redirect(reverse("archive_view"))
