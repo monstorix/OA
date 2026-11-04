@@ -31,7 +31,7 @@ from core.models import Doc, DocformTpl, DocTag, OAUser, SiteSetting, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 
 from core import scope as doc_scope
-from core.common import is_editor, paginate, parse_ids, to_int
+from core.common import is_editor, paginate, parse_date, parse_ids, to_int
 
 ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
 SORT_KEYS = {"id", "play", "submit", "reporter"}
@@ -287,10 +287,17 @@ def _archive_filters(data) -> tuple:
     q = Q()
     desc = "播出日期："
     if f:
-        q &= Q(gjdata__gte=f)
+        start = parse_date(f)
+        if start is None:
+            return mode, None, "起始日期格式不正确（应 YYYY-MM-DD）"
+        q &= Q(gjdata__gte=start)
         desc += f + " 起"
     if t:
-        q &= Q(gjdata__lte=t)
+        end = parse_date(t)
+        if end is None:
+            return mode, None, "结束日期格式不正确（应 YYYY-MM-DD）"
+        # 结束日含当天：用「小于次日 0 点」而非「<= 当天」，且能继续走 gjdata 索引
+        q &= Q(gjdata__lt=end + timedelta(days=1))
         desc += (" ~ " if f else "") + t + " 止"
     return mode, q, desc
 

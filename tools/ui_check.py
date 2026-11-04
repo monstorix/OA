@@ -445,6 +445,8 @@ def check_archive_toggle(page) -> None:
         }"""
     )
     check("存储池：默认显示按记者", before["rep"] and not before["date"], str(before))
+    actions = page.locator("form[action='/docs/archive/apply/']").count()
+    check("存储池：提交表单指向 apply 端点", actions >= 1, "找到 %d 个" % actions)
 
     # btn-check 的 input 被 label 盖住，点 label（native label 会转发给 input）
     page.click(".archive-filters label:has(input[value='date'])")

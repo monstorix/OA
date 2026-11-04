@@ -62,7 +62,7 @@
     <strong>{{ preview.count }}</strong> 篇命中 · {{ preview.desc }}
   </div>
   <div class="d-flex gap-2 mt-3">
-    <form method="post" class="d-inline">{% csrf_token %}
+    <form method="post" action="{% url 'archive_apply' %}" class="d-inline">{% csrf_token %}
       <input type="hidden" name="mode" value="{{ preview.mode }}">
       {% for rid in preview.reporters %}<input type="hidden" name="reporters" value="{{ rid }}">{% endfor %}
       <input type="hidden" name="from" value="{{ preview.f }}">
@@ -71,7 +71,7 @@
               data-confirm="将把这些稿件移入冷备池（列表/检索默认不再显示），确定？">
         <i class="bi bi-archive me-1"></i>移入冷备池</button>
     </form>
-    <form method="post" class="d-inline">{% csrf_token %}
+    <form method="post" action="{% url 'archive_apply' %}" class="d-inline">{% csrf_token %}
       <input type="hidden" name="mode" value="{{ preview.mode }}">
       {% for rid in preview.reporters %}<input type="hidden" name="reporters" value="{{ rid }}">{% endfor %}
       <input type="hidden" name="from" value="{{ preview.f }}">
@@ -84,7 +84,7 @@
 </div>
 {% endif %}
 
-<form method="post" class="card card-body">{% csrf_token %}
+<form method="post" action="{% url 'archive_apply' %}" class="card card-body">{% csrf_token %}
   <input type="hidden" name="mode" value="reporter">
   <input type="hidden" name="action" value="set_include">
   <div class="d-flex align-items-center gap-3">

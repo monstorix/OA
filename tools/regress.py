@@ -750,6 +750,7 @@ def group_storage() -> None:
 
     from core import doclist, htmlsan
     from core.models import Doc, SiteSetting
+    from core.search_index import tokens_of
 
     client = client_for()
     marker = "__regress_storage__"
@@ -833,9 +834,53 @@ def group_storage() -> None:
                     "/docs/archive/?mode=date&from=2026-01-01&to=2026-12-31"):
             resp = client.get(url)
             assert resp.status_code == 200, "%s 返回 %s（条件预览不应 500）" % (url, resp.status_code)
-        return "回收站/存储池与两种条件预览均 200"
+        # 按钮必须提交到 apply 端点：漏写 action 时会 POST 回本页（GET 视图），点了没反应
+        html = get(client, "/docs/archive/?mode=date&from=2026-01-01&to=2026-12-31")
+        assert html.count("/docs/archive/apply/") >= 3, "表单缺少 action，提交会回到本页"
+        return "回收站/存储池与两种条件预览均 200，apply 表单就位"
 
     check("存储池：页面与条件预览", _archive_pages)
+
+    def _archive_flow():
+        """端到端：归档→列表/检索隐藏→纳入查询后可见→还原。"""
+        day = _dt(1990, 1, 2, 8, 0)
+        # DocTokens / DocTitleTokens 不在模型映射里（managed=False 的字段子集），走原生 SQL 补
+        title = marker + " archived"
+        doc = Doc.objects.create(
+            DocTitle=title, DocContent="<p>冷备</p>",
+            Reporter=1, type=0, status=0, ver=1, DocData=day, gjdata=day,
+        )
+        with connection.cursor() as cur:
+            cur.execute(
+                "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                [tokens_of(title), tokens_of("冷备"), doc.id],
+            )
+        try:
+            resp = client.post("/docs/archive/apply/", {
+                "mode": "date", "from": "1990-01-01", "to": "1990-01-02",
+                "action": "archive",
+            })
+            assert resp.status_code == 302, resp.status_code
+            assert Doc.objects.filter(pk=doc.id, pool=1).exists(), "归档未生效（pool 未置 1）"
+
+            assert marker + " archived" not in get(client, "/docs/"), "归档稿仍出现在稿件库"
+            assert marker + " archived" not in get(client, "/search/?q=1&keyword=archived"), \
+                "归档稿仍出现在检索结果"
+
+            client.post("/docs/archive/apply/", {"action": "set_include", "on": "1"})
+            assert marker + " archived" in get(client, "/docs/"), "勾选纳入查询后仍未显示"
+            assert marker + " archived" in get(client, "/search/?q=1&keyword=archived"), \
+                "勾选纳入查询后检索仍不显示"
+
+            client.post("/docs/archive/apply/", {"mode": "date", "from": "1990-01-01",
+                                                 "to": "1990-01-02", "action": "restore"})
+            assert Doc.objects.filter(pk=doc.id, pool=0).exists(), "还原未生效"
+        finally:
+            Doc.objects.filter(pk=doc.id).delete()
+            SiteSetting.objects.filter(setting_key="archive_include").update(setting_value="")
+        return "归档/隐藏/纳入/还原 全链路正常"
+
+    check("存储池：归档与纳入查询生效", _archive_flow)
 
     original = SiteSetting.objects.filter(setting_key="archive_include").first()
     original_value = original.setting_value if original else None
@@ -867,6 +912,9 @@ def group_storage() -> None:
             assert Doc.objects.filter(pk=doc.id, deleted_at__isnull=False).exists()
             html = get(client, "/docs/recycle/")
             assert marker + " del" in html, "回收站未列出软删稿件"
+            # 软删后直链预览必须 404（否则正文仍可被读到）
+            assert client.get("/docs/%d/preview/" % doc.id).status_code == 404, \
+                "软删稿件仍可直接预览"
             doclist.restore(doc.id)
             assert Doc.objects.filter(pk=doc.id, deleted_at__isnull=True).exists()
         finally:

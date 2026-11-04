@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET
 
 from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
+from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
 from core.tagconfig import platform_cfg
 from core import rbac, search_index
@@ -112,8 +113,12 @@ def doc_search(request):
     total = 0
     total_pages = 1
     if submitted:
-        # 可见范围由身份组权限决定（own / group / all），与预览口径一致
-        queryset = Doc.objects.all().filter(doc_scope.filter_q(user))
+        # 可见范围由身份组权限决定（own / group / all），与预览口径一致；
+        # 回收站（deleted_at）与冷备池（pool=1）默认不进检索——与稿件库同口径，
+        # 否则「移入冷备池」后列表消失了、检索里还能搜到，看起来就像没生效。
+        queryset = Doc.objects.all().filter(doc_scope.filter_q(user)).filter(
+            doclist_mod.pool_q(doclist_mod.archive_include_enabled())
+        )
         if kw:
             # 先用 FULLTEXT（bigram 预筛）缩小候选，再叠加原来的 LIKE 精筛：
             # 预筛保证不扫全表，精筛保证「连续子串」语义（bigram 分散命中不算）。
@@ -326,7 +331,8 @@ def doc_search(request):
 @role_required()
 def doc_preview(request, doc_id: int):
     doc = Doc.objects.filter(pk=doc_id).first()
-    if doc is None:
+    # 回收站里的稿子直接当不存在（避免软删后还能通过直链读到正文）
+    if doc is None or doc.deleted_at is not None:
         raise Http404
     # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
