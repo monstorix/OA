@@ -531,12 +531,11 @@ def doc_save(request, doc_id: int = 0):
                     old_day = old_row.get("gjdata")
                     old_day = old_day.date() if hasattr(old_day, "date") else old_day
                     title_changed = (old_row.get("DocTitle") or "") != title
-                    body_changed = (old_row.get("DocContent") or "") != content
+                    # “内容变化”以**纯文本**为准（与 ASP 一致：加粗/改色等格式调整不算修改记录）
+                    content_changed = _plain_text(old_row.get("DocContent")) != _plain_text(content)
                     day_changed = bool(gjdata) and old_day != new_day
                     type_changed = doc_type is not None and to_int(old_row.get("type"), 0) != doc_type
                     status_changed = status is not None and to_int(old_row.get("status"), 0) != status
-                    changed = (title_changed or body_changed or day_changed
-                               or type_changed or status_changed)
                     old_ver = to_int(old_row.get("ver"), 0)
 
                     updates = {"DocTitle": title, "DocContent": content}
@@ -553,16 +552,16 @@ def doc_save(request, doc_id: int = 0):
                     queryset = Doc.objects.filter(pk=doc_id)
                     if base_ver > 0:
                         queryset = queryset.filter(ver=base_ver)
-                    # 只有真的改了才升版号：空保存不再白涨版本
-                    if changed:
+                    # 版号只随“正文文本”变化递增：每个版号恰好对应一条修改记录，
+                    # 纯格式/只改元数据的保存不涨版（也不再产生无内容的记录）
+                    if content_changed:
                         updates["ver"] = F("ver") + 1
                     updated_count = queryset.update(**updates)
                     if base_ver > 0 and updated_count == 0:
                         updated = False
-                    if updated and changed:
-                        # 修订一律由服务端判定：正文/标题/播出日期/平台/状态任一变化都留痕
+                    if updated and content_changed:
                         diff = rev_diff
-                        if body_changed and not _rev_diff_has_text_change(diff):
+                        if not _rev_diff_has_text_change(diff):
                             diff = _fallback_rev_diff(old_row.get("DocContent"), content)
                         notes = []
                         if title_changed:
@@ -582,7 +581,7 @@ def doc_save(request, doc_id: int = 0):
                                 labels.get(to_int(old_row.get("status"), 0), "待审"),
                                 labels.get(status, "待审"),
                             ))
-                        if body_changed and not diff:
+                        if not diff:
                             notes.append("正文已修改（内容较长，未逐字比对；本版已存快照）")
                         for note in notes:
                             diff += ("\x1e" if diff else "") + _rev_note(note)

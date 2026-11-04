@@ -963,7 +963,7 @@ def group_storage() -> None:
     check("回收站：软删与恢复", _soft_delete_flow)
 
     def _history_precision():
-        """编辑记录：空保存不涨版；改标题/无客户端 diff 也留痕；跳号不影响归属。"""
+        """编辑记录只随正文文本变化：格式/元数据不产记录不涨版，跳号不串稿。"""
         title = marker + " hist"
         client.post("/docs/save/0/", {
             "DocTitle": title, "EditorContent": "<p>初稿</p>",
@@ -971,62 +971,75 @@ def group_storage() -> None:
         })
         doc = Doc.objects.filter(DocTitle=title).order_by("-id").first()
         assert doc is not None, "实验稿件未入库"
+
+        def _ver():
+            return to_int(Doc.objects.filter(pk=doc.id).values_list("ver", flat=True).first(), 0)
+
+        def _save(**overrides):
+            current = Doc.objects.filter(pk=doc.id).values("DocTitle", "DocContent").first() or {}
+            payload = {"DocTitle": current.get("DocTitle") or title,
+                       "EditorContent": current.get("DocContent") or "<p></p>",
+                       "baseVer": str(_ver()), "doctype": "0"}
+            payload.update(overrides)
+            return client.post("/docs/save/%d/" % doc.id, payload)
+
         try:
             def _revisions():
                 return list(DocRevision.objects.filter(doc_id=doc.id).order_by("ver"))
 
-            ver0 = to_int(Doc.objects.filter(pk=doc.id).values_list("ver", flat=True).first(), 0)
-            # ① 原样再保存：不应涨版、不应新增记录
-            client.post("/docs/save/%d/" % doc.id, {
-                "DocTitle": title, "EditorContent": "<p>初稿</p>",
-                "baseVer": str(ver0), "doctype": "0",
-            })
-            assert to_int(Doc.objects.filter(pk=doc.id).values_list("ver", flat=True).first(), 0) == ver0, \
-                "空保存也涨了版号"
+            # ① 原样再保存：不涨版、不新增记录
+            ver0 = _ver()
+            _save()
+            assert _ver() == ver0, "空保存也涨了版号"
             assert not _revisions(), "空保存也写了修订"
 
             # ② 正文改了但浏览器未给 RevDiff（JS 关/直接 POST）：服务端兜底
-            client.post("/docs/save/%d/" % doc.id, {
-                "DocTitle": title, "EditorContent": "<p>二次稿</p>",
-                "baseVer": str(ver0), "doctype": "0",
-            })
+            _save(EditorContent="<p>二次稿</p>")
             revs = _revisions()
             assert len(revs) == 1 and ("D\x1f" in revs[0].diff_html or "I\x1f" in revs[0].diff_html), \
                 "正文改动无 diff 时未补差异：%r" % (revs[0].diff_html if revs else "")
+            ver1 = _ver()
+            assert ver1 == ver0 + 1, "正文变更应涨一版：%s -> %s" % (ver0, ver1)
 
-            # ③ 仅改标题：也要留一条记录（旧实现直接丢掉）
-            ver1 = to_int(Doc.objects.filter(pk=doc.id).values_list("ver", flat=True).first(), 0)
-            client.post("/docs/save/%d/" % doc.id, {
-                "DocTitle": title + "-改名", "EditorContent": "<p>二次稿</p>",
-                "baseVer": str(ver1), "doctype": "0",
-            })
+            # ③ 仅改标题：保存但不产记录、不涨版（记录只体现内容更改）
+            _save(DocTitle=title + "-改名")
+            assert _ver() == ver1, "仅改标题不应涨版"
+            assert len(_revisions()) == 1, "仅改标题不应新增记录"
+            assert (Doc.objects.filter(pk=doc.id).values_list("DocTitle", flat=True).first()
+                    == title + "-改名"), "标题未保存"
+
+            # ④ 纯格式调整（加粗）：内容未变，不产记录、不涨版，但格式要落库
+            _save(DocTitle=title + "-改名", EditorContent="<p><strong>二次稿</strong></p>")
+            assert _ver() == ver1, "纯格式调整不应涨版"
+            assert len(_revisions()) == 1, "纯格式调整不应产记录"
+            stored = Doc.objects.filter(pk=doc.id).values_list("DocContent", flat=True).first()
+            assert "<strong>" in (stored or ""), "格式调整未落库：%r" % stored
+
+            # ⑤ 正文+标题同时改：一条记录，带标题说明段
+            _save(DocTitle=title + "-改名2", EditorContent="<p>三次稿</p>")
             revs = _revisions()
-            assert len(revs) == 2 and revs[-1].diff_html.startswith("T\x1f标题："), \
-                "仅改标题未留痕：%r" % (revs[-1].diff_html if len(revs) > 1 else "")
+            assert len(revs) == 2 and "T\x1f标题：" in revs[-1].diff_html, \
+                "正文+标题同时改未带说明：%r" % (revs[-1].diff_html if len(revs) > 1 else "")
             vers = [item.ver for item in revs]
             assert len(set(vers)) == len(vers) and vers == sorted(vers), "修订版号重复或乱序：%s" % vers
 
-            # ④ 外部编号跳号（新建即彻底删除）不影响本文记录归属
+            # ⑥ 外部编号跳号（新建即彻底删除）不影响本文记录归属
             other = Doc.objects.create(
                 DocTitle=marker + " hist-gap", DocContent="<p>g</p>",
                 Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
             )
             doclist.hard_delete(other.id)
-            ver2 = to_int(Doc.objects.filter(pk=doc.id).values_list("ver", flat=True).first(), 0)
-            client.post("/docs/save/%d/" % doc.id, {
-                "DocTitle": title + "-改名", "EditorContent": "<p>三次稿</p>",
-                "baseVer": str(ver2), "doctype": "0",
-            })
+            _save(DocTitle=title + "-改名2", EditorContent="<p>四次稿</p>")
             revs = _revisions()
             assert len(revs) == 3 and all(item.doc_id == doc.id for item in revs), \
                 "跳号后记录串到了其它稿件"
 
             html = get(client, "/docs/%d/edit/" % doc.id)
-            assert "rev-note" in html or "标题：" in html, "修改记录面板未展示标题变更说明"
+            assert "rev-note" in html and "标题：" in html, "修改记录面板未展示标题变更说明"
         finally:
             Doc.objects.filter(pk=doc.id).delete()
             DocRevision.objects.filter(doc_id=doc.id).delete()
-        return "空保存不涨版、标题/无diff均留痕、跳号不串稿"
+        return "格式/元数据不产记录不涨版；正文变更必留痕；跳号不串稿"
 
     check("编辑记录：准确性（含编号跳号）", _history_precision)
     _cleanup()
