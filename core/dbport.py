@@ -617,17 +617,29 @@ def _rewrite_regexp(expr: str) -> str:
     return "".join(out)
 
 
+# MariaDB 的 `[[:space:]]` 走 Unicode 属性，连 NBSP（U+00A0）、U+2007、U+202F、
+# U+200B、U+FEFF 都算空白；PostgreSQL 的 `[[:space:]]` 在 C locale 下不认这些。
+# 生产快照里 DocContent 的 `&nbsp;` 实体/实际 NBSP 因此只在 MariaDB 生成列被删掉，
+# PG 会留下 `\xa0`，verify 的「含生成列校验」就会报差异（存储列仍一致）。
+PG_SPACE_CLASS = r"[[:space:]　\u00A0\u2007\u202F\u200B\uFEFF]"
+PG_SPACE_CLASS_NO_IDEOGRAPHIC = r"[[:space:]\u00A0\u2007\u202F\u200B\uFEFF]"
+
+
 def pg_generated_expr(expr: str) -> str:
     """把 MariaDB 生成列表达式改写成 PostgreSQL 等价式。
 
-    已知差异只有一处：MariaDB 的 `regexp_replace(s, pat, repl)` 默认替换全部，
-    PostgreSQL 默认只替换第一次，必须显式传第 4 个参数 `'g'`。
+    两处差异：
+    1. MariaDB 的 `regexp_replace(s, pat, repl)` 默认替换全部，PostgreSQL 默认
+       只替换第一次，必须显式传第 4 个参数 `'g'`；
+    2. MariaDB 的 `[[:space:]]` 比 PostgreSQL 多认 NBSP 等 Unicode 空白，必须
+       显式补进字符类，否则生成列会残留 `\\xa0`（生产 verify 已实测）。
     未识别到的表达式原样返回，由调用方记录「需人工复核」。
     """
     # 反引号标识符 → 双引号：旧库列名保留大小写（DocContent），
     # PostgreSQL 不引用会折叠成小写并报 undefined column。
     out = re.sub(r"`([^`]+)`", lambda m: q_pg(m.group(1)), expr)
-    # MariaDB 的 [[:space:]] 在 PostgreSQL 同样有效；唯一差异是替换次数
+    out = out.replace("[[:space:]　]", PG_SPACE_CLASS)
+    out = out.replace("[[:space:]]", PG_SPACE_CLASS_NO_IDEOGRAPHIC)
     return _rewrite_regexp(out)
 
 

@@ -2342,9 +2342,11 @@ def group_dbport() -> None:
         out = dbport.pg_generated_expr(expr)
         assert out.count(", 'g'") == 2, "嵌套 regexp_replace 未各自补 'g'：%s" % out
         assert '\"DocContent\"' in out, "标识符未改为双引号：%s" % out
-        assert out == ("regexp_replace(regexp_replace(coalesce(\"DocContent\",''),"
-                       " '<[^>]+>', ' ', 'g'), '[[:space:]　]+', '', 'g')"), out
-        return "2 处 'g' + 双引号"
+        expected = ("regexp_replace(regexp_replace(coalesce(\"DocContent\",''),"
+                    " '<[^>]+>', ' ', 'g'), '" + dbport.PG_SPACE_CLASS + "+', '', 'g')")
+        assert out == expected, out
+        assert "\\u00A0" in out and "\\u200B" in out, "未补 NBSP/零宽空白：%s" % out
+        return "2 处 'g' + 双引号 + Unicode 空白类"
 
     def _encoding():
         values = [None, "天气", 7, bytes(b"\x01"), Decimal("9.5"),
