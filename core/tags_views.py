@@ -276,12 +276,10 @@ def tag_attach_apply(request):
     new_ids = [doc_id for doc_id in doc_ids if doc_id not in already]
     if new_ids:
         with transaction.atomic():
-            with connection.cursor() as cur:
-                cur.executemany(
-                    "INSERT INTO doc_tags (doc_id,tags_id) VALUES (%s,%s) "
-                    "ON DUPLICATE KEY UPDATE tags_id=tags_id",
-                    [(doc_id, tag.id) for doc_id in new_ids],
-                )
+            DocTag.objects.bulk_create(
+                [DocTag(doc_id=doc_id, tag_id=tag.id) for doc_id in new_ids],
+                ignore_conflicts=True,
+            )
     return _redirect(
         "/tags/attach/",
         name=name,

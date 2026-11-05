@@ -406,13 +406,11 @@ def docform_meta(request):
                         ).delete()
                     new_uids = sorted(want - current)
                     if new_uids:
-                        with connection.cursor() as cur:
-                            for uid in new_uids:
-                                cur.execute(
-                                    "INSERT INTO doc_reporters (doc_id,user_id) VALUES (%s,%s) "
-                                    "ON DUPLICATE KEY UPDATE user_id=user_id",
-                                    [row["id"], uid],
-                                )
+                        DocReporter.objects.bulk_create(
+                            [DocReporter(doc_id=row["id"], user_id=uid)
+                             for uid in new_uids],
+                            ignore_conflicts=True,
+                        )
 
                 if row["has_tags"]:
                     type_ids = list(

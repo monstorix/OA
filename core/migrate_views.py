@@ -18,7 +18,7 @@ from django.views.decorators.http import require_POST
 
 from core.decorators import require_perm, role_required
 from core.doclist import next_doc_id
-from core.models import Doc, OAUser
+from core.models import Doc, DocReporter, OAUser
 from core.common import parse_ids, user_exists
 from core import rbac
 
@@ -376,10 +376,9 @@ def migrate_oldmig(request):
                         ],
                     )
                     if reporter:
-                        cur.execute(
-                            "INSERT INTO doc_reporters (doc_id,user_id) VALUES (%s,%s) "
-                            "ON DUPLICATE KEY UPDATE user_id=user_id",
-                            [new_id, reporter],
+                        DocReporter.objects.bulk_create(
+                            [DocReporter(doc_id=new_id, user_id=reporter)],
+                            ignore_conflicts=True,
                         )
                     cur.execute(
                         "INSERT INTO doc_old_map (old_id,doc_id,old_reporter,migrated_at) "

@@ -99,19 +99,16 @@ def doc_edit_lock(request, doc_id: int):
 
     now = datetime.now()
     stale_before = now - timedelta(minutes=10)
-    with connection.cursor() as cur:
-        cur.execute("DELETE FROM doc_edit_locks WHERE hb_time < %s", [stale_before])
+    with transaction.atomic():
+        DocEditLock.objects.filter(hb_time__lt=stale_before).delete()
         if act == "release":
-            cur.execute(
-                "DELETE FROM doc_edit_locks WHERE doc_id=%s AND user_id=%s",
-                [doc_id, user.id],
-            )
+            DocEditLock.objects.filter(doc_id=doc_id, user_id=user.id).delete()
         else:
-            cur.execute(
-                "INSERT INTO doc_edit_locks (doc_id,user_id,user_name,hb_time) "
-                "VALUES (%s,%s,%s,%s) ON DUPLICATE KEY UPDATE "
-                "user_name=VALUES(user_name), hb_time=VALUES(hb_time)",
-                [doc_id, user.id, user.username or "", now],
+            # 复合主键表用 ORM upsert，避免 MySQL 的 ON DUPLICATE KEY 方言
+            DocEditLock.objects.update_or_create(
+                doc_id=doc_id,
+                user_id=user.id,
+                defaults={"user_name": user.username or "", "hb_time": now},
             )
 
     others = [] if act == "release" else _active_locks(doc_id, user.id)
@@ -417,12 +414,10 @@ def _sync_reporters(cur, doc_id: int, rep_list_raw: str, main_uid: int, *, creat
     ) - keep
     if stale:
         DocReporter.objects.filter(doc_id=doc_id, user_id__in=stale).delete()
-    for uid in sorted(keep):
-        cur.execute(
-            "INSERT INTO doc_reporters (doc_id, user_id, score) VALUES (%s, %s, NULL) "
-            "ON DUPLICATE KEY UPDATE user_id = user_id",
-            [doc_id, uid],
-        )
+    DocReporter.objects.bulk_create(
+        [DocReporter(doc_id=doc_id, user_id=uid, score=None) for uid in sorted(keep)],
+        ignore_conflicts=True,
+    )
     current_main = Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first()
     if not current_main:
         Doc.objects.filter(pk=doc_id).update(Reporter=min(keep))
@@ -581,27 +576,26 @@ def doc_save(request, doc_id: int = 0):
                     write_doc_id = next_doc_id()
 
                     reporter_uid = main_reporter if main_reporter else user.id
-                    columns = ["id", "DocTitle", "Docdata", "Reporter", "gjdata", "DocContent"]
-                    values: list = [write_doc_id, title, datetime.now(), reporter_uid]
-                    values.append(gjdata if gjdata else None)
-                    values.append(content)
+                    create_kwargs = {
+                        "id": write_doc_id,
+                        "DocTitle": title,
+                        "DocData": datetime.now(),
+                        "Reporter": reporter_uid,
+                        "gjdata": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
+                        "DocContent": content,
+                        "status": status if status is not None else 0,
+                        "type": doc_type if doc_type is not None else 0,
+                    }
                     if status is not None:
-                        columns.extend(["status", "modder", "modtime"])
-                        values.extend([status, user.id, _today()])
-                    else:
-                        columns.append("status")
-                        values.append(0)
-                    columns.append("type")
-                    values.append(doc_type if doc_type is not None else 0)
-                    placeholders = ",".join(["%s"] * len(columns))
-                    insert_sql = f"INSERT INTO doc ({','.join(columns)}) VALUES ({placeholders})"
+                        create_kwargs["modder"] = user.id
+                        create_kwargs["modtime"] = datetime.combine(date.today(), time.min)
                     # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
                     # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。
                     for attempt in range(3):
-                        values[0] = write_doc_id
+                        create_kwargs["id"] = write_doc_id
                         try:
                             with transaction.atomic():
-                                cur.execute(insert_sql, values)
+                                Doc.objects.create(**create_kwargs)
                             break
                         except IntegrityError:
                             if attempt == 2:
@@ -610,17 +604,20 @@ def doc_save(request, doc_id: int = 0):
                     _sync_reporters(cur, write_doc_id, rep_list_cur, reporter_uid, create=True)
 
                 if updated:
-                    cur.execute("DELETE FROM doc_tags WHERE doc_id=%s", [write_doc_id])
-                    for tag_id in tag_ids:
-                        cur.execute(
-                            "INSERT INTO doc_tags (doc_id, tags_id) VALUES (%s, %s)",
-                            [write_doc_id, tag_id],
+                    DocTag.objects.filter(doc_id=write_doc_id).delete()
+                    if tag_ids:
+                        DocTag.objects.bulk_create(
+                            [DocTag(doc_id=write_doc_id, tag_id=tag_id)
+                             for tag_id in tag_ids],
+                            ignore_conflicts=True,
                         )
-                    # 检索索引：标题/正文与 LIKE 精筛列同步（FULLTEXT 用 bigram 词元）
-                    cur.execute(
-                        "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                        [tokens_of(title), tokens_of(content), write_doc_id],
-                    )
+                    # MariaDB 的 bigram 词元；PostgreSQL 用 DocPlain + pg_trgm，
+                    # 没有 token 列，写路径不能执行这条 MySQL 专用 UPDATE。
+                    if connection.vendor == "mysql":
+                        cur.execute(
+                            "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                            [tokens_of(title), tokens_of(content), write_doc_id],
+                        )
     except Exception as exc:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
         # 用户看到的是友好提示，完整栈进 journal（journalctl -u oa）
         logger.exception("稿件保存失败 doc_id=%s user=%s", doc_id or write_doc_id,

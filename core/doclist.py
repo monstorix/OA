@@ -278,12 +278,24 @@ def next_doc_id() -> int:
     with connection.cursor() as cur:
         cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM doc")
         max_next = int(cur.fetchone()[0] or 1)
-        cur.execute(
-            "SELECT AUTO_INCREMENT FROM information_schema.tables "
-            "WHERE table_schema = DATABASE() AND table_name = 'doc'"
-        )
-        row = cur.fetchone()
-    auto_next = int(row[0]) if row and row[0] else 1
+        if connection.vendor == "postgresql":
+            # PG identity 序列：last_value + 1；is_called=false 表示尚未取号，
+            # 下一个就是 last_value 本身（dbport 空表会 setval(..., 1, false)）。
+            cur.execute("SELECT pg_get_serial_sequence('doc', 'id')")
+            seq = cur.fetchone()[0]
+            if seq:
+                cur.execute("SELECT last_value, is_called FROM " + seq)
+                last, called = cur.fetchone()
+                auto_next = int(last or 1) + (1 if called else 0)
+            else:
+                auto_next = 1
+        else:
+            cur.execute(
+                "SELECT AUTO_INCREMENT FROM information_schema.tables "
+                "WHERE table_schema = DATABASE() AND table_name = 'doc'"
+            )
+            row = cur.fetchone()
+            auto_next = int(row[0]) if row and row[0] else 1
     return max(max_next, auto_next)
 
 

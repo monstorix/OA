@@ -286,14 +286,12 @@ def score_save(request):
             skipped += 1
             continue
         with transaction.atomic():
-            with connection.cursor() as cur:
-                # doc_reporters 为旧库复合键表，仅此处使用参数化 UPSERT 保留 score
-                for uid, score in values.items():
-                    cur.execute(
-                        "INSERT INTO doc_reporters (doc_id,user_id,score) VALUES (%s,%s,%s) "
-                        "ON DUPLICATE KEY UPDATE score=VALUES(score)",
-                        [doc_id, uid, score],
-                    )
+            # 复合键表用 ORM upsert：MariaDB/PostgreSQL 都走同一语义，且保留 score
+            for uid, score in values.items():
+                DocReporter.objects.update_or_create(
+                    doc_id=doc_id, user_id=uid,
+                    defaults={"score": score},
+                )
         saved += 1
 
     query = urlencode({"m": month, "saved": saved, "skipped": skipped})
