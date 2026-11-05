@@ -52,6 +52,9 @@ class Command(BaseCommand):
         p_restore.add_argument("--schema", default="public", help="目标 schema")
         p_restore.add_argument("--drop", action="store_true",
                                help="先删同名的目标表（仅清单内表）")
+        p_restore.add_argument("--copy-generated", action="store_true",
+                               help="生成列按普通列原样复制源库历史值"
+                                    "（旧库生成值跨版本不一致时用；只读灰度推荐）")
         p_restore.add_argument("--json", dest="json_out", metavar="FILE")
 
         p_verify = sub.add_parser("verify", help="校验已有 PostgreSQL 目标库")
@@ -94,7 +97,7 @@ class Command(BaseCommand):
         if cmd == "restore":
             result = dbport.restore_pg(
                 opts["snap"], opts["dsn"], schema=opts["schema"],
-                drop=opts["drop"])
+                drop=opts["drop"], copy_generated=opts["copy_generated"])
             self._print_restore(result)
             if opts.get("json_out"):
                 self._write_json(opts["json_out"], result)

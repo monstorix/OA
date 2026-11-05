@@ -686,10 +686,11 @@ def _sanitize(value, col: Column, stats: dict):
     return value
 
 
-def create_table_sql(table: TableMeta, schema: str, identity: bool = True) -> str:
+def create_table_sql(table: TableMeta, schema: str, identity: bool = True,
+                     copy_generated: bool = False) -> str:
     parts = []
     for col in table.columns:
-        if col.generated and col.genexpr:
+        if col.generated and col.genexpr and not copy_generated:
             expr = pg_generated_expr(col.genexpr)
             parts.append('%s %s GENERATED ALWAYS AS (%s) STORED'
                          % (q_pg(col.name), pg_type(col), expr))
@@ -743,18 +744,23 @@ def create_fk_sql(fk: ForeignKey, table: TableMeta, schema: str,
 # PostgreSQL 恢复 + 校验
 # ---------------------------------------------------------------------------
 
+def _pg_trgm_schema(cur) -> str | None:
+    cur.execute(
+        "SELECT n.nspname FROM pg_extension e "
+        "JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm'")
+    row = cur.fetchone()
+    return row[0] if row else None
+
+
 def _set_search_path(cur, schema: str) -> None:
     """把目标 schema 与 pg_trgm 所在 schema 一起放进 search_path。
 
     pg_trgm 是数据库级对象，只装一次；第二次恢复到另一个 schema 时
     `CREATE EXTENSION IF NOT EXISTS` 不会搬过去，必须显式把原 schema
-    也加进来，否则 `gin_trgm_ops` 找不到（曾演练第二套 schema 时报错）。
+    也加进来。注意：PG 的 opclass 解析不总是跟 search_path 走，
+    `CREATE INDEX ... gin (col gin_trgm_ops)` 仍要显式限定 opclass schema。
     """
-    cur.execute(
-        "SELECT n.nspname FROM pg_extension e "
-        "JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm'")
-    row = cur.fetchone()
-    ext = row[0] if row else None
+    ext = _pg_trgm_schema(cur)
     if ext and ext != schema:
         cur.execute("SET search_path TO %s, %s, public" % (
             q_pg(schema), q_pg(ext)))
@@ -800,8 +806,14 @@ def _iter_snapshot_rows(snapshot_dir: Path, table: TableMeta):
 
 def restore_pg(snapshot_dir: str | os.PathLike, dsn: str,
                schema: str = "public", drop: bool = False,
-               batch_size: int = 500) -> dict:
-    """把快照灌进 PostgreSQL：建表 → 灌数 → 索引/外键 → 序列 → 校验。"""
+               batch_size: int = 500, copy_generated: bool = False) -> dict:
+    """把快照灌进 PostgreSQL：建表 → 灌数 → 索引/外键 → 序列 → 校验。
+
+    `copy_generated=True` 时把 `DocPlain`/`DocTitlePlain` 等生成列按普通 text
+    列建表，并原样灌入源库的历史生成值。旧 MariaDB 的生成列由不同版本/排序规则
+    逐步写入，同一正则在不同年代的结果并不完全一致（如软连字符 U+00AD），
+    按 PG 表达式重算无法同时匹配所有历史行；只读灰度应优先保证数据逐字一致。
+    """
     snap = Path(snapshot_dir)
     manifest = load_manifest(snap)
     tables = [TableMeta.from_dict(t) for t in manifest["tables"]]
@@ -818,17 +830,18 @@ def restore_pg(snapshot_dir: str | os.PathLike, dsn: str,
     with conn.cursor() as cur:
         set_path(cur, schema)
         for table in tables:
-            cur.execute(create_table_sql(table, schema))
+            cur.execute(create_table_sql(table, schema,
+                                         copy_generated=copy_generated))
             # 表的 identity 序列名与表名同空间，单独登记避免撞名
             if any(c.auto for c in table.columns):
                 used_names.add(("%s_id_seq" % table.name).lower())
     conn.commit()
     result["phases_s"]["ddl"] = round(time.time() - t0, 2)
 
-    # 2) 灌数（跳过生成列；identity 用 BY DEFAULT 允许显式写 id）
+    # 2) 灌数（默认跳过生成列；copy_generated 时连生成列一起原样灌入）
     t0 = time.time()
     for table in tables:
-        stored = table.stored
+        stored = table.columns if copy_generated else table.stored
         cols = ", ".join(q_pg(c.name) for c in stored)
         placeholders = ", ".join(["%s"] * len(stored))
         # identity 列用 BY DEFAULT 建，允许显式写 id；`OVERRIDING SYSTEM VALUE`
@@ -917,13 +930,15 @@ def restore_pg(snapshot_dir: str | os.PathLike, dsn: str,
     trigram = []
     with conn.cursor() as cur:
         set_path(cur, schema)
+        ext = _pg_trgm_schema(cur)
+        opclass = ((q_pg(ext) + ".") if ext else "") + "gin_trgm_ops"
         for table in tables:
             for plan in trigram_plan(table):
                 name = _index_name_available(plan["name"], used_names)
                 cur.execute(
-                    'CREATE INDEX %s ON %s.%s USING gin (%s gin_trgm_ops)' % (
+                    'CREATE INDEX %s ON %s.%s USING gin (%s %s)' % (
                         q_pg(name), q_pg(schema), q_pg(table.name),
-                        q_pg(plan["column"])))
+                        q_pg(plan["column"]), opclass))
                 trigram.append({"table": table.name, "column": plan["column"],
                                 "index": name})
     conn.commit()

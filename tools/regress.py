@@ -2346,7 +2346,16 @@ def group_dbport() -> None:
                     " '<[^>]+>', ' ', 'g'), '" + dbport.PG_SPACE_CLASS + "+', '', 'g')")
         assert out == expected, out
         assert "\\u00A0" in out and "\\u200B" in out, "未补 NBSP/零宽空白：%s" % out
-        return "2 处 'g' + 双引号 + Unicode 空白类"
+        cols = [
+            dbport.Column("id", 1, "int", "int(11)", False, None,
+                          extra="auto_increment"),
+            dbport.Column("DocPlain", 2, "longtext", "longtext", True, None,
+                          genexpr="regexp_replace(`DocTitle`,'[[:space:]]+','')"),
+        ]
+        table = dbport.TableMeta(name="doc", columns=cols, pk=["id"])
+        copied = dbport.create_table_sql(table, "public", copy_generated=True)
+        assert "GENERATED ALWAYS AS" not in copied and '"DocPlain" text' in copied, copied
+        return "2 处 'g' + 双引号 + Unicode 空白类 + 生成列可原样复制"
 
     def _encoding():
         values = [None, "天气", 7, bytes(b"\x01"), Decimal("9.5"),
