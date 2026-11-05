@@ -2466,6 +2466,24 @@ def group_native() -> None:
 
     check("原生结构：冻结 DDL 覆盖全部表", _ddl_covers_models)
 
+    def _pg_ddl_covers_models():
+        from core.migrations._schema_postgres import POST_DDL, TABLES as PG_TABLES
+
+        model_tables = {m._meta.db_table for m in apps.get_app_config("core").get_models()}
+        ddl_tables = {name for name, _ in PG_TABLES}
+        assert model_tables == ddl_tables, \
+            "PG DDL 与模型表不一致：缺 %s / 多 %s" % (
+                sorted(model_tables - ddl_tables), sorted(ddl_tables - model_tables))
+        doc_ddl = dict(PG_TABLES)["doc"]
+        assert '"DocPlain" text' in doc_ddl and "GENERATED ALWAYS" not in doc_ddl, \
+            "PG DocPlain 应为普通列 + 触发器"
+        joined = "\n".join(POST_DDL)
+        assert "oa_doc_plain_trigger" in joined and "pg_trgm" in joined, \
+            "PG 迁移缺少生成列触发器/trgm"
+        return "%d 张表 + 触发器 + trgm" % len(PG_TABLES)
+
+    check("原生结构：PG 冻结 DDL 覆盖全部表", _pg_ddl_covers_models)
+
     def _migration_applied():
         applied = MigrationRecorder(connection).applied_migrations()
         assert ("core", "0001_initial") in applied, "core.0001_initial 未登记"

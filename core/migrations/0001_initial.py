@@ -12,20 +12,30 @@ import core.fields
 import django.db.models.deletion
 from django.db import migrations, models
 
-from ._schema_mariadb import TABLES
+from ._schema_mariadb import TABLES as MARIADB_TABLES
 
 
 def _create_missing_tables(apps, schema_editor) -> None:
-    """空库建表；已有表逐条 no-op。"""
+    """空库建表；已有表逐条 no-op；PostgreSQL 再补触发器/trgm。"""
     connection = schema_editor.connection
-    if connection.vendor != "mysql":
+    if connection.vendor == "mysql":
+        tables = MARIADB_TABLES
+        post_ddl = ()
+    elif connection.vendor == "postgresql":
+        from ._schema_postgres import POST_DDL, TABLES as PG_TABLES
+
+        tables = PG_TABLES
+        post_ddl = POST_DDL
+    else:
         raise RuntimeError(
-            "阶段 1 的初始迁移只支持 MariaDB；PostgreSQL 见 HANDOVER/13 阶段 2"
+            "初始迁移只支持 MariaDB / PostgreSQL；当前为 %s" % connection.vendor
         )
     existing = set(connection.introspection.table_names())
-    for table, ddl in TABLES:
+    for table, ddl in tables:
         if table not in existing:
             schema_editor.execute(ddl)
+    for ddl in post_ddl:
+        schema_editor.execute(ddl)
 
 
 class Migration(migrations.Migration):
