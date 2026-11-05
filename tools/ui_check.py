@@ -36,6 +36,10 @@ import urllib.request
 V2 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, V2)
 os.chdir(V2)
+
+from tools._env import load_dotenv  # noqa: E402
+
+load_dotenv(os.path.join(V2, ".env"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
 # playwright 的 sync API 会在本线程挂一个事件循环，Django 据此判定为「异步上下文」
 # 而拒绝同步 ORM 调用。本脚本的数据库访问都是阻塞式夹具（造/查/清），不是真异步任务。
@@ -49,7 +53,9 @@ from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
 from core.models import Doc, DocRevision, Rundown  # noqa: E402
+from tools.target_user import admin_uid  # noqa: E402
 
+UID = admin_uid()
 PORT = int(os.environ.get("UI_PORT", "8877"))
 BASE = "http://127.0.0.1:%d" % PORT
 FAILS: list[str] = []
@@ -544,7 +550,7 @@ def check_conflict_flow(page) -> None:
     cleanup()
     doc = Doc.objects.create(
         DocTitle=title, DocContent="<p>初始正文</p>",
-        Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        Reporter=UID, type=0, status=0, ver=1, DocData=_dt.now(),
     )
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -705,7 +711,7 @@ def main() -> int:
         return 0
 
     store = SessionStore()
-    store["uid"] = 1
+    store["uid"] = UID
     store.save()
 
     # 修订浮层仅在存在修订记录时渲染：没有就临时造一条，finally 里删掉。
@@ -723,7 +729,7 @@ def main() -> int:
         from django.utils import timezone
 
         DocRevision.objects.create(
-            doc_id=doc_id, ver=999, editor_id=1, editor_name="__ui_check__",
+            doc_id=doc_id, ver=999, editor_id=UID, editor_name="__ui_check__",
             edit_time=timezone.now(), diff_html="I\x1fUI 检查新增行", content="",
         )
         rev_made = True

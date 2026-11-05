@@ -23,6 +23,10 @@ import urllib.request
 V2 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, V2)
 os.chdir(V2)
+
+from tools._env import load_dotenv  # noqa: E402
+
+load_dotenv(os.path.join(V2, ".env"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "1")
 
@@ -34,7 +38,9 @@ from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
 from core.models import Doc, Rundown  # noqa: E402
+from tools.target_user import admin_uid  # noqa: E402
 
+UID = admin_uid()
 PORT = int(os.environ.get("A11Y_PORT", "8891"))
 BASE = "http://127.0.0.1:%d" % PORT
 
@@ -378,7 +384,7 @@ def main(argv: list[str]) -> int:
         return dump_icons()
 
     store = SessionStore()
-    store["uid"] = 1
+    store["uid"] = UID
     store.save()
 
     server = subprocess.Popen(

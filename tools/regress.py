@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """v2 回归基线：页面渲染 + 关键写流程 + 导出产物，全部自清理。
 
-为什么不用 `manage.py test`：本项目的数据表由 SQL 手工维护、没有 migrations，
-Django 的测试库是**空库**，所有查询都会 1146 失败。因此这里直接以管理员会话
-在**真实库**上跑，写操作用可识别的标题并在 `finally` 里删除干净。
+为什么不用 `manage.py test`：回归要覆盖真实业务数据（列表、检索、导出），
+而 Django 测试库是空库；因此这里直接以管理员会话在**真实库**上跑，
+写操作用可识别的标题并在 `finally` 里删除干净。
+
+会话账号：默认自动找 admin 组账号（生产管理员 ID 通常不是 1）；
+也可用 `REGRESS_UID=<账号ID>` 显式指定，避免整批页面 302 到登录页。
 
 用法：
     cd <仓库根> && python3 tools/regress.py            # 全跑
     cd <仓库根> && python3 tools/regress.py pages      # 只跑某组
     cd <仓库根> && python3 tools/regress.py --list     # 列出检查组
+    REGRESS_UID=1000001 python3 tools/regress.py       # 指定生产管理员
 
 退出码：0 全通过；1 有失败（CI/重构前后对比用）。
 """
@@ -22,7 +26,12 @@ import sys
 import traceback
 import zipfile
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from tools._env import load_dotenv  # noqa: E402
+
+load_dotenv(os.path.join(ROOT, ".env"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
 
 import django  # noqa: E402
@@ -34,6 +43,12 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa
 from django.test import Client  # noqa: E402
 
 from core.models import Doc, DocformTpl, Rundown, RundownItem, RundownTpl, Tag  # noqa: E402
+
+
+from tools.target_user import admin_uid  # noqa: E402
+
+ADMIN_UID = admin_uid()
+
 
 # 旧框架残留标记：任一页面出现即视为迁移回退
 LEGACY_MARKERS = (
@@ -56,7 +71,10 @@ def check(name: str, fn) -> None:
             traceback.print_exc()
 
 
-def client_for(uid: int = 1) -> Client:
+def client_for(uid: int | None = None) -> Client:
+    uid = ADMIN_UID if uid is None else int(uid)
+    if not uid:
+        raise RuntimeError("没有可用账号：请设 REGRESS_UID=<管理员账号ID>")
     store = SessionStore()
     store["uid"] = uid
     store.save()
@@ -238,7 +256,7 @@ def group_docs() -> None:
             assert doc, "前置失败：无稿件"
             DocRevision.objects.filter(doc_id=doc.id).delete()
             DocRevision.objects.create(
-                doc_id=doc.id, ver=1, editor_id=1, editor_name="__regress__",
+                doc_id=doc.id, ver=1, editor_id=ADMIN_UID, editor_name="__regress__",
                 edit_time=_dt.now(), diff_html="I\x1f回归新增行", content="",
             )
             try:
@@ -338,7 +356,7 @@ def group_collab() -> None:
     from core import rbac
     from core.models import DocRevision, OAUser
 
-    candidates = list(OAUser.objects.exclude(id=1).order_by("id"))
+    candidates = list(OAUser.objects.exclude(id=ADMIN_UID).order_by("id"))
     other = next((u for u in candidates if rbac.has_perm(u, "docs.edit.any")), None)
     if other is None and candidates:
         other = candidates[0]
@@ -797,7 +815,7 @@ def group_storage() -> None:
         doc = Doc.objects.create(
             DocTitle=marker + " xss",
             DocContent='<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>',
-            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
         )
         try:
             html = get(client, "/docs/%d/preview/" % doc.id)
@@ -813,7 +831,7 @@ def group_storage() -> None:
     def _save_sanitized():
         doc = Doc.objects.create(
             DocTitle=marker + " save", DocContent="<p>base</p>",
-            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
         )
         try:
             resp = client.post("/docs/save/%d/" % doc.id, {
@@ -886,7 +904,7 @@ def group_storage() -> None:
         title = marker + " archived"
         doc = Doc.objects.create(
             DocTitle=title, DocContent="<p>冷备</p>",
-            Reporter=1, type=0, status=0, ver=1, DocData=day, gjdata=day,
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=day, gjdata=day,
         )
         with connection.cursor() as cur:
             cur.execute(
@@ -944,11 +962,11 @@ def group_storage() -> None:
         """编号纯追加：彻底删除留下的空洞不得被新稿回填。"""
         a = Doc.objects.create(
             DocTitle=marker + " idA", DocContent="<p>a</p>",
-            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
         )
         b = Doc.objects.create(
             DocTitle=marker + " idB", DocContent="<p>b</p>",
-            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
         )
         try:
             assert b.id > a.id, "新建编号应递增：%s -> %s" % (a.id, b.id)
@@ -981,7 +999,7 @@ def group_storage() -> None:
     def _soft_delete_flow():
         doc = Doc.objects.create(
             DocTitle=marker + " del", DocContent="<p>x</p>",
-            Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
         )
         try:
             doclist.soft_delete(doc.id, 1)
@@ -1004,7 +1022,7 @@ def group_storage() -> None:
         from core import rbac as _rbac
         from core.models import DocPoolLog, OAUser
 
-        reporter = next((u for u in OAUser.objects.exclude(id=1)
+        reporter = next((u for u in OAUser.objects.exclude(id=ADMIN_UID)
                          if _rbac.group_key_for(u) == "reporter"), None)
         if reporter is None:
             return "无记者账号（跳过）"
@@ -1132,7 +1150,7 @@ def group_storage() -> None:
             # ⑥ 外部编号跳号（新建即彻底删除）不影响本文记录归属
             other = Doc.objects.create(
                 DocTitle=marker + " hist-gap", DocContent="<p>g</p>",
-                Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+                Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
             )
             doclist.hard_delete(other.id)
             _save(DocTitle=title + "-改名2", EditorContent="<p>四次稿</p>")
@@ -1186,7 +1204,7 @@ def group_paging() -> None:
         for i in range(22):
             Doc.objects.create(
                 DocTitle="%s%02d" % (marker, i), DocContent="<p>分页夹具</p>",
-                Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+                Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
             )
 
         def _page_ids(html: str) -> set[str]:
@@ -1371,11 +1389,20 @@ def group_rbac() -> None:
         a = rbac.permissions_for(admin)
         e = rbac.permissions_for(editor)
         r = rbac.permissions_for(reporter)
-        assert a == set(perms_cat.ALL_PERMS), "管理员应拥有全部权限"
-        assert e == set(perms_cat.ALL_PERMS - perms_cat.EDITOR_ONLY), "编辑权限集不符：%s" % (e ^ (perms_cat.ALL_PERMS - perms_cat.EDITOR_ONLY))
-        assert r == {"docs.view", "docs.create", "docs.edit.own", "docs.export",
-                     "search.use", "scores.view"}, "记者权限集不符：%s" % sorted(r)
+        want_a = set(perms_cat.ALL_PERMS)
+        want_e = set(perms_cat.ALL_PERMS - perms_cat.EDITOR_ONLY)
+        want_r = {"docs.view", "docs.create", "docs.edit.own", "docs.export",
+                  "search.use", "scores.view"}
+        # 「缺少默认权限」是代码/升级问题，必须失败；
+        # 「多授」可能是生产在 /roles/ 有意放宽（如编辑也管回收站），只报告不失败。
+        assert not (want_a - a), "管理员缺少权限：%s" % sorted(want_a - a)
+        assert not (want_e - e), "编辑缺少默认权限（检查 RBAC 升级）：%s" % sorted(want_e - e)
+        assert not (want_r - r), "记者缺少默认权限：%s" % sorted(want_r - r)
         assert e < a and r < e, "权限集应逐级收窄"
+        extra_e, extra_r = e - want_e, r - want_r
+        if extra_e or extra_r:
+            return "默认权限齐备；自定义多授：编辑 %s / 记者 %s" % (
+                sorted(extra_e) or "—", sorted(extra_r) or "—")
         return "管理 %d / 编辑 %d / 记者 %d" % (len(a), len(e), len(r))
 
     check("权限：默认矩阵（管理⊃编辑⊃记者）", _defaults)
@@ -1386,14 +1413,14 @@ def group_rbac() -> None:
 
         from core.models import Doc
 
-        rep = next((u for u in OAUser.objects.exclude(id=1)
+        rep = next((u for u in OAUser.objects.exclude(id=ADMIN_UID)
                     if rbac.group_key_for(u) == "reporter"), None)
         if rep is None:
             return "无记者账号（跳过）"
-        admin = OAUser.objects.get(pk=1)
+        admin = OAUser.objects.get(pk=ADMIN_UID)
         mine = Doc.objects.create(DocTitle="__objperm_mine__", Reporter=rep.id, type=0,
                                   status=0, ver=1, DocData=_dt.now())
-        other = Doc.objects.create(DocTitle="__objperm_other__", Reporter=1, type=0,
+        other = Doc.objects.create(DocTitle="__objperm_other__", Reporter=ADMIN_UID, type=0,
                                    status=0, ver=1, DocData=_dt.now())
         try:
             assert rep.has_perm("docs.edit.own", mine), "本人稿件应可编辑"
@@ -1502,7 +1529,7 @@ def group_legacy() -> None:
     check("遗留列：体检命令", _check_cmd)
 
     def _page_consistent():
-        html = client_for(1).get("/roles/").content.decode("utf-8")
+        html = client_for().get("/roles/").content.decode("utf-8")
         has_menu = 'href="/roles/?view=urole"' in html
         expected = rbac.legacy_urole_available()
         assert has_menu == expected, "菜单与列状态不一致（menu=%s, col=%s）" % (has_menu, expected)
@@ -1617,7 +1644,7 @@ def group_site() -> None:
     check("站点：SVG Logo 校验", _svg_logo)
 
     def _pages():
-        admin_client = client_for(1)
+        admin_client = client_for()
         site_html = admin_client.get("/site/").content.decode("utf-8")
         assert "登录页背景" in site_html, "设置页缺少背景块"
         assert 'enctype="multipart/form-data"' in site_html, "设置页缺少上传表单"
@@ -1628,7 +1655,7 @@ def group_site() -> None:
     check("站点：设置页与登录页", _pages)
 
     def _cache_bust():
-        html = client_for(1).get("/docs/").content.decode("utf-8")
+        html = client_for().get("/docs/").content.decode("utf-8")
         assert "app.css?v=" in html, "app.css 未带缓存指纹"
         assert "bs_ui.js?v=" in html, "bs_ui.js 未带缓存指纹"
         return "静态资源带 ?v="
@@ -1710,10 +1737,10 @@ def group_theme() -> None:
     check("主题：解析优先级", _resolve)
 
     def _page():
-        html = client_for(1).get("/docs/?theme=ink").content.decode("utf-8")
+        html = client_for().get("/docs/?theme=ink").content.decode("utf-8")
         assert 'data-theme="ink"' in html, "页面未标记主题"
         assert "--bs-primary-base" in html and "--app-navbar-gradient" in html
-        html2 = client_for(1).get("/manage/").content.decode("utf-8")
+        html2 = client_for().get("/manage/").content.decode("utf-8")
         assert "data-theme=" in html2
         return "页面带 data-theme 与令牌"
 
@@ -1729,6 +1756,8 @@ def group_misc() -> None:
         assert resp.status_code == 200, resp.status_code
         assert resp.json() == {"ok": True}, resp.content[:80]
         assert "no-store" in resp["Cache-Control"], resp["Cache-Control"]
+        if not settings.LEGACY_ASP_ROUTES:
+            return "登录 True（OA_LEGACY_ASP=0，跳过 .asp 匿名探针）"
         anon = Client(HTTP_HOST="localhost").get("/keepalive.asp")
         assert anon.json() == {"ok": False}, anon.content[:80]
         return "登录 True / 匿名 False"
@@ -1737,6 +1766,8 @@ def group_misc() -> None:
 
     def _legacy_routes():
         """旧站 .asp 入口的过渡兼容（受 OA_LEGACY_ASP 开关控制，默认开）。"""
+        if not settings.LEGACY_ASP_ROUTES:
+            return "OA_LEGACY_ASP=0（Full v2，兼容路由已撤）"
         resp = client.get("/register.asp", follow=False)
         assert resp.status_code == 302, "register.asp 返回 %s" % resp.status_code
         assert resp["Location"].startswith("/register/"), resp["Location"]
@@ -1867,7 +1898,7 @@ def group_scope() -> None:
 
     # urole 是遗留列，不是 Django 字段；按身份组挑选（与权限判定同源）
     reporter = next(
-        (u for u in OAUser.objects.exclude(id=1).order_by("id")
+        (u for u in OAUser.objects.exclude(id=ADMIN_UID).order_by("id")
          if rbac.group_key_for(u) == "reporter"),
         None,
     )
@@ -1877,7 +1908,7 @@ def group_scope() -> None:
 
     other_doc = Doc.objects.create(
         DocTitle="__regress_scope_other__", DocContent="<p>其他记者的稿件</p>",
-        Reporter=1, type=0, status=0, ver=1, DocData=_dt.now(),
+        Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now(),
     )
     own_doc = Doc.objects.create(
         DocTitle="__regress_scope_own__", DocContent="<p>本人稿件</p>",
@@ -2144,9 +2175,9 @@ def group_search() -> None:
     from core.search_index import tokens_of
 
     a = Doc.objects.create(DocTitle="__regress_srch_A__ | 防汛演练", DocContent="<p>普通正文</p>",
-                           Reporter=1, type=0, status=0, ver=1, DocData=_dt.now())
+                           Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
     b = Doc.objects.create(DocTitle="__regress_srch_B__ | 普通标题", DocContent="<p>今天开展防汛应急演练</p>",
-                           Reporter=1, type=0, status=0, ver=1, DocData=_dt.now())
+                           Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
     def _cases():
         with connection.cursor() as cur:
             for doc in (a, b):
@@ -2178,7 +2209,7 @@ def group_search() -> None:
     def _short_ascii():
         """英文短词（<3）曾因查询端补 `_` 而永不命中，必须退化 LIKE 后能搜到。"""
         doc = Doc.objects.create(DocTitle="__regress_srch_C__ ddd", DocContent="<p>英文短词</p>",
-                                 Reporter=1, type=0, status=0, ver=1, DocData=_dt.now())
+                                 Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
         try:
             with connection.cursor() as cur:
                 cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
@@ -2417,7 +2448,7 @@ def group_native() -> None:
     def _native_rw():
         doc = Doc.objects.create(
             DocTitle="原 生 结 构", DocContent="<p>天 气</p>",
-            Reporter=1, type=0, status=0, DocData=_dt.now(),
+            Reporter=ADMIN_UID, type=0, status=0, DocData=_dt.now(),
         )
         tag = Tag.objects.create(name="__regress_native__", kind=2)
         try:
@@ -2429,8 +2460,8 @@ def group_native() -> None:
             DocTag.objects.create(doc_id=doc.id, tag_id=tag.id)
             assert DocTag.objects.filter(doc_id=doc.id, tag_id=tag.id).exists(), \
                 "复合主键关联写入/查询失败"
-            DocReporter.objects.create(doc_id=doc.id, user_id=1, score=9.5)
-            assert DocReporter.objects.filter(doc_id=doc.id, user_id=1).exists(), \
+            DocReporter.objects.create(doc_id=doc.id, user_id=ADMIN_UID, score=9.5)
+            assert DocReporter.objects.filter(doc_id=doc.id, user_id=ADMIN_UID).exists(), \
                 "doc_reporters 复合主键写入失败"
         finally:
             DocTag.objects.filter(doc_id=doc.id).delete()
@@ -2473,6 +2504,11 @@ def main(argv: list[str]) -> int:
     if "--list" in argv:
         print("检查组:", " ".join(GROUPS))
         return 0
+    from core.models import OAUser as _OAUser
+
+    _admin = _OAUser.objects.filter(pk=ADMIN_UID).first()
+    print("管理员会话：%s (uid=%d)；可用 REGRESS_UID 覆盖"
+          % ((_admin.username if _admin else "?"), ADMIN_UID))
     names = [a for a in argv if not a.startswith("-")] or list(GROUPS)
     unknown = [n for n in names if n not in GROUPS]
     if unknown:

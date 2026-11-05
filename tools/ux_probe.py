@@ -22,6 +22,10 @@ import urllib.request
 V2 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, V2)
 os.chdir(V2)
+
+from tools._env import load_dotenv  # noqa: E402
+
+load_dotenv(os.path.join(V2, ".env"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "1")
 
@@ -32,6 +36,9 @@ django.setup()
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
+from tools.target_user import admin_uid  # noqa: E402
+
+UID = admin_uid()
 PORT = int(os.environ.get("UI_PORT", "8881"))
 BASE = "http://127.0.0.1:%d" % PORT
 SHOTS = os.path.join(V2, ".screenshots")
@@ -176,7 +183,7 @@ def main() -> int:
 
     os.makedirs(SHOTS, exist_ok=True)
     store = SessionStore()
-    store["uid"] = 1
+    store["uid"] = UID
     store.save()
 
     # 注意：不能把 stdout 接成 PIPE 又不读——runserver 的访问日志会把管道缓冲区写满，
