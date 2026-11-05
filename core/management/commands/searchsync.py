@@ -51,12 +51,10 @@ class Command(BaseCommand):
                         "WHERE table_schema=DATABASE() AND table_name='doc'")
             return {r[0] for r in cur.fetchall()}
 
-    def _fulltexts(self) -> set[str]:
-        with connection.cursor() as cur:
-            cur.execute("SELECT DISTINCT index_name FROM information_schema.statistics "
-                        "WHERE table_schema=DATABASE() AND table_name='doc' "
-                        "AND index_type='FULLTEXT'")
-            return {r[0] for r in cur.fetchall()}
+    def _fulltexts(self) -> dict[str, set[str]]:
+        from core.search_index import fulltext_columns
+
+        return fulltext_columns()
 
     def _init(self) -> bool:
         changed = False
@@ -70,11 +68,20 @@ class Command(BaseCommand):
             changed = True
         have_idx = self._fulltexts()
         for name, column in INDEXES:
-            if name in have_idx:
+            expected = {part.strip() for part in column.split(",")}
+            actual = have_idx.get(name)
+            if actual == expected:
                 continue
+            old = ""
             with connection.cursor() as cur:
+                if actual is not None:
+                    # 同名但列组成错误（例如 ft_doc_both 只建了标题列）：
+                    # 直接沿用会让「正文命中」被 FULLTEXT 预筛静默漏掉。
+                    cur.execute("ALTER TABLE doc DROP INDEX %s" % name)
+                    old = "（原列：%s）" % (", ".join(sorted(actual)) or "无")
                 cur.execute("ALTER TABLE doc ADD FULLTEXT KEY %s (%s)" % (name, column))
-            self.stdout.write("  新增 FULLTEXT %s(%s)" % (name, column))
+            self.stdout.write("  %s FULLTEXT %s(%s)%s" % (
+                "重建" if actual is not None else "新增", name, column, old))
             changed = True
         return changed
 
@@ -124,13 +131,23 @@ class Command(BaseCommand):
         idxs = self._fulltexts()
         missing_cols = [name for name, _ in COLUMNS if name not in cols]
         missing_idx = [name for name, _ in INDEXES if name not in idxs]
+        bad_idx = [
+            (name, expected, idxs.get(name))
+            for name, column in INDEXES
+            for expected in [{part.strip() for part in column.split(",")}]
+            if idxs.get(name) not in (None, expected)
+        ]
 
-        if opts["check"] or missing_cols or missing_idx:
+        if opts["check"] or missing_cols or missing_idx or bad_idx:
             for name in missing_cols:
                 self.stdout.write("  %s 列 %-16s 缺失" % (BAD, name))
             for name in missing_idx:
                 self.stdout.write("  %s 索引 %-16s 缺失" % (BAD, name))
-            if missing_cols or missing_idx:
+            for name, expected, actual in bad_idx:
+                self.stdout.write("  %s 索引 %-16s 列不符：实际 %s / 期望 %s" % (
+                    BAD, name, ", ".join(sorted(actual or [])) or "无",
+                    ", ".join(sorted(expected))))
+            if missing_cols or missing_idx or bad_idx:
                 self.stdout.write("\n先执行：python3 manage.py searchsync --init")
                 raise SystemExit(1)
 

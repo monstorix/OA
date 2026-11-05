@@ -1022,18 +1022,19 @@ def group_storage() -> None:
         from core import rbac as _rbac
         from core.models import DocPoolLog, OAUser
 
-        reporter = next((u for u in OAUser.objects.exclude(id=ADMIN_UID)
-                         if _rbac.group_key_for(u) == "reporter"), None)
-        if reporter is None:
-            return "无记者账号（跳过）"
+        # 必须用**专用临时记者**：生产库里真实记者可能有一两千篇，按记者归档
+        # 会把他的全部稿件都移入冷备（旧版测试正是因此在生产留下 1591 篇冷备）。
+        reporter = OAUser.objects.create(username="__rg_pool_rep__", password="x")
+        _rbac.set_user_group(reporter.id, "reporter")
         before = DocPoolLog.objects.order_by("-id").values_list("id", flat=True).first() or 0
-        a = Doc.objects.create(DocTitle=marker + " poolA", DocContent="<p>a</p>",
-                               Reporter=reporter.id, type=0, status=1, ver=1,
-                               DocData=_dt(2026, 1, 5, 9), gjdata=_dt(2026, 1, 5, 9))
-        b = Doc.objects.create(DocTitle=marker + " poolB", DocContent="<p>b</p>",
-                               Reporter=reporter.id, type=0, status=1, ver=1,
-                               DocData=_dt(2026, 2, 5, 9), gjdata=_dt(2026, 2, 5, 9))
+        a = b = None
         try:
+            a = Doc.objects.create(DocTitle=marker + " poolA", DocContent="<p>a</p>",
+                                   Reporter=reporter.id, type=0, status=1, ver=1,
+                                   DocData=_dt(2099, 12, 31, 9), gjdata=_dt(2099, 12, 31, 9))
+            b = Doc.objects.create(DocTitle=marker + " poolB", DocContent="<p>b</p>",
+                                   Reporter=reporter.id, type=0, status=1, ver=1,
+                                   DocData=_dt(2099, 12, 31, 10), gjdata=_dt(2099, 12, 31, 10))
             client.post("/docs/archive/apply/", {
                 "mode": "reporter", "reporters": str(reporter.id), "action": "archive"})
             assert Doc.objects.filter(id__in=[a.id, b.id], pool=1).count() == 2, "归档未生效"
@@ -1063,9 +1064,9 @@ def group_storage() -> None:
             hot = get(client, "/docs/?pool=0&reporter=%d" % reporter.id)
             assert marker + " poolA" not in hot, "pool=0 仍出现冷备稿"
 
-            # 按日期归档也要能反映「最近入库」：pool_at 与口径无关
+            # 日期口径也用夹具独占的 2099-12-31，避免波及真实稿件
             client.post("/docs/archive/apply/", {
-                "mode": "date", "from": "2026-01-01", "to": "2026-02-28",
+                "mode": "date", "from": "2099-12-31", "to": "2099-12-31",
                 "action": "archive"})
             assert Doc.objects.filter(id__in=[a.id, b.id], pool_at__isnull=False).count() == 2, \
                 "按日期归档未记录入库时间"
@@ -1079,8 +1080,12 @@ def group_storage() -> None:
             assert last.action == "restore", "还原未写台账"
             return "台账 2 笔 / 总览 / 池+记者筛选 均正常"
         finally:
-            Doc.objects.filter(id__in=[a.id, b.id]).delete()
+            ids = [item.id for item in (a, b) if item is not None]
+            if ids:
+                Doc.objects.filter(id__in=ids).delete()
             DocPoolLog.objects.filter(id__gt=before).delete()
+            _rbac.set_user_group(reporter.id, "")
+            reporter.delete()
 
     check("存储池：操作台账与冷备总览", _pool_log)
 
@@ -1211,8 +1216,11 @@ def group_paging() -> None:
             return set(re.findall(r"%s(\d{2})" % marker, html))
 
         def _check_paging():
-            first = _page_ids(get(client, "/search/?ssxs=shi"))
-            second = _page_ids(get(client, "/search/?ssxs=shi&iPageNum=2"))
+            # 必须把结果集限定到本次夹具：生产库有十几万篇，空关键词的第 2 页
+            # 不会包含刚插入的测试稿（曾因此在生产误报「翻页为空」）。
+            url = "/search/?ssxs=shi&keyword=%s" % marker
+            first = _page_ids(get(client, url))
+            second = _page_ids(get(client, url + "&iPageNum=2"))
             assert first, "第 1 页为空"
             assert second, "第 2 页为空（翻页未生效）"
             assert not (first & second), "两页内容重叠：页码被重置，翻页无效"
@@ -1230,7 +1238,9 @@ def group_paging() -> None:
         check("检索：标题命中高亮", _highlight)
 
         def _check_out_of_range():
-            html = get(client, "/search/?ssxs=shi&iPageNum=99")
+            # 同样限定到夹具：否则生产库的「末页」是陈年稿件，不包含 marker，
+            # 断言会误判为「越界页码返回空」。
+            html = get(client, "/search/?ssxs=shi&keyword=%s&iPageNum=99" % marker)
             ids = _page_ids(html)
             assert ids, "越界页码应回落到末页而不是空"
             return "越界回落到末页（%d 条）" % len(ids)

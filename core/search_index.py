@@ -92,6 +92,14 @@ def like_pattern(keyword: str) -> str:
 
 _STATE = {"checked": False, "ok": False}
 
+# 索引名 → 必须包含的列。只数「有几个 FULLTEXT」不够：历史上 `ft_doc_both`
+# 可能只建了标题列，计数仍是 3，但正文查询会被预筛漏掉（生产曾出现「正文命中缺失」）。
+EXPECTED_FULLTEXT = {
+    "ft_doc_title_tokens": {"DocTitleTokens"},
+    "ft_doc_tokens": {"DocTokens"},
+    "ft_doc_both": {"DocTitleTokens", "DocTokens"},
+}
+
 
 def reset_cache() -> None:
     """DDL 变更后（或测试里）重新探测。"""
@@ -99,8 +107,24 @@ def reset_cache() -> None:
     _STATE["ok"] = False
 
 
+def fulltext_columns() -> dict[str, set[str]]:
+    """读取 doc 表所有 FULLTEXT 的列组成（索引名 → 列集合）。"""
+    from django.db import connection
+
+    result: dict[str, set[str]] = {}
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT index_name, column_name FROM information_schema.statistics "
+            "WHERE table_schema=DATABASE() AND table_name='doc' "
+            "AND index_type='FULLTEXT' ORDER BY index_name, seq_in_index"
+        )
+        for name, column in cur.fetchall():
+            result.setdefault(name, set()).add(column)
+    return result
+
+
 def available() -> bool:
-    """检索索引是否就绪（两个 token 列 + 三个 FULLTEXT）。
+    """检索索引是否就绪（两个 token 列 + 三个 FULLTEXT，且列组成正确）。
 
     调用方在未就绪时**降级为纯 LIKE**：曾经因为「代码先上线、DDL 没执行」，
     `MATCH(DocTokens)` 直接 Unknown column → 检索页 500。降级慢一点，但不会挂。
@@ -118,12 +142,10 @@ def available() -> bool:
                 "WHERE table_schema=DATABASE() AND table_name='doc' "
                 "AND column_name IN ('DocTitleTokens','DocTokens')")
             columns = cur.fetchone()[0]
-            cur.execute(
-                "SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics "
-                "WHERE table_schema=DATABASE() AND table_name='doc' "
-                "AND index_type='FULLTEXT'")
-            indexes = cur.fetchone()[0]
-        ok = columns >= 2 and indexes >= 3
+        actual = fulltext_columns()
+        ok = columns >= 2 and all(
+            actual.get(name) == cols for name, cols in EXPECTED_FULLTEXT.items()
+        )
     except Exception:  # noqa: BLE001 —— 探测失败按不可用处理，宁可慢不可挂
         ok = False
     _STATE["checked"], _STATE["ok"] = True, ok
