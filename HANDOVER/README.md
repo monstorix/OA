@@ -4,8 +4,9 @@
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
 - 新栈位置：**仓库根**（`manage.py` 在根目录；Django 5.2 + Python 3.14）
-- 旧 ASP 站：已整体移入 **`v1/`**（部署时单独指向该目录即可）
-- 数据库：与旧 ASP 站共用的 MariaDB 旧库；HANDOVER/13 阶段 1 已把结构搬进
+- 旧 ASP 站：代码已整体移入 **`v1/`**；**生产 ASP 机已于 2026-11-05 关机**，
+  `v1/` 仅作代码档案，不再对外服务
+- 数据库：v2 独占的 MariaDB；HANDOVER/13 阶段 1 已把结构搬进
   `core/migrations`（已有库首次 `migrate` 只登记状态，不改 15 张业务表）
 
 ## 仓库布局（2026-11-03 起）
@@ -21,6 +22,7 @@
 
 ## 一句话状态
 
+**生产已运行 Full v2（ASP 机已关机）**：旧 ASP 不再作为回滚路径，`v1/` 仅作代码档案。
 **模块迁移与 Bootstrap 6 重构均已完成**：全部 24 个模板统一 `extends "base_bs6.html"`，新栈不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。**2026-11-03 已完成分支预清理**：旧 ASP 文件全部归入 `v1/`，新栈提到仓库根，静态资源自包含（不再通过 `STATICFILES_DIRS` 借用旧站目录）。
 
 ## 四大任务
@@ -38,7 +40,7 @@
 - [02-架构与约定.md](./02-架构与约定.md)
 - [03-验证与后续.md](./03-验证与后续.md)
 - [07-设计系统.md](./07-设计系统.md)（当前与后续页面必须遵守的 Bootstrap 6 组件规范）
-- [08-迭代清单.md](./08-迭代清单.md)（并行试运行 → 正式切换 → 清理，含回滚手册）
+- [08-迭代清单.md](./08-迭代清单.md)（Full v2 运维 → 清理 → 数据库演进，含回滚手册）
 - [09-Django能力盘点.md](./09-Django能力盘点.md)（框架债务评估：哪些原生能力该用、哪些坚持自研）
 - [10-ASP经验移植清单.md](./10-ASP经验移植清单.md)（v1 的 262 条经验注释归档与移植结论）
 - [11-存储架构研判.md](./11-存储架构研判.md)（稿件分流/回收站/分区表研判：20 万行 POC 数据支撑）
@@ -102,6 +104,8 @@ python3 manage.py runserver 127.0.0.1:8802
 - **生产流程**：`config/db.example.toml` / `config/postgres.example.toml` 作为手动建库后的
   目标填写入口（`OA_DB_CONFIG` / `OA_PG_CONFIG`）；新增 `dbport fingerprint` 做迁移前后
   结构比对；完整步骤见 13 文档 8.4 / 8.5。
+- **口径修正（2026-11-05）**：生产 ASP 机已关机、现运行 Full v2；08/13 已移除
+  「并行试运行 / 回切旧站 / 冻结旧站写入」步骤，D1/D3 可随时执行。
 - **验证**：`regress` 141/141；`ui_check` 全绿；空库冻结 DDL 15 表临时建/删通过。
 
 ## 本轮（2026-11-04）要点 — 存储池页面收敛
@@ -345,6 +349,6 @@ python3 manage.py runserver 127.0.0.1:8802
      `0001_initial`（冻结 DDL）、已有库 `migrate` 零结构变更；阶段 2 前先完成
      5 个 upsert / `next_doc_id` 改造，再用生产快照复跑 `dbport` 校验；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
-   - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
-     并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；
+   - **部署**：仓库根即 Django 站点根（`manage.py` 在根）；`v1/` 仅作代码档案，
+     不再单独部署。生产设 `OA_PARALLEL=0`、`OA_LEGACY_ASP=0`，并保留 `config/site.yaml`；
    - 每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。
