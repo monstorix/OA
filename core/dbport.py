@@ -617,12 +617,18 @@ def _rewrite_regexp(expr: str) -> str:
     return "".join(out)
 
 
-# MariaDB 的 `[[:space:]]` 走 Unicode 属性，连 NBSP（U+00A0）、U+2007、U+202F、
-# U+200B、U+FEFF 都算空白；PostgreSQL 的 `[[:space:]]` 在 C locale 下不认这些。
-# 生产快照里 DocContent 的 `&nbsp;` 实体/实际 NBSP 因此只在 MariaDB 生成列被删掉，
-# PG 会留下 `\xa0`，verify 的「含生成列校验」就会报差异（存储列仍一致）。
-PG_SPACE_CLASS = r"[[:space:]　\u00A0\u2007\u202F\u200B\uFEFF]"
-PG_SPACE_CLASS_NO_IDEOGRAPHIC = r"[[:space:]\u00A0\u2007\u202F\u200B\uFEFF]"
+# MariaDB 的 `[[:space:]]` 走 Unicode 属性，连 NBSP（U+00A0）、NEL、软连字符、
+# 零宽连接符等也算空白；PostgreSQL 的 `[[:space:]]` 在 C locale 下不认这些。
+# 生产快照里 DocContent 的实际 NBSP 因此只在 MariaDB 生成列被删掉，PG 会留下
+# `\xa0`，verify 的「含生成列校验」就会报差异（存储列仍一致）。
+PG_SPACE_CLASS = (
+    r"[[:space:]　\u0085\u00A0\u00AD\u180E\u2007"
+    r"\u200B\u200C\u200D\u202F\u2060\uFEFF]"
+)
+PG_SPACE_CLASS_NO_IDEOGRAPHIC = (
+    r"[[:space:]\u0085\u00A0\u00AD\u180E\u2007"
+    r"\u200B\u200C\u200D\u202F\u2060\uFEFF]"
+)
 
 
 def pg_generated_expr(expr: str) -> str:
@@ -982,7 +988,7 @@ def _compare_generated(tables: list[TableMeta], snap: Path, schema: str,
     out = []
     for table in tables:
         gens = [c for c in table.columns if c.generated]
-        if not gens or not table.pk or limit <= 0:
+        if not gens or not table.pk:
             continue
         pk = table.pk[0]
         expected: dict = {}
@@ -993,7 +999,7 @@ def _compare_generated(tables: list[TableMeta], snap: Path, schema: str,
                     continue
                 obj = json.loads(line)
                 expected[obj[pk].get("i")] = {c.name: obj.get(c.name) for c in gens}
-                if len(expected) >= limit:
+                if limit and len(expected) >= limit:
                     break
         if not expected:
             continue
@@ -1061,15 +1067,29 @@ def verify_pg(snapshot_dir: str | os.PathLike, dsn: str, schema: str = "public",
                 "full_digest_ok": full_ok,
             }
             report["tables"].append(item)
-            report["ok"] = report["ok"] and stored_ok
+            report["ok"] = report["ok"] and stored_ok and full_ok
             if not stored_ok:
                 print("  ✗ %-16s 行数 %d/%d 校验和%s" % (
                     table.name, count, table.row_count,
                     "一致" if h_stored.hexdigest() == table.stored_digest else "不一致"))
 
         generated = _compare_generated(tables, snap, schema, conn, sample_generated)
+        # 抽样 0 差异但 full_digest 失败，说明差异在今天抽样没覆盖到的行。
+        # 失败时自动全表比对生成列，直接给出具体行，而不是只报一个 ✗。
+        failed = {item["table"] for item in report["tables"]
+                  if not item["full_digest_ok"]}
+        if failed and sample_generated > 0:
+            by_name = {item["table"]: item for item in generated}
+            for item in _compare_generated(
+                    [t for t in tables if t.name in failed], snap, schema, conn, 0):
+                by_name[item["table"]] = item
+            generated = [by_name[t.name] for t in tables if t.name in by_name]
+            report["generated_full_scan"] = True
         report["generated"] = generated
-        report["generated_ok"] = all(g["mismatch_count"] == 0 for g in generated)
+        report["generated_ok"] = (
+            all(g["mismatch_count"] == 0 for g in generated)
+            and all(item["full_digest_ok"] for item in report["tables"])
+        )
 
         # 序列：下一个编号必须等于旧库 AUTO_INCREMENT（只增不退，见 13 文档 7.7）
         seqs = []

@@ -155,16 +155,17 @@ class Command(BaseCommand):
                 if not item["ok"]:
                     print("  · %-16s 实际 %s / 期望 %s" % (
                         item["table"], item["next"], item["expected"]))
+        full = "（全表）" if verify.get("generated_full_scan") else ""
         for g in verify.get("generated", []):
             if g["mismatch_count"]:
-                print("生成列抽查 %s：%d 行中 %d 处不一致（前 3 条）" % (
-                    g["table"], g["checked"], g["mismatch_count"]))
-                for m in g["mismatches"][:3]:
+                print("生成列比对%s %s：%d 行中 %d 处不一致（前 10 条）" % (
+                    full, g["table"], g["checked"], g["mismatch_count"]))
+                for m in g["mismatches"][:10]:
                     print("  · pk=%s %s 源=%s 目标=%s" % (
                         m["pk"], m["column"], m["source"], m["target"]))
         if verify.get("generated"):
-            print("生成列抽查：%s" % (
-                "全部一致" if verify.get("generated_ok") else "有差异"))
+            print("生成列比对%s：%s" % (
+                full, "全部一致" if verify.get("generated_ok") else "有差异"))
 
     @staticmethod
     def _write_json(path: str, data: dict) -> None:

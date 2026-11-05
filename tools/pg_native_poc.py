@@ -93,7 +93,8 @@ class Doc(models.Model):
             Func(F("DocTitle"),
                  function="REGEXP_REPLACE",
                  template="regexp_replace(COALESCE(%(expressions)s,''), "
-                          "'[[:space:]　\\u00A0\\u2007\\u202F\\u200B\\uFEFF]+', '', 'g')"),
+                          "'[[:space:]　\\u0085\\u00A0\\u00AD\\u180E\\u2007"
+                          "\\u200B\\u200C\\u200D\\u202F\\u2060\\uFEFF]+', '', 'g')"),
             function="REGEXP_REPLACE",
             template="%(expressions)s"),
         output_field=models.TextField(),
@@ -107,7 +108,8 @@ class Doc(models.Model):
                           "'<[^>]+>', ' ', 'g')"),
             function="REGEXP_REPLACE",
             template="regexp_replace(%(expressions)s, "
-                     "'[[:space:]　\\u00A0\\u2007\\u202F\\u200B\\uFEFF]+', '', 'g')"),
+                     "'[[:space:]　\\u0085\\u00A0\\u00AD\\u180E\\u2007"
+                     "\\u200B\\u200C\\u200D\\u202F\\u2060\\uFEFF]+', '', 'g')"),
         output_field=models.TextField(),
         db_persist=True,
     )
