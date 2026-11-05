@@ -14,6 +14,7 @@ v1/templates/wrk/
 .secret_key
 .env
 config/db.toml
+config/db.prod.toml
 config/postgres.toml
 staticfiles/
 media/

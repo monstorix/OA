@@ -58,6 +58,7 @@ class Command(BaseCommand):
 
         db = connection.settings_dict
         say(OK, "数据库配置", dbmeta.describe())
+        say(OK, "数据库配置文件", getattr(settings, "DB_CONF_FILE", "") or "（未使用 TOML，来源 env/default）")
         if dbmeta.is_default("password") and not db.get("PASSWORD"):
             say(WARN, "数据库口令", "未通过环境变量（MYSQL_PASSWORD）或 TOML 提供")
             problems.append("数据库口令未配置")

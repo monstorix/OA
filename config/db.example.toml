@@ -1,15 +1,22 @@
 # MariaDB 目标库配置模板（HANDOVER/13 阶段 1）。
 #
-# 手动创建目标库后，复制本文件并填写：
-#     cp config/db.example.toml config/db.toml
-#     chmod 600 config/db.toml
+# **生产优先用 systemd EnvironmentFile 提供 MYSQL_***，不要依赖隐式 config/db.toml：
+# gunicorn 不加载 manage.py 的 .env；若 systemd 缺 EnvironmentFile，Django 会回退到
+# config/db.toml / 内置 gjxt 默认值（曾导致 1698 Access denied）。
 #
-# 然后用它执行迁移/自检（不要提交 config/db.toml，仓库已忽略）：
-#     OA_DB_CONFIG=config/db.toml python3 manage.py install --check
-#     OA_DB_CONFIG=config/db.toml python3 manage.py migrate --plan
-#     OA_DB_CONFIG=config/db.toml python3 manage.py migrate
+# 如确需文件式配置，建议用**生产专用文件名**并把路径写进 systemd：
+#     cp config/db.example.toml config/db.prod.toml
+#     chmod 600 config/db.prod.toml
+#     # /etc/systemd/system/oa.service 的 EnvironmentFile 里加：
+#     #   OA_DB_CONFIG=/srv/oa/config/db.prod.toml
+#
+# 然后 gunicorn 与 manage.py 共用同一份配置：
+#     OA_DB_CONFIG=config/db.prod.toml python3 manage.py install --check
+#     OA_DB_CONFIG=config/db.prod.toml python3 manage.py migrate --plan
+#     OA_DB_CONFIG=config/db.prod.toml python3 manage.py migrate
 #
 # 环境变量 MYSQL_* 优先于本文件；口令不要写进命令行历史。
+# 生产若解析到 gjxt@gjxt，Django 会拒绝启动（除非显式 OA_ALLOW_DEV_DB=1）。
 
 [db]
 # 手动创建的目标库名，例如 "gjxt_stage1"

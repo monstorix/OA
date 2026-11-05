@@ -67,12 +67,19 @@ SENTENCES = [
 def my_conn(db: str | None = None):
     import pymysql
 
+    user = os.environ.get("MYSQL_USER", "").strip()
+    database = (db or os.environ.get("MYSQL_DATABASE", "")).strip()
+    if not user or not database:
+        raise RuntimeError(
+            "拒绝使用内置测试库默认值：请显式设置 MYSQL_USER 与 MYSQL_DATABASE，"
+            "或给 my_conn() 传入目标库名（20k 夹具只写 test_oa_poc）"
+        )
     return pymysql.connect(
         host=os.environ.get("MYSQL_HOST", "127.0.0.1"),
         port=int(os.environ.get("MYSQL_PORT", "3306")),
-        user=os.environ.get("MYSQL_USER", "gjxt"),
+        user=user,
         password=os.environ.get("MYSQL_PASS") or os.environ.get("MYSQL_PASSWORD", ""),
-        database=db or os.environ.get("MYSQL_DATABASE", "gjxt"),
+        database=database,
         charset="utf8mb4", autocommit=True,
     )
 

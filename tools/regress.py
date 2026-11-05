@@ -2090,6 +2090,8 @@ def group_dbconf() -> None:
 
     saved = {k: os.environ.pop(k) for k in list(os.environ)
              if k.startswith('MYSQL_') or k == 'OA_DB_CONFIG'}
+    saved_debug = os.environ.get('OA_DEBUG')
+    os.environ['OA_DEBUG'] = '1'   # 本组只测配置链，不触发生产 fail-fast 校验
 
     def _alias():
         os.environ['MYSQL_PASSWORD'] = 'alias-pass'
@@ -2159,6 +2161,10 @@ def group_dbconf() -> None:
             if k.startswith('MYSQL_'):
                 del os.environ[k]
         os.environ.update(saved)
+        if saved_debug is None:
+            os.environ.pop('OA_DEBUG', None)
+        else:
+            os.environ['OA_DEBUG'] = saved_debug
 
 
 def group_search() -> None:

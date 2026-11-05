@@ -13,8 +13,16 @@
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+def _running_gunicorn() -> bool:
+    """是否由 gunicorn 加载（argv 可能是 python + gunicorn，也可能是 gunicorn 本身）。"""
+    return "gunicorn" in " ".join(sys.argv[:3]).lower()
 
 BASE_DIR = Path(__file__).resolve().parent.parent      # 仓库根（manage.py 所在处）
 
@@ -50,7 +58,12 @@ def _engine_db_conf() -> dict:
         port = 3306
     """
     conf: dict = {}
-    cfg_path = os.environ.get("OA_DB_CONFIG", "").strip() or str(BASE_DIR / "config" / "db.toml")
+    explicit_cfg = os.environ.get("OA_DB_CONFIG", "").strip()
+
+    # OA_DB_CONFIG 显式指定 → 读它；否则读开发便利的 config/db.toml。
+    # 注意：生产若只注入部分 MYSQL_*，缺的项会从该文件补齐，可能混入测试机配置。
+    # 下面的生产校验会拒绝这种混用（见 sources 计算之后）。
+    cfg_path = explicit_cfg or str(BASE_DIR / "config" / "db.toml")
     try:
         with Path(cfg_path).expanduser().open("rb") as fh:
             conf = tomllib.load(fh).get("db", {})
@@ -72,6 +85,40 @@ def _engine_db_conf() -> dict:
     password, pass_src = _pick(("MYSQL_PASSWORD", "MYSQL_PASS"), "password", "")
     host, host_src = _pick(("MYSQL_HOST",), "host", "127.0.0.1")
     port_raw, port_src = _pick(("MYSQL_PORT",), "port", "3306")
+    sources = {
+        "name": name_src, "user": user_src, "password": pass_src,
+        "host": host_src, "port": port_src,
+    }
+    # 生产禁止静默回退到内置默认值/测试库：gunicorn 不读 .env，只靠 systemd
+    # EnvironmentFile；若该文件缺失，旧实现会悄悄连到 gjxt 测试库（曾导致 1698）。
+    is_gunicorn = _running_gunicorn()
+    if (os.environ.get("OA_DEBUG", "1") == "0" or is_gunicorn):
+        if is_gunicorn and os.environ.get("OA_DEBUG", "1") != "0":
+            raise ImproperlyConfigured(
+                "gunicorn 下必须显式设置 OA_DEBUG=0（当前未设置）。"
+                "请检查 systemd EnvironmentFile；调试模式不应对外服务。"
+            )
+        missing = [key for key in ("name", "user") if sources[key] == "default"]
+        if missing:
+            raise ImproperlyConfigured(
+                "生产数据库配置缺失（%s 使用内置默认值）。请在 systemd 的 "
+                "EnvironmentFile 提供 MYSQL_*，或设置 OA_DB_CONFIG 指向目标 TOML；"
+                "不要只在 manage.py 的临时 shell 里 export。" % "、".join(missing)
+            )
+        if (not explicit_cfg and any(src == "toml" for src in sources.values())):
+            raise ImproperlyConfigured(
+                "生产环境禁止隐式读取 %s。请设置 OA_DB_CONFIG 指向生产专用 TOML，"
+                "或完整提供 MYSQL_*（gunicorn 的 systemd EnvironmentFile）。"
+                % cfg_path
+            )
+        if (name == "gjxt" and user == "gjxt"
+                and os.environ.get("OA_ALLOW_DEV_DB", "") != "1"):
+            raise ImproperlyConfigured(
+                "生产环境解析到开发/测试库 gjxt@gjxt（来源：%s）。请检查 "
+                "config/db.toml 是否被测试机文件覆盖，或 gunicorn 是否缺少 "
+                "EnvironmentFile；如确为生产库，设 OA_ALLOW_DEV_DB=1 后重启。"
+                % (sources.get("name"),)
+            )
     return {
         "name": name,
         "user": user,
@@ -79,10 +126,9 @@ def _engine_db_conf() -> dict:
         "host": host,
         "port": int(port_raw),
         # install --check 用：显示每项来自哪里，便于排查「似乎没读 env」
-        "_sources": {
-            "name": name_src, "user": user_src, "password": pass_src,
-            "host": host_src, "port": port_src,
-        },
+        "_sources": sources,
+        # 只有真正有键取自 TOML 时才算「使用了文件」，避免启动日志误导
+        "_file": cfg_path if any(src == "toml" for src in sources.values()) else "",
     }
 
 
@@ -178,6 +224,8 @@ def _db_options() -> dict:
 
 
 DB_CONF_SOURCES = _db.pop("_sources")
+# 实际读取到的 TOML 路径（未读到文件时为空）；启动日志/自检用它定位目标库来源
+DB_CONF_FILE = _db.pop("_file", "")
 
 DATABASES = {
     "default": {
