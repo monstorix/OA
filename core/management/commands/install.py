@@ -3,8 +3,9 @@
 设计取向（与旧站 `install.asp` 的区别）：
 - 旧站把安装做进 Web 前端（897 行页面），部署期就要对着浏览器点，且页面上要处理
   「已安装判定/锁文件/模板校验」等一大堆状态，维护成本高；
-- 这里改为 `manage.py` 子命令：**纯命令行、可脚本化、失败即非零退出**，
-  结构建表复用「数据迁移体检」的同一套探测/补齐逻辑（单一事实来源）。
+- 这里改为 `manage.py` 子命令：**纯命令行、可脚本化、失败即非零退出**；
+  HANDOVER/13 阶段 1 起，结构由 `migrations`（core.0001_initial）负责，
+  安装流程只负责调用 `migrate` + 索引体检 + 检索回填。
 
 用法：
     python3 manage.py install --check          # 只自检，不写库
@@ -77,6 +78,17 @@ class Command(BaseCommand):
             problems.append("数据库不可连接")
             return problems
 
+        try:
+            from django.db.migrations.recorder import MigrationRecorder
+
+            applied = MigrationRecorder(connection).applied_migrations()
+            if ("core", "0001_initial") in applied:
+                say(OK, "数据库迁移", "core.0001_initial 已应用")
+            else:
+                say(WARN, "数据库迁移", "未应用：python3 manage.py migrate")
+        except Exception as exc:  # noqa: BLE001
+            say(WARN, "数据库迁移", "无法读取迁移记录：%s" % str(exc)[:60])
+
         cfg_path = settings.SITE_CONFIG
         if cfg_path.exists():
             if cfg_path.name == "site.yaml.asp":
@@ -133,26 +145,29 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ 建表
     def _ensure_tables(self) -> list[str]:
-        from core import migrate_views as mv
+        """结构由 migrations 负责：已有库只登记状态，空库按冻结 DDL 建表。"""
+        from django.core.management import call_command
 
-        print("\n[2/3] 表结构与生成列")
-        checks, columns, tables = mv._probe_structure()
-        bad = [c["label"] for c in checks if not c["ok"]]
-        if not bad:
-            say(OK, "结构完整", "8 张表与 10 个必需列均已存在")
-            return []
-        say(WARN, "需补齐", "、".join(bad))
-        errors = mv._fix_structure(columns, tables)
-        if errors:
-            for item in errors:
-                say(BAD, "补齐失败", item[:90])
-            return errors
-        checks, _columns, _tables = mv._probe_structure()
-        still = [c["label"] for c in checks if not c["ok"]]
-        if still:
-            say(BAD, "仍未补齐", "、".join(still))
-            return still
-        say(OK, "结构补齐完成", "已按需创建表/列")
+        print("\n[2/3] 数据库结构（migrations）")
+        try:
+            call_command("migrate", interactive=False, verbosity=1)
+        except Exception as exc:  # noqa: BLE001
+            say(BAD, "迁移失败", str(exc)[:120])
+            return [str(exc)]
+        say(OK, "结构就绪", "core.0001_initial（已有表不改结构）")
+
+        # 老库可能跳过过某个版本的存储列/索引：保留体检/修复入口
+        for command in ("docstorage", "dbindex"):
+            try:
+                if command == "docstorage":
+                    call_command(command, init=True)
+                else:
+                    call_command(command, check=True)
+            except SystemExit:
+                say(BAD, "结构体检", "%s 未通过；按提示执行修复命令" % command)
+                return ["%s 未通过" % command]
+            except Exception as exc:  # noqa: BLE001
+                say(WARN, "结构体检", "%s：%s" % (command, str(exc)[:60]))
         return []
 
     # ------------------------------------------------------------------ 管理员

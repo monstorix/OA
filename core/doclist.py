@@ -55,8 +55,8 @@ def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
         return {}
     links = list(
         DocTag.objects.filter(doc_id__in=doc_ids)
-        .order_by("doc_id", "tags_id")
-        .values_list("doc_id", "tags_id")
+        .order_by("doc_id", "tag_id")
+        .values_list("doc_id", "tag_id")
     )
     tag_ids = {int(tag_id) for _, tag_id in links}
     tags = {tag.id: tag for tag in Tag.objects.filter(id__in=tag_ids)}

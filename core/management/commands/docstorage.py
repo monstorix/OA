@@ -1,7 +1,10 @@
-"""稿件存储结构维护：回收站列 + 存储池列与索引（幂等，可重复执行）。
+"""稿件存储结构体检与修复：回收站列 + 存储池列与索引（幂等）。
+
+HANDOVER/13 阶段 1 起，这些列/索引已由 `core.0001_initial` 建出；本命令保留为
+**老库修复/体检**入口（当年跳过了某个版本升级时用），新部署不需要手动跑。
 
 用法：
-    python3 manage.py docstorage --init     # 建列与索引
+    python3 manage.py docstorage --init     # 补缺列与索引
     python3 manage.py docstorage --check    # 体检，缺失则非零退出
 
 进度输出：DDL 在 2 万行以上的表上可能耗时数十秒，这里**逐步先报「要做什么」再执行**，

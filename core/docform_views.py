@@ -422,10 +422,10 @@ def docform_meta(request):
                         Tag.objects.filter(kind=3).values_list("id", flat=True)
                     )
                     DocTag.objects.filter(
-                        doc_id=row["id"], tags_id__in=type_ids
+                        doc_id=row["id"], tag_id__in=type_ids
                     ).delete()
                     DocTag.objects.filter(
-                        doc_id=row["id"], tags_id__in=column_ids
+                        doc_id=row["id"], tag_id__in=column_ids
                     ).delete()
                     new_tags: list[int] = []
                     if row["type_tag_id"] > 0:

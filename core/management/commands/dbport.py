@@ -2,6 +2,7 @@
 
 子命令：
     audit      结构盘点 + 模型漂移 + 换引擎阻塞项（只读，可在生产跑）
+    fingerprint 业务表结构指纹（migrate 前后比对，只读）
     snapshot   导出结构、数据与校验清单（只读，一致性快照）
     restore    把快照灌进 PostgreSQL 并校验（演练目标库）
     verify     对已有 PostgreSQL 目标库重算校验和
@@ -35,6 +36,10 @@ class Command(BaseCommand):
         p_audit.add_argument("--json", dest="json_out", metavar="FILE",
                              help="把完整报告写成 JSON")
 
+        p_fp = sub.add_parser("fingerprint", help="业务表结构指纹（只读）")
+        p_fp.add_argument("--tables", help="只看这些表（逗号分隔）")
+        p_fp.add_argument("--json", dest="json_out", metavar="FILE")
+
         p_snap = sub.add_parser("snapshot", help="导出一致性快照（只读）")
         p_snap.add_argument("--out", required=True, help="输出目录")
         p_snap.add_argument("--tables", help="只导出这些表（逗号分隔）")
@@ -62,6 +67,18 @@ class Command(BaseCommand):
             dbport.print_audit(report)
             if opts.get("json_out"):
                 self._write_json(opts["json_out"], report)
+            return
+
+        if cmd == "fingerprint":
+            tables = [t.strip() for t in (opts.get("tables") or "").split(",") if t.strip()]
+            result = dbport.fingerprint(tables or None)
+            print("源库：%s / %s" % (result["engine"], result["database"]))
+            for name in sorted(result["tables"]):
+                print("  %-16s %s" % (name, result["tables"][name][:16]))
+            print("合计 %d 表 · digest %s" % (
+                len(result["tables"]), result["digest"]))
+            if opts.get("json_out"):
+                self._write_json(opts["json_out"], result)
             return
 
         if cmd == "snapshot":

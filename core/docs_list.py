@@ -225,12 +225,12 @@ def doc_batch_tag(request):
             # 同类别标签互斥：按 doc_id 集合一次删除，而不是逐篇 DELETE
             DocTag.objects.filter(
                 doc_id__in=targets,
-                tags_id__in=Tag.objects.filter(kind=2).values("id"),
+                tag_id__in=Tag.objects.filter(kind=2).values("id"),
             ).delete()
         # 批量挂接：N 篇一次往返（原实现逐篇 INSERT），ignore_conflicts 等价于
         # 原来的 ON DUPLICATE KEY UPDATE（已存在的关联直接跳过）
         DocTag.objects.bulk_create(
-            [DocTag(doc_id=doc_id, tags_id=tag_id) for doc_id in targets],
+            [DocTag(doc_id=doc_id, tag_id=tag_id) for doc_id in targets],
             ignore_conflicts=True,
         )
     separator = "&" if "?" in next_url else "?"

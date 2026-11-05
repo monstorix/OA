@@ -1,17 +1,59 @@
-"""旧库表的只读映射（managed=False）。
+"""业务模型（Django 原生结构，2026-11-05 起）。
 
-第二阶段不改表结构：所有模型均 managed=False，Django 不建表、不改表，
-旧站 ASP 逻辑完全不受影响。字段名刻意沿用旧库原始大小写，便于与
-VBScript 侧逐字段对照（不按 PEP8 重命名）。
+HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `searchsync` / `docstorage`
+手工维护，而是由 `core/migrations/0001_initial.py` 表达。已有库用
+`SeparateDatabaseAndState` **只登记状态、不改结构**；空库（测试/新部署）由
+`schema_editor` 建表 + `RunSQL` 补 FULLTEXT。
 
-注意：
-- 生成列 DocPlain / DocTitlePlain 由数据库自行维护，代码只读不写。
-- 无独立主键的关联表（doc_tags / doc_reporters / doc_edit_locks /
-  doc_old_map）在旧库中是复合键；此处取首列作 Django 主键以满足 ORM
-  约束，仅用于读取，不要通过 save()/delete() 写回。
+字段名刻意沿用旧库原始大小写（`DocTitle` / `Reporter` / `DocPlain`…），
+便于与旧 ASP 逐字段对照，不按 PEP8 重命名。
+
+结构表达说明：
+- `DocPlain` / `DocTitlePlain` 是 `GeneratedField(db_persist=True)`；表达式当前按
+  MariaDB 方言写（与现库一致），阶段 2 切 PostgreSQL 时用新 migration 替换；
+- `doc_tags` / `doc_reporters` / `doc_edit_locks` 使用 Django 5.2 的
+  `CompositePrimaryKey` + 真外键，取代「取首列当主键、只读」的权宜写法；
+- FULLTEXT（bigram 检索）模型无法表达，仍在 migration 的 `RunSQL` 里；
+- 旧库遗留列 `oauser.urole` / `sflk` 不映射：它们是 D3 要删除的列，新部署不需要，
+  旧环境由 `legacy` 命令自行探测（列在就兼容、列删就跳过）。
 """
 
 from django.db import models
+from django.db.models import F, Func, Q
+
+from core.fields import NaiveDateTimeField
+
+
+def _strip_spaces(expr):
+    """MariaDB 3 参数 regexp_replace（默认全替换）：去掉 HTML 标签后的空白。
+
+    外层再套一层 `Func(template='%(expressions)s')` 是 Django `GeneratedField`
+    的常见写法：内层负责生成函数调用，外层只把结果原样嵌入 DDL。
+    """
+
+    return Func(
+        Func(
+            expr,
+            function="REGEXP_REPLACE",
+            template="regexp_replace(COALESCE(%(expressions)s,''), "
+                     "'[[:space:]　]+', '')",
+        ),
+        function="REGEXP_REPLACE",
+        template="%(expressions)s",
+    )
+
+
+DOC_PLAIN = Func(
+    Func(
+        F("DocContent"),
+        function="REGEXP_REPLACE",
+        template="regexp_replace(COALESCE(%(expressions)s,''), '<[^>]+>', ' ')",
+    ),
+    function="REGEXP_REPLACE",
+    template="regexp_replace(%(expressions)s, '[[:space:]　]+', '')",
+)
+
+DOC_TITLE_PLAIN = _strip_spaces(F("DocTitle"))
 
 
 class Doc(models.Model):
@@ -19,28 +61,47 @@ class Doc(models.Model):
 
     id = models.AutoField(primary_key=True)
     DocTitle = models.TextField(null=True, blank=True)
-    DocData = models.DateTimeField(null=True, blank=True)   # 旧库字段名易误解，实为时间
+    DocData = NaiveDateTimeField(null=True, blank=True)   # 旧库字段名易误解，实为时间
     DocContent = models.TextField(null=True, blank=True)
-    gjdata = models.DateTimeField(null=True, blank=True)
+    gjdata = NaiveDateTimeField(null=True, blank=True)
     Reporter = models.IntegerField(null=True, blank=True)
     modder = models.IntegerField(null=True, blank=True)
-    modtime = models.DateTimeField(null=True, blank=True)
+    modtime = NaiveDateTimeField(null=True, blank=True)
     status = models.BigIntegerField(null=True, blank=True)
     type = models.BigIntegerField(null=True, blank=True)
-    DocPlain = models.TextField(null=True, blank=True)       # STORED 生成列（只读）
-    ver = models.IntegerField(null=True, blank=True)
-    # 回收站与存储池（结构由 manage.py docstorage 管理）
-    deleted_at = models.DateTimeField(null=True, blank=True)
+    # STORED 生成列：数据库自维护，ORM 只读
+    DocPlain = models.GeneratedField(
+        expression=DOC_PLAIN, output_field=models.TextField(), db_persist=True,
+    )
+    ver = models.IntegerField(default=1, db_default=1)
+    DocTitlePlain = models.GeneratedField(
+        expression=DOC_TITLE_PLAIN, output_field=models.TextField(), db_persist=True,
+    )
+    # bigram 检索词元（MariaDB 权宜方案，见 core/search_index.py）
+    DocTitleTokens = models.TextField(null=True, blank=True, editable=False)
+    DocTokens = models.TextField(null=True, blank=True, editable=False)
+    # 回收站与存储池
+    deleted_at = NaiveDateTimeField(null=True, blank=True)
     deleted_by = models.IntegerField(null=True, blank=True)
-    pool = models.IntegerField(default=0)
-    # 入库时间：`pool=1` 时有效，用于「谁最近进的冷备」「入冷备多久了」
-    pool_at = models.DateTimeField(null=True, blank=True)
-    DocTitlePlain = models.TextField(null=True, blank=True)  # STORED 生成列（只读）
+    pool = models.SmallIntegerField(default=0, db_default=0)
+    pool_at = NaiveDateTimeField(null=True, blank=True)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc"
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["type", "DocData"], name="idx_doc_type_data"),
+            models.Index(fields=["DocData"], name="idx_doc_data"),
+            models.Index(fields=["Reporter"], name="idx_doc_reporter"),
+            models.Index(fields=["gjdata"], name="idx_doc_gjdata"),
+            models.Index(fields=["deleted_at"], name="idx_doc_deleted"),
+            models.Index(fields=["pool", "id"], name="idx_doc_pool_id"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=Q(ver__gte=1), name="ck_doc_ver"),
+            models.CheckConstraint(condition=Q(pool__in=(0, 1)), name="ck_doc_pool"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.id}: {self.DocTitle or ''}"
@@ -71,7 +132,7 @@ class OAUser(models.Model):
         return all(self.has_perm(p, obj) for p in perms)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "oauser"
         ordering = ["id"]
 
@@ -105,12 +166,12 @@ class Tag(models.Model):
     """标签：kind 1=平台 2=类型 3=专栏。"""
 
     id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50, null=True, blank=True)
-    color = models.CharField(max_length=7, null=True, blank=True)
-    kind = models.SmallIntegerField(null=True, blank=True)
+    name = models.CharField(max_length=50, unique=True)
+    color = models.CharField(max_length=7, default="#E5ECF9")
+    kind = models.SmallIntegerField(default=3)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "tags"
         ordering = ["kind", "id"]
 
@@ -119,35 +180,47 @@ class Tag(models.Model):
 
 
 class DocTag(models.Model):
-    """稿件-标签关联（复合键表，取 doc_id 作 ORM 主键，只读）。"""
+    """稿件-标签关联（复合主键 + 真外键）。"""
 
-    doc_id = models.IntegerField(primary_key=True)
-    tags_id = models.IntegerField()
+    pk = models.CompositePrimaryKey("doc", "tag")
+    doc = models.ForeignKey(
+        Doc, db_column="doc_id", on_delete=models.CASCADE, related_name="+"
+    )
+    tag = models.ForeignKey(
+        Tag, db_column="tags_id", on_delete=models.CASCADE, related_name="+"
+    )
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc_tags"
+        indexes = [
+            # 与旧库的 FK_doc_tags_tags 对齐：按标签反查稿件
+            models.Index(fields=["tag"], name="FK_doc_tags_tags"),
+        ]
 
 
 class Rundown(models.Model):
     """播出串联单。"""
 
     id = models.AutoField(primary_key=True)
-    rdate = models.DateField(null=True, blank=True)
-    title = models.CharField(max_length=100, null=True, blank=True)
-    tpl_id = models.IntegerField(null=True, blank=True)
-    status = models.SmallIntegerField(null=True, blank=True)
-    creator_id = models.IntegerField(null=True, blank=True)
-    creator_name = models.CharField(max_length=20, null=True, blank=True)
-    create_time = models.DateTimeField(null=True, blank=True)
-    mod_time = models.DateTimeField(null=True, blank=True)
-    remark = models.CharField(max_length=255, null=True, blank=True)
-    colname = models.CharField(max_length=50, null=True, blank=True)
+    rdate = models.DateField()
+    title = models.CharField(max_length=100, default="")
+    tpl_id = models.IntegerField(default=0)
+    status = models.SmallIntegerField(default=0)
+    creator_id = models.IntegerField(default=0)
+    creator_name = models.CharField(max_length=20, default="")
+    create_time = NaiveDateTimeField()
+    mod_time = NaiveDateTimeField(null=True, blank=True)
+    remark = models.CharField(max_length=255, default="")
+    colname = models.CharField(max_length=50, default="")
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "rundown"
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["rdate"], name="idx_rundown_date"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.rdate or ''} {self.title or ''}".strip() or f"#{self.id}"
@@ -157,43 +230,48 @@ class RundownItem(models.Model):
     """串联单条目（item_type 0=系统稿件 / 1=自拟）。"""
 
     id = models.AutoField(primary_key=True)
-    rundown_id = models.IntegerField(null=True, blank=True)
-    sortno = models.IntegerField(null=True, blank=True)
-    item_type = models.SmallIntegerField(null=True, blank=True)
+    rundown_id = models.IntegerField()
+    sortno = models.IntegerField(default=0)
+    item_type = models.SmallIntegerField(default=1)
     doc_id = models.IntegerField(null=True, blank=True)
-    colname = models.CharField(max_length=50, null=True, blank=True)
-    title = models.CharField(max_length=200, null=True, blank=True)
-    reporter = models.CharField(max_length=100, null=True, blank=True)
-    duration = models.CharField(max_length=20, null=True, blank=True)
-    source = models.CharField(max_length=100, null=True, blank=True)
-    remark = models.CharField(max_length=255, null=True, blank=True)
+    colname = models.CharField(max_length=50, default="")
+    title = models.CharField(max_length=200, default="")
+    reporter = models.CharField(max_length=100, default="")
+    duration = models.CharField(max_length=20, default="")
+    source = models.CharField(max_length=100, default="")
+    remark = models.CharField(max_length=255, default="")
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "rundown_item"
         ordering = ["sortno", "id"]
+        indexes = [
+            models.Index(fields=["rundown_id"], name="idx_ri_rundown"),
+        ]
 
 
 class RundownTpl(models.Model):
     """串联单打印模板（硬布局参数）。"""
 
     id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50, null=True, blank=True)
-    scope = models.SmallIntegerField(null=True, blank=True)
-    cols = models.CharField(max_length=255, null=True, blank=True)
-    headtext = models.CharField(max_length=100, null=True, blank=True)
-    signline = models.CharField(max_length=255, null=True, blank=True)
-    signstyle = models.SmallIntegerField(null=True, blank=True)
-    paper = models.SmallIntegerField(null=True, blank=True)
-    defcol = models.CharField(max_length=50, null=True, blank=True)
-    titleprefix = models.CharField(max_length=60, null=True, blank=True)
-    headprefix = models.SmallIntegerField(null=True, blank=True)
-    txthead = models.CharField(max_length=200, null=True, blank=True)
-    txtitem = models.CharField(max_length=120, null=True, blank=True)
-    remark = models.CharField(max_length=255, null=True, blank=True)
+    name = models.CharField(max_length=50)
+    scope = models.SmallIntegerField(default=0)
+    cols = models.CharField(
+        max_length=255, default="seq,colname,title,reporter,duration,source,remark"
+    )
+    headtext = models.CharField(max_length=100, default="")
+    signline = models.CharField(max_length=255, default="制作,审核")
+    signstyle = models.SmallIntegerField(default=0)
+    paper = models.SmallIntegerField(default=0)
+    defcol = models.CharField(max_length=50, default="")
+    titleprefix = models.CharField(max_length=60, default="{type}{col}")
+    headprefix = models.SmallIntegerField(default=0)
+    txthead = models.CharField(max_length=200, default="")
+    txtitem = models.CharField(max_length=120, default="")
+    remark = models.CharField(max_length=255, default="")
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "rundown_tpl"
         ordering = ["id"]
 
@@ -202,11 +280,11 @@ class RundownCol(models.Model):
     """栏目字典。"""
 
     id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50, null=True, blank=True)
-    sortno = models.IntegerField(null=True, blank=True)
+    name = models.CharField(max_length=50, unique=True)
+    sortno = models.IntegerField(default=0)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "rundown_col"
         ordering = ["sortno", "id"]
 
@@ -215,16 +293,16 @@ class DocformTpl(models.Model):
     """审播单模板。"""
 
     id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50, null=True, blank=True)
-    headtext = models.CharField(max_length=100, null=True, blank=True)
-    rowdef = models.TextField(null=True, blank=True)
-    paper = models.SmallIntegerField(null=True, blank=True)
-    headprefix = models.SmallIntegerField(null=True, blank=True)
-    remark = models.CharField(max_length=255, null=True, blank=True)
-    titleprefix = models.CharField(max_length=60, null=True, blank=True)
+    name = models.CharField(max_length=50)
+    headtext = models.CharField(max_length=100, default="审播单")
+    rowdef = models.TextField()
+    paper = models.SmallIntegerField(default=0)
+    headprefix = models.SmallIntegerField(default=0)
+    remark = models.CharField(max_length=255, default="")
+    titleprefix = models.CharField(max_length=60, default="{type}{col}")
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "docform_tpl"
         ordering = ["id"]
 
@@ -233,66 +311,86 @@ class DocRevision(models.Model):
     """稿件修改记录（版本历史与差异）。"""
 
     id = models.AutoField(primary_key=True)
-    doc_id = models.IntegerField(null=True, blank=True)
-    ver = models.IntegerField(null=True, blank=True)
-    editor_id = models.IntegerField(null=True, blank=True)
-    editor_name = models.CharField(max_length=20, null=True, blank=True)
-    edit_time = models.DateTimeField(null=True, blank=True)
+    doc_id = models.IntegerField()
+    ver = models.IntegerField()
+    editor_id = models.IntegerField(default=0)
+    editor_name = models.CharField(max_length=20, default="")
+    edit_time = NaiveDateTimeField()
     diff_html = models.TextField(null=True, blank=True)
     content = models.TextField(null=True, blank=True)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc_revisions"
         ordering = ["doc_id", "-ver"]
+        indexes = [
+            models.Index(fields=["doc_id"], name="FK_rev_doc"),
+        ]
 
 
 class SiteSetting(models.Model):
     """键值型站点设置（平台名/配色/评分上限等）。"""
 
     setting_key = models.CharField(max_length=50, primary_key=True)
-    setting_value = models.CharField(max_length=255, null=True, blank=True)
+    setting_value = models.CharField(max_length=255)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "site_settings"
 
 
 class DocReporter(models.Model):
-    """稿件-记者分配与评分（复合键表，只读）。"""
+    """稿件-记者分配与评分（复合主键 + 真外键）。"""
 
-    doc_id = models.IntegerField(primary_key=True)
-    user_id = models.IntegerField()
+    pk = models.CompositePrimaryKey("doc", "user")
+    doc = models.ForeignKey(
+        Doc, db_column="doc_id", on_delete=models.CASCADE, related_name="+"
+    )
+    user = models.ForeignKey(
+        OAUser, db_column="user_id", on_delete=models.CASCADE, related_name="+"
+    )
     score = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc_reporters"
+        indexes = [
+            # 与旧库的 FK_dr_user 对齐：按记者反查参与稿件
+            models.Index(fields=["user"], name="FK_dr_user"),
+        ]
 
 
 class DocEditLock(models.Model):
-    """编辑锁（心跳续约，复合键表，只读）。"""
+    """编辑锁（心跳续约，复合主键）。"""
 
-    doc_id = models.IntegerField(primary_key=True)
-    user_id = models.IntegerField(null=True, blank=True)
-    user_name = models.CharField(max_length=20, null=True, blank=True)
-    hb_time = models.DateTimeField(null=True, blank=True)
+    pk = models.CompositePrimaryKey("doc", "user")
+    doc = models.ForeignKey(
+        Doc, db_column="doc_id", on_delete=models.CASCADE, related_name="+"
+    )
+    user = models.ForeignKey(
+        OAUser, db_column="user_id", on_delete=models.CASCADE, related_name="+"
+    )
+    user_name = models.CharField(max_length=20, default="")
+    hb_time = NaiveDateTimeField()
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc_edit_locks"
+        indexes = [
+            models.Index(fields=["doc_id"], name="idx_lock_doc"),
+        ]
 
 
 class DocOldMap(models.Model):
-    """旧系统记录号 → 新库稿件 映射（迁移对账用，复合键表，只读）。"""
+    """旧系统记录号 → 新库稿件 映射（迁移对账用）。"""
 
     old_id = models.IntegerField(primary_key=True)
-    doc_id = models.IntegerField(null=True, blank=True)
+    doc_id = models.IntegerField(unique=True)
     old_reporter = models.IntegerField(null=True, blank=True)
-    migrated_at = models.DateTimeField(null=True, blank=True)
+    migrated_at = NaiveDateTimeField()
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc_old_map"
 
 
@@ -309,7 +407,7 @@ class DocPoolLog(models.Model):
     """
 
     id = models.BigAutoField(primary_key=True)
-    created_at = models.DateTimeField()
+    created_at = NaiveDateTimeField()
     user_id = models.IntegerField()
     user_name = models.CharField(max_length=64, default="")
     action = models.CharField(max_length=16)      # archive / restore / include
@@ -321,6 +419,9 @@ class DocPoolLog(models.Model):
     date_to = models.DateField(null=True, blank=True)
 
     class Meta:
-        managed = False
+        managed = True
         db_table = "doc_pool_log"
         ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["created_at"], name="idx_pool_log_time"),
+        ]

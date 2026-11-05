@@ -1,7 +1,11 @@
-"""数据库索引体检与创建（无 migrations 项目的手工 DDL 补丁）。
+"""数据库索引体检与修复（migrations 之后的兜底命令）。
 
-背景：本项目的表结构由 SQL 手工维护（不用 Django migrations），历史上 `doc`
-表只有主键。计分页按 `type=... AND DocData BETWEEN ...` 过滤时走全表扫描，
+HANDOVER/13 阶段 1 起，索引写在模型 `Meta.indexes` 并由 `core.0001_initial`
+建出；本命令保留为**体检/修复**：老库若当年漏跑 `--apply`，或有人手工删了索引，
+仍可用它补齐，不必重建整库。
+
+历史背景：`doc` 表早期只有主键，计分页按 `type=... AND DocData BETWEEN ...`
+过滤时走全表扫描，
 而 InnoDB 聚集索引会连正文大字段一起读——2 万行时单次查询约 200ms。
 实测建 `(type, DocData)` 后执行计划从 `type=ALL rows=20003` 变为
 `type=range rows=3`，耗时降到 0~1ms。

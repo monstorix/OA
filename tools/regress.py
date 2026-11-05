@@ -2350,9 +2350,13 @@ def group_dbport() -> None:
         assert len(report["tables"]) >= 15, "盘点表数异常"
         assert report["portability"]["generated_columns"] >= 2, "生成列未计入"
         assert report["portability"]["fulltext_indexes"] >= 3, "FULLTEXT 未计入"
-        return "%d 表 / 生成列 %d / FULLTEXT %d" % (
+        fp = dbport.fingerprint()
+        assert len(fp["tables"]) >= 15, "结构指纹表数异常"
+        assert len(fp["digest"]) == 64, "结构指纹长度异常"
+        assert fp == dbport.fingerprint(), "两次结构指纹不一致"
+        return "%d 表 / 生成列 %d / FULLTEXT %d / 指纹 %d 表" % (
             len(report["tables"]), report["portability"]["generated_columns"],
-            report["portability"]["fulltext_indexes"])
+            report["portability"]["fulltext_indexes"], len(fp["tables"]))
 
     check("数据库工具：生成列表达式改写", _generated)
     check("数据库工具：编码/解码往返", _encoding)
@@ -2361,8 +2365,86 @@ def group_dbport() -> None:
     check("数据库工具：只读盘点", _audit)
 
 
+# ---------------------------------------------------------------- 原生结构（HANDOVER/13 阶段 1）
+def group_native() -> None:
+    """Django 原生结构：模型/迁移状态、冻结 DDL 覆盖、生成列与复合主键可读写。"""
+    from datetime import datetime as _dt
+
+    from django.apps import apps
+    from django.core.management import call_command
+    from django.db import connection, models
+    from django.db.migrations.recorder import MigrationRecorder
+
+    from core.migrations._schema_mariadb import TABLES
+    from core.models import Doc, DocEditLock, DocReporter, DocTag, OAUser, Tag
+
+    def _model_state():
+        assert Doc._meta.managed is True, "Doc 仍是 managed=False"
+        assert isinstance(Doc._meta.get_field("DocPlain"), models.GeneratedField)
+        assert isinstance(Doc._meta.get_field("DocTitlePlain"), models.GeneratedField)
+        for model in (DocTag, DocReporter, DocEditLock):
+            assert isinstance(model._meta.pk, models.CompositePrimaryKey), \
+                "%s 未使用复合主键" % model.__name__
+        assert DocTag._meta.get_field("doc").remote_field.model is Doc
+        assert DocReporter._meta.get_field("user").remote_field.model is OAUser
+        assert Doc._meta.get_field("ver").db_default == 1
+        assert Doc._meta.get_field("pool").db_default == 0
+        return "managed=True；生成列 2；复合主键 3；真外键"
+
+    check("原生结构：模型与迁移状态", _model_state)
+
+    def _ddl_covers_models():
+        model_tables = {m._meta.db_table for m in apps.get_app_config("core").get_models()}
+        ddl_tables = {name for name, _ in TABLES}
+        assert model_tables == ddl_tables, \
+            "冻结 DDL 与模型表不一致：缺 %s / 多 %s" % (
+                sorted(model_tables - ddl_tables), sorted(ddl_tables - model_tables))
+        return "%d 张表一一对应" % len(model_tables)
+
+    check("原生结构：冻结 DDL 覆盖全部表", _ddl_covers_models)
+
+    def _migration_applied():
+        applied = MigrationRecorder(connection).applied_migrations()
+        assert ("core", "0001_initial") in applied, "core.0001_initial 未登记"
+        try:
+            call_command("makemigrations", "core", check=True, dry_run=True, verbosity=0)
+        except SystemExit as exc:
+            assert exc.code == 0, "模型与迁移状态不一致（makemigrations --check 失败）"
+        return "0001_initial 已应用；模型无未生成变更"
+
+    check("原生结构：迁移已应用且状态一致", _migration_applied)
+
+    def _native_rw():
+        doc = Doc.objects.create(
+            DocTitle="原 生 结 构", DocContent="<p>天 气</p>",
+            Reporter=1, type=0, status=0, DocData=_dt.now(),
+        )
+        tag = Tag.objects.create(name="__regress_native__", kind=2)
+        try:
+            doc.refresh_from_db()
+            assert doc.ver == 1 and doc.pool == 0, "db_default 未生效：%s/%s" % (doc.ver, doc.pool)
+            assert doc.DocTitlePlain == "原生结构", "标题生成列不符：%r" % doc.DocTitlePlain
+            assert doc.DocPlain == "天气", "正文生成列不符：%r" % doc.DocPlain
+
+            DocTag.objects.create(doc_id=doc.id, tag_id=tag.id)
+            assert DocTag.objects.filter(doc_id=doc.id, tag_id=tag.id).exists(), \
+                "复合主键关联写入/查询失败"
+            DocReporter.objects.create(doc_id=doc.id, user_id=1, score=9.5)
+            assert DocReporter.objects.filter(doc_id=doc.id, user_id=1).exists(), \
+                "doc_reporters 复合主键写入失败"
+        finally:
+            DocTag.objects.filter(doc_id=doc.id).delete()
+            DocReporter.objects.filter(doc_id=doc.id).delete()
+            tag.delete()
+            Doc.objects.filter(pk=doc.id).delete()
+        return "生成列重算；复合主键插入/查询/清理"
+
+    check("原生结构：生成列与复合主键可读写", _native_rw)
+
+
 GROUPS = {
     "dbport": group_dbport,
+    "native": group_native,
     "logs": group_logs,
     "auth": group_auth,
     "search": group_search,

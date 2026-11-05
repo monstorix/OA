@@ -17,15 +17,47 @@
 from __future__ import annotations
 
 import os
+import tomllib
+from pathlib import Path
 
 from .settings import *  # noqa: F401,F403 —— 复用站点/日志/静态等全部既有配置
 
-_DATABASE = os.environ.get("OA_PG_DATABASE", "oa_pg")
-_USER = os.environ.get("OA_PG_USER", "oa")
-_PASSWORD = os.environ.get("OA_PG_PASSWORD", "")
-_HOST = os.environ.get("OA_PG_HOST", "127.0.0.1")
-_PORT = os.environ.get("OA_PG_PORT", "5432")
-_SCHEMA = os.environ.get("OA_PG_SCHEMA", "public")
+
+def _load_pg_conf() -> dict:
+    """目标库配置：`OA_PG_CONFIG` 指向 TOML；默认 `config/postgres.toml`。
+
+    手动建库后先填这份文件（模板 `config/postgres.example.toml`），
+    避免把口令写进命令历史。环境变量 `OA_PG_*` 优先于文件。
+    """
+    path = (os.environ.get("OA_PG_CONFIG", "").strip()
+            or str(Path(BASE_DIR) / "config" / "postgres.toml"))
+    try:
+        with Path(path).expanduser().open("rb") as fh:
+            return tomllib.load(fh).get("postgres", {})
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+_PG_CONF = _load_pg_conf()
+
+
+def _pick(env_keys: tuple[str, ...], key: str, default: str) -> str:
+    for env_key in env_keys:
+        value = os.environ.get(env_key, "").strip()
+        if value:
+            return value
+    value = _PG_CONF.get(key)
+    if value not in (None, ""):
+        return str(value)
+    return default
+
+
+_DATABASE = _pick(("OA_PG_DATABASE",), "database", "oa_pg")
+_USER = _pick(("OA_PG_USER",), "user", "oa")
+_PASSWORD = _pick(("OA_PG_PASSWORD",), "password", "")
+_HOST = _pick(("OA_PG_HOST",), "host", "127.0.0.1")
+_PORT = _pick(("OA_PG_PORT",), "port", "5432")
+_SCHEMA = _pick(("OA_PG_SCHEMA",), "schema", "public")
 
 DATABASES = {
     "default": {

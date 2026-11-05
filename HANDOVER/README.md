@@ -1,11 +1,12 @@
 # OA 迁移项目 HANDOVER
 
-- 更新时间：2026-11-03
+- 更新时间：2026-11-05
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
 - 新栈位置：**仓库根**（`manage.py` 在根目录；Django 5.2 + Python 3.14）
 - 旧 ASP 站：已整体移入 **`v1/`**（部署时单独指向该目录即可）
-- 数据库：与旧 ASP 站共用的 MariaDB 旧库，零建表、零迁移
+- 数据库：与旧 ASP 站共用的 MariaDB 旧库；HANDOVER/13 阶段 1 已把结构搬进
+  `core/migrations`（已有库首次 `migrate` 只登记状态，不改 15 张业务表）
 
 ## 仓库布局（2026-11-03 起）
 
@@ -22,13 +23,14 @@
 
 **模块迁移与 Bootstrap 6 重构均已完成**：全部 24 个模板统一 `extends "base_bs6.html"`，新栈不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。**2026-11-03 已完成分支预清理**：旧 ASP 文件全部归入 `v1/`，新栈提到仓库根，静态资源自包含（不再通过 `STATICFILES_DIRS` 借用旧站目录）。
 
-## 三大任务
+## 四大任务
 
 | 任务 | 目标 | 当前状态 |
 | --- | --- | --- |
 | 1. 模块迁移 | 对照旧 ASP 功能做规范 Python 实现，避免功能损失，同时去掉旧 ASP 维护包袱 | **完成** |
 | 2. UX 复盘 | 梳理信息架构、页面骨架、按钮层级与三条核心工作流的不合理之处 | 复盘报告完成，P0/P1 结构改造大部分已实施 |
 | 3. 前端重构 | 用 Bootstrap 6 标准组件替代 Bulma 与早期自定义组件 | **完成**（含编辑页；v2 侧零旧资产引用） |
+| 4. 数据库架构演进 | Django 原生化（migrations + `managed=True`）→ PostgreSQL 18 | 6 项决策已拍板；**阶段 1 主体完成**，PostgreSQL 未切 |
 
 详细拆解见：
 
@@ -84,6 +86,23 @@ python3 manage.py runserver 127.0.0.1:8802
 - **工具**：`tools/db_bench.py`（2 万行夹具 + 两库基准）、`tools/pg_native_poc.py`
   （Django 原生模型在 PG 实建验证）、`oa/settings_postgres.py`（灰度只读配置）。
 - **验证**：`regress` **137/137**（新增 `dbport` 5 项纯函数/只读检查）；`manage.py check` 无问题；`doc_check` 全部一致。
+
+## 本轮（2026-11-05）要点 — 数据库原生化（阶段 1）
+
+- **6 项决策拍板**（全部采用建议默认值）：先 MariaDB 原生化 → PG 灰度；无时区；
+  ICU level1；`pg_trgm`；只读灰度 1 周；旧库只读 2 周。
+- **模型原生**：15 张表 `managed=True`；`GeneratedField` 表达 2 个生成列；
+  `CompositePrimaryKey` 替换 3 张关联表的「首列当主键」；真外键、索引与
+  `CheckConstraint` 进 `Meta`；新增 `NaiveDateTimeField`（PG 端 `timestamp without time zone`）。
+- **初始迁移双路径**：已有库用 `SeparateDatabaseAndState` + `CREATE TABLE IF NOT EXISTS`
+  冻结 DDL，实测 15 表 DDL 指纹前后一致（只写 `django_migrations`）；空库按同一份
+  冻结 DDL 建全结构（生成列 / FULLTEXT / 复合主键 / 外键 / 检查约束）。
+- **配套**：`install` 改调 `migrate`；`dbindex` / `searchsync` / `docstorage`
+  降为体检/修复；`regress native` 4 项锁住模型与迁移状态。
+- **生产流程**：`config/db.example.toml` / `config/postgres.example.toml` 作为手动建库后的
+  目标填写入口（`OA_DB_CONFIG` / `OA_PG_CONFIG`）；新增 `dbport fingerprint` 做迁移前后
+  结构比对；完整步骤见 13 文档 8.4 / 8.5。
+- **验证**：`regress` 141/141；`ui_check` 全绿；空库冻结 DDL 15 表临时建/删通过。
 
 ## 本轮（2026-11-04）要点 — 存储池页面收敛
 
@@ -322,9 +341,9 @@ python3 manage.py runserver 127.0.0.1:8802
 6. 建议下一步：
    - **上线前最终修补**（试用反馈 3 项：稿件库标题列宽度 / 站点 Logo 与登录背景 / 系统管理按钮与顺序），
      完成后按 [08-迭代清单.md](./08-迭代清单.md) 的阶段 A 验收；
-   - **数据库演进**：**先等 13 文档第 8 节的 6 项决策拍板**；拍板后再做阶段 1
-     （MariaDB 原地原生化：初始 migration + `managed=True` + `GeneratedField`/`CompositePrimaryKey`），
-     再评估 PostgreSQL 灰度；迁移工具与基准已就绪；
+   - **数据库演进**：阶段 1（MariaDB 原地原生化）已完成主体——15 表 `managed=True`、
+     `0001_initial`（冻结 DDL）、已有库 `migrate` 零结构变更；阶段 2 前先完成
+     5 个 upsert / `next_doc_id` 改造，再用生产快照复跑 `dbport` 校验；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根），`v1/` 单独部署为旧站；
      并行期设 `OA_PARALLEL=1`；旧站下线后设 `OA_LEGACY_ASP=0` 并建 `config/site.yaml`；

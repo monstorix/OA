@@ -112,7 +112,7 @@ def score_page(request):
         )
     if tag_filter:
         filtered = filtered.filter(
-            id__in=DocTag.objects.filter(tags_id=tag_filter).values("doc_id")
+            id__in=DocTag.objects.filter(tag_id=tag_filter).values("doc_id")
         )
 
     count_docs = filtered.count()

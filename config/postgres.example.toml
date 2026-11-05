@@ -1,0 +1,22 @@
+# PostgreSQL 目标库配置模板（HANDOVER/13 阶段 2）。
+#
+# 手动创建目标库（及 pg_trgm 扩展）后，复制本文件并填写：
+#     cp config/postgres.example.toml config/postgres.toml
+#     chmod 600 config/postgres.toml
+#
+# 用它做只读灰度/迁移演练（不要提交 config/postgres.toml，仓库已忽略）：
+#     OA_PG_CONFIG=config/postgres.toml \
+#         python3 manage.py check --settings=oa.settings_postgres
+#
+# 阶段 2 的数据灌入仍由 `manage.py dbport restore --dsn ...` 负责；
+# 本文件是 Django 侧连接目标的唯一入口，避免把口令写进命令历史。
+
+[postgres]
+# 手动创建的目标库名，例如 "oa_pg"
+database = "请填写目标数据库名"
+user = "请填写数据库账号"
+password = "请填写口令"
+host = "127.0.0.1"
+port = 5432
+# 演练可指向一次性 schema；生产用 public
+schema = "public"

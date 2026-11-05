@@ -1165,6 +1165,39 @@ def _compare_model(table: TableMeta, model, drift: list[dict]) -> None:
                           "column": f.column})
 
 
+def fingerprint(tables: list[str] | None = None) -> dict:
+    """业务表的**结构指纹**：逐表 `SHOW CREATE TABLE` 的 SHA-256 + 总摘要。
+
+    用途：阶段 1 在生产库执行 `migrate` 前后各跑一次，证明「只登记迁移状态、
+    未改任何业务表结构」。只读，可在生产上执行。
+    """
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT TABLE_NAME FROM information_schema.TABLES "
+            "WHERE TABLE_SCHEMA=DATABASE()"
+        )
+        names = [
+            row[0] for row in cur.fetchall()
+            if not row[0].startswith(SKIP_PREFIXES)
+        ]
+    if tables:
+        wanted = {t.strip() for t in tables if t.strip()}
+        names = [name for name in names if name in wanted]
+    per_table: dict[str, str] = {}
+    for name in sorted(names):
+        with connection.cursor() as cur:
+            cur.execute("SHOW CREATE TABLE %s" % connection.ops.quote_name(name))
+            ddl = cur.fetchone()[1]
+        per_table[name] = hashlib.sha256(ddl.encode("utf-8")).hexdigest()
+    combined = "".join("%s:%s" % (name, per_table[name]) for name in sorted(per_table))
+    return {
+        "engine": connection.vendor,
+        "database": connection.settings_dict.get("NAME", ""),
+        "tables": per_table,
+        "digest": hashlib.sha256(combined.encode("utf-8")).hexdigest(),
+    }
+
+
 def audit(deep: bool = False) -> dict:
     """比对模型与真实结构，并汇总换引擎的阻塞项。"""
     models_by_table = _model_tables()

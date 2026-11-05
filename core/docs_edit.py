@@ -245,7 +245,7 @@ def doc_edit(request, doc_id: int = 0):
             reporter_name = resolved
 
     selected_tag_ids = list(
-        DocTag.objects.filter(doc_id=doc_id).values_list("tags_id", flat=True)
+        DocTag.objects.filter(doc_id=doc_id).values_list("tag_id", flat=True)
     )
 
     tags = list(Tag.objects.order_by("id").values("id", "name", "color", "kind"))

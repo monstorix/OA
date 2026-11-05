@@ -155,7 +155,7 @@ def doc_search(request):
             queryset = queryset.filter(type=int(type_raw))
         if tagid > 0:
             queryset = queryset.filter(
-                id__in=DocTag.objects.filter(tags_id=tagid).values_list("doc_id", flat=True)
+                id__in=DocTag.objects.filter(tag_id=tagid).values_list("doc_id", flat=True)
             )
         if gjdata:
             queryset = queryset.filter(gjdata__date=gjdata)

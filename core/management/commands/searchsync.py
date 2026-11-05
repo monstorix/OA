@@ -1,4 +1,8 @@
-"""检索索引维护：建列/建 FULLTEXT、回填历史稿件、体检覆盖度。
+"""检索索引维护：回填 bigram 词元、体检覆盖度，并在缺失时修复列/全文索引。
+
+HANDOVER/13 阶段 1 起，`DocTitleTokens` / `DocTokens` 与 3 个 FULLTEXT 已由
+`core.0001_initial` 建出；本命令主要做**历史稿件回填**与体检，`--init`
+保留为老库修复入口。
 
 **临时措施**：MariaDB 上游正在加入 ngram 支持（MariaDB/server#6001），待稳定后
 本命令连同 `core/search_index.py` 一并拆除，改用原生 `WITH PARSER ngram`。

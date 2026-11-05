@@ -5,7 +5,9 @@
 2. 数据库口令不入仓库：优先取 `MYSQL_*` 环境变量；如需文件，用**本项目自己的**
    `OA_DB_CONFIG`（TOML 的 `[db]` 段）。不再读 axonasp 的配置——旧站下线时
    axonasp 会被卸载，新栈不能把启动依赖挂在它身上。
-3. 会话用签名 Cookie，基础阶段不向共享库新增任何表（零 migrate）。
+3. 会话用签名 Cookie，不引入 `django_session` / `auth_*` 等框架表。
+   HANDOVER/13 阶段 1 起，业务结构由 `core/migrations` 表达；已有库首次
+   `migrate` 只登记状态、不改结构（见 `core/migrations/0001_initial.py`）。
 """
 
 from __future__ import annotations

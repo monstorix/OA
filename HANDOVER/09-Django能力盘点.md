@@ -31,8 +31,10 @@
 - **权限模型**：`rbac` + 权限目录 + 位掩码，比 `contrib.auth` 的 `Permission` 更贴合旧库
   （旧库没有 `auth_*` 表，且口令是 MD5/bcrypt 混合格式）。**不搬 `auth_*` 表**，
   但已按 2.5 借用它的接口语义（对象级 `has_perm(perm, obj)`、`user.has_perm`）。
-- **模型 `managed=False`**：14 个模型全部映射既有表，属刻意为之；改用 migrations 会与旧站
-  共表冲突。索引统一由 `manage.py dbindex` 管理，模型里写 `Meta.indexes` 不会生效也不必写。
+- **模型 `managed=True`（2026-11-05 起）**：15 个模型已由 `core/migrations/0001_initial.py`
+  表达，索引/约束写在 `Meta` 里；已有库首次 `migrate` 只登记状态、不改结构。
+  旧站共存期担心的「migrations 改结构」问题，用 `SeparateDatabaseAndState` +
+  `CREATE TABLE IF NOT EXISTS` 冻结 DDL 规避（见 HANDOVER/13 与 03 的实施记录）。
 
 ## 2. 值得迁移（按收益/风险排序）
 
@@ -49,7 +51,7 @@
 | 项 | 现状 | 迁移到 | 说明 |
 | --- | --- | --- | --- |
 | 分页 | 自研 `page_slice/clamp_page/total_pages_of` 各页复用 | `django.core.paginator.Paginator` + `get_page()` | 边界条件（空结果、越界页）已由框架保证；迁移点 5 处，模板沿用现有分页 partial |
-| 批量写入 | `migrate` 导入、标签批量挂接逐条 `execute` | `bulk_create(ignore_conflicts=True)` / `bulk_update` | 迁移 2 万条时可显著提速；注意 `managed=False` 表用 ORM 批量写仍可行 |
+| 批量写入 | `migrate` 导入、标签批量挂接逐条 `execute` | `bulk_create(ignore_conflicts=True)` / `bulk_update` | 迁移 2 万条时可显著提速；表已 `managed=True`，复合主键表的批量写也已验证 |
 | 关联取数 | 0 处 `select_related/prefetch_related` | 列表页按需加 `select_related("…")` | 目前靠 `Subquery` 规避了 N+1，但新增关联字段时容易退回 N+1，建议先测量再改 |
 
 ### 2.3 需要试点、不宜全量
@@ -69,8 +71,8 @@
 
 | 项 | 原理由（已变化的部分） | 新结论 |
 | --- | --- | --- |
-| 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | **已在 PostgreSQL 18 上验证**（2026-11-05，见 13 文档）：`GeneratedField`、`CompositePrimaryKey`（5.2 新增）、外键、`CheckConstraint`、`Meta.indexes` 都能原生表达；FULLTEXT / ICU 排序规则 / 序列起始值写 `RunSQL`。`inspectdb` 对迁移后的 PG 库能正确反推复合主键与外键 |
-| 迁到 `contrib.auth`（**表结构**） | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 不搬表：会引入 5 张 `auth_*`/`contenttypes` 表与 migrations，和「`managed=False` + 手工 DDL」冲突。**但它的接口设计值得借**，见 2.5 |
+| 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | **阶段 1 已完成（2026-11-05，MariaDB）**：`GeneratedField`、`CompositePrimaryKey`（5.2 新增）、外键、`CheckConstraint`、`Meta.indexes` 已原生表达；FULLTEXT 写冻结 DDL。PostgreSQL 18 侧也已演练验证（见 13 文档）。`inspectdb` 对迁移后的 PG 库能正确反推复合主键与外键 |
+| 迁到 `contrib.auth`（**表结构**） | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 不搬表：会引入 5 张 `auth_*`/`contenttypes` 表，与本项目自建的 `OAUser` / 权限目录重复。**但它的接口设计值得借**，见 2.5 |
 | 用 `permission_required` | 自研 `perm_required` 对接权限目录 | 与旧站无关，**保持不建议** |
 
 ### 2.5 借鉴 `contrib.auth` 的设计（不搬表，只借语义）
@@ -122,7 +124,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | 5 | **批量写入**：`bulk_create(ignore_conflicts=True)` | 已完成「批量挂接」：N 篇从 N 次往返变 1 次，同类标签清理也改为集合删除。**保留**：`tags_views` 已是 `executemany`；计分保存的 upsert 与 `migrate` 的运维 SQL 收益/风险不符，暂不动 | ✅（部分）2026-11-04 |
 | 6 | **Forms 试点**：用户管理页 | 已完成：`core/forms.py` 的 `UserCreateForm` 接管新建校验（空值文案与迁移前一致），视图只处理成功分支；模板未改 | ✅ 2026-11-04 |
 | 7 | **PermissionDenied + handler403** | 已完成：管理页（roles/users/migrate）改抛 `PermissionDenied` → 品牌 403；列表内操作保留重定向提示（两种语义按场景分工）；`django.request` 提到 ERROR，403 由 `oa.authz` 记一行审计（无栈） | ✅ 2026-11-04 |
-| 8 | **数据库引擎与原生结构** | 验收：`manage.py dbport audit/snapshot/restore/verify` 跑通 MariaDB→PostgreSQL 20,000 篇无损迁移；`tools/pg_native_poc.py` 验证 5.2 原生字段；基准见 13 文档 | ✅ 演练 2026-11-05（生产未切） |
+| 8 | **数据库引擎与原生结构** | 阶段 1：15 表 `managed=True` + `0001_initial`（冻结 DDL），已有库 `migrate` 零结构变更；阶段 2 前完成 upsert/序列改造 | ✅ 阶段 1 2026-11-05（PostgreSQL 未切） |
 
 ### 本轮已完成的结论（供后续参考）
 

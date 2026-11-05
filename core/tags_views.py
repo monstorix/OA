@@ -269,7 +269,7 @@ def tag_attach_apply(request):
         return _redirect("/tags/attach/", name=name, mode=mode, err="fail")
 
     already = set(
-        DocTag.objects.filter(tags_id=tag.id, doc_id__in=doc_ids).values_list(
+        DocTag.objects.filter(tag_id=tag.id, doc_id__in=doc_ids).values_list(
             "doc_id", flat=True
         )
     )
@@ -359,7 +359,7 @@ def tag_delete(request, tag_id: int):
     kw = (request.POST.get("kw") or "").strip()
 
     with transaction.atomic():
-        DocTag.objects.filter(tags_id=tag_id).delete()
+        DocTag.objects.filter(tag_id=tag_id).delete()
         tag.delete()
     return _redirect(kw=kw)
 
