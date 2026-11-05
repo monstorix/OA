@@ -146,6 +146,15 @@ ALLOWED_HOSTS = [
     if h.strip()
 ]
 
+# 反代/灰度入口的 Origin 白名单（Django 4+ 的 CSRF 校验）。
+# 正常情况下 Nginx 用 `Host $http_host` 保留端口即可；多域名/HTTPS 入口
+# 可显式设置 OA_CSRF_TRUSTED_ORIGINS=http://IP:8088,https://oa.example.com。
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("OA_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "core",
