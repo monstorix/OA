@@ -20,6 +20,10 @@ import os
 import tomllib
 from pathlib import Path
 
+# 灰度实例最终只连 PG，不应因为 settings.py 的 MariaDB 启动校验而要求
+# 再提供一份 MYSQL_*。必须在 import settings 之前设置。
+os.environ.setdefault("OA_PG_ONLY", "1")
+
 from .settings import *  # noqa: F401,F403 —— 复用站点/日志/静态等全部既有配置
 
 

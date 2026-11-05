@@ -91,34 +91,38 @@ def _engine_db_conf() -> dict:
     }
     # 生产禁止静默回退到内置默认值/测试库：gunicorn 不读 .env，只靠 systemd
     # EnvironmentFile；若该文件缺失，旧实现会悄悄连到 gjxt 测试库（曾导致 1698）。
+    # OA_PG_ONLY=1 由 oa.settings_postgres 自动设置：灰度只读实例最终 DATABASES
+    # 会被整个替换成 PG，不应强迫它再配一份 MariaDB 凭据。
     is_gunicorn = _running_gunicorn()
+    pg_only = os.environ.get("OA_PG_ONLY", "") == "1"
     if (os.environ.get("OA_DEBUG", "1") == "0" or is_gunicorn):
         if is_gunicorn and os.environ.get("OA_DEBUG", "1") != "0":
             raise ImproperlyConfigured(
                 "gunicorn 下必须显式设置 OA_DEBUG=0（当前未设置）。"
                 "请检查 systemd EnvironmentFile；调试模式不应对外服务。"
             )
-        missing = [key for key in ("name", "user") if sources[key] == "default"]
-        if missing:
-            raise ImproperlyConfigured(
-                "生产数据库配置缺失（%s 使用内置默认值）。请在 systemd 的 "
-                "EnvironmentFile 提供 MYSQL_*，或设置 OA_DB_CONFIG 指向目标 TOML；"
-                "不要只在 manage.py 的临时 shell 里 export。" % "、".join(missing)
-            )
-        if (not explicit_cfg and any(src == "toml" for src in sources.values())):
-            raise ImproperlyConfigured(
-                "生产环境禁止隐式读取 %s。请设置 OA_DB_CONFIG 指向生产专用 TOML，"
-                "或完整提供 MYSQL_*（gunicorn 的 systemd EnvironmentFile）。"
-                % cfg_path
-            )
-        if (name == "gjxt" and user == "gjxt"
-                and os.environ.get("OA_ALLOW_DEV_DB", "") != "1"):
-            raise ImproperlyConfigured(
-                "生产环境解析到开发/测试库 gjxt@gjxt（来源：%s）。请检查 "
-                "config/db.toml 是否被测试机文件覆盖，或 gunicorn 是否缺少 "
-                "EnvironmentFile；如确为生产库，设 OA_ALLOW_DEV_DB=1 后重启。"
-                % (sources.get("name"),)
-            )
+        if not pg_only:
+            missing = [key for key in ("name", "user") if sources[key] == "default"]
+            if missing:
+                raise ImproperlyConfigured(
+                    "生产数据库配置缺失（%s 使用内置默认值）。请在 systemd 的 "
+                    "EnvironmentFile 提供 MYSQL_*，或设置 OA_DB_CONFIG 指向目标 TOML；"
+                    "不要只在 manage.py 的临时 shell 里 export。" % "、".join(missing)
+                )
+            if (not explicit_cfg and any(src == "toml" for src in sources.values())):
+                raise ImproperlyConfigured(
+                    "生产环境禁止隐式读取 %s。请设置 OA_DB_CONFIG 指向生产专用 TOML，"
+                    "或完整提供 MYSQL_*（gunicorn 的 systemd EnvironmentFile）。"
+                    % cfg_path
+                )
+            if (name == "gjxt" and user == "gjxt"
+                    and os.environ.get("OA_ALLOW_DEV_DB", "") != "1"):
+                raise ImproperlyConfigured(
+                    "生产环境解析到开发/测试库 gjxt@gjxt（来源：%s）。请检查 "
+                    "config/db.toml 是否被测试机文件覆盖，或 gunicorn 是否缺少 "
+                    "EnvironmentFile；如确为生产库，设 OA_ALLOW_DEV_DB=1 后重启。"
+                    % (sources.get("name"),)
+                )
     return {
         "name": name,
         "user": user,
