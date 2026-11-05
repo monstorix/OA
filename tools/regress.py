@@ -2190,10 +2190,15 @@ def group_search() -> None:
     from core.models import Doc
     from core.search_index import tokens_of
 
-    a = Doc.objects.create(DocTitle="__regress_srch_A__ | 防汛演练", DocContent="<p>普通正文</p>",
+    # 关键词必须是**只可能命中夹具**的纯中文生僻串：生产库有大量真实「防汛」稿件，
+    # 正文命中的 b 会被挤出第一页，旧测试因此在生产误报「正文命中缺失」。
+    kw = "龘靐齉爩"
+    a = Doc.objects.create(DocTitle="__regress_srch_A__ | " + kw, DocContent="<p>普通正文</p>",
                            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
-    b = Doc.objects.create(DocTitle="__regress_srch_B__ | 普通标题", DocContent="<p>今天开展防汛应急演练</p>",
+    b = Doc.objects.create(DocTitle="__regress_srch_B__ | 普通标题",
+                           DocContent="<p>今天开展%s应急演练</p>" % kw,
                            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
+
     def _cases():
         with connection.cursor() as cur:
             for doc in (a, b):
@@ -2201,15 +2206,15 @@ def group_search() -> None:
                             [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
 
         client = client_for()
-        both = get(client, "/search/?q=1&keyword=防汛")
+        both = get(client, "/search/?q=1&keyword=" + kw)
         assert ('data-pv="%d"' % a.id) in both, '标题命中缺失'
         assert ('data-pv="%d"' % b.id) in both, '正文命中缺失'
-        title_only = get(client, "/search/?q=1&keyword=防汛&scope=title")
+        title_only = get(client, "/search/?q=1&keyword=%s&scope=title" % kw)
         assert ('data-pv="%d"' % a.id) in title_only, '仅标题范围漏标题命中'
         assert ('data-pv="%d"' % b.id) not in title_only, '仅标题范围误含正文命中'
-        legacy = get(client, "/search/?ssxs=shi&keyword=防汛")
+        legacy = get(client, "/search/?ssxs=shi&keyword=" + kw)
         assert ('data-pv="%d"' % a.id) in legacy, "旧参数 ssxs 兼容性被破坏"
-        body_only = get(client, "/search/?q=1&keyword=防汛&scope=content")
+        body_only = get(client, "/search/?q=1&keyword=%s&scope=content" % kw)
         assert ('data-pv="%d"' % b.id) in body_only, '仅正文范围漏正文命中'
         assert ('data-pv="%d"' % a.id) not in body_only, '仅正文范围误含标题命中'
         return '标题 / 正文 / 范围隔离 3 例'
