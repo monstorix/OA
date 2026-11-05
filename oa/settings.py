@@ -267,11 +267,13 @@ if os.environ.get("OA_HTTPS", "") == "1":
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
-SESSION_COOKIE_NAME = "oav2sid"
+# Cookie 不按端口隔离：正式站 :80 与灰度 :8088 同域时，同名 Cookie 会互相覆盖。
+# 灰度实例应通过环境变量改成独立名字，避免登录态/CSRF 互踢。
+SESSION_COOKIE_NAME = os.environ.get("OA_SESSION_COOKIE_NAME", "oav2sid")
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 8
-CSRF_COOKIE_NAME = "oav2csrf"
+CSRF_COOKIE_NAME = os.environ.get("OA_CSRF_COOKIE_NAME", "oav2csrf")
 CSRF_COOKIE_HTTPONLY = False
 LOGIN_URL = "/login/"
 
