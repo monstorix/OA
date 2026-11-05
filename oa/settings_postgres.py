@@ -20,6 +20,8 @@ import os
 import tomllib
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # 灰度实例最终只连 PG，不应因为 settings.py 的 MariaDB 启动校验而要求
 # 再提供一份 MYSQL_*。必须在 import settings 之前设置。
 os.environ.setdefault("OA_PG_ONLY", "1")
@@ -27,41 +29,59 @@ os.environ.setdefault("OA_PG_ONLY", "1")
 from .settings import *  # noqa: F401,F403 —— 复用站点/日志/静态等全部既有配置
 
 
-def _load_pg_conf() -> dict:
+def _load_pg_conf() -> tuple[dict, str]:
     """目标库配置：`OA_PG_CONFIG` 指向 TOML；默认 `config/postgres.toml`。
 
-    手动建库后先填这份文件（模板 `config/postgres.example.toml`），
-    避免把口令写进命令历史。环境变量 `OA_PG_*` 优先于文件。
+    相对路径按 BASE_DIR 解析，不依赖 gunicorn 的 WorkingDirectory；显式指定的
+    文件读不到时直接报错，不能静默回退到内置 `oa_pg/oa`（否则会连错库）。
     """
-    path = (os.environ.get("OA_PG_CONFIG", "").strip()
-            or str(Path(BASE_DIR) / "config" / "postgres.toml"))
+    explicit = os.environ.get("OA_PG_CONFIG", "").strip()
+    path = Path(explicit).expanduser() if explicit else (
+        Path(BASE_DIR) / "config" / "postgres.toml"
+    )
+    if not path.is_absolute():
+        path = Path(BASE_DIR) / path
     try:
-        with Path(path).expanduser().open("rb") as fh:
-            return tomllib.load(fh).get("postgres", {})
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
+        with path.open("rb") as fh:
+            return tomllib.load(fh).get("postgres", {}), str(path)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        if explicit:
+            raise ImproperlyConfigured(
+                "OA_PG_CONFIG 无法读取：%s（%s）" % (path, exc)
+            ) from exc
+        return {}, ""
 
 
-_PG_CONF = _load_pg_conf()
+_PG_CONF, PG_CONF_FILE = _load_pg_conf()
 
 
-def _pick(env_keys: tuple[str, ...], key: str, default: str) -> str:
+def _pick(env_keys: tuple[str, ...], key: str, default: str) -> tuple[str, str]:
     for env_key in env_keys:
         value = os.environ.get(env_key, "").strip()
         if value:
-            return value
+            return value, "env"
     value = _PG_CONF.get(key)
     if value not in (None, ""):
-        return str(value)
-    return default
+        return str(value), "toml"
+    return default, "default"
 
 
-_DATABASE = _pick(("OA_PG_DATABASE",), "database", "oa_pg")
-_USER = _pick(("OA_PG_USER",), "user", "oa")
-_PASSWORD = _pick(("OA_PG_PASSWORD",), "password", "")
-_HOST = _pick(("OA_PG_HOST",), "host", "127.0.0.1")
-_PORT = _pick(("OA_PG_PORT",), "port", "5432")
-_SCHEMA = _pick(("OA_PG_SCHEMA",), "schema", "public")
+_DATABASE, _SRC_DATABASE = _pick(("OA_PG_DATABASE",), "database", "oa_pg")
+_USER, _SRC_USER = _pick(("OA_PG_USER",), "user", "oa")
+_PASSWORD, _SRC_PASSWORD = _pick(("OA_PG_PASSWORD",), "password", "")
+_HOST, _SRC_HOST = _pick(("OA_PG_HOST",), "host", "127.0.0.1")
+_PORT, _SRC_PORT = _pick(("OA_PG_PORT",), "port", "5432")
+_SCHEMA, _SRC_SCHEMA = _pick(("OA_PG_SCHEMA",), "schema", "public")
+
+# 供 oa.wsgi / dbmeta 打印真实来源；不能沿用 MariaDB 的 DB_CONF_SOURCES。
+PG_CONF_SOURCES = {
+    "name": _SRC_DATABASE,
+    "user": _SRC_USER,
+    "password": _SRC_PASSWORD,
+    "host": _SRC_HOST,
+    "port": _SRC_PORT,
+    "schema": _SRC_SCHEMA,
+}
 
 DATABASES = {
     "default": {

@@ -16,5 +16,8 @@ from core import dbmeta  # noqa: E402
 
 logging.getLogger("oa.startup").info(
     "数据库目标：%s；TOML=%s",
-    dbmeta.describe(), getattr(settings, "DB_CONF_FILE", "") or "（未使用文件）",
+    dbmeta.describe(),
+    getattr(settings, "PG_CONF_FILE", "")
+    or getattr(settings, "DB_CONF_FILE", "")
+    or "（未使用文件）",
 )

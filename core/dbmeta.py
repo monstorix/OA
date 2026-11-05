@@ -14,7 +14,10 @@ from django.db import connection
 def describe() -> str:
     """形如 `gjxt@10.0.0.5:3306/gjxt（来源：env×5）`。"""
     db = connection.settings_dict
-    sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
+    if connection.vendor == "postgresql":
+        sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
+    else:
+        sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
     counts: dict[str, int] = {}
     for src in sources.values():
         counts[src] = counts.get(src, 0) + 1
