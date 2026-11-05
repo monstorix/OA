@@ -14,6 +14,11 @@
     cd <仓库根> && python3 tools/regress.py --list     # 列出检查组
     REGRESS_UID=1000001 python3 tools/regress.py       # 指定生产管理员
 
+    # 生产已切 PG：同一套回归走 PG settings
+    REGRESS_SETTINGS=oa.settings_postgres \
+    OA_DEBUG=0 OA_PG_CONFIG=/srv/www/nptvdoc/config/postgres.toml \
+    REGRESS_UID=<管理员ID> python3 tools/regress.py
+
 退出码：0 全通过；1 有失败（CI/重构前后对比用）。
 """
 
@@ -32,7 +37,12 @@ sys.path.insert(0, ROOT)
 from tools._env import load_dotenv  # noqa: E402
 
 load_dotenv(os.path.join(ROOT, ".env"))
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
+# 生产已切 PG：用 REGRESS_SETTINGS=oa.settings_postgres 跑同一套回归。
+# 显式变量必须在 load_dotenv 之后覆盖 .env 里的默认 settings。
+if os.environ.get("REGRESS_SETTINGS", "").strip():
+    os.environ["DJANGO_SETTINGS_MODULE"] = os.environ["REGRESS_SETTINGS"].strip()
+else:
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
 
 import django  # noqa: E402
 
@@ -40,6 +50,7 @@ django.setup()
 
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
+from django.db import connection  # noqa: E402
 from django.test import Client  # noqa: E402
 
 from core.models import Doc, DocformTpl, Rundown, RundownItem, RundownTpl, Tag  # noqa: E402
@@ -2220,6 +2231,8 @@ def group_search() -> None:
         return '标题 / 正文 / 范围隔离 3 例'
 
     def _coverage():
+        if connection.vendor != "mysql":
+            return "PG 使用 DocPlain + pg_trgm，跳过 searchsync"
         import subprocess
         import sys as _sys
         result = subprocess.run([_sys.executable, 'manage.py', 'searchsync', '--check'],
@@ -2409,6 +2422,8 @@ def group_dbport() -> None:
         return "FULLTEXT → %s" % plans[0]["column"]
 
     def _audit():
+        if connection.vendor != "mysql":
+            return "PG 后端跳过 MariaDB dbport audit"
         report = dbport.audit()
         assert len(report["tables"]) >= 15, "盘点表数异常"
         assert report["portability"]["generated_columns"] >= 2, "生成列未计入"
