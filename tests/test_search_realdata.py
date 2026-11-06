@@ -1,0 +1,95 @@
+"""中文检索回归：从 tools/regress.py 的 search 组原生化。
+
+关键词只用夹具独占的生僻串，并叠加 2099 年独占日期，避免被真实稿件挤出首页，
+也避免 pg_trgm 短词退化时全表扫描。
+默认不执行：
+    pytest -m realdata --ds=oa.settings_postgres tests/test_search_realdata.py
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from urllib.parse import urlencode
+
+import pytest
+
+from core.models import Doc
+from tools.target_user import admin_uid
+
+pytestmark = pytest.mark.realdata
+
+KW = "龘靐齉爩"
+DAY = "2099-12-31"
+
+
+@pytest.fixture
+def search_docs(admin_client):
+    reporter = admin_uid()
+    a = Doc.objects.create(
+        DocTitle="__pytest_srch_A__ | " + KW,
+        DocContent="<p>普通正文</p>",
+        Reporter=reporter,
+        type=0,
+        status=0,
+        ver=1,
+        DocData=datetime(2099, 12, 31, 9),
+    )
+    b = Doc.objects.create(
+        DocTitle="__pytest_srch_B__ | 普通标题",
+        DocContent="<p>今天开展%s应急演练</p>" % KW,
+        Reporter=reporter,
+        type=0,
+        status=0,
+        ver=1,
+        DocData=datetime(2099, 12, 31, 10),
+    )
+    try:
+        yield a, b
+    finally:
+        Doc.objects.filter(id__in=[a.id, b.id]).delete()
+
+
+def _page(client, params: dict) -> str:
+    query = dict(params)
+    query.setdefault("from", DAY)
+    query.setdefault("to", DAY)
+    response = client.get("/search/?" + urlencode(query))
+    assert response.status_code == 200
+    return response.content.decode("utf-8", "replace")
+
+
+def test_chinese_hit_and_scope(admin_client, search_docs):
+    a, b = search_docs
+
+    both = _page(admin_client, {"q": "1", "keyword": KW})
+    assert 'data-pv="%d"' % a.id in both, "标题命中缺失"
+    assert 'data-pv="%d"' % b.id in both, "正文命中缺失"
+
+    title_only = _page(admin_client, {"q": "1", "keyword": KW, "scope": "title"})
+    assert 'data-pv="%d"' % a.id in title_only
+    assert 'data-pv="%d"' % b.id not in title_only, "仅标题范围误含正文命中"
+
+    body_only = _page(admin_client, {"q": "1", "keyword": KW, "scope": "content"})
+    assert 'data-pv="%d"' % b.id in body_only
+    assert 'data-pv="%d"' % a.id not in body_only, "仅正文范围误含标题命中"
+
+    legacy = _page(admin_client, {"ssxs": "shi", "keyword": KW})
+    assert 'data-pv="%d"' % a.id in legacy, "旧参数 ssxs 兼容性被破坏"
+
+
+def test_short_ascii_falls_back_to_like(admin_client):
+    day = "2099-12-30"
+    doc = Doc.objects.create(
+        DocTitle="__pytest_srch_C__ ddd",
+        DocContent="<p>英文短词</p>",
+        Reporter=admin_uid(),
+        type=0,
+        status=0,
+        ver=1,
+        DocData=datetime(2099, 12, 30, 9),
+    )
+    try:
+        html = _page(admin_client, {"q": "1", "keyword": "dd", "from": day, "to": day})
+    finally:
+        doc.delete()
+    assert 'data-pv="%d"' % doc.id in html, "英文短词检索不到（应退化 LIKE）"

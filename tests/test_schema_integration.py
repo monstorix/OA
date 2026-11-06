@@ -58,6 +58,18 @@ def test_docplain_is_trigger_maintained():
 
 
 @pytest.mark.django_db
+def test_trgm_expression_indexes_exist():
+    """0003 的 pg_trgm GIN 表达式索引必须随迁移建好。"""
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
+            "AND indexname IN ('idx_doc_plain_trgm', 'idx_doc_title_trgm')"
+        )
+        indexes = {row[0] for row in cur.fetchall()}
+    assert indexes == {"idx_doc_plain_trgm", "idx_doc_title_trgm"}
+
+
+@pytest.mark.django_db
 def test_trigger_computes_plain_columns():
     """写入正文后触发器应去掉 HTML 与空白，历史值灌入逻辑不在本用例覆盖。"""
     from core.models import Doc
