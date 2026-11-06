@@ -1,24 +1,21 @@
-#!/usr/bin/env python3
 """部署后 URL 探测：区分「静态资源 404 / 403 / 类型错」这三类最常见的 nginx 配置问题。
 
-典型症状（本工具要解决的）：
-    Loading module from ".../bootstrap.bundle.min.js" was blocked because of
-    a disallowed MIME type ("text/html")
-也就是该 URL 没落到静态文件，而是返回了 HTML（404 页或 Django 的错误页）。
+由原 `tools/deploy_check.py` 完整迁入；脚本已退役。默认不跑（ops）：
 
-用法：
-    python3 tools/deploy_check.py --base http://192.168.1.89
-    python3 tools/deploy_check.py --base https://oa.example.com --insecure
+    OA_TEST_BASE=http://<站点地址> python3 -m pytest -m ops tests/test_deploy_probe.py
 
-退出码：0 全部正常；1 有问题（每项附排查建议）。
+自签证书可加 `OA_TEST_INSECURE=1` 跳过校验。典型症状是 Bootstrap bundle 被浏览器
+拒绝（`disallowed MIME type ("text/html")`）——说明该 URL 没落到静态文件。
 """
+
 from __future__ import annotations
 
-import argparse
+import os
 import ssl
-import sys
 import urllib.error
 import urllib.request
+
+import pytest
 
 TARGETS = [
     ("/healthz", "json", "应用存活（应返回 ok=true）"),
@@ -30,15 +27,19 @@ TARGETS = [
 ]
 
 
-def probe(base, path, insecure):
-    url = base.rstrip("/") + path
+def _ssl_context(insecure: bool) -> ssl.SSLContext:
     ctx = ssl.create_default_context()
     if insecure:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def _probe(base: str, path: str, insecure: bool) -> tuple[int, str]:
+    url = base.rstrip("/") + path
     req = urllib.request.Request(url, headers={"User-Agent": "oa-deploy-check"})
     try:
-        with urllib.request.urlopen(req, timeout=10, context=ctx) as resp:
+        with urllib.request.urlopen(req, timeout=10, context=_ssl_context(insecure)) as resp:
             return resp.status, resp.headers.get("Content-Type", "")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.headers.get("Content-Type", "")
@@ -46,7 +47,7 @@ def probe(base, path, insecure):
         return 0, str(exc)[:80]
 
 
-def diagnose(status, ctype, expect):
+def _diagnose(status: int, ctype: str, expect: str) -> str:
     if status == 0:
         return "连接失败：检查地址/端口、防火墙、gunicorn 是否在 127.0.0.1:8000"
     if status == 403:
@@ -64,25 +65,21 @@ def diagnose(status, ctype, expect):
     return ""
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default="http://127.0.0.1:8000", help="站点根地址（经 nginx）")
-    ap.add_argument("--insecure", action="store_true", help="忽略自签证书校验")
-    args = ap.parse_args()
+@pytest.mark.ops
+def test_static_and_health_endpoints():
+    base = os.environ.get("OA_TEST_BASE", "http://127.0.0.1:8000")
+    insecure = os.environ.get("OA_TEST_INSECURE") == "1"
+    try:
+        urllib.request.urlopen(base, timeout=5, context=_ssl_context(insecure))
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip("站点不可达 %s：%s" % (base, exc))
 
-    print("探测 %s" % args.base)
-    bad = 0
+    problems = []
     for path, expect, note in TARGETS:
-        status, ctype = probe(args.base, path, args.insecure)
-        hint = diagnose(status, ctype, expect)
-        print("  %s %-52s %-4s %-28s %s" % (
-            "✓" if not hint else "✗", path, status or "-", (ctype or "-")[:28], note))
+        status, ctype = _probe(base, path, insecure)
+        hint = _diagnose(status, ctype, expect)
         if hint:
-            bad += 1
-            print("      -> %s" % hint)
-    print("\n%d 项异常" % bad if bad else "\n静态与健康检查全部正常")
-    return 1 if bad else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+            problems.append("   %-52s %-4s %-28s %s\n      -> %s" % (
+                path, status or "-", (ctype or "-")[:28], note, hint))
+    assert not problems, "探测 %s 发现 %d/%d 项异常：\n%s" % (
+        base, len(problems), len(TARGETS), "\n".join(problems))

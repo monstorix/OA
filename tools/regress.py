@@ -2174,15 +2174,16 @@ def group_account() -> None:
 
 
 def group_frontend() -> None:
-    """前端 BS6 合规门禁（tools/fe_audit.py）：BS5/BS4/Bulma 残留 = 0。"""
+    """前端 BS6 合规门禁：BS5/BS4/Bulma 残留 = 0（断言在 tests/test_frontend_bs6.py）。"""
     import subprocess
     import sys as _sys
-    result = subprocess.run([_sys.executable, 'tools/fe_audit.py'],
-                            capture_output=True, text=True)
-    tail = [l for l in result.stdout.splitlines() if l.startswith('[')]
-    assert result.returncode == 0, '前端合规红线: ' + ' | '.join(
-        l for l in tail if l.startswith('[红线]')) or 'fe_audit 失败'
-    check('前端：BS6 合规门禁', lambda: ' / '.join(l.replace('[通过] ', '') for l in tail if l.startswith('[通过]')))
+    result = subprocess.run(
+        [_sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+         'tests/test_frontend_bs6.py'],
+        capture_output=True, text=True)
+    tail = (result.stdout.strip().splitlines() or [''])[-1]
+    assert result.returncode == 0, '前端合规红线（tests/test_frontend_bs6.py）：%s' % tail
+    check('前端：BS6 合规门禁', lambda: tail)
 
 
 def group_dbconf() -> None:

@@ -1,0 +1,202 @@
+"""前端 BS6 合规门禁（静态扫描，无浏览器依赖）。
+
+由原 `tools/fe_audit.py` 完整迁入；脚本已退役，断言逻辑归 pytest 统一收集。
+
+硬红线（失败）：
+  A. BS5 禁用类名（btn-primary/form-check/col-md-* 等）出现在引 Bootstrap 的
+     模板或 JS 里；BS4 间距类 mr-/ml-/pl-/pr-* 同样拦截
+     （core/legacy.html 豁免——那是刻意不引框架的 IE 提示页）；
+  B. BS4 的 data-* 属性（BS5 起统一为 data-bs-*）；
+  C. Bulma 风格类（is-* / has-*）既不在 BS6 也不在项目 CSS 中；
+  D. 幽灵 CSS 令牌：var(--app-*) 引用但从未定义。
+
+报告项（不失败）：「未知类」清单——BS6 与项目 CSS（static/*.css + 模板内联
+style）都找不到的 class token。多数是 JS 选择器锚点，供人工复核。
+"""
+
+from __future__ import annotations
+
+import functools
+import glob
+import io
+import os
+import re
+import warnings
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BS6_CSS = os.path.join(ROOT, "static", "vendor", "bootstrap6", "bootstrap.min.css")
+STATIC = os.path.join(ROOT, "static")
+TEMPLATES = os.path.join(ROOT, "templates")
+THEMES = os.path.join(ROOT, "core", "themes.py")
+LEGACY_PAGE = os.path.join("core", "legacy.html")
+
+RULE_RE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+CLASS_RE = re.compile(r'class=["\']([^"\'\\]+)["\']')
+DYN_RE = re.compile(
+    r"""class(?:List\.(?:add|toggle|remove)|Name\s*=\s*|Name\s*\+=)\s*['"`]([^'"`]+)['"`]""")
+BULMA_PAT = re.compile(r"^(is|has)-[a-z]", re.I)
+
+# 设计系统 07 明确禁用的 BS5 类名前缀（另含 BS4 时代已移除的类）。
+# 命中后还会再校验「BS6 与项目 CSS 里确实没有」才判失败，避免误伤仍保留的类。
+BS5_BANNED = (
+    # BS5 语义化按钮 / 表单
+    "form-check", "form-select", "form-group", "btn-primary", "btn-secondary",
+    "btn-success", "btn-danger", "btn-warning", "btn-info", "btn-light", "btn-dark",
+    "btn-block", "custom-control", "custom-select", "custom-file", "custom-checkbox",
+    "custom-switch", "input-group-append", "input-group-prepend",
+    # BS5 语义色 / 排版
+    "text-body-secondary", "bg-body-secondary", "text-bg-", "text-muted",
+    "font-weight-", "float-left", "float-right", "text-left", "text-right",
+    "sr-only", "badge-pill", "embed-responsive", "jumbotron", "no-gutters",
+    # 网格（BS6 用冒号断点，如 lg:col-3）
+    "col-sm-", "col-md-", "col-lg-", "col-xl-", "row-cols-",
+)
+
+# BS4 的 data-* 属性（BS5 起统一为 data-bs-*）
+BS4_ATTR = ("data-toggle=", "data-target=", "data-dismiss=", "data-ride=", "data-parent=")
+# BS4 间距类：与 BS6 的 me-/ms- 极易混淆，单独拦截
+BS4_SPACING = re.compile(r"^(?:mr|ml|pl|pr)-\d")
+# BS5 字号类 fs-1 … fs-6：BS6 改成了 fs-xs/sm/md/lg/xl/2xl…，
+# 写 fs-2/fs-3 在 BS6 里完全无效（不报错，只是不生效）——幽灵类必须拦。
+BS5_FONT = re.compile(r"^fs-[1-6]$")
+
+
+def _read(path: str) -> str:
+    return io.open(path, encoding="utf-8", errors="replace").read()
+
+
+def _scan_files() -> list[str]:
+    files: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        files += [os.path.join(base, name) for name in names if name.endswith(".html")]
+    files += sorted(glob.glob(os.path.join(STATIC, "*.js")))
+    return files
+
+
+def _display(path: str) -> str:
+    return os.path.relpath(path, ROOT)
+
+
+def _css_classes(text: str) -> set[str]:
+    out: set[str] = set()
+    for sel, _body in RULE_RE.findall(text):
+        for match in re.finditer(r"\.((?:[A-Za-z0-9_-]|\\.)+)", sel):
+            out.add(match.group(1).replace("\\", "").split(":")[0])
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _scan() -> dict:
+    bs6 = _css_classes(_read(BS6_CSS))
+    files = _scan_files()
+
+    app_css = "".join(
+        _read(f) for f in sorted(glob.glob(os.path.join(STATIC, "*.css")))
+    )
+    texts: dict[str, str] = {}
+    for path in files:
+        text = _read(path)
+        texts[path] = text
+        for match in re.finditer(r"(?is)<style[^>]*>(.*?)</style>", text):
+            app_css += match.group(1)
+    appc = _css_classes(app_css)
+
+    tokens: dict[str, set[str]] = {}
+    bad_attrs: list[tuple[str, str]] = []
+    for path in files:
+        text = texts[path]
+        for attr in BS4_ATTR:
+            if attr in text and not _display(path).endswith(LEGACY_PAGE):
+                bad_attrs.append((attr, _display(path)))
+        # 先剥离 Django 模板语法，避免 {% if a == "b" %} 的引号截断 class 捕获
+        text = re.sub(r"\{%.*?%\}|\{\{.*?\}\}", " ", text, flags=re.S)
+        for match in CLASS_RE.finditer(text):
+            for tok in match.group(1).split():
+                tokens.setdefault(tok, set()).add(_display(path))
+        for match in DYN_RE.finditer(text):
+            for tok in match.group(1).split():
+                tokens.setdefault(tok, set()).add(_display(path))
+
+    banned, spacing, bulma, unknown = [], [], [], {}
+    for tok, paths in sorted(tokens.items()):
+        base = tok.split(":")[0]           # lg:col-3 → col-3（BS6 冒号断点）
+        if tok.startswith("bi-"):
+            continue
+        legacy_only = all(p.endswith(LEGACY_PAGE) for p in paths)
+        if not legacy_only:
+            # 只报「BS6 与项目 CSS 都没有」的：BS6 若仍保留同名类则不算 BS5 残留
+            if base.startswith(BS5_BANNED) and base not in bs6 and base not in appc:
+                banned.append((tok, sorted(paths)[:2]))
+            if BS5_FONT.match(base):
+                banned.append((tok, sorted(paths)[:2]))
+            if BS4_SPACING.match(tok):
+                spacing.append((tok, sorted(paths)[:2]))
+        if BULMA_PAT.match(tok) and base not in bs6 and base not in appc:
+            bulma.append((tok, sorted(paths)[:2]))
+        if (base not in bs6 and base not in appc
+                and not tok.startswith(("app-", "doc-", "rd-", "df-", "rdx-", "pv-",
+                                        "rev-", "bo-", "ua-", "mp-", "rt-", "js-"))):
+            unknown[tok] = sorted(paths)[:2]
+
+    # 幽灵 CSS 令牌：themes.py 运行时注入的 --app-nav-*/--app-navbar-* 视为已定义。
+    injected = set(re.findall(r'"(--app-[a-z0-9-]+):', _read(THEMES)))
+    local_defined = set(re.findall(r"(--app-[a-z0-9-]+)\s*:", app_css))
+    app_used = set(re.findall(r"var\(\s*(--app-[a-z0-9-]+)", app_css))
+    for path in files:
+        app_used |= set(re.findall(r"var\(\s*(--app-[a-z0-9-]+)", texts[path]))
+    ghost = sorted(v for v in app_used
+                   if v not in local_defined and v not in injected and v not in bs6)
+
+    return {
+        "token_count": len(tokens),
+        "bad_attrs": bad_attrs,
+        "banned": banned,
+        "spacing": spacing,
+        "bulma": bulma,
+        "unknown": unknown,
+        "ghost": ghost,
+    }
+
+
+def _format(hits) -> str:
+    return "\n".join("   %-24s %s" % (tok, ", ".join(paths)) for tok, paths in hits)
+
+
+@pytest.mark.unit
+def test_no_bs4_data_attributes():
+    """BS4 的 data-toggle/target/dismiss/ride/parent 已统一为 data-bs-*。"""
+    bad = _scan()["bad_attrs"]
+    assert not bad, "BS4 data-* 属性（BS5 起统一为 data-bs-*）：\n%s" % _format(bad)
+
+
+@pytest.mark.unit
+def test_no_legacy_framework_classes():
+    """BS5 禁用类 / BS4 间距类 / Bulma 残留都必须为 0。"""
+    scan = _scan()
+    problems = []
+    for label, key in (("BS5 禁用类", "banned"), ("BS4 间距类", "spacing"),
+                       ("Bulma 残留", "bulma")):
+        for tok, paths in scan[key]:
+            problems.append("   [%s] %-24s %s" % (label, tok, ", ".join(paths)))
+    assert not problems, "旧框架类名残留：\n%s" % "\n".join(problems)
+
+
+@pytest.mark.unit
+def test_ghost_css_tokens_defined():
+    """var(--app-*) 引用必须有定义（否则背景/边框会透明）。"""
+    ghost = _scan()["ghost"]
+    assert not ghost, "幽灵 CSS 令牌（引用未定义）：\n%s" % "\n".join(
+        "   %s" % v for v in ghost)
+
+
+@pytest.mark.unit
+def test_unknown_class_report():
+    """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
+    scan = _scan()
+    assert scan["token_count"], "没有扫到任何 class token，检查器可能失效"
+    if scan["unknown"]:
+        listed = "; ".join(sorted(scan["unknown"])[:20])
+        warnings.warn("%d 个未知 class token（多为 JS 选择器锚点）：%s"
+                      % (len(scan["unknown"]), listed), stacklevel=2)

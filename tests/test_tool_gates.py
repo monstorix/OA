@@ -1,20 +1,16 @@
-"""静态门禁脚本纳入 pytest：前端硬红线与接线报告。
+"""静态门禁脚本纳入 pytest：表单接线报告。
 
-两者原本是独立脚本；断言逻辑保持原样，只是由 pytest 统一收集与报告。
+脚本原本是独立程序；断言逻辑保持原样，只是由 pytest 统一收集与报告。
+前端 BS6 硬红线见 test_frontend_bs6.py。
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tools import audit_wiring, fe_audit
+from tools import audit_wiring
 
 pytestmark = pytest.mark.unit
-
-
-def test_frontend_bs6_gate():
-    """BS5/Bulma 残留、幽灵 CSS 令牌等硬红线。"""
-    assert fe_audit.main() == 0
 
 
 def test_form_wiring_report_complete(capsys):

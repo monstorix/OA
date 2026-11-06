@@ -139,9 +139,10 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 
 ## 5. 前端（BS6）结论
 
-- `tools/fe_audit.py` 已扩到四类红线：BS5 禁用类（含 BS4 时代的 `form-group`/`custom-*`/
-  `input-group-append`/`float-left`/`sr-only` 等）、BS4 间距类、Bulma `is-*`/`has-*`、
-  BS4 `data-toggle/data-target/data-dismiss` 属性；**当前全部为 0**。
+- `tests/test_frontend_bs6.py`（原 fe_audit 脚本已迁入并退役）覆盖四类红线：BS5 禁用类
+  （含 BS4 时代的 `form-group`/`custom-*`/`input-group-append`/`float-left`/`sr-only` 等）、
+  BS4 间距类、Bulma `is-*`/`has-*`、BS4 `data-toggle/data-target/data-dismiss` 属性；
+  **当前全部为 0**。
 - `data-bs-toggle="dialog|drawer|menu"` 是 BS6 的新 API（不再是 `modal`/`offcanvas`），
   项目已在用原生语义，无需改。
 - 剩下的「未知类」报告项均为 JS 选择器锚点（`bo-cb`、`rdx-*` 等），非样式缺失。
