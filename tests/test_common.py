@@ -1,0 +1,87 @@
+"""公共解析/校验函数（纯逻辑，不连库）。"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from core import common
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(
+    "raw,default,expected",
+    [(" 12 ", 0, 12), ("", 0, 0), (None, 5, 5), ("abc", 7, 7), ([], 9, 9)],
+)
+def test_to_int_is_lenient(raw, default, expected):
+    assert common.to_int(raw, default) == expected
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [("2026-1-2", date(2026, 1, 2)), ("2026-02-30", None), ("", None), ("abc", None)],
+)
+def test_parse_date(raw, expected):
+    assert common.parse_date(raw) == expected
+
+
+def test_parse_ids_from_csv_string():
+    assert common.parse_ids("1,2,2,0,-3,x") == [1, 2]
+
+
+def test_parse_ids_from_list():
+    assert common.parse_ids(["1,2", "3"]) == [1, 2, 3]
+
+
+def test_parse_ids_from_querydict_like():
+    class FakeForm:
+        def getlist(self, key):
+            assert key == "ids"
+            return ["4", "5,6"]
+
+    assert common.parse_ids(FakeForm()) == [4, 5, 6]
+
+
+def test_prefix_text_replaces_placeholders():
+    text = common.prefix_text("{platform}{type}{col}", "新媒", "消息", "栏目A、栏目B")
+    assert text == "【新媒】【消息】【栏目A】【栏目B】"
+
+
+def test_prefix_text_blank_returns_empty():
+    assert common.prefix_text("   ", "新媒", "消息", "栏目") == ""
+
+
+@pytest.mark.parametrize(
+    "pass1,pass2,expected",
+    [
+        ("short", None, "密码必须为 8-64 位"),
+        ("aaaaaaaa", None, "密码不能是重复的同一字符"),
+        ("12345678", None, "密码过于常见，请更换更复杂的密码"),
+        ("Zx9Qw2Lm", "Zx9Qw2Ln", "两次输入的密码不一致"),
+        ("Zx9Qw2Lm", "Zx9Qw2Lm", ""),
+    ],
+)
+def test_password_error(pass1, pass2, expected):
+    assert common.password_error(pass1, pass2) == expected
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("", "用户名不能为空"),
+        ("a" * 21, "用户名不能超过 20 字"),
+        ("bad\nname", "用户名不能包含换行或控制字符"),
+        ("张三", ""),
+    ],
+)
+def test_username_error(name, expected):
+    assert common.username_error(name) == expected
+
+
+def test_page_helpers():
+    assert common.total_pages_of(0) == 1
+    assert common.total_pages_of(10, 3) == 4
+    assert common.clamp_page("0", 3) == 1
+    assert common.clamp_page("99", 3) == 3

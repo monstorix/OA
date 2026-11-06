@@ -1,0 +1,51 @@
+"""数据库结构集成测试：验证迁移链最终形态（需独立 PG 测试库）。
+
+默认不执行；在具备 CREATEDB 的测试角色/CI 环境里：
+    pytest -m integration tests/test_schema_integration.py
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.db import connection
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.mark.django_db
+def test_token_columns_are_dropped():
+    """0004 之后 doc 表不应再有 bigram 词元列。"""
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'doc'"
+        )
+        columns = {row[0].lower() for row in cur.fetchall()}
+    assert "doctokens" not in columns
+    assert "doctitletokens" not in columns
+
+
+@pytest.mark.django_db
+def test_legacy_role_columns_absent():
+    """PG 模型本就不映射 urole/sflk，迁移链也不应创建它们。"""
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'oauser'"
+        )
+        columns = {row[0].lower() for row in cur.fetchall()}
+    assert "urole" not in columns
+    assert "sflk" not in columns
+
+
+@pytest.mark.django_db
+def test_docplain_is_generated_column():
+    """检索依赖 DocPlain/DocTitlePlain 为数据库生成列。"""
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT column_name, is_generated FROM information_schema.columns "
+            "WHERE table_name = 'doc' AND column_name IN ('DocPlain', 'DocTitlePlain')"
+        )
+        generated = dict(cur.fetchall())
+    assert generated.get("DocPlain") == "ALWAYS"
+    assert generated.get("DocTitlePlain") == "ALWAYS"

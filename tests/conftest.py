@@ -1,0 +1,34 @@
+"""pytest 共用 fixture。
+
+`realdata` 用例直接使用当前 settings 指向的真实库（不创建测试库），
+因此需要显式解除 pytest-django 的数据库访问拦截；这也保证默认的
+unit / integration 用例仍然受框架隔离保护。
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.conf import settings
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.test import Client
+
+
+@pytest.fixture
+def admin_client(django_db_blocker):
+    """真实库管理员会话（仅 realdata 用例使用）。
+
+    账号解析复用 `tools/target_user.py`：默认找 admin 组账号，也可用
+    `REGRESS_UID` 显式指定。没有可用账号时跳过，而不是报错。
+    """
+    from tools.target_user import admin_uid
+
+    with django_db_blocker.unblock():
+        uid = admin_uid()
+        if not uid:
+            pytest.skip("没有可用管理员账号：请建 admin 组账号或设 REGRESS_UID")
+        store = SessionStore()
+        store["uid"] = uid
+        store.save()
+        client = Client(HTTP_HOST="localhost")
+        client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+        yield client

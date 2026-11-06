@@ -86,6 +86,9 @@ python3 manage.py runserver 127.0.0.1:8802
 - **本地开发默认切 PG**：`.env` 设 `DJANGO_SETTINGS_MODULE=oa.settings_postgres`。
 - **验证**：`compileall` / `manage.py check` / `makemigrations --check` / `doc_check` 通过；
   0004 正反向在临时 schema 实测（删列 → 回滚补列）。
+- **测试标准化起步**：新增 `pytest.ini` + `oa/settings_test.py` + `tests/`，
+  首批 37 项纯逻辑用例（auth/common/search_index）默认 `pytest -q` 全绿；
+  真实库页面组以 `realdata` marker 试点迁入，`regress.py` 迁移期保留。
 - 文档同步：08 的 D1/D3 旧命令改标为「已由 PG 切库取代」，13 的历史命令加注说明。
 
 ## 本轮（2026-11-06）要点 — 生产 PG 回归：`/migrate/` 列名修复
