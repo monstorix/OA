@@ -46,14 +46,18 @@ STRUCT_TABLES = [
 ]
 
 def _probe_structure():
+    # PG 没有 DATABASE()；information_schema 用 current_schema() 取当前 search_path
+    # 的第一个 schema（生产是 public，演练可指向独立 schema）。
+    schema = "current_schema()" if connection.vendor == "postgresql" else "DATABASE()"
     with connection.cursor() as cur:
         cur.execute(
             "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
-            "WHERE TABLE_SCHEMA=DATABASE()"
+            "WHERE TABLE_SCHEMA=" + schema
         )
         columns = {(row[0], row[1]) for row in cur.fetchall()}
         cur.execute(
-            "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE()"
+            "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
+            "WHERE TABLE_SCHEMA=" + schema
         )
         tables = {row[0] for row in cur.fetchall()}
     checks = []
@@ -279,10 +283,11 @@ def _old_stats() -> dict:
     return stats
 
 def _old_columns() -> set[str]:
+    schema = "current_schema()" if connection.vendor == "postgresql" else "DATABASE()"
     with connection.cursor() as cur:
         cur.execute(
             "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
-            "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='doc_old'"
+            "WHERE TABLE_SCHEMA=" + schema + " AND TABLE_NAME='doc_old'"
         )
         return {row[0] for row in cur.fetchall()}
 
