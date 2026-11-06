@@ -377,6 +377,29 @@ const collapseLegacyWhitespace = (root) => {
   });
 };
 
+// 根部零散内联节点规范化：Word 分页符常导出为块级元素之间的
+// `<span style="font-size:10.5pt"><br clear=all style="page-break-before:always"></span>`。
+// 它会被 WangEditor 的 Slate 解析成挂在 Editor 根上的文本节点，直接抛
+// `Text node {...} parent is Editor`，随后连带 `Cannot resolve a DOM node`。
+// 处理：纯空白/仅分页符节点删除（分页在编辑器里无意义），其余内联节点收进 <p>。
+const normalizeTopLevelNodes = (root) => {
+  const BLOCK = /^(P|DIV|H[1-6]|LI|TABLE|THEAD|TBODY|TFOOT|TR|UL|OL|BLOCKQUOTE|PRE|SECTION|ARTICLE|FIGURE|HR)$/;
+  [...root.childNodes].forEach((node) => {
+    if (node.nodeType === 1 && BLOCK.test(node.tagName)) return;
+    if (node.nodeType === 3) {
+      if (node.nodeValue.trim() === '') { node.remove(); return; }
+    } else if (node.nodeType !== 1) {
+      node.remove(); return;
+    }
+    const meaningful = (node.textContent || '').replace(/\u00A0/g, ' ').trim() !== ''
+      || (node.nodeType === 1 && !!node.querySelector('img,video,audio,iframe,table,svg'));
+    if (!meaningful) { node.remove(); return; }
+    const p = document.createElement('p');
+    root.insertBefore(p, node);
+    p.appendChild(node);
+  });
+};
+
 const adaptLegacyHtml = (rawHtml) => {
   const parsed = new DOMParser().parseFromString(repairLegacyTags(rawHtml), 'text/html');
   // 安全清理：正文中的活动内容与外部引用一律剔除
@@ -389,6 +412,7 @@ const adaptLegacyHtml = (rawHtml) => {
   convertLegacyAlign(parsed.body);
   normalizeLegacyStyles(parsed.body);
   collapseLegacyWhitespace(parsed.body);
+  normalizeTopLevelNodes(parsed.body);
   convertLegacyIndent(parsed.body);
   if (legacyCss) inlineLegacyRules(parsed.body);
   convertLegacyFonts(parsed.body);
