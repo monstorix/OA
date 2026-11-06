@@ -31,17 +31,22 @@ class Command(BaseCommand):
         db = settings.DATABASES["default"]
         return {
             "host": db.get("HOST") or "localhost",
-            "port": str(db.get("PORT") or "3306"),
+            "port": str(db.get("PORT") or (
+                "5432" if connection.vendor == "postgresql" else "3306")),
             "database": db.get("NAME"),
             "user": db.get("USER"),
             "password": "",          # 有意留空：口令不进文件
         }
 
     def _doc_old_state(self) -> dict:
+        # PG 没有 DATABASE()；与 /migrate/ 页面保持同一套 schema 解析。
+        schema = ("current_schema()" if connection.vendor == "postgresql"
+                  else "DATABASE()")
         with connection.cursor() as cur:
             cur.execute(
                 "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
-                "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('doc_old','doc_old_map')"
+                "WHERE TABLE_SCHEMA=" + schema +
+                " AND TABLE_NAME IN ('doc_old','doc_old_map')"
             )
             tables = {row[0] for row in cur.fetchall()}
             state = {"doc_old": "doc_old" in tables, "doc_old_map": "doc_old_map" in tables,
@@ -50,9 +55,17 @@ class Command(BaseCommand):
                 cur.execute("SELECT COUNT(*) FROM doc_old")
                 state["rows"] = int(cur.fetchone()[0] or 0)
                 cur.execute(
-                    "SELECT COUNT(*) FROM doc_old WHERE DocContent IS NOT NULL AND DocContent <> ''"
+                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+                    "WHERE TABLE_SCHEMA=" + schema + " AND TABLE_NAME='doc_old'"
                 )
-                state["with_content"] = int(cur.fetchone()[0] or 0)
+                old_cols = {row[0] for row in cur.fetchall()}
+                if "DocContent" in old_cols:
+                    content = connection.ops.quote_name("DocContent")
+                    cur.execute(
+                        "SELECT COUNT(*) FROM doc_old WHERE {c} IS NOT NULL AND {c} <> ''"
+                        .format(c=content)
+                    )
+                    state["with_content"] = int(cur.fetchone()[0] or 0)
             if state["doc_old_map"]:
                 cur.execute("SELECT COUNT(*) FROM doc_old_map")
                 state["migrated"] = int(cur.fetchone()[0] or 0)

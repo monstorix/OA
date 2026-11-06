@@ -117,6 +117,12 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ 主流程
     def handle(self, *args, **opts):
+        if connection.vendor == "postgresql":
+            # PG 检索走 DocPlain + pg_trgm，没有 bigram 词元列；本命令只服务 MariaDB。
+            self.stdout.write(
+                "PostgreSQL 使用 DocPlain + pg_trgm，无需 bigram 词元；"
+                "本命令仅用于 MariaDB。")
+            return
         # 回填 2 万篇会跑几分钟：行缓冲，重定向到日志也能逐批看到进度
         try:
             sys.stdout.reconfigure(line_buffering=True)
