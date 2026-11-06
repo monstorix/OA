@@ -7,8 +7,8 @@
 - 旧 ASP 站：代码已整体移入 **`v1/`**；**生产 ASP 机已于 2026-11-05 关机**，
   `v1/` 仅作代码档案，不再对外服务
 - 数据库：**生产已切 PostgreSQL 18（2026-11-06）**，`oa.settings_postgres` +
-  `OA_PG_CONFIG`；MariaDB 转存档。结构在 `core/migrations`（0001 冻结 DDL +
-  0002 ICU collation）；旧 ASP 机已关机。
+  `OA_PG_CONFIG`；MariaDB 转存档。结构在 `core/migrations`（0001 冻结 DDL、0002 ICU
+  collation、0003 trgm 索引、0004 删旧词元列、0005 `api_token`）；旧 ASP 机已关机。
 
 ## 仓库布局（2026-11-03 起）
 
@@ -48,6 +48,7 @@
 - [12-审计报告.md](./12-审计报告.md)（2026-11-04 新功能审计：P0 XSS/500 修复 + BS6 幽灵类清理）
 - [13-数据库引擎研判.md](./13-数据库引擎研判.md)（数据库去向：Django 原生 + PostgreSQL 方案对比、2 万行无损迁移演练与基准）
 - [14-对外API契约.md](./14-对外API契约.md)（**v1 只读已实现**：鉴权/分页/增量/段落与同期声/删除同步）
+- [15-稿件二次清洗方案.md](./15-稿件二次清洗方案.md)（**阶段 C 设计稿**：A/B/C 分级、快照与台账、apply/rollback、上线流程）
 
 ## 现有专题报告
 
@@ -74,6 +75,27 @@ python3 manage.py runserver 127.0.0.1:8802
 ```
 
 数据库连接优先读 `OA_PG_*` 环境变量；也可用 `OA_PG_CONFIG` 指向本项目自己的 TOML（`[postgres]` 段）。旧 MariaDB（`MYSQL_*` / `OA_DB_CONFIG`）只给冷归档审计用，需显式 `--settings=oa.settings`。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
+
+## 当前进度与下一步（2026-11-06 交接点）
+
+- **已完成**：Django 全量迁移、BS6 重构、PG 18 生产切换（0001–0005 已就绪）、
+  对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
+  只读清洗扫描 `docclean scan`（`32cbe94`）。
+- **测试基线**：默认 `122 passed / 1 skipped`；`-m integration` `27 passed`；
+  `-m realdata --ds=oa.settings_postgres` `104 passed`；`manage.py check` 无问题。
+- **下一步：阶段 C（稿件二次清洗）**，设计稿见
+  [15-稿件二次清洗方案.md](./15-稿件二次清洗方案.md)。开工前先确认文末 4 项：
+  B 级修复是否启用、清洗是否涨版进修订、批量批准方式、回收站/冷库范围。
+- **再往后**：阶段 D/E（审播单 DOCX 模板填充、模板布局上网）待 C 完成后再排期；
+  08 的 A 系列现场验收（备份、`.env` 权限、nginx、系统包、`OA_LEGACY_ASP=0`）仍需现场确认。
+- **常用命令**：
+  ```bash
+  python3 -m pytest -q
+  python3 -m pytest -q -m integration
+  python3 -m pytest -q -m realdata --ds=oa.settings_postgres
+  python3 manage.py docclean scan --limit 300 --json
+  python3 manage.py install --check          # 确认 PG 目标
+  ```
 
 ## 本轮（2026-11-06）要点 — manage.py 环境判定修复
 
