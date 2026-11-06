@@ -23,7 +23,10 @@ def admin_client(django_db_blocker):
     from tools.target_user import admin_uid
 
     with django_db_blocker.unblock():
-        uid = admin_uid()
+        try:
+            uid = admin_uid()
+        except Exception as exc:  # noqa: BLE001
+            pytest.skip("真实库不可用（先用 --ds=oa.settings_postgres）：%s" % exc)
         if not uid:
             pytest.skip("没有可用管理员账号：请建 admin 组账号或设 REGRESS_UID")
         store = SessionStore()
