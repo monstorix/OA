@@ -51,16 +51,24 @@ def test_prefix_text_replaces_placeholders():
 
 def test_prefix_text_blank_returns_empty():
     assert common.prefix_text("   ", "新媒", "消息", "栏目") == ""
+    assert common.prefix_text("", "新媒", "消息", "栏目") == ""
+
+
+def test_prefix_text_empty_platform_leaves_no_brackets():
+    assert common.prefix_text("{platform}x", "", "", "") == "x"
 
 
 @pytest.mark.parametrize(
     "pass1,pass2,expected",
     [
         ("short", None, "密码必须为 8-64 位"),
+        ("A" * 65, None, "密码必须为 8-64 位"),
         ("aaaaaaaa", None, "密码不能是重复的同一字符"),
         ("12345678", None, "密码过于常见，请更换更复杂的密码"),
         ("Zx9Qw2Lm", "Zx9Qw2Ln", "两次输入的密码不一致"),
         ("Zx9Qw2Lm", "Zx9Qw2Lm", ""),
+        ("Ab1!xyz9", None, ""),
+        ("Ab1!xyz9", " Ab1!xyz9 ", ""),
     ],
 )
 def test_password_error(pass1, pass2, expected):

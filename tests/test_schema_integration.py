@@ -78,3 +78,50 @@ def test_trigger_computes_plain_columns():
     doc.refresh_from_db()
     assert doc.DocPlain == "正文"
     assert doc.DocTitlePlain == "标题"
+
+
+@pytest.mark.django_db
+def test_migration_applied_and_models_in_sync():
+    """迁移已登记，且模型层不再产生待生成的迁移。"""
+    from django.core.management import call_command
+    from django.db.migrations.recorder import MigrationRecorder
+
+    applied = MigrationRecorder(connection).applied_migrations()
+    assert ("core", "0001_initial") in applied, "core.0001_initial 未登记"
+    try:
+        call_command("makemigrations", "core", check=True, dry_run=True, verbosity=0)
+    except SystemExit as exc:
+        assert exc.code == 0, "模型与迁移状态不一致（makemigrations --check 失败）"
+
+
+@pytest.mark.django_db
+def test_generated_columns_and_composite_primary_keys_roundtrip():
+    """生成列重算 + 复合主键关联/分配表可读写。"""
+    from datetime import datetime
+
+    from core.models import Doc, DocReporter, DocTag, OAUser, Tag
+
+    user = OAUser.objects.create(username="__native__")
+    doc = Doc.objects.create(
+        DocTitle="原 生 结 构", DocContent="<p>天 气</p>",
+        Reporter=user.id, type=0, status=0, DocData=datetime(2026, 1, 1),
+    )
+    tag = Tag.objects.create(name="__native_tag__", kind=2)
+    try:
+        doc.refresh_from_db()
+        assert doc.ver == 1 and doc.pool == 0, "db_default 未生效：%s/%s" % (doc.ver, doc.pool)
+        assert doc.DocTitlePlain == "原生结构", "标题生成列不符：%r" % doc.DocTitlePlain
+        assert doc.DocPlain == "天气", "正文生成列不符：%r" % doc.DocPlain
+
+        DocTag.objects.create(doc_id=doc.id, tag_id=tag.id)
+        assert DocTag.objects.filter(doc_id=doc.id, tag_id=tag.id).exists(), \
+            "复合主键关联写入/查询失败"
+        DocReporter.objects.create(doc_id=doc.id, user_id=user.id, score=9.5)
+        assert DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists(), \
+            "doc_reporters 复合主键写入失败"
+    finally:
+        DocTag.objects.filter(doc_id=doc.id).delete()
+        DocReporter.objects.filter(doc_id=doc.id).delete()
+        tag.delete()
+        Doc.objects.filter(pk=doc.id).delete()
+        user.delete()

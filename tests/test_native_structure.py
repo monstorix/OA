@@ -1,0 +1,56 @@
+"""native 组迁入（结构契约）：模型构造与冻结 DDL 的对应关系。
+
+不需要连库的部分放在这里（默认套件即覆盖）；迁移登记与库上读写见
+`tests/test_schema_integration.py`。
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.apps import apps
+from django.db import models
+
+from core.models import Doc, DocEditLock, DocReporter, DocTag, OAUser
+
+pytestmark = pytest.mark.unit
+
+
+def test_models_use_native_constructs():
+    assert Doc._meta.managed is True, "Doc 仍是 managed=False"
+    assert isinstance(Doc._meta.get_field("DocPlain"), models.GeneratedField)
+    assert isinstance(Doc._meta.get_field("DocTitlePlain"), models.GeneratedField)
+    for model in (DocTag, DocReporter, DocEditLock):
+        assert isinstance(model._meta.pk, models.CompositePrimaryKey), \
+            "%s 未使用复合主键" % model.__name__
+    assert DocTag._meta.get_field("doc").remote_field.model is Doc
+    assert DocReporter._meta.get_field("user").remote_field.model is OAUser
+    assert Doc._meta.get_field("ver").db_default == 1
+    assert Doc._meta.get_field("pool").db_default == 0
+
+
+def _model_tables() -> set[str]:
+    return {model._meta.db_table for model in apps.get_app_config("core").get_models()}
+
+
+def test_mariadb_frozen_ddl_covers_models():
+    from core.migrations._schema_mariadb import TABLES
+
+    ddl_tables = {name for name, _ in TABLES}
+    assert _model_tables() == ddl_tables, \
+        "冻结 DDL 与模型表不一致：缺 %s / 多 %s" % (
+            sorted(_model_tables() - ddl_tables), sorted(ddl_tables - _model_tables()))
+
+
+def test_postgres_frozen_ddl_covers_models():
+    from core.migrations._schema_postgres import POST_DDL, TABLES as PG_TABLES
+
+    ddl_tables = {name for name, _ in PG_TABLES}
+    assert _model_tables() == ddl_tables, \
+        "PG DDL 与模型表不一致：缺 %s / 多 %s" % (
+            sorted(_model_tables() - ddl_tables), sorted(ddl_tables - _model_tables()))
+    doc_ddl = dict(PG_TABLES)["doc"]
+    assert '"DocPlain" text' in doc_ddl and "GENERATED ALWAYS" not in doc_ddl, \
+        "PG DocPlain 应为普通列 + 触发器"
+    joined = "\n".join(POST_DDL)
+    assert "oa_doc_plain_trigger" in joined and "pg_trgm" in joined, \
+        "PG 迁移缺少生成列触发器/trgm"
