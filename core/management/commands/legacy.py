@@ -56,6 +56,16 @@ def _columns() -> list[str]:
 def _column_types() -> dict[str, str]:
     """列名 → 真实 SQL 类型（VARCHAR(50) 这种），用于备份建表/回滚补列。"""
     with connection.cursor() as cursor:
+        if connection.vendor == "postgresql":
+            # format_type 能原样给出 `character varying(20)` 这类带修饰的类型；
+            # to_regclass 按 search_path 解析表名（schema 由 OA_PG_SCHEMA 决定）。
+            cursor.execute(
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod) "
+                "FROM pg_attribute a WHERE a.attrelid = to_regclass(%s) "
+                "AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+                [TABLE],
+            )
+            return {row[0]: row[1] for row in cursor.fetchall()}
         cursor.execute(
             "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS "
             "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s",
@@ -74,12 +84,21 @@ def _frozen_uids() -> set[int]:
 def _quote(value) -> str:
     if value is None:
         return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
     if isinstance(value, (bytes, bytearray, memoryview)):
+        raw = bytes(value)
+        if connection.vendor == "postgresql":
+            return "'\\x%s'::bytea" % raw.hex()
         # bit(1) 这类二进制列
-        return "b'%d'" % int.from_bytes(bytes(value), "big")
+        return "b'%d'" % int.from_bytes(raw, "big")
     if isinstance(value, (int, float)):
         return str(value)
-    text = str(value).replace("\\", "\\\\").replace("'", "''")
+    text = str(value)
+    if connection.vendor == "postgresql":
+        # PG 默认 standard_conforming_strings=on：反斜杠是字面量，再翻倍会写坏数据
+        return "'%s'" % text.replace("'", "''")
+    text = text.replace("\\", "\\\\").replace("'", "''")
     return "'%s'" % text
 
 
@@ -182,22 +201,27 @@ class Command(BaseCommand):
             _warn("没有可备份的列")
             return
         types = _column_types()
-        cols_sql = ", ".join("`%s` %s NULL" % (name, types.get(name, "VARCHAR(50)"))
+        q = connection.ops.quote_name
+        cols_sql = ", ".join("%s %s NULL" % (q(name), types.get(name, "VARCHAR(50)"))
                              for name in columns)
         with connection.cursor() as cursor:
-            cursor.execute("SELECT `id`, %s FROM `%s` ORDER BY `id`"
-                           % (", ".join("`%s`" % name for name in columns), TABLE))
+            cursor.execute("SELECT %s, %s FROM %s ORDER BY %s"
+                           % (q("id"),
+                              ", ".join(q(name) for name in columns),
+                              q(TABLE), q("id")))
             rows = cursor.fetchall()
 
+        usage = ("psql -d <库> -f 本文件" if connection.vendor == "postgresql"
+                 else "mysql oa < 本文件")
         lines = [
             "-- OA 旧库遗留列备份（%s）" % _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "-- 用法：mysql oa < 本文件",
-            "CREATE TABLE IF NOT EXISTS `%s_legacy_backup` (id INT NOT NULL, %s, PRIMARY KEY (id));"
-            % (TABLE, cols_sql),
+            "-- 用法：%s" % usage,
+            "CREATE TABLE IF NOT EXISTS %s (id INT NOT NULL, %s, PRIMARY KEY (id));"
+            % (q(TABLE + "_legacy_backup"), cols_sql),
         ]
         for row in rows:
             values = ", ".join(_quote(value) for value in row)
-            lines.append("INSERT INTO `%s_legacy_backup` VALUES (%s);" % (TABLE, values))
+            lines.append("INSERT INTO %s VALUES (%s);" % (q(TABLE + "_legacy_backup"), values))
 
         text = "\n".join(lines) + "\n"
         if out:
@@ -241,12 +265,15 @@ class Command(BaseCommand):
             return
         if not confirmed:
             _warn("删除列会直接影响旧 ASP 站。确认已备份且旧站已下线后，加 --yes 执行")
-            print("    将执行：ALTER TABLE `%s` DROP COLUMN %s" % (TABLE, ", ".join(targets)))
+            print("    将执行：ALTER TABLE %s DROP COLUMN %s"
+                  % (connection.ops.quote_name(TABLE),
+                     ", ".join(connection.ops.quote_name(name) for name in targets)))
             return
 
+        q = connection.ops.quote_name
         with connection.cursor() as cursor:
             for name in targets:
-                cursor.execute("ALTER TABLE `%s` DROP COLUMN `%s`" % (TABLE, name))
+                cursor.execute("ALTER TABLE %s DROP COLUMN %s" % (q(TABLE), q(name)))
                 _ok("已删除列 %s" % name)
         rbac.oauser_columns(force=True)
         rbac.bust_cache()
@@ -260,7 +287,9 @@ class Command(BaseCommand):
             return
         with connection.cursor() as cursor:
             for name in missing:
-                cursor.execute("ALTER TABLE `%s` ADD COLUMN `%s` %s" % (TABLE, name, REQUIRED[name]))
+                cursor.execute("ALTER TABLE %s ADD COLUMN %s %s"
+                               % (connection.ops.quote_name(TABLE),
+                                  connection.ops.quote_name(name), REQUIRED[name]))
                 _ok("已补回列 %s" % name)
         rbac.oauser_columns(force=True)
 
@@ -281,18 +310,21 @@ class Command(BaseCommand):
             return
 
         existing = set(_columns())
+        q = connection.ops.quote_name
         with connection.cursor() as cursor:
             for name, sql_type in columns.items():
                 if name not in existing:
-                    cursor.execute("ALTER TABLE `%s` ADD COLUMN `%s` %s NULL" % (TABLE, name, sql_type))
+                    cursor.execute("ALTER TABLE %s ADD COLUMN %s %s NULL"
+                                   % (q(TABLE), q(name), sql_type))
                     _ok("已补回列 %s（%s）" % (name, sql_type))
         for row in rows:
             uid = row[0]
             values = [_from_jsonable(v) for v in row[1:]]
-            assignments = ", ".join("`%s` = %%s" % name for name in columns)
+            assignments = ", ".join("%s = %%s" % q(name) for name in columns)
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "UPDATE `%s` SET %s WHERE `id` = %%s" % (TABLE, assignments),
+                    "UPDATE %s SET %s WHERE %s = %%s"
+                    % (q(TABLE), assignments, q("id")),
                     list(values) + [uid],
                 )
         rbac.oauser_columns(force=True)

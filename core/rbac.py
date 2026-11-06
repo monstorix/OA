@@ -181,6 +181,16 @@ def can(user, perm: str, obj=None) -> bool:
 LEGACY_UROLE = "urole"
 LEGACY_SFLK = "sflk"
 
+
+def _q(name: str) -> str:
+    """标识符引用：MariaDB 是反引号、PostgreSQL 是双引号。
+
+    这里的 SQL 都不走 ORM（列可能已被 `legacy drop` 删掉），写死反引号在 PG 上会
+    直接语法错误——而调用点都用 `except` 吞了异常，表现为「旧角色映射永远为空」。
+    """
+    return connection.ops.quote_name(name)
+
+
 _legacy_cache: dict = {"at": 0.0, "columns": None}
 
 
@@ -214,7 +224,11 @@ def urole_of(user) -> str:
         return ""
     try:
         with connection.cursor() as cursor:
-            cursor.execute("SELECT `urole` FROM `oauser` WHERE `id` = %s", [uid])
+            cursor.execute(
+                "SELECT %s FROM %s WHERE %s = %%s"
+                % (_q(LEGACY_UROLE), _q("oauser"), _q("id")),
+                [uid],
+            )
             row = cursor.fetchone()
     except Exception:  # noqa: BLE001
         return ""
@@ -228,7 +242,8 @@ def urole_values() -> list[str]:
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT DISTINCT `urole` FROM `oauser` WHERE `urole` IS NOT NULL AND `urole` <> ''"
+                "SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL AND %s <> ''"
+                % (_q(LEGACY_UROLE), _q("oauser"), _q(LEGACY_UROLE), _q(LEGACY_UROLE))
             )
             return sorted({(row[0] or "").strip() for row in cursor.fetchall() if row[0]})
     except Exception:  # noqa: BLE001
@@ -242,7 +257,8 @@ def set_legacy_urole(uid: int, group: str) -> None:
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "UPDATE `oauser` SET `urole` = %s WHERE `id` = %s",
+                "UPDATE %s SET %s = %%s WHERE %s = %%s"
+                % (_q("oauser"), _q(LEGACY_UROLE), _q("id")),
                 [legacy_urole_label(group), uid],
             )
     except Exception:  # noqa: BLE001
