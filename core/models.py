@@ -1,19 +1,19 @@
 """业务模型（Django 原生结构，2026-11-05 起）。
 
-HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `searchsync` / `docstorage`
+HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `docstorage`
 手工维护，而是由 `core/migrations/0001_initial.py` 表达。已有库用
 `SeparateDatabaseAndState` **只登记状态、不改结构**；空库（测试/新部署）由
-`schema_editor` 建表 + `RunSQL` 补 FULLTEXT。
+`schema_editor` 建表。
 
 字段名刻意沿用旧库原始大小写（`DocTitle` / `Reporter` / `DocPlain`…），
 便于与旧 ASP 逐字段对照，不按 PEP8 重命名。
 
 结构表达说明：
-- `DocPlain` / `DocTitlePlain` 是 `GeneratedField(db_persist=True)`；表达式当前按
-  MariaDB 方言写（与现库一致），阶段 2 切 PostgreSQL 时用新 migration 替换；
+- `DocPlain` / `DocTitlePlain` 是 `GeneratedField(db_persist=True)`，表达式由
+  `core/migrations/_schema_postgres.py` 按 PG 方言定义（列 collation 为 `oa_ci`，
+  检索层再显式 `COLLATE "C"`，见 `core/search_index.py`）；
 - `doc_tags` / `doc_reporters` / `doc_edit_locks` 使用 Django 5.2 的
   `CompositePrimaryKey` + 真外键，取代「取首列当主键、只读」的权宜写法；
-- FULLTEXT（bigram 检索）模型无法表达，仍在 migration 的 `RunSQL` 里；
 - 旧库遗留列 `oauser.urole` / `sflk` 不映射：它们是 D3 要删除的列，新部署不需要，
   旧环境由 `legacy` 命令自行探测（列在就兼容、列删就跳过）。
 """
@@ -77,9 +77,6 @@ class Doc(models.Model):
     DocTitlePlain = models.GeneratedField(
         expression=DOC_TITLE_PLAIN, output_field=models.TextField(), db_persist=True,
     )
-    # bigram 检索词元（MariaDB 权宜方案，见 core/search_index.py）
-    DocTitleTokens = models.TextField(null=True, blank=True, editable=False)
-    DocTokens = models.TextField(null=True, blank=True, editable=False)
     # 回收站与存储池
     deleted_at = NaiveDateTimeField(null=True, blank=True)
     deleted_by = models.IntegerField(null=True, blank=True)

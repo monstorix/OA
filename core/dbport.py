@@ -3,8 +3,8 @@
 背景
 ====
 现有库源自 ASP 时代（Access → MariaDB 后扩展），表结构并非 Django 生成：
-所有模型 `managed=False`，DDL 由 `install/dbindex/searchsync/docstorage`
-四个管理命令手工维护。迁移目标是「Django 原生用法（migrations + managed
+所有模型 `managed=False`，DDL 由 `install/dbindex/docstorage`
+三个管理命令手工维护。迁移目标是「Django 原生用法（migrations + managed
 模型）+ PostgreSQL」，本模块承担迁移前必须做的两件事：
 
 1. **取证**（`audit`）：把「库里的真实结构」与「模型声明的结构」逐项对齐，

@@ -120,25 +120,8 @@ def doc_search(request):
             doclist_mod.pool_q(doclist_mod.archive_include_enabled())
         )
         if kw:
-            # 先用 FULLTEXT（bigram 预筛）缩小候选，再叠加原来的 LIKE 精筛：
-            # 预筛保证不扫全表，精筛保证「连续子串」语义（bigram 分散命中不算）。
-            # 索引未就绪（DDL 未执行）时降级为纯 LIKE，绝不让检索页 500
-            expr = search_index.query_expr(kw) if search_index.available() else ""
-            if expr:
-                if scope == "title":
-                    queryset = queryset.extra(
-                        where=["MATCH(DocTitleTokens) AGAINST (%s IN BOOLEAN MODE)"], params=[expr])
-                elif scope == "content":
-                    queryset = queryset.extra(
-                        where=["MATCH(DocTokens) AGAINST (%s IN BOOLEAN MODE)"], params=[expr])
-                else:
-                    # 必须用「双列单次 MATCH」：MATCH(a) OR MATCH(b) 用不了 FULLTEXT
-                    # 索引（实测退化为全表），双列复合索引才有 type=fulltext。
-                    queryset = queryset.extra(
-                        where=["MATCH(DocTitleTokens, DocTokens) AGAINST (%s IN BOOLEAN MODE)"],
-                        params=[expr])
             # 匹配口径由 search_index 统一：PG 上显式 C collation（列 collation 是
-            # 非确定性的 oa_ci，裸 LIKE 在 2 万行要 30s 以上），MariaDB 保持原样。
+            # 非确定性的 oa_ci，裸 LIKE 在 2 万行要 30s 以上）。
             annotations = search_index.kw_annotations(scope)
             if annotations:
                 queryset = queryset.annotate(**annotations)

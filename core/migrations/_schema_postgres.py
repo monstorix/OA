@@ -5,8 +5,8 @@
 - 生成列 `DocPlain` / `DocTitlePlain` 先建成**普通 text 列**，再由
   `POST_DDL` 的触发器在 INSERT/UPDATE 时计算。这样 `dbport restore
   --copy-generated` 可以把旧库历史生成值逐字灌入，而新写入仍然自动维护；
-- FULLTEXT 改为 `pg_trgm` GIN；`DocTitleTokens` / `DocTokens` 保留为普通列，
-  只为兼容旧代码/回滚，不再维护；
+- FULLTEXT 改为 `pg_trgm` GIN；`DocTitleTokens` / `DocTokens` 只在本迁移里
+  建出（保持 0001 历史冻结），随后由 `0004_drop_token_columns` 删除；
 - 时间列统一 `timestamp without time zone`，标识符大小写按模型保留。
 
 执行顺序：TABLES → POST_DDL（扩展 / 触发器 / trigram 索引）。

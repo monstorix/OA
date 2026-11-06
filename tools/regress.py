@@ -873,7 +873,6 @@ def group_storage() -> None:
     from core import doclist, htmlsan
     from core.common import to_int
     from core.models import Doc, DocRevision, OAUser, SiteSetting
-    from core.search_index import tokens_of
 
     client = client_for()
     marker = "__regress_storage__"
@@ -1010,12 +1009,6 @@ def group_storage() -> None:
             DocTitle=title, DocContent="<p>冷备</p>",
             Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=day, gjdata=day,
         )
-        if connection.vendor == "mysql":
-            with connection.cursor() as cur:
-                cur.execute(
-                    "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                    [tokens_of(title), tokens_of("冷备"), doc.id],
-                )
         try:
             resp = client.post("/docs/archive/apply/", {
                 "mode": "date", "from": "2099-12-29", "to": "2099-12-29",
@@ -2285,17 +2278,16 @@ def group_dbconf() -> None:
 
 
 def group_search() -> None:
-    """中文检索：FULLTEXT(bigram) 预筛 + LIKE 精筛，以及范围（标题/正文）语义。
+    """中文检索：PG 生成列 + C collation 的包含匹配，以及范围（标题/正文）语义。
 
-    背景：MariaDB 无 ngram 解析器，正文 LIKE 在长正文下约 900ms（5000 条
-    3500 字样例）；bigram 词元 + 复合 FULLTEXT 后降到 15ms 量级。
+    背景：PG 列 collation 是 `oa_ci`（非确定性），裸 LIKE 在 2 万行需 32s；
+    显式 `COLLATE "C"` + 0003 的 trgm 表达式索引后降到毫秒级。
     """
     from datetime import datetime as _dt
 
     from django.db import connection
 
     from core.models import Doc
-    from core.search_index import tokens_of
 
     # 关键词必须是**只可能命中夹具**的纯中文生僻串：生产库有大量真实「防汛」稿件，
     # 正文命中的 b 会被挤出第一页，旧测试因此在生产误报「正文命中缺失」。
@@ -2320,14 +2312,7 @@ def group_search() -> None:
             DocContent="<p>今天开展%s应急演练</p>" % kw,
             Reporter=ADMIN_UID, type=0, status=0, ver=1,
             DocData=_dt(2099, 12, 31, 10))
-        # PG 没有 bigram 词元列（检索走 DocPlain + pg_trgm），且裸 SQL 的
-        # DocTitleTokens 未加双引号会被折叠成小写；只在 MariaDB 回填。
-        if connection.vendor == "mysql":
-            with connection.cursor() as cur:
-                for doc in (a, b):
-                    cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                                [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
-
+        # PG 检索走 DocPlain 生成列，夹具保存时由触发器自动维护。
         client = client_for()
         both = get(client, "/search/?q=1&keyword=%s%s" % (kw, day_q))
         assert ('data-pv="%d"' % a.id) in both, '标题命中缺失'
@@ -2343,14 +2328,16 @@ def group_search() -> None:
         return '标题 / 正文 / 范围隔离 3 例'
 
     def _coverage():
-        if connection.vendor != "mysql":
-            return "PG 使用 DocPlain + pg_trgm，跳过 searchsync"
-        import subprocess
-        import sys as _sys
-        result = subprocess.run([_sys.executable, 'manage.py', 'searchsync', '--check'],
-                                capture_output=True, text=True)
-        assert result.returncode == 0, '检索索引未就绪：%s' % (result.stdout or result.stderr)[-200:]
-        return '结构就绪且全覆盖'
+        """检索索引：0003 的 trgm 表达式索引是否就绪（未就绪只慢不挂）。"""
+        if connection.vendor != "postgresql":
+            return "非 PostgreSQL 环境，跳过 trgm 索引检查"
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
+                "AND indexname IN ('idx_doc_plain_trgm','idx_doc_title_trgm')")
+            have = {row[0] for row in cur.fetchall()}
+        assert len(have) == 2, 'trgm 表达式索引缺失：%s' % sorted(have)
+        return 'trgm 表达式索引 2/2'
 
     def _short_ascii():
         """英文短词（<3）曾因查询端补 `_` 而永不命中，必须退化 LIKE 后能搜到。"""
@@ -2360,10 +2347,6 @@ def group_search() -> None:
             Reporter=ADMIN_UID, type=0, status=0, ver=1,
             DocData=_dt(2099, 12, 30, 9))
         try:
-            if connection.vendor == "mysql":
-                with connection.cursor() as cur:
-                    cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                                [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
             # 2 字符 LIKE 在 pg_trgm 上无法用 GIN；叠加夹具独占日期，避免全表扫描。
             html = get(client_for(), "/search/?q=1&keyword=dd&from=%s&to=%s"
                        % (short_day, short_day))
@@ -2376,28 +2359,9 @@ def group_search() -> None:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _degrade():
-        """DDL 未执行（索引不可用）时必须降级为纯 LIKE，不能 500。"""
-        from core import search_index
-
-        original = search_index.available
-        try:
-            search_index.available = lambda: False
-            # 不要用「防汛」：生产真实稿极多，强制 LIKE 会扫全表；这里只验证
-            # 降级路径不 500，用夹具独占的生僻词 + 日期即可。
-            resp = client_for().get("/search/?q=1&keyword=%s%s" % (kw, day_q))
-            assert resp.status_code == 200, "索引不可用时返回 %d（应降级 LIKE）" % resp.status_code
-            assert ('data-pv="%d"' % a.id) in resp.content.decode("utf-8", "replace"), \
-                "降级 LIKE 后夹具未命中"
-        finally:
-            search_index.available = original
-            search_index.reset_cache()
-        return "降级 LIKE，状态 200"
-
     try:
         check('检索：中文命中与范围隔离', _cases)
         check('检索：英文短词退化 LIKE', _short_ascii)
-        check('检索：索引不可用时降级', _degrade)
         check('检索：索引结构与覆盖度', _coverage)
     finally:
         ids = [doc.id for doc in (a, b) if doc is not None]

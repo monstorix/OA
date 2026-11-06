@@ -5,7 +5,7 @@
   「已安装判定/锁文件/模板校验」等一大堆状态，维护成本高；
 - 这里改为 `manage.py` 子命令：**纯命令行、可脚本化、失败即非零退出**；
   HANDOVER/13 阶段 1 起，结构由 `migrations`（core.0001_initial）负责，
-  安装流程只负责调用 `migrate` + 索引体检 + 检索回填。
+  安装流程只负责调用 `migrate` + 索引体检。
 
 用法：
     python3 manage.py install --check          # 只自检，不写库
@@ -117,10 +117,12 @@ class Command(BaseCommand):
             say(WARN, "站点配置", "尚无 %s，当前使用默认站点名（%s）；"
                 "首次在「站点设置」页保存后会自动生成" % (shown, siteconfig.site_name()))
 
-        # 检索索引：MariaDB 是 bigram FULLTEXT，未就绪时检索降级为 LIKE（不 500，但慢）；
-        # PostgreSQL 直接用生成列 + C collation，可选 trgm 表达式索引，两种口径都查一下。
+        # 检索索引：PostgreSQL 用生成列 + C collation，可选 trgm 表达式索引。
+        # MariaDB 已退役（仅作冷归档），不再维护 bigram/FULLTEXT。
         try:
-            if pg:
+            if not pg:
+                say(WARN, "检索索引", "MariaDB 仅作冷归档，检索请在 PostgreSQL 上运行")
+            else:
                 with connection.cursor() as cur:
                     cur.execute(
                         "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
@@ -128,14 +130,6 @@ class Command(BaseCommand):
                     have = {row[0] for row in cur.fetchall()}
                 say(OK if have else WARN, "检索索引", "trgm 表达式索引 %d/2 个已就绪%s" % (
                     len(have), "" if have else "（检索仍可用，只是不走索引）"))
-            else:
-                from core import search_index
-
-                if search_index.available():
-                    say(OK, "检索索引", "已就绪")
-                else:
-                    say(WARN, "检索索引", "未就绪：检索将降级为 LIKE；"
-                        "执行 manage.py searchsync --init 后回填（安装流程会自动做）")
         except Exception as exc:  # noqa: BLE001
             say(WARN, "检索索引", str(exc)[:70])
 
@@ -255,13 +249,6 @@ class Command(BaseCommand):
         errors = self._ensure_admin(opts["admin_user"], opts["admin_pass"], interactive)
         if errors:
             raise SystemExit(1)
-
-        # 检索索引（幂等）：避免「代码已上线、DDL 未执行」时检索页 500
-        from django.core.management import call_command
-
-        print("\n检索索引：")
-        call_command("searchsync", init=True)
-        call_command("searchsync")
 
         print("\n" + "-" * 66)
         print("安装完成。下一步：")
