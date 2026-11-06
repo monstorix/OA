@@ -87,8 +87,9 @@ python3 manage.py runserver 127.0.0.1:8802
 - **验证**：`compileall` / `manage.py check` / `makemigrations --check` / `doc_check` 通过；
   0004 正反向在临时 schema 实测（删列 → 回滚补列）。
 - **测试标准化起步**：新增 `pytest.ini` + `oa/settings_test.py` + `tests/`，
-  默认 41 项 unit/门禁用例全绿；4 项结构集成用例需 CREATEDB；
-  48 项真实库用例（页面/写流程/regress 桥接）经 `realdata` 标记纳入，`regress.py` 迁移期保留。
+  默认 43 项 unit/门禁用例全绿；4 项结构集成用例需 CREATEDB；
+  48 项真实库用例（页面/写流程/regress 桥接）经 `realdata` 标记纳入；
+  浏览器与部署脚本经 `e2e`/`ops` 标记纳入统一入口。
 - 文档同步：08 的 D1/D3 旧命令改标为「已由 PG 切库取代」，13 的历史命令加注说明。
 
 ## 本轮（2026-11-06）要点 — 生产 PG 回归：`/migrate/` 列名修复

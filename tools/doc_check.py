@@ -29,7 +29,7 @@ BUILTIN_CMDS = {"check", "collectstatic", "migrate", "makemigrations", "shell", 
 
 def code_env_names():
     names = set()
-    for d in ("core", "oa", "tools"):
+    for d in ("core", "oa", "tools", "tests"):
         for f in os.listdir(d):
             if f.endswith(".py"):
                 names |= set(re.findall(
