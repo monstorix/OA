@@ -43,7 +43,13 @@ def _cleanup_docs() -> None:
 
 @pytest.fixture
 def first_tag():
-    return Tag.objects.order_by("id").first()
+    """取一个可挂到稿件上的标签。
+
+    kind=1 是「类型」标签（由单独的类型控件维护），保存时
+    `_filter_tag_ids` 会把它过滤掉；测试必须选非类型标签。
+    """
+    return (Tag.objects.exclude(kind=1).order_by("id").first()
+            or Tag.objects.order_by("id").first())
 
 
 @pytest.fixture

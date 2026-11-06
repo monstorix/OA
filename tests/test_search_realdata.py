@@ -88,8 +88,9 @@ def test_short_ascii_falls_back_to_like(admin_client):
         ver=1,
         DocData=datetime(2099, 12, 30, 9),
     )
+    doc_id = doc.id
     try:
         html = _page(admin_client, {"q": "1", "keyword": "dd", "from": day, "to": day})
     finally:
         doc.delete()
-    assert 'data-pv="%d"' % doc.id in html, "英文短词检索不到（应退化 LIKE）"
+    assert 'data-pv="%d"' % doc_id in html, "英文短词检索不到（应退化 LIKE）"

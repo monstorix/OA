@@ -136,6 +136,9 @@ class Command(BaseCommand):
             print("FULLTEXT 替代（pg_trgm GIN）：")
             for item in result["trigram_indexes"]:
                 print("  · %s.%s ← %s" % (item["table"], item["column"], item["index"]))
+        for item in result.get("trigram_skipped", []):
+            print("⚠ 未建 %s.%s（%s）：%s" % (
+                item["table"], item["column"], item["name"], item["error"]))
         print()
         print("总耗时 %.1fs" % result["elapsed_s"])
 

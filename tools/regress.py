@@ -842,7 +842,13 @@ def group_common() -> None:
             return form.is_valid(), form.first_error
 
         assert err(username="  ")[1] == "用户名不能为空", "空用户名文案不符"
-        assert err(username="admin")[1] == "该用户名已存在，请换一个", "重名未拦截"
+        # 用库里实际存在的账号名，避免测试数据里没有写死的 "admin"（如 PoC 库）
+        from core.models import OAUser
+        existing_name = (
+            OAUser.objects.exclude(username="").values_list("username", flat=True).first()
+            or "admin"
+        )
+        assert err(username=existing_name)[1] == "该用户名已存在，请换一个", "重名未拦截"
         assert err(password="abc", password2="abc")[1] == "密码必须为 8-64 位", "弱口令未拦截"
         assert err(password2="Abcdef13")[1] == "两次输入的密码不一致", "不一致未拦截"
         assert err(group="nope")[1] == "身份组无效", "非法组未拦截"

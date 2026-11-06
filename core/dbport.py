@@ -752,6 +752,27 @@ def _pg_trgm_schema(cur) -> str | None:
     return row[0] if row else None
 
 
+def _pg_opclass(cur) -> str:
+    """当前角色可用的 `gin_trgm_ops` 全名；看不到时返回空串。
+
+    与 `core/migrations/0003_pg_trgm_index.py` 同口径：`pg_trgm` 是数据库级
+    对象，可能装在别的 schema（如演练用的 `poc`），而恢复角色未必有该 schema
+    的 USAGE。此时检索仍然正确（走 C collation 扫描），只是没有索引；恢复
+    不该因此整个中断（此前的实现会停在建索引阶段，连校验都跑不到）。
+    """
+    cur.execute(
+        "SELECT n.nspname, o.opcname FROM pg_opclass o "
+        "JOIN pg_namespace n ON n.oid = o.opcnamespace "
+        "WHERE o.opcname = 'gin_trgm_ops' "
+        "AND o.opcmethod = (SELECT oid FROM pg_am WHERE amname = 'gin') "
+        "AND has_schema_privilege(n.oid, 'USAGE') "
+        "ORDER BY n.nspname <> 'pg_catalog' LIMIT 1")
+    row = cur.fetchone()
+    if not row:
+        return ""
+    return q_pg(row[0]) + "." + q_pg(row[1])
+
+
 def _set_search_path(cur, schema: str) -> None:
     """把目标 schema 与 pg_trgm 所在 schema 一起放进 search_path。
 
@@ -928,19 +949,31 @@ def restore_pg(snapshot_dir: str | os.PathLike, dsn: str,
     # 6) 检索替代：FULLTEXT → pg_trgm GIN（列映射见 trigram_plan）
     t0 = time.time()
     trigram = []
+    trigram_skipped = []
     with conn.cursor() as cur:
         set_path(cur, schema)
-        ext = _pg_trgm_schema(cur)
-        opclass = ((q_pg(ext) + ".") if ext else "") + "gin_trgm_ops"
-        for table in tables:
-            for plan in trigram_plan(table):
-                name = _index_name_available(plan["name"], used_names)
-                cur.execute(
-                    'CREATE INDEX %s ON %s.%s USING gin (%s %s)' % (
-                        q_pg(name), q_pg(schema), q_pg(table.name),
-                        q_pg(plan["column"]), opclass))
-                trigram.append({"table": table.name, "column": plan["column"],
-                                "index": name})
+        opclass = _pg_opclass(cur)
+        if not opclass:
+            print("  ! 跳过 FULLTEXT 替代索引：当前角色看不到 gin_trgm_ops"
+                  "（pg_trgm 所在 schema 无 USAGE；检索仍可用，只是不走索引）")
+        else:
+            for table in tables:
+                for plan in trigram_plan(table):
+                    name = _index_name_available(plan["name"], used_names)
+                    try:
+                        # 单条失败回滚到保存点，不影响已建好的表/索引
+                        with conn.transaction():
+                            cur.execute(
+                                'CREATE INDEX %s ON %s.%s USING gin (%s %s)' % (
+                                    q_pg(name), q_pg(schema), q_pg(table.name),
+                                    q_pg(plan["column"]), opclass))
+                    except Exception as exc:  # noqa: BLE001 —— 索引只影响速度
+                        trigram_skipped.append({
+                            "table": table.name, "column": plan["column"],
+                            "name": name, "error": str(exc)[:120]})
+                        continue
+                    trigram.append({"table": table.name, "column": plan["column"],
+                                    "index": name})
     conn.commit()
     result["phases_s"]["trigram"] = round(time.time() - t0, 2)
 
@@ -952,6 +985,7 @@ def restore_pg(snapshot_dir: str | os.PathLike, dsn: str,
     result["sequences_next"] = seq_report
     result["sequences_ok"] = all(item["ok"] for item in seq_report)
     result["trigram_indexes"] = trigram
+    result["trigram_skipped"] = trigram_skipped
 
     # 7) 校验（同一套编码重算校验和）
     verify = verify_pg(snap, dsn, schema, conn=conn)

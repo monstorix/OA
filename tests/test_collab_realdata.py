@@ -13,7 +13,7 @@ import pytest
 from django.db import connection
 
 from core import rbac
-from core.models import Doc, DocRevision, OAUser
+from core.models import Doc, DocRevision, OAUser, SiteSetting
 from tools.target_user import admin_uid
 
 pytestmark = pytest.mark.realdata
@@ -37,12 +37,25 @@ def _cleanup() -> None:
 
 @pytest.fixture
 def collab(admin_client, client_for_uid):
-    candidates = list(OAUser.objects.exclude(id=admin_uid()).order_by("id"))
+    admin_id = admin_uid()
+    candidates = list(OAUser.objects.exclude(id=admin_id).order_by("id"))
     other = next((u for u in candidates if rbac.has_perm(u, "docs.edit.any")), None)
-    if other is None and candidates:
-        other = candidates[0]
+    # 协作用例验的是锁与冲突，不是权限：库里没有第二个编辑时，
+    # 临时给首个候选账号授予 editor，测完恢复（老测试库常常只有记者）。
+    grant_key = ""
+    previous_grant = None
     if other is None:
-        pytest.skip("库里只有一个账号，无法测双账号协作")
+        if not candidates:
+            pytest.skip("库里只有一个账号，无法测双账号协作")
+        other = candidates[0]
+        grant_key = "rbac_user_%d" % other.id
+        previous_grant = (
+            SiteSetting.objects.filter(pk=grant_key)
+            .values_list("setting_value", flat=True).first()
+        )
+        SiteSetting.objects.update_or_create(
+            pk=grant_key, defaults={"setting_value": "editor"})
+        rbac.bust_cache()
 
     _cleanup()
     response = admin_client.post(
@@ -63,11 +76,18 @@ def collab(admin_client, client_for_uid):
             "admin": admin_client,
             "other": client_for_uid(other.id),
             "other_user": other,
-            "admin_user": OAUser.objects.get(pk=admin_uid()),
+            "admin_user": OAUser.objects.get(pk=admin_id),
             "doc": doc,
         }
     finally:
         _cleanup()
+        if grant_key:
+            if previous_grant is None:
+                SiteSetting.objects.filter(pk=grant_key).delete()
+            else:
+                SiteSetting.objects.update_or_create(
+                    pk=grant_key, defaults={"setting_value": previous_grant})
+            rbac.bust_cache()
 
 
 def _doc(env) -> Doc:
@@ -93,6 +113,9 @@ def test_edit_lock_bidirectional(collab):
 
 
 def test_edit_page_shows_other_editor(collab):
+    # 先让对方通过心跳占锁：编辑页横幅只展示「他人」的锁
+    url = "/docs/%d/edit-lock/" % _doc(collab).id
+    assert collab["other"].get(url + "?act=hb").status_code == 200
     html = collab["admin"].get("/docs/%d/edit/" % _doc(collab).id).content.decode("utf-8")
     assert 'id="editLockBanner"' in html
     assert "%s 正在编辑" % collab["other_user"].username in html
