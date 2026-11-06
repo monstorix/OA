@@ -33,7 +33,7 @@ def _model_tables() -> set[str]:
 
 
 # 0001 是冻结的初始结构，不回填后续迁移新增的表；新表由各自 migration 建出。
-POST_0001_TABLES = {"api_token"}  # 0005_api_token
+POST_0001_TABLES = {"api_token", "doc_clean_log"}  # 0005_api_token / 0006_doc_clean_log
 
 
 def test_mariadb_frozen_ddl_covers_models():

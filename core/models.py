@@ -465,3 +465,35 @@ class DocPoolLog(models.Model):
         indexes = [
             models.Index(fields=["created_at"], name="idx_pool_log_time"),
         ]
+
+
+class DocCleanLog(models.Model):
+    """稿件二次清洗台账：每稿每次清洗一笔，保存全文快照供按 `log_id` 回滚。
+
+    `DocRevision` 只在纯文本变化时留修订；HTML 残渣（如空 `<o:p>`）清理不涨版，
+    这类「不涨版但仍改了正文」的动作只能靠本表追溯。回滚不直接删除原记录，
+    而是另写一笔 `action=rollback`，原记录置 `rolled_back_at`，审计链保持完整。
+    """
+
+    id = models.AutoField(primary_key=True)
+    doc_id = models.IntegerField()
+    action = models.CharField(max_length=10)            # apply / rollback
+    mode = models.CharField(max_length=10)              # safe / repair
+    score = models.IntegerField(default=0)
+    rules = models.CharField(max_length=200, default="")  # 命中规则 code，逗号分隔
+    ver_before = models.IntegerField(default=0)
+    ver_after = models.IntegerField(default=0)
+    before_content = models.TextField(null=True, blank=True)
+    after_content = models.TextField(null=True, blank=True)
+    operator = models.CharField(max_length=50, default="")
+    created_at = NaiveDateTimeField()
+    rolled_back_at = NaiveDateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "doc_clean_log"
+        ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["doc_id"], name="idx_clean_log_doc"),
+            models.Index(fields=["created_at"], name="idx_clean_log_time"),
+        ]
