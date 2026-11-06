@@ -66,7 +66,7 @@ cd /home/monstorix/Git/OA
 # 基础检查
 python3 manage.py check
 node --check static/bs_ui.js
-python3 tools/check_static.py     # 模板引用的静态文件是否都存在
+python3 -m pytest -m unit tests/test_static_refs.py   # 模板引用的静态文件是否都存在
 
 # 启动开发服务
 python3 manage.py runserver 127.0.0.1:8802
