@@ -1003,21 +1003,22 @@ def group_storage() -> None:
 
     def _archive_flow():
         """端到端：归档→列表/检索隐藏→纳入查询后可见→还原。"""
-        day = _dt(1990, 1, 2, 8, 0)
-        # DocTokens / DocTitleTokens 不在模型映射里（managed=False 的字段子集），走原生 SQL 补
+        # 用 2099 年独占日期，避免按日期归档时把生产历史稿一起改 pool。
+        day = _dt(2099, 12, 29, 8, 0)
         title = marker + " archived"
         doc = Doc.objects.create(
             DocTitle=title, DocContent="<p>冷备</p>",
             Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=day, gjdata=day,
         )
-        with connection.cursor() as cur:
-            cur.execute(
-                "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                [tokens_of(title), tokens_of("冷备"), doc.id],
-            )
+        if connection.vendor == "mysql":
+            with connection.cursor() as cur:
+                cur.execute(
+                    "UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                    [tokens_of(title), tokens_of("冷备"), doc.id],
+                )
         try:
             resp = client.post("/docs/archive/apply/", {
-                "mode": "date", "from": "1990-01-01", "to": "1990-01-02",
+                "mode": "date", "from": "2099-12-29", "to": "2099-12-29",
                 "action": "archive",
             })
             assert resp.status_code == 302, resp.status_code
@@ -1032,8 +1033,8 @@ def group_storage() -> None:
             assert marker + " archived" in get(client, "/search/?q=1&keyword=archived"), \
                 "勾选纳入查询后检索仍不显示"
 
-            client.post("/docs/archive/apply/", {"mode": "date", "from": "1990-01-01",
-                                                 "to": "1990-01-02", "action": "restore"})
+            client.post("/docs/archive/apply/", {"mode": "date", "from": "2099-12-29",
+                                                 "to": "2099-12-29", "action": "restore"})
             assert Doc.objects.filter(pk=doc.id, pool=0).exists(), "还原未生效"
         finally:
             Doc.objects.filter(pk=doc.id).delete()
@@ -2102,9 +2103,12 @@ def group_scope() -> None:
             纳入「自己的可见范围」——但绝不绕过 scope（他人稿仍不可见）。"""
             from core.models import SiteSetting
 
-            # 前置：开关与池标记重置（上次中断可能残留）
+            # 前置：开关与**夹具**池标记重置（上次中断可能残留）。
+            # 绝不能 Doc.objects.all().update(pool=0)：生产 PG 会全表更新并触发
+            # 生成列触发器，既慢又会把真实冷备稿全部拉回热区。
             SiteSetting.objects.filter(setting_key="archive_include").delete()
-            Doc.objects.all().update(pool=0)
+            Doc.objects.filter(DocTitle="__pool_own__").delete()
+            Doc.objects.filter(pk=other_doc.pk).update(pool=0)
             rbac.save_group(group_key, spec["label"], original)
             rbac.bust_cache()
             client = client_for(reporter.id)
@@ -2134,7 +2138,6 @@ def group_scope() -> None:
                 other_doc.pool = 0
                 other_doc.save(update_fields=["pool"])
 
-        check("可见范围：存储池归档与开关", _archive_pool)
         check("可见范围：存储池归档与开关", _archive_pool)
         check("检索范围：授予「全部」后生效", _all_scope)
         check("检索范围：本组不含外组", _group_scope)
