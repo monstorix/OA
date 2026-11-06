@@ -13,6 +13,7 @@ urlpatterns = [
     path("findpass/", account_views.findpass_view, name="findpass"),
     path("myinfo/", account_views.myinfo_view, name="myinfo"),
     path("docs/", include("core.docs_urls")),
+    path("api/v1/", include("core.api_urls")),
     path("tags/", include("core.tags_urls")),
     path("rundown/", include("core.rundown_urls")),
     path("docform/", include("core.docform_urls")),

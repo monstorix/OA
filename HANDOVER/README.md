@@ -47,7 +47,7 @@
 - [11-存储架构研判.md](./11-存储架构研判.md)（稿件分流/回收站/分区表研判：20 万行 POC 数据支撑）
 - [12-审计报告.md](./12-审计报告.md)（2026-11-04 新功能审计：P0 XSS/500 修复 + BS6 幽灵类清理）
 - [13-数据库引擎研判.md](./13-数据库引擎研判.md)（数据库去向：Django 原生 + PostgreSQL 方案对比、2 万行无损迁移演练与基准）
-- [14-对外API契约.md](./14-对外API契约.md)（草案：只读 API 的端点/字段/鉴权/增量同步，待拍板 3 项口径）
+- [14-对外API契约.md](./14-对外API契约.md)（**v1 只读已实现**：鉴权/分页/增量/段落与同期声/删除同步）
 
 ## 现有专题报告
 
@@ -74,6 +74,23 @@ python3 manage.py runserver 127.0.0.1:8802
 ```
 
 数据库连接优先读 `MYSQL_*` 环境变量；也可用 `OA_DB_CONFIG` 指向本项目自己的 TOML（`[db]` 段）。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
+
+## 本轮（2026-11-06）要点 — 对外只读 API v1 落地
+
+- **契约**：[14-对外API契约.md](./14-对外API契约.md) 升为 v1；3 项口径拍板：同期声按段首
+  `【同期声】` + 常见变体（返回段落 `index`）、token 全站未删除口径、`include_deleted` 同步删除。
+- **鉴权**：`api_token` 表（迁移 0005）+ `manage.py apitoken create/list/revoke`；令牌明文只显示一次，
+  库里只存 SHA-256；鉴权做成端点装饰器（只作用于 `/api/`，不给网页请求加开销）。
+- **端点**：`GET /api/v1/docs`（分页/日期/状态/标签/记者/`updated_since`/`include_deleted`）、
+  `/docs/{id}`（`etag`）、`/docs/{id}/content`（`html`/`plain`/`paragraphs` + `kind=sync`）、
+  `/rundowns/{id}`、`/docforms/{doc_id}`（复用打印页模板取值）。
+- **增量口径**：`updated_since` 用 `COALESCE(modtime, DocData)`，历史稿 `modtime` 为空也能同步；
+  `updated_at` 同口径回落 `DocData`。
+- **正文不读 `DocPlain`**：生成列会去掉全部空白；`plain`/`paragraphs` 在请求时按块级标签剥离，
+  保留换行、词间空格与表格制表符。
+- **旧浏览器门禁**：`/api/` 加入 `LegacyBrowserMiddleware` 放行前缀，机器调用不会被换成 HTML 提示页。
+- **验证**：默认 `pytest -q` = 119 passed / 1 skipped；`-m integration` = 26 passed
+  （API 契约 16 例 + 原有 10）；`manage.py check` 无问题。
 
 ## 本轮（2026-11-06）要点 — MariaDB 拆除：检索词元 + 旧角色列
 

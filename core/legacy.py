@@ -14,8 +14,8 @@ from django.conf import settings
 LEGACY_TOKENS = ("MSIE ", "Trident/", "Edge/")
 
 # 这些前缀不拦截：静态资源必须放行，否则提示页自身没有样式；
-# 健康检查/保活也不拦，便于监控与探活。
-ALLOW_PREFIXES = ("/static/", "/legacy/", "/healthz", "/keepalive")
+# 健康检查/保活也不拦，便于监控与探活；`/api/` 是机器调用，不能被换成 HTML 提示页。
+ALLOW_PREFIXES = ("/static/", "/legacy/", "/healthz", "/keepalive", "/api/")
 
 
 def is_legacy_ua(user_agent: str | None) -> bool:

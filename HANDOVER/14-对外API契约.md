@@ -1,8 +1,10 @@
-# 14 · 对外 API 契约（草案 v0）
+# 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**草案**，用于与调用方（字幕/剪辑/统计等）对齐字段；实现前需拍板文末 3 个问题
+- 状态：**v1 只读已落地**（2026-11-06）；3 项口径已拍板，见文末
 - 范围：v1 **只读**；不提供写入、上传、删除
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
+- 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `views.py`）、`core/api_urls.py`、
+  `core/migrations/0005_api_token.py`、`manage.py apitoken`
 
 ## 1. 设计原则
 
@@ -26,14 +28,17 @@
 | 头 | `Authorization: Bearer <token>` |
 | 存储 | 新表 `api_token`（迁移 0005）：`id / name / token_hash / scopes / created_at / last_used_at / expires_at / revoked` |
 | 发放 | CLI `manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text`，**明文只显示一次** |
-| 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 异步更新 |
+| 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 仅 HTTPS；不接受 query 传 token |
-| 审计 | 每次请求记录 `client / path / status / ms`，失败与 404 也记 |
+| 审计 | 每次请求记录 `client / path / status / ms`（logger `oa.api`），失败与 404 也记 |
+
+> 鉴权实现为**端点装饰器**（`core/api/auth.py: api_endpoint`），只作用于 `/api/`，
+> 不给网页端请求增加 token 查询；未使用全局中间件。
 
 `scopes` 建议：`docs.read`（列表/元数据）、`docs.text`（正文）、`rundowns.read`、`docforms.read`。
 
 > 说明：网页端权限用 `rbac` 位掩码，与 API token 的 scope 是两套体系，不要混用；API 默认按
-> 「已发布/未删除」口径过滤，不继承个人可见范围。
+> 「全站 / 未删除」口径过滤（**不**按 `pool` 冷库过滤，冷库稿件同样返回），不继承个人可见范围。
 
 ## 3. 端点
 
@@ -44,9 +49,9 @@
 | `page` / `page_size` | 默认 1 / 20，`page_size` ≤ 100 |
 | `gjdata_from` / `gjdata_to` | 播出日期闭区间，`YYYY-MM-DD` |
 | `status` / `type` / `reporter` / `tag` | 与站内筛选同义 |
-| `updated_since` | `doc.modtime >=` 该时间（增量同步） |
+| `updated_since` | `COALESCE(modtime, DocData) >=` 该时间（增量同步；历史稿件 `modtime` 为空时回落 `DocData`） |
 | `include_deleted` | `1` 时包含回收站（同步删除用；返回 `deleted_at`） |
-| `order` | 固定 `id asc`（增量稳定）；`updated_since` 时改用 `modtime,id` |
+| `order` | 固定 `id asc`（增量稳定）；`updated_since` 时改用 `COALESCE(modtime, DocData), id` |
 
 `data`：
 
@@ -64,21 +69,33 @@
     "updated_at": "2026-11-06 09:12:00",
     "deleted_at": null,
     "content_url": "/api/v1/docs/10231/content"
-  }],
-  "page": 1, "page_size": 20, "total": 128, "pages": 7
+  }]
 }
 ```
 
+分页信息放在信封的 `meta`：
+
+```json
+{"ok": true, "data": {"items": []}, "meta": {"page": 1, "page_size": 20, "total": 128, "pages": 7}}
+```
+
+`updated_at` 取 `modtime`，为空时回落 `DocData`（与增量口径一致）。
+
 ### 3.2 `GET /api/v1/docs/{id}`
 
-元数据同 `items[]` 单条；额外返回 `etag`（`ver` + `modtime` 摘要），供客户端做条件请求。
+元数据同 `items[]` 单条；额外返回 `etag`（`ver` + `modtime`/`DocData` 摘要），供客户端做条件请求。
+`include_deleted=1` 时可读取回收站稿件，否则 404。
 
 ### 3.3 `GET /api/v1/docs/{id}/content`
 
 | 参数 | 说明 |
 | --- | --- |
 | `format` | `html`（默认，已清洗）/ `plain`（保留换行与空格）/ `paragraphs` |
-| `sync` | `1` 时把同期声段落标为 `kind=sync`（默认开启） |
+| `sync` | `1` 时把同期声段落标为 `kind=sync`（默认开启；`0` 全部按 `normal`） |
+| `include_deleted` | 同详情，`1` 时可取回收站稿件正文 |
+
+`sync` 的识别口径（2026-11-06 拍板）：**段首**匹配 `【同期声】`、`【同期声：】`、
+`（同期声）`、`(同期声)`、`同期声：`、`同期声:`；段中出现的标注不算。
 
 `paragraphs` 返回按块级标签切分的段落，不把整篇压成一行：
 
@@ -122,21 +139,26 @@
 | 401 | `unauthorized` | 缺 token / 过期 / 吊销 |
 | 403 | `forbidden` | scope 不足 |
 | 404 | `not_found` | 不存在、已删除（未带 `include_deleted`）或不可见 |
-| 429 | `rate_limited` | 超过配额（v1 预留，默认 60 次/分钟/client） |
+| 429 | `rate_limited` | 超过配额（**v1 未启用**，预留默认 60 次/分钟/client） |
 | 500 | `internal_error` | 未预期异常（响应体不带堆栈） |
 
-## 5. 实施顺序（供排期）
+## 5. 实施顺序与状态
 
-1. `api_token` 表 + `manage.py apitoken`（create/list/revoke）+ 鉴权中间件
-2. `/docs` 列表与详情（复用 `doclist` 查询与 `htmlsan`）
-3. `/docs/{id}/content`（三种格式 + 同期声标记）
-4. `/rundowns/{id}`、`/docforms/{doc_id}`
-5. 审计日志、限额、契约测试（token/越权/增量/删除同步）
+1. ✅ `api_token` 表（0005）+ `manage.py apitoken`（create/list/revoke）+ 鉴权装饰器
+2. ✅ `/docs` 列表与详情（复用 `doclist` 查询与 `htmlsan`）
+3. ✅ `/docs/{id}/content`（三种格式 + 同期声标记）
+4. ✅ `/rundowns/{id}`、`/docforms/{doc_id}`（复用打印页的模板装载与取值）
+5. ✅ 审计日志、契约测试（token/越权/增量/删除同步）；⏳ 限额未启用
+
+测试：`pytest -m integration tests/test_api_integration.py`（16 例），
+纯逻辑在 `tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate`
+建出 `api_token`，再签发 token。
 
 非目标（v1）：写入、附件、WebSocket、GraphQL。
 
-## 6. 待拍板
+## 6. 已拍板（2026-11-06）
 
-1. **同期声口径**：仅段首 `【同期声】` 算，还是 `（同期声）`、`同期声：` 等变体都算？是否需要返回段落序号/时间轴？
-2. **可见范围**：token 是否按"全站已发布"放行（推荐），还是需要按记者/栏目白名单限制？
-3. **删除同步**：外部方是否需要感知回收站（`include_deleted`），还是只给未删除数据即可？
+1. **同期声口径**：段首 `【同期声】` + 常见变体（`（同期声）`、`同期声：` 等），返回段落 `index`；
+   段中出现不标。
+2. **可见范围**：token 不绑定个人，按「全站 / 未删除」放行；不按记者/栏目白名单限制。
+3. **删除同步**：需要；`include_deleted=1` 返回回收站稿件及 `deleted_at`。

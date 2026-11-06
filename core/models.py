@@ -409,6 +409,31 @@ class DocOldMap(models.Model):
         db_table = "doc_old_map"
 
 
+class ApiToken(models.Model):
+    """对外只读 API 的令牌（明文只在签发时显示一次，库里只存 SHA-256）。
+
+    与网页端 `rbac` 位掩码是两套体系：token 不代表某个用户，按 scope 授权，
+    默认口径是「全站未删除」；个人可见范围不适用于外部系统。
+    """
+
+    id = models.AutoField(primary_key=True)
+    name = models.CharField(max_length=50)
+    token_hash = models.CharField(max_length=64, unique=True)
+    scopes = models.CharField(max_length=100, default="docs.read")
+    created_at = NaiveDateTimeField()
+    last_used_at = NaiveDateTimeField(null=True, blank=True)
+    expires_at = NaiveDateTimeField(null=True, blank=True)
+    revoked = models.BooleanField(default=False, db_default=False)
+
+    class Meta:
+        managed = True
+        db_table = "api_token"
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"#{self.id} {self.name}"
+
+
 class DocPoolLog(models.Model):
     """存储池操作台账：每次批量归档/还原/开关变更一笔（只写不改）。
 
