@@ -199,8 +199,6 @@ def available() -> bool:
         return False
     ok = False
     try:
-        from django.db import connection
-
         with connection.cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) FROM information_schema.columns "
