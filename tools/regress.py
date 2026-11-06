@@ -12,12 +12,16 @@
     cd <仓库根> && python3 tools/regress.py            # 全跑
     cd <仓库根> && python3 tools/regress.py pages      # 只跑某组
     cd <仓库根> && python3 tools/regress.py --list     # 列出检查组
+    cd <仓库根> && python3 tools/regress.py -v         # 逐项输出 + 耗时
     REGRESS_UID=1000001 python3 tools/regress.py       # 指定生产管理员
 
     # 生产已切 PG：同一套回归走 PG settings
     REGRESS_SETTINGS=oa.settings_postgres \
     OA_DEBUG=0 OA_PG_CONFIG=/srv/www/nptvdoc/config/postgres.toml \
-    REGRESS_UID=<管理员ID> python3 tools/regress.py
+    REGRESS_UID=<管理员ID> python3 tools/regress.py -v
+
+逐项模式也可用环境变量 REGRESS_VERBOSE=1；REGRESS_TIMEOUT=120 可给
+每个 check 设置超时（秒），超时记为失败并关闭连接，避免整批挂死。
 
 退出码：0 全通过；1 有失败（CI/重构前后对比用）。
 """
@@ -28,6 +32,7 @@ import io
 import os
 import re
 import sys
+import time
 import traceback
 import zipfile
 
@@ -69,17 +74,76 @@ LEGACY_MARKERS = (
 
 RESULTS: list[tuple[str, bool, str]] = []
 
+# 运行中逐项输出；生产常用管道/重定向，必须显式 flush，否则看起来像卡住。
+VERBOSE = os.environ.get("REGRESS_VERBOSE", "").strip().lower() in (
+    "1", "true", "yes", "on")
+try:
+    CHECK_TIMEOUT = max(0, int(os.environ.get("REGRESS_TIMEOUT", "0") or 0))
+except ValueError:
+    CHECK_TIMEOUT = 0
+
+
+def _emit(message: str) -> None:
+    print(message, flush=True)
+
+
+def progress(message: str) -> None:
+    """只在 -v / REGRESS_VERBOSE 下输出；用于 check 之前的长准备动作。"""
+    if VERBOSE:
+        _emit("  · %s" % message)
+
 
 def check(name: str, fn) -> None:
+    if VERBOSE:
+        _emit("  … %s" % name)
+    started = time.monotonic()
+    armed = False
+    old_handler = None
+    if CHECK_TIMEOUT and hasattr(__import__("signal"), "SIGALRM"):
+        import signal
+
+        def _on_timeout(_signum, _frame):
+            raise TimeoutError("检查超时（%ss）" % CHECK_TIMEOUT)
+
+        old_handler = signal.signal(signal.SIGALRM, _on_timeout)
+        signal.alarm(CHECK_TIMEOUT)
+        armed = True
     try:
         detail = fn() or ""
         RESULTS.append((name, True, detail))
     except AssertionError as exc:
         RESULTS.append((name, False, str(exc)))
-    except Exception as exc:  # noqa: BLE001
-        RESULTS.append((name, False, "%s: %s" % (type(exc).__name__, exc)))
+        if VERBOSE:
+            _emit("  ✗ %-34s %s" % (name, exc))
+    except TimeoutError as exc:
+        RESULTS.append((name, False, str(exc)))
+        # 超时可能把连接留在事务里；关掉，后续检查重新连接。
+        try:
+            from django.db import connection as _conn
+
+            _conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+        if VERBOSE:
+            _emit("  ✗ %-34s %s" % (name, exc))
         if os.environ.get("REGRESS_TRACE"):
             traceback.print_exc()
+    except Exception as exc:  # noqa: BLE001
+        RESULTS.append((name, False, "%s: %s" % (type(exc).__name__, exc)))
+        if VERBOSE:
+            _emit("  ✗ %-34s %s: %s" % (name, type(exc).__name__, exc))
+        if os.environ.get("REGRESS_TRACE"):
+            traceback.print_exc()
+    finally:
+        if armed:
+            import signal
+
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old_handler)
+    if VERBOSE:
+        ok, detail = RESULTS[-1][1], RESULTS[-1][2]
+        if ok:
+            _emit("  ✓ %-34s %s（%.2fs）" % (name, detail, time.monotonic() - started))
 
 
 def client_for(uid: int | None = None) -> Client:
@@ -2204,13 +2268,20 @@ def group_search() -> None:
     # 关键词必须是**只可能命中夹具**的纯中文生僻串：生产库有大量真实「防汛」稿件，
     # 正文命中的 b 会被挤出第一页，旧测试因此在生产误报「正文命中缺失」。
     kw = "龘靐齉爩"
-    a = Doc.objects.create(DocTitle="__regress_srch_A__ | " + kw, DocContent="<p>普通正文</p>",
-                           Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
-    b = Doc.objects.create(DocTitle="__regress_srch_B__ | 普通标题",
-                           DocContent="<p>今天开展%s应急演练</p>" % kw,
-                           Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
+    a = b = None
 
     def _cases():
+        nonlocal a, b
+        # 夹具创建也放进 check，这样 REGRESS_TIMEOUT 能覆盖“创建稿件时卡住”；
+        # 否则超时只保护后面的 HTTP 用例，前面取号/插入阻塞仍会整批挂死。
+        progress("检索：创建夹具 a/b ...")
+        a = Doc.objects.create(
+            DocTitle="__regress_srch_A__ | " + kw, DocContent="<p>普通正文</p>",
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
+        b = Doc.objects.create(
+            DocTitle="__regress_srch_B__ | 普通标题",
+            DocContent="<p>今天开展%s应急演练</p>" % kw,
+            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
         with connection.cursor() as cur:
             for doc in (a, b):
                 cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
@@ -2274,7 +2345,9 @@ def group_search() -> None:
         check('检索：索引不可用时降级', _degrade)
         check('检索：索引结构与覆盖度', _coverage)
     finally:
-        Doc.objects.filter(id__in=[a.id, b.id]).delete()
+        ids = [doc.id for doc in (a, b) if doc is not None]
+        if ids:
+            Doc.objects.filter(id__in=ids).delete()
 
 
 def group_auth() -> None:
@@ -2566,14 +2639,20 @@ GROUPS = {
 
 
 def main(argv: list[str]) -> int:
+    global VERBOSE
+    if "-v" in argv or "--verbose" in argv:
+        VERBOSE = True
     if "--list" in argv:
         print("检查组:", " ".join(GROUPS))
         return 0
     from core.models import OAUser as _OAUser
 
     _admin = _OAUser.objects.filter(pk=ADMIN_UID).first()
-    print("管理员会话：%s (uid=%d)；可用 REGRESS_UID 覆盖"
+    _emit("管理员会话：%s (uid=%d)；可用 REGRESS_UID 覆盖"
           % ((_admin.username if _admin else "?"), ADMIN_UID))
+    if VERBOSE:
+        _emit("逐项输出已开启%s" % (
+            "；单检查超时 %ss" % CHECK_TIMEOUT if CHECK_TIMEOUT else ""))
     names = [a for a in argv if not a.startswith("-")] or list(GROUPS)
     unknown = [n for n in names if n not in GROUPS]
     if unknown:
@@ -2581,12 +2660,13 @@ def main(argv: list[str]) -> int:
         return 2
 
     for name in names:
-        print("=== %s ===" % name)
+        _emit("=== %s ===" % name)
         GROUPS[name]()
 
     failed = [r for r in RESULTS if not r[1]]
-    for label, ok, detail in RESULTS:
-        print("  %s %-34s %s" % ("✓" if ok else "✗", label, detail))
+    if not VERBOSE:
+        for label, ok, detail in RESULTS:
+            print("  %s %-34s %s" % ("✓" if ok else "✗", label, detail))
     print()
     print("通过 %d / %d" % (len(RESULTS) - len(failed), len(RESULTS)))
     if failed:
