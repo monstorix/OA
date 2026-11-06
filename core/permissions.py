@@ -47,13 +47,19 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("docs.recycle.view", "查看稿件回收站", "稿件"),
     ("docs.recycle.restore", "从回收站恢复/彻底删除稿件", "稿件"),
     ("docs.archive.manage", "批量归档/还原稿件（存储池）", "稿件"),
+    # —— API 令牌（只能追加到末尾）——
+    ("api.manage", "API 令牌管理", "系统"),
 )
 
 # 目录版本：只增不减。旧配置（位掩码里没有新权限）在 rbac 里按 UPGRADE_GRANTS 回填一次
-CATALOG_VERSION = 3
+CATALOG_VERSION = 4
 
-# 版本 < 2 时，为内置组补授的权限（不覆盖管理员已做的其它调整）
+# 目录版本升级时，为内置组补授的权限（不覆盖管理员已做的其它调整）
 UPGRADE_GRANTS: dict[int, dict[str, set]] = {
+    4: {
+        # API 令牌涉及对外访问，默认只给管理员；编辑可在权限页按需勾选
+        "admin": {"api.manage"},
+    },
     3: {
         # 回收站/归档默认仅 admin（已列入 EDITOR_ONLY，editor 无需回填）
         "admin": {"docs.recycle.view", "docs.recycle.restore", "docs.archive.manage"},
@@ -71,7 +77,7 @@ ALL_PERMS: frozenset[str] = frozenset(PERM_KEYS)
 
 EDITOR_ONLY = frozenset({
     "users.manage", "roles.manage", "site.manage", "migrate.run", "sysinfo.view",
-    "docs.recycle.view", "docs.recycle.restore", "docs.archive.manage",
+    "docs.recycle.view", "docs.recycle.restore", "docs.archive.manage", "api.manage",
 })
 
 # 默认身份组：与迁移前的行为一一对应（管理员全权 / 编辑除系统管理外全权 / 记者最小集）

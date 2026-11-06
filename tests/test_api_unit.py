@@ -12,6 +12,7 @@ from core.api import ALL_SCOPES
 from core.api.auth import hash_token, new_token, parse_scopes, scope_error
 from core.api.http import ApiParamError, fmt_date, fmt_datetime, int_param
 from core.api.text import has_sync_marker, html_to_plain, paragraphs
+from core.api.tokens import create, parse_expires
 from core.legacy import should_intercept
 
 
@@ -87,6 +88,32 @@ def test_scope_parse_and_validate():
     assert "未知 scope" in scope_error(["docs.write"])
     assert scope_error([]) != ""
     assert "docs.read" in ALL_SCOPES
+
+
+@pytest.mark.unit
+def test_expires_parsing():
+    from datetime import datetime
+
+    assert parse_expires("") is None
+    assert parse_expires("2026-12-31") == datetime(2026, 12, 31, 23, 59, 59)
+    assert parse_expires("2026-12-31 08:30:00") == datetime(2026, 12, 31, 8, 30, 0)
+    with pytest.raises(ValueError):
+        parse_expires("2026/12/31")
+
+
+@pytest.mark.unit
+def test_token_create_validation_before_db():
+    """非法输入必须在写库前报错（GUI 与 CLI 共用这些校验）。"""
+    with pytest.raises(ValueError, match="未知 scope"):
+        create("字幕组", ["docs.write"], "")
+    with pytest.raises(ValueError, match="至少需要一个 scope"):
+        create("字幕组", [], "")
+    with pytest.raises(ValueError, match="用途/调用方名称"):
+        create("   ", ["docs.read"], "")
+    with pytest.raises(ValueError, match="不能超过 50 字"):
+        create("x" * 51, ["docs.read"], "")
+    with pytest.raises(ValueError, match="到期日"):
+        create("字幕组", ["docs.read"], "2026/12/31")
 
 
 @pytest.mark.unit

@@ -3,8 +3,8 @@
 - 状态：**v1 只读已落地**（2026-11-06）；3 项口径已拍板，见文末
 - 范围：v1 **只读**；不提供写入、上传、删除
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
-- 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `views.py`）、`core/api_urls.py`、
-  `core/migrations/0005_api_token.py`、`manage.py apitoken`
+- 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
+  `core/migrations/0005_api_token.py`、`manage.py apitoken`、`core/apitoken_views.py`（管理页）
 
 ## 1. 设计原则
 
@@ -28,6 +28,7 @@
 | 头 | `Authorization: Bearer <token>` |
 | 存储 | 新表 `api_token`（迁移 0005）：`id / name / token_hash / scopes / created_at / last_used_at / expires_at / revoked` |
 | 发放 | CLI `manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text`，**明文只显示一次** |
+| 管理页 | 系统管理 → **API 管理**（`/api-tokens/`，权限 `api.manage`）：签发 / 列表 / 吊销；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 仅 HTTPS；不接受 query 传 token |
 | 审计 | 每次请求记录 `client / path / status / ms`（logger `oa.api`），失败与 404 也记 |

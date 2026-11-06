@@ -48,7 +48,7 @@
 - [13-数据库引擎研判.md](./13-数据库引擎研判.md)（数据库去向：Django 原生 + PostgreSQL 方案对比、2 万行无损迁移演练与基准）
 - [14-对外API契约.md](./14-对外API契约.md)（**v1 只读已实现**：鉴权/分页/增量/段落与同期声/删除同步）
 - [15-稿件二次清洗方案.md](./15-稿件二次清洗方案.md)（**阶段 C1 已实现**：A/B/C 分级、0006 台账、apply/rollback；C2 生产执行待排期）
-- [16-站点设置存储研判.md](./16-站点设置存储研判.md)（**研判，未实现**：建议复用 `SiteSetting` 键值表，DB 优先 + YAML 兜底，过渡期双写）
+- [16-站点设置存储研判.md](./16-站点设置存储研判.md)（**已实施**：站点设置迁入 `SiteSetting`，不再读写 YAML）
 
 ## 现有专题报告
 
@@ -81,9 +81,12 @@ python3 manage.py runserver 127.0.0.1:8802
 - **已完成**：Django 全量迁移、BS6 重构、PG 18 生产切换（0001–0006 已就绪）、
   对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
   只读清洗扫描 `docclean scan`（`32cbe94`）、**稿件二次清洗 C1**
-  （`docclean apply/rollback` + `doc_clean_log`，2026-11-07）。
-- **测试基线**：默认 `130 passed / 1 skipped`；`-m integration` `37 passed`；
-  `-m realdata --ds=oa.settings_postgres` `104 passed`；`manage.py check` 无问题。
+  （`docclean apply/rollback` + `doc_clean_log`，2026-11-07）、
+  **站点设置入 DB**、**API 管理页**（`/api-tokens/`，CLI `apitoken` 的 GUI 薄包装，
+  权限 `api.manage`）。
+- **测试基线**：默认 `135 passed / 1 skipped`；`-m integration` `50 passed`；
+  `-m realdata --ds=oa.settings_postgres` 沿用上一轮 `104 passed`（本轮未重跑）；
+  `manage.py check` 无问题。
 - **阶段 C 已拍板**（写入 15 号文档第 9 节）：B 级启用（显式 `--mode repair`，默认 safe）、
   纯文本变化涨 `ver` 并写修订、按 `--ids` 逐批人工确认、回收站不纳入、冷库纳入。
 - **下一步：C2 生产执行（扫描完成，待批次）**：全量扫描命中 10 稿（A/B 级 9 稿，

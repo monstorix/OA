@@ -9,29 +9,13 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, time
 
 from django.core.management.base import BaseCommand, CommandError
 
 from core.api import ALL_SCOPES
-from core.api.auth import create_token, hash_token, parse_scopes, scope_error
+from core.api.auth import parse_scopes
 from core.api.http import fmt_datetime
-from core.models import ApiToken
-
-
-def _parse_expires(raw: str):
-    raw = (raw or "").strip()
-    if not raw:
-        return None
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-        try:
-            value = datetime.strptime(raw, fmt)
-            if fmt == "%Y-%m-%d":
-                value = datetime.combine(value.date(), time(23, 59, 59))
-            return value
-        except ValueError:
-            continue
-    raise CommandError("--expires 应为 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS")
+from core.api.tokens import create as create_token, list_rows, revoke as revoke_tokens
 
 
 class Command(BaseCommand):
@@ -65,11 +49,11 @@ class Command(BaseCommand):
         return self._revoke(opts)
 
     def _create(self, opts) -> None:
-        scopes = parse_scopes(opts["scopes"])
-        error = scope_error(scopes)
-        if error:
-            raise CommandError(error)
-        raw, token = create_token(opts["name"], scopes, _parse_expires(opts["expires"]))
+        try:
+            raw, token = create_token(opts["name"], opts["scopes"], opts["expires"])
+        except ValueError as exc:
+            raise CommandError(str(exc))
+        scopes = parse_scopes(token.scopes)
 
         if opts["json"]:
             self.stdout.write(json.dumps(
@@ -94,23 +78,22 @@ class Command(BaseCommand):
         self.stdout.write("请立即保存：明文只显示这一次，库里只留哈希。")
 
     def _list(self, opts) -> None:
-        rows = list(ApiToken.objects.order_by("id"))
         items = [
             {
-                "id": row.id,
-                "name": row.name,
-                "scopes": parse_scopes(row.scopes),
-                "created_at": fmt_datetime(row.created_at),
-                "last_used_at": fmt_datetime(row.last_used_at),
-                "expires_at": fmt_datetime(row.expires_at),
-                "revoked": bool(row.revoked),
+                "id": row["id"],
+                "name": row["name"],
+                "scopes": row["scopes"],
+                "created_at": fmt_datetime(row["created_at"]),
+                "last_used_at": fmt_datetime(row["last_used_at"]),
+                "expires_at": fmt_datetime(row["expires_at"]),
+                "revoked": row["revoked"],
             }
-            for row in rows
+            for row in list_rows()
         ]
         if opts["json"]:
             self.stdout.write(json.dumps({"ok": True, "items": items}, ensure_ascii=False))
             return
-        if not rows:
+        if not items:
             self.stdout.write("暂无 token。")
             return
         for item in items:
@@ -123,19 +106,10 @@ class Command(BaseCommand):
             )
 
     def _revoke(self, opts) -> None:
-        target = (opts["target"] or "").strip()
-        if target.isdigit():
-            qs = ApiToken.objects.filter(pk=int(target))
-        elif target.startswith("oa_"):
-            # 直接传明文 token 也可以：按哈希精确匹配
-            qs = ApiToken.objects.filter(token_hash=hash_token(target))
-        elif len(target) >= 8 and all(c in "0123456789abcdefABCDEF" for c in target):
-            qs = ApiToken.objects.filter(token_hash__startswith=target.lower())
-        else:
-            raise CommandError("target 应为 token id、明文 token，或至少 8 位的哈希前缀")
-        count = qs.update(revoked=True)
-        if not count:
-            raise CommandError("未找到匹配的 token：%s" % target)
+        try:
+            count = revoke_tokens(opts["target"])
+        except ValueError as exc:
+            raise CommandError(str(exc))
         if opts["json"]:
             self.stdout.write(json.dumps({"ok": True, "revoked": count}, ensure_ascii=False))
         else:

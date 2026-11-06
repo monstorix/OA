@@ -1,0 +1,165 @@
+{% extends "base_bs6.html" %}
+{% block title %}API 管理 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <h1 class="app-page-title">API 管理</h1>
+  <span class="app-page-sub">对外只读 API 的调用令牌；与命令行 apitoken 同一套签发与吊销逻辑</span>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#apiHelp" title="帮助" aria-label="帮助">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
+</header>
+
+{% if created %}
+  <div class="alert theme-warning" role="alert">
+    <h2 class="h5">新令牌已签发（#{{ created.id }}）</h2>
+    <p class="mb-2">请立即复制并交给调用方：<strong>明文只显示这一次</strong>，库里只保存 SHA-256 哈希。</p>
+    <div class="input-group input-group-sm mb-2">
+      <input class="form-control font-monospace" id="newTokenValue" type="text"
+             value="{{ created.raw }}" readonly aria-label="新令牌明文">
+      <button class="btn-solid theme-primary" type="button" data-copy="#newTokenValue">
+        <i class="bi bi-clipboard me-1"></i>复制
+      </button>
+    </div>
+    <div class="small fg-3">用途：{{ created.name }}　权限范围：{{ created.scopes }}　到期：{{ created.expires_at }}</div>
+  </div>
+{% endif %}
+
+{% if message %}
+  <div class="alert {% if danger %}theme-danger{% else %}theme-info{% endif %}" role="alert">{{ message }}</div>
+{% endif %}
+
+<form method="post" class="card card-body mb-4">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="create">
+  <h2 class="h5 mb-3">签发新令牌</h2>
+  <div class="row g-3 align-items-end">
+    <div class="col-12 md:col-5 lg:col-4">
+      <label class="form-label" for="tokenName">用途 / 调用方</label>
+      <input class="form-control form-control-sm" type="text" id="tokenName" name="name"
+             maxlength="50" value="{{ form.name }}" placeholder="例如：字幕组、移动端同步" required>
+    </div>
+    <div class="col-12 md:col-4 lg:col-3">
+      <label class="form-label" for="tokenExpires">到期日（可选）</label>
+      <input class="form-control form-control-sm" type="date" id="tokenExpires" name="expires"
+             value="{{ form.expires }}">
+      <div class="form-text">留空表示不过期；填写后当日 23:59:59 失效。</div>
+    </div>
+    <div class="col-12 md:col-3 lg:col-2">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-key me-1"></i>签发
+      </button>
+    </div>
+  </div>
+
+  <div class="mt-3">
+    <div class="form-label mb-1">权限范围</div>
+    <div class="d-flex flex-wrap gap-3">
+      {% for item in scope_options %}
+        <div class="form-field">
+          <input class="check" type="checkbox" id="scope_{{ item.key }}" name="scopes"
+                 value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
+          <label for="scope_{{ item.key }}">{{ item.key }}<span class="fg-3 small">（{{ item.label }}）</span></label>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="form-text">至少选择一项；API 默认按「全站 / 未删除」口径返回，不继承网页端个人可见范围。</div>
+  </div>
+</form>
+
+<section class="card">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <h2 class="h5 mb-0">已有令牌</h2>
+    <span class="app-list-hint">明文不可回看；遗失后请吊销并重新签发</span>
+    <span class="badge badge-subtle theme-secondary ms-auto">{{ rows|length }} 个</span>
+  </div>
+  {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col" class="d-none md:d-table-cell">ID</th>
+            <th scope="col">名称</th>
+            <th scope="col">权限范围</th>
+            <th scope="col" class="d-none lg:d-table-cell">创建</th>
+            <th scope="col" class="d-none lg:d-table-cell">最近使用</th>
+            <th scope="col">到期</th>
+            <th scope="col">状态</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="d-none md:d-table-cell">{{ row.id }}</td>
+              <td>{{ row.name }}</td>
+              <td>
+                <div class="d-flex flex-wrap gap-1">
+                  {% for scope in row.scopes %}
+                    <span class="badge badge-subtle theme-secondary">{{ scope }}</span>
+                  {% empty %}
+                    <span class="fg-3">—</span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td class="d-none lg:d-table-cell text-nowrap">{{ row.created_text }}</td>
+              <td class="d-none lg:d-table-cell text-nowrap">{{ row.last_used_text }}</td>
+              <td class="text-nowrap">{{ row.expires_text }}</td>
+              <td><span class="badge badge-subtle {{ row.status_class }}">{{ row.status }}</span></td>
+              <td class="text-nowrap">
+                {% if row.revoked %}
+                  <span class="fg-3 small">已吊销</span>
+                {% else %}
+                  <form method="post" class="d-inline"
+                        data-confirm="确定吊销令牌「{{ row.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="revoke">
+                    <input type="hidden" name="target" value="{{ row.id }}">
+                    <button class="btn-subtle theme-danger btn-sm" type="submit">
+                      <i class="bi bi-slash-circle me-1"></i>吊销
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card-body text-center py-5">
+      <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
+      <h3 class="h5 mt-3 mb-1">还没有 API 令牌</h3>
+      <p class="fg-3 mb-0">在上方填写用途并选择权限范围后签发；明文只显示一次。</p>
+    </div>
+  {% endif %}
+</section>
+
+<dialog class="dialog" id="apiHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">API 令牌说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>令牌供外部系统调用 <code>/api/v1/</code>，与网页登录 Cookie 无关。</li>
+      <li>明文只在签发时显示一次；库里只存 SHA-256，遗失只能吊销后重签。</li>
+      <li>「到期日」只有日期时按当日 23:59:59 失效；留空表示不过期。</li>
+      <li>吊销立即生效：调用方下一次请求就会收到 <code>401 unauthorized</code>。</li>
+      <li>同样的操作也可在命令行完成：</li>
+    </ul>
+    <pre class="small mb-0 mt-2"><code>python3 manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text
+python3 manage.py apitoken list
+python3 manage.py apitoken revoke 3</code></pre>
+  </div>
+  <div class="dialog-footer">
+    <button class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
+{% endblock %}

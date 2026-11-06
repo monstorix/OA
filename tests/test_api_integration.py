@@ -6,15 +6,20 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 from io import StringIO
 
 import pytest
+from django.conf import settings
+from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.core.management import call_command
 from django.test import Client
 
-from core.api.auth import create_token
-from core.models import ApiToken, Doc, DocTag, OAUser, Rundown, RundownItem, Tag
+from core import permissions as perms_cat
+from core import rbac
+from core.api.auth import create_token, hash_token
+from core.models import ApiToken, Doc, DocTag, OAUser, Rundown, RundownItem, SiteSetting, Tag
 
 pytestmark = pytest.mark.integration
 
@@ -28,6 +33,19 @@ def _client(token: str | None = None) -> Client:
 
 def _body(response) -> dict:
     return json.loads(response.content.decode("utf-8"))
+
+
+def _session_client(uid: int, group: str = "") -> Client:
+    """按账号 ID 建会话；测试库会重复使用 id，先清掉 rbac 的进程内缓存。"""
+    if group:
+        rbac.set_user_group(uid, group)
+    rbac.bust_cache()
+    store = SessionStore()
+    store["uid"] = uid
+    store.save()
+    client = Client(HTTP_HOST="localhost")
+    client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+    return client
 
 
 @pytest.fixture
@@ -272,3 +290,83 @@ def test_inactive_token_rejected(db, token, state):
         ApiToken.objects.update(expires_at=datetime.now() - timedelta(days=1))
     response = _client(token).get("/api/v1/docs")
     assert response.status_code == 401
+
+
+# ---------------------------------------------------------------- 管理页（CLI 的 GUI 薄包装）
+def test_api_gui_requires_permission(db):
+    user = OAUser.objects.create(username="__gui_reporter__")
+    response = _session_client(user.id).get("/api-tokens/")
+    assert response.status_code == 403
+
+
+def test_api_gui_create_list_revoke(db):
+    admin = OAUser.objects.create(username="__gui_admin__")
+    client = _session_client(admin.id, "admin")
+
+    response = client.get("/api-tokens/")
+    assert response.status_code == 200
+    assert "API 管理" in response.content.decode()
+
+    response = client.post(
+        "/api-tokens/",
+        {
+            "action": "create",
+            "name": "页面签发",
+            "scopes": ["docs.read", "docs.text"],
+            "expires": "2026-12-31",
+        },
+    )
+    assert response.status_code == 200
+    body = response.content.decode()
+    raw = re.search(r"oa_[A-Za-z0-9_-]+", body)
+    assert raw, "页面上必须一次性显示令牌明文"
+    assert "明文只显示这一次" in body
+
+    saved = ApiToken.objects.get(name="页面签发")
+    assert saved.scopes == "docs.read,docs.text"
+    assert saved.expires_at == datetime(2026, 12, 31, 23, 59, 59)
+    assert saved.token_hash == hash_token(raw.group(0))
+
+    response = client.get("/api-tokens/")
+    assert "页面签发" in response.content.decode()
+
+    response = client.post(
+        "/api-tokens/", {"action": "revoke", "target": str(saved.id)}
+    )
+    assert response.status_code == 302
+    assert response["Location"] == "/api-tokens/?msg=revoked"
+    saved.refresh_from_db()
+    assert saved.revoked is True
+
+
+def test_api_gui_rejects_bad_scope(db):
+    admin = OAUser.objects.create(username="__gui_admin__")
+    client = _session_client(admin.id, "admin")
+    response = client.post(
+        "/api-tokens/",
+        {"action": "create", "name": "错误范围", "scopes": ["docs.write"]},
+    )
+    assert response.status_code == 200
+    assert "未知 scope" in response.content.decode()
+    assert ApiToken.objects.count() == 0
+
+
+def test_api_manage_permission_upgrade(db):
+    """旧库 rbac_version=3：首次加载配置时必须给 admin 补授 api.manage 并落库。"""
+    old_perms = set(perms_cat.ALL_PERMS) - {"api.manage"}
+    SiteSetting.objects.update_or_create(
+        setting_key="rbac_group_admin",
+        defaults={"setting_value": "管理员|" + perms_cat.encode_mask(old_perms)},
+    )
+    SiteSetting.objects.update_or_create(
+        setting_key="rbac_version", defaults={"setting_value": "3"}
+    )
+    rbac.bust_cache()
+
+    config = rbac.load_config(force=True)
+    assert "api.manage" in config["groups"]["admin"]["perms"]
+
+    stored = SiteSetting.objects.get(setting_key="rbac_version")
+    assert stored.setting_value == str(perms_cat.CATALOG_VERSION)
+    mask = SiteSetting.objects.get(setting_key="rbac_group_admin").setting_value.split("|", 1)[1]
+    assert "api.manage" in perms_cat.decode_mask(mask)

@@ -2,7 +2,15 @@
 
 from django.urls import include, path
 
-from core import account_views, roles_views, score_views, search_views, user_views, views
+from core import (
+    account_views,
+    apitoken_views,
+    roles_views,
+    score_views,
+    search_views,
+    user_views,
+    views,
+)
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -23,6 +31,7 @@ urlpatterns = [
     path("roles/", roles_views.roles_page, name="roles_page"),
     path("manage/", user_views.manage_home, name="manage_home"),
     path("site/", user_views.site_settings, name="site_settings"),
+    path("api-tokens/", apitoken_views.api_tokens, name="api_tokens"),
     # 旧浏览器承接页（中间件命中 IE 时就地渲染；此路由供「仍要访问」与直链使用）
     path("legacy/", views.legacy_page, name="legacy"),
     path("login/", views.login_view, name="login"),

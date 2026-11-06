@@ -113,6 +113,24 @@
     if (el.form.requestSubmit) { el.form.requestSubmit(); } else { el.form.submit(); }
   });
 
+  /* 声明式复制：按钮写 data-copy="#输入框ID"，不用每页写内联脚本 */
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest ? event.target.closest('[data-copy]') : null;
+    if (!el) { return; }
+    var input = document.querySelector(el.getAttribute('data-copy'));
+    if (!input) { return; }
+    event.preventDefault();
+    var done = function () { toast('已复制到剪贴板', 'success'); };
+    input.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(done, function () {
+        toast('复制失败，请手动选择文本', 'warning');
+      });
+      return;
+    }
+    try { document.execCommand('copy'); done(); } catch (e) { /* 老浏览器忽略 */ }
+  });
+
   /* 页脚「回到顶部」：声明式接管，避免每页写内联 onclick */
   document.addEventListener('click', function (event) {
     var el = event.target;

@@ -70,6 +70,7 @@ NAV_SECTIONS = (
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
             ("archive_view", "存储池管理", "bi-archive",
              {"archive_view", "archive_apply"}, "docs.archive.manage"),
+            ("api_tokens", "API 管理", "bi-key", {"api_tokens"}, "api.manage"),
         ),
     },
 )
