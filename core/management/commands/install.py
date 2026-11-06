@@ -99,23 +99,22 @@ class Command(BaseCommand):
         except Exception as exc:  # noqa: BLE001
             say(WARN, "数据库迁移", "无法读取迁移记录：%s" % str(exc)[:60])
 
-        cfg_path = settings.SITE_CONFIG
-        if cfg_path.exists():
-            if cfg_path.name == "site.yaml.asp":
-                say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
-                    cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
-                say(WARN, "站点配置来源", "仍在读旧站命名的 site.yaml.asp——"
-                    "建议复制为 config/site.yaml，独立部署后不再依赖旧站文件")
+        try:
+            from core.models import SiteSetting
+
+            rows = SiteSetting.objects.filter(
+                setting_key__in=list(siteconfig.KEY_MAP.values())
+            ).values_list("setting_key", "setting_value")
+            have = {key for key, _value in rows}
+            if have:
+                say(OK, "站点设置", "数据库 site_settings（站点名：%s，总分：%s）" % (
+                    siteconfig.site_name(), siteconfig.score_total()))
             else:
-                say(OK, "站点配置", "%s（站点名：%s，总分：%s）" % (
-                    cfg_path.name, siteconfig.site_name(), siteconfig.score_total()))
-        else:
-            try:
-                shown = cfg_path.relative_to(settings.BASE_DIR)
-            except ValueError:      # OA_SITE_CONFIG 可指向项目外，直接显示绝对路径
-                shown = cfg_path
-            say(WARN, "站点配置", "尚无 %s，当前使用默认站点名（%s）；"
-                "首次在「站点设置」页保存后会自动生成" % (shown, siteconfig.site_name()))
+                say(WARN, "站点设置", "数据库尚无站点设置，当前使用默认值（站点名：%s，总分：%s）；"
+                    "如保留旧 config/site.yaml，可执行 manage.py siteconfig_import"
+                    % (siteconfig.site_name(), siteconfig.score_total()))
+        except Exception as exc:  # noqa: BLE001
+            say(WARN, "站点设置", "无法读取 site_settings：%s" % str(exc)[:60])
 
         # 检索索引：PostgreSQL 用生成列 + C collation，可选 trgm 表达式索引。
         # MariaDB 已退役（仅作冷归档），不再维护 bigram/FULLTEXT。

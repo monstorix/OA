@@ -2,16 +2,11 @@
 
 from __future__ import annotations
 
-import shutil
-import tempfile
-from pathlib import Path
-
 import pytest
-from django.conf import settings
-from django.test import Client, override_settings
+from django.test import Client
 
 from core import siteconfig, themes
-from core.models import OAUser
+from core.models import OAUser, SiteSetting
 from tests.support import fetch_ok
 
 pytestmark = pytest.mark.realdata
@@ -32,37 +27,38 @@ def test_static_assets_have_cache_fingerprint(admin_client):
 
 
 def test_theme_resolve_priority(admin_client):
-    """站点默认 → 用户覆盖 → 预览：三者优先级正确。"""
+    """站点默认 → 用户覆盖 → 预览：三者优先级正确。
+
+    直接操作真实库的 site_settings，结束后按键恢复（原本不存在的键要删除）。
+    """
     user = OAUser.objects.order_by("id").first()
     if user is None:
         pytest.skip("库内没有账号")
-    with tempfile.TemporaryDirectory() as tmp:
-        cfg = Path(tmp) / "site.yaml"
-        src = Path(settings.SITE_CONFIG)
-        if src.exists():
-            shutil.copy(src, cfg)
+    had_site_theme = SiteSetting.objects.filter(setting_key="site_theme").exists()
+    original_site_theme = siteconfig.site_theme()
+    original_user_theme = themes.user_choice(user.id)
+    try:
+        themes.set_user_choice(user.id, "")
+        siteconfig.set_site_values({"theme": "warm"})
+        assert themes.resolve(user) == ("warm", False)
+
+        themes.set_user_choice(user.id, "paper")
+        assert themes.resolve(user) == ("paper", True)
+
+        assert themes.resolve(user, preview="ink")[0] == "ink"
+
+        themes.set_user_choice(user.id, "非法主题")
+        assert themes.user_choice(user.id) == "paper", "非法值不应被保存"
+
+        themes.set_user_choice(user.id, "")
+        assert themes.user_choice(user.id) == ""
+    finally:
+        if had_site_theme:
+            siteconfig.set_site_values({"theme": original_site_theme})
         else:
-            cfg.write_text(siteconfig.INIT_TEMPLATE, encoding="utf-8")
-        with override_settings(SITE_CONFIG=cfg):
-            siteconfig._CACHE.clear()
-            try:
-                themes.set_user_choice(user.id, "")
-                siteconfig.set_site_values({"theme": "warm"})
-                assert themes.resolve(user) == ("warm", False)
-
-                themes.set_user_choice(user.id, "paper")
-                assert themes.resolve(user) == ("paper", True)
-
-                assert themes.resolve(user, preview="ink")[0] == "ink"
-
-                themes.set_user_choice(user.id, "非法主题")
-                assert themes.user_choice(user.id) == "paper", "非法值不应被保存"
-
-                themes.set_user_choice(user.id, "")
-                assert themes.user_choice(user.id) == ""
-            finally:
-                siteconfig._CACHE.clear()
-                themes.set_user_choice(user.id, "")
+            SiteSetting.objects.filter(setting_key="site_theme").delete()
+            siteconfig.bust_site_cache()
+        themes.set_user_choice(user.id, original_user_theme)
 
 
 def test_theme_applied_on_page(admin_client):

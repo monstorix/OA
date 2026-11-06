@@ -1,23 +1,43 @@
-"""读取站点配置（`config/site.yaml`）。
+"""站点设置（`site_settings` 键值表）。
 
-兼容旧站 ASP 注释壳（行首 `' ` 前缀）与纯 YAML 两种写法：旧文件继续可读，
-新文件按纯 YAML 生成。按文件 mtime 缓存，站点信息改动即时生效。
+站点名、稿件总分、Logo、主题、登录背景统一存数据库，不再读写
+`config/site.yaml`。读取带 60s 进程内缓存（与 `tagconfig` 一致），
+保存后立即失效；多 worker 下其他进程最迟 60s 生效。
 
-`site` 段目前包含：`name`（站点名）、`score_total`（稿件总分）、
-`logo`（Logo 地址，可为空）、`login_bg`（`preset:<名>` 或图片地址）。
+Logo / 背景图片文件仍写 `media/site/`，表里只存 URL。
+
+迁移口径：旧 YAML 由 `manage.py siteconfig_import` 一次性导入，之后
+`config/site.yaml` 不再参与运行。
 """
 
 from __future__ import annotations
 
-import os
-import re
-import tempfile
 import time
 from pathlib import Path
 
 from django.conf import settings
+from django.db import DatabaseError, transaction
 
-_CACHE: dict = {}
+from core.models import SiteSetting
+
+DEFAULT_SITE_NAME = "融媒体稿件系统"
+DEFAULT_SCORE_TOTAL = 8
+
+# 调用方沿用短键（name/score_total/logo/theme/login_bg），落库时统一加前缀，
+# 避免与 tag_platform_* / tpl_default_* / rbac_* 等既有键混淆。
+KEY_MAP = {
+    "name": "site_name",
+    "score_total": "site_score_total",
+    "logo": "site_logo",
+    "theme": "site_theme",
+    "login_bg": "site_login_bg",
+}
+
+# 与 SiteSetting.setting_value 的 max_length 保持一致
+MAX_VALUE_LENGTH = 255
+
+_CACHE: dict = {"at": 0.0, "data": None}
+_TTL = 60.0
 
 # 登录页预设背景（不依赖图片文件；没有上传背景时用默认那套）
 PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
@@ -32,82 +52,71 @@ DEFAULT_PRESET = "blue"
 from core.themes import DARK_NAV as _DARK_NAV  # noqa: E402
 
 
-def _sections() -> dict:
-    path = settings.SITE_CONFIG
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return {}
-    if _CACHE.get("mtime") == mtime:
-        return _CACHE.get("data", {})
+def bust_site_cache() -> None:
+    """保存站点设置后调用；本进程立即生效，其他 worker 最迟 60s。"""
+    _CACHE["at"] = 0.0
+    _CACHE["data"] = None
+
+
+def _load() -> dict[str, str]:
+    """读取 5 个站点键。
+
+    返回的 dict 只包含**实际存在的键**：空字符串值也是合法值（例如清除 Logo），
+    因此不能用「值是否为空」判断是否回退到默认值。
+    """
+    now = time.time()
+    if _CACHE["data"] is not None and now - _CACHE["at"] < _TTL:
+        return dict(_CACHE["data"])
 
     try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return {}
+        rows = SiteSetting.objects.filter(
+            setting_key__in=list(KEY_MAP.values())
+        ).values_list("setting_key", "setting_value")
+        data = {key: (value or "") for key, value in rows}
+    except DatabaseError:
+        # 尚未 migrate（install 自检阶段）或数据库暂不可用：按默认值继续，
+        # 避免站点设置阻断启动；真实故障由 install / 页面暴露。
+        data = {}
 
-    bodies: list[str] = []
-    for line in raw.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith(("#", "<%", "%>")):
-            continue
-        if stripped.startswith("'"):
-            body = stripped[1:]                 # 去掉旧 ASP 注释引号
-            if body.startswith(" "):
-                body = body[1:]                 # 再去掉一个分隔空格，保留相对缩进
-        else:
-            body = line.rstrip()                # 纯 YAML 行
-        if body.strip() and not body.lstrip().startswith("#"):
-            bodies.append(body)
-
-    data: dict[str, dict[str, str]] = {}
-    current: str | None = None
-    for body in bodies:
-        if not body.strip() or body.lstrip().startswith("#"):
-            continue
-        indent = len(body) - len(body.lstrip(" "))
-        line = body.strip()
-        if indent == 0 and line.endswith(":"):
-            current = line[:-1].strip()
-            data[current] = {}
-        elif current and ":" in line:
-            key, value = line.split(":", 1)
-            data[current][key.strip()] = value.strip()
-
-    _CACHE["mtime"] = mtime
-    _CACHE["data"] = data
+    _CACHE["at"], _CACHE["data"] = now, dict(data)
     return data
 
 
+def _value(short_key: str) -> str | None:
+    """键不存在返回 None；存在但为空返回空串。"""
+    return _load().get(KEY_MAP[short_key])
+
+
 def site_name() -> str:
-    return _sections().get("site", {}).get("name") or "融媒体稿件系统"
+    value = (_value("name") or "").strip()
+    return value or DEFAULT_SITE_NAME
 
 
 def score_total() -> int:
+    raw = (_value("score_total") or "").strip()
     try:
-        return int(_sections().get("site", {}).get("score_total") or 8)
+        value = int(raw)
     except ValueError:
-        return 8
+        return DEFAULT_SCORE_TOTAL
+    return value if 1 <= value <= 100 else DEFAULT_SCORE_TOTAL
 
 
 def site_logo() -> str:
     """自定义 Logo 地址（未设置返回空，模板回退到内置图标）。"""
-    return (_sections().get("site", {}).get("logo") or "").strip()
+    return (_value("logo") or "").strip()
 
 
 def site_theme() -> str:
-    """全站默认配色主题（`site.theme`，空表示天蓝）。"""
-    return (_sections().get("site", {}).get("theme") or "").strip()
+    """全站默认配色主题（空表示天蓝）。"""
+    return (_value("theme") or "").strip()
 
 
 def login_bg_value() -> str:
     """登录背景的原始配置：`preset:<名>` / `/media/...` / 空。"""
-    return (_sections().get("site", {}).get("login_bg") or "").strip()
+    return (_value("login_bg") or "").strip()
 
 
-def login_bg_css() -> str:
-    """登录页背景的 CSS 值（渐变或图片），总能返回一个可用值。"""
-    value = login_bg_value()
+def _bg_css(value: str) -> str:
     if value.startswith("preset:"):
         name = value.split(":", 1)[1].strip()
         return PRESET_BACKGROUNDS.get(name, PRESET_BACKGROUNDS[DEFAULT_PRESET])[1]
@@ -117,9 +126,12 @@ def login_bg_css() -> str:
     return PRESET_BACKGROUNDS[DEFAULT_PRESET][1]
 
 
-def login_bg_kind() -> tuple[str, str]:
-    """给设置页区分展示：('preset', 名) / ('image', 地址) / ('', '')。"""
-    value = login_bg_value()
+def login_bg_css() -> str:
+    """登录页背景的 CSS 值（渐变或图片），总能返回一个可用值。"""
+    return _bg_css(login_bg_value())
+
+
+def _bg_kind(value: str) -> tuple[str, str]:
     if value.startswith("preset:"):
         return "preset", value.split(":", 1)[1].strip()
     if value.startswith(("/media/", "http://", "https://")):
@@ -127,99 +139,53 @@ def login_bg_kind() -> tuple[str, str]:
     return "", ""
 
 
-def login_bg_dark() -> bool:
-    """登录背景是否为深色（决定品牌文字用白字还是深色字）。
+def login_bg_kind() -> tuple[str, str]:
+    """给设置页区分展示：('preset', 名) / ('image', 地址) / ('', '')。"""
+    return _bg_kind(login_bg_value())
 
-    图片背景无法判断明暗，统一按“可能偏暗”处理。
-    """
-    kind, value = login_bg_kind()
+
+def _bg_dark(value: str) -> bool:
+    kind, detail = _bg_kind(value)
     if kind == "preset":
-        return value in _DARK_NAV
+        return detail in _DARK_NAV
     return kind == "image"
 
 
-# 独立部署（无配置文件）时的初始模板：纯 YAML，不再带旧站 ASP 注释壳。
-INIT_TEMPLATE = (
-    "# OA 站点配置（修改后即时生效；本文件不入库）\n"
-    "site:\n"
-    "   name: 融媒体稿件系统\n"
-    "   score_total: 8\n"
-)
+def login_bg_dark() -> bool:
+    """登录背景是否为深色（决定品牌文字用白字还是深色字）。
+
+    图片背景无法判断明暗，统一按「可能偏暗」处理。
+    """
+    return _bg_dark(login_bg_value())
 
 
 def set_site_values(values: dict[str, str]) -> None:
-    """行级更新站点 YAML 的 `site` 段，保留其余内容（含旧站注释壳）。
+    """写入站点设置（键名为短键，见 `KEY_MAP`）。
 
-    文件不存在时（独立部署首次保存）按初始模板自举，生成 `config/site.yaml`。
+    空字符串是合法值（清空 Logo / 背景），照常落库；读取时按「键是否存在」
+    而不是「值是否为空」决定是否回退默认值。
     """
-    path = settings.SITE_CONFIG
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raw = INIT_TEMPLATE
-        path.parent.mkdir(parents=True, exist_ok=True)
-    lines = raw.splitlines()
-    out: list[str] = []
-    section = ""
-    site_header = -1
-    last_site_key = -1
-    seen = {key: False for key in values}
-    for line in lines:
-        match = re.match(r"^(' ?)?(.*)$", line)
-        if match is None:
-            out.append(line)
-            continue
-        quote_prefix, body = match.groups()
-        quote_prefix = quote_prefix or ""
-        stripped = body.strip()
-        if not stripped or stripped.startswith("#"):
-            out.append(line)
-            continue
-        indent = len(body) - len(body.lstrip(" "))
-        if indent == 0 and stripped.endswith(":"):
-            section = stripped[:-1].strip()
-            if section == "site":
-                site_header = len(out)
-            out.append(line)
-            continue
-        if section == "site" and ":" in stripped:
-            key = stripped.split(":", 1)[0].strip()
-            if key in values:
-                out.append(quote_prefix + body[:indent] + key + ": " + values[key])
-                seen[key] = True
-                last_site_key = len(out) - 1
-                continue
-            last_site_key = len(out)
-        out.append(line)
+    unknown = sorted(set(values) - set(KEY_MAP))
+    if unknown:
+        raise ValueError("未知站点设置键：%s" % ",".join(unknown))
 
-    inserts = [(key, value) for key, value in values.items() if not seen[key]]
-    if inserts:
-        position = last_site_key + 1 if last_site_key >= 0 else site_header + 1
-        for offset, (key, value) in enumerate(inserts):
-            out.insert(position + offset, "   %s: %s" % (key, value))
+    rows: list[tuple[str, str]] = []
+    for short_key, value in values.items():
+        text = str(value)
+        if len(text) > MAX_VALUE_LENGTH:
+            raise ValueError("站点设置值过长（上限 %d 字符）" % MAX_VALUE_LENGTH)
+        rows.append((KEY_MAP[short_key], text))
 
-    # 备份名跟随原文件名（site.yaml → site.yaml.bak）
-    backup = path.with_name(path.name + ".bak")
-    backup.write_text(raw, encoding="utf-8")
-    fd, tmp_name = tempfile.mkstemp(prefix="site_yaml_", dir=str(path.parent))
-    os.close(fd)
-    tmp_path = Path(tmp_name)
-    try:
-        tmp_path.write_text("\n".join(out) + "\n", encoding="utf-8")
-        os.replace(tmp_path, path)
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink()
-    _CACHE.clear()
+    with transaction.atomic():
+        for setting_key, text in rows:
+            SiteSetting.objects.update_or_create(
+                setting_key=setting_key, defaults={"setting_value": text}
+            )
+    bust_site_cache()
     # 平台名/配色也在 site_settings 里，保存后让它的缓存立即失效
     from core.tagconfig import bust_platform_cache
 
     bust_platform_cache()
-
-
-def update_site_values(name: str, score: int) -> None:
-    """兼容旧调用：只改站点名与总分。"""
-    set_site_values({"name": str(name), "score_total": str(score)})
 
 
 # ---------------------------------------------------------------- 品牌图片

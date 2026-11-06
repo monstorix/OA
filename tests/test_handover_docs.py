@@ -75,7 +75,7 @@ def test_handover_documents_are_consistent():
             if not os.path.exists(_path("tools/" + name)):
                 problems.append("%s: 引用了不存在的脚本 tools/%s" % (tag, name))
 
-        for cmd in sorted(set(re.findall(r"manage\.py ([a-z]+)", doc))):
+        for cmd in sorted(set(re.findall(r"manage\.py ([a-z_]+)", doc))):
             if cmd not in django_cmds:
                 problems.append("%s: manage.py %s 不是真实子命令" % (tag, cmd))
 

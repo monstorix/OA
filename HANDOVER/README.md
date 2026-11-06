@@ -15,7 +15,7 @@
 ```text
 /home/monstorix/Git/OA
 ├── manage.py / oa/ / core/ / templates/ / static/ / tools/   Django 新栈（即原 v2/）
-├── config/            站点 YAML（site.yaml，运行时生成、不入库）
+├── config/            旧站点 YAML（仅供 siteconfig_import 一次性导入）
 ├── HANDOVER/          交接文档
 └── UX复盘与重构建议.md / 前端框架迁移可行性报告.md
 ```
@@ -294,7 +294,8 @@ python3 manage.py runserver 127.0.0.1:8802
 - **布局变更**：旧 ASP 站（109 个文件）全部归入 `v1/`；新栈提到仓库根（`manage.py` 在根）。
 - **上次“转移失败”的真相**：文件其实已复制到 `v1/`，只是没 `git add`；36 个被删跟踪文件逐个比对，**丢失 0**。
   真正障碍是环境：长链 `git mv` 触发沙箱 bwrap 失败（命令未执行）、fish 不支持 heredoc。
-- **路径解耦**：删掉 `REPO_DIR`、`STATICFILES_DIRS` 只留 `static/`、站点配置改读 `SITE_CONFIG`（当前只读 `config/site.yaml`）。
+- **路径解耦**：删掉 `REPO_DIR`、`STATICFILES_DIRS` 只留 `static/`；站点配置当时改读
+  `SITE_CONFIG`，2026-11-07 已整体迁入 `site_settings`。
 - **ASP 残留清理**：`.asp` 兼容路由先改为环境开关，2026-11-07 已随 D3 删除；删 `rundown_print.js` 的 lucide 残留；
   编辑页 WangEditor 改**只用本地**（不再等 CDN）。
 - **新工具** `tools/check_static.py`：模板静态引用完整性（当前 37 处引用 / 0 缺失）。
@@ -461,5 +462,6 @@ python3 manage.py runserver 127.0.0.1:8802
      5 个 upsert / `next_doc_id` 改造，再用生产快照复跑 `dbport` 校验；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
    - **部署**：仓库根即 Django 站点根（`manage.py` 在根）；`v1/` 已删除（tag `v1.0-final`
-     保留历史），不再单独部署。生产设 `OA_PARALLEL=0`，并保留 `config/site.yaml`；
+     保留历史），不再单独部署。生产设 `OA_PARALLEL=0`；站点设置存 `site_settings`，
+     旧 `config/site.yaml` 用 `siteconfig_import` 导入后可删除；
    - 每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。

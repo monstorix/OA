@@ -10,6 +10,7 @@ install.lock
 config/db.toml
 config/db.prod.toml
 config/postgres.toml
+# 旧站点设置：仅 siteconfig_import 一次性导入时读取，不再参与运行
 config/site.yaml
 staticfiles/
 media/

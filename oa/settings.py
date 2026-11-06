@@ -178,20 +178,6 @@ APP_VERSION = "2.0.0"
 PARALLEL_MODE = os.environ.get("OA_PARALLEL", "0") == "1"
 
 
-def _site_config_path() -> Path:
-    """站点配置文件：优先环境变量，其次 `config/site.yaml`。
-
-    旧站用的 `site.yaml.asp` 已于 2026-11-07 随 v1 归档，不再读取；
-    文件不存在时得到默认值，「站点设置」页首次保存会创建它。
-    """
-    override = os.environ.get("OA_SITE_CONFIG")
-    if override:
-        return Path(override).expanduser()
-    return BASE_DIR / "config" / "site.yaml"
-
-
-SITE_CONFIG = _site_config_path()
-
 ROOT_URLCONF = "oa.urls"
 
 TEMPLATES = [
