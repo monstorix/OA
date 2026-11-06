@@ -49,6 +49,7 @@ def environment() -> dict:
         "django": django.get_version(),
         "python": platform.python_version(),
         "platform": platform.platform().split(" with ")[0],
+        "db_engine": "PostgreSQL" if pg else "MySQL",
         "db_server": "%s:%s" % (db.get("HOST") or "localhost",
                                 db.get("PORT") or ("5432" if pg else "3306")),
         "db_name": db.get("NAME") or "",
