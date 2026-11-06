@@ -14,6 +14,7 @@
     python3 tools/pg_rehearsal.py verify
     python3 tools/pg_rehearsal.py smoke --uid 1000001
     python3 tools/pg_rehearsal.py rollback --apply
+    python3 tools/pg_rehearsal.py health           # 只读体检（生产可随时跑）
     python3 tools/pg_rehearsal.py all --keyword 新闻 --apply
 
 目标与配置：
@@ -392,11 +393,156 @@ def cmd_rollback(connection, conf, args, target) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- health
+def _pretty_size(num: int) -> str:
+    value = float(num)
+    for unit in ("B", "kB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return "%.1f %s" % (value, unit)
+        value /= 1024
+    return "%d B" % num
+
+
+def cmd_health(connection, conf, args) -> int:
+    """只读体检：容量、连接、锁、长查询、序列、触发器、索引与统计。"""
+    warns: list[str] = []
+    bads: list[str] = []
+
+    def attempt(sql, params=None):
+        """单项探测失败只告警，不让整页体检中断。"""
+        try:
+            with connection.cursor() as cur:
+                cur.execute(sql, params or [])
+                return cur.fetchall()
+        except Exception as exc:  # noqa: BLE001
+            say(WARN, "查询失败：%s" % str(exc).split("\n")[0][:100])
+            return []
+
+    head = attempt("SELECT current_database(), current_schema(), current_user, "
+                   "current_setting('server_version')")
+    if head:
+        say(OK, "连接：%s@%s schema=%s · PostgreSQL %s" % (
+            head[0][2], head[0][0], head[0][1], head[0][3]))
+
+    db_size = attempt("SELECT pg_database_size(current_database())")
+    if db_size:
+        say(OK, "库容量：%s" % _pretty_size(int(db_size[0][0])))
+    doc_size = attempt(
+        "SELECT pg_total_relation_size('doc'), pg_relation_size('doc'), "
+        "pg_indexes_size('doc')")
+    if doc_size:
+        total, heap, idx = (int(x) for x in doc_size[0])
+        say(OK, "doc：总 %s（堆 %s / 索引 %s）"
+            % (_pretty_size(total), _pretty_size(heap), _pretty_size(idx)))
+
+    params = attempt("SELECT name, setting, coalesce(unit, '') FROM pg_settings "
+                     "WHERE name IN ('wal_level','archive_mode','shared_buffers','work_mem')")
+    if params:
+        say(OK, "参数：%s" % " / ".join("%s=%s%s" % row for row in params))
+
+    conns = attempt(
+        "SELECT current_setting('max_connections')::int, count(*), "
+        "count(*) FILTER (WHERE state = 'active'), "
+        "count(*) FILTER (WHERE state = 'idle in transaction'), "
+        "count(*) FILTER (WHERE wait_event_type = 'Lock') "
+        "FROM pg_stat_activity")
+    if conns:
+        limit, used, active, idle_tx, lock_wait = conns[0]
+        say(OK, "连接：%s/%s（活跃 %s，idle in tx %s，等锁 %s）"
+            % (used, limit, active, idle_tx, lock_wait))
+        if limit and used >= int(limit) * 0.8:
+            warns.append("连接数已用 %.0f%%（%s/%s）" % (used * 100.0 / limit, used, limit))
+        if idle_tx:
+            warns.append("存在 %s 个 idle in transaction 会话（可能持有锁）" % idle_tx)
+        if lock_wait:
+            warns.append("有 %s 个会话在等锁" % lock_wait)
+
+    long_q = attempt(
+        "SELECT pid, round(extract(epoch FROM now() - query_start))::int, "
+        "left(regexp_replace(query, '\\s+', ' ', 'g'), 70) "
+        "FROM pg_stat_activity "
+        "WHERE datname = current_database() AND state = 'active' "
+        "AND pid <> pg_backend_pid() "
+        "AND now() - query_start > interval '5 seconds' "
+        "ORDER BY query_start LIMIT 5")
+    if long_q:
+        for pid, secs, sql in long_q:
+            warns.append("长查询 %ss（pid %s）：%s" % (secs, pid, sql))
+
+    seq = attempt("SELECT last_value, is_called FROM doc_id_seq")
+    max_id = attempt("SELECT COALESCE(MAX(id), 0) FROM doc")
+    doc_exists = bool(max_id)
+    if seq and doc_exists:
+        last_value, is_called = seq[0]
+        next_id = int(last_value) + (1 if is_called else 0)
+        highest = int(max_id[0][0])
+        say(OK, "序列：下一个 %s / MAX(id) %s" % (next_id, highest))
+        if next_id <= highest:
+            bads.append("序列落后于 MAX(id)（下一个 %s ≤ %s），新稿会撞主键"
+                        % (next_id, highest))
+
+    trig = attempt("SELECT tgname, tgenabled FROM pg_trigger "
+                   "WHERE tgrelid = 'doc'::regclass AND NOT tgisinternal")
+    if doc_exists:
+        if trig:
+            say(OK, "生成列触发器：%s" % "、".join("%s(%s)" % row for row in trig))
+        else:
+            bads.append("doc 缺少生成列触发器（DocPlain/DocTitlePlain 不会随正文更新）")
+
+    ext = attempt("SELECT extversion FROM pg_extension WHERE extname = 'pg_trgm'")
+    say(OK if ext else WARN, "pg_trgm：%s" % (ext[0][0] if ext else "未安装（检索只走顺序扫描）"))
+    if doc_exists:
+        idx = attempt("SELECT indexname FROM pg_indexes "
+                      "WHERE schemaname = current_schema() AND tablename = 'doc' "
+                      "AND indexname IN ('idx_doc_plain_trgm','idx_doc_title_trgm')")
+        have = {row[0] for row in idx}
+        say(OK if len(have) == 2 else WARN,
+            "trgm 表达式索引：%d/2%s" % (len(have), "" if len(have) == 2 else "（0003 可能被跳过）"))
+        if len(have) != 2:
+            warns.append("trgm 表达式索引不完整（%s）" % "、".join(sorted(have) or ["无"]))
+
+        coll = attempt(
+            "SELECT a.attname, coalesce(co.collname, '<database default>') "
+            "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "LEFT JOIN pg_collation co ON co.oid = a.attcollation "
+            "WHERE n.nspname = current_schema() AND c.relname = 'doc' "
+            "AND a.attname IN ('DocPlain','DocTitlePlain') AND NOT a.attisdropped")
+        ok_ci = len(coll) == 2 and all(name == "oa_ci" for _, name in coll)
+        say(OK if ok_ci else WARN, "检索列 collation：%s"
+            % ("、".join("%s=%s" % row for row in coll) or "（列缺失）"))
+        if not ok_ci:
+            warns.append("检索列 collation 不是 oa_ci（大小写不敏感语义可能退化）")
+
+        stats = attempt(
+            "SELECT n_live_tup, n_dead_tup, last_autovacuum, last_autoanalyze "
+            "FROM pg_stat_user_tables WHERE schemaname = current_schema() "
+            "AND relname = 'doc'")
+        if stats:
+            live, dead, vacuum, analyze = stats[0]
+            say(OK, "统计：活 %s / 死 %s；autovacuum %s；autoanalyze %s"
+                % (live, dead, vacuum or "—", analyze or "—"))
+            if live and int(dead) * 5 >= int(live) * 2:
+                warns.append("死元组偏高（%s/%s），建议关注 autovacuum" % (dead, live))
+
+    pss = attempt("SELECT extversion FROM pg_extension WHERE extname = 'pg_stat_statements'")
+    say(OK if pss else WARN, "pg_stat_statements：%s"
+        % (pss[0][0] if pss else "未安装（慢查询需靠日志）"))
+
+    if bads:
+        for msg in bads:
+            say(BAD, msg)
+        return 1
+    for msg in warns:
+        say(WARN, msg)
+    return 0
+
+
 # ---------------------------------------------------------------- main
 def main() -> int:
     parser = argparse.ArgumentParser(description="PG 切库演练（prod/test 目标切换）")
     parser.add_argument("command", choices=[
-        "baseline", "bench", "migrate", "verify", "smoke", "rollback", "all"])
+        "baseline", "bench", "migrate", "verify", "smoke", "rollback", "health", "all"])
     parser.add_argument("--target", choices=sorted(TARGETS), default="test",
                         help="prod=生产（config/postgres.toml）；test=演练库（默认）")
     parser.add_argument("--config", default="", help="自定义配置文件（覆盖 --target）")
@@ -423,6 +569,7 @@ def main() -> int:
         "verify": lambda a: cmd_verify(connection, conf, a, target),
         "smoke": lambda a: cmd_smoke(connection, conf, a, target),
         "rollback": lambda a: cmd_rollback(connection, conf, a, target),
+        "health": lambda a: cmd_health(connection, conf, a),
     }
     if args.command == "all":
         steps = [
@@ -430,6 +577,7 @@ def main() -> int:
             ("migrate", lambda a: cmd_migrate(connection, conf, a, target)),
             ("verify", lambda a: cmd_verify(connection, conf, a, target)),
             ("bench", lambda a: cmd_bench(connection, conf, a)),
+            ("health", lambda a: cmd_health(connection, conf, a)),
         ]
         code = 0
         for name, fn in steps:
