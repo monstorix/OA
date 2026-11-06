@@ -16,19 +16,24 @@ def describe() -> str:
     db = connection.settings_dict
     if connection.vendor == "postgresql":
         sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
+        default_port = "5432"
     else:
         sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
+        default_port = "3306"
     counts: dict[str, int] = {}
     for src in sources.values():
         counts[src] = counts.get(src, 0) + 1
     summary = "+".join("%s×%d" % (k, v) for k, v in sorted(counts.items())) or "无来源标注"
     return "%s@%s:%s/%s（来源：%s）" % (
         db.get("USER"), db.get("HOST") or "localhost",
-        db.get("PORT") or "3306", db.get("NAME"), summary,
+        db.get("PORT") or default_port, db.get("NAME"), summary,
     )
 
 
 def is_default(config_key: str) -> bool:
     """某一项是否来自内置默认值（用于提示『未配置』）。"""
-    sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
+    if connection.vendor == "postgresql":
+        sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
+    else:
+        sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
     return sources.get(config_key) == "default"

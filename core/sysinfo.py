@@ -42,13 +42,15 @@ def static_summary() -> tuple[int, str]:
 
 def environment() -> dict:
     db = settings.DATABASES["default"]
+    pg = connection.vendor == "postgresql"
     files, size = static_summary()
     info = {
         "app_version": getattr(settings, "APP_VERSION", "—"),
         "django": django.get_version(),
         "python": platform.python_version(),
         "platform": platform.platform().split(" with ")[0],
-        "db_server": "%s:%s" % (db.get("HOST") or "localhost", db.get("PORT") or "3306"),
+        "db_server": "%s:%s" % (db.get("HOST") or "localhost",
+                                db.get("PORT") or ("5432" if pg else "3306")),
         "db_name": db.get("NAME") or "",
         "db_version": "—",
         "tables": 0,
@@ -58,12 +60,22 @@ def environment() -> dict:
     }
     try:
         with connection.cursor() as cur:
-            cur.execute("SELECT VERSION()")
-            info["db_version"] = str(cur.fetchone()[0]).split("-")[0]
-            cur.execute(
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE()"
-            )
-            info["tables"] = int(cur.fetchone()[0] or 0)
+            if pg:
+                cur.execute("SELECT current_setting('server_version')")
+                info["db_version"] = str(cur.fetchone()[0]).split(" ")[0]
+                cur.execute(
+                    "SELECT COUNT(*) FROM pg_tables WHERE schemaname = current_schema()"
+                )
+                info["tables"] = int(cur.fetchone()[0] or 0)
+                cur.execute("SHOW server_encoding")
+                info["charset"] = str(cur.fetchone()[0])
+            else:
+                cur.execute("SELECT VERSION()")
+                info["db_version"] = str(cur.fetchone()[0]).split("-")[0]
+                cur.execute(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE()"
+                )
+                info["tables"] = int(cur.fetchone()[0] or 0)
     except Exception:  # noqa: BLE001 —— 概览页不能因取不到版本而 500
         info["db_version"] = "（不可读）"
     return info

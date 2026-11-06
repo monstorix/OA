@@ -57,16 +57,25 @@ class Command(BaseCommand):
         say(OK, "Django 版本", django.get_version())
 
         db = connection.settings_dict
+        pg = connection.vendor == "postgresql"
         say(OK, "数据库配置", dbmeta.describe())
-        say(OK, "数据库配置文件", getattr(settings, "DB_CONF_FILE", "") or "（未使用 TOML，来源 env/default）")
+        conf_file = getattr(settings, "PG_CONF_FILE", "") if pg else getattr(
+            settings, "DB_CONF_FILE", "")
+        say(OK, "数据库配置文件", conf_file or "（未使用 TOML，来源 env/default）")
         if dbmeta.is_default("password") and not db.get("PASSWORD"):
-            say(WARN, "数据库口令", "未通过环境变量（MYSQL_PASSWORD）或 TOML 提供")
+            say(WARN, "数据库口令", "未通过环境变量（%s）或 TOML 提供"
+                % ("OA_PG_PASSWORD" if pg else "MYSQL_PASSWORD"))
             problems.append("数据库口令未配置")
-        env_keys = ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_DATABASE", "MYSQL_USER",
-                    "MYSQL_PASSWORD", "MYSQL_PASS", "OA_DB_CONFIG")
+        if pg:
+            env_keys = ("OA_PG_HOST", "OA_PG_PORT", "OA_PG_DATABASE", "OA_PG_USER",
+                        "OA_PG_PASSWORD", "OA_PG_CONFIG", "OA_PG_SCHEMA")
+        else:
+            env_keys = ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_DATABASE", "MYSQL_USER",
+                        "MYSQL_PASSWORD", "MYSQL_PASS", "OA_DB_CONFIG")
         if all(not os.environ.get(k) for k in env_keys) and (settings.BASE_DIR / ".env").exists():
-            say(WARN, "数据库配置来源", "进程内没有 MYSQL_* 变量；项目根存在 .env，"
-                "但其中不含这些键（manage.py 已自动加载 .env，systemd 注入优先）")
+            say(WARN, "数据库配置来源", "进程内没有 %s 变量；项目根存在 .env，"
+                "但其中不含这些键（manage.py 已自动加载 .env，systemd 注入优先）"
+                % ("OA_PG_*" if pg else "MYSQL_*"))
         elif all(not os.environ.get(k) for k in env_keys) and dbmeta.is_default("host"):
             say(WARN, "数据库配置来源", "环境变量与 TOML 均未配置，正在使用内置默认值")
         try:
@@ -108,16 +117,25 @@ class Command(BaseCommand):
             say(WARN, "站点配置", "尚无 %s，当前使用默认站点名（%s）；"
                 "首次在「站点设置」页保存后会自动生成" % (shown, siteconfig.site_name()))
 
-        # 检索索引：未就绪时检索降级为 LIKE（不 500，但慢）；
-        # 非 --check 的安装流程会自动创建并回填，这里只提示状态。
+        # 检索索引：MariaDB 是 bigram FULLTEXT，未就绪时检索降级为 LIKE（不 500，但慢）；
+        # PostgreSQL 直接用生成列 + C collation，可选 trgm 表达式索引，两种口径都查一下。
         try:
-            from core import search_index
-
-            if search_index.available():
-                say(OK, "检索索引", "已就绪")
+            if pg:
+                with connection.cursor() as cur:
+                    cur.execute(
+                        "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
+                        "AND indexname IN ('idx_doc_plain_trgm','idx_doc_title_trgm')")
+                    have = {row[0] for row in cur.fetchall()}
+                say(OK if have else WARN, "检索索引", "trgm 表达式索引 %d/2 个已就绪%s" % (
+                    len(have), "" if have else "（检索仍可用，只是不走索引）"))
             else:
-                say(WARN, "检索索引", "未就绪：检索将降级为 LIKE；"
-                    "执行 manage.py searchsync --init 后回填（安装流程会自动做）")
+                from core import search_index
+
+                if search_index.available():
+                    say(OK, "检索索引", "已就绪")
+                else:
+                    say(WARN, "检索索引", "未就绪：检索将降级为 LIKE；"
+                        "执行 manage.py searchsync --init 后回填（安装流程会自动做）")
         except Exception as exc:  # noqa: BLE001
             say(WARN, "检索索引", str(exc)[:70])
 

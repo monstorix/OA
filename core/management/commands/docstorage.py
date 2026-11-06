@@ -7,6 +7,9 @@ HANDOVER/13 阶段 1 起，这些列/索引已由 `core.0001_initial` 建出；�
     python3 manage.py docstorage --init     # 补缺列与索引
     python3 manage.py docstorage --check    # 体检，缺失则非零退出
 
+PostgreSQL 下这些列/索引/附属表都由 migrations 建，本命令的 DDL 是 MySQL 专有
+语法，因此只做体检（缺结构时提示执行 `migrate`）。
+
 进度输出：DDL 在 2 万行以上的表上可能耗时数十秒，这里**逐步先报「要做什么」再执行**，
 并在每步后 flush（同时把 stdout 设为行缓冲）。原因：`manage.py … > log` 时 Python 默认
 块缓冲，旧实现要等命令结束才一次性吐出全部输出，运维会以为卡死。
@@ -111,6 +114,11 @@ class Command(BaseCommand):
     # ---------------------------------------------------------------- 入口
     def handle(self, *args, **opts):
         self._line_buffer()
+        if connection.vendor != "mysql":
+            # PostgreSQL 的列/索引/附属表都由 migrations 建，本命令的 DDL 是
+            # MySQL 专有语法（AUTO_INCREMENT / ENGINE / ADD INDEX），只做体检。
+            return self._handle_native(opts)
+
         started = time.monotonic()
 
         cols = self._columns()
@@ -179,3 +187,40 @@ class Command(BaseCommand):
             self.say("\n执行 python3 manage.py docstorage --init 后复查")
             raise SystemExit(1)
         self.say("\n存储结构就绪（总用时 %.1fs）。" % (time.monotonic() - started))
+
+    # ---------------------------------------------------------------- PostgreSQL
+    def _handle_native(self, opts) -> None:
+        with connection.cursor() as cur:
+            cols = {item.name for item in connection.introspection.get_table_description(cur, "doc")}
+            indexes = set(connection.introspection.get_constraints(cur, "doc"))
+        tables = set(connection.introspection.table_names())
+
+        missing_cols = [name for name, _ in COLUMNS if name not in cols]
+        missing_idx = [name for name, _ in INDEXES if name not in indexes]
+        missing_tables = [name for name, _ in TABLES if name not in tables]
+
+        if opts["init"] and (missing_cols or missing_idx or missing_tables):
+            self.say("%s PostgreSQL 下存储结构由 migrations 管理：请执行 "
+                     "python3 manage.py migrate（本命令不改 DDL）。" % WARN)
+
+        problems = []
+        for name, _ in COLUMNS:
+            ok = name in cols
+            self.say("  %s 列 %-12s %s" % (OK if ok else BAD, name, "就绪" if ok else "缺失"))
+            if not ok:
+                problems.append("列缺失")
+        for name, _ in INDEXES:
+            ok = name in indexes
+            self.say("  %s 索引 %-22s %s" % (OK if ok else BAD, name, "就绪" if ok else "缺失"))
+            if not ok:
+                problems.append("索引缺失")
+        for name, _ in TABLES:
+            ok = name in tables
+            self.say("  %s 表 %-14s %s" % (OK if ok else BAD, name, "就绪" if ok else "缺失"))
+            if not ok:
+                problems.append("表缺失")
+
+        if problems:
+            self.say("\n执行 python3 manage.py migrate 后复查")
+            raise SystemExit(1)
+        self.say("\n存储结构就绪（PostgreSQL 由 migrations 维护）。")
