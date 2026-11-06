@@ -93,16 +93,48 @@ def progress(message: str) -> None:
         _emit("  · %s" % message)
 
 
+def _force_close_db() -> None:
+    """超时打断在途查询后，直接丢弃底层连接。
+
+    普通 `connection.close()` 在 psycopg 连接处于 ACTIVE 时可能再抛
+    “can't change autocommit now”，导致后续 check 全部 “another command
+    is already in progress”。这里先 cancel/close 底层连接，再把 Django
+    包装器重置为空，下一次查询自然重连。
+    """
+    try:
+        from django.db import connection
+    except Exception:  # noqa: BLE001
+        return
+    raw = getattr(connection, "connection", None)
+    if raw is not None:
+        try:
+            raw.cancel()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            raw.close()
+        except Exception:  # noqa: BLE001
+            pass
+    connection.connection = None
+    connection.closed_in_transaction = False
+    connection.needs_rollback = False
+    connection.in_atomic_block = False
+    connection.atomic_blocks = []
+    connection.run_on_commit = []
+
+
 def check(name: str, fn) -> None:
     if VERBOSE:
         _emit("  … %s" % name)
     started = time.monotonic()
     armed = False
     old_handler = None
+    timeout_hit = {"value": False}
     if CHECK_TIMEOUT and hasattr(__import__("signal"), "SIGALRM"):
         import signal
 
         def _on_timeout(_signum, _frame):
+            timeout_hit["value"] = True
             raise TimeoutError("检查超时（%ss）" % CHECK_TIMEOUT)
 
         old_handler = signal.signal(signal.SIGALRM, _on_timeout)
@@ -117,13 +149,6 @@ def check(name: str, fn) -> None:
             _emit("  ✗ %-34s %s" % (name, exc))
     except TimeoutError as exc:
         RESULTS.append((name, False, str(exc)))
-        # 超时可能把连接留在事务里；关掉，后续检查重新连接。
-        try:
-            from django.db import connection as _conn
-
-            _conn.close()
-        except Exception:  # noqa: BLE001
-            pass
         if VERBOSE:
             _emit("  ✗ %-34s %s" % (name, exc))
         if os.environ.get("REGRESS_TRACE"):
@@ -140,6 +165,10 @@ def check(name: str, fn) -> None:
 
             signal.alarm(0)
             signal.signal(signal.SIGALRM, old_handler)
+        if timeout_hit["value"]:
+            # 测试自身的 finally 可能又碰到 ACTIVE 连接并抛 ProgrammingError，
+            # 掩盖原始 TimeoutError；只要标记命中，就强制重连。
+            _force_close_db()
     if VERBOSE:
         ok, detail = RESULTS[-1][1], RESULTS[-1][2]
         if ok:
@@ -2268,6 +2297,10 @@ def group_search() -> None:
     # 关键词必须是**只可能命中夹具**的纯中文生僻串：生产库有大量真实「防汛」稿件，
     # 正文命中的 b 会被挤出第一页，旧测试因此在生产误报「正文命中缺失」。
     kw = "龘靐齉爩"
+    # 检索用例统一叠加夹具独占日期：PG 的 pg_trgm 对 2 字符英文无法用索引，
+    # 没有日期收窄时 `%dd%` 会全表扫描并可能跑满超时。
+    day = "2099-12-31"
+    day_q = "&from=%s&to=%s" % (day, day)
     a = b = None
 
     def _cases():
@@ -2277,11 +2310,13 @@ def group_search() -> None:
         progress("检索：创建夹具 a/b ...")
         a = Doc.objects.create(
             DocTitle="__regress_srch_A__ | " + kw, DocContent="<p>普通正文</p>",
-            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
+            Reporter=ADMIN_UID, type=0, status=0, ver=1,
+            DocData=_dt(2099, 12, 31, 9))
         b = Doc.objects.create(
             DocTitle="__regress_srch_B__ | 普通标题",
             DocContent="<p>今天开展%s应急演练</p>" % kw,
-            Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
+            Reporter=ADMIN_UID, type=0, status=0, ver=1,
+            DocData=_dt(2099, 12, 31, 10))
         # PG 没有 bigram 词元列（检索走 DocPlain + pg_trgm），且裸 SQL 的
         # DocTitleTokens 未加双引号会被折叠成小写；只在 MariaDB 回填。
         if connection.vendor == "mysql":
@@ -2291,15 +2326,15 @@ def group_search() -> None:
                                 [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
 
         client = client_for()
-        both = get(client, "/search/?q=1&keyword=" + kw)
+        both = get(client, "/search/?q=1&keyword=%s%s" % (kw, day_q))
         assert ('data-pv="%d"' % a.id) in both, '标题命中缺失'
         assert ('data-pv="%d"' % b.id) in both, '正文命中缺失'
-        title_only = get(client, "/search/?q=1&keyword=%s&scope=title" % kw)
+        title_only = get(client, "/search/?q=1&keyword=%s&scope=title%s" % (kw, day_q))
         assert ('data-pv="%d"' % a.id) in title_only, '仅标题范围漏标题命中'
         assert ('data-pv="%d"' % b.id) not in title_only, '仅标题范围误含正文命中'
-        legacy = get(client, "/search/?ssxs=shi&keyword=" + kw)
+        legacy = get(client, "/search/?ssxs=shi&keyword=%s%s" % (kw, day_q))
         assert ('data-pv="%d"' % a.id) in legacy, "旧参数 ssxs 兼容性被破坏"
-        body_only = get(client, "/search/?q=1&keyword=%s&scope=content" % kw)
+        body_only = get(client, "/search/?q=1&keyword=%s&scope=content%s" % (kw, day_q))
         assert ('data-pv="%d"' % b.id) in body_only, '仅正文范围漏正文命中'
         assert ('data-pv="%d"' % a.id) not in body_only, '仅正文范围误含标题命中'
         return '标题 / 正文 / 范围隔离 3 例'
@@ -2316,18 +2351,27 @@ def group_search() -> None:
 
     def _short_ascii():
         """英文短词（<3）曾因查询端补 `_` 而永不命中，必须退化 LIKE 后能搜到。"""
-        doc = Doc.objects.create(DocTitle="__regress_srch_C__ ddd", DocContent="<p>英文短词</p>",
-                                 Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
+        short_day = "2099-12-30"
+        doc = Doc.objects.create(
+            DocTitle="__regress_srch_C__ ddd", DocContent="<p>英文短词</p>",
+            Reporter=ADMIN_UID, type=0, status=0, ver=1,
+            DocData=_dt(2099, 12, 30, 9))
         try:
             if connection.vendor == "mysql":
                 with connection.cursor() as cur:
                     cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
                                 [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
-            html = get(client_for(), "/search/?q=1&keyword=dd")
+            # 2 字符 LIKE 在 pg_trgm 上无法用 GIN；叠加夹具独占日期，避免全表扫描。
+            html = get(client_for(), "/search/?q=1&keyword=dd&from=%s&to=%s"
+                       % (short_day, short_day))
             assert ('data-pv="%d"' % doc.id) in html, "英文短词检索不到（应退化 LIKE）"
             return "dd → ddd 命中"
         finally:
-            doc.delete()
+            # 超时打断查询时连接可能已不可用；清理失败不能掩盖原始超时。
+            try:
+                doc.delete()
+            except Exception:  # noqa: BLE001
+                pass
 
     def _degrade():
         """DDL 未执行（索引不可用）时必须降级为纯 LIKE，不能 500。"""
@@ -2337,8 +2381,8 @@ def group_search() -> None:
         try:
             search_index.available = lambda: False
             # 不要用「防汛」：生产真实稿极多，强制 LIKE 会扫全表；这里只验证
-            # 降级路径不 500，用夹具独占的生僻词即可。
-            resp = client_for().get("/search/?q=1&keyword=" + kw)
+            # 降级路径不 500，用夹具独占的生僻词 + 日期即可。
+            resp = client_for().get("/search/?q=1&keyword=%s%s" % (kw, day_q))
             assert resp.status_code == 200, "索引不可用时返回 %d（应降级 LIKE）" % resp.status_code
             assert ('data-pv="%d"' % a.id) in resp.content.decode("utf-8", "replace"), \
                 "降级 LIKE 后夹具未命中"
