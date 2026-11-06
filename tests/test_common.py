@@ -85,3 +85,24 @@ def test_page_helpers():
     assert common.total_pages_of(10, 3) == 4
     assert common.clamp_page("0", 3) == 1
     assert common.clamp_page("99", 3) == 3
+    assert common.page_slice(list(range(100)), 2, 30)[0] == 30
+    assert common.page_slice(list(range(5)), 9, 30) == []
+
+
+def test_paginate_boundaries_match_old_helpers():
+    rows = list(range(1, 46))
+    items, page, pages, total = common.paginate(rows, "2", 20)
+    assert (page, pages, total, len(items), items[0]) == (2, 3, 45, 20, 21)
+    assert common.paginate(rows, "0", 20)[1] == 1
+    assert common.paginate(rows, "abc", 20)[1] == 1
+    items, page, _, _ = common.paginate(rows, "99", 20)
+    assert (page, len(items)) == (3, 5)
+    assert common.paginate([], "5", 20) == ([], 1, 1, 0)
+
+
+def test_short_datetime_formats():
+    from core.doclist import short_datetime
+
+    assert short_datetime("2026-09-24 20:00:00") == "09-24 20:00"
+    assert short_datetime("2026-09-24") == "09-24"
+    assert short_datetime("") == ""
