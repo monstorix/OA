@@ -82,7 +82,7 @@ python3 manage.py runserver 127.0.0.1:8802
   对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
   只读清洗扫描 `docclean scan`（`32cbe94`）、**稿件二次清洗 C1**
   （`docclean apply/rollback` + `doc_clean_log`，2026-11-07）。
-- **测试基线**：默认 `127 passed / 1 skipped`；`-m integration` `36 passed`；
+- **测试基线**：默认 `128 passed / 1 skipped`；`-m integration` `37 passed`；
   `-m realdata --ds=oa.settings_postgres` `104 passed`；`manage.py check` 无问题。
 - **阶段 C 已拍板**（写入 15 号文档第 9 节）：B 级启用（显式 `--mode repair`，默认 safe）、
   纯文本变化涨 `ver` 并写修订、按 `--ids` 逐批人工确认、回收站不纳入、冷库纳入。

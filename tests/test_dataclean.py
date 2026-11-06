@@ -363,3 +363,33 @@ def test_legacy_word_html_can_be_scanned_and_cleaned():
     doc.refresh_from_db()
     assert doc.DocContent == "<p>正文</p>\ufffd"      # C 级只标记、不自动删
     assert doc.ver == 2
+
+
+@pytest.mark.unit
+def test_docx_zip_residue_is_reported_but_never_cleaned():
+    text = "正文 word/styles.xmlPK docProps/core.xml [Content_Types].xmlPK"
+    _score, hits = dataclean.analyze_text(text)
+    assert "docx_zip_residue" in {hit.code for hit in hits}
+    assert dataclean.clean_text(text, "repair") == (text, {})
+    # 普通正文提到单个文件名不误报
+    normal = "正文提到一个 styles.xml 文档"
+    assert "docx_zip_residue" not in {hit.code for hit in dataclean.analyze_text(normal)[1]}
+
+
+@pytest.mark.integration
+@pytest.mark.django_db
+def test_scan_flags_docx_zip_residue_and_apply_leaves_it():
+    doc = Doc.objects.create(DocTitle="ZIP残片", DocContent="<p>正文 word/document.xmlPK</p>")
+    out = io.StringIO()
+    call_command("docclean", "scan", "--json", "--min-score", "0",
+                 "--ids", str(doc.id), stdout=out)
+    row = json.loads(out.getvalue())["rows"][0]
+    assert "docx_zip_residue" in row["rules"]
+
+    out = io.StringIO()
+    with pytest.raises(SystemExit) as exc:
+        call_command("docclean", "apply", "--ids", str(doc.id), "--commit", "--json",
+                     stdout=out)
+    assert exc.value.code == 2                  # 无改动：C 级只报告
+    doc.refresh_from_db()
+    assert doc.DocContent == "<p>正文 word/document.xmlPK</p>"

@@ -33,6 +33,14 @@ RULES: tuple[tuple[str, str, int, re.Pattern], ...] = (
         r"<o:p>|<w:|<!\[CDATA|<!--|\{HYPERLINK|<style", re.IGNORECASE)),
     ("convert_artifact", "文档转换工具痕迹", 10, re.compile(
         r"Microsoft\s+(?:Word|Office)|Normal\.dot|DataSource|PK\x03\x04", re.IGNORECASE)),
+    # docx（ZIP）目录残片：旧转换把二进制尾部当正文写入，出现成片的
+    # `word/*.xml`、`docProps/*`、`*.rels`、`[Content_Types].xml`。只报告不清理：
+    # 残片边界无法可靠判定，自动截断有删正文风险，由人工在编辑页删除。
+    ("docx_zip_residue", "docx ZIP 目录残片（需人工清理）", 30, re.compile(
+        r"(?:word|docProps|customXml)/[A-Za-z0-9_.\-/]+\.(?:xml|rels)"
+        r"|[A-Za-z0-9_.\-/]+\.rels"
+        r"|\[Content_Types\]\.xml",
+        re.IGNORECASE)),
 )
 
 MAX_SAMPLES = 3
