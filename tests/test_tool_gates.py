@@ -1,29 +1,14 @@
-"""静态门禁脚本纳入 pytest：表单接线报告。
+"""静态门禁脚本纳入 pytest：安装与迁移引导已改为 CLI 子命令。
 
-脚本原本是独立程序；断言逻辑保持原样，只是由 pytest 统一收集与报告。
-前端 BS6 硬红线见 test_frontend_bs6.py。
+前端 BS6 硬红线见 test_frontend_bs6.py；表单接线与 JS 选择器见 test_form_wiring.py；
+Django 原生能力盘点见 test_django_audit.py。
 """
 
 from __future__ import annotations
 
 import pytest
 
-from tools import audit_wiring
-
 pytestmark = pytest.mark.unit
-
-
-def test_form_wiring_report_complete(capsys):
-    """接线报告是人工复核项，不设「零断线」硬门槛；只校验两段输出完整。"""
-    assert audit_wiring.main() == 0
-    out = capsys.readouterr().out
-    assert "=== 模板提交的字段 ===" in out
-    assert "=== 视图读取、但任何模板都未提交（疑似断线）===" in out
-
-
-def test_js_selectors_all_reachable(capsys):
-    """JS 里的静态选择器必须能在模板 / JS 注入里落地。"""
-    assert audit_wiring.audit_js_dom() == 0, capsys.readouterr().err
 
 
 def test_cli_wizard_commands_exist():

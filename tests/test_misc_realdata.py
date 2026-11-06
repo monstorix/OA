@@ -1,6 +1,6 @@
 """misc 组迁入：keepalive、兼容路由、全局 404、导出附件、IE 承接、
 管理概览与模板列表。纯静态门禁（BS6 红线 / 表单接线）在 test_frontend_bs6 与
-test_tool_gates。
+test_form_wiring。
 """
 
 from __future__ import annotations

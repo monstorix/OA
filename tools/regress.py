@@ -1916,18 +1916,16 @@ def group_misc() -> None:
     check("导出：审播单/计分表附件形式", _exports_attach)
 
     def _wiring_selectors():
-        """JS 里的静态选择器必须能在模板 / JS 注入里落地（防止 .plat-opt、.rep-row 这类断线）。"""
-        import contextlib
+        """表单接线与 JS 选择器门禁（断言在 tests/test_form_wiring.py）。"""
+        import subprocess
 
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import audit_wiring
-
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            broken = audit_wiring.audit_js_dom()
-        assert broken == 0, "JS 选择器断线 %d 处：%s" % (
-            broken, buffer.getvalue().strip().split("\n")[-1])
-        return "0 处断线"
+        result = subprocess.run(
+            [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+             'tests/test_form_wiring.py'],
+            capture_output=True, text=True)
+        tail = (result.stdout.strip().splitlines() or [''])[-1]
+        assert result.returncode == 0, '表单接线门禁（tests/test_form_wiring.py）：%s' % tail
+        return tail
 
     check("接线：JS 选择器全部可达", _wiring_selectors)
 

@@ -5,7 +5,7 @@
 历史上两处失效都是这个原因——
   · 平台切换更新 `.plat-opt` 的选中态，而模板里是 `.doc-plat-opt` → 点了不变色；
   · 记者搜索过滤 `#repListBox .rep-row`，而模板里是 `.doc-rep-row` → 过滤完全不生效。
-`tools/audit_wiring.py` 能抓「模板里根本没有这个类」，但抓不住「类在、行为断」，
+`tests/test_form_wiring.py` 能抓「模板里根本没有这个类」，但抓不住「类在、行为断」，
 所以两者互补；本脚本补的是**行为级**证据。
 
 覆盖：
