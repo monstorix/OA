@@ -31,3 +31,17 @@ def test_form_wiring_report_complete(capsys):
     out = capsys.readouterr().out
     assert "=== 模板提交的字段 ===" in out
     assert "=== 视图读取、但任何模板都未提交（疑似断线）===" in out
+
+
+def test_js_selectors_all_reachable(capsys):
+    """JS 里的静态选择器必须能在模板 / JS 注入里落地。"""
+    assert audit_wiring.audit_js_dom() == 0, capsys.readouterr().err
+
+
+def test_cli_wizard_commands_exist():
+    """安装与迁移引导已改为 manage.py 子命令，前端不再提供这两个页面。"""
+    from pathlib import Path
+
+    commands = Path(__file__).resolve().parent.parent / "core" / "management" / "commands"
+    for name in ("install.py", "migrate_guide.py"):
+        assert (commands / name).exists(), "缺少命令 %s" % name
