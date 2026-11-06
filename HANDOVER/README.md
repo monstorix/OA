@@ -108,14 +108,15 @@ python3 manage.py runserver 127.0.0.1:8802
 
 - **默认 settings 改 `oa.settings_postgres`**：生产 `.env` 残留的 MariaDB 配置不再把
   `manage.py` 带向旧库；MariaDB 冷归档需显式 `--settings=oa.settings`。
-- **复用 gunicorn 环境**：`manage.py` 先读 systemd 单元（默认 `oa`）的
-  `Environment=`/`EnvironmentFile=`，再读项目 `.env`，最后才用默认；shell 变量优先。
-  用单元的 `WorkingDirectory`/`EnvironmentFile` 校验归属，避免误读同名但无关的服务。
-  `OA_SYSTEMD_UNIT` 可换单元名，`OA_SKIP_SYSTEMD_ENV=1` 可关闭。
+- **复用 gunicorn 环境**：`manage.py` 自动发现 `WorkingDirectory`/`EnvironmentFile`
+  指向本项目的 systemd 单元（**不假定服务名**，生产可能叫 `nptvdoc`），读取其
+  `Environment=`/`EnvironmentFile=`；找不到时读同目录运行中的 gunicorn 进程环境，
+  最后读项目 `.env`；shell 变量优先。多个候选时不猜，要求 `OA_SYSTEMD_UNIT`
+  显式指定；`OA_SKIP_SYSTEMD_ENV=1` 可关闭。
 - **防误用**：`dbport audit/fingerprint/snapshot` 在非 MariaDB 连接下直接报错并提示
   `--settings=oa.settings`；`wsgi.py` 的兜底默认也改为 PG。
-- **验证**：`tests/test_dbconf.py` 新增 3 个 unit 用例；现场用
-  `python3 manage.py install --check` 确认显示的是 PG 目标。
+- **验证**：环境发现单测见 `tests/test_manage_env.py`；现场用
+  `python3 manage.py install --check` 确认「环境来源」与「数据库配置」。
 
 ## 本轮（2026-11-06）要点 — 对外只读 API v1 落地
 

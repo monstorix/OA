@@ -88,7 +88,7 @@ def test_manage_syncs_gunicorn_unit_env(monkeypatch, tmp_path):
     monkeypatch.setenv("OA_T_SYS_KEEP", "from-shell")
 
     try:
-        assert manage._sync_unit_env("oa") is True
+        assert manage._sync_unit_env("oa") == "systemd 单元 oa"
         assert os.environ["OA_T_SYS_FILE"] == "from-file"
         assert os.environ["OA_T_SYS_INLINE"] == "inline"
         assert os.environ["OA_T_SYS_KEEP"] == "from-shell", "shell 变量优先"
@@ -108,7 +108,7 @@ def test_manage_ignores_foreign_systemd_unit(monkeypatch):
         "Environment=OA_T_FOREIGN=1",
     ])
     monkeypatch.delenv("OA_T_FOREIGN", raising=False)
-    assert manage._sync_unit_env("oa") is False
+    assert manage._sync_unit_env("oa") == ""
     assert "OA_T_FOREIGN" not in os.environ
 
 

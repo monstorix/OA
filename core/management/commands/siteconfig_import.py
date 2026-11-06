@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from django.conf import settings
@@ -98,6 +99,10 @@ class Command(BaseCommand):
         )
 
         self.stdout.write("来源：%s" % path)
+        self.stdout.write("环境：%s" % (
+            os.environ.get("OA_ENV_SYNC_SOURCE")
+            or "未同步（使用 .env/TOML，可能与 Web 不同库）"
+        ))
         self.stdout.write("数据库：%s" % dbmeta.describe())
         self.stdout.write("模式：%s" % ("写入" if commit else "dry-run（不写库）"))
         written = skipped = missing = 0

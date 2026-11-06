@@ -59,6 +59,9 @@ class Command(BaseCommand):
         db = connection.settings_dict
         pg = connection.vendor == "postgresql"
         say(OK, "数据库配置", dbmeta.describe())
+        env_source = os.environ.get("OA_ENV_SYNC_SOURCE", "")
+        say(OK if env_source else WARN, "环境来源",
+            env_source or "命令进程未同步到服务环境，使用 .env 或 TOML（可能与 Web 不同库）")
         conf_file = getattr(settings, "PG_CONF_FILE", "") if pg else getattr(
             settings, "DB_CONF_FILE", "")
         say(OK, "数据库配置文件", conf_file or "（未使用 TOML，来源 env/default）")
