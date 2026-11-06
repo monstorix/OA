@@ -676,7 +676,7 @@ def check_mobile_panel(context) -> None:
 def check_pages_no_js_error(page, doc_id: int, rundown_id: int) -> None:
     paths = ["/docs/", "/search/?kw=a", "/scores/", "/tags/", "/tags/attach/",
              "/tags/maint/", "/docform/", "/rundown/", "/templates/", "/users/",
-             "/migrate/", "/myinfo/", "/docs/recycle/", "/docs/archive/"]
+             "/myinfo/", "/docs/recycle/", "/docs/archive/"]
     if doc_id:
         paths.append("/docs/%d/edit/" % doc_id)
     if rundown_id:
@@ -784,7 +784,6 @@ def main() -> int:
             if rundown_id:
                 check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
             check_help_dialog(page, "/templates/?doc=rundown&path=table", "tplHelp", "模板与栏目")
-            check_help_dialog(page, "/migrate/", "migrateHelp", "迁移体检")
 
             print("\n— 页脚 —")
             check_footer(page)

@@ -90,7 +90,6 @@ def test_page_guards(users):
         assert response.status_code == 403, "%s 打开 /roles/ 应 403" % label
         assert "无权访问" in response.content.decode("utf-8", "replace")
     assert users["editor_client"].get("/users/").status_code == 403
-    assert users["editor_client"].get("/migrate/").status_code == 403
 
 
 def test_group_grant_and_user_override_restore(users):

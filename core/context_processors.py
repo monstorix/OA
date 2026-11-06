@@ -68,7 +68,6 @@ NAV_SECTIONS = (
             ("user_list", "账号管理", "bi-people",
              {"user_list", "user_new", "user_edit", "user_delete"}, "users.manage"),
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
-            ("migrate", "数据迁移体检", "bi-arrow-left-right", {"migrate"}, "migrate.run"),
             ("archive_view", "存储池管理", "bi-archive",
              {"archive_view", "archive_apply"}, "docs.archive.manage"),
         ),

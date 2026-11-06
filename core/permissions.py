@@ -36,6 +36,8 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("users.manage", "账号管理", "系统"),
     ("roles.manage", "权限设置", "系统"),
     ("site.manage", "站点设置", "系统"),
+    # 迁移页已退役（能力仅由 manage.py migratelegacy 提供）；键与顺序必须保留，
+    # 否则后续权限的位掩码下标会整体偏移。
     ("migrate.run", "迁移体检", "系统"),
     ("sysinfo.view", "管理概览", "系统"),
     # —— 检索可见范围（追加在末尾，位掩码下标不变）——

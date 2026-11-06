@@ -83,9 +83,9 @@ def test_manage_page_shows_version_environment(admin_client):
     assert "静态资源" in html and "表数量" in html
 
 
-def test_migrate_page_has_no_install_entry(admin_client):
-    html = fetch_ok(admin_client, "/migrate/")
-    assert "安装" not in html.split("<main")[0], "前端不应再出现安装入口"
+def test_migrate_route_is_retired(admin_client):
+    """迁移页已命令化（manage.py migratelegacy），Web 入口不应残留路由。"""
+    assert admin_client.get("/migrate/").status_code == 404
 
 
 def test_templates_page_renders(admin_client):

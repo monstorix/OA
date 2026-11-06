@@ -92,6 +92,24 @@ python3 manage.py runserver 127.0.0.1:8802
   浏览器与部署脚本经 `e2e`/`ops` 标记纳入统一入口。
 - 文档同步：08 的 D1/D3 旧命令改标为「已由 PG 切库取代」，13 的历史命令加注说明。
 
+## 本轮（2026-11-06）要点 — 测试体系统一 + 迁移命令化
+
+- **pytest 成为唯一入口**：`regress` 23 个组全部原生化；`check_static` / `doc_check` /
+  `fe_audit` / `deploy_check` / `audit_wiring` / `django_audit` 六个脚本退役，
+  断言分别落在 `tests/test_static_refs.py`、`test_handover_docs.py`、
+  `test_frontend_bs6.py`、`test_deploy_probe.py`、`test_form_wiring.py`、
+  `test_django_audit.py`。
+- **基线**：默认 `pytest -q` = 88 passed / 1 skipped；`-m integration` = 9 passed；
+  `-m realdata --ds=oa.settings_postgres` = 104 passed。
+- **旧 Access 迁移命令化**：`core/legacy_migrate.py` + `manage.py migratelegacy`
+  （status / convert / import / assign，写操作带 `--dry-run`，`import` 按
+  `doc_old_map` 台账幂等）；`/migrate/` 页面与导航已退役，`migrate.run` 权限键保留占位。
+- **doc_old 验证方式**：生产库已被 ASP 时代全量迁入，无法再用真实归档演练；
+  以旧字段结构模拟 `doc_old`（含悬空记者/斜杠日期/超范围 status），
+  在 integration 用例里验证迁入字段与二次重跑幂等。
+- **文档**：02/04/08/09/13 已同步到 CLI 入口；`migrate_guide` 指引改为
+  `manage.py migratelegacy import`。
+
 ## 本轮（2026-11-06）要点 — 生产 PG 回归：`/migrate/` 列名修复
 
 - **现象**：生产切 PG 后 `/migrate/` 500：`column d.reporter does not exist`。

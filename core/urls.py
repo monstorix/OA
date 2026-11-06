@@ -16,7 +16,6 @@ urlpatterns = [
     path("tags/", include("core.tags_urls")),
     path("rundown/", include("core.rundown_urls")),
     path("docform/", include("core.docform_urls")),
-    path("migrate/", include("core.migrate_urls")),
     path("templates/", include("core.template_urls")),
     path("scores/", score_views.score_page, name="scores"),
     path("scores/save/", score_views.score_save, name="scores_save"),

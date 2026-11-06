@@ -98,7 +98,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 
 | 位置 | 数量 | 判断 |
 | --- | --- | --- |
-| `legacy_migrate.py` | 35 | **保留**：数据迁移/体检工具，动态 DDL 与批量修复用 SQL 更直接；页面 `migrate_views` 已退化为薄包装 |
+| `legacy_migrate.py` | 35 | **保留**：数据迁移/体检工具，动态 DDL 与批量修复用 SQL 更直接；入口为 `manage.py migratelegacy`（页面已退役） |
 | `docs_edit.py` | 12 | **部分可迁移**：保存事务里的 `INSERT … ON DUPLICATE`、版本自增可用 ORM 表达，但生成列与并发控制需谨慎，建议单点试点 |
 | `docform_views.py` / `tags_views.py` / `docs_list.py` 等 | 21 | 多为「批量插入关联表」，可改 `bulk_create(ignore_conflicts=True)` |
 | `rbac.py` / `sysinfo.py` / `search_index.py` | 7 | **保留**：`information_schema` 探测、`SHOW INDEX`、`MATCH … AGAINST` 本就没有 ORM 对应 |

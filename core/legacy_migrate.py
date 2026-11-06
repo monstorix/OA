@@ -1,14 +1,13 @@
 """旧 Access 数据迁移的业务层（不依赖 request / HTTP）。
 
-旧的「数据迁移体检」页面把结构探测、数据转换、doc_old 迁入与无主指定都写在
-`core/migrate_views.py` 里；命令化（`manage.py migratelegacy`）后需要同一套逻辑
-既能被页面调用，也能被 CLI 调用。本模块因此只做业务与 SQL，返回普通 dict；
-页面层只保留权限、`require_POST` 与 JSON 契约的薄包装。
+入口是 `manage.py migratelegacy`（status / convert / import / assign）；原
+「数据迁移体检」页面已退役。结构探测、数据转换、doc_old 迁入与无主指定都在这里，
+返回普通 dict，便于命令与测试复用。
 
 原则与旧实现一致：
 - doc_old 迁入是「单行事务」（稿件 + 绑定 + 台账一起提交，失败整行回滚）；
-- 台账（doc_old_map）由 migrations 建表，命令侧不执行任何 DDL；页面侧为兼容
-  老库仍可显式要求补建（`ensure_map_table=True`）；
+- 台账（doc_old_map）由 migrations 建表，命令侧不执行任何 DDL；`ensure_map_table=True`
+  仅保留给老库的兼容调用；
 - 主记者自愈/绑定补全使用参数化 SQL 与明确计数，不做静默容错。
 """
 

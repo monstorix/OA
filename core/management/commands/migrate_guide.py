@@ -3,7 +3,8 @@
 对应旧站 `migrate_guide.asp` + `migrate_dl.asp`，但按「外域引导归 CLI」的取向实现：
 - 引导内容不占前端页面，`manage.py` 一条命令给出全部信息；
 - 生成的配置片段**不含口令**（口令在离线工具包运行时输入或走环境变量）；
-- 迁入动作本身仍在「数据迁移体检」页面（需要可视化核对与台账），此处只负责铺路。
+- 迁入动作由 `manage.py migratelegacy`（status/convert/import/assign）承接，
+  写操作支持 `--dry-run`，此处只负责铺路。
 """
 
 from __future__ import annotations
@@ -124,7 +125,8 @@ class Command(BaseCommand):
         print("\n[当前 doc_old 状态]")
         if not state["doc_old"]:
             print("  %s doc_old 表尚未创建" % WARN)
-            print("      → 到「数据迁移体检」页面点一次「结构体检」，会自动建表")
+            print("      → 由离线工具包第 ④ 步创建；结构差异可用 "
+                  "`manage.py migratelegacy status` 查看")
         else:
             print("  %s doc_old 行数 %d（其中有正文 %d）" % (OK, state["rows"], state["with_content"]))
             if state["rows"] and not state["with_content"]:
@@ -132,10 +134,11 @@ class Command(BaseCommand):
         if state["doc_old_map"]:
             print("  %s doc_old_map 已迁入 %d 条（迁入是幂等的，可重复执行）" % (OK, state["migrated"]))
         else:
-            print("  %s doc_old_map 尚未建立（首次迁入时自动创建）" % WARN)
+            print("  %s doc_old_map 尚未建立（应由 migrations 创建，先跑 "
+                  "`manage.py migrate`）" % WARN)
 
-        print("\n[迁入]（在浏览器里操作，便于核对与回滚）")
-        print("  「内容资源 → 数据迁移体检」→ 三、旧库迁入（每批 200 行，按台账幂等）")
+        print("\n[迁入]（命令行，先加 --dry-run 核对，确认后再去掉）")
+        print("  manage.py migratelegacy import --batch 200 --until-empty")
 
         if opts["write"]:
             with open(opts["write"], "w", encoding="utf-8") as fh:

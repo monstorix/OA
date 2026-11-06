@@ -58,7 +58,6 @@ PAGES = [
     ("site", "/site/"),
     ("roles", "/roles/"),
     ("roles-users", "/roles/?view=users"),
-    ("migrate", "/migrate/"),
 ]
 
 
