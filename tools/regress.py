@@ -2282,10 +2282,13 @@ def group_search() -> None:
             DocTitle="__regress_srch_B__ | 普通标题",
             DocContent="<p>今天开展%s应急演练</p>" % kw,
             Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
-        with connection.cursor() as cur:
-            for doc in (a, b):
-                cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                            [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
+        # PG 没有 bigram 词元列（检索走 DocPlain + pg_trgm），且裸 SQL 的
+        # DocTitleTokens 未加双引号会被折叠成小写；只在 MariaDB 回填。
+        if connection.vendor == "mysql":
+            with connection.cursor() as cur:
+                for doc in (a, b):
+                    cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                                [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
 
         client = client_for()
         both = get(client, "/search/?q=1&keyword=" + kw)
@@ -2316,9 +2319,10 @@ def group_search() -> None:
         doc = Doc.objects.create(DocTitle="__regress_srch_C__ ddd", DocContent="<p>英文短词</p>",
                                  Reporter=ADMIN_UID, type=0, status=0, ver=1, DocData=_dt.now())
         try:
-            with connection.cursor() as cur:
-                cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
-                            [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
+            if connection.vendor == "mysql":
+                with connection.cursor() as cur:
+                    cur.execute("UPDATE doc SET DocTitleTokens=%s, DocTokens=%s WHERE id=%s",
+                                [tokens_of(doc.DocTitle), tokens_of(doc.DocContent), doc.id])
             html = get(client_for(), "/search/?q=1&keyword=dd")
             assert ('data-pv="%d"' % doc.id) in html, "英文短词检索不到（应退化 LIKE）"
             return "dd → ddd 命中"
@@ -2332,8 +2336,12 @@ def group_search() -> None:
         original = search_index.available
         try:
             search_index.available = lambda: False
-            resp = client_for().get("/search/?q=1&keyword=防汛")
+            # 不要用「防汛」：生产真实稿极多，强制 LIKE 会扫全表；这里只验证
+            # 降级路径不 500，用夹具独占的生僻词即可。
+            resp = client_for().get("/search/?q=1&keyword=" + kw)
             assert resp.status_code == 200, "索引不可用时返回 %d（应降级 LIKE）" % resp.status_code
+            assert ('data-pv="%d"' % a.id) in resp.content.decode("utf-8", "replace"), \
+                "降级 LIKE 后夹具未命中"
         finally:
             search_index.available = original
             search_index.reset_cache()
