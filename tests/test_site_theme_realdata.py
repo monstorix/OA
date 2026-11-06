@@ -38,7 +38,11 @@ def test_theme_resolve_priority(admin_client):
         pytest.skip("库内没有账号")
     with tempfile.TemporaryDirectory() as tmp:
         cfg = Path(tmp) / "site.yaml"
-        shutil.copy(settings.SITE_CONFIG, cfg)
+        src = Path(settings.SITE_CONFIG)
+        if src.exists():
+            shutil.copy(src, cfg)
+        else:
+            cfg.write_text(siteconfig.INIT_TEMPLATE, encoding="utf-8")
         with override_settings(SITE_CONFIG=cfg):
             siteconfig._CACHE.clear()
             try:

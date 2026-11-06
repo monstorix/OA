@@ -15,8 +15,7 @@
 ```text
 /home/monstorix/Git/OA
 ├── manage.py / oa/ / core/ / templates/ / static/ / tools/   Django 新栈（即原 v2/）
-├── config/            站点 YAML（site.yaml.asp 为共存期文件，可换成 site.yaml）
-├── v1/                旧 ASP 站（*.asp、css/、js/、vendor/、res_import/、migrate/）
+├── config/            站点 YAML（site.yaml，运行时生成、不入库）
 ├── HANDOVER/          交接文档
 └── UX复盘与重构建议.md / 前端框架迁移可行性报告.md
 ```
@@ -82,14 +81,16 @@ python3 manage.py runserver 127.0.0.1:8802
   对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
   只读清洗扫描 `docclean scan`（`32cbe94`）、**稿件二次清洗 C1**
   （`docclean apply/rollback` + `doc_clean_log`，2026-11-07）。
-- **测试基线**：默认 `128 passed / 1 skipped`；`-m integration` `37 passed`；
+- **测试基线**：默认 `130 passed / 1 skipped`；`-m integration` `37 passed`；
   `-m realdata --ds=oa.settings_postgres` `104 passed`；`manage.py check` 无问题。
 - **阶段 C 已拍板**（写入 15 号文档第 9 节）：B 级启用（显式 `--mode repair`，默认 safe）、
   纯文本变化涨 `ver` 并写修订、按 `--ids` 逐批人工确认、回收站不纳入、冷库纳入。
-- **下一步：C2 生产执行**（未开始）：全量扫描导出 → 人工抽查 → 每批 20–50 稿
-  `apply --ids --commit`（先备份）→ 核对台账与修订；异常按 `log_id` 回滚。
+- **下一步：C2 生产执行（扫描完成，待批次）**：全量扫描命中 10 稿（A/B 级 9 稿，
+  `docx_zip_residue` 1 稿已改人工处理）；剩余按每批 20–50 稿 `apply --ids --commit`
+  执行（先备份），完成后核对台账与修订；异常按 `log_id` 回滚。
 - **再往后**：阶段 D/E（审播单 DOCX 模板填充、模板布局上网）待 C2 完成后排期；
-  08 的 A 系列现场验收（备份、`.env` 权限、nginx、系统包、`OA_LEGACY_ASP=0`）仍需现场确认。
+  08 的 A 系列现场验收（备份、`.env` 权限、nginx、系统包）仍需现场确认；
+  `v1/` 已删除（tag `v1.0-final`），nginx 只需指向 v2。
 - **常用命令**：
   ```bash
   python3 -m pytest -q
@@ -292,8 +293,8 @@ python3 manage.py runserver 127.0.0.1:8802
 - **布局变更**：旧 ASP 站（109 个文件）全部归入 `v1/`；新栈提到仓库根（`manage.py` 在根）。
 - **上次“转移失败”的真相**：文件其实已复制到 `v1/`，只是没 `git add`；36 个被删跟踪文件逐个比对，**丢失 0**。
   真正障碍是环境：长链 `git mv` 触发沙箱 bwrap 失败（命令未执行）、fish 不支持 heredoc。
-- **路径解耦**：删掉 `REPO_DIR`、`STATICFILES_DIRS` 只留 `static/`、配置文件改读 `SITE_CONFIG`（`OA_SITE_CONFIG` → `site.yaml` → `site.yaml.asp`）。
-- **ASP 残留清理**：`.asp` 兼容路由改为 `OA_LEGACY_ASP` 开关；删 `rundown_print.js` 的 lucide 残留；
+- **路径解耦**：删掉 `REPO_DIR`、`STATICFILES_DIRS` 只留 `static/`、站点配置改读 `SITE_CONFIG`（当前只读 `config/site.yaml`）。
+- **ASP 残留清理**：`.asp` 兼容路由先改为环境开关，2026-11-07 已随 D3 删除；删 `rundown_print.js` 的 lucide 残留；
   编辑页 WangEditor 改**只用本地**（不再等 CDN）。
 - **新工具** `tools/check_static.py`：模板静态引用完整性（当前 37 处引用 / 0 缺失）。
 - **验证**：`regress` 77/77；`ui_check` 44 项；`a11y_audit` 全绿。
@@ -458,6 +459,6 @@ python3 manage.py runserver 127.0.0.1:8802
      `0001_initial`（冻结 DDL）、已有库 `migrate` 零结构变更；阶段 2 前先完成
      5 个 upsert / `next_doc_id` 改造，再用生产快照复跑 `dbport` 校验；
    - **上线后**：到 `/roles/` 检查「旧角色 → 组」；确认后再执行 `legacy adopt` → `backup` → `drop --yes`；
-   - **部署**：仓库根即 Django 站点根（`manage.py` 在根）；`v1/` 仅作代码档案，
-     不再单独部署。生产设 `OA_PARALLEL=0`、`OA_LEGACY_ASP=0`，并保留 `config/site.yaml`；
+   - **部署**：仓库根即 Django 站点根（`manage.py` 在根）；`v1/` 已删除（tag `v1.0-final`
+     保留历史），不再单独部署。生产设 `OA_PARALLEL=0`，并保留 `config/site.yaml`；
    - 每轮结束跑 `check_static` + `a11y_audit` + `regress` + `ui_check`。

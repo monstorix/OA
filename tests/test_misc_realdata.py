@@ -20,19 +20,6 @@ def test_keepalive_semantics(admin_client):
     assert response.status_code == 200
     assert response.json() == {"ok": True}
     assert "no-store" in response["Cache-Control"]
-    if settings.LEGACY_ASP_ROUTES:
-        anon = Client(HTTP_HOST="localhost").get("/keepalive.asp")
-        assert anon.json() == {"ok": False}
-
-
-@pytest.mark.skipif(not settings.LEGACY_ASP_ROUTES, reason="OA_LEGACY_ASP=0，兼容路由已撤")
-def test_legacy_asp_routes(admin_client):
-    response = admin_client.get("/register.asp", follow=False)
-    assert response.status_code == 302
-    assert response["Location"].startswith("/register/")
-    keep = admin_client.get("/keepalive.asp")
-    assert keep.status_code == 200
-    assert keep.json() == {"ok": True}
 
 
 def test_global_404_uses_brand_page(admin_client):

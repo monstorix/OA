@@ -176,25 +176,17 @@ MIDDLEWARE = [
 APP_VERSION = "2.0.0"
 # 并行试运行：与旧 ASP 站共用同一库、同时对外服务时置 1（页脚会提示，避免误以为已完全切换）
 PARALLEL_MODE = os.environ.get("OA_PARALLEL", "0") == "1"
-# 旧站 .asp 入口的兼容路由（register.asp 等 302）；旧站下线后设 0 即可整体撤掉
-LEGACY_ASP_ROUTES = os.environ.get("OA_LEGACY_ASP", "1") == "1"
 
 
 def _site_config_path() -> Path:
-    """站点配置文件：优先环境变量，其次非 .asp 名，最后兼容旧站文件名。
+    """站点配置文件：优先环境变量，其次 `config/site.yaml`。
 
-    旧站把 YAML 放在 `config/site.yaml.asp`（行首带单引号的 ASP include
-    注释壳格式）；共存期继续读旧文件。**兜底必须是新文件名 `site.yaml`**：
-    独立部署（不在 AXONASP 站点内）没有旧文件，此时读它得到默认值，
-    「站点设置」页首次保存也会创建它——从此与旧文件名彻底无关。
+    旧站用的 `site.yaml.asp` 已于 2026-11-07 随 v1 归档，不再读取；
+    文件不存在时得到默认值，「站点设置」页首次保存会创建它。
     """
     override = os.environ.get("OA_SITE_CONFIG")
     if override:
         return Path(override).expanduser()
-    for candidate in (BASE_DIR / "config" / "site.yaml",
-                      BASE_DIR / "config" / "site.yaml.asp"):
-        if candidate.exists():
-            return candidate
     return BASE_DIR / "config" / "site.yaml"
 
 
@@ -284,8 +276,7 @@ USE_I18N = True
 USE_TZ = False
 
 # —— 静态资源：v2 自包含（bootstrap / icons / 业务脚本都在 static/ 下）——
-# 旧 ASP 站的 css/js/vendor 已归入 v1/，不再通过 STATICFILES_DIRS 共享；
-# 两边同时上线时应各自部署各自的前端资源。
+# 旧 ASP 站的 css/js/vendor 已随 v1 归档为 tag v1.0-final，不再参与 v2 部署。
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"

@@ -1,14 +1,6 @@
-# ---------- 旧 ASP 站（v1/）：源码入库，运行时产物不入库 ----------
+# ---------- 旧 ASP 站运行时产物（v1/ 已于 2026-11-07 归档为 tag v1.0-final） ----------
 *.bak.asp
-site.yaml.asp
-config/*.bak
 install.lock
-v1/migrate/out/
-v1/migrate/doc_work/
-v1/templates/rundown.xlsx
-v1/templates/up_tmp/
-v1/templates/out/
-v1/templates/wrk/
 
 # ---------- v2（仓库根）：运行时文件 ----------
 .secret_key
@@ -16,6 +8,7 @@ v1/templates/wrk/
 config/db.toml
 config/db.prod.toml
 config/postgres.toml
+config/site.yaml
 staticfiles/
 media/
 *.log

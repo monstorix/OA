@@ -42,9 +42,39 @@ def test_site_config_bootstraps_when_file_missing():
                 siteconfig._CACHE.clear()
 
 
+def test_site_config_accepts_plain_yaml():
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = Path(tmp) / "site.yaml"
+        cfg.write_text("site:\n  name: 纯 YAML\n  score_total: 6\n", encoding="utf-8")
+        with override_settings(SITE_CONFIG=cfg):
+            siteconfig._CACHE.clear()
+            try:
+                assert siteconfig.site_name() == "纯 YAML"
+                assert siteconfig.score_total() == 6
+            finally:
+                siteconfig._CACHE.clear()
+
+
+def test_site_config_accepts_legacy_asp_shell():
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = Path(tmp) / "site.yaml"
+        cfg.write_text("'site:\n'   name: 旧注释壳\n'   score_total: 9\n", encoding="utf-8")
+        with override_settings(SITE_CONFIG=cfg):
+            siteconfig._CACHE.clear()
+            try:
+                assert siteconfig.site_name() == "旧注释壳"
+                assert siteconfig.score_total() == 9
+            finally:
+                siteconfig._CACHE.clear()
+
+
 def _temp_config(tmp: str) -> Path:
     cfg = Path(tmp) / "site.yaml"
-    shutil.copy(settings.SITE_CONFIG, cfg)
+    src = Path(settings.SITE_CONFIG)
+    if src.exists():
+        shutil.copy(src, cfg)
+    else:
+        cfg.write_text(siteconfig.INIT_TEMPLATE, encoding="utf-8")
     return cfg
 
 

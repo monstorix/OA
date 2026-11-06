@@ -1,7 +1,7 @@
-"""读取站点配置（`config/site.yaml` 或兼容旧站的 `site.yaml.asp`）。
+"""读取站点配置（`config/site.yaml`）。
 
-旧站把 YAML 放在 ASP 注释壳里（`' ` 前缀）以防口令外泄；这里去壳后
-解析两级 section.key，按文件 mtime 缓存，站点信息改动即时生效。
+兼容旧站 ASP 注释壳（行首 `' ` 前缀）与纯 YAML 两种写法：旧文件继续可读，
+新文件按纯 YAML 生成。按文件 mtime 缓存，站点信息改动即时生效。
 
 `site` 段目前包含：`name`（站点名）、`score_total`（稿件总分）、
 `logo`（Logo 地址，可为空）、`login_bg`（`preset:<名>` 或图片地址）。
@@ -49,12 +49,16 @@ def _sections() -> dict:
     bodies: list[str] = []
     for line in raw.splitlines():
         stripped = line.strip()
-        if not stripped.startswith("'"):
+        if not stripped or stripped.startswith(("#", "<%", "%>")):
             continue
-        body = stripped[1:]                 # 去掉注释引号
-        if body.startswith(" "):
-            body = body[1:]                 # 再去掉一个分隔空格，保留相对缩进
-        bodies.append(body)
+        if stripped.startswith("'"):
+            body = stripped[1:]                 # 去掉旧 ASP 注释引号
+            if body.startswith(" "):
+                body = body[1:]                 # 再去掉一个分隔空格，保留相对缩进
+        else:
+            body = line.rstrip()                # 纯 YAML 行
+        if body.strip() and not body.lstrip().startswith("#"):
+            bodies.append(body)
 
     data: dict[str, dict[str, str]] = {}
     current: str | None = None
@@ -134,13 +138,12 @@ def login_bg_dark() -> bool:
     return kind == "image"
 
 
-# 独立部署（无任何旧站文件）时的初始模板：沿用行首单引号的注释壳格式，
-# 与旧站 ASP include 兼容，解析器/行级更新共用同一格式约定。
+# 独立部署（无配置文件）时的初始模板：纯 YAML，不再带旧站 ASP 注释壳。
 INIT_TEMPLATE = (
-    "' OA 站点配置（行首单引号沿用旧站 ASP include 的注释壳格式，请保留）\n"
-    "'site:\n"
-    "'   name: 融媒体稿件系统\n"
-    "'   score_total: 8\n"
+    "# OA 站点配置（修改后即时生效；本文件不入库）\n"
+    "site:\n"
+    "   name: 融媒体稿件系统\n"
+    "   score_total: 8\n"
 )
 
 
@@ -162,11 +165,12 @@ def set_site_values(values: dict[str, str]) -> None:
     last_site_key = -1
     seen = {key: False for key in values}
     for line in lines:
-        match = re.match(r"^(' ?)(.*)$", line)
+        match = re.match(r"^(' ?)?(.*)$", line)
         if match is None:
             out.append(line)
             continue
         quote_prefix, body = match.groups()
+        quote_prefix = quote_prefix or ""
         stripped = body.strip()
         if not stripped or stripped.startswith("#"):
             out.append(line)
@@ -192,9 +196,9 @@ def set_site_values(values: dict[str, str]) -> None:
     if inserts:
         position = last_site_key + 1 if last_site_key >= 0 else site_header + 1
         for offset, (key, value) in enumerate(inserts):
-            out.insert(position + offset, "'   %s: %s" % (key, value))
+            out.insert(position + offset, "   %s: %s" % (key, value))
 
-    # 备份名跟随原文件名（site.yaml → site.yaml.bak；site.yaml.asp → site.yaml.asp.bak）
+    # 备份名跟随原文件名（site.yaml → site.yaml.bak）
     backup = path.with_name(path.name + ".bak")
     backup.write_text(raw, encoding="utf-8")
     fd, tmp_name = tempfile.mkstemp(prefix="site_yaml_", dir=str(path.parent))

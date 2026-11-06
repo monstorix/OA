@@ -2,8 +2,8 @@
 """Django 管理入口 —— OA 新栈（v2）。
 
 仓库根即 Django 项目根（`manage.py` 与 `oa/`、`core/`、`templates/` 同层）；
-旧 ASP 站已归档在 `v1/`，生产已切 PostgreSQL（`oa.settings_postgres`），
-MariaDB 仅作冷归档（`--settings=oa.settings` 显式进入）。
+旧 ASP 站已归档为 tag `v1.0-final`（工作区不再保留 `v1/`），生产已切 PostgreSQL
+（`oa.settings_postgres`），MariaDB 仅作冷归档（`--settings=oa.settings` 显式进入）。
 
 环境解析顺序（后者不覆盖前者）：
 1. 当前 shell 变量；

@@ -1,0 +1,10 @@
+# OA 站点配置示例：复制为 config/site.yaml 后按需修改（该文件不入库）。
+# 旧站 ASP 注释壳格式（行首单引号）仍兼容，但新部署请使用纯 YAML。
+site:
+  name: 融媒体稿件系统
+  score_total: 8
+  # 登录页背景：preset:blue / preset:sky / preset:ink / preset:warm / preset:paper
+  login_bg: preset:blue
+  # Logo 与主题留空时使用内置图标与默认天蓝
+  logo:
+  theme:

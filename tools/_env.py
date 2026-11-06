@@ -2,7 +2,7 @@
 
 `manage.py` 会自动加载 `.env`，但 `tools/*.py` 直接 `django.setup()`，
 若不加载就会与线上 gunicorn（systemd EnvironmentFile）的配置不一致——
-典型表现是 `OA_LEGACY_ASP`/`OA_PARALLEL` 与生产不同，验收结果失真。
+典型表现是 `OA_PARALLEL` 与生产不同，验收结果失真。
 """
 
 from __future__ import annotations
