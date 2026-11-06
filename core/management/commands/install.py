@@ -190,7 +190,7 @@ class Command(BaseCommand):
         from core.models import OAUser
 
         print("\n[3/3] 管理员账号")
-        # “管理员”= 任何具备 roles.manage 的账号（不依赖旧库 urole）
+        # “管理员”= 任何具备 roles.manage 的账号（与旧库角色列无关）
         managers = [u for u in OAUser.objects.order_by("id") if rbac.has_perm(u, "roles.manage")]
         if managers:
             say(OK, "已存在管理员", "%s（跳过创建）" % managers[0].username)
@@ -214,7 +214,6 @@ class Command(BaseCommand):
 
         user = OAUser.objects.create(username=username, password=hash_password(password))
         rbac.set_user_group(user.id, "admin")
-        rbac.set_legacy_urole(user.id, "admin")
         say(OK, "已创建管理员", "%s（身份组：admin，拥有全部权限）" % username)
         return []
 

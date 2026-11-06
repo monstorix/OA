@@ -53,9 +53,6 @@ def _admin_count(exclude_uid: int = 0) -> int:
             count += 1
     return count
 
-def _write_legacy_urole(uid: int, group: str) -> None:
-    """共存期把组同步回旧站能读的 urole；列被删后自动跳过。"""
-    rbac.set_legacy_urole(uid, group)
 
 def _admin_guard(request, perm: str = "users.manage"):
     """管理员页面的统一入口：不再判断中文角色，改看权限。"""
@@ -164,7 +161,6 @@ def user_new(request):
                 password=hash_password(data["password"].strip()),
             )
             rbac.set_user_group(user.id, data["group"])
-            rbac.set_legacy_urole(user.id, data["group"])
             return redirect(reverse("user_list") + "?msg=created")
         error = form_obj.first_error
     return render(
@@ -221,7 +217,6 @@ def user_edit(request, uid: int):
                 values["password"] = hash_password(form["password"].strip())
             OAUser.objects.filter(pk=target.id).update(**values)
             rbac.set_user_group(target.id, form["group"])
-            _write_legacy_urole(target.id, form["group"])
             if is_self:
                 request.session["uname"] = form["username"]
             return redirect(reverse("user_list") + "?msg=saved")

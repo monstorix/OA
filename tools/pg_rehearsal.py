@@ -329,12 +329,10 @@ def cmd_verify(connection, conf, args, target) -> int:
         ("install --check", ("install",)),
         ("docstorage --check", ("docstorage",)),
         ("dbindex --check", ("dbindex",)),
-        ("legacy check", ("legacy", "check")),
     ):
         print("\n[%s]" % label)
-        kwargs = {"check": True} if label.endswith("--check") else {}
         try:
-            call_command(*argv, **kwargs)
+            call_command(*argv, check=True)
         except SystemExit as exc:
             say(BAD, "%s 返回 %s" % (label, exc.code))
             failures += 1

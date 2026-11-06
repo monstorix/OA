@@ -67,11 +67,11 @@
 
 > 2026-11-04 更新：旧站将提前下线，「共表共存」这一条约束已解除。下表理由随之变化，
 > 但**结论暂不改**——先按 08 的 D3 完成去旧站化，再逐项评估（新环境一键建库是
-> migrations 的唯一实质收益，当前部署流程已由 `install` + `dbindex`/`searchsync` 覆盖）。
+> migrations 的唯一实质收益，当前部署流程已由 `install` + `dbindex` 覆盖）。
 
 | 项 | 原理由（已变化的部分） | 新结论 |
 | --- | --- | --- |
-| 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | **阶段 1 已完成（2026-11-05，MariaDB）**：`GeneratedField`、`CompositePrimaryKey`（5.2 新增）、外键、`CheckConstraint`、`Meta.indexes` 已原生表达；FULLTEXT 写冻结 DDL。PostgreSQL 18 侧也已演练验证（见 13 文档）。`inspectdb` 对迁移后的 PG 库能正确反推复合主键与外键 |
+| 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | **阶段 1 已完成（2026-11-05，MariaDB）**：`GeneratedField`、`CompositePrimaryKey`（5.2 新增）、外键、`CheckConstraint`、`Meta.indexes` 已原生表达；FULLTEXT 写冻结 DDL。PostgreSQL 18 侧也已演练验证（见 13 文档）。`inspectdb` 对迁移后的 PG 库能正确反推复合主键与外键。**2026-11-06 起 bigram/FULLTEXT 已随 0004 删除** |
 | 迁到 `contrib.auth`（**表结构**） | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 不搬表：会引入 5 张 `auth_*`/`contenttypes` 表，与本项目自建的 `OAUser` / 权限目录重复。**但它的接口设计值得借**，见 2.5 |
 | 用 `permission_required` | 自研 `perm_required` 对接权限目录 | 与旧站无关，**保持不建议** |
 
@@ -132,7 +132,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | --- | --- |
 | 稿件可见范围统一为 `scope`（own/group/all），覆盖列表/检索/预览/计分 | `core/scope.py`、`rbac` 权限 `search.scope.*` |
 | 只读他人稿：列表按 `can_edit` 切换「编辑/阅读」，预览弹框抽公共件 | `scope.can_edit`、`partials/preview_dialog.html` |
-| 检索：bigram + FULLTEXT（**临时**，等上游 ngram） | `core/search_index.py`、`manage.py searchsync` |
+| 检索：`DocPlain` + `pg_trgm`（MariaDB bigram 已退役） | `core/search_index.py` |
 | 索引：`dbindex` 管理 4 个关键索引 | `manage.py dbindex` |
 | 口令：MD5 惰性 rehash + 审计 + 策略 8-64 + 登录限速 | `core/auth.py`、`manage.py pwdaudit` |
 | 权限接口：借 `contrib.auth` 的对象级 `has_perm(perm, obj)` 与 `user.has_perm` | `core/rbac.py`、`core/models.py` |

@@ -1560,7 +1560,7 @@ def group_rbac() -> None:
     def _guards():
         page = admin_client.get("/roles/")
         assert page.status_code == 200, "管理员打开 /roles/ 返回 %s" % page.status_code
-        for suffix in ("?g=admin", "?view=users", "?view=urole"):
+        for suffix in ("?g=admin", "?view=users"):
             resp = admin_client.get("/roles/" + suffix)
             assert resp.status_code == 200, "/roles/%s 返回 %s" % (suffix, resp.status_code)
         # 页面级入口走原生 403（品牌页）；列表内操作仍是重定向提示
@@ -1612,12 +1612,7 @@ def group_rbac() -> None:
 
 # ---------------------------------------------------------------- 遗留列
 def group_legacy() -> None:
-    """旧库遗留列（urole/sflk）：模型不映射、体检命令可用、页面随列状态自适应。"""
-    from io import StringIO
-
-    from django.core.management import call_command
-
-    from core import rbac
+    """旧库遗留列（urole/sflk）已随 MariaDB 退役，模型与页面都不应再出现。"""
     from core.models import OAUser
 
     def _model_fields():
@@ -1627,23 +1622,13 @@ def group_legacy() -> None:
 
     check("遗留列：模型不再映射", _model_fields)
 
-    def _check_cmd():
-        out = StringIO()
-        call_command("legacy", "check", stdout=out)
-        text = out.getvalue()
-        assert "遗留列" in text, text[:120]
-        return "体检命令可用"
-
-    check("遗留列：体检命令", _check_cmd)
-
-    def _page_consistent():
+    def _page_clean():
         html = client_for().get("/roles/").content.decode("utf-8")
-        has_menu = 'href="/roles/?view=urole"' in html
-        expected = rbac.legacy_urole_available()
-        assert has_menu == expected, "菜单与列状态不一致（menu=%s, col=%s）" % (has_menu, expected)
-        return "一致（%s）" % ("有 urole 列" if expected else "已删列")
+        assert 'view=urole' not in html, "权限设置页仍有旧角色映射入口"
+        assert "旧角色映射" not in html, "权限设置页仍有旧角色文案"
+        return "旧角色映射入口已移除"
 
-    check("遗留列：权限设置页随列状态自适应", _page_consistent)
+    check("遗留列：权限设置页无旧角色入口", _page_clean)
 
 
 # ---------------------------------------------------------------- 站点设置 / 品牌
@@ -2004,14 +1989,14 @@ def group_scope() -> None:
     from core import scope as doc_scope
     from core.models import Doc, OAUser
 
-    # urole 是遗留列，不是 Django 字段；按身份组挑选（与权限判定同源）
+    # 按身份组挑选（与权限判定同源；urole 列已随 MariaDB 退役）
     reporter = next(
         (u for u in OAUser.objects.exclude(id=ADMIN_UID).order_by("id")
          if rbac.group_key_for(u) == "reporter"),
         None,
     )
     if reporter is None:
-        check("检索范围：需要一名记者账号", False, "库内无 urole=记者 的用户")
+        check("检索范围：需要一名记者账号", False, "库内无 reporter 组账号")
         return
 
     other_doc = Doc.objects.create(

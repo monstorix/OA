@@ -20,7 +20,6 @@ class AnonymousOAUser:
 
     id = None
     username = ""
-    urole = ""
     is_authenticated = False
     is_anonymous = True
     role = "guest"
@@ -31,11 +30,6 @@ class AnonymousOAUser:
 
     def has_perms(self, perms, obj=None) -> bool:
         return False
-
-
-def role_of(urole: str | None) -> str:
-    """（已废弃）中文角色名 → 代码角色。授权改由 core.rbac 处理，保留只为兼容脚本。"""
-    return {"管理员": "admin", "编辑": "bj", "记者": "jz"}.get((urole or "").strip(), "jz")
 
 
 def verify_password(raw: str, stored: str) -> bool:

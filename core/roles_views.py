@@ -1,10 +1,7 @@
-"""权限设置：身份组（= 权限集合）、按用户指派、旧角色映射。
+"""权限设置：身份组（= 权限集合）与按用户指派。
 
 页面结构是「左侧纵排菜单 + 右侧内容」：左侧选一个组或一种分配方式，右侧只显示该对象，
-避免把矩阵、映射、用户表全部堆在一屏里。
-
-旧库 `oauser.urole` 只在尚未删除该列时才有「旧角色映射」这一项；
-删列后页面自动少一块，不需要改代码。
+避免把矩阵、用户表全部堆在一屏里。旧角色映射已随 MariaDB 退役移除。
 """
 
 from __future__ import annotations
@@ -63,7 +60,6 @@ def roles_page(request):
 
     message = ""
     danger = False
-    legacy = rbac.legacy_urole_available()
 
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
@@ -96,11 +92,6 @@ def roles_page(request):
             else:
                 rbac.delete_group(key)
                 return redirect(reverse("roles_page") + "?msg=deleted")
-        elif action == "save_uroles" and legacy:
-            for field, value in request.POST.items():
-                if field.startswith("urole:"):
-                    rbac.set_urole_group(field[len("urole:"):], (value or "").strip())
-            return redirect(reverse("roles_page") + "?view=urole&msg=urole")
         elif action == "save_users":
             for field, value in request.POST.items():
                 if field.startswith("user:"):
@@ -112,11 +103,9 @@ def roles_page(request):
     config = rbac.load_config(force=True)
     groups = _groups_view(config)
 
-    # 左侧菜单当前项：view=groups（默认）/ users / urole
+    # 左侧菜单当前项：view=groups（默认）/ users
     view = (request.GET.get("view") or "").strip()
-    if view not in ("users", "urole"):
-        view = "groups"
-    if view == "urole" and not legacy:
+    if view != "users":
         view = "groups"
 
     active_key = (request.GET.get("g") or "").strip()
@@ -126,7 +115,6 @@ def roles_page(request):
 
     context = {
         "groups": groups,
-        "legacy": legacy,
         "view": view,
         "active_key": active_key,
         "active_label": active.get("label", ""),
@@ -149,24 +137,13 @@ def roles_page(request):
             }
             for user in OAUser.objects.order_by("id")[:300]
         ]
-    elif view == "urole":
-        urole_values = sorted(set(rbac.urole_values()) | set(config["urole"].keys()))
-        context["uroles"] = [
-            {"name": name, "group": config["urole"].get(name, "")}
-            for name in urole_values
-        ]
 
     flash = {
         "saved": "权限已保存。",
         "created": "已新建身份组。",
         "deleted": "身份组已删除，相关账号回退为「记者」。",
-        "urole": "旧角色映射已保存。",
         "user": "用户指派已保存。",
     }.get((request.GET.get("msg") or "").strip(), "")
-    if view == "urole" and (request.GET.get("msg") or "") == "urole":
-        context["message"] = flash
-        context["danger"] = False
-    else:
-        context["message"] = context["message"] or flash
+    context["message"] = context["message"] or flash
 
     return render(request, "users/roles.html", context)

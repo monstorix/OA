@@ -5,10 +5,9 @@
 | 键 | 值 | 说明 |
 | --- | --- | --- |
 | `rbac_group_<key>` | `<中文名>|<36进制掩码>` | 身份组与它的权限集 |
-| `rbac_urole_<中文角色>` | 组 key | 旧库 `oauser.urole` → 身份组 |
-| `rbac_user_<uid>` | 组 key | 单用户直接指派（优先于 urole 映射） |
+| `rbac_user_<uid>` | 组 key | 单用户直接指派 |
 
-解析顺序：**用户直接指派 → urole 映射 → 内置默认（reporter）**。
+解析顺序：**用户直接指派 → 内置默认（reporter）**。
 默认组（admin/editor/reporter）始终存在，权限可在页面上改；自定义组可增删。
 """
 
@@ -16,13 +15,10 @@ from __future__ import annotations
 
 import time
 
-from django.db import connection
-
 from core import permissions as perms_cat
 from core.models import SiteSetting
 
 GROUP_PREFIX = "rbac_group_"
-UROLE_PREFIX = "rbac_urole_"
 USER_PREFIX = "rbac_user_"
 # 权限配置缓存：每次请求都要读一次，10s 太短——远程数据库下几乎每页都要重查。
 # 改动权限时本进程会 bust_cache；多进程部署下其它 worker 最迟 60s 生效，可接受。
@@ -46,7 +42,6 @@ def _default_config() -> dict:
             }
             for key, spec in perms_cat.DEFAULT_GROUPS.items()
         },
-        "urole": dict(perms_cat.DEFAULT_UROLE_MAP),
         "users": {},
     }
 
@@ -93,8 +88,6 @@ def load_config(force: bool = False) -> dict:
                 "perms": perms_cat.decode_mask(mask),
                 "builtin": group_key in perms_cat.DEFAULT_GROUPS,
             }
-        elif key.startswith(UROLE_PREFIX):
-            config["urole"][key[len(UROLE_PREFIX):]] = value.strip()
         elif key.startswith(USER_PREFIX):
             uid = key[len(USER_PREFIX):]
             if value.strip():
@@ -123,14 +116,11 @@ def load_config(force: bool = False) -> dict:
 
 
 def group_key_for(user) -> str:
-    """用户 → 身份组 key（用户指派优先，其次旧中文角色映射）。"""
+    """用户 → 身份组 key（用户直接指派优先，否则内置默认 reporter）。"""
     config = load_config()
     uid = getattr(user, "id", None)
-    if uid and str(uid) in config["users"]:
-        return config["users"][str(uid)]
-    urole = urole_of(user)
-    group = config["urole"].get(urole, "reporter") if urole else "reporter"
-    return group if group in config["groups"] else "reporter"
+    key = config["users"].get(str(uid), "reporter") if uid else "reporter"
+    return key if key in config["groups"] else "reporter"
 
 
 def group_of(user) -> dict:
@@ -174,106 +164,6 @@ def can(user, perm: str, obj=None) -> bool:
     return has_perm(user, perm, obj)
 
 
-# ---------------------------------------------------------------- 旧库列探测
-# 旧库（与 ASP 共用）里的遗留列：`sflk` 早已不读；`urole` 只作为「中文角色→组」的输入。
-# 旧站下线后可以用 `manage.py legacy drop` 把 `urole` 删掉，这里的探测会自动变 False，
-# 所有写 urole 的代码路径随之失效，不需要再改一遍代码。
-LEGACY_UROLE = "urole"
-LEGACY_SFLK = "sflk"
-
-
-def _q(name: str) -> str:
-    """标识符引用：MariaDB 是反引号、PostgreSQL 是双引号。
-
-    这里的 SQL 都不走 ORM（列可能已被 `legacy drop` 删掉），写死反引号在 PG 上会
-    直接语法错误——而调用点都用 `except` 吞了异常，表现为「旧角色映射永远为空」。
-    """
-    return connection.ops.quote_name(name)
-
-
-_legacy_cache: dict = {"at": 0.0, "columns": None}
-
-
-def oauser_columns(force: bool = False) -> set[str]:
-    now = time.time()
-    cached = _legacy_cache["columns"]
-    if cached is not None and not force and now - _legacy_cache["at"] < CACHE_TTL:
-        return cached
-    try:
-        with connection.cursor() as cursor:
-            desc = connection.introspection.get_table_description(cursor, "oauser")
-        columns = {item.name for item in desc}
-    except Exception:  # noqa: BLE001 —— 表/库不可用时按「仍有」处理，避免误删逻辑
-        columns = {LEGACY_UROLE, LEGACY_SFLK}
-    _legacy_cache["at"] = now
-    _legacy_cache["columns"] = columns
-    return columns
-
-
-def legacy_urole_available() -> bool:
-    return LEGACY_UROLE in oauser_columns()
-
-
-def urole_of(user) -> str:
-    """读旧库 urole（列已删 → 空串）。直接走 SQL，不依赖模型字段。
-
-    只在「账号没有直接指派」时才会走到这里；`legacy adopt` 后基本不会触发。
-    """
-    uid = getattr(user, "id", None)
-    if not uid or not legacy_urole_available():
-        return ""
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT %s FROM %s WHERE %s = %%s"
-                % (_q(LEGACY_UROLE), _q("oauser"), _q("id")),
-                [uid],
-            )
-            row = cursor.fetchone()
-    except Exception:  # noqa: BLE001
-        return ""
-    return (row[0] or "").strip() if row else ""
-
-
-def urole_values() -> list[str]:
-    """库里出现过的 urole 值（列已删 → 空列表）。供「旧角色映射」页使用。"""
-    if not legacy_urole_available():
-        return []
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL AND %s <> ''"
-                % (_q(LEGACY_UROLE), _q("oauser"), _q(LEGACY_UROLE), _q(LEGACY_UROLE))
-            )
-            return sorted({(row[0] or "").strip() for row in cursor.fetchall() if row[0]})
-    except Exception:  # noqa: BLE001
-        return []
-
-
-def set_legacy_urole(uid: int, group: str) -> None:
-    """共存期把组写回旧站能读的 urole；列已删时什么也不做。"""
-    if not legacy_urole_available():
-        return
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE %s SET %s = %%s WHERE %s = %%s"
-                % (_q("oauser"), _q(LEGACY_UROLE), _q("id")),
-                [legacy_urole_label(group), uid],
-            )
-    except Exception:  # noqa: BLE001
-        pass
-
-
-def legacy_urole_label(group: str) -> str:
-    """新组 → 旧站能懂的 urole 中文值（共存期写回用；未知组给记者）。"""
-    return {
-        "admin": "管理员",
-        "editor": "编辑",
-        "reporter": "记者",
-    }.get(group, "记者")
-
-
 # ---------------------------------------------------------------- 写入（管理页）
 def save_group(key: str, label: str, perms) -> None:
     key = (key or "").strip()
@@ -292,22 +182,8 @@ def delete_group(key: str) -> None:
         return  # 内置组不允许删除，只能改权限
     SiteSetting.objects.filter(setting_key=GROUP_PREFIX + key).delete()
     SiteSetting.objects.filter(setting_value=key).filter(
-        setting_key__startswith=UROLE_PREFIX
-    ).delete()
-    SiteSetting.objects.filter(setting_value=key).filter(
         setting_key__startswith=USER_PREFIX
     ).delete()
-    bust_cache()
-
-
-def set_urole_group(urole: str, group: str) -> None:
-    urole = (urole or "").strip()
-    if not urole:
-        return
-    SiteSetting.objects.update_or_create(
-        setting_key=UROLE_PREFIX + urole[:36],
-        defaults={"setting_value": (group or "reporter")[:36]},
-    )
     bust_cache()
 
 

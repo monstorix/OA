@@ -14,8 +14,8 @@ HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `docstorage`
   检索层再显式 `COLLATE "C"`，见 `core/search_index.py`）；
 - `doc_tags` / `doc_reporters` / `doc_edit_locks` 使用 Django 5.2 的
   `CompositePrimaryKey` + 真外键，取代「取首列当主键、只读」的权宜写法；
-- 旧库遗留列 `oauser.urole` / `sflk` 不映射：它们是 D3 要删除的列，新部署不需要，
-  旧环境由 `legacy` 命令自行探测（列在就兼容、列删就跳过）。
+- 旧库遗留列 `oauser.urole` / `sflk` 不映射：v2 不读写这两列，PG 库中也没有
+  它们；MariaDB 仅作冷归档保留。
 """
 
 from django.db import models
@@ -126,7 +126,7 @@ class OAUser(models.Model):
     """用户表。身份组/权限不在旧库：见 `core.rbac`（存于 site_settings）。
 
     旧库的 `urole`（中文角色名）与 `sflk` 已不再映射——v2 不读写这两列，
-    旧站下线后可以用 `manage.py legacy drop` 直接删列，不影响新栈。
+    PG 库中也没有它们；身份组与权限统一见 `core.rbac`。
     """
 
     id = models.AutoField(primary_key=True)

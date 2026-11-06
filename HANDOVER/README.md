@@ -74,6 +74,20 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `MYSQL_*` 环境变量；也可用 `OA_DB_CONFIG` 指向本项目自己的 TOML（`[db]` 段）。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
 
+## 本轮（2026-11-06）要点 — MariaDB 拆除：检索词元 + 旧角色列
+
+- **`0004_drop_token_columns`**：`SeparateDatabaseAndState` 删 `DocTitleTokens` /
+  `DocTokens`（PG 执行 `DROP COLUMN IF EXISTS`，MariaDB 分支 no-op，回滚补 `text NULL`）。
+- **检索链路去掉 bigram 预筛**：`search_index.py` 只保留 PG 三函数；`search_views.py` /
+  `docs_edit.py` 不再读写词元；`searchsync` 命令已删除，改由 `DocPlain` + `pg_trgm`。
+- **旧角色列彻底解耦**：`rbac.py` 删除 `urole` 探测/写回，`permissions.py` 删除
+  `DEFAULT_UROLE_MAP`，权限页去掉「旧角色映射」，`legacy` 命令与 `tools/legacy_scan.py`
+  删除。PG 库本就没有 `urole`/`sflk`，生产行为不变（解析顺序只剩「用户指派 → 默认记者」）。
+- **本地开发默认切 PG**：`.env` 设 `DJANGO_SETTINGS_MODULE=oa.settings_postgres`。
+- **验证**：`compileall` / `manage.py check` / `makemigrations --check` / `doc_check` 通过；
+  0004 正反向在临时 schema 实测（删列 → 回滚补列）。
+- 文档同步：08 的 D1/D3 旧命令改标为「已由 PG 切库取代」，13 的历史命令加注说明。
+
 ## 本轮（2026-11-06）要点 — 生产 PG 回归：`/migrate/` 列名修复
 
 - **现象**：生产切 PG 后 `/migrate/` 500：`column d.reporter does not exist`。

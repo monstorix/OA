@@ -2,7 +2,8 @@
 """Django 管理入口 —— OA 新栈（v2）。
 
 仓库根即 Django 项目根（`manage.py` 与 `oa/`、`core/`、`templates/` 同层）；
-旧 ASP 站已归档在 `v1/`，两栈共用同一个 MariaDB，按模块灰度切换。
+旧 ASP 站已归档在 `v1/`，生产已切 PostgreSQL（`oa.settings_postgres`），
+MariaDB 仅作冷归档。
 """
 
 import os
@@ -13,7 +14,7 @@ def _load_dotenv(path: str = "") -> None:
     """把项目根 `.env` 注入 os.environ，**不覆盖**已有变量。
 
     为什么需要：生产上 systemd 通过 EnvironmentFile 注入环境变量，但手动执行
-    `manage.py install/legacy/...` 时 shell 并没有这些变量，于是数据库配置会
+    `manage.py install/...` 时 shell 并没有这些变量，于是数据库配置会
     静默回退到 `config/db.toml` 或内置默认值——曾因此在生产机上连到了测试库。
 
     systemd 注入的优先级更高：已存在的键一律跳过，避免与本机配置互相覆盖。

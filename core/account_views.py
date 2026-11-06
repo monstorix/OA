@@ -80,7 +80,6 @@ def register_view(request):
                 error = "该用户名已存在，请换一个或直接登录"
             else:
                 rbac.set_user_group(user.id, "reporter")
-                rbac.set_legacy_urole(user.id, "reporter")
                 success = f"注册成功！账号「{form['name']}」已创建（记者身份组），请使用该用户名登录。"
                 form = {"name": "", "pass": "", "pass2": "", "sq_q": "", "sq_q_custom": "", "sq_a": ""}
 

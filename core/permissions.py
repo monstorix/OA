@@ -5,7 +5,7 @@
 
 - **权限目录**固定（本文件 `CATALOG`），代码只判断 `has_perm("docs.delete")` 这类能力；
 - **身份组**（admin/editor/reporter + 任意自定义组）由管理员在页面上勾选权限；
-- **旧中文角色 → 身份组** 的映射也可在页面上改，旧库字段保持不变。
+- 旧中文角色映射已随 MariaDB 退役移除（PG 库中没有 `urole` 列）。
 
 权限键一旦发布就不要改名；新增权限只允许**追加到末尾** —— 组的授权用位掩码
 存储（`site_settings` 的值列只有 255 字符，位掩码最省），下标即本文件里的顺序。
@@ -83,18 +83,6 @@ DEFAULT_GROUPS: dict[str, dict] = {
         "builtin": True,
     },
 }
-
-# 旧站 loginsave.asp 的中文角色 → 身份组（管理员可在页面上改）
-DEFAULT_UROLE_MAP: dict[str, str] = {
-    "管理员": "admin",
-    "编辑": "editor",
-    "记者": "reporter",
-    "总监": "editor",
-    "副总": "editor",
-    "制片人": "editor",
-    "责任编辑": "editor",
-}
-
 
 def encode_mask(perms) -> str:
     """权限集合 → 36 进制位掩码字符串（空集合返回 "0"）。"""

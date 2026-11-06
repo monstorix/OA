@@ -44,12 +44,6 @@
            {% if view == 'users' %}aria-current="page"{% endif %}>
           <i class="bi bi-person-check me-2" aria-hidden="true"></i><span>按用户指派</span>
         </a>
-        {% if legacy %}
-          <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'urole' %} active{% endif %}" href="/roles/?view=urole"
-             {% if view == 'urole' %}aria-current="page"{% endif %}>
-            <i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i><span>旧角色映射</span>
-          </a>
-        {% endif %}
       </nav>
 
       <button type="button" class="btn-outline theme-secondary btn-sm w-100 mt-3"
@@ -124,7 +118,7 @@
         <input type="hidden" name="action" value="save_users">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <h2 class="h5 mb-0">按用户指派</h2>
-          <span class="app-list-hint">留空 = 按旧角色映射；指派后以这里为准</span>
+          <span class="app-list-hint">留空 = 默认记者；指派后以这里为准</span>
           <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
             <i class="bi bi-save me-1"></i>保存
           </button>
@@ -150,7 +144,7 @@
                 <td>
                   <select class="form-control form-control-sm" name="user:{{ u.id }}"
                           aria-label="{{ u.username }} 的身份组">
-                    <option value="">（按旧角色映射）</option>
+                    <option value="">（默认：记者）</option>
                     {% for g in groups %}
                       <option value="{{ g.key }}"{% if u.override == g.key %} selected{% endif %}>{{ g.label }}</option>
                     {% endfor %}
@@ -163,41 +157,6 @@
         </div>
       </form>
 
-    {% elif view == 'urole' %}
-      <form method="post" class="card card-body">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="save_uroles">
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-          <h2 class="h5 mb-0">旧角色映射</h2>
-          <span class="app-list-hint">旧站按中文角色判断，这里只决定它在当前系统中算哪个组</span>
-          <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
-            <i class="bi bi-save me-1"></i>保存
-          </button>
-        </div>
-        <div class="table-responsive">
-          <table class="table app-table app-table--compact">
-            <thead>
-              <tr><th scope="col">旧角色</th><th scope="col" style="width:14em;">对应身份组</th></tr>
-            </thead>
-            <tbody>
-              {% for item in uroles %}
-                <tr>
-                  <td>{{ item.name }}</td>
-                  <td>
-                    <select class="form-control form-control-sm" name="urole:{{ item.name }}"
-                            aria-label="{{ item.name }} 对应的身份组">
-                      <option value="">（默认：记者）</option>
-                      {% for g in groups %}
-                        <option value="{{ g.key }}"{% if item.group == g.key %} selected{% endif %}>{{ g.label }}</option>
-                      {% endfor %}
-                    </select>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </form>
     {% endif %}
   </div>
 </div>
@@ -239,7 +198,7 @@
   <div class="dialog-body">
     <ol class="mb-3">
       <li>在左侧选一个身份组，勾选它能做的事，保存即生效。</li>
-      <li>账号默认按“旧角色映射”分组；需要例外时用「按用户指派」单独指定。</li>
+      <li>账号默认落「记者」组；需要例外时用「按用户指派」单独指定。</li>
       <li>要新增岗位，点「新建身份组」，建好后去「账号管理」给账号选这个组。</li>
     </ol>
     <p class="fg-3 small mb-0">内置组（管理员/编辑/记者）不能删除，但权限可以调整。</p>
