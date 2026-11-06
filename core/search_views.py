@@ -11,7 +11,7 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
-from django.db.models import Case, F, IntegerField, OuterRef, Q, Subquery, When
+from django.db.models import F, OuterRef, Subquery
 from django.http import Http404
 from django.shortcuts import render
 from django.utils.html import escape
@@ -137,14 +137,12 @@ def doc_search(request):
                     queryset = queryset.extra(
                         where=["MATCH(DocTitleTokens, DocTokens) AGAINST (%s IN BOOLEAN MODE)"],
                         params=[expr])
-            if scope == "title":
-                queryset = queryset.filter(DocTitlePlain__contains=kw)
-            elif scope == "content":
-                queryset = queryset.filter(DocPlain__contains=kw)
-            else:
-                queryset = queryset.filter(
-                    Q(DocTitlePlain__contains=kw) | Q(DocPlain__contains=kw)
-                )
+            # 匹配口径由 search_index 统一：PG 上显式 C collation（列 collation 是
+            # 非确定性的 oa_ci，裸 LIKE 在 2 万行要 30s 以上），MariaDB 保持原样。
+            annotations = search_index.kw_annotations(scope)
+            if annotations:
+                queryset = queryset.annotate(**annotations)
+            queryset = queryset.filter(search_index.kw_predicate(kw, scope))
         if jzmc:
             reporter_id = OAUser.objects.filter(username=jzmc).values_list("id", flat=True).first()
             if reporter_id is None:
@@ -172,11 +170,7 @@ def doc_search(request):
         queryset = queryset.annotate(reporter_name=reporter_name)
         title_hit = None
         if kw and scope != "content":
-            title_hit = Case(
-                When(DocTitlePlain__contains=kw, then=1),
-                default=0,
-                output_field=IntegerField(),
-            )
+            title_hit = search_index.title_hit_case(kw)
             queryset = queryset.annotate(title_hit=title_hit)
 
         if sort_key == "play":

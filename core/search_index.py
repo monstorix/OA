@@ -19,11 +19,22 @@
      MODE)` 预筛，再叠加原来的 LIKE 精筛（bigram 分散命中不等于连续子串）。
 
 短词退化：单字中文、1–2 字符英文无法构成 bigram，返回空串，调用方继续用 LIKE。
+
+PostgreSQL：没有 ngram/FULLTEXT，改用 `DocPlain` / `DocTitlePlain` 生成列做包含匹配。
+两列的 collation 是 `oa_ci`（ICU level1、非确定性），裸 `LIKE` 必须逐行做完整
+Unicode 折叠——2 万行、每篇 360 字实测 **32s**（全命中词也要 2.3s）。因此 PG 分支
+一律显式 `LOWER(col COLLATE "C") LIKE lower(kw)`：只折叠 ASCII，仍保持 MariaDB
+`utf8mb4_unicode_ci` 那种「大小写不敏感包含」的语义，实测 **30ms**；表达式与
+`0003_pg_trgm_index` 建的 trgm 索引逐字一致，装了 pg_trgm 时还能再降到毫秒级。
 """
 
 from __future__ import annotations
 
 import re
+
+from django.db import connection
+from django.db.models import Case, F, IntegerField, Q, When
+from django.db.models.functions import Collate, Lower
 
 CJK = r"\u4e00-\u9fff"
 _TOKEN_RE = re.compile(r"[%s]+|[a-z0-9]+" % CJK)
@@ -90,6 +101,55 @@ def like_pattern(keyword: str) -> str:
     return "%" + keyword + "%"
 
 
+# ---------------------------------------------------------------- 包含匹配口径
+# PG 上不能直接对这两列做 `__contains`：collation 是非确定性的（见模块说明）。
+# 做法是先把列转成 `LOWER(col COLLATE "C")` 注解，再对该注解做 `__contains`；
+# 过滤条件与 trgm 索引表达式因此逐字一致。
+PG_TITLE = "kw_title"
+PG_BODY = "kw_body"
+
+
+def kw_annotations(scope: str = "") -> dict:
+    """检索关键字过滤所需的注解（PG 专用；其余库返回空字典）。"""
+    if connection.vendor != "postgresql":
+        return {}
+    exprs: dict = {}
+    if scope != "content":
+        exprs[PG_TITLE] = Lower(Collate(F("DocTitlePlain"), "C"))
+    if scope != "title":
+        exprs[PG_BODY] = Lower(Collate(F("DocPlain"), "C"))
+    return exprs
+
+
+def kw_predicate(keyword: str, scope: str = "") -> Q:
+    """「标题/正文包含关键字」的过滤条件；scope 为空表示两者皆可。"""
+    if connection.vendor == "postgresql":
+        key = keyword.lower()
+        title = Q(**{PG_TITLE + "__contains": key})
+        body = Q(**{PG_BODY + "__contains": key})
+    else:
+        title = Q(DocTitlePlain__contains=keyword)
+        body = Q(DocPlain__contains=keyword)
+    if scope == "title":
+        return title
+    if scope == "content":
+        return body
+    return title | body
+
+
+def title_hit_case(keyword: str) -> Case:
+    """标题命中记 1（检索结果按「标题命中优先」排序）。
+
+    依赖 `kw_annotations(scope)` 已经把 `kw_title` 加进查询（PG 分支）；
+    调用方必须在此之前 annotate 过，且 scope 不能是 `content`。
+    """
+    if connection.vendor == "postgresql":
+        cond = Q(**{PG_TITLE + "__contains": keyword.lower()})
+    else:
+        cond = Q(DocTitlePlain__contains=keyword)
+    return Case(When(cond, then=1), default=0, output_field=IntegerField())
+
+
 _STATE = {"checked": False, "ok": False}
 
 # 索引名 → 必须包含的列。只数「有几个 FULLTEXT」不够：历史上 `ft_doc_both`
@@ -132,6 +192,11 @@ def available() -> bool:
     """
     if _STATE["checked"]:
         return _STATE["ok"]
+    if connection.vendor != "mysql":
+        # 只有 MariaDB/MySQL 有 bigram FULLTEXT 预筛；PG 直接用生成列（见模块说明），
+        # 这里明确返回 False，避免在 PG 上白跑一次必然报错的 information_schema 探测。
+        _STATE["checked"], _STATE["ok"] = True, False
+        return False
     ok = False
     try:
         from django.db import connection

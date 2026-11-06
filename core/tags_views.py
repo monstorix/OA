@@ -11,7 +11,6 @@ import re
 from urllib.parse import urlencode
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
 from django.http import HttpResponseBadRequest
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -20,6 +19,7 @@ from core.decorators import role_required
 from core.models import Doc, DocTag, SiteSetting, Tag
 from core.tagconfig import PALETTE, platform_cfg, tag_color
 from core.common import PAGE_SIZE, is_editor, paginate, to_int
+from core import search_index
 
 SPACE_RE = re.compile(r"\s+")
 
@@ -42,12 +42,10 @@ def _attach_queryset(name: str, mode: str):
     pattern = _match_pattern(name, mode)
     if not pattern:
         return Doc.objects.none(), pattern
-    return (
-        Doc.objects.filter(
-            Q(DocTitlePlain__contains=pattern) | Q(DocPlain__contains=pattern)
-        ),
-        pattern,
-    )
+    # 与检索页同一口径（PG 上 C collation，见 core.search_index）
+    annotations = search_index.kw_annotations("")
+    queryset = Doc.objects.annotate(**annotations) if annotations else Doc.objects.all()
+    return queryset.filter(search_index.kw_predicate(pattern, "")), pattern
 
 def _palette_options():
     return [{"name": name, "value": value} for name, value in PALETTE]
