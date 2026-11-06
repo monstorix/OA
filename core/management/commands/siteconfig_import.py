@@ -16,7 +16,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from core import siteconfig
+from core import dbmeta, siteconfig
 from core.models import SiteSetting
 
 
@@ -65,6 +65,11 @@ class Command(BaseCommand):
             help="旧配置文件路径；默认 config/site.yaml",
         )
         parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="只打印将写入的内容（默认行为；与 --commit 互斥）",
+        )
+        parser.add_argument(
             "--commit",
             action="store_true",
             help="真正写库（默认只打印将写入的内容）",
@@ -84,13 +89,16 @@ class Command(BaseCommand):
             raise CommandError("%s 中没有 site: 段" % path)
 
         commit = bool(options["commit"])
-        existing = set(
+        if commit and options["dry_run"]:
+            raise CommandError("--dry-run 与 --commit 互斥")
+        existing = dict(
             SiteSetting.objects.filter(
                 setting_key__in=list(siteconfig.KEY_MAP.values())
-            ).values_list("setting_key", flat=True)
+            ).values_list("setting_key", "setting_value")
         )
 
         self.stdout.write("来源：%s" % path)
+        self.stdout.write("数据库：%s" % dbmeta.describe())
         self.stdout.write("模式：%s" % ("写入" if commit else "dry-run（不写库）"))
         written = skipped = missing = 0
 
@@ -106,7 +114,8 @@ class Command(BaseCommand):
                     % (db_key, siteconfig.MAX_VALUE_LENGTH)
                 )
             if db_key in existing:
-                self.stdout.write("  保留 %-28s 数据库已有值，不覆盖" % db_key)
+                self.stdout.write("  保留 %-28s 数据库已有值 %r，不覆盖"
+                                  % (db_key, existing[db_key]))
                 skipped += 1
                 continue
             if commit:
@@ -125,3 +134,15 @@ class Command(BaseCommand):
             "结果：%s %d 个键，保留已有 %d 个，YAML 缺失 %d 个"
             % ("写入" if commit else "待写入", written, skipped, missing)
         )
+        if commit:
+            # 回读走与页面相同的函数（含缓存层），确认本进程写入后可读
+            self.stdout.write("回读：站点名=%s，总分=%s" % (
+                siteconfig.site_name(), siteconfig.score_total()))
+            self.stdout.write(
+                "提示：Web 进程若连到不同库/schema 仍会显示默认值，"
+                "请对照 journal 中的「数据库目标」"
+            )
+        else:
+            self.stdout.write(
+                "未写库（dry-run）：如需生效，请重新执行并加 --commit"
+            )

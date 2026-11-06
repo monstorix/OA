@@ -10,6 +10,7 @@ from io import StringIO
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import override_settings
 
 from core import siteconfig
@@ -124,9 +125,13 @@ LEGACY_SHELL = """'site:
 def test_import_dry_run_does_not_write(db, tmp_path):
     source = _write(tmp_path / "site.yaml", PLAIN_YAML)
     out = StringIO()
-    call_command("siteconfig_import", "--file", source, stdout=out)
+    call_command("siteconfig_import", "--file", source, "--dry-run", stdout=out)
     assert "dry-run" in out.getvalue()
+    assert "未写库" in out.getvalue()
     assert _rows() == {}, "dry-run 不应写库"
+
+    with pytest.raises(CommandError):
+        call_command("siteconfig_import", "--file", source, "--dry-run", "--commit")
 
 
 def test_import_commit_and_idempotent(db, tmp_path):

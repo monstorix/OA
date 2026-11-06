@@ -12,6 +12,7 @@ Logo / 背景图片文件仍写 `media/site/`，表里只存 URL。
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 
@@ -73,10 +74,16 @@ def _load() -> dict[str, str]:
             setting_key__in=list(KEY_MAP.values())
         ).values_list("setting_key", "setting_value")
         data = {key: (value or "") for key, value in rows}
-    except DatabaseError:
-        # 尚未 migrate（install 自检阶段）或数据库暂不可用：按默认值继续，
-        # 避免站点设置阻断启动；真实故障由 install / 页面暴露。
-        data = {}
+    except DatabaseError as exc:
+        # 尚未 migrate 或数据库不可用：按默认值继续，避免站点设置阻断启动。
+        # 但必须留日志且不缓存失败结果——否则「表在别的 schema / 连错库」
+        # 会表现成「重启后站点名回退默认」且毫无线索。
+        from core import dbmeta
+
+        logging.getLogger("oa.siteconfig").warning(
+            "读取 site_settings 失败（%s）：%s", dbmeta.describe(), exc
+        )
+        return {}
 
     _CACHE["at"], _CACHE["data"] = now, dict(data)
     return data
