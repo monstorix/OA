@@ -39,6 +39,12 @@ def _code_env_names() -> set[str]:
                     r"OA_[A-Z_]+",
                     io.open(os.path.join(target, name), encoding="utf-8").read(),
                 ))
+    # 入口脚本也会读取环境变量（如 OA_SYSTEMD_UNIT），一并纳入避免误报
+    manage_py = _path("manage.py")
+    if os.path.exists(manage_py):
+        names |= set(re.findall(
+            r"OA_[A-Z_]+", io.open(manage_py, encoding="utf-8").read()
+        ))
     return names
 
 

@@ -61,6 +61,57 @@ def test_manage_load_dotenv(monkeypatch):
         assert os.environ.get("OA_T_KEEP") == "from-shell", "不得覆盖已有变量"
 
 
+@pytest.mark.unit
+def test_manage_default_settings_is_postgres():
+    """生产默认必须是 PG；MariaDB 只允许显式 --settings=oa.settings。"""
+    import manage
+
+    assert manage.DEFAULT_SETTINGS == "oa.settings_postgres"
+
+
+@pytest.mark.unit
+def test_manage_syncs_gunicorn_unit_env(monkeypatch, tmp_path):
+    """手动执行 manage.py 时复用 gunicorn 单元的 EnvironmentFile 与 Environment。"""
+    import manage
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("OA_T_SYS_FILE=from-file\n", encoding="utf-8")
+    monkeypatch.setattr(manage, "PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(manage, "_unit_lines", lambda unit: [
+        "[Service]",
+        "WorkingDirectory=%s" % tmp_path,
+        "EnvironmentFile=-%s" % env_file,
+        'Environment="OA_T_SYS_INLINE=inline" "OA_T_SYS_KEEP=from-unit"',
+    ])
+    for key in ("OA_T_SYS_FILE", "OA_T_SYS_INLINE", "OA_T_SYS_KEEP"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("OA_T_SYS_KEEP", "from-shell")
+
+    try:
+        assert manage._sync_unit_env("oa") is True
+        assert os.environ["OA_T_SYS_FILE"] == "from-file"
+        assert os.environ["OA_T_SYS_INLINE"] == "inline"
+        assert os.environ["OA_T_SYS_KEEP"] == "from-shell", "shell 变量优先"
+    finally:
+        os.environ.pop("OA_T_SYS_FILE", None)
+        os.environ.pop("OA_T_SYS_INLINE", None)
+
+
+@pytest.mark.unit
+def test_manage_ignores_foreign_systemd_unit(monkeypatch):
+    """同名但 WorkingDirectory 不在本项目时，不能把别的服务环境塞进来。"""
+    import manage
+
+    monkeypatch.setattr(manage, "PROJECT_DIR", "/srv/oa")
+    monkeypatch.setattr(manage, "_unit_lines", lambda unit: [
+        "WorkingDirectory=/opt/other",
+        "Environment=OA_T_FOREIGN=1",
+    ])
+    monkeypatch.delenv("OA_T_FOREIGN", raising=False)
+    assert manage._sync_unit_env("oa") is False
+    assert "OA_T_FOREIGN" not in os.environ
+
+
 @pytest.mark.realdata
 def test_critical_indexes_present(admin_client):
     """关键查询路径的索引必须齐备（全表扫描 2 万行时单查约 200ms）。"""

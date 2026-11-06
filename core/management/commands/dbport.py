@@ -65,6 +65,18 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         cmd = opts["cmd"]
+        if cmd in ("audit", "fingerprint", "snapshot"):
+            # 这三个子命令读的是旧 MariaDB 冷归档；manage.py 默认已切 PG，
+            # 不加 --settings 会误连生产 PG，因此显式拦下并给出正确入口。
+            from django.conf import settings
+            from django.db import connection
+
+            if connection.vendor != "mysql":
+                raise CommandError(
+                    "dbport %s 读取旧 MariaDB 冷归档，请显式加 "
+                    "--settings=oa.settings（当前 settings：%s）"
+                    % (cmd, settings.SETTINGS_MODULE)
+                )
         if cmd == "audit":
             report = dbport.audit(deep=opts["deep"])
             dbport.print_audit(report)

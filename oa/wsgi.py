@@ -1,11 +1,15 @@
-"""WSGI 入口（生产用 gunicorn/uwsgi 调用）。"""
+"""WSGI 入口（生产用 gunicorn/uwsgi 调用）。
+
+默认 PG：生产已切 `oa.settings_postgres`，MariaDB 仅冷归档。
+若 systemd 单元显式设置了 `DJANGO_SETTINGS_MODULE`，以单元为准。
+"""
 
 import logging
 import os
 
 from django.core.wsgi import get_wsgi_application
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings_postgres")
 
 application = get_wsgi_application()
 
