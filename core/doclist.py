@@ -260,8 +260,13 @@ def recycle_purge_expired(days: int = 30) -> int:
     return len(ids)
 
 
+# PG 取号锁：保证「同步 identity 到 MAX(id)+1」与「nextval」不会被并发拆开。
+# 用事务级 advisory lock，锁随当前事务结束释放；调用方通常在保存稿件的短事务里。
+_PG_DOC_ID_LOCK = 20261105
+
+
 def next_doc_id() -> int:
-    """doc 表的下一个编号：``MAX(id)+1`` 与 ``AUTO_INCREMENT`` 取大值——只增不退。
+    """doc 表的下一个编号：``MAX(id)+1`` 与自增序列取大——只增不退。
 
     旧站 `idalloc.asp` 是「最小空洞优先」的分配器（还带引用守卫）；新栈改成纯追加，
     原因：稿件编号是对外可见的——打印稿、外部链接、串联动单条目
@@ -272,31 +277,53 @@ def next_doc_id() -> int:
     为什么还要看 AUTO_INCREMENT：只算 MAX+1 时，如果“最大的那几篇”被彻底删除，
     MAX 会回退，新稿就会复用刚刚删掉的尾号；AUTO_INCREMENT 对 DELETE 不会回退，
     两者取大才能保证编号单调。
+
+    PostgreSQL 注意：旧逻辑只「读」identity 的 last_value，但写路径是按
+    ``next_doc_id()`` 拿号后**显式 INSERT id**。PG 的 identity 不会因显式插入
+    而前进，于是序列停在切换时的位置；之后任何不带 id 的 ORM 插入（测试/脚本）
+    都会撞上已被显式写过的编号（生产曾报 doc_pkey 19958 重复）。
+    因此 PG 分支改为**原子取号**：序列落后时先 setval 到 MAX+1，再 nextval。
+    MariaDB 保持原语义（显式 id 会自动抬高 AUTO_INCREMENT）。
+
+    注意：PG 上这个函数会**消耗**一个编号，只应在“马上要插入”时调用；
+    不要拿它做只读预览，否则会留下无意义的空洞。
     """
-    from django.db import connection
+    from django.db import connection, transaction
 
     with connection.cursor() as cur:
         cur.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM doc")
         max_next = int(cur.fetchone()[0] or 1)
-        if connection.vendor == "postgresql":
-            # PG identity 序列：last_value + 1；is_called=false 表示尚未取号，
-            # 下一个就是 last_value 本身（dbport 空表会 setval(..., 1, false)）。
-            cur.execute("SELECT pg_get_serial_sequence('doc', 'id')")
-            seq = cur.fetchone()[0]
-            if seq:
-                cur.execute("SELECT last_value, is_called FROM " + seq)
-                last, called = cur.fetchone()
-                auto_next = int(last or 1) + (1 if called else 0)
-            else:
-                auto_next = 1
-        else:
+        if connection.vendor != "postgresql":
             cur.execute(
                 "SELECT AUTO_INCREMENT FROM information_schema.tables "
                 "WHERE table_schema = DATABASE() AND table_name = 'doc'"
             )
             row = cur.fetchone()
             auto_next = int(row[0]) if row and row[0] else 1
-    return max(max_next, auto_next)
+            return max(max_next, auto_next)
+
+        # PG identity 序列：last_value + 1；is_called=false 表示尚未取号，
+        # 下一个就是 last_value 本身（dbport 空表会 setval(..., 1, false)）。
+        cur.execute("SELECT pg_get_serial_sequence('doc', 'id')")
+        seq = cur.fetchone()[0]
+        if not seq:
+            return max_next
+
+        # 用事务级锁包住「读序列 → 必要时 setval → nextval」，避免并发取号
+        # 在两个语句之间把序列又调回去。Django 默认 autocommit 下，xact lock
+        # 会随单条语句立即释放，所以这里显式开一个短事务。
+        with transaction.atomic():
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", [_PG_DOC_ID_LOCK])
+            cur.execute("SELECT last_value, is_called FROM " + seq)
+            last, called = cur.fetchone()
+            auto_next = int(last or 1) + (1 if called else 0)
+            target = max(max_next, auto_next)
+            if target != auto_next:
+                # setval(..., false) 后 nextval 正好返回 target；
+                # 不能只 setval 不取号，否则显式插入后序列仍停在 target。
+                cur.execute("SELECT setval(%s, %s, false)", [seq, target])
+            cur.execute("SELECT nextval(%s)", [seq])
+            return int(cur.fetchone()[0])
 
 
 def next_free_id() -> int:

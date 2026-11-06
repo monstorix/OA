@@ -103,6 +103,24 @@ class Doc(models.Model):
             models.CheckConstraint(condition=Q(pool__in=(0, 1)), name="ck_doc_pool"),
         ]
 
+    def save(self, *args, **kwargs):
+        """PG 上不带 id 的 ORM 插入也走统一取号。
+
+        业务写路径（`docs_edit` / `migrate_views`）本来就会显式 `id=next_doc_id()`；
+        但测试、脚本仍可能 `Doc.objects.create(...)` 让数据库 identity 分配。
+        PG 的 identity 不会因显式 id 前进，因此这里补一层：插入且未指定 id 时
+        先用 `next_doc_id()` 取号，既修复历史序列落后，也避免再次撞主键。
+        MariaDB 保持 AUTO_INCREMENT 原生行为。
+        """
+        if self._state.adding and self.id is None:
+            from django.db import connection
+
+            if connection.vendor == "postgresql":
+                from core.doclist import next_doc_id
+
+                self.id = next_doc_id()
+        return super().save(*args, **kwargs)
+
     def __str__(self) -> str:
         return f"{self.id}: {self.DocTitle or ''}"
 
