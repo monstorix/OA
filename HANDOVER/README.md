@@ -1,13 +1,14 @@
 # OA 迁移项目 HANDOVER
 
-- 更新时间：2026-11-05
+- 更新时间：2026-11-06
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
 - 新栈位置：**仓库根**（`manage.py` 在根目录；Django 5.2 + Python 3.14）
 - 旧 ASP 站：代码已整体移入 **`v1/`**；**生产 ASP 机已于 2026-11-05 关机**，
   `v1/` 仅作代码档案，不再对外服务
-- 数据库：v2 独占的 MariaDB；HANDOVER/13 阶段 1 已把结构搬进
-  `core/migrations`（已有库首次 `migrate` 只登记状态，不改 15 张业务表）
+- 数据库：**生产已切 PostgreSQL 18（2026-11-06）**，`oa.settings_postgres` +
+  `OA_PG_CONFIG`；MariaDB 转存档。结构在 `core/migrations`（0001 冻结 DDL +
+  0002 ICU collation）；旧 ASP 机已关机。
 
 ## 仓库布局（2026-11-03 起）
 
@@ -32,7 +33,7 @@
 | 1. 模块迁移 | 对照旧 ASP 功能做规范 Python 实现，避免功能损失，同时去掉旧 ASP 维护包袱 | **完成** |
 | 2. UX 复盘 | 梳理信息架构、页面骨架、按钮层级与三条核心工作流的不合理之处 | 复盘报告完成，P0/P1 结构改造大部分已实施 |
 | 3. 前端重构 | 用 Bootstrap 6 标准组件替代 Bulma 与早期自定义组件 | **完成**（含编辑页；v2 侧零旧资产引用） |
-| 4. 数据库架构演进 | Django 原生化（migrations + `managed=True`）→ PostgreSQL 18 | 6 项决策已拍板；**阶段 1 主体完成**，PostgreSQL 未切 |
+| 4. 数据库架构演进 | Django 原生化（migrations + `managed=True`）→ PostgreSQL 18 | **已拍板并实施；生产已切 PostgreSQL（2026-11-06）**；PG 回归收尾（`/migrate/` 列名修复，137/137） |
 
 详细拆解见：
 
@@ -72,6 +73,17 @@ python3 manage.py runserver 127.0.0.1:8802
 ```
 
 数据库连接优先读 `MYSQL_*` 环境变量；也可用 `OA_DB_CONFIG` 指向本项目自己的 TOML（`[db]` 段）。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
+
+## 本轮（2026-11-06）要点 — 生产 PG 回归：`/migrate/` 列名修复
+
+- **现象**：生产切 PG 后 `/migrate/` 500：`column d.reporter does not exist`。
+- **原因**：PG 把未引用的 `d.Reporter` 折叠成 `d.reporter`；迁移页大量裸 SQL。
+- **修复**：`migrate_views` 统一用 `connection.ops.quote_name`；`_convert_data`
+  的 `UPDATE … JOIN` 改为两库通用写法 + PG `UPDATE … FROM`；`migrate_guide`/
+  `searchsync` 同步兼容。**无表结构、无数据变更**。
+- **验证**：`/migrate/` 200；POST fixstruct/convert/docmark 200；oldmig/assign 实测；
+  **`regress` PG 137/137、MariaDB 141/141**。
+- 详见 [03-验证与后续.md](./03-验证与后续.md) 顶部。
 
 ## 本轮（2026-11-05）要点 — 数据库引擎研判 + 2 万行无损迁移演练
 
