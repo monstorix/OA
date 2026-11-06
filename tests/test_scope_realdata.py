@@ -1,0 +1,162 @@
+"""可见范围：从 tools/regress.py 的 scope 组原生化。
+
+覆盖 own / group / all 三种授权在检索、列表、预览、冷备池开关上的端到端效果。
+默认不执行：
+    pytest -m realdata --ds=oa.settings_postgres tests/test_scope_realdata.py
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+from core import permissions as perms_cat
+from core import rbac
+from core import scope as doc_scope
+from core.models import Doc, OAUser, SiteSetting
+from tools.target_user import admin_uid
+
+pytestmark = pytest.mark.realdata
+
+OTHER = "__pytest_scope_other__"
+OWN = "__pytest_scope_own__"
+POOL = "__pytest_pool_own__"
+
+
+@pytest.fixture
+def scope_env(admin_client, client_for_uid):
+    reporter = next(
+        (u for u in OAUser.objects.order_by("id")
+         if u.id != admin_uid() and rbac.group_key_for(u) == "reporter"),
+        None,
+    )
+    if reporter is None:
+        pytest.skip("库内无 reporter 组账号")
+
+    other_doc = Doc.objects.create(
+        DocTitle=OTHER, DocContent="<p>其他记者的稿件</p>",
+        Reporter=admin_uid(), type=0, status=0, ver=1, DocData=datetime.now(),
+    )
+    own_doc = Doc.objects.create(
+        DocTitle=OWN, DocContent="<p>本人稿件</p>",
+        Reporter=reporter.id, type=0, status=0, ver=1, DocData=datetime.now(),
+    )
+
+    group_key = rbac.group_key_for(reporter)
+    spec = rbac.group_of(reporter)
+    original = set(spec["perms"])
+    SiteSetting.objects.filter(setting_key="archive_include").delete()
+    if group_key in perms_cat.DEFAULT_GROUPS:
+        rbac.save_group(
+            group_key, spec["label"], set(perms_cat.DEFAULT_GROUPS[group_key]["perms"])
+        )
+        rbac.bust_cache()
+
+    try:
+        yield {
+            "reporter": reporter,
+            "client": client_for_uid(reporter.id),
+            "other_doc": other_doc,
+            "own_doc": own_doc,
+            "group_key": group_key,
+            "label": spec["label"],
+            "original": original,
+        }
+    finally:
+        rbac.save_group(group_key, spec["label"], original)
+        rbac.bust_cache()
+        SiteSetting.objects.filter(setting_key="archive_include").delete()
+        Doc.objects.filter(id__in=[other_doc.id, own_doc.id]).delete()
+
+
+def _search(client, keyword: str) -> str:
+    response = client.get("/search/?q=1&keyword=" + keyword)
+    assert response.status_code == 200
+    return response.content.decode("utf-8", "replace")
+
+
+def test_own_scope_default(scope_env):
+    other_link = 'data-pv="%d"' % scope_env["other_doc"].id
+    assert other_link not in _search(scope_env["client"], OTHER), "仅本人范围却检索到他人稿件"
+    assert 'data-pv="%d"' % scope_env["own_doc"].id in _search(scope_env["client"], OWN)
+    preview = scope_env["client"].get("/docs/%d/preview/" % scope_env["other_doc"].id)
+    assert preview.status_code == 404, "预览他人稿件应 404"
+
+
+def test_page_shows_current_scope(scope_env):
+    html = scope_env["client"].get("/search/").content.decode("utf-8")
+    assert "当前可见范围" in html
+
+
+def test_all_scope(scope_env):
+    rbac.save_group(
+        scope_env["group_key"], scope_env["label"],
+        scope_env["original"] | {"search.scope.all"},
+    )
+    rbac.bust_cache()
+    assert doc_scope.scope_of(scope_env["reporter"]) == doc_scope.SCOPE_ALL
+    html = _search(scope_env["client"], OTHER)
+    assert 'data-pv="%d"' % scope_env["other_doc"].id in html
+    assert scope_env["client"].get(
+        "/docs/%d/preview/" % scope_env["other_doc"].id).status_code == 200
+
+
+def test_group_scope(scope_env):
+    rbac.save_group(
+        scope_env["group_key"], scope_env["label"],
+        scope_env["original"] | {"search.scope.group"},
+    )
+    rbac.bust_cache()
+    assert doc_scope.scope_of(scope_env["reporter"]) == doc_scope.SCOPE_GROUP
+    html = _search(scope_env["client"], OTHER)
+    assert 'data-pv="%d"' % scope_env["other_doc"].id not in html, "本组范围却看到外组稿件"
+
+
+def test_list_uses_same_scope(scope_env):
+    client = scope_env["client"]
+    ours = "/docs/%d/edit/" % scope_env["other_doc"].id
+    html = client.get("/docs/").content.decode("utf-8", "replace")
+    assert ours not in html, "默认范围却看到他人稿件"
+    assert "当前可见范围" in html
+
+    rbac.save_group(
+        scope_env["group_key"], scope_env["label"],
+        scope_env["original"] | {"search.scope.all"},
+    )
+    rbac.bust_cache()
+    html = client.get("/docs/").content.decode("utf-8", "replace")
+    assert 'data-pv="%d"' % scope_env["other_doc"].id in html, "授予 all 后未出现阅读入口"
+    assert ours not in html, "无编辑权却仍渲染编辑链接"
+    assert client.get("/docs/%d/preview/" % scope_env["other_doc"].id).status_code == 200
+
+
+def test_archive_pool_toggle(scope_env):
+    client = scope_env["client"]
+    own_archived = Doc.objects.create(
+        DocTitle=POOL, DocContent="<p>x</p>", Reporter=scope_env["reporter"].id,
+        type=0, status=1, ver=1, DocData=datetime.now(), pool=1,
+    )
+    other = scope_env["other_doc"]
+    other.pool = 1
+    other.save(update_fields=["pool"])
+    try:
+        html = client.get("/docs/").content.decode("utf-8", "replace")
+        assert POOL not in html, "自己的冷备稿仍出现在列表"
+        assert 'data-pv="%d"' % other.id not in html, "他人冷备稿出现在列表"
+        assert "当前可见范围" in html
+
+        SiteSetting.objects.update_or_create(
+            setting_key="archive_include", defaults={"setting_value": "1"})
+        html = client.get("/docs/").content.decode("utf-8", "replace")
+        assert POOL in html, "开关开启后自己的冷备稿不可见"
+        assert 'data-pv="%d"' % other.id not in html, "开关绕过了 scope"
+
+        SiteSetting.objects.update_or_create(
+            setting_key="archive_include", defaults={"setting_value": "0"})
+        html = client.get("/docs/").content.decode("utf-8", "replace")
+        assert POOL not in html, "开关关闭后冷备稿仍可见"
+    finally:
+        own_archived.delete()
+        other.pool = 0
+        other.save(update_fields=["pool"])

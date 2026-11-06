@@ -42,3 +42,18 @@ def anon_client(django_db_blocker):
     """匿名会话 + 真实库访问（找回密码等未登录流程使用）。"""
     with django_db_blocker.unblock():
         yield Client(HTTP_HOST="localhost")
+
+
+@pytest.fixture
+def client_for_uid(django_db_blocker):
+    """按账号 ID 生成签名会话客户端（多账号协作/权限用例）。"""
+    with django_db_blocker.unblock():
+        def make(uid: int) -> Client:
+            store = SessionStore()
+            store["uid"] = int(uid)
+            store.save()
+            client = Client(HTTP_HOST="localhost")
+            client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+            return client
+
+        yield make

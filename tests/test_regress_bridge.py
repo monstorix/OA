@@ -14,12 +14,12 @@ import pytest
 
 pytestmark = pytest.mark.realdata
 
-# pages / docs / rundown_write / account / search 已原生化，不在此重复；
+# 已原生化：pages/docs/rundown_write/account/search/rbac/scope/collab；
 # dbconf 仍用 MariaDB 配置链，桥接保留。
 BRIDGED_GROUPS = (
-    "collab", "rundown", "misc", "common", "rbac",
+    "rundown", "misc", "common",
     "legacy", "site", "theme", "paging", "storage",
-    "frontend", "dbconf", "auth", "logs", "scope",
+    "frontend", "dbconf", "auth", "logs",
     "dbport", "native",
 )
 
