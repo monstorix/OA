@@ -82,19 +82,27 @@ python3 manage.py runserver 127.0.0.1:8802
   对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
   只读清洗扫描 `docclean scan`（`32cbe94`）、**稿件二次清洗 C1**
   （`docclean apply/rollback` + `doc_clean_log`，2026-11-07）、
+  **C2 生产清洗执行**（2026-11-07 完成，自动处理为主）、
   **站点设置入 DB**、**API 管理页**（`/api-tokens/`，CLI `apitoken` 的 GUI 薄包装，
   权限 `api.manage`）。
+- **已知残留**：旧 Word 格式遗留的 **GB2312 字体信息乱码**暂不自动清洗；不影响稿件渲染
+  （WangEditor 已有隔离），出现可见异常时再按单稿人工处理。
 - **测试基线**：默认 `135 passed / 1 skipped`；`-m integration` `50 passed`；
   `-m realdata --ds=oa.settings_postgres` 沿用上一轮 `104 passed`（本轮未重跑）；
   `manage.py check` 无问题。
+- **生产跑测试**：生产运行时只装 `requirements.txt`，**不含 pytest-django**。
+  必须在独立测试虚拟环境执行，否则会在收集阶段报 `ImproperlyConfigured`：
+  ```bash
+  python3 -m venv .venv-test
+  .venv-test/bin/pip install -r requirements.txt -r requirements-dev.txt
+  .venv-test/bin/python -m pytest
+  ```
+  不要用其他解释器的裸 `pytest`，也不要在生产运行时环境安装测试依赖。
 - **阶段 C 已拍板**（写入 15 号文档第 9 节）：B 级启用（显式 `--mode repair`，默认 safe）、
   纯文本变化涨 `ver` 并写修订、按 `--ids` 逐批人工确认、回收站不纳入、冷库纳入。
-- **下一步：C2 生产执行（扫描完成，待批次）**：全量扫描命中 10 稿（A/B 级 9 稿，
-  `docx_zip_residue` 1 稿已改人工处理）；剩余按每批 20–50 稿 `apply --ids --commit`
-  执行（先备份），完成后核对台账与修订；异常按 `log_id` 回滚。
-- **再往后**：阶段 D/E（审播单 DOCX 模板填充、模板布局上网）待 C2 完成后排期；
-  08 的 A 系列现场验收（备份、`.env` 权限、nginx、系统包）仍需现场确认；
-  `v1/` 已删除（tag `v1.0-final`），nginx 只需指向 v2。
+- **下一步：功能阶段 F/G**（审播单 DOCX 模板填充、模板布局上网）已解除 C2 前置，可排期。
+- **仍需现场确认**：08 的 A 系列（备份恢复演练、`.env` 权限、nginx、系统包、
+  `X-Forwarded-Proto`）；`v1/` 已删除（tag `v1.0-final`），nginx 只需指向 v2。
 - **常用命令**：
   ```bash
   python3 -m pytest -q

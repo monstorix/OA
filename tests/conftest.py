@@ -8,6 +8,21 @@ unit / integration 用例仍然受框架隔离保护。
 from __future__ import annotations
 
 import pytest
+
+# 生产运行时只装 requirements.txt，不含 pytest-django；直接在生产解释器里跑 pytest
+# 会在收集阶段抛出一串 ImproperlyConfigured，看不出真正原因。这里提前给出可操作的提示。
+try:
+    import pytest_django  # noqa: F401
+except ModuleNotFoundError as exc:
+    raise pytest.UsageError(
+        "缺少 pytest-django：当前解释器只有运行时依赖（requirements.txt）。\n"
+        "请用独立测试虚拟环境运行：\n"
+        "  python3 -m venv .venv-test\n"
+        "  .venv-test/bin/pip install -r requirements.txt -r requirements-dev.txt\n"
+        "  .venv-test/bin/python -m pytest\n"
+        "（不要在生产运行时环境里安装测试依赖；也不要用其他解释器的裸 `pytest`。）"
+    ) from exc
+
 from django.conf import settings
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.test import Client
