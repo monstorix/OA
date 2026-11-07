@@ -239,3 +239,55 @@ def test_docform_xlsx_form_template_with_merged_cells(editor_client, db, media_r
     assert "头条二" in texts[1] and "头条一" not in texts[1]
     assert "__xlsx_reporter__" in texts[0]
     assert "{i_" not in texts[0] + texts[1], "下载结果仍残留条目令牌"
+
+
+def test_docform_xlsx_dual_slot_template(editor_client, db, media_root):
+    """A5 对切：同表左右两个槽位，一张表放两篇，超出时复制整表。"""
+    workbook = Workbook()
+    sheet = workbook.active
+    for column, label in ((1, "稿件审发签"), (8, "稿件审发签")):
+        sheet.cell(row=1, column=column, value=label)
+    for base in (1, 8):
+        sheet.cell(row=2, column=base, value="新闻标题")
+        sheet.cell(row=2, column=base + 1, value="{i_title_full}")
+        sheet.merge_cells(
+            start_row=2, start_column=base + 1, end_row=2, end_column=base + 5)
+        sheet.cell(row=3, column=base, value="稿件来源")
+        sheet.cell(row=3, column=base + 1, value="{i_reporter}")
+        sheet.merge_cells(
+            start_row=3, start_column=base + 1, end_row=3, end_column=base + 2)
+        sheet.cell(row=3, column=base + 4, value="{i_gjdate}")
+        sheet.merge_cells(
+            start_row=3, start_column=base + 4, end_row=3, end_column=base + 5)
+
+    path = template_path("docform", "xlsx")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    workbook.save(path)
+
+    reporter = OAUser.objects.create(username="__dual_reporter__")
+    docs = [
+        Doc.objects.create(
+            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            type=0, status=1, DocData=datetime(2026, 11, 5),
+        )
+        for title in ("双排一", "双排二", "双排三")
+    ]
+
+    response = editor_client.get(
+        "/docform/xlsx/", {"ids": ",".join(str(doc.id) for doc in docs)})
+    assert response.status_code == 200
+    result = load_workbook(BytesIO(response.content))
+    assert len(result.worksheets) == 2, "三篇 A5 双槽模板应输出两页"
+
+    first, second = result.worksheets
+    assert "双排一" in first.cell(row=2, column=2).value
+    assert "双排二" in first.cell(row=2, column=9).value
+    assert "双排三" in second.cell(row=2, column=2).value
+    assert "{i_" not in first.cell(row=2, column=9).value
+    for ws in result.worksheets:
+        assert len(ws.merged_cells.ranges) >= 4, "多槽位复制后合并单元格丢失"
+        leftovers = [
+            cell.value for row in ws.iter_rows() for cell in row
+            if isinstance(cell.value, str) and "{i_" in cell.value
+        ]
+        assert leftovers == [], "双槽模板仍残留条目令牌"

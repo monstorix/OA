@@ -635,11 +635,105 @@ def _token_rows(sheet) -> list[int]:
     ]
 
 
+ITEM_TOKEN_RE = re.compile(r"\{i_[A-Za-z0-9_]+\}")
+
+
+def _content_lines(sheet) -> tuple[set[int], set[int]]:
+    """返回有内容或有合并区域的占用行、列；空行/空列可作为槽位分隔线。"""
+    used_rows: set[int] = set()
+    used_cols: set[int] = set()
+    for row in sheet.iter_rows():
+        for cell in row:
+            if cell.value is not None:
+                used_rows.add(cell.row)
+                used_cols.add(cell.column)
+    for rng in sheet.merged_cells.ranges:
+        used_rows.update(range(rng.min_row, rng.max_row + 1))
+        used_cols.update(range(rng.min_col, rng.max_col + 1))
+    return used_rows, used_cols
+
+
+def _line_bands(used: set[int]) -> dict[int, int]:
+    """把连续占用行/列归为一个带；用于区分并排或上下排布的区域。"""
+    bands: dict[int, int] = {}
+    index = -1
+    previous = None
+    for line in sorted(used):
+        if previous is None or line != previous + 1:
+            index += 1
+        bands[line] = index
+        previous = line
+    return bands
+
+
+def _slot_cells(sheet) -> list[list[tuple[int, int]]]:
+    """识别同一工作表内的多个填充区域（槽位）。
+
+    以出现次数最多的条目令牌为锚点，按「占用行带 / 占用列带」区分槽位；
+    同带内重复的锚点视为同一槽位的多字段，不会误拆。
+    """
+    from openpyxl.cell.cell import MergedCell
+
+    cells: list[tuple[int, int]] = []
+    tokens: dict[str, list[tuple[int, int]]] = {}
+    for row in sheet.iter_rows():
+        for cell in row:
+            if isinstance(cell, MergedCell) or not isinstance(cell.value, str):
+                continue
+            if "{i_" not in cell.value:
+                continue
+            position = (cell.row, cell.column)
+            cells.append(position)
+            for token in ITEM_TOKEN_RE.findall(cell.value):
+                tokens.setdefault(token, []).append(position)
+    if not cells:
+        return []
+
+    used_rows, used_cols = _content_lines(sheet)
+    row_bands = _line_bands(used_rows)
+    col_bands = _line_bands(used_cols)
+    anchor_token = max(tokens, key=lambda name: len(tokens[name]))
+    anchor_groups: dict[tuple[int, int], tuple[int, int]] = {}
+    for row, col in tokens[anchor_token]:
+        anchor_groups.setdefault((row_bands.get(row, -1), col_bands.get(col, -1)), (row, col))
+    if len(anchor_groups) <= 1:
+        return [cells]
+
+    anchors = list(anchor_groups.values())
+    groups: list[list[tuple[int, int]]] = [[] for _ in anchors]
+    key_to_slot = {key: index for index, key in enumerate(anchor_groups)}
+    for row, col in cells:
+        key = (row_bands.get(row, -1), col_bands.get(col, -1))
+        slot = key_to_slot.get(key)
+        if slot is None:
+            slot = min(
+                range(len(anchors)),
+                key=lambda i: (anchors[i][0] - row) ** 2 + (anchors[i][1] - col) ** 2,
+            )
+        groups[slot].append((row, col))
+    return groups
+
+
+def _fill_cells(sheet, cells: list[tuple[int, int]], values: dict[str, str]) -> None:
+    from openpyxl.cell.cell import MergedCell
+
+    for row, col in cells:
+        cell = sheet.cell(row=row, column=col)
+        if isinstance(cell, MergedCell) or not isinstance(cell.value, str):
+            continue
+        text = cell.value
+        for key, value in values.items():
+            text = text.replace(key, value)
+        if text != cell.value:
+            cell.value = text
+
+
 def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
     """按条目令牌填充外部 XLSX 模板，保留字体/边框/填充/行高/合并单元格。
 
     单条令牌行 → 列表式：克隆该行，一篇一行。
-    多条令牌行 → 表单式：整张表是一个单据，一篇一张工作表。
+    单区域多行令牌 → 表单式：一篇一张工作表。
+    同表多区域（槽位）→ 按篇填槽位，一张表放多篇，超出时复制整表。
     合并区域的非左上角单元格（MergedCell）不写入，避免 xlsx 只读属性报错。
     """
     from copy import copy
@@ -657,8 +751,26 @@ def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
         "{tplname}": (context.get("tpl") or {}).get("name", ""),
     }
     items = _docform_items(context, docs)
-    marker_rows = _token_rows(sheet)
+    slots = _slot_cells(sheet)
 
+    if len(slots) > 1:
+        # 多槽位模板（如 A5 对切）：一张表放多篇，超出时按页复制整表。
+        pages = max((len(items) + len(slots) - 1) // len(slots), 1)
+        sheets = [sheet]
+        sheets.extend(workbook.copy_worksheet(sheet) for _ in range(pages - 1))
+        blank = {key: "" for key in ITEM_TOKENS}
+        for page, target in enumerate(sheets):
+            _fill_sheet_tokens(target, head)
+            for slot, cell_group in enumerate(slots):
+                item_index = page * len(slots) + slot
+                values = items[item_index] if item_index < len(items) else blank
+                _fill_cells(target, cell_group, values)
+            target.title = "审播单%d" % (page + 1)
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
+    marker_rows = _token_rows(sheet)
     if len(marker_rows) > 1:
         # 表单式模板：一篇一张工作表，整表替换，天然保留合并与版式。
         sheets = [sheet]
