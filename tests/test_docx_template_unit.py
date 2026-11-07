@@ -80,6 +80,72 @@ def test_fill_docx_clones_item_row():
     assert [cell.text for cell in rows[2].cells] == ["2", "次条", "二"]
 
 
+def test_fill_docx_multi_slot_table_outputs_pages():
+    """同表左右两个槽位（A5 对切）：一页两篇，超出时复制整表成新页。"""
+    doc = Document()
+    table = doc.add_table(rows=2, cols=5)
+    table.cell(0, 0).text = "{i_title_full}"
+    table.cell(0, 1).text = "{i_reporter}"
+    table.cell(0, 2).text = ""  # 空列作为左右槽位分隔
+    table.cell(0, 3).text = "{i_title_full}"
+    table.cell(0, 4).text = "{i_reporter}"
+    table.cell(1, 0).text = "{i_gjdate}"
+    table.cell(1, 3).text = "{i_gjdate}"
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    items = [
+        {"{i_title_full}": "标题一", "{i_reporter}": "记者一", "{i_gjdate}": "2026-11-05"},
+        {"{i_title_full}": "标题二", "{i_reporter}": "记者二", "{i_gjdate}": "2026-11-06"},
+        {"{i_title_full}": "标题三", "{i_reporter}": "记者三", "{i_gjdate}": "2026-11-07"},
+    ]
+    out = fill_docx(buffer.getvalue(), {}, items)
+
+    result = Document(BytesIO(out))
+    assert len(result.tables) == 2, "三篇双槽模板应输出两页"
+    first, second = result.tables
+    assert first.cell(0, 0).text == "标题一"
+    assert first.cell(0, 3).text == "标题二"
+    assert second.cell(0, 0).text == "标题三"
+    assert second.cell(0, 3).text.strip() == "", "空槽应清空而不是保留令牌"
+    text = _table_text(result)
+    assert "{i_" not in text
+
+
+def test_fill_docx_single_slot_form_one_page_per_item():
+    """多行令牌但只有一个槽位：一篇一表（一页），按篇复制。"""
+    doc = Document()
+    table = doc.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "标题"
+    table.cell(0, 1).text = "{i_title}"
+    table.cell(1, 0).text = "记者"
+    table.cell(1, 1).text = "{i_reporter}"
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    out = fill_docx(
+        buffer.getvalue(), {},
+        [
+            {"{i_title}": "头条", "{i_reporter}": "张三"},
+            {"{i_title}": "次条", "{i_reporter}": "李四"},
+        ],
+    )
+
+    result = Document(BytesIO(out))
+    assert len(result.tables) == 2, "单槽表单应每篇一页"
+    assert result.tables[0].cell(0, 1).text == "头条"
+    assert result.tables[1].cell(0, 1).text == "次条"
+    assert "{i_" not in _table_text(result)
+
+
+def _table_text(document) -> str:
+    parts = []
+    for table in document.tables:
+        for row in table.rows:
+            parts.extend(cell.text for cell in row.cells)
+    return "\n".join(parts)
+
+
 def test_fill_docx_replaces_header_and_footer():
     doc = Document()
     doc.add_paragraph("{sitename}")

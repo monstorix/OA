@@ -14,6 +14,7 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from docx import Document
+from docx.oxml.ns import qn
 from openpyxl import Workbook, load_workbook
 
 from core import rbac
@@ -188,6 +189,51 @@ def test_docform_docx_endpoint(editor_client, db, media_root):
     text = _docx_text(response.content)
     assert "县城新区正式通车" in text
     assert "__docform_reporter__" in text
+
+
+def test_docform_docx_dual_slot_template(editor_client, db, media_root):
+    """A5 对切 DOCX：同表左右两槽，三篇输出两页，空槽清空令牌。"""
+    document = Document()
+    table = document.add_table(rows=2, cols=5)
+    table.cell(0, 0).text = "{i_title_full}"
+    table.cell(0, 2).text = ""  # 空列作为左右槽位分隔
+    table.cell(0, 3).text = "{i_title_full}"
+    table.cell(1, 0).text = "{i_reporter}"
+    table.cell(1, 3).text = "{i_reporter}"
+
+    path = template_path("docform", "docx")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document.save(path)
+
+    reporter = OAUser.objects.create(username="__dual_docx__")
+    docs = [
+        Doc.objects.create(
+            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            type=0, status=1, DocData=datetime(2026, 11, 5),
+        )
+        for title in ("双排一", "双排二", "双排三")
+    ]
+
+    response = editor_client.get(
+        "/docform/docx/", {"ids": ",".join(str(doc.id) for doc in docs)})
+    assert response.status_code == 200
+    assert response["Content-Type"] == DOCX_CONTENT_TYPE
+    result = Document(BytesIO(response.content))
+    assert len(result.tables) == 2, "三篇 A5 双槽 DOCX 应输出两页"
+
+    first, second = result.tables
+    assert "双排一" in first.cell(0, 0).text
+    assert "双排二" in first.cell(0, 3).text
+    assert "双排三" in second.cell(0, 0).text
+    assert second.cell(0, 3).text.strip() == "", "空槽应清空而不是保留令牌"
+    assert second.cell(1, 3).text.strip() == ""
+    assert "{i_" not in _docx_text(response.content)
+
+    breaks = [
+        br for br in result.element.body.iter(qn("w:br"))
+        if br.get(qn("w:type")) == "page"
+    ]
+    assert breaks, "复制页缺少分页符"
 
 
 def test_docform_xlsx_form_template_with_merged_cells(editor_client, db, media_root):

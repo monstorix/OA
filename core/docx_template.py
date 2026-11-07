@@ -9,6 +9,7 @@ import zipfile
 
 from docx import Document
 from docx.enum.section import WD_ORIENT
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 from docx.text.paragraph import Paragraph
@@ -83,44 +84,192 @@ def _replace_paragraphs(paragraphs, values: dict[str, str]) -> None:
         replace_in_paragraph(paragraph, values)
 
 
-def _walk_tables(tables, header_values: dict[str, str],
-                 item_values: list[dict[str, str]]) -> None:
-    for table in tables:
-        if not item_values:
-            _replace_table(table, header_values, item_values)
-            continue
-        marker_row = None
-        for row in table._tbl.tr_lst:
-            text = "".join(node.text or "" for node in row.iter(qn("w:t")))
-            if re.search(r"\{i_[A-Za-z0-9_]+\}", text):
-                marker_row = row
-                break
-        if marker_row is None:
-            _replace_table(table, header_values, item_values)
-            continue
-        template_row = copy.deepcopy(marker_row)
-        children = list(table._tbl)
-        insert_at = children.index(marker_row)
-        for row in list(table._tbl.tr_lst):
-            text = "".join(node.text or "" for node in row.iter(qn("w:t")))
-            if re.search(r"\{i_[A-Za-z0-9_]+\}", text):
-                table._tbl.remove(row)
-        for values in item_values or [{}]:
-            new_row = copy.deepcopy(template_row)
-            table._tbl.insert(insert_at, new_row)
-            insert_at += 1
-            for paragraph_element in new_row.iter(qn("w:p")):
-                replace_in_paragraph(Paragraph(paragraph_element, None), values)
-        for row in table._tbl.tr_lst:
-            for cell in row.iter(qn("w:tc")):
-                _replace_node_paragraphs(cell, header_values)
+ITEM_TOKEN_RE = re.compile(r"\{i_[A-Za-z0-9_]+\}")
 
 
-def _replace_table(table, header_values: dict[str, str],
-                   item_values: list[dict[str, str]]) -> None:
+def _node_text(node) -> str:
+    return "".join(text.text or "" for text in node.iter(qn("w:t")))
+
+
+def _row_cells(tr) -> list[tuple[int, object, int, int]]:
+    """返回一行内的 (单元格序号, 单元格, 起始网格列, 结束网格列)。"""
+    cells = []
+    start = 0
+    for index, tc in enumerate(tr.findall(qn("w:tc"))):
+        tc_pr = tc.find(qn("w:tcPr"))
+        span = 1
+        if tc_pr is not None:
+            span_el = tc_pr.find(qn("w:gridSpan"))
+            if span_el is not None:
+                try:
+                    span = max(1, int(span_el.get(qn("w:val")) or 1))
+                except ValueError:
+                    span = 1
+        cells.append((index, tc, start, start + span - 1))
+        start += span
+    return cells
+
+
+def _line_bands(used: set[int]) -> dict[int, int]:
+    """把连续占用行/列归为一个带；空行/空列可作为槽位分隔线。"""
+    bands: dict[int, int] = {}
+    index = -1
+    previous = None
+    for line in sorted(used):
+        if previous is None or line != previous + 1:
+            index += 1
+        bands[line] = index
+        previous = line
+    return bands
+
+
+def _table_slots(table) -> tuple[list[list[dict]], set[str], set[int]]:
+    """识别表内多个填充区域（槽位），不绑定单据类型。
+
+    槽位边界由模板自身的空行/空列推断：先按占用行列分带，再把令牌单元格
+    归到 (行带, 列带)。返回 (槽位, 表内条目令牌, 令牌所在行)。
+    """
+    cells: list[dict] = []
+    for row_index, tr in enumerate(table._tbl.tr_lst):
+        for tc_index, tc, start, end in _row_cells(tr):
+            tokens = set(ITEM_TOKEN_RE.findall(_node_text(tc)))
+            if tokens:
+                cells.append({"row": row_index, "tc": tc_index,
+                              "start": start, "end": end, "tokens": tokens})
+    if not cells:
+        return [], set(), set()
+
+    used_rows: set[int] = set()
+    used_cols: set[int] = set()
+    for row_index, tr in enumerate(table._tbl.tr_lst):
+        for _, tc, start, end in _row_cells(tr):
+            if _node_text(tc).strip():
+                used_rows.add(row_index)
+                used_cols.update(range(start, end + 1))
+    row_band = _line_bands(used_rows)
+    col_band = _line_bands(used_cols)
+
+    groups: dict[tuple[int, int], list[dict]] = {}
+    for cell in cells:
+        key = (row_band.get(cell["row"], -1), col_band.get(cell["start"], -1))
+        groups.setdefault(key, []).append(cell)
+    slots = sorted(groups.values(), key=lambda group: (group[0]["row"], group[0]["start"]))
+    tokens = set().union(*(cell["tokens"] for cell in cells))
+    rows = {cell["row"] for cell in cells}
+    return slots, tokens, rows
+
+
+def _fill_slot(table_element, group: list[dict], values: dict[str, str]) -> None:
+    trs = table_element.tr_lst
+    for cell in group:
+        tc = trs[cell["row"]].findall(qn("w:tc"))[cell["tc"]]
+        _replace_node_paragraphs(tc, values)
+
+
+def _insert_table_page(template_tbl, parent, previous):
+    """在 previous 之后插入分页符和 template_tbl 的副本，返回副本元素。"""
+    break_p = OxmlElement("w:p")
+    run = OxmlElement("w:r")
+    br = OxmlElement("w:br")
+    br.set(qn("w:type"), "page")
+    run.append(br)
+    break_p.append(run)
+    parent.insert(parent.index(previous) + 1, break_p)
+    copy_tbl = copy.deepcopy(template_tbl)
+    parent.insert(parent.index(previous) + 2, copy_tbl)
+    return copy_tbl
+
+
+def _fill_table_pages(table, header_values: dict[str, str],
+                      item_values: list[dict[str, str]], slots: list[list[dict]],
+                      tokens: set[str], allow_clone: bool) -> None:
+    """按槽位填充一张表；条目多于槽位时复制整表成新页，空槽清空令牌。"""
+    page_slots = len(slots)
+    pages = 1 if not item_values else max(1, (len(item_values) + page_slots - 1) // page_slots)
+    if not allow_clone:
+        pages = 1
+    blank = {token: "" for token in tokens}
+    parent = table._tbl.getparent()
+    template_tbl = copy.deepcopy(table._tbl)  # 未填充的原始表，供后续页复制
+    target = table._tbl
+    for page in range(pages):
+        if page > 0:
+            target = _insert_table_page(template_tbl, parent, target)
+        _replace_node_paragraphs(target, header_values)
+        for slot_index, group in enumerate(slots):
+            index = page * page_slots + slot_index
+            values = item_values[index] if index < len(item_values) else blank
+            _fill_slot(target, group, values)
+
+
+def _clone_item_rows(table, header_values: dict[str, str],
+                     item_values: list[dict[str, str]]) -> None:
+    """列表式模板：含条目令牌的行按条目数克隆。"""
+    marker_row = None
+    for row in table._tbl.tr_lst:
+        if ITEM_TOKEN_RE.search(_node_text(row)):
+            marker_row = row
+            break
+    if marker_row is None:
+        _replace_table(table, header_values)
+        return
+    template_row = copy.deepcopy(marker_row)
+    children = list(table._tbl)
+    insert_at = children.index(marker_row)
+    for row in list(table._tbl.tr_lst):
+        if ITEM_TOKEN_RE.search(_node_text(row)):
+            table._tbl.remove(row)
+    for values in item_values or [{}]:
+        new_row = copy.deepcopy(template_row)
+        table._tbl.insert(insert_at, new_row)
+        insert_at += 1
+        for paragraph_element in new_row.iter(qn("w:p")):
+            replace_in_paragraph(Paragraph(paragraph_element, None), values)
     for row in table._tbl.tr_lst:
         for cell in row.iter(qn("w:tc")):
             _replace_node_paragraphs(cell, header_values)
+
+
+def _replace_table(table, header_values: dict[str, str]) -> None:
+    for row in table._tbl.tr_lst:
+        for cell in row.iter(qn("w:tc")):
+            _replace_node_paragraphs(cell, header_values)
+
+
+def _walk_tables(tables, header_values: dict[str, str],
+                 item_values: list[dict[str, str]], allow_clone: bool = True) -> None:
+    """按表处理：单行令牌走列表式；多行或多区域走槽位式（一篇一槽/一页多篇）。"""
+    items = list(item_values or [])
+    infos = []
+    for table in tables:
+        slots, tokens, token_rows = _table_slots(table)
+        infos.append((table, slots, tokens, token_rows))
+    if not items:
+        for table, *_ in infos:
+            _replace_table(table, header_values)
+        return
+
+    last_slot = max((index for index, info in enumerate(infos) if info[1]), default=-1)
+    cursor = 0
+    for index, (table, slots, tokens, token_rows) in enumerate(infos):
+        if not slots:
+            _replace_table(table, header_values)
+            continue
+        if len(slots) == 1 and len(token_rows) == 1:
+            batch = items[cursor:]
+            if batch:
+                _clone_item_rows(table, header_values, batch)
+                cursor = len(items)
+            else:
+                _replace_table(table, header_values)
+            continue
+        if index == last_slot:
+            batch = items[cursor:]
+            cursor = len(items)
+        else:
+            batch = items[cursor:cursor + len(slots)]
+            cursor += len(batch)
+        _fill_table_pages(table, header_values, batch, slots, tokens, allow_clone)
 
 
 def _replace_node_paragraphs(node, values: dict[str, str]) -> None:
@@ -135,7 +284,7 @@ def _process_section(section, header_values, item_values) -> None:
         section.even_page_header, section.even_page_footer,
     ):
         _replace_paragraphs(container.paragraphs, header_values)
-        _walk_tables(container.tables, header_values, item_values)
+        _walk_tables(container.tables, header_values, item_values, allow_clone=False)
 
 
 def fill_docx(data: bytes, header_values: dict[str, str],
