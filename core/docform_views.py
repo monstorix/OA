@@ -21,8 +21,16 @@ from core import doclist
 from core.decorators import require_perm, role_required
 from core import rbac
 from core import htmlsan
-from core.http_utils import clean_filename, set_attachment, xlsx_response
+from core.http_utils import (
+    DOCX_CONTENT_TYPE,
+    attachment_response,
+    clean_filename,
+    set_attachment,
+    xlsx_response,
+)
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
+from core.docx_template import DocxTemplateError, build_builtin_docx, fill_docx
+from core.template_files import template_path as external_template_path
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import DATE_RE, parse_ids, prefix_text, to_int, user_exists
@@ -681,6 +689,59 @@ def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def _docform_docx_items(context: dict, docs) -> list[dict]:
+    """把稿件整理成 DOCX 条目行令牌；{i_title} 原样，{i_title_full} 带前缀。"""
+    tpl = context["tpl"]
+    platforms = platform_cfg()
+    names = {key: value[0] for key, value in platforms.items()}
+    items = []
+    for index, doc in enumerate(docs, start=1):
+        values = _doc_values(doc, tpl, names)
+        items.append({
+            "{i_seq}": str(index),
+            "{i_title}": values["title_raw"],
+            "{i_title_full}": values["title"],
+            "{i_reporter}": values["reporter"],
+            "{i_gjdate}": values["gjdata"],
+            "{i_doctype}": values["doctype"],
+            "{i_type}": names.get(int(doc.type or 0), "标准"),
+            "{i_tags}": values["tags"],
+            "{i_status}": values["status"],
+            "{i_docid}": values["docid"],
+            "{i_content}": _plain(values["content"]),
+        })
+    return items
+
+
+@role_required()
+def docform_docx(request):
+    denied = _editor_guard(request)
+    if denied:
+        return denied
+    values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
+    context, docs = _print_context(request, values)
+    if not context or not docs:
+        return redirect("docform_picker")
+
+    header = {
+        "{sitename}": site_name(),
+        "{date}": datetime.now().strftime("%Y-%m-%d"),
+        "{count}": str(context["count"]),
+        "{tplname}": (context.get("tpl") or {}).get("name", ""),
+        "{generated_at}": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    items = _docform_docx_items(context, docs)
+    path = external_template_path("docform", "docx")
+    source = path.read_bytes() if path.exists() else build_builtin_docx("docform")
+    try:
+        data = fill_docx(source, header, items)
+    except DocxTemplateError:
+        data = fill_docx(build_builtin_docx("docform"), header, items)
+    name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.docx"
+    return attachment_response(
+        data, clean_filename(name, "docx", fallback="审播单.docx"), DOCX_CONTENT_TYPE)
 
 
 @role_required()

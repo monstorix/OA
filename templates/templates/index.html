@@ -5,7 +5,7 @@
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">模板与栏目</h1>
-  <span class="app-page-sub">先选单据，再选产出路径：自制表管打印，Excel 模板管导出</span>
+  <span class="app-page-sub">先选单据，再选产出路径：自制表管网页打印，文件模板管 Word / Excel 下载</span>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#tplHelp"
@@ -38,14 +38,15 @@
 {# ---------- 产出路径切换 ---------- #}
 <form method="get" action="{% url 'templates' %}" class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <input type="hidden" name="doc" value="{{ active_doc }}">
+  <input type="hidden" name="fmt" value="{{ active_fmt }}">
   <div class="btn-group btn-group-sm" role="group" aria-label="产出路径">
     <label class="btn-check btn-outline theme-primary">
       <input type="radio" name="path" value="table"{% if active_path == 'table' %} checked{% endif %} data-auto-submit>
       <i class="bi bi-table me-1" aria-hidden="true"></i>自制表<span class="d-none sm:d-inline">（打印版式）</span>
     </label>
     <label class="btn-check btn-outline theme-primary">
-      <input type="radio" name="path" value="xlsx"{% if active_path == 'xlsx' %} checked{% endif %} data-auto-submit>
-      <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Excel 模板<span class="d-none sm:d-inline">（XLSX 导出）</span>
+      <input type="radio" name="path" value="file"{% if active_path == 'file' %} checked{% endif %} data-auto-submit>
+      <i class="bi bi-file-earmark me-1" aria-hidden="true"></i>文件模板<span class="d-none sm:d-inline">（Word / Excel）</span>
     </label>
   </div>
 </form>
@@ -62,7 +63,7 @@
       <span class="badge badge-subtle theme-secondary">
         共 {% if active_doc == 'rundown' %}{{ rundown_tpls|length }}{% else %}{{ docform_tpls|length }}{% endif %} 套
       </span>
-      <span class="app-list-hint">决定浏览器打印 / Word 导出的版式</span>
+      <span class="app-list-hint">决定浏览器打印版式；Word 下载无文件模板时回退到这里</span>
       <div class="app-list-actions">
         <a class="btn-solid theme-primary btn-sm"
            href="{% url 'templates' %}?doc={{ active_doc }}&path=table&new=1">
@@ -246,27 +247,38 @@
   </section>
 
 {% else %}
-  {# ======================= 路径 B：Excel 模板 ======================= #}
+  {# ======================= 路径 B：文件模板（Word / Excel） ======================= #}
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-      <h2 class="h6 mb-0">{{ active_label }} XLSX 导出模板</h2>
-      {% if xlsx.exists %}
+      <h2 class="h6 mb-0">{{ active_label }}文件模板</h2>
+      {% if file.exists %}
         <span class="badge badge-subtle theme-success">已上传</span>
       {% else %}
-        <span class="badge badge-subtle theme-secondary">未上传 · 使用系统内置版式</span>
+        <span class="badge badge-subtle theme-secondary">未上传 · 下载时用系统内置版式</span>
       {% endif %}
-      <span class="app-page-sub ms-auto">生效范围：仅「下载 XLSX」</span>
+      <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载；网页打印仍走自制表</span>
     </div>
 
-    {% if xlsx.exists %}
+    <div class="btn-group btn-group-sm mb-3" role="group" aria-label="文件格式">
+      <a class="btn-outline {% if active_fmt == 'docx' %}theme-primary active{% else %}theme-secondary{% endif %}"
+         href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=docx">
+        <i class="bi bi-file-earmark-word me-1" aria-hidden="true"></i>Word (.docx)
+      </a>
+      <a class="btn-outline {% if active_fmt == 'xlsx' %}theme-primary active{% else %}theme-secondary{% endif %}"
+         href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=xlsx">
+        <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Excel (.xlsx)
+      </a>
+    </div>
+
+    {% if file.exists %}
       <p class="fg-3 small mb-2">
-        当前文件：<strong>{{ xlsx.size }} KB</strong>，上传于 {{ xlsx.time }}。
+        当前文件：<strong>{{ file.size }} KB</strong>，上传于 {{ file.time }}。
         下载出来即当前生效的那一份，改完直接「替换上传」。
       </p>
     {% else %}
       <p class="fg-3 small mb-2">
-        还没有上传模板，导出时用系统内置版式（可以直接用）。想自定义列宽、抬头、合并单元格，
-        下载内置模板改完再传即可。
+        还没有上传 {{ file.fmt_label }} 模板，下载时用系统内置版式（可以直接用）。
+        想自定义字体、表格长宽、页边距，下载内置模板改完再传即可。
       </p>
     {% endif %}
 
@@ -274,39 +286,50 @@
     <ol class="list-group list-group-numbered list-group-flush mb-3">
       <li class="list-group-item d-flex flex-wrap align-items-center gap-2 px-0">
         <span class="me-1">下载模板</span>
-        {% if xlsx.exists %}
+        {% if file.exists %}
           <a class="btn-outline theme-secondary btn-sm"
-             href="{% url 'templates' %}?doc={{ active_doc }}&path=xlsx&download={{ active_doc }}">
+             href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}&download=current-{{ active_fmt }}-{{ active_doc }}">
             <i class="bi bi-download me-1"></i>下载当前模板
           </a>
         {% endif %}
         <a class="btn-outline theme-secondary btn-sm"
-           href="{% url 'templates' %}?doc={{ active_doc }}&path=xlsx&download=builtin-{{ active_doc }}">
+           href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}&download=builtin-{{ active_fmt }}-{{ active_doc }}">
           <i class="bi bi-download me-1"></i>下载内置模板
         </a>
-        <span class="app-page-sub">内置模板已填好全部字段令牌，只改样式即可</span>
+        {% if active_fmt == 'docx' %}
+          <a class="btn-outline theme-secondary btn-sm"
+             href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=docx&download=test-docx-{{ active_doc }}">
+            <i class="bi bi-magic me-1"></i>试用填充
+          </a>
+        {% endif %}
+        <span class="app-page-sub">内置模板已写入常用字段令牌，完整清单见下表</span>
       </li>
       <li class="list-group-item px-0">
-        在 Excel 里调整样式与列宽；<strong>字段令牌不要改名</strong>（含义见下表），条目行可复制多行。
+        {% if active_fmt == 'docx' %}
+          在 Word / LibreOffice Writer / WPS 里调整字体、列宽、页边距；
+        {% else %}
+          在 Excel / LibreOffice Calc / WPS 里调整字体、列宽、行高；
+        {% endif %}
+        <strong>字段令牌不要改名</strong>（含义见下表），条目行保留一行即可，系统按条目数复制。
       </li>
       <li class="list-group-item px-0">
-        <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=xlsx"
+        <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}"
               enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2">
           {% csrf_token %}
-          <input type="hidden" name="action" value="xlsx_upload">
+          <input type="hidden" name="action" value="file_upload">
           <input type="hidden" name="kind" value="{{ active_doc }}">
-          <input class="form-control form-control-sm" type="file" name="file" accept=".xlsx" required style="max-width:20rem;">
+          <input type="hidden" name="fmt" value="{{ active_fmt }}">
+          <input class="form-control form-control-sm" type="file" name="file"
+                 accept="{% if active_fmt == 'docx' %}.docx{% else %}.xlsx{% endif %}" required style="max-width:20rem;">
           <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-upload me-1"></i>上传模板</button>
-          {% if xlsx.exists %}
-            <span class="vr"></span>
-          {% endif %}
         </form>
-        {% if xlsx.exists %}
-          <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=xlsx" class="mt-2"
-                data-confirm="确定删除模板吗？删除后回退系统内置版式。" data-danger>
+        {% if file.exists %}
+          <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}" class="mt-2"
+                data-confirm="确定删除 {{ file.fmt_label }} 模板吗？删除后回退系统内置版式。" data-danger>
             {% csrf_token %}
-            <input type="hidden" name="action" value="xlsx_delete">
+            <input type="hidden" name="action" value="file_delete">
             <input type="hidden" name="kind" value="{{ active_doc }}">
+            <input type="hidden" name="fmt" value="{{ active_fmt }}">
             <button class="btn-subtle theme-danger btn-sm" type="submit">
               <i class="bi bi-trash me-1"></i>删除模板（回退内置版式）
             </button>
@@ -314,26 +337,42 @@
         {% endif %}
       </li>
     </ol>
+
+    {% if active_fmt == 'docx' and docx_check.exists %}
+      {% if docx_check.error %}
+        <div class="alert theme-danger" role="alert">{{ docx_check.error }}，请重新上传。</div>
+      {% else %}
+        <div class="alert {% if docx_check.unknown or not docx_check.has_item %}theme-warning{% else %}theme-info{% endif %}" role="alert">
+          已识别 <strong>{{ docx_check.count }}</strong> 个令牌
+          {% if docx_check.unknown %}
+            ；<strong>未知令牌</strong>：{% for token in docx_check.unknown %}<code>{{ token }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}
+          {% endif %}
+          {% if not docx_check.has_item %}
+            ；未发现条目行令牌（如 <code>{i_title}</code>），将只替换表头。
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endif %}
   </section>
 
   <section class="card">
     <div class="card-header">
-      <h2 class="h6 mb-0">字段对照表</h2>
-      <span class="app-page-sub">单元格里填这些令牌，系统按行克隆并保留样式</span>
+      <h2 class="h6 mb-0">字段对照表 · {{ file.fmt_label }}</h2>
+      <span class="app-page-sub">模板里写这些令牌，系统生成时自动替换；条目行令牌按条目数复制</span>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-bordered align-middle mb-0">
         <thead>
-          <tr><th scope="col" style="width:7em;">位置</th><th scope="col" style="width:9em;">令牌</th>
+          <tr><th scope="col" style="width:7em;">位置</th><th scope="col" style="width:10em;">令牌</th>
               <th scope="col">含义</th><th scope="col">示例</th></tr>
         </thead>
         <tbody>
-          {% for row in xlsx_tokens %}
+          {% for row in field_rows %}
             <tr>
-              <td class="text-nowrap fg-3">{{ row.0 }}</td>
-              <td><code>{{ row.1 }}</code></td>
-              <td>{{ row.2 }}</td>
-              <td class="fg-3 small">{{ row.3 }}</td>
+              <td class="text-nowrap fg-3">{{ row.scope }}</td>
+              <td><code>{{ row.token }}</code></td>
+              <td>{{ row.label }}</td>
+              <td class="fg-3 small">{{ row.sample }}</td>
             </tr>
           {% endfor %}
         </tbody>
@@ -536,14 +575,14 @@
   <div class="dialog-body">
     <ol class="mb-3">
       <li><strong>先选单据，再选路径</strong>：串联单与审播单各有自己的一套模板，互不影响。</li>
-      <li><strong>自制表（管打印）</strong>：模板里的「行定义」每行一组「标签 | 取值键」，取值键只能从下拉清单选；同一行加多组会并排显示。
+      <li><strong>自制表（管网页打印）</strong>：模板里的「行定义」每行一组「标签 | 取值键」，取值键只能从下拉清单选；同一行加多组会并排显示。
           设了默认模板后，未指定模板的单据都用它（都未设默认时用第一条）。</li>
-      <li><strong>Excel 模板（管 XLSX 导出）</strong>：只影响「下载 XLSX」，打印仍走自制表。
-          单头写 <code>{sitename}</code>、<code>{date}</code>、<code>{title}</code>、<code>{col}</code>、<code>{totdur}</code>；条目行必须<strong>连续</strong>且含 <code>{i_seq}</code>，其余 <code>{i_colname}</code>、<code>{i_title}</code>、<code>{i_reporter}</code>、<code>{i_duration}</code>、<code>{i_source}</code>、<code>{i_remark}</code> 按行替换，样式与合并单元格会保留。</li>
+      <li><strong>文件模板（管 Word / Excel 下载）</strong>：分 Word (.docx) 与 Excel (.xlsx) 两套，只影响对应格式的下载，网页打印仍走自制表。
+          单头与条目行都按页面下方的「字段对照表」写令牌；条目行保留一行 <code>{i_*}</code> 即可，系统按条目数复制，字体、列宽、页边距按模板保留。</li>
       <li><strong>栏目字典</strong>：只作为编排页的输入建议；与模板行标签同名时会在预览里标注「栏目」，不会自动写进模板。</li>
     </ol>
     <p class="fg-3 small mb-0">
-      未上传 Excel 模板时使用系统内置版式（可以直接用）；把「下载内置模板」的令牌保留、只改字体列宽，再上传即可生效。
+      未上传文件模板时，对应下载使用系统内置版式（可以直接用）；把「下载内置模板」的令牌保留、只改版式，再上传即可生效。
     </p>
   </div>
   <div class="dialog-footer">

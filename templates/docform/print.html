@@ -83,6 +83,7 @@
           </button>
           <div class="menu">
             <a class="menu-item" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
+            <a class="menu-item" href="{% url 'docform_docx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 Word</a>
             <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
           </div>
         </div>

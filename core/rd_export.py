@@ -30,7 +30,7 @@ from core.models import Rundown, RundownTpl
 
 from core.common import parse_date, to_int
 
-from core.rd_common import COL_LABELS, DEFAULT_BLANK_ROWS, MAX_EXPORT, _duration_human, _editor_area_guard, _export_body_html, _export_entry_name, _export_error, _head_text, _item_rows, _parse_export_ids, _print_payload, _sign_lines, _template_for, _text_export, _xlsx_response
+from core.rd_common import COL_LABELS, DEFAULT_BLANK_ROWS, MAX_EXPORT, _duration_human, _editor_area_guard, _export_body_html, _export_entry_name, _export_error, _head_text, _item_rows, _parse_export_ids, _print_payload, _sign_lines, _template_for, _text_export, _xlsx_response, rundown_docx_bytes
 
 @role_required()
 def rd_export(request):
@@ -133,9 +133,10 @@ def rd_export(request):
                         ("\ufeff" + entry["text"]).encode("utf-8"),
                     )
                 else:
+                    external = rundown_docx_bytes(found[entry["id"]])
                     archive.writestr(
                         _export_entry_name(found[entry["id"]], "docx"),
-                        html_to_docx(entry["head"], entry["body"]),
+                        external or html_to_docx(entry["head"], entry["body"]),
                     )
         return attachment_response(
             stream.getvalue(),
@@ -164,6 +165,15 @@ def rd_export(request):
             f"串联单纯文本_{stamp}_{count}份.txt",
             "text/plain",
         )
+
+    if count == 1:
+        external = rundown_docx_bytes(ordered[0])
+        if external is not None:
+            return attachment_response(
+                external,
+                _export_entry_name(ordered[0], "docx"),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
 
     body = '<div class="docx-page-break"></div>'.join(
         entry["body"] for entry in entries

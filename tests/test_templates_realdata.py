@@ -9,22 +9,22 @@ from tests.support import fetch_ok
 pytestmark = pytest.mark.realdata
 
 
-@pytest.mark.parametrize("doc,path", [
-    ("rundown", "table"), ("docform", "table"),
-    ("rundown", "xlsx"), ("docform", "xlsx"),
+@pytest.mark.parametrize("doc,path,extra", [
+    ("rundown", "table", ""), ("docform", "table", ""),
+    ("rundown", "file", "&fmt=docx"), ("docform", "file", "&fmt=xlsx"),
 ])
-def test_workbench_views(admin_client, doc, path):
-    html = fetch_ok(admin_client, "/templates/?doc=%s&path=%s" % (doc, path))
-    assert "Excel 模板" in html, "%s/%s 缺少路径切换" % (doc, path)
+def test_workbench_views(admin_client, doc, path, extra):
+    html = fetch_ok(admin_client, "/templates/?doc=%s&path=%s%s" % (doc, path, extra))
+    assert "文件模板" in html, "%s/%s 缺少路径切换" % (doc, path)
     assert "自制表" in html, "%s/%s 缺少路径切换" % (doc, path)
 
 
-@pytest.mark.parametrize("kind", ["rundown", "docform"])
-def test_builtin_template_download(admin_client, kind):
+@pytest.mark.parametrize("kind,fmt", [("rundown", "docx"), ("docform", "xlsx")])
+def test_builtin_template_download(admin_client, kind, fmt):
     response = admin_client.get(
-        "/templates/?doc=%s&path=xlsx&download=builtin-%s" % (kind, kind))
+        "/templates/?doc=%s&path=file&fmt=%s&download=builtin-%s-%s" % (kind, fmt, fmt, kind))
     assert response.status_code == 200
-    assert response.content[:2] == b"PK", "%s 下载的不是 xlsx" % kind
+    assert response.content[:2] == b"PK", "%s 下载的不是 %s" % (kind, fmt)
     assert "filename*=UTF-8" in response["Content-Disposition"], "%s 文件名未编码" % kind
 
 

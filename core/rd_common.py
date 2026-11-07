@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 import io
+import logging
 import re
 
 from copy import copy
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -24,13 +25,17 @@ from django.utils.html import escape
 
 from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
+from core.docx_template import DocxTemplateError, fill_docx
 
 
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
+from core.template_files import template_path as external_template_path
 from core.common import SAFE_FILENAME, prefix_text, to_int
 from core.tpldefault import get_default_id
+
+logger = logging.getLogger("oa.templates")
 
 COL_LABELS = {
     "seq": "序号",
@@ -245,6 +250,51 @@ def _item_rows(rd: Rundown) -> list[dict]:
             }
         )
     return rows
+
+WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+
+def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None) -> bytes | None:
+    """用外部 DOCX 模板填充串联单；未上传或模板损坏时返回 None。"""
+    path = external_template_path("rundown", "docx")
+    if not path.exists():
+        return None
+    rows = _item_rows(rd) if rows is None else rows
+    total_seconds, bad = _duration_sum(rows)
+    duration = _duration_human(total_seconds)
+    if bad:
+        duration += "（另有 %d 条待核）" % bad
+    date_text = rd.rdate.strftime("%Y-%m-%d") if rd.rdate else ""
+    weekday = WEEKDAY_NAMES[rd.rdate.weekday()] if rd.rdate else ""
+    header = {
+        "{sitename}": site_name(),
+        "{date}": date_text,
+        "{weekday}": weekday,
+        "{title}": rd.title or "",
+        "{col}": rd.colname or "",
+        "{colname}": rd.colname or "",
+        "{totdur}": duration,
+        "{count}": str(len(rows)),
+        "{creator}": rd.creator_name or "",
+        "{generated_at}": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    }
+    items = []
+    for seq, row in enumerate(rows, start=1):
+        items.append({
+            "{i_seq}": str(seq),
+            "{i_colname}": row["colname"] or rd.colname or "",
+            "{i_title}": row["title"] or "",
+            "{i_reporter}": row["reporter"] or "",
+            "{i_duration}": row["duration"] or "",
+            "{i_source}": row["source"] or "",
+            "{i_remark}": row["remark"] or "",
+            "{i_docid}": ("#%d" % row["doc_id"]) if row["doc_id"] else "",
+            "{i_type}": "系统稿件" if row["doc_id"] else "自拟",
+        })
+    try:
+        return fill_docx(path.read_bytes(), header, items)
+    except (DocxTemplateError, OSError):
+        logger.warning("串联单 DOCX 模板不可用，回退内置 Word 导出", exc_info=True)
+        return None
 
 def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     total = 0
