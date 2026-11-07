@@ -14,6 +14,7 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from docx import Document
+from openpyxl import Workbook, load_workbook
 
 from core import rbac
 from core.docx_template import build_builtin_docx
@@ -187,3 +188,54 @@ def test_docform_docx_endpoint(editor_client, db, media_root):
     text = _docx_text(response.content)
     assert "县城新区正式通车" in text
     assert "__docform_reporter__" in text
+
+
+def test_docform_xlsx_form_template_with_merged_cells(editor_client, db, media_root):
+    """一篇一表的表单式模板：多行令牌 + 合并单元格，不能因 MergedCell 报 500。"""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "稿件审发签    共 {count} 篇"
+    sheet.merge_cells("A1:F1")
+    sheet["A2"] = "新闻标题"
+    sheet["B2"] = "  {i_title_full}"
+    sheet.merge_cells("B2:F2")
+    sheet["A3"] = "稿件来源"
+    sheet["B3"] = "{i_reporter}"
+    sheet.merge_cells("B3:C3")
+    sheet["D3"] = "播出时间"
+    sheet["E3"] = "{i_gjdate}"
+    sheet.merge_cells("E3:F3")
+    sheet["A4"] = "初审"
+    sheet["B4"] = "签字："
+    sheet.merge_cells("B4:F4")
+
+    path = template_path("docform", "xlsx")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    workbook.save(path)
+
+    reporter = OAUser.objects.create(username="__xlsx_reporter__")
+    first = Doc.objects.create(
+        DocTitle="头条一", DocContent="<p>一</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    second = Doc.objects.create(
+        DocTitle="头条二", DocContent="<p>二</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 6),
+    )
+
+    response = editor_client.get(
+        "/docform/xlsx/", {"ids": "%d,%d" % (first.id, second.id)})
+    assert response.status_code == 200
+    result = load_workbook(BytesIO(response.content))
+    assert len(result.worksheets) == 2, "表单式模板应为每篇一张工作表"
+
+    texts = []
+    for ws in result.worksheets:
+        texts.append("\n".join(
+            str(cell.value) for row in ws.iter_rows() for cell in row
+            if isinstance(cell.value, str)))
+        assert len(ws.merged_cells.ranges) >= 4, "复制工作表后合并单元格丢失"
+    assert "头条一" in texts[0] and "头条二" not in texts[0]
+    assert "头条二" in texts[1] and "头条一" not in texts[1]
+    assert "__xlsx_reporter__" in texts[0]
+    assert "{i_" not in texts[0] + texts[1], "下载结果仍残留条目令牌"

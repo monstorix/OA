@@ -578,121 +578,8 @@ def _docform_xlsx_template_path():
     return xlsx_template_path("docform")
 
 
-def _docform_xlsx_items(docs) -> list[dict]:
-    """把稿件整理成 XLSX 条目行所需的令牌值。"""
-    from core.doclist import tag_map
-    from core.models import OAUser
-    from core.tagconfig import platform_cfg
-
-    ids = [doc.id for doc in docs]
-    names = dict(OAUser.objects.filter(
-        id__in=[doc.Reporter for doc in docs if doc.Reporter]
-    ).values_list("id", "username"))
-    tags = tag_map(ids)
-    platforms = platform_cfg()
-    status_text = {1: "已通过", 2: "未通过"}
-    items = []
-    for index, doc in enumerate(docs, start=1):
-        doc_tags = tags.get(doc.id) or []
-        items.append({
-            "{i_seq}": str(index),
-            "{i_title}": doc.DocTitle or "",
-            "{i_reporter}": names.get(doc.Reporter, ""),
-            "{i_gjdate}": doc.gjdata.strftime("%Y-%m-%d") if doc.gjdata else "",
-            "{i_type}": platforms.get(int(doc.type or 0), ("标准", "#888"))[0],
-            "{i_tags}": "、".join(t.get("name", "") for t in doc_tags),
-            "{i_status}": status_text.get(int(doc.status or 0), "未审"),
-        })
-    return items
-
-
-def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
-    """按模板里的 {i_*} 行克隆填充，保留字体/边框/填充/行高/合并单元格。"""
-    from copy import copy
-
-    from openpyxl import load_workbook
-
-    from core.siteconfig import site_name
-
-    workbook = load_workbook(path)
-    sheet = workbook.worksheets[0]
-    head = {
-        "{sitename}": site_name(),
-        "{date}": datetime.now().strftime("%Y-%m-%d"),
-        "{count}": str(context.get("count") or len(docs)),
-        "{tplname}": (context.get("tpl") or {}).get("name", ""),
-    }
-    for row in sheet.iter_rows():
-        for cell in row:
-            if isinstance(cell.value, str):
-                for key, value in head.items():
-                    cell.value = cell.value.replace(key, value)
-
-    marker = 0
-    for row_index in range(1, sheet.max_row + 1):
-        if any(
-            isinstance(sheet.cell(row=row_index, column=col_index).value, str)
-            and "{i_" in sheet.cell(row=row_index, column=col_index).value
-            for col_index in range(1, sheet.max_column + 1)
-        ):
-            marker = row_index
-            break
-
-    if not marker:
-        buffer = io.BytesIO()
-        workbook.save(buffer)
-        return buffer.getvalue()
-
-    max_col = sheet.max_column
-    templates = [sheet.cell(row=marker, column=c).value for c in range(1, max_col + 1)]
-    styles = []
-    for c in range(1, max_col + 1):
-        cell = sheet.cell(row=marker, column=c)
-        styles.append({
-            "font": copy(cell.font),
-            "fill": copy(cell.fill),
-            "border": copy(cell.border),
-            "alignment": copy(cell.alignment),
-            "number_format": cell.number_format,
-        })
-    height = sheet.row_dimensions[marker].height
-
-    items = _docform_xlsx_items(docs)
-    need = max(len(items), 1)
-    if need > 1:
-        sheet.insert_rows(marker + 1, need - 1)
-    blank = {key: "" for key in ("{i_seq}", "{i_title}", "{i_reporter}", "{i_gjdate}",
-                                 "{i_type}", "{i_tags}", "{i_status}")}
-
-    for index in range(need):
-        row = marker + index
-        values = items[index] if index < len(items) else blank
-        if height:
-            sheet.row_dimensions[row].height = height
-        for c in range(1, max_col + 1):
-            cell = sheet.cell(row=row, column=c)
-            template_value = templates[c - 1]
-            if isinstance(template_value, str):
-                text = template_value
-                for key, value in values.items():
-                    text = text.replace(key, value)
-                cell.value = text
-            else:
-                cell.value = template_value
-            style = styles[c - 1]
-            cell.font = copy(style["font"])
-            cell.fill = copy(style["fill"])
-            cell.border = copy(style["border"])
-            cell.alignment = copy(style["alignment"])
-            cell.number_format = style["number_format"]
-
-    buffer = io.BytesIO()
-    workbook.save(buffer)
-    return buffer.getvalue()
-
-
-def _docform_docx_items(context: dict, docs) -> list[dict]:
-    """把稿件整理成 DOCX 条目行令牌；{i_title} 原样，{i_title_full} 带前缀。"""
+def _docform_items(context: dict, docs) -> list[dict]:
+    """把稿件整理成文件模板条目令牌；Word / Excel 共用同一字段契约。"""
     tpl = context["tpl"]
     platforms = platform_cfg()
     names = {key: value[0] for key, value in platforms.items()}
@@ -715,6 +602,143 @@ def _docform_docx_items(context: dict, docs) -> list[dict]:
     return items
 
 
+ITEM_TOKENS = (
+    "{i_seq}", "{i_title}", "{i_title_full}", "{i_reporter}", "{i_gjdate}",
+    "{i_doctype}", "{i_type}", "{i_tags}", "{i_status}", "{i_docid}", "{i_content}",
+)
+
+
+def _fill_sheet_tokens(sheet, values: dict[str, str]) -> None:
+    """替换整张表里的字符串令牌；合并区域的非左上角单元格不可写，直接跳过。"""
+    from openpyxl.cell.cell import MergedCell
+
+    for row in sheet.iter_rows():
+        for cell in row:
+            if isinstance(cell, MergedCell) or not isinstance(cell.value, str):
+                continue
+            text = cell.value
+            for key, value in values.items():
+                text = text.replace(key, value)
+            if text != cell.value:
+                cell.value = text
+
+
+def _token_rows(sheet) -> list[int]:
+    return [
+        row_index
+        for row_index in range(1, sheet.max_row + 1)
+        if any(
+            isinstance(sheet.cell(row=row_index, column=col_index).value, str)
+            and "{i_" in sheet.cell(row=row_index, column=col_index).value
+            for col_index in range(1, sheet.max_column + 1)
+        )
+    ]
+
+
+def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
+    """按条目令牌填充外部 XLSX 模板，保留字体/边框/填充/行高/合并单元格。
+
+    单条令牌行 → 列表式：克隆该行，一篇一行。
+    多条令牌行 → 表单式：整张表是一个单据，一篇一张工作表。
+    合并区域的非左上角单元格（MergedCell）不写入，避免 xlsx 只读属性报错。
+    """
+    from copy import copy
+
+    from openpyxl import load_workbook
+
+    from core.siteconfig import site_name
+
+    workbook = load_workbook(path)
+    sheet = workbook.worksheets[0]
+    head = {
+        "{sitename}": site_name(),
+        "{date}": datetime.now().strftime("%Y-%m-%d"),
+        "{count}": str(context.get("count") or len(docs)),
+        "{tplname}": (context.get("tpl") or {}).get("name", ""),
+    }
+    items = _docform_items(context, docs)
+    marker_rows = _token_rows(sheet)
+
+    if len(marker_rows) > 1:
+        # 表单式模板：一篇一张工作表，整表替换，天然保留合并与版式。
+        sheets = [sheet]
+        sheets.extend(workbook.copy_worksheet(sheet) for _ in range(max(len(items) - 1, 0)))
+        for index, target in enumerate(sheets):
+            values = dict(head)
+            if index < len(items):
+                values.update(items[index])
+            _fill_sheet_tokens(target, values)
+            target.title = "审播单%d" % (index + 1)
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
+    _fill_sheet_tokens(sheet, head)
+    if not marker_rows:
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
+    marker = marker_rows[0]
+    max_col = sheet.max_column
+    templates = [sheet.cell(row=marker, column=c).value for c in range(1, max_col + 1)]
+    styles = []
+    for c in range(1, max_col + 1):
+        cell = sheet.cell(row=marker, column=c)
+        styles.append({
+            "font": copy(cell.font),
+            "fill": copy(cell.fill),
+            "border": copy(cell.border),
+            "alignment": copy(cell.alignment),
+            "number_format": cell.number_format,
+        })
+    height = sheet.row_dimensions[marker].height
+    marker_merges = [
+        (rng.min_col, rng.max_col)
+        for rng in sheet.merged_cells.ranges
+        if rng.min_row == marker and rng.max_row == marker
+    ]
+
+    need = max(len(items), 1)
+    if need > 1:
+        sheet.insert_rows(marker + 1, need - 1)
+        for row in range(marker + 1, marker + need):
+            for min_col, max_col in marker_merges:
+                sheet.merge_cells(
+                    start_row=row, start_column=min_col, end_row=row, end_column=max_col)
+    blank = {key: "" for key in ITEM_TOKENS}
+
+    from openpyxl.cell.cell import MergedCell
+
+    for index in range(need):
+        row = marker + index
+        values = items[index] if index < len(items) else blank
+        if height:
+            sheet.row_dimensions[row].height = height
+        for c in range(1, max_col + 1):
+            cell = sheet.cell(row=row, column=c)
+            if isinstance(cell, MergedCell):
+                continue
+            template_value = templates[c - 1]
+            if isinstance(template_value, str):
+                text = template_value
+                for key, value in values.items():
+                    text = text.replace(key, value)
+                cell.value = text
+            else:
+                cell.value = template_value
+            style = styles[c - 1]
+            cell.font = copy(style["font"])
+            cell.fill = copy(style["fill"])
+            cell.border = copy(style["border"])
+            cell.alignment = copy(style["alignment"])
+            cell.number_format = style["number_format"]
+
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
 @role_required()
 def docform_docx(request):
     denied = _editor_guard(request)
@@ -732,7 +756,7 @@ def docform_docx(request):
         "{tplname}": (context.get("tpl") or {}).get("name", ""),
         "{generated_at}": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
-    items = _docform_docx_items(context, docs)
+    items = _docform_items(context, docs)
     path = external_template_path("docform", "docx")
     source = path.read_bytes() if path.exists() else build_builtin_docx("docform")
     try:

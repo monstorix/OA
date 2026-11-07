@@ -310,7 +310,12 @@
         {% else %}
           在 Excel / LibreOffice Calc / WPS 里调整字体、列宽、行高；
         {% endif %}
-        <strong>字段令牌不要改名</strong>（含义见下表），条目行保留一行即可，系统按条目数复制。
+        <strong>字段令牌不要改名</strong>（含义见下表）。
+        {% if active_fmt == 'docx' %}
+          条目令牌放在同一行，系统按篇复制该行。
+        {% else %}
+          条目令牌在同一行时按篇复制该行；分布在多行时按篇复制整张工作表（一篇一表）。
+        {% endif %}
       </li>
       <li class="list-group-item px-0">
         <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}"
@@ -578,7 +583,8 @@
       <li><strong>自制表（管网页打印）</strong>：模板里的「行定义」每行一组「标签 | 取值键」，取值键只能从下拉清单选；同一行加多组会并排显示。
           设了默认模板后，未指定模板的单据都用它（都未设默认时用第一条）。</li>
       <li><strong>文件模板（管 Word / Excel 下载）</strong>：分 Word (.docx) 与 Excel (.xlsx) 两套，只影响对应格式的下载，网页打印仍走自制表。
-          单头与条目行都按页面下方的「字段对照表」写令牌；条目行保留一行 <code>{i_*}</code> 即可，系统按条目数复制，字体、列宽、页边距按模板保留。</li>
+          单头与条目都按页面下方的「字段对照表」写令牌，字体、列宽、页边距按模板保留。
+          Word 把条目令牌放在同一行；Excel 条目令牌在同一行时按篇复制该行，分布在多行时按篇复制整张工作表。</li>
       <li><strong>栏目字典</strong>：只作为编排页的输入建议；与模板行标签同名时会在预览里标注「栏目」，不会自动写进模板。</li>
     </ol>
     <p class="fg-3 small mb-0">
