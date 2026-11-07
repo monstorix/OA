@@ -5,8 +5,8 @@
     单据：串联单 / 审播单
     路径：自制表（网页打印版式）  或  文件模板（Word / Excel 外部模板）
 
-自制表与文件模板互不锁定：文件模板当前只影响对应格式的下载，网页打印仍走自制表；
-后续版本再解耦打印路径。
+自制表与文件模板互不锁定：文件模板当前只影响对应格式的下载，另可生成 PDF 预览/打印；
+网页打印仍以自制表为默认来源，后续版本再完全解耦。
 DOCX / XLSX 模板文件存放在 MEDIA_ROOT，分别由 `docx_template` / openpyxl 填充。
 """
 
@@ -14,9 +14,11 @@ from __future__ import annotations
 
 from io import BytesIO
 
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
+from core import office_pdf
 from core.common import is_editor, to_int
 from core.decorators import role_required
 from core.docx_template import (
@@ -25,7 +27,12 @@ from core.docx_template import (
     fill_docx,
     inspect_docx,
 )
-from core.http_utils import DOCX_CONTENT_TYPE, XLSX_CONTENT_TYPE, attachment_response
+from core.http_utils import (
+    DOCX_CONTENT_TYPE,
+    XLSX_CONTENT_TYPE,
+    attachment_response,
+    inline_pdf_response,
+)
 from core.models import DocformTpl, RundownCol, RundownTpl
 from core.template_fields import fields as template_fields
 from core.template_fields import sample_header, sample_items
@@ -147,6 +154,16 @@ def _download(request):
         return attachment_response(build_builtin_xlsx(kind), "内置模板_%s.xlsx" % label,
                                    XLSX_CONTENT_TYPE)
     path = template_path(kind, fmt)
+    if what.startswith("testpdf"):
+        if fmt != "docx":
+            return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=notest" % (kind, fmt))
+        data = path.read_bytes() if path.exists() else build_builtin_docx(kind)
+        data = fill_docx(data, sample_header(kind), sample_items(kind))
+        try:
+            pdf = office_pdf.convert_to_pdf(data, ".docx")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
+        return inline_pdf_response(pdf, "试用填充_%s.pdf" % label)
     if what.startswith("test"):
         if fmt == "docx":
             data = path.read_bytes() if path.exists() else build_builtin_docx(kind)
@@ -428,6 +445,7 @@ def template_page(request):
             "active_path": active_path,
             "active_fmt": active_fmt,
             "active_label": XLSX_LABELS[active_doc],
+            "pdf_available": office_pdf.available(),
             "rundown_tpls": rundown_tpls,
             "docform_tpls": docform_tpls,
             "columns": list(RundownCol.objects.order_by("sortno", "id")[:100]),

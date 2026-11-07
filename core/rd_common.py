@@ -25,7 +25,7 @@ from django.utils.html import escape
 
 from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
-from core.docx_template import DocxTemplateError, fill_docx
+from core.docx_template import DocxTemplateError, build_builtin_docx, fill_docx
 
 
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
@@ -253,10 +253,11 @@ def _item_rows(rd: Rundown) -> list[dict]:
 
 WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
-def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None) -> bytes | None:
-    """用外部 DOCX 模板填充串联单；未上传或模板损坏时返回 None。"""
+def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
+                       use_builtin: bool = False) -> bytes | None:
+    """用外部 DOCX 模板填充串联单；未上传时按 ``use_builtin`` 回退内置版式。"""
     path = external_template_path("rundown", "docx")
-    if not path.exists():
+    if not path.exists() and not use_builtin:
         return None
     rows = _item_rows(rd) if rows is None else rows
     total_seconds, bad = _duration_sum(rows)
@@ -291,7 +292,8 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None) -> bytes | N
             "{i_type}": "系统稿件" if row["doc_id"] else "自拟",
         })
     try:
-        return fill_docx(path.read_bytes(), header, items)
+        source = path.read_bytes() if path.exists() else build_builtin_docx("rundown")
+        return fill_docx(source, header, items)
     except (DocxTemplateError, OSError):
         logger.warning("串联单 DOCX 模板不可用，回退内置 Word 导出", exc_info=True)
         return None

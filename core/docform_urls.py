@@ -10,4 +10,5 @@ urlpatterns = [
     path("print/", docform_views.docform_print, name="docform_print"),
     path("xlsx/", docform_views.docform_xlsx, name="docform_xlsx"),
     path("docx/", docform_views.docform_docx, name="docform_docx"),
+    path("pdf/", docform_views.docform_pdf, name="docform_pdf"),
 ]

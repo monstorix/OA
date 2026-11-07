@@ -301,6 +301,13 @@
              href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=docx&download=test-docx-{{ active_doc }}">
             <i class="bi bi-magic me-1"></i>试用填充
           </a>
+          {% if pdf_available %}
+            <a class="btn-outline theme-secondary btn-sm"
+               href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=docx&download=testpdf-docx-{{ active_doc }}"
+               target="_blank" rel="noopener">
+              <i class="bi bi-filetype-pdf me-1"></i>试用 PDF 预览
+            </a>
+          {% endif %}
         {% endif %}
         <span class="app-page-sub">内置模板已写入常用字段令牌，完整清单见下表</span>
       </li>

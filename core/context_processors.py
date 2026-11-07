@@ -37,10 +37,11 @@ NAV_SECTIONS = (
 
             ("scores", "稿件计分", "bi-star", {"scores", "score_save", "score_report"}, "scores.view"),
             ("docform_picker", "审播单", "bi-clipboard-check",
-             {"docform_picker", "docform_print", "docform_xlsx", "docform_meta"},
+             {"docform_picker", "docform_print", "docform_docx", "docform_pdf",
+              "docform_xlsx", "docform_meta"},
              "docform.use"),
             ("rd_list", "播出串联单", "bi-list-ol",
-             {"rd_list", "rd_edit", "rd_print", "rd_create", "rd_delete", "rd_meta",
+             {"rd_list", "rd_edit", "rd_print", "rd_pdf", "rd_create", "rd_delete", "rd_meta",
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_save_items", "rd_delete_item",
               "rd_move_item", "rd_item_quick_edit", "rd_pick", "rd_options",
               "rd_append_docs", "rd_export", "rd_xlsx"},

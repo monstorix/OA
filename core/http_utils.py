@@ -21,6 +21,7 @@ from core.common import SAFE_FILENAME
 DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ZIP_CONTENT_TYPE = "application/zip"
+PDF_CONTENT_TYPE = "application/pdf"
 
 def clean_filename(title: str, ext: str, *, prefix: str | int | None = None,
                    used: set[str] | None = None, fallback: str = "未命名稿件") -> str:
@@ -69,3 +70,12 @@ def zip_response(entries, filename: str) -> HttpResponse:
         for entry_name, payload in entries:
             bundle.writestr(entry_name, payload)
     return attachment_response(buffer.getvalue(), filename, ZIP_CONTENT_TYPE)
+
+def inline_pdf_response(data, filename: str) -> HttpResponse:
+    """浏览器内预览/打印：inline 展示 PDF，且不缓存。"""
+    response = HttpResponse(data, content_type=PDF_CONTENT_TYPE)
+    response["Content-Disposition"] = (
+        "inline; filename=\"preview.pdf\"; filename*=UTF-8''%s" % quote(filename)
+    )
+    response["Cache-Control"] = "no-store"
+    return response

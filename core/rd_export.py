@@ -17,14 +17,16 @@ from datetime import datetime
 
 
 
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.html import escape
 
 
 from core.decorators import role_required
 
+from core import office_pdf
 from core.docx_export import html_to_docx
-from core.http_utils import attachment_response
+from core.http_utils import attachment_response, clean_filename, inline_pdf_response
 from core.models import Rundown, RundownTpl
 
 
@@ -223,6 +225,7 @@ def rd_print(request, rd_id: int):
             "signstyle": tpl["signstyle"],
             "sign_inline": tpl["signstyle"] == 1,
             "sign_name_span": max(0, len(tpl["cols"]) - 2),
+            "pdf_available": office_pdf.available(),
             "ed_data": {
                 "rd": rundown.id,
                 "cols": tpl["cols"],
@@ -230,6 +233,28 @@ def rd_print(request, rd_id: int):
             },
         },
     )
+
+@role_required()
+def rd_pdf(request, rd_id: int):
+    """把填充后的 Word 模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    data = rundown_docx_bytes(rundown, use_builtin=True)
+    if data is None:
+        return HttpResponse("串联单 Word 模板不可用", status=503,
+                            content_type="text/plain; charset=utf-8")
+    try:
+        pdf = office_pdf.convert_to_pdf(data, ".docx")
+    except office_pdf.PdfConversionError as exc:
+        return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
+    stamp = rundown.rdate.strftime("%Y%m%d") if rundown.rdate else datetime.now().strftime("%Y%m%d")
+    name = f"串联单_{stamp}_{rundown.title or '未命名'}.pdf"
+    return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="串联单.pdf"))
+
 
 @role_required()
 def rd_xlsx(request, rd_id: int):

@@ -85,6 +85,9 @@
             <a class="menu-item" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
             <a class="menu-item" href="{% url 'docform_docx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 Word</a>
             <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" download>下载 XLSX</a>
+            {% if pdf_available %}
+            <a class="menu-item" href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
+            {% endif %}
           </div>
         </div>
         <button type="button" class="btn-solid theme-primary btn-sm" id="rdxPrintBtn">

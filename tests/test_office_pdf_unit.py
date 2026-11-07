@@ -1,0 +1,38 @@
+"""F3 PDF 转换服务：失败路径为单测，真实转换归 integration（需 LibreOffice）。"""
+
+from __future__ import annotations
+
+import shutil
+from io import BytesIO
+
+import pytest
+from docx import Document
+
+from core import office_pdf
+
+PDF_READY = bool(shutil.which("libreoffice") or shutil.which("soffice"))
+
+
+def test_rejects_unsupported_suffix():
+    with pytest.raises(office_pdf.PdfConversionError):
+        office_pdf.convert_to_pdf(b"x", ".txt")
+
+
+def test_reports_missing_libreoffice(monkeypatch):
+    monkeypatch.setattr(office_pdf, "_binary", lambda: None)
+    assert office_pdf.available() is False
+    with pytest.raises(office_pdf.PdfConversionError) as exc:
+        office_pdf.convert_to_pdf(b"x", ".docx")
+    assert "LibreOffice" in str(exc.value)
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(not PDF_READY, reason="LibreOffice 未安装")
+def test_converts_docx_to_pdf():
+    document = Document()
+    document.add_paragraph("中文测试")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    pdf = office_pdf.convert_to_pdf(buffer.getvalue(), ".docx")
+    assert pdf.startswith(b"%PDF")

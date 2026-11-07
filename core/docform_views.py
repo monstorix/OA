@@ -13,11 +13,12 @@ import re
 from datetime import date, datetime, time
 
 from django.db import connection, transaction
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from core import doclist
+from core import office_pdf
 from core.decorators import require_perm, role_required
 from core import rbac
 from core import htmlsan
@@ -25,6 +26,7 @@ from core.http_utils import (
     DOCX_CONTENT_TYPE,
     attachment_response,
     clean_filename,
+    inline_pdf_response,
     set_attachment,
     xlsx_response,
 )
@@ -548,6 +550,7 @@ def docform_print(request):
     if not context or not docs:
         return redirect("docform_picker")
     context["offline"] = (request.GET.get("dl") or "") == "1"
+    context["pdf_available"] = office_pdf.available()
     if not context["offline"]:
         context["users_data"] = [
             {"id": u.id, "name": u.username or ""}
@@ -851,16 +854,8 @@ def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
     return buffer.getvalue()
 
 
-@role_required()
-def docform_docx(request):
-    denied = _editor_guard(request)
-    if denied:
-        return denied
-    values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _print_context(request, values)
-    if not context or not docs:
-        return redirect("docform_picker")
-
+def _docform_docx_bytes(context: dict, docs: list[Doc]) -> bytes:
+    """当前稿件按 Word 文件模板填充；模板缺失或损坏时回退内置版式。"""
     header = {
         "{sitename}": site_name(),
         "{date}": datetime.now().strftime("%Y-%m-%d"),
@@ -872,12 +867,44 @@ def docform_docx(request):
     path = external_template_path("docform", "docx")
     source = path.read_bytes() if path.exists() else build_builtin_docx("docform")
     try:
-        data = fill_docx(source, header, items)
+        return fill_docx(source, header, items)
     except DocxTemplateError:
-        data = fill_docx(build_builtin_docx("docform"), header, items)
+        return fill_docx(build_builtin_docx("docform"), header, items)
+
+
+@role_required()
+def docform_docx(request):
+    denied = _editor_guard(request)
+    if denied:
+        return denied
+    values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
+    context, docs = _print_context(request, values)
+    if not context or not docs:
+        return redirect("docform_picker")
+
+    data = _docform_docx_bytes(context, docs)
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.docx"
     return attachment_response(
         data, clean_filename(name, "docx", fallback="审播单.docx"), DOCX_CONTENT_TYPE)
+
+
+@role_required()
+def docform_pdf(request):
+    """把填充后的 Word 模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
+    denied = _editor_guard(request)
+    if denied:
+        return denied
+    values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
+    context, docs = _print_context(request, values)
+    if not context or not docs:
+        return redirect("docform_picker")
+
+    try:
+        pdf = office_pdf.convert_to_pdf(_docform_docx_bytes(context, docs), ".docx")
+    except office_pdf.PdfConversionError as exc:
+        return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
+    name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.pdf"
+    return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="审播单.pdf"))
 
 
 @role_required()

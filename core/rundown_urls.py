@@ -34,5 +34,6 @@ urlpatterns = [
     ),
     path("<int:rd_id>/delete/", rd_list.rd_delete, name="rd_delete"),
     path("<int:rd_id>/print/", rd_export.rd_print, name="rd_print"),
+    path("<int:rd_id>/pdf/", rd_export.rd_pdf, name="rd_pdf"),
     path("<int:rd_id>/xlsx/", rd_export.rd_xlsx, name="rd_xlsx"),
 ]

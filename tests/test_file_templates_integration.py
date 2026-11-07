@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import shutil
 from datetime import date, datetime
 from io import BytesIO
 
@@ -19,12 +20,15 @@ from openpyxl import Workbook, load_workbook
 
 from core import rbac
 from core.docx_template import build_builtin_docx
-from core.http_utils import DOCX_CONTENT_TYPE
+from core.http_utils import DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE
 from core.models import Doc, OAUser, Rundown, RundownItem
 from core.rd_common import rundown_docx_bytes
 from core.template_files import template_path
 
 pytestmark = pytest.mark.integration
+
+PDF_READY = bool(shutil.which("libreoffice") or shutil.which("soffice"))
+pdf_test = pytest.mark.skipif(not PDF_READY, reason="LibreOffice 未安装")
 
 
 def _session_client(uid: int, group: str = "") -> Client:
@@ -176,6 +180,25 @@ def test_rundown_docx_bytes_without_template_returns_none(db, media_root):
     assert rundown_docx_bytes(rundown) is None
 
 
+@pdf_test
+def test_rundown_pdf_endpoint(editor_client, db, media_root):
+    """无外部 Word 模板时，PDF 回退内置串联单版式。"""
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="今日要闻", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="县城新区正式通车",
+        reporter="李四", duration="1:20", source="本台",
+    )
+
+    response = editor_client.get("/rundown/%d/pdf/" % rundown.id)
+    assert response.status_code == 200
+    assert response["Content-Type"] == PDF_CONTENT_TYPE
+    assert "inline" in response["Content-Disposition"]
+    assert response.content.startswith(b"%PDF")
+
+
 def test_docform_docx_endpoint(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__docform_reporter__")
     doc = Doc.objects.create(
@@ -189,6 +212,33 @@ def test_docform_docx_endpoint(editor_client, db, media_root):
     text = _docx_text(response.content)
     assert "县城新区正式通车" in text
     assert "__docform_reporter__" in text
+
+
+@pdf_test
+def test_docform_pdf_endpoint(editor_client, db, media_root):
+    reporter = OAUser.objects.create(username="__pdf_reporter__")
+    doc = Doc.objects.create(
+        DocTitle="县城新区正式通车", DocContent="<p>今天正式通车。</p>",
+        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+
+    response = editor_client.get("/docform/pdf/", {"ids": str(doc.id)})
+    assert response.status_code == 200
+    assert response["Content-Type"] == PDF_CONTENT_TYPE
+    assert "inline" in response["Content-Disposition"]
+    assert response.content.startswith(b"%PDF")
+
+
+@pdf_test
+def test_template_trial_pdf_preview(editor_client, db, media_root):
+    """模板工作台的「试用 PDF 预览」不读取真实库，直接生成示例 PDF。"""
+    response = editor_client.get("/templates/", {
+        "doc": "docform", "path": "file", "fmt": "docx",
+        "download": "testpdf-docx-docform",
+    })
+    assert response.status_code == 200
+    assert response["Content-Type"] == PDF_CONTENT_TYPE
+    assert response.content.startswith(b"%PDF")
 
 
 def test_docform_docx_dual_slot_template(editor_client, db, media_root):
