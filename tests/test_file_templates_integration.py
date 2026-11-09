@@ -1102,3 +1102,74 @@ def test_print_pages_are_read_only(editor_client, db, media_root):
     gone = editor_client.post(
         "/rundown/%d/items/quick-edit/" % rundown.id, {"n": "1"})
     assert gone.status_code == 404
+
+
+def test_doc_print_uses_template_and_posted_content(
+        editor_client, db, media_root, monkeypatch):
+    """单篇打印走稿件 Word 模板，并用编辑器提交的当前标题/正文。"""
+    reporter = OAUser.objects.create(username="__doc_print__")
+    doc = Doc.objects.create(
+        DocTitle="旧标题", DocContent="<p>旧正文</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    document = Document()
+    document.add_paragraph("打印模板标记")
+    document.add_paragraph("{doc_title}")
+    document.add_paragraph("{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+    save_output_template("doc", "docx", "打印模板", buffer.getvalue(), "print.docx")
+
+    captured: list[bytes] = []
+    monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: True)
+    monkeypatch.setattr(
+        "core.docs_export.office_pdf.convert_to_pdf",
+        lambda data, ext: captured.append(data) or b"%PDF-1.4",
+    )
+    response = editor_client.post("/docs/print/", {
+        "doc_id": str(doc.id),
+        "DocTitle": "打印新标题",
+        "EditorContent": "<p>打印新正文</p>",
+    })
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("application/pdf")
+    text = _docx_text(captured[0])
+    assert "打印模板标记" in text
+    assert "打印新标题" in text
+    assert "打印新正文" in text
+    assert "旧标题" not in text
+
+
+def test_doc_print_new_doc_falls_back_to_html(editor_client, db, monkeypatch):
+    """未保存的新稿也能打印；无 PDF 时回退网页稿纸。"""
+    monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: False)
+    response = editor_client.post("/docs/print/", {
+        "doc_id": "0",
+        "DocTitle": "新稿标题",
+        "EditorContent": "<p>新稿正文</p>",
+        "doc_type": "1",
+        "reporter": "临时记者",
+        "tags": "时政",
+    })
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "新稿标题" in html
+    assert "新稿正文" in html
+    assert "新媒体稿件" in html
+    assert "未审" in html
+    assert "未找到自定义稿件模板" in html
+
+
+def test_doc_print_get_saved_doc_html_fallback(
+        editor_client, db, media_root, monkeypatch):
+    reporter = OAUser.objects.create(username="__doc_print_get__")
+    doc = Doc.objects.create(
+        DocTitle="已保存标题", DocContent="<p>已保存正文</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: False)
+    response = editor_client.get("/docs/%d/print/" % doc.id)
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "已保存标题" in html
+    assert "已保存正文" in html

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <style>
+    @page { size: A4; margin: 2cm; }
+    body {
+      font-family: SimSun, "Microsoft YaHei", serif;
+      font-size: 14pt;
+      line-height: 2;
+      color: #000;
+      margin: 0;
+      padding: 0 1cm;
+    }
+    .hint-bar {
+      font-size: 9pt;
+      color: #888;
+      text-align: center;
+      padding: 6px 0;
+      border-bottom: 1px dashed #ccc;
+      margin-bottom: 16px;
+    }
+    .notice {
+      font-size: 9pt;
+      line-height: 1.6;
+      color: #745100;
+      background: #fff6d3;
+      border: 1px solid #e6d08a;
+      padding: 6px 10px;
+      margin: 0 0 12px;
+    }
+    .doc-head {
+      text-align: left;
+      font-size: 10.5pt;
+      border-bottom: 1px solid #999;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+    }
+    .doc-head .hline { margin: 0 0 2px; }
+    .doc-head .hmeta { display: flex; flex-wrap: wrap; }
+    .doc-head .hmeta > span { flex: 1 1 46%; min-width: 0; }
+    .doc-head .hlabel { color: #555; margin-right: 4px; }
+    .doc-head .htitle { font-size: 12pt; font-weight: bold; margin-left: 18px; }
+    .doc-body img { max-width: 100%; }
+    .doc-body p { margin: 0 0 4px; text-indent: 2em; }
+    .doc-body table { border-collapse: collapse; }
+    .doc-body table td, .doc-body table th { border: 1px solid #000; padding: 4px 8px; }
+    @media print {
+      .hint-bar, .notice { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="hint-bar">打印完成后可直接关闭本窗口</div>
+{% if notice %}<div class="notice">{{ notice }}</div>{% endif %}
+<div class="doc-head">
+  <div class="hline">
+    <span class="hlabel">{{ head.doctype }}</span>
+    <span class="htitle">{{ head.title }}</span>
+  </div>
+  <div class="hline hmeta">
+    <span><span class="hlabel">提交：</span>{{ head.reporter }}{% if head.subdate %}　{{ head.subdate }}{% endif %}</span>
+    <span><span class="hlabel">审核：</span>{{ head.review }}</span>
+  </div>
+  {% if head.tags %}
+    <div class="hline"><span class="hlabel">标签：</span>{{ head.tags }}</div>
+  {% endif %}
+</div>
+<div class="doc-body">{{ body|safe }}</div>
+<script>window.onload = function () { window.focus(); window.print(); };</script>
+</body>
+</html>

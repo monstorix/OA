@@ -787,78 +787,42 @@ if (tagSearchInput) {
   renderTagList('');
 }
 
-// HTML 转义（用于打印页的标题等纯文本输出）
-const escHtml = (s) => String(s)
-  .replaceAll('&', '&amp;')
-  .replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;');
-
-// 打印稿件：将编辑器内容（含格式）连同稿件头信息写入打印窗口，
-// 按 A4 纸质稿排版（宋体、2 倍行距、段首缩进），调用浏览器原生打印，
-// 供播音员准备纸质稿件。打印窗口保留打开，便于打印前预览、打印后关闭。
-const printDoc = () => {
+// 打印当前编辑内容：把标题/正文/类型/记者/标签写入隐藏表单，
+// 由服务端按稿件模板渲染（Word → PDF；无 PDF 时回退网页稿纸）。
+const preparePrintForm = () => {
   if (!editor) {
     uiToast('编辑器尚未加载完成，请稍候再打印', 'is-danger');
-    return;
+    return false;
   }
   const title = document.getElementById('DocTitle').value || '未命名稿件';
   const reporter = document.getElementById('ReporterName').value || '';
-  const typeName = document.getElementById('docTypeVal').value === '1' ? '新媒稿件' : '标准稿件';
-  const submitTime = document.getElementById('docSubmitTime').value;
-  const modName = document.getElementById('modderNameVal').value;
-  const modTime = document.getElementById('modTimeVal').value;
-  const body = editor.getHtml();
-
-  // 所选专栏（标签）列表：输出到打印页标题上方
-  const tagLine = tagSel
+  const docType = document.getElementById('docTypeVal').value || '0';
+  const tags = tagSel
     .map((id) => tagById(id))
     .filter((t) => t)
-    .map((t) => `<span class="p-tag" style="background:${escHtml(t.color)}">${escHtml(t.name)}</span>`)
-    .join('');
-
-  const w = window.open('', '_blank');
-  if (!w) {
-    uiToast('浏览器拦截了打印窗口，请允许弹出窗口后重试', 'is-warning');
-    return;
-  }
-  const pdoc = w.document;
-  pdoc.open();
-  pdoc.write(`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escHtml(title)}</title>`);
-  pdoc.write(`<style>
-@page { size: A4; margin: 2cm; }
-body { font-family: SimSun, "Microsoft YaHei", serif; font-size: 14pt; line-height: 2; color: #000; margin: 0; padding: 0 1cm; }
-.doc-head { text-align: left; font-size: 10.5pt; border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 10px; }
-.doc-head .hline { margin: 0 0 2px; }
-.doc-head .hmeta { display: flex; flex-wrap: wrap; }
-.doc-head .hmeta > span { flex: 1 1 46%; min-width: 0; }
-.doc-head .hlabel { color: #555; margin-right: 4px; }
-.doc-head .htitle { font-size: 12pt; font-weight: bold; margin-left: 18px; }
-.doc-body img { max-width: 100%; }
-.doc-body p { margin: 0 0 4px; text-indent: 2em; }
-.doc-body table { border-collapse: collapse; }
-.doc-body table td, .doc-body table th { border: 1px solid #000; padding: 4px 8px; }
-.p-tag { display: inline-block; border: 1px solid #999; border-radius: 3px; padding: 0 6px; margin: 0 4px 2px 0; }
-.hint-bar { font-size: 9pt; color: #888; text-align: center; padding: 6px 0; border-bottom: 1px dashed #ccc; margin-bottom: 16px; }
-@media print { .hint-bar { display: none; } }
-</style>`);
-  // 旧稿遗留样式：限定在正文容器内注入打印窗口，还原原始排版
-  if (legacyCss) { pdoc.write('<style>' + scopeLegacyCss(legacyCss, '.doc-body') + '</style>'); }
-  pdoc.write('</head><body>');
-  pdoc.write('<div class="hint-bar">打印完成后可直接关闭本窗口</div>');
-  // 紧凑标头（两行 + 条件行）：标题通栏 → 提交/审核双列同行 → 专栏仅在选择时出现
-  pdoc.write('<div class="doc-head">');
-  pdoc.write(`<div class="hline"><span class="hlabel">${escHtml(typeName)}</span><span class="htitle">${escHtml(title)}</span></div>`);
-  pdoc.write(`<div class="hline hmeta"><span><span class="hlabel">提交：</span>${escHtml(reporter)}${submitTime !== '' ? `　${escHtml(submitTime)}` : ''}</span><span><span class="hlabel">审核：</span>${modName !== '' ? `${escHtml(modName)}${modTime !== '' ? `　${escHtml(modTime)}` : ''}` : '未审'}</span></div>`);
-  if (tagLine !== '') {
-    pdoc.write(`<div class="hline"><span class="hlabel">专栏：</span>${tagLine}</div>`);
-  }
-  pdoc.write('</div>');
-  pdoc.write(`<div class="doc-body">${body}</div>`);
-  // 资源（图片等）加载完成后再弹出打印对话框；注意转义 script 结束标签防止外层脚本被截断
-  pdoc.write(`<script>window.onload = () => { window.focus(); window.print(); };<\/script>`);
-  pdoc.write('</body></html>');
-  pdoc.close();
+    .map((t) => t.name)
+    .join('、');
+  const setValue = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) { el.value = value; }
+  };
+  setValue('printDocTitle', title);
+  setValue('printEditorContent', editor.getHtml());
+  setValue('printDocType', docType);
+  setValue('printReporter', reporter);
+  setValue('printTags', tags);
+  return true;
 };
+window.preparePrintForm = preparePrintForm;
+
+const printForm = document.getElementById('docPrintForm');
+if (printForm) {
+  printForm.addEventListener('submit', (event) => {
+    if (!preparePrintForm()) {
+      event.preventDefault();
+    }
+  });
+}
 
 // 返回稿件列表（弹窗模式先关闭本窗口；其余直接回列表）
 const returnToList = () => {

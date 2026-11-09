@@ -20,7 +20,7 @@
       {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
     </span>
     <div class="app-page-actions">
-      <button class="btn-outline theme-secondary btn-sm" type="button" onclick="printDoc();">
+      <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
         <i class="bi bi-printer me-1"></i>打印
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" onclick="downDocx();">
@@ -31,6 +31,17 @@
       </button>
     </div>
   </header>
+
+  {# 打印当前编辑内容：提交当前标题/正文到服务端，由稿件模板渲染 #}
+  <form id="docPrintForm" method="post" action="{% url 'docs_print' %}" target="_blank" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="doc_id" value="{{ doc_id }}">
+    <input type="hidden" name="DocTitle" id="printDocTitle">
+    <input type="hidden" name="EditorContent" id="printEditorContent">
+    <input type="hidden" name="doc_type" id="printDocType">
+    <input type="hidden" name="reporter" id="printReporter">
+    <input type="hidden" name="tags" id="printTags">
+  </form>
 
   {% if lock_others %}
     <div class="alert theme-warning d-flex flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
@@ -255,7 +266,7 @@
 <script src="{% static 'vendor/wangeditor/index.js' %}"></script>
 <script src="{% static 'vendor/dmp/diff_match_patch.js' %}"></script>
 <script src="{% static 'revdiff.js' %}"></script>
-<script src="{% static 'doc_edit.js' %}?v=20261107"></script>
+<script src="{% static 'doc_edit.js' %}?v=20261109"></script>
 <script src="{% static 'docs_collab.js' %}?v=20261104"></script>
 <script>
   /* 保存遮罩：替代旧 pageload.js（其依赖旧站 #pageLoading 与 .asp 链接判定） */

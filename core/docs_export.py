@@ -11,9 +11,10 @@ import re
 from datetime import datetime
 
 from django.db.models import Q
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import render
 
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_http_methods
 
 from core.decorators import role_required
 
@@ -24,11 +25,16 @@ from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
 
 from core.docx_export import html_to_docx
-from core import htmlsan
-from core.http_utils import clean_filename, docx_response, zip_response
+from core import htmlsan, office_pdf, scope
+from core.http_utils import (
+    clean_filename,
+    docx_response,
+    inline_pdf_response,
+    zip_response,
+)
 from core.models import Doc, DocReporter, OAUser
 from core.output import assemble
-from core.output.docx import DocxTemplateError
+from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.pipeline import render_docx
 from core.output.sources import Source
 from core.formtypes import source_kinds
@@ -36,7 +42,7 @@ from core.output.templates import resolve_template_info_for
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg as _platform_cfg
 
-from core.common import parse_ids, is_editor
+from core.common import parse_ids, is_editor, to_int
 
 logger = logging.getLogger("oa.templates")
 
@@ -53,6 +59,176 @@ def doc_export_docx(request):
     title = (request.POST.get("DocTitle") or "").strip() or "未命名稿件"
     content = request.POST.get("EditorContent") or ""
     return docx_response(html_to_docx(title, content), clean_filename(title, "docx"))
+
+def _saved_doc_print_header(doc: Doc, title: str, platforms) -> dict[str, str]:
+    """已保存稿件的模板令牌；标题以调用方传入的当前标题为准。"""
+    users = {}
+    if doc.Reporter:
+        name = OAUser.objects.filter(pk=doc.Reporter).values_list(
+            "username", flat=True).first()
+        if name:
+            users[doc.Reporter] = name
+    header = _doc_tokens(doc, platforms, users)
+    meta = {
+        "title": title,
+        "reporter": header["{reporter}"],
+        "gjdate": header["{gjdate}"],
+        "subdate": header["{subdate}"],
+        "doctype": header["{doctype}"],
+        "type": header["{type}"],
+        "tags": header["{tags}"],
+        "status": header["{status}"],
+        "docid": header["{docid}"],
+    }
+    header.update(assemble.doc_alias_tokens(
+        meta, site=header["{sitename}"], generated=header["{generated_at}"]))
+    header["{title}"] = title
+    header["{doc_title}"] = title
+    return header
+
+
+def _new_doc_print_header(title: str, reporter: str, doc_type: str,
+                          tags: str, platforms) -> dict[str, str]:
+    """新建未保存稿件的模板令牌：只填编辑器当前能提供的信息。"""
+    dtype = 1 if (doc_type or "").strip() == "1" else 0
+    type_name = platforms.get(dtype, ("标准",))[0]
+    doctype = "新媒体稿件" if dtype == 1 else "标准稿件"
+    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
+    header = {
+        "{sitename}": site_name(),
+        "{title}": title,
+        "{reporter}": reporter,
+        "{gjdate}": "",
+        "{date}": "",
+        "{subdate}": "",
+        "{doctype}": doctype,
+        "{type}": type_name,
+        "{tags}": tags,
+        "{status}": "新稿",
+        "{docid}": "",
+        "{generated_at}": generated,
+    }
+    header.update({
+        "{doc_sitename}": header["{sitename}"],
+        "{doc_title}": title,
+        "{doc_reporter}": reporter,
+        "{doc_gjdate}": "",
+        "{doc_date}": "",
+        "{doc_subdate}": "",
+        "{doc_doctype}": doctype,
+        "{doc_type}": type_name,
+        "{doc_tags}": tags,
+        "{doc_status}": "新稿",
+        "{doc_id}": "",
+        "{doc_generated_at}": generated,
+    })
+    return header
+
+
+def _review_text(doc: Doc, header: dict[str, str]) -> str:
+    name = OAUser.objects.filter(pk=doc.modder).values_list(
+        "username", flat=True).first() if doc.modder else ""
+    when = _fmt_datetime(doc.modtime) if doc.modtime else ""
+    text = " ".join(part for part in (name, when) if part).strip()
+    return text or header["{status}"]
+
+
+@require_http_methods(["GET", "POST"])
+@role_required()
+def doc_print(request, doc_id: int = 0):
+    """单篇稿件打印：Word 模板 → PDF；无 PDF 时回退网页稿纸。
+
+    GET 打印已保存稿件；POST 可带编辑器当前标题/正文，未保存也能打印。
+    """
+    user = request.user
+    posted = request.method == "POST"
+    if not doc_id and posted:
+        doc_id = to_int(request.POST.get("doc_id"), 0)
+    doc = None
+    if doc_id:
+        doc = Doc.objects.filter(pk=doc_id).first()
+        if doc is None:
+            return HttpResponse(
+                "稿件不存在", status=404, content_type="text/plain; charset=utf-8")
+        if not scope.can_edit(user, doc):
+            return HttpResponse(
+                "无权打印该稿件", status=403, content_type="text/plain; charset=utf-8")
+    elif not posted:
+        return HttpResponseBadRequest("缺少稿件标识")
+
+    platforms = _platform_cfg()
+    if posted:
+        title = (request.POST.get("DocTitle") or "").strip()
+        body = request.POST.get("EditorContent") or ""
+    else:
+        title = ""
+        body = doc.DocContent or ""
+    title = title or (doc.DocTitle if doc is not None else "") or "未命名稿件"
+    body = htmlsan.clean(body)
+
+    if doc is not None:
+        header = _saved_doc_print_header(doc, title, platforms)
+        head = {
+            "doctype": header["{doctype}"],
+            "title": title,
+            "reporter": header["{reporter}"],
+            "subdate": header["{subdate}"],
+            "review": _review_text(doc, header),
+            "tags": header["{tags}"],
+        }
+        rd_items, rd_summary = assemble.related_rundown_map([doc.id])
+        header.update(rd_summary.get(doc.id, {}))
+        items = rd_items.get(doc.id, [])
+    else:
+        reporter = (request.POST.get("reporter") or user.username or "").strip()
+        doc_type = request.POST.get("doc_type") or "0"
+        tags = (request.POST.get("tags") or "").strip()
+        header = _new_doc_print_header(title, reporter, doc_type, tags, platforms)
+        head = {
+            "doctype": header["{doctype}"],
+            "title": title,
+            "reporter": reporter,
+            "subdate": "",
+            "review": "未审",
+            "tags": tags,
+        }
+        items = []
+
+    template_path, policy = resolve_template_info_for(source_kinds("doc"), "docx")
+    template_data = None
+    if template_path is not None and template_path.exists():
+        try:
+            template_data = template_path.read_bytes()
+        except OSError:
+            template_data = None
+    notice = ""
+    if template_data is None:
+        template_data = build_builtin_docx("doc")
+        notice = "未找到自定义稿件模板，使用系统内置稿纸。"
+    try:
+        docx = render_docx(Source("doc", header, items, body), template_data, policy)
+    except DocxTemplateError:
+        docx = render_docx(
+            Source("doc", header, items, body), build_builtin_docx("doc"), policy)
+        notice = "稿件模板不可用，已回退系统内置稿纸。"
+
+    if office_pdf.available():
+        try:
+            pdf = office_pdf.convert_to_pdf(docx, ".docx")
+            return inline_pdf_response(
+                pdf, clean_filename(title, "pdf", fallback="稿件.pdf"))
+        except office_pdf.PdfConversionError:
+            notice = "PDF 转换失败，使用网页稿纸。"
+    else:
+        notice = notice or "未安装 PDF 转换，使用网页稿纸。"
+
+    return render(request, "docs/print.html", {
+        "title": title,
+        "head": head,
+        "body": body,
+        "notice": notice,
+    })
+
 
 @role_required()
 def doc_batch_download(request):

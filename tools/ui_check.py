@@ -592,26 +592,19 @@ def check_print_and_download(page) -> None:
     if not has_editor:
         skip("打印输出", "编辑器未加载")
     else:
-        page.evaluate("""() => {
-            window.__sink = [];
-            window.open = function () {
-                const buf = [];
-                window.__sink.push(buf);
-                return {
-                    document: { open(){}, close(){}, write(s){ buf.push(String(s)); } },
-                    focus(){}, print(){ window.__printed = (window.__printed || 0) + 1; },
-                    close(){},
-                };
-            };
-        }""")
         page.evaluate("document.getElementById('DocTitle').value = '__ui_check_title__'")
         page.evaluate("document.getElementById('docTypeVal').value = '1'")
-        page.evaluate("printDoc()")
-        page.wait_for_timeout(300)
-        joined = page.evaluate("(window.__sink || []).map(b => b.join('')).join('')")
-        check("打印窗口收到稿件标题", "__ui_check_title__" in (joined or ""), "长度 %d" % len(joined or ""))
-        check("打印文案跟随稿件类型", "新媒稿件" in (joined or ""),
-              "含新媒稿件=%s" % ("新媒稿件" in (joined or "")))
+        prepared = page.evaluate(
+            "() => (typeof preparePrintForm === 'function' ? preparePrintForm() : false)")
+        if not prepared:
+            check("打印表单已准备", False, "preparePrintForm 不可用")
+        else:
+            title = page.evaluate("document.getElementById('printDocTitle').value")
+            body = page.evaluate("document.getElementById('printEditorContent').value")
+            dtype = page.evaluate("document.getElementById('printDocType').value")
+            check("打印表单收到稿件标题", title == "__ui_check_title__", title or "空")
+            check("打印表单包含正文", bool(body), "长度 %d" % len(body or ""))
+            check("打印表单跟随稿件类型", dtype == "1", dtype or "空")
 
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
