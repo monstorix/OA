@@ -34,6 +34,7 @@ from core.http_utils import (
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, OutputTpl, Tag
 from core.docx_template import DocxTemplateError, build_builtin_docx, fill_docx
 from core.template_files import resolve_template
+from core.template_layout import is_list_rows, row_signature
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import DATE_RE, parse_ids, prefix_text, to_int, user_exists
@@ -756,12 +757,9 @@ def _fill_cells(sheet, cells: list[tuple[int, int]], values: dict[str, str]) -> 
 
 
 def _row_signature(sheet, row: int) -> tuple:
-    """一行内条目令牌的排布签名；相同签名说明是同一版式的重复预留行。
-
-    只比令牌本身，不比周围固定文字，避免行号等模板文字造成误判。
-    """
-    return tuple(
-        (col, tuple(ITEM_TOKEN_RE.findall(value)))
+    """一行内条目令牌的排布签名；相同签名说明是同一版式的重复预留行。"""
+    return row_signature(
+        (col, ITEM_TOKEN_RE.findall(value))
         for col in range(1, sheet.max_column + 1)
         for value in [sheet.cell(row=row, column=col).value]
         if isinstance(value, str) and "{i_" in value
@@ -770,12 +768,7 @@ def _row_signature(sheet, row: int) -> tuple:
 
 def _is_list_rows(sheet, rows: list[int]) -> bool:
     """连续且版式完全相同的多行令牌 → 列表式预留行（每行一篇）。"""
-    if len(rows) < 2:
-        return False
-    if rows[-1] - rows[0] + 1 != len(rows):
-        return False
-    first = _row_signature(sheet, rows[0])
-    return bool(first) and all(_row_signature(sheet, row) == first for row in rows[1:])
+    return is_list_rows(rows, lambda row: _row_signature(sheet, row))
 
 
 def _insert_like_rows(sheet, source_row: int, count: int) -> None:

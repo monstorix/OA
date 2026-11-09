@@ -12,6 +12,7 @@ import re
 from openpyxl import load_workbook
 
 from core.template_fields import scan_tokens, unknown_tokens
+from core.template_layout import is_list_rows, row_signature
 
 ITEM_TOKEN_RE = re.compile(r"\{i_[A-Za-z0-9_]+\}")
 
@@ -21,8 +22,8 @@ class XlsxTemplateError(ValueError):
 
 
 def _row_signature(sheet, row: int) -> tuple:
-    return tuple(
-        (col, tuple(ITEM_TOKEN_RE.findall(value)))
+    return row_signature(
+        (col, ITEM_TOKEN_RE.findall(value))
         for col in range(1, sheet.max_column + 1)
         for value in [sheet.cell(row=row, column=col).value]
         if isinstance(value, str) and "{i_" in value
@@ -30,12 +31,7 @@ def _row_signature(sheet, row: int) -> tuple:
 
 
 def _is_list_rows(sheet, rows: list[int]) -> bool:
-    if len(rows) < 2:
-        return False
-    if rows[-1] - rows[0] + 1 != len(rows):
-        return False
-    first = _row_signature(sheet, rows[0])
-    return bool(first) and all(_row_signature(sheet, row) == first for row in rows[1:])
+    return is_list_rows(rows, lambda row: _row_signature(sheet, row))
 
 
 def _sheet_layout(sheet) -> dict:

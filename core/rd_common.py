@@ -29,6 +29,7 @@ from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTp
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.template_files import resolve_template_path
+from core.template_layout import is_list_rows, row_signature
 from core.common import SAFE_FILENAME, prefix_text, to_int
 from core.tpldefault import get_default_id
 
@@ -545,8 +546,8 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
 
         def _signature(row_index: int) -> tuple:
             # 只比令牌排布，不比令牌周围的固定文字，避免行号等模板文字造成误判。
-            return tuple(
-                (col_index, tuple(re.findall(r"\{i_[A-Za-z0-9_]+\}", value)))
+            return row_signature(
+                (col_index, re.findall(r"\{i_[A-Za-z0-9_]+\}", value))
                 for col_index in range(1, max_col + 1)
                 for value in [sheet.cell(row=row_index, column=col_index).value]
                 if isinstance(value, str) and "{i_" in value
@@ -554,9 +555,8 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
 
         # 列表式模板：预留多行且每行令牌排布完全相同 → 每行一篇，
         # 不能把整段预留行当作一篇的版式再复制。
-        list_like = block_h > 1 and all(
-            _signature(row_index) == _signature(block_start)
-            for row_index in range(block_start, block_end + 1)
+        list_like = bool(block_rows) and is_list_rows(
+            list(range(block_start, block_end + 1)), _signature
         )
 
         for row in sheet.iter_rows():

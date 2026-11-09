@@ -15,6 +15,7 @@ from docx.shared import Cm, Pt
 from docx.text.paragraph import Paragraph
 
 from core.template_fields import TOKEN_RE, scan_tokens, unknown_tokens
+from core.template_layout import is_list_rows, row_signature
 
 MAX_UNCOMPRESSED = 60 * 1024 * 1024
 MAX_RATIO = 120
@@ -159,13 +160,6 @@ def _table_slots(table) -> tuple[list[list[dict]], set[str], set[int]]:
     return slots, tokens, rows
 
 
-def _row_signature(cells: list[dict]) -> tuple:
-    return tuple(
-        (cell["start"], tuple(sorted(cell["tokens"])))
-        for cell in sorted(cells, key=lambda item: item["start"])
-    )
-
-
 def _listify_slots(slots: list[list[dict]]) -> list[list[dict]]:
     """列表式模板：同一槽位内连续多行且每行令牌排布相同，则拆成一行一槽。
 
@@ -180,10 +174,14 @@ def _listify_slots(slots: list[list[dict]]) -> list[list[dict]]:
         rows = sorted(by_row)
         if not rows:
             continue
-        signatures = [_row_signature(by_row[row]) for row in rows]
-        contiguous = rows[-1] - rows[0] + 1 == len(rows)
-        same_layout = all(sig == signatures[0] for sig in signatures[1:])
-        if len(rows) >= 2 and contiguous and same_layout:
+
+        def signature(row):
+            return row_signature(
+                (cell["start"], tuple(sorted(cell["tokens"])))
+                for cell in by_row[row]
+            )
+
+        if is_list_rows(rows, signature):
             result.extend(by_row[row] for row in rows)
         else:
             result.append(group)
