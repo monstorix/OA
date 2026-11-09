@@ -18,10 +18,8 @@ from core.models import (
     Doc,
     DocEditLock,
     DocReporter,
-    DocformTpl,
     OAUser,
     Rundown,
-    RundownTpl,
     Tag,
 )
 from core.siteconfig import score_total, site_name
@@ -73,8 +71,6 @@ def manage_home(request):
             "user_count": OAUser.objects.count(),
             "tag_count": Tag.objects.count(),
             "rundown_count": Rundown.objects.count(),
-            "rundown_tpl_count": RundownTpl.objects.count(),
-            "docform_tpl_count": DocformTpl.objects.count(),
             "env": environment(),
         },
     )

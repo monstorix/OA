@@ -1,11 +1,11 @@
 {% extends "output/print_base.html" %}
-{% block title %}{{ head_line }}{% endblock %}
-{% block body_class %}rd-print-body output-print-body{% endblock %}
+{% block title %}{{ rd_date }} · {{ rd.title }}{% endblock %}
+{% block body_class %}output-print-body{% endblock %}
 {% block page_title %}播出串联单{% endblock %}
-{% block page_sub %}{{ rd_date }} · {{ rd.title }}{% if output_mode == 'web' %} · 空白行 {{ blank_rows|length }}{% else %} · {{ selected_file_tpl.type_name }}{% endif %}{% endblock %}
+{% block page_sub %}{{ rd_date }} · {{ rd.title }} · {{ selected_file_tpl.type_name }}{% endblock %}
 
 {% block toolbar %}
-  {# 输出方式是「看哪份」，放动作区最左；文件模板优先，旧版网页版式兜底 #}
+  {# 输出方式：Word / Excel 文件模板；没有模板时用系统内置版式 #}
   <select class="form-control" id="outputMode" data-output-mode
           aria-label="输出方式" style="width:16rem;">
     {% for choice in output_choices %}
@@ -15,16 +15,15 @@
   <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' rd.id %}">
     <i class="bi bi-pencil me-1"></i>去编排
   </a>
-  {# 导出与打印同属输出：导出收成图标菜单 #}
   <div class="position-relative">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="menu" aria-expanded="false" title="导出文件" aria-label="导出文件">
       <i class="bi bi-download" aria-hidden="true"></i>
     </button>
     <div class="menu">
-      <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>下载 doc</a>
-      <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}" download>下载纯文本</a>
-      <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}?tpl={{ tpl.id }}{% if xlsx_tpl_id %}&amp;xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>下载 XLSX</a>
+      <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>下载 doc</a>
+      <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge" download>下载纯文本</a>
+      <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}{% if xlsx_tpl_id %}?xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>下载 XLSX</a>
       {% if pdf_available %}
       <a class="menu-item" href="{% url 'rd_pdf' rd.id %}{% if docx_tpl_id %}?docx_tpl={{ docx_tpl_id }}{% endif %}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
       {% endif %}
@@ -39,82 +38,21 @@
     </a>
     {% else %}
     <a class="btn-solid theme-primary btn-sm"
-       href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>
+       href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>
       <i class="bi bi-download me-1"></i>下载 Word
     </a>
     {% endif %}
-  {% elif output_mode == 'xlsx' %}
+  {% else %}
   <a class="btn-solid theme-primary btn-sm"
-     href="{% url 'rd_xlsx' rd.id %}?tpl={{ tpl.id }}{% if xlsx_tpl_id %}&amp;xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>
+     href="{% url 'rd_xlsx' rd.id %}{% if xlsx_tpl_id %}?xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>
     <i class="bi bi-download me-1"></i>下载 Excel
   </a>
-  {% else %}
-  <button type="button" class="btn-solid theme-primary btn-sm" id="rdPrintBtn" data-print>
-    <i class="bi bi-printer me-1"></i>打印 / PDF
-  </button>
   {% endif %}
 {% endblock %}
 
 {% block paper %}
-{% if output_mode == 'web' %}
-  <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %} bg-white shadow-sm mx-auto"
-       data-paper="{{ paper }}">
-    <h1 class="rd-head text-center fw-bold">{{ head_line }}</h1>
-    <p class="rd-subline text-center">
-      播出日期：{{ rd_date }}{% if show_duration %}　总时长：{{ total_duration }}{% if bad_duration %}（另有 {{ bad_duration }} 条时长待核）{% endif %}{% endif %}
-    </p>
-    <table class="rd-table table table-bordered align-middle mb-0">
-      <thead>
-        <tr>
-          {% for label in print_cols %}<th scope="col">{{ label }}</th>{% endfor %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in print_rows %}
-          <tr class="rd-it-tr">
-            {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
-          </tr>
-        {% endfor %}
-        {% for row in blank_rows %}
-          <tr class="rd-blank-tr">
-            {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
-          </tr>
-        {% endfor %}
-        {% if sign_inline and sign_lines %}
-          {% if sign_name_span %}
-            {% for line in sign_lines %}
-              <tr class="rd-sign-tr">
-                <td colspan="{{ sign_name_span }}" class="rd-sign-name">{{ line }}</td>
-                <td class="rd-sign-box">签字</td>
-                <td class="rd-sign-box">日期</td>
-              </tr>
-            {% endfor %}
-          {% else %}
-            {% for line in sign_lines %}
-              <tr class="rd-sign-tr">
-                <td colspan="{{ print_cols|length }}" class="rd-sign-name">{{ line }}　签字：＿＿＿＿＿　日期：＿＿＿＿＿</td>
-              </tr>
-            {% endfor %}
-          {% endif %}
-        {% endif %}
-        {% if not print_rows and not blank_rows and not sign_lines %}
-          <tr><td colspan="{{ print_cols|length }}" class="rd-empty text-center fg-3">本单暂无条目</td></tr>
-        {% endif %}
-      </tbody>
-    </table>
-    {% if sign_lines and not sign_inline %}
-      <div class="rd-sign d-flex flex-wrap mt-3">
-        {% for line in sign_lines %}
-          <span class="rd-sign-item me-4">{{ line }}：<span class="rd-sign-line"></span></span>
-        {% endfor %}
-      </div>
-    {% endif %}
-  </div>
-{% else %}
   {% include "output/_template_card.html" %}
-{% endif %}
 {% endblock %}
 
 {% block data %}{% endblock %}
-
 {% block scripts %}{% endblock %}

@@ -57,7 +57,6 @@ PAGES = [
     ("模板工作台", "/templates/"),
     ("模板类型", "/templates/type/rundown/"),
     ("令牌手册", "/templates/tokens/"),
-    ("旧版清理", "/templates/legacy/"),
     ("用户", "/users/"),
     ("站点设置", "/site/"),
     ("权限设置", "/roles/"),

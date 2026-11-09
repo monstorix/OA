@@ -20,7 +20,7 @@ from django.views.decorators.http import require_GET
 from core.decorators import role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core import doclist as doclist_mod
-from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
+from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg
 from core import rbac, search_index
 from core import scope as doc_scope
@@ -291,7 +291,6 @@ def doc_search(request):
             "scope_note": doc_scope.note(user),
             "reporter_options": _reporter_options(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
-            "docform_templates": list(DocformTpl.objects.order_by("id")),
             "next_url": request.get_full_path(),
             "active_filters": active_filters,
             "adv_active": bool(adv_count),

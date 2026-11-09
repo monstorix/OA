@@ -16,9 +16,8 @@ from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.urls import reverse
 
-from core import docform_common, doclist, htmlsan, rd_common
+from core import doclist, htmlsan, rd_common
 from core.api import (
-    SCOPE_DOCFORMS_READ,
     SCOPE_DOCS_READ,
     SCOPE_DOCS_TEXT,
     SCOPE_RUNDOWNS_READ,
@@ -36,7 +35,6 @@ from core.api.http import (
 )
 from core.api.text import html_to_plain, paragraphs
 from core.models import Doc, DocTag, OAUser, Rundown
-from core.tagconfig import platform_cfg
 
 PAGE_SIZE_DEFAULT = 20
 PAGE_SIZE_MAX = 100
@@ -214,35 +212,3 @@ def rundown_detail(request, rundown_id: int):
         }
     )
 
-
-@api_endpoint(SCOPE_DOCFORMS_READ)
-def docform_detail(request, doc_id: int):
-    doc = _doc_or_404(doc_id)
-    tpl_id = opt_int_param(request, "tpl") or 0
-    # 与打印页同源：直接复用模板装载与取值逻辑，避免两套版式口径漂移
-    tpl = docform_common._template_for(tpl_id)
-    payload = docform_common._build_doc_payload(doc, tpl, platform_cfg())
-    rows = [
-        {
-            "height": row["height"],
-            "cells": [
-                {
-                    "label": cell["label"],
-                    "value": cell["value"],
-                    "colspan": cell["colspan"],
-                    "html": cell["html"],
-                }
-                for cell in row["cells"]
-            ],
-        }
-        for row in payload["rows"]
-    ]
-    return envelope(
-        {
-            "doc_id": doc.id,
-            "tpl": tpl,
-            "head": payload["head"],
-            "rows": rows,
-            "grid_cols": payload["grid_cols"],
-        }
-    )

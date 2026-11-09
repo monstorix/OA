@@ -18,7 +18,6 @@ SCOPE_LABELS = {
     "docs.read": "稿件元数据（列表 / 详情）",
     "docs.text": "稿件正文（html / plain / paragraphs）",
     "rundowns.read": "播出串联单",
-    "docforms.read": "审播单",
 }
 
 MESSAGES = {

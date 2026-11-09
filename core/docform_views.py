@@ -22,7 +22,7 @@ from core.docform_common import (
     _parse_date_strict,
     _parse_digits,
 )
-from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
+from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 
 
 @require_POST
@@ -271,10 +271,6 @@ def docform_picker(request):
         }
         for doc in docs
     ]
-    templates = [
-        {"id": t.id, "name": t.name or "", "paper": 1 if (t.paper or 0) == 1 else 0}
-        for t in DocformTpl.objects.order_by("id")
-    ]
     selected_ids = _parse_selected_ids(request)
     can_meta = rbac.has_perm(request.user, "docform.meta")
     meta_open = bool(can_meta and selected_ids and request.GET.get("meta") == "1")
@@ -287,7 +283,6 @@ def docform_picker(request):
             "type_filter": type_raw,
             "status_filter": status_raw if status_raw in ("0", "1", "2") else "",
             "gjdate": gjdate.strftime("%Y-%m-%d") if gjdate else "",
-            "templates": templates,
             "active_filters": _picker_filters(kw, type_raw, status_raw, gjdate),
             "adv_active": bool(type_raw or status_raw or gjdate),
             "adv_count": sum(1 for value in (type_raw, status_raw, gjdate) if value),

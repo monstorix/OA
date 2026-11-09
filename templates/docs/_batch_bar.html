@@ -12,13 +12,6 @@
     </button>
     {% if is_editor %}
       <span class="vr"></span>
-      <span class="fg-3 small">审播单</span>
-      <select id="boTpl" class="form-control form-control-sm" aria-label="审播单模板" style="max-width:11rem;">
-        <option value="0">默认模板</option>
-        {% for tpl in docform_templates %}
-          <option value="{{ tpl.id }}">{{ tpl.name }}</option>
-        {% endfor %}
-      </select>
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform">
         <i class="bi bi-printer me-1"></i>生成审播单
       </button>

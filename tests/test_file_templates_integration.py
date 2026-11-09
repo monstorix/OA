@@ -25,7 +25,7 @@ from openpyxl import Workbook, load_workbook
 from core import rbac
 from core.output.docx import build_builtin_docx
 from core.http_utils import DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE
-from core.models import Doc, DocReporter, OAUser, OutputTpl, Rundown, RundownItem, RundownTpl
+from core.models import Doc, DocReporter, OAUser, OutputTpl, Rundown, RundownItem
 from core.rd_output import rundown_docx_bytes
 from core.output.templates import (
     delete_output_template,
@@ -284,23 +284,13 @@ def test_workbench_shows_template_diagnosis(editor_client, media_root):
     assert "预留 3 行" in page.content.decode("utf-8")
 
 
-def test_workbench_redirects_legacy_table(editor_client, media_root):
-    """旧自制表入口 302 到清理对话框，主界面只保留文件模板。"""
-    RundownTpl.objects.create(name="旧版串联单")
-
+def test_workbench_only_keeps_file_templates(editor_client, media_root):
+    """旧网页自制表入口已拆除，工作台只保留文件模板。"""
     response = editor_client.get("/templates/?doc=rundown")
     assert response.context["active_path"] == "file"
 
-    table = editor_client.get("/templates/?doc=rundown&path=table")
-    assert table.status_code == 302
-    location = table["Location"]
-    assert "legacy=1" in location
-    assert "msg=legacy" in location
-
-    cleanup = editor_client.get("/templates/?doc=rundown&legacy=1")
-    html = cleanup.content.decode("utf-8")
-    assert "旧版自制表清理" in html
-    assert "清理全部旧自制表" in html
+    assert editor_client.get("/templates/?doc=rundown&path=table").status_code == 200
+    assert editor_client.get("/templates/legacy/").status_code == 404
 
 
 def test_missing_template_shows_fallback_notice(editor_client, media_root):
@@ -338,8 +328,8 @@ def test_default_output_template_drives_docform_export(editor_client, db, media_
 
 
 @pdf_test
-def test_print_pages_prefer_template_pdf(editor_client, db, media_root):
-    """有 Word 模板时打印页主入口为模板 PDF；无模板时保留网页打印。"""
+def test_print_pages_prefer_pdf(editor_client, db, media_root):
+    """打印页主入口统一为 PDF；没有文件模板时由系统内置 Word 版式生成。"""
     reporter = OAUser.objects.create(username="__tpl_print__")
     doc = Doc.objects.create(
         DocTitle="打印入口稿件", DocContent="<p>x</p>", Reporter=reporter.id,
@@ -356,10 +346,10 @@ def test_print_pages_prefer_template_pdf(editor_client, db, media_root):
 
     docform = editor_client.get("/docform/print/", {"ids": str(doc.id)})
     rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
-    assert docform.context["file_tpl_pdf"] is False
-    assert rundown_page.context["file_tpl_pdf"] is False
-    assert 'id="rdxPrintBtn"' in docform.content.decode("utf-8")
-    assert 'id="rdPrintBtn"' in rundown_page.content.decode("utf-8")
+    assert docform.context["file_tpl_pdf"] is True
+    assert rundown_page.context["file_tpl_pdf"] is True
+    assert 'id="rdxPrintBtn"' not in docform.content.decode("utf-8")
+    assert 'id="rdPrintBtn"' not in rundown_page.content.decode("utf-8")
 
     save_output_template("docform", "docx", "审播打印", build_builtin_docx("docform"), "p.docx")
     save_output_template("rundown", "docx", "串联打印", build_builtin_docx("rundown"), "r.docx")
@@ -394,8 +384,8 @@ def test_docform_print_back_keeps_filters(editor_client, db):
     assert query["ids"] == [str(doc.id)]
 
 
-def test_print_pages_default_to_file_template_and_allow_web(editor_client, db, media_root):
-    """文件模板存在时默认进入模板成品视图；可显式切回旧版网页纸面。"""
+def test_print_pages_default_to_file_template(editor_client, db, media_root):
+    """打印页只展示模板成品卡，不再提供网页纸面兜底。"""
     reporter = OAUser.objects.create(username="__r3_mode__")
     doc = Doc.objects.create(
         DocTitle="输出方式稿件", DocContent="<p>x</p>", Reporter=reporter.id,
@@ -422,40 +412,10 @@ def test_print_pages_default_to_file_template_and_allow_web(editor_client, db, m
     assert 'id="rdPrintBtn"' not in html
     assert "屏幕不再模拟" in html
 
-    rundown_web = editor_client.get(
-        "/rundown/%d/print/" % rundown.id, {"out": "web"})
-    assert rundown_web.context["output_mode"] == "web"
-    assert 'id="rdPrintBtn"' in rundown_web.content.decode("utf-8")
-
     docform_page = editor_client.get("/docform/print/", {"ids": str(doc.id)})
     assert docform_page.context["output_mode"] == "docx"
     assert docform_page.context["selected_file_tpl"]["name"] == "审播Word"
     assert 'id="rdxPrintBtn"' not in docform_page.content.decode("utf-8")
-
-    docform_web = editor_client.get(
-        "/docform/print/", {"ids": str(doc.id), "out": "web"})
-    assert docform_web.context["output_mode"] == "web"
-    assert "rdx-page" in docform_web.content.decode("utf-8")
-
-
-def test_rundown_print_explicit_web_template_overrides_file_default(
-        editor_client, db, media_root):
-    legacy = RundownTpl.objects.create(name="旧横版")
-    rundown = Rundown.objects.create(
-        rdate=date(2026, 11, 7), title="显式旧版", colname="时政",
-        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
-    )
-    RundownItem.objects.create(
-        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
-        duration="1:20", source="本台",
-    )
-    save_output_template(
-        "rundown", "docx", "串联Word", build_builtin_docx("rundown"), "rd.docx")
-
-    page = editor_client.get(
-        "/rundown/%d/print/" % rundown.id, {"tpl": legacy.id})
-    assert page.context["output_mode"] == "web"
-    assert page.context["tpl"]["id"] == legacy.id
 
 
 def test_rundown_xlsx_uses_selected_file_template(editor_client, db, media_root):

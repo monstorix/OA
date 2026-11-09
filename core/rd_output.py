@@ -23,7 +23,7 @@ from core.decorators import role_required
 from core.docx_export import html_to_docx
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response
 from core.formtypes import source_kinds, type_name_map
-from core.models import Rundown, RundownTpl
+from core.models import Rundown
 from core.output import assemble, html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.packaging import ArchiveEntry, zip_entries
@@ -40,17 +40,16 @@ from core.output.templates import (
     output_templates_for,
     output_tpl_path,
     resolve_template_info_for,
-    template_path,
 )
 from core.rd_common import (
     COL_LABELS,
+    EDIT_KEYS,
     _duration_human,
     _duration_sum,
     _editor_area_guard,
     _head_text,
     _item_rows,
     _parse_export_ids,
-    _template_for,
 )
 from core.siteconfig import site_name
 
@@ -138,34 +137,20 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
         return None
 
 
-def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
-    rows = _item_rows(rundown)
-    print_rows, blank_cells = html_layout.rundown_print_rows(
-        tpl["cols"], rows, rundown.colname or "", blank_rows)
-    total_seconds, bad = _duration_sum(rows)
-    return rows, print_rows, blank_cells, total_seconds, bad
-
-
-def _sign_lines(tpl: dict) -> list[str]:
-    return [item.strip() for item in (tpl.get("signline") or "").split(",") if item.strip()]
-
-
-def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int) -> str:
+def _export_body_html(rd: Rundown, rows: list[dict], blank_rows: int) -> str:
     subline = "播出日期：" + (rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")
-    if "duration" in tpl["cols"]:
-        total_seconds, bad = _duration_sum(rows)
-        subline += "　总时长：" + _duration_human(total_seconds)
-        if bad:
-            subline += f"（另有 {bad} 条时长待核）"
+    total_seconds, bad = _duration_sum(rows)
+    subline += "　总时长：" + _duration_human(total_seconds)
+    if bad:
+        subline += f"（另有 {bad} 条时长待核）"
     return html_layout.rundown_document_html(
-        head=_head_text(tpl, rd), subline=subline, columns=tpl["cols"],
+        head=_head_text(rd), subline=subline, columns=EDIT_KEYS,
         labels=COL_LABELS, rows=rows, full_col=rd.colname or "",
-        blank_rows=blank_rows, sign_lines=_sign_lines(tpl),
-        sign_style=to_int(tpl.get("signstyle"), 0))
+        blank_rows=blank_rows, sign_lines=["制作", "审核"], sign_style=0)
 
 
-def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
-    """模板 txthead/txtitem 令牌合成纯文本；空令牌模式采用内置默认。"""
+def _text_export(rd: Rundown, rows: list[dict]) -> str:
+    """按内置 txthead/txtitem 令牌合成纯文本。"""
     total_seconds, bad = _duration_sum(rows)
     duration = _duration_human(total_seconds)
     if bad:
@@ -182,8 +167,8 @@ def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
         for seq, row in enumerate(rows, start=1)
     ]
     return html_layout.text_document(
-        head_pattern=tpl.get("txthead") or "",
-        item_pattern=tpl.get("txtitem") or "",
+        head_pattern="",
+        item_pattern="",
         head_values={
             "{sitename}": site_name(),
             "{colname}": full_col,
@@ -225,7 +210,7 @@ def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
     }
 
 
-def _fill_xlsx_template(rundown: Rundown, tpl: dict, path: Path,
+def _fill_xlsx_template(rundown: Rundown, path: Path,
                         reserve_policy: str = RESERVE_KEEP) -> bytes:
     """业务适配器：准备串联单头部/条目值，填充交给公共输出模块。"""
     rows = _item_rows(rundown)
@@ -236,7 +221,7 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict, path: Path,
         "{date}": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
         "{title}": rundown.title or "",
         "{col}": full_col,
-        "{totdur}": _duration_human(total_seconds) if "duration" in tpl["cols"] else "",
+        "{totdur}": _duration_human(total_seconds),
     }
     item_values = [_item_token_values(row, index + 1, full_col)
                    for index, row in enumerate(rows)]
@@ -257,12 +242,12 @@ def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
     return response
 
 
-def _xlsx_response(rundown: Rundown, tpl: dict, xlsx_tpl_id: int = 0) -> HttpResponse:
+def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0) -> HttpResponse:
     path, reserve_policy = resolve_template_info_for(
         source_kinds("rundown"), "xlsx", xlsx_tpl_id)
     if path is not None and path.exists():
         try:
-            return _xlsx_download(rundown, _fill_xlsx_template(rundown, tpl, path, reserve_policy))
+            return _xlsx_download(rundown, _fill_xlsx_template(rundown, path, reserve_policy))
         except Exception:  # noqa: BLE001 —— 模板损坏时回退内置版式
             pass
     from openpyxl import Workbook
@@ -271,7 +256,7 @@ def _xlsx_response(rundown: Rundown, tpl: dict, xlsx_tpl_id: int = 0) -> HttpRes
 
     rows = _item_rows(rundown)
     total_seconds, _bad = _duration_sum(rows)
-    columns = tpl["cols"]
+    columns = EDIT_KEYS
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "串联单"
@@ -284,14 +269,13 @@ def _xlsx_response(rundown: Rundown, tpl: dict, xlsx_tpl_id: int = 0) -> HttpRes
     left = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
     sheet.merge_cells(f"A1:{last_col}1")
-    sheet["A1"] = _head_text(tpl, rundown)
+    sheet["A1"] = _head_text(rundown)
     sheet["A1"].font = Font(name="宋体", size=15, bold=True)
     sheet["A1"].alignment = center
     sheet["A1"].border = border
 
     subline = f"播出日期：{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}"
-    if "duration" in columns:
-        subline += f"　总时长：{_duration_human(total_seconds)}"
+    subline += f"　总时长：{_duration_human(total_seconds)}"
     sheet.merge_cells(f"A2:{last_col}2")
     sheet["A2"] = subline
     sheet["A2"].font = Font(name="宋体", size=11)
@@ -325,17 +309,16 @@ def _xlsx_response(rundown: Rundown, tpl: dict, xlsx_tpl_id: int = 0) -> HttpRes
             cell.border = border
             cell.alignment = center if key in ("seq", "duration") else left
 
-    if tpl["signline"]:
-        sign_row = header_row + len(rows) + 1
-        sheet.merge_cells(start_row=sign_row, start_column=1, end_row=sign_row, end_column=ncols)
-        sheet.cell(row=sign_row, column=1, value="　　".join(f"{s}：________" for s in tpl["signline"].split(",") if s.strip()))
-        sheet.cell(row=sign_row, column=1).border = border
-        sheet.cell(row=sign_row, column=1).alignment = left
+    sign_row = header_row + len(rows) + 1
+    sheet.merge_cells(start_row=sign_row, start_column=1, end_row=sign_row, end_column=ncols)
+    sheet.cell(row=sign_row, column=1, value="　　制作：________　　审核：________")
+    sheet.cell(row=sign_row, column=1).border = border
+    sheet.cell(row=sign_row, column=1).alignment = left
 
     sheet.freeze_panes = f"A{header_row + 1}"
     sheet.print_title_rows = f"{header_row}:{header_row}"
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
-    sheet.page_setup.orientation = "portrait" if tpl["paper"] == 1 else "landscape"
+    sheet.page_setup.orientation = "landscape"
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 0
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
@@ -369,7 +352,6 @@ def rd_export(request):
     if shape == "word" and fmt != "txt":
         shape = "merge"
     blank_rows = min(max(to_int(request.GET.get("blank"), DEFAULT_BLANK_ROWS), 0), 20)
-    tpl_override = to_int(request.GET.get("tpl"), 0)
     docx_tpl, docx_policy = resolve_template_info_for(
         source_kinds("rundown"), "docx", to_int(request.GET.get("docx_tpl"), 0))
 
@@ -385,13 +367,11 @@ def rd_export(request):
         col_filter = (request.GET.get("col") or "").strip()
         if col_filter:
             queryset = queryset.filter(colname=col_filter)
-        if tpl_override > 0:
-            queryset = queryset.filter(tpl_id=tpl_override)
         ids = list(
             queryset.order_by("rdate", "id").values_list("id", flat=True)[: MAX_EXPORT + 1]
         )
         if not ids:
-            return _export_error("该日期段（含栏目、模板筛选）没有串联单")
+            return _export_error("该日期段（含栏目筛选）没有串联单")
         if len(ids) > MAX_EXPORT:
             return _export_error(f"该日期段超过 {MAX_EXPORT} 份，请缩小日期范围或指定栏目")
     else:
@@ -406,37 +386,26 @@ def rd_export(request):
     if not ordered:
         return _export_error("没有符合条件的串联单")
 
-    template_cache: dict[int, dict] = {}
-
-    def resolve_web_tpl(rundown: Rundown) -> dict:
-        tpl_id = tpl_override or to_int(rundown.tpl_id, 0)
-        if tpl_id not in template_cache:
-            template_cache[tpl_id] = _template_for(tpl_id)
-        return template_cache[tpl_id]
-
     entries = []
     for rundown in ordered:
-        tpl = resolve_web_tpl(rundown)
         rows = _item_rows(rundown)
         if fmt == "txt":
             entries.append(
                 {
                     "id": rundown.id,
-                    "paper": tpl["paper"],
-                    "text": _text_export(tpl, rundown, rows),
+                    "text": _text_export(rundown, rows),
                     "body": "",
                     "head": "",
                 }
             )
         else:
-            body = _export_body_html(tpl, rundown, rows, blank_rows)
+            body = _export_body_html(rundown, rows, blank_rows)
             entries.append(
                 {
                     "id": rundown.id,
-                    "paper": tpl["paper"],
                     "text": "",
                     "body": body,
-                    "head": _head_text(tpl, rundown),
+                    "head": _head_text(rundown),
                 }
             )
 
@@ -526,25 +495,19 @@ def _file_tpl_rows(fmt: str) -> list[dict]:
     ]
 
 
-def _has_legacy_file(fmt: str) -> bool:
-    return any(template_path(code, fmt).exists() for code in source_kinds("rundown"))
-
-
 def _selected_file_tpl(fmt: str, rows: list[dict], template_id: int) -> dict:
-    """卡片展示的模板：未指定时取实际生效的那一套。"""
+    """卡片展示的模板；未指定时取实际生效的那一套，没有则系统内置。"""
     row = effective_file_row(rows, template_id)
-    path, _policy = resolve_template_info_for(
-        source_kinds("rundown"), fmt, template_id)
     if row is None:
         return {
             "id": 0,
-            "name": path.name if path is not None else "旧版单文件",
-            "type_name": "旧版单文件",
+            "name": "系统内置版式",
+            "type_name": "系统内置",
             "format": fmt,
             "default": False,
-            "exists": path is not None,
+            "exists": True,
         }
-    return {**row}
+    return dict(row)
 
 
 @role_required()
@@ -555,58 +518,31 @@ def rd_print(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    legacy_templates = [
-        {"id": t.id, "name": t.name or ""}
-        for t in RundownTpl.objects.order_by("id")
-    ]
     docx_rows = _file_tpl_rows("docx")
     xlsx_rows = _file_tpl_rows("xlsx")
     choices = build_print_choices(
-        legacy_templates=legacy_templates,
         docx_templates=docx_rows,
         xlsx_templates=xlsx_rows,
-        docx_legacy=_has_legacy_file("docx"),
-        xlsx_legacy=_has_legacy_file("xlsx"),
+        xlsx_available=True,
     )
     current = select_print_choice(
         choices,
         out=(request.GET.get("out") or "").strip().lower(),
-        legacy_tpl_id=to_int(request.GET.get("tpl"), 0),
-        legacy_tpl_present="tpl" in request.GET,
         docx_tpl_id=to_int(request.GET.get("docx_tpl"), 0),
         docx_tpl_present="docx_tpl" in request.GET,
         xlsx_tpl_id=to_int(request.GET.get("xlsx_tpl"), 0),
         xlsx_tpl_present="xlsx_tpl" in request.GET,
     )
     output_mode = current.mode
-
-    # 旧版网页版式始终解析一份：网页模式要用它排版，其它模式仍用它做 HTML/文本导出。
-    tpl = _template_for(to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
-    blank_rows = to_int(request.GET.get("blank"), 8)
-    blank_rows = min(max(blank_rows, 0), 20)
-    if (request.GET.get("reserve") or "").strip().lower() == "trim":
-        blank_rows = 0
-
-    selected_file_tpl = None
-    file_tpl_pdf = False
-    docx_tpl_id = 0
-    xlsx_tpl_id = 0
-    head_line = _head_text(tpl, rundown)
-    if output_mode == "web":
-        _rows, print_rows, blank_cells, total_seconds, bad = _print_payload(
-            rundown, tpl, blank_rows)
-    else:
-        fmt = output_mode
-        print_rows, blank_cells = [], []
-        total_seconds, bad = 0, 0
-        selected_file_tpl = _selected_file_tpl(
-            fmt, docx_rows if fmt == "docx" else xlsx_rows, current.template_id)
-        file_tpl_pdf = bool(
-            fmt == "docx" and office_pdf.available() and selected_file_tpl["exists"])
-        if fmt == "docx":
-            docx_tpl_id = selected_file_tpl["id"]
-        else:
-            xlsx_tpl_id = selected_file_tpl["id"]
+    selected_file_tpl = _selected_file_tpl(
+        output_mode,
+        docx_rows if output_mode == "docx" else xlsx_rows,
+        current.template_id,
+    )
+    # 没有文件模板时也能由系统内置 Word 版式转 PDF。
+    file_tpl_pdf = bool(output_mode == "docx" and office_pdf.available())
+    docx_tpl_id = selected_file_tpl["id"] if output_mode == "docx" else 0
+    xlsx_tpl_id = selected_file_tpl["id"] if output_mode == "xlsx" else 0
 
     return render(
         request,
@@ -616,19 +552,6 @@ def rd_print(request, rd_id: int):
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
             "back_url": reverse("rd_edit", args=[rundown.id]),
             "back_label": "返回编排",
-            "tpl": tpl,
-            "print_cols": [COL_LABELS[key] for key in tpl["cols"]],
-            "print_rows": print_rows,
-            "blank_rows": blank_cells,
-            "head_line": head_line,
-            "show_duration": "duration" in tpl["cols"],
-            "total_duration": _duration_human(total_seconds),
-            "bad_duration": bad,
-            "paper": tpl["paper"],
-            "sign_lines": _sign_lines(tpl),
-            "signstyle": tpl["signstyle"],
-            "sign_inline": tpl["signstyle"] == 1,
-            "sign_name_span": max(0, len(tpl["cols"]) - 2),
             "pdf_available": office_pdf.available(),
             "output_mode": output_mode,
             "output_value": current.value,
@@ -674,6 +597,4 @@ def rd_xlsx(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    tpl = _template_for(to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
-    return _xlsx_response(
-        rundown, tpl, to_int(request.GET.get("xlsx_tpl"), 0))
+    return _xlsx_response(rundown, to_int(request.GET.get("xlsx_tpl"), 0))

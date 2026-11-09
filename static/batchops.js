@@ -42,10 +42,8 @@
     docformBtn.addEventListener('click', function () {
       const ids = selected();
       if (!ids.length) { toast('请先勾选稿件'); return; }
-      const tpl = document.getElementById('boTpl');
       window.open(
-        bar.getAttribute('data-docform-url') + '?ids=' + ids.join(',') +
-        '&tpl=' + (tpl ? encodeURIComponent(tpl.value) : '0'),
+        bar.getAttribute('data-docform-url') + '?ids=' + ids.join(','),
         '_blank'
       );
     });

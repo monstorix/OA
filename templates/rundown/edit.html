@@ -52,15 +52,6 @@
     </div>
     <div class="row g-2">
       <div class="col-6 lg:col-3">
-        <label class="form-label" for="rdMetaTpl">打印模板</label>
-        <select class="form-control form-control-sm" id="rdMetaTpl" name="tpl_id">
-          <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
-          {% for item in templates %}
-            <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-6 lg:col-3">
         <label class="form-label" for="rdMetaCol">整单栏目</label>
         <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
                maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
@@ -86,7 +77,6 @@
             合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
           </span>
         {% endif %}
-        <span class="badge badge-subtle theme-secondary">模板：{{ tpl.name }}</span>
       </div>
       <div class="d-flex flex-wrap gap-1">
         <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
@@ -122,7 +112,7 @@
               {% endif %}
               {% if 'title' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
-                           value="{{ row.title }}"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含模板前缀）不可改"{% endif %}></td>
+                           value="{{ row.title }}"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含表单类型前缀）不可改"{% endif %}></td>
               {% endif %}
               {% if 'reporter' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
@@ -186,8 +176,8 @@
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>基本信息</strong>：填标题、选打印模板与整单栏目，改完点「保存信息」。切换模板后要再保存一次才生效；表格只显示模板启用的列，未启用列的数据仍保留。</li>
-      <li><strong>加条目</strong>：「从稿件库拣选」带入系统稿件（标题含模板前缀、记者含合作记者、来源），或「空白条目」手工录入。</li>
+      <li><strong>基本信息</strong>：填标题与整单栏目，改完点「保存信息」。</li>
+      <li><strong>加条目</strong>：「从稿件库拣选」带入系统稿件（标题含表单类型前缀、记者含合作记者、来源），或「空白条目」手工录入。</li>
       <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目。</li>
       <li><strong>保存</strong>：表格内直接编辑，改完点右上角「保存全部条目」一次写回。</li>
     </ol>

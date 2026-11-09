@@ -28,7 +28,7 @@ from core import doclist, rbac
 from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
-from core.models import Doc, DocformTpl, DocTag, OAUser, SiteSetting, Tag
+from core.models import Doc, DocTag, OAUser, SiteSetting, Tag
 from core.tagconfig import platform_cfg as _platform_cfg
 
 from core import scope as doc_scope
@@ -193,8 +193,6 @@ def doc_list(request):
             "reporter_filter": reporter_filter,
             "next_url": request.get_full_path(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
-            # 新建弹层只有编辑用得上；非编辑不必付这次查询
-            "docform_templates": list(DocformTpl.objects.order_by("id")) if is_editor(user) else [],
             "batch_msg": (
                 f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
                 if (request.GET.get("tagged") or "").isdigit()

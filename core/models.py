@@ -220,7 +220,6 @@ class Rundown(models.Model):
     id = models.AutoField(primary_key=True)
     rdate = models.DateField()
     title = models.CharField(max_length=100, default="")
-    tpl_id = models.IntegerField(default=0)
     status = models.SmallIntegerField(default=0)
     creator_id = models.IntegerField(default=0)
     creator_name = models.CharField(max_length=20, default="")
@@ -263,32 +262,6 @@ class RundownItem(models.Model):
         indexes = [
             models.Index(fields=["rundown_id"], name="idx_ri_rundown"),
         ]
-
-
-class RundownTpl(models.Model):
-    """串联单打印模板（硬布局参数）。"""
-
-    id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50)
-    scope = models.SmallIntegerField(default=0)
-    cols = models.CharField(
-        max_length=255, default="seq,colname,title,reporter,duration,source,remark"
-    )
-    headtext = models.CharField(max_length=100, default="")
-    signline = models.CharField(max_length=255, default="制作,审核")
-    signstyle = models.SmallIntegerField(default=0)
-    paper = models.SmallIntegerField(default=0)
-    defcol = models.CharField(max_length=50, default="")
-    titleprefix = models.CharField(max_length=60, default="{type}{col}")
-    headprefix = models.SmallIntegerField(default=0)
-    txthead = models.CharField(max_length=200, default="")
-    txtitem = models.CharField(max_length=120, default="")
-    remark = models.CharField(max_length=255, default="")
-
-    class Meta:
-        managed = True
-        db_table = "rundown_tpl"
-        ordering = ["id"]
 
 
 class RundownCol(models.Model):
@@ -345,24 +318,6 @@ class StaticToken(models.Model):
         managed = True
         db_table = "static_token"
         ordering = ["sortno", "key"]
-
-
-class DocformTpl(models.Model):
-    """审播单模板。"""
-
-    id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50)
-    headtext = models.CharField(max_length=100, default="审播单")
-    rowdef = models.TextField()
-    paper = models.SmallIntegerField(default=0)
-    headprefix = models.SmallIntegerField(default=0)
-    remark = models.CharField(max_length=255, default="")
-    titleprefix = models.CharField(max_length=60, default="{type}{col}")
-
-    class Meta:
-        managed = True
-        db_table = "docform_tpl"
-        ordering = ["id"]
 
 
 class OutputTpl(models.Model):

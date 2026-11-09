@@ -32,7 +32,6 @@ def rundown(admin_client):
             "rdate": date.today().isoformat(),
             "title": MARKER,
             "remark": "回归",
-            "tpl_id": "0",
             "colname": "回归栏目",
         },
     )
@@ -71,7 +70,6 @@ def test_meta_save(admin_client, rundown):
         {
             "title": MARKER + "改",
             "remark": "回归2",
-            "tpl_id": "0",
             "colname": "回归栏目",
         },
     )

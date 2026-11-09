@@ -1,6 +1,6 @@
 """串联单公共常量与助手（由原 rundown_views.py 拆出）。
 
-只放排单域的东西：时长归一化、栏目解析、模板装载、条目快照与拣选辅助。
+只放排单域的东西：时长归一化、栏目解析、条目快照与拣选辅助。
 打印与导出（DOCX / XLSX / HTML / ZIP）在 `core.rd_output`，本模块不依赖输出引擎。
 """
 
@@ -11,11 +11,10 @@ from datetime import date, timedelta
 
 from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
-from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
+from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import prefix_text, to_int
-from core.tpldefault import get_default_id
 
 COL_LABELS = {
     "seq": "序号",
@@ -27,10 +26,7 @@ COL_LABELS = {
     "remark": "备注",
 }
 
-DEFAULT_COLS = "seq,colname,title,reporter,duration,source,remark"
-
 EDIT_KEYS = ["colname", "title", "reporter", "duration", "source", "remark"]
-
 DUR_MMSS = re.compile(r"^([0-9]{1,3}):([0-9]{1,2})$")
 
 DUR_MINSEC = re.compile(r"^([0-9]{1,3})分([0-9]{1,2})秒$")
@@ -102,54 +98,6 @@ def _duration_human(seconds: int) -> str:
         return f"{minutes // 60} 小时 {minutes % 60} 分"
     return f"{minutes} 分 {rest} 秒"
 
-def _effective_cols(raw: str | None) -> list[str]:
-    keys = [item.strip().lower() for item in (raw or "").split(",")]
-    keys = [key for key in keys if key in COL_LABELS]
-    return keys or DEFAULT_COLS.split(",")
-
-def _template_payload(tpl: RundownTpl | None) -> dict:
-    if tpl is None:
-        return {
-            "id": 0,
-            "name": "默认模板",
-            "scope": 0,
-            "cols": _effective_cols(DEFAULT_COLS),
-            "headtext": "{sitename} 播出串联单",
-            "signline": "制作,审核",
-            "signstyle": 0,
-            "paper": 0,
-            "defcol": "",
-            "titleprefix": "{type}{col}",
-            "headprefix": 0,
-            "txthead": "",
-            "txtitem": "",
-        }
-    return {
-        "id": tpl.id,
-        "name": tpl.name or "",
-        "scope": to_int(tpl.scope, 0),
-        "cols": _effective_cols(tpl.cols),
-        "headtext": tpl.headtext or "",
-        "signline": tpl.signline or "",
-        "signstyle": to_int(tpl.signstyle, 0),
-        "paper": 1 if to_int(tpl.paper, 0) == 1 else 0,
-        "defcol": tpl.defcol or "",
-        "titleprefix": tpl.titleprefix or "",
-        "headprefix": to_int(tpl.headprefix, 0),
-        "txthead": tpl.txthead or "",
-        "txtitem": tpl.txtitem or "",
-    }
-
-def _template_for(tpl_id: int) -> dict:
-    tpl = RundownTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
-    if tpl is None:
-        # 未指定模板 → 用「设为默认」的那套；没有再回退到第一条
-        default_id = get_default_id("rundown")
-        tpl = RundownTpl.objects.filter(pk=default_id).first() if default_id else None
-    if tpl is None:
-        tpl = RundownTpl.objects.order_by("id").first()
-    return _template_payload(tpl)
-
 def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     """返回 (类型标签名, 专栏标签名顿号串)。"""
     type_name = ""
@@ -189,17 +137,8 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
         "type": doc_type,
     }
 
-def _head_text(tpl: dict, rd: Rundown) -> str:
-    text = tpl.get("headtext") or "{sitename} 播出串联单"
-    site = site_name()
-    title = rd.title or ""
-    if tpl.get("headprefix") == 1:
-        title = prefix_text(tpl.get("titleprefix") or "", "", "", rd.colname or "") + title
-    return (
-        text.replace("{sitename}", site)
-        .replace("{date}", rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")
-        .replace("{title}", title)
-    )
+def _head_text(rd: Rundown) -> str:
+    return f"{site_name()} 播出串联单"
 
 def _item_rows(rd: Rundown) -> list[dict]:
     items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))

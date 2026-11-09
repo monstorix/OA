@@ -36,7 +36,7 @@
 > 鉴权实现为**端点装饰器**（`core/api/auth.py: api_endpoint`），只作用于 `/api/`，
 > 不给网页端请求增加 token 查询；未使用全局中间件。
 
-`scopes` 建议：`docs.read`（列表/元数据）、`docs.text`（正文）、`rundowns.read`、`docforms.read`。
+`scopes` 建议：`docs.read`（列表/元数据）、`docs.text`（正文）、`rundowns.read`。
 
 > 说明：网页端权限用 `rbac` 位掩码，与 API token 的 scope 是两套体系，不要混用；API 默认按
 > 「全站 / 未删除」口径过滤（**不**按 `pool` 冷库过滤，冷库稿件同样返回），不继承个人可见范围。
@@ -128,9 +128,10 @@
 }
 ```
 
-### 3.5 `GET /api/v1/docforms/{doc_id}`
+### 3.5 已移除：`GET /api/v1/docforms/{doc_id}`
 
-返回审播单模板算好的键值（与打印页同源），字段随模板 `rowdef`；v1 只读、单篇。
+旧端点的字段来自网页版式模板 `rowdef`。2026-11-09 拆除旧网页版式后，
+该端点与 `docforms.read` scope 一并删除；审播单输出统一走 Word / Excel 文件模板。
 
 ## 4. 错误码
 
@@ -148,7 +149,7 @@
 1. ✅ `api_token` 表（0005）+ `manage.py apitoken`（create/list/revoke）+ 鉴权装饰器
 2. ✅ `/docs` 列表与详情（复用 `doclist` 查询与 `htmlsan`）
 3. ✅ `/docs/{id}/content`（三种格式 + 同期声标记）
-4. ✅ `/rundowns/{id}`、`/docforms/{doc_id}`（复用打印页的模板装载与取值）
+4. ✅ `/rundowns/{id}`（`/docforms/{doc_id}` 已随旧网页版式于 2026-11-09 移除）
 5. ✅ 审计日志、契约测试（token/越权/增量/删除同步）；⏳ 限额未启用
 
 测试：`pytest -m integration tests/test_api_integration.py`（16 例），

@@ -25,13 +25,13 @@ from core.decorators import role_required
 
 
 
-from core.models import Rundown, RundownItem, RundownTpl
+from core.models import Rundown, RundownItem
 
 
-from core.common import is_editor, to_int
+from core.common import to_int
 
 from core.formtypes import title_prefix_for
-from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col, _template_for
+from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col
 
 @role_required()
 def rd_edit(request, rd_id: int):
@@ -42,18 +42,9 @@ def rd_edit(request, rd_id: int):
     if rundown is None:
         return redirect("rd_list")
 
-    tpl = _template_for(rundown.tpl_id)
     rows = _item_rows(rundown)
     total_seconds, bad_count = _duration_sum(rows)
-    templates = [
-        {
-            "id": t.id,
-            "name": t.name or "",
-            "scope": to_int(t.scope, 0),
-        }
-        for t in RundownTpl.objects.order_by("id")
-    ]
-    enabled = [key for key in EDIT_KEYS if key in tpl["cols"]]
+    enabled = list(EDIT_KEYS)
     msg_map = {
         "saved": "已保存。",
         "appcol": "已把整单栏目应用到全部条目。",
@@ -65,15 +56,13 @@ def rd_edit(request, rd_id: int):
         {
             "rd": rundown,
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
-            "tpl": tpl,
-            "templates": templates,
             "rows": rows,
             "row_order": ",".join(str(row["id"]) for row in rows),
             "enabled_keys": enabled,
             "col_labels": COL_LABELS,
             "total_duration": _duration_human(total_seconds),
             "bad_duration": bad_count,
-            "show_duration": "duration" in tpl["cols"],
+            "show_duration": True,
             "col_names": _col_suggestions(),
             "msg": msg_map.get((request.GET.get("msg") or "").strip(), ""),
         },
@@ -91,14 +80,10 @@ def rd_meta(request, rd_id: int):
     title = (request.POST.get("title") or "").strip()[:100]
     if not title:
         return redirect(f"/rundown/{rd_id}/edit/")
-    tpl_id = to_int(request.POST.get("tpl_id"), 0)
-    if tpl_id > 0 and not RundownTpl.objects.filter(pk=tpl_id).exists():
-        tpl_id = 0
     colname = (request.POST.get("colname") or "").strip()[:50]
     remark = (request.POST.get("remark") or "").strip()[:255]
     Rundown.objects.filter(pk=rd_id).update(
         title=title,
-        tpl_id=tpl_id,
         colname=colname,
         remark=remark,
         mod_time=datetime.now(),

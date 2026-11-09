@@ -1,12 +1,12 @@
 {% extends "output/print_base.html" %}
 {% block title %}审播单 · {{ count }} 篇{% endblock %}
-{% block body_class %}rdx-body output-print-body{% if paper == 1 %} rdx-portrait{% endif %}{% endblock %}
+{% block body_class %}output-print-body{% endblock %}
 {% block body_attrs %} data-keepalive="off"{% endblock %}
 {% block page_title %}审播单{% endblock %}
-{% block page_sub %}共 {{ count }} 篇{% if output_mode == 'web' %} · 每页两篇（A5 对切）· 虚线为切割参考线{% else %} · {{ selected_file_tpl.type_name }}{% endif %}{% endblock %}
+{% block page_sub %}共 {{ count }} 篇 · {{ selected_file_tpl.type_name }}{% endblock %}
 
 {% block toolbar %}
-  {# 输出方式是「看哪份」，放动作区最左；文件模板优先，旧版网页版式兜底 #}
+  {# 输出方式：Word / Excel 文件模板；没有模板时用系统内置版式 #}
   <select class="form-control" id="outputMode" data-output-mode
           aria-label="输出方式" style="width:16rem;">
     {% for choice in output_choices %}
@@ -25,67 +25,37 @@
       <i class="bi bi-download" aria-hidden="true"></i>
     </button>
     <div class="menu">
-      <a class="menu-item" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
-      <a class="menu-item" href="{% url 'docform_docx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" download>下载 Word</a>
-      <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;xlsx_tpl={{ xlsx_tpl_id }}" download>下载 XLSX</a>
+      <a class="menu-item" href="{% url 'docform_docx' %}?ids={{ ids_csv }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>下载 Word</a>
+      <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}{% if xlsx_tpl_id %}&amp;xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>下载 XLSX</a>
       {% if pdf_available %}
-      <a class="menu-item" href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
+      <a class="menu-item" href="{% url 'docform_pdf' %}?ids={{ ids_csv }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
       {% endif %}
     </div>
   </div>
   {% if output_mode == 'docx' %}
     {% if file_tpl_pdf %}
     <a class="btn-solid theme-primary btn-sm"
-       href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}"
+       href="{% url 'docform_pdf' %}?ids={{ ids_csv }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}"
        target="_blank" rel="noopener">
       <i class="bi bi-printer me-1"></i>模板 PDF
     </a>
     {% else %}
     <a class="btn-solid theme-primary btn-sm"
-       href="{% url 'docform_docx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" download>
+       href="{% url 'docform_docx' %}?ids={{ ids_csv }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>
       <i class="bi bi-download me-1"></i>下载 Word
     </a>
     {% endif %}
-  {% elif output_mode == 'xlsx' %}
+  {% else %}
   <a class="btn-solid theme-primary btn-sm"
-     href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;xlsx_tpl={{ xlsx_tpl_id }}" download>
+     href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}{% if xlsx_tpl_id %}&amp;xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>
     <i class="bi bi-download me-1"></i>下载 Excel
   </a>
-  {% else %}
-  <button type="button" class="btn-solid theme-primary btn-sm" id="rdxPrintBtn" data-print>
-    <i class="bi bi-printer me-1"></i>打印 / PDF
-  </button>
   {% endif %}
 {% endblock %}
 
 {% block paper %}
-{% if output_mode == 'web' %}
-{% for page in pages %}
-  <div class="rdx-page bg-white shadow-sm">
-    {% if paper == 1 %}
-      <table class="rdx-sheet">
-        <tr><td class="rdx-cell">{% include "output/docform_form.html" with payload=page.a %}</td></tr>
-        {% if page.b %}
-          <tr><td class="rdx-cut-h"></td></tr>
-          <tr><td class="rdx-cell">{% include "output/docform_form.html" with payload=page.b %}</td></tr>
-        {% endif %}
-      </table>
-    {% else %}
-      <table class="rdx-sheet">
-        <tr>
-          <td class="rdx-cell">{% include "output/docform_form.html" with payload=page.a %}</td>
-          <td class="rdx-cut-v"></td>
-          <td class="rdx-cell">{% if page.b %}{% include "output/docform_form.html" with payload=page.b %}{% else %}&nbsp;{% endif %}</td>
-        </tr>
-      </table>
-    {% endif %}
-  </div>
-{% endfor %}
-{% else %}
   {% include "output/_template_card.html" %}
-{% endif %}
 {% endblock %}
 
 {% block data %}{% endblock %}
-
 {% block scripts %}{% endblock %}

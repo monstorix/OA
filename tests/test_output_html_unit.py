@@ -1,15 +1,12 @@
-"""旧版网页版式渲染：表格、纯文本与审播单分页。"""
+"""串联单导出 HTML 与纯文本合成。"""
 
 from __future__ import annotations
 
 import pytest
 
 from core.output.html import (
-    DEFAULT_TXT_HEAD,
     fill_tokens,
-    paginate_pairs,
     rundown_document_html,
-    rundown_print_rows,
     rundown_table_html,
     text_document,
 )
@@ -34,15 +31,6 @@ def _rows():
 def test_fill_tokens_is_single_pass():
     result = fill_tokens("{title} {missing}", {"{title}": "{date}", "{date}": "2026"})
     assert result == "{date} {missing}"
-
-
-def test_rundown_print_rows_handles_seq_colname_and_blank_rows():
-    print_rows, blank_rows = rundown_print_rows(
-        ["seq", "colname", "title"], _rows(), "时政", 2)
-    assert print_rows[0]["cells"] == ["1", "时政", "第一条"]
-    assert print_rows[1]["cells"] == ["2", "专栏", "第二条"]
-    assert [row["cells"] for row in blank_rows] == [
-        ["3", "", ""], ["4", "", ""]]
 
 
 def test_rundown_table_html_empty_state():
@@ -70,16 +58,6 @@ def test_rundown_document_html_contains_head_and_table():
     assert "今日要闻" in html
     assert "播出日期：2026-11-09" in html
     assert "<table" in html
-
-
-def test_paginate_pairs_even_and_odd():
-    assert len(paginate_pairs([])) == 0
-    one = paginate_pairs([{"n": 1}])
-    assert one == [{"a": {"n": 1}, "b": None}]
-    three = paginate_pairs([{"n": 1}, {"n": 2}, {"n": 3}])
-    assert len(three) == 2
-    assert three[0]["b"] == {"n": 2}
-    assert three[1]["b"] is None
 
 
 def test_text_document_uses_default_and_custom_patterns():

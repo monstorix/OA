@@ -1,97 +1,14 @@
 {% comment %}
-公共打印纸面样式：串联单（rd-*）与审播单（rdx-*）共用。
+公共打印壳：只保留屏幕与打印的通用规则。
 
-放在模板里而不是 static，是为了审播单的离线 HTML 下载（?dl=1）也能带上
-同一份样式；在线页面同样内联，避免两份来源漂移。
+纸面版式已交给文件模板（Word / Excel），屏幕不再模拟排版；
+本文件由串联单、审播单打印页共用。
 {% endcomment %}
 <style>
-  /* ---------- 屏幕：纸面 ---------- */
   .output-print-body { margin: 0; }
 
-  /* 串联单纸面＝可打印区（A4 减打印页 12mm 边距）：横向 273×184mm（高度留 2mm 容错）、
-     纵向 186×270mm；flex 纵向布局使表格撑满剩余高度（行高按比例提升，
-     尽可能用满纸面），内容超出时 min-height 仍会让纸盒自然增高不溢出。
-     内衬 4mm：屏幕预览的白纸边缘也留白，不贴边（与审播单预览一致） */
-  .rd-print {
-    font-family: SimSun, "Microsoft YaHei", serif;
-    width: 273mm;
-    min-height: 184mm;
-    margin: 0 auto;
-    background: #fff;
-    padding: 0 4mm;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
-  }
-  .rd-print .rd-head { font-size: 18pt; font-weight: 700; text-align: center; margin: 0 0 8px; }
-  .rd-print .rd-subline { margin: 0 0 8px; font-size: 11.5pt; }
-
-  /* 串联单表格（打印/导出与屏幕预览共用同一套形态）
-     字号/行高按播出单阅读距离放大，行高保证空白补记行可手写。
-     表格占满纸面剩余高度：不足一页时余量全部落到【内容行】（条目行 + 空白补记行）。
-     要点（CSS 表格高度分配规则）：带指定 height 的行不参与余量分配，
-     余量归「无指定高度」的行——因此表头行 th 显式 height，内容行 td 不写 height，
-     其最小书写高度改用 padding 表达。 */
-  .rd-table { border-collapse: collapse; width: 100%; }
-  .rd-table th, .rd-table td { border: 1px solid #000; padding: 7px 8px; font-size: 12pt; }
-  .rd-table th { background: hsl(0, 0%, 93%); text-align: center; height: 2.2em; }
-  .rd-table td { vertical-align: top; }
-  .rd-print .rd-table { flex: 1 1 auto; }
-
-  /* 签名区形态一：下划线手签行（表格下方） */
-  .rd-sign-line { display: inline-block; width: 5em; border-bottom: 1px solid #000; }
-  /* 签名区形态二：签名行并入主表（同一大框内，每个签名人一行：签名|签字|日期） */
-  .rd-sign-tr .rd-sign-name { font-weight: 600; white-space: nowrap; }
-  .rd-sign-tr .rd-sign-box { text-align: center; color: hsl(0, 0%, 55%); height: 2.4em; }
-
-  /* 纸张方向：默认横向 A4；模板选纵向时加 .rd-portrait。
-     纵向纸面窄，列多时收紧内边距与字号，保证 7 列仍可容纳 */
-  .rd-print.rd-portrait { width: 186mm; min-height: 270mm; }
-  .rd-print.rd-portrait .rd-table th,
-  .rd-print.rd-portrait .rd-table td { padding: 5px 5px; font-size: 11pt; }
-  .rd-print.rd-portrait .rd-head { font-size: 16pt; }
-
-  /* 审播单版心：A4 一页放两篇（A5 对切），尺寸只能用 mm 表达 */
-  .rdx-page {
-    width: 273mm;
-    min-height: 184mm;
-    margin: 0 auto 6mm;
-    padding: 0 5mm;
-    box-sizing: border-box;
-    page-break-after: always;
-    font-family: SimSun, "Microsoft YaHei", serif;
-    font-size: 11pt;
-    color: #000;
-  }
-  .rdx-page:last-child { page-break-after: auto; }
-  body.rdx-portrait .rdx-page { width: 186mm; }
-  .rdx-sheet { width: 100%; height: 182mm; border-collapse: collapse; }
-  body.rdx-portrait .rdx-sheet { height: 268mm; }
-  .rdx-cell { vertical-align: top; padding: 0; width: 48%; height: 100%; }
-  .rdx-cut-v { width: 8mm; border-left: 1px dashed #999; }
-  .rdx-cut-h { height: 8mm; border-top: 1px dashed #999; }
-
-  /* 单据表格：边框与字号是印刷要求，Bootstrap 的 table 默认值不适合 A5 密排 */
-  .rdx-form { width: 100%; height: 100%; border-collapse: collapse; }
-  .rdx-form td { border: 1px solid #000; padding: 2px 5px; vertical-align: middle; }
-  td.rdx-head { font-size: 15pt; font-weight: 700; text-align: center; padding: 3px 6px; }
-  td.rdx-label { background: #f2f2f2; font-weight: 600; white-space: nowrap; }
-  td.rdx-val { text-align: left; }
-
-  /* 窄屏：纸张宽度自适应（预览仍保持表格形态） */
-  @media screen and (max-width: 768px) {
-    .rd-print, .rd-print.rd-portrait { width: auto; margin: 0 .5rem; padding: 6mm; }
-  }
-
-  /* ---------- 打印媒体 ---------- */
   @media print {
     .output-print-toolbar { display: none !important; }
     body.output-print-body { background: #fff; }
-    /* 打印时宽度随页面盒（@page 12mm 边距）自适应；高度按可打印区撑满。
-       两个方向都显式写全，不依赖选择器特异性与声明顺序 */
-    .rd-print { width: auto; min-height: 184mm; margin: 0; padding: 0 4mm; box-shadow: none; }
-    .rd-print.rd-portrait { width: auto; min-height: 270mm; }
-    .rdx-page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
   }
 </style>

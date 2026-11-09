@@ -15,10 +15,10 @@ from docx import Document
 from io import BytesIO
 from pathlib import Path
 
-from core import rbac, tpldefault
+from core import rbac
 from core.formtypes import source_kinds, source_of, type_by_code
 from core.http_utils import DOCX_CONTENT_TYPE
-from core.models import DocformTpl, FormType, OAUser, OutputTpl, RundownTpl
+from core.models import FormType, OAUser, OutputTpl
 from core.output.docx import build_builtin_docx
 from core.output.templates import (
     delete_output_template,
@@ -204,22 +204,6 @@ def test_invalid_type_code_is_rejected(editor_client):
     assert response.status_code == 302
     assert "msg=typecode" in response["Location"]
     assert not FormType.objects.filter(name="非法类型").exists()
-
-
-def test_legacy_purge_clears_rows_and_defaults(editor_client, db):
-    rt = RundownTpl.objects.create(name="旧串联单")
-    dt = DocformTpl.objects.create(name="旧审播单", rowdef="稿件标题|title")
-    tpldefault.set_default_id("rundown", rt.id)
-    tpldefault.set_default_id("docform", dt.id)
-
-    response = editor_client.post(
-        "/templates/?doc=rundown&fmt=docx", {"action": "legacy_purge"})
-    assert response.status_code == 302
-    assert "msg=legacyoff" in response["Location"]
-    assert not RundownTpl.objects.filter(pk=rt.id).exists()
-    assert not DocformTpl.objects.filter(pk=dt.id).exists()
-    assert tpldefault.get_default_id("rundown") == 0
-    assert tpldefault.get_default_id("docform") == 0
 
 
 def test_form_type_title_prefix_saved_and_used(editor_client, db):

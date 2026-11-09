@@ -19,7 +19,6 @@
   var zipBtn = document.getElementById('rdZip');
   var mergeBtn = document.getElementById('rdMerge');
   var wordBtn = document.getElementById('rdZipWord');
-  var tplSel = document.getElementById('rdTplSel');
   var docxTplSel = document.getElementById('rdDocxTpl');
   var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
   var exportUrl = bar.getAttribute('data-export-url') || '';
@@ -113,7 +112,6 @@
       params.set('from', from);
       params.set('to', to);
       params.set('col', (document.getElementById('rxCol') || {}).value || '');
-      params.set('tpl', (document.getElementById('rxTpl') || {}).value || '0');
       params.set('blank', (document.getElementById('rxBlank') || {}).value || '0');
     } else {
       var ids = selectedIds();
@@ -126,7 +124,6 @@
         return;
       }
       params.set('ids', ids.sort(function (a, b) { return a - b; }).join(','));
-      params.set('tpl', tplSel ? tplSel.value : '0');
     }
 
     var btn = shape === 'word' ? wordBtn : (shape === 'merge' ? mergeBtn : zipBtn);

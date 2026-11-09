@@ -11,5 +11,9 @@
       模板文件缺失，打印/导出会回退到其他可用模板或系统内置版式。
     </div>
   {% endif %}
-  <p class="app-page-sub mb-0">版式、字体、页边距与页眉页脚由模板文件决定；屏幕不再模拟 Word / Excel 排版。</p>
+  {% if selected_file_tpl.id %}
+    <p class="app-page-sub mb-0">版式、字体、页边距与页眉页脚由模板文件决定；屏幕不再模拟 Word / Excel 排版。</p>
+  {% else %}
+    <p class="app-page-sub mb-0">还没有上传文件模板，当前使用系统内置版式；上传模板后即可按自己的版式输出。</p>
+  {% endif %}
 </section>

@@ -1,13 +1,12 @@
-"""模板工作台：表单类型列表、类型详情、令牌手册与旧版清理。
+"""模板工作台：表单类型列表、类型详情与令牌手册。
 
 信息架构：
 
     /templates/                表单类型列表
     /templates/type/<code>/    类型详情（files / tokens / settings）
     /templates/tokens/         令牌手册 + 全局静态令牌
-    /templates/legacy/         旧版自制表清理
 
-旧 URL（``?doc=<code>``、``?legacy=1``、``?new_type=1``）保持兼容渲染，
+旧 URL（``?doc=<code>``、``?new_type=1``）保持兼容渲染，
 所有 ``?download=...`` 仍由 ``/templates/`` 处理。
 """
 
@@ -20,7 +19,6 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from django.db import IntegrityError
-from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -44,7 +42,7 @@ from core.http_utils import (
     attachment_response,
     inline_pdf_response,
 )
-from core.models import DocformTpl, FormType, OutputTpl, RundownCol, RundownTpl, StaticToken
+from core.models import FormType, OutputTpl, RundownCol, StaticToken
 from core.output.contracts import (
     TOKEN_KEY_RE,
     alias_tokens,
@@ -77,7 +75,6 @@ from core.output.templates import (
     update_output_template_policy,
 )
 from core.output.xlsx import XlsxTemplateError, inspect_xlsx
-from core.tpldefault import clear_default, get_default_id
 
 COL_KEYS = ["seq", "colname", "title", "reporter", "duration", "source", "remark"]
 COL_LABELS = {
@@ -93,7 +90,6 @@ CODE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,19}$")
 TAB_KEYS = ("files", "tokens", "settings")
 
 MESSAGES = {
-    "legacy": "旧版自制表已收进清理入口，不再在主界面编辑。",
     "typeok": "表单类型已保存。",
     "typedel": "表单类型已删除。",
     "typebusy": "该表单类型下还有模板，请先在模板列表中删除它们。",
@@ -111,8 +107,6 @@ MESSAGES = {
     "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
     "defaultok": "已设为默认模板：打印/导出未指定模板时使用它。",
     "policyok": "预留行策略已保存：只影响这套模板的 Word/Excel 填充。",
-    "legacydel": "旧版自制表已删除；引用它的打印会自动回退默认或内置版式。",
-    "legacyoff": "旧版自制表已全部清理；打印自动回退内置版式。",
     "tokenok": "静态令牌已保存。",
     "tokendel": "静态令牌已删除。",
     "tokenkey": "令牌键需为小写字母开头，只含小写字母/数字/下划线，不超过 30 字符。",
@@ -440,37 +434,6 @@ def _form_type_rows() -> list[dict]:
     return form_types
 
 
-def _legacy_context() -> dict:
-    legacy_rundown = [
-        {
-            "kind": "rundown",
-            "id": row.id,
-            "name": row.name or "",
-            "default": get_default_id("rundown") == row.id,
-            "detail": "栏目：%s" % "、".join(
-                COL_LABELS.get(key.strip(), key.strip())
-                for key in (row.cols or "").split(",") if key.strip()
-            ),
-        }
-        for row in RundownTpl.objects.order_by("id")
-    ]
-    legacy_docform = [
-        {
-            "kind": "docform",
-            "id": row.id,
-            "name": row.name or "",
-            "default": get_default_id("docform") == row.id,
-            "detail": "行数：%d" % len([x for x in (row.rowdef or "").splitlines() if x.strip()]),
-        }
-        for row in DocformTpl.objects.order_by("id")
-    ]
-    return {
-        "legacy_rundown": legacy_rundown,
-        "legacy_docform": legacy_docform,
-        "legacy_counts": {"rundown": len(legacy_rundown), "docform": len(legacy_docform)},
-    }
-
-
 def _type_editing(open_editor: bool = False) -> dict:
     """新建表单类型的对话框初值；类型编辑在详情页「类型设置」。"""
     return {
@@ -495,7 +458,6 @@ def _base_context(request) -> dict:
         "columns": list(RundownCol.objects.order_by("sortno", "id")[:100]),
         "col_keys": [{"key": key, "label": COL_LABELS[key]} for key in COL_KEYS],
         "col_names": [col.name for col in RundownCol.objects.order_by("sortno", "id")[:200]],
-        **_legacy_context(),
     }
 
 
@@ -543,11 +505,9 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
         "static_tokens": static_token_rows(),
         "docx_check": docx_check,
         "file_check": file_check,
-        "default_id": get_default_id(active_doc),
         "post_url": back,
         "list_url": reverse("templates"),
         "tokens_url": reverse("templates_tokens"),
-        "legacy_url": reverse("templates_legacy"),
         "files_tab_url": _url(back, fmt=active_fmt, tab="files"),
         "tokens_tab_url": _url(back, fmt=active_fmt, tab="tokens"),
         "settings_tab_url": _url(back, fmt=active_fmt, tab="settings"),
@@ -563,42 +523,8 @@ def _render_list(request, message: str = "", open_editor: bool = False):
         "list_url": reverse("templates"),
         "post_url": reverse("templates"),
         "tokens_url": reverse("templates_tokens"),
-        "legacy_url": reverse("templates_legacy"),
     }
     return render(request, "templates/list.html", context)
-
-
-def _render_legacy(request, message: str = ""):
-    context = {
-        "message": message or _msg_text(request),
-        "list_url": reverse("templates"),
-        "post_url": reverse("templates_legacy"),
-        **_legacy_context(),
-    }
-    return render(request, "templates/legacy.html", context)
-
-
-def _handle_legacy_actions(request, back: str):
-    action = (request.POST.get("action") or "").strip()
-    if action == "legacy_delete":
-        legacy_kind = (request.POST.get("legacy_kind") or "").strip()
-        tpl_id = to_int(request.POST.get("id"), 0)
-        if legacy_kind == "rundown" and tpl_id > 0:
-            RundownTpl.objects.filter(pk=tpl_id).delete()
-            if get_default_id("rundown") == tpl_id:
-                clear_default("rundown")
-        elif legacy_kind == "docform" and tpl_id > 0:
-            DocformTpl.objects.filter(pk=tpl_id).delete()
-            if get_default_id("docform") == tpl_id:
-                clear_default("docform")
-        return redirect(_url(back, msg="legacydel"))
-    if action == "legacy_purge":
-        RundownTpl.objects.all().delete()
-        DocformTpl.objects.all().delete()
-        clear_default("rundown")
-        clear_default("docform")
-        return redirect(_url(back, msg="legacyoff"))
-    return None
 
 
 def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
@@ -653,9 +579,6 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             if was_active:
                 return redirect("/templates/?msg=typedel")
         return redirect(_url(back, msg="typedel"))
-
-    if action in ("legacy_delete", "legacy_purge"):
-        return _handle_legacy_actions(request, reverse("templates_legacy"))
 
     if action == "col_add":
         name = _clip(request.POST.get("name"), 50)
@@ -795,25 +718,13 @@ def template_page(request):
         if edit_type is not None:
             return redirect(_url(
                 reverse("templates_type", args=[edit_type.code]), tab="settings"))
-    if (request.GET.get("path") or "").strip() == "table":
-        return redirect("/templates/?doc=%s&fmt=%s&legacy=1&msg=legacy" % (
-            active_doc, _fmt(request.GET.get("fmt")),
-        ))
-
     if request.method == "POST":
-        legacy = _handle_legacy_actions(
-            request, "/templates/?doc=%s&legacy=1" % active_doc)
-        if legacy is not None:
-            return legacy
         response = _handle_actions(
             request, active_type, active_doc, active_fmt,
             back="/templates/?doc=%s&fmt=%s" % (active_doc, active_fmt),
         )
         if response is not None:
             return response
-
-    if request.GET.get("legacy") == "1":
-        return _render_legacy(request)
 
     if request.GET.get("new_type") == "1":
         return _render_list(request, open_editor=True)
@@ -882,14 +793,3 @@ def template_tokens(request):
         },
     }
     return render(request, "templates/tokens.html", context)
-
-
-@role_required()
-def template_legacy(request):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=area")
-    if request.method == "POST":
-        response = _handle_legacy_actions(request, reverse("templates_legacy"))
-        if response is not None:
-            return response
-    return _render_legacy(request)

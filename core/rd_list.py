@@ -26,7 +26,7 @@ from core.doclist import collaborator_map
 
 
 from core.formtypes import source_kinds, type_name_map
-from core.models import Doc, OAUser, Rundown, RundownItem, RundownTpl
+from core.models import Doc, OAUser, Rundown, RundownItem
 from core.output.templates import output_templates_for
 
 
@@ -70,30 +70,17 @@ def rd_list(request):
         rundowns.sort(key=lambda r: r.id, reverse=True)
     rundowns = rundowns[:100]
 
-    tpl_names = dict(RundownTpl.objects.values_list("id", "name"))
     rows = [
         {
             "id": r.id,
             "date": r.rdate.strftime("%Y-%m-%d") if r.rdate else "",
             "title": r.title or "",
             "colname": r.colname or "",
-            "tpl_name": tpl_names.get(r.tpl_id, ""),
             "items": counts.get(r.id, 0),
             "creator": r.creator_name or "",
             "created": r.create_time.strftime("%Y-%m-%d %H:%M") if r.create_time else "",
         }
         for r in rundowns
-    ]
-
-    templates = [
-        {
-            "id": t.id,
-            "name": t.name or "",
-            "scope": to_int(t.scope, 0),
-            "scope_label": {1: "标准稿件", 2: "新媒体"}.get(to_int(t.scope, 0), "通用"),
-            "defcol": t.defcol or "",
-        }
-        for t in RundownTpl.objects.order_by("id")
     ]
 
     msg_map = {
@@ -120,7 +107,6 @@ def rd_list(request):
             "sort_dir": sort_dir,
             "current_sort": sort_key or "id",
             "next_dir": "asc" if sort_dir == "desc" else "desc",
-            "templates": templates,
             "output_tpls": [
                 {
                     "id": t.id,
@@ -144,20 +130,13 @@ def rd_create(request):
     rdate = parse_date(request.POST.get("rdate"))
     title = (request.POST.get("title") or "").strip()[:100]
     remark = (request.POST.get("remark") or "").strip()[:255]
-    tpl_id = to_int(request.POST.get("tpl_id"), 0)
     colname = (request.POST.get("colname") or "").strip()[:50]
     if rdate is None or not title:
         return redirect(f"/rundown/?rd={request.POST.get('rdate') or ''}&msg=badinput")
 
-    if tpl_id > 0 and not RundownTpl.objects.filter(pk=tpl_id).exists():
-        tpl_id = 0
-    if not colname and tpl_id > 0:
-        colname = (RundownTpl.objects.filter(pk=tpl_id).values_list("defcol", flat=True).first() or "")[:50]
-
     rundown = Rundown.objects.create(
         rdate=rdate,
         title=title,
-        tpl_id=tpl_id,
         status=0,
         creator_id=request.user.id,
         creator_name=request.user.username or "",

@@ -1,4 +1,4 @@
-"""旧版网页版式渲染：串联单表格/正文、纯文本与审播单分页。
+"""串联单导出用 HTML 正文与纯文本合成。
 
 本模块只做结构与转义，不查库、不依赖业务模型；业务适配器负责取数，
 再把列定义、条目、签字行等传入。
@@ -19,30 +19,6 @@ def fill_tokens(pattern: str, values: dict[str, str]) -> str:
     """一次性替换模板令牌：不把替换结果再交给后续令牌（避免二次解析）。"""
     return TOKEN_RE.sub(
         lambda match: values.get(match.group(0), match.group(0)), pattern or "")
-
-
-def rundown_print_rows(columns: list[str], rows: list[dict],
-                       full_col: str, blank_rows: int) -> tuple[list[dict], list[dict]]:
-    """屏幕打印行与空白补记行；序号与整单栏目继承规则与模板一致。"""
-    print_rows = []
-    for seq, row in enumerate(rows, start=1):
-        cells = []
-        for key in columns:
-            if key == "seq":
-                cells.append(str(seq))
-            elif key == "colname":
-                cells.append(row["colname"] or full_col)
-            else:
-                cells.append(row[key])
-        print_rows.append({"theme": "", "cells": cells})
-
-    blank_cells = []
-    for index in range(max(0, blank_rows)):
-        cells = []
-        for key in columns:
-            cells.append(str(len(rows) + index + 1) if key == "seq" else "")
-        blank_cells.append({"theme": "blank", "cells": cells})
-    return print_rows, blank_cells
 
 
 def rundown_table_html(*, columns: list[str], labels: dict[str, str],
@@ -134,14 +110,3 @@ def text_document(*, head_pattern: str, item_pattern: str,
     for values in item_rows:
         parts.append("\r\n" + fill_tokens((item_pattern or "").strip() or default_item, values))
     return "".join(parts)
-
-
-def paginate_pairs(payloads: list[dict], per_page: int = 2) -> list[dict]:
-    """A5 对切分页：每页放 a/b 两篇；不足一页时 b 为 None。"""
-    pages = []
-    step = max(1, per_page)
-    for index in range(0, len(payloads), step):
-        page = {"a": payloads[index]}
-        page["b"] = payloads[index + 1] if index + 1 < len(payloads) else None
-        pages.append(page)
-    return pages

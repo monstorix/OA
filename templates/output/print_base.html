@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{% static 'app.css' %}">
     <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
   {% endif %}
-  <style>@page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }</style>
+  <style>@page { size: A4; margin: 12mm; }</style>
   {% include "output/_paper_css.html" %}
   {% block head %}{% endblock %}
 </head>

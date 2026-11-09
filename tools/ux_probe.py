@@ -53,7 +53,6 @@ PAGES = [
     ("templates", "/templates/"),
     ("templates-type", "/templates/type/rundown/"),
     ("templates-tokens", "/templates/tokens/"),
-    ("templates-legacy", "/templates/legacy/"),
     ("templates-xlsx", "/templates/type/rundown/?fmt=xlsx"),
     ("templates-df", "/templates/type/docform/?fmt=xlsx"),
     ("tags", "/tags/"),
@@ -166,7 +165,7 @@ def measure(page, name: str) -> None:
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
-    from core.models import Doc, Rundown, RundownTpl
+    from core.models import Doc, Rundown
 
     pages = list(PAGES)
     rundown = Rundown.objects.order_by("-id").first()
@@ -178,9 +177,7 @@ def main() -> int:
     if doc:
         pages.append(("docform-print", "/docform/print/?ids=%d" % doc.id))
         pages.append(("docs-edit", "/docs/%d/edit/" % doc.id))
-    tpl = RundownTpl.objects.order_by("id").first()
-    if tpl:
-        pages.append(("templates-new-type", "/templates/?new_type=1"))
+    pages.append(("templates-new-type", "/templates/?new_type=1"))
 
     os.makedirs(SHOTS, exist_ok=True)
     store = SessionStore()

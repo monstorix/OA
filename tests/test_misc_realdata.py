@@ -9,7 +9,7 @@ import pytest
 from django.conf import settings
 from django.test import Client, override_settings
 
-from core.models import Doc, DocformTpl
+from core.models import Doc
 from tests.support import fetch_ok
 
 pytestmark = pytest.mark.realdata
@@ -76,7 +76,5 @@ def test_migrate_route_is_retired(admin_client):
 
 
 def test_templates_page_renders(admin_client):
-    if not DocformTpl.objects.exists():
-        pytest.skip("库内没有模板")
     html = fetch_ok(admin_client, "/templates/")
     assert "app-page-title" in html and "模板" in html

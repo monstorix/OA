@@ -18,6 +18,4 @@ urlpatterns = [
     path("docs/<int:doc_id>/content/", views.doc_content),
     path("rundowns/<int:rundown_id>", views.rundown_detail, name="rundown_detail"),
     path("rundowns/<int:rundown_id>/", views.rundown_detail),
-    path("docforms/<int:doc_id>", views.docform_detail, name="docform_detail"),
-    path("docforms/<int:doc_id>/", views.docform_detail),
 ]

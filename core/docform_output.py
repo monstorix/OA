@@ -1,7 +1,7 @@
 """稿件集合（审播单）输出：打印页与 DOCX / XLSX / PDF 导出。
 
 只负责「把选中的稿件套进模板并产出文件」；拣选与元数据编辑在 `docform_views`，
-公共取值与模板装载在 `docform_common`。
+公共取值在 `docform_common`。
 """
 
 from __future__ import annotations
@@ -21,24 +21,20 @@ from core.common import parse_ids, to_int
 from core.decorators import role_required
 from core.docform_common import (
     TAG_RE,
-    _build_doc_payload,
     _doc_values,
     _editor_guard,
     _load_docs,
-    _template_for,
 )
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
     attachment_response,
     clean_filename,
     inline_pdf_response,
-    set_attachment,
     xlsx_response,
 )
 from core.formtypes import source_kinds, title_prefix_for, type_name_map
-from core.models import Doc, DocformTpl, OutputTpl
+from core.models import Doc, OutputTpl
 from core.output.docx import DocxTemplateError, build_builtin_docx
-from core.output.html import paginate_pairs
 from core.output.pipeline import render_docx, render_xlsx_docform
 from core.output.print_options import (
     build_print_choices,
@@ -51,7 +47,6 @@ from core.output.templates import (
     output_templates_for,
     output_tpl_path,
     resolve_template_info_for,
-    template_path,
 )
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
@@ -86,83 +81,64 @@ def _file_template_info(request, fmt: str) -> tuple[Path | None, str]:
         source_kinds("docform"), fmt, _file_tpl_id(request, fmt))
 
 
+def _selected_file_tpl(fmt: str, rows: list[dict], template_id: int) -> dict:
+    """卡片展示的模板；未指定时取实际生效的那一套，没有则系统内置。"""
+    row = effective_file_row(rows, template_id)
+    if row is None:
+        return {
+            "id": 0,
+            "name": "系统内置版式",
+            "type_name": "系统内置",
+            "format": fmt,
+            "default": False,
+            "exists": True,
+        }
+    return dict(row)
+
+
 def _print_context(request, ids_value: list[str]):
     ids = parse_ids(ids_value)
     if not ids:
         return None, None
     ids = ids[:100]
-    tpl = _template_for(to_int(request.GET.get("tpl"), 0))
-    platforms = platform_cfg()
     docs = _load_docs(ids)
-    payloads = [_build_doc_payload(doc, tpl, platforms) for doc in docs]
 
-    legacy_templates = [
-        {"id": row.id, "name": row.name or ""}
-        for row in DocformTpl.objects.order_by("id")
-    ]
     docx_rows = _file_tpls("docx")
     xlsx_rows = _file_tpls("xlsx")
     choices = build_print_choices(
-        legacy_templates=legacy_templates,
         docx_templates=docx_rows,
         xlsx_templates=xlsx_rows,
-        docx_legacy=any(
-            template_path(code, "docx").exists() for code in source_kinds("docform")),
-        xlsx_legacy=any(
-            template_path(code, "xlsx").exists() for code in source_kinds("docform")),
+        xlsx_available=True,
     )
     current = select_print_choice(
         choices,
         out=(request.GET.get("out") or "").strip().lower(),
-        legacy_tpl_id=to_int(request.GET.get("tpl"), 0),
-        legacy_tpl_present="tpl" in request.GET,
         docx_tpl_id=to_int(request.GET.get("docx_tpl"), 0),
         docx_tpl_present="docx_tpl" in request.GET,
         xlsx_tpl_id=to_int(request.GET.get("xlsx_tpl"), 0),
         xlsx_tpl_present="xlsx_tpl" in request.GET,
     )
-    selected_file_tpl = None
-    file_tpl_pdf = False
-    docx_tpl_id = 0
-    xlsx_tpl_id = 0
-    if current.mode != "web":
-        fmt = current.mode
-        rows = docx_rows if fmt == "docx" else xlsx_rows
-        path, _policy = resolve_template_info_for(
-            source_kinds("docform"), fmt, current.template_id)
-        row = effective_file_row(rows, current.template_id)
-        if row is None:
-            selected_file_tpl = {
-                "id": 0,
-                "name": path.name if path is not None else "旧版单文件",
-                "type_name": "旧版单文件",
-                "format": fmt,
-                "default": False,
-                "exists": path is not None,
-            }
-        else:
-            selected_file_tpl = dict(row)
-        if fmt == "docx":
-            docx_tpl_id = selected_file_tpl["id"]
-            file_tpl_pdf = bool(office_pdf.available() and selected_file_tpl["exists"])
-        else:
-            xlsx_tpl_id = selected_file_tpl["id"]
+    output_mode = current.mode
+    selected_file_tpl = _selected_file_tpl(
+        output_mode,
+        docx_rows if output_mode == "docx" else xlsx_rows,
+        current.template_id,
+    )
+    # 没有文件模板时也能由系统内置 Word 版式转 PDF。
+    file_tpl_pdf = bool(output_mode == "docx" and office_pdf.available())
     return {
-        "pages": paginate_pairs(payloads),
-        "tpl": tpl,
-        "paper": tpl["paper"],
-        "count": len(payloads),
+        "count": len(docs),
         "ids_csv": ",".join(str(doc.id) for doc in docs),
         "back_url": _picker_back_url(request, [doc.id for doc in docs]),
         "back_label": "返回选择",
         "edit_url": _picker_edit_url(request, [doc.id for doc in docs]),
         "can_meta": rbac.has_perm(request.user, "docform.meta"),
-        "output_mode": current.mode,
+        "output_mode": output_mode,
         "output_value": current.value,
         "output_choices": [row.as_dict() for row in choices],
         "selected_file_tpl": selected_file_tpl,
-        "docx_tpl_id": docx_tpl_id,
-        "xlsx_tpl_id": xlsx_tpl_id,
+        "docx_tpl_id": selected_file_tpl["id"] if output_mode == "docx" else 0,
+        "xlsx_tpl_id": selected_file_tpl["id"] if output_mode == "xlsx" else 0,
         "file_tpl_pdf": file_tpl_pdf,
     }, docs
 
@@ -199,21 +175,8 @@ def docform_print(request):
     context, docs = _print_context(request, values)
     if not context or not docs:
         return redirect("docform_picker")
-    context["offline"] = (request.GET.get("dl") or "") == "1"
     context["pdf_available"] = office_pdf.available()
-    if context["offline"]:
-        # 离线 HTML 下载只产出旧版网页版式；不加载文件模板卡片与工具条。
-        context["output_mode"] = "web"
-        context["output_value"] = "web:0"
-        context["selected_file_tpl"] = None
-        context["file_tpl_pdf"] = False
-        context["docx_tpl_id"] = 0
-        context["xlsx_tpl_id"] = 0
-    response = render(request, "output/docform_print.html", context)
-    if context["offline"]:
-        name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.html"
-        set_attachment(response, clean_filename(name, "html", fallback="审播单.html"))
-    return response
+    return render(request, "output/docform_print.html", context)
 
 
 def _plain(text: str) -> str:
@@ -258,7 +221,7 @@ def _docform_header(context: dict, docs) -> dict[str, str]:
     date_text = now.strftime("%Y-%m-%d")
     generated = now.strftime("%Y-%m-%d %H:%M")
     count = str(context.get("count") or len(docs))
-    tplname = (context.get("tpl") or {}).get("name", "")
+    tplname = (context.get("selected_file_tpl") or {}).get("name", "")
     header = {
         "{sitename}": site_name(),
         "{date}": date_text,
@@ -283,6 +246,84 @@ def _docform_xlsx_from_template(context: dict, docs, path: Path,
     items = _docform_items(context, docs)
     return render_xlsx_docform(
         Source("docform", header, items), path, reserve_policy)
+
+
+def _docform_builtin_xlsx(context: dict, docs) -> bytes:
+    """无文件模板时的内置版式：表头 + 稿件列表 + 签字行。"""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    header = _docform_header(context, docs)
+    items = _docform_items(context, docs)
+    columns = [
+        ("{i_seq}", "序号", 6),
+        ("{i_title_full}", "稿件标题", 50),
+        ("{i_reporter}", "记者", 18),
+        ("{i_gjdate}", "播出日期", 12),
+        ("{i_doctype}", "稿件类型", 14),
+        ("{i_status}", "审稿状态", 10),
+        ("{i_tags}", "标签", 24),
+    ]
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "审播单"
+    thin = Side(style="thin", color="000000")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    center = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    left = Alignment(horizontal="left", vertical="center", wrap_text=True)
+
+    last_col = get_column_letter(len(columns))
+    sheet.merge_cells(f"A1:{last_col}1")
+    sheet["A1"] = f"{header['{sitename}']} 审播单"
+    sheet["A1"].font = Font(name="宋体", size=15, bold=True)
+    sheet["A1"].alignment = center
+    sheet["A1"].border = border
+
+    sheet.merge_cells(f"A2:{last_col}2")
+    sheet["A2"] = f"生成日期：{header['{date}']}　共 {header['{count}']} 篇"
+    sheet["A2"].font = Font(name="宋体", size=11)
+    sheet["A2"].alignment = left
+    sheet["A2"].border = border
+
+    header_row = 3
+    header_fill = PatternFill("solid", fgColor="EEEEEE")
+    for index, (_token, label, width) in enumerate(columns, start=1):
+        cell = sheet.cell(row=header_row, column=index, value=label)
+        cell.font = Font(name="宋体", size=11, bold=True)
+        cell.alignment = center
+        cell.border = border
+        cell.fill = header_fill
+        sheet.column_dimensions[get_column_letter(index)].width = width
+
+    for row_index, item in enumerate(items, start=header_row + 1):
+        for col_index, (token, _label, _width) in enumerate(columns, start=1):
+            cell = sheet.cell(row=row_index, column=col_index, value=item.get(token, ""))
+            cell.font = Font(name="宋体", size=11)
+            cell.border = border
+            cell.alignment = center if token in ("{i_seq}", "{i_gjdate}", "{i_status}") else left
+
+    sign_row = header_row + len(items) + 1
+    sheet.merge_cells(start_row=sign_row, start_column=1, end_row=sign_row, end_column=len(columns))
+    sheet.cell(row=sign_row, column=1, value="初审：________　复审：________　终审：________")
+    sheet.cell(row=sign_row, column=1).border = border
+    sheet.cell(row=sign_row, column=1).alignment = left
+
+    sheet.freeze_panes = f"A{header_row + 1}"
+    sheet.print_title_rows = f"{header_row}:{header_row}"
+    sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_margins.left = 0.4
+    sheet.page_margins.right = 0.4
+    sheet.page_margins.top = 0.5
+    sheet.page_margins.bottom = 0.5
+
+    stream = io.BytesIO()
+    workbook.save(stream)
+    return stream.getvalue()
 
 
 def _docform_docx_bytes(context: dict, docs: list[Doc], path: Path | None = None,
@@ -348,84 +389,10 @@ def docform_xlsx(request):
     if not context or not docs:
         return redirect("docform_picker")
 
-    # 上传了 XLSX 模板就用它（列表式版式，便于在 Excel 里二次调整）；
-    # 否则保持原有「A5 对切表单」内置版式。
     template_path, reserve_policy = _file_template_info(request, "xlsx")
     if template_path is not None and template_path.exists():
         data = _docform_xlsx_from_template(context, docs, template_path, reserve_policy)
-        name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.xlsx"
-        return xlsx_response(data, clean_filename(name, "xlsx", fallback="审播单.xlsx"))
-
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-    from openpyxl.utils import get_column_letter
-    from openpyxl.worksheet.pagebreak import Break
-
-    tpl = context["tpl"]
-    pages = context["pages"]
-    payloads = [
-        payload
-        for page in pages
-        for payload in (page["a"], page["b"])
-        if payload is not None
-    ]
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = "审播单"
-    thin = Side(style="thin", color="000000")
-    border = Border(left=thin, right=thin, top=thin, bottom=thin)
-    center = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    left = Alignment(horizontal="left", vertical="center", wrap_text=True)
-    label_fill = PatternFill("solid", fgColor="F2F2F2")
-    row_number = 1
-
-    for payload_index, payload in enumerate(payloads):
-        grid_cols = payload["grid_cols"]
-        sheet.merge_cells(start_row=row_number, start_column=1, end_row=row_number, end_column=grid_cols)
-        cell = sheet.cell(row=row_number, column=1, value=payload["head"])
-        cell.font = Font(name="宋体", size=15, bold=True)
-        cell.alignment = center
-        cell.border = border
-        sheet.row_dimensions[row_number].height = 30
-        row_number += 1
-        for row in payload["rows"]:
-            col_index = 1
-            for item in row["cells"]:
-                label_cell = sheet.cell(row=row_number, column=col_index, value=item["label"])
-                label_cell.font = Font(name="宋体", size=11, bold=True)
-                label_cell.alignment = center
-                label_cell.border = border
-                label_cell.fill = label_fill
-                col_index += 1
-                end_col = col_index + item["colspan"] - 1
-                if end_col > col_index:
-                    sheet.merge_cells(start_row=row_number, start_column=col_index, end_row=row_number, end_column=end_col)
-                value_cell = sheet.cell(row=row_number, column=col_index, value=_plain(item["value"]))
-                value_cell.font = Font(name="宋体", size=11)
-                value_cell.alignment = left
-                value_cell.border = border
-                col_index = end_col + 1
-            sheet.row_dimensions[row_number].height = max(20, row["height"] * 0.75)
-            row_number += 1
-        if payload_index < len(payloads) - 1:
-            sheet.row_breaks.append(Break(id=row_number - 1))
-        row_number += 1
-
-    max_grid = max((payload["grid_cols"] for payload in payloads), default=2)
-    widths = {1: 18, 2: 30}
-    for index in range(1, max_grid + 1):
-        sheet.column_dimensions[get_column_letter(index)].width = widths.get(index, 16)
-    sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
-    sheet.page_setup.orientation = "portrait" if tpl["paper"] == 1 else "landscape"
-    sheet.page_setup.fitToWidth = 1
-    sheet.page_setup.fitToHeight = 0
-    sheet.sheet_properties.pageSetUpPr.fitToPage = True
-    sheet.page_margins.left = 0.4
-    sheet.page_margins.right = 0.4
-    sheet.page_margins.top = 0.5
-    sheet.page_margins.bottom = 0.5
-
-    stream = io.BytesIO()
-    workbook.save(stream)
+    else:
+        data = _docform_builtin_xlsx(context, docs)
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.xlsx"
-    return xlsx_response(stream.getvalue(), clean_filename(name, "xlsx", fallback="审播单.xlsx"))
+    return xlsx_response(data, clean_filename(name, "xlsx", fallback="审播单.xlsx"))

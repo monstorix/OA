@@ -6,7 +6,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">审播单</h1>
-    <span class="app-page-sub">选择稿件并生成 A5 对切审播单</span>
+    <span class="app-page-sub">选择稿件并生成审播单</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
@@ -40,15 +40,6 @@
       {% if adv_count %}<span class="badge">{{ adv_count }}</span>{% endif %}
       <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
     </button>
-
-    {% if rows %}
-      <select class="form-control form-control-sm" name="tpl" form="docformPickForm" aria-label="审播单模板" style="max-width:15rem;">
-        <option value="0">默认模板</option>
-        {% for tpl in templates %}
-          <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.paper == 1 %}（纵向）{% else %}（横向）{% endif %}</option>
-        {% endfor %}
-      </select>
-    {% endif %}
 
     {% if active_filters %}
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -174,10 +165,10 @@
     <ol class="mb-3">
       <li>用上方搜索框和高级筛选缩小范围（列表为最近 50 篇）。</li>
       <li>勾选需要上单的稿件，单次最多 100 篇；表头复选框可全选当前列表。</li>
-      <li>在右上角选模板，点「生成审播单」。</li>
+      <li>勾选后点「生成审播单」，在输出页选择 Word / Excel 模板或直接下载。</li>
     </ol>
     <p class="fg-3 small mb-0">
-      排版：每张 A4 放两篇（横向左右 / 纵向上下），稿件按 A5 尺寸对切，虚线为切割参考线。
+      排版由模板工作台中的文件模板决定；未上传模板时使用系统内置版式。
       也可在稿件库勾选稿件后直接生成。
     </p>
   </div>

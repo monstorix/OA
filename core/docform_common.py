@@ -1,4 +1,4 @@
-"""稿件集合（审播单）公共数据层：模板装载、稿件取值、打印载荷。
+"""稿件集合（审播单）公共数据层：稿件取值与格式校验。
 
 `docform_views`（拣选与元数据修改）与 `docform_output`（打印/导出）共用这一层，
 让输出模块不反向依赖视图模块；本模块不依赖任何输出引擎或模板存储。
@@ -13,21 +13,9 @@ from django.db import connection
 
 from core import htmlsan
 from core.common import DATE_RE, prefix_text, to_int
-from core.formtypes import title_prefix_for
 from core.decorators import require_perm
-from core.models import Doc, DocformTpl, OAUser
-from core.siteconfig import site_name
-from core.tpldefault import get_default_id
+from core.models import Doc, OAUser
 
-FORM_KEYS = {"title", "reporter", "gjdata", "doctype", "tags", "status", "docid", "content", "blank"}
-DEFAULT_ROWDEF = (
-    "稿件标题|title\n"
-    "来源（记者）|reporter;播出时间|gjdata\n"
-    "初审人|blank\n"
-    "复审人|blank\n"
-    "终审人|blank\n"
-    "播音|blank;备注|blank"
-)
 TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -50,43 +38,8 @@ def _parse_date_strict(raw) -> date | None:
 
 
 def _editor_guard(request):
-    """审播单打印页的就地编辑/元数据修改：需要 docform.meta 权限。"""
+    """审播单打印页的元数据修改：需要 docform.meta 权限。"""
     return require_perm(request, "docform.meta")
-
-
-def _template_payload(tpl: DocformTpl | None) -> dict:
-    if tpl is None:
-        return {
-            "id": 0,
-            "name": "审播单（默认）",
-            "headtext": "{sitename} 审播单",
-            "rowdef": DEFAULT_ROWDEF,
-            "paper": 0,
-            "headprefix": 0,
-            "titleprefix": "{type}{col}",
-            "remark": "",
-        }
-    return {
-        "id": tpl.id,
-        "name": tpl.name or "",
-        "headtext": tpl.headtext or "",
-        "rowdef": tpl.rowdef or DEFAULT_ROWDEF,
-        "paper": 1 if (tpl.paper or 0) == 1 else 0,
-        "headprefix": 1 if (tpl.headprefix or 0) == 1 else 0,
-        "titleprefix": tpl.titleprefix or "{type}{col}",
-        "remark": tpl.remark or "",
-    }
-
-
-def _template_for(tpl_id: int) -> dict:
-    tpl = DocformTpl.objects.filter(pk=tpl_id).first() if tpl_id > 0 else None
-    if tpl is None:
-        # 未指定模板 → 用「设为默认」的那套；没有再回退到第一条
-        default_id = get_default_id("docform")
-        tpl = DocformTpl.objects.filter(pk=default_id).first() if default_id else None
-    if tpl is None:
-        tpl = DocformTpl.objects.order_by("id").first()
-    return _template_payload(tpl)
 
 
 def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
@@ -159,82 +112,8 @@ def _doc_values(
     }
 
 
-def _head_line(tpl: dict, values: dict[str, str]) -> str:
-    text = tpl["headtext"] or "{sitename} 审播单"
-    title = values["title"] if tpl["headprefix"] == 1 else values["title_raw"]
-    return (
-        text.replace("{sitename}", site_name())
-        .replace("{date}", values["gjdata"])
-        .replace("{title}", title)
-    )
-
-
-def _row_height(key: str, pair_count: int) -> int:
-    if key == "title":
-        return 200
-    if key == "blank":
-        return 56 if pair_count == 1 else 52
-    if key == "content":
-        return 96
-    return 40
-
-
-def _build_doc_payload(doc: Doc, tpl: dict, platforms: dict[int, tuple[str, str]]) -> dict:
-    values = _doc_values(doc, title_prefix_for("docform"), {k: v[0] for k, v in platforms.items()})
-    parsed_lines = []
-    max_pairs = 1
-    for raw_line in tpl["rowdef"].splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        pairs = []
-        for raw_pair in line.split(";"):
-            part = raw_pair.strip()
-            if not part:
-                continue
-            if "|" in part:
-                label, key = part.split("|", 1)
-                key = key.strip().lower()
-                if key not in FORM_KEYS:
-                    key = ""
-            else:
-                label, key = part, ""
-            pairs.append({"label": label.strip(), "key": key})
-        if pairs:
-            parsed_lines.append(pairs)
-            max_pairs = max(max_pairs, len(pairs))
-
-    rows = []
-    for pairs in parsed_lines:
-        cells = []
-        for index, pair in enumerate(pairs):
-            key = pair["key"]
-            value = values.get(key, "")
-            colspan = 1
-            if index == len(pairs) - 1 and len(pairs) < max_pairs:
-                colspan = (max_pairs - len(pairs)) * 2 + 1
-            cells.append(
-                {
-                    "label": pair["label"],
-                    "value": value if key != "blank" else "",
-                    "html": key == "content",
-                    "colspan": colspan,
-                }
-            )
-        rows.append({"height": max(_row_height(pair["key"], len(pairs)) for pair in pairs), "cells": cells})
-
-    return {
-        "head": _head_line(tpl, values),
-        "rows": rows,
-        "grid_cols": max_pairs * 2,
-    }
-
-
 def _load_docs(ids: list[int]) -> list[Doc]:
     if not ids:
         return []
     found = {doc.id: doc for doc in Doc.objects.filter(id__in=ids)}
     return [found[doc_id] for doc_id in ids if doc_id in found]
-
-
-

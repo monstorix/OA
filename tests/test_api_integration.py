@@ -51,7 +51,7 @@ def _session_client(uid: int, group: str = "") -> Client:
 @pytest.fixture
 def token(db):
     raw, _obj = create_token(
-        "字幕组", ["docs.read", "docs.text", "rundowns.read", "docforms.read"]
+        "字幕组", ["docs.read", "docs.text", "rundowns.read"]
     )
     return raw
 
@@ -246,17 +246,9 @@ def test_rundown_endpoint(db, token, sample):
     assert response.status_code == 404
 
 
-def test_docform_endpoint(db, token, sample):
-    response = _client(token).get("/api/v1/docforms/%d" % sample["doc"].id)
-    data = _body(response)["data"]
-    assert data["doc_id"] == sample["doc"].id
-    assert data["head"]
-    assert data["rows"][0]["cells"][0]["label"] == "稿件标题"
-    # 标题按模板前缀拼接（有专栏标签时会带【…】）
-    assert "测试稿件" in data["rows"][0]["cells"][0]["value"]
-
-    response = _client(token).get("/api/v1/docforms/999999")
-    assert response.status_code == 404
+def test_docform_endpoint_is_retired(db, token, sample):
+    """旧网页版式拆除后，docforms 端点不再提供。"""
+    assert _client(token).get("/api/v1/docforms/%d" % sample["doc"].id).status_code == 404
 
 
 def test_apitoken_command_create_list_revoke(db):
