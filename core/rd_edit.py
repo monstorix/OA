@@ -30,6 +30,7 @@ from core.models import Rundown, RundownItem, RundownTpl
 
 from core.common import is_editor, to_int
 
+from core.formtypes import title_prefix_for
 from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col, _template_for
 
 @role_required()
@@ -168,8 +169,8 @@ def rd_add_doc(request, rd_id: int):
     if RundownItem.objects.filter(rundown_id=rd_id, doc_id=doc_id).exists():
         return JsonResponse({"ok": True, "dup": True})
 
-    tpl = _template_for(rundown.tpl_id)
-    snapshot = _doc_snapshot(doc_id, tpl)
+    prefix = title_prefix_for("rundown")
+    snapshot = _doc_snapshot(doc_id, prefix)
     if snapshot is None:
         return JsonResponse({"ok": False, "msg": "稿件不存在"}, status=404)
 

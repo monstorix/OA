@@ -35,7 +35,7 @@ from core.http_utils import (
     set_attachment,
     xlsx_response,
 )
-from core.formtypes import source_kinds, type_name_map
+from core.formtypes import source_kinds, title_prefix_for, type_name_map
 from core.models import Doc, DocformTpl, OutputTpl
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.html import paginate_pairs
@@ -222,12 +222,11 @@ def _plain(text: str) -> str:
 
 def _docform_items(context: dict, docs) -> list[dict]:
     """把稿件整理成文件模板条目令牌；Word / Excel 共用同一字段契约。"""
-    tpl = context["tpl"]
     platforms = platform_cfg()
     names = {key: value[0] for key, value in platforms.items()}
     items = []
     for index, doc in enumerate(docs, start=1):
-        values = _doc_values(doc, tpl, names)
+        values = _doc_values(doc, title_prefix_for("docform"), names)
         plain_content = _plain(values["content"])
         items.append({
             "{i_seq}": str(index),

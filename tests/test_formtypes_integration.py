@@ -220,3 +220,22 @@ def test_legacy_purge_clears_rows_and_defaults(editor_client, db):
     assert not DocformTpl.objects.filter(pk=dt.id).exists()
     assert tpldefault.get_default_id("rundown") == 0
     assert tpldefault.get_default_id("docform") == 0
+
+
+def test_form_type_title_prefix_saved_and_used(editor_client, db):
+    """标题前缀随表单类型保存，供拣稿/条目取值使用。"""
+    from core.formtypes import title_prefix_for
+
+    row = type_by_code("rundown")
+    assert row.title_prefix == "{type}{col}"
+    response = editor_client.post(
+        "/templates/type/rundown/?tab=settings&fmt=docx",
+        {
+            "action": "formtype_save",
+            "id": row.id,
+            "name": row.name,
+            "title_prefix": "[{type}]",
+        },
+    )
+    assert response.status_code == 302
+    assert title_prefix_for("rundown") == "[{type}]"

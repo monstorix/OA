@@ -13,6 +13,7 @@ from django.db import connection
 
 from core import htmlsan
 from core.common import DATE_RE, prefix_text, to_int
+from core.formtypes import title_prefix_for
 from core.decorators import require_perm
 from core.models import Doc, DocformTpl, OAUser
 from core.siteconfig import site_name
@@ -108,7 +109,7 @@ def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
 
 def _doc_values(
     doc: Doc,
-    tpl: dict,
+    title_prefix: str,
     platform_names: dict[int, str],
 ) -> dict[str, str]:
     main_id = doc.Reporter or 0
@@ -140,7 +141,7 @@ def _doc_values(
     reporter = "、".join([name for name in [main_name, *cos] if name])
     doc_type = 1 if to_int(doc.type, 0) == 1 else 0
     type_tag, col_tags = _doc_tags(doc.id)
-    prefix = prefix_text(tpl["titleprefix"], platform_names[doc_type], type_tag, "、".join(col_tags))
+    prefix = prefix_text(title_prefix, platform_names[doc_type], type_tag, "、".join(col_tags))
     title_show = prefix + (doc.DocTitle or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
     status = to_int(doc.status, 0)
@@ -179,7 +180,7 @@ def _row_height(key: str, pair_count: int) -> int:
 
 
 def _build_doc_payload(doc: Doc, tpl: dict, platforms: dict[int, tuple[str, str]]) -> dict:
-    values = _doc_values(doc, tpl, {k: v[0] for k, v in platforms.items()})
+    values = _doc_values(doc, title_prefix_for("docform"), {k: v[0] for k, v in platforms.items()})
     parsed_lines = []
     max_pairs = 1
     for raw_line in tpl["rowdef"].splitlines():

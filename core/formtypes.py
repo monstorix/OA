@@ -23,6 +23,8 @@ SOURCE_FORMATS = {
     "doc": ("docx",),
 }
 
+DEFAULT_TITLE_PREFIX = "{type}{col}"
+
 
 @dataclass(frozen=True)
 class TypeInfo:
@@ -33,6 +35,7 @@ class TypeInfo:
     sortno: int = 0
     enabled: bool = True
     remark: str = ""
+    title_prefix: str = DEFAULT_TITLE_PREFIX
 
 
 STANDARD_TYPES = (
@@ -76,6 +79,12 @@ def source_of(code: str, default: str = "rundown") -> str:
     if item is not None:
         return item.source
     return default if default in SOURCES else "rundown"
+
+
+def title_prefix_for(code: str) -> str:
+    """表单类型的标题前缀；持久化值优先，缺省用 ``{type}{col}``。"""
+    item = type_by_code(code)
+    return (getattr(item, "title_prefix", "") or DEFAULT_TITLE_PREFIX)
 
 
 def source_kinds(source: str, enabled_only: bool = True) -> list[str]:

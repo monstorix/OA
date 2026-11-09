@@ -163,7 +163,7 @@ def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
             columns.append(name)
     return type_name, "、".join(columns)
 
-def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
+def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
     doc = Doc.objects.filter(pk=doc_id).first()
     if doc is None:
         return None
@@ -180,7 +180,7 @@ def _doc_snapshot(doc_id: int, tpl: dict) -> dict | None:
     doc_type = 1 if to_int(doc.type, 0) == 1 else 0
     platforms = platform_cfg()
     type_tag, col_tags = _doc_tag_parts(doc.id)
-    prefix = prefix_text(tpl.get("titleprefix") or "", platforms[doc_type][0], type_tag, col_tags)
+    prefix = prefix_text(title_prefix, platforms[doc_type][0], type_tag, col_tags)
     title = prefix + (doc.DocTitle or "")
     return {
         "title": title,

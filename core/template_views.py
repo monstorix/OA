@@ -29,6 +29,7 @@ from core import office_pdf
 from core.common import is_editor, to_int
 from core.decorators import role_required
 from core.formtypes import (
+    DEFAULT_TITLE_PREFIX,
     SOURCES,
     all_types,
     formats_for_source,
@@ -428,6 +429,7 @@ def _form_type_rows() -> list[dict]:
             "sortno": row.sortno,
             "enabled": row.enabled,
             "remark": row.remark,
+            "title_prefix": getattr(row, "title_prefix", DEFAULT_TITLE_PREFIX),
             "count": docx_count + xlsx_count,
             "docx_count": docx_count,
             "xlsx_count": xlsx_count,
@@ -481,6 +483,7 @@ def _type_editing(open_editor: bool = False) -> dict:
         "sortno": 0,
         "enabled": True,
         "remark": "",
+        "title_prefix": DEFAULT_TITLE_PREFIX,
     }
 
 
@@ -609,6 +612,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         name = _clip(request.POST.get("name"), 50)
         new_code = (request.POST.get("code") or "").strip().lower()
         source = (request.POST.get("source") or "").strip()
+        title_prefix = _clip(request.POST.get("title_prefix"), 60) or DEFAULT_TITLE_PREFIX
         if not name:
             return redirect(_url(back, msg="typecode"))
         if row is None:
@@ -626,6 +630,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                 sortno=to_int(request.POST.get("sortno"), 0),
                 enabled=request.POST.get("enabled") == "1",
                 remark=_clip(request.POST.get("remark"), 255),
+                title_prefix=title_prefix,
             )
             return redirect("/templates/?doc=%s&msg=typeok" % row.code)
         row.name = name
@@ -633,7 +638,9 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         row.sortno = to_int(request.POST.get("sortno"), 0)
         row.enabled = request.POST.get("enabled") == "1"
         row.remark = _clip(request.POST.get("remark"), 255)
-        row.save(update_fields=["name", "icon", "sortno", "enabled", "remark"])
+        row.title_prefix = title_prefix
+        row.save(update_fields=[
+            "name", "icon", "sortno", "enabled", "remark", "title_prefix"])
         return redirect(_url(back, msg="typeok"))
 
     if action == "formtype_delete":

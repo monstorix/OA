@@ -32,7 +32,8 @@ from core.output.templates import output_templates_for
 
 from core.common import is_editor, parse_date, to_int
 
-from core.rd_common import _col_suggestions, _doc_snapshot, _editor_area_guard, _parse_export_ids, _register_col, _shift_day, _template_for
+from core.formtypes import title_prefix_for
+from core.rd_common import _col_suggestions, _doc_snapshot, _editor_area_guard, _parse_export_ids, _register_col, _shift_day
 
 @role_required()
 def rd_list(request):
@@ -282,7 +283,7 @@ def rd_append_docs(request):
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
 
-    tpl = _template_for(rundown.tpl_id)
+    prefix = title_prefix_for("rundown")
     existing = set(
         RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list(
             "doc_id", flat=True
@@ -300,7 +301,7 @@ def rd_append_docs(request):
             if doc_id in existing:
                 duplicated += 1
                 continue
-            snapshot = _doc_snapshot(doc_id, tpl)
+            snapshot = _doc_snapshot(doc_id, prefix)
             if snapshot is None:
                 missing += 1
                 continue

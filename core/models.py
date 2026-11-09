@@ -318,6 +318,8 @@ class FormType(models.Model):
     sortno = models.IntegerField(default=0)
     enabled = models.BooleanField(default=True)
     remark = models.CharField(max_length=255, default="")
+    # 条目/稿件标题前缀：支持 {type} / {col} 令牌；随表单类型保存。
+    title_prefix = models.CharField(max_length=60, default="{type}{col}")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

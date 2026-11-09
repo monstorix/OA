@@ -366,6 +366,12 @@
                value="{{ active_type.icon }}">
       </div>
       <div class="col-12">
+        <label class="form-label" for="setTitlePrefix">标题前缀</label>
+        <input class="form-control form-control-sm" id="setTitlePrefix" type="text" name="title_prefix"
+               maxlength="60" value="{{ active_type.title_prefix }}" placeholder="{type}{col}">
+        <div class="form-text">用于拣稿与条目标题；支持 <code>{type}</code>、<code>{col}</code>，留空恢复默认。</div>
+      </div>
+      <div class="col-12">
         <div class="form-field">
           <input class="check" type="checkbox" id="setEnabled" name="enabled" value="1"
                  {% if active_type.enabled %}checked{% endif %}>
