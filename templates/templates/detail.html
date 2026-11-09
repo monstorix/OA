@@ -4,20 +4,17 @@
 
 {% block content %}
 <header class="app-page-header">
-  <h1 class="app-page-title">
-    <a class="app-title-link" href="{{ list_url }}" title="返回模板类型列表">
-      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
-    </a>
-    <i class="bi {{ active_type.icon|default:'bi-file-earmark-text' }} me-1" aria-hidden="true"></i>{{ active_label }}
-  </h1>
-  <span class="app-page-sub">
-    数据源 · {{ active_type.source_label|default:active_source }}
-    <code class="ms-1">{{ active_doc }}</code>
-  </span>
+  <a class="app-page-back" href="{{ list_url }}" aria-label="返回模板类型列表" title="返回模板类型列表">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">{{ active_label }}</h1>
+    <span class="app-page-sub">
+      数据源 · {{ active_type.source_label|default:active_source }}
+      <code class="ms-1">{{ active_doc }}</code>
+    </span>
+  </div>
   <div class="app-page-actions">
-    <a class="btn-outline theme-secondary btn-sm" href="{{ list_url }}">
-      <i class="bi bi-sliders me-1" aria-hidden="true"></i>管理表单类型
-    </a>
     <a class="btn-outline theme-secondary btn-sm" href="{{ tokens_url }}">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>令牌手册
     </a>

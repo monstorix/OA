@@ -469,17 +469,18 @@ def _legacy_context() -> dict:
     }
 
 
-def _type_editing(edit_type=None, open_editor: bool = False) -> dict:
+def _type_editing(open_editor: bool = False) -> dict:
+    """新建表单类型的对话框初值；类型编辑在详情页「类型设置」。"""
     return {
-        "open": bool(edit_type) or open_editor,
-        "id": getattr(edit_type, "id", 0) if edit_type else 0,
-        "code": edit_type.code if edit_type else "",
-        "name": edit_type.name if edit_type else "",
-        "source": edit_type.source if edit_type else "rundown",
-        "icon": edit_type.icon if edit_type else "bi-file-earmark-text",
-        "sortno": edit_type.sortno if edit_type else 0,
-        "enabled": edit_type.enabled if edit_type else True,
-        "remark": edit_type.remark if edit_type else "",
+        "open": open_editor,
+        "id": 0,
+        "code": "",
+        "name": "",
+        "source": "rundown",
+        "icon": "bi-file-earmark-text",
+        "sortno": 0,
+        "enabled": True,
+        "remark": "",
     }
 
 
@@ -540,7 +541,6 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
         "docx_check": docx_check,
         "file_check": file_check,
         "default_id": get_default_id(active_doc),
-        "type_editing": _type_editing(active_type, open_editor=(tab == "settings")),
         "post_url": back,
         "list_url": reverse("templates"),
         "tokens_url": reverse("templates_tokens"),
@@ -553,12 +553,10 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
 
 
 def _render_list(request, message: str = "", open_editor: bool = False):
-    edit_type_id = to_int(request.GET.get("edit_type"), 0)
-    edit_type = FormType.objects.filter(pk=edit_type_id).first() if edit_type_id > 0 else None
     context = {
         **_base_context(request),
         "message": message or _msg_text(request),
-        "type_editing": _type_editing(edit_type, open_editor=open_editor),
+        "type_editing": _type_editing(open_editor=open_editor),
         "list_url": reverse("templates"),
         "post_url": reverse("templates"),
         "tokens_url": reverse("templates_tokens"),
@@ -783,6 +781,13 @@ def template_page(request):
         _fmt(request.GET.get("fmt")),
         active_type.source if active_type is not None else "rundown",
     )
+    # 旧入口 ?edit_type=<id>：类型编辑已统一到详情页「类型设置」。
+    edit_type_id = to_int(request.GET.get("edit_type"), 0)
+    if edit_type_id > 0:
+        edit_type = FormType.objects.filter(pk=edit_type_id).first()
+        if edit_type is not None:
+            return redirect(_url(
+                reverse("templates_type", args=[edit_type.code]), tab="settings"))
     if (request.GET.get("path") or "").strip() == "table":
         return redirect("/templates/?doc=%s&fmt=%s&legacy=1&msg=legacy" % (
             active_doc, _fmt(request.GET.get("fmt")),

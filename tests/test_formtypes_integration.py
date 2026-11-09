@@ -10,6 +10,7 @@ from django.conf import settings
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from django.urls import reverse
 from docx import Document
 from io import BytesIO
 from pathlib import Path
@@ -59,6 +60,15 @@ def test_seed_types_exist(db):
         row = type_by_code(code)
         assert row is not None, "迁移未写入内置类型 %s" % code
         assert source_of(code) == source
+
+
+def test_edit_type_entry_redirects_to_settings(editor_client, db):
+    """旧 ?edit_type= 入口统一转到详情页的类型设置。"""
+    row = type_by_code("rundown")
+    response = editor_client.get("/templates/", {"edit_type": row.id})
+    assert response.status_code == 302
+    assert response["Location"] == (
+        reverse("templates_type", args=["rundown"]) + "?tab=settings")
 
 
 def test_source_resolution_prefers_type_order_and_explicit_id(editor_client, media_root):

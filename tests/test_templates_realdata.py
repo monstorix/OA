@@ -15,7 +15,7 @@ pytestmark = pytest.mark.realdata
 def test_workbench_views(admin_client, doc, extra):
     html = fetch_ok(admin_client, "/templates/?doc=%s%s" % (doc, extra))
     assert "文件模板" in html, "%s 缺少文件模板区" % doc
-    assert "管理表单类型" in html, "%s 缺少类型管理入口" % doc
+    assert "令牌手册" in html, "%s 缺少令牌手册入口" % doc
     assert "旧版自制表清理" in html, "%s 缺少旧模板清理入口" % doc
 
 

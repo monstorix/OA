@@ -4,26 +4,12 @@
 
 {% block content %}
 <header class="app-page-header">
-  <h1 class="app-page-title">
-    <a class="app-title-link" href="{{ list_url }}" title="返回模板工作台">
-      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
-    </a>
-    <i class="bi bi-archive me-1" aria-hidden="true"></i>旧版自制表清理
-  </h1>
-  <span class="app-page-sub">旧版网页自制表仅保留打印回退，不再在线编辑；确认无用后可逐条删除或全部清理。</span>
-  <div class="app-page-actions">
-    <a class="btn-outline theme-secondary btn-sm" href="{{ list_url }}">
-      <i class="bi bi-layout-text-window me-1" aria-hidden="true"></i>模板工作台
-    </a>
-    <form method="post" action="{{ post_url }}" class="d-inline"
-          data-confirm="确定清理全部旧版自制表吗？此后打印自动回退内置版式，且不可恢复。" data-danger>
-      {% csrf_token %}
-      <input type="hidden" name="action" value="legacy_purge">
-      <button class="btn-outline theme-danger btn-sm" type="submit"
-              {% if not legacy_rundown and not legacy_docform %}disabled{% endif %}>
-        <i class="bi bi-trash me-1" aria-hidden="true"></i>清理全部旧自制表
-      </button>
-    </form>
+  <a class="app-page-back" href="{{ list_url }}" aria-label="返回模板工作台" title="返回模板工作台">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">旧版自制表清理</h1>
+    <span class="app-page-sub">旧版网页自制表仅保留打印回退，不再在线编辑；确认无用后可逐条删除或全部清理。</span>
   </div>
 </header>
 
@@ -108,4 +94,19 @@
     <p class="fg-3 mb-0">打印会直接使用文件模板或系统内置版式。</p>
   </div>
 {% endif %}
+
+<section class="card card-body mt-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0">清理全部旧版自制表</h2>
+    <span class="app-page-sub">删除后不可恢复；未指定模板的打印会自动回退系统内置版式。</span>
+  </div>
+  <form method="post" action="{{ post_url }}" data-confirm="确定清理全部旧版自制表吗？此后打印自动回退内置版式，且不可恢复。" data-danger>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="legacy_purge">
+    <button class="btn-outline theme-danger btn-sm" type="submit"
+            {% if not legacy_rundown and not legacy_docform %}disabled{% endif %}>
+      <i class="bi bi-trash me-1" aria-hidden="true"></i>清理全部旧自制表
+    </button>
+  </form>
+</section>
 {% endblock %}

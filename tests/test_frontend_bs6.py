@@ -192,6 +192,25 @@ def test_ghost_css_tokens_defined():
 
 
 @pytest.mark.unit
+def test_page_titles_are_plain_text():
+    """页头标题只放文字：返回链接与装饰图标不能塞进 h1。"""
+    bad: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            for match in re.finditer(r'<h1 class="app-page-title">(.*?)</h1>', text, re.S):
+                inner = match.group(1)
+                if "<i " in inner or "<a " in inner:
+                    bad.append(_display(path))
+                    break
+    assert not bad, "页头标题夹带了图标或链接：\n%s" % "\n".join(
+        "   %s" % path for path in bad)
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

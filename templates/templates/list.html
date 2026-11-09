@@ -4,8 +4,10 @@
 
 {% block content %}
 <header class="app-page-header">
-  <h1 class="app-page-title">模板工作台</h1>
-  <span class="app-page-sub">表单类型决定数据来源；模板在 Word / Excel 中设计，系统负责识别、填充与导出。</span>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">模板工作台</h1>
+    <span class="app-page-sub">表单类型决定数据来源；模板在 Word / Excel 中设计，系统负责识别、填充与导出。</span>
+  </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建表单类型
@@ -87,15 +89,9 @@
               {% endif %}
             </td>
             <td class="text-nowrap">
-              <div class="d-flex align-items-center gap-1">
-                <a class="btn-outline theme-primary btn-sm" href="{% url 'templates_type' item.code %}">
-                  打开
-                </a>
-                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'templates' %}?edit_type={{ item.id }}"
-                   title="编辑表单类型" aria-label="编辑表单类型">
-                  <i class="bi bi-pencil"></i>
-                </a>
-              </div>
+              <a class="btn-outline theme-primary btn-sm" href="{% url 'templates_type' item.code %}">
+                打开
+              </a>
             </td>
           </tr>
         {% endfor %}
@@ -129,14 +125,14 @@
   </p>
 </section>
 
-{# ---------- 新建 / 编辑表单类型 ---------- #}
+{# ---------- 新建表单类型；编辑统一在类型详情的「类型设置」页签 ---------- #}
 <dialog class="dialog dialog-lg dialog-scrollable" id="typeEditor"{% if type_editing.open %} data-auto-open{% endif %}>
   <form method="post" action="{{ post_url }}">
     {% csrf_token %}
     <input type="hidden" name="action" value="formtype_save">
-    <input type="hidden" name="id" value="{{ type_editing.id }}">
+    <input type="hidden" name="id" value="0">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">{% if type_editing.id %}编辑表单类型{% else %}新建表单类型{% endif %}</h2>
+      <h2 class="dialog-title h5">新建表单类型</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -148,28 +144,19 @@
         </div>
         <div class="col-12 sm:col-6">
           <label class="form-label" for="typeCode">类型编码</label>
-          {% if type_editing.id %}
-            <input class="form-control form-control-sm" id="typeCode" type="text" value="{{ type_editing.code }}" readonly>
-            <div class="form-text">编码创建后不可修改。</div>
-          {% else %}
-            <input class="form-control form-control-sm" id="typeCode" type="text" name="code" maxlength="20"
-                   pattern="[a-z][a-z0-9_-]{0,19}" required
-                   placeholder="小写字母开头，如 audio_form">
-            <div class="form-text">用于模板集合标识，创建后不可修改。</div>
-          {% endif %}
+          <input class="form-control form-control-sm" id="typeCode" type="text" name="code" maxlength="20"
+                 pattern="[a-z][a-z0-9_-]{0,19}" required
+                 placeholder="小写字母开头，如 audio_form">
+          <div class="form-text">用于模板集合标识，创建后不可修改。</div>
         </div>
         <div class="col-12 sm:col-6">
           <label class="form-label" for="typeSource">数据源</label>
-          {% if type_editing.id %}
-            <input class="form-control form-control-sm" id="typeSource" type="text" value="{{ type_editing.source }}" readonly>
-            <div class="form-text">数据源决定字段契约与可用格式，创建后不可修改。</div>
-          {% else %}
-            <select class="form-control form-control-sm" id="typeSource" name="source">
-              {% for source in sources %}
-                <option value="{{ source.code }}"{% if type_editing.source == source.code %} selected{% endif %}>{{ source.label }}</option>
-              {% endfor %}
-            </select>
-          {% endif %}
+          <select class="form-control form-control-sm" id="typeSource" name="source">
+            {% for source in sources %}
+              <option value="{{ source.code }}"{% if type_editing.source == source.code %} selected{% endif %}>{{ source.label }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">数据源决定字段契约与可用格式，创建后不可修改。</div>
         </div>
         <div class="col-6 sm:col-3">
           <label class="form-label" for="typeSort">排序</label>
@@ -196,7 +183,7 @@
       </div>
     </div>
     <div class="dialog-footer">
-      <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-save me-1"></i>保存表单类型</button>
+      <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-save me-1"></i>创建表单类型</button>
       <a class="btn-outline theme-secondary btn-sm" href="{{ list_url }}">取消</a>
     </div>
   </form>
