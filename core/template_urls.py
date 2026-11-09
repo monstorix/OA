@@ -1,4 +1,4 @@
-"""模板与栏目管理路由（v2）。"""
+"""模板工作台路由（v2）。"""
 
 from django.urls import path
 
