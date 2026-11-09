@@ -54,16 +54,44 @@
 
   var allBox = document.getElementById('rdAll');
   var countTag = document.getElementById('rdCount');
+  var clearBtn = document.getElementById('rdClear');
   var docxTplSel = document.getElementById('rdDocxTpl');
   var outFmtSel = document.getElementById('rdOutFmt');
   var exportBtn = document.getElementById('rdExportWord');
   var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
   var exportUrl = bar.getAttribute('data-export-url') || '';
 
+  /* 跨页多选：翻页/改排序保留，改筛选条件进入新的一组选择。 */
+  function selectionKey() {
+    var params = new URLSearchParams(window.location.search);
+    ['page', 'pgnum', 'sort', 'dir'].forEach(function (key) { params.delete(key); });
+    var pairs = Array.from(params.entries()).sort(function (a, b) {
+      if (a[0] === b[0]) { return a[1] < b[1] ? -1 : 1; }
+      return a[0] < b[0] ? -1 : 1;
+    });
+    return 'oa-rundown-sel:' + window.location.pathname + '?' +
+      pairs.map(function (pair) { return pair[0] + '=' + pair[1]; }).join('&');
+  }
+  var STORAGE_KEY = selectionKey();
+  var selection = new Set();
+
+  function loadSelection() {
+    selection.clear();
+    try {
+      var raw = sessionStorage.getItem(STORAGE_KEY);
+      (raw ? JSON.parse(raw) : []).forEach(function (id) { selection.add(String(id)); });
+    } catch (err) { /* 隐私模式/损坏数据忽略 */ }
+  }
+
+  function saveSelection() {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(selection)));
+    } catch (err) { /* 忽略存储失败 */ }
+  }
+
   function selectedIds() {
-    return boxes
-      .filter(function (cb) { return cb.checked; })
-      .map(function (cb) { return parseInt(cb.value, 10); })
+    return Array.from(selection)
+      .map(function (id) { return parseInt(id, 10); })
       .filter(function (id) { return !isNaN(id); });
   }
 
@@ -71,17 +99,50 @@
     var selected = selectedIds();
     if (countTag) { countTag.textContent = '已选 ' + selected.length + ' 份'; }
     bar.classList.toggle('d-none', selected.length === 0);
-    if (allBox) { allBox.checked = boxes.length > 0 && selected.length === boxes.length; }
+    var visible = boxes.filter(function (cb) { return selection.has(cb.value); }).length;
+    if (allBox) {
+      allBox.checked = boxes.length > 0 && visible === boxes.length;
+      allBox.indeterminate = visible > 0 && visible < boxes.length;
+    }
   }
+
+  function restoreVisible() {
+    boxes.forEach(function (cb) { cb.checked = selection.has(cb.value); });
+    refresh();
+  }
+
+  loadSelection();
+  restoreVisible();
 
   if (allBox) {
     allBox.addEventListener('change', function () {
-      boxes.forEach(function (cb) { cb.checked = allBox.checked; });
+      boxes.forEach(function (cb) {
+        cb.checked = allBox.checked;
+        if (allBox.checked) { selection.add(cb.value); } else { selection.delete(cb.value); }
+      });
+      saveSelection();
       refresh();
     });
   }
-  boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
-  refresh();
+  boxes.forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      if (cb.checked) { selection.add(cb.value); } else { selection.delete(cb.value); }
+      saveSelection();
+      refresh();
+    });
+  });
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      selection.clear();
+      boxes.forEach(function (cb) { cb.checked = false; });
+      saveSelection();
+      refresh();
+    });
+  }
+  window.addEventListener('pageshow', function () {
+    loadSelection();
+    restoreVisible();
+  });
 
   function filenameFrom(header) {
     var match = /filename\*=UTF-8''([^;]+)/i.exec(header || '');

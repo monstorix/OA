@@ -30,6 +30,7 @@
   <div class="card card-body d-none mb-3" id="rdBar" data-export-url="{% url 'rd_export' %}">
     <div class="rd-bar-main d-flex flex-wrap align-items-center gap-2">
       <span class="badge badge-subtle theme-info" id="rdCount">已选 0 份</span>
+      <button type="button" class="btn-subtle theme-secondary btn-sm" id="rdClear">清空选择</button>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
         <label class="form-label mb-0" for="rdDocxTpl">文档模板</label>
         <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="文档文件模板" style="max-width:14rem;">

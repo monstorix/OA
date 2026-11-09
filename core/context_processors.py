@@ -105,15 +105,23 @@ def _build_sections(user) -> list[dict]:
 
 
 def _asset_version() -> str:
-    """静态样式/脚本的缓存指纹（app.css 的 mtime）。
+    """静态样式/脚本的缓存指纹（static 下 css/js/mjs/wasm 的最新 mtime）。
 
     登录页这类布局改动如果被浏览器缓存住旧 app.css，会出现「背景只铺一条、卡片全宽」
     的假故障（服务端已正确渲染）。带上 ?v= 后改样式即自动失效。
+    只取 app.css 时，改 JS（如 batchops.js）版本号不变，浏览器会继续用旧脚本，
+    因此改为扫描全部脚本样式，任一文件更新即换指纹。
     """
+    static_dir = Path(settings.BASE_DIR) / "static"
     try:
-        return str(int((Path(settings.BASE_DIR) / "static" / "app.css").stat().st_mtime))
-    except OSError:
+        latest = max(
+            path.stat().st_mtime
+            for path in static_dir.rglob("*")
+            if path.suffix in (".css", ".js", ".mjs", ".wasm")
+        )
+    except (OSError, ValueError):
         return settings.APP_VERSION
+    return str(int(latest))
 
 
 def site(request):

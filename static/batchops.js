@@ -6,33 +6,104 @@
   const boxes = Array.prototype.slice.call(document.querySelectorAll('.bo-cb'));
   const all = document.getElementById('boAll');
   const count = document.getElementById('boCount');
+  const clearBtn = document.getElementById('boClear');
+  const MAX_PICK = 100;
   const toast = (msg, type) => {
     if (window.uiToast) { uiToast(msg, type || 'is-warning'); }
   };
 
-  const selected = () => boxes.filter((cb) => cb.checked).map((cb) => cb.value);
+  /* 跨页多选：选择存在 sessionStorage，键只保留筛选参数；
+     翻页/改排序不丢，改筛选条件自动进入新的一组选择。 */
+  function selectionKey() {
+    const params = new URLSearchParams(window.location.search);
+    ['page', 'pgnum', 'sort', 'dir'].forEach((key) => params.delete(key));
+    const pairs = Array.from(params.entries()).sort((a, b) =>
+      a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : (a[0] < b[0] ? -1 : 1));
+    return 'oa-docs-sel:' + window.location.pathname + '?' +
+      pairs.map(([key, value]) => key + '=' + value).join('&');
+  }
+  const STORAGE_KEY = selectionKey();
+  const selection = new Set();
+
+  function loadSelection() {
+    selection.clear();
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      (raw ? JSON.parse(raw) : []).forEach((id) => selection.add(String(id)));
+    } catch (err) { /* 隐私模式/损坏数据忽略 */ }
+  }
+
+  function saveSelection() {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(selection)));
+    } catch (err) { /* 忽略存储失败 */ }
+  }
+
+  function selected() {
+    return Array.from(selection);
+  }
 
   function refresh() {
     const ids = selected();
     count.textContent = '已选 ' + ids.length + ' 篇';
     bar.classList.toggle('d-none', ids.length === 0);
-    if (all) { all.checked = boxes.length > 0 && ids.length === boxes.length; }
+    const visible = boxes.filter((cb) => selection.has(cb.value)).length;
+    if (all) {
+      all.checked = boxes.length > 0 && visible === boxes.length;
+      all.indeterminate = visible > 0 && visible < boxes.length;
+    }
   }
+
+  function restoreVisible() {
+    boxes.forEach((cb) => { cb.checked = selection.has(cb.value); });
+    refresh();
+  }
+
+  function toggleBox(cb) {
+    if (cb.checked) { selection.add(cb.value); } else { selection.delete(cb.value); }
+    saveSelection();
+    refresh();
+  }
+
+  loadSelection();
+  restoreVisible();
 
   if (all) {
     all.addEventListener('change', function () {
-      boxes.forEach((cb) => { cb.checked = all.checked; });
+      boxes.forEach((cb) => {
+        cb.checked = all.checked;
+        if (all.checked) { selection.add(cb.value); } else { selection.delete(cb.value); }
+      });
+      saveSelection();
       refresh();
     });
   }
-  boxes.forEach((cb) => cb.addEventListener('change', refresh));
-  refresh();
+  boxes.forEach((cb) => cb.addEventListener('change', function () { toggleBox(cb); }));
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      selection.clear();
+      boxes.forEach((cb) => { cb.checked = false; });
+      saveSelection();
+      refresh();
+    });
+  }
+  window.addEventListener('pageshow', function () {
+    loadSelection();
+    restoreVisible();
+  });
+
+  function tooMany(ids) {
+    if (ids.length <= MAX_PICK) { return false; }
+    toast('一次最多处理 ' + MAX_PICK + ' 篇，请缩小选择范围');
+    return true;
+  }
 
   const downloadBtn = document.getElementById('boDownload');
   if (downloadBtn) {
     downloadBtn.addEventListener('click', function () {
       const ids = selected();
       if (!ids.length) { toast('请先勾选稿件'); return; }
+      if (tooMany(ids)) { return; }
       const outFmt = document.getElementById('boOutFmt');
       let url = bar.getAttribute('data-download-url') + '?ids=' + ids.join(',');
       if (outFmt && outFmt.value) { url += '&fmt=' + encodeURIComponent(outFmt.value); }
@@ -43,6 +114,7 @@
   function mergeDocs(fmt) {
     const ids = selected();
     if (!ids.length) { toast('请先勾选稿件'); return; }
+    if (tooMany(ids)) { return; }
     const params = new URLSearchParams();
     params.set('ids', ids.join(','));
     params.set('merge', '1');
@@ -67,6 +139,7 @@
     docformBtn.addEventListener('click', function () {
       const ids = selected();
       if (!ids.length) { toast('请先勾选稿件'); return; }
+      if (tooMany(ids)) { return; }
       window.open(
         bar.getAttribute('data-docform-url') + '?ids=' + ids.join(','),
         '_blank'
@@ -77,6 +150,7 @@
   function docformExport(urlAttr, event, fmt) {
     const ids = selected();
     if (!ids.length) { toast('请先勾选稿件'); return; }
+    if (tooMany(ids)) { return; }
     event.preventDefault();
     let url = bar.getAttribute(urlAttr) + '?ids=' + ids.join(',');
     if (fmt) { url += '&fmt=' + encodeURIComponent(fmt); }
@@ -117,6 +191,7 @@
       const ids = selected();
       const tag = document.getElementById('boTag');
       if (!ids.length) { toast('请先勾选稿件'); return; }
+      if (tooMany(ids)) { return; }
       if (!tag || tag.value === '0') { toast('请选择要挂接的标签'); return; }
       document.getElementById('boIds').value = ids.join(',');
       document.getElementById('boTagId').value = tag.value;
@@ -226,6 +301,7 @@
           : null;
         const rdId = checked ? checked.value : '';
         if (!ids.length) { toast('请先勾选稿件'); return; }
+        if (tooMany(ids)) { return; }
         if (!rdId) { toast('请选择目标串联单'); return; }
 
         const body = new URLSearchParams();

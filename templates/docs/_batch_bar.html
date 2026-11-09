@@ -9,6 +9,7 @@
      data-csrf="{{ csrf_token }}">
   <div class="d-flex flex-wrap align-items-center gap-2">
     <span class="badge badge-subtle theme-info" id="boCount">已选 0 篇</span>
+    <button type="button" class="btn-subtle theme-secondary btn-sm" id="boClear">清空选择</button>
     {% if 'docs.export' in permissions %}
       <select id="boOutFmt" class="form-control form-control-sm" aria-label="打包格式" style="max-width:6.5rem;">
         <option value="docx">DOCX</option>
