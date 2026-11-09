@@ -233,7 +233,7 @@ def _kind(value: str | None) -> str:
 
 
 def _path(value: str | None) -> str:
-    return "file" if (value or "").strip() in ("file", "xlsx") else "table"
+    return "table" if (value or "").strip() == "table" else "file"
 
 
 def _fmt(value: str | None) -> str:

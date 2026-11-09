@@ -5,7 +5,7 @@
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">模板与栏目</h1>
-  <span class="app-page-sub">先选单据，再选产出路径：自制表管网页打印，文件模板管 Word / Excel 下载</span>
+  <span class="app-page-sub">模板是内容资源：版式在 Word / Excel 中设计，系统负责识别、填充与导出；自制表仅保留为兼容的网页打印路径</span>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#tplHelp"
@@ -41,12 +41,12 @@
   <input type="hidden" name="fmt" value="{{ active_fmt }}">
   <div class="btn-group btn-group-sm" role="group" aria-label="产出路径">
     <label class="btn-check btn-outline theme-primary">
-      <input type="radio" name="path" value="table"{% if active_path == 'table' %} checked{% endif %} data-auto-submit>
-      <i class="bi bi-table me-1" aria-hidden="true"></i>自制表<span class="d-none sm:d-inline">（打印版式）</span>
+      <input type="radio" name="path" value="file"{% if active_path == 'file' %} checked{% endif %} data-auto-submit>
+      <i class="bi bi-file-earmark me-1" aria-hidden="true"></i>文件模板<span class="d-none sm:d-inline">（推荐 · Word / Excel）</span>
     </label>
     <label class="btn-check btn-outline theme-primary">
-      <input type="radio" name="path" value="file"{% if active_path == 'file' %} checked{% endif %} data-auto-submit>
-      <i class="bi bi-file-earmark me-1" aria-hidden="true"></i>文件模板<span class="d-none sm:d-inline">（Word / Excel）</span>
+      <input type="radio" name="path" value="table"{% if active_path == 'table' %} checked{% endif %} data-auto-submit>
+      <i class="bi bi-table me-1" aria-hidden="true"></i>自制表<span class="d-none sm:d-inline">（兼容 · 网页打印）</span>
     </label>
   </div>
 </form>
@@ -60,17 +60,24 @@
   <section class="app-list">
     <header class="app-list-head">
       <h2 class="app-list-title">{{ active_label }}打印模板</h2>
+      <span class="badge badge-subtle theme-secondary">兼容</span>
       <span class="badge badge-subtle theme-secondary">
         共 {% if active_doc == 'rundown' %}{{ rundown_tpls|length }}{% else %}{{ docform_tpls|length }}{% endif %} 套
       </span>
-      <span class="app-list-hint">决定浏览器打印版式；Word 下载无文件模板时回退到这里</span>
+      <span class="app-list-hint">旧版自制表，仅用于无文件模板时的网页打印</span>
       <div class="app-list-actions">
         <a class="btn-solid theme-primary btn-sm"
            href="{% url 'templates' %}?doc={{ active_doc }}&path=table&new=1">
-          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建模板
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建自制表模板
         </a>
       </div>
     </header>
+
+    <div class="alert theme-info mx-3 mt-3" role="alert">
+      自制表为兼容保留，不再新增在线定制能力。新模板建议下载 Word / Excel 内置模板，
+      在 Office 中排版后上传；
+      <a href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}">前往文件模板</a>。
+    </div>
 
     <div class="table-responsive">
       {% if active_doc == 'rundown' %}
@@ -133,9 +140,10 @@
             <tr>
               <td colspan="5" class="text-center py-5">
                 <i class="bi bi-table fs-2xl fg-3" aria-hidden="true"></i>
-                <p class="mb-2 mt-2">还没有串联单模板</p>
+                <p class="mb-2 mt-2">还没有自制表模板（兼容路径）</p>
+                <p class="mb-2 fg-3 small">推荐直接使用文件模板，在 Word / Excel 中设计版式。</p>
                 <a class="btn-solid theme-primary btn-sm"
-                   href="{% url 'templates' %}?doc=rundown&path=table&new=1">创建第一套模板</a>
+                   href="{% url 'templates' %}?doc=rundown&path=file&fmt={{ active_fmt }}">前往文件模板</a>
               </td>
             </tr>
           {% endfor %}
@@ -200,9 +208,10 @@
             <tr>
               <td colspan="5" class="text-center py-5">
                 <i class="bi bi-clipboard fs-2xl fg-3" aria-hidden="true"></i>
-                <p class="mb-2 mt-2">还没有审播单模板</p>
+                <p class="mb-2 mt-2">还没有自制表模板（兼容路径）</p>
+                <p class="mb-2 fg-3 small">推荐直接使用文件模板，在 Word / Excel 中设计版式。</p>
                 <a class="btn-solid theme-primary btn-sm"
-                   href="{% url 'templates' %}?doc=docform&path=table&new=1">创建第一套模板</a>
+                   href="{% url 'templates' %}?doc=docform&path=file&fmt={{ active_fmt }}">前往文件模板</a>
               </td>
             </tr>
           {% endfor %}
@@ -251,8 +260,9 @@
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h6 mb-0">{{ active_label }}文件模板</h2>
+      <span class="badge badge-subtle theme-primary">推荐</span>
       <span class="badge badge-subtle theme-secondary">共 {{ output_tpls|length }} 套</span>
-      <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载与 PDF；网页打印仍走自制表</span>
+      <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载与 PDF；有可用模板时网页打印优先走模板 PDF，否则回退自制表</span>
     </div>
 
     <div class="btn-group btn-group-sm mb-3" role="group" aria-label="文件格式">
@@ -683,12 +693,14 @@
   <div class="dialog-body">
     <ol class="mb-3">
       <li><strong>先选单据，再选路径</strong>：串联单与审播单各有自己的一套模板，互不影响。</li>
-      <li><strong>自制表（管网页打印）</strong>：模板里的「行定义」每行一组「标签 | 取值键」，取值键只能从下拉清单选；同一行加多组会并排显示。
-          设了默认模板后，未指定模板的单据都用它（都未设默认时用第一条）。</li>
-      <li><strong>文件模板（管 Word / Excel 下载）</strong>：分 Word (.docx) 与 Excel (.xlsx) 两套，只影响对应格式的下载，网页打印仍走自制表。
-          单头与条目都按页面下方的「字段对照表」写令牌，字体、列宽、页边距按模板保留。
+      <li><strong>文件模板（推荐，管 Word / Excel 与 PDF）</strong>：版式在 Word / Excel 中设计，
+          系统只负责识别、填充与导出；有可用模板时网页打印优先走模板 PDF，否则回退自制表。
+          单头与条目按页面下方的「字段对照表」写令牌，字体、列宽、页边距按模板保留。
           两种格式都支持单行列表式、多行单区域表单式与同表多区域（A5 对切）：
           单行按篇复制该行，多行单区域一篇一页/一表，多区域按篇填槽位、超出复制整页/整表。</li>
+      <li><strong>自制表（兼容 · 旧版网页打印）</strong>：模板里的「行定义」每行一组「标签 | 取值键」，
+          取值键只能从下拉清单选；同一行加多组会并排显示。该路径为兼容保留，不再新增在线定制能力；
+          无文件模板时网页打印回退到这里，设有默认模板时未指定的单据都用它（都未设默认时用第一条）。</li>
       <li><strong>栏目字典</strong>：只作为编排页的输入建议；与模板行标签同名时会在预览里标注「栏目」，不会自动写进模板。</li>
     </ol>
     <p class="fg-3 small mb-0">

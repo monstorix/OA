@@ -233,6 +233,18 @@ def test_resolve_template_priority(editor_client, media_root):
     assert resolve_template("rundown", "docx") == legacy
 
 
+def test_workbench_defaults_to_file_and_keeps_table_entry(editor_client, media_root):
+    """文件模板为默认路径；自制表入口保留并标注兼容。"""
+    response = editor_client.get("/templates/?doc=rundown")
+    assert response.context["active_path"] == "file"
+
+    table = editor_client.get("/templates/?doc=rundown&path=table")
+    assert table.context["active_path"] == "table"
+    html = table.content.decode("utf-8")
+    assert "新建自制表模板" in html
+    assert "自制表为兼容保留" in html
+
+
 def test_missing_template_shows_fallback_notice(editor_client, media_root):
     """默认模板文件缺失时，工作台明确提示已回退内置版式。"""
     tpl = save_output_template(
