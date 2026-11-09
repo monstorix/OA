@@ -220,3 +220,38 @@ def test_form_type_title_prefix_saved_and_used(editor_client, db):
     )
     assert response.status_code == 302
     assert title_prefix_for("rundown") == "[{type}]"
+
+
+def test_form_type_text_patterns_saved_and_used(editor_client, db):
+    """复制节目单模板随串联单类型保存，并用于 /rundown/<id>/text/。"""
+    from datetime import date, datetime
+
+    from core.formtypes import text_patterns_for
+    from core.models import Rundown, RundownItem
+
+    row = type_by_code("rundown")
+    response = editor_client.post(
+        "/templates/type/rundown/?tab=settings&fmt=docx",
+        {
+            "action": "formtype_save",
+            "id": row.id,
+            "name": row.name,
+            "text_head": "【{colname}】{date} 共 {duration}",
+            "text_item": "{seq}、{title}（{dur}）",
+        },
+    )
+    assert response.status_code == 302
+    assert text_patterns_for("rundown") == (
+        "【{colname}】{date} 共 {duration}", "{seq}、{title}（{dur}）")
+
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="模板测试", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="第一条",
+        duration="1:20", reporter="李四",
+    )
+    data = editor_client.get("/rundown/%d/text/" % rundown.id).json()
+    assert data["text"].startswith("【时政】2026-11-07")
+    assert "\r\n1、第一条（1:20）" in data["text"]

@@ -954,6 +954,10 @@ def test_docform_page_is_merged_into_docs_batch_bar(editor_client, db):
     assert 'data-docform-docx-url="/docform/docx/"' in html
     assert 'data-docform-xlsx-url="/docform/xlsx/"' in html
     assert "批量改元数据" not in html
+    assert "把稿件加入串联单" in html, "加入串联单弹窗标题应明确是选择目标单"
+    assert 'id="rdAppendList"' in html and 'id="rdAppendRd"' not in html
+    assert "batchops.js?v=" in html
+    assert "batchops.js?v=20261102" not in html, "脚本版本未随实现更新"
 
     gone = editor_client.post(
         "/rundown/0/items/quick-edit/", {"n": "1"})

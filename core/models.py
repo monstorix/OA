@@ -293,6 +293,10 @@ class FormType(models.Model):
     remark = models.CharField(max_length=255, default="")
     # 条目/稿件标题前缀：支持 {type} / {col} 令牌；随表单类型保存。
     title_prefix = models.CharField(max_length=60, default="{type}{col}")
+    # 复制节目单的纯文本模板：头部与条目各一行，支持 {sitename}/{colname} 等令牌。
+    text_head = models.CharField(
+        max_length=200, default="{sitename}{colname}（{date}），时长{duration}，节目单如下。")
+    text_item = models.CharField(max_length=120, default="{seq}. {title}")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

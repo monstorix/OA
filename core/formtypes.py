@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 from django.db import OperationalError, ProgrammingError
 
+from core.output.html import DEFAULT_TXT_HEAD, DEFAULT_TXT_ITEM
+
 SOURCES = {
     "rundown": "串联单数据",
     "docform": "稿件集合数据",
@@ -24,6 +26,8 @@ SOURCE_FORMATS = {
 }
 
 DEFAULT_TITLE_PREFIX = "{type}{col}"
+DEFAULT_TEXT_HEAD = DEFAULT_TXT_HEAD
+DEFAULT_TEXT_ITEM = DEFAULT_TXT_ITEM
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,8 @@ class TypeInfo:
     enabled: bool = True
     remark: str = ""
     title_prefix: str = DEFAULT_TITLE_PREFIX
+    text_head: str = DEFAULT_TEXT_HEAD
+    text_item: str = DEFAULT_TEXT_ITEM
 
 
 STANDARD_TYPES = (
@@ -85,6 +91,14 @@ def title_prefix_for(code: str) -> str:
     """表单类型的标题前缀；持久化值优先，缺省用 ``{type}{col}``。"""
     item = type_by_code(code)
     return (getattr(item, "title_prefix", "") or DEFAULT_TITLE_PREFIX)
+
+
+def text_patterns_for(code: str) -> tuple[str, str]:
+    """复制节目单的头部/条目模板；留空回退默认。"""
+    item = type_by_code(code)
+    head = getattr(item, "text_head", "") or DEFAULT_TEXT_HEAD
+    line = getattr(item, "text_item", "") or DEFAULT_TEXT_ITEM
+    return head, line
 
 
 def source_kinds(source: str, enabled_only: bool = True) -> list[str]:

@@ -55,18 +55,23 @@
 </div>
 
 {% if is_editor %}
-<dialog class="dialog" id="rdAppendModal">
+<dialog class="dialog dialog-lg" id="rdAppendModal">
   <form id="rdAppendForm">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">加入串联单</h2>
+      <h2 class="dialog-title h5">把稿件加入串联单</h2>
       <button type="button" class="btn-close" data-close-rd-append aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
+      <p class="app-page-sub mb-3">
+        已选 <strong id="rdAppendCount">0</strong> 篇稿件；选择目标串联单后追加到末尾，
+        已在本单的稿件会自动跳过。
+      </p>
+
       <div class="row g-2 mb-3">
         <div class="col-12">
-          <label class="form-label" for="rdAppendKw">标题 / 栏目关键字</label>
+          <label class="form-label" for="rdAppendKw">筛选目标单</label>
           <input class="form-control form-control-sm" id="rdAppendKw" type="text"
-                 placeholder="留空＝最近 50 份" autocomplete="off">
+                 placeholder="标题 / 栏目关键字；留空＝最近 50 份" autocomplete="off">
         </div>
         <div class="col-6">
           <label class="form-label" for="rdAppendFrom">开始日期</label>
@@ -86,17 +91,16 @@
           <button type="button" class="btn-outline theme-secondary btn-sm w-100" id="rdAppendFilter">筛选</button>
         </div>
       </div>
-      <div class="mb-0">
-        <label class="form-label" for="rdAppendRd">目标串联单</label>
-        <select id="rdAppendRd" class="form-control form-control-sm" aria-label="目标串联单">
-          <option value="">加载中…</option>
-        </select>
-        <div class="form-text" id="rdAppendHint">已选稿件将追加到该单末尾；已在本单的稿件会自动跳过。</div>
+
+      <label class="form-label">目标串联单</label>
+      <div class="list-group list-group-flush border rounded" id="rdAppendList"
+           style="max-height:min(42vh,340px); overflow:auto;" aria-live="polite">
+        <div class="list-group-item fg-3">加载中…</div>
       </div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit" id="rdAppendSubmit">
-        <i class="bi bi-plus-lg me-1"></i>加入
+        <i class="bi bi-plus-lg me-1"></i>加入所选稿件
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" data-close-rd-append>取消</button>
     </div>

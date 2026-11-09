@@ -93,7 +93,8 @@
     const appendTo = document.getElementById('rdAppendTo');
     const appendCol = document.getElementById('rdAppendCol');
     const appendFilter = document.getElementById('rdAppendFilter');
-    const appendRd = document.getElementById('rdAppendRd');
+    const appendList = document.getElementById('rdAppendList');
+    const appendCount = document.getElementById('rdAppendCount');
     const appendSubmit = document.getElementById('rdAppendSubmit');
     const optionsUrl = bar.getAttribute('data-options-url');
     const appendUrl = bar.getAttribute('data-append-url');
@@ -108,8 +109,8 @@
     }
 
     function loadRundowns() {
-      if (!appendRd) { return; }
-      appendRd.innerHTML = '<option value="">加载中…</option>';
+      if (!appendList) { return; }
+      appendList.innerHTML = '<div class="list-group-item fg-3">加载中…</div>';
       const params = new URLSearchParams();
       if (appendKw && appendKw.value.trim()) { params.set('kw', appendKw.value.trim()); }
       if (appendFrom && appendFrom.value) { params.set('from', appendFrom.value); }
@@ -130,23 +131,32 @@
             appendCol.dataset.loaded = '1';
           }
           if (!data.items.length) {
-            appendRd.innerHTML = '<option value="">没有匹配的串联单</option>';
+            appendList.innerHTML = '<div class="list-group-item fg-3">没有匹配的串联单</div>';
             return;
           }
-          appendRd.innerHTML = data.items.map((item) =>
-            '<option value="' + item.id + '">' +
-            (item.rdate ? esc(item.rdate) + ' · ' : '') +
-            esc(item.title) + '（' + item.items + ' 条）</option>'
+          appendList.innerHTML = data.items.map((item, index) =>
+            '<label class="list-group-item d-flex align-items-center gap-2">' +
+            '<input class="check" type="radio" name="rdTarget" value="' + item.id + '"' +
+            (index === 0 ? ' checked' : '') + '>' +
+            '<span class="flex-grow-1">' +
+            '<span class="d-block">' +
+            (item.rdate ? esc(item.rdate) + ' · ' : '') + esc(item.title) +
+            '</span>' +
+            '<span class="fg-3 small">' +
+            esc(item.colname || '未设栏目') + ' · ' + item.items + ' 条' +
+            '</span></span></label>'
           ).join('');
         })
         .catch((err) => {
-          appendRd.innerHTML = '<option value="">加载失败，请重试</option>';
+          appendList.innerHTML = '<div class="list-group-item fg-3">加载失败，请重试</div>';
           toast(err && err.message ? err.message : '加载失败', 'is-danger');
         });
     }
 
     appendBtn.addEventListener('click', function () {
-      if (!selected().length) { toast('请先勾选稿件'); return; }
+      const count = selected().length;
+      if (!count) { toast('请先勾选稿件'); return; }
+      if (appendCount) { appendCount.textContent = String(count); }
       if (appendModal.open) {
         appendModal.close();
       } else {
@@ -171,7 +181,10 @@
       appendForm.addEventListener('submit', async function (event) {
         event.preventDefault();
         const ids = selected();
-        const rdId = appendRd ? appendRd.value : '';
+        const checked = appendList
+          ? appendList.querySelector('input[name="rdTarget"]:checked')
+          : null;
+        const rdId = checked ? checked.value : '';
         if (!ids.length) { toast('请先勾选稿件'); return; }
         if (!rdId) { toast('请选择目标串联单'); return; }
 

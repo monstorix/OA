@@ -21,7 +21,7 @@ from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.decorators import role_required
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response, pdf_stage_response
-from core.formtypes import source_kinds
+from core.formtypes import source_kinds, text_patterns_for
 from core.models import Rundown
 from core.output import assemble, html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
@@ -144,9 +144,10 @@ def _text_export(rd: Rundown, rows: list[dict]) -> str:
         }
         for seq, row in enumerate(rows, start=1)
     ]
+    head_pattern, item_pattern = text_patterns_for("rundown")
     return html_layout.text_document(
-        head_pattern="",
-        item_pattern="",
+        head_pattern=head_pattern,
+        item_pattern=item_pattern,
         head_values={
             "{sitename}": site_name(),
             "{colname}": full_col,

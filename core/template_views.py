@@ -27,6 +27,8 @@ from core import office_pdf
 from core.common import is_editor, to_int
 from core.decorators import role_required
 from core.formtypes import (
+    DEFAULT_TEXT_HEAD,
+    DEFAULT_TEXT_ITEM,
     DEFAULT_TITLE_PREFIX,
     SOURCES,
     all_types,
@@ -424,6 +426,8 @@ def _form_type_rows() -> list[dict]:
             "enabled": row.enabled,
             "remark": row.remark,
             "title_prefix": getattr(row, "title_prefix", DEFAULT_TITLE_PREFIX),
+            "text_head": getattr(row, "text_head", DEFAULT_TEXT_HEAD),
+            "text_item": getattr(row, "text_item", DEFAULT_TEXT_ITEM),
             "count": docx_count + xlsx_count,
             "docx_count": docx_count,
             "xlsx_count": xlsx_count,
@@ -447,6 +451,8 @@ def _type_editing(open_editor: bool = False) -> dict:
         "enabled": True,
         "remark": "",
         "title_prefix": DEFAULT_TITLE_PREFIX,
+        "text_head": DEFAULT_TEXT_HEAD,
+        "text_item": DEFAULT_TEXT_ITEM,
     }
 
 
@@ -539,6 +545,8 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         new_code = (request.POST.get("code") or "").strip().lower()
         source = (request.POST.get("source") or "").strip()
         title_prefix = _clip(request.POST.get("title_prefix"), 60) or DEFAULT_TITLE_PREFIX
+        text_head = _clip(request.POST.get("text_head"), 200) or DEFAULT_TEXT_HEAD
+        text_item = _clip(request.POST.get("text_item"), 120) or DEFAULT_TEXT_ITEM
         if not name:
             return redirect(_url(back, msg="typecode"))
         if row is None:
@@ -557,6 +565,8 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                 enabled=request.POST.get("enabled") == "1",
                 remark=_clip(request.POST.get("remark"), 255),
                 title_prefix=title_prefix,
+                text_head=text_head,
+                text_item=text_item,
             )
             return redirect("/templates/?doc=%s&msg=typeok" % row.code)
         row.name = name
@@ -565,8 +575,11 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         row.enabled = request.POST.get("enabled") == "1"
         row.remark = _clip(request.POST.get("remark"), 255)
         row.title_prefix = title_prefix
+        row.text_head = text_head
+        row.text_item = text_item
         row.save(update_fields=[
-            "name", "icon", "sortno", "enabled", "remark", "title_prefix"])
+            "name", "icon", "sortno", "enabled", "remark",
+            "title_prefix", "text_head", "text_item"])
         return redirect(_url(back, msg="typeok"))
 
     if action == "formtype_delete":
