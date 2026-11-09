@@ -80,6 +80,33 @@ def test_fill_docx_clones_item_row():
     assert [cell.text for cell in rows[2].cells] == ["2", "次条", "二"]
 
 
+def test_inspect_docx_reports_layout_modes():
+    """体检只说明识别结果：列表式预留行、表单式一篇一表。"""
+    list_doc = Document()
+    table = list_doc.add_table(rows=8, cols=3)
+    for row in range(8):
+        for col, token in enumerate(["{i_seq}", "{i_title}", "{i_remark}"]):
+            table.cell(row, col).text = token
+    buffer = BytesIO()
+    list_doc.save(buffer)
+    layout = inspect_docx(buffer.getvalue(), "rundown")["layout"][0]
+    assert layout["mode"] == "list"
+    assert layout["reserved_rows"] == 8
+    assert layout["per_page"] == 8
+
+    form_doc = Document()
+    form = form_doc.add_table(rows=2, cols=2)
+    form.cell(0, 0).text = "标题"
+    form.cell(0, 1).text = "{i_title}"
+    form.cell(1, 0).text = "记者"
+    form.cell(1, 1).text = "{i_reporter}"
+    buffer = BytesIO()
+    form_doc.save(buffer)
+    layout = inspect_docx(buffer.getvalue(), "rundown")["layout"][0]
+    assert layout["mode"] == "form"
+    assert layout["per_page"] == 1
+
+
 def test_fill_docx_multi_slot_table_outputs_pages():
     """同表左右两个槽位（A5 对切）：一页两篇，超出时复制整表成新页。"""
     doc = Document()

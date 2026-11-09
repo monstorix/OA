@@ -456,18 +456,36 @@
       </li>
     </ol>
 
-    {% if active_fmt == 'docx' and docx_check.exists %}
-      {% if docx_check.error %}
-        <div class="alert theme-danger" role="alert">{{ docx_check.error }}，请重新上传。</div>
+    {% if file_check.exists %}
+      {% if file_check.error %}
+        <div class="alert theme-danger" role="alert">{{ file_check.error }}，请重新上传。</div>
       {% else %}
-        <div class="alert {% if docx_check.unknown or not docx_check.has_item %}theme-warning{% else %}theme-info{% endif %}" role="alert">
-          已识别 <strong>{{ docx_check.count }}</strong> 个令牌
-          {% if docx_check.unknown %}
-            ；<strong>未知令牌</strong>：{% for token in docx_check.unknown %}<code>{{ token }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}
-          {% endif %}
-          {% if not docx_check.has_item %}
-            ；未发现条目行令牌（如 <code>{i_title}</code>），将只替换表头。
-          {% endif %}
+        <div class="alert {% if file_check.unknown or not file_check.has_item %}theme-warning{% else %}theme-info{% endif %}" role="alert">
+          <div>
+            <strong>模板体检</strong>：已识别 <strong>{{ file_check.count }}</strong> 个令牌
+            {% if file_check.unknown %}
+              ；<strong>未知令牌</strong>：{% for token in file_check.unknown %}<code>{{ token }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}
+            {% endif %}
+            {% if not file_check.has_item %}
+              ；未发现条目行令牌（如 <code>{i_title}</code>），将只替换表头。
+            {% endif %}
+          </div>
+          {% for item in file_check.layout %}
+            {% if item.mode != 'header' %}
+              <div class="small mt-1">
+                {% if active_fmt == 'docx' %}表 {{ item.table }}{% else %}工作表「{{ item.sheet }}」{% endif %}：
+                {% if item.mode == 'list' %}
+                  列表式，预留 {{ item.reserved_rows }} 行，一行一项{% if item.per_page %}，每页约 {{ item.per_page }} 篇{% endif %}
+                {% elif item.mode == 'form' %}
+                  表单式，一篇一表/一页
+                {% elif item.mode == 'slots' %}
+                  多槽位，每页约 {{ item.per_page }} 篇
+                {% else %}
+                  多区块，按条目填充
+                {% endif %}
+              </div>
+            {% endif %}
+          {% endfor %}
         </div>
       {% endif %}
     {% endif %}

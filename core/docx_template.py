@@ -335,12 +335,7 @@ def fill_docx(data: bytes, header_values: dict[str, str],
     return stream.getvalue()
 
 
-def scan_docx(data: bytes) -> set[str]:
-    try:
-        document = Document(io.BytesIO(data))
-    except Exception as exc:  # noqa: BLE001
-        raise DocxTemplateError("文件不是有效的 DOCX 文档") from exc
-    tokens: set[str] = set()
+def _document_tokens(document) -> set[str]:
     parts = ["".join(p.text for p in document.paragraphs)]
     for table in document.tables:
         for row in table._tbl.tr_lst:
@@ -351,8 +346,40 @@ def scan_docx(data: bytes) -> set[str]:
     return scan_tokens("\n".join(parts))
 
 
+def scan_docx(data: bytes) -> set[str]:
+    try:
+        document = Document(io.BytesIO(data))
+    except Exception as exc:  # noqa: BLE001
+        raise DocxTemplateError("文件不是有效的 DOCX 文档") from exc
+    return _document_tokens(document)
+
+
+def _table_layout(table, index: int) -> dict:
+    """体检：说明引擎如何理解这张表，不修改模板。"""
+    slots, tokens, token_rows = _table_slots(table)
+    slots = _listify_slots(slots)
+    if not slots:
+        return {"table": index, "mode": "header", "slots": 0,
+                "reserved_rows": 0, "per_page": 0, "tokens": []}
+    one_row = all(len({cell["row"] for cell in group}) == 1 for group in slots)
+    if one_row:
+        mode, per_page = "list", len(slots)
+    elif len(slots) == 1:
+        mode, per_page = "form", 1
+    else:
+        mode, per_page = "slots", len(slots)
+    return {
+        "table": index,
+        "mode": mode,
+        "slots": len(slots),
+        "reserved_rows": len(token_rows),
+        "per_page": per_page,
+        "tokens": sorted(tokens),
+    }
+
+
 def inspect_docx(data: bytes, kind: str) -> dict:
-    """上传前检查：ZIP 结构/解压体积、令牌、条目行。"""
+    """上传前检查：ZIP 结构/解压体积、令牌、条目行与版式诊断。"""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = archive.namelist()
@@ -366,12 +393,18 @@ def inspect_docx(data: bytes, kind: str) -> dict:
         raise
     except Exception as exc:  # noqa: BLE001
         raise DocxTemplateError("文件不是有效的 DOCX（ZIP 结构损坏）") from exc
-    tokens = scan_docx(data)
+    try:
+        document = Document(io.BytesIO(data))
+    except Exception as exc:  # noqa: BLE001
+        raise DocxTemplateError("文件不是有效的 DOCX 文档") from exc
+    tokens = _document_tokens(document)
     return {
         "tokens": tokens,
         "unknown": unknown_tokens(kind, tokens),
         "has_item": any(token.startswith("{i_") for token in tokens),
         "count": len(tokens),
+        "layout": [_table_layout(table, index + 1)
+                   for index, table in enumerate(document.tables)],
     }
 
 

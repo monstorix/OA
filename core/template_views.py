@@ -29,6 +29,7 @@ from core.docx_template import (
     fill_docx,
     inspect_docx,
 )
+from core.xlsx_template import XlsxTemplateError, inspect_xlsx
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
     XLSX_CONTENT_TYPE,
@@ -115,6 +116,18 @@ def _docx_check(kind: str) -> dict:
         result = inspect_docx(path.read_bytes(), kind)
     except DocxTemplateError:
         return {"exists": True, "error": "当前 DOCX 模板无法读取"}
+    result["exists"] = True
+    return result
+
+
+def _xlsx_check(kind: str) -> dict:
+    path = resolve_template_path(kind, "xlsx")
+    if path is None:
+        return {"exists": False}
+    try:
+        result = inspect_xlsx(path.read_bytes(), kind)
+    except XlsxTemplateError:
+        return {"exists": True, "error": "当前 XLSX 模板无法读取"}
     result["exists"] = True
     return result
 
@@ -480,6 +493,8 @@ def template_page(request):
         for t in DocformTpl.objects.order_by("id")
     ]
 
+    docx_check = _docx_check(active_doc)
+    file_check = docx_check if active_fmt == "docx" else _xlsx_check(active_doc)
     return render(
         request,
         "templates/index.html",
@@ -511,7 +526,8 @@ def template_page(request):
                 }
                 for field in template_fields(active_doc)
             ],
-            "docx_check": _docx_check(active_doc),
+            "docx_check": docx_check,
+            "file_check": file_check,
             "default_id": get_default_id(active_doc),
             "col_names": [col.name for col in RundownCol.objects.order_by("sortno", "id")[:200]],
             "rowdef_keys": ["title", "reporter", "gjdata", "doctype", "tags",

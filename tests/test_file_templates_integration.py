@@ -233,6 +233,28 @@ def test_resolve_template_priority(editor_client, media_root):
     assert resolve_template("rundown", "docx") == legacy
 
 
+def test_workbench_shows_template_diagnosis(editor_client, media_root):
+    """工作台展示模板体检：识别类型与预留行数。"""
+    save_output_template(
+        "rundown", "docx", "体检 DOCX", build_builtin_docx("rundown"), "d.docx")
+    page = editor_client.get("/templates/?doc=rundown&path=file&fmt=docx")
+    assert page.context["file_check"]["layout"][0]["mode"] == "list"
+    assert "模板体检" in page.content.decode("utf-8")
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "{date}"
+    for row in range(2, 5):
+        sheet.cell(row=row, column=1, value="{i_seq}")
+        sheet.cell(row=row, column=2, value="{i_title}")
+    buffer = BytesIO()
+    workbook.save(buffer)
+    save_output_template("rundown", "xlsx", "体检 XLSX", buffer.getvalue(), "d.xlsx")
+    page = editor_client.get("/templates/?doc=rundown&path=file&fmt=xlsx")
+    assert page.context["file_check"]["layout"][0]["reserved_rows"] == 3
+    assert "预留 3 行" in page.content.decode("utf-8")
+
+
 def test_workbench_defaults_to_file_and_keeps_table_entry(editor_client, media_root):
     """文件模板为默认路径；自制表入口保留并标注兼容。"""
     response = editor_client.get("/templates/?doc=rundown")
