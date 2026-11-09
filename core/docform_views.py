@@ -11,6 +11,7 @@ import html
 import io
 import re
 from datetime import date, datetime, time
+from pathlib import Path
 
 from django.db import connection, transaction
 from django.http import HttpResponse, JsonResponse
@@ -30,9 +31,9 @@ from core.http_utils import (
     set_attachment,
     xlsx_response,
 )
-from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, Tag
+from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, OutputTpl, Tag
 from core.docx_template import DocxTemplateError, build_builtin_docx, fill_docx
-from core.template_files import template_path as external_template_path
+from core.template_files import resolve_template_path
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import DATE_RE, parse_ids, prefix_text, to_int, user_exists
@@ -523,6 +524,38 @@ def docform_picker(request):
         },
     )
 
+def _file_tpls(fmt: str) -> list[dict]:
+    return [
+        {"id": tpl.id, "name": tpl.name or "", "default": tpl.is_default}
+        for tpl in OutputTpl.objects.filter(kind="docform", fmt=fmt).order_by(
+            "-is_default", "id"
+        )
+    ]
+
+
+def _file_tpl_id(request, fmt: str) -> int:
+    """导出参数里选的模板 id；未选或不属于该格式时返回 0（走默认解析）。"""
+    param = "xlsx_tpl" if fmt == "xlsx" else "docx_tpl"
+    pk = to_int(request.GET.get(param), 0)
+    if pk <= 0:
+        return 0
+    return pk if OutputTpl.objects.filter(pk=pk, kind="docform", fmt=fmt).exists() else 0
+
+
+def _file_template_path(request, fmt: str) -> Path | None:
+    pk = _file_tpl_id(request, fmt)
+    if pk > 0:
+        tpl = OutputTpl.objects.filter(pk=pk, kind="docform", fmt=fmt).first()
+        if tpl and tpl.file:
+            try:
+                path = Path(tpl.file.path)
+            except (NotImplementedError, ValueError):
+                path = None
+            if path is not None and path.exists():
+                return path
+    return resolve_template_path("docform", fmt)
+
+
 def _print_context(request, ids_value: list[str]):
     ids = parse_ids(ids_value)
     if not ids:
@@ -538,6 +571,10 @@ def _print_context(request, ids_value: list[str]):
         "paper": tpl["paper"],
         "count": len(payloads),
         "ids_csv": ",".join(str(doc.id) for doc in docs),
+        "docx_tpls": _file_tpls("docx"),
+        "xlsx_tpls": _file_tpls("xlsx"),
+        "docx_tpl_id": _file_tpl_id(request, "docx"),
+        "xlsx_tpl_id": _file_tpl_id(request, "xlsx"),
     }, docs
 
 @role_required()
@@ -574,11 +611,6 @@ def docform_print(request):
 
 def _plain(text: str) -> str:
     return html.unescape(TAG_RE.sub(" ", text or "")).strip()
-
-def _docform_xlsx_template_path():
-    from core.template_views import xlsx_template_path
-
-    return xlsx_template_path("docform")
 
 
 def _docform_items(context: dict, docs) -> list[dict]:
@@ -731,11 +763,72 @@ def _fill_cells(sheet, cells: list[tuple[int, int]], values: dict[str, str]) -> 
             cell.value = text
 
 
+def _row_signature(sheet, row: int) -> tuple:
+    """一行内条目令牌的排布签名；相同签名说明是同一版式的重复预留行。
+
+    只比令牌本身，不比周围固定文字，避免行号等模板文字造成误判。
+    """
+    return tuple(
+        (col, tuple(ITEM_TOKEN_RE.findall(value)))
+        for col in range(1, sheet.max_column + 1)
+        for value in [sheet.cell(row=row, column=col).value]
+        if isinstance(value, str) and "{i_" in value
+    )
+
+
+def _is_list_rows(sheet, rows: list[int]) -> bool:
+    """连续且版式完全相同的多行令牌 → 列表式预留行（每行一篇）。"""
+    if len(rows) < 2:
+        return False
+    if rows[-1] - rows[0] + 1 != len(rows):
+        return False
+    first = _row_signature(sheet, rows[0])
+    return bool(first) and all(_row_signature(sheet, row) == first for row in rows[1:])
+
+
+def _insert_like_rows(sheet, source_row: int, count: int) -> None:
+    """在模板行后复制 count 行（含样式、行高与横向合并），供列表式扩容。"""
+    if count <= 0:
+        return
+    from copy import copy
+
+    from openpyxl.cell.cell import MergedCell
+
+    sheet.insert_rows(source_row + 1, count)
+    max_col = sheet.max_column
+    height = sheet.row_dimensions[source_row].height
+    row_merges = [
+        rng for rng in sheet.merged_cells.ranges
+        if rng.min_row == source_row and rng.max_row == source_row
+    ]
+    for step in range(1, count + 1):
+        target = source_row + step
+        if height is not None:
+            sheet.row_dimensions[target].height = height
+        for col in range(1, max_col + 1):
+            src = sheet.cell(row=source_row, column=col)
+            dst = sheet.cell(row=target, column=col)
+            if isinstance(dst, MergedCell):
+                continue
+            dst.value = src.value
+            dst.font = copy(src.font)
+            dst.fill = copy(src.fill)
+            dst.border = copy(src.border)
+            dst.alignment = copy(src.alignment)
+            dst.protection = copy(src.protection)
+            dst.number_format = src.number_format
+        for rng in row_merges:
+            sheet.merge_cells(
+                start_row=target, start_column=rng.min_col,
+                end_row=target, end_column=rng.max_col,
+            )
+
+
 def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
     """按条目令牌填充外部 XLSX 模板，保留字体/边框/填充/行高/合并单元格。
 
-    单条令牌行 → 列表式：克隆该行，一篇一行。
-    单区域多行令牌 → 表单式：一篇一张工作表。
+    单条令牌行 / 连续同版式多行 → 列表式：一篇一行，预留空行保留并清空令牌。
+    单区域多行不同版式 → 表单式：一篇一张工作表。
     同表多区域（槽位）→ 按篇填槽位，一张表放多篇，超出时复制整表。
     合并区域的非左上角单元格（MergedCell）不写入，避免 xlsx 只读属性报错。
     """
@@ -774,6 +867,22 @@ def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
         return buffer.getvalue()
 
     marker_rows = _token_rows(sheet)
+    if _is_list_rows(sheet, marker_rows):
+        # 列表式预留行：每个预留行放一篇；不足时保留空行并清空令牌，不复制整表。
+        _fill_sheet_tokens(sheet, head)
+        reserve = len(marker_rows)
+        need = max(len(items), reserve)
+        if need > reserve:
+            _insert_like_rows(sheet, marker_rows[-1], need - reserve)
+        blank = {key: "" for key in ITEM_TOKENS}
+        columns = list(range(1, sheet.max_column + 1))
+        for index in range(need):
+            row = marker_rows[0] + index
+            values = items[index] if index < len(items) else blank
+            _fill_cells(sheet, [(row, col) for col in columns], values)
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
     if len(marker_rows) > 1:
         # 表单式模板：一篇一张工作表，整表替换，天然保留合并与版式。
         sheets = [sheet]
@@ -854,7 +963,7 @@ def _docform_xlsx_from_template(context: dict, docs, path) -> bytes:
     return buffer.getvalue()
 
 
-def _docform_docx_bytes(context: dict, docs: list[Doc]) -> bytes:
+def _docform_docx_bytes(context: dict, docs: list[Doc], path: Path | None = None) -> bytes:
     """当前稿件按 Word 文件模板填充；模板缺失或损坏时回退内置版式。"""
     header = {
         "{sitename}": site_name(),
@@ -864,8 +973,9 @@ def _docform_docx_bytes(context: dict, docs: list[Doc]) -> bytes:
         "{generated_at}": datetime.now().strftime("%Y-%m-%d %H:%M"),
     }
     items = _docform_items(context, docs)
-    path = external_template_path("docform", "docx")
-    source = path.read_bytes() if path.exists() else build_builtin_docx("docform")
+    if path is None:
+        path = resolve_template_path("docform", "docx")
+    source = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("docform")
     try:
         return fill_docx(source, header, items)
     except DocxTemplateError:
@@ -882,7 +992,7 @@ def docform_docx(request):
     if not context or not docs:
         return redirect("docform_picker")
 
-    data = _docform_docx_bytes(context, docs)
+    data = _docform_docx_bytes(context, docs, _file_template_path(request, "docx"))
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.docx"
     return attachment_response(
         data, clean_filename(name, "docx", fallback="审播单.docx"), DOCX_CONTENT_TYPE)
@@ -900,7 +1010,8 @@ def docform_pdf(request):
         return redirect("docform_picker")
 
     try:
-        pdf = office_pdf.convert_to_pdf(_docform_docx_bytes(context, docs), ".docx")
+        pdf = office_pdf.convert_to_pdf(
+            _docform_docx_bytes(context, docs, _file_template_path(request, "docx")), ".docx")
     except office_pdf.PdfConversionError as exc:
         return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.pdf"
@@ -919,8 +1030,8 @@ def docform_xlsx(request):
 
     # 上传了 XLSX 模板就用它（列表式版式，便于在 Excel 里二次调整）；
     # 否则保持原有「A5 对切表单」内置版式。
-    template_path = _docform_xlsx_template_path()
-    if template_path.exists():
+    template_path = _file_template_path(request, "xlsx")
+    if template_path is not None and template_path.exists():
         data = _docform_xlsx_from_template(context, docs, template_path)
         name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.xlsx"
         return xlsx_response(data, clean_filename(name, "xlsx", fallback="审播单.xlsx"))

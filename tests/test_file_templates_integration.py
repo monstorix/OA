@@ -23,7 +23,12 @@ from core.docx_template import build_builtin_docx
 from core.http_utils import DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE
 from core.models import Doc, OAUser, Rundown, RundownItem
 from core.rd_common import rundown_docx_bytes
-from core.template_files import template_path
+from core.template_files import (
+    output_templates,
+    resolve_template_path,
+    save_output_template,
+    template_path,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -85,7 +90,10 @@ def test_upload_and_download_docx(editor_client, media_root):
     )
     assert response.status_code == 302
     assert "msg=fileok" in response["Location"]
-    assert template_path("rundown", "docx").exists(), "上传后模板文件未落盘"
+    tpls = list(output_templates("rundown", "docx"))
+    assert len(tpls) == 1, "上传后未登记为多套模板"
+    assert tpls[0].is_default, "第一套模板应自动成为默认"
+    assert resolve_template_path("rundown", "docx") is not None, "上传后模板文件未落盘"
 
     download = editor_client.get(
         "/templates/?doc=rundown&path=file&fmt=docx&download=current-docx-rundown")
@@ -103,7 +111,8 @@ def test_upload_rejects_broken_docx(editor_client, media_root):
     )
     assert response.status_code == 302
     assert "msg=filebad" in response["Location"]
-    assert not template_path("rundown", "docx").exists()
+    assert not output_templates("rundown", "docx").exists()
+    assert resolve_template_path("rundown", "docx") is None
 
 
 def test_upload_rejects_wrong_extension(editor_client, media_root):
@@ -152,6 +161,66 @@ def test_delete_template_falls_back_to_builtin(editor_client, media_root):
     assert "msg=nofile" in download["Location"]
 
 
+def _upload_docx(client, name: str) -> None:
+    upload = SimpleUploadedFile(
+        "%s.docx" % name, build_builtin_docx("rundown"), content_type=DOCX_CONTENT_TYPE)
+    client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_upload", "kind": "rundown", "fmt": "docx",
+         "name": name, "file": upload},
+    )
+
+
+def test_multiple_templates_default_switch(editor_client, media_root):
+    _upload_docx(editor_client, "A版")
+    _upload_docx(editor_client, "B版")
+    tpls = list(output_templates("rundown", "docx"))
+    assert [t.name for t in tpls] == ["A版", "B版"]
+    assert [t.is_default for t in tpls] == [True, False], "只有第一套应自动成为默认"
+
+    second = tpls[1]
+    response = editor_client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_default", "kind": "rundown", "fmt": "docx", "id": second.id})
+    assert "msg=defaultok" in response["Location"]
+    tpls = list(output_templates("rundown", "docx"))
+    assert [t.name for t in tpls] == ["B版", "A版"]
+    assert tpls[0].is_default and not tpls[1].is_default
+
+    download = editor_client.get(
+        "/templates/?doc=rundown&path=file&fmt=docx&download=tpl-%d" % second.id)
+    assert download.status_code == 200
+    assert download.content[:2] == b"PK"
+
+    response = editor_client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_delete", "kind": "rundown", "fmt": "docx", "id": second.id})
+    assert "msg=filedel" in response["Location"]
+    remaining = list(output_templates("rundown", "docx"))
+    assert [t.name for t in remaining] == ["A版"]
+    assert remaining[0].is_default, "删除默认模板后应自动接替"
+
+
+def test_default_output_template_drives_docform_export(editor_client, db, media_root):
+    document = Document()
+    document.add_paragraph("自定义模板标记")
+    document.add_table(rows=1, cols=1).cell(0, 0).text = "{i_title_full}"
+    buffer = BytesIO()
+    document.save(buffer)
+    save_output_template("docform", "docx", "自定义", buffer.getvalue(), "custom.docx")
+
+    reporter = OAUser.objects.create(username="__tpl_default__")
+    doc = Doc.objects.create(
+        DocTitle="默认模板稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    response = editor_client.get("/docform/docx/", {"ids": str(doc.id)})
+    assert response.status_code == 200
+    text = _docx_text(response.content)
+    assert "自定义模板标记" in text, "导出未使用默认的 OutputTpl"
+    assert "默认模板稿件" in text
+
+
 def test_rundown_docx_bytes_prefers_external_template(db, media_root):
     path = template_path("rundown", "docx")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -178,6 +247,129 @@ def test_rundown_docx_bytes_without_template_returns_none(db, media_root):
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 7), create_time=datetime(2026, 11, 7, 8, 0))
     assert rundown_docx_bytes(rundown) is None
+
+
+def test_docform_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db, media_root):
+    """列表式模板预留 8 行、3 篇时：一篇一行，剩余预留行清空，不复制整表。"""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "{sitename} 审播单"
+    tokens = ["{i_seq}", "{i_title}", "{i_reporter}", "{i_gjdate}"]
+    for row in range(2, 10):
+        for col, token in enumerate(tokens, start=1):
+            sheet.cell(row=row, column=col, value=token)
+    path = template_path("docform", "xlsx")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    workbook.save(path)
+
+    reporter = OAUser.objects.create(username="__list_xlsx__")
+    docs = [
+        Doc.objects.create(
+            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            type=0, status=1, DocData=datetime(2026, 11, 5),
+        )
+        for title in ("列表一", "列表二", "列表三")
+    ]
+    response = editor_client.get(
+        "/docform/xlsx/", {"ids": ",".join(str(doc.id) for doc in docs)})
+    assert response.status_code == 200
+    result = load_workbook(BytesIO(response.content))
+    assert len(result.worksheets) == 1, "列表式模板不应按篇复制整张工作表"
+
+    ws = result.worksheets[0]
+    titles = [(ws.cell(row=row, column=2).value or "") for row in range(2, 10)]
+    assert titles == ["列表一", "列表二", "列表三", "", "", "", "", ""]
+    leftovers = [
+        cell.value for row in ws.iter_rows() for cell in row
+        if isinstance(cell.value, str) and "{i_" in cell.value
+    ]
+    assert leftovers == [], "剩余预留行仍残留条目令牌"
+
+
+def test_docform_export_selects_specific_file_template(editor_client, db, media_root):
+    """打印页可为本批次选择 Word / Excel 模板，未选择时回退默认模板。"""
+    reporter = OAUser.objects.create(username="__tpl_choose__")
+    doc = Doc.objects.create(
+        DocTitle="选模板稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+
+    def make_docx(marker: str) -> bytes:
+        document = Document()
+        document.add_paragraph(marker)
+        document.add_table(rows=1, cols=1).cell(0, 0).text = "{i_title_full}"
+        buffer = BytesIO()
+        document.save(buffer)
+        return buffer.getvalue()
+
+    a = save_output_template("docform", "docx", "A版", make_docx("模板A"), "a.docx")
+    b = save_output_template("docform", "docx", "B版", make_docx("模板B"), "b.docx")
+    assert a.is_default and not b.is_default
+
+    default = editor_client.get("/docform/docx/", {"ids": str(doc.id)}).content
+    assert "模板A" in _docx_text(default)
+    chosen = editor_client.get(
+        "/docform/docx/", {"ids": str(doc.id), "docx_tpl": str(b.id)}).content
+    assert "模板B" in _docx_text(chosen)
+    assert "模板A" not in _docx_text(chosen)
+
+    def make_xlsx(marker: str) -> bytes:
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet["A1"] = marker
+        sheet["A2"] = "{i_title}"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+
+    save_output_template("docform", "xlsx", "XLSX-A", make_xlsx("XLSX-A"), "a.xlsx")
+    xb = save_output_template("docform", "xlsx", "XLSX-B", make_xlsx("XLSX-B"), "b.xlsx")
+    response = editor_client.get(
+        "/docform/xlsx/", {"ids": str(doc.id), "xlsx_tpl": str(xb.id)})
+    assert response.status_code == 200
+    sheet = load_workbook(BytesIO(response.content)).worksheets[0]
+    assert sheet["A1"].value == "XLSX-B"
+
+    page = editor_client.get("/docform/print/", {"ids": str(doc.id)}).content.decode("utf-8")
+    assert "B版" in page and "XLSX-B" in page
+
+
+def test_rundown_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db, media_root):
+    """串联单列表式模板预留 8 行、3 篇时：一篇一行，不再整段复制同一篇。"""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "{sitename} 播出串联单"
+    tokens = ["{i_seq}", "{i_colname}", "{i_title}", "{i_reporter}",
+              "{i_duration}", "{i_source}", "{i_remark}"]
+    for row in range(2, 10):
+        for col, token in enumerate(tokens, start=1):
+            sheet.cell(row=row, column=col, value=token)
+    path = template_path("rundown", "xlsx")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    workbook.save(path)
+
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="今日要闻", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    for index, title in enumerate(("串联一", "串联二", "串联三"), start=1):
+        RundownItem.objects.create(
+            rundown_id=rundown.id, sortno=index, title=title,
+            reporter="李四", duration="1:20", source="本台",
+        )
+
+    response = editor_client.get("/rundown/%d/xlsx/" % rundown.id)
+    assert response.status_code == 200
+    result = load_workbook(BytesIO(response.content))
+    assert len(result.worksheets) == 1
+    ws = result.worksheets[0]
+    titles = [(ws.cell(row=row, column=3).value or "") for row in range(2, 10)]
+    assert titles == ["串联一", "串联二", "串联三", "", "", "", "", ""]
+    leftovers = [
+        cell.value for row in ws.iter_rows() for cell in row
+        if isinstance(cell.value, str) and "{i_" in cell.value
+    ]
+    assert leftovers == [], "剩余预留行仍残留条目令牌"
 
 
 @pdf_test

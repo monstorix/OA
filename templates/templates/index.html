@@ -251,12 +251,8 @@
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h6 mb-0">{{ active_label }}文件模板</h2>
-      {% if file.exists %}
-        <span class="badge badge-subtle theme-success">已上传</span>
-      {% else %}
-        <span class="badge badge-subtle theme-secondary">未上传 · 下载时用系统内置版式</span>
-      {% endif %}
-      <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载；网页打印仍走自制表</span>
+      <span class="badge badge-subtle theme-secondary">共 {{ output_tpls|length }} 套</span>
+      <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载与 PDF；网页打印仍走自制表</span>
     </div>
 
     <div class="btn-group btn-group-sm mb-3" role="group" aria-label="文件格式">
@@ -270,16 +266,106 @@
       </a>
     </div>
 
-    {% if file.exists %}
-      <p class="fg-3 small mb-2">
-        当前文件：<strong>{{ file.size }} KB</strong>，上传于 {{ file.time }}。
-        下载出来即当前生效的那一份，改完直接「替换上传」。
-      </p>
-    {% else %}
-      <p class="fg-3 small mb-2">
-        还没有上传 {{ file.fmt_label }} 模板，下载时用系统内置版式（可以直接用）。
-        想自定义字体、表格长宽、页边距，下载内置模板改完再传即可。
-      </p>
+    <p class="fg-3 small mb-3">
+      同一单据、同一格式可保存多套模板，只有一套生效（默认模板；未设默认时取最早一套）。
+      当前生效：
+      {% if file.exists %}
+        <strong>{{ file.name|default:"未命名模板" }}</strong>
+        {% if file.tpl_id == 0 %}<span class="badge badge-subtle theme-secondary ms-1">旧版单文件</span>{% endif %}
+      {% else %}
+        系统内置版式
+      {% endif %}
+    </p>
+
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-hover align-middle mb-0 md:table-stacked">
+        <thead>
+          <tr>
+            <th scope="col">名称</th>
+            <th scope="col">状态</th>
+            <th scope="col">大小</th>
+            <th scope="col">上传时间</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for tpl in output_tpls %}
+          <tr>
+            <td data-cell="名称">
+              <span class="fw-semibold">{{ tpl.name }}</span>
+              <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
+              {% if tpl.missing %}
+                <div class="app-list-hint text-danger">文件缺失，建议重新上传</div>
+              {% endif %}
+            </td>
+            <td data-cell="状态" class="text-nowrap">
+              {% if tpl.default %}
+                <span class="badge badge-subtle theme-primary">默认</span>
+              {% else %}
+                <span class="app-list-hint">备用</span>
+              {% endif %}
+            </td>
+            <td data-cell="大小" class="text-nowrap">{{ tpl.size }} KB</td>
+            <td data-cell="上传时间" class="text-nowrap">{{ tpl.time }}</td>
+            <td data-cell="操作" class="text-nowrap">
+              <div class="d-flex flex-wrap align-items-center gap-1">
+                <a class="btn-outline theme-secondary btn-sm"
+                   href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}&download=tpl-{{ tpl.id }}">
+                  <i class="bi bi-download me-1"></i>下载
+                </a>
+                {% if active_fmt == 'docx' %}
+                  <a class="btn-outline theme-secondary btn-sm"
+                     href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=docx&download=test-tpl-{{ tpl.id }}">
+                    <i class="bi bi-magic me-1"></i>试用填充
+                  </a>
+                  {% if pdf_available %}
+                    <a class="btn-outline theme-secondary btn-sm"
+                       href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt=docx&download=testpdf-tpl-{{ tpl.id }}"
+                       target="_blank" rel="noopener">
+                      <i class="bi bi-filetype-pdf me-1"></i>PDF
+                    </a>
+                  {% endif %}
+                {% endif %}
+                {% if not tpl.default %}
+                  <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="file_default">
+                    <input type="hidden" name="kind" value="{{ active_doc }}">
+                    <input type="hidden" name="fmt" value="{{ active_fmt }}">
+                    <input type="hidden" name="id" value="{{ tpl.id }}">
+                    <button class="btn-subtle theme-secondary btn-sm" type="submit"
+                            title="下载与 PDF 改用这一套">设为默认</button>
+                  </form>
+                {% endif %}
+                <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}" class="d-inline"
+                      data-confirm="确定删除模板「{{ tpl.name }}」吗？删除后生效模板自动切换。" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="file_delete">
+                  <input type="hidden" name="kind" value="{{ active_doc }}">
+                  <input type="hidden" name="fmt" value="{{ active_fmt }}">
+                  <input type="hidden" name="id" value="{{ tpl.id }}">
+                  <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除模板" aria-label="删除模板">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="text-center py-4">
+              <p class="mb-0 fg-3">还没有上传模板，下载与 PDF 使用系统内置版式。</p>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if legacy_exists and not output_tpls %}
+      <div class="alert theme-info" role="alert">
+        检测到旧版单文件模板，已作为当前生效模板兼容使用；上传新模板后以列表中的默认模板为准。
+      </div>
     {% endif %}
 
     {# 三步引导 #}
@@ -289,7 +375,7 @@
         {% if file.exists %}
           <a class="btn-outline theme-secondary btn-sm"
              href="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}&download=current-{{ active_fmt }}-{{ active_doc }}">
-            <i class="bi bi-download me-1"></i>下载当前模板
+            <i class="bi bi-download me-1"></i>下载当前生效模板
           </a>
         {% endif %}
         <a class="btn-outline theme-secondary btn-sm"
@@ -333,22 +419,17 @@
           <input type="hidden" name="action" value="file_upload">
           <input type="hidden" name="kind" value="{{ active_doc }}">
           <input type="hidden" name="fmt" value="{{ active_fmt }}">
+          <input class="form-control form-control-sm" type="text" name="name" maxlength="50"
+                 placeholder="模板名称（留空用文件名）" style="max-width:14rem;">
           <input class="form-control form-control-sm" type="file" name="file"
                  accept="{% if active_fmt == 'docx' %}.docx{% else %}.xlsx{% endif %}" required style="max-width:20rem;">
+          <label class="d-flex align-items-center gap-1 small mb-0">
+            <input class="check" type="checkbox" name="is_default" value="1">
+            设为默认
+          </label>
           <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-upload me-1"></i>上传模板</button>
         </form>
-        {% if file.exists %}
-          <form method="post" action="{% url 'templates' %}?doc={{ active_doc }}&path=file&fmt={{ active_fmt }}" class="mt-2"
-                data-confirm="确定删除 {{ file.fmt_label }} 模板吗？删除后回退系统内置版式。" data-danger>
-            {% csrf_token %}
-            <input type="hidden" name="action" value="file_delete">
-            <input type="hidden" name="kind" value="{{ active_doc }}">
-            <input type="hidden" name="fmt" value="{{ active_fmt }}">
-            <button class="btn-subtle theme-danger btn-sm" type="submit">
-              <i class="bi bi-trash me-1"></i>删除模板（回退内置版式）
-            </button>
-          </form>
-        {% endif %}
+        <span class="app-page-sub">第一套自动成为默认；之后上传默认为备用，可随时在列表中切换。</span>
       </li>
     </ol>
 

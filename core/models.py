@@ -322,6 +322,30 @@ class DocformTpl(models.Model):
         ordering = ["id"]
 
 
+class OutputTpl(models.Model):
+    """外部产出模板（Word / Excel 文件），同一单据与格式可存多套。
+
+    实际生效的是 ``is_default=True`` 的那套；未设默认时取 id 最小的一套；
+    都没有时回退到旧版固定路径文件（`MEDIA_ROOT/xxx_template.docx`）。
+    """
+
+    id = models.AutoField(primary_key=True)
+    kind = models.CharField(max_length=20)
+    fmt = models.CharField(max_length=10)
+    name = models.CharField(max_length=50)
+    file = models.FileField(upload_to="output_tpl/%Y%m")
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "output_tpl"
+        ordering = ["-is_default", "id"]
+        indexes = [
+            models.Index(fields=["kind", "fmt"], name="idx_output_tpl_kind_fmt"),
+        ]
+
+
 class DocRevision(models.Model):
     """稿件修改记录（版本历史与差异）。"""
 

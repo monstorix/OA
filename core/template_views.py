@@ -12,7 +12,9 @@ DOCX / XLSX 模板文件存放在 MEDIA_ROOT，分别由 `docx_template` / openp
 
 from __future__ import annotations
 
+from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
@@ -33,13 +35,18 @@ from core.http_utils import (
     attachment_response,
     inline_pdf_response,
 )
-from core.models import DocformTpl, RundownCol, RundownTpl
+from core.models import DocformTpl, OutputTpl, RundownCol, RundownTpl
 from core.template_fields import fields as template_fields
 from core.template_fields import sample_header, sample_items
 from core.template_files import (
     FORMAT_LABELS,
     MAX_TEMPLATE_SIZE,
+    delete_output_template,
     delete_template,
+    output_templates,
+    resolve_template_path,
+    save_output_template,
+    set_default_output_template,
     template_info,
     template_path,
 )
@@ -69,11 +76,6 @@ DEFAULT_ROWDEF = (
 XLSX_LABELS = {"rundown": "串联单", "docform": "审播单"}
 
 
-def xlsx_template_path(kind: str = "rundown"):
-    """兼容旧调用：只取 XLSX 模板路径。"""
-    return template_path(kind, "xlsx")
-
-
 def _file_info(kind: str, fmt: str) -> dict:
     info = template_info(kind, fmt)
     info["fmt"] = fmt
@@ -81,9 +83,35 @@ def _file_info(kind: str, fmt: str) -> dict:
     return info
 
 
+def _tpl_rows(kind: str, fmt: str) -> list[dict]:
+    """模板工作台列表：每套模板的名称、大小、默认与文件状态。"""
+    rows = []
+    for tpl in output_templates(kind, fmt):
+        size, mtime, missing = 0, "", True
+        if tpl.file:
+            try:
+                path = Path(tpl.file.path)
+            except (NotImplementedError, ValueError):
+                path = None
+            if path is not None and path.exists():
+                stat = path.stat()
+                size = round(stat.st_size / 1024, 1)
+                mtime = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
+                missing = False
+        rows.append({
+            "id": tpl.id,
+            "name": tpl.name or "",
+            "default": tpl.is_default,
+            "size": size,
+            "time": mtime,
+            "missing": missing,
+        })
+    return rows
+
+
 def _docx_check(kind: str) -> dict:
-    path = template_path(kind, "docx")
-    if not path.exists():
+    path = resolve_template_path(kind, "docx")
+    if path is None:
         return {"exists": False}
     try:
         result = inspect_docx(path.read_bytes(), kind)
@@ -140,12 +168,12 @@ def build_builtin_xlsx(kind: str) -> bytes:
 
 
 def _download(request):
-    """只读下载：当前模板 / 内置模板 / 试用填充（GET 链接，不写库）。"""
+    """只读下载：指定模板 / 当前生效模板 / 内置模板 / 试用填充（GET 链接，不写库）。"""
     what = (request.GET.get("download") or "").strip()
     if not what:
         return None
-    kind = "docform" if "docform" in what else "rundown"
-    fmt = "docx" if "docx" in what else "xlsx"
+    kind = _kind(request.GET.get("doc") or ("docform" if "docform" in what else None))
+    fmt = _fmt(request.GET.get("fmt") or ("docx" if "docx" in what else None))
     label = XLSX_LABELS[kind]
     if what.startswith("builtin"):
         if fmt == "docx":
@@ -153,11 +181,27 @@ def _download(request):
             return attachment_response(data, "内置模板_%s.docx" % label, DOCX_CONTENT_TYPE)
         return attachment_response(build_builtin_xlsx(kind), "内置模板_%s.xlsx" % label,
                                    XLSX_CONTENT_TYPE)
-    path = template_path(kind, fmt)
+
+    tpl = None
+    if what.startswith(("tpl-", "test-tpl-", "testpdf-tpl-")):
+        tpl = OutputTpl.objects.filter(pk=to_int(what.rsplit("-", 1)[-1], 0)).first()
+        if tpl is None:
+            return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=nofile" % (kind, fmt))
+        kind, fmt, label = tpl.kind, tpl.fmt, XLSX_LABELS.get(tpl.kind, "模板")
+
+    path = None
+    if tpl is not None:
+        try:
+            path = Path(tpl.file.path) if tpl.file else None
+        except (NotImplementedError, ValueError):
+            path = None
+    else:
+        path = resolve_template_path(kind, fmt)
+
     if what.startswith("testpdf"):
         if fmt != "docx":
             return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=notest" % (kind, fmt))
-        data = path.read_bytes() if path.exists() else build_builtin_docx(kind)
+        data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(kind)
         data = fill_docx(data, sample_header(kind), sample_items(kind))
         try:
             pdf = office_pdf.convert_to_pdf(data, ".docx")
@@ -166,15 +210,15 @@ def _download(request):
         return inline_pdf_response(pdf, "试用填充_%s.pdf" % label)
     if what.startswith("test"):
         if fmt == "docx":
-            data = path.read_bytes() if path.exists() else build_builtin_docx(kind)
+            data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(kind)
             data = fill_docx(data, sample_header(kind), sample_items(kind))
             return attachment_response(data, "试用填充_%s.docx" % label, DOCX_CONTENT_TYPE)
         return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=notest" % (kind, fmt))
-    if not path.exists():
+    if path is None or not path.exists():
         return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=nofile" % (kind, fmt))
     content_type = DOCX_CONTENT_TYPE if fmt == "docx" else XLSX_CONTENT_TYPE
-    return attachment_response(path.read_bytes(),
-                               "当前模板_%s.%s" % (label, fmt), content_type)
+    name = ("%s.%s" % (tpl.name, fmt)) if tpl is not None else ("当前模板_%s.%s" % (label, fmt))
+    return attachment_response(path.read_bytes(), name, content_type)
 
 
 def _clip(value, length: int) -> str:
@@ -309,10 +353,14 @@ def template_page(request):
         elif action in ("xlsx_upload", "xlsx_delete", "file_upload", "file_delete",
                         "docx_upload", "docx_delete"):
             kind = _kind(request.POST.get("kind") or active_doc)
-            fmt = "docx" if ("docx" in action or request.POST.get("fmt") == "docx") else "xlsx"
+            fmt = _fmt("docx" if ("docx" in action or request.POST.get("fmt") == "docx") else "xlsx")
             prefix = "/templates/?doc=%s&path=file&fmt=%s" % (kind, fmt)
             if action.endswith("delete"):
-                delete_template(kind, fmt)
+                tpl_id = to_int(request.POST.get("id"), 0)
+                if tpl_id > 0:
+                    delete_output_template(tpl_id)
+                else:
+                    delete_template(kind, fmt)  # 兼容旧版固定路径文件
                 return redirect(prefix + "&msg=filedel")
             upload = request.FILES.get("file")
             if upload is None:
@@ -336,12 +384,17 @@ def template_page(request):
                     load_workbook(BytesIO(data), read_only=True).close()
                 except Exception:  # noqa: BLE001
                     return redirect(prefix + "&msg=filebad")
-            target = template_path(kind, fmt)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_suffix(".uploading")
-            tmp.write_bytes(data)
-            tmp.replace(target)
+            name = _clip(request.POST.get("name"), 50) or Path(upload.name).stem[:50] or "模板"
+            tpl = save_output_template(kind, fmt, name, data, upload.name)
+            if request.POST.get("is_default") == "1":
+                set_default_output_template(kind, fmt, tpl.id)
             return redirect(prefix + "&msg=fileok")
+        elif action == "file_default":
+            kind = _kind(request.POST.get("kind") or active_doc)
+            fmt = _fmt(request.POST.get("fmt"))
+            tpl_id = to_int(request.POST.get("id"), 0)
+            msg = "defaultok" if set_default_output_template(kind, fmt, tpl_id) else "nofile"
+            return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=%s" % (kind, fmt, msg))
 
     # ---------------- 表单回填（新建/编辑/复制共用同一个对话框） ----------------
     # `?copy=<id>`：字段从原模板拷过来，但 id 置 0（保存时就是新建），名称加「（副本）」，
@@ -400,8 +453,8 @@ def template_page(request):
         "fdeleted": "审播单模板已删除。",
         "colsaved": "栏目已登记。",
         "coldeleted": "栏目已删除。",
-        "fileok": "模板已上传，之后对应格式的下载会按该文件生成。",
-        "filedel": "模板已删除，下载回退系统内置版式。",
+        "fileok": "模板已上传。同格式可保存多套，设为默认的那套用于下载与 PDF。",
+        "filedel": "模板已删除，生效模板自动切换到默认或最早一套。",
         "filenone": "请选择要上传的模板文件。",
         "filetype": "文件扩展名与所选格式不一致。",
         "filebig": "模板文件超过 8MB 上限。",
@@ -454,6 +507,8 @@ def template_page(request):
             "editing": editing,
             "default_rowdef": DEFAULT_ROWDEF,
             "file": _file_info(active_doc, active_fmt),
+            "output_tpls": _tpl_rows(active_doc, active_fmt),
+            "legacy_exists": template_path(active_doc, active_fmt).exists(),
             "docx": _file_info(active_doc, "docx"),
             "xlsx": _file_info(active_doc, "xlsx"),
             "field_rows": [

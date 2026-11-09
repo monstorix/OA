@@ -15,9 +15,6 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
-from django.conf import settings
-
-
 from django.http import HttpResponse, JsonResponse
 
 from django.utils.html import escape
@@ -31,7 +28,7 @@ from core.docx_template import DocxTemplateError, build_builtin_docx, fill_docx
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem, RundownTpl
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-from core.template_files import template_path as external_template_path
+from core.template_files import resolve_template_path
 from core.common import SAFE_FILENAME, prefix_text, to_int
 from core.tpldefault import get_default_id
 
@@ -256,8 +253,8 @@ WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五"
 def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
                        use_builtin: bool = False) -> bytes | None:
     """用外部 DOCX 模板填充串联单；未上传时按 ``use_builtin`` 回退内置版式。"""
-    path = external_template_path("rundown", "docx")
-    if not path.exists() and not use_builtin:
+    path = resolve_template_path("rundown", "docx")
+    if path is None and not use_builtin:
         return None
     rows = _item_rows(rd) if rows is None else rows
     total_seconds, bad = _duration_sum(rows)
@@ -292,7 +289,7 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
             "{i_type}": "系统稿件" if row["doc_id"] else "自拟",
         })
     try:
-        source = path.read_bytes() if path.exists() else build_builtin_docx("rundown")
+        source = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("rundown")
         return fill_docx(source, header, items)
     except (DocxTemplateError, OSError):
         logger.warning("串联单 DOCX 模板不可用，回退内置 Word 导出", exc_info=True)
@@ -488,8 +485,8 @@ def _parse_export_ids(raw: str | None) -> list[int]:
             seen.add(value)
     return sorted(seen)
 
-def _xlsx_template_path() -> Path:
-    return Path(settings.MEDIA_ROOT) / "rundown_template.xlsx"
+def _xlsx_template_path() -> Path | None:
+    return resolve_template_path("rundown", "xlsx")
 
 def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
     return {
@@ -541,6 +538,22 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
         block_h = block_end - block_start + 1 if block_rows else 0
         item_count = len(item_values)
 
+        def _signature(row_index: int) -> tuple:
+            # 只比令牌排布，不比令牌周围的固定文字，避免行号等模板文字造成误判。
+            return tuple(
+                (col_index, tuple(re.findall(r"\{i_[A-Za-z0-9_]+\}", value)))
+                for col_index in range(1, max_col + 1)
+                for value in [sheet.cell(row=row_index, column=col_index).value]
+                if isinstance(value, str) and "{i_" in value
+            )
+
+        # 列表式模板：预留多行且每行令牌排布完全相同 → 每行一篇，
+        # 不能把整段预留行当作一篇的版式再复制。
+        list_like = block_h > 1 and all(
+            _signature(row_index) == _signature(block_start)
+            for row_index in range(block_start, block_end + 1)
+        )
+
         for row in sheet.iter_rows():
             for cell in row:
                 if isinstance(cell.value, str):
@@ -573,13 +586,26 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
             if m.min_row >= block_start and m.max_row <= block_end
         ]
         below_merges = [m for m in sheet.merged_cells.ranges if m.min_row > block_end]
+        row_merges = [
+            m for m in block_merges
+            if m.min_row == block_start and m.max_row == block_start
+        ]
+        blank = {}
+        for row_index in range(block_start, block_end + 1):
+            for col_index in range(1, max_col + 1):
+                value = sheet.cell(row=row_index, column=col_index).value
+                if isinstance(value, str):
+                    for token in re.findall(r"\{i_[A-Za-z0-9_]+\}", value):
+                        blank[token] = ""
         below_heights = {
             row_index: sheet.row_dimensions[row_index].height
             for row_index in range(block_end + 1, max_row + 1)
             if sheet.row_dimensions[row_index].height is not None
         }
 
-        delta = item_count * block_h - block_h
+        unit_h = 1 if list_like else block_h
+        units = max(item_count, block_h) if list_like else item_count
+        delta = units * unit_h - block_h
         if delta > 0:
             sheet.insert_rows(block_end + 1, delta)
             for row_index, height in below_heights.items():
@@ -601,11 +627,11 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
                         end_row=merged.max_row + delta, end_column=merged.max_col,
                     )
 
-        for item_index in range(item_count):
-            values = item_values[item_index]
-            for offset in range(block_h):
-                target_row = block_start + item_index * block_h + offset
-                if item_index > 0:
+        for unit in range(units):
+            values = item_values[unit] if unit < item_count else blank
+            for offset in range(unit_h):
+                target_row = block_start + unit * unit_h + offset
+                if target_row != block_start + offset:
                     if style_rows[offset]["height"] is not None:
                         sheet.row_dimensions[target_row].height = style_rows[offset]["height"]
                     for col_index, info in style_rows[offset]["cells"].items():
@@ -619,13 +645,25 @@ def _fill_xlsx_template(rundown: Rundown, tpl: dict) -> bytes:
                             target.alignment = copy(style["alignment"])
                             target.protection = copy(style["protection"])
                         target.number_format = style["number_format"]
-                    for merged in block_merges:
-                        sheet.merge_cells(
-                            start_row=merged.min_row + item_index * block_h,
-                            start_column=merged.min_col,
-                            end_row=merged.max_row + item_index * block_h,
-                            end_column=merged.max_col,
-                        )
+                    if list_like:
+                        # 只有新插入的行需要补横向合并；原有预留行已带版式。
+                        if target_row > block_end:
+                            for merged in row_merges:
+                                try:
+                                    sheet.merge_cells(
+                                        start_row=target_row, start_column=merged.min_col,
+                                        end_row=target_row, end_column=merged.max_col,
+                                    )
+                                except ValueError:
+                                    pass
+                    else:
+                        for merged in block_merges:
+                            sheet.merge_cells(
+                                start_row=merged.min_row + unit * unit_h,
+                                start_column=merged.min_col,
+                                end_row=merged.max_row + unit * unit_h,
+                                end_column=merged.max_col,
+                            )
                 for col_index in range(1, max_col + 1):
                     cell = sheet.cell(row=target_row, column=col_index)
                     if isinstance(cell.value, str) and "{i_" in cell.value:
@@ -651,7 +689,8 @@ def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
     return response
 
 def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
-    if _xlsx_template_path().exists():
+    path = _xlsx_template_path()
+    if path is not None and path.exists():
         try:
             return _xlsx_download(rundown, _fill_xlsx_template(rundown, tpl))
         except Exception:  # noqa: BLE001 —— 模板损坏时回退内置版式
