@@ -76,9 +76,9 @@
 <div id="printPages"></div>
 <script id="pdfData" type="application/pdf-base64" data-url="{{ pdf_url }}">{{ pdf_b64 }}</script>
 <script type="module">
-  import * as pdfjsLib from "{% static 'vendor/pdfjs/pdf.min.mjs' %}";
+  import * as pdfjsLib from "{% static 'vendor/pdfjs/pdf.min.mjs' %}?v={{ asset_version }}";
 
-  pdfjsLib.GlobalWorkerOptions.workerSrc = "{% static 'vendor/pdfjs/pdf.worker.min.mjs' %}";
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "{% static 'vendor/pdfjs/pdf.worker.min.mjs' %}?v={{ asset_version }}";
 
   const statusEl = document.getElementById('printStatus');
   const container = document.getElementById('printPages');

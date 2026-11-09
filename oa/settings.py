@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 import os
 import sys
 import tomllib
@@ -23,6 +24,12 @@ from django.core.exceptions import ImproperlyConfigured
 def _running_gunicorn() -> bool:
     """是否由 gunicorn 加载（argv 可能是 python + gunicorn，也可能是 gunicorn 本身）。"""
     return "gunicorn" in " ".join(sys.argv[:3]).lower()
+
+# 部分发行版的 MIME 库没有 .mjs/.wasm 映射，Django staticfiles 会退成
+# application/octet-stream，浏览器随后以“模块 MIME 类型不允许”拒绝加载 PDF.js。
+# nginx 直出静态时仍需在服务器侧补同样的映射（见 HANDOVER/08 A4）。
+mimetypes.add_type("text/javascript", ".mjs", strict=True)
+mimetypes.add_type("application/wasm", ".wasm", strict=True)
 
 BASE_DIR = Path(__file__).resolve().parent.parent      # 仓库根（manage.py 所在处）
 

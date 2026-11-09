@@ -842,7 +842,7 @@ def test_rundown_pdf_endpoint(editor_client, db, media_root):
     page = editor_client.get("/rundown/%d/pdf/" % rundown.id)
     assert page.status_code == 200
     html = page.content.decode("utf-8")
-    assert "pdf.min.mjs" in html
+    assert "pdf.min.mjs?v=" in html, "PDF.js 模块应带版本参数，避免缓存错误 MIME"
     assert 'data-url="/rundown/%d/pdf/' % rundown.id in html, "承载页应延迟取 PDF"
     assert "raw=1" in html
 
