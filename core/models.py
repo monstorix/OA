@@ -336,6 +336,9 @@ class OutputTpl(models.Model):
     fmt = models.CharField(max_length=10)
     name = models.CharField(max_length=50)
     file = models.FileField(upload_to="output_tpl/%Y%m")
+    # ODT/ODS 上传时保留原始文件；下载模板默认返回它，避免 DOCX/ODF 往返。
+    source_file = models.FileField(
+        upload_to="output_tpl/source/%Y%m", blank=True, default="")
     # 列表式模板的预留行处理：keep=保留空行并继续编号，trim=删除未用空行。
     reserve_policy = models.CharField(max_length=10, default="keep")
     is_default = models.BooleanField(default=False)

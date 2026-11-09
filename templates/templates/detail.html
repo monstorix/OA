@@ -141,6 +141,10 @@
           <td>
             <span class="fw-semibold">{{ tpl.name }}</span>
             <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
+            {% if tpl.source_suffix %}
+              <span class="badge badge-subtle theme-info ms-1"
+                    title="下载模板时返回上传的原始文件">原始 {{ tpl.source_suffix }}</span>
+            {% endif %}
             {% if tpl.missing %}
               <div class="app-list-hint theme-danger">文件缺失，建议重新上传</div>
             {% endif %}

@@ -132,6 +132,15 @@ def test_export_open_document_formats(editor_client, db):
     assert ods["Content-Type"] == "application/vnd.oasis.opendocument.spreadsheet"
     assert ods.content[:2] == b"PK", "ODS 应为 ZIP 容器"
 
+    second = _make("开放格式二", date(2026, 11, 8), items=1)
+    batch = editor_client.get("/rundown/export/", {
+        "ids": "%d,%d" % (rundown.id, second.id), "fmt": "odt"})
+    assert batch.status_code == 200
+    with zipfile.ZipFile(BytesIO(batch.content)) as archive:
+        names = archive.namelist()
+        assert len(names) == 2 and all(name.endswith(".odt") for name in names)
+        assert archive.read(names[0])[:2] == b"PK"
+
 
 def test_batch_actions_appear_only_with_selection(editor_client, db):
     """与稿件库对齐：勾选后出现批量条，表头有全选框，搜索在排序器旁。"""

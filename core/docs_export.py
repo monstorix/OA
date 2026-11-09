@@ -299,8 +299,7 @@ def doc_batch_download(request):
     out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
     out_fmt = "odt" if out_fmt == "odt" else "docx"
     rd_items, rd_summary = assemble.related_rundown_map([doc.id for doc in docs])
-    used_names: set[str] = set()
-    entries: list[tuple[str, bytes]] = []
+    payloads: list[tuple[Doc, bytes]] = []
     for doc in docs:
         body = htmlsan.clean(doc.DocContent or "")
         title = doc.DocTitle or "未命名稿件"
@@ -329,12 +328,20 @@ def doc_batch_download(request):
         if data is None:
             # 无模板时只保留标题与正文，不再强制附加旧 ASP 式稿头。
             data = html_to_docx(title, body)
-        if out_fmt == "odt":
-            try:
-                data = office_pdf.convert_format(data, ".docx", "odt")
-            except office_pdf.PdfConversionError as exc:
-                return HttpResponse(str(exc), status=503,
-                                    content_type="text/plain; charset=utf-8")
+        payloads.append((doc, data))
+
+    datas = [data for _doc, data in payloads]
+    if out_fmt == "odt":
+        try:
+            datas = office_pdf.convert_many(
+                [(data, ".docx") for data in datas], "odt")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503,
+                                content_type="text/plain; charset=utf-8")
+
+    used_names: set[str] = set()
+    entries: list[tuple[str, bytes]] = []
+    for (doc, _original), data in zip(payloads, datas):
         name = clean_filename(doc.DocTitle or "", out_fmt, prefix=doc.id, used=used_names)
         entries.append((name, data))
 

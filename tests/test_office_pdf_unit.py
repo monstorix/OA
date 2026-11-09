@@ -28,6 +28,11 @@ def test_rejects_unsupported_target():
         office_pdf.convert_format(b"x", ".docx", "html")
 
 
+def test_convert_many_passthrough_preserves_order():
+    items = [(b"first", ".odt"), (b"second", ".odt")]
+    assert office_pdf.convert_many(items, "odt") == [b"first", b"second"]
+
+
 def test_reports_missing_libreoffice(monkeypatch):
     monkeypatch.setattr(office_pdf, "_binary", lambda: None)
     assert office_pdf.available() is False

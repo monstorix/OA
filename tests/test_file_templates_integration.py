@@ -162,8 +162,21 @@ def test_upload_odt_converts_to_internal_docx(editor_client, media_root):
     assert "msg=fileok" in response["Location"]
     tpl = OutputTpl.objects.get(kind="rundown", fmt="docx")
     assert tpl.file.name.endswith(".docx"), "ODT 应转存为内部 DOCX"
+    assert tpl.source_file.name.endswith(".odt"), "原始 ODT 应留存"
     page = editor_client.get("/templates/type/rundown/?fmt=docx&tab=files")
-    assert "模板体检" in page.content.decode("utf-8")
+    html = page.content.decode("utf-8")
+    assert "模板体检" in html
+    assert "原始 ODT" in html, "模板列表应标注原始格式"
+
+    original = editor_client.get(
+        "/templates/?doc=rundown&path=file&fmt=docx&download=current-docx-rundown")
+    assert original.status_code == 200
+    assert original["Content-Type"] == ODT_CONTENT_TYPE, "默认下载应返回原始 ODT"
+    working = editor_client.get(
+        "/templates/?doc=rundown&path=file&fmt=docx"
+        "&download=current-docx-rundown&out=docx")
+    assert working.status_code == 200
+    assert working["Content-Type"] == DOCX_CONTENT_TYPE, "out=docx 应返回工作副本"
 
 
 @pdf_test

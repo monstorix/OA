@@ -412,18 +412,23 @@ def rd_export(request):
             return _export_error(str(exc))
         return attachment_response(data, _export_entry_name(rundown, out_fmt), content_type)
 
-    archive_entries = []
+    datas = []
     for rundown in ordered:
         data = rundown_docx_bytes(
             rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
         if data is None:
             return _export_error("串联单文档模板不可用")
+        datas.append(data)
+    if out_fmt == "odt":
         try:
-            data = _deliver(data)
+            datas = office_pdf.convert_many(
+                [(data, ".docx") for data in datas], "odt")
         except office_pdf.PdfConversionError as exc:
             return _export_error(str(exc))
-        archive_entries.append(
-            ArchiveEntry(_export_entry_name(rundown, out_fmt), data))
+    archive_entries = [
+        ArchiveEntry(_export_entry_name(rundown, out_fmt), data)
+        for rundown, data in zip(ordered, datas)
+    ]
     return attachment_response(
         zip_entries(archive_entries),
         f"串联单导出_{stamp}_{len(ordered)}份_{out_fmt}.zip",

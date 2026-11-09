@@ -107,6 +107,17 @@ def output_tpl_path(tpl) -> Path | None:
     return path if path.exists() else None
 
 
+def output_tpl_source_path(tpl) -> Path | None:
+    """ODT/ODS 原始文件路径；没有留存或文件缺失时返回 None。"""
+    if tpl is None or not tpl.source_file:
+        return None
+    try:
+        path = Path(tpl.source_file.path)
+    except (NotImplementedError, ValueError):
+        return None
+    return path if path.exists() else None
+
+
 def resolve_template_info_for(kinds, fmt: str, tpl_id: int = 0) -> tuple[Path | None, str]:
     """按候选 kind 顺序统一解析并带回预留行策略。
 
@@ -165,8 +176,14 @@ def resolve_template_path(kind: str, fmt: str) -> Path | None:
 
 
 def save_output_template(kind: str, fmt: str, name: str, data: bytes, filename: str,
-                         reserve_policy: str = RESERVE_KEEP):
-    """新增一套模板；该格式的第一套自动成为默认。"""
+                         reserve_policy: str = RESERVE_KEEP,
+                         source_data: bytes | None = None,
+                         source_filename: str = ""):
+    """新增一套模板；该格式的第一套自动成为默认。
+
+    ``source_data`` 用于 ODT/ODS 上传：``file`` 存转换后的工作副本，
+    ``source_file`` 保留原始文件，下载模板时优先返回原始格式。
+    """
     from django.core.files.base import ContentFile
 
     from core.models import OutputTpl
@@ -175,6 +192,8 @@ def save_output_template(kind: str, fmt: str, name: str, data: bytes, filename: 
     tpl = OutputTpl(kind=kind, fmt=fmt, name=name,
                     reserve_policy=norm_reserve_policy(reserve_policy))
     tpl.file.save(filename, ContentFile(data), save=False)
+    if source_data is not None and source_filename:
+        tpl.source_file.save(source_filename, ContentFile(source_data), save=False)
     tpl.is_default = not OutputTpl.objects.filter(kind=kind, fmt=fmt).exists()
     tpl.save()
     return tpl
@@ -216,9 +235,14 @@ def delete_output_template(pk: int) -> bool:
         return False
     kind, fmt, was_default = tpl.kind, tpl.fmt, tpl.is_default
     storage, name = tpl.file.storage, tpl.file.name
+    source_storage, source_name = (
+        (tpl.source_file.storage, tpl.source_file.name) if tpl.source_file else (None, "")
+    )
     tpl.delete()
     if name:
         storage.delete(name)
+    if source_name:
+        source_storage.delete(source_name)
     if was_default:
         first = OutputTpl.objects.filter(kind=kind, fmt=fmt).order_by("id").first()
         if first is not None:

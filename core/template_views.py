@@ -74,6 +74,7 @@ from core.output.templates import (
     norm_reserve_policy,
     output_templates,
     output_tpl_path,
+    output_tpl_source_path,
     resolve_template_info,
     save_output_template,
     set_default_output_template,
@@ -265,6 +266,10 @@ def _tpl_rows(kind: str, fmt: str) -> list[dict]:
             size = round(stat.st_size / 1024, 1)
             mtime = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
             missing = False
+        source_suffix = (
+            Path(tpl.source_file.name).suffix.lower().lstrip(".")
+            if tpl.source_file else ""
+        )
         rows.append({
             "id": tpl.id,
             "name": tpl.name or "",
@@ -272,6 +277,7 @@ def _tpl_rows(kind: str, fmt: str) -> list[dict]:
             "size": size,
             "time": mtime,
             "missing": missing,
+            "source_suffix": source_suffix.upper(),
             "reserve_policy": norm_reserve_policy(tpl.reserve_policy),
             "reserve_label": RESERVE_POLICIES[norm_reserve_policy(tpl.reserve_policy)],
         })
@@ -428,6 +434,22 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
         return redirect("/templates/?doc=%s&fmt=%s&msg=notest" % (kind, fmt))
     if path is None or not path.exists():
         return redirect("/templates/?doc=%s&fmt=%s&msg=nofile" % (kind, fmt))
+    current_tpl = tpl if tpl is not None else output_templates(kind, fmt).first()
+    source_path = output_tpl_source_path(current_tpl)
+    requested = out_fmt if out_fmt in ("docx", "xlsx", "odt", "ods") else ""
+    if source_path is not None:
+        source_suffix = source_path.suffix.lower().lstrip(".")
+        # 默认下载与「下载原始 ODF」都直接返回上传时的原文件，避免往返转换；
+        # 显式 out=docx/xlsx 时仍返回工作副本。
+        if not requested or requested == source_suffix:
+            base = tpl.name if tpl is not None else "当前模板_%s" % label
+            content_type = {
+                "docx": DOCX_CONTENT_TYPE, "xlsx": XLSX_CONTENT_TYPE,
+                "odt": ODT_CONTENT_TYPE, "ods": ODS_CONTENT_TYPE,
+            }.get(source_suffix)
+            if content_type:
+                return attachment_response(
+                    source_path.read_bytes(), "%s.%s" % (base, source_suffix), content_type)
     name = ("%s.%s" % (tpl.name, fmt)) if tpl is not None else ("当前模板_%s.%s" % (label, fmt))
     return _deliver(path.read_bytes(), name, fmt)
 
@@ -670,8 +692,12 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             return redirect(_url(back, fmt=fmt, msg="filebig"))
         upload.seek(0)
         data = upload.read()
-        # ODT/ODS 先由 LibreOffice 转成内部格式，再走既有的令牌识别与填充。
+        source_data = None
+        source_filename = ""
+        # ODT/ODS 先由 LibreOffice 转成内部格式，再走既有的令牌识别与填充；
+        # 原始文件同时留存，下载模板时可直接返回，避免往返转换。
         if suffix != "." + fmt:
+            source_data, source_filename = data, upload.name
             try:
                 data = office_pdf.convert_format(data, suffix, fmt)
             except office_pdf.PdfConversionError:
@@ -688,6 +714,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         tpl = save_output_template(
             kind, fmt, name, data, filename,
             reserve_policy=norm_reserve_policy(request.POST.get("reserve_policy")),
+            source_data=source_data, source_filename=source_filename,
         )
         if request.POST.get("is_default") == "1":
             set_default_output_template(kind, fmt, tpl.id)
