@@ -8,7 +8,7 @@
   var bar = document.getElementById('rdBar');
   if (!bar) { return; }
 
-  var batchActions = document.getElementById('rdBatchActions');
+  var allBox = document.getElementById('rdAll');
   var countTag = document.getElementById('rdCount');
   var fmtSel = document.getElementById('rdFmt');
   var zipBtn = document.getElementById('rdZip');
@@ -26,9 +26,16 @@
   function refresh() {
     var selected = boxes.filter(function (cb) { return cb.checked; });
     if (countTag) { countTag.textContent = '已选 ' + selected.length + ' 份'; }
-    if (batchActions) { batchActions.classList.toggle('d-none', selected.length === 0); }
+    bar.classList.toggle('d-none', selected.length === 0);
+    if (allBox) { allBox.checked = boxes.length > 0 && selected.length === boxes.length; }
   }
 
+  if (allBox) {
+    allBox.addEventListener('change', function () {
+      boxes.forEach(function (cb) { cb.checked = allBox.checked; });
+      refresh();
+    });
+  }
   boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
   refresh();
 
