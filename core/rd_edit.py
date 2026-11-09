@@ -10,6 +10,7 @@ from __future__ import annotations
 
 
 from datetime import datetime
+from urllib.parse import urlencode
 
 
 
@@ -18,6 +19,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from django.views.decorators.http import require_POST
 
@@ -33,6 +35,24 @@ from core.common import to_int
 from core.formtypes import title_prefix_for
 from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col
 
+
+def _list_back(request) -> str:
+    """列表页带入的返回地址；只接受本站串联单路径。"""
+    value = (request.POST.get("next") or request.GET.get("next") or "").strip()
+    return value if value.startswith("/rundown/") else ""
+
+
+def _edit_redirect(rd_id: int, request, msg: str = ""):
+    params = []
+    if msg:
+        params.append(("msg", msg))
+    back = _list_back(request)
+    if back:
+        params.append(("next", back))
+    url = f"/rundown/{rd_id}/edit/"
+    return redirect(url + ("?" + urlencode(params) if params else ""))
+
+
 @role_required()
 def rd_edit(request, rd_id: int):
     denied = _editor_area_guard(request)
@@ -43,6 +63,7 @@ def rd_edit(request, rd_id: int):
         return redirect("rd_list")
 
     rows = _item_rows(rundown)
+    list_url = _list_back(request) or reverse("rd_list")
     total_seconds, bad_count = _duration_sum(rows)
     enabled = list(EDIT_KEYS)
     msg_map = {
@@ -56,6 +77,7 @@ def rd_edit(request, rd_id: int):
         {
             "rd": rundown,
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
+            "list_url": list_url,
             "rows": rows,
             "row_order": ",".join(str(row["id"]) for row in rows),
             "enabled_keys": enabled,
@@ -79,7 +101,7 @@ def rd_meta(request, rd_id: int):
         return redirect("rd_list")
     title = (request.POST.get("title") or "").strip()[:100]
     if not title:
-        return redirect(f"/rundown/{rd_id}/edit/")
+        return _edit_redirect(rd_id, request)
     colname = (request.POST.get("colname") or "").strip()[:50]
     remark = (request.POST.get("remark") or "").strip()[:255]
     Rundown.objects.filter(pk=rd_id).update(
@@ -89,7 +111,7 @@ def rd_meta(request, rd_id: int):
         mod_time=datetime.now(),
     )
     _register_col(colname)
-    return redirect(f"/rundown/{rd_id}/edit/?msg=saved")
+    return _edit_redirect(rd_id, request, "saved")
 
 @require_POST
 @role_required()
@@ -103,7 +125,7 @@ def rd_apply_col(request, rd_id: int):
     if rundown.colname:
         RundownItem.objects.filter(rundown_id=rd_id).update(colname=rundown.colname)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return redirect(f"/rundown/{rd_id}/edit/?msg=appcol")
+    return _edit_redirect(rd_id, request, "appcol")
 
 @require_POST
 @role_required()
@@ -137,7 +159,7 @@ def rd_add_item(request, rd_id: int):
     )
     _register_col(colname)
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return redirect(f"/rundown/{rd_id}/edit/")
+    return _edit_redirect(rd_id, request)
 
 @require_POST
 @role_required()
@@ -185,7 +207,7 @@ def rd_delete_item(request, rd_id: int, item_id: int):
         return denied
     RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).delete()
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return redirect(f"/rundown/{rd_id}/edit/")
+    return _edit_redirect(rd_id, request)
 
 @require_POST
 @role_required()
@@ -194,20 +216,20 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
     if denied:
         return denied
     if direction not in ("up", "down"):
-        return redirect(f"/rundown/{rd_id}/edit/")
+        return _edit_redirect(rd_id, request)
     items = list(RundownItem.objects.filter(rundown_id=rd_id).order_by("sortno", "id"))
     index = next((i for i, item in enumerate(items) if item.id == item_id), -1)
     if index < 0:
-        return redirect(f"/rundown/{rd_id}/edit/")
+        return _edit_redirect(rd_id, request)
     swap_index = index - 1 if direction == "up" else index + 1
     if swap_index < 0 or swap_index >= len(items):
-        return redirect(f"/rundown/{rd_id}/edit/")
+        return _edit_redirect(rd_id, request)
     items[index], items[swap_index] = items[swap_index], items[index]
     with transaction.atomic():
         for seq, item in enumerate(items, start=1):
             RundownItem.objects.filter(pk=item.id).update(sortno=seq)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return redirect(f"/rundown/{rd_id}/edit/")
+    return _edit_redirect(rd_id, request)
 
 
 @require_POST
@@ -227,7 +249,7 @@ def rd_save_items(request, rd_id: int):
     existing = set(RundownItem.objects.filter(rundown_id=rd_id).values_list("id", flat=True))
     order = [item_id for item_id in order if item_id in existing]
     if not order:
-        return redirect(f"/rundown/{rd_id}/edit/?msg=saved")
+        return _edit_redirect(rd_id, request, "saved")
 
     with transaction.atomic():
         for seq, item_id in enumerate(order, start=1):
@@ -248,4 +270,4 @@ def rd_save_items(request, rd_id: int):
             )
             _register_col(colname)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return redirect(f"/rundown/{rd_id}/edit/?msg=saved")
+    return _edit_redirect(rd_id, request, "saved")

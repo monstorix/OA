@@ -112,6 +112,7 @@
       params.set('from', from);
       params.set('to', to);
       params.set('col', (document.getElementById('rxCol') || {}).value || '');
+      params.set('kw', bar.getAttribute('data-filter-kw') || '');
       params.set('blank', (document.getElementById('rxBlank') || {}).value || '0');
     } else {
       var ids = selectedIds();

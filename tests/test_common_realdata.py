@@ -52,7 +52,7 @@ def test_user_create_form_matches_migration_contract(admin_client):
         "/tags/?page=999",
         "/users/?page=999",
         "/search/?kw=a&iPageNum=999",
-        "/rundown/?rd=2026-11-02",
+        "/rundown/?page=999",
     ],
 )
 def test_out_of_range_page_number_does_not_500(admin_client, path):

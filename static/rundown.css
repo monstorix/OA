@@ -4,8 +4,7 @@
    ============================================================ */
 
 /* 1. 列表页：批量选择列、导出工具条、拣稿候选 */
-.rd-sel-cell { width: 2.5em; text-align: center; display: none; }
-body.rd-batch .rd-sel-cell { display: table-cell; }
+.rd-sel-cell { width: 2.5em; text-align: center; }
 
 /* 导出工具条两行结构；参数行固定最小高度，避免来源切换时上下跳动 */
 #rdBar .rd-bar-main { min-height: 2.25rem; }

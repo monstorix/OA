@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -350,23 +351,35 @@ def rd_export(request):
 
     from_raw = (request.GET.get("from") or "").strip()
     to_raw = (request.GET.get("to") or "").strip()
-    range_mode = bool(from_raw or to_raw)
-    if range_mode:
-        start = parse_date(from_raw) or parse_date(to_raw)
-        end = parse_date(to_raw) or start
-        if start is None or end is None:
-            return _export_error("日期段无效")
-        queryset = Rundown.objects.filter(rdate__range=(start, end))
-        col_filter = (request.GET.get("col") or "").strip()
+    col_filter = (request.GET.get("col") or "").strip()
+    kw_filter = (request.GET.get("kw") or "").strip()
+    filter_mode = bool(from_raw or to_raw or col_filter or kw_filter)
+    if filter_mode:
+        start = parse_date(from_raw) if from_raw else None
+        end = parse_date(to_raw) if to_raw else None
+        if (from_raw and start is None) or (to_raw and end is None):
+            return _export_error("日期无效")
+        queryset = Rundown.objects.all()
+        if start is not None:
+            queryset = queryset.filter(rdate__gte=start)
+        if end is not None:
+            queryset = queryset.filter(rdate__lte=end)
         if col_filter:
             queryset = queryset.filter(colname=col_filter)
+        if kw_filter:
+            queryset = queryset.filter(
+                Q(title__icontains=kw_filter)
+                | Q(colname__icontains=kw_filter)
+                | Q(creator_name__icontains=kw_filter)
+            )
         ids = list(
             queryset.order_by("rdate", "id").values_list("id", flat=True)[: MAX_EXPORT + 1]
         )
         if not ids:
-            return _export_error("该日期段（含栏目筛选）没有串联单")
+            return _export_error("当前筛选条件没有串联单")
         if len(ids) > MAX_EXPORT:
-            return _export_error(f"该日期段超过 {MAX_EXPORT} 份，请缩小日期范围或指定栏目")
+            return _export_error(
+                f"当前筛选超过 {MAX_EXPORT} 份，请缩小日期范围或指定栏目")
     else:
         ids = _parse_export_ids(request.GET.get("ids"))
         if not ids:

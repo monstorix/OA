@@ -5,7 +5,7 @@
 
 {% block content %}
 <header class="app-page-header">
-  <a class="app-page-back" href="{% url 'rd_list' %}?rd={{ rd_date }}" aria-label="返回串联单列表" title="返回串联单列表">
+  <a class="app-page-back" href="{{ list_url }}" aria-label="返回串联单列表" title="返回串联单列表">
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">编排串联单</h1>
@@ -55,6 +55,7 @@
   </div>
   <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
     {% csrf_token %}
+    <input type="hidden" name="next" value="{{ list_url }}">
     <div class="row g-2 mb-2">
       <div class="col-12 lg:col-9">
         <label class="form-label" for="rdMetaTitle">标题（必填）</label>
@@ -73,11 +74,12 @@
       </div>
     </div>
   </form>
-  <form method="post" action="{% url 'rd_apply_col' rd.id %}" id="rdApplyColForm">{% csrf_token %}</form>
+  <form method="post" action="{% url 'rd_apply_col' rd.id %}" id="rdApplyColForm">{% csrf_token %}<input type="hidden" name="next" value="{{ list_url }}"></form>
 </section>
 
 <form method="post" action="{% url 'rd_save_items' rd.id %}" id="rdItemsForm">
   {% csrf_token %}
+  <input type="hidden" name="next" value="{{ list_url }}">
   <input type="hidden" name="rowOrder" value="{{ row_order }}">
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -173,7 +175,7 @@
   </section>
 </form>
 
-<form method="post" action="{% url 'rd_add_item' rd.id %}" id="rdBlankForm">{% csrf_token %}</form>
+<form method="post" action="{% url 'rd_add_item' rd.id %}" id="rdBlankForm">{% csrf_token %}<input type="hidden" name="next" value="{{ list_url }}"></form>
 
 <datalist id="colList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
@@ -194,7 +196,7 @@
     </ol>
     <p class="fg-3 small mb-0">
       时长可写 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时统一归一为 <code>m:ss</code>。
-      打印与导出走「打印 / 导出」，导出格式在打印页选。
+      打印点页头「打印 PDF」；导出用旁边的下载菜单（Word / XLSX / 纯文本）。
     </p>
   </div>
   <div class="dialog-footer">

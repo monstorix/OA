@@ -9,13 +9,11 @@ from __future__ import annotations
 
 
 
-from datetime import date, datetime
-
-
-
+from datetime import date, datetime, timedelta
+from urllib.parse import urlencode
 
 from django.db import transaction
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 
@@ -30,10 +28,24 @@ from core.models import Doc, OAUser, Rundown, RundownItem
 from core.output.templates import output_templates_for
 
 
-from core.common import is_editor, parse_date, to_int
+from core.common import PAGE_SIZE, is_editor, paginate, parse_date, to_int
 
 from core.formtypes import title_prefix_for
-from core.rd_common import _col_suggestions, _doc_snapshot, _editor_area_guard, _parse_export_ids, _register_col, _shift_day
+from core.rd_common import _col_suggestions, _doc_snapshot, _editor_area_guard, _parse_export_ids, _register_col
+
+SORT_KEYS = ("date", "id", "title", "colname", "items")
+
+
+def _item_counts(ids: list[int]) -> dict[int, int]:
+    if not ids:
+        return {}
+    return {
+        row["rundown_id"]: row["cnt"]
+        for row in RundownItem.objects.filter(rundown_id__in=ids)
+        .values("rundown_id")
+        .annotate(cnt=Count("id"))
+    }
+
 
 @role_required()
 def rd_list(request):
@@ -42,45 +54,64 @@ def rd_list(request):
         return denied
 
     today = date.today()
-    target = parse_date(request.GET.get("rd")) or today
+    kw = (request.GET.get("kw") or "").strip()[:100]
+    raw_from = (request.GET.get("from") or "").strip()
+    raw_to = (request.GET.get("to") or "").strip()
+    date_from = parse_date(raw_from)
+    date_to = parse_date(raw_to)
+    col_filter = (request.GET.get("col") or "").strip()[:50]
+
     sort_key = (request.GET.get("sort") or "").strip()
+    sort_key = sort_key if sort_key in SORT_KEYS else "date"
     sort_dir = (request.GET.get("dir") or "").strip()
-    if sort_key not in ("id", "title", "colname", "items"):
-        sort_key = ""
-    if sort_dir not in ("asc", "desc"):
-        sort_dir = "desc"
+    sort_dir = sort_dir if sort_dir in ("asc", "desc") else "desc"
+    desc = sort_dir == "desc"
 
-    rundowns = list(Rundown.objects.filter(rdate=target))
-    counts = {}
-    if rundowns:
-        for row in (
-            RundownItem.objects.filter(rundown_id__in=[r.id for r in rundowns])
-            .values("rundown_id")
-            .annotate(cnt=Count("id"))
-        ):
-            counts[row["rundown_id"]] = row["cnt"]
+    queryset = Rundown.objects.all()
+    if kw:
+        queryset = queryset.filter(
+            Q(title__icontains=kw)
+            | Q(colname__icontains=kw)
+            | Q(creator_name__icontains=kw)
+        )
+    if date_from is not None:
+        queryset = queryset.filter(rdate__gte=date_from)
+    if date_to is not None:
+        queryset = queryset.filter(rdate__lte=date_to)
+    if col_filter:
+        queryset = queryset.filter(colname=col_filter)
 
-    if sort_key == "title":
-        rundowns.sort(key=lambda r: ((r.title or ""), r.id), reverse=sort_dir == "desc")
-    elif sort_key == "colname":
-        rundowns.sort(key=lambda r: ((r.colname or ""), r.id), reverse=sort_dir == "desc")
-    elif sort_key == "items":
-        rundowns.sort(key=lambda r: (counts.get(r.id, 0), r.id), reverse=sort_dir == "desc")
+    if sort_key == "items":
+        # 条目数不是 Rundown 的列，先取回候选集算好再排序分页。
+        candidates = list(queryset)
+        all_counts = _item_counts([row.id for row in candidates])
+        candidates.sort(
+            key=lambda row: (all_counts.get(row.id, 0), row.id), reverse=desc)
+        page_rows, page, total_pages, total = paginate(
+            candidates, request.GET.get("page"), PAGE_SIZE)
+        counts = all_counts
     else:
-        rundowns.sort(key=lambda r: r.id, reverse=True)
-    rundowns = rundowns[:100]
+        order = {
+            "date": ("-rdate", "-id") if desc else ("rdate", "id"),
+            "id": ("-id",) if desc else ("id",),
+            "title": ("-title", "-id") if desc else ("title", "id"),
+            "colname": ("-colname", "-id") if desc else ("colname", "id"),
+        }[sort_key]
+        page_rows, page, total_pages, total = paginate(
+            queryset.order_by(*order), request.GET.get("page"), PAGE_SIZE)
+        counts = _item_counts([row.id for row in page_rows])
 
     rows = [
         {
-            "id": r.id,
-            "date": r.rdate.strftime("%Y-%m-%d") if r.rdate else "",
-            "title": r.title or "",
-            "colname": r.colname or "",
-            "items": counts.get(r.id, 0),
-            "creator": r.creator_name or "",
-            "created": r.create_time.strftime("%Y-%m-%d %H:%M") if r.create_time else "",
+            "id": row.id,
+            "date": row.rdate.strftime("%Y-%m-%d") if row.rdate else "",
+            "title": row.title or "",
+            "colname": row.colname or "",
+            "items": counts.get(row.id, 0),
+            "creator": row.creator_name or "",
+            "created": row.create_time.strftime("%Y-%m-%d %H:%M") if row.create_time else "",
         }
-        for r in rundowns
+        for row in page_rows
     ]
 
     msg_map = {
@@ -89,24 +120,42 @@ def rd_list(request):
         "badinput": "日期与标题均为必填。",
     }
     msg = msg_map.get((request.GET.get("msg") or "").strip(), "")
-    prev_day = _shift_day(target, -1)
-    next_day = _shift_day(target, 1)
-    today_str = today.strftime("%Y-%m-%d")
-    target_str = target.strftime("%Y-%m-%d")
+
+    base_params = []
+    for key, value in (
+        ("kw", kw),
+        ("from", raw_from if date_from else ""),
+        ("to", raw_to if date_to else ""),
+        ("col", col_filter),
+    ):
+        if value:
+            base_params.append((key, value))
+    filter_qs = urlencode(base_params) + ("&" if base_params else "")
+    page_params = base_params + [("sort", sort_key), ("dir", sort_dir)]
+    page_base = "?" + urlencode(page_params) + "&page="
 
     return render(
         request,
         "rundown/list.html",
         {
             "rows": rows,
-            "target": target_str,
-            "today": today_str,
-            "prev_day": prev_day.strftime("%Y-%m-%d"),
-            "next_day": next_day.strftime("%Y-%m-%d"),
+            "total": total,
+            "page": page,
+            "total_pages": total_pages,
+            "page_base": page_base,
+            "filter_qs": filter_qs,
+            "filter_active": bool(kw or raw_from or raw_to or col_filter),
+            "kw": kw,
+            "date_from": raw_from if date_from else "",
+            "date_to": raw_to if date_to else "",
+            "col_filter": col_filter,
             "sort_key": sort_key,
             "sort_dir": sort_dir,
-            "current_sort": sort_key or "id",
+            "current_sort": sort_key,
             "next_dir": "asc" if sort_dir == "desc" else "desc",
+            "today": today.strftime("%Y-%m-%d"),
+            "week_ago": (today - timedelta(days=6)).strftime("%Y-%m-%d"),
+            "month_start": today.replace(day=1).strftime("%Y-%m-%d"),
             "output_tpls": [
                 {
                     "id": t.id,
@@ -132,7 +181,7 @@ def rd_create(request):
     remark = (request.POST.get("remark") or "").strip()[:255]
     colname = (request.POST.get("colname") or "").strip()[:50]
     if rdate is None or not title:
-        return redirect(f"/rundown/?rd={request.POST.get('rdate') or ''}&msg=badinput")
+        return redirect("/rundown/?msg=badinput")
 
     rundown = Rundown.objects.create(
         rdate=rdate,
@@ -145,7 +194,11 @@ def rd_create(request):
         colname=colname,
     )
     _register_col(colname)
-    return redirect(f"/rundown/{rundown.id}/edit/")
+    url = f"/rundown/{rundown.id}/edit/"
+    next_url = (request.POST.get("next") or "").strip()
+    if next_url.startswith("/rundown/"):
+        url += "?" + urlencode({"next": next_url})
+    return redirect(url)
 
 @role_required()
 def rd_pick(request):
@@ -240,11 +293,14 @@ def rd_delete(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    target = rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else ""
     with transaction.atomic():
         RundownItem.objects.filter(rundown_id=rd_id).delete()
         Rundown.objects.filter(pk=rd_id).delete()
-    return redirect(f"/rundown/?rd={target}&msg=deleted")
+    next_url = (request.POST.get("next") or "").strip()
+    if next_url.startswith("/rundown/"):
+        sep = "&" if "?" in next_url else "?"
+        return redirect(next_url + sep + "msg=deleted")
+    return redirect("/rundown/?msg=deleted")
 
 @require_POST
 @role_required()
