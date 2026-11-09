@@ -10,6 +10,7 @@ import zipfile
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from django.conf import settings
@@ -367,6 +368,28 @@ def test_print_pages_prefer_template_pdf(editor_client, db, media_root):
     assert rundown_page.context["file_tpl_pdf"] is True
     assert 'id="rdxPrintBtn"' not in docform.content.decode("utf-8")
     assert 'id="rdPrintBtn"' not in rundown_page.content.decode("utf-8")
+
+
+def test_docform_print_back_keeps_filters(editor_client, db):
+    """打印页返回拣选页时，筛选条件不能丢。"""
+    reporter = OAUser.objects.create(username="__df_back__")
+    doc = Doc.objects.create(
+        DocTitle="返回筛选稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    page = editor_client.get("/docform/", {
+        "kw": "返回筛选", "type": "0", "gj": "2026-11-05"})
+    html = page.content.decode("utf-8")
+    assert 'name="kw" value="返回筛选"' in html
+    assert 'name="type" value="0"' in html
+
+    response = editor_client.get("/docform/print/", {
+        "ids": str(doc.id), "kw": "返回筛选", "type": "0", "gj": "2026-11-05"})
+    assert response.status_code == 200
+    query = parse_qs(urlparse(response.context["back_url"]).query)
+    assert query["kw"] == ["返回筛选"]
+    assert query["type"] == ["0"]
+    assert query["gj"] == ["2026-11-05"]
 
 
 def test_rundown_docx_bytes_prefers_external_template(db, media_root):

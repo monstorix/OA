@@ -10,9 +10,11 @@ import html
 import io
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from core import office_pdf
 from core.common import parse_ids, to_int
@@ -90,11 +92,24 @@ def _print_context(request, ids_value: list[str]):
         "paper": tpl["paper"],
         "count": len(payloads),
         "ids_csv": ",".join(str(doc.id) for doc in docs),
+        "back_url": _picker_back_url(request),
+        "back_label": "返回选择",
         "docx_tpls": _file_tpls("docx"),
         "xlsx_tpls": _file_tpls("xlsx"),
         "docx_tpl_id": _file_tpl_id(request, "docx"),
         "xlsx_tpl_id": _file_tpl_id(request, "xlsx"),
     }, docs
+
+
+def _picker_back_url(request) -> str:
+    """从打印页返回拣选页时保留本次筛选条件。"""
+    base = reverse("docform_picker")
+    params = [
+        (key, request.GET.get(key))
+        for key in ("kw", "type", "status", "gj")
+        if request.GET.get(key)
+    ]
+    return base + ("?" + urlencode(params) if params else "")
 
 
 @role_required()

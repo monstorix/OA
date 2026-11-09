@@ -99,6 +99,10 @@
 
 {% if rows %}
   <form method="get" action="{% url 'docform_print' %}" id="docformPickForm">
+    <input type="hidden" name="kw" value="{{ kw }}">
+    <input type="hidden" name="type" value="{{ type_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="gj" value="{{ gjdate }}">
     <section class="app-list">
       <div class="table-responsive">
         <table class="table table-hover app-table">

@@ -1,30 +1,11 @@
-/* rundown_print.js — 串联单打印页（v2）：打印、模板切换、条目快速编辑。 */
+/* rundown_print.js — 串联单打印页（v2）：条目快速编辑；打印与模板切换由 output_print.js 承担。 */
 (function () {
   'use strict';
 
   var printArea = document.getElementById('rdPrint');
-  var printBtn = document.getElementById('rdPrintBtn');
-  var tplSel = document.getElementById('tplSwitch');
 
   function toast(msg, type) {
     if (window.uiToast) { uiToast(msg, type || 'is-warning'); }
-  }
-
-  if (tplSel) {
-    tplSel.addEventListener('change', function () {
-      var value = tplSel.value || '0';
-      var url = new URL(window.location.href);
-      if (value === '0') {
-        url.searchParams.delete('tpl');
-      } else {
-        url.searchParams.set('tpl', value);
-      }
-      window.location.href = url.toString();
-    });
-  }
-
-  if (printBtn) {
-    printBtn.addEventListener('click', function () { window.print(); });
   }
 
   var edBtn = document.getElementById('rdEditBtn');
@@ -152,7 +133,7 @@
       var tokenMeta = document.querySelector('meta[name="csrf-token"]');
       var response = await fetch(printArea.getAttribute('data-save-url'), {
         method: 'POST',
-        body: fund,
+        body: formData,
         headers: { 'X-CSRFToken': tokenMeta ? tokenMeta.content : '' },
         cache: 'no-store'
       });

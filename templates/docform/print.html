@@ -1,129 +1,67 @@
-{% load static %}<!DOCTYPE html>
-<html lang="zh-CN" data-bs-theme="light">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>审播单 · {{ count }} 篇</title>
-  {% if not offline %}
-    <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
-    <link rel="stylesheet" href="{% static 'app.css' %}">
-    <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
-  {% endif %}
-  {# 只保留「打印必需」的版面度量与 JS 注入控件样式；装饰全部交给 Bootstrap #}
-  <style>
-    @page { size: A4 {% if paper == 1 %}portrait{% else %}landscape{% endif %}; margin: 12mm; }
-    /* 关键：字体/字号只给「纸面」，不要写在 body 上——
-       否则工具条、按钮、页头这些全站组件也会被拉成宋体，看起来"没继承全站样式" */
-    body { margin: 0; }
+{% extends "output/print_base.html" %}
+{% load static %}
+{% block title %}审播单 · {{ count }} 篇{% endblock %}
+{% block body_class %}rdx-body output-print-body{% if paper == 1 %} rdx-portrait{% endif %}{% endblock %}
+{% block body_attrs %} data-keepalive="off"{% endblock %}
+{% block page_title %}审播单{% endblock %}
+{% block page_sub %}共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线{% endblock %}
 
-    /* 版心：A4 一页放两篇（A5 对切），尺寸只能用 mm 表达 */
-    .rdx-page { width: 273mm; min-height: 184mm; margin: 0 auto 6mm; padding: 0 5mm;
-                box-sizing: border-box; page-break-after: always;
-                font-family: SimSun, "Microsoft YaHei", serif; font-size: 11pt; color: #000; }
-    .rdx-page:last-child { page-break-after: auto; }
-    body.rdx-portrait .rdx-page { width: 186mm; }
-    .rdx-sheet { width: 100%; height: 182mm; border-collapse: collapse; }
-    body.rdx-portrait .rdx-sheet { height: 268mm; }
-    .rdx-cell { vertical-align: top; padding: 0; width: 48%; height: 100%; }
-    .rdx-cut-v { width: 8mm; border-left: 1px dashed #999; }
-    .rdx-cut-h { height: 8mm; border-top: 1px dashed #999; }
-
-    /* 单据表格：边框与字号是印刷要求，Bootstrap 的 table 默认值不适合 A5 密排 */
-    .rdx-form { width: 100%; height: 100%; border-collapse: collapse; }
-    .rdx-form td { border: 1px solid #000; padding: 2px 5px; vertical-align: middle; }
-    td.rdx-head { font-size: 15pt; font-weight: 700; text-align: center; padding: 3px 6px; }
-    td.rdx-label { background: #f2f2f2; font-weight: 600; white-space: nowrap; }
-    td.rdx-val { text-align: left; }
-
-    /* JS 注入的就地编辑控件（class 名由 docform_edit.js 使用，勿改） */
-    .rdx-ed-inp, .rdx-ed-sel { width: 100%; border: none; outline: none; background: transparent;
-                               font: inherit; color: inherit; padding: 0; margin: 0; box-sizing: border-box; }
-    .rdx-ed-sel { appearance: none; -webkit-appearance: none; }
-    body.rdx-edmode td.rdx-val[data-doc] { box-shadow: inset 0 0 0 1px rgba(29, 92, 175, .35); }
-    .rdx-edtoast { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 99;
-                   padding: .5rem 1rem; border-radius: .25rem; font-size: .875rem;
-                   font-family: "Microsoft YaHei", SimSun, sans-serif; }
-    .rdx-nopill, .rdx-hintpill { font-size: .6875rem; line-height: 1.3; padding: 0 .4rem;
-                                 border-radius: .5rem; vertical-align: 1px; display: inline-block; }
-
-    @media print {
-      body { background: #fff; }
-      .rdx-page { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
-      .rdx-toolbar { display: none !important; }
-      body.rdx-edmode td.rdx-val[data-doc] { box-shadow: none !important; }
-      .rdx-ed-inp, .rdx-ed-sel { border: none; background: transparent; }
-    }
-  </style>
-</head>
-<body class="rdx-body{% if paper == 1 %} rdx-portrait{% endif %}" data-keepalive="off">
-{% if not offline %}
-  <div class="rdx-toolbar sticky-top bg-body border-bottom px-3 py-2">
-    <header class="app-page-header app-page-header--split mb-0">
-      <a class="app-page-back" href="{% url 'docform_picker' %}" aria-label="返回选择" title="返回选择">
-        <i class="bi bi-arrow-left"></i>
-      </a>
-      <div class="app-page-headline">
-        <h1 class="app-page-title">审播单</h1>
-        <span class="app-page-sub">共 {{ count }} 篇 · 每页两篇（A5 对切）· 虚线为切割参考线</span>
-      </div>
-      <div class="app-page-actions">
-        {# 编辑模式成对：进入编辑后「编辑信息」隐藏、「保存修改」出现 #}
-        <button type="button" class="btn-outline theme-secondary btn-sm" id="rdxEditBtn">
-          <i class="bi bi-pencil me-1"></i>编辑信息
-        </button>
-        <button type="button" class="btn-solid theme-success btn-sm" id="rdxSaveBtn" style="display:none;">
-          <i class="bi bi-check-lg me-1"></i><span id="rdxSaveLbl">保存修改</span>
-        </button>
-        {# 导出与打印同属输出：导出收成图标菜单，把宽度留给主按钮 #}
-        <div class="position-relative">
-          <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
-                  data-bs-toggle="menu" aria-expanded="false" title="导出文件" aria-label="导出文件">
-            <i class="bi bi-download" aria-hidden="true"></i>
-          </button>
-          <div class="menu">
-            <form method="get" action="{% url 'docform_print' %}" class="px-3 py-2" style="min-width:16rem;">
-              <input type="hidden" name="ids" value="{{ ids_csv }}">
-              <input type="hidden" name="tpl" value="{{ tpl.id }}">
-              <label class="small fg-3" for="dfDocxTpl">Word / PDF 模板</label>
-              <select class="form-control form-control-sm mt-1 mb-2" id="dfDocxTpl" name="docx_tpl">
-                <option value="0"{% if not docx_tpl_id %} selected{% endif %}>默认模板</option>
-                {% for item in docx_tpls %}
-                  <option value="{{ item.id }}"{% if item.id == docx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
-                {% endfor %}
-              </select>
-              <label class="small fg-3" for="dfXlsxTpl">Excel 模板</label>
-              <select class="form-control form-control-sm mt-1 mb-3" id="dfXlsxTpl" name="xlsx_tpl">
-                <option value="0"{% if not xlsx_tpl_id %} selected{% endif %}>默认模板</option>
-                {% for item in xlsx_tpls %}
-                  <option value="{{ item.id }}"{% if item.id == xlsx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
-                {% endfor %}
-              </select>
-              <button class="btn-solid theme-primary btn-sm w-100" type="submit">应用模板</button>
-            </form>
-            <a class="menu-item" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
-            <a class="menu-item" href="{% url 'docform_docx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" download>下载 Word</a>
-            <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;xlsx_tpl={{ xlsx_tpl_id }}" download>下载 XLSX</a>
-            {% if pdf_available %}
-            <a class="menu-item" href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
-            {% endif %}
-          </div>
-        </div>
-        {% if file_tpl_pdf %}
-        <a class="btn-solid theme-primary btn-sm"
-           href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}"
-           target="_blank" rel="noopener">
-          <i class="bi bi-printer me-1"></i>模板 PDF
-        </a>
-        {% else %}
-        <button type="button" class="btn-solid theme-primary btn-sm" id="rdxPrintBtn">
-          <i class="bi bi-printer me-1"></i>打印 / PDF
-        </button>
-        {% endif %}
-      </div>
-    </header>
+{% block toolbar %}
+  {# 编辑模式成对：进入编辑后「编辑信息」隐藏、「保存修改」出现 #}
+  <button type="button" class="btn-outline theme-secondary btn-sm" id="rdxEditBtn">
+    <i class="bi bi-pencil me-1"></i>编辑信息
+  </button>
+  <button type="button" class="btn-solid theme-success btn-sm" id="rdxSaveBtn" style="display:none;">
+    <i class="bi bi-check-lg me-1"></i><span id="rdxSaveLbl">保存修改</span>
+  </button>
+  {# 导出与打印同属输出：导出收成图标菜单，把宽度留给主按钮 #}
+  <div class="position-relative">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="menu" aria-expanded="false" title="导出文件" aria-label="导出文件">
+      <i class="bi bi-download" aria-hidden="true"></i>
+    </button>
+    <div class="menu">
+      <form method="get" action="{% url 'docform_print' %}" class="px-3 py-2" style="min-width:16rem;">
+        <input type="hidden" name="ids" value="{{ ids_csv }}">
+        <input type="hidden" name="tpl" value="{{ tpl.id }}">
+        <label class="small fg-3" for="dfDocxTpl">Word / PDF 模板</label>
+        <select class="form-control form-control-sm mt-1 mb-2" id="dfDocxTpl" name="docx_tpl">
+          <option value="0"{% if not docx_tpl_id %} selected{% endif %}>默认模板</option>
+          {% for item in docx_tpls %}
+            <option value="{{ item.id }}"{% if item.id == docx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
+          {% endfor %}
+        </select>
+        <label class="small fg-3" for="dfXlsxTpl">Excel 模板</label>
+        <select class="form-control form-control-sm mt-1 mb-3" id="dfXlsxTpl" name="xlsx_tpl">
+          <option value="0"{% if not xlsx_tpl_id %} selected{% endif %}>默认模板</option>
+          {% for item in xlsx_tpls %}
+            <option value="{{ item.id }}"{% if item.id == xlsx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
+          {% endfor %}
+        </select>
+        <button class="btn-solid theme-primary btn-sm w-100" type="submit">应用模板</button>
+      </form>
+      <a class="menu-item" href="{% url 'docform_print' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;dl=1" download>下载 HTML</a>
+      <a class="menu-item" href="{% url 'docform_docx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" download>下载 Word</a>
+      <a class="menu-item" href="{% url 'docform_xlsx' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;xlsx_tpl={{ xlsx_tpl_id }}" download>下载 XLSX</a>
+      {% if pdf_available %}
+      <a class="menu-item" href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
+      {% endif %}
+    </div>
   </div>
-{% endif %}
+  {% if file_tpl_pdf %}
+  <a class="btn-solid theme-primary btn-sm"
+     href="{% url 'docform_pdf' %}?ids={{ ids_csv }}&amp;tpl={{ tpl.id }}&amp;docx_tpl={{ docx_tpl_id }}"
+     target="_blank" rel="noopener">
+    <i class="bi bi-printer me-1"></i>模板 PDF
+  </a>
+  {% else %}
+  <button type="button" class="btn-solid theme-primary btn-sm" id="rdxPrintBtn" data-print>
+    <i class="bi bi-printer me-1"></i>打印 / PDF
+  </button>
+  {% endif %}
+{% endblock %}
+
+{% block paper %}
 {% for page in pages %}
   <div class="rdx-page bg-white shadow-sm">
     {% if paper == 1 %}
@@ -145,15 +83,13 @@
     {% endif %}
   </div>
 {% endfor %}
-{% if not offline %}
-  {{ users_data|json_script:"rdxUsers" }}
-  {{ tags_data|json_script:"rdxTags" }}
-  <script src="{% static 'bs_ui.js' %}?v=20261102"></script>
-  <script src="{% static 'docform_edit.js' %}?v=20261102"></script>
-  <script>
-    var printBtn = document.getElementById('rdxPrintBtn');
-    if (printBtn) { printBtn.addEventListener('click', function () { window.print(); }); }
-  </script>
-{% endif %}
-</body>
-</html>
+{% endblock %}
+
+{% block data %}
+{{ users_data|json_script:"rdxUsers" }}
+{{ tags_data|json_script:"rdxTags" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'docform_edit.js' %}?v=20261102"></script>
+{% endblock %}

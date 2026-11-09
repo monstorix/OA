@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.html import escape
 
 from core import office_pdf
@@ -638,6 +639,8 @@ def rd_print(request, rd_id: int):
         {
             "rd": rundown,
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
+            "back_url": reverse("rd_edit", args=[rundown.id]),
+            "back_label": "返回编排",
             "tpl": tpl,
             "templates": templates,
             "col_labels": COL_LABELS,
