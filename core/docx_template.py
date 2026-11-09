@@ -159,6 +159,37 @@ def _table_slots(table) -> tuple[list[list[dict]], set[str], set[int]]:
     return slots, tokens, rows
 
 
+def _row_signature(cells: list[dict]) -> tuple:
+    return tuple(
+        (cell["start"], tuple(sorted(cell["tokens"])))
+        for cell in sorted(cells, key=lambda item: item["start"])
+    )
+
+
+def _listify_slots(slots: list[list[dict]]) -> list[list[dict]]:
+    """列表式模板：同一槽位内连续多行且每行令牌排布相同，则拆成一行一槽。
+
+    这样预留多行的列表模板按条目数逐行填充；否则整张表会被当成"一篇的版式"、
+    按篇复制成多页，每页的预留行都被同一项填满。
+    """
+    result: list[list[dict]] = []
+    for group in slots:
+        by_row: dict[int, list[dict]] = {}
+        for cell in group:
+            by_row.setdefault(cell["row"], []).append(cell)
+        rows = sorted(by_row)
+        if not rows:
+            continue
+        signatures = [_row_signature(by_row[row]) for row in rows]
+        contiguous = rows[-1] - rows[0] + 1 == len(rows)
+        same_layout = all(sig == signatures[0] for sig in signatures[1:])
+        if len(rows) >= 2 and contiguous and same_layout:
+            result.extend(by_row[row] for row in rows)
+        else:
+            result.append(group)
+    return result
+
+
 def _fill_slot(table_element, group: list[dict], values: dict[str, str]) -> None:
     trs = table_element.tr_lst
     for cell in group:
@@ -243,6 +274,7 @@ def _walk_tables(tables, header_values: dict[str, str],
     infos = []
     for table in tables:
         slots, tokens, token_rows = _table_slots(table)
+        slots = _listify_slots(slots)
         infos.append((table, slots, tokens, token_rows))
     if not items:
         for table, *_ in infos:

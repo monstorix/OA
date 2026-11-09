@@ -138,6 +138,39 @@ def test_fill_docx_single_slot_form_one_page_per_item():
     assert "{i_" not in _table_text(result)
 
 
+def test_fill_docx_reserved_list_rows_fill_one_per_row():
+    """列表式模板预留多行：一行一项，不足项清空，不按篇复制整表。"""
+    doc = Document()
+    table = doc.add_table(rows=9, cols=3)
+    for index, text in enumerate(["序号", "标题", "备注"]):
+        table.cell(0, index).text = text
+    for row in range(1, 9):
+        for index, token in enumerate(["{i_seq}", "{i_title}", "{i_remark}"]):
+            table.cell(row, index).text = token
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    out = fill_docx(
+        buffer.getvalue(), {},
+        [
+            {"{i_seq}": "1", "{i_title}": "头条", "{i_remark}": "一"},
+            {"{i_seq}": "2", "{i_title}": "次条", "{i_remark}": "二"},
+            {"{i_seq}": "3", "{i_title}": "三条", "{i_remark}": "三"},
+        ],
+    )
+
+    result = Document(BytesIO(out))
+    assert len(result.tables) == 1, "三篇不应复制成三张表"
+    rows = result.tables[0].rows
+    assert len(rows) == 9, "预留行数不应变化"
+    assert [cell.text for cell in rows[1].cells] == ["1", "头条", "一"]
+    assert [cell.text for cell in rows[2].cells] == ["2", "次条", "二"]
+    assert [cell.text for cell in rows[3].cells] == ["3", "三条", "三"]
+    for row in rows[4:]:
+        assert [cell.text.strip() for cell in row.cells] == ["", "", ""], "预留行未清空"
+    assert "{i_" not in _table_text(result)
+
+
 def _table_text(document) -> str:
     parts = []
     for table in document.tables:
