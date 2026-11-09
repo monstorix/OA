@@ -114,27 +114,6 @@ def test_batch_save_items(admin_client, rundown):
     assert item.duration == "2:05", "时长换算错：%s" % item.duration
 
 
-def test_quick_edit_from_print_page(admin_client, rundown):
-    item = _add_item(admin_client, rundown)
-    response = admin_client.post(
-        "/rundown/%d/items/quick-edit/" % rundown.id,
-        {
-            "n": "1",
-            "i0": str(item.id),
-            "c0": "快速栏目",
-            "t0": "快速改名",
-            "r0": "记者丙",
-            "d0": "3:10",
-            "s0": "快速来源",
-            "m0": "",
-        },
-    )
-    assert response.status_code == 200
-    assert response.json().get("ok") is True
-    item.refresh_from_db()
-    assert item.title == "快速改名"
-
-
 def test_move_item_down(admin_client, rundown):
     item = _add_item(admin_client, rundown)
     response = admin_client.post(

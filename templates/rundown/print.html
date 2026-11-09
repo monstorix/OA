@@ -1,5 +1,4 @@
 {% extends "output/print_base.html" %}
-{% load static %}
 {% block title %}{{ head_line }}{% endblock %}
 {% block body_class %}rd-print-body output-print-body{% endblock %}
 {% block page_title %}播出串联单{% endblock %}
@@ -13,14 +12,9 @@
       <option value="{{ choice.value }}"{% if choice.value == output_value %} selected{% endif %}>{{ choice.label }}</option>
     {% endfor %}
   </select>
-  {% if output_mode == 'web' %}
-  <button type="button" class="btn-outline theme-secondary btn-sm" id="rdEditBtn"{% if not print_rows %} disabled title="本单暂无条目"{% endif %}>
-    <i class="bi bi-pencil me-1"></i>编辑信息
-  </button>
-  <button type="button" class="btn-solid theme-success btn-sm d-none" id="rdSaveBtn">
-    <i class="bi bi-check-lg me-1"></i>保存修改
-  </button>
-  {% endif %}
+  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' rd.id %}">
+    <i class="bi bi-pencil me-1"></i>去编排
+  </a>
   {# 导出与打印同属输出：导出收成图标菜单 #}
   <div class="position-relative">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -64,7 +58,7 @@
 {% block paper %}
 {% if output_mode == 'web' %}
   <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %} bg-white shadow-sm mx-auto"
-       data-paper="{{ paper }}" data-save-url="{% url 'rd_item_quick_edit' rd.id %}">
+       data-paper="{{ paper }}">
     <h1 class="rd-head text-center fw-bold">{{ head_line }}</h1>
     <p class="rd-subline text-center">
       播出日期：{{ rd_date }}{% if show_duration %}　总时长：{{ total_duration }}{% if bad_duration %}（另有 {{ bad_duration }} 条时长待核）{% endif %}{% endif %}
@@ -121,10 +115,6 @@
 {% endif %}
 {% endblock %}
 
-{% block data %}{% if output_mode == 'web' %}{{ ed_data|json_script:"rdEdData" }}{% endif %}{% endblock %}
+{% block data %}{% endblock %}
 
-{% block scripts %}
-{% if output_mode == 'web' %}
-<script src="{% static 'rundown_print.js' %}?v=20261102"></script>
-{% endif %}
-{% endblock %}
+{% block scripts %}{% endblock %}

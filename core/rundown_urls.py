@@ -18,11 +18,6 @@ urlpatterns = [
     path("<int:rd_id>/items/add-doc/", rd_edit.rd_add_doc, name="rd_add_doc"),
     path("<int:rd_id>/items/save/", rd_edit.rd_save_items, name="rd_save_items"),
     path(
-        "<int:rd_id>/items/quick-edit/",
-        rd_edit.rd_item_quick_edit,
-        name="rd_item_quick_edit",
-    ),
-    path(
         "<int:rd_id>/items/<int:item_id>/delete/",
         rd_edit.rd_delete_item,
         name="rd_delete_item",

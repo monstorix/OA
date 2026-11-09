@@ -16,7 +16,7 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core import office_pdf
+from core import office_pdf, rbac
 from core.common import parse_ids, to_int
 from core.decorators import role_required
 from core.docform_common import (
@@ -37,7 +37,7 @@ from core.http_utils import (
     xlsx_response,
 )
 from core.formtypes import source_kinds, type_name_map
-from core.models import Doc, DocformTpl, OAUser, OutputTpl, Tag
+from core.models import Doc, DocformTpl, OutputTpl
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.pipeline import render_docx, render_xlsx_docform
 from core.output.print_options import (
@@ -153,8 +153,10 @@ def _print_context(request, ids_value: list[str]):
         "paper": tpl["paper"],
         "count": len(payloads),
         "ids_csv": ",".join(str(doc.id) for doc in docs),
-        "back_url": _picker_back_url(request),
+        "back_url": _picker_back_url(request, [doc.id for doc in docs]),
         "back_label": "返回选择",
+        "edit_url": _picker_edit_url(request, [doc.id for doc in docs]),
+        "can_meta": rbac.has_perm(request.user, "docform.meta"),
         "output_mode": current.mode,
         "output_value": current.value,
         "output_choices": [row.as_dict() for row in choices],
@@ -165,15 +167,27 @@ def _print_context(request, ids_value: list[str]):
     }, docs
 
 
-def _picker_back_url(request) -> str:
-    """从打印页返回拣选页时保留本次筛选条件。"""
-    base = reverse("docform_picker")
+def _picker_query(request, ids: list[int] | None = None, meta: bool = False) -> str:
     params = [
         (key, request.GET.get(key))
         for key in ("kw", "type", "status", "gj")
         if request.GET.get(key)
     ]
-    return base + ("?" + urlencode(params) if params else "")
+    if ids:
+        params.append(("ids", ",".join(str(value) for value in ids)))
+    if meta:
+        params.append(("meta", "1"))
+    return reverse("docform_picker") + ("?" + urlencode(params) if params else "")
+
+
+def _picker_back_url(request, ids: list[int] | None = None) -> str:
+    """从打印页返回拣选页时保留本次筛选与勾选。"""
+    return _picker_query(request, ids)
+
+
+def _picker_edit_url(request, ids: list[int] | None = None) -> str:
+    """去校对：回到拣选页并自动打开批量改元数据。"""
+    return _picker_query(request, ids, meta=True)
 
 
 @role_required()
@@ -195,21 +209,6 @@ def docform_print(request):
         context["file_tpl_pdf"] = False
         context["docx_tpl_id"] = 0
         context["xlsx_tpl_id"] = 0
-    if not context["offline"]:
-        context["users_data"] = [
-            {"id": u.id, "name": u.username or ""}
-            for u in OAUser.objects.order_by("username")[:200]
-        ]
-        context["tags_data"] = {
-            "type": [
-                {"id": t.id, "name": t.name or ""}
-                for t in Tag.objects.filter(kind=2).order_by("name")[:100]
-            ],
-            "col": [
-                {"id": t.id, "name": t.name or ""}
-                for t in Tag.objects.filter(kind=3).order_by("name")[:200]
-            ],
-        }
     response = render(request, "docform/print.html", context)
     if context["offline"]:
         name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.html"

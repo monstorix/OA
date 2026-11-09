@@ -47,6 +47,7 @@ def docform_meta(request):
         type_raw = (request.POST.get(f"y{index}") or "").strip()
         rm_raw = (request.POST.get(f"rm{index}") or "").strip()
         rc_raw = (request.POST.get(f"rc{index}") or "").strip()
+        rc_present = f"rc{index}" in request.POST
         tt_raw = (request.POST.get(f"tt{index}") or "").strip()
         tc_raw = (request.POST.get(f"tc{index}") or "").strip()
 
@@ -106,7 +107,7 @@ def docform_meta(request):
 
         has_rep = bool(rm_raw)
         has_tags = bool(tt_raw) or bool(tc_raw)
-        if not any((title, gj_raw, status_raw, type_raw, has_rep, has_tags)):
+        if not any((title, gj_raw, status_raw, type_raw, has_rep, has_tags, rc_present)):
             return JsonResponse({"ok": False, "msg": f"第 {index + 1} 行没有可更新的字段"})
 
         rows.append(
@@ -118,6 +119,7 @@ def docform_meta(request):
                 "type": int(type_raw) if type_raw else None,
                 "main_uid": main_uid,
                 "has_rep": has_rep,
+                "has_collab": rc_present,
                 "sub_ids": sub_ids,
                 "has_tags": has_tags,
                 "type_tag_id": type_tag_id,
@@ -151,8 +153,8 @@ def docform_meta(request):
                 if updates:
                     Doc.objects.filter(pk=row["id"]).update(**updates)
 
-                if row["has_rep"]:
-                    final_main = row["main_uid"] if row["main_uid"] > 0 else old_main
+                if row["has_collab"]:
+                    final_main = row["main_uid"] if row["has_rep"] and row["main_uid"] > 0 else old_main
                     current = set(
                         DocReporter.objects.filter(doc_id=row["id"]).values_list(
                             "user_id", flat=True
@@ -225,6 +227,17 @@ def _picker_filters(kw: str, type_raw: str, status_raw: str, gjdate) -> list[str
     return items
 
 
+def _parse_selected_ids(request) -> list[int]:
+    """打印页返回或「去校对」链接带入的稿件 id（逗号或重复参数）。"""
+    ids: list[int] = []
+    for chunk in request.GET.getlist("ids"):
+        for part in (chunk or "").replace("，", ",").split(","):
+            value = to_int(part, 0)
+            if value > 0 and value not in ids:
+                ids.append(value)
+    return ids[:100]
+
+
 @role_required()
 def docform_picker(request):
     denied = _editor_guard(request)
@@ -262,6 +275,9 @@ def docform_picker(request):
         {"id": t.id, "name": t.name or "", "paper": 1 if (t.paper or 0) == 1 else 0}
         for t in DocformTpl.objects.order_by("id")
     ]
+    selected_ids = _parse_selected_ids(request)
+    can_meta = rbac.has_perm(request.user, "docform.meta")
+    meta_open = bool(can_meta and selected_ids and request.GET.get("meta") == "1")
     return render(
         request,
         "docform/picker.html",
@@ -275,5 +291,12 @@ def docform_picker(request):
             "active_filters": _picker_filters(kw, type_raw, status_raw, gjdate),
             "adv_active": bool(type_raw or status_raw or gjdate),
             "adv_count": sum(1 for value in (type_raw, status_raw, gjdate) if value),
+            "selected_ids": selected_ids,
+            "can_meta": can_meta,
+            "meta_open": meta_open,
+            "users_data": [
+                {"id": u.id, "name": u.username or ""}
+                for u in OAUser.objects.order_by("username")[:200]
+            ] if can_meta else [],
         },
     )

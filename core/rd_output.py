@@ -691,19 +691,12 @@ def rd_print(request, rd_id: int):
     xlsx_tpl_id = 0
     head_line = _head_text(tpl, rundown)
     if output_mode == "web":
-        rows, print_rows, blank_cells, total_seconds, bad = _print_payload(
+        _rows, print_rows, blank_cells, total_seconds, bad = _print_payload(
             rundown, tpl, blank_rows)
-        ed_data = {
-            "rd": rundown.id,
-            "cols": tpl["cols"],
-            "ids": [row["id"] for row in rows],
-        }
     else:
         fmt = output_mode
-        rows = []
         print_rows, blank_cells = [], []
         total_seconds, bad = 0, 0
-        ed_data = {}
         selected_file_tpl = _selected_file_tpl(
             fmt, docx_rows if fmt == "docx" else xlsx_rows, current.template_id)
         file_tpl_pdf = bool(
@@ -722,7 +715,6 @@ def rd_print(request, rd_id: int):
             "back_url": reverse("rd_edit", args=[rundown.id]),
             "back_label": "返回编排",
             "tpl": tpl,
-            "col_labels": COL_LABELS,
             "print_cols": [COL_LABELS[key] for key in tpl["cols"]],
             "print_rows": print_rows,
             "blank_rows": blank_cells,
@@ -743,7 +735,6 @@ def rd_print(request, rd_id: int):
             "docx_tpl_id": docx_tpl_id,
             "xlsx_tpl_id": xlsx_tpl_id,
             "file_tpl_pdf": file_tpl_pdf,
-            "ed_data": ed_data,
         },
     )
 

@@ -1,5 +1,4 @@
 {% extends "output/print_base.html" %}
-{% load static %}
 {% block title %}审播单 · {{ count }} 篇{% endblock %}
 {% block body_class %}rdx-body output-print-body{% if paper == 1 %} rdx-portrait{% endif %}{% endblock %}
 {% block body_attrs %} data-keepalive="off"{% endblock %}
@@ -14,14 +13,10 @@
       <option value="{{ choice.value }}"{% if choice.value == output_value %} selected{% endif %}>{{ choice.label }}</option>
     {% endfor %}
   </select>
-  {% if output_mode == 'web' %}
-  {# 编辑模式成对：进入编辑后「编辑信息」隐藏、「保存修改」出现 #}
-  <button type="button" class="btn-outline theme-secondary btn-sm" id="rdxEditBtn">
-    <i class="bi bi-pencil me-1"></i>编辑信息
-  </button>
-  <button type="button" class="btn-solid theme-success btn-sm" id="rdxSaveBtn" style="display:none;">
-    <i class="bi bi-check-lg me-1"></i><span id="rdxSaveLbl">保存修改</span>
-  </button>
+  {% if can_meta %}
+  <a class="btn-outline theme-secondary btn-sm" href="{{ edit_url }}">
+    <i class="bi bi-pencil me-1"></i>去校对
+  </a>
   {% endif %}
   {# 导出与打印同属输出：导出收成图标菜单，把宽度留给主按钮 #}
   <div class="position-relative">
@@ -91,15 +86,6 @@
 {% endif %}
 {% endblock %}
 
-{% block data %}
-{% if output_mode == 'web' %}
-{{ users_data|json_script:"rdxUsers" }}
-{{ tags_data|json_script:"rdxTags" }}
-{% endif %}
-{% endblock %}
+{% block data %}{% endblock %}
 
-{% block scripts %}
-{% if output_mode == 'web' %}
-<script src="{% static 'docform_edit.js' %}?v=20261102"></script>
-{% endif %}
-{% endblock %}
+{% block scripts %}{% endblock %}
