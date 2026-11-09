@@ -43,7 +43,7 @@
 {% if name %}
   <div class="card card-body">
     {% if conflict %}
-      <div class="alert theme-danger mb-0" role="alert">{{ conflict }}</div>
+      {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=conflict only %}
     {% else %}
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h5 mb-0">匹配结果</h2>
@@ -70,7 +70,7 @@
           </div>
         </div>
       {% else %}
-        <div class="alert theme-warning mb-0" role="alert">没有匹配的稿件。</div>
+        {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message="没有匹配的稿件。" only %}
       {% endif %}
 
       {% if matched_total and not conflict %}

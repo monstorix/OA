@@ -33,7 +33,10 @@
     downloadBtn.addEventListener('click', function () {
       const ids = selected();
       if (!ids.length) { toast('请先勾选稿件'); return; }
-      window.location.href = bar.getAttribute('data-download-url') + '?ids=' + ids.join(',');
+      const outFmt = document.getElementById('boOutFmt');
+      let url = bar.getAttribute('data-download-url') + '?ids=' + ids.join(',');
+      if (outFmt && outFmt.value) { url += '&fmt=' + encodeURIComponent(outFmt.value); }
+      window.location.href = url;
     });
   }
 
@@ -49,12 +52,13 @@
     });
   }
 
-  function docformExport(urlAttr, event) {
+  function docformExport(urlAttr, event, fmt) {
     const ids = selected();
     if (!ids.length) { toast('请先勾选稿件'); return; }
     event.preventDefault();
-    window.location.href =
-      bar.getAttribute(urlAttr) + '?ids=' + ids.join(',');
+    let url = bar.getAttribute(urlAttr) + '?ids=' + ids.join(',');
+    if (fmt) { url += '&fmt=' + encodeURIComponent(fmt); }
+    window.location.href = url;
   }
 
   const docformDocx = document.getElementById('boDocformDocx');
@@ -64,10 +68,24 @@
     });
   }
 
+  const docformOdt = document.getElementById('boDocformOdt');
+  if (docformOdt) {
+    docformOdt.addEventListener('click', function (event) {
+      docformExport('data-docform-docx-url', event, 'odt');
+    });
+  }
+
   const docformXlsx = document.getElementById('boDocformXlsx');
   if (docformXlsx) {
     docformXlsx.addEventListener('click', function (event) {
       docformExport('data-docform-xlsx-url', event);
+    });
+  }
+
+  const docformOds = document.getElementById('boDocformOds');
+  if (docformOds) {
+    docformOds.addEventListener('click', function (event) {
+      docformExport('data-docform-xlsx-url', event, 'ods');
     });
   }
 

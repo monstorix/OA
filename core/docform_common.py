@@ -9,7 +9,7 @@ import re
 
 from django.db import connection
 
-from core import htmlsan
+from core import htmlsan, rbac
 from core.common import prefix_text, to_int
 from core.decorators import require_perm
 from core.models import Doc, OAUser
@@ -18,8 +18,15 @@ TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _editor_guard(request):
-    """审播单输出：需要 docform.meta 权限。"""
-    return require_perm(request, "docform.meta")
+    """审播单输出：需要 docform.use。
+
+    旧组可能只授过已停用的 docform.meta（当时就是输出守门权限），
+    继续兼容，避免升级后突然无法打印/导出。
+    """
+    if rbac.has_perm(request.user, "docform.use") or rbac.has_perm(
+            request.user, "docform.meta"):
+        return None
+    return require_perm(request, "docform.use")
 
 
 def _doc_tags(doc_id: int) -> tuple[str, list[str]]:

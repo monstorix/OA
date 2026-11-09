@@ -7,11 +7,14 @@
 <div class="row justify-content-center">
   <div class="col-12 lg:col-9">
     <div class="alert theme-warning" role="alert">
-      <h2 class="h5 mb-2">保存冲突 · 检测到他人先保存了新版本</h2>
-      <p class="mb-0">
-        您编辑期间，其他用户已保存过该稿件（当前版本 v{{ current.ver }}）。您的修改<strong>未被写入</strong>，
-        可对照下方差异后选择处理方式。
-      </p>
+      <i class="bi bi-exclamation-triangle app-alert-icon" aria-hidden="true"></i>
+      <div class="app-alert-body">
+        <h2 class="h5 mb-2">保存冲突 · 检测到他人先保存了新版本</h2>
+        <p class="mb-0">
+          您编辑期间，其他用户已保存过该稿件（当前版本 v{{ current.ver }}）。您的修改<strong>未被写入</strong>，
+          可对照下方差异后选择处理方式。
+        </p>
+      </div>
     </div>
 
     <div class="card card-body mb-3">

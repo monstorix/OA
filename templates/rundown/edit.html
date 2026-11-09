@@ -17,19 +17,27 @@
     <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm">
       <i class="bi bi-save me-1"></i>保存全部条目
     </button>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_pdf' rd.id %}" target="_blank">
-      <i class="bi bi-printer me-1"></i>打印 PDF
-    </a>
-    <div class="position-relative">
-      <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
-              data-bs-toggle="menu" aria-expanded="false" title="导出" aria-label="导出">
-        <i class="bi bi-download" aria-hidden="true"></i>
-      </button>
-      <div class="menu">
-        <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}" download>下载 Word</a>
-        <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}" download>下载 XLSX</a>
+    {% if 'rundown.use' in permissions %}
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_pdf' rd.id %}" target="_blank">
+        <i class="bi bi-printer me-1"></i>打印 PDF
+      </a>
+      <div class="position-relative">
+        <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+                data-bs-toggle="menu" aria-expanded="false" title="导出" aria-label="导出">
+          <i class="bi bi-download" aria-hidden="true"></i>
+        </button>
+        <div class="menu">
+          <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}" download>下载文字文档（DOCX）</a>
+          {% if odf_available %}
+            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=odt" download>下载文字文档（ODT）</a>
+          {% endif %}
+          <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}" download>下载表格（XLSX）</a>
+          {% if odf_available %}
+            <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}?fmt=ods" download>下载表格（ODS）</a>
+          {% endif %}
+        </div>
       </div>
-    </div>
+    {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rdEditHelp"
             title="编排说明" aria-label="编排说明">
@@ -38,9 +46,7 @@
   </div>
 </header>
 
-{% if msg %}
-  <div class="alert theme-success" role="alert">{{ msg }}</div>
-{% endif %}
+{% include "_flash.html" with tone="success" icon="bi-check-circle" message=msg auto=5000 only %}
 
 <section class="card card-body mb-3">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -195,7 +201,7 @@
     </ol>
     <p class="fg-3 small mb-0">
       时长可写 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时统一归一为 <code>m:ss</code>。
-      打印点页头「打印 PDF」；导出用旁边的下载菜单（Word / XLSX / 纯文本）。
+      打印点页头「打印 PDF」；导出用旁边的下载菜单（文字文档 / 表格 / 开放文档）。
     </p>
   </div>
   <div class="dialog-footer">

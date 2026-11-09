@@ -15,9 +15,7 @@
   </div>
 </header>
 
-{% if message %}
-  <div class="alert theme-info" role="alert">{{ message }}</div>
-{% endif %}
+{% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 
 <form class="app-toolbar" method="get" action="{% url 'user_list' %}">
   <div class="app-toolbar-main">

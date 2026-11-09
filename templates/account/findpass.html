@@ -12,7 +12,7 @@
     <div class="card card-body">
       <h1 class="h4 text-center">找回密码</h1>
       {% if success %}
-        <div class="alert theme-success" role="alert">{{ message }}</div>
+        {% include "_flash.html" with tone="success" icon="bi-check-circle" message=message auto=5000 only %}
         <div class="text-center mt-3">
           <a class="btn-solid theme-primary" href="{% url 'login' %}">前往登录</a>
         </div>
@@ -21,7 +21,7 @@
           {% if step == 1 %}第一步 · 输入用户名{% else %}第二步 · 验证密保答案并设置新密码{% endif %}
         </p>
         {% if message %}
-          <div class="alert theme-danger" role="alert">{{ message }}</div>
+          {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
         {% endif %}
         {% if step == 1 %}
           <form method="post" action="{% url 'findpass' %}">

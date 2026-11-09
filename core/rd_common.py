@@ -11,6 +11,7 @@ from datetime import date, timedelta
 
 from django.db.models import Count
 
+from core import rbac
 from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem
@@ -42,6 +43,15 @@ DUR_NUM = re.compile(r"^[0-9]{1,4}$")
 def _editor_area_guard(request):
     """串联单编排/删除类动作：需要 rundown.edit 权限。"""
     return require_perm(request, "rundown.edit")
+
+
+def _view_guard(request):
+    """串联单查看/打印/复制/导出：需要 rundown.use；可编排者视为可查看。"""
+    if rbac.has_perm(request.user, "rundown.use") or rbac.has_perm(
+            request.user, "rundown.edit"):
+        return None
+    return require_perm(request, "rundown.use")
+
 
 def _shift_day(value: date, delta: int) -> date:
     return value + timedelta(days=delta)

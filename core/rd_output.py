@@ -20,7 +20,16 @@ from django.urls import reverse
 from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.decorators import role_required
-from core.http_utils import attachment_response, clean_filename, inline_pdf_response, pdf_stage_response
+from core.http_utils import (
+    DOCX_CONTENT_TYPE,
+    ODS_CONTENT_TYPE,
+    ODT_CONTENT_TYPE,
+    XLSX_CONTENT_TYPE,
+    attachment_response,
+    clean_filename,
+    inline_pdf_response,
+    pdf_stage_response,
+)
 from core.formtypes import source_kinds, text_patterns_for
 from core.models import Rundown
 from core.output import assemble, html as html_layout
@@ -38,10 +47,10 @@ from core.rd_common import (
     EDIT_KEYS,
     _duration_human,
     _duration_sum,
-    _editor_area_guard,
     _head_text,
     _item_rows,
     _parse_export_ids,
+    _view_guard,
 )
 from core.siteconfig import site_name
 
@@ -123,7 +132,7 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
         source = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("rundown")
         return render_docx(Source("rundown", header, items), source, reserve_policy)
     except (DocxTemplateError, OSError):
-        logger.warning("串联单 DOCX 模板不可用，回退内置 Word 导出", exc_info=True)
+        logger.warning("串联单文档模板不可用，回退内置版式", exc_info=True)
         return None
 
 
@@ -208,25 +217,33 @@ def _fill_xlsx_template(rundown: Rundown, path: Path,
         Source("rundown", header, item_values), path, reserve_policy)
 
 
-def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
-    filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.xlsx"
-    filename = SAFE_FILENAME.sub("_", filename).strip("_") or "串联单.xlsx"
+def _xlsx_download(rundown: Rundown, data: bytes, fmt: str = "xlsx") -> HttpResponse:
+    fmt = fmt if fmt in ("xlsx", "ods") else "xlsx"
+    if fmt == "ods":
+        try:
+            data = office_pdf.convert_format(data, ".xlsx", "ods")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503,
+                                content_type="text/plain; charset=utf-8")
+    filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.{fmt}"
+    filename = SAFE_FILENAME.sub("_", filename).strip("_") or ("串联单." + fmt)
     response = HttpResponse(
         data,
-        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        content_type=XLSX_CONTENT_TYPE if fmt == "xlsx" else ODS_CONTENT_TYPE,
     )
     response["Content-Disposition"] = (
-        f"attachment; filename=\"rundown.xlsx\"; filename*=UTF-8''{quote(filename)}"
+        f"attachment; filename=\"rundown.{fmt}\"; filename*=UTF-8''{quote(filename)}"
     )
     return response
 
 
-def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0) -> HttpResponse:
+def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") -> HttpResponse:
     path, reserve_policy = resolve_template_info_for(
         source_kinds("rundown"), "xlsx", xlsx_tpl_id)
     if path is not None and path.exists():
         try:
-            return _xlsx_download(rundown, _fill_xlsx_template(rundown, path, reserve_policy))
+            return _xlsx_download(
+                rundown, _fill_xlsx_template(rundown, path, reserve_policy), fmt)
         except Exception:  # noqa: BLE001 —— 模板损坏时回退内置版式
             pass
     from openpyxl import Workbook
@@ -310,16 +327,17 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0) -> HttpResponse:
     workbook.save(stream)
     data = stream.getvalue()
 
-    return _xlsx_download(rundown, data)
+    return _xlsx_download(rundown, data, fmt)
 
 
 @role_required()
 def rd_export(request):
-    """串联单导出：勾选（ids）或当前筛选 → 单份 Word / 多份 ZIP。
+    """串联单导出：勾选（ids）或当前筛选 → 单份文档 / 多份 ZIP。
 
-    批量导出只负责模板 Word 文件；纯文本仅作为单份“复制节目单”使用。
+    默认 DOCX；``fmt=odt`` 时经 LibreOffice 转为开放文档。批量导出只负责
+    模板文档文件；纯文本仅作为单份“复制节目单”使用。
     """
-    denied = _editor_area_guard(request)
+    denied = _view_guard(request)
     if denied:
         return denied
 
@@ -373,27 +391,42 @@ def rd_export(request):
         return _export_error("没有符合条件的串联单")
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
-    docx_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
+    out_fmt = "odt" if out_fmt == "odt" else "docx"
+    content_type = ODT_CONTENT_TYPE if out_fmt == "odt" else DOCX_CONTENT_TYPE
+
+    def _deliver(data: bytes) -> bytes:
+        if out_fmt == "odt":
+            return office_pdf.convert_format(data, ".docx", "odt")
+        return data
 
     if len(ordered) == 1:
         rundown = ordered[0]
         data = rundown_docx_bytes(
             rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
         if data is None:
-            return _export_error("串联单 Word 模板不可用")
-        return attachment_response(data, _export_entry_name(rundown, "docx"), docx_type)
+            return _export_error("串联单文档模板不可用")
+        try:
+            data = _deliver(data)
+        except office_pdf.PdfConversionError as exc:
+            return _export_error(str(exc))
+        return attachment_response(data, _export_entry_name(rundown, out_fmt), content_type)
 
     archive_entries = []
     for rundown in ordered:
         data = rundown_docx_bytes(
             rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
         if data is None:
-            return _export_error("串联单 Word 模板不可用")
+            return _export_error("串联单文档模板不可用")
+        try:
+            data = _deliver(data)
+        except office_pdf.PdfConversionError as exc:
+            return _export_error(str(exc))
         archive_entries.append(
-            ArchiveEntry(_export_entry_name(rundown, "docx"), data))
+            ArchiveEntry(_export_entry_name(rundown, out_fmt), data))
     return attachment_response(
         zip_entries(archive_entries),
-        f"串联单导出_{stamp}_{len(ordered)}份.zip",
+        f"串联单导出_{stamp}_{len(ordered)}份_{out_fmt}.zip",
         "application/zip",
     )
 
@@ -401,7 +434,7 @@ def rd_export(request):
 @role_required()
 def rd_text(request, rd_id: int):
     """复制节目单：返回纯文本，供主编粘贴到聊天软件。"""
-    denied = _editor_area_guard(request)
+    denied = _view_guard(request)
     if denied:
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
@@ -422,7 +455,7 @@ def rd_text(request, rd_id: int):
 @role_required()
 def rd_print(request, rd_id: int):
     """打印入口：直接进入 PDF.js 承载页，不再经过中间预览页。"""
-    denied = _editor_area_guard(request)
+    denied = _view_guard(request)
     if denied:
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
@@ -437,8 +470,8 @@ def rd_print(request, rd_id: int):
 
 @role_required()
 def rd_pdf(request, rd_id: int):
-    """把填充后的 Word 模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
-    denied = _editor_area_guard(request)
+    """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
+    denied = _view_guard(request)
     if denied:
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
@@ -449,7 +482,7 @@ def rd_pdf(request, rd_id: int):
     data = rundown_docx_bytes(
         rundown, use_builtin=True, path=path, reserve_policy=policy)
     if data is None:
-        return HttpResponse("串联单 Word 模板不可用", status=503,
+        return HttpResponse("串联单文档模板不可用", status=503,
                             content_type="text/plain; charset=utf-8")
     try:
         pdf = office_pdf.convert_to_pdf(data, ".docx")
@@ -464,10 +497,11 @@ def rd_pdf(request, rd_id: int):
 
 @role_required()
 def rd_xlsx(request, rd_id: int):
-    denied = _editor_area_guard(request)
+    denied = _view_guard(request)
     if denied:
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    return _xlsx_response(rundown, to_int(request.GET.get("xlsx_tpl"), 0))
+    fmt = (request.GET.get("fmt") or "xlsx").strip().lower()
+    return _xlsx_response(rundown, to_int(request.GET.get("xlsx_tpl"), 0), fmt)

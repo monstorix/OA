@@ -22,9 +22,14 @@ from docx import Document
 from docx.oxml.ns import qn
 from openpyxl import Workbook, load_workbook
 
-from core import rbac
+from core import office_pdf, rbac
 from core.output.docx import build_builtin_docx
-from core.http_utils import DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE
+from core.http_utils import (
+    DOCX_CONTENT_TYPE,
+    ODS_CONTENT_TYPE,
+    ODT_CONTENT_TYPE,
+    PDF_CONTENT_TYPE,
+)
 from core.models import Doc, DocReporter, OAUser, OutputTpl, Rundown, RundownItem
 from core.rd_output import rundown_docx_bytes
 from core.output.templates import (
@@ -76,12 +81,20 @@ def _docx_text(data: bytes) -> str:
 
 
 def test_file_template_page_switches_format(editor_client):
-    for fmt, label in (("docx", "Word (.docx)"), ("xlsx", "Excel (.xlsx)")):
+    for fmt, label, hint in (
+            ("docx", "文字文档", "DOCX / ODT"),
+            ("xlsx", "表格文档", "XLSX / ODS")):
         response = editor_client.get("/templates/type/rundown/?fmt=%s&tab=files" % fmt)
         assert response.status_code == 200
         html = response.content.decode("utf-8")
         assert "文件模板" in html
         assert label in html
+        assert hint in html, "上传说明未标注可接受的开放文档格式"
+        assert "模板工具" in html, "文件模板缺少模板工具菜单"
+        assert 'id="tplUploadModal"' in html, "上传模板应改为对话框"
+        assert 'data-bs-target="#tplUploadModal"' in html, "上传按钮应打开对话框"
+        assert "上传新模板</h2>" not in html, "旧的独立上传大卡片应已移除"
+        assert "Word (.docx)" not in html and "Excel (.xlsx)" not in html, "格式描述仍依赖厂商名称"
         tokens = editor_client.get(
             "/templates/type/rundown/?fmt=%s&tab=tokens&group=rundown" % fmt)
         assert tokens.status_code == 200
@@ -134,6 +147,46 @@ def test_file_template_policy_upload_and_switch(editor_client, db, media_root):
     assert "msg=policyok" in response["Location"]
     tpl.refresh_from_db()
     assert tpl.reserve_policy == "keep"
+
+
+@pdf_test
+def test_upload_odt_converts_to_internal_docx(editor_client, media_root):
+    """ODT 模板上传时转存为 DOCX，后续令牌识别与填充不变。"""
+    odt = office_pdf.convert_format(build_builtin_docx("rundown"), ".docx", "odt")
+    upload = SimpleUploadedFile("rundown.odt", odt, content_type=ODT_CONTENT_TYPE)
+    response = editor_client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_upload", "kind": "rundown", "fmt": "docx", "file": upload},
+    )
+    assert response.status_code == 302
+    assert "msg=fileok" in response["Location"]
+    tpl = OutputTpl.objects.get(kind="rundown", fmt="docx")
+    assert tpl.file.name.endswith(".docx"), "ODT 应转存为内部 DOCX"
+    page = editor_client.get("/templates/type/rundown/?fmt=docx&tab=files")
+    assert "模板体检" in page.content.decode("utf-8")
+
+
+@pdf_test
+def test_download_current_as_odf(editor_client, media_root):
+    """当前模板可按 out=odt/ods 下载为开放文档。"""
+    upload = SimpleUploadedFile(
+        "rundown.docx", build_builtin_docx("rundown"), content_type=DOCX_CONTENT_TYPE)
+    editor_client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_upload", "kind": "rundown", "fmt": "docx", "file": upload},
+    )
+    response = editor_client.get(
+        "/templates/?doc=rundown&path=file&fmt=docx&download=current-docx-rundown&out=odt")
+    assert response.status_code == 200
+    assert response["Content-Type"] == ODT_CONTENT_TYPE
+    assert response.content[:2] == b"PK", "ODT 应为 ZIP 容器"
+    assert "filename*=UTF-8" in response["Content-Disposition"]
+
+    ods = editor_client.get(
+        "/templates/?doc=docform&path=file&fmt=xlsx&download=builtin-xlsx-docform&out=ods")
+    assert ods.status_code == 200
+    assert ods["Content-Type"] == ODS_CONTENT_TYPE
+    assert ods.content[:2] == b"PK"
 
 
 def test_upload_rejects_broken_docx(editor_client, media_root):
@@ -376,8 +429,8 @@ def test_rundown_edit_exposes_print_and_export_actions(editor_client, db, media_
     html = editor_client.get("/rundown/%d/edit/" % rundown.id).content.decode("utf-8")
     assert "打印 PDF" in html
     assert "/rundown/%d/pdf/" % rundown.id in html
-    assert "下载 Word" in html
-    assert "下载 XLSX" in html
+    assert "下载文字文档（DOCX）" in html
+    assert "下载表格（XLSX）" in html
     assert "下载纯文本" not in html
 
 

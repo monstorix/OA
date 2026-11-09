@@ -19,6 +19,7 @@ from django.shortcuts import redirect, render
 
 from django.views.decorators.http import require_POST
 
+from core import office_pdf, rbac
 from core.decorators import role_required
 from core.doclist import collaborator_map
 
@@ -28,7 +29,7 @@ from core.models import Doc, OAUser, Rundown, RundownItem
 from core.output.templates import output_templates_for
 
 
-from core.common import PAGE_SIZE, is_editor, paginate, parse_date, to_int
+from core.common import PAGE_SIZE, paginate, parse_date, to_int
 
 from core.formtypes import title_prefix_for
 from core.rd_common import (
@@ -38,6 +39,7 @@ from core.rd_common import (
     _item_counts,
     _parse_export_ids,
     _register_col,
+    _view_guard,
 )
 
 SORT_KEYS = ("date", "id", "title", "colname", "items")
@@ -45,7 +47,7 @@ SORT_KEYS = ("date", "id", "title", "colname", "items")
 
 @role_required()
 def rd_list(request):
-    denied = _editor_area_guard(request)
+    denied = _view_guard(request)
     if denied:
         return denied
 
@@ -162,6 +164,7 @@ def rd_list(request):
                 for t in output_templates_for(source_kinds("rundown"), "docx")
             ],
             "col_names": _col_suggestions(),
+            "odf_available": office_pdf.available(),
             "msg": msg,
         },
     )
@@ -198,7 +201,7 @@ def rd_create(request):
 
 @role_required()
 def rd_pick(request):
-    if not is_editor(request.user):
+    if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     kw = (request.GET.get("kw") or "").strip()
     type_raw = (request.GET.get("type") or "").strip()
@@ -251,7 +254,7 @@ def rd_pick(request):
 @role_required()
 def rd_options(request):
     """“加入串联单”候选：关键字、日期范围、栏目筛选，默认最近 50 份。"""
-    if not is_editor(request.user):
+    if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     kw = (request.GET.get("kw") or "").strip()[:100]
     raw_from = (request.GET.get("from") or "").strip()
@@ -311,7 +314,7 @@ def rd_delete(request, rd_id: int):
 @role_required()
 def rd_append_docs(request):
     """把稿件库勾选的稿件批量加入指定串联单（跳过已在本单的稿件）。"""
-    if not is_editor(request.user):
+    if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     rd_id = to_int(request.POST.get("rd"), 0)
     ids = _parse_export_ids(request.POST.get("ids"))

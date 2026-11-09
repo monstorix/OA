@@ -3,29 +3,25 @@
 {% block title %}稿件库 · {{ site_name }}{% endblock %}
 
 {% block content %}
-{% if scope_note %}
-  <div class="alert theme-info d-flex align-items-start gap-2 py-2 mb-3" role="status">
-    <i class="bi bi-eye mt-1" aria-hidden="true"></i>
-    <span class="small">{{ scope_note }}</span>
-  </div>
-{% endif %}
-{% if filter_note %}
-  <div class="alert theme-secondary d-flex align-items-center gap-2 py-2 mb-3 flex-wrap" role="status">
-    <i class="bi bi-funnel" aria-hidden="true"></i>
-    <span class="small">当前筛选：{{ filter_note }}</span>
-    <a class="btn-subtle theme-secondary btn-sm ms-auto" href="{% url 'docs_list' %}">清除筛选</a>
-  </div>
-{% endif %}
 {% if newdoc_alert %}
   <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
 {% endif %}
 <header class="app-page-header">
   <h1 class="app-page-title">稿件库</h1>
-  <span class="app-page-sub">浏览、筛选与批量处理稿件</span>
+  <span class="app-page-sub">
+    浏览、筛选与批量处理稿件
+    {% if scope_note %}
+      <span class="app-scope-note" title="{{ scope_note }}">
+        <i class="bi bi-eye" aria-hidden="true"></i>{{ scope_label }}
+      </span>
+    {% endif %}
+  </span>
   <div class="app-page-actions">
-    <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-      <i class="bi bi-upload me-1"></i>上传稿件
-    </a>
+    {% if 'docs.create' in permissions %}
+      <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
+        <i class="bi bi-upload me-1"></i>上传稿件
+      </a>
+    {% endif %}
     {% if 'docs.recycle.view' in permissions %}
       <a class="btn-subtle theme-secondary btn-sm" href="{% url 'recycle_view' %}"
          title="回收站" aria-label="回收站"><i class="bi bi-trash3"></i></a>
@@ -34,14 +30,19 @@
   </div>
 </header>
 
-{% if denied_msg %}
-  <div id="deniedToast" class="alert theme-warning" role="alert">{{ denied_msg }}</div>
+{% if filter_note %}
+  <div class="app-note mb-3" role="status">
+    <i class="bi bi-funnel" aria-hidden="true"></i>
+    <span>当前筛选：{{ filter_note }}</span>
+    <a class="btn-subtle theme-secondary btn-sm ms-auto" href="{% url 'docs_list' %}">清除筛选</a>
+  </div>
 {% endif %}
-{% if batch_msg %}
-  <div class="alert theme-success" role="alert">{{ batch_msg }}</div>
-{% endif %}
+{% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=denied_msg auto=6000 only %}
+{% include "_flash.html" with tone="success" icon="bi-check-circle" message=batch_msg auto=5000 only %}
 
-{% include "docs/_batch_bar.html" %}
+{% if 'docs.export' in permissions or 'docform.use' in permissions or 'rundown.edit' in permissions or 'docs.tag' in permissions %}
+  {% include "docs/_batch_bar.html" %}
+{% endif %}
 
 {% if total %}
   <div id="srResult">
@@ -137,7 +138,7 @@
                   <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
                 {% elif row.status == 2 %}
                   <span class="badge badge-subtle theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
-                {% elif is_editor %}
+                {% elif 'docs.review' in permissions %}
                   <form method="post" action="{% url 'docs_review' row.id 1 %}" class="d-flex gap-1">
                     {% csrf_token %}
                     <button class="btn-subtle theme-success btn-sm" type="submit" title="通过" aria-label="通过"
@@ -167,7 +168,7 @@
                       <i class="bi bi-book me-1"></i><span class="d-none md:d-inline">阅读</span>
                     </button>
                   {% endif %}
-                  {% if is_editor %}
+                  {% if 'docs.delete' in permissions %}
                     <form method="post" action="{% url 'docs_delete' row.id %}" class="d-inline"
                           data-confirm="确定删除该稿件吗？" data-danger>
                       {% csrf_token %}
@@ -194,12 +195,14 @@
     <h2 class="h5 mt-3 mb-1">
       {% if 'docs.edit.any' not in permissions %}还没有属于您的稿件{% else %}稿件库还没有稿件{% endif %}
     </h2>
-    <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
-    <div>
-      <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-        <i class="bi bi-upload me-1"></i>上传稿件
-      </a>
-    </div>
+    {% if 'docs.create' in permissions %}
+      <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
+      <div>
+        <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
+          <i class="bi bi-upload me-1"></i>上传稿件
+        </a>
+      </div>
+    {% endif %}
   </div>
 {% endif %}
 {% include "partials/preview_dialog.html" %}
@@ -208,11 +211,4 @@
 {% block scripts %}
 <script src="{% static 'batchops.js' %}?v={{ asset_version }}"></script>
 <script src="{% static 'docs_newdoc.js' %}?v=20261102"></script>
-<script>
-  (function () {
-    var el = document.getElementById('deniedToast');
-    if (!el) { return; }
-    setTimeout(function () { el.remove(); }, 3500);
-  })();
-</script>
 {% endblock %}

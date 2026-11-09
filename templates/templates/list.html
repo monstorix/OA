@@ -6,7 +6,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">模板工作台</h1>
-    <span class="app-page-sub">表单类型决定数据来源；模板在 Word / Excel 中设计，系统负责识别、填充与导出。</span>
+    <span class="app-page-sub">表单类型决定数据来源；模板在办公软件中设计（DOCX/ODT、XLSX/ODS），系统负责识别、填充与导出。</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
@@ -18,16 +18,14 @@
   </div>
 </header>
 
-{% if message %}
-  <div class="alert theme-info" role="alert">{{ message }}</div>
-{% endif %}
+{% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 
 {% if form_types %}
   <section class="app-list">
     <header class="app-list-head">
       <h2 class="app-list-title">表单类型</h2>
       <span class="badge badge-subtle theme-secondary">共 {{ form_types|length }} 类</span>
-      <span class="app-list-hint">每个类型可挂多套 Word / Excel 模板；同格式只有一套生效。</span>
+      <span class="app-list-hint">每个类型可挂多套文字/表格模板；同类格式只有一套生效。</span>
     </header>
 
     <div class="table-responsive">
@@ -59,17 +57,17 @@
               {% endfor %}
             </td>
             <td class="text-nowrap">
-              <span class="badge badge-subtle theme-primary">Word {{ item.docx_count }}</span>
-              {% if item.xlsx_count or 'Excel' in item.formats|join:' ' %}
-                <span class="badge badge-subtle theme-secondary">Excel {{ item.xlsx_count }}</span>
+              <span class="badge badge-subtle theme-primary">文字 {{ item.docx_count }}</span>
+              {% if item.supports_xlsx %}
+                <span class="badge badge-subtle theme-secondary">表格 {{ item.xlsx_count }}</span>
               {% endif %}
             </td>
             <td class="d-none lg:d-table-cell">
               {% if item.docx_default %}
-                <div class="app-list-hint">Word：{{ item.docx_default }}</div>
+                <div class="app-list-hint">文字：{{ item.docx_default }}</div>
               {% endif %}
               {% if item.xlsx_default %}
-                <div class="app-list-hint">Excel：{{ item.xlsx_default }}</div>
+                <div class="app-list-hint">表格：{{ item.xlsx_default }}</div>
               {% endif %}
               {% if not item.docx_default and not item.xlsx_default %}
                 <span class="app-list-hint">内置版式</span>
@@ -97,7 +95,7 @@
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-layout-text-window fs-2xl fg-3" aria-hidden="true"></i>
     <h2 class="h5 mt-3 mb-1">还没有表单类型</h2>
-    <p class="fg-3 mb-3">先新建一套「数据源 + 模板集合」，再上传用 Word / Excel 做好的设计文件。</p>
+    <p class="fg-3 mb-3">先新建一套「数据源 + 模板集合」，再上传用办公软件做好的设计文件（DOCX/ODT、XLSX/ODS）。</p>
     <div>
       <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建表单类型

@@ -11,14 +11,13 @@ import re
 
 from datetime import datetime
 
-from django.db.models import Q
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import render
 from django.urls import reverse
 
 from django.views.decorators.http import require_POST, require_http_methods
 
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
 
 from core.doclist import collaborator_map, tag_map
 from core.doclist import doc_type_of as _doc_type
@@ -29,12 +28,14 @@ from core.doclist import status_of as _status
 from core.docx_export import html_to_docx
 from core import htmlsan, office_pdf, scope
 from core.http_utils import (
+    DOCX_CONTENT_TYPE,
+    ODT_CONTENT_TYPE,
+    attachment_response,
     clean_filename,
-    docx_response,
     inline_pdf_response,
     zip_response,
 )
-from core.models import Doc, DocReporter, OAUser
+from core.models import Doc, OAUser
 from core.output import assemble
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.pipeline import render_docx
@@ -44,7 +45,7 @@ from core.output.templates import resolve_template_info_for
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg as _platform_cfg
 
-from core.common import parse_ids, is_editor, to_int
+from core.common import parse_ids, to_int
 
 logger = logging.getLogger("oa.templates")
 
@@ -58,9 +59,22 @@ def doc_export_docx(request):
 
     以**提交的标题与正文**为准，因此未保存的草稿也能导出（与旧站行为一致）。
     """
+    denied = require_perm(request, "docs.export")
+    if denied:
+        return denied
     title = (request.POST.get("DocTitle") or "").strip() or "未命名稿件"
     content = request.POST.get("EditorContent") or ""
-    return docx_response(html_to_docx(title, content), clean_filename(title, "docx"))
+    data = html_to_docx(title, content)
+    out_fmt = (request.POST.get("fmt") or "docx").strip().lower()
+    out_fmt = "odt" if out_fmt == "odt" else "docx"
+    if out_fmt == "odt":
+        try:
+            data = office_pdf.convert_format(data, ".docx", "odt")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
+    return attachment_response(
+        data, clean_filename(title, out_fmt),
+        ODT_CONTENT_TYPE if out_fmt == "odt" else DOCX_CONTENT_TYPE)
 
 def _saved_doc_print_header(doc: Doc, title: str, platforms) -> dict[str, str]:
     """已保存稿件的模板令牌；标题以调用方传入的当前标题为准。"""
@@ -138,10 +152,13 @@ def _review_text(doc: Doc, header: dict[str, str]) -> str:
 @require_http_methods(["GET", "POST"])
 @role_required()
 def doc_print(request, doc_id: int = 0):
-    """单篇稿件打印：Word 模板 → PDF；无 PDF 时回退网页稿纸。
+    """单篇稿件打印：文档模板 → PDF；无 PDF 时回退网页稿纸。
 
     GET 打印已保存稿件；POST 可带编辑器当前标题/正文，未保存也能打印。
     """
+    denied = require_perm(request, "docs.export")
+    if denied:
+        return denied
     user = request.user
     posted = request.method == "POST"
     if not doc_id and posted:
@@ -252,19 +269,16 @@ def doc_print(request, doc_id: int = 0):
 
 @role_required()
 def doc_batch_download(request):
+    denied = require_perm(request, "docs.export")
+    if denied:
+        return denied
     ids = parse_ids(request.GET)
     if not ids:
         return HttpResponseBadRequest("未选择稿件")
     if len(ids) > 100:
         return HttpResponseBadRequest("一次最多打包 100 篇稿件")
     user = request.user
-    queryset = Doc.objects.filter(id__in=ids)
-    if not is_editor(user):
-        bound_ids = set(
-            DocReporter.objects.filter(doc_id__in=ids, user_id=user.id)
-            .values_list("doc_id", flat=True)
-        )
-        queryset = queryset.filter(Q(Reporter=user.id) | Q(id__in=bound_ids))
+    queryset = Doc.objects.filter(id__in=ids).filter(scope.filter_q(user))
     found = {doc.id: doc for doc in queryset}
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     if not docs:
@@ -282,6 +296,8 @@ def doc_batch_download(request):
         except OSError:
             logger.warning("稿件 DOCX 模板读取失败，回退无稿头导出", exc_info=True)
 
+    out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
+    out_fmt = "odt" if out_fmt == "odt" else "docx"
     rd_items, rd_summary = assemble.related_rundown_map([doc.id for doc in docs])
     used_names: set[str] = set()
     entries: list[tuple[str, bytes]] = []
@@ -313,7 +329,13 @@ def doc_batch_download(request):
         if data is None:
             # 无模板时只保留标题与正文，不再强制附加旧 ASP 式稿头。
             data = html_to_docx(title, body)
-        name = clean_filename(doc.DocTitle or "", "docx", prefix=doc.id, used=used_names)
+        if out_fmt == "odt":
+            try:
+                data = office_pdf.convert_format(data, ".docx", "odt")
+            except office_pdf.PdfConversionError as exc:
+                return HttpResponse(str(exc), status=503,
+                                    content_type="text/plain; charset=utf-8")
+        name = clean_filename(doc.DocTitle or "", out_fmt, prefix=doc.id, used=used_names)
         entries.append((name, data))
 
     return zip_response(entries, f"稿件打包_{datetime.now().strftime('%Y%m%d%H%M')}_{len(docs)}篇.zip")

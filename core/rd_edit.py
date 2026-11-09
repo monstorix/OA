@@ -23,6 +23,7 @@ from django.urls import reverse
 
 from django.views.decorators.http import require_POST
 
+from core import office_pdf
 from core.decorators import role_required
 
 
@@ -86,6 +87,7 @@ def rd_edit(request, rd_id: int):
             "bad_duration": bad_count,
             "show_duration": True,
             "col_names": _col_suggestions(),
+            "odf_available": office_pdf.available(),
             "msg": msg_map.get((request.GET.get("msg") or "").strip(), ""),
         },
     )

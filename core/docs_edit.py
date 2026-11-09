@@ -25,7 +25,8 @@ import logging
 
 logger = logging.getLogger("oa.docs")
 
-from core.decorators import role_required
+from core import office_pdf
+from core.decorators import require_perm, role_required
 
 from core.doclist import doc_type_of as _doc_type, next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
@@ -161,6 +162,10 @@ def _revision_items(doc_id: int, users_by_id: dict[int, dict], users_by_name: di
 
 @role_required()
 def doc_edit(request, doc_id: int = 0):
+    if not doc_id:
+        denied = require_perm(request, "docs.create")
+        if denied:
+            return denied
     user = request.user
     is_editor = common.is_editor(user)
     doc = None
@@ -293,6 +298,7 @@ def doc_edit(request, doc_id: int = 0):
             "main_uid": main_uid,
             "base_ver": base_ver,
             "is_editor": is_editor,
+            "odf_available": office_pdf.available(),
             "rep_data": rep_data,
             "rep_init_csv": ",".join(str(x) for x in bound_ids),
             "bound_ids": bound_ids,
@@ -456,6 +462,10 @@ def _message_page(request, message: str, doc_id: int = 0, danger: bool = True, s
 @require_POST
 @role_required()
 def doc_save(request, doc_id: int = 0):
+    if not doc_id:
+        denied = require_perm(request, "docs.create")
+        if denied:
+            return denied
     user = request.user
     is_editor = common.is_editor(user)
     title = (request.POST.get("DocTitle") or "").strip()

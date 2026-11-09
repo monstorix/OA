@@ -9,11 +9,16 @@
      data-csrf="{{ csrf_token }}">
   <div class="d-flex flex-wrap align-items-center gap-2">
     <span class="badge badge-subtle theme-info" id="boCount">已选 0 篇</span>
-    <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload">
-      <i class="bi bi-download me-1"></i>打包下载
-    </button>
-    {% if is_editor %}
-      <span class="vr"></span>
+    {% if 'docs.export' in permissions %}
+      <select id="boOutFmt" class="form-control form-control-sm" aria-label="打包格式" style="max-width:6.5rem;">
+        <option value="docx">DOCX</option>
+        {% if odf_available %}<option value="odt">ODT</option>{% endif %}
+      </select>
+      <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload">
+        <i class="bi bi-download me-1"></i>打包下载
+      </button>
+    {% endif %}
+    {% if 'docform.use' in permissions %}
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform">
         <i class="bi bi-printer me-1"></i>打印审播单
       </button>
@@ -24,26 +29,33 @@
           <i class="bi bi-download" aria-hidden="true"></i>
         </button>
         <div class="menu">
-          <button type="button" class="menu-item" id="boDocformDocx">下载 Word</button>
-          <button type="button" class="menu-item" id="boDocformXlsx">下载 XLSX</button>
+          <button type="button" class="menu-item" id="boDocformDocx">下载文字文档（DOCX）</button>
+          {% if odf_available %}
+            <button type="button" class="menu-item" id="boDocformOdt">下载文字文档（ODT）</button>
+          {% endif %}
+          <button type="button" class="menu-item" id="boDocformXlsx">下载表格（XLSX）</button>
+          {% if odf_available %}
+            <button type="button" class="menu-item" id="boDocformOds">下载表格（ODS）</button>
+          {% endif %}
         </div>
       </div>
+    {% endif %}
+    {% if 'rundown.edit' in permissions %}
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boRdAppend">
         <i class="bi bi-list-check me-1"></i>加入串联单
       </button>
-      {% if tag_options %}
-        <span class="vr"></span>
-        <span class="fg-3 small">挂接标签</span>
-        <select id="boTag" class="form-control form-control-sm" aria-label="批量挂接标签" style="max-width:13rem;">
-          <option value="0">选择标签…</option>
-          {% for tag in tag_options %}
-            <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
-          {% endfor %}
-        </select>
-        <button type="button" class="btn-outline theme-secondary btn-sm" id="boTagGo">
-          <i class="bi bi-tag me-1"></i>挂接
-        </button>
-      {% endif %}
+    {% endif %}
+    {% if 'docs.tag' in permissions and tag_options %}
+      <span class="fg-3 small">挂接标签</span>
+      <select id="boTag" class="form-control form-control-sm" aria-label="批量挂接标签" style="max-width:13rem;">
+        <option value="0">选择标签…</option>
+        {% for tag in tag_options %}
+          <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boTagGo">
+        <i class="bi bi-tag me-1"></i>挂接
+      </button>
       <form method="post" action="{% url 'docs_batch_tag' %}" id="boTagForm">
         {% csrf_token %}
         <input type="hidden" name="ids" id="boIds">
@@ -54,7 +66,7 @@
   </div>
 </div>
 
-{% if is_editor %}
+{% if 'rundown.edit' in permissions %}
 <dialog class="dialog dialog-lg" id="rdAppendModal">
   <form id="rdAppendForm">
     <div class="dialog-header">

@@ -41,12 +41,16 @@
     }
     var names = others.map(function (item) { return item.name; }).join('、');
     banner.textContent = '';
+    var icon = document.createElement('i');
+    icon.className = 'bi bi-pencil-square app-alert-icon';
+    icon.setAttribute('aria-hidden', 'true');
     var label = document.createElement('span');
     label.className = 'fw-semibold small';
     label.textContent = '注意：';
     var text = document.createElement('span');
     text.className = 'small';
     text.textContent = names + ' 正在编辑此稿，保存时如遇冲突将给出对照与处理选项。';
+    banner.appendChild(icon);
     banner.appendChild(label);
     banner.appendChild(text);
   }

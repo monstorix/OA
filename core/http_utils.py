@@ -22,6 +22,8 @@ from core.common import SAFE_FILENAME
 
 DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+ODT_CONTENT_TYPE = "application/vnd.oasis.opendocument.text"
+ODS_CONTENT_TYPE = "application/vnd.oasis.opendocument.spreadsheet"
 ZIP_CONTENT_TYPE = "application/zip"
 PDF_CONTENT_TYPE = "application/pdf"
 

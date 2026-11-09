@@ -1,6 +1,7 @@
 """外部 Office 模板转 PDF（F3）：用 LibreOffice headless 提供浏览器内预览/打印。
 
-只接收系统已经填充好的 .docx/.xlsx 字节，不接收用户任意上传文件。
+负责 LibreOffice headless 的文档转换：DOCX/XLSX/ODT/ODS ↔ PDF 及 ODF 互转。
+只接收系统内的模板/导出字节，不把用户任意上传文件直接交给转换器。
 每次转换使用独立临时目录与独立 UserInstallation，避免并发时 LibreOffice 配置文件锁冲突。
 LibreOffice 不可用或超时由调用方回退到直接下载文件，不影响原有导出路径。
 """
@@ -15,11 +16,12 @@ from urllib.parse import quote
 
 from django.conf import settings
 
-SUPPORTED_SUFFIXES = {".docx", ".xlsx"}
+SUPPORTED_SUFFIXES = {".docx", ".xlsx", ".odt", ".ods"}
+SUPPORTED_TARGETS = {"pdf", "docx", "xlsx", "odt", "ods"}
 
 
 class PdfConversionError(Exception):
-    """PDF 转换环境不可用、超时或输出失败。"""
+    """文档转换环境不可用、超时或输出失败。"""
 
 
 def _binary() -> str | None:
@@ -40,17 +42,26 @@ def available() -> bool:
     return _binary() is not None
 
 
-def convert_to_pdf(data: bytes, suffix: str, timeout: int | None = None) -> bytes:
-    """把 .docx/.xlsx 字节转成 PDF 字节；失败抛 ``PdfConversionError``。"""
-    suffix = (suffix or "").lower()
+def convert_format(data: bytes, suffix: str, target: str,
+                   timeout: int | None = None) -> bytes:
+    """用 LibreOffice headless 转换文档格式（DOCX/XLSX/ODT/ODS ↔ PDF 等）。
+
+    源格式与目标格式相同（或目标不是 LibreOffice 可写格式）时直接返回原字节。
+    """
+    suffix = ("." + (suffix or "").lstrip(".")).lower()
+    target = (target or "").lower().lstrip(".")
     if suffix not in SUPPORTED_SUFFIXES:
         raise PdfConversionError("不支持的文档格式：%s" % (suffix or "未知"))
+    if target not in SUPPORTED_TARGETS:
+        raise PdfConversionError("不支持的输出格式：%s" % (target or "未知"))
+    if suffix == "." + target:
+        return data
     binary = _binary()
     if binary is None:
-        raise PdfConversionError("当前环境未安装 LibreOffice，无法生成 PDF")
+        raise PdfConversionError("当前环境未安装 LibreOffice，无法转换文档格式")
 
     seconds = timeout or int(getattr(settings, "LIBREOFFICE_TIMEOUT", 60))
-    with tempfile.TemporaryDirectory(prefix="oa-pdf-") as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="oa-convert-") as temp_dir:
         root = Path(temp_dir)
         source = root / ("source" + suffix)
         source.write_bytes(data)
@@ -67,7 +78,7 @@ def convert_to_pdf(data: bytes, suffix: str, timeout: int | None = None) -> byte
             "--nolockcheck",
             "--nodefault",
             "--convert-to",
-            "pdf",
+            target,
             "--outdir",
             str(out_dir),
             str(source),
@@ -76,11 +87,16 @@ def convert_to_pdf(data: bytes, suffix: str, timeout: int | None = None) -> byte
             proc = subprocess.run(
                 command, capture_output=True, text=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise PdfConversionError("PDF 生成超时") from exc
+            raise PdfConversionError("文档转换超时") from exc
 
-        output = out_dir / (source.stem + ".pdf")
+        output = out_dir / (source.stem + "." + target)
         if proc.returncode != 0 or not output.exists():
             lines = (proc.stderr or proc.stdout or "").strip().splitlines()
             detail = ("：" + lines[-1]) if lines else ""
-            raise PdfConversionError("PDF 生成失败" + detail)
+            raise PdfConversionError("文档转换失败" + detail)
         return output.read_bytes()
+
+
+def convert_to_pdf(data: bytes, suffix: str, timeout: int | None = None) -> bytes:
+    """把 DOCX/XLSX/ODT/ODS 字节转成 PDF 字节；失败抛 ``PdfConversionError``。"""
+    return convert_format(data, suffix, "pdf", timeout)

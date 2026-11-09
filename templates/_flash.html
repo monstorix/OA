@@ -1,0 +1,9 @@
+{% if message %}
+<div class="alert theme-{{ tone|default:'info' }}"
+     role="{% if role %}{{ role }}{% elif tone == 'danger' or tone == 'warning' %}alert{% else %}status{% endif %}"
+     {% if auto %}data-auto-dismiss="{{ auto }}"{% endif %}>
+  <i class="bi {{ icon|default:'bi-info-circle' }} app-alert-icon" aria-hidden="true"></i>
+  <div class="app-alert-body">{{ message }}</div>
+  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+</div>
+{% endif %}

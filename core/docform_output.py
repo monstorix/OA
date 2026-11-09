@@ -27,6 +27,8 @@ from core.docform_common import (
 )
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
+    ODS_CONTENT_TYPE,
+    ODT_CONTENT_TYPE,
     attachment_response,
     clean_filename,
     inline_pdf_response,
@@ -102,7 +104,7 @@ def _plain(text: str) -> str:
 
 
 def _docform_items(context: dict, docs) -> list[dict]:
-    """把稿件整理成文件模板条目令牌；Word / Excel 共用同一字段契约。"""
+    """把稿件整理成文件模板条目令牌；文字/表格共用同一字段契约。"""
     platforms = platform_cfg()
     names = {key: value[0] for key, value in platforms.items()}
     items = []
@@ -246,7 +248,7 @@ def _docform_builtin_xlsx(context: dict, docs) -> bytes:
 
 def _docform_docx_bytes(context: dict, docs: list[Doc], path: Path | None = None,
                         reserve_policy: str = RESERVE_KEEP) -> bytes:
-    """当前稿件按 Word 文件模板填充；模板缺失或损坏时回退内置版式。"""
+    """当前稿件按文档文件模板填充；模板缺失或损坏时回退内置版式。"""
     header = _docform_header(context, docs)
     items = _docform_items(context, docs)
     if path is None:
@@ -272,14 +274,22 @@ def docform_docx(request):
     docx_path, docx_policy = _file_template_info(request, "docx")
     context["tplname"] = _file_tpl_name("docx", _file_tpl_id(request, "docx"))
     data = _docform_docx_bytes(context, docs, docx_path, docx_policy)
-    name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.docx"
+    out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
+    out_fmt = "odt" if out_fmt == "odt" else "docx"
+    if out_fmt == "odt":
+        try:
+            data = office_pdf.convert_format(data, ".docx", "odt")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
+    name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.{out_fmt}"
     return attachment_response(
-        data, clean_filename(name, "docx", fallback="审播单.docx"), DOCX_CONTENT_TYPE)
+        data, clean_filename(name, out_fmt, fallback="审播单." + out_fmt),
+        ODT_CONTENT_TYPE if out_fmt == "odt" else DOCX_CONTENT_TYPE)
 
 
 @role_required()
 def docform_pdf(request):
-    """把填充后的 Word 模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
+    """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
     denied = _editor_guard(request)
     if denied:
         return denied
@@ -317,5 +327,15 @@ def docform_xlsx(request):
         data = _docform_xlsx_from_template(context, docs, template_path, reserve_policy)
     else:
         data = _docform_builtin_xlsx(context, docs)
+    out_fmt = (request.GET.get("fmt") or "xlsx").strip().lower()
+    out_fmt = "ods" if out_fmt == "ods" else "xlsx"
+    if out_fmt == "ods":
+        try:
+            data = office_pdf.convert_format(data, ".xlsx", "ods")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
+        name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.ods"
+        return attachment_response(
+            data, clean_filename(name, "ods", fallback="审播单.ods"), ODS_CONTENT_TYPE)
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.xlsx"
     return xlsx_response(data, clean_filename(name, "xlsx", fallback="审播单.xlsx"))

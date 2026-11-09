@@ -211,6 +211,31 @@ def test_page_titles_are_plain_text():
 
 
 @pytest.mark.unit
+def test_flash_alert_conventions():
+    """临时提示统一走 _flash.html：图标 + 正文容器 + BS6 关闭按钮 + 可选自动关闭。"""
+    with open(os.path.join(TEMPLATES, "_flash.html"), encoding="utf-8") as fh:
+        partial = fh.read()
+    for token in ("app-alert-icon", "app-alert-body", 'data-bs-dismiss="alert"',
+                  "data-auto-dismiss"):
+        assert token in partial, "临时提示模板缺少 %s" % token
+
+    with open(os.path.join(STATIC, "bs_ui.js"), encoding="utf-8") as fh:
+        assert "data-auto-dismiss" in fh.read(), "临时提示未接入自动关闭"
+
+    with open(os.path.join(TEMPLATES, "docs", "list.html"), encoding="utf-8") as fh:
+        docs_list = fh.read()
+    assert "app-scope-note" in docs_list, "可见范围应缩成页头短提示"
+    assert "app-note" in docs_list, "当前筛选应使用常驻提示条"
+    assert "deniedToast" not in docs_list, "一次性提示不应再手工写超时移除"
+
+    with open(os.path.join(TEMPLATES, "templates", "detail.html"), encoding="utf-8") as fh:
+        detail = fh.read()
+    assert '<details class="app-check">' in detail, "模板体检应默认折叠为一行"
+    assert "检测到旧版单文件模板" not in detail, "旧版模板提示应与列表头合并"
+    assert "file.missing_default" in detail and "已回退系统内置版式" in detail
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

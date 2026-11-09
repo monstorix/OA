@@ -11,8 +11,10 @@
   <span class="app-page-sub">冷备稿默认不参与列表与检索；按记者或播出日期批量归档，每次操作都留台账</span>
 </header>
 
-{% if result %}
-  <div class="alert {% if result_level == "warn" %}theme-warning{% else %}theme-success{% endif %}" role="status">{{ result }}</div>
+{% if result_level == "warn" %}
+  {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=result only %}
+{% else %}
+  {% include "_flash.html" with tone="success" icon="bi-check-circle" message=result auto=5000 only %}
 {% endif %}
 
 {# ---------- 1. 归档范围：记者总览即多选名单；同一区块可切到日期口径 ---------- #}
@@ -68,7 +70,7 @@
   </form>
 
   {% if date_error %}
-    <div class="alert theme-warning py-2" role="alert">{{ date_error }}</div>
+    {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=date_error only %}
   {% endif %}
 
   {% if preview %}

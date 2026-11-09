@@ -173,7 +173,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.2.0"
 # 并行试运行：与旧 ASP 站共用同一库、同时对外服务时置 1（页脚会提示，避免误以为已完全切换）
 PARALLEL_MODE = os.environ.get("OA_PARALLEL", "0") == "1"
 

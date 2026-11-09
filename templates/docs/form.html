@@ -23,9 +23,18 @@
       <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
         <i class="bi bi-printer me-1"></i>打印
       </button>
-      <button class="btn-outline theme-secondary btn-sm" type="button" onclick="downDocx();">
-        <i class="bi bi-file-earmark-word me-1"></i>下载 docx
-      </button>
+      <div class="position-relative">
+        <button class="btn-outline theme-secondary btn-sm" type="button"
+                data-bs-toggle="menu" aria-expanded="false">
+          <i class="bi bi-file-earmark-text me-1"></i>下载文档
+        </button>
+        <div class="menu">
+          <button class="menu-item" type="button" onclick="downDocx('docx');">文字文档（DOCX）</button>
+          {% if odf_available %}
+            <button class="menu-item" type="button" onclick="downDocx('odt');">文字文档（ODT）</button>
+          {% endif %}
+        </div>
+      </div>
       <button class="btn-solid theme-primary btn-sm" type="submit" form="docForm">
         <i class="bi bi-check2-circle me-1"></i>保存到服务器
       </button>
@@ -44,7 +53,8 @@
   </form>
 
   {% if lock_others %}
-    <div class="alert theme-warning d-flex flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
+    <div class="alert theme-warning flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
+      <i class="bi bi-pencil-square app-alert-icon" aria-hidden="true"></i>
       <span class="fw-semibold small">注意：</span>
       {% for lock in lock_others %}
         <span class="badge theme-warning"><i class="bi bi-pencil-square me-1"></i>{{ lock.name }} 正在编辑</span>
@@ -249,6 +259,7 @@
     {% csrf_token %}
     <input type="hidden" name="DocTitle" id="docxTitle">
     <input type="hidden" name="EditorContent" id="docxContent">
+    <input type="hidden" name="fmt" id="docxFmt" value="docx">
   </form>
 
   <div class="doc-saving position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
@@ -281,11 +292,12 @@
     if (box) { box.hidden = true; }
   };
 
-  /* 原生 docx 下载：把当前编辑器内容交给服务端用 python-docx 生成（支持未保存草稿） */
-  function downDocx() {
+  /* 文档下载：把当前编辑器内容交给服务端生成 DOCX，可再转 ODT（支持未保存草稿） */
+  function downDocx(fmt) {
     if (!editor) { uiToast('编辑器尚未加载完成，请稍候再下载', 'danger'); return; }
     document.getElementById('docxTitle').value = document.getElementById('DocTitle').value;
     document.getElementById('docxContent').value = legacyStyleBlock() + editor.getHtml();
+    document.getElementById('docxFmt').value = fmt === 'odt' ? 'odt' : 'docx';
     document.getElementById('docxForm').submit();
   }
 

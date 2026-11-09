@@ -1,0 +1,133 @@
+"""新功能权限适配（独立 PG 测试库）。
+
+验证权限目录里的键真正生效，而不是只在导航里隐藏入口：
+    pytest -m integration tests/test_permissions_integration.py
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+import pytest
+from django.conf import settings
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.test import Client
+from django.urls import reverse
+
+from core import rbac
+from core.models import Doc, OAUser, Rundown
+
+pytestmark = pytest.mark.integration
+
+
+def _client(uid: int) -> Client:
+    store = SessionStore()
+    store["uid"] = uid
+    store.save()
+    client = Client(HTTP_HOST="localhost")
+    client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+    return client
+
+
+@pytest.fixture
+def editor_client(db):
+    user = OAUser.objects.create(username="__perm_editor__")
+    rbac.set_user_group(user.id, "editor")
+    rbac.bust_cache()
+    return _client(user.id)
+
+
+@pytest.fixture
+def viewer_client(db):
+    """只有稿件查看权：用来验证各功能入口的守门。"""
+    user = OAUser.objects.create(username="__perm_viewer__")
+    rbac.save_group("viewer_only", "只读", {"docs.view"})
+    rbac.set_user_group(user.id, "viewer_only")
+    rbac.bust_cache()
+    return _client(user.id)
+
+
+@pytest.fixture
+def rundown_viewer_client(db):
+    """可查看/导出串联单，但不能编排。"""
+    user = OAUser.objects.create(username="__perm_rd_viewer__")
+    rbac.save_group("rd_viewer", "排单查看", {"rundown.use"})
+    rbac.set_user_group(user.id, "rd_viewer")
+    rbac.bust_cache()
+    return _client(user.id)
+
+
+def _denied(response) -> bool:
+    return response.status_code in (302, 403) and (
+        "denied" in response.get("Location", "") or response.status_code == 403)
+
+
+def test_template_workbench_requires_templates_manage(viewer_client, editor_client):
+    assert viewer_client.get(reverse("templates")).status_code == 403
+    assert editor_client.get(reverse("templates")).status_code == 200
+
+
+def test_rundown_view_and_edit_are_split(viewer_client, rundown_viewer_client):
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 9), title="权限测试单", colname="时政",
+        create_time=datetime(2026, 11, 9, 8, 0), creator_name="测试",
+    )
+    # 无 rundown.use/edit：列表与复制都拒绝
+    assert viewer_client.get(reverse("rd_list")).status_code == 302
+    assert viewer_client.get(reverse("rd_text", args=[rundown.id])).status_code == 302
+    # 仅 rundown.use：可看、可复制，但创建/删除被拒
+    assert rundown_viewer_client.get(reverse("rd_list")).status_code == 200
+    assert rundown_viewer_client.get(reverse("rd_text", args=[rundown.id])).status_code == 200
+    assert rundown_viewer_client.post(
+        reverse("rd_create"), {"rdate": "2026-11-10", "title": "越权单"}).status_code == 302
+    assert rundown_viewer_client.post(
+        reverse("rd_delete", args=[rundown.id])).status_code == 302
+
+
+def test_docform_output_requires_docform_use(viewer_client, editor_client):
+    response = viewer_client.get(reverse("docform_print") + "?ids=1")
+    assert _denied(response)
+    assert editor_client.get(reverse("docform_print") + "?ids=1").status_code == 302
+
+
+def test_docs_export_and_print_require_docs_export(viewer_client):
+    doc = Doc.objects.create(
+        DocTitle="权限测试稿", Reporter=1, type=0, status=0, ver=1,
+        DocData=datetime.now(),
+    )
+    assert _denied(viewer_client.get(reverse("docs_batch_download") + "?ids=1"))
+    assert _denied(viewer_client.post(reverse("docs_export_docx"), {
+        "DocTitle": "导出", "EditorContent": "<p>正文</p>"}))
+    assert _denied(viewer_client.get(reverse("docs_print_doc", args=[doc.id])))
+
+
+def test_docs_row_actions_require_their_permissions(viewer_client):
+    doc = Doc.objects.create(
+        DocTitle="权限测试稿2", Reporter=1, type=0, status=0, ver=1,
+        DocData=datetime.now(),
+    )
+    review = viewer_client.post(reverse("docs_review", args=[doc.id, 1]))
+    assert review.status_code == 302 and "denied=review" in review["Location"]
+    delete = viewer_client.post(reverse("docs_delete", args=[doc.id]))
+    assert delete.status_code == 302 and "denied=del" in delete["Location"]
+    tag = viewer_client.post(reverse("docs_batch_tag"), {"ids": str(doc.id), "tagid": "1"})
+    assert tag.status_code == 302 and "denied=area" in tag["Location"]
+
+
+def test_search_scores_tags_require_their_permissions(viewer_client):
+    assert viewer_client.get(reverse("doc_search") + "?q=1").status_code == 403
+    assert viewer_client.get(reverse("scores")).status_code == 403
+    tags = viewer_client.get(reverse("tags_list"))
+    assert tags.status_code == 302 and "denied=area" in tags["Location"]
+
+
+def test_batch_bar_actions_follow_permissions(viewer_client, editor_client):
+    viewer_html = viewer_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "打印审播单" not in viewer_html
+    assert "加入串联单" not in viewer_html
+    assert "打包下载" not in viewer_html
+
+    editor_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "打印审播单" in editor_html
+    assert "加入串联单" in editor_html
+    assert "打包下载" in editor_html

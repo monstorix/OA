@@ -42,7 +42,7 @@ NAV_SECTIONS = (
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_save_items", "rd_delete_item",
               "rd_move_item", "rd_pick", "rd_options",
               "rd_append_docs", "rd_export", "rd_text", "rd_xlsx"},
-             "rundown.use"),
+             ("rundown.use", "rundown.edit")),
         ),
     },
     {
@@ -86,8 +86,10 @@ def _build_sections(user) -> list[dict]:
     for raw in NAV_SECTIONS:
         items = []
         for url_name, label, icon, matches, perm in raw["items"]:
-            if perm and not rbac.has_perm(user, perm):
-                continue
+            if perm:
+                perms = perm if isinstance(perm, (tuple, list, set)) else (perm,)
+                if not any(rbac.has_perm(user, p) for p in perms):
+                    continue
             url = _safe_reverse(url_name)
             if not url:
                 continue

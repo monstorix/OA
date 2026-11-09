@@ -88,9 +88,9 @@
   </form>
 </section>
 
-{% if filter_hint %}<div class="alert theme-warning" role="alert">{{ filter_hint }}</div>{% endif %}
-{% if notice %}<div class="alert theme-success" role="alert">{{ notice }}</div>{% endif %}
-{% if warning %}<div class="alert theme-warning" role="alert">{{ warning }}</div>{% endif %}
+{% include "_flash.html" with tone="warning" icon="bi-info-circle" message=filter_hint only %}
+{% include "_flash.html" with tone="success" icon="bi-check-circle" message=notice auto=5000 only %}
+{% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=warning only %}
 
 {% if rows %}
   {% if is_editor %}

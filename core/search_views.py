@@ -17,12 +17,12 @@ from django.shortcuts import render
 from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
-from core.decorators import role_required
+from core.decorators import require_perm, role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.tagconfig import platform_cfg
-from core import rbac, search_index
+from core import office_pdf, rbac, search_index
 from core import scope as doc_scope
 from core import htmlsan
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
@@ -69,6 +69,9 @@ def _reporter_options() -> list[dict]:
 
 @role_required()
 def doc_search(request):
+    denied = require_perm(request, "search.use", raise_exception=True)
+    if denied:
+        return denied
     user = request.user
     is_editor = common.is_editor(user)
     # 参数规范化：新名优先、旧 ASP 名兼容（已有书签/外链不失效）。
@@ -289,9 +292,11 @@ def doc_search(request):
             "is_editor": is_editor,
             "search_scope": doc_scope.scope_of(user),
             "scope_note": doc_scope.note(user),
+            "scope_label": doc_scope.short_note(user),
             "reporter_options": _reporter_options(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
             "next_url": request.get_full_path(),
+            "odf_available": office_pdf.available(),
             "active_filters": active_filters,
             "adv_active": bool(adv_count),
             "adv_count": adv_count,

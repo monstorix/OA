@@ -8,20 +8,22 @@
   <h1 class="app-page-title">播出串联单</h1>
   <span class="app-page-sub">全局列表 · 按日期、栏目筛选与批量导出</span>
   <div class="app-page-actions">
-    <a class="btn-subtle theme-secondary btn-sm" href="{% url 'templates' %}"
-       title="模板工作台" aria-label="模板工作台">
-      <i class="bi bi-table" aria-hidden="true"></i>
-    </a>
-    <button type="button" class="btn-solid theme-primary btn-sm"
-            data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
-      <i class="bi bi-plus-lg me-1"></i>新建串联单
-    </button>
+    {% if 'templates.manage' in permissions %}
+      <a class="btn-subtle theme-secondary btn-sm" href="{% url 'templates' %}"
+         title="模板工作台" aria-label="模板工作台">
+        <i class="bi bi-table" aria-hidden="true"></i>
+      </a>
+    {% endif %}
+    {% if 'rundown.edit' in permissions %}
+      <button type="button" class="btn-solid theme-primary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+        <i class="bi bi-plus-lg me-1"></i>新建串联单
+      </button>
+    {% endif %}
   </div>
 </header>
 
-{% if msg %}
-  <div class="alert theme-info" role="alert">{{ msg }}</div>
-{% endif %}
+{% include "_flash.html" with tone="info" icon="bi-info-circle" message=msg auto=5000 only %}
 
 {# 批量动作与稿件库一致：只有勾选行后才出现，只作用于勾选行 #}
 {% if total %}
@@ -29,16 +31,23 @@
     <div class="rd-bar-main d-flex flex-wrap align-items-center gap-2">
       <span class="badge badge-subtle theme-info" id="rdCount">已选 0 份</span>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-        <label class="form-label mb-0" for="rdDocxTpl">Word 模板</label>
-        <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="Word 文件模板" style="max-width:14rem;">
+        <label class="form-label mb-0" for="rdDocxTpl">文档模板</label>
+        <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="文档文件模板" style="max-width:14rem;">
           <option value="0">默认模板</option>
           {% for tpl in output_tpls %}
             <option value="{{ tpl.id }}">{{ tpl.type_name }} · {{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
           {% endfor %}
         </select>
       </span>
+      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
+        <label class="form-label mb-0" for="rdOutFmt">输出格式</label>
+        <select id="rdOutFmt" class="form-control form-control-sm" aria-label="导出格式" style="max-width:7rem;">
+          <option value="docx">DOCX</option>
+          {% if odf_available %}<option value="odt">ODT</option>{% endif %}
+        </select>
+      </span>
       <button type="button" class="btn-solid theme-primary btn-sm" id="rdExportWord">
-        <i class="bi bi-file-earmark-word me-1"></i>下载 Word
+        <i class="bi bi-file-earmark-text me-1"></i>下载文档
       </button>
       <span class="fg-3 small ms-auto">单份直接下载；多份打包 ZIP；一次最多 50 份</span>
     </div>
@@ -133,9 +142,14 @@
     {% if total %}
       <a class="btn-outline theme-secondary btn-sm ms-auto"
          href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}"
-         title="按当前筛选导出 Word；多份自动打包 ZIP">
+         title="按当前筛选导出文档；多份自动打包 ZIP">
         <i class="bi bi-download me-1"></i>导出筛选结果
       </a>
+      {% if odf_available %}
+        <a class="btn-outline theme-secondary btn-sm"
+           href="{% url 'rd_export' %}?filtered=1&amp;fmt=odt&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}"
+           title="按当前筛选导出 OpenDocument，多份自动打包 ZIP">ODT</a>
+      {% endif %}
     {% endif %}
   </form>
 
@@ -170,25 +184,31 @@
             <td class="text-nowrap d-none md:d-table-cell">{{ row.created }}</td>
             <td class="text-nowrap">
               <div class="d-flex align-items-center gap-1">
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}">
-                  <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编排</span>
-                </a>
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank">
-                  <i class="bi bi-printer me-1"></i><span class="d-none md:d-inline">打印</span>
-                </a>
-                <button type="button" class="btn-outline theme-secondary btn-sm rd-copy"
-                        data-text-url="{% url 'rd_text' row.id %}"
-                        title="复制节目单，可直接粘贴到聊天软件" aria-label="复制节目单">
-                  <i class="bi bi-clipboard"></i>
-                </button>
-                <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
-                      data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
-                  {% csrf_token %}
-                  <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                  <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除串联单" aria-label="删除串联单">
-                    <i class="bi bi-trash"></i>
+                {% if 'rundown.edit' in permissions %}
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}">
+                    <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编排</span>
+                  </a>
+                {% endif %}
+                {% if 'rundown.use' in permissions %}
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank">
+                    <i class="bi bi-printer me-1"></i><span class="d-none md:d-inline">打印</span>
+                  </a>
+                  <button type="button" class="btn-outline theme-secondary btn-sm rd-copy"
+                          data-text-url="{% url 'rd_text' row.id %}"
+                          title="复制节目单，可直接粘贴到聊天软件" aria-label="复制节目单">
+                    <i class="bi bi-clipboard"></i>
                   </button>
-                </form>
+                {% endif %}
+                {% if 'rundown.edit' in permissions %}
+                  <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
+                        data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除串联单" aria-label="删除串联单">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                {% endif %}
               </div>
             </td>
           </tr>
@@ -207,18 +227,23 @@
         <div><a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}">清除筛选</a></div>
       {% else %}
         <h2 class="h5 mt-3 mb-1">还没有串联单</h2>
-        <p class="fg-3 mb-3">用右上角「新建串联单」创建第一份编排。</p>
-        <div>
-          <button type="button" class="btn-solid theme-primary btn-sm"
-                  data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
-            <i class="bi bi-plus-lg me-1"></i>新建串联单
-          </button>
-        </div>
+        {% if 'rundown.edit' in permissions %}
+          <p class="fg-3 mb-3">用右上角「新建串联单」创建第一份编排。</p>
+          <div>
+            <button type="button" class="btn-solid theme-primary btn-sm"
+                    data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+              <i class="bi bi-plus-lg me-1"></i>新建串联单
+            </button>
+          </div>
+        {% else %}
+          <p class="fg-3 mb-3">当前账号没有创建串联单的权限。</p>
+        {% endif %}
       {% endif %}
     </div>
   {% endif %}
 </section>
 
+{% if 'rundown.edit' in permissions %}
 <dialog class="dialog" id="rdCreateModal">
   <form method="post" action="{% url 'rd_create' %}">
     {% csrf_token %}
@@ -253,6 +278,7 @@
     </div>
   </form>
 </dialog>
+{% endif %}
 <datalist id="rdColList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>

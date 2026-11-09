@@ -12,7 +12,11 @@
 </header>
 
 {% if expired %}
-  <div class="alert theme-info" role="status">本次已自动彻底删除 {{ expired }} 篇超期稿件。</div>
+  <div class="alert theme-info" role="status" data-auto-dismiss="5000">
+    <i class="bi bi-trash3 app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">本次已自动彻底删除 {{ expired }} 篇超期稿件。</div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+  </div>
 {% endif %}
 
 <section class="app-list">

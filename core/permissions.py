@@ -27,7 +27,8 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("scores.view", "查看稿件计分", "计分"),
     ("scores.edit", "编辑稿件计分", "计分"),
     ("docform.use", "审播单：拣选/打印/导出", "单据"),
-    ("docform.meta", "审播单：打印页快速编辑", "单据"),
+    # 打印页快速编辑已拆除；键与下标必须保留，避免位掩码整体偏移。
+    ("docform.meta", "审播单：打印页快速编辑（已停用）", "单据"),
     ("rundown.use", "串联单：查看/打印/导出", "单据"),
     ("rundown.edit", "串联单：编排与删除", "单据"),
     ("tags.manage", "标签库维护", "资源"),

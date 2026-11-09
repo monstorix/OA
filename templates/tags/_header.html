@@ -35,9 +35,5 @@
   </ul>
 </nav>
 
-{% if msg %}
-  <div class="alert theme-danger mb-3" role="alert">{{ msg }}</div>
-{% endif %}
-{% if ok_msg %}
-  <div class="alert theme-success mb-3" role="alert">{{ ok_msg }}</div>
-{% endif %}
+{% include "_flash.html" with tone="danger" icon="bi-x-circle" message=msg auto=6000 only %}
+{% include "_flash.html" with tone="success" icon="bi-check-circle" message=ok_msg auto=5000 only %}

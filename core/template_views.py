@@ -24,8 +24,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core import office_pdf
-from core.common import is_editor, to_int
-from core.decorators import role_required
+from core.common import to_int
+from core.decorators import require_perm, role_required
 from core.formtypes import (
     DEFAULT_TEXT_HEAD,
     DEFAULT_TEXT_ITEM,
@@ -40,6 +40,8 @@ from core.formtypes import (
 )
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
+    ODS_CONTENT_TYPE,
+    ODT_CONTENT_TYPE,
     XLSX_CONTENT_TYPE,
     attachment_response,
     inline_pdf_response,
@@ -60,10 +62,13 @@ from core.output.docx import DocxTemplateError, build_builtin_docx, inspect_docx
 from core.output.pipeline import render_docx
 from core.output.sources import Source
 from core.output.templates import (
+    FORMAT_HINTS,
     FORMAT_LABELS,
     MAX_TEMPLATE_SIZE,
+    ODF_FORMATS,
     RESERVE_KEEP,
     RESERVE_POLICIES,
+    UPLOAD_SUFFIXES,
     delete_output_template,
     delete_template,
     norm_reserve_policy,
@@ -102,13 +107,14 @@ MESSAGES = {
     "fileok": "模板已上传。同格式可保存多套，设为默认的那套用于下载与 PDF。",
     "filedel": "模板已删除，生效模板自动切换到默认或最早一套。",
     "filenone": "请选择要上传的模板文件。",
-    "filetype": "文件扩展名与所选格式不一致。",
+    "filetype": "文件类型与所选格式不一致：文字文档支持 DOCX/ODT，表格支持 XLSX/ODS。",
     "filebig": "模板文件超过 8MB 上限。",
-    "filebad": "文件不是有效的模板（DOCX / XLSX 结构损坏）。",
-    "notest": "试用填充仅支持 Word 模板；Excel 模板可直接下载后查看。",
+    "filebad": "文件不是有效的模板（DOCX/XLSX/ODT/ODS 结构损坏或无法转换）。",
+    "fileconv": "开放文档格式需要服务器安装 LibreOffice；也可另存为 DOCX/XLSX 后上传。",
+    "notest": "试用填充仅支持文字文档；表格模板可直接下载后查看。",
     "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
     "defaultok": "已设为默认模板：打印/导出未指定模板时使用它。",
-    "policyok": "预留行策略已保存：只影响这套模板的 Word/Excel 填充。",
+    "policyok": "预留行策略已保存：只影响这套模板的填充。",
     "tokenok": "静态令牌已保存。",
     "tokendel": "静态令牌已删除。",
     "tokenkey": "令牌键需为小写字母开头，只含小写字母/数字/下划线，不超过 30 字符。",
@@ -279,8 +285,13 @@ def _docx_check(kind: str, source: str) -> dict:
     try:
         result = inspect_docx(path.read_bytes(), source)
     except DocxTemplateError:
-        return {"exists": True, "error": "当前 DOCX 模板无法读取"}
+        return {"exists": True, "error": "当前文档模板无法读取"}
     result["exists"] = True
+    result["warn"] = bool(
+        result.get("unknown")
+        or (source == "doc" and not result.get("has_body"))
+        or (source != "doc" and not result.get("has_item"))
+    )
     return result
 
 
@@ -291,8 +302,13 @@ def _xlsx_check(kind: str, source: str) -> dict:
     try:
         result = inspect_xlsx(path.read_bytes(), source)
     except XlsxTemplateError:
-        return {"exists": True, "error": "当前 XLSX 模板无法读取"}
+        return {"exists": True, "error": "当前表格模板无法读取"}
     result["exists"] = True
+    result["warn"] = bool(
+        result.get("unknown")
+        or (source == "doc" and not result.get("has_body"))
+        or (source != "doc" and not result.get("has_item"))
+    )
     return result
 
 
@@ -359,14 +375,29 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
         label = info.name if info is not None else "模板"
         fmt = _normalize_fmt(default_fmt or _fmt(request.GET.get("fmt")), source)
 
+    out_fmt = (request.GET.get("out") or "").strip().lower()
+
+    def _deliver(data: bytes, name: str, default_fmt: str):
+        """按 `out=odt/ods` 交付开放文档；未指定或同族时保持原格式。"""
+        target = out_fmt if out_fmt in ("odt", "ods") else ""
+        if target and target != default_fmt:
+            try:
+                data = office_pdf.convert_format(data, "." + default_fmt, target)
+            except office_pdf.PdfConversionError as exc:
+                return HttpResponse(str(exc), status=503,
+                                    content_type="text/plain; charset=utf-8")
+            name = name.rsplit(".", 1)[0] + "." + target
+            content_type = ODT_CONTENT_TYPE if target == "odt" else ODS_CONTENT_TYPE
+        else:
+            content_type = DOCX_CONTENT_TYPE if default_fmt == "docx" else XLSX_CONTENT_TYPE
+        return attachment_response(data, name, content_type)
+
     if what.startswith("builtin"):
         if fmt == "docx":
-            data = build_builtin_docx(source)
-            return attachment_response(data, "内置模板_%s.docx" % label, DOCX_CONTENT_TYPE)
+            return _deliver(build_builtin_docx(source), "内置模板_%s.docx" % label, "docx")
         if not supports_xlsx(source):
             return redirect("/templates/?doc=%s&fmt=docx&msg=notest" % kind)
-        return attachment_response(build_builtin_xlsx(source), "内置模板_%s.xlsx" % label,
-                                   XLSX_CONTENT_TYPE)
+        return _deliver(build_builtin_xlsx(source), "内置模板_%s.xlsx" % label, "xlsx")
 
     if tpl is not None:
         path = output_tpl_path(tpl)
@@ -397,9 +428,8 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
         return redirect("/templates/?doc=%s&fmt=%s&msg=notest" % (kind, fmt))
     if path is None or not path.exists():
         return redirect("/templates/?doc=%s&fmt=%s&msg=nofile" % (kind, fmt))
-    content_type = DOCX_CONTENT_TYPE if fmt == "docx" else XLSX_CONTENT_TYPE
     name = ("%s.%s" % (tpl.name, fmt)) if tpl is not None else ("当前模板_%s.%s" % (label, fmt))
-    return attachment_response(path.read_bytes(), name, content_type)
+    return _deliver(path.read_bytes(), name, fmt)
 
 
 def _form_type_rows() -> list[dict]:
@@ -434,6 +464,7 @@ def _form_type_rows() -> list[dict]:
             "docx_default": defaults.get((row.code, "docx"), ""),
             "xlsx_default": defaults.get((row.code, "xlsx"), ""),
             "formats": [FORMAT_LABELS[fmt] for fmt in formats_for_source(row.source)],
+            "supports_xlsx": supports_xlsx(row.source),
         })
     return form_types
 
@@ -491,6 +522,10 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
         "active_label": active_label,
         "active_path": "file",
         "active_fmt": active_fmt,
+        "format_label": FORMAT_LABELS[active_fmt],
+        "format_hint": FORMAT_HINTS[active_fmt],
+        "odf_format": ODF_FORMATS[active_fmt],
+        "upload_accept": ",".join(UPLOAD_SUFFIXES[active_fmt]),
         "tab": tab if tab in TAB_KEYS else "files",
         "is_doc": active_source == "doc",
         "supports_xlsx": supports_xlsx(active_source),
@@ -628,12 +663,19 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         upload = request.FILES.get("file")
         if upload is None:
             return redirect(_url(back, fmt=fmt, msg="filenone"))
-        if not upload.name.lower().endswith("." + fmt):
+        suffix = Path(upload.name).suffix.lower()
+        if suffix not in UPLOAD_SUFFIXES[fmt]:
             return redirect(_url(back, fmt=fmt, msg="filetype"))
         if upload.size > MAX_TEMPLATE_SIZE:
             return redirect(_url(back, fmt=fmt, msg="filebig"))
         upload.seek(0)
         data = upload.read()
+        # ODT/ODS 先由 LibreOffice 转成内部格式，再走既有的令牌识别与填充。
+        if suffix != "." + fmt:
+            try:
+                data = office_pdf.convert_format(data, suffix, fmt)
+            except office_pdf.PdfConversionError:
+                return redirect(_url(back, fmt=fmt, msg="fileconv"))
         try:
             if fmt == "docx":
                 inspect_docx(data, source)
@@ -642,8 +684,9 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         except (DocxTemplateError, XlsxTemplateError):
             return redirect(_url(back, fmt=fmt, msg="filebad"))
         name = _clip(request.POST.get("name"), 50) or Path(upload.name).stem[:50] or "模板"
+        filename = Path(upload.name).stem + "." + fmt
         tpl = save_output_template(
-            kind, fmt, name, data, upload.name,
+            kind, fmt, name, data, filename,
             reserve_policy=norm_reserve_policy(request.POST.get("reserve_policy")),
         )
         if request.POST.get("is_default") == "1":
@@ -711,8 +754,9 @@ def _handle_static_actions(request):
 
 @role_required()
 def template_page(request):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=area")
+    denied = require_perm(request, "templates.manage", raise_exception=True)
+    if denied:
+        return denied
 
     downloaded = _download(request)
     if downloaded is not None:
@@ -750,8 +794,9 @@ def template_page(request):
 
 @role_required()
 def template_type_detail(request, code: str):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=area")
+    denied = require_perm(request, "templates.manage", raise_exception=True)
+    if denied:
+        return denied
     active_type = type_by_code(code)
     if active_type is None:
         raise Http404("表单类型不存在")
@@ -775,8 +820,9 @@ def template_type_detail(request, code: str):
 
 @role_required()
 def template_tokens(request):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=area")
+    denied = require_perm(request, "templates.manage", raise_exception=True)
+    if denied:
+        return denied
     if request.method == "POST":
         response = _handle_static_actions(request)
         if response is not None:

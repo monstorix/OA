@@ -24,7 +24,7 @@ from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
-from core import doclist, rbac
+from core import doclist, office_pdf, rbac
 from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
@@ -41,6 +41,9 @@ _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
 @role_required()
 def doc_list(request):
+    denied = require_perm(request, "docs.view", raise_exception=True)
+    if denied:
+        return denied
     user = request.user
     sort_key = (request.GET.get("sort") or "").strip()
     sort_dir = (request.GET.get("dir") or "").strip()
@@ -179,6 +182,7 @@ def doc_list(request):
             "total_pages": total_pages,
             "is_editor": is_editor(user),
             "scope_note": doc_scope.note(user),
+            "scope_label": doc_scope.short_note(user),
             "newdoc_alert": is_editor(user),
             "newest_doc_id": newest_doc_id,
             "denied_msg": denied_msg,
@@ -192,6 +196,7 @@ def doc_list(request):
             "pool_filter": pool_filter,
             "reporter_filter": reporter_filter,
             "next_url": request.get_full_path(),
+            "odf_available": office_pdf.available(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
             "batch_msg": (
                 f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
@@ -204,8 +209,9 @@ def doc_list(request):
 @require_POST
 @role_required()
 def doc_batch_tag(request):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=area")
+    denied = require_perm(request, "docs.tag")
+    if denied:
+        return denied
     ids = parse_ids(request.POST)
     tag_id = to_int(request.POST.get("tagid"), 0)
     next_url = request.POST.get("next") or "/docs/"
@@ -237,8 +243,9 @@ def doc_batch_tag(request):
 @require_POST
 @role_required()
 def doc_review(request, doc_id: int, st: int):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=review")
+    denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
+    if denied:
+        return denied
     if st not in (1, 2):
         return HttpResponseBadRequest("审稿状态不合法")
     doc = Doc.objects.filter(pk=doc_id).first()
@@ -252,8 +259,9 @@ def doc_review(request, doc_id: int, st: int):
 @require_POST
 @role_required()
 def doc_delete(request, doc_id: int):
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=del")
+    denied = require_perm(request, "docs.delete", denied_url="/docs/?denied=del")
+    if denied:
+        return denied
     if not Doc.objects.filter(pk=doc_id).exists():
         raise Http404
     # 软删除：进回收站（30 天惰性彻底删除）；彻底删除在回收站页由管理员执行

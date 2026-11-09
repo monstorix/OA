@@ -139,6 +139,27 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
+  /* 临时提示：服务端渲染的 flash 带 data-auto-dismiss="毫秒"，到点自动关闭；
+     常驻提示（警告、范围说明）不写这个属性，保留到用户手动关闭。 */
+  function initAutoDismiss() {
+    document.querySelectorAll('[data-auto-dismiss]').forEach(function (el) {
+      var ms = parseInt(el.getAttribute('data-auto-dismiss'), 10);
+      if (isNaN(ms) || ms < 1000) { ms = 5000; }
+      setTimeout(function () {
+        if (window.bootstrap && window.bootstrap.Alert) {
+          window.bootstrap.Alert.getOrCreateInstance(el).close();
+        } else {
+          el.remove();
+        }
+      }, ms);
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAutoDismiss);
+  } else {
+    initAutoDismiss();
+  }
+
   window.uiToast = toast;
   window.uiConfirm = confirm;
 

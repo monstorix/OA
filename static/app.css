@@ -432,6 +432,70 @@ main { overflow-x: clip; }
   margin-bottom: 1rem;
 }
 
+/* 提示条内部：BS6 的 .alert 已是 flex + gap，模板只需补图标/正文/关闭按钮。
+   `.app-alert-body` 负责多行正文，避免长文本把关闭按钮挤出可视区。 */
+.app-alert-icon { flex: 0 0 auto; margin-top: .1rem; }
+.app-alert-body { flex: 1 1 auto; min-width: 0; }
+.app-alert-body > :last-child { margin-bottom: 0; }
+.alert > .btn-close { flex: 0 0 auto; margin-inline-start: auto; align-self: flex-start; }
+.alert .app-alert-body > ul,
+.alert .app-alert-body > ol { margin-bottom: 0; }
+
+/* 常驻上下文（可见范围、当前筛选）：比 alert 更省纵向空间，不用整块告警色。 */
+.app-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  padding: .4rem .7rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  color: var(--bs-fg-3);
+  font-size: .8125rem;
+}
+.app-note > .bi { flex: 0 0 auto; }
+.app-scope-note {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin-inline-start: .6rem;
+  color: var(--bs-fg-3);
+}
+.app-scope-note > .bi { font-size: .8rem; }
+
+/* 模板体检：默认只占一行，展开后看明细；不再用整块 alert 占位。 */
+.app-check {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  margin-bottom: 1rem;
+}
+.app-check > summary {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .45rem .7rem;
+  color: var(--bs-fg-2);
+  font-size: .8125rem;
+  cursor: pointer;
+  list-style: none;
+}
+.app-check > summary::-webkit-details-marker { display: none; }
+.app-check > summary::after {
+  content: "展开";
+  margin-inline-start: auto;
+  color: var(--bs-fg-3);
+  font-size: .75rem;
+}
+.app-check[open] > summary::after { content: "收起"; }
+.app-check-body {
+  padding: 0 .7rem .6rem;
+  color: var(--bs-fg-3);
+  font-size: .8125rem;
+}
+.app-check-body > :last-child { margin-bottom: 0; }
+
 /* 列表时间列：一行“播/提”，比两列各占 8.5rem 更省宽度 */
 .app-time-line {
   display: flex;

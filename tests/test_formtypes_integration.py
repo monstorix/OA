@@ -203,6 +203,22 @@ def test_invalid_type_code_is_rejected(editor_client):
     assert not FormType.objects.filter(name="非法类型").exists()
 
 
+def test_type_settings_layout_and_columns_scope(editor_client, db):
+    """类型设置拆分为基本信息/生成规则/危险操作；栏目字典只属于串联单。"""
+    rundown = editor_client.get("/templates/type/rundown/?tab=settings&fmt=docx")
+    assert rundown.status_code == 200
+    html = rundown.content.decode("utf-8")
+    for heading in ("基本信息", "生成规则", "栏目字典", "危险操作"):
+        assert heading in html, "类型设置缺少分区：%s" % heading
+    assert "保存设置" in html
+
+    docform = editor_client.get("/templates/type/docform/?tab=settings&fmt=docx")
+    assert docform.status_code == 200
+    html = docform.content.decode("utf-8")
+    assert "基本信息" in html and "危险操作" in html
+    assert "栏目字典" not in html, "栏目字典不应出现在非串联单类型"
+
+
 def test_form_type_title_prefix_saved_and_used(editor_client, db):
     """标题前缀随表单类型保存，供拣稿/条目取值使用。"""
     from core.formtypes import title_prefix_for

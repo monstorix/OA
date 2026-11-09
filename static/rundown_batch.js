@@ -55,6 +55,7 @@
   var allBox = document.getElementById('rdAll');
   var countTag = document.getElementById('rdCount');
   var docxTplSel = document.getElementById('rdDocxTpl');
+  var outFmtSel = document.getElementById('rdOutFmt');
   var exportBtn = document.getElementById('rdExportWord');
   var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
   var exportUrl = bar.getAttribute('data-export-url') || '';
@@ -115,6 +116,7 @@
     var params = new URLSearchParams();
     params.set('ids', ids.sort(function (a, b) { return a - b; }).join(','));
     if (docxTplSel) { params.set('docx_tpl', docxTplSel.value || '0'); }
+    if (outFmtSel) { params.set('fmt', outFmtSel.value || 'docx'); }
 
     if (exportBtn) { exportBtn.disabled = true; }
     try {

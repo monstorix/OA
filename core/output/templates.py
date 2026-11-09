@@ -21,11 +21,19 @@ def norm_reserve_policy(value: str | None) -> str:
     return value if value in RESERVE_POLICIES else RESERVE_KEEP
 
 
-FORMAT_LABELS = {"docx": "Word (.docx)", "xlsx": "Excel (.xlsx)"}
+# 内部格式保持 docx/xlsx（python-docx/openpyxl 的填充入口）；对外描述保持中性，
+# 上传同时接受开放文档格式（ODT/ODS），由 LibreOffice 转成内部格式后填充。
+FORMAT_LABELS = {"docx": "文字文档", "xlsx": "表格文档"}
+FORMAT_HINTS = {"docx": "DOCX / ODT", "xlsx": "XLSX / ODS"}
 FORMAT_EXTENSIONS = {"docx": ".docx", "xlsx": ".xlsx"}
+UPLOAD_SUFFIXES = {"docx": (".docx", ".odt"), "xlsx": (".xlsx", ".ods")}
+ODF_FORMATS = {"docx": "odt", "xlsx": "ods"}
 FORMAT_CONTENT_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "odt": "application/vnd.oasis.opendocument.text",
+    "ods": "application/vnd.oasis.opendocument.spreadsheet",
+    "pdf": "application/pdf",
 }
 FILE_NAMES = {
     ("rundown", "docx"): "rundown_template.docx",
@@ -61,7 +69,7 @@ def template_path(kind: str, fmt: str) -> Path:
     """旧版固定路径（单文件）；新版优先读 OutputTpl，见 ``resolve_template_path``。"""
     name = FILE_NAMES.get((_norm_kind(kind), _norm_fmt(fmt)))
     if name is None:
-        # 稿件模板只支持 Word：给一个必然不存在的路径，调用方按「无模板」处理。
+        # 稿件模板只支持文字文档：给一个必然不存在的路径，调用方按「无模板」处理。
         return Path(settings.MEDIA_ROOT) / "_unsupported_template"
     return Path(settings.MEDIA_ROOT) / name
 

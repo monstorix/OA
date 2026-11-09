@@ -17,8 +17,10 @@
   </div>
 </header>
 
-{% if message %}
-  <div class="alert {% if danger %}theme-danger{% else %}theme-success{% endif %}" role="alert">{{ message }}</div>
+{% if danger %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+{% else %}
+  {% include "_flash.html" with tone="success" icon="bi-check-circle" message=message auto=5000 only %}
 {% endif %}
 
 <div class="row g-3">

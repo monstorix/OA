@@ -18,6 +18,16 @@ def test_rejects_unsupported_suffix():
         office_pdf.convert_to_pdf(b"x", ".txt")
 
 
+def test_same_format_is_passthrough():
+    assert office_pdf.convert_format(b"raw", ".docx", "docx") == b"raw"
+    assert office_pdf.convert_format(b"raw", ".odt", "odt") == b"raw"
+
+
+def test_rejects_unsupported_target():
+    with pytest.raises(office_pdf.PdfConversionError):
+        office_pdf.convert_format(b"x", ".docx", "html")
+
+
 def test_reports_missing_libreoffice(monkeypatch):
     monkeypatch.setattr(office_pdf, "_binary", lambda: None)
     assert office_pdf.available() is False

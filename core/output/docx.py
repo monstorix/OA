@@ -455,7 +455,7 @@ def inspect_docx(data: bytes, kind: str) -> dict:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = archive.namelist()
             if "word/document.xml" not in names:
-                raise DocxTemplateError("文件不是 Word DOCX（缺少 word/document.xml）")
+                raise DocxTemplateError("文件不是有效的 DOCX（缺少 word/document.xml）")
             total = sum(info.file_size for info in archive.infolist())
             compressed = max(1, sum(info.compress_size for info in archive.infolist()))
             if total > MAX_UNCOMPRESSED or total / compressed > MAX_RATIO:

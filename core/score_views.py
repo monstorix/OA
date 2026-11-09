@@ -15,7 +15,8 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core.decorators import role_required
+from core import rbac
+from core.decorators import require_perm, role_required
 from core.doclist import fmt_datetime, fmt_play_date, status_of, tag_map
 from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
@@ -23,8 +24,6 @@ from core.siteconfig import score_total, site_name
 from core.tagconfig import platform_cfg
 from core import scope as doc_scope
 from core import doclist
-from core.common import is_editor
-import core.common as common
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 INT_RE = re.compile(r"^\d+$")
@@ -92,9 +91,12 @@ def _int(raw) -> int:
 
 @role_required()
 def score_page(request):
+    denied = require_perm(request, "scores.view", raise_exception=True)
+    if denied:
+        return denied
     month = _month_norm(request.GET.get("m"))
     start, end, prev_month, next_month = _month_bounds(month)
-    is_editor = common.is_editor(request.user)
+    is_editor = rbac.has_perm(request.user, "scores.edit")
     total = score_total()
     # 记者/标签筛选对所有角色开放；非编辑的可见范围仍限于本人参与的稿件，
     # 因此选他人时会得到空结果，用 filter_hint 说明原因。
@@ -230,8 +232,9 @@ def score_page(request):
 def score_save(request):
     if request.method != "POST":
         return redirect("scores")
-    if not is_editor(request.user):
-        return redirect(reverse("docs_list") + "?denied=review")
+    denied = require_perm(request, "scores.edit", denied_url="/docs/?denied=review")
+    if denied:
+        return denied
     month = _month_norm(request.POST.get("m"))
     start, end, _, _ = _month_bounds(month)
     total = score_total()
@@ -325,7 +328,7 @@ def _report_groups(start: date, end: date):
 
 @role_required()
 def score_report(request):
-    if not is_editor(request.user):
+    if not rbac.has_perm(request.user, "scores.edit"):
         return HttpResponse("仅编辑与管理员可导出报表", status=403)
     month = _month_norm(request.GET.get("m"))
     start, end, _, _ = _month_bounds(month)

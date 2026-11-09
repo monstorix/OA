@@ -12,7 +12,7 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.test import Client
 from docx import Document
 
-from core import rbac
+from core import office_pdf, rbac
 from core.models import OAUser, Rundown, RundownItem
 
 pytestmark = pytest.mark.integration
@@ -115,6 +115,22 @@ def test_export_follows_current_filter(editor_client, db):
     with zipfile.ZipFile(BytesIO(all_rows.content)) as archive:
         combined = "\n".join(_docx_text(archive.read(name)) for name in archive.namelist())
     assert "范围内-条目1" in combined and "范围外-条目1" in combined
+
+
+@pytest.mark.skipif(not office_pdf.available(), reason="LibreOffice 未安装")
+def test_export_open_document_formats(editor_client, db):
+    """串联单可导出 ODT / ODS；开放格式经 LibreOffice 转换。"""
+    rundown = _make("开放格式", date(2026, 11, 7), items=1)
+
+    odt = editor_client.get("/rundown/export/", {"ids": str(rundown.id), "fmt": "odt"})
+    assert odt.status_code == 200
+    assert odt["Content-Type"] == "application/vnd.oasis.opendocument.text"
+    assert odt.content[:2] == b"PK", "ODT 应为 ZIP 容器"
+
+    ods = editor_client.get("/rundown/%d/xlsx/" % rundown.id, {"fmt": "ods"})
+    assert ods.status_code == 200
+    assert ods["Content-Type"] == "application/vnd.oasis.opendocument.spreadsheet"
+    assert ods.content[:2] == b"PK", "ODS 应为 ZIP 容器"
 
 
 def test_batch_actions_appear_only_with_selection(editor_client, db):
