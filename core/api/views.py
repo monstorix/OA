@@ -16,7 +16,7 @@ from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.urls import reverse
 
-from core import docform_views, doclist, htmlsan, rd_common
+from core import docform_common, doclist, htmlsan, rd_common
 from core.api import (
     SCOPE_DOCFORMS_READ,
     SCOPE_DOCS_READ,
@@ -220,8 +220,8 @@ def docform_detail(request, doc_id: int):
     doc = _doc_or_404(doc_id)
     tpl_id = opt_int_param(request, "tpl") or 0
     # 与打印页同源：直接复用模板装载与取值逻辑，避免两套版式口径漂移
-    tpl = docform_views._template_for(tpl_id)
-    payload = docform_views._build_doc_payload(doc, tpl, platform_cfg())
+    tpl = docform_common._template_for(tpl_id)
+    payload = docform_common._build_doc_payload(doc, tpl, platform_cfg())
     rows = [
         {
             "height": row["height"],

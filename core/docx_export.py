@@ -18,7 +18,7 @@ from html.parser import HTMLParser
 from io import BytesIO
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
@@ -195,16 +195,96 @@ def _write_runs(paragraph, runs: list[dict], *, font_pt: float = BODY_FONT_PT) -
             _set_east_asian(run)
 
 
+def _parse_html(html: str) -> _BlockParser:
+    parser = _BlockParser()
+    parser.feed(html or "")
+    parser.close()
+    parser._close_block()
+    return parser
+
+
+def _style_paragraph(paragraph, block: dict) -> None:
+    """按稿件正文口径设置段落样式（与 ``html_to_docx`` 保持一致）。"""
+    fmt = paragraph.paragraph_format
+    fmt.line_spacing = LINE_SPACING
+    fmt.space_after = Pt(3)
+    align = _ALIGN_MAP.get(block["align"])
+    if align is not None:
+        paragraph.alignment = align
+    level = _HEADING_LEVELS.get(block["kind"])
+    if level:
+        fmt.space_before = Pt(6)
+    elif block["indent"] and block["kind"] in ("p", "div"):
+        fmt.first_line_indent = Pt(BODY_FONT_PT * 2)
+    font_pt = BODY_FONT_PT + max(0, 4 - level) if level else BODY_FONT_PT
+    _write_runs(paragraph, block["runs"], font_pt=font_pt)
+
+
+def _add_table(document, rows: list[list[dict]]):
+    cols = max((len(row) for row in rows), default=0)
+    if not cols:
+        return None
+    table = document.add_table(rows=len(rows), cols=cols)
+    table.style = "Table Grid"
+    for row_index, row in enumerate(rows):
+        for col_index in range(cols):
+            cell = table.cell(row_index, col_index)
+            cell.paragraphs[0].paragraph_format.space_after = Pt(0)
+            if col_index < len(row):
+                cell_info = row[col_index]
+                runs = cell_info["runs"]
+                if cell_info.get("header"):
+                    runs = [{**run, "bold": True} for run in runs]
+                _write_runs(cell.paragraphs[0], runs, font_pt=10.5)
+    return table
+
+
+def _write_blocks(document, blocks: list[dict], tables: list[list[list[dict]]]) -> list:
+    """在文档末尾生成正文块，按生成顺序返回 XML 元素。"""
+    elements = []
+    for block in blocks:
+        if block["kind"] == "pagebreak":
+            paragraph = document.add_paragraph()
+            paragraph.add_run().add_break(WD_BREAK.PAGE)
+            elements.append(paragraph._p)
+            continue
+        paragraph = document.add_paragraph()
+        _style_paragraph(paragraph, block)
+        elements.append(paragraph._p)
+    for rows in tables:
+        table = _add_table(document, rows)
+        if table is not None:
+            elements.append(table._tbl)
+    return elements
+
+
+def insert_html_blocks(document, html: str, *, anchor=None, after: bool = False) -> list:
+    """把 HTML 正文按块插入现有文档。
+
+    ``anchor`` 为空时追加到末尾；否则插到该段落之前（``after=True`` 为之后）。
+    段落、标题、列表、分页与简单表格都按原生 Word 结构写入，不做纯文本降级。
+    """
+    parser = _parse_html(html)
+    elements = _write_blocks(document, parser.blocks, parser.tables)
+    if anchor is None:
+        return elements
+    cursor = anchor._element
+    for element in elements:
+        if after:
+            cursor.addnext(element)
+            cursor = element
+        else:
+            anchor._element.addprevious(element)
+    return elements
+
+
 def html_to_docx(title: str, html: str, *, header_lines: list[str] | None = None) -> bytes:
     """把稿件正文 HTML 转成 .docx 字节流。
 
     title：稿件标题（写入首行，居中加粗）；header_lines：可选的稿件信息行
     （审播单打包时用于标注记者/播出日期等）。
     """
-    parser = _BlockParser()
-    parser.feed(html or "")
-    parser.close()
-    parser._close_block()
+    parser = _parse_html(html)
 
     document = Document()
     normal = document.styles["Normal"]
@@ -224,41 +304,7 @@ def html_to_docx(title: str, html: str, *, header_lines: list[str] | None = None
         _write_runs(paragraph, [{"text": line, "bold": False, "italic": False,
                                  "underline": False, "strike": False}], font_pt=10.5)
 
-    for block in parser.blocks:
-        if block["kind"] == "pagebreak":
-            document.add_page_break()
-            continue
-        paragraph = document.add_paragraph()
-        fmt = paragraph.paragraph_format
-        fmt.line_spacing = LINE_SPACING
-        fmt.space_after = Pt(3)
-        align = _ALIGN_MAP.get(block["align"])
-        if align is not None:
-            paragraph.alignment = align
-        level = _HEADING_LEVELS.get(block["kind"])
-        if level:
-            fmt.space_before = Pt(6)
-        elif block["indent"] and block["kind"] in ("p", "div"):
-            fmt.first_line_indent = Pt(BODY_FONT_PT * 2)
-        font_pt = BODY_FONT_PT + max(0, 4 - level) if level else BODY_FONT_PT
-        _write_runs(paragraph, block["runs"], font_pt=font_pt)
-
-    for rows in parser.tables:
-        cols = max((len(row) for row in rows), default=0)
-        if not cols:
-            continue
-        table = document.add_table(rows=len(rows), cols=cols)
-        table.style = "Table Grid"
-        for row_index, row in enumerate(rows):
-            for col_index in range(cols):
-                cell = table.cell(row_index, col_index)
-                cell.paragraphs[0].paragraph_format.space_after = Pt(0)
-                if col_index < len(row):
-                    cell_info = row[col_index]
-                    runs = cell_info["runs"]
-                    if cell_info.get("header"):
-                        runs = [{**run, "bold": True} for run in runs]
-                    _write_runs(cell.paragraphs[0], runs, font_pt=10.5)
+    _write_blocks(document, parser.blocks, parser.tables)
 
     buffer = BytesIO()
     document.save(buffer)

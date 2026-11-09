@@ -30,6 +30,15 @@
             <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
           {% endfor %}
         </select>
+        {% if docx_tpls %}
+        <select class="form-control" id="rdDocxTpl" aria-label="Word 文件模板" style="width:12rem;"
+                title="下载 doc 与模板 PDF 使用的 Word 设计">
+          <option value="0"{% if not docx_tpl_id %} selected{% endif %}>默认 Word 模板</option>
+          {% for item in docx_tpls %}
+            <option value="{{ item.id }}"{% if item.id == docx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
         <button type="button" class="btn-outline theme-secondary btn-sm" id="rdEditBtn"{% if not print_rows %} disabled title="本单暂无条目"{% endif %}>
           <i class="bi bi-pencil me-1"></i>编辑信息
         </button>
@@ -43,16 +52,17 @@
             <i class="bi bi-download" aria-hidden="true"></i>
           </button>
           <div class="menu">
-            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}" download>下载 doc</a>
+            <a class="menu-item" data-rd-docx href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>下载 doc</a>
             <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}" download>下载纯文本</a>
             <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}{% if tpl.id %}?tpl={{ tpl.id }}{% endif %}" download>下载 XLSX</a>
             {% if pdf_available %}
-            <a class="menu-item" href="{% url 'rd_pdf' rd.id %}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
+            <a class="menu-item" data-rd-pdf href="{% url 'rd_pdf' rd.id %}{% if docx_tpl_id %}?docx_tpl={{ docx_tpl_id }}{% endif %}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
             {% endif %}
           </div>
         </div>
         {% if file_tpl_pdf %}
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'rd_pdf' rd.id %}"
+        <a class="btn-solid theme-primary btn-sm" data-rd-pdf
+           href="{% url 'rd_pdf' rd.id %}{% if docx_tpl_id %}?docx_tpl={{ docx_tpl_id }}{% endif %}"
            target="_blank" rel="noopener">
           <i class="bi bi-printer me-1"></i>模板 PDF
         </a>
@@ -124,5 +134,28 @@
   {{ ed_data|json_script:"rdEdData" }}
   <script src="{% static 'bs_ui.js' %}?v=20261102"></script>
   <script src="{% static 'rundown_print.js' %}?v=20261102"></script>
+  <script>
+    (function () {
+      var picker = document.getElementById('rdDocxTpl');
+      if (!picker) return;
+      function sync() {
+        var id = picker.value || '0';
+        document.querySelectorAll('[data-rd-pdf]').forEach(function (link) {
+          var url = link.getAttribute('href').split('?')[0];
+          link.setAttribute('href', id === '0' ? url : url + '?docx_tpl=' + encodeURIComponent(id));
+        });
+        document.querySelectorAll('[data-rd-docx]').forEach(function (link) {
+          var url = new URL(link.getAttribute('href'), window.location.origin);
+          if (id === '0') {
+            url.searchParams.delete('docx_tpl');
+          } else {
+            url.searchParams.set('docx_tpl', id);
+          }
+          link.setAttribute('href', url.pathname + url.search);
+        });
+      }
+      picker.addEventListener('change', sync);
+    })();
+  </script>
 </body>
 </html>

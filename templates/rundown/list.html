@@ -51,7 +51,7 @@
         <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="Word 文件模板" style="max-width:14rem;">
           <option value="0">默认模板</option>
           {% for tpl in output_tpls %}
-            <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
+            <option value="{{ tpl.id }}">{{ tpl.type_name }} · {{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
           {% endfor %}
         </select>
       </span>

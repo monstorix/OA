@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from core import rd_edit, rd_export, rd_list
+from core import rd_edit, rd_list, rd_output
 
 urlpatterns = [
     path("", rd_list.rd_list, name="rd_list"),
@@ -10,7 +10,7 @@ urlpatterns = [
     path("pick/", rd_list.rd_pick, name="rd_pick"),
     path("options/", rd_list.rd_options, name="rd_options"),
     path("append-docs/", rd_list.rd_append_docs, name="rd_append_docs"),
-    path("export/", rd_export.rd_export, name="rd_export"),
+    path("export/", rd_output.rd_export, name="rd_export"),
     path("<int:rd_id>/edit/", rd_edit.rd_edit, name="rd_edit"),
     path("<int:rd_id>/meta/", rd_edit.rd_meta, name="rd_meta"),
     path("<int:rd_id>/apply-col/", rd_edit.rd_apply_col, name="rd_apply_col"),
@@ -33,7 +33,7 @@ urlpatterns = [
         name="rd_move_item",
     ),
     path("<int:rd_id>/delete/", rd_list.rd_delete, name="rd_delete"),
-    path("<int:rd_id>/print/", rd_export.rd_print, name="rd_print"),
-    path("<int:rd_id>/pdf/", rd_export.rd_pdf, name="rd_pdf"),
-    path("<int:rd_id>/xlsx/", rd_export.rd_xlsx, name="rd_xlsx"),
+    path("<int:rd_id>/print/", rd_output.rd_print, name="rd_print"),
+    path("<int:rd_id>/pdf/", rd_output.rd_pdf, name="rd_pdf"),
+    path("<int:rd_id>/xlsx/", rd_output.rd_xlsx, name="rd_xlsx"),
 ]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from core.template_layout import is_list_rows, row_signature
+from core.output.layout import is_list_rows, row_signature
 
 pytestmark = pytest.mark.unit
 

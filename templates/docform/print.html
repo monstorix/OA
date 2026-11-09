@@ -89,14 +89,14 @@
               <select class="form-control form-control-sm mt-1 mb-2" id="dfDocxTpl" name="docx_tpl">
                 <option value="0"{% if not docx_tpl_id %} selected{% endif %}>默认模板</option>
                 {% for item in docx_tpls %}
-                  <option value="{{ item.id }}"{% if item.id == docx_tpl_id %} selected{% endif %}>{{ item.name }}{% if item.default %}（默认）{% endif %}</option>
+                  <option value="{{ item.id }}"{% if item.id == docx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
                 {% endfor %}
               </select>
               <label class="small fg-3" for="dfXlsxTpl">Excel 模板</label>
               <select class="form-control form-control-sm mt-1 mb-3" id="dfXlsxTpl" name="xlsx_tpl">
                 <option value="0"{% if not xlsx_tpl_id %} selected{% endif %}>默认模板</option>
                 {% for item in xlsx_tpls %}
-                  <option value="{{ item.id }}"{% if item.id == xlsx_tpl_id %} selected{% endif %}>{{ item.name }}{% if item.default %}（默认）{% endif %}</option>
+                  <option value="{{ item.id }}"{% if item.id == xlsx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
                 {% endfor %}
               </select>
               <button class="btn-solid theme-primary btn-sm w-100" type="submit">应用模板</button>

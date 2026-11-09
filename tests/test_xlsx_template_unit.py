@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook
 
-from core.xlsx_template import XlsxTemplateError, inspect_xlsx
+from core.output.xlsx import XlsxTemplateError, inspect_xlsx
 
 pytestmark = pytest.mark.unit
 

@@ -304,6 +304,47 @@ class RundownCol(models.Model):
         ordering = ["sortno", "id"]
 
 
+class FormType(models.Model):
+    """表单类型：一套「数据源 + 模板集合」的可维护定义。
+
+    ``code`` 与 ``OutputTpl.kind`` 同值；``source`` 决定字段契约、可用格式
+    与打印/导出时使用的数据装配器。内置三类由迁移写入。
+    """
+
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=50)
+    source = models.CharField(max_length=20, default="rundown")
+    icon = models.CharField(max_length=40, default="bi-file-earmark-text")
+    sortno = models.IntegerField(default=0)
+    enabled = models.BooleanField(default=True)
+    remark = models.CharField(max_length=255, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "form_type"
+        ordering = ["sortno", "id"]
+
+
+class StaticToken(models.Model):
+    """全局静态填充令牌（键值对，供所有表单类型的模板使用）。
+
+    ``key`` 不含大括号，模板中写作 ``{key}``；内置令牌优先，静态值只补位。
+    """
+
+    key = models.CharField(max_length=30, unique=True)
+    label = models.CharField(max_length=50, default="")
+    value = models.CharField(max_length=255, default="")
+    enabled = models.BooleanField(default=True)
+    sortno = models.IntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        managed = True
+        db_table = "static_token"
+        ordering = ["sortno", "key"]
+
+
 class DocformTpl(models.Model):
     """审播单模板。"""
 
@@ -334,6 +375,8 @@ class OutputTpl(models.Model):
     fmt = models.CharField(max_length=10)
     name = models.CharField(max_length=50)
     file = models.FileField(upload_to="output_tpl/%Y%m")
+    # 列表式模板的预留行处理：keep=保留空行并继续编号，trim=删除未用空行。
+    reserve_policy = models.CharField(max_length=10, default="keep")
     is_default = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

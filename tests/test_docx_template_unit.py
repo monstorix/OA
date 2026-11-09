@@ -7,14 +7,14 @@ from io import BytesIO
 import pytest
 from docx import Document
 
-from core.docx_template import (
+from core.output.docx import (
     DocxTemplateError,
     build_builtin_docx,
     fill_docx,
     inspect_docx,
     replace_in_paragraph,
 )
-from core.template_fields import (
+from core.output.contracts import (
     known_tokens,
     sample_header,
     sample_items,
@@ -166,7 +166,7 @@ def test_fill_docx_single_slot_form_one_page_per_item():
 
 
 def test_fill_docx_reserved_list_rows_fill_one_per_row():
-    """列表式模板预留多行：一行一项，不足项清空，不按篇复制整表。"""
+    """列表式模板预留多行：一行一项，不足项清空但序号继续，不按篇复制整表。"""
     doc = Document()
     table = doc.add_table(rows=9, cols=3)
     for index, text in enumerate(["序号", "标题", "备注"]):
@@ -189,13 +189,77 @@ def test_fill_docx_reserved_list_rows_fill_one_per_row():
     result = Document(BytesIO(out))
     assert len(result.tables) == 1, "三篇不应复制成三张表"
     rows = result.tables[0].rows
-    assert len(rows) == 9, "预留行数不应变化"
+    assert len(rows) == 9, "keep 策略下预留行数不应变化"
     assert [cell.text for cell in rows[1].cells] == ["1", "头条", "一"]
     assert [cell.text for cell in rows[2].cells] == ["2", "次条", "二"]
     assert [cell.text for cell in rows[3].cells] == ["3", "三条", "三"]
-    for row in rows[4:]:
-        assert [cell.text.strip() for cell in row.cells] == ["", "", ""], "预留行未清空"
+    for seq, row in enumerate(rows[4:], start=4):
+        assert [cell.text.strip() for cell in row.cells] == [str(seq), "", ""], "空行应继续编号"
     assert "{i_" not in _table_text(result)
+
+
+def test_fill_docx_trim_removes_unused_reserved_rows():
+    doc = Document()
+    table = doc.add_table(rows=9, cols=3)
+    for row in range(1, 9):
+        for index, token in enumerate(["{i_seq}", "{i_title}", "{i_remark}"]):
+            table.cell(row, index).text = token
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    out = fill_docx(
+        buffer.getvalue(), {},
+        [
+            {"{i_seq}": "1", "{i_title}": "头条", "{i_remark}": "一"},
+            {"{i_seq}": "2", "{i_title}": "次条", "{i_remark}": "二"},
+            {"{i_seq}": "3", "{i_title}": "三条", "{i_remark}": "三"},
+        ],
+        reserve_policy="trim",
+    )
+
+    result = Document(BytesIO(out))
+    assert len(result.tables[0].rows) == 4, "trim 应只保留表头 + 实际条目行"
+    assert [cell.text for cell in result.tables[0].rows[3].cells] == ["3", "三条", "三"]
+    assert "{i_" not in _table_text(result)
+
+
+def test_fill_docx_list_rows_extend_in_same_table_when_over_reserved():
+    """条目超出预留行：在同一张表内续行，而不是复制整表成新页。"""
+    doc = Document()
+    table = doc.add_table(rows=9, cols=2)
+    for row in range(1, 9):
+        for index, token in enumerate(["{i_seq}", "{i_title}"]):
+            table.cell(row, index).text = token
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    items = [{"{i_seq}": str(i), "{i_title}": "第%d条" % i} for i in range(1, 11)]
+    out = fill_docx(buffer.getvalue(), {}, items)
+
+    result = Document(BytesIO(out))
+    assert len(result.tables) == 1, "列表式超出容量应表内续行，不应复制整表"
+    rows = result.tables[0].rows
+    assert len(rows) == 11
+    assert [cell.text for cell in rows[10].cells] == ["10", "第10条"]
+    assert "{i_" not in _table_text(result)
+
+
+def test_fill_docx_keep_with_no_items_keeps_numbered_blank_rows():
+    doc = Document()
+    table = doc.add_table(rows=4, cols=2)
+    for row in range(1, 4):
+        for index, token in enumerate(["{i_seq}", "{i_title}"]):
+            table.cell(row, index).text = token
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    out = fill_docx(buffer.getvalue(), {}, [])
+
+    result = Document(BytesIO(out))
+    rows = result.tables[0].rows
+    assert len(rows) == 4
+    assert [row.cells[0].text for row in rows[1:]] == ["1", "2", "3"]
+    assert all(row.cells[1].text.strip() == "" for row in rows[1:])
 
 
 def _table_text(document) -> str:
@@ -232,6 +296,61 @@ def test_rejects_non_docx():
         inspect_docx(b"not a docx", "rundown")
 
 
+def test_builtin_doc_template_inserts_body_blocks():
+    data = build_builtin_docx("doc")
+    result = inspect_docx(data, "doc")
+    assert result["unknown"] == []
+    assert result["has_body"] is True
+    assert result["has_item"] is False
+
+    body = "<p>第一段正文</p><p>第二段正文</p>"
+    filled = fill_docx(
+        data, sample_header("doc"), sample_items("doc"), body_html=body)
+    document = Document(BytesIO(filled))
+    texts = [p.text for p in document.paragraphs]
+    assert "第一段正文" in texts
+    assert "第二段正文" in texts
+    assert scan_tokens("\n".join(texts)) == set()
+    assert "审核：" not in "\n".join(texts), "内置稿件模板不应强制稿头字段"
+
+
+def test_body_placeholder_replaced_in_place():
+    document = Document()
+    document.add_paragraph("导语：")
+    document.add_paragraph("{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    out = fill_docx(buffer.getvalue(), {"{title}": "标题"}, [], body_html="<p>正文段落</p>")
+    result = Document(BytesIO(out))
+    assert [p.text for p in result.paragraphs] == ["导语：", "正文段落"]
+
+
+def test_body_placeholder_with_lead_text_inserts_after():
+    document = Document()
+    document.add_paragraph("正文：{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    out = fill_docx(buffer.getvalue(), {}, [], body_html="<p>正文段落</p>")
+    result = Document(BytesIO(out))
+    assert [p.text for p in result.paragraphs] == ["正文：", "正文段落"]
+
+
+def test_body_placeholder_inserts_html_table():
+    document = Document()
+    document.add_paragraph("{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    out = fill_docx(
+        buffer.getvalue(), {}, [], body_html="<table><tr><td>甲</td><td>乙</td></tr></table>")
+    result = Document(BytesIO(out))
+    assert len(result.tables) == 1
+    assert result.tables[0].cell(0, 0).text == "甲"
+    assert result.tables[0].cell(0, 1).text == "乙"
+
+
 @pytest.mark.parametrize("kind", ["rundown", "docform"])
 def test_builtin_template_tokens_are_known_and_fillable(kind):
     data = build_builtin_docx(kind)
@@ -250,7 +369,7 @@ def test_builtin_template_tokens_are_known_and_fillable(kind):
 
 
 def test_sample_items_match_known_tokens():
-    for kind in ("rundown", "docform"):
+    for kind in ("rundown", "docform", "doc"):
         for item in sample_items(kind):
             assert set(item) <= known_tokens(kind), "%s 示例令牌越界" % kind
 
