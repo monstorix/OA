@@ -50,9 +50,12 @@ PAGES = [
     ("picker", "/docform/"),
     ("scores", "/scores/"),
     ("search", "/search/?ssxs=shi&keyword=h"),
-    ("templates-rd", "/templates/?doc=rundown&path=table"),
-    ("templates-xlsx", "/templates/?doc=rundown&path=xlsx"),
-    ("templates-df", "/templates/?doc=docform&path=table"),
+    ("templates", "/templates/"),
+    ("templates-type", "/templates/type/rundown/"),
+    ("templates-tokens", "/templates/tokens/"),
+    ("templates-legacy", "/templates/legacy/"),
+    ("templates-xlsx", "/templates/type/rundown/?fmt=xlsx"),
+    ("templates-df", "/templates/type/docform/?fmt=xlsx"),
     ("tags", "/tags/"),
     ("users", "/users/"),
     ("site", "/site/"),
@@ -177,7 +180,7 @@ def main() -> int:
         pages.append(("docs-edit", "/docs/%d/edit/" % doc.id))
     tpl = RundownTpl.objects.order_by("id").first()
     if tpl:
-        pages.append(("templates-copy", "/templates/?doc=rundown&path=table&copy=%d" % tpl.id))
+        pages.append(("templates-new-type", "/templates/?new_type=1"))
 
     os.makedirs(SHOTS, exist_ok=True)
     store = SessionStore()

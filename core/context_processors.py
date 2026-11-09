@@ -56,7 +56,8 @@ NAV_SECTIONS = (
             ("tags_list", "标签库", "bi-tags",
              {"tags_list", "tag_attach", "tag_attach_apply", "tag_maint"}, "tags.manage"),
             ("templates", "模板与栏目", "bi-layout-text-window",
-             {"templates", "template_save", "template_delete"}, "templates.manage"),
+             {"templates", "templates_type", "templates_tokens", "templates_legacy",
+              "template_save", "template_delete"}, "templates.manage"),
         ),
     },
     {

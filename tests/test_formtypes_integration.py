@@ -1,0 +1,212 @@
+"""动态表单类型与按数据源解析的集成测试（独立 PG 测试库）。
+
+    pytest -m integration tests/test_formtypes_integration.py
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.conf import settings
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from docx import Document
+from io import BytesIO
+from pathlib import Path
+
+from core import rbac, tpldefault
+from core.formtypes import source_kinds, source_of, type_by_code
+from core.http_utils import DOCX_CONTENT_TYPE
+from core.models import DocformTpl, FormType, OAUser, OutputTpl, RundownTpl
+from core.output.docx import build_builtin_docx
+from core.output.templates import (
+    delete_output_template,
+    output_templates_for,
+    resolve_template_info_for,
+    save_output_template,
+    template_path,
+)
+
+pytestmark = pytest.mark.integration
+
+
+def _session_client(uid: int, group: str = "") -> Client:
+    if group:
+        rbac.set_user_group(uid, group)
+    rbac.bust_cache()
+    store = SessionStore()
+    store["uid"] = uid
+    store.save()
+    client = Client(HTTP_HOST="localhost")
+    client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+    return client
+
+
+@pytest.fixture
+def editor_client(db):
+    user = OAUser.objects.create(username="__ft_editor__")
+    return _session_client(user.id, "admin")
+
+
+@pytest.fixture
+def media_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "MEDIA_ROOT", str(tmp_path))
+    return tmp_path
+
+
+def test_seed_types_exist(db):
+    for code, source in (("rundown", "rundown"), ("docform", "docform"), ("doc", "doc")):
+        row = type_by_code(code)
+        assert row is not None, "迁移未写入内置类型 %s" % code
+        assert source_of(code) == source
+
+
+def test_source_resolution_prefers_type_order_and_explicit_id(editor_client, media_root):
+    custom = FormType.objects.create(
+        code="audio_form", name="录音登记表", source="rundown", sortno=-1)
+    first = save_output_template(
+        "audio_form", "docx", "录音版", build_builtin_docx("rundown"), "audio.docx")
+    second = save_output_template(
+        "rundown", "docx", "标准版", build_builtin_docx("rundown"), "std.docx")
+
+    kinds = source_kinds("rundown")
+    assert kinds[0] == custom.code, "排序靠前的类型应优先"
+    path, policy = resolve_template_info_for(kinds, "docx")
+    assert path == Path(first.file.path), "未指定时应取首个类型默认模板"
+    assert policy == "keep"
+
+    path, _ = resolve_template_info_for(kinds, "docx", second.id)
+    assert path == Path(second.file.path), "显式模板 id 应优先"
+    path, _ = resolve_template_info_for(kinds, "docx", 999999)
+    assert path == Path(first.file.path), "无效 id 应回退默认顺序"
+
+    custom.enabled = False
+    custom.save(update_fields=["enabled"])
+    path, _ = resolve_template_info_for(source_kinds("rundown"), "docx")
+    assert path == Path(second.file.path), "停用类型不应参与默认解析"
+
+
+def test_source_resolution_falls_back_to_legacy_file(editor_client, media_root):
+    legacy = template_path("rundown", "docx")
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_bytes(build_builtin_docx("rundown"))
+    path, policy = resolve_template_info_for(source_kinds("rundown"), "docx")
+    assert path == legacy
+    assert policy == "keep"
+
+
+def test_create_type_upload_and_fill(editor_client, media_root):
+    response = editor_client.post(
+        "/templates/?doc=rundown&fmt=docx",
+        {"action": "formtype_save", "code": "audio_form", "name": "录音登记表",
+         "source": "rundown", "sortno": "-1", "enabled": "1"},
+    )
+    assert response.status_code == 302
+    row = FormType.objects.get(code="audio_form")
+    assert row.name == "录音登记表"
+
+    upload = SimpleUploadedFile(
+        "audio.docx", build_builtin_docx("rundown"), content_type=DOCX_CONTENT_TYPE)
+    response = editor_client.post(
+        "/templates/?doc=audio_form&fmt=docx",
+        {"action": "file_upload", "kind": "audio_form", "fmt": "docx",
+         "name": "录音 Word", "file": upload},
+    )
+    assert response.status_code == 302
+    assert "msg=fileok" in response["Location"]
+    tpl = OutputTpl.objects.get(kind="audio_form", fmt="docx")
+    assert tpl.is_default
+    assert tpl.file.path and tpl.file.path.endswith(".docx")
+
+    page = editor_client.get("/templates/?doc=audio_form&fmt=docx")
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert "录音登记表" in html
+    assert "录音 Word" in html
+
+    fill = editor_client.get(
+        "/templates/?doc=audio_form&fmt=docx&download=test-docx-audio_form")
+    assert fill.status_code == 200
+    document = Document(BytesIO(fill.content))
+    text = "\n".join(p.text for p in document.paragraphs)
+    for table in document.tables:
+        for row in table.rows:
+            text += "\n" + "\n".join(cell.text for cell in row.cells)
+    assert "县城新区正式通车" in text, "自定义类型没有套用绑定数据源的示例数据"
+
+    download = editor_client.get(
+        "/templates/?doc=audio_form&fmt=docx&download=tpl-%d" % tpl.id)
+    assert download.status_code == 200
+    assert download.content[:2] == b"PK"
+
+
+def test_custom_docform_type_is_available_to_print(editor_client, media_root):
+    FormType.objects.create(
+        code="audit_custom", name="自定义审播单", source="docform", sortno=-1)
+    save_output_template(
+        "audit_custom", "docx", "自定义审播", build_builtin_docx("docform"), "audit.docx")
+
+    from core.docform_output import _file_tpls
+
+    rows = _file_tpls("docx")
+    assert rows, "按数据源汇总的审播单模板为空"
+    assert rows[0]["type_name"] == "自定义审播单"
+    assert rows[0]["name"] == "自定义审播"
+
+
+def test_custom_rundown_type_is_available_to_export(editor_client, media_root):
+    FormType.objects.create(
+        code="rundown_custom", name="自定义串联单", source="rundown", sortno=-1)
+    save_output_template(
+        "rundown_custom", "docx", "自定义版", build_builtin_docx("rundown"), "custom.docx")
+
+    rows = list(output_templates_for(source_kinds("rundown"), "docx"))
+    assert rows and rows[0].kind == "rundown_custom"
+
+
+def test_type_delete_requires_empty_templates(editor_client, media_root):
+    row = FormType.objects.create(
+        code="tmp_type", name="临时类型", source="rundown", sortno=9)
+    save_output_template(
+        "tmp_type", "docx", "临时模板", build_builtin_docx("rundown"), "tmp.docx")
+
+    response = editor_client.post(
+        "/templates/?doc=tmp_type&fmt=docx",
+        {"action": "formtype_delete", "id": str(row.id)})
+    assert response.status_code == 302
+    assert "msg=typebusy" in response["Location"]
+    assert FormType.objects.filter(pk=row.id).exists()
+
+    delete_output_template(OutputTpl.objects.get(kind="tmp_type").id)
+    response = editor_client.post(
+        "/templates/?doc=tmp_type&fmt=docx",
+        {"action": "formtype_delete", "id": str(row.id)})
+    assert response.status_code == 302
+    assert "msg=typedel" in response["Location"]
+    assert not FormType.objects.filter(pk=row.id).exists()
+
+
+def test_invalid_type_code_is_rejected(editor_client):
+    response = editor_client.post(
+        "/templates/?doc=rundown&fmt=docx",
+        {"action": "formtype_save", "code": "Bad Code", "name": "非法类型",
+         "source": "rundown", "sortno": "9"})
+    assert response.status_code == 302
+    assert "msg=typecode" in response["Location"]
+    assert not FormType.objects.filter(name="非法类型").exists()
+
+
+def test_legacy_purge_clears_rows_and_defaults(editor_client, db):
+    rt = RundownTpl.objects.create(name="旧串联单")
+    dt = DocformTpl.objects.create(name="旧审播单", rowdef="稿件标题|title")
+    tpldefault.set_default_id("rundown", rt.id)
+    tpldefault.set_default_id("docform", dt.id)
+
+    response = editor_client.post(
+        "/templates/?doc=rundown&fmt=docx", {"action": "legacy_purge"})
+    assert response.status_code == 302
+    assert "msg=legacyoff" in response["Location"]
+    assert not RundownTpl.objects.filter(pk=rt.id).exists()
+    assert not DocformTpl.objects.filter(pk=dt.id).exists()
+    assert tpldefault.get_default_id("rundown") == 0
+    assert tpldefault.get_default_id("docform") == 0

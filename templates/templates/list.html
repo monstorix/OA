@@ -1,0 +1,221 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}模板工作台 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <h1 class="app-page-title">模板工作台</h1>
+  <span class="app-page-sub">表单类型决定数据来源；模板在 Word / Excel 中设计，系统负责识别、填充与导出。</span>
+  <div class="app-page-actions">
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建表单类型
+    </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{{ tokens_url }}">
+      <i class="bi bi-braces me-1" aria-hidden="true"></i>令牌手册
+    </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{{ legacy_url }}">
+      <i class="bi bi-archive me-1" aria-hidden="true"></i>旧版自制表清理
+      {% if legacy_counts.rundown or legacy_counts.docform %}
+        <span class="badge badge-subtle theme-secondary ms-1">{{ legacy_counts.rundown|add:legacy_counts.docform }}</span>
+      {% endif %}
+    </a>
+  </div>
+</header>
+
+{% if message %}
+  <div class="alert theme-info" role="alert">{{ message }}</div>
+{% endif %}
+
+{% if form_types %}
+  <section class="app-list">
+    <header class="app-list-head">
+      <h2 class="app-list-title">表单类型</h2>
+      <span class="badge badge-subtle theme-secondary">共 {{ form_types|length }} 类</span>
+      <span class="app-list-hint">每个类型可挂多套 Word / Excel 模板；同格式只有一套生效。</span>
+    </header>
+
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle">
+        <thead>
+          <tr>
+            <th scope="col">表单类型</th>
+            <th scope="col" class="d-none md:d-table-cell">数据源</th>
+            <th scope="col" class="d-none lg:d-table-cell">可用格式</th>
+            <th scope="col">模板</th>
+            <th scope="col" class="d-none lg:d-table-cell">默认模板</th>
+            <th scope="col">状态</th>
+            <th scope="col" style="width:8.5rem;">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for item in form_types %}
+          <tr>
+            <td>
+              <a class="app-title-link" href="{% url 'templates_type' item.code %}">
+                <i class="bi {{ item.icon|default:'bi-file-earmark-text' }} me-1" aria-hidden="true"></i>{{ item.name }}
+              </a>
+              <div class="app-list-hint"><code>{{ item.code }}</code></div>
+            </td>
+            <td class="d-none md:d-table-cell">{{ item.source_label }}</td>
+            <td class="d-none lg:d-table-cell">
+              {% for fmt in item.formats %}
+                <span class="badge badge-subtle theme-secondary">{{ fmt }}</span>
+              {% endfor %}
+            </td>
+            <td class="text-nowrap">
+              <span class="badge badge-subtle theme-primary">Word {{ item.docx_count }}</span>
+              {% if item.xlsx_count or 'Excel' in item.formats|join:' ' %}
+                <span class="badge badge-subtle theme-secondary">Excel {{ item.xlsx_count }}</span>
+              {% endif %}
+            </td>
+            <td class="d-none lg:d-table-cell">
+              {% if item.docx_default %}
+                <div class="app-list-hint">Word：{{ item.docx_default }}</div>
+              {% endif %}
+              {% if item.xlsx_default %}
+                <div class="app-list-hint">Excel：{{ item.xlsx_default }}</div>
+              {% endif %}
+              {% if not item.docx_default and not item.xlsx_default %}
+                <span class="app-list-hint">内置版式</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.enabled %}
+                <span class="badge badge-subtle theme-primary">启用</span>
+              {% else %}
+                <span class="badge badge-subtle theme-danger">停用</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <a class="btn-outline theme-primary btn-sm" href="{% url 'templates_type' item.code %}">
+                  打开
+                </a>
+                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'templates' %}?edit_type={{ item.id }}"
+                   title="编辑表单类型" aria-label="编辑表单类型">
+                  <i class="bi bi-pencil"></i>
+                </a>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% else %}
+  <div class="card card-body text-center py-5 mt-4">
+    <i class="bi bi-layout-text-window fs-2xl fg-3" aria-hidden="true"></i>
+    <h2 class="h5 mt-3 mb-1">还没有表单类型</h2>
+    <p class="fg-3 mb-3">先新建一套「数据源 + 模板集合」，再上传用 Word / Excel 做好的设计文件。</p>
+    <div>
+      <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建表单类型
+      </a>
+    </div>
+  </div>
+{% endif %}
+
+<details class="card mt-3">
+  <summary class="card-header d-flex align-items-center gap-2">
+    <h2 class="h6 mb-0">类型与数据源</h2>
+    <span class="app-page-sub">字段契约由数据源决定，模板只负责版式</span>
+  </summary>
+  <div class="card-body">
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      {% for source in sources %}
+        <span class="badge badge-subtle theme-secondary">{{ source.label }}</span>
+      {% endfor %}
+    </div>
+    <p class="fg-3 small mb-0">
+      同一数据源可以建多个表单类型（例如「审播单」「手签单」），字段令牌与关联数据相同，只按类型分别保存模板。
+      系统会把当前类型可用的公共令牌、主数据源令牌与关联数据令牌汇总到「令牌手册」。
+    </p>
+  </div>
+</details>
+
+{# ---------- 新建 / 编辑表单类型 ---------- #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="typeEditor"{% if type_editing.open %} data-auto-open{% endif %}>
+  <form method="post" action="{{ post_url }}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="formtype_save">
+    <input type="hidden" name="id" value="{{ type_editing.id }}">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5">{% if type_editing.id %}编辑表单类型{% else %}新建表单类型{% endif %}</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="row g-3">
+        <div class="col-12 sm:col-6">
+          <label class="form-label" for="typeName">名称（必填）</label>
+          <input class="form-control form-control-sm" id="typeName" type="text" name="name" maxlength="50"
+                 required value="{{ type_editing.name }}">
+        </div>
+        <div class="col-12 sm:col-6">
+          <label class="form-label" for="typeCode">类型编码</label>
+          {% if type_editing.id %}
+            <input class="form-control form-control-sm" id="typeCode" type="text" value="{{ type_editing.code }}" readonly>
+            <div class="form-text">编码创建后不可修改。</div>
+          {% else %}
+            <input class="form-control form-control-sm" id="typeCode" type="text" name="code" maxlength="20"
+                   pattern="[a-z][a-z0-9_-]{0,19}" required
+                   placeholder="小写字母开头，如 audio_form">
+            <div class="form-text">用于模板集合标识，创建后不可修改。</div>
+          {% endif %}
+        </div>
+        <div class="col-12 sm:col-6">
+          <label class="form-label" for="typeSource">数据源</label>
+          {% if type_editing.id %}
+            <input class="form-control form-control-sm" id="typeSource" type="text" value="{{ type_editing.source }}" readonly>
+            <div class="form-text">数据源决定字段契约与可用格式，创建后不可修改。</div>
+          {% else %}
+            <select class="form-control form-control-sm" id="typeSource" name="source">
+              {% for source in sources %}
+                <option value="{{ source.code }}"{% if type_editing.source == source.code %} selected{% endif %}>{{ source.label }}</option>
+              {% endfor %}
+            </select>
+          {% endif %}
+        </div>
+        <div class="col-6 sm:col-3">
+          <label class="form-label" for="typeSort">排序</label>
+          <input class="form-control form-control-sm" id="typeSort" type="number" name="sortno"
+                 value="{{ type_editing.sortno }}">
+        </div>
+        <div class="col-6 sm:col-3">
+          <label class="form-label" for="typeIcon">图标</label>
+          <input class="form-control form-control-sm" id="typeIcon" type="text" name="icon" maxlength="40"
+                 value="{{ type_editing.icon }}" placeholder="bi-file-earmark-text">
+        </div>
+        <div class="col-12">
+          <div class="form-field">
+            <input class="check" type="checkbox" id="typeEnabled" name="enabled" value="1"
+                   {% if type_editing.enabled %}checked{% endif %}>
+            <label for="typeEnabled">启用（停用后不出现在打印/导出的模板选择里）</label>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="typeRemark">备注</label>
+          <input class="form-control form-control-sm" id="typeRemark" type="text" name="remark" maxlength="255"
+                 value="{{ type_editing.remark }}">
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-save me-1"></i>保存表单类型</button>
+      <a class="btn-outline theme-secondary btn-sm" href="{{ list_url }}">取消</a>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    document.querySelectorAll('dialog[data-auto-open]').forEach(function (dlg) {
+      if (typeof dlg.showModal === 'function') {
+        dlg.showModal();
+      }
+    });
+  })();
+</script>
+{% endblock %}

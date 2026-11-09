@@ -1,59 +1,82 @@
-"""模板与栏目工作台（v2）。
+"""模板工作台：表单类型列表、类型详情、令牌手册与旧版清理。
 
-对应旧站 `rundown_tpl.asp`，但按「先选单据、再选产出路径」重排：
+信息架构：
 
-    单据：串联单 / 审播单
-    路径：自制表（网页打印版式）  或  文件模板（Word / Excel 外部模板）
+    /templates/                表单类型列表
+    /templates/type/<code>/    类型详情（files / tokens / settings）
+    /templates/tokens/         令牌手册 + 全局静态令牌
+    /templates/legacy/         旧版自制表清理
 
-自制表与文件模板互不锁定：文件模板当前只影响对应格式的下载，另可生成 PDF 预览/打印；
-网页打印仍以自制表为默认来源，后续版本再完全解耦。
-DOCX / XLSX 模板文件存放在 MEDIA_ROOT，分别由 `docx_template` / openpyxl 填充。
+旧 URL（``?doc=<code>``、``?legacy=1``、``?new_type=1``）保持兼容渲染，
+所有 ``?download=...`` 仍由 ``/templates/`` 处理。
 """
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
+from urllib.parse import urlencode
 
-from django.http import HttpResponse
+from django.db import IntegrityError
+from django.db.models import Count
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core import office_pdf
 from core.common import is_editor, to_int
 from core.decorators import role_required
-from core.docx_template import (
-    DocxTemplateError,
-    build_builtin_docx,
-    fill_docx,
-    inspect_docx,
+from core.formtypes import (
+    SOURCES,
+    all_types,
+    formats_for_source,
+    source_label,
+    source_of,
+    supports_xlsx,
+    type_by_code,
 )
-from core.xlsx_template import XlsxTemplateError, inspect_xlsx
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
     XLSX_CONTENT_TYPE,
     attachment_response,
     inline_pdf_response,
 )
-from core.models import DocformTpl, OutputTpl, RundownCol, RundownTpl
-from core.template_fields import fields as template_fields
-from core.template_fields import sample_header, sample_items
-from core.template_files import (
+from core.models import DocformTpl, FormType, OutputTpl, RundownCol, RundownTpl, StaticToken
+from core.output.contracts import (
+    TOKEN_KEY_RE,
+    alias_tokens,
+    applicable_fields,
+    catalog,
+    reserved_keys,
+    sample_body,
+    sample_header,
+    sample_items,
+    static_token_rows,
+)
+from core.output.docx import DocxTemplateError, build_builtin_docx, inspect_docx
+from core.output.pipeline import render_docx
+from core.output.sources import Source
+from core.output.templates import (
     FORMAT_LABELS,
     MAX_TEMPLATE_SIZE,
+    RESERVE_KEEP,
+    RESERVE_POLICIES,
     delete_output_template,
     delete_template,
+    norm_reserve_policy,
     output_templates,
     output_tpl_path,
-    resolve_template,
-    resolve_template_path,
+    resolve_template_info,
     save_output_template,
     set_default_output_template,
     template_info,
     template_path,
+    update_output_template_policy,
 )
-from core.tpldefault import clear_default, get_default_id, set_default_id
+from core.output.xlsx import XlsxTemplateError, inspect_xlsx
+from core.tpldefault import clear_default, get_default_id
 
 COL_KEYS = ["seq", "colname", "title", "reporter", "duration", "source", "remark"]
 COL_LABELS = {
@@ -65,18 +88,150 @@ COL_LABELS = {
     "source": "来源",
     "remark": "备注",
 }
-SCOPES = {0: "通用", 1: "标准稿件", 2: "新媒体"}
-DEFAULT_ROWDEF = (
-    "稿件标题|title\n"
-    "来源（记者）|reporter;播出时间|gjdata\n"
-    "初审人|blank\n"
-    "复审人|blank\n"
-    "终审人|blank\n"
-    "播音|blank;备注|blank"
-)
+CODE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,19}$")
+TAB_KEYS = ("files", "tokens", "settings")
 
-# ---------------------------------------------------------------- 文件模板
-XLSX_LABELS = {"rundown": "串联单", "docform": "审播单"}
+MESSAGES = {
+    "legacy": "旧版自制表已收进清理入口，不再在主界面编辑。",
+    "typeok": "表单类型已保存。",
+    "typedel": "表单类型已删除。",
+    "typebusy": "该表单类型下还有模板，请先在模板列表中删除它们。",
+    "typecode": "类型编码需为小写字母/数字/短横线，且以字母开头（不超过 20 字符）。",
+    "typcdup": "类型编码已被占用。",
+    "colsaved": "栏目已登记。",
+    "coldeleted": "栏目已删除。",
+    "fileok": "模板已上传。同格式可保存多套，设为默认的那套用于下载与 PDF。",
+    "filedel": "模板已删除，生效模板自动切换到默认或最早一套。",
+    "filenone": "请选择要上传的模板文件。",
+    "filetype": "文件扩展名与所选格式不一致。",
+    "filebig": "模板文件超过 8MB 上限。",
+    "filebad": "文件不是有效的模板（DOCX / XLSX 结构损坏）。",
+    "notest": "试用填充仅支持 Word 模板；Excel 模板可直接下载后查看。",
+    "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
+    "defaultok": "已设为默认模板：打印/导出未指定模板时使用它。",
+    "policyok": "预留行策略已保存：只影响这套模板的 Word/Excel 填充。",
+    "legacydel": "旧版自制表已删除；引用它的打印会自动回退默认或内置版式。",
+    "legacyoff": "旧版自制表已全部清理；打印自动回退内置版式。",
+    "tokenok": "静态令牌已保存。",
+    "tokendel": "静态令牌已删除。",
+    "tokenkey": "令牌键需为小写字母开头，只含小写字母/数字/下划线，不超过 30 字符。",
+    "tokendup": "该令牌键已被占用。",
+    "tokenscope": "该令牌键属于系统内置令牌或条目令牌命名空间，不能自定义。",
+    "tokenbrace": "令牌值不能包含 { 或 }，避免填充时二次展开。",
+}
+
+
+def _url(base: str, **params) -> str:
+    data = {key: value for key, value in params.items() if value is not None}
+    if not data:
+        return base
+    return base + ("&" if "?" in base else "?") + urlencode(data)
+
+
+def _msg_text(request) -> str:
+    return MESSAGES.get((request.GET.get("msg") or "").strip(), "")
+
+
+def _clip(value, length: int) -> str:
+    return (value or "").strip()[:length]
+
+
+def _code(value: str | None) -> str:
+    return ((value or "").strip()[:20] or "rundown")
+
+
+def _fmt(value: str | None) -> str:
+    return "xlsx" if (value or "").strip() == "xlsx" else "docx"
+
+
+def _normalize_fmt(fmt: str, source: str) -> str:
+    return fmt if fmt in formats_for_source(source) else "docx"
+
+
+def _type_or_default(value: str | None):
+    item = type_by_code(value)
+    if item is not None:
+        return item
+    types = all_types()
+    enabled = [row for row in types if row.enabled]
+    return (enabled or types or [None])[0]
+
+
+def _field_scope(scope: str) -> str:
+    return {"head": "单头", "body": "正文", "item": "条目行"}.get(scope, "条目行")
+
+
+def _field_rows(source: str) -> list[dict]:
+    rows = [
+        {
+            "token": "{" + field.key + "}",
+            "label": field.label,
+            "sample": field.sample,
+            "scope": _field_scope(field.scope),
+        }
+        for field in applicable_fields(source)
+    ]
+    rows.extend({
+        "token": "{" + row["key"] + "}",
+        "label": row.get("label") or row["key"],
+        "sample": row.get("value") or "",
+        "scope": "全局",
+    } for row in static_token_rows() if row.get("enabled"))
+    return rows
+
+
+def _applies_label(codes) -> str:
+    if "*" in codes:
+        return "全部表单类型"
+    return "、".join(SOURCES.get(code, code) for code in codes)
+
+
+def _token_groups(source: str | None = None) -> list[dict]:
+    groups = []
+    for group in catalog():
+        if source and source not in group["applies_to"]:
+            continue
+        groups.append({
+            "key": group["key"],
+            "label": group["label"],
+            "applies_to": group["applies_to"],
+            "applies_label": _applies_label(group["applies_to"]),
+            "fields": [
+                {
+                    "token": "{" + field.key + "}",
+                    "label": field.label,
+                    "sample": field.sample,
+                    "scope": _field_scope(field.scope),
+                }
+                for field in group["fields"]
+            ],
+        })
+    if source:
+        aliases = alias_tokens(source)
+        if aliases:
+            groups.append({
+                "key": "aliases", "label": "兼容别名", "applies_to": (source,),
+                "applies_label": _applies_label((source,)),
+                "fields": [
+                    {"token": row["token"], "label": "等价于 " + row["target"],
+                     "sample": row["target"], "scope": "单头"}
+                    for row in aliases
+                ],
+            })
+    groups.append({
+        "key": "static", "label": "静态令牌", "applies_to": ("*",),
+        "applies_label": _applies_label(("*",)),
+        "fields": [
+            {
+                "token": "{" + row["key"] + "}",
+                "label": row.get("label") or row["key"],
+                "sample": row.get("value") or "",
+                "scope": "全局",
+            }
+            for row in static_token_rows()
+        ],
+    })
+    return groups
 
 
 def _file_info(kind: str, fmt: str) -> dict:
@@ -87,7 +242,6 @@ def _file_info(kind: str, fmt: str) -> dict:
 
 
 def _tpl_rows(kind: str, fmt: str) -> list[dict]:
-    """模板工作台列表：每套模板的名称、大小、默认与文件状态。"""
     rows = []
     for tpl in output_templates(kind, fmt):
         size, mtime, missing = 0, "", True
@@ -104,40 +258,38 @@ def _tpl_rows(kind: str, fmt: str) -> list[dict]:
             "size": size,
             "time": mtime,
             "missing": missing,
+            "reserve_policy": norm_reserve_policy(tpl.reserve_policy),
+            "reserve_label": RESERVE_POLICIES[norm_reserve_policy(tpl.reserve_policy)],
         })
     return rows
 
 
-def _docx_check(kind: str) -> dict:
-    path = resolve_template_path(kind, "docx")
+def _docx_check(kind: str, source: str) -> dict:
+    path = resolve_template_info(kind, "docx")[0]
     if path is None:
         return {"exists": False}
     try:
-        result = inspect_docx(path.read_bytes(), kind)
+        result = inspect_docx(path.read_bytes(), source)
     except DocxTemplateError:
         return {"exists": True, "error": "当前 DOCX 模板无法读取"}
     result["exists"] = True
     return result
 
 
-def _xlsx_check(kind: str) -> dict:
-    path = resolve_template_path(kind, "xlsx")
+def _xlsx_check(kind: str, source: str) -> dict:
+    path = resolve_template_info(kind, "xlsx")[0]
     if path is None:
         return {"exists": False}
     try:
-        result = inspect_xlsx(path.read_bytes(), kind)
+        result = inspect_xlsx(path.read_bytes(), source)
     except XlsxTemplateError:
         return {"exists": True, "error": "当前 XLSX 模板无法读取"}
     result["exists"] = True
     return result
 
 
-def build_builtin_xlsx(kind: str) -> bytes:
-    """生成「带令牌的空模板」，供用户下载后调整样式与字段。
-
-    这样「未上传模板」也不再是死路：下载内置模板 → 在 Excel 里改 → 上传，
-    改的是版式，字段含义由令牌保证不变。
-    """
+def build_builtin_xlsx(source: str) -> bytes:
+    """生成「带令牌的空模板」，供用户下载后调整样式与字段。"""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, Side
 
@@ -146,7 +298,7 @@ def build_builtin_xlsx(kind: str) -> bytes:
     thin = Side(style="thin", color="999999")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    if kind == "rundown":
+    if source == "rundown":
         ws["A1"] = "{sitename} 播出串联单"
         ws["A1"].font = Font(bold=True, size=14)
         ws["A2"] = "播出日期：{date}    栏目：{col}    总时长：{totdur}"
@@ -169,7 +321,6 @@ def build_builtin_xlsx(kind: str) -> bytes:
         cell.alignment = Alignment(horizontal="center", vertical="center")
         cell.border = border
         ws.column_dimensions[cell.column_letter].width = width
-    # 再垫一行空白（带边框），提示"条目行可复制多少行都行"
     for index in range(1, len(headers) + 1):
         ws.cell(row=start_row + 1, column=index, value="").border = border
 
@@ -178,35 +329,51 @@ def build_builtin_xlsx(kind: str) -> bytes:
     return buffer.getvalue()
 
 
-def _download(request):
-    """只读下载：指定模板 / 当前生效模板 / 内置模板 / 试用填充（GET 链接，不写库）。"""
+def _download(request, default_kind: str | None = None, default_fmt: str | None = None):
+    """只读下载：指定模板 / 当前生效模板 / 内置模板 / 试用填充。"""
     what = (request.GET.get("download") or "").strip()
     if not what:
         return None
-    kind = _kind(request.GET.get("doc") or ("docform" if "docform" in what else None))
-    fmt = _fmt(request.GET.get("fmt") or ("docx" if "docx" in what else None))
-    label = XLSX_LABELS[kind]
-    if what.startswith("builtin"):
-        if fmt == "docx":
-            data = build_builtin_docx(kind)
-            return attachment_response(data, "内置模板_%s.docx" % label, DOCX_CONTENT_TYPE)
-        return attachment_response(build_builtin_xlsx(kind), "内置模板_%s.xlsx" % label,
-                                   XLSX_CONTENT_TYPE)
 
     tpl = None
     if what.startswith(("tpl-", "test-tpl-", "testpdf-tpl-")):
         tpl = OutputTpl.objects.filter(pk=to_int(what.rsplit("-", 1)[-1], 0)).first()
         if tpl is None:
-            return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=nofile" % (kind, fmt))
-        kind, fmt, label = tpl.kind, tpl.fmt, XLSX_LABELS.get(tpl.kind, "模板")
+            return redirect("/templates/?msg=nofile")
+        kind, fmt = tpl.kind, tpl.fmt
+        info = type_by_code(kind)
+        label = info.name if info is not None else "模板"
+        source = info.source if info is not None else source_of(kind)
+    else:
+        kind = default_kind or _code(request.GET.get("doc"))
+        info = type_by_code(kind)
+        source = info.source if info is not None else source_of(kind)
+        label = info.name if info is not None else "模板"
+        fmt = _normalize_fmt(default_fmt or _fmt(request.GET.get("fmt")), source)
 
-    path = output_tpl_path(tpl) if tpl is not None else resolve_template(kind, fmt)
+    if what.startswith("builtin"):
+        if fmt == "docx":
+            data = build_builtin_docx(source)
+            return attachment_response(data, "内置模板_%s.docx" % label, DOCX_CONTENT_TYPE)
+        if not supports_xlsx(source):
+            return redirect("/templates/?doc=%s&fmt=docx&msg=notest" % kind)
+        return attachment_response(build_builtin_xlsx(source), "内置模板_%s.xlsx" % label,
+                                   XLSX_CONTENT_TYPE)
+
+    if tpl is not None:
+        path = output_tpl_path(tpl)
+        reserve_policy = norm_reserve_policy(tpl.reserve_policy)
+    else:
+        # 工作台以「当前表单类型」为准；按数据源汇总只发生在打印/导出侧。
+        path, reserve_policy = resolve_template_info(kind, fmt)
 
     if what.startswith("testpdf"):
         if fmt != "docx":
-            return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=notest" % (kind, fmt))
-        data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(kind)
-        data = fill_docx(data, sample_header(kind), sample_items(kind))
+            return redirect("/templates/?doc=%s&fmt=%s&msg=notest" % (kind, fmt))
+        data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(source)
+        data = render_docx(
+            Source(source, sample_header(source), sample_items(source), sample_body(source)),
+            data, reserve_policy)
         try:
             pdf = office_pdf.convert_to_pdf(data, ".docx")
         except office_pdf.PdfConversionError as exc:
@@ -214,43 +381,374 @@ def _download(request):
         return inline_pdf_response(pdf, "试用填充_%s.pdf" % label)
     if what.startswith("test"):
         if fmt == "docx":
-            data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(kind)
-            data = fill_docx(data, sample_header(kind), sample_items(kind))
+            data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(source)
+            data = render_docx(
+                Source(source, sample_header(source), sample_items(source), sample_body(source)),
+                data, reserve_policy)
             return attachment_response(data, "试用填充_%s.docx" % label, DOCX_CONTENT_TYPE)
-        return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=notest" % (kind, fmt))
+        return redirect("/templates/?doc=%s&fmt=%s&msg=notest" % (kind, fmt))
     if path is None or not path.exists():
-        return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=nofile" % (kind, fmt))
+        return redirect("/templates/?doc=%s&fmt=%s&msg=nofile" % (kind, fmt))
     content_type = DOCX_CONTENT_TYPE if fmt == "docx" else XLSX_CONTENT_TYPE
     name = ("%s.%s" % (tpl.name, fmt)) if tpl is not None else ("当前模板_%s.%s" % (label, fmt))
     return attachment_response(path.read_bytes(), name, content_type)
 
 
-def _clip(value, length: int) -> str:
-    return (value or "").strip()[:length]
+def _form_type_rows() -> list[dict]:
+    stats: dict[tuple[str, str], int] = {}
+    defaults: dict[tuple[str, str], str] = {}
+    for row in OutputTpl.objects.values("kind", "fmt", "is_default", "name").order_by(
+            "kind", "fmt", "-is_default", "id"):
+        key = (row["kind"], row["fmt"])
+        stats[key] = stats.get(key, 0) + 1
+        if key not in defaults:
+            defaults[key] = row["name"] or ""
+    form_types = []
+    for row in all_types():
+        docx_count = stats.get((row.code, "docx"), 0)
+        xlsx_count = stats.get((row.code, "xlsx"), 0)
+        form_types.append({
+            "id": getattr(row, "id", 0),
+            "code": row.code,
+            "name": row.name,
+            "source": row.source,
+            "source_label": source_label(row.source),
+            "icon": row.icon,
+            "sortno": row.sortno,
+            "enabled": row.enabled,
+            "remark": row.remark,
+            "count": docx_count + xlsx_count,
+            "docx_count": docx_count,
+            "xlsx_count": xlsx_count,
+            "docx_default": defaults.get((row.code, "docx"), ""),
+            "xlsx_default": defaults.get((row.code, "xlsx"), ""),
+            "formats": [FORMAT_LABELS[fmt] for fmt in formats_for_source(row.source)],
+        })
+    return form_types
 
 
-def _copy_name(name: str) -> str:
-    """复制模板时的默认名称：「原名称（副本）」，不超名称长度上限。"""
-    suffix = "（副本）"
-    base = (name or "").strip() or "模板"
-    return (base[: max(0, 50 - len(suffix))] + suffix)[:50]
+def _legacy_context() -> dict:
+    legacy_rundown = [
+        {
+            "kind": "rundown",
+            "id": row.id,
+            "name": row.name or "",
+            "default": get_default_id("rundown") == row.id,
+            "detail": "栏目：%s" % "、".join(
+                COL_LABELS.get(key.strip(), key.strip())
+                for key in (row.cols or "").split(",") if key.strip()
+            ),
+        }
+        for row in RundownTpl.objects.order_by("id")
+    ]
+    legacy_docform = [
+        {
+            "kind": "docform",
+            "id": row.id,
+            "name": row.name or "",
+            "default": get_default_id("docform") == row.id,
+            "detail": "行数：%d" % len([x for x in (row.rowdef or "").splitlines() if x.strip()]),
+        }
+        for row in DocformTpl.objects.order_by("id")
+    ]
+    return {
+        "legacy_rundown": legacy_rundown,
+        "legacy_docform": legacy_docform,
+        "legacy_counts": {"rundown": len(legacy_rundown), "docform": len(legacy_docform)},
+    }
 
 
-def _cols_from_post(post) -> str:
-    selected = [key for key in COL_KEYS if post.get(f"col_{key}") == "1"]
-    return ",".join(selected) if selected else ",".join(COL_KEYS)
+def _type_editing(edit_type=None, open_editor: bool = False) -> dict:
+    return {
+        "open": bool(edit_type) or open_editor,
+        "id": getattr(edit_type, "id", 0) if edit_type else 0,
+        "code": edit_type.code if edit_type else "",
+        "name": edit_type.name if edit_type else "",
+        "source": edit_type.source if edit_type else "rundown",
+        "icon": edit_type.icon if edit_type else "bi-file-earmark-text",
+        "sortno": edit_type.sortno if edit_type else 0,
+        "enabled": edit_type.enabled if edit_type else True,
+        "remark": edit_type.remark if edit_type else "",
+    }
 
 
-def _kind(value: str | None) -> str:
-    return "docform" if (value or "").strip() == "docform" else "rundown"
+def _base_context(request) -> dict:
+    return {
+        "message": _msg_text(request),
+        "form_types": _form_type_rows(),
+        "sources": [{"code": code, "label": label} for code, label in SOURCES.items()],
+        "columns": list(RundownCol.objects.order_by("sortno", "id")[:100]),
+        "col_keys": [{"key": key, "label": COL_LABELS[key]} for key in COL_KEYS],
+        "col_names": [col.name for col in RundownCol.objects.order_by("sortno", "id")[:200]],
+        **_legacy_context(),
+    }
 
 
-def _path(value: str | None) -> str:
-    return "table" if (value or "").strip() == "table" else "file"
+def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
+    active_doc = active_type.code
+    active_source = active_type.source
+    active_label = active_type.name
+    active_fmt = _normalize_fmt(_fmt(request.GET.get("fmt")), active_source)
+    active_info = next((row for row in _form_type_rows() if row["code"] == active_doc), None)
+    docx_check = _docx_check(active_doc, active_source)
+    file_check = docx_check if active_fmt == "docx" else _xlsx_check(active_doc, active_source)
+    base = _base_context(request)
+    back = reverse("templates_type", args=[active_doc])
+    return {
+        **base,
+        "message": message or base["message"],
+        "active_doc": active_doc,
+        "active_type": active_info,
+        "active_source": active_source,
+        "active_label": active_label,
+        "active_path": "file",
+        "active_fmt": active_fmt,
+        "tab": tab if tab in TAB_KEYS else "files",
+        "is_doc": active_source == "doc",
+        "supports_xlsx": supports_xlsx(active_source),
+        "pdf_available": office_pdf.available(),
+        "file": _file_info(active_doc, active_fmt),
+        "output_tpls": _tpl_rows(active_doc, active_fmt),
+        "reserve_policies": [
+            {"value": value, "label": label}
+            for value, label in RESERVE_POLICIES.items()
+        ],
+        "reserve_keep": RESERVE_KEEP,
+        "legacy_exists": template_path(active_doc, active_fmt).exists(),
+        "docx": _file_info(active_doc, "docx"),
+        "xlsx": _file_info(active_doc, "xlsx"),
+        "field_rows": _field_rows(active_source),
+        "token_groups": _token_groups(active_source),
+        "static_tokens": static_token_rows(),
+        "docx_check": docx_check,
+        "file_check": file_check,
+        "default_id": get_default_id(active_doc),
+        "type_editing": _type_editing(active_type, open_editor=(tab == "settings")),
+        "post_url": back,
+        "list_url": reverse("templates"),
+        "tokens_url": reverse("templates_tokens"),
+        "legacy_url": reverse("templates_legacy"),
+        "files_tab_url": _url(back, fmt=active_fmt, tab="files"),
+        "tokens_tab_url": _url(back, fmt=active_fmt, tab="tokens"),
+        "settings_tab_url": _url(back, fmt=active_fmt, tab="settings"),
+        "download_base": _url("/templates/", doc=active_doc, fmt=active_fmt),
+    }
 
 
-def _fmt(value: str | None) -> str:
-    return "docx" if (value or "").strip() == "docx" else "xlsx"
+def _render_list(request, message: str = "", open_editor: bool = False):
+    edit_type_id = to_int(request.GET.get("edit_type"), 0)
+    edit_type = FormType.objects.filter(pk=edit_type_id).first() if edit_type_id > 0 else None
+    context = {
+        **_base_context(request),
+        "message": message or _msg_text(request),
+        "type_editing": _type_editing(edit_type, open_editor=open_editor),
+        "list_url": reverse("templates"),
+        "post_url": reverse("templates"),
+        "tokens_url": reverse("templates_tokens"),
+        "legacy_url": reverse("templates_legacy"),
+    }
+    return render(request, "templates/list.html", context)
+
+
+def _render_legacy(request, message: str = ""):
+    context = {
+        "message": message or _msg_text(request),
+        "list_url": reverse("templates"),
+        "post_url": reverse("templates_legacy"),
+        **_legacy_context(),
+    }
+    return render(request, "templates/legacy.html", context)
+
+
+def _handle_legacy_actions(request, back: str):
+    action = (request.POST.get("action") or "").strip()
+    if action == "legacy_delete":
+        legacy_kind = (request.POST.get("legacy_kind") or "").strip()
+        tpl_id = to_int(request.POST.get("id"), 0)
+        if legacy_kind == "rundown" and tpl_id > 0:
+            RundownTpl.objects.filter(pk=tpl_id).delete()
+            if get_default_id("rundown") == tpl_id:
+                clear_default("rundown")
+        elif legacy_kind == "docform" and tpl_id > 0:
+            DocformTpl.objects.filter(pk=tpl_id).delete()
+            if get_default_id("docform") == tpl_id:
+                clear_default("docform")
+        return redirect(_url(back, msg="legacydel"))
+    if action == "legacy_purge":
+        RundownTpl.objects.all().delete()
+        DocformTpl.objects.all().delete()
+        clear_default("rundown")
+        clear_default("docform")
+        return redirect(_url(back, msg="legacyoff"))
+    return None
+
+
+def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
+                    back: str, lock_kind: bool = False):
+    """集中处理类型、模板、栏目动作；返回响应或 None。"""
+    action = (request.POST.get("action") or "").strip()
+
+    if action == "formtype_save":
+        type_id = to_int(request.POST.get("id"), 0)
+        row = FormType.objects.filter(pk=type_id).first() if type_id > 0 else None
+        name = _clip(request.POST.get("name"), 50)
+        new_code = (request.POST.get("code") or "").strip().lower()
+        source = (request.POST.get("source") or "").strip()
+        if not name:
+            return redirect(_url(back, msg="typecode"))
+        if row is None:
+            if not CODE_RE.match(new_code):
+                return redirect("/templates/?new_type=1&msg=typecode")
+            if FormType.objects.filter(code=new_code).exists():
+                return redirect("/templates/?new_type=1&msg=typcdup")
+            if source not in SOURCES:
+                return redirect("/templates/?new_type=1&msg=typecode")
+            row = FormType.objects.create(
+                code=new_code,
+                name=name,
+                source=source,
+                icon=_clip(request.POST.get("icon"), 40) or "bi-file-earmark-text",
+                sortno=to_int(request.POST.get("sortno"), 0),
+                enabled=request.POST.get("enabled") == "1",
+                remark=_clip(request.POST.get("remark"), 255),
+            )
+            return redirect("/templates/?doc=%s&msg=typeok" % row.code)
+        row.name = name
+        row.icon = _clip(request.POST.get("icon"), 40) or "bi-file-earmark-text"
+        row.sortno = to_int(request.POST.get("sortno"), 0)
+        row.enabled = request.POST.get("enabled") == "1"
+        row.remark = _clip(request.POST.get("remark"), 255)
+        row.save(update_fields=["name", "icon", "sortno", "enabled", "remark"])
+        return redirect(_url(back, msg="typeok"))
+
+    if action == "formtype_delete":
+        row = FormType.objects.filter(pk=to_int(request.POST.get("id"), 0)).first()
+        if row is not None:
+            if OutputTpl.objects.filter(kind=row.code).exists():
+                return redirect(_url(back, msg="typebusy"))
+            was_active = row.code == active_doc
+            row.delete()
+            if was_active:
+                return redirect("/templates/?msg=typedel")
+        return redirect(_url(back, msg="typedel"))
+
+    if action in ("legacy_delete", "legacy_purge"):
+        return _handle_legacy_actions(request, reverse("templates_legacy"))
+
+    if action == "col_add":
+        name = _clip(request.POST.get("name"), 50)
+        if name:
+            RundownCol.objects.get_or_create(name=name, defaults={"sortno": 0})
+        return redirect(_url(back, msg="colsaved"))
+
+    if action == "col_delete":
+        col_id = to_int(request.POST.get("id"), 0)
+        if col_id > 0:
+            RundownCol.objects.filter(pk=col_id).delete()
+        return redirect(_url(back, msg="coldeleted"))
+
+    if action in ("xlsx_upload", "xlsx_delete", "file_upload", "file_delete",
+                  "docx_upload", "docx_delete"):
+        if lock_kind and active_type is not None:
+            row = active_type
+        else:
+            row = _type_or_default(request.POST.get("kind") or active_doc)
+        if row is None:
+            return redirect("/templates/?msg=typebusy")
+        kind, source = row.code, row.source
+        fmt = _normalize_fmt(
+            "docx" if ("docx" in action or request.POST.get("fmt") == "docx") else "xlsx",
+            source,
+        )
+        if action.endswith("delete"):
+            tpl_id = to_int(request.POST.get("id"), 0)
+            if tpl_id > 0:
+                delete_output_template(tpl_id)
+            else:
+                delete_template(kind, fmt)
+            return redirect(_url(back, fmt=fmt, msg="filedel"))
+        upload = request.FILES.get("file")
+        if upload is None:
+            return redirect(_url(back, fmt=fmt, msg="filenone"))
+        if not upload.name.lower().endswith("." + fmt):
+            return redirect(_url(back, fmt=fmt, msg="filetype"))
+        if upload.size > MAX_TEMPLATE_SIZE:
+            return redirect(_url(back, fmt=fmt, msg="filebig"))
+        upload.seek(0)
+        data = upload.read()
+        try:
+            if fmt == "docx":
+                inspect_docx(data, source)
+            else:
+                inspect_xlsx(data, source)
+        except (DocxTemplateError, XlsxTemplateError):
+            return redirect(_url(back, fmt=fmt, msg="filebad"))
+        name = _clip(request.POST.get("name"), 50) or Path(upload.name).stem[:50] or "模板"
+        tpl = save_output_template(
+            kind, fmt, name, data, upload.name,
+            reserve_policy=norm_reserve_policy(request.POST.get("reserve_policy")),
+        )
+        if request.POST.get("is_default") == "1":
+            set_default_output_template(kind, fmt, tpl.id)
+        return redirect(_url(back, fmt=fmt, msg="fileok"))
+
+    if action == "file_policy":
+        row = active_type if lock_kind and active_type is not None else _type_or_default(
+            request.POST.get("kind") or active_doc)
+        if row is None:
+            return redirect("/templates/?msg=typebusy")
+        fmt = _normalize_fmt(_fmt(request.POST.get("fmt")), row.source)
+        tpl_id = to_int(request.POST.get("id"), 0)
+        ok = update_output_template_policy(
+            tpl_id, norm_reserve_policy(request.POST.get("reserve_policy")))
+        return redirect(_url(back, fmt=fmt, msg="policyok" if ok else "nofile"))
+
+    if action == "file_default":
+        row = active_type if lock_kind and active_type is not None else _type_or_default(
+            request.POST.get("kind") or active_doc)
+        if row is None:
+            return redirect("/templates/?msg=typebusy")
+        fmt = _normalize_fmt(_fmt(request.POST.get("fmt")), row.source)
+        tpl_id = to_int(request.POST.get("id"), 0)
+        ok = set_default_output_template(row.code, fmt, tpl_id)
+        return redirect(_url(back, fmt=fmt, msg="defaultok" if ok else "nofile"))
+
+    return None
+
+
+def _handle_static_actions(request):
+    action = (request.POST.get("action") or "").strip()
+    if action == "static_token_save":
+        token_id = to_int(request.POST.get("id"), 0)
+        key = (request.POST.get("key") or "").strip()
+        value = _clip(request.POST.get("value"), 255)
+        if not TOKEN_KEY_RE.match(key):
+            return redirect(_url(reverse("templates_tokens"), msg="tokenkey", edit=token_id or None))
+        if key in reserved_keys() or key.startswith("i_"):
+            return redirect(_url(reverse("templates_tokens"), msg="tokenscope", edit=token_id or None))
+        if "{" in value or "}" in value:
+            return redirect(_url(reverse("templates_tokens"), msg="tokenbrace", edit=token_id or None))
+        if StaticToken.objects.filter(key=key).exclude(pk=token_id).exists():
+            return redirect(_url(reverse("templates_tokens"), msg="tokendup", edit=token_id or None))
+        row = StaticToken.objects.filter(pk=token_id).first()
+        if row is None:
+            row = StaticToken(key=key)
+        row.key = key
+        row.label = _clip(request.POST.get("label"), 50) or key
+        row.value = value
+        row.enabled = request.POST.get("enabled") == "1"
+        row.sortno = to_int(request.POST.get("sortno"), 0)
+        try:
+            row.save()
+        except IntegrityError:
+            return redirect(_url(reverse("templates_tokens"), msg="tokendup", edit=token_id or None))
+        return redirect(_url(reverse("templates_tokens"), msg="tokenok"))
+    if action == "static_token_delete":
+        token_id = to_int(request.POST.get("id"), 0)
+        if token_id > 0:
+            StaticToken.objects.filter(pk=token_id).delete()
+        return redirect(_url(reverse("templates_tokens"), msg="tokendel"))
+    return None
 
 
 @role_required()
@@ -262,275 +760,101 @@ def template_page(request):
     if downloaded is not None:
         return downloaded
 
-    active_doc = _kind(request.GET.get("doc"))
-    active_path = _path(request.GET.get("path"))
-    active_fmt = _fmt(request.GET.get("fmt"))
-    if active_doc == "docform" and active_path == "table":
-        pass  # 审播单同样支持两条路径，无需特殊处理
-
-    back = "/templates/?doc=%s&path=%s" % (active_doc, active_path)
-    if active_path == "file":
-        back += "&fmt=%s" % active_fmt
-    message = ""
-    if request.method == "POST":
-        action = (request.POST.get("action") or "").strip()
-        if action == "rundown_save":
-            tpl_id = to_int(request.POST.get("id"), 0)
-            name = _clip(request.POST.get("name"), 50)
-            if not name:
-                message = "模板名称不能为空。"
-            else:
-                values = {
-                    "name": name,
-                    "scope": min(max(to_int(request.POST.get("scope"), 0), 0), 2),
-                    "cols": _cols_from_post(request.POST),
-                    "headtext": _clip(request.POST.get("headtext"), 100),
-                    "signline": _clip(request.POST.get("signline"), 255) or "制作,审核",
-                    "signstyle": 1 if to_int(request.POST.get("signstyle"), 0) == 1 else 0,
-                    "paper": 1 if to_int(request.POST.get("paper"), 0) == 1 else 0,
-                    "defcol": _clip(request.POST.get("defcol"), 50),
-                    "titleprefix": _clip(request.POST.get("titleprefix"), 60),
-                    "headprefix": 1 if to_int(request.POST.get("headprefix"), 0) == 1 else 0,
-                    "txthead": _clip(request.POST.get("txthead"), 200),
-                    "txtitem": _clip(request.POST.get("txtitem"), 120),
-                    "remark": _clip(request.POST.get("remark"), 255),
-                }
-                if tpl_id > 0:
-                    RundownTpl.objects.filter(pk=tpl_id).update(**values)
-                else:
-                    RundownTpl.objects.create(**values)
-                if values["defcol"]:
-                    RundownCol.objects.get_or_create(name=values["defcol"], defaults={"sortno": 0})
-                return redirect(back + "&msg=saved")
-        elif action == "rundown_delete":
-            tpl_id = to_int(request.POST.get("id"), 0)
-            if tpl_id > 0:
-                RundownTpl.objects.filter(pk=tpl_id).delete()
-                if get_default_id("rundown") == tpl_id:
-                    clear_default("rundown")
-            return redirect(back + "&msg=deleted")
-        elif action == "docform_save":
-            tpl_id = to_int(request.POST.get("id"), 0)
-            name = _clip(request.POST.get("name"), 50)
-            rowdef = (request.POST.get("rowdef") or "").replace("\r\n", "\n").replace("\r", "\n")[:4000]
-            if not name or not rowdef.strip():
-                message = "审播单模板的名称与行定义均不能为空。"
-            else:
-                values = {
-                    "name": name,
-                    "headtext": _clip(request.POST.get("headtext"), 100) or "审播单",
-                    "rowdef": rowdef,
-                    "paper": 1 if to_int(request.POST.get("paper"), 0) == 1 else 0,
-                    "titleprefix": _clip(request.POST.get("titleprefix"), 60),
-                    "headprefix": 1 if to_int(request.POST.get("headprefix"), 0) == 1 else 0,
-                    "remark": _clip(request.POST.get("remark"), 255),
-                }
-                if tpl_id > 0:
-                    DocformTpl.objects.filter(pk=tpl_id).update(**values)
-                else:
-                    DocformTpl.objects.create(**values)
-                return redirect(back + "&msg=fsaved")
-        elif action == "docform_delete":
-            tpl_id = to_int(request.POST.get("id"), 0)
-            if tpl_id > 0:
-                DocformTpl.objects.filter(pk=tpl_id).delete()
-                if get_default_id("docform") == tpl_id:
-                    clear_default("docform")
-            return redirect(back + "&msg=fdeleted")
-        elif action in ("set_default", "clear_default"):
-            kind = _kind(request.POST.get("kind") or active_doc)
-            if action == "set_default":
-                set_default_id(kind, to_int(request.POST.get("id"), 0))
-                return redirect("/templates/?doc=%s&path=table&msg=defaultok" % kind)
-            clear_default(kind)
-            return redirect("/templates/?doc=%s&path=table&msg=defaultoff" % kind)
-        elif action == "col_add":
-            name = _clip(request.POST.get("name"), 50)
-            if name:
-                RundownCol.objects.get_or_create(name=name, defaults={"sortno": 0})
-            return redirect(back + "&msg=colsaved")
-        elif action == "col_delete":
-            col_id = to_int(request.POST.get("id"), 0)
-            if col_id > 0:
-                RundownCol.objects.filter(pk=col_id).delete()
-            return redirect(back + "&msg=coldeleted")
-        elif action in ("xlsx_upload", "xlsx_delete", "file_upload", "file_delete",
-                        "docx_upload", "docx_delete"):
-            kind = _kind(request.POST.get("kind") or active_doc)
-            fmt = _fmt("docx" if ("docx" in action or request.POST.get("fmt") == "docx") else "xlsx")
-            prefix = "/templates/?doc=%s&path=file&fmt=%s" % (kind, fmt)
-            if action.endswith("delete"):
-                tpl_id = to_int(request.POST.get("id"), 0)
-                if tpl_id > 0:
-                    delete_output_template(tpl_id)
-                else:
-                    delete_template(kind, fmt)  # 兼容旧版固定路径文件
-                return redirect(prefix + "&msg=filedel")
-            upload = request.FILES.get("file")
-            if upload is None:
-                return redirect(prefix + "&msg=filenone")
-            expected = "." + fmt
-            if not upload.name.lower().endswith(expected):
-                return redirect(prefix + "&msg=filetype")
-            if upload.size > MAX_TEMPLATE_SIZE:
-                return redirect(prefix + "&msg=filebig")
-            upload.seek(0)
-            data = upload.read()
-            if fmt == "docx":
-                try:
-                    inspect_docx(data, kind)
-                except DocxTemplateError:
-                    return redirect(prefix + "&msg=filebad")
-            else:
-                try:
-                    from openpyxl import load_workbook
-
-                    load_workbook(BytesIO(data), read_only=True).close()
-                except Exception:  # noqa: BLE001
-                    return redirect(prefix + "&msg=filebad")
-            name = _clip(request.POST.get("name"), 50) or Path(upload.name).stem[:50] or "模板"
-            tpl = save_output_template(kind, fmt, name, data, upload.name)
-            if request.POST.get("is_default") == "1":
-                set_default_output_template(kind, fmt, tpl.id)
-            return redirect(prefix + "&msg=fileok")
-        elif action == "file_default":
-            kind = _kind(request.POST.get("kind") or active_doc)
-            fmt = _fmt(request.POST.get("fmt"))
-            tpl_id = to_int(request.POST.get("id"), 0)
-            msg = "defaultok" if set_default_output_template(kind, fmt, tpl_id) else "nofile"
-            return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=%s" % (kind, fmt, msg))
-
-    # ---------------- 表单回填（新建/编辑/复制共用同一个对话框） ----------------
-    # `?copy=<id>`：字段从原模板拷过来，但 id 置 0（保存时就是新建），名称加「（副本）」，
-    # 用户可以在弹层里改名后再保存。
-    editing = {}
-    copy_id = to_int(request.GET.get("copy"), 0)
-    if active_doc == "rundown":
-        edit_id = to_int(request.GET.get("edit"), 0)
-        src = RundownTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
-        is_copy = False
-        if src is None and copy_id > 0:
-            src = RundownTpl.objects.filter(pk=copy_id).first()
-            is_copy = src is not None
-        editing = {
-            "open": bool(src) or request.GET.get("new") == "1",
-            "id": 0 if is_copy else (src.id if src else 0),
-            "copy_of": (src.name or "") if is_copy else "",
-            "name": _copy_name(src.name) if is_copy else ((src.name if src else "") or ""),
-            "scope": to_int(src.scope, 0) if src else 0,
-            "col_keys": [x.strip() for x in ((src.cols if src else "") or "").split(",") if x.strip()],
-            "headtext": (src.headtext if src else "") or "",
-            "signline": (src.signline if src else "") or "",
-            "signstyle": to_int(src.signstyle, 0) if src else 0,
-            "paper": to_int(src.paper, 0) if src else 0,
-            "defcol": (src.defcol if src else "") or "",
-            "titleprefix": (src.titleprefix if src else "") or "",
-            "headprefix": to_int(src.headprefix, 0) if src else 0,
-            "txthead": (src.txthead if src else "") or "",
-            "txtitem": (src.txtitem if src else "") or "",
-            "remark": (src.remark if src else "") or "",
-        }
-    else:
-        edit_id = to_int(request.GET.get("edit"), 0)
-        src = DocformTpl.objects.filter(pk=edit_id).first() if edit_id > 0 else None
-        is_copy = False
-        if src is None and copy_id > 0:
-            src = DocformTpl.objects.filter(pk=copy_id).first()
-            is_copy = src is not None
-        editing = {
-            "open": bool(src) or request.GET.get("new") == "1",
-            "id": 0 if is_copy else (src.id if src else 0),
-            "copy_of": (src.name or "") if is_copy else "",
-            "name": _copy_name(src.name) if is_copy else ((src.name if src else "") or ""),
-            "headtext": (src.headtext if src else "") or "审播单",
-            "rowdef": (src.rowdef if src else "") or DEFAULT_ROWDEF,
-            "paper": to_int(src.paper, 0) if src else 0,
-            "titleprefix": (src.titleprefix if src else "") or "{type}{col}",
-            "headprefix": to_int(src.headprefix, 0) if src else 0,
-            "remark": (src.remark if src else "") or "",
-        }
-
-    messages = {
-        "saved": "串联单模板已保存。",
-        "deleted": "串联单模板已删除（已引用它的串联单打印时会自动回退默认模板）。",
-        "fsaved": "审播单模板已保存。",
-        "fdeleted": "审播单模板已删除。",
-        "colsaved": "栏目已登记。",
-        "coldeleted": "栏目已删除。",
-        "fileok": "模板已上传。同格式可保存多套，设为默认的那套用于下载与 PDF。",
-        "filedel": "模板已删除，生效模板自动切换到默认或最早一套。",
-        "filenone": "请选择要上传的模板文件。",
-        "filetype": "文件扩展名与所选格式不一致。",
-        "filebig": "模板文件超过 8MB 上限。",
-        "filebad": "文件不是有效的模板（DOCX / XLSX 结构损坏）。",
-        "notest": "试用填充仅支持 Word 模板；Excel 模板可直接下载后查看。",
-        "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
-        "defaultok": "已设为默认模板：打印/导出未指定模板时使用它。",
-        "defaultoff": "已取消默认模板，回退为第一条。",
-    }
-    message = message or messages.get((request.GET.get("msg") or "").strip(), "")
-
-    rundown_tpls = [
-        {
-            "id": t.id,
-            "name": t.name or "",
-            "scope": SCOPES.get(to_int(t.scope, 0), "通用"),
-            "cols": [COL_LABELS.get(x.strip(), x.strip()) for x in (t.cols or "").split(",") if x.strip()],
-            "paper": "纵向" if to_int(t.paper, 0) == 1 else "横向",
-            "defcol": t.defcol or "",
-            "remark": t.remark or "",
-        }
-        for t in RundownTpl.objects.order_by("id")
-    ]
-    docform_tpls = [
-        {
-            "id": t.id,
-            "name": t.name or "",
-            "paper": "纵向" if to_int(t.paper, 0) == 1 else "横向",
-            "rows": len([x for x in (t.rowdef or "").splitlines() if x.strip()]),
-            "remark": t.remark or "",
-        }
-        for t in DocformTpl.objects.order_by("id")
-    ]
-
-    docx_check = _docx_check(active_doc)
-    file_check = docx_check if active_fmt == "docx" else _xlsx_check(active_doc)
-    return render(
-        request,
-        "templates/index.html",
-        {
-            "message": message,
-            "active_doc": active_doc,
-            "active_path": active_path,
-            "active_fmt": active_fmt,
-            "active_label": XLSX_LABELS[active_doc],
-            "pdf_available": office_pdf.available(),
-            "rundown_tpls": rundown_tpls,
-            "docform_tpls": docform_tpls,
-            "columns": list(RundownCol.objects.order_by("sortno", "id")[:100]),
-            "col_keys": [{"key": key, "label": COL_LABELS[key]} for key in COL_KEYS],
-            "scopes": SCOPES,
-            "editing": editing,
-            "default_rowdef": DEFAULT_ROWDEF,
-            "file": _file_info(active_doc, active_fmt),
-            "output_tpls": _tpl_rows(active_doc, active_fmt),
-            "legacy_exists": template_path(active_doc, active_fmt).exists(),
-            "docx": _file_info(active_doc, "docx"),
-            "xlsx": _file_info(active_doc, "xlsx"),
-            "field_rows": [
-                {
-                    "scope": "单头" if field.scope == "head" else "条目行",
-                    "token": "{" + field.key + "}",
-                    "label": field.label,
-                    "sample": field.sample,
-                }
-                for field in template_fields(active_doc)
-            ],
-            "docx_check": docx_check,
-            "file_check": file_check,
-            "default_id": get_default_id(active_doc),
-            "col_names": [col.name for col in RundownCol.objects.order_by("sortno", "id")[:200]],
-            "rowdef_keys": ["title", "reporter", "gjdata", "doctype", "tags",
-                            "status", "docid", "content", "blank"],
-        },
+    active_type = _type_or_default(request.GET.get("doc"))
+    active_doc = active_type.code if active_type is not None else "rundown"
+    active_fmt = _normalize_fmt(
+        _fmt(request.GET.get("fmt")),
+        active_type.source if active_type is not None else "rundown",
     )
+    if (request.GET.get("path") or "").strip() == "table":
+        return redirect("/templates/?doc=%s&fmt=%s&legacy=1&msg=legacy" % (
+            active_doc, _fmt(request.GET.get("fmt")),
+        ))
+
+    if request.method == "POST":
+        legacy = _handle_legacy_actions(
+            request, "/templates/?doc=%s&legacy=1" % active_doc)
+        if legacy is not None:
+            return legacy
+        response = _handle_actions(
+            request, active_type, active_doc, active_fmt,
+            back="/templates/?doc=%s&fmt=%s" % (active_doc, active_fmt),
+        )
+        if response is not None:
+            return response
+
+    if request.GET.get("legacy") == "1":
+        return _render_legacy(request)
+
+    if request.GET.get("new_type") == "1":
+        return _render_list(request, open_editor=True)
+
+    if request.GET.get("doc") or request.GET.get("fmt"):
+        return render(request, "templates/detail.html", _detail_context(request, active_type, "files"))
+
+    return _render_list(request)
+
+
+@role_required()
+def template_type_detail(request, code: str):
+    if not is_editor(request.user):
+        return redirect(reverse("docs_list") + "?denied=area")
+    active_type = type_by_code(code)
+    if active_type is None:
+        raise Http404("表单类型不存在")
+
+    active_fmt = _normalize_fmt(_fmt(request.GET.get("fmt")), active_type.source)
+    tab = (request.GET.get("tab") or "files").strip()
+    tab = tab if tab in TAB_KEYS else "files"
+    downloaded = _download(request, default_kind=code, default_fmt=active_fmt)
+    if downloaded is not None:
+        return downloaded
+
+    back = _url(reverse("templates_type", args=[code]), fmt=active_fmt, tab=tab)
+    if request.method == "POST":
+        response = _handle_actions(
+            request, active_type, code, active_fmt, back=back, lock_kind=True)
+        if response is not None:
+            return response
+
+    return render(request, "templates/detail.html", _detail_context(request, active_type, tab))
+
+
+@role_required()
+def template_tokens(request):
+    if not is_editor(request.user):
+        return redirect(reverse("docs_list") + "?denied=area")
+    if request.method == "POST":
+        response = _handle_static_actions(request)
+        if response is not None:
+            return response
+    edit_id = to_int(request.GET.get("edit"), 0)
+    edit_token = StaticToken.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+    context = {
+        "message": _msg_text(request),
+        "list_url": reverse("templates"),
+        "post_url": reverse("templates_tokens"),
+        "token_groups": _token_groups(None),
+        "static_tokens": static_token_rows(),
+        "token_editing": {
+            "open": edit_token is not None,
+            "id": edit_token.id if edit_token else 0,
+            "key": edit_token.key if edit_token else "",
+            "label": edit_token.label if edit_token else "",
+            "value": edit_token.value if edit_token else "",
+            "sortno": edit_token.sortno if edit_token else 0,
+            "enabled": edit_token.enabled if edit_token else True,
+        },
+    }
+    return render(request, "templates/tokens.html", context)
+
+
+@role_required()
+def template_legacy(request):
+    if not is_editor(request.user):
+        return redirect(reverse("docs_list") + "?denied=area")
+    if request.method == "POST":
+        response = _handle_legacy_actions(request, reverse("templates_legacy"))
+        if response is not None:
+            return response
+    return _render_legacy(request)

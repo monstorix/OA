@@ -1,0 +1,497 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}{{ active_label }} · 模板工作台 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <h1 class="app-page-title">
+    <a class="app-title-link" href="{{ list_url }}" title="返回模板类型列表">
+      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>
+    </a>
+    <i class="bi {{ active_type.icon|default:'bi-file-earmark-text' }} me-1" aria-hidden="true"></i>{{ active_label }}
+  </h1>
+  <span class="app-page-sub">
+    数据源 · {{ active_type.source_label|default:active_source }}
+    <code class="ms-1">{{ active_doc }}</code>
+  </span>
+  <div class="app-page-actions">
+    <a class="btn-outline theme-secondary btn-sm" href="{{ list_url }}">
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>管理表单类型
+    </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{{ tokens_url }}">
+      <i class="bi bi-braces me-1" aria-hidden="true"></i>令牌手册
+    </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{{ legacy_url }}">
+      <i class="bi bi-archive me-1" aria-hidden="true"></i>旧版自制表清理
+    </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#tplHelp"
+            title="模板规则" aria-label="模板规则">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
+</header>
+
+{% if message %}
+  <div class="alert theme-info" role="alert">{{ message }}</div>
+{% endif %}
+
+<nav class="mb-3" aria-label="模板类型子页面">
+  <ul class="nav nav-underline flex-wrap">
+    <li class="nav-item">
+      <a class="nav-link{% if tab == 'files' %} active{% endif %}" href="{{ files_tab_url }}"
+         {% if tab == 'files' %}aria-current="page"{% endif %}>
+        <i class="bi bi-file-earmark me-1" aria-hidden="true"></i>文件模板
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{% if tab == 'tokens' %} active{% endif %}" href="{{ tokens_tab_url }}"
+         {% if tab == 'tokens' %}aria-current="page"{% endif %}>
+        <i class="bi bi-braces me-1" aria-hidden="true"></i>可用令牌
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{% if tab == 'settings' %} active{% endif %}" href="{{ settings_tab_url }}"
+         {% if tab == 'settings' %}aria-current="page"{% endif %}>
+        <i class="bi bi-gear me-1" aria-hidden="true"></i>类型设置
+      </a>
+    </li>
+  </ul>
+</nav>
+
+{% if tab == 'files' %}
+{# ---------- 文件模板 ---------- #}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div class="btn-group btn-group-sm" role="group" aria-label="文件格式">
+    <a class="btn-{% if active_fmt == 'docx' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+       href="{% url 'templates_type' active_doc %}?fmt=docx&tab=files">
+      <i class="bi bi-file-earmark-word me-1" aria-hidden="true"></i>Word (.docx)
+    </a>
+    {% if supports_xlsx %}
+      <a class="btn-{% if active_fmt == 'xlsx' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
+         href="{% url 'templates_type' active_doc %}?fmt=xlsx&tab=files">
+        <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>Excel (.xlsx)
+      </a>
+    {% endif %}
+  </div>
+  <span class="app-page-sub">
+    可用格式：{% for fmt in active_type.formats %}{{ fmt }}{% if not forloop.last %} / {% endif %}{% endfor %}
+  </span>
+  <span class="app-page-sub ms-auto">同一格式可保存多套；未设默认时取最早一套。</span>
+</div>
+
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0">文件模板</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ output_tpls|length }} 套</span>
+    <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载与 PDF</span>
+  </div>
+
+  <p class="fg-3 small mb-3">
+    当前生效：
+    {% if file.exists %}
+      <strong>{{ file.name|default:"未命名模板" }}</strong>
+      {% if file.tpl_id == 0 %}<span class="badge badge-subtle theme-secondary ms-1">旧版单文件</span>{% endif %}
+    {% elif file.missing_default %}
+      <strong>{{ file.name|default:"未命名模板" }}</strong>
+      <span class="badge badge-subtle theme-danger ms-1">文件缺失</span>，已回退系统内置版式
+    {% else %}
+      系统内置版式
+    {% endif %}
+  </p>
+
+  <div class="table-responsive mb-3">
+    <table class="table table-sm table-hover align-middle mb-0 app-table">
+      <thead>
+        <tr>
+          <th scope="col">名称</th>
+          <th scope="col">状态</th>
+          {% if not is_doc %}<th scope="col">预留行</th>{% endif %}
+          <th scope="col" class="d-none md:d-table-cell">大小</th>
+          <th scope="col" class="d-none lg:d-table-cell">上传时间</th>
+          <th scope="col" style="width:13rem;">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for tpl in output_tpls %}
+        <tr>
+          <td>
+            <span class="fw-semibold">{{ tpl.name }}</span>
+            <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
+            {% if tpl.missing %}
+              <div class="app-list-hint theme-danger">文件缺失，建议重新上传</div>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if tpl.default %}
+              <span class="badge badge-subtle theme-primary">默认</span>
+            {% else %}
+              <span class="app-list-hint">备用</span>
+            {% endif %}
+            {% if tpl.missing %}
+              <span class="badge badge-subtle theme-danger">文件缺失</span>
+            {% endif %}
+          </td>
+          {% if not is_doc %}
+          <td class="text-nowrap">
+            <form method="post" action="{{ post_url }}" class="d-flex align-items-center gap-1">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="file_policy">
+              <input type="hidden" name="kind" value="{{ active_doc }}">
+              <input type="hidden" name="fmt" value="{{ active_fmt }}">
+              <input type="hidden" name="id" value="{{ tpl.id }}">
+              <select class="form-control form-control-sm" name="reserve_policy" style="max-width:9rem;"
+                      aria-label="预留行策略">
+                {% for policy in reserve_policies %}
+                  <option value="{{ policy.value }}" {% if policy.value == tpl.reserve_policy %}selected{% endif %}>{{ policy.label }}</option>
+                {% endfor %}
+              </select>
+              <button class="btn-subtle theme-secondary btn-sm" type="submit" title="保存预留行策略">保存</button>
+            </form>
+          </td>
+          {% endif %}
+          <td class="text-nowrap d-none md:d-table-cell">{{ tpl.size }} KB</td>
+          <td class="text-nowrap d-none lg:d-table-cell">{{ tpl.time }}</td>
+          <td class="text-nowrap">
+            <div class="d-flex flex-wrap align-items-center gap-1">
+              <a class="btn-outline theme-secondary btn-sm"
+                 href="{{ download_base }}&download=tpl-{{ tpl.id }}">
+                <i class="bi bi-download me-1" aria-hidden="true"></i>下载
+              </a>
+              {% if active_fmt == 'docx' %}
+                <a class="btn-outline theme-secondary btn-sm"
+                   href="{{ download_base }}&download=test-tpl-{{ tpl.id }}">
+                  <i class="bi bi-magic me-1" aria-hidden="true"></i>试填
+                </a>
+                {% if pdf_available %}
+                  <a class="btn-outline theme-secondary btn-sm"
+                     href="{{ download_base }}&download=testpdf-tpl-{{ tpl.id }}"
+                     target="_blank" rel="noopener">
+                    <i class="bi bi-filetype-pdf me-1" aria-hidden="true"></i>PDF
+                  </a>
+                {% endif %}
+              {% endif %}
+              {% if not tpl.default %}
+                <form method="post" action="{{ post_url }}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="file_default">
+                  <input type="hidden" name="kind" value="{{ active_doc }}">
+                  <input type="hidden" name="fmt" value="{{ active_fmt }}">
+                  <input type="hidden" name="id" value="{{ tpl.id }}">
+                  <button class="btn-subtle theme-secondary btn-sm" type="submit"
+                          title="下载与 PDF 改用这一套">设为默认</button>
+                </form>
+              {% endif %}
+              <form method="post" action="{{ post_url }}" class="d-inline"
+                    data-confirm="确定删除模板「{{ tpl.name }}」吗？删除后生效模板自动切换。" data-danger>
+                {% csrf_token %}
+                <input type="hidden" name="action" value="file_delete">
+                <input type="hidden" name="kind" value="{{ active_doc }}">
+                <input type="hidden" name="fmt" value="{{ active_fmt }}">
+                <input type="hidden" name="id" value="{{ tpl.id }}">
+                <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除模板" aria-label="删除模板">
+                  <i class="bi bi-trash" aria-hidden="true"></i>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="{% if is_doc %}5{% else %}6{% endif %}" class="text-center py-4">
+            <p class="mb-0 fg-3">还没有上传模板，下载与 PDF 使用系统内置版式。</p>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if file.missing_default %}
+    <div class="alert theme-warning" role="alert">
+      默认模板「{{ file.name|default:"未命名模板" }}」文件缺失，{{ file.label }} 下载与 PDF
+      已回退系统内置版式；请重新上传，或在列表中把其他可用模板设为默认。
+    </div>
+  {% endif %}
+
+  {% if legacy_exists and not output_tpls %}
+    <div class="alert theme-info" role="alert">
+      检测到旧版单文件模板，已作为当前生效模板兼容使用；上传新模板后以列表中的默认模板为准。
+    </div>
+  {% endif %}
+
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    {% if file.exists %}
+      <a class="btn-outline theme-secondary btn-sm" href="{{ download_base }}&download=current-{{ active_fmt }}-{{ active_doc }}">
+        <i class="bi bi-download me-1" aria-hidden="true"></i>下载当前生效模板
+      </a>
+    {% endif %}
+    <a class="btn-outline theme-secondary btn-sm" href="{{ download_base }}&download=builtin-{{ active_fmt }}-{{ active_doc }}">
+      <i class="bi bi-download me-1" aria-hidden="true"></i>下载内置模板
+    </a>
+    {% if active_fmt == 'docx' %}
+      <a class="btn-outline theme-secondary btn-sm" href="{{ download_base }}&download=test-docx-{{ active_doc }}">
+        <i class="bi bi-magic me-1" aria-hidden="true"></i>试用填充
+      </a>
+      {% if pdf_available %}
+        <a class="btn-outline theme-secondary btn-sm" href="{{ download_base }}&download=testpdf-docx-{{ active_doc }}"
+           target="_blank" rel="noopener">
+          <i class="bi bi-filetype-pdf me-1" aria-hidden="true"></i>试用 PDF 预览
+        </a>
+      {% endif %}
+    {% endif %}
+    <span class="app-page-sub">内置模板已写入常用令牌；完整清单见「可用令牌」。</span>
+  </div>
+</section>
+
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0">上传新模板</h2>
+    <span class="app-page-sub">在 Word / Excel 中改版式，令牌名保持不变。</span>
+  </div>
+  <form method="post" action="{{ post_url }}" enctype="multipart/form-data"
+        class="d-flex flex-wrap align-items-center gap-2">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="file_upload">
+    <input type="hidden" name="kind" value="{{ active_doc }}">
+    <input type="hidden" name="fmt" value="{{ active_fmt }}">
+    <input class="form-control form-control-sm" type="text" name="name" maxlength="50"
+           placeholder="模板名称（留空用文件名）" style="max-width:14rem;">
+    <input class="form-control form-control-sm" type="file" name="file"
+           accept="{% if active_fmt == 'docx' %}.docx{% else %}.xlsx{% endif %}" required style="max-width:20rem;">
+    {% if not is_doc %}
+      <label class="d-flex align-items-center gap-1 small mb-0">
+        <span class="text-nowrap">预留行</span>
+        <select class="form-control form-control-sm" name="reserve_policy" style="max-width:9rem;">
+          {% for policy in reserve_policies %}
+            <option value="{{ policy.value }}" {% if policy.value == reserve_keep %}selected{% endif %}>{{ policy.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    <label class="d-flex align-items-center gap-1 small mb-0">
+      <input class="check" type="checkbox" name="is_default" value="1">
+      设为默认
+    </label>
+    <button class="btn-solid theme-primary btn-sm" type="submit">
+      <i class="bi bi-upload me-1" aria-hidden="true"></i>上传模板
+    </button>
+  </form>
+  <span class="app-page-sub mt-1">第一套自动成为默认；之后上传默认为备用，可随时在列表中切换。</span>
+</section>
+
+{% if file_check.exists %}
+  {% if file_check.error %}
+    <div class="alert theme-danger" role="alert">{{ file_check.error }}，请重新上传。</div>
+  {% else %}
+    <div class="alert {% if file_check.unknown or not is_doc and not file_check.has_item or is_doc and not file_check.has_body %}theme-warning{% else %}theme-info{% endif %}" role="alert">
+      <div>
+        <strong>模板体检</strong>：已识别 <strong>{{ file_check.count }}</strong> 个令牌
+        {% if file_check.unknown %}
+          ；<strong>未知令牌</strong>：{% for token in file_check.unknown %}<code>{{ token }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}
+        {% endif %}
+        {% if not is_doc and not file_check.has_item %}
+          ；未发现条目行令牌（如 <code>{i_title}</code>），将只替换表头。
+        {% endif %}
+        {% if is_doc and not file_check.has_body %}
+          ；未发现正文占位符 <code>{body}</code>，稿件正文不会插入。
+        {% endif %}
+      </div>
+      {% for item in file_check.layout %}
+        {% if item.mode != 'header' %}
+          <div class="small mt-1">
+            {% if active_fmt == 'docx' %}表 {{ item.table }}{% else %}工作表「{{ item.sheet }}」{% endif %}：
+            {% if item.mode == 'list' %}
+              列表式，预留 {{ item.reserved_rows }} 行，一行一项{% if item.per_page %}，每页约 {{ item.per_page }} 篇{% endif %}
+            {% elif item.mode == 'form' %}
+              表单式，一篇一表/一页
+            {% elif item.mode == 'slots' %}
+              多槽位，每页约 {{ item.per_page }} 篇
+            {% else %}
+              多区块，按条目填充
+            {% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endif %}
+
+{% elif tab == 'tokens' %}
+{# ---------- 可用令牌 ---------- #}
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <h2 class="h6 mb-0">令牌按数据源自动汇总</h2>
+    <span class="app-page-sub">模板里写 <code>{令牌}</code>；生成时按当前数据源与关联数据自动替换。</span>
+    <a class="btn-outline theme-secondary btn-sm ms-auto" href="{{ tokens_url }}">
+      <i class="bi bi-pencil me-1" aria-hidden="true"></i>管理全局静态令牌
+    </a>
+  </div>
+  <p class="fg-3 small mb-0 mt-2">
+    本页列出「{{ active_label }}」可用的全部令牌：公共、主数据源、关联数据与兼容别名。
+    静态令牌由管理员在令牌手册中维护，所有表单类型公用。
+  </p>
+</section>
+
+{% for group in token_groups %}
+  <details class="card mb-2" {% if forloop.first %}open{% endif %}>
+    <summary class="card-header d-flex align-items-center gap-2">
+      <h2 class="h6 mb-0">{{ group.label }}</h2>
+      <span class="badge badge-subtle theme-secondary">{{ group.fields|length }}</span>
+      <span class="app-page-sub ms-auto">{{ group.applies_label }}</span>
+    </summary>
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered align-middle mb-0">
+        <thead>
+          <tr><th scope="col" style="width:7em;">位置</th><th scope="col" style="width:11em;">令牌</th>
+              <th scope="col">含义</th><th scope="col">示例</th></tr>
+        </thead>
+        <tbody>
+          {% for row in group.fields %}
+            <tr>
+              <td class="text-nowrap fg-3">{{ row.scope }}</td>
+              <td><code>{{ row.token }}</code></td>
+              <td>{{ row.label }}</td>
+              <td class="fg-3 small">{{ row.sample }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="fg-3">暂无令牌。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+{% endfor %}
+
+{% else %}
+{# ---------- 类型设置 ---------- #}
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h6 mb-0">类型元数据</h2>
+    <span class="app-page-sub">编码与数据源创建后不可修改；停用后不出现在打印/导出的模板选择里。</span>
+  </div>
+  <form method="post" action="{{ post_url }}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="formtype_save">
+    <input type="hidden" name="id" value="{{ active_type.id }}">
+    <div class="row g-3">
+      <div class="col-12 sm:col-6">
+        <label class="form-label" for="setName">名称</label>
+        <input class="form-control form-control-sm" id="setName" type="text" name="name" maxlength="50"
+               required value="{{ active_type.name }}">
+      </div>
+      <div class="col-12 sm:col-6">
+        <label class="form-label" for="setCode">类型编码</label>
+        <input class="form-control form-control-sm" id="setCode" type="text" value="{{ active_doc }}" readonly>
+      </div>
+      <div class="col-12 sm:col-6">
+        <label class="form-label" for="setSource">数据源</label>
+        <input class="form-control form-control-sm" id="setSource" type="text"
+               value="{{ active_type.source_label|default:active_source }}" readonly>
+      </div>
+      <div class="col-6 sm:col-3">
+        <label class="form-label" for="setSort">排序</label>
+        <input class="form-control form-control-sm" id="setSort" type="number" name="sortno"
+               value="{{ active_type.sortno }}">
+      </div>
+      <div class="col-6 sm:col-3">
+        <label class="form-label" for="setIcon">图标</label>
+        <input class="form-control form-control-sm" id="setIcon" type="text" name="icon" maxlength="40"
+               value="{{ active_type.icon }}">
+      </div>
+      <div class="col-12">
+        <div class="form-field">
+          <input class="check" type="checkbox" id="setEnabled" name="enabled" value="1"
+                 {% if active_type.enabled %}checked{% endif %}>
+          <label for="setEnabled">启用</label>
+        </div>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="setRemark">备注</label>
+        <input class="form-control form-control-sm" id="setRemark" type="text" name="remark" maxlength="255"
+               value="{{ active_type.remark }}">
+      </div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存设置
+      </button>
+    </div>
+  </form>
+</section>
+
+<section class="card card-body mb-3">
+  <h2 class="h6 mb-2">删除表单类型</h2>
+  <p class="fg-3 small mb-3">类型下还有模板时不能删除；请先在「文件模板」中删除模板。</p>
+  <form method="post" action="{{ post_url }}" data-confirm="确定删除表单类型「{{ active_label }}」吗？" data-danger>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="formtype_delete">
+    <input type="hidden" name="id" value="{{ active_type.id }}">
+    <button class="btn-outline theme-danger btn-sm" type="submit">
+      <i class="bi bi-trash me-1" aria-hidden="true"></i>删除该类型
+    </button>
+  </form>
+</section>
+
+<details class="card">
+  <summary class="card-header d-flex align-items-center gap-2">
+    <h2 class="h6 mb-0">栏目字典</h2>
+    <span class="app-page-sub">仅作为串联单编排页的输入建议</span>
+    <span class="badge badge-subtle theme-secondary ms-auto">{{ columns|length }}</span>
+  </summary>
+  <div class="card-body">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      {% for col in columns %}
+        <form method="post" action="{{ post_url }}" class="d-inline">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="col_delete">
+          <input type="hidden" name="id" value="{{ col.id }}">
+          <span class="badge badge-subtle theme-secondary">
+            {{ col.name }}
+            <button class="btn-subtle theme-danger btn-sm px-1" type="submit" aria-label="删除栏目 {{ col.name }}">
+              <i class="bi bi-x" aria-hidden="true"></i>
+            </button>
+          </span>
+        </form>
+      {% empty %}
+        <span class="app-page-sub">还没有栏目，可在右侧登记。</span>
+      {% endfor %}
+    </div>
+    <form method="post" action="{{ post_url }}" class="d-flex flex-wrap align-items-center gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="col_add">
+      <input class="form-control form-control-sm" type="text" name="name" maxlength="50"
+             placeholder="栏目名称" list="colList" style="max-width:16rem;" required>
+      <button class="btn-outline theme-secondary btn-sm" type="submit">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记栏目
+      </button>
+    </form>
+  </div>
+</details>
+
+<datalist id="colList">
+  {% for col in columns %}<option value="{{ col.name }}">{% endfor %}
+</datalist>
+{% endif %}
+
+{# 模板规则说明（简短） #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="tplHelp">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5">模板规则</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ol class="mb-3">
+      <li><strong>表单类型 = 数据源 + 模板集合</strong>：同一数据源可建多个类型，字段契约由数据源决定。</li>
+      <li><strong>版式在 Word / Excel 中设计</strong>：字体、列宽、页边距按模板保留；系统只识别 <code>{令牌}</code> 并填充。</li>
+      <li><strong>跨数据源自动装配</strong>：串联单可取关联稿件，稿件可取所在串联单，稿件集合可取条目稿件。
+          入口令牌见「可用令牌」。</li>
+      <li><strong>静态令牌</strong>：全局键值对（如临时人名），在「令牌手册」维护，所有模板可用；内置数据优先。</li>
+      <li><strong>旧版自制表</strong>：仅保留网页打印回退，不再在线编辑；可在「旧版自制表清理」删除。</li>
+    </ol>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
+{% endblock %}

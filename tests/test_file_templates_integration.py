@@ -21,11 +21,11 @@ from docx.oxml.ns import qn
 from openpyxl import Workbook, load_workbook
 
 from core import rbac
-from core.docx_template import build_builtin_docx
+from core.output.docx import build_builtin_docx
 from core.http_utils import DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE
-from core.models import Doc, OAUser, Rundown, RundownItem
-from core.rd_common import rundown_docx_bytes
-from core.template_files import (
+from core.models import Doc, OAUser, OutputTpl, Rundown, RundownItem, RundownTpl
+from core.rd_output import rundown_docx_bytes
+from core.output.templates import (
     delete_output_template,
     output_templates,
     resolve_template,
@@ -75,12 +75,14 @@ def _docx_text(data: bytes) -> str:
 
 def test_file_template_page_switches_format(editor_client):
     for fmt, label in (("docx", "Word (.docx)"), ("xlsx", "Excel (.xlsx)")):
-        response = editor_client.get("/templates/?doc=rundown&path=file&fmt=%s" % fmt)
+        response = editor_client.get("/templates/type/rundown/?fmt=%s&tab=files" % fmt)
         assert response.status_code == 200
         html = response.content.decode("utf-8")
         assert "文件模板" in html
         assert label in html
-        assert "{i_title}" in html
+        tokens = editor_client.get("/templates/type/rundown/?fmt=%s&tab=tokens" % fmt)
+        assert tokens.status_code == 200
+        assert "{i_title}" in tokens.content.decode("utf-8")
 
 
 def test_upload_and_download_docx(editor_client, media_root):
@@ -105,6 +107,30 @@ def test_upload_and_download_docx(editor_client, media_root):
     assert download["Content-Type"] == DOCX_CONTENT_TYPE
     assert download.content[:2] == b"PK"
     assert "filename*=UTF-8" in download["Content-Disposition"]
+
+
+def test_file_template_policy_upload_and_switch(editor_client, db, media_root):
+    """预留行策略随上传保存，并可在工作台单独切换。"""
+    upload = SimpleUploadedFile(
+        "rundown.docx", build_builtin_docx("rundown"), content_type=DOCX_CONTENT_TYPE)
+    response = editor_client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_upload", "kind": "rundown", "fmt": "docx", "file": upload,
+         "reserve_policy": "trim"},
+    )
+    assert response.status_code == 302
+    tpl = OutputTpl.objects.get(kind="rundown", fmt="docx")
+    assert tpl.reserve_policy == "trim"
+
+    response = editor_client.post(
+        "/templates/?doc=rundown&path=file&fmt=docx",
+        {"action": "file_policy", "kind": "rundown", "fmt": "docx",
+         "id": str(tpl.id), "reserve_policy": "keep"},
+    )
+    assert response.status_code == 302
+    assert "msg=policyok" in response["Location"]
+    tpl.refresh_from_db()
+    assert tpl.reserve_policy == "keep"
 
 
 def test_upload_rejects_broken_docx(editor_client, media_root):
@@ -255,16 +281,23 @@ def test_workbench_shows_template_diagnosis(editor_client, media_root):
     assert "预留 3 行" in page.content.decode("utf-8")
 
 
-def test_workbench_defaults_to_file_and_keeps_table_entry(editor_client, media_root):
-    """文件模板为默认路径；自制表入口保留并标注兼容。"""
+def test_workbench_redirects_legacy_table(editor_client, media_root):
+    """旧自制表入口 302 到清理对话框，主界面只保留文件模板。"""
+    RundownTpl.objects.create(name="旧版串联单")
+
     response = editor_client.get("/templates/?doc=rundown")
     assert response.context["active_path"] == "file"
 
     table = editor_client.get("/templates/?doc=rundown&path=table")
-    assert table.context["active_path"] == "table"
-    html = table.content.decode("utf-8")
-    assert "新建自制表模板" in html
-    assert "自制表为兼容保留" in html
+    assert table.status_code == 302
+    location = table["Location"]
+    assert "legacy=1" in location
+    assert "msg=legacy" in location
+
+    cleanup = editor_client.get("/templates/?doc=rundown&legacy=1")
+    html = cleanup.content.decode("utf-8")
+    assert "旧版自制表清理" in html
+    assert "清理全部旧自制表" in html
 
 
 def test_missing_template_shows_fallback_notice(editor_client, media_root):
@@ -357,6 +390,68 @@ def test_rundown_docx_bytes_prefers_external_template(db, media_root):
     assert "今日要闻" in text
 
 
+def test_doc_template_page_and_upload(editor_client, db, media_root):
+    page = editor_client.get("/templates/", {"doc": "doc"})
+    assert page.status_code == 200
+    assert page.context["is_doc"] is True
+    assert page.context["active_path"] == "file"
+    assert page.context["active_fmt"] == "docx"
+
+    uploaded = editor_client.post(
+        "/templates/?doc=doc&path=file&fmt=docx",
+        {
+            "action": "file_upload",
+            "kind": "doc",
+            "fmt": "docx",
+            "name": "稿件模板",
+            "file": SimpleUploadedFile(
+                "doc.docx", build_builtin_docx("doc"), content_type=DOCX_CONTENT_TYPE),
+        },
+    )
+    assert uploaded.status_code == 302
+    assert OutputTpl.objects.filter(kind="doc", fmt="docx").exists()
+
+
+def test_doc_batch_download_uses_doc_template_without_forced_header(editor_client, db, media_root):
+    reporter = OAUser.objects.create(username="__tpl_doc__")
+    doc = Doc.objects.create(
+        DocTitle="稿件模板测试", DocContent="<p>第一段正文</p><p>第二段正文</p>",
+        Reporter=reporter.id, type=0, status=1, gjdata=datetime(2026, 11, 9),
+        DocData=datetime(2026, 11, 8),
+    )
+    save_output_template("doc", "docx", "稿件模板", build_builtin_docx("doc"), "doc.docx")
+
+    response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
+    assert response.status_code == 200
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        data = archive.read(archive.namelist()[0])
+
+    text = _docx_text(data)
+    assert "稿件模板测试" in text
+    assert "第一段正文" in text
+    assert "第二段正文" in text
+    assert "2026-11-09" in text
+    # 模板里没有的旧 ASP 稿头不应被系统补上。
+    assert "审核：" not in text
+
+
+def test_doc_batch_download_without_template_has_no_forced_header(editor_client, db, media_root):
+    reporter = OAUser.objects.create(username="__tpl_doc2__")
+    doc = Doc.objects.create(
+        DocTitle="无模板稿件", DocContent="<p>只有正文</p>",
+        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
+    )
+    response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
+    assert response.status_code == 200
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        data = archive.read(archive.namelist()[0])
+    text = _docx_text(data)
+    assert "无模板稿件" in text
+    assert "只有正文" in text
+    assert "类型：" not in text
+    assert "审核：" not in text
+
+
 def test_rundown_docx_bytes_without_template_returns_none(db, media_root):
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 7), create_time=datetime(2026, 11, 7, 8, 0))
@@ -393,11 +488,81 @@ def test_docform_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db,
     ws = result.worksheets[0]
     titles = [(ws.cell(row=row, column=2).value or "") for row in range(2, 10)]
     assert titles == ["列表一", "列表二", "列表三", "", "", "", "", ""]
+    seqs = [(ws.cell(row=row, column=1).value or "") for row in range(2, 10)]
+    assert seqs == ["1", "2", "3", "4", "5", "6", "7", "8"], "空行应继续编号"
     leftovers = [
         cell.value for row in ws.iter_rows() for cell in row
         if isinstance(cell.value, str) and "{i_" in cell.value
     ]
     assert leftovers == [], "剩余预留行仍残留条目令牌"
+
+
+def test_docform_xlsx_trim_removes_unused_reserved_rows(editor_client, db, media_root):
+    """trim 策略：预留 8 行、3 篇时只保留表头 + 3 行，不留空行。"""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "{sitename} 审播单"
+    tokens = ["{i_seq}", "{i_title}", "{i_reporter}", "{i_gjdate}"]
+    for row in range(2, 10):
+        for col, token in enumerate(tokens, start=1):
+            sheet.cell(row=row, column=col, value=token)
+    buffer = BytesIO()
+    workbook.save(buffer)
+    tpl = save_output_template(
+        "docform", "xlsx", "trim", buffer.getvalue(), "trim.xlsx",
+        reserve_policy="trim")
+
+    reporter = OAUser.objects.create(username="__trim_xlsx__")
+    docs = [
+        Doc.objects.create(
+            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            type=0, status=1, DocData=datetime(2026, 11, 5),
+        )
+        for title in ("列表一", "列表二", "列表三")
+    ]
+    response = editor_client.get(
+        "/docform/xlsx/", {"ids": ",".join(str(doc.id) for doc in docs),
+                           "xlsx_tpl": str(tpl.id)})
+    assert response.status_code == 200
+    ws = load_workbook(BytesIO(response.content)).worksheets[0]
+    assert ws.max_row == 4, "trim 应删除未用预留行"
+    assert [ws.cell(row=row, column=2).value for row in range(2, 5)] == [
+        "列表一", "列表二", "列表三"]
+    assert ws.cell(row=5, column=2).value is None
+
+
+def test_rundown_xlsx_trim_removes_unused_reserved_rows(editor_client, db, media_root):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "{sitename} 播出串联单"
+    tokens = ["{i_seq}", "{i_colname}", "{i_title}", "{i_reporter}",
+              "{i_duration}", "{i_source}", "{i_remark}"]
+    for row in range(2, 10):
+        for col, token in enumerate(tokens, start=1):
+            sheet.cell(row=row, column=col, value=token)
+    buffer = BytesIO()
+    workbook.save(buffer)
+    save_output_template(
+        "rundown", "xlsx", "trim", buffer.getvalue(), "trim.xlsx",
+        reserve_policy="trim")
+
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="今日要闻", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    for index, title in enumerate(("串联一", "串联二", "串联三"), start=1):
+        RundownItem.objects.create(
+            rundown_id=rundown.id, sortno=index, title=title,
+            reporter="李四", duration="1:20", source="本台",
+        )
+
+    response = editor_client.get("/rundown/%d/xlsx/" % rundown.id)
+    assert response.status_code == 200
+    ws = load_workbook(BytesIO(response.content)).worksheets[0]
+    assert ws.max_row == 4, "trim 应删除未用预留行"
+    assert [ws.cell(row=row, column=3).value for row in range(2, 5)] == [
+        "串联一", "串联二", "串联三"]
+    assert ws.cell(row=5, column=3).value is None
 
 
 def test_rundown_batch_export_uses_selected_docx_template(editor_client, db, media_root):
@@ -512,6 +677,8 @@ def test_rundown_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db,
     ws = result.worksheets[0]
     titles = [(ws.cell(row=row, column=3).value or "") for row in range(2, 10)]
     assert titles == ["串联一", "串联二", "串联三", "", "", "", "", ""]
+    seqs = [(ws.cell(row=row, column=1).value or "") for row in range(2, 10)]
+    assert seqs == ["1", "2", "3", "4", "5", "6", "7", "8"], "空行应继续编号"
     leftovers = [
         cell.value for row in ws.iter_rows() for cell in row
         if isinstance(cell.value, str) and "{i_" in cell.value
