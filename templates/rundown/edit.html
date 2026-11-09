@@ -17,9 +17,20 @@
     <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm">
       <i class="bi bi-save me-1"></i>保存全部条目
     </button>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' rd.id %}" target="_blank">
-      <i class="bi bi-printer me-1"></i>打印 / 导出
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_pdf' rd.id %}" target="_blank">
+      <i class="bi bi-printer me-1"></i>打印 PDF
     </a>
+    <div class="position-relative">
+      <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+              data-bs-toggle="menu" aria-expanded="false" title="导出" aria-label="导出">
+        <i class="bi bi-download" aria-hidden="true"></i>
+      </button>
+      <div class="menu">
+        <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge" download>下载 Word</a>
+        <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}" download>下载 XLSX</a>
+        <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge" download>下载纯文本</a>
+      </div>
+    </div>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rdEditHelp"
             title="编排说明" aria-label="编排说明">

@@ -10,10 +10,10 @@ import io
 import logging
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.html import escape
 
@@ -22,23 +22,16 @@ from core.common import SAFE_FILENAME, parse_date, to_int
 from core.decorators import role_required
 from core.docx_export import html_to_docx
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response, pdf_stage_response
-from core.formtypes import source_kinds, type_name_map
+from core.formtypes import source_kinds
 from core.models import Rundown
 from core.output import assemble, html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.packaging import ArchiveEntry, zip_entries
 from core.output.pipeline import render_docx, render_xlsx_table
-from core.output.print_options import (
-    build_print_choices,
-    effective_file_row,
-    select_print_choice,
-)
 from core.output.sources import Source
 from core.output.templates import (
     RESERVE_KEEP,
     norm_reserve_policy,
-    output_templates_for,
-    output_tpl_path,
     resolve_template_info_for,
 )
 from core.rd_common import (
@@ -480,88 +473,20 @@ def rd_export(request):
     )
 
 
-def _file_tpl_rows(fmt: str) -> list[dict]:
-    """文件模板选择项；exists 用于在卡片与选择器里标记文件缺失。"""
-    return [
-        {
-            "id": tpl.id,
-            "name": tpl.name or "",
-            "type_name": type_name_map().get(tpl.kind, tpl.kind),
-            "default": tpl.is_default,
-            "exists": output_tpl_path(tpl) is not None,
-            "format": fmt,
-        }
-        for tpl in output_templates_for(source_kinds("rundown"), fmt)
-    ]
-
-
-def _selected_file_tpl(fmt: str, rows: list[dict], template_id: int) -> dict:
-    """卡片展示的模板；未指定时取实际生效的那一套，没有则系统内置。"""
-    row = effective_file_row(rows, template_id)
-    if row is None:
-        return {
-            "id": 0,
-            "name": "系统内置版式",
-            "type_name": "系统内置",
-            "format": fmt,
-            "default": False,
-            "exists": True,
-        }
-    return dict(row)
-
-
 @role_required()
 def rd_print(request, rd_id: int):
+    """打印入口：直接进入 PDF.js 承载页，不再经过中间预览页。"""
     denied = _editor_area_guard(request)
     if denied:
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    docx_rows = _file_tpl_rows("docx")
-    xlsx_rows = _file_tpl_rows("xlsx")
-    choices = build_print_choices(
-        docx_templates=docx_rows,
-        xlsx_templates=xlsx_rows,
-        xlsx_available=True,
-    )
-    current = select_print_choice(
-        choices,
-        out=(request.GET.get("out") or "").strip().lower(),
-        docx_tpl_id=to_int(request.GET.get("docx_tpl"), 0),
-        docx_tpl_present="docx_tpl" in request.GET,
-        xlsx_tpl_id=to_int(request.GET.get("xlsx_tpl"), 0),
-        xlsx_tpl_present="xlsx_tpl" in request.GET,
-    )
-    output_mode = current.mode
-    selected_file_tpl = _selected_file_tpl(
-        output_mode,
-        docx_rows if output_mode == "docx" else xlsx_rows,
-        current.template_id,
-    )
-    # 没有文件模板时也能由系统内置 Word 版式转 PDF。
-    file_tpl_pdf = bool(output_mode == "docx" and office_pdf.available())
-    docx_tpl_id = selected_file_tpl["id"] if output_mode == "docx" else 0
-    xlsx_tpl_id = selected_file_tpl["id"] if output_mode == "xlsx" else 0
-
-    return render(
-        request,
-        "output/rundown_print.html",
-        {
-            "rd": rundown,
-            "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
-            "back_url": reverse("rd_edit", args=[rundown.id]),
-            "back_label": "返回编排",
-            "pdf_available": office_pdf.available(),
-            "output_mode": output_mode,
-            "output_value": current.value,
-            "output_choices": [row.as_dict() for row in choices],
-            "selected_file_tpl": selected_file_tpl,
-            "docx_tpl_id": docx_tpl_id,
-            "xlsx_tpl_id": xlsx_tpl_id,
-            "file_tpl_pdf": file_tpl_pdf,
-        },
-    )
+    url = reverse("rd_pdf", args=[rd_id])
+    tpl = (request.GET.get("docx_tpl") or "").strip()
+    if tpl:
+        url += "?" + urlencode({"docx_tpl": tpl})
+    return redirect(url)
 
 
 @role_required()

@@ -47,7 +47,6 @@ PAGES = [
     ("docs", "/docs/"),
     ("recycle", "/docs/recycle/"),
     ("archive", "/docs/archive/"),
-    ("picker", "/docform/"),
     ("scores", "/scores/"),
     ("search", "/search/?ssxs=shi&keyword=h"),
     ("templates", "/templates/"),
@@ -172,10 +171,8 @@ def main() -> int:
     if rundown and rundown.rdate:
         pages.append(("rundown", "/rundown/?rd=%s" % rundown.rdate.strftime("%Y-%m-%d")))
         pages.append(("rundown-edit", "/rundown/%d/edit/" % rundown.id))
-        pages.append(("rundown-print", "/rundown/%d/print/" % rundown.id))
     doc = Doc.objects.order_by("-id").first()
     if doc:
-        pages.append(("docform-print", "/docform/print/?ids=%d" % doc.id))
         pages.append(("docs-edit", "/docs/%d/edit/" % doc.id))
     pages.append(("templates-new-type", "/templates/?new_type=1"))
 

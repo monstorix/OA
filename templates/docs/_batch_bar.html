@@ -2,6 +2,8 @@
 <div class="card card-body d-none mb-3" id="boBar"
      data-download-url="{% url 'docs_batch_download' %}"
      data-docform-url="{% url 'docform_print' %}"
+     data-docform-docx-url="{% url 'docform_docx' %}"
+     data-docform-xlsx-url="{% url 'docform_xlsx' %}"
      data-options-url="{% url 'rd_options' %}"
      data-append-url="{% url 'rd_append_docs' %}"
      data-csrf="{{ csrf_token }}">
@@ -13,8 +15,19 @@
     {% if is_editor %}
       <span class="vr"></span>
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform">
-        <i class="bi bi-printer me-1"></i>生成审播单
+        <i class="bi bi-printer me-1"></i>打印审播单
       </button>
+      <div class="position-relative">
+        <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+                data-bs-toggle="menu" aria-expanded="false"
+                title="导出审播单" aria-label="导出审播单">
+          <i class="bi bi-download" aria-hidden="true"></i>
+        </button>
+        <div class="menu">
+          <button type="button" class="menu-item" id="boDocformDocx">下载 Word</button>
+          <button type="button" class="menu-item" id="boDocformXlsx">下载 XLSX</button>
+        </div>
+      </div>
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boRdAppend">
         <i class="bi bi-list-check me-1"></i>加入串联单
       </button>

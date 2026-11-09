@@ -14,7 +14,7 @@ pytestmark = pytest.mark.realdata
 
 STATIC_PATHS = [
     "/docs/", "/docs/new/", "/search/", "/scores/", "/tags/",
-    "/tags/attach/", "/tags/maint/", "/docform/", "/rundown/",
+    "/tags/attach/", "/tags/maint/", "/rundown/",
     "/templates/", "/users/", "/site/", "/myinfo/",
     "/manage/", "/docs/recycle/", "/docs/archive/",
 ]

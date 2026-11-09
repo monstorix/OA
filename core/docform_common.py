@@ -1,37 +1,24 @@
-"""稿件集合（审播单）公共数据层：稿件取值与日期解析。
+"""稿件集合（审播单）公共数据层：稿件取值与标签解析。
 
-`docform_views`（拣选与元数据修改）与 `docform_output`（打印/导出）共用这一层，
-让输出模块不反向依赖视图模块；本模块不依赖任何输出引擎或模板存储。
+供 `docform_output`（打印/导出）使用；本模块不依赖任何输出引擎或模板存储。
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date
 
 from django.db import connection
 
 from core import htmlsan
-from core.common import DATE_RE, prefix_text, to_int
+from core.common import prefix_text, to_int
 from core.decorators import require_perm
 from core.models import Doc, OAUser
 
 TAG_RE = re.compile(r"<[^>]+>")
 
 
-def _parse_date_strict(raw) -> date | None:
-    text = str(raw or "").strip()
-    match = DATE_RE.match(text)
-    if not match:
-        return None
-    try:
-        return date(*(int(x) for x in match.groups()))
-    except ValueError:
-        return None
-
-
 def _editor_guard(request):
-    """审播单拣选与输出：需要 docform.meta 权限。"""
+    """审播单输出：需要 docform.meta 权限。"""
     return require_perm(request, "docform.meta")
 
 

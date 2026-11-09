@@ -1,6 +1,6 @@
 """稿件集合（审播单）输出：打印页与 DOCX / XLSX / PDF 导出。
 
-只负责「把选中的稿件套进模板并产出文件」；拣选与元数据编辑在 `docform_views`，
+只负责「把选中的稿件套进模板并产出文件」；稿件选择在稿件库多选态完成，
 公共取值在 `docform_common`。
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from django.http import HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.urls import reverse
 
 from core import office_pdf
@@ -33,38 +33,14 @@ from core.http_utils import (
     pdf_stage_response,
     xlsx_response,
 )
-from core.formtypes import source_kinds, title_prefix_for, type_name_map
+from core.formtypes import source_kinds, title_prefix_for
 from core.models import Doc, OutputTpl
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.pipeline import render_docx, render_xlsx_docform
-from core.output.print_options import (
-    build_print_choices,
-    effective_file_row,
-    select_print_choice,
-)
 from core.output.sources import Source
-from core.output.templates import (
-    RESERVE_KEEP,
-    output_templates_for,
-    output_tpl_path,
-    resolve_template_info_for,
-)
+from core.output.templates import RESERVE_KEEP, resolve_template_info_for
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
-
-
-def _file_tpls(fmt: str) -> list[dict]:
-    return [
-        {
-            "id": tpl.id,
-            "name": tpl.name or "",
-            "type_name": type_name_map().get(tpl.kind, tpl.kind),
-            "default": tpl.is_default,
-            "exists": output_tpl_path(tpl) is not None,
-            "format": fmt,
-        }
-        for tpl in output_templates_for(source_kinds("docform"), fmt)
-    ]
 
 
 def _file_tpl_id(request, fmt: str) -> int:
@@ -82,93 +58,43 @@ def _file_template_info(request, fmt: str) -> tuple[Path | None, str]:
         source_kinds("docform"), fmt, _file_tpl_id(request, fmt))
 
 
-def _selected_file_tpl(fmt: str, rows: list[dict], template_id: int) -> dict:
-    """卡片展示的模板；未指定时取实际生效的那一套，没有则系统内置。"""
-    row = effective_file_row(rows, template_id)
-    if row is None:
-        return {
-            "id": 0,
-            "name": "系统内置版式",
-            "type_name": "系统内置",
-            "format": fmt,
-            "default": False,
-            "exists": True,
-        }
-    return dict(row)
+def _file_tpl_name(fmt: str, tpl_id: int = 0) -> str:
+    """当前格式实际使用的模板名；没有文件模板时返回「系统内置版式」。"""
+    rows = OutputTpl.objects.filter(kind__in=source_kinds("docform"), fmt=fmt)
+    row = rows.filter(pk=tpl_id).first() if tpl_id else None
+    row = row or rows.filter(is_default=True).first() or rows.order_by("id").first()
+    return (row.name or "") if row is not None else "系统内置版式"
 
 
-def _print_context(request, ids_value: list[str]):
-    ids = parse_ids(ids_value)
+def _docs_context(ids_value: list[str]):
+    ids = parse_ids(ids_value)[:100]
     if not ids:
         return None, None
-    ids = ids[:100]
     docs = _load_docs(ids)
-
-    docx_rows = _file_tpls("docx")
-    xlsx_rows = _file_tpls("xlsx")
-    choices = build_print_choices(
-        docx_templates=docx_rows,
-        xlsx_templates=xlsx_rows,
-        xlsx_available=True,
-    )
-    current = select_print_choice(
-        choices,
-        out=(request.GET.get("out") or "").strip().lower(),
-        docx_tpl_id=to_int(request.GET.get("docx_tpl"), 0),
-        docx_tpl_present="docx_tpl" in request.GET,
-        xlsx_tpl_id=to_int(request.GET.get("xlsx_tpl"), 0),
-        xlsx_tpl_present="xlsx_tpl" in request.GET,
-    )
-    output_mode = current.mode
-    selected_file_tpl = _selected_file_tpl(
-        output_mode,
-        docx_rows if output_mode == "docx" else xlsx_rows,
-        current.template_id,
-    )
-    # 没有文件模板时也能由系统内置 Word 版式转 PDF。
-    file_tpl_pdf = bool(output_mode == "docx" and office_pdf.available())
+    if not docs:
+        return None, None
     return {
         "count": len(docs),
         "ids_csv": ",".join(str(doc.id) for doc in docs),
-        "back_url": _picker_back_url(request, [doc.id for doc in docs]),
-        "back_label": "返回选择",
-        "output_mode": output_mode,
-        "output_value": current.value,
-        "output_choices": [row.as_dict() for row in choices],
-        "selected_file_tpl": selected_file_tpl,
-        "docx_tpl_id": selected_file_tpl["id"] if output_mode == "docx" else 0,
-        "xlsx_tpl_id": selected_file_tpl["id"] if output_mode == "xlsx" else 0,
-        "file_tpl_pdf": file_tpl_pdf,
+        "tplname": "",
     }, docs
-
-
-def _picker_query(request, ids: list[int] | None = None) -> str:
-    params = [
-        (key, request.GET.get(key))
-        for key in ("kw", "type", "status", "gj")
-        if request.GET.get(key)
-    ]
-    if ids:
-        params.append(("ids", ",".join(str(value) for value in ids)))
-    return reverse("docform_picker") + ("?" + urlencode(params) if params else "")
-
-
-def _picker_back_url(request, ids: list[int] | None = None) -> str:
-    """从打印页返回拣选页时保留本次筛选与勾选。"""
-    return _picker_query(request, ids)
 
 
 @role_required()
 def docform_print(request):
+    """打印入口：直接进入 PDF.js 承载页，不再经过中间预览页。"""
     denied = _editor_guard(request)
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _print_context(request, values)
+    context, docs = _docs_context(values)
     if not context or not docs:
-        return redirect("docform_picker")
-    context["pdf_available"] = office_pdf.available()
-    return render(request, "output/docform_print.html", context)
+        return redirect("docs_list")
+    params = {"ids": context["ids_csv"]}
+    tpl = (request.GET.get("docx_tpl") or "").strip()
+    if tpl:
+        params["docx_tpl"] = tpl
+    return redirect(reverse("docform_pdf") + "?" + urlencode(params))
 
 
 def _plain(text: str) -> str:
@@ -213,7 +139,7 @@ def _docform_header(context: dict, docs) -> dict[str, str]:
     date_text = now.strftime("%Y-%m-%d")
     generated = now.strftime("%Y-%m-%d %H:%M")
     count = str(context.get("count") or len(docs))
-    tplname = (context.get("selected_file_tpl") or {}).get("name", "")
+    tplname = context.get("tplname", "")
     header = {
         "{sitename}": site_name(),
         "{date}": date_text,
@@ -339,11 +265,12 @@ def docform_docx(request):
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _print_context(request, values)
+    context, docs = _docs_context(values)
     if not context or not docs:
-        return redirect("docform_picker")
+        return redirect("docs_list")
 
     docx_path, docx_policy = _file_template_info(request, "docx")
+    context["tplname"] = _file_tpl_name("docx", _file_tpl_id(request, "docx"))
     data = _docform_docx_bytes(context, docs, docx_path, docx_policy)
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.docx"
     return attachment_response(
@@ -357,11 +284,12 @@ def docform_pdf(request):
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _print_context(request, values)
+    context, docs = _docs_context(values)
     if not context or not docs:
-        return redirect("docform_picker")
+        return redirect("docs_list")
 
     docx_path, docx_policy = _file_template_info(request, "docx")
+    context["tplname"] = _file_tpl_name("docx", _file_tpl_id(request, "docx"))
     try:
         pdf = office_pdf.convert_to_pdf(
             _docform_docx_bytes(context, docs, docx_path, docx_policy), ".docx")
@@ -379,11 +307,12 @@ def docform_xlsx(request):
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _print_context(request, values)
+    context, docs = _docs_context(values)
     if not context or not docs:
-        return redirect("docform_picker")
+        return redirect("docs_list")
 
     template_path, reserve_policy = _file_template_info(request, "xlsx")
+    context["tplname"] = _file_tpl_name("xlsx", _file_tpl_id(request, "xlsx"))
     if template_path is not None and template_path.exists():
         data = _docform_xlsx_from_template(context, docs, template_path, reserve_policy)
     else:

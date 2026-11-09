@@ -37,7 +37,7 @@ def test_exports_are_attachments(admin_client):
         pytest.skip("库内没有稿件可导出")
     cases = [
         ("/docform/xlsx/?ids=%d" % doc.id, "spreadsheetml"),
-        ("/docform/print/?ids=%d&dl=1" % doc.id, "html"),
+        ("/docform/docx/?ids=%d" % doc.id, "wordprocessingml"),
         ("/scores/report/?month=2026-11", "spreadsheetml"),
     ]
     for path, kind in cases:

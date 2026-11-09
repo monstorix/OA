@@ -328,8 +328,8 @@ def test_default_output_template_drives_docform_export(editor_client, db, media_
 
 
 @pdf_test
-def test_print_pages_prefer_pdf(editor_client, db, media_root):
-    """打印页主入口统一为 PDF；没有文件模板时由系统内置 Word 版式生成。"""
+def test_print_entries_redirect_to_pdf_stage(editor_client, db, media_root):
+    """打印入口直接进入 PDF.js 承载页，不再经过中间预览页。"""
     reporter = OAUser.objects.create(username="__tpl_print__")
     doc = Doc.objects.create(
         DocTitle="打印入口稿件", DocContent="<p>x</p>", Reporter=reporter.id,
@@ -345,77 +345,40 @@ def test_print_pages_prefer_pdf(editor_client, db, media_root):
     )
 
     docform = editor_client.get("/docform/print/", {"ids": str(doc.id)})
+    assert docform.status_code == 302
+    assert docform["Location"].startswith("/docform/pdf/")
     rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
-    assert docform.context["file_tpl_pdf"] is True
-    assert rundown_page.context["file_tpl_pdf"] is True
-    assert 'id="rdxPrintBtn"' not in docform.content.decode("utf-8")
-    assert 'id="rdPrintBtn"' not in rundown_page.content.decode("utf-8")
-
-    save_output_template("docform", "docx", "审播打印", build_builtin_docx("docform"), "p.docx")
-    save_output_template("rundown", "docx", "串联打印", build_builtin_docx("rundown"), "r.docx")
-    docform = editor_client.get("/docform/print/", {"ids": str(doc.id)})
-    rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
-    assert docform.context["file_tpl_pdf"] is True
-    assert rundown_page.context["file_tpl_pdf"] is True
-    assert 'id="rdxPrintBtn"' not in docform.content.decode("utf-8")
-    assert 'id="rdPrintBtn"' not in rundown_page.content.decode("utf-8")
+    assert rundown_page.status_code == 302
+    assert rundown_page["Location"] == "/rundown/%d/pdf/" % rundown.id
 
 
-def test_docform_print_back_keeps_filters(editor_client, db):
-    """打印页返回拣选页时，筛选条件不能丢。"""
+def test_docform_print_redirect_keeps_ids_and_template(editor_client, db):
+    """重定向到 PDF 时保留选稿与显式模板参数。"""
     reporter = OAUser.objects.create(username="__df_back__")
     doc = Doc.objects.create(
         DocTitle="返回筛选稿件", DocContent="<p>x</p>", Reporter=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
-    page = editor_client.get("/docform/", {
-        "kw": "返回筛选", "type": "0", "gj": "2026-11-05"})
-    html = page.content.decode("utf-8")
-    assert 'name="kw" value="返回筛选"' in html
-    assert 'name="type" value="0"' in html
-
     response = editor_client.get("/docform/print/", {
-        "ids": str(doc.id), "kw": "返回筛选", "type": "0", "gj": "2026-11-05"})
-    assert response.status_code == 200
-    query = parse_qs(urlparse(response.context["back_url"]).query)
-    assert query["kw"] == ["返回筛选"]
-    assert query["type"] == ["0"]
-    assert query["gj"] == ["2026-11-05"]
+        "ids": str(doc.id), "docx_tpl": "7"})
+    assert response.status_code == 302
+    query = parse_qs(urlparse(response["Location"]).query)
     assert query["ids"] == [str(doc.id)]
+    assert query["docx_tpl"] == ["7"]
 
 
-def test_print_pages_default_to_file_template(editor_client, db, media_root):
-    """打印页只展示模板成品卡，不再提供网页纸面兜底。"""
-    reporter = OAUser.objects.create(username="__r3_mode__")
-    doc = Doc.objects.create(
-        DocTitle="输出方式稿件", DocContent="<p>x</p>", Reporter=reporter.id,
-        type=0, status=1, DocData=datetime(2026, 11, 5),
-    )
+def test_rundown_edit_exposes_print_and_export_actions(editor_client, db, media_root):
+    """编排页直接给打印与导出入口，不再经打印中间页。"""
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 7), title="输出方式", colname="时政",
         create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
     )
-    RundownItem.objects.create(
-        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
-        duration="1:20", source="本台",
-    )
-    save_output_template(
-        "docform", "docx", "审播Word", build_builtin_docx("docform"), "df.docx")
-    save_output_template(
-        "rundown", "docx", "串联Word", build_builtin_docx("rundown"), "rd.docx")
-
-    rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
-    assert rundown_page.context["output_mode"] == "docx"
-    assert rundown_page.context["selected_file_tpl"]["name"] == "串联Word"
-    html = rundown_page.content.decode("utf-8")
-    assert 'id="outputMode"' in html
-    assert 'id="rdPrintBtn"' not in html
-    assert "屏幕不再模拟" in html
-
-    docform_page = editor_client.get("/docform/print/", {"ids": str(doc.id)})
-    assert docform_page.context["output_mode"] == "docx"
-    assert docform_page.context["selected_file_tpl"]["name"] == "审播Word"
-    assert 'id="rdxPrintBtn"' not in docform_page.content.decode("utf-8")
+    html = editor_client.get("/rundown/%d/edit/" % rundown.id).content.decode("utf-8")
+    assert "打印 PDF" in html
+    assert "/rundown/%d/pdf/" % rundown.id in html
+    assert "下载 Word" in html
+    assert "下载 XLSX" in html
+    assert "下载纯文本" in html
 
 
 def test_rundown_xlsx_uses_selected_file_template(editor_client, db, media_root):
@@ -721,9 +684,6 @@ def test_docform_export_selects_specific_file_template(editor_client, db, media_
     sheet = load_workbook(BytesIO(response.content)).worksheets[0]
     assert sheet["A1"].value == "XLSX-B"
 
-    page = editor_client.get("/docform/print/", {"ids": str(doc.id)}).content.decode("utf-8")
-    assert "B版" in page and "XLSX-B" in page
-
 
 def test_rundown_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db, media_root):
     """串联单列表式模板预留 8 行、3 篇时：一篇一行，不再整段复制同一篇。"""
@@ -990,61 +950,18 @@ def test_docform_xlsx_dual_slot_template(editor_client, db, media_root):
         assert leftovers == [], "双槽模板仍残留条目令牌"
 
 
-def test_picker_prechecks_selected_docs_without_batch_meta(editor_client, db):
-    """打印页返回带入的 ids 会预勾选；批量改元数据已拆除，指向稿件库。"""
-    reporter = OAUser.objects.create(username="__meta_picker__")
-    docs = [
-        Doc.objects.create(
-            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
-            type=0, status=1, DocData=datetime(2026, 11, 5),
-        )
-        for title in ("带入一", "带入二")
-    ]
-    page = editor_client.get("/docform/", {
-        "ids": "%d,%d" % (docs[0].id, docs[1].id)})
-    assert page.status_code == 200
-    assert page.context["selected_ids"] == [docs[0].id, docs[1].id]
-    html = page.content.decode("utf-8")
-    assert 'value="%d" checked' % docs[0].id in html
-    assert 'id="dfMetaDialog"' not in html
+def test_docform_page_is_merged_into_docs_batch_bar(editor_client, db):
+    """审播单不再单设页面；打印与导出动作回到稿件库多选栏。"""
+    assert editor_client.get("/docform/").status_code == 404
+    html = editor_client.get("/docs/").content.decode("utf-8")
+    assert "打印审播单" in html
+    assert 'data-docform-url="/docform/print/"' in html
+    assert 'data-docform-docx-url="/docform/docx/"' in html
+    assert 'data-docform-xlsx-url="/docform/xlsx/"' in html
     assert "批量改元数据" not in html
-    assert editor_client.get("/docform/meta/").status_code == 404
-
-
-def test_print_pages_are_read_only(editor_client, db, media_root):
-    """输出页不再承担编辑；串联单去编排、审播单回稿件库改信息。"""
-    reporter = OAUser.objects.create(username="__readonly__")
-    doc = Doc.objects.create(
-        DocTitle="只读打印", DocContent="<p>x</p>", Reporter=reporter.id,
-        type=0, status=1, DocData=datetime(2026, 11, 5),
-    )
-    rundown = Rundown.objects.create(
-        rdate=date(2026, 11, 7), title="只读串联", colname="时政",
-        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
-    )
-    RundownItem.objects.create(
-        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
-        duration="1:20", source="本台",
-    )
-
-    docform = editor_client.get(
-        "/docform/print/", {"ids": str(doc.id), "out": "web"})
-    df_html = docform.content.decode("utf-8")
-    assert 'id="rdxEditBtn"' not in df_html
-    assert 'id="rdxSaveBtn"' not in df_html
-    assert "docform_edit.js" not in df_html
-    assert "去稿件库改信息" in df_html
-    assert "edit_url" not in docform.context
-
-    rundown_page = editor_client.get(
-        "/rundown/%d/print/" % rundown.id, {"out": "web"})
-    rd_html = rundown_page.content.decode("utf-8")
-    assert 'id="rdEditBtn"' not in rd_html
-    assert "rundown_print.js" not in rd_html
-    assert "去编排" in rd_html
 
     gone = editor_client.post(
-        "/rundown/%d/items/quick-edit/" % rundown.id, {"n": "1"})
+        "/rundown/0/items/quick-edit/", {"n": "1"})
     assert gone.status_code == 404
 
 

@@ -304,31 +304,6 @@ def check_help_dialog(page, path: str, dialog_id: str, label: str) -> None:
     check("%s 帮助弹层可关闭" % label, closed, "closed=%s" % closed)
 
 
-def check_print_toolbar(page, path: str, label: str) -> None:
-    """打印页工具条：动作必须排在**一行**。
-
-    这里踩过真坑：`<select class="form-control">` 自带 `width:100%`，在 flex 动作区里
-    会把容器的 max-content 算成 min-content，导致最后一个按钮挤到第二行。
-    """
-    page.goto(BASE + path, wait_until="load")
-    page.wait_for_timeout(300)
-    metrics = page.evaluate(
-        """() => {
-            const box = document.querySelector('.app-page-actions');
-            if (!box) { return null; }
-            const tops = [...box.children]
-                .filter((el) => el.offsetParent !== null)
-                .map((el) => Math.round(el.getBoundingClientRect().top));
-            return { rows: new Set(tops).size, count: tops.length };
-        }"""
-    )
-    if not metrics:
-        skip("%s 工具条" % label, "无动作区")
-        return
-    check("%s 工具条动作单行" % label, metrics["rows"] == 1,
-          "%d 行 / %d 个控件" % (metrics["rows"], metrics["count"]))
-
-
 def check_site_grid(page) -> None:
     """站点设置：2×2 卡片对齐（同一行等高、同宽），且无横向溢出。"""
     page.set_viewport_size({"width": 1440, "height": 900})
@@ -668,7 +643,7 @@ def check_mobile_panel(context) -> None:
 
 def check_pages_no_js_error(page, doc_id: int, rundown_id: int) -> None:
     paths = ["/docs/", "/search/?kw=a", "/scores/", "/tags/", "/tags/attach/",
-             "/tags/maint/", "/docform/", "/rundown/", "/templates/", "/users/",
+             "/tags/maint/", "/rundown/", "/templates/", "/users/",
              "/myinfo/", "/docs/recycle/", "/docs/archive/"]
     if doc_id:
         paths.append("/docs/%d/edit/" % doc_id)
@@ -773,7 +748,6 @@ def main() -> int:
             check_list_layout(page)
 
             print("\n— 帮助入口 —")
-            check_help_dialog(page, "/docform/", "pickerHelp", "审播单")
             if rundown_id:
                 check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
             check_help_dialog(page, "/templates/type/rundown/?fmt=docx", "tplHelp", "模板工作台")
@@ -793,12 +767,6 @@ def main() -> int:
 
             print("\n— 站点设置布局 —")
             check_site_grid(page)
-
-            print("\n— 打印页工具条 —")
-            if rundown_id:
-                check_print_toolbar(page, "/rundown/%d/print/" % rundown_id, "串联单打印")
-            if doc_id:
-                check_print_toolbar(page, "/docform/print/?ids=%d" % doc_id, "审播单打印")
 
             print("\n— 双账号：保存冲突与覆盖 —")
             check_conflict_flow(page)

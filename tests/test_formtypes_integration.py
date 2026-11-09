@@ -156,12 +156,9 @@ def test_custom_docform_type_is_available_to_print(editor_client, media_root):
     save_output_template(
         "audit_custom", "docx", "自定义审播", build_builtin_docx("docform"), "audit.docx")
 
-    from core.docform_output import _file_tpls
+    from core.docform_output import _file_tpl_name
 
-    rows = _file_tpls("docx")
-    assert rows, "按数据源汇总的审播单模板为空"
-    assert rows[0]["type_name"] == "自定义审播单"
-    assert rows[0]["name"] == "自定义审播"
+    assert _file_tpl_name("docx") == "自定义审播", "按数据源汇总的审播单模板未生效"
 
 
 def test_custom_rundown_type_is_available_to_export(editor_client, media_root):

@@ -49,6 +49,28 @@
     });
   }
 
+  function docformExport(urlAttr, event) {
+    const ids = selected();
+    if (!ids.length) { toast('请先勾选稿件'); return; }
+    event.preventDefault();
+    window.location.href =
+      bar.getAttribute(urlAttr) + '?ids=' + ids.join(',');
+  }
+
+  const docformDocx = document.getElementById('boDocformDocx');
+  if (docformDocx) {
+    docformDocx.addEventListener('click', function (event) {
+      docformExport('data-docform-docx-url', event);
+    });
+  }
+
+  const docformXlsx = document.getElementById('boDocformXlsx');
+  if (docformXlsx) {
+    docformXlsx.addEventListener('click', function (event) {
+      docformExport('data-docform-xlsx-url', event);
+    });
+  }
+
   const tagBtn = document.getElementById('boTagGo');
   if (tagBtn) {
     tagBtn.addEventListener('click', function () {
