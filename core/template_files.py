@@ -136,19 +136,27 @@ def delete_output_template(pk: int) -> bool:
 
 
 def template_info(kind: str, fmt: str) -> dict:
+    kind, fmt = _norm_kind(kind), _norm_fmt(fmt)
     path = resolve_template_path(kind, fmt)
-    if path is None:
-        return {"exists": False, "size": 0, "time": "", "kind": kind, "fmt": fmt,
-                "label": FORMAT_LABELS[_norm_fmt(fmt)], "name": "", "tpl_id": 0}
     tpl = resolve_output_tpl(kind, fmt)
+    if path is None:
+        return {
+            "exists": False,
+            "missing_default": tpl is not None,
+            "size": 0, "time": "", "kind": kind, "fmt": fmt,
+            "label": FORMAT_LABELS[fmt],
+            "name": tpl.name if tpl else "",
+            "tpl_id": tpl.id if tpl else 0,
+        }
     stat = path.stat()
     return {
         "exists": True,
+        "missing_default": False,
         "size": round(stat.st_size / 1024, 1),
         "time": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M"),
         "kind": kind,
         "fmt": fmt,
-        "label": FORMAT_LABELS[_norm_fmt(fmt)],
+        "label": FORMAT_LABELS[fmt],
         "name": tpl.name if tpl else "",
         "tpl_id": tpl.id if tpl else 0,
     }

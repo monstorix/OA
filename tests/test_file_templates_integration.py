@@ -233,6 +233,20 @@ def test_resolve_template_priority(editor_client, media_root):
     assert resolve_template("rundown", "docx") == legacy
 
 
+def test_missing_template_shows_fallback_notice(editor_client, media_root):
+    """默认模板文件缺失时，工作台明确提示已回退内置版式。"""
+    tpl = save_output_template(
+        "rundown", "docx", "会丢失的模板", build_builtin_docx("rundown"), "lost.docx")
+    Path(tpl.file.path).unlink()
+
+    response = editor_client.get("/templates/?doc=rundown&path=file&fmt=docx")
+    assert response.status_code == 200
+    assert response.context["file"]["missing_default"] is True
+    html = response.content.decode("utf-8")
+    assert "文件缺失" in html
+    assert "已回退系统内置版式" in html
+
+
 def test_default_output_template_drives_docform_export(editor_client, db, media_root):
     document = Document()
     document.add_paragraph("自定义模板标记")

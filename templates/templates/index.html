@@ -272,6 +272,9 @@
       {% if file.exists %}
         <strong>{{ file.name|default:"未命名模板" }}</strong>
         {% if file.tpl_id == 0 %}<span class="badge badge-subtle theme-secondary ms-1">旧版单文件</span>{% endif %}
+      {% elif file.missing_default %}
+        <strong>{{ file.name|default:"未命名模板" }}</strong>
+        <span class="badge badge-subtle theme-danger ms-1">文件缺失</span>，已回退系统内置版式
       {% else %}
         系统内置版式
       {% endif %}
@@ -303,6 +306,9 @@
                 <span class="badge badge-subtle theme-primary">默认</span>
               {% else %}
                 <span class="app-list-hint">备用</span>
+              {% endif %}
+              {% if tpl.missing %}
+                <span class="badge badge-subtle theme-danger">文件缺失</span>
               {% endif %}
             </td>
             <td data-cell="大小" class="text-nowrap">{{ tpl.size }} KB</td>
@@ -361,6 +367,13 @@
         </tbody>
       </table>
     </div>
+
+    {% if file.missing_default %}
+      <div class="alert theme-warning" role="alert">
+        默认模板「{{ file.name|default:"未命名模板" }}」文件缺失，{{ file.label }} 下载与 PDF
+        已回退系统内置版式；请重新上传，或在列表中把其他可用模板设为默认。
+      </div>
+    {% endif %}
 
     {% if legacy_exists and not output_tpls %}
       <div class="alert theme-info" role="alert">
