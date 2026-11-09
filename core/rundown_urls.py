@@ -11,6 +11,7 @@ urlpatterns = [
     path("options/", rd_list.rd_options, name="rd_options"),
     path("append-docs/", rd_list.rd_append_docs, name="rd_append_docs"),
     path("export/", rd_output.rd_export, name="rd_export"),
+    path("<int:rd_id>/text/", rd_output.rd_text, name="rd_text"),
     path("<int:rd_id>/edit/", rd_edit.rd_edit, name="rd_edit"),
     path("<int:rd_id>/meta/", rd_edit.rd_meta, name="rd_meta"),
     path("<int:rd_id>/apply-col/", rd_edit.rd_apply_col, name="rd_apply_col"),

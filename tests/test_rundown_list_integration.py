@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import zipfile
 from datetime import date, datetime
+from io import BytesIO
 
 import pytest
 from django.conf import settings
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.test import Client
+from docx import Document
 
 from core import rbac
 from core.models import OAUser, Rundown, RundownItem
@@ -26,6 +29,15 @@ def editor_client(db):
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
     return client
+
+
+def _docx_text(data: bytes) -> str:
+    document = Document(BytesIO(data))
+    parts = [p.text for p in document.paragraphs]
+    for table in document.tables:
+        for row in table.rows:
+            parts.extend(cell.text for cell in row.cells)
+    return "\n".join(parts)
 
 
 def _make(title: str, rdate: date, *, colname: str = "时政", items: int = 0) -> Rundown:
@@ -92,17 +104,17 @@ def test_export_follows_current_filter(editor_client, db):
     _make("范围外", date(2026, 10, 1), items=1)
 
     response = editor_client.get("/rundown/export/", {
-        "from": "2026-11-01", "to": "2026-11-30", "fmt": "txt", "shape": "merge"})
+        "from": "2026-11-01", "to": "2026-11-30"})
     assert response.status_code == 200
-    text = response.content.decode("utf-8-sig")
+    text = _docx_text(response.content)
     assert "范围内-条目1" in text
     assert "范围外-条目1" not in text
 
-    all_rows = editor_client.get("/rundown/export/", {
-        "filtered": "1", "fmt": "txt", "shape": "merge"})
+    all_rows = editor_client.get("/rundown/export/", {"filtered": "1"})
     assert all_rows.status_code == 200
-    all_text = all_rows.content.decode("utf-8-sig")
-    assert "范围内-条目1" in all_text and "范围外-条目1" in all_text
+    with zipfile.ZipFile(BytesIO(all_rows.content)) as archive:
+        combined = "\n".join(_docx_text(archive.read(name)) for name in archive.namelist())
+    assert "范围内-条目1" in combined and "范围外-条目1" in combined
 
 
 def test_batch_actions_appear_only_with_selection(editor_client, db):
@@ -119,6 +131,19 @@ def test_batch_actions_appear_only_with_selection(editor_client, db):
     assert 'id="rdAll"' in html, "表头缺全选框"
     assert 'placeholder="搜索标题 / 栏目"' in html, "搜索框应在表头排序器旁"
     assert 'class="check rd-sel"' in html
+    assert 'id="rdExportWord"' in html and 'id="rdFmt"' not in html
+    assert 'id="rdBlank"' not in html and 'id="rdMerge"' not in html
+    assert 'class="btn-outline theme-secondary btn-sm rd-copy"' in html
+
+
+def test_copy_program_returns_plain_text(editor_client, db):
+    """复制节目单只返回单份纯文本，不进入批量导出。"""
+    rundown = _make("可复制节目单", date(2026, 11, 7), colname="时政", items=2)
+    data = editor_client.get("/rundown/%d/text/" % rundown.id).json()
+    assert data["ok"] is True
+    assert data["title"] == rundown.title
+    assert "可复制节目单-条目1" in data["text"]
+    assert "可复制节目单-条目2" in data["text"]
 
 
 def test_append_options_support_filters(editor_client, db):

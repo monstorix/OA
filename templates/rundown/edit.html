@@ -26,9 +26,8 @@
         <i class="bi bi-download" aria-hidden="true"></i>
       </button>
       <div class="menu">
-        <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge" download>下载 Word</a>
+        <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}" download>下载 Word</a>
         <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}" download>下载 XLSX</a>
-        <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge" download>下载纯文本</a>
       </div>
     </div>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"

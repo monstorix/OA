@@ -41,7 +41,7 @@ NAV_SECTIONS = (
              {"rd_list", "rd_edit", "rd_print", "rd_pdf", "rd_create", "rd_delete", "rd_meta",
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_save_items", "rd_delete_item",
               "rd_move_item", "rd_pick", "rd_options",
-              "rd_append_docs", "rd_export", "rd_xlsx"},
+              "rd_append_docs", "rd_export", "rd_text", "rd_xlsx"},
              "rundown.use"),
         ),
     },

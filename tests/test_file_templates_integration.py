@@ -378,7 +378,7 @@ def test_rundown_edit_exposes_print_and_export_actions(editor_client, db, media_
     assert "/rundown/%d/pdf/" % rundown.id in html
     assert "下载 Word" in html
     assert "下载 XLSX" in html
-    assert "下载纯文本" in html
+    assert "下载纯文本" not in html
 
 
 def test_rundown_xlsx_uses_selected_file_template(editor_client, db, media_root):
@@ -630,14 +630,9 @@ def test_rundown_batch_export_uses_selected_docx_template(editor_client, db, med
     b = save_output_template("rundown", "docx", "B版", make_docx("模板B"), "b.docx")
 
     response = editor_client.get(
-        "/rundown/export/",
-        {"shape": "zip", "fmt": "doc", "ids": str(rundown.id),
-         "docx_tpl": str(b.id)})
+        "/rundown/export/", {"ids": str(rundown.id), "docx_tpl": str(b.id)})
     assert response.status_code == 200
-    with zipfile.ZipFile(BytesIO(response.content)) as archive:
-        name = archive.namelist()[0]
-        data = archive.read(name)
-    assert "模板B" in _docx_text(data), "批量导出未使用所选 Word 模板"
+    assert "模板B" in _docx_text(response.content), "导出未使用所选 Word 模板"
 
 
 def test_docform_export_selects_specific_file_template(editor_client, db, media_root):

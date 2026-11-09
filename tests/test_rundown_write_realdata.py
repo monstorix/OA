@@ -166,15 +166,8 @@ def test_delete_rundown(admin_client, rundown):
     assert not Rundown.objects.filter(pk=rundown.id).exists()
 
 
-@pytest.mark.parametrize("fmt,shape", [
-    ("word", "single"),
-    ("word", "zip"),
-    ("txt", "word"),
-])
-def test_export_returns_docx(admin_client, rundown, fmt, shape):
-    """导出产物必须是 zip 容器（docx 实质上就是 zip）。"""
-    response = admin_client.get(
-        "/rundown/export/?ids=%d&fmt=%s&shape=%s" % (rundown.id, fmt, shape)
-    )
+def test_export_returns_docx(admin_client, rundown):
+    """单份导出直接返回 DOCX（zip 容器）。"""
+    response = admin_client.get("/rundown/export/?ids=%d" % rundown.id)
     assert response.status_code == 200, "导出返回 %s" % response.status_code
     assert response.content[:2] == b"PK", "产物不是 zip/docx"

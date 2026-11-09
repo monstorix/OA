@@ -16,12 +16,10 @@ from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
-from django.utils.html import escape
 
 from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.decorators import role_required
-from core.docx_export import html_to_docx
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response, pdf_stage_response
 from core.formtypes import source_kinds
 from core.models import Rundown
@@ -50,8 +48,6 @@ from core.siteconfig import site_name
 logger = logging.getLogger("oa.templates")
 
 MAX_EXPORT = 50
-
-DEFAULT_BLANK_ROWS = 8
 
 WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
@@ -129,18 +125,6 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
     except (DocxTemplateError, OSError):
         logger.warning("串联单 DOCX 模板不可用，回退内置 Word 导出", exc_info=True)
         return None
-
-
-def _export_body_html(rd: Rundown, rows: list[dict], blank_rows: int) -> str:
-    subline = "播出日期：" + (rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "")
-    total_seconds, bad = _duration_sum(rows)
-    subline += "　总时长：" + _duration_human(total_seconds)
-    if bad:
-        subline += f"（另有 {bad} 条时长待核）"
-    return html_layout.rundown_document_html(
-        head=_head_text(rd), subline=subline, columns=EDIT_KEYS,
-        labels=COL_LABELS, rows=rows, full_col=rd.colname or "",
-        blank_rows=blank_rows, sign_lines=["制作", "审核"], sign_style=0)
 
 
 def _text_export(rd: Rundown, rows: list[dict]) -> str:
@@ -330,22 +314,14 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0) -> HttpResponse:
 
 @role_required()
 def rd_export(request):
-    """串联单批量导出：勾选（ids）或日期段（from/to/col/tpl）→ ZIP / 合并文件。
+    """串联单导出：勾选（ids）或当前筛选 → 单份 Word / 多份 ZIP。
 
-    旧站先返回 JSON 再由前端打包；v2 直接由服务端生成 ZIP 与合并文档，
-    不再依赖浏览器端 zip 工具。输出上限与旧站一致（50 份）。
+    批量导出只负责模板 Word 文件；纯文本仅作为单份“复制节目单”使用。
     """
     denied = _editor_area_guard(request)
     if denied:
         return denied
 
-    fmt = "txt" if (request.GET.get("fmt") or "").strip().lower() == "txt" else "doc"
-    shape = (request.GET.get("shape") or "zip").strip().lower()
-    if shape not in ("zip", "merge", "word"):
-        shape = "zip"
-    if shape == "word" and fmt != "txt":
-        shape = "merge"
-    blank_rows = min(max(to_int(request.GET.get("blank"), DEFAULT_BLANK_ROWS), 0), 20)
     docx_tpl, docx_policy = resolve_template_info_for(
         source_kinds("rundown"), "docx", to_int(request.GET.get("docx_tpl"), 0))
 
@@ -395,98 +371,51 @@ def rd_export(request):
     if not ordered:
         return _export_error("没有符合条件的串联单")
 
-    entries = []
-    for rundown in ordered:
-        rows = _item_rows(rundown)
-        if fmt == "txt":
-            entries.append(
-                {
-                    "id": rundown.id,
-                    "text": _text_export(rundown, rows),
-                    "body": "",
-                    "head": "",
-                }
-            )
-        else:
-            body = _export_body_html(rundown, rows, blank_rows)
-            entries.append(
-                {
-                    "id": rundown.id,
-                    "text": "",
-                    "body": body,
-                    "head": _head_text(rundown),
-                }
-            )
-
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
-    count = len(entries)
-    prefix = "串联单纯文本" if fmt == "txt" else "串联单导出"
+    docx_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-    if shape == "zip":
-        archive_entries = []
-        for entry in entries:
-            if fmt == "txt":
-                archive_entries.append(
-                    ArchiveEntry(
-                        _export_entry_name(found[entry["id"]], "txt"),
-                        ("\ufeff" + entry["text"]).encode("utf-8"),
-                    )
-                )
-            else:
-                external = rundown_docx_bytes(
-                    found[entry["id"]], path=docx_tpl, reserve_policy=docx_policy)
-                archive_entries.append(
-                    ArchiveEntry(
-                        _export_entry_name(found[entry["id"]], "docx"),
-                        external or html_to_docx(entry["head"], entry["body"]),
-                    )
-                )
-        return attachment_response(
-            zip_entries(archive_entries),
-            f"{prefix}_{stamp}_{count}份.zip",
-            "application/zip",
-        )
+    if len(ordered) == 1:
+        rundown = ordered[0]
+        data = rundown_docx_bytes(
+            rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
+        if data is None:
+            return _export_error("串联单 Word 模板不可用")
+        return attachment_response(data, _export_entry_name(rundown, "docx"), docx_type)
 
-    if fmt == "txt" and shape == "word":
-        body = "".join(
-            ("" if index == 0 else '<div class="docx-page-break"></div>')
-            + "".join(
-                f"<p>{escape(line)}</p>" for line in (entry["text"] or "").splitlines()
-            )
-            for index, entry in enumerate(entries)
-        )
-        return attachment_response(
-            html_to_docx("串联单纯文本合并导出", body),
-            f"串联单纯文本合并_{stamp}_{count}份.docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        )
-
-    if fmt == "txt":
-        merged = "\ufeff" + "\r\n\r\n".join(entry["text"] for entry in entries)
-        return attachment_response(
-            merged.encode("utf-8"),
-            f"串联单纯文本_{stamp}_{count}份.txt",
-            "text/plain",
-        )
-
-    if count == 1:
-        external = rundown_docx_bytes(
-            ordered[0], path=docx_tpl, reserve_policy=docx_policy)
-        if external is not None:
-            return attachment_response(
-                external,
-                _export_entry_name(ordered[0], "docx"),
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            )
-
-    body = '<div class="docx-page-break"></div>'.join(
-        entry["body"] for entry in entries
-    )
+    archive_entries = []
+    for rundown in ordered:
+        data = rundown_docx_bytes(
+            rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
+        if data is None:
+            return _export_error("串联单 Word 模板不可用")
+        archive_entries.append(
+            ArchiveEntry(_export_entry_name(rundown, "docx"), data))
     return attachment_response(
-        html_to_docx("串联单合并导出", body),
-        f"串联单合并_{stamp}_{count}份.docx",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        zip_entries(archive_entries),
+        f"串联单导出_{stamp}_{len(ordered)}份.zip",
+        "application/zip",
     )
+
+
+@role_required()
+def rd_text(request, rd_id: int):
+    """复制节目单：返回纯文本，供主编粘贴到聊天软件。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+    response = JsonResponse(
+        {
+            "ok": True,
+            "title": rundown.title or "",
+            "text": _text_export(rundown, _item_rows(rundown)),
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @role_required()

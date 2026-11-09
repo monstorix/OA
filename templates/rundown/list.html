@@ -29,13 +29,6 @@
     <div class="rd-bar-main d-flex flex-wrap align-items-center gap-2">
       <span class="badge badge-subtle theme-info" id="rdCount">已选 0 份</span>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-        <label class="form-label mb-0" for="rdFmt">格式</label>
-        <select id="rdFmt" class="form-control form-control-sm" aria-label="输出格式" style="max-width:11rem;">
-          <option value="doc">表格 doc</option>
-          <option value="txt">纯文本 txt</option>
-        </select>
-      </span>
-      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
         <label class="form-label mb-0" for="rdDocxTpl">Word 模板</label>
         <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="Word 文件模板" style="max-width:14rem;">
           <option value="0">默认模板</option>
@@ -44,21 +37,10 @@
           {% endfor %}
         </select>
       </span>
-      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-        <label class="form-label mb-0" for="rdBlank">空白补记行</label>
-        <input class="form-control form-control-sm" type="number" id="rdBlank" min="0" max="20" value="8"
-               aria-label="空白补记行数" style="max-width:5.5rem;">
-      </span>
-      <button type="button" class="btn-solid theme-primary btn-sm" id="rdZip">
-        <i class="bi bi-download me-1"></i><span>打包下载</span>
+      <button type="button" class="btn-solid theme-primary btn-sm" id="rdExportWord">
+        <i class="bi bi-file-earmark-word me-1"></i>下载 Word
       </button>
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdMerge">
-        <i class="bi bi-files me-1"></i><span>合并为单文件</span>
-      </button>
-      <button type="button" class="btn-outline theme-secondary btn-sm d-none" id="rdZipWord">
-        <i class="bi bi-file-text me-1"></i><span>合并为 Word（纯文本）</span>
-      </button>
-      <span class="fg-3 small ms-auto">一次最多 50 份</span>
+      <span class="fg-3 small ms-auto">单份直接下载；多份打包 ZIP；一次最多 50 份</span>
     </div>
   </div>
 {% endif %}
@@ -149,18 +131,11 @@
     </div>
 
     {% if total %}
-      <div class="position-relative ms-auto">
-        <button type="button" class="btn-outline theme-secondary btn-sm"
-                data-bs-toggle="menu" aria-expanded="false">
-          <i class="bi bi-download me-1"></i>导出筛选结果
-        </button>
-        <div class="menu">
-          <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=doc&amp;shape=zip">打包下载（.doc）</a>
-          <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=doc&amp;shape=merge">合并为单文件（.doc）</a>
-          <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=txt&amp;shape=zip">打包下载（.txt）</a>
-          <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=txt&amp;shape=merge">合并为单文件（.txt）</a>
-        </div>
-      </div>
+      <a class="btn-outline theme-secondary btn-sm ms-auto"
+         href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}"
+         title="按当前筛选导出 Word；多份自动打包 ZIP">
+        <i class="bi bi-download me-1"></i>导出筛选结果
+      </a>
     {% endif %}
   </form>
 
@@ -201,6 +176,11 @@
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank">
                   <i class="bi bi-printer me-1"></i><span class="d-none md:d-inline">打印</span>
                 </a>
+                <button type="button" class="btn-outline theme-secondary btn-sm rd-copy"
+                        data-text-url="{% url 'rd_text' row.id %}"
+                        title="复制节目单，可直接粘贴到聊天软件" aria-label="复制节目单">
+                  <i class="bi bi-clipboard"></i>
+                </button>
                 <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
                       data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
                   {% csrf_token %}

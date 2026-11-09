@@ -1,30 +1,73 @@
-/* rundown_batch.js — 串联单列表批量导出（v2）
-   勾选行后出现批量条；输出表格 doc / 纯文本 txt，可打包 ZIP 或合并单文件。
-   按当前筛选导出由筛选栏的菜单直接走服务端，不在本脚本重复实现。 */
+/* rundown_batch.js — 串联单列表：复制节目单 + 勾选后导出 Word。
+   批量只导出模板 Word（单份直接下载，多份 ZIP）；纯文本仅用于复制到聊天软件。 */
 (function () {
   'use strict';
 
   var MAX_PICK = 50;
   var bar = document.getElementById('rdBar');
-  if (!bar) { return; }
-
-  var allBox = document.getElementById('rdAll');
-  var countTag = document.getElementById('rdCount');
-  var fmtSel = document.getElementById('rdFmt');
-  var zipBtn = document.getElementById('rdZip');
-  var mergeBtn = document.getElementById('rdMerge');
-  var wordBtn = document.getElementById('rdZipWord');
-  var docxTplSel = document.getElementById('rdDocxTpl');
-  var blankInput = document.getElementById('rdBlank');
-  var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
-  var exportUrl = bar.getAttribute('data-export-url') || '';
 
   function toast(msg, type) {
     if (window.uiToast) { uiToast(msg, type || 'is-warning'); }
   }
 
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand('copy') ? resolve() : reject(new Error('浏览器不支持自动复制'));
+      } catch (err) {
+        reject(err);
+      } finally {
+        area.remove();
+      }
+    });
+  }
+
+  document.querySelectorAll('.rd-copy').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      var url = btn.getAttribute('data-text-url');
+      if (!url) { return; }
+      btn.disabled = true;
+      try {
+        var response = await fetch(url, { cache: 'no-store' });
+        var data = await response.json();
+        if (!data || !data.ok) { throw new Error((data && data.msg) || '获取节目单失败'); }
+        await copyText(data.text || '');
+        toast('节目单已复制，可直接粘贴发送', 'is-success');
+      } catch (err) {
+        toast(err && err.message ? err.message : '复制失败', 'is-danger');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  if (!bar) { return; }
+
+  var allBox = document.getElementById('rdAll');
+  var countTag = document.getElementById('rdCount');
+  var docxTplSel = document.getElementById('rdDocxTpl');
+  var exportBtn = document.getElementById('rdExportWord');
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
+  var exportUrl = bar.getAttribute('data-export-url') || '';
+
+  function selectedIds() {
+    return boxes
+      .filter(function (cb) { return cb.checked; })
+      .map(function (cb) { return parseInt(cb.value, 10); })
+      .filter(function (id) { return !isNaN(id); });
+  }
+
   function refresh() {
-    var selected = boxes.filter(function (cb) { return cb.checked; });
+    var selected = selectedIds();
     if (countTag) { countTag.textContent = '已选 ' + selected.length + ' 份'; }
     bar.classList.toggle('d-none', selected.length === 0);
     if (allBox) { allBox.checked = boxes.length > 0 && selected.length === boxes.length; }
@@ -38,29 +81,6 @@
   }
   boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
   refresh();
-
-  function applyFmt() {
-    var isTxt = !!(fmtSel && fmtSel.value === 'txt');
-    if (wordBtn) { wordBtn.classList.toggle('d-none', !isTxt); }
-    label(zipBtn, isTxt ? '打包下载 (.txt)' : '打包下载 (.doc)');
-    label(mergeBtn, isTxt ? '合并为单文件 (.txt)' : '合并为单文件 (.doc)');
-  }
-  function label(btn, text) {
-    if (!btn) { return; }
-    var span = btn.querySelector('span:last-child');
-    if (span) { span.textContent = text; }
-  }
-  if (fmtSel) {
-    fmtSel.addEventListener('change', applyFmt);
-    applyFmt();
-  }
-
-  function selectedIds() {
-    return boxes
-      .filter(function (cb) { return cb.checked; })
-      .map(function (cb) { return parseInt(cb.value, 10); })
-      .filter(function (id) { return !isNaN(id); });
-  }
 
   function filenameFrom(header) {
     var match = /filename\*=UTF-8''([^;]+)/i.exec(header || '');
@@ -84,30 +104,19 @@
     }, 0);
   }
 
-  async function runExport(shape) {
+  async function exportWord() {
     var ids = selectedIds();
-    if (!ids.length) {
-      toast('请先勾选要导出的串联单');
-      return;
-    }
+    if (!ids.length) { toast('请先勾选要导出的串联单'); return; }
     if (ids.length > MAX_PICK) {
       toast('一次最多导出 ' + MAX_PICK + ' 份，请缩小选择范围');
       return;
     }
 
     var params = new URLSearchParams();
-    params.set('shape', shape);
-    params.set('fmt', fmtSel ? fmtSel.value : 'doc');
-    params.set('blank', blankInput ? blankInput.value || '0' : '8');
-    if (docxTplSel && fmtSel && fmtSel.value !== 'txt') {
-      params.set('docx_tpl', docxTplSel.value || '0');
-    }
     params.set('ids', ids.sort(function (a, b) { return a - b; }).join(','));
+    if (docxTplSel) { params.set('docx_tpl', docxTplSel.value || '0'); }
 
-    var btn = shape === 'word' ? wordBtn : (shape === 'merge' ? mergeBtn : zipBtn);
-    if (btn) {
-      btn.disabled = true;
-    }
+    if (exportBtn) { exportBtn.disabled = true; }
     try {
       var response = await fetch(exportUrl + '?' + params.toString(), { cache: 'no-store' });
       var contentType = response.headers.get('Content-Type') || '';
@@ -126,13 +135,9 @@
     } catch (err) {
       toast('导出失败：' + (err && err.message ? err.message : '网络异常'), 'is-danger');
     } finally {
-      if (btn) {
-        btn.disabled = false;
-      }
+      if (exportBtn) { exportBtn.disabled = false; }
     }
   }
 
-  if (zipBtn) { zipBtn.addEventListener('click', function () { runExport('zip'); }); }
-  if (mergeBtn) { mergeBtn.addEventListener('click', function () { runExport('merge'); }); }
-  if (wordBtn) { wordBtn.addEventListener('click', function () { runExport('word'); }); }
+  if (exportBtn) { exportBtn.addEventListener('click', exportWord); }
 })();
