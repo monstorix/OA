@@ -392,6 +392,99 @@ def test_docform_print_back_keeps_filters(editor_client, db):
     assert query["gj"] == ["2026-11-05"]
 
 
+def test_print_pages_default_to_file_template_and_allow_web(editor_client, db, media_root):
+    """文件模板存在时默认进入模板成品视图；可显式切回旧版网页纸面。"""
+    reporter = OAUser.objects.create(username="__r3_mode__")
+    doc = Doc.objects.create(
+        DocTitle="输出方式稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="输出方式", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
+        duration="1:20", source="本台",
+    )
+    save_output_template(
+        "docform", "docx", "审播Word", build_builtin_docx("docform"), "df.docx")
+    save_output_template(
+        "rundown", "docx", "串联Word", build_builtin_docx("rundown"), "rd.docx")
+
+    rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
+    assert rundown_page.context["output_mode"] == "docx"
+    assert rundown_page.context["selected_file_tpl"]["name"] == "串联Word"
+    html = rundown_page.content.decode("utf-8")
+    assert 'id="outputMode"' in html
+    assert 'id="rdPrintBtn"' not in html
+    assert "屏幕不再模拟" in html
+
+    rundown_web = editor_client.get(
+        "/rundown/%d/print/" % rundown.id, {"out": "web"})
+    assert rundown_web.context["output_mode"] == "web"
+    assert 'id="rdPrintBtn"' in rundown_web.content.decode("utf-8")
+
+    docform_page = editor_client.get("/docform/print/", {"ids": str(doc.id)})
+    assert docform_page.context["output_mode"] == "docx"
+    assert docform_page.context["selected_file_tpl"]["name"] == "审播Word"
+    assert 'id="rdxPrintBtn"' not in docform_page.content.decode("utf-8")
+
+    docform_web = editor_client.get(
+        "/docform/print/", {"ids": str(doc.id), "out": "web"})
+    assert docform_web.context["output_mode"] == "web"
+    assert "rdx-page" in docform_web.content.decode("utf-8")
+
+
+def test_rundown_print_explicit_web_template_overrides_file_default(
+        editor_client, db, media_root):
+    legacy = RundownTpl.objects.create(name="旧横版")
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="显式旧版", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
+        duration="1:20", source="本台",
+    )
+    save_output_template(
+        "rundown", "docx", "串联Word", build_builtin_docx("rundown"), "rd.docx")
+
+    page = editor_client.get(
+        "/rundown/%d/print/" % rundown.id, {"tpl": legacy.id})
+    assert page.context["output_mode"] == "web"
+    assert page.context["tpl"]["id"] == legacy.id
+
+
+def test_rundown_xlsx_uses_selected_file_template(editor_client, db, media_root):
+    def make_xlsx(marker: str):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet["A1"] = marker
+        sheet["A2"] = "{i_title}"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        return save_output_template(
+            "rundown", "xlsx", marker, buffer.getvalue(), marker + ".xlsx")
+
+    make_xlsx("XLSX-A")
+    second = make_xlsx("XLSX-B")
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="XLSX 选择", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
+        duration="1:20", source="本台",
+    )
+
+    response = editor_client.get(
+        "/rundown/%d/xlsx/" % rundown.id, {"xlsx_tpl": second.id})
+    assert response.status_code == 200
+    sheet = load_workbook(BytesIO(response.content)).worksheets[0]
+    assert sheet["A1"].value == "XLSX-B"
+
+
 def test_rundown_docx_bytes_prefers_external_template(db, media_root):
     path = template_path("rundown", "docx")
     path.parent.mkdir(parents=True, exist_ok=True)

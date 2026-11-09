@@ -37,14 +37,21 @@ from core.http_utils import (
     xlsx_response,
 )
 from core.formtypes import source_kinds, type_name_map
-from core.models import Doc, OAUser, OutputTpl, Tag
+from core.models import Doc, DocformTpl, OAUser, OutputTpl, Tag
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.pipeline import render_docx, render_xlsx_docform
+from core.output.print_options import (
+    build_print_choices,
+    effective_file_row,
+    select_print_choice,
+)
 from core.output.sources import Source
 from core.output.templates import (
     RESERVE_KEEP,
     output_templates_for,
+    output_tpl_path,
     resolve_template_info_for,
+    template_path,
 )
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
@@ -57,6 +64,8 @@ def _file_tpls(fmt: str) -> list[dict]:
             "name": tpl.name or "",
             "type_name": type_name_map().get(tpl.kind, tpl.kind),
             "default": tpl.is_default,
+            "exists": output_tpl_path(tpl) is not None,
+            "format": fmt,
         }
         for tpl in output_templates_for(source_kinds("docform"), fmt)
     ]
@@ -86,6 +95,58 @@ def _print_context(request, ids_value: list[str]):
     platforms = platform_cfg()
     docs = _load_docs(ids)
     payloads = [_build_doc_payload(doc, tpl, platforms) for doc in docs]
+
+    legacy_templates = [
+        {"id": row.id, "name": row.name or ""}
+        for row in DocformTpl.objects.order_by("id")
+    ]
+    docx_rows = _file_tpls("docx")
+    xlsx_rows = _file_tpls("xlsx")
+    choices = build_print_choices(
+        legacy_templates=legacy_templates,
+        docx_templates=docx_rows,
+        xlsx_templates=xlsx_rows,
+        docx_legacy=any(
+            template_path(code, "docx").exists() for code in source_kinds("docform")),
+        xlsx_legacy=any(
+            template_path(code, "xlsx").exists() for code in source_kinds("docform")),
+    )
+    current = select_print_choice(
+        choices,
+        out=(request.GET.get("out") or "").strip().lower(),
+        legacy_tpl_id=to_int(request.GET.get("tpl"), 0),
+        legacy_tpl_present="tpl" in request.GET,
+        docx_tpl_id=to_int(request.GET.get("docx_tpl"), 0),
+        docx_tpl_present="docx_tpl" in request.GET,
+        xlsx_tpl_id=to_int(request.GET.get("xlsx_tpl"), 0),
+        xlsx_tpl_present="xlsx_tpl" in request.GET,
+    )
+    selected_file_tpl = None
+    file_tpl_pdf = False
+    docx_tpl_id = 0
+    xlsx_tpl_id = 0
+    if current.mode != "web":
+        fmt = current.mode
+        rows = docx_rows if fmt == "docx" else xlsx_rows
+        path, _policy = resolve_template_info_for(
+            source_kinds("docform"), fmt, current.template_id)
+        row = effective_file_row(rows, current.template_id)
+        if row is None:
+            selected_file_tpl = {
+                "id": 0,
+                "name": path.name if path is not None else "旧版单文件",
+                "type_name": "旧版单文件",
+                "format": fmt,
+                "default": False,
+                "exists": path is not None,
+            }
+        else:
+            selected_file_tpl = dict(row)
+        if fmt == "docx":
+            docx_tpl_id = selected_file_tpl["id"]
+            file_tpl_pdf = bool(office_pdf.available() and selected_file_tpl["exists"])
+        else:
+            xlsx_tpl_id = selected_file_tpl["id"]
     return {
         "pages": _pages(payloads),
         "tpl": tpl,
@@ -94,10 +155,13 @@ def _print_context(request, ids_value: list[str]):
         "ids_csv": ",".join(str(doc.id) for doc in docs),
         "back_url": _picker_back_url(request),
         "back_label": "返回选择",
-        "docx_tpls": _file_tpls("docx"),
-        "xlsx_tpls": _file_tpls("xlsx"),
-        "docx_tpl_id": _file_tpl_id(request, "docx"),
-        "xlsx_tpl_id": _file_tpl_id(request, "xlsx"),
+        "output_mode": current.mode,
+        "output_value": current.value,
+        "output_choices": [row.as_dict() for row in choices],
+        "selected_file_tpl": selected_file_tpl,
+        "docx_tpl_id": docx_tpl_id,
+        "xlsx_tpl_id": xlsx_tpl_id,
+        "file_tpl_pdf": file_tpl_pdf,
     }, docs
 
 
@@ -123,8 +187,14 @@ def docform_print(request):
         return redirect("docform_picker")
     context["offline"] = (request.GET.get("dl") or "") == "1"
     context["pdf_available"] = office_pdf.available()
-    context["file_tpl_pdf"] = (
-        context["pdf_available"] and _file_template_info(request, "docx")[0] is not None)
+    if context["offline"]:
+        # 离线 HTML 下载只产出旧版网页版式；不加载文件模板卡片与工具条。
+        context["output_mode"] = "web"
+        context["output_value"] = "web:0"
+        context["selected_file_tpl"] = None
+        context["file_tpl_pdf"] = False
+        context["docx_tpl_id"] = 0
+        context["xlsx_tpl_id"] = 0
     if not context["offline"]:
         context["users_data"] = [
             {"id": u.id, "name": u.username or ""}

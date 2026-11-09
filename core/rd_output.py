@@ -29,12 +29,19 @@ from core.output import assemble
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.packaging import ArchiveEntry, zip_entries
 from core.output.pipeline import render_docx, render_xlsx_table
+from core.output.print_options import (
+    build_print_choices,
+    effective_file_row,
+    select_print_choice,
+)
 from core.output.sources import Source
 from core.output.templates import (
     RESERVE_KEEP,
     norm_reserve_policy,
     output_templates_for,
+    output_tpl_path,
     resolve_template_info_for,
+    template_path,
 )
 from core.rd_common import (
     COL_LABELS,
@@ -348,8 +355,9 @@ def _xlsx_download(rundown: Rundown, data: bytes) -> HttpResponse:
     return response
 
 
-def _xlsx_response(rundown: Rundown, tpl: dict) -> HttpResponse:
-    path, reserve_policy = resolve_template_info_for(source_kinds("rundown"), "xlsx")
+def _xlsx_response(rundown: Rundown, tpl: dict, xlsx_tpl_id: int = 0) -> HttpResponse:
+    path, reserve_policy = resolve_template_info_for(
+        source_kinds("rundown"), "xlsx", xlsx_tpl_id)
     if path is not None and path.exists():
         try:
             return _xlsx_download(rundown, _fill_xlsx_template(rundown, tpl, path, reserve_policy))
@@ -601,6 +609,42 @@ def rd_export(request):
     )
 
 
+def _file_tpl_rows(fmt: str) -> list[dict]:
+    """文件模板选择项；exists 用于在卡片与选择器里标记文件缺失。"""
+    return [
+        {
+            "id": tpl.id,
+            "name": tpl.name or "",
+            "type_name": type_name_map().get(tpl.kind, tpl.kind),
+            "default": tpl.is_default,
+            "exists": output_tpl_path(tpl) is not None,
+            "format": fmt,
+        }
+        for tpl in output_templates_for(source_kinds("rundown"), fmt)
+    ]
+
+
+def _has_legacy_file(fmt: str) -> bool:
+    return any(template_path(code, fmt).exists() for code in source_kinds("rundown"))
+
+
+def _selected_file_tpl(fmt: str, rows: list[dict], template_id: int) -> dict:
+    """卡片展示的模板：未指定时取实际生效的那一套。"""
+    row = effective_file_row(rows, template_id)
+    path, _policy = resolve_template_info_for(
+        source_kinds("rundown"), fmt, template_id)
+    if row is None:
+        return {
+            "id": 0,
+            "name": path.name if path is not None else "旧版单文件",
+            "type_name": "旧版单文件",
+            "format": fmt,
+            "default": False,
+            "exists": path is not None,
+        }
+    return {**row}
+
+
 @role_required()
 def rd_print(request, rd_id: int):
     denied = _editor_area_guard(request)
@@ -609,30 +653,66 @@ def rd_print(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    tpl_req = to_int(request.GET.get("tpl"), 0)
-    tpl = _template_for(tpl_req or rundown.tpl_id)
+    legacy_templates = [
+        {"id": t.id, "name": t.name or ""}
+        for t in RundownTpl.objects.order_by("id")
+    ]
+    docx_rows = _file_tpl_rows("docx")
+    xlsx_rows = _file_tpl_rows("xlsx")
+    choices = build_print_choices(
+        legacy_templates=legacy_templates,
+        docx_templates=docx_rows,
+        xlsx_templates=xlsx_rows,
+        docx_legacy=_has_legacy_file("docx"),
+        xlsx_legacy=_has_legacy_file("xlsx"),
+    )
+    current = select_print_choice(
+        choices,
+        out=(request.GET.get("out") or "").strip().lower(),
+        legacy_tpl_id=to_int(request.GET.get("tpl"), 0),
+        legacy_tpl_present="tpl" in request.GET,
+        docx_tpl_id=to_int(request.GET.get("docx_tpl"), 0),
+        docx_tpl_present="docx_tpl" in request.GET,
+        xlsx_tpl_id=to_int(request.GET.get("xlsx_tpl"), 0),
+        xlsx_tpl_present="xlsx_tpl" in request.GET,
+    )
+    output_mode = current.mode
+
+    # 旧版网页版式始终解析一份：网页模式要用它排版，其它模式仍用它做 HTML/文本导出。
+    tpl = _template_for(to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
     blank_rows = to_int(request.GET.get("blank"), 8)
     blank_rows = min(max(blank_rows, 0), 20)
     if (request.GET.get("reserve") or "").strip().lower() == "trim":
         blank_rows = 0
-    rows, print_rows, blank_cells, total_seconds, bad = _print_payload(rundown, tpl, blank_rows)
+
+    selected_file_tpl = None
+    file_tpl_pdf = False
+    docx_tpl_id = 0
+    xlsx_tpl_id = 0
     head_line = _head_text(tpl, rundown)
-    templates = [
-        {"id": t.id, "name": t.name or ""}
-        for t in RundownTpl.objects.order_by("id")
-    ]
-    docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
-    docx_tpls = [
-        {
-            "id": t.id,
-            "name": t.name or "",
-            "type_name": type_name_map().get(t.kind, t.kind),
-            "default": t.is_default,
+    if output_mode == "web":
+        rows, print_rows, blank_cells, total_seconds, bad = _print_payload(
+            rundown, tpl, blank_rows)
+        ed_data = {
+            "rd": rundown.id,
+            "cols": tpl["cols"],
+            "ids": [row["id"] for row in rows],
         }
-        for t in output_templates_for(source_kinds("rundown"), "docx")
-    ]
-    docx_tpl_path = resolve_template_info_for(
-        source_kinds("rundown"), "docx", docx_tpl_id)[0]
+    else:
+        fmt = output_mode
+        rows = []
+        print_rows, blank_cells = [], []
+        total_seconds, bad = 0, 0
+        ed_data = {}
+        selected_file_tpl = _selected_file_tpl(
+            fmt, docx_rows if fmt == "docx" else xlsx_rows, current.template_id)
+        file_tpl_pdf = bool(
+            fmt == "docx" and office_pdf.available() and selected_file_tpl["exists"])
+        if fmt == "docx":
+            docx_tpl_id = selected_file_tpl["id"]
+        else:
+            xlsx_tpl_id = selected_file_tpl["id"]
+
     return render(
         request,
         "rundown/print.html",
@@ -642,7 +722,6 @@ def rd_print(request, rd_id: int):
             "back_url": reverse("rd_edit", args=[rundown.id]),
             "back_label": "返回编排",
             "tpl": tpl,
-            "templates": templates,
             "col_labels": COL_LABELS,
             "print_cols": [COL_LABELS[key] for key in tpl["cols"]],
             "print_rows": print_rows,
@@ -657,14 +736,14 @@ def rd_print(request, rd_id: int):
             "sign_inline": tpl["signstyle"] == 1,
             "sign_name_span": max(0, len(tpl["cols"]) - 2),
             "pdf_available": office_pdf.available(),
-            "docx_tpls": docx_tpls,
+            "output_mode": output_mode,
+            "output_value": current.value,
+            "output_choices": [row.as_dict() for row in choices],
+            "selected_file_tpl": selected_file_tpl,
             "docx_tpl_id": docx_tpl_id,
-            "file_tpl_pdf": bool(office_pdf.available() and docx_tpl_path is not None),
-            "ed_data": {
-                "rd": rundown.id,
-                "cols": tpl["cols"],
-                "ids": [row["id"] for row in rows],
-            },
+            "xlsx_tpl_id": xlsx_tpl_id,
+            "file_tpl_pdf": file_tpl_pdf,
+            "ed_data": ed_data,
         },
     )
 
@@ -703,4 +782,5 @@ def rd_xlsx(request, rd_id: int):
     if rundown is None:
         return redirect("rd_list")
     tpl = _template_for(to_int(request.GET.get("tpl"), 0) or rundown.tpl_id)
-    return _xlsx_response(rundown, tpl)
+    return _xlsx_response(
+        rundown, tpl, to_int(request.GET.get("xlsx_tpl"), 0))

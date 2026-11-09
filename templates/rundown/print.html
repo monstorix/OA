@@ -3,33 +3,24 @@
 {% block title %}{{ head_line }}{% endblock %}
 {% block body_class %}rd-print-body output-print-body{% endblock %}
 {% block page_title %}播出串联单{% endblock %}
-{% block page_sub %}{{ rd_date }} · {{ rd.title }} · 空白行 {{ blank_rows|length }}{% endblock %}
+{% block page_sub %}{{ rd_date }} · {{ rd.title }}{% if output_mode == 'web' %} · 空白行 {{ blank_rows|length }}{% else %} · {{ selected_file_tpl.type_name }}{% endif %}{% endblock %}
 
 {% block toolbar %}
-  {# 模板切换是「看哪份版式」，放动作区最左；编辑/保存成对 #}
-  <select class="form-control" id="tplSwitch" data-url-param="tpl"
-          aria-label="切换模板" style="width:12rem;">
-    <option value="0"{% if tpl.id == 0 %} selected{% endif %}>默认模板</option>
-    {% for item in templates %}
-      <option value="{{ item.id }}"{% if item.id == tpl.id %} selected{% endif %}>{{ item.name }}</option>
+  {# 输出方式是「看哪份」，放动作区最左；文件模板优先，旧版网页版式兜底 #}
+  <select class="form-control" id="outputMode" data-output-mode
+          aria-label="输出方式" style="width:16rem;">
+    {% for choice in output_choices %}
+      <option value="{{ choice.value }}"{% if choice.value == output_value %} selected{% endif %}>{{ choice.label }}</option>
     {% endfor %}
   </select>
-  {% if docx_tpls %}
-  <select class="form-control" id="rdDocxTpl" data-url-param="docx_tpl"
-          aria-label="Word 文件模板" style="width:12rem;"
-          title="下载 doc 与模板 PDF 使用的 Word 设计">
-    <option value="0"{% if not docx_tpl_id %} selected{% endif %}>默认 Word 模板</option>
-    {% for item in docx_tpls %}
-      <option value="{{ item.id }}"{% if item.id == docx_tpl_id %} selected{% endif %}>{{ item.type_name }} · {{ item.name }}{% if item.default %}（默认）{% endif %}</option>
-    {% endfor %}
-  </select>
-  {% endif %}
+  {% if output_mode == 'web' %}
   <button type="button" class="btn-outline theme-secondary btn-sm" id="rdEditBtn"{% if not print_rows %} disabled title="本单暂无条目"{% endif %}>
     <i class="bi bi-pencil me-1"></i>编辑信息
   </button>
   <button type="button" class="btn-solid theme-success btn-sm d-none" id="rdSaveBtn">
     <i class="bi bi-check-lg me-1"></i>保存修改
   </button>
+  {% endif %}
   {# 导出与打印同属输出：导出收成图标菜单 #}
   <div class="position-relative">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -39,17 +30,29 @@
     <div class="menu">
       <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}&amp;blank={{ blank_rows|length }}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>下载 doc</a>
       <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=txt&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}" download>下载纯文本</a>
-      <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}{% if tpl.id %}?tpl={{ tpl.id }}{% endif %}" download>下载 XLSX</a>
+      <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}?tpl={{ tpl.id }}{% if xlsx_tpl_id %}&amp;xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>下载 XLSX</a>
       {% if pdf_available %}
       <a class="menu-item" href="{% url 'rd_pdf' rd.id %}{% if docx_tpl_id %}?docx_tpl={{ docx_tpl_id }}{% endif %}" target="_blank" rel="noopener">模板 PDF（预览/打印）</a>
       {% endif %}
     </div>
   </div>
-  {% if file_tpl_pdf %}
+  {% if output_mode == 'docx' %}
+    {% if file_tpl_pdf %}
+    <a class="btn-solid theme-primary btn-sm"
+       href="{% url 'rd_pdf' rd.id %}{% if docx_tpl_id %}?docx_tpl={{ docx_tpl_id }}{% endif %}"
+       target="_blank" rel="noopener">
+      <i class="bi bi-printer me-1"></i>模板 PDF
+    </a>
+    {% else %}
+    <a class="btn-solid theme-primary btn-sm"
+       href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=doc&amp;shape=merge{% if tpl.id %}&amp;tpl={{ tpl.id }}{% endif %}{% if docx_tpl_id %}&amp;docx_tpl={{ docx_tpl_id }}{% endif %}" download>
+      <i class="bi bi-download me-1"></i>下载 Word
+    </a>
+    {% endif %}
+  {% elif output_mode == 'xlsx' %}
   <a class="btn-solid theme-primary btn-sm"
-     href="{% url 'rd_pdf' rd.id %}{% if docx_tpl_id %}?docx_tpl={{ docx_tpl_id }}{% endif %}"
-     target="_blank" rel="noopener">
-    <i class="bi bi-printer me-1"></i>模板 PDF
+     href="{% url 'rd_xlsx' rd.id %}?tpl={{ tpl.id }}{% if xlsx_tpl_id %}&amp;xlsx_tpl={{ xlsx_tpl_id }}{% endif %}" download>
+    <i class="bi bi-download me-1"></i>下载 Excel
   </a>
   {% else %}
   <button type="button" class="btn-solid theme-primary btn-sm" id="rdPrintBtn" data-print>
@@ -59,6 +62,7 @@
 {% endblock %}
 
 {% block paper %}
+{% if output_mode == 'web' %}
   <div id="rdPrint" class="rd-print{% if paper == 1 %} rd-portrait{% endif %} bg-white shadow-sm mx-auto"
        data-paper="{{ paper }}" data-save-url="{% url 'rd_item_quick_edit' rd.id %}">
     <h1 class="rd-head text-center fw-bold">{{ head_line }}</h1>
@@ -112,10 +116,15 @@
       </div>
     {% endif %}
   </div>
+{% else %}
+  {% include "output/_template_card.html" %}
+{% endif %}
 {% endblock %}
 
-{% block data %}{{ ed_data|json_script:"rdEdData" }}{% endblock %}
+{% block data %}{% if output_mode == 'web' %}{{ ed_data|json_script:"rdEdData" }}{% endif %}{% endblock %}
 
 {% block scripts %}
+{% if output_mode == 'web' %}
 <script src="{% static 'rundown_print.js' %}?v=20261102"></script>
+{% endif %}
 {% endblock %}
