@@ -6,10 +6,8 @@
 /* 1. 列表页：批量选择列、导出工具条、拣稿候选 */
 .rd-sel-cell { width: 2.5em; text-align: center; }
 
-/* 导出工具条两行结构；参数行固定最小高度，避免来源切换时上下跳动 */
+/* 批量动作条：勾选后出现，保持单行高度稳定 */
 #rdBar .rd-bar-main { min-height: 2.25rem; }
-#rdBar .rd-src-row { min-height: 2.25rem; margin-top: .35rem; }
-#rdBar .rd-src-row:empty { display: none; }
 
 /* 已在单中的候选稿件淡化显示（状态类由 JS 切换） */
 .rd-pick-added { opacity: .62; }

@@ -1,6 +1,6 @@
 /* rundown_batch.js — 串联单列表批量导出（v2）
-   勾选行或按日期段筛选；输出表格 doc / 纯文本 txt，可打包 ZIP 或合并单文件。
-   文件由服务端直接生成，不再依赖浏览器端 zip 工具。 */
+   勾选行后出现批量条；输出表格 doc / 纯文本 txt，可打包 ZIP 或合并单文件。
+   按当前筛选导出由筛选栏的菜单直接走服务端，不在本脚本重复实现。 */
 (function () {
   'use strict';
 
@@ -9,15 +9,12 @@
   if (!bar) { return; }
 
   var countTag = document.getElementById('rdCount');
-  var modeSel = document.getElementById('rdModeSel');
-  var modeRange = document.getElementById('rdModeRange');
-  var paneSel = document.getElementById('rdPaneSel');
-  var paneRange = document.getElementById('rdPaneRange');
   var fmtSel = document.getElementById('rdFmt');
   var zipBtn = document.getElementById('rdZip');
   var mergeBtn = document.getElementById('rdMerge');
   var wordBtn = document.getElementById('rdZipWord');
   var docxTplSel = document.getElementById('rdDocxTpl');
+  var blankInput = document.getElementById('rdBlank');
   var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
   var exportUrl = bar.getAttribute('data-export-url') || '';
 
@@ -28,17 +25,11 @@
   function refresh() {
     var selected = boxes.filter(function (cb) { return cb.checked; });
     if (countTag) { countTag.textContent = '已选 ' + selected.length + ' 份'; }
+    bar.classList.toggle('d-none', selected.length === 0);
   }
 
   boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
   refresh();
-
-  function setMode(mode) {
-    if (paneSel) { paneSel.classList.toggle('d-none', mode !== 'sel'); }
-    if (paneRange) { paneRange.classList.toggle('d-none', mode !== 'range'); }
-  }
-  if (modeSel) { modeSel.addEventListener('change', function () { setMode('sel'); }); }
-  if (modeRange) { modeRange.addEventListener('change', function () { setMode('range'); }); }
 
   function applyFmt() {
     var isTxt = !!(fmtSel && fmtSel.value === 'txt');
@@ -86,37 +77,24 @@
   }
 
   async function runExport(shape) {
+    var ids = selectedIds();
+    if (!ids.length) {
+      toast('请先勾选要导出的串联单');
+      return;
+    }
+    if (ids.length > MAX_PICK) {
+      toast('一次最多导出 ' + MAX_PICK + ' 份，请缩小选择范围');
+      return;
+    }
+
     var params = new URLSearchParams();
     params.set('shape', shape);
     params.set('fmt', fmtSel ? fmtSel.value : 'doc');
+    params.set('blank', blankInput ? blankInput.value || '0' : '8');
     if (docxTplSel && fmtSel && fmtSel.value !== 'txt') {
       params.set('docx_tpl', docxTplSel.value || '0');
     }
-
-    if (modeRange && modeRange.checked) {
-      var from = (document.getElementById('rxFrom') || {}).value || '';
-      var to = (document.getElementById('rxTo') || {}).value || '';
-      if (!from && !to) {
-        toast('请选择日期段');
-        return;
-      }
-      params.set('from', from);
-      params.set('to', to);
-      params.set('col', (document.getElementById('rxCol') || {}).value || '');
-      params.set('kw', bar.getAttribute('data-filter-kw') || '');
-      params.set('blank', (document.getElementById('rxBlank') || {}).value || '0');
-    } else {
-      var ids = selectedIds();
-      if (!ids.length) {
-        toast('请先勾选要导出的串联单');
-        return;
-      }
-      if (ids.length > MAX_PICK) {
-        toast('一次最多导出 ' + MAX_PICK + ' 份，请缩小选择范围');
-        return;
-      }
-      params.set('ids', ids.sort(function (a, b) { return a - b; }).join(','));
-    }
+    params.set('ids', ids.sort(function (a, b) { return a - b; }).join(','));
 
     var btn = shape === 'word' ? wordBtn : (shape === 'merge' ? mergeBtn : zipBtn);
     if (btn) {

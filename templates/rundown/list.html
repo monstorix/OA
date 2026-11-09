@@ -22,59 +22,80 @@
   <div class="alert theme-info" role="alert">{{ msg }}</div>
 {% endif %}
 
+{# 搜索框独立：只负责关键字，沿用当前筛选与排序 #}
 <form class="app-toolbar" method="get" action="{% url 'rd_list' %}">
   <div class="app-toolbar-main">
     <div class="input-group input-group-sm app-toolbar-search">
       <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-      <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="标题 / 栏目 / 创建人">
+      <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="搜索标题 / 栏目 / 创建人">
       <button class="btn-solid theme-primary" type="submit">搜索</button>
     </div>
-
-    <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-      <label class="form-label mb-0" for="rdFrom">播出日期</label>
-      <input class="form-control form-control-sm" id="rdFrom" type="date" name="from"
-             value="{{ date_from }}" aria-label="开始日期" style="max-width:9.5rem;">
-      <span class="rd-sep">–</span>
-      <input class="form-control form-control-sm" type="date" name="to"
-             value="{{ date_to }}" aria-label="结束日期" style="max-width:9.5rem;">
-    </span>
-
-    <select class="form-control form-control-sm" name="col" aria-label="栏目" style="max-width:10rem;">
-      <option value="">全部栏目</option>
-      {% for name in col_names %}
-        <option value="{{ name }}"{% if name == col_filter %} selected{% endif %}>{{ name }}</option>
-      {% endfor %}
-    </select>
-
-    {% if sort_key %}<input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="dir" value="{{ sort_dir }}">{% endif %}
-    <button class="btn-outline theme-secondary btn-sm" type="submit">应用筛选</button>
-    {% if filter_active %}
-      <a class="btn-text theme-secondary btn-sm" href="{% url 'rd_list' %}">清除条件</a>
-    {% endif %}
-
-    <div class="d-flex flex-wrap align-items-center gap-1 ms-auto">
-      <span class="fg-3 small">快捷：</span>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?from={{ today }}&amp;to={{ today }}">今天</a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?from={{ week_ago }}&amp;to={{ today }}">近 7 天</a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?from={{ month_start }}&amp;to={{ today }}">本月</a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}">全部</a>
-    </div>
   </div>
+  <input type="hidden" name="from" value="{{ date_from }}">
+  <input type="hidden" name="to" value="{{ date_to }}">
+  <input type="hidden" name="col" value="{{ col_filter }}">
+  <input type="hidden" name="sort" value="{{ sort_key }}">
+  <input type="hidden" name="dir" value="{{ sort_dir }}">
 </form>
 
+{# 筛选与按筛选结果导出同栏；勾选后的批量动作另起一栏，仅在有选择时出现 #}
+<div class="card card-body mb-3" id="rdFilterBar">
+  <form method="get" action="{% url 'rd_list' %}">
+    <input type="hidden" name="kw" value="{{ kw }}">
+    <input type="hidden" name="sort" value="{{ sort_key }}">
+    <input type="hidden" name="dir" value="{{ sort_dir }}">
+    <div class="d-flex flex-wrap align-items-end gap-2">
+      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
+        <label class="form-label mb-0" for="rdFrom">播出日期</label>
+        <input class="form-control form-control-sm" id="rdFrom" type="date" name="from"
+               value="{{ date_from }}" aria-label="开始日期" style="max-width:9.5rem;">
+        <span class="rd-sep">–</span>
+        <input class="form-control form-control-sm" type="date" name="to"
+               value="{{ date_to }}" aria-label="结束日期" style="max-width:9.5rem;">
+      </span>
+
+      <select class="form-control form-control-sm" name="col" aria-label="栏目" style="max-width:10rem;">
+        <option value="">全部栏目</option>
+        {% for name in col_names %}
+          <option value="{{ name }}"{% if name == col_filter %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+
+      <button class="btn-outline theme-secondary btn-sm" type="submit">应用筛选</button>
+      {% if filter_active %}
+        <a class="btn-text theme-secondary btn-sm" href="{% url 'rd_list' %}">清除条件</a>
+      {% endif %}
+
+      <div class="d-flex flex-wrap align-items-center gap-1">
+        <span class="fg-3 small">快捷：</span>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?from={{ today }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}">今天</a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?from={{ week_ago }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}">近 7 天</a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}?from={{ month_start }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}">本月</a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}{% if kw %}?kw={{ kw|urlencode }}{% endif %}">全部</a>
+      </div>
+
+      {% if total %}
+        <div class="position-relative ms-auto">
+          <button type="button" class="btn-outline theme-secondary btn-sm"
+                  data-bs-toggle="menu" aria-expanded="false">
+            <i class="bi bi-download me-1"></i>导出筛选结果
+          </button>
+          <div class="menu">
+            <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=doc&amp;shape=zip">打包下载（.doc）</a>
+            <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=doc&amp;shape=merge">合并为单文件（.doc）</a>
+            <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=txt&amp;shape=zip">打包下载（.txt）</a>
+            <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;fmt=txt&amp;shape=merge">合并为单文件（.txt）</a>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </form>
+</div>
+
 {% if total %}
-  <div class="card card-body mb-3" id="rdBar"
-       data-export-url="{% url 'rd_export' %}" data-filter-kw="{{ kw }}">
+  <div class="card card-body d-none mb-3" id="rdBar" data-export-url="{% url 'rd_export' %}">
     <div class="rd-bar-main d-flex flex-wrap align-items-center gap-2">
       <span class="badge badge-subtle theme-info" id="rdCount">已选 0 份</span>
-      <div class="btn-group btn-group-sm" role="group" aria-label="批量导出范围">
-        <label class="btn-check btn-outline theme-primary">
-          <input type="radio" name="rdMode" value="sel" id="rdModeSel" checked>按勾选
-        </label>
-        <label class="btn-check btn-outline theme-primary">
-          <input type="radio" name="rdMode" value="range" id="rdModeRange">按筛选条件
-        </label>
-      </div>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
         <label class="form-label mb-0" for="rdFmt">格式</label>
         <select id="rdFmt" class="form-control form-control-sm" aria-label="输出格式" style="max-width:11rem;">
@@ -91,6 +112,11 @@
           {% endfor %}
         </select>
       </span>
+      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
+        <label class="form-label mb-0" for="rdBlank">空白补记行</label>
+        <input class="form-control form-control-sm" type="number" id="rdBlank" min="0" max="20" value="8"
+               aria-label="空白补记行数" style="max-width:5.5rem;">
+      </span>
       <button type="button" class="btn-solid theme-primary btn-sm" id="rdZip">
         <i class="bi bi-download me-1"></i><span>打包下载</span>
       </button>
@@ -100,32 +126,7 @@
       <button type="button" class="btn-outline theme-secondary btn-sm d-none" id="rdZipWord">
         <i class="bi bi-file-text me-1"></i><span>合并为 Word（纯文本）</span>
       </button>
-    </div>
-    <div class="rd-src-row d-flex flex-wrap align-items-center gap-2 mt-1">
-      <div class="rd-src-pane d-flex flex-wrap align-items-center gap-2" id="rdPaneSel">
-        <span class="fg-3 small">勾选下方列表行后导出，一次最多 50 份。</span>
-      </div>
-      <div class="rd-src-pane d-none d-flex flex-wrap align-items-center gap-2" id="rdPaneRange">
-        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-          <input class="form-control form-control-sm" type="date" id="rxFrom" value="{{ date_from }}" aria-label="开始日期" style="max-width:10rem;">
-          <span class="rd-sep">–</span>
-          <input class="form-control form-control-sm" type="date" id="rxTo" value="{{ date_to }}" aria-label="结束日期" style="max-width:10rem;">
-        </span>
-        <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-          <label for="rxCol">栏目</label>
-          <select id="rxCol" class="form-control form-control-sm" aria-label="栏目筛选" style="max-width:9rem;">
-            <option value="">全部栏目</option>
-            {% for name in col_names %}
-              <option value="{{ name }}"{% if name == col_filter %} selected{% endif %}>{{ name }}</option>
-            {% endfor %}
-          </select>
-        </span>
-        <span class="d-flex align-items-center gap-1 text-nowrap">
-          <label for="rxBlank">空白补记行</label>
-          <input class="form-control form-control-sm" type="number" id="rxBlank" min="0" max="20" value="8" aria-label="空白补记行数" style="max-width:5.5rem;">
-        </span>
-        <span class="fg-3 small">在{% if kw %}「{{ kw }}」{% endif %}当前筛选结果中导出，最多 50 份</span>
-      </div>
+      <span class="fg-3 small ms-auto">一次最多 50 份</span>
     </div>
   </div>
 {% endif %}

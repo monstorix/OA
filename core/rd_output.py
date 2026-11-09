@@ -353,7 +353,10 @@ def rd_export(request):
     to_raw = (request.GET.get("to") or "").strip()
     col_filter = (request.GET.get("col") or "").strip()
     kw_filter = (request.GET.get("kw") or "").strip()
-    filter_mode = bool(from_raw or to_raw or col_filter or kw_filter)
+    filter_mode = (
+        (request.GET.get("filtered") or "").strip() == "1"
+        or bool(from_raw or to_raw or col_filter or kw_filter)
+    )
     if filter_mode:
         start = parse_date(from_raw) if from_raw else None
         end = parse_date(to_raw) if to_raw else None
