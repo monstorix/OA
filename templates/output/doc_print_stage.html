@@ -1,0 +1,144 @@
+{% load static %}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    body {
+      margin: 0;
+      background: #f3f4f6;
+      font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+    }
+    .hint-bar {
+      font-size: 12px;
+      color: #5d666e;
+      text-align: center;
+      padding: 8px 12px;
+      border-bottom: 1px dashed #c9ced3;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .status {
+      text-align: center;
+      font-size: 12px;
+      color: #5d666e;
+      padding: 6px 12px;
+    }
+    .pdf-page {
+      width: 210mm;
+      height: 297mm;
+      margin: 0 auto 8mm;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .pdf-page canvas { display: block; max-width: 100%; max-height: 100%; }
+    .fallback {
+      max-width: 40rem;
+      margin: 12px auto 24px;
+      padding: 10px 14px;
+      background: #fff;
+      border: 1px solid #e2e5e7;
+      border-radius: .35rem;
+      font-size: 12px;
+      color: #5d666e;
+      text-align: center;
+    }
+    .fallback a, .fallback button {
+      display: inline-block;
+      margin: 6px 4px 0;
+      padding: 4px 10px;
+      border: 1px solid #b9c0c6;
+      border-radius: .3rem;
+      background: #fff;
+      color: #171a1d;
+      font-size: 12px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    @media print {
+      body { background: #fff; }
+      .hint-bar, .status, .fallback { display: none; }
+      .pdf-page { margin: 0; box-shadow: none; page-break-after: always; }
+      .pdf-page:last-child { page-break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+<div class="hint-bar">正在准备打印…打印对话框会自动出现；完成后可直接关闭本窗口。</div>
+<div class="status" id="printStatus">正在加载 PDF…</div>
+<div id="printPages"></div>
+<div class="fallback">
+  如果打印对话框没有自动出现，可手动打印，或打开 PDF 后打印。
+  <div>
+    <button type="button" onclick="window.print()">手动打印</button>
+    <a id="pdfOpen" href="{{ raw_url|default:'#' }}" target="_blank" rel="noopener">打开 PDF</a>
+  </div>
+</div>
+<script id="pdfData" type="application/pdf-base64">{{ pdf_b64 }}</script>
+<script type="module">
+  import * as pdfjsLib from "{% static 'vendor/pdfjs/pdf.min.mjs' %}";
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "{% static 'vendor/pdfjs/pdf.worker.min.mjs' %}";
+
+  const statusEl = document.getElementById('printStatus');
+  const container = document.getElementById('printPages');
+  const b64 = document.getElementById('pdfData').textContent.trim();
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const pdfOpen = document.getElementById('pdfOpen');
+  if (pdfOpen) { pdfOpen.href = blobUrl; }
+
+  try {
+    const pdf = await pdfjsLib.getDocument({
+      data: bytes,
+      cMapUrl: "{% static 'vendor/pdfjs/cmaps/' %}",
+      cMapPacked: true,
+      standardFontDataUrl: "{% static 'vendor/pdfjs/standard_fonts/' %}",
+      wasmUrl: "{% static 'vendor/pdfjs/wasm/' %}",
+    }).promise;
+    const first = await pdf.getPage(1);
+    const firstViewport = first.getViewport({ scale: 1 });
+    const landscape = firstViewport.width > firstViewport.height;
+    const pageWidth = landscape ? 297 : 210;
+    const pageHeight = landscape ? 210 : 297;
+    const style = document.createElement('style');
+    style.textContent = `@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 0; }`
+      + `.pdf-page { width: ${pageWidth}mm; height: ${pageHeight}mm; }`;
+    document.head.appendChild(style);
+
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const context = canvas.getContext('2d');
+      await page.render({ canvasContext: context, viewport }).promise;
+      const box = document.createElement('div');
+      box.className = 'pdf-page';
+      box.appendChild(canvas);
+      container.appendChild(box);
+    }
+    statusEl.textContent = '正在打开打印对话框…';
+    setTimeout(() => {
+      window.focus();
+      window.print();
+      statusEl.textContent = '打印对话框已打开；如未出现，请使用上方“手动打印”。';
+    }, 100);
+  } catch (err) {
+    statusEl.textContent = 'PDF 预览加载失败，请使用“手动打印”或“打开 PDF”后打印。';
+    console.error(err);
+  }
+</script>
+</body>
+</html>

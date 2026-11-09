@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 import re
 
@@ -13,6 +14,7 @@ from datetime import datetime
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import render
+from django.urls import reverse
 
 from django.views.decorators.http import require_POST, require_http_methods
 
@@ -196,24 +198,7 @@ def doc_print(request, doc_id: int = 0):
 
     template_path, policy = resolve_template_info_for(source_kinds("doc"), "docx")
     custom_template = template_path is not None and template_path.exists()
-    format_name = (
-        request.POST.get("format") or request.GET.get("format") or "html"
-    ).strip().lower()
-
-    # 快速打印：服务端渲染网页稿纸并自动弹出打印对话框；不绕 PDF 预览。
-    # 浏览器内置 PDF 查看器不暴露 print()（Chrome 115+ 还限制 iframe.contentWindow.print），
-    # 所以「与模板完全一致」只能走「模板 PDF」按钮，由查看器里的打印按钮完成。
-    if format_name != "pdf":
-        notice = (
-            "网页稿纸用于快速打印；需要与 Word 模板完全一致请使用「模板 PDF」。"
-            if custom_template else ""
-        )
-        return render(request, "output/doc_print_fallback.html", {
-            "title": title,
-            "head": head,
-            "body": body,
-            "notice": notice,
-        })
+    raw = (request.GET.get("raw") or request.POST.get("raw")) == "1"
 
     template_data = None
     if custom_template:
@@ -235,13 +220,28 @@ def doc_print(request, doc_id: int = 0):
     if office_pdf.available():
         try:
             pdf = office_pdf.convert_to_pdf(docx, ".docx")
-            return inline_pdf_response(
-                pdf, clean_filename(title, "pdf", fallback="稿件.pdf"))
+            if raw:
+                return inline_pdf_response(
+                    pdf, clean_filename(title, "pdf", fallback="稿件.pdf"))
+            # 用 PDF.js 把 PDF 画成页面后再调 window.print()：
+            # 内置 PDF 查看器不暴露 print()，Chrome 115+ 也限制 iframe 打印，
+            # 所以由本站页面承载 PDF 才能恢复“打开即弹打印”的体验。
+            return render(request, "output/doc_print_stage.html", {
+                "title": title,
+                "pdf_b64": base64.b64encode(pdf).decode("ascii"),
+                "raw_url": (
+                    reverse("docs_print_doc", args=[doc.id]) + "?raw=1"
+                    if doc is not None else ""
+                ),
+            })
         except office_pdf.PdfConversionError:
             notice = "PDF 转换失败，使用网页稿纸。"
     else:
         notice = notice or "未安装 PDF 转换，使用网页稿纸。"
 
+    if raw:
+        return HttpResponse(
+            notice, status=503, content_type="text/plain; charset=utf-8")
     return render(request, "output/doc_print_fallback.html", {
         "title": title,
         "head": head,
