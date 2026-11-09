@@ -51,9 +51,16 @@
             {% endif %}
           </div>
         </div>
+        {% if file_tpl_pdf %}
+        <a class="btn-solid theme-primary btn-sm" href="{% url 'rd_pdf' rd.id %}"
+           target="_blank" rel="noopener">
+          <i class="bi bi-printer me-1"></i>模板 PDF
+        </a>
+        {% else %}
         <button type="button" class="btn-solid theme-primary btn-sm" id="rdPrintBtn">
           <i class="bi bi-printer me-1"></i>打印 / PDF
         </button>
+        {% endif %}
       </div>
     </header>
   </div>

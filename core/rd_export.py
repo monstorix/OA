@@ -229,6 +229,8 @@ def rd_print(request, rd_id: int):
             "sign_inline": tpl["signstyle"] == 1,
             "sign_name_span": max(0, len(tpl["cols"]) - 2),
             "pdf_available": office_pdf.available(),
+            "file_tpl_pdf": (office_pdf.available()
+                             and resolve_template("rundown", "docx") is not None),
             "ed_data": {
                 "rd": rundown.id,
                 "cols": tpl["cols"],

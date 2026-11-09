@@ -253,6 +253,40 @@ def test_default_output_template_drives_docform_export(editor_client, db, media_
     assert "默认模板稿件" in text
 
 
+@pdf_test
+def test_print_pages_prefer_template_pdf(editor_client, db, media_root):
+    """有 Word 模板时打印页主入口为模板 PDF；无模板时保留网页打印。"""
+    reporter = OAUser.objects.create(username="__tpl_print__")
+    doc = Doc.objects.create(
+        DocTitle="打印入口稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="打印入口", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
+        duration="1:20", source="本台",
+    )
+
+    docform = editor_client.get("/docform/print/", {"ids": str(doc.id)})
+    rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
+    assert docform.context["file_tpl_pdf"] is False
+    assert rundown_page.context["file_tpl_pdf"] is False
+    assert 'id="rdxPrintBtn"' in docform.content.decode("utf-8")
+    assert 'id="rdPrintBtn"' in rundown_page.content.decode("utf-8")
+
+    save_output_template("docform", "docx", "审播打印", build_builtin_docx("docform"), "p.docx")
+    save_output_template("rundown", "docx", "串联打印", build_builtin_docx("rundown"), "r.docx")
+    docform = editor_client.get("/docform/print/", {"ids": str(doc.id)})
+    rundown_page = editor_client.get("/rundown/%d/print/" % rundown.id)
+    assert docform.context["file_tpl_pdf"] is True
+    assert rundown_page.context["file_tpl_pdf"] is True
+    assert 'id="rdxPrintBtn"' not in docform.content.decode("utf-8")
+    assert 'id="rdPrintBtn"' not in rundown_page.content.decode("utf-8")
+
+
 def test_rundown_docx_bytes_prefers_external_template(db, media_root):
     path = template_path("rundown", "docx")
     path.parent.mkdir(parents=True, exist_ok=True)

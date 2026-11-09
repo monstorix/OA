@@ -578,6 +578,8 @@ def docform_print(request):
         return redirect("docform_picker")
     context["offline"] = (request.GET.get("dl") or "") == "1"
     context["pdf_available"] = office_pdf.available()
+    context["file_tpl_pdf"] = (
+        context["pdf_available"] and _file_template_path(request, "docx") is not None)
     if not context["offline"]:
         context["users_data"] = [
             {"id": u.id, "name": u.username or ""}
