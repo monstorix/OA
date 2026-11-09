@@ -10,6 +10,7 @@ import io
 import zipfile
 
 from datetime import datetime
+from pathlib import Path
 
 
 
@@ -27,7 +28,7 @@ from core.decorators import role_required
 from core import office_pdf
 from core.docx_export import html_to_docx
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response
-from core.models import Rundown, RundownTpl
+from core.models import OutputTpl, Rundown, RundownTpl
 
 
 from core.common import parse_date, to_int
@@ -53,6 +54,16 @@ def rd_export(request):
         shape = "merge"
     blank_rows = min(max(to_int(request.GET.get("blank"), DEFAULT_BLANK_ROWS), 0), 20)
     tpl_override = to_int(request.GET.get("tpl"), 0)
+    docx_tpl = None
+    docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
+    if docx_tpl_id > 0:
+        selected = OutputTpl.objects.filter(
+            pk=docx_tpl_id, kind="rundown", fmt="docx").first()
+        if selected and selected.file:
+            try:
+                docx_tpl = Path(selected.file.path)
+            except (NotImplementedError, ValueError):
+                docx_tpl = None
 
     from_raw = (request.GET.get("from") or "").strip()
     to_raw = (request.GET.get("to") or "").strip()
@@ -135,7 +146,7 @@ def rd_export(request):
                         ("\ufeff" + entry["text"]).encode("utf-8"),
                     )
                 else:
-                    external = rundown_docx_bytes(found[entry["id"]])
+                    external = rundown_docx_bytes(found[entry["id"]], path=docx_tpl)
                     archive.writestr(
                         _export_entry_name(found[entry["id"]], "docx"),
                         external or html_to_docx(entry["head"], entry["body"]),
@@ -169,7 +180,7 @@ def rd_export(request):
         )
 
     if count == 1:
-        external = rundown_docx_bytes(ordered[0])
+        external = rundown_docx_bytes(ordered[0], path=docx_tpl)
         if external is not None:
             return attachment_response(
                 external,

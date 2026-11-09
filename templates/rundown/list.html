@@ -46,6 +46,15 @@
           <option value="txt">纯文本 txt</option>
         </select>
       </span>
+      <span class="d-inline-flex align-items-center gap-1 text-nowrap">
+        <label class="form-label mb-0" for="rdDocxTpl">Word 模板</label>
+        <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="Word 文件模板" style="max-width:14rem;">
+          <option value="0">默认模板</option>
+          {% for tpl in output_tpls %}
+            <option value="{{ tpl.id }}">{{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
+          {% endfor %}
+        </select>
+      </span>
       <button type="button" class="btn-solid theme-primary btn-sm" id="rdZip">
         <i class="bi bi-download me-1"></i><span>打包下载</span>
       </button>
@@ -257,7 +266,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'rundown_batch.js' %}?v=20261102"></script>
+<script src="{% static 'rundown_batch.js' %}?v=20261109"></script>
 <script>
   (function () {
     var sel = document.getElementById('rdTplPick');

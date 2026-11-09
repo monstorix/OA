@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import shutil
+import zipfile
 from datetime import date, datetime
 from io import BytesIO
 
@@ -284,6 +285,39 @@ def test_docform_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db,
         if isinstance(cell.value, str) and "{i_" in cell.value
     ]
     assert leftovers == [], "剩余预留行仍残留条目令牌"
+
+
+def test_rundown_batch_export_uses_selected_docx_template(editor_client, db, media_root):
+    """串联单批量打包导出可按批次选择 Word 文件模板。"""
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="批量导出", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="条目", reporter="李四",
+        duration="1:20", source="本台",
+    )
+
+    def make_docx(marker: str) -> bytes:
+        document = Document()
+        document.add_paragraph(marker)
+        document.add_paragraph("{title}")
+        buffer = BytesIO()
+        document.save(buffer)
+        return buffer.getvalue()
+
+    save_output_template("rundown", "docx", "A版", make_docx("模板A"), "a.docx")
+    b = save_output_template("rundown", "docx", "B版", make_docx("模板B"), "b.docx")
+
+    response = editor_client.get(
+        "/rundown/export/",
+        {"shape": "zip", "fmt": "doc", "ids": str(rundown.id),
+         "docx_tpl": str(b.id)})
+    assert response.status_code == 200
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        name = archive.namelist()[0]
+        data = archive.read(name)
+    assert "模板B" in _docx_text(data), "批量导出未使用所选 Word 模板"
 
 
 def test_docform_export_selects_specific_file_template(editor_client, db, media_root):

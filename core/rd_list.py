@@ -25,7 +25,7 @@ from core.decorators import role_required
 from core.doclist import collaborator_map
 
 
-from core.models import Doc, OAUser, Rundown, RundownItem, RundownTpl
+from core.models import Doc, OAUser, OutputTpl, Rundown, RundownItem, RundownTpl
 
 
 from core.common import is_editor, parse_date, to_int
@@ -118,6 +118,11 @@ def rd_list(request):
             "current_sort": sort_key or "id",
             "next_dir": "asc" if sort_dir == "desc" else "desc",
             "templates": templates,
+            "output_tpls": [
+                {"id": t.id, "name": t.name or "", "default": t.is_default}
+                for t in OutputTpl.objects.filter(
+                    kind="rundown", fmt="docx").order_by("-is_default", "id")
+            ],
             "col_names": _col_suggestions(),
             "msg": msg,
         },

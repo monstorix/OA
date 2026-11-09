@@ -20,6 +20,7 @@
   var mergeBtn = document.getElementById('rdMerge');
   var wordBtn = document.getElementById('rdZipWord');
   var tplSel = document.getElementById('rdTplSel');
+  var docxTplSel = document.getElementById('rdDocxTpl');
   var boxes = Array.prototype.slice.call(document.querySelectorAll('.rd-sel'));
   var exportUrl = bar.getAttribute('data-export-url') || '';
 
@@ -98,6 +99,9 @@
     var params = new URLSearchParams();
     params.set('shape', shape);
     params.set('fmt', fmtSel ? fmtSel.value : 'doc');
+    if (docxTplSel && fmtSel && fmtSel.value !== 'txt') {
+      params.set('docx_tpl', docxTplSel.value || '0');
+    }
 
     if (modeRange && modeRange.checked) {
       var from = (document.getElementById('rxFrom') || {}).value || '';

@@ -251,9 +251,14 @@ def _item_rows(rd: Rundown) -> list[dict]:
 WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
 def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
-                       use_builtin: bool = False) -> bytes | None:
-    """用外部 DOCX 模板填充串联单；未上传时按 ``use_builtin`` 回退内置版式。"""
-    path = resolve_template_path("rundown", "docx")
+                       use_builtin: bool = False,
+                       path: Path | None = None) -> bytes | None:
+    """用外部 DOCX 模板填充串联单；未上传时按 ``use_builtin`` 回退内置版式。
+
+    ``path`` 可由批量导出传入指定模板；为 None 时读取默认模板。
+    """
+    if path is None:
+        path = resolve_template_path("rundown", "docx")
     if path is None and not use_builtin:
         return None
     rows = _item_rows(rd) if rows is None else rows
