@@ -105,17 +105,16 @@ def test_export_follows_current_filter(editor_client, db):
     assert "范围内-条目1" in all_text and "范围外-条目1" in all_text
 
 
-def test_batch_bar_appears_only_with_selection(editor_client, db):
-    """与稿件库对齐：筛选/导出筛选在同栏，勾选后才出现批量动作栏。"""
+def test_batch_actions_appear_only_with_selection(editor_client, db):
+    """与稿件库对齐：只有一条工具栏，勾选后在同一卡片展开批量动作。"""
     _make("常驻批量", date(2026, 11, 7))
     html = editor_client.get("/rundown/").content.decode("utf-8")
-    assert 'id="rdFilterBar"' in html
+    assert html.count('id="rdBar"') == 1, "搜索/筛选/批量动作应在同一工具栏"
     assert "导出筛选结果" in html
-    assert 'id="rdBar"' in html
-    assert 'class="card card-body d-none mb-3" id="rdBar"' in html, "批量条应默认隐藏"
+    assert 'class="d-flex flex-wrap align-items-center gap-2 mt-2 d-none" id="rdBatchActions"' in html
     assert 'id="rdBatchBtn"' not in html
     assert "退出批量" not in html
-    assert 'id="rxFrom"' not in html, "批量条不应重复实现日期筛选"
+    assert 'id="rxFrom"' not in html, "批量动作不应重复实现日期筛选"
     assert 'class="check rd-sel"' in html
 
 
