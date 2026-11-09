@@ -62,9 +62,29 @@
       <button type="button" class="btn-close" data-close-rd-append aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="mb-3">
-        <label class="form-label" for="rdAppendDate">播出日期</label>
-        <input class="form-control form-control-sm" id="rdAppendDate" type="date" value="{% now 'Y-m-d' %}">
+      <div class="row g-2 mb-3">
+        <div class="col-12">
+          <label class="form-label" for="rdAppendKw">标题 / 栏目关键字</label>
+          <input class="form-control form-control-sm" id="rdAppendKw" type="text"
+                 placeholder="留空＝最近 50 份" autocomplete="off">
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="rdAppendFrom">开始日期</label>
+          <input class="form-control form-control-sm" id="rdAppendFrom" type="date">
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="rdAppendTo">结束日期</label>
+          <input class="form-control form-control-sm" id="rdAppendTo" type="date">
+        </div>
+        <div class="col-8">
+          <label class="form-label" for="rdAppendCol">栏目</label>
+          <select class="form-control form-control-sm" id="rdAppendCol" aria-label="栏目筛选">
+            <option value="">全部栏目</option>
+          </select>
+        </div>
+        <div class="col-4 d-flex align-items-end">
+          <button type="button" class="btn-outline theme-secondary btn-sm w-100" id="rdAppendFilter">筛选</button>
+        </div>
       </div>
       <div class="mb-0">
         <label class="form-label" for="rdAppendRd">目标串联单</label>

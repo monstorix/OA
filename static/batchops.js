@@ -88,7 +88,11 @@
   const appendModal = document.getElementById('rdAppendModal');
   if (appendBtn && appendModal) {
     const appendForm = document.getElementById('rdAppendForm');
-    const appendDate = document.getElementById('rdAppendDate');
+    const appendKw = document.getElementById('rdAppendKw');
+    const appendFrom = document.getElementById('rdAppendFrom');
+    const appendTo = document.getElementById('rdAppendTo');
+    const appendCol = document.getElementById('rdAppendCol');
+    const appendFilter = document.getElementById('rdAppendFilter');
     const appendRd = document.getElementById('rdAppendRd');
     const appendSubmit = document.getElementById('rdAppendSubmit');
     const optionsUrl = bar.getAttribute('data-options-url');
@@ -104,18 +108,35 @@
     }
 
     function loadRundowns() {
-      if (!appendRd || !appendDate) { return; }
+      if (!appendRd) { return; }
       appendRd.innerHTML = '<option value="">加载中…</option>';
-      fetch(optionsUrl + '?rd=' + encodeURIComponent(appendDate.value), { cache: 'no-store' })
+      const params = new URLSearchParams();
+      if (appendKw && appendKw.value.trim()) { params.set('kw', appendKw.value.trim()); }
+      if (appendFrom && appendFrom.value) { params.set('from', appendFrom.value); }
+      if (appendTo && appendTo.value) { params.set('to', appendTo.value); }
+      if (appendCol && appendCol.value) { params.set('col', appendCol.value); }
+      const query = params.toString();
+      fetch(optionsUrl + (query ? '?' + query : ''), { cache: 'no-store' })
         .then((response) => response.json())
         .then((data) => {
           if (!data || !data.ok) { throw new Error((data && data.msg) || '加载失败'); }
+          if (appendCol && !appendCol.dataset.loaded && Array.isArray(data.columns)) {
+            data.columns.forEach((name) => {
+              const option = document.createElement('option');
+              option.value = name;
+              option.textContent = name;
+              appendCol.appendChild(option);
+            });
+            appendCol.dataset.loaded = '1';
+          }
           if (!data.items.length) {
-            appendRd.innerHTML = '<option value="">该日期没有串联单</option>';
+            appendRd.innerHTML = '<option value="">没有匹配的串联单</option>';
             return;
           }
           appendRd.innerHTML = data.items.map((item) =>
-            '<option value="' + item.id + '">' + esc(item.title) + '（' + item.items + ' 条）</option>'
+            '<option value="' + item.id + '">' +
+            (item.rdate ? esc(item.rdate) + ' · ' : '') +
+            esc(item.title) + '（' + item.items + ' 条）</option>'
           ).join('');
         })
         .catch((err) => {
@@ -136,7 +157,15 @@
     appendModal.querySelectorAll('[data-close-rd-append]').forEach((el) => {
       el.addEventListener('click', closeAppend);
     });
-    if (appendDate) { appendDate.addEventListener('change', loadRundowns); }
+    if (appendFilter) { appendFilter.addEventListener('click', loadRundowns); }
+    if (appendKw) {
+      appendKw.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') { event.preventDefault(); loadRundowns(); }
+      });
+    }
+    [appendFrom, appendTo, appendCol].forEach((el) => {
+      if (el) { el.addEventListener('change', loadRundowns); }
+    });
 
     if (appendForm) {
       appendForm.addEventListener('submit', async function (event) {

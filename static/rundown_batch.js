@@ -8,8 +8,6 @@
   var bar = document.getElementById('rdBar');
   if (!bar) { return; }
 
-  var batchBtn = document.getElementById('rdBatchBtn');
-  var exitBtn = document.getElementById('rdExit');
   var countTag = document.getElementById('rdCount');
   var modeSel = document.getElementById('rdModeSel');
   var modeRange = document.getElementById('rdModeRange');
@@ -27,20 +25,13 @@
     if (window.uiToast) { uiToast(msg, type || 'is-warning'); }
   }
 
-  function setBatch(on) {
-    document.body.classList.toggle('rd-batch', on);
-    bar.classList.toggle('d-none', !on);
-    if (on) { refresh(); }
-  }
-
   function refresh() {
     var selected = boxes.filter(function (cb) { return cb.checked; });
     if (countTag) { countTag.textContent = '已选 ' + selected.length + ' 份'; }
   }
 
-  if (batchBtn) { batchBtn.addEventListener('click', function () { setBatch(true); }); }
-  if (exitBtn) { exitBtn.addEventListener('click', function () { setBatch(false); }); }
   boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
+  refresh();
 
   function setMode(mode) {
     if (paneSel) { paneSel.classList.toggle('d-none', mode !== 'sel'); }

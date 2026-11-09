@@ -8,11 +8,6 @@
   <h1 class="app-page-title">播出串联单</h1>
   <span class="app-page-sub">全局列表 · 按日期、栏目筛选与批量导出</span>
   <div class="app-page-actions">
-    {% if total %}
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdBatchBtn">
-        <i class="bi bi-download me-1"></i>批量导出
-      </button>
-    {% endif %}
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'templates' %}">
       <i class="bi bi-table me-1"></i>模板工作台
     </a>
@@ -68,7 +63,7 @@
 </form>
 
 {% if total %}
-  <div class="card card-body d-none mb-3" id="rdBar"
+  <div class="card card-body mb-3" id="rdBar"
        data-export-url="{% url 'rd_export' %}" data-filter-kw="{{ kw }}">
     <div class="rd-bar-main d-flex flex-wrap align-items-center gap-2">
       <span class="badge badge-subtle theme-info" id="rdCount">已选 0 份</span>
@@ -104,9 +99,6 @@
       </button>
       <button type="button" class="btn-outline theme-secondary btn-sm d-none" id="rdZipWord">
         <i class="bi bi-file-text me-1"></i><span>合并为 Word（纯文本）</span>
-      </button>
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdExit">
-        <i class="bi bi-x-lg me-1"></i>退出批量
       </button>
     </div>
     <div class="rd-src-row d-flex flex-wrap align-items-center gap-2 mt-1">

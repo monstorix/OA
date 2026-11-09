@@ -99,6 +99,38 @@ def test_export_follows_current_filter(editor_client, db):
     assert "范围外-条目1" not in text
 
 
+def test_batch_bar_is_always_available(editor_client, db):
+    """与稿件库对齐：不再有“批量操作”开关，勾选列与批量条常驻。"""
+    _make("常驻批量", date(2026, 11, 7))
+    html = editor_client.get("/rundown/").content.decode("utf-8")
+    assert 'id="rdBar"' in html
+    assert 'id="rdBatchBtn"' not in html
+    assert "退出批量" not in html
+    assert 'class="check rd-sel"' in html
+
+
+def test_append_options_support_filters(editor_client, db):
+    """“加入串联单”候选支持关键字 / 日期 / 栏目筛选，默认最近 50 份。"""
+    _make("近单", date(2026, 11, 7), colname="时政", items=2)
+    _make("旧单", date(2026, 10, 1), colname="专题")
+
+    data = editor_client.get("/rundown/options/").json()
+    assert [item["title"] for item in data["items"]] == ["近单", "旧单"]
+    assert data["items"][0]["rdate"] == "2026-11-07"
+    assert data["items"][0]["items"] == 2
+    assert "时政" in data["columns"]
+
+    ranged = editor_client.get("/rundown/options/", {
+        "from": "2026-11-01", "to": "2026-11-30"}).json()
+    assert [item["title"] for item in ranged["items"]] == ["近单"]
+
+    column = editor_client.get("/rundown/options/", {"col": "专题"}).json()
+    assert [item["title"] for item in column["items"]] == ["旧单"]
+
+    keyword = editor_client.get("/rundown/options/", {"kw": "近"}).json()
+    assert [item["title"] for item in keyword["items"]] == ["近单"]
+
+
 def test_edit_returns_to_filtered_list(editor_client, db):
     rundown = _make("返回筛选", date(2026, 11, 7))
     next_url = "/rundown/?sort=id&dir=asc&page=2"

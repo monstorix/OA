@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
+from django.db.models import Count
+
 from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem
@@ -159,6 +161,18 @@ def _item_rows(rd: Rundown) -> list[dict]:
             }
         )
     return rows
+
+def _item_counts(ids: list[int]) -> dict[int, int]:
+    """批量取每份串联单的条目数（RundownItem 无外键，只能按 id 聚合）。"""
+    if not ids:
+        return {}
+    return {
+        row["rundown_id"]: row["cnt"]
+        for row in RundownItem.objects.filter(rundown_id__in=ids)
+        .values("rundown_id")
+        .annotate(cnt=Count("id"))
+    }
+
 
 def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     total = 0

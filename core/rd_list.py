@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from django.db import transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Max, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 
@@ -31,20 +31,16 @@ from core.output.templates import output_templates_for
 from core.common import PAGE_SIZE, is_editor, paginate, parse_date, to_int
 
 from core.formtypes import title_prefix_for
-from core.rd_common import _col_suggestions, _doc_snapshot, _editor_area_guard, _parse_export_ids, _register_col
+from core.rd_common import (
+    _col_suggestions,
+    _doc_snapshot,
+    _editor_area_guard,
+    _item_counts,
+    _parse_export_ids,
+    _register_col,
+)
 
 SORT_KEYS = ("date", "id", "title", "colname", "items")
-
-
-def _item_counts(ids: list[int]) -> dict[int, int]:
-    if not ids:
-        return {}
-    return {
-        row["rundown_id"]: row["cnt"]
-        for row in RundownItem.objects.filter(rundown_id__in=ids)
-        .values("rundown_id")
-        .annotate(cnt=Count("id"))
-    }
 
 
 @role_required()
@@ -254,26 +250,35 @@ def rd_pick(request):
 
 @role_required()
 def rd_options(request):
-    """按播出日期返回可选串联单，供稿件库批量“加入串联单”使用。"""
+    """“加入串联单”候选：关键字、日期范围、栏目筛选，默认最近 50 份。"""
     if not is_editor(request.user):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
-    target = parse_date(request.GET.get("rd")) or date.today()
-    rundowns = list(Rundown.objects.filter(rdate=target).order_by("id"))
-    counts: dict[int, int] = {}
-    if rundowns:
-        for row in (
-            RundownItem.objects.filter(rundown_id__in=[r.id for r in rundowns])
-            .values("rundown_id")
-            .annotate(cnt=Count("id"))
-        ):
-            counts[row["rundown_id"]] = row["cnt"]
+    kw = (request.GET.get("kw") or "").strip()[:100]
+    raw_from = (request.GET.get("from") or "").strip()
+    raw_to = (request.GET.get("to") or "").strip()
+    date_from = parse_date(raw_from)
+    date_to = parse_date(raw_to)
+    col_filter = (request.GET.get("col") or "").strip()[:50]
+
+    queryset = Rundown.objects.all()
+    if kw:
+        queryset = queryset.filter(Q(title__icontains=kw) | Q(colname__icontains=kw))
+    if date_from is not None:
+        queryset = queryset.filter(rdate__gte=date_from)
+    if date_to is not None:
+        queryset = queryset.filter(rdate__lte=date_to)
+    if col_filter:
+        queryset = queryset.filter(colname=col_filter)
+    rundowns = list(queryset.order_by("-rdate", "-id")[:50])
+    counts = _item_counts([row.id for row in rundowns])
     return JsonResponse(
         {
             "ok": True,
-            "date": target.strftime("%Y-%m-%d"),
+            "columns": _col_suggestions(),
             "items": [
                 {
                     "id": r.id,
+                    "rdate": r.rdate.strftime("%Y-%m-%d") if r.rdate else "",
                     "title": r.title or "",
                     "colname": r.colname or "",
                     "items": counts.get(r.id, 0),
