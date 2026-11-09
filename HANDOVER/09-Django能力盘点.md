@@ -86,13 +86,12 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | `Group` 组合权限 | 身份组（admin/editor/reporter + 自定义） | ✅ 已一致 |
 | `has_perm(user, perm, obj=None)` **对象级** | 本轮补齐：`rbac.has_perm(user, perm, obj)`，`docs.edit.*` 走 `scope.can_edit` | ✅ 新增 |
 | `user.has_perm(perm, obj)` / `has_perms([...])` | 本轮补齐：`OAUser` 加对象方法；匿名占位对象恒 False | ✅ 新增 |
-| `PermissionDenied` + `handler403` | 当前用 `redirect("…?denied=edit")` + 提示条 | ⏳ 待做（见下） |
+| `PermissionDenied` + `handler403` | 管理页抛 `PermissionDenied` → 品牌 403；列表内操作保留 `?denied=` 提示（按场景分工） | ✅ 2026-11-04（见 4.5） |
 | 模型级默认四件套（add/change/delete/view） | 我们的目录更细（`docs.edit.own`/`any`、`docs.tag`、`scores.edit`） | 无需对齐 |
 
-**待做（下一步）**：把「拒绝」从重定向改成 `raise PermissionDenied` + 统一 403 页。
-好处是语义准确（403 而非 302）、`?denied=` 这类查询参数可以退休、且能配合
-`perm_required(raise_exception=True)` 统一写法。改动面较大（涉及各视图的 `redirect(...?denied=)`
-与模板提示条），建议单独一轮做，并先保留重定向作为兼容。
+**已实施（2026-11-04）**：页面级拒绝改为 `raise PermissionDenied` + 品牌 403 页，
+配合 `require_perm(..., raise_exception=True)`；列表内操作仍用 `?denied=` 重定向提示，
+避免批量动作中途跳出页面。两类语义按场景分工，细节见 4.5 第 7 项。
 
 ## 3. 数据库层专项（68 处原生 SQL 的去向）
 
@@ -103,7 +102,7 @@ Django 权限系统的价值不只在实现，更在这套约定——我们按�
 | `docform_views.py` / `tags_views.py` / `docs_list.py` 等 | 21 | 多为「批量插入关联表」，可改 `bulk_create(ignore_conflicts=True)` |
 | `rbac.py` / `sysinfo.py` / `search_index.py` | 7 | **保留**：`information_schema` 探测、`SHOW INDEX`、`MATCH … AGAINST` 本就没有 ORM 对应 |
 
-## 4. 建议的推进顺序
+## 4. 建议的推进顺序（第一批已于 2026-11-04/05 完成）
 
 1. **2.1 三项**（404 / reverse / logging）——机械改动，回归可全覆盖，一次提交；
 2. **分页统一到 Paginator**——影响 5 个列表页，靠 `regress pages` 兜底；
