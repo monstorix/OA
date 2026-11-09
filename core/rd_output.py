@@ -26,7 +26,6 @@ from core.http_utils import (
     ODT_CONTENT_TYPE,
     XLSX_CONTENT_TYPE,
     attachment_response,
-    clean_filename,
     inline_pdf_response,
     pdf_stage_response,
 )
@@ -34,6 +33,7 @@ from core.formtypes import source_kinds, text_patterns_for
 from core.models import Rundown
 from core.output import assemble, html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
+from core.output.merge import merge_docx
 from core.output.packaging import ArchiveEntry, zip_entries
 from core.output.pipeline import render_docx, render_xlsx_table
 from core.output.sources import Source
@@ -392,25 +392,9 @@ def rd_export(request):
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
-    out_fmt = "odt" if out_fmt == "odt" else "docx"
-    content_type = ODT_CONTENT_TYPE if out_fmt == "odt" else DOCX_CONTENT_TYPE
-
-    def _deliver(data: bytes) -> bytes:
-        if out_fmt == "odt":
-            return office_pdf.convert_format(data, ".docx", "odt")
-        return data
-
-    if len(ordered) == 1:
-        rundown = ordered[0]
-        data = rundown_docx_bytes(
-            rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
-        if data is None:
-            return _export_error("串联单文档模板不可用")
-        try:
-            data = _deliver(data)
-        except office_pdf.PdfConversionError as exc:
-            return _export_error(str(exc))
-        return attachment_response(data, _export_entry_name(rundown, out_fmt), content_type)
+    if out_fmt not in ("docx", "odt", "pdf"):
+        out_fmt = "docx"
+    merge = (request.GET.get("merge") or "").strip() == "1" or out_fmt == "pdf"
 
     datas = []
     for rundown in ordered:
@@ -419,6 +403,50 @@ def rd_export(request):
         if data is None:
             return _export_error("串联单文档模板不可用")
         datas.append(data)
+
+    def _merged_name() -> str:
+        return f"串联单合并_{stamp}_{len(ordered)}份.{out_fmt}"
+
+    def _pdf_response(data: bytes):
+        try:
+            pdf = office_pdf.convert_to_pdf(data, ".docx")
+        except office_pdf.PdfConversionError as exc:
+            return _export_error(str(exc))
+        name = _merged_name()
+        if (request.GET.get("raw") or "").strip() == "1":
+            return inline_pdf_response(pdf, name)
+        raw_url = request.get_full_path()
+        raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
+        return pdf_stage_response(request, title=name, pdf_url=raw_url)
+
+    if merge:
+        try:
+            merged = merge_docx(datas)
+        except Exception:  # noqa: BLE001 —— 损坏的模板产物不应 500
+            return _export_error("串联单文档合并失败")
+        if out_fmt == "pdf":
+            return _pdf_response(merged)
+        if out_fmt == "odt":
+            try:
+                merged = office_pdf.convert_format(merged, ".docx", "odt")
+            except office_pdf.PdfConversionError as exc:
+                return _export_error(str(exc))
+            return attachment_response(merged, _merged_name(), ODT_CONTENT_TYPE)
+        return attachment_response(merged, _merged_name(), DOCX_CONTENT_TYPE)
+
+    if len(ordered) == 1:
+        rundown = ordered[0]
+        data = datas[0]
+        if out_fmt == "odt":
+            try:
+                data = office_pdf.convert_format(data, ".docx", "odt")
+            except office_pdf.PdfConversionError as exc:
+                return _export_error(str(exc))
+            return attachment_response(
+                data, _export_entry_name(rundown, "odt"), ODT_CONTENT_TYPE)
+        return attachment_response(
+            data, _export_entry_name(rundown, "docx"), DOCX_CONTENT_TYPE)
+
     if out_fmt == "odt":
         try:
             datas = office_pdf.convert_many(
@@ -482,22 +510,26 @@ def rd_pdf(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
-    path, policy = resolve_template_info_for(source_kinds("rundown"), "docx", docx_tpl_id)
-    data = rundown_docx_bytes(
-        rundown, use_builtin=True, path=path, reserve_policy=policy)
-    if data is None:
-        return HttpResponse("串联单文档模板不可用", status=503,
-                            content_type="text/plain; charset=utf-8")
-    try:
-        pdf = office_pdf.convert_to_pdf(data, ".docx")
-    except office_pdf.PdfConversionError as exc:
-        return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
     stamp = rundown.rdate.strftime("%Y%m%d") if rundown.rdate else datetime.now().strftime("%Y%m%d")
     name = f"串联单_{stamp}_{rundown.title or '未命名'}.pdf"
     if (request.GET.get("raw") or "").strip() == "1":
-        return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="串联单.pdf"))
-    return pdf_stage_response(request, pdf, title=name)
+        docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
+        path, policy = resolve_template_info_for(source_kinds("rundown"), "docx", docx_tpl_id)
+        data = rundown_docx_bytes(
+            rundown, use_builtin=True, path=path, reserve_policy=policy)
+        if data is None:
+            return HttpResponse("串联单文档模板不可用", status=503,
+                                content_type="text/plain; charset=utf-8")
+        try:
+            pdf = office_pdf.convert_to_pdf(data, ".docx")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503,
+                                content_type="text/plain; charset=utf-8")
+        return inline_pdf_response(pdf, name)
+    # 承载页先加载，再由浏览器用 raw=1 取 PDF，避免大文档塞进 HTML。
+    raw_url = request.get_full_path()
+    raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
+    return pdf_stage_response(request, title=name, pdf_url=raw_url)
 
 
 @role_required()

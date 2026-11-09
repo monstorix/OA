@@ -49,6 +49,19 @@
       <button type="button" class="btn-solid theme-primary btn-sm" id="rdExportWord">
         <i class="bi bi-file-earmark-text me-1"></i>下载文档
       </button>
+      <div class="position-relative">
+        <button type="button" class="btn-outline theme-secondary btn-sm"
+                data-bs-toggle="menu" aria-expanded="false">
+          <i class="bi bi-files me-1" aria-hidden="true"></i>合并为一篇
+        </button>
+        <div class="menu">
+          <button type="button" class="menu-item" id="rdMergeDocx">下载 DOCX</button>
+          {% if odf_available %}
+            <button type="button" class="menu-item" id="rdMergeOdt">下载 ODT</button>
+          {% endif %}
+          <button type="button" class="menu-item" id="rdMergePdf">打印 PDF</button>
+        </div>
+      </div>
       <span class="fg-3 small ms-auto">单份直接下载；多份打包 ZIP；一次最多 50 份</span>
     </div>
   </div>

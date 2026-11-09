@@ -142,6 +142,36 @@ def test_export_open_document_formats(editor_client, db):
         assert archive.read(names[0])[:2] == b"PK"
 
 
+@pytest.mark.skipif(not office_pdf.available(), reason="LibreOffice 未安装")
+def test_export_merge_into_one_document(editor_client, db):
+    """多份串联单可合并为一篇，支持 DOCX/ODT 下载与 PDF 承载页打印。"""
+    first = _make("合并甲", date(2026, 11, 7), items=1)
+    second = _make("合并乙", date(2026, 11, 8), items=1)
+    ids = "%d,%d" % (first.id, second.id)
+
+    response = editor_client.get("/rundown/export/", {"ids": ids, "merge": "1"})
+    assert response.status_code == 200
+    assert response["Content-Type"].endswith("wordprocessingml.document")
+    text = _docx_text(response.content)
+    assert "合并甲-条目1" in text and "合并乙-条目1" in text
+
+    odt = editor_client.get(
+        "/rundown/export/", {"ids": ids, "merge": "1", "fmt": "odt"})
+    assert odt.status_code == 200
+    assert odt["Content-Type"] == "application/vnd.oasis.opendocument.text"
+    assert odt.content[:2] == b"PK"
+
+    stage = editor_client.get(
+        "/rundown/export/", {"ids": ids, "merge": "1", "fmt": "pdf"})
+    assert stage.status_code == 200
+    assert 'data-url="/rundown/export/' in stage.content.decode("utf-8")
+
+    raw = editor_client.get(
+        "/rundown/export/", {"ids": ids, "merge": "1", "fmt": "pdf", "raw": "1"})
+    assert raw.status_code == 200
+    assert raw.content[:4] == b"%PDF"
+
+
 def test_batch_actions_appear_only_with_selection(editor_client, db):
     """与稿件库对齐：勾选后出现批量条，表头有全选框，搜索在排序器旁。"""
     _make("常驻批量", date(2026, 11, 7))
@@ -149,6 +179,8 @@ def test_batch_actions_appear_only_with_selection(editor_client, db):
     assert html.count('id="rdBar"') == 1
     assert 'class="card card-body d-none mb-3" id="rdBar"' in html, "批量条应默认隐藏"
     assert "导出筛选结果" in html
+    assert "合并为一篇" in html
+    assert 'id="rdMergeDocx"' in html and 'id="rdMergePdf"' in html
     assert 'id="rdBatchActions"' not in html, "批量动作不应再拆成第二个区域"
     assert 'id="rdBatchBtn"' not in html
     assert "退出批量" not in html

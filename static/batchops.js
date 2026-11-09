@@ -40,6 +40,28 @@
     });
   }
 
+  function mergeDocs(fmt) {
+    const ids = selected();
+    if (!ids.length) { toast('请先勾选稿件'); return; }
+    const params = new URLSearchParams();
+    params.set('ids', ids.join(','));
+    params.set('merge', '1');
+    params.set('fmt', fmt);
+    const url = bar.getAttribute('data-download-url') + '?' + params.toString();
+    if (fmt === 'pdf') {
+      window.open(url, '_blank');
+    } else {
+      window.location.href = url;
+    }
+  }
+
+  const mergeDocx = document.getElementById('boMergeDocx');
+  const mergeOdt = document.getElementById('boMergeOdt');
+  const mergePdf = document.getElementById('boMergePdf');
+  if (mergeDocx) { mergeDocx.addEventListener('click', function () { mergeDocs('docx'); }); }
+  if (mergeOdt) { mergeOdt.addEventListener('click', function () { mergeDocs('odt'); }); }
+  if (mergePdf) { mergePdf.addEventListener('click', function () { mergeDocs('pdf'); }); }
+
   const docformBtn = document.getElementById('boDocform');
   if (docformBtn) {
     docformBtn.addEventListener('click', function () {

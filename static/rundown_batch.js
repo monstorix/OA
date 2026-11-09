@@ -141,5 +141,31 @@
     }
   }
 
+  function mergeExport(fmt) {
+    var ids = selectedIds();
+    if (!ids.length) { toast('请先勾选要合并的串联单'); return; }
+    if (ids.length > MAX_PICK) {
+      toast('一次最多合并 ' + MAX_PICK + ' 份，请缩小选择范围');
+      return;
+    }
+    var params = new URLSearchParams();
+    params.set('ids', ids.sort(function (a, b) { return a - b; }).join(','));
+    params.set('merge', '1');
+    params.set('fmt', fmt);
+    if (docxTplSel) { params.set('docx_tpl', docxTplSel.value || '0'); }
+    var url = exportUrl + '?' + params.toString();
+    if (fmt === 'pdf') {
+      window.open(url, '_blank');
+    } else {
+      window.location.href = url;
+    }
+  }
+
   if (exportBtn) { exportBtn.addEventListener('click', exportWord); }
+  var mergeDocx = document.getElementById('rdMergeDocx');
+  var mergeOdt = document.getElementById('rdMergeOdt');
+  var mergePdf = document.getElementById('rdMergePdf');
+  if (mergeDocx) { mergeDocx.addEventListener('click', function () { mergeExport('docx'); }); }
+  if (mergeOdt) { mergeOdt.addEventListener('click', function () { mergeExport('odt'); }); }
+  if (mergePdf) { mergePdf.addEventListener('click', function () { mergeExport('pdf'); }); }
 })();

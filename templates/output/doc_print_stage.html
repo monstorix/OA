@@ -74,7 +74,7 @@
 </div>
 <div class="status" id="printStatus">正在加载 PDF…</div>
 <div id="printPages"></div>
-<script id="pdfData" type="application/pdf-base64">{{ pdf_b64 }}</script>
+<script id="pdfData" type="application/pdf-base64" data-url="{{ pdf_url }}">{{ pdf_b64 }}</script>
 <script type="module">
   import * as pdfjsLib from "{% static 'vendor/pdfjs/pdf.min.mjs' %}";
 
@@ -83,17 +83,25 @@
   const statusEl = document.getElementById('printStatus');
   const container = document.getElementById('printPages');
   const manualBtn = document.getElementById('manualPrintBtn');
-  const b64 = document.getElementById('pdfData').textContent.trim();
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  const pdfOpen = document.getElementById('pdfOpen');
-  if (pdfOpen) { pdfOpen.href = blobUrl; }
-
+  const dataEl = document.getElementById('pdfData');
+  const pdfUrl = (dataEl.dataset.url || '').trim();
   try {
+    let bytes;
+    if (pdfUrl) {
+      const response = await fetch(pdfUrl, { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) { throw new Error('HTTP ' + response.status); }
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } else {
+      const binary = atob(dataEl.textContent.trim());
+      bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+    }
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const pdfOpen = document.getElementById('pdfOpen');
+    if (pdfOpen) { pdfOpen.href = pdfUrl || blobUrl; }
+
     const pdf = await pdfjsLib.getDocument({
       data: bytes,
       cMapUrl: "{% static 'vendor/pdfjs/cmaps/' %}",

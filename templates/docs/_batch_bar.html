@@ -17,6 +17,19 @@
       <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload">
         <i class="bi bi-download me-1"></i>打包下载
       </button>
+      <div class="position-relative">
+        <button type="button" class="btn-outline theme-secondary btn-sm"
+                data-bs-toggle="menu" aria-expanded="false">
+          <i class="bi bi-files me-1" aria-hidden="true"></i>合并为一篇
+        </button>
+        <div class="menu">
+          <button type="button" class="menu-item" id="boMergeDocx">下载 DOCX</button>
+          {% if odf_available %}
+            <button type="button" class="menu-item" id="boMergeOdt">下载 ODT</button>
+          {% endif %}
+          <button type="button" class="menu-item" id="boMergePdf">打印 PDF</button>
+        </div>
+      </div>
     {% endif %}
     {% if 'docform.use' in permissions %}
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform">

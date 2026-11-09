@@ -80,6 +80,12 @@ def _docx_text(data: bytes) -> str:
     return "\n".join(parts)
 
 
+def _stage_payload(html: str) -> str:
+    """取 PDF.js 承载页里内嵌的 base64；承载页可能带 data-url 属性。"""
+    tail = html.split('type="application/pdf-base64"', 1)[1]
+    return tail.split(">", 1)[1].split("</script>", 1)[0].strip()
+
+
 def test_file_template_page_switches_format(editor_client):
     for fmt, label, hint in (
             ("docx", "文字文档", "DOCX / ODT"),
@@ -560,6 +566,41 @@ def test_doc_batch_download_without_template_has_no_forced_header(editor_client,
     assert "审核：" not in text
 
 
+@pdf_test
+def test_doc_batch_merge_into_one(editor_client, db, media_root):
+    """多篇稿件可按模板合并为一篇，并支持 PDF 承载页直接打印。"""
+    reporter = OAUser.objects.create(username="__tpl_merge_doc__")
+    first = Doc.objects.create(
+        DocTitle="合并稿一", DocContent="<p>第一篇正文</p>",
+        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
+    )
+    second = Doc.objects.create(
+        DocTitle="合并稿二", DocContent="<p>第二篇正文</p>",
+        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
+    )
+    ids = "%d,%d" % (first.id, second.id)
+
+    response = editor_client.get(
+        "/docs/batch/download/", {"ids": ids, "merge": "1"})
+    assert response.status_code == 200
+    assert response["Content-Type"] == DOCX_CONTENT_TYPE, "合并下载不应返回 ZIP"
+    text = _docx_text(response.content)
+    assert "合并稿一" in text and "第一篇正文" in text
+    assert "合并稿二" in text and "第二篇正文" in text
+
+    stage = editor_client.get(
+        "/docs/batch/download/", {"ids": ids, "merge": "1", "fmt": "pdf"})
+    assert stage.status_code == 200
+    html = stage.content.decode("utf-8")
+    assert 'data-url="/docs/batch/download/' in html, "PDF 承载页应延迟取 PDF"
+    assert 'type="application/pdf-base64" data-url' in html
+
+    raw = editor_client.get(
+        "/docs/batch/download/", {"ids": ids, "merge": "1", "fmt": "pdf", "raw": "1"})
+    assert raw.status_code == 200
+    assert raw.content[:4] == b"%PDF"
+
+
 def test_rundown_docx_bytes_without_template_returns_none(db, media_root):
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 7), create_time=datetime(2026, 11, 7, 8, 0))
@@ -802,8 +843,7 @@ def test_rundown_pdf_endpoint(editor_client, db, media_root):
     assert page.status_code == 200
     html = page.content.decode("utf-8")
     assert "pdf.min.mjs" in html
-    payload = html.split('type="application/pdf-base64">', 1)[1]
-    assert base64.b64decode(payload.split("</script>", 1)[0].strip()).startswith(b"%PDF")
+    assert 'data-url="/rundown/%d/pdf/' % rundown.id in html, "承载页应延迟取 PDF"
     assert "raw=1" in html
 
     response = editor_client.get("/rundown/%d/pdf/" % rundown.id, {"raw": "1"})
@@ -840,8 +880,7 @@ def test_docform_pdf_endpoint(editor_client, db, media_root):
     assert page.status_code == 200
     html = page.content.decode("utf-8")
     assert "pdf.min.mjs" in html
-    payload = html.split('type="application/pdf-base64">', 1)[1]
-    assert base64.b64decode(payload.split("</script>", 1)[0].strip()).startswith(b"%PDF")
+    assert 'data-url="/docform/pdf/' in html, "承载页应延迟取 PDF"
     assert "raw=1" in html
 
     response = editor_client.get("/docform/pdf/", {"ids": str(doc.id), "raw": "1"})
@@ -1019,6 +1058,8 @@ def test_docform_page_is_merged_into_docs_batch_bar(editor_client, db):
     assert 'data-docform-url="/docform/print/"' in html
     assert 'data-docform-docx-url="/docform/docx/"' in html
     assert 'data-docform-xlsx-url="/docform/xlsx/"' in html
+    assert "合并为一篇" in html
+    assert 'id="boMergeDocx"' in html and 'id="boMergePdf"' in html
     assert "批量改元数据" not in html
     assert "把稿件加入串联单" in html, "加入串联单弹窗标题应明确是选择目标单"
     assert 'id="rdAppendList"' in html and 'id="rdAppendRd"' not in html
@@ -1124,9 +1165,7 @@ def test_doc_print_returns_pdfjs_stage(editor_client, db, monkeypatch):
     html = response.content.decode("utf-8")
     assert "pdf.min.mjs" in html
     assert "vendor/pdfjs/cmaps/" in html
-    payload = html.split('type="application/pdf-base64">', 1)[1]
-    payload = payload.split("</script>", 1)[0].strip()
-    assert base64.b64decode(payload) == b"%PDF-1.4"
+    assert base64.b64decode(_stage_payload(html)) == b"%PDF-1.4"
 
 
 def test_doc_editor_keeps_single_print_action(editor_client, db):

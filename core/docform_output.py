@@ -298,17 +298,21 @@ def docform_pdf(request):
     if not context or not docs:
         return redirect("docs_list")
 
-    docx_path, docx_policy = _file_template_info(request, "docx")
-    context["tplname"] = _file_tpl_name("docx", _file_tpl_id(request, "docx"))
-    try:
-        pdf = office_pdf.convert_to_pdf(
-            _docform_docx_bytes(context, docs, docx_path, docx_policy), ".docx")
-    except office_pdf.PdfConversionError as exc:
-        return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.pdf"
     if (request.GET.get("raw") or "").strip() == "1":
-        return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="审播单.pdf"))
-    return pdf_stage_response(request, pdf, title=name)
+        docx_path, docx_policy = _file_template_info(request, "docx")
+        context["tplname"] = _file_tpl_name("docx", _file_tpl_id(request, "docx"))
+        try:
+            pdf = office_pdf.convert_to_pdf(
+                _docform_docx_bytes(context, docs, docx_path, docx_policy), ".docx")
+        except office_pdf.PdfConversionError as exc:
+            return HttpResponse(str(exc), status=503,
+                                content_type="text/plain; charset=utf-8")
+        return inline_pdf_response(pdf, name)
+    # 承载页先加载，再由浏览器用 raw=1 取 PDF；多篇审播单不再嵌入 base64。
+    raw_url = request.get_full_path()
+    raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
+    return pdf_stage_response(request, title=name, pdf_url=raw_url)
 
 
 @role_required()

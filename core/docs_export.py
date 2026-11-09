@@ -33,11 +33,13 @@ from core.http_utils import (
     attachment_response,
     clean_filename,
     inline_pdf_response,
+    pdf_stage_response,
     zip_response,
 )
 from core.models import Doc, OAUser
 from core.output import assemble
 from core.output.docx import DocxTemplateError, build_builtin_docx
+from core.output.merge import merge_docx
 from core.output.pipeline import render_docx
 from core.output.sources import Source
 from core.formtypes import source_kinds
@@ -297,7 +299,9 @@ def doc_batch_download(request):
             logger.warning("稿件 DOCX 模板读取失败，回退无稿头导出", exc_info=True)
 
     out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
-    out_fmt = "odt" if out_fmt == "odt" else "docx"
+    if out_fmt not in ("docx", "odt", "pdf"):
+        out_fmt = "docx"
+    merge = (request.GET.get("merge") or "").strip() == "1" or out_fmt == "pdf"
     rd_items, rd_summary = assemble.related_rundown_map([doc.id for doc in docs])
     payloads: list[tuple[Doc, bytes]] = []
     for doc in docs:
@@ -331,6 +335,35 @@ def doc_batch_download(request):
         payloads.append((doc, data))
 
     datas = [data for _doc, data in payloads]
+    stamp = datetime.now().strftime("%Y%m%d%H%M")
+
+    if merge:
+        try:
+            merged = merge_docx(datas)
+        except Exception:  # noqa: BLE001 —— 损坏的稿件产物不应 500
+            return HttpResponse("稿件文档合并失败", status=400,
+                                content_type="text/plain; charset=utf-8")
+        name = f"稿件合并_{stamp}_{len(docs)}篇.{out_fmt}"
+        if out_fmt == "pdf":
+            try:
+                pdf = office_pdf.convert_to_pdf(merged, ".docx")
+            except office_pdf.PdfConversionError as exc:
+                return HttpResponse(str(exc), status=503,
+                                    content_type="text/plain; charset=utf-8")
+            if (request.GET.get("raw") or "").strip() == "1":
+                return inline_pdf_response(pdf, name)
+            raw_url = request.get_full_path()
+            raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
+            return pdf_stage_response(request, title=name, pdf_url=raw_url)
+        if out_fmt == "odt":
+            try:
+                merged = office_pdf.convert_format(merged, ".docx", "odt")
+            except office_pdf.PdfConversionError as exc:
+                return HttpResponse(str(exc), status=503,
+                                    content_type="text/plain; charset=utf-8")
+            return attachment_response(merged, name, ODT_CONTENT_TYPE)
+        return attachment_response(merged, name, DOCX_CONTENT_TYPE)
+
     if out_fmt == "odt":
         try:
             datas = office_pdf.convert_many(
@@ -345,7 +378,7 @@ def doc_batch_download(request):
         name = clean_filename(doc.DocTitle or "", out_fmt, prefix=doc.id, used=used_names)
         entries.append((name, data))
 
-    return zip_response(entries, f"稿件打包_{datetime.now().strftime('%Y%m%d%H%M')}_{len(docs)}篇.zip")
+    return zip_response(entries, f"稿件打包_{stamp}_{len(docs)}篇.zip")
 
 
 def _doc_tokens(doc: Doc, platforms, users: dict[int, str]) -> dict[str, str]:
