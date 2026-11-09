@@ -777,7 +777,15 @@ def test_rundown_pdf_endpoint(editor_client, db, media_root):
         reporter="李四", duration="1:20", source="本台",
     )
 
-    response = editor_client.get("/rundown/%d/pdf/" % rundown.id)
+    page = editor_client.get("/rundown/%d/pdf/" % rundown.id)
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert "pdf.min.mjs" in html
+    payload = html.split('type="application/pdf-base64">', 1)[1]
+    assert base64.b64decode(payload.split("</script>", 1)[0].strip()).startswith(b"%PDF")
+    assert "raw=1" in html
+
+    response = editor_client.get("/rundown/%d/pdf/" % rundown.id, {"raw": "1"})
     assert response.status_code == 200
     assert response["Content-Type"] == PDF_CONTENT_TYPE
     assert "inline" in response["Content-Disposition"]
@@ -807,7 +815,15 @@ def test_docform_pdf_endpoint(editor_client, db, media_root):
         Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 5),
     )
 
-    response = editor_client.get("/docform/pdf/", {"ids": str(doc.id)})
+    page = editor_client.get("/docform/pdf/", {"ids": str(doc.id)})
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert "pdf.min.mjs" in html
+    payload = html.split('type="application/pdf-base64">', 1)[1]
+    assert base64.b64decode(payload.split("</script>", 1)[0].strip()).startswith(b"%PDF")
+    assert "raw=1" in html
+
+    response = editor_client.get("/docform/pdf/", {"ids": str(doc.id), "raw": "1"})
     assert response.status_code == 200
     assert response["Content-Type"] == PDF_CONTENT_TYPE
     assert "inline" in response["Content-Disposition"]
@@ -974,8 +990,8 @@ def test_docform_xlsx_dual_slot_template(editor_client, db, media_root):
         assert leftovers == [], "双槽模板仍残留条目令牌"
 
 
-def test_picker_opens_batch_meta_for_selected_docs(editor_client, db):
-    """打印页「去校对」带入的 ids 会预勾选并自动打开批量改元数据。"""
+def test_picker_prechecks_selected_docs_without_batch_meta(editor_client, db):
+    """打印页返回带入的 ids 会预勾选；批量改元数据已拆除，指向稿件库。"""
     reporter = OAUser.objects.create(username="__meta_picker__")
     docs = [
         Doc.objects.create(
@@ -985,51 +1001,18 @@ def test_picker_opens_batch_meta_for_selected_docs(editor_client, db):
         for title in ("带入一", "带入二")
     ]
     page = editor_client.get("/docform/", {
-        "ids": "%d,%d" % (docs[0].id, docs[1].id), "meta": "1"})
+        "ids": "%d,%d" % (docs[0].id, docs[1].id)})
     assert page.status_code == 200
     assert page.context["selected_ids"] == [docs[0].id, docs[1].id]
-    assert page.context["meta_open"] is True
     html = page.content.decode("utf-8")
-    assert 'id="dfMetaDialog"' in html
     assert 'value="%d" checked' % docs[0].id in html
-
-
-def test_docform_meta_batch_keeps_collaborators_when_only_main_changes(editor_client, db):
-    """只改主记者时不清空合作记者；显式传 rc 时才同步合作记者。"""
-    main = OAUser.objects.create(username="__meta_main__")
-    new_main = OAUser.objects.create(username="__meta_new__")
-    coop = OAUser.objects.create(username="__meta_coop__")
-    other = OAUser.objects.create(username="__meta_other__")
-    doc = Doc.objects.create(
-        DocTitle="批量元数据", DocContent="<p>x</p>", Reporter=main.id,
-        type=0, status=0, DocData=datetime(2026, 11, 5),
-    )
-    DocReporter.objects.create(doc_id=doc.id, user_id=main.id)
-    DocReporter.objects.create(doc_id=doc.id, user_id=coop.id)
-
-    response = editor_client.post("/docform/meta/", {
-        "n": "1", "i0": str(doc.id), "rm0": str(new_main.id),
-        "s0": "2", "y0": "1", "g0": "2026-11-06",
-    })
-    assert response.status_code == 200
-    assert response.json()["ok"] is True
-    doc.refresh_from_db()
-    assert doc.Reporter == new_main.id
-    assert doc.status == 2
-    assert doc.type == 1
-    assert doc.gjdata.date().isoformat() == "2026-11-06"
-    assert DocReporter.objects.filter(doc_id=doc.id, user_id=coop.id).exists(), (
-        "只改主记者不应清掉合作记者")
-
-    response = editor_client.post("/docform/meta/", {
-        "n": "1", "i0": str(doc.id), "rm0": "0", "rc0": str(other.id)})
-    assert response.json()["ok"] is True
-    assert DocReporter.objects.filter(doc_id=doc.id, user_id=other.id).exists()
-    assert not DocReporter.objects.filter(doc_id=doc.id, user_id=coop.id).exists()
+    assert 'id="dfMetaDialog"' not in html
+    assert "批量改元数据" not in html
+    assert editor_client.get("/docform/meta/").status_code == 404
 
 
 def test_print_pages_are_read_only(editor_client, db, media_root):
-    """输出页不再承担编辑；串联单去编排、审播单去校对。"""
+    """输出页不再承担编辑；串联单去编排、审播单回稿件库改信息。"""
     reporter = OAUser.objects.create(username="__readonly__")
     doc = Doc.objects.create(
         DocTitle="只读打印", DocContent="<p>x</p>", Reporter=reporter.id,
@@ -1050,8 +1033,8 @@ def test_print_pages_are_read_only(editor_client, db, media_root):
     assert 'id="rdxEditBtn"' not in df_html
     assert 'id="rdxSaveBtn"' not in df_html
     assert "docform_edit.js" not in df_html
-    assert "去校对" in df_html
-    assert "meta=1" in docform.context["edit_url"]
+    assert "去稿件库改信息" in df_html
+    assert "edit_url" not in docform.context
 
     rundown_page = editor_client.get(
         "/rundown/%d/print/" % rundown.id, {"out": "web"})

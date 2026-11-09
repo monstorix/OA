@@ -9,12 +9,14 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
 from django.http import HttpResponse
+from django.shortcuts import render
 
 from core.common import SAFE_FILENAME
 
@@ -79,3 +81,19 @@ def inline_pdf_response(data, filename: str) -> HttpResponse:
     )
     response["Cache-Control"] = "no-store"
     return response
+
+
+def pdf_stage_response(request, data: bytes, *, title: str) -> HttpResponse:
+    """PDF.js 承载页：内嵌 PDF，渲染完成后自动调起打印。
+
+    内置 PDF 查看器不暴露 ``print()``，直接返回 PDF 只能让用户再点一次；
+    本页用 PDF.js 把每页画到 canvas，再调 ``window.print()`` 恢复“打开即打印”。
+    ``?raw=1`` 保留直接返回 PDF 的出口。
+    """
+    raw_url = request.get_full_path()
+    raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
+    return render(request, "output/doc_print_stage.html", {
+        "title": title,
+        "pdf_b64": base64.b64encode(data).decode("ascii"),
+        "raw_url": raw_url,
+    })

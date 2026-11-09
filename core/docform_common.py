@@ -1,4 +1,4 @@
-"""稿件集合（审播单）公共数据层：稿件取值与格式校验。
+"""稿件集合（审播单）公共数据层：稿件取值与日期解析。
 
 `docform_views`（拣选与元数据修改）与 `docform_output`（打印/导出）共用这一层，
 让输出模块不反向依赖视图模块；本模块不依赖任何输出引擎或模板存储。
@@ -19,13 +19,6 @@ from core.models import Doc, OAUser
 TAG_RE = re.compile(r"<[^>]+>")
 
 
-def _parse_digits(raw) -> int:
-    text = str(raw or "").strip()
-    if not text or len(text) > 9 or not text.isdigit():
-        return -1
-    return int(text)
-
-
 def _parse_date_strict(raw) -> date | None:
     text = str(raw or "").strip()
     match = DATE_RE.match(text)
@@ -38,7 +31,7 @@ def _parse_date_strict(raw) -> date | None:
 
 
 def _editor_guard(request):
-    """审播单打印页的元数据修改：需要 docform.meta 权限。"""
+    """审播单拣选与输出：需要 docform.meta 权限。"""
     return require_perm(request, "docform.meta")
 
 

@@ -21,7 +21,7 @@ from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.decorators import role_required
 from core.docx_export import html_to_docx
-from core.http_utils import attachment_response, clean_filename, inline_pdf_response
+from core.http_utils import attachment_response, clean_filename, inline_pdf_response, pdf_stage_response
 from core.formtypes import source_kinds, type_name_map
 from core.models import Rundown
 from core.output import assemble, html as html_layout
@@ -586,7 +586,9 @@ def rd_pdf(request, rd_id: int):
         return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
     stamp = rundown.rdate.strftime("%Y%m%d") if rundown.rdate else datetime.now().strftime("%Y%m%d")
     name = f"串联单_{stamp}_{rundown.title or '未命名'}.pdf"
-    return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="串联单.pdf"))
+    if (request.GET.get("raw") or "").strip() == "1":
+        return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="串联单.pdf"))
+    return pdf_stage_response(request, pdf, title=name)
 
 
 @role_required()

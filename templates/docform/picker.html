@@ -12,11 +12,6 @@
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
       <i class="bi bi-file-text me-1"></i>从稿件库选择
     </a>
-    {% if can_meta %}
-    <button type="button" class="btn-outline theme-secondary btn-sm" id="dfMetaBtn" disabled>
-      <i class="bi bi-pencil me-1" aria-hidden="true"></i>批量改元数据
-    </button>
-    {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#pickerHelp"
             title="使用说明" aria-label="使用说明">
@@ -169,6 +164,7 @@
     </ol>
     <p class="fg-3 small mb-0">
       排版由模板工作台中的文件模板决定；未上传模板时使用系统内置版式。
+      稿件标题、记者、标签、状态等元数据请在稿件库逐篇修改。
       也可在稿件库勾选稿件后直接生成。
     </p>
   </div>
@@ -176,72 +172,6 @@
     <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
   </div>
 </dialog>
-{% if can_meta %}
-<dialog class="dialog dialog-lg dialog-scrollable" id="dfMetaDialog">
-  <form method="post" action="{% url 'docform_meta' %}" id="dfMetaForm">
-    {% csrf_token %}
-    <div class="dialog-header">
-      <h2 class="dialog-title h5">批量改元数据</h2>
-      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
-    </div>
-    <div class="dialog-body">
-      <p class="app-page-sub">
-        统一应用到选中的 <strong id="dfMetaCount">0</strong> 篇稿件；留空表示不修改。
-        从输出页带入的选稿会全部计入，手动改勾选后以当前列表为准。
-      </p>
-      <div class="row g-3">
-        <div class="col-12 sm:col-6">
-          <label class="form-label" for="dfMetaDate">播出日期</label>
-          <input class="form-control form-control-sm" type="date" id="dfMetaDate" name="gj">
-        </div>
-        <div class="col-12 sm:col-6">
-          <label class="form-label" for="dfMetaStatus">审稿状态</label>
-          <select class="form-control form-control-sm" id="dfMetaStatus" name="status">
-            <option value="">不修改</option>
-            <option value="0">未审</option>
-            <option value="1">已通过</option>
-            <option value="2">未通过</option>
-          </select>
-        </div>
-        <div class="col-12 sm:col-6">
-          <label class="form-label" for="dfMetaType">稿件类型</label>
-          <select class="form-control form-control-sm" id="dfMetaType" name="type">
-            <option value="">不修改</option>
-            <option value="0">标准</option>
-            <option value="1">新媒</option>
-          </select>
-        </div>
-        <div class="col-12 sm:col-6">
-          <label class="form-label" for="dfMetaReporter">主记者</label>
-          <select class="form-control form-control-sm" id="dfMetaReporter" name="rm">
-            <option value="">不修改</option>
-            {% for user in users_data %}
-              <option value="{{ user.id }}">{{ user.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-12">
-          <label class="form-label" for="dfMetaCoop">合作记者</label>
-          <select class="form-control form-control-sm" id="dfMetaCoop" name="rc" multiple size="5">
-            {% for user in users_data %}
-              <option value="{{ user.id }}">{{ user.name }}</option>
-            {% endfor %}
-          </select>
-          <div class="form-text">多选；留空表示不修改。只改合作记者时，主记者保持不变。</div>
-        </div>
-      </div>
-      <p class="app-page-sub mb-0 mt-3">标题与标签请点列表标题进入稿件编辑页逐篇修改。</p>
-    </div>
-    <div class="dialog-footer">
-      <button class="btn-solid theme-primary btn-sm" type="submit" id="dfMetaSave">
-        <i class="bi bi-save me-1" aria-hidden="true"></i>保存到选中的稿件
-      </button>
-      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
-    </div>
-  </form>
-</dialog>
-{% endif %}
-{{ selected_ids|json_script:"dfSelectedIds" }}
 {% endblock %}
 
 {% block scripts %}
@@ -250,128 +180,25 @@
     var all = document.getElementById('dfAll');
     var boxes = Array.prototype.slice.call(document.querySelectorAll('.df-cb'));
     var count = document.getElementById('dfCount');
-    var metaBtn = document.getElementById('dfMetaBtn');
-    var dialog = document.getElementById('dfMetaDialog');
-    var metaCount = document.getElementById('dfMetaCount');
-    var form = document.getElementById('dfMetaForm');
-    var island = document.getElementById('dfSelectedIds');
-    var initial = [];
-    try { initial = JSON.parse((island && island.textContent) || '[]'); } catch (err) { initial = []; }
-    try {
-      var stored = JSON.parse(sessionStorage.getItem('dfMetaIds') || 'null');
-      if (!initial.length && Array.isArray(stored)) { initial = stored; }
-      sessionStorage.removeItem('dfMetaIds');
-    } catch (err) {}
-    var stateIds = initial.slice();
 
     function visibleChecked() {
-      return boxes.filter(function (cb) { return cb.checked; })
-        .map(function (cb) { return parseInt(cb.value, 10); })
-        .filter(function (id) { return id > 0; });
+      return boxes.filter(function (cb) { return cb.checked; });
     }
 
     function refresh() {
       var visible = visibleChecked();
       if (count) { count.textContent = '已选 ' + visible.length + ' 篇'; }
       if (all) { all.checked = boxes.length > 0 && visible.length === boxes.length; }
-      if (metaBtn) { metaBtn.disabled = stateIds.length === 0; }
     }
 
-    if (initial.length) {
-      var wanted = {};
-      initial.forEach(function (id) { wanted[id] = true; });
-      boxes.forEach(function (cb) { cb.checked = !!wanted[parseInt(cb.value, 10)]; });
-    }
     if (all) {
       all.addEventListener('change', function () {
         boxes.forEach(function (cb) { cb.checked = all.checked; });
-        stateIds = visibleChecked();
         refresh();
       });
     }
-    boxes.forEach(function (cb) {
-      cb.addEventListener('change', function () {
-        stateIds = visibleChecked();
-        refresh();
-      });
-    });
+    boxes.forEach(function (cb) { cb.addEventListener('change', refresh); });
     refresh();
-
-    function openMeta() {
-      var ids = stateIds.slice();
-      if (!ids.length) {
-        if (window.uiToast) { uiToast('请先勾选要修改的稿件', 'is-warning'); }
-        return;
-      }
-      if (metaCount) { metaCount.textContent = String(ids.length); }
-      if (dialog && typeof dialog.showModal === 'function' && !dialog.open) {
-        dialog.showModal();
-      }
-    }
-
-    if (metaBtn) { metaBtn.addEventListener('click', openMeta); }
-    if (dialog && {% if meta_open %}true{% else %}false{% endif %}) {
-      setTimeout(openMeta, 0);
-    }
-
-    if (form) {
-      form.addEventListener('submit', function (event) {
-        event.preventDefault();
-        var ids = stateIds.slice();
-        if (!ids.length) { return; }
-        var dateEl = document.getElementById('dfMetaDate');
-        var statusEl = document.getElementById('dfMetaStatus');
-        var typeEl = document.getElementById('dfMetaType');
-        var reporterEl = document.getElementById('dfMetaReporter');
-        var coopEl = document.getElementById('dfMetaCoop');
-        var values = {
-          g: dateEl ? dateEl.value : '',
-          s: statusEl ? statusEl.value : '',
-          y: typeEl ? typeEl.value : '',
-          rm: reporterEl ? reporterEl.value : '',
-          rc: coopEl ? Array.prototype.slice.call(coopEl.selectedOptions)
-            .map(function (opt) { return opt.value; }).join(',') : ''
-        };
-        if (!values.g && !values.s && !values.y && !values.rm && !values.rc) {
-          if (window.uiToast) { uiToast('请至少选择一项要修改的字段', 'is-warning'); }
-          return;
-        }
-        if (!values.rm && values.rc) { values.rm = '0'; }
-        var fd = new FormData();
-        ids.forEach(function (id, index) {
-          fd.append('i' + index, String(id));
-          if (values.g) { fd.append('g' + index, values.g); }
-          if (values.s) { fd.append('s' + index, values.s); }
-          if (values.y) { fd.append('y' + index, values.y); }
-          if (values.rm) { fd.append('rm' + index, values.rm); }
-          if (values.rc) { fd.append('rc' + index, values.rc); }
-        });
-        fd.append('n', String(ids.length));
-        var tokenInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
-        var saveBtn = document.getElementById('dfMetaSave');
-        if (saveBtn) { saveBtn.disabled = true; }
-        fetch(form.getAttribute('action'), {
-          method: 'POST',
-          body: fd,
-          cache: 'no-store',
-          headers: tokenInput ? { 'X-CSRFToken': tokenInput.value } : {}
-        }).then(function (response) {
-          return response.json();
-        }).then(function (data) {
-          if (!data || !data.ok) {
-            if (window.uiToast) { uiToast((data && data.msg) || '保存失败，请稍后重试', 'is-danger'); }
-            if (saveBtn) { saveBtn.disabled = false; }
-            return;
-          }
-          try { sessionStorage.setItem('dfMetaIds', JSON.stringify(ids)); } catch (err) {}
-          if (window.uiToast) { uiToast('已保存 ' + (data.saved || 0) + ' 篇，正在刷新…', 'is-success'); }
-          window.location.reload();
-        }).catch(function (err) {
-          if (window.uiToast) { uiToast('保存失败：' + (err && err.message ? err.message : '网络异常'), 'is-danger'); }
-          if (saveBtn) { saveBtn.disabled = false; }
-        });
-      });
-    }
   })();
 </script>
 {% endblock %}

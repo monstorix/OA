@@ -16,7 +16,7 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core import office_pdf, rbac
+from core import office_pdf
 from core.common import parse_ids, to_int
 from core.decorators import role_required
 from core.docform_common import (
@@ -30,6 +30,7 @@ from core.http_utils import (
     attachment_response,
     clean_filename,
     inline_pdf_response,
+    pdf_stage_response,
     xlsx_response,
 )
 from core.formtypes import source_kinds, title_prefix_for, type_name_map
@@ -131,8 +132,6 @@ def _print_context(request, ids_value: list[str]):
         "ids_csv": ",".join(str(doc.id) for doc in docs),
         "back_url": _picker_back_url(request, [doc.id for doc in docs]),
         "back_label": "返回选择",
-        "edit_url": _picker_edit_url(request, [doc.id for doc in docs]),
-        "can_meta": rbac.has_perm(request.user, "docform.meta"),
         "output_mode": output_mode,
         "output_value": current.value,
         "output_choices": [row.as_dict() for row in choices],
@@ -143,7 +142,7 @@ def _print_context(request, ids_value: list[str]):
     }, docs
 
 
-def _picker_query(request, ids: list[int] | None = None, meta: bool = False) -> str:
+def _picker_query(request, ids: list[int] | None = None) -> str:
     params = [
         (key, request.GET.get(key))
         for key in ("kw", "type", "status", "gj")
@@ -151,19 +150,12 @@ def _picker_query(request, ids: list[int] | None = None, meta: bool = False) -> 
     ]
     if ids:
         params.append(("ids", ",".join(str(value) for value in ids)))
-    if meta:
-        params.append(("meta", "1"))
     return reverse("docform_picker") + ("?" + urlencode(params) if params else "")
 
 
 def _picker_back_url(request, ids: list[int] | None = None) -> str:
     """从打印页返回拣选页时保留本次筛选与勾选。"""
     return _picker_query(request, ids)
-
-
-def _picker_edit_url(request, ids: list[int] | None = None) -> str:
-    """去校对：回到拣选页并自动打开批量改元数据。"""
-    return _picker_query(request, ids, meta=True)
 
 
 @role_required()
@@ -376,7 +368,9 @@ def docform_pdf(request):
     except office_pdf.PdfConversionError as exc:
         return HttpResponse(str(exc), status=503, content_type="text/plain; charset=utf-8")
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.pdf"
-    return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="审播单.pdf"))
+    if (request.GET.get("raw") or "").strip() == "1":
+        return inline_pdf_response(pdf, clean_filename(name, "pdf", fallback="审播单.pdf"))
+    return pdf_stage_response(request, pdf, title=name)
 
 
 @role_required()

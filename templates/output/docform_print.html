@@ -13,11 +13,11 @@
       <option value="{{ choice.value }}"{% if choice.value == output_value %} selected{% endif %}>{{ choice.label }}</option>
     {% endfor %}
   </select>
-  {% if can_meta %}
-  <a class="btn-outline theme-secondary btn-sm" href="{{ edit_url }}">
-    <i class="bi bi-pencil me-1"></i>去校对
+  {# 稿件元数据统一回稿件库修改，输出页不再提供批量改元数据 #}
+  <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}"
+     title="稿件标题、记者、标签、状态等元数据请回稿件库逐篇修改">
+    <i class="bi bi-file-text me-1"></i>去稿件库改信息
   </a>
-  {% endif %}
   {# 导出与打印同属输出：导出收成图标菜单，把宽度留给主按钮 #}
   <div class="position-relative">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
