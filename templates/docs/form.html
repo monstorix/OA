@@ -20,8 +20,13 @@
       {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
     </span>
     <div class="app-page-actions">
-      <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
+      <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm"
+              name="format" value="html" title="网页稿纸，立即弹出打印对话框">
         <i class="bi bi-printer me-1"></i>打印
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm"
+              name="format" value="pdf" title="按 Word 模板生成 PDF，预览后打印">
+        <i class="bi bi-filetype-pdf me-1"></i>模板 PDF
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" onclick="downDocx();">
         <i class="bi bi-file-earmark-word me-1"></i>下载 docx

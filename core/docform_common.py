@@ -88,26 +88,22 @@ def _template_for(tpl_id: int) -> dict:
     return _template_payload(tpl)
 
 
-def _doc_tags(doc_id: int) -> tuple[str, int, list[str], list[int]]:
+def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
     type_name = ""
-    type_id = 0
     columns: list[str] = []
-    column_ids: list[int] = []
     with connection.cursor() as cur:
         cur.execute(
             "SELECT t.id, t.name, t.kind FROM doc_tags dt INNER JOIN tags t ON t.id = dt.tags_id "
             "WHERE dt.doc_id=%s ORDER BY t.kind, t.id",
             [doc_id],
         )
-        for tag_id, name, kind in cur.fetchall():
+        for _tag_id, name, kind in cur.fetchall():
             kind = to_int(kind, 3)
             if kind == 2 and not type_name:
                 type_name = name or ""
-                type_id = int(tag_id)
             elif kind != 1:
                 columns.append(name or "")
-                column_ids.append(int(tag_id))
-    return type_name, type_id, columns, column_ids
+    return type_name, columns
 
 
 def _doc_values(
@@ -118,7 +114,6 @@ def _doc_values(
     main_id = doc.Reporter or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
     cos: list[str] = []
-    coop_ids: list[int] = []
     if doc.Reporter:
         with connection.cursor() as cur:
             cur.execute(
@@ -127,8 +122,7 @@ def _doc_values(
                 "WHERE dr.doc_id=%s AND dr.user_id <> %s ORDER BY dr.user_id",
                 [doc.id, doc.Reporter],
             )
-            for uid, name in cur.fetchall():
-                coop_ids.append(int(uid))
+            for _uid, name in cur.fetchall():
                 if name:
                     cos.append(name)
     else:
@@ -139,14 +133,13 @@ def _doc_values(
                 "WHERE dr.doc_id=%s ORDER BY dr.user_id",
                 [doc.id],
             )
-            for uid, name in cur.fetchall():
-                coop_ids.append(int(uid))
+            for _uid, name in cur.fetchall():
                 if name:
                     cos.append(name)
 
     reporter = "、".join([name for name in [main_name, *cos] if name])
     doc_type = 1 if to_int(doc.type, 0) == 1 else 0
-    type_tag, type_id, col_tags, col_ids = _doc_tags(doc.id)
+    type_tag, col_tags = _doc_tags(doc.id)
     prefix = prefix_text(tpl["titleprefix"], platform_names[doc_type], type_tag, "、".join(col_tags))
     title_show = prefix + (doc.DocTitle or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
@@ -162,10 +155,6 @@ def _doc_values(
         "status": status_text,
         "docid": f"#{doc.id}",
         "content": htmlsan.clean(doc.DocContent or ""),
-        "rep_uid": doc.Reporter or 0,
-        "rep_main": main_name,
-        "rep_sub_ids": ",".join(str(uid) for uid in coop_ids),
-        "tag_ids": ",".join(str(tag_id) for tag_id in [type_id, *col_ids] if tag_id),
     }
 
 
@@ -229,14 +218,6 @@ def _build_doc_payload(doc: Doc, tpl: dict, platforms: dict[int, tuple[str, str]
                     "value": value if key != "blank" else "",
                     "html": key == "content",
                     "colspan": colspan,
-                    "editable": key in ("title", "gjdata", "status", "doctype", "reporter", "tags"),
-                    "data_doc": doc.id,
-                    "data_k": key,
-                    "data_raw": values["title_raw"] if key == "title" else "",
-                    "data_uid": str(values["rep_uid"]) if key == "reporter" else "",
-                    "data_repmain": values["rep_main"] if key == "reporter" else "",
-                    "data_subs": values["rep_sub_ids"] if key == "reporter" else "",
-                    "data_tids": values["tag_ids"] if key == "tags" else "",
                 }
             )
         rows.append({"height": max(_row_height(pair["key"], len(pairs)) for pair in pairs), "cells": cells})
@@ -253,15 +234,6 @@ def _load_docs(ids: list[int]) -> list[Doc]:
         return []
     found = {doc.id: doc for doc in Doc.objects.filter(id__in=ids)}
     return [found[doc_id] for doc_id in ids if doc_id in found]
-
-
-def _pages(payloads: list[dict]) -> list[dict]:
-    pages = []
-    index = 0
-    while index < len(payloads):
-        pages.append({"a": payloads[index], "b": payloads[index + 1] if index + 1 < len(payloads) else None})
-        index += 2
-    return pages
 
 
 

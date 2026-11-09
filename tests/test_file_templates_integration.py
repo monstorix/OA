@@ -1130,6 +1130,7 @@ def test_doc_print_uses_template_and_posted_content(
         "doc_id": str(doc.id),
         "DocTitle": "打印新标题",
         "EditorContent": "<p>打印新正文</p>",
+        "format": "pdf",
     })
     assert response.status_code == 200
     assert response["Content-Type"].startswith("application/pdf")
@@ -1141,7 +1142,7 @@ def test_doc_print_uses_template_and_posted_content(
 
 
 def test_doc_print_new_doc_falls_back_to_html(editor_client, db, monkeypatch):
-    """未保存的新稿也能打印；无 PDF 时回退网页稿纸。"""
+    """未保存的新稿也能打印；默认走网页稿纸，立即弹出打印。"""
     monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: False)
     response = editor_client.post("/docs/print/", {
         "doc_id": "0",
@@ -1157,7 +1158,7 @@ def test_doc_print_new_doc_falls_back_to_html(editor_client, db, monkeypatch):
     assert "新稿正文" in html
     assert "新媒体稿件" in html
     assert "未审" in html
-    assert "未找到自定义稿件模板" in html
+    assert "未安装 PDF" not in html
 
 
 def test_doc_print_get_saved_doc_html_fallback(
@@ -1168,8 +1169,32 @@ def test_doc_print_get_saved_doc_html_fallback(
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: False)
-    response = editor_client.get("/docs/%d/print/" % doc.id)
+    response = editor_client.get("/docs/%d/print/" % doc.id, {"format": "pdf"})
     assert response.status_code == 200
     html = response.content.decode("utf-8")
     assert "已保存标题" in html
     assert "已保存正文" in html
+    assert "未找到自定义稿件模板" in html
+
+
+def test_doc_print_fast_html_notes_template_difference(
+        editor_client, db, media_root):
+    """快速打印走网页稿纸；有 Word 模板时提示可用「模板 PDF」取完整版式。"""
+    reporter = OAUser.objects.create(username="__doc_fast__")
+    doc = Doc.objects.create(
+        DocTitle="快速打印稿", DocContent="<p>快速正文</p>", Reporter=reporter.id,
+        type=0, status=1, DocData=datetime(2026, 11, 5),
+    )
+    save_output_template(
+        "doc", "docx", "稿件模板", build_builtin_docx("doc"), "fast.docx")
+    response = editor_client.post("/docs/print/", {
+        "doc_id": str(doc.id),
+        "DocTitle": "快速打印稿",
+        "EditorContent": "<p>快速正文</p>",
+        "format": "html",
+    })
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "快速打印稿" in html
+    assert "快速正文" in html
+    assert "网页稿纸用于快速打印" in html

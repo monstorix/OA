@@ -195,8 +195,28 @@ def doc_print(request, doc_id: int = 0):
         items = []
 
     template_path, policy = resolve_template_info_for(source_kinds("doc"), "docx")
+    custom_template = template_path is not None and template_path.exists()
+    format_name = (
+        request.POST.get("format") or request.GET.get("format") or "html"
+    ).strip().lower()
+
+    # 快速打印：服务端渲染网页稿纸并自动弹出打印对话框；不绕 PDF 预览。
+    # 浏览器内置 PDF 查看器不暴露 print()（Chrome 115+ 还限制 iframe.contentWindow.print），
+    # 所以「与模板完全一致」只能走「模板 PDF」按钮，由查看器里的打印按钮完成。
+    if format_name != "pdf":
+        notice = (
+            "网页稿纸用于快速打印；需要与 Word 模板完全一致请使用「模板 PDF」。"
+            if custom_template else ""
+        )
+        return render(request, "output/doc_print_fallback.html", {
+            "title": title,
+            "head": head,
+            "body": body,
+            "notice": notice,
+        })
+
     template_data = None
-    if template_path is not None and template_path.exists():
+    if custom_template:
         try:
             template_data = template_path.read_bytes()
         except OSError:
@@ -222,7 +242,7 @@ def doc_print(request, doc_id: int = 0):
     else:
         notice = notice or "未安装 PDF 转换，使用网页稿纸。"
 
-    return render(request, "docs/print.html", {
+    return render(request, "output/doc_print_fallback.html", {
         "title": title,
         "head": head,
         "body": body,

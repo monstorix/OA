@@ -25,7 +25,6 @@ from core.docform_common import (
     _doc_values,
     _editor_guard,
     _load_docs,
-    _pages,
     _template_for,
 )
 from core.http_utils import (
@@ -39,6 +38,7 @@ from core.http_utils import (
 from core.formtypes import source_kinds, type_name_map
 from core.models import Doc, DocformTpl, OutputTpl
 from core.output.docx import DocxTemplateError, build_builtin_docx
+from core.output.html import paginate_pairs
 from core.output.pipeline import render_docx, render_xlsx_docform
 from core.output.print_options import (
     build_print_choices,
@@ -148,7 +148,7 @@ def _print_context(request, ids_value: list[str]):
         else:
             xlsx_tpl_id = selected_file_tpl["id"]
     return {
-        "pages": _pages(payloads),
+        "pages": paginate_pairs(payloads),
         "tpl": tpl,
         "paper": tpl["paper"],
         "count": len(payloads),
@@ -209,7 +209,7 @@ def docform_print(request):
         context["file_tpl_pdf"] = False
         context["docx_tpl_id"] = 0
         context["xlsx_tpl_id"] = 0
-    response = render(request, "docform/print.html", context)
+    response = render(request, "output/docform_print.html", context)
     if context["offline"]:
         name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.html"
         set_attachment(response, clean_filename(name, "html", fallback="审播单.html"))

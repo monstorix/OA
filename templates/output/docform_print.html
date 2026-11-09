@@ -64,18 +64,18 @@
   <div class="rdx-page bg-white shadow-sm">
     {% if paper == 1 %}
       <table class="rdx-sheet">
-        <tr><td class="rdx-cell">{% include "docform/_form.html" with payload=page.a %}</td></tr>
+        <tr><td class="rdx-cell">{% include "output/docform_form.html" with payload=page.a %}</td></tr>
         {% if page.b %}
           <tr><td class="rdx-cut-h"></td></tr>
-          <tr><td class="rdx-cell">{% include "docform/_form.html" with payload=page.b %}</td></tr>
+          <tr><td class="rdx-cell">{% include "output/docform_form.html" with payload=page.b %}</td></tr>
         {% endif %}
       </table>
     {% else %}
       <table class="rdx-sheet">
         <tr>
-          <td class="rdx-cell">{% include "docform/_form.html" with payload=page.a %}</td>
+          <td class="rdx-cell">{% include "output/docform_form.html" with payload=page.a %}</td>
           <td class="rdx-cut-v"></td>
-          <td class="rdx-cell">{% if page.b %}{% include "docform/_form.html" with payload=page.b %}{% else %}&nbsp;{% endif %}</td>
+          <td class="rdx-cell">{% if page.b %}{% include "output/docform_form.html" with payload=page.b %}{% else %}&nbsp;{% endif %}</td>
         </tr>
       </table>
     {% endif %}

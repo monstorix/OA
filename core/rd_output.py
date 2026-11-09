@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import io
 import logging
-import re
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -25,7 +24,7 @@ from core.docx_export import html_to_docx
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response
 from core.formtypes import source_kinds, type_name_map
 from core.models import Rundown, RundownTpl
-from core.output import assemble
+from core.output import assemble, html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.packaging import ArchiveEntry, zip_entries
 from core.output.pipeline import render_docx, render_xlsx_table
@@ -60,12 +59,6 @@ logger = logging.getLogger("oa.templates")
 MAX_EXPORT = 50
 
 DEFAULT_BLANK_ROWS = 8
-
-DEFAULT_TXT_HEAD = "{sitename}{colname}（{date}），时长{duration}，节目单如下。"
-
-DEFAULT_TXT_ITEM = "{seq}. {title}"
-
-TOKEN_RE = re.compile(r"\{[a-z]+\}")
 
 WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
@@ -147,100 +140,14 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
 
 def _print_payload(rundown: Rundown, tpl: dict, blank_rows: int):
     rows = _item_rows(rundown)
-    full_columns = rundown.colname or ""
-    print_rows = []
-    for seq, row in enumerate(rows, start=1):
-        cells = []
-        for key in tpl["cols"]:
-            if key == "seq":
-                cells.append(str(seq))
-            elif key == "colname":
-                cells.append(row["colname"] or full_columns)
-            else:
-                cells.append(row[key])
-        print_rows.append({"theme": "", "cells": cells})
-    blank_cells = []
-    if blank_rows > 0:
-        for i in range(blank_rows):
-            cells = []
-            for key in tpl["cols"]:
-                cells.append(str(len(rows) + i + 1) if key == "seq" else "")
-            blank_cells.append({"theme": "blank", "cells": cells})
+    print_rows, blank_cells = html_layout.rundown_print_rows(
+        tpl["cols"], rows, rundown.colname or "", blank_rows)
     total_seconds, bad = _duration_sum(rows)
     return rows, print_rows, blank_cells, total_seconds, bad
 
 
-def _fill_tokens(pattern: str, values: dict[str, str]) -> str:
-    """一次性替换模板令牌：不把替换结果再交给后续令牌（避免内容被二次解析）。"""
-    return TOKEN_RE.sub(lambda match: values.get(match.group(0), match.group(0)), pattern or "")
-
-
 def _sign_lines(tpl: dict) -> list[str]:
     return [item.strip() for item in (tpl.get("signline") or "").split(",") if item.strip()]
-
-
-def _export_table_html(tpl: dict, rows: list[dict], full_col: str, blank_rows: int) -> str:
-    columns = tpl["cols"]
-    head_cells = "".join(f"<th>{escape(COL_LABELS[key])}</th>" for key in columns)
-    body_cells = []
-    for seq, row in enumerate(rows, start=1):
-        cells = []
-        for key in columns:
-            if key == "seq":
-                cells.append(f'<td class="rd-c-seq">{seq}</td>')
-                continue
-            value = (row["colname"] or full_col) if key == "colname" else row[key]
-            cls = ' class="rd-c-title"' if key == "title" else ""
-            cells.append(f"<td{cls}>{escape(value or '')}</td>")
-        body_cells.append(f'<tr class="rd-it-tr">{"".join(cells)}</tr>')
-
-    for offset in range(blank_rows):
-        cells = []
-        for key in columns:
-            if key == "seq":
-                cells.append(f'<td class="rd-c-seq">{len(rows) + offset + 1}</td>')
-            else:
-                cells.append("<td>&nbsp;</td>")
-        body_cells.append(f"<tr>{''.join(cells)}</tr>")
-
-    if not rows and blank_rows == 0:
-        body_cells.append(
-            f'<tr><td colspan="{len(columns)}" class="rd-empty">本单暂无条目</td></tr>'
-        )
-
-    sign_lines = _sign_lines(tpl)
-    inline_sign = to_int(tpl.get("signstyle"), 0) == 1
-    if inline_sign and sign_lines:
-        if len(columns) >= 3:
-            name_span = len(columns) - 2
-            for name in sign_lines:
-                body_cells.append(
-                    f'<tr class="rd-sign-tr"><td colspan="{name_span}" class="rd-sign-name">'
-                    f'{escape(name)}</td><td class="rd-sign-box">签字</td>'
-                    f'<td class="rd-sign-box">日期</td></tr>'
-                )
-        elif columns:
-            for name in sign_lines:
-                body_cells.append(
-                    f'<tr class="rd-sign-tr"><td colspan="{len(columns)}" class="rd-sign-name">'
-                    f'{escape(name)}　签字：＿＿＿＿＿　日期：＿＿＿＿＿</td></tr>'
-                )
-
-    html = (
-        f'<table class="rd-table"><thead><tr>{head_cells}</tr></thead>'
-        f'<tbody>{"".join(body_cells)}</tbody></table>'
-    )
-    if sign_lines and not inline_sign:
-        html += (
-            '<div class="rd-sign">'
-            + "".join(
-                f'<span class="rd-sign-item">{escape(name)}：'
-                f'<span class="rd-sign-line"></span></span>'
-                for name in sign_lines
-            )
-            + "</div>"
-        )
-    return html
 
 
 def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int) -> str:
@@ -250,47 +157,42 @@ def _export_body_html(tpl: dict, rd: Rundown, rows: list[dict], blank_rows: int)
         subline += "　总时长：" + _duration_human(total_seconds)
         if bad:
             subline += f"（另有 {bad} 条时长待核）"
-    return (
-        f'<h1 class="rd-head">{escape(_head_text(tpl, rd))}</h1>'
-        f'<p class="rd-subline">{escape(subline)}</p>'
-        + _export_table_html(tpl, rows, rd.colname or "", blank_rows)
-    )
+    return html_layout.rundown_document_html(
+        head=_head_text(tpl, rd), subline=subline, columns=tpl["cols"],
+        labels=COL_LABELS, rows=rows, full_col=rd.colname or "",
+        blank_rows=blank_rows, sign_lines=_sign_lines(tpl),
+        sign_style=to_int(tpl.get("signstyle"), 0))
 
 
 def _text_export(tpl: dict, rd: Rundown, rows: list[dict]) -> str:
     """模板 txthead/txtitem 令牌合成纯文本；空令牌模式采用内置默认。"""
-    head_pattern = (tpl.get("txthead") or "").strip() or DEFAULT_TXT_HEAD
-    item_pattern = (tpl.get("txtitem") or "").strip() or DEFAULT_TXT_ITEM
     total_seconds, bad = _duration_sum(rows)
     duration = _duration_human(total_seconds)
     if bad:
         duration += f"（另有 {bad} 条待核）"
     full_col = rd.colname or ""
-    head = _fill_tokens(
-        head_pattern,
+    item_rows = [
         {
+            "{seq}": str(seq),
+            "{title}": row["title"] or "",
+            "{colname}": row["colname"] or full_col,
+            "{dur}": row["duration"] or "",
+            "{remark}": row["remark"] or "",
+        }
+        for seq, row in enumerate(rows, start=1)
+    ]
+    return html_layout.text_document(
+        head_pattern=tpl.get("txthead") or "",
+        item_pattern=tpl.get("txtitem") or "",
+        head_values={
             "{sitename}": site_name(),
             "{colname}": full_col,
             "{date}": rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "",
             "{duration}": duration,
             "{title}": rd.title or "",
         },
+        item_rows=item_rows,
     )
-    lines = []
-    for seq, row in enumerate(rows, start=1):
-        lines.append(
-            _fill_tokens(
-                item_pattern,
-                {
-                    "{seq}": str(seq),
-                    "{title}": row["title"] or "",
-                    "{colname}": row["colname"] or full_col,
-                    "{dur}": row["duration"] or "",
-                    "{remark}": row["remark"] or "",
-                },
-            )
-        )
-    return head + "".join("\r\n" + line for line in lines)
 
 
 def _export_entry_name(rd: Rundown, ext: str) -> str:
@@ -708,7 +610,7 @@ def rd_print(request, rd_id: int):
 
     return render(
         request,
-        "rundown/print.html",
+        "output/rundown_print.html",
         {
             "rd": rundown,
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
