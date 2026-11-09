@@ -87,47 +87,13 @@
   </div>
 </section>
 
-<section class="card card-body mb-3">
-  <h2 class="h6 mb-2">令牌怎么用</h2>
-  <p class="fg-3 small mb-0">
-    在 Word / Excel 模板里写 <code>{令牌名}</code> 即可。公共令牌与主数据源令牌始终可用；
-    关联数据自动装配（串联单 ↔ 关联稿件、单篇稿件 ↔ 所在串联单、稿件集合 ↔ 条目稿件）。
-    静态令牌只补位，若同名令牌已有真实数据，以真实数据为准。
-  </p>
-</section>
+<p class="app-page-sub mb-3">
+  模板内写 <code>{令牌名}</code> 即可。公共与主数据源令牌始终可用；关联数据自动装配；
+  静态令牌只补位，同名真实数据优先。
+</p>
 
-<section>
-  <h2 class="h6 mb-2">全部可用令牌</h2>
-  {% for group in token_groups %}
-    <details class="card mb-2">
-      <summary class="card-header d-flex align-items-center gap-2">
-        <span class="fw-semibold">{{ group.label }}</span>
-        <span class="badge badge-subtle theme-secondary">{{ group.fields|length }}</span>
-        <span class="app-page-sub ms-auto">{{ group.applies_label }}</span>
-      </summary>
-      <div class="table-responsive">
-        <table class="table table-sm table-bordered align-middle mb-0">
-          <thead>
-            <tr><th scope="col" style="width:7em;">位置</th><th scope="col" style="width:11em;">令牌</th>
-                <th scope="col">含义</th><th scope="col">示例</th></tr>
-          </thead>
-          <tbody>
-            {% for row in group.fields %}
-              <tr>
-                <td class="text-nowrap fg-3">{{ row.scope }}</td>
-                <td><code>{{ row.token }}</code></td>
-                <td>{{ row.label }}</td>
-                <td class="fg-3 small">{{ row.sample }}</td>
-              </tr>
-            {% empty %}
-              <tr><td colspan="4" class="fg-3">暂无令牌。</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  {% endfor %}
-</section>
+<h2 class="h6 mb-2">全部可用令牌</h2>
+{% include "templates/_token_groups.html" %}
 
 {# ---------- 新增 / 编辑静态令牌 ---------- #}
 <dialog class="dialog dialog-lg dialog-scrollable" id="tokenEditor"{% if token_editing.open %} data-auto-open{% endif %}>

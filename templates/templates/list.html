@@ -116,23 +116,18 @@
   </div>
 {% endif %}
 
-<details class="card mt-3">
-  <summary class="card-header d-flex align-items-center gap-2">
-    <h2 class="h6 mb-0">类型与数据源</h2>
-    <span class="app-page-sub">字段契约由数据源决定，模板只负责版式</span>
-  </summary>
-  <div class="card-body">
-    <div class="d-flex flex-wrap gap-2 mb-2">
-      {% for source in sources %}
-        <span class="badge badge-subtle theme-secondary">{{ source.label }}</span>
-      {% endfor %}
-    </div>
-    <p class="fg-3 small mb-0">
-      同一数据源可以建多个表单类型（例如「审播单」「手签单」），字段令牌与关联数据相同，只按类型分别保存模板。
-      系统会把当前类型可用的公共令牌、主数据源令牌与关联数据令牌汇总到「令牌手册」。
-    </p>
+<section class="mt-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+    <span class="app-page-sub">数据源</span>
+    {% for source in sources %}
+      <span class="badge badge-subtle theme-secondary">{{ source.label }}</span>
+    {% endfor %}
   </div>
-</details>
+  <p class="app-page-sub mb-0">
+    同一数据源可以建多个表单类型（例如「审播单」「手签单」），字段令牌与关联数据相同，只按类型分别保存模板。
+    每个类型可用的全部令牌汇总在「令牌手册」。
+  </p>
+</section>
 
 {# ---------- 新建 / 编辑表单类型 ---------- #}
 <dialog class="dialog dialog-lg dialog-scrollable" id="typeEditor"{% if type_editing.open %} data-auto-open{% endif %}>

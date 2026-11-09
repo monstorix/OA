@@ -80,14 +80,15 @@
   <span class="app-page-sub ms-auto">同一格式可保存多套；未设默认时取最早一套。</span>
 </div>
 
-<section class="card card-body mb-3">
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <h2 class="h6 mb-0">文件模板</h2>
+<section class="app-list mb-3">
+  <header class="app-list-head">
+    <h2 class="app-list-title">文件模板</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ output_tpls|length }} 套</span>
-    <span class="app-page-sub ms-auto">生效范围：{{ file.fmt_label }} 下载与 PDF</span>
-  </div>
+    <span class="app-list-hint">生效范围：{{ file.fmt_label }} 下载与 PDF</span>
+    <span class="app-list-hint">同一格式未设默认时取最早一套</span>
+  </header>
 
-  <p class="fg-3 small mb-3">
+  <p class="app-list-hint mb-2">
     当前生效：
     {% if file.exists %}
       <strong>{{ file.name|default:"未命名模板" }}</strong>
@@ -100,7 +101,7 @@
     {% endif %}
   </p>
 
-  <div class="table-responsive mb-3">
+  <div class="table-responsive">
     <table class="table table-sm table-hover align-middle mb-0 app-table">
       <thead>
         <tr>
@@ -208,19 +209,19 @@
   </div>
 
   {% if file.missing_default %}
-    <div class="alert theme-warning" role="alert">
+    <div class="alert theme-warning mt-3" role="alert">
       默认模板「{{ file.name|default:"未命名模板" }}」文件缺失，{{ file.label }} 下载与 PDF
       已回退系统内置版式；请重新上传，或在列表中把其他可用模板设为默认。
     </div>
   {% endif %}
 
   {% if legacy_exists and not output_tpls %}
-    <div class="alert theme-info" role="alert">
+    <div class="alert theme-info mt-3" role="alert">
       检测到旧版单文件模板，已作为当前生效模板兼容使用；上传新模板后以列表中的默认模板为准。
     </div>
   {% endif %}
 
-  <div class="d-flex flex-wrap align-items-center gap-2">
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
     {% if file.exists %}
       <a class="btn-outline theme-secondary btn-sm" href="{{ download_base }}&download=current-{{ active_fmt }}-{{ active_doc }}">
         <i class="bi bi-download me-1" aria-hidden="true"></i>下载当前生效模板
@@ -319,49 +320,17 @@
 
 {% elif tab == 'tokens' %}
 {# ---------- 可用令牌 ---------- #}
-<section class="card card-body mb-3">
-  <div class="d-flex flex-wrap align-items-center gap-2">
-    <h2 class="h6 mb-0">令牌按数据源自动汇总</h2>
-    <span class="app-page-sub">模板里写 <code>{令牌}</code>；生成时按当前数据源与关联数据自动替换。</span>
-    <a class="btn-outline theme-secondary btn-sm ms-auto" href="{{ tokens_url }}">
-      <i class="bi bi-pencil me-1" aria-hidden="true"></i>管理全局静态令牌
-    </a>
-  </div>
-  <p class="fg-3 small mb-0 mt-2">
-    本页列出「{{ active_label }}」可用的全部令牌：公共、主数据源、关联数据与兼容别名。
-    静态令牌由管理员在令牌手册中维护，所有表单类型公用。
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <p class="app-page-sub mb-0">
+    列出「{{ active_label }}」可用的全部令牌：公共、主数据源、关联数据与兼容别名；
+    静态令牌由令牌手册统一维护。
   </p>
-</section>
+  <a class="btn-outline theme-secondary btn-sm ms-auto" href="{{ tokens_url }}">
+    <i class="bi bi-pencil me-1" aria-hidden="true"></i>管理全局静态令牌
+  </a>
+</div>
+{% include "templates/_token_groups.html" %}
 
-{% for group in token_groups %}
-  <details class="card mb-2" {% if forloop.first %}open{% endif %}>
-    <summary class="card-header d-flex align-items-center gap-2">
-      <h2 class="h6 mb-0">{{ group.label }}</h2>
-      <span class="badge badge-subtle theme-secondary">{{ group.fields|length }}</span>
-      <span class="app-page-sub ms-auto">{{ group.applies_label }}</span>
-    </summary>
-    <div class="table-responsive">
-      <table class="table table-sm table-bordered align-middle mb-0">
-        <thead>
-          <tr><th scope="col" style="width:7em;">位置</th><th scope="col" style="width:11em;">令牌</th>
-              <th scope="col">含义</th><th scope="col">示例</th></tr>
-        </thead>
-        <tbody>
-          {% for row in group.fields %}
-            <tr>
-              <td class="text-nowrap fg-3">{{ row.scope }}</td>
-              <td><code>{{ row.token }}</code></td>
-              <td>{{ row.label }}</td>
-              <td class="fg-3 small">{{ row.sample }}</td>
-            </tr>
-          {% empty %}
-            <tr><td colspan="4" class="fg-3">暂无令牌。</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </details>
-{% endfor %}
 
 {% else %}
 {# ---------- 类型设置 ---------- #}
@@ -418,28 +387,13 @@
       </button>
     </div>
   </form>
-</section>
 
-<section class="card card-body mb-3">
-  <h2 class="h6 mb-2">删除表单类型</h2>
-  <p class="fg-3 small mb-3">类型下还有模板时不能删除；请先在「文件模板」中删除模板。</p>
-  <form method="post" action="{{ post_url }}" data-confirm="确定删除表单类型「{{ active_label }}」吗？" data-danger>
-    {% csrf_token %}
-    <input type="hidden" name="action" value="formtype_delete">
-    <input type="hidden" name="id" value="{{ active_type.id }}">
-    <button class="btn-outline theme-danger btn-sm" type="submit">
-      <i class="bi bi-trash me-1" aria-hidden="true"></i>删除该类型
-    </button>
-  </form>
-</section>
-
-<details class="card">
-  <summary class="card-header d-flex align-items-center gap-2">
-    <h2 class="h6 mb-0">栏目字典</h2>
-    <span class="app-page-sub">仅作为串联单编排页的输入建议</span>
-    <span class="badge badge-subtle theme-secondary ms-auto">{{ columns|length }}</span>
-  </summary>
-  <div class="card-body">
+  <div class="border-top mt-3 pt-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0">栏目字典</h2>
+      <span class="app-page-sub">仅作为串联单编排页的输入建议</span>
+      <span class="badge badge-subtle theme-secondary ms-auto">{{ columns|length }}</span>
+    </div>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       {% for col in columns %}
         <form method="post" action="{{ post_url }}" class="d-inline">
@@ -467,7 +421,22 @@
       </button>
     </form>
   </div>
-</details>
+
+  <div class="border-top mt-3 pt-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0">删除表单类型</h2>
+      <span class="app-page-sub">类型下还有模板时不能删除；请先在「文件模板」中删除模板。</span>
+    </div>
+    <form method="post" action="{{ post_url }}" data-confirm="确定删除表单类型「{{ active_label }}」吗？" data-danger>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="formtype_delete">
+      <input type="hidden" name="id" value="{{ active_type.id }}">
+      <button class="btn-outline theme-danger btn-sm" type="submit">
+        <i class="bi bi-trash me-1" aria-hidden="true"></i>删除该类型
+      </button>
+    </form>
+  </div>
+</section>
 
 <datalist id="colList">
   {% for col in columns %}<option value="{{ col.name }}">{% endfor %}

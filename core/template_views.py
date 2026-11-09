@@ -234,6 +234,17 @@ def _token_groups(source: str | None = None) -> list[dict]:
     return groups
 
 
+def _token_group_tabs(groups: list[dict], base: str, group_key: str = ""):
+    """给令牌分组生成卡片内页签：每项带 url 与 active 标记。"""
+    active_key = group_key if any(group["key"] == group_key for group in groups) else (
+        groups[0]["key"] if groups else "")
+    tabs = [
+        {**group, "active": group["key"] == active_key, "url": _url(base, group=group["key"])}
+        for group in groups
+    ]
+    return tabs, next((row for row in tabs if row["active"]), None)
+
+
 def _file_info(kind: str, fmt: str) -> dict:
     info = template_info(kind, fmt)
     info["fmt"] = fmt
@@ -494,6 +505,11 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
     file_check = docx_check if active_fmt == "docx" else _xlsx_check(active_doc, active_source)
     base = _base_context(request)
     back = reverse("templates_type", args=[active_doc])
+    token_tabs, active_token_group = _token_group_tabs(
+        _token_groups(active_source),
+        _url(back, fmt=active_fmt, tab="tokens"),
+        (request.GET.get("group") or "").strip(),
+    )
     return {
         **base,
         "message": message or base["message"],
@@ -518,7 +534,8 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
         "docx": _file_info(active_doc, "docx"),
         "xlsx": _file_info(active_doc, "xlsx"),
         "field_rows": _field_rows(active_source),
-        "token_groups": _token_groups(active_source),
+        "token_groups": token_tabs,
+        "active_token_group": active_token_group,
         "static_tokens": static_token_rows(),
         "docx_check": docx_check,
         "file_check": file_check,
@@ -830,11 +847,17 @@ def template_tokens(request):
             return response
     edit_id = to_int(request.GET.get("edit"), 0)
     edit_token = StaticToken.objects.filter(pk=edit_id).first() if edit_id > 0 else None
+    token_tabs, active_token_group = _token_group_tabs(
+        _token_groups(None),
+        reverse("templates_tokens"),
+        (request.GET.get("group") or "").strip(),
+    )
     context = {
         "message": _msg_text(request),
         "list_url": reverse("templates"),
         "post_url": reverse("templates_tokens"),
-        "token_groups": _token_groups(None),
+        "token_groups": token_tabs,
+        "active_token_group": active_token_group,
         "static_tokens": static_token_rows(),
         "token_editing": {
             "open": edit_token is not None,

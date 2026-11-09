@@ -136,6 +136,20 @@ def test_rundown_fills_linked_doc_tokens(editor_client, db, tmp_path):
     assert "稿件原标题" in text, "串联单没有装配关联稿件令牌"
 
 
+def test_token_manual_switches_group_in_one_card(editor_client, db):
+    page = editor_client.get("/templates/tokens/")
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert "nav-underline" in html, "令牌分组应放在卡片内页签"
+    assert "串联单关联稿件" in html
+    assert "公共令牌" in html
+
+    page = editor_client.get("/templates/tokens/?group=rundown_doc")
+    html = page.content.decode("utf-8")
+    assert "{i_doc_title}" in html
+    assert "{i_title}" not in html, "一次只展示一个分组，避免卡片堆砌"
+
+
 def test_docform_items_add_doc_aliases(editor_client, db):
     from core.docform_output import _docform_items
 

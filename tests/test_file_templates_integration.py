@@ -80,7 +80,8 @@ def test_file_template_page_switches_format(editor_client):
         html = response.content.decode("utf-8")
         assert "文件模板" in html
         assert label in html
-        tokens = editor_client.get("/templates/type/rundown/?fmt=%s&tab=tokens" % fmt)
+        tokens = editor_client.get(
+            "/templates/type/rundown/?fmt=%s&tab=tokens&group=rundown" % fmt)
         assert tokens.status_code == 200
         assert "{i_title}" in tokens.content.decode("utf-8")
 
