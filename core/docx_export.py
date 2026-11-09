@@ -4,9 +4,12 @@
 Word 的格式提示、也拿不到真正的文档结构。新栈改为生成标准 `.docx`：
 
 - 只覆盖稿件正文实际用到的子集：段落/标题/加粗/斜体/下划线/删除线/换行/
-  列表项/简单表格/对齐/段首缩进；
+  列表项/简单表格/对齐/段首缩进/行距/字号/字体/颜色；
+- 编辑器（WangEditor）写入的内联样式会被解析：`text-indent`、`margin-left`、
+  `line-height`、`text-align`、`font-size`、`font-family`、`color`，
+  没有显式样式时才回退到打印稿口径（宋体、14pt、1.8 倍行距、段首缩进两字）；
 - 图片以「［图片］」占位（不拉取外链，避免导出时访问外部资源）；
-- 版面沿用打印稿口径：宋体、14pt、1.8 倍行距、段首缩进两字。
+- 版面默认沿用打印稿口径：宋体、14pt、1.8 倍行距、段首缩进两字。
 
 对外只有 `html_to_docx()` 一个入口，单篇导出与批量打包共用。
 """
@@ -20,7 +23,7 @@ from io import BytesIO
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml.ns import qn
-from docx.shared import Pt
+from docx.shared import Pt, RGBColor
 
 BODY_FONT_PT = 14
 TITLE_FONT_PT = 16
@@ -30,8 +33,10 @@ _HEADING_LEVELS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6}
 _BLOCK_TAGS = {"p", "div", "li", "blockquote", "pre", *_HEADING_LEVELS}
 _ALIGN_MAP = {
     "left": WD_ALIGN_PARAGRAPH.LEFT,
+    "start": WD_ALIGN_PARAGRAPH.LEFT,
     "center": WD_ALIGN_PARAGRAPH.CENTER,
     "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    "end": WD_ALIGN_PARAGRAPH.RIGHT,
     "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
 }
 _INLINE_FLAGS = {
@@ -42,17 +47,93 @@ _INLINE_FLAGS = {
 }
 _WS_RE = re.compile(r"[\t\r\n]+")
 _SPACE_RE = re.compile(r" {2,}")
+_LENGTH_RE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*(px|pt|em|rem|cm|mm|in|%)?$", re.I)
+_RGB_RE = re.compile(r"rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})", re.I)
+_HEX_RE = re.compile(r"^#([0-9a-f]{3}|[0-9a-f]{6})$", re.I)
+# Word 的 1 磅 = 1/72 英寸；CSS 1px = 0.75 磅
+_PX_TO_PT = 0.75
+_UNIT_TO_PT = {"cm": 28.3465, "mm": 2.83465, "in": 72.0}
 
 
 def _norm_text(text: str) -> str:
     return _SPACE_RE.sub(" ", _WS_RE.sub(" ", text))
 
 
+def _style_decls(style: str) -> dict[str, str]:
+    """把 `a: b; c: d` 拆成字典；同名后出现的覆盖先出现的（与 CSS 一致）。"""
+    decls: dict[str, str] = {}
+    for part in (style or "").split(";"):
+        if ":" not in part:
+            continue
+        name, value = part.split(":", 1)
+        name = name.strip().lower()
+        value = value.strip()
+        if name and value:
+            decls[name] = value
+    return decls
+
+
+def _length_pt(value: str, base_pt: float = BODY_FONT_PT) -> float | None:
+    """CSS 长度 → 磅；`em/rem` 按当前字号换算，百分比不是绝对长度，返回 None。"""
+    match = _LENGTH_RE.match((value or "").strip())
+    if not match:
+        return None
+    number = float(match.group(1))
+    unit = (match.group(2) or "px").lower()
+    if unit == "%":
+        return None
+    if unit in ("em", "rem"):
+        return number * base_pt
+    return number * _UNIT_TO_PT.get(unit, _PX_TO_PT)
+
+
+def _line_spacing(value: str):
+    """CSS line-height → python-docx 的 line_spacing（倍数或 Twips/Pt）。"""
+    text = (value or "").strip().lower()
+    if not text or text == "normal":
+        return None
+    if text.endswith("%"):
+        try:
+            return float(text[:-1]) / 100
+        except ValueError:
+            return None
+    if text.endswith(("px", "pt")):
+        points = _length_pt(text)
+        return Pt(points) if points is not None else None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _color(value: str):
+    """CSS 颜色 → RGBColor；无法识别时返回 None（保留默认黑色）。"""
+    text = (value or "").strip()
+    match = _RGB_RE.search(text)
+    if match:
+        return RGBColor(*(min(255, int(group)) for group in match.groups()))
+    match = _HEX_RE.match(text)
+    if not match:
+        return None
+    digits = match.group(1)
+    if len(digits) == 3:
+        digits = "".join(char * 2 for char in digits)
+    return RGBColor(int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16))
+
+
+def _font_name(value: str) -> str | None:
+    """取 font-family 的第一项并去掉引号；空值返回 None。"""
+    first = (value or "").split(",")[0].strip().strip("'\"")
+    return first or None
+
+
 class _BlockParser(HTMLParser):
     """把稿件 HTML 拆成「块 + 行内片段」，不依赖第三方 HTML 解析库。
 
     块结构：{"kind": "p"|"h1".."h6"|"li", "align": str, "indent": bool,
-             "runs": [{"text", "bold", "italic", "underline", "strike"}]}
+             "style": {css 声明}, "runs": [...]}
+    run 结构：{"text", "bold", "italic", "underline", "strike",
+              "size": pt|None, "font": str|None, "color": RGBColor|None}
     表格单独记在 tables：[[{"runs": [...], "header": bool}, ...], ...]
     """
 
@@ -62,6 +143,7 @@ class _BlockParser(HTMLParser):
         self.tables: list[list[list[dict]]] = []
         self._cur: dict | None = None
         self._flags = {"bold": 0, "italic": 0, "underline": 0, "strike": 0}
+        self._span_styles: list[dict] = []
         self._handled_blocks: list[str] = []
         self._rows: list[list[dict]] | None = None
         self._cell: dict | None = None
@@ -70,20 +152,18 @@ class _BlockParser(HTMLParser):
     def _open_block(self, tag: str, attrs) -> None:
         self._close_block()
         attr_map = dict(attrs)
-        if "docx-page-break" in (attr_map.get("class") or ""):
-            self.blocks.append({"kind": "pagebreak", "align": "", "indent": False, "runs": []})
-            return
         style = attr_map.get("style") or ""
-        align = ""
-        lowered = style.replace(" ", "").lower()
-        for key in ("center", "right", "justify", "left"):
-            if f"text-align:{key}" in lowered:
-                align = key
-                break
+        decls = _style_decls(style)
+        if "docx-page-break" in (attr_map.get("class") or ""):
+            self.blocks.append({"kind": "pagebreak", "align": "", "indent": False,
+                                "style": {}, "runs": []})
+            return
+        align = (decls.get("text-align") or "").strip().lower()
         self._cur = {
             "kind": tag,
             "align": align,
-            "indent": "text-indent" not in lowered and tag not in _HEADING_LEVELS,
+            "indent": "text-indent" not in decls and tag not in _HEADING_LEVELS,
+            "style": decls,
             "runs": [],
         }
         self._handled_blocks.append(tag)
@@ -94,6 +174,20 @@ class _BlockParser(HTMLParser):
         self._cur = None
 
     # ---------- 片段 ----------
+    def _run_style(self) -> dict:
+        """合并当前 span 栈上的字号/字体/颜色（内层覆盖外层）。"""
+        size = None
+        font = None
+        color = None
+        for decls in self._span_styles:
+            if "font-size" in decls:
+                size = _length_pt(decls["font-size"]) or size
+            if "font-family" in decls:
+                font = _font_name(decls["font-family"]) or font
+            if "color" in decls:
+                color = _color(decls["color"]) or color
+        return {"size": size, "font": font, "color": color}
+
     def _push_run(self, text: str, *, bold=None, italic=None, underline=None, strike=None) -> None:
         target = self._cell["runs"] if self._cell is not None else (self._cur["runs"] if self._cur else None)
         if target is None:
@@ -106,6 +200,7 @@ class _BlockParser(HTMLParser):
             "italic": bool(self._flags["italic"]) or bool(italic),
             "underline": bool(self._flags["underline"]) or bool(underline),
             "strike": bool(self._flags["strike"]) or bool(strike),
+            **self._run_style(),
         })
 
     # ---------- 解析回调 ----------
@@ -124,6 +219,9 @@ class _BlockParser(HTMLParser):
             return
         if tag in ("td", "th") and self._rows is not None:
             self._cell = {"runs": [], "header": tag == "th"}
+            return
+        if tag == "span":
+            self._span_styles.append(_style_decls(dict(attrs).get("style") or ""))
             return
         flag = _INLINE_FLAGS.get(tag)
         if flag:
@@ -147,6 +245,10 @@ class _BlockParser(HTMLParser):
             if self._rows:
                 self.tables.append(self._rows)
             self._rows = None
+            return
+        if tag == "span":
+            if self._span_styles:
+                self._span_styles.pop()
             return
         flag = _INLINE_FLAGS.get(tag)
         if flag:
@@ -191,8 +293,19 @@ def _write_runs(paragraph, runs: list[dict], *, font_pt: float = BODY_FONT_PT) -
             run.underline = run_info["underline"]
             if run_info["strike"]:
                 run.font.strike = True
-            run.font.size = Pt(font_pt)
-            _set_east_asian(run)
+            # 编辑器显式设定的字号/字体/颜色优先，否则沿用打印稿口径。
+            # Word 的字号以 0.5 磅为粒度（w:sz 为半磅整数），先四舍五入再写，
+            # 否则 19px→14.25pt 会被截成 14pt。
+            size_pt = run_info.get("size") or font_pt
+            run.font.size = Pt(int(size_pt * 2 + 0.5) / 2)
+            font_name = run_info.get("font")
+            if font_name:
+                run.font.name = font_name
+                _set_east_asian(run, font_name)
+            else:
+                _set_east_asian(run)
+            if run_info.get("color") is not None:
+                run.font.color.rgb = run_info["color"]
 
 
 def _parse_html(html: str) -> _BlockParser:
@@ -204,19 +317,46 @@ def _parse_html(html: str) -> _BlockParser:
 
 
 def _style_paragraph(paragraph, block: dict) -> None:
-    """按稿件正文口径设置段落样式（与 ``html_to_docx`` 保持一致）。"""
+    """按编辑器内联样式设置段落；未声明的项才用打印稿口径。"""
     fmt = paragraph.paragraph_format
-    fmt.line_spacing = LINE_SPACING
+    decls = block.get("style") or {}
+    spacing = _line_spacing(decls.get("line-height", ""))
+    fmt.line_spacing = spacing if spacing is not None else LINE_SPACING
     fmt.space_after = Pt(3)
-    align = _ALIGN_MAP.get(block["align"])
+    align = _ALIGN_MAP.get((block.get("align") or "").strip().lower())
     if align is not None:
         paragraph.alignment = align
     level = _HEADING_LEVELS.get(block["kind"])
     if level:
         fmt.space_before = Pt(6)
-    elif block["indent"] and block["kind"] in ("p", "div"):
-        fmt.first_line_indent = Pt(BODY_FONT_PT * 2)
-    font_pt = BODY_FONT_PT + max(0, 4 - level) if level else BODY_FONT_PT
+
+    # em/rem 以段落字号换算；编辑器没写字号时按正文 14pt
+    declared_pt = _length_pt(decls["font-size"]) if "font-size" in decls else None
+    base_pt = declared_pt or BODY_FONT_PT
+    indent = None
+    if "text-indent" in decls:
+        indent = _length_pt(decls["text-indent"], base_pt)
+    elif block.get("indent") and block["kind"] in ("p", "div"):
+        indent = base_pt * 2
+    if indent is not None:
+        fmt.first_line_indent = Pt(indent)
+
+    # 左右缩进：WangEditor 的引用/缩进块会写在 margin 或 padding 上
+    for key in ("margin-left", "padding-left"):
+        left = _length_pt(decls[key], base_pt) if key in decls else None
+        if left is not None:
+            fmt.left_indent = Pt(left)
+            break
+    for key in ("margin-right", "padding-right"):
+        right = _length_pt(decls[key], base_pt) if key in decls else None
+        if right is not None:
+            fmt.right_indent = Pt(right)
+            break
+
+    if declared_pt is not None:
+        font_pt = declared_pt
+    else:
+        font_pt = BODY_FONT_PT + max(0, 4 - level) if level else BODY_FONT_PT
     _write_runs(paragraph, block["runs"], font_pt=font_pt)
 
 

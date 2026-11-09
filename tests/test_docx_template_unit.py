@@ -6,7 +6,10 @@ from io import BytesIO
 
 import pytest
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt, RGBColor
 
+from core.docx_export import BODY_FONT_PT, LINE_SPACING
 from core.output.docx import (
     DocxTemplateError,
     build_builtin_docx,
@@ -378,3 +381,54 @@ def test_scan_and_unknown_tokens():
     assert scan_tokens("播出日期：{date}，标题{i_title}") == {"{date}", "{i_title}"}
     assert unknown_tokens("rundown", {"{date}", "{dat}"}) == ["{dat}"]
     assert unknown_tokens("docform", {"{i_title_full}", "{i_title}"}) == []
+
+
+def _fill_body(html: str) -> Document:
+    """把 HTML 填入只有 {body} 的模板，返回填充后的文档。"""
+    doc = Document()
+    doc.add_paragraph("{body}")
+    buffer = BytesIO()
+    doc.save(buffer)
+    return Document(BytesIO(fill_docx(buffer.getvalue(), {}, [], body_html=html)))
+
+
+def test_body_respects_editor_indent_and_line_height():
+    """WangEditor 的 text-indent / line-height / font-size 应写入 Word。"""
+    result = _fill_body(
+        '<p style="text-indent: 2em; line-height: 1.5;">'
+        '<span style="font-size: 19px;">正文</span></p>')
+    paragraph = result.paragraphs[0]
+    assert paragraph.text == "正文"
+    assert paragraph.paragraph_format.first_line_indent == Pt(28)
+    assert paragraph.paragraph_format.line_spacing == 1.5
+    # Word 字号粒度为 0.5 磅：19px（14.25pt）写入为 14.5pt
+    assert paragraph.runs[0].font.size == Pt(14.5)
+
+
+def test_body_respects_zero_indent_and_alignment():
+    """显式 text-indent: 0 不套用默认缩进，对齐与行距按编辑器设置。"""
+    result = _fill_body(
+        '<p style="text-indent: 0; text-align: right; line-height: 2;">右对齐</p>')
+    paragraph = result.paragraphs[0]
+    assert paragraph.paragraph_format.first_line_indent == Pt(0)
+    assert paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT
+    assert paragraph.paragraph_format.line_spacing == 2
+
+
+def test_body_respects_font_family_and_color():
+    result = _fill_body(
+        '<p><span style="font-family: \'黑体\', SimHei; color: rgb(255, 0, 0);">'
+        '红字</span></p>')
+    run = result.paragraphs[0].runs[0]
+    assert run.font.name == "黑体"
+    assert run.font.color.rgb == RGBColor(255, 0, 0)
+
+
+def test_body_falls_back_to_print_defaults():
+    """没有内联样式时仍按打印稿口径：两字缩进、1.8 倍行距、14pt 宋体。"""
+    result = _fill_body("<p>普通段落</p>")
+    paragraph = result.paragraphs[0]
+    assert paragraph.paragraph_format.first_line_indent == Pt(BODY_FONT_PT * 2)
+    assert paragraph.paragraph_format.line_spacing == LINE_SPACING
+    assert paragraph.runs[0].font.size == Pt(BODY_FONT_PT)
+
