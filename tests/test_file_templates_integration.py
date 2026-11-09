@@ -9,6 +9,7 @@ import shutil
 import zipfile
 from datetime import date, datetime
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from django.conf import settings
@@ -25,7 +26,9 @@ from core.http_utils import DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE
 from core.models import Doc, OAUser, Rundown, RundownItem
 from core.rd_common import rundown_docx_bytes
 from core.template_files import (
+    delete_output_template,
     output_templates,
+    resolve_template,
     resolve_template_path,
     save_output_template,
     template_path,
@@ -200,6 +203,34 @@ def test_multiple_templates_default_switch(editor_client, media_root):
     remaining = list(output_templates("rundown", "docx"))
     assert [t.name for t in remaining] == ["A版"]
     assert remaining[0].is_default, "删除默认模板后应自动接替"
+
+
+def test_resolve_template_priority(editor_client, media_root):
+    """统一解析：指定 → 默认 → 最早 → 旧版固定文件 → None。"""
+    legacy = template_path("rundown", "docx")
+    assert resolve_template("rundown", "docx") is None
+    legacy.write_bytes(build_builtin_docx("rundown"))
+    assert resolve_template("rundown", "docx") == legacy
+    legacy.unlink()
+
+    first = save_output_template(
+        "rundown", "docx", "A版", build_builtin_docx("rundown"), "a.docx")
+    second = save_output_template(
+        "rundown", "docx", "B版", build_builtin_docx("rundown"), "b.docx")
+    assert resolve_template("rundown", "docx") == Path(first.file.path)
+    assert resolve_template("rundown", "docx", second.id) == Path(second.file.path)
+    assert resolve_template("rundown", "docx", 99999) == Path(first.file.path), "无效 id 应回退默认"
+
+    other = save_output_template(
+        "docform", "docx", "异类", build_builtin_docx("docform"), "c.docx")
+    assert resolve_template("rundown", "docx", other.id) == Path(first.file.path), "其他单据的 id 应被忽略"
+
+    delete_output_template(first.id)
+    assert resolve_template("rundown", "docx") == Path(second.file.path)
+
+    legacy.write_bytes(build_builtin_docx("rundown"))
+    delete_output_template(second.id)
+    assert resolve_template("rundown", "docx") == legacy
 
 
 def test_default_output_template_drives_docform_export(editor_client, db, media_root):

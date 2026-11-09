@@ -50,18 +50,41 @@ def resolve_output_tpl(kind: str, fmt: str):
     return output_templates(kind, fmt).first()
 
 
-def resolve_template_path(kind: str, fmt: str) -> Path | None:
-    """解析填充时读取的文件：多套模板 → 旧版固定文件 → None。"""
-    tpl = resolve_output_tpl(kind, fmt)
-    if tpl and tpl.file:
-        try:
-            path = Path(tpl.file.path)
-        except (NotImplementedError, ValueError):
-            path = None
-        if path is not None and path.exists():
+def output_tpl_path(tpl) -> Path | None:
+    """指定模板的可用文件路径；文件缺失或存储不可达时返回 None。"""
+    if tpl is None or not tpl.file:
+        return None
+    try:
+        path = Path(tpl.file.path)
+    except (NotImplementedError, ValueError):
+        return None
+    return path if path.exists() else None
+
+
+def resolve_template(kind: str, fmt: str, tpl_id: int = 0) -> Path | None:
+    """统一模板解析：指定模板 → 默认 → 最早 → 旧版固定文件 → None。
+
+    下载、PDF 与批量导出都经此入口；``tpl_id`` 不属于该单据/格式或文件缺失时
+    忽略并按默认顺序回退，不改变既有导出行为。
+    """
+    kind, fmt = _norm_kind(kind), _norm_fmt(fmt)
+    if tpl_id:
+        from core.models import OutputTpl
+
+        selected = OutputTpl.objects.filter(pk=tpl_id, kind=kind, fmt=fmt).first()
+        path = output_tpl_path(selected)
+        if path is not None:
             return path
+    path = output_tpl_path(resolve_output_tpl(kind, fmt))
+    if path is not None:
+        return path
     legacy = template_path(kind, fmt)
     return legacy if legacy.exists() else None
+
+
+def resolve_template_path(kind: str, fmt: str) -> Path | None:
+    """默认模板解析（不带指定 id）；保留旧名供既有调用方使用。"""
+    return resolve_template(kind, fmt)
 
 
 def save_output_template(kind: str, fmt: str, name: str, data: bytes, filename: str):

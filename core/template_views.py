@@ -44,6 +44,8 @@ from core.template_files import (
     delete_output_template,
     delete_template,
     output_templates,
+    output_tpl_path,
+    resolve_template,
     resolve_template_path,
     save_output_template,
     set_default_output_template,
@@ -88,16 +90,12 @@ def _tpl_rows(kind: str, fmt: str) -> list[dict]:
     rows = []
     for tpl in output_templates(kind, fmt):
         size, mtime, missing = 0, "", True
-        if tpl.file:
-            try:
-                path = Path(tpl.file.path)
-            except (NotImplementedError, ValueError):
-                path = None
-            if path is not None and path.exists():
-                stat = path.stat()
-                size = round(stat.st_size / 1024, 1)
-                mtime = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
-                missing = False
+        path = output_tpl_path(tpl)
+        if path is not None:
+            stat = path.stat()
+            size = round(stat.st_size / 1024, 1)
+            mtime = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M")
+            missing = False
         rows.append({
             "id": tpl.id,
             "name": tpl.name or "",
@@ -189,14 +187,7 @@ def _download(request):
             return redirect("/templates/?doc=%s&path=file&fmt=%s&msg=nofile" % (kind, fmt))
         kind, fmt, label = tpl.kind, tpl.fmt, XLSX_LABELS.get(tpl.kind, "模板")
 
-    path = None
-    if tpl is not None:
-        try:
-            path = Path(tpl.file.path) if tpl.file else None
-        except (NotImplementedError, ValueError):
-            path = None
-    else:
-        path = resolve_template_path(kind, fmt)
+    path = output_tpl_path(tpl) if tpl is not None else resolve_template(kind, fmt)
 
     if what.startswith("testpdf"):
         if fmt != "docx":

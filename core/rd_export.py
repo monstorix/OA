@@ -10,7 +10,6 @@ import io
 import zipfile
 
 from datetime import datetime
-from pathlib import Path
 
 
 
@@ -28,7 +27,8 @@ from core.decorators import role_required
 from core import office_pdf
 from core.docx_export import html_to_docx
 from core.http_utils import attachment_response, clean_filename, inline_pdf_response
-from core.models import OutputTpl, Rundown, RundownTpl
+from core.models import Rundown, RundownTpl
+from core.template_files import resolve_template
 
 
 from core.common import parse_date, to_int
@@ -54,16 +54,8 @@ def rd_export(request):
         shape = "merge"
     blank_rows = min(max(to_int(request.GET.get("blank"), DEFAULT_BLANK_ROWS), 0), 20)
     tpl_override = to_int(request.GET.get("tpl"), 0)
-    docx_tpl = None
-    docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
-    if docx_tpl_id > 0:
-        selected = OutputTpl.objects.filter(
-            pk=docx_tpl_id, kind="rundown", fmt="docx").first()
-        if selected and selected.file:
-            try:
-                docx_tpl = Path(selected.file.path)
-            except (NotImplementedError, ValueError):
-                docx_tpl = None
+    docx_tpl = resolve_template(
+        "rundown", "docx", to_int(request.GET.get("docx_tpl"), 0))
 
     from_raw = (request.GET.get("from") or "").strip()
     to_raw = (request.GET.get("to") or "").strip()
@@ -100,7 +92,7 @@ def rd_export(request):
 
     template_cache: dict[int, dict] = {}
 
-    def resolve_template(rundown: Rundown) -> dict:
+    def resolve_web_tpl(rundown: Rundown) -> dict:
         tpl_id = tpl_override or to_int(rundown.tpl_id, 0)
         if tpl_id not in template_cache:
             template_cache[tpl_id] = _template_for(tpl_id)
@@ -108,7 +100,7 @@ def rd_export(request):
 
     entries = []
     for rundown in ordered:
-        tpl = resolve_template(rundown)
+        tpl = resolve_web_tpl(rundown)
         rows = _item_rows(rundown)
         if fmt == "txt":
             entries.append(

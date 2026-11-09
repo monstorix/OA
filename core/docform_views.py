@@ -33,7 +33,7 @@ from core.http_utils import (
 )
 from core.models import Doc, DocReporter, DocTag, DocformTpl, OAUser, OutputTpl, Tag
 from core.docx_template import DocxTemplateError, build_builtin_docx, fill_docx
-from core.template_files import resolve_template_path
+from core.template_files import resolve_template
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 from core.common import DATE_RE, parse_ids, prefix_text, to_int, user_exists
@@ -543,17 +543,7 @@ def _file_tpl_id(request, fmt: str) -> int:
 
 
 def _file_template_path(request, fmt: str) -> Path | None:
-    pk = _file_tpl_id(request, fmt)
-    if pk > 0:
-        tpl = OutputTpl.objects.filter(pk=pk, kind="docform", fmt=fmt).first()
-        if tpl and tpl.file:
-            try:
-                path = Path(tpl.file.path)
-            except (NotImplementedError, ValueError):
-                path = None
-            if path is not None and path.exists():
-                return path
-    return resolve_template_path("docform", fmt)
+    return resolve_template("docform", fmt, _file_tpl_id(request, fmt))
 
 
 def _print_context(request, ids_value: list[str]):
@@ -974,7 +964,7 @@ def _docform_docx_bytes(context: dict, docs: list[Doc], path: Path | None = None
     }
     items = _docform_items(context, docs)
     if path is None:
-        path = resolve_template_path("docform", "docx")
+        path = resolve_template("docform", "docx")
     source = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("docform")
     try:
         return fill_docx(source, header, items)
