@@ -24,14 +24,13 @@ from core.decorators import role_required
 from core.doclist import collaborator_map
 
 
+from core import rd_templates
 from core.formtypes import source_kinds, type_name_map
 from core.models import Doc, OAUser, Rundown, RundownItem
 from core.output.templates import output_templates_for
 
 
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
-
-from core.formtypes import title_prefix_for
 from core.rd_common import (
     _col_suggestions,
     _doc_snapshot,
@@ -164,6 +163,7 @@ def rd_list(request):
                 for t in output_templates_for(source_kinds("rundown"), "docx")
             ],
             "col_names": _col_suggestions(),
+            "template_options": rd_templates.profile_options(),
             "odf_available": office_pdf.available(),
             "msg": msg,
         },
@@ -179,6 +179,7 @@ def rd_create(request):
     title = (request.POST.get("title") or "").strip()[:100]
     remark = (request.POST.get("remark") or "").strip()[:255]
     colname = (request.POST.get("colname") or "").strip()[:50]
+    template_code = rd_templates.valid_profile_code(request.POST.get("template_code"))
     if rdate is None or not title:
         return redirect("/rundown/?msg=badinput")
 
@@ -191,6 +192,7 @@ def rd_create(request):
         create_time=datetime.now(),
         remark=remark,
         colname=colname,
+        template_code=template_code,
     )
     _register_col(colname)
     url = f"/rundown/{rundown.id}/edit/"
@@ -326,7 +328,7 @@ def rd_append_docs(request):
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
 
-    prefix = title_prefix_for("rundown")
+    prefix = rd_templates.title_prefix_for_rundown(rundown)
     existing = set(
         RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list(
             "doc_id", flat=True

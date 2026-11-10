@@ -8,4 +8,5 @@ urlpatterns = [
     path("", template_views.template_page, name="templates"),
     path("type/<str:code>/", template_views.template_type_detail, name="templates_type"),
     path("tokens/", template_views.template_tokens, name="templates_tokens"),
+    path("columns/", template_views.template_columns, name="templates_columns"),
 ]

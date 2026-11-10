@@ -73,6 +73,18 @@
         <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
                maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
       </div>
+      <div class="col-6 lg:col-3">
+        <label class="form-label" for="rdMetaTpl">模板方案</label>
+        <select class="form-control form-control-sm" id="rdMetaTpl" name="template_code">
+          <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
+          {% for tpl in template_options %}
+            <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text">
+          当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}
+        </div>
+      </div>
       <div class="col">
         <label class="form-label" for="rdMetaRemark">备注（选填）</label>
         <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="{{ rd.remark }}">

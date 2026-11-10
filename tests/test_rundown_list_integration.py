@@ -13,7 +13,8 @@ from django.test import Client
 from docx import Document
 
 from core import office_pdf, rbac
-from core.models import OAUser, Rundown, RundownItem
+from core.models import FormType, OAUser, Rundown, RundownCol, RundownItem
+from core.output.templates import save_output_template
 
 pytestmark = pytest.mark.integration
 
@@ -40,6 +41,21 @@ def _docx_text(data: bytes) -> str:
     return "\n".join(parts)
 
 
+@pytest.fixture
+def media_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "MEDIA_ROOT", str(tmp_path))
+    return tmp_path
+
+
+def _custom_docx(text: str) -> bytes:
+    document = Document()
+    document.add_paragraph(text)
+    document.add_paragraph("{i_seq}. {i_title}")
+    stream = BytesIO()
+    document.save(stream)
+    return stream.getvalue()
+
+
 def _make(title: str, rdate: date, *, colname: str = "时政", items: int = 0) -> Rundown:
     rundown = Rundown.objects.create(
         rdate=rdate,
@@ -57,6 +73,27 @@ def _make(title: str, rdate: date, *, colname: str = "时政", items: int = 0) -
             duration="1:00",
         )
     return rundown
+
+
+def test_create_and_meta_store_template_code(editor_client, db):
+    FormType.objects.create(code="rd_tpl_a", name="栏目A方案", source="rundown")
+    response = editor_client.post("/rundown/create/", {
+        "rdate": "2026-11-10", "title": "模板方案单", "colname": "栏目A",
+        "template_code": "rd_tpl_a",
+    })
+    assert response.status_code == 302
+    rundown = Rundown.objects.get(title="模板方案单")
+    assert rundown.template_code == "rd_tpl_a"
+
+    response = editor_client.post("/rundown/%d/meta/" % rundown.id, {
+        "title": "模板方案单改", "colname": "栏目A", "remark": "",
+        "template_code": "",
+    })
+    assert response.status_code == 302
+    rundown.refresh_from_db()
+    assert rundown.template_code == ""
+    assert "name=\"template_code\"" in editor_client.get(
+        "/rundown/%d/edit/" % rundown.id).content.decode("utf-8")
 
 
 def test_list_is_global_and_filters_by_date_and_keyword(editor_client, db):
@@ -97,6 +134,19 @@ def test_list_paginates(editor_client, db):
     assert "第 2 / 2 页" in second
     assert "批量-24" in first and "批量-24" not in second
     assert "批量-00" in second and "批量-00" not in first
+
+
+def test_export_uses_column_profile(editor_client, db, media_root):
+    FormType.objects.create(code="export_news", name="导出新闻方案", source="rundown")
+    save_output_template(
+        "export_news", "docx", "新闻模板",
+        _custom_docx("EXPORT-NEWS-TEMPLATE"), "news.docx")
+    RundownCol.objects.create(name="新闻", template_code="export_news")
+    rundown = _make("按栏目方案导出", date(2026, 11, 10), colname="新闻", items=1)
+
+    response = editor_client.get("/rundown/export/", {"ids": str(rundown.id)})
+    assert response.status_code == 200
+    assert "EXPORT-NEWS-TEMPLATE" in _docx_text(response.content)
 
 
 def test_export_follows_current_filter(editor_client, db):

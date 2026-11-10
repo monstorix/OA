@@ -227,6 +227,8 @@ class Rundown(models.Model):
     mod_time = NaiveDateTimeField(null=True, blank=True)
     remark = models.CharField(max_length=255, default="")
     colname = models.CharField(max_length=50, default="")
+    # 输出模板方案（FormType.code）；为空表示走栏目/全局回退。
+    template_code = models.CharField(max_length=20, blank=True, default="", db_index=True)
 
     class Meta:
         managed = True
@@ -265,11 +267,12 @@ class RundownItem(models.Model):
 
 
 class RundownCol(models.Model):
-    """栏目字典。"""
+    """栏目字典；template_code 指向 source=rundown 的模板方案。"""
 
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=50, unique=True)
     sortno = models.IntegerField(default=0)
+    template_code = models.CharField(max_length=20, blank=True, default="")
 
     class Meta:
         managed = True

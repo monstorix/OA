@@ -5,6 +5,7 @@
     /templates/                表单类型列表
     /templates/type/<code>/    类型详情（files / tokens / settings）
     /templates/tokens/         令牌手册 + 全局静态令牌
+    /templates/columns/        栏目字典与模板方案映射
 
 旧 URL（``?doc=<code>``、``?new_type=1``）保持兼容渲染，
 所有 ``?download=...`` 仍由 ``/templates/`` 处理。
@@ -19,11 +20,12 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from django.db import IntegrityError
+from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core import office_pdf
+from core import office_pdf, rd_templates
 from core.common import to_int
 from core.decorators import require_perm, role_required
 from core.formtypes import (
@@ -46,7 +48,7 @@ from core.http_utils import (
     attachment_response,
     inline_pdf_response,
 )
-from core.models import FormType, OutputTpl, RundownCol, StaticToken
+from core.models import FormType, OutputTpl, Rundown, RundownCol, StaticToken
 from core.output.contracts import (
     TOKEN_KEY_RE,
     alias_tokens,
@@ -101,9 +103,12 @@ MESSAGES = {
     "typeok": "表单类型已保存。",
     "typedel": "表单类型已删除。",
     "typebusy": "该表单类型下还有模板，请先在模板列表中删除它们。",
+    "typeref": "该模板方案仍被栏目或串联单引用，请先解除关联。",
     "typecode": "类型编码需为小写字母/数字/短横线，且以字母开头（不超过 20 字符）。",
     "typcdup": "类型编码已被占用。",
     "colsaved": "栏目已登记。",
+    "colsave": "栏目模板方案已保存。",
+    "coldup": "栏目名称已存在。",
     "coldeleted": "栏目已删除。",
     "fileok": "模板已上传。同格式可保存多套，设为默认的那套用于下载与 PDF。",
     "filedel": "模板已删除，生效模板自动切换到默认或最早一套。",
@@ -644,6 +649,9 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         if row is not None:
             if OutputTpl.objects.filter(kind=row.code).exists():
                 return redirect(_url(back, msg="typebusy"))
+            if (RundownCol.objects.filter(template_code=row.code).exists()
+                    or Rundown.objects.filter(template_code=row.code).exists()):
+                return redirect(_url(back, msg="typeref"))
             was_active = row.code == active_doc
             row.delete()
             if was_active:
@@ -652,8 +660,10 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
 
     if action == "col_add":
         name = _clip(request.POST.get("name"), 50)
+        code = rd_templates.valid_profile_code(request.POST.get("template_code"))
         if name:
-            RundownCol.objects.get_or_create(name=name, defaults={"sortno": 0})
+            RundownCol.objects.get_or_create(
+                name=name, defaults={"sortno": 0, "template_code": code})
         return redirect(_url(back, msg="colsaved"))
 
     if action == "col_delete":
@@ -879,3 +889,67 @@ def template_tokens(request):
         },
     }
     return render(request, "templates/tokens.html", context)
+
+
+@role_required()
+def template_columns(request):
+    """栏目字典：栏目 → 模板方案（source=rundown 的 FormType）。"""
+    denied = require_perm(request, "templates.manage", raise_exception=True)
+    if denied:
+        return denied
+    post_url = reverse("templates_columns")
+    if request.method == "POST":
+        action = (request.POST.get("action") or "").strip()
+        if action == "col_add":
+            name = _clip(request.POST.get("name"), 50)
+            code = rd_templates.valid_profile_code(request.POST.get("template_code"))
+            if name:
+                row, created = RundownCol.objects.get_or_create(
+                    name=name, defaults={"sortno": 0, "template_code": code})
+                if not created:
+                    row.template_code = code
+                    row.save(update_fields=["template_code"])
+            return redirect(_url(post_url, msg="colsaved"))
+        if action == "col_save":
+            row = RundownCol.objects.filter(pk=to_int(request.POST.get("id"), 0)).first()
+            name = _clip(request.POST.get("name"), 50)
+            if row is not None and name:
+                if RundownCol.objects.filter(name=name).exclude(pk=row.pk).exists():
+                    return redirect(_url(post_url, msg="coldup"))
+                row.name = name
+                row.sortno = to_int(request.POST.get("sortno"), 0)
+                row.template_code = rd_templates.valid_profile_code(
+                    request.POST.get("template_code"))
+                row.save(update_fields=["name", "sortno", "template_code"])
+            return redirect(_url(post_url, msg="colsave"))
+        if action == "col_delete":
+            RundownCol.objects.filter(pk=to_int(request.POST.get("id"), 0)).delete()
+            return redirect(_url(post_url, msg="coldeleted"))
+        return redirect(post_url)
+
+    columns = list(RundownCol.objects.order_by("sortno", "id"))
+    usage = {
+        row["colname"]: row["n"]
+        for row in Rundown.objects.exclude(colname="")
+        .values("colname").annotate(n=Count("id"))
+    }
+    profiles = list(rd_templates.profile_options())
+    profile_names = {row.code: row.name for row in profiles}
+    rows = [
+        {
+            "id": row.id,
+            "name": row.name,
+            "sortno": row.sortno,
+            "template_code": row.template_code,
+            "template_name": profile_names.get(row.template_code, ""),
+            "usage": usage.get(row.name, 0),
+        }
+        for row in columns
+    ]
+    return render(request, "templates/columns.html", {
+        "message": _msg_text(request),
+        "list_url": reverse("templates"),
+        "post_url": post_url,
+        "columns": rows,
+        "profiles": profiles,
+    })

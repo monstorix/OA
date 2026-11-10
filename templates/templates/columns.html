@@ -1,0 +1,112 @@
+{% extends "base_bs6.html" %}
+{% block title %}栏目字典 · 模板工作台 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{{ list_url }}" aria-label="返回模板工作台" title="返回模板工作台">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">栏目字典</h1>
+    <span class="app-page-sub">栏目决定串联单的默认模板方案；一份单也可以单独覆盖。</span>
+  </div>
+</header>
+
+{% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+
+<section class="card card-body mb-3">
+  <h2 class="h6 mb-3">登记栏目</h2>
+  <form method="post" action="{{ post_url }}" class="row g-2 align-items-end">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="col_add">
+    <div class="col-12 sm:col-5">
+      <label class="form-label" for="colNewName">栏目名称</label>
+      <input class="form-control form-control-sm" id="colNewName" type="text"
+             name="name" maxlength="50" required>
+    </div>
+    <div class="col-12 sm:col-4">
+      <label class="form-label" for="colNewTpl">默认模板方案</label>
+      <select class="form-control form-control-sm" id="colNewTpl" name="template_code">
+        <option value="">未指定（全局默认）</option>
+        {% for tpl in profiles %}
+          <option value="{{ tpl.code }}">{{ tpl.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 sm:col-3">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记栏目
+      </button>
+    </div>
+  </form>
+</section>
+
+<section class="app-list">
+  <header class="app-list-head">
+    <h2 class="app-list-title">栏目与模板方案</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ columns|length }} 个栏目</span>
+    <span class="app-list-hint">栏目名称需与串联单的整单栏目一致；未匹配时回退全局默认。</span>
+  </header>
+  {% if columns %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle">
+        <thead>
+          <tr>
+            <th scope="col">栏目名称</th>
+            <th scope="col" style="width:7rem;">排序</th>
+            <th scope="col">默认模板方案</th>
+            <th scope="col">使用中</th>
+            <th scope="col" style="width:9rem;">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for col in columns %}
+          <tr>
+            <td>
+              <form id="colForm{{ col.id }}" method="post" action="{{ post_url }}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="col_save">
+                <input type="hidden" name="id" value="{{ col.id }}">
+                <input class="form-control form-control-sm" type="text" name="name"
+                       maxlength="50" value="{{ col.name }}" required>
+              </form>
+            </td>
+            <td>
+              <input class="form-control form-control-sm" form="colForm{{ col.id }}"
+                     type="number" name="sortno" value="{{ col.sortno }}">
+            </td>
+            <td>
+              <select class="form-control form-control-sm" form="colForm{{ col.id }}"
+                      name="template_code">
+                <option value=""{% if not col.template_code %} selected{% endif %}>未指定（全局默认）</option>
+                {% for tpl in profiles %}
+                  <option value="{{ tpl.code }}"{% if col.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+                {% endfor %}
+              </select>
+              {% if col.template_code and not col.template_name %}
+                <div class="form-text theme-warning">方案不存在或已停用，将回退全局默认。</div>
+              {% endif %}
+            </td>
+            <td><span class="badge badge-subtle theme-secondary">{{ col.usage }} 份</span></td>
+            <td class="text-nowrap">
+              <button class="btn-outline theme-secondary btn-sm" type="submit" form="colForm{{ col.id }}">保存</button>
+              <form method="post" action="{{ post_url }}" class="d-inline"
+                    data-confirm="确定删除栏目「{{ col.name }}」吗？已建单不会被删除。" data-danger>
+                {% csrf_token %}
+                <input type="hidden" name="action" value="col_delete">
+                <input type="hidden" name="id" value="{{ col.id }}">
+                <button class="btn-subtle theme-danger btn-sm" type="submit">删除</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-4">
+      <p class="mb-0 fg-3">还没有栏目，可在上方登记。</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

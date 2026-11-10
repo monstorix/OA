@@ -34,7 +34,7 @@
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
         <label class="form-label mb-0" for="rdDocxTpl">文档模板</label>
         <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="文档文件模板" style="max-width:14rem;">
-          <option value="0">默认模板</option>
+          <option value="0">按各单方案</option>
           {% for tpl in output_tpls %}
             <option value="{{ tpl.id }}">{{ tpl.type_name }} · {{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
           {% endfor %}
@@ -278,6 +278,16 @@
       <div class="mb-3">
         <label class="form-label" for="rdColIn">整单栏目（可留空）</label>
         <input class="form-control form-control-sm" type="text" name="colname" id="rdColIn" list="rdColList" maxlength="50">
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="rdNewTpl">模板方案</label>
+        <select class="form-control form-control-sm" id="rdNewTpl" name="template_code">
+          <option value="">按栏目自动</option>
+          {% for tpl in template_options %}
+            <option value="{{ tpl.code }}">{{ tpl.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text">留空时按栏目字典匹配；也可为这份单固定一套方案。</div>
       </div>
       <div class="mb-0">
         <label class="form-label" for="rdNewRemark">备注（选填）</label>

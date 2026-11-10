@@ -448,55 +448,16 @@
 
 {% if active_source == 'rundown' %}
 <section class="card card-body mb-3">
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h2 class="h6 mb-0">栏目字典</h2>
-    <span class="app-page-sub">仅作为串联单编排页的输入建议</span>
-    <span class="badge badge-subtle theme-secondary ms-auto">{{ columns|length }}</span>
-  </div>
-  <form method="post" action="{{ post_url }}" class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="col_add">
-    <input class="form-control form-control-sm" type="text" name="name" maxlength="50"
-           placeholder="栏目名称" list="colList" style="max-width:16rem;" required>
-    <button class="btn-outline theme-secondary btn-sm" type="submit">
-      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记栏目
-    </button>
-  </form>
-  {% if columns %}
-    <div class="table-responsive">
-      <table class="table table-sm table-hover align-middle mb-0 app-table">
-        <thead>
-          <tr>
-            <th scope="col">栏目名称</th>
-            <th scope="col" style="width:6rem;">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for col in columns %}
-          <tr>
-            <td>{{ col.name }}</td>
-            <td>
-              <form method="post" action="{{ post_url }}"
-                    data-confirm="确定删除栏目「{{ col.name }}」吗？" data-danger>
-                {% csrf_token %}
-                <input type="hidden" name="action" value="col_delete">
-                <input type="hidden" name="id" value="{{ col.id }}">
-                <button class="btn-subtle theme-danger btn-sm" type="submit">删除</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div>
+      <h2 class="h6 mb-1">栏目字典</h2>
+      <p class="app-page-sub mb-0">栏目是串联单的输入建议，也是默认模板方案的映射入口。</p>
     </div>
-  {% else %}
-    <p class="app-page-sub mb-0">还没有栏目，可在上方登记。</p>
-  {% endif %}
+    <a class="btn-outline theme-secondary btn-sm ms-auto" href="{% url 'templates_columns' %}">
+      <i class="bi bi-table me-1" aria-hidden="true"></i>管理栏目与模板方案
+    </a>
+  </div>
 </section>
-
-<datalist id="colList">
-  {% for col in columns %}<option value="{{ col.name }}">{% endfor %}
-</datalist>
 {% endif %}
 
 <section class="card card-body mb-3">

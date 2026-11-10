@@ -33,7 +33,7 @@ from core.models import Rundown, RundownItem
 
 from core.common import to_int
 
-from core.formtypes import title_prefix_for
+from core import rd_templates
 from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col
 
 
@@ -67,6 +67,12 @@ def rd_edit(request, rd_id: int):
     list_url = _list_back(request) or reverse("rd_list")
     total_seconds, bad_count = _duration_sum(rows)
     enabled = list(EDIT_KEYS)
+    template_options = rd_templates.profile_options()
+    effective_template = rd_templates.profile_code_for(rundown)
+    effective_template_name = next(
+        (row.name for row in template_options if row.code == effective_template),
+        effective_template,
+    )
     msg_map = {
         "saved": "已保存。",
         "appcol": "已把整单栏目应用到全部条目。",
@@ -87,6 +93,9 @@ def rd_edit(request, rd_id: int):
             "bad_duration": bad_count,
             "show_duration": True,
             "col_names": _col_suggestions(),
+            "template_options": template_options,
+            "effective_template": effective_template,
+            "effective_template_name": effective_template_name,
             "odf_available": office_pdf.available(),
             "msg": msg_map.get((request.GET.get("msg") or "").strip(), ""),
         },
@@ -106,12 +115,17 @@ def rd_meta(request, rd_id: int):
         return _edit_redirect(rd_id, request)
     colname = (request.POST.get("colname") or "").strip()[:50]
     remark = (request.POST.get("remark") or "").strip()[:255]
-    Rundown.objects.filter(pk=rd_id).update(
-        title=title,
-        colname=colname,
-        remark=remark,
-        mod_time=datetime.now(),
-    )
+    values = {
+        "title": title,
+        "colname": colname,
+        "remark": remark,
+        "mod_time": datetime.now(),
+    }
+    # 旧表单/外部脚本不带 template_code 时不要清掉已绑定的方案。
+    if "template_code" in request.POST:
+        values["template_code"] = rd_templates.valid_profile_code(
+            request.POST.get("template_code"))
+    Rundown.objects.filter(pk=rd_id).update(**values)
     _register_col(colname)
     return _edit_redirect(rd_id, request, "saved")
 
@@ -178,7 +192,7 @@ def rd_add_doc(request, rd_id: int):
     if RundownItem.objects.filter(rundown_id=rd_id, doc_id=doc_id).exists():
         return JsonResponse({"ok": True, "dup": True})
 
-    prefix = title_prefix_for("rundown")
+    prefix = rd_templates.title_prefix_for_rundown(rundown)
     snapshot = _doc_snapshot(doc_id, prefix)
     if snapshot is None:
         return JsonResponse({"ok": False, "msg": "稿件不存在"}, status=404)

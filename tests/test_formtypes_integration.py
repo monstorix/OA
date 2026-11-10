@@ -15,10 +15,10 @@ from docx import Document
 from io import BytesIO
 from pathlib import Path
 
-from core import rbac
+from core import rbac, rd_templates
 from core.formtypes import source_kinds, source_of, type_by_code
 from core.http_utils import DOCX_CONTENT_TYPE
-from core.models import FormType, OAUser, OutputTpl
+from core.models import FormType, OAUser, OutputTpl, Rundown, RundownCol
 from core.output.docx import build_builtin_docx
 from core.output.templates import (
     delete_output_template,
@@ -271,3 +271,51 @@ def test_form_type_text_patterns_saved_and_used(editor_client, db):
     data = editor_client.get("/rundown/%d/text/" % rundown.id).json()
     assert data["text"].startswith("【时政】2026-11-07")
     assert "\r\n1、第一条（1:20）" in data["text"]
+
+
+def test_rundown_profile_resolution(editor_client, db, media_root):
+    """本单方案优先于栏目方案，栏目方案优先于全局默认。"""
+    from datetime import date, datetime
+
+    FormType.objects.create(code="col_news", name="新闻栏目组", source="rundown")
+    FormType.objects.create(code="col_special", name="专题栏目组", source="rundown")
+    base = save_output_template(
+        "rundown", "docx", "默认", build_builtin_docx("rundown"), "default.docx")
+    news = save_output_template(
+        "col_news", "docx", "新闻", build_builtin_docx("rundown"), "news.docx")
+    special = save_output_template(
+        "col_special", "docx", "专题", build_builtin_docx("rundown"), "special.docx")
+    RundownCol.objects.create(name="新闻", template_code="col_news")
+    rd = Rundown.objects.create(
+        rdate=date(2026, 11, 10), title="方案测试", colname="新闻",
+        create_time=datetime(2026, 11, 10, 8, 0))
+
+    path, _ = rd_templates.resolve_for(rd, "docx")
+    assert path and path.name == Path(news.file.name).name
+    assert rd_templates.profile_code_for(rd) == "col_news"
+
+    rd.template_code = "col_special"
+    rd.save(update_fields=["template_code"])
+    path, _ = rd_templates.resolve_for(rd, "docx")
+    assert path and path.name == Path(special.file.name).name
+
+    rd.template_code = ""
+    rd.colname = "不存在"
+    rd.save(update_fields=["template_code", "colname"])
+    path, _ = rd_templates.resolve_for(rd, "docx")
+    assert path and path.name == Path(base.file.name).name
+
+
+def test_columns_page_maps_profile(editor_client, db):
+    FormType.objects.create(code="col_map", name="映射栏目组", source="rundown")
+    response = editor_client.get("/templates/columns/")
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "栏目字典" in html and "映射栏目组" in html
+
+    response = editor_client.post("/templates/columns/", {
+        "action": "col_add", "name": "映射栏目", "template_code": "col_map",
+    })
+    assert response.status_code == 302
+    row = RundownCol.objects.get(name="映射栏目")
+    assert row.template_code == "col_map"

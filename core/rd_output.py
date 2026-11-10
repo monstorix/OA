@@ -29,7 +29,6 @@ from core.http_utils import (
     inline_pdf_response,
     pdf_stage_response,
 )
-from core.formtypes import source_kinds, text_patterns_for
 from core.models import Rundown
 from core.output import assemble, html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
@@ -37,11 +36,8 @@ from core.output.merge import merge_docx
 from core.output.packaging import ArchiveEntry, zip_entries
 from core.output.pipeline import render_docx, render_xlsx_table
 from core.output.sources import Source
-from core.output.templates import (
-    RESERVE_KEEP,
-    norm_reserve_policy,
-    resolve_template_info_for,
-)
+from core.output.templates import RESERVE_KEEP, norm_reserve_policy
+from core.rd_templates import resolve_for, text_patterns_for_rundown
 from core.rd_common import (
     COL_LABELS,
     EDIT_KEYS,
@@ -70,7 +66,7 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
     ``path`` 可由批量导出传入指定模板；为 None 时读取默认模板与预留行策略。
     """
     if path is None:
-        path, reserve_policy = resolve_template_info_for(source_kinds("rundown"), "docx")
+        path, reserve_policy = resolve_for(rd, "docx")
     reserve_policy = norm_reserve_policy(reserve_policy)
     if path is None and not use_builtin:
         return None
@@ -153,7 +149,7 @@ def _text_export(rd: Rundown, rows: list[dict]) -> str:
         }
         for seq, row in enumerate(rows, start=1)
     ]
-    head_pattern, item_pattern = text_patterns_for("rundown")
+    head_pattern, item_pattern = text_patterns_for_rundown(rd)
     return html_layout.text_document(
         head_pattern=head_pattern,
         item_pattern=item_pattern,
@@ -238,8 +234,7 @@ def _xlsx_download(rundown: Rundown, data: bytes, fmt: str = "xlsx") -> HttpResp
 
 
 def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") -> HttpResponse:
-    path, reserve_policy = resolve_template_info_for(
-        source_kinds("rundown"), "xlsx", xlsx_tpl_id)
+    path, reserve_policy = resolve_for(rundown, "xlsx", xlsx_tpl_id)
     if path is not None and path.exists():
         try:
             return _xlsx_download(
@@ -341,8 +336,8 @@ def rd_export(request):
     if denied:
         return denied
 
-    docx_tpl, docx_policy = resolve_template_info_for(
-        source_kinds("rundown"), "docx", to_int(request.GET.get("docx_tpl"), 0))
+    # 显式 docx_tpl 是“整批强制模板”；不传时每份串联单按自己的方案解析。
+    forced_tpl = to_int(request.GET.get("docx_tpl"), 0)
 
     from_raw = (request.GET.get("from") or "").strip()
     to_raw = (request.GET.get("to") or "").strip()
@@ -398,8 +393,9 @@ def rd_export(request):
 
     datas = []
     for rundown in ordered:
+        path, policy = resolve_for(rundown, "docx", forced_tpl)
         data = rundown_docx_bytes(
-            rundown, use_builtin=True, path=docx_tpl, reserve_policy=docx_policy)
+            rundown, use_builtin=True, path=path, reserve_policy=policy)
         if data is None:
             return _export_error("串联单文档模板不可用")
         datas.append(data)
@@ -514,7 +510,7 @@ def rd_pdf(request, rd_id: int):
     name = f"串联单_{stamp}_{rundown.title or '未命名'}.pdf"
     if (request.GET.get("raw") or "").strip() == "1":
         docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
-        path, policy = resolve_template_info_for(source_kinds("rundown"), "docx", docx_tpl_id)
+        path, policy = resolve_for(rundown, "docx", docx_tpl_id)
         data = rundown_docx_bytes(
             rundown, use_builtin=True, path=path, reserve_policy=policy)
         if data is None:
