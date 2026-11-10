@@ -9,58 +9,82 @@
      data-csrf="{{ csrf_token }}">
   <div class="d-flex flex-wrap align-items-center gap-2">
     <span class="badge badge-subtle theme-info" id="boCount">已选 0 篇</span>
-    <button type="button" class="btn-subtle theme-secondary btn-sm" id="boClear">清空选择</button>
+    <button type="button" class="btn-subtle theme-secondary btn-sm" id="boClear"
+            title="清空所有已勾选的稿件">清空选择</button>
+
     {% if 'docs.export' in permissions %}
-      <select id="boOutFmt" class="form-control form-control-sm" aria-label="打包格式" style="max-width:6.5rem;">
+      <span class="vr" aria-hidden="true"></span>
+      <span class="fg-3 small text-nowrap">稿件导出</span>
+      <select id="boOutFmt" class="form-control form-control-sm" aria-label="打包下载格式"
+              title="仅用于「打包下载」：每篇稿件生成的文件格式" style="max-width:6.5rem;">
         <option value="docx">DOCX</option>
         {% if odf_available %}<option value="odt">ODT</option>{% endif %}
       </select>
-      <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload">
-        <i class="bi bi-download me-1"></i>打包下载
+      <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload"
+              title="逐篇导出：每篇稿件生成独立文件，多篇自动打包成 ZIP 下载">
+        <i class="bi bi-download me-1" aria-hidden="true"></i>打包下载
       </button>
       <div class="position-relative">
-        <button type="button" class="btn-outline theme-secondary btn-sm"
-                data-bs-toggle="menu" aria-expanded="false">
-          <i class="bi bi-files me-1" aria-hidden="true"></i>合并为一篇
+        <button type="button" class="btn-outline theme-primary btn-sm"
+                data-bs-toggle="menu" aria-expanded="false"
+                title="合并导出：把选中的多篇稿件按选中顺序合成一份文档文件；不会合并稿件记录"
+                aria-label="合并为一份文件">
+          <i class="bi bi-files me-1" aria-hidden="true"></i>合并为一份文件
         </button>
         <div class="menu">
-          <button type="button" class="menu-item" id="boMergeDocx">下载 DOCX</button>
+          <button type="button" class="menu-item" id="boMergeDocx"
+                  title="把选中稿件合并成一份 DOCX">导出为一份 DOCX</button>
           {% if odf_available %}
-            <button type="button" class="menu-item" id="boMergeOdt">下载 ODT</button>
+            <button type="button" class="menu-item" id="boMergeOdt"
+                    title="把选中稿件合并成一份 ODT">导出为一份 ODT</button>
           {% endif %}
-          <button type="button" class="menu-item" id="boMergePdf">打印 PDF</button>
+          <button type="button" class="menu-item" id="boMergePdf"
+                  title="合并成一份文档后打开打印窗口">合并后打印 PDF</button>
         </div>
       </div>
     {% endif %}
+
     {% if 'docform.use' in permissions %}
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform">
-        <i class="bi bi-printer me-1"></i>打印审播单
+      <span class="vr" aria-hidden="true"></span>
+      <span class="fg-3 small text-nowrap">审播单</span>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform"
+              title="按审播单模板打印选中稿件：多篇汇总在同一份审播单里">
+        <i class="bi bi-printer me-1" aria-hidden="true"></i>打印审播单
       </button>
       <div class="position-relative">
         <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
                 data-bs-toggle="menu" aria-expanded="false"
-                title="导出审播单" aria-label="导出审播单">
+                title="导出审播单文件：文字文档或表格" aria-label="导出审播单">
           <i class="bi bi-download" aria-hidden="true"></i>
         </button>
         <div class="menu">
-          <button type="button" class="menu-item" id="boDocformDocx">下载文字文档（DOCX）</button>
+          <button type="button" class="menu-item" id="boDocformDocx"
+                  title="按审播单模板导出文字文档（DOCX）">下载文字文档（DOCX）</button>
           {% if odf_available %}
-            <button type="button" class="menu-item" id="boDocformOdt">下载文字文档（ODT）</button>
+            <button type="button" class="menu-item" id="boDocformOdt"
+                    title="按审播单模板导出文字文档（ODT）">下载文字文档（ODT）</button>
           {% endif %}
-          <button type="button" class="menu-item" id="boDocformXlsx">下载表格（XLSX）</button>
+          <button type="button" class="menu-item" id="boDocformXlsx"
+                  title="按审播单模板导出表格（XLSX）">下载表格（XLSX）</button>
           {% if odf_available %}
-            <button type="button" class="menu-item" id="boDocformOds">下载表格（ODS）</button>
+            <button type="button" class="menu-item" id="boDocformOds"
+                    title="按审播单模板导出表格（ODS）">下载表格（ODS）</button>
           {% endif %}
         </div>
       </div>
     {% endif %}
+
     {% if 'rundown.edit' in permissions %}
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="boRdAppend">
-        <i class="bi bi-list-check me-1"></i>加入串联单
+      <span class="vr" aria-hidden="true"></span>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boRdAppend"
+              title="把选中稿件追加到一份播出串联单的末尾">
+        <i class="bi bi-list-check me-1" aria-hidden="true"></i>加入串联单
       </button>
     {% endif %}
+
     {% if 'docs.tag' in permissions and tag_options %}
-      <span class="fg-3 small">挂接标签</span>
+      <span class="vr" aria-hidden="true"></span>
+      <span class="fg-3 small text-nowrap">挂接标签</span>
       <select id="boTag" class="form-control form-control-sm" aria-label="批量挂接标签" style="max-width:13rem;">
         <option value="0">选择标签…</option>
         {% for tag in tag_options %}

@@ -52,6 +52,27 @@
         <span class="badge badge-subtle theme-secondary">共 {{ total }} 条</span>
         <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
         <div class="app-list-actions">
+          {# 平台筛选与检索页同一口径；切换即提交，保留存储池/记者筛选与当前排序 #}
+          <form class="d-inline-flex align-items-center gap-2" method="get" action="{% url 'docs_list' %}">
+            <span class="app-list-hint">平台</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="平台筛选">
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="type" value=""{% if not type_filter %} checked{% endif %} data-auto-submit>全部
+              </label>
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="type" value="0"{% if type_filter == '0' %} checked{% endif %} data-auto-submit>标准
+              </label>
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="type" value="1"{% if type_filter == '1' %} checked{% endif %} data-auto-submit>新媒
+              </label>
+            </div>
+            {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
+            {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
+            {% if sort_key %}
+              <input type="hidden" name="sort" value="{{ sort_key }}">
+              <input type="hidden" name="dir" value="{{ sort_dir }}">
+            {% endif %}
+          </form>
           <span class="app-list-hint">排序</span>
           <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
             <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
@@ -191,17 +212,27 @@
   </div>
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-inbox fs-2xl fg-3"></i>
-    <h2 class="h5 mt-3 mb-1">
-      {% if 'docs.edit.any' not in permissions %}还没有属于您的稿件{% else %}稿件库还没有稿件{% endif %}
-    </h2>
-    {% if 'docs.create' in permissions %}
-      <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
+    <i class="bi bi-inbox fs-2xl fg-3" aria-hidden="true"></i>
+    {% if filter_note %}
+      <h2 class="h5 mt-3 mb-1">没有符合筛选条件的稿件</h2>
+      <p class="fg-3 mb-3">当前筛选：{{ filter_note }}</p>
       <div>
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-          <i class="bi bi-upload me-1"></i>上传稿件
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
+          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>查看全部稿件
         </a>
       </div>
+    {% else %}
+      <h2 class="h5 mt-3 mb-1">
+        {% if 'docs.edit.any' not in permissions %}还没有属于您的稿件{% else %}稿件库还没有稿件{% endif %}
+      </h2>
+      {% if 'docs.create' in permissions %}
+        <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
+        <div>
+          <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
+            <i class="bi bi-upload me-1"></i>上传稿件
+          </a>
+        </div>
+      {% endif %}
     {% endif %}
   </div>
 {% endif %}

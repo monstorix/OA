@@ -1058,7 +1058,9 @@ def test_docform_page_is_merged_into_docs_batch_bar(editor_client, db):
     assert 'data-docform-url="/docform/print/"' in html
     assert 'data-docform-docx-url="/docform/docx/"' in html
     assert 'data-docform-xlsx-url="/docform/xlsx/"' in html
-    assert "合并为一篇" in html
+    # 合并导出的是文件而不是稿件记录：文案必须写明「一份文件」，避免误解为合并单据
+    assert "合并为一份文件" in html
+    assert "不会合并稿件记录" in html
     assert 'id="boMergeDocx"' in html and 'id="boMergePdf"' in html
     assert "批量改元数据" not in html
     assert "把稿件加入串联单" in html, "加入串联单弹窗标题应明确是选择目标单"

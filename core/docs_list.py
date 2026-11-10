@@ -64,6 +64,10 @@ def doc_list(request):
     # 不传时按站点开关（默认只看热区）；pool=all 表示热区与冷备都看。
     pool_filter = (request.GET.get("pool") or "").strip()
     reporter_filter = to_int(request.GET.get("reporter"), 0)
+    # 平台筛选：与检索页同一口径（0=标准，1=新媒）；旧参数名 docType 兼容
+    type_filter = (request.GET.get("type") or request.GET.get("docType") or "").strip()
+    if type_filter not in ("0", "1"):
+        type_filter = ""
     queryset = (Doc.objects.all()
                 .filter(doc_scope.filter_q(user))
                 .defer("DocContent", "DocPlain"))
@@ -77,6 +81,11 @@ def doc_list(request):
         queryset = queryset.filter(doclist.pool_q(include_archived))
     if reporter_filter:
         queryset = queryset.filter(Reporter=reporter_filter)
+    if type_filter == "0":
+        # type 是历史可空字段，NULL 在列表里按「标准」展示，筛选口径要与展示一致
+        queryset = queryset.filter(Q(type=0) | Q(type__isnull=True))
+    elif type_filter == "1":
+        queryset = queryset.filter(type=1)
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
@@ -141,6 +150,8 @@ def doc_list(request):
         base_params.append("pool=%s" % pool_filter)
     if reporter_filter:
         base_params.append("reporter=%d" % reporter_filter)
+    if type_filter:
+        base_params.append("type=%s" % type_filter)
     filter_qs = ("&".join(base_params) + "&") if base_params else ""
     sort_params = list(base_params)
     if sort_key:
@@ -148,7 +159,7 @@ def doc_list(request):
     page_base = ("?" + "&".join(sort_params) + "&page=") if sort_params else "?page="
 
     filter_note = ""
-    if reporter_filter or pool_filter:
+    if reporter_filter or pool_filter or type_filter:
         bits = []
         if reporter_filter:
             name = (
@@ -156,8 +167,11 @@ def doc_list(request):
                 .values_list("username", flat=True).first() or ("#%d" % reporter_filter)
             )
             bits.append("记者：%s" % name)
-        bits.append({"1": "范围：冷备池", "0": "范围：热区",
-                     "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
+        if type_filter:
+            bits.append("平台：%s" % ("标准" if type_filter == "0" else "新媒"))
+        if reporter_filter or pool_filter:
+            bits.append({"1": "范围：冷备池", "0": "范围：热区",
+                         "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
         filter_note = " / ".join(bits)
 
     denied_messages = {
@@ -195,6 +209,7 @@ def doc_list(request):
             "filter_note": filter_note,
             "pool_filter": pool_filter,
             "reporter_filter": reporter_filter,
+            "type_filter": type_filter,
             "next_url": request.get_full_path(),
             "odf_available": office_pdf.available(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
