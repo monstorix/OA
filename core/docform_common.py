@@ -51,6 +51,7 @@ def _doc_values(
     doc: Doc,
     title_prefix: str,
     platform_names: dict[int, str],
+    with_content: bool = True,
 ) -> dict[str, str]:
     main_id = doc.Reporter or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
@@ -95,7 +96,8 @@ def _doc_values(
         "tags": "、".join(tag_values),
         "status": status_text,
         "docid": f"#{doc.id}",
-        "content": htmlsan.clean(doc.DocContent or ""),
+        # 校订表只需要可打印元数据；正文可能很大，按需才读取与清洗
+        "content": htmlsan.clean(doc.DocContent or "") if with_content else "",
     }
 
 

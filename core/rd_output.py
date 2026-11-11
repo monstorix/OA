@@ -16,10 +16,20 @@ from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.views.decorators.http import require_http_methods
 
 from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.decorators import role_required
+from core.print_corrections import (
+    RUNDOWN_ITEM_FIELDS,
+    VERSION as CORRECTION_VERSION,
+    PayloadError,
+    clean_value,
+    decode as decode_corrections,
+    encode as encode_corrections,
+    rundown_overrides,
+)
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
     ODS_CONTENT_TYPE,
@@ -42,6 +52,7 @@ from core.rd_common import (
     COL_LABELS,
     EDIT_KEYS,
     _duration_human,
+    _duration_norm,
     _duration_sum,
     _head_text,
     _item_rows,
@@ -60,10 +71,13 @@ WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五"
 def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
                        use_builtin: bool = False,
                        path: Path | None = None,
-                       reserve_policy: str = RESERVE_KEEP) -> bytes | None:
+                       reserve_policy: str = RESERVE_KEEP,
+                       overrides: dict | None = None) -> bytes | None:
     """用外部 DOCX 模板填充串联单；未上传时按 ``use_builtin`` 回退内置版式。
 
     ``path`` 可由批量导出传入指定模板；为 None 时读取默认模板与预留行策略。
+    ``overrides`` 是打印校订层（抬头 ``h`` + 条目 ``i``），只影响本次渲染；
+    时长合计会按校订后的条目重新计算。
     """
     if path is None:
         path, reserve_policy = resolve_for(rd, "docx")
@@ -71,6 +85,17 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
     if path is None and not use_builtin:
         return None
     rows = _item_rows(rd) if rows is None else rows
+    corrections = overrides or {}
+    head_corrections = corrections.get("h") or {}
+    item_corrections = corrections.get("i") or {}
+    if item_corrections:
+        rows = [dict(row) for row in rows]
+        for row in rows:
+            for field, value in (item_corrections.get(str(row["id"])) or {}).items():
+                if field in RUNDOWN_ITEM_FIELDS:
+                    row[field] = value
+    title_text = head_corrections.get("title", rd.title or "")
+    full_col = head_corrections.get("colname", rd.colname or "")
     total_seconds, bad = _duration_sum(rows)
     duration = _duration_human(total_seconds)
     if bad:
@@ -82,9 +107,9 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
         "{sitename}": site_name(),
         "{date}": date_text,
         "{weekday}": weekday,
-        "{title}": rd.title or "",
-        "{col}": rd.colname or "",
-        "{colname}": rd.colname or "",
+        "{title}": title_text,
+        "{col}": full_col,
+        "{colname}": full_col,
         "{totdur}": duration,
         "{count}": str(len(rows)),
         "{creator}": rd.creator_name or "",
@@ -110,7 +135,7 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
     for seq, row in enumerate(rows, start=1):
         item = {
             "{i_seq}": str(seq),
-            "{i_colname}": row["colname"] or rd.colname or "",
+            "{i_colname}": row["colname"] or full_col,
             "{i_title}": row["title"] or "",
             "{i_reporter}": row["reporter"] or "",
             "{i_duration}": row["duration"] or "",
@@ -497,9 +522,42 @@ def rd_print(request, rd_id: int):
     return redirect(url)
 
 
+def _rundown_overrides_from_post(request, rundown: Rundown, rows: list[dict]) -> dict:
+    """把编排页当前输入（``rn_*`` / ``md_*``）与库值比较，只保留真正改动。"""
+    head = {}
+    for field, name, limit in (("title", "md_title", 100),
+                               ("colname", "md_colname", 50)):
+        if name not in request.POST:
+            continue
+        value = clean_value(request.POST.get(name), limit)
+        if value != (getattr(rundown, field) or ""):
+            head[field] = value
+    items = {}
+    specs = (("col", "colname"), ("title", "title"), ("rep", "reporter"),
+             ("dur", "duration"), ("src", "source"), ("rem", "remark"))
+    for row in rows:
+        for suffix, field in specs:
+            name = f"rn_{row['id']}_{suffix}"
+            if name not in request.POST:
+                continue
+            if field == "duration":
+                # 与保存路径同口径：1:30 / 1分30秒 / 90 统一成 m:ss
+                value = _duration_norm(request.POST.get(name))[:20]
+            else:
+                value = clean_value(request.POST.get(name), RUNDOWN_ITEM_FIELDS[field])
+            if value != (row[field] or ""):
+                items.setdefault(str(row["id"]), {})[field] = value
+    return {"h": head, "i": items}
+
+
+@require_http_methods(["GET", "POST"])
 @role_required()
 def rd_pdf(request, rd_id: int):
-    """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
+    """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。
+
+    POST 来自编排页「打印 PDF」：把页面上尚未保存的修改（与库值比较后
+    只保留差异）压进 ``ov`` 再重定向回 GET。校订只影响本次打印，不写库。
+    """
     denied = _view_guard(request)
     if denied:
         return denied
@@ -508,11 +566,50 @@ def rd_pdf(request, rd_id: int):
         return redirect("rd_list")
     stamp = rundown.rdate.strftime("%Y%m%d") if rundown.rdate else datetime.now().strftime("%Y%m%d")
     name = f"串联单_{stamp}_{rundown.title or '未命名'}.pdf"
+
+    if request.method == "POST":
+        corrections = _rundown_overrides_from_post(request, rundown, _item_rows(rundown))
+        params = {}
+        if corrections["h"] or corrections["i"]:
+            try:
+                params["ov"] = encode_corrections({
+                    "v": CORRECTION_VERSION,
+                    "h": corrections["h"],
+                    "i": corrections["i"],
+                })
+            except PayloadError as exc:
+                return HttpResponse(str(exc), status=413,
+                                    content_type="text/plain; charset=utf-8")
+        tpl = (request.POST.get("docx_tpl") or "").strip()
+        if tpl:
+            params["docx_tpl"] = tpl
+        url = reverse("rd_pdf", args=[rd_id])
+        return redirect(url + ("?" + urlencode(params) if params else ""))
+
+    rows = _item_rows(rundown)
+    corrections = {}
+    ov_raw = (request.GET.get("ov") or "").strip()
+    if ov_raw:
+        try:
+            head, items = rundown_overrides(
+                decode_corrections(ov_raw), [row["id"] for row in rows])
+        except PayloadError as exc:
+            return HttpResponse(str(exc), status=400,
+                                content_type="text/plain; charset=utf-8")
+        if not head and not items:
+            return HttpResponse("校订参数与串联单不匹配，请重新校订后打印",
+                                status=400, content_type="text/plain; charset=utf-8")
+        corrections = {"h": head, "i": items}
+        if head.get("title"):
+            # 抬头标题被临时改过时，承载页/文件名也跟随，避免「标题对不上」
+            name = f"串联单_{stamp}_{head['title']}.pdf"
+
     if (request.GET.get("raw") or "").strip() == "1":
         docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
         path, policy = resolve_for(rundown, "docx", docx_tpl_id)
         data = rundown_docx_bytes(
-            rundown, use_builtin=True, path=path, reserve_policy=policy)
+            rundown, rows=rows, use_builtin=True, path=path, reserve_policy=policy,
+            overrides=corrections)
         if data is None:
             return HttpResponse("串联单文档模板不可用", status=503,
                                 content_type="text/plain; charset=utf-8")
@@ -525,7 +622,9 @@ def rd_pdf(request, rd_id: int):
     # 承载页先加载，再由浏览器用 raw=1 取 PDF，避免大文档塞进 HTML。
     raw_url = request.get_full_path()
     raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
-    return pdf_stage_response(request, title=name, pdf_url=raw_url)
+    response = pdf_stage_response(request, title=name, pdf_url=raw_url)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @role_required()

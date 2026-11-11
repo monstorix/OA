@@ -4,6 +4,7 @@
      data-docform-url="{% url 'docform_print' %}"
      data-docform-docx-url="{% url 'docform_docx' %}"
      data-docform-xlsx-url="{% url 'docform_xlsx' %}"
+     data-proof-url="{% url 'docform_proof_data' %}"
      data-options-url="{% url 'rd_options' %}"
      data-append-url="{% url 'rd_append_docs' %}"
      data-csrf="{{ csrf_token }}">
@@ -50,6 +51,10 @@
       <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform"
               title="按审播单模板打印选中稿件：多篇汇总在同一份审播单里">
         <i class="bi bi-printer me-1" aria-hidden="true"></i>打印审播单
+      </button>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boProof"
+              title="校订后打印：临时修改本次打印数据，不写回稿件库">
+        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>校订后打印
       </button>
       <div class="position-relative">
         <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -103,6 +108,51 @@
     {% endif %}
   </div>
 </div>
+
+{% if 'docform.use' in permissions %}
+<dialog class="dialog dialog-lg dialog-scrollable" id="docformProofModal">
+  <form method="post" action="{% url 'docform_pdf' %}" target="_blank" id="docformProofForm">
+    {% csrf_token %}
+    <input type="hidden" name="ids" id="docformProofIds">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5">校订后打印（审播单）</h2>
+      <button type="button" class="btn-close" data-close-proof aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <p class="app-page-sub mb-2">
+        只覆盖本次打印使用的文字，<strong>不会写回稿件库</strong>；关闭本窗口后修改即丢弃。
+        标题按打印成品整串显示（含平台/标签前缀），直接改错字即可；一次最多校订 50 篇。
+      </p>
+      <div class="table-responsive">
+        <table class="table table-hover table-card table-sm" id="docformProofTable">
+          <thead>
+            <tr>
+              <th scope="col" style="width:3rem;">#</th>
+              <th scope="col" style="min-width:16rem;">标题</th>
+              <th scope="col" style="width:9rem;">记者</th>
+              <th scope="col" style="width:9rem;">播出日期</th>
+              <th scope="col" style="width:6.5rem;">平台</th>
+              <th scope="col" style="width:7rem;">审稿状态</th>
+              <th scope="col" style="width:9rem;">标签</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="7" class="fg-3">加载中…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="form-text mb-0" id="docformProofError" role="status" aria-live="polite"></p>
+      <div id="docformProofHidden"></div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit" id="docformProofSubmit">
+        <i class="bi bi-printer me-1" aria-hidden="true"></i>生成打印件
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-close-proof>取消</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 
 {% if 'rundown.edit' in permissions %}
 <dialog class="dialog dialog-lg" id="rdAppendModal">

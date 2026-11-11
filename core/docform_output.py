@@ -12,13 +12,22 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.views.decorators.http import require_http_methods
 
 from core import office_pdf
 from core.common import parse_ids, to_int
 from core.decorators import role_required
+from core.print_corrections import (
+    DOCFORM_FIELDS,
+    VERSION as CORRECTION_VERSION,
+    PayloadError,
+    decode as decode_corrections,
+    docform_overrides,
+    encode as encode_corrections,
+)
 from core.docform_common import (
     TAG_RE,
     _doc_values,
@@ -43,6 +52,10 @@ from core.output.sources import Source
 from core.output.templates import RESERVE_KEEP, resolve_template_info_for
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
+
+# 打印校订：一次最多打开多少篇的校订表（零星修改，不做批量改元数据）
+MAX_PROOF = 50
+STATUS_TEXT = {"0": "未审", "1": "已通过", "2": "未通过"}
 
 
 def _file_tpl_id(request, fmt: str) -> int:
@@ -103,13 +116,35 @@ def _plain(text: str) -> str:
     return html.unescape(TAG_RE.sub(" ", text or "")).strip()
 
 
-def _docform_items(context: dict, docs) -> list[dict]:
-    """把稿件整理成文件模板条目令牌；文字/表格共用同一字段契约。"""
+def _docform_items(context: dict, docs, overrides: dict | None = None) -> list[dict]:
+    """把稿件整理成文件模板条目令牌；文字/表格共用同一字段契约。
+
+    ``overrides`` 是打印校订层（``{doc_id: {field: value}}``），只在本次
+    渲染时覆盖取值，不触碰稿件本身。
+    """
     platforms = platform_cfg()
     names = {key: value[0] for key, value in platforms.items()}
     items = []
     for index, doc in enumerate(docs, start=1):
         values = _doc_values(doc, title_prefix_for("docform"), names)
+        correction = (overrides or {}).get(str(doc.id), {})
+        platform = 1 if to_int(doc.type, 0) == 1 else 0
+        if "platform" in correction:
+            platform = 1 if correction["platform"] == "1" else 0
+        type_name = names.get(platform, "标准")
+        doctype = "新媒体稿件" if platform == 1 else "标准稿件"
+        if "title" in correction:
+            # 校订框里显示的就是打印标题（已含平台/标签前缀），改后整串以输入为准
+            values["title_raw"] = correction["title"]
+            values["title"] = correction["title"]
+        if "reporter" in correction:
+            values["reporter"] = correction["reporter"]
+        if "gjdate" in correction:
+            values["gjdata"] = correction["gjdate"]
+        if "status" in correction:
+            values["status"] = STATUS_TEXT.get(correction["status"], values["status"])
+        if "tags" in correction:
+            values["tags"] = correction["tags"]
         plain_content = _plain(values["content"])
         items.append({
             "{i_seq}": str(index),
@@ -117,8 +152,8 @@ def _docform_items(context: dict, docs) -> list[dict]:
             "{i_title_full}": values["title"],
             "{i_reporter}": values["reporter"],
             "{i_gjdate}": values["gjdata"],
-            "{i_doctype}": values["doctype"],
-            "{i_type}": names.get(int(doc.type or 0), "标准"),
+            "{i_doctype}": doctype,
+            "{i_type}": type_name,
             "{i_tags}": values["tags"],
             "{i_status}": values["status"],
             "{i_docid}": values["docid"],
@@ -127,8 +162,8 @@ def _docform_items(context: dict, docs) -> list[dict]:
             "{i_doc_title}": values["title_raw"],
             "{i_doc_reporter}": values["reporter"],
             "{i_doc_gjdate}": values["gjdata"],
-            "{i_doc_doctype}": values["doctype"],
-            "{i_doc_type}": names.get(int(doc.type or 0), "标准"),
+            "{i_doc_doctype}": doctype,
+            "{i_doc_type}": type_name,
             "{i_doc_tags}": values["tags"],
             "{i_doc_status}": values["status"],
             "{i_doc_content}": plain_content,
@@ -247,10 +282,11 @@ def _docform_builtin_xlsx(context: dict, docs) -> bytes:
 
 
 def _docform_docx_bytes(context: dict, docs: list[Doc], path: Path | None = None,
-                        reserve_policy: str = RESERVE_KEEP) -> bytes:
+                        reserve_policy: str = RESERVE_KEEP,
+                        overrides: dict | None = None) -> bytes:
     """当前稿件按文档文件模板填充；模板缺失或损坏时回退内置版式。"""
     header = _docform_header(context, docs)
-    items = _docform_items(context, docs)
+    items = _docform_items(context, docs, overrides)
     if path is None:
         path, reserve_policy = resolve_template_info_for(source_kinds("docform"), "docx")
     source = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("docform")
@@ -287,16 +323,118 @@ def docform_docx(request):
         ODT_CONTENT_TYPE if out_fmt == "odt" else DOCX_CONTENT_TYPE)
 
 
+def _docform_overrides_from_post(request, docs) -> dict:
+    """从校订表提交的 ``f_<id>_<field>`` 收集覆盖值（白名单/长度由公共层校验）。"""
+    raw = {}
+    for doc in docs:
+        fields = {}
+        for field in DOCFORM_FIELDS:
+            name = f"f_{doc.id}_{field}"
+            if name in request.POST:
+                fields[field] = request.POST.get(name)
+        if fields:
+            raw[str(doc.id)] = fields
+    return docform_overrides({"d": raw}, [doc.id for doc in docs])
+
+
+def _docform_overrides_from_get(request, docs) -> dict:
+    """从承载页 URL 的 ``ov`` 还原覆盖值；空参数表示未做校订。"""
+    raw = (request.GET.get("ov") or "").strip()
+    if not raw:
+        return {}
+    return docform_overrides(decode_corrections(raw), [doc.id for doc in docs])
+
+
 @role_required()
-def docform_pdf(request):
-    """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。"""
+def docform_proof_data(request):
+    """校订表数据：返回选中稿件当前可打印字段（只读快照，不回写）。"""
     denied = _editor_guard(request)
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
+    ids = parse_ids(values)
+    if not ids:
+        return JsonResponse({"ok": False, "msg": "没有可校订的稿件"}, status=400,
+                            json_dumps_params={"ensure_ascii": False})
+    if len(ids) > MAX_PROOF:
+        return JsonResponse(
+            {"ok": False, "msg": f"一次最多校订 {MAX_PROOF} 篇，请缩小选择范围"},
+            status=400, json_dumps_params={"ensure_ascii": False})
+    # 校订表不显示正文：跳过 DocContent/DocPlain，避免为大字段付出读取成本
+    found = {
+        doc.id: doc
+        for doc in Doc.objects.filter(id__in=ids).defer("DocContent", "DocPlain")
+    }
+    docs = [found[doc_id] for doc_id in ids if doc_id in found]
+    if not docs:
+        return JsonResponse({"ok": False, "msg": "没有可校订的稿件"}, status=400,
+                            json_dumps_params={"ensure_ascii": False})
+    names = {key: value[0] for key, value in platform_cfg().items()}
+    rows = []
+    for index, doc in enumerate(docs, start=1):
+        doc_values = _doc_values(
+            doc, title_prefix_for("docform"), names, with_content=False)
+        status = to_int(doc.status, 0)
+        rows.append({
+            "id": doc.id,
+            "seq": index,
+            # 标题按打印成品显示（含平台/标签前缀），便于直接改错字
+            "title": doc_values["title"],
+            "reporter": doc_values["reporter"],
+            "gjdate": doc_values["gjdata"],
+            "platform": "1" if to_int(doc.type, 0) == 1 else "0",
+            "status": str(status if status in (0, 1, 2) else 0),
+            "tags": doc_values["tags"],
+        })
+    response = JsonResponse({"ok": True, "rows": rows, "max": MAX_PROOF},
+                            json_dumps_params={"ensure_ascii": False})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@require_http_methods(["GET", "POST"])
+@role_required()
+def docform_pdf(request):
+    """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。
+
+    POST 来自「校订后打印」对话框：只把改动项压进 ``ov`` 再重定向回 GET，
+    页面/PDF 的两次请求都走同一条无状态链路，不写库。
+    """
+    denied = _editor_guard(request)
+    if denied:
+        return denied
+
+    if request.method == "POST":
+        values = request.POST.getlist("ids") or [request.POST.get("ids", "")]
+        context, docs = _docs_context(values)
+        if not context or not docs:
+            return redirect("docs_list")
+        overrides = _docform_overrides_from_post(request, docs)
+        params = {"ids": context["ids_csv"]}
+        tpl = (request.POST.get("docx_tpl") or "").strip()
+        if tpl:
+            params["docx_tpl"] = tpl
+        if overrides:
+            try:
+                params["ov"] = encode_corrections(
+                    {"v": CORRECTION_VERSION, "d": overrides})
+            except PayloadError as exc:
+                return HttpResponse(
+                    str(exc), status=413, content_type="text/plain; charset=utf-8")
+        return redirect(reverse("docform_pdf") + "?" + urlencode(params))
+
+    values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
     context, docs = _docs_context(values)
     if not context or not docs:
         return redirect("docs_list")
+    try:
+        overrides = _docform_overrides_from_get(request, docs)
+    except PayloadError as exc:
+        return HttpResponse(str(exc), status=400,
+                            content_type="text/plain; charset=utf-8")
+    if (request.GET.get("ov") or "").strip() and not overrides:
+        return HttpResponse("校订参数与所选稿件不匹配，请重新校订后打印",
+                            status=400, content_type="text/plain; charset=utf-8")
 
     name = f"审播单_{datetime.now().strftime('%Y%m%d%H%M')}_{context['count']}篇.pdf"
     if (request.GET.get("raw") or "").strip() == "1":
@@ -304,7 +442,7 @@ def docform_pdf(request):
         context["tplname"] = _file_tpl_name("docx", _file_tpl_id(request, "docx"))
         try:
             pdf = office_pdf.convert_to_pdf(
-                _docform_docx_bytes(context, docs, docx_path, docx_policy), ".docx")
+                _docform_docx_bytes(context, docs, docx_path, docx_policy, overrides), ".docx")
         except office_pdf.PdfConversionError as exc:
             return HttpResponse(str(exc), status=503,
                                 content_type="text/plain; charset=utf-8")
@@ -312,7 +450,9 @@ def docform_pdf(request):
     # 承载页先加载，再由浏览器用 raw=1 取 PDF；多篇审播单不再嵌入 base64。
     raw_url = request.get_full_path()
     raw_url += ("&" if "?" in raw_url else "?") + "raw=1"
-    return pdf_stage_response(request, title=name, pdf_url=raw_url)
+    response = pdf_stage_response(request, title=name, pdf_url=raw_url)
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @role_required()

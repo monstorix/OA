@@ -18,9 +18,12 @@
       <i class="bi bi-save me-1"></i>保存全部条目
     </button>
     {% if 'rundown.use' in permissions %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_pdf' rd.id %}" target="_blank">
-        <i class="bi bi-printer me-1"></i>打印 PDF
-      </a>
+      {# 打印取页面当前内容（含未保存修改），服务端只做本次输出覆盖，不写库 #}
+      <button type="submit" form="rdItemsForm" formaction="{% url 'rd_pdf' rd.id %}"
+              formmethod="post" formtarget="_blank" class="btn-outline theme-secondary btn-sm"
+              title="按页面当前内容打印：包含尚未保存的修改，不会写回数据库">
+        <i class="bi bi-printer me-1" aria-hidden="true"></i>打印 PDF
+      </button>
       <div class="position-relative">
         <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
                 data-bs-toggle="menu" aria-expanded="false" title="导出" aria-label="导出">
@@ -98,6 +101,9 @@
   {% csrf_token %}
   <input type="hidden" name="next" value="{{ list_url }}">
   <input type="hidden" name="rowOrder" value="{{ row_order }}">
+  {# 打印时由脚本启用并写入：把基本信息区当前值一并带上（仅影响本次打印） #}
+  <input type="hidden" name="md_title" id="rdPrintTitle" disabled>
+  <input type="hidden" name="md_colname" id="rdPrintCol" disabled>
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -213,7 +219,9 @@
     </ol>
     <p class="fg-3 small mb-0">
       时长可写 <code>1:30</code>／<code>1分30秒</code>／<code>90</code>，保存时统一归一为 <code>m:ss</code>。
-      打印点页头「打印 PDF」；导出用旁边的下载菜单（文字文档 / 表格 / 开放文档）。
+      打印点页头「打印 PDF」：按页面当前内容生成（含未保存的修改），<strong>不会写回数据库</strong>；
+      要长期生效请先点保存。临时修改只作用于本单条目字段，不改写关联稿件的原始信息。
+      导出用旁边的下载菜单（文字文档 / 表格 / 开放文档），仍按已保存数据生成。
     </p>
   </div>
   <div class="dialog-footer">
@@ -371,6 +379,28 @@
       var btn = e.target.closest ? e.target.closest('.rd-pick-add') : null;
       if (!btn) { return; }
       addDoc(parseInt(btn.getAttribute('data-id'), 10), btn);
+    });
+  })();
+</script>
+<script>
+  /* 「打印 PDF」与保存共用 rdItemsForm：提交前把基本信息区当前值同步到隐藏字段，
+     让打印包含尚未保存的抬头修改（只影响本次打印，不写库）。 */
+  (function () {
+    var form = document.getElementById('rdItemsForm');
+    var title = document.getElementById('rdMetaTitle');
+    var col = document.getElementById('rdMetaCol');
+    var titleCopy = document.getElementById('rdPrintTitle');
+    var colCopy = document.getElementById('rdPrintCol');
+    if (!form) { return; }
+    form.addEventListener('submit', function () {
+      if (titleCopy) {
+        titleCopy.disabled = false;
+        titleCopy.value = title ? title.value : '';
+      }
+      if (colCopy) {
+        colCopy.disabled = false;
+        colCopy.value = col ? col.value : '';
+      }
     });
   })();
 </script>

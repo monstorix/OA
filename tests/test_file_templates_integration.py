@@ -31,6 +31,7 @@ from core.http_utils import (
     PDF_CONTENT_TYPE,
 )
 from core.models import Doc, DocReporter, OAUser, OutputTpl, Rundown, RundownItem
+from core.print_corrections import decode as decode_corrections
 from core.rd_output import rundown_docx_bytes
 from core.output.templates import (
     delete_output_template,
@@ -437,6 +438,89 @@ def test_docform_print_redirect_keeps_ids_and_template(editor_client, db):
     query = parse_qs(urlparse(response["Location"]).query)
     assert query["ids"] == [str(doc.id)]
     assert query["docx_tpl"] == ["7"]
+
+
+def test_docform_print_corrections_are_ephemeral(editor_client, db):
+    """校订表只覆盖本次打印：POST 编进 ov 并透传到承载页，稿件库不变。"""
+    reporter = OAUser.objects.create(username="__proof_reporter__")
+    doc = Doc.objects.create(
+        DocTitle="校订前标题", DocContent="<p>x</p>", Reporter=reporter.id,
+        type=0, status=0, DocData=datetime(2026, 11, 5),
+    )
+    data = editor_client.get("/docform/proof/", {"ids": str(doc.id)}).json()
+    assert data["ok"] is True
+    row = data["rows"][0]
+    assert "校订前标题" in row["title"]
+    assert row["reporter"] == "__proof_reporter__"
+    assert row["status"] == "0"
+
+    response = editor_client.post("/docform/pdf/", {
+        "ids": str(doc.id),
+        f"f_{doc.id}_title": "校订后标题",
+        f"f_{doc.id}_status": "1",
+    })
+    assert response.status_code == 302
+    location = response["Location"]
+    token = parse_qs(urlparse(location).query)["ov"][0]
+    payload = decode_corrections(token)
+    assert payload["d"][str(doc.id)] == {"title": "校订后标题", "status": "1"}
+
+    stage = editor_client.get(location)
+    assert stage.status_code == 200
+    assert token in stage.content.decode("utf-8")
+
+    # 没有改动时不带 ov；坏的 ov 明确报错，避免「以为改了、其实按原样打印」
+    plain = editor_client.post("/docform/pdf/", {"ids": str(doc.id)})
+    assert plain.status_code == 302
+    assert "ov=" not in plain["Location"]
+    bad = editor_client.get("/docform/pdf/", {"ids": str(doc.id), "ov": "bad"})
+    assert bad.status_code == 400
+
+    doc.refresh_from_db()
+    assert doc.DocTitle == "校订前标题"
+    assert doc.status == 0
+
+
+def test_rundown_print_takes_page_edits_without_saving(editor_client, db, media_root):
+    """编排页「打印 PDF」带上未保存修改，但只用于本次输出。"""
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 11, 7), title="原标题", colname="时政",
+        create_time=datetime(2026, 11, 7, 8, 0), creator_name="张三",
+    )
+    item = RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, title="原条目", reporter="李四",
+        duration="1:20", source="本台", remark="",
+    )
+    response = editor_client.post("/rundown/%d/pdf/" % rundown.id, {
+        "md_title": "改后标题",
+        "md_colname": "改后栏目",
+        f"rn_{item.id}_col": "改后条目栏目",
+        f"rn_{item.id}_title": "改后条目",
+        f"rn_{item.id}_rep": "王五",
+        f"rn_{item.id}_dur": "2分",
+        f"rn_{item.id}_src": "新媒体",
+        f"rn_{item.id}_rem": "改后备注",
+    })
+    assert response.status_code == 302
+    token = parse_qs(urlparse(response["Location"]).query)["ov"][0]
+    payload = decode_corrections(token)
+    assert payload["h"] == {"title": "改后标题", "colname": "改后栏目"}
+    assert payload["i"][str(item.id)] == {
+        "colname": "改后条目栏目", "title": "改后条目", "reporter": "王五",
+        "duration": "2:00", "source": "新媒体", "remark": "改后备注",
+    }
+
+    text = _docx_text(rundown_docx_bytes(
+        rundown, use_builtin=True,
+        overrides={"h": payload["h"], "i": payload["i"]}))
+    assert "改后标题" in text
+    assert "改后条目" in text
+    assert "2:00" in text
+
+    rundown.refresh_from_db()
+    item.refresh_from_db()
+    assert rundown.title == "原标题"
+    assert item.title == "原条目"
 
 
 def test_rundown_edit_exposes_print_and_export_actions(editor_client, db, media_root):

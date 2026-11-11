@@ -204,7 +204,8 @@
                   </a>
                 {% endif %}
                 {% if 'rundown.use' in permissions %}
-                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank">
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank"
+                     title="按已保存数据打印；需要临时修改请进入「编排」，改完直接打印">
                     <i class="bi bi-printer me-1"></i><span class="d-none md:d-inline">打印</span>
                   </a>
                   <button type="button" class="btn-outline theme-secondary btn-sm rd-copy"

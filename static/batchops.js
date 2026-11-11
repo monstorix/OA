@@ -43,6 +43,9 @@
     return Array.from(selection);
   }
 
+  /* 供同页其它批量脚本读取（如审播单校订）：只暴露只读副本，不暴露选择集本身 */
+  window.boSelected = selected;
+
   function refresh() {
     const ids = selected();
     count.textContent = '已选 ' + ids.length + ' 篇';
