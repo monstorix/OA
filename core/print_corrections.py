@@ -57,7 +57,9 @@ DOCFORM_ENUMS = {
     "platform": {"0", "1"},
 }
 
-_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+# C0/DEL + 孤立代理项 + U+FFFE/U+FFFF：这些字符不能被 lxml 写入 XML
+# （与 core/output/xml_text.py 同口径，这里是进入覆盖层的第一道过滤）
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 
 
 class PayloadError(ValueError):

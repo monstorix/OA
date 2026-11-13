@@ -18,6 +18,7 @@ from core.docx_export import insert_html_blocks
 from core.output.contracts import TOKEN_RE, scan_tokens, unknown_tokens
 from core.output.templates import RESERVE_KEEP, RESERVE_TRIM
 from core.output.layout import is_list_rows, row_signature
+from core.output.xml_text import xml_text
 
 MAX_UNCOMPRESSED = 60 * 1024 * 1024
 MAX_RATIO = 120
@@ -52,7 +53,7 @@ def replace_in_paragraph(paragraph, values: dict[str, str]) -> None:
         return
     full = "".join(run.text or "" for run in runs)
     matches = [
-        (match.start(), match.end(), values[match.group(0)])
+        (match.start(), match.end(), xml_text(values[match.group(0)]))
         for match in TOKEN_RE.finditer(full)
         if match.group(0) in values
     ]
@@ -73,13 +74,13 @@ def replace_in_paragraph(paragraph, values: dict[str, str]) -> None:
         start_run = runs[start_index]
         if start_index == end_index:
             text = start_run.text or ""
-            start_run.text = text[:local_start] + replacement + text[local_end:]
+            start_run.text = xml_text(text[:local_start] + replacement + text[local_end:])
             continue
-        start_run.text = (start_run.text or "")[:local_start] + replacement
+        start_run.text = xml_text((start_run.text or "")[:local_start] + replacement)
         for index in range(start_index + 1, end_index):
             runs[index].text = ""
         end_run = runs[end_index]
-        end_run.text = (end_run.text or "")[local_end:]
+        end_run.text = xml_text((end_run.text or "")[local_end:])
 
 
 def _replace_paragraphs(paragraphs, values: dict[str, str]) -> None:

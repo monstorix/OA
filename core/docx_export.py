@@ -25,6 +25,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 
+from core.output.xml_text import xml_text
+
 BODY_FONT_PT = 14
 TITLE_FONT_PT = 16
 LINE_SPACING = 1.8
@@ -278,7 +280,8 @@ def _set_east_asian(style_or_run, font_name: str = "宋体") -> None:
 
 def _write_runs(paragraph, runs: list[dict], *, font_pt: float = BODY_FONT_PT) -> None:
     for run_info in runs:
-        text = run_info["text"]
+        # 正文可能带旧库残留的控制字符；写 XML 前统一收敛，避免整篇导出 500
+        text = xml_text(run_info["text"])
         if not text:
             continue
         pieces = text.split("\n")

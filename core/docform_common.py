@@ -13,6 +13,7 @@ from core import htmlsan, rbac
 from core.common import prefix_text, to_int
 from core.decorators import require_perm
 from core.models import Doc, OAUser
+from core.output.xml_text import xml_text
 
 TAG_RE = re.compile(r"<[^>]+>")
 
@@ -88,16 +89,18 @@ def _doc_values(
     status = to_int(doc.status, 0)
     status_text = {1: "已通过", 2: "未通过"}.get(status, "未审")
     return {
-        "title": title_show,
-        "title_raw": doc.DocTitle or "",
-        "reporter": reporter,
+        # 这些值会直接写入 DOCX/XLSX；旧库残留的控制字符在此统一收敛，
+        # 避免单条脏数据让整份审播单导出/打印失败。
+        "title": xml_text(title_show),
+        "title_raw": xml_text(doc.DocTitle or ""),
+        "reporter": xml_text(reporter),
         "gjdata": doc.gjdata.strftime("%Y-%m-%d") if doc.gjdata else "",
         "doctype": "新媒体稿件" if doc_type == 1 else "标准稿件",
-        "tags": "、".join(tag_values),
+        "tags": xml_text("、".join(tag_values)),
         "status": status_text,
         "docid": f"#{doc.id}",
         # 校订表只需要可打印元数据；正文可能很大，按需才读取与清洗
-        "content": htmlsan.clean(doc.DocContent or "") if with_content else "",
+        "content": xml_text(htmlsan.clean(doc.DocContent or "")) if with_content else "",
     }
 
 

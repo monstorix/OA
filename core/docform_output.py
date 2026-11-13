@@ -50,6 +50,7 @@ from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.pipeline import render_docx, render_xlsx_docform
 from core.output.sources import Source
 from core.output.templates import RESERVE_KEEP, resolve_template_info_for
+from core.output.xml_text import xml_text
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg
 
@@ -191,7 +192,8 @@ def _docform_header(context: dict, docs) -> dict[str, str]:
         "{df_tplname}": tplname,
         "{df_generated_at}": generated,
     })
-    return header
+    # 模板名来自数据库；XLSX 写出同样会拒绝控制字符，头部统一收敛
+    return {key: xml_text(value) for key, value in header.items()}
 
 
 def _docform_xlsx_from_template(context: dict, docs, path: Path,

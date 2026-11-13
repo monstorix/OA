@@ -47,6 +47,7 @@ from core.output.packaging import ArchiveEntry, zip_entries
 from core.output.pipeline import render_docx, render_xlsx_table
 from core.output.sources import Source
 from core.output.templates import RESERVE_KEEP, norm_reserve_policy
+from core.output.xml_text import xml_text
 from core.rd_templates import resolve_for, text_patterns_for_rundown
 from core.rd_common import (
     COL_LABELS,
@@ -210,12 +211,12 @@ def _export_error(message: str) -> JsonResponse:
 def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
     return {
         "{i_seq}": str(seq),
-        "{i_colname}": item["colname"] or full_col,
-        "{i_title}": item["title"],
-        "{i_reporter}": item["reporter"],
-        "{i_duration}": item["duration"],
-        "{i_source}": item["source"],
-        "{i_remark}": item["remark"],
+        "{i_colname}": xml_text(item["colname"] or full_col),
+        "{i_title}": xml_text(item["title"]),
+        "{i_reporter}": xml_text(item["reporter"]),
+        "{i_duration}": xml_text(item["duration"]),
+        "{i_source}": xml_text(item["source"]),
+        "{i_remark}": xml_text(item["remark"]),
     }
 
 
@@ -320,6 +321,8 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
                 value = row["colname"] or full_col
             else:
                 value = row[key]
+            if isinstance(value, str):
+                value = xml_text(value)
             cell = sheet.cell(row=row_index, column=col_index, value=value)
             cell.font = Font(name="宋体", size=11)
             cell.border = border
