@@ -89,6 +89,26 @@ def _int(raw) -> int:
     value = str(raw or "").strip()
     return int(value) if value.isdigit() else 0
 
+
+def _score_group_valid(participant_count: int, filled: int, summary: int, total: int) -> bool:
+    """计分保存口径。
+
+    - 全部留空：视为清空该稿计分；
+    - 单人稿件：0~满分皆可，**不要求打满**（短稿可能只记 6/8 分）；
+    - 2~3 人合作稿件：非空分数合计须等于满分，保证同一篇稿件的总分一致。
+
+    站点设置的 ``score_total`` 对单人稿件只是上限（输入框 max），不是必须
+    达到的分数；它仍是多人稿件的分配总额。
+    """
+    if participant_count <= 0 or participant_count > 3:
+        return False
+    if filled == 0:
+        return True
+    if participant_count == 1:
+        return True
+    return summary == total
+
+
 @role_required()
 def score_page(request):
     denied = require_perm(request, "scores.view", raise_exception=True)
@@ -185,7 +205,10 @@ def score_page(request):
         else:
             notice = f"已保存 {saved_count} 篇稿件的计分。"
         if skipped_count:
-            warning = f"{skipped_count} 篇因无绑定记者、综合报道或分配合计不等于总分而被跳过。"
+            warning = (
+                f"{skipped_count} 篇因无绑定记者、综合报道、分数超出满分"
+                "或多人稿件的分配合计不等于满分而被跳过。"
+            )
 
     active_filters = []
     if reporter_filter:
@@ -285,7 +308,7 @@ def score_save(request):
             values[uid] = score
             filled += 1
             summary += score
-        if not ok or (filled > 0 and summary != total):
+        if not ok or not _score_group_valid(len(participants), filled, summary, total):
             skipped += 1
             continue
         with transaction.atomic():

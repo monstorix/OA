@@ -36,10 +36,10 @@
         <div class="form-text">显示在标题、导航与打印单据抬头。</div>
       </div>
       <div class="mb-3">
-        <label class="form-label" for="site-score">稿件总分</label>
+        <label class="form-label" for="site-score">稿件满分</label>
         <input class="form-control form-control-sm" type="number" id="site-score" name="score_total"
                min="1" max="100" step="1" value="{{ score_value }}" required style="max-width:9rem;">
-        <div class="form-text">计分页按该总分向主记与合作记者分配。</div>
+        <div class="form-text">计分页以该分数为满分：单人稿件可低于满分，2~3 人合作稿件按该分数分配。</div>
       </div>
       <button class="btn-solid theme-primary btn-sm mt-auto align-self-start" type="submit">
         <i class="bi bi-save me-1"></i>保存站点信息

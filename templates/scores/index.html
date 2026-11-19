@@ -5,7 +5,7 @@
 {% block content %}
 <header class="app-page-header">
   <h1 class="app-page-title">稿件计分</h1>
-  <span class="app-page-sub">按月分配稿件总分并导出月报</span>
+  <span class="app-page-sub">按月记录稿件得分并导出月报</span>
   <div class="app-page-actions">
     {% if is_editor %}
       <a class="btn-outline theme-secondary btn-sm" href="{% url 'score_report' %}?m={{ month }}"
@@ -53,7 +53,7 @@
 
       <span class="app-list-hint ms-auto">
         {% if is_editor %}
-          当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿总分 <strong class="fg-1">{{ total }}</strong> 分
+          当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿满分 <strong class="fg-1">{{ total }}</strong> 分
         {% else %}
           参与稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="fg-1">{{ mine_score }}</strong> 分
         {% endif %}
@@ -153,9 +153,15 @@
                       </div>
                     {% endfor %}
                     <div class="d-flex align-items-center gap-2 mt-1">
-                      <span class="small fg-3">分配合计</span>
-                      <span class="badge badge-subtle theme-secondary ds-sum" data-doc="{{ row.doc.id }}" data-total="{{ total }}">0</span>
-                      <span class="small fg-3">/ {{ total }} 分</span>
+                      <span class="small fg-3">{% if row.p_count == 1 %}本稿得分{% else %}分配合计{% endif %}</span>
+                      <span class="badge badge-subtle theme-secondary ds-sum" data-doc="{{ row.doc.id }}"
+                            data-total="{{ total }}"
+                            data-mode="{% if row.p_count == 1 %}single{% else %}split{% endif %}">0</span>
+                      {% if row.p_count == 1 %}
+                        <span class="small fg-3">分（满分 {{ total }}，可不打满）</span>
+                      {% else %}
+                        <span class="small fg-3">/ {{ total }} 分</span>
+                      {% endif %}
                     </div>
                   {% else %}
                     {% for p in row.participants %}
@@ -192,8 +198,9 @@
       {% endif %}
 
   <p class="form-text mt-3 mb-0">
-    规则：每稿总分 {{ total }} 分，由编辑在主记与合作记者间分配；各记者 0~{{ total }} 整数，
-    <strong>非空合计须等于 {{ total }}</strong>，全部留空则清空该稿计分；参与记者超过 3 名的综合报道不计分。
+    规则：每稿满分 {{ total }} 分。单人稿件可打 0~{{ total }} 分，<strong>不要求打满</strong>；
+    2~3 人合作稿件由编辑在主记与合作记者间分配，<strong>非空合计须等于 {{ total }}</strong>；
+    全部留空则清空该稿计分；参与记者超过 3 名的综合报道不计分。
   </p>
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
@@ -205,5 +212,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'docscore.js' %}?v=20261102"></script>
+<script src="{% static 'docscore.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

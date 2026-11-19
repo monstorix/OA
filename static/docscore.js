@@ -21,6 +21,7 @@
     const badge = sumBadges.find((el) => el.getAttribute('data-doc') === docId);
     if (!badge) { return; }
     const total = parseInt(badge.getAttribute('data-total') || '0', 10);
+    const mode = badge.getAttribute('data-mode') || 'split';
     let sum = 0;
     let filled = 0;
     group.forEach((input) => {
@@ -30,9 +31,12 @@
       sum += value;
       filled += 1;
     });
-    badge.textContent = String(sum);
+    badge.textContent = mode === 'single' && !filled ? '—' : String(sum);
     badge.classList.remove('theme-success', 'theme-danger', 'theme-secondary', 'theme-warning');
-    if (!filled) {
+    if (mode === 'single') {
+      // 单人稿件 0~满分都有效，不要求打满；只有超出满分才提示
+      badge.classList.add(sum > total ? 'theme-danger' : 'theme-secondary');
+    } else if (!filled) {
       badge.classList.add('theme-secondary');
     } else if (sum === total) {
       badge.classList.add('theme-success');
