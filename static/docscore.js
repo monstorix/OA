@@ -20,28 +20,29 @@
     const group = inputs.filter((input) => input.getAttribute('data-doc') === docId);
     const badge = sumBadges.find((el) => el.getAttribute('data-doc') === docId);
     if (!badge) { return; }
-    const total = parseInt(badge.getAttribute('data-total') || '0', 10);
-    const mode = badge.getAttribute('data-mode') || 'split';
+    const total = Number(badge.getAttribute('data-total') || '0');
     let sum = 0;
     let filled = 0;
     group.forEach((input) => {
       if (input.value === '') { return; }
       const value = Number(input.value);
       if (!Number.isFinite(value)) { return; }
-      sum += value;
+      // 得分保留一位小数；按 0.1 取整，避免 2.3+3.9 这类浮点尾巴
+      sum = Math.round((sum + value) * 10) / 10;
       filled += 1;
     });
-    badge.textContent = mode === 'single' && !filled ? '—' : String(sum);
+    const over = sum > total + 1e-9;
+    badge.textContent = filled ? String(sum) : '—';
     badge.classList.remove('theme-success', 'theme-danger', 'theme-secondary', 'theme-warning');
-    if (mode === 'single') {
-      // 单人稿件 0~满分都有效，不要求打满；只有超出满分才提示
-      badge.classList.add(sum > total ? 'theme-danger' : 'theme-secondary');
-    } else if (!filled) {
+    if (!filled) {
       badge.classList.add('theme-secondary');
-    } else if (sum === total) {
+    } else if (over) {
+      badge.classList.add('theme-danger');
+    } else if (Math.abs(sum - total) < 1e-9) {
       badge.classList.add('theme-success');
     } else {
-      badge.classList.add('theme-danger');
+      // 低于满分是允许的（短稿或 6 分稿件分给多人），只用中性色
+      badge.classList.add('theme-secondary');
     }
   }
 

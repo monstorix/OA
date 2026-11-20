@@ -1,8 +1,9 @@
-"""稿件计分保存：单人稿件可不打满，多人稿件仍须分配合计等于满分。"""
+"""稿件计分保存：单/多人稿件均可低于满分，得分支持一位小数。"""
 
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
 import pytest
 from django.conf import settings
@@ -39,7 +40,7 @@ def _make_doc(title: str) -> Doc:
     )
 
 
-def _save(editor_client, month: str, doc: Doc, scores: dict[int, int | str]):
+def _save(editor_client, month: str, doc: Doc, scores: dict[int, object]):
     pairs = ",".join(f"{doc.id}_{uid}" for uid in scores)
     payload = {
         "m": month,
@@ -49,23 +50,25 @@ def _save(editor_client, month: str, doc: Doc, scores: dict[int, int | str]):
     return editor_client.post(reverse("scores_save"), payload)
 
 
-def test_single_reporter_can_save_below_full_score(editor_client):
+def test_single_reporter_can_save_below_full_score_with_decimal(editor_client):
     reporter = OAUser.objects.create(username="__score_single__")
     doc = _make_doc("短稿")
     DocReporter.objects.create(doc_id=doc.id, user_id=reporter.id, score=None)
 
-    response = _save(editor_client, "2026-11", doc, {reporter.id: 6})
+    # 顺带覆盖 2.30 这类尾零写法：归一后按 2.3 保存
+    response = _save(editor_client, "2026-11", doc, {reporter.id: "6.50"})
 
     assert response.status_code == 302
     assert "saved=1" in response["Location"]
     assert "skipped=0" in response["Location"]
-    assert DocReporter.objects.get(doc_id=doc.id, user_id=reporter.id).score == 6
+    saved = DocReporter.objects.get(doc_id=doc.id, user_id=reporter.id)
+    assert saved.score == Decimal("6.5")
 
 
 def test_single_reporter_blank_clears_score(editor_client):
     reporter = OAUser.objects.create(username="__score_clear__")
     doc = _make_doc("清空计分")
-    DocReporter.objects.create(doc_id=doc.id, user_id=reporter.id, score=6)
+    DocReporter.objects.create(doc_id=doc.id, user_id=reporter.id, score=Decimal("6.5"))
 
     response = _save(editor_client, "2026-11", doc, {reporter.id: ""})
 
@@ -74,18 +77,28 @@ def test_single_reporter_blank_clears_score(editor_client):
     assert DocReporter.objects.get(doc_id=doc.id, user_id=reporter.id).score is None
 
 
-def test_multi_reporter_still_requires_full_allocation(editor_client):
+def test_multi_reporter_can_allocate_below_full_score(editor_client):
     first = OAUser.objects.create(username="__score_a__")
     second = OAUser.objects.create(username="__score_b__")
     doc = _make_doc("合作稿")
     DocReporter.objects.create(doc_id=doc.id, user_id=first.id, score=None)
     DocReporter.objects.create(doc_id=doc.id, user_id=second.id, score=None)
 
+    # 6 分稿件分给 2 人：3+4=7 也允许（低于满分 8）
     partial = _save(editor_client, "2026-11", doc, {first.id: 3, second.id: 4})
-    assert "saved=0" in partial["Location"]
-    assert "skipped=1" in partial["Location"]
-    assert DocReporter.objects.get(doc_id=doc.id, user_id=first.id).score is None
+    assert "saved=1" in partial["Location"]
+    assert DocReporter.objects.get(doc_id=doc.id, user_id=first.id).score == 3
+    assert DocReporter.objects.get(doc_id=doc.id, user_id=second.id).score == 4
 
+    # 合计超过满分 8：整篇跳过，不覆盖上一次的有效值
+    over = _save(editor_client, "2026-11", doc,
+                 {first.id: Decimal("4.5"), second.id: 4})
+    assert "saved=0" in over["Location"]
+    assert "skipped=1" in over["Location"]
+    assert DocReporter.objects.get(doc_id=doc.id, user_id=first.id).score == 3
+    assert DocReporter.objects.get(doc_id=doc.id, user_id=second.id).score == 4
+
+    # 满分 4+4 仍可保存
     full = _save(editor_client, "2026-11", doc, {first.id: 4, second.id: 4})
     assert "saved=1" in full["Location"]
     assert DocReporter.objects.get(doc_id=doc.id, user_id=first.id).score == 4

@@ -146,21 +146,21 @@
                     {% for p in row.participants %}
                       <div class="d-flex align-items-center gap-2 mb-1">
                         <span class="small" style="min-width:5.5em;">{{ p.name }}</span>
-                        <input class="form-control form-control-sm score-input" type="number" step="1" min="0" max="{{ total }}"
+                        <input class="form-control form-control-sm score-input" type="number" step="0.1" min="0" max="{{ total }}"
+                               inputmode="decimal"
                                name="s_{{ row.doc.id }}_{{ p.uid }}" data-doc="{{ row.doc.id }}"
-                               value="{% if p.score is not None %}{{ p.score }}{% endif %}" placeholder="—" title="{{ p.name }}"
+                               value="{{ p.score_text }}" placeholder="—" title="{{ p.name }}"
                                aria-label="{{ p.name }} 得分" style="width:5.5rem;">
                       </div>
                     {% endfor %}
                     <div class="d-flex align-items-center gap-2 mt-1">
                       <span class="small fg-3">{% if row.p_count == 1 %}本稿得分{% else %}分配合计{% endif %}</span>
                       <span class="badge badge-subtle theme-secondary ds-sum" data-doc="{{ row.doc.id }}"
-                            data-total="{{ total }}"
-                            data-mode="{% if row.p_count == 1 %}single{% else %}split{% endif %}">0</span>
+                            data-total="{{ total }}">0</span>
                       {% if row.p_count == 1 %}
                         <span class="small fg-3">分（满分 {{ total }}，可不打满）</span>
                       {% else %}
-                        <span class="small fg-3">/ {{ total }} 分</span>
+                        <span class="small fg-3">/ {{ total }} 分（合计不超过满分）</span>
                       {% endif %}
                     </div>
                   {% else %}
@@ -170,7 +170,7 @@
                         {% if p.score is None %}
                           <span class="fg-3">尚未评分</span>
                         {% else %}
-                          <strong>{{ p.score }} 分</strong>
+                          <strong>{{ p.score_text }} 分</strong>
                         {% endif %}
                       </div>
                     {% endfor %}
@@ -198,9 +198,10 @@
       {% endif %}
 
   <p class="form-text mt-3 mb-0">
-    规则：每稿满分 {{ total }} 分。单人稿件可打 0~{{ total }} 分，<strong>不要求打满</strong>；
-    2~3 人合作稿件由编辑在主记与合作记者间分配，<strong>非空合计须等于 {{ total }}</strong>；
-    全部留空则清空该稿计分；参与记者超过 3 名的综合报道不计分。
+    规则：每稿满分 {{ total }} 分，得分支持一位小数（如 2.3）。单人稿件可打 0~{{ total }} 分，
+    <strong>不要求打满</strong>；2~3 人合作稿件由编辑在主记与合作记者间分配，
+    <strong>合计可低于满分但不得超过满分</strong>；全部留空则清空该稿计分；
+    参与记者超过 3 名的综合报道不计分。
   </p>
 {% else %}
   <div class="card card-body text-center py-5 mt-4">

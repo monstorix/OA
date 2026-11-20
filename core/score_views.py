@@ -7,6 +7,7 @@ import io
 import re
 from collections import OrderedDict, defaultdict
 from datetime import date
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.db import connection, transaction
@@ -26,7 +27,18 @@ from core import scope as doc_scope
 from core import doclist
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
-INT_RE = re.compile(r"^\d+$")
+# 得分允许一位小数（2.3）；DB 的 decimal(4,1) 也是这个精度
+SCORE_RE = re.compile(r"^\d{1,3}(?:\.\d)?$")
+# 2.30 / 2.00 这类尾零写法先归一，再按上面的口径校验
+SCORE_TRAIL_RE = re.compile(r"^\d{1,3}\.\d{1,2}$")
+
+
+def _fmt_score(value) -> str:
+    """得分展示：去掉无意义的尾零（2.0→2，2.30→2.3）。"""
+    if value is None:
+        return ""
+    text = format(Decimal(value).normalize(), "f")
+    return text or "0"
 
 def _month_norm(raw: str | None) -> str:
     value = (raw or "").strip()
@@ -72,7 +84,9 @@ def _bindings(ids: list[int]) -> dict[int, list[dict]]:
             {
                 "uid": int(user_id),
                 "name": users.get(int(user_id), "（已删除用户）"),
-                "score": None if score is None else int(score),
+                # Decimal 原样保留一位小数，展示用 score_text（2.0→2）
+                "score": score,
+                "score_text": _fmt_score(score),
             }
         )
     return result
@@ -90,23 +104,23 @@ def _int(raw) -> int:
     return int(value) if value.isdigit() else 0
 
 
-def _score_group_valid(participant_count: int, filled: int, summary: int, total: int) -> bool:
+def _score_group_valid(participant_count: int, filled: int,
+                       summary: Decimal, total: int) -> bool:
     """计分保存口径。
 
     - 全部留空：视为清空该稿计分；
     - 单人稿件：0~满分皆可，**不要求打满**（短稿可能只记 6/8 分）；
-    - 2~3 人合作稿件：非空分数合计须等于满分，保证同一篇稿件的总分一致。
+    - 2~3 人合作稿件：各人 0~满分，**分配合计也不要求等于满分**，
+      但不得超过满分（如 6 分稿件可拆成 3+3 或 4+2）。
 
-    站点设置的 ``score_total`` 对单人稿件只是上限（输入框 max），不是必须
-    达到的分数；它仍是多人稿件的分配总额。
+    站点设置的 ``score_total`` 是每稿满分：单人与多人都只是上限，不是必须
+    达到的分数。
     """
     if participant_count <= 0 or participant_count > 3:
         return False
     if filled == 0:
         return True
-    if participant_count == 1:
-        return True
-    return summary == total
+    return summary <= Decimal(total)
 
 
 @role_required()
@@ -150,7 +164,7 @@ def score_page(request):
         mine_total = DocReporter.objects.filter(
             doc_id__in=filtered.values("id"), user_id=request.user.id
         ).aggregate(total=Sum("score"))["total"]
-        mine_score = int(mine_total or 0)
+        mine_score = _fmt_score(mine_total or 0)
 
     reporter_options = list(
         OAUser.objects.filter(
@@ -207,7 +221,7 @@ def score_page(request):
         if skipped_count:
             warning = (
                 f"{skipped_count} 篇因无绑定记者、综合报道、分数超出满分"
-                "或多人稿件的分配合计不等于满分而被跳过。"
+                "或分配合计超过满分而被跳过。"
             )
 
     active_filters = []
@@ -287,9 +301,9 @@ def score_save(request):
         if posted_uids != bound_uids:
             skipped += 1
             continue
-        values: dict[int, int | None] = {}
+        values: dict[int, Decimal | None] = {}
         filled = 0
-        summary = 0
+        summary = Decimal("0")
         ok = True
         for uid in posted_uids:
             if uid not in bound_uids:
@@ -298,10 +312,14 @@ def score_save(request):
             if raw == "":
                 values[uid] = None
                 continue
-            if not INT_RE.match(raw):
+            # 允许 2.30 这类尾零写法，归一后再校验（只接受一位有效小数）
+            if SCORE_TRAIL_RE.match(raw):
+                raw = raw.rstrip("0").rstrip(".")
+            if not SCORE_RE.match(raw):
                 ok = False
                 break
-            score = int(raw)
+            # 一位小数（2.3）；用 Decimal 求和，避免 0.1+0.2 的浮点误差
+            score = Decimal(raw)
             if score > total:
                 ok = False
                 break
@@ -390,7 +408,7 @@ def score_report(request):
 
     row_index = header_row + 1
     grand_docs = 0
-    grand_score = 0
+    grand_score = Decimal("0")
     for rname, items in groups.items():
         ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=3)
         cell = ws.cell(row=row_index, column=1, value=f"记者：{rname}（{len(items)} 篇）")
@@ -398,7 +416,7 @@ def score_report(request):
         cell.fill = group_fill
         cell.border = border
         row_index += 1
-        subtotal = 0
+        subtotal = Decimal("0")
         for index, item in enumerate(items, start=1):
             ws.cell(row=row_index, column=1, value=index).border = border
             title_cell = ws.cell(row=row_index, column=2, value=item["title"])
@@ -407,18 +425,19 @@ def score_report(request):
             score_cell = ws.cell(
                 row=row_index,
                 column=3,
-                value="" if item["score"] is None else int(item["score"]),
+                # 保留一位小数；openpyxl 用 float 写出，避免 Decimal 被当文本
+                value="" if item["score"] is None else float(item["score"]),
             )
             score_cell.border = border
             score_cell.alignment = Alignment(horizontal="center", vertical="center")
-            subtotal += int(item["score"] or 0)
+            subtotal += item["score"] or Decimal("0")
             row_index += 1
         ws.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=2)
         cell = ws.cell(row=row_index, column=1, value=f"小计：{len(items)} 篇")
         cell.font = Font(bold=True)
         cell.fill = sub_fill
         cell.border = border
-        total_cell = ws.cell(row=row_index, column=3, value=subtotal)
+        total_cell = ws.cell(row=row_index, column=3, value=float(subtotal))
         total_cell.font = Font(bold=True)
         total_cell.fill = sub_fill
         total_cell.border = border
@@ -432,7 +451,7 @@ def score_report(request):
     cell.font = Font(bold=True)
     cell.fill = head_fill
     cell.border = border
-    total_cell = ws.cell(row=row_index, column=3, value=grand_score)
+    total_cell = ws.cell(row=row_index, column=3, value=float(grand_score))
     total_cell.font = Font(bold=True)
     total_cell.fill = head_fill
     total_cell.border = border
