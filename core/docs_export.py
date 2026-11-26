@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import re
 
 from datetime import datetime
@@ -253,9 +254,16 @@ def doc_print(request, doc_id: int = 0):
                     if doc is not None else ""
                 ),
             })
-        except office_pdf.PdfConversionError:
+        except office_pdf.PdfConversionError as exc:
+            logger.warning(
+                "稿件 PDF 转换失败，回退网页稿纸：doc=%s path=%s error=%s",
+                doc.id if doc is not None else "-", request.path, exc)
             notice = "PDF 转换失败，使用网页稿纸。"
     else:
+        logger.warning(
+            "稿件 PDF 转换不可用，回退网页稿纸：doc=%s path=%s binary=%r PATH=%r",
+            doc.id if doc is not None else "-", request.path,
+            office_pdf._binary(), os.environ.get("PATH"))
         notice = notice or "未安装 PDF 转换，使用网页稿纸。"
 
     if raw:
