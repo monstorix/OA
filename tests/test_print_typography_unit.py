@@ -132,6 +132,16 @@ def test_standard_html_to_docx_uses_role_styles():
     assert signature.paragraph_format.keep_together is True
 
 
+def test_colored_word_paste_does_not_break_normalization():
+    # 生产稿件常有 rgb()/十六进制颜色；RGBColor 不能被 deepcopy（Python 3.14）。
+    result = _fill_builtin(
+        '<p><span style="font-size:16pt;color:rgb(255,0,0)">红色正文</span></p>'
+        '<p>　　记者/张三</p>')
+    body = next(p for p in result.paragraphs if p.text == "红色正文")
+    assert body.style.name == "OABody"
+    assert body.runs[0].font.color.rgb is None
+
+
 def test_standard_mode_drops_pasted_page_break_and_blank_blocks():
     result = _fill_builtin(
         '<p>正文</p><p class="docx-page-break"><br></p><p><br></p>')

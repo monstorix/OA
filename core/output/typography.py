@@ -16,7 +16,6 @@ Word/LO 粘贴进 WangEditor 的正文常带 16pt/10.5pt、SimSun、32pt 首行�
 
 from __future__ import annotations
 
-import copy
 import re
 
 from docx.enum.style import WD_STYLE_TYPE
@@ -81,24 +80,43 @@ def _classify(block: dict) -> str:
     return ROLE_BODY
 
 
-def _strip_block_typography(block: dict) -> None:
-    """只保留语义信息，丢掉来自 Word/LO 的绝对排版。"""
-    block["style"] = {}
-    block["indent"] = False
-    for run in block.get("runs") or []:
-        run["size"] = None
-        run["font"] = None
-        run["color"] = None
+def _clone_run(run: dict) -> dict:
+    """只复制打印需要的字段，避免 deepcopy RGBColor（Python 3.14 不兼容）。"""
+    return {
+        "text": run.get("text") or "",
+        "bold": bool(run.get("bold")),
+        "italic": bool(run.get("italic")),
+        "underline": bool(run.get("underline")),
+        "strike": bool(run.get("strike")),
+        "size": None,
+        "font": None,
+        "color": None,
+    }
 
 
-def _strip_table_typography(tables: list[list[list[dict]]]) -> None:
-    for rows in tables:
-        for row in rows:
-            for cell in row:
-                for run in cell.get("runs") or []:
-                    run["size"] = None
-                    run["font"] = None
-                    run["color"] = None
+def _clone_block(block: dict) -> dict:
+    return {
+        "kind": block.get("kind") or "p",
+        "align": block.get("align") or "",
+        "indent": False,
+        "style": {},
+        "runs": [_clone_run(run) for run in (block.get("runs") or [])],
+        "keep_with_next": False,
+        "keep_together": False,
+    }
+
+
+def _clone_tables(tables: list[list[list[dict]]]) -> list[list[list[dict]]]:
+    return [
+        [
+            [
+                {**cell, "runs": [_clone_run(run) for run in (cell.get("runs") or [])]}
+                for cell in row
+            ]
+            for row in rows
+        ]
+        for rows in tables
+    ]
 
 
 def normalize_print_blocks(
@@ -109,19 +127,14 @@ def normalize_print_blocks(
     返回新对象，不修改调用方传入的 parser 结果；标准打印和旧兼容模式可以
     共用同一份 HTML 解析结果而不互相污染。
     """
-    blocks = copy.deepcopy(blocks)
-    tables = copy.deepcopy(tables)
-
     kept: list[dict] = []
-    for block in blocks:
-        if block.get("kind") == "pagebreak":
+    for source in blocks:
+        if source.get("kind") == "pagebreak":
             # 正文里的粘贴分页符不属于稿纸版式；分页交给模板和分页保护。
             continue
+        block = _clone_block(source)
         if not block_text(block).strip():
             continue
-        block["keep_with_next"] = False
-        block["keep_together"] = False
-        _strip_block_typography(block)
         kept.append(block)
 
     for block in kept:
@@ -146,8 +159,8 @@ def normalize_print_blocks(
             if run["text"]:
                 break
 
-    _strip_table_typography(tables)
-    return kept, tables
+    return kept, _clone_tables(tables)
+
 
 
 def _set_east_asia(style, font_name: str = "宋体") -> None:
