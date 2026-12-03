@@ -10,9 +10,14 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
 
-from core.api import SCOPE_DOCS_READ, SCOPE_DOCS_TEXT, SCOPE_RUNDOWNS_READ
+from core.api import (
+    SCOPE_DOCS_DELETED_READ,
+    SCOPE_DOCS_READ,
+    SCOPE_DOCS_TEXT,
+    SCOPE_RUNDOWNS_READ,
+)
 
-API_VERSION = "1.2.0"
+API_VERSION = "1.3.0"
 
 
 def page(request):
@@ -23,7 +28,7 @@ def page(request):
         {
             "api_base": request.build_absolute_uri("/api/v1").rstrip("/"),
             "openapi_url": reverse("api_openapi"),
-            "contract_version": "1.2",
+            "contract_version": "1.3",
         },
     )
 
@@ -99,7 +104,8 @@ def openapi(request):
                 "只读 API。推荐流程：按播出日期拉取稿件列表，选择一篇后读取 "
                 "`/docs/{id}/content?format=paragraphs`，本地客户端再按 `kind` / "
                 "`role` / `marker` 分析正文、同期声、现场声并断句。API 会过滤正文开头"
-                "重复的标题，不保存字幕时间码。"
+                "重复的标题，不保存字幕时间码。token 除 scope 外还有 data_scope；"
+                "列表只返回 token 可见的稿件，越权详情返回 404。"
             ),
         },
         "servers": [{"url": "/", "description": "当前站点"}],
@@ -114,12 +120,12 @@ def openapi(request):
                     "tags": ["稿件"],
                     "summary": "拉取稿件列表",
                     "description": (
-                        "默认按 `id asc` 返回全站未删除稿件。字幕工具通常传 "
+                        "默认按 `id asc` 返回 token 可见范围内的未删除稿件。字幕工具通常传 "
                         "`gjdata_from` / `gjdata_to` 与 `status=1`。`updated_since` "
                         "只用于增量刷新，软删除不会改变 `modtime`，删除对账仍需定期全量拉取。"
                     ),
                     "operationId": "listDocs",
-                    "x-oa-scopes": [SCOPE_DOCS_READ],
+                    "x-oa-scopes": [SCOPE_DOCS_READ, SCOPE_DOCS_DELETED_READ],
                     "parameters": [
                         _param("page", "query", "页码，默认 1", schema={"type": "integer", "minimum": 1}, example=1),
                         _param("page_size", "query", "每页条数，默认 20，最大 100", schema={"type": "integer", "minimum": 1, "maximum": 100}, example=100),
@@ -166,7 +172,7 @@ def openapi(request):
                     "tags": ["稿件"],
                     "summary": "读取单篇稿件元数据",
                     "operationId": "getDoc",
-                    "x-oa-scopes": [SCOPE_DOCS_READ],
+                    "x-oa-scopes": [SCOPE_DOCS_READ, SCOPE_DOCS_DELETED_READ],
                     "parameters": [
                         _param("doc_id", "path", "稿件 ID", required=True, schema={"type": "integer", "minimum": 1}),
                         _param("include_deleted", "query", "传 1 时可读取回收站稿件", schema={"type": "string", "enum": ["0", "1"]}),
@@ -206,7 +212,7 @@ def openapi(request):
                         "`DocTitle` 重复的标题行。"
                     ),
                     "operationId": "getDocContent",
-                    "x-oa-scopes": [SCOPE_DOCS_TEXT],
+                    "x-oa-scopes": [SCOPE_DOCS_TEXT, SCOPE_DOCS_DELETED_READ],
                     "parameters": [
                         _param("doc_id", "path", "稿件 ID", required=True, schema={"type": "integer", "minimum": 1}),
                         _param("format", "query", "html / plain / paragraphs，默认 html", schema={"type": "string", "enum": ["html", "plain", "paragraphs"], "default": "html"}, example="paragraphs"),

@@ -47,42 +47,45 @@
 <form method="post" class="card card-body mb-4">
   {% csrf_token %}
   <input type="hidden" name="action" value="create">
-  <h2 class="h5 mb-3">签发新令牌</h2>
-  <div class="row g-3 align-items-end">
-    <div class="col-12 md:col-5">
-      <label class="form-label" for="tokenName">用途 / 调用方</label>
-      <input class="form-control form-control-sm" type="text" id="tokenName" name="name"
-             maxlength="50" value="{{ form.name }}" placeholder="例如：字幕组、移动端同步" required>
-    </div>
-    <div class="col-12 md:col-4">
-      <label class="form-label" for="tokenExpires">到期日（可选）</label>
-      <input class="form-control form-control-sm" type="date" id="tokenExpires" name="expires"
-             value="{{ form.expires }}">
-    </div>
-    <div class="col-12 md:col-3">
-      <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-key me-1"></i>签发
-      </button>
-    </div>
-  </div>
-  <div class="form-text mt-2">到期日留空表示不过期；填写后当日 23:59:59 失效。</div>
-
-  <div class="mt-4">
-    <div class="form-label mb-2">权限范围</div>
-    <div class="row g-2">
-      {% for item in scope_options %}
-        <div class="col-12 md:col-6">
-          <div class="form-field">
-            <input class="check" type="checkbox" id="scope_{{ item.key }}" name="scopes"
-                   value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-            <label for="scope_{{ item.key }}">{{ item.key }}<span class="fg-3 small">（{{ item.label }}）</span></label>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
-    <div class="form-text mt-2">至少选择一项；API 默认按「全站 / 未删除」口径返回，不继承网页端个人可见范围。</div>
-  </div>
+  {% include "users/_api_token_form.html" with form_id="tokenCreate" form_title="签发新令牌" submit_label="签发" %}
 </form>
+
+{% if edit_token %}
+<form method="post" class="card card-body mb-4 border theme-warning">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="update">
+  <input type="hidden" name="id" value="{{ edit_token.id }}">
+  {% include "users/_api_token_form.html" with form_id="tokenEdit" form_title="编辑令牌权限" submit_label="保存权限" form=edit_token scope_options=edit_scope_options data_scope_summary=edit_summary %}
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <button class="btn-solid theme-primary btn-sm" type="submit">保存权限</button>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}?show={{ show }}">取消</a>
+    <button class="btn-outline theme-secondary btn-sm" type="submit" form="tokenRotateForm">
+      <i class="bi bi-arrow-repeat me-1"></i>轮换明文
+    </button>
+  </div>
+  {% if edit_audit %}
+    <details class="app-check mt-3">
+      <summary>最近授权变更（{{ edit_audit|length }} 条）</summary>
+      <div class="table-responsive">
+        <table class="table table-sm app-table mb-0">
+          <thead><tr><th>时间</th><th>操作</th><th>操作人</th></tr></thead>
+          <tbody>
+          {% for log in edit_audit %}
+            <tr><td>{{ log.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ log.action }}</td><td>{{ log.actor_name|default:"-" }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+</form>
+<form id="tokenRotateForm" method="post" class="d-inline"
+      data-confirm="确定轮换令牌「{{ edit_token.name }}」吗？旧明文会立即失效。">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="rotate">
+  <input type="hidden" name="id" value="{{ edit_token.id }}">
+</form>
+{% endif %}
 
 <section class="mt-4">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -111,6 +114,7 @@
             <th scope="col" class="d-none md:d-table-cell">ID</th>
             <th scope="col">名称</th>
             <th scope="col">权限范围</th>
+            <th scope="col">可见数据</th>
             <th scope="col" class="d-none lg:d-table-cell">创建</th>
             <th scope="col" class="d-none lg:d-table-cell">最近使用</th>
             <th scope="col">到期</th>
@@ -132,6 +136,7 @@
                   {% endfor %}
                 </div>
               </td>
+              <td><span class="small">{{ row.data_scope_summary }}</span></td>
               <td class="d-none lg:d-table-cell text-nowrap">{{ row.created_text }}</td>
               <td class="d-none lg:d-table-cell text-nowrap">{{ row.last_used_text }}</td>
               <td class="text-nowrap">{{ row.expires_text }}</td>
@@ -140,6 +145,10 @@
                 {% if row.revoked %}
                   <span class="fg-3 small">已吊销</span>
                 {% else %}
+                  <a class="btn-outline theme-secondary btn-sm"
+                     href="?show={{ show }}&edit={{ row.id }}">
+                    <i class="bi bi-pencil me-1"></i>编辑
+                  </a>
                   <form method="post" class="d-inline"
                         data-confirm="确定吊销令牌「{{ row.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
                     {% csrf_token %}

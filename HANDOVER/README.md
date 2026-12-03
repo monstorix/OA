@@ -141,7 +141,7 @@ python3 manage.py runserver 127.0.0.1:8802
 ## 本轮（2026-11-06）要点 — 对外只读 API v1 落地
 
 - **契约**：[14-对外API契约.md](./14-对外API契约.md) 升为 v1；3 项口径拍板：同期声按段首
-  `【同期声】` + 常见变体（返回段落 `index`）、token 全站未删除口径、`include_deleted` 同步删除。
+  `【同期声】` + 常见变体（返回段落 `index`）、token 按 `data_scope` 过滤（旧 token 迁移为全站未删除）、`include_deleted` 同步删除。
 - **鉴权**：`api_token` 表（迁移 0005）+ `manage.py apitoken create/list/revoke`；令牌明文只显示一次，
   库里只存 SHA-256；鉴权做成端点装饰器（只作用于 `/api/`，不给网页请求加开销）。
 - **端点**：`GET /api/v1/docs`（分页/日期/状态/标签/记者/`updated_since`/`include_deleted`）、

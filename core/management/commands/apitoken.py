@@ -15,7 +15,13 @@ from django.core.management.base import BaseCommand, CommandError
 from core.api import ALL_SCOPES
 from core.api.auth import parse_scopes
 from core.api.http import fmt_datetime
-from core.api.tokens import create as create_token, list_rows, revoke as revoke_tokens
+from core.api.tokens import (
+    create as create_token,
+    list_rows,
+    revoke as revoke_tokens,
+    rotate as rotate_token,
+    update as update_token,
+)
 
 
 class Command(BaseCommand):
@@ -31,6 +37,10 @@ class Command(BaseCommand):
             help="逗号分隔的 scope，可用：%s" % ",".join(ALL_SCOPES),
         )
         create.add_argument("--expires", default="", help="到期日（YYYY-MM-DD）")
+        create.add_argument(
+            "--data-scope", default="",
+            help='可见范围 JSON；空值表示全部，例如 {"docs":{"mode":"restricted","reporter_ids":[12]}}',
+        )
         create.add_argument("--json", action="store_true")
 
         listing = sub.add_parser("list", help="列出全部 token（不含明文）")
@@ -40,17 +50,37 @@ class Command(BaseCommand):
         revoke.add_argument("target", help="token id 或哈希前缀（至少 8 位）")
         revoke.add_argument("--json", action="store_true")
 
+        update = sub.add_parser("update", help="编辑 token 的名称/权限/到期/可见范围")
+        update.add_argument("token_id", type=int, help="token id")
+        update.add_argument("--name", required=True)
+        update.add_argument("--scopes", default="docs.read")
+        update.add_argument("--expires", default="")
+        update.add_argument("--data-scope", default="")
+        update.add_argument("--json", action="store_true")
+
+        rotate = sub.add_parser("rotate", help="轮换明文（保持权限与可见范围）")
+        rotate.add_argument("token_id", type=int)
+        rotate.add_argument("--json", action="store_true")
+
     def handle(self, *args, **opts):
         action = opts["action"]
         if action == "create":
             return self._create(opts)
         if action == "list":
             return self._list(opts)
+        if action == "update":
+            return self._update(opts)
+        if action == "rotate":
+            return self._rotate(opts)
         return self._revoke(opts)
 
     def _create(self, opts) -> None:
         try:
-            raw, token = create_token(opts["name"], opts["scopes"], opts["expires"])
+            raw, token = create_token(
+                opts["name"], opts["scopes"], opts["expires"],
+                data_scope=opts.get("data_scope") or None,
+                actor_id=None, actor_name="cli",
+            )
         except ValueError as exc:
             raise CommandError(str(exc))
         scopes = parse_scopes(token.scopes)
@@ -63,6 +93,7 @@ class Command(BaseCommand):
                     "id": token.id,
                     "name": token.name,
                     "scopes": scopes,
+                    "data_scope": token.data_scope,
                     "expires_at": fmt_datetime(token.expires_at),
                 },
                 ensure_ascii=False,
@@ -70,12 +101,45 @@ class Command(BaseCommand):
             return
         self.stdout.write("token: %s" % raw)
         self.stdout.write(
-            "id: %d  name: %s  scopes: %s%s" % (
-                token.id, token.name, ",".join(scopes),
+            "id: %d  name: %s  scopes: %s  data_scope: %s%s" % (
+                token.id, token.name, ",".join(scopes), token.data_scope,
                 "  expires: %s" % fmt_datetime(token.expires_at) if token.expires_at else "",
             )
         )
         self.stdout.write("请立即保存：明文只显示这一次，库里只留哈希。")
+
+    def _update(self, opts) -> None:
+        try:
+            token = update_token(
+                opts["token_id"], opts["name"], opts["scopes"], opts["expires"],
+                data_scope=opts.get("data_scope") or None,
+                actor_id=None, actor_name="cli",
+            )
+        except ValueError as exc:
+            raise CommandError(str(exc))
+        if opts["json"]:
+            self.stdout.write(json.dumps({
+                "ok": True,
+                "id": token.id,
+                "name": token.name,
+                "scopes": parse_scopes(token.scopes),
+                "data_scope": token.data_scope,
+            }, ensure_ascii=False))
+        else:
+            self.stdout.write("已更新 token #%d %s" % (token.id, token.name))
+
+    def _rotate(self, opts) -> None:
+        try:
+            raw, token = rotate_token(opts["token_id"], None, "cli")
+        except ValueError as exc:
+            raise CommandError(str(exc))
+        if opts["json"]:
+            self.stdout.write(json.dumps({
+                "ok": True, "token": raw, "id": token.id, "name": token.name,
+            }, ensure_ascii=False))
+        else:
+            self.stdout.write("新 token: %s" % raw)
+            self.stdout.write("id: %d  name: %s；旧明文已失效。" % (token.id, token.name))
 
     def _list(self, opts) -> None:
         items = [
@@ -83,6 +147,7 @@ class Command(BaseCommand):
                 "id": row["id"],
                 "name": row["name"],
                 "scopes": row["scopes"],
+                "data_scope_summary": row["data_scope_summary"],
                 "created_at": fmt_datetime(row["created_at"]),
                 "last_used_at": fmt_datetime(row["last_used_at"]),
                 "expires_at": fmt_datetime(row["expires_at"]),
@@ -98,8 +163,9 @@ class Command(BaseCommand):
             return
         for item in items:
             self.stdout.write(
-                "%4d  %-16s %-28s created=%s  used=%s  %s" % (
+                "%4d  %-16s %-28s %s  created=%s  used=%s  %s" % (
                     item["id"], item["name"][:16], ",".join(item["scopes"]),
+                    item["data_scope_summary"],
                     item["created_at"], item["last_used_at"] or "-",
                     "已吊销" if item["revoked"] else "有效",
                 )
@@ -107,7 +173,7 @@ class Command(BaseCommand):
 
     def _revoke(self, opts) -> None:
         try:
-            count = revoke_tokens(opts["target"])
+            count = revoke_tokens(opts["target"], None, "cli")
         except ValueError as exc:
             raise CommandError(str(exc))
         if opts["json"]:

@@ -16,6 +16,10 @@ class ApiParamError(ValueError):
     """请求参数不合法（对应 HTTP 400 / code=invalid_param）。"""
 
 
+class ApiForbidden(Exception):
+    """token 有能力但当前请求被策略拒绝（对应 HTTP 403 / code=forbidden）。"""
+
+
 def envelope(data=None, *, meta: dict | None = None, status: int = 200) -> JsonResponse:
     body = {"ok": True, "data": data}
     if meta:

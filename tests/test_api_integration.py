@@ -19,7 +19,17 @@ from django.test import Client
 from core import permissions as perms_cat
 from core import rbac
 from core.api.auth import create_token, hash_token
-from core.models import ApiToken, Doc, DocTag, OAUser, Rundown, RundownItem, SiteSetting, Tag
+from core.models import (
+    ApiToken,
+    ApiTokenAudit,
+    Doc,
+    DocTag,
+    OAUser,
+    Rundown,
+    RundownItem,
+    SiteSetting,
+    Tag,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -51,7 +61,7 @@ def _session_client(uid: int, group: str = "") -> Client:
 @pytest.fixture
 def token(db):
     raw, _obj = create_token(
-        "字幕组", ["docs.read", "docs.text", "rundowns.read"]
+        "字幕组", ["docs.read", "docs.text", "docs.deleted.read", "rundowns.read"]
     )
     return raw
 
@@ -118,6 +128,58 @@ def test_wrong_scope_and_method(db, token):
     response = _client(token).post("/api/v1/docs")
     assert response.status_code == 405
     assert _body(response)["error"]["code"] == "method_not_allowed"
+
+
+def test_data_scope_filters_docs_by_reporter(db, sample):
+    outsider_reporter = OAUser.objects.create(username="外部记者")
+    outsider = Doc.objects.create(
+        DocTitle="外部稿件", DocContent="<p>外部正文</p>",
+        DocData=datetime(2026, 11, 6, 10, 0),
+        gjdata=datetime(2026, 11, 6, 8, 0),
+        Reporter=outsider_reporter.id, status=1, type=0,
+    )
+    raw, _obj = create_token(
+        "指定记者", ["docs.read", "docs.text"],
+        data_scope={
+            "docs": {"mode": "restricted", "reporter_ids": [sample["reporter"].id]},
+            "rundowns": {"mode": "all"},
+        },
+    )
+    client = _client(raw)
+    body = _body(client.get("/api/v1/docs"))
+    ids = [item["id"] for item in body["data"]["items"]]
+    assert outsider.id not in ids
+    assert sample["doc"].id in ids
+    assert client.get("/api/v1/docs/%d" % outsider.id).status_code == 404
+    assert client.get("/api/v1/docs/%d/content" % outsider.id).status_code == 404
+
+
+def test_data_scope_filters_rundowns_by_column(db):
+    from datetime import date
+
+    allowed = Rundown.objects.create(
+        rdate=date(2026, 11, 6), title="允许栏目", colname="时政",
+        create_time=datetime(2026, 11, 6, 8, 0))
+    denied = Rundown.objects.create(
+        rdate=date(2026, 11, 6), title="禁止栏目", colname="专题",
+        create_time=datetime(2026, 11, 6, 8, 0))
+    raw, _obj = create_token(
+        "指定栏目", ["rundowns.read"],
+        data_scope={
+            "docs": {"mode": "all"},
+            "rundowns": {"mode": "restricted", "colnames": ["时政"]},
+        },
+    )
+    client = _client(raw)
+    assert client.get("/api/v1/rundowns/%d" % allowed.id).status_code == 200
+    assert client.get("/api/v1/rundowns/%d" % denied.id).status_code == 404
+
+
+def test_include_deleted_requires_scope(db, sample):
+    raw, _obj = create_token("不能同步删除", ["docs.read"])
+    response = _client(raw).get("/api/v1/docs", {"include_deleted": "1"})
+    assert response.status_code == 403
+    assert _body(response)["error"]["code"] == "forbidden"
 
 
 def test_docs_list_fields_and_paging(db, token, sample):
@@ -340,6 +402,34 @@ def test_apitoken_command_create_list_revoke(db):
     assert response.status_code == 401
 
 
+def test_apitoken_cli_update_and_rotate(db):
+    out = StringIO()
+    call_command("apitoken", "create", "--name", "CLI编辑", "--scopes", "docs.read",
+                 "--json", stdout=out)
+    created = json.loads(out.getvalue())
+    old_raw, token_id = created["token"], created["id"]
+
+    out = StringIO()
+    call_command(
+        "apitoken", "update", str(token_id), "--name", "CLI编辑后",
+        "--scopes", "docs.read,docs.text",
+        "--data-scope",
+        '{"docs":{"mode":"restricted","reporter_ids":[1]},"rundowns":{"mode":"all"}}',
+        "--json", stdout=out,
+    )
+    updated = json.loads(out.getvalue())
+    assert updated["name"] == "CLI编辑后"
+    assert updated["scopes"] == ["docs.read", "docs.text"]
+    assert updated["data_scope"]["docs"]["reporter_ids"] == [1]
+
+    out = StringIO()
+    call_command("apitoken", "rotate", str(token_id), "--json", stdout=out)
+    rotated = json.loads(out.getvalue())
+    assert rotated["token"] != old_raw
+    assert _client(old_raw).get("/api/v1/docs").status_code == 401
+    assert _client(rotated["token"]).get("/api/v1/docs").status_code == 200
+
+
 @pytest.mark.parametrize("state", ["revoked", "expired"])
 def test_inactive_token_rejected(db, token, state):
     if state == "revoked":
@@ -408,6 +498,48 @@ def test_api_gui_create_list_revoke(db):
     revoked_page = client.get("/api-tokens/?show=revoked")
     assert revoked_page.status_code == 200
     assert "页面签发" in revoked_page.content.decode()
+
+
+def test_api_gui_edit_scope_and_rotate(db):
+    admin = OAUser.objects.create(username="__gui_edit_admin__")
+    reporter = OAUser.objects.create(username="__gui_edit_rep__")
+    client = _session_client(admin.id, "admin")
+    raw, token = create_token("待编辑令牌", ["docs.read"])
+
+    page = client.get("/api-tokens/?edit=%d" % token.id)
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "编辑令牌权限" in html
+    assert "可见数据范围" in html
+
+    response = client.post("/api-tokens/", {
+        "action": "update",
+        "id": str(token.id),
+        "name": "编辑后令牌",
+        "scopes": ["docs.read", "docs.text"],
+        "expires": "2026-12-31",
+        "docs_mode": "restricted",
+        "reporter_ids": [str(reporter.id)],
+        "rundown_mode": "all",
+    })
+    assert response.status_code == 302
+    token.refresh_from_db()
+    assert token.name == "编辑后令牌"
+    assert set(token.scopes.split(",")) == {"docs.read", "docs.text"}
+    assert token.data_scope["docs"]["mode"] == "restricted"
+    assert token.data_scope["docs"]["reporter_ids"] == [reporter.id]
+
+    response = client.post("/api-tokens/", {
+        "action": "rotate", "id": str(token.id),
+    })
+    assert response.status_code == 200
+    body = response.content.decode()
+    new_raw = re.search(r"oa_[A-Za-z0-9_-]+", body)
+    assert new_raw and new_raw.group(0) != raw
+    assert _client(raw).get("/api/v1/docs").status_code == 401
+    assert _client(new_raw.group(0)).get("/api/v1/docs").status_code == 200
+    assert ApiTokenAudit.objects.filter(
+        token_id=token.id, action__in=["update", "rotate"]).count() == 2
 
 
 def test_api_gui_rejects_bad_scope(db):

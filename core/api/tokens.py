@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime, time
 
-from core.api.auth import create_token, hash_token, parse_scopes, scope_error
+from core.api.auth import create_token, hash_token, new_token, parse_scopes, scope_error
+from core.api.policy import data_scope_summary, normalize_data_scope
 
 
 def parse_expires(raw: str):
@@ -31,21 +32,96 @@ def parse_expires(raw: str):
     raise ValueError("到期日应为 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS")
 
 
-def create(name: str, scopes, expires: str = ""):
-    """签发令牌，返回 `(明文, ApiToken)`；明文只应展示这一次。"""
-    raw_scopes = scopes if isinstance(scopes, str) else ",".join(scopes or [])
-    cleaned = parse_scopes(raw_scopes)
+def _audit(token, action: str, before: dict, after: dict,
+           actor_id=None, actor_name="") -> None:
+    from core.models import ApiTokenAudit
+
+    ApiTokenAudit.objects.create(
+        token_id=token.id,
+        actor_id=actor_id,
+        actor_name=(actor_name or "")[:50],
+        action=action,
+        before_json=before or {},
+        after_json=after or {},
+    )
+
+
+def _snapshot(token) -> dict:
+    return {
+        "name": token.name,
+        "scopes": parse_scopes(token.scopes),
+        "data_scope": token.data_scope or {},
+        "expires_at": token.expires_at.isoformat() if token.expires_at else None,
+    }
+
+
+def _clean_name(name: str) -> str:
+    cleaned = (name or "").strip()
+    if not cleaned:
+        raise ValueError("请填写用途/调用方名称")
+    if len(cleaned) > 50:
+        raise ValueError("用途/调用方名称不能超过 50 字")
+    return cleaned
+
+
+def _clean_scopes(scopes) -> list[str]:
+    raw = scopes if isinstance(scopes, str) else ",".join(scopes or [])
+    cleaned = parse_scopes(raw)
     error = scope_error(cleaned)
     if error:
         raise ValueError(error)
+    return cleaned
 
-    cleaned_name = (name or "").strip()
-    if not cleaned_name:
-        raise ValueError("请填写用途/调用方名称")
-    if len(cleaned_name) > 50:
-        raise ValueError("用途/调用方名称不能超过 50 字")
 
-    return create_token(cleaned_name, cleaned, parse_expires(expires))
+def create(name: str, scopes, expires: str = "", data_scope=None,
+           actor_id=None, actor_name=""):
+    """签发令牌，返回 `(明文, ApiToken)`；明文只应展示这一次。"""
+    cleaned = _clean_scopes(scopes)
+    cleaned_name = _clean_name(name)
+    normalized = normalize_data_scope(data_scope)
+    raw, token = create_token(
+        cleaned_name, cleaned, parse_expires(expires),
+        data_scope=normalized, created_by=actor_id,
+    )
+    _audit(token, "create", {}, _snapshot(token), actor_id, actor_name)
+    return raw, token
+
+
+def update(token_id: int, name: str, scopes, expires: str = "", data_scope=None,
+           actor_id=None, actor_name=""):
+    """编辑已签发令牌的权限；不改变明文。"""
+    from core.models import ApiToken
+
+    row = ApiToken.objects.filter(pk=int(token_id)).first()
+    if row is None:
+        raise ValueError("令牌不存在")
+    if row.revoked:
+        raise ValueError("已吊销令牌不能编辑，请重新签发")
+    before = _snapshot(row)
+    row.name = _clean_name(name)
+    row.scopes = ",".join(_clean_scopes(scopes))
+    row.expires_at = parse_expires(expires)
+    row.data_scope = normalize_data_scope(data_scope)
+    row.save(update_fields=["name", "scopes", "expires_at", "data_scope", "updated_at"])
+    _audit(row, "update", before, _snapshot(row), actor_id, actor_name)
+    return row
+
+
+def rotate(token_id: int, actor_id=None, actor_name=""):
+    """轮换明文，保留 id/权限/范围；旧明文立即失效。"""
+    from core.models import ApiToken
+
+    row = ApiToken.objects.filter(pk=int(token_id)).first()
+    if row is None:
+        raise ValueError("令牌不存在")
+    if row.revoked:
+        raise ValueError("已吊销令牌不能轮换，请重新签发")
+    before = _snapshot(row)
+    raw = new_token()
+    row.token_hash = hash_token(raw)
+    row.save(update_fields=["token_hash", "updated_at"])
+    _audit(row, "rotate", before, _snapshot(row), actor_id, actor_name)
+    return raw, row
 
 
 def list_rows() -> list[dict]:
@@ -53,22 +129,30 @@ def list_rows() -> list[dict]:
     from core.models import ApiToken
 
     now = datetime.now()
-    return [
-        {
+    rows = []
+    for row in ApiToken.objects.order_by("id"):
+        try:
+            scope = normalize_data_scope(row.data_scope)
+        except ValueError:
+            scope = {"version": 1, "docs": {"mode": "all"}, "rundowns": {"mode": "all"}}
+        rows.append({
             "id": row.id,
             "name": row.name,
             "scopes": parse_scopes(row.scopes),
+            "data_scope": scope,
+            "data_scope_summary": data_scope_summary(scope),
+            "created_by": row.created_by,
             "created_at": row.created_at,
+            "updated_at": row.updated_at,
             "last_used_at": row.last_used_at,
             "expires_at": row.expires_at,
             "revoked": bool(row.revoked),
             "expired": bool(row.expires_at and row.expires_at <= now),
-        }
-        for row in ApiToken.objects.order_by("id")
-    ]
+        })
+    return rows
 
 
-def revoke(target: str) -> int:
+def revoke(target: str, actor_id=None, actor_name="") -> int:
     """按 id / 明文 / 哈希前缀吊销，返回影响行数；找不到时抛 ValueError。"""
     from core.models import ApiToken
 
@@ -81,7 +165,13 @@ def revoke(target: str) -> int:
         qs = ApiToken.objects.filter(token_hash__startswith=target.lower())
     else:
         raise ValueError("令牌标识应为 id、明文令牌，或至少 8 位哈希前缀")
-    count = qs.update(revoked=True)
-    if not count:
+    rows = list(qs)
+    if not rows:
         raise ValueError("未找到匹配的令牌：%s" % target)
+    before = {row.id: _snapshot(row) for row in rows}
+    count = qs.update(revoked=True)
+    for row in rows:
+        row.revoked = True
+        _audit(row, "revoke", before[row.id],
+               {**before[row.id], "revoked": True}, actor_id, actor_name)
     return count

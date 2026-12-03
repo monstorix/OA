@@ -234,8 +234,9 @@
             <tr><th>scope</th><th>用途</th></tr>
           </thead>
           <tbody>
-            <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据</td></tr>
+            <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由 token 的 data_scope 决定</td></tr>
             <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
+            <tr><td><span class="api-inline">docs.deleted.read</span></td><td>允许 include_deleted=1 读取回收站稿件</td></tr>
             <tr><td><span class="api-inline">rundowns.read</span></td><td>读取串联单头与条目（按节目进入时需要）</td></tr>
           </tbody>
         </table>
@@ -249,7 +250,7 @@
         <h2>稿件列表</h2>
         <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/docs</code>，scope <span class="api-inline">docs.read</span></p>
         <p>
-          默认按 <span class="api-inline">id asc</span> 返回全站未删除稿件；字幕工具通常按
+          默认按 <span class="api-inline">id asc</span> 返回 token 可见范围内的未删除稿件；超出可见范围返回 404。字幕工具通常按
           <span class="api-inline">gjdata_from</span> / <span class="api-inline">gjdata_to</span>
           和 <span class="api-inline">status=1</span> 拉取当天已通过稿。
         </p>
@@ -474,8 +475,8 @@
             <tbody>
               <tr><td>400</td><td><span class="api-inline">invalid_param</span></td><td>修正参数；日期、页码、page_size 范围</td></tr>
               <tr><td>401</td><td><span class="api-inline">unauthorized</span></td><td>token 缺失、过期或已吊销，提示重新配置</td></tr>
-              <tr><td>403</td><td><span class="api-inline">forbidden</span></td><td>scope 不足，补 <span class="api-inline">docs.read</span> / <span class="api-inline">docs.text</span></td></tr>
-              <tr><td>404</td><td><span class="api-inline">not_found</span></td><td>稿件不存在或已进回收站；不要自动重试</td></tr>
+              <tr><td>403</td><td><span class="api-inline">forbidden</span></td><td>scope 不足或 include_deleted 未授权；补对应 scope</td></tr>
+              <tr><td>404</td><td><span class="api-inline">not_found</span></td><td>不存在、已进回收站或超出 token 可见范围；不要自动重试</td></tr>
               <tr><td>500</td><td><span class="api-inline">internal_error</span></td><td>稍后重试并记录请求路径；响应体不带堆栈</td></tr>
             </tbody>
           </table>

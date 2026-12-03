@@ -2,8 +2,8 @@
 
 口径按契约 v0 与 2026-11-06 拍板：
 - 同期声：段首 `【同期声】` 及常见变体，`kind=sync`；
-- 可见范围：token 不绑定个人，默认「全站未删除」；
-- 删除同步：`include_deleted=1` 时返回回收站稿件与 `deleted_at`。
+- 可见范围：token 不绑定个人，按 `data_scope` 过滤；旧 token 为空时兼容全站；
+- 删除同步：`include_deleted=1` 需要 `docs.deleted.read`，并返回 `deleted_at`。
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from core.api import (
 )
 from core.api.auth import api_endpoint
 from core.api.http import (
+    ApiForbidden,
     ApiParamError,
     date_param,
     datetime_param,
@@ -41,15 +42,22 @@ PAGE_SIZE_DEFAULT = 20
 PAGE_SIZE_MAX = 100
 
 
-def _doc_queryset(include_deleted: bool):
-    qs = Doc.objects.all()
+def _include_deleted(request) -> bool:
+    value = (request.GET.get("include_deleted") or "").strip() == "1"
+    if value and not request.api_scope.include_deleted_allowed():
+        raise ApiForbidden("token 缺少所需 scope：docs.deleted.read")
+    return value
+
+
+def _doc_queryset(include_deleted: bool, api_scope):
+    qs = api_scope.filter_docs(Doc.objects.all())
     if not include_deleted:
         qs = qs.filter(deleted_at__isnull=True)
     return qs
 
 
-def _doc_or_404(doc_id: int, include_deleted: bool = False) -> Doc:
-    doc = _doc_queryset(include_deleted).filter(pk=doc_id).first()
+def _doc_or_404(doc_id: int, include_deleted: bool, api_scope) -> Doc:
+    doc = _doc_queryset(include_deleted, api_scope).filter(pk=doc_id).first()
     if doc is None:
         raise Http404
     return doc
@@ -139,10 +147,10 @@ def docs_list(request):
     page_size = int_param(
         request, "page_size", PAGE_SIZE_DEFAULT, minimum=1, maximum=PAGE_SIZE_MAX
     )
-    include_deleted = (request.GET.get("include_deleted") or "").strip() == "1"
+    include_deleted = _include_deleted(request)
     updated_since = datetime_param(request, "updated_since")
 
-    qs = _doc_queryset(include_deleted).defer("DocContent", "DocPlain")
+    qs = _doc_queryset(include_deleted, request.api_scope).defer("DocContent", "DocPlain")
     qs = _apply_filters(qs, request)
     if updated_since:
         # 历史稿件的 modtime 可能为空；用 DocData 兜底，否则旧稿永远进不了增量
@@ -172,8 +180,8 @@ def docs_list(request):
 
 @api_endpoint(SCOPE_DOCS_READ)
 def doc_detail(request, doc_id: int):
-    include_deleted = (request.GET.get("include_deleted") or "").strip() == "1"
-    doc = _doc_or_404(doc_id, include_deleted)
+    include_deleted = _include_deleted(request)
+    doc = _doc_or_404(doc_id, include_deleted, request.api_scope)
     tags = _tag_items([doc.id])
     names = _reporter_names([doc])
     item = _doc_item(doc, tags, names)
@@ -186,9 +194,9 @@ def doc_content(request, doc_id: int):
     fmt = (request.GET.get("format") or "html").strip().lower()
     if fmt not in ("html", "plain", "paragraphs"):
         raise ApiParamError("format 只能是 html/plain/paragraphs")
-    include_deleted = (request.GET.get("include_deleted") or "").strip() == "1"
+    include_deleted = _include_deleted(request)
     mark_sync = (request.GET.get("sync") or "1") != "0"
-    doc = _doc_or_404(doc_id, include_deleted)
+    doc = _doc_or_404(doc_id, include_deleted, request.api_scope)
 
     data = {
         "id": doc.id,
@@ -216,7 +224,8 @@ def doc_content(request, doc_id: int):
 
 @api_endpoint(SCOPE_RUNDOWNS_READ)
 def rundown_detail(request, rundown_id: int):
-    rundown = Rundown.objects.filter(pk=rundown_id).first()
+    rundown = request.api_scope.filter_rundowns(
+        Rundown.objects.filter(pk=rundown_id)).first()
     if rundown is None:
         raise Http404
     return envelope(

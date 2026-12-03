@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.2 字幕语义与标题过滤已实现**（2026-12-03）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -28,7 +28,7 @@
 | 项 | 约定 |
 | --- | --- |
 | 头 | `Authorization: Bearer <token>` |
-| 存储 | 新表 `api_token`（迁移 0005）：`id / name / token_hash / scopes / created_at / last_used_at / expires_at / revoked` |
+| 存储 | `api_token`：`id / name / token_hash / scopes / data_scope / created_by / created_at / updated_at / last_used_at / expires_at / revoked`；授权变更写 `api_token_audit` |
 | 发放 | CLI `manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text`，**明文只显示一次** |
 | 管理页 | 系统管理 → **API 管理**（`/api-tokens/`，权限 `api.manage`）：签发 / 列表 / 吊销；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
@@ -39,10 +39,44 @@
 > 鉴权实现为**端点装饰器**（`core/api/auth.py: api_endpoint`），只作用于 `/api/`，
 > 不给网页端请求增加 token 查询；未使用全局中间件。
 
-`scopes` 建议：`docs.read`（列表/元数据）、`docs.text`（正文）、`rundowns.read`。
+`scopes` 建议：`docs.read`（列表/元数据）、`docs.text`（正文）、
+`docs.deleted.read`（回收站同步）、`rundowns.read`（串联单）。
 
-> 说明：网页端权限用 `rbac` 位掩码，与 API token 的 scope 是两套体系，不要混用；API 默认按
-> 「全站 / 未删除」口径过滤（**不**按 `pool` 冷库过滤，冷库稿件同样返回），不继承个人可见范围。
+**scope 与可见范围分开**：
+
+- `scopes` 表示接口能力（能做什么）；
+- `data_scope` 表示行级可见范围（能看哪些）；
+- 管理页和 CLI 可修改 `scopes/data_scope/expires`，下一次请求立即生效；不改变明文；
+- 管理页支持轮换明文（保持 id/权限/范围），旧明文立即失效；
+- 权限变更写入 `api_token_audit`，不记录明文。
+
+`data_scope` 结构示例：
+
+```json
+{
+  "version": 1,
+  "docs": {
+    "mode": "restricted",
+    "reporter_ids": [12, 18],
+    "tag_ids": [7],
+    "types": [0, 1],
+    "statuses": [1],
+    "pool": [0]
+  },
+  "rundowns": {
+    "mode": "restricted",
+    "colnames": ["时政"],
+    "ids": []
+  }
+}
+```
+
+同一字段内多值 OR，不同字段之间 AND；`mode=all` 为兼容旧 token 的全量范围。
+`docs.deleted.read` 只控制 `include_deleted=1`，不控制普通读取。
+
+> 说明：网页端权限用 `rbac` 位掩码，与 API token 的 scope 是两套体系，不要混用；API
+> 不再默认全站，按 token 的 `data_scope` 过滤；未设置范围的旧 token 迁移为全量。
+> `pool` 不填时不过滤冷热区，显式选择后才限制。
 
 ## 3. 端点
 
@@ -204,6 +238,8 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 6. ✅ v1.1 字幕语义：`kind=scene`、`role`、`marker`、`paragraphs_url`、正文 `etag`
 7. ✅ v1.2 标题过滤与可插拔规则：`config/semantic_rules.toml`、非标准同期声/现场声、模板标题令牌联动
 8. ✅ 公共说明页 `/api/` 与 OpenAPI `/api/openapi.json`
+9. ✅ v1.3 Token 策略：scope 目录、`data_scope` 行级过滤、管理页编辑/轮换、
+   `api_token_audit`、`docs.deleted.read`；越权资源统一 404
 
 测试：`pytest -m integration tests/test_api_integration.py`，纯逻辑在
 `tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate` 建出
@@ -215,5 +251,7 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 
 1. **同期声口径**：段首 `【同期声】` + 常见变体（`（同期声）`、`同期声：` 等），返回段落 `index`；
    段中出现不标。
-2. **可见范围**：token 不绑定个人，按「全站 / 未删除」放行；不按记者/栏目白名单限制。
+2. **可见范围**：token 不绑定个人，但每个 token 有独立 `data_scope`；可按记者、
+   标签、类型、状态、存储池、串联单栏目限制。旧 token 迁移为全量，新 token 在
+   管理页明确选择范围。
 3. **删除同步**：需要；`include_deleted=1` 返回回收站稿件及 `deleted_at`。

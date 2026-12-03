@@ -446,15 +446,19 @@ class DocOldMap(models.Model):
 class ApiToken(models.Model):
     """对外只读 API 的令牌（明文只在签发时显示一次，库里只存 SHA-256）。
 
-    与网页端 `rbac` 位掩码是两套体系：token 不代表某个用户，按 scope 授权，
-    默认口径是「全站未删除」；个人可见范围不适用于外部系统。
+    与网页端 `rbac` 位掩码是两套体系：token 不代表某个用户，scope 表示能力，
+    data_scope 表示行级可见范围；旧 token 的空 data_scope 兼容为全站。
     """
 
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=50)
     token_hash = models.CharField(max_length=64, unique=True)
-    scopes = models.CharField(max_length=100, default="docs.read")
+    scopes = models.CharField(max_length=255, default="docs.read")
+    # 行级可见范围；schema 见 core.api.policy。空对象按旧行为解释为全站。
+    data_scope = models.JSONField(default=dict, blank=True)
+    created_by = models.IntegerField(null=True, blank=True)
     created_at = NaiveDateTimeField()
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     last_used_at = NaiveDateTimeField(null=True, blank=True)
     expires_at = NaiveDateTimeField(null=True, blank=True)
     revoked = models.BooleanField(default=False, db_default=False)
@@ -466,6 +470,23 @@ class ApiToken(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.id} {self.name}"
+
+
+class ApiTokenAudit(models.Model):
+    """API 令牌授权变更审计；不记录明文 token。"""
+
+    token_id = models.IntegerField(db_index=True)
+    actor_id = models.IntegerField(null=True, blank=True)
+    actor_name = models.CharField(max_length=50, default="")
+    action = models.CharField(max_length=20)
+    before_json = models.JSONField(default=dict, blank=True)
+    after_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "api_token_audit"
+        ordering = ["-id"]
 
 
 class DocPoolLog(models.Model):

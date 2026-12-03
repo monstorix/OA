@@ -17,7 +17,8 @@ from functools import wraps
 from django.http import Http404
 
 from core.api import ALL_SCOPES
-from core.api.http import ApiParamError, fail
+from core.api.http import ApiForbidden, ApiParamError, fail
+from core.api.policy import DataScope, normalize_data_scope
 
 logger = logging.getLogger("oa.api")
 
@@ -54,7 +55,8 @@ def scope_error(scopes) -> str:
     return ""
 
 
-def create_token(name: str, scopes, expires_at: datetime | None = None) -> tuple[str, object]:
+def create_token(name: str, scopes, expires_at: datetime | None = None,
+                 data_scope=None, created_by: int | None = None) -> tuple[str, object]:
     """签发令牌，返回 `(明文, ApiToken)`；明文只应展示这一次。"""
     from core.models import ApiToken
 
@@ -67,6 +69,8 @@ def create_token(name: str, scopes, expires_at: datetime | None = None) -> tuple
         name=(name or "").strip()[:50] or "未命名",
         token_hash=hash_token(raw),
         scopes=",".join(cleaned),
+        data_scope=normalize_data_scope(data_scope),
+        created_by=created_by,
         created_at=datetime.now(),
         expires_at=expires_at,
     )
@@ -146,9 +150,12 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                     )
                 else:
                     request.api_token = token
+                    request.api_scope = DataScope.from_token(token)
                     _touch(token)
                     try:
                         response = view(request, *args, **kwargs)
+                    except ApiForbidden as exc:
+                        response = fail("forbidden", str(exc), 403)
                     except ApiParamError as exc:
                         response = fail("invalid_param", str(exc), 400)
                     except Http404:
