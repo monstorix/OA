@@ -1,9 +1,10 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.1 字幕语义扩展已实现**（2026-12-03）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.2 字幕语义与标题过滤已实现**（2026-12-03）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
+  `core/semantic_rules.py` + `config/semantic_rules.toml`（可插拔语义规则）、
   `core/api_docs.py`（公开说明页 + OpenAPI）、`core/migrations/0005_api_token.py`、
   `manage.py apitoken`、`core/apitoken_views.py`（管理页）
 
@@ -102,6 +103,12 @@
 v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现场声）`、`(现场声)`、
 `现场声：`、`现场声:`，对应 `kind=scene`、`role=scene`。
 
+另外兜底识别 `【同期声 职务 姓名：内容】`、`【现场声 记者 张三：机器轰鸣】`
+这类未使用完整标签的写法；`marker` 返回标签前缀（到冒号或右括号），内容仍保留在
+`text` 中，客户端可自行去掉 `marker` 后断句。所有段首规则都在
+`config/semantic_rules.toml`，可用 `OA_SEMANTIC_RULES` 指向另一份规则文件，
+修改后下一次请求自动生效，不需要改 Python 或重启。
+
 `paragraphs` 返回按块级标签切分的段落，不把整篇压成一行。正文响应同时带稿件元数据与 `etag`：
 
 ```json
@@ -132,6 +139,21 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 
 > 注意：`DocPlain` 生成列会去掉全部空白，**不能**直接作为字幕文本；`plain` / `paragraphs`
 > 必须在请求时按块级标签剥离并保留空白。
+
+#### 标题行过滤
+
+粘贴进 WangEditor 的稿件常把标题作为正文第一行。API 返回 `html` / `plain` /
+`paragraphs` 时，都会先按 `config/semantic_rules.toml` 的 `[title]` 规则比较
+`DocTitle`，去掉开头重复的标题块：
+
+- 只检查开头 `max_leading_blocks` 个非空块，默认 2；
+- 默认容忍 `【标题】` / `标题：` 前缀、全角空格和大小写；
+- 不删除正文后面的同名句子；
+- 规则可以关闭或调整，不需要改代码。
+
+打印侧：模板只有包含 `{title}` 或 `{doc_title}`（`title.tokens` 可配置）时，
+才隐藏正文里重复的标题段；没有标题令牌的模板保留正文原标题，避免误删。
+网页稿纸回退与 `html_to_docx` 始终只输出一个标题。
 
 ### 3.4 `GET /api/v1/rundowns/{id}`
 
@@ -179,7 +201,8 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 4. ✅ `/rundowns/{id}`（`/docforms/{doc_id}` 已随旧网页版式于 2026-11-09 移除）
 5. ✅ 审计日志、契约测试（token/越权/增量/删除同步）；⏳ 限额未启用
 6. ✅ v1.1 字幕语义：`kind=scene`、`role`、`marker`、`paragraphs_url`、正文 `etag`
-7. ✅ 公共说明页 `/api/` 与 OpenAPI `/api/openapi.json`
+7. ✅ v1.2 标题过滤与可插拔规则：`config/semantic_rules.toml`、非标准同期声/现场声、模板标题令牌联动
+8. ✅ 公共说明页 `/api/` 与 OpenAPI `/api/openapi.json`
 
 测试：`pytest -m integration tests/test_api_integration.py`，纯逻辑在
 `tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate` 建出

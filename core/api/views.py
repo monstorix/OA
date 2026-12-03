@@ -34,6 +34,7 @@ from core.api.http import (
     opt_int_param,
 )
 from core.api.text import html_to_plain, paragraphs
+from core.semantic_rules import strip_leading_title_html, strip_leading_title_plain
 from core.models import Doc, DocTag, OAUser, Rundown
 
 PAGE_SIZE_DEFAULT = 20
@@ -199,12 +200,17 @@ def doc_content(request, doc_id: int):
         "etag": _etag(doc),
         "format": fmt,
     }
+    title = doc.DocTitle or ""
     if fmt == "html":
-        data["content"] = htmlsan.clean(doc.DocContent or "")
+        # 稿件正文常把标题作为第一个 <p> 粘贴进来；API 不应把标题当正文返回。
+        data["content"] = strip_leading_title_html(
+            htmlsan.clean(doc.DocContent or ""), title)
     elif fmt == "plain":
-        data["content"] = html_to_plain(doc.DocContent)
+        data["content"] = strip_leading_title_plain(
+            html_to_plain(doc.DocContent), title)
     else:
-        data["paragraphs"] = paragraphs(doc.DocContent, mark_sync=mark_sync)
+        data["paragraphs"] = paragraphs(
+            doc.DocContent, mark_sync=mark_sync, title=title)
     return envelope(data)
 
 

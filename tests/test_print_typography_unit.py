@@ -119,6 +119,42 @@ def test_external_custom_body_style_is_used_without_oabody():
     assert paragraph.runs[0].font.size is None
 
 
+def test_template_title_token_removes_duplicate_body_title():
+    document = Document()
+    document.add_paragraph("{title}")
+    document.add_paragraph("{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    data = fill_docx(
+        buffer.getvalue(), {"{title}": "测试标题"}, [],
+        body_html="<p>测试标题</p><p>正文</p>", typography="standard")
+    texts = [p.text for p in Document(BytesIO(data)).paragraphs if p.text.strip()]
+    assert texts.count("测试标题") == 1
+    assert "正文" in texts
+
+
+def test_template_without_title_token_keeps_body_title():
+    document = Document()
+    document.add_paragraph("{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    data = fill_docx(
+        buffer.getvalue(), {"{title}": "测试标题"}, [],
+        body_html="<p>测试标题</p><p>正文</p>", typography="standard")
+    texts = [p.text for p in Document(BytesIO(data)).paragraphs if p.text.strip()]
+    assert "测试标题" in texts
+
+
+def test_html_to_docx_removes_title_already_written_as_heading():
+    data = html_to_docx(
+        "测试标题", "<p>测试标题</p><p>正文</p>", typography="standard")
+    texts = [p.text for p in Document(BytesIO(data)).paragraphs if p.text.strip()]
+    assert texts.count("测试标题") == 1
+    assert "正文" in texts
+
+
 def test_standard_html_to_docx_uses_role_styles():
     data = html_to_docx(
         "标题",

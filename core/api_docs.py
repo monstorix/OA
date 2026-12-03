@@ -12,7 +12,7 @@ from django.urls import reverse
 
 from core.api import SCOPE_DOCS_READ, SCOPE_DOCS_TEXT, SCOPE_RUNDOWNS_READ
 
-API_VERSION = "1.1.0"
+API_VERSION = "1.2.0"
 
 
 def page(request):
@@ -23,7 +23,7 @@ def page(request):
         {
             "api_base": request.build_absolute_uri("/api/v1").rstrip("/"),
             "openapi_url": reverse("api_openapi"),
-            "contract_version": "v1.1",
+            "contract_version": "1.2",
         },
     )
 
@@ -98,7 +98,8 @@ def openapi(request):
             "description": (
                 "只读 API。推荐流程：按播出日期拉取稿件列表，选择一篇后读取 "
                 "`/docs/{id}/content?format=paragraphs`，本地客户端再按 `kind` / "
-                "`role` / `marker` 分析正文、同期声、现场声并断句。API 不保存字幕时间码。"
+                "`role` / `marker` 分析正文、同期声、现场声并断句。API 会过滤正文开头"
+                "重复的标题，不保存字幕时间码。"
             ),
         },
         "servers": [{"url": "/", "description": "当前站点"}],
@@ -201,6 +202,8 @@ def openapi(request):
                         "`format=paragraphs` 是字幕工具的主路径。`text` 保留段首标签，"
                         "客户端用 `marker` 去掉标签；`kind` 区分 normal/sync/scene，"
                         "`role` 区分 lead/body/sync/scene/signature。"
+                        "三种格式都会按 `config/semantic_rules.toml` 去掉正文开头与 "
+                        "`DocTitle` 重复的标题行。"
                     ),
                     "operationId": "getDocContent",
                     "x-oa-scopes": [SCOPE_DOCS_TEXT],

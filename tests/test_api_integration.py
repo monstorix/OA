@@ -262,6 +262,24 @@ def test_content_paragraph_roles_scene_and_signature(db, token, sample):
     assert rows[3]["marker"] == ""
 
 
+def test_content_excludes_repeated_title_from_body(db, token, sample):
+    Doc.objects.filter(pk=sample["doc"].id).update(
+        DocContent="<p>【标题】测试稿件</p><p>正文第一段。</p>"
+    )
+    path = "/api/v1/docs/%d/content" % sample["doc"].id
+
+    html = _body(_client(token).get(path, {"format": "html"}))["data"]["content"]
+    assert "测试稿件" not in html
+    assert "正文第一段" in html
+
+    plain = _body(_client(token).get(path, {"format": "plain"}))["data"]["content"]
+    assert "测试稿件" not in plain
+    assert plain.startswith("正文第一段")
+
+    rows = _body(_client(token).get(path, {"format": "paragraphs"}))["data"]["paragraphs"]
+    assert [row["text"] for row in rows] == ["正文第一段。"]
+
+
 def test_content_html_is_sanitized(db, token, sample):
     Doc.objects.filter(pk=sample["doc"].id).update(
         DocContent='<p>正文</p><script>alert(1)</script><img src=x onerror="alert(2)">'

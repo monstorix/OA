@@ -45,6 +45,7 @@ from core.output.pipeline import render_docx
 from core.output.sources import Source
 from core.formtypes import source_kinds
 from core.output.templates import resolve_template_info_for
+from core.semantic_rules import strip_leading_title_html
 from core.siteconfig import site_name
 from core.tagconfig import platform_cfg as _platform_cfg
 
@@ -272,7 +273,8 @@ def doc_print(request, doc_id: int = 0):
     return render(request, "output/doc_print_fallback.html", {
         "title": title,
         "head": head,
-        "body": body,
+        # 网页稿纸头部已有标题；正文再显示一次会让标题重复。
+        "body": strip_leading_title_html(body, title),
         "notice": notice,
     })
 

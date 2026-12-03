@@ -214,6 +214,7 @@
 
         <h3>3. 在本地处理</h3>
         <ol class="mb-0">
+          <li>API 已经去掉正文开头与稿件标题重复的标题行，可以直接按段落处理。</li>
           <li>跳过 <span class="api-inline">role=signature</span> 的末尾署名。</li>
           <li>把 <span class="api-inline">kind=sync</span> 作为同期声、<span class="api-inline">kind=scene</span> 作为现场声。</li>
           <li>用 <span class="api-inline">marker</span> 去掉段首标签，再按本地规则断句。</li>
@@ -377,7 +378,7 @@
         <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/rundowns/{id}</code>，scope <span class="api-inline">rundowns.read</span></p>
         <p>
           如果插件的入口是某期节目，而不是“按日期搜稿件”，先用串联单拿到条目顺序和
-          <span class="api-inline">doc_id</span>，再逐篇调用正文接口。当前 v1.1 没有单独的串联单列表端点；
+          <span class="api-inline">doc_id</span>，再逐篇调用正文接口。当前 v1.2 没有单独的串联单列表端点；
           客户端需要从站内已有入口获得串联单 ID。
         </p>
         <div class="api-code">
@@ -443,6 +444,24 @@
           建议客户端以 <span class="api-inline">role=signature</span> 优先于
           <span class="api-inline">kind</span> 判断：署名即使被识别为 normal，也不应生成字幕。
         </div>
+
+        <h3>标题行与非标准标签</h3>
+        <p>
+          API 返回 <span class="api-inline">html</span>、<span class="api-inline">plain</span>
+          或 <span class="api-inline">paragraphs</span> 时，会按
+          <span class="api-inline">config/semantic_rules.toml</span> 的
+          <span class="api-inline">[title]</span> 规则去掉正文开头与稿件标题重复的标题行；
+          只检查开头有限个非空块，不会删除正文后面的同名句子。
+        </p>
+        <p>
+          同期声/现场声除完整标签外，也支持
+          <span class="api-inline">【同期声 职务 姓名：内容】</span>、
+          <span class="api-inline">【现场声 记者 张三：机器轰鸣】</span> 这类写法；
+          <span class="api-inline">marker</span> 返回标签前缀，内容仍在
+          <span class="api-inline">text</span> 中。新增写法只改规则文件，不修改 API 代码；
+          修改后下一次请求自动生效，也可用 <span class="api-inline">OA_SEMANTIC_RULES</span>
+          指向另一份规则文件。
+        </p>
       </section>
 
       <section class="api-section" id="errors">

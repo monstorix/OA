@@ -22,55 +22,17 @@ BLOCK_TAGS = frozenset({
 DROP_TAGS = frozenset({"script", "style", "head", "title", "noscript", "template"})
 CELL_TAGS = frozenset({"td", "th"})
 
-# 段首音频标注：覆盖生产库常见写法与几种等价变体。
-# 只认段首，正文里提到「同期声」「现场声」不标记。
-SYNC_RE = re.compile(
-    r"^(?:"
-    r"【\s*同期声\s*(?:】|：|:)?"
-    r"|（\s*同期声\s*）"
-    r"|\(\s*同期声\s*\)"
-    r"|同期声\s*[：:]"
-    r")"
+from core.semantic_rules import (
+    KIND_NORMAL,
+    KIND_SCENE,
+    KIND_SYNC,
+    ROLE_BODY,
+    ROLE_SIGNATURE,
+    classify_text,
+    has_kind,
+    is_signature,
+    strip_leading_title_lines,
 )
-SCENE_RE = re.compile(
-    r"^(?:"
-    r"【\s*现场声\s*(?:】|：|:)?"
-    r"|（\s*现场声\s*）"
-    r"|\(\s*现场声\s*\)"
-    r"|现场声\s*[：:]"
-    r")"
-)
-
-# 稿纸角色：与打印稿纸的语义保持一致，字幕客户端据此跳过署名、区分导语。
-ROLE_BODY = "body"
-ROLE_LEAD = "lead"
-ROLE_SYNC = "sync"
-ROLE_SCENE = "scene"
-ROLE_SIGNATURE = "signature"
-
-LEAD_RE = re.compile(
-    r"^(?:"
-    r"【\s*导语\s*(?:】|：|:)?"
-    r"|（\s*导语\s*）"
-    r"|\(\s*导语\s*\)"
-    r"|导语\s*[：:]"
-    r")"
-)
-BODY_RE = re.compile(
-    r"^(?:"
-    r"【\s*正文\s*(?:】|：|:)?"
-    r"|（\s*正文\s*）"
-    r"|\(\s*正文\s*\)"
-    r"|正文\s*[：:]"
-    r")"
-)
-SIGNATURE_RE = re.compile(
-    r"^(?:"
-    r"[（(]\s*(?:记者|通讯员|作者|编辑|摄像|摄影|来源)\s*(?:[:：]|\s|）|\))"
-    r"|(?:记者|通讯员|作者|编辑|摄像|摄影|来源)\s*[/／:：]"
-    r")"
-)
-SIGNATURE_MAX_CHARS = 80
 
 
 class _Extractor(HTMLParser):
@@ -151,58 +113,38 @@ def _normalize(lines) -> str:
 
 
 def has_sync_marker(text: str) -> bool:
-    return bool(SYNC_RE.match((text or "").lstrip()))
+    return has_kind(text, KIND_SYNC)
 
 
 def has_scene_marker(text: str) -> bool:
-    return bool(SCENE_RE.match((text or "").lstrip()))
+    return has_kind(text, KIND_SCENE)
 
 
-def _base_role(text: str) -> tuple[str, str]:
-    """按段首标记判断角色；返回 `(role, marker)`。"""
-    stripped = (text or "").lstrip()
-    for pattern, role in (
-        (LEAD_RE, ROLE_LEAD),
-        (SYNC_RE, ROLE_SYNC),
-        (SCENE_RE, ROLE_SCENE),
-        (BODY_RE, ROLE_BODY),
-    ):
-        match = pattern.match(stripped)
-        if match:
-            return role, match.group(0)
-    return ROLE_BODY, ""
-
-
-def _is_signature(text: str) -> bool:
-    """末尾 1–2 段才判断署名，避免正文里的「记者了解到……」被误判。"""
-    text = (text or "").strip()
-    if not text or len(text) > SIGNATURE_MAX_CHARS:
-        return False
-    # 正常句子以句号/问号/叹号收尾；署名通常不会。
-    if text[-1] in "。！？!?":
-        return False
-    return bool(SIGNATURE_RE.match(text))
-
-
-def paragraphs(content: str | None, *, mark_sync: bool = True) -> list[dict]:
+def paragraphs(
+    content: str | None,
+    *,
+    mark_sync: bool = True,
+    title: str | None = None,
+) -> list[dict]:
     """按块级标签切段，并给出可上屏的语义角色。
 
     `kind` 面向音频：`normal` / `sync` / `scene`；`role` 更细：
     `lead` / `body` / `sync` / `scene` / `signature`。`marker` 是段首标签原文，
     便于客户端在断句前剥掉标签；`mark_sync=False` 时仍返回 role，但 kind 全部
     退回 normal，保持旧版 `sync=0` 的兼容行为。
+
+    `title` 不为空时，按 `config/semantic_rules.toml` 的规则去掉正文开头重复的
+    标题段；只检查开头有限个非空块，不删正文后面的同名句子。
     """
+    lines = strip_leading_title_lines(html_to_plain(content).split("\n"), title)
     result: list[dict] = []
-    for line in html_to_plain(content).split("\n"):
+    for line in lines:
         text = line.strip()
         if not text:
             continue
-        role, marker = _base_role(text)
-        kind = "normal"
-        if mark_sync and role == ROLE_SYNC:
-            kind = "sync"
-        elif mark_sync and role == ROLE_SCENE:
-            kind = "scene"
+        kind, role, marker = classify_text(text)
+        if not mark_sync and kind in (KIND_SYNC, KIND_SCENE):
+            kind = KIND_NORMAL
         result.append({
             "index": len(result) + 1,
             "text": text,
@@ -213,7 +155,7 @@ def paragraphs(content: str | None, *, mark_sync: bool = True) -> list[dict]:
 
     # 只从末段向前认连续的署名行；正文中间即使写成“记者/张三”也不改角色。
     for row in reversed(result):
-        if row["role"] != ROLE_BODY or not _is_signature(row["text"]):
+        if row["role"] != ROLE_BODY or not is_signature(row["text"]):
             break
         row["role"] = ROLE_SIGNATURE
     return result

@@ -34,6 +34,7 @@ from core.output.typography import (
     normalize_print_blocks,
 )
 from core.output.xml_text import xml_text
+from core.semantic_rules import strip_leading_title_blocks
 
 BODY_FONT_PT = 14
 TITLE_FONT_PT = 16
@@ -511,19 +512,26 @@ def _write_blocks(document, blocks: list[dict], tables: list[list[list[dict]]],
     return elements
 
 
+def _block_text(block: dict) -> str:
+    return "".join(run.get("text") or "" for run in (block.get("runs") or []))
+
+
 def insert_html_blocks(document, html: str, *, anchor=None, after: bool = False,
-                       base_style=None, typography: str = "legacy") -> list:
+                       base_style=None, typography: str = "legacy",
+                       strip_title: str | None = None) -> list:
     """把 HTML 正文按块插入现有文档。
 
     ``anchor`` 为空时追加到末尾；否则插到该段落之前（``after=True`` 为之后）。
     ``typography="standard"`` 时启用打印语义归一：剥离粘贴字号，并按模板的
     ``OABody`` 等角色样式排版；旧模板无角色样式时回退兼容稿纸口径。
+    ``strip_title`` 非空时，按可插拔语义规则移除开头的重复标题段。
     默认 ``legacy`` 保持旧调用行为。
 
     段落、标题、列表、分页与简单表格都按原生 Word 结构写入，不做纯文本降级。
     """
     parser = _parse_html(html)
-    blocks, tables = parser.blocks, parser.tables
+    blocks = strip_leading_title_blocks(parser.blocks, strip_title, _block_text)
+    tables = parser.tables
     resolver = None
     if typography == "standard":
         blocks, tables = normalize_print_blocks(blocks, tables)
@@ -570,7 +578,8 @@ def html_to_docx(title: str, html: str, *, header_lines: list[str] | None = None
                                  "underline": False, "strike": False}], font_pt=10.5)
 
     resolver = None
-    blocks, tables = parser.blocks, parser.tables
+    blocks = strip_leading_title_blocks(parser.blocks, title, _block_text)
+    tables = parser.tables
     if typography == "standard":
         ensure_print_styles(document)
         blocks, tables = normalize_print_blocks(blocks, tables)

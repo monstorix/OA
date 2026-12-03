@@ -25,6 +25,7 @@ from core.output.typography import (
     ensure_print_styles,
 )
 from core.output.xml_text import xml_text
+from core.semantic_rules import load_rules
 
 MAX_UNCOMPRESSED = 60 * 1024 * 1024
 MAX_RATIO = 120
@@ -356,7 +357,8 @@ def _process_section(section, header_values, item_values, reserve_policy) -> Non
 
 
 def _insert_body(document, body_html: str | None,
-                 typography: str = "legacy") -> None:
+                 typography: str = "legacy",
+                 strip_title: str | None = None) -> None:
     """把 ``{body}`` 所在段落替换为稿件正文块。
 
     占位段只有 ``{body}`` 时，正文块占据它的位置并删除空段；占位段还有其他
@@ -364,6 +366,8 @@ def _insert_body(document, body_html: str | None,
 
     ``typography="standard"`` 时正文继承占位段的样式（或模板的 OABody），
     不再用程序里写死的字号/行距覆盖模板。
+    ``strip_title`` 由调用方仅在模板确实有标题令牌时传入，避免模板没有标题
+    区域时误删正文开头的标题段。
     """
     if body_html is None:
         return
@@ -378,11 +382,13 @@ def _insert_body(document, body_html: str | None,
         if "".join(run.text or "" for run in paragraph.runs).strip():
             insert_html_blocks(
                 document, body_html, anchor=paragraph, after=True,
-                base_style=base_style, typography=typography)
+                base_style=base_style, typography=typography,
+                strip_title=strip_title)
         else:
             insert_html_blocks(
                 document, body_html, anchor=paragraph,
-                base_style=base_style, typography=typography)
+                base_style=base_style, typography=typography,
+                strip_title=strip_title)
             if parent is not None:
                 parent.remove(paragraph._element)
 
@@ -402,12 +408,26 @@ def fill_docx(data: bytes, header_values: dict[str, str],
         document = Document(io.BytesIO(data))
     except Exception as exc:  # noqa: BLE001 —— 统一转成可读错误
         raise DocxTemplateError("文件不是有效的 DOCX 文档") from exc
+
+    # 标题令牌只由模板决定：模板有标题区域时才隐藏正文里重复的标题段；
+    # 模板没有标题令牌，正文开头的标题可能正是用户想保留的内容。
+    template_tokens = _document_tokens(document)
+    rules = load_rules()
+    title_tokens = set(rules.title.tokens)
+    strip_title = None
+    if rules.title.enabled and (template_tokens & title_tokens):
+        for token in rules.title.tokens:
+            value = (header_values.get(token) or "").strip()
+            if value:
+                strip_title = value
+                break
+
     _walk_tables(document.tables, header_values, item_values,
                  reserve_policy=reserve_policy)
     _replace_paragraphs(document.paragraphs, header_values)
     for section in document.sections:
         _process_section(section, header_values, item_values, reserve_policy)
-    _insert_body(document, body_html, typography)
+    _insert_body(document, body_html, typography, strip_title=strip_title)
     stream = io.BytesIO()
     document.save(stream)
     return stream.getvalue()
@@ -419,8 +439,16 @@ def _document_tokens(document) -> set[str]:
         for row in table._tbl.tr_lst:
             parts.append("".join(node.text or "" for node in row.iter(qn("w:t"))))
     for section in document.sections:
-        for container in (section.header, section.footer):
+        for container in (
+            section.header, section.footer,
+            section.first_page_header, section.first_page_footer,
+            section.even_page_header, section.even_page_footer,
+        ):
             parts.append("".join(p.text for p in container.paragraphs))
+            for table in container.tables:
+                for row in table._tbl.tr_lst:
+                    parts.append("".join(
+                        node.text or "" for node in row.iter(qn("w:t"))))
     return scan_tokens("\n".join(parts))
 
 

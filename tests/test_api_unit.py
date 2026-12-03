@@ -18,6 +18,7 @@ from core.api.text import (
     paragraphs,
 )
 from core.api.tokens import create, parse_expires
+from core import semantic_rules
 from core.legacy import should_intercept
 
 
@@ -77,6 +78,38 @@ def test_scene_marker_variants(text, expected):
 
 
 @pytest.mark.unit
+def test_nonstandard_sync_and_scene_labels_use_config_rules():
+    assert has_sync_marker("【同期声 职务 姓名：现场内容】") is True
+    assert has_scene_marker("【现场声 记者 张三：机器轰鸣】") is True
+    rows = paragraphs(
+        "<p>【同期声 职务 姓名：现场内容】</p>"
+        "<p>【现场声 记者 张三：机器轰鸣】</p>"
+    )
+    assert [row["kind"] for row in rows] == ["sync", "scene"]
+    assert rows[0]["role"] == "sync"
+    assert rows[1]["role"] == "scene"
+    assert rows[0]["marker"].startswith("【同期声")
+    assert rows[1]["marker"].startswith("【现场声")
+
+
+@pytest.mark.unit
+def test_semantic_rules_can_be_overridden(tmp_path, monkeypatch):
+    rules = tmp_path / "semantic_rules.toml"
+    rules.write_text(
+        "[[labels]]\n"
+        "name = \"口播\"\n"
+        "kind = \"sync\"\n"
+        "role = \"sync\"\n"
+        "patterns = ['^【口播】']\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OA_SEMANTIC_RULES", str(rules))
+    semantic_rules._CACHE.clear()
+    assert semantic_rules.classify_text("【口播】内容")[0] == "sync"
+    semantic_rules._CACHE.clear()
+
+
+@pytest.mark.unit
 def test_paragraphs_index_and_kind():
     html = (
         "<p>【导语】主持人：今天上午报道。</p>"
@@ -90,6 +123,19 @@ def test_paragraphs_index_and_kind():
     assert [row["role"] for row in rows] == ["lead", "sync", "body"]
     assert rows[0]["marker"] == "【导语】"
     assert rows[1]["text"] == "【同期声】施工现场。"
+
+
+@pytest.mark.unit
+def test_paragraphs_strip_leading_title_only():
+    html = "<p>测试标题</p><p>正文</p><p>测试标题</p>"
+    rows = paragraphs(html, title="测试标题")
+    assert [row["text"] for row in rows] == ["正文", "测试标题"]
+
+
+@pytest.mark.unit
+def test_title_html_filter_keeps_inline_markup():
+    html = '<p><strong>【标题】</strong>测试标题</p><p>正文</p>'
+    assert semantic_rules.strip_leading_title_html(html, "测试标题") == "<p>正文</p>"
 
 
 @pytest.mark.unit

@@ -16,7 +16,6 @@ Word/LO 粘贴进 WangEditor 的正文常带 16pt/10.5pt、SimSun、32pt 首行�
 
 from __future__ import annotations
 
-import re
 from io import BytesIO
 
 from docx import Document
@@ -26,12 +25,15 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt
 
-from core.api.text import has_sync_marker
+from core.semantic_rules import (
+    ROLE_BODY,
+    ROLE_LEAD,
+    ROLE_SIGNATURE,
+    ROLE_SYNC,
+    classify_text,
+    is_signature,
+)
 
-ROLE_BODY = "body"
-ROLE_LEAD = "lead"
-ROLE_SYNC = "sync"
-ROLE_SIGNATURE = "signature"
 ROLE_HEADING = "heading"
 
 # 模板里的稳定样式 ID；模板作者可在 Word 样式窗格里直接建同名样式。
@@ -42,15 +44,6 @@ STYLE_NAMES = {
     ROLE_SIGNATURE: "OASignature",
 }
 
-LEAD_RE = re.compile(r"^\s*(?:【\s*导语\s*】|导语\s*[：:])")
-BODY_RE = re.compile(r"^\s*(?:【\s*正文\s*】|正文\s*[：:])")
-SIGNATURE_RE = re.compile(
-    r"^\s*(?:"
-    r"[（(]\s*(?:记者|通讯员|作者|编辑|摄像|摄影|来源)\s*(?:[:：]|\s|）|\))"
-    r"|(?:记者|通讯员|作者|编辑|摄像|摄影|来源)\s*[/／:：]"
-    r")"
-)
-SIGNATURE_MAX_CHARS = 80
 _HEADING_KINDS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
 
@@ -60,26 +53,14 @@ def block_text(block: dict) -> str:
 
 
 def _is_signature(text: str) -> bool:
-    text = (text or "").strip()
-    if not text or len(text) > SIGNATURE_MAX_CHARS:
-        return False
-    # 正常句子以句号/问号/叹号收尾；署名通常不会。
-    if text[-1] in "。！？!?":
-        return False
-    return bool(SIGNATURE_RE.match(text))
+    return is_signature(text)
 
 
 def _classify(block: dict) -> str:
     if block.get("kind") in _HEADING_KINDS:
         return ROLE_HEADING
-    text = block_text(block)
-    if LEAD_RE.match(text):
-        return ROLE_LEAD
-    if has_sync_marker(text):
-        return ROLE_SYNC
-    if BODY_RE.match(text):
-        return ROLE_BODY
-    return ROLE_BODY
+    _kind, role, _marker = classify_text(block_text(block))
+    return role
 
 
 def _clone_run(run: dict) -> dict:
