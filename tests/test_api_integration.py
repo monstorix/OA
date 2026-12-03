@@ -397,9 +397,17 @@ def test_api_gui_create_list_revoke(db):
         "/api-tokens/", {"action": "revoke", "target": str(saved.id)}
     )
     assert response.status_code == 302
-    assert response["Location"] == "/api-tokens/?msg=revoked"
+    assert response["Location"] == "/api-tokens/?show=revoked&msg=revoked"
     saved.refresh_from_db()
     assert saved.revoked is True
+
+    # 吊销后默认列表不再展示该令牌，切到“已吊销”才可见。
+    active_page = client.get("/api-tokens/")
+    assert active_page.status_code == 200
+    assert "页面签发" not in active_page.content.decode()
+    revoked_page = client.get("/api-tokens/?show=revoked")
+    assert revoked_page.status_code == 200
+    assert "页面签发" in revoked_page.content.decode()
 
 
 def test_api_gui_rejects_bad_scope(db):

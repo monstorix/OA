@@ -88,8 +88,21 @@
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h2 class="h5 mb-0">已有令牌</h2>
     <span class="app-list-hint">明文不可回看；遗失后请吊销并重新签发</span>
-    <span class="badge badge-subtle theme-secondary ms-auto">{{ rows|length }} 个</span>
+    <span class="badge badge-subtle theme-secondary ms-auto">{{ total }} 个</span>
   </div>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <div class="btn-group btn-group-sm" role="group" aria-label="令牌状态筛选">
+      {% for item in filter_options %}
+        <a class="{% if item.key == show %}btn-solid{% else %}btn-outline{% endif %} theme-primary"
+           href="?show={{ item.key }}"{% if item.key == show %} aria-current="page"{% endif %}>
+          {{ item.label }}
+          <span class="badge badge-subtle{% if item.key == show %} theme-primary{% else %} theme-secondary{% endif %} ms-1">{{ item.count }}</span>
+        </a>
+      {% endfor %}
+    </div>
+    <span class="app-list-hint">默认只显示有效令牌；已吊销/已过期记录保留用于审计</span>
+  </div>
+
   {% if rows %}
     <div class="table-responsive">
       <table class="table table-hover app-table align-middle mb-0">
@@ -143,11 +156,22 @@
         </tbody>
       </table>
     </div>
+    {% if total_pages > 1 %}
+      {% url 'api_tokens' as page_url %}
+      {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="个令牌" %}
+    {% endif %}
   {% else %}
     <div class="card card-body text-center py-5">
       <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
-      <h3 class="h5 mt-3 mb-1">还没有 API 令牌</h3>
-      <p class="fg-3 mb-0">在上方填写用途并选择权限范围后签发；明文只显示一次。</p>
+      <h3 class="h5 mt-3 mb-1">当前没有{{ show_label }}令牌</h3>
+      <p class="fg-3 mb-0">
+        在上方填写用途并选择权限范围后签发；明文只显示一次。
+        {% if show == 'active' and counts.revoked %}
+          <a href="?show=revoked">查看已吊销的 {{ counts.revoked }} 个记录</a>
+        {% elif show == 'revoked' and counts.active %}
+          <a href="?show=active">返回有效令牌</a>
+        {% endif %}
+      </p>
     </div>
   {% endif %}
 </section>

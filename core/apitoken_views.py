@@ -12,7 +12,16 @@ from django.urls import reverse
 from core.api import ALL_SCOPES
 from core.api.http import fmt_datetime
 from core.api.tokens import create, list_rows, revoke
+from core.common import paginate
 from core.decorators import require_perm, role_required
+
+PAGE_SIZE = 20
+FILTERS = (
+    ("active", "有效"),
+    ("revoked", "已吊销"),
+    ("expired", "已过期"),
+    ("all", "全部"),
+)
 
 SCOPE_LABELS = {
     "docs.read": "稿件元数据（列表 / 详情）",
@@ -49,10 +58,41 @@ def _rows() -> list[dict]:
             "last_used_text": fmt_datetime(row["last_used_at"]) or "从未使用",
             "expires_text": fmt_datetime(row["expires_at"]) or "不过期",
             "revoked": row["revoked"],
+            "expired": row["expired"],
             "status": status,
             "status_class": status_class,
         })
     return rows
+
+
+def _show_param(request) -> str:
+    show = (request.GET.get("show") or "active").strip().lower()
+    return show if show in {key for key, _label in FILTERS} else "active"
+
+
+def _filter_rows(rows: list[dict], show: str) -> list[dict]:
+    if show == "all":
+        return rows
+    if show == "revoked":
+        return [row for row in rows if row["revoked"]]
+    if show == "expired":
+        return [
+            row for row in rows
+            if not row["revoked"] and row["expired"]
+        ]
+    return [
+        row for row in rows
+        if not row["revoked"] and not row["expired"]
+    ]
+
+
+def _counts(rows: list[dict]) -> dict[str, int]:
+    return {
+        "active": sum(1 for row in rows if not row["revoked"] and not row["expired"]),
+        "revoked": sum(1 for row in rows if row["revoked"]),
+        "expired": sum(1 for row in rows if not row["revoked"] and row["expired"]),
+        "all": len(rows),
+    }
 
 
 @role_required()
@@ -65,6 +105,7 @@ def api_tokens(request):
     danger = False
     created = None
     form = _form_defaults()
+    show = _show_param(request)
 
     if request.method == "POST":
         action = (request.POST.get("action") or "create").strip()
@@ -74,7 +115,7 @@ def api_tokens(request):
             except ValueError as exc:
                 message, danger = str(exc), True
             else:
-                return redirect(reverse("api_tokens") + "?msg=revoked")
+                return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
         else:
             form = {
                 "name": (request.POST.get("name") or "").strip(),
@@ -103,13 +144,32 @@ def api_tokens(request):
         }
         for key in ALL_SCOPES
     ]
+    all_rows = _rows()
+    counts = _counts(all_rows)
+    filtered = _filter_rows(all_rows, show)
+    rows, page, total_pages, total = paginate(
+        filtered, request.GET.get("page"), PAGE_SIZE)
+    filter_options = [
+        {"key": key, "label": label, "count": counts[key]}
+        for key, label in FILTERS
+    ]
+    show_label = dict(FILTERS).get(show, "有效")
+
     return render(
         request,
         "users/api_tokens.html",
         {
             "form": form,
             "scope_options": scope_options,
-            "rows": _rows(),
+            "rows": rows,
+            "counts": counts,
+            "show": show,
+            "show_label": show_label,
+            "filter_options": filter_options,
+            "page": page,
+            "total_pages": total_pages,
+            "total": total,
+            "page_base": "?show=%s&page=" % show,
             "created": created,
             "message": message,
             "danger": danger,
