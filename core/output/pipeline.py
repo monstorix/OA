@@ -9,9 +9,11 @@ from core.output.xlsx import fill_xlsx_docform, fill_xlsx_table
 
 
 def render_docx(source: Source, template_data: bytes,
-                reserve_policy: str = "keep") -> bytes:
+                reserve_policy: str = "keep",
+                typography: str = "standard") -> bytes:
     return fill_docx(
-        template_data, merged_header(source.header), source.items, reserve_policy, source.body)
+        template_data, merged_header(source.header), source.items, reserve_policy,
+        source.body, typography)
 
 
 def render_xlsx_table(source: Source, path,

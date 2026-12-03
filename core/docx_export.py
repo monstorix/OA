@@ -25,6 +25,14 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 
+from core.output.typography import (
+    ROLE_BODY,
+    ROLE_HEADING,
+    ROLE_SIGNATURE,
+    STYLE_NAMES,
+    ensure_print_styles,
+    normalize_print_blocks,
+)
 from core.output.xml_text import xml_text
 
 BODY_FONT_PT = 14
@@ -278,7 +286,14 @@ def _set_east_asian(style_or_run, font_name: str = "宋体") -> None:
     fonts.set(qn("w:eastAsia"), font_name)
 
 
-def _write_runs(paragraph, runs: list[dict], *, font_pt: float = BODY_FONT_PT) -> None:
+def _write_runs(paragraph, runs: list[dict], *, font_pt: float = BODY_FONT_PT,
+                inherit: bool = False) -> None:
+    """写入行内片段。
+
+    ``inherit=True`` 用于标准稿纸模式：字号/字体/颜色交给段落样式，
+    这里只写显式的粗体、斜体、下划线和删除线，避免把模板样式覆盖成
+    粘贴稿里的 16pt/10.5pt。
+    """
     for run_info in runs:
         # 正文可能带旧库残留的控制字符；写 XML 前统一收敛，避免整篇导出 500
         text = xml_text(run_info["text"])
@@ -291,6 +306,16 @@ def _write_runs(paragraph, runs: list[dict], *, font_pt: float = BODY_FONT_PT) -
             if not piece:
                 continue
             run = paragraph.add_run(piece)
+            if inherit:
+                if run_info["bold"]:
+                    run.bold = True
+                if run_info["italic"]:
+                    run.italic = True
+                if run_info["underline"]:
+                    run.underline = True
+                if run_info["strike"]:
+                    run.font.strike = True
+                continue
             run.bold = run_info["bold"]
             run.italic = run_info["italic"]
             run.underline = run_info["underline"]
@@ -363,6 +388,87 @@ def _style_paragraph(paragraph, block: dict) -> None:
     _write_runs(paragraph, block["runs"], font_pt=font_pt)
 
 
+class _StyleResolver:
+    """标准稿纸模式的段落样式解析。
+
+    角色样式优先用模板里的 ``OABody/OALead/OASync/OASignature``；
+    旧模板没有这些样式时保持 14pt/1.8 的兼容口径，避免批量变版。
+    模板作者新增 ``OABody`` 后，正文和角色段落改用模板样式。
+    """
+
+    def __init__(self, document, base_style=None, *, standard: bool = False) -> None:
+        self.document = document
+        self.standard = standard
+        self.base_style = base_style or document.styles["Normal"]
+        self.styles: dict[str, object] = {}
+        for role, name in STYLE_NAMES.items():
+            try:
+                self.styles[role] = document.styles[name]
+            except KeyError:
+                continue
+        # 旧模板没有标准角色样式时保持 14pt/1.8 的兼容稿纸口径，
+        # 避免上线当天所有旧模板版式突变；模板作者建 OABody（或给
+        # {body} 指定非 Normal 的正文样式）后即切到模板样式。
+        self.use_template_styles = (
+            ROLE_BODY in self.styles
+            or (self.base_style is not None and self.base_style.name != "Normal")
+        )
+
+    def _heading_style(self, block: dict):
+        level = _HEADING_LEVELS.get(block.get("kind") or "")
+        if not level:
+            return None
+        try:
+            return self.document.styles["Heading %d" % level]
+        except KeyError:
+            return None
+
+    def _apply_legacy_body(self, paragraph, block: dict) -> None:
+        """旧模板兼容：仍用 14pt/1.8/两字缩进，但不再继承粘贴字号。"""
+        _style_paragraph(paragraph, block)
+        fmt = paragraph.paragraph_format
+        role = block.get("role")
+        if role == ROLE_SIGNATURE:
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            fmt.first_line_indent = Pt(0)
+            fmt.keep_together = True
+        fmt.widow_control = True
+        if block.get("keep_with_next"):
+            fmt.keep_with_next = True
+
+    def apply(self, paragraph, block: dict) -> None:
+        if not self.standard:
+            _style_paragraph(paragraph, block)
+            return
+        if not self.use_template_styles:
+            self._apply_legacy_body(paragraph, block)
+            return
+        role = block.get("role") or ROLE_BODY
+        style = self.styles.get(role) or self.styles.get(ROLE_BODY)
+        if role == ROLE_HEADING:
+            style = self._heading_style(block) or style
+        paragraph.style = style or self.base_style
+
+        fmt = paragraph.paragraph_format
+        align = (block.get("align") or "").strip().lower()
+        if role == ROLE_SIGNATURE and not align:
+            align = "right"
+        target_align = _ALIGN_MAP.get(align)
+        if target_align is not None:
+            paragraph.alignment = target_align
+
+        fmt.widow_control = True
+        if block.get("keep_together") or role == ROLE_SIGNATURE:
+            fmt.keep_together = True
+        if block.get("keep_with_next"):
+            fmt.keep_with_next = True
+        if role == ROLE_SIGNATURE:
+            # Word 粘贴的署名常用空格模拟右对齐；这里交给段落对齐。
+            fmt.first_line_indent = Pt(0)
+
+        _write_runs(paragraph, block.get("runs") or [], inherit=True)
+
+
 def _add_table(document, rows: list[list[dict]]):
     cols = max((len(row) for row in rows), default=0)
     if not cols:
@@ -382,7 +488,8 @@ def _add_table(document, rows: list[list[dict]]):
     return table
 
 
-def _write_blocks(document, blocks: list[dict], tables: list[list[list[dict]]]) -> list:
+def _write_blocks(document, blocks: list[dict], tables: list[list[list[dict]]],
+                  resolver: _StyleResolver | None = None) -> list:
     """在文档末尾生成正文块，按生成顺序返回 XML 元素。"""
     elements = []
     for block in blocks:
@@ -392,7 +499,10 @@ def _write_blocks(document, blocks: list[dict], tables: list[list[list[dict]]]) 
             elements.append(paragraph._p)
             continue
         paragraph = document.add_paragraph()
-        _style_paragraph(paragraph, block)
+        if resolver is not None:
+            resolver.apply(paragraph, block)
+        else:
+            _style_paragraph(paragraph, block)
         elements.append(paragraph._p)
     for rows in tables:
         table = _add_table(document, rows)
@@ -401,14 +511,24 @@ def _write_blocks(document, blocks: list[dict], tables: list[list[list[dict]]]) 
     return elements
 
 
-def insert_html_blocks(document, html: str, *, anchor=None, after: bool = False) -> list:
+def insert_html_blocks(document, html: str, *, anchor=None, after: bool = False,
+                       base_style=None, typography: str = "legacy") -> list:
     """把 HTML 正文按块插入现有文档。
 
     ``anchor`` 为空时追加到末尾；否则插到该段落之前（``after=True`` 为之后）。
+    ``typography="standard"`` 时启用打印语义归一：剥离粘贴字号，并按模板的
+    ``OABody`` 等角色样式排版；旧模板无角色样式时回退兼容稿纸口径。
+    默认 ``legacy`` 保持旧调用行为。
+
     段落、标题、列表、分页与简单表格都按原生 Word 结构写入，不做纯文本降级。
     """
     parser = _parse_html(html)
-    elements = _write_blocks(document, parser.blocks, parser.tables)
+    blocks, tables = parser.blocks, parser.tables
+    resolver = None
+    if typography == "standard":
+        blocks, tables = normalize_print_blocks(blocks, tables)
+        resolver = _StyleResolver(document, base_style, standard=True)
+    elements = _write_blocks(document, blocks, tables, resolver)
     if anchor is None:
         return elements
     cursor = anchor._element
@@ -421,11 +541,13 @@ def insert_html_blocks(document, html: str, *, anchor=None, after: bool = False)
     return elements
 
 
-def html_to_docx(title: str, html: str, *, header_lines: list[str] | None = None) -> bytes:
+def html_to_docx(title: str, html: str, *, header_lines: list[str] | None = None,
+                 typography: str = "legacy") -> bytes:
     """把稿件正文 HTML 转成 .docx 字节流。
 
     title：稿件标题（写入首行，居中加粗）；header_lines：可选的稿件信息行
     （审播单打包时用于标注记者/播出日期等）。
+    ``typography="standard"`` 使用打印语义样式；默认 ``legacy`` 保持旧调用行为。
     """
     parser = _parse_html(html)
 
@@ -447,7 +569,14 @@ def html_to_docx(title: str, html: str, *, header_lines: list[str] | None = None
         _write_runs(paragraph, [{"text": line, "bold": False, "italic": False,
                                  "underline": False, "strike": False}], font_pt=10.5)
 
-    _write_blocks(document, parser.blocks, parser.tables)
+    resolver = None
+    blocks, tables = parser.blocks, parser.tables
+    if typography == "standard":
+        ensure_print_styles(document)
+        blocks, tables = normalize_print_blocks(blocks, tables)
+        resolver = _StyleResolver(
+            document, document.styles[STYLE_NAMES[ROLE_BODY]], standard=True)
+    _write_blocks(document, blocks, tables, resolver)
 
     buffer = BytesIO()
     document.save(buffer)

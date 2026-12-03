@@ -18,6 +18,7 @@ from core.docx_export import insert_html_blocks
 from core.output.contracts import TOKEN_RE, scan_tokens, unknown_tokens
 from core.output.templates import RESERVE_KEEP, RESERVE_TRIM
 from core.output.layout import is_list_rows, row_signature
+from core.output.typography import STYLE_NAMES, ROLE_BODY, ensure_print_styles
 from core.output.xml_text import xml_text
 
 MAX_UNCOMPRESSED = 60 * 1024 * 1024
@@ -349,30 +350,34 @@ def _process_section(section, header_values, item_values, reserve_policy) -> Non
                      allow_clone=False, reserve_policy=reserve_policy)
 
 
-def _insert_body(document, body_html: str | None) -> None:
+def _insert_body(document, body_html: str | None,
+                 typography: str = "legacy") -> None:
     """把 ``{body}`` 所在段落替换为稿件正文块。
 
     占位段只有 ``{body}`` 时，正文块占据它的位置并删除空段；占位段还有其他
     内容时，正文块紧随其后，避免吞掉用户自己写的引导语。
+
+    ``typography="standard"`` 时正文继承占位段的样式（或模板的 OABody），
+    不再用程序里写死的字号/行距覆盖模板。
     """
     if body_html is None:
         return
-    element = document.element.body
-    targets = [
-        Paragraph(paragraph_element, None)
-        for paragraph_element in element.iter(qn("w:p"))
-        if "{body}" in "".join(
-            run.text or ""
-            for run in Paragraph(paragraph_element, None).runs
-        )
-    ]
+    # 只处理正文顶层的 {body} 段落：这里的 Paragraph 有 document part，
+    # 才能读到占位段真实样式（表格/页眉里的 {body} 不属于稿纸正文）。
+    targets = [paragraph for paragraph in document.paragraphs
+               if "{body}" in "".join(run.text or "" for run in paragraph.runs)]
     for paragraph in targets:
+        base_style = paragraph.style
         replace_in_paragraph(paragraph, {"{body}": ""})
         parent = paragraph._element.getparent()
         if "".join(run.text or "" for run in paragraph.runs).strip():
-            insert_html_blocks(document, body_html, anchor=paragraph, after=True)
+            insert_html_blocks(
+                document, body_html, anchor=paragraph, after=True,
+                base_style=base_style, typography=typography)
         else:
-            insert_html_blocks(document, body_html, anchor=paragraph)
+            insert_html_blocks(
+                document, body_html, anchor=paragraph,
+                base_style=base_style, typography=typography)
             if parent is not None:
                 parent.remove(paragraph._element)
 
@@ -380,11 +385,13 @@ def _insert_body(document, body_html: str | None) -> None:
 def fill_docx(data: bytes, header_values: dict[str, str],
               item_values: list[dict[str, str]],
               reserve_policy: str = RESERVE_KEEP,
-              body_html: str | None = None) -> bytes:
+              body_html: str | None = None,
+              typography: str = "legacy") -> bytes:
     """把模板字节流填充为结果 DOCX；不改动原文件。
 
     ``body_html`` 仅稿件模板使用：命中 ``{body}`` 的段落按块插入正文；
     为 None 时不做块级插入，保持其他单据的既有行为。
+    ``typography="standard"`` 时按打印稿纸语义归一正文并继承模板样式。
     """
     try:
         document = Document(io.BytesIO(data))
@@ -395,7 +402,7 @@ def fill_docx(data: bytes, header_values: dict[str, str],
     _replace_paragraphs(document.paragraphs, header_values)
     for section in document.sections:
         _process_section(section, header_values, item_values, reserve_policy)
-    _insert_body(document, body_html)
+    _insert_body(document, body_html, typography)
     stream = io.BytesIO()
     document.save(stream)
     return stream.getvalue()
@@ -484,6 +491,7 @@ def inspect_docx(data: bytes, kind: str) -> dict:
 def _build_builtin_doc_docx() -> bytes:
     """稿件单篇模板：用户可整行删除不需要的稿头字段。"""
     document = Document()
+    ensure_print_styles(document)
     section = document.sections[0]
     section.left_margin = Cm(2)
     section.right_margin = Cm(2)
@@ -497,7 +505,7 @@ def _build_builtin_doc_docx() -> bytes:
     meta = document.add_paragraph()
     meta.add_run("记者：{reporter}    播出日期：{gjdate}    类型：{doctype}    "
                  "状态：{status}    标签：{tags}")
-    document.add_paragraph("{body}")
+    document.add_paragraph("{body}", style=STYLE_NAMES[ROLE_BODY])
     document.add_paragraph(
         "说明：正文占位符会按原稿件正文的段落、标题、列表与表格插入；不需要的稿头"
         "字段可整行删除，系统不会强制添加打印头。")

@@ -67,7 +67,7 @@ def doc_export_docx(request):
         return denied
     title = (request.POST.get("DocTitle") or "").strip() or "未命名稿件"
     content = request.POST.get("EditorContent") or ""
-    data = html_to_docx(title, content)
+    data = html_to_docx(title, content, typography="standard")
     out_fmt = (request.POST.get("fmt") or "docx").strip().lower()
     out_fmt = "odt" if out_fmt == "odt" else "docx"
     if out_fmt == "odt":
@@ -339,7 +339,7 @@ def doc_batch_download(request):
                 logger.warning("稿件 DOCX 模板不可用，回退无稿头导出", exc_info=True)
         if data is None:
             # 无模板时只保留标题与正文，不再强制附加旧 ASP 式稿头。
-            data = html_to_docx(title, body)
+            data = html_to_docx(title, body, typography="standard")
         payloads.append((doc, data))
 
     datas = [data for _doc, data in payloads]
