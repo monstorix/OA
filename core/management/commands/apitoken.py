@@ -1,7 +1,9 @@
-"""API 令牌管理：签发 / 列表 / 吊销。
+"""API 令牌管理：签发 / 编辑 / 轮换 / 列表 / 吊销。
 
 明文只显示一次：库里只存 SHA-256 哈希，签发后无法再取回。运维流程：
     python3 manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text
+    python3 manage.py apitoken update 3 --name 字幕组 --scopes docs.read --data-scope '{...}'
+    python3 manage.py apitoken rotate 3
     python3 manage.py apitoken list
     python3 manage.py apitoken revoke 3
 """
@@ -25,7 +27,7 @@ from core.api.tokens import (
 
 
 class Command(BaseCommand):
-    help = "API token 管理（create / list / revoke）；契约见 HANDOVER/14"
+    help = "API token 管理（create / update / rotate / list / revoke）；契约见 HANDOVER/14"
 
     def add_arguments(self, parser):
         sub = parser.add_subparsers(dest="action", required=True)

@@ -36,13 +36,14 @@ def _form_defaults() -> dict:
         "name": "",
         "scopes": ["docs.read"],
         "expires": "",
-        "docs_mode": "all",
+        # 新签发的页面令牌默认不自动放全站；管理员显式选“全站”才放开。
+        "docs_mode": "restricted",
         "reporter_ids": [],
         "tag_ids": [],
         "types": [],
         "statuses": [],
         "pool": [],
-        "rundown_mode": "all",
+        "rundown_mode": "restricted",
         "colnames": [],
         "rundown_ids": "",
     }
@@ -92,13 +93,15 @@ def _form_from_post(request) -> dict:
         "name": (request.POST.get("name") or "").strip(),
         "scopes": request.POST.getlist("scopes"),
         "expires": (request.POST.get("expires") or "").strip(),
-        "docs_mode": "restricted" if request.POST.get("docs_mode") == "restricted" else "all",
+        # 页面签发默认最小权限；旧脚本不带 docs_mode 时也按 restricted 处理，
+        # 只有明确提交 docs_mode=all 才放开全站。
+        "docs_mode": "all" if request.POST.get("docs_mode") == "all" else "restricted",
         "reporter_ids": _int_list(request.POST.getlist("reporter_ids")),
         "tag_ids": _int_list(request.POST.getlist("tag_ids")),
         "types": _int_list(request.POST.getlist("types")),
         "statuses": _int_list(request.POST.getlist("statuses")),
         "pool": _int_list(request.POST.getlist("pool")),
-        "rundown_mode": "restricted" if request.POST.get("rundown_mode") == "restricted" else "all",
+        "rundown_mode": "all" if request.POST.get("rundown_mode") == "all" else "restricted",
         "colnames": [v for v in request.POST.getlist("colnames") if v][:500],
         "rundown_ids": (request.POST.get("rundown_ids") or "").strip(),
     }
