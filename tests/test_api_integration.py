@@ -385,6 +385,11 @@ def test_api_gui_create_list_revoke(db):
     assert saved.expires_at == datetime(2026, 12, 31, 23, 59, 59)
     assert saved.token_hash == hash_token(raw.group(0))
 
+    # 页面签发出来的明文必须能直接通过 API；否则需要区分是 token 本身、
+    # 数据库来源还是 Apache 未透传 Authorization。
+    api_response = _client(raw.group(0)).get("/api/v1/docs")
+    assert api_response.status_code == 200
+
     response = client.get("/api-tokens/")
     assert "页面签发" in response.content.decode()
 

@@ -126,7 +126,17 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
             else:
                 token = authenticate(_bearer(request))
                 if token is None:
-                    response = fail("unauthorized", "缺少或无效的 API token", 401)
+                    # 不记录令牌内容，只记录头部是否到达 WSGI；Apache 未开
+                    # WSGIPassAuthorization 时这里会是 False，避免只看到 401 盲查。
+                    logger.info(
+                        "api unauthorized %s %s has_authorization=%s",
+                        request.method, request.path,
+                        bool(request.META.get("HTTP_AUTHORIZATION")),
+                    )
+                    message = "缺少或无效的 API token"
+                    if not request.META.get("HTTP_AUTHORIZATION"):
+                        message += "（服务端未收到 Authorization 头）"
+                    response = fail("unauthorized", message, 401)
                     response["WWW-Authenticate"] = 'Bearer realm="oa"'
                 elif set(required_scopes) - set(parse_scopes(token.scopes)):
                     response = fail(

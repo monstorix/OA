@@ -33,6 +33,7 @@
 | 管理页 | 系统管理 → **API 管理**（`/api-tokens/`，权限 `api.manage`）：签发 / 列表 / 吊销；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
+| Apache | mod_wsgi 必须设置 `WSGIPassAuthorization On`，否则 Django 收不到 `Authorization`，有效 token 也会 401 |
 | 审计 | 每次请求记录 `client / path / status / ms`（logger `oa.api`），失败与 404 也记 |
 
 > 鉴权实现为**端点装饰器**（`core/api/auth.py: api_endpoint`），只作用于 `/api/`，
