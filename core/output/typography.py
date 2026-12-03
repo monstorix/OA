@@ -17,7 +17,9 @@ Word/LO 粘贴进 WangEditor 的正文常带 16pt/10.5pt、SimSun、32pt 首行�
 from __future__ import annotations
 
 import re
+from io import BytesIO
 
+from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
@@ -205,3 +207,122 @@ def ensure_print_styles(document) -> None:
     _ensure_style(
         document, STYLE_NAMES[ROLE_SIGNATURE], size=14, first_indent=False,
         align=WD_ALIGN_PARAGRAPH.RIGHT, space_before=6, space_after=0)
+
+
+def _body_paragraph(document):
+    """返回正文顶层的 {body} 占位段；表格里的 {body} 不算可打印正文。"""
+    for paragraph in document.paragraphs:
+        if "{body}" in "".join(run.text or "" for run in paragraph.runs):
+            return paragraph
+    return None
+
+
+def _body_in_table(document) -> bool:
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                if any("{body}" in p.text for p in cell.paragraphs):
+                    return True
+    return False
+
+
+def _body_in_header(document) -> bool:
+    for section in document.sections:
+        containers = (
+            section.header, section.footer,
+            section.first_page_header, section.first_page_footer,
+            section.even_page_header, section.even_page_footer,
+        )
+        for container in containers:
+            if any("{body}" in p.text for p in container.paragraphs):
+                return True
+    return False
+
+
+def _role_style_present(document, name: str) -> bool:
+    try:
+        style = document.styles[name]
+    except KeyError:
+        return False
+    return getattr(style, "type", None) == WD_STYLE_TYPE.PARAGRAPH
+
+
+def describe_document(document) -> dict:
+    """模板工作台体检：页面、正文占位、角色样式与需要提醒的项。"""
+    section = document.sections[0] if document.sections else None
+    page = {}
+    if section is not None:
+        page = {
+            "width_cm": round(section.page_width.cm, 2) if section.page_width else None,
+            "height_cm": round(section.page_height.cm, 2) if section.page_height else None,
+            "left_cm": round(section.left_margin.cm, 2) if section.left_margin else None,
+            "right_cm": round(section.right_margin.cm, 2) if section.right_margin else None,
+            "top_cm": round(section.top_margin.cm, 2) if section.top_margin else None,
+            "bottom_cm": round(section.bottom_margin.cm, 2) if section.bottom_margin else None,
+            "orientation": "横向" if section.orientation == 1 else "纵向",
+        }
+
+    body = _body_paragraph(document)
+    body_style = body.style.name if body is not None and body.style is not None else ""
+    role_styles = {
+        name: _role_style_present(document, name) for name in STYLE_NAMES.values()
+    }
+    in_table = _body_in_table(document)
+    in_header = _body_in_header(document)
+    mode = "no_body"
+    if body is not None:
+        if role_styles[STYLE_NAMES[ROLE_BODY]] or (body_style and body_style != "Normal"):
+            mode = "template"
+        else:
+            mode = "compat"
+
+    warnings = []
+    if body is None:
+        if in_table:
+            warnings.append("正文占位符 {body} 在表格内；当前引擎只处理正文顶层段落。")
+        elif in_header:
+            warnings.append("正文占位符 {body} 在页眉/页脚内，稿件正文不会插入。")
+        else:
+            warnings.append("未找到正文占位符 {body}，稿件正文不会插入。")
+    elif mode == "compat":
+        warnings.append(
+            "未发现 OABody（或非 Normal 的正文样式），打印按兼容 14pt/1.8 排版；"
+            "需要模板字号/行距/缩进时请新增 OABody。")
+    if body is not None and not role_styles[STYLE_NAMES[ROLE_LEAD]]:
+        warnings.append("可选：未建立 OALead，导语沿用正文样式。")
+    if body is not None and not role_styles[STYLE_NAMES[ROLE_SYNC]]:
+        warnings.append("可选：未建立 OASync，同期声沿用正文样式。")
+    if body is not None and not role_styles[STYLE_NAMES[ROLE_SIGNATURE]]:
+        warnings.append("可选：未建立 OASignature，署名使用正文样式并右对齐。")
+
+    return {
+        "mode": mode,
+        "page": page,
+        "body_found": body is not None,
+        "body_style": body_style,
+        "body_in_table": in_table,
+        "body_in_header": in_header,
+        "role_styles": role_styles,
+        "warnings": warnings,
+    }
+
+
+def apply_print_styles(data: bytes) -> bytes:
+    """给现有 DOCX 补标准稿纸样式，并把顶层 {body} 段落设为 OABody。
+
+    只新增缺失样式，不覆盖模板里已有的同名样式；找不到顶层 {body} 时抛
+    ``ValueError``，由工作台给出可读提示。返回新的 DOCX 字节，不原地改文件。
+    """
+    document = Document(BytesIO(data))
+    body = _body_paragraph(document)
+    if body is None:
+        if _body_in_table(document):
+            raise ValueError("正文占位符 {body} 在表格内，当前只能处理正文顶层段落")
+        if _body_in_header(document):
+            raise ValueError("正文占位符 {body} 在页眉/页脚内，无法应用到正文")
+        raise ValueError("未找到正文占位符 {body}")
+    ensure_print_styles(document)
+    body.style = document.styles[STYLE_NAMES[ROLE_BODY]]
+    buffer = BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()

@@ -10,7 +10,8 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Cm, Pt
 
 from core.docx_export import html_to_docx
-from core.output.docx import build_builtin_docx, fill_docx
+from core.output.docx import build_builtin_docx, fill_docx, inspect_docx
+from core.output.typography import apply_print_styles, describe_document
 
 
 def _fill_builtin(html: str) -> Document:
@@ -130,6 +131,45 @@ def test_standard_html_to_docx_uses_role_styles():
     signature = next(p for p in result.paragraphs if p.text == "记者/张三")
     assert signature.style.name == "OASignature"
     assert signature.paragraph_format.keep_together is True
+
+
+def test_inspect_docx_exposes_typography_diagnostics():
+    result = inspect_docx(build_builtin_docx("doc"), "doc")
+    typography = result["typography"]
+    assert typography["mode"] == "template"
+    assert typography["body_found"] is True
+    assert typography["body_style"] == "OABody"
+    assert typography["role_styles"]["OABody"] is True
+
+
+def test_apply_print_styles_upgrades_old_body_template():
+    document = Document()
+    document.sections[0].left_margin = Cm(1.5)
+    document.add_paragraph("{body}")
+    buffer = BytesIO()
+    document.save(buffer)
+
+    old = describe_document(Document(BytesIO(buffer.getvalue())))
+    assert old["mode"] == "compat"
+    assert old["body_found"] is True
+    assert old["warnings"]
+
+    upgraded = Document(BytesIO(apply_print_styles(buffer.getvalue())))
+    current = describe_document(upgraded)
+    assert current["mode"] == "template"
+    assert current["body_style"] == "OABody"
+    assert current["page"]["left_cm"] == pytest.approx(1.5, abs=1e-3)
+    assert current["role_styles"]["OABody"] is True
+
+
+def test_apply_print_styles_requires_top_level_body():
+    document = Document()
+    table = document.add_table(rows=1, cols=1)
+    table.cell(0, 0).text = "{body}"
+    buffer = BytesIO()
+    document.save(buffer)
+    with pytest.raises(ValueError):
+        apply_print_styles(buffer.getvalue())
 
 
 def test_colored_word_paste_does_not_break_normalization():

@@ -62,6 +62,7 @@ from core.output.contracts import (
 )
 from core.output.docx import DocxTemplateError, build_builtin_docx, inspect_docx
 from core.output.pipeline import render_docx
+from core.output.typography import apply_print_styles
 from core.output.sources import Source
 from core.output.templates import (
     FORMAT_HINTS,
@@ -121,6 +122,10 @@ MESSAGES = {
     "nofile": "当前还没有上传模板，可先「下载内置模板」作为起点。",
     "defaultok": "已设为默认模板：打印/导出未指定模板时使用它。",
     "policyok": "预留行策略已保存：只影响这套模板的填充。",
+    "styleok": "已生成标准样式副本；请先试用 PDF，确认后再设为默认。",
+    "stylebody": "模板中没有可应用的正文顶层 {body}，无法写入稿件稿纸样式。",
+    "stylebad": "模板样式写入失败，请确认文件是有效的 DOCX。",
+    "styleonly": "标准稿纸样式仅适用于「稿件」类型的 DOCX 模板。",
     "tokenok": "静态令牌已保存。",
     "tokendel": "静态令牌已删除。",
     "tokenkey": "令牌键需为小写字母开头，只含小写字母/数字/下划线，不超过 30 字符。",
@@ -298,10 +303,13 @@ def _docx_check(kind: str, source: str) -> dict:
     except DocxTemplateError:
         return {"exists": True, "error": "当前文档模板无法读取"}
     result["exists"] = True
+    typography = result.get("typography") or {}
     result["warn"] = bool(
         result.get("unknown")
         or (source == "doc" and not result.get("has_body"))
         or (source != "doc" and not result.get("has_item"))
+        or (source == "doc" and typography.get("body_found")
+            and typography.get("mode") != "template")
     )
     return result
 
@@ -671,6 +679,30 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         if col_id > 0:
             RundownCol.objects.filter(pk=col_id).delete()
         return redirect(_url(back, msg="coldeleted"))
+
+    if action == "file_style":
+        row = active_type if lock_kind and active_type is not None else _type_or_default(
+            request.POST.get("kind") or active_doc)
+        if row is None or row.source != "doc":
+            return redirect(_url(back, msg="styleonly"))
+        tpl_id = to_int(request.POST.get("id"), 0)
+        tpl = OutputTpl.objects.filter(pk=tpl_id, kind=row.code, fmt="docx").first()
+        path = output_tpl_path(tpl)
+        if path is None:
+            return redirect(_url(back, msg="nofile"))
+        try:
+            data = apply_print_styles(path.read_bytes())
+        except ValueError:
+            return redirect(_url(back, fmt="docx", msg="stylebody"))
+        except Exception:  # noqa: BLE001 —— 模板损坏时给出可读提示，不 500
+            return redirect(_url(back, fmt="docx", msg="stylebad"))
+        name = (tpl.name or "模板").strip()[:50]
+        if not name.endswith("标准样式"):
+            name = (name + " · 标准样式")[:50]
+        save_output_template(
+            row.code, "docx", name, data, "style-%d.docx" % tpl.id,
+            reserve_policy=norm_reserve_policy(tpl.reserve_policy))
+        return redirect(_url(back, fmt="docx", msg="styleok"))
 
     if action in ("xlsx_upload", "xlsx_delete", "file_upload", "file_delete",
                   "docx_upload", "docx_delete"):

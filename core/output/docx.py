@@ -18,7 +18,12 @@ from core.docx_export import insert_html_blocks
 from core.output.contracts import TOKEN_RE, scan_tokens, unknown_tokens
 from core.output.templates import RESERVE_KEEP, RESERVE_TRIM
 from core.output.layout import is_list_rows, row_signature
-from core.output.typography import STYLE_NAMES, ROLE_BODY, ensure_print_styles
+from core.output.typography import (
+    ROLE_BODY,
+    STYLE_NAMES,
+    describe_document,
+    ensure_print_styles,
+)
 from core.output.xml_text import xml_text
 
 MAX_UNCOMPRESSED = 60 * 1024 * 1024
@@ -485,6 +490,7 @@ def inspect_docx(data: bytes, kind: str) -> dict:
         "count": len(tokens),
         "layout": [_table_layout(table, index + 1)
                    for index, table in enumerate(document.tables)],
+        "typography": describe_document(document),
     }
 
 
@@ -493,6 +499,8 @@ def _build_builtin_doc_docx() -> bytes:
     document = Document()
     ensure_print_styles(document)
     section = document.sections[0]
+    section.page_width = Cm(21)
+    section.page_height = Cm(29.7)
     section.left_margin = Cm(2)
     section.right_margin = Cm(2)
 

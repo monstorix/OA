@@ -101,6 +101,88 @@
   </div>
 </div>
 
+{% if is_doc and active_fmt == 'docx' and file_check.exists and not file_check.error %}
+  {% with typ=file_check.typography %}
+  {% if typ %}
+  <section class="card card-body mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0">稿件稿纸排版</h2>
+      {% if typ.mode == 'template' %}
+        <span class="badge badge-subtle theme-success">模板样式生效</span>
+      {% elif typ.mode == 'compat' %}
+        <span class="badge badge-subtle theme-warning">兼容口径 14pt/1.8</span>
+      {% else %}
+        <span class="badge badge-subtle theme-danger">无正文占位</span>
+      {% endif %}
+      <span class="app-page-sub ms-auto">
+        {% if typ.body_found %}
+          正文占位符样式：<code>{{ typ.body_style|default:"未命名" }}</code>
+        {% else %}
+          未找到正文占位符
+        {% endif %}
+      </span>
+    </div>
+    <div class="row g-2 small mb-2">
+      <div class="col-12 md:col-6 lg:col-3">
+        <span class="fg-3">页面</span>
+        <div>{{ typ.page.width_cm }} × {{ typ.page.height_cm }} cm · {{ typ.page.orientation }}</div>
+      </div>
+      <div class="col-12 md:col-6 lg:col-3">
+        <span class="fg-3">页边距（左/右/上/下）</span>
+        <div>{{ typ.page.left_cm }} / {{ typ.page.right_cm }} / {{ typ.page.top_cm }} / {{ typ.page.bottom_cm }} cm</div>
+      </div>
+      <div class="col-12 lg:col-6">
+        <span class="fg-3">角色样式</span>
+        <div class="d-flex flex-wrap gap-1">
+          {% for name, present in typ.role_styles.items %}
+            <span class="badge badge-subtle {% if present %}theme-success{% else %}theme-secondary{% endif %}">
+              {{ name }}{% if present %} 已建{% else %} 未建{% endif %}
+            </span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% if typ.warnings %}
+      <ul class="small fg-3 mb-2 ps-3">
+        {% for warning in typ.warnings %}<li>{{ warning }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      {% if file.tpl_id %}
+        <form method="post" action="{{ post_url }}" class="d-inline">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="file_style">
+          <input type="hidden" name="kind" value="{{ active_doc }}">
+          <input type="hidden" name="id" value="{{ file.tpl_id }}">
+          <button class="btn-solid theme-primary btn-sm" type="submit"
+                  title="新增一套带 OABody 等标准样式的副本，原模板不变">
+            <i class="bi bi-magic me-1" aria-hidden="true"></i>生成标准样式副本
+          </button>
+        </form>
+      {% endif %}
+      {% if file.exists %}
+        <a class="btn-outline theme-secondary btn-sm"
+           href="{{ download_base }}&download=current-docx-{{ active_doc }}">
+          <i class="bi bi-download me-1" aria-hidden="true"></i>下载当前模板
+        </a>
+      {% endif %}
+      <span class="app-page-sub">副本不会自动设为默认；先试用 PDF 再切换。</span>
+    </div>
+    <details class="mt-2">
+      <summary class="small fg-primary">如何修改现有稿件模板</summary>
+      <ol class="small fg-3 mt-2 mb-0">
+        <li>下载当前模板，用 Word 或 LibreOffice Writer 打开。</li>
+        <li>在样式窗格新建段落样式 <code>OABody</code>：设置正文字体、字号、行距、首行缩进。</li>
+        <li>可选新建 <code>OALead</code>（导语）、<code>OASync</code>（同期声）、<code>OASignature</code>（署名）。</li>
+        <li>只把正文占位段落 <code>{body}</code> 的段落样式设为 <code>OABody</code>，不要改令牌文字。</li>
+        <li>保留模板原有页面尺寸和页边距；保存为 DOCX 后重新上传，先试用 PDF 再设为默认。</li>
+      </ol>
+    </details>
+  </section>
+  {% endif %}
+  {% endwith %}
+{% endif %}
+
 <section class="app-list mb-3">
   <header class="app-list-head">
     <h2 class="app-list-title">文件模板</h2>
@@ -214,6 +296,15 @@
                       <a class="menu-item" href="{{ download_base }}&download=testpdf-tpl-{{ tpl.id }}"
                          target="_blank" rel="noopener">PDF 预览</a>
                     {% endif %}
+                    {% if is_doc %}
+                      <form method="post" action="{{ post_url }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="file_style">
+                        <input type="hidden" name="kind" value="{{ active_doc }}">
+                        <input type="hidden" name="id" value="{{ tpl.id }}">
+                        <button class="menu-item" type="submit">生成标准样式副本</button>
+                      </form>
+                    {% endif %}
                   {% endif %}
                   <form method="post" action="{{ post_url }}"
                         data-confirm="确定删除模板「{{ tpl.name }}」吗？删除后生效模板自动切换。" data-danger>
@@ -263,7 +354,13 @@
         <label class="form-label" for="tplUploadFile">模板文件</label>
         <input class="form-control form-control-sm" id="tplUploadFile" type="file" name="file"
                accept="{{ upload_accept }}" required>
-        <div class="form-text">支持 {{ format_hint }}；在办公软件中改版式，令牌名保持不变。</div>
+        <div class="form-text">
+          支持 {{ format_hint }}；在办公软件中改版式，令牌名保持不变。
+          {% if is_doc %}
+            稿件模板必须保留正文占位符 <code>{body}</code>；要让模板控制字号/行距/缩进，
+            请把 <code>{body}</code> 段落设为 <code>OABody</code>。
+          {% endif %}
+        </div>
       </div>
       {% if not is_doc %}
         <div class="mb-3">
