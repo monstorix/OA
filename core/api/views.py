@@ -91,6 +91,9 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> d
         "updated_at": fmt_datetime(doc.modtime or doc.DocData),
         "deleted_at": fmt_datetime(doc.deleted_at) or None,
         "content_url": reverse("api_v1:doc_content", args=[doc.id]),
+        # 字幕客户端通常直接要段落数组；给出完整 URL，避免客户端拼查询串。
+        "paragraphs_url": reverse("api_v1:doc_content", args=[doc.id])
+        + "?format=paragraphs",
     }
 
 
@@ -186,7 +189,16 @@ def doc_content(request, doc_id: int):
     mark_sync = (request.GET.get("sync") or "1") != "0"
     doc = _doc_or_404(doc_id, include_deleted)
 
-    data = {"id": doc.id, "ver": int(doc.ver or 1), "format": fmt}
+    data = {
+        "id": doc.id,
+        "title": doc.DocTitle or "",
+        "gjdata": fmt_date(doc.gjdata),
+        "status": int(doc.status or 0),
+        "ver": int(doc.ver or 1),
+        "updated_at": fmt_datetime(doc.modtime or doc.DocData),
+        "etag": _etag(doc),
+        "format": fmt,
+    }
     if fmt == "html":
         data["content"] = htmlsan.clean(doc.DocContent or "")
     elif fmt == "plain":

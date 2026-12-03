@@ -9,6 +9,9 @@
   <h1 class="app-page-title">API 管理</h1>
   <span class="app-page-sub">对外只读 API 的调用令牌；与命令行 apitoken 同一套签发与吊销逻辑</span>
   <div class="app-page-actions">
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
+      <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
+    </a>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#apiHelp" title="帮助" aria-label="帮助">
       <i class="bi bi-question-circle" aria-hidden="true"></i>

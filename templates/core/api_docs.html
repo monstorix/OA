@@ -1,0 +1,515 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}字幕工具 API 说明 · {{ site_name }}{% endblock %}
+
+{% block head %}
+<style>
+  .api-doc { max-width: 1180px; margin-inline: auto; }
+  .api-hero {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 1.5rem 1.75rem;
+    margin-bottom: 1.25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .9rem;
+    background:
+      radial-gradient(circle at 100% 0, var(--bs-primary-bg-subtle), transparent 42%),
+      var(--bs-bg-body);
+  }
+  .api-hero h1 { margin: .25rem 0 .5rem; font-size: clamp(1.5rem, 2.4vw, 2.1rem); }
+  .api-hero p { max-width: 46rem; margin: 0; color: var(--bs-fg-3); line-height: 1.75; }
+  .api-hero-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+  .api-base {
+    min-width: min(100%, 22rem);
+    padding: .85rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .65rem;
+    background: var(--bs-bg-2);
+  }
+  .api-base span { display: block; color: var(--bs-fg-3); font-size: .75rem; }
+  .api-base code { display: block; margin-top: .3rem; overflow-wrap: anywhere; }
+  .api-side {
+    position: sticky;
+    top: 4.5rem;
+    align-self: flex-start;
+    padding: 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .75rem;
+    background: var(--bs-bg-2);
+  }
+  .api-side a {
+    display: block;
+    padding: .32rem .45rem;
+    border-radius: .35rem;
+    color: inherit;
+    text-decoration: none;
+    font-size: .875rem;
+  }
+  .api-side a:hover, .api-side a:focus-visible { background: var(--bs-bg-3); }
+  .api-side .api-side-title {
+    margin: .7rem .45rem .25rem;
+    color: var(--bs-fg-3);
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+  }
+  .api-note {
+    margin-top: 1rem;
+    padding: .75rem .85rem;
+    border-left: 3px solid var(--bs-primary-base);
+    border-radius: .25rem;
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-fg-3);
+    font-size: .8rem;
+    line-height: 1.65;
+  }
+  .api-section {
+    padding: 1.25rem 1.35rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .75rem;
+    background: var(--bs-bg-body);
+    scroll-margin-top: 5rem;
+  }
+  .api-section > h2 { margin: 0 0 .35rem; font-size: 1.15rem; }
+  .api-section > h2 + p { margin: 0 0 1rem; color: var(--bs-fg-3); line-height: 1.7; }
+  .api-section h3 { margin: 1.25rem 0 .55rem; font-size: .98rem; }
+  .api-code {
+    position: relative;
+    margin: .65rem 0 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .55rem;
+    background: #101923;
+    overflow: hidden;
+  }
+  .api-code pre {
+    margin: 0;
+    padding: 1rem 1rem 1.05rem;
+    overflow-x: auto;
+    color: #dbe7f3;
+    font-size: .78rem;
+    line-height: 1.65;
+  }
+  .api-code code { color: inherit; white-space: pre; }
+  .api-copy {
+    position: absolute;
+    top: .45rem;
+    right: .45rem;
+    padding: .2rem .5rem;
+    border: 1px solid rgba(255,255,255,.24);
+    border-radius: .3rem;
+    background: rgba(255,255,255,.08);
+    color: #dbe7f3;
+    font-size: .7rem;
+  }
+  .api-copy:hover { background: rgba(255,255,255,.18); }
+  .api-inline {
+    padding: .08rem .3rem;
+    border-radius: .25rem;
+    background: var(--bs-bg-3);
+    font-size: .86em;
+  }
+  .api-param-table { font-size: .84rem; }
+  .api-param-table th { white-space: nowrap; }
+  .api-param-table td { vertical-align: top; }
+  .api-pill {
+    display: inline-block;
+    min-width: 3.1rem;
+    padding: .08rem .35rem;
+    border-radius: .25rem;
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-fg);
+    font-weight: 700;
+    text-align: center;
+  }
+  .api-method-get { color: var(--bs-success-fg); }
+  .api-footnote { color: var(--bs-fg-3); font-size: .8rem; }
+  @media (max-width: 991.98px) {
+    .api-side { position: static; }
+    .api-hero { padding: 1.15rem; }
+    .api-section { padding: 1rem; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="api-doc">
+  <header class="api-hero">
+    <div>
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <span class="badge badge-subtle theme-primary">只读 API</span>
+        <span class="badge badge-subtle theme-success">内网 HTTP</span>
+        <span class="badge badge-subtle theme-secondary">Bearer Token</span>
+      </div>
+      <h1>字幕工具 API <span class="fg-3">v{{ contract_version }}</span></h1>
+      <p>
+        面向本地原生客户端 + 视频软件插件：按播出日期拉取稿件列表，选择稿件后读取段落，
+        由本地客户端根据正文、同期声、现场声标签断句并排列字幕。API 只提供文本与语义，
+        不保存字幕时间码，也不参与击轴对时。
+      </p>
+      <div class="api-hero-actions">
+        <a class="btn-solid theme-primary btn-sm" href="{{ openapi_url }}">
+          <i class="bi bi-braces me-1" aria-hidden="true"></i>OpenAPI JSON
+        </a>
+        <a class="btn-outline theme-secondary btn-sm" href="#quickstart">
+          <i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>快速开始
+        </a>
+      </div>
+    </div>
+    <div class="api-base">
+      <span>Base URL</span>
+      <code>{{ api_base }}</code>
+      <span class="mt-2">本页无需登录；下方接口必须携带 token。</span>
+    </div>
+  </header>
+
+  <div class="row g-3">
+    <aside class="col-12 lg:col-3">
+      <nav class="api-side" aria-label="API 文档目录">
+        <a href="#quickstart">快速开始</a>
+        <a href="#auth">认证</a>
+        <div class="api-side-title">端点</div>
+        <a href="#docs-list">稿件列表</a>
+        <a href="#doc-content">稿件正文</a>
+        <a href="#doc-detail">稿件详情</a>
+        <a href="#rundown">串联单</a>
+        <div class="api-side-title">字段</div>
+        <a href="#paragraph-fields">段落语义</a>
+        <a href="#errors">错误与同步</a>
+        <a href="#client-checklist">客户端清单</a>
+        <div class="api-note">
+          本页是公开说明，不返回业务数据；接口 token 请由管理员在
+          <span class="api-inline">/api-tokens/</span> 或命令行签发。
+        </div>
+      </nav>
+    </aside>
+
+    <main class="col-12 lg:col-9">
+      <section class="api-section" id="quickstart">
+        <h2>快速开始</h2>
+        <p>第一迭代只需要两次请求：先取某天已通过的稿件，再取选中稿件的段落数组。</p>
+
+        <h3>1. 拉取稿件列表</h3>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-list">复制</button>
+          <pre id="code-list"><code>curl -sS \
+  -H "Authorization: Bearer oa_xxx" \
+  "{{ api_base }}/docs?gjdata_from=2026-12-02&amp;gjdata_to=2026-12-02&amp;status=1&amp;page_size=100"</code></pre>
+        </div>
+        <p class="api-footnote">
+          列表项里的 <span class="api-inline">paragraphs_url</span> 已经带上
+          <span class="api-inline">?format=paragraphs</span>，客户端可直接使用。
+        </p>
+
+        <h3>2. 拉取选中稿件的段落</h3>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-content">复制</button>
+          <pre id="code-content"><code>curl -sS \
+  -H "Authorization: Bearer oa_xxx" \
+  "{{ api_base }}/docs/10231/content?format=paragraphs"</code></pre>
+        </div>
+
+        <h3>3. 在本地处理</h3>
+        <ol class="mb-0">
+          <li>跳过 <span class="api-inline">role=signature</span> 的末尾署名。</li>
+          <li>把 <span class="api-inline">kind=sync</span> 作为同期声、<span class="api-inline">kind=scene</span> 作为现场声。</li>
+          <li>用 <span class="api-inline">marker</span> 去掉段首标签，再按本地规则断句。</li>
+          <li>字幕时间码、录机控制、击轴对时全部留在本地，不回写 API。</li>
+        </ol>
+      </section>
+
+      <section class="api-section" id="auth">
+        <h2>认证</h2>
+        <p>接口不复用网页 Cookie；每个请求使用 Bearer token。</p>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-auth">复制</button>
+          <pre id="code-auth"><code>Authorization: Bearer oa_xxxxxxxxxxxxxxxxx</code></pre>
+        </div>
+        <table class="table table-sm api-param-table">
+          <thead>
+            <tr><th>scope</th><th>用途</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据</td></tr>
+            <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
+            <tr><td><span class="api-inline">rundowns.read</span></td><td>读取串联单头与条目（按节目进入时需要）</td></tr>
+          </tbody>
+        </table>
+        <p class="api-footnote mb-0">
+          字幕客户端建议签发 <span class="api-inline">docs.read,docs.text</span>；纯内网也仍应使用 token，
+          便于吊销与审计。token 明文只在签发时显示一次。
+        </p>
+      </section>
+
+      <section class="api-section" id="docs-list">
+        <h2>稿件列表</h2>
+        <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/docs</code>，scope <span class="api-inline">docs.read</span></p>
+        <p>
+          默认按 <span class="api-inline">id asc</span> 返回全站未删除稿件；字幕工具通常按
+          <span class="api-inline">gjdata_from</span> / <span class="api-inline">gjdata_to</span>
+          和 <span class="api-inline">status=1</span> 拉取当天已通过稿。
+        </p>
+        <div class="table-responsive">
+          <table class="table table-sm api-param-table">
+            <thead>
+              <tr><th>参数</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="api-inline">page</span> / <span class="api-inline">page_size</span></td><td>默认 1 / 20，<span class="api-inline">page_size</span> 最大 100</td></tr>
+              <tr><td><span class="api-inline">gjdata_from</span> / <span class="api-inline">gjdata_to</span></td><td>播出日期闭区间，<span class="api-inline">YYYY-MM-DD</span></td></tr>
+              <tr><td><span class="api-inline">status</span></td><td><span class="api-inline">0</span> 未审 / <span class="api-inline">1</span> 已通过 / <span class="api-inline">2</span> 未通过</td></tr>
+              <tr><td><span class="api-inline">type</span> / <span class="api-inline">reporter</span> / <span class="api-inline">tag</span></td><td>与站内筛选同义</td></tr>
+              <tr><td><span class="api-inline">updated_since</span></td><td>增量刷新，格式 <span class="api-inline">YYYY-MM-DD HH:MM:SS</span> 或纯日期</td></tr>
+              <tr><td><span class="api-inline">include_deleted</span></td><td>传 <span class="api-inline">1</span> 时包含回收站，并在列表项返回 <span class="api-inline">deleted_at</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>列表项示例</h3>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-list-response">复制</button>
+          <pre id="code-list-response"><code>{
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": 10231,
+        "title": "测试稿件",
+        "gjdata": "2026-12-02",
+        "status": 1,
+        "type": 0,
+        "reporter": {"id": 12, "name": "张三"},
+        "tags": [{"id": 7, "name": "专栏A", "kind": 3}],
+        "ver": 3,
+        "updated_at": "2026-12-02 09:12:00",
+        "deleted_at": null,
+        "content_url": "/api/v1/docs/10231/content",
+        "paragraphs_url": "/api/v1/docs/10231/content?format=paragraphs"
+      }
+    ]
+  },
+  "meta": {"page": 1, "page_size": 100, "total": 1, "pages": 1}
+}</code></pre>
+        </div>
+        <p class="api-footnote mb-0">
+          软删除不会改变 <span class="api-inline">modtime</span>，仅靠
+          <span class="api-inline">updated_since</span> 无法发现删除；客户端应在启动或换日时全量对账一次。
+        </p>
+      </section>
+
+      <section class="api-section" id="doc-content">
+        <h2>稿件正文</h2>
+        <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/docs/{id}/content</code>，scope <span class="api-inline">docs.text</span></p>
+        <p>
+          字幕工具使用 <span class="api-inline">format=paragraphs</span>。返回按块级标签切分的段落，
+          不把整篇压成一行；<span class="api-inline">text</span> 保留原始段首标签，客户端用
+          <span class="api-inline">marker</span> 去掉后再断句。
+        </p>
+        <div class="table-responsive">
+          <table class="table table-sm api-param-table">
+            <thead>
+              <tr><th>参数</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="api-inline">format</span></td><td><span class="api-inline">html</span>（默认，已清洗）/ <span class="api-inline">plain</span>（保留换行与空格）/ <span class="api-inline">paragraphs</span></td></tr>
+              <tr><td><span class="api-inline">sync</span></td><td>默认 <span class="api-inline">1</span>；传 <span class="api-inline">0</span> 时 <span class="api-inline">kind</span> 全部为 normal，但 <span class="api-inline">role</span> 仍保留</td></tr>
+              <tr><td><span class="api-inline">include_deleted</span></td><td>传 <span class="api-inline">1</span> 时可读取回收站稿件</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>段落响应示例</h3>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-content-response">复制</button>
+          <pre id="code-content-response"><code>{
+  "ok": true,
+  "data": {
+    "id": 10231,
+    "title": "测试稿件",
+    "gjdata": "2026-12-02",
+    "status": 1,
+    "ver": 3,
+    "updated_at": "2026-12-02 09:12:00",
+    "etag": "1a2b3c4d5e6f7788",
+    "format": "paragraphs",
+    "paragraphs": [
+      {"index": 1, "text": "【导语】今天上午……", "kind": "normal", "role": "lead", "marker": "【导语】"},
+      {"index": 2, "text": "【同期声】现场施工画面……", "kind": "sync", "role": "sync", "marker": "【同期声】"},
+      {"index": 3, "text": "【现场声】机器轰鸣……", "kind": "scene", "role": "scene", "marker": "【现场声】"},
+      {"index": 4, "text": "记者/张三", "kind": "normal", "role": "signature", "marker": ""}
+    ]
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="api-section" id="doc-detail">
+        <h2>稿件详情</h2>
+        <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/docs/{id}</code>，scope <span class="api-inline">docs.read</span></p>
+        <p>
+          返回单篇元数据，额外带 <span class="api-inline">etag</span>，适合缓存比对；
+          列表项已有的字段不再重复说明。
+        </p>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-detail-response">复制</button>
+          <pre id="code-detail-response"><code>{
+  "ok": true,
+  "data": {
+    "id": 10231,
+    "title": "测试稿件",
+    "gjdata": "2026-12-02",
+    "status": 1,
+    "ver": 3,
+    "updated_at": "2026-12-02 09:12:00",
+    "content_url": "/api/v1/docs/10231/content",
+    "paragraphs_url": "/api/v1/docs/10231/content?format=paragraphs",
+    "etag": "1a2b3c4d5e6f7788"
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="api-section" id="rundown">
+        <h2>串联单（按节目进入时使用）</h2>
+        <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/rundowns/{id}</code>，scope <span class="api-inline">rundowns.read</span></p>
+        <p>
+          如果插件的入口是某期节目，而不是“按日期搜稿件”，先用串联单拿到条目顺序和
+          <span class="api-inline">doc_id</span>，再逐篇调用正文接口。当前 v1.1 没有单独的串联单列表端点；
+          客户端需要从站内已有入口获得串联单 ID。
+        </p>
+        <div class="api-code">
+          <button class="api-copy" type="button" data-copy="code-rundown-response">复制</button>
+          <pre id="code-rundown-response"><code>{
+  "ok": true,
+  "data": {
+    "id": 88,
+    "rdate": "2026-12-02",
+    "title": "晚间新闻",
+    "status": 1,
+    "colname": "",
+    "items": [
+      {
+        "sortno": 1,
+        "item_type": 0,
+        "doc_id": 10231,
+        "colname": "本台消息",
+        "title": "测试稿件",
+        "reporter": "张三",
+        "duration": "02:30",
+        "source": ""
+      }
+    ]
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="api-section" id="paragraph-fields">
+        <h2>段落语义</h2>
+        <p>段落识别只看段首，正文中间提到“同期声”“现场声”不会被误标。</p>
+        <div class="table-responsive">
+          <table class="table table-sm api-param-table">
+            <thead>
+              <tr><th>字段</th><th>取值</th><th>客户端用法</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="api-inline">kind</span></td>
+                <td><span class="api-inline">normal</span> / <span class="api-inline">sync</span> / <span class="api-inline">scene</span></td>
+                <td>normal 正文或解说；sync 同期声；scene 现场声</td>
+              </tr>
+              <tr>
+                <td><span class="api-inline">role</span></td>
+                <td><span class="api-inline">lead</span> / <span class="api-inline">body</span> / <span class="api-inline">sync</span> / <span class="api-inline">scene</span> / <span class="api-inline">signature</span></td>
+                <td>lead 导语；body 正文；signature 末尾署名，字幕应跳过</td>
+              </tr>
+              <tr>
+                <td><span class="api-inline">marker</span></td>
+                <td>段首标签原文或空串</td>
+                <td>用它在 text 开头剥掉“【同期声】”等标签，再断句</td>
+              </tr>
+              <tr>
+                <td><span class="api-inline">index</span></td>
+                <td>1-based 整数</td>
+                <td>同一 <span class="api-inline">ver</span> 内稳定，便于本地保存映射</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="api-note">
+          建议客户端以 <span class="api-inline">role=signature</span> 优先于
+          <span class="api-inline">kind</span> 判断：署名即使被识别为 normal，也不应生成字幕。
+        </div>
+      </section>
+
+      <section class="api-section" id="errors">
+        <h2>错误与同步</h2>
+        <div class="table-responsive">
+          <table class="table table-sm api-param-table">
+            <thead>
+              <tr><th>HTTP</th><th>code</th><th>处理建议</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>400</td><td><span class="api-inline">invalid_param</span></td><td>修正参数；日期、页码、page_size 范围</td></tr>
+              <tr><td>401</td><td><span class="api-inline">unauthorized</span></td><td>token 缺失、过期或已吊销，提示重新配置</td></tr>
+              <tr><td>403</td><td><span class="api-inline">forbidden</span></td><td>scope 不足，补 <span class="api-inline">docs.read</span> / <span class="api-inline">docs.text</span></td></tr>
+              <tr><td>404</td><td><span class="api-inline">not_found</span></td><td>稿件不存在或已进回收站；不要自动重试</td></tr>
+              <tr><td>500</td><td><span class="api-inline">internal_error</span></td><td>稍后重试并记录请求路径；响应体不带堆栈</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mb-0">
+          统一响应信封为 <span class="api-inline">{ok, data, meta?}</span> 或
+          <span class="api-inline">{ok:false, error:{code,message}}</span>。时间均为
+          <span class="api-inline">Asia/Shanghai</span> 墙上时间。
+        </p>
+      </section>
+
+      <section class="api-section" id="client-checklist">
+        <h2>客户端对接清单</h2>
+        <ul class="mb-0">
+          <li>按日期 + <span class="api-inline">status=1</span> 拉列表，保存 <span class="api-inline">id/ver/updated_at</span>。</li>
+          <li>用户选稿后再请求正文，不要在列表阶段预取全部全文。</li>
+          <li>正文按 <span class="api-inline">ver</span> 或 <span class="api-inline">etag</span> 判断是否重新分析。</li>
+          <li>用 <span class="api-inline">role</span> 跳过署名；用 <span class="api-inline">kind</span> 区分同期声/现场声。</li>
+          <li>内网 HTTP 可用，但 token 仍应保存在本地配置或系统凭据中，不写日志。</li>
+          <li>不做时间码回写；本地字幕工程独立保存。</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    document.querySelectorAll('[data-copy]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var target = document.getElementById(button.getAttribute('data-copy'));
+        if (!target) return;
+        var text = target.textContent || '';
+        var done = function () {
+          var old = button.textContent;
+          button.textContent = '已复制';
+          window.setTimeout(function () { button.textContent = old; }, 1200);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done, function () {});
+        } else {
+          var range = document.createRange();
+          range.selectNodeContents(target);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          try { document.execCommand('copy'); done(); } catch (e) {}
+          selection.removeAllRanges();
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

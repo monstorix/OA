@@ -92,6 +92,23 @@ def test_requires_bearer_token(db):
     assert response["WWW-Authenticate"].startswith("Bearer")
 
 
+def test_public_api_docs_page_and_openapi(db):
+    response = _client().get("/api/")
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert "字幕工具 API" in body
+    assert "/api/v1/docs" in body
+    assert "/api/openapi.json" in body
+
+    response = _client().get("/api/openapi.json")
+    assert response.status_code == 200
+    spec = _body(response)
+    assert spec["openapi"].startswith("3.")
+    assert "/api/v1/docs/{doc_id}/content" in spec["paths"]
+    params = spec["paths"]["/api/v1/docs/{doc_id}/content"]["get"]["parameters"]
+    assert any(item["name"] == "format" for item in params)
+
+
 def test_wrong_scope_and_method(db, token):
     raw, _obj = create_token("只读元数据", ["docs.read"])
     response = _client(raw).get("/api/v1/docs/1/content")
@@ -115,6 +132,9 @@ def test_docs_list_fields_and_paging(db, token, sample):
     assert item["reporter"] == {"id": sample["reporter"].id, "name": "api记者"}
     assert item["tags"] == [{"id": sample["tag"].id, "name": "api专栏", "kind": 3}]
     assert item["content_url"] == "/api/v1/docs/%d/content" % sample["doc"].id
+    assert item["paragraphs_url"] == (
+        "/api/v1/docs/%d/content?format=paragraphs" % sample["doc"].id
+    )
     assert item["deleted_at"] is None
 
 
@@ -203,15 +223,43 @@ def test_content_formats_and_sync(db, token, sample):
     assert plain["data"]["content"].split("\n")[0] == "主持人：今天上午报道。"
 
     paras = _body(_client(token).get(path, {"format": "paragraphs"}))
-    rows = paras["data"]["paragraphs"]
+    data = paras["data"]
+    assert data["title"] == "测试稿件"
+    assert data["gjdata"] == "2026-11-06"
+    assert data["etag"]
+    rows = data["paragraphs"]
     assert [row["kind"] for row in rows] == ["normal", "sync"]
+    assert [row["role"] for row in rows] == ["body", "sync"]
     assert rows[1]["text"] == "【同期声】施工现场。"
+    assert rows[1]["marker"] == "【同期声】"
 
     paras = _body(_client(token).get(path, {"format": "paragraphs", "sync": "0"}))
     assert [row["kind"] for row in paras["data"]["paragraphs"]] == ["normal", "normal"]
+    assert [row["role"] for row in paras["data"]["paragraphs"]] == ["body", "sync"]
 
     response = _client(token).get(path, {"format": "pdf"})
     assert response.status_code == 400
+
+
+def test_content_paragraph_roles_scene_and_signature(db, token, sample):
+    Doc.objects.filter(pk=sample["doc"].id).update(
+        DocContent=(
+            "<p>【导语】今天上午报道。</p>"
+            "<p>【现场声】机器轰鸣。</p>"
+            "<p>【正文】现场施工继续。</p>"
+            "<p>记者/张三</p>"
+        )
+    )
+    response = _client(token).get(
+        "/api/v1/docs/%d/content" % sample["doc"].id, {"format": "paragraphs"}
+    )
+    rows = _body(response)["data"]["paragraphs"]
+    assert [row["role"] for row in rows] == ["lead", "scene", "body", "signature"]
+    assert [row["kind"] for row in rows] == ["normal", "scene", "normal", "normal"]
+    assert rows[0]["marker"] == "【导语】"
+    assert rows[1]["marker"] == "【现场声】"
+    assert rows[2]["marker"] == "【正文】"
+    assert rows[3]["marker"] == ""
 
 
 def test_content_html_is_sanitized(db, token, sample):

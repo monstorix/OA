@@ -11,7 +11,12 @@ from django.test import RequestFactory
 from core.api import ALL_SCOPES
 from core.api.auth import hash_token, new_token, parse_scopes, scope_error
 from core.api.http import ApiParamError, fmt_date, fmt_datetime, int_param
-from core.api.text import has_sync_marker, html_to_plain, paragraphs
+from core.api.text import (
+    has_scene_marker,
+    has_sync_marker,
+    html_to_plain,
+    paragraphs,
+)
 from core.api.tokens import create, parse_expires
 from core.legacy import should_intercept
 
@@ -54,9 +59,27 @@ def test_sync_marker_variants(text, expected):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("【现场声】机器轰鸣", True),
+        ("【现场声：】机器轰鸣", True),
+        ("（现场声）机器轰鸣", True),
+        ("(现场声)机器轰鸣", True),
+        ("现场声：机器轰鸣", True),
+        ("现场声:机器轰鸣", True),
+        ("主持人介绍现场声", False),
+        ("正文提到（现场声）但不是段首", False),
+    ],
+)
+def test_scene_marker_variants(text, expected):
+    assert has_scene_marker(text) is expected
+
+
+@pytest.mark.unit
 def test_paragraphs_index_and_kind():
     html = (
-        "<p>主持人：今天上午报道。</p>"
+        "<p>【导语】主持人：今天上午报道。</p>"
         "<p>【同期声】施工现场。</p>"
         "<p><br></p>"
         "<p>结尾</p>"
@@ -64,13 +87,39 @@ def test_paragraphs_index_and_kind():
     rows = paragraphs(html)
     assert [row["index"] for row in rows] == [1, 2, 3]
     assert [row["kind"] for row in rows] == ["normal", "sync", "normal"]
+    assert [row["role"] for row in rows] == ["lead", "sync", "body"]
+    assert rows[0]["marker"] == "【导语】"
     assert rows[1]["text"] == "【同期声】施工现场。"
 
 
 @pytest.mark.unit
+def test_paragraphs_scene_and_signature_roles():
+    html = (
+        "<p>【正文】今天上午报道。</p>"
+        "<p>【现场声】机器轰鸣。</p>"
+        "<p>记者/张三</p>"
+    )
+    rows = paragraphs(html)
+    assert rows[0]["role"] == "body"
+    assert rows[0]["marker"] == "【正文】"
+    assert rows[1]["kind"] == "scene"
+    assert rows[1]["role"] == "scene"
+    assert rows[1]["marker"] == "【现场声】"
+    assert rows[2]["role"] == "signature"
+
+
+@pytest.mark.unit
+def test_signature_only_at_end():
+    rows = paragraphs("<p>记者/张三</p><p>后面还有正文。</p>")
+    assert rows[0]["role"] == "body"
+    assert rows[1]["role"] == "body"
+
+
+@pytest.mark.unit
 def test_paragraphs_can_disable_sync():
-    rows = paragraphs("<p>【同期声】施工</p>", mark_sync=False)
-    assert rows[0]["kind"] == "normal"
+    rows = paragraphs("<p>【同期声】施工</p><p>【现场声】机器</p>", mark_sync=False)
+    assert [row["kind"] for row in rows] == ["normal", "normal"]
+    assert [row["role"] for row in rows] == ["sync", "scene"]
 
 
 @pytest.mark.unit

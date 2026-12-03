@@ -1,10 +1,11 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；3 项口径已拍板，见文末
-- 范围：v1 **只读**；不提供写入、上传、删除
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.1 字幕语义扩展已实现**（2026-12-03）
+- 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
-  `core/migrations/0005_api_token.py`、`manage.py apitoken`、`core/apitoken_views.py`（管理页）
+  `core/api_docs.py`（公开说明页 + OpenAPI）、`core/migrations/0005_api_token.py`、
+  `manage.py apitoken`、`core/apitoken_views.py`（管理页）
 
 ## 1. 设计原则
 
@@ -30,7 +31,7 @@
 | 发放 | CLI `manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text`，**明文只显示一次** |
 | 管理页 | 系统管理 → **API 管理**（`/api-tokens/`，权限 `api.manage`）：签发 / 列表 / 吊销；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
-| 传输 | 仅 HTTPS；不接受 query 传 token |
+| 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
 | 审计 | 每次请求记录 `client / path / status / ms`（logger `oa.api`），失败与 404 也记 |
 
 > 鉴权实现为**端点装饰器**（`core/api/auth.py: api_endpoint`），只作用于 `/api/`，
@@ -69,7 +70,8 @@
     "ver": 3,
     "updated_at": "2026-11-06 09:12:00",
     "deleted_at": null,
-    "content_url": "/api/v1/docs/10231/content"
+    "content_url": "/api/v1/docs/10231/content",
+    "paragraphs_url": "/api/v1/docs/10231/content?format=paragraphs"
   }]
 }
 ```
@@ -92,23 +94,41 @@
 | 参数 | 说明 |
 | --- | --- |
 | `format` | `html`（默认，已清洗）/ `plain`（保留换行与空格）/ `paragraphs` |
-| `sync` | `1` 时把同期声段落标为 `kind=sync`（默认开启；`0` 全部按 `normal`） |
+| `sync` | `1` 时把同期声/现场声段标为 `kind=sync` / `kind=scene`（默认开启；`0` 时 `kind` 全部按 `normal`，但 `role` 仍保留） |
 | `include_deleted` | 同详情，`1` 时可取回收站稿件正文 |
 
 `sync` 的识别口径（2026-11-06 拍板）：**段首**匹配 `【同期声】`、`【同期声：】`、
 `（同期声）`、`(同期声)`、`同期声：`、`同期声:`；段中出现的标注不算。
+v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现场声）`、`(现场声)`、
+`现场声：`、`现场声:`，对应 `kind=scene`、`role=scene`。
 
-`paragraphs` 返回按块级标签切分的段落，不把整篇压成一行：
+`paragraphs` 返回按块级标签切分的段落，不把整篇压成一行。正文响应同时带稿件元数据与 `etag`：
 
 ```json
 {
-  "id": 10231, "ver": 3, "format": "paragraphs",
+  "id": 10231,
+  "title": "……",
+  "gjdata": "2026-11-06",
+  "status": 1,
+  "ver": 3,
+  "updated_at": "2026-11-06 09:12:00",
+  "etag": "1a2b3c4d5e6f7788",
+  "format": "paragraphs",
   "paragraphs": [
-    {"index": 1, "text": "主持人：今天上午……", "kind": "normal"},
-    {"index": 2, "text": "【同期声】现场施工画面……", "kind": "sync"}
+    {"index": 1, "text": "【导语】主持人：今天上午……", "kind": "normal", "role": "lead", "marker": "【导语】"},
+    {"index": 2, "text": "【同期声】现场施工画面……", "kind": "sync", "role": "sync", "marker": "【同期声】"},
+    {"index": 3, "text": "【现场声】机器轰鸣……", "kind": "scene", "role": "scene", "marker": "【现场声】"},
+    {"index": 4, "text": "记者/张三", "kind": "normal", "role": "signature", "marker": ""}
   ]
 }
 ```
+
+字段口径：
+
+- `kind`：`normal`（正文/解说）/ `sync`（同期声）/ `scene`（现场声）；
+- `role`：`lead`（导语）/ `body`（正文）/ `sync` / `scene` / `signature`（末尾署名，字幕应跳过）；
+- `marker`：段首标签原文，没有则为空串；客户端用它从 `text` 去掉标签后再断句；
+- 署名只检查末尾 1–2 段，避免正文中的“记者了解到……”被误判。
 
 > 注意：`DocPlain` 生成列会去掉全部空白，**不能**直接作为字幕文本；`plain` / `paragraphs`
 > 必须在请求时按块级标签剥离并保留空白。
@@ -128,7 +148,14 @@
 }
 ```
 
-### 3.5 已移除：`GET /api/v1/docforms/{doc_id}`
+### 3.5 公共说明页与 OpenAPI
+
+- `GET /api/`：字幕工具接口说明页，**不要求登录**；只展示契约与示例，不返回业务数据。
+- `GET /api/openapi.json`：OpenAPI 3.0 描述，供客户端生成模型或做联调检查；同样不鉴权。
+- 说明页与 OpenAPI 只描述 `/api/v1/`；实际操作仍必须带 Bearer token。
+- 说明页设计目标：客户端开发者可在内网直接打开，按“列表 → 正文 → 段落语义”对接。
+
+### 3.6 已移除：`GET /api/v1/docforms/{doc_id}`
 
 旧端点的字段来自网页版式模板 `rowdef`。2026-11-09 拆除旧网页版式后，
 该端点与 `docforms.read` scope 一并删除；审播单输出统一走 Word / Excel 文件模板。
@@ -151,10 +178,12 @@
 3. ✅ `/docs/{id}/content`（三种格式 + 同期声标记）
 4. ✅ `/rundowns/{id}`（`/docforms/{doc_id}` 已随旧网页版式于 2026-11-09 移除）
 5. ✅ 审计日志、契约测试（token/越权/增量/删除同步）；⏳ 限额未启用
+6. ✅ v1.1 字幕语义：`kind=scene`、`role`、`marker`、`paragraphs_url`、正文 `etag`
+7. ✅ 公共说明页 `/api/` 与 OpenAPI `/api/openapi.json`
 
-测试：`pytest -m integration tests/test_api_integration.py`（16 例），
-纯逻辑在 `tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate`
-建出 `api_token`，再签发 token。
+测试：`pytest -m integration tests/test_api_integration.py`，纯逻辑在
+`tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate` 建出
+`api_token`，再签发 token。
 
 非目标（v1）：写入、附件、WebSocket、GraphQL。
 
