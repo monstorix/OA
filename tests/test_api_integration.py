@@ -453,15 +453,21 @@ def test_api_gui_create_list_revoke(db):
 
     response = client.get("/api-tokens/")
     assert response.status_code == 200
-    assert "API 管理" in response.content.decode()
+    page = response.content.decode()
+    assert "API 管理" in page
+    # 列表页只浏览/吊销；签发表单在独立页面，避免一屏多个表单。
+    assert 'name="action" value="create"' not in page
+    assert "/api-tokens/new/" in page
 
     response = client.post(
-        "/api-tokens/",
+        "/api-tokens/new/",
         {
             "action": "create",
             "name": "页面签发",
             "scopes": ["docs.read", "docs.text"],
             "expires": "2026-12-31",
+            "docs_mode": "all",
+            "rundown_mode": "all",
         },
     )
     assert response.status_code == 200
@@ -506,13 +512,14 @@ def test_api_gui_edit_scope_and_rotate(db):
     client = _session_client(admin.id, "admin")
     raw, token = create_token("待编辑令牌", ["docs.read"])
 
-    page = client.get("/api-tokens/?edit=%d" % token.id)
+    page = client.get("/api-tokens/%d/edit/" % token.id)
     assert page.status_code == 200
     html = page.content.decode()
-    assert "编辑令牌权限" in html
-    assert "可见数据范围" in html
+    assert "编辑令牌" in html
+    assert "权限与可见范围" in html
+    assert 'name="action" value="create"' not in html
 
-    response = client.post("/api-tokens/", {
+    response = client.post("/api-tokens/%d/edit/" % token.id, {
         "action": "update",
         "id": str(token.id),
         "name": "编辑后令牌",
@@ -529,7 +536,7 @@ def test_api_gui_edit_scope_and_rotate(db):
     assert token.data_scope["docs"]["mode"] == "restricted"
     assert token.data_scope["docs"]["reporter_ids"] == [reporter.id]
 
-    response = client.post("/api-tokens/", {
+    response = client.post("/api-tokens/%d/edit/" % token.id, {
         "action": "rotate", "id": str(token.id),
     })
     assert response.status_code == 200
@@ -546,7 +553,7 @@ def test_api_gui_rejects_bad_scope(db):
     admin = OAUser.objects.create(username="__gui_admin__")
     client = _session_client(admin.id, "admin")
     response = client.post(
-        "/api-tokens/",
+        "/api-tokens/new/",
         {"action": "create", "name": "错误范围", "scopes": ["docs.write"]},
     )
     assert response.status_code == 200

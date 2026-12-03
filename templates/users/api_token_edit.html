@@ -1,0 +1,83 @@
+{% extends "base_bs6.html" %}
+{% block title %}编辑 API 令牌 #{{ token.id }} · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'api_tokens' %}?show={{ show }}" aria-label="返回令牌列表" title="返回令牌列表">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
+  <span class="app-page-sub">{{ token.name }}　·　修改权限与可见范围不会改变明文</span>
+  <div class="app-page-actions">
+    <span class="badge badge-subtle {% if token.revoked %}theme-danger{% elif expired %}theme-warning{% else %}theme-success{% endif %}">
+      {% if token.revoked %}已吊销{% elif expired %}已过期{% else %}有效{% endif %}
+    </span>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
+      <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
+    </a>
+  </div>
+</header>
+
+{% include "users/_api_token_created.html" with created=created only %}
+
+{% if danger %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+{% elif message %}
+  {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+{% endif %}
+
+<form method="post" class="card card-body">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="update">
+  <input type="hidden" name="id" value="{{ token.id }}">
+  {% include "users/_api_token_form.html" with form_id="tokenEdit" form_title="权限与可见范围" submit_label="保存修改" %}
+  <div class="d-flex flex-wrap gap-2 mt-3 border-top pt-3">
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}?show={{ show }}">
+      取消
+    </a>
+    <button class="btn-outline theme-secondary btn-sm" type="submit" form="tokenRotateForm">
+      <i class="bi bi-arrow-repeat me-1"></i>轮换明文
+    </button>
+    <button class="btn-subtle theme-danger btn-sm" type="submit" form="tokenRevokeForm">
+      <i class="bi bi-slash-circle me-1"></i>吊销令牌
+    </button>
+    <span class="form-text mb-0">保存修改不影响明文；轮换后旧明文立即失效。</span>
+  </div>
+</form>
+
+<form id="tokenRotateForm" method="post"
+      data-confirm="确定轮换令牌「{{ token.name }}」吗？旧明文会立即失效。">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="rotate">
+  <input type="hidden" name="id" value="{{ token.id }}">
+</form>
+<form id="tokenRevokeForm" method="post"
+      data-confirm="确定吊销令牌「{{ token.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
+  {% csrf_token %}
+  <input type="hidden" name="action" value="revoke">
+  <input type="hidden" name="id" value="{{ token.id }}">
+</form>
+
+{% if audit %}
+  <section class="card card-body mt-4">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0">最近授权变更</h2>
+      <span class="app-list-hint">只记录元数据，不记录明文</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm app-table mb-0">
+        <thead><tr><th>时间</th><th>操作</th><th>操作人</th></tr></thead>
+        <tbody>
+        {% for log in audit %}
+          <tr>
+            <td class="text-nowrap">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
+            <td>{{ log.action }}</td>
+            <td>{{ log.actor_name|default:"-" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

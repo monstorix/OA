@@ -1,11 +1,15 @@
-"""API 管理页：签发 / 编辑权限 / 轮换 / 列表 / 吊销。
+"""API 管理页：列表 / 签发 / 编辑权限 / 轮换。
 
 校验、data_scope 解析与写入全部走 `core.api.tokens`，与 CLI 共用同一套口径。
+列表页只负责浏览与吊销；签发、编辑各自独立成页，避免同一屏出现多个表单。
 令牌明文只在签发或轮换时显示一次。
 """
 
 from __future__ import annotations
 
+from datetime import datetime
+
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
@@ -184,74 +188,50 @@ def _counts(rows: list[dict]) -> dict[str, int]:
     }
 
 
+def _form_context(form: dict) -> dict:
+    """新建/编辑页共用；选项最多取 500 条，避免一次页面拉全表。"""
+    return {
+        "form": form,
+        "scope_options": scope_options(form["scopes"]),
+        "reporter_options": list(OAUser.objects.order_by("id")[:500]),
+        "tag_options": list(Tag.objects.order_by("kind", "id")[:500]),
+        "column_options": list(RundownCol.objects.order_by("sortno", "id")[:500]),
+        "data_scope_summary": _summary(_form_scope(form)),
+    }
+
+
+def _created_payload(raw: str, token) -> dict:
+    return {
+        "raw": raw,
+        "id": token.id,
+        "name": token.name,
+        "scopes": ", ".join((token.scopes or "").split(",")) or "-",
+        "expires_at": fmt_datetime(token.expires_at) or "不过期",
+    }
+
+
 @role_required()
 def api_tokens(request):
+    """令牌列表；签发/编辑在独立页面，列表只保留浏览与吊销。"""
     denied = require_perm(request, "api.manage", raise_exception=True)
     if denied:
         return denied
 
     message = MESSAGES.get((request.GET.get("msg") or "").strip(), "")
     danger = False
-    created = None
-    form = _form_defaults()
-    show = _show_param(request)
-    edit_id = int(request.GET.get("edit") or 0)
-    actor_id = getattr(request.user, "id", None)
-    actor_name = getattr(request.user, "username", "") or ""
-
     if request.method == "POST":
-        action = (request.POST.get("action") or "create").strip()
-        form = _form_from_post(request)
-        try:
-            if action == "revoke":
-                revoke(request.POST.get("target") or "", actor_id, actor_name)
-                return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
-            if action == "rotate":
-                edit_id = int(request.POST.get("id") or 0)
-                raw, token = rotate(edit_id, actor_id, actor_name)
-                created = {
-                    "raw": raw,
-                    "id": token.id,
-                    "name": token.name,
-                    "scopes": ", ".join((token.scopes or "").split(",")) or "-",
-                    "expires_at": fmt_datetime(token.expires_at) or "不过期",
-                }
-                message, danger = MESSAGES["rotated"], False
-            elif action == "update":
-                edit_id = int(request.POST.get("id") or 0)
-                update(
-                    edit_id, form["name"], form["scopes"], form["expires"],
-                    _form_scope(form), actor_id, actor_name,
-                )
-                return redirect(
-                    reverse("api_tokens") + "?show=%s&edit=%d&msg=updated"
-                    % (show, edit_id))
+        action = (request.POST.get("action") or "").strip()
+        if action == "revoke":
+            try:
+                revoke(request.POST.get("target") or "",
+                       getattr(request.user, "id", None),
+                       getattr(request.user, "username", "") or "")
+            except ValueError as exc:
+                message, danger = str(exc), True
             else:
-                raw, token = create(
-                    form["name"], form["scopes"], form["expires"],
-                    _form_scope(form), actor_id, actor_name,
-                )
-                created = {
-                    "raw": raw,
-                    "id": token.id,
-                    "name": token.name,
-                    "scopes": ", ".join(token.scopes.split(",")) or "-",
-                    "expires_at": fmt_datetime(token.expires_at) or "不过期",
-                }
-                form = _form_defaults()
-        except ValueError as exc:
-            message, danger = str(exc), True
+                return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
 
-    edit_token = None
-    edit_audit = []
-    edit_summary = ""
-    if edit_id:
-        edit_row = ApiToken.objects.filter(pk=edit_id).first()
-        if edit_row is not None:
-            edit_token = _form_from_row(edit_row)
-            edit_summary = _summary(edit_row.data_scope)
-            edit_audit = list(ApiTokenAudit.objects.filter(token_id=edit_id)[:10])
-
+    show = _show_param(request)
     all_rows = _rows()
     counts = _counts(all_rows)
     filtered = _filter_rows(all_rows, show)
@@ -263,31 +243,107 @@ def api_tokens(request):
     ]
     show_label = dict(FILTERS).get(show, "有效")
 
-    return render(
-        request,
-        "users/api_tokens.html",
-        {
-            "form": form,
-            "edit_token": edit_token,
-            "edit_audit": edit_audit,
-            "scope_options": scope_options(form["scopes"]),
-            "edit_scope_options": scope_options(edit_token["scopes"]) if edit_token else [],
-            "edit_summary": edit_summary,
-            "reporter_options": list(OAUser.objects.order_by("id")[:500]),
-            "tag_options": list(Tag.objects.order_by("kind", "id")[:500]),
-            "column_options": list(RundownCol.objects.order_by("sortno", "id")[:500]),
-            "data_scope_summary": _summary(_form_scope(form)),
-            "rows": rows,
-            "counts": counts,
-            "show": show,
-            "show_label": show_label,
-            "filter_options": filter_options,
-            "page": page,
-            "total_pages": total_pages,
-            "total": total,
-            "page_base": "?show=%s&page=" % show,
-            "created": created,
-            "message": message,
-            "danger": danger,
-        },
-    )
+    return render(request, "users/api_tokens.html", {
+        "rows": rows,
+        "counts": counts,
+        "show": show,
+        "show_label": show_label,
+        "filter_options": filter_options,
+        "page": page,
+        "total_pages": total_pages,
+        "total": total,
+        "page_base": "?show=%s&page=" % show,
+        "message": message,
+        "danger": danger,
+    })
+
+
+@role_required()
+def api_token_new(request):
+    """签发页；成功后只在本页显示一次明文。"""
+    denied = require_perm(request, "api.manage", raise_exception=True)
+    if denied:
+        return denied
+
+    created = None
+    message = ""
+    danger = False
+    form = _form_defaults()
+    if request.method == "POST":
+        form = _form_from_post(request)
+        try:
+            raw, token = create(
+                form["name"], form["scopes"], form["expires"],
+                _form_scope(form), getattr(request.user, "id", None),
+                getattr(request.user, "username", "") or "",
+            )
+            created = _created_payload(raw, token)
+            form = _form_defaults()
+        except ValueError as exc:
+            message, danger = str(exc), True
+
+    context = _form_context(form)
+    context.update({
+        "created": created,
+        "message": message,
+        "danger": danger,
+    })
+    return render(request, "users/api_token_new.html", context)
+
+
+@role_required()
+def api_token_edit(request, token_id: int):
+    """编辑页；权限与可见范围修改、明文轮换都在这里完成。"""
+    denied = require_perm(request, "api.manage", raise_exception=True)
+    if denied:
+        return denied
+
+    row = ApiToken.objects.filter(pk=token_id).first()
+    if row is None:
+        raise Http404
+    if row.revoked:
+        return redirect(reverse("api_tokens") + "?show=revoked")
+
+    show = _show_param(request)
+    actor_id = getattr(request.user, "id", None)
+    actor_name = getattr(request.user, "username", "") or ""
+    form = _form_from_row(row)
+    created = None
+    message = MESSAGES.get((request.GET.get("msg") or "").strip(), "")
+    danger = False
+
+    if request.method == "POST":
+        action = (request.POST.get("action") or "update").strip()
+        form = _form_from_post(request)
+        try:
+            if action == "rotate":
+                raw, token = rotate(token_id, actor_id, actor_name)
+                row = token
+                created = _created_payload(raw, token)
+                message, danger = MESSAGES["rotated"], False
+                form = _form_from_row(row)
+            elif action == "revoke":
+                revoke(str(token_id), actor_id, actor_name)
+                return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
+            else:
+                update(
+                    token_id, form["name"], form["scopes"], form["expires"],
+                    _form_scope(form), actor_id, actor_name,
+                )
+                return redirect(
+                    reverse("api_token_edit", args=[token_id])
+                    + "?show=%s&msg=updated" % show)
+        except ValueError as exc:
+            message, danger = str(exc), True
+
+    context = _form_context(form)
+    context.update({
+        "token": row,
+        "expired": bool(row.expires_at and row.expires_at <= datetime.now()),
+        "created": created,
+        "message": message,
+        "danger": danger,
+        "show": show,
+        "audit": list(ApiTokenAudit.objects.filter(token_id=token_id)[:10]),
+    })
+    return render(request, "users/api_token_edit.html", context)

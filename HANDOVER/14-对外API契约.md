@@ -30,7 +30,7 @@
 | 头 | `Authorization: Bearer <token>` |
 | 存储 | `api_token`：`id / name / token_hash / scopes / data_scope / created_by / created_at / updated_at / last_used_at / expires_at / revoked`；授权变更写 `api_token_audit` |
 | 发放 | CLI `manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text`，**明文只显示一次** |
-| 管理页 | 系统管理 → **API 管理**（`/api-tokens/`，权限 `api.manage`）：签发 / 列表 / 吊销；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
+| 管理页 | 系统管理 → **API 管理**（权限 `api.manage`）：`/api-tokens/` 列表与吊销、`/api-tokens/new/` 签发、`/api-tokens/<id>/edit/` 编辑/轮换；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
 | Apache | mod_wsgi 必须设置 `WSGIPassAuthorization On`，否则 Django 收不到 `Authorization`，有效 token 也会 401 |

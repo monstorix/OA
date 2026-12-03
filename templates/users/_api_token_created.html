@@ -1,0 +1,23 @@
+{% if created %}
+  <div class="alert theme-warning" role="alert">
+    <i class="bi bi-key app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">
+      <h2 class="h5">新令牌已生成（#{{ created.id }}）</h2>
+      <p class="mb-2">请立即复制并交给调用方：<strong>明文只显示这一次</strong>，库里只保存 SHA-256 哈希。</p>
+      <div class="input-group input-group-sm mb-2">
+        <input class="form-control font-monospace" id="newTokenValue" type="text"
+               value="{{ created.raw }}" readonly aria-label="新令牌明文">
+        <button class="btn-solid theme-primary" type="button" data-copy="#newTokenValue">
+          <i class="bi bi-clipboard me-1"></i>复制
+        </button>
+      </div>
+      <div class="small fg-3">用途：{{ created.name }}　权限范围：{{ created.scopes }}　到期：{{ created.expires_at }}</div>
+      <div class="mt-2">
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}">
+          <i class="bi bi-list-ul me-1"></i>返回令牌列表
+        </a>
+      </div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+  </div>
+{% endif %}

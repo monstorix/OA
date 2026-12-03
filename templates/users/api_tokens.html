@@ -7,8 +7,11 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">API 管理</h1>
-  <span class="app-page-sub">对外只读 API 的调用令牌；与命令行 apitoken 同一套签发与吊销逻辑</span>
+  <span class="app-page-sub">对外只读 API 的调用令牌；列表只负责浏览与吊销，签发/编辑在独立页面</span>
   <div class="app-page-actions">
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发新令牌
+    </a>
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
@@ -19,80 +22,19 @@
   </div>
 </header>
 
-{% if created %}
-  <div class="alert theme-warning" role="alert">
-    <i class="bi bi-key app-alert-icon" aria-hidden="true"></i>
-    <div class="app-alert-body">
-      <h2 class="h5">新令牌已签发（#{{ created.id }}）</h2>
-      <p class="mb-2">请立即复制并交给调用方：<strong>明文只显示这一次</strong>，库里只保存 SHA-256 哈希。</p>
-      <div class="input-group input-group-sm mb-2">
-        <input class="form-control font-monospace" id="newTokenValue" type="text"
-               value="{{ created.raw }}" readonly aria-label="新令牌明文">
-        <button class="btn-solid theme-primary" type="button" data-copy="#newTokenValue">
-          <i class="bi bi-clipboard me-1"></i>复制
-        </button>
-      </div>
-      <div class="small fg-3">用途：{{ created.name }}　权限范围：{{ created.scopes }}　到期：{{ created.expires_at }}</div>
-    </div>
-    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
-  </div>
-{% endif %}
-
 {% if danger %}
   {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
-{% else %}
+{% elif message %}
   {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 {% endif %}
 
-<form method="post" class="card card-body mb-4">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="create">
-  {% include "users/_api_token_form.html" with form_id="tokenCreate" form_title="签发新令牌" submit_label="签发" %}
-</form>
-
-{% if edit_token %}
-<form method="post" class="card card-body mb-4 border theme-warning">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="update">
-  <input type="hidden" name="id" value="{{ edit_token.id }}">
-  {% include "users/_api_token_form.html" with form_id="tokenEdit" form_title="编辑令牌权限" submit_label="保存权限" form=edit_token scope_options=edit_scope_options data_scope_summary=edit_summary %}
-  <div class="d-flex flex-wrap gap-2 mt-3">
-    <button class="btn-solid theme-primary btn-sm" type="submit">保存权限</button>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}?show={{ show }}">取消</a>
-    <button class="btn-outline theme-secondary btn-sm" type="submit" form="tokenRotateForm">
-      <i class="bi bi-arrow-repeat me-1"></i>轮换明文
-    </button>
-  </div>
-  {% if edit_audit %}
-    <details class="app-check mt-3">
-      <summary>最近授权变更（{{ edit_audit|length }} 条）</summary>
-      <div class="table-responsive">
-        <table class="table table-sm app-table mb-0">
-          <thead><tr><th>时间</th><th>操作</th><th>操作人</th></tr></thead>
-          <tbody>
-          {% for log in edit_audit %}
-            <tr><td>{{ log.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ log.action }}</td><td>{{ log.actor_name|default:"-" }}</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  {% endif %}
-</form>
-<form id="tokenRotateForm" method="post" class="d-inline"
-      data-confirm="确定轮换令牌「{{ edit_token.name }}」吗？旧明文会立即失效。">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="rotate">
-  <input type="hidden" name="id" value="{{ edit_token.id }}">
-</form>
-{% endif %}
-
-<section class="mt-4">
+<section class="mt-2">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h2 class="h5 mb-0">已有令牌</h2>
-    <span class="app-list-hint">明文不可回看；遗失后请吊销并重新签发</span>
+    <span class="app-list-hint">明文不可回看；遗失后请到编辑页轮换，或吊销后重签</span>
     <span class="badge badge-subtle theme-secondary ms-auto">{{ total }} 个</span>
   </div>
+
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <div class="btn-group btn-group-sm" role="group" aria-label="令牌状态筛选">
       {% for item in filter_options %}
@@ -146,7 +88,7 @@
                   <span class="fg-3 small">已吊销</span>
                 {% else %}
                   <a class="btn-outline theme-secondary btn-sm"
-                     href="?show={{ show }}&edit={{ row.id }}">
+                     href="{% url 'api_token_edit' row.id %}?show={{ show }}">
                     <i class="bi bi-pencil me-1"></i>编辑
                   </a>
                   <form method="post" class="d-inline"
@@ -173,14 +115,17 @@
     <div class="card card-body text-center py-5">
       <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
       <h3 class="h5 mt-3 mb-1">当前没有{{ show_label }}令牌</h3>
-      <p class="fg-3 mb-0">
-        在上方填写用途并选择权限范围后签发；明文只显示一次。
+      <p class="fg-3 mb-3">令牌用于外部系统调用 /api/v1/；明文只显示一次。</p>
+      <div class="d-flex justify-content-center gap-2">
+        <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
+          <i class="bi bi-plus-lg me-1"></i>签发第一个令牌
+        </a>
         {% if show == 'active' and counts.revoked %}
-          <a href="?show=revoked">查看已吊销的 {{ counts.revoked }} 个记录</a>
+          <a class="btn-outline theme-secondary btn-sm" href="?show=revoked">查看已吊销的 {{ counts.revoked }} 个记录</a>
         {% elif show == 'revoked' and counts.active %}
-          <a href="?show=active">返回有效令牌</a>
+          <a class="btn-outline theme-secondary btn-sm" href="?show=active">返回有效令牌</a>
         {% endif %}
-      </p>
+      </div>
     </div>
   {% endif %}
 </section>
@@ -193,13 +138,15 @@
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
       <li>令牌供外部系统调用 <code>/api/v1/</code>，与网页登录 Cookie 无关。</li>
-      <li>明文只在签发时显示一次；库里只存 SHA-256，遗失只能吊销后重签。</li>
+      <li>scope 决定“能做什么”，可见范围决定“能看哪些行”；两者都在编辑页维护。</li>
+      <li>明文只在签发或轮换时显示一次；库里只存 SHA-256。</li>
       <li>「到期日」只有日期时按当日 23:59:59 失效；留空表示不过期。</li>
       <li>吊销立即生效：调用方下一次请求就会收到 <code>401 unauthorized</code>。</li>
-      <li>同样的操作也可在命令行完成：</li>
+      <li>命令行同样支持：</li>
     </ul>
     <pre class="small mb-0 mt-2"><code>python3 manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text
-python3 manage.py apitoken list
+python3 manage.py apitoken update 3 --name 字幕组 --scopes docs.read --data-scope '{...}'
+python3 manage.py apitoken rotate 3
 python3 manage.py apitoken revoke 3</code></pre>
   </div>
   <div class="dialog-footer">

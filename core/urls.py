@@ -37,6 +37,12 @@ urlpatterns = [
     path("manage/", user_views.manage_home, name="manage_home"),
     path("site/", user_views.site_settings, name="site_settings"),
     path("api-tokens/", apitoken_views.api_tokens, name="api_tokens"),
+    path("api-tokens/new/", apitoken_views.api_token_new, name="api_token_new"),
+    path(
+        "api-tokens/<int:token_id>/edit/",
+        apitoken_views.api_token_edit,
+        name="api_token_edit",
+    ),
     # 旧浏览器承接页（中间件命中 IE 时就地渲染；此路由供「仍要访问」与直链使用）
     path("legacy/", views.legacy_page, name="legacy"),
     path("login/", views.login_view, name="login"),
