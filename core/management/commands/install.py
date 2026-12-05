@@ -147,7 +147,8 @@ class Command(BaseCommand):
 
         static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.dirname(os.path.abspath(__file__))))), "static")
-        must = ["app.css", "vendor/bootstrap6/bootstrap.min.css", "vendor/wangeditor/index.js"]
+        must = ["app.css", "vendor/bootstrap6/bootstrap.min.css",
+                "vendor/wangeditor/index.js", "vendor/wangeditor/style.css"]
         missing = [m for m in must if not os.path.exists(os.path.join(static_dir, m))]
         say(OK if not missing else BAD, "静态资源", "齐全" if not missing else "缺少 " + "、".join(missing))
         if missing:

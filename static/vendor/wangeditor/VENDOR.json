@@ -1,0 +1,25 @@
+{
+  "files": {
+    "LICENSE": {
+      "bytes": 1082,
+      "sha256": "9dbd8b7b1ed874f5f115a166a06066123550619f4bad49deab1f7bfb6f59406b",
+      "source": "LICENSE"
+    },
+    "index.js": {
+      "bytes": 647922,
+      "sha256": "ded228d8d9299bbf9676500bb0316be712a306bdde474ea119dd29bf3c467d43",
+      "source": "dist/index.js"
+    },
+    "style.css": {
+      "bytes": 77460,
+      "sha256": "c942460af982442298ade0b34714778ebbcbb216a741b84869da80d16441cc2f",
+      "source": "dist/css/style.css"
+    }
+  },
+  "license": "MIT",
+  "package": "@wangeditor-next/editor",
+  "registry": "https://registry.npmjs.org",
+  "source": "https://github.com/wangeditor-next/wangEditor-next",
+  "updated_at": "2026-12-05T17:10:26+00:00",
+  "version": "6.7.1"
+}

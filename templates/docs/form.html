@@ -4,8 +4,7 @@
 {% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@wangeditor-next/editor@6.4.1/dist/css/style.css"
-      onerror="this.onerror=null;this.href='{% static 'vendor/wangeditor/style.css' %}';">
+<link rel="stylesheet" href="{% static 'vendor/wangeditor/style.css' %}">
 <link rel="stylesheet" href="{% static 'revdiff.css' %}">
 {% endblock %}
 
