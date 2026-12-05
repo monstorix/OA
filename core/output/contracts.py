@@ -27,7 +27,7 @@ TOKEN_RE = re.compile(r"\{[A-Za-z0-9_]+\}")
 TOKEN_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
 
 COMMON_HEADER = [
-    TemplateField("sitename", "站点名", "那坡融媒稿件系统", "head"),
+    TemplateField("sitename", "站点名", "融媒体稿件系统", "head"),
     TemplateField("generated_at", "生成时间", "2026-11-02 18:30", "head"),
 ]
 
@@ -56,7 +56,7 @@ RUNDOWN_ITEM = [
 ]
 
 RUNDOWN_PREFIX = [
-    TemplateField("rd_sitename", "站点名（串联单）", "那坡融媒稿件系统", "head"),
+    TemplateField("rd_sitename", "站点名（串联单）", "融媒体稿件系统", "head"),
     TemplateField("rd_date", "播出日期（串联单）", "2026-11-02", "head"),
     TemplateField("rd_weekday", "星期（串联单）", "星期一", "head"),
     TemplateField("rd_title", "单据标题（串联单）", "今日要闻串联单", "head"),
@@ -109,7 +109,7 @@ DOCFORM_ITEM = [
 ]
 
 DOCFORM_PREFIX = [
-    TemplateField("df_sitename", "站点名（稿件集合）", "那坡融媒稿件系统", "head"),
+    TemplateField("df_sitename", "站点名（稿件集合）", "融媒体稿件系统", "head"),
     TemplateField("df_date", "生成日期（稿件集合）", "2026-11-02", "head"),
     TemplateField("df_count", "稿件篇数（稿件集合）", "2", "head"),
     TemplateField("df_tplname", "模板名称（稿件集合）", "审播单", "head"),
@@ -144,7 +144,7 @@ DOC_HEADER = [
 ]
 
 DOC_PREFIX = [
-    TemplateField("doc_sitename", "站点名（稿件）", "那坡融媒稿件系统", "head"),
+    TemplateField("doc_sitename", "站点名（稿件）", "融媒体稿件系统", "head"),
     TemplateField("doc_title", "稿件标题（稿件）", "县城新区正式通车", "head"),
     TemplateField("doc_reporter", "记者（稿件）", "张三、李四", "head"),
     TemplateField("doc_gjdate", "播出日期（稿件）", "2026-11-09", "head"),

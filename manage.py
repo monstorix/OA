@@ -8,7 +8,7 @@
 环境解析顺序（后者不覆盖前者）：
 1. 当前 shell 变量；
 2. `OA_SYSTEMD_UNIT` 指定的 systemd 单元；未指定时自动发现**指向本项目**的单元
-   （生产服务名可能是 `nptvdoc` 等自定义名，不能假定叫 `oa`）；
+   （生产服务名可能是 `oa-prod` 等自定义名，不能假定叫 `oa`）；
 3. 同目录运行中的 gunicorn / oa.wsgi 进程环境（兜底：单元文件不在项目目录或
    读取失败时，仍能拿到 Web 进程真实的目标库）；
 4. 项目根 `.env`；
@@ -211,7 +211,7 @@ def _sync_unit_env(requested: str = "") -> str:
 def _sync_web_env() -> str:
     """兜底：从运行中的 gunicorn / oa.wsgi 进程读取环境（只读白名单键）。
 
-    服务名或 unit 路径不可控时（例如生产叫 nptvdoc、unit 文件不在项目目录），
+    服务名或 unit 路径不可控时（例如生产叫 oa-prod、unit 文件不在项目目录），
     直接读 Web 进程真实环境最可靠；读不到就返回空，继续用 `.env`/TOML。
     """
     found: dict[str, str] | None = None

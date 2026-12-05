@@ -284,12 +284,12 @@ def test_fill_docx_replaces_header_and_footer():
     doc.save(buffer)
     out = fill_docx(
         buffer.getvalue(),
-        {"{sitename}": "那坡融媒", "{date}": "2026-11-07", "{count}": "2"},
+        {"{sitename}": "示例融媒", "{date}": "2026-11-07", "{count}": "2"},
         [],
     )
 
     result = Document(BytesIO(out))
-    assert result.paragraphs[0].text == "那坡融媒"
+    assert result.paragraphs[0].text == "示例融媒"
     assert result.sections[0].header.paragraphs[0].text == "2026-11-07"
     assert result.sections[0].footer.paragraphs[0].text == "第 2 篇"
 
