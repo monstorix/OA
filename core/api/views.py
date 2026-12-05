@@ -12,6 +12,7 @@ import hashlib
 
 from datetime import datetime, time, timedelta
 
+from django.db.models import Q
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.urls import reverse
@@ -36,7 +37,7 @@ from core.api.http import (
 )
 from core.api.text import html_to_plain, paragraphs
 from core.semantic_rules import strip_leading_title_html, strip_leading_title_plain
-from core.models import Doc, DocTag, OAUser, Rundown
+from core.models import Doc, DocTag, OAUser, Rundown, RundownCol, Tag
 
 PAGE_SIZE_DEFAULT = 20
 PAGE_SIZE_MAX = 100
@@ -220,6 +221,119 @@ def doc_content(request, doc_id: int):
         data["paragraphs"] = paragraphs(
             doc.DocContent, mark_sync=mark_sync, title=title)
     return envelope(data)
+
+
+def _visible_rundown_cols(api_scope):
+    """栏目字典按 token 的串联单范围收敛；未限制时返回全部。"""
+    rundowns = api_scope.data["rundowns"]
+    if rundowns.get("mode") != "restricted":
+        return RundownCol.objects.all()
+    allowed = set(rundowns.get("colnames") or [])
+    allowed.update(
+        api_scope.filter_rundowns(Rundown.objects.all())
+        .exclude(colname="")
+        .values_list("colname", flat=True)
+    )
+    if not allowed:
+        return RundownCol.objects.none()
+    return RundownCol.objects.filter(name__in=allowed)
+
+
+def _visible_tags(api_scope):
+    """标签字典按稿件范围收敛；未限制时返回全部。"""
+    queryset = Tag.objects.all()
+    docs = api_scope.data["docs"]
+    if docs.get("mode") != "restricted":
+        return queryset
+    tag_ids = docs.get("tag_ids") or []
+    if tag_ids:
+        return queryset.filter(id__in=tag_ids)
+    visible_docs = api_scope.filter_docs(Doc.objects.all()).values("id")
+    return queryset.filter(
+        id__in=DocTag.objects.filter(doc_id__in=visible_docs).values("tag_id"))
+
+
+@api_endpoint(SCOPE_DOCS_READ)
+def tags_list(request):
+    """标签字典：供客户端做筛选下拉；只返回 id/name/kind。"""
+    kind = opt_int_param(request, "kind")
+    if kind is not None and kind not in (1, 2, 3):
+        raise ApiParamError("kind 只能是 1/2/3")
+    qs = _visible_tags(request.api_scope)
+    if kind is not None:
+        qs = qs.filter(kind=kind)
+    items = [
+        {"id": row.id, "name": row.name or "", "kind": int(row.kind or 0)}
+        for row in qs.order_by("kind", "id")
+    ]
+    return envelope({"items": items})
+
+
+@api_endpoint(SCOPE_RUNDOWNS_READ)
+def rundown_cols(request):
+    """栏目字典：只返回 id/name/sortno，不暴露模板映射。"""
+    rows = _visible_rundown_cols(request.api_scope).order_by("sortno", "id")
+    items = [
+        {"id": row.id, "name": row.name or "", "sortno": int(row.sortno or 0)}
+        for row in rows
+    ]
+    return envelope({"items": items})
+
+
+@api_endpoint(SCOPE_RUNDOWNS_READ)
+def rundowns_list(request):
+    page = int_param(request, "page", 1, minimum=1)
+    page_size = int_param(
+        request, "page_size", PAGE_SIZE_DEFAULT, minimum=1, maximum=PAGE_SIZE_MAX
+    )
+
+    qs = request.api_scope.filter_rundowns(Rundown.objects.all())
+    date_from = date_param(request, "rdate_from")
+    date_to = date_param(request, "rdate_to")
+    if date_from:
+        qs = qs.filter(rdate__gte=date_from)
+    if date_to:
+        qs = qs.filter(rdate__lte=date_to)
+
+    col = (request.GET.get("col") or "").strip()[:50]
+    if col:
+        qs = qs.filter(colname=col)
+
+    status = opt_int_param(request, "status")
+    if status is not None:
+        qs = qs.filter(status=status)
+
+    kw = (request.GET.get("kw") or "").strip()[:50]
+    if kw:
+        qs = qs.filter(Q(title__icontains=kw) | Q(colname__icontains=kw))
+
+    qs = qs.order_by("-rdate", "-id")
+    total = qs.count()
+    offset = (page - 1) * page_size
+    rows = list(qs[offset:offset + page_size])
+    counts = rd_common._item_counts([row.id for row in rows])
+    items = [
+        {
+            "id": row.id,
+            "rdate": fmt_date(row.rdate),
+            "title": row.title or "",
+            "status": int(row.status or 0),
+            "colname": row.colname or "",
+            "item_count": counts.get(row.id, 0),
+            "updated_at": fmt_datetime(row.mod_time or row.create_time),
+            "detail_url": reverse("api_v1:rundown_detail", args=[row.id]),
+        }
+        for row in rows
+    ]
+    return envelope(
+        {"items": items},
+        meta={
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "pages": (total + page_size - 1) // page_size,
+        },
+    )
 
 
 @api_endpoint(SCOPE_RUNDOWNS_READ)

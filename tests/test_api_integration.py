@@ -26,6 +26,7 @@ from core.models import (
     DocTag,
     OAUser,
     Rundown,
+    RundownCol,
     RundownItem,
     SiteSetting,
     Tag,
@@ -61,7 +62,7 @@ def _session_client(uid: int, group: str = "") -> Client:
 @pytest.fixture
 def token(db):
     raw, _obj = create_token(
-        "字幕组", ["docs.read", "docs.text", "docs.deleted.read", "rundowns.read"]
+        "字幕制作", ["docs.read", "docs.text", "docs.deleted.read", "rundowns.read"]
     )
     return raw
 
@@ -106,7 +107,7 @@ def test_public_api_docs_page_and_openapi(db):
     response = _client().get("/api/")
     assert response.status_code == 200
     body = response.content.decode()
-    assert "字幕工具 API" in body
+    assert "开放 API" in body
     assert "/api/v1/docs" in body
     assert "/api/openapi.json" in body
 
@@ -115,6 +116,9 @@ def test_public_api_docs_page_and_openapi(db):
     spec = _body(response)
     assert spec["openapi"].startswith("3.")
     assert "/api/v1/docs/{doc_id}/content" in spec["paths"]
+    assert "/api/v1/rundowns" in spec["paths"]
+    assert "/api/v1/rundown-cols" in spec["paths"]
+    assert "/api/v1/tags" in spec["paths"]
     params = spec["paths"]["/api/v1/docs/{doc_id}/content"]["get"]["parameters"]
     assert any(item["name"] == "format" for item in params)
 
@@ -173,6 +177,8 @@ def test_data_scope_filters_rundowns_by_column(db):
     client = _client(raw)
     assert client.get("/api/v1/rundowns/%d" % allowed.id).status_code == 200
     assert client.get("/api/v1/rundowns/%d" % denied.id).status_code == 404
+    ids = [item["id"] for item in _body(client.get("/api/v1/rundowns"))["data"]["items"]]
+    assert ids == [allowed.id]
 
 
 def test_include_deleted_requires_scope(db, sample):
@@ -372,6 +378,117 @@ def test_rundown_endpoint(db, token, sample):
 
     response = _client(token).get("/api/v1/rundowns/999999")
     assert response.status_code == 404
+
+
+def test_rundowns_list_fields_filters_and_paging(db, token):
+    from datetime import date
+
+    first = Rundown.objects.create(
+        rdate=date(2026, 12, 6), title="晚间新闻", colname="时政", status=1,
+        create_time=datetime(2026, 12, 6, 10, 0),
+    )
+    second = Rundown.objects.create(
+        rdate=date(2026, 12, 5), title="午间新闻", colname="专题", status=0,
+        create_time=datetime(2026, 12, 5, 10, 0),
+        mod_time=datetime(2026, 12, 5, 11, 0),
+    )
+    RundownItem.objects.create(rundown_id=first.id, sortno=1, title="条目一")
+    RundownItem.objects.create(rundown_id=first.id, sortno=2, title="条目二")
+
+    response = _client(token).get("/api/v1/rundowns")
+    body = _body(response)
+    assert response.status_code == 200
+    assert [item["id"] for item in body["data"]["items"]] == [first.id, second.id]
+    assert body["meta"] == {"page": 1, "page_size": 20, "total": 2, "pages": 1}
+    item = body["data"]["items"][0]
+    assert item["rdate"] == "2026-12-06"
+    assert item["title"] == "晚间新闻"
+    assert item["colname"] == "时政"
+    assert item["item_count"] == 2
+    assert item["updated_at"] == "2026-12-06 10:00:00"
+    assert item["detail_url"] == "/api/v1/rundowns/%d" % first.id
+    assert "creator_name" not in item
+    assert body["data"]["items"][1]["updated_at"] == "2026-12-05 11:00:00"
+
+    body = _body(_client(token).get("/api/v1/rundowns", {"rdate_from": "2026-12-06"}))
+    assert [item["id"] for item in body["data"]["items"]] == [first.id]
+    body = _body(_client(token).get("/api/v1/rundowns", {"col": "专题"}))
+    assert [item["id"] for item in body["data"]["items"]] == [second.id]
+    body = _body(_client(token).get("/api/v1/rundowns", {"status": "0"}))
+    assert [item["id"] for item in body["data"]["items"]] == [second.id]
+    body = _body(_client(token).get("/api/v1/rundowns", {"kw": "晚间"}))
+    assert [item["id"] for item in body["data"]["items"]] == [first.id]
+
+    body = _body(_client(token).get("/api/v1/rundowns", {"page_size": "1", "page": "2"}))
+    assert [item["id"] for item in body["data"]["items"]] == [second.id]
+    assert body["meta"]["pages"] == 2
+    assert _client(token).get("/api/v1/rundowns", {"page_size": "101"}).status_code == 400
+
+
+def test_rundown_cols_respects_data_scope(db):
+    from datetime import date
+
+    RundownCol.objects.create(name="时政", sortno=10)
+    RundownCol.objects.create(name="专题", sortno=20)
+    Rundown.objects.create(
+        rdate=date(2026, 12, 6), title="时政串联单", colname="时政",
+        create_time=datetime(2026, 12, 6, 8, 0),
+    )
+    Rundown.objects.create(
+        rdate=date(2026, 12, 6), title="专题串联单", colname="专题",
+        create_time=datetime(2026, 12, 6, 8, 0),
+    )
+    raw, _obj = create_token(
+        "指定栏目字典", ["rundowns.read"],
+        data_scope={
+            "docs": {"mode": "all"},
+            "rundowns": {"mode": "restricted", "colnames": ["时政"]},
+        },
+    )
+    names = [
+        item["name"]
+        for item in _body(_client(raw).get("/api/v1/rundown-cols"))["data"]["items"]
+    ]
+    assert names == ["时政"]
+
+    full_raw, _obj = create_token(
+        "全量字典", ["rundowns.read"],
+        data_scope={"docs": {"mode": "all"}, "rundowns": {"mode": "all"}},
+    )
+    names = [
+        item["name"]
+        for item in _body(_client(full_raw).get("/api/v1/rundown-cols"))["data"]["items"]
+    ]
+    assert names == ["时政", "专题"]
+
+
+def test_tags_endpoint_and_scope(db, token, sample):
+    other_tag = Tag.objects.create(name="api类型", kind=2)
+    response = _client(token).get("/api/v1/tags")
+    assert response.status_code == 200
+    items = _body(response)["data"]["items"]
+    assert {item["name"] for item in items} == {"api专栏", "api类型"}
+    assert all("color" not in item for item in items)
+
+    items = _body(_client(token).get("/api/v1/tags", {"kind": "2"}))["data"]["items"]
+    assert [item["id"] for item in items] == [other_tag.id]
+    assert _client(token).get("/api/v1/tags", {"kind": "9"}).status_code == 400
+
+    raw, _obj = create_token(
+        "指定标签字典", ["docs.read"],
+        data_scope={
+            "docs": {"mode": "restricted", "tag_ids": [sample["tag"].id]},
+            "rundowns": {"mode": "all"},
+        },
+    )
+    items = _body(_client(raw).get("/api/v1/tags"))["data"]["items"]
+    assert [item["id"] for item in items] == [sample["tag"].id]
+
+
+def test_rundown_endpoints_require_scope(db):
+    raw, _obj = create_token("只读稿件", ["docs.read"])
+    assert _client(raw).get("/api/v1/rundowns").status_code == 403
+    assert _client(raw).get("/api/v1/rundown-cols").status_code == 403
 
 
 def test_docform_endpoint_is_retired(db, token, sample):

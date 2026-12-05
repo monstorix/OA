@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -29,7 +29,7 @@
 | --- | --- |
 | 头 | `Authorization: Bearer <token>` |
 | 存储 | `api_token`：`id / name / token_hash / scopes / data_scope / created_by / created_at / updated_at / last_used_at / expires_at / revoked`；授权变更写 `api_token_audit` |
-| 发放 | CLI `manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text`，**明文只显示一次** |
+| 发放 | CLI `manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text`，**明文只显示一次** |
 | 管理页 | 系统管理 → **API 管理**（权限 `api.manage`）：`/api-tokens/` 列表与吊销、`/api-tokens/new/` 签发、`/api-tokens/<id>/edit/` 编辑/轮换；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
@@ -207,14 +207,57 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 }
 ```
 
-### 3.5 公共说明页与 OpenAPI
+### 3.5 v1.4 查找与字典端点
 
-- `GET /api/`：字幕工具接口说明页，**不要求登录**；只展示契约与示例，不返回业务数据。
+#### 3.5.1 `GET /api/v1/rundowns`
+
+串联单列表，解决「只有详情、外部拿不到 id」的断点。
+
+| 参数 | 说明 |
+| --- | --- |
+| `page` / `page_size` | 默认 1 / 20，`page_size` ≤ 100 |
+| `rdate_from` / `rdate_to` | 播出日期闭区间，`YYYY-MM-DD` |
+| `col` | 栏目名精确匹配 |
+| `status` | 状态原值过滤 |
+| `kw` | 标题/栏目名包含，最多 50 字 |
+
+排序固定 `rdate desc, id desc`；`data_scope.rundowns` 继续生效。
+`data.items[]`：
+
+```json
+{
+  "id": 88,
+  "rdate": "2026-12-06",
+  "title": "晚间新闻",
+  "status": 1,
+  "colname": "时政",
+  "item_count": 12,
+  "updated_at": "2026-12-06 18:10:00",
+  "detail_url": "/api/v1/rundowns/88"
+}
+```
+
+不返回 `creator_name`、`template_code` 等内部或人员字段。
+
+#### 3.5.2 `GET /api/v1/rundown-cols`
+
+栏目字典，scope `rundowns.read`；只返回 `id/name/sortno`，不暴露模板映射。
+token 的 `data_scope.rundowns` 受限时，只返回可见串联单涉及的栏目。
+
+#### 3.5.3 `GET /api/v1/tags`
+
+标签字典，scope `docs.read`；只返回 `id/name/kind`，不暴露颜色。
+`kind`：1 平台 / 2 类型 / 3 专栏，可用 `?kind=` 过滤。
+token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
+
+### 3.6 公共说明页与 OpenAPI
+
+- `GET /api/`：开放 API 说明页，**不要求登录**；只展示契约与示例，不返回业务数据。
 - `GET /api/openapi.json`：OpenAPI 3.0 描述，供客户端生成模型或做联调检查；同样不鉴权。
 - 说明页与 OpenAPI 只描述 `/api/v1/`；实际操作仍必须带 Bearer token。
-- 说明页设计目标：客户端开发者可在内网直接打开，按“列表 → 正文 → 段落语义”对接。
+- 说明页设计目标：客户端开发者可在内网直接打开，按“列表 → 串联单 → 正文 → 段落语义”对接。
 
-### 3.6 已移除：`GET /api/v1/docforms/{doc_id}`
+### 3.7 已移除：`GET /api/v1/docforms/{doc_id}`
 
 旧端点的字段来自网页版式模板 `rowdef`。2026-11-09 拆除旧网页版式后，
 该端点与 `docforms.read` scope 一并删除；审播单输出统一走 Word / Excel 文件模板。
@@ -242,6 +285,8 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 8. ✅ 公共说明页 `/api/` 与 OpenAPI `/api/openapi.json`
 9. ✅ v1.3 Token 策略：scope 目录、`data_scope` 行级过滤、管理页编辑/轮换、
    `api_token_audit`、`docs.deleted.read`；越权资源统一 404
+10. ✅ v1.4 查找与字典：`GET /rundowns`（列表）、`GET /rundown-cols`、`GET /tags`；
+    复用现有 scope 与 `data_scope`，不新增迁移
 
 测试：`pytest -m integration tests/test_api_integration.py`，纯逻辑在
 `tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate` 建出

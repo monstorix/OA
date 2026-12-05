@@ -16,6 +16,12 @@ urlpatterns = [
     path("docs/<int:doc_id>/", views.doc_detail),
     path("docs/<int:doc_id>/content", views.doc_content, name="doc_content"),
     path("docs/<int:doc_id>/content/", views.doc_content),
+    path("rundowns", views.rundowns_list, name="rundowns_list"),
+    path("rundowns/", views.rundowns_list),
     path("rundowns/<int:rundown_id>", views.rundown_detail, name="rundown_detail"),
     path("rundowns/<int:rundown_id>/", views.rundown_detail),
+    path("rundown-cols", views.rundown_cols, name="rundown_cols"),
+    path("rundown-cols/", views.rundown_cols),
+    path("tags", views.tags_list, name="tags_list"),
+    path("tags/", views.tags_list),
 ]

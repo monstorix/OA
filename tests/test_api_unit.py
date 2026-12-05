@@ -200,15 +200,15 @@ def test_expires_parsing():
 def test_token_create_validation_before_db():
     """非法输入必须在写库前报错（GUI 与 CLI 共用这些校验）。"""
     with pytest.raises(ValueError, match="未知 scope"):
-        create("字幕组", ["docs.write"], "")
+        create("字幕制作", ["docs.write"], "")
     with pytest.raises(ValueError, match="至少需要一个 scope"):
-        create("字幕组", [], "")
+        create("字幕制作", [], "")
     with pytest.raises(ValueError, match="用途/调用方名称"):
         create("   ", ["docs.read"], "")
     with pytest.raises(ValueError, match="不能超过 50 字"):
         create("x" * 51, ["docs.read"], "")
     with pytest.raises(ValueError, match="到期日"):
-        create("字幕组", ["docs.read"], "2026/12/31")
+        create("字幕制作", ["docs.read"], "2026/12/31")
 
 
 @pytest.mark.unit

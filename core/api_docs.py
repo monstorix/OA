@@ -17,7 +17,7 @@ from core.api import (
     SCOPE_RUNDOWNS_READ,
 )
 
-API_VERSION = "1.3.0"
+API_VERSION = "1.4.0"
 
 
 def page(request):
@@ -28,7 +28,7 @@ def page(request):
         {
             "api_base": request.build_absolute_uri("/api/v1").rstrip("/"),
             "openapi_url": reverse("api_openapi"),
-            "contract_version": "1.3",
+            "contract_version": "1.4",
         },
     )
 
@@ -98,20 +98,22 @@ def openapi(request):
     spec = {
         "openapi": "3.0.3",
         "info": {
-            "title": "融媒体稿件系统 · 字幕工具 API",
+            "title": "融媒体稿件系统 · 开放 API",
             "version": API_VERSION,
             "description": (
-                "只读 API。推荐流程：按播出日期拉取稿件列表，选择一篇后读取 "
-                "`/docs/{id}/content?format=paragraphs`，本地客户端再按 `kind` / "
-                "`role` / `marker` 分析正文、同期声、现场声并断句。API 会过滤正文开头"
+                "只读内容数据 API，服务字幕制作、移动端、编排播控等接入方。"
+                "推荐流程：按播出日期拉取稿件列表，或先查串联单列表再进入详情；"
+                "选择一篇后读取 `/docs/{id}/content?format=paragraphs`，本地客户端再按 "
+                "`kind` / `role` / `marker` 分析正文、同期声、现场声并断句。API 会过滤正文开头"
                 "重复的标题，不保存字幕时间码。token 除 scope 外还有 data_scope；"
-                "列表只返回 token 可见的稿件，越权详情返回 404。"
+                "列表只返回 token 可见的数据，越权详情返回 404。"
             ),
         },
         "servers": [{"url": "/", "description": "当前站点"}],
         "tags": [
             {"name": "稿件", "description": "稿件列表、元数据与正文"},
-            {"name": "串联单", "description": "串联单头与条目"},
+            {"name": "串联单", "description": "串联单列表与详情"},
+            {"name": "字典", "description": "栏目与标签等只读字典"},
         ],
         "security": [{"bearerAuth": []}],
         "paths": {
@@ -120,7 +122,7 @@ def openapi(request):
                     "tags": ["稿件"],
                     "summary": "拉取稿件列表",
                     "description": (
-                        "默认按 `id asc` 返回 token 可见范围内的未删除稿件。字幕工具通常传 "
+                        "默认按 `id asc` 返回 token 可见范围内的未删除稿件。字幕/编排类客户端通常传 "
                         "`gjdata_from` / `gjdata_to` 与 `status=1`。`updated_since` "
                         "只用于增量刷新，软删除不会改变 `modtime`，删除对账仍需定期全量拉取。"
                     ),
@@ -205,7 +207,7 @@ def openapi(request):
                     "tags": ["稿件"],
                     "summary": "读取稿件全文",
                     "description": (
-                        "`format=paragraphs` 是字幕工具的主路径。`text` 保留段首标签，"
+                        "`format=paragraphs` 是字幕/编排客户端的主路径。`text` 保留段首标签，"
                         "客户端用 `marker` 去掉标签；`kind` 区分 normal/sync/scene，"
                         "`role` 区分 lead/body/sync/scene/signature。"
                         "三种格式都会按 `config/semantic_rules.toml` 去掉正文开头与 "
@@ -243,6 +245,51 @@ def openapi(request):
                     },
                 }
             },
+            "/api/v1/rundowns": {
+                "get": {
+                    "tags": ["串联单"],
+                    "summary": "拉取串联单列表",
+                    "description": (
+                        "按播出日期、栏目或关键词查找串联单，返回 `id` 与条目数，"
+                        "再用 `/rundowns/{id}` 读取条目。默认 `rdate desc, id desc`；"
+                        "`data_scope.rundowns` 仍按栏目/指定 id 过滤。"
+                    ),
+                    "operationId": "listRundowns",
+                    "x-oa-scopes": [SCOPE_RUNDOWNS_READ],
+                    "parameters": [
+                        _param("page", "query", "页码，默认 1", schema={"type": "integer", "minimum": 1}, example=1),
+                        _param("page_size", "query", "每页条数，默认 20，最大 100", schema={"type": "integer", "minimum": 1, "maximum": 100}, example=20),
+                        _param("rdate_from", "query", "播出日期起（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-01"),
+                        _param("rdate_to", "query", "播出日期止（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-06"),
+                        _param("col", "query", "栏目名精确匹配", schema={"type": "string"}, example="时政"),
+                        _param("status", "query", "状态原值过滤", schema={"type": "integer"}, example=1),
+                        _param("kw", "query", "标题/栏目名包含，最多 50 字", schema={"type": "string"}, example="晚间"),
+                    ],
+                    "responses": {
+                        "200": _ok(
+                            "RundownListResponse",
+                            meta=True,
+                            example={
+                                "ok": True,
+                                "data": {
+                                    "items": [{
+                                        "id": 88,
+                                        "rdate": "2026-12-02",
+                                        "title": "晚间新闻",
+                                        "status": 1,
+                                        "colname": "时政",
+                                        "item_count": 12,
+                                        "updated_at": "2026-12-02 18:10:00",
+                                        "detail_url": "/api/v1/rundowns/88",
+                                    }]
+                                },
+                                "meta": {"page": 1, "page_size": 20, "total": 1, "pages": 1},
+                            },
+                        ),
+                        **_common_errors(),
+                    },
+                }
+            },
             "/api/v1/rundowns/{rundown_id}": {
                 "get": {
                     "tags": ["串联单"],
@@ -273,6 +320,53 @@ def openapi(request):
                                     "source": "",
                                 }],
                             },
+                        }),
+                        **_common_errors(),
+                    },
+                }
+            },
+            "/api/v1/rundown-cols": {
+                "get": {
+                    "tags": ["字典"],
+                    "summary": "读取栏目字典",
+                    "description": (
+                        "供客户端做筛选下拉与栏目名显示；只返回 `id/name/sortno`，"
+                        "不暴露模板映射。token 的 `data_scope.rundowns` 受限时，"
+                        "只返回可见串联单涉及的栏目。"
+                    ),
+                    "operationId": "listRundownCols",
+                    "x-oa-scopes": [SCOPE_RUNDOWNS_READ],
+                    "responses": {
+                        "200": _ok("RundownColListResponse", example={
+                            "ok": True,
+                            "data": {"items": [
+                                {"id": 3, "name": "时政", "sortno": 10},
+                            ]},
+                        }),
+                        **_common_errors(),
+                    },
+                }
+            },
+            "/api/v1/tags": {
+                "get": {
+                    "tags": ["字典"],
+                    "summary": "读取标签字典",
+                    "description": (
+                        "供客户端做筛选下拉；只返回 `id/name/kind`，不暴露颜色等站内展示字段。"
+                        "`kind`：1 平台 / 2 类型 / 3 专栏。token 的 `data_scope.docs` 受限时，"
+                        "只返回可见范围内的标签。"
+                    ),
+                    "operationId": "listTags",
+                    "x-oa-scopes": [SCOPE_DOCS_READ],
+                    "parameters": [
+                        _param("kind", "query", "1 平台 / 2 类型 / 3 专栏", schema={"type": "integer", "enum": [1, 2, 3]}, example=3),
+                    ],
+                    "responses": {
+                        "200": _ok("TagListResponse", example={
+                            "ok": True,
+                            "data": {"items": [
+                                {"id": 7, "name": "专栏A", "kind": 3},
+                            ]},
                         }),
                         **_common_errors(),
                     },
@@ -433,6 +527,85 @@ def openapi(request):
                                 "status": {"type": "integer"},
                                 "colname": {"type": "string"},
                                 "items": {"type": "array", "items": {"type": "object"}},
+                            },
+                        },
+                    },
+                },
+                "RundownListResponse": {
+                    "type": "object",
+                    "required": ["ok", "data"],
+                    "properties": {
+                        "ok": {"type": "boolean", "example": True},
+                        "data": {
+                            "type": "object",
+                            "required": ["items"],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": _ref("RundownListItem"),
+                                },
+                            },
+                        },
+                    },
+                },
+                "RundownListItem": {
+                    "type": "object",
+                    "required": ["id", "rdate", "title", "detail_url"],
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "rdate": {"type": "string", "description": "播出日期 YYYY-MM-DD"},
+                        "title": {"type": "string"},
+                        "status": {"type": "integer"},
+                        "colname": {"type": "string"},
+                        "item_count": {"type": "integer"},
+                        "updated_at": {"type": "string"},
+                        "detail_url": {"type": "string"},
+                    },
+                },
+                "RundownColListResponse": {
+                    "type": "object",
+                    "required": ["ok", "data"],
+                    "properties": {
+                        "ok": {"type": "boolean", "example": True},
+                        "data": {
+                            "type": "object",
+                            "required": ["items"],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {"type": "integer"},
+                                            "name": {"type": "string"},
+                                            "sortno": {"type": "integer"},
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                "TagListResponse": {
+                    "type": "object",
+                    "required": ["ok", "data"],
+                    "properties": {
+                        "ok": {"type": "boolean", "example": True},
+                        "data": {
+                            "type": "object",
+                            "required": ["items"],
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {"type": "integer"},
+                                            "name": {"type": "string"},
+                                            "kind": {"type": "integer", "enum": [1, 2, 3]},
+                                        },
+                                    },
+                                },
                             },
                         },
                     },

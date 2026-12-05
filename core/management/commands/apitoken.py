@@ -1,8 +1,8 @@
 """API 令牌管理：签发 / 编辑 / 轮换 / 列表 / 吊销。
 
 明文只显示一次：库里只存 SHA-256 哈希，签发后无法再取回。运维流程：
-    python3 manage.py apitoken create --name 字幕组 --scopes docs.read,docs.text
-    python3 manage.py apitoken update 3 --name 字幕组 --scopes docs.read --data-scope '{...}'
+    python3 manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text
+    python3 manage.py apitoken update 3 --name 字幕制作 --scopes docs.read --data-scope '{...}'
     python3 manage.py apitoken rotate 3
     python3 manage.py apitoken list
     python3 manage.py apitoken revoke 3
