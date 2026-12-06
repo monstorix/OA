@@ -35,8 +35,8 @@ def _model_tables() -> set[str]:
 # 0001 是冻结的初始结构，不回填后续迁移新增的表；新表由各自 migration 建出。
 POST_0001_TABLES = {
     "api_token", "api_token_audit", "doc_clean_log", "output_tpl",
-    "form_type", "static_token",
-}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010
+    "form_type", "static_token", "login_attempts",
+}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017
 # 0001 建出、后由 0012 拆除的旧网页版式表。
 REMOVED_TABLES = {"rundown_tpl", "docform_tpl"}
 

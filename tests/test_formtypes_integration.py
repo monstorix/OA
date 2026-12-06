@@ -16,6 +16,7 @@ from io import BytesIO
 from pathlib import Path
 
 from core import rbac, rd_templates
+from core.auth import populate_session
 from core.formtypes import source_kinds, source_of, type_by_code
 from core.http_utils import DOCX_CONTENT_TYPE
 from core.models import FormType, OAUser, OutputTpl, Rundown, RundownCol
@@ -36,7 +37,7 @@ def _session_client(uid: int, group: str = "") -> Client:
         rbac.set_user_group(uid, group)
     rbac.bust_cache()
     store = SessionStore()
-    store["uid"] = uid
+    populate_session(store, OAUser.objects.get(pk=uid))
     store.save()
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

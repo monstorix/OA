@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 
+from django.contrib.auth import update_session_auth_hash
 from django.db import IntegrityError
+from django.db.models import F
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password, verify_password
@@ -151,7 +153,8 @@ def findpass_view(request):
                             ).replace("密码必须", "新密码必须")
                         else:
                             OAUser.objects.filter(pk=uid).update(
-                                password=hash_password(new1.strip())
+                                password=hash_password(new1.strip()),
+                                session_version=F("session_version") + 1,
                             )
                             request.session.pop("fp_uid", None)
                             request.session.pop("fp_tries", None)
@@ -211,15 +214,20 @@ def myinfo_view(request):
                     message, danger = error, True
                 else:
                     values = {"username": new_name}
-                    if new_pass.strip():
+                    password_changed = bool(new_pass.strip())
+                    if password_changed:
                         values["password"] = hash_password(new_pass.strip())
+                        values["session_version"] = F("session_version") + 1
                     try:
                         OAUser.objects.filter(pk=user.id).update(**values)
                     except IntegrityError:
                         message, danger = "该用户名已被其他用户占用", True
                     else:
-                        request.session["uname"] = new_name
                         user = OAUser.objects.get(pk=user.id)
+                        request.user = user
+                        if password_changed:
+                            # 自己的当前会话不因改密被踢；其他设备上的旧会话仍会失效。
+                            update_session_auth_hash(request, user)
                         message = "保存成功"
         elif action == "sq":
             question = (request.POST.get("sq_q") or "").strip()

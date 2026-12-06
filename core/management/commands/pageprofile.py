@@ -12,6 +12,7 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
+from core.auth import populate_session
 from core.models import OAUser
 
 
@@ -28,7 +29,7 @@ class Command(BaseCommand):
             "django.contrib.sessions.backends.signed_cookies",
             fromlist=["SessionStore"],
         ).SessionStore()
-        store["uid"] = user.id
+        populate_session(store, user)
         store.save()
         client = Client(HTTP_HOST="localhost")
         client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

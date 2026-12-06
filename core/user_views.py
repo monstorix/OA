@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+from django.contrib.auth import update_session_auth_hash
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, F
 from django.urls import reverse
 from django.shortcuts import redirect, render
 
@@ -209,12 +210,18 @@ def user_edit(request, uid: int):
                 error = "至少保留一名能管理权限的账号"
         if not error:
             values = {"username": form["username"]}
-            if form["password"].strip():
+            password_changed = bool(form["password"].strip())
+            if password_changed:
                 values["password"] = hash_password(form["password"].strip())
+                # 改密后旧会话全部失效；自己的当前会话在下面单独续期。
+                values["session_version"] = F("session_version") + 1
             OAUser.objects.filter(pk=target.id).update(**values)
             rbac.set_user_group(target.id, form["group"])
             if is_self:
-                request.session["uname"] = form["username"]
+                updated_user = OAUser.objects.get(pk=target.id)
+                request.user = updated_user
+                if password_changed:
+                    update_session_auth_hash(request, updated_user)
             return redirect(reverse("user_list") + "?msg=saved")
     return render(
         request,

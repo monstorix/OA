@@ -20,6 +20,7 @@ HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `docstorage`
 
 from django.db import models
 from django.db.models import F, Func, Q
+from django.utils.crypto import salted_hmac
 
 from core.fields import NaiveDateTimeField
 
@@ -74,6 +75,9 @@ class Doc(models.Model):
         expression=DOC_PLAIN, output_field=models.TextField(), db_persist=True,
     )
     ver = models.IntegerField(default=1, db_default=1)
+    # 行版本：任何一次持久化（正文或元数据）都 +1，用于协作冲突检测；
+    # ver 仍只随正文变化，保证「一个版号一条修订记录」。
+    row_ver = models.IntegerField(default=1, db_default=1)
     DocTitlePlain = models.GeneratedField(
         expression=DOC_TITLE_PLAIN, output_field=models.TextField(), db_persist=True,
     )
@@ -132,6 +136,8 @@ class OAUser(models.Model):
     id = models.AutoField(primary_key=True)
     username = models.CharField(max_length=20, null=True, blank=True)
     password = models.CharField(max_length=225, null=True, blank=True)
+    # 会话代际：改密/管理员强制下线时 +1，旧会话的 auth hash 立即失效。
+    session_version = models.IntegerField(default=0, db_default=0)
     sec_q = models.CharField(max_length=100, null=True, blank=True)
     sec_a = models.CharField(max_length=225, null=True, blank=True)
 
@@ -145,6 +151,16 @@ class OAUser(models.Model):
 
     def has_perms(self, perms, obj=None) -> bool:
         return all(self.has_perm(p, obj) for p in perms)
+
+    def get_session_auth_hash(self) -> str:
+        """与 Django 原生会话校验同形：口令或 session_version 变化即失效。
+
+        没有整体迁移到 `AbstractBaseUser`（旧库表与用户名唯一性约束都不允许），
+        但保留 Django 的 hash 语义，便于直接使用 login/update_session_auth_hash。
+        """
+        key_salt = "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash"
+        value = "%s:%s" % (self.password or "", self.session_version or 0)
+        return salted_hmac(key_salt, value, algorithm="sha256").hexdigest()
 
     class Meta:
         managed = True
@@ -175,6 +191,19 @@ class OAUser(models.Model):
         from core import rbac
 
         return rbac.label_for(self)
+
+
+class LoginAttempt(models.Model):
+    """登录失败计数：按「用户名 + 客户端 IP」落库，替代可被清 Cookie 绕过的会话计数。"""
+
+    key = models.CharField(max_length=64, primary_key=True)
+    fails = models.IntegerField(default=0, db_default=0)
+    locked_until = NaiveDateTimeField(null=True, blank=True)
+    updated_at = NaiveDateTimeField(auto_now=True)
+
+    class Meta:
+        managed = True
+        db_table = "login_attempts"
 
 
 class Tag(models.Model):
@@ -374,6 +403,11 @@ class DocRevision(models.Model):
         ordering = ["doc_id", "-ver"]
         indexes = [
             models.Index(fields=["doc_id"], name="FK_rev_doc"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["doc_id", "ver"], name="uniq_doc_revision_ver",
+            ),
         ]
 
 

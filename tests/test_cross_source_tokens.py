@@ -13,6 +13,7 @@ from django.test import Client
 from docx import Document
 
 from core import rbac
+from core.auth import populate_session
 from core.models import Doc, OAUser, Rundown, RundownItem, StaticToken
 from core.output import assemble
 from core.output.contracts import known_tokens, merged_header, scan_tokens
@@ -26,7 +27,7 @@ def _session_client(uid: int) -> Client:
     rbac.set_user_group(uid, "admin")
     rbac.bust_cache()
     store = SessionStore()
-    store["uid"] = uid
+    populate_session(store, OAUser.objects.get(pk=uid))
     store.save()
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

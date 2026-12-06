@@ -13,6 +13,15 @@ import logging
 
 import bcrypt
 from django.conf import settings
+from django.contrib.auth import (
+    BACKEND_SESSION_KEY,
+    HASH_SESSION_KEY,
+    SESSION_KEY,
+)
+from django.utils.crypto import constant_time_compare
+
+# 自定义 backend 路径；会话里记录它，避免未来切换认证方式时旧会话串用。
+OA_BACKEND = "core.auth_backend.OAUserBackend"
 
 
 class AnonymousOAUser:
@@ -75,7 +84,12 @@ def _upgrade_hash(user, raw: str, stored: str) -> None:
     from core.models import OAUser
 
     try:
-        OAUser.objects.filter(pk=user.id, password=stored).update(password=hash_password(raw))
+        new_hash = hash_password(raw)
+        updated = OAUser.objects.filter(pk=user.id, password=stored).update(password=new_hash)
+        if updated:
+            # 本次请求后续 login() 会用 user.password 计算会话 hash；
+            # 不刷新内存值的话，登录成功后的下一次请求会因 hash 不一致被踢下线。
+            user.password = new_hash
     except Exception:  # noqa: BLE001 —— 升级失败不该挡住登录
         logging.getLogger("oa.auth").warning(
             "历史 MD5 口令升级失败 user=%s（本次登录已放行）", getattr(user, "id", "?"))
@@ -108,15 +122,40 @@ def authenticate(username: str, password: str):
     return None
 
 
+def populate_session(session, user) -> None:
+    """把用户写进 Django 原生会话键（测试夹具 / 诊断脚本复用）。
+
+    生产登录走 `django.contrib.auth.login()`；这里保留同一套键名与 hash 语义，
+    避免测试、pageprofile 等入口继续手写 `session["uid"]`。
+    """
+    session.cycle_key()
+    session[SESSION_KEY] = str(user.pk)
+    session[BACKEND_SESSION_KEY] = OA_BACKEND
+    session[HASH_SESSION_KEY] = user.get_session_auth_hash()
+    session.pop("uid", None)
+
+
 def load_current_user(session):
-    """从会话恢复用户；失效则清掉会话键，返回 None。"""
+    """从 Django 原生会话恢复用户；版本/口令变化或旧会话一律失效。"""
     from core.models import OAUser
 
-    uid = session.get("uid")
+    uid = session.get(SESSION_KEY)
     if not uid:
+        # 迁移前的 signed cookie 只有 uid：不静默升级，强制重新登录更安全。
+        if session.get("uid"):
+            session.flush()
+        return None
+    if session.get(BACKEND_SESSION_KEY) != OA_BACKEND:
+        session.flush()
         return None
     user = OAUser.objects.filter(pk=uid).first()
     if user is None:
-        session.pop("uid", None)
+        session.flush()
+        return None
+    session_hash = session.get(HASH_SESSION_KEY) or ""
+    if not session_hash or not constant_time_compare(
+        session_hash, user.get_session_auth_hash()
+    ):
+        session.flush()
         return None
     return user

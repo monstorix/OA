@@ -185,3 +185,31 @@ def test_force_save_writes_revision(collab):
         cur.execute("SELECT COUNT(*) FROM doc_edit_locks WHERE doc_id=%s", [doc.id])
         left = cur.fetchone()[0]
     assert left == 0, "保存后仍有 %d 条编辑锁未释放" % left
+
+
+def test_metadata_only_save_advances_row_version(collab):
+    """纯元数据保存不涨正文版号，但必须推进行版本并让旧页面冲突。"""
+    doc = _doc(collab)
+    before_ver = int(doc.ver)
+    before_row = int(doc.row_ver)
+    payload = {
+        "DocTitle": MARKER + "M",
+        "EditorContent": doc.DocContent or "<p></p>",
+        "baseVer": str(before_ver),
+        "rowVer": str(before_row),
+        "doctype": "0",
+        "gjdata": "",
+        "status": "1",
+    }
+    response = collab["admin"].post("/docs/save/%d/" % doc.id, payload)
+    assert response.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.ver) == before_ver, "纯元数据保存不应涨正文版号"
+    assert int(doc.row_ver) == before_row + 1, "元数据保存必须推进行版本"
+
+    stale = dict(payload, DocTitle=MARKER + "M-stale")
+    response = collab["other"].post("/docs/save/%d/" % doc.id, stale)
+    assert response.status_code == 200
+    assert "保存冲突" in response.content.decode("utf-8", "replace")
+    doc.refresh_from_db()
+    assert int(doc.row_ver) == before_row + 1, "冲突时不该推进行版本"

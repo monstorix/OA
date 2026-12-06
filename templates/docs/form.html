@@ -65,6 +65,7 @@
   <form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
     {% csrf_token %}
     <input type="hidden" name="baseVer" id="baseVer" value="{{ base_ver }}">
+    <input type="hidden" name="rowVer" id="rowVer" value="{{ row_ver }}">
     <input type="hidden" name="RevDiff" id="RevDiff" value="">
 
     <div class="row g-3">

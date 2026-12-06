@@ -15,6 +15,7 @@ from django.test import Client
 from django.urls import reverse
 
 from core import rbac
+from core.auth import populate_session
 from core.models import Doc, OAUser, Rundown
 
 pytestmark = pytest.mark.integration
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.integration
 
 def _client(uid: int) -> Client:
     store = SessionStore()
-    store["uid"] = uid
+    populate_session(store, OAUser.objects.get(pk=uid))
     store.save()
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

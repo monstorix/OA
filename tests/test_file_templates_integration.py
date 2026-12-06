@@ -23,6 +23,7 @@ from docx.oxml.ns import qn
 from openpyxl import Workbook, load_workbook
 
 from core import office_pdf, rbac
+from core.auth import populate_session
 from core.output.docx import build_builtin_docx
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
@@ -53,7 +54,7 @@ def _session_client(uid: int, group: str = "") -> Client:
         rbac.set_user_group(uid, group)
     rbac.bust_cache()
     store = SessionStore()
-    store["uid"] = uid
+    populate_session(store, OAUser.objects.get(pk=uid))
     store.save()
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

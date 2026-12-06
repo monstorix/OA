@@ -13,6 +13,7 @@ from django.test import Client
 from docx import Document
 
 from core import office_pdf, rbac
+from core.auth import populate_session
 from core.models import FormType, OAUser, Rundown, RundownCol, RundownItem
 from core.output.templates import save_output_template
 
@@ -25,7 +26,7 @@ def editor_client(db):
     rbac.set_user_group(user.id, "admin")
     rbac.bust_cache()
     store = SessionStore()
-    store["uid"] = user.id
+    populate_session(store, user)
     store.save()
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+from django.contrib.auth import authenticate as django_authenticate
+from django.contrib.auth import login as django_login
 from django.db import connection
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from core.auth import authenticate
+from core.auth import AnonymousOAUser
 from core.decorators import role_required
+from core.login_throttle import (
+    clear_failures,
+    client_ip,
+    lock_seconds_left,
+    record_failure,
+    throttle_key,
+)
 from core.siteconfig import site_name
 
 
 def login_view(request):
-    """登录：兼容旧库 bcrypt / 遗留 MD5，成功后写入签名 Cookie 会话。"""
+    """登录：兼容旧库 bcrypt / 遗留 MD5，成功后写入 Django 原生会话键。"""
     if getattr(request.user, "is_authenticated", False):
         return redirect("docs_list")
 
@@ -22,42 +31,28 @@ def login_view(request):
     if request.method == "POST":
         username = (request.POST.get("username") or "").strip()
         password = request.POST.get("password") or ""
-        # 失败限速：同一会话连续 5 次失败后锁 5 分钟，挡住脚本化的口令猜测。
-        # 注意：会话存在签名 Cookie 里，清 Cookie 可绕过——真正的分布式限速应放
-        # 数据库或缓存；这里先挡住最常见的暴力尝试，不引入新依赖。
-        import time as _time
-
-        now = _time.time()
-        locked_until = float(request.session.get("login_locked_until") or 0)
-        if locked_until > now:
-            error = "尝试次数过多，请 %d 秒后再试" % int(locked_until - now)
-            user = None
-            locked = True
+        # 失败限流落库（用户名 + 客户端 IP），不再依赖可被清 Cookie 绕过的会话计数。
+        key = throttle_key(username, client_ip(request))
+        remaining = lock_seconds_left(key)
+        if remaining > 0:
+            error = "尝试次数过多，请 %d 秒后再试" % remaining
         else:
-            locked = False
-            user = authenticate(username, password)
-        if locked:
-            pass
-        elif user is None:
-            fails = int(request.session.get("login_fails") or 0) + 1
-            if fails >= 5:
-                request.session["login_locked_until"] = now + 300
-                request.session["login_fails"] = 0
-                error = "尝试次数过多，请 5 分钟后再试"
+            user = django_authenticate(request, username=username, password=password)
+            if user is None:
+                left = record_failure(key)
+                if left <= 0:
+                    error = "尝试次数过多，请 5 分钟后再试"
+                else:
+                    error = "用户名或密码不正确（还可尝试 %d 次）" % left
             else:
-                request.session["login_fails"] = fails
-                error = "用户名或密码不正确（还可尝试 %d 次）" % (5 - fails)
-        else:
-            request.session.flush()
-            request.session["uid"] = user.id
-            request.session["uname"] = user.username or ""
-            request.session["role"] = user.role
-            nxt = request.POST.get("next") or request.GET.get("next") or "/docs/"
-            if not nxt or not url_has_allowed_host_and_scheme(
-                nxt, {request.get_host()}, require_https=request.is_secure()
-            ):
-                nxt = "/docs/"
-            return redirect(nxt)
+                clear_failures(key)
+                django_login(request, user, backend="core.auth_backend.OAUserBackend")
+                nxt = request.POST.get("next") or request.GET.get("next") or "/docs/"
+                if not nxt or not url_has_allowed_host_and_scheme(
+                    nxt, {request.get_host()}, require_https=request.is_secure()
+                ):
+                    nxt = "/docs/"
+                return redirect(nxt)
 
     return render(
         request,
@@ -67,7 +62,10 @@ def login_view(request):
 
 
 def logout_view(request):
+    # django.contrib.auth.logout() 会导入 AnonymousUser 模型；本项目未安装
+    # auth app，这里只做会话清空并换回轻量匿名用户，语义等价。
     request.session.flush()
+    request.user = AnonymousOAUser()
     return redirect("login")
 
 

@@ -239,6 +239,9 @@ DATABASES = {
 }
 
 # —— 会话：签名 Cookie，无需建表（旧库零改动）——
+# 认证走自定义 backend + Django 原生 login/authenticate；会话 hash 绑定
+# 口令 + session_version，改密/强制下线即可让旧 Cookie 失效。
+AUTHENTICATION_BACKENDS = ["core.auth_backend.OAUserBackend"]
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 X_FRAME_OPTIONS = "SAMEORIGIN"  # 预览弹层为同源 iframe，不受影响
 

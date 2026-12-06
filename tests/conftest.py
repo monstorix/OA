@@ -27,6 +27,9 @@ from django.conf import settings
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.test import Client
 
+from core.auth import populate_session
+from core.models import OAUser
+
 
 @pytest.fixture
 def admin_client(django_db_blocker):
@@ -45,7 +48,10 @@ def admin_client(django_db_blocker):
         if not uid:
             pytest.skip("没有可用管理员账号：请建 admin 组账号或设 REGRESS_UID")
         store = SessionStore()
-        store["uid"] = uid
+        user = OAUser.objects.filter(pk=uid).first()
+        if user is None:
+            pytest.skip("管理员账号不存在：%s" % uid)
+        populate_session(store, user)
         store.save()
         client = Client(HTTP_HOST="localhost")
         client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
@@ -65,7 +71,7 @@ def client_for_uid(django_db_blocker):
     with django_db_blocker.unblock():
         def make(uid: int) -> Client:
             store = SessionStore()
-            store["uid"] = int(uid)
+            populate_session(store, OAUser.objects.get(pk=int(uid)))
             store.save()
             client = Client(HTTP_HOST="localhost")
             client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key

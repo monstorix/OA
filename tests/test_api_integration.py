@@ -19,6 +19,7 @@ from django.test import Client
 from core import permissions as perms_cat
 from core import rbac
 from core.api.auth import create_token, hash_token
+from core.auth import populate_session
 from core.models import (
     ApiToken,
     ApiTokenAudit,
@@ -52,7 +53,7 @@ def _session_client(uid: int, group: str = "") -> Client:
         rbac.set_user_group(uid, group)
     rbac.bust_cache()
     store = SessionStore()
-    store["uid"] = uid
+    populate_session(store, OAUser.objects.get(pk=uid))
     store.save()
     client = Client(HTTP_HOST="localhost")
     client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
