@@ -8,10 +8,26 @@
   var lockUrl = document.body.dataset.lockUrl || '';
   if (!docId || !lockUrl) { return; }
 
+  /* 每个标签页一个稳定标识：sessionStorage 在同一标签页刷新后保留，
+     新标签页为空则新生成；服务端按 (doc,user,tab) 维护锁。 */
+  var tabKey = (function () {
+    var key = '';
+    try { key = sessionStorage.getItem('oa_doc_tab') || ''; } catch (err) { key = ''; }
+    if (!key) {
+      key = (window.crypto && window.crypto.randomUUID)
+        ? window.crypto.randomUUID()
+        : String(Date.now()) + '-' + Math.random().toString(36).slice(2);
+      try { sessionStorage.setItem('oa_doc_tab', key); } catch (err) { /* 隐私模式 */ }
+    }
+    return key;
+  })();
+  var tabField = document.getElementById('tabKey');
+  if (tabField) { tabField.value = tabKey; }
+
   var released = false;
   function endpoint(action) {
     var separator = lockUrl.indexOf('?') === -1 ? '?' : '&';
-    return lockUrl + separator + 'act=' + action;
+    return lockUrl + separator + 'act=' + action + '&tab=' + encodeURIComponent(tabKey);
   }
 
   function release() {

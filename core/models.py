@@ -464,6 +464,36 @@ class DocEditLock(models.Model):
         ]
 
 
+class DocEditTabLock(models.Model):
+    """按「稿件 + 用户 + 标签页」维度的编辑软锁。
+
+    旧 `DocEditLock` 仍保留一个版本用于回滚；新代码只写这张表。
+    同一用户多标签/多窗口各占一行，关闭或保存一个标签页不会释放另一个。
+    """
+
+    doc = models.ForeignKey(
+        Doc, db_column="doc_id", on_delete=models.CASCADE, related_name="+"
+    )
+    user = models.ForeignKey(
+        OAUser, db_column="user_id", on_delete=models.CASCADE, related_name="+"
+    )
+    tab_key = models.CharField(max_length=64)
+    user_name = models.CharField(max_length=20, default="")
+    hb_time = NaiveDateTimeField()
+
+    class Meta:
+        managed = True
+        db_table = "doc_edit_tab_locks"
+        indexes = [
+            models.Index(fields=["doc_id"], name="idx_tablock_doc"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["doc", "user", "tab_key"], name="uniq_lock_doc_user_tab",
+            ),
+        ]
+
+
 class DocOldMap(models.Model):
     """旧系统记录号 → 新库稿件 映射（迁移对账用）。"""
 

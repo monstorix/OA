@@ -13,7 +13,7 @@ import re
 from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F
+from django.db.models import F, Max
 from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -33,7 +33,9 @@ from core.doclist import fmt_datetime as _fmt_datetime
 
 from core.doclist import status_of as _status
 
-from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUser, Tag
+from core.models import (
+    Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Tag,
+)
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 from core.common import is_editor, to_int, user_exists
@@ -42,6 +44,25 @@ import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+_TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
+
+
+def _tab_key(request) -> str:
+    """标签页标识：优先前端 sessionStorage 生成的 tab，其次退回会话键。
+
+    旧页面不传 tab 时，同一浏览器会话仍退化为原来的「一会话一把锁」，
+    但新页面会按标签页各占一行，关闭/保存一个标签页不会误删另一个。
+    """
+    raw = (
+        request.GET.get("tab")
+        or request.POST.get("tabKey")
+        or request.headers.get("X-OA-Tab")
+        or ""
+    ).strip()
+    if not raw:
+        raw = request.session.session_key or "default"
+    raw = _TAB_RE.sub("", raw)[:64]
+    return raw or "default"
 
 def _today() -> str:
     return date.today().strftime("%Y-%m-%d")
@@ -74,22 +95,24 @@ def docs_new_check(request):
 def _active_locks(doc_id: int, user_id: int) -> list[dict]:
     now = datetime.now()
     rows = (
-        DocEditLock.objects.filter(
+        DocEditTabLock.objects.filter(
             doc_id=doc_id, hb_time__gte=now - timedelta(seconds=90)
         )
         .exclude(user_id=user_id)
+        .values("user_id", "user_name")
+        .annotate(last_hb=Max("hb_time"))
         .order_by("user_id")
     )
     return [
         {
-            "name": row.user_name or "未知用户",
-            "secs": max(0, int((now - row.hb_time).total_seconds())) if row.hb_time else 0,
+            "name": row["user_name"] or "未知用户",
+            "secs": max(0, int((now - row["last_hb"]).total_seconds())) if row["last_hb"] else 0,
         }
         for row in rows
     ]
 
 def doc_edit_lock(request, doc_id: int):
-    """编辑软锁心跳：登记/释放本人标记，返回其他活跃编辑者。"""
+    """编辑软锁心跳：按标签页登记/释放，返回其他活跃编辑者（按用户聚合）。"""
     user = request.user
     if not getattr(user, "is_authenticated", False):
         return JsonResponse({"ok": False}, status=401)
@@ -98,16 +121,20 @@ def doc_edit_lock(request, doc_id: int):
         return JsonResponse({"ok": False}, status=400)
 
     now = datetime.now()
+    tab_key = _tab_key(request)
     stale_before = now - timedelta(minutes=10)
     with transaction.atomic():
-        DocEditLock.objects.filter(hb_time__lt=stale_before).delete()
+        DocEditTabLock.objects.filter(hb_time__lt=stale_before).delete()
         if act == "release":
-            DocEditLock.objects.filter(doc_id=doc_id, user_id=user.id).delete()
+            # 只释放当前标签页；同一用户其他标签页的锁保留。
+            DocEditTabLock.objects.filter(
+                doc_id=doc_id, user_id=user.id, tab_key=tab_key
+            ).delete()
         else:
-            # 复合主键表用 ORM upsert，避免 MySQL 的 ON DUPLICATE KEY 方言
-            DocEditLock.objects.update_or_create(
+            DocEditTabLock.objects.update_or_create(
                 doc_id=doc_id,
                 user_id=user.id,
+                tab_key=tab_key,
                 defaults={"user_name": user.username or "", "hb_time": now},
             )
 
@@ -586,7 +613,11 @@ def doc_save(request, doc_id: int = 0):
                                     content=content,
                                 )
                         if updated:
-                            DocEditLock.objects.filter(doc_id=doc_id, user_id=user.id).delete()
+                            DocEditTabLock.objects.filter(
+                                doc_id=doc_id,
+                                user_id=user.id,
+                                tab_key=_tab_key(request),
+                            ).delete()
                             main_uid = main_reporter or to_int(
                                 Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first(),
                                 0,

@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 
 from django.db.models import Count, Max, Q
-from core.models import Doc, DocEditLock, DocReporter, DocRevision, DocTag, OAUser, Tag
+from core.models import (
+    Doc, DocEditLock, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Tag,
+)
 from core.tagconfig import tag_color
 
 
@@ -246,6 +248,7 @@ def hard_delete(doc_id: int) -> None:
         DocReporter.objects.filter(doc_id=doc_id).delete()
         DocRevision.objects.filter(doc_id=doc_id).delete()
         DocEditLock.objects.filter(doc_id=doc_id).delete()
+        DocEditTabLock.objects.filter(doc_id=doc_id).delete()
         Doc.objects.filter(pk=doc_id).delete()
 
 

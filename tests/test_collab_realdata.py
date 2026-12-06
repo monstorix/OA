@@ -27,7 +27,10 @@ def _cleanup() -> None:
         return
     marks = ",".join(["%s"] * len(ids))
     with connection.cursor() as cur:
-        for table in ("doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks"):
+        for table in (
+            "doc_tags", "doc_reporters", "doc_revisions",
+            "doc_edit_locks", "doc_edit_tab_locks",
+        ):
             try:
                 cur.execute("DELETE FROM %s WHERE doc_id IN (%s)" % (table, marks), ids)
             except Exception:  # noqa: BLE001
@@ -182,7 +185,7 @@ def test_force_save_writes_revision(collab):
     assert DocRevision.objects.filter(doc_id=doc.id).count() >= 1
 
     with connection.cursor() as cur:
-        cur.execute("SELECT COUNT(*) FROM doc_edit_locks WHERE doc_id=%s", [doc.id])
+        cur.execute("SELECT COUNT(*) FROM doc_edit_tab_locks WHERE doc_id=%s", [doc.id])
         left = cur.fetchone()[0]
     assert left == 0, "保存后仍有 %d 条编辑锁未释放" % left
 
@@ -213,3 +216,29 @@ def test_metadata_only_save_advances_row_version(collab):
     assert "保存冲突" in response.content.decode("utf-8", "replace")
     doc.refresh_from_db()
     assert int(doc.row_ver) == before_row + 1, "冲突时不该推进行版本"
+
+
+def test_same_user_two_tabs_keep_independent_locks(collab):
+    """同一用户两个标签页：释放一个不应删掉另一个的锁。"""
+    doc = _doc(collab)
+    client = collab["admin"]
+    url = "/docs/%d/edit-lock/" % doc.id
+
+    assert client.get(url + "?act=hb&tab=tab-a").status_code == 200
+    assert client.get(url + "?act=hb&tab=tab-b").status_code == 200
+    assert client.get(url + "?act=release&tab=tab-a").status_code == 200
+
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) FROM doc_edit_tab_locks WHERE doc_id=%s AND user_id=%s AND tab_key=%s",
+            [doc.id, collab["admin_user"].id, "tab-b"],
+        )
+        assert cur.fetchone()[0] == 1, "释放 tab-a 后 tab-b 的锁应保留"
+
+    assert client.get(url + "?act=release&tab=tab-b").status_code == 200
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) FROM doc_edit_tab_locks WHERE doc_id=%s AND user_id=%s",
+            [doc.id, collab["admin_user"].id],
+        )
+        assert cur.fetchone()[0] == 0

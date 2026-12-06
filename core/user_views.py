@@ -18,6 +18,7 @@ from core.sysinfo import environment
 from core.models import (
     Doc,
     DocEditLock,
+    DocEditTabLock,
     DocReporter,
     OAUser,
     Rundown,
@@ -255,6 +256,7 @@ def user_delete(request, uid: int):
         return redirect(reverse("user_list") + "?msg=inuse")
     with transaction.atomic():
         DocEditLock.objects.filter(user_id=target.id).delete()
+        DocEditTabLock.objects.filter(user_id=target.id).delete()
         OAUser.objects.filter(pk=target.id).delete()
     return redirect(reverse("user_list") + "?msg=deleted")
 

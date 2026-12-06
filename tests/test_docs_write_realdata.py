@@ -20,7 +20,10 @@ from tools.target_user import admin_uid
 pytestmark = pytest.mark.realdata
 
 TITLE = "__pytest_doc__"
-RELATED_TABLES = ("doc_tags", "doc_reporters", "doc_revisions", "doc_edit_locks")
+RELATED_TABLES = (
+    "doc_tags", "doc_reporters", "doc_revisions",
+    "doc_edit_locks", "doc_edit_tab_locks",
+)
 
 
 def _cleanup_docs() -> None:
