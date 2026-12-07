@@ -73,3 +73,59 @@ def test_editor_page_uses_local_vendor():
         html = fh.read()
     assert "vendor/wangeditor/index.js" in html
     assert "vendor/wangeditor/style.css" in html
+
+
+def test_editor_toolbar_is_curated_for_daily_copy():
+    """工具栏按日常稿件使用率收敛：高频格式保留，低频入口不再出现。"""
+    path = os.path.join(ROOT, "static", "doc_edit.js")
+    with open(path, encoding="utf-8") as fh:
+        js = fh.read()
+
+    start = js.index("toolbarKeys:")
+    depth = 0
+    end = start
+    for i in range(start, len(js)):
+        if js[i] == "[":
+            depth += 1
+        elif js[i] == "]":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+    config = js[start:end]
+
+    for key in ("emotion", "blockquote", "todo", "codeBlock", "divider",
+                "bgColor", "headerSelect", "group-image", "group-video", "insertTable"):
+        assert key not in config, "低频工具栏键仍在：%s" % key
+    for key in ("bold", "underline", "italic", "through", "color", "clearStyle",
+                "fontFamily", "fontSize", "lineHeight", "bulletedList",
+                "numberedList", "group-indent", "group-justify", "insertLink",
+                "undo", "redo", "formatPainter", "fullScreen"):
+        assert key in config, "核心工具栏键缺失：%s" % key
+
+
+def test_editor_toolbar_icons_are_bootstrap_icons():
+    """工具栏图标统一走 Bootstrap Icons 的 16×16 SVG path。"""
+    with open(os.path.join(ROOT, "static", "doc_edit.js"), encoding="utf-8") as fh:
+        js = fh.read()
+
+    icons = set(re.findall(r'^  (\w+): \'<svg viewBox="0 0 16 16">', js, re.M))
+    expected = {
+        "bold", "underline", "italic", "through", "color", "clearStyle",
+        "fontFamily", "fontSize", "lineHeight", "bulletedList", "numberedList",
+        "justifyLeft", "justifyCenter", "justifyRight", "justify",
+        "indentLeft", "indentRight", "link", "undo", "redo",
+        "formatPainter", "fullScreen",
+    }
+    assert expected <= icons, "缺少图标：%s" % ", ".join(sorted(expected - icons))
+    assert "const EDITOR_MENU_ICONS" in js
+    assert "MENU_CONF: Object.assign({}, editorIconConf" in js
+    assert "iconSvg: EDITOR_ICONS.indentLeft" in js
+    assert "iconSvg: EDITOR_ICONS.justify" in js
+
+    with open(os.path.join(ROOT, "static", "app.css"), encoding="utf-8") as fh:
+        css = fh.read()
+    assert 'button[data-menu-key="fullScreen"]' in css
+    assert ".doc-edit .w-e-bar-item button > svg:first-child" in css
+    assert "width: 18px" in css
+    assert "\\f14d" in css and "\\f3de" in css

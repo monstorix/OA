@@ -847,6 +847,28 @@ main { overflow-x: clip; }
 }
 .doc-edit .editor-body .w-e-text-container { min-height: 26rem; }
 
+/* Bootstrap Icons 的线稿在 16 格内留有较多留白，14px 会显得偏小；
+   只放大按钮的主图标，分组下拉箭头保持原尺寸。 */
+.doc-edit .w-e-bar-item button > svg:first-child {
+  width: 18px;
+  height: 18px;
+}
+
+/* 全屏按钮由 WangEditor 动态切换内置 SVG，iconSvg 会被 getIcon 覆盖；
+   这里用 Bootstrap Icons 字体补上普通/退出两态，保持工具栏图标一致。 */
+.w-e-bar-item button[data-menu-key="fullScreen"] > svg { display: none; }
+.w-e-bar-item button[data-menu-key="fullScreen"]::before {
+  font-family: "bootstrap-icons";
+  font-style: normal;
+  font-weight: normal;
+  font-size: 18px;
+  line-height: 1;
+  content: "\f14d"; /* bi-arrows-fullscreen */
+}
+.w-e-bar-item button[data-menu-key="fullScreen"].active::before {
+  content: "\f3de"; /* bi-fullscreen-exit */
+}
+
 /* ≥lg：编辑页固定为一屏工作台。用 body 的 app-shell flex 高度约束整页，
    左栏编辑器与右栏共用同一可用高度；右栏靠 flex 填满并独立滚动。
    长稿件只让编辑器内部滚动，右栏底边不会被推出视口。 */
