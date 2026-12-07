@@ -514,10 +514,14 @@ const initEditor = () => {
   const editorArea = document.querySelector('.editor-area');
   if (window.MutationObserver && editorArea) {
     const fsObserver = new MutationObserver(() => {
-      const fs = !!editorArea.querySelector('.w-e-full-screen-container');
+      const fs = editorArea.classList.contains('w-e-full-screen-container') ||
+        !!editorArea.querySelector('.w-e-full-screen-container');
       document.body.classList.toggle('editor-fullscreen', fs);
-      const nav = document.querySelector('.navbar');
-      if (nav) { nav.style.display = fs ? 'none' : ''; }
+      // CSS 已按 body.editor-fullscreen 隐藏两级导航；这里保留内联兜底，
+      // 避免旧缓存或缺 CSS 时子栏仍压在工具栏上。
+      document.querySelectorAll('.app-navbar, .app-subnav').forEach((el) => {
+        el.style.display = fs ? 'none' : '';
+      });
     });
     fsObserver.observe(editorArea, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
   }

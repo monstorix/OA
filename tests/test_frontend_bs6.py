@@ -236,6 +236,21 @@ def test_flash_alert_conventions():
 
 
 @pytest.mark.unit
+def test_editor_fullscreen_layers_above_sticky_navigation():
+    """全屏编辑器必须高于 sticky 两级导航，且脚本走 asset_version 缓存指纹。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert ".w-e-full-screen-container" in css
+    assert "z-index: 1028" in css
+    assert "body.editor-fullscreen .app-subnav" in css
+
+    js = _read(os.path.join(STATIC, "doc_edit.js"))
+    assert "querySelectorAll('.app-navbar, .app-subnav')" in js
+
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    assert "doc_edit.js' %}?v={{ asset_version }}" in form
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()
@@ -244,3 +259,4 @@ def test_unknown_class_report():
         listed = "; ".join(sorted(scan["unknown"])[:20])
         warnings.warn("%d 个未知 class token（多为 JS 选择器锚点）：%s"
                       % (len(scan["unknown"]), listed), stacklevel=2)
+

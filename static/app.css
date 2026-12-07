@@ -806,6 +806,14 @@ main { overflow-x: clip; }
 }
 .doc-edit .editor-body .w-e-text-container { min-height: 26rem; }
 
+/* 全屏编辑：WangEditor 的 fixed 容器自身没有 z-index；BS6 的 sticky 导航
+   (--bs-z-sticky 1010) 和 .app-subnav (1025) 会盖住它。1028 高于导航、
+   低于 BS6 drawer/dialog（1030/1040）。同时隐藏两级导航，避免残影。 */
+.w-e-full-screen-container { z-index: 1028; }
+body.editor-fullscreen { overflow: hidden; }
+body.editor-fullscreen .app-navbar,
+body.editor-fullscreen .app-subnav { display: none !important; }
+
 /* 作者：主记者改派浮层 / 合作记者勾选列表 */
 .doc-edit .doc-main-pick {
   z-index: 60;
