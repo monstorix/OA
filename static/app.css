@@ -853,8 +853,9 @@ main { overflow-x: clip; }
   width: 18px;
   height: 18px;
 }
-/* 调色盘与全屏箭头几乎占满 16 格，按 18px 会显得比文字类图标更大 */
+/* 调色盘、格式刷与全屏箭头几乎占满 16 格，按 18px 会显得比文字类图标更大 */
 .doc-edit .w-e-bar-item button[data-menu-key="color"] > svg:first-child,
+.doc-edit .w-e-bar-item button[data-menu-key="formatPainter"] > svg:first-child,
 .w-e-bar-item button[data-menu-key="fullScreen"] > i[data-fs-icon] {
   width: 15px;
   height: 15px;

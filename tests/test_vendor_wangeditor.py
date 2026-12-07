@@ -130,6 +130,7 @@ def test_editor_toolbar_icons_are_bootstrap_icons():
     assert ".doc-edit .w-e-bar-item button > svg:first-child" in css
     assert "width: 18px" in css
     assert 'button[data-menu-key="color"] > svg:first-child' in css
+    assert 'button[data-menu-key="formatPainter"] > svg:first-child' in css
     assert "width: 15px" in css
     assert "font-size: 15px" in css
     assert ".doc-edit .w-e-bar-item > button { min-width: 34px; }" in css
