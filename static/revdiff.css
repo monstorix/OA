@@ -59,10 +59,10 @@
   color: var(--bs-primary-base);
 }
 /* 身份徽章已改用 Bootstrap 的 .badge（无需额外样式） */
-/* 身份过滤行（仅看编辑）：固定于标头之下、翻页条之上，不随正文滚动 */
-.rev-filter {
-  padding: 8px 16px 6px;
-  border-bottom: 1px solid var(--bs-border-color);
+/* 身份过滤与翻页合并为一条工具条：固定于标头之下、正文之上，不随正文滚动 */
+.rev-pager-pos {
+  min-width: 4.5rem;
+  text-align: center;
 }
 /* 过滤后无编辑记录的空态提示 */
 .rev-empty {

@@ -52,13 +52,10 @@
   </form>
 
   {% if lock_others %}
-    <div class="alert theme-warning flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
+    <div class="alert theme-warning d-flex flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
       <i class="bi bi-pencil-square app-alert-icon" aria-hidden="true"></i>
       <span class="fw-semibold small">注意：</span>
-      {% for lock in lock_others %}
-        <span class="badge theme-warning"><i class="bi bi-pencil-square me-1"></i>{{ lock.name }} 正在编辑</span>
-      {% endfor %}
-      <span class="small fg-3">保存时如遇冲突将给出对照与处理选项。</span>
+      <span class="small">{% for lock in lock_others %}{% if not forloop.first %}、{% endif %}{{ lock.name }}{% endfor %} 正在编辑此稿，保存时如遇冲突将给出对照与处理选项。</span>
     </div>
   {% endif %}
 
@@ -222,19 +219,19 @@
             </h2>
             <button type="button" class="btn-close" aria-label="关闭" data-rev-toggle></button>
           </div>
-          <div class="rev-filter">
-            <label class="d-inline-flex align-items-center gap-1 small" for="revOnlyEditor">
+          <div class="rev-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom flex-shrink-0">
+            <label class="d-inline-flex align-items-center gap-1 small mb-0" for="revOnlyEditor">
               <input type="checkbox" class="check" id="revOnlyEditor"> 仅看编辑
             </label>
-          </div>
-          <div class="rev-pager d-flex align-items-center gap-2 px-3 mb-2" id="revPager" hidden>
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="revPrev" aria-label="上一条" title="上一条">
-              <i class="bi bi-chevron-left"></i>
-            </button>
-            <span class="rev-pager-pos" id="revPos"></span>
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="revNext" aria-label="下一条" title="下一条">
-              <i class="bi bi-chevron-right"></i>
-            </button>
+            <div class="rev-pager d-flex align-items-center gap-2" id="revPager" hidden>
+              <button type="button" class="btn-outline theme-secondary btn-sm" id="revPrev" aria-label="上一条" title="上一条">
+                <i class="bi bi-chevron-left"></i>
+              </button>
+              <span class="rev-pager-pos small fg-3" id="revPos"></span>
+              <button type="button" class="btn-outline theme-secondary btn-sm" id="revNext" aria-label="下一条" title="下一条">
+                <i class="bi bi-chevron-right"></i>
+              </button>
+            </div>
           </div>
           <div class="dialog-body">
             <div class="rev-list">
