@@ -54,11 +54,11 @@
     <input type="hidden" name="mode" value="date">
     <div class="app-toolbar-main">
       <label class="form-label small mb-0" for="fFrom">播出日期</label>
-      <input class="form-control form-control-sm" type="date" id="fFrom" name="from"
-             value="{{ date_from }}" aria-label="播出日期起" style="max-width:11rem;">
+      <input class="form-control form-control-sm max-w-11" type="date" id="fFrom" name="from"
+             value="{{ date_from }}" aria-label="播出日期起">
       <span class="fg-3 small">至</span>
-      <input class="form-control form-control-sm" type="date" id="fTo" name="to"
-             value="{{ date_to }}" aria-label="播出日期止" style="max-width:11rem;">
+      <input class="form-control form-control-sm max-w-11" type="date" id="fTo" name="to"
+             value="{{ date_to }}" aria-label="播出日期止">
       <button class="btn-solid theme-primary btn-sm" type="submit">
         <i class="bi bi-search me-1"></i>查询命中
       </button>
@@ -128,12 +128,12 @@
               <input class="check" type="checkbox" id="arcAll" aria-label="全选当前列表的记者">
             </th>
             <th scope="col">记者</th>
-            <th scope="col" class="text-nowrap" style="width:4.5rem;">热区</th>
-            <th scope="col" class="text-nowrap" style="width:7rem;">冷备</th>
-            <th scope="col" class="d-none md:d-table-cell" style="width:7.5rem;">最近投稿</th>
-            <th scope="col" class="d-none lg:d-table-cell" style="width:11rem;"
+            <th scope="col" class="text-nowrap w-4-5">热区</th>
+            <th scope="col" class="text-nowrap w-7">冷备</th>
+            <th scope="col" class="d-none md:d-table-cell w-7-5">最近投稿</th>
+            <th scope="col" class="d-none lg:d-table-cell w-11"
                 title="该记者最新一篇冷备稿的入库时间；按日期归档同样会反映">最近入库</th>
-            <th scope="col" style="width:9rem;">查看</th>
+            <th scope="col" class="w-9">查看</th>
           </tr>
         </thead>
         <tbody>
@@ -216,12 +216,12 @@
     <table class="table table-hover table-sm app-table">
       <thead>
         <tr>
-          <th scope="col" class="d-none md:d-table-cell" style="width:9.5rem;">时间</th>
-          <th scope="col" style="width:7rem;">操作人</th>
-          <th scope="col" style="width:7rem;">动作</th>
+          <th scope="col" class="d-none md:d-table-cell w-9-5">时间</th>
+          <th scope="col" class="w-7">操作人</th>
+          <th scope="col" class="w-7">动作</th>
           <th scope="col" class="col-title">条件</th>
-          <th scope="col" class="text-nowrap" style="width:4.5rem;">篇数</th>
-          <th scope="col" style="width:5.5rem;">复核</th>
+          <th scope="col" class="text-nowrap w-4-5">篇数</th>
+          <th scope="col" class="w-5-5">复核</th>
         </tr>
       </thead>
       <tbody>

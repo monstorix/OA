@@ -16,8 +16,8 @@
     {% if 'docs.export' in permissions %}
       <span class="vr" aria-hidden="true"></span>
       <span class="fg-3 small text-nowrap">稿件导出</span>
-      <select id="boOutFmt" class="form-control form-control-sm" aria-label="打包下载格式"
-              title="仅用于「打包下载」：每篇稿件生成的文件格式" style="max-width:6.5rem;">
+      <select id="boOutFmt" class="form-control form-control-sm max-w-7" aria-label="打包下载格式"
+              title="仅用于「打包下载」：每篇稿件生成的文件格式">
         <option value="docx">DOCX</option>
         {% if odf_available %}<option value="odt">ODT</option>{% endif %}
       </select>
@@ -90,7 +90,7 @@
     {% if 'docs.tag' in permissions and tag_options %}
       <span class="vr" aria-hidden="true"></span>
       <span class="fg-3 small text-nowrap">挂接标签</span>
-      <select id="boTag" class="form-control form-control-sm" aria-label="批量挂接标签" style="max-width:13rem;">
+      <select id="boTag" class="form-control form-control-sm max-w-14" aria-label="批量挂接标签">
         <option value="0">选择标签…</option>
         {% for tag in tag_options %}
           <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
@@ -127,13 +127,13 @@
         <table class="table table-hover table-card table-sm" id="docformProofTable">
           <thead>
             <tr>
-              <th scope="col" style="width:3rem;">#</th>
-              <th scope="col" style="min-width:16rem;">标题</th>
-              <th scope="col" style="width:9rem;">记者</th>
-              <th scope="col" style="width:9rem;">播出日期</th>
-              <th scope="col" style="width:6.5rem;">平台</th>
-              <th scope="col" style="width:7rem;">审稿状态</th>
-              <th scope="col" style="width:9rem;">标签</th>
+              <th scope="col" class="w-3">#</th>
+              <th scope="col" class="min-w-16">标题</th>
+              <th scope="col" class="w-9">记者</th>
+              <th scope="col" class="w-9">播出日期</th>
+              <th scope="col" class="w-6-5">平台</th>
+              <th scope="col" class="w-7">审稿状态</th>
+              <th scope="col" class="w-9">标签</th>
             </tr>
           </thead>
           <tbody>

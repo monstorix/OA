@@ -33,7 +33,7 @@
       <button type="button" class="btn-subtle theme-secondary btn-sm" id="rdClear">清空选择</button>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
         <label class="form-label mb-0" for="rdDocxTpl">文档模板</label>
-        <select id="rdDocxTpl" class="form-control form-control-sm" aria-label="文档文件模板" style="max-width:14rem;">
+        <select id="rdDocxTpl" class="form-control form-control-sm max-w-14" aria-label="文档文件模板">
           <option value="0">按各单方案</option>
           {% for tpl in output_tpls %}
             <option value="{{ tpl.id }}">{{ tpl.type_name }} · {{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
@@ -42,7 +42,7 @@
       </span>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
         <label class="form-label mb-0" for="rdOutFmt">输出格式</label>
-        <select id="rdOutFmt" class="form-control form-control-sm" aria-label="导出格式" style="max-width:7rem;">
+        <select id="rdOutFmt" class="form-control form-control-sm max-w-7" aria-label="导出格式">
           <option value="docx">DOCX</option>
           {% if odf_available %}<option value="odt">ODT</option>{% endif %}
         </select>
@@ -77,7 +77,7 @@
     <div class="app-list-actions">
       {# 搜索放在表头排序器旁，不再单独占一条工具栏 #}
       <form method="get" action="{% url 'rd_list' %}" role="search">
-        <div class="input-group input-group-sm" style="width:13rem;">
+        <div class="input-group input-group-sm w-13">
           <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="搜索标题 / 栏目">
           <button class="btn-outline theme-secondary" type="submit" aria-label="搜索">
             <i class="bi bi-search" aria-hidden="true"></i>
@@ -127,14 +127,14 @@
 
     <span class="d-inline-flex align-items-center gap-1 text-nowrap">
       <label class="form-label mb-0" for="rdFrom">播出日期</label>
-      <input class="form-control form-control-sm" id="rdFrom" type="date" name="from"
-             value="{{ date_from }}" aria-label="开始日期" style="max-width:9.5rem;">
+      <input class="form-control form-control-sm max-w-10" id="rdFrom" type="date" name="from"
+             value="{{ date_from }}" aria-label="开始日期">
       <span class="rd-sep">–</span>
-      <input class="form-control form-control-sm" type="date" name="to"
-             value="{{ date_to }}" aria-label="结束日期" style="max-width:9.5rem;">
+      <input class="form-control form-control-sm max-w-10" type="date" name="to"
+             value="{{ date_to }}" aria-label="结束日期">
     </span>
 
-    <select class="form-control form-control-sm" name="col" aria-label="栏目" style="max-width:10rem;">
+    <select class="form-control form-control-sm max-w-10" name="col" aria-label="栏目">
       <option value="">全部栏目</option>
       {% for name in col_names %}
         <option value="{{ name }}"{% if name == col_filter %} selected{% endif %}>{{ name }}</option>

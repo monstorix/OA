@@ -354,6 +354,36 @@ main { overflow-x: clip; }
 .app-adv-btn .app-adv-caret { transition: transform .18s ease; }
 .app-adv-btn[aria-expanded="true"] .app-adv-caret { transform: rotate(180deg); }
 
+/* ---------- 1.7 宽度刻度（补齐 BS6 未覆盖的尺寸） ----------
+   BS6 自带 w-1…w-12（1rem 步进）与 max-w-100；表格列、筛选控件还常用
+   半档、13/14rem 或 em，这里统一补齐，模板不再写内联 width。 */
+.w-3-5 { width: 3.5rem; }
+.w-4-5 { width: 4.5rem; }
+.w-5-5 { width: 5.5rem; }
+.w-6-5 { width: 6.5rem; }
+.w-7-5 { width: 7.5rem; }
+.w-8-5 { width: 8.5rem; }
+.w-9-5 { width: 9.5rem; }
+.w-13 { width: 13rem; }
+.w-14 { width: 14rem; }
+.w-30 { width: 30%; }
+
+.min-w-5 { min-width: 5rem; }
+.min-w-7 { min-width: 7rem; }
+.min-w-14 { min-width: 14rem; }
+.min-w-16 { min-width: 16rem; }
+
+.max-w-7 { max-width: 7rem; }
+.max-w-8 { max-width: 8rem; }
+.max-w-9 { max-width: 9rem; }
+.max-w-10 { max-width: 10rem; }
+.max-w-11 { max-width: 11rem; }
+.max-w-14 { max-width: 14rem; }
+.max-w-18 { max-width: 18rem; }
+
+/* 稿件拣选弹窗：不超过视口，宽屏固定 660px */
+.app-pick-dialog { width: min(92vw, 660px); }
+
 /* ---------- 1.6 表单保存条：吸底常驻 ----------
    长表格（计分、串联单条目）滚动时按钮始终在视口内，不必滚到底部找保存。
    与 #boBar 同一视觉语言，但常驻（批量条只在勾选后出现）。 */

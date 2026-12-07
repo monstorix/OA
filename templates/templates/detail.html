@@ -214,7 +214,7 @@
           {% if not is_doc %}<th scope="col">预留行</th>{% endif %}
           <th scope="col" class="d-none md:d-table-cell">大小</th>
           <th scope="col" class="d-none lg:d-table-cell">上传时间</th>
-          <th scope="col" style="width:13rem;">操作</th>
+          <th scope="col" class="w-13">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -249,7 +249,7 @@
               <input type="hidden" name="kind" value="{{ active_doc }}">
               <input type="hidden" name="fmt" value="{{ active_fmt }}">
               <input type="hidden" name="id" value="{{ tpl.id }}">
-              <select class="form-control form-control-sm" name="reserve_policy" style="max-width:9rem;"
+              <select class="form-control form-control-sm max-w-9" name="reserve_policy"
                       aria-label="预留行策略">
                 {% for policy in reserve_policies %}
                   <option value="{{ policy.value }}" {% if policy.value == tpl.reserve_policy %}selected{% endif %}>{{ policy.label }}</option>

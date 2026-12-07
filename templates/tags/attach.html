@@ -13,12 +13,12 @@
   <form method="get" action="{% url 'tag_attach' %}">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <label class="form-label mb-0" for="attachName">标签名称</label>
-      <input class="form-control form-control-sm" id="attachName" type="text" name="name" maxlength="50"
-             placeholder="如：中国农民丰收节" value="{{ name }}" style="max-width:18rem;" required>
+      <input class="form-control form-control-sm max-w-18" id="attachName" type="text" name="name" maxlength="50"
+             placeholder="如：中国农民丰收节" value="{{ name }}" required>
       <span class="badge" style="background:{{ color }};color:#1f1f1f;">
         <i class="bi bi-hash me-1"></i>{{ name|default:"标签预览" }}
       </span>
-      <select class="form-control form-control-sm" name="color" aria-label="新标签配色" style="max-width:10rem;">
+      <select class="form-control form-control-sm max-w-10" name="color" aria-label="新标签配色">
         {% for p in palette %}
           <option value="{{ p.value }}"{% if color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
         {% endfor %}
@@ -60,7 +60,7 @@
         <div class="table-card mb-3">
           <div class="table-responsive">
             <table class="table table-hover table-sm mb-0">
-              <thead><tr><th scope="col" style="width:7em;">记录号</th><th scope="col">标题样例（最新 30 条）</th><th scope="col" style="width:7em;">命中位置</th></tr></thead>
+              <thead><tr><th scope="col" class="w-6">记录号</th><th scope="col">标题样例（最新 30 条）</th><th scope="col" class="w-6">命中位置</th></tr></thead>
               <tbody>
                 {% for row in samples %}
                   <tr><td class="font-tabular-nums">{{ row.id }}</td><td title="{{ row.title }}">{{ row.title }}</td><td>{{ row.hit }}</td></tr>

@@ -355,6 +355,27 @@ def test_declarative_event_hooks_present():
 
 
 @pytest.mark.unit
+def test_no_inline_width_styles():
+    """宽度统一走 CSS 类（BS6 的 w-* 与项目补齐的半档），模板不再写内联宽度。"""
+    pattern = re.compile(r'style="[^"]*(?:width|min-width|max-width)\s*:', re.I)
+    bad = []
+    for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):
+        if pattern.search(_read(path)):
+            bad.append(os.path.relpath(path, ROOT))
+    assert not bad, "模板仍存在内联宽度：\n%s" % "\n".join(
+        "   " + path for path in bad)
+
+
+@pytest.mark.unit
+def test_width_utilities_defined():
+    """项目补齐的宽度刻度必须有定义，避免模板类名落空。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    for token in (".w-3-5", ".w-4-5", ".w-13", ".w-30", ".min-w-14",
+                  ".max-w-14", ".max-w-18", ".app-pick-dialog"):
+        assert token in css, "app.css 缺少宽度类 %s" % token
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

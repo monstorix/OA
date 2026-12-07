@@ -103,10 +103,10 @@
         <table class="table table-hover table-sm app-table md:table-stacked">
           <thead>
             <tr>
-              <th scope="col" class="d-none md:d-table-cell" style="width:4.5em;">记录号</th>
+              <th scope="col" class="d-none md:d-table-cell w-3-5">记录号</th>
               <th scope="col">稿件</th>
-              <th scope="col" style="width:13em;">标签 / 日期</th>
-              <th scope="col" style="width:30%;">参与记者与得分</th>
+              <th scope="col" class="w-10">标签 / 日期</th>
+              <th scope="col" class="w-30">参与记者与得分</th>
             </tr>
           </thead>
           <tbody>
@@ -145,12 +145,12 @@
                   {% elif row.can_score %}
                     {% for p in row.participants %}
                       <div class="d-flex align-items-center gap-2 mb-1">
-                        <span class="small" style="min-width:5.5em;">{{ p.name }}</span>
-                        <input class="form-control form-control-sm score-input font-tabular-nums" type="number" step="0.1" min="0" max="{{ total }}"
+                        <span class="small min-w-5">{{ p.name }}</span>
+                        <input class="form-control form-control-sm score-input font-tabular-nums w-5-5" type="number" step="0.1" min="0" max="{{ total }}"
                                inputmode="decimal"
                                name="s_{{ row.doc.id }}_{{ p.uid }}" data-doc="{{ row.doc.id }}"
                                value="{{ p.score_text }}" placeholder="—" title="{{ p.name }}"
-                               aria-label="{{ p.name }} 得分" style="width:5.5rem;">
+                               aria-label="{{ p.name }} 得分">
                       </div>
                     {% endfor %}
                     <div class="d-flex align-items-center gap-2 mt-1">
