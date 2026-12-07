@@ -190,10 +190,13 @@
             </label>
           </div>
           <div class="d-block mb-2">
-            <span id="tagSelBox" class="d-block"></span>
+            <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
             <div class="d-flex gap-2">
-              <input type="text" id="tagSearch" class="form-control form-control-sm"
-                     placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+              <div class="input-group input-group-sm flex-grow-1">
+                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                <input type="text" id="tagSearch" class="form-control"
+                       placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+              </div>
               <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0 d-none"
                      value="展开全部">
             </div>

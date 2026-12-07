@@ -959,9 +959,11 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 
 /* 标签：已选徽章容器 + 候选 */
+.doc-edit #tagSelBox:empty { display: none !important; }
+.doc-edit #tagSelBox:not(:empty) { margin-bottom: .5rem; }
 .doc-edit .tag-cand { cursor: pointer; }
 .doc-edit .tag-cand:hover { box-shadow: 0 0 0 2px var(--bs-primary-base); }
-.doc-edit .tag-cand { margin: 2px 4px 2px 0; }
+.doc-edit .tag-cand { margin: 0 .35rem .35rem 0; }
 
 /* 移动端右栏：BS6 Alpha2 响应式 drawer（<768px 抽屉，≥768px 回到静态栏）。
    Alpha2 的静态化规则只写在 md 媒体块里，会被文件后方的基础 .drawer 规则

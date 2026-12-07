@@ -441,6 +441,20 @@ def test_editor_local_draft_and_leave_guard_wiring():
 
 
 @pytest.mark.unit
+def test_editor_tag_picker_separates_selected_and_filter():
+    """已选标签与筛选框之间要有间距和搜索图标，避免标签贴住输入框。"""
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    assert 'id="tagSelBox" class="d-flex flex-wrap gap-2"' in form
+    assert 'class="input-group input-group-sm flex-grow-1"' in form
+    assert 'id="tagSearch"' in form and "bi-search" in form
+
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert ".doc-edit #tagSelBox:empty" in css
+    assert ".doc-edit #tagSelBox:not(:empty)" in css
+    assert "margin-bottom: .5rem" in css
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()
