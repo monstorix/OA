@@ -1,0 +1,16 @@
+{
+  "package": "bootstrap",
+  "version": "6.0.0-alpha.2",
+  "license": "MIT",
+  "source": "https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/",
+  "files": {
+    "bootstrap.min.css": {
+      "bytes": 418457,
+      "sha256": "d0120ad0f5c4dbe2d4d9b2728746c47b035116ba0570c6688cd798d9deaa4304"
+    },
+    "bootstrap.bundle.min.js": {
+      "bytes": 268398,
+      "sha256": "a7d7603683cab1987b00eba0b4ed9a16c4873ec238b190c7022b39f3743f31b2"
+    }
+  }
+}

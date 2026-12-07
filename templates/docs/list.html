@@ -113,7 +113,7 @@
           {% for row in rows %}
             <tr>
               <td class="col-check"><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-              <td class="text-nowrap col-aux">{{ row.id }}</td>
+              <td class="text-nowrap col-aux font-tabular-nums">{{ row.id }}</td>
               <td class="col-title">
                 {% if row.can_edit %}
                   <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
@@ -147,10 +147,10 @@
                 {% endif %}
               </td>
               <td class="text-nowrap d-none md:d-table-cell">
-                <div class="app-time-line" title="播出 {{ row.play|default:'—' }}；提交 {{ row.submit|default:'—' }}">
+                <div class="app-time-line font-tabular-nums" title="播出 {{ row.play|default:'—' }}；提交 {{ row.submit|default:'—' }}">
                   <span class="app-time-tag">播</span><span>{{ row.play_short|default:"—" }}</span>
                 </div>
-                <div class="app-time-line" title="提交 {{ row.submit|default:'—' }}">
+                <div class="app-time-line font-tabular-nums" title="提交 {{ row.submit|default:'—' }}">
                   <span class="app-time-tag">提</span><span>{{ row.submit_short|default:"—" }}</span>
                 </div>
               </td>

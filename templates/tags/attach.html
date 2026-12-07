@@ -63,7 +63,7 @@
               <thead><tr><th scope="col" style="width:7em;">记录号</th><th scope="col">标题样例（最新 30 条）</th><th scope="col" style="width:7em;">命中位置</th></tr></thead>
               <tbody>
                 {% for row in samples %}
-                  <tr><td>{{ row.id }}</td><td title="{{ row.title }}">{{ row.title }}</td><td>{{ row.hit }}</td></tr>
+                  <tr><td class="font-tabular-nums">{{ row.id }}</td><td title="{{ row.title }}">{{ row.title }}</td><td>{{ row.hit }}</td></tr>
                 {% endfor %}
               </tbody>
             </table>

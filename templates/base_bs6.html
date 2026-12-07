@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ site_name }}{% endblock %}</title>
-  <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}?v={{ asset_version }}">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
   <link rel="stylesheet" href="{% static 'app.css' %}?v={{ asset_version }}">
-  <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}"></script>
+  <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}?v={{ asset_version }}"></script>
   {% block head %}{% endblock %}
 </head>
 <body class="app-body d-flex flex-column min-vh-100"{% block body_attrs %}{% endblock %}>

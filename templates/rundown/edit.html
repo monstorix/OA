@@ -109,7 +109,7 @@
       <div class="d-flex flex-wrap align-items-center gap-2">
         <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
         {% if show_duration %}
-          <span class="badge badge-subtle theme-secondary" title="全部条目时长合计">
+          <span class="badge badge-subtle theme-secondary font-tabular-nums" title="全部条目时长合计">
             合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
           </span>
         {% endif %}
@@ -141,7 +141,7 @@
           <tbody>
           {% for row in rows %}
             <tr class="rd-item" data-iid="{{ row.id }}">
-              <td class="text-nowrap rd-seq">{{ forloop.counter }}</td>
+              <td class="text-nowrap rd-seq font-tabular-nums">{{ forloop.counter }}</td>
               {% if 'colname' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" list="colList" name="rn_{{ row.id }}_col"
                            maxlength="50" value="{{ row.colname }}"{% if rd.colname %} placeholder="继承：{{ rd.colname }}"{% endif %}></td>
@@ -155,7 +155,7 @@
                            value="{{ row.reporter }}" placeholder="记者/编辑"></td>
               {% endif %}
               {% if 'duration' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in rd-dur" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
+                <td><input class="form-control form-control-sm rd-in rd-dur font-tabular-nums" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
                            value="{{ row.duration }}" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"></td>
               {% endif %}
               {% if 'source' in enabled_keys %}

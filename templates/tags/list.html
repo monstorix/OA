@@ -55,7 +55,7 @@
         <tbody>
         {% for row in rows %}
           <tr class="tag-row">
-            <td class="d-none md:d-table-cell">{{ row.id }}</td>
+            <td class="d-none md:d-table-cell font-tabular-nums">{{ row.id }}</td>
             <td>
               <span id="prev{{ row.id }}"
                     class="badge {% if row.kind == 2 %}theme-primary{% else %}theme-secondary{% endif %}"

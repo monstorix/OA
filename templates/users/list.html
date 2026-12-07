@@ -42,7 +42,7 @@
         <tbody>
         {% for row in rows %}
           <tr>
-            <td class="d-none md:d-table-cell">{{ row.id }}</td>
+            <td class="d-none md:d-table-cell font-tabular-nums">{{ row.id }}</td>
             <td>{{ row.username }}{% if row.is_self %} <span class="badge badge-subtle theme-secondary">当前账号</span>{% endif %}</td>
             <td><span class="badge badge-subtle {{ row.role_class }}">{{ row.group_label }}</span></td>
             <td class="d-none md:d-table-cell">{{ row.doc_count }} 篇</td>

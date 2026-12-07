@@ -3,7 +3,7 @@
    命名统一使用 app-*，与旧站 css/site.css 的页面类保持隔离。 */
 
 :root {
-  /* 品牌主色：按 Bootstrap 6 标准方式覆盖主题色变量（等价于 Sass 的 $theme-colors 覆盖，
+  /* 品牌主色：按 Bootstrap 6 Alpha2 标准方式覆盖主题色变量（等价于 Sass 的 $theme-colors 覆盖，
      无需重编译）。--bs-theme-* 派生量供 .btn-solid/.btn-outline/.badge/.alert theme-primary 使用 */
   --bs-primary-base: #1d5caf;
   --bs-primary-bg: #1d5caf;
@@ -23,7 +23,7 @@
   --app-surface-muted: var(--bs-bg-3);
   --app-border: var(--bs-border-color);
   /* ---------- 语义色：对比度修正 ----------
-     BS6 alpha 的 success/danger/warning/info 默认取 500/600 级：
+     BS6 Alpha2 的 success/danger/warning/info 默认取 500/600 级：
      · 做实心底配白字：success 只有 2.82:1、danger 4.42:1；
      · 做浅底上的文字（subtle/alert/outline）：success 3.57、warning 3.65、info 3.12。
      这里按「实心底下沉到 700、浅底文字下沉到 800/900」重定标尺，
@@ -184,8 +184,8 @@
 /* 宽表由 .table-responsive 自行横向滚动，页面本身不出现横向滚动条 */
 main { overflow-x: clip; }
 
-/* BS6 alpha：dialog 内容包在 form 时，form 必须承担 dialog 的纵向 flex 布局；
-   否则 header/body/footer 会各自堆叠，body 无法收缩、footer 被推到视口外。 */
+/* BS6 Alpha2 仍未原生处理 dialog 内包 form 的纵向布局：form 必须承担
+   dialog 的 flex 上下文，否则 header/body/footer 会各自堆叠，footer 被推出视口。 */
 .dialog > form {
   display: flex;
   flex: 1 1 auto;
@@ -769,15 +769,8 @@ main { overflow-x: clip; }
   text-shadow: 0 1px 4px rgba(0, 0, 0, .55);
 }
 
-/* BS6 alpha 的 `.dialog` 总是 display:flex，未 open 时只靠 opacity/visibility 隐藏，
-   但仍占据文档流（实测一个隐藏的模板弹窗就撑出 600px），页面底部因此凭空多出一大截，
-   而且页脚会被顶到“空白之上”。原生 <dialog> 未打开时不应参与布局：
-   BS6 在关闭动画结束后才移除 [open]，所以动画不受影响。 */
-.dialog:not([open]) { display: none; }
-/* 响应式抽屉在 ≥768px 是静态栏（本来就不带 [open]），只在窄屏隐藏未打开的 */
-@media (max-width: 767.98px) {
-  .drawer:not([open]) { display: none; }
-}
+/* BS6 Alpha2 已把未打开的 dialog/drawer 设为 display:none，关闭动画结束后
+   才移除 [open]；不再需要 Alpha1 时代针对“隐藏弹窗仍占布局”的本地补丁。 */
 
 /* ---------- 5. 稿件编辑页（Bootstrap 6） ----------
    结构：左列（标题 + 编辑器）/ 右列（作者、属性、标签三张卡）。
@@ -827,8 +820,8 @@ main { overflow-x: clip; }
 .doc-edit .tag-cand:hover { box-shadow: 0 0 0 2px var(--bs-primary-base); }
 .doc-edit .tag-cand { margin: 2px 4px 2px 0; }
 
-/* 移动端右栏：BS6 响应式 drawer（<768px 抽屉，≥768px 回到静态栏）。
-   BS6 的静态化规则只写在 md 媒体块里，会被文件后方的基础 .drawer 规则
+/* 移动端右栏：BS6 Alpha2 响应式 drawer（<768px 抽屉，≥768px 回到静态栏）。
+   Alpha2 的静态化规则只写在 md 媒体块里，会被文件后方的基础 .drawer 规则
    用令牌重新覆盖（阴影/圆角/裁切），这里显式还原；移动端则以 0 inset 贴边，
    避免四周留白挤占抽屉宽度。 */
 .doc-side-drawer {

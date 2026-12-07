@@ -170,7 +170,7 @@
         {% for row in rows %}
           <tr>
             <td class="col-check"><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-            <td class="text-nowrap d-none md:d-table-cell">{{ row.id }}</td>
+            <td class="text-nowrap d-none md:d-table-cell font-tabular-nums">{{ row.id }}</td>
             <td class="col-title">
               {% if row.own %}
                 <a class="text-truncate d-block fw-semibold" href="{% url 'docs_edit' row.id %}" target="_blank" title="{{ row.title }}">{{ row.title_html|safe }}</a>

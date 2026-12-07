@@ -23,7 +23,7 @@
 ## 一句话状态
 
 **生产已运行 Full v2（ASP 机已关机）**：旧 ASP 不再作为回滚路径，`v1/` 仅作代码档案。
-**模块迁移与 Bootstrap 6 重构均已完成**：全部 24 个模板统一 `extends "base_bs6.html"`，新栈不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。**2026-11-03 已完成分支预清理**：旧 ASP 文件全部归入 `v1/`，新栈提到仓库根，静态资源自包含（不再通过 `STATICFILES_DIRS` 借用旧站目录）。
+**模块迁移与 Bootstrap 6 重构均已完成（2026-12-07 已升到 Alpha2）**：全部 24 个模板统一 `extends "base_bs6.html"`，新栈不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。**2026-11-03 已完成分支预清理**：旧 ASP 文件全部归入 `v1/`，新栈提到仓库根，静态资源自包含（不再通过 `STATICFILES_DIRS` 借用旧站目录）。
 
 ## 四大任务
 
@@ -54,6 +54,7 @@
 - [19-模板工作台重构研判.md](./19-模板工作台重构研判.md)（**两份阶段研判合并归档**：动态表单类型、按数据源解析模板、列表/详情/令牌分层、`StaticToken` 校验规则、跨数据源令牌装配表；文末标注旧自制表拆除、ODF 支持等落地后修订）
 - [20-对外接口范围与命名研判.md](./20-对外接口范围与命名研判.md)（**已实施**：API 更名为「融媒体稿件系统 · 开放 API / OA Open API」，字幕降为场景；v1.4 已加串联单列表、栏目字典、标签字典）
 - [21-WangEditor-Next更新机制研判.md](./21-WangEditor-Next更新机制研判.md)（**已实施**：vendor 从 6.4.1 升到 6.7.1；新增 `tools/vendor_wangeditor.py` 与版本清单，编辑页样式表改纯本地）
+- [22-Bootstrap6-Alpha2升级.md](./22-Bootstrap6-Alpha2升级.md)（**已实施**：Bootstrap 6 Alpha1 → Alpha2；vendor 指纹/缓存版本、原生 `font-tabular-nums`、移除 Alpha1 dialog/drawer 补丁）
 
 ## 现有专题报告
 

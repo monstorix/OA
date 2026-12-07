@@ -190,10 +190,10 @@
             <td class="rd-sel-cell">
               <input type="checkbox" class="check rd-sel" value="{{ row.id }}" aria-label="选择 {{ row.title }}">
             </td>
-            <td class="text-nowrap d-none md:d-table-cell">{{ row.date }}</td>
+            <td class="text-nowrap d-none md:d-table-cell font-tabular-nums">{{ row.date }}</td>
             <td class="col-title" title="{{ row.title }}"><span class="text-truncate d-block">{{ row.title }}</span></td>
             <td>{% if row.colname %}{{ row.colname }}{% else %}<span class="fg-3">—</span>{% endif %}</td>
-            <td class="d-none md:d-table-cell">{{ row.items }}</td>
+            <td class="d-none md:d-table-cell font-tabular-nums">{{ row.items }}</td>
             <td class="d-none md:d-table-cell">{{ row.creator }}</td>
             <td class="text-nowrap d-none md:d-table-cell">{{ row.created }}</td>
             <td class="text-nowrap">
