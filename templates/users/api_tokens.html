@@ -16,7 +16,8 @@
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
-            data-bs-toggle="dialog" data-bs-target="#apiHelp" title="帮助" aria-label="帮助">
+            data-bs-toggle="dialog" data-bs-target="#apiHelp"
+            aria-haspopup="dialog" aria-controls="apiHelp" title="帮助" aria-label="帮助">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
   </div>
@@ -130,9 +131,9 @@
   {% endif %}
 </section>
 
-<dialog class="dialog" id="apiHelp">
+<dialog class="dialog" id="apiHelp" aria-labelledby="apiHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">API 令牌说明</h2>
+    <h2 class="dialog-title h5" id="apiHelpLabel">API 令牌说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
@@ -150,7 +151,7 @@ python3 manage.py apitoken rotate 3
 python3 manage.py apitoken revoke 3</code></pre>
   </div>
   <div class="dialog-footer">
-    <button class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
   </div>
 </dialog>
 {% endblock %}

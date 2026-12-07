@@ -43,6 +43,7 @@
     {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rdEditHelp"
+            aria-haspopup="dialog" aria-controls="rdEditHelp"
             title="编排说明" aria-label="编排说明">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
@@ -205,9 +206,9 @@
 </datalist>
 
 {# 编排说明：原来分散在两处的常驻段落收到这里（07 设计系统 3.12） #}
-<dialog class="dialog" id="rdEditHelp">
+<dialog class="dialog" id="rdEditHelp" aria-labelledby="rdEditHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">编排串联单怎么用</h2>
+    <h2 class="dialog-title h5" id="rdEditHelpLabel">编排串联单怎么用</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
@@ -229,9 +230,9 @@
   </div>
 </dialog>
 
-<dialog class="dialog app-pick-dialog" id="pickModal">
+<dialog class="dialog app-pick-dialog" id="pickModal" aria-labelledby="pickModalLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">从稿件库拣选</h2>
+    <h2 class="dialog-title h5" id="pickModalLabel">从稿件库拣选</h2>
     <button type="button" class="btn-close" data-close-pick aria-label="关闭"></button>
   </div>
   <div class="dialog-body">

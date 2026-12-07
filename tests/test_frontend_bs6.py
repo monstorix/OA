@@ -376,6 +376,52 @@ def test_width_utilities_defined():
 
 
 @pytest.mark.unit
+def test_dialog_drawer_wiring_is_native():
+    """dialog/drawer 走 BS6 原生接线：开关带 target/controls，弹层有名称与关闭按钮。"""
+    trig_re = re.compile(r'<[a-z][^>]*?data-bs-toggle="(dialog|drawer)"[^>]*?>', re.S)
+    dialog_re = re.compile(r'<dialog\b([^>]*)>(.*?)</dialog>', re.S)
+    problems: list[str] = []
+    for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):
+        where = os.path.relpath(path, ROOT)
+        text = _read(path)
+        for match in trig_re.finditer(text):
+            kind, tag = match.group(1), match.group(0)
+            target = re.search(r'data-bs-target="#([^"]+)"', tag)
+            controls = re.search(r'aria-controls="([^"]+)"', tag)
+            if not target:
+                problems.append("%s: %s 开关缺 data-bs-target" % (where, kind))
+            if not controls:
+                problems.append("%s: %s 开关缺 aria-controls" % (where, kind))
+            elif target and controls.group(1) != target.group(1):
+                problems.append("%s: %s 开关 target 与 aria-controls 不一致" % (where, kind))
+            if kind == "dialog" and 'aria-haspopup="dialog"' not in tag:
+                problems.append("%s: dialog 开关缺 aria-haspopup" % where)
+        for match in dialog_re.finditer(text):
+            attrs, body = match.group(1), match.group(2)
+            if "aria-labelledby=" not in attrs and "aria-label=" not in attrs:
+                problems.append("%s: <dialog%s> 缺可访问名称" % (where, attrs[:60]))
+            if 'class="btn-close"' not in body:
+                problems.append("%s: <dialog%s> 缺关闭按钮" % (where, attrs[:60]))
+    assert not problems, "dialog/drawer 接线不合规：\n%s" % "\n".join(
+        "   " + problem for problem in problems)
+
+
+@pytest.mark.unit
+def test_dialog_dismiss_buttons_declare_type():
+    """关闭按钮显式 type="button"，避免落在 form 内被当作提交。"""
+    pattern = re.compile(
+        r'<button\b[^>]*data-bs-dismiss="(?:dialog|drawer)"[^>]*>', re.S)
+    bad: list[str] = []
+    for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):
+        for match in pattern.finditer(_read(path)):
+            if 'type="button"' not in match.group(0):
+                bad.append(os.path.relpath(path, ROOT))
+                break
+    assert not bad, "关闭按钮缺少 type=\"button\"：\n%s" % "\n".join(
+        "   " + path for path in bad)
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

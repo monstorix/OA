@@ -214,7 +214,7 @@
     </button>
 
     {% if revision_items %}
-      <dialog class="dialog dialog-lg dialog-scrollable" id="revModal">
+      <dialog class="dialog dialog-lg dialog-scrollable" id="revModal" aria-labelledby="revModalTitle">
           <div class="dialog-header">
             <h2 class="dialog-title h5" id="revModalTitle">修改记录
               {% if revision_total > revision_items|length %}<span class="rev-count fs-sm">（最近 {{ revision_items|length }} 条 / 共 {{ revision_total }} 条）</span>{% endif %}

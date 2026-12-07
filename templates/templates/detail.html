@@ -20,6 +20,7 @@
     </a>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#tplHelp"
+            aria-haspopup="dialog" aria-controls="tplHelp"
             title="模板规则" aria-label="模板规则">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
@@ -95,7 +96,8 @@
       </div>
     </div>
     <button type="button" class="btn-solid theme-primary btn-sm"
-            data-bs-toggle="dialog" data-bs-target="#tplUploadModal">
+            data-bs-toggle="dialog" data-bs-target="#tplUploadModal"
+            aria-haspopup="dialog" aria-controls="tplUploadModal">
       <i class="bi bi-upload me-1" aria-hidden="true"></i>上传模板
     </button>
   </div>
@@ -286,6 +288,7 @@
               <div class="position-relative d-inline-block">
                 <button type="button" class="btn-subtle theme-secondary btn-sm btn-icon"
                         data-bs-toggle="menu" data-bs-container="body" data-bs-boundary="viewport"
+                        aria-expanded="false"
                         title="更多操作" aria-label="更多操作">
                   <i class="bi bi-three-dots" aria-hidden="true"></i>
                 </button>
@@ -334,14 +337,14 @@
   <p class="app-page-sub mt-3 mb-0">内置模板已写入常用令牌；完整清单见「可用令牌」。</p>
 </section>
 
-<dialog class="dialog" id="tplUploadModal">
+<dialog class="dialog" id="tplUploadModal" aria-labelledby="tplUploadModalLabel">
   <form method="post" action="{{ post_url }}" enctype="multipart/form-data">
     {% csrf_token %}
     <input type="hidden" name="action" value="file_upload">
     <input type="hidden" name="kind" value="{{ active_doc }}">
     <input type="hidden" name="fmt" value="{{ active_fmt }}">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">上传{{ format_label }}模板</h2>
+      <h2 class="dialog-title h5" id="tplUploadModalLabel">上传{{ format_label }}模板</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -574,9 +577,9 @@
 {% endif %}
 
 {# 模板规则说明（简短） #}
-<dialog class="dialog dialog-lg dialog-scrollable" id="tplHelp">
+<dialog class="dialog dialog-lg dialog-scrollable" id="tplHelp" aria-labelledby="tplHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">模板规则</h2>
+    <h2 class="dialog-title h5" id="tplHelpLabel">模板规则</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">

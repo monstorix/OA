@@ -13,7 +13,8 @@
   </div>
   <div class="app-page-actions">
     <button type="button" class="btn-solid theme-primary btn-sm"
-            data-bs-toggle="dialog" data-bs-target="#tokenEditor">
+            data-bs-toggle="dialog" data-bs-target="#tokenEditor"
+            aria-haspopup="dialog" aria-controls="tokenEditor">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新增静态令牌
     </button>
   </div>
@@ -91,13 +92,13 @@
 {% include "templates/_token_groups.html" %}
 
 {# ---------- 新增 / 编辑静态令牌 ---------- #}
-<dialog class="dialog dialog-lg dialog-scrollable" id="tokenEditor"{% if token_editing.open %} data-auto-open{% endif %}>
+<dialog class="dialog dialog-lg dialog-scrollable" id="tokenEditor" aria-labelledby="tokenEditorLabel"{% if token_editing.open %} data-auto-open{% endif %}>
   <form method="post" action="{{ post_url }}">
     {% csrf_token %}
     <input type="hidden" name="action" value="static_token_save">
     <input type="hidden" name="id" value="{{ token_editing.id }}">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">{% if token_editing.id %}编辑静态令牌{% else %}新增静态令牌{% endif %}</h2>
+      <h2 class="dialog-title h5" id="tokenEditorLabel">{% if token_editing.id %}编辑静态令牌{% else %}新增静态令牌{% endif %}</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">

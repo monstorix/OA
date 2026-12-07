@@ -8,7 +8,8 @@
   {% if active_tab == 'list' %}
     <div class="app-page-actions">
       <button type="button" class="btn-solid theme-primary btn-sm" id="tagAddOpen"
-              data-bs-toggle="dialog" data-bs-target="#tagAddModal">
+              data-bs-toggle="dialog" data-bs-target="#tagAddModal"
+              aria-haspopup="dialog" aria-controls="tagAddModal">
         <i class="bi bi-plus-lg me-1"></i>新建标签
       </button>
     </div>

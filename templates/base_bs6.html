@@ -52,7 +52,7 @@
 
       <button class="btn-icon navbar-toggler ms-auto sm:d-none" type="button"
               data-bs-toggle="drawer" data-bs-target="#appNav"
-              aria-controls="appNav" aria-expanded="false" aria-label="打开导航">
+              aria-controls="appNav" aria-label="打开导航">
         <span class="navbar-toggler-icon" aria-hidden="true"></span>
       </button>
 
@@ -116,9 +116,9 @@
 
   {% if not auth_page %}{% include "partials/app_footer.html" %}{% endif %}
 
-  <dialog class="dialog" id="appConfirmDialog">
+  <dialog class="dialog" id="appConfirmDialog" aria-labelledby="appConfirmLabel">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">请确认</h2>
+      <h2 class="dialog-title h5" id="appConfirmLabel">请确认</h2>
       <button type="button" class="btn-close" data-confirm-cancel aria-label="关闭"></button>
     </div>
     <div class="dialog-body"><p class="mb-0" id="appConfirmMsg"></p></div>

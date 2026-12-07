@@ -110,12 +110,12 @@
 </div>
 
 {% if 'docform.use' in permissions %}
-<dialog class="dialog dialog-lg dialog-scrollable" id="docformProofModal">
+<dialog class="dialog dialog-lg dialog-scrollable" id="docformProofModal" aria-labelledby="docformProofModalLabel">
   <form method="post" action="{% url 'docform_pdf' %}" target="_blank" id="docformProofForm">
     {% csrf_token %}
     <input type="hidden" name="ids" id="docformProofIds">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">校订后打印（审播单）</h2>
+      <h2 class="dialog-title h5" id="docformProofModalLabel">校订后打印（审播单）</h2>
       <button type="button" class="btn-close" data-close-proof aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -155,10 +155,10 @@
 {% endif %}
 
 {% if 'rundown.edit' in permissions %}
-<dialog class="dialog dialog-lg" id="rdAppendModal">
+<dialog class="dialog dialog-lg" id="rdAppendModal" aria-labelledby="rdAppendModalLabel">
   <form id="rdAppendForm">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">把稿件加入串联单</h2>
+      <h2 class="dialog-title h5" id="rdAppendModalLabel">把稿件加入串联单</h2>
       <button type="button" class="btn-close" data-close-rd-append aria-label="关闭"></button>
     </div>
     <div class="dialog-body">

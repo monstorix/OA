@@ -16,7 +16,8 @@
     {% endif %}
     {% if 'rundown.edit' in permissions %}
       <button type="button" class="btn-solid theme-primary btn-sm"
-              data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+              data-bs-toggle="dialog" data-bs-target="#rdCreateModal"
+              aria-haspopup="dialog" aria-controls="rdCreateModal">
         <i class="bi bi-plus-lg me-1"></i>新建串联单
       </button>
     {% endif %}
@@ -246,7 +247,8 @@
           <p class="fg-3 mb-3">用右上角「新建串联单」创建第一份编排。</p>
           <div>
             <button type="button" class="btn-solid theme-primary btn-sm"
-                    data-bs-toggle="dialog" data-bs-target="#rdCreateModal">
+                    data-bs-toggle="dialog" data-bs-target="#rdCreateModal"
+                    aria-haspopup="dialog" aria-controls="rdCreateModal">
               <i class="bi bi-plus-lg me-1"></i>新建串联单
             </button>
           </div>
@@ -259,12 +261,12 @@
 </section>
 
 {% if 'rundown.edit' in permissions %}
-<dialog class="dialog" id="rdCreateModal">
+<dialog class="dialog" id="rdCreateModal" aria-labelledby="rdCreateModalLabel">
   <form method="post" action="{% url 'rd_create' %}">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">新建串联单</h2>
+      <h2 class="dialog-title h5" id="rdCreateModalLabel">新建串联单</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">

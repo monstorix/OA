@@ -121,13 +121,13 @@
 </section>
 
 {# ---------- 新建表单类型；编辑统一在类型详情的「类型设置」页签 ---------- #}
-<dialog class="dialog dialog-lg dialog-scrollable" id="typeEditor"{% if type_editing.open %} data-auto-open{% endif %}>
+<dialog class="dialog dialog-lg dialog-scrollable" id="typeEditor" aria-labelledby="typeEditorLabel"{% if type_editing.open %} data-auto-open{% endif %}>
   <form method="post" action="{{ post_url }}">
     {% csrf_token %}
     <input type="hidden" name="action" value="formtype_save">
     <input type="hidden" name="id" value="0">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">新建表单类型</h2>
+      <h2 class="dialog-title h5" id="typeEditorLabel">新建表单类型</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">

@@ -126,7 +126,8 @@
       <p class="fg-3 mb-3">新建第一个类型或专栏标签，或在「批量挂接」中从旧稿生成。</p>
       <div>
         <button type="button" class="btn-solid theme-primary btn-sm"
-                data-bs-toggle="dialog" data-bs-target="#tagAddModal">
+                data-bs-toggle="dialog" data-bs-target="#tagAddModal"
+                aria-haspopup="dialog" aria-controls="tagAddModal">
           <i class="bi bi-plus-lg me-1"></i>新建标签
         </button>
       </div>
@@ -134,11 +135,11 @@
   </div>
 {% endif %}
 
-<dialog class="dialog" id="tagAddModal">
+<dialog class="dialog" id="tagAddModal" aria-labelledby="tagAddModalLabel">
   <form method="post" action="{% url 'tag_add' %}">
     {% csrf_token %}
     <div class="dialog-header">
-      <h2 class="dialog-title h5">新建标签</h2>
+      <h2 class="dialog-title h5" id="tagAddModalLabel">新建标签</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">

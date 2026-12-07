@@ -10,7 +10,8 @@
   <span class="app-page-sub">站点名称、稿件总分、站点 Logo 与登录页背景</span>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
-            data-bs-toggle="dialog" data-bs-target="#siteHelp" title="帮助" aria-label="帮助">
+            data-bs-toggle="dialog" data-bs-target="#siteHelp"
+            aria-haspopup="dialog" aria-controls="siteHelp" title="帮助" aria-label="帮助">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
   </div>
@@ -175,9 +176,9 @@
   </div>
 </div>
 
-<dialog class="dialog" id="siteHelp">
+<dialog class="dialog" id="siteHelp" aria-labelledby="siteHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">站点设置说明</h2>
+    <h2 class="dialog-title h5" id="siteHelpLabel">站点设置说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
@@ -189,7 +190,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
   </div>
 </dialog>
 {% endblock %}

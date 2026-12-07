@@ -11,6 +11,7 @@
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rolesHelp"
+            aria-haspopup="dialog" aria-controls="rolesHelp"
             title="帮助" aria-label="帮助">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
@@ -49,7 +50,8 @@
       </nav>
 
       <button type="button" class="btn-outline theme-secondary btn-sm w-100 mt-3"
-              data-bs-toggle="dialog" data-bs-target="#newGroup">
+              data-bs-toggle="dialog" data-bs-target="#newGroup"
+              aria-haspopup="dialog" aria-controls="newGroup">
         <i class="bi bi-plus-lg me-1"></i>新建身份组
       </button>
     </div>
@@ -164,12 +166,12 @@
 </div>
 
 {# ---------- 新建组 ---------- #}
-<dialog class="dialog" id="newGroup">
+<dialog class="dialog" id="newGroup" aria-labelledby="newGroupTitle">
   <form method="post">
     {% csrf_token %}
     <input type="hidden" name="action" value="new_group">
     <div class="dialog-header">
-      <h2 class="dialog-title h5">新建身份组</h2>
+      <h2 class="dialog-title h5" id="newGroupTitle">新建身份组</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -192,9 +194,9 @@
   </form>
 </dialog>
 
-<dialog class="dialog" id="rolesHelp">
+<dialog class="dialog" id="rolesHelp" aria-labelledby="rolesHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5">怎么用</h2>
+    <h2 class="dialog-title h5" id="rolesHelpLabel">怎么用</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
@@ -206,7 +208,7 @@
     <p class="fg-3 small mb-0">内置组（管理员/编辑/记者）不能删除，但权限可以调整。</p>
   </div>
   <div class="dialog-footer">
-    <button class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
   </div>
 </dialog>
 {% endblock %}
