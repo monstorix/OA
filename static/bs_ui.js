@@ -244,6 +244,17 @@
     toast('请检查表单中标红的字段', 'warning');
   }, true);
 
+  /* 退出登录前清掉本机草稿：共享电脑换人使用时不留未发布内容 */
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest ? event.target.closest('a[href*="/logout/"]') : null;
+    if (!link) { return; }
+    try {
+      Object.keys(localStorage).forEach(function (key) {
+        if (key.indexOf('oa:docdraft:') === 0) { localStorage.removeItem(key); }
+      });
+    } catch (err) { /* 隐私模式忽略 */ }
+  });
+
   window.uiToast = toast;
   window.uiConfirm = confirm;
 

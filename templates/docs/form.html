@@ -1,7 +1,7 @@
 {% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编辑稿件 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0" data-editor-page="1"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
+{% block body_attrs %} data-doc-id="{{ doc_id }}" data-user-id="{{ current_user.id }}" data-collab="0" data-editor-page="1"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'vendor/wangeditor/style.css' %}">
@@ -11,7 +11,7 @@
 {% block content %}
 <div class="doc-edit">
   <header class="app-page-header">
-    <a class="app-page-back" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
+    <a class="app-page-back" id="docBack" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
       <i class="bi bi-arrow-left"></i>
     </a>
     <h1 class="app-page-title">{% if is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
@@ -59,6 +59,15 @@
     </div>
   {% endif %}
 
+  <div class="alert theme-info d-flex flex-wrap align-items-center gap-2" id="draftBanner" role="status" hidden>
+    <i class="bi bi-hdd app-alert-icon" aria-hidden="true"></i>
+    <span class="small" id="draftBannerText"></span>
+    <span class="ms-auto d-flex flex-wrap align-items-center gap-2">
+      <button type="button" class="btn-solid theme-primary btn-sm" id="draftRestore">恢复草稿</button>
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="draftDiscard">丢弃</button>
+    </span>
+  </div>
+
   <form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post">
     {% csrf_token %}
     <input type="hidden" name="baseVer" id="baseVer" value="{{ base_ver }}">
@@ -84,6 +93,9 @@
           <div id="toolbar-container" class="editor-toolbar border-bottom"></div>
           <div id="editor-container" class="editor-body flex-grow-1 overflow-auto"></div>
           <div class="editor-status d-flex align-items-center justify-content-end gap-1 px-2 py-1 small fg-3 border-top bg-1" id="wordCountBar">
+            <span id="draftStatus" class="me-auto" hidden>
+              <i class="bi bi-hdd me-1" aria-hidden="true"></i><span id="draftStatusText"></span>
+            </span>
             <i class="bi bi-sigma me-1"></i>字数 <strong id="wordCountNum">0</strong>
           </div>
           <textarea id="InitialContent" hidden>{{ content }}</textarea>

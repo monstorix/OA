@@ -87,7 +87,13 @@
   heartbeat();
   setInterval(heartbeat, 30000);
   window.addEventListener('pagehide', release);
-  window.addEventListener('beforeunload', release);
+  /* 只在这里释放锁：beforeunload 在用户点「取消」留在页面时也会触发，
+     若在那里释放会造成「人还在、锁没了」。bfcache 恢复后重新登记。 */
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted) { return; }
+    released = false;
+    heartbeat();
+  });
 
   /* 手动触发一次心跳：供调试/检查脚本在「他人已释放」后立即刷新横幅，不必等 30 秒。 */
   window.docCollabTick = heartbeat;

@@ -422,6 +422,25 @@ def test_dialog_dismiss_buttons_declare_type():
 
 
 @pytest.mark.unit
+def test_editor_local_draft_and_leave_guard_wiring():
+    """编辑页必须有本机草稿入口/状态，且锁释放不能挂在可取消的 beforeunload 上。"""
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    for token in ('id="draftBanner"', 'id="draftRestore"', 'id="draftDiscard"',
+                  'id="draftStatus"', 'id="draftStatusText"', 'id="docBack"',
+                  "data-user-id="):
+        assert token in form, "编辑页缺少 %s" % token
+
+    js = _read(os.path.join(STATIC, "doc_edit.js"))
+    for token in ("oa:docdraft:", "beforeunload", "visibilitychange", "requestSubmit"):
+        assert token in js, "编辑页脚本缺少 %s" % token
+
+    collab = _read(os.path.join(STATIC, "docs_collab.js"))
+    assert "addEventListener('beforeunload', release)" not in collab, \
+        "锁释放不能挂在 beforeunload（用户取消离开时会误释放）"
+    assert "addEventListener('pagehide', release)" in collab
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

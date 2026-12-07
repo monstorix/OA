@@ -432,6 +432,321 @@ const applyLegacyStyle = () => {
 
 const legacyStyleBlock = () => legacyCss ? '<style data-legacy="1">' + legacyCss + '</style>' : '';
 
+// —— 本机草稿与离开保护 ——
+// 只把「标题 + 正文」暂存在浏览器 localStorage，不写服务端、不产生版本。
+// 草稿在关闭/刷新/崩溃后可恢复；保存成功后由下次打开时对比服务端内容静默清理。
+const DRAFT_PREFIX = 'oa:docdraft:';
+const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000;
+const DRAFT_MAX_CHARS = 1000000;
+const draftDocId = parseInt(document.body.dataset.docId || '0', 10) || 0;
+const draftUserId = document.body.dataset.userId || '0';
+const draftKey = DRAFT_PREFIX + draftUserId + ':' + (draftDocId ? draftDocId : 'new');
+const newDraftKey = DRAFT_PREFIX + draftUserId + ':new';
+let draftReady = false;
+let draftAvailable = true;
+let draftBaseline = '';
+let allowLeave = false;
+let pendingDraft = null;
+let changeTimer = null;
+let draftTimer = null;
+let lastDraftAt = 0;
+let draftWarned = false;
+
+const draftFormEl = () => document.getElementById('docForm');
+const draftTitleEl = () => document.getElementById('DocTitle');
+const draftContentEl = () => document.getElementById('EditorContent');
+
+const draftHtmlToText = (html) => {
+  try {
+    const doc = new DOMParser().parseFromString(html || '', 'text/html');
+    doc.querySelectorAll('style,script').forEach((el) => el.remove());
+    return (doc.body.textContent || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+  } catch (err) {
+    return '';
+  }
+};
+
+const draftCanonicalHtml = () => (editor ? legacyStyleBlock() + editor.getHtml() : '');
+
+const draftSignature = () => {
+  const form = draftFormEl();
+  if (!form || !editor) { return ''; }
+  const skip = ['csrfmiddlewaretoken', 'baseVer', 'rowVer', 'tabKey', 'RevDiff', 'EditorContent'];
+  const parts = [];
+  new FormData(form).forEach((value, key) => {
+    if (skip.indexOf(key) === -1) { parts.push(key + '=' + String(value)); }
+  });
+  parts.sort();
+  parts.push('__content=' + draftCanonicalHtml());
+  return parts.join('\n');
+};
+
+const draftBaseVer = () => {
+  const el = document.getElementById('baseVer');
+  const n = el ? parseInt(el.value, 10) : 0;
+  return isNaN(n) ? 0 : n;
+};
+
+const draftTabKey = () => {
+  const el = document.getElementById('tabKey');
+  return el ? el.value : '';
+};
+
+const draftClock = (ts) => {
+  const d = ts ? new Date(ts) : new Date();
+  const pad = (n) => (n < 10 ? '0' + n : String(n));
+  return pad(d.getHours()) + ':' + pad(d.getMinutes());
+};
+
+const setDraftStatus = (text) => {
+  const box = document.getElementById('draftStatus');
+  const label = document.getElementById('draftStatusText');
+  if (!box || !label) { return; }
+  label.textContent = text || '';
+  box.hidden = !text;
+};
+
+const draftWarn = (message) => {
+  if (draftWarned) { return; }
+  draftWarned = true;
+  if (window.uiToast) { window.uiToast(message, 'warning'); }
+};
+
+const draftGet = (key) => {
+  try { return localStorage.getItem(key); } catch (err) { return null; }
+};
+
+const draftSet = (key, value) => {
+  try { localStorage.setItem(key, value); return true; } catch (err) { return false; }
+};
+
+const draftRemove = (key) => {
+  try { localStorage.removeItem(key); } catch (err) { /* 隐私模式忽略 */ }
+};
+
+const readDraft = (key, expectedDocId) => {
+  const raw = draftGet(key);
+  if (!raw) { return null; }
+  let draft = null;
+  try { draft = JSON.parse(raw); } catch (err) { draftRemove(key); return null; }
+  if (!draft || draft.v !== 1) { draftRemove(key); return null; }
+  if (Number(draft.docId || 0) !== Number(expectedDocId || 0)) { return null; }
+  if (!draft.savedAt || Date.now() - Number(draft.savedAt) > DRAFT_TTL) {
+    draftRemove(key);
+    return null;
+  }
+  return draft;
+};
+
+const draftMatchesServer = (draft) => {
+  const titleEl = draftTitleEl();
+  const initial = document.getElementById('InitialContent');
+  const serverTitle = titleEl ? titleEl.value.trim() : '';
+  const serverText = draftHtmlToText(initial ? initial.value : '');
+  return (draft.title || '').trim() === serverTitle
+    && draftHtmlToText(draft.content) === serverText;
+};
+
+const saveDraftNow = () => {
+  if (!draftReady || !draftAvailable || !editor) { return; }
+  if (draftSignature() === draftBaseline) {
+    draftRemove(draftKey);
+    setDraftStatus('');
+    return;
+  }
+  const titleEl = draftTitleEl();
+  const title = titleEl ? titleEl.value.trim() : '';
+  const content = legacyStyleBlock() + editor.getHtml();
+  if (!title && !draftHtmlToText(content)) {
+    draftRemove(draftKey);
+    setDraftStatus('');
+    return;
+  }
+  if (content.length > DRAFT_MAX_CHARS) {
+    draftWarn('正文过长，本机草稿已暂停；请及时保存到服务器');
+    return;
+  }
+  const payload = {
+    v: 1,
+    docId: draftDocId,
+    baseVer: draftBaseVer(),
+    tab: draftTabKey(),
+    title: title,
+    content: content,
+    savedAt: Date.now()
+  };
+  if (!draftSet(draftKey, JSON.stringify(payload))) {
+    draftAvailable = false;
+    setDraftStatus('');
+    draftWarn('浏览器本机存储不可用或空间不足，已停止自动暂存');
+    return;
+  }
+  lastDraftAt = payload.savedAt;
+  setDraftStatus('本机已暂存 ' + draftClock(lastDraftAt));
+};
+
+const scheduleDraft = () => {
+  if (!draftReady || !draftAvailable) { return; }
+  const now = Date.now();
+  if (now - lastDraftAt >= 10000) { saveDraftNow(); return; }
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraftNow, 1500);
+};
+
+const scheduleChange = () => {
+  if (!draftReady) { return; }
+  clearTimeout(changeTimer);
+  changeTimer = setTimeout(() => {
+    const changed = draftSignature() !== draftBaseline;
+    if (!changed) {
+      clearTimeout(draftTimer);
+      draftRemove(draftKey);
+      setDraftStatus('');
+      return;
+    }
+    // 用户已开始改当前版本：旧草稿不再作为恢复目标，交由自动暂存覆盖
+    if (pendingDraft) {
+      pendingDraft = null;
+      const banner = document.getElementById('draftBanner');
+      if (banner) { banner.hidden = true; }
+      if (window.uiToast) { window.uiToast('本机草稿已随当前编辑更新', 'info'); }
+    }
+    setDraftStatus('未保存');
+    scheduleDraft();
+  }, 250);
+};
+
+const restoreDraft = () => {
+  if (!pendingDraft || !editor) { return; }
+  try {
+    const raw = pendingDraft.content || '';
+    const html = raw ? adaptLegacyHtml(raw) : '<p><br></p>';
+    applyLegacyStyle();
+    editor.setHtml(html || '<p><br></p>');
+    const titleEl = draftTitleEl();
+    if (titleEl) { titleEl.value = pendingDraft.title || ''; }
+    const hidden = draftContentEl();
+    if (hidden) { hidden.value = legacyStyleBlock() + editor.getHtml(); }
+    updateWordCount();
+    pendingDraft = null;
+    const banner = document.getElementById('draftBanner');
+    if (banner) { banner.hidden = true; }
+    lastDraftAt = 0;
+    saveDraftNow();
+    if (window.uiToast) { window.uiToast('已恢复本机草稿，请检查后保存', 'success'); }
+  } catch (err) {
+    if (window.uiToast) { window.uiToast('本机草稿恢复失败，请手动复制内容', 'danger'); }
+  }
+};
+
+const discardDraft = () => {
+  draftRemove(draftKey);
+  pendingDraft = null;
+  const banner = document.getElementById('draftBanner');
+  if (banner) { banner.hidden = true; }
+  setDraftStatus('');
+  if (window.uiToast) { window.uiToast('已丢弃本机草稿', 'info'); }
+};
+
+const maybeOfferDraft = () => {
+  // 新稿保存成功后草稿会留在 :new 键；打开新稿时若内容与服务端一致，静默清理
+  if (draftDocId) {
+    const leftover = readDraft(newDraftKey, 0);
+    if (leftover && draftMatchesServer(leftover)) { draftRemove(newDraftKey); }
+  }
+  const draft = readDraft(draftKey, draftDocId);
+  if (!draft) { return; }
+  if (!(draft.title || '').trim() && !draftHtmlToText(draft.content)) {
+    draftRemove(draftKey);
+    return;
+  }
+  if (draftMatchesServer(draft)) {
+    draftRemove(draftKey);
+    return;
+  }
+  const snippet = (draft.title || '').trim();
+  const label = snippet
+    ? '「' + (snippet.length > 30 ? snippet.slice(0, 30) + '…' : snippet) + '」'
+    : '（无标题）';
+  let text = '发现本机草稿：' + label + '，' + draftClock(draft.savedAt) + ' 暂存（仅标题与正文）。';
+  if (draftDocId && Number(draft.baseVer || 0) < draftBaseVer()) {
+    text += ' 该稿此后已被更新，恢复后保存可能进入冲突对照。';
+  }
+  const labelEl = document.getElementById('draftBannerText');
+  const banner = document.getElementById('draftBanner');
+  if (!labelEl || !banner) { return; }
+  pendingDraft = draft;
+  labelEl.textContent = text;
+  banner.hidden = false;
+};
+
+const goBackAfterConfirm = (href) => {
+  allowLeave = true;
+  window.location.href = href;
+};
+
+const initDraftGuard = () => {
+  if (draftReady) { return; }
+  draftReady = true;
+  draftBaseline = draftSignature();
+  try {
+    const probe = DRAFT_PREFIX + 'probe';
+    localStorage.setItem(probe, '1');
+    localStorage.removeItem(probe);
+  } catch (err) {
+    draftAvailable = false;
+  }
+
+  document.addEventListener('input', scheduleChange, true);
+  document.addEventListener('change', scheduleChange, true);
+  const form = draftFormEl();
+  if (form) { form.addEventListener('click', scheduleChange, true); }
+
+  window.addEventListener('beforeunload', (event) => {
+    if (allowLeave) { return; }
+    if (draftSignature() === draftBaseline) { return; }
+    saveDraftNow();
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  window.addEventListener('pagehide', saveDraftNow);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { saveDraftNow(); }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) { allowLeave = false; }
+  });
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && String(event.key || '').toLowerCase() === 's') {
+      event.preventDefault();
+      if (form && form.requestSubmit) { form.requestSubmit(); }
+    }
+  });
+
+  const back = document.getElementById('docBack');
+  if (back) {
+    back.addEventListener('click', (event) => {
+      if (allowLeave || draftSignature() === draftBaseline) { return; }
+      event.preventDefault();
+      const href = back.getAttribute('href') || '/docs/';
+      if (window.uiConfirm) {
+        window.uiConfirm('当前修改尚未保存，确认返回稿件库？').then((ok) => {
+          if (ok) { goBackAfterConfirm(href); }
+        });
+      } else if (window.confirm('当前修改尚未保存，确认返回稿件库？')) {
+        goBackAfterConfirm(href);
+      }
+    });
+  }
+
+  const restore = document.getElementById('draftRestore');
+  const discard = document.getElementById('draftDiscard');
+  if (restore) { restore.addEventListener('click', restoreDraft); }
+  if (discard) { discard.addEventListener('click', discardDraft); }
+
+  maybeOfferDraft();
+};
+
 // —— 字数统计（编辑预估稿件长度用） ——
 // 口径与 Word「字数」一致：中日韩字符/全角符号逐个计 1，连续西文字母/数字串计 1 个词；
 // 空白与半角标点不计。取 editor.getText() 纯文本统计，不受 HTML 标签干扰。
@@ -489,7 +804,7 @@ const initEditor = () => {
           ]
         }
       },
-      onChange: (e) => { document.getElementById('EditorContent').value = legacyStyleBlock() + e.getHtml(); updateWordCount(); }
+      onChange: (e) => { document.getElementById('EditorContent').value = legacyStyleBlock() + e.getHtml(); updateWordCount(); scheduleChange(); }
     }
   });
   window.wangEditor.createToolbar({
@@ -507,6 +822,7 @@ const initEditor = () => {
   collabBaseHtml = document.getElementById('EditorContent').value;
   // 打开既有稿件时先显示一次初始字数
   updateWordCount();
+  initDraftGuard();
 
   // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
   // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）
@@ -595,6 +911,9 @@ const doSubmit = (e) => {
       ? makeRevDiff(collabBaseHtml, document.getElementById('EditorContent').value)
       : '';
   }
+  // 提交前落一次本机草稿：即使保存请求失败/冲突，内容仍可在下次打开时恢复
+  saveDraftNow();
+  allowLeave = true;
   showPageLoading('正在保存稿件…');
 };
 
@@ -843,7 +1162,10 @@ function downDocx(fmt) {
   document.getElementById('docxTitle').value = document.getElementById('DocTitle').value;
   document.getElementById('docxContent').value = legacyStyleBlock() + editor.getHtml();
   document.getElementById('docxFmt').value = fmt === 'odt' ? 'odt' : 'docx';
+  // 下载表单会让当前页发起一次请求；临时放行离开提示，避免把下载误判为未保存离开
+  allowLeave = true;
   document.getElementById('docxForm').submit();
+  setTimeout(() => { allowLeave = false; }, 1500);
 }
 document.querySelectorAll('[data-docx]').forEach((el) => {
   el.addEventListener('click', () => downDocx(el.getAttribute('data-docx')));
