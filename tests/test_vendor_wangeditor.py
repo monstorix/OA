@@ -95,11 +95,12 @@ def test_editor_toolbar_is_curated_for_daily_copy():
     config = js[start:end]
 
     for key in ("emotion", "blockquote", "todo", "codeBlock", "divider",
-                "bgColor", "headerSelect", "group-image", "group-video", "insertTable"):
+                "bgColor", "headerSelect", "insertLink", "group-image",
+                "group-video", "insertTable"):
         assert key not in config, "低频工具栏键仍在：%s" % key
     for key in ("bold", "underline", "italic", "through", "color", "clearStyle",
                 "fontFamily", "fontSize", "lineHeight", "bulletedList",
-                "numberedList", "group-indent", "group-justify", "insertLink",
+                "numberedList", "group-indent", "group-justify",
                 "undo", "redo", "formatPainter", "fullScreen"):
         assert key in config, "核心工具栏键缺失：%s" % key
 
@@ -128,4 +129,15 @@ def test_editor_toolbar_icons_are_bootstrap_icons():
     assert 'button[data-menu-key="fullScreen"]' in css
     assert ".doc-edit .w-e-bar-item button > svg:first-child" in css
     assert "width: 18px" in css
-    assert "\\f14d" in css and "\\f3de" in css
+    assert 'button[data-menu-key="color"] > svg:first-child' in css
+    assert "width: 15px" in css
+    assert "font-size: 15px" in css
+    assert ".doc-edit .w-e-bar-item > button { min-width: 34px; }" in css
+    assert "> i[data-fs-icon]" in css
+    assert 'button[data-menu-key="fullScreen"]::before' not in css
+    assert "\\f3de" in css
+    assert "body.editor-fullscreen .doc-side-col" in css
+    assert "body.editor-fullscreen .doc-panel-toggle" in css
+    assert "bi bi-arrows-fullscreen" in js
+    assert "data-fs-icon" in js
+    assert "docSideCol" in js and "side.close()" in js

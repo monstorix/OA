@@ -887,7 +887,6 @@ const initEditor = () => {
           iconSvg: EDITOR_ICONS.justify,
           menuKeys: ['justifyLeft', 'justifyCenter', 'justifyRight', 'justifyJustify']
         }, '|',
-        'insertLink', '|',
         'undo', 'redo', '|',
         'formatPainter', 'fullScreen'
       ]
@@ -902,6 +901,23 @@ const initEditor = () => {
   updateWordCount();
   initDraftGuard();
 
+  // 全屏按钮的图标由 getIcon 动态重建，用真实 <i> 承接 Bootstrap Icons，
+  // 避免与 toolbar tooltip 的 ::before 冲突；setIcon 清空按钮时自动补回。
+  const toolbarEl = document.getElementById('toolbar-container');
+  if (window.MutationObserver && toolbarEl) {
+    const ensureFsIcon = () => {
+      const btn = toolbarEl.querySelector('[data-menu-key="fullScreen"]');
+      if (!btn || btn.querySelector('i[data-fs-icon]')) { return; }
+      const icon = document.createElement('i');
+      icon.className = 'bi bi-arrows-fullscreen';
+      icon.setAttribute('data-fs-icon', '');
+      icon.setAttribute('aria-hidden', 'true');
+      btn.prepend(icon);
+    };
+    ensureFsIcon();
+    new MutationObserver(ensureFsIcon).observe(toolbarEl, { childList: true, subtree: true });
+  }
+
   // 全屏编辑时隐藏固定导航并取消页面顶部留白，避免工具栏被导航遮挡；
   // 退出全屏自动恢复（监视编辑区 class 变化，wangEditor 全屏会挂 w-e-full-screen-container）
   const editorArea = document.querySelector('.editor-area');
@@ -915,6 +931,12 @@ const initEditor = () => {
       document.querySelectorAll('.app-navbar, .app-subnav').forEach((el) => {
         el.classList.toggle('d-none', fs);
       });
+      // 移动端右栏是模态抽屉，<dialog> 在 top layer，z-index 压不住；
+      // 进入全屏时先关闭，避免抽屉盖在编辑器上。
+      if (fs && window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches) {
+        const side = document.getElementById('docSideCol');
+        if (side && side.open) { side.close(); }
+      }
     });
     fsObserver.observe(editorArea, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
   }
