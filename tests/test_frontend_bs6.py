@@ -455,6 +455,18 @@ def test_editor_tag_picker_separates_selected_and_filter():
 
 
 @pytest.mark.unit
+def test_pagination_jump_stays_compact():
+    """页码跳转不能沿用 input-group 的 width:100%，否则会撑满分页行并换行。"""
+    partial = _read(os.path.join(TEMPLATES, "partials", "pagination_bs6.html"))
+    assert "input-group input-group-sm page-jump" in partial
+
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert ".page-jump {" in css
+    assert "flex: 0 0 auto" in css
+    assert ".page-jump .page-jump-input" in css
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

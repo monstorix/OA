@@ -341,6 +341,15 @@ main { overflow-x: clip; }
   border-right: 0;
   color: var(--bs-fg-3);
 }
+/* 分页跳转：.input-group 默认 width:100%，在分页行会撑满整行并被迫换行 */
+.page-jump {
+  width: auto;
+  flex: 0 0 auto;
+}
+.page-jump .page-jump-input {
+  width: 4.5rem;
+  text-align: center;
+}
 .app-adv-btn {
   display: inline-flex;
   align-items: center;
