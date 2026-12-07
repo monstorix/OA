@@ -68,7 +68,7 @@
 <body>
 <div class="print-toolbar">
   <span>打印对话框会自动出现；如未出现，可</span>
-  <button type="button" id="manualPrintBtn" onclick="window.print()" disabled>手动打印</button>
+  <button type="button" id="manualPrintBtn" disabled>手动打印</button>
   <a id="pdfOpen" href="{{ raw_url|default:'#' }}" target="_blank" rel="noopener">打开 PDF</a>
   <span class="hint">完成后可直接关闭本窗口</span>
 </div>
@@ -83,6 +83,7 @@
   const statusEl = document.getElementById('printStatus');
   const container = document.getElementById('printPages');
   const manualBtn = document.getElementById('manualPrintBtn');
+  if (manualBtn) { manualBtn.addEventListener('click', () => window.print()); }
   const dataEl = document.getElementById('pdfData');
   const pdfUrl = (dataEl.dataset.url || '').trim();
   try {

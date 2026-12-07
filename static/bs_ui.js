@@ -139,6 +139,33 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
+  /* 分页跳转：输入框回车或点「跳转」，URL 前缀写在 data-page-go */
+  function pageGoFrom(el) {
+    var base = el.getAttribute('data-page-go');
+    if (base && window.goPage) { window.goPage(base); }
+  }
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest ? event.target.closest('button[data-page-go]') : null;
+    if (!el) { return; }
+    event.preventDefault();
+    pageGoFrom(el);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter') { return; }
+    var el = event.target.closest ? event.target.closest('input[data-page-go]') : null;
+    if (!el) { return; }
+    event.preventDefault();
+    pageGoFrom(el);
+  });
+
+  /* 刷新当前页：声明式 data-reload，避免内联 location.reload() */
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest ? event.target.closest('[data-reload]') : null;
+    if (!el) { return; }
+    event.preventDefault();
+    window.location.reload();
+  });
+
   /* 临时提示：服务端渲染的 flash 带 data-auto-dismiss="毫秒"，到点自动关闭；
      常驻提示（警告、范围说明）不写这个属性，保留到用户手动关闭。 */
   function initAutoDismiss() {

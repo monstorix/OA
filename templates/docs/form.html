@@ -28,9 +28,9 @@
           <i class="bi bi-file-earmark-text me-1"></i>下载文档
         </button>
         <div class="menu">
-          <button class="menu-item" type="button" onclick="downDocx('docx');">文字文档（DOCX）</button>
+          <button class="menu-item" type="button" data-docx="docx">文字文档（DOCX）</button>
           {% if odf_available %}
-            <button class="menu-item" type="button" onclick="downDocx('odt');">文字文档（ODT）</button>
+            <button class="menu-item" type="button" data-docx="odt">文字文档（ODT）</button>
           {% endif %}
         </div>
       </div>
@@ -62,7 +62,7 @@
     </div>
   {% endif %}
 
-  <form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post" onsubmit="return v2Submit(event);">
+  <form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post">
     {% csrf_token %}
     <input type="hidden" name="baseVer" id="baseVer" value="{{ base_ver }}">
     <input type="hidden" name="rowVer" id="rowVer" value="{{ row_ver }}">
@@ -75,7 +75,7 @@
           <input class="form-control flex-grow-1" type="text" id="DocTitle" name="DocTitle" maxlength="100"
                  placeholder="在此输入稿件标题" value="{{ title }}">
           {% if revision_items %}
-            <button type="button" class="btn-outline theme-secondary btn-sm flex-shrink-0" onclick="toggleRevPanel();"
+            <button type="button" class="btn-outline theme-secondary btn-sm flex-shrink-0" data-rev-toggle
                     title="查看本稿的历次修改（当前版本 v{{ base_ver }}）">
               <i class="bi bi-clock-history me-1"></i>修改记录
               <span class="badge badge-subtle theme-primary ms-1">{{ revision_total }}</span>
@@ -186,7 +186,7 @@
               <input type="text" id="tagSearch" class="form-control form-control-sm"
                      placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
               <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0 d-none"
-                     value="展开全部" onclick="toggleTagList();">
+                     value="展开全部">
             </div>
             <span id="tagList" class="d-block mt-2"></span>
             {% if not tag_json %}
@@ -220,7 +220,7 @@
               {% if revision_total > revision_items|length %}<span class="rev-count fs-sm">（最近 {{ revision_items|length }} 条 / 共 {{ revision_total }} 条）</span>{% endif %}
               <span class="badge badge-subtle theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
             </h2>
-            <button type="button" class="btn-close" aria-label="关闭" onclick="toggleRevPanel();"></button>
+            <button type="button" class="btn-close" aria-label="关闭" data-rev-toggle></button>
           </div>
           <div class="rev-filter">
             <label class="d-inline-flex align-items-center gap-1 small" for="revOnlyEditor">
@@ -291,39 +291,6 @@
     var box = document.getElementById('docSavingOverlay');
     if (box) { box.hidden = true; }
   };
-
-  /* 文档下载：把当前编辑器内容交给服务端生成 DOCX，可再转 ODT（支持未保存草稿） */
-  function downDocx(fmt) {
-    if (!editor) { uiToast('编辑器尚未加载完成，请稍候再下载', 'danger'); return; }
-    document.getElementById('docxTitle').value = document.getElementById('DocTitle').value;
-    document.getElementById('docxContent').value = legacyStyleBlock() + editor.getHtml();
-    document.getElementById('docxFmt').value = fmt === 'odt' ? 'odt' : 'docx';
-    document.getElementById('docxForm').submit();
-  }
-
-  function v2Submit(e) {
-    var titleInput = document.getElementById('DocTitle');
-    if (!titleInput.value.trim()) {
-      if (e) { e.preventDefault(); }
-      uiToast('标题不可为空', 'danger');
-      titleInput.focus();
-      return false;
-    }
-    if (!editor) {
-      if (e) { e.preventDefault(); }
-      uiToast('编辑器尚未加载完成，请稍候再保存', 'danger');
-      return false;
-    }
-    document.getElementById('EditorContent').value = legacyStyleBlock() + editor.getHtml();
-    var revDiffEl = document.getElementById('RevDiff');
-    if (revDiffEl) {
-      revDiffEl.value = (window.makeRevDiff && typeof collabBaseHtml === 'string')
-        ? makeRevDiff(collabBaseHtml, document.getElementById('EditorContent').value)
-        : '';
-    }
-    showPageLoading('正在保存稿件…');
-    return true;
-  }
 
   /* 原生 dialog 已自带 Esc 关闭行为，无需额外兜底 */
 </script>

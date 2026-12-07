@@ -23,11 +23,10 @@ Bootstrap 6 通用分页条。用法：
     </ul>
     <div class="input-group input-group-sm">
       <input type="text" id="pgnum" class="form-control page-jump-input" data-max="{{ total_pages }}"
-             value="{{ page }}"
-             onkeydown="if(event.keyCode===13){goPage('{{ page_url }}{{ page_base }}');}">
+             value="{{ page }}" data-page-go="{{ page_url }}{{ page_base }}">
       <span class="input-group-text">页</span>
       <button class="btn-outline theme-secondary" type="button"
-              onclick="goPage('{{ page_url }}{{ page_base }}')">跳转</button>
+              data-page-go="{{ page_url }}{{ page_base }}">跳转</button>
     </div>
   </div>
 </nav>

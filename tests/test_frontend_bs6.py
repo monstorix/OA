@@ -327,6 +327,34 @@ def test_password_fields_match_server_policy():
 
 
 @pytest.mark.unit
+def test_no_inline_event_handlers():
+    """事件统一走 data-* 委托，模板不再写 onclick/onsubmit 等内联处理器。"""
+    pattern = re.compile(
+        r"\son(?:click|submit|change|input|load|focus|blur|keydown|keyup)\s*=", re.I)
+    bad = []
+    for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):
+        if pattern.search(_read(path)):
+            bad.append(os.path.relpath(path, ROOT))
+    assert not bad, "模板仍存在内联事件处理器：\n%s" % "\n".join(
+        "   " + path for path in bad)
+
+
+@pytest.mark.unit
+def test_declarative_event_hooks_present():
+    """分页、刷新与编辑器工具栏动作已改为声明式钩子。"""
+    bs_ui = _read(os.path.join(STATIC, "bs_ui.js"))
+    assert "data-page-go" in bs_ui and "data-reload" in bs_ui
+    pagination = _read(os.path.join(TEMPLATES, "partials", "pagination_bs6.html"))
+    assert pagination.count("data-page-go") == 2, "分页输入框与按钮都应声明 data-page-go"
+    doc_edit = _read(os.path.join(STATIC, "doc_edit.js"))
+    for token in ("data-docx", "data-rev-toggle", "toggleTagList"):
+        assert token in doc_edit, "doc_edit.js 缺少声明式钩子：%s" % token
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    assert "onsubmit=" not in form and "v2Submit" not in form, \
+        "保存校验应统一由 doc_edit.js 的 doSubmit 接管"
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

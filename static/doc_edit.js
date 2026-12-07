@@ -563,7 +563,7 @@ window.addEventListener('DOMContentLoaded', checkSessionNow);
 
 const doSubmit = (e) => {
   const titleInput = document.getElementById('DocTitle');
-  if (titleInput.value === '') {
+  if (!titleInput.value.trim()) {
     e.preventDefault();
     uiToast('标题不可为空', 'is-danger');
     titleInput.focus();
@@ -591,10 +591,15 @@ const doSubmit = (e) => {
   // 修改痕迹：基线（打开时内容）与最终内容的文本级 diff，供修改记录展示
   const revDiffEl = document.getElementById('RevDiff');
   if (revDiffEl) {
-    revDiffEl.value = window.makeRevDiff ? makeRevDiff(collabBaseHtml, document.getElementById('EditorContent').value) : '';
+    revDiffEl.value = (window.makeRevDiff && typeof collabBaseHtml === 'string')
+      ? makeRevDiff(collabBaseHtml, document.getElementById('EditorContent').value)
+      : '';
   }
   showPageLoading('正在保存稿件…');
 };
+
+const editForm = document.getElementById('docForm');
+if (editForm) { editForm.addEventListener('submit', doSubmit); }
 
 /* 修改记录浮窗（Bulma modal）+ 翻页浏览：整篇各处都有改动时单条 diff 就很长，
    平铺列表上下翻找低效——改为逐条翻看（‹ › 按钮与 ←/→ 方向键），每次只显示一条；
@@ -638,6 +643,9 @@ const doSubmit = (e) => {
   window.toggleRevPanel = function () {
     if (revModal.open) { revModal.close(); } else { revModal.showModal(); revApply(); }
   };
+  document.querySelectorAll('[data-rev-toggle]').forEach(function (el) {
+    el.addEventListener('click', function () { window.toggleRevPanel(); });
+  });
   document.addEventListener('keydown', function (e) {
     if (revModal.open && revView.length > 1) {
       if (e.key === 'ArrowLeft') { e.preventDefault(); revShow(revIdx - 1); }
@@ -782,6 +790,8 @@ const toggleTagList = () => {
   tagExpanded = !tagExpanded;
   renderTagList(document.getElementById('tagSearch').value);
 };
+const tagToggleBtn = document.getElementById('tagToggle');
+if (tagToggleBtn) { tagToggleBtn.addEventListener('click', toggleTagList); }
 
 const tagSearchInput = document.getElementById('tagSearch');
 if (tagSearchInput) {
@@ -826,6 +836,18 @@ if (printForm) {
     }
   });
 }
+
+/* 文档下载：把当前编辑器内容交给服务端生成 DOCX，可再转 ODT（支持未保存草稿） */
+function downDocx(fmt) {
+  if (!editor) { uiToast('编辑器尚未加载完成，请稍候再下载', 'danger'); return; }
+  document.getElementById('docxTitle').value = document.getElementById('DocTitle').value;
+  document.getElementById('docxContent').value = legacyStyleBlock() + editor.getHtml();
+  document.getElementById('docxFmt').value = fmt === 'odt' ? 'odt' : 'docx';
+  document.getElementById('docxForm').submit();
+}
+document.querySelectorAll('[data-docx]').forEach((el) => {
+  el.addEventListener('click', () => downDocx(el.getAttribute('data-docx')));
+});
 
 // 返回稿件列表（弹窗模式先关闭本窗口；其余直接回列表）
 const returnToList = () => {
