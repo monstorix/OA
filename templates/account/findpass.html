@@ -24,19 +24,20 @@
           {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
         {% endif %}
         {% if step == 1 %}
-          <form method="post" action="{% url 'findpass' %}">
+          <form method="post" action="{% url 'findpass' %}" data-bs-validate novalidate>
             {% csrf_token %}
             <input type="hidden" name="step" value="1">
             <div class="mb-3">
               <label class="form-label" for="fp-name">用户名</label>
               <input class="form-control form-control-sm" type="text" id="fp-name" name="name" maxlength="20"
-                     autocomplete="username" required>
+                     autocomplete="username" aria-describedby="fp-name-error" required>
+              <div class="invalid-feedback" id="fp-name-error">请输入用户名（最长 20 字）。</div>
             </div>
             <button class="btn-solid theme-primary w-100 mt-3" type="submit">下一步：验证密保问题</button>
           </form>
           <p class="form-text text-center mt-3 mb-0">尚未设置密保的用户请联系管理员重置密码。</p>
         {% else %}
-          <form method="post" action="{% url 'findpass' %}">
+          <form method="post" action="{% url 'findpass' %}" data-bs-validate novalidate>
             {% csrf_token %}
             <input type="hidden" name="step" value="2">
             <div class="mb-3">
@@ -50,17 +51,24 @@
             <div class="mb-3">
               <label class="form-label" for="fp-ans">密保答案</label>
               <input class="form-control form-control-sm" type="password" id="fp-ans" name="ans" maxlength="50"
-                     autocomplete="off" required>
+                     autocomplete="off" aria-describedby="fp-ans-error" required>
+              <div class="invalid-feedback" id="fp-ans-error">请填写密保答案。</div>
             </div>
             <div class="mb-3">
               <label class="form-label" for="fp-np1">新密码</label>
-              <input class="form-control form-control-sm" type="password" id="fp-np1" name="np1" maxlength="32"
-                     placeholder="6-32 位" autocomplete="new-password" required>
+              <input class="form-control form-control-sm" type="password" id="fp-np1" name="np1"
+                     minlength="8" maxlength="64" placeholder="8-64 位"
+                     autocomplete="new-password" aria-describedby="fp-np1-help fp-np1-error" required>
+              <div class="form-text" id="fp-np1-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+              <div class="invalid-feedback" id="fp-np1-error">新密码须为 8-64 位。</div>
             </div>
             <div class="mb-3">
               <label class="form-label" for="fp-np2">确认新密码</label>
-              <input class="form-control form-control-sm" type="password" id="fp-np2" name="np2" maxlength="32"
-                     autocomplete="new-password" required>
+              <input class="form-control form-control-sm" type="password" id="fp-np2" name="np2"
+                     minlength="8" maxlength="64" autocomplete="new-password"
+                     data-match="#fp-np1" data-match-message="两次输入的新密码不一致"
+                     aria-describedby="fp-np2-error" required>
+              <div class="invalid-feedback" id="fp-np2-error">请再次输入与上方一致的新密码。</div>
             </div>
             <p class="form-text mb-2">剩余尝试次数：<span class="badge badge-subtle theme-secondary">{{ tries_left }} / 5</span></p>
             <button class="btn-solid theme-primary w-100" type="submit">重置密码</button>

@@ -22,22 +22,30 @@
         {% if error %}
           {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=error only %}
         {% endif %}
-        <form method="post" action="{% url 'register' %}">
+        <form method="post" action="{% url 'register' %}" data-bs-validate novalidate>
           {% csrf_token %}
           <div class="mb-3">
             <label class="form-label" for="reg-name">用户名</label>
             <input class="form-control form-control-sm" type="text" id="reg-name" name="name" maxlength="20"
-                   value="{{ form.name }}" placeholder="登录用，最长 20 字" autocomplete="username" required>
+                   value="{{ form.name }}" placeholder="登录用，最长 20 字" autocomplete="username"
+                   aria-describedby="reg-name-error" required>
+            <div class="invalid-feedback" id="reg-name-error">请输入用户名（最长 20 字）。</div>
           </div>
           <div class="mb-3">
             <label class="form-label" for="reg-pass">密码</label>
-            <input class="form-control form-control-sm" type="password" id="reg-pass" name="pass" maxlength="32"
-                   placeholder="6-32 位" autocomplete="new-password" required>
+            <input class="form-control form-control-sm" type="password" id="reg-pass" name="pass"
+                   minlength="8" maxlength="64" placeholder="8-64 位"
+                   autocomplete="new-password" aria-describedby="reg-pass-help reg-pass-error" required>
+            <div class="form-text" id="reg-pass-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+            <div class="invalid-feedback" id="reg-pass-error">密码须为 8-64 位。</div>
           </div>
           <div class="mb-3">
             <label class="form-label" for="reg-pass2">确认密码</label>
-            <input class="form-control form-control-sm" type="password" id="reg-pass2" name="pass2" maxlength="32"
-                   autocomplete="new-password" required>
+            <input class="form-control form-control-sm" type="password" id="reg-pass2" name="pass2"
+                   minlength="8" maxlength="64" autocomplete="new-password"
+                   data-match="#reg-pass" data-match-message="两次输入的密码不一致"
+                   aria-describedby="reg-pass2-error" required>
+            <div class="invalid-feedback" id="reg-pass2-error">请再次输入与上方一致的密码。</div>
           </div>
 
           <h2 class="h6 mt-4 mb-1">密保设置 <span class="badge badge-subtle theme-info">推荐</span></h2>

@@ -160,6 +160,63 @@
     initAutoDismiss();
   }
 
+  /* 表单校验：form[data-bs-validate] 提交前统一走浏览器约束校验，并把
+     无效字段标成 BS6 的 is-invalid（配合相邻的 .invalid-feedback）。
+     data-match 用于「确认密码」这类跨字段校验，值为目标字段选择器。 */
+  function matchMessage(el) {
+    var other = document.querySelector(el.getAttribute('data-match'));
+    if (!other) { return ''; }
+    if (!el.value && !other.value) { return ''; }
+    if (el.value === other.value) { return ''; }
+    return el.getAttribute('data-match-message') || '两次输入不一致';
+  }
+
+  function syncMatchFields() {
+    document.querySelectorAll('[data-match]').forEach(function (el) {
+      el.setCustomValidity(matchMessage(el));
+    });
+  }
+
+  function markInvalid(el, invalid) {
+    if (invalid) {
+      el.classList.add('is-invalid');
+      el.setAttribute('aria-invalid', 'true');
+    } else {
+      el.classList.remove('is-invalid');
+      el.removeAttribute('aria-invalid');
+    }
+  }
+
+  function onFieldEdit(event) {
+    var el = event.target;
+    if (!el || !el.form || !el.form.hasAttribute || !el.form.hasAttribute('data-bs-validate')) { return; }
+    syncMatchFields();
+    Array.prototype.forEach.call(el.form.elements, function (field) {
+      if (field.classList && field.classList.contains('is-invalid') && field.checkValidity()) {
+        markInvalid(field, false);
+      }
+    });
+  }
+  document.addEventListener('input', onFieldEdit, true);
+  document.addEventListener('change', onFieldEdit, true);
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form || !form.hasAttribute || !form.hasAttribute('data-bs-validate')) { return; }
+    syncMatchFields();
+    var invalid = Array.prototype.filter.call(form.elements, function (el) {
+      return el.willValidate && !el.checkValidity();
+    });
+    if (!invalid.length) { return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    invalid.forEach(function (el) { markInvalid(el, true); });
+    var first = invalid[0];
+    if (first.focus) { first.focus({ preventScroll: true }); }
+    if (first.scrollIntoView) { first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    toast('请检查表单中标红的字段', 'warning');
+  }, true);
+
   window.uiToast = toast;
   window.uiConfirm = confirm;
 

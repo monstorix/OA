@@ -279,6 +279,54 @@ def test_ui_visibility_uses_bs6_d_none():
 
 
 @pytest.mark.unit
+def test_forms_use_bs6_native_validation():
+    """表单走 BS6 的 data-bs-validate + is-invalid，不再使用 BS5 的 was-validated。"""
+    js = _read(os.path.join(STATIC, "bs_ui.js"))
+    for token in ("data-bs-validate", "is-invalid", "data-match", "aria-invalid"):
+        assert token in js, "bs_ui.js 缺少表单校验能力：%s" % token
+
+    forms = [
+        ("core", "login.html"),
+        ("account", "register.html"),
+        ("account", "findpass.html"),
+        ("account", "myinfo.html"),
+        ("users", "form.html"),
+    ]
+    with open(os.path.join(ROOT, "static", "vendor", "bootstrap6", "bootstrap.min.css"),
+              encoding="utf-8") as fh:
+        bs6_css = fh.read()
+    assert "was-validated" not in bs6_css, "BS6 已无 was-validated，请改用 data-bs-validate"
+
+    for folder, name in forms:
+        text = _read(os.path.join(TEMPLATES, folder, name))
+        where = os.path.join(folder, name)
+        assert "data-bs-validate" in text, "%s 未启用 BS6 表单校验" % where
+        assert "novalidate" in text, "%s 未关闭浏览器默认校验气泡" % where
+        assert "invalid-feedback" in text, "%s 缺少错误提示元素" % where
+        assert 'maxlength="32"' not in text, "%s 密码长度仍为旧的 32" % where
+        assert "6-32 位" not in text, "%s 仍提示旧的 6-32 位" % where
+
+
+@pytest.mark.unit
+def test_password_fields_match_server_policy():
+    """前端密码字段与服务端 password_error 的 8-64 位保持一致，并校验两次一致。"""
+    for name in ("register.html", "findpass.html", "myinfo.html"):
+        text = _read(os.path.join(TEMPLATES, "account", name))
+        assert 'minlength="8"' in text and 'maxlength="64"' in text, \
+            "%s 密码长度未对齐服务端 8-64 位" % name
+    text = _read(os.path.join(TEMPLATES, "users", "form.html"))
+    assert 'minlength="8"' in text and 'maxlength="64"' in text, \
+        "users/form.html 密码长度未对齐服务端 8-64 位"
+    assert 'data-match="#reg-pass"' in _read(
+        os.path.join(TEMPLATES, "account", "register.html"))
+    assert 'data-match="#fp-np1"' in _read(
+        os.path.join(TEMPLATES, "account", "findpass.html"))
+    assert 'data-match="#mi-np1"' in _read(
+        os.path.join(TEMPLATES, "account", "myinfo.html"))
+    assert 'data-match="#u-pass"' in text
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

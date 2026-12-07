@@ -18,28 +18,36 @@
     <section class="card card-body h-100">
       <h2 class="h5 mb-2">账号信息</h2>
       <p class="fg-3 small mb-3">当前身份：{{ user_obj.username }}（{{ user_obj.role_label }}）</p>
-      <form method="post" action="{% url 'myinfo' %}">
+      <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
         {% csrf_token %}
         <input type="hidden" name="action" value="profile">
         <div class="mb-3">
           <label class="form-label" for="mi-name">用户名</label>
           <input class="form-control form-control-sm" type="text" id="mi-name" name="user_name" maxlength="20"
-                 value="{{ user_obj.username }}" required>
+                 value="{{ user_obj.username }}" aria-describedby="mi-name-error" required>
+          <div class="invalid-feedback" id="mi-name-error">请输入用户名（最长 20 字）。</div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="mi-np1">新密码（留空则不修改）</label>
-          <input class="form-control form-control-sm" type="password" id="mi-np1" name="new_pass" maxlength="32"
-                 placeholder="6-32 位" autocomplete="new-password">
+          <input class="form-control form-control-sm" type="password" id="mi-np1" name="new_pass"
+                 minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password"
+                 aria-describedby="mi-np1-help mi-np1-error">
+          <div class="form-text" id="mi-np1-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+          <div class="invalid-feedback" id="mi-np1-error">新密码须为 8-64 位。</div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="mi-np2">确认新密码</label>
-          <input class="form-control form-control-sm" type="password" id="mi-np2" name="new_pass2" maxlength="32"
-                 autocomplete="new-password">
+          <input class="form-control form-control-sm" type="password" id="mi-np2" name="new_pass2"
+                 minlength="8" maxlength="64" autocomplete="new-password"
+                 data-match="#mi-np1" data-match-message="两次输入的新密码不一致"
+                 aria-describedby="mi-np2-error">
+          <div class="invalid-feedback" id="mi-np2-error">请再次输入与上方一致的新密码。</div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="mi-old">当前登录密码（确认身份）</label>
-          <input class="form-control form-control-sm" type="password" id="mi-old" name="old_pass" maxlength="32"
-                 autocomplete="current-password" required>
+          <input class="form-control form-control-sm" type="password" id="mi-old" name="old_pass" maxlength="64"
+                 autocomplete="current-password" aria-describedby="mi-old-error" required>
+          <div class="invalid-feedback" id="mi-old-error">请输入当前登录密码。</div>
         </div>
         <button class="btn-solid theme-primary btn-sm" type="submit">
           <i class="bi bi-save me-1"></i>保存资料
@@ -64,7 +72,7 @@
       {% else %}
         <p class="form-text mb-2">尚未设置密保问题：忘记密码时只能联系管理员重置。建议现在设置。</p>
       {% endif %}
-      <form method="post" action="{% url 'myinfo' %}">
+      <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
         {% csrf_token %}
         <input type="hidden" name="action" value="sq">
         <div class="mb-3">
@@ -84,12 +92,15 @@
         <div class="mb-3">
           <label class="form-label" for="sq_a">密保答案</label>
           <input class="form-control form-control-sm" type="text" id="sq_a" name="sq_a" maxlength="50"
-                 placeholder="填写新的密保答案" autocomplete="off" required>
+                 placeholder="填写新的密保答案" autocomplete="off"
+                 aria-describedby="sq_a-error" required>
+          <div class="invalid-feedback" id="sq_a-error">请填写密保答案。</div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="sq_pass">当前登录密码（确认身份）</label>
-          <input class="form-control form-control-sm" type="password" id="sq_pass" name="old_pass" maxlength="32"
-                 autocomplete="current-password" required>
+          <input class="form-control form-control-sm" type="password" id="sq_pass" name="old_pass" maxlength="64"
+                 autocomplete="current-password" aria-describedby="sq_pass-error" required>
+          <div class="invalid-feedback" id="sq_pass-error">请输入当前登录密码。</div>
         </div>
         <button class="btn-solid theme-primary btn-sm" type="submit">
           <i class="bi bi-shield-check me-1"></i>保存密保

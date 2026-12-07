@@ -17,12 +17,14 @@
         <p class="fg-3 small mb-3">用户 ID：{{ target.id }}{% if is_self %}（当前登录账号）{% endif %}</p>
       {% endif %}
       {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=error only %}
-      <form method="post" action="{% if target %}{% url 'user_edit' target.id %}{% else %}{% url 'user_new' %}{% endif %}">
+      <form method="post" action="{% if target %}{% url 'user_edit' target.id %}{% else %}{% url 'user_new' %}{% endif %}"
+            data-bs-validate novalidate>
         {% csrf_token %}
         <div class="mb-3">
           <label class="form-label" for="u-name">用户名</label>
           <input class="form-control form-control-sm" type="text" id="u-name" name="username" maxlength="20"
-                 value="{{ form.username }}" required>
+                 value="{{ form.username }}" aria-describedby="u-name-error" required>
+          <div class="invalid-feedback" id="u-name-error">请输入用户名（最长 20 字）。</div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="u-role">身份组</label>
@@ -44,13 +46,19 @@
         </div>
         <div class="mb-3">
           <label class="form-label" for="u-pass">{% if target %}新密码（留空则不修改）{% else %}密码{% endif %}</label>
-          <input class="form-control form-control-sm" type="password" id="u-pass" name="password" maxlength="32"
-                 placeholder="6-32 位" autocomplete="new-password"{% if not target %} required{% endif %}>
+          <input class="form-control form-control-sm" type="password" id="u-pass" name="password"
+                 minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password"
+                 aria-describedby="u-pass-help u-pass-error"{% if not target %} required{% endif %}>
+          <div class="form-text" id="u-pass-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+          <div class="invalid-feedback" id="u-pass-error">密码须为 8-64 位。</div>
         </div>
         <div class="mb-3">
           <label class="form-label" for="u-pass2">确认密码</label>
-          <input class="form-control form-control-sm" type="password" id="u-pass2" name="password2" maxlength="32"
-                 autocomplete="new-password"{% if not target %} required{% endif %}>
+          <input class="form-control form-control-sm" type="password" id="u-pass2" name="password2"
+                 minlength="8" maxlength="64" autocomplete="new-password"
+                 data-match="#u-pass" data-match-message="两次输入的密码不一致"
+                 aria-describedby="u-pass2-error"{% if not target %} required{% endif %}>
+          <div class="invalid-feedback" id="u-pass2-error">请再次输入与上方一致的密码。</div>
         </div>
         <div class="d-flex gap-2 mt-3">
           <button class="btn-solid theme-primary btn-sm" type="submit">

@@ -19,18 +19,22 @@
       {% if error %}
         {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=error only %}
       {% endif %}
-      <form method="post" action="{% url 'login' %}">
+      <form method="post" action="{% url 'login' %}" data-bs-validate novalidate>
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ next }}">
         <div class="mb-3">
           <label class="form-label" for="username">用户名</label>
           <input class="form-control" type="text" id="username" name="username"
-                 maxlength="20" value="{{ username }}" autocomplete="username" required autofocus>
+                 maxlength="20" value="{{ username }}" autocomplete="username"
+                 aria-describedby="username-error" required autofocus>
+          <div class="invalid-feedback" id="username-error">请输入用户名（最长 20 字）。</div>
         </div>
         <div class="mb-4">
           <label class="form-label" for="password">密码</label>
           <input class="form-control" type="password" id="password" name="password"
-                 maxlength="32" autocomplete="current-password" required>
+                 maxlength="64" autocomplete="current-password"
+                 aria-describedby="password-error" required>
+          <div class="invalid-feedback" id="password-error">请输入密码。</div>
         </div>
         <button class="btn-solid theme-primary w-100" type="submit">登录</button>
       </form>
