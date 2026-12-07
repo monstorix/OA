@@ -30,11 +30,10 @@ var ensureRepCb = function (uid) {
   if (!cb) {
     cb = document.createElement('input');
     cb.type = 'checkbox';
-    cb.className = 'rep-cb me-1';
+    cb.className = 'rep-cb me-1 d-none';
     cb.name = 'rep_' + uid;
     cb.value = '1';
     cb.checked = true;
-    cb.style.display = 'none';
     document.getElementById('repListBox').appendChild(cb);
   } else if (!cb.checked) {
     cb.checked = true;
@@ -61,17 +60,17 @@ function renderReps() {
   list.forEach(function (uid) {
     var isMain = (String(uid) === String(mainUid));
     var cur = (repScores[uid] !== undefined) ? repScores[uid] : '';
-    var mainHtml = isMain ? '<span class="small fg-3" style="flex:none;">主记</span>' : '';
+    var mainHtml = isMain ? '<span class="small fg-3 flex-shrink-0">主记</span>' : '';
     var scoreHtml = (cur !== '') ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="fg-3">尚未评分</span>';
     var delHtml = isMain ? '' : '<button type="button" class="btn-subtle theme-danger btn-sm rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>';
     var badge;
     if (isMain && isEditorUiJs) {
       // 编辑端：主记者徽章即改派入口（▾ 指示可点击，弹出姓名搜索点选浮层）
-      badge = '<button type="button" class="badge theme-primary main-pick-btn" title="点击改派主记者" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '<span style="font-size:.75em;margin-left:.3em;">▾</span></button>';
+      badge = '<button type="button" class="badge theme-primary main-pick-btn doc-rep-badge" title="点击改派主记者">' + escHtmlS(repNameOf(uid)) + '<span class="small ms-1">▾</span></button>';
     } else {
-      badge = '<span class="badge ' + (isMain ? 'theme-primary' : 'theme-secondary') + '" style="min-width:6em;justify-content:center;">' + escHtmlS(repNameOf(uid)) + '</span>';
+      badge = '<span class="badge ' + (isMain ? 'theme-primary' : 'theme-secondary') + ' doc-rep-badge">' + escHtmlS(repNameOf(uid)) + '</span>';
     }
-    rows += '<div class="d-flex align-items-center mb-1" style="gap:.4rem;flex-wrap:wrap;">' + badge + mainHtml +
+    rows += '<div class="d-flex align-items-center flex-wrap gap-2 mb-1">' + badge + mainHtml +
       '<span>' + scoreHtml + '</span>' + delHtml + '</div>';
   });
   document.getElementById('repRows').innerHTML = rows || '<span class="fg-3 small">未绑定记者</span>';
@@ -95,7 +94,7 @@ document.addEventListener('click', function (e) {
 // 用户量大时以搜索定位，替代难以翻找的原生下拉
 var mainPick = document.getElementById('mainPick');
 function hideMainPick() {
-  if (mainPick) mainPick.style.display = 'none';
+  if (mainPick) mainPick.classList.add('d-none');
 }
 function renderMainPick(kw) {
   if (!mainPick) return;
@@ -113,10 +112,10 @@ if (mainPick) {
   document.addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('.main-pick-btn') : null;
     if (btn) {
-      if (mainPick.style.display === 'none') {
+      if (mainPick.classList.contains('d-none')) {
         renderMainPick('');
         document.getElementById('mainPickSearch').value = '';
-        mainPick.style.display = 'block';
+        mainPick.classList.remove('d-none');
         document.getElementById('mainPickSearch').focus();
       } else {
         hideMainPick();
@@ -151,7 +150,7 @@ document.addEventListener('input', function (e) {
   if (e.target.id === 'repSearch') {
     var kw = e.target.value.trim();
     document.querySelectorAll('#repListBox .doc-rep-row').forEach(function (row) {
-      row.style.display = (kw === '' || row.getAttribute('data-name').indexOf(kw) >= 0) ? '' : 'none';
+      row.classList.toggle('d-none', !(kw === '' || row.getAttribute('data-name').indexOf(kw) >= 0));
     });
   }
 });
@@ -517,10 +516,10 @@ const initEditor = () => {
       const fs = editorArea.classList.contains('w-e-full-screen-container') ||
         !!editorArea.querySelector('.w-e-full-screen-container');
       document.body.classList.toggle('editor-fullscreen', fs);
-      // CSS 已按 body.editor-fullscreen 隐藏两级导航；这里保留内联兜底，
+      // CSS 已按 body.editor-fullscreen 隐藏两级导航；这里用 d-none 兜底，
       // 避免旧缓存或缺 CSS 时子栏仍压在工具栏上。
       document.querySelectorAll('.app-navbar, .app-subnav').forEach((el) => {
-        el.style.display = fs ? 'none' : '';
+        el.classList.toggle('d-none', fs);
       });
     });
     fsObserver.observe(editorArea, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
@@ -557,7 +556,7 @@ const setSessionAlive = (ok) => {
     document.getElementById('sessReLogin').addEventListener('click', () => { window.open('/login/', '_blank'); });
     document.getElementById('sessCheckBack').addEventListener('click', checkSessionNow);
   }
-  b.style.display = ok ? 'none' : 'flex';
+  b.classList.toggle('d-none', ok);
 };
 setInterval(checkSessionNow, 10 * 60 * 1000);
 window.addEventListener('DOMContentLoaded', checkSessionNow);
@@ -772,10 +771,10 @@ const renderTagList = (kwRaw) => {
   // 展开按钮：仅在无搜索关键字且未选标签数超过默认展示数时出现
   const toggle = document.getElementById('tagToggle');
   if (kw === '' && unselected.length > items.length) {
-    toggle.style.display = '';
+    toggle.classList.remove('d-none');
     toggle.value = tagExpanded ? '收起' : '展开全部';
   } else {
-    toggle.style.display = 'none';
+    toggle.classList.add('d-none');
   }
 };
 

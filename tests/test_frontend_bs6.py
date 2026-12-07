@@ -251,6 +251,34 @@ def test_editor_fullscreen_layers_above_sticky_navigation():
 
 
 @pytest.mark.unit
+def test_editor_workbench_flex_height_constrains_long_content():
+    """长稿件时编辑页固定一屏：左右栏同高，右栏靠 flex 独立滚动。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert "body[data-editor-page]" in css
+    assert "height: 100dvh" in css
+    assert ".doc-edit .doc-left-col,\n  .doc-edit .doc-side-col {\n    height: 100%;" in css
+    assert ".doc-edit .doc-side-drawer .drawer-body" in css
+    assert "max-height: none" in css
+
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    assert 'data-editor-page="1"' in form
+    assert "doc-side-col" in form
+    assert "doc-panel-toggle" in form
+    assert "z-index:1040" not in form, "浮动面板按钮不应直接占用 dialog 层级"
+
+
+@pytest.mark.unit
+def test_ui_visibility_uses_bs6_d_none():
+    """可见性切换走 BS6 的 d-none，不再写内联 display 或 style.display。"""
+    for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):
+        text = _read(path)
+        assert not re.search(r'style="[^"]*display\s*:', text, re.I), \
+            "%s 仍在使用内联 display" % os.path.relpath(path, ROOT)
+    js = _read(os.path.join(STATIC, "doc_edit.js"))
+    assert ".style.display" not in js
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

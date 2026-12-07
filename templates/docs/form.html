@@ -1,7 +1,7 @@
 {% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编辑稿件 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
+{% block body_attrs %} data-doc-id="{{ doc_id }}" data-collab="0" data-editor-page="1"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'vendor/wangeditor/style.css' %}">
@@ -94,7 +94,7 @@
         </div>
       </div>
 
-      <div class="col-12 lg:col-3">
+      <div class="col-12 lg:col-3 doc-side-col">
         <dialog class="drawer md:drawer drawer-end doc-side-drawer" id="docSideCol" aria-label="稿件面板">
           <div class="drawer-header">
             <h2 class="drawer-title h5">稿件面板</h2>
@@ -106,10 +106,10 @@
           <div class="doc-rep-wrap position-relative">
             <div id="repRows" class="mb-2"></div>
             {% if is_editor %}
-              <div id="mainPick" class="doc-main-pick card shadow-sm p-2 position-absolute top-0 start-0" style="display:none;">
+              <div id="mainPick" class="doc-main-pick card shadow-sm p-2 position-absolute top-0 start-0 d-none">
                 <input class="form-control form-control-sm" type="text" id="mainPickSearch"
                        placeholder="输入姓名筛选记者" autocomplete="off">
-                <div id="mainPickList" class="list-group list-group-flush overflow-auto mt-1" style="max-height:13rem;"></div>
+                <div id="mainPickList" class="list-group list-group-flush overflow-auto mt-1 doc-pick-list"></div>
               </div>
             {% endif %}
           </div>
@@ -117,7 +117,7 @@
             <summary class="small fg-primary">添加 / 调整合作记者（可多选）</summary>
             <input class="form-control form-control-sm mt-2" type="text" id="repSearch"
                    placeholder="输入用户名过滤" autocomplete="off">
-            <div id="repListBox" class="border rounded p-2 overflow-auto mt-2" style="max-height:14rem;">
+            <div id="repListBox" class="border rounded p-2 overflow-auto mt-2 doc-rep-list">
               {% for u in reporter_users %}
                 <label class="doc-rep-row d-flex align-items-center py-1" data-name="{{ u.username }}">
                   <input type="checkbox" class="rep-cb me-1" name="rep_{{ u.id }}" value="1"{% if u.id in bound_ids %} checked{% endif %}>
@@ -185,8 +185,8 @@
             <div class="d-flex gap-2">
               <input type="text" id="tagSearch" class="form-control form-control-sm"
                      placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
-              <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0"
-                     value="展开全部" style="display:none;" onclick="toggleTagList();">
+              <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0 d-none"
+                     value="展开全部" onclick="toggleTagList();">
             </div>
             <span id="tagList" class="d-block mt-2"></span>
             {% if not tag_json %}
@@ -207,8 +207,7 @@
     </div>
 
     <button type="button" id="panelToggle"
-            class="btn-solid theme-primary btn-icon rounded-circle shadow position-fixed bottom-0 end-0 m-3 d-inline-flex md:d-none"
-            style="width:2.9rem;height:2.9rem;padding:0;z-index:1040;"
+            class="btn-solid theme-primary btn-icon rounded-circle shadow position-fixed bottom-0 end-0 m-3 d-inline-flex md:d-none doc-panel-toggle"
             data-bs-toggle="drawer" data-bs-target="#docSideCol" aria-controls="docSideCol"
             aria-label="稿件面板" title="稿件面板">
       <i class="bi bi-sliders"></i>

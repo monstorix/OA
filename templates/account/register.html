@@ -2,9 +2,9 @@
 {% block title %}记者注册 · {{ site_name }}{% endblock %}
 
 {% block content %}
-<div class="auth-page d-flex align-items-center justify-content-center{% if login_bg_dark %} auth-page--dark{% endif %}"
-     style="background: {{ login_bg_css }}; min-height: 100vh;">
-  <div class="auth-card w-100" style="max-width: 24rem;">
+<div class="auth-page d-flex align-items-center justify-content-center min-vh-100 min-dvh-100{% if login_bg_dark %} auth-page--dark{% endif %}"
+     style="background: {{ login_bg_css }};">
+  <div class="auth-card w-100">
     <div class="auth-brand">
       {% if site_logo %}<img src="{{ site_logo }}" alt="{{ site_name }}">{% else %}<i class="bi bi-broadcast auth-brand-icon" aria-hidden="true"></i>{% endif %}
       <h1 class="h4 mt-2 mb-0">{{ site_name }}</h1>

@@ -21,9 +21,9 @@ Bootstrap 6 通用分页条。用法：
         {% if page < total_pages %}<a class="page-link" href="{{ page_url }}{{ page_base }}{{ total_pages }}">末页</a>{% else %}<span class="page-link">末页</span>{% endif %}
       </li>
     </ul>
-    <div class="input-group input-group-sm" style="width:auto;">
-      <input type="text" id="pgnum" class="form-control" data-max="{{ total_pages }}"
-             value="{{ page }}" style="width:4.5rem;"
+    <div class="input-group input-group-sm">
+      <input type="text" id="pgnum" class="form-control page-jump-input" data-max="{{ total_pages }}"
+             value="{{ page }}"
              onkeydown="if(event.keyCode===13){goPage('{{ page_url }}{{ page_base }}');}">
       <span class="input-group-text">页</span>
       <button class="btn-outline theme-secondary" type="button"

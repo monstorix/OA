@@ -5,13 +5,13 @@
 注意：注释要用 comment 标签而非井号注释——井号注释不支持跨行，
 写多行会被当成正文输出，破坏 dialog 的 DOM 结构（曾经踩过）。
 {% endcomment %}
-<dialog class="dialog" id="pvDialog" style="width:min(96vw,980px);">
+<dialog class="dialog dialog-lg" id="pvDialog">
   <div class="dialog-header">
     <h2 class="dialog-title h5">稿件只读预览</h2>
     <button type="button" class="btn-close" data-close-pv aria-label="关闭"></button>
   </div>
   <div class="dialog-body p-0">
-    <iframe id="pvFrame" sandbox="" style="width:100%;height:72vh;border:0;background:#fff;" title="稿件预览"></iframe>
+    <iframe id="pvFrame" class="doc-preview-frame" sandbox="" title="稿件预览"></iframe>
   </div>
 </dialog>
 <script>
