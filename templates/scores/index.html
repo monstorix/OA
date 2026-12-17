@@ -18,6 +18,12 @@
         </button>
       {% endif %}
     {% endif %}
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#scoreHelp"
+            aria-haspopup="dialog" aria-controls="scoreHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -197,12 +203,6 @@
       </form>
       {% endif %}
 
-  <p class="form-text mt-3 mb-0">
-    规则：每稿满分 {{ total }} 分，得分支持一位小数（如 2.3）。单人稿件可打 0~{{ total }} 分，
-    <strong>不要求打满</strong>；2~3 人合作稿件由编辑在主记与合作记者间分配，
-    <strong>合计可低于满分但不得超过满分</strong>；全部留空则清空该稿计分；
-    参与记者超过 3 名的综合报道不计分。
-  </p>
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-calculator fs-2xl fg-3"></i>
@@ -210,6 +210,25 @@
     <p class="form-text mb-0">仅统计提交时间在所选月份的标准稿件。</p>
   </div>
 {% endif %}
+
+<dialog class="dialog" id="scoreHelp" aria-labelledby="scoreHelpLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="scoreHelpLabel">稿件计分使用说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>每稿满分 {{ total }} 分，得分支持一位小数（如 2.3）。</li>
+      <li>单人稿件可打 0~{{ total }} 分，不要求打满。</li>
+      <li>2~3 人合作稿件由编辑在主记与合作记者间分配，合计可低于满分但不得超过满分。</li>
+      <li>全部留空则清空该稿计分；参与记者超过 3 名的综合报道不计分。</li>
+      <li>仅统计提交时间在所选月份的标准稿件。</li>
+    </ul>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

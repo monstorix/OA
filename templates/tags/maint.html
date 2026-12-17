@@ -53,7 +53,7 @@
     </div>
   </div>
   <div class="card-body">
-    <p class="fg-3 small mb-0">「无效分类」指分类值既非类型也非专栏的历史标签；「一稿多类型」指同一稿件挂有多个类型标签。两项修复均可重复执行，不会产生重复改动。</p>
+    <p class="fg-3 small mb-0">修复操作可重复执行，不会产生重复改动。</p>
   </div>
 </section>
 
@@ -62,7 +62,6 @@
     <h2 class="h5 mb-0">平台标签显示</h2>
   </div>
   <div class="card-body">
-    <p class="fg-3 small mb-3">平台标签由稿件类型自动生成，不存储在标签表中；此处仅调整全站显示名称与底色。</p>
     <form method="post" action="{% url 'tag_platform_save' %}">
       {% csrf_token %}
       <div class="d-flex flex-wrap align-items-center gap-2">

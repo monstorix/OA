@@ -7,7 +7,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">API 管理</h1>
-  <span class="app-page-sub">对外只读 API 的调用令牌，可在此签发、查看与吊销</span>
+  <span class="app-page-sub">对外只读 API 调用令牌管理</span>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发新令牌
@@ -17,7 +17,7 @@
     </a>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#apiHelp"
-            aria-haspopup="dialog" aria-controls="apiHelp" title="帮助" aria-label="帮助">
+            aria-haspopup="dialog" aria-controls="apiHelp" title="使用说明" aria-label="使用说明">
       <i class="bi bi-question-circle" aria-hidden="true"></i>
     </button>
   </div>
@@ -131,27 +131,5 @@
   {% endif %}
 </section>
 
-<dialog class="dialog" id="apiHelp" aria-labelledby="apiHelpLabel">
-  <div class="dialog-header">
-    <h2 class="dialog-title h5" id="apiHelpLabel">API 令牌说明</h2>
-    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
-  </div>
-  <div class="dialog-body">
-    <ul class="mb-0 ps-3">
-      <li>令牌供外部系统调用 <code>/api/v1/</code>，与网页登录的 Cookie 无关。</li>
-      <li>权限范围控制可调用的接口，可见范围控制可读取的稿件；两者均在编辑页调整。</li>
-      <li>明文仅在签发或轮换时显示一次，数据库仅保存 SHA-256。</li>
-      <li>到期日仅填日期时，于当日 23:59:59 失效；留空则不过期。</li>
-      <li>吊销立即生效，调用方下一次请求即返回 <code>401 unauthorized</code>。</li>
-      <li>命令行同样支持：</li>
-    </ul>
-    <pre class="small mb-0 mt-2"><code>python3 manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text
-python3 manage.py apitoken update 3 --name 字幕制作 --scopes docs.read --data-scope '{...}'
-python3 manage.py apitoken rotate 3
-python3 manage.py apitoken revoke 3</code></pre>
-  </div>
-  <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
-  </div>
-</dialog>
+{% include "users/_api_token_help.html" %}
 {% endblock %}

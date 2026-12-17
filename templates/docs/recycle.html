@@ -8,7 +8,15 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">回收站</h1>
-  <span class="app-page-sub">已删除稿件保留 30 天，超期自动彻底删除</span>
+  <span class="app-page-sub">已删除稿件的查看、恢复与彻底删除</span>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#recycleHelp"
+            aria-haspopup="dialog" aria-controls="recycleHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
 </header>
 
 {% if expired %}
@@ -76,4 +84,22 @@
     </div>
   {% endif %}
 </section>
+
+<dialog class="dialog" id="recycleHelp" aria-labelledby="recycleHelpLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="recycleHelpLabel">回收站使用说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>已删除稿件在此保留 30 天，超期将自动彻底删除。</li>
+      <li>恢复或彻底删除需具备「回收站」权限；彻底删除后不可恢复。</li>
+      <li>回收站中的稿件不参与稿件列表与检索。</li>
+      <li>列表仅显示最近 200 篇已删除稿件。</li>
+    </ul>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}

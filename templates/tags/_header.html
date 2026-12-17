@@ -4,16 +4,22 @@
 {% endcomment %}
 <header class="app-page-header">
   <h1 class="app-page-title">标签库</h1>
-  <span class="app-page-sub">标签维护、旧稿批量挂接与平台显示</span>
-  {% if active_tab == 'list' %}
-    <div class="app-page-actions">
+  <span class="app-page-sub">标签维护、旧稿挂接与平台显示</span>
+  <div class="app-page-actions">
+    {% if active_tab == 'list' %}
       <button type="button" class="btn-solid theme-primary btn-sm" id="tagAddOpen"
               data-bs-toggle="dialog" data-bs-target="#tagAddModal"
               aria-haspopup="dialog" aria-controls="tagAddModal">
         <i class="bi bi-plus-lg me-1"></i>新建标签
       </button>
-    </div>
-  {% endif %}
+    {% endif %}
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#tagsHelp"
+            aria-haspopup="dialog" aria-controls="tagsHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
 </header>
 
 <nav class="mb-3" aria-label="标签工作台">
@@ -38,3 +44,39 @@
 
 {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=msg auto=6000 only %}
 {% include "_flash.html" with tone="success" icon="bi-check-circle" message=ok_msg auto=5000 only %}
+
+<dialog class="dialog dialog-lg dialog-scrollable" id="tagsHelp" aria-labelledby="tagsHelpLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="tagsHelpLabel">
+      {% if active_tab == 'attach' %}批量挂接使用说明{% elif active_tab == 'maint' %}标签维护使用说明{% else %}标签库使用说明{% endif %}
+    </h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    {% if active_tab == 'attach' %}
+      <ul class="mb-0 ps-3">
+        <li>填写标签名称并选择配色后检索旧稿，可按「仅匹配【专栏名】标记」或「标题或正文含关键字」筛选命中范围。</li>
+        <li>先查看命中样例，确认后创建或复用同名专栏标签并批量挂接；匹配时忽略空白。</li>
+        <li>挂接前会自动排除已挂接的稿件，重复执行不会产生重复关联。</li>
+        <li>若同名标签已存在，将复用该标签，不会新建重复标签。</li>
+      </ul>
+    {% elif active_tab == 'maint' %}
+      <ul class="mb-0 ps-3">
+        <li>「无效分类」指分类值既非类型也非专栏的历史标签；「一稿多类型」指同一稿件挂有多个类型标签。</li>
+        <li>「归一无效分类」将无效分类标签统一归为专栏；「清理重复类型标签」仅保留每篇稿件最早挂接的一个类型标签。</li>
+        <li>两项修复均可重复执行，不会产生重复改动。</li>
+        <li>平台标签由稿件类型自动生成，不存储在标签表中；此处仅调整全站显示名称与底色，不修改稿件数据。</li>
+      </ul>
+    {% else %}
+      <ul class="mb-0 ps-3">
+        <li>标签分为类型标签与专栏标签：每篇稿件仅可挂 1 个类型标签，专栏标签可挂多个。</li>
+        <li>可新建、编辑、删除标签；删除标签会一并移除稿件与该标签的关联。</li>
+        <li>需要为旧稿补充专栏标签时，请使用「批量挂接」。</li>
+        <li>平台标签的显示名称与配色，请在「平台与维护」中调整。</li>
+      </ul>
+    {% endif %}
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>

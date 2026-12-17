@@ -8,7 +8,15 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">存储池管理</h1>
-  <span class="app-page-sub">冷备稿默认不参与列表与检索；可按记者或播出日期批量归档，每次操作均记入台账</span>
+  <span class="app-page-sub">冷备稿件归档与还原</span>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#archiveHelp"
+            aria-haspopup="dialog" aria-controls="archiveHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
 </header>
 
 {% if result_level == "warn" %}
@@ -260,6 +268,24 @@
     </table>
   </div>
 </section>
+
+<dialog class="dialog" id="archiveHelp" aria-labelledby="archiveHelpLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="archiveHelpLabel">存储池管理使用说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>冷备稿件不参与稿件列表与检索；管理员可在「站点设置」中开启「纳入查询」以显示冷备稿件。</li>
+      <li>「按记者」视图勾选记者后批量归档；「按日期」视图先查询命中，再选择移入冷备或移回热区。</li>
+      <li>按日期查询时结束日含当天，且仅统计未删除稿件。</li>
+      <li>每次归档或还原均记入下方台账，台账仅记录操作条件、不含稿件列表；可点击「复用条件」按原条件重新打开。</li>
+    </ul>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 
 {% endblock %}
 

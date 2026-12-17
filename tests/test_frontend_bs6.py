@@ -487,6 +487,31 @@ def test_copy_avoids_mechanical_wording():
 
 
 @pytest.mark.unit
+def test_page_subtitle_is_single_and_in_header():
+    """副标题只提示页面功能：每页至多一处，且必须位于页头标题区内。"""
+    sub_re = re.compile(r'class="[^"]*\bapp-page-sub\b[^"]*"')
+    header_re = re.compile(r'<header class="app-page-header">.*?</header>', re.S)
+    bad: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            text = re.sub(r"\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}",
+                          " ", text, flags=re.S)
+            count = len(sub_re.findall(text))
+            if count > 1:
+                bad.append("%s: 出现 %d 处副标题" % (_display(path), count))
+                continue
+            if count == 1:
+                header = header_re.search(text)
+                if not header or not sub_re.search(header.group(0)):
+                    bad.append("%s: 副标题未放在页头标题区" % _display(path))
+    assert not bad, "副标题使用不规范：\n%s" % "\n".join("   %s" % item for item in bad)
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

@@ -8,7 +8,15 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">栏目字典</h1>
-    <span class="app-page-sub">串联单按栏目自动匹配模板方案，单份串联单可另行指定</span>
+    <span class="app-page-sub">栏目与默认模板方案对照</span>
+  </div>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#columnsHelp"
+            aria-haspopup="dialog" aria-controls="columnsHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -109,4 +117,23 @@
     </div>
   {% endif %}
 </section>
+
+<dialog class="dialog" id="columnsHelp" aria-labelledby="columnsHelpLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="columnsHelpLabel">栏目字典使用说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>在「登记栏目」中填写栏目名称，并选择该栏目默认使用的模板方案。</li>
+      <li>栏目名称须与串联单的整单栏目完全一致；匹配成功时自动套用对应方案，未匹配时使用全局默认方案。</li>
+      <li>单份串联单可在编辑页另行指定模板方案，优先于此处配置。</li>
+      <li>所选方案不存在或已停用时，打印与导出将回退到全局默认方案。</li>
+      <li>删除栏目不会删除已创建的串联单。</li>
+    </ul>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+  </div>
+</dialog>
 {% endblock %}

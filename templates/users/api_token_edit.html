@@ -7,7 +7,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
-  <span class="app-page-sub">{{ token.name }}　·　修改权限与可见范围不影响已签发的明文</span>
+  <span class="app-page-sub">{{ token.name }}　·　权限与可见范围设置</span>
   <div class="app-page-actions">
     <span class="badge badge-subtle {% if token.revoked %}theme-danger{% elif expired %}theme-warning{% else %}theme-success{% endif %}">
       {% if token.revoked %}已吊销{% elif expired %}已过期{% else %}有效{% endif %}
@@ -15,6 +15,12 @@
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#apiHelp"
+            aria-haspopup="dialog" aria-controls="apiHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -80,4 +86,6 @@
     </div>
   </section>
 {% endif %}
+
+{% include "users/_api_token_help.html" %}
 {% endblock %}

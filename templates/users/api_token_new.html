@@ -7,11 +7,17 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">签发 API 令牌</h1>
-  <span class="app-page-sub">为外部系统创建独立凭据；按调用方最小权限选择可见范围</span>
+  <span class="app-page-sub">为外部系统创建独立调用凭据</span>
   <div class="app-page-actions">
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#apiHelp"
+            aria-haspopup="dialog" aria-controls="apiHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -34,4 +40,6 @@
     <span class="form-text mb-0">签发后明文仅显示一次，请先确认调用方及可见范围。</span>
   </div>
 </form>
+
+{% include "users/_api_token_help.html" %}
 {% endblock %}
