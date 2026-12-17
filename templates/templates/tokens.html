@@ -32,7 +32,6 @@
   <header class="app-list-head">
     <h2 class="app-list-title">静态令牌</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ static_tokens|length }} 条</span>
-    <span class="app-list-hint">内置数据优先；静态令牌仅在内置数据缺失时生效</span>
   </header>
 
   <div class="table-responsive">
@@ -154,7 +153,7 @@
     <ul class="mb-0 ps-3">
       <li>在模板中写入 <code>{令牌名}</code>，填充时即取到对应内容。</li>
       <li>公共令牌与主数据源令牌始终可用；关联数据（如串联单关联稿件、稿件所属串联单）自动带入。</li>
-      <li>静态令牌用于登记临时人名、单位名等固定值，适用于全部模板；与真实数据重名时优先使用真实数据。</li>
+      <li>静态令牌用于登记临时人名、单位名等固定值，适用于全部模板；与真实数据重名时优先使用真实数据，仅在内置数据缺失时生效。</li>
       <li>令牌键须以小写字母开头，仅含小写字母、数字与下划线；填充值不可包含 <code>{</code> 或 <code>}</code>。</li>
       <li>各数据源实际可用的令牌及含义，请查看下方「全部可用令牌」分组。</li>
     </ul>

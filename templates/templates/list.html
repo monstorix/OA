@@ -34,7 +34,6 @@
     <header class="app-list-head">
       <h2 class="app-list-title">表单类型</h2>
       <span class="badge badge-subtle theme-secondary">共 {{ form_types|length }} 类</span>
-      <span class="app-list-hint">每个类型可上传多套文字或表格模板；同种格式同时仅一套生效</span>
     </header>
 
     <div class="table-responsive">
@@ -115,7 +114,7 @@
 
 <section class="mt-3">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-    <span class="app-list-hint">数据源</span>
+    <span class="form-label small mb-0">数据源</span>
     {% for source in sources %}
       <span class="badge badge-subtle theme-secondary">{{ source.label }}</span>
     {% endfor %}

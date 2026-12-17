@@ -29,14 +29,12 @@
 <section class="app-list">
   <header class="app-list-head">
     <h2 class="app-list-title">{% if scope_mode == "date" %}按播出日期归档{% else %}记者冷备总览{% endif %}</h2>
-    {% if scope_mode == "date" %}
-      <span class="app-list-hint">先查询命中，再选择移入冷备或移回热区</span>
-    {% else %}
+    {% if scope_mode != "date" %}
       <span class="badge badge-subtle theme-secondary">共 {{ totals.total }} 篇</span>
       <span class="badge badge-subtle theme-info">热区 {{ totals.hot }}</span>
       <span class="badge badge-subtle theme-warning">冷备 {{ totals.cold }}</span>
       <span class="app-list-hint">
-        {% if kw %}匹配 {{ rows|length }} 位记者{% else %}按冷备篇数排序 · 勾选记者后批量操作{% endif %}
+        {% if kw %}匹配 {{ rows|length }} 位记者{% else %}按冷备篇数排序{% endif %}
       </span>
     {% endif %}
     <form method="get" action="{% url 'archive_view' %}" class="app-list-actions">
@@ -74,7 +72,6 @@
         <span class="badge badge-subtle theme-info ms-auto">命中 {{ preview.count }} 篇</span>
       {% endif %}
     </div>
-    <p class="app-list-hint mt-2 mb-0">结束日含当天；只统计未删除稿件。</p>
   </form>
 
   {% if date_error %}
@@ -208,7 +205,7 @@
 <section class="app-list">
   <header class="app-list-head">
     <h2 class="app-list-title">操作记录</h2>
-    <span class="app-list-hint">最近 {{ logs|length }} 条 · 仅记录操作条件，不含稿件列表；可一键复用条件复核</span>
+    <span class="app-list-hint">最近 {{ logs|length }} 条</span>
     <form method="post" action="{% url 'archive_apply' %}" class="app-list-actions">
       {% csrf_token %}
       <input type="hidden" name="action" value="set_include">

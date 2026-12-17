@@ -32,7 +32,6 @@
 <section class="mt-2">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h2 class="h5 mb-0">已有令牌</h2>
-    <span class="app-list-hint">明文不可回看；遗失后请在编辑页轮换，或吊销后重新签发</span>
     <span class="badge badge-subtle theme-secondary ms-auto">{{ total }} 个</span>
   </div>
 
@@ -46,7 +45,6 @@
         </a>
       {% endfor %}
     </div>
-    <span class="app-list-hint">默认仅显示有效令牌；已吊销及过期记录保留备查</span>
   </div>
 
   {% if rows %}
