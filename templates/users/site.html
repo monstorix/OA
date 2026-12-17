@@ -40,7 +40,7 @@
         <label class="form-label" for="site-score">稿件满分</label>
         <input class="form-control form-control-sm max-w-9" type="number" id="site-score" name="score_total"
                min="1" max="100" step="1" value="{{ score_value }}" required>
-        <div class="form-text">计分时把这个分数当作满分：单人、多人都可以低于满分，多人合计不能超过这个分数</div>
+        <div class="form-text">计分页以此分数为满分：单人及多人都可低于满分，多人合计不得超过该分数。</div>
       </div>
       <button class="btn-solid theme-primary btn-sm mt-auto align-self-start" type="submit">
         <i class="bi bi-save me-1"></i>保存站点信息
@@ -55,7 +55,7 @@
       <input type="hidden" name="action" value="theme">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <h2 class="h5 mb-0">站点配色</h2>
-        <span class="app-list-hint">全站默认配色；每个人可在「我的资料」里另选</span>
+        <span class="app-list-hint">全站默认配色；账号可在「我的资料」中单独设置</span>
       </div>
       <div class="app-theme-preview mb-3" style="background: {{ site_theme_spec.gradient }}; color: {{ site_theme_spec.nav_fg }};">
         <span class="app-theme-preview-brand">
@@ -183,10 +183,10 @@
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>改了站点名称或稿件总分，全站立即生效，打印单据也会同步。</li>
-      <li>Logo 显示在顶部导航左上角；未上传时用内置图标。</li>
-      <li>登录页背景可选用预设，或上传一张图片（建议 1920×1080 以内）。</li>
-      <li>上传的新文件会替换旧文件，旧图自动清理。</li>
+      <li>站点名称与稿件总分全站立即生效，打印单据同步更新。</li>
+      <li>Logo 显示在顶部导航左上角；未上传时使用内置图标。</li>
+      <li>登录页背景可选用预设，或上传自定义图片（建议 1920×1080 以内）。</li>
+      <li>上传新文件将替换旧文件，原文件自动清理。</li>
     </ul>
   </div>
   <div class="dialog-footer">

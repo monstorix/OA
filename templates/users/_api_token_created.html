@@ -3,7 +3,7 @@
     <i class="bi bi-key app-alert-icon" aria-hidden="true"></i>
     <div class="app-alert-body">
       <h2 class="h5">新令牌已生成（#{{ created.id }}）</h2>
-      <p class="mb-2">请立即复制并交给调用方：<strong>明文只显示这一次</strong>，库里只保存 SHA-256 哈希。</p>
+      <p class="mb-2">请立即复制并交给调用方：<strong>明文仅显示一次</strong>，数据库仅保存 SHA-256 哈希。</p>
       <div class="input-group input-group-sm mb-2">
         <input class="form-control font-monospace" id="newTokenValue" type="text"
                value="{{ created.raw }}" readonly aria-label="新令牌明文">

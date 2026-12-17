@@ -160,7 +160,7 @@
                 <option value="1"{% if status == 1 %} selected{% endif %}>通过</option>
                 <option value="2"{% if status == 2 %} selected{% endif %}>不通过</option>
               </select>
-              <div class="form-text mb-0">编辑可以修改，记者登录时只能查看。</div>
+              <div class="form-text mb-0">编辑可修改，记者仅可查看。</div>
             {% else %}
               <div class="d-flex align-items-center gap-2">
                 <span class="badge {% if status == 1 %}theme-success{% elif status == 2 %}theme-danger{% else %}theme-warning{% endif %}">{{ status_text }}</span>
@@ -202,7 +202,7 @@
             </div>
             <span id="tagList" class="d-block mt-2"></span>
             {% if not tag_json %}
-              <p class="form-text mb-0">还没有可选标签，请编辑到「标签管理」里添加。</p>
+              <p class="form-text mb-0">暂无可选标签，请由编辑在「标签管理」中创建。</p>
             {% endif %}
             <input type="hidden" id="tagData" value="{{ tag_json }}">
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">

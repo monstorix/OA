@@ -7,7 +7,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
-  <span class="app-page-sub">{{ token.name }}　·　改权限和可见范围不会影响已发的明文</span>
+  <span class="app-page-sub">{{ token.name }}　·　修改权限与可见范围不影响已签发的明文</span>
   <div class="app-page-actions">
     <span class="badge badge-subtle {% if token.revoked %}theme-danger{% elif expired %}theme-warning{% else %}theme-success{% endif %}">
       {% if token.revoked %}已吊销{% elif expired %}已过期{% else %}有效{% endif %}
@@ -41,7 +41,7 @@
     <button class="btn-subtle theme-danger btn-sm" type="submit" form="tokenRevokeForm">
       <i class="bi bi-slash-circle me-1"></i>吊销令牌
     </button>
-    <span class="form-text mb-0">保存修改不影响明文；轮换后旧明文立即失效</span>
+    <span class="form-text mb-0">保存修改不影响明文；轮换后旧明文立即失效。</span>
   </div>
 </form>
 
@@ -62,7 +62,7 @@
   <section class="card card-body mt-4">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h6 mb-0">最近授权变更</h2>
-      <span class="app-list-hint">只记录元数据，不记录明文</span>
+      <span class="app-list-hint">仅记录元数据，不记录明文</span>
     </div>
     <div class="table-responsive">
       <table class="table table-sm app-table mb-0">

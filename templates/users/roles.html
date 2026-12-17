@@ -7,7 +7,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">权限设置</h1>
-  <span class="app-page-sub">用身份组给账号分配操作权限；账号属于哪个组在「账号管理」里设置</span>
+  <span class="app-page-sub">通过身份组为账号分配操作权限；账号所属身份组在「账号管理」中设置</span>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rolesHelp"
@@ -74,7 +74,7 @@
             </button>
             {% if not active_builtin %}
               <button class="btn-subtle theme-danger btn-sm" type="submit" form="deleteGroupForm"
-                      data-confirm="删除该身份组？使用它的账号会回退为「记者」。">
+                      data-confirm="确定删除该身份组吗？使用该身份组的账号将回退为「记者」。">
                 <i class="bi bi-trash"></i>
               </button>
             {% endif %}
@@ -122,7 +122,7 @@
         <input type="hidden" name="action" value="save_users">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <h2 class="h5 mb-0">按用户指派</h2>
-          <span class="app-list-hint">留空即默认记者；这里指派后以此为准</span>
+          <span class="app-list-hint">留空即默认记者；指派后以此处为准</span>
           <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
             <i class="bi bi-save me-1"></i>保存
           </button>
@@ -179,7 +179,7 @@
         <label class="form-label" for="newGroupKey">标识</label>
         <input class="form-control form-control-sm" id="newGroupKey" type="text" name="key"
                maxlength="24" placeholder="如 producer" required pattern="[a-z][a-z0-9_-]{1,23}">
-        <div class="form-text">小写字母开头，建好后尽量不要改</div>
+        <div class="form-text">小写字母开头，创建后不建议修改。</div>
       </div>
       <div class="mb-0">
         <label class="form-label" for="newGroupLabel">名称</label>
@@ -196,16 +196,16 @@
 
 <dialog class="dialog" id="rolesHelp" aria-labelledby="rolesHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="rolesHelpLabel">怎么用</h2>
+    <h2 class="dialog-title h5" id="rolesHelpLabel">使用说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li>在左侧选一个身份组，勾选它能做的事，保存即生效。</li>
-      <li>账号默认落「记者」组；需要例外时用「按用户指派」单独指定。</li>
-      <li>要新增岗位，点「新建身份组」，建好后去「账号管理」给账号选这个组。</li>
+      <li>在左侧选择身份组，勾选所需权限并保存，立即生效。</li>
+      <li>账号默认归入「记者」组；需要例外时通过「按用户指派」单独指定。</li>
+      <li>新增岗位请点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
     </ol>
-    <p class="fg-3 small mb-0">内置组（管理员/编辑/记者）不能删除，但权限可以调整。</p>
+    <p class="fg-3 small mb-0">内置组（管理员 / 编辑 / 记者）不可删除，但权限可调整。</p>
   </div>
   <div class="dialog-footer">
     <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>

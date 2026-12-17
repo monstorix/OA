@@ -242,7 +242,7 @@
         <p class="fg-3 mb-3">调整关键字、日期范围或栏目后再试。</p>
         <div><a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}">清除筛选</a></div>
       {% else %}
-        <h2 class="h5 mt-3 mb-1">还没有串联单</h2>
+        <h2 class="h5 mt-3 mb-1">暂无串联单</h2>
         {% if 'rundown.edit' in permissions %}
           <p class="fg-3 mb-3">用右上角「新建串联单」创建第一份编排。</p>
           <div>
@@ -290,7 +290,7 @@
             <option value="{{ tpl.code }}">{{ tpl.name }}</option>
           {% endfor %}
         </select>
-        <div class="form-text">留空时按栏目字典自动匹配，也可以给这份单固定一套方案</div>
+        <div class="form-text">留空时按栏目字典自动匹配；也可为本单固定一套方案。</div>
       </div>
       <div class="mb-0">
         <label class="form-label" for="rdNewRemark">备注（选填）</label>

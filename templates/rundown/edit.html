@@ -191,7 +191,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="8" class="text-center fg-3">暂无条目：点「从稿件库拣选」加入系统稿件，或「空白条目」后行内录入。</td></tr>
+            <tr><td colspan="8" class="text-center fg-3">暂无条目：请点击「从稿件库拣选」加入系统稿件，或点击「空白条目」后行内录入。</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -208,21 +208,21 @@
 {# 编排说明：原来分散在两处的常驻段落收到这里（07 设计系统 3.12） #}
 <dialog class="dialog" id="rdEditHelp" aria-labelledby="rdEditHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="rdEditHelpLabel">编排串联单怎么用</h2>
+    <h2 class="dialog-title h5" id="rdEditHelpLabel">编排串联单使用说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>基本信息</strong>：填标题与整单栏目，改完点「保存信息」。</li>
-      <li><strong>加条目</strong>：「从稿件库拣选」带入系统稿件（标题含表单类型前缀、记者含合作记者、来源），或「空白条目」手工录入。</li>
+      <li><strong>基本信息</strong>：填写标题与整单栏目，修改后点击「保存信息」。</li>
+      <li><strong>加条目</strong>：「从稿件库拣选」带出系统稿件（标题含表单类型前缀、记者含合作记者、来源），或点击「空白条目」手工录入。</li>
       <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目。</li>
-      <li><strong>保存</strong>：表格内直接编辑，改完点右上角「保存全部条目」一次写回。</li>
+      <li><strong>保存</strong>：在表格内直接编辑，完成后点击右上角「保存全部条目」一次写回。</li>
     </ol>
     <p class="fg-3 small mb-0">
-      时长可以写成 <code>1:30</code>、<code>1分30秒</code> 或 <code>90</code>，保存后统一为 <code>m:ss</code>。
-      页头的「打印 PDF」会用当前页面内容生成（包括未保存的修改），<strong>不会写回数据库</strong>；
-      想长期保留请先保存。这里的修改只影响本单，不会改动原稿件。
-      旁边的下载菜单（文字文档 / 表格 / 开放文档）仍按已保存的数据导出。
+      时长可填写 <code>1:30</code>、<code>1分30秒</code> 或 <code>90</code>，保存时统一为 <code>m:ss</code>。
+      页头的「打印 PDF」按当前页面内容生成（含未保存的修改），<strong>不会写回数据库</strong>；
+      如需长期保存，请先点击保存。此处修改仅影响本单，不会改动关联稿件。
+      旁边的下载菜单（文字文档 / 表格 / 开放文档）仍按已保存数据生成。
     </p>
   </div>
   <div class="dialog-footer">
@@ -263,7 +263,7 @@
       </div>
     </div>
     <div id="pickList" class="list-group list-group-flush overflow-auto rd-pick-list">
-      <p class="form-text mb-0">点「加入」带入标题、记者与来源；同一稿件只保留一条。</p>
+      <p class="form-text mb-0">点击「加入」带出标题、记者与来源；同一稿件仅保留一条。</p>
     </div>
   </div>
   <div class="dialog-footer d-flex align-items-center gap-2">

@@ -34,7 +34,7 @@
                 {% for g in groups %}{% if g.key == form.group %}{{ g.label }}{% endif %}{% endfor %}
               </span>
               <input type="hidden" name="group" value="{{ form.group }}">
-              <p class="form-text mb-0">自己的身份组不能在这里改（避免失去管理权限），请到「权限设置」调整。</p>
+              <p class="form-text mb-0">自己的身份组不可在此修改（避免失去管理权限），请前往「权限设置」调整。</p>
             </div>
           {% else %}
             <select class="form-control form-control-sm" id="u-role" name="group">
@@ -49,7 +49,7 @@
           <input class="form-control form-control-sm" type="password" id="u-pass" name="password"
                  minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password"
                  aria-describedby="u-pass-help u-pass-error"{% if not target %} required{% endif %}>
-          <div class="form-text" id="u-pass-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+          <div class="form-text" id="u-pass-help">8-64 位，不可为同一字符重复或常见弱口令。</div>
           <div class="invalid-feedback" id="u-pass-error">密码须为 8-64 位。</div>
         </div>
         <div class="mb-3">

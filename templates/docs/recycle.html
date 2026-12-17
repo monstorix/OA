@@ -23,7 +23,7 @@
   <header class="app-list-head">
     <h2 class="app-list-title">已删除稿件</h2>
     <span class="badge badge-subtle theme-secondary">{{ total }} 篇</span>
-    <span class="app-list-hint">恢复或彻底删除需要「回收站」权限{% if total > 200 %}；最多显示最近 200 篇{% endif %}</span>
+    <span class="app-list-hint">恢复或彻底删除需具备「回收站」权限{% if total > 200 %}；仅显示最近 200 篇{% endif %}</span>
   </header>
 
   {% if rows %}
@@ -52,7 +52,7 @@
                     </button>
                   </form>
                   <form method="post" action="{% url 'recycle_purge' row.id %}"
-                        data-confirm="彻底删除后不可恢复，确定？" data-danger>{% csrf_token %}
+                        data-confirm="彻底删除后不可恢复，确定要删除吗？" data-danger>{% csrf_token %}
                     <button class="btn-subtle theme-danger btn-sm" type="submit"
                             title="彻底删除" aria-label="彻底删除">
                       <i class="bi bi-trash"></i>
@@ -71,8 +71,8 @@
   {% else %}
     <div class="card card-body text-center py-5">
       <i class="bi bi-trash3 fs-2xl fg-3" aria-hidden="true"></i>
-      <h2 class="h5 mt-3 mb-1">回收站是空的</h2>
-      <p class="fg-3 mb-0">删除的稿件会在这里保留 30 天。</p>
+      <h2 class="h5 mt-3 mb-1">回收站暂无稿件</h2>
+      <p class="fg-3 mb-0">已删除的稿件将保留 30 天。</p>
     </div>
   {% endif %}
 </section>

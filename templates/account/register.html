@@ -11,7 +11,7 @@
     </div>
     <div class="card card-body">
       <h1 class="h4 text-center">记者注册</h1>
-      <p class="form-text text-center">只支持<strong>记者</strong>账号自助注册；编辑和管理员账号请找管理员创建。</p>
+      <p class="form-text text-center">仅支持<strong>记者</strong>账号自助注册；编辑与管理员账号请联系管理员创建。</p>
       <hr>
       {% if success %}
         {% include "_flash.html" with tone="success" icon="bi-check-circle" message=success auto=5000 only %}
@@ -36,7 +36,7 @@
             <input class="form-control form-control-sm" type="password" id="reg-pass" name="pass"
                    minlength="8" maxlength="64" placeholder="8-64 位"
                    autocomplete="new-password" aria-describedby="reg-pass-help reg-pass-error" required>
-            <div class="form-text" id="reg-pass-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+            <div class="form-text" id="reg-pass-help">8-64 位，不可为同一字符重复或常见弱口令。</div>
             <div class="invalid-feedback" id="reg-pass-error">密码须为 8-64 位。</div>
           </div>
           <div class="mb-3">

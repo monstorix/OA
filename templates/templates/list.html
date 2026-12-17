@@ -6,7 +6,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">模板工作台</h1>
-    <span class="app-page-sub">每种表单类型对应一类数据；模板用 Word、WPS 等办公软件排好版（DOCX/ODT、XLSX/ODS），上传后按令牌自动填充并导出。</span>
+    <span class="app-page-sub">表单类型对应一类数据源；模板由办公软件制作（DOCX/ODT、XLSX/ODS），上传后按令牌自动填充并导出。</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
@@ -28,7 +28,7 @@
     <header class="app-list-head">
       <h2 class="app-list-title">表单类型</h2>
       <span class="badge badge-subtle theme-secondary">共 {{ form_types|length }} 类</span>
-      <span class="app-list-hint">一个类型可上传多套文字或表格模板；每种格式同一时间只用一套</span>
+      <span class="app-list-hint">每个类型可上传多套文字或表格模板；同种格式同时仅一套生效</span>
     </header>
 
     <div class="table-responsive">
@@ -97,8 +97,8 @@
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-layout-text-window fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-1">还没有表单类型</h2>
-    <p class="fg-3 mb-3">先新建一套「数据源 + 模板集合」，再上传用办公软件做好的设计文件（DOCX/ODT、XLSX/ODS）。</p>
+    <h2 class="h5 mt-3 mb-1">暂无表单类型</h2>
+    <p class="fg-3 mb-3">请先新建「数据源 + 模板集合」，再上传办公软件制作的版式文件（DOCX/ODT、XLSX/ODS）。</p>
     <div>
       <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建表单类型
@@ -115,7 +115,7 @@
     {% endfor %}
   </div>
   <p class="app-page-sub mb-0">
-    同一数据源可以建多个表单类型（例如「审播单」「手签单」），可用令牌相同，只是模板分开保存。
+    同一数据源可建多个表单类型（如「审播单」「手签单」），可用令牌相同，模板分开保存。
     全部令牌见「令牌手册」。
   </p>
 </section>
@@ -142,7 +142,7 @@
           <input class="form-control form-control-sm" id="typeCode" type="text" name="code" maxlength="20"
                  pattern="[a-z][a-z0-9_-]{0,19}" required
                  placeholder="小写字母开头，如 audio_form">
-          <div class="form-text">模板集合的唯一标识，创建后不能修改</div>
+          <div class="form-text">模板集合的唯一标识，创建后不可修改。</div>
         </div>
         <div class="col-12 sm:col-6">
           <label class="form-label" for="typeSource">数据源</label>
@@ -151,7 +151,7 @@
               <option value="{{ source.code }}"{% if type_editing.source == source.code %} selected{% endif %}>{{ source.label }}</option>
             {% endfor %}
           </select>
-          <div class="form-text">选定后，可用字段和文件格式就固定了，不能再改</div>
+          <div class="form-text">可用字段与文件格式由数据源决定，选定后不可修改。</div>
         </div>
         <div class="col-6 sm:col-3">
           <label class="form-label" for="typeSort">排序</label>
@@ -167,13 +167,13 @@
           <label class="form-label" for="typeTitlePrefix">标题前缀</label>
           <input class="form-control form-control-sm" id="typeTitlePrefix" type="text" name="title_prefix"
                  maxlength="60" value="{{ type_editing.title_prefix }}" placeholder="{type}{col}">
-          <div class="form-text">会拼在拣稿和条目标题前面；支持 <code>{type}</code>、<code>{col}</code>，留空使用默认值</div>
+          <div class="form-text">用于拣稿与条目标题；支持 <code>{type}</code>、<code>{col}</code>，留空则使用默认值。</div>
         </div>
         <div class="col-12">
           <div class="form-field">
             <input class="check" type="checkbox" id="typeEnabled" name="enabled" value="1"
                    {% if type_editing.enabled %}checked{% endif %}>
-            <label for="typeEnabled">启用（停用后，打印和导出时不再出现）</label>
+            <label for="typeEnabled">启用（停用后不再出现在打印与导出的模板选择中）</label>
           </div>
         </div>
         <div class="col-12">

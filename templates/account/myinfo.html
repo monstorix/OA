@@ -32,7 +32,7 @@
           <input class="form-control form-control-sm" type="password" id="mi-np1" name="new_pass"
                  minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password"
                  aria-describedby="mi-np1-help mi-np1-error">
-          <div class="form-text" id="mi-np1-help">8-64 位，不能是同一字符重复或常见弱口令。</div>
+          <div class="form-text" id="mi-np1-help">8-64 位，不可为同一字符重复或常见弱口令。</div>
           <div class="invalid-feedback" id="mi-np1-error">新密码须为 8-64 位。</div>
         </div>
         <div class="mb-3">
@@ -68,7 +68,7 @@
       </div>
       {% if sec_set %}
         <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.sec_q }}</p>
-        <p class="form-text mb-2">答案已加密保存，不会显示；可用当前密码重新设置问题与答案。</p>
+        <p class="form-text mb-2">答案已加密保存，不予显示；可使用当前密码重新设置问题与答案。</p>
       {% else %}
         <p class="form-text mb-2">尚未设置密保问题：忘记密码时只能联系管理员重置。建议现在设置。</p>
       {% endif %}
@@ -145,7 +145,7 @@
           <i class="bi bi-palette me-1"></i>应用配色
         </button>
       </form>
-      <p class="form-text mb-0 mt-3">背景图由管理员在「站点设置」里统一设置，个人无法上传。</p>
+      <p class="form-text mb-0 mt-3">背景图由管理员在「站点设置」中统一配置，个人账号不支持上传。</p>
     </section>
   </div>
 </div>

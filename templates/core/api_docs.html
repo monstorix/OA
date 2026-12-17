@@ -193,7 +193,7 @@
     <main class="col-12 lg:col-9">
       <section class="api-section" id="quickstart">
         <h2>快速开始</h2>
-        <p>最常见的用法只需两次请求：先取某天已通过的稿件，再取选中稿件的段落数组。</p>
+        <p>典型调用仅需两次请求：先获取某日已通过的稿件，再获取所选稿件的段落数组。</p>
 
         <h3>1. 拉取稿件列表</h3>
         <div class="api-code">
@@ -237,7 +237,7 @@
             <tr><th>scope</th><th>用途</th></tr>
           </thead>
           <tbody>
-            <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由 token 的 data_scope 决定</td></tr>
+            <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由令牌的 data_scope 限定</td></tr>
             <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
             <tr><td><span class="api-inline">docs.deleted.read</span></td><td>允许 include_deleted=1 读取回收站稿件</td></tr>
             <tr><td><span class="api-inline">rundowns.read</span></td><td>读取串联单列表、详情与栏目字典</td></tr>
@@ -246,7 +246,7 @@
         <p class="api-footnote mb-0">
           字幕制作客户端建议签发 <span class="api-inline">docs.read,docs.text</span>；需要按节目进入时再加
           <span class="api-inline">rundowns.read</span>。纯内网也仍应使用 token，
-          便于吊销与审计。token 明文只在签发时显示一次。
+          便于吊销与审计。令牌明文仅在签发时显示一次。
         </p>
       </section>
 
@@ -461,7 +461,7 @@
       <section class="api-section" id="dictionaries">
         <h2>栏目与标签字典</h2>
         <p>
-          两个只读字典端点供筛选下拉和名称显示使用，不返回模板映射、颜色等站内配置字段。
+          两个只读字典端点提供筛选下拉与名称显示所需的数据，不返回模板映射、颜色等站内配置字段。
           token 的 <span class="api-inline">data_scope</span> 受限时，只返回可见范围内的栏目或标签。
         </p>
 
@@ -500,7 +500,7 @@
 
       <section class="api-section" id="paragraph-fields">
         <h2>段落语义</h2>
-        <p>段落识别只看段首，正文中间提到“同期声”“现场声”不会被误标。</p>
+        <p>段落识别仅依据段首，正文中间出现“同期声”“现场声”不会被误标。</p>
         <div class="table-responsive">
           <table class="table table-sm api-param-table">
             <thead>
@@ -541,14 +541,14 @@
           或 <span class="api-inline">paragraphs</span> 时，会按
           <span class="api-inline">config/semantic_rules.toml</span> 的
           <span class="api-inline">[title]</span> 规则去掉正文开头与稿件标题重复的标题行；
-          只检查开头有限个非空块，不会删除正文后面的同名句子。
+          仅检查开头有限个非空块，不会删除正文后面的同名句子。
         </p>
         <p>
           同期声/现场声除完整标签外，也支持
           <span class="api-inline">【同期声 职务 姓名：内容】</span>、
           <span class="api-inline">【现场声 记者 张三：机器轰鸣】</span> 这类写法；
           <span class="api-inline">marker</span> 返回标签前缀，内容仍在
-          <span class="api-inline">text</span> 中。新增写法只改规则文件，不修改 API 代码；
+          <span class="api-inline">text</span> 中。新增写法仅需修改规则文件，无需改动 API 代码；
           修改后下一次请求自动生效，也可用 <span class="api-inline">OA_SEMANTIC_RULES</span>
           指向另一份规则文件。
         </p>
@@ -565,7 +565,7 @@
               <tr><td>400</td><td><span class="api-inline">invalid_param</span></td><td>修正参数；日期、页码、page_size 范围</td></tr>
               <tr><td>401</td><td><span class="api-inline">unauthorized</span></td><td>token 缺失、过期或已吊销，提示重新配置</td></tr>
               <tr><td>403</td><td><span class="api-inline">forbidden</span></td><td>scope 不足或 include_deleted 未授权；补对应 scope</td></tr>
-              <tr><td>404</td><td><span class="api-inline">not_found</span></td><td>不存在、已进回收站或超出 token 可见范围；不要自动重试</td></tr>
+              <tr><td>404</td><td><span class="api-inline">not_found</span></td><td>不存在、已进回收站或超出令牌可见范围；请勿自动重试</td></tr>
               <tr><td>500</td><td><span class="api-inline">internal_error</span></td><td>稍后重试并记录请求路径；响应体不带堆栈</td></tr>
             </tbody>
           </table>
@@ -581,8 +581,8 @@
         <h2>客户端对接清单</h2>
         <ul class="mb-0">
           <li>按日期 + <span class="api-inline">status=1</span> 拉列表，保存 <span class="api-inline">id/ver/updated_at</span>。</li>
-          <li>按节目进入时，先用 <span class="api-inline">/rundowns</span> 列表找到 id，再取详情与条目。</li>
-          <li>用户选稿后再请求正文，不要在列表阶段预取全部全文。</li>
+          <li>按节目进入时，先通过 <span class="api-inline">/rundowns</span> 列表获取 id，再取详情与条目。</li>
+          <li>用户选稿后再请求正文，请勿在列表阶段预取全部全文。</li>
           <li>正文按 <span class="api-inline">ver</span> 或 <span class="api-inline">etag</span> 判断是否重新分析。</li>
           <li>用 <span class="api-inline">role</span> 跳过署名；用 <span class="api-inline">kind</span> 区分同期声/现场声。</li>
           <li>内网 HTTP 可用，但 token 仍应保存在本地配置或系统凭据中，不写日志。</li>

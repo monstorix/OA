@@ -67,7 +67,7 @@
       </a>
     {% endif %}
   </div>
-  <span class="app-page-sub">支持 {{ format_hint }}；可保存多套，没设默认时用最早上传的那套</span>
+  <span class="app-page-sub">支持 {{ format_hint }}；可保存多套，未指定默认时使用最早上传的一套</span>
 
   <div class="ms-auto d-flex flex-wrap gap-2">
     <div class="position-relative">
@@ -168,7 +168,7 @@
           <i class="bi bi-download me-1" aria-hidden="true"></i>下载当前模板
         </a>
       {% endif %}
-      <span class="app-page-sub">副本不会自动成为默认，建议先试用 PDF，确认没问题再切换</span>
+      <span class="app-page-sub">副本不会自动设为默认；建议先试用 PDF，确认后再切换。</span>
     </div>
     <details class="mt-2">
       <summary class="small fg-primary">如何修改现有稿件模板</summary>
@@ -176,7 +176,7 @@
         <li>下载当前模板，用 Word 或 LibreOffice Writer 打开。</li>
         <li>在样式窗格新建段落样式 <code>OABody</code>：设置正文字体、字号、行距、首行缩进。</li>
         <li>可选新建 <code>OALead</code>（导语）、<code>OASync</code>（同期声）、<code>OASignature</code>（署名）。</li>
-        <li>只把正文占位段落 <code>{body}</code> 的段落样式设为 <code>OABody</code>，不要改令牌文字。</li>
+        <li>仅将正文占位段落 <code>{body}</code> 的段落样式设为 <code>OABody</code>，请勿修改令牌文字。</li>
         <li>保留模板原有页面尺寸和页边距；保存为 DOCX 后重新上传，先试用 PDF 再设为默认。</li>
       </ol>
     </details>
@@ -326,7 +326,7 @@
       {% empty %}
         <tr>
           <td colspan="{% if is_doc %}5{% else %}6{% endif %}" class="text-center py-4">
-            <p class="mb-0 fg-3">还没有上传模板，下载与 PDF 使用系统内置版式。</p>
+            <p class="mb-0 fg-3">尚未上传模板，下载与 PDF 使用系统内置版式。</p>
           </td>
         </tr>
       {% endfor %}
@@ -334,7 +334,7 @@
     </table>
   </div>
 
-  <p class="app-page-sub mt-3 mb-0">内置模板已经写好常用令牌，完整清单看「可用令牌」。</p>
+  <p class="app-page-sub mt-3 mb-0">内置模板已包含常用令牌，完整清单见「可用令牌」。</p>
 </section>
 
 <dialog class="dialog" id="tplUploadModal" aria-labelledby="tplUploadModalLabel">
@@ -379,7 +379,7 @@
         <input class="check" type="checkbox" id="tplUploadDefault" name="is_default" value="1">
         <label for="tplUploadDefault">上传后设为默认</label>
       </div>
-      <div class="form-text mt-1">第一套会自动成为默认；之后上传的都是备用，可在列表里随时切换</div>
+      <div class="form-text mt-1">第一套自动成为默认；后续上传的默认为备用，可在列表中随时切换</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -442,7 +442,7 @@
 {# ---------- 可用令牌 ---------- #}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <p class="app-page-sub mb-0">
-    「{{ active_label }}」可用的令牌都在这里，分为公共、主数据源、关联数据和兼容别名；
+    列出「{{ active_label }}」可用的全部令牌，包括公共、主数据源、关联数据与兼容别名；
     静态令牌统一在令牌手册维护。
   </p>
   <a class="btn-outline theme-secondary btn-sm ms-auto" href="{{ tokens_url }}">
@@ -462,7 +462,7 @@
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <h2 class="h6 mb-0">基本信息</h2>
-      <span class="app-page-sub">编码和数据源创建后不能修改；停用后，打印和导出时不再出现</span>
+      <span class="app-page-sub">编码与数据源创建后不可修改；停用后不再出现在打印与导出的模板选择中</span>
     </div>
     <div class="row g-3">
       <div class="col-12 sm:col-6">
@@ -507,20 +507,20 @@
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <h2 class="h6 mb-0">生成规则</h2>
-      <span class="app-page-sub">标题前缀会加在拣稿和条目标题前；复制节目单只影响列表行复制的纯文本</span>
+      <span class="app-page-sub">标题前缀用于拣稿与条目标题；复制节目单仅影响列表行中的纯文本</span>
     </div>
     <div class="row g-3">
       <div class="col-12">
         <label class="form-label" for="setTitlePrefix">标题前缀</label>
         <input class="form-control form-control-sm" id="setTitlePrefix" type="text" name="title_prefix"
                maxlength="60" value="{{ active_type.title_prefix }}" placeholder="{type}{col}">
-        <div class="form-text">会拼在拣稿和条目标题前面；支持 <code>{type}</code>、<code>{col}</code>，留空使用默认值</div>
+        <div class="form-text">用于拣稿与条目标题；支持 <code>{type}</code>、<code>{col}</code>，留空则使用默认值。</div>
       </div>
       {% if active_source == 'rundown' %}
         <div class="col-12">
           <hr class="my-1">
           <h3 class="h6 mb-1">复制节目单</h3>
-          <div class="form-text">只影响列表行「复制节目单」的文字，不影响模板和 PDF</div>
+          <div class="form-text">仅影响列表行「复制节目单」的纯文本，不影响文档模板与 PDF。</div>
         </div>
         <div class="col-12">
           <label class="form-label" for="setTextHead">头部模板</label>
@@ -542,7 +542,7 @@
     <button class="btn-solid theme-primary btn-sm" type="submit">
       <i class="bi bi-save me-1" aria-hidden="true"></i>保存设置
     </button>
-    <span class="app-page-sub">基本信息和生成规则一起保存</span>
+    <span class="app-page-sub">基本信息和生成规则一并保存</span>
   </div>
 </form>
 
@@ -551,7 +551,7 @@
   <div class="d-flex flex-wrap align-items-center gap-2">
     <div>
       <h2 class="h6 mb-1">栏目字典</h2>
-      <p class="app-page-sub mb-0">串联单输入栏目时会提示这里的名称，也会按栏目自动匹配模板方案</p>
+      <p class="app-page-sub mb-0">串联单输入栏目时将提示此处名称，并按栏目自动匹配模板方案</p>
     </div>
     <a class="btn-outline theme-secondary btn-sm ms-auto" href="{% url 'templates_columns' %}">
       <i class="bi bi-table me-1" aria-hidden="true"></i>管理栏目与模板方案
@@ -563,7 +563,7 @@
 <section class="card card-body mb-3">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <h2 class="h6 mb-0">危险操作</h2>
-    <span class="app-page-sub">类型下还有模板时删不掉，请先到「文件模板」里删掉模板</span>
+    <span class="app-page-sub">类型下仍有模板时不可删除，请先在「文件模板」中删除模板</span>
   </div>
   <form method="post" action="{{ post_url }}" data-confirm="确定删除表单类型「{{ active_label }}」吗？" data-danger>
     {% csrf_token %}
@@ -584,11 +584,11 @@
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>表单类型 = 一类数据 + 一组模板</strong>：同一数据源可建多个类型，可用字段由数据源确定。</li>
-      <li><strong>版式用办公软件设计</strong>：DOCX/ODT、XLSX/ODS 都行，字体、列宽、页边距照模板保留；系统只替换 <code>{令牌}</code>。</li>
-      <li><strong>关联数据自动带入</strong>：串联单能带出关联稿件，稿件能带出所在串联单，稿件集合能带出其中的稿件；具体令牌见「可用令牌」。</li>
-      <li><strong>静态令牌</strong>：临时人名这类固定值可存成静态令牌，在「令牌手册」维护，所有模板都能用；与内置数据重名时以实际数据为准。</li>
-      <li><strong>没有文件模板时</strong>：打印和导出自动使用系统内置版式。</li>
+      <li><strong>表单类型 = 数据源 + 模板集合</strong>：同一数据源可建多个类型，可用字段由数据源确定。</li>
+      <li><strong>版式在办公软件中设计</strong>：支持 DOCX/ODT、XLSX/ODS，字体、列宽、页边距按模板保留；填充时仅替换 <code>{令牌}</code>。</li>
+      <li><strong>关联数据自动带入</strong>：串联单可带出关联稿件，稿件可带出所在串联单，稿件集合可带出其中稿件；可用令牌见「可用令牌」。</li>
+      <li><strong>静态令牌</strong>：临时人名等固定值可登记为静态令牌，在「令牌手册」维护，适用于全部模板；与内置数据重名时以实际数据为准。</li>
+      <li><strong>未上传文件模板时</strong>：打印与导出使用系统内置版式。</li>
     </ol>
   </div>
   <div class="dialog-footer">

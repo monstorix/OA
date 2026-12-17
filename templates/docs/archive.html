@@ -8,7 +8,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">存储池管理</h1>
-  <span class="app-page-sub">冷备稿默认不出现在列表和检索里；可按记者或播出日期批量归档，每次操作都会记入台账</span>
+  <span class="app-page-sub">冷备稿默认不参与列表与检索；可按记者或播出日期批量归档，每次操作均记入台账</span>
 </header>
 
 {% if result_level == "warn" %}
@@ -22,7 +22,7 @@
   <header class="app-list-head">
     <h2 class="app-list-title">{% if scope_mode == "date" %}按播出日期归档{% else %}记者冷备总览{% endif %}</h2>
     {% if scope_mode == "date" %}
-      <span class="app-list-hint">先查命中，再选择移入冷备或移回热区</span>
+      <span class="app-list-hint">先查询命中，再选择移入冷备或移回热区</span>
     {% else %}
       <span class="badge badge-subtle theme-secondary">共 {{ totals.total }} 篇</span>
       <span class="badge badge-subtle theme-info">热区 {{ totals.hot }}</span>
@@ -95,7 +95,7 @@
     </div>
   </form>
   {% elif not date_error %}
-    <p class="app-list-hint mt-3 mb-0">填好播出日期后点「查询命中」，结果出来就能选择移入冷备或移回热区。</p>
+    <p class="app-list-hint mt-3 mb-0">填写播出日期并点击「查询命中」，即可选择移入冷备或移回热区。</p>
   {% endif %}
 
   {% else %}
@@ -200,7 +200,7 @@
 <section class="app-list">
   <header class="app-list-head">
     <h2 class="app-list-title">操作记录</h2>
-    <span class="app-list-hint">最近 {{ logs|length }} 条 · 只记录操作条件，不记录稿件列表；可一键复用条件复核</span>
+    <span class="app-list-hint">最近 {{ logs|length }} 条 · 仅记录操作条件，不含稿件列表；可一键复用条件复核</span>
     <form method="post" action="{% url 'archive_apply' %}" class="app-list-actions">
       {% csrf_token %}
       <input type="hidden" name="action" value="set_include">
@@ -254,7 +254,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="fg-3">暂无操作记录。执行一次归档或还原后会在这里留痕。</td></tr>
+        <tr><td colspan="6" class="fg-3">暂无操作记录。执行归档或还原后将在此记录。</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -6,7 +6,7 @@
 <header class="app-page-header">
   <h1 class="app-page-title">稿件检索</h1>
   <span class="app-page-sub">
-    按标题、正文、记者、平台、标签或日期组合查找稿件
+    按标题、正文、记者、平台、标签或日期组合检索
     {% if scope_note %}
       <span class="app-scope-note" title="{{ scope_note }}">
         <i class="bi bi-eye" aria-hidden="true"></i>{{ scope_label }}
@@ -22,7 +22,7 @@
   <div class="input-group input-group-lg app-search-hero-input">
     <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
     <input class="form-control" type="text" id="srKeyword" name="keyword" value="{{ kw }}"
-           placeholder="搜索标题或正文；留空则只用筛选条件" autocomplete="off">
+           placeholder="搜索标题或正文；留空则仅按筛选条件" autocomplete="off">
     <button class="btn-solid theme-primary" type="submit">检索</button>
   </div>
 
@@ -124,7 +124,7 @@
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-search fs-2xl fg-3"></i>
     <h2 class="h5 mt-3 mb-1">输入条件开始检索</h2>
-    <p class="fg-3 mb-0">关键字会忽略空格匹配标题和正文；也可以不填关键字，只用记者、平台、标签或日期筛选。</p>
+    <p class="fg-3 mb-0">关键字忽略空格匹配标题与正文；也可留空关键字，仅用记者、平台、标签或日期筛选。</p>
   </div>
 {% elif rows %}
   <section class="app-list">

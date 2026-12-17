@@ -9,7 +9,7 @@
 <header class="app-page-header">
   <h1 class="app-page-title">稿件库</h1>
   <span class="app-page-sub">
-    查找、筛选并批量处理稿件
+    检索、筛选与批量处理稿件
     {% if scope_note %}
       <span class="app-scope-note" title="{{ scope_note }}">
         <i class="bi bi-eye" aria-hidden="true"></i>{{ scope_label }}
@@ -223,7 +223,7 @@
       </div>
     {% else %}
       <h2 class="h5 mt-3 mb-1">
-        {% if 'docs.edit.any' not in permissions %}还没有属于你的稿件{% else %}稿件库还没有稿件{% endif %}
+        {% if 'docs.edit.any' not in permissions %}暂无属于你的稿件{% else %}稿件库暂无稿件{% endif %}
       </h2>
       {% if 'docs.create' in permissions %}
         <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
