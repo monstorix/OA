@@ -7,7 +7,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">API 管理</h1>
-  <span class="app-page-sub">对外只读 API 的调用令牌；列表只负责浏览与吊销，签发/编辑在独立页面</span>
+  <span class="app-page-sub">对外只读 API 的调用令牌，在这里签发、查看和吊销</span>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发新令牌
@@ -46,7 +46,7 @@
         </a>
       {% endfor %}
     </div>
-    <span class="app-list-hint">默认只显示有效令牌；已吊销/已过期记录保留用于审计</span>
+    <span class="app-list-hint">默认只显示有效令牌，已吊销和过期的记录都留着备查</span>
   </div>
 
   {% if rows %}
@@ -116,7 +116,7 @@
     <div class="card card-body text-center py-5">
       <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
       <h3 class="h5 mt-3 mb-1">当前没有{{ show_label }}令牌</h3>
-      <p class="fg-3 mb-3">令牌用于外部系统调用 /api/v1/；明文只显示一次。</p>
+      <p class="fg-3 mb-3">令牌供外部系统调用 /api/v1/，明文只在签发时显示一次。</p>
       <div class="d-flex justify-content-center gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
           <i class="bi bi-plus-lg me-1"></i>签发第一个令牌
@@ -138,11 +138,11 @@
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>令牌供外部系统调用 <code>/api/v1/</code>，与网页登录 Cookie 无关。</li>
-      <li>scope 决定“能做什么”，可见范围决定“能看哪些行”；两者都在编辑页维护。</li>
-      <li>明文只在签发或轮换时显示一次；库里只存 SHA-256。</li>
-      <li>「到期日」只有日期时按当日 23:59:59 失效；留空表示不过期。</li>
-      <li>吊销立即生效：调用方下一次请求就会收到 <code>401 unauthorized</code>。</li>
+      <li>令牌供外部系统调用 <code>/api/v1/</code>，与网页登录的 Cookie 无关。</li>
+      <li>权限范围决定接口能做什么，可见范围决定能读到哪些稿件；两项都在编辑页调整。</li>
+      <li>明文只在签发或轮换时显示一次，库里只存 SHA-256。</li>
+      <li>到期日只填日期时，当天 23:59:59 后失效；留空则不过期。</li>
+      <li>吊销立即生效，下一次调用会返回 <code>401 unauthorized</code>。</li>
       <li>命令行同样支持：</li>
     </ul>
     <pre class="small mb-0 mt-2"><code>python3 manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text

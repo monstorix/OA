@@ -9,7 +9,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">令牌手册</h1>
-    <span class="app-page-sub">系统内全部可填充数据 + 管理员定义的全局静态令牌；模板可自由组合使用。</span>
+    <span class="app-page-sub">这里汇总所有能填进模板的数据，以及管理员添加的静态令牌，模板里可以随意组合。</span>
   </div>
   <div class="app-page-actions">
     <button type="button" class="btn-solid theme-primary btn-sm"
@@ -26,7 +26,7 @@
   <header class="app-list-head">
     <h2 class="app-list-title">静态令牌</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ static_tokens|length }} 条</span>
-    <span class="app-list-hint">以键值对保存；内置数据优先，静态值只补位。</span>
+    <span class="app-list-hint">内置数据优先；静态令牌只在没有对应内置数据时才用</span>
   </header>
 
   <div class="table-responsive">
@@ -74,7 +74,7 @@
       {% empty %}
         <tr>
           <td colspan="6" class="text-center py-4">
-            <p class="mb-0 fg-3">还没有静态令牌。可在这里登记临时人名、单位名等固定值。</p>
+            <p class="mb-0 fg-3">还没有静态令牌。临时人名、单位名这类固定内容可以登记在这里。</p>
           </td>
         </tr>
       {% endfor %}
@@ -84,8 +84,8 @@
 </section>
 
 <p class="app-page-sub mb-3">
-  模板内写 <code>{令牌名}</code> 即可。公共与主数据源令牌始终可用；关联数据自动装配；
-  静态令牌只补位，同名真实数据优先。
+  在模板里写 <code>{令牌名}</code> 就能取到对应内容。公共和主数据源令牌随时可用，关联数据自动带入；
+  静态令牌仅作补充，与真实数据重名时优先用真实数据。
 </p>
 
 <h2 class="h6 mb-2">全部可用令牌</h2>
@@ -119,7 +119,7 @@
           <label class="form-label" for="tokenValue">填充值</label>
           <input class="form-control form-control-sm" id="tokenValue" type="text" name="value" maxlength="255"
                  value="{{ token_editing.value }}">
-          <div class="form-text">不能包含 <code>{</code> 或 <code>}</code>，避免填充时二次展开。</div>
+          <div class="form-text">不能包含 <code>{</code> 或 <code>}</code>，以免填充时被当成令牌再次替换</div>
         </div>
         <div class="col-6 sm:col-3">
           <label class="form-label" for="tokenSort">排序</label>

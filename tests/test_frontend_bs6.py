@@ -467,6 +467,26 @@ def test_pagination_jump_stays_compact():
 
 
 @pytest.mark.unit
+def test_copy_avoids_mechanical_wording():
+    """界面说明文字避免「XX负责做什么 / 用来做什么」式机器腔。"""
+    banned = ("系统负责", "只负责", "用来", "补位", "幂等", "映射入口", "二次展开")
+    hits: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            # 模板注释里的内部说明不算界面文案
+            text = re.sub(r"\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}",
+                          " ", text, flags=re.S)
+            for word in banned:
+                if word in text:
+                    hits.append("%s: %s" % (_display(path), word))
+    assert not hits, "界面文案出现机械化表述：\n%s" % "\n".join("   %s" % h for h in hits)
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()

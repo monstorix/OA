@@ -34,7 +34,7 @@
                 {% for g in groups %}{% if g.key == form.group %}{{ g.label }}{% endif %}{% endfor %}
               </span>
               <input type="hidden" name="group" value="{{ form.group }}">
-              <p class="form-text mb-0">自己的身份组不能在用户页改（避免失去管理能力），请在「权限设置」里调整。</p>
+              <p class="form-text mb-0">自己的身份组不能在这里改（避免失去管理权限），请到「权限设置」调整。</p>
             </div>
           {% else %}
             <select class="form-control form-control-sm" id="u-role" name="group">

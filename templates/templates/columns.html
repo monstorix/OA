@@ -8,7 +8,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">栏目字典</h1>
-    <span class="app-page-sub">栏目决定串联单的默认模板方案；一份单也可以单独覆盖。</span>
+    <span class="app-page-sub">串联单会按栏目自动选模板方案，单份串联单也可以另选</span>
   </div>
 </header>
 
@@ -45,7 +45,7 @@
   <header class="app-list-head">
     <h2 class="app-list-title">栏目与模板方案</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ columns|length }} 个栏目</span>
-    <span class="app-list-hint">栏目名称需与串联单的整单栏目一致；未匹配时回退全局默认。</span>
+    <span class="app-list-hint">栏目名称要和串联单里的整单栏目一致；对不上时使用全局默认方案</span>
   </header>
   {% if columns %}
     <div class="table-responsive">
@@ -84,7 +84,7 @@
                 {% endfor %}
               </select>
               {% if col.template_code and not col.template_name %}
-                <div class="form-text theme-warning">方案不存在或已停用，将回退全局默认。</div>
+                <div class="form-text theme-warning">方案不存在或已停用，会用全局默认方案</div>
               {% endif %}
             </td>
             <td><span class="badge badge-subtle theme-secondary">{{ col.usage }} 份</span></td>

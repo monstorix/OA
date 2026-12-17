@@ -175,10 +175,10 @@ def doc_list(request):
         filter_note = " / ".join(bits)
 
     denied_messages = {
-        "edit": "无权限编辑该稿件：记者仅能编辑本人上稿或参与合作的稿件",
-        "review": "无权限执行审稿操作：仅编辑与管理员可审稿",
-        "del": "无权限删除稿件：仅编辑与管理员可删除",
-        "area": "无权限访问该管理区域，已返回稿件库",
+        "edit": "没有编辑这篇稿件的权限：记者只能编辑自己采写或参与合作的稿件",
+        "review": "没有审稿权限：只有编辑和管理员可以审稿",
+        "del": "没有删除权限：只有编辑和管理员可以删除稿件",
+        "area": "没有权限进入该管理区域，已带你返回稿件库",
     }
     denied_msg = denied_messages.get((request.GET.get("denied") or "").strip(), "")
     if is_editor(user):

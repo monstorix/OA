@@ -115,8 +115,8 @@ def note(user) -> str:
     scope = scope_of(user)
     if scope == SCOPE_ALL:
         return ""
-    tail = "如需查看更多，请联系管理员在「权限设置」中调整。"
-    return "当前可见范围：%s（检索、稿件库与计分同此范围）。%s" % (title_of(scope), tail)
+    tail = "想看更多，请联系管理员在「权限设置」里调整。"
+    return "当前可见范围：%s（检索、稿件库和计分都按这个范围）。%s" % (title_of(scope), tail)
 
 
 def short_note(user) -> str:

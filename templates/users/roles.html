@@ -7,7 +7,7 @@
     <i class="bi bi-arrow-left"></i>
   </a>
   <h1 class="app-page-title">权限设置</h1>
-  <span class="app-page-sub">身份组决定账号能做什么；具体账号在「账号管理」里指定组</span>
+  <span class="app-page-sub">用身份组给账号分配操作权限；账号属于哪个组在「账号管理」里设置</span>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rolesHelp"
@@ -122,7 +122,7 @@
         <input type="hidden" name="action" value="save_users">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <h2 class="h5 mb-0">按用户指派</h2>
-          <span class="app-list-hint">留空 = 默认记者；指派后以这里为准</span>
+          <span class="app-list-hint">留空即默认记者；这里指派后以此为准</span>
           <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
             <i class="bi bi-save me-1"></i>保存
           </button>
@@ -179,7 +179,7 @@
         <label class="form-label" for="newGroupKey">标识</label>
         <input class="form-control form-control-sm" id="newGroupKey" type="text" name="key"
                maxlength="24" placeholder="如 producer" required pattern="[a-z][a-z0-9_-]{1,23}">
-        <div class="form-text">小写字母开头，建立后不建议修改。</div>
+        <div class="form-text">小写字母开头，建好后尽量不要改</div>
       </div>
       <div class="mb-0">
         <label class="form-label" for="newGroupLabel">名称</label>

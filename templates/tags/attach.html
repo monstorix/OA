@@ -9,7 +9,7 @@
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <h2 class="h5 mb-0">搜索旧稿并挂接专栏标签</h2>
   </div>
-  <p class="fg-3 small mb-3">按旧稿标题或正文检索，预览命中样例后创建（或复用）同名专栏标签并批量挂接。匹配为空白不敏感，重复执行不会产生重复关联。</p>
+  <p class="fg-3 small mb-3">按旧稿标题或正文搜索，预览命中结果后再创建（或复用）同名专栏标签并批量挂上。搜索忽略空格，重复执行不会重复挂接。</p>
   <form method="get" action="{% url 'tag_attach' %}">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <label class="form-label mb-0" for="attachName">标签名称</label>
@@ -83,7 +83,7 @@
           <button class="btn-solid theme-primary btn-sm" type="submit">
             <i class="bi bi-magic me-1"></i>确认挂接
           </button>
-          <p class="fg-3 small mt-1 mb-0">挂接前会自动排除已挂接的稿件；重复执行安全。</p>
+          <p class="fg-3 small mt-1 mb-0">已经挂过的稿件会自动跳过，重复执行也没问题。</p>
         </form>
       {% endif %}
     {% endif %}

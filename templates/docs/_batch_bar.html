@@ -17,18 +17,18 @@
       <span class="vr" aria-hidden="true"></span>
       <span class="fg-3 small text-nowrap">稿件导出</span>
       <select id="boOutFmt" class="form-control form-control-sm max-w-7" aria-label="打包下载格式"
-              title="仅用于「打包下载」：每篇稿件生成的文件格式">
+              title="「打包下载」时每篇稿件使用的文件格式">
         <option value="docx">DOCX</option>
         {% if odf_available %}<option value="odt">ODT</option>{% endif %}
       </select>
       <button type="button" class="btn-solid theme-primary btn-sm" id="boDownload"
-              title="逐篇导出：每篇稿件生成独立文件，多篇自动打包成 ZIP 下载">
+              title="每篇单独导出；选多篇时自动打包成 ZIP">
         <i class="bi bi-download me-1" aria-hidden="true"></i>打包下载
       </button>
       <div class="position-relative">
         <button type="button" class="btn-outline theme-primary btn-sm"
                 data-bs-toggle="menu" aria-expanded="false"
-                title="合并导出：把选中的多篇稿件按选中顺序合成一份文档文件；不会合并稿件记录"
+                title="把选中的稿件按顺序合成一份文件；不会合并稿件记录"
                 aria-label="合并为一份文件">
           <i class="bi bi-files me-1" aria-hidden="true"></i>合并为一份文件
         </button>
@@ -120,7 +120,7 @@
     </div>
     <div class="dialog-body">
       <p class="app-page-sub mb-2">
-        只覆盖本次打印使用的文字，<strong>不会写回稿件库</strong>；关闭本窗口后修改即丢弃。
+        这里的修改只对这次打印生效，<strong>不会写回稿件库</strong>；关闭窗口后修改就没了。
         标题按打印成品整串显示（含平台/标签前缀），直接改错字即可；一次最多校订 50 篇。
       </p>
       <div class="table-responsive">
