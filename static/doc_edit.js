@@ -15,6 +15,15 @@ const repScores = REP.scores;
 let mainUid = REP.main;      // 改派时被 renderReps 流程重新赋值
 let mainName = REP.mainName; // 名单缺失时的显示回退
 const isEditorUiJs = !!REP.isEditor;
+// 合作记者独立于主记者保存为显式集合；主记者只在展示时从合作集合中排除。
+// 原主记者改派后自动保留为合作记者，中间临时切过的主记者不会累计勾选。
+const originalMainUid = REP.main;
+let originalMainSuppressed = false;
+const collaboratorSet = new Set(
+  repInit.map(function (uid) { return String(uid); }).filter(function (uid) {
+    return uid !== String(mainUid);
+  })
+);
 
 function escHtmlS(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -35,18 +44,9 @@ function repScoreBadge(uid) {
 function collectRepList() {
   var list = [];
   if (mainUid > 0) { list.push(String(mainUid)); }
-  var box = document.getElementById('repListBox');
-  if (box) {
-    box.querySelectorAll('.rep-cb').forEach(function (cb) {
-      if (!cb.checked) { return; }
-      var uid = cb.name.replace(/^rep_/, '');
-      if (uid !== String(mainUid) && list.indexOf(uid) < 0) { list.push(uid); }
-    });
-  } else {
-    repInit.forEach(function (uid) {
-      if (String(uid) !== String(mainUid) && list.indexOf(String(uid)) < 0) { list.push(String(uid)); }
-    });
-  }
+  collaboratorSet.forEach(function (uid) {
+    if (uid !== String(mainUid) && list.indexOf(uid) < 0) { list.push(uid); }
+  });
   return list;
 }
 function renderReps() {
@@ -100,6 +100,7 @@ function renderReps() {
           cb.title = '主记者已自动绑定，无需重复勾选合作';
         } else {
           cb.disabled = false;
+          cb.checked = collaboratorSet.has(String(radio && radio.value));
           cb.title = '';
         }
       }
@@ -181,9 +182,15 @@ document.addEventListener('change', function (e) {
     if (!isEditorUiJs) return;
     var nextUid = parseInt(el.value, 10);
     if (!isNaN(nextUid) && nextUid > 0 && String(nextUid) !== String(mainUid)) {
-      var oldCb = repCheckbox(mainUid);
-      if (oldCb) { oldCb.disabled = false; oldCb.checked = true; } // 原主记者转为合作记者
+      var oldMain = mainUid;
       mainUid = nextUid;
+      // 只把文档原主记者自动保留为合作记者；连续切换时中间主记者不会被累计
+      if (
+        oldMain > 0 && String(oldMain) === String(originalMainUid)
+        && !originalMainSuppressed
+      ) {
+        collaboratorSet.add(String(oldMain));
+      }
       renderReps();
     }
     return;
@@ -192,6 +199,8 @@ document.addEventListener('change', function (e) {
     if (el.disabled) return;
     var uid = el.name.replace(/^rep_/, '');
     if (String(uid) === String(mainUid)) { el.checked = false; return; }
+    if (el.checked) { collaboratorSet.add(uid); } else { collaboratorSet.delete(uid); }
+    if (uid === String(originalMainUid)) { originalMainSuppressed = !el.checked; }
     renderReps();
   }
 });
