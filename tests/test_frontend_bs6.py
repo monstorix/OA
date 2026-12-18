@@ -259,6 +259,9 @@ def test_editor_workbench_flex_height_constrains_long_content():
     assert ".doc-edit .doc-left-col,\n  .doc-edit .doc-side-col {\n    height: 100%;" in css
     assert ".doc-edit .doc-side-drawer .drawer-body" in css
     assert "max-height: none" in css
+    # 桌面静态右栏需去掉 drawer 的 1030 层叠层级，避免压住页头下拉菜单
+    assert ".doc-side-drawer {\n    --bs-drawer-box-shadow: none;\n    overflow: visible;" in css
+    assert "    z-index: auto;\n  }\n}" in css
 
     form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
     assert 'data-editor-page="1"' in form

@@ -991,6 +991,10 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-side-drawer {
     --bs-drawer-box-shadow: none;
     overflow: visible;
+    /* Alpha2 的基础 .drawer 规则位于 md 静态化规则之后，会把 z-index 重新
+       赋成 1030；右栏作为 flex 子项会因此建立高层叠上下文，压住页头下拉
+       菜单等浮层。桌面静态栏不需要层叠层级，显式还原为 auto。 */
+    z-index: auto;
   }
 }
 @media screen and (max-width: 767.98px) {
