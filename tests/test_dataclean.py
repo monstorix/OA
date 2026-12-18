@@ -78,9 +78,9 @@ def test_csv_writer(tmp_path):
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_scan_reports_dirty_docs_without_writing():
-    clean = Doc.objects.create(DocTitle="干净稿", DocContent="<p>正常正文</p>")
+    clean = Doc.objects.create(title="干净稿", content="<p>正常正文</p>")
     dirty = Doc.objects.create(
-        DocTitle="乱码稿", DocContent="<p>正文\ufffd\x01需要复核</p>")
+        title="乱码稿", content="<p>正文\ufffd\x01需要复核</p>")
     out = io.StringIO()
     call_command("docclean", "scan", "--json", "--min-score", "0", stdout=out)
     payload = json.loads(out.getvalue())
@@ -93,14 +93,14 @@ def test_scan_reports_dirty_docs_without_writing():
     # 只读：命令跑完后正文与稿件数都不变
     assert Doc.objects.count() == 2
     dirty.refresh_from_db()
-    assert "\ufffd" in dirty.DocContent
+    assert "\ufffd" in dirty.content
 
 
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_scan_ids_and_deleted_filter():
-    live = Doc.objects.create(DocTitle="在用", DocContent="正文\ufffd")
-    removed = Doc.objects.create(DocTitle="回收站", DocContent="正文\ufffd")
+    live = Doc.objects.create(title="在用", content="正文\ufffd")
+    removed = Doc.objects.create(title="回收站", content="正文\ufffd")
     removed.deleted_at = datetime(2024, 1, 1, 0, 0, 0)
     removed.save(update_fields=["deleted_at"])
 
@@ -177,7 +177,7 @@ def test_plain_text_matches_edit_page_rule():
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_apply_dry_run_makes_no_writes():
-    doc = Doc.objects.create(DocTitle="乱码", DocContent="<p>正文\x01内容</p>")
+    doc = Doc.objects.create(title="乱码", content="<p>正文\x01内容</p>")
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(doc.id), "--json", stdout=out)
     payload = json.loads(out.getvalue())
@@ -187,7 +187,7 @@ def test_apply_dry_run_makes_no_writes():
     assert payload["rows"][0]["ver_after"] == doc.ver + 1
 
     doc.refresh_from_db()
-    assert "\x01" in doc.DocContent
+    assert "\x01" in doc.content
     assert doc.ver == 1
     assert DocCleanLog.objects.count() == 0
     assert DocRevision.objects.filter(doc_id=doc.id).count() == 0
@@ -197,7 +197,7 @@ def test_apply_dry_run_makes_no_writes():
 @pytest.mark.django_db
 def test_apply_commit_updates_content_ver_revision_and_log():
     before = "<p>正文\x01内容</p>"
-    doc = Doc.objects.create(DocTitle="乱码", DocContent=before)
+    doc = Doc.objects.create(title="乱码", content=before)
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(doc.id), "--commit", "--json",
                  stdout=out)
@@ -205,25 +205,25 @@ def test_apply_commit_updates_content_ver_revision_and_log():
     assert row["ver_before"] == 1 and row["ver_after"] == 2
 
     doc.refresh_from_db()
-    assert doc.DocContent == "<p>正文内容</p>"
+    assert doc.content == "<p>正文内容</p>"
     assert doc.ver == 2
     assert doc.modtime is not None
-    assert doc.DocPlain == "正文内容"          # PG 触发器重算
+    assert doc.plain == "正文内容"          # PG 触发器重算
     rev = DocRevision.objects.get(doc_id=doc.id)
     assert rev.ver == 2 and rev.editor_id is None and rev.editor_name == "系统-清洗"
-    assert rev.content == doc.DocContent
+    assert rev.content == doc.content
 
     log = DocCleanLog.objects.get(pk=row["log_id"])
     assert log.action == "apply" and log.mode == "safe" and log.score > 0
     assert log.rules == "control_char"
     assert log.ver_before == 1 and log.ver_after == 2
-    assert log.before_content == before and log.after_content == doc.DocContent
+    assert log.before_content == before and log.after_content == doc.content
 
 
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_apply_pure_markup_cleanup_keeps_ver_and_writes_log_only():
-    doc = Doc.objects.create(DocTitle="残渣", DocContent="<p>正文</p><o:p></o:p>")
+    doc = Doc.objects.create(title="残渣", content="<p>正文</p><o:p></o:p>")
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(doc.id), "--commit", "--json",
                  stdout=out)
@@ -231,7 +231,7 @@ def test_apply_pure_markup_cleanup_keeps_ver_and_writes_log_only():
     assert row["ver_before"] == row["ver_after"] == 1
 
     doc.refresh_from_db()
-    assert doc.DocContent == "<p>正文</p>"
+    assert doc.content == "<p>正文</p>"
     assert doc.ver == 1
     assert DocRevision.objects.filter(doc_id=doc.id).count() == 0
     assert DocCleanLog.objects.get(pk=row["log_id"]).rules == "html_residue"
@@ -240,7 +240,7 @@ def test_apply_pure_markup_cleanup_keeps_ver_and_writes_log_only():
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_apply_is_idempotent_and_reports_no_change_with_exit_2():
-    doc = Doc.objects.create(DocTitle="乱码", DocContent="正文\x01")
+    doc = Doc.objects.create(title="乱码", content="正文\x01")
     call_command("docclean", "apply", "--ids", str(doc.id), "--commit", "--json",
                  stdout=io.StringIO())
     out = io.StringIO()
@@ -255,9 +255,9 @@ def test_apply_is_idempotent_and_reports_no_change_with_exit_2():
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_apply_scope_skips_recycle_bin_and_includes_pool():
-    removed = Doc.objects.create(DocTitle="回收站", DocContent="正文\x01",
+    removed = Doc.objects.create(title="回收站", content="正文\x01",
                                  deleted_at=datetime(2024, 1, 1))
-    cold = Doc.objects.create(DocTitle="冷库", DocContent="正文\x01", pool=1)
+    cold = Doc.objects.create(title="冷库", content="正文\x01", pool=1)
 
     out = io.StringIO()
     with pytest.raises(SystemExit) as exc:
@@ -266,21 +266,21 @@ def test_apply_scope_skips_recycle_bin_and_includes_pool():
     payload = json.loads(out.getvalue())
     assert payload["scanned"] == 0 and payload["deleted_skipped"] == [removed.id]
     removed.refresh_from_db()
-    assert "\x01" in removed.DocContent
+    assert "\x01" in removed.content
 
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(cold.id), "--commit", "--json",
                  stdout=out)
     assert json.loads(out.getvalue())["changed"] == 1
     cold.refresh_from_db()
-    assert cold.DocContent == "正文"
+    assert cold.content == "正文"
 
 
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_rollback_restores_content_and_refuses_second_time():
     before = "正文\x01内容"
-    doc = Doc.objects.create(DocTitle="乱码", DocContent=before)
+    doc = Doc.objects.create(title="乱码", content=before)
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(doc.id), "--commit", "--json",
                  stdout=out)
@@ -290,7 +290,7 @@ def test_rollback_restores_content_and_refuses_second_time():
     call_command("docclean", "rollback", "--log", str(log_id), "--json",
                  stdout=io.StringIO())
     doc.refresh_from_db()
-    assert doc.DocContent == "正文内容"
+    assert doc.content == "正文内容"
 
     out = io.StringIO()
     call_command("docclean", "rollback", "--log", str(log_id), "--commit", "--json",
@@ -298,7 +298,7 @@ def test_rollback_restores_content_and_refuses_second_time():
     payload = json.loads(out.getvalue())
     assert payload["restored"] is True
     doc.refresh_from_db()
-    assert doc.DocContent == before
+    assert doc.content == before
     assert doc.ver == 3
     assert DocRevision.objects.filter(doc_id=doc.id).count() == 2
     original = DocCleanLog.objects.get(pk=log_id)
@@ -314,31 +314,31 @@ def test_rollback_restores_content_and_refuses_second_time():
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_rollback_refuses_when_doc_changed_after_clean():
-    doc = Doc.objects.create(DocTitle="乱码", DocContent="正文\x01")
+    doc = Doc.objects.create(title="乱码", content="正文\x01")
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(doc.id), "--commit", "--json",
                  stdout=out)
     log_id = json.loads(out.getvalue())["rows"][0]["log_id"]
-    Doc.objects.filter(pk=doc.id).update(DocContent="人工改过")
+    Doc.objects.filter(pk=doc.id).update(content="人工改过")
 
     with pytest.raises(CommandError):
         call_command("docclean", "rollback", "--log", str(log_id), "--commit",
                      stdout=io.StringIO())
     doc.refresh_from_db()
-    assert doc.DocContent == "人工改过"
+    assert doc.content == "人工改过"
 
 
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_apply_repair_mode_fixes_double_encoding():
-    doc = Doc.objects.create(DocTitle="乱码", DocContent="<p>â€™正文</p>")
+    doc = Doc.objects.create(title="乱码", content="<p>â€™正文</p>")
     out = io.StringIO()
     call_command("docclean", "apply", "--ids", str(doc.id), "--mode", "repair",
                  "--commit", "--json", stdout=out)
     row = json.loads(out.getvalue())["rows"][0]
     assert row["rules"] == "mojibake"
     doc.refresh_from_db()
-    assert doc.DocContent == "<p>’正文</p>"
+    assert doc.content == "<p>’正文</p>"
     assert doc.ver == 2
 
 
@@ -348,7 +348,7 @@ def test_legacy_word_html_can_be_scanned_and_cleaned():
     """模拟 Access blob → doc → HTML 的遗留正文：可扫描，repair 后只剩 C 级。"""
     content = ("<style>p{mso-style:1}</style><p>正文\x01<o:p></o:p>"
                "锟斤拷</p>\ufffd")
-    doc = Doc.objects.create(DocTitle="遗留稿", DocContent=content)
+    doc = Doc.objects.create(title="遗留稿", content=content)
 
     out = io.StringIO()
     call_command("docclean", "scan", "--json", "--min-score", "0",
@@ -361,7 +361,7 @@ def test_legacy_word_html_can_be_scanned_and_cleaned():
                  "--commit", "--json", stdout=out)
     assert json.loads(out.getvalue())["changed"] == 1
     doc.refresh_from_db()
-    assert doc.DocContent == "<p>正文</p>\ufffd"      # C 级只标记、不自动删
+    assert doc.content == "<p>正文</p>\ufffd"      # C 级只标记、不自动删
     assert doc.ver == 2
 
 
@@ -379,7 +379,7 @@ def test_docx_zip_residue_is_reported_but_never_cleaned():
 @pytest.mark.integration
 @pytest.mark.django_db
 def test_scan_flags_docx_zip_residue_and_apply_leaves_it():
-    doc = Doc.objects.create(DocTitle="ZIP残片", DocContent="<p>正文 word/document.xmlPK</p>")
+    doc = Doc.objects.create(title="ZIP残片", content="<p>正文 word/document.xmlPK</p>")
     out = io.StringIO()
     call_command("docclean", "scan", "--json", "--min-score", "0",
                  "--ids", str(doc.id), stdout=out)
@@ -392,4 +392,4 @@ def test_scan_flags_docx_zip_residue_and_apply_leaves_it():
                      stdout=out)
     assert exc.value.code == 2                  # 无改动：C 级只报告
     doc.refresh_from_db()
-    assert doc.DocContent == "<p>正文 word/document.xmlPK</p>"
+    assert doc.content == "<p>正文 word/document.xmlPK</p>"

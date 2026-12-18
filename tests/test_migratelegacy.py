@@ -96,11 +96,11 @@ def test_import_simulated_doc_old_and_rerun_is_idempotent():
         assert len(payload["batches"]) == 2, "4 行 / 每批 2 行"
 
         docs = list(Doc.objects.order_by("id"))
-        assert [d.DocTitle for d in docs] == ["旧稿A", "旧稿B", "旧稿C", "旧稿D"]
-        assert docs[0].DocData == datetime(2024, 3, 5, 10, 0)
-        assert docs[0].gjdata == datetime(2024, 3, 6)
-        assert docs[1].DocData is None, "斜杠日期与页面口径一致，降级为 NULL"
-        assert docs[2].DocData == datetime(2024, 3, 7)
+        assert [d.title for d in docs] == ["旧稿A", "旧稿B", "旧稿C", "旧稿D"]
+        assert docs[0].submitted_at == datetime(2024, 3, 5, 10, 0)
+        assert docs[0].play_at == datetime(2024, 3, 6)
+        assert docs[1].submitted_at is None, "斜杠日期与页面口径一致，降级为 NULL"
+        assert docs[2].submitted_at == datetime(2024, 3, 7)
         assert [d.reporter_id for d in docs] == [None] * 4, "0/悬空记者一律置空"
         assert [d.status for d in docs] == [2, 0, 1, 0], "超范围 status 归 0"
         assert [d.platform_id for d in docs] == [0, 1, 0, 0]

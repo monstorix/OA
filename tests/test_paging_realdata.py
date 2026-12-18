@@ -17,17 +17,17 @@ MARKER = "__pytest_page__"
 @pytest.fixture
 def paged_docs(admin_client):
     """造 22 篇夹具稿（每页 20），验证第 2 页与第 1 页不重叠。"""
-    Doc.objects.filter(DocTitle__startswith=MARKER).delete()
+    Doc.objects.filter(title__startswith=MARKER).delete()
     for index in range(22):
         Doc.objects.create(
-            DocTitle="%s%02d" % (MARKER, index),
-            DocContent="<p>分页夹具</p>",
-            platform_id=0, status=0, ver=1, DocData=datetime.now(),
+            title="%s%02d" % (MARKER, index),
+            content="<p>分页夹具</p>",
+            platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
         )
     try:
         yield
     finally:
-        Doc.objects.filter(DocTitle__startswith=MARKER).delete()
+        Doc.objects.filter(title__startswith=MARKER).delete()
 
 
 def _page_ids(html: str) -> set[str]:

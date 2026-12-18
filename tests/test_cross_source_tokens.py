@@ -107,9 +107,9 @@ def test_static_token_rejects_reserved_and_bad_values(editor_client, db):
 def test_rundown_fills_linked_doc_tokens(editor_client, db, tmp_path):
     reporter = OAUser.objects.create(username="__cross_reporter__")
     doc = Doc.objects.create(
-        DocTitle="稿件原标题", DocContent="<p>正文</p>",
+        title="稿件原标题", content="<p>正文</p>",
         reporter_id=reporter.id, platform_id=0, status=1,
-        gjdata=datetime(2026, 11, 2), DocData=datetime(2026, 11, 1),
+        play_at=datetime(2026, 11, 2), submitted_at=datetime(2026, 11, 1),
     )
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 2), title="今日要闻串联单", colname="今日要闻",
@@ -156,9 +156,9 @@ def test_docform_items_add_doc_aliases(editor_client, db):
 
     reporter = OAUser.objects.create(username="__docform_reporter__")
     doc = Doc.objects.create(
-        DocTitle="审播稿件", DocContent="<p>审播正文</p>",
+        title="审播稿件", content="<p>审播正文</p>",
         reporter_id=reporter.id, platform_id=0, status=1,
-        gjdata=datetime(2026, 11, 2), DocData=datetime(2026, 11, 1),
+        play_at=datetime(2026, 11, 2), submitted_at=datetime(2026, 11, 1),
     )
     items = _docform_items(
         {"tpl": {"titleprefix": "{type}{col}", "name": "审播单模板"}}, [doc])
@@ -171,9 +171,9 @@ def test_docform_items_add_doc_aliases(editor_client, db):
 def test_doc_export_fills_linked_rundown_tokens(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__cross_doc__")
     doc = Doc.objects.create(
-        DocTitle="稿件标题", DocContent="<p>稿件正文</p>",
+        title="稿件标题", content="<p>稿件正文</p>",
         reporter_id=reporter.id, platform_id=0, status=1,
-        gjdata=datetime(2026, 11, 2), DocData=datetime(2026, 11, 1),
+        play_at=datetime(2026, 11, 2), submitted_at=datetime(2026, 11, 1),
     )
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 2), title="今日要闻串联单", colname="今日要闻",

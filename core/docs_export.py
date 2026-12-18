@@ -187,8 +187,8 @@ def doc_print(request, doc_id: int = 0):
         body = request.POST.get("EditorContent") or ""
     else:
         title = ""
-        body = doc.DocContent or ""
-    title = title or (doc.DocTitle if doc is not None else "") or "未命名稿件"
+        body = doc.content or ""
+    title = title or (doc.title if doc is not None else "") or "未命名稿件"
     body = htmlsan.clean(body)
 
     if doc is not None:
@@ -316,8 +316,8 @@ def doc_batch_download(request):
     rd_items, rd_summary = assemble.related_rundown_map([doc.id for doc in docs])
     payloads: list[tuple[Doc, bytes]] = []
     for doc in docs:
-        body = htmlsan.clean(doc.DocContent or "")
-        title = doc.DocTitle or "未命名稿件"
+        body = htmlsan.clean(doc.content or "")
+        title = doc.title or "未命名稿件"
         header = _doc_tokens(doc, users)
         meta = {
             "title": header["{title}"], "reporter": header["{reporter}"],
@@ -386,7 +386,7 @@ def doc_batch_download(request):
     used_names: set[str] = set()
     entries: list[tuple[str, bytes]] = []
     for (doc, _original), data in zip(payloads, datas):
-        name = clean_filename(doc.DocTitle or "", out_fmt, prefix=doc.id, used=used_names)
+        name = clean_filename(doc.title or "", out_fmt, prefix=doc.id, used=used_names)
         entries.append((name, data))
 
     return zip_response(entries, f"稿件打包_{stamp}_{len(docs)}篇.zip")
@@ -407,13 +407,13 @@ def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
             type_name = name
         elif kind != 1 and name:
             columns.append(name)
-    gjdate = _fmt_play_date(doc.gjdata) or ""
-    subdate = _fmt_datetime(doc.DocData) or ""
+    gjdate = _fmt_play_date(doc.play_at) or ""
+    subdate = _fmt_datetime(doc.submitted_at) or ""
     status = {1: "已通过", 2: "未通过"}.get(_status(doc.status), "未审")
     tags = "、".join([name for name in [type_name, *columns] if name])
     return {
         "{sitename}": site_name(),
-        "{title}": doc.DocTitle or "",
+        "{title}": doc.title or "",
         "{reporter}": reporter,
         "{gjdate}": gjdate,
         "{date}": gjdate,

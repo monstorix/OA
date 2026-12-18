@@ -62,7 +62,7 @@ def _doc_or_404(doc_id: int, include_deleted: bool, api_scope) -> Doc:
 
 
 def _etag(doc: Doc) -> str:
-    stamp = "%s|%s|%s" % (doc.id, doc.ver or 1, fmt_datetime(doc.modtime or doc.DocData))
+    stamp = "%s|%s|%s" % (doc.id, doc.ver or 1, fmt_datetime(doc.modtime or doc.submitted_at))
     return hashlib.sha1(stamp.encode("utf-8")).hexdigest()[:16]
 
 
@@ -94,8 +94,8 @@ def _platform_brief(doc: Doc) -> dict:
 def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> dict:
     return {
         "id": doc.id,
-        "title": doc.DocTitle or "",
-        "gjdata": fmt_date(doc.gjdata),
+        "title": doc.title or "",
+        "gjdata": fmt_date(doc.play_at),
         "status": int(doc.status or 0),
         "type": int(doc.platform_id or 0),
         "platform": _platform_brief(doc),
@@ -105,7 +105,7 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> d
         },
         "tags": tags.get(doc.id, []),
         "ver": int(doc.ver or 1),
-        "updated_at": fmt_datetime(doc.modtime or doc.DocData),
+        "updated_at": fmt_datetime(doc.modtime or doc.submitted_at),
         "deleted_at": fmt_datetime(doc.deleted_at) or None,
         "content_url": reverse("api_v1:doc_content", args=[doc.id]),
         # 字幕客户端通常直接要段落数组；给出完整 URL，避免客户端拼查询串。
@@ -152,10 +152,10 @@ def _apply_filters(qs, request):
     date_from = date_param(request, "gjdata_from")
     date_to = date_param(request, "gjdata_to")
     if date_from:
-        qs = qs.filter(gjdata__gte=datetime.combine(date_from, time.min))
+        qs = qs.filter(play_at__gte=datetime.combine(date_from, time.min))
     if date_to:
         # 闭区间含当天：用「小于次日 0 点」，仍可走 gjdata 索引
-        qs = qs.filter(gjdata__lt=datetime.combine(date_to + timedelta(days=1), time.min))
+        qs = qs.filter(play_at__lt=datetime.combine(date_to + timedelta(days=1), time.min))
     return qs
 
 
@@ -168,11 +168,11 @@ def docs_list(request):
     include_deleted = _include_deleted(request)
     updated_since = datetime_param(request, "updated_since")
 
-    qs = _doc_queryset(include_deleted, request.api_scope).defer("DocContent", "DocPlain")
+    qs = _doc_queryset(include_deleted, request.api_scope).defer("content", "plain")
     qs = _apply_filters(qs, request)
     if updated_since:
         # 历史稿件的 modtime 可能为空；用 DocData 兜底，否则旧稿永远进不了增量
-        qs = qs.annotate(updated_at=Coalesce("modtime", "DocData"))
+        qs = qs.annotate(updated_at=Coalesce("modtime", "submitted_at"))
         qs = qs.filter(updated_at__gte=updated_since)
         qs = qs.order_by("updated_at", "id")
     else:
@@ -218,27 +218,27 @@ def doc_content(request, doc_id: int):
 
     data = {
         "id": doc.id,
-        "title": doc.DocTitle or "",
-        "gjdata": fmt_date(doc.gjdata),
+        "title": doc.title or "",
+        "gjdata": fmt_date(doc.play_at),
         "status": int(doc.status or 0),
         "type": int(doc.platform_id or 0),
         "platform": _platform_brief(doc),
         "ver": int(doc.ver or 1),
-        "updated_at": fmt_datetime(doc.modtime or doc.DocData),
+        "updated_at": fmt_datetime(doc.modtime or doc.submitted_at),
         "etag": _etag(doc),
         "format": fmt,
     }
-    title = doc.DocTitle or ""
+    title = doc.title or ""
     if fmt == "html":
         # 稿件正文常把标题作为第一个 <p> 粘贴进来；API 不应把标题当正文返回。
         data["content"] = strip_leading_title_html(
-            htmlsan.clean(doc.DocContent or ""), title)
+            htmlsan.clean(doc.content or ""), title)
     elif fmt == "plain":
         data["content"] = strip_leading_title_plain(
-            html_to_plain(doc.DocContent), title)
+            html_to_plain(doc.content), title)
     else:
         data["paragraphs"] = paragraphs(
-            doc.DocContent, mark_sync=mark_sync, title=title)
+            doc.content, mark_sync=mark_sync, title=title)
     return envelope(data)
 
 

@@ -33,15 +33,15 @@ def admin_uid(django_db_blocker):
 
 @pytest.fixture(autouse=True)
 def _preclean(admin_client):
-    Doc.objects.filter(DocTitle__startswith=MARKER).delete()
+    Doc.objects.filter(title__startswith=MARKER).delete()
     yield
 
 
 def test_preview_sanitizes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
-        DocTitle=MARKER + " xss",
-        DocContent="<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=datetime.now(),
+        title=MARKER + " xss",
+        content="<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>",
+        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         html = admin_client.get("/docs/%d/preview/" % doc.id).content.decode("utf-8", "replace")
@@ -54,8 +54,8 @@ def test_preview_sanitizes_content(admin_client, admin_uid):
 
 def test_save_sanitizes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
-        DocTitle=MARKER + " save", DocContent="<p>base</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=datetime.now(),
+        title=MARKER + " save", content="<p>base</p>",
+        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         response = admin_client.post("/docs/save/%d/" % doc.id, {
@@ -64,7 +64,7 @@ def test_save_sanitizes_content(admin_client, admin_uid):
             "baseVer": "1", "gjdata": "", "doctype": "0",
         })
         assert response.status_code in (302, 200), response.status_code
-        stored = Doc.objects.filter(pk=doc.id).values_list("DocContent", flat=True).first() or ""
+        stored = Doc.objects.filter(pk=doc.id).values_list("content", flat=True).first() or ""
         assert "<script" not in stored.lower(), "入库内容未清洗：%r" % stored[:60]
         assert "正文" in stored, "正常正文丢了"
     finally:
@@ -130,8 +130,8 @@ def test_archive_flow(admin_client, admin_uid):
     day = datetime(2099, 12, 29, 8, 0)
     title = MARKER + " archived"
     doc = Doc.objects.create(
-        DocTitle=title, DocContent="<p>冷备</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=day, gjdata=day,
+        title=title, content="<p>冷备</p>",
+        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=day, play_at=day,
     )
     try:
         response = admin_client.post("/docs/archive/apply/", {
@@ -177,12 +177,12 @@ def test_include_toggle_persists(admin_client):
 def test_doc_ids_never_reuse_holes(admin_client, admin_uid):
     """编号纯追加：彻底删除留下的空洞不得被新稿回填。"""
     a = Doc.objects.create(
-        DocTitle=MARKER + " idA", DocContent="<p>a</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=datetime.now(),
+        title=MARKER + " idA", content="<p>a</p>",
+        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
     )
     b = Doc.objects.create(
-        DocTitle=MARKER + " idB", DocContent="<p>b</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=datetime.now(),
+        title=MARKER + " idB", content="<p>b</p>",
+        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         assert b.id > a.id, "新建编号应递增：%s -> %s" % (a.id, b.id)
@@ -198,18 +198,18 @@ def test_doc_ids_never_reuse_holes(admin_client, admin_uid):
             "baseVer": "0", "gjdata": "", "doctype": "0",
         })
         assert response.status_code in (302, 200), response.status_code
-        new = Doc.objects.filter(DocTitle=MARKER + " idNew").first()
+        new = Doc.objects.filter(title=MARKER + " idNew").first()
         assert new is not None, "新建稿件未入库"
         assert new.id > b.id, "新稿复用了早期 ID：%s" % new.id
     finally:
         Doc.objects.filter(pk__in=[a.id, b.id]).delete()
-        Doc.objects.filter(DocTitle=MARKER + " idNew").delete()
+        Doc.objects.filter(title=MARKER + " idNew").delete()
 
 
 def test_soft_delete_and_restore(admin_client, admin_uid):
     doc = Doc.objects.create(
-        DocTitle=MARKER + " del", DocContent="<p>x</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=datetime.now(),
+        title=MARKER + " del", content="<p>x</p>",
+        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         doclist.soft_delete(doc.id, admin_uid)
@@ -232,14 +232,14 @@ def test_pool_log_and_overview(admin_client):
     a = b = None
     try:
         a = Doc.objects.create(
-            DocTitle=MARKER + " poolA", DocContent="<p>a</p>",
+            title=MARKER + " poolA", content="<p>a</p>",
             reporter_id=reporter.id, platform_id=0, status=1, ver=1,
-            DocData=datetime(2099, 12, 31, 9), gjdata=datetime(2099, 12, 31, 9),
+            submitted_at=datetime(2099, 12, 31, 9), play_at=datetime(2099, 12, 31, 9),
         )
         b = Doc.objects.create(
-            DocTitle=MARKER + " poolB", DocContent="<p>b</p>",
+            title=MARKER + " poolB", content="<p>b</p>",
             reporter_id=reporter.id, platform_id=0, status=1, ver=1,
-            DocData=datetime(2099, 12, 31, 10), gjdata=datetime(2099, 12, 31, 10),
+            submitted_at=datetime(2099, 12, 31, 10), play_at=datetime(2099, 12, 31, 10),
         )
         admin_client.post("/docs/archive/apply/", {
             "mode": "reporter", "reporters": str(reporter.id), "action": "archive"})
@@ -298,17 +298,17 @@ def test_history_precision(admin_client, admin_uid):
         "DocTitle": title, "EditorContent": "<p>初稿</p>",
         "baseVer": "0", "doctype": "0",
     })
-    doc = Doc.objects.filter(DocTitle=title).order_by("-id").first()
+    doc = Doc.objects.filter(title=title).order_by("-id").first()
     assert doc is not None, "实验稿件未入库"
 
     def _ver():
         return to_int(Doc.objects.filter(pk=doc.id).values_list("ver", flat=True).first(), 0)
 
     def _save(**overrides):
-        current = Doc.objects.filter(pk=doc.id).values("DocTitle", "DocContent").first() or {}
+        current = Doc.objects.filter(pk=doc.id).values("title", "content").first() or {}
         payload = {
-            "DocTitle": current.get("DocTitle") or title,
-            "EditorContent": current.get("DocContent") or "<p></p>",
+            "DocTitle": current.get("title") or title,
+            "EditorContent": current.get("content") or "<p></p>",
             "baseVer": str(_ver()), "doctype": "0",
         }
         payload.update(overrides)
@@ -330,17 +330,17 @@ def test_history_precision(admin_client, admin_uid):
         ver1 = _ver()
         assert ver1 == ver0 + 1, "正文变更应涨一版：%s -> %s" % (ver0, ver1)
 
-        _save(DocTitle=title + "-改名")
+        _save(title=title + "-改名")
         assert _ver() == ver1, "仅改标题不应涨版"
         assert len(_revisions()) == 1, "仅改标题不应新增记录"
 
-        _save(DocTitle=title + "-改名", EditorContent="<p><strong>二次稿</strong></p>")
+        _save(title=title + "-改名", EditorContent="<p><strong>二次稿</strong></p>")
         assert _ver() == ver1, "纯格式调整不应涨版"
         assert len(_revisions()) == 1, "纯格式调整不应产记录"
-        stored = Doc.objects.filter(pk=doc.id).values_list("DocContent", flat=True).first()
+        stored = Doc.objects.filter(pk=doc.id).values_list("content", flat=True).first()
         assert "<strong>" in (stored or ""), "格式调整未落库：%r" % stored
 
-        _save(DocTitle=title + "-改名2", EditorContent="<p>三次稿</p>")
+        _save(title=title + "-改名2", EditorContent="<p>三次稿</p>")
         revs = _revisions()
         assert len(revs) == 2 and "标题：" not in revs[-1].diff_html, \
             "正文记录混入元数据说明：%r" % (revs[-1].diff_html if len(revs) > 1 else "")
@@ -348,11 +348,11 @@ def test_history_precision(admin_client, admin_uid):
         assert vers == sorted(vers) and len(set(vers)) == len(vers), "修订版号重复或乱序：%s" % vers
 
         other = Doc.objects.create(
-            DocTitle=MARKER + " hist-gap", DocContent="<p>g</p>",
-            reporter_id=admin_uid, platform_id=0, status=0, ver=1, DocData=datetime.now(),
+            title=MARKER + " hist-gap", content="<p>g</p>",
+            reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
         )
         doclist.hard_delete(other.id)
-        _save(DocTitle=title + "-改名2", EditorContent="<p>四次稿</p>")
+        _save(title=title + "-改名2", EditorContent="<p>四次稿</p>")
         revs = _revisions()
         assert len(revs) == 3 and all(item.doc_id == doc.id for item in revs), \
             "跳号后记录串到了其它稿件"

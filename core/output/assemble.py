@@ -46,11 +46,11 @@ def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
     reporter = "、".join([name for name in [main_name, *coops] if name])
     type_name, columns = _tag_parts(tags.get(doc.id, []))
     tags_text = "、".join([name for name in [type_name, columns] if name])
-    gjdate = fmt_play_date(doc.gjdata) or ""
-    subdate = fmt_datetime(doc.DocData) or ""
+    gjdate = fmt_play_date(doc.play_at) or ""
+    subdate = fmt_datetime(doc.submitted_at) or ""
     status = {1: "已通过", 2: "未通过"}.get(status_of(doc.status), "未审")
     return {
-        "title": doc.DocTitle or "",
+        "title": doc.title or "",
         "reporter": reporter,
         "gjdate": gjdate,
         "subdate": subdate,

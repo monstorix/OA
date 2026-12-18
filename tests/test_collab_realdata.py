@@ -22,7 +22,7 @@ MARKER = "__pytest_collab__"
 
 
 def _cleanup() -> None:
-    ids = list(Doc.objects.filter(DocTitle__startswith=MARKER).values_list("id", flat=True))
+    ids = list(Doc.objects.filter(title__startswith=MARKER).values_list("id", flat=True))
     if not ids:
         return
     marks = ",".join(["%s"] * len(ids))
@@ -68,7 +68,7 @@ def collab(admin_client, client_for_uid):
         },
     )
     assert response.status_code in (200, 302), "保存返回 %s" % response.status_code
-    doc = Doc.objects.filter(DocTitle__startswith=MARKER).order_by("-id").first()
+    doc = Doc.objects.filter(title__startswith=MARKER).order_by("-id").first()
     assert doc is not None
     try:
         yield {
@@ -151,7 +151,7 @@ def test_stale_save_enters_conflict_page(collab):
     assert MARKER + "B" in html
     _doc(collab).refresh_from_db()
     assert int(_doc(collab).ver) == 2, "冲突时不该写库"
-    assert "A 的版本" in (_doc(collab).DocContent or ""), "冲突时正文被覆盖"
+    assert "A 的版本" in (_doc(collab).content or ""), "冲突时正文被覆盖"
 
 
 def test_force_save_writes_revision(collab):
@@ -173,7 +173,7 @@ def test_force_save_writes_revision(collab):
     assert response.status_code == 302
     doc.refresh_from_db()
     assert int(doc.ver) == before + 1
-    assert "B 的版本" in (doc.DocContent or "")
+    assert "B 的版本" in (doc.content or "")
     assert DocRevision.objects.filter(doc_id=doc.id).count() >= 1
 
     with connection.cursor() as cur:
@@ -189,7 +189,7 @@ def test_metadata_only_save_advances_row_version(collab):
     before_row = int(doc.row_ver)
     payload = {
         "DocTitle": MARKER + "M",
-        "EditorContent": doc.DocContent or "<p></p>",
+        "EditorContent": doc.content or "<p></p>",
         "baseVer": str(before_ver),
         "rowVer": str(before_row),
         "doctype": "0",

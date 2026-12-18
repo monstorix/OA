@@ -25,9 +25,9 @@ def kw_annotations(scope: str = "") -> dict:
     """检索关键字过滤所需的注解（标题/正文按 scope 裁剪）。"""
     exprs: dict = {}
     if scope != "content":
-        exprs[PG_TITLE] = Lower(Collate(F("DocTitlePlain"), "C"))
+        exprs[PG_TITLE] = Lower(Collate(F("title_plain"), "C"))
     if scope != "title":
-        exprs[PG_BODY] = Lower(Collate(F("DocPlain"), "C"))
+        exprs[PG_BODY] = Lower(Collate(F("plain"), "C"))
     return exprs
 
 

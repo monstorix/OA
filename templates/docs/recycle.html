@@ -47,7 +47,7 @@
         <tbody>
         {% for row in rows %}
           <tr>
-            <td class="col-title">{{ row.DocTitle|default:"（无标题）" }}</td>
+            <td class="col-title">{{ row.title|default:"（无标题）" }}</td>
             <td class="text-nowrap">{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
             <td>{{ row.deleted_by_name }}</td>
             <td class="text-nowrap">

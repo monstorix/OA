@@ -26,22 +26,22 @@ DAY = "2099-12-31"
 def search_docs(admin_client):
     reporter = admin_uid()
     a = Doc.objects.create(
-        DocTitle="__pytest_srch_A__ | " + KW,
-        DocContent="<p>普通正文</p>",
+        title="__pytest_srch_A__ | " + KW,
+        content="<p>普通正文</p>",
         reporter_id=reporter,
         platform_id=0,
         status=0,
         ver=1,
-        DocData=datetime(2099, 12, 31, 9),
+        submitted_at=datetime(2099, 12, 31, 9),
     )
     b = Doc.objects.create(
-        DocTitle="__pytest_srch_B__ | 普通标题",
-        DocContent="<p>今天开展%s应急演练</p>" % KW,
+        title="__pytest_srch_B__ | 普通标题",
+        content="<p>今天开展%s应急演练</p>" % KW,
         reporter_id=reporter,
         platform_id=0,
         status=0,
         ver=1,
-        DocData=datetime(2099, 12, 31, 10),
+        submitted_at=datetime(2099, 12, 31, 10),
     )
     try:
         yield a, b
@@ -80,13 +80,13 @@ def test_chinese_hit_and_scope(admin_client, search_docs):
 def test_short_ascii_falls_back_to_like(admin_client):
     day = "2099-12-30"
     doc = Doc.objects.create(
-        DocTitle="__pytest_srch_C__ ddd",
-        DocContent="<p>英文短词</p>",
+        title="__pytest_srch_C__ ddd",
+        content="<p>英文短词</p>",
         reporter_id=admin_uid(),
         platform_id=0,
         status=0,
         ver=1,
-        DocData=datetime(2099, 12, 30, 9),
+        submitted_at=datetime(2099, 12, 30, 9),
     )
     doc_id = doc.id
     try:

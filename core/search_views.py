@@ -145,12 +145,12 @@ def doc_search(request):
                 id__in=DocTag.objects.filter(tag_id=tagid).values_list("doc_id", flat=True)
             )
         if gjdata:
-            queryset = queryset.filter(gjdata__date=gjdata)
+            queryset = queryset.filter(play_at__date=gjdata)
         if ks:
-            queryset = queryset.filter(DocData__gte=datetime.combine(ks, time.min))
+            queryset = queryset.filter(submitted_at__gte=datetime.combine(ks, time.min))
         if js:
             queryset = queryset.filter(
-                DocData__lt=datetime.combine(js + timedelta(days=1), time.min)
+                submitted_at__lt=datetime.combine(js + timedelta(days=1), time.min)
             )
 
         reporter_name = Subquery(
@@ -163,10 +163,10 @@ def doc_search(request):
             queryset = queryset.annotate(title_hit=title_hit)
 
         if sort_key == "play":
-            order = F("gjdata").asc(nulls_last=True) if sort_dir == "asc" else F("gjdata").desc(nulls_last=True)
+            order = F("play_at").asc(nulls_last=True) if sort_dir == "asc" else F("play_at").desc(nulls_last=True)
             queryset = queryset.order_by(order, "-id")
         elif sort_key == "submit":
-            order = F("DocData").asc(nulls_last=True) if sort_dir == "asc" else F("DocData").desc(nulls_last=True)
+            order = F("submitted_at").asc(nulls_last=True) if sort_dir == "asc" else F("submitted_at").desc(nulls_last=True)
             queryset = queryset.order_by(order, "-id")
         elif sort_key == "reporter":
             order = (
@@ -203,10 +203,10 @@ def doc_search(request):
             rows.append(
                 {
                     "id": doc.id,
-                    "title": doc.DocTitle or "",
-                    "title_html": _highlight(doc.DocTitle or "", kw),
-                    "submit": fmt_datetime(doc.DocData),
-                    "play": fmt_play_date(doc.gjdata),
+                    "title": doc.title or "",
+                    "title_html": _highlight(doc.title or "", kw),
+                    "submit": fmt_datetime(doc.submitted_at),
+                    "play": fmt_play_date(doc.play_at),
                     "reporter": doc.reporter_name or "未知记者",
                     "status": status,
                     "type": dtype,
@@ -340,16 +340,16 @@ def doc_preview(request, doc_id: int):
     status = status_of(doc.status)
     reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])
-    content = htmlsan.clean(doc.DocContent or "")
+    content = htmlsan.clean(doc.content or "")
     response = render(
         request,
         "search/preview.html",
         {
             "doc": doc,
-            "title": doc.DocTitle or "",
+            "title": doc.title or "",
             "reporter": reporter,
-            "play_date": fmt_play_date(doc.gjdata),
-            "submit_time": fmt_datetime(doc.DocData),
+            "play_date": fmt_play_date(doc.play_at),
+            "submit_time": fmt_datetime(doc.submitted_at),
             "platform_name": platform["name"],
             "platform_color": platform["color"],
             "platform_icon": platform["icon"],

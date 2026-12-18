@@ -29,7 +29,7 @@ RELATED_TABLES = (
 def _cleanup_docs() -> None:
     from django.db import connection
 
-    ids = list(Doc.objects.filter(DocTitle=TITLE).values_list("id", flat=True))
+    ids = list(Doc.objects.filter(title=TITLE).values_list("id", flat=True))
     if not ids:
         return
     placeholders = ",".join(["%s"] * len(ids))
@@ -70,7 +70,7 @@ def regress_doc(admin_client, first_tag):
         payload["tagid"] = [str(first_tag.id)]
     response = admin_client.post("/docs/save/0/", payload)
     assert response.status_code in (200, 302), "保存返回 %s" % response.status_code
-    doc = Doc.objects.filter(DocTitle=TITLE).order_by("-id").first()
+    doc = Doc.objects.filter(title=TITLE).order_by("-id").first()
     assert doc is not None, "稿件未落库"
     try:
         yield doc
@@ -80,7 +80,7 @@ def regress_doc(admin_client, first_tag):
 
 def test_create_persists(regress_doc):
     assert regress_doc.id
-    assert regress_doc.DocTitle == TITLE
+    assert regress_doc.title == TITLE
 
 
 def test_tag_assignment_persists(admin_client, regress_doc, first_tag):

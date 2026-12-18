@@ -240,12 +240,12 @@ def _ensure_signals(facts: dict) -> dict[str, int]:
 
 def facts_from_row(row: dict, *, need_signals: bool = False) -> dict:
     """把数据库行（含生成列）转换为匹配事实；信号在规则真正需要时才计算。"""
-    title = row.get("DocTitle") or ""
+    title = row.get("title") or ""
     return build_facts(
         title,
-        row.get("DocContent"),
-        title_plain=row.get("DocTitlePlain"),
-        body_plain=row.get("DocPlain"),
+        row.get("content"),
+        title_plain=row.get("title_plain"),
+        body_plain=row.get("plain"),
         signals=None,
     )
 
@@ -582,8 +582,8 @@ def tag_map_for_docs(doc_ids) -> dict[int, list[dict]]:
 def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
     """对一组稿件行给出归类预览（不写库）。
 
-    ``docs`` 为含 id/DocTitle/DocTitlePlain/DocPlain/platform_id 的字典列表；
-    需要语义信号时调用方应同时带上 DocContent。
+    ``docs`` 为含 id/title/title_plain/plain/platform_id 的字典列表；
+    需要语义信号时调用方应同时带上 content。
     """
     from core import platforms as platform_service
 
@@ -603,7 +603,7 @@ def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
         current_columns = [tag for tag in tags if tag["kind"] == 3]
         rows.append({
             "id": doc_id,
-            "title": doc.get("DocTitle") or "",
+            "title": doc.get("title") or "",
             "platform": {
                 "current": int(current_info["legacy_type"]),
                 "current_code": current_info["code"],
@@ -633,9 +633,9 @@ def scan_rule_matches(rule, *, limit: int = 30) -> tuple[int, list[dict]]:
         return 0, []
     prepared = prepared_list[0]
     need_signals = bool(prepared.thresholds)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain"]
+    fields = ["id", "title", "title_plain", "plain"]
     if need_signals:
-        fields.append("DocContent")
+        fields.append("content")
     queryset = prefilter_queryset(Doc.objects.filter(deleted_at__isnull=True), prepared_list)
     total = 0
     samples: list[dict] = []
@@ -648,7 +648,7 @@ def scan_rule_matches(rule, *, limit: int = 30) -> tuple[int, list[dict]]:
         if len(samples) < limit:
             samples.append({
                 "id": int(row["id"]),
-                "title": row.get("DocTitle") or "",
+                "title": row.get("title") or "",
                 "reason": hit.reason,
             })
     return total, samples
@@ -674,9 +674,9 @@ def scan_docs_for_rules(
             "rows": [], "scanned_count": 0, "changed_count": 0, "sample": [],
         }
     need_signals = any(item.thresholds for item in prepared)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "platform_id"]
+    fields = ["id", "title", "title_plain", "plain", "platform_id"]
     if need_signals:
-        fields.append("DocContent")
+        fields.append("content")
     if prefilter:
         queryset = prefilter_queryset(queryset, prepared)
     scanned = 0
@@ -727,7 +727,7 @@ def scan_docs_for_rules(
                 if len(sample) < limit:
                     sample.append({
                         "id": doc_id,
-                        "title": row.get("DocTitle") or "",
+                        "title": row.get("title") or "",
                         "platform": platform_changed,
                         "type": type_changed,
                         "columns": [item["name"] for item in column_new],
@@ -789,9 +789,9 @@ def apply_classification(
         return summary
 
     need_signals = any(item.thresholds for item in prepared)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "platform_id"]
+    fields = ["id", "title", "title_plain", "plain", "platform_id"]
     if need_signals:
-        fields.append("DocContent")
+        fields.append("content")
     platform_updates: dict[int, list[int]] = {}
     type_replacements: list[int] = []
     type_links: list[tuple[int, int]] = []

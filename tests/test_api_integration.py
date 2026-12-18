@@ -72,10 +72,10 @@ def sample(db):
     reporter = OAUser.objects.create(username="api记者")
     tag = Tag.objects.create(name="api专栏", kind=3)
     doc = Doc.objects.create(
-        DocTitle="测试稿件",
-        DocContent="<p>主持人：今天上午报道。</p><p>【同期声】施工现场。</p>",
-        DocData=datetime(2026, 11, 5, 10, 0),
-        gjdata=datetime(2026, 11, 6, 8, 0),
+        title="测试稿件",
+        content="<p>主持人：今天上午报道。</p><p>【同期声】施工现场。</p>",
+        submitted_at=datetime(2026, 11, 5, 10, 0),
+        play_at=datetime(2026, 11, 6, 8, 0),
         modtime=datetime(2026, 11, 6, 9, 0),
         reporter_id=reporter.id,
         status=1,
@@ -83,10 +83,10 @@ def sample(db):
     )
     DocTag.objects.create(doc_id=doc.id, tag_id=tag.id)
     other = Doc.objects.create(
-        DocTitle="昨日稿件",
-        DocContent="<p>昨日正文</p>",
-        DocData=datetime(2026, 11, 4, 10, 0),
-        gjdata=datetime(2026, 11, 5, 8, 0),
+        title="昨日稿件",
+        content="<p>昨日正文</p>",
+        submitted_at=datetime(2026, 11, 4, 10, 0),
+        play_at=datetime(2026, 11, 5, 8, 0),
         modtime=datetime(2026, 11, 5, 9, 0),
         reporter_id=reporter.id,
         status=2,
@@ -137,9 +137,9 @@ def test_wrong_scope_and_method(db, token):
 def test_data_scope_filters_docs_by_reporter(db, sample):
     outsider_reporter = OAUser.objects.create(username="外部记者")
     outsider = Doc.objects.create(
-        DocTitle="外部稿件", DocContent="<p>外部正文</p>",
-        DocData=datetime(2026, 11, 6, 10, 0),
-        gjdata=datetime(2026, 11, 6, 8, 0),
+        title="外部稿件", content="<p>外部正文</p>",
+        submitted_at=datetime(2026, 11, 6, 10, 0),
+        play_at=datetime(2026, 11, 6, 8, 0),
         reporter_id=outsider_reporter.id, status=1, platform_id=0,
     )
     raw, _obj = create_token(
@@ -250,10 +250,10 @@ def test_docs_updated_since(db, token, sample):
 
 def test_docs_updated_since_falls_back_to_docdata(db, token, sample):
     legacy = Doc.objects.create(
-        DocTitle="历史稿件",
-        DocContent="<p>旧稿正文</p>",
-        DocData=datetime(2026, 11, 6, 7, 0),
-        gjdata=datetime(2026, 11, 4, 8, 0),
+        title="历史稿件",
+        content="<p>旧稿正文</p>",
+        submitted_at=datetime(2026, 11, 6, 7, 0),
+        play_at=datetime(2026, 11, 4, 8, 0),
         reporter_id=sample["reporter"].id,
         status=1,
         platform_id=0,
@@ -311,7 +311,7 @@ def test_content_formats_and_sync(db, token, sample):
 
 def test_content_paragraph_roles_scene_and_signature(db, token, sample):
     Doc.objects.filter(pk=sample["doc"].id).update(
-        DocContent=(
+        content=(
             "<p>【导语】今天上午报道。</p>"
             "<p>【现场声】机器轰鸣。</p>"
             "<p>【正文】现场施工继续。</p>"
@@ -332,7 +332,7 @@ def test_content_paragraph_roles_scene_and_signature(db, token, sample):
 
 def test_content_excludes_repeated_title_from_body(db, token, sample):
     Doc.objects.filter(pk=sample["doc"].id).update(
-        DocContent="<p>【标题】测试稿件</p><p>正文第一段。</p>"
+        content="<p>【标题】测试稿件</p><p>正文第一段。</p>"
     )
     path = "/api/v1/docs/%d/content" % sample["doc"].id
 
@@ -350,7 +350,7 @@ def test_content_excludes_repeated_title_from_body(db, token, sample):
 
 def test_content_html_is_sanitized(db, token, sample):
     Doc.objects.filter(pk=sample["doc"].id).update(
-        DocContent='<p>正文</p><script>alert(1)</script><img src=x onerror="alert(2)">'
+        content='<p>正文</p><script>alert(1)</script><img src=x onerror="alert(2)">'
     )
     response = _client(token).get(
         "/api/v1/docs/%d/content" % sample["doc"].id, {"format": "html"}

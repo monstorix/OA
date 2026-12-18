@@ -140,7 +140,7 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
     platform = platform_service.platform_for_doc(doc.platform_id)
     type_tag, col_tags = _doc_tag_parts(doc.id)
     prefix = prefix_text(title_prefix, platform["name"], type_tag, col_tags)
-    title = prefix + (doc.DocTitle or "")
+    title = prefix + (doc.title or "")
     return {
         "title": title,
         "reporter": reporter_display,

@@ -95,7 +95,7 @@ def _valid_doc_ids(ids: list[int], start: date, end: date) -> set[int]:
     if not ids:
         return set()
     return set(
-        Doc.objects.filter(id__in=ids, DocData__gte=start, DocData__lt=end)
+        Doc.objects.filter(id__in=ids, submitted_at__gte=start, submitted_at__lt=end)
         .filter(platform_service.scorable_q())
         .values_list("id", flat=True)
     )
@@ -139,7 +139,7 @@ def score_page(request):
     tag_filter = _int(request.GET.get("tg"))
 
     month_docs = (Doc.objects
-                  .filter(DocData__gte=start, DocData__lt=end)
+                  .filter(submitted_at__gte=start, submitted_at__lt=end)
                   .filter(platform_service.scorable_q())
                   .filter(doclist.pool_q(doclist.archive_include_enabled())))
     # 可见范围统一走身份组权限（编辑默认 all，记者默认 own）
@@ -182,11 +182,11 @@ def score_page(request):
         status_code = status_of(doc.status)
         row = {
             "doc": doc,
-            "title": doc.DocTitle or "",
+            "title": doc.title or "",
             "status_code": status_code,
             "status_text": {1: "已通过", 2: "未通过"}.get(status_code, "未审"),
-            "play_date": fmt_play_date(doc.gjdata),
-            "submit_date": fmt_datetime(doc.DocData),
+            "play_date": fmt_play_date(doc.play_at),
+            "submit_date": fmt_datetime(doc.submitted_at),
             "platform_code": platform["code"],
             "platform_name": platform["name"],
             "platform_color": platform["color"],
@@ -348,8 +348,8 @@ def score_save(request):
 
 def _report_groups(start: date, end: date):
     docs = {
-        doc.id: doc.DocTitle or ""
-        for doc in Doc.objects.filter(DocData__gte=start, DocData__lt=end)
+        doc.id: doc.title or ""
+        for doc in Doc.objects.filter(submitted_at__gte=start, submitted_at__lt=end)
         .filter(platform_service.scorable_q())
     }
     links = list(

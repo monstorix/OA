@@ -45,9 +45,9 @@ def editor_client(db):
 def _make_doc(title: str, content: str = "", *, doc_type: int = 0,
               docdata: datetime | None = None) -> Doc:
     return Doc.objects.create(
-        DocTitle=title,
-        DocContent=content,
-        DocData=docdata or datetime.now(),
+        title=title,
+        content=content,
+        submitted_at=docdata or datetime.now(),
         platform_id=doc_type,
         status=1,
         ver=1,
@@ -162,7 +162,7 @@ def test_platform_seed_and_crud_views(editor_client):
         },
     )
     assert save.status_code in (200, 302)
-    doc = Doc.objects.get(DocTitle="__平台_微信头条__")
+    doc = Doc.objects.get(title="__平台_微信头条__")
     assert int(doc.platform_id) == 2
     assert doc.platform.code == "wechat"
     other = _make_doc("__平台_标准参考__", "<p>标准正文</p>", doc_type=0)
@@ -200,7 +200,7 @@ def test_platform_seed_and_crud_views(editor_client):
         },
     )
     assert auto.status_code in (200, 302)
-    auto_doc = Doc.objects.get(DocTitle="__平台_微信自动__")
+    auto_doc = Doc.objects.get(title="__平台_微信自动__")
     assert int(auto_doc.platform_id) == 2
 
     # 批量手工指定平台与批量归类预览/应用
@@ -329,7 +329,7 @@ def test_platform_delete_disable_migrate_guards(editor_client):
         },
     )
     assert saved.status_code in (200, 302)
-    default_doc = Doc.objects.get(DocTitle="__平台_默认新媒__")
+    default_doc = Doc.objects.get(title="__平台_默认新媒__")
     assert int(default_doc.platform_id) == 1
 
 

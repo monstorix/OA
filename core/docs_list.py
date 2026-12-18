@@ -76,7 +76,7 @@ def doc_list(request):
     type_filter = selected_platform["code"] if selected_platform else ""
     queryset = (Doc.objects.all()
                 .filter(doc_scope.filter_q(user))
-                .defer("DocContent", "DocPlain"))
+                .defer("content", "plain"))
     if pool_filter in ("0", "1", "all"):
         queryset = queryset.filter(deleted_at__isnull=True)
         if pool_filter == "1":
@@ -96,10 +96,10 @@ def doc_list(request):
     )
     queryset = queryset.annotate(reporter_name=reporter_name)
     if sort_key == "play":
-        order = F("gjdata").asc(nulls_last=True) if sort_dir == "asc" else F("gjdata").desc(nulls_last=True)
+        order = F("play_at").asc(nulls_last=True) if sort_dir == "asc" else F("play_at").desc(nulls_last=True)
         queryset = queryset.order_by(order, "-id")
     elif sort_key == "submit":
-        order = F("DocData").asc(nulls_last=True) if sort_dir == "asc" else F("DocData").desc(nulls_last=True)
+        order = F("submitted_at").asc(nulls_last=True) if sort_dir == "asc" else F("submitted_at").desc(nulls_last=True)
         queryset = queryset.order_by(order, "-id")
     elif sort_key == "reporter":
         order = F("reporter_name").asc(nulls_last=True) if sort_dir == "asc" else F("reporter_name").desc(nulls_last=True)
@@ -124,11 +124,11 @@ def doc_list(request):
         rows.append(
             {
                 "id": doc.id,
-                "title": doc.DocTitle or "",
-                "submit": _fmt_datetime(doc.DocData),
-                "play": _fmt_play_date(doc.gjdata),
-                "submit_short": _short_datetime(_fmt_datetime(doc.DocData)),
-                "play_short": _short_datetime(_fmt_play_date(doc.gjdata)),
+                "title": doc.title or "",
+                "submit": _fmt_datetime(doc.submitted_at),
+                "play": _fmt_play_date(doc.play_at),
+                "submit_short": _short_datetime(_fmt_datetime(doc.submitted_at)),
+                "play_short": _short_datetime(_fmt_play_date(doc.play_at)),
                 "reporter": doc.reporter_name or "未知记者",
                 "status": status,
                 "type": dtype,
@@ -322,9 +322,9 @@ def docs_batch_classify_preview(request):
         )
     rules = doc_classify.load_rules()
     need_signals = doc_classify.rules_need_signals(rules)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "platform_id"]
+    fields = ["id", "title", "title_plain", "plain", "platform_id"]
     if need_signals:
-        fields.append("DocContent")
+        fields.append("content")
     found = {
         int(doc["id"]): doc
         for doc in Doc.objects.filter(id__in=ids).values(*fields)
@@ -404,7 +404,7 @@ def recycle_view(request):
     expired = recycle_purge_expired(days=30)
     qs = Doc.objects.filter(deleted_at__isnull=False)
     total = qs.count()
-    rows = list(qs.order_by("-deleted_at").values("id", "DocTitle", "deleted_at", "deleted_by_id")[:200])
+    rows = list(qs.order_by("-deleted_at").values("id", "title", "deleted_at", "deleted_by_id")[:200])
     deleted_by = {
         u.id: u.username
         for u in OAUser.objects.filter(id__in=[r["deleted_by_id"] for r in rows if r["deleted_by_id"]])
@@ -467,14 +467,14 @@ def _archive_filters(data) -> tuple:
         start = parse_date(f)
         if start is None:
             return mode, None, "起始日期格式不正确（应 YYYY-MM-DD）"
-        q &= Q(gjdata__gte=start)
+        q &= Q(play_at__gte=start)
         desc += f + " 起"
     if t:
         end = parse_date(t)
         if end is None:
             return mode, None, "结束日期格式不正确（应 YYYY-MM-DD）"
         # 结束日含当天：用「小于次日 0 点」而非「<= 当天」，且能继续走 gjdata 索引
-        q &= Q(gjdata__lt=end + timedelta(days=1))
+        q &= Q(play_at__lt=end + timedelta(days=1))
         desc += (" ~ " if f else "") + t + " 止"
     return mode, q, desc
 
@@ -505,7 +505,7 @@ def archive_view(request):
     pool_stats = doclist.pool_stats_by_reporter()
     latest_submit = {
         row["reporter_id"]: row["last"]
-        for row in Doc.objects.values("reporter_id").annotate(last=Max("DocData"))
+        for row in Doc.objects.values("reporter_id").annotate(last=Max("submitted_at"))
     }
     reporters = []
     for person in OAUser.objects.order_by("id"):

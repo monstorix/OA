@@ -32,7 +32,7 @@ from django.core.management.base import BaseCommand, CommandError
 from core import dataclean
 from core.models import Doc, DocCleanLog, DocRevision
 
-FIELDS = ("id", "DocTitle", "DocContent", "DocPlain", "reporter_id", "gjdata", "status")
+FIELDS = ("id", "title", "content", "plain", "reporter_id", "play_at", "status")
 OPERATOR_MAX = 50       # DocCleanLog.operator 字段长度
 REV_EDITOR_NAME = "系统-清洗"
 
@@ -203,7 +203,7 @@ class Command(BaseCommand):
         # 范围：回收站永久排除；冷库（pool=1）正常纳入
         rows_qs = list(
             Doc.objects.filter(id__in=ids)
-            .values("id", "DocContent", "ver", "deleted_at")
+            .values("id", "content", "ver", "deleted_at")
             .order_by("id")
         )
         found = {row["id"] for row in rows_qs}
@@ -252,7 +252,7 @@ class Command(BaseCommand):
 
     @staticmethod
     def _preview_one(item, mode):
-        before = item["DocContent"] or ""
+        before = item["content"] or ""
         after, removed = dataclean.clean_text(before, mode)
         if after == before:
             return None
@@ -275,7 +275,7 @@ class Command(BaseCommand):
             if doc is None or doc.deleted_at is not None:
                 return None
             # 不信任扫描时的旧评分：锁住行后按当前正文重算，避免 TOCTOU
-            before = doc.DocContent or ""
+            before = doc.content or ""
             after, removed = dataclean.clean_text(before, mode)
             if after == before:
                 return None
@@ -286,11 +286,11 @@ class Command(BaseCommand):
             ver_after = ver_before + 1 if bump else ver_before
             now = _now()
 
-            updates = {"DocContent": after, "modtime": now}
+            updates = {"content": after, "modtime": now}
             if bump:
                 updates["ver"] = F("ver") + 1
             Doc.objects.filter(pk=doc_id).update(**updates)
-            # DocPlain 由生成列/触发器自动重算，绝不手写
+            # plain 由生成列/触发器自动重算，绝不手写
 
             if bump:
                 note = "二次清洗（%s）：移除 %s" % (mode, _removed_note(removed))
@@ -394,7 +394,7 @@ class Command(BaseCommand):
             doc = Doc.objects.select_for_update().filter(pk=log.doc_id).first()
             if doc is None:
                 raise CommandError("稿件 %s 不存在" % log.doc_id)
-            current = doc.DocContent or ""
+            current = doc.content or ""
             if current != (log.after_content or ""):
                 raise CommandError(
                     "稿件 %s 的正文在清洗后又发生了变化，拒绝回滚（避免覆盖人工修改）"
@@ -404,7 +404,7 @@ class Command(BaseCommand):
             bump = _wants_ver_bump(current, restore)
             ver_before = int(doc.ver or 1)
             ver_after = ver_before + 1 if bump else ver_before
-            updates = {"DocContent": restore, "modtime": now}
+            updates = {"content": restore, "modtime": now}
             if bump:
                 updates["ver"] = F("ver") + 1
             Doc.objects.filter(pk=log.doc_id).update(**updates)

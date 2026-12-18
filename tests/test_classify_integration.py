@@ -41,9 +41,9 @@ def editor_client(db):
 
 def _make_doc(title: str, content: str = "", *, doc_type: int = 0) -> Doc:
     return Doc.objects.create(
-        DocTitle=title,
-        DocContent=content,
-        DocData=datetime.now(),
+        title=title,
+        content=content,
+        submitted_at=datetime.now(),
         platform_id=doc_type,
         status=0,
         ver=1,
@@ -125,14 +125,14 @@ def test_editor_reporter_dialog_filters_inactive_accounts(editor_client):
     now_doc.save(update_fields=["reporter_id"])
     old_cold = _make_doc("__rep_cold_doc__")
     old_cold.reporter_id = cold_user.id
-    old_cold.DocData = datetime(2020, 1, 1, 9, 0)
+    old_cold.submitted_at = datetime(2020, 1, 1, 9, 0)
     old_cold.pool = 1
-    old_cold.save(update_fields=["reporter_id", "DocData", "pool"])
+    old_cold.save(update_fields=["reporter_id", "submitted_at", "pool"])
     bound_cold = _make_doc("__rep_bound_doc__")
     bound_cold.reporter_id = bound_user.id
-    bound_cold.DocData = datetime(2020, 1, 1, 9, 0)
+    bound_cold.submitted_at = datetime(2020, 1, 1, 9, 0)
     bound_cold.pool = 1
-    bound_cold.save(update_fields=["reporter_id", "DocData", "pool"])
+    bound_cold.save(update_fields=["reporter_id", "submitted_at", "pool"])
 
     response = editor_client.get(reverse("docs_edit", args=[doc.id]))
     assert response.status_code == 200
@@ -242,7 +242,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
         },
     )
     assert response.status_code in (200, 302)
-    doc = Doc.objects.filter(DocTitle="__classify_视频_doc__").order_by("-id").first()
+    doc = Doc.objects.filter(title="__classify_视频_doc__").order_by("-id").first()
     assert doc is not None
     assert int(doc.platform_id) == 1, "标题含视频关键词应自动补齐新媒平台"
     assert _tags_of(doc.id) == {type_tag.id, col_tag.id}
@@ -258,7 +258,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
         },
     )
     assert response.status_code in (200, 302)
-    plain = Doc.objects.filter(DocTitle="__classify_plain_doc__").order_by("-id").first()
+    plain = Doc.objects.filter(title="__classify_plain_doc__").order_by("-id").first()
     assert plain is not None and int(plain.platform_id) == 0
     assert _tags_of(plain.id) == set()
 
@@ -273,7 +273,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
             "status": "0",
         },
     )
-    manual = Doc.objects.filter(DocTitle="__classify_video_manual__").order_by("-id").first()
+    manual = Doc.objects.filter(title="__classify_video_manual__").order_by("-id").first()
     assert manual is not None and int(manual.platform_id) == 0
 
 

@@ -29,9 +29,17 @@ SPACE_RE = re.compile(r"\s+")
 SCOPE_DEFAULT_LIMIT = 500
 SCOPE_MAX_LIMIT = 100000
 SCOPE_DATE_FIELDS = (
-    ("DocData", "提交时间"),
-    ("gjdata", "播出日期"),
+    ("submitted_at", "提交时间"),
+    ("play_at", "播出日期"),
 )
+_DATE_FIELD_ALIASES = {"DocData": "submitted_at", "gjdata": "play_at"}
+_DATE_FIELD_NAMES = {value for value, _label in SCOPE_DATE_FIELDS}
+
+
+def _norm_date_field(raw) -> str:
+    text = str(raw or "").strip()
+    text = _DATE_FIELD_ALIASES.get(text, text)
+    return text if text in _DATE_FIELD_NAMES else "submitted_at"
 
 
 def _redirect(view: str = "tags_list", **params):
@@ -71,9 +79,7 @@ def _scope_from_request(source, *, default_limit: int = SCOPE_DEFAULT_LIMIT) -> 
     limit = max(0, to_int(raw_limit, 0))
     if limit > SCOPE_MAX_LIMIT:
         limit = SCOPE_MAX_LIMIT
-    date_field = (getter("date_field", "") or "").strip()
-    if date_field not in ("DocData", "gjdata"):
-        date_field = "DocData"
+    date_field = _norm_date_field(getter("date_field", ""))
     date_from = parse_date(getter("date_from", ""))
     date_to = parse_date(getter("date_to", ""))
     if date_from and date_to and date_from > date_to:
@@ -90,7 +96,7 @@ def _scope_from_request(source, *, default_limit: int = SCOPE_DEFAULT_LIMIT) -> 
 
 def _apply_scope(queryset, scope: dict):
     """按数量/日期范围收窄稿件查询集（不排序、不切片）。"""
-    date_field = scope.get("date_field") if scope.get("date_field") in ("DocData", "gjdata") else "DocData"
+    date_field = _norm_date_field(scope.get("date_field"))
     start = parse_date(scope.get("date_from"))
     end = parse_date(scope.get("date_to"))
     if start:
@@ -523,7 +529,7 @@ def _scan_queryset(only_missing: bool, *, rules=None, scope=None):
     if rules is not None:
         queryset = doc_classify.prefilter_queryset(queryset, rules)
     scope = scope or {
-        "limit": 0, "date_field": "DocData",
+        "limit": 0, "date_field": "submitted_at",
         "date_from": "", "date_to": "", "include_deleted": False,
     }
     return _scoped_queryset(queryset, scope)
@@ -847,7 +853,7 @@ def tag_attach(request):
     limit = int(scope.get("limit") or 0)
     total = min(scope_total, limit) if limit > 0 else scope_total
     samples = list(
-        scoped_queryset.order_by("-id").values("id", "DocTitle", "DocTitlePlain")[:30]
+        scoped_queryset.order_by("-id").values("id", "title", "title_plain")[:30]
     )
     context["scope_total"] = scope_total
     context["scope_truncated"] = bool(limit > 0 and scope_total > limit)
@@ -855,8 +861,8 @@ def tag_attach(request):
     context["samples"] = [
         {
             "id": row["id"],
-            "title": row["DocTitle"] or "",
-            "hit": "标题" if pattern in (row["DocTitlePlain"] or "") else "正文",
+            "title": row["title"] or "",
+            "hit": "标题" if pattern in (row["title_plain"] or "") else "正文",
         }
         for row in samples
     ]
@@ -1095,7 +1101,7 @@ def tag_cleanup(request):
                 platform_service.doc_filter(default_platform)
             ).count(),
             "default_platform_name": default_platform["name"],
-            "sample": list(target_qs.values("id", "DocTitle")[:20]),
+            "sample": list(target_qs.values("id", "title")[:20]),
         }
 
     if request.method == "POST" and action == "cleanup_apply":

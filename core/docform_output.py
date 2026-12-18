@@ -378,7 +378,7 @@ def docform_proof_data(request):
     # 校订表不显示正文：跳过 DocContent/DocPlain，避免为大字段付出读取成本
     found = {
         doc.id: doc
-        for doc in Doc.objects.filter(id__in=ids).defer("DocContent", "DocPlain")
+        for doc in Doc.objects.filter(id__in=ids).defer("content", "plain")
     }
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     if not docs:

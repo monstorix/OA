@@ -61,12 +61,12 @@ def test_object_permission(users):
     reporter = users["reporter"]
     admin = OAUser.objects.get(pk=admin_uid())
     mine = Doc.objects.create(
-        DocTitle="__pytest_objperm_mine__", reporter_id=reporter.id, platform_id=0,
-        status=0, ver=1, DocData=datetime.now(),
+        title="__pytest_objperm_mine__", reporter_id=reporter.id, platform_id=0,
+        status=0, ver=1, submitted_at=datetime.now(),
     )
     other = Doc.objects.create(
-        DocTitle="__pytest_objperm_other__", reporter_id=admin.id, platform_id=0,
-        status=0, ver=1, DocData=datetime.now(),
+        title="__pytest_objperm_other__", reporter_id=admin.id, platform_id=0,
+        status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         assert reporter.has_perm("docs.edit.own", mine), "本人稿件应可编辑"

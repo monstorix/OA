@@ -12,7 +12,7 @@
 
 用法：
     from core import htmlsan
-    content = htmlsan.clean(doc.DocContent or "")
+    content = htmlsan.clean(doc.content or "")
 """
 
 from __future__ import annotations

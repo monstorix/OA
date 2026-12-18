@@ -222,9 +222,9 @@ def rd_pick(request):
     if status_raw in ("0", "1", "2"):
         queryset = queryset.filter(status=int(status_raw))
     if gjdate is not None:
-        queryset = queryset.filter(gjdata__date=gjdate)
+        queryset = queryset.filter(play_at__date=gjdate)
     if kw:
-        queryset = queryset.filter(DocTitle__icontains=kw)
+        queryset = queryset.filter(title__icontains=kw)
     docs = list(queryset.order_by("-id")[:20])
     doc_ids = [d.id for d in docs]
 
@@ -250,13 +250,13 @@ def rd_pick(request):
         items.append(
             {
                 "id": doc.id,
-                "title": doc.DocTitle or "",
+                "title": doc.title or "",
                 "rep": display,
                 "type": int(platform["legacy_type"]),
                 "platform": platform["code"],
                 "platform_name": platform["name"],
                 "status": to_int(doc.status, 0),
-                "date": doc.DocData.strftime("%Y-%m-%d") if doc.DocData else "",
+                "date": doc.submitted_at.strftime("%Y-%m-%d") if doc.submitted_at else "",
                 "added": doc.id in added,
             }
         )

@@ -4,15 +4,16 @@
 并用 `manage.py schema_audit` 做模型声明与物理库对账。
 
 结构表达说明：
-- `DocPlain` / `DocTitlePlain` 是 `GeneratedField(db_persist=True)`，表达式由
-  `core/migrations/_schema_postgres.py` 按 PG 方言定义（列 collation 为 `oa_ci`，
-  检索层再显式 `COLLATE "C"`，见 `core/search_index.py`）；
+- `plain` / `title_plain` 是 `GeneratedField(db_persist=True)`（物理列沿用
+  `DocPlain` / `DocTitlePlain`），表达式由 `core/migrations/_schema_postgres.py`
+  按 PG 方言定义（列 collation 为 `oa_ci`，检索层再显式 `COLLATE "C"`，见
+  `core/search_index.py`）；
 - `doc_tags` / `doc_reporters` / `doc_edit_locks` 使用 Django 5.2 的
   `CompositePrimaryKey` + 真外键；
 - 用户与权限已迁入 Django 自定义用户模型 `OAUser`（`users` 表）与
   `auth_group` / `auth_permission`；
 - 关联表（修订、清洗台账、池台账、串联单条目、API 令牌/审计）已改为真实
-  ForeignKey；`Doc` 主表的旧字段名与平台整数双轨仍待下一阶段收敛。
+  ForeignKey；`Doc` 主表展示字段已收敛为 Django 风格命名（物理列名保持兼容）。
 """
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
@@ -46,7 +47,7 @@ def _strip_spaces(expr):
 
 DOC_PLAIN = Func(
     Func(
-        F("DocContent"),
+        F("content"),
         function="REGEXP_REPLACE",
         template="regexp_replace(COALESCE(%(expressions)s,''), '<[^>]+>', ' ')",
     ),
@@ -54,17 +55,19 @@ DOC_PLAIN = Func(
     template="regexp_replace(%(expressions)s, '[[:space:]　]+', '')",
 )
 
-DOC_TITLE_PLAIN = _strip_spaces(F("DocTitle"))
+DOC_TITLE_PLAIN = _strip_spaces(F("title"))
 
 
 class Doc(models.Model):
     """稿件主表。"""
 
     id = models.AutoField(primary_key=True)
-    DocTitle = models.TextField(null=True, blank=True)
-    DocData = NaiveDateTimeField(null=True, blank=True)   # 旧库字段名易误解，实为时间
-    DocContent = models.TextField(null=True, blank=True)
-    gjdata = NaiveDateTimeField(null=True, blank=True)
+    title = models.TextField(null=True, blank=True, db_column="DocTitle")
+    # 提交时间（物理列沿用历史名 DocData）
+    submitted_at = NaiveDateTimeField(null=True, blank=True, db_column="DocData")
+    content = models.TextField(null=True, blank=True, db_column="DocContent")
+    # 播出日期（物理列沿用历史名 gjdata）
+    play_at = NaiveDateTimeField(null=True, blank=True, db_column="gjdata")
     reporter = models.ForeignKey(
         "OAUser", null=True, blank=True, on_delete=models.SET_NULL, related_name="reported_docs"
     )
@@ -79,15 +82,17 @@ class Doc(models.Model):
         to_field="legacy_type", db_column="type", related_name="docs",
     )
     # STORED 生成列：数据库自维护，ORM 只读
-    DocPlain = models.GeneratedField(
-        expression=DOC_PLAIN, output_field=models.TextField(), db_persist=True,
+    plain = models.GeneratedField(
+        expression=DOC_PLAIN, output_field=models.TextField(),
+        db_persist=True, db_column="DocPlain",
     )
     ver = models.IntegerField(default=1, db_default=1)
     # 行版本：任何一次持久化（正文或元数据）都 +1，用于协作冲突检测；
     # ver 仍只随正文变化，保证「一个版号一条修订记录」。
     row_ver = models.IntegerField(default=1, db_default=1)
-    DocTitlePlain = models.GeneratedField(
-        expression=DOC_TITLE_PLAIN, output_field=models.TextField(), db_persist=True,
+    title_plain = models.GeneratedField(
+        expression=DOC_TITLE_PLAIN, output_field=models.TextField(),
+        db_persist=True, db_column="DocTitlePlain",
     )
     # 回收站与存储池
     deleted_at = NaiveDateTimeField(null=True, blank=True)
@@ -102,10 +107,10 @@ class Doc(models.Model):
         db_table = "doc"
         ordering = ["-id"]
         indexes = [
-            models.Index(fields=["platform", "DocData"], name="idx_doc_type_data"),
-            models.Index(fields=["DocData"], name="idx_doc_data"),
+            models.Index(fields=["platform", "submitted_at"], name="idx_doc_type_data"),
+            models.Index(fields=["submitted_at"], name="idx_doc_data"),
             models.Index(fields=["reporter"], name="idx_doc_reporter"),
-            models.Index(fields=["gjdata"], name="idx_doc_gjdata"),
+            models.Index(fields=["play_at"], name="idx_doc_gjdata"),
             models.Index(fields=["deleted_at"], name="idx_doc_deleted"),
             models.Index(fields=["pool", "id"], name="idx_doc_pool_id"),
         ]
@@ -129,7 +134,7 @@ class Doc(models.Model):
         return super().save(*args, **kwargs)
 
     def __str__(self) -> str:
-        return f"{self.id}: {self.DocTitle or ''}"
+        return f"{self.id}: {self.title or ''}"
 
 
 class OAUserManager(BaseUserManager):

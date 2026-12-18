@@ -74,10 +74,10 @@ def test_trigger_computes_plain_columns():
     """写入正文后触发器应去掉 HTML 与空白，历史值灌入逻辑不在本用例覆盖。"""
     from core.models import Doc
 
-    doc = Doc.objects.create(DocTitle=" 标 题 ", DocContent="<p>正 文</p>")
+    doc = Doc.objects.create(title=" 标 题 ", content="<p>正 文</p>")
     doc.refresh_from_db()
-    assert doc.DocPlain == "正文"
-    assert doc.DocTitlePlain == "标题"
+    assert doc.plain == "正文"
+    assert doc.title_plain == "标题"
 
 
 @pytest.mark.django_db
@@ -112,15 +112,15 @@ def test_generated_columns_and_composite_primary_keys_roundtrip():
 
     user = OAUser.objects.create(username="__native__")
     doc = Doc.objects.create(
-        DocTitle="原 生 结 构", DocContent="<p>天 气</p>",
-        reporter_id=user.id, platform_id=0, status=0, DocData=datetime(2026, 1, 1),
+        title="原 生 结 构", content="<p>天 气</p>",
+        reporter_id=user.id, platform_id=0, status=0, submitted_at=datetime(2026, 1, 1),
     )
     tag = Tag.objects.create(name="__native_tag__", kind=2)
     try:
         doc.refresh_from_db()
         assert doc.ver == 1 and doc.pool == 0, "db_default 未生效：%s/%s" % (doc.ver, doc.pool)
-        assert doc.DocTitlePlain == "原生结构", "标题生成列不符：%r" % doc.DocTitlePlain
-        assert doc.DocPlain == "天气", "正文生成列不符：%r" % doc.DocPlain
+        assert doc.title_plain == "原生结构", "标题生成列不符：%r" % doc.title_plain
+        assert doc.plain == "天气", "正文生成列不符：%r" % doc.plain
 
         DocTag.objects.create(doc_id=doc.id, tag_id=tag.id)
         assert DocTag.objects.filter(doc_id=doc.id, tag_id=tag.id).exists(), \

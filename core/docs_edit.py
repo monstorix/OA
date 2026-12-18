@@ -264,13 +264,13 @@ def doc_edit(request, doc_id: int = 0):
         if not _own_ok(user, doc):
             return redirect(reverse("docs_list") + "?denied=edit")
 
-        title = doc.DocTitle or ""
+        title = doc.title or ""
         # 正文按原样回填给编辑器（innerHTML），历史数据可能带脚本/事件属性，先洗一遍
-        content = htmlsan.clean(doc.DocContent or "")
-        gjdata = doc.gjdata.strftime("%Y-%m-%d") if doc.gjdata else ""
+        content = htmlsan.clean(doc.content or "")
+        gjdata = doc.play_at.strftime("%Y-%m-%d") if doc.play_at else ""
         doc_type = _doc_type(doc.platform_id)
         status = _status(doc.status)
-        submit_time = _fmt_datetime(doc.DocData)
+        submit_time = _fmt_datetime(doc.submitted_at)
         modtime = doc.modtime.strftime("%Y-%m-%d") if doc.modtime else ""
         reporter_uid = doc.reporter_id or 0
         base_ver = to_int(doc.ver, 0)
@@ -324,7 +324,7 @@ def doc_edit(request, doc_id: int = 0):
         int(row["reporter_id"]): row["last"]
         for row in Doc.objects.filter(deleted_at__isnull=True, reporter_id__gt=0)
         .values("reporter_id")
-        .annotate(last=Max("DocData"))
+        .annotate(last=Max("submitted_at"))
     }
     link_stats = {
         int(row["user"]): row
@@ -332,7 +332,7 @@ def doc_edit(request, doc_id: int = 0):
             DocReporter.objects.filter(doc__deleted_at__isnull=True)
             .values("user")
             .annotate(
-                last=Max("doc__DocData"),
+                last=Max("doc__submitted_at"),
                 hot=Count("doc", filter=Q(doc__pool=0)),
                 cold=Count("doc", filter=Q(doc__pool=1)),
             )
@@ -714,8 +714,8 @@ def doc_save(request, doc_id: int = 0):
         # 元数据变更而前进，会自然进入冲突页，不会静默覆盖。
         effective_row_ver = row_ver or base_ver
         current_state = {
-            "title": doc.DocTitle or "",
-            "content": htmlsan.clean(doc.DocContent or ""),
+            "title": doc.title or "",
+            "content": htmlsan.clean(doc.content or ""),
             "ver": current_ver,
             "row_ver": current_row_ver,
         }
@@ -738,7 +738,7 @@ def doc_save(request, doc_id: int = 0):
                 old_row = (
                     Doc.objects.select_for_update()
                     .filter(pk=doc_id)
-                    .values("DocContent", "ver", "row_ver")
+                    .values("content", "ver", "row_ver")
                     .first()
                     or {}
                 )
@@ -748,12 +748,12 @@ def doc_save(request, doc_id: int = 0):
                     updated = False
                 else:
                     # 是否变化以纯文本为准：加粗/改色/换行等格式调整不算内容修改
-                    content_changed = _plain_text(old_row.get("DocContent")) != _plain_text(content)
-                    updates = {"DocTitle": title, "DocContent": content}
+                    content_changed = _plain_text(old_row.get("content")) != _plain_text(content)
+                    updates = {"title": title, "content": content}
                     if main_reporter:
                         updates["reporter_id"] = main_reporter
                     if gjdata:
-                        updates["gjdata"] = datetime.strptime(gjdata, "%Y-%m-%d")
+                        updates["play_at"] = datetime.strptime(gjdata, "%Y-%m-%d")
                     if doc_type is not None:
                         updates["platform_id"] = doc_type
                     if status is not None:
@@ -771,7 +771,7 @@ def doc_save(request, doc_id: int = 0):
                     if updated and content_changed:
                         diff = rev_diff
                         if not _rev_diff_has_text_change(diff):
-                            diff = _fallback_rev_diff(old_row.get("DocContent"), content)
+                            diff = _fallback_rev_diff(old_row.get("content"), content)
                         if not diff:
                             # 超长正文不逐字比对：仍要留一条记录（快照在 content 列）
                             diff = _rev_note("正文已修改（内容较长，未逐字比对；本版已存快照）")
@@ -803,11 +803,11 @@ def doc_save(request, doc_id: int = 0):
                 reporter_uid = main_reporter if main_reporter else user.id
                 create_kwargs = {
                     "id": write_doc_id,
-                    "DocTitle": title,
-                    "DocData": datetime.now(),
+                    "title": title,
+                    "submitted_at": datetime.now(),
                     "reporter_id": reporter_uid,
-                    "gjdata": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
-                    "DocContent": content,
+                    "play_at": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
+                    "content": content,
                     "status": status if status is not None else 0,
                     "platform_id": doc_type if doc_type is not None else 0,
                 }
@@ -849,14 +849,14 @@ def doc_save(request, doc_id: int = 0):
 
     if not updated:
         current = Doc.objects.filter(pk=doc_id).values(
-            "DocTitle", "DocContent", "ver", "row_ver"
+            "title", "content", "ver", "row_ver"
         ).first()
         return _conflict_page(
             request,
             doc_id,
             {
-                "title": (current or {}).get("DocTitle") or "",
-                "content": htmlsan.clean((current or {}).get("DocContent") or ""),
+                "title": (current or {}).get("title") or "",
+                "content": htmlsan.clean((current or {}).get("content") or ""),
                 "ver": to_int((current or {}).get("ver"), 0),
                 "row_ver": to_int((current or {}).get("row_ver"), 0),
             },

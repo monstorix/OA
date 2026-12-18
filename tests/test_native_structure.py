@@ -17,8 +17,8 @@ pytestmark = pytest.mark.unit
 
 def test_models_use_native_constructs():
     assert Doc._meta.managed is True, "Doc 仍是 managed=False"
-    assert isinstance(Doc._meta.get_field("DocPlain"), models.GeneratedField)
-    assert isinstance(Doc._meta.get_field("DocTitlePlain"), models.GeneratedField)
+    assert isinstance(Doc._meta.get_field("plain"), models.GeneratedField)
+    assert isinstance(Doc._meta.get_field("title_plain"), models.GeneratedField)
     for model in (DocTag, DocReporter, DocEditLock):
         assert isinstance(model._meta.pk, models.CompositePrimaryKey), \
             "%s 未使用复合主键" % model.__name__
