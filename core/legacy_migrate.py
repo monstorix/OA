@@ -64,9 +64,9 @@ OLD_OPTIONAL_COLUMNS = ("gjdata", "modder", "modtime", "status", "type")
 
 
 def probe_structure():
-    # PG 没有 DATABASE()；information_schema 用 current_schema() 取当前 search_path
-    # 的第一个 schema（生产是 public，演练可指向独立 schema）。
-    schema = "current_schema()" if connection.vendor == "postgresql" else "DATABASE()"
+    # information_schema 用 current_schema() 取当前 search_path 的第一个 schema
+    # （生产是 public，演练可指向独立 schema）。
+    schema = "current_schema()"
     with connection.cursor() as cur:
         cur.execute(
             "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
@@ -97,79 +97,16 @@ def missing_structure(columns: set, tables: set) -> list[str]:
 
 def fix_structure(columns: set, tables: set) -> list[str]:
     """补齐缺失结构；返回失败说明（空列表=全部成功/无需补建）。"""
-    errors: list[str] = []
-    if connection.vendor == "postgresql":
-        # PG 的 DDL 由 core/migrations 管理；本页不再执行 MariaDB 方言的 ALTER
-        # （mediumtext / ENGINE=InnoDB / ADD COLUMN IF NOT EXISTS 的旧写法）。
-        missing = missing_structure(columns, tables)
-        if missing:
-            return ["PostgreSQL 结构由 core/migrations 管理（0001 为冻结 DDL，"
-                    "migrate 不改既有表）；缺失项请按迁移流程核对：" + "、".join(missing)]
-        with connection.cursor() as cur:
-            cur.execute("UPDATE doc SET status=0 WHERE status IS NULL")
-            cur.execute("UPDATE doc SET type=0 WHERE type IS NULL")
-        return []
-    statements: list[tuple[str, str]] = []
-    if "doc_reporters" not in tables:
-        statements.append(
-            (
-                "doc_reporters 表",
-                "CREATE TABLE IF NOT EXISTS doc_reporters ("
-                "doc_id int NOT NULL, user_id int NOT NULL, score decimal(4,1) NULL, "
-                "PRIMARY KEY (doc_id, user_id), KEY FK_dr_user (user_id), "
-                "CONSTRAINT FK_dr_doc FOREIGN KEY (doc_id) REFERENCES doc (id) "
-                "ON DELETE CASCADE ON UPDATE NO ACTION, "
-                "CONSTRAINT FK_dr_user FOREIGN KEY (user_id) REFERENCES oauser (id) "
-                "ON DELETE CASCADE ON UPDATE NO ACTION"
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            )
-        )
-    if ("doc", "DocPlain") not in columns:
-        statements.append(
-            (
-                "doc.DocPlain",
-                "ALTER TABLE doc ADD COLUMN DocPlain mediumtext GENERATED ALWAYS AS ("
-                "regexp_replace(regexp_replace(coalesce(DocContent,''),'<[^>]+>',' '),"
-                "'[[:space:]　]+','')) STORED",
-            )
-        )
-    if ("doc", "DocTitlePlain") not in columns:
-        statements.append(
-            (
-                "doc.DocTitlePlain",
-                "ALTER TABLE doc ADD COLUMN DocTitlePlain mediumtext GENERATED ALWAYS AS ("
-                "regexp_replace(coalesce(DocTitle,''),'[[:space:]　]+','')) STORED",
-            )
-        )
-    if ("doc", "ver") not in columns:
-        statements.append(("doc.ver", "ALTER TABLE doc ADD COLUMN ver int NOT NULL DEFAULT 1"))
-    if ("doc", "status") not in columns:
-        statements.append(("doc.status", "ALTER TABLE doc ADD COLUMN status bigint NULL"))
-    if ("doc", "type") not in columns:
-        statements.append(("doc.type", "ALTER TABLE doc ADD COLUMN type bigint NULL"))
-    if ("doc", "modder") not in columns:
-        statements.append(("doc.modder", "ALTER TABLE doc ADD COLUMN modder int NULL"))
-    if ("doc", "modtime") not in columns:
-        statements.append(("doc.modtime", "ALTER TABLE doc ADD COLUMN modtime datetime NULL"))
-    if ("oauser", "sec_q") not in columns:
-        statements.append(("oauser.sec_q", "ALTER TABLE oauser ADD COLUMN sec_q varchar(100) NULL"))
-    if ("oauser", "sec_a") not in columns:
-        statements.append(("oauser.sec_a", "ALTER TABLE oauser ADD COLUMN sec_a varchar(225) NULL"))
-    if ("tags", "kind") not in columns:
-        statements.append(("tags.kind", "ALTER TABLE tags ADD COLUMN kind tinyint NOT NULL DEFAULT 3"))
-
-    for label, sql in statements:
-        try:
-            with connection.cursor() as cur:
-                cur.execute(sql)
-        except Exception as exc:  # noqa: BLE001
-            errors.append(f"{label}：{exc}")
-
-    if not errors:
-        with connection.cursor() as cur:
-            cur.execute("UPDATE doc SET status=0 WHERE status IS NULL")
-            cur.execute("UPDATE doc SET type=0 WHERE type IS NULL")
-    return errors
+    # PostgreSQL 的 DDL 由 core/migrations 管理，命令侧不执行任何 ALTER；
+    # 缺失项只报告并按迁移流程核对。非空 status/type 归零仍在此兜底。
+    missing = missing_structure(columns, tables)
+    if missing:
+        return ["PostgreSQL 结构由 core/migrations 管理（0001 为冻结 DDL，"
+                "migrate 不改既有表）；缺失项请按迁移流程核对：" + "、".join(missing)]
+    with connection.cursor() as cur:
+        cur.execute("UPDATE doc SET status=0 WHERE status IS NULL")
+        cur.execute("UPDATE doc SET type=0 WHERE type IS NULL")
+    return []
 
 
 def probe_data() -> dict:
@@ -256,8 +193,7 @@ def convert_data(dry_run: bool = False) -> dict:
                     "SELECT 1 FROM doc_reporters dr WHERE dr.doc_id=d.id AND dr.user_id=d.{r})"
                     .format(r=rep)
                 )
-                # 不用 MySQL 的 `UPDATE doc d SET d.col=…`：PG 不允许 SET 里带表别名，
-                # 且 `UPDATE … JOIN` 是 MySQL 方言。这里用两库都认的相关子查询写法。
+                # PG 不允许 UPDATE ... JOIN，统一用相关子查询/UPDATE ... FROM。
                 cur.execute(
                     "UPDATE doc SET {r}=("
                     "SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id=doc.id) "
@@ -267,24 +203,14 @@ def convert_data(dry_run: bool = False) -> dict:
                     .format(r=rep)
                 )
                 if "doc_old_map" in tables:
-                    if connection.vendor == "postgresql":
-                        cur.execute(
-                            "UPDATE doc SET {r}=m.old_reporter FROM doc_old_map m "
-                            "WHERE m.doc_id=doc.id "
-                            "AND (doc.{r} IS NULL OR doc.{r}=0) "
-                            "AND m.old_reporter > 0 "
-                            "AND EXISTS (SELECT 1 FROM oauser u WHERE u.id=m.old_reporter)"
-                            .format(r=rep)
-                        )
-                    else:
-                        cur.execute(
-                            "UPDATE doc d INNER JOIN doc_old_map m ON m.doc_id=d.id "
-                            "SET {r}=m.old_reporter "
-                            "WHERE (d.{r} IS NULL OR d.{r}=0) "
-                            "AND m.old_reporter > 0 "
-                            "AND EXISTS (SELECT 1 FROM oauser u WHERE u.id=m.old_reporter)"
-                            .format(r=rep)
-                        )
+                    cur.execute(
+                        "UPDATE doc SET {r}=m.old_reporter FROM doc_old_map m "
+                        "WHERE m.doc_id=doc.id "
+                        "AND (doc.{r} IS NULL OR doc.{r}=0) "
+                        "AND m.old_reporter > 0 "
+                        "AND EXISTS (SELECT 1 FROM oauser u WHERE u.id=m.old_reporter)"
+                        .format(r=rep)
+                    )
                     cur.execute(
                         "INSERT INTO doc_reporters (doc_id, user_id) "
                         "SELECT d.id, d.{r} FROM doc d INNER JOIN doc_old_map m ON m.doc_id=d.id "
@@ -305,7 +231,7 @@ def convert_data(dry_run: bool = False) -> dict:
 
 
 def old_columns() -> set[str]:
-    schema = "current_schema()" if connection.vendor == "postgresql" else "DATABASE()"
+    schema = "current_schema()"
     with connection.cursor() as cur:
         cur.execute(
             "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
@@ -418,21 +344,12 @@ def old_stats() -> dict:
 def _ensure_map_table() -> None:
     """兼容老库：doc_old_map 缺失时按旧实现补建（命令侧不调用）。"""
     with connection.cursor() as cur:
-        if connection.vendor == "postgresql":
-            cur.execute(
-                "CREATE TABLE IF NOT EXISTS doc_old_map ("
-                "old_id integer PRIMARY KEY, doc_id integer NOT NULL UNIQUE, "
-                "old_reporter integer, "
-                "migrated_at timestamp without time zone NOT NULL)"
-            )
-        else:
-            cur.execute(
-                "CREATE TABLE IF NOT EXISTS doc_old_map ("
-                "old_id int NOT NULL, doc_id int NOT NULL, old_reporter int NULL, "
-                "migrated_at datetime NOT NULL, PRIMARY KEY (old_id), "
-                "UNIQUE KEY uq_oldmap_doc (doc_id)"
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            )
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS doc_old_map ("
+            "old_id integer PRIMARY KEY, doc_id integer NOT NULL UNIQUE, "
+            "old_reporter integer, "
+            "migrated_at timestamp without time zone NOT NULL)"
+        )
 
 
 def _count_pending() -> int:
@@ -725,7 +642,7 @@ def status() -> dict:
     legacy = old_stats()
     result = {
         "ok": True,
-        "engine": connection.vendor,
+        "engine": "postgresql",
         "structure": {"checks": checks, "missing": missing,
                       "structure_ok": not missing},
         "data": data,

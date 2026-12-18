@@ -93,8 +93,6 @@ def test_page_helpers():
     assert common.total_pages_of(10, 3) == 4
     assert common.clamp_page("0", 3) == 1
     assert common.clamp_page("99", 3) == 3
-    assert common.page_slice(list(range(100)), 2, 30)[0] == 30
-    assert common.page_slice(list(range(5)), 9, 30) == []
 
 
 def test_paginate_boundaries_match_old_helpers():

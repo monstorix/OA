@@ -51,32 +51,24 @@ class Command(BaseCommand):
     # ---------------------------------------------------------------- 内部
     @staticmethod
     def _existing(table: str) -> dict[str, tuple[str, ...]]:
-        """索引名 → 按顺序排列的列名（MariaDB / PostgreSQL 各自目录）。"""
+        """索引名 → 按顺序排列的列名（读 PostgreSQL 系统目录）。"""
         found: dict[str, list[str]] = {}
         with connection.cursor() as cur:
-            if connection.vendor == "postgresql":
-                # PG 没有 information_schema.statistics；indkey 的顺序就是索引列顺序。
-                cur.execute(
-                    "SELECT idx.relname, att.attname "
-                    "FROM pg_index ix "
-                    "JOIN pg_class tbl ON tbl.oid = ix.indrelid "
-                    "JOIN pg_namespace ns ON ns.oid = tbl.relnamespace "
-                    "JOIN pg_class idx ON idx.oid = ix.indexrelid "
-                    "JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY "
-                    "  AS keys(attnum, ord) ON TRUE "
-                    "JOIN pg_attribute att ON att.attrelid = tbl.oid "
-                    "  AND att.attnum = keys.attnum "
-                    "WHERE ns.nspname = current_schema() AND tbl.relname = %s "
-                    "ORDER BY idx.relname, keys.ord",
-                    [table],
-                )
-            else:
-                cur.execute(
-                    "SELECT index_name, column_name FROM information_schema.statistics "
-                    "WHERE table_schema = DATABASE() AND table_name = %s "
-                    "ORDER BY index_name, seq_in_index",
-                    [table],
-                )
+            # indkey 的顺序就是索引列顺序。
+            cur.execute(
+                "SELECT idx.relname, att.attname "
+                "FROM pg_index ix "
+                "JOIN pg_class tbl ON tbl.oid = ix.indrelid "
+                "JOIN pg_namespace ns ON ns.oid = tbl.relnamespace "
+                "JOIN pg_class idx ON idx.oid = ix.indexrelid "
+                "JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY "
+                "  AS keys(attnum, ord) ON TRUE "
+                "JOIN pg_attribute att ON att.attrelid = tbl.oid "
+                "  AND att.attnum = keys.attnum "
+                "WHERE ns.nspname = current_schema() AND tbl.relname = %s "
+                "ORDER BY idx.relname, keys.ord",
+                [table],
+            )
             for name, column in cur.fetchall():
                 found.setdefault(name, []).append(column)
         return {name: tuple(cols) for name, cols in found.items()}
@@ -113,8 +105,7 @@ class Command(BaseCommand):
         started = time.monotonic()
         quote = connection.ops.quote_name
         for index, (table, name, columns, _reason) in enumerate(missing, 1):
-            # PG 的 DocData/Reporter 是大小写敏感标识符；统一按后端规则加引号，
-            # MariaDB 会生成反引号，PG 生成双引号。
+            # PG 的 DocData/Reporter 是大小写敏感标识符；统一按后端规则加引号。
             sql = "CREATE INDEX %s ON %s (%s)" % (
                 quote(name), quote(table),
                 ", ".join(quote(column) for column in columns))

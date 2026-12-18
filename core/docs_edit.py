@@ -12,7 +12,7 @@ import re
 
 from datetime import date, datetime, time, timedelta
 
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
 from django.http import Http404, JsonResponse
 from django.urls import reverse
@@ -286,19 +286,17 @@ def doc_edit(request, doc_id: int = 0):
                 or ""
             )
 
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT dr.user_id, u.username, dr.score FROM doc_reporters dr "
-                "INNER JOIN oauser u ON u.id = dr.user_id "
-                "WHERE dr.doc_id=%s ORDER BY dr.user_id",
-                [doc_id],
-            )
-            for uid, name, score in cur.fetchall():
-                uid = int(uid)
-                bound_ids.append(uid)
-                scores[uid] = "" if score is None else str(score)
-                if uid == main_uid:
-                    reporter_name = name or reporter_name
+        for link in (
+            DocReporter.objects.filter(doc_id=doc_id)
+            .select_related("user")
+            .order_by("user_id")
+        ):
+            uid = link.user_id
+            name = link.user.username if link.user else ""
+            bound_ids.append(uid)
+            scores[uid] = "" if link.score is None else str(link.score)
+            if uid == main_uid:
+                reporter_name = name or reporter_name
 
     if not reporter_name:
         reporter_name = "未知记者"
@@ -534,7 +532,7 @@ def _filter_tag_ids(raw_values: list[str]) -> list[int]:
             selected.append(tag_id)
     return selected
 
-def _sync_reporters(cur, doc_id: int, rep_list_raw: str, main_uid: int, *, create: bool = False) -> None:
+def _sync_reporters(doc_id: int, rep_list_raw: str, main_uid: int, *, create: bool = False) -> None:
     """同步稿件-记者绑定。
 
     旧站注释声明「repListCur 为空＝未提供绑定信息，不清空既有绑定」，
@@ -737,110 +735,109 @@ def doc_save(request, doc_id: int = 0):
     write_doc_id = doc_id
     try:
         with transaction.atomic():
-            with connection.cursor() as cur:
-                if doc_id:
-                    # 行锁内重新读取：预检与写入之间可能有其他保存，必须二次校验。
-                    old_row = (
-                        Doc.objects.select_for_update()
-                        .filter(pk=doc_id)
-                        .values("DocContent", "ver", "row_ver")
-                        .first()
-                        or {}
-                    )
-                    old_ver = to_int(old_row.get("ver"), 0)
-                    old_row_ver = to_int(old_row.get("row_ver"), 0)
-                    if row_ver <= 0 or old_row_ver != row_ver:
-                        updated = False
-                    else:
-                        # 是否变化以纯文本为准：加粗/改色/换行等格式调整不算内容修改
-                        content_changed = _plain_text(old_row.get("DocContent")) != _plain_text(content)
-                        updates = {"DocTitle": title, "DocContent": content}
-                        if main_reporter:
-                            updates["Reporter"] = main_reporter
-                        if gjdata:
-                            updates["gjdata"] = datetime.strptime(gjdata, "%Y-%m-%d")
-                        if doc_type is not None:
-                            updates["type"] = doc_type
-                        if status is not None:
-                            updates["status"] = status
-                            updates["modder"] = user.id
-                            updates["modtime"] = datetime.combine(date.today(), time.min)
-                        # 行版本随任何持久化变化前进；正文版号仍只随正文变化。
-                        updates["row_ver"] = F("row_ver") + 1
-                        if content_changed:
-                            updates["ver"] = F("ver") + 1
-                        queryset = Doc.objects.filter(pk=doc_id, row_ver=row_ver)
-                        if content_changed and base_ver > 0:
-                            queryset = queryset.filter(ver=base_ver)
-                        updated = queryset.update(**updates) > 0
-                        if updated and content_changed:
-                            diff = rev_diff
-                            if not _rev_diff_has_text_change(diff):
-                                diff = _fallback_rev_diff(old_row.get("DocContent"), content)
-                            if not diff:
-                                # 超长正文不逐字比对：仍要留一条记录（快照在 content 列）
-                                diff = _rev_note("正文已修改（内容较长，未逐字比对；本版已存快照）")
-                            if diff:
-                                DocRevision.objects.create(
-                                    doc_id=doc_id,
-                                    ver=old_ver + 1,
-                                    editor_id=user.id,
-                                    editor_name=user.username or "",
-                                    edit_time=datetime.now(),
-                                    diff_html=diff,
-                                    content=content,
-                                )
-                        if updated:
-                            DocEditTabLock.objects.filter(
-                                doc_id=doc_id,
-                                user_id=user.id,
-                                tab_key=_tab_key(request),
-                            ).delete()
-                            main_uid = main_reporter or to_int(
-                                Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first(),
-                                0,
-                            )
-                            _sync_reporters(cur, doc_id, rep_list_cur, main_uid)
+            if doc_id:
+                # 行锁内重新读取：预检与写入之间可能有其他保存，必须二次校验。
+                old_row = (
+                    Doc.objects.select_for_update()
+                    .filter(pk=doc_id)
+                    .values("DocContent", "ver", "row_ver")
+                    .first()
+                    or {}
+                )
+                old_ver = to_int(old_row.get("ver"), 0)
+                old_row_ver = to_int(old_row.get("row_ver"), 0)
+                if row_ver <= 0 or old_row_ver != row_ver:
+                    updated = False
                 else:
-                    # 编号纯追加（MAX+1），不填补回收站留下的空洞：见 doclist.next_doc_id
-                    write_doc_id = next_doc_id()
-
-                    reporter_uid = main_reporter if main_reporter else user.id
-                    create_kwargs = {
-                        "id": write_doc_id,
-                        "DocTitle": title,
-                        "DocData": datetime.now(),
-                        "Reporter": reporter_uid,
-                        "gjdata": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
-                        "DocContent": content,
-                        "status": status if status is not None else 0,
-                        "type": doc_type if doc_type is not None else 0,
-                    }
+                    # 是否变化以纯文本为准：加粗/改色/换行等格式调整不算内容修改
+                    content_changed = _plain_text(old_row.get("DocContent")) != _plain_text(content)
+                    updates = {"DocTitle": title, "DocContent": content}
+                    if main_reporter:
+                        updates["Reporter"] = main_reporter
+                    if gjdata:
+                        updates["gjdata"] = datetime.strptime(gjdata, "%Y-%m-%d")
+                    if doc_type is not None:
+                        updates["type"] = doc_type
                     if status is not None:
-                        create_kwargs["modder"] = user.id
-                        create_kwargs["modtime"] = datetime.combine(date.today(), time.min)
-                    # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
-                    # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。
-                    for attempt in range(3):
-                        create_kwargs["id"] = write_doc_id
-                        try:
-                            with transaction.atomic():
-                                Doc.objects.create(**create_kwargs)
-                            break
-                        except IntegrityError:
-                            if attempt == 2:
-                                raise
-                            write_doc_id = next_doc_id()
-                    _sync_reporters(cur, write_doc_id, rep_list_cur, reporter_uid, create=True)
-
-                if updated:
-                    DocTag.objects.filter(doc_id=write_doc_id).delete()
-                    if tag_ids:
-                        DocTag.objects.bulk_create(
-                            [DocTag(doc_id=write_doc_id, tag_id=tag_id)
-                             for tag_id in tag_ids],
-                            ignore_conflicts=True,
+                        updates["status"] = status
+                        updates["modder"] = user.id
+                        updates["modtime"] = datetime.combine(date.today(), time.min)
+                    # 行版本随任何持久化变化前进；正文版号仍只随正文变化。
+                    updates["row_ver"] = F("row_ver") + 1
+                    if content_changed:
+                        updates["ver"] = F("ver") + 1
+                    queryset = Doc.objects.filter(pk=doc_id, row_ver=row_ver)
+                    if content_changed and base_ver > 0:
+                        queryset = queryset.filter(ver=base_ver)
+                    updated = queryset.update(**updates) > 0
+                    if updated and content_changed:
+                        diff = rev_diff
+                        if not _rev_diff_has_text_change(diff):
+                            diff = _fallback_rev_diff(old_row.get("DocContent"), content)
+                        if not diff:
+                            # 超长正文不逐字比对：仍要留一条记录（快照在 content 列）
+                            diff = _rev_note("正文已修改（内容较长，未逐字比对；本版已存快照）")
+                        if diff:
+                            DocRevision.objects.create(
+                                doc_id=doc_id,
+                                ver=old_ver + 1,
+                                editor_id=user.id,
+                                editor_name=user.username or "",
+                                edit_time=datetime.now(),
+                                diff_html=diff,
+                                content=content,
+                            )
+                    if updated:
+                        DocEditTabLock.objects.filter(
+                            doc_id=doc_id,
+                            user_id=user.id,
+                            tab_key=_tab_key(request),
+                        ).delete()
+                        main_uid = main_reporter or to_int(
+                            Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first(),
+                            0,
                         )
+                        _sync_reporters(doc_id, rep_list_cur, main_uid)
+            else:
+                # 编号纯追加（MAX+1），不填补回收站留下的空洞：见 doclist.next_doc_id
+                write_doc_id = next_doc_id()
+
+                reporter_uid = main_reporter if main_reporter else user.id
+                create_kwargs = {
+                    "id": write_doc_id,
+                    "DocTitle": title,
+                    "DocData": datetime.now(),
+                    "Reporter": reporter_uid,
+                    "gjdata": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
+                    "DocContent": content,
+                    "status": status if status is not None else 0,
+                    "type": doc_type if doc_type is not None else 0,
+                }
+                if status is not None:
+                    create_kwargs["modder"] = user.id
+                    create_kwargs["modtime"] = datetime.combine(date.today(), time.min)
+                # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
+                # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。
+                for attempt in range(3):
+                    create_kwargs["id"] = write_doc_id
+                    try:
+                        with transaction.atomic():
+                            Doc.objects.create(**create_kwargs)
+                        break
+                    except IntegrityError:
+                        if attempt == 2:
+                            raise
+                        write_doc_id = next_doc_id()
+                _sync_reporters(write_doc_id, rep_list_cur, reporter_uid, create=True)
+
+            if updated:
+                DocTag.objects.filter(doc_id=write_doc_id).delete()
+                if tag_ids:
+                    DocTag.objects.bulk_create(
+                        [DocTag(doc_id=write_doc_id, tag_id=tag_id)
+                         for tag_id in tag_ids],
+                        ignore_conflicts=True,
+                    )
     except Exception as exc:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
         # 用户看到的是友好提示，完整栈进 journal（journalctl -u oa）
         logger.exception("稿件保存失败 doc_id=%s user=%s", doc_id or write_doc_id,

@@ -7,12 +7,10 @@ from __future__ import annotations
 
 import re
 
-from django.db import connection
-
 from core import htmlsan, rbac
 from core.common import prefix_text, to_int
 from core.decorators import require_perm
-from core.models import Doc, OAUser
+from core.models import Doc, DocReporter, DocTag, OAUser
 from core.output.xml_text import xml_text
 
 TAG_RE = re.compile(r"<[^>]+>")
@@ -33,18 +31,18 @@ def _editor_guard(request):
 def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
     type_name = ""
     columns: list[str] = []
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT t.id, t.name, t.kind FROM doc_tags dt INNER JOIN tags t ON t.id = dt.tags_id "
-            "WHERE dt.doc_id=%s ORDER BY t.kind, t.id",
-            [doc_id],
-        )
-        for _tag_id, name, kind in cur.fetchall():
-            kind = to_int(kind, 3)
-            if kind == 2 and not type_name:
-                type_name = name or ""
-            elif kind != 1:
-                columns.append(name or "")
+    links = (
+        DocTag.objects.filter(doc_id=doc_id)
+        .select_related("tag")
+        .order_by("tag__kind", "tag__id")
+    )
+    for link in links:
+        tag = link.tag
+        kind = to_int(tag.kind, 3)
+        if kind == 2 and not type_name:
+            type_name = tag.name or ""
+        elif kind != 1:
+            columns.append(tag.name or "")
     return type_name, columns
 
 
@@ -57,29 +55,14 @@ def _doc_values(
 
     main_id = doc.Reporter or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
-    cos: list[str] = []
+    reporters = DocReporter.objects.filter(doc_id=doc.id)
     if doc.Reporter:
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT dr.user_id, u.username FROM doc_reporters dr "
-                "INNER JOIN oauser u ON u.id = dr.user_id "
-                "WHERE dr.doc_id=%s AND dr.user_id <> %s ORDER BY dr.user_id",
-                [doc.id, doc.Reporter],
-            )
-            for _uid, name in cur.fetchall():
-                if name:
-                    cos.append(name)
-    else:
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT dr.user_id, u.username FROM doc_reporters dr "
-                "INNER JOIN oauser u ON u.id = dr.user_id "
-                "WHERE dr.doc_id=%s ORDER BY dr.user_id",
-                [doc.id],
-            )
-            for _uid, name in cur.fetchall():
-                if name:
-                    cos.append(name)
+        reporters = reporters.exclude(user_id=doc.Reporter)
+    cos = [
+        link.user.username
+        for link in reporters.select_related("user").order_by("user_id")
+        if link.user and link.user.username
+    ]
 
     reporter = "、".join([name for name in [main_name, *cos] if name])
     platform = platform_service.platform_for_doc(doc.type)

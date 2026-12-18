@@ -32,17 +32,15 @@ class Command(BaseCommand):
         db = settings.DATABASES["default"]
         return {
             "host": db.get("HOST") or "localhost",
-            "port": str(db.get("PORT") or (
-                "5432" if connection.vendor == "postgresql" else "3306")),
+            "port": str(db.get("PORT") or "5432"),
             "database": db.get("NAME"),
             "user": db.get("USER"),
             "password": "",          # 有意留空：口令不进文件
         }
 
     def _doc_old_state(self) -> dict:
-        # PG 没有 DATABASE()；与 /migrate/ 页面保持同一套 schema 解析。
-        schema = ("current_schema()" if connection.vendor == "postgresql"
-                  else "DATABASE()")
+        # 与 /migrate/ 页面保持同一套 schema 解析（取 search_path 首个 schema）。
+        schema = "current_schema()"
         with connection.cursor() as cur:
             cur.execute(
                 "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
@@ -76,7 +74,7 @@ class Command(BaseCommand):
     def _snippet(self, info: dict) -> str:
         return """@{
     # 由 `manage.py migrate_guide --write` 生成；**不含口令**，
-    # 运行时由工具包提示输入，或设置环境变量 MYSQL_PWD。
+    # 运行时由工具包提示输入，或设置环境变量 PGPASSWORD。
     DbHost     = '%(host)s'
     DbPort     = '%(port)s'
     DbName     = '%(database)s'

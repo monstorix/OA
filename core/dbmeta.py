@@ -25,30 +25,21 @@ def _pg_schema(db: dict) -> str:
 
 
 def describe() -> str:
-    """形如 `gjxt@10.0.0.5:3306/gjxt（MariaDB/MySQL，来源：env×5）`。"""
+    """形如 `gjxt@10.0.0.5:5432/gjxt（PostgreSQL schema=public，来源：env×5）`。"""
     db = connection.settings_dict
-    if connection.vendor == "postgresql":
-        sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
-        default_port = "5432"
-        label = "PostgreSQL schema=%s" % _pg_schema(db)
-    else:
-        sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
-        default_port = "3306"
-        label = "MariaDB/MySQL"
+    sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
+    label = "PostgreSQL schema=%s" % _pg_schema(db)
     counts: dict[str, int] = {}
     for src in sources.values():
         counts[src] = counts.get(src, 0) + 1
     summary = "+".join("%s×%d" % (k, v) for k, v in sorted(counts.items())) or "无来源标注"
     return "%s@%s:%s/%s（%s，来源：%s）" % (
         db.get("USER"), db.get("HOST") or "localhost",
-        db.get("PORT") or default_port, db.get("NAME"), label, summary,
+        db.get("PORT") or "5432", db.get("NAME"), label, summary,
     )
 
 
 def is_default(config_key: str) -> bool:
     """某一项是否来自内置默认值（用于提示『未配置』）。"""
-    if connection.vendor == "postgresql":
-        sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
-    else:
-        sources = getattr(settings, "DB_CONF_SOURCES", None) or {}
+    sources = getattr(settings, "PG_CONF_SOURCES", None) or {}
     return sources.get(config_key) == "default"

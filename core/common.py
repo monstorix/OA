@@ -49,12 +49,6 @@ def clamp_page(raw, total_pages: int) -> int:
     return min(max(to_int(raw, 1), 1), total_pages)
 
 
-def page_slice(rows, page: int, per_page: int = PAGE_SIZE) -> list:
-    """按页码切片（Django QuerySet 与 list 都适用）。"""
-    offset = (page - 1) * per_page
-    return list(rows[offset:offset + per_page])
-
-
 # 文件名净化：保留字母数字、汉字、点与连字符（其余替换为下划线）
 SAFE_FILENAME = re.compile(r"[^\w\u4e00-\u9fff.-]+")
 

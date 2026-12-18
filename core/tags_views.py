@@ -12,9 +12,11 @@ from datetime import datetime, time, timedelta
 import re
 from urllib.parse import urlencode
 
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Min
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from core.decorators import require_perm, role_required
 from core.models import Doc, DocTag, Platform, Tag, TagRule
@@ -31,7 +33,8 @@ SCOPE_DATE_FIELDS = (
 )
 
 
-def _redirect(path: str = "/tags/", **params):
+def _redirect(view: str = "tags_list", **params):
+    path = reverse(view)
     return redirect(f"{path}?{urlencode(params)}" if params else path)
 
 def _normalize_col(raw: str | None) -> str:
@@ -138,14 +141,14 @@ def tag_list(request):
     usage: dict[int, int] = {}
     if tags:
         ids = [t.id for t in tags]
-        placeholder = ",".join(["%s"] * len(ids))
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT tags_id, COUNT(DISTINCT doc_id) FROM doc_tags "
-                f"WHERE tags_id IN ({placeholder}) GROUP BY tags_id",
-                ids,
+        usage = {
+            row["tag_id"]: row["n"]
+            for row in (
+                DocTag.objects.filter(tag_id__in=ids)
+                .values("tag_id")
+                .annotate(n=Count("doc_id", distinct=True))
             )
-            usage = {int(row[0]): int(row[1]) for row in cur.fetchall()}
+        }
 
     rows = [
         {
@@ -191,14 +194,13 @@ def tag_list(request):
     )
 
 def _multi_type_count() -> int:
-    with connection.cursor() as cur:
-        cur.execute(
-            "SELECT COUNT(*) FROM ("
-            "SELECT dt.doc_id FROM doc_tags dt "
-            "INNER JOIN tags t ON t.id = dt.tags_id AND t.kind = 2 "
-            "GROUP BY dt.doc_id HAVING COUNT(*) > 1) x"
-        )
-        return int(cur.fetchone()[0])
+    return (
+        DocTag.objects.filter(tag__kind=2)
+        .values("doc_id")
+        .annotate(n=Count("tag_id"))
+        .filter(n__gt=1)
+        .count()
+    )
 
 
 @role_required()
@@ -612,15 +614,15 @@ def tag_rules(request):
                 else:
                     rule = TagRule.objects.create(**payload)
                     rule.target_tags.set(target_tag_list)
-                return _redirect("/tags/rules/", saved=1)
+                return _redirect("tag_rules", saved=1)
         elif action == "rule_delete":
             rule_id = to_int(request.POST.get("id"), 0)
             if rule_id:
                 TagRule.objects.filter(pk=rule_id).delete()
-            return _redirect("/tags/rules/", deleted=1)
+            return _redirect("tag_rules", deleted=1)
         elif action == "scan_apply":
             if not can_classify:
-                return _redirect("/tags/rules/", err="perm")
+                return _redirect("tag_rules", err="perm")
             rules = doc_classify.load_rules()
             queryset = _scan_queryset(
                 request.POST.get("only_missing") in ("1", "on"),
@@ -637,7 +639,7 @@ def tag_rules(request):
                 fill_type_only=request.POST.get("fill_type_only") in ("1", "on"),
             )
             return _redirect(
-                "/tags/rules/",
+                "tag_rules",
                 applied=1,
                 scanned=summary["scanned"],
                 platform=summary["platform_changed"],
@@ -873,17 +875,17 @@ def tag_attach_apply(request):
     color = tag_color(request.POST.get("color"))
     scope = _scope_from_request(request.POST)
     if not name:
-        return _redirect("/tags/attach/", err="name")
+        return _redirect("tag_attach", err="name")
 
     queryset, _pattern = _attach_queryset(name, mode)
     scoped_queryset = _scoped_queryset(queryset, scope)
     doc_ids = list(scoped_queryset.values_list("id", flat=True))
     if not doc_ids:
-        return _redirect("/tags/attach/", name=name, mode=mode, err="none")
+        return _redirect("tag_attach", name=name, mode=mode, err="none")
 
     tag = Tag.objects.filter(name=name).first()
     if tag is not None and to_int(tag.kind, 3) != 3:
-        return _redirect("/tags/attach/", name=name, mode=mode, err="kind")
+        return _redirect("tag_attach", name=name, mode=mode, err="kind")
 
     created = False
     if tag is None:
@@ -893,7 +895,7 @@ def tag_attach_apply(request):
         except IntegrityError:
             tag = Tag.objects.filter(name=name).first()
     if tag is None:
-        return _redirect("/tags/attach/", name=name, mode=mode, err="fail")
+        return _redirect("tag_attach", name=name, mode=mode, err="fail")
 
     already = 0
     for start in range(0, len(doc_ids), 2000):
@@ -909,7 +911,7 @@ def tag_attach_apply(request):
                     ignore_conflicts=True,
                 )
     return _redirect(
-        "/tags/attach/",
+        "tag_attach",
         name=name,
         mode=mode,
         applied=1,
@@ -1000,7 +1002,7 @@ def tag_kindfix(request):
     if denied:
         return denied
     Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
-    return _redirect("/tags/cleanup/", fixed="kind")
+    return _redirect("tag_cleanup", fixed="kind")
 
 @role_required()
 def tag_typefix(request):
@@ -1010,20 +1012,17 @@ def tag_typefix(request):
     if denied:
         return denied
     with transaction.atomic():
-        with connection.cursor() as cur:
-            cur.execute(
-                "SELECT dt.doc_id, MIN(dt.tags_id) FROM doc_tags dt "
-                "INNER JOIN tags t ON t.id = dt.tags_id AND t.kind = 2 "
-                "GROUP BY dt.doc_id HAVING COUNT(*) > 1"
-            )
-            rows = cur.fetchall()
-            for doc_id, keep_id in rows:
-                cur.execute(
-                    "DELETE FROM doc_tags WHERE doc_id=%s AND tags_id <> %s "
-                    "AND tags_id IN (SELECT id FROM tags WHERE kind = 2)",
-                    [int(doc_id), int(keep_id)],
-                )
-    return _redirect("/tags/cleanup/", fixed="type")
+        duplicates = list(
+            DocTag.objects.filter(tag__kind=2)
+            .values("doc_id")
+            .annotate(keep=Min("tag_id"), n=Count("tag_id"))
+            .filter(n__gt=1)
+        )
+        for row in duplicates:
+            DocTag.objects.filter(
+                doc_id=row["doc_id"], tag__kind=2
+            ).exclude(tag_id=row["keep"]).delete()
+    return _redirect("tag_cleanup", fixed="type")
 
 
 def _cleanup_scope_queryset(base_queryset, scope: dict):
@@ -1160,7 +1159,7 @@ def tag_cleanup(request):
                             fill_type_only=not options["clear_type"],
                         )
             return _redirect(
-                "/tags/cleanup/",
+                "tag_cleanup",
                 cleaned=1,
                 type_links=type_links,
                 column_links=column_links,
@@ -1207,8 +1206,8 @@ def tag_platform_add(request):
     try:
         platform_service.create_platform(_platform_payload(request.POST))
     except ValueError as exc:
-        return _redirect("/tags/maint/", err=_platform_error_code(exc))
-    return _redirect("/tags/maint/", fixed="p_added")
+        return _redirect("tag_maint", err=_platform_error_code(exc))
+    return _redirect("tag_maint", fixed="p_added")
 
 
 @role_required()
@@ -1221,8 +1220,8 @@ def tag_platform_save(request, code: str):
     try:
         platform_service.update_platform(code, _platform_payload(request.POST))
     except ValueError as exc:
-        return _redirect("/tags/maint/", err=_platform_error_code(exc))
-    return _redirect("/tags/maint/", fixed="p_saved")
+        return _redirect("tag_maint", err=_platform_error_code(exc))
+    return _redirect("tag_maint", fixed="p_saved")
 
 
 @role_required()
@@ -1234,14 +1233,14 @@ def tag_platform_toggle(request, code: str):
         return denied
     current = platform_service.platform_map().get(code)
     if current is None:
-        return _redirect("/tags/maint/", err="p_missing")
+        return _redirect("tag_maint", err="p_missing")
     data = dict(current)
     data["enabled"] = not bool(current.get("enabled"))
     try:
         platform_service.update_platform(code, data)
     except ValueError as exc:
-        return _redirect("/tags/maint/", err=_platform_error_code(exc))
-    return _redirect("/tags/maint/", fixed="p_toggled")
+        return _redirect("tag_maint", err=_platform_error_code(exc))
+    return _redirect("tag_maint", fixed="p_toggled")
 
 
 @role_required()
@@ -1254,8 +1253,8 @@ def tag_platform_delete(request, code: str):
     try:
         platform_service.delete_platform(code)
     except ValueError as exc:
-        return _redirect("/tags/maint/", err=_platform_error_code(exc))
-    return _redirect("/tags/maint/", fixed="p_deleted")
+        return _redirect("tag_maint", err=_platform_error_code(exc))
+    return _redirect("tag_maint", fixed="p_deleted")
 
 
 @role_required()
@@ -1269,5 +1268,5 @@ def tag_platform_migrate(request, code: str):
     try:
         count = platform_service.migrate_platform(code, target)
     except ValueError as exc:
-        return _redirect("/tags/maint/", err=_platform_error_code(exc))
-    return _redirect("/tags/maint/", fixed="p_migrated", count=count)
+        return _redirect("tag_maint", err=_platform_error_code(exc))
+    return _redirect("tag_maint", fixed="p_migrated", count=count)
