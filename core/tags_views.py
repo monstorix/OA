@@ -19,7 +19,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core.decorators import require_perm, role_required
-from core.forms import TagForm
+from core.forms import PlatformForm, TagForm, TagRuleForm
 from core.models import Doc, DocTag, Platform, Tag, TagRule
 from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
@@ -296,20 +296,6 @@ def _platform_error_code(exc: ValueError) -> str:
     return "p_fail"
 
 
-def _platform_payload(source) -> dict:
-    return {
-        "code": source.get("code") if hasattr(source, "get") else "",
-        "name": source.get("name", ""),
-        "color": source.get("color", ""),
-        "icon": source.get("icon", ""),
-        "sortno": source.get("sortno", 0),
-        "enabled": source.get("enabled"),
-        "is_default": source.get("is_default"),
-        "doctype_label": source.get("doctype_label", ""),
-        "scorable": source.get("scorable"),
-    }
-
-
 def _rule_platform_options() -> list[dict]:
     result = []
     for item in platform_service.all_platforms():
@@ -476,51 +462,6 @@ def _parse_rule_target_legacy(raw: str):
     return None
 
 
-def _parse_rule_targets(source):
-    """解析表单目标；支持新的并行多目标与旧的单选 target。"""
-    if "platform_target" in source or "type_target" in source or "column_targets" in source:
-        platform_code = (source.get("platform_target") or "").strip()
-        platform_row = None
-        if platform_code:
-            platform = platform_service.resolve_platform(platform_code)
-            if platform is None:
-                return None
-            platform_row = Platform.objects.filter(pk=platform["code"]).first()
-            if platform_row is None:
-                return None
-        type_id = to_int(source.get("type_target"), 0)
-        type_tag = None
-        if type_id:
-            type_tag = Tag.objects.filter(pk=type_id, kind=2).first()
-            if type_tag is None:
-                return None
-        raw_columns = (
-            source.getlist("column_targets")
-            if hasattr(source, "getlist")
-            else (
-                source.get("column_targets")
-                if isinstance(source.get("column_targets"), (list, tuple))
-                else [source.get("column_targets")]
-            )
-        )
-        column_tags = []
-        seen = set()
-        for raw in raw_columns or []:
-            tag_id = to_int(raw, 0)
-            if not tag_id or tag_id in seen:
-                continue
-            tag = Tag.objects.filter(pk=tag_id, kind=3).first()
-            if tag is None:
-                return None
-            seen.add(tag_id)
-            column_tags.append(tag)
-        tags = ([type_tag] if type_tag is not None else []) + column_tags
-        return platform_row, tags
-    if source.get("target"):
-        return _parse_rule_target_legacy(source.get("target"))
-    return None
-
-
 def _scan_queryset(only_missing: bool, *, rules=None, scope=None):
     queryset = Doc.objects.filter(deleted_at__isnull=True)
     if only_missing:
@@ -567,52 +508,14 @@ def tag_rules(request):
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
         if action == "rule_save":
-            values = _rule_form_values(request.POST)
-            targets = _parse_rule_targets(request.POST)
-            keywords = doc_classify.split_keywords(values["keywords"])
-            thresholds = [
-                int(values.get(key) or 0)
-                for key in ("min_sync", "min_scene", "min_lead")
-            ]
-            if targets is None:
-                msg = "规则目标无效，请重新选择平台或标签。"
+            rule_form = TagRuleForm(request.POST)
+            if not rule_form.is_valid():
+                msg = rule_form.first_error
                 editor_open = True
-            elif targets[0] is None and not targets[1]:
-                msg = "请至少选择一个规则目标（平台、类型或专栏标签）。"
-                editor_open = True
-            elif not keywords and not any(threshold > 0 for threshold in thresholds):
-                msg = "规则至少需要填写关键词，或设置至少一个语义信号阈值。"
-                editor_open = True
+                form_values = _rule_form_values(request.POST)
             else:
-                platform_row, target_tag_list = targets
-                rule_id = to_int(request.POST.get("rule_id"), 0)
-                payload = {
-                    "target_kind": (
-                        TagRule.TARGET_PLATFORM if platform_row is not None
-                        else TagRule.TARGET_TAG
-                    ),
-                    "tag": target_tag_list[0] if target_tag_list else None,
-                    "platform": platform_row,
-                    "exclusive_group": str(values["exclusive_group"] or "")[:40],
-                    "keywords": values["keywords"].strip(),
-                    "exclude_keywords": values["exclude_keywords"].strip(),
-                    "keyword_scope": values["keyword_scope"]
-                    if values["keyword_scope"] in ("both", "title", "content") else "both",
-                    "keyword_mode": values["keyword_mode"]
-                    if values["keyword_mode"] in ("any", "all") else "any",
-                    "min_keyword_hits": max(1, min(50, int(to_int(values["min_keyword_hits"], 1) or 1))),
-                    "min_sync": max(0, min(99, int(to_int(values["min_sync"], 0) or 0))),
-                    "min_scene": max(0, min(99, int(to_int(values["min_scene"], 0) or 0))),
-                    "min_lead": max(0, min(99, int(to_int(values["min_lead"], 0) or 0))),
-                    "signal_mode": values["signal_mode"]
-                    if values["signal_mode"] in ("any", "all") else "all",
-                    "condition_mode": values["condition_mode"]
-                    if values["condition_mode"] in ("any", "all") else "all",
-                    "priority": int(to_int(values["priority"], 0) or 0),
-                    "auto_fill": bool(values["auto_fill"]),
-                    "enabled": bool(values["enabled"]),
-                    "note": str(values["note"] or "")[:120],
-                }
+                payload, target_tag_list = rule_form.build_payload()
+                rule_id = to_int(rule_form.cleaned_data.get("rule_id"), 0)
                 if rule_id:
                     rule = TagRule.objects.filter(pk=rule_id).first()
                     if rule is not None:
@@ -1198,8 +1101,11 @@ def tag_platform_add(request):
     denied = require_perm(request, "tags.manage")
     if denied:
         return denied
+    form = PlatformForm(request.POST)
+    if not form.is_valid():
+        return _redirect("tag_maint", err=form.first_error_code)
     try:
-        platform_service.create_platform(_platform_payload(request.POST))
+        platform_service.create_platform(form.cleaned_data)
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_added")
@@ -1212,8 +1118,11 @@ def tag_platform_save(request, code: str):
     denied = require_perm(request, "tags.manage")
     if denied:
         return denied
+    form = PlatformForm(request.POST, existing_code=code)
+    if not form.is_valid():
+        return _redirect("tag_maint", err=form.first_error_code)
     try:
-        platform_service.update_platform(code, _platform_payload(request.POST))
+        platform_service.update_platform(code, form.cleaned_data)
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_saved")

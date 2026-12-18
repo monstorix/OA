@@ -19,6 +19,7 @@ from core.api.tokens import create, list_rows, revoke, rotate, update
 from core.common import paginate
 from core import platforms as platform_service
 from core.decorators import require_perm, role_required
+from core.forms import ApiTokenForm
 from core.models import ApiToken, ApiTokenAudit, OAUser, RundownCol, Tag
 
 PAGE_SIZE = 20
@@ -65,16 +66,6 @@ def _int_list(values) -> list[int]:
     return result
 
 
-def _platform_codes(values) -> list[str]:
-    allowed = {item["code"] for item in platform_service.all_platforms()}
-    result = []
-    for value in values or []:
-        code = str(value or "").strip()
-        if code in allowed and code not in result:
-            result.append(code)
-    return result
-
-
 def _summary(raw) -> str:
     try:
         return data_scope_summary(raw)
@@ -100,25 +91,6 @@ def _form_scope(form: dict) -> dict:
                 (form.get("rundown_ids") or "").replace("，", ",").split(",")),
         })
     return normalize_data_scope({"docs": docs, "rundowns": rundowns})
-
-
-def _form_from_post(request) -> dict:
-    return {
-        "name": (request.POST.get("name") or "").strip(),
-        "scopes": request.POST.getlist("scopes"),
-        "expires": (request.POST.get("expires") or "").strip(),
-        # 页面签发默认最小权限；旧脚本不带 docs_mode 时也按 restricted 处理，
-        # 只有明确提交 docs_mode=all 才放开全站。
-        "docs_mode": "all" if request.POST.get("docs_mode") == "all" else "restricted",
-        "reporter_ids": _int_list(request.POST.getlist("reporter_ids")),
-        "tag_ids": _int_list(request.POST.getlist("tag_ids")),
-        "types": _platform_codes(request.POST.getlist("types")),
-        "statuses": _int_list(request.POST.getlist("statuses")),
-        "pool": _int_list(request.POST.getlist("pool")),
-        "rundown_mode": "all" if request.POST.get("rundown_mode") == "all" else "restricted",
-        "colnames": [v for v in request.POST.getlist("colnames") if v][:500],
-        "rundown_ids": (request.POST.get("rundown_ids") or "").strip(),
-    }
 
 
 def _form_from_row(row: ApiToken) -> dict:
@@ -281,17 +253,22 @@ def api_token_new(request):
     danger = False
     form = _form_defaults()
     if request.method == "POST":
-        form = _form_from_post(request)
-        try:
-            raw, token = create(
-                form["name"], form["scopes"], form["expires"],
-                _form_scope(form), getattr(request.user, "id", None),
-                getattr(request.user, "username", "") or "",
-            )
-            created = _created_payload(raw, token)
-            form = _form_defaults()
-        except ValueError as exc:
-            message, danger = str(exc), True
+        token_form = ApiTokenForm(request.POST)
+        form = token_form.page_data()
+        if not token_form.is_valid():
+            message, danger = token_form.first_error, True
+        else:
+            form = token_form.cleaned_data
+            try:
+                raw, token = create(
+                    form["name"], form["scopes"], form["expires"],
+                    form["data_scope"], getattr(request.user, "id", None),
+                    getattr(request.user, "username", "") or "",
+                )
+                created = _created_payload(raw, token)
+                form = _form_defaults()
+            except ValueError as exc:
+                message, danger = str(exc), True
 
     context = _form_context(form)
     context.update({
@@ -323,27 +300,41 @@ def api_token_edit(request, token_id: int):
 
     if request.method == "POST":
         action = (request.POST.get("action") or "update").strip()
-        form = _form_from_post(request)
-        try:
-            if action == "rotate":
+        if action == "rotate":
+            try:
                 raw, token = rotate(token_id, actor_id, actor_name)
+            except ValueError as exc:
+                message, danger = str(exc), True
+            else:
                 row = token
                 created = _created_payload(raw, token)
                 message, danger = MESSAGES["rotated"], False
                 form = _form_from_row(row)
-            elif action == "revoke":
+        elif action == "revoke":
+            try:
                 revoke(str(token_id), actor_id, actor_name)
-                return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
+            except ValueError as exc:
+                message, danger = str(exc), True
             else:
-                update(
-                    token_id, form["name"], form["scopes"], form["expires"],
-                    _form_scope(form), actor_id, actor_name,
-                )
-                return redirect(
-                    reverse("api_token_edit", args=[token_id])
-                    + "?show=%s&msg=updated" % show)
-        except ValueError as exc:
-            message, danger = str(exc), True
+                return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
+        else:
+            token_form = ApiTokenForm(request.POST)
+            if not token_form.is_valid():
+                message, danger = token_form.first_error, True
+                form = token_form.page_data()
+            else:
+                cleaned = token_form.cleaned_data
+                try:
+                    update(
+                        token_id, cleaned["name"], cleaned["scopes"], cleaned["expires"],
+                        cleaned["data_scope"], actor_id, actor_name,
+                    )
+                    return redirect(
+                        reverse("api_token_edit", args=[token_id])
+                        + "?show=%s&msg=updated" % show)
+                except ValueError as exc:
+                    message, danger = str(exc), True
+                    form = token_form.page_data()
 
     context = _form_context(form)
     context.update({

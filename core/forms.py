@@ -1,15 +1,14 @@
-"""Django Forms 试点模块：用户新建/编辑与标签新建/编辑。
+"""Django Forms 模块：用户、标签、平台、归类规则与 API 令牌表单。
 
-表单只负责校验与字段清洗，错误文案和页面协议与旧实现保持一致；
-后续页面可按同样模式逐页迁移。
+表单只负责校验与字段清洗，错误文案和页面协议与旧实现保持一致。
 """
 
 from __future__ import annotations
 
 from django import forms
 
-from core.common import password_error, username_error
-from core.models import OAUser, Tag
+from core.common import password_error, to_int, username_error
+from core.models import OAUser, Platform, Tag, TagRule
 from core.tagconfig import tag_color
 
 
@@ -164,3 +163,415 @@ class TagForm(forms.ModelForm):
                 if error.code in ("name", "long", "dup"):
                     return error.code
         return "fail" if self.errors else ""
+
+
+class PlatformForm(forms.Form):
+    """平台新增/编辑表单；业务唯一性/默认平台约束仍由平台服务统一裁决。"""
+
+    code = forms.CharField(required=False)
+    name = forms.CharField(required=False)
+    color = forms.CharField(required=False)
+    icon = forms.CharField(required=False)
+    sortno = forms.CharField(required=False)
+    enabled = forms.CharField(required=False)
+    is_default = forms.CharField(required=False)
+    doctype_label = forms.CharField(required=False)
+    scorable = forms.CharField(required=False)
+
+    def __init__(self, *args, existing_code: str | None = None, **kwargs):
+        self.existing_code = existing_code
+        super().__init__(*args, **kwargs)
+
+    def clean_code(self):
+        if self.existing_code:
+            return self.existing_code
+        from core.platforms import normalize_code
+
+        try:
+            return normalize_code(self.cleaned_data.get("code"))
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc), code="code") from exc
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()[:20]
+        if not name:
+            raise forms.ValidationError("平台名称不能为空", code="name")
+        return name
+
+    def clean_sortno(self):
+        return to_int(self.cleaned_data.get("sortno"), 0)
+
+    def clean_color(self):
+        return (self.cleaned_data.get("color") or "").strip()
+
+    def clean_icon(self):
+        return (self.cleaned_data.get("icon") or "").strip()
+
+    def clean_doctype_label(self):
+        return (self.cleaned_data.get("doctype_label") or "").strip()[:30]
+
+    @staticmethod
+    def _flag(raw) -> bool:
+        if isinstance(raw, bool):
+            return raw
+        return str(raw or "").strip() in ("1", "on", "true", "True")
+
+    def clean_enabled(self):
+        return self._flag(self.cleaned_data.get("enabled"))
+
+    def clean_is_default(self):
+        return self._flag(self.cleaned_data.get("is_default"))
+
+    def clean_scorable(self):
+        return self._flag(self.cleaned_data.get("scorable"))
+
+    @property
+    def first_error_code(self) -> str:
+        if not self.errors:
+            return ""
+        for field, errors in self.errors.as_data().items():
+            codes = {error.code for error in errors}
+            if field == "code" or "code" in codes:
+                return "p_code"
+            if field == "name" or "name" in codes:
+                return "p_name"
+        return "p_fail"
+
+
+class _MultiValueWidget(forms.SelectMultiple):
+    def value_from_datadict(self, data, files, name):
+        if hasattr(data, "getlist"):
+            return data.getlist(name)
+        value = data.get(name)
+        if isinstance(value, (list, tuple)):
+            return list(value)
+        return [] if value in (None, "") else [value]
+
+
+class _StringListField(forms.Field):
+    widget = _MultiValueWidget
+
+    def to_python(self, value):
+        if value is None:
+            return []
+        if not isinstance(value, (list, tuple)):
+            value = [value]
+        return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _positive_ints(values) -> list[int]:
+    result: list[int] = []
+    for raw in values or []:
+        try:
+            item = int(str(raw).strip())
+        except (TypeError, ValueError):
+            continue
+        if item > 0 and item not in result:
+            result.append(item)
+    return result
+
+
+class ApiTokenForm(forms.Form):
+    """API 令牌签发/编辑表单：字段解析、scope 与 data_scope 校验。"""
+
+    name = forms.CharField(required=False)
+    scopes = _StringListField(required=False)
+    expires = forms.CharField(required=False)
+    docs_mode = forms.CharField(required=False)
+    reporter_ids = _StringListField(required=False)
+    tag_ids = _StringListField(required=False)
+    types = _StringListField(required=False)
+    statuses = _StringListField(required=False)
+    pool = _StringListField(required=False)
+    rundown_mode = forms.CharField(required=False)
+    colnames = _StringListField(required=False)
+    rundown_ids = forms.CharField(required=False)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if not name:
+            raise forms.ValidationError("请填写用途/调用方名称", code="name")
+        if len(name) > 50:
+            raise forms.ValidationError("用途/调用方名称不能超过 50 字", code="name")
+        return name
+
+    def clean_scopes(self):
+        from core.api.auth import parse_scopes, scope_error
+
+        cleaned = parse_scopes(",".join(self.cleaned_data.get("scopes") or []))
+        error = scope_error(cleaned)
+        if error:
+            raise forms.ValidationError(error, code="scope")
+        return cleaned
+
+    def clean_expires(self):
+        from core.api.tokens import parse_expires
+
+        raw = (self.cleaned_data.get("expires") or "").strip()
+        try:
+            parse_expires(raw)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc), code="expires") from exc
+        return raw
+
+    def clean_docs_mode(self):
+        return "all" if (self.cleaned_data.get("docs_mode") or "").strip() == "all" else "restricted"
+
+    def clean_rundown_mode(self):
+        return "all" if (self.cleaned_data.get("rundown_mode") or "").strip() == "all" else "restricted"
+
+    def clean_reporter_ids(self):
+        return _positive_ints(self.cleaned_data.get("reporter_ids"))
+
+    def clean_tag_ids(self):
+        return _positive_ints(self.cleaned_data.get("tag_ids"))
+
+    def clean_statuses(self):
+        return _positive_ints(self.cleaned_data.get("statuses"))
+
+    def clean_pool(self):
+        return _positive_ints(self.cleaned_data.get("pool"))
+
+    def clean_types(self):
+        from core import platforms as platform_service
+
+        allowed = {item["code"] for item in platform_service.all_platforms()}
+        result: list[str] = []
+        for raw in self.cleaned_data.get("types") or []:
+            code = str(raw or "").strip()
+            if code in allowed and code not in result:
+                result.append(code)
+        return result
+
+    def clean_colnames(self):
+        return [str(item).strip()[:50] for item in self.cleaned_data.get("colnames") or []
+                if str(item).strip()][:500]
+
+    def clean_rundown_ids(self):
+        return (self.cleaned_data.get("rundown_ids") or "").strip()
+
+    def clean(self):
+        from core.api.policy import normalize_data_scope
+
+        data = super().clean()
+        if self.errors:
+            return data
+        docs = {"mode": data.get("docs_mode") or "restricted"}
+        if docs["mode"] == "restricted":
+            docs.update({
+                "reporter_ids": data.get("reporter_ids") or [],
+                "tag_ids": data.get("tag_ids") or [],
+                "types": data.get("types") or [],
+                "statuses": data.get("statuses") or [],
+                "pool": data.get("pool") or [],
+            })
+        rundowns = {"mode": data.get("rundown_mode") or "restricted"}
+        if rundowns["mode"] == "restricted":
+            rundown_ids = _positive_ints(
+                (data.get("rundown_ids") or "").replace("，", ",").split(","))
+            rundowns.update({
+                "colnames": data.get("colnames") or [],
+                "ids": rundown_ids,
+            })
+        try:
+            data["data_scope"] = normalize_data_scope(
+                {"docs": docs, "rundowns": rundowns})
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc), code="scope") from exc
+        return data
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+    def page_data(self) -> dict:
+        """给页面模板回显的 dict（校验失败时也保留用户输入）。"""
+        if not self.is_bound:
+            return dict(self.initial or {})
+        source = self.data
+
+        def values(name):
+            if hasattr(source, "getlist"):
+                return source.getlist(name)
+            value = source.get(name)
+            return list(value) if isinstance(value, (list, tuple)) else ([value] if value else [])
+
+        from core import platforms as platform_service
+
+        allowed = {item["code"] for item in platform_service.all_platforms()}
+        types = []
+        for raw in values("types"):
+            code = str(raw or "").strip()
+            if code in allowed and code not in types:
+                types.append(code)
+        return {
+            "name": (source.get("name") or "").strip(),
+            "scopes": [str(v) for v in values("scopes") if str(v)],
+            "expires": (source.get("expires") or "").strip(),
+            "docs_mode": "all" if source.get("docs_mode") == "all" else "restricted",
+            "reporter_ids": _positive_ints(values("reporter_ids")),
+            "tag_ids": _positive_ints(values("tag_ids")),
+            "types": types,
+            "statuses": _positive_ints(values("statuses")),
+            "pool": _positive_ints(values("pool")),
+            "rundown_mode": "all" if source.get("rundown_mode") == "all" else "restricted",
+            "colnames": [str(v).strip() for v in values("colnames") if str(v).strip()][:500],
+            "rundown_ids": (source.get("rundown_ids") or "").strip(),
+        }
+
+
+class TagRuleForm(forms.Form):
+    """归类规则表单：目标解析、阈值收敛与必填条件校验。"""
+
+    rule_id = forms.CharField(required=False)
+    target = forms.CharField(required=False)
+    platform_target = forms.CharField(required=False)
+    type_target = forms.CharField(required=False)
+    column_targets = _StringListField(required=False)
+    exclusive_group = forms.CharField(required=False)
+    keywords = forms.CharField(required=False)
+    exclude_keywords = forms.CharField(required=False)
+    keyword_scope = forms.CharField(required=False)
+    keyword_mode = forms.CharField(required=False)
+    min_keyword_hits = forms.CharField(required=False)
+    min_sync = forms.CharField(required=False)
+    min_scene = forms.CharField(required=False)
+    min_lead = forms.CharField(required=False)
+    signal_mode = forms.CharField(required=False)
+    condition_mode = forms.CharField(required=False)
+    priority = forms.CharField(required=False)
+    auto_fill = forms.CharField(required=False)
+    enabled = forms.CharField(required=False)
+    note = forms.CharField(required=False)
+
+    def _resolve_targets(self, data):
+        from core import platforms as platform_service
+
+        has_parallel = any(
+            name in self.data for name in ("platform_target", "type_target", "column_targets")
+        )
+        if has_parallel:
+            platform_code = (data.get("platform_target") or "").strip()
+            platform_row = None
+            if platform_code:
+                platform = platform_service.resolve_platform(platform_code)
+                if platform is None:
+                    return None
+                platform_row = Platform.objects.filter(pk=platform["code"]).first()
+                if platform_row is None:
+                    return None
+            type_id = to_int(data.get("type_target"), 0)
+            type_tag = None
+            if type_id:
+                type_tag = Tag.objects.filter(pk=type_id, kind=2).first()
+                if type_tag is None:
+                    return None
+            column_tags = []
+            seen = set()
+            for raw in data.get("column_targets") or []:
+                tag_id = to_int(raw, 0)
+                if not tag_id or tag_id in seen:
+                    continue
+                tag = Tag.objects.filter(pk=tag_id, kind=3).first()
+                if tag is None:
+                    return None
+                seen.add(tag_id)
+                column_tags.append(tag)
+            tags = ([type_tag] if type_tag is not None else []) + column_tags
+            return platform_row, tags
+        legacy_raw = (data.get("target") or "").strip()
+        if not legacy_raw:
+            return None
+        if legacy_raw.startswith("platform:"):
+            platform = platform_service.resolve_platform(legacy_raw.split(":", 1)[1])
+            if platform is None:
+                return None
+            row = Platform.objects.filter(pk=platform["code"]).first()
+            return (row, []) if row is not None else None
+        if legacy_raw.startswith("tag:"):
+            tag_id = to_int(legacy_raw.split(":", 1)[1], 0)
+            tag = Tag.objects.filter(pk=tag_id, kind__in=(2, 3)).first()
+            return (None, [tag]) if tag is not None else None
+        return None
+
+    def clean(self):
+        data = super().clean()
+        targets = self._resolve_targets(data)
+        if targets is None:
+            raise forms.ValidationError("规则目标无效，请重新选择平台或标签。", code="target")
+        platform_row, target_tags = targets
+        if platform_row is None and not target_tags:
+            raise forms.ValidationError(
+                "请至少选择一个规则目标（平台、类型或专栏标签）。", code="target")
+        keywords = (data.get("keywords") or "").strip()
+        from core import doc_classify
+
+        keyword_list = doc_classify.split_keywords(keywords)
+        min_sync = max(0, min(99, int(to_int(data.get("min_sync"), 0) or 0)))
+        min_scene = max(0, min(99, int(to_int(data.get("min_scene"), 0) or 0)))
+        min_lead = max(0, min(99, int(to_int(data.get("min_lead"), 0) or 0)))
+        if not keyword_list and not (min_sync > 0 or min_scene > 0 or min_lead > 0):
+            raise forms.ValidationError(
+                "规则至少需要填写关键词，或设置至少一个语义信号阈值。", code="condition")
+        data.update({
+            "platform_row": platform_row,
+            "target_tags": target_tags,
+            "keywords_clean": keyword_list,
+            "min_keyword_hits": max(1, min(50, int(to_int(data.get("min_keyword_hits"), 1) or 1))),
+            "min_sync": min_sync,
+            "min_scene": min_scene,
+            "min_lead": min_lead,
+            "priority": int(to_int(data.get("priority"), 0) or 0),
+            "keyword_scope": data.get("keyword_scope")
+            if data.get("keyword_scope") in ("both", "title", "content") else "both",
+            "keyword_mode": data.get("keyword_mode")
+            if data.get("keyword_mode") in ("any", "all") else "any",
+            "signal_mode": data.get("signal_mode")
+            if data.get("signal_mode") in ("any", "all") else "all",
+            "condition_mode": data.get("condition_mode")
+            if data.get("condition_mode") in ("any", "all") else "all",
+            "exclusive_group": str(data.get("exclusive_group") or "")[:40],
+            "keywords": keywords,
+            "exclude_keywords": (data.get("exclude_keywords") or "").strip(),
+            "note": str(data.get("note") or "")[:120],
+        })
+        return data
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+    def build_payload(self) -> tuple[dict, list]:
+        data = self.cleaned_data
+        platform_row = data["platform_row"]
+        target_tags = data["target_tags"]
+        payload = {
+            "target_kind": (
+                TagRule.TARGET_PLATFORM if platform_row is not None
+                else TagRule.TARGET_TAG
+            ),
+            "tag": target_tags[0] if target_tags else None,
+            "platform": platform_row,
+            "exclusive_group": data["exclusive_group"],
+            "keywords": data["keywords"],
+            "exclude_keywords": data["exclude_keywords"],
+            "keyword_scope": data["keyword_scope"],
+            "keyword_mode": data["keyword_mode"],
+            "min_keyword_hits": data["min_keyword_hits"],
+            "min_sync": data["min_sync"],
+            "min_scene": data["min_scene"],
+            "min_lead": data["min_lead"],
+            "signal_mode": data["signal_mode"],
+            "condition_mode": data["condition_mode"],
+            "priority": data["priority"],
+            "auto_fill": str(data.get("auto_fill") or "").strip() in ("1", "on", "true", "True"),
+            "enabled": str(data.get("enabled") or "").strip() in ("1", "on", "true", "True"),
+            "note": data["note"],
+        }
+        return payload, target_tags
