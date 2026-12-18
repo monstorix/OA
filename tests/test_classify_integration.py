@@ -105,6 +105,7 @@ def test_doc_lock_heartbeat_exposes_latest_version(editor_client):
     html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
     assert 'data-doc-ver="%d"' % new_ver in html
     assert 'data-row-ver="%d"' % new_row in html
+    assert 'id="draftStatus"' in html and "data-saved-text=" in html
 
 
 def test_editor_reporter_dialog_filters_inactive_accounts(editor_client):

@@ -949,6 +949,18 @@ body.editor-fullscreen { overflow: hidden; }
 body.editor-fullscreen .app-navbar,
 body.editor-fullscreen .app-subnav { display: none !important; }
 
+/* 版本过期软禁用编辑区：只阻止继续输入/操作侧栏，仍可阅读旧版并提交冲突对照 */
+.doc-edit.doc-stale-lock #DocTitle { background-color: var(--bs-bg-3); }
+.doc-edit.doc-stale-lock .editor-body { opacity: .72; }
+.doc-edit.doc-stale-lock #toolbar-container,
+.doc-edit.doc-stale-lock .doc-side-drawer .drawer-body :is(input:not([type="hidden"]), select, textarea, button),
+.doc-edit.doc-stale-lock .dialog .dialog-body :is(input, select, textarea, button) {
+  pointer-events: none;
+}
+.doc-edit.doc-stale-lock .doc-side-drawer .drawer-body :is(input:not([type="hidden"]), select, textarea, button) {
+  opacity: .65;
+}
+
 /* 作者：侧栏摘要紧凑展示，改派与合作记者统一在管理弹窗内完成 */
 .doc-edit .doc-rep-chip .btn-text { line-height: 1; }
 .doc-edit .doc-panel-toggle {

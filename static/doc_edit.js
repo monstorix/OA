@@ -214,6 +214,35 @@ if (document.readyState === 'loading') {
 }
 
 let editor = null;
+let staleLocked = false;
+
+// 版本过期时软禁用编辑区：标题只读、正文编辑器停止输入、侧栏与弹窗控件不可操作；
+// 仍可滚动阅读、复制内容，并保留顶部保存按钮以进入冲突对照页。
+window.docSetStaleLock = function (locked) {
+  locked = !!locked;
+  if (staleLocked === locked) { return; }
+  staleLocked = locked;
+  const root = document.querySelector('.doc-edit');
+  if (root) { root.classList.toggle('doc-stale-lock', locked); }
+  const title = document.getElementById('DocTitle');
+  if (title) { title.readOnly = locked; }
+  if (editor) {
+    try {
+      if (locked && typeof editor.disable === 'function') { editor.disable(); }
+      if (!locked && typeof editor.enable === 'function') { editor.enable(); }
+    } catch (err) { /* 编辑器未就绪时忽略 */ }
+  } else {
+    const editable = document.querySelector('.editor-body [contenteditable]');
+    if (editable) { editable.setAttribute('contenteditable', locked ? 'false' : 'true'); }
+  }
+  if (
+    locked && root && document.activeElement
+    && root.contains(document.activeElement)
+    && typeof document.activeElement.blur === 'function'
+  ) {
+    document.activeElement.blur();
+  }
+};
 let collabBaseHtml = ''; // 编辑基线：本次会话打开时的提交形态（修改痕迹 diff 基准）
 
 // —— 旧稿遗留样式适配 ——
@@ -559,8 +588,9 @@ const setDraftStatus = (text) => {
   const box = document.getElementById('draftStatus');
   const label = document.getElementById('draftStatusText');
   if (!box || !label) { return; }
-  label.textContent = text || '';
-  box.hidden = !text;
+  // 页头副标题承担保存状态：有编辑状态时显示状态，否则回到服务器已保存文案
+  const savedText = box.getAttribute('data-saved-text') || '';
+  label.textContent = text || savedText;
 };
 
 const draftWarn = (message) => {
@@ -616,11 +646,12 @@ const saveDraftNow = () => {
   const content = legacyStyleBlock() + editor.getHtml();
   if (!title && !draftHtmlToText(content)) {
     draftRemove(draftKey);
-    setDraftStatus('');
+    setDraftStatus('未保存');
     return;
   }
   if (content.length > DRAFT_MAX_CHARS) {
     draftWarn('正文过长，本机草稿已暂停；请及时保存到服务器');
+    setDraftStatus('未保存');
     return;
   }
   const payload = {
@@ -634,7 +665,7 @@ const saveDraftNow = () => {
   };
   if (!draftSet(draftKey, JSON.stringify(payload))) {
     draftAvailable = false;
-    setDraftStatus('');
+    setDraftStatus('未保存');
     draftWarn('浏览器本机存储不可用或空间不足，已停止自动暂存');
     return;
   }
@@ -960,6 +991,9 @@ const initEditor = () => {
   // 打开既有稿件时先显示一次初始字数
   updateWordCount();
   initDraftGuard();
+  if (staleLocked && editor && typeof editor.disable === 'function') {
+    try { editor.disable(); } catch (err) { /* 忽略 API 差异 */ }
+  }
 
   // 全屏按钮的图标由 getIcon 动态重建，用真实 <i> 承接 Bootstrap Icons，
   // 避免与 toolbar tooltip 的 ::before 冲突；setIcon 清空按钮时自动补回。
@@ -1073,6 +1107,7 @@ const doSubmit = (e) => {
   }
   // 提交前落一次本机草稿：即使保存请求失败/冲突，内容仍可在下次打开时恢复
   saveDraftNow();
+  setDraftStatus('正在保存…');
   allowLeave = true;
   showPageLoading('正在保存稿件…');
 };

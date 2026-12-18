@@ -444,6 +444,24 @@ def test_editor_local_draft_and_leave_guard_wiring():
 
 
 @pytest.mark.unit
+def test_editor_save_status_and_stale_lock_wiring():
+    """页头副标题承载保存状态，版本过期时软禁用编辑区与缓冲更新需有静态锚点。"""
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    assert 'id="draftStatus"' in form and "data-saved-text=" in form
+    assert 'id="draftStatusText"' in form
+    assert "尚未保存到服务器" in form and "已保存到服务器" in form
+    assert 'id="repListBox"' in form
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert ".doc-edit.doc-stale-lock" in css
+    edit_js = _read(os.path.join(STATIC, "doc_edit.js"))
+    assert "window.docSetStaleLock" in edit_js
+    assert "window.docIsDirty" in edit_js
+    collab = _read(os.path.join(STATIC, "docs_collab.js"))
+    assert "UPDATE_STABLE_MS" in collab and "UPDATE_MAX_WAIT_MS" in collab
+    assert "docUpdateBanner" in collab and "暂不更新" in collab
+
+
+@pytest.mark.unit
 def test_editor_tag_picker_separates_selected_and_filter():
     """已选标签与筛选框之间要有间距和搜索图标，避免标签贴住输入框。"""
     form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
