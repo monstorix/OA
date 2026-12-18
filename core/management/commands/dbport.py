@@ -86,11 +86,11 @@ class Command(BaseCommand):
 
         if cmd == "fingerprint":
             tables = [t.strip() for t in (opts.get("tables") or "").split(",") if t.strip()]
-            result = dbport.fingerprint(tables or None)
-            print("源库：%s / %s" % (result["engine"], result["database"]))
+            result = dbport.fingerself.stdout.write(tables or None)
+            self.stdout.write("源库：%s / %s" % (result["engine"], result["database"]))
             for name in sorted(result["tables"]):
-                print("  %-16s %s" % (name, result["tables"][name][:16]))
-            print("合计 %d 表 · digest %s" % (
+                self.stdout.write("  %-16s %s" % (name, result["tables"][name][:16]))
+            self.stdout.write("合计 %d 表 · digest %s" % (
                 len(result["tables"]), result["digest"]))
             if opts.get("json_out"):
                 self._write_json(opts["json_out"], result)
@@ -100,8 +100,8 @@ class Command(BaseCommand):
             tables = [t.strip() for t in (opts.get("tables") or "").split(",") if t.strip()] or None
             exclude = tuple(t.strip() for t in (opts.get("exclude") or "").split(",") if t.strip())
             manifest = dbport.snapshot(opts["out"], tables=tables, exclude=exclude)
-            print()
-            print("快照完成：%d 表 / %d 行 / %.1fs → %s" % (
+            self.stdout.write()
+            self.stdout.write("快照完成：%d 表 / %d 行 / %.1fs → %s" % (
                 manifest["totals"]["tables"], manifest["totals"]["rows"],
                 manifest.get("elapsed_s", 0), opts["out"]))
             return
@@ -131,62 +131,61 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------
     def _print_restore(self, result: dict) -> None:
-        print("恢复阶段耗时（秒）：" + "  ".join(
+        self.stdout.write("恢复阶段耗时（秒）：" + "  ".join(
             "%s=%.2f" % (k, v) for k, v in result["phases_s"].items()))
-        print()
+        self.stdout.write()
         self._print_verify(result["verify"])
-        print()
-        print("序列（目标库下一个可用编号，期望 = 旧库 AUTO_INCREMENT）：")
+        self.stdout.write()
+        self.stdout.write("序列（目标库下一个可用编号，期望 = 旧库 AUTO_INCREMENT）：")
         for item in result.get("sequences_next", []):
-            print("  · %-16s %-8s %s" % (
+            self.stdout.write("  · %-16s %-8s %s" % (
                 item["table"], item["next"], "✓" if item["ok"] else "✗"))
         if result.get("nul_sanitized"):
-            print()
-            print("⚠ 目标库不接受 NUL 字符：已清洗 %d 行（有损，需业务确认源数据）"
+            self.stdout.write()
+            self.stdout.write("⚠ 目标库不接受 NUL 字符：已清洗 %d 行（有损，需业务确认源数据）"
                   % result["nul_sanitized"])
         if result.get("trigram_indexes"):
-            print("FULLTEXT 替代（pg_trgm GIN）：")
+            self.stdout.write("FULLTEXT 替代（pg_trgm GIN）：")
             for item in result["trigram_indexes"]:
-                print("  · %s.%s ← %s" % (item["table"], item["column"], item["index"]))
+                self.stdout.write("  · %s.%s ← %s" % (item["table"], item["column"], item["index"]))
         for item in result.get("trigram_skipped", []):
-            print("⚠ 未建 %s.%s（%s）：%s" % (
+            self.stdout.write("⚠ 未建 %s.%s（%s）：%s" % (
                 item["table"], item["column"], item["name"], item["error"]))
-        print()
-        print("总耗时 %.1fs" % result["elapsed_s"])
+        self.stdout.write()
+        self.stdout.write("总耗时 %.1fs" % result["elapsed_s"])
 
     def _print_verify(self, verify: dict) -> None:
-        print("%-16s %8s %8s  %-10s %s" % (
+        self.stdout.write("%-16s %8s %8s  %-10s %s" % (
             "表", "行数", "期望", "存储列校验", "含生成列校验"))
         for t in verify["tables"]:
-            print("%-16s %8d %8d  %-10s %s" % (
+            self.stdout.write("%-16s %8d %8d  %-10s %s" % (
                 t["table"], t["rows"], t["expected_rows"],
                 "✓" if t["stored_digest_ok"] else "✗",
                 "✓" if t["full_digest_ok"] else "✗（生成列重算有差异）"))
-        print("合计 %d 表 / %d 行；%s" % (
+        self.stdout.write("合计 %d 表 / %d 行；%s" % (
             len(verify["tables"]),
             sum(t["rows"] for t in verify["tables"]),
             "全部一致" if verify["ok"] else "存在不一致"))
         if verify.get("sequences"):
-            print("序列：%s" % (
+            self.stdout.write("序列：%s" % (
                 "全部对齐" if verify.get("sequences_ok") else "有偏差"))
             for item in verify["sequences"]:
                 if not item["ok"]:
-                    print("  · %-16s 实际 %s / 期望 %s" % (
+                    self.stdout.write("  · %-16s 实际 %s / 期望 %s" % (
                         item["table"], item["next"], item["expected"]))
         full = "（全表）" if verify.get("generated_full_scan") else ""
         for g in verify.get("generated", []):
             if g["mismatch_count"]:
-                print("生成列比对%s %s：%d 行中 %d 处不一致（前 10 条）" % (
+                self.stdout.write("生成列比对%s %s：%d 行中 %d 处不一致（前 10 条）" % (
                     full, g["table"], g["checked"], g["mismatch_count"]))
                 for m in g["mismatches"][:10]:
-                    print("  · pk=%s %s 源=%s 目标=%s" % (
+                    self.stdout.write("  · pk=%s %s 源=%s 目标=%s" % (
                         m["pk"], m["column"], m["source"], m["target"]))
         if verify.get("generated"):
-            print("生成列比对%s：%s" % (
+            self.stdout.write("生成列比对%s：%s" % (
                 full, "全部一致" if verify.get("generated_ok") else "有差异"))
 
-    @staticmethod
-    def _write_json(path: str, data: dict) -> None:
+    def _write_json(self, path: str, data: dict) -> None:
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
-        print("JSON 报告：%s" % path)
+        self.stdout.write("JSON 报告：%s" % path)

@@ -59,11 +59,13 @@ def environment() -> dict:
         "charset": "—",
     }
     try:
+        connection.ensure_connection()
         info["db_version"] = "%d.%d" % connection.get_database_version()
         info["tables"] = len(connection.introspection.table_names())
-        with connection.cursor() as cur:
-            cur.execute("SHOW server_encoding")
-            info["charset"] = str(cur.fetchone()[0])
+        raw = getattr(connection, "connection", None)
+        encoding = getattr(getattr(raw, "info", None), "encoding", "") or ""
+        if encoding:
+            info["charset"] = encoding.replace("-", "").upper()
     except Exception:  # noqa: BLE001 —— 概览页不能因取不到版本而 500
         info["db_version"] = "（不可读）"
     return info

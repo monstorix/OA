@@ -91,9 +91,8 @@ def health(request):
     """运维健康检查（供 nginx / 监控探活；不暴露敏感信息）。"""
     db_ok = False
     try:
-        with connection.cursor() as cur:
-            cur.execute("SELECT 1")
-            db_ok = cur.fetchone()[0] == 1
+        connection.ensure_connection()
+        db_ok = connection.is_usable()
     except Exception:  # noqa: BLE001 —— 健康检查必须兜底，不能抛 500
         db_ok = False
     return JsonResponse(

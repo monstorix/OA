@@ -39,9 +39,13 @@ class Command(BaseCommand):
         }
 
     def _doc_old_state(self) -> dict:
+        from core.models import DocOldMap
+
         tables = set(connection.introspection.table_names())
         state = {"doc_old": "doc_old" in tables, "doc_old_map": "doc_old_map" in tables,
                  "rows": 0, "with_content": 0, "migrated": 0}
+        if state["doc_old_map"]:
+            state["migrated"] = DocOldMap.objects.count()
         with connection.cursor() as cur:
             if state["doc_old"]:
                 cur.execute("SELECT COUNT(*) FROM doc_old")
@@ -57,9 +61,6 @@ class Command(BaseCommand):
                         .format(c=content)
                     )
                     state["with_content"] = int(cur.fetchone()[0] or 0)
-            if state["doc_old_map"]:
-                cur.execute("SELECT COUNT(*) FROM doc_old_map")
-                state["migrated"] = int(cur.fetchone()[0] or 0)
         return state
 
     # ---------------------------------------------------------------- 片段
@@ -91,16 +92,17 @@ class Command(BaseCommand):
             self.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2))
             return
 
-        print("=" * 68)
-        print(" 旧库数据迁入引导")
-        print("=" * 68)
+        out = self.stdout.write
+        out("=" * 68)
+        out(" 旧库数据迁入引导")
+        out("=" * 68)
 
-        print("\n[目标库]（口令不落盘，工具包运行时输入）")
-        print("  主机  %s:%s" % (info["host"], info["port"]))
-        print("  库名  %s" % info["database"])
-        print("  账号  %s" % info["user"])
+        out("\n[目标库]（口令不落盘，工具包运行时输入）")
+        out("  主机  %s:%s" % (info["host"], info["port"]))
+        out("  库名  %s" % info["database"])
+        out("  账号  %s" % info["user"])
 
-        print("\n[离线工具包 · 5 步]（在装有 Access + Word 的 Windows 机器上执行）")
+        out("\n[离线工具包 · 5 步]（在装有 Access + Word 的 Windows 机器上执行）")
         steps = [
             ("① 库内过渡迁移", "DataMigrate.bas（在旧库副本上跑：补 Reporter/modder/status）"),
             ("② 导出正文", "ExportOLE.bas → D:\\Migrate\\ExportedFiles\\<id>.doc"),
@@ -109,30 +111,30 @@ class Command(BaseCommand):
             ("⑤ 转换并导入正文", "migrate.cmd convert（生成 HTML 正文并回填 doc_old）"),
         ]
         for name, detail in steps:
-            print("  %-18s %s" % (name, detail))
-        print("  说明：工具包目录见旧仓库 `migrate/`（README.md 有完整参数与排错）。")
+            out("  %-18s %s" % (name, detail))
+        out("  说明：工具包目录见旧仓库 `migrate/`（README.md 有完整参数与排错）。")
 
-        print("\n[当前 doc_old 状态]")
+        out("\n[当前 doc_old 状态]")
         if not state["doc_old"]:
-            print("  %s doc_old 表尚未创建" % WARN)
-            print("      → 由离线工具包第 ④ 步创建；结构差异可用 "
-                  "`manage.py migratelegacy status` 查看")
+            out("  %s doc_old 表尚未创建" % WARN)
+            out("      → 由离线工具包第 ④ 步创建；结构差异可用 "
+                "`manage.py migratelegacy status` 查看")
         else:
-            print("  %s doc_old 行数 %d（其中有正文 %d）" % (OK, state["rows"], state["with_content"]))
+            out("  %s doc_old 行数 %d（其中有正文 %d）" % (OK, state["rows"], state["with_content"]))
             if state["rows"] and not state["with_content"]:
-                print("  %s 有元数据但没有正文：先跑工具包第 ⑤ 步再迁入" % WARN)
+                out("  %s 有元数据但没有正文：先跑工具包第 ⑤ 步再迁入" % WARN)
         if state["doc_old_map"]:
-            print("  %s doc_old_map 已迁入 %d 条（迁入是幂等的，可重复执行）" % (OK, state["migrated"]))
+            out("  %s doc_old_map 已迁入 %d 条（迁入是幂等的，可重复执行）" % (OK, state["migrated"]))
         else:
-            print("  %s doc_old_map 尚未建立（应由 migrations 创建，先跑 "
-                  "`manage.py migrate`）" % WARN)
+            out("  %s doc_old_map 尚未建立（应由 migrations 创建，先跑 "
+                "`manage.py migrate`）" % WARN)
 
-        print("\n[迁入]（命令行，先加 --dry-run 核对，确认后再去掉）")
-        print("  manage.py migratelegacy import --batch 200 --until-empty")
+        out("\n[迁入]（命令行，先加 --dry-run 核对，确认后再去掉）")
+        out("  manage.py migratelegacy import --batch 200 --until-empty")
 
         if opts["write"]:
             with open(opts["write"], "w", encoding="utf-8") as fh:
                 fh.write(self._snippet(info))
-            print("\n[已生成] %s（PowerShell psd1，口令留空）" % opts["write"])
+            out("\n[已生成] %s（PowerShell psd1，口令留空）" % opts["write"])
         else:
-            print("\n提示：加 `--write migrate.local.psd1` 可生成给工具包用的配置片段（不含口令）。")
+            out("\n提示：加 `--write migrate.local.psd1` 可生成给工具包用的配置片段（不含口令）。")
