@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
@@ -20,7 +21,6 @@ from django.views.decorators.http import require_http_methods
 
 from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
-from core.decorators import role_required
 from core.print_corrections import (
     RUNDOWN_ITEM_FIELDS,
     VERSION as CORRECTION_VERSION,
@@ -352,7 +352,7 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
     return _xlsx_download(rundown, data, fmt)
 
 
-@role_required()
+@login_required
 def rd_export(request):
     """串联单导出：勾选（ids）或当前筛选 → 单份文档 / 多份 ZIP。
 
@@ -487,7 +487,7 @@ def rd_export(request):
     )
 
 
-@role_required()
+@login_required
 def rd_text(request, rd_id: int):
     """复制节目单：返回纯文本，供主编粘贴到聊天软件。"""
     denied = _view_guard(request)
@@ -508,7 +508,7 @@ def rd_text(request, rd_id: int):
     return response
 
 
-@role_required()
+@login_required
 def rd_print(request, rd_id: int):
     """打印入口：直接进入 PDF.js 承载页，不再经过中间预览页。"""
     denied = _view_guard(request)
@@ -530,7 +530,7 @@ def _rundown_overrides_from_post(request, rundown: Rundown, rows: list[dict]) ->
 
 
 @require_http_methods(["GET", "POST"])
-@role_required()
+@login_required
 def rd_pdf(request, rd_id: int):
     """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。
 
@@ -606,7 +606,7 @@ def rd_pdf(request, rd_id: int):
     return response
 
 
-@role_required()
+@login_required
 def rd_xlsx(request, rd_id: int):
     denied = _view_guard(request)
     if denied:

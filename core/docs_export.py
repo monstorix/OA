@@ -12,13 +12,14 @@ import re
 
 from datetime import datetime
 
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import render
 from django.urls import reverse
 
 from django.views.decorators.http import require_POST, require_http_methods
 
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 
 from core.doclist import collaborator_map, tag_map
 from core.doclist import fmt_datetime as _fmt_datetime
@@ -56,7 +57,7 @@ _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
 @require_POST
-@role_required()
+@login_required
 def doc_export_docx(request):
     """单篇稿件导出为原生 .docx。
 
@@ -157,7 +158,7 @@ def _review_text(doc: Doc, header: dict[str, str]) -> str:
 
 
 @require_http_methods(["GET", "POST"])
-@role_required()
+@login_required
 def doc_print(request, doc_id: int = 0):
     """单篇稿件打印：文档模板 → PDF；无 PDF 时回退网页稿纸。
 
@@ -281,7 +282,7 @@ def doc_print(request, doc_id: int = 0):
     })
 
 
-@role_required()
+@login_required
 def doc_batch_download(request):
     denied = require_perm(request, "docs.export")
     if denied:

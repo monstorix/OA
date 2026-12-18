@@ -5,6 +5,7 @@ from __future__ import annotations
 from urllib.parse import urlencode
 
 from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, F
 from django.urls import reverse
@@ -13,7 +14,7 @@ from django.shortcuts import redirect, render
 from core import rbac, siteconfig, themes
 from core.auth import hash_password
 from core.forms import UserCreateForm, UserEditForm
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.sysinfo import environment
 from core.models import (
     Doc,
@@ -58,7 +59,7 @@ def _admin_guard(request, perm: str = "users.manage"):
     """管理员页面的统一入口：不再判断中文角色，改看权限。"""
     return require_perm(request, perm, raise_exception=True)
 
-@role_required()
+@login_required
 def manage_home(request):
     """管理概览：状态摘要 + 内容资源 / 系统管理分组入口。"""
     denied = _admin_guard(request, "sysinfo.view")
@@ -77,7 +78,7 @@ def manage_home(request):
         },
     )
 
-@role_required()
+@login_required
 def user_list(request):
     denied = _admin_guard(request)
     if denied:
@@ -107,18 +108,18 @@ def user_list(request):
         "lastadmin": "至少保留一名管理员，不能删除最后一名管理员。",
     }
     base = "?" + urlencode({"kw": kw}) + "&page=" if kw else "?page="
-    rows = [
-        {
+    rows = []
+    for u in users:
+        group_key = rbac.group_key_for(u)
+        rows.append({
             "id": u.id,
             "username": u.username or "",
-            "group_key": rbac.group_key_for(u),
-            "group_label": _group_label(u.role),
-            "role_class": ROLE_TAG.get(u.role, "theme-secondary"),
+            "group_key": group_key,
+            "group_label": _group_label(group_key),
+            "role_class": ROLE_TAG.get(group_key, "theme-secondary"),
             "doc_count": doc_counts.get(u.id, 0),
             "is_self": u.id == request.user.id,
-        }
-        for u in users
-    ]
+        })
     return render(
         request,
         "users/list.html",
@@ -135,7 +136,7 @@ def user_list(request):
         },
     )
 
-@role_required()
+@login_required
 def user_new(request):
     denied = _admin_guard(request)
     if denied:
@@ -167,7 +168,7 @@ def user_new(request):
         {"error": error, "form": form, "groups": groups, "target": None, "is_self": False},
     )
 
-@role_required()
+@login_required
 def user_edit(request, uid: int):
     denied = _admin_guard(request)
     if denied:
@@ -177,7 +178,7 @@ def user_edit(request, uid: int):
         return redirect(reverse("user_list") + "?msg=missing")
     error = ""
     groups = _groups()
-    current_group = target.role
+    current_group = rbac.group_key_for(target)
     form = {
         "username": target.username or "",
         "group": current_group,
@@ -231,7 +232,7 @@ def user_edit(request, uid: int):
         },
     )
 
-@role_required()
+@login_required
 def user_delete(request, uid: int):
     denied = _admin_guard(request)
     if denied:
@@ -255,7 +256,7 @@ def user_delete(request, uid: int):
         OAUser.objects.filter(pk=target.id).delete()
     return redirect(reverse("user_list") + "?msg=deleted")
 
-@role_required()
+@login_required
 def site_settings(request):
     denied = _admin_guard(request, "site.manage")
     if denied:

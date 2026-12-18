@@ -5,12 +5,12 @@ from __future__ import annotations
 from django.contrib.auth import authenticate as django_authenticate
 from django.contrib.auth import login as django_login
 from django.contrib.auth import logout as django_logout
+from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from core.decorators import role_required
 from core.forms import LoginForm
 from core.login_throttle import (
     clear_failures,
@@ -90,7 +90,7 @@ def brand_500(request):
     return render(request, "500.html", status=500)
 
 
-@role_required()
+@login_required
 def home(request):
     """首页直接进稿件库（沿用旧站 Bulma 的习惯，不再做“基础状态”占位页）。"""
     return redirect("docs_list")

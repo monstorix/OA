@@ -17,7 +17,7 @@
   <div class="col-12 lg:col-6">
     <section class="card card-body h-100">
       <h2 class="h5 mb-2">账号信息</h2>
-      <p class="fg-3 small mb-3">当前身份：{{ user_obj.username }}（{{ user_obj.role_label }}）</p>
+      <p class="fg-3 small mb-3">当前身份：{{ user_obj.username }}（{{ user_obj.group_label }}）</p>
       <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
         {% csrf_token %}
         <input type="hidden" name="action" value="profile">

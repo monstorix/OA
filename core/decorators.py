@@ -1,32 +1,18 @@
-"""权限装饰器：登录校验 + 权限校验（v2 的授权单位是权限，不是角色）。"""
+"""权限工具：视图内权限软拦截 `require_perm`。
+
+登录校验统一使用 Django 原生 `login_required`；页面级 403 由
+`require_perm(..., raise_exception=True)` 抛 `PermissionDenied`，
+列表内操作使用 `?denied=` 重定向提示。
+"""
 
 from __future__ import annotations
 
 import logging
-from functools import wraps
 
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 
 from core import rbac
-
-
-def perm_required(*perms: str, anyof: bool = False):
-    """要求已登录，且具备给定权限（默认全部满足；anyof=True 时任一即可）。"""
-
-    def decorator(view):
-        @wraps(view)
-        def wrapper(request, *args, **kwargs):
-            owned = rbac.permissions_for(request.user)
-            ok = any(p in owned for p in perms) if anyof else all(p in owned for p in perms)
-            if perms and not ok:
-                raise PermissionDenied("权限不足：%s" % ",".join(perms))
-            return view(request, *args, **kwargs)
-
-        return login_required(wrapper)
-
-    return decorator
 
 
 def require_perm(request, perm: str, denied_url: str = "/docs/?denied=area",
@@ -47,21 +33,3 @@ def require_perm(request, perm: str, denied_url: str = "/docs/?denied=area",
             getattr(request.user, "id", "?"), request.get_full_path()[:120])
         raise PermissionDenied("权限不足：%s" % perm)
     return redirect(denied_url)
-
-
-def role_required(*roles: str):
-    """（保留）登录校验兼容别名，底层已委托给 Django `login_required`。
-
-    新代码请用 `perm_required` / `require_perm`；传了 roles 时按组 key 兼容。
-    """
-
-    def decorator(view):
-        @wraps(view)
-        def wrapper(request, *args, **kwargs):
-            if roles and getattr(request.user, "role", "") not in roles:
-                raise PermissionDenied("权限不足：当前身份无权访问该页面")
-            return view(request, *args, **kwargs)
-
-        return login_required(wrapper)
-
-    return decorator

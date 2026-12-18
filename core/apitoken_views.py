@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -18,7 +19,7 @@ from core.api.scopes import scope_options
 from core.api.tokens import create, list_rows, revoke, rotate, update
 from core.common import paginate
 from core import platforms as platform_service
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.forms import ApiTokenForm
 from core.models import ApiToken, ApiTokenAudit, OAUser, RundownCol, Tag
 
@@ -193,7 +194,7 @@ def _created_payload(raw: str, token) -> dict:
     }
 
 
-@role_required()
+@login_required
 def api_tokens(request):
     """令牌列表；签发/编辑在独立页面，列表只保留浏览与吊销。"""
     denied = require_perm(request, "api.manage", raise_exception=True)
@@ -241,7 +242,7 @@ def api_tokens(request):
     })
 
 
-@role_required()
+@login_required
 def api_token_new(request):
     """签发页；成功后只在本页显示一次明文。"""
     denied = require_perm(request, "api.manage", raise_exception=True)
@@ -279,7 +280,7 @@ def api_token_new(request):
     return render(request, "users/api_token_new.html", context)
 
 
-@role_required()
+@login_required
 def api_token_edit(request, token_id: int):
     """编辑页；权限与可见范围修改、明文轮换都在这里完成。"""
     denied = require_perm(request, "api.manage", raise_exception=True)

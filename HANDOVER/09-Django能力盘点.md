@@ -7,6 +7,8 @@
 > **2026-12-18 更新**：第 0/2 节的「0 Forms / 0 cache」是 2026-11-04 基线；现已落地
 > Django Forms（`core/forms.py`，覆盖账号/平台/标签/批量操作/串联单/模板工作台/稿件保存）、
 > Django cache framework，以及 `schema_audit` 生成列校验与 `tools/_target.py` 目标收敛。
+> RBAC 阶段 A 清理已完成：删除 `role_required` / `perm_required` 旧装饰器与
+> `OAUser.role` / `common.is_editor` 别名，统一 `login_required` + `rbac` 判定。
 
 ---
 
@@ -77,7 +79,7 @@
 | --- | --- | --- |
 | 迁到 `migrations` | 与旧站共表、DDL 靠 `dbindex`/`searchsync` | **阶段 1 已完成（2026-11-05，MariaDB）**：`GeneratedField`、`CompositePrimaryKey`（5.2 新增）、外键、`CheckConstraint`、`Meta.indexes` 已原生表达；FULLTEXT 写冻结 DDL。PostgreSQL 18 侧也已演练验证（见 13 文档）。`inspectdb` 对迁移后的 PG 库能正确反推复合主键与外键。**2026-11-06 起 bigram/FULLTEXT 已随 0004 删除** |
 | 迁到 `contrib.auth`（**表结构**） | 旧库无 `auth_*` 表，口令 MD5/bcrypt 混合 | 不搬表：会引入 5 张 `auth_*`/`contenttypes` 表，与本项目自建的 `OAUser` / 权限目录重复。**但它的接口设计值得借**，见 2.5 |
-| 用 `permission_required` | 自研 `perm_required` 对接权限目录 | 与旧站无关，**保持不建议** |
+| 用 `permission_required` | 自研权限目录 + `rbac.has_perm` / `require_perm`（旧 `perm_required` 已删除） | 与旧站无关，**保持不建议** |
 
 ### 2.5 借鉴 `contrib.auth` 的设计（不搬表，只借语义）
 

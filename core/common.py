@@ -49,15 +49,6 @@ def to_int(raw, default: int = 0) -> int:
     except (TypeError, ValueError):
         return default
 
-def is_editor(user) -> bool:
-    """是否具备「编辑任意稿件」权限（即旧口径的编辑/管理员）。
-
-    兼容别名：新代码应直接用 `rbac.has_perm(user, "docs.edit.any")` 或模板里的 `can(...)`。
-    """
-    from core import rbac
-
-    return rbac.has_perm(user, "docs.edit.any")
-
 def user_exists(uid: int) -> bool:
     """用户是否存在（用于校验表单里的记者/审稿人 id）。"""
     return uid > 0 and OAUser.objects.filter(pk=uid).exists()

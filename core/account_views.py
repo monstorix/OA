@@ -10,13 +10,13 @@ import hashlib
 import hmac
 
 from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.db.models import F
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password, verify_password
 from core import rbac, themes
-from core.decorators import role_required
 from core.forms import (
     FindPassForm,
     MyInfoProfileForm,
@@ -181,7 +181,7 @@ def findpass_view(request):
     )
 
 
-@role_required()
+@login_required
 def myinfo_view(request):
     user = OAUser.objects.filter(pk=request.user.id).first()
     if user is None:

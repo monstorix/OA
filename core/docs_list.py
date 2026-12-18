@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from urllib.parse import quote
 
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery
 from django.http import HttpResponseBadRequest, JsonResponse
@@ -18,7 +19,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from django.views.decorators.http import require_GET, require_POST
 
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.doclist import collaborator_map as _collaborator_map
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
@@ -37,14 +38,14 @@ from core.doclist import tag_map as _tag_map
 from core.models import Doc, DocTag, OAUser, SiteSetting, Tag
 
 from core import scope as doc_scope
-from core.common import is_editor, paginate, to_int
+from core.common import paginate, to_int
 
 ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
 SORT_KEYS = {"id", "play", "submit", "reporter"}
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
-@role_required()
+@login_required
 def doc_list(request):
     denied = require_perm(request, "docs.view", raise_exception=True)
     if denied:
@@ -191,7 +192,8 @@ def doc_list(request):
         "area": "无管理区域访问权限，已返回稿件库",
     }
     denied_msg = denied_messages.get((request.GET.get("denied") or "").strip(), "")
-    if is_editor(user):
+    can_edit_any = rbac.has_perm(user, "docs.edit.any")
+    if can_edit_any:
         newest_doc_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
     else:
         newest_doc_id = 0
@@ -204,10 +206,10 @@ def doc_list(request):
             "total": total,
             "page": page,
             "total_pages": total_pages,
-            "is_editor": is_editor(user),
+            "is_editor": can_edit_any,
             "scope_note": doc_scope.note(user),
             "scope_label": doc_scope.short_note(user),
-            "newdoc_alert": is_editor(user),
+            "newdoc_alert": can_edit_any,
             "newest_doc_id": newest_doc_id,
             "denied_msg": denied_msg,
             "sort_key": sort_key,
@@ -232,7 +234,7 @@ def doc_list(request):
     )
 
 @require_POST
-@role_required()
+@login_required
 def doc_batch_tag(request):
     """批量挂接标签；可同时指定平台。平台与标签共用「批量归类」权限。"""
     denied = require_perm(request, "docs.tag")
@@ -302,7 +304,7 @@ def _classify_msg(request) -> str:
 
 
 @require_GET
-@role_required()
+@login_required
 def docs_batch_classify_preview(request):
     """批量归类预览：按规则计算选中稿件的建议，不写库。"""
     user = request.user
@@ -340,7 +342,7 @@ def docs_batch_classify_preview(request):
 
 
 @require_POST
-@role_required()
+@login_required
 def docs_batch_classify_apply(request):
     """批量归类应用：按规则或手工选项写回平台与标签。"""
     denied = require_perm(request, "docs.tag")
@@ -370,7 +372,7 @@ def docs_batch_classify_apply(request):
     )
 
 @require_POST
-@role_required()
+@login_required
 def doc_review(request, doc_id: int, st: int):
     denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
     if denied:
@@ -384,7 +386,7 @@ def doc_review(request, doc_id: int, st: int):
     return redirect("docs_list")
 
 @require_POST
-@role_required()
+@login_required
 def doc_delete(request, doc_id: int):
     denied = require_perm(request, "docs.delete", denied_url="/docs/?denied=del")
     if denied:
@@ -395,7 +397,7 @@ def doc_delete(request, doc_id: int):
     return redirect("docs_list")
 
 
-@role_required()
+@login_required
 def recycle_view(request):
     denied = require_perm(request, "docs.recycle.view")
     if denied:
@@ -419,7 +421,7 @@ def recycle_view(request):
     )
 
 
-@role_required()
+@login_required
 @require_POST
 def recycle_restore(request, doc_id: int):
     denied = require_perm(request, "docs.recycle.restore")
@@ -429,7 +431,7 @@ def recycle_restore(request, doc_id: int):
     return redirect("recycle_view")
 
 
-@role_required()
+@login_required
 @require_POST
 def recycle_purge(request, doc_id: int):
     denied = require_perm(request, "docs.recycle.restore")
@@ -446,7 +448,7 @@ def _archive_filters(data) -> tuple:
     return form.result()
 
 
-@role_required()
+@login_required
 def archive_view(request):
     """存储池管理：一个选择面 + 一份台账。
 
@@ -534,7 +536,7 @@ def archive_view(request):
     )
 
 
-@role_required()
+@login_required
 @require_POST
 def archive_apply(request):
     """存储池动作：archive/restore 批量改 pool；set_include 存全站开关。

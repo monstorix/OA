@@ -12,6 +12,7 @@ import re
 
 from datetime import date, datetime, time, timedelta
 
+from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
 from django.http import JsonResponse
@@ -26,7 +27,7 @@ import logging
 logger = logging.getLogger("oa.docs")
 
 from core import office_pdf
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.forms import DocClassifyPreviewForm, DocSaveForm
 
 from core.doclist import next_doc_id
@@ -39,9 +40,8 @@ from core.models import (
     Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Tag,
 )
 from core.tagconfig import tag_color as _tag_color
-from core.common import is_editor, to_int, user_exists
-from core import doc_classify, htmlsan, platforms as platform_service
-import core.common as common
+from core.common import to_int, user_exists
+from core import doc_classify, htmlsan, platforms as platform_service, rbac as _rbac
 
 _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 # 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
@@ -75,7 +75,7 @@ def docs_new_check(request):
     if not getattr(user, "is_authenticated", False):
         return JsonResponse({"ok": False}, status=401)
     since = max(0, to_int(request.GET.get("since"), 0))
-    if not is_editor(user):
+    if not _rbac.has_perm(user, "docs.edit.any"):
         return JsonResponse({"ok": True, "cnt": 0, "maxId": since})
     max_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
     count = Doc.objects.filter(id__gt=since).count() if max_id > since else 0
@@ -220,14 +220,14 @@ def _revision_items(doc_id: int, users_by_id: dict[int, dict], users_by_name: di
         )
     return items
 
-@role_required()
+@login_required
 def doc_edit(request, doc_id: int = 0):
     if not doc_id:
         denied = require_perm(request, "docs.create")
         if denied:
             return denied
     user = request.user
-    is_editor = common.is_editor(user)
+    is_editor = _rbac.has_perm(user, "docs.edit.any")
     doc = None
     base_ver = 0
     row_ver = 0
@@ -286,8 +286,6 @@ def doc_edit(request, doc_id: int = 0):
         reporter_name = "未知记者"
 
     users = list(OAUser.objects.order_by("id"))
-    from core import rbac as _rbac
-
     users_by_id = {
         u.id: {
             "label": _rbac.label_for(u),
@@ -584,7 +582,7 @@ def _message_page(request, message: str, doc_id: int = 0, danger: bool = True, s
         status=status,
     )
 
-@role_required()
+@login_required
 def docs_classify_preview(request):
     """编辑页草稿归类预览：按当前标题/正文计算建议，不写库。"""
     if request.method != "POST":
@@ -602,14 +600,14 @@ def docs_classify_preview(request):
 
 
 @require_POST
-@role_required()
+@login_required
 def doc_save(request, doc_id: int = 0):
     if not doc_id:
         denied = require_perm(request, "docs.create")
         if denied:
             return denied
     user = request.user
-    is_editor = common.is_editor(user)
+    is_editor = _rbac.has_perm(user, "docs.edit.any")
     form = DocSaveForm(request.POST)
     form.is_valid()
     data = form.cleaned_data

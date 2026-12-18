@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Max, Q
 from django.http import JsonResponse
@@ -21,7 +22,6 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import office_pdf, rbac
-from core.decorators import role_required
 from core.doclist import collaborator_map
 
 
@@ -45,7 +45,7 @@ from core.rd_common import (
 SORT_KEYS = ("date", "id", "title", "colname", "items")
 
 
-@role_required()
+@login_required
 def rd_list(request):
     denied = _view_guard(request)
     if denied:
@@ -171,7 +171,7 @@ def rd_list(request):
     )
 
 @require_POST
-@role_required()
+@login_required
 def rd_create(request):
     denied = _editor_area_guard(request)
     if denied:
@@ -202,7 +202,7 @@ def rd_create(request):
         url += "?" + urlencode({"next": next_url})
     return redirect(url)
 
-@role_required()
+@login_required
 def rd_pick(request):
     if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
@@ -262,7 +262,7 @@ def rd_pick(request):
         )
     return JsonResponse({"ok": True, "items": items}, json_dumps_params={"ensure_ascii": False})
 
-@role_required()
+@login_required
 def rd_options(request):
     """“加入串联单”候选：关键字、日期范围、栏目筛选，默认最近 50 份。"""
     if not rbac.has_perm(request.user, "rundown.edit"):
@@ -304,7 +304,7 @@ def rd_options(request):
     )
 
 @require_POST
-@role_required()
+@login_required
 def rd_delete(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -322,7 +322,7 @@ def rd_delete(request, rd_id: int):
     return redirect(reverse("rd_list") + "?msg=deleted")
 
 @require_POST
-@role_required()
+@login_required
 def rd_append_docs(request):
     """把稿件库勾选的稿件批量加入指定串联单（跳过已在本单的稿件）。"""
     if not rbac.has_perm(request.user, "rundown.edit"):

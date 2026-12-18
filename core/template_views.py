@@ -18,6 +18,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.db.models import Count
 from django.http import Http404, HttpResponse
@@ -26,7 +27,7 @@ from django.urls import reverse
 
 from core import office_pdf, rd_templates
 from core.common import to_int
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.forms import (
     ColumnAddForm,
     ColumnSaveForm,
@@ -829,7 +830,7 @@ def _handle_static_actions(request):
     return None
 
 
-@role_required()
+@login_required
 def template_page(request):
     denied = require_perm(request, "templates.manage", raise_exception=True)
     if denied:
@@ -869,7 +870,7 @@ def template_page(request):
     return _render_list(request)
 
 
-@role_required()
+@login_required
 def template_type_detail(request, code: str):
     denied = require_perm(request, "templates.manage", raise_exception=True)
     if denied:
@@ -895,7 +896,7 @@ def template_type_detail(request, code: str):
     return render(request, "templates/detail.html", _detail_context(request, active_type, tab))
 
 
-@role_required()
+@login_required
 def template_tokens(request):
     denied = require_perm(request, "templates.manage", raise_exception=True)
     if denied:
@@ -931,7 +932,7 @@ def template_tokens(request):
     return render(request, "templates/tokens.html", context)
 
 
-@role_required()
+@login_required
 def template_columns(request):
     """栏目字典：栏目 → 模板方案（source=rundown 的 FormType）。"""
     denied = require_perm(request, "templates.manage", raise_exception=True)

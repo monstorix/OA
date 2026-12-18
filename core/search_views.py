@@ -11,13 +11,14 @@ import re
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.db.models import F, OuterRef, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.doclist import collaborator_map, fmt_datetime, fmt_play_date, status_of, tag_map
 from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
@@ -25,7 +26,6 @@ from core import office_pdf, platforms as platform_service, rbac, search_index
 from core import scope as doc_scope
 from core import htmlsan
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
-import core.common as common
 
 SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
 
@@ -66,13 +66,13 @@ def _reporter_options() -> list[dict]:
     ).order_by("username")
     return [{"id": user.id, "name": user.username or ""} for user in users]
 
-@role_required()
+@login_required
 def doc_search(request):
     denied = require_perm(request, "search.use", raise_exception=True)
     if denied:
         return denied
     user = request.user
-    is_editor = common.is_editor(user)
+    is_editor = rbac.has_perm(user, "docs.edit.any")
     # 参数规范化：新名优先、旧 ASP 名兼容（已有书签/外链不失效）。
     # 旧名：ssxs(提交标志) / jzmc(记者) / docType / tagid / gjdata / docdataks / docdatajs / iPageNum
     def _get(*names, default=""):
@@ -329,7 +329,7 @@ def doc_search(request):
     )
 
 @require_GET
-@role_required()
+@login_required
 def doc_preview(request, doc_id: int):
     # 回收站里的稿子直接当不存在（避免软删后还能通过直链读到正文）
     doc = get_object_or_404(

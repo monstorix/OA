@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -19,7 +20,6 @@ from django.views.decorators.http import require_http_methods
 
 from core import office_pdf
 from core.common import parse_ids, to_int
-from core.decorators import role_required
 from core.forms import DocformOverridesForm
 from core.print_corrections import (
     VERSION as CORRECTION_VERSION,
@@ -96,7 +96,7 @@ def _docs_context(ids_value: list[str]):
     }, docs
 
 
-@role_required()
+@login_required
 def docform_print(request):
     """打印入口：直接进入 PDF.js 承载页，不再经过中间预览页。"""
     denied = _editor_guard(request)
@@ -299,7 +299,7 @@ def _docform_docx_bytes(context: dict, docs: list[Doc], path: Path | None = None
             Source("docform", header, items), build_builtin_docx("docform"), reserve_policy)
 
 
-@role_required()
+@login_required
 def docform_docx(request):
     denied = _editor_guard(request)
     if denied:
@@ -351,7 +351,7 @@ def _docform_overrides_from_get(request, docs) -> dict:
     )
 
 
-@role_required()
+@login_required
 def docform_proof_data(request):
     """校订表数据：返回选中稿件当前可打印字段（只读快照，不回写）。"""
     denied = _editor_guard(request)
@@ -412,7 +412,7 @@ def docform_proof_data(request):
 
 
 @require_http_methods(["GET", "POST"])
-@role_required()
+@login_required
 def docform_pdf(request):
     """把填充后的文档模板转成 PDF，供浏览器内预览或直接打印（F3）。
 
@@ -474,7 +474,7 @@ def docform_pdf(request):
     return response
 
 
-@role_required()
+@login_required
 def docform_xlsx(request):
     denied = _editor_guard(request)
     if denied:

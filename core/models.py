@@ -218,14 +218,7 @@ class OAUser(AbstractBaseUser, PermissionsMixin):
         return all(self.has_perm(p, obj) for p in perms)
 
     @property
-    def role(self) -> str:
-        """身份组 key（admin/editor/reporter 或自定义组）。"""
-        from core import rbac
-
-        return rbac.group_key_for(self)
-
-    @property
-    def role_label(self) -> str:
+    def group_label(self) -> str:
         from core import rbac
 
         return rbac.label_for(self)

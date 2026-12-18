@@ -12,13 +12,14 @@ from datetime import datetime, time, timedelta
 import re
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Min
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.forms import (
     PlatformForm,
     TagAttachForm,
@@ -98,7 +99,7 @@ def _scoped_queryset(queryset, scope: dict, *, order: str = "-id"):
         queryset = queryset[:limit]
     return queryset
 
-@role_required()
+@login_required
 def tag_list(request):
     user = request.user
     denied = require_perm(request, "tags.manage")
@@ -184,7 +185,7 @@ def _multi_type_count() -> int:
     )
 
 
-@role_required()
+@login_required
 def tag_maint(request):
     """平台标签配置与维护。"""
     denied = require_perm(request, "tags.manage")
@@ -452,7 +453,7 @@ def _scan_queryset(only_missing: bool, *, rules=None, scope=None):
     return _scoped_queryset(queryset, scope)
 
 
-@role_required()
+@login_required
 def tag_rules(request):
     """智能归类：规则维护、测试命中与旧稿按规则补齐。"""
     denied = require_perm(request, "tags.manage")
@@ -673,7 +674,7 @@ def tag_rules(request):
     )
 
 
-@role_required()
+@login_required
 def tag_attach(request):
     """旧稿专栏标签化：按关键字或【标记】预览匹配，确认后批量挂接。"""
     denied = require_perm(request, "tags.attach")
@@ -749,7 +750,7 @@ def tag_attach(request):
     ]
     return render(request, "tags/attach.html", context)
 
-@role_required()
+@login_required
 def tag_attach_apply(request):
     """确认挂接：创建或复用同名专栏标签，按匹配结果幂等批量挂接。"""
     if request.method != "POST":
@@ -811,7 +812,7 @@ def tag_attach_apply(request):
         created=1 if created else 0,
     )
 
-@role_required()
+@login_required
 def tag_add(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -829,7 +830,7 @@ def tag_add(request):
         return _redirect(err="dup")
     return _redirect(added=form.cleaned_data["name"])
 
-@role_required()
+@login_required
 def tag_save(request, tag_id: int):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -852,7 +853,7 @@ def tag_save(request, tag_id: int):
         return _redirect(err="dup", kw=kw)
     return _redirect(kw=kw)
 
-@role_required()
+@login_required
 def tag_delete(request, tag_id: int):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -870,7 +871,7 @@ def tag_delete(request, tag_id: int):
         tag.delete()
     return _redirect(kw=kw)
 
-@role_required()
+@login_required
 def tag_kindfix(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -880,7 +881,7 @@ def tag_kindfix(request):
     Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
     return _redirect("tag_cleanup", fixed="kind")
 
-@role_required()
+@login_required
 def tag_typefix(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -911,7 +912,7 @@ def _cleanup_scope_queryset(base_queryset, scope: dict):
     return queryset.order_by("-id")
 
 
-@role_required()
+@login_required
 def tag_cleanup(request):
     """统一清理与重建：结构修复、批量清理类型/专栏/平台，再按规则重新挂接。"""
     denied = require_perm(request, "tags.manage")
@@ -1068,7 +1069,7 @@ def tag_cleanup(request):
         },
     )
 
-@role_required()
+@login_required
 def tag_platform_add(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -1085,7 +1086,7 @@ def tag_platform_add(request):
     return _redirect("tag_maint", fixed="p_added")
 
 
-@role_required()
+@login_required
 def tag_platform_save(request, code: str):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -1102,7 +1103,7 @@ def tag_platform_save(request, code: str):
     return _redirect("tag_maint", fixed="p_saved")
 
 
-@role_required()
+@login_required
 def tag_platform_toggle(request, code: str):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -1121,7 +1122,7 @@ def tag_platform_toggle(request, code: str):
     return _redirect("tag_maint", fixed="p_toggled")
 
 
-@role_required()
+@login_required
 def tag_platform_delete(request, code: str):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
@@ -1135,7 +1136,7 @@ def tag_platform_delete(request, code: str):
     return _redirect("tag_maint", fixed="p_deleted")
 
 
-@role_required()
+@login_required
 def tag_platform_migrate(request, code: str):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")

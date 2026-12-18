@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.db import connection, transaction
 from django.db.models import Sum
 from django.http import HttpResponse
@@ -17,7 +18,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core import rbac
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.doclist import fmt_datetime, fmt_play_date, status_of, tag_map
 from core.forms import ScoreSaveForm
 from core.http_utils import xlsx_response
@@ -125,7 +126,7 @@ def _score_group_valid(participant_count: int, filled: int,
     return summary <= Decimal(total)
 
 
-@role_required()
+@login_required
 def score_page(request):
     denied = require_perm(request, "scores.view", raise_exception=True)
     if denied:
@@ -272,7 +273,7 @@ def score_page(request):
         },
     )
 
-@role_required()
+@login_required
 def score_save(request):
     if request.method != "POST":
         return redirect("scores")
@@ -370,7 +371,7 @@ def _report_groups(start: date, end: date):
         result[name] = sorted(grouped[name], key=lambda item: item["id"], reverse=True)
     return result
 
-@role_required()
+@login_required
 def score_report(request):
     if not rbac.has_perm(request.user, "scores.edit"):
         return HttpResponse("仅编辑与管理员可导出报表", status=403)

@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 
 
 
+from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Max
 from django.http import JsonResponse
@@ -24,7 +25,6 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import office_pdf
-from core.decorators import role_required
 from core.forms import (
     RundownAddDocForm,
     RundownItemForm,
@@ -59,7 +59,7 @@ def _edit_redirect(rd_id: int, request, msg: str = ""):
     return redirect(url + ("?" + urlencode(params) if params else ""))
 
 
-@role_required()
+@login_required
 def rd_edit(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -108,7 +108,7 @@ def rd_edit(request, rd_id: int):
     )
 
 @require_POST
-@role_required()
+@login_required
 def rd_meta(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -134,7 +134,7 @@ def rd_meta(request, rd_id: int):
     return _edit_redirect(rd_id, request, "saved")
 
 @require_POST
-@role_required()
+@login_required
 def rd_apply_col(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -148,7 +148,7 @@ def rd_apply_col(request, rd_id: int):
     return _edit_redirect(rd_id, request, "appcol")
 
 @require_POST
-@role_required()
+@login_required
 def rd_add_item(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -180,7 +180,7 @@ def rd_add_item(request, rd_id: int):
     return _edit_redirect(rd_id, request)
 
 @require_POST
-@role_required()
+@login_required
 def rd_add_doc(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -219,7 +219,7 @@ def rd_add_doc(request, rd_id: int):
     return JsonResponse({"ok": True, "dup": False})
 
 @require_POST
-@role_required()
+@login_required
 def rd_delete_item(request, rd_id: int, item_id: int):
     denied = _editor_area_guard(request)
     if denied:
@@ -229,7 +229,7 @@ def rd_delete_item(request, rd_id: int, item_id: int):
     return _edit_redirect(rd_id, request)
 
 @require_POST
-@role_required()
+@login_required
 def rd_move_item(request, rd_id: int, item_id: int, direction: str):
     denied = _editor_area_guard(request)
     if denied:
@@ -252,7 +252,7 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
 
 
 @require_POST
-@role_required()
+@login_required
 def rd_save_items(request, rd_id: int):
     denied = _editor_area_guard(request)
     if denied:

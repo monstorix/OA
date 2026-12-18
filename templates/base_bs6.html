@@ -37,7 +37,7 @@
 
         <div class="ms-auto d-none sm:d-flex align-items-center gap-2">
           <span class="navbar-text small">{{ current_user.username }}</span>
-          <span class="badge badge-subtle theme-primary">{{ current_user.role_label }}</span>
+          <span class="badge badge-subtle theme-primary">{{ current_user.group_label }}</span>
           <a class="btn-icon" href="{% url 'myinfo' %}" title="我的资料" aria-label="我的资料"><i class="bi bi-person-gear"></i></a>
           <a class="btn-icon" href="{% url 'logout' %}" title="退出登录" aria-label="退出登录"><i class="bi bi-box-arrow-right"></i></a>
         </div>

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from core import permissions as perms_cat
 from core import rbac
 from core.common import to_int
-from core.decorators import require_perm, role_required
+from core.decorators import require_perm
 from core.forms import RoleDeleteForm, RoleGroupForm
 from core.models import OAUser
 
@@ -51,7 +52,7 @@ def _groups_view(config: dict) -> list[dict]:
     ]
 
 
-@role_required()
+@login_required
 def roles_page(request):
     denied = require_perm(request, "roles.manage", raise_exception=True)
     if denied:
@@ -124,7 +125,7 @@ def roles_page(request):
                 "id": user.id,
                 "username": user.username or "",
                 "group_key": rbac.group_key_for(user),
-                "group_label": config["groups"].get(user.role, {}).get("label", user.role),
+                "group_label": rbac.label_for(user),
                 "override": config["users"].get(str(user.id), ""),
             }
             for user in OAUser.objects.order_by("id")[:300]
