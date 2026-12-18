@@ -103,10 +103,12 @@ def test_semantic_rules_can_be_overridden(tmp_path, monkeypatch):
         "patterns = ['^【口播】']\n",
         encoding="utf-8",
     )
+    from django.core.cache import cache
+
     monkeypatch.setenv("OA_SEMANTIC_RULES", str(rules))
-    semantic_rules._CACHE.clear()
+    cache.clear()
     assert semantic_rules.classify_text("【口播】内容")[0] == "sync"
-    semantic_rules._CACHE.clear()
+    cache.clear()
 
 
 @pytest.mark.unit

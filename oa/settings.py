@@ -289,6 +289,17 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# 缓存：默认 Django LocMem，可通过环境变量切换为文件/Redis 等共享后端。
+CACHES = {
+    "default": {
+        "BACKEND": os.environ.get(
+            "OA_CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"
+        ),
+        "LOCATION": os.environ.get("OA_CACHE_LOCATION", "oa-local"),
+        "TIMEOUT": int(os.environ.get("OA_CACHE_TIMEOUT", "60")),
+    },
+}
+
 # 与旧站 G3Crypto.HashPassword 同口径（cost=10，前缀 $2a$）
 PASSWORD_BCRYPT_ROUNDS = 10
 

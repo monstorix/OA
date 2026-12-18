@@ -50,7 +50,7 @@ MUST_BE_USED = (
     "django.forms / ModelForm",
     "自研认证（signed cookie + uid）",
     "自研守卫 role_required/perm_required",
-    "自研 TTL 缓存",
+    "django.core.cache",
     "reverse()",
     "logging",
     "handler404/500",

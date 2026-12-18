@@ -12,27 +12,23 @@
 
 from __future__ import annotations
 
-import time
-
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.cache import cache
 
 from core import permissions as perms_cat
 from core.models import RoleProfile
 
-# 权限配置缓存：每次请求都要读一次，10s 太短——远程数据库下几乎每页都要重查。
-# 改动权限时本进程会 bust_cache；多进程部署下其它 worker 最迟 60s 生效，可接受。
-CACHE_TTL = 60.0
-
-_cache: dict = {"at": 0.0, "data": None}
+# 权限配置缓存走 Django cache framework；配置可在 settings.CACHES 切换共享后端。
+_CACHE_KEY = "rbac:config"
+_CACHE_TIMEOUT = 60
 
 PERM_CONTENT_TYPE = ("core", "rbac")
 
 
 def bust_cache() -> None:
-    _cache["at"] = 0.0
-    _cache["data"] = None
+    cache.delete(_CACHE_KEY)
 
 
 def _permission_content_type():
@@ -105,9 +101,10 @@ def _build_config() -> dict:
 
 
 def load_config(force: bool = False) -> dict:
-    now = time.time()
-    if not force and _cache["data"] is not None and now - _cache["at"] < CACHE_TTL:
-        return _cache["data"]
+    if not force:
+        cached = cache.get(_CACHE_KEY)
+        if cached is not None:
+            return cached
 
     try:
         config = _build_config()
@@ -116,8 +113,7 @@ def load_config(force: bool = False) -> dict:
     except Exception:  # noqa: BLE001 —— 认证表异常时退回默认，不让整站 500
         config = _default_config()
 
-    _cache["at"] = now
-    _cache["data"] = config
+    cache.set(_CACHE_KEY, config, _CACHE_TIMEOUT)
     return config
 
 

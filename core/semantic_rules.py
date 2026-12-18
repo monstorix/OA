@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
+from django.core.cache import cache
+
 logger = logging.getLogger("oa.semantic")
 
 DEFAULT_RULES_PATH = Path(__file__).resolve().parent.parent / "config" / "semantic_rules.toml"
@@ -70,7 +72,8 @@ class Rules:
     signature: SignatureRule
 
 
-_CACHE: dict[tuple[str, int, int], Rules] = {}
+_CACHE_PREFIX = "semantic_rules:"
+_CACHE_TIMEOUT = 300
 
 
 def rules_path() -> Path:
@@ -109,8 +112,8 @@ def load_rules() -> Rules:
         logger.warning("语义规则文件不可读：%s（%s）；已停用语义规则", path, exc)
         return _empty_rules()
 
-    key = (str(path), stat.st_mtime_ns, stat.st_size)
-    cached = _CACHE.get(key)
+    key = "%s%s:%d:%d" % (_CACHE_PREFIX, path, stat.st_mtime_ns, stat.st_size)
+    cached = cache.get(key)
     if cached is not None:
         return cached
 
@@ -169,8 +172,7 @@ def load_rules() -> Rules:
             labels.append(LabelRule(name, kind, role, patterns))
 
     loaded = Rules(labels=tuple(labels), title=title, signature=signature)
-    _CACHE.clear()
-    _CACHE[key] = loaded
+    cache.set(key, loaded, _CACHE_TIMEOUT)
     logger.info(
         "语义规则已加载：%s（labels=%d，title=%s，signature=%s）",
         path, len(labels), title.enabled, signature.enabled)

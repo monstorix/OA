@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import DatabaseError, transaction
 
 from core.models import SiteSetting
@@ -37,8 +38,8 @@ KEY_MAP = {
 # 与 SiteSetting.setting_value 的 max_length 保持一致
 MAX_VALUE_LENGTH = 255
 
-_CACHE: dict = {"at": 0.0, "data": None}
-_TTL = 60.0
+_CACHE_KEY = "siteconfig:settings"
+_TTL = 60
 
 # 登录页预设背景（不依赖图片文件；没有上传背景时用默认那套）
 PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
@@ -54,9 +55,8 @@ from core.themes import DARK_NAV as _DARK_NAV  # noqa: E402
 
 
 def bust_site_cache() -> None:
-    """保存站点设置后调用；本进程立即生效，其他 worker 最迟 60s。"""
-    _CACHE["at"] = 0.0
-    _CACHE["data"] = None
+    """保存站点设置后调用；立即失效缓存。"""
+    cache.delete(_CACHE_KEY)
 
 
 def _load() -> dict[str, str]:
@@ -65,9 +65,9 @@ def _load() -> dict[str, str]:
     返回的 dict 只包含**实际存在的键**：空字符串值也是合法值（例如清除 Logo），
     因此不能用「值是否为空」判断是否回退到默认值。
     """
-    now = time.time()
-    if _CACHE["data"] is not None and now - _CACHE["at"] < _TTL:
-        return dict(_CACHE["data"])
+    cached = cache.get(_CACHE_KEY)
+    if cached is not None:
+        return dict(cached)
 
     try:
         rows = SiteSetting.objects.filter(
@@ -85,7 +85,7 @@ def _load() -> dict[str, str]:
         )
         return {}
 
-    _CACHE["at"], _CACHE["data"] = now, dict(data)
+    cache.set(_CACHE_KEY, dict(data), _TTL)
     return data
 
 
