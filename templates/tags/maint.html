@@ -16,15 +16,18 @@
   {% endfor %}
 </div>
 
-<section class="card mb-4">
-  <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <h2 class="h5 mb-0">平台标签</h2>
-    <button type="button" class="btn-solid theme-primary btn-sm"
-            data-bs-toggle="dialog" data-bs-target="#platformAdd"
-            aria-haspopup="dialog" aria-controls="platformAdd">
-      <i class="bi bi-plus-lg me-1"></i>新增平台
-    </button>
-  </div>
+<section class="app-list mb-4">
+  <header class="app-list-head">
+    <h2 class="app-list-title">平台标签</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ platforms|length }} 个</span>
+    <div class="app-list-actions">
+      <button type="button" class="btn-solid theme-primary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#platformAdd"
+              aria-haspopup="dialog" aria-controls="platformAdd">
+        <i class="bi bi-plus-lg me-1"></i>新增平台
+      </button>
+    </div>
+  </header>
   <div class="table-responsive">
     <table class="table table-hover app-table align-middle mb-0">
       <thead>
@@ -114,7 +117,7 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="row g-3">
+      <div class="row g-3 align-items-end">
         <div class="col-12 md:col-6">
           <label class="form-label" for="platformAddCode">平台编码</label>
           <input class="form-control form-control-sm" id="platformAddCode" type="text" name="code"
@@ -131,7 +134,6 @@
           <label class="form-label" for="platformAddDoctype">输出标签（{doctype}）</label>
           <input class="form-control form-control-sm" id="platformAddDoctype" type="text"
                  name="doctype_label" maxlength="30" placeholder="留空按「名称+稿件」">
-          <div class="form-text">用于打印与导出模板中的稿件类型文本。</div>
         </div>
         <div class="col-6 md:col-3">
           <label class="form-label" for="platformAddColor">配色</label>
@@ -153,10 +155,12 @@
           <label class="form-label" for="platformAddSort">排序</label>
           <input class="form-control form-control-sm" id="platformAddSort" type="number" name="sortno" value="10">
         </div>
-        <div class="col-12 md:col-9 d-flex flex-wrap align-items-end gap-3">
-          <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1" checked><span>启用</span></label>
-          <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"><span>设为默认平台</span></label>
-          <label class="form-field mb-0"><input class="check" type="checkbox" name="scorable" value="1"><span>允许计分</span></label>
+        <div class="col-12 md:col-9">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1" checked><span>启用</span></label>
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"><span>设为默认平台</span></label>
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="scorable" value="1"><span>允许计分</span></label>
+          </div>
         </div>
       </div>
     </div>
@@ -178,7 +182,7 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="row g-3">
+      <div class="row g-3 align-items-end">
         <div class="col-12 md:col-6">
           <label class="form-label" for="platformName-{{ p.code }}">显示名称</label>
           <input class="form-control form-control-sm" id="platformName-{{ p.code }}" type="text"
@@ -191,7 +195,7 @@
                  name="doctype_label" maxlength="30" value="{{ p.doctype_label }}"
                  placeholder="{{ p.doctype_display }}">
         </div>
-        <div class="col-6 md:col-3">
+        <div class="col-6 md:col-4">
           <label class="form-label" for="platformColor-{{ p.code }}">配色</label>
           <select class="form-control form-control-sm" id="platformColor-{{ p.code }}" name="color">
             {% for item in palette %}
@@ -199,7 +203,7 @@
             {% endfor %}
           </select>
         </div>
-        <div class="col-6 md:col-3">
+        <div class="col-6 md:col-4">
           <label class="form-label" for="platformIcon-{{ p.code }}">图标</label>
           <select class="form-control form-control-sm" id="platformIcon-{{ p.code }}" name="icon">
             {% for item in icon_options %}
@@ -207,15 +211,17 @@
             {% endfor %}
           </select>
         </div>
-        <div class="col-6 md:col-3">
+        <div class="col-6 md:col-4">
           <label class="form-label" for="platformSort-{{ p.code }}">排序</label>
           <input class="form-control form-control-sm" id="platformSort-{{ p.code }}" type="number"
                  name="sortno" value="{{ p.sortno }}">
         </div>
-        <div class="col-12 md:col-9 d-flex flex-wrap align-items-end gap-3">
-          <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1"{% if p.enabled %} checked{% endif %}><span>启用</span></label>
-          <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"{% if p.is_default %} checked{% endif %}><span>默认平台</span></label>
-          <label class="form-field mb-0"><input class="check" type="checkbox" name="scorable" value="1"{% if p.scorable %} checked{% endif %}><span>允许计分</span></label>
+        <div class="col-12">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1"{% if p.enabled %} checked{% endif %}><span>启用</span></label>
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"{% if p.is_default %} checked{% endif %}><span>默认平台</span></label>
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="scorable" value="1"{% if p.scorable %} checked{% endif %}><span>允许计分</span></label>
+          </div>
         </div>
       </div>
     </div>
@@ -237,7 +243,7 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <p class="small fg-3">该平台现有 {{ p.doc_count }} 篇稿件。迁移后这些稿件将改用目标平台，原平台及其归类规则一并移除。</p>
+      <p class="small fg-3 mb-2">该平台现有 {{ p.doc_count }} 篇稿件。迁移后这些稿件将改用目标平台，原平台及其归类规则一并移除。</p>
       <label class="form-label" for="platformTarget-{{ p.code }}">目标平台</label>
       <select class="form-control form-control-sm" id="platformTarget-{{ p.code }}" name="target" required>
         <option value="">请选择目标平台</option>

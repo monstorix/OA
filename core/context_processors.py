@@ -53,7 +53,8 @@ NAV_SECTIONS = (
         "icon": "bi-tags",
         "items": (
             ("tags_list", "标签库", "bi-tags",
-             {"tags_list", "tag_rules", "tag_attach", "tag_attach_apply", "tag_maint"}, "tags.manage"),
+             {"tags_list", "tag_rules", "tag_attach", "tag_attach_apply", "tag_maint",
+              "tag_cleanup", "tag_kindfix", "tag_typefix"}, "tags.manage"),
             ("templates", "模板工作台", "bi-layout-text-window",
              {"templates", "templates_type", "templates_tokens"}, "templates.manage"),
         ),

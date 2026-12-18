@@ -9,8 +9,8 @@
   <div class="app-toolbar-main">
     <div class="input-group input-group-sm app-toolbar-search">
       <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-      <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询">
-      <button class="btn-solid theme-primary" type="submit">搜索</button>
+      <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询">
+      <button class="btn-solid theme-primary btn-sm" type="submit">搜索</button>
     </div>
     <div class="btn-group btn-group-sm" role="group" aria-label="标签类型">
       <label class="btn-check btn-outline theme-primary">
@@ -39,7 +39,13 @@
       <input type="hidden" name="kw" value="{{ kw }}">
     </form>
   {% endfor %}
-  <div class="table-responsive">
+  <section class="app-list">
+    <header class="app-list-head">
+      <h2 class="app-list-title">标签</h2>
+      <span class="badge badge-subtle theme-secondary">共 {{ total }} 个</span>
+      <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
+    </header>
+    <div class="table-responsive">
       <table class="table table-hover app-table">
         <thead>
           <tr>
@@ -110,7 +116,8 @@
         {% endfor %}
         </tbody>
       </table>
-  </div>
+    </div>
+  </section>
 
   {% url 'tags_list' as page_url %}
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="个标签" %}
@@ -123,7 +130,7 @@
       <div><a class="btn-solid theme-primary btn-sm" href="{% url 'tags_list' %}">清除条件</a></div>
     {% else %}
       <h2 class="h5 mt-3 mb-1">暂无标签</h2>
-      <p class="fg-3 mb-3">新建第一个类型或专栏标签，或在「批量挂接」中从旧稿生成。</p>
+      <p class="fg-3 mb-3">新建第一个类型或专栏标签，或在「手动挂接」中从旧稿生成。</p>
       <div>
         <button type="button" class="btn-solid theme-primary btn-sm"
                 data-bs-toggle="dialog" data-bs-target="#tagAddModal"
@@ -143,32 +150,34 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="mb-3">
-        <label class="form-label" for="tagAddName">标签名称</label>
-        <input class="form-control form-control-sm" id="tagAddName" type="text" name="name" maxlength="50" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label">预览</label>
-        <div>
-          <span id="tagAddPreview" class="badge" style="background:{{ palette.0.value }};color:#1f1f1f;">
-            <span id="tagAddPreviewText">标签预览</span>
-          </span>
+      <div class="row g-3">
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="tagAddName">标签名称</label>
+          <input class="form-control form-control-sm" id="tagAddName" type="text" name="name" maxlength="50" required>
         </div>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="tagAddKind">分类</label>
-        <select class="form-control" id="tagAddKind" name="kind">
-          <option value="3" selected>专栏（可多值）</option>
-          <option value="2">类型（每稿仅 1 个）</option>
-        </select>
-      </div>
-      <div class="mb-0">
-        <label class="form-label" for="tagAddColor">背景色</label>
-        <select class="form-control" id="tagAddColor" name="color">
-          {% for p in palette %}
-            <option value="{{ p.value }}"{% if forloop.first %} selected{% endif %}>{{ p.name }}</option>
-          {% endfor %}
-        </select>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="tagAddKind">分类</label>
+          <select class="form-control form-control-sm" id="tagAddKind" name="kind">
+            <option value="3" selected>专栏（可多值）</option>
+            <option value="2">类型（每稿仅 1 个）</option>
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="tagAddColor">背景色</label>
+          <select class="form-control form-control-sm" id="tagAddColor" name="color">
+            {% for p in palette %}
+              <option value="{{ p.value }}"{% if forloop.first %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label">预览</label>
+          <div>
+            <span id="tagAddPreview" class="badge" style="background:{{ palette.0.value }};color:#1f1f1f;">
+              <span id="tagAddPreviewText">标签预览</span>
+            </span>
+          </div>
+        </div>
       </div>
     </div>
     <div class="dialog-footer">

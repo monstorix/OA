@@ -5,102 +5,127 @@
 {% block content %}
 {% include "tags/_header.html" %}
 
-<div class="card card-body mb-3">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+<section class="card mb-3">
+  <div class="card-header">
     <h2 class="h5 mb-0">搜索旧稿并挂接专栏标签</h2>
   </div>
-  <form method="get" action="{% url 'tag_attach' %}">
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-      <label class="form-label mb-0" for="attachName">标签名称</label>
-      <input class="form-control form-control-sm max-w-18" id="attachName" type="text" name="name" maxlength="50"
-             placeholder="如：中国农民丰收节" value="{{ name }}" required>
-      <span class="badge" style="background:{{ color }};color:#1f1f1f;">
-        <i class="bi bi-hash me-1"></i>{{ name|default:"标签预览" }}
-      </span>
-      <select class="form-control form-control-sm max-w-10" name="color" aria-label="新标签配色">
-        {% for p in palette %}
-          <option value="{{ p.value }}"{% if color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
-        {% endfor %}
-      </select>
-      <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-search me-1"></i>搜索匹配稿件
-      </button>
-    </div>
-    <div class="d-flex flex-wrap gap-3 mb-3">
-      <div class="form-field">
-        <input class="radio" type="radio" name="mode" value="marker" id="attachModeMarker"{% if mode == 'marker' %} checked{% endif %}>
-        <label for="attachModeMarker">仅匹配【专栏名】标记</label>
+  <div class="card-body">
+    <form method="get" action="{% url 'tag_attach' %}">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 md:col-4">
+          <label class="form-label" for="attachName">标签名称</label>
+          <input class="form-control form-control-sm" id="attachName" type="text" name="name" maxlength="50"
+                 placeholder="如：中国农民丰收节" value="{{ name }}" required>
+        </div>
+        <div class="col-6 md:col-2">
+          <label class="form-label" for="attachColor">新标签配色</label>
+          <select class="form-control form-control-sm" id="attachColor" name="color">
+            {% for p in palette %}
+              <option value="{{ p.value }}"{% if color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <span class="form-label d-block">预览</span>
+          <div>
+            <span class="badge" style="background:{{ color }};color:#1f1f1f;">
+              <i class="bi bi-hash me-1"></i>{{ name|default:"标签预览" }}
+            </span>
+          </div>
+        </div>
+        <div class="col-12 md:col-3">
+          <button class="btn-solid theme-primary btn-sm" type="submit">
+            <i class="bi bi-search me-1"></i>搜索匹配稿件
+          </button>
+        </div>
       </div>
-      <div class="form-field">
-        <input class="radio" type="radio" name="mode" value="any" id="attachModeAny"{% if mode == 'any' %} checked{% endif %}>
-        <label for="attachModeAny">标题或正文含关键字</label>
+      <div class="row g-3 border-top pt-3 mt-3">
+        <div class="col-12">
+          <span class="form-label d-block mb-2">匹配方式</span>
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <label class="form-field mb-0">
+              <input class="radio" type="radio" name="mode" value="marker" id="attachModeMarker"{% if mode == 'marker' %} checked{% endif %}>
+              <span>仅匹配【专栏名】标记</span>
+            </label>
+            <label class="form-field mb-0">
+              <input class="radio" type="radio" name="mode" value="any" id="attachModeAny"{% if mode == 'any' %} checked{% endif %}>
+              <span>标题或正文含关键字</span>
+            </label>
+          </div>
+        </div>
+        <div class="col-6 md:col-2">
+          <label class="form-label" for="attachLimit">数量上限</label>
+          <input class="form-control form-control-sm" id="attachLimit" type="number" name="limit" min="0"
+                 value="{{ scope.limit }}" placeholder="0 表示不限">
+        </div>
+        <div class="col-6 md:col-2">
+          <label class="form-label" for="attachDateField">期限口径</label>
+          <select class="form-control form-control-sm" id="attachDateField" name="date_field">
+            {% for value, label in scope_date_fields %}
+              <option value="{{ value }}"{% if scope.date_field == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-2">
+          <label class="form-label" for="attachDateFrom">起始日期</label>
+          <input class="form-control form-control-sm" id="attachDateFrom" type="date" name="date_from" value="{{ scope.date_from }}">
+        </div>
+        <div class="col-6 md:col-2">
+          <label class="form-label" for="attachDateTo">截止日期</label>
+          <input class="form-control form-control-sm" id="attachDateTo" type="date" name="date_to" value="{{ scope.date_to }}">
+        </div>
+        <div class="col-12 md:col-4">
+          <div class="form-text mb-0">按记录号从新到旧匹配，默认最多 500 篇；填 0 表示不限。</div>
+        </div>
       </div>
-    </div>
-    <div class="row g-2 align-items-end">
-      <div class="col-6 md:col-2">
-        <label class="form-label" for="attachLimit">数量上限</label>
-        <input class="form-control form-control-sm" id="attachLimit" type="number" name="limit" min="0"
-               value="{{ scope.limit }}" placeholder="0 表示不限">
-      </div>
-      <div class="col-6 md:col-2">
-        <label class="form-label" for="attachDateField">期限口径</label>
-        <select class="form-control form-control-sm" id="attachDateField" name="date_field">
-          {% for value, label in scope_date_fields %}
-            <option value="{{ value }}"{% if scope.date_field == value %} selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-6 md:col-2">
-        <label class="form-label" for="attachDateFrom">起始日期</label>
-        <input class="form-control form-control-sm" id="attachDateFrom" type="date" name="date_from" value="{{ scope.date_from }}">
-      </div>
-      <div class="col-6 md:col-2">
-        <label class="form-label" for="attachDateTo">截止日期</label>
-        <input class="form-control form-control-sm" id="attachDateTo" type="date" name="date_to" value="{{ scope.date_to }}">
-      </div>
-      <div class="col-12 md:col-4">
-        <div class="form-text mb-0">按记录号从新到旧匹配，默认最多 500 篇；填 0 表示不限。</div>
-      </div>
-    </div>
-  </form>
-</div>
+    </form>
+  </div>
+</section>
 
 {% if name %}
-  <div class="card card-body">
-    {% if conflict %}
-      {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=conflict only %}
-    {% else %}
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 class="h5 mb-0">匹配结果</h2>
+  {% if conflict %}
+    {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=conflict only %}
+  {% else %}
+    <section class="app-list">
+      <header class="app-list-head">
+        <h2 class="app-list-title">匹配结果</h2>
         <span class="badge badge-subtle theme-secondary">
           共 {{ matched_total }} 篇{% if scope_truncated %}（范围内共 {{ scope_total }} 篇，按上限取最近 {{ matched_total }} 篇）{% endif %}
         </span>
-      </div>
+      </header>
 
       {% if existing %}
-        <p class="fg-3 small mb-2">同名标签已存在：<span class="badge badge-subtle theme-secondary">ID={{ existing.id }}</span>，确认后将<strong>复用</strong>该标签挂接。</p>
+        <p class="small fg-3 mt-2 mb-2">同名标签已存在：<span class="badge badge-subtle theme-secondary">ID={{ existing.id }}</span>，确认后将<strong>复用</strong>该标签挂接。</p>
       {% else %}
-        <p class="fg-3 small mb-2">同名标签不存在，确认后将创建新专栏标签并批量挂接。</p>
+        <p class="small fg-3 mt-2 mb-2">同名标签不存在，确认后将创建新专栏标签并批量挂接。</p>
       {% endif %}
 
       {% if samples %}
-        <div class="table-card mb-3">
-          <div class="table-responsive">
-            <table class="table table-hover table-sm mb-0">
-              <thead><tr><th scope="col" class="w-6">记录号</th><th scope="col">标题样例（最新 30 条）</th><th scope="col" class="w-6">命中位置</th></tr></thead>
-              <tbody>
-                {% for row in samples %}
-                  <tr><td class="font-tabular-nums">{{ row.id }}</td><td title="{{ row.title }}">{{ row.title }}</td><td>{{ row.hit }}</td></tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
+        <div class="table-responsive mb-3">
+          <table class="table table-hover app-table mb-0">
+            <thead>
+              <tr>
+                <th scope="col" class="w-6">记录号</th>
+                <th scope="col">标题样例（最新 30 条）</th>
+                <th scope="col" class="w-6">命中位置</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in samples %}
+                <tr>
+                  <td class="font-tabular-nums">{{ row.id }}</td>
+                  <td class="col-title"><span class="text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
+                  <td>{{ row.hit }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
       {% else %}
         {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message="没有匹配的稿件。" only %}
       {% endif %}
 
-      {% if matched_total and not conflict %}
+      {% if matched_total %}
         <form method="post" action="{% url 'tag_attach_apply' %}" class="mt-3"
               data-confirm="确认为 {{ matched_total }} 篇匹配稿件{% if existing %}复用{% else %}创建{% endif %}标签并挂接？">
           {% csrf_token %}
@@ -114,10 +139,10 @@
           <button class="btn-solid theme-primary btn-sm" type="submit">
             <i class="bi bi-magic me-1"></i>确认挂接
           </button>
-          <p class="fg-3 small mt-1 mb-0">按当前数量与期限范围处理，挂接前自动排除已挂接的稿件，可安全重复执行。</p>
+          <div class="form-text mt-2">按当前数量与期限范围处理，挂接前自动排除已挂接的稿件，可安全重复执行。</div>
         </form>
       {% endif %}
-    {% endif %}
-  </div>
+    </section>
+  {% endif %}
 {% endif %}
 {% endblock %}

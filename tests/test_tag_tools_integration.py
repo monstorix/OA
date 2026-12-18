@@ -68,6 +68,17 @@ def _save_rule(client, **payload):
     return client.post(reverse("tag_rules"), data)
 
 
+def test_tag_workspace_pages_follow_standard_layout(editor_client):
+    Tag.objects.create(name="__layout_tag__", kind=3)
+    for url_name in ("tags_list", "tag_rules", "tag_attach", "tag_maint", "tag_cleanup"):
+        response = editor_client.get(reverse(url_name))
+        assert response.status_code == 200, url_name
+    assert 'class="app-list"' in editor_client.get(reverse("tags_list")).content.decode("utf-8")
+    rules_html = editor_client.get(reverse("tag_rules")).content.decode("utf-8")
+    for section in ("归类目标", "关键词条件", "语义信号", "规则设置"):
+        assert section in rules_html
+
+
 def test_rule_multi_target_parallel_and_exclusive(editor_client):
     type_tag = Tag.objects.create(name="__mt_type__", kind=2)
     col_a = Tag.objects.create(name="__mt_col_a__", kind=3)
