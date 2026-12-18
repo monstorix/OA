@@ -139,6 +139,7 @@ def score_page(request):
     tag_filter = _int(request.GET.get("tg"))
 
     month_docs = (Doc.objects
+                  .select_related("platform")
                   .filter(submitted_at__gte=start, submitted_at__lt=end)
                   .filter(platform_service.scorable_q())
                   .filter(doclist.pool_q(doclist.archive_include_enabled())))
@@ -178,7 +179,7 @@ def score_page(request):
     pairs: list[str] = []
     for doc in docs:
         participants = bind.get(doc.id, [])
-        platform = platform_service.platform_for_doc(doc.platform_id)
+        platform = platform_service.platform_for_doc(doc.platform)
         status_code = status_of(doc.status)
         row = {
             "doc": doc,

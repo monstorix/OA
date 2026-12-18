@@ -121,9 +121,45 @@ def default_code() -> str:
     return default_platform()["code"]
 
 
-def platform_for_doc(platform_code) -> dict:
-    """按稿件平台编码找平台；空值或未知回退默认平台。"""
-    return by_code(platform_code) or default_platform()
+_PLATFORM_FIELDS = (
+    "code", "name", "color", "icon", "sortno", "enabled",
+    "is_default", "doctype_label", "scorable",
+)
+
+
+def platform_to_dict(platform) -> dict:
+    """把 Platform 模型或已有 dict 转成页面/模板使用的快照字典。"""
+    if isinstance(platform, dict):
+        return platform
+    return {name: getattr(platform, name, None) for name in _PLATFORM_FIELDS}
+
+
+def platform_for_doc(platform_or_code, platform_map: dict[str, dict] | None = None) -> dict:
+    """按稿件平台对象/编码取平台快照；空值或未知回退默认平台。
+
+    读路径应优先传 `select_related("platform")` 取出的 `doc.platform`，或传入
+    一次性加载的 `platform_map`，避免在列表/扫描循环里逐行回查平台表。
+    """
+    if platform_or_code is not None and not isinstance(platform_or_code, (str, int)):
+        if hasattr(platform_or_code, "code"):
+            return platform_to_dict(platform_or_code)
+    code = str(platform_or_code or "").strip()
+    if platform_map is not None:
+        found = platform_map.get(code)
+        if found is not None:
+            return found
+        rows = list(platform_map.values())
+        for item in rows:
+            if item.get("is_default") and item.get("enabled"):
+                return item
+        for item in rows:
+            if item.get("code") == DEFAULT_CODE:
+                return item
+        for item in rows:
+            if item.get("enabled"):
+                return item
+        return rows[0] if rows else default_platform()
+    return by_code(code) or default_platform()
 
 
 def resolve_platform(raw) -> dict | None:

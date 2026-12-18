@@ -216,7 +216,7 @@ def rd_pick(request):
     status_raw = (request.GET.get("status") or "").strip()
     gjdate = parse_date(request.GET.get("gj"))
     rd_id = to_int(request.GET.get("rd"), 0)
-    queryset = Doc.objects.all()
+    queryset = Doc.objects.select_related("platform")
     if selected_platform:
         queryset = queryset.filter(platform_service.doc_filter(selected_platform))
     if status_raw in ("0", "1", "2"):
@@ -246,7 +246,7 @@ def rd_pick(request):
         main_name = reporters.get(doc.reporter_id, "") or ""
         extra = coops.get(doc.id, [])
         display = "、".join([name for name in [main_name, *extra] if name])
-        platform = platform_service.platform_for_doc(doc.platform_id)
+        platform = platform_service.platform_for_doc(doc.platform)
         items.append(
             {
                 "id": doc.id,

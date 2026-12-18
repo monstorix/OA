@@ -589,6 +589,7 @@ def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
 
     prepared = prepare_rules(rules)
     need_signals = any(item.thresholds for item in prepared)
+    platform_map = platform_service.platform_map()
     doc_ids = [int(doc["id"]) for doc in docs]
     if existing_tags is None:
         existing_tags = tag_map_for_docs(doc_ids)
@@ -597,7 +598,8 @@ def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
         doc_id = int(doc["id"])
         facts = facts_from_row(doc, need_signals=need_signals)
         suggestion = suggest_from_facts(facts, prepared)
-        current_info = platform_service.platform_for_doc(doc.get("platform_id"))
+        current_info = platform_service.platform_for_doc(
+            doc.get("platform_id"), platform_map)
         tags = existing_tags.get(doc_id, [])
         current_types = [tag for tag in tags if tag["kind"] == 2]
         current_columns = [tag for tag in tags if tag["kind"] == 3]
@@ -674,6 +676,7 @@ def scan_docs_for_rules(
             "rows": [], "scanned_count": 0, "changed_count": 0, "sample": [],
         }
     need_signals = any(item.thresholds for item in prepared)
+    platform_map = platform_service.platform_map()
     fields = ["id", "title", "title_plain", "plain", "platform_id"]
     if need_signals:
         fields.append("content")
@@ -691,7 +694,8 @@ def scan_docs_for_rules(
             doc_id = int(row["id"])
             facts = facts_from_row(row, need_signals=need_signals)
             suggestion = suggest_from_facts(facts, prepared)
-            current_info = platform_service.platform_for_doc(row.get("platform_id"))
+            current_info = platform_service.platform_for_doc(
+                row.get("platform_id"), platform_map)
             suggested = suggestion["platform"]
             platform_changed = bool(
                 apply_platform

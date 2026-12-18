@@ -51,7 +51,7 @@ def _include_deleted(request) -> bool:
 
 
 def _doc_queryset(include_deleted: bool, api_scope):
-    qs = api_scope.filter_docs(Doc.objects.all())
+    qs = api_scope.filter_docs(Doc.objects.select_related("platform"))
     if not include_deleted:
         qs = qs.filter(deleted_at__isnull=True)
     return qs
@@ -83,7 +83,7 @@ def _reporter_names(docs) -> dict[int, str]:
 
 
 def _platform_brief(doc: Doc) -> dict:
-    platform = platform_service.platform_for_doc(doc.platform_id)
+    platform = platform_service.platform_for_doc(doc.platform)
     return {
         "code": platform["code"],
         "name": platform["name"],

@@ -172,7 +172,7 @@ def doc_print(request, doc_id: int = 0):
         doc_id = to_int(request.POST.get("doc_id"), 0)
     doc = None
     if doc_id:
-        doc = Doc.objects.filter(pk=doc_id).first()
+        doc = Doc.objects.filter(pk=doc_id).select_related("platform").first()
         if doc is None:
             return HttpResponse(
                 "稿件不存在", status=404, content_type="text/plain; charset=utf-8")
@@ -292,7 +292,8 @@ def doc_batch_download(request):
     if len(ids) > 100:
         return HttpResponseBadRequest("一次最多打包 100 篇稿件")
     user = request.user
-    queryset = Doc.objects.filter(id__in=ids).filter(scope.filter_q(user))
+    queryset = (Doc.objects.filter(id__in=ids).select_related("platform")
+                .filter(scope.filter_q(user)))
     found = {doc.id: doc for doc in queryset}
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     if not docs:
@@ -394,7 +395,7 @@ def doc_batch_download(request):
 
 def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
     """稿件模板的头部令牌；用户自行决定模板里保留哪些字段。"""
-    platform = platform_service.platform_for_doc(doc.platform_id)
+    platform = platform_service.platform_for_doc(doc.platform)
     main_name = users.get(doc.reporter_id, "")
     coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])

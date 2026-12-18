@@ -73,7 +73,7 @@ def doc_list(request):
         platform_service.resolve_platform(platform_raw) if platform_raw else None
     )
     type_filter = selected_platform["code"] if selected_platform else ""
-    queryset = (Doc.objects.all()
+    queryset = (Doc.objects.select_related("platform")
                 .filter(doc_scope.filter_q(user))
                 .defer("content", "plain"))
     if pool_filter in ("0", "1", "all"):
@@ -118,7 +118,7 @@ def doc_list(request):
     for doc in docs:
         status = _status(doc.status)
         dtype = doc.platform_id or platform_service.default_code()
-        platform = platform_service.platform_for_doc(dtype)
+        platform = platform_service.platform_for_doc(doc.platform)
         rows.append(
             {
                 "id": doc.id,

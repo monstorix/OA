@@ -122,7 +122,7 @@ def doc_search(request):
         # 可见范围由身份组权限决定（own / group / all），与预览口径一致；
         # 回收站（deleted_at）与冷备池（pool=1）默认不进检索——与稿件库同口径，
         # 否则「移入冷备池」后列表消失了、检索里还能搜到，看起来就像没生效。
-        queryset = Doc.objects.all().filter(doc_scope.filter_q(user)).filter(
+        queryset = Doc.objects.select_related("platform").filter(doc_scope.filter_q(user)).filter(
             doclist_mod.pool_q(doclist_mod.archive_include_enabled())
         )
         if kw:
@@ -198,7 +198,7 @@ def doc_search(request):
         for doc in docs:
             status = status_of(doc.status)
             dtype = doc.platform_id or platform_service.default_code()
-            platform = platform_service.platform_for_doc(dtype)
+            platform = platform_service.platform_for_doc(doc.platform)
             own = is_editor or doc.reporter_id == user.id or doc.id in own_ids
             rows.append(
                 {
@@ -332,11 +332,12 @@ def doc_search(request):
 @role_required()
 def doc_preview(request, doc_id: int):
     # 回收站里的稿子直接当不存在（避免软删后还能通过直链读到正文）
-    doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
+    doc = get_object_or_404(
+        Doc.objects.select_related("platform"), pk=doc_id, deleted_at__isnull=True)
     # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
         raise Http404
-    platform = platform_service.platform_for_doc(doc.platform_id)
+    platform = platform_service.platform_for_doc(doc.platform)
     status = status_of(doc.status)
     reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])

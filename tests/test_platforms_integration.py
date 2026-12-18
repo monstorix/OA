@@ -18,6 +18,9 @@ from core.api.auth import create_token
 from core.auth import populate_session
 from core.docform_common import _doc_values
 from core.docs_export import _doc_tokens
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
 from core.models import (
     Doc, DocReporter, OAUser, Platform, Tag, TagRule,
 )
@@ -413,6 +416,24 @@ def test_platform_scoring_output_labels_and_api(editor_client):
     token_html = token_page.content.decode("utf-8")
     assert 'name="types" value="wechat"' in token_html
     assert "微信" in token_html
+
+
+def test_doc_list_platform_read_has_no_per_row_queries(editor_client):
+    """稿件列表预取平台外键，平台查询次数不随稿件行数增长。"""
+    def platform_query_count(params):
+        with CaptureQueriesContext(connection) as ctx:
+            response = editor_client.get(reverse("docs_list"), params)
+        assert response.status_code == 200
+        return sum(
+            1 for item in ctx.captured_queries
+            if 'FROM "platforms"' in item["sql"]
+        )
+
+    _make_doc("__平台_N+1_1__", doc_type="standard")
+    baseline = platform_query_count({"platform": "standard"})
+    for index in range(2, 6):
+        _make_doc("__平台_N+1_%d__" % index, doc_type="standard")
+    assert platform_query_count({"platform": "standard"}) == baseline
 
 
 def test_scoring_toggle_platform(editor_client):

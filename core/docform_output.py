@@ -127,7 +127,7 @@ def _docform_items(context: dict, docs, overrides: dict | None = None) -> list[d
     for index, doc in enumerate(docs, start=1):
         values = _doc_values(doc, title_prefix_for("docform"))
         correction = (overrides or {}).get(str(doc.id), {})
-        platform = platform_service.platform_for_doc(doc.platform_id)
+        platform = platform_service.platform_for_doc(doc.platform)
         if "platform" in correction:
             chosen = platform_service.resolve_platform(correction["platform"])
             if chosen is not None:
@@ -377,7 +377,8 @@ def docform_proof_data(request):
     # 校订表不显示正文：跳过 DocContent/DocPlain，避免为大字段付出读取成本
     found = {
         doc.id: doc
-        for doc in Doc.objects.filter(id__in=ids).defer("content", "plain")
+        for doc in Doc.objects.filter(id__in=ids)
+        .select_related("platform").defer("content", "plain")
     }
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     if not docs:
@@ -388,7 +389,7 @@ def docform_proof_data(request):
         doc_values = _doc_values(
             doc, title_prefix_for("docform"), with_content=False)
         status = to_int(doc.status, 0)
-        platform = platform_service.platform_for_doc(doc.platform_id)
+        platform = platform_service.platform_for_doc(doc.platform)
         rows.append({
             "id": doc.id,
             "seq": index,

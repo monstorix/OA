@@ -124,7 +124,7 @@ def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     return type_name, "、".join(columns)
 
 def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
-    doc = Doc.objects.filter(pk=doc_id).first()
+    doc = Doc.objects.filter(pk=doc_id).select_related("platform").first()
     if doc is None:
         return None
     reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or ""
@@ -137,7 +137,7 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
     else:
         reporter_display = "、".join(coops)
 
-    platform = platform_service.platform_for_doc(doc.platform_id)
+    platform = platform_service.platform_for_doc(doc.platform)
     type_tag, col_tags = _doc_tag_parts(doc.id)
     prefix = prefix_text(title_prefix, platform["name"], type_tag, col_tags)
     title = prefix + (doc.title or "")
