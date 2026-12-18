@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from urllib.parse import quote
 
 from django.db import transaction
@@ -23,6 +23,13 @@ from core.doclist import collaborator_map as _collaborator_map
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
+from core.forms import (
+    ArchiveApplyForm,
+    ArchiveFilterForm,
+    DocsBatchClassifyApplyForm,
+    DocsBatchTagForm,
+    DocsIdsForm,
+)
 from core import doc_classify, doclist, office_pdf, platforms as platform_service, rbac
 from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
@@ -30,7 +37,7 @@ from core.doclist import tag_map as _tag_map
 from core.models import Doc, DocTag, OAUser, SiteSetting, Tag
 
 from core import scope as doc_scope
-from core.common import is_editor, paginate, parse_date, parse_ids, to_int
+from core.common import is_editor, paginate, to_int
 
 ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
 SORT_KEYS = {"id", "play", "submit", "reporter"}
@@ -231,16 +238,16 @@ def doc_batch_tag(request):
     denied = require_perm(request, "docs.tag")
     if denied:
         return denied
-    ids = parse_ids(request.POST)
-    tag_id = to_int(request.POST.get("tagid"), 0)
-    platform_raw = (request.POST.get("platform") or "").strip()
+    form = DocsBatchTagForm(request.POST)
+    form.is_valid()
+    ids = form.cleaned_data["ids"]
+    tag_id = form.cleaned_data["tagid"]
+    platform_raw = form.cleaned_data["platform"]
     chosen_platform = (
         platform_service.resolve_platform(platform_raw) if platform_raw else None
     )
     apply_platform = chosen_platform is not None
-    next_url = request.POST.get("next") or "/docs/"
-    if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
-        next_url = "/docs/"
+    next_url = form.cleaned_data["next"]
     tag = Tag.objects.filter(pk=tag_id).first() if tag_id else None
     tag_valid = tag is not None and to_int(tag.kind, 3) in (2, 3)
     if not ids or (not tag_valid and not apply_platform) or (tag is not None and not tag_valid):
@@ -305,19 +312,14 @@ def docs_batch_classify_preview(request):
             status=403,
             json_dumps_params={"ensure_ascii": False},
         )
-    ids = parse_ids(request.GET.getlist("ids") or [request.GET.get("ids", "")])
-    if not ids:
+    form = DocsIdsForm(request.GET, max_count=100)
+    if not form.is_valid():
         return JsonResponse(
-            {"ok": False, "msg": "请先勾选稿件"},
+            {"ok": False, "msg": form.first_error},
             status=400,
             json_dumps_params={"ensure_ascii": False},
         )
-    if len(ids) > 100:
-        return JsonResponse(
-            {"ok": False, "msg": "一次最多处理 100 篇，请缩小选择范围"},
-            status=400,
-            json_dumps_params={"ensure_ascii": False},
-        )
+    ids = form.cleaned_data["ids"]
     rules = doc_classify.load_rules()
     need_signals = doc_classify.rules_need_signals(rules)
     fields = ["id", "title", "title_plain", "plain", "platform_id"]
@@ -344,10 +346,10 @@ def docs_batch_classify_apply(request):
     denied = require_perm(request, "docs.tag")
     if denied:
         return denied
-    ids = parse_ids(request.POST)
-    next_url = request.POST.get("next") or "/docs/"
-    if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
-        next_url = "/docs/"
+    form = DocsBatchClassifyApplyForm(request.POST)
+    form.is_valid()
+    ids = form.cleaned_data["ids"]
+    next_url = form.cleaned_data["next"]
     if not ids:
         separator = "&" if "?" in next_url else "?"
         return redirect(f"{next_url}{separator}classified=1&scanned=0&platform=0&type=0&columns=0")
@@ -355,10 +357,10 @@ def docs_batch_classify_apply(request):
     summary = doc_classify.apply_classification(
         ids,
         rules,
-        apply_platform=request.POST.get("apply_platform") in ("1", "on"),
-        apply_type=request.POST.get("apply_type") in ("1", "on"),
-        apply_columns=request.POST.get("apply_columns") in ("1", "on"),
-        fill_type_only=request.POST.get("fill_type_only") in ("1", "on"),
+        apply_platform=form.cleaned_data["apply_platform"],
+        apply_type=form.cleaned_data["apply_type"],
+        apply_columns=form.cleaned_data["apply_columns"],
+        fill_type_only=form.cleaned_data["fill_type_only"],
     )
     separator = "&" if "?" in next_url else "?"
     return redirect(
@@ -438,43 +440,10 @@ def recycle_purge(request, doc_id: int):
 
 
 def _archive_filters(data) -> tuple:
-    """解析归档条件（GET 预览与 POST 执行共用同一解析）。
-
-    两种口径**互斥**（分段切换，不组合）——语义清晰优先，用户不必猜
-    「记者和日期是同时选还是只能选一种」：
-    - reporter：勾选的记者（可多选）；
-    - date：播出日期起止范围。
-    返回 (mode, Q 或 None, 描述文案)；条件为空时 Q 为 None。
-    """
-    mode = data.get("mode") if data.get("mode") in ("reporter", "date") else "reporter"
-    if mode == "reporter":
-        ids = [to_int(v, 0) for v in data.getlist("reporters") if to_int(v, 0)]
-        if not ids:
-            return mode, None, "未选择记者"
-        names = list(
-            OAUser.objects.filter(id__in=ids).values_list("username", flat=True)
-        )
-        desc = "记者：%s" % ("、".join(n or "#%d" % i for n, i in zip(names, ids)) or str(ids))
-        return mode, Q(reporter_id__in=ids), desc
-    f, t = (data.get("from") or "").strip(), (data.get("to") or "").strip()
-    if not f and not t:
-        return mode, None, "未填写日期范围"
-    q = Q()
-    desc = "播出日期："
-    if f:
-        start = parse_date(f)
-        if start is None:
-            return mode, None, "起始日期格式不正确（应 YYYY-MM-DD）"
-        q &= Q(play_at__gte=start)
-        desc += f + " 起"
-    if t:
-        end = parse_date(t)
-        if end is None:
-            return mode, None, "结束日期格式不正确（应 YYYY-MM-DD）"
-        # 结束日含当天：用「小于次日 0 点」而非「<= 当天」，且能继续走 gjdata 索引
-        q &= Q(play_at__lt=end + timedelta(days=1))
-        desc += (" ~ " if f else "") + t + " 止"
-    return mode, q, desc
+    """解析归档条件（GET 预览与 POST 执行共用同一解析）。"""
+    form = ArchiveFilterForm(data if data is not None else {})
+    form.is_valid()
+    return form.result()
 
 
 @role_required()
@@ -576,11 +545,13 @@ def archive_apply(request):
     denied = require_perm(request, "docs.archive.manage")
     if denied:
         return denied
-    action = request.POST.get("action")
+    form = ArchiveApplyForm(request.POST)
+    form.is_valid()
+    action = form.cleaned_data["action"]
 
     if action == "set_include":
         # 「把冷备池纳入查询」是站点级开关（site_settings.archive_include）
-        on = "1" if (request.POST.get("on") or "") == "1" else ""
+        on = "1" if form.cleaned_data["on"] == "1" else ""
         with transaction.atomic():
             SiteSetting.objects.update_or_create(
                 setting_key="archive_include", defaults={"setting_value": on}
@@ -594,19 +565,13 @@ def archive_apply(request):
 
     if action not in ("archive", "restore"):
         return redirect(reverse("archive_view"))
-    mode, q, desc = _archive_filters(request.POST)
+    mode, q, desc = form.result()
     if q is None:
         # 空选择/非法日期不能静默跳回（用户会以为点了没反应）：把原因带回页面
         return redirect(reverse("archive_view") + "?result=" + quote(desc) + "&level=warn")
 
-    reporter_ids = (
-        [to_int(v, 0) for v in request.POST.getlist("reporters") if to_int(v, 0)]
-        if mode == "reporter" else []
-    )
-    date_from = date_to = None
-    if mode == "date":
-        date_from = parse_date(request.POST.get("from"))
-        date_to = parse_date(request.POST.get("to"))
+    reporter_ids = form.reporter_ids()
+    date_from, date_to = form.date_range()
 
     into_pool = 1 if action == "archive" else 0
     with transaction.atomic():

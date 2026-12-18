@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import re
 from collections import OrderedDict
-from datetime import date
+from datetime import date, timedelta
 
 from django import forms
+from django.db.models import Q
 
-from core.common import password_error, to_int, username_error
+from core.common import parse_date, parse_ids, password_error, to_int, username_error
 from core.models import OAUser, Platform, Tag, TagRule
+from core.print_corrections import DOCFORM_FIELDS, RUNDOWN_HEAD_FIELDS, RUNDOWN_ITEM_FIELDS
 from core.tagconfig import tag_color
 
 
@@ -896,3 +898,523 @@ class RoleDeleteForm(forms.Form):
             if messages:
                 return messages[0]
         return ""
+
+
+# ---------------------------------------------------------------------------
+# 标签挂接 / 清理与重建（core.tags_views）
+# ---------------------------------------------------------------------------
+
+SCOPE_DEFAULT_LIMIT = 500
+SCOPE_MAX_LIMIT = 100000
+SCOPE_DATE_FIELDS = (
+    ("submitted_at", "提交时间"),
+    ("play_at", "播出日期"),
+)
+_SCOPE_DATE_FIELD_ALIASES = {"DocData": "submitted_at", "gjdata": "play_at"}
+_SCOPE_DATE_FIELD_NAMES = {value for value, _label in SCOPE_DATE_FIELDS}
+
+
+def _on(raw) -> bool:
+    """页面勾选/开关的旧口径：只认 `1` 与 `on`。"""
+    return str(raw or "").strip() in ("1", "on")
+
+
+def norm_scope_date_field(raw) -> str:
+    """日期字段参数归一：兼容旧列表页字段名，未知值回落到提交时间。"""
+    text = str(raw or "").strip()
+    text = _SCOPE_DATE_FIELD_ALIASES.get(text, text)
+    return text if text in _SCOPE_DATE_FIELD_NAMES else "submitted_at"
+
+
+def normalize_tag_name(raw) -> str:
+    """专栏名规范化：去掉用户可能一并粘贴的【】，保留内部空格。"""
+    text = (raw or "").strip().replace("【", "").replace("】", "").strip()
+    return text[:50]
+
+
+class TagScopeForm(forms.Form):
+    """挂接/清理共用的数量上限与日期范围。"""
+
+    limit = forms.CharField(required=False)
+    date_field = forms.CharField(required=False)
+    date_from = forms.CharField(required=False)
+    date_to = forms.CharField(required=False)
+    include_deleted = forms.CharField(required=False)
+
+    def __init__(self, *args, default_limit: int = SCOPE_DEFAULT_LIMIT, **kwargs):
+        self.default_limit = default_limit
+        super().__init__(*args, **kwargs)
+
+    def clean_limit(self):
+        raw = (self.cleaned_data.get("limit") or "").strip()
+        if raw == "":
+            raw = str(self.default_limit) if self.default_limit else ""
+        limit = max(0, to_int(raw, 0))
+        return min(limit, SCOPE_MAX_LIMIT)
+
+    def clean_date_field(self):
+        return norm_scope_date_field(self.cleaned_data.get("date_field"))
+
+    def clean_date_from(self):
+        return parse_date(self.cleaned_data.get("date_from"))
+
+    def clean_date_to(self):
+        return parse_date(self.cleaned_data.get("date_to"))
+
+    def clean_include_deleted(self):
+        return _on(self.cleaned_data.get("include_deleted"))
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("date_from"), data.get("date_to")
+        if start and end and start > end:
+            data["date_from"], data["date_to"] = end, start
+        return data
+
+    def scope(self) -> dict:
+        data = self.cleaned_data
+        start, end = data.get("date_from"), data.get("date_to")
+        return {
+            "limit": int(data.get("limit") or 0),
+            "date_field": data.get("date_field") or "submitted_at",
+            "date_from": start.strftime("%Y-%m-%d") if start else "",
+            "date_to": end.strftime("%Y-%m-%d") if end else "",
+            "include_deleted": bool(data.get("include_deleted")),
+        }
+
+
+class TagAttachForm(TagScopeForm):
+    """旧稿专栏标签挂接表单：名称、匹配方式、颜色与范围。"""
+
+    name = forms.CharField(required=False)
+    mode = forms.CharField(required=False)
+    color = forms.CharField(required=False)
+
+    def clean_name(self):
+        return normalize_tag_name(self.cleaned_data.get("name"))
+
+    def clean_mode(self):
+        return "any" if (self.cleaned_data.get("mode") or "") == "any" else "marker"
+
+    def clean_color(self):
+        return tag_color(self.cleaned_data.get("color"))
+
+
+class TagCleanupForm(TagScopeForm):
+    """统一清理与重建表单：动作、清理选项与范围。"""
+
+    action = forms.CharField(required=False)
+    clear_type = forms.CharField(required=False)
+    clear_columns = forms.CharField(required=False)
+    reset_platform = forms.CharField(required=False)
+    rebuild = forms.CharField(required=False)
+
+    def clean_action(self):
+        return (self.cleaned_data.get("action") or "").strip()
+
+    def clean_clear_type(self):
+        return _on(self.cleaned_data.get("clear_type"))
+
+    def clean_clear_columns(self):
+        return _on(self.cleaned_data.get("clear_columns"))
+
+    def clean_reset_platform(self):
+        return _on(self.cleaned_data.get("reset_platform"))
+
+    def clean_rebuild(self):
+        return _on(self.cleaned_data.get("rebuild"))
+
+    def options(self) -> dict:
+        data = self.cleaned_data
+        return {
+            "clear_type": bool(data.get("clear_type")),
+            "clear_columns": bool(data.get("clear_columns")),
+            "reset_platform": bool(data.get("reset_platform")),
+            "rebuild": bool(data.get("rebuild")),
+            "include_deleted": bool(data.get("include_deleted")),
+        }
+
+
+# ---------------------------------------------------------------------------
+# 稿件批量操作与归档筛选（core.docs_list）
+# ---------------------------------------------------------------------------
+
+def _safe_next_url(raw) -> str:
+    next_url = raw or "/docs/"
+    if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
+        return "/docs/"
+    return next_url
+
+
+class DocsBatchTagForm(forms.Form):
+    """批量挂接标签/平台。"""
+
+    ids = _StringListField(required=False)
+    tagid = forms.CharField(required=False)
+    platform = forms.CharField(required=False)
+    next = forms.CharField(required=False)
+
+    def clean_ids(self):
+        return parse_ids(self.cleaned_data.get("ids") or [])
+
+    def clean_tagid(self):
+        return to_int(self.cleaned_data.get("tagid"), 0)
+
+    def clean_platform(self):
+        return (self.cleaned_data.get("platform") or "").strip()
+
+    def clean_next(self):
+        return _safe_next_url(self.cleaned_data.get("next"))
+
+
+class DocsBatchClassifyApplyForm(forms.Form):
+    """批量归类应用：稿件范围、写回开关与返回地址。"""
+
+    ids = _StringListField(required=False)
+    next = forms.CharField(required=False)
+    apply_platform = forms.CharField(required=False)
+    apply_type = forms.CharField(required=False)
+    apply_columns = forms.CharField(required=False)
+    fill_type_only = forms.CharField(required=False)
+
+    def clean_ids(self):
+        return parse_ids(self.cleaned_data.get("ids") or [])
+
+    def clean_next(self):
+        return _safe_next_url(self.cleaned_data.get("next"))
+
+    def clean_apply_platform(self):
+        return _on(self.cleaned_data.get("apply_platform"))
+
+    def clean_apply_type(self):
+        return _on(self.cleaned_data.get("apply_type"))
+
+    def clean_apply_columns(self):
+        return _on(self.cleaned_data.get("apply_columns"))
+
+    def clean_fill_type_only(self):
+        return _on(self.cleaned_data.get("fill_type_only"))
+
+
+class DocsIdsForm(forms.Form):
+    """批量操作的稿件 id 列表：去重、数量上限与空选择提示。"""
+
+    ids = _StringListField(required=False)
+
+    def __init__(self, *args, max_count: int = 0, **kwargs):
+        self.max_count = max_count
+        super().__init__(*args, **kwargs)
+
+    def clean_ids(self):
+        ids = parse_ids(self.cleaned_data.get("ids") or [])
+        if not ids:
+            raise forms.ValidationError("请先勾选稿件", code="empty")
+        if self.max_count and len(ids) > self.max_count:
+            raise forms.ValidationError(
+                "一次最多处理 %d 篇，请缩小选择范围" % self.max_count, code="max")
+        return ids
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+
+class ArchiveFilterForm(forms.Form):
+    """存储池归档条件：记者多选与播出日期范围二选一。"""
+
+    mode = forms.CharField(required=False)
+    reporters = _StringListField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # `from` 是 Python 关键字，作为动态字段挂在实例字段表上。
+        self.fields["from"] = forms.CharField(required=False)
+        self.fields["to"] = forms.CharField(required=False)
+
+    def clean_mode(self):
+        return "date" if (self.cleaned_data.get("mode") or "") == "date" else "reporter"
+
+    def clean_reporters(self):
+        values: list[int] = []
+        for raw in self.cleaned_data.get("reporters") or []:
+            value = to_int(raw, 0)
+            if value:
+                values.append(value)
+        return values
+
+    def clean_from(self):
+        return (self.cleaned_data.get("from") or "").strip()
+
+    def clean_to(self):
+        return (self.cleaned_data.get("to") or "").strip()
+
+    def result(self) -> tuple:
+        """返回 (mode, Q 或 None, 描述文案)，与旧 `_archive_filters` 一致。"""
+        mode = self.cleaned_data.get("mode") or "reporter"
+        if mode == "reporter":
+            ids = self.cleaned_data.get("reporters") or []
+            if not ids:
+                return mode, None, "未选择记者"
+            names = list(
+                OAUser.objects.filter(id__in=ids).values_list("username", flat=True)
+            )
+            desc = "记者：%s" % (
+                "、".join(n or "#%d" % i for n, i in zip(names, ids)) or str(ids))
+            return mode, Q(reporter_id__in=ids), desc
+        start_text = self.cleaned_data.get("from") or ""
+        end_text = self.cleaned_data.get("to") or ""
+        if not start_text and not end_text:
+            return mode, None, "未填写日期范围"
+        query = Q()
+        desc = "播出日期："
+        if start_text:
+            start = parse_date(start_text)
+            if start is None:
+                return mode, None, "起始日期格式不正确（应 YYYY-MM-DD）"
+            query &= Q(play_at__gte=start)
+            desc += start_text + " 起"
+        if end_text:
+            end = parse_date(end_text)
+            if end is None:
+                return mode, None, "结束日期格式不正确（应 YYYY-MM-DD）"
+            query &= Q(play_at__lt=end + timedelta(days=1))
+            desc += (" ~ " if start_text else "") + end_text + " 止"
+        return mode, query, desc
+
+    def reporter_ids(self) -> list[int]:
+        if (self.cleaned_data.get("mode") or "reporter") == "reporter":
+            return list(self.cleaned_data.get("reporters") or [])
+        return []
+
+    def date_range(self) -> tuple:
+        if (self.cleaned_data.get("mode") or "reporter") != "date":
+            return None, None
+        return (
+            parse_date(self.cleaned_data.get("from")),
+            parse_date(self.cleaned_data.get("to")),
+        )
+
+
+class ArchiveApplyForm(ArchiveFilterForm):
+    """存储池动作表单：动作、开关与归档条件。"""
+
+    action = forms.CharField(required=False)
+    on = forms.CharField(required=False)
+
+    def clean_action(self):
+        return (self.cleaned_data.get("action") or "").strip()
+
+    def clean_on(self):
+        return (self.cleaned_data.get("on") or "").strip()
+
+
+# ---------------------------------------------------------------------------
+# 串联单编排与打印校订（core.rd_edit / core.rd_output / core.docform_output）
+# ---------------------------------------------------------------------------
+
+class RundownMetaForm(forms.Form):
+    """串联单整单字段：标题必填，栏目/备注截断，模板方案仅在提交时更新。"""
+
+    title = forms.CharField(required=False)
+    colname = forms.CharField(required=False)
+    remark = forms.CharField(required=False)
+    template_code = forms.CharField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.has_template_code = self.is_bound and "template_code" in self.data
+
+    def clean_title(self):
+        title = (self.cleaned_data.get("title") or "").strip()[:100]
+        if not title:
+            raise forms.ValidationError("标题不能为空", code="title")
+        return title
+
+    def clean_colname(self):
+        return (self.cleaned_data.get("colname") or "").strip()[:50]
+
+    def clean_remark(self):
+        return (self.cleaned_data.get("remark") or "").strip()[:255]
+
+    def clean_template_code(self):
+        from core import rd_templates
+
+        return rd_templates.valid_profile_code(self.cleaned_data.get("template_code"))
+
+
+class RundownItemForm(forms.Form):
+    """串联单条目字段：时长归一、空白标题兜底与按字段截断。
+
+    `names` 用于整单保存时的 `rn_<id>_<suffix>` 动态字段名映射。
+    """
+
+    colname = forms.CharField(required=False)
+    title = forms.CharField(required=False)
+    reporter = forms.CharField(required=False)
+    duration = forms.CharField(required=False)
+    source = forms.CharField(required=False)
+    remark = forms.CharField(required=False)
+
+    def __init__(self, data=None, *, names: dict | None = None, **kwargs):
+        if names and data is not None:
+            data = {field: data.get(post_name, "") for field, post_name in names.items()}
+        super().__init__(data=data, **kwargs)
+
+    def clean_colname(self):
+        return (self.cleaned_data.get("colname") or "").strip()[:50]
+
+    def clean_title(self):
+        return (self.cleaned_data.get("title") or "").strip()[:200] or "（未命名）"
+
+    def clean_reporter(self):
+        return (self.cleaned_data.get("reporter") or "").strip()[:100]
+
+    def clean_duration(self):
+        from core.rd_common import _duration_norm
+
+        return _duration_norm(self.cleaned_data.get("duration"))[:20]
+
+    def clean_source(self):
+        return (self.cleaned_data.get("source") or "").strip()[:100]
+
+    def clean_remark(self):
+        return (self.cleaned_data.get("remark") or "").strip()[:255]
+
+
+class RundownAddDocForm(forms.Form):
+    doc_id = forms.CharField(required=False)
+
+    def clean_doc_id(self):
+        doc_id = to_int(self.cleaned_data.get("doc_id"), 0)
+        if doc_id <= 0:
+            raise forms.ValidationError("未指定稿件", code="doc")
+        return doc_id
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+
+class RundownSaveItemsForm(forms.Form):
+    """整单条目保存：解析行顺序并按动态字段名构造行表单。"""
+
+    rowOrder = forms.CharField(required=False)
+
+    _ITEM_FIELDS = (
+        ("col", "colname"),
+        ("title", "title"),
+        ("rep", "reporter"),
+        ("dur", "duration"),
+        ("src", "source"),
+        ("rem", "remark"),
+    )
+
+    def clean_rowOrder(self):
+        order: list[int] = []
+        for chunk in (self.cleaned_data.get("rowOrder") or "").split(","):
+            value = to_int(chunk, 0)
+            if value > 0:
+                order.append(value)
+        return order
+
+    def item_form(self, item_id: int) -> RundownItemForm:
+        names = {field: f"rn_{item_id}_{suffix}" for suffix, field in self._ITEM_FIELDS}
+        return RundownItemForm(self.data, names=names)
+
+
+class _CleanTextField(forms.CharField):
+    """打印校订文本字段：按 `clean_value` 清洗空白/控制字符并截断。"""
+
+    def __init__(self, limit: int, **kwargs):
+        self.limit = limit
+        super().__init__(required=False, **kwargs)
+
+    def to_python(self, value):
+        from core.print_corrections import clean_value
+
+        return clean_value(value, self.limit)
+
+
+class _DurationCleanField(_CleanTextField):
+    def to_python(self, value):
+        from core.rd_common import _duration_norm
+
+        return _duration_norm(value)[: self.limit]
+
+
+class RundownOverridesForm(forms.Form):
+    """串联单打印校订：只保留页面上真正改动过的字段。"""
+
+    _HEAD_FIELDS = (("title", "md_title"), ("colname", "md_colname"))
+    _ITEM_FIELDS = (
+        ("col", "colname"),
+        ("title", "title"),
+        ("rep", "reporter"),
+        ("dur", "duration"),
+        ("src", "source"),
+        ("rem", "remark"),
+    )
+
+    def __init__(self, data=None, *, rundown=None, rows=None, **kwargs):
+        self.rundown = rundown
+        self.rows = list(rows or [])
+        super().__init__(data=data, **kwargs)
+        for field, name in self._HEAD_FIELDS:
+            self.fields[name] = _CleanTextField(RUNDOWN_HEAD_FIELDS[field])
+        for row in self.rows:
+            for suffix, field in self._ITEM_FIELDS:
+                name = f"rn_{row['id']}_{suffix}"
+                if field == "duration":
+                    self.fields[name] = _DurationCleanField(RUNDOWN_ITEM_FIELDS[field])
+                else:
+                    self.fields[name] = _CleanTextField(RUNDOWN_ITEM_FIELDS[field])
+
+    def build(self) -> dict:
+        self.is_valid()
+        head = {}
+        for field, name in self._HEAD_FIELDS:
+            if not self.is_bound or name not in self.data:
+                continue
+            value = self.cleaned_data.get(name, "")
+            if value != (getattr(self.rundown, field) or ""):
+                head[field] = value
+        items = {}
+        for row in self.rows:
+            for suffix, field in self._ITEM_FIELDS:
+                name = f"rn_{row['id']}_{suffix}"
+                if not self.is_bound or name not in self.data:
+                    continue
+                value = self.cleaned_data.get(name, "")
+                if value != (row[field] or ""):
+                    items.setdefault(str(row["id"]), {})[field] = value
+        return {"h": head, "i": items}
+
+
+class DocformOverridesForm(forms.Form):
+    """审播单打印校订：按稿件收集 ``f_<id>_<field>`` 白名单字段。"""
+
+    def __init__(self, data=None, *, docs=(), **kwargs):
+        self.docs = list(docs or [])
+        super().__init__(data=data, **kwargs)
+        for doc in self.docs:
+            for field, limit in DOCFORM_FIELDS.items():
+                self.fields[f"f_{doc.id}_{field}"] = _CleanTextField(limit)
+
+    def raw_fields(self) -> dict:
+        self.is_valid()
+        raw = {}
+        for doc in self.docs:
+            fields = {}
+            for field in DOCFORM_FIELDS:
+                name = f"f_{doc.id}_{field}"
+                if self.is_bound and name in self.data:
+                    fields[field] = self.cleaned_data.get(name, "")
+            if fields:
+                raw[str(doc.id)] = fields
+        return raw

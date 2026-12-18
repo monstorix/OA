@@ -436,6 +436,38 @@ def test_doc_list_platform_read_has_no_per_row_queries(editor_client):
     assert platform_query_count({"platform": "standard"}) == baseline
 
 
+def test_archive_apply_forms_validate_and_log(editor_client):
+    reporter = OAUser.objects.create(username="__archive_rep__")
+    doc = Doc.objects.create(
+        title="__归档表单稿__", content="", reporter_id=reporter.id,
+        platform_id="standard", status=1, submitted_at=datetime(2026, 11, 10),
+        ver=1, row_ver=1,
+    )
+    no_reporter = editor_client.post(
+        reverse("archive_apply"), {"mode": "reporter", "action": "archive"})
+    assert no_reporter.status_code == 302
+    assert "level=warn" in no_reporter["Location"]
+
+    bad_date = editor_client.post(
+        reverse("archive_apply"), {"mode": "date", "from": "bad", "action": "archive"})
+    assert bad_date.status_code == 302
+    assert "level=warn" in bad_date["Location"]
+
+    archived = editor_client.post(
+        reverse("archive_apply"),
+        {"mode": "reporter", "reporters": str(reporter.id), "action": "archive"},
+    )
+    assert archived.status_code == 302 and "result=" in archived["Location"]
+    doc.refresh_from_db()
+    assert doc.pool == 1
+
+    editor_client.post(reverse("archive_apply"), {"action": "set_include", "on": "on"})
+    from core.models import SiteSetting
+
+    setting = SiteSetting.objects.get(setting_key="archive_include")
+    assert setting.setting_value == ""
+
+
 def test_scoring_toggle_platform(editor_client):
     platform = _add_platform(editor_client, "tv", "电视", scorable="0")
     reporter = OAUser.objects.create(username="__plat_tv_rep")

@@ -25,11 +25,11 @@ from core.print_corrections import (
     RUNDOWN_ITEM_FIELDS,
     VERSION as CORRECTION_VERSION,
     PayloadError,
-    clean_value,
     decode as decode_corrections,
     encode as encode_corrections,
     rundown_overrides,
 )
+from core.forms import RundownOverridesForm
 from core.http_utils import (
     DOCX_CONTENT_TYPE,
     ODS_CONTENT_TYPE,
@@ -53,7 +53,6 @@ from core.rd_common import (
     COL_LABELS,
     EDIT_KEYS,
     _duration_human,
-    _duration_norm,
     _duration_sum,
     _head_text,
     _item_rows,
@@ -527,30 +526,7 @@ def rd_print(request, rd_id: int):
 
 def _rundown_overrides_from_post(request, rundown: Rundown, rows: list[dict]) -> dict:
     """把编排页当前输入（``rn_*`` / ``md_*``）与库值比较，只保留真正改动。"""
-    head = {}
-    for field, name, limit in (("title", "md_title", 100),
-                               ("colname", "md_colname", 50)):
-        if name not in request.POST:
-            continue
-        value = clean_value(request.POST.get(name), limit)
-        if value != (getattr(rundown, field) or ""):
-            head[field] = value
-    items = {}
-    specs = (("col", "colname"), ("title", "title"), ("rep", "reporter"),
-             ("dur", "duration"), ("src", "source"), ("rem", "remark"))
-    for row in rows:
-        for suffix, field in specs:
-            name = f"rn_{row['id']}_{suffix}"
-            if name not in request.POST:
-                continue
-            if field == "duration":
-                # 与保存路径同口径：1:30 / 1分30秒 / 90 统一成 m:ss
-                value = _duration_norm(request.POST.get(name))[:20]
-            else:
-                value = clean_value(request.POST.get(name), RUNDOWN_ITEM_FIELDS[field])
-            if value != (row[field] or ""):
-                items.setdefault(str(row["id"]), {})[field] = value
-    return {"h": head, "i": items}
+    return RundownOverridesForm(request.POST, rundown=rundown, rows=rows).build()
 
 
 @require_http_methods(["GET", "POST"])

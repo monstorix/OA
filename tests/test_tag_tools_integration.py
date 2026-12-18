@@ -279,6 +279,42 @@ def test_scope_limit_and_date_for_rules_and_attach(editor_client):
     assert _tags_of(attach_docs[2].id) == {attach_tag.id}
 
 
+def test_attach_and_cleanup_forms_normalize_scope(editor_client):
+    _make_doc("__范围表单稿_一__", docdata=datetime(2026, 11, 10, 8, 0))
+    _make_doc("__范围表单稿_二__", docdata=datetime(2026, 11, 20, 8, 0))
+    page = editor_client.get(
+        reverse("tag_attach"),
+        {
+            "name": "【范围表单稿】",
+            "mode": "any",
+            "limit": "1",
+            "date_field": "DocData",
+            "date_from": "2026-11-30",
+            "date_to": "2026-11-01",
+        },
+    )
+    assert page.status_code == 200
+    assert page.context["name"] == "范围表单稿"
+    assert page.context["scope"] == {
+        "limit": 1,
+        "date_field": "submitted_at",
+        "date_from": "2026-11-01",
+        "date_to": "2026-11-30",
+        "include_deleted": False,
+    }
+    assert page.context["scope_total"] == 2
+    assert page.context["matched_total"] == 1
+
+    empty = editor_client.post(
+        reverse("tag_cleanup"),
+        {"action": "cleanup_apply", "include_deleted": "on"},
+    )
+    assert empty.status_code == 200
+    assert empty.context["msg"] == "请至少选择一项清理或重建操作。"
+    assert empty.context["options"]["include_deleted"] is True
+    assert empty.context["options"]["clear_type"] is False
+
+
 def test_cleanup_repair_and_rebuild(editor_client):
     invalid = Tag.objects.create(name="__cleanup_invalid__", kind=1)
     type_keep = Tag.objects.create(name="__cleanup_type_keep__", kind=2)

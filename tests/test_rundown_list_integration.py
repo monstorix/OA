@@ -97,6 +97,58 @@ def test_create_and_meta_store_template_code(editor_client, db):
         "/rundown/%d/edit/" % rundown.id).content.decode("utf-8")
 
 
+def test_rundown_edit_forms_meta_items_and_overrides(editor_client, db):
+    from urllib.parse import parse_qs, urlparse
+
+    from core.print_corrections import decode as decode_corrections, rundown_overrides
+
+    rd = _make("编排表单单", date(2026, 11, 10))
+    empty_title = editor_client.post(
+        "/rundown/%d/meta/" % rd.id, {"title": "  ", "colname": "栏目"}
+    )
+    assert empty_title.status_code == 302
+    rd.refresh_from_db()
+    assert rd.title == "编排表单单"
+
+    added = editor_client.post(
+        "/rundown/%d/items/add/" % rd.id,
+        {"title": "  ", "duration": "1分30秒", "reporter": "记者甲"},
+    )
+    assert added.status_code == 302
+    item = RundownItem.objects.get(rundown_id=rd.id)
+    assert item.title == "（未命名）" and item.duration == "1:30"
+
+    saved = editor_client.post(
+        "/rundown/%d/items/save/" % rd.id,
+        {
+            "rowOrder": str(item.id),
+            "rn_%d_col" % item.id: "栏目乙",
+            "rn_%d_title" % item.id: "条目乙",
+            "rn_%d_rep" % item.id: "记者乙",
+            "rn_%d_dur" % item.id: "2分5秒",
+            "rn_%d_src" % item.id: "来源乙",
+            "rn_%d_rem" % item.id: "备注乙",
+        },
+    )
+    assert saved.status_code == 302
+    item.refresh_from_db()
+    assert item.title == "条目乙" and item.duration == "2:05"
+
+    pdf = editor_client.post(
+        "/rundown/%d/pdf/" % rd.id,
+        {
+            "md_title": " 临时标题 ",
+            "rn_%d_title" % item.id: "临时条目",
+        },
+    )
+    assert pdf.status_code == 302
+    query = parse_qs(urlparse(pdf["Location"]).query)
+    head, items = rundown_overrides(
+        decode_corrections(query["ov"][0]), [item.id])
+    assert head == {"title": "临时标题"}
+    assert items == {str(item.id): {"title": "临时条目"}}
+
+
 def test_list_is_global_and_filters_by_date_and_keyword(editor_client, db):
     old = _make("十月回顾", date(2026, 10, 1), colname="专题")
     fresh = _make("今日要闻", date(2026, 11, 7), colname="时政")

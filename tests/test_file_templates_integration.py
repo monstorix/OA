@@ -953,6 +953,27 @@ def test_docform_docx_endpoint(editor_client, db, media_root):
     assert "__docform_reporter__" in text
 
 
+def test_docform_pdf_post_overrides_are_whitelisted(editor_client, db, media_root):
+    reporter = OAUser.objects.create(username="__docform_ov__")
+    doc = Doc.objects.create(
+        title="原标题", content="<p>x</p>", reporter_id=reporter.id,
+        platform_id="standard", status=1, submitted_at=datetime(2026, 11, 5),
+    )
+    response = editor_client.post(
+        "/docform/pdf/",
+        {
+            "ids": str(doc.id),
+            "f_%d_title" % doc.id: " 校订标题 ",
+            "f_%d_bogus" % doc.id: "x",
+        },
+    )
+    assert response.status_code == 302
+    query = parse_qs(urlparse(response["Location"]).query)
+    assert query["ids"] == [str(doc.id)]
+    payload = decode_corrections(query["ov"][0])
+    assert payload["d"][str(doc.id)] == {"title": "校订标题"}
+
+
 @pdf_test
 def test_docform_pdf_endpoint(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__pdf_reporter__")

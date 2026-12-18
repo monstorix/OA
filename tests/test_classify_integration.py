@@ -327,6 +327,28 @@ def test_batch_classify_preview_and_apply(editor_client):
     assert _tags_of(doc.id) == {new_type.id, col.id}
 
 
+def test_batch_forms_validate_ids_and_next(editor_client):
+    bad = editor_client.get(reverse("docs_batch_classify_preview"))
+    assert bad.status_code == 400 and bad.json()["msg"] == "请先勾选稿件"
+
+    too_many = editor_client.get(
+        reverse("docs_batch_classify_preview"),
+        {"ids": ",".join(str(i) for i in range(1, 102))},
+    )
+    assert too_many.status_code == 400
+    assert too_many.json()["msg"] == "一次最多处理 100 篇，请缩小选择范围"
+
+    doc = _make_doc("__classify_next_guard__")
+    col = Tag.objects.create(name="__classify_next_col__", kind=3)
+    response = editor_client.post(
+        reverse("docs_batch_tag"),
+        {"ids": str(doc.id), "tagid": str(col.id), "next": "https://evil.example/"},
+    )
+    assert response.status_code == 302
+    assert response["Location"] == "/docs/?tagged=1"
+    assert _tags_of(doc.id) == {col.id}
+
+
 def test_manual_batch_platform_and_tag(editor_client):
     doc = _make_doc("__classify_manual__")
     col = Tag.objects.create(name="__classify_manual_col__", kind=3)

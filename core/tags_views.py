@@ -19,37 +19,28 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core.decorators import require_perm, role_required
-from core.forms import PlatformForm, TagForm, TagRuleForm
+from core.forms import (
+    PlatformForm,
+    TagAttachForm,
+    TagCleanupForm,
+    TagForm,
+    TagRuleForm,
+    TagScopeForm,
+    SCOPE_DATE_FIELDS,
+    SCOPE_DEFAULT_LIMIT,
+    norm_scope_date_field as _norm_date_field,
+)
 from core.models import Doc, DocTag, Platform, Tag, TagRule
 from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
 from core import doc_classify, platforms as platform_service, rbac, search_index
 
 SPACE_RE = re.compile(r"\s+")
-SCOPE_DEFAULT_LIMIT = 500
-SCOPE_MAX_LIMIT = 100000
-SCOPE_DATE_FIELDS = (
-    ("submitted_at", "提交时间"),
-    ("play_at", "播出日期"),
-)
-_DATE_FIELD_ALIASES = {"DocData": "submitted_at", "gjdata": "play_at"}
-_DATE_FIELD_NAMES = {value for value, _label in SCOPE_DATE_FIELDS}
-
-
-def _norm_date_field(raw) -> str:
-    text = str(raw or "").strip()
-    text = _DATE_FIELD_ALIASES.get(text, text)
-    return text if text in _DATE_FIELD_NAMES else "submitted_at"
 
 
 def _redirect(view: str = "tags_list", **params):
     path = reverse(view)
     return redirect(f"{path}?{urlencode(params)}" if params else path)
-
-def _normalize_col(raw: str | None) -> str:
-    """专栏名规范化：去掉用户可能一并粘贴的【】，保留内部空格。"""
-    text = (raw or "").strip().replace("【", "").replace("】", "").strip()
-    return text[:50]
 
 def _match_pattern(name: str, mode: str) -> str:
     compact = SPACE_RE.sub("", name or "")
@@ -72,26 +63,9 @@ def _palette_options():
 
 def _scope_from_request(source, *, default_limit: int = SCOPE_DEFAULT_LIMIT) -> dict:
     """解析挂接/补齐/清理共用的数量上限与日期范围。"""
-    getter = source.get if hasattr(source, "get") else (lambda _key, _default=None: "")
-    raw_limit = str(getter("limit", "") or "").strip()
-    if raw_limit == "":
-        raw_limit = str(default_limit) if default_limit else ""
-    limit = max(0, to_int(raw_limit, 0))
-    if limit > SCOPE_MAX_LIMIT:
-        limit = SCOPE_MAX_LIMIT
-    date_field = _norm_date_field(getter("date_field", ""))
-    date_from = parse_date(getter("date_from", ""))
-    date_to = parse_date(getter("date_to", ""))
-    if date_from and date_to and date_from > date_to:
-        date_from, date_to = date_to, date_from
-    include_deleted = str(getter("include_deleted", "") or "").strip() in ("1", "on")
-    return {
-        "limit": limit,
-        "date_field": date_field,
-        "date_from": date_from.strftime("%Y-%m-%d") if date_from else "",
-        "date_to": date_to.strftime("%Y-%m-%d") if date_to else "",
-        "include_deleted": include_deleted,
-    }
+    form = TagScopeForm(source if source is not None else {}, default_limit=default_limit)
+    form.is_valid()
+    return form.scope()
 
 
 def _apply_scope(queryset, scope: dict):
@@ -706,11 +680,13 @@ def tag_attach(request):
     if denied:
         return denied
 
-    name = _normalize_col(request.GET.get("name"))
-    mode = "any" if (request.GET.get("mode") or "") == "any" else "marker"
-    color = tag_color(request.GET.get("color"))
+    form = TagAttachForm(request.GET)
+    form.is_valid()
+    name = form.cleaned_data["name"]
+    mode = form.cleaned_data["mode"]
+    color = form.cleaned_data["color"]
     pattern = _match_pattern(name, mode)
-    scope = _scope_from_request(request.GET)
+    scope = form.scope()
 
     context = {
         "active_tab": "attach",
@@ -782,10 +758,12 @@ def tag_attach_apply(request):
     if denied:
         return denied
 
-    name = _normalize_col(request.POST.get("name"))
-    mode = "any" if (request.POST.get("mode") or "") == "any" else "marker"
-    color = tag_color(request.POST.get("color"))
-    scope = _scope_from_request(request.POST)
+    form = TagAttachForm(request.POST)
+    form.is_valid()
+    name = form.cleaned_data["name"]
+    mode = form.cleaned_data["mode"]
+    color = form.cleaned_data["color"]
+    scope = form.scope()
     if not name:
         return _redirect("tag_attach", err="name")
 
@@ -944,15 +922,11 @@ def tag_cleanup(request):
         or rbac.has_perm(request.user, "docs.tag")
     )
     source = request.POST if request.method == "POST" else request.GET
-    action = (source.get("action") or "").strip()
-    scope = _scope_from_request(source, default_limit=0)
-    options = {
-        "clear_type": source.get("clear_type") in ("1", "on"),
-        "clear_columns": source.get("clear_columns") in ("1", "on"),
-        "reset_platform": source.get("reset_platform") in ("1", "on"),
-        "rebuild": source.get("rebuild") in ("1", "on"),
-        "include_deleted": scope["include_deleted"],
-    }
+    form = TagCleanupForm(source, default_limit=0)
+    form.is_valid()
+    action = form.cleaned_data["action"]
+    scope = form.scope()
+    options = form.options()
     ok_msg = ""
     msg = ""
     fixed_messages = {

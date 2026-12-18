@@ -20,8 +20,8 @@ from django.views.decorators.http import require_http_methods
 from core import office_pdf
 from core.common import parse_ids, to_int
 from core.decorators import role_required
+from core.forms import DocformOverridesForm
 from core.print_corrections import (
-    DOCFORM_FIELDS,
     VERSION as CORRECTION_VERSION,
     PayloadError,
     decode as decode_corrections,
@@ -327,15 +327,7 @@ def docform_docx(request):
 
 def _docform_overrides_from_post(request, docs) -> dict:
     """从校订表提交的 ``f_<id>_<field>`` 收集覆盖值（白名单/长度由公共层校验）。"""
-    raw = {}
-    for doc in docs:
-        fields = {}
-        for field in DOCFORM_FIELDS:
-            name = f"f_{doc.id}_{field}"
-            if name in request.POST:
-                fields[field] = request.POST.get(name)
-        if fields:
-            raw[str(doc.id)] = fields
+    raw = DocformOverridesForm(request.POST, docs=docs).raw_fields()
     return docform_overrides(
         {"d": raw}, [doc.id for doc in docs], platform_values=_platform_values()
     )
