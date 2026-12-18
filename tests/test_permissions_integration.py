@@ -96,6 +96,29 @@ def test_user_edit_page_form_pilot(db):
     assert rbac.group_key_for(target) == "editor"
 
 
+def test_secondary_nav_highlights_nested_pages(db):
+    """嵌套页（令牌新增、栏目字典、公开接口说明）应沿用所属分组的二级导航。"""
+    import re
+
+    admin = OAUser.objects.create(username="__nav_admin__")
+    rbac.set_user_group(admin.id, "admin")
+    rbac.bust_cache()
+    client = _client(admin.id)
+
+    for url_name, active_url_name in (
+        ("api_token_new", "api_tokens"),
+        ("templates_columns", "templates"),
+        ("api_docs", "api_tokens"),
+    ):
+        html = client.get(reverse(url_name)).content.decode("utf-8")
+        assert '<nav class="app-subnav' in html, url_name
+        match = re.search(
+            r'<a class="nav-link active" href="([^"]+)"[^>]*aria-current="page"',
+            html,
+        )
+        assert match and match.group(1) == reverse(active_url_name), url_name
+
+
 def test_roles_forms_new_save_and_delete(db):
     admin = OAUser.objects.create(username="__roles_form_admin__")
     rbac.set_user_group(admin.id, "admin")

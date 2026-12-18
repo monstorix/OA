@@ -168,7 +168,7 @@
 </div>
 
 {# ---------- 新建组 ---------- #}
-<dialog class="dialog" id="newGroup" aria-labelledby="newGroupTitle">
+<dialog class="dialog dialog-scrollable" id="newGroup" aria-labelledby="newGroupTitle">
   <form method="post">
     {% csrf_token %}
     <input type="hidden" name="action" value="new_group">
@@ -196,7 +196,7 @@
   </form>
 </dialog>
 
-<dialog class="dialog" id="rolesHelp" aria-labelledby="rolesHelpLabel">
+<dialog class="dialog dialog-scrollable" id="rolesHelp" aria-labelledby="rolesHelpLabel">
   <div class="dialog-header">
     <h2 class="dialog-title h5" id="rolesHelpLabel">权限设置使用说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>

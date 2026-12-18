@@ -269,7 +269,7 @@
 </section>
 
 {% if 'rundown.edit' in permissions %}
-<dialog class="dialog" id="rdCreateModal" aria-labelledby="rdCreateModalLabel">
+<dialog class="dialog dialog-scrollable" id="rdCreateModal" aria-labelledby="rdCreateModalLabel">
   <form method="post" action="{% url 'rd_create' %}">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">

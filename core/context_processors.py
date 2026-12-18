@@ -38,7 +38,8 @@ NAV_SECTIONS = (
              "docs.view"),
             ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, "search.use"),
 
-            ("scores", "稿件计分", "bi-star", {"scores", "score_save", "score_report"}, "scores.view"),
+            ("scores", "稿件计分", "bi-star",
+             {"scores", "scores_save", "score_save", "score_report"}, "scores.view"),
             ("rd_list", "播出串联单", "bi-list-ol",
              {"rd_list", "rd_edit", "rd_print", "rd_pdf", "rd_create", "rd_delete", "rd_meta",
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_save_items", "rd_delete_item",
@@ -56,7 +57,7 @@ NAV_SECTIONS = (
              {"tags_list", "tag_rules", "tag_attach", "tag_attach_apply", "tag_maint",
               "tag_cleanup", "tag_kindfix", "tag_typefix"}, "tags.manage"),
             ("templates", "模板工作台", "bi-layout-text-window",
-             {"templates", "templates_type", "templates_tokens"}, "templates.manage"),
+             {"templates", "templates_type", "templates_tokens", "templates_columns"}, "templates.manage"),
         ),
     },
     {
@@ -71,7 +72,8 @@ NAV_SECTIONS = (
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
             ("archive_view", "存储池管理", "bi-archive",
              {"archive_view", "archive_apply"}, "docs.archive.manage"),
-            ("api_tokens", "API 管理", "bi-key", {"api_tokens"}, "api.manage"),
+            ("api_tokens", "API 管理", "bi-key",
+             {"api_tokens", "api_token_new", "api_token_edit", "api_docs"}, "api.manage"),
         ),
     },
 )

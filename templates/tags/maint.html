@@ -117,7 +117,7 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="row g-3 align-items-end">
+      <div class="row g-3">
         <div class="col-12 md:col-6">
           <label class="form-label" for="platformAddCode">平台编码</label>
           <input class="form-control form-control-sm" id="platformAddCode" type="text" name="code"
@@ -182,7 +182,7 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="row g-3 align-items-end">
+      <div class="row g-3">
         <div class="col-12 md:col-6">
           <label class="form-label" for="platformName-{{ p.code }}">显示名称</label>
           <input class="form-control form-control-sm" id="platformName-{{ p.code }}" type="text"
@@ -235,7 +235,7 @@
 </dialog>
 
 {% if not p.is_default and p.doc_count %}
-<dialog class="dialog" id="platformMigrate-{{ p.code }}" aria-labelledby="platformMigrateLabel-{{ p.code }}">
+<dialog class="dialog dialog-scrollable" id="platformMigrate-{{ p.code }}" aria-labelledby="platformMigrateLabel-{{ p.code }}">
   <form method="post" action="{% url 'tag_platform_migrate' p.code %}">
     {% csrf_token %}
     <div class="dialog-header">

@@ -143,7 +143,7 @@
   </div>
 {% endif %}
 
-<dialog class="dialog" id="tagAddModal" aria-labelledby="tagAddModalLabel">
+<dialog class="dialog dialog-scrollable" id="tagAddModal" aria-labelledby="tagAddModalLabel">
   <form method="post" action="{% url 'tag_add' %}">
     {% csrf_token %}
     <div class="dialog-header">
