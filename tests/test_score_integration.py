@@ -37,7 +37,7 @@ def editor_client(db):
 
 def _make_doc(title: str) -> Doc:
     return Doc.objects.create(
-        DocTitle=title, type=0, status=1, DocData=datetime(2026, 11, 10, 9, 0),
+        DocTitle=title, platform_id=0, status=1, DocData=datetime(2026, 11, 10, 9, 0),
     )
 
 

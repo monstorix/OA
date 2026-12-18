@@ -197,7 +197,7 @@ def doc_search(request):
 
         for doc in docs:
             status = status_of(doc.status)
-            dtype = doc_type_of(doc.type)
+            dtype = doc_type_of(doc.platform_id)
             platform = platform_service.platform_for_doc(dtype)
             own = is_editor or doc.reporter_id == user.id or doc.id in own_ids
             rows.append(
@@ -336,7 +336,7 @@ def doc_preview(request, doc_id: int):
     # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
         raise Http404
-    platform = platform_service.platform_for_doc(doc.type)
+    platform = platform_service.platform_for_doc(doc.platform_id)
     status = status_of(doc.status)
     reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])

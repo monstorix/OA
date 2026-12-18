@@ -582,7 +582,7 @@ def tag_map_for_docs(doc_ids) -> dict[int, list[dict]]:
 def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
     """对一组稿件行给出归类预览（不写库）。
 
-    ``docs`` 为含 id/DocTitle/DocTitlePlain/DocPlain/type 的字典列表；
+    ``docs`` 为含 id/DocTitle/DocTitlePlain/DocPlain/platform_id 的字典列表；
     需要语义信号时调用方应同时带上 DocContent。
     """
     from core import platforms as platform_service
@@ -597,7 +597,7 @@ def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
         doc_id = int(doc["id"])
         facts = facts_from_row(doc, need_signals=need_signals)
         suggestion = suggest_from_facts(facts, prepared)
-        current_info = platform_service.platform_for_doc(doc.get("type"))
+        current_info = platform_service.platform_for_doc(doc.get("platform_id"))
         tags = existing_tags.get(doc_id, [])
         current_types = [tag for tag in tags if tag["kind"] == 2]
         current_columns = [tag for tag in tags if tag["kind"] == 3]
@@ -674,7 +674,7 @@ def scan_docs_for_rules(
             "rows": [], "scanned_count": 0, "changed_count": 0, "sample": [],
         }
     need_signals = any(item.thresholds for item in prepared)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
+    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "platform_id"]
     if need_signals:
         fields.append("DocContent")
     if prefilter:
@@ -691,7 +691,7 @@ def scan_docs_for_rules(
             doc_id = int(row["id"])
             facts = facts_from_row(row, need_signals=need_signals)
             suggestion = suggest_from_facts(facts, prepared)
-            current_info = platform_service.platform_for_doc(row.get("type"))
+            current_info = platform_service.platform_for_doc(row.get("platform_id"))
             suggested = suggestion["platform"]
             platform_changed = bool(
                 apply_platform
@@ -789,7 +789,7 @@ def apply_classification(
         return summary
 
     need_signals = any(item.thresholds for item in prepared)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
+    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "platform_id"]
     if need_signals:
         fields.append("DocContent")
     platform_updates: dict[int, list[int]] = {}
@@ -815,7 +815,7 @@ def apply_classification(
 
             if apply_platform and suggestion["platform"]:
                 new_value = int(suggestion["platform"]["value"])
-                if new_value != int(row.get("type") or 0):
+                if new_value != int(row.get("platform_id") or 0):
                     platform_updates.setdefault(new_value, []).append(doc_id)
 
             if apply_type and suggestion["type"]:
@@ -839,7 +839,7 @@ def apply_classification(
             for start in range(0, len(ids), 2000):
                 count = Doc.objects.filter(
                     id__in=ids[start:start + 2000]
-                ).update(type=value)
+                ).update(platform_id=value)
                 summary["platform_changed"] += int(count or 0)
         if type_replacements:
             type_tag_ids = list(Tag.objects.filter(kind=2).values_list("id", flat=True))

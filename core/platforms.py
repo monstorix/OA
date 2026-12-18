@@ -1,7 +1,8 @@
 """平台标签服务：稳定字符串编码 + ``legacy_type`` 整数映射。
 
 - 平台身份统一用 ``code``（小写字母/数字/下划线），主键即编码，创建后不可改；
-- ``legacy_type`` 映射到稿件表历史字段 ``doc.type``，新增平台自动取下一个整数；
+- 稿件通过 ``Doc.platform`` 外键（物理列 ``type``）指向 ``Platform.legacy_type``，
+  新增平台自动取下一个整数；
 - 平台名、配色、图标、排序、启用、默认、计分与输出标签（{doctype}）都在
   平台表维护；表格缺失（尚未迁移）时回退内置两项，避免阻断启动。
 """
@@ -131,13 +132,13 @@ def default_legacy_type() -> int:
 
 
 def platform_for_doc(doc_type) -> dict:
-    """按稿件 ``doc.type`` 找对应平台；找不到回退默认平台。"""
+    """按稿件平台外键值（``doc.platform_id``，历史整数）找平台；找不到回退默认平台。"""
     found = by_legacy(doc_type if doc_type is not None else 0)
     return found or default_platform()
 
 
 def resolve_platform(raw) -> dict | None:
-    """解析平台编码或历史整数 ``doc.type``；空值/未知返回 None。"""
+    """解析平台编码或历史整数平台取值；空值/未知返回 None。"""
     if raw is None:
         return None
     if isinstance(raw, dict):
@@ -211,18 +212,18 @@ def scorable_q() -> Q:
     values = scorable_legacy_types()
     if not values:
         return Q(pk__in=[])
-    condition = Q(type__in=values)
+    condition = Q(platform_id__in=values)
     if 0 in values:
-        condition |= Q(type__isnull=True)
+        condition |= Q(platform__isnull=True)
     return condition
 
 
 def doc_filter(platform: dict) -> Q:
     """某平台稿件条件；legacy_type=0 时把历史空类型一并算入。"""
     legacy = int(platform["legacy_type"])
-    condition = Q(type=legacy)
+    condition = Q(platform_id=legacy)
     if legacy == 0:
-        condition |= Q(type__isnull=True)
+        condition |= Q(platform__isnull=True)
     return condition
 
 
@@ -231,10 +232,10 @@ def usage_counts() -> dict[str, int]:
     from core.models import Doc
 
     grouped = {
-        int(row["type"]): int(row["count"])
-        for row in Doc.objects.values("type").annotate(count=Count("id"))
+        row["platform_id"]: int(row["count"])
+        for row in Doc.objects.values("platform_id").annotate(count=Count("id"))
     }
-    null_count = grouped.pop(None, 0)
+    null_count = int(grouped.pop(None, 0))
     result: dict[str, int] = {}
     for item in all_platforms():
         count = grouped.get(int(item["legacy_type"]), 0)
@@ -389,7 +390,7 @@ def migrate_platform(code: str, target_code: str) -> int:
     with transaction.atomic():
         count = int(
             Doc.objects.filter(doc_filter(source)).update(
-                type=int(target["legacy_type"])
+                platform_id=int(target["legacy_type"])
             )
         )
         Platform.objects.filter(pk=code).delete()

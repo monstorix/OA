@@ -268,7 +268,7 @@ def doc_edit(request, doc_id: int = 0):
         # 正文按原样回填给编辑器（innerHTML），历史数据可能带脚本/事件属性，先洗一遍
         content = htmlsan.clean(doc.DocContent or "")
         gjdata = doc.gjdata.strftime("%Y-%m-%d") if doc.gjdata else ""
-        doc_type = _doc_type(doc.type)
+        doc_type = _doc_type(doc.platform_id)
         status = _status(doc.status)
         submit_time = _fmt_datetime(doc.DocData)
         modtime = doc.modtime.strftime("%Y-%m-%d") if doc.modtime else ""
@@ -647,7 +647,7 @@ def doc_save(request, doc_id: int = 0):
     tag_values = request.POST.getlist("tagid") or [request.POST.get("tagid", "")]
     tag_ids = _filter_tag_ids(tag_values)
     existing_type = (
-        Doc.objects.filter(pk=doc_id).values_list("type", flat=True).first()
+        Doc.objects.filter(pk=doc_id).values_list("platform_id", flat=True).first()
         if doc_id else None
     )
 
@@ -755,7 +755,7 @@ def doc_save(request, doc_id: int = 0):
                     if gjdata:
                         updates["gjdata"] = datetime.strptime(gjdata, "%Y-%m-%d")
                     if doc_type is not None:
-                        updates["type"] = doc_type
+                        updates["platform_id"] = doc_type
                     if status is not None:
                         updates["status"] = status
                         updates["modifier_id"] = user.id
@@ -809,7 +809,7 @@ def doc_save(request, doc_id: int = 0):
                     "gjdata": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
                     "DocContent": content,
                     "status": status if status is not None else 0,
-                    "type": doc_type if doc_type is not None else 0,
+                    "platform_id": doc_type if doc_type is not None else 0,
                 }
                 if status is not None:
                     create_kwargs["modifier_id"] = user.id

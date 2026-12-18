@@ -19,7 +19,7 @@ from django.db import connection, transaction
 
 from core.common import user_exists
 from core.doclist import next_doc_id
-from core.models import Doc, DocReporter, OAUser
+from core.models import Doc, DocReporter, OAUser, Platform
 
 
 def quote(name: str) -> str:
@@ -105,7 +105,10 @@ def fix_structure(columns: set, tables: set) -> list[str]:
                 "migrate 不改既有表）；缺失项请按迁移流程核对：" + "、".join(missing)]
     with connection.cursor() as cur:
         cur.execute("UPDATE doc SET status=0 WHERE status IS NULL")
-        cur.execute("UPDATE doc SET type=0 WHERE type IS NULL")
+        cur.execute(
+            "UPDATE doc SET type=0 WHERE type IS NULL "
+            "AND EXISTS (SELECT 1 FROM platforms WHERE legacy_type=0)"
+        )
     return []
 
 
@@ -454,6 +457,10 @@ def import_old(batch: int = 200, until_empty: bool = False, dry_run: bool = Fals
                     status = status if status in (0, 1, 2) else 0
                     dtype = int(values.get("type") or 0) if "type" in values else 0
                     dtype = dtype if dtype in (0, 1) else 0
+                    if not Platform.objects.filter(legacy_type=dtype).exists():
+                        from core import platforms as platform_service
+
+                        dtype = platform_service.default_legacy_type()
                     new_id = next_doc_id()
                     with connection.cursor() as cur:
                         cur.execute(

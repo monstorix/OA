@@ -44,7 +44,7 @@ def _make_doc(title: str, content: str = "", *, doc_type: int = 0) -> Doc:
         DocTitle=title,
         DocContent=content,
         DocData=datetime.now(),
-        type=doc_type,
+        platform_id=doc_type,
         status=0,
         ver=1,
         row_ver=1,
@@ -244,7 +244,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
     assert response.status_code in (200, 302)
     doc = Doc.objects.filter(DocTitle="__classify_视频_doc__").order_by("-id").first()
     assert doc is not None
-    assert int(doc.type) == 1, "标题含视频关键词应自动补齐新媒平台"
+    assert int(doc.platform_id) == 1, "标题含视频关键词应自动补齐新媒平台"
     assert _tags_of(doc.id) == {type_tag.id, col_tag.id}
 
     # 无命中时平台默认标准，且不挂任何标签
@@ -259,7 +259,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
     )
     assert response.status_code in (200, 302)
     plain = Doc.objects.filter(DocTitle="__classify_plain_doc__").order_by("-id").first()
-    assert plain is not None and int(plain.type) == 0
+    assert plain is not None and int(plain.platform_id) == 0
     assert _tags_of(plain.id) == set()
 
     # 编辑已手动选择平台时不覆盖
@@ -274,7 +274,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
         },
     )
     manual = Doc.objects.filter(DocTitle="__classify_video_manual__").order_by("-id").first()
-    assert manual is not None and int(manual.type) == 0
+    assert manual is not None and int(manual.platform_id) == 0
 
 
 def test_batch_classify_preview_and_apply(editor_client):
@@ -323,7 +323,7 @@ def test_batch_classify_preview_and_apply(editor_client):
     )
     assert response.status_code == 302
     doc.refresh_from_db()
-    assert int(doc.type) == 1
+    assert int(doc.platform_id) == 1
     assert _tags_of(doc.id) == {new_type.id, col.id}
 
 
@@ -336,7 +336,7 @@ def test_manual_batch_platform_and_tag(editor_client):
     )
     assert response.status_code == 302
     doc.refresh_from_db()
-    assert int(doc.type) == 1
+    assert int(doc.platform_id) == 1
     assert _tags_of(doc.id) == {col.id}
 
 
@@ -366,7 +366,7 @@ def test_existing_doc_platform_autofill_and_keep(editor_client):
     )
     assert response.status_code in (200, 302)
     doc.refresh_from_db()
-    assert int(doc.type) == 1
+    assert int(doc.platform_id) == 1
     assert _tags_of(doc.id) == {type_tag.id}
 
     # 已是非标准平台明显不是默认值：即使无规则命中也不被改回标准
@@ -384,7 +384,7 @@ def test_existing_doc_platform_autofill_and_keep(editor_client):
     )
     assert response.status_code in (200, 302)
     keep.refresh_from_db()
-    assert int(keep.type) == 1
+    assert int(keep.platform_id) == 1
 
 
 def test_rules_scan_preview_and_apply(editor_client):
@@ -425,7 +425,7 @@ def test_rules_scan_preview_and_apply(editor_client):
     )
     assert response.status_code == 302
     doc.refresh_from_db()
-    assert int(doc.type) == 1
+    assert int(doc.platform_id) == 1
     assert _tags_of(doc.id) == {type_tag.id}
 
 

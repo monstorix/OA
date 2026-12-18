@@ -103,7 +103,7 @@ def test_import_simulated_doc_old_and_rerun_is_idempotent():
         assert docs[2].DocData == datetime(2024, 3, 7)
         assert [d.reporter_id for d in docs] == [None] * 4, "0/悬空记者一律置空"
         assert [d.status for d in docs] == [2, 0, 1, 0], "超范围 status 归 0"
-        assert [d.type for d in docs] == [0, 1, 0, 0]
+        assert [d.platform_id for d in docs] == [0, 1, 0, 0]
 
         ledger = list(DocOldMap.objects.order_by("old_id"))
         assert [m.old_id for m in ledger] == [1, 2, 3, 4]

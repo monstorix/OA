@@ -88,7 +88,7 @@ def doc_list(request):
     if reporter_filter:
         queryset = queryset.filter(reporter_id=reporter_filter)
     if selected_platform:
-        # type 是历史可空字段，NULL 在列表里按 legacy_type=0 的平台展示
+        # 平台外键为空的历史稿件在列表里按 legacy_type=0 的平台展示
         queryset = queryset.filter(platform_service.doc_filter(selected_platform))
 
     reporter_name = Subquery(
@@ -119,7 +119,7 @@ def doc_list(request):
     rows = []
     for doc in docs:
         status = _status(doc.status)
-        dtype = _doc_type(doc.type)
+        dtype = _doc_type(doc.platform_id)
         platform = platform_service.platform_for_doc(dtype)
         rows.append(
             {
@@ -253,7 +253,7 @@ def doc_batch_tag(request):
     with transaction.atomic():
         if apply_platform:
             Doc.objects.filter(id__in=targets).update(
-                type=int(chosen_platform["legacy_type"])
+                platform_id=int(chosen_platform["legacy_type"])
             )
         if tag_valid:
             kind = to_int(tag.kind, 3)
@@ -322,7 +322,7 @@ def docs_batch_classify_preview(request):
         )
     rules = doc_classify.load_rules()
     need_signals = doc_classify.rules_need_signals(rules)
-    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
+    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "platform_id"]
     if need_signals:
         fields.append("DocContent")
     found = {

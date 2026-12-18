@@ -40,7 +40,7 @@ def _make_doc(title: str, content: str = "", *, doc_type: int = 0,
         DocTitle=title,
         DocContent=content,
         DocData=docdata or datetime.now(),
-        type=doc_type,
+        platform_id=doc_type,
         status=1,
         ver=1,
         row_ver=1,
@@ -176,7 +176,7 @@ def test_rule_multi_target_parallel_and_exclusive(editor_client):
     )
     assert save.status_code in (200, 302)
     doc = Doc.objects.get(DocTitle="只标平台稿")
-    assert int(doc.type) == 1
+    assert int(doc.platform_id) == 1
     assert _tags_of(doc.id) == set()
 
 
@@ -343,9 +343,9 @@ def test_cleanup_repair_and_rebuild(editor_client):
     assert "cleaned=1" in applied["Location"]
     old_doc.refresh_from_db()
     new_doc.refresh_from_db()
-    assert int(old_doc.type) == 0
+    assert int(old_doc.platform_id) == 0
     assert _tags_of(old_doc.id) == set()
-    assert int(new_doc.type) == 1
+    assert int(new_doc.platform_id) == 1
     assert _tags_of(new_doc.id) == {good_type.id, good_col.id}
 
 

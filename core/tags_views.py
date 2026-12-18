@@ -1127,7 +1127,7 @@ def tag_cleanup(request):
                         tag_id__in=type_tag_ids,
                     ).delete()[0]
                 if options["reset_platform"]:
-                    platform_docs = target_qs.order_by().update(type=default_legacy)
+                    platform_docs = target_qs.order_by().update(platform_id=default_legacy)
                 if options["rebuild"]:
                     rules = doc_classify.load_rules()
                     if rules:

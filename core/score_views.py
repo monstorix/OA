@@ -178,7 +178,7 @@ def score_page(request):
     pairs: list[str] = []
     for doc in docs:
         participants = bind.get(doc.id, [])
-        platform = platform_service.platform_for_doc(doc.type)
+        platform = platform_service.platform_for_doc(doc.platform_id)
         status_code = status_of(doc.status)
         row = {
             "doc": doc,

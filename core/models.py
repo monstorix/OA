@@ -73,7 +73,11 @@ class Doc(models.Model):
     )
     modtime = NaiveDateTimeField(null=True, blank=True)
     status = models.BigIntegerField(null=True, blank=True)
-    type = models.BigIntegerField(null=True, blank=True)
+    # 平台外键：物理列沿用历史列名 `type`，指向 Platform.legacy_type（保留整数兼容）
+    platform = models.ForeignKey(
+        "Platform", null=True, blank=True, on_delete=models.PROTECT,
+        to_field="legacy_type", db_column="type", related_name="docs",
+    )
     # STORED 生成列：数据库自维护，ORM 只读
     DocPlain = models.GeneratedField(
         expression=DOC_PLAIN, output_field=models.TextField(), db_persist=True,
@@ -98,7 +102,7 @@ class Doc(models.Model):
         db_table = "doc"
         ordering = ["-id"]
         indexes = [
-            models.Index(fields=["type", "DocData"], name="idx_doc_type_data"),
+            models.Index(fields=["platform", "DocData"], name="idx_doc_type_data"),
             models.Index(fields=["DocData"], name="idx_doc_data"),
             models.Index(fields=["reporter"], name="idx_doc_reporter"),
             models.Index(fields=["gjdata"], name="idx_doc_gjdata"),
@@ -286,10 +290,10 @@ class DocTag(models.Model):
 
 
 class Platform(models.Model):
-    """稿件平台标签：稳定字符串编码为主键，``legacy_type`` 对应 ``doc.type``。
+    """稿件平台标签：稳定字符串编码为主键，``legacy_type`` 承接历史整数列。
 
-    稿件表沿用整数 ``type``（历史数据与既有脚本兼容），平台身份统一用
-    ``code``；新增平台自动分配下一个未占用的 ``legacy_type``。
+    稿件表通过 ``Doc.platform`` 外键指向 ``legacy_type``（物理列仍为 ``type``），
+    平台身份统一用 ``code``；新增平台自动分配下一个未占用的 ``legacy_type``。
     """
 
     code = models.CharField(max_length=32, primary_key=True)

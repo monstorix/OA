@@ -394,7 +394,7 @@ def doc_batch_download(request):
 
 def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
     """稿件模板的头部令牌；用户自行决定模板里保留哪些字段。"""
-    platform = platform_service.platform_for_doc(doc.type)
+    platform = platform_service.platform_for_doc(doc.platform_id)
     main_name = users.get(doc.reporter_id, "")
     coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])

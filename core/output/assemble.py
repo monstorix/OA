@@ -40,7 +40,7 @@ def _tag_parts(tags: list[dict]) -> tuple[str, str]:
 
 def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
               tags: dict[int, list[dict]]) -> dict[str, str]:
-    platform = platform_service.platform_for_doc(doc.type)
+    platform = platform_service.platform_for_doc(doc.platform_id)
     main_name = users.get(doc.reporter_id, "")
     coops = list(collabs.get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])

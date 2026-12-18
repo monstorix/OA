@@ -48,7 +48,7 @@ def _make_doc(title: str, content: str = "", *, doc_type: int = 0,
         DocTitle=title,
         DocContent=content,
         DocData=docdata or datetime.now(),
-        type=doc_type,
+        platform_id=doc_type,
         status=1,
         ver=1,
         row_ver=1,
@@ -163,7 +163,8 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert save.status_code in (200, 302)
     doc = Doc.objects.get(DocTitle="__平台_微信头条__")
-    assert int(doc.type) == 2
+    assert int(doc.platform_id) == 2
+    assert doc.platform.code == "wechat"
     other = _make_doc("__平台_标准参考__", "<p>标准正文</p>", doc_type=0)
 
     doc_edit = editor_client.get(reverse("docs_edit", args=[doc.id]))
@@ -200,7 +201,7 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert auto.status_code in (200, 302)
     auto_doc = Doc.objects.get(DocTitle="__平台_微信自动__")
-    assert int(auto_doc.type) == 2
+    assert int(auto_doc.platform_id) == 2
 
     # 批量手工指定平台与批量归类预览/应用
     manual_target = _make_doc("__平台_批量手工__")
@@ -210,7 +211,7 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert manual.status_code == 302
     manual_target.refresh_from_db()
-    assert int(manual_target.type) == 2
+    assert int(manual_target.platform_id) == 2
 
     preview_target = _make_doc("__平台_微信批量预览__")
     preview = editor_client.get(
@@ -232,8 +233,8 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert applied.status_code == 302
     preview_target.refresh_from_db()
-    assert int(preview_target.type) == 2
-    assert other.type == 0
+    assert int(preview_target.platform_id) == 2
+    assert other.platform_id == 0
 
 
 def test_platform_delete_disable_migrate_guards(editor_client):
@@ -292,7 +293,7 @@ def test_platform_delete_disable_migrate_guards(editor_client):
     assert "fixed=p_migrated" in migrated["Location"]
     assert "count=1" in migrated["Location"]
     migrated_doc.refresh_from_db()
-    assert migrated_doc.type == Platform.objects.get(pk="temp2").legacy_type
+    assert migrated_doc.platform_id == Platform.objects.get(pk="temp2").legacy_type
     assert not Platform.objects.filter(pk="temp1").exists()
     assert not TagRule.objects.filter(pk=rule.id).exists()
 
@@ -329,7 +330,7 @@ def test_platform_delete_disable_migrate_guards(editor_client):
     )
     assert saved.status_code in (200, 302)
     default_doc = Doc.objects.get(DocTitle="__平台_默认新媒__")
-    assert int(default_doc.type) == 1
+    assert int(default_doc.platform_id) == 1
 
 
 def test_platform_scoring_output_labels_and_api(editor_client):

@@ -213,7 +213,7 @@ class DataScope:
             queryset = queryset.filter(
                 id__in=DocTag.objects.filter(tag_id__in=tag_ids).values("doc_id"))
             applied = True
-        for key, field in (("types", "type"), ("statuses", "status"), ("pool", "pool")):
+        for key, field in (("types", "platform_id"), ("statuses", "status"), ("pool", "pool")):
             values = docs.get(key) or []
             if values:
                 queryset = queryset.filter(**{field + "__in": values})

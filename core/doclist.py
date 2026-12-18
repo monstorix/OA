@@ -46,7 +46,7 @@ def status_of(value) -> int:
 
 
 def doc_type_of(value) -> int:
-    """稿件平台历史整数（对齐 doc.type）；非法或负数归零。"""
+    """稿件平台历史整数（对齐 doc.platform_id / 物理列 type）；非法或负数归零。"""
     try:
         number = int(str(value).strip())
     except (TypeError, ValueError):

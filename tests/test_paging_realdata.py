@@ -22,7 +22,7 @@ def paged_docs(admin_client):
         Doc.objects.create(
             DocTitle="%s%02d" % (MARKER, index),
             DocContent="<p>分页夹具</p>",
-            type=0, status=0, ver=1, DocData=datetime.now(),
+            platform_id=0, status=0, ver=1, DocData=datetime.now(),
         )
     try:
         yield

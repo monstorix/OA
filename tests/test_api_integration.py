@@ -79,7 +79,7 @@ def sample(db):
         modtime=datetime(2026, 11, 6, 9, 0),
         reporter_id=reporter.id,
         status=1,
-        type=0,
+        platform_id=0,
     )
     DocTag.objects.create(doc_id=doc.id, tag_id=tag.id)
     other = Doc.objects.create(
@@ -90,7 +90,7 @@ def sample(db):
         modtime=datetime(2026, 11, 5, 9, 0),
         reporter_id=reporter.id,
         status=2,
-        type=1,
+        platform_id=1,
     )
     return {"doc": doc, "other": other, "reporter": reporter, "tag": tag}
 
@@ -140,7 +140,7 @@ def test_data_scope_filters_docs_by_reporter(db, sample):
         DocTitle="外部稿件", DocContent="<p>外部正文</p>",
         DocData=datetime(2026, 11, 6, 10, 0),
         gjdata=datetime(2026, 11, 6, 8, 0),
-        reporter_id=outsider_reporter.id, status=1, type=0,
+        reporter_id=outsider_reporter.id, status=1, platform_id=0,
     )
     raw, _obj = create_token(
         "指定记者", ["docs.read", "docs.text"],
@@ -256,7 +256,7 @@ def test_docs_updated_since_falls_back_to_docdata(db, token, sample):
         gjdata=datetime(2026, 11, 4, 8, 0),
         reporter_id=sample["reporter"].id,
         status=1,
-        type=0,
+        platform_id=0,
     )
     assert legacy.modtime is None
     response = _client(token).get(

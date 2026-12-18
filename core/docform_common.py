@@ -65,7 +65,7 @@ def _doc_values(
     ]
 
     reporter = "、".join([name for name in [main_name, *cos] if name])
-    platform = platform_service.platform_for_doc(doc.type)
+    platform = platform_service.platform_for_doc(doc.platform_id)
     type_tag, col_tags = _doc_tags(doc.id)
     prefix = prefix_text(
         title_prefix, platform["name"], type_tag, "、".join(col_tags)
