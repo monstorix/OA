@@ -24,137 +24,143 @@ function repNameOf(uid) {
   // 现主记者，按 uid 查名单才与改派状态一致；名单缺失时回退 mainName
   return repUsers[uid] || mainName;
 }
-// 勾选保障：改派涉及的原/新主记者在勾选列表中可能没有对应行，补隐藏勾选
-var ensureRepCb = function (uid) {
-  var cb = document.querySelector('#repListBox .rep-cb[name="rep_' + uid + '"]');
-  if (!cb) {
-    cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.className = 'rep-cb me-1 d-none';
-    cb.name = 'rep_' + uid;
-    cb.value = '1';
-    cb.checked = true;
-    document.getElementById('repListBox').appendChild(cb);
-  } else if (!cb.checked) {
-    cb.checked = true;
-  }
-};
-function renderReps() {
+function repCheckbox(uid) {
+  return document.querySelector('#repListBox .rep-cb[name="rep_' + uid + '"]');
+}
+function repScoreBadge(uid) {
+  var value = repScores[uid];
+  if (value === undefined || value === null || String(value).trim() === '') { return ''; }
+  return '<span class="badge badge-subtle theme-info" title="稿件评分">' + escHtmlS(value) + ' 分</span>';
+}
+function collectRepList() {
+  var list = [];
+  if (mainUid > 0) { list.push(String(mainUid)); }
   var box = document.getElementById('repListBox');
-  var checked = [];
   if (box) {
     box.querySelectorAll('.rep-cb').forEach(function (cb) {
-      // name 形如 rep_665：剥去 rep_ 前缀取 uid
-      if (cb.checked) checked.push(cb.name.replace(/^rep_/, ''));
+      if (!cb.checked) { return; }
+      var uid = cb.name.replace(/^rep_/, '');
+      if (uid !== String(mainUid) && list.indexOf(uid) < 0) { list.push(uid); }
     });
   } else {
-    checked = repInit.slice();
+    repInit.forEach(function (uid) {
+      if (String(uid) !== String(mainUid) && list.indexOf(String(uid)) < 0) { list.push(String(uid)); }
+    });
   }
-  // 渲染顺序：主记者恒居首行，其后为勾选的合作记者
-  var list = [];
-  if (mainUid > 0) list.push(mainUid);
-  checked.forEach(function (uid) {
-    if (String(uid) !== String(mainUid) && list.indexOf(uid) < 0) list.push(uid);
-  });
-  var rows = '';
-  list.forEach(function (uid) {
-    var isMain = (String(uid) === String(mainUid));
-    var cur = (repScores[uid] !== undefined) ? repScores[uid] : '';
-    var mainHtml = isMain ? '<span class="small fg-3 flex-shrink-0">主记</span>' : '';
-    var scoreHtml = (cur !== '') ? '<strong>' + escHtmlS(cur) + ' 分</strong>' : '<span class="fg-3">尚未评分</span>';
-    var delHtml = isMain ? '' : '<button type="button" class="btn-subtle theme-danger btn-sm rep-del" data-uid="' + escHtmlS(uid) + '" title="移除该合作记者">×</button>';
-    var badge;
-    if (isMain && isEditorUiJs) {
-      // 编辑端：主记者徽章即改派入口（▾ 指示可点击，弹出姓名搜索点选浮层）
-      badge = '<button type="button" class="badge theme-primary main-pick-btn doc-rep-badge" title="点击改派主记者">' + escHtmlS(repNameOf(uid)) + '<span class="small ms-1">▾</span></button>';
-    } else {
-      badge = '<span class="badge ' + (isMain ? 'theme-primary' : 'theme-secondary') + ' doc-rep-badge">' + escHtmlS(repNameOf(uid)) + '</span>';
-    }
-    rows += '<div class="d-flex align-items-center flex-wrap gap-2 mb-1">' + badge + mainHtml +
-      '<span>' + scoreHtml + '</span>' + delHtml + '</div>';
-  });
-  document.getElementById('repRows').innerHTML = rows || '<span class="fg-3 small">未绑定记者</span>';
+  return list;
+}
+function renderReps() {
+  if (mainUid > 0) {
+    var mainCb = repCheckbox(mainUid);
+    if (mainCb) { mainCb.checked = true; }
+  }
+  var list = collectRepList();
+  var mainHtml = '';
+  if (mainUid > 0) {
+    var mainLabel = escHtmlS(repNameOf(mainUid));
+    var mainControl = isEditorUiJs
+      ? '<button type="button" class="btn-outline theme-secondary btn-sm flex-grow-1 text-start d-flex align-items-center justify-content-between main-pick-btn" title="更改主记者">' +
+        '<span class="d-inline-flex align-items-center gap-1"><i class="bi bi-person-badge" aria-hidden="true"></i>' + mainLabel + '</span>' +
+        '<i class="bi bi-chevron-down small" aria-hidden="true"></i></button>'
+      : '<span class="fw-semibold">' + mainLabel + '</span>';
+    mainHtml = '<div class="d-flex align-items-center gap-2 mb-2">' +
+      '<span class="small fg-3 flex-shrink-0">主记者</span>' + mainControl + repScoreBadge(mainUid) + '</div>';
+  } else {
+    mainHtml = '<div class="small fg-3 mb-2">未绑定主记者</div>';
+  }
+  var collabs = list.filter(function (uid) { return String(uid) !== String(mainUid); });
+  var collabHtml = '';
+  if (collabs.length) {
+    collabHtml = '<div class="small fg-3 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
+      collabs.map(function (uid) {
+        var name = escHtmlS(repNameOf(uid));
+        return '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border rounded px-2 py-1 small">' +
+          '<span>' + name + '</span>' + repScoreBadge(uid) +
+          '<button type="button" class="btn-text theme-secondary btn-sm px-1 py-0 rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>' +
+          '</span>';
+      }).join('') + '</div>';
+  } else {
+    collabHtml = '<div class="small fg-3">暂无合作记者</div>';
+  }
+  document.getElementById('repRows').innerHTML = mainHtml + collabHtml;
   // 隐藏清单：主记者 + 合作记者（保存端按其同步绑定）；主记者改派值同步提交
-  var hid = document.getElementsByName('repListCur')[0];
+  var hid = document.querySelector('input[name="repListCur"]');
   if (hid) hid.value = list.join(',');
   var mh = document.getElementById('mainReporterHid');
   if (mh) mh.value = mainUid;
-  hideMainPick();
+  var rn = document.getElementById('ReporterName');
+  if (rn) rn.value = mainUid > 0 ? repNameOf(mainUid) : '';
+  var box = document.getElementById('repListBox');
+  if (box) {
+    box.querySelectorAll('.rep-main-radio').forEach(function (radio) {
+      radio.checked = (String(radio.value) === String(mainUid));
+    });
+  }
 }
-// 合作记者行内「×」移除：等价于在下拉列表中取消勾选
+// 合作记者行内「×」移除：等价于在作者列表中取消勾选
 document.addEventListener('click', function (e) {
   var btn = e.target.closest ? e.target.closest('.rep-del') : null;
   if (!btn) return;
   var uid = btn.getAttribute('data-uid');
-  var cb = document.querySelector('#repListBox .rep-cb[name="rep_' + uid + '"]');
+  var cb = repCheckbox(uid);
   if (cb) cb.checked = false;
   renderReps();
 });
-// 主记者改派浮层（仅编辑端）：点击首行徽章弹出，姓名搜索 + 点选改派——
-// 用户量大时以搜索定位，替代难以翻找的原生下拉
-var mainPick = document.getElementById('mainPick');
-function hideMainPick() {
-  if (mainPick) mainPick.classList.add('d-none');
-}
-function renderMainPick(kw) {
-  if (!mainPick) return;
-  var k = (kw || '').toLowerCase();
-  var html = '';
-  for (var uk in repUsers) {
-    var nm = repUsers[uk];
-    if (k !== '' && nm.toLowerCase().indexOf(k) < 0) continue;
-    html += '<div class="mp-item list-group-item list-group-item-action py-1" data-uid="' + escHtmlS(uk) + '">' + escHtmlS(nm) +
-      (String(uk) === String(mainUid) ? ' <span class="fg-3 small">当前</span>' : '') + '</div>';
-  }
-  document.getElementById('mainPickList').innerHTML = html || '<div class="list-group-item fg-3 small py-1">无匹配用户</div>';
-}
-if (mainPick) {
-  document.addEventListener('click', function (e) {
-    var btn = e.target.closest ? e.target.closest('.main-pick-btn') : null;
-    if (btn) {
-      if (mainPick.classList.contains('d-none')) {
-        renderMainPick('');
-        document.getElementById('mainPickSearch').value = '';
-        mainPick.classList.remove('d-none');
-        document.getElementById('mainPickSearch').focus();
-      } else {
-        hideMainPick();
-      }
-      return;
-    }
-    var item = e.target.closest ? e.target.closest('.mp-item') : null;
-    if (item) {
-      var v = parseInt(item.getAttribute('data-uid'), 10);
-      if (!isNaN(v) && v > 0 && String(v) !== String(mainUid)) {
-        ensureRepCb(mainUid);   // 原主记者默认保留为合作记者
-        mainUid = v;
-        ensureRepCb(mainUid);   // 新主记者必须绑定
-        renderReps();
-      }
-      hideMainPick();
-      return;
-    }
-    if (!e.target.closest('#mainPick')) hideMainPick();
-  });
-  document.addEventListener('input', function (e) {
-    if (e.target.id === 'mainPickSearch') renderMainPick(e.target.value.trim());
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') hideMainPick();
+// 作者管理弹窗：主记者单选 + 合作记者勾选；打开时重置筛选并聚焦搜索
+var repPicker = document.getElementById('repPickerModal');
+function filterRepRows(kw) {
+  var needle = (kw || '').toLowerCase();
+  document.querySelectorAll('#repListBox .doc-rep-row').forEach(function (row) {
+    var name = (row.getAttribute('data-name') || '').toLowerCase();
+    row.classList.toggle('d-none', !(needle === '' || name.indexOf(needle) >= 0));
   });
 }
+function resetRepPicker() {
+  if (!repPicker || !repPicker.open) return;
+  var search = document.getElementById('repSearch');
+  if (search) { search.value = ''; filterRepRows(''); search.focus(); }
+}
+function openRepPicker() {
+  if (!repPicker) return;
+  if (!repPicker.open) repPicker.showModal();
+  resetRepPicker();
+}
+document.addEventListener('click', function (e) {
+  var mainBtn = e.target.closest ? e.target.closest('.main-pick-btn') : null;
+  if (mainBtn) { e.preventDefault(); openRepPicker(); return; }
+  var openBtn = e.target.closest ? e.target.closest('#repPickerOpen') : null;
+  if (!openBtn) return;
+  setTimeout(resetRepPicker, 0);
+});
 document.addEventListener('change', function (e) {
-  if (e.target.classList && e.target.classList.contains('rep-cb')) renderReps();
+  var el = e.target;
+  if (!el || !el.classList) return;
+  if (el.classList.contains('rep-main-radio')) {
+    if (!isEditorUiJs) return;
+    var nextUid = parseInt(el.value, 10);
+    if (!isNaN(nextUid) && nextUid > 0 && String(nextUid) !== String(mainUid)) {
+      var oldCb = repCheckbox(mainUid);
+      if (oldCb) oldCb.checked = true; // 原主记者默认保留为合作记者
+      mainUid = nextUid;
+      var newCb = repCheckbox(mainUid);
+      if (newCb) newCb.checked = true;
+      renderReps();
+    }
+    return;
+  }
+  if (el.classList.contains('rep-cb')) {
+    if (String(el.name) === 'rep_' + mainUid && !el.checked) { el.checked = true; }
+    renderReps();
+  }
 });
 document.addEventListener('input', function (e) {
-  if (e.target.id === 'repSearch') {
-    var kw = e.target.value.trim();
-    document.querySelectorAll('#repListBox .doc-rep-row').forEach(function (row) {
-      row.classList.toggle('d-none', !(kw === '' || row.getAttribute('data-name').indexOf(kw) >= 0));
-    });
-  }
+  if (e.target.id === 'repSearch') filterRepRows(e.target.value.trim());
 });
-document.addEventListener('DOMContentLoaded', renderReps);
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', renderReps);
+} else {
+  renderReps();
+}
 
 let editor = null;
 let collabBaseHtml = ''; // 编辑基线：本次会话打开时的提交形态（修改痕迹 diff 基准）
@@ -1115,20 +1121,18 @@ const renderTagSel = () => {
   for (const id of ordered) {
     const t = tagById(id);
     if (!t) { continue; }
-    // Bulma tag + 内嵌 delete：与全站徽章规范一致
     const chip = document.createElement('span');
-    chip.className = 'badge theme-secondary';
+    chip.className = 'badge app-badge-tint d-inline-flex align-items-center gap-1';
     chip.style.background = t.color;
-    if (isTypeTag(t)) {
-      chip.style.borderLeft = '3px solid #1d5caf';
-      chip.title = '类型标签（稿件类目，单选）';
-    } else {
-      chip.title = '专栏标签';
-    }
-    chip.textContent = t.name;
+    chip.title = isTypeTag(t) ? '类型标签（稿件类目，单选）' : '专栏标签';
+    const icon = document.createElement('i');
+    icon.className = 'bi ' + (isTypeTag(t) ? 'bi-tag' : 'bi-hash');
+    icon.setAttribute('aria-hidden', 'true');
+    chip.appendChild(icon);
+    chip.appendChild(document.createTextNode(t.name));
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'chip-x border-0 bg-transparent p-0 m-0 lh-1 fw-bold';
+    x.className = 'btn-text theme-secondary btn-sm px-1 py-0';
     x.title = '移除';
     x.setAttribute('aria-label', '移除标签 ' + t.name);
     x.textContent = '×';
@@ -1142,6 +1146,8 @@ const renderTagSel = () => {
     hid.value = t.id;
     box.appendChild(hid);
   }
+  const empty = document.getElementById('tagSelEmpty');
+  if (empty) empty.classList.toggle('d-none', !!box.querySelector('.badge'));
 };
 
 const removeTag = (id) => {
@@ -1181,6 +1187,7 @@ const renderTagList = (kwRaw) => {
     { label: '类型（单选）', list: items.filter(isTypeTag), type: true },
     { label: '专栏（可多选）', list: items.filter((t) => !isTypeTag(t)), type: false },
   ];
+  let shown = 0;
   for (const g of groups) {
     if (!g.list.length) { continue; }
     const hd = document.createElement('div');
@@ -1188,14 +1195,26 @@ const renderTagList = (kwRaw) => {
     hd.textContent = g.label;
     list.appendChild(hd);
     for (const t of g.list) {
-      const chip = document.createElement('span');
-      chip.className = 'badge theme-secondary tag-cand';
+      shown += 1;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'badge app-badge-tint tag-cand border-0 d-inline-flex align-items-center gap-1 me-1 mb-1';
       chip.style.background = t.color;
-      chip.title = g.type ? '点击设为类型标签（将替换当前类型标签）' : '点击加入专栏标签';
-      chip.textContent = t.name;
+      chip.title = g.type ? '设为类型标签（将替换当前类型标签）' : '加入专栏标签';
+      const icon = document.createElement('i');
+      icon.className = 'bi ' + (g.type ? 'bi-tag' : 'bi-hash');
+      icon.setAttribute('aria-hidden', 'true');
+      chip.appendChild(icon);
+      chip.appendChild(document.createTextNode(t.name));
       chip.onclick = () => addTag(t.id);
       list.appendChild(chip);
     }
+  }
+  if (!shown) {
+    const empty = document.createElement('div');
+    empty.className = 'fg-3 small py-2';
+    empty.textContent = kw === '' ? '没有更多可挂接的标签' : '没有匹配的标签';
+    list.appendChild(empty);
   }
   // 展开按钮：仅在无搜索关键字且未选标签数超过默认展示数时出现
   const toggle = document.getElementById('tagToggle');
@@ -1220,6 +1239,16 @@ if (tagSearchInput) {
   renderTagSel();
   renderTagList('');
 }
+var tagPicker = document.getElementById('tagPickerModal');
+document.addEventListener('click', function (e) {
+  var trigger = e.target.closest ? e.target.closest('#tagPickerOpen') : null;
+  if (!trigger) return;
+  setTimeout(function () {
+    if (!tagPicker || !tagPicker.open) return;
+    var search = document.getElementById('tagSearch');
+    if (search) { search.focus(); search.select(); }
+  }, 0);
+});
 
 // 打印当前编辑内容：把标题/正文/类型/记者/标签写入隐藏表单，
 // 由服务端按稿件模板渲染（Word → PDF；无 PDF 时回退网页稿纸）。
@@ -1355,7 +1384,7 @@ const returnToList = () => {
     });
     if (!items.length) {
       const hasAny = state.platform || state.type || (state.columns && state.columns.length);
-      box.textContent = hasAny ? '当前分类已符合规则建议。' : '暂无建议；保存时将按规则自动补齐空缺。';
+      box.textContent = hasAny ? '当前分类已符合规则建议。' : '暂无建议；保存时按规则自动补齐空缺。';
       return;
     }
     items.forEach((item) => {
@@ -1366,7 +1395,7 @@ const returnToList = () => {
         (item.reason ? '<span class="fg-3">（' + escHtmlS(item.reason) + '）</span>' : '');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-text theme-secondary btn-sm ms-auto';
+      btn.className = 'btn-text theme-primary btn-sm ms-auto';
       btn.textContent = '采纳';
       btn.onclick = () => { item.accept(); render(); };
       row.appendChild(text);

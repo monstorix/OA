@@ -74,6 +74,7 @@
     <input type="hidden" name="rowVer" id="rowVer" value="{{ row_ver }}">
     <input type="hidden" name="tabKey" id="tabKey" value="">
     <input type="hidden" name="RevDiff" id="RevDiff" value="">
+    <input type="hidden" id="ReporterName" value="{{ reporter_name }}">
 
     <div class="row g-3">
       <div class="col-12 lg:col-9 doc-left-col">
@@ -111,30 +112,15 @@
           </div>
           <div class="drawer-body">
         <div class="card card-body">
-          <h2 class="h6 mb-2">作者信息</h2>
-          <div class="doc-rep-wrap position-relative">
-            <div id="repRows" class="mb-2"></div>
-            {% if is_editor %}
-              <div id="mainPick" class="doc-main-pick card shadow-sm p-2 position-absolute top-0 start-0 d-none">
-                <input class="form-control form-control-sm" type="text" id="mainPickSearch"
-                       placeholder="输入姓名筛选记者" autocomplete="off">
-                <div id="mainPickList" class="list-group list-group-flush overflow-auto mt-1 doc-pick-list"></div>
-              </div>
-            {% endif %}
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h6 mb-0">作者信息</h2>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="repPickerOpen"
+                    data-bs-toggle="dialog" data-bs-target="#repPickerModal"
+                    aria-haspopup="dialog" aria-controls="repPickerModal">
+              <i class="bi bi-people me-1" aria-hidden="true"></i>管理作者
+            </button>
           </div>
-          <details class="doc-rep-more">
-            <summary class="small fg-primary">添加 / 调整合作记者（可多选）</summary>
-            <input class="form-control form-control-sm mt-2" type="text" id="repSearch"
-                   placeholder="输入用户名过滤" autocomplete="off">
-            <div id="repListBox" class="border rounded p-2 overflow-auto mt-2 doc-rep-list">
-              {% for u in reporter_users %}
-                <label class="doc-rep-row d-flex align-items-center py-1" data-name="{{ u.username }}">
-                  <input type="checkbox" class="rep-cb me-1" name="rep_{{ u.id }}" value="1"{% if u.id in bound_ids %} checked{% endif %}>
-                  <span>{{ u.username }}<span class="fg-3 small">（{{ u.group }}）</span></span>
-                </label>
-              {% endfor %}
-            </div>
-          </details>
+          <div id="repRows"><span class="small fg-3">加载中…</span></div>
           {{ rep_data|json_script:"repData" }}
           <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
           <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
@@ -142,31 +128,26 @@
 
         <div class="card card-body">
           <h2 class="h6 mb-2">稿件属性</h2>
-
-          <div class="mb-2">
-            <label class="form-label small mb-1" for="gjdata">
-              <i class="bi bi-calendar-event me-1"></i>播出时间
-            </label>
-            <input class="form-control form-control-sm" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
-          </div>
-
-          <div class="mb-2">
-            <label class="form-label small mb-1" for="status">
-              <i class="bi bi-clipboard-check me-1"></i>审稿状态
-            </label>
-            {% if is_editor %}
-              <select class="form-control form-control-sm" id="status" name="status">
-                <option value="0"{% if status == 0 %} selected{% endif %}>未审</option>
-                <option value="1"{% if status == 1 %} selected{% endif %}>通过</option>
-                <option value="2"{% if status == 2 %} selected{% endif %}>不通过</option>
-              </select>
-              <div class="form-text mb-0">编辑可修改，记者仅可查看。</div>
-            {% else %}
-              <div class="d-flex align-items-center gap-2">
-                <span class="badge {% if status == 1 %}theme-success{% elif status == 2 %}theme-danger{% else %}theme-warning{% endif %}">{{ status_text }}</span>
-                <span class="small fg-3">由编辑审核后更新</span>
-              </div>
-            {% endif %}
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label" for="gjdata">播出日期</label>
+              <input class="form-control form-control-sm" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
+            </div>
+            <div class="col-6">
+              {% if is_editor %}
+                <label class="form-label" for="status">审稿状态</label>
+                <select class="form-control form-control-sm" id="status" name="status">
+                  <option value="0"{% if status == 0 %} selected{% endif %}>未审</option>
+                  <option value="1"{% if status == 1 %} selected{% endif %}>已通过</option>
+                  <option value="2"{% if status == 2 %} selected{% endif %}>未通过</option>
+                </select>
+              {% else %}
+                <span class="form-label d-block">审稿状态</span>
+                <div class="d-flex align-items-center gap-2 pt-1">
+                  <span class="badge badge-subtle {% if status == 1 %}theme-success{% elif status == 2 %}theme-danger{% else %}theme-warning{% endif %}">{{ status_text }}</span>
+                </div>
+              {% endif %}
+            </div>
           </div>
 
           <dl class="row g-1 small mb-0 border-top pt-2 mt-2">
@@ -175,47 +156,46 @@
             <dt class="col-4 fg-3">审核</dt>
             <dd class="col-8 mb-0">{% if modder_name %}{{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}{% else %}未审{% endif %}</dd>
             <dt class="col-4 fg-3">编号</dt>
-            <dd class="col-8 mb-0">{% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }}{% endif %}</dd>
+            <dd class="col-8 mb-0">{% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% endif %}</dd>
           </dl>
         </div>
 
         <div class="card card-body">
-          <h2 class="h6 mb-2">标签</h2>
-          <div class="btn-group btn-group-sm" role="group" aria-label="稿件平台">
-            {% for item in platform_options %}
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}>{{ item.label }}
-              </label>
-            {% endfor %}
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h6 mb-0">标签</h2>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="tagPickerOpen"
+                    data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
+                    aria-haspopup="dialog" aria-controls="tagPickerModal">
+              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>管理标签
+            </button>
           </div>
-          <div class="d-block mb-2">
-            <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
-            <div class="d-flex gap-2">
-              <div class="input-group input-group-sm flex-grow-1">
-                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-                <input type="text" id="tagSearch" class="form-control"
-                       placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
-              </div>
-              <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm flex-shrink-0 d-none"
-                     value="展开全部">
+
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="small fg-3 flex-shrink-0">平台</span>
+            <div class="d-flex flex-wrap gap-1" role="group" aria-label="稿件平台">
+              {% for item in platform_options %}
+                <label class="btn-check btn-outline theme-primary btn-sm">
+                  <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}>{{ item.label }}
+                </label>
+              {% endfor %}
             </div>
-            <span id="tagList" class="d-block mt-2"></span>
-            {% if not tag_json %}
-              <p class="form-text mb-0">暂无可选标签，请由编辑在「标签管理」中创建。</p>
-            {% endif %}
+          </div>
+
+          <div class="border-top pt-2 mb-2">
+            <span class="small fg-3 d-block mb-1">已挂标签</span>
+            <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
+            <div id="tagSelEmpty" class="small fg-3">未挂类型或专栏标签</div>
             <input type="hidden" id="tagData" value="{{ tag_json }}">
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
           </div>
           <input type="hidden" id="docTypeVal" value="{{ doc_platform_code }}">
           <input type="hidden" id="doctypeTouched" name="doctypeTouched" value="0">
-          <input type="hidden" id="ReporterName" value="{{ reporter_name }}">
-          <input type="hidden" id="docSubmitTime" value="{{ submit_time }}">
-          <input type="hidden" id="modderNameVal" value="{{ modder_name }}">
-          <input type="hidden" id="modTimeVal" value="{{ modtime }}">
           <div class="border-top pt-2 mt-2" id="classifyBox">
             <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="form-label small mb-0">智能建议</span>
-              <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="classifyRefresh">按当前内容识别</button>
+              <span class="small fg-3">智能建议</span>
+              <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="classifyRefresh">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>按当前内容识别
+              </button>
             </div>
             <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺。</div>
           </div>
@@ -274,6 +254,88 @@
       </dialog>
     {% endif %}
   </form>
+
+  <dialog class="dialog dialog-lg dialog-scrollable" id="tagPickerModal" aria-labelledby="tagPickerLabel">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="tagPickerLabel">管理标签</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="mb-3">
+        <label class="form-label" for="tagSearch">筛选标签</label>
+        <div class="input-group input-group-sm flex-grow-1">
+          <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input type="text" id="tagSearch" class="form-control"
+                 placeholder="输入关键字筛选标签，点选加入" autocomplete="off">
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="small fg-3">类型标签每稿仅 1 个，专栏标签可多选；点选即刻生效。</span>
+        <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm ms-auto flex-shrink-0 d-none"
+               value="展开全部">
+      </div>
+      <div id="tagList" class="d-block"></div>
+      {% if not tag_json %}
+        <p class="form-text mb-0">暂无可选标签，请由编辑在「标签管理」中创建。</p>
+      {% endif %}
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">完成</button>
+    </div>
+  </dialog>
+
+  <dialog class="dialog dialog-lg dialog-scrollable" id="repPickerModal" aria-labelledby="repPickerLabel">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="repPickerLabel">管理作者</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="mb-3">
+        <label class="form-label" for="repSearch">筛选作者</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input type="text" class="form-control" id="repSearch" placeholder="输入姓名筛选" autocomplete="off">
+        </div>
+      </div>
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="table table-hover table-sm mb-0">
+            <thead>
+              <tr>
+                <th scope="col" class="w-2 text-center">主记者</th>
+                <th scope="col" class="w-2 text-center">合作</th>
+                <th scope="col">作者</th>
+                <th scope="col" class="w-8">身份组</th>
+              </tr>
+            </thead>
+            <tbody id="repListBox">
+              {% for u in reporter_users %}
+                <tr class="doc-rep-row" data-name="{{ u.username }}">
+                  <td class="text-center">
+                    <input class="radio rep-main-radio" type="radio" name="rep_main" value="{{ u.id }}"
+                           {% if u.id == main_uid %} checked{% endif %}{% if not is_editor %} disabled{% endif %}
+                           aria-label="设 {{ u.username }} 为主记者">
+                  </td>
+                  <td class="text-center">
+                    <input class="check rep-cb" type="checkbox" name="rep_{{ u.id }}" value="1"
+                           {% if u.id in bound_ids or u.id == main_uid %} checked{% endif %}
+                           aria-label="将 {{ u.username }} 设为合作记者">
+                  </td>
+                  <td>{{ u.username }}</td>
+                  <td class="small fg-3">{{ u.group }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="fg-3 text-center py-3">暂无作者账号</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">完成</button>
+    </div>
+  </dialog>
 
   <form id="docxForm" method="post" action="{% url 'docs_export_docx' %}" hidden>
     {% csrf_token %}

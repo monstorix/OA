@@ -348,4 +348,7 @@ def test_batch_ui_and_edit_ui_render(editor_client):
     assert edit.status_code == 200
     edit_html = edit.content.decode("utf-8")
     assert 'id="classifyBox"' in edit_html and 'name="doctypeTouched"' in edit_html
+    assert 'id="tagPickerModal"' in edit_html and 'id="repPickerModal"' in edit_html
+    assert 'id="mainPick"' not in edit_html
+    assert 'id="repRows"' in edit_html
     assert editor_client.get(reverse("tag_attach")).status_code == 200

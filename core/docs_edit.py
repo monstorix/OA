@@ -340,7 +340,7 @@ def doc_edit(request, doc_id: int = 0):
             "reporter_users": [
                 {"id": u.id, "username": u.username or "",
                  "group": users_by_id[u.id]["label"]}
-                for u in users if u.id != main_uid
+                for u in users
             ],
             "tag_json": ",".join(tag_json_parts),
             "tag_sel_csv": ",".join(str(x) for x in selected_tag_ids),

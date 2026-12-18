@@ -949,22 +949,13 @@ body.editor-fullscreen { overflow: hidden; }
 body.editor-fullscreen .app-navbar,
 body.editor-fullscreen .app-subnav { display: none !important; }
 
-/* 作者：主记者改派浮层 / 合作记者勾选列表 */
-.doc-edit .doc-main-pick {
-  z-index: 60;
-  width: 15rem;
-}
-.doc-edit .doc-pick-list { max-height: 13rem; }
-.doc-edit .doc-rep-list { max-height: 14rem; }
-.doc-edit .doc-rep-badge { min-width: 6em; justify-content: center; }
+/* 作者：侧栏摘要紧凑展示，改派与合作记者统一在管理弹窗内完成 */
+.doc-edit .doc-rep-chip .btn-text { line-height: 1; }
 .doc-edit .doc-panel-toggle {
   width: 2.9rem;
   height: 2.9rem;
   padding: 0;
   z-index: var(--bs-z-fixed);
-}
-.doc-edit .doc-rep-more > summary {
-  cursor: pointer;
 }
 
 /* 标签：已选徽章容器 + 候选 */
@@ -972,7 +963,6 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-edit #tagSelBox:not(:empty) { margin-bottom: .5rem; }
 .doc-edit .tag-cand { cursor: pointer; }
 .doc-edit .tag-cand:hover { box-shadow: 0 0 0 2px var(--bs-primary-base); }
-.doc-edit .tag-cand { margin: 0 .35rem .35rem 0; }
 
 /* 移动端右栏：BS6 Alpha2 响应式 drawer（<768px 抽屉，≥768px 回到静态栏）。
    Alpha2 的静态化规则只写在 md 媒体块里，会被文件后方的基础 .drawer 规则
