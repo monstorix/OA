@@ -26,7 +26,7 @@
         <i class="bi bi-search me-1"></i>搜索匹配稿件
       </button>
     </div>
-    <div class="d-flex flex-wrap gap-3">
+    <div class="d-flex flex-wrap gap-3 mb-3">
       <div class="form-field">
         <input class="radio" type="radio" name="mode" value="marker" id="attachModeMarker"{% if mode == 'marker' %} checked{% endif %}>
         <label for="attachModeMarker">仅匹配【专栏名】标记</label>
@@ -34,6 +34,32 @@
       <div class="form-field">
         <input class="radio" type="radio" name="mode" value="any" id="attachModeAny"{% if mode == 'any' %} checked{% endif %}>
         <label for="attachModeAny">标题或正文含关键字</label>
+      </div>
+    </div>
+    <div class="row g-2 align-items-end">
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="attachLimit">数量上限</label>
+        <input class="form-control form-control-sm" id="attachLimit" type="number" name="limit" min="0"
+               value="{{ scope.limit }}" placeholder="0 表示不限">
+      </div>
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="attachDateField">期限口径</label>
+        <select class="form-control form-control-sm" id="attachDateField" name="date_field">
+          {% for value, label in scope_date_fields %}
+            <option value="{{ value }}"{% if scope.date_field == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="attachDateFrom">起始日期</label>
+        <input class="form-control form-control-sm" id="attachDateFrom" type="date" name="date_from" value="{{ scope.date_from }}">
+      </div>
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="attachDateTo">截止日期</label>
+        <input class="form-control form-control-sm" id="attachDateTo" type="date" name="date_to" value="{{ scope.date_to }}">
+      </div>
+      <div class="col-12 md:col-4">
+        <div class="form-text mb-0">按记录号从新到旧匹配，默认最多 500 篇；填 0 表示不限。</div>
       </div>
     </div>
   </form>
@@ -46,7 +72,9 @@
     {% else %}
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h5 mb-0">匹配结果</h2>
-        <span class="badge badge-subtle theme-secondary">共 {{ matched_total }} 篇</span>
+        <span class="badge badge-subtle theme-secondary">
+          共 {{ matched_total }} 篇{% if scope_truncated %}（范围内共 {{ scope_total }} 篇，按上限取最近 {{ matched_total }} 篇）{% endif %}
+        </span>
       </div>
 
       {% if existing %}
@@ -79,10 +107,14 @@
           <input type="hidden" name="name" value="{{ name }}">
           <input type="hidden" name="mode" value="{{ mode }}">
           <input type="hidden" name="color" value="{{ color }}">
+          <input type="hidden" name="limit" value="{{ scope.limit }}">
+          <input type="hidden" name="date_field" value="{{ scope.date_field }}">
+          <input type="hidden" name="date_from" value="{{ scope.date_from }}">
+          <input type="hidden" name="date_to" value="{{ scope.date_to }}">
           <button class="btn-solid theme-primary btn-sm" type="submit">
             <i class="bi bi-magic me-1"></i>确认挂接
           </button>
-          <p class="fg-3 small mt-1 mb-0">挂接前自动排除已挂接的稿件，可安全重复执行。</p>
+          <p class="fg-3 small mt-1 mb-0">按当前数量与期限范围处理，挂接前自动排除已挂接的稿件，可安全重复执行。</p>
         </form>
       {% endif %}
     {% endif %}

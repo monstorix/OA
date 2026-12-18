@@ -305,6 +305,13 @@ class TagRule(models.Model):
         Platform, null=True, blank=True, on_delete=models.CASCADE,
         db_column="platform_code", related_name="classify_rules",
     )
+    # 同一条规则可同时指定平台、一个类型标签与若干专栏标签（并行目标）；
+    # ``tag`` 保留作兼容列，新规则把全部标签目标写入 ``target_tags``。
+    target_tags = models.ManyToManyField(
+        Tag, blank=True, related_name="classify_rule_targets",
+    )
+    # 同一非空分组内的规则互斥：仅命中效果最优的一条生效；留空表示可并行。
+    exclusive_group = models.CharField(max_length=40, blank=True, default="")
     enabled = models.BooleanField(default=True)
     priority = models.IntegerField(default=0)
     keywords = models.TextField(blank=True, default="")

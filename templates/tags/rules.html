@@ -62,6 +62,7 @@
           <tr>
             <td>
               <span class="fw-semibold">{{ row.target }}</span>
+              {% if row.group %}<span class="badge badge-subtle theme-info ms-1">互斥：{{ row.group }}</span>{% endif %}
               {% if row.note %}<div class="app-list-hint">{{ row.note }}</div>{% endif %}
             </td>
             <td class="small">{{ row.condition }}</td>
@@ -131,6 +132,32 @@
         <span>仅处理未挂类型/专栏标签的稿件</span>
       </label>
     </div>
+    <div class="row g-2 align-items-end mb-3">
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="scanLimit">数量上限</label>
+        <input class="form-control form-control-sm" id="scanLimit" type="number" name="limit" min="0"
+               value="{{ scan_options.limit }}" placeholder="0 表示不限">
+      </div>
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="scanDateField">期限口径</label>
+        <select class="form-control form-control-sm" id="scanDateField" name="date_field">
+          {% for value, label in scope_date_fields %}
+            <option value="{{ value }}"{% if scan_options.date_field == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="scanDateFrom">起始日期</label>
+        <input class="form-control form-control-sm" id="scanDateFrom" type="date" name="date_from" value="{{ scan_options.date_from }}">
+      </div>
+      <div class="col-6 md:col-2">
+        <label class="form-label" for="scanDateTo">截止日期</label>
+        <input class="form-control form-control-sm" id="scanDateTo" type="date" name="date_to" value="{{ scan_options.date_to }}">
+      </div>
+      <div class="col-12 md:col-4">
+        <div class="form-text mb-0">按记录号从新到旧处理，默认最多 500 篇；填 0 表示不限。</div>
+      </div>
+    </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="scan_preview">
         <i class="bi bi-search me-1"></i>预览补齐结果
@@ -146,7 +173,7 @@
   {% if scan_preview %}
     <div class="border-top pt-3 mt-3">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span class="badge badge-subtle theme-info">扫描 {{ scan_preview.rows|length }} 篇 · 涉及变更 {{ scan_preview.changed_count }} 篇</span>
+        <span class="badge badge-subtle theme-info">扫描 {{ scan_preview.scanned_count }} 篇 · 涉及变更 {{ scan_preview.changed_count }} 篇</span>
       </div>
       {% if scan_preview.sample %}
         <div class="table-responsive">
@@ -188,19 +215,43 @@
     </div>
     <div class="dialog-body">
       <div class="row g-3">
-        <div class="col-12 md:col-7">
-          <label class="form-label" for="ruleTarget">规则目标</label>
-          <select class="form-control form-control-sm" id="ruleTarget" name="target" required>
-            {% for option in target_options %}
-              <option value="{{ option.key }}"{% if form.target == option.key %} selected{% endif %}>{{ option.label }}</option>
+        <div class="col-12 md:col-4">
+          <label class="form-label" for="rulePlatformTarget">平台目标</label>
+          <select class="form-control form-control-sm" id="rulePlatformTarget" name="platform_target">
+            <option value="">不指定平台</option>
+            {% for option in platform_options %}
+              <option value="{{ option.code }}"{% if form.platform_target == option.code %} selected{% endif %}>{{ option.label }}</option>
             {% endfor %}
           </select>
+        </div>
+        <div class="col-12 md:col-4">
+          <label class="form-label" for="ruleTypeTarget">类型标签</label>
+          <select class="form-control form-control-sm" id="ruleTypeTarget" name="type_target">
+            <option value="">不指定类型</option>
+            {% for tag in type_options %}
+              <option value="{{ tag.id }}"{% if form.type_target == tag.id %} selected{% endif %}>{{ tag.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 md:col-4">
+          <label class="form-label" for="ruleColumns">专栏标签（可多选）</label>
+          <select class="form-control form-control-sm" id="ruleColumns" name="column_targets" multiple size="4">
+            {% for tag in column_options %}
+              <option value="{{ tag.id }}"{% if tag.id in form.column_targets %} selected{% endif %}>{{ tag.name }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">三类目标可并行指定，均留空则不生效。</div>
         </div>
         <div class="col-6 md:col-3">
           <label class="form-label" for="rulePriority">优先级</label>
           <input class="form-control form-control-sm" id="rulePriority" type="number" name="priority" value="{{ form.priority }}">
         </div>
-        <div class="col-6 md:col-2 d-flex align-items-end">
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="ruleExclusive">互斥分组</label>
+          <input class="form-control form-control-sm" id="ruleExclusive" type="text" name="exclusive_group"
+                 maxlength="40" value="{{ form.exclusive_group }}" placeholder="同组仅最优命中生效，留空可并行">
+        </div>
+        <div class="col-6 md:col-3 d-flex align-items-end">
           <div class="form-field mb-0">
             <input class="check" type="checkbox" id="ruleEnabled" name="enabled" value="1"{% if form.enabled %} checked{% endif %}>
             <label for="ruleEnabled">启用</label>
@@ -268,6 +319,7 @@
         </div>
         <div class="col-12 md:col-6">
           <label class="form-label" for="ruleNote">备注</label>
+          {# 备注与互斥分组说明保持一致；字段本身位于上方目标区 #}
           <input class="form-control form-control-sm" id="ruleNote" type="text" name="note" maxlength="120" value="{{ form.note }}" placeholder="如：新媒体稿识别">
         </div>
       </div>

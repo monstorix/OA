@@ -3,10 +3,11 @@
 匹配只用确定性信号：
 - 标题/正文关键词（复用 DocTitlePlain / DocPlain 的原生去空白纯文本口径）；
 - 排除词（标题或正文出现即否决）；
-- 语义段落信号（复用 core.api.text.paragraphs / semantic_rules 的
-  同期声、现场声、导语识别结果）。
+- 语义段落信号（复用 core.semantic_rules 的同期声、现场声、导语识别口径）。
 
-规则由 TagRule 维护，不依赖外部 AI 服务，结果可解释、可预览、可批量应用。
+规则由 TagRule 维护，一条规则可以并行指定平台、类型与若干专栏标签；
+同一非空互斥分组内只有命中效果最优的一条规则生效。支持数据库预筛、
+流式扫描与分块写入，避免大库全量操作时一次性把全部稿件读入内存。
 """
 
 from __future__ import annotations
@@ -53,24 +54,62 @@ def _platform_doctype(platform) -> str:
 
 
 def _signals_from_content(title: str, content: str | None) -> dict[str, int]:
-    """统计正文里的采访性语义段落数量。"""
+    """统计正文里的采访性语义段落数量。
+
+    只做段落切分与段首标签匹配，不构造完整段落对象；比通用段落接口更轻，
+    适合旧稿批量扫描时逐篇调用。
+    """
     counts = {"sync": 0, "scene": 0, "lead": 0}
     if not (content or "").strip():
         return counts
     try:
-        from core.api.text import paragraphs
+        from core.api.text import html_to_plain
+        from core.semantic_rules import load_rules, strip_leading_title_lines
 
-        rows = paragraphs(content, title=title)
-    except Exception:  # noqa: BLE001 —— 归类不应因单篇正文解析失败而中断
-        rows = []
-    for row in rows:
-        role = row.get("role")
-        if role in counts:
-            counts[role] += 1
+        lines = html_to_plain(content).split("\n")
+        lines = strip_leading_title_lines(lines, title)
+        labels = load_rules().labels
+    except Exception:  # noqa: BLE001 —— 归类不应因规则/正文异常而中断
+        return counts
+    for line in lines:
+        text = (line or "").lstrip()
+        if not text:
+            continue
+        for label in labels:
+            matched = False
+            for pattern in label.patterns:
+                if pattern.match(text):
+                    if label.role in counts:
+                        counts[label.role] += 1
+                    matched = True
+                    break
+            if matched:
+                break
     return counts
 
 
+@dataclass
+class PreparedRule:
+    rule: object
+    id: int
+    priority: int
+    auto_fill: bool
+    platform: object | None
+    tags: list
+    exclusive_group: str
+    keywords: list[tuple[str, str]]
+    excludes: list[str]
+    keyword_scope: str
+    keyword_mode: str
+    min_keyword_hits: int
+    thresholds: list[tuple[str, int]]
+    signal_mode: str
+    condition_mode: str
+
+
 def rule_needs_signals(rule) -> bool:
+    if isinstance(rule, PreparedRule):
+        return bool(rule.thresholds)
     return any(
         int(getattr(rule, "min_" + key, 0) or 0) > 0
         for key in ("sync", "scene", "lead")
@@ -79,6 +118,97 @@ def rule_needs_signals(rule) -> bool:
 
 def rules_need_signals(rules) -> bool:
     return any(rule_needs_signals(rule) for rule in rules)
+
+
+def rule_tags(rule) -> list:
+    """取规则的全部标签目标（兼容旧 ``tag`` 单值与新 ``target_tags``）。"""
+    tags = []
+    seen = set()
+
+    def add(tag):
+        if tag is None:
+            return
+        key = getattr(tag, "pk", None)
+        if key is None:
+            key = id(tag)
+        if key in seen:
+            return
+        seen.add(key)
+        tags.append(tag)
+
+    add(getattr(rule, "tag", None))
+    if getattr(rule, "pk", None):
+        try:
+            for tag in rule.target_tags.all():
+                add(tag)
+        except Exception:  # noqa: BLE001 —— 未迁移/无库环境下的单测兼容
+            pass
+    return tags
+
+
+def prepare_rule(rule) -> PreparedRule:
+    keywords = []
+    for raw in split_keywords(getattr(rule, "keywords", "") or ""):
+        key = compact(raw)
+        if key:
+            keywords.append((raw, key))
+    excludes = []
+    for raw in split_keywords(getattr(rule, "exclude_keywords", "") or ""):
+        key = compact(raw)
+        if key:
+            excludes.append(key)
+    thresholds = []
+    for name in ("sync", "scene", "lead"):
+        need = int(getattr(rule, "min_" + name, 0) or 0)
+        if need > 0:
+            thresholds.append((name, need))
+    platform = getattr(rule, "platform", None)
+    if platform is not None and not getattr(platform, "enabled", True):
+        platform = None
+    scope = getattr(rule, "keyword_scope", "both") or "both"
+    if scope not in ("both", "title", "content"):
+        scope = "both"
+    keyword_mode = getattr(rule, "keyword_mode", "any") or "any"
+    signal_mode = getattr(rule, "signal_mode", "all") or "all"
+    condition_mode = getattr(rule, "condition_mode", "all") or "all"
+    return PreparedRule(
+        rule=rule,
+        id=int(getattr(rule, "id", 0) or 0),
+        priority=int(getattr(rule, "priority", 0) or 0),
+        auto_fill=bool(getattr(rule, "auto_fill", True)),
+        platform=platform,
+        tags=rule_tags(rule),
+        exclusive_group=str(getattr(rule, "exclusive_group", "") or "").strip()[:40],
+        keywords=keywords,
+        excludes=excludes,
+        keyword_scope=scope,
+        keyword_mode="all" if keyword_mode == "all" else "any",
+        min_keyword_hits=max(1, int(getattr(rule, "min_keyword_hits", 1) or 1)),
+        thresholds=thresholds,
+        signal_mode="any" if signal_mode == "any" else "all",
+        condition_mode="any" if condition_mode == "any" else "all",
+    )
+
+
+def prepare_rules(rules) -> list[PreparedRule]:
+    prepared = []
+    for rule in rules:
+        if not getattr(rule, "enabled", True):
+            continue
+        item = prepare_rule(rule)
+        if item.platform is None and not item.tags:
+            continue
+        prepared.append(item)
+    return prepared
+
+
+def _as_prepared(rules) -> list[PreparedRule]:
+    rules = list(rules)
+    if not rules:
+        return []
+    if isinstance(rules[0], PreparedRule):
+        return rules
+    return prepare_rules(rules)
 
 
 def build_facts(
@@ -109,23 +239,21 @@ def _ensure_signals(facts: dict) -> dict[str, int]:
 
 
 def facts_from_row(row: dict, *, need_signals: bool = False) -> dict:
-    """把数据库行（含生成列）转换为匹配事实。"""
+    """把数据库行（含生成列）转换为匹配事实；信号在规则真正需要时才计算。"""
     title = row.get("DocTitle") or ""
-    signals = None
-    if need_signals:
-        signals = _signals_from_content(title, row.get("DocContent"))
     return build_facts(
         title,
         row.get("DocContent"),
         title_plain=row.get("DocTitlePlain"),
         body_plain=row.get("DocPlain"),
-        signals=signals,
+        signals=None,
     )
 
 
 @dataclass
 class RuleHit:
     rule: object
+    prepared: PreparedRule
     title_hit: bool
     keyword_hits: int
     matched_keywords: list[str]
@@ -144,62 +272,45 @@ def _scope_texts(facts: dict, scope: str) -> list[str]:
     return [title, body]
 
 
-def rule_hit(rule, facts: dict) -> RuleHit | None:
+def _rule_hit_prepared(prepared: PreparedRule, facts: dict) -> RuleHit | None:
     """规则命中返回依据，未命中返回 None。"""
-    if not getattr(rule, "enabled", True):
-        return None
-
-    keywords = split_keywords(getattr(rule, "keywords", "") or "")
-    excludes = split_keywords(getattr(rule, "exclude_keywords", "") or "")
     title_text = facts.get("title_plain") or ""
     body_text = facts.get("body_plain") or ""
+    if prepared.excludes:
+        for word in prepared.excludes:
+            if word in title_text or word in body_text:
+                return None
 
-    if excludes:
-        both = [title_text, body_text]
-        if any(compact(word) in both[0] or compact(word) in both[1] for word in excludes):
-            return None
-
-    scope = getattr(rule, "keyword_scope", "both") or "both"
-    if scope not in ("both", "title", "content"):
-        scope = "both"
-    scope_texts = _scope_texts(facts, scope)
-
+    scope_texts = _scope_texts(facts, prepared.keyword_scope)
     matched: list[str] = []
+    keyword_configured = bool(prepared.keywords)
     keyword_ok = True
-    keyword_configured = bool(keywords)
     if keyword_configured:
-        for word in keywords:
-            key = compact(word)
-            if key and any(key in text for text in scope_texts):
-                matched.append(word)
-        mode = getattr(rule, "keyword_mode", "any") or "any"
-        if mode == "all":
-            keyword_ok = len(matched) >= len(keywords)
+        for raw, key in prepared.keywords:
+            if any(key in text for text in scope_texts):
+                matched.append(raw)
+        if prepared.keyword_mode == "all":
+            keyword_ok = len(matched) >= len(prepared.keywords)
         else:
-            need = max(1, int(getattr(rule, "min_keyword_hits", 1) or 1))
-            keyword_ok = len(matched) >= need
+            keyword_ok = len(matched) >= prepared.min_keyword_hits
 
-    thresholds = []
-    for name in ("sync", "scene", "lead"):
-        need = int(getattr(rule, "min_" + name, 0) or 0)
-        if need > 0:
-            thresholds.append((name, need))
+    thresholds = prepared.thresholds
+    if not keyword_configured and not thresholds:
+        return None
+    # 关键词为必要条件时，未命中关键词就不必再解析正文语义
+    if keyword_configured and thresholds and prepared.condition_mode != "any" and not keyword_ok:
+        return None
 
     signals = _ensure_signals(facts) if thresholds else {}
     signal_ok = True
     if thresholds:
-        mode = getattr(rule, "signal_mode", "all") or "all"
-        if mode == "any":
+        if prepared.signal_mode == "any":
             signal_ok = any(signals.get(name, 0) >= need for name, need in thresholds)
         else:
             signal_ok = all(signals.get(name, 0) >= need for name, need in thresholds)
 
-    if not keyword_configured and not thresholds:
-        return None
-
     if keyword_configured and thresholds:
-        combine = getattr(rule, "condition_mode", "all") or "all"
-        if combine == "any":
+        if prepared.condition_mode == "any":
             if not (keyword_ok or signal_ok):
                 return None
         elif not (keyword_ok and signal_ok):
@@ -211,7 +322,8 @@ def rule_hit(rule, facts: dict) -> RuleHit | None:
 
     shown_matched = matched if keyword_ok else []
     title_hit = bool(
-        shown_matched and any(compact(word) in title_text for word in shown_matched)
+        shown_matched
+        and any(compact(word) in title_text for word in shown_matched)
     )
     reason_parts: list[str] = []
     if shown_matched:
@@ -232,7 +344,8 @@ def rule_hit(rule, facts: dict) -> RuleHit | None:
         if int(signals.get(name, 0) or 0) >= need
     ) if thresholds else 0
     return RuleHit(
-        rule=rule,
+        rule=prepared.rule,
+        prepared=prepared,
         title_hit=title_hit,
         keyword_hits=len(shown_matched),
         matched_keywords=matched,
@@ -242,61 +355,87 @@ def rule_hit(rule, facts: dict) -> RuleHit | None:
     )
 
 
+def rule_hit(rule, facts: dict) -> RuleHit | None:
+    """规则命中返回依据，未命中返回 None。"""
+    if isinstance(rule, PreparedRule):
+        return _rule_hit_prepared(rule, facts)
+    if not getattr(rule, "enabled", True):
+        return None
+    return _rule_hit_prepared(prepare_rule(rule), facts)
+
+
 def _hit_order(hit: RuleHit):
-    rule = hit.rule
+    prepared = hit.prepared
     return (
-        -int(getattr(rule, "priority", 0) or 0),
+        -prepared.priority,
         0 if hit.title_hit else 1,
         -hit.keyword_hits,
         -hit.signal_total,
-        int(getattr(rule, "id", 0) or 0),
+        prepared.id,
     )
 
 
 def _base_suggestion(hit: RuleHit) -> dict:
-    rule = hit.rule
+    prepared = hit.prepared
     return {
-        "rule_id": int(getattr(rule, "id", 0) or 0),
+        "rule_id": prepared.id,
         "reason": hit.reason,
-        "priority": int(getattr(rule, "priority", 0) or 0),
+        "priority": prepared.priority,
         "title_hit": hit.title_hit,
         "keyword_hits": hit.keyword_hits,
         "signal_total": hit.signal_total,
-        "auto": bool(getattr(rule, "auto_fill", True)),
+        "auto": prepared.auto_fill,
     }
 
 
 def suggest_from_facts(facts: dict, rules) -> dict:
     """根据事实与规则返回平台/类型/专栏建议。"""
-    rules = [rule for rule in rules if getattr(rule, "enabled", True)]
-    platform_hits: list[RuleHit] = []
-    type_hits: list[RuleHit] = []
-    column_hits: list[RuleHit] = []
-    for rule in rules:
-        hit = rule_hit(rule, facts)
+    prepared = _as_prepared(rules)
+    hits: list[RuleHit] = []
+    group_best: dict[str, RuleHit] = {}
+    for item in prepared:
+        hit = _rule_hit_prepared(item, facts)
         if hit is None:
             continue
-        target = getattr(rule, "target_kind", "tag")
-        if target == "platform":
-            platform_obj = getattr(rule, "platform", None)
-            if platform_obj is None or not getattr(platform_obj, "enabled", True):
-                continue
-            platform_hits.append(hit)
-            continue
-        tag = getattr(rule, "tag", None)
-        if tag is None:
-            continue
-        kind = int(getattr(tag, "kind", 0) or 0)
-        if kind == 2:
-            type_hits.append(hit)
-        elif kind == 3:
-            column_hits.append(hit)
+        group = item.exclusive_group
+        if group:
+            current = group_best.get(group)
+            if current is None or _hit_order(hit) < _hit_order(current):
+                group_best[group] = hit
+        hits.append(hit)
+    if group_best:
+        hits = [
+            hit for hit in hits
+            if not hit.prepared.exclusive_group
+            or group_best.get(hit.prepared.exclusive_group) is hit
+        ]
+
+    platform_hits: list[tuple[RuleHit, object]] = []
+    type_candidates: list[tuple[RuleHit, object]] = []
+    best_columns: dict[int, tuple[RuleHit, object]] = {}
+    for hit in hits:
+        item = hit.prepared
+        if item.platform is not None:
+            platform_hits.append((hit, item.platform))
+        for tag in item.tags:
+            kind = int(getattr(tag, "kind", 0) or 0)
+            if kind == 2:
+                type_candidates.append((hit, tag))
+            elif kind == 3:
+                tag_id = int(getattr(tag, "id", 0) or 0)
+                current = best_columns.get(tag_id)
+                if current is None or _hit_order(hit) < _hit_order(current[0]):
+                    best_columns[tag_id] = (hit, tag)
 
     platform = None
     if platform_hits:
-        best = min(platform_hits, key=_hit_order)
-        target_platform = best.rule.platform
-        platform = dict(_base_suggestion(best))
+        best_hit, target_platform = min(
+            platform_hits,
+            key=lambda pair: (
+                _hit_order(pair[0]), str(getattr(pair[1], "code", "") or "")
+            ),
+        )
+        platform = dict(_base_suggestion(best_hit))
         platform.update({
             "code": target_platform.code,
             "value": int(target_platform.legacy_type),
@@ -308,27 +447,28 @@ def suggest_from_facts(facts: dict, rules) -> dict:
         })
 
     type_sug = None
-    if type_hits:
-        best = min(type_hits, key=_hit_order)
-        tag = best.rule.tag
-        type_sug = dict(_base_suggestion(best))
+    if type_candidates:
+        best_hit, best_tag = min(
+            type_candidates,
+            key=lambda pair: (
+                _hit_order(pair[0]), int(getattr(pair[1], "id", 0) or 0)
+            ),
+        )
+        type_sug = dict(_base_suggestion(best_hit))
         type_sug.update({
-            "tag_id": int(tag.id),
-            "name": tag.name or "",
+            "tag_id": int(best_tag.id),
+            "name": best_tag.name or "",
             "kind": 2,
         })
 
-    # 同一专栏被多条规则命中时只保留最优的一条
-    best_columns: dict[int, RuleHit] = {}
-    for hit in column_hits:
-        tag = hit.rule.tag
-        tag_id = int(tag.id)
-        current = best_columns.get(tag_id)
-        if current is None or _hit_order(hit) < _hit_order(current):
-            best_columns[tag_id] = hit
     columns = []
-    for tag_id, hit in sorted(best_columns.items(), key=lambda item: _hit_order(item[1])):
-        tag = hit.rule.tag
+    ordered_columns = sorted(
+        best_columns.items(),
+        key=lambda pair: (
+            _hit_order(pair[1][0]), int(getattr(pair[1][1], "id", 0) or 0)
+        ),
+    )
+    for _tag_id, (hit, tag) in ordered_columns:
         item = dict(_base_suggestion(hit))
         item.update({
             "tag_id": int(tag.id),
@@ -345,20 +485,17 @@ def suggest_document(
     content: str | None,
     rules,
 ) -> dict:
-    rules = list(rules)
-    signals = None
-    if rules_need_signals(rules):
-        signals = _signals_from_content(title or "", content)
-    facts = build_facts(title, content, signals=signals)
-    return suggest_from_facts(facts, rules)
+    prepared = prepare_rules(rules)
+    facts = build_facts(title, content, signals=None)
+    return suggest_from_facts(facts, prepared)
 
 
 def suggest_doc_row(row: dict, rules, *, need_signals=None) -> dict:
-    rules = list(rules)
+    prepared = _as_prepared(rules)
     if need_signals is None:
-        need_signals = rules_need_signals(rules)
+        need_signals = any(item.thresholds for item in prepared)
     facts = facts_from_row(row, need_signals=need_signals)
-    return suggest_from_facts(facts, rules)
+    return suggest_from_facts(facts, prepared)
 
 
 def load_rules(*, auto_only: bool = False):
@@ -368,11 +505,49 @@ def load_rules(*, auto_only: bool = False):
     qs = (
         TagRule.objects.filter(enabled=True)
         .select_related("tag", "platform")
+        .prefetch_related("target_tags")
         .order_by("-priority", "id")
     )
     if auto_only:
         qs = qs.filter(auto_fill=True)
     return list(qs)
+
+
+def prefilter_queryset(queryset, rules):
+    """按规则关键词做数据库预筛，返回包含全部可能命中稿件的超集。
+
+    仅当每条规则都必须命中至少一个关键词时才启用；只要存在可凭语义信号
+    单独命中的规则，就退回原查询集，避免漏稿。PG 上复用检索同口径的
+    C collation 表达式与 trgm 索引。
+    """
+    prepared = _as_prepared(rules)
+    if not prepared:
+        return queryset.none()
+    for item in prepared:
+        can_match_without_keywords = bool(item.thresholds) and (
+            not item.keywords or item.condition_mode == "any"
+        )
+        if can_match_without_keywords or not item.keywords:
+            return queryset
+    from core import search_index
+
+    annotations = search_index.kw_annotations("")
+    if annotations:
+        existing = getattr(queryset.query, "annotations", {}) or {}
+        missing = {key: value for key, value in annotations.items() if key not in existing}
+        if missing:
+            queryset = queryset.annotate(**missing)
+    combined = None
+    for item in prepared:
+        rule_q = None
+        for _raw, key in item.keywords:
+            piece = search_index.kw_predicate(key, item.keyword_scope)
+            rule_q = piece if rule_q is None else (rule_q | piece)
+        if rule_q is not None:
+            combined = rule_q if combined is None else (combined | rule_q)
+    if combined is None:
+        return queryset
+    return queryset.filter(combined)
 
 
 def tag_map_for_docs(doc_ids) -> dict[int, list[dict]]:
@@ -412,15 +587,16 @@ def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
     """
     from core import platforms as platform_service
 
-    rules = list(rules)
-    need_signals = rules_need_signals(rules)
+    prepared = prepare_rules(rules)
+    need_signals = any(item.thresholds for item in prepared)
     doc_ids = [int(doc["id"]) for doc in docs]
     if existing_tags is None:
         existing_tags = tag_map_for_docs(doc_ids)
     rows = []
     for doc in docs:
         doc_id = int(doc["id"])
-        suggestion = suggest_doc_row(doc, rules, need_signals=need_signals)
+        facts = facts_from_row(doc, need_signals=need_signals)
+        suggestion = suggest_from_facts(facts, prepared)
         current_info = platform_service.platform_for_doc(doc.get("type"))
         tags = existing_tags.get(doc_id, [])
         current_types = [tag for tag in tags if tag["kind"] == 2]
@@ -450,15 +626,22 @@ def scan_rule_matches(rule, *, limit: int = 30) -> tuple[int, list[dict]]:
     """统计单条规则在未删除稿件中的命中情况，并返回少量样例。"""
     from core.models import Doc
 
-    need_signals = rule_needs_signals(rule)
+    if not getattr(rule, "enabled", True):
+        return 0, []
+    prepared_list = prepare_rules([rule])
+    if not prepared_list:
+        return 0, []
+    prepared = prepared_list[0]
+    need_signals = bool(prepared.thresholds)
     fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain"]
     if need_signals:
         fields.append("DocContent")
+    queryset = prefilter_queryset(Doc.objects.filter(deleted_at__isnull=True), prepared_list)
     total = 0
     samples: list[dict] = []
-    for row in Doc.objects.filter(deleted_at__isnull=True).values(*fields).iterator(chunk_size=500):
+    for row in queryset.values(*fields).iterator(chunk_size=500):
         facts = facts_from_row(row, need_signals=need_signals)
-        hit = rule_hit(rule, facts)
+        hit = _rule_hit_prepared(prepared, facts)
         if hit is None:
             continue
         total += 1
@@ -480,55 +663,101 @@ def scan_docs_for_rules(
     apply_type: bool = True,
     apply_columns: bool = True,
     fill_type_only: bool = True,
+    prefilter: bool = True,
 ):
-    """扫描查询集，返回预览行与总命中/变更统计（不写库）。"""
-    from core.models import Doc
+    """流式扫描查询集，返回预览样本与总命中/变更统计（不写库）。"""
+    from core import platforms as platform_service
 
-    rules = list(rules)
-    need_signals = rules_need_signals(rules)
+    prepared = prepare_rules(rules)
+    if not prepared:
+        return {
+            "rows": [], "scanned_count": 0, "changed_count": 0, "sample": [],
+        }
+    need_signals = any(item.thresholds for item in prepared)
     fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
     if need_signals:
         fields.append("DocContent")
-    docs = list(queryset.values(*fields))
-    rows = preview_docs(docs, rules)
-    changed = []
-    for row in rows:
-        suggested = row["platform"]["suggested"]
-        platform_changed = bool(
-            apply_platform
-            and suggested
-            and suggested.get("code") != row["platform"].get("current_code")
-        )
-        type_diff = bool(
-            row["type"]["suggested"]
-            and (
-                not row["type"]["current"]
-                or row["type"]["current"][0]["id"] != row["type"]["suggested"]["tag_id"]
+    if prefilter:
+        queryset = prefilter_queryset(queryset, prepared)
+    scanned = 0
+    changed_count = 0
+    sample: list[dict] = []
+
+    def process_chunk(rows: list[dict]):
+        nonlocal scanned, changed_count
+        existing = tag_map_for_docs([int(row["id"]) for row in rows])
+        for row in rows:
+            scanned += 1
+            doc_id = int(row["id"])
+            facts = facts_from_row(row, need_signals=need_signals)
+            suggestion = suggest_from_facts(facts, prepared)
+            current_info = platform_service.platform_for_doc(row.get("type"))
+            suggested = suggestion["platform"]
+            platform_changed = bool(
+                apply_platform
+                and suggested
+                and suggested.get("code") != current_info["code"]
             )
-        )
-        type_changed = bool(
-            apply_type and type_diff
-            and (not fill_type_only or not row["type"]["current"])
-        )
-        column_new = (
-            [
-                item for item in row["columns"]["suggested"]
-                if item["tag_id"] not in {tag["id"] for tag in row["columns"]["current"]}
-            ]
-            if apply_columns else []
-        )
-        if platform_changed or type_changed or column_new:
-            changed.append((row, platform_changed, type_changed, column_new))
+            tags = existing.get(doc_id, [])
+            current_types = [tag for tag in tags if tag["kind"] == 2]
+            type_suggested = suggestion["type"]
+            type_diff = bool(
+                type_suggested
+                and (
+                    not current_types
+                    or current_types[0]["id"] != type_suggested["tag_id"]
+                )
+            )
+            type_changed = bool(
+                apply_type and type_diff
+                and (not fill_type_only or not current_types)
+            )
+            current_column_ids = {
+                tag["id"] for tag in tags if tag["kind"] == 3
+            }
+            column_new = (
+                [
+                    item for item in suggestion["columns"]
+                    if item["tag_id"] not in current_column_ids
+                ]
+                if apply_columns else []
+            )
+            if platform_changed or type_changed or column_new:
+                changed_count += 1
+                if len(sample) < limit:
+                    sample.append({
+                        "id": doc_id,
+                        "title": row.get("DocTitle") or "",
+                        "platform": platform_changed,
+                        "type": type_changed,
+                        "columns": [item["name"] for item in column_new],
+                    })
+
+    buffer: list[dict] = []
+    for row in queryset.values(*fields).iterator(chunk_size=500):
+        buffer.append(row)
+        if len(buffer) >= 500:
+            process_chunk(buffer)
+            buffer = []
+    if buffer:
+        process_chunk(buffer)
     return {
-        "rows": rows,
-        "changed_count": len(changed),
-        "sample": [
-            {"id": row["id"], "title": row["title"],
-             "platform": platform_changed, "type": type_changed,
-             "columns": [item["name"] for item in column_new]}
-            for row, platform_changed, type_changed, column_new in changed[:limit]
-        ],
+        "rows": [],
+        "scanned_count": scanned,
+        "changed_count": changed_count,
+        "sample": sample,
     }
+
+
+def _bulk_create_links(pairs: list[tuple[int, int]]) -> None:
+    from core.models import DocTag
+
+    for start in range(0, len(pairs), 1000):
+        chunk = pairs[start:start + 1000]
+        DocTag.objects.bulk_create(
+            [DocTag(doc_id=doc_id, tag_id=tag_id) for doc_id, tag_id in chunk],
+            ignore_conflicts=True,
+        )
 
 
 def apply_classification(
@@ -543,44 +772,43 @@ def apply_classification(
     """按规则批量归类并写库，返回变更统计。
 
     只补齐/追加，不删除已有专栏；类型标签在非仅补齐模式下替换旧类型；
-    平台仅在有规则建议且与当前不同时才更新。
+    平台仅在有规则建议且与当前不同时才更新。分块读取、分块写入。
     """
     from django.db import transaction
     from core.models import Doc, DocTag, Tag
 
     doc_ids = [int(doc_id) for doc_id in doc_ids if int(doc_id or 0) > 0]
-    rules = list(rules)
+    prepared = prepare_rules(rules)
     summary = {
         "scanned": 0,
         "platform_changed": 0,
         "type_changed": 0,
         "columns_added": 0,
     }
-    if not doc_ids or not rules:
+    if not doc_ids or not prepared:
         return summary
 
-    need_signals = rules_need_signals(rules)
+    need_signals = any(item.thresholds for item in prepared)
     fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
     if need_signals:
         fields.append("DocContent")
-    existing_tags = tag_map_for_docs(doc_ids)
     platform_updates: dict[int, list[int]] = {}
     type_replacements: list[int] = []
     type_links: list[tuple[int, int]] = []
     column_links: list[tuple[int, int]] = []
 
-    for chunk_start in range(0, len(doc_ids), 200):
-        chunk = doc_ids[chunk_start:chunk_start + 200]
+    for chunk_start in range(0, len(doc_ids), 500):
+        chunk = doc_ids[chunk_start:chunk_start + 500]
         rows = list(Doc.objects.filter(id__in=chunk).values(*fields))
         rows_by_id = {int(row["id"]): row for row in rows}
+        existing_tags = tag_map_for_docs(chunk)
         for doc_id in chunk:
             row = rows_by_id.get(doc_id)
             if row is None:
                 continue
             summary["scanned"] += 1
-            suggestion = suggest_doc_row(
-                row, rules, need_signals=need_signals,
-            )
+            facts = facts_from_row(row, need_signals=need_signals)
+            suggestion = suggest_from_facts(facts, prepared)
             tags = existing_tags.get(doc_id, [])
             current_types = [tag for tag in tags if tag["kind"] == 2]
             current_columns = {tag["id"] for tag in tags if tag["kind"] == 3}
@@ -608,24 +836,23 @@ def apply_classification(
 
     with transaction.atomic():
         for value, ids in platform_updates.items():
-            count = Doc.objects.filter(id__in=ids).update(type=value)
-            summary["platform_changed"] += int(count or 0)
+            for start in range(0, len(ids), 2000):
+                count = Doc.objects.filter(
+                    id__in=ids[start:start + 2000]
+                ).update(type=value)
+                summary["platform_changed"] += int(count or 0)
         if type_replacements:
             type_tag_ids = list(Tag.objects.filter(kind=2).values_list("id", flat=True))
             if type_tag_ids:
-                DocTag.objects.filter(
-                    doc_id__in=type_replacements, tag_id__in=type_tag_ids,
-                ).delete()
+                for start in range(0, len(type_replacements), 2000):
+                    DocTag.objects.filter(
+                        doc_id__in=type_replacements[start:start + 2000],
+                        tag_id__in=type_tag_ids,
+                    ).delete()
         if type_links:
-            DocTag.objects.bulk_create(
-                [DocTag(doc_id=doc_id, tag_id=tag_id) for doc_id, tag_id in type_links],
-                ignore_conflicts=True,
-            )
+            _bulk_create_links(type_links)
             summary["type_changed"] += len(type_links)
         if column_links:
-            DocTag.objects.bulk_create(
-                [DocTag(doc_id=doc_id, tag_id=tag_id) for doc_id, tag_id in column_links],
-                ignore_conflicts=True,
-            )
+            _bulk_create_links(column_links)
             summary["columns_added"] += len(column_links)
     return summary

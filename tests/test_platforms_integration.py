@@ -144,7 +144,7 @@ def test_platform_seed_and_crud_views(editor_client):
 
     edit_html = editor_client.get(reverse("tag_rules") + "?edit=%d" % rule.id)
     assert edit_html.status_code == 200
-    assert 'value="platform:wechat"' in edit_html.content.decode("utf-8")
+    assert 'value="wechat" selected' in edit_html.content.decode("utf-8")
 
     new_html = editor_client.get(reverse("docs_new")).content.decode("utf-8")
     assert 'value="wechat"' in new_html

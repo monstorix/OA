@@ -10,6 +10,7 @@ urlpatterns = [
     path("attach/", tags_views.tag_attach, name="tag_attach"),
     path("attach/apply/", tags_views.tag_attach_apply, name="tag_attach_apply"),
     path("maint/", tags_views.tag_maint, name="tag_maint"),
+    path("cleanup/", tags_views.tag_cleanup, name="tag_cleanup"),
     path("add/", tags_views.tag_add, name="tag_add"),
     path("<int:tag_id>/save/", tags_views.tag_save, name="tag_save"),
     path("<int:tag_id>/delete/", tags_views.tag_delete, name="tag_delete"),

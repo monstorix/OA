@@ -1,10 +1,10 @@
 {% comment %}
 标签工作台共用头部：标题、主操作、页签与全局消息。
-需要 active_tab（list / attach / maint）、msg、ok_msg。
+需要 active_tab（list / rules / attach / maint / cleanup）、msg、ok_msg。
 {% endcomment %}
 <header class="app-page-header">
   <h1 class="app-page-title">标签库</h1>
-  <span class="app-page-sub">标签维护、智能归类与平台显示</span>
+  <span class="app-page-sub">标签维护、智能归类、平台显示与清理重建</span>
   <div class="app-page-actions">
     {% if active_tab == 'list' %}
       <button type="button" class="btn-solid theme-primary btn-sm" id="tagAddOpen"
@@ -45,6 +45,11 @@
         <i class="bi bi-sliders me-1" aria-hidden="true"></i>平台与维护
       </a>
     </li>
+    <li class="nav-item">
+      <a class="nav-link{% if active_tab == 'cleanup' %} active{% endif %}" href="{% url 'tag_cleanup' %}"{% if active_tab == 'cleanup' %} aria-current="page"{% endif %}>
+        <i class="bi bi-eraser me-1" aria-hidden="true"></i>清理与重建
+      </a>
+    </li>
   </ul>
 </nav>
 
@@ -54,17 +59,18 @@
 <dialog class="dialog dialog-lg dialog-scrollable" id="tagsHelp" aria-labelledby="tagsHelpLabel">
   <div class="dialog-header">
     <h2 class="dialog-title h5" id="tagsHelpLabel">
-      {% if active_tab == 'rules' %}智能归类使用说明{% elif active_tab == 'attach' %}手动挂接使用说明{% elif active_tab == 'maint' %}标签维护使用说明{% else %}标签库使用说明{% endif %}
+      {% if active_tab == 'rules' %}智能归类使用说明{% elif active_tab == 'attach' %}手动挂接使用说明{% elif active_tab == 'maint' %}标签维护使用说明{% elif active_tab == 'cleanup' %}清理与重建使用说明{% else %}标签库使用说明{% endif %}
     </h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     {% if active_tab == 'rules' %}
       <ul class="mb-0 ps-3">
-        <li>规则目标可以是平台或类型 / 专栏标签；同一目标可配置多条规则，按优先级与命中强度择优。</li>
+        <li>一条规则可同时指定平台、一个类型标签与若干专栏标签（并行目标），也可只指定其中一类；例如只选「新媒」平台即可只标记平台。</li>
+        <li>「互斥分组」相同的规则只保留命中效果最优的一条；留空时多条规则可并行生效。</li>
         <li>关键词支持标题或正文匹配、排除词否决；语义条件可组合「同期声 / 现场声 / 导语」的最低段落数。</li>
         <li>启用「自动补齐」的规则会在编辑页保存稿件时补齐空缺的平台（新稿默认取当前默认平台）、类型标签与专栏标签，不覆盖已有选择。</li>
-        <li>「测试命中」用于查看单条规则命中的稿件样例；「预览补齐结果」可先看影响范围，再对旧稿批量补齐。旧稿补齐仅处理未删除稿件，默认不覆盖已有类型标签与已有平台。</li>
+        <li>「预览补齐结果」可先看影响范围，再对旧稿批量补齐；数量上限与期限范围用于限制参与处理的稿件，默认最多取最近 500 篇。</li>
         <li>停用的平台不再参与规则建议；平台的新增、停用与迁移在「平台与维护」中操作。</li>
         <li>临时按名称批量挂接专栏标签的入口在页面下方「手动挂接（查漏补缺）」。</li>
       </ul>
@@ -72,6 +78,7 @@
       <ul class="mb-0 ps-3">
         <li>手动挂接用于旧稿查漏补缺；日常归类请在「智能归类」中配置规则并自动补齐。</li>
         <li>填写标签名称并选择配色后检索旧稿，可按「仅匹配【专栏名】标记」或「标题或正文含关键字」筛选命中范围。</li>
+        <li>数量上限与期限范围可限定参与匹配的稿件，按记录号从新到旧选取，默认最多 500 篇；填 0 表示不限。</li>
         <li>先查看命中样例，确认后创建或复用同名专栏标签并批量挂接；匹配时忽略空白。</li>
         <li>挂接前会自动排除已挂接的稿件，重复执行不会产生重复关联。</li>
       </ul>
@@ -81,9 +88,14 @@
         <li>有稿件的平台不能直接删除，可先停用或迁移到其他平台；默认平台需保持启用且不能删除。</li>
         <li>「允许计分」决定该平台稿件是否进入稿件计分页与月度报表。</li>
         <li>「输出标签」对应打印与导出模板中的 {doctype} 文本，可与显示名称分别配置。</li>
-        <li>「无效分类」指分类值既非类型也非专栏的历史标签；「一稿多类型」指同一稿件挂有多个类型标签。</li>
-        <li>「归一无效分类」将无效分类标签统一归为专栏；「清理重复类型标签」仅保留每篇稿件最早挂接的一个类型标签。</li>
-        <li>两项修复均可重复执行，不会产生重复改动。</li>
+        <li>数据一致性修复、批量清理与按规则重建，请使用「清理与重建」页签。</li>
+      </ul>
+    {% elif active_tab == 'cleanup' %}
+      <ul class="mb-0 ps-3">
+        <li>结构修复用于处理「无效分类」（分类值既非类型也非专栏）与「一稿多类型」，两项操作可重复执行。</li>
+        <li>批量清理可按数量与期限范围清除稿件类型标签、专栏标签，或将平台重置为默认平台。</li>
+        <li>勾选「清理后按规则重建」会使用当前启用的归类规则重新挂接平台、类型与专栏标签；重建前可先预览影响范围。</li>
+        <li>预览会列出目标稿件数量、将清除的关联数量与样例，确认后再执行。</li>
       </ul>
     {% else %}
       <ul class="mb-0 ps-3">

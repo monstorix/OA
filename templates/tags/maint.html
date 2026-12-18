@@ -14,18 +14,6 @@
       </div>
     </div>
   {% endfor %}
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">无效分类</div>
-      <div class="fs-2xl fw-bold{% if bad_kind %} fg-danger{% endif %}">{{ bad_kind }}</div>
-    </div>
-  </div>
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">一稿多类型</div>
-      <div class="fs-2xl fw-bold{% if multi_type %} fg-danger{% endif %}">{{ multi_type }}</div>
-    </div>
-  </div>
 </div>
 
 <section class="card mb-4">
@@ -116,30 +104,7 @@
   </div>
 </section>
 
-<section class="card mb-4">
-  <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <h2 class="h5 mb-0">数据一致性</h2>
-    <div class="d-flex flex-wrap gap-2">
-      <form method="post" action="{% url 'tag_kindfix' %}">
-        {% csrf_token %}
-        <button class="btn-outline theme-secondary btn-sm" type="submit"{% if not bad_kind %} disabled{% endif %}
-                data-confirm="将无效分类的标签统一归为「专栏」？">
-          <i class="bi bi-wrench me-1"></i>归一无效分类
-        </button>
-      </form>
-      <form method="post" action="{% url 'tag_typefix' %}">
-        {% csrf_token %}
-        <button class="btn-outline theme-secondary btn-sm" type="submit"{% if not multi_type %} disabled{% endif %}
-                data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
-          <i class="bi bi-eraser me-1"></i>清理重复类型标签
-        </button>
-      </form>
-    </div>
-  </div>
-  <div class="card-body">
-    <p class="fg-3 small mb-0">修复操作可重复执行，不会产生重复改动。</p>
-  </div>
-</section>
+
 
 <dialog class="dialog dialog-lg dialog-scrollable" id="platformAdd" aria-labelledby="platformAddLabel">
   <form method="post" action="{% url 'tag_platform_add' %}">
