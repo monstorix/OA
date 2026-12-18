@@ -39,22 +39,26 @@ def test_legacy_role_columns_absent():
 
 
 @pytest.mark.django_db
-def test_docplain_is_trigger_maintained():
-    """PG 侧 DocPlain/DocTitlePlain 是普通列 + BEFORE 触发器（不是 database generated）。"""
+def test_plain_columns_are_generated():
+    """PG 侧 DocPlain/DocTitlePlain 是真实 GENERATED STORED 列，不再依赖触发器。"""
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT column_name, is_generated FROM information_schema.columns "
-            "WHERE table_name = 'doc' AND column_name IN ('DocPlain', 'DocTitlePlain')"
+            "SELECT column_name, is_generated, generation_expression "
+            "FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = 'doc' "
+            "AND column_name IN ('DocPlain', 'DocTitlePlain')"
         )
-        generated = dict(cur.fetchall())
+        generated = {row[0]: (row[1], row[2]) for row in cur.fetchall()}
         cur.execute(
             "SELECT tgname FROM pg_trigger "
             "WHERE tgrelid = 'doc'::regclass AND NOT tgisinternal"
         )
         triggers = {row[0] for row in cur.fetchall()}
-    assert generated.get("DocPlain") == "NEVER"
-    assert generated.get("DocTitlePlain") == "NEVER"
-    assert "trg_oa_doc_plain" in triggers
+    assert generated.get("DocPlain", ("", ""))[0] == "ALWAYS"
+    assert generated.get("DocTitlePlain", ("", ""))[0] == "ALWAYS"
+    assert "DocTitle" in generated.get("DocTitlePlain", ("", ""))[1]
+    assert "DocContent" in generated.get("DocPlain", ("", ""))[1]
+    assert "trg_oa_doc_plain" not in triggers
 
 
 @pytest.mark.django_db
@@ -70,8 +74,8 @@ def test_trgm_expression_indexes_exist():
 
 
 @pytest.mark.django_db
-def test_trigger_computes_plain_columns():
-    """写入正文后触发器应去掉 HTML 与空白，历史值灌入逻辑不在本用例覆盖。"""
+def test_generated_columns_compute_plain():
+    """写入正文后生成列应去掉 HTML 与空白。"""
     from core.models import Doc
 
     doc = Doc.objects.create(title=" 标 题 ", content="<p>正 文</p>")
