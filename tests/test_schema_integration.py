@@ -95,6 +95,15 @@ def test_migration_applied_and_models_in_sync():
 
 
 @pytest.mark.django_db
+def test_schema_matches_models():
+    """迁移链最终物理结构必须与模型声明一致（结构对账基线）。"""
+    from core.db_schema import audit_schema
+
+    result = audit_schema()
+    assert result["ok"], "模型与物理库结构存在差异：%s" % result["issues"]
+
+
+@pytest.mark.django_db
 def test_generated_columns_and_composite_primary_keys_roundtrip():
     """生成列重算 + 复合主键关联/分配表可读写。"""
     from datetime import datetime
