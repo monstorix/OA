@@ -12,11 +12,11 @@ from urllib.parse import quote
 
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery
-from django.http import Http404, HttpResponseBadRequest
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.urls import reverse
 from django.shortcuts import redirect, render
 
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from core.decorators import require_perm, role_required
 from core.doclist import collaborator_map as _collaborator_map
@@ -24,7 +24,7 @@ from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
-from core import doclist, office_pdf, rbac
+from core import doc_classify, doclist, office_pdf, rbac
 from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
@@ -213,47 +213,153 @@ def doc_list(request):
             "next_url": request.get_full_path(),
             "odf_available": office_pdf.available(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
-            "batch_msg": (
-                f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
-                if (request.GET.get("tagged") or "").isdigit()
-                else ("标签无效，未执行挂接。" if request.GET.get("tagged") == "bad" else "")
-            ),
+            "platform_options": [
+                {"key": str(key), "label": value[0]}
+                for key, value in sorted(platforms.items(), key=lambda item: int(item[0]))
+            ],
+            "batch_msg": _classify_msg(request),
         },
     )
 
 @require_POST
 @role_required()
 def doc_batch_tag(request):
+    """批量挂接标签；可同时指定平台。平台与标签共用「批量归类」权限。"""
     denied = require_perm(request, "docs.tag")
     if denied:
         return denied
     ids = parse_ids(request.POST)
     tag_id = to_int(request.POST.get("tagid"), 0)
+    platform_raw = (request.POST.get("platform") or "").strip()
+    apply_platform = platform_raw in ("0", "1")
     next_url = request.POST.get("next") or "/docs/"
     if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
         next_url = "/docs/"
-    tag = Tag.objects.filter(pk=tag_id).first()
-    if not ids or tag is None or to_int(tag.kind, 3) not in (2, 3):
+    tag = Tag.objects.filter(pk=tag_id).first() if tag_id else None
+    tag_valid = tag is not None and to_int(tag.kind, 3) in (2, 3)
+    if not ids or (not tag_valid and not apply_platform) or (tag is not None and not tag_valid):
         separator = "&" if "?" in next_url else "?"
         return redirect(f"{next_url}{separator}tagged=bad")
-    kind = to_int(tag.kind, 3)
     existing = set(Doc.objects.filter(id__in=ids).values_list("id", flat=True))
     targets = [doc_id for doc_id in ids if doc_id in existing]
     with transaction.atomic():
-        if kind == 2:
-            # 同类别标签互斥：按 doc_id 集合一次删除，而不是逐篇 DELETE
-            DocTag.objects.filter(
-                doc_id__in=targets,
-                tag_id__in=Tag.objects.filter(kind=2).values("id"),
-            ).delete()
-        # 批量挂接：N 篇一次往返（原实现逐篇 INSERT），ignore_conflicts 等价于
-        # 原来的 ON DUPLICATE KEY UPDATE（已存在的关联直接跳过）
-        DocTag.objects.bulk_create(
-            [DocTag(doc_id=doc_id, tag_id=tag_id) for doc_id in targets],
-            ignore_conflicts=True,
-        )
+        if apply_platform:
+            Doc.objects.filter(id__in=targets).update(type=int(platform_raw))
+        if tag_valid:
+            kind = to_int(tag.kind, 3)
+            if kind == 2:
+                # 同类别标签互斥：按 doc_id 集合一次删除，而不是逐篇 DELETE
+                DocTag.objects.filter(
+                    doc_id__in=targets,
+                    tag_id__in=Tag.objects.filter(kind=2).values("id"),
+                ).delete()
+            # 批量挂接：N 篇一次往返（原实现逐篇 INSERT），ignore_conflicts 等价于
+            # 原来的 ON DUPLICATE KEY UPDATE（已存在的关联直接跳过）
+            DocTag.objects.bulk_create(
+                [DocTag(doc_id=doc_id, tag_id=tag_id) for doc_id in targets],
+                ignore_conflicts=True,
+            )
     separator = "&" if "?" in next_url else "?"
-    return redirect(f"{next_url}{separator}tagged={len(existing)}")
+    extra = "&platform_changed=1" if apply_platform else ""
+    return redirect(f"{next_url}{separator}tagged={len(existing)}{extra}")
+
+
+def _classify_msg(request) -> str:
+    """批量归类/挂接后的统一提示。"""
+    if (request.GET.get("classified") or "") == "1":
+        return (
+            "已按规则处理 %s 篇：更新平台 %s 篇、类型标签 %s 篇、追加专栏 %s 条。"
+            % (
+                to_int(request.GET.get("scanned"), 0),
+                to_int(request.GET.get("platform"), 0),
+                to_int(request.GET.get("type"), 0),
+                to_int(request.GET.get("columns"), 0),
+            )
+        )
+    tagged = request.GET.get("tagged") or ""
+    if tagged.isdigit():
+        if request.GET.get("platform_changed") == "1":
+            return f"已为 {tagged} 篇稿件更新平台并处理标签。"
+        return f"已为 {tagged} 篇稿件挂接标签。"
+    if tagged == "bad":
+        return "标签无效，未执行挂接。"
+    return ""
+
+
+@require_GET
+@role_required()
+def docs_batch_classify_preview(request):
+    """批量归类预览：按规则计算选中稿件的建议，不写库。"""
+    user = request.user
+    if not rbac.has_perm(user, "docs.tag"):
+        return JsonResponse(
+            {"ok": False, "msg": "无批量归类权限"},
+            status=403,
+            json_dumps_params={"ensure_ascii": False},
+        )
+    ids = parse_ids(request.GET.getlist("ids") or [request.GET.get("ids", "")])
+    if not ids:
+        return JsonResponse(
+            {"ok": False, "msg": "请先勾选稿件"},
+            status=400,
+            json_dumps_params={"ensure_ascii": False},
+        )
+    if len(ids) > 100:
+        return JsonResponse(
+            {"ok": False, "msg": "一次最多处理 100 篇，请缩小选择范围"},
+            status=400,
+            json_dumps_params={"ensure_ascii": False},
+        )
+    rules = doc_classify.load_rules()
+    platforms = _platform_cfg()
+    need_signals = doc_classify.rules_need_signals(rules)
+    fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
+    if need_signals:
+        fields.append("DocContent")
+    found = {
+        int(doc["id"]): doc
+        for doc in Doc.objects.filter(id__in=ids).values(*fields)
+    }
+    docs = [found[doc_id] for doc_id in ids if doc_id in found]
+    rows = doc_classify.preview_docs(docs, rules, platform_names=platforms)
+    response = JsonResponse(
+        {"ok": True, "rows": rows, "max": 100},
+        json_dumps_params={"ensure_ascii": False},
+    )
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@require_POST
+@role_required()
+def docs_batch_classify_apply(request):
+    """批量归类应用：按规则或手工选项写回平台与标签。"""
+    denied = require_perm(request, "docs.tag")
+    if denied:
+        return denied
+    ids = parse_ids(request.POST)
+    next_url = request.POST.get("next") or "/docs/"
+    if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
+        next_url = "/docs/"
+    if not ids:
+        separator = "&" if "?" in next_url else "?"
+        return redirect(f"{next_url}{separator}classified=1&scanned=0&platform=0&type=0&columns=0")
+    rules = doc_classify.load_rules()
+    summary = doc_classify.apply_classification(
+        ids,
+        rules,
+        apply_platform=request.POST.get("apply_platform") in ("1", "on"),
+        apply_type=request.POST.get("apply_type") in ("1", "on"),
+        apply_columns=request.POST.get("apply_columns") in ("1", "on"),
+        fill_type_only=request.POST.get("fill_type_only") in ("1", "on"),
+        platform_names=_platform_cfg(),
+    )
+    separator = "&" if "?" in next_url else "?"
+    return redirect(
+        f"{next_url}{separator}classified=1&scanned={summary['scanned']}"
+        f"&platform={summary['platform_changed']}&type={summary['type_changed']}"
+        f"&columns={summary['columns_added']}"
+    )
 
 @require_POST
 @role_required()

@@ -208,10 +208,19 @@
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
           </div>
           <input type="hidden" id="docTypeVal" value="{{ doc_type }}">
+          <input type="hidden" id="doctypeTouched" name="doctypeTouched" value="0">
           <input type="hidden" id="ReporterName" value="{{ reporter_name }}">
           <input type="hidden" id="docSubmitTime" value="{{ submit_time }}">
           <input type="hidden" id="modderNameVal" value="{{ modder_name }}">
           <input type="hidden" id="modTimeVal" value="{{ modtime }}">
+          <div class="border-top pt-2 mt-2" id="classifyBox">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <span class="form-label small mb-0">智能建议</span>
+              <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="classifyRefresh">按当前内容识别</button>
+            </div>
+            <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺。</div>
+          </div>
+          {{ classify_data|json_script:"classifyData" }}
         </div>
           </div>
         </dialog>

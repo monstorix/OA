@@ -592,7 +592,7 @@ def test_api_gui_create_list_revoke(db):
     body = response.content.decode()
     raw = re.search(r"oa_[A-Za-z0-9_-]+", body)
     assert raw, "页面上必须一次性显示令牌明文"
-    assert "明文只显示这一次" in body
+    assert "明文仅显示一次" in body
 
     saved = ApiToken.objects.get(name="页面签发")
     assert saved.scopes == "docs.read,docs.text"

@@ -39,7 +39,7 @@ from core.models import (
 from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 from core.common import is_editor, to_int, user_exists
-from core import htmlsan
+from core import doc_classify, htmlsan
 import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
@@ -295,6 +295,10 @@ def doc_edit(request, doc_id: int = 0):
         )
 
     platforms = _platform_cfg()
+    rules = doc_classify.load_rules()
+    classify_data = doc_classify.suggest_document(
+        title, content, rules, platform_names=platforms,
+    )
     revision_items = _revision_items(doc_id, users_by_id, users_by_name) if doc_id else []
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count() if doc_id else 0
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
@@ -341,6 +345,7 @@ def doc_edit(request, doc_id: int = 0):
             "tag_sel_csv": ",".join(str(x) for x in selected_tag_ids),
             "platform0_name": platforms[0][0],
             "platform1_name": platforms[1][0],
+            "classify_data": classify_data,
             "revision_items": revision_items,
             "revision_total": revision_total,
             "lock_others": lock_others,
@@ -489,6 +494,23 @@ def _message_page(request, message: str, doc_id: int = 0, danger: bool = True, s
         status=status,
     )
 
+@role_required()
+def docs_classify_preview(request):
+    """编辑页草稿归类预览：按当前标题/正文计算建议，不写库。"""
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "msg": "仅支持 POST"}, status=405)
+    title = (request.POST.get("title") or "").strip()
+    content = htmlsan.clean(request.POST.get("content") or "")
+    rules = doc_classify.load_rules()
+    suggestions = doc_classify.suggest_document(
+        title, content, rules, platform_names=_platform_cfg(),
+    )
+    return JsonResponse(
+        {"ok": True, "suggestions": suggestions},
+        json_dumps_params={"ensure_ascii": False},
+    )
+
+
 @require_POST
 @role_required()
 def doc_save(request, doc_id: int = 0):
@@ -515,6 +537,51 @@ def doc_save(request, doc_id: int = 0):
     main_reporter = main_raw if is_editor and main_raw > 0 and user_exists(main_raw) else 0
     tag_values = request.POST.getlist("tagid") or [request.POST.get("tagid", "")]
     tag_ids = _filter_tag_ids(tag_values)
+    existing_type = (
+        Doc.objects.filter(pk=doc_id).values_list("type", flat=True).first()
+        if doc_id else None
+    )
+
+    # 保存时按已启用的「自动补齐」规则补齐空缺分类；不覆盖编辑已选值。
+    platforms = _platform_cfg()
+    auto_rules = [rule for rule in doc_classify.load_rules() if rule.auto_fill]
+    auto_sug = doc_classify.suggest_document(
+        title, content, auto_rules, platform_names=platforms,
+    )
+    doctype_touched = (request.POST.get("doctypeTouched") or "").strip() == "1"
+    if doc_id == 0:
+        if not doctype_touched and auto_sug["platform"]:
+            doc_type = int(auto_sug["platform"]["value"])
+        elif doc_type is None:
+            doc_type = 0
+    elif (
+        not doctype_touched
+        and auto_sug["platform"]
+        and int(existing_type or 0) == 0
+    ):
+        # 平台默认按标准处理：仅在当前仍为默认标准时由规则推导新平台
+        doc_type = int(auto_sug["platform"]["value"])
+
+    if auto_sug["type"] or auto_sug["columns"]:
+        suggestion_ids = (
+            ([int(auto_sug["type"]["tag_id"])] if auto_sug["type"] else [])
+            + [int(item["tag_id"]) for item in auto_sug["columns"]]
+        )
+        kind_map = dict(
+            Tag.objects.filter(id__in=set(tag_ids + suggestion_ids))
+            .values_list("id", "kind")
+        )
+        tag_kinds = {tag_id: to_int(kind_map.get(tag_id), 0) for tag_id in tag_ids}
+        has_type = any(kind == 2 for kind in tag_kinds.values())
+        if auto_sug["type"] and not has_type:
+            suggested_type = int(auto_sug["type"]["tag_id"])
+            if to_int(kind_map.get(suggested_type), 0) == 2 and suggested_type not in tag_ids:
+                tag_ids.append(suggested_type)
+                tag_kinds[suggested_type] = 2
+        for item in auto_sug["columns"]:
+            suggested_col = int(item["tag_id"])
+            if to_int(kind_map.get(suggested_col), 0) == 3 and suggested_col not in tag_ids:
+                tag_ids.append(suggested_col)
 
     if not title:
         return redirect(f"/docs/{doc_id}/edit/" if doc_id else "/docs/new/")

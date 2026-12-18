@@ -1,0 +1,295 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}智能归类 · {{ site_name }}{% endblock %}
+
+{% block content %}
+{% include "tags/_header.html" %}
+
+
+{% if test_rule %}
+  <section class="card card-body mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0">规则测试：{{ test_rule.note|default:"未命名规则" }}</h2>
+      <span class="badge badge-subtle theme-info">命中 {{ test_total }} 篇</span>
+      <a class="btn-text theme-secondary btn-sm ms-auto" href="{% url 'tag_rules' %}">返回规则列表</a>
+    </div>
+    {% if test_samples %}
+      <div class="table-responsive">
+        <table class="table table-hover table-sm app-table mb-0">
+          <thead><tr><th scope="col" class="w-9-5">记录号</th><th scope="col">标题</th><th scope="col">命中依据</th></tr></thead>
+          <tbody>
+          {% for row in test_samples %}
+            <tr>
+              <td class="font-tabular-nums">{{ row.id }}</td>
+              <td class="col-title"><span class="text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
+              <td class="small fg-3">{{ row.reason }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if test_total > test_samples|length %}
+        <p class="form-text mb-0 mt-2">仅展示最近 {{ test_samples|length }} 条样例，共命中 {{ test_total }} 篇。</p>
+      {% endif %}
+    {% else %}
+      <p class="fg-3 mb-0">当前规则在未删除稿件中没有命中。</p>
+    {% endif %}
+  </section>
+{% endif %}
+
+<section class="app-list mb-3">
+  <header class="app-list-head">
+    <h2 class="app-list-title">归类规则</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ rules|length }} 条</span>
+    <div class="app-list-actions">
+      <a class="btn-text theme-secondary btn-sm" href="{% url 'tag_attach' %}">手动挂接（查漏补缺）</a>
+    </div>
+  </header>
+  {% if rules %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle">
+        <thead>
+          <tr>
+            <th scope="col">目标</th>
+            <th scope="col">匹配条件</th>
+            <th scope="col" class="w-7">优先级</th>
+            <th scope="col" class="w-9">状态</th>
+            <th scope="col" class="w-13">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for row in rules %}
+          <tr>
+            <td>
+              <span class="fw-semibold">{{ row.target }}</span>
+              {% if row.note %}<div class="app-list-hint">{{ row.note }}</div>{% endif %}
+            </td>
+            <td class="small">{{ row.condition }}</td>
+            <td class="font-tabular-nums">{{ row.priority }}</td>
+            <td>
+              {% if row.enabled %}
+                <span class="badge badge-subtle theme-primary">启用</span>
+              {% else %}
+                <span class="badge badge-subtle theme-secondary">停用</span>
+              {% endif %}
+              {% if row.auto_fill %}
+                <span class="badge badge-subtle theme-info ms-1">自动补齐</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?edit={{ row.id }}">编辑</a>
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?test={{ row.id }}">测试命中</a>
+                <form method="post" action="{% url 'tag_rules' %}" class="d-inline"
+                      data-confirm="确定删除该条归类规则吗？" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="rule_delete">
+                  <input type="hidden" name="id" value="{{ row.id }}">
+                  <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除规则" aria-label="删除规则">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-4">
+      <p class="mb-0 fg-3">暂无归类规则。点击右上角「新增规则」，为平台或标签配置关键词与语义条件。</p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0">按规则补齐旧稿</h2>
+  </div>
+  <form method="get" action="{% url 'tag_rules' %}">
+    {% csrf_token %}
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+      <label class="form-field mb-0">
+        <input class="check" type="checkbox" name="apply_platform" value="1"{% if scan_options.apply_platform %} checked{% endif %}>
+        <span>更新平台</span>
+      </label>
+      <label class="form-field mb-0">
+        <input class="check" type="checkbox" name="apply_type" value="1"{% if scan_options.apply_type %} checked{% endif %}>
+        <span>补齐类型标签</span>
+      </label>
+      <label class="form-field mb-0">
+        <input class="check" type="checkbox" name="apply_columns" value="1"{% if scan_options.apply_columns %} checked{% endif %}>
+        <span>追加专栏标签</span>
+      </label>
+      <label class="form-field mb-0">
+        <input class="check" type="checkbox" name="fill_type_only" value="1"{% if scan_options.fill_type_only %} checked{% endif %}>
+        <span>类型仅补齐空缺，不覆盖已有</span>
+      </label>
+      <label class="form-field mb-0">
+        <input class="check" type="checkbox" name="only_missing" value="1"{% if scan_options.only_missing %} checked{% endif %}>
+        <span>仅处理未挂类型/专栏标签的稿件</span>
+      </label>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="scan_preview">
+        <i class="bi bi-search me-1"></i>预览补齐结果
+      </button>
+      {% if scan_preview and can_classify %}
+        <button class="btn-solid theme-primary btn-sm" type="submit" formmethod="post" name="action" value="scan_apply">
+          <i class="bi bi-magic me-1"></i>应用补齐
+        </button>
+      {% endif %}
+    </div>
+  </form>
+
+  {% if scan_preview %}
+    <div class="border-top pt-3 mt-3">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge badge-subtle theme-info">扫描 {{ scan_preview.rows|length }} 篇 · 涉及变更 {{ scan_preview.changed_count }} 篇</span>
+      </div>
+      {% if scan_preview.sample %}
+        <div class="table-responsive">
+          <table class="table table-hover table-sm app-table mb-0">
+            <thead><tr><th scope="col" class="w-9-5">记录号</th><th scope="col">标题</th><th scope="col">将变更</th></tr></thead>
+            <tbody>
+            {% for row in scan_preview.sample %}
+              <tr>
+                <td class="font-tabular-nums">{{ row.id }}</td>
+                <td class="col-title"><span class="text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
+                <td class="small">
+                  {% if row.platform %}<span class="badge badge-subtle theme-info me-1">平台</span>{% endif %}
+                  {% if row.type %}<span class="badge badge-subtle theme-primary me-1">类型</span>{% endif %}
+                  {% if row.columns %}<span class="badge badge-subtle theme-secondary me-1">专栏：{{ row.columns|join:"、" }}</span>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if scan_preview.changed_count > scan_preview.sample|length %}
+          <p class="form-text mb-0 mt-2">仅展示前 {{ scan_preview.sample|length }} 条，共 {{ scan_preview.changed_count }} 篇涉及变更。</p>
+        {% endif %}
+      {% else %}
+        <p class="fg-3 mb-0">当前没有需要补齐的稿件。</p>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+
+<dialog class="dialog dialog-lg dialog-scrollable" id="ruleEditor" aria-labelledby="ruleEditorLabel"{% if editor_open %} data-auto-open{% endif %}>
+  <form method="post" action="{% url 'tag_rules' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="rule_save">
+    <input type="hidden" name="rule_id" value="{{ form.id }}">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="ruleEditorLabel">{% if form.id %}编辑归类规则{% else %}新增归类规则{% endif %}</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="row g-3">
+        <div class="col-12 md:col-7">
+          <label class="form-label" for="ruleTarget">规则目标</label>
+          <select class="form-control form-control-sm" id="ruleTarget" name="target" required>
+            {% for option in target_options %}
+              <option value="{{ option.key }}"{% if form.target == option.key %} selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="rulePriority">优先级</label>
+          <input class="form-control form-control-sm" id="rulePriority" type="number" name="priority" value="{{ form.priority }}">
+        </div>
+        <div class="col-6 md:col-2 d-flex align-items-end">
+          <div class="form-field mb-0">
+            <input class="check" type="checkbox" id="ruleEnabled" name="enabled" value="1"{% if form.enabled %} checked{% endif %}>
+            <label for="ruleEnabled">启用</label>
+          </div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="ruleKeywords">关键词（每行或逗号分隔）</label>
+          <textarea class="form-control form-control-sm" id="ruleKeywords" name="keywords" rows="3" placeholder="例如：视频&#10;新媒体">{{ form.keywords }}</textarea>
+          <div class="form-text">留空表示不按关键词判断，仅使用语义信号。</div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="ruleExclude">排除关键词</label>
+          <textarea class="form-control form-control-sm" id="ruleExclude" name="exclude_keywords" rows="3" placeholder="命中则否决该规则">{{ form.exclude_keywords }}</textarea>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="ruleScope">关键词范围</label>
+          <select class="form-control form-control-sm" id="ruleScope" name="keyword_scope">
+            <option value="both"{% if form.keyword_scope == 'both' %} selected{% endif %}>标题和正文</option>
+            <option value="title"{% if form.keyword_scope == 'title' %} selected{% endif %}>仅标题</option>
+            <option value="content"{% if form.keyword_scope == 'content' %} selected{% endif %}>仅正文</option>
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="ruleKeywordMode">关键词组合</label>
+          <select class="form-control form-control-sm" id="ruleKeywordMode" name="keyword_mode">
+            <option value="any"{% if form.keyword_mode == 'any' %} selected{% endif %}>任一命中</option>
+            <option value="all"{% if form.keyword_mode == 'all' %} selected{% endif %}>全部命中</option>
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="ruleMinHits">最少命中关键词数</label>
+          <input class="form-control form-control-sm" id="ruleMinHits" type="number" min="1" max="50" name="min_keyword_hits" value="{{ form.min_keyword_hits }}">
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="ruleSignalMode">语义组合</label>
+          <select class="form-control form-control-sm" id="ruleSignalMode" name="signal_mode">
+            <option value="all"{% if form.signal_mode == 'all' %} selected{% endif %}>全部满足</option>
+            <option value="any"{% if form.signal_mode == 'any' %} selected{% endif %}>任一满足</option>
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="ruleConditionMode">关键词与语义</label>
+          <select class="form-control form-control-sm" id="ruleConditionMode" name="condition_mode">
+            <option value="all"{% if form.condition_mode == 'all' %} selected{% endif %}>全部满足</option>
+            <option value="any"{% if form.condition_mode == 'any' %} selected{% endif %}>任一满足</option>
+          </select>
+        </div>
+        <div class="col-4 md:col-3">
+          <label class="form-label" for="ruleSync">同期声至少（段）</label>
+          <input class="form-control form-control-sm" id="ruleSync" type="number" min="0" max="99" name="min_sync" value="{{ form.min_sync }}">
+        </div>
+        <div class="col-4 md:col-3">
+          <label class="form-label" for="ruleScene">现场声至少（段）</label>
+          <input class="form-control form-control-sm" id="ruleScene" type="number" min="0" max="99" name="min_scene" value="{{ form.min_scene }}">
+        </div>
+        <div class="col-4 md:col-3">
+          <label class="form-label" for="ruleLead">导语至少（段）</label>
+          <input class="form-control form-control-sm" id="ruleLead" type="number" min="0" max="99" name="min_lead" value="{{ form.min_lead }}">
+        </div>
+        <div class="col-12 md:col-6">
+          <div class="form-field">
+            <input class="check" type="checkbox" id="ruleAuto" name="auto_fill" value="1"{% if form.auto_fill %} checked{% endif %}>
+            <label for="ruleAuto">编辑页保存时自动补齐空缺（平台/类型/专栏）</label>
+          </div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="ruleNote">备注</label>
+          <input class="form-control form-control-sm" id="ruleNote" type="text" name="note" maxlength="120" value="{{ form.note }}" placeholder="如：新媒体稿识别">
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存规则
+      </button>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}">取消</a>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    document.querySelectorAll('dialog[data-auto-open]').forEach(function (dlg) {
+      if (typeof dlg.showModal === 'function') {
+        dlg.showModal();
+      }
+    });
+  })();
+</script>
+{% endblock %}

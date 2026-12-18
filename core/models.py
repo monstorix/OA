@@ -243,6 +243,75 @@ class DocTag(models.Model):
         ]
 
 
+class TagRule(models.Model):
+    """稿件归类规则：平台与类型/专栏标签的确定性匹配配置。
+
+    平台暂时只有 0 标准 / 1 新媒，但 ``platform_value`` 不写死取值，
+    后续机构增加派生平台时可以直接扩展；没有任何平台规则命中时按 0 处理。
+    """
+
+    TARGET_PLATFORM = "platform"
+    TARGET_TAG = "tag"
+    TARGET_CHOICES = (
+        (TARGET_PLATFORM, "平台"),
+        (TARGET_TAG, "标签"),
+    )
+    SCOPE_CHOICES = (
+        ("both", "标题和正文"),
+        ("title", "仅标题"),
+        ("content", "仅正文"),
+    )
+    MODE_CHOICES = (
+        ("any", "任一条件满足"),
+        ("all", "全部条件满足"),
+    )
+
+    id = models.AutoField(primary_key=True)
+    target_kind = models.CharField(
+        max_length=10, choices=TARGET_CHOICES, default=TARGET_TAG,
+    )
+    tag = models.ForeignKey(
+        Tag, null=True, blank=True, on_delete=models.CASCADE,
+        related_name="classify_rules",
+    )
+    platform_value = models.IntegerField(null=True, blank=True)
+    enabled = models.BooleanField(default=True)
+    priority = models.IntegerField(default=0)
+    keywords = models.TextField(blank=True, default="")
+    exclude_keywords = models.TextField(blank=True, default="")
+    keyword_scope = models.CharField(
+        max_length=10, choices=SCOPE_CHOICES, default="both",
+    )
+    keyword_mode = models.CharField(
+        max_length=10, choices=MODE_CHOICES, default="any",
+    )
+    min_keyword_hits = models.PositiveSmallIntegerField(default=1)
+    min_sync = models.PositiveSmallIntegerField(default=0)
+    min_scene = models.PositiveSmallIntegerField(default=0)
+    min_lead = models.PositiveSmallIntegerField(default=0)
+    signal_mode = models.CharField(
+        max_length=10, choices=MODE_CHOICES, default="all",
+    )
+    condition_mode = models.CharField(
+        max_length=10, choices=MODE_CHOICES, default="all",
+    )
+    auto_fill = models.BooleanField(default=True)
+    note = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        managed = True
+        db_table = "tag_rules"
+        ordering = ["-priority", "id"]
+        indexes = [
+            models.Index(fields=["target_kind", "enabled"], name="idx_tag_rule_target"),
+        ]
+
+    def __str__(self) -> str:
+        if self.target_kind == self.TARGET_PLATFORM:
+            return "平台规则 #%s" % (self.platform_value if self.platform_value is not None else "?")
+        return "标签规则 #%s" % (self.tag_id or 0)
+
+
 class Rundown(models.Model):
     """播出串联单。"""
 

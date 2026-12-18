@@ -1099,10 +1099,14 @@ const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
 // 表现为「能切换但按钮不变色」，看起来像按钮没反应。
 const docTypeVal = document.getElementById('docTypeVal');
 // 平台切换（btn-check 分段控件）的选中态由 :checked 原生驱动；这里只同步隐藏域
+const doctypeTouched = document.getElementById('doctypeTouched');
 document.querySelectorAll('input[name="doctype"]').forEach((r) => {
-  r.addEventListener('change', () => {
+  const markTouched = () => {
     if (docTypeVal) { docTypeVal.value = r.value; }
-  });
+    if (doctypeTouched) { doctypeTouched.value = '1'; }
+  };
+  r.addEventListener('change', markTouched);
+  r.addEventListener('click', markTouched);
 });
 
 const renderTagSel = () => {
@@ -1280,3 +1284,130 @@ const returnToList = () => {
   }
   window.location.replace('/docs/');
 };
+
+/* 智能归类建议：服务端按当前标题/正文计算；采纳只改表单，保存时随稿件一起提交 */
+(function () {
+  const box = document.getElementById('classifyList');
+  const refresh = document.getElementById('classifyRefresh');
+  const dataEl = document.getElementById('classifyData');
+  if (!box) { return; }
+  let state = { platform: null, type: null, columns: [] };
+  try {
+    const raw = dataEl ? JSON.parse(dataEl.textContent) : null;
+    if (raw && typeof raw === 'object') {
+      state = {
+        platform: raw.platform || null,
+        type: raw.type || null,
+        columns: Array.isArray(raw.columns) ? raw.columns : [],
+      };
+    }
+  } catch (err) { /* 无初始建议时保持空状态 */ }
+
+  function currentPlatform() {
+    const checked = document.querySelector('input[name="doctype"]:checked');
+    return checked ? checked.value : '0';
+  }
+
+  function acceptPlatform(value) {
+    document.querySelectorAll('input[name="doctype"]').forEach((input) => {
+      if (input.value === String(value)) {
+        input.checked = true;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+
+  function currentTypeId() {
+    const found = tagSel.find((id) => {
+      const t = tagById(id);
+      return t && isTypeTag(t);
+    });
+    return found || null;
+  }
+
+  function render() {
+    box.innerHTML = '';
+    const items = [];
+    if (state.platform && String(state.platform.value) !== String(currentPlatform())) {
+      items.push({
+        label: '平台：' + (state.platform.label || state.platform.value),
+        reason: state.platform.reason || '',
+        accept: () => acceptPlatform(state.platform.value),
+      });
+    }
+    if (state.type && Number(currentTypeId()) !== Number(state.type.tag_id)) {
+      items.push({
+        label: '类型：' + (state.type.name || ''),
+        reason: state.type.reason || '',
+        accept: () => addTag(Number(state.type.tag_id)),
+      });
+    }
+    (state.columns || []).forEach((item) => {
+      if (tagSel.indexOf(Number(item.tag_id)) >= 0) { return; }
+      items.push({
+        label: '专栏：' + (item.name || ''),
+        reason: item.reason || '',
+        accept: () => addTag(Number(item.tag_id)),
+      });
+    });
+    if (!items.length) {
+      const hasAny = state.platform || state.type || (state.columns && state.columns.length);
+      box.textContent = hasAny ? '当前分类已符合规则建议。' : '暂无建议；保存时将按规则自动补齐空缺。';
+      return;
+    }
+    items.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'd-flex flex-wrap align-items-center gap-2 py-1';
+      const text = document.createElement('span');
+      text.innerHTML = '<strong>' + escHtmlS(item.label) + '</strong>' +
+        (item.reason ? '<span class="fg-3">（' + escHtmlS(item.reason) + '）</span>' : '');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-text theme-secondary btn-sm ms-auto';
+      btn.textContent = '采纳';
+      btn.onclick = () => { item.accept(); render(); };
+      row.appendChild(text);
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+
+  if (refresh) {
+    refresh.addEventListener('click', async () => {
+      const titleEl = document.getElementById('DocTitle');
+      const content = editor ? editor.getHtml() : ((document.getElementById('EditorContent') || {}).value || '');
+      const csrfEl = document.querySelector('#docForm input[name="csrfmiddlewaretoken"]');
+      const csrf = csrfEl ? csrfEl.value : '';
+      refresh.disabled = true;
+      box.textContent = '识别中…';
+      try {
+        const body = new URLSearchParams();
+        body.set('title', titleEl ? titleEl.value : '');
+        body.set('content', content);
+        body.set('csrfmiddlewaretoken', csrf);
+        const response = await fetch('/docs/classify/preview/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRFToken': csrf,
+          },
+          body: body.toString(),
+          cache: 'no-store',
+        });
+        const data = await response.json();
+        if (!data || !data.ok) { throw new Error((data && data.msg) || '识别失败'); }
+        const s = data.suggestions || {};
+        state = {
+          platform: s.platform || null,
+          type: s.type || null,
+          columns: Array.isArray(s.columns) ? s.columns : [],
+        };
+        render();
+      } catch (err) {
+        box.textContent = (err && err.message) || '识别失败，请稍后重试';
+      }
+      refresh.disabled = false;
+    });
+  }
+  render();
+})();

@@ -188,20 +188,6 @@
     });
   }
 
-  const tagBtn = document.getElementById('boTagGo');
-  if (tagBtn) {
-    tagBtn.addEventListener('click', function () {
-      const ids = selected();
-      const tag = document.getElementById('boTag');
-      if (!ids.length) { toast('请先勾选稿件'); return; }
-      if (tooMany(ids)) { return; }
-      if (!tag || tag.value === '0') { toast('请选择要挂接的标签'); return; }
-      document.getElementById('boIds').value = ids.join(',');
-      document.getElementById('boTagId').value = tag.value;
-      document.getElementById('boTagForm').requestSubmit();
-    });
-  }
-
   const appendBtn = document.getElementById('boRdAppend');
   const appendModal = document.getElementById('rdAppendModal');
   if (appendBtn && appendModal) {

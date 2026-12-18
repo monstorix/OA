@@ -5,6 +5,7 @@
      data-docform-docx-url="{% url 'docform_docx' %}"
      data-docform-xlsx-url="{% url 'docform_xlsx' %}"
      data-proof-url="{% url 'docform_proof_data' %}"
+     data-classify-preview-url="{% url 'docs_batch_classify_preview' %}"
      data-options-url="{% url 'rd_options' %}"
      data-append-url="{% url 'rd_append_docs' %}"
      data-csrf="{{ csrf_token }}">
@@ -87,24 +88,12 @@
       </button>
     {% endif %}
 
-    {% if 'docs.tag' in permissions and tag_options %}
+    {% if 'docs.tag' in permissions %}
       <span class="vr" aria-hidden="true"></span>
-      <span class="fg-3 small text-nowrap">挂接标签</span>
-      <select id="boTag" class="form-control form-control-sm max-w-14" aria-label="批量挂接标签">
-        <option value="0">选择标签…</option>
-        {% for tag in tag_options %}
-          <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
-        {% endfor %}
-      </select>
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="boTagGo">
-        <i class="bi bi-tag me-1"></i>挂接
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="boClassify"
+              title="批量归类：按规则识别平台与标签，或手工指定">
+        <i class="bi bi-magic me-1" aria-hidden="true"></i>归类
       </button>
-      <form method="post" action="{% url 'docs_batch_tag' %}" id="boTagForm">
-        {% csrf_token %}
-        <input type="hidden" name="ids" id="boIds">
-        <input type="hidden" name="tagid" id="boTagId">
-        <input type="hidden" name="next" value="{{ next_url }}">
-      </form>
     {% endif %}
   </div>
 </div>
@@ -205,5 +194,105 @@
       <button class="btn-outline theme-secondary btn-sm" type="button" data-close-rd-append>取消</button>
     </div>
   </form>
+</dialog>
+{% endif %}
+
+{% if 'docs.tag' in permissions %}
+<dialog class="dialog dialog-lg dialog-scrollable" id="classifyModal" aria-labelledby="classifyModalLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="classifyModalLabel">批量归类</h2>
+    <button type="button" class="btn-close" data-close-classify aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <nav class="mb-3" aria-label="归类方式">
+      <ul class="nav nav-underline">
+        <li class="nav-item">
+          <button type="button" class="nav-link active" data-classify-tab="smart">智能建议</button>
+        </li>
+        <li class="nav-item">
+          <button type="button" class="nav-link" data-classify-tab="manual">手工指定</button>
+        </li>
+      </ul>
+    </nav>
+
+    <form method="post" action="{% url 'docs_batch_classify_apply' %}" id="classifySmartForm" data-classify-pane="smart">
+      {% csrf_token %}
+      <input type="hidden" name="ids" id="classifyIds">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <p class="small fg-3 mb-2">按当前启用规则给出平台、类型与专栏建议；可取消勾选不需要处理的稿件。</p>
+      <div class="table-responsive" id="classifyTableWrap">
+        <table class="table table-hover table-sm app-table mb-0" id="classifyTable">
+          <thead>
+            <tr>
+              <th scope="col" class="col-check"><input class="check" type="checkbox" id="classifyAll" aria-label="全选"></th>
+              <th scope="col">标题</th>
+              <th scope="col">当前分类</th>
+              <th scope="col">规则建议</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="4" class="fg-3">加载中…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="form-text mb-2" id="classifyStatus" role="status" aria-live="polite"></p>
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <label class="form-field mb-0">
+          <input class="check" type="checkbox" name="apply_platform" value="1" checked>
+          <span>更新平台</span>
+        </label>
+        <label class="form-field mb-0">
+          <input class="check" type="checkbox" name="apply_type" value="1" checked>
+          <span>设置类型标签</span>
+        </label>
+        <label class="form-field mb-0">
+          <input class="check" type="checkbox" name="fill_type_only" value="1" checked>
+          <span>类型仅补齐空缺</span>
+        </label>
+        <label class="form-field mb-0">
+          <input class="check" type="checkbox" name="apply_columns" value="1" checked>
+          <span>追加专栏标签</span>
+        </label>
+      </div>
+      <div class="dialog-footer mt-3 px-0 pb-0">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-magic me-1"></i>应用归类
+        </button>
+        <button class="btn-outline theme-secondary btn-sm" type="button" data-close-classify>取消</button>
+      </div>
+    </form>
+
+    <form method="post" action="{% url 'docs_batch_tag' %}" id="classifyManualForm" data-classify-pane="manual" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="ids" id="classifyManualIds">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 sm:col-5">
+          <label class="form-label" for="classifyPlatform">平台</label>
+          <select class="form-control form-control-sm" id="classifyPlatform" name="platform">
+            <option value="">不修改平台</option>
+            {% for item in platform_options %}
+              <option value="{{ item.key }}">{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 sm:col-7">
+          <label class="form-label" for="classifyTag">标签</label>
+          <select class="form-control form-control-sm" id="classifyTag" name="tagid">
+            <option value="0">不挂接标签</option>
+            {% for tag in tag_options %}
+              <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="dialog-footer mt-3 px-0 pb-0">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-check-lg me-1"></i>应用指定归类
+        </button>
+        <button class="btn-outline theme-secondary btn-sm" type="button" data-close-classify>取消</button>
+      </div>
+    </form>
+  </div>
 </dialog>
 {% endif %}

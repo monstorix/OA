@@ -266,6 +266,26 @@ def doc_search(request):
             js.strftime("%Y-%m-%d") if js else "…"))
     adv_count = sum(1 for value in (jzmc, type_raw, tagid, gjdata, ks, js) if value)
 
+    platforms_ctx = platform_cfg()
+    batch_msg = ""
+    if (request.GET.get("classified") or "") == "1":
+        batch_msg = (
+            "已按规则处理 %s 篇：更新平台 %s 篇、类型标签 %s 篇、追加专栏 %s 条。"
+            % (
+                to_int(request.GET.get("scanned"), 0),
+                to_int(request.GET.get("platform"), 0),
+                to_int(request.GET.get("type"), 0),
+                to_int(request.GET.get("columns"), 0),
+            )
+        )
+    elif (request.GET.get("tagged") or "").isdigit():
+        if request.GET.get("platform_changed") == "1":
+            batch_msg = f"已为 {request.GET.get('tagged')} 篇稿件更新平台并处理标签。"
+        else:
+            batch_msg = f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
+    elif request.GET.get("tagged") == "bad":
+        batch_msg = "标签无效，未执行挂接。"
+
     return render(
         request,
         "search/index.html",
@@ -295,16 +315,16 @@ def doc_search(request):
             "scope_label": doc_scope.short_note(user),
             "reporter_options": _reporter_options(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
+            "platform_options": [
+                {"key": str(key), "label": value[0]}
+                for key, value in sorted(platforms_ctx.items(), key=lambda item: int(item[0]))
+            ],
             "next_url": request.get_full_path(),
             "odf_available": office_pdf.available(),
             "active_filters": active_filters,
             "adv_active": bool(adv_count),
             "adv_count": adv_count,
-            "batch_msg": (
-                f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
-                if (request.GET.get("tagged") or "").isdigit()
-                else ("标签无效，未执行挂接。" if request.GET.get("tagged") == "bad" else "")
-            ),
+            "batch_msg": batch_msg,
         },
     )
 

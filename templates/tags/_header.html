@@ -4,13 +4,19 @@
 {% endcomment %}
 <header class="app-page-header">
   <h1 class="app-page-title">标签库</h1>
-  <span class="app-page-sub">标签维护、旧稿挂接与平台显示</span>
+  <span class="app-page-sub">标签维护、智能归类与平台显示</span>
   <div class="app-page-actions">
     {% if active_tab == 'list' %}
       <button type="button" class="btn-solid theme-primary btn-sm" id="tagAddOpen"
               data-bs-toggle="dialog" data-bs-target="#tagAddModal"
               aria-haspopup="dialog" aria-controls="tagAddModal">
         <i class="bi bi-plus-lg me-1"></i>新建标签
+      </button>
+    {% elif active_tab == 'rules' %}
+      <button type="button" class="btn-solid theme-primary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#ruleEditor"
+              aria-haspopup="dialog" aria-controls="ruleEditor">
+        <i class="bi bi-plus-lg me-1"></i>新增规则
       </button>
     {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -30,8 +36,8 @@
       </a>
     </li>
     <li class="nav-item">
-      <a class="nav-link{% if active_tab == 'attach' %} active{% endif %}" href="{% url 'tag_attach' %}"{% if active_tab == 'attach' %} aria-current="page"{% endif %}>
-        <i class="bi bi-link-45deg me-1" aria-hidden="true"></i>批量挂接
+      <a class="nav-link{% if active_tab == 'rules' or active_tab == 'attach' %} active{% endif %}" href="{% url 'tag_rules' %}"{% if active_tab == 'rules' or active_tab == 'attach' %} aria-current="page"{% endif %}>
+        <i class="bi bi-magic me-1" aria-hidden="true"></i>智能归类
       </a>
     </li>
     <li class="nav-item">
@@ -48,17 +54,26 @@
 <dialog class="dialog dialog-lg dialog-scrollable" id="tagsHelp" aria-labelledby="tagsHelpLabel">
   <div class="dialog-header">
     <h2 class="dialog-title h5" id="tagsHelpLabel">
-      {% if active_tab == 'attach' %}批量挂接使用说明{% elif active_tab == 'maint' %}标签维护使用说明{% else %}标签库使用说明{% endif %}
+      {% if active_tab == 'rules' %}智能归类使用说明{% elif active_tab == 'attach' %}手动挂接使用说明{% elif active_tab == 'maint' %}标签维护使用说明{% else %}标签库使用说明{% endif %}
     </h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
-    {% if active_tab == 'attach' %}
+    {% if active_tab == 'rules' %}
       <ul class="mb-0 ps-3">
+        <li>规则目标可以是平台（标准 / 新媒）或类型 / 专栏标签；同一目标可配置多条规则，按优先级与命中强度择优。</li>
+        <li>关键词支持标题或正文匹配、排除词否决；语义条件可组合「同期声 / 现场声 / 导语」的最低段落数。</li>
+        <li>启用「自动补齐」的规则会在编辑页保存稿件时补齐空缺的平台（新建稿默认标准）、类型标签与专栏标签，不覆盖已有选择。</li>
+        <li>「测试命中」用于查看单条规则命中的稿件样例；「预览补齐结果」可先看影响范围，再对旧稿批量补齐。旧稿补齐仅处理未删除稿件，默认不覆盖已有类型标签与已有平台。</li>
+        <li>平台默认按标准稿件处理；新增派生平台后可按同一规则模型扩展目标平台。</li>
+        <li>临时按名称批量挂接专栏标签的入口在页面下方「手动挂接（查漏补缺）」。</li>
+      </ul>
+    {% elif active_tab == 'attach' %}
+      <ul class="mb-0 ps-3">
+        <li>手动挂接用于旧稿查漏补缺；日常归类请在「智能归类」中配置规则并自动补齐。</li>
         <li>填写标签名称并选择配色后检索旧稿，可按「仅匹配【专栏名】标记」或「标题或正文含关键字」筛选命中范围。</li>
         <li>先查看命中样例，确认后创建或复用同名专栏标签并批量挂接；匹配时忽略空白。</li>
         <li>挂接前会自动排除已挂接的稿件，重复执行不会产生重复关联。</li>
-        <li>若同名标签已存在，将复用该标签，不会新建重复标签。</li>
       </ul>
     {% elif active_tab == 'maint' %}
       <ul class="mb-0 ps-3">

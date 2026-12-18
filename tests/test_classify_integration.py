@@ -1,0 +1,346 @@
+"""智能归类集成测试（独立 PG 测试库）。
+
+    pytest -m integration tests/test_classify_integration.py
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+from django.conf import settings
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.test import Client
+from django.urls import reverse
+
+from core import rbac
+from core.auth import populate_session
+from core.models import Doc, DocTag, OAUser, Tag, TagRule
+
+pytestmark = pytest.mark.integration
+
+
+def _session_client(uid: int, group: str = "admin") -> Client:
+    rbac.set_user_group(uid, group)
+    rbac.bust_cache()
+    store = SessionStore()
+    populate_session(store, OAUser.objects.get(pk=uid))
+    store.save()
+    client = Client(HTTP_HOST="localhost")
+    client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+    return client
+
+
+@pytest.fixture
+def editor_client(db):
+    user = OAUser.objects.create(username="__classify_editor__")
+    return _session_client(user.id, "admin")
+
+
+def _make_doc(title: str, content: str = "", *, doc_type: int = 0) -> Doc:
+    return Doc.objects.create(
+        DocTitle=title,
+        DocContent=content,
+        DocData=datetime.now(),
+        type=doc_type,
+        status=0,
+        ver=1,
+        row_ver=1,
+    )
+
+
+def _tags_of(doc_id: int) -> set[int]:
+    return set(DocTag.objects.filter(doc_id=doc_id).values_list("tag_id", flat=True))
+
+
+def test_rules_page_and_rule_crud(editor_client):
+    col = Tag.objects.create(name="__classify_col__", kind=3)
+    response = editor_client.get(reverse("tag_rules"))
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "智能归类" in html and "新增规则" in html
+    assert "手动挂接（查漏补缺）" in html
+
+    response = editor_client.post(
+        reverse("tag_rules"),
+        {
+            "action": "rule_save",
+            "target": "tag:%d" % col.id,
+            "keywords": "视频\n新媒体",
+            "min_keyword_hits": "1",
+            "keyword_scope": "both",
+            "keyword_mode": "any",
+            "signal_mode": "all",
+            "priority": "5",
+            "enabled": "1",
+            "auto_fill": "1",
+        },
+    )
+    assert response.status_code == 302
+    rule = TagRule.objects.get(tag=col)
+    assert rule.priority == 5 and rule.auto_fill and rule.enabled
+
+    # 缺少条件时给出提示，不落库
+    response = editor_client.post(
+        reverse("tag_rules"),
+        {"action": "rule_save", "target": "tag:%d" % col.id, "keywords": ""},
+    )
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "至少需要填写关键词" in html
+
+    response = editor_client.get(reverse("tag_rules") + "?test=%d" % rule.id)
+    assert response.status_code == 200
+    assert "规则测试" in response.content.decode("utf-8")
+
+    response = editor_client.post(
+        reverse("tag_rules"), {"action": "rule_delete", "id": str(rule.id)}
+    )
+    assert response.status_code == 302
+    assert not TagRule.objects.filter(pk=rule.id).exists()
+
+
+def test_draft_classify_preview_endpoint(editor_client):
+    tag = Tag.objects.create(name="__classify_video__", kind=2)
+    TagRule.objects.create(
+        target_kind="tag", tag=tag, keywords="视频", keyword_scope="both",
+        keyword_mode="any", min_keyword_hits=1, enabled=True, auto_fill=True,
+    )
+    response = editor_client.post(
+        "/docs/classify/preview/",
+        {"title": "视频新闻", "content": "<p>视频正文</p>"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert data["suggestions"]["type"]["tag_id"] == tag.id
+
+
+def test_edit_page_autofill_and_platform_default(editor_client):
+    type_tag = Tag.objects.create(name="__classify_type__", kind=2)
+    col_tag = Tag.objects.create(name="__classify_interview__", kind=3)
+    TagRule.objects.create(
+        target_kind="platform", platform_value=1, keywords="视频",
+        keyword_scope="title", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True, priority=10,
+    )
+    TagRule.objects.create(
+        target_kind="tag", tag=type_tag, keywords="视频",
+        keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True, priority=10,
+    )
+    TagRule.objects.create(
+        target_kind="tag", tag=col_tag, min_sync=1, signal_mode="all",
+        enabled=True, auto_fill=True, priority=10,
+    )
+
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__classify_视频_doc__",
+            "EditorContent": "<p>【同期声】现场采访内容</p>",
+            "doctype": "0",
+            "status": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    doc = Doc.objects.filter(DocTitle="__classify_视频_doc__").order_by("-id").first()
+    assert doc is not None
+    assert int(doc.type) == 1, "标题含视频关键词应自动补齐新媒平台"
+    assert _tags_of(doc.id) == {type_tag.id, col_tag.id}
+
+    # 无命中时平台默认标准，且不挂任何标签
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__classify_plain_doc__",
+            "EditorContent": "<p>普通正文</p>",
+            "doctype": "0",
+            "status": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    plain = Doc.objects.filter(DocTitle="__classify_plain_doc__").order_by("-id").first()
+    assert plain is not None and int(plain.type) == 0
+    assert _tags_of(plain.id) == set()
+
+    # 编辑已手动选择平台时不覆盖
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__classify_video_manual__",
+            "EditorContent": "<p>视频正文</p>",
+            "doctype": "0",
+            "doctypeTouched": "1",
+            "status": "0",
+        },
+    )
+    manual = Doc.objects.filter(DocTitle="__classify_video_manual__").order_by("-id").first()
+    assert manual is not None and int(manual.type) == 0
+
+
+def test_batch_classify_preview_and_apply(editor_client):
+    old_type = Tag.objects.create(name="__classify_old_type__", kind=2)
+    new_type = Tag.objects.create(name="__classify_new_type__", kind=2)
+    col = Tag.objects.create(name="__classify_col_batch__", kind=3)
+    TagRule.objects.create(
+        target_kind="platform", platform_value=1, keywords="视频",
+        keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True,
+    )
+    TagRule.objects.create(
+        target_kind="tag", tag=new_type, keywords="视频",
+        keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True,
+    )
+    TagRule.objects.create(
+        target_kind="tag", tag=col, keywords="视频",
+        keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True,
+    )
+    doc = _make_doc("__classify_批量视频__", "<p>视频正文</p>")
+    DocTag.objects.create(doc_id=doc.id, tag_id=old_type.id)
+
+    preview = editor_client.get(
+        reverse("docs_batch_classify_preview"), {"ids": str(doc.id)}
+    )
+    assert preview.status_code == 200
+    data = preview.json()
+    assert data["ok"] is True
+    row = data["rows"][0]
+    assert row["platform"]["suggested"]["value"] == 1
+    assert row["type"]["suggested"]["tag_id"] == new_type.id
+    assert row["columns"]["suggested"][0]["tag_id"] == col.id
+
+    response = editor_client.post(
+        reverse("docs_batch_classify_apply"),
+        {
+            "ids": str(doc.id),
+            "apply_platform": "1",
+            "apply_type": "1",
+            "apply_columns": "1",
+            "next": "/docs/",
+        },
+    )
+    assert response.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.type) == 1
+    assert _tags_of(doc.id) == {new_type.id, col.id}
+
+
+def test_manual_batch_platform_and_tag(editor_client):
+    doc = _make_doc("__classify_manual__")
+    col = Tag.objects.create(name="__classify_manual_col__", kind=3)
+    response = editor_client.post(
+        reverse("docs_batch_tag"),
+        {"ids": str(doc.id), "platform": "1", "tagid": str(col.id), "next": "/docs/"},
+    )
+    assert response.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.type) == 1
+    assert _tags_of(doc.id) == {col.id}
+
+
+def test_existing_doc_platform_autofill_and_keep(editor_client):
+    type_tag = Tag.objects.create(name="__classify_exist_type__", kind=2)
+    TagRule.objects.create(
+        target_kind="platform", platform_value=1, keywords="视频",
+        keyword_scope="title", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True, priority=10,
+    )
+    TagRule.objects.create(
+        target_kind="tag", tag=type_tag, keywords="视频",
+        keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True, priority=10,
+    )
+    doc = _make_doc("__classify_旧稿视频__", "<p>视频正文</p>", doc_type=0)
+    response = editor_client.post(
+        "/docs/save/%d/" % doc.id,
+        {
+            "DocTitle": "__classify_旧稿视频__",
+            "EditorContent": "<p>视频正文</p>",
+            "doctype": "0",
+            "status": "0",
+            "baseVer": str(doc.ver),
+            "rowVer": str(doc.row_ver),
+        },
+    )
+    assert response.status_code in (200, 302)
+    doc.refresh_from_db()
+    assert int(doc.type) == 1
+    assert _tags_of(doc.id) == {type_tag.id}
+
+    # 已是非标准平台明显不是默认值：即使无规则命中也不被改回标准
+    keep = _make_doc("__classify_keep_newmedia__", "<p>正文</p>", doc_type=1)
+    response = editor_client.post(
+        "/docs/save/%d/" % keep.id,
+        {
+            "DocTitle": "__classify_keep_newmedia__",
+            "EditorContent": "<p>正文</p>",
+            "doctype": "1",
+            "status": "0",
+            "baseVer": str(keep.ver),
+            "rowVer": str(keep.row_ver),
+        },
+    )
+    assert response.status_code in (200, 302)
+    keep.refresh_from_db()
+    assert int(keep.type) == 1
+
+
+def test_rules_scan_preview_and_apply(editor_client):
+    type_tag = Tag.objects.create(name="__classify_scan_type__", kind=2)
+    TagRule.objects.create(
+        target_kind="platform", platform_value=1, keywords="视频",
+        keyword_scope="title", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True, priority=10,
+    )
+    TagRule.objects.create(
+        target_kind="tag", tag=type_tag, keywords="视频",
+        keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
+        enabled=True, auto_fill=True, priority=10,
+    )
+    doc = _make_doc("__classify_扫描视频__", "<p>视频正文</p>", doc_type=0)
+    response = editor_client.get(
+        reverse("tag_rules"),
+        {
+            "action": "scan_preview",
+            "apply_platform": "1",
+            "apply_type": "1",
+            "apply_columns": "1",
+            "fill_type_only": "1",
+        },
+    )
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert "涉及变更" in html
+    response = editor_client.post(
+        reverse("tag_rules"),
+        {
+            "action": "scan_apply",
+            "apply_platform": "1",
+            "apply_type": "1",
+            "apply_columns": "1",
+            "fill_type_only": "1",
+        },
+    )
+    assert response.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.type) == 1
+    assert _tags_of(doc.id) == {type_tag.id}
+
+
+def test_batch_ui_and_edit_ui_render(editor_client):
+    doc = _make_doc("__classify_render__")
+    page = editor_client.get(reverse("docs_list"))
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert 'id="classifyModal"' in html and 'id="boClassify"' in html
+    search = editor_client.get(reverse("doc_search"), {"q": "1", "keyword": "classify"})
+    assert search.status_code == 200
+    assert 'id="classifyModal"' in search.content.decode("utf-8")
+    edit = editor_client.get(reverse("docs_edit", args=[doc.id]))
+    assert edit.status_code == 200
+    edit_html = edit.content.decode("utf-8")
+    assert 'id="classifyBox"' in edit_html and 'name="doctypeTouched"' in edit_html
+    assert editor_client.get(reverse("tag_attach")).status_code == 200
