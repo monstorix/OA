@@ -6,8 +6,10 @@
   <a class="app-page-back" href="{% url 'api_tokens' %}?show={{ show }}" aria-label="返回令牌列表" title="返回令牌列表">
     <i class="bi bi-arrow-left"></i>
   </a>
-  <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
   <span class="app-page-sub">{{ token.name }}　·　权限与可见范围设置</span>
+  </div>
   <div class="app-page-actions">
     <span class="badge badge-subtle {% if token.revoked %}theme-danger{% elif expired %}theme-warning{% else %}theme-success{% endif %}">
       {% if token.revoked %}已吊销{% elif expired %}已过期{% else %}有效{% endif %}

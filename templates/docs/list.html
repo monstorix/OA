@@ -7,7 +7,8 @@
   <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
 {% endif %}
 <header class="app-page-header">
-  <h1 class="app-page-title">稿件库</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">稿件库</h1>
   <span class="app-page-sub">
     检索、筛选与批量处理稿件
     {% if scope_note %}
@@ -16,6 +17,7 @@
       </span>
     {% endif %}
   </span>
+  </div>
   <div class="app-page-actions">
     {% if 'docs.create' in permissions %}
       <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
@@ -178,13 +180,13 @@
                 <div class="d-flex align-items-center gap-1">
                   {% if row.can_edit %}
                     <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
-                       title="在新窗口打开编辑页">
+                       title="在新窗口打开编辑页" aria-label="编辑稿件">
                       <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编辑</span>
                     </a>
                   {% else %}
                     {# 无编辑权（如只读他人稿）时给「阅读」而不是点进去被拒 #}
                     <button type="button" class="btn-subtle theme-secondary btn-sm" data-pv="{{ row.id }}"
-                            title="只读预览">
+                            title="只读预览" aria-label="只读预览">
                       <i class="bi bi-book me-1"></i><span class="d-none md:d-inline">阅读</span>
                     </button>
                   {% endif %}
@@ -242,5 +244,5 @@
 <script src="{% static 'batchops.js' %}?v={{ asset_version }}"></script>
 <script src="{% static 'classify_batch.js' %}?v={{ asset_version }}"></script>
 <script src="{% static 'docform_proof.js' %}?v={{ asset_version }}"></script>
-<script src="{% static 'docs_newdoc.js' %}?v=20261102"></script>
+<script src="{% static 'docs_newdoc.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

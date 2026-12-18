@@ -532,7 +532,7 @@ def check_conflict_flow(page) -> None:
 
     def cleanup() -> None:
         # 覆盖保存后标题会变成“…我的”，必须用前缀匹配，否则清不干净（曾因此残留测试稿）
-        ids = list(Doc.objects.filter(DocTitle__startswith=title).values_list("id", flat=True))
+        ids = list(Doc.objects.filter(title__startswith=title).values_list("id", flat=True))
         if not ids:
             return
         marks = ",".join(["%s"] * len(ids))
@@ -546,8 +546,8 @@ def check_conflict_flow(page) -> None:
 
     cleanup()
     doc = Doc.objects.create(
-        DocTitle=title, DocContent="<p>初始正文</p>",
-        Reporter=UID, type=0, status=0, ver=1, DocData=_dt.now(),
+        title=title, content="<p>初始正文</p>",
+        reporter_id=UID, status=0, ver=1, submitted_at=_dt.now(),
     )
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -556,7 +556,7 @@ def check_conflict_flow(page) -> None:
         page.wait_for_selector("#editor-container .w-e-text-container", timeout=20000)
 
         # 模拟「他人先保存」：把版本推到 2，页面里的 baseVer 仍是 1
-        Doc.objects.filter(pk=doc.id).update(ver=2, DocContent="<p>他人的正文</p>")
+        Doc.objects.filter(pk=doc.id).update(ver=2, content="<p>他人的正文</p>")
         page.evaluate("document.getElementById('DocTitle').value = '__ui_check_conflict__我的'")
         page.click('button[type="submit"][form="docForm"]')
         try:
@@ -708,7 +708,7 @@ def main() -> int:
     # 修订浮层仅在存在修订记录时渲染：没有就临时造一条，finally 里删掉。
     # 必须排除本脚本自己的夹具：冲突用例会在中途把那些稿件清掉，提前取它们的 id 会 404。
     doc_id = (
-        Doc.objects.exclude(DocTitle__startswith="__ui_check_conflict__")
+        Doc.objects.exclude(title__startswith="__ui_check_conflict__")
         .order_by("-id")
         .values_list("id", flat=True)
         .first()

@@ -7,8 +7,10 @@
   <a class="app-page-back" href="{% url "manage_home" %}" aria-label="返回管理概览" title="返回管理概览">
     <i class="bi bi-arrow-left"></i>
   </a>
-  <h1 class="app-page-title">存储池管理</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">存储池管理</h1>
   <span class="app-page-sub">冷备稿件归档与还原</span>
+  </div>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#archiveHelp"
@@ -110,7 +112,7 @@
     <div class="app-toolbar-main">
       <div class="input-group input-group-sm app-toolbar-search">
         <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-        <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="按记者名搜索">
+        <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="按记者名搜索" aria-label="按记者名搜索">
         <button class="btn-solid theme-primary" type="submit">搜索</button>
       </div>
       {% if kw %}
@@ -287,5 +289,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'archive_pool.js' %}?v=20261104"></script>
+<script src="{% static 'archive_pool.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

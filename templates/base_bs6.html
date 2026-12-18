@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ site_name }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}?v={{ asset_version }}">
-  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}?v={{ asset_version }}">
   <link rel="stylesheet" href="{% static 'app.css' %}?v={{ asset_version }}">
   <script type="module" src="{% static 'vendor/bootstrap6/bootstrap.bundle.min.js' %}?v={{ asset_version }}"></script>
   {% block head %}{% endblock %}
@@ -28,7 +28,8 @@
         <ul class="nav app-nav-top d-none sm:d-flex">
           {% for sec in nav_sections %}
             <li class="nav-item">
-              <a class="nav-link{% if sec.key == active_nav %} active{% endif %}" href="{{ sec.url }}">
+              <a class="nav-link{% if sec.key == active_nav %} active{% endif %}" href="{{ sec.url }}"
+                 {% if sec.key == active_nav %}aria-current="true"{% endif %}>
                 <i class="bi {{ sec.icon }} me-1" aria-hidden="true"></i>{{ sec.label }}
               </a>
             </li>
@@ -68,7 +69,8 @@
               <ul class="nav flex-column mb-3">
                 {% for it in sec.items %}
                   <li class="nav-item">
-                    <a class="nav-link{% if it.active %} active{% endif %}" href="{{ it.url }}">
+                    <a class="nav-link{% if it.active %} active{% endif %}" href="{{ it.url }}"
+                       {% if it.active %}aria-current="page"{% endif %}>
                       <i class="bi {{ it.icon }} me-2" aria-hidden="true"></i>{{ it.label }}
                     </a>
                   </li>

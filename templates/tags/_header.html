@@ -3,8 +3,10 @@
 需要 active_tab（list / rules / attach / maint / cleanup）、msg、ok_msg。
 {% endcomment %}
 <header class="app-page-header">
-  <h1 class="app-page-title">标签库</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">标签库</h1>
   <span class="app-page-sub">标签维护、智能归类、平台显示与清理重建</span>
+  </div>
   <div class="app-page-actions">
     {% if active_tab == 'list' %}
       <button type="button" class="btn-solid theme-primary btn-sm" id="tagAddOpen"

@@ -6,8 +6,10 @@
   <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
     <i class="bi bi-arrow-left"></i>
   </a>
-  <h1 class="app-page-title">权限设置</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">权限设置</h1>
   <span class="app-page-sub">身份组与操作权限配置</span>
+  </div>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rolesHelp"
@@ -32,7 +34,7 @@
       <nav class="nav flex-column" aria-label="身份组">
         {% for g in groups %}
           <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'groups' and g.key == active_key %} active{% endif %}"
-             href="/roles/?g={{ g.key }}"
+             href="{% url 'roles_page' %}?g={{ g.key|urlencode }}"
              {% if view == 'groups' and g.key == active_key %}aria-current="page"{% endif %}>
             <i class="bi bi-people me-2" aria-hidden="true"></i>
             <span class="text-truncate">{{ g.label }}</span>
@@ -43,7 +45,7 @@
 
       <p class="app-menu-label mt-3">分配方式</p>
       <nav class="nav flex-column" aria-label="分配方式">
-        <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'users' %} active{% endif %}" href="/roles/?view=users"
+        <a class="nav-link d-flex align-items-center justify-content-start{% if view == 'users' %} active{% endif %}" href="{% url 'roles_page' %}?view=users"
            {% if view == 'users' %}aria-current="page"{% endif %}>
           <i class="bi bi-person-check me-2" aria-hidden="true"></i><span>按用户指派</span>
         </a>
@@ -73,9 +75,10 @@
               <i class="bi bi-save me-1"></i>保存
             </button>
             {% if not active_builtin %}
-              <button class="btn-subtle theme-danger btn-sm" type="submit" form="deleteGroupForm"
-                      data-confirm="确定删除该身份组吗？使用该身份组的账号将回退为「记者」。">
-                <i class="bi bi-trash"></i>
+              <button class="btn-subtle theme-danger btn-sm btn-icon" type="submit" form="deleteGroupForm"
+                      data-confirm="确定删除该身份组吗？使用该身份组的账号将回退为「记者」。"
+                      title="删除身份组" aria-label="删除身份组">
+                <i class="bi bi-trash" aria-hidden="true"></i>
               </button>
             {% endif %}
           </div>

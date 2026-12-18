@@ -232,17 +232,19 @@
           <button class="api-copy" type="button" data-copy="code-auth">复制</button>
           <pre id="code-auth"><code>Authorization: Bearer oa_xxxxxxxxxxxxxxxxx</code></pre>
         </div>
-        <table class="table table-sm api-param-table">
-          <thead>
-            <tr><th>scope</th><th>用途</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由令牌的 data_scope 限定</td></tr>
-            <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
-            <tr><td><span class="api-inline">docs.deleted.read</span></td><td>允许 include_deleted=1 读取回收站稿件</td></tr>
-            <tr><td><span class="api-inline">rundowns.read</span></td><td>读取串联单列表、详情与栏目字典</td></tr>
-          </tbody>
-        </table>
+        <div class="table-responsive">
+          <table class="table table-sm api-param-table">
+            <thead>
+              <tr><th>scope</th><th>用途</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由令牌的 data_scope 限定</td></tr>
+              <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
+              <tr><td><span class="api-inline">docs.deleted.read</span></td><td>允许 include_deleted=1 读取回收站稿件</td></tr>
+              <tr><td><span class="api-inline">rundowns.read</span></td><td>读取串联单列表、详情与栏目字典</td></tr>
+            </tbody>
+          </table>
+        </div>
         <p class="api-footnote mb-0">
           字幕制作客户端建议签发 <span class="api-inline">docs.read,docs.text</span>；需要按节目进入时再加
           <span class="api-inline">rundowns.read</span>。纯内网也仍应使用 token，

@@ -75,16 +75,16 @@
                 <input type="hidden" name="action" value="col_save">
                 <input type="hidden" name="id" value="{{ col.id }}">
                 <input class="form-control form-control-sm" type="text" name="name"
-                       maxlength="50" value="{{ col.name }}" required>
+                       maxlength="50" value="{{ col.name }}" aria-label="栏目名称" required>
               </form>
             </td>
             <td>
               <input class="form-control form-control-sm" form="colForm{{ col.id }}"
-                     type="number" name="sortno" value="{{ col.sortno }}">
+                     type="number" name="sortno" value="{{ col.sortno }}" aria-label="排序">
             </td>
             <td>
               <select class="form-control form-control-sm" form="colForm{{ col.id }}"
-                      name="template_code">
+                      name="template_code" aria-label="默认模板方案">
                 <option value=""{% if not col.template_code %} selected{% endif %}>未指定（全局默认）</option>
                 {% for tpl in profiles %}
                   <option value="{{ tpl.code }}"{% if col.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>

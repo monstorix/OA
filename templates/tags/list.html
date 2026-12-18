@@ -9,7 +9,7 @@
   <div class="app-toolbar-main">
     <div class="input-group input-group-sm app-toolbar-search">
       <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-      <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询">
+      <input class="form-control form-control-sm" type="text" name="kw" value="{{ kw }}" placeholder="按名称模糊查询" aria-label="按名称模糊查询">
       <button class="btn-solid theme-primary btn-sm" type="submit">搜索</button>
     </div>
     <div class="btn-group btn-group-sm" role="group" aria-label="标签类型">
@@ -64,24 +64,25 @@
             <td class="d-none md:d-table-cell font-tabular-nums">{{ row.id }}</td>
             <td>
               <span id="prev{{ row.id }}"
-                    class="badge {% if row.kind == 2 %}theme-primary{% else %}theme-secondary{% endif %}"
-                    style="background:{{ row.color }};color:#1f1f1f;" data-tag-preview>
-                <i class="bi {% if row.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i><span data-tag-preview-text>{{ row.name }}</span>
+                    class="badge app-badge-tint"
+                    style="background:{{ row.color }};" data-tag-preview>
+                <i class="bi {% if row.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1" aria-hidden="true"></i><span data-tag-preview-text>{{ row.name }}</span>
               </span>
             </td>
             <td>
               <input form="fsave{{ row.id }}" class="form-control form-control-sm tag-field min-w-7" type="text" name="name"
-                     maxlength="50" value="{{ row.name }}" data-orig="{{ row.name }}" disabled>
+                     maxlength="50" value="{{ row.name }}" data-orig="{{ row.name }}" disabled aria-label="标签名称">
             </td>
             <td>
               <select form="fsave{{ row.id }}" name="kind" class="form-control form-control-sm tag-field" data-orig="{{ row.kind }}"
-                      title="类型：每稿 1 个；专栏：可多值" disabled>
+                      title="类型：每稿 1 个；专栏：可多值" aria-label="标签分类" disabled>
                 <option value="2"{% if row.kind == 2 %} selected{% endif %}>类型</option>
                 <option value="3"{% if row.kind == 3 %} selected{% endif %}>专栏</option>
               </select>
             </td>
             <td>
-              <select form="fsave{{ row.id }}" name="color" class="form-control form-control-sm tag-field" data-orig="{{ row.color }}" disabled>
+              <select form="fsave{{ row.id }}" name="color" class="form-control form-control-sm tag-field" data-orig="{{ row.color }}"
+                      aria-label="背景色" disabled>
                 {% for p in palette %}
                   <option value="{{ p.value }}"{% if row.color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
                 {% endfor %}
@@ -173,7 +174,7 @@
         <div class="col-12">
           <label class="form-label">预览</label>
           <div>
-            <span id="tagAddPreview" class="badge" style="background:{{ palette.0.value }};color:#1f1f1f;">
+            <span id="tagAddPreview" class="badge app-badge-tint" style="background:{{ palette.0.value }};">
               <span id="tagAddPreviewText">标签预览</span>
             </span>
           </div>
@@ -191,7 +192,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'tags_list.js' %}?v=20261102"></script>
+<script src="{% static 'tags_list.js' %}?v={{ asset_version }}"></script>
 <script>
   (function () {
     var nameInput = document.getElementById('tagAddName');

@@ -1,12 +1,14 @@
 {% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}播出串联单 · {{ site_name }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}?v={{ asset_version }}">{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
-  <h1 class="app-page-title">播出串联单</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">播出串联单</h1>
   <span class="app-page-sub">按日期、栏目筛选，支持批量导出</span>
+  </div>
   <div class="app-page-actions">
     {% if 'templates.manage' in permissions %}
       <a class="btn-subtle theme-secondary btn-sm" href="{% url 'templates' %}"
@@ -84,8 +86,8 @@
       {# 搜索放在表头排序器旁，不再单独占一条工具栏 #}
       <form method="get" action="{% url 'rd_list' %}" role="search">
         <div class="input-group input-group-sm w-13">
-          <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="搜索标题 / 栏目">
-          <button class="btn-outline theme-secondary" type="submit" aria-label="搜索">
+          <input class="form-control" type="text" name="kw" value="{{ kw }}" placeholder="搜索标题 / 栏目" aria-label="搜索标题或栏目">
+          <button class="btn-outline theme-secondary" type="submit" title="搜索" aria-label="搜索">
             <i class="bi bi-search" aria-hidden="true"></i>
           </button>
         </div>
@@ -205,13 +207,14 @@
             <td class="text-nowrap">
               <div class="d-flex align-items-center gap-1">
                 {% if 'rundown.edit' in permissions %}
-                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}">
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}"
+                     title="编排串联单" aria-label="编排串联单">
                     <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编排</span>
                   </a>
                 {% endif %}
                 {% if 'rundown.use' in permissions %}
                   <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank"
-                     title="按已保存数据打印；需要临时修改请进入「编排」，改完直接打印">
+                     title="按已保存数据打印；需要临时修改请进入「编排」，改完直接打印" aria-label="打印串联单">
                     <i class="bi bi-printer me-1"></i><span class="d-none md:d-inline">打印</span>
                   </a>
                   <button type="button" class="btn-outline theme-secondary btn-sm rd-copy"

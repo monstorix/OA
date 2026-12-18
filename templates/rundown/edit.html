@@ -1,19 +1,18 @@
 {% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编排串联单 · {{ site_name }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}?v={{ asset_version }}">{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{{ list_url }}" aria-label="返回串联单列表" title="返回串联单列表">
     <i class="bi bi-arrow-left"></i>
   </a>
-  <h1 class="app-page-title">编排串联单</h1>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">编排串联单</h1>
   <span class="app-page-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
+  </div>
   <div class="app-page-actions">
-    <button type="submit" form="rdMetaForm" class="btn-outline theme-secondary btn-sm">
-      <i class="bi bi-save me-1"></i>保存信息
-    </button>
     <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm">
       <i class="bi bi-save me-1"></i>保存全部条目
     </button>
@@ -55,12 +54,17 @@
 <section class="card card-body mb-3">
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h2 class="h5 mb-0">基本信息</h2>
-    {% if rd.colname %}
-      <button type="submit" form="rdApplyColForm" class="btn-outline theme-secondary btn-sm"
-              data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
-        <i class="bi bi-copy me-1"></i>应用到全部条目
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <button type="submit" form="rdMetaForm" class="btn-outline theme-secondary btn-sm">
+        <i class="bi bi-save me-1"></i>保存信息
       </button>
-    {% endif %}
+      {% if rd.colname %}
+        <button type="submit" form="rdApplyColForm" class="btn-outline theme-secondary btn-sm"
+                data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
+          <i class="bi bi-copy me-1"></i>应用到全部条目
+        </button>
+      {% endif %}
+    </div>
   </div>
   <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
     {% csrf_token %}
@@ -145,41 +149,42 @@
               <td class="text-nowrap rd-seq font-tabular-nums">{{ forloop.counter }}</td>
               {% if 'colname' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" list="colList" name="rn_{{ row.id }}_col"
-                           maxlength="50" value="{{ row.colname }}"{% if rd.colname %} placeholder="继承：{{ rd.colname }}"{% endif %}></td>
+                           maxlength="50" value="{{ row.colname }}" aria-label="栏目"{% if rd.colname %} placeholder="继承：{{ rd.colname }}"{% endif %}></td>
               {% endif %}
               {% if 'title' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
-                           value="{{ row.title }}"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含表单类型前缀）不可改"{% endif %}></td>
+                           value="{{ row.title }}" aria-label="标题"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含表单类型前缀）不可改"{% endif %}></td>
               {% endif %}
               {% if 'reporter' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
-                           value="{{ row.reporter }}" placeholder="记者/编辑"></td>
+                           value="{{ row.reporter }}" aria-label="记者或编辑" placeholder="记者/编辑"></td>
               {% endif %}
               {% if 'duration' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in rd-dur font-tabular-nums" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
-                           value="{{ row.duration }}" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"></td>
+                           value="{{ row.duration }}" aria-label="时长" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"></td>
               {% endif %}
               {% if 'source' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
-                           value="{{ row.source }}" placeholder="标准 / 新媒体"></td>
+                           value="{{ row.source }}" aria-label="来源" placeholder="标准 / 新媒体"></td>
               {% endif %}
               {% if 'remark' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rem" maxlength="255"
-                           value="{{ row.remark }}"></td>
+                           value="{{ row.remark }}" aria-label="备注"></td>
               {% endif %}
               <td class="text-nowrap">
                 <div class="d-flex align-items-center gap-1">
                   <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'up' %}"
-                          class="btn-outline theme-secondary btn-sm" title="上移">
-                    <i class="bi bi-arrow-up"></i>
+                          class="btn-outline theme-secondary btn-sm btn-icon" title="上移" aria-label="上移">
+                    <i class="bi bi-arrow-up" aria-hidden="true"></i>
                   </button>
                   <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'down' %}"
-                          class="btn-outline theme-secondary btn-sm" title="下移">
-                    <i class="bi bi-arrow-down"></i>
+                          class="btn-outline theme-secondary btn-sm btn-icon" title="下移" aria-label="下移">
+                    <i class="bi bi-arrow-down" aria-hidden="true"></i>
                   </button>
                   <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
-                          class="btn-subtle theme-danger btn-sm" data-confirm="确定删除该条目吗？" data-danger title="删除">
-                    <i class="bi bi-x-lg"></i>
+                          class="btn-subtle theme-danger btn-sm btn-icon" data-confirm="确定删除该条目吗？" data-danger
+                          title="删除" aria-label="删除">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
                   </button>
                 </div>
                 {% if 'colname' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_col" value="{{ row.colname }}">{% endif %}
@@ -230,7 +235,7 @@
   </div>
 </dialog>
 
-<dialog class="dialog app-pick-dialog" id="pickModal" aria-labelledby="pickModalLabel">
+<dialog class="dialog dialog-scrollable app-pick-dialog" id="pickModal" aria-labelledby="pickModalLabel">
   <div class="dialog-header">
     <h2 class="dialog-title h5" id="pickModalLabel">从稿件库拣选</h2>
     <button type="button" class="btn-close" data-close-pick aria-label="关闭"></button>
@@ -238,7 +243,7 @@
   <div class="dialog-body">
     <div class="row g-2 mb-2">
       <div class="col-12 lg:col-5">
-        <input class="form-control form-control-sm" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" autocomplete="off">
+        <input class="form-control form-control-sm" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" aria-label="标题关键字" autocomplete="off">
       </div>
       <div class="col-6 sm:col-3 lg:col-2">
         <select class="form-control form-control-sm" id="pickType" aria-label="稿件类型">

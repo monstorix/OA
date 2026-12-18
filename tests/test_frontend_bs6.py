@@ -533,6 +533,43 @@ def test_page_subtitle_is_single_and_in_header():
 
 
 @pytest.mark.unit
+def test_page_header_uses_headline_wrapper():
+    """页头标题与副标题统一放进 app-page-headline，长副标题才受省略约束。"""
+    header_re = re.compile(r'<header class="app-page-header[^"]*">(.*?)</header>', re.S)
+    bad: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            for match in header_re.finditer(text):
+                if "app-page-headline" not in match.group(1):
+                    bad.append("%s: 页头缺少 app-page-headline" % _display(path))
+    assert not bad, "页头标题区结构不规范：\n%s" % "\n".join("   %s" % b for b in bad)
+
+
+@pytest.mark.unit
+def test_static_assets_use_asset_version():
+    """项目静态资源统一带 asset_version，避免发版后缓存旧 CSS/JS。"""
+    static_re = re.compile(
+        r"""\{%\s*static\s+['"][^'"]+\.(?:css|js)['"]\s*%\}"""
+        r"""(?!\?v=\{\{\s*asset_version\s*\}\})"""
+    )
+    bad: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            for match in static_re.finditer(text):
+                line = text[:match.start()].count("\n") + 1
+                bad.append("%s:%d 缺少 asset_version" % (_display(path), line))
+    assert not bad, "静态资源缓存指纹缺失：\n%s" % "\n".join("   %s" % b for b in bad)
+
+
+@pytest.mark.unit
 def test_unknown_class_report():
     """报告项：BS6 与项目 CSS 都找不到的 class token（多为 JS 锚点），人工复核。"""
     scan = _scan()
