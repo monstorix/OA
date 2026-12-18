@@ -28,6 +28,15 @@ def test_models_use_native_constructs():
     assert Doc._meta.get_field("pool").db_default == 0
 
 
+def test_generated_field_checks_reference_source_columns():
+    from core.db_schema import _expression_columns
+
+    assert _expression_columns(
+        Doc._meta.get_field("plain").expression, Doc) == {"DocContent"}
+    assert _expression_columns(
+        Doc._meta.get_field("title_plain").expression, Doc) == {"DocTitle"}
+
+
 def _model_tables() -> set[str]:
     return {model._meta.db_table for model in apps.get_app_config("core").get_models()}
 

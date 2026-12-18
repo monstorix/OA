@@ -19,7 +19,12 @@
 
 用法：
     cd <仓库根> && python3 tools/ui_check.py
+    cd <仓库根> && python3 tools/ui_check.py --target test    # 克隆测试库
     cd <仓库根> && UI_PORT=8899 python3 tools/ui_check.py
+
+目标环境与 `tools/pg_rehearsal.py` / `tools/regress.py` 共用：
+`--target local|test|prod`（local=当前 .env/环境；test/prod 对应 config TOML），
+`--config PATH` 可覆盖目标配置。
 
 依赖：playwright（pip install playwright && playwright install chromium）。
 缺依赖时打印提示并以 0 退出（不阻塞本地开发）。
@@ -27,6 +32,7 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import subprocess
 import sys
@@ -38,9 +44,25 @@ sys.path.insert(0, V2)
 os.chdir(V2)
 
 from tools._env import load_dotenv  # noqa: E402
+from tools._target import (  # noqa: E402
+    add_target_arguments,
+    describe_target,
+    prepare_target,
+)
 
 load_dotenv(os.path.join(V2, ".env"))
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings")
+
+
+def _parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="界面接线检查（真实浏览器）")
+    add_target_arguments(parser, default="local")
+    return parser.parse_args(argv)
+
+
+ARGS = _parse_args(sys.argv[1:])
+TARGET_LABEL, TARGET_PATH, TARGET_CONF, TARGET_FORCED = prepare_target(
+    ARGS.target, ARGS.config)
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "oa.settings_postgres")
 # playwright 的 sync API 会在本线程挂一个事件循环，Django 据此判定为「异步上下文」
 # 而拒绝同步 ORM 调用。本脚本的数据库访问都是阻塞式夹具（造/查/清），不是真异步任务。
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "1")
@@ -678,6 +700,7 @@ def main() -> int:
         print("未安装 playwright，跳过浏览器检查（pip install playwright && playwright install chromium）")
         return 0
 
+    print("目标：%s" % describe_target(TARGET_LABEL, TARGET_PATH, TARGET_CONF))
     store = SessionStore()
     store["uid"] = UID
     store.save()

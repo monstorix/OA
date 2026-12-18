@@ -23,6 +23,7 @@ LABELS = {
     "constraint_missing": "约束缺失",
     "fk_missing": "外键缺失",
     "fk_mismatch": "外键不符",
+    "generated_mismatch": "生成列不符",
 }
 
 

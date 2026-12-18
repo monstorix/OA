@@ -3,6 +3,10 @@
 > 目的：迁移已具备上线基础，但 ASP 时代的框架思路仍有残留。本文评估「哪些 Django
 > 原生能力已用好、哪些还在手写、哪些**不该**改」，避免为了「用尽框架」而引入风险。
 > 数据来源：`python3 -m pytest -q tests/test_django_audit.py`（可随时复跑，数字会随代码变化）。
+>
+> **2026-12-18 更新**：第 0/2 节的「0 Forms / 0 cache」是 2026-11-04 基线；现已落地
+> Django Forms（`core/forms.py`，覆盖账号/平台/标签/批量操作/串联单/模板工作台/稿件保存）、
+> Django cache framework，以及 `schema_audit` 生成列校验与 `tools/_target.py` 目标收敛。
 
 ---
 

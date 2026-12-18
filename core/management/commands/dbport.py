@@ -79,14 +79,15 @@ class Command(BaseCommand):
                 )
         if cmd == "audit":
             report = dbport.audit(deep=opts["deep"])
-            dbport.print_audit(report)
+            for line in dbport.audit_lines(report):
+                self.stdout.write(line)
             if opts.get("json_out"):
                 self._write_json(opts["json_out"], report)
             return
 
         if cmd == "fingerprint":
             tables = [t.strip() for t in (opts.get("tables") or "").split(",") if t.strip()]
-            result = dbport.fingerself.stdout.write(tables or None)
+            result = dbport.fingerprint(tables or None)
             self.stdout.write("源库：%s / %s" % (result["engine"], result["database"]))
             for name in sorted(result["tables"]):
                 self.stdout.write("  %-16s %s" % (name, result["tables"][name][:16]))
@@ -99,7 +100,9 @@ class Command(BaseCommand):
         if cmd == "snapshot":
             tables = [t.strip() for t in (opts.get("tables") or "").split(",") if t.strip()] or None
             exclude = tuple(t.strip() for t in (opts.get("exclude") or "").split(",") if t.strip())
-            manifest = dbport.snapshot(opts["out"], tables=tables, exclude=exclude)
+            manifest = dbport.snapshot(
+                opts["out"], tables=tables, exclude=exclude,
+                progress=self.stdout.write)
             self.stdout.write()
             self.stdout.write("快照完成：%d 表 / %d 行 / %.1fs → %s" % (
                 manifest["totals"]["tables"], manifest["totals"]["rows"],
@@ -151,6 +154,8 @@ class Command(BaseCommand):
         for item in result.get("trigram_skipped", []):
             self.stdout.write("⚠ 未建 %s.%s（%s）：%s" % (
                 item["table"], item["column"], item["name"], item["error"]))
+        if result.get("trigram_warning"):
+            self.stdout.write("⚠ %s" % result["trigram_warning"])
         self.stdout.write()
         self.stdout.write("总耗时 %.1fs" % result["elapsed_s"])
 

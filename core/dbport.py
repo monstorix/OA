@@ -408,8 +408,11 @@ def _stream_source(table: TableMeta):
 
 
 def snapshot(out_dir: str | os.PathLike, tables: list[str] | None = None,
-             exclude: tuple[str, ...] = ()) -> dict:
-    """导出「结构 + 数据 + 校验清单」到目录，源库只读。"""
+             exclude: tuple[str, ...] = (), progress=None) -> dict:
+    """导出「结构 + 数据 + 校验清单」到目录，源库只读。
+
+    `progress` 为可选输出回调（CLI 传 `self.stdout.write`）；库本身不直接打印。
+    """
     out = Path(out_dir)
     (out / "data").mkdir(parents=True, exist_ok=True)
     names = tables or list_tables(exclude=tuple(exclude))
@@ -457,9 +460,10 @@ def snapshot(out_dir: str | os.PathLike, tables: list[str] | None = None,
             table.nul_texts = nul
             manifest["tables"].append(table.to_dict())
             manifest["totals"]["rows"] += count
-            print("  导出 %-16s %6d 行  %5.1fs%s" % (
-                name, count, time.time() - t0,
-                "  ⚠ NUL 字符 %d 行" % nul if nul else ""))
+            if progress is not None:
+                progress("  导出 %-16s %6d 行  %5.1fs%s" % (
+                    name, count, time.time() - t0,
+                    "  ⚠ NUL 字符 %d 行" % nul if nul else ""))
 
     manifest["totals"]["tables"] = len(manifest["tables"])
     manifest["elapsed_s"] = round(time.time() - started, 1)
@@ -954,8 +958,9 @@ def restore_pg(snapshot_dir: str | os.PathLike, dsn: str,
         set_path(cur, schema)
         opclass = _pg_opclass(cur)
         if not opclass:
-            print("  ! 跳过 FULLTEXT 替代索引：当前角色看不到 gin_trgm_ops"
-                  "（pg_trgm 所在 schema 无 USAGE；检索仍可用，只是不走索引）")
+            result["trigram_warning"] = (
+                "跳过 FULLTEXT 替代索引：当前角色看不到 gin_trgm_ops"
+                "（pg_trgm 所在 schema 无 USAGE；检索仍可用，只是不走索引）")
         else:
             for table in tables:
                 for plan in trigram_plan(table):
@@ -1117,10 +1122,6 @@ def verify_pg(snapshot_dir: str | os.PathLike, dsn: str, schema: str = "public",
             }
             report["tables"].append(item)
             report["ok"] = report["ok"] and stored_ok and full_ok
-            if not stored_ok:
-                print("  ✗ %-16s 行数 %d/%d 校验和%s" % (
-                    table.name, count, table.row_count,
-                    "一致" if h_stored.hexdigest() == table.stored_digest else "不一致"))
 
         generated = _compare_generated(tables, snap, schema, conn, sample_generated)
         # 抽样 0 差异但 full_digest 失败，说明差异在今天抽样没覆盖到的行。
@@ -1382,11 +1383,13 @@ def audit(deep: bool = False) -> dict:
     return report
 
 
-def print_audit(report: dict) -> None:
+def audit_lines(report: dict) -> list[str]:
+    """把结构盘点报告渲染成行列表，供 CLI 的 stdout 统一输出。"""
+    lines: list[str] = []
     src = report["source"]
-    print("源库：%s %s / %s" % (src["engine"], src["version"], src["database"]))
-    print()
-    print("%-16s %7s %4s %-22s %6s %s" % (
+    lines.append("源库：%s %s / %s" % (src["engine"], src["version"], src["database"]))
+    lines.append("")
+    lines.append("%-16s %7s %4s %-22s %6s %s" % (
         "表", "行数", "列", "主键", "索引", "备注"))
     for t in report["tables"]:
         notes = []
@@ -1398,38 +1401,40 @@ def print_audit(report: dict) -> None:
             notes.append("复合主键")
         if not t["model"]:
             notes.append("无模型")
-        print("%-16s %7d %4d %-22s %6d %s" % (
+        lines.append("%-16s %7d %4d %-22s %6d %s" % (
             t["table"], t["rows"], t["columns"], ",".join(t["pk"]), t["indexes"],
             " ".join(notes)))
-    print()
+    lines.append("")
     p = report["portability"]
-    print("换引擎阻塞项：生成列 %d · FULLTEXT %d · AUTO_INCREMENT 表 %d · "
-          "复合主键表 %d · 外键 %d · bit 列 %d" % (
-              p["generated_columns"], p["fulltext_indexes"],
-              p["auto_increment_tables"], p["composite_pk_tables"],
-              p["foreign_keys"], p["bit_columns"]))
-    print("字符集：非 utf8mb4 列 %d；排序规则 %d 种" % (
+    lines.append("换引擎阻塞项：生成列 %d · FULLTEXT %d · AUTO_INCREMENT 表 %d · "
+                 "复合主键表 %d · 外键 %d · bit 列 %d" % (
+                     p["generated_columns"], p["fulltext_indexes"],
+                     p["auto_increment_tables"], p["composite_pk_tables"],
+                     p["foreign_keys"], p["bit_columns"]))
+    lines.append("字符集：非 utf8mb4 列 %d；排序规则 %d 种" % (
         p["non_utf8_columns"], len(p["mixed_collations"])))
     for name, info in p["mixed_collations"].items():
-        print("  · %-26s %d 列  %s" % (name, info["count"], ", ".join(info["sample"])))
+        lines.append("  · %-26s %d 列  %s" % (
+            name, info["count"], ", ".join(info["sample"])))
     if report["deep"]:
-        print("深扫：零日期 %d 行 · NUL 字符 %d 处" % (
+        lines.append("深扫：零日期 %d 行 · NUL 字符 %d 处" % (
             p["zero_dates"], p["nul_bytes"]))
-    print()
+    lines.append("")
     loose = [d for d in report["model_drift"] if d["kind"].startswith("可空性更宽松")]
     real = [d for d in report["model_drift"] if d not in loose]
     if real:
-        print("模型 / 真实结构漂移 %d 处：" % len(real))
+        lines.append("模型 / 真实结构漂移 %d 处：" % len(real))
         for d in real:
-            print("  · %-16s %s：%s" % (d["table"], d["kind"], d["column"]))
+            lines.append("  · %-16s %s：%s" % (d["table"], d["kind"], d["column"]))
     else:
-        print("模型 / 真实结构：无阻塞性漂移")
+        lines.append("模型 / 真实结构：无阻塞性漂移")
     if loose:
-        print("另有 %d 处「模型可空、库 NOT NULL」——只读映射的既有写法，不阻塞迁移"
-              % len(loose))
-    print()
-    print("生成列改写（MariaDB → PostgreSQL）：")
+        lines.append("另有 %d 处「模型可空、库 NOT NULL」——只读映射的既有写法，不阻塞迁移"
+                     % len(loose))
+    lines.append("")
+    lines.append("生成列改写（MariaDB → PostgreSQL）：")
     for g in report["generated_expressions"]:
-        print("  · %s.%s" % (g["table"], g["column"]))
-        print("      MariaDB : %s" % g["mariadb"])
-        print("      PG      : %s" % g["postgresql"])
+        lines.append("  · %s.%s" % (g["table"], g["column"]))
+        lines.append("      MariaDB : %s" % g["mariadb"])
+        lines.append("      PG      : %s" % g["postgresql"])
+    return lines

@@ -86,3 +86,29 @@ def test_readonly_audit_on_mariadb():
     assert len(fp["tables"]) >= 15, "结构指纹表数异常"
     assert len(fp["digest"]) == 64, "结构指纹长度异常"
     assert fp == dbport.fingerprint(), "两次结构指纹不一致"
+
+
+def test_audit_lines_render_report():
+    report = {
+        "source": {"engine": "mariadb", "version": "13", "database": "gjxt"},
+        "tables": [{
+            "table": "doc", "rows": 1, "columns": 2, "pk": ["id"],
+            "indexes": 1, "fulltext": [], "generated": ["DocPlain"], "model": "Doc",
+        }],
+        "portability": {
+            "generated_columns": 1, "fulltext_indexes": 0,
+            "auto_increment_tables": 1, "composite_pk_tables": 0,
+            "foreign_keys": 0, "bit_columns": 0, "non_utf8_columns": 0,
+            "mixed_collations": {}, "zero_dates": 0, "nul_bytes": 0,
+        },
+        "deep": False,
+        "model_drift": [],
+        "generated_expressions": [
+            {"table": "doc", "column": "DocPlain",
+             "mariadb": "x", "postgresql": "y"},
+        ],
+    }
+    lines = dbport.audit_lines(report)
+    assert any("gjxt" in line for line in lines)
+    assert any("生成列改写" in line for line in lines)
+    assert any("无阻塞性漂移" in line for line in lines)

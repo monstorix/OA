@@ -1,6 +1,6 @@
 # OA 迁移项目 HANDOVER
 
-- 更新时间：2026-11-09
+- 更新时间：2026-12-18
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
 - 新栈位置：**仓库根**（`manage.py` 在根目录；Django 5.2 + Python 3.14）
@@ -8,7 +8,7 @@
   `v1/` 仅作代码档案，不再对外服务
 - 数据库：**生产已切 PostgreSQL 18（2026-11-06）**，`oa.settings_postgres` +
   `OA_PG_CONFIG`；MariaDB 转存档。结构在 `core/migrations`（0001 冻结 DDL、0002 ICU
-  collation、0003 trgm 索引、0004 删旧词元列、0005 `api_token`）；旧 ASP 机已关机。
+  collation、0003 trgm 索引、0004 删旧词元列，后续至 0029：平台单轨化与真实 PG 生成列）；旧 ASP 机已关机。
 
 ## 仓库布局（2026-11-03 起）
 
@@ -83,7 +83,7 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `OA_PG_*` 环境变量；也可用 `OA_PG_CONFIG` 指向本项目自己的 TOML（`[postgres]` 段）。旧 MariaDB（`MYSQL_*` / `OA_DB_CONFIG`）只给冷归档审计用，需显式 `--settings=oa.settings`。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
 
-## 当前进度与下一步（2026-11-09 交接点）
+## 当前进度与下一步（2026-12-18 更新）
 
 - **已完成**：Django 全量迁移、BS6 重构、PG 18 生产切换（0001–0006 已就绪）、
   对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
@@ -91,12 +91,15 @@ python3 manage.py runserver 127.0.0.1:8802
   （`docclean apply/rollback` + `doc_clean_log`，2026-11-07）、
   **C2 生产清洗执行**（2026-11-07 完成，自动处理为主）、
   **站点设置入 DB**、**API 管理页**（`/api-tokens/`，CLI `apitoken` 的 GUI 薄包装，
-  权限 `api.manage`）。
+  权限 `api.manage`）；**Django 原生化收尾（2026-12-18）**：平台单轨化与
+  `Doc.platform` 非空外键、Doc 展示字段收敛、`DocPlain`/`DocTitlePlain` 真实 PG
+  生成列（0026–0029）、Django cache、平台读取外键预取、Forms 批次 1–3、
+  `schema_audit` 生成列校验、`regress`/`ui_check --target` 与 `dbport` 输出清理。
 - **已知残留**：旧 Word 格式遗留的 **GB2312 字体信息乱码**暂不自动清洗；不影响稿件渲染
   （WangEditor 已有隔离），出现可见异常时再按单稿人工处理。
-- **测试基线**：默认 `157 passed / 1 skipped`；`-m integration` `78 passed`；
+- **测试基线**：默认 `257 passed / 1 skipped`；`-m integration` `188 passed`；
   `-m realdata --ds=oa.settings_postgres` 沿用上一轮 `104 passed`（本轮未重跑）；
-  `manage.py check` 无问题。
+  `manage.py check` 与 `schema_audit` 无问题。
 - **生产跑测试**：生产运行时只装 `requirements.txt`，**不含 pytest-django**。
   必须在独立测试虚拟环境执行，否则会在收集阶段报 `ImproperlyConfigured`：
   ```bash
@@ -126,6 +129,8 @@ python3 manage.py runserver 127.0.0.1:8802
   python3 manage.py docclean apply --ids 12,34 --commit   # 逐批写入
   python3 manage.py docclean rollback --log 17 --commit   # 回滚
   python3 manage.py install --check          # 确认 PG 目标
+  python3 tools/regress.py --target local    # 回归（local/test/prod）
+  python3 tools/ui_check.py --target local   # 浏览器行为
   ```
 
 ## 本轮（2026-11-06）要点 — manage.py 环境判定修复

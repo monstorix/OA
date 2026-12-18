@@ -49,13 +49,18 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools._env import load_dotenv  # noqa: E402
+from tools._target import (  # noqa: E402
+    TARGET_CONFIGS,
+    apply_env,
+    read_pg_config,
+)
 
 load_dotenv(str(ROOT / ".env"))
 
-# target → (相对配置路径, 是否允许直接写)
+# target → (相对配置路径, 是否允许直接写)；配置簿与 regress/ui_check 共用。
 TARGETS = {
-    "prod": ("config/postgres.toml", False),
-    "test": ("config/postgres.test.toml", True),
+    "prod": (TARGET_CONFIGS["prod"], False),
+    "test": (TARGET_CONFIGS["test"], True),
 }
 REHEARSAL_HINT = re.compile(r"(rehearsal|test|clone|copy|poc|demo)", re.I)
 
@@ -66,35 +71,8 @@ def say(mark: str, text: str) -> None:
     print("  %s %s" % (mark, text))
 
 
-TEMPLATE = """[postgres]
-database = "oa_rehearsal"
-user = "oa"
-password = "<口令>"
-host = "127.0.0.1"
-port = 5432
-schema = "oa"
-"""
-
-
 def _read_conf(path: Path, target: str) -> dict:
-    import tomllib
-
-    try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh).get("postgres", {}) or {}
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        hint = ""
-        if target == "test" or "test" in path.name:
-            hint = "\n请先创建 %s：\n%s" % (path, TEMPLATE)
-        sys.exit("无法读取目标配置 %s：%s%s" % (path, exc, hint))
-
-
-# 进程内可能已带生产的 OA_PG_*（systemd EnvironmentFile / .env / 手工 export）。
-# 这些键必须清掉，否则会盖过 target 指定的 TOML —— 典型事故是「以为连演练库」。
-PG_ENV_KEYS = (
-    "OA_PG_CONFIG", "OA_PG_DATABASE", "OA_PG_USER", "OA_PG_HOST", "OA_PG_PORT",
-    "OA_PG_SCHEMA", "OA_PG_CONN_MAX_AGE", "OA_PG_TIMEOUT",
-)
+    return read_pg_config(path, target=target)
 
 
 def prepare(args) -> tuple[str, Path, dict]:
@@ -113,16 +91,7 @@ def prepare(args) -> tuple[str, Path, dict]:
         sys.exit("配置 %s 缺少 [postgres] database" % path)
 
     # 必须在 django.setup() 之前写入，settings_postgres 只读这些变量。
-    for key in PG_ENV_KEYS:
-        os.environ.pop(key, None)
-    # 口令通常不进 TOML（由部署环境提供）；若目标 TOML 明确写了口令，以 TOML 为准，
-    # 避免遗留的生产 OA_PG_PASSWORD 盖过演练库口令。
-    if conf.get("password"):
-        os.environ["OA_PG_PASSWORD"] = str(conf["password"])
-    os.environ["OA_PG_CONFIG"] = str(path)
-    os.environ["OA_PG_ONLY"] = "1"
-    # 不能 setdefault：`.env` 里可能定义了 oa.settings（MariaDB），会抢先生效。
-    os.environ["DJANGO_SETTINGS_MODULE"] = "oa.settings_postgres"
+    apply_env(path, conf, reset=True)
     return target, path, conf
 
 
