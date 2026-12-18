@@ -96,6 +96,46 @@ def test_user_edit_page_form_pilot(db):
     assert rbac.group_key_for(target) == "editor"
 
 
+def test_roles_forms_new_save_and_delete(db):
+    admin = OAUser.objects.create(username="__roles_form_admin__")
+    rbac.set_user_group(admin.id, "admin")
+    rbac.bust_cache()
+    client = _client(admin.id)
+
+    bad = client.post(reverse("roles_page"), {
+        "action": "new_group", "key": "Bad Key!", "label": "x",
+    })
+    assert bad.status_code == 200
+    assert "组标识只能用小写字母" in bad.content.decode("utf-8")
+
+    created = client.post(reverse("roles_page"), {
+        "action": "new_group", "key": "form_group", "label": "表单组",
+    })
+    assert created.status_code == 302 and "msg=created" in created["Location"]
+    assert "form_group" in rbac.load_config(force=True)["groups"]
+
+    saved = client.post(reverse("roles_page"), {
+        "action": "save_group", "key": "form_group", "label": "表单组2",
+        "perm": ["docs.view", "bogus.perm"],
+    })
+    assert saved.status_code == 302 and "msg=saved" in saved["Location"]
+    config = rbac.load_config(force=True)
+    assert config["groups"]["form_group"]["label"] == "表单组2"
+    assert config["groups"]["form_group"]["perms"] == {"docs.view"}
+
+    builtin = client.post(reverse("roles_page"), {
+        "action": "delete_group", "key": "reporter",
+    })
+    assert builtin.status_code == 200
+    assert "内置组不能删除" in builtin.content.decode("utf-8")
+
+    deleted = client.post(reverse("roles_page"), {
+        "action": "delete_group", "key": "form_group",
+    })
+    assert deleted.status_code == 302 and "msg=deleted" in deleted["Location"]
+    assert "form_group" not in rbac.load_config(force=True)["groups"]
+
+
 def test_rundown_view_and_edit_are_split(viewer_client, rundown_viewer_client):
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 9), title="权限测试单", colname="时政",

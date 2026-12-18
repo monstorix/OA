@@ -45,6 +45,56 @@ def test_legacy_password_upgrades_on_login(client):
 
 
 @pytest.mark.django_db
+def test_account_forms_register_findpass_and_myinfo():
+    from django.test import Client
+
+    from core.auth import verify_password
+
+    client = Client(HTTP_HOST="localhost")
+    res = client.post("/register/", {
+        "name": "phase1_form_reg",
+        "pass": "reg-12345678",
+        "pass2": "reg-12345678",
+        "sq_q": "您母亲的名字是什么？",
+        "sq_a": "张三",
+    })
+    assert res.status_code == 200
+    assert "注册成功" in res.content.decode("utf-8")
+    user = OAUser.objects.get(username="phase1_form_reg")
+    assert verify_password("reg-12345678", user.password)
+
+    dup = client.post("/register/", {
+        "name": "phase1_form_reg", "pass": "reg-12345678", "pass2": "reg-12345678",
+    })
+    assert "该用户名已存在" in dup.content.decode("utf-8")
+
+    start = client.post("/findpass/", {"step": "1", "name": "phase1_form_reg"})
+    assert start.status_code == 200
+    wrong = client.post("/findpass/", {
+        "step": "2", "ans": "错误", "np1": "", "np2": "",
+    })
+    assert "还可尝试" in wrong.content.decode("utf-8")
+    reset = client.post("/findpass/", {
+        "step": "2", "ans": "张三", "np1": "new-12345678", "np2": "new-12345678",
+    })
+    assert "密码已重置" in reset.content.decode("utf-8")
+    user.refresh_from_db()
+    assert verify_password("new-12345678", user.password)
+
+    assert client.post("/login/", {
+        "username": "phase1_form_reg", "password": "new-12345678",
+    }).status_code == 302
+    profile = client.post("/myinfo/", {
+        "action": "profile", "user_name": "phase1_form_reg2",
+        "old_pass": "new-12345678", "new_pass": "", "new_pass2": "",
+    })
+    assert profile.status_code == 200
+    assert "保存成功" in profile.content.decode("utf-8")
+    user.refresh_from_db()
+    assert user.username == "phase1_form_reg2"
+
+
+@pytest.mark.django_db
 def test_login_throttle_is_server_side(client):
     user = OAUser.objects.create(
         username="phase1_lock", password=hash_password("pw-123456")

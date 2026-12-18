@@ -19,6 +19,7 @@ from django.urls import reverse
 from core import rbac
 from core.decorators import require_perm, role_required
 from core.doclist import fmt_datetime, fmt_play_date, status_of, tag_map
+from core.forms import ScoreSaveForm
 from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.siteconfig import score_total, site_name
@@ -278,18 +279,13 @@ def score_save(request):
     denied = require_perm(request, "scores.edit", denied_url="/docs/?denied=review")
     if denied:
         return denied
-    month = _month_norm(request.POST.get("m"))
+    score_form = ScoreSaveForm(request.POST)
+    score_form.is_valid()
+    month = score_form.cleaned_data["m"]
+    posted = score_form.cleaned_data["pairs"]
     start, end, _, _ = _month_bounds(month)
     total = score_total()
 
-    posted: "OrderedDict[int, set[int]]" = OrderedDict()
-    for pair in (request.POST.get("pairs") or "").split(","):
-        parts = pair.strip().split("_")
-        if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
-            continue
-        doc_id, uid = int(parts[0]), int(parts[1])
-        if doc_id > 0 and uid > 0:
-            posted.setdefault(doc_id, set()).add(uid)
     if not posted:
         return redirect(f"{reverse('scores')}?m={month}&saved=0&skipped=0")
 
@@ -314,7 +310,7 @@ def score_save(request):
         for uid in posted_uids:
             if uid not in bound_uids:
                 continue
-            raw = (request.POST.get(f"s_{doc_id}_{uid}") or "").strip()
+            raw = score_form.score_value(doc_id, uid)
             if raw == "":
                 values[uid] = None
                 continue

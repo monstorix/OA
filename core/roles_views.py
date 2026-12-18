@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import re
 from urllib.parse import urlencode
 
 from django.urls import reverse
@@ -16,9 +15,8 @@ from core import permissions as perms_cat
 from core import rbac
 from core.common import to_int
 from core.decorators import require_perm, role_required
+from core.forms import RoleDeleteForm, RoleGroupForm
 from core.models import OAUser
-
-KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{1,23}$")
 
 
 def _catalog_by_group(checked: set[str]) -> list[dict]:
@@ -64,34 +62,27 @@ def roles_page(request):
 
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
-        if action == "save_group":
-            key = (request.POST.get("key") or "").strip()
-            label = (request.POST.get("label") or "").strip()
-            perms = [p for p in request.POST.getlist("perm") if p in perms_cat.ALL_PERMS]
-            if key in perms_cat.DEFAULT_GROUPS or KEY_RE.match(key or ""):
-                rbac.save_group(key, label or key, perms)
-                return redirect(reverse("roles_page") + "?" + urlencode({"g": key, "msg": "saved"}))
-            message = "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。"
-            danger = True
-        elif action == "new_group":
-            key = (request.POST.get("key") or "").strip().lower()
-            label = (request.POST.get("label") or "").strip()
-            if not KEY_RE.match(key or ""):
-                message = "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。"
-                danger = True
-            elif key in rbac.load_config(force=True)["groups"]:
-                message = "该组标识已存在。"
-                danger = True
+        if action in ("save_group", "new_group"):
+            creating = action == "new_group"
+            group_form = RoleGroupForm(request.POST, creating=creating)
+            if not group_form.is_valid():
+                message, danger = group_form.first_error, True
             else:
-                rbac.save_group(key, label or key, [])
-                return redirect(reverse("roles_page") + "?" + urlencode({"g": key, "msg": "created"}))
+                data = group_form.cleaned_data
+                rbac.save_group(
+                    data["key"], data["label"],
+                    [] if creating else data["perm"],
+                )
+                return redirect(
+                    reverse("roles_page") + "?"
+                    + urlencode({"g": data["key"], "msg": "created" if creating else "saved"})
+                )
         elif action == "delete_group":
-            key = (request.POST.get("key") or "").strip()
-            if key in perms_cat.DEFAULT_GROUPS:
-                message = "内置组不能删除，只能调整权限。"
-                danger = True
+            delete_form = RoleDeleteForm(request.POST)
+            if not delete_form.is_valid():
+                message, danger = delete_form.first_error, True
             else:
-                rbac.delete_group(key)
+                rbac.delete_group(delete_form.cleaned_data["key"])
                 return redirect(reverse("roles_page") + "?msg=deleted")
         elif action == "save_users":
             for field, value in request.POST.items():

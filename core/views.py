@@ -11,6 +11,7 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from core.decorators import role_required
+from core.forms import LoginForm
 from core.login_throttle import (
     clear_failures,
     client_ip,
@@ -29,8 +30,12 @@ def login_view(request):
     error = ""
     username = ""
     if request.method == "POST":
-        username = (request.POST.get("username") or "").strip()
-        password = request.POST.get("password") or ""
+        login_form = LoginForm(request.POST)
+        if login_form.is_valid():
+            username = login_form.cleaned_data.get("username", "")
+            password = login_form.cleaned_data.get("password", "")
+        else:
+            password = ""
         # 失败限流落库（用户名 + 客户端 IP），不再依赖可被清 Cookie 绕过的会话计数。
         key = throttle_key(username, client_ip(request))
         remaining = lock_seconds_left(key)
@@ -47,7 +52,11 @@ def login_view(request):
             else:
                 clear_failures(key)
                 django_login(request, user, backend="core.auth_backend.OAUserBackend")
-                nxt = request.POST.get("next") or request.GET.get("next") or "/docs/"
+                nxt = (
+                    (login_form.cleaned_data.get("next", "")
+                     if login_form.is_valid() else "")
+                    or request.GET.get("next") or "/docs/"
+                )
                 if not nxt or not url_has_allowed_host_and_scheme(
                     nxt, {request.get_host()}, require_https=request.is_secure()
                 ):

@@ -5,6 +5,10 @@
 
 from __future__ import annotations
 
+import re
+from collections import OrderedDict
+from datetime import date
+
 from django import forms
 
 from core.common import password_error, to_int, username_error
@@ -575,3 +579,320 @@ class TagRuleForm(forms.Form):
             "note": data["note"],
         }
         return payload, target_tags
+
+
+class LoginForm(forms.Form):
+    """登录表单：字段清洗；限速与认证流程仍由视图/认证后端处理。"""
+
+    username = forms.CharField(required=False)
+    password = forms.CharField(required=False)
+    next = forms.CharField(required=False)
+
+    def clean_username(self):
+        return (self.cleaned_data.get("username") or "").strip()
+
+
+_REGISTER_KEYS = ("name", "pass", "pass2", "sq_q", "sq_q_custom", "sq_a")
+
+
+def _blank_register_form() -> dict:
+    return {key: "" for key in _REGISTER_KEYS}
+
+
+class RegisterForm(forms.Form):
+    """自助注册表单：用户名、口令与可选密保问题校验。"""
+
+    name = forms.CharField(required=False)
+    pass2 = forms.CharField(required=False)
+    sq_q = forms.CharField(required=False)
+    sq_q_custom = forms.CharField(required=False)
+    sq_a = forms.CharField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # `pass` 是 Python 关键字，作为动态字段挂在实例字段表上。
+        self.fields["pass"] = forms.CharField(required=False)
+
+    def clean_name(self):
+        return (self.cleaned_data.get("name") or "").strip()
+
+    def clean_sq_q(self):
+        return (self.cleaned_data.get("sq_q") or "").strip()
+
+    def clean_sq_q_custom(self):
+        return (self.cleaned_data.get("sq_q_custom") or "").strip()
+
+    def clean_sq_a(self):
+        return (self.cleaned_data.get("sq_a") or "").strip()
+
+    def clean(self):
+        data = super().clean()
+        name = data.get("name") or ""
+        first = data.get("pass") or ""
+        second = data.get("pass2") or ""
+        sq_q = data.get("sq_q") or ""
+        sq_custom = data.get("sq_q_custom") or ""
+        answer = data.get("sq_a") or ""
+        question = sq_custom if sq_q == "custom" else sq_q
+        error = username_error(name) or password_error(first, second)
+        if not error and (question or answer):
+            if not question:
+                error = "已填写密保答案：请选择或输入密保问题"
+            elif not answer:
+                error = "已选择密保问题：请填写密保答案"
+            elif len(question) < 2 or len(question) > 50:
+                error = "密保问题须为 2-50 字"
+        if not error and OAUser.objects.filter(username=name).exists():
+            error = "该用户名已存在，请换一个或直接登录"
+        if error:
+            raise forms.ValidationError(error)
+        data["question"] = question
+        return data
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+    def page_form(self) -> dict:
+        if not self.is_bound:
+            return _blank_register_form()
+        source = self.data
+        return {
+            "name": (source.get("name") or "").strip(),
+            "pass": source.get("pass") or "",
+            "pass2": source.get("pass2") or "",
+            "sq_q": (source.get("sq_q") or "").strip(),
+            "sq_q_custom": (source.get("sq_q_custom") or "").strip(),
+            "sq_a": (source.get("sq_a") or "").strip(),
+        }
+
+
+class FindPassForm(forms.Form):
+    """找回密码两步流程的表单字段。"""
+
+    step = forms.CharField(required=False)
+    name = forms.CharField(required=False)
+    ans = forms.CharField(required=False)
+    np1 = forms.CharField(required=False)
+    np2 = forms.CharField(required=False)
+
+    def clean_step(self):
+        return (self.cleaned_data.get("step") or "").strip()
+
+    def clean_name(self):
+        return (self.cleaned_data.get("name") or "").strip()
+
+
+class MyInfoProfileForm(forms.Form):
+    """我的资料：修改用户名/密码需当前密码确认。"""
+
+    user_name = forms.CharField(required=False)
+    new_pass = forms.CharField(required=False)
+    new_pass2 = forms.CharField(required=False)
+    old_pass = forms.CharField(required=False)
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        from core.auth import verify_password
+
+        data = super().clean()
+        old_pass = data.get("old_pass") or ""
+        new_name = (data.get("user_name") or "").strip()
+        new_pass = data.get("new_pass") or ""
+        new_pass2 = data.get("new_pass2") or ""
+        error = ""
+        if not old_pass.strip():
+            error = "请输入当前登录密码以确认身份"
+        elif not (
+            verify_password(old_pass, self.user.password or "")
+            or verify_password(old_pass.strip(), self.user.password or "")
+        ):
+            error = "当前登录密码不正确"
+        if not error:
+            error = username_error(new_name)
+        if not error and new_pass.strip():
+            error = password_error(new_pass, new_pass2)
+        if not error and OAUser.objects.filter(username=new_name).exclude(pk=self.user.id).exists():
+            error = "该用户名已被其他用户占用"
+        if error:
+            raise forms.ValidationError(error)
+        data["user_name"] = new_name
+        return data
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+
+class MyInfoSecurityForm(forms.Form):
+    """我的资料：设置密保问题。"""
+
+    sq_q = forms.CharField(required=False)
+    sq_q_custom = forms.CharField(required=False)
+    sq_a = forms.CharField(required=False)
+    old_pass = forms.CharField(required=False)
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        from core.auth import verify_password
+
+        data = super().clean()
+        old_pass = data.get("old_pass") or ""
+        question = (data.get("sq_q") or "").strip()
+        custom = (data.get("sq_q_custom") or "").strip()
+        if question == "custom":
+            question = custom
+        answer = (data.get("sq_a") or "").strip()
+        error = ""
+        if not old_pass.strip():
+            error = "请输入当前登录密码以确认身份"
+        elif not (
+            verify_password(old_pass, self.user.password or "")
+            or verify_password(old_pass.strip(), self.user.password or "")
+        ):
+            error = "当前登录密码不正确"
+        elif not question or not answer:
+            error = "密保问题与答案均需填写"
+        elif len(question) < 2 or len(question) > 50:
+            error = "密保问题须为 2-50 字"
+        if error:
+            raise forms.ValidationError(error)
+        data["question"] = question
+        data["answer"] = answer
+        return data
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+
+class MyInfoThemeForm(forms.Form):
+    theme = forms.CharField(required=False)
+
+    def clean_theme(self):
+        from core import themes
+
+        choice = (self.cleaned_data.get("theme") or "").strip()
+        if choice and not themes.valid(choice):
+            raise forms.ValidationError("配色无效")
+        return choice
+
+
+_MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+
+
+class ScoreSaveForm(forms.Form):
+    """计分保存表单：规范月份、解析稿件/记者对，并读取动态分数字段。"""
+
+    m = forms.CharField(required=False)
+    pairs = forms.CharField(required=False)
+
+    def clean_m(self):
+        value = (self.cleaned_data.get("m") or "").strip()
+        if _MONTH_RE.match(value):
+            return value
+        today = date.today()
+        return "%04d-%02d" % (today.year, today.month)
+
+    def clean_pairs(self):
+        posted: OrderedDict[int, set[int]] = OrderedDict()
+        for pair in str(self.cleaned_data.get("pairs") or "").split(","):
+            parts = pair.strip().split("_")
+            if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+                continue
+            doc_id, uid = int(parts[0]), int(parts[1])
+            if doc_id > 0 and uid > 0:
+                posted.setdefault(doc_id, set()).add(uid)
+        return posted
+
+    def score_value(self, doc_id: int, uid: int) -> str:
+        name = "s_%d_%d" % (doc_id, uid)
+        value = self.data.get(name) if self.is_bound else ""
+        return (value or "").strip()
+
+
+_ROLE_KEY_RE = re.compile(r"^[a-z][a-z0-9_-]{1,23}$")
+
+
+class RoleGroupForm(forms.Form):
+    """身份组保存/新建表单。"""
+
+    key = forms.CharField(required=False)
+    label = forms.CharField(required=False)
+    perm = _StringListField(required=False)
+
+    def __init__(self, *args, creating: bool = False, **kwargs):
+        self.creating = creating
+        super().__init__(*args, **kwargs)
+
+    def clean_key(self):
+        from core import permissions as perms_cat
+
+        raw = (self.cleaned_data.get("key") or "").strip()
+        if self.creating:
+            key = raw.lower()
+            if not _ROLE_KEY_RE.match(key or ""):
+                raise forms.ValidationError(
+                    "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。")
+            from core import rbac
+
+            if key in rbac.load_config(force=True)["groups"]:
+                raise forms.ValidationError("该组标识已存在。")
+            return key
+        if raw not in perms_cat.DEFAULT_GROUPS and not _ROLE_KEY_RE.match(raw or ""):
+            raise forms.ValidationError(
+                "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。")
+        return raw
+
+    def clean_perm(self):
+        from core import permissions as perms_cat
+
+        return [item for item in self.cleaned_data.get("perm") or []
+                if item in perms_cat.ALL_PERMS]
+
+    def clean(self):
+        data = super().clean()
+        key = data.get("key") or ""
+        data["label"] = (data.get("label") or "").strip() or key
+        return data
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+
+class RoleDeleteForm(forms.Form):
+    key = forms.CharField(required=False)
+
+    def clean_key(self):
+        from core import permissions as perms_cat
+
+        key = (self.cleaned_data.get("key") or "").strip()
+        if key in perms_cat.DEFAULT_GROUPS:
+            raise forms.ValidationError("内置组不能删除，只能调整权限。")
+        return key
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
