@@ -182,12 +182,11 @@
         <div class="card card-body">
           <h2 class="h6 mb-2">标签</h2>
           <div class="btn-group btn-group-sm" role="group" aria-label="稿件平台">
-            <label class="btn-check btn-outline theme-primary">
-              <input type="radio" name="doctype" value="0"{% if doc_type == 0 %} checked{% endif %}>{{ platform0_name }}
-            </label>
-            <label class="btn-check btn-outline theme-primary">
-              <input type="radio" name="doctype" value="1"{% if doc_type == 1 %} checked{% endif %}>{{ platform1_name }}
-            </label>
+            {% for item in platform_options %}
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}>{{ item.label }}
+              </label>
+            {% endfor %}
           </div>
           <div class="d-block mb-2">
             <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
@@ -207,7 +206,7 @@
             <input type="hidden" id="tagData" value="{{ tag_json }}">
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
           </div>
-          <input type="hidden" id="docTypeVal" value="{{ doc_type }}">
+          <input type="hidden" id="docTypeVal" value="{{ doc_platform_code }}">
           <input type="hidden" id="doctypeTouched" name="doctypeTouched" value="0">
           <input type="hidden" id="ReporterName" value="{{ reporter_name }}">
           <input type="hidden" id="docSubmitTime" value="{{ submit_time }}">

@@ -13,7 +13,6 @@ from datetime import datetime
 
 from core.doclist import (
     collaborator_map,
-    doc_type_of,
     fmt_datetime,
     fmt_play_date,
     status_of,
@@ -21,7 +20,7 @@ from core.doclist import (
 )
 from core.models import Doc, OAUser, Rundown, RundownItem
 from core.siteconfig import site_name
-from core.tagconfig import platform_cfg
+from core import platforms as platform_service
 
 WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
@@ -40,8 +39,8 @@ def _tag_parts(tags: list[dict]) -> tuple[str, str]:
 
 
 def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
-              tags: dict[int, list[dict]], platforms: dict) -> dict[str, str]:
-    dtype = doc_type_of(doc.type)
+              tags: dict[int, list[dict]]) -> dict[str, str]:
+    platform = platform_service.platform_for_doc(doc.type)
     main_name = users.get(doc.Reporter, "")
     coops = list(collabs.get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])
@@ -55,8 +54,8 @@ def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
         "reporter": reporter,
         "gjdate": gjdate,
         "subdate": subdate,
-        "doctype": "新媒体稿件" if dtype == 1 else "标准稿件",
-        "type": platforms.get(dtype, ("标准", ""))[0],
+        "doctype": platform_service.doctype_label(platform),
+        "type": platform["name"],
         "tags": tags_text,
         "status": status,
         "docid": "#%d" % doc.id,
@@ -76,9 +75,8 @@ def doc_meta_map(doc_ids) -> dict[int, dict[str, str]]:
     main_map = {doc.id: doc.Reporter for doc in docs}
     collabs = collaborator_map(ids, main_map)
     tags = tag_map(ids)
-    platforms = platform_cfg()
     return {
-        doc.id: _doc_meta(doc, users, collabs, tags, platforms)
+        doc.id: _doc_meta(doc, users, collabs, tags)
         for doc in docs
     }
 

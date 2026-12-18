@@ -1,8 +1,9 @@
-"""标签三维：平台标签配置 + 类型/专栏标签管理（对应旧站 tags.asp 的规范子集）。
+"""标签三维：平台标签管理 + 类型/专栏标签管理（对应旧站 tags.asp 的规范子集）。
 
-- 平台标签派生自 doc.type，不是 tags 表行；本模块只维护其显示名与配色。
+- 平台标签存于 platforms 表，以字符串编码为主键；本模块维护新增、编辑、
+  停用、删除保护、迁移以及计分与输出标签配置。
 - 类型标签（kind=2）每稿仅 1 个；专栏标签（kind=3）可多值。
-- 写入使用 ORM 与事务；历史遗留的「无效分类」「一稿多类型」提供幂等修复动作。
+- 写入使用 ORM 与事务；历史遗留的「无效分类」「一稿多类型」提供可重复执行的修复动作。
 """
 
 from __future__ import annotations
@@ -15,10 +16,10 @@ from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
 
 from core.decorators import require_perm, role_required
-from core.models import Doc, DocTag, SiteSetting, Tag, TagRule
-from core.tagconfig import PALETTE, platform_cfg, tag_color
+from core.models import Doc, DocTag, Platform, Tag, TagRule
+from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, to_int
-from core import doc_classify, rbac, search_index
+from core import doc_classify, platforms as platform_service, rbac, search_index
 
 SPACE_RE = re.compile(r"\s+")
 
@@ -132,9 +133,13 @@ def tag_maint(request):
     if denied:
         return denied
 
-    doc_total = Doc.objects.count()
-    newmedia = Doc.objects.filter(type=1).count()
-    platforms = platform_cfg()
+    counts = platform_service.usage_counts()
+    platforms = []
+    for item in platform_service.all_platforms():
+        row = dict(item)
+        row["doc_count"] = counts.get(item["code"], 0)
+        row["doctype_display"] = platform_service.doctype_label(item)
+        platforms.append(row)
 
     bad_kind = Tag.objects.exclude(kind__in=(2, 3)).count()
     with connection.cursor() as cur:
@@ -149,9 +154,32 @@ def tag_maint(request):
     fixed_messages = {
         "kind": "无效分类已归一为「专栏」。",
         "type": "一稿多类型标签已清理（每稿保留最早的一条）。",
-        "plat": "平台标签的显示名与配色已保存。",
+        "p_added": "平台已新增。",
+        "p_saved": "平台配置已保存。",
+        "p_toggled": "平台启用状态已更新。",
+        "p_deleted": "平台已删除。",
     }
     ok_msg = fixed_messages.get((request.GET.get("fixed") or "").strip(), "")
+    if (request.GET.get("fixed") or "") == "p_migrated":
+        ok_msg = "已将该平台的 %s 篇稿件迁移到目标平台，并删除原平台。" % to_int(
+            request.GET.get("count"), 0
+        )
+    error_messages = {
+        "p_code": "平台编码需为小写字母开头，由字母、数字、下划线组成（2–32 位）。",
+        "p_name": "平台名称不能为空。",
+        "p_dup": "平台编码已存在，请更换编码。",
+        "p_missing": "平台不存在。",
+        "p_default_enabled": "默认平台需保持启用。",
+        "p_default_need": "至少保留一个默认平台。",
+        "p_default_disable": "默认平台不能停用，请先将其他平台设为默认。",
+        "p_default_delete": "默认平台不能删除，请先指定其他默认平台。",
+        "p_has_docs": "该平台还有稿件，不能直接删除；请先停用或迁移到其他平台。",
+        "p_same": "请选择其他平台作为迁移目标。",
+        "p_target_missing": "目标平台不存在。",
+        "p_target_disabled": "目标平台已停用，请先启用。",
+        "p_fail": "操作失败，请重试。",
+    }
+    msg = error_messages.get((request.GET.get("err") or "").strip(), "")
 
     return render(
         request,
@@ -159,29 +187,73 @@ def tag_maint(request):
         {
             "active_tab": "maint",
             "ok_msg": ok_msg,
+            "msg": msg,
             "palette": _palette_options(),
-            "platform0_name": platforms[0][0],
-            "platform0_color": platforms[0][1],
-            "platform0_count": doc_total - newmedia,
-            "platform1_name": platforms[1][0],
-            "platform1_color": platforms[1][1],
-            "platform1_count": newmedia,
+            "platforms": platforms,
+            "icon_options": [
+                {"value": value, "label": label}
+                for value, label in platform_service.ICON_OPTIONS
+            ],
             "bad_kind": bad_kind,
             "multi_type": multi_type,
         },
     )
 
+
+_PLATFORM_ERROR_CODES = (
+    ("平台编码需为", "p_code"),
+    ("平台名称不能为空", "p_name"),
+    ("平台编码已存在", "p_dup"),
+    ("平台不存在", "p_missing"),
+    ("默认平台需保持启用", "p_default_enabled"),
+    ("至少保留一个默认平台", "p_default_need"),
+    ("默认平台不能停用", "p_default_disable"),
+    ("默认平台不能删除", "p_default_delete"),
+    ("不能直接删除", "p_has_docs"),
+    ("目标平台不存在", "p_target_missing"),
+    ("请选择其他平台", "p_same"),
+    ("目标平台已停用", "p_target_disabled"),
+)
+
+
+def _platform_error_code(exc: ValueError) -> str:
+    text = str(exc)
+    for needle, code in _PLATFORM_ERROR_CODES:
+        if needle in text:
+            return code
+    return "p_fail"
+
+
+def _platform_payload(source) -> dict:
+    return {
+        "code": source.get("code") if hasattr(source, "get") else "",
+        "name": source.get("name", ""),
+        "color": source.get("color", ""),
+        "icon": source.get("icon", ""),
+        "sortno": source.get("sortno", 0),
+        "enabled": source.get("enabled"),
+        "is_default": source.get("is_default"),
+        "doctype_label": source.get("doctype_label", ""),
+        "scorable": source.get("scorable"),
+    }
+
+
 def _rule_platform_options() -> list[dict]:
-    platforms = platform_cfg()
-    return [
-        {"key": str(key), "label": name, "value": int(key)}
-        for key, (name, _color) in sorted(platforms.items(), key=lambda item: int(item[0]))
-    ]
+    result = []
+    for item in platform_service.all_platforms():
+        suffix = "" if item.get("enabled") else "（停用）"
+        result.append({
+            "key": item["code"],
+            "code": item["code"],
+            "label": "%s%s" % (item["name"], suffix),
+            "value": int(item["legacy_type"]),
+        })
+    return result
 
 
 def _rule_target_key(rule: TagRule) -> str:
-    if rule.target_kind == TagRule.TARGET_PLATFORM and rule.platform_value is not None:
-        return "platform:%d" % int(rule.platform_value)
+    if rule.target_kind == TagRule.TARGET_PLATFORM and rule.platform_id:
+        return "platform:%s" % rule.platform_id
     return "tag:%d" % int(rule.tag_id or 0)
 
 
@@ -222,9 +294,11 @@ def _rule_condition_summary(rule: TagRule) -> str:
 def _parse_rule_target(raw: str):
     text = (raw or "").strip()
     if text.startswith("platform:"):
-        value = to_int(text.split(":", 1)[1], -1)
-        if value >= 0:
-            return TagRule.TARGET_PLATFORM, None, value
+        platform = platform_service.resolve_platform(text.split(":", 1)[1])
+        if platform is not None:
+            row = Platform.objects.filter(pk=platform["code"]).first()
+            if row is not None:
+                return TagRule.TARGET_PLATFORM, None, row
         return None
     if text.startswith("tag:"):
         tag_id = to_int(text.split(":", 1)[1], 0)
@@ -302,7 +376,6 @@ def tag_rules(request):
         rbac.has_perm(request.user, "tags.attach")
         or rbac.has_perm(request.user, "docs.tag")
     )
-    platforms = platform_cfg()
     platform_options = _rule_platform_options()
     tags = list(Tag.objects.filter(kind__in=(2, 3)).order_by("kind", "id"))
     target_options = [
@@ -339,12 +412,12 @@ def tag_rules(request):
                 msg = "规则至少需要填写关键词，或设置至少一个语义信号阈值。"
                 editor_open = True
             else:
-                kind, tag, platform_value = target
+                kind, tag, platform_row = target
                 rule_id = to_int(request.POST.get("rule_id"), 0)
                 payload = {
                     "target_kind": kind,
                     "tag": tag,
-                    "platform_value": platform_value,
+                    "platform": platform_row,
                     "keywords": values["keywords"].strip(),
                     "exclude_keywords": values["exclude_keywords"].strip(),
                     "keyword_scope": values["keyword_scope"]
@@ -391,7 +464,6 @@ def tag_rules(request):
                 apply_type=request.POST.get("apply_type") in ("1", "on"),
                 apply_columns=request.POST.get("apply_columns") in ("1", "on"),
                 fill_type_only=request.POST.get("fill_type_only") in ("1", "on"),
-                platform_names=platforms,
             )
             return _redirect(
                 "/tags/rules/",
@@ -407,7 +479,7 @@ def tag_rules(request):
 
     edit_id = to_int(request.GET.get("edit"), 0)
     if edit_id:
-        edit_rule = TagRule.objects.filter(pk=edit_id).select_related("tag").first()
+        edit_rule = TagRule.objects.filter(pk=edit_id).select_related("tag", "platform").first()
         if edit_rule is not None:
             form_values = _rule_form_values(None, edit_rule)
             editor_open = True
@@ -430,13 +502,16 @@ def tag_rules(request):
             )
         )
 
-    rules = list(TagRule.objects.select_related("tag").order_by("-priority", "id"))
-    platform_names = {int(key): value[0] for key, value in platforms.items()}
+    rules = list(
+        TagRule.objects.select_related("tag", "platform").order_by("-priority", "id")
+    )
     rule_rows = []
     for rule in rules:
         if rule.target_kind == TagRule.TARGET_PLATFORM:
-            target_name = platform_names.get(int(rule.platform_value or 0), "平台 %s" % rule.platform_value)
-            target_label = "平台：%s" % target_name
+            target_platform = rule.platform
+            target_name = target_platform.name if target_platform else "（平台已删除）"
+            suffix = "（停用）" if target_platform and not target_platform.enabled else ""
+            target_label = "平台：%s%s" % (target_name, suffix)
         else:
             tag = rule.tag
             target_name = tag.name if tag is not None else "（标签已删除）"
@@ -459,7 +534,7 @@ def tag_rules(request):
     test_samples = []
     test_id = to_int(request.GET.get("test"), 0)
     if test_id:
-        test_rule = TagRule.objects.filter(pk=test_id).select_related("tag").first()
+        test_rule = TagRule.objects.filter(pk=test_id).select_related("tag", "platform").first()
         if test_rule is not None:
             test_total, test_samples = doc_classify.scan_rule_matches(test_rule, limit=30)
 
@@ -489,7 +564,6 @@ def tag_rules(request):
             scan_preview = doc_classify.scan_docs_for_rules(
                 _scan_queryset(scan_options["only_missing"]),
                 active_rules,
-                platform_names=platforms,
                 limit=30,
                 apply_platform=scan_options["apply_platform"],
                 apply_type=scan_options["apply_type"],
@@ -748,24 +822,76 @@ def tag_typefix(request):
     return _redirect("/tags/maint/", fixed="type")
 
 @role_required()
-def tag_platform_save(request):
+def tag_platform_add(request):
     if request.method != "POST":
         return HttpResponseBadRequest("仅支持 POST")
     denied = require_perm(request, "tags.manage")
     if denied:
         return denied
+    try:
+        platform_service.create_platform(_platform_payload(request.POST))
+    except ValueError as exc:
+        return _redirect("/tags/maint/", err=_platform_error_code(exc))
+    return _redirect("/tags/maint/", fixed="p_added")
 
-    pname0 = (request.POST.get("pname0") or "").strip()[:20] or "标准"
-    pname1 = (request.POST.get("pname1") or "").strip()[:20] or "新媒"
-    values = {
-        "tag_platform_0_name": pname0,
-        "tag_platform_0_color": tag_color(request.POST.get("pcolor0")),
-        "tag_platform_1_name": pname1,
-        "tag_platform_1_color": tag_color(request.POST.get("pcolor1")),
-    }
-    with transaction.atomic():
-        for key, value in values.items():
-            SiteSetting.objects.update_or_create(
-                setting_key=key, defaults={"setting_value": value}
-            )
-    return _redirect("/tags/maint/", fixed="plat")
+
+@role_required()
+def tag_platform_save(request, code: str):
+    if request.method != "POST":
+        return HttpResponseBadRequest("仅支持 POST")
+    denied = require_perm(request, "tags.manage")
+    if denied:
+        return denied
+    try:
+        platform_service.update_platform(code, _platform_payload(request.POST))
+    except ValueError as exc:
+        return _redirect("/tags/maint/", err=_platform_error_code(exc))
+    return _redirect("/tags/maint/", fixed="p_saved")
+
+
+@role_required()
+def tag_platform_toggle(request, code: str):
+    if request.method != "POST":
+        return HttpResponseBadRequest("仅支持 POST")
+    denied = require_perm(request, "tags.manage")
+    if denied:
+        return denied
+    current = platform_service.platform_map().get(code)
+    if current is None:
+        return _redirect("/tags/maint/", err="p_missing")
+    data = dict(current)
+    data["enabled"] = not bool(current.get("enabled"))
+    try:
+        platform_service.update_platform(code, data)
+    except ValueError as exc:
+        return _redirect("/tags/maint/", err=_platform_error_code(exc))
+    return _redirect("/tags/maint/", fixed="p_toggled")
+
+
+@role_required()
+def tag_platform_delete(request, code: str):
+    if request.method != "POST":
+        return HttpResponseBadRequest("仅支持 POST")
+    denied = require_perm(request, "tags.manage")
+    if denied:
+        return denied
+    try:
+        platform_service.delete_platform(code)
+    except ValueError as exc:
+        return _redirect("/tags/maint/", err=_platform_error_code(exc))
+    return _redirect("/tags/maint/", fixed="p_deleted")
+
+
+@role_required()
+def tag_platform_migrate(request, code: str):
+    if request.method != "POST":
+        return HttpResponseBadRequest("仅支持 POST")
+    denied = require_perm(request, "tags.manage")
+    if denied:
+        return denied
+    target = (request.POST.get("target") or "").strip()
+    try:
+        count = platform_service.migrate_platform(code, target)
+    except ValueError as exc:
+        return _redirect("/tags/maint/", err=_platform_error_code(exc))
+    return _redirect("/tags/maint/", fixed="p_migrated", count=count)

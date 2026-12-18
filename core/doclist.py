@@ -46,10 +46,12 @@ def status_of(value) -> int:
 
 
 def doc_type_of(value) -> int:
+    """稿件平台历史整数（对齐 doc.type）；非法或负数归零。"""
     try:
-        return 1 if int(str(value).strip()) == 1 else 0
+        number = int(str(value).strip())
     except (TypeError, ValueError):
         return 0
+    return number if number >= 0 else 0
 
 
 def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:

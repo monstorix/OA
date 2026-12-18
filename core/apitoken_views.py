@@ -18,6 +18,7 @@ from core.api.policy import all_data_scope, data_scope_summary, normalize_data_s
 from core.api.scopes import scope_options
 from core.api.tokens import create, list_rows, revoke, rotate, update
 from core.common import paginate
+from core import platforms as platform_service
 from core.decorators import require_perm, role_required
 from core.models import ApiToken, ApiTokenAudit, OAUser, RundownCol, Tag
 
@@ -195,6 +196,7 @@ def _form_context(form: dict) -> dict:
         "scope_options": scope_options(form["scopes"]),
         "reporter_options": list(OAUser.objects.order_by("id")[:500]),
         "tag_options": list(Tag.objects.order_by("kind", "id")[:500]),
+        "platform_options": platform_service.choices(include_disabled=True),
         "column_options": list(RundownCol.objects.order_by("sortno", "id")[:500]),
         "data_scope_summary": _summary(_form_scope(form)),
     }

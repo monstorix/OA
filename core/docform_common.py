@@ -51,9 +51,10 @@ def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
 def _doc_values(
     doc: Doc,
     title_prefix: str,
-    platform_names: dict[int, str],
     with_content: bool = True,
 ) -> dict[str, str]:
+    from core import platforms as platform_service
+
     main_id = doc.Reporter or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
     cos: list[str] = []
@@ -81,9 +82,11 @@ def _doc_values(
                     cos.append(name)
 
     reporter = "、".join([name for name in [main_name, *cos] if name])
-    doc_type = 1 if to_int(doc.type, 0) == 1 else 0
+    platform = platform_service.platform_for_doc(doc.type)
     type_tag, col_tags = _doc_tags(doc.id)
-    prefix = prefix_text(title_prefix, platform_names[doc_type], type_tag, "、".join(col_tags))
+    prefix = prefix_text(
+        title_prefix, platform["name"], type_tag, "、".join(col_tags)
+    )
     title_show = prefix + (doc.DocTitle or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
     status = to_int(doc.status, 0)
@@ -95,7 +98,9 @@ def _doc_values(
         "title_raw": xml_text(doc.DocTitle or ""),
         "reporter": xml_text(reporter),
         "gjdata": doc.gjdata.strftime("%Y-%m-%d") if doc.gjdata else "",
-        "doctype": "新媒体稿件" if doc_type == 1 else "标准稿件",
+        "doctype": platform_service.doctype_label(platform),
+        "platform_code": platform["code"],
+        "platform_name": platform["name"],
         "tags": xml_text("、".join(tag_values)),
         "status": status_text,
         "docid": f"#{doc.id}",

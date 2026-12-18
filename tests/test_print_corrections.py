@@ -48,6 +48,14 @@ def test_docform_overrides_drop_unknown_and_invalid_enum():
     }
 
 
+def test_docform_overrides_accept_custom_platform_code():
+    payload = {"d": {"1": {"platform": "wechat"}}}
+    assert docform_overrides(payload, [1]) == {}
+    assert docform_overrides(
+        payload, [1], platform_values={"standard", "newmedia", "wechat"}
+    ) == {"1": {"platform": "wechat"}}
+
+
 def test_rundown_overrides_split_head_and_items():
     payload = {
         "h": {"title": "整单标题", "colname": "时政", "bogus": "x"},

@@ -1,4 +1,4 @@
-"""稿件计分：集中计分页、批量保存与月度报表（仅标准稿件）。"""
+"""稿件计分：集中计分页、批量保存与月度报表（仅允许计分的平台）。"""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from core.doclist import fmt_datetime, fmt_play_date, status_of, tag_map
 from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core.siteconfig import score_total, site_name
-from core.tagconfig import platform_cfg
+from core import platforms as platform_service
 from core import scope as doc_scope
 from core import doclist
 
@@ -95,7 +95,8 @@ def _valid_doc_ids(ids: list[int], start: date, end: date) -> set[int]:
     if not ids:
         return set()
     return set(
-        Doc.objects.filter(id__in=ids, type=0, DocData__gte=start, DocData__lt=end)
+        Doc.objects.filter(id__in=ids, DocData__gte=start, DocData__lt=end)
+        .filter(platform_service.scorable_q())
         .values_list("id", flat=True)
     )
 
@@ -138,7 +139,8 @@ def score_page(request):
     tag_filter = _int(request.GET.get("tg"))
 
     month_docs = (Doc.objects
-                  .filter(type=0, DocData__gte=start, DocData__lt=end)
+                  .filter(DocData__gte=start, DocData__lt=end)
+                  .filter(platform_service.scorable_q())
                   .filter(doclist.pool_q(doclist.archive_include_enabled())))
     # 可见范围统一走身份组权限（编辑默认 all，记者默认 own）
     filtered = month_docs.filter(doc_scope.filter_q(request.user))
@@ -156,7 +158,6 @@ def score_page(request):
     doc_ids = [doc.id for doc in docs]
     bind = _bindings(doc_ids)
     tags = tag_map(doc_ids)
-    platforms = platform_cfg()
 
     if is_editor:
         mine_score = None
@@ -177,9 +178,7 @@ def score_page(request):
     pairs: list[str] = []
     for doc in docs:
         participants = bind.get(doc.id, [])
-        platform_name, platform_color = platforms.get(
-            int(doc.type or 0), ("标准", "#D6EAF8")
-        )
+        platform = platform_service.platform_for_doc(doc.type)
         status_code = status_of(doc.status)
         row = {
             "doc": doc,
@@ -188,8 +187,10 @@ def score_page(request):
             "status_text": {1: "已通过", 2: "未通过"}.get(status_code, "未审"),
             "play_date": fmt_play_date(doc.gjdata),
             "submit_date": fmt_datetime(doc.DocData),
-            "platform_name": platform_name,
-            "platform_color": platform_color,
+            "platform_code": platform["code"],
+            "platform_name": platform["name"],
+            "platform_color": platform["color"],
+            "platform_icon": platform["icon"],
             "tags": tags.get(doc.id, []),
             "participants": participants,
             "p_count": len(participants),
@@ -235,6 +236,9 @@ def score_page(request):
     filter_hint = ""
     if not is_editor and reporter_filter and reporter_filter != request.user.id:
         filter_hint = "记者账号只能查看本人参与的稿件，选择其他记者时结果为空。"
+    scorable_names = "、".join(
+        item["name"] for item in platform_service.scorable_platforms()
+    )
 
     return render(
         request,
@@ -247,6 +251,7 @@ def score_page(request):
             "month_start": start,
             "month_end": end,
             "total": total,
+            "scorable_names": scorable_names,
             "is_editor": is_editor,
             "count_docs": count_docs,
             "mine_score": mine_score,
@@ -344,7 +349,8 @@ def score_save(request):
 def _report_groups(start: date, end: date):
     docs = {
         doc.id: doc.DocTitle or ""
-        for doc in Doc.objects.filter(type=0, DocData__gte=start, DocData__lt=end)
+        for doc in Doc.objects.filter(DocData__gte=start, DocData__lt=end)
+        .filter(platform_service.scorable_q())
     }
     links = list(
         DocReporter.objects.filter(doc_id__in=docs)
@@ -394,7 +400,10 @@ def score_report(request):
     ws["A1"].font = Font(size=16, bold=True)
     ws["A1"].alignment = Alignment(horizontal="center")
     ws.merge_cells("A2:C2")
-    ws["A2"] = f"统计月份：{month}（仅标准稿件，一稿多记分别计入）"
+    scorable_names = "、".join(
+        item["name"] for item in platform_service.scorable_platforms()
+    )
+    ws["A2"] = f"统计月份：{month}（计分平台：{scorable_names or '无'}，一稿多记分别计入）"
     ws["A2"].font = Font(size=10, color="555555")
     ws["A2"].alignment = Alignment(horizontal="left")
 

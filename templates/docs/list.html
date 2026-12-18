@@ -57,14 +57,13 @@
             <span class="form-label small mb-0 text-nowrap">平台</span>
             <div class="btn-group btn-group-sm" role="group" aria-label="平台筛选">
               <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="type" value=""{% if not type_filter %} checked{% endif %} data-auto-submit>全部
+                <input type="radio" name="platform" value=""{% if not type_filter %} checked{% endif %} data-auto-submit>全部
               </label>
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="type" value="0"{% if type_filter == '0' %} checked{% endif %} data-auto-submit>标准
-              </label>
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="type" value="1"{% if type_filter == '1' %} checked{% endif %} data-auto-submit>新媒
-              </label>
+              {% for item in platform_filter_options %}
+                <label class="btn-check btn-outline theme-primary">
+                  <input type="radio" name="platform" value="{{ item.code }}"{% if type_filter == item.code %} checked{% endif %} data-auto-submit>{{ item.label }}
+                </label>
+              {% endfor %}
             </div>
             {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
             {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
@@ -128,7 +127,7 @@
               <td class="d-none lg:d-table-cell">
                 <div class="d-flex flex-wrap gap-1">
                   <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-                    <i class="bi {% if row.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
+                    <i class="bi {{ row.platform_icon }} me-1"></i>{{ row.platform_name }}
                   </span>
                   {% for tag in row.tags %}
                     <span class="badge app-badge-tint" style="background:{{ tag.color }};"

@@ -243,8 +243,9 @@
       <div class="col-6 sm:col-3 lg:col-2">
         <select class="form-control form-control-sm" id="pickType" aria-label="稿件类型">
           <option value="">全部类型</option>
-          <option value="0">标准</option>
-          <option value="1">新媒</option>
+          {% for item in platform_options %}
+            <option value="{{ item.code }}">{{ item.label }}</option>
+          {% endfor %}
         </select>
       </div>
       <div class="col-6 sm:col-3 lg:col-2">
@@ -311,7 +312,7 @@
       }
       var html = '';
       items.forEach(function (it) {
-        var typeName = it.type === 1 ? '新媒' : '标准';
+        var typeName = it.platform_name || '';
         var statusName = { 0: '未审', 1: '已通过', 2: '未通过' }[it.status] || '未审';
         html += '<div class="rd-pick-item list-group-item position-relative px-3' + (it.added ? ' rd-pick-added' : '') + '">' +
           '<div class="rd-pick-title fw-semibold text-break">' + esc(it.title) + '</div>' +
@@ -327,7 +328,7 @@
     function loadPick() {
       list.innerHTML = '<p class="form-text mb-0">正在搜索…</p>';
       var url = pickBase + '&kw=' + encodeURIComponent(kwInput.value.trim()) +
-        '&type=' + encodeURIComponent(typeSel.value) +
+        '&platform=' + encodeURIComponent(typeSel.value) +
         '&status=' + encodeURIComponent(statusSel ? statusSel.value : '') +
         '&gj=' + encodeURIComponent(gjInput ? gjInput.value : '');
       fetch(url, { cache: 'no-store' })

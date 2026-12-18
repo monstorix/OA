@@ -20,6 +20,16 @@ from core.api.scopes import SCOPE_DOCS_DELETED_READ
 MAX_LIST = 500
 
 
+def _platform_names() -> list[dict]:
+    from core import platforms as platform_service
+
+    return platform_service.all_platforms()
+
+
+def _allowed_platform_types() -> set[int]:
+    return {int(item["legacy_type"]) for item in _platform_names()}
+
+
 def all_data_scope() -> dict:
     return {
         "version": 1,
@@ -99,7 +109,9 @@ def normalize_data_scope(raw) -> dict:
             "mode": "restricted",
             "reporter_ids": _int_list(docs.get("reporter_ids"), "docs.reporter_ids", positive=True),
             "tag_ids": _int_list(docs.get("tag_ids"), "docs.tag_ids", positive=True),
-            "types": _int_list(docs.get("types"), "docs.types", allowed=(0, 1)),
+            "types": _int_list(
+                docs.get("types"), "docs.types", allowed=_allowed_platform_types()
+            ),
             "statuses": _int_list(docs.get("statuses"), "docs.statuses", allowed=(0, 1, 2)),
             "pool": _int_list(docs.get("pool"), "docs.pool", allowed=(0, 1)),
         }
@@ -138,7 +150,14 @@ def data_scope_summary(raw) -> str:
         if docs.get("tag_ids"):
             labels.append("标签 %d 个" % len(docs["tag_ids"]))
         if docs.get("types"):
-            labels.append("类型 %s" % "/".join(map(str, docs["types"])))
+            names = {
+                int(item["legacy_type"]): item["name"]
+                for item in _platform_names()
+            }
+            labels.append(
+                "平台 %s"
+                % "/".join(names.get(int(value), str(value)) for value in docs["types"])
+            )
         if docs.get("statuses"):
             labels.append("状态 %s" % "/".join(map(str, docs["statuses"])))
         if docs.get("pool"):

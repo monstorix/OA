@@ -24,12 +24,11 @@ from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
-from core import doc_classify, doclist, office_pdf, rbac
+from core import doc_classify, doclist, office_pdf, platforms as platform_service, rbac
 from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
 from core.models import Doc, DocTag, OAUser, SiteSetting, Tag
-from core.tagconfig import platform_cfg as _platform_cfg
 
 from core import scope as doc_scope
 from core.common import is_editor, paginate, parse_date, parse_ids, to_int
@@ -64,10 +63,17 @@ def doc_list(request):
     # 不传时按站点开关（默认只看热区）；pool=all 表示热区与冷备都看。
     pool_filter = (request.GET.get("pool") or "").strip()
     reporter_filter = to_int(request.GET.get("reporter"), 0)
-    # 平台筛选：与检索页同一口径（0=标准，1=新媒）；旧参数名 docType 兼容
-    type_filter = (request.GET.get("type") or request.GET.get("docType") or "").strip()
-    if type_filter not in ("0", "1"):
-        type_filter = ""
+    # 平台筛选：优先平台编码，兼容旧参数 type/docType（含历史整数 0/1）
+    platform_raw = (
+        request.GET.get("platform")
+        or request.GET.get("type")
+        or request.GET.get("docType")
+        or ""
+    ).strip()
+    selected_platform = (
+        platform_service.resolve_platform(platform_raw) if platform_raw else None
+    )
+    type_filter = selected_platform["code"] if selected_platform else ""
     queryset = (Doc.objects.all()
                 .filter(doc_scope.filter_q(user))
                 .defer("DocContent", "DocPlain"))
@@ -81,11 +87,9 @@ def doc_list(request):
         queryset = queryset.filter(doclist.pool_q(include_archived))
     if reporter_filter:
         queryset = queryset.filter(Reporter=reporter_filter)
-    if type_filter == "0":
-        # type 是历史可空字段，NULL 在列表里按「标准」展示，筛选口径要与展示一致
-        queryset = queryset.filter(Q(type=0) | Q(type__isnull=True))
-    elif type_filter == "1":
-        queryset = queryset.filter(type=1)
+    if selected_platform:
+        # type 是历史可空字段，NULL 在列表里按 legacy_type=0 的平台展示
+        queryset = queryset.filter(platform_service.doc_filter(selected_platform))
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
@@ -111,13 +115,12 @@ def doc_list(request):
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
     collaborators = _collaborator_map(doc_ids, {d.id: d.Reporter for d in docs})
-    platforms = _platform_cfg()
 
     rows = []
     for doc in docs:
         status = _status(doc.status)
         dtype = _doc_type(doc.type)
-        platform_name, platform_color = platforms[dtype]
+        platform = platform_service.platform_for_doc(dtype)
         rows.append(
             {
                 "id": doc.id,
@@ -129,8 +132,10 @@ def doc_list(request):
                 "reporter": doc.reporter_name or "未知记者",
                 "status": status,
                 "type": dtype,
-                "platform_name": platform_name,
-                "platform_color": platform_color,
+                "platform_code": platform["code"],
+                "platform_name": platform["name"],
+                "platform_color": platform["color"],
+                "platform_icon": platform["icon"],
                 "tags": tags.get(doc.id, []),
                 "extra_count": collaborators.get(doc.id, {}).get("count", 0),
                 "extra_names": "、".join(collaborators.get(doc.id, {}).get("names", [])),
@@ -151,7 +156,7 @@ def doc_list(request):
     if reporter_filter:
         base_params.append("reporter=%d" % reporter_filter)
     if type_filter:
-        base_params.append("type=%s" % type_filter)
+        base_params.append("platform=%s" % type_filter)
     filter_qs = ("&".join(base_params) + "&") if base_params else ""
     sort_params = list(base_params)
     if sort_key:
@@ -167,8 +172,8 @@ def doc_list(request):
                 .values_list("username", flat=True).first() or ("#%d" % reporter_filter)
             )
             bits.append("记者：%s" % name)
-        if type_filter:
-            bits.append("平台：%s" % ("标准" if type_filter == "0" else "新媒"))
+        if selected_platform:
+            bits.append("平台：%s" % selected_platform["name"])
         if reporter_filter or pool_filter:
             bits.append({"1": "范围：冷备池", "0": "范围：热区",
                          "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
@@ -213,10 +218,10 @@ def doc_list(request):
             "next_url": request.get_full_path(),
             "odf_available": office_pdf.available(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
-            "platform_options": [
-                {"key": str(key), "label": value[0]}
-                for key, value in sorted(platforms.items(), key=lambda item: int(item[0]))
-            ],
+            "platform_options": platform_service.choices(),
+            "platform_filter_options": platform_service.choices(
+                current_code=type_filter
+            ),
             "batch_msg": _classify_msg(request),
         },
     )
@@ -231,7 +236,10 @@ def doc_batch_tag(request):
     ids = parse_ids(request.POST)
     tag_id = to_int(request.POST.get("tagid"), 0)
     platform_raw = (request.POST.get("platform") or "").strip()
-    apply_platform = platform_raw in ("0", "1")
+    chosen_platform = (
+        platform_service.resolve_platform(platform_raw) if platform_raw else None
+    )
+    apply_platform = chosen_platform is not None
     next_url = request.POST.get("next") or "/docs/"
     if not (next_url.startswith("/docs/") or next_url.startswith("/search/")):
         next_url = "/docs/"
@@ -244,7 +252,9 @@ def doc_batch_tag(request):
     targets = [doc_id for doc_id in ids if doc_id in existing]
     with transaction.atomic():
         if apply_platform:
-            Doc.objects.filter(id__in=targets).update(type=int(platform_raw))
+            Doc.objects.filter(id__in=targets).update(
+                type=int(chosen_platform["legacy_type"])
+            )
         if tag_valid:
             kind = to_int(tag.kind, 3)
             if kind == 2:
@@ -311,7 +321,6 @@ def docs_batch_classify_preview(request):
             json_dumps_params={"ensure_ascii": False},
         )
     rules = doc_classify.load_rules()
-    platforms = _platform_cfg()
     need_signals = doc_classify.rules_need_signals(rules)
     fields = ["id", "DocTitle", "DocTitlePlain", "DocPlain", "type"]
     if need_signals:
@@ -321,7 +330,7 @@ def docs_batch_classify_preview(request):
         for doc in Doc.objects.filter(id__in=ids).values(*fields)
     }
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
-    rows = doc_classify.preview_docs(docs, rules, platform_names=platforms)
+    rows = doc_classify.preview_docs(docs, rules)
     response = JsonResponse(
         {"ok": True, "rows": rows, "max": 100},
         json_dumps_params={"ensure_ascii": False},
@@ -352,7 +361,6 @@ def docs_batch_classify_apply(request):
         apply_type=request.POST.get("apply_type") in ("1", "on"),
         apply_columns=request.POST.get("apply_columns") in ("1", "on"),
         fill_type_only=request.POST.get("fill_type_only") in ("1", "on"),
-        platform_names=_platform_cfg(),
     )
     separator = "&" if "?" in next_url else "?"
     return redirect(

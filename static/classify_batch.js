@@ -40,8 +40,11 @@
   function rowSuggestions(row) {
     const changes = [];
     const platform = row.platform || {};
-    if (platform.suggested && Number(platform.suggested.value) !== Number(platform.current)) {
-      changes.push('平台：' + esc(platform.current_label) + ' → ' + esc(platform.suggested.label) +
+    const suggestedCode = platform.suggested
+      ? String(platform.suggested.code || platform.suggested.key || platform.suggested.value || '')
+      : '';
+    if (platform.suggested && suggestedCode !== String(platform.current_code || '')) {
+      changes.push('平台：' + esc(platform.current_label || '') + ' → ' + esc(platform.suggested.label || suggestedCode) +
         (platform.suggested.reason ? '（' + esc(platform.suggested.reason) + '）' : ''));
     }
     const type = row.type || {};
@@ -75,7 +78,7 @@
       const tags = [];
       (row.type && row.type.current || []).forEach((item) => tags.push('类型：' + esc(item.name)));
       (row.columns && row.columns.current || []).forEach((item) => tags.push('专栏：' + esc(item.name)));
-      const currentText = esc(platform.current_label || '标准') +
+      const currentText = esc(platform.current_label || '') +
         (tags.length ? ' · ' + tags.join(' · ') : '');
       const sugText = changes.length
         ? changes.map((item) => '<div>' + item + '</div>').join('')

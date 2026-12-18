@@ -17,7 +17,7 @@ from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.urls import reverse
 
-from core import doclist, htmlsan, rd_common
+from core import doclist, htmlsan, platforms as platform_service, rd_common
 from core.api import (
     SCOPE_DOCS_READ,
     SCOPE_DOCS_TEXT,
@@ -85,6 +85,15 @@ def _reporter_names(docs) -> dict[int, str]:
     return dict(OAUser.objects.filter(id__in=ids).values_list("id", "username"))
 
 
+def _platform_brief(doc: Doc) -> dict:
+    platform = platform_service.platform_for_doc(doc.type)
+    return {
+        "code": platform["code"],
+        "name": platform["name"],
+        "doctype_label": platform_service.doctype_label(platform),
+    }
+
+
 def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> dict:
     return {
         "id": doc.id,
@@ -92,6 +101,7 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> d
         "gjdata": fmt_date(doc.gjdata),
         "status": int(doc.status or 0),
         "type": int(doc.type or 0),
+        "platform": _platform_brief(doc),
         "reporter": {
             "id": int(doc.Reporter or 0),
             "name": names.get(int(doc.Reporter or 0), ""),
@@ -116,9 +126,19 @@ def _apply_filters(qs, request):
 
     doc_type = opt_int_param(request, "type")
     if doc_type is not None:
-        if doc_type not in (0, 1):
-            raise ApiParamError("type 只能是 0/1")
+        allowed_types = {
+            int(item["legacy_type"]) for item in platform_service.all_platforms()
+        }
+        if doc_type not in allowed_types:
+            raise ApiParamError("type 不在可用平台取值内")
         qs = qs.filter(type=doc_type)
+
+    platform_raw = (request.GET.get("platform") or "").strip()
+    if platform_raw:
+        selected = platform_service.resolve_platform(platform_raw)
+        if selected is None:
+            raise ApiParamError("platform 平台不存在")
+        qs = qs.filter(platform_service.doc_filter(selected))
 
     reporter = opt_int_param(request, "reporter")
     if reporter is not None:
@@ -204,6 +224,8 @@ def doc_content(request, doc_id: int):
         "title": doc.DocTitle or "",
         "gjdata": fmt_date(doc.gjdata),
         "status": int(doc.status or 0),
+        "type": int(doc.type or 0),
+        "platform": _platform_brief(doc),
         "ver": int(doc.ver or 1),
         "updated_at": fmt_datetime(doc.modtime or doc.DocData),
         "etag": _etag(doc),

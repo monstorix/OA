@@ -36,8 +36,8 @@ def _model_tables() -> set[str]:
 POST_0001_TABLES = {
     "api_token", "api_token_audit", "doc_clean_log", "output_tpl",
     "form_type", "static_token", "login_attempts", "doc_edit_tab_locks",
-    "tag_rules",
-}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019
+    "tag_rules", "platforms",
+}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020
 # 0001 建出、后由 0012 拆除的旧网页版式表。
 REMOVED_TABLES = {"rundown_tpl", "docform_tpl"}
 

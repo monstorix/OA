@@ -21,7 +21,6 @@ from django.views.decorators.http import require_POST, require_http_methods
 from core.decorators import require_perm, role_required
 
 from core.doclist import collaborator_map, tag_map
-from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
 from core.doclist import status_of as _status
@@ -47,7 +46,7 @@ from core.formtypes import source_kinds
 from core.output.templates import resolve_template_info_for
 from core.semantic_rules import strip_leading_title_html
 from core.siteconfig import site_name
-from core.tagconfig import platform_cfg as _platform_cfg
+from core import platforms as platform_service
 
 from core.common import parse_ids, to_int
 
@@ -80,7 +79,7 @@ def doc_export_docx(request):
         data, clean_filename(title, out_fmt),
         ODT_CONTENT_TYPE if out_fmt == "odt" else DOCX_CONTENT_TYPE)
 
-def _saved_doc_print_header(doc: Doc, title: str, platforms) -> dict[str, str]:
+def _saved_doc_print_header(doc: Doc, title: str) -> dict[str, str]:
     """已保存稿件的模板令牌；标题以调用方传入的当前标题为准。"""
     users = {}
     if doc.Reporter:
@@ -88,7 +87,7 @@ def _saved_doc_print_header(doc: Doc, title: str, platforms) -> dict[str, str]:
             "username", flat=True).first()
         if name:
             users[doc.Reporter] = name
-    header = _doc_tokens(doc, platforms, users)
+    header = _doc_tokens(doc, users)
     meta = {
         "title": title,
         "reporter": header["{reporter}"],
@@ -108,11 +107,15 @@ def _saved_doc_print_header(doc: Doc, title: str, platforms) -> dict[str, str]:
 
 
 def _new_doc_print_header(title: str, reporter: str, doc_type: str,
-                          tags: str, platforms) -> dict[str, str]:
+                          tags: str) -> dict[str, str]:
     """新建未保存稿件的模板令牌：只填编辑器当前能提供的信息。"""
-    dtype = 1 if (doc_type or "").strip() == "1" else 0
-    type_name = platforms.get(dtype, ("标准",))[0]
-    doctype = "新媒体稿件" if dtype == 1 else "标准稿件"
+    platform = (
+        platform_service.resolve_platform(doc_type)
+        if (doc_type or "").strip()
+        else platform_service.default_platform()
+    ) or platform_service.default_platform()
+    type_name = platform["name"]
+    doctype = platform_service.doctype_label(platform)
     generated = datetime.now().strftime("%Y-%m-%d %H:%M")
     header = {
         "{sitename}": site_name(),
@@ -179,7 +182,6 @@ def doc_print(request, doc_id: int = 0):
     elif not posted:
         return HttpResponseBadRequest("缺少稿件标识")
 
-    platforms = _platform_cfg()
     if posted:
         title = (request.POST.get("DocTitle") or "").strip()
         body = request.POST.get("EditorContent") or ""
@@ -190,7 +192,7 @@ def doc_print(request, doc_id: int = 0):
     body = htmlsan.clean(body)
 
     if doc is not None:
-        header = _saved_doc_print_header(doc, title, platforms)
+        header = _saved_doc_print_header(doc, title)
         head = {
             "doctype": header["{doctype}"],
             "title": title,
@@ -204,9 +206,9 @@ def doc_print(request, doc_id: int = 0):
         items = rd_items.get(doc.id, [])
     else:
         reporter = (request.POST.get("reporter") or user.username or "").strip()
-        doc_type = request.POST.get("doc_type") or "0"
+        doc_type = request.POST.get("doc_type") or ""
         tags = (request.POST.get("tags") or "").strip()
-        header = _new_doc_print_header(title, reporter, doc_type, tags, platforms)
+        header = _new_doc_print_header(title, reporter, doc_type, tags)
         head = {
             "doctype": header["{doctype}"],
             "title": title,
@@ -296,7 +298,6 @@ def doc_batch_download(request):
     if not docs:
         return HttpResponseBadRequest("没有可下载的稿件")
 
-    platforms = _platform_cfg()
     users = dict(
         OAUser.objects.filter(id__in=[d.Reporter for d in docs if d.Reporter]).values_list("id", "username")
     )
@@ -317,7 +318,7 @@ def doc_batch_download(request):
     for doc in docs:
         body = htmlsan.clean(doc.DocContent or "")
         title = doc.DocTitle or "未命名稿件"
-        header = _doc_tokens(doc, platforms, users)
+        header = _doc_tokens(doc, users)
         meta = {
             "title": header["{title}"], "reporter": header["{reporter}"],
             "gjdate": header["{gjdate}"], "subdate": header["{subdate}"],
@@ -391,9 +392,9 @@ def doc_batch_download(request):
     return zip_response(entries, f"稿件打包_{stamp}_{len(docs)}篇.zip")
 
 
-def _doc_tokens(doc: Doc, platforms, users: dict[int, str]) -> dict[str, str]:
+def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
     """稿件模板的头部令牌；用户自行决定模板里保留哪些字段。"""
-    dtype = _doc_type(doc.type)
+    platform = platform_service.platform_for_doc(doc.type)
     main_name = users.get(doc.Reporter, "")
     coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])
@@ -417,8 +418,8 @@ def _doc_tokens(doc: Doc, platforms, users: dict[int, str]) -> dict[str, str]:
         "{gjdate}": gjdate,
         "{date}": gjdate,
         "{subdate}": subdate,
-        "{doctype}": "新媒体稿件" if dtype == 1 else "标准稿件",
-        "{type}": platforms[dtype][0],
+        "{doctype}": platform_service.doctype_label(platform),
+        "{type}": platform["name"],
         "{tags}": tags,
         "{status}": status,
         "{docid}": f"#{doc.id}",

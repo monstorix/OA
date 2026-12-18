@@ -16,7 +16,7 @@ from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
 from core.models import Doc, OAUser, Rundown, RundownCol, RundownItem
 from core.siteconfig import site_name
-from core.tagconfig import platform_cfg
+from core import platforms as platform_service
 from core.common import prefix_text, to_int
 
 COL_LABELS = {
@@ -137,16 +137,16 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
     else:
         reporter_display = "、".join(coops)
 
-    doc_type = 1 if to_int(doc.type, 0) == 1 else 0
-    platforms = platform_cfg()
+    platform = platform_service.platform_for_doc(doc.type)
     type_tag, col_tags = _doc_tag_parts(doc.id)
-    prefix = prefix_text(title_prefix, platforms[doc_type][0], type_tag, col_tags)
+    prefix = prefix_text(title_prefix, platform["name"], type_tag, col_tags)
     title = prefix + (doc.DocTitle or "")
     return {
         "title": title,
         "reporter": reporter_display,
-        "source": "新媒体" if doc_type == 1 else "标准",
-        "type": doc_type,
+        "source": platform["name"],
+        "type": int(platform["legacy_type"]),
+        "platform": platform["code"],
     }
 
 def _head_text(rd: Rundown) -> str:

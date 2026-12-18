@@ -15,7 +15,7 @@ from django.urls import reverse
 
 from core import rbac
 from core.auth import populate_session
-from core.models import Doc, DocTag, OAUser, Tag, TagRule
+from core.models import Doc, DocTag, OAUser, Platform, Tag, TagRule
 
 pytestmark = pytest.mark.integration
 
@@ -51,6 +51,10 @@ def _make_doc(title: str, content: str = "", *, doc_type: int = 0) -> Doc:
 
 def _tags_of(doc_id: int) -> set[int]:
     return set(DocTag.objects.filter(doc_id=doc_id).values_list("tag_id", flat=True))
+
+
+def _platform(code: str = "newmedia") -> Platform:
+    return Platform.objects.get(pk=code)
 
 
 def test_rules_page_and_rule_crud(editor_client):
@@ -120,7 +124,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
     type_tag = Tag.objects.create(name="__classify_type__", kind=2)
     col_tag = Tag.objects.create(name="__classify_interview__", kind=3)
     TagRule.objects.create(
-        target_kind="platform", platform_value=1, keywords="视频",
+        target_kind="platform", platform=_platform("newmedia"), keywords="视频",
         keyword_scope="title", keyword_mode="any", min_keyword_hits=1,
         enabled=True, auto_fill=True, priority=10,
     )
@@ -184,7 +188,7 @@ def test_batch_classify_preview_and_apply(editor_client):
     new_type = Tag.objects.create(name="__classify_new_type__", kind=2)
     col = Tag.objects.create(name="__classify_col_batch__", kind=3)
     TagRule.objects.create(
-        target_kind="platform", platform_value=1, keywords="视频",
+        target_kind="platform", platform=_platform("newmedia"), keywords="视频",
         keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
         enabled=True, auto_fill=True,
     )
@@ -208,6 +212,7 @@ def test_batch_classify_preview_and_apply(editor_client):
     data = preview.json()
     assert data["ok"] is True
     row = data["rows"][0]
+    assert row["platform"]["suggested"]["code"] == "newmedia"
     assert row["platform"]["suggested"]["value"] == 1
     assert row["type"]["suggested"]["tag_id"] == new_type.id
     assert row["columns"]["suggested"][0]["tag_id"] == col.id
@@ -244,7 +249,7 @@ def test_manual_batch_platform_and_tag(editor_client):
 def test_existing_doc_platform_autofill_and_keep(editor_client):
     type_tag = Tag.objects.create(name="__classify_exist_type__", kind=2)
     TagRule.objects.create(
-        target_kind="platform", platform_value=1, keywords="视频",
+        target_kind="platform", platform=_platform("newmedia"), keywords="视频",
         keyword_scope="title", keyword_mode="any", min_keyword_hits=1,
         enabled=True, auto_fill=True, priority=10,
     )
@@ -291,7 +296,7 @@ def test_existing_doc_platform_autofill_and_keep(editor_client):
 def test_rules_scan_preview_and_apply(editor_client):
     type_tag = Tag.objects.create(name="__classify_scan_type__", kind=2)
     TagRule.objects.create(
-        target_kind="platform", platform_value=1, keywords="视频",
+        target_kind="platform", platform=_platform("newmedia"), keywords="视频",
         keyword_scope="title", keyword_mode="any", min_keyword_hits=1,
         enabled=True, auto_fill=True, priority=10,
     )

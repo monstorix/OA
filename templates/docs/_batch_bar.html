@@ -272,7 +272,7 @@
           <select class="form-control form-control-sm" id="classifyPlatform" name="platform">
             <option value="">不修改平台</option>
             {% for item in platform_options %}
-              <option value="{{ item.key }}">{{ item.label }}</option>
+              <option value="{{ item.code }}">{{ item.label }}</option>
             {% endfor %}
           </select>
         </div>

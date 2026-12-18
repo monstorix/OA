@@ -6,18 +6,14 @@
 {% include "tags/_header.html" %}
 
 <div class="row g-3 mb-4">
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">{{ platform0_name }} 稿件</div>
-      <div class="fs-2xl fw-bold">{{ platform0_count }}</div>
+  {% for p in platforms %}
+    <div class="col-12 sm:col-6 xl:col">
+      <div class="card card-body">
+        <div class="fg-3 small">{{ p.name }} 稿件</div>
+        <div class="fs-2xl fw-bold">{{ p.doc_count }}</div>
+      </div>
     </div>
-  </div>
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">{{ platform1_name }} 稿件</div>
-      <div class="fs-2xl fw-bold">{{ platform1_count }}</div>
-    </div>
-  </div>
+  {% endfor %}
   <div class="col-12 sm:col-6 xl:col">
     <div class="card card-body">
       <div class="fg-3 small">无效分类</div>
@@ -31,6 +27,94 @@
     </div>
   </div>
 </div>
+
+<section class="card mb-4">
+  <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <h2 class="h5 mb-0">平台标签</h2>
+    <button type="button" class="btn-solid theme-primary btn-sm"
+            data-bs-toggle="dialog" data-bs-target="#platformAdd"
+            aria-haspopup="dialog" aria-controls="platformAdd">
+      <i class="bi bi-plus-lg me-1"></i>新增平台
+    </button>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover app-table align-middle mb-0">
+      <thead>
+        <tr>
+          <th scope="col">平台</th>
+          <th scope="col">编码</th>
+          <th scope="col" class="w-7">稿件数</th>
+          <th scope="col" class="w-7">计分</th>
+          <th scope="col">输出标签</th>
+          <th scope="col" class="w-7">排序</th>
+          <th scope="col" class="w-9">状态</th>
+          <th scope="col" class="w-13">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in platforms %}
+        <tr>
+          <td>
+            <span class="badge app-badge-tint" style="background:{{ p.color }};">
+              <i class="bi {{ p.icon }} me-1"></i>{{ p.name }}
+            </span>
+            {% if p.is_default %}<span class="badge badge-subtle theme-info ms-1">默认</span>{% endif %}
+          </td>
+          <td><code>{{ p.code }}</code></td>
+          <td class="font-tabular-nums">{{ p.doc_count }}</td>
+          <td>
+            {% if p.scorable %}
+              <span class="badge badge-subtle theme-success">允许计分</span>
+            {% else %}
+              <span class="badge badge-subtle theme-secondary">不计分</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ p.doctype_display }}</td>
+          <td class="font-tabular-nums">{{ p.sortno }}</td>
+          <td>
+            {% if p.enabled %}
+              <span class="badge badge-subtle theme-primary">启用</span>
+            {% else %}
+              <span class="badge badge-subtle theme-secondary">停用</span>
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            <div class="d-flex flex-wrap align-items-center gap-1">
+              <button type="button" class="btn-outline theme-secondary btn-sm"
+                      data-bs-toggle="dialog" data-bs-target="#platformEdit-{{ p.code }}"
+                      aria-haspopup="dialog" aria-controls="platformEdit-{{ p.code }}">编辑</button>
+              <form method="post" action="{% url 'tag_platform_toggle' p.code %}" class="d-inline">
+                {% csrf_token %}
+                <button class="btn-outline theme-secondary btn-sm" type="submit"
+                        {% if p.is_default %}disabled title="默认平台不可停用"{% endif %}>
+                  {% if p.enabled %}停用{% else %}启用{% endif %}
+                </button>
+              </form>
+              {% if not p.is_default %}
+                {% if p.doc_count %}
+                  <button type="button" class="btn-subtle theme-danger btn-sm"
+                          data-bs-toggle="dialog" data-bs-target="#platformMigrate-{{ p.code }}"
+                          aria-haspopup="dialog" aria-controls="platformMigrate-{{ p.code }}"
+                          title="迁移稿件到其他平台后删除">迁移删除</button>
+                {% else %}
+                  <form method="post" action="{% url 'tag_platform_delete' p.code %}" class="d-inline"
+                        data-confirm="确定删除平台「{{ p.name }}」吗？该平台的归类规则会一并移除。" data-danger>
+                    {% csrf_token %}
+                    <button class="btn-subtle theme-danger btn-sm" type="submit"
+                            title="删除平台" aria-label="删除平台">
+                      <i class="bi bi-trash" aria-hidden="true"></i>
+                    </button>
+                  </form>
+                {% endif %}
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 
 <section class="card mb-4">
   <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -57,45 +141,156 @@
   </div>
 </section>
 
-<section class="card">
-  <div class="card-header">
-    <h2 class="h5 mb-0">平台标签显示</h2>
-  </div>
-  <div class="card-body">
-    <form method="post" action="{% url 'tag_platform_save' %}">
-      {% csrf_token %}
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="badge" style="background:{{ platform0_color }};color:#1f1f1f;">
-          <i class="bi bi-tv me-1"></i>{{ platform0_name }}
-        </span>
-        <input class="form-control form-control-sm max-w-9" type="text" name="pname0" maxlength="20" value="{{ platform0_name }}"
-               aria-label="标准平台显示名">
-        <select class="form-control form-control-sm max-w-8" name="pcolor0" aria-label="标准平台配色">
-          {% for p in palette %}
-            <option value="{{ p.value }}"{% if platform0_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
-          {% endfor %}
-        </select>
-        <span class="fg-3 small">{{ platform0_count }} 篇</span>
-
-        <span class="vr mx-2"></span>
-
-        <span class="badge" style="background:{{ platform1_color }};color:#1f1f1f;">
-          <i class="bi bi-phone me-1"></i>{{ platform1_name }}
-        </span>
-        <input class="form-control form-control-sm max-w-9" type="text" name="pname1" maxlength="20" value="{{ platform1_name }}"
-               aria-label="新媒平台显示名">
-        <select class="form-control form-control-sm max-w-8" name="pcolor1" aria-label="新媒平台配色">
-          {% for p in palette %}
-            <option value="{{ p.value }}"{% if platform1_color|upper == p.value|upper %} selected{% endif %}>{{ p.name }}</option>
-          {% endfor %}
-        </select>
-        <span class="fg-3 small">{{ platform1_count }} 篇</span>
-
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-check-lg me-1"></i>保存平台设置
-        </button>
+<dialog class="dialog dialog-lg dialog-scrollable" id="platformAdd" aria-labelledby="platformAddLabel">
+  <form method="post" action="{% url 'tag_platform_add' %}">
+    {% csrf_token %}
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="platformAddLabel">新增平台</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="row g-3">
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="platformAddCode">平台编码</label>
+          <input class="form-control form-control-sm" id="platformAddCode" type="text" name="code"
+                 maxlength="32" pattern="[a-z][a-z0-9_]{1,31}" required
+                 placeholder="例如：wechat">
+          <div class="form-text">小写字母开头，由字母、数字、下划线组成；创建后不可修改。</div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="platformAddName">显示名称</label>
+          <input class="form-control form-control-sm" id="platformAddName" type="text" name="name"
+                 maxlength="20" required placeholder="例如：微信">
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="platformAddDoctype">输出标签（{doctype}）</label>
+          <input class="form-control form-control-sm" id="platformAddDoctype" type="text"
+                 name="doctype_label" maxlength="30" placeholder="留空按「名称+稿件」">
+          <div class="form-text">用于打印与导出模板中的稿件类型文本。</div>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="platformAddColor">配色</label>
+          <select class="form-control form-control-sm" id="platformAddColor" name="color">
+            {% for p in palette %}
+              <option value="{{ p.value }}">{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="platformAddIcon">图标</label>
+          <select class="form-control form-control-sm" id="platformAddIcon" name="icon">
+            {% for item in icon_options %}
+              <option value="{{ item.value }}">{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="platformAddSort">排序</label>
+          <input class="form-control form-control-sm" id="platformAddSort" type="number" name="sortno" value="10">
+        </div>
+        <div class="col-12 md:col-9 d-flex flex-wrap align-items-end gap-3">
+          <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1" checked><span>启用</span></label>
+          <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"><span>设为默认平台</span></label>
+          <label class="form-field mb-0"><input class="check" type="checkbox" name="scorable" value="1"><span>允许计分</span></label>
+        </div>
       </div>
-    </form>
-  </div>
-</section>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-plus-lg me-1"></i>创建平台
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
+
+{% for p in platforms %}
+<dialog class="dialog dialog-lg dialog-scrollable" id="platformEdit-{{ p.code }}" aria-labelledby="platformEditLabel-{{ p.code }}">
+  <form method="post" action="{% url 'tag_platform_save' p.code %}">
+    {% csrf_token %}
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="platformEditLabel-{{ p.code }}">编辑平台：{{ p.name }}</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="row g-3">
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="platformName-{{ p.code }}">显示名称</label>
+          <input class="form-control form-control-sm" id="platformName-{{ p.code }}" type="text"
+                 name="name" maxlength="20" value="{{ p.name }}" required>
+          <div class="form-text">编码：<code>{{ p.code }}</code>（创建后不可修改）</div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="platformDoctype-{{ p.code }}">输出标签（{doctype}）</label>
+          <input class="form-control form-control-sm" id="platformDoctype-{{ p.code }}" type="text"
+                 name="doctype_label" maxlength="30" value="{{ p.doctype_label }}"
+                 placeholder="{{ p.doctype_display }}">
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="platformColor-{{ p.code }}">配色</label>
+          <select class="form-control form-control-sm" id="platformColor-{{ p.code }}" name="color">
+            {% for item in palette %}
+              <option value="{{ item.value }}"{% if p.color|upper == item.value|upper %} selected{% endif %}>{{ item.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="platformIcon-{{ p.code }}">图标</label>
+          <select class="form-control form-control-sm" id="platformIcon-{{ p.code }}" name="icon">
+            {% for item in icon_options %}
+              <option value="{{ item.value }}"{% if p.icon == item.value %} selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 md:col-3">
+          <label class="form-label" for="platformSort-{{ p.code }}">排序</label>
+          <input class="form-control form-control-sm" id="platformSort-{{ p.code }}" type="number"
+                 name="sortno" value="{{ p.sortno }}">
+        </div>
+        <div class="col-12 md:col-9 d-flex flex-wrap align-items-end gap-3">
+          <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1"{% if p.enabled %} checked{% endif %}><span>启用</span></label>
+          <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"{% if p.is_default %} checked{% endif %}><span>默认平台</span></label>
+          <label class="form-field mb-0"><input class="check" type="checkbox" name="scorable" value="1"{% if p.scorable %} checked{% endif %}><span>允许计分</span></label>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-save me-1"></i>保存设置
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
+
+{% if not p.is_default and p.doc_count %}
+<dialog class="dialog" id="platformMigrate-{{ p.code }}" aria-labelledby="platformMigrateLabel-{{ p.code }}">
+  <form method="post" action="{% url 'tag_platform_migrate' p.code %}">
+    {% csrf_token %}
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="platformMigrateLabel-{{ p.code }}">迁移并删除：{{ p.name }}</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <p class="small fg-3">该平台现有 {{ p.doc_count }} 篇稿件。迁移后这些稿件将改用目标平台，原平台及其归类规则一并移除。</p>
+      <label class="form-label" for="platformTarget-{{ p.code }}">目标平台</label>
+      <select class="form-control form-control-sm" id="platformTarget-{{ p.code }}" name="target" required>
+        <option value="">请选择目标平台</option>
+        {% for item in platforms %}
+          {% if item.code != p.code and item.enabled %}
+            <option value="{{ item.code }}">{{ item.name }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-danger btn-sm" type="submit">
+        <i class="bi bi-arrow-left-right me-1"></i>迁移并删除
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endfor %}
 {% endblock %}

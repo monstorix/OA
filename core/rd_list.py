@@ -205,14 +205,19 @@ def rd_create(request):
 def rd_pick(request):
     if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
+    from core import platforms as platform_service
+
     kw = (request.GET.get("kw") or "").strip()
-    type_raw = (request.GET.get("type") or "").strip()
+    type_raw = (request.GET.get("platform") or request.GET.get("type") or "").strip()
+    selected_platform = (
+        platform_service.resolve_platform(type_raw) if type_raw else None
+    )
     status_raw = (request.GET.get("status") or "").strip()
     gjdate = parse_date(request.GET.get("gj"))
     rd_id = to_int(request.GET.get("rd"), 0)
     queryset = Doc.objects.all()
-    if type_raw in ("0", "1"):
-        queryset = queryset.filter(type=int(type_raw))
+    if selected_platform:
+        queryset = queryset.filter(platform_service.doc_filter(selected_platform))
     if status_raw in ("0", "1", "2"):
         queryset = queryset.filter(status=int(status_raw))
     if gjdate is not None:
@@ -240,12 +245,15 @@ def rd_pick(request):
         main_name = reporters.get(doc.Reporter, "") or ""
         extra = coops.get(doc.id, [])
         display = "、".join([name for name in [main_name, *extra] if name])
+        platform = platform_service.platform_for_doc(doc.type)
         items.append(
             {
                 "id": doc.id,
                 "title": doc.DocTitle or "",
                 "rep": display,
-                "type": 1 if to_int(doc.type, 0) == 1 else 0,
+                "type": int(platform["legacy_type"]),
+                "platform": platform["code"],
+                "platform_name": platform["name"],
                 "status": to_int(doc.status, 0),
                 "date": doc.DocData.strftime("%Y-%m-%d") if doc.DocData else "",
                 "added": doc.id in added,

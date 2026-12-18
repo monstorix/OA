@@ -14,8 +14,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
-from core.tagconfig import DEFAULT_PLATFORM
-
 _WS_RE = re.compile(r"[\s\u3000]+")
 _TAG_RE = re.compile(r"<[^>]+>")
 _SPLIT_RE = re.compile(r"[\r\n,，;；]+")
@@ -47,19 +45,11 @@ def split_keywords(raw) -> list[str]:
     return out
 
 
-def _platform_label_map(platform_names=None) -> dict[int, str]:
-    raw = platform_names if platform_names is not None else DEFAULT_PLATFORM
-    result: dict[int, str] = {}
-    for key, value in raw.items():
-        if isinstance(value, (tuple, list)):
-            label = str(value[0]) if value else ""
-        else:
-            label = str(value or "")
-        try:
-            result[int(key)] = label or str(key)
-        except (TypeError, ValueError):
-            continue
-    return result
+def _platform_doctype(platform) -> str:
+    text = (getattr(platform, "doctype_label", "") or "").strip()
+    if text:
+        return text
+    return "%s稿件" % (getattr(platform, "name", "") or "")
 
 
 def _signals_from_content(title: str, content: str | None) -> dict[str, int]:
@@ -276,10 +266,9 @@ def _base_suggestion(hit: RuleHit) -> dict:
     }
 
 
-def suggest_from_facts(facts: dict, rules, *, platform_names=None) -> dict:
+def suggest_from_facts(facts: dict, rules) -> dict:
     """根据事实与规则返回平台/类型/专栏建议。"""
     rules = [rule for rule in rules if getattr(rule, "enabled", True)]
-    names = _platform_label_map(platform_names)
     platform_hits: list[RuleHit] = []
     type_hits: list[RuleHit] = []
     column_hits: list[RuleHit] = []
@@ -289,7 +278,8 @@ def suggest_from_facts(facts: dict, rules, *, platform_names=None) -> dict:
             continue
         target = getattr(rule, "target_kind", "tag")
         if target == "platform":
-            if getattr(rule, "platform_value", None) is None:
+            platform_obj = getattr(rule, "platform", None)
+            if platform_obj is None or not getattr(platform_obj, "enabled", True):
                 continue
             platform_hits.append(hit)
             continue
@@ -305,12 +295,16 @@ def suggest_from_facts(facts: dict, rules, *, platform_names=None) -> dict:
     platform = None
     if platform_hits:
         best = min(platform_hits, key=_hit_order)
-        value = int(best.rule.platform_value)
+        target_platform = best.rule.platform
         platform = dict(_base_suggestion(best))
         platform.update({
-            "value": value,
-            "key": str(value),
-            "label": names.get(value, "平台 %d" % value),
+            "code": target_platform.code,
+            "value": int(target_platform.legacy_type),
+            "key": target_platform.code,
+            "label": target_platform.name or target_platform.code,
+            "doctype_label": _platform_doctype(target_platform),
+            "color": target_platform.color or "",
+            "icon": target_platform.icon or "bi-tv",
         })
 
     type_sug = None
@@ -350,30 +344,32 @@ def suggest_document(
     title: str,
     content: str | None,
     rules,
-    *,
-    platform_names=None,
 ) -> dict:
     rules = list(rules)
     signals = None
     if rules_need_signals(rules):
         signals = _signals_from_content(title or "", content)
     facts = build_facts(title, content, signals=signals)
-    return suggest_from_facts(facts, rules, platform_names=platform_names)
+    return suggest_from_facts(facts, rules)
 
 
-def suggest_doc_row(row: dict, rules, *, platform_names=None, need_signals=None) -> dict:
+def suggest_doc_row(row: dict, rules, *, need_signals=None) -> dict:
     rules = list(rules)
     if need_signals is None:
         need_signals = rules_need_signals(rules)
     facts = facts_from_row(row, need_signals=need_signals)
-    return suggest_from_facts(facts, rules, platform_names=platform_names)
+    return suggest_from_facts(facts, rules)
 
 
 def load_rules(*, auto_only: bool = False):
     """读取启用规则；调用方应按请求复用返回列表。"""
     from core.models import TagRule
 
-    qs = TagRule.objects.filter(enabled=True).select_related("tag").order_by("-priority", "id")
+    qs = (
+        TagRule.objects.filter(enabled=True)
+        .select_related("tag", "platform")
+        .order_by("-priority", "id")
+    )
     if auto_only:
         qs = qs.filter(auto_fill=True)
     return list(qs)
@@ -408,25 +404,24 @@ def tag_map_for_docs(doc_ids) -> dict[int, list[dict]]:
     return result
 
 
-def preview_docs(docs, rules, *, platform_names=None, existing_tags=None) -> list[dict]:
+def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
     """对一组稿件行给出归类预览（不写库）。
 
     ``docs`` 为含 id/DocTitle/DocTitlePlain/DocPlain/type 的字典列表；
     需要语义信号时调用方应同时带上 DocContent。
     """
+    from core import platforms as platform_service
+
     rules = list(rules)
     need_signals = rules_need_signals(rules)
     doc_ids = [int(doc["id"]) for doc in docs]
     if existing_tags is None:
         existing_tags = tag_map_for_docs(doc_ids)
-    names = _platform_label_map(platform_names)
     rows = []
     for doc in docs:
         doc_id = int(doc["id"])
-        suggestion = suggest_doc_row(
-            doc, rules, platform_names=platform_names, need_signals=need_signals,
-        )
-        current_platform = int(doc.get("type") or 0)
+        suggestion = suggest_doc_row(doc, rules, need_signals=need_signals)
+        current_info = platform_service.platform_for_doc(doc.get("type"))
         tags = existing_tags.get(doc_id, [])
         current_types = [tag for tag in tags if tag["kind"] == 2]
         current_columns = [tag for tag in tags if tag["kind"] == 3]
@@ -434,8 +429,9 @@ def preview_docs(docs, rules, *, platform_names=None, existing_tags=None) -> lis
             "id": doc_id,
             "title": doc.get("DocTitle") or "",
             "platform": {
-                "current": current_platform,
-                "current_label": names.get(current_platform, "平台 %d" % current_platform),
+                "current": int(current_info["legacy_type"]),
+                "current_code": current_info["code"],
+                "current_label": current_info["name"],
                 "suggested": suggestion["platform"],
             },
             "type": {
@@ -479,7 +475,6 @@ def scan_docs_for_rules(
     queryset,
     rules,
     *,
-    platform_names=None,
     limit: int = 30,
     apply_platform: bool = True,
     apply_type: bool = True,
@@ -495,13 +490,14 @@ def scan_docs_for_rules(
     if need_signals:
         fields.append("DocContent")
     docs = list(queryset.values(*fields))
-    rows = preview_docs(docs, rules, platform_names=platform_names)
+    rows = preview_docs(docs, rules)
     changed = []
     for row in rows:
+        suggested = row["platform"]["suggested"]
         platform_changed = bool(
             apply_platform
-            and row["platform"]["suggested"]
-            and int(row["platform"]["suggested"]["value"]) != int(row["platform"]["current"])
+            and suggested
+            and suggested.get("code") != row["platform"].get("current_code")
         )
         type_diff = bool(
             row["type"]["suggested"]
@@ -543,7 +539,6 @@ def apply_classification(
     apply_type: bool = True,
     apply_columns: bool = True,
     fill_type_only: bool = True,
-    platform_names=None,
 ) -> dict:
     """按规则批量归类并写库，返回变更统计。
 
@@ -584,7 +579,7 @@ def apply_classification(
                 continue
             summary["scanned"] += 1
             suggestion = suggest_doc_row(
-                row, rules, platform_names=platform_names, need_signals=need_signals,
+                row, rules, need_signals=need_signals,
             )
             tags = existing_tags.get(doc_id, [])
             current_types = [tag for tag in tags if tag["kind"] == 2]

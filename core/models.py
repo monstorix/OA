@@ -243,11 +243,38 @@ class DocTag(models.Model):
         ]
 
 
+class Platform(models.Model):
+    """稿件平台标签：稳定字符串编码为主键，``legacy_type`` 对应 ``doc.type``。
+
+    稿件表沿用整数 ``type``（历史数据与既有脚本兼容），平台身份统一用
+    ``code``；新增平台自动分配下一个未占用的 ``legacy_type``。
+    """
+
+    code = models.CharField(max_length=32, primary_key=True)
+    name = models.CharField(max_length=20)
+    color = models.CharField(max_length=7, default="#E5ECF9")
+    icon = models.CharField(max_length=40, default="bi-tv")
+    sortno = models.IntegerField(default=0)
+    enabled = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+    legacy_type = models.IntegerField(unique=True)
+    # {doctype} 输出标签（如「标准稿件」「新媒体稿件」），与显示名独立配置。
+    doctype_label = models.CharField(max_length=30, blank=True, default="")
+    scorable = models.BooleanField(default=False)
+
+    class Meta:
+        managed = True
+        db_table = "platforms"
+        ordering = ["sortno", "legacy_type", "code"]
+
+    def __str__(self) -> str:
+        return self.name or self.code
+
+
 class TagRule(models.Model):
     """稿件归类规则：平台与类型/专栏标签的确定性匹配配置。
 
-    平台暂时只有 0 标准 / 1 新媒，但 ``platform_value`` 不写死取值，
-    后续机构增加派生平台时可以直接扩展；没有任何平台规则命中时按 0 处理。
+    平台目标使用 ``Platform`` 字符串编码外键；没有平台规则命中时按默认平台处理。
     """
 
     TARGET_PLATFORM = "platform"
@@ -274,7 +301,10 @@ class TagRule(models.Model):
         Tag, null=True, blank=True, on_delete=models.CASCADE,
         related_name="classify_rules",
     )
-    platform_value = models.IntegerField(null=True, blank=True)
+    platform = models.ForeignKey(
+        Platform, null=True, blank=True, on_delete=models.CASCADE,
+        db_column="platform_code", related_name="classify_rules",
+    )
     enabled = models.BooleanField(default=True)
     priority = models.IntegerField(default=0)
     keywords = models.TextField(blank=True, default="")
@@ -308,7 +338,7 @@ class TagRule(models.Model):
 
     def __str__(self) -> str:
         if self.target_kind == self.TARGET_PLATFORM:
-            return "平台规则 #%s" % (self.platform_value if self.platform_value is not None else "?")
+            return "平台规则 %s" % (self.platform_id or "?")
         return "标签规则 #%s" % (self.tag_id or 0)
 
 

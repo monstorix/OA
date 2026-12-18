@@ -59,7 +59,7 @@
 
       <span class="app-list-hint ms-auto">
         {% if is_editor %}
-          当月标准稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿满分 <strong class="fg-1">{{ total }}</strong> 分
+          当月可计分稿件 <strong class="fg-1">{{ count_docs }}</strong> 篇 · 每稿满分 <strong class="fg-1">{{ total }}</strong> 分
         {% else %}
           参与稿件 <strong class="fg-1 font-tabular-nums">{{ count_docs }}</strong> 篇 · 本人合计 <strong class="fg-1 font-tabular-nums">{{ mine_score }}</strong> 分
         {% endif %}
@@ -122,7 +122,7 @@
               <td class="col-title" data-cell="稿件">
                 <div class="d-flex flex-wrap align-items-center gap-1">
                   <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-                    <i class="bi {% if row.doc.type == 1 %}bi-phone{% else %}bi-tv{% endif %} me-1"></i>{{ row.platform_name }}
+                    <i class="bi {{ row.platform_icon }} me-1"></i>{{ row.platform_name }}
                   </span>
                   <strong>{{ row.title }}</strong>
                   {% if row.status_code == 1 %}<span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>已通过</span>
@@ -207,7 +207,7 @@
   <div class="card card-body text-center py-5 mt-4">
     <i class="bi bi-calculator fs-2xl fg-3"></i>
     <h2 class="h5 mt-3 mb-1">本月没有可显示的稿件</h2>
-    <p class="form-text mb-0">仅统计提交时间在所选月份的标准稿件。</p>
+    <p class="form-text mb-0">仅统计提交时间在所选月份的可计分平台稿件（{{ scorable_names|default:"无" }}）。</p>
   </div>
 {% endif %}
 
@@ -222,7 +222,7 @@
       <li>单人稿件可打 0~{{ total }} 分，不要求打满。</li>
       <li>2~3 人合作稿件由编辑在主记与合作记者间分配，合计可低于满分但不得超过满分。</li>
       <li>全部留空则清空该稿计分；参与记者超过 3 名的综合报道不计分。</li>
-      <li>仅统计提交时间在所选月份的标准稿件。</li>
+      <li>仅统计提交时间在所选月份的可计分平台稿件（{{ scorable_names|default:"无" }}）；平台是否计分在「平台与维护」中配置。</li>
     </ul>
   </div>
   <div class="dialog-footer">

@@ -34,6 +34,7 @@ from core.models import Rundown, RundownItem
 from core.common import to_int
 
 from core import rd_templates
+from core import platforms as platform_service
 from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_norm, _duration_sum, _editor_area_guard, _item_rows, _register_col
 
 
@@ -94,6 +95,7 @@ def rd_edit(request, rd_id: int):
             "show_duration": True,
             "col_names": _col_suggestions(),
             "template_options": template_options,
+            "platform_options": platform_service.choices(),
             "effective_template": effective_template,
             "effective_template_name": effective_template_name,
             "odf_available": office_pdf.available(),

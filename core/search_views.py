@@ -21,8 +21,7 @@ from core.decorators import require_perm, role_required
 from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
 from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
-from core.tagconfig import platform_cfg
-from core import office_pdf, rbac, search_index
+from core import office_pdf, platforms as platform_service, rbac, search_index
 from core import scope as doc_scope
 from core import htmlsan
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
@@ -92,7 +91,11 @@ def doc_search(request):
     if scope not in ("title", "content"):
         scope = ""
     jzmc = _get("reporter", "jzmc").strip()
-    type_raw = _get("type", "docType").strip()
+    type_raw = _get("platform", "type", "docType").strip()
+    selected_platform = (
+        platform_service.resolve_platform(type_raw) if type_raw else None
+    )
+    type_code = selected_platform["code"] if selected_platform else ""
     tagid = to_int(_get("tag", "tagid"), 0)
     gjdata = parse_date(_get("play", "gjdata", "gjdate"))
     ks = parse_date(_get("from", "docdataks"))
@@ -135,8 +138,8 @@ def doc_search(request):
                 queryset = queryset.none()
             else:
                 queryset = queryset.filter(Reporter=reporter_id)
-        if type_raw in ("0", "1"):
-            queryset = queryset.filter(type=int(type_raw))
+        if selected_platform:
+            queryset = queryset.filter(platform_service.doc_filter(selected_platform))
         if tagid > 0:
             queryset = queryset.filter(
                 id__in=DocTag.objects.filter(tag_id=tagid).values_list("doc_id", flat=True)
@@ -183,7 +186,6 @@ def doc_search(request):
         doc_ids = [doc.id for doc in docs]
         tags = tag_map(doc_ids)
         collaborators = collaborator_map(doc_ids)
-        platforms = platform_cfg()
 
         own_ids: set[int] = set()
         if not is_editor and doc_ids:
@@ -196,7 +198,7 @@ def doc_search(request):
         for doc in docs:
             status = status_of(doc.status)
             dtype = doc_type_of(doc.type)
-            platform_name, platform_color = platforms[dtype]
+            platform = platform_service.platform_for_doc(dtype)
             own = is_editor or doc.Reporter == user.id or doc.id in own_ids
             rows.append(
                 {
@@ -208,8 +210,10 @@ def doc_search(request):
                     "reporter": doc.reporter_name or "未知记者",
                     "status": status,
                     "type": dtype,
-                    "platform_name": platform_name,
-                    "platform_color": platform_color,
+                    "platform_code": platform["code"],
+                    "platform_name": platform["name"],
+                    "platform_color": platform["color"],
+                    "platform_icon": platform["icon"],
                     "tags": tags.get(doc.id, []),
                     "extra_count": collaborators.get(doc.id, {}).get("count", 0),
                     "extra_names": "、".join(collaborators.get(doc.id, {}).get("names", [])),
@@ -223,7 +227,7 @@ def doc_search(request):
         "keyword": kw_raw,
         "scope": scope,
         "reporter": jzmc,
-        "type": type_raw,
+        "platform": type_code,
         "tag": str(tagid) if tagid else "",
         "play": gjdata.strftime("%Y-%m-%d") if gjdata else "",
         "from": ks.strftime("%Y-%m-%d") if ks else "",
@@ -253,8 +257,8 @@ def doc_search(request):
         active_filters.append("关键字：%s" % kw_raw[:40])
     if jzmc:
         active_filters.append("记者：%s" % jzmc)
-    if type_raw in ("0", "1"):
-        active_filters.append("平台：%s" % ("标准" if type_raw == "0" else "新媒"))
+    if selected_platform:
+        active_filters.append("平台：%s" % selected_platform["name"])
     if tagid:
         tag_row = Tag.objects.filter(pk=tagid).first()
         active_filters.append("标签：%s" % (tag_row.name if tag_row else tagid))
@@ -264,9 +268,8 @@ def doc_search(request):
         active_filters.append("提交时间：%s ~ %s" % (
             ks.strftime("%Y-%m-%d") if ks else "…",
             js.strftime("%Y-%m-%d") if js else "…"))
-    adv_count = sum(1 for value in (jzmc, type_raw, tagid, gjdata, ks, js) if value)
+    adv_count = sum(1 for value in (jzmc, type_code, tagid, gjdata, ks, js) if value)
 
-    platforms_ctx = platform_cfg()
     batch_msg = ""
     if (request.GET.get("classified") or "") == "1":
         batch_msg = (
@@ -298,7 +301,7 @@ def doc_search(request):
             "kw": kw_raw,
             "scope": scope,
             "jzmc": jzmc,
-            "type_filter": type_raw,
+            "type_filter": type_code,
             "tagid": tagid,
             "gjdata": gjdata.strftime("%Y-%m-%d") if gjdata else "",
             "docdataks": ks.strftime("%Y-%m-%d") if ks else "",
@@ -315,10 +318,7 @@ def doc_search(request):
             "scope_label": doc_scope.short_note(user),
             "reporter_options": _reporter_options(),
             "tag_options": list(Tag.objects.exclude(kind=1).order_by("kind", "id")),
-            "platform_options": [
-                {"key": str(key), "label": value[0]}
-                for key, value in sorted(platforms_ctx.items(), key=lambda item: int(item[0]))
-            ],
+            "platform_options": platform_service.choices(current_code=type_code),
             "next_url": request.get_full_path(),
             "odf_available": office_pdf.available(),
             "active_filters": active_filters,
@@ -338,8 +338,7 @@ def doc_preview(request, doc_id: int):
     # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
         raise Http404
-    platforms = platform_cfg()
-    dtype = doc_type_of(doc.type)
+    platform = platform_service.platform_for_doc(doc.type)
     status = status_of(doc.status)
     reporter = OAUser.objects.filter(pk=doc.Reporter).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])
@@ -353,8 +352,9 @@ def doc_preview(request, doc_id: int):
             "reporter": reporter,
             "play_date": fmt_play_date(doc.gjdata),
             "submit_time": fmt_datetime(doc.DocData),
-            "platform_name": platforms[dtype][0],
-            "platform_color": platforms[dtype][1],
+            "platform_name": platform["name"],
+            "platform_color": platform["color"],
+            "platform_icon": platform["icon"],
             "tags": tags,
             "status": status,
             "status_text": {1: "已通过", 2: "未通过"}.get(status, "未审"),

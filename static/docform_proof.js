@@ -20,7 +20,7 @@
   const proofUrl = bar.getAttribute('data-proof-url') || '';
   if (!form || !body || !hidden || !idsInput || !proofUrl) { return; }
 
-  const PLATFORMS = [['0', '标准'], ['1', '新媒']];
+  let PLATFORMS = [];
   const STATUSES = [['0', '未审'], ['1', '已通过'], ['2', '未通过']];
 
   const toast = (msg) => {
@@ -102,6 +102,7 @@
       )))
       .then((data) => {
         if (!data || !data.ok) { throw new Error((data && data.msg) || '加载失败'); }
+        PLATFORMS = (data.platforms || []).map((item) => [String(item.code), item.label]);
         render(data.rows);
         submitBtn.disabled = false;
       })

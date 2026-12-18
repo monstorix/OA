@@ -1094,9 +1094,7 @@ const KIND_TYPE = 2;
 const tagKind = (t) => (t && typeof t.kind === 'number' ? t.kind : 3);
 const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
 
-// 平台标签（标准/新媒）变更时同步隐藏域与选中态，供打印/导出与视觉取用。
-// 选择器必须与模板/CSS 的 .doc-plat-opt 一致——旧写法 .plat-opt 匹配不到，
-// 表现为「能切换但按钮不变色」，看起来像按钮没反应。
+// 平台变更时同步隐藏域与选中态，供打印/导出与视觉取用；值使用平台字符串编码。
 const docTypeVal = document.getElementById('docTypeVal');
 // 平台切换（btn-check 分段控件）的选中态由 :checked 原生驱动；这里只同步隐藏域
 const doctypeTouched = document.getElementById('doctypeTouched');
@@ -1232,7 +1230,7 @@ const preparePrintForm = () => {
   }
   const title = document.getElementById('DocTitle').value || '未命名稿件';
   const reporter = document.getElementById('ReporterName').value || '';
-  const docType = document.getElementById('docTypeVal').value || '0';
+  const docType = document.getElementById('docTypeVal').value || '';
   const tags = tagSel
     .map((id) => tagById(id))
     .filter((t) => t)
@@ -1305,12 +1303,14 @@ const returnToList = () => {
 
   function currentPlatform() {
     const checked = document.querySelector('input[name="doctype"]:checked');
-    return checked ? checked.value : '0';
+    if (checked) { return checked.value; }
+    return docTypeVal ? docTypeVal.value : '';
   }
 
-  function acceptPlatform(value) {
+  function acceptPlatform(code) {
+    const target = String(code == null ? '' : code);
     document.querySelectorAll('input[name="doctype"]').forEach((input) => {
-      if (input.value === String(value)) {
+      if (input.value === target) {
         input.checked = true;
         input.dispatchEvent(new Event('change', { bubbles: true }));
       }
@@ -1328,11 +1328,14 @@ const returnToList = () => {
   function render() {
     box.innerHTML = '';
     const items = [];
-    if (state.platform && String(state.platform.value) !== String(currentPlatform())) {
+    const suggestedCode = state.platform
+      ? String(state.platform.code || state.platform.key || state.platform.value || '')
+      : '';
+    if (state.platform && suggestedCode !== String(currentPlatform())) {
       items.push({
-        label: '平台：' + (state.platform.label || state.platform.value),
+        label: '平台：' + (state.platform.label || suggestedCode),
         reason: state.platform.reason || '',
-        accept: () => acceptPlatform(state.platform.value),
+        accept: () => acceptPlatform(suggestedCode),
       });
     }
     if (state.type && Number(currentTypeId()) !== Number(state.type.tag_id)) {

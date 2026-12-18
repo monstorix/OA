@@ -52,7 +52,7 @@ from core.output.sources import Source
 from core.output.templates import RESERVE_KEEP, resolve_template_info_for
 from core.output.xml_text import xml_text
 from core.siteconfig import site_name
-from core.tagconfig import platform_cfg
+from core import platforms as platform_service
 
 # 打印校订：一次最多打开多少篇的校订表（零星修改，不做批量改元数据）
 MAX_PROOF = 50
@@ -123,17 +123,17 @@ def _docform_items(context: dict, docs, overrides: dict | None = None) -> list[d
     ``overrides`` 是打印校订层（``{doc_id: {field: value}}``），只在本次
     渲染时覆盖取值，不触碰稿件本身。
     """
-    platforms = platform_cfg()
-    names = {key: value[0] for key, value in platforms.items()}
     items = []
     for index, doc in enumerate(docs, start=1):
-        values = _doc_values(doc, title_prefix_for("docform"), names)
+        values = _doc_values(doc, title_prefix_for("docform"))
         correction = (overrides or {}).get(str(doc.id), {})
-        platform = 1 if to_int(doc.type, 0) == 1 else 0
+        platform = platform_service.platform_for_doc(doc.type)
         if "platform" in correction:
-            platform = 1 if correction["platform"] == "1" else 0
-        type_name = names.get(platform, "标准")
-        doctype = "新媒体稿件" if platform == 1 else "标准稿件"
+            chosen = platform_service.resolve_platform(correction["platform"])
+            if chosen is not None:
+                platform = chosen
+        type_name = platform["name"]
+        doctype = platform_service.doctype_label(platform)
         if "title" in correction:
             # 校订框里显示的就是打印标题（已含平台/标签前缀），改后整串以输入为准
             values["title_raw"] = correction["title"]
@@ -336,7 +336,17 @@ def _docform_overrides_from_post(request, docs) -> dict:
                 fields[field] = request.POST.get(name)
         if fields:
             raw[str(doc.id)] = fields
-    return docform_overrides({"d": raw}, [doc.id for doc in docs])
+    return docform_overrides(
+        {"d": raw}, [doc.id for doc in docs], platform_values=_platform_values()
+    )
+
+
+def _platform_values() -> set[str]:
+    values: set[str] = set()
+    for item in platform_service.all_platforms():
+        values.add(item["code"])
+        values.add(str(item["legacy_type"]))
+    return values
 
 
 def _docform_overrides_from_get(request, docs) -> dict:
@@ -344,7 +354,10 @@ def _docform_overrides_from_get(request, docs) -> dict:
     raw = (request.GET.get("ov") or "").strip()
     if not raw:
         return {}
-    return docform_overrides(decode_corrections(raw), [doc.id for doc in docs])
+    return docform_overrides(
+        decode_corrections(raw), [doc.id for doc in docs],
+        platform_values=_platform_values(),
+    )
 
 
 @role_required()
@@ -371,12 +384,12 @@ def docform_proof_data(request):
     if not docs:
         return JsonResponse({"ok": False, "msg": "没有可校订的稿件"}, status=400,
                             json_dumps_params={"ensure_ascii": False})
-    names = {key: value[0] for key, value in platform_cfg().items()}
     rows = []
     for index, doc in enumerate(docs, start=1):
         doc_values = _doc_values(
-            doc, title_prefix_for("docform"), names, with_content=False)
+            doc, title_prefix_for("docform"), with_content=False)
         status = to_int(doc.status, 0)
+        platform = platform_service.platform_for_doc(doc.type)
         rows.append({
             "id": doc.id,
             "seq": index,
@@ -384,12 +397,24 @@ def docform_proof_data(request):
             "title": doc_values["title"],
             "reporter": doc_values["reporter"],
             "gjdate": doc_values["gjdata"],
-            "platform": "1" if to_int(doc.type, 0) == 1 else "0",
+            "platform": platform["code"],
+            "platform_name": platform["name"],
+            "doctype_label": platform_service.doctype_label(platform),
             "status": str(status if status in (0, 1, 2) else 0),
             "tags": doc_values["tags"],
         })
-    response = JsonResponse({"ok": True, "rows": rows, "max": MAX_PROOF},
-                            json_dumps_params={"ensure_ascii": False})
+    response = JsonResponse(
+        {
+            "ok": True,
+            "rows": rows,
+            "max": MAX_PROOF,
+            "platforms": [
+                {"code": item["code"], "label": item["label"]}
+                for item in platform_service.choices(include_disabled=True)
+            ],
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
     response["Cache-Control"] = "no-store"
     return response
 

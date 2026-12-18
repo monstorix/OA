@@ -15,5 +15,9 @@ urlpatterns = [
     path("<int:tag_id>/delete/", tags_views.tag_delete, name="tag_delete"),
     path("kindfix/", tags_views.tag_kindfix, name="tag_kindfix"),
     path("typefix/", tags_views.tag_typefix, name="tag_typefix"),
-    path("platform/save/", tags_views.tag_platform_save, name="tag_platform_save"),
+    path("platform/add/", tags_views.tag_platform_add, name="tag_platform_add"),
+    path("platform/<str:code>/save/", tags_views.tag_platform_save, name="tag_platform_save"),
+    path("platform/<str:code>/toggle/", tags_views.tag_platform_toggle, name="tag_platform_toggle"),
+    path("platform/<str:code>/delete/", tags_views.tag_platform_delete, name="tag_platform_delete"),
+    path("platform/<str:code>/migrate/", tags_views.tag_platform_migrate, name="tag_platform_migrate"),
 ]

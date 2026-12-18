@@ -51,11 +51,12 @@ RUNDOWN_ITEM_FIELDS = {
     "remark": 255,
 }
 
-# 枚举字段只接受固定值；其余字段按文本处理。
+# 枚举字段只接受固定值；其余字段按文本处理。平台取值由调用方按当前平台表传入，
+# 缺省时兼容历史 0/1。
 DOCFORM_ENUMS = {
     "status": {"0", "1", "2"},
-    "platform": {"0", "1"},
 }
+DEFAULT_PLATFORM_VALUES = {"0", "1"}
 
 # C0/DEL + 孤立代理项 + U+FFFE/U+FFFF：这些字符不能被 lxml 写入 XML
 # （与 core/output/xml_text.py 同口径，这里是进入覆盖层的第一道过滤）
@@ -131,18 +132,24 @@ def _clean_fields(raw, fields: dict[str, int],
     return result
 
 
-def docform_overrides(payload: dict, valid_ids) -> dict[str, dict[str, str]]:
+def docform_overrides(payload: dict, valid_ids,
+                      platform_values=None) -> dict[str, dict[str, str]]:
     """提取稿件集合校订：只保留本次请求的稿件 id 与白名单字段。"""
     raw = payload.get("d") if isinstance(payload, dict) else None
     if not isinstance(raw, dict):
         return {}
     allowed = {str(value) for value in valid_ids}
+    enums = dict(DOCFORM_ENUMS)
+    enums["platform"] = (
+        set(platform_values) if platform_values is not None
+        else set(DEFAULT_PLATFORM_VALUES)
+    )
     result: dict[str, dict[str, str]] = {}
     for doc_id, fields in raw.items():
         key = str(doc_id)
         if key not in allowed:
             continue
-        cleaned = _clean_fields(fields, DOCFORM_FIELDS, DOCFORM_ENUMS)
+        cleaned = _clean_fields(fields, DOCFORM_FIELDS, enums)
         if cleaned:
             result[key] = cleaned
     return result

@@ -36,10 +36,9 @@ from core.doclist import status_of as _status
 from core.models import (
     Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Tag,
 )
-from core.tagconfig import platform_cfg as _platform_cfg
 from core.tagconfig import tag_color as _tag_color
 from core.common import is_editor, to_int, user_exists
-from core import doc_classify, htmlsan
+from core import doc_classify, htmlsan, platforms as platform_service
 import core.common as common
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
@@ -294,11 +293,13 @@ def doc_edit(request, doc_id: int = 0):
             )
         )
 
-    platforms = _platform_cfg()
+    if doc_id:
+        current_platform = platform_service.platform_for_doc(doc_type)
+    else:
+        current_platform = platform_service.default_platform()
+    platform_options = platform_service.choices(current_code=current_platform["code"])
     rules = doc_classify.load_rules()
-    classify_data = doc_classify.suggest_document(
-        title, content, rules, platform_names=platforms,
-    )
+    classify_data = doc_classify.suggest_document(title, content, rules)
     revision_items = _revision_items(doc_id, users_by_id, users_by_name) if doc_id else []
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count() if doc_id else 0
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
@@ -343,8 +344,8 @@ def doc_edit(request, doc_id: int = 0):
             ],
             "tag_json": ",".join(tag_json_parts),
             "tag_sel_csv": ",".join(str(x) for x in selected_tag_ids),
-            "platform0_name": platforms[0][0],
-            "platform1_name": platforms[1][0],
+            "platform_options": platform_options,
+            "doc_platform_code": current_platform["code"],
             "classify_data": classify_data,
             "revision_items": revision_items,
             "revision_total": revision_total,
@@ -502,9 +503,7 @@ def docs_classify_preview(request):
     title = (request.POST.get("title") or "").strip()
     content = htmlsan.clean(request.POST.get("content") or "")
     rules = doc_classify.load_rules()
-    suggestions = doc_classify.suggest_document(
-        title, content, rules, platform_names=_platform_cfg(),
-    )
+    suggestions = doc_classify.suggest_document(title, content, rules)
     return JsonResponse(
         {"ok": True, "suggestions": suggestions},
         json_dumps_params={"ensure_ascii": False},
@@ -525,7 +524,11 @@ def doc_save(request, doc_id: int = 0):
     content = htmlsan.clean(request.POST.get("EditorContent") or "")
     gjdata = _norm_date(request.POST.get("gjdata"))
     doctype_raw = (request.POST.get("doctype") or "").strip()
-    doc_type = None if doctype_raw == "" else (1 if doctype_raw == "1" else 0)
+    if doctype_raw == "":
+        doc_type = None
+    else:
+        chosen_platform = platform_service.resolve_platform(doctype_raw)
+        doc_type = int(chosen_platform["legacy_type"]) if chosen_platform else None
     status_raw = (request.POST.get("status") or "").strip()
     status = int(status_raw) if is_editor and status_raw in ("0", "1", "2") else None
     base_ver = to_int(request.POST.get("baseVer"), 0)
@@ -543,23 +546,21 @@ def doc_save(request, doc_id: int = 0):
     )
 
     # 保存时按已启用的「自动补齐」规则补齐空缺分类；不覆盖编辑已选值。
-    platforms = _platform_cfg()
+    default_legacy = platform_service.default_legacy_type()
     auto_rules = [rule for rule in doc_classify.load_rules() if rule.auto_fill]
-    auto_sug = doc_classify.suggest_document(
-        title, content, auto_rules, platform_names=platforms,
-    )
+    auto_sug = doc_classify.suggest_document(title, content, auto_rules)
     doctype_touched = (request.POST.get("doctypeTouched") or "").strip() == "1"
     if doc_id == 0:
         if not doctype_touched and auto_sug["platform"]:
             doc_type = int(auto_sug["platform"]["value"])
         elif doc_type is None:
-            doc_type = 0
+            doc_type = default_legacy
     elif (
         not doctype_touched
         and auto_sug["platform"]
-        and int(existing_type or 0) == 0
+        and int(existing_type or 0) == default_legacy
     ):
-        # 平台默认按标准处理：仅在当前仍为默认标准时由规则推导新平台
+        # 仅在稿件仍为默认平台时由规则推导新平台
         doc_type = int(auto_sug["platform"]["value"])
 
     if auto_sug["type"] or auto_sug["columns"]:
