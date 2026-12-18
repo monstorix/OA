@@ -299,13 +299,12 @@
       </div>
       <div class="table-card">
         <div class="table-responsive">
-          <table class="table table-hover table-sm mb-0">
+          <table class="table table-hover table-sm align-middle mb-0">
             <thead>
               <tr>
-                <th scope="col" class="w-2 text-center">主记者</th>
-                <th scope="col" class="w-2 text-center">合作</th>
+                <th scope="col" class="w-5 text-center text-nowrap">主记者</th>
+                <th scope="col" class="w-4 text-center text-nowrap">合作</th>
                 <th scope="col">作者</th>
-                <th scope="col" class="w-8">身份组</th>
               </tr>
             </thead>
             <tbody id="repListBox">
@@ -321,11 +320,13 @@
                            {% if u.id in bound_ids or u.id == main_uid %} checked{% endif %}
                            aria-label="将 {{ u.username }} 设为合作记者">
                   </td>
-                  <td>{{ u.username }}</td>
-                  <td class="small fg-3">{{ u.group }}</td>
+                  <td>
+                    <span>{{ u.username }}</span>
+                    <span class="small fg-3 ms-1">{{ u.group }}</span>
+                  </td>
                 </tr>
               {% empty %}
-                <tr><td colspan="4" class="fg-3 text-center py-3">暂无作者账号</td></tr>
+                <tr><td colspan="3" class="fg-3 text-center py-3">暂无作者账号</td></tr>
               {% endfor %}
             </tbody>
           </table>
