@@ -16,7 +16,7 @@ from django.urls import reverse
 from core import rbac
 from core.auth import populate_session
 from core.models import (
-    Doc, DocEditTabLock, DocReporter, DocTag, OAUser, Platform, Tag, TagRule,
+    Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Platform, Tag, TagRule,
 )
 
 pytestmark = pytest.mark.integration
@@ -73,6 +73,38 @@ def test_edit_page_lock_indicator_lives_in_header(editor_client):
     assert "__other_editor__ 正在编辑" in html
     assert 'data-bs-toggle="menu"' in html
     assert 'class="alert theme-warning" id="editLockBanner"' not in html
+
+
+def test_doc_lock_heartbeat_exposes_latest_version(editor_client):
+    doc = _make_doc("__sync_version__")
+    editor = OAUser.objects.get(username="__classify_editor__")
+    url = reverse("docs_edit_lock", args=[doc.id])
+    first = editor_client.get(url, {"act": "hb"})
+    assert first.status_code == 200
+    state = first.json()["doc"]
+    assert state["id"] == doc.id
+    assert state["ver"] == int(doc.ver)
+    assert state["row_ver"] == int(doc.row_ver)
+
+    new_ver = int(doc.ver) + 1
+    new_row = int(doc.row_ver) + 1
+    Doc.objects.filter(pk=doc.id).update(
+        ver=new_ver, row_ver=new_row,
+        modder=editor.id, modtime=datetime.now(),
+    )
+    DocRevision.objects.create(
+        doc_id=doc.id, ver=new_ver, editor_id=editor.id,
+        editor_name="__sync_author__", edit_time=datetime.now(),
+        diff_html="", content="<p>updated</p>",
+    )
+    second = editor_client.get(url, {"act": "hb"}).json()["doc"]
+    assert second["ver"] == new_ver
+    assert second["row_ver"] == new_row
+    assert second["changed_by"] == "__sync_author__"
+
+    html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert 'data-doc-ver="%d"' % new_ver in html
+    assert 'data-row-ver="%d"' % new_row in html
 
 
 def test_editor_reporter_dialog_filters_inactive_accounts(editor_client):

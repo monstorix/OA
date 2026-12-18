@@ -804,6 +804,9 @@ const initDraftGuard = () => {
   maybeOfferDraft();
 };
 
+// 供协作文档心跳判断当前页面是否有未保存修改（有则不自动刷新，改为提示）
+window.docIsDirty = () => !!(draftReady && draftSignature() !== draftBaseline);
+
 // —— 字数统计（编辑预估稿件长度用） ——
 // 口径与 Word「字数」一致：中日韩字符/全角符号逐个计 1，连续西文字母/数字串计 1 个词；
 // 空白与半角标点不计。取 editor.getText() 纯文本统计，不受 HTML 标签干扰。

@@ -1,12 +1,16 @@
-/* docs_collab.js — 稿件编辑软锁（v2）
-   30 秒心跳登记本人正在编辑，并提示其他活跃编辑者；离开页面时释放。
-   仅作提示，不阻止编辑；保存冲突仍由服务端乐观锁处理。 */
+/* docs_collab.js — 稿件编辑软锁与版本同步（v2）
+   15 秒心跳登记本人正在编辑、提示其他活跃编辑者，并检查稿件版本变化；
+   离开页面时释放锁。无未保存修改且可见时自动载入新版，避免继续阅读旧版；
+   有未保存修改时只提示，保存冲突仍由服务端乐观锁处理。 */
 (function () {
   'use strict';
 
   var docId = parseInt(document.body.dataset.docId || '0', 10);
   var lockUrl = document.body.dataset.lockUrl || '';
   if (!docId || !lockUrl) { return; }
+  var HEARTBEAT_MS = 15000;
+  var pageVer = parseInt(document.body.dataset.docVer || '0', 10) || 0;
+  var pageRowVer = parseInt(document.body.dataset.rowVer || '0', 10) || 0;
 
   /* 每个标签页一个稳定标识：sessionStorage 在同一标签页刷新后保留，
      新标签页为空则新生成；服务端按 (doc,user,tab) 维护锁。 */
@@ -103,6 +107,79 @@
     banner.appendChild(menu);
   }
 
+  function isPageDirty() {
+    return typeof window.docIsDirty === 'function' ? !!window.docIsDirty() : false;
+  }
+
+  function reloadForUpdate() {
+    window.location.reload();
+  }
+
+  function requestUpdateReload() {
+    if (!isPageDirty()) {
+      reloadForUpdate();
+      return;
+    }
+    var message = '稿件已被他人更新，载入最新版将放弃当前未保存的修改，确认继续？';
+    if (window.uiConfirm) {
+      window.uiConfirm(message).then(function (ok) { if (ok) { reloadForUpdate(); } });
+    } else if (window.confirm(message)) {
+      reloadForUpdate();
+    }
+  }
+
+  function ensureUpdateBanner() {
+    var banner = document.getElementById('docUpdateBanner');
+    if (banner) { return banner; }
+    banner = document.createElement('div');
+    banner.id = 'docUpdateBanner';
+    banner.className = 'position-relative';
+    var actions = document.querySelector('.app-page-actions');
+    if (actions) {
+      actions.insertBefore(banner, actions.firstChild);
+    } else {
+      var form = document.forms.myform;
+      if (form && form.parentNode) {
+        form.parentNode.insertBefore(banner, form);
+      } else {
+        document.body.prepend(banner);
+      }
+    }
+    return banner;
+  }
+
+  function renderDocUpdate(doc) {
+    if (!doc) { return; }
+    var serverVer = parseInt(doc.ver || '0', 10) || 0;
+    var serverRowVer = parseInt(doc.row_ver || '0', 10) || 0;
+    if (!(serverRowVer > pageRowVer || serverVer > pageVer)) { return; }
+    var banner = ensureUpdateBanner();
+    banner.textContent = '';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-subtle theme-info btn-sm';
+    var who = doc.changed_by || '';
+    var when = doc.changed_at || '';
+    btn.title = '点击载入最新版' + (who || when ? '（' + [who, when].filter(Boolean).join(' · ') + '）' : '');
+    var icon = document.createElement('i');
+    icon.className = 'bi bi-arrow-clockwise me-1';
+    icon.setAttribute('aria-hidden', 'true');
+    var label = document.createElement('span');
+    label.textContent = serverVer > pageVer
+      ? '稿件已更新至 v' + serverVer
+      : '稿件信息已更新';
+    btn.appendChild(icon);
+    btn.appendChild(label);
+    btn.addEventListener('click', requestUpdateReload);
+    banner.appendChild(btn);
+
+    // 无未保存修改且页面可见、未打开弹窗/菜单时，直接载入最新版
+    var busy = !!document.querySelector('dialog[open], .menu.show');
+    if (!isPageDirty() && !busy && document.visibilityState !== 'hidden') {
+      reloadForUpdate();
+    }
+  }
+
   function heartbeat() {
     fetch(endpoint('hb'), { cache: 'no-store' })
       .then(function (response) {
@@ -112,12 +189,17 @@
       .then(function (data) {
         if (!data || !data.ok) { return; }
         renderOthers(data.others || []);
+        if (data.doc) { renderDocUpdate(data.doc); }
       })
       .catch(function () { /* 心跳失败静默，下一轮再试 */ });
   }
 
   heartbeat();
-  setInterval(heartbeat, 30000);
+  setInterval(heartbeat, HEARTBEAT_MS);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') { heartbeat(); }
+  });
+  window.addEventListener('focus', heartbeat);
   window.addEventListener('pagehide', release);
   /* 只在这里释放锁：beforeunload 在用户点「取消」留在页面时也会触发，
      若在那里释放会造成「人还在、锁没了」。bfcache 恢复后重新登记。 */

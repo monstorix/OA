@@ -1,7 +1,7 @@
 {% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编辑稿件 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-doc-id="{{ doc_id }}" data-user-id="{{ current_user.id }}" data-collab="0" data-editor-page="1"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
+{% block body_attrs %} data-doc-id="{{ doc_id }}" data-user-id="{{ current_user.id }}" data-collab="0" data-editor-page="1" data-doc-ver="{{ base_ver }}" data-row-ver="{{ row_ver }}"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'vendor/wangeditor/style.css' %}">

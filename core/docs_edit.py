@@ -114,8 +114,48 @@ def _active_locks(doc_id: int, user_id: int) -> list[dict]:
         for row in rows
     ]
 
+def _doc_version_state(doc_id: int) -> dict | None:
+    """供编辑页心跳比对的稿件版本信息（不含正文，避免大字段传输）。"""
+    row = (
+        Doc.objects.filter(pk=doc_id)
+        .values("ver", "row_ver", "modder", "modtime")
+        .first()
+    )
+    if row is None:
+        return None
+    rev = (
+        DocRevision.objects.filter(doc_id=doc_id)
+        .order_by("-id")
+        .values("editor_name", "edit_time")
+        .first()
+    )
+    changed_by = ""
+    changed_at = None
+    modtime = row.get("modtime")
+    rev_time = rev.get("edit_time") if rev else None
+    if rev_time and (not modtime or rev_time >= modtime):
+        changed_by = rev.get("editor_name") or ""
+        changed_at = rev_time
+    elif modtime:
+        changed_at = modtime
+        if row.get("modder"):
+            changed_by = (
+                OAUser.objects.filter(pk=row["modder"])
+                .values_list("username", flat=True)
+                .first()
+                or ""
+            )
+    return {
+        "id": doc_id,
+        "ver": to_int(row.get("ver"), 0),
+        "row_ver": to_int(row.get("row_ver"), 0),
+        "changed_by": changed_by,
+        "changed_at": _fmt_datetime(changed_at),
+    }
+
+
 def doc_edit_lock(request, doc_id: int):
-    """编辑软锁心跳：按标签页登记/释放，返回其他活跃编辑者（按用户聚合）。"""
+    """编辑软锁心跳：登记/释放锁，同时下发稿件最新版本供其他阅读页感知更新。"""
     user = request.user
     if not getattr(user, "is_authenticated", False):
         return JsonResponse({"ok": False}, status=401)
@@ -142,7 +182,11 @@ def doc_edit_lock(request, doc_id: int):
             )
 
     others = [] if act == "release" else _active_locks(doc_id, user.id)
-    return JsonResponse({"ok": True, "others": others}, json_dumps_params={"ensure_ascii": False})
+    payload = {"ok": True, "others": others}
+    doc_state = _doc_version_state(doc_id)
+    if doc_state is not None:
+        payload["doc"] = doc_state
+    return JsonResponse(payload, json_dumps_params={"ensure_ascii": False})
 
 def _own_ok(user, doc) -> bool:
     """能否改这份稿件：判定逻辑在 `core.scope.can_edit`（列表按钮共用同一口径）。"""
