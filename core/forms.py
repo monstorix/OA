@@ -853,7 +853,7 @@ class RoleGroupForm(forms.Form):
                     "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。")
             from core import rbac
 
-            if key in rbac.load_config(force=True)["groups"]:
+            if rbac.group_exists(key, force=True):
                 raise forms.ValidationError("该组标识已存在。")
             return key
         if raw not in perms_cat.DEFAULT_GROUPS and not _ROLE_KEY_RE.match(raw or ""):

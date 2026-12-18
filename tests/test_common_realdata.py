@@ -21,7 +21,7 @@ def test_user_create_form_matches_migration_contract(admin_client):
     from core.forms import UserCreateForm
     from core.models import OAUser
 
-    groups = [{"key": key} for key in rbac.load_config()["groups"]]
+    groups = [{"key": row["key"]} for row in rbac.group_list()]
 
     def err(**kwargs):
         data = {

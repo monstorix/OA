@@ -32,17 +32,7 @@ ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-
 
 def _groups() -> list[dict]:
     """可选身份组（来自 /roles/ 的配置）。"""
-    config = rbac.load_config()
-    order = ["admin", "editor", "reporter"]
-    keys = sorted(config["groups"], key=lambda k: (order.index(k) if k in order else 99, k))
-    return [{"key": k, "label": config["groups"][k]["label"]} for k in keys]
-
-def _group_label(key: str) -> str:
-    return rbac.load_config()["groups"].get(key, {}).get("label", key)
-
-def _has_roles_perm(group_key: str) -> bool:
-    perms = rbac.load_config()["groups"].get(group_key, {}).get("perms", set())
-    return "roles.manage" in perms
+    return [{"key": row["key"], "label": row["label"]} for row in rbac.group_list()]
 
 def _admin_count(exclude_uid: int = 0) -> int:
     """还有几个账号能管权限（用于“至少保留一名”守卫）。"""
@@ -50,7 +40,7 @@ def _admin_count(exclude_uid: int = 0) -> int:
     for user in OAUser.objects.all():
         if user.id == exclude_uid:
             continue
-        if _has_roles_perm(rbac.group_key_for(user)):
+        if rbac.group_has_perm(rbac.group_key_for(user), "roles.manage"):
             count += 1
     return count
 
@@ -115,7 +105,7 @@ def user_list(request):
             "id": u.id,
             "username": u.username or "",
             "group_key": group_key,
-            "group_label": _group_label(group_key),
+            "group_label": rbac.group_label(group_key),
             "role_class": ROLE_TAG.get(group_key, "theme-secondary"),
             "doc_count": doc_counts.get(u.id, 0),
             "is_self": u.id == request.user.id,
@@ -200,7 +190,10 @@ def user_edit(request, uid: int):
             is_self=is_self,
             current_group=current_group,
             admin_count_without_target=_admin_count(exclude_uid=target.id),
-            role_capable_groups={g["key"] for g in groups if _has_roles_perm(g["key"])},
+            role_capable_groups={
+                g["key"] for g in groups
+                if rbac.group_has_perm(g["key"], "roles.manage")
+            },
         )
         if form_obj.is_valid():
             data = form_obj.cleaned_data
@@ -244,7 +237,8 @@ def user_delete(request, uid: int):
         return redirect(reverse("user_list") + "?msg=missing")
     if target.id == request.user.id:
         return redirect(reverse("user_list") + "?msg=self")
-    if _has_roles_perm(rbac.group_key_for(target)) and _admin_count(exclude_uid=target.id) <= 0:
+    if (rbac.group_has_perm(rbac.group_key_for(target), "roles.manage")
+            and _admin_count(exclude_uid=target.id) <= 0):
         return redirect(reverse("user_list") + "?msg=lastadmin")
     doc_count = Doc.objects.filter(reporter_id=target.id).count()
     bind_count = DocReporter.objects.filter(user_id=target.id).count()

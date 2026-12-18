@@ -37,18 +37,16 @@ def _catalog_by_group(checked: set[str]) -> list[dict]:
     return blocks
 
 
-def _groups_view(config: dict) -> list[dict]:
-    ordered = sorted(
-        config["groups"].items(), key=lambda kv: (not kv[1]["builtin"], kv[0])
-    )
+def _groups_view(groups: list[dict]) -> list[dict]:
+    ordered = sorted(groups, key=lambda row: (not row["builtin"], row["key"]))
     return [
         {
-            "key": key,
-            "label": spec["label"],
-            "builtin": spec["builtin"],
-            "count": len(spec["perms"]),
+            "key": row["key"],
+            "label": row["label"],
+            "builtin": row["builtin"],
+            "count": len(row["perms"]),
         }
-        for key, spec in ordered
+        for row in ordered
     ]
 
 
@@ -93,8 +91,9 @@ def roles_page(request):
                         rbac.set_user_group(uid, (value or "").strip())
             return redirect(reverse("roles_page") + "?view=users&msg=user")
 
-    config = rbac.load_config(force=True)
-    groups = _groups_view(config)
+    group_rows = rbac.group_list(force=True)
+    groups = _groups_view(group_rows)
+    group_map = {row["key"]: row for row in group_rows}
 
     # 左侧菜单当前项：view=groups（默认）/ users
     view = (request.GET.get("view") or "").strip()
@@ -102,9 +101,9 @@ def roles_page(request):
         view = "groups"
 
     active_key = (request.GET.get("g") or "").strip()
-    if active_key not in config["groups"]:
+    if active_key not in group_map:
         active_key = groups[0]["key"] if groups else ""
-    active = config["groups"].get(active_key) or {"label": "", "perms": set(), "builtin": False}
+    active = group_map.get(active_key) or {"label": "", "perms": set(), "builtin": False}
 
     context = {
         "groups": groups,
@@ -126,7 +125,7 @@ def roles_page(request):
                 "username": user.username or "",
                 "group_key": rbac.group_key_for(user),
                 "group_label": rbac.label_for(user),
-                "override": config["users"].get(str(user.id), ""),
+                "override": rbac.assigned_group_key(user.id),
             }
             for user in OAUser.objects.order_by("id")[:300]
         ]

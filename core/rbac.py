@@ -1,8 +1,7 @@
 """身份组与权限适配层：底层使用 Django `auth_group` / `auth_permission`。
 
-历史接口（`load_config` / `has_perm` / `save_group` / `set_user_group`）保持不变，
-便于现有视图与模板继续使用「docs.view」这类权限键；实际存储已经迁入 Django
-原生权限表：
+对外提供面向权限与身份组的小型查询接口，视图与模板继续使用
+「docs.view」这类权限键；实际存储为 Django 原生权限表：
 
 - 权限：`auth_permission`（归属 `core/rbac` ContentType，codename 即权限键）；
 - 身份组：`auth_group` + `auth_group_permissions`；
@@ -55,7 +54,7 @@ def _permission_map() -> dict[str, Permission]:
     return existing
 
 
-def _default_config() -> dict:
+def _default_snapshot() -> dict:
     return {
         "groups": {
             key: {
@@ -69,10 +68,10 @@ def _default_config() -> dict:
     }
 
 
-def _build_config() -> dict:
-    """从 Django auth 表构建与旧接口同形的配置字典。"""
-    config = _default_config()
-    config["groups"] = {}
+def _build_snapshot() -> dict:
+    """从 Django auth 表构建组定义与用户指派快照（仅内部缓存使用）。"""
+    snapshot = _default_snapshot()
+    snapshot["groups"] = {}
     perm_keys = set(perms_cat.PERM_KEYS)
 
     profiles = {
@@ -86,7 +85,7 @@ def _build_config() -> dict:
             if perm.codename in perm_keys
         }
         default_label = perms_cat.DEFAULT_GROUPS.get(group.name, {}).get("label")
-        config["groups"][group.name] = {
+        snapshot["groups"][group.name] = {
             "label": profiles.get(group.id) or default_label or group.name,
             "perms": perms,
             "builtin": group.name in perms_cat.DEFAULT_GROUPS,
@@ -96,39 +95,97 @@ def _build_config() -> dict:
     for user in User.objects.order_by("id").prefetch_related("groups").only("id"):
         groups = list(user.groups.all())
         if groups:
-            config["users"][str(user.id)] = groups[0].name
-    return config
+            snapshot["users"][str(user.id)] = groups[0].name
+    return snapshot
 
 
-def load_config(force: bool = False) -> dict:
+def _snapshot(force: bool = False) -> dict:
     if not force:
         cached = cache.get(_CACHE_KEY)
         if cached is not None:
             return cached
 
     try:
-        config = _build_config()
-        if not config["groups"]:
-            config = _default_config()
+        snapshot = _build_snapshot()
+        if not snapshot["groups"]:
+            snapshot = _default_snapshot()
     except Exception:  # noqa: BLE001 —— 认证表异常时退回默认，不让整站 500
-        config = _default_config()
+        snapshot = _default_snapshot()
 
-    cache.set(_CACHE_KEY, config, _CACHE_TIMEOUT)
-    return config
+    cache.set(_CACHE_KEY, snapshot, _CACHE_TIMEOUT)
+    return snapshot
+
+
+# ---------------------------------------------------------------- 查询接口
+def group_list(force: bool = False) -> list[dict]:
+    """全部身份组（内置 admin/editor/reporter 在前，自定义组按 key 排序）。"""
+    groups = _snapshot(force)["groups"]
+    order = {"admin": 0, "editor": 1, "reporter": 2}
+    keys = sorted(groups, key=lambda key: (order.get(key, len(order)), key))
+    return [
+        {
+            "key": key,
+            "label": groups[key]["label"],
+            "perms": frozenset(groups[key]["perms"]),
+            "builtin": bool(groups[key]["builtin"]),
+        }
+        for key in keys
+    ]
+
+
+def group_spec(key: str, force: bool = False) -> dict | None:
+    """按 key 取单个身份组定义；不存在返回 None。"""
+    spec = _snapshot(force)["groups"].get(key)
+    if spec is None:
+        return None
+    return {
+        "key": key,
+        "label": spec["label"],
+        "perms": frozenset(spec["perms"]),
+        "builtin": bool(spec["builtin"]),
+    }
+
+
+def group_exists(key: str, force: bool = False) -> bool:
+    return key in _snapshot(force)["groups"]
+
+
+def group_label(key: str) -> str:
+    spec = _snapshot()["groups"].get(key)
+    return spec["label"] if spec else key
+
+
+def group_has_perm(key: str, perm: str) -> bool:
+    spec = _snapshot()["groups"].get(key)
+    return bool(spec and perm in spec["perms"])
+
+
+def assigned_group_key(uid: int) -> str:
+    """用户在 auth_user_groups 中被直接指派的组 key；无指派返回空串。"""
+    if not uid:
+        return ""
+    return _snapshot().get("users", {}).get(str(uid), "")
 
 
 def group_key_for(user) -> str:
     """用户 → 身份组 key（无指派时回退内置 reporter）。"""
-    config = load_config()
+    snapshot = _snapshot()
     uid = getattr(user, "id", None)
-    key = config["users"].get(str(uid), "reporter") if uid else "reporter"
-    return key if key in config["groups"] else "reporter"
+    key = snapshot["users"].get(str(uid), "reporter") if uid else "reporter"
+    return key if key in snapshot["groups"] else "reporter"
 
 
 def group_of(user) -> dict:
-    config = load_config()
+    snapshot = _snapshot()
     key = group_key_for(user)
-    return config["groups"].get(key) or config["groups"]["reporter"]
+    spec = snapshot["groups"].get(key) or snapshot["groups"].get("reporter")
+    if spec is None:
+        spec = _default_snapshot()["groups"]["reporter"]
+    return {
+        "label": spec["label"],
+        "perms": frozenset(spec["perms"]),
+        "builtin": bool(spec["builtin"]),
+    }
 
 
 def label_for(user) -> str:

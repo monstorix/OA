@@ -112,16 +112,16 @@ def test_roles_forms_new_save_and_delete(db):
         "action": "new_group", "key": "form_group", "label": "表单组",
     })
     assert created.status_code == 302 and "msg=created" in created["Location"]
-    assert "form_group" in rbac.load_config(force=True)["groups"]
+    assert rbac.group_spec("form_group", force=True) is not None
 
     saved = client.post(reverse("roles_page"), {
         "action": "save_group", "key": "form_group", "label": "表单组2",
         "perm": ["docs.view", "bogus.perm"],
     })
     assert saved.status_code == 302 and "msg=saved" in saved["Location"]
-    config = rbac.load_config(force=True)
-    assert config["groups"]["form_group"]["label"] == "表单组2"
-    assert config["groups"]["form_group"]["perms"] == {"docs.view"}
+    spec = rbac.group_spec("form_group", force=True)
+    assert spec["label"] == "表单组2"
+    assert spec["perms"] == {"docs.view"}
 
     builtin = client.post(reverse("roles_page"), {
         "action": "delete_group", "key": "reporter",
@@ -133,7 +133,7 @@ def test_roles_forms_new_save_and_delete(db):
         "action": "delete_group", "key": "form_group",
     })
     assert deleted.status_code == 302 and "msg=deleted" in deleted["Location"]
-    assert "form_group" not in rbac.load_config(force=True)["groups"]
+    assert rbac.group_spec("form_group", force=True) is None
 
 
 def test_rundown_view_and_edit_are_split(viewer_client, rundown_viewer_client):

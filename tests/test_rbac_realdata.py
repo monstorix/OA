@@ -94,8 +94,8 @@ def test_page_guards(users):
 
 def test_group_grant_and_user_override_restore(users):
     reporter = users["reporter"]
-    original = set(rbac.load_config(force=True)["groups"]["reporter"]["perms"])
-    original_override = rbac.load_config(force=True)["users"].get(str(reporter.id), "")
+    original = set(rbac.group_spec("reporter", force=True)["perms"])
+    original_override = rbac.assigned_group_key(reporter.id)
     try:
         rbac.save_group("reporter", "记者", original | {"docs.delete"})
         rbac.bust_cache()

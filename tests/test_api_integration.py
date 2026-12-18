@@ -689,9 +689,9 @@ def test_rbac_uses_django_auth_tables(db):
 
     rbac.save_group("custom_test", "测试组", {"docs.view"})
     rbac.bust_cache()
-    config = rbac.load_config(force=True)
-    assert config["groups"]["custom_test"]["label"] == "测试组"
-    assert config["groups"]["custom_test"]["perms"] == {"docs.view"}
+    spec = rbac.group_spec("custom_test", force=True)
+    assert spec["label"] == "测试组"
+    assert spec["perms"] == {"docs.view"}
     rbac.delete_group("custom_test")
     rbac.bust_cache()
-    assert "custom_test" not in rbac.load_config(force=True)["groups"]
+    assert rbac.group_spec("custom_test", force=True) is None
