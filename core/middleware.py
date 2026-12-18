@@ -1,21 +1,11 @@
-"""请求级中间件：会话用户挂载 + 慢请求日志 + 旧浏览器承接。"""
+"""请求级中间件：慢请求日志 + 旧浏览器承接（用户挂载已交给 Django AuthenticationMiddleware）。"""
 
 import logging
 import time
 
 from django.shortcuts import render
 
-from core.auth import AnonymousOAUser, load_current_user
 from core.legacy import force_url, should_intercept
-
-
-class CurrentUserMiddleware:
-    def __init__(self, get_response):
-        self.get_response = get_response
-
-    def __call__(self, request):
-        request.user = load_current_user(request.session) or AnonymousOAUser()
-        return self.get_response(request)
 
 
 class LegacyBrowserMiddleware:

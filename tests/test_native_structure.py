@@ -36,16 +36,24 @@ def _model_tables() -> set[str]:
 POST_0001_TABLES = {
     "api_token", "api_token_audit", "doc_clean_log", "output_tpl",
     "form_type", "static_token", "login_attempts", "doc_edit_tab_locks",
-    "tag_rules", "platforms",
-}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020 / 0021（含自动多对多表）
+    "tag_rules", "platforms", "role_profiles",
+}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020 / 0021 / 0023（含自动多对多表）
 # 0001 建出、后由 0012 拆除的旧网页版式表。
 REMOVED_TABLES = {"rundown_tpl", "docform_tpl"}
+
+
+def _frozen_tables(tables) -> set[str]:
+    # 0001 冻结 DDL 仍用历史表名 oauser；0023 已将其重命名为 users。
+    return {
+        "users" if name == "oauser" else name
+        for name, _ in tables
+    }
 
 
 def test_mariadb_frozen_ddl_covers_models():
     from core.migrations._schema_mariadb import TABLES
 
-    ddl_tables = {name for name, _ in TABLES} | POST_0001_TABLES
+    ddl_tables = _frozen_tables(TABLES) | POST_0001_TABLES
     ddl_tables -= REMOVED_TABLES
     assert _model_tables() == ddl_tables, \
         "冻结 DDL 与模型表不一致：缺 %s / 多 %s" % (
@@ -55,7 +63,7 @@ def test_mariadb_frozen_ddl_covers_models():
 def test_postgres_frozen_ddl_covers_models():
     from core.migrations._schema_postgres import POST_DDL, TABLES as PG_TABLES
 
-    ddl_tables = {name for name, _ in PG_TABLES} | POST_0001_TABLES
+    ddl_tables = _frozen_tables(PG_TABLES) | POST_0001_TABLES
     ddl_tables -= REMOVED_TABLES
     assert _model_tables() == ddl_tables, \
         "PG DDL 与模型表不一致：缺 %s / 多 %s" % (

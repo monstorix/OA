@@ -18,8 +18,11 @@ HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `docstorage`
   它们；MariaDB 仅作冷归档保留。
 """
 
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
 from django.db import models
 from django.db.models import F, Func, Q
+from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from core.fields import NaiveDateTimeField
@@ -122,58 +125,85 @@ class Doc(models.Model):
         return f"{self.id}: {self.DocTitle or ''}"
 
 
-class OAUser(models.Model):
-    """用户表。身份组/权限不在旧库：见 `core.rbac`（存于 site_settings）。
+class OAUserManager(BaseUserManager):
+    """Django 自定义用户管理器。"""
 
-    旧库的 `urole`（中文角色名）与 `sflk` 已不再映射——v2 不读写这两列，
-    PG 库中也没有它们；身份组与权限统一见 `core.rbac`。
+    use_in_migrations = True
+
+    def _create_user(self, username, password, **extra_fields):
+        username = (username or "").strip()
+        if not username:
+            raise ValueError("用户名不能为空")
+        user = self.model(username=username, **extra_fields)
+        if password:
+            user.set_password(password)
+        else:
+            user.set_unusable_password()
+        user.save(using=self._db)
+        return user
+
+    def create_user(self, username, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        return self._create_user(username, password, **extra_fields)
+
+    def create_superuser(self, username, password=None, **extra_fields):
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        extra_fields.setdefault("is_active", True)
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("Superuser must have is_superuser=True.")
+        return self._create_user(username, password, **extra_fields)
+
+
+class OAUser(AbstractBaseUser, PermissionsMixin):
+    """原生 Django 自定义用户模型。
+
+    身份组与权限走 Django `auth.Group` / `auth.Permission` 表；`core.rbac`
+    作为兼容适配层保留旧权限键调用方式。密保字段与 `session_version` 是
+    业务扩展字段，保留以兼容注册/找回密码与多端强制下线。
     """
 
     id = models.AutoField(primary_key=True)
-    username = models.CharField(max_length=20, null=True, blank=True)
-    password = models.CharField(max_length=225, null=True, blank=True)
+    username = models.CharField(max_length=20, unique=True, db_collation="oa_ci")
+    security_question = models.CharField(max_length=100, null=True, blank=True)
+    security_answer = models.CharField(max_length=225, null=True, blank=True)
     # 会话代际：改密/管理员强制下线时 +1，旧会话的 auth hash 立即失效。
     session_version = models.IntegerField(default=0, db_default=0)
-    sec_q = models.CharField(max_length=100, null=True, blank=True)
-    sec_a = models.CharField(max_length=225, null=True, blank=True)
+    is_staff = models.BooleanField(default=False, db_default=False)
+    is_active = models.BooleanField(default=True, db_default=True)
+    email = models.EmailField(blank=True, default="")
+    date_joined = NaiveDateTimeField(default=timezone.now)
+    last_login = NaiveDateTimeField(null=True, blank=True)
 
-    # ---- 权限判定的对象方法（对齐 Django 的 user.has_perm(perm, obj) 形态）----
-    # 真实判定仍在 core.rbac（身份组 + 位掩码），这里只是让它长得像 Django，
-    # 视图与模板不必再 import rbac 才能提问。
-    def has_perm(self, perm: str, obj=None) -> bool:
-        from core import rbac
+    objects = OAUserManager()
 
-        return rbac.has_perm(self, perm, obj)
-
-    def has_perms(self, perms, obj=None) -> bool:
-        return all(self.has_perm(p, obj) for p in perms)
-
-    def get_session_auth_hash(self) -> str:
-        """与 Django 原生会话校验同形：口令或 session_version 变化即失效。
-
-        没有整体迁移到 `AbstractBaseUser`（旧库表与用户名唯一性约束都不允许），
-        但保留 Django 的 hash 语义，便于直接使用 login/update_session_auth_hash。
-        """
-        key_salt = "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash"
-        value = "%s:%s" % (self.password or "", self.session_version or 0)
-        return salted_hmac(key_salt, value, algorithm="sha256").hexdigest()
+    USERNAME_FIELD = "username"
+    REQUIRED_FIELDS = []
 
     class Meta:
         managed = True
-        db_table = "oauser"
+        db_table = "users"
         ordering = ["id"]
 
     def __str__(self) -> str:
         return self.username or f"#{self.id}"
 
-    # —— Django 模板与装饰器所需的最小用户协议 ——
-    @property
-    def is_authenticated(self) -> bool:
-        return True
+    def get_session_auth_hash(self) -> str:
+        """口令或 session_version 变化即让旧会话失效（兼容既有签名 Cookie）。"""
+        key_salt = "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash"
+        value = "%s:%s" % (self.password or "", self.session_version or 0)
+        return salted_hmac(key_salt, value, algorithm="sha256").hexdigest()
 
-    @property
-    def is_anonymous(self) -> bool:
-        return False
+    def has_perm(self, perm: str, obj=None) -> bool:
+        from core import rbac
+
+        if perm.startswith("core."):
+            perm = perm[len("core."):]
+        return rbac.has_perm(self, perm, obj)
+
+    def has_perms(self, perms, obj=None) -> bool:
+        return all(self.has_perm(p, obj) for p in perms)
 
     @property
     def role(self) -> str:
@@ -187,6 +217,19 @@ class OAUser(models.Model):
         from core import rbac
 
         return rbac.label_for(self)
+
+
+class RoleProfile(models.Model):
+    """Django auth Group 的业务显示名补充（Group 表本身只有 name 字段）。"""
+
+    group = models.OneToOneField(
+        "auth.Group", on_delete=models.CASCADE, related_name="role_profile"
+    )
+    label = models.CharField(max_length=60)
+
+    class Meta:
+        managed = True
+        db_table = "role_profiles"
 
 
 class LoginAttempt(models.Model):

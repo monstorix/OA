@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from django.contrib.auth import authenticate as django_authenticate
 from django.contrib.auth import login as django_login
+from django.contrib.auth import logout as django_logout
 from django.db import connection
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from core.auth import AnonymousOAUser
 from core.decorators import role_required
 from core.login_throttle import (
     clear_failures,
@@ -62,10 +62,7 @@ def login_view(request):
 
 
 def logout_view(request):
-    # django.contrib.auth.logout() 会导入 AnonymousUser 模型；本项目未安装
-    # auth app，这里只做会话清空并换回轻量匿名用户，语义等价。
-    request.session.flush()
-    request.user = AnonymousOAUser()
+    django_logout(request)
     return redirect("login")
 
 

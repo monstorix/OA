@@ -164,6 +164,8 @@ CSRF_TRUSTED_ORIGINS = [
 
 INSTALLED_APPS = [
     "django.contrib.staticfiles",
+    "django.contrib.contenttypes",
+    "django.contrib.auth",
     "core",
 ]
 
@@ -174,7 +176,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    "core.middleware.CurrentUserMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
     # 旧浏览器（IE/旧 EdgeHTML）就地渲染承接页；放最后，此时 request.user 已就绪
     "core.middleware.LegacyBrowserMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -242,6 +244,12 @@ DATABASES = {
 # 认证走自定义 backend + Django 原生 login/authenticate；会话 hash 绑定
 # 口令 + session_version，改密/强制下线即可让旧 Cookie 失效。
 AUTHENTICATION_BACKENDS = ["core.auth_backend.OAUserBackend"]
+AUTH_USER_MODEL = "core.OAUser"
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "core.hashers.BCrypt2aPasswordHasher",
+    "core.hashers.LegacyMD5PasswordHasher",
+]
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 X_FRAME_OPTIONS = "SAMEORIGIN"  # 预览弹层为同源 iframe，不受影响
 

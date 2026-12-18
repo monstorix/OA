@@ -75,8 +75,8 @@ def register_view(request):
                 user = OAUser.objects.create(
                     username=form["name"],
                     password=hash_password(form["pass"].strip()),
-                    sec_q=question or None,
-                    sec_a=answer_hash(form["sq_a"]) if question else None,
+                    security_question=question or None,
+                    security_answer=answer_hash(form["sq_a"]) if question else None,
                 )
             except IntegrityError:
                 error = "该用户名已存在，请换一个或直接登录"
@@ -113,7 +113,7 @@ def findpass_view(request):
             request.session.pop("fp_tries", None)
             uid = None
             user = OAUser.objects.filter(username=name).first() if name else None
-            if user is None or not (user.sec_q or "").strip() or not (user.sec_a or "").strip():
+            if user is None or not (user.security_question or "").strip() or not (user.security_answer or "").strip():
                 message = "该用户名不存在，或尚未设置密保问题（未设置时请联系管理员重置密码）"
             else:
                 request.session["fp_uid"] = user.id
@@ -125,7 +125,7 @@ def findpass_view(request):
                 message = "会话已失效，请重新从第一步开始"
             else:
                 user = OAUser.objects.filter(pk=uid).first()
-                if user is None or not (user.sec_q or "").strip() or not (user.sec_a or "").strip():
+                if user is None or not (user.security_question or "").strip() or not (user.security_answer or "").strip():
                     request.session.pop("fp_uid", None)
                     request.session.pop("fp_tries", None)
                     uid = None
@@ -134,7 +134,7 @@ def findpass_view(request):
                     answer = request.POST.get("ans") or ""
                     new1 = request.POST.get("np1") or ""
                     new2 = request.POST.get("np2") or ""
-                    if not hmac.compare_digest(answer_hash(answer), (user.sec_a or "").upper()):
+                    if not hmac.compare_digest(answer_hash(answer), (user.security_answer or "").upper()):
                         tries += 1
                         if tries >= 5:
                             request.session.pop("fp_uid", None)
@@ -164,12 +164,12 @@ def findpass_view(request):
 
     if uid:
         user = OAUser.objects.filter(pk=uid).first()
-        if user is None or not (user.sec_q or "").strip():
+        if user is None or not (user.security_question or "").strip():
             request.session.pop("fp_uid", None)
             request.session.pop("fp_tries", None)
             uid = None
         else:
-            question = user.sec_q or ""
+            question = user.security_question or ""
             username = user.username or ""
     return render(
         request,
@@ -245,7 +245,7 @@ def myinfo_view(request):
                 message, danger = "密保问题须为 2-50 字", True
             else:
                 OAUser.objects.filter(pk=user.id).update(
-                    sec_q=question, sec_a=answer_hash(answer)
+                    security_question=question, security_answer=answer_hash(answer)
                 )
                 user = OAUser.objects.get(pk=user.id)
                 message = "密保问题已保存"
@@ -265,7 +265,7 @@ def myinfo_view(request):
         "account/myinfo.html",
         {
             "user_obj": user,
-            "sec_set": bool((user.sec_q or "").strip() and (user.sec_a or "").strip()),
+            "sec_set": bool((user.security_question or "").strip() and (user.security_answer or "").strip()),
             "theme_choice": themes.user_choice(user.id),
             "theme_options": themes.options(),
             "message": message,

@@ -29,7 +29,6 @@ from core.models import (
     Rundown,
     RundownCol,
     RundownItem,
-    SiteSetting,
     Tag,
 )
 
@@ -679,22 +678,20 @@ def test_api_gui_rejects_bad_scope(db):
     assert ApiToken.objects.count() == 0
 
 
-def test_api_manage_permission_upgrade(db):
-    """旧库 rbac_version=3：首次加载配置时必须给 admin 补授 api.manage 并落库。"""
-    old_perms = set(perms_cat.ALL_PERMS) - {"api.manage"}
-    SiteSetting.objects.update_or_create(
-        setting_key="rbac_group_admin",
-        defaults={"setting_value": "管理员|" + perms_cat.encode_mask(old_perms)},
+def test_rbac_uses_django_auth_tables(db):
+    """RBAC 存储已迁入 Django auth_group / auth_permission。"""
+    from django.contrib.auth.models import Group
+
+    group = Group.objects.get(name="admin")
+    assert "api.manage" in set(
+        group.permissions.values_list("codename", flat=True)
     )
-    SiteSetting.objects.update_or_create(
-        setting_key="rbac_version", defaults={"setting_value": "3"}
-    )
+
+    rbac.save_group("custom_test", "测试组", {"docs.view"})
     rbac.bust_cache()
-
     config = rbac.load_config(force=True)
-    assert "api.manage" in config["groups"]["admin"]["perms"]
-
-    stored = SiteSetting.objects.get(setting_key="rbac_version")
-    assert stored.setting_value == str(perms_cat.CATALOG_VERSION)
-    mask = SiteSetting.objects.get(setting_key="rbac_group_admin").setting_value.split("|", 1)[1]
-    assert "api.manage" in perms_cat.decode_mask(mask)
+    assert config["groups"]["custom_test"]["label"] == "测试组"
+    assert config["groups"]["custom_test"]["perms"] == {"docs.view"}
+    rbac.delete_group("custom_test")
+    rbac.bust_cache()
+    assert "custom_test" not in rbac.load_config(force=True)["groups"]

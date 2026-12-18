@@ -28,8 +28,8 @@ def fp_user(anon_client):
         user = OAUser.objects.create(
             username=USERNAME,
             password="!",
-            sec_q="回归密保问题?",
-            sec_a=answer_hash("回归答案"),
+            security_question="回归密保问题?",
+            security_answer=answer_hash("回归答案"),
         )
     try:
         yield user

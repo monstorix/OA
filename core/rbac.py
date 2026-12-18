@@ -1,35 +1,62 @@
-"""身份组与权限解析：配置存在 `site_settings` 键值表里，不新增表、不改旧库结构。
+"""身份组与权限适配层：底层使用 Django `auth_group` / `auth_permission`。
 
-存储布局（每行值都远小于 255 字符上限）：
+历史接口（`load_config` / `has_perm` / `save_group` / `set_user_group`）保持不变，
+便于现有视图与模板继续使用「docs.view」这类权限键；实际存储已经迁入 Django
+原生权限表：
 
-| 键 | 值 | 说明 |
-| --- | --- | --- |
-| `rbac_group_<key>` | `<中文名>|<36进制掩码>` | 身份组与它的权限集 |
-| `rbac_user_<uid>` | 组 key | 单用户直接指派 |
-
-解析顺序：**用户直接指派 → 内置默认（reporter）**。
-默认组（admin/editor/reporter）始终存在，权限可在页面上改；自定义组可增删。
+- 权限：`auth_permission`（归属 `core/rbac` ContentType，codename 即权限键）；
+- 身份组：`auth_group` + `auth_group_permissions`；
+- 用户指派：`auth_user_groups`；
+- 自定义组显示名：`role_profiles`（Django `Group` 没有 label 字段）。
 """
 
 from __future__ import annotations
 
 import time
 
-from core import permissions as perms_cat
-from core.models import SiteSetting
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
 
-GROUP_PREFIX = "rbac_group_"
-USER_PREFIX = "rbac_user_"
+from core import permissions as perms_cat
+from core.models import RoleProfile
+
 # 权限配置缓存：每次请求都要读一次，10s 太短——远程数据库下几乎每页都要重查。
 # 改动权限时本进程会 bust_cache；多进程部署下其它 worker 最迟 60s 生效，可接受。
 CACHE_TTL = 60.0
 
 _cache: dict = {"at": 0.0, "data": None}
 
+PERM_CONTENT_TYPE = ("core", "rbac")
+
 
 def bust_cache() -> None:
     _cache["at"] = 0.0
     _cache["data"] = None
+
+
+def _permission_content_type():
+    ct, _created = ContentType.objects.get_or_create(
+        app_label=PERM_CONTENT_TYPE[0], model=PERM_CONTENT_TYPE[1]
+    )
+    return ct
+
+
+def _permission_map() -> dict[str, Permission]:
+    ct = _permission_content_type()
+    existing = {
+        perm.codename: perm
+        for perm in Permission.objects.filter(content_type=ct)
+        if perm.codename in perms_cat.ALL_PERMS
+    }
+    for key in perms_cat.PERM_KEYS:
+        if key not in existing:
+            existing[key], _created = Permission.objects.get_or_create(
+                content_type=ct,
+                codename=key,
+                defaults={"name": perms_cat.PERM_LABELS.get(key, key)},
+            )
+    return existing
 
 
 def _default_config() -> dict:
@@ -46,23 +73,35 @@ def _default_config() -> dict:
     }
 
 
-VERSION_KEY = "rbac_version"
+def _build_config() -> dict:
+    """从 Django auth 表构建与旧接口同形的配置字典。"""
+    config = _default_config()
+    config["groups"] = {}
+    perm_keys = set(perms_cat.PERM_KEYS)
 
+    profiles = {
+        profile.group_id: profile.label
+        for profile in RoleProfile.objects.all()
+    }
+    for group in Group.objects.all().order_by("name").prefetch_related("permissions"):
+        perms = {
+            perm.codename
+            for perm in group.permissions.all()
+            if perm.codename in perm_keys
+        }
+        default_label = perms_cat.DEFAULT_GROUPS.get(group.name, {}).get("label")
+        config["groups"][group.name] = {
+            "label": profiles.get(group.id) or default_label or group.name,
+            "perms": perms,
+            "builtin": group.name in perms_cat.DEFAULT_GROUPS,
+        }
 
-def _apply_upgrades(config: dict, stored_version: int) -> bool:
-    """把旧配置补到当前目录版本。返回是否有改动（需要落库）。"""
-    changed = False
-    for version in range(stored_version + 1, perms_cat.CATALOG_VERSION + 1):
-        grants = perms_cat.UPGRADE_GRANTS.get(version) or {}
-        for group_key, extra in grants.items():
-            spec = config["groups"].get(group_key)
-            if spec is None:
-                continue
-            missing = set(extra) - spec["perms"]
-            if missing:
-                spec["perms"] |= missing
-                changed = True
-    return changed
+    User = get_user_model()
+    for user in User.objects.order_by("id").prefetch_related("groups").only("id"):
+        groups = list(user.groups.all())
+        if groups:
+            config["users"][str(user.id)] = groups[0].name
+    return config
 
 
 def load_config(force: bool = False) -> dict:
@@ -70,45 +109,12 @@ def load_config(force: bool = False) -> dict:
     if not force and _cache["data"] is not None and now - _cache["at"] < CACHE_TTL:
         return _cache["data"]
 
-    config = _default_config()
     try:
-        rows = SiteSetting.objects.filter(
-            setting_key__startswith="rbac_"
-        ).values_list("setting_key", "setting_value")
-    except Exception:  # noqa: BLE001 —— 设置表异常时退回默认，不让整站 500
-        rows = []
-
-    for key, value in rows:
-        value = value or ""
-        if key.startswith(GROUP_PREFIX):
-            group_key = key[len(GROUP_PREFIX):]
-            label, _, mask = value.partition("|")
-            config["groups"][group_key] = {
-                "label": label or group_key,
-                "perms": perms_cat.decode_mask(mask),
-                "builtin": group_key in perms_cat.DEFAULT_GROUPS,
-            }
-        elif key.startswith(USER_PREFIX):
-            uid = key[len(USER_PREFIX):]
-            if value.strip():
-                config["users"][uid] = value.strip()
-
-    # 目录版本升级：旧位掩码里没有新权限，按 UPGRADE_GRANTS 补授一次并落库。
-    # 只补内置组的新增项，不动管理员对其它权限的自定义。
-    try:
-        stored = int((dict(rows).get(VERSION_KEY) or "0").strip() or 0)
-    except ValueError:
-        stored = 0
-    if stored < perms_cat.CATALOG_VERSION:
-        if _apply_upgrades(config, stored):
-            for group_key in perms_cat.UPGRADE_GRANTS.get(perms_cat.CATALOG_VERSION, {}):
-                spec = config["groups"].get(group_key)
-                if spec:
-                    save_group(group_key, spec["label"], spec["perms"])
-        SiteSetting.objects.update_or_create(
-            setting_key=VERSION_KEY,
-            defaults={"setting_value": str(perms_cat.CATALOG_VERSION)},
-        )
+        config = _build_config()
+        if not config["groups"]:
+            config = _default_config()
+    except Exception:  # noqa: BLE001 —— 认证表异常时退回默认，不让整站 500
+        config = _default_config()
 
     _cache["at"] = now
     _cache["data"] = config
@@ -116,7 +122,7 @@ def load_config(force: bool = False) -> dict:
 
 
 def group_key_for(user) -> str:
-    """用户 → 身份组 key（用户直接指派优先，否则内置默认 reporter）。"""
+    """用户 → 身份组 key（无指派时回退内置 reporter）。"""
     config = load_config()
     uid = getattr(user, "id", None)
     key = config["users"].get(str(uid), "reporter") if uid else "reporter"
@@ -140,12 +146,7 @@ def permissions_for(user) -> frozenset[str]:
 
 
 def has_perm(user, perm: str, obj=None) -> bool:
-    """是否具备某权限；传 obj 时为**对象级**判定（对齐 Django 的 `has_perm(perm, obj)`）。
-
-    对象级目前只有「稿件编辑」是有意义的（`docs.edit.own/any`），其余权限与具体
-    对象无关，按全局判定返回——这样调用方可以统一写成 `has_perm(user, p, doc)`,
-    不必自己判断哪条权限需要对象。
-    """
+    """是否具备某权限；传 obj 时对齐 Django 的对象级判定。"""
     if obj is not None:
         return _object_perm(user, perm, obj)
     return perm in permissions_for(user)
@@ -169,30 +170,35 @@ def save_group(key: str, label: str, perms) -> None:
     key = (key or "").strip()
     if not key:
         return
-    value = "%s|%s" % ((label or key)[:60], perms_cat.encode_mask(perms))
-    SiteSetting.objects.update_or_create(
-        setting_key=GROUP_PREFIX + key[:36],
-        defaults={"setting_value": value[:255]},
+    group, _created = Group.objects.update_or_create(name=key)
+    RoleProfile.objects.update_or_create(
+        group=group, defaults={"label": (label or key)[:60]}
     )
+    permission_map = _permission_map()
+    group.permissions.set([
+        permission_map[perm] for perm in perms if perm in permission_map
+    ])
     bust_cache()
 
 
 def delete_group(key: str) -> None:
     if key in perms_cat.DEFAULT_GROUPS:
         return  # 内置组不允许删除，只能改权限
-    SiteSetting.objects.filter(setting_key=GROUP_PREFIX + key).delete()
-    SiteSetting.objects.filter(setting_value=key).filter(
-        setting_key__startswith=USER_PREFIX
-    ).delete()
+    Group.objects.filter(name=key).delete()
     bust_cache()
 
 
 def set_user_group(uid: int, group: str) -> None:
-    key = USER_PREFIX + str(int(uid))
-    if not group:
-        SiteSetting.objects.filter(setting_key=key).delete()
+    User = get_user_model()
+    user = User.objects.filter(pk=uid).first()
+    if user is None:
+        return
+    if not (group or "").strip():
+        user.groups.clear()
     else:
-        SiteSetting.objects.update_or_create(
-            setting_key=key, defaults={"setting_value": group[:36]}
-        )
+        target = Group.objects.filter(name=group.strip()).first()
+        if target is None:
+            user.groups.clear()
+        else:
+            user.groups.set([target])
     bust_cache()

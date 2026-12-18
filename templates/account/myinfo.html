@@ -67,7 +67,7 @@
         {% endif %}
       </div>
       {% if sec_set %}
-        <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.sec_q }}</p>
+        <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.security_question }}</p>
         <p class="form-text mb-2">答案已加密保存，不予显示；可使用当前密码重新设置问题与答案。</p>
       {% else %}
         <p class="form-text mb-2">尚未设置密保问题：忘记密码时只能联系管理员重置。建议现在设置。</p>
@@ -79,15 +79,15 @@
           <label class="form-label" for="sq_q">密保问题</label>
           <select class="form-control form-control-sm" id="sq_q" name="sq_q">
             {% for q in sec_presets %}
-              <option value="{{ q }}"{% if user_obj.sec_q == q %} selected{% endif %}>{{ q }}</option>
+              <option value="{{ q }}"{% if user_obj.security_question == q %} selected{% endif %}>{{ q }}</option>
             {% endfor %}
-            <option value="custom"{% if sec_set and user_obj.sec_q not in sec_presets %} selected{% endif %}>自定义问题…</option>
+            <option value="custom"{% if sec_set and user_obj.security_question not in sec_presets %} selected{% endif %}>自定义问题…</option>
           </select>
         </div>
         <div class="mb-3 d-none" id="sqCustomWrap">
           <label class="form-label" for="sq_q_custom">自定义问题</label>
           <input class="form-control form-control-sm" type="text" id="sq_q_custom" name="sq_q_custom"
-                 maxlength="50" value="{% if sec_set and user_obj.sec_q not in sec_presets %}{{ user_obj.sec_q }}{% endif %}" placeholder="2-50 字">
+                 maxlength="50" value="{% if sec_set and user_obj.security_question not in sec_presets %}{{ user_obj.security_question }}{% endif %}" placeholder="2-50 字">
         </div>
         <div class="mb-3">
           <label class="form-label" for="sq_a">密保答案</label>

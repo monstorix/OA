@@ -26,6 +26,25 @@ def test_session_version_invalidates_existing_session(client_for_uid):
 
 
 @pytest.mark.django_db
+def test_legacy_password_upgrades_on_login(client):
+    """旧 bcrypt_2a / legacy_md5 账号登录成功后自动升级为 PBKDF2。"""
+    import hashlib
+
+    from django.contrib.auth.hashers import check_password
+    from core.auth import authenticate
+
+    md5_user = OAUser.objects.create(
+        username="phase1_md5",
+        password="legacy_md5$" + hashlib.md5(b"pw-123456").hexdigest().upper(),
+    )
+    user = authenticate("phase1_md5", "pw-123456")
+    assert user is not None and user.pk == md5_user.pk
+    md5_user.refresh_from_db()
+    assert md5_user.password.startswith("pbkdf2_sha256$")
+    assert check_password("pw-123456", md5_user.password)
+
+
+@pytest.mark.django_db
 def test_login_throttle_is_server_side(client):
     user = OAUser.objects.create(
         username="phase1_lock", password=hash_password("pw-123456")

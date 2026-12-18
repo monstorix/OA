@@ -13,7 +13,7 @@ import pytest
 from django.db import connection
 
 from core import rbac
-from core.models import Doc, DocRevision, OAUser, SiteSetting
+from core.models import Doc, DocRevision, OAUser
 from tools.target_user import admin_uid
 
 pytestmark = pytest.mark.realdata
@@ -45,19 +45,15 @@ def collab(admin_client, client_for_uid):
     other = next((u for u in candidates if rbac.has_perm(u, "docs.edit.any")), None)
     # 协作用例验的是锁与冲突，不是权限：库里没有第二个编辑时，
     # 临时给首个候选账号授予 editor，测完恢复（老测试库常常只有记者）。
-    grant_key = ""
-    previous_grant = None
+    grant_user_id = None
+    previous_group = ""
     if other is None:
         if not candidates:
             pytest.skip("库里只有一个账号，无法测双账号协作")
         other = candidates[0]
-        grant_key = "rbac_user_%d" % other.id
-        previous_grant = (
-            SiteSetting.objects.filter(pk=grant_key)
-            .values_list("setting_value", flat=True).first()
-        )
-        SiteSetting.objects.update_or_create(
-            pk=grant_key, defaults={"setting_value": "editor"})
+        grant_user_id = other.id
+        previous_group = rbac.group_key_for(other)
+        rbac.set_user_group(other.id, "editor")
         rbac.bust_cache()
 
     _cleanup()
@@ -84,12 +80,8 @@ def collab(admin_client, client_for_uid):
         }
     finally:
         _cleanup()
-        if grant_key:
-            if previous_grant is None:
-                SiteSetting.objects.filter(pk=grant_key).delete()
-            else:
-                SiteSetting.objects.update_or_create(
-                    pk=grant_key, defaults={"setting_value": previous_grant})
+        if grant_user_id:
+            rbac.set_user_group(grant_user_id, previous_group or "")
             rbac.bust_cache()
 
 

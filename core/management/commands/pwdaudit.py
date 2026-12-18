@@ -38,8 +38,18 @@ BAD = "\033[31m✗\033[0m"
 WARN = "\033[33m!\033[0m"
 
 
+def _md5_payload(stored: str) -> str:
+    """取 MD5 十六进制主体（兼容 legacy_md5$ 前缀与尚未迁移的原始串）。"""
+    text = (stored or "").strip()
+    if text.startswith("legacy_md5$"):
+        text = text[len("legacy_md5$"):]
+    if len(text) == 32 and re.fullmatch(r"[0-9a-fA-F]{32}", text):
+        return text.upper()
+    return ""
+
+
 def _is_md5(stored: str) -> bool:
-    return len(stored or "") == 32 and re.fullmatch(r"[0-9a-fA-F]{32}", stored) is not None
+    return bool(_md5_payload(stored))
 
 
 def _md5(raw: str) -> str:
@@ -62,10 +72,18 @@ class Command(BaseCommand):
 
         total = len(rows)
         md5_rows = [r for r in rows if _is_md5(r[2])]
-        bcrypt_rows = [r for r in rows if r[2].startswith("$2")]
-        other = [r for r in rows if r not in md5_rows and r not in bcrypt_rows]
+        bcrypt_rows = [
+            r for r in rows
+            if r[2].startswith("bcrypt_2a$") or r[2].startswith("$2")
+        ]
+        pbkdf2_rows = [r for r in rows if r[2].startswith("pbkdf2_")]
+        other = [
+            r for r in rows
+            if r not in md5_rows and r not in bcrypt_rows and r not in pbkdf2_rows
+        ]
 
         self.stdout.write("账号总数 %d" % total)
+        self.stdout.write("  %s PBKDF2：%d" % (OK, len(pbkdf2_rows)))
         self.stdout.write("  %s bcrypt：%d" % (OK, len(bcrypt_rows)))
         self.stdout.write("  %s MD5（无盐，需尽快淘汰）：%d%s" % (
             BAD if md5_rows else OK, len(md5_rows),
@@ -76,7 +94,7 @@ class Command(BaseCommand):
         # 共享口令：同一哈希对应多个账号
         by_hash: dict[str, list[str]] = {}
         for _, name, pwd in md5_rows:
-            by_hash.setdefault(pwd, []).append(name)
+            by_hash.setdefault(_md5_payload(pwd), []).append(name)
         shared = {h: names for h, names in by_hash.items() if len(names) > 1}
         self.stdout.write("\n%s 共享同一口令的分组：%d 组，涉及 %d 个账号" % (
             BAD if shared else OK, len(shared), sum(len(v) for v in shared.values())))
@@ -89,8 +107,9 @@ class Command(BaseCommand):
         if md5_rows:
             table = {_md5(w): w for w in WEAK}
             for _, name, pwd in md5_rows:
-                if pwd.upper() in table:
-                    weak_hits.append((name, table[pwd.upper()]))
+                payload = _md5_payload(pwd)
+                if payload in table:
+                    weak_hits.append((name, table[payload]))
         self.stdout.write("\n%s 可被直接猜中的弱口令：%d 个账号" % (
             BAD if weak_hits else OK, len(weak_hits)))
         for name, pwd in weak_hits[:10]:

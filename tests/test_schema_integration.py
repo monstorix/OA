@@ -31,7 +31,7 @@ def test_legacy_role_columns_absent():
     with connection.cursor() as cur:
         cur.execute(
             "SELECT column_name FROM information_schema.columns "
-            "WHERE table_name = 'oauser'"
+            "WHERE table_name = 'users'"
         )
         columns = {row[0].lower() for row in cur.fetchall()}
     assert "urole" not in columns

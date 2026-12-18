@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import logging
 from functools import wraps
-from urllib.parse import quote
 
-from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 
@@ -19,17 +18,13 @@ def perm_required(*perms: str, anyof: bool = False):
     def decorator(view):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
-            user = request.user
-            if not getattr(user, "is_authenticated", False):
-                target = f"{settings.LOGIN_URL}?next={quote(request.get_full_path())}"
-                return redirect(target)
-            owned = rbac.permissions_for(user)
+            owned = rbac.permissions_for(request.user)
             ok = any(p in owned for p in perms) if anyof else all(p in owned for p in perms)
             if perms and not ok:
                 raise PermissionDenied("权限不足：%s" % ",".join(perms))
             return view(request, *args, **kwargs)
 
-        return wrapper
+        return login_required(wrapper)
 
     return decorator
 
@@ -55,23 +50,18 @@ def require_perm(request, perm: str, denied_url: str = "/docs/?denied=area",
 
 
 def role_required(*roles: str):
-    """（保留）旧的角色校验。新代码请用 `perm_required` / `require_perm`。
+    """（保留）登录校验兼容别名，底层已委托给 Django `login_required`。
 
-    旧调用都是 `@role_required()`（只校验登录），因此这里不再做角色分支；
-    传了 roles 的调用按“组 key”兼容，便于过渡期改造。
+    新代码请用 `perm_required` / `require_perm`；传了 roles 时按组 key 兼容。
     """
 
     def decorator(view):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
-            user = request.user
-            if not getattr(user, "is_authenticated", False):
-                target = f"{settings.LOGIN_URL}?next={quote(request.get_full_path())}"
-                return redirect(target)
-            if roles and getattr(user, "role", "") not in roles:
+            if roles and getattr(request.user, "role", "") not in roles:
                 raise PermissionDenied("权限不足：当前身份无权访问该页面")
             return view(request, *args, **kwargs)
 
-        return wrapper
+        return login_required(wrapper)
 
     return decorator

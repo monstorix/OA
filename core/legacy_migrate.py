@@ -44,12 +44,12 @@ STRUCT_CHECKS = [
     ("doc.modder", "doc", "modder"),
     ("doc.modtime", "doc", "modtime"),
     ("tags.kind", "tags", "kind"),
-    ("oauser.sec_q", "oauser", "sec_q"),
-    ("oauser.sec_a", "oauser", "sec_a"),
+    ("users.security_question", "users", "security_question"),
+    ("users.security_answer", "users", "security_answer"),
 ]
 STRUCT_TABLES = [
     "doc",
-    "oauser",
+    "users",
     "tags",
     "doc_tags",
     "doc_reporters",
@@ -115,7 +115,7 @@ def probe_data() -> dict:
     with connection.cursor() as cur:
         cur.execute(
             "SELECT COUNT(*) FROM doc d WHERE d.{r} IS NOT NULL AND d.{r} <> 0 "
-            "AND EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r})".format(r=rep)
+            "AND EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})".format(r=rep)
         )
         rep_ok = int(cur.fetchone()[0])
     result = {
@@ -136,11 +136,11 @@ def probe_data() -> dict:
         cur.execute(
             "SELECT COUNT(*) FROM doc_reporters dr "
             "WHERE NOT EXISTS (SELECT 1 FROM doc d WHERE d.id=dr.doc_id) "
-            "OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=dr.user_id)"
+            "OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=dr.user_id)"
         )
         result["bind_orphan"] = int(cur.fetchone()[0])
         cur.execute(
-            "SELECT COUNT(*) FROM doc d INNER JOIN oauser u ON u.id=d.{r} "
+            "SELECT COUNT(*) FROM doc d INNER JOIN users u ON u.id=d.{r} "
             "WHERE d.{r} > 0 AND NOT EXISTS ("
             "SELECT 1 FROM doc_reporters dr WHERE dr.doc_id=d.id AND dr.user_id=d.{r})".format(r=rep)
         )
@@ -148,7 +148,7 @@ def probe_data() -> dict:
         cur.execute(
             "SELECT COUNT(*) FROM doc d "
             "WHERE (d.{r} IS NULL OR d.{r}=0 "
-            "OR NOT EXISTS (SELECT 1 FROM oauser u2 WHERE u2.id=d.{r})) "
+            "OR NOT EXISTS (SELECT 1 FROM users u2 WHERE u2.id=d.{r})) "
             "AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=d.id)".format(r=rep)
         )
         result["rep_heal"] = int(cur.fetchone()[0])
@@ -184,11 +184,11 @@ def convert_data(dry_run: bool = False) -> dict:
                 cur.execute(
                     "DELETE FROM doc_reporters "
                     "WHERE doc_id NOT IN (SELECT id FROM doc) "
-                    "OR user_id NOT IN (SELECT id FROM oauser)"
+                    "OR user_id NOT IN (SELECT id FROM users)"
                 )
                 cur.execute(
                     "INSERT INTO doc_reporters (doc_id, user_id) "
-                    "SELECT d.id, d.{r} FROM doc d INNER JOIN oauser u ON u.id=d.{r} "
+                    "SELECT d.id, d.{r} FROM doc d INNER JOIN users u ON u.id=d.{r} "
                     "WHERE d.{r} > 0 AND NOT EXISTS ("
                     "SELECT 1 FROM doc_reporters dr WHERE dr.doc_id=d.id AND dr.user_id=d.{r})"
                     .format(r=rep)
@@ -198,7 +198,7 @@ def convert_data(dry_run: bool = False) -> dict:
                     "UPDATE doc SET {r}=("
                     "SELECT MIN(dr.user_id) FROM doc_reporters dr WHERE dr.doc_id=doc.id) "
                     "WHERE (doc.{r} IS NULL OR doc.{r}=0 "
-                    "OR NOT EXISTS (SELECT 1 FROM oauser u2 WHERE u2.id=doc.{r})) "
+                    "OR NOT EXISTS (SELECT 1 FROM users u2 WHERE u2.id=doc.{r})) "
                     "AND EXISTS (SELECT 1 FROM doc_reporters dr2 WHERE dr2.doc_id=doc.id)"
                     .format(r=rep)
                 )
@@ -208,7 +208,7 @@ def convert_data(dry_run: bool = False) -> dict:
                         "WHERE m.doc_id=doc.id "
                         "AND (doc.{r} IS NULL OR doc.{r}=0) "
                         "AND m.old_reporter > 0 "
-                        "AND EXISTS (SELECT 1 FROM oauser u WHERE u.id=m.old_reporter)"
+                        "AND EXISTS (SELECT 1 FROM users u WHERE u.id=m.old_reporter)"
                         .format(r=rep)
                     )
                     cur.execute(
@@ -312,7 +312,7 @@ def old_stats() -> dict:
                 "SELECT COUNT(*) FROM doc_old o WHERE NOT EXISTS ("
                 "SELECT 1 FROM doc_old_map m WHERE m.old_id=o.id) "
                 "AND o.{r} IS NOT NULL AND o.{r} > 0 "
-                "AND EXISTS (SELECT 1 FROM oauser u WHERE u.id=o.{r})"
+                "AND EXISTS (SELECT 1 FROM users u WHERE u.id=o.{r})"
                 .format(r=old_rep)
             )
             stats["pending_ok"] = int(cur.fetchone()[0])
@@ -321,7 +321,7 @@ def old_stats() -> dict:
             cur.execute(
                 "SELECT COUNT(*) FROM doc_old_map m INNER JOIN doc d ON d.id=m.doc_id "
                 "WHERE d.{r} IS NULL OR d.{r}=0 "
-                "OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r})"
+                "OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})"
                 .format(r=doc_rep)
             )
             stats["fix_count"] = int(cur.fetchone()[0])
@@ -330,7 +330,7 @@ def old_stats() -> dict:
                     "SELECT m.doc_id, d.{t}, m.old_reporter FROM doc_old_map m "
                     "INNER JOIN doc d ON d.id=m.doc_id "
                     "WHERE d.{r} IS NULL OR d.{r}=0 "
-                    "OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r}) "
+                    "OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r}) "
                     "ORDER BY m.doc_id DESC LIMIT 20"
                     .format(t=title, r=doc_rep)
                 )
@@ -517,7 +517,7 @@ def unowned_doc_ids(limit: int = 500, include_invalid: bool = True) -> list[int]
     rep = _q("Reporter")
     condition = "(d.{r} IS NULL OR d.{r}=0)".format(r=rep)
     if include_invalid:
-        condition += " OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r})".format(r=rep)
+        condition += " OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})".format(r=rep)
     with connection.cursor() as cur:
         cur.execute(
             "SELECT d.id FROM doc d WHERE " + condition + " ORDER BY d.id LIMIT %s",
@@ -530,7 +530,7 @@ def count_unowned(include_invalid: bool = True) -> int:
     rep = _q("Reporter")
     condition = "(d.{r} IS NULL OR d.{r}=0)".format(r=rep)
     if include_invalid:
-        condition += " OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r})".format(r=rep)
+        condition += " OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})".format(r=rep)
     with connection.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM doc d WHERE " + condition)
         return int(cur.fetchone()[0])
@@ -542,7 +542,7 @@ def count_unbound_unowned(reporter_id: int) -> int:
     with connection.cursor() as cur:
         cur.execute(
             "SELECT COUNT(*) FROM doc d WHERE (d.{r} IS NULL OR d.{r}=0 "
-            "OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r})) "
+            "OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})) "
             "AND NOT EXISTS (SELECT 1 FROM doc_reporters x "
             "WHERE x.doc_id=d.id AND x.user_id=%s)".format(r=rep),
             [reporter_id],
@@ -575,7 +575,7 @@ def assign_reporters(doc_ids: list[int], user_ids: list[int], *,
     # AND/OR 优先级把不在清单里的悬空 Reporter 也更新掉。
     condition = "((d.{r} IS NULL OR d.{r}=0)".format(r=rep)
     if include_invalid:
-        condition += (" OR NOT EXISTS (SELECT 1 FROM oauser u WHERE u.id=d.{r})"
+        condition += (" OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})"
                       .format(r=rep))
     condition += ")"
     with connection.cursor() as cur:

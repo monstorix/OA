@@ -1,17 +1,16 @@
-"""Django auth backend：把旧库 `oauser` 接入原生 authenticate 流程。
-
-不安装 `django.contrib.auth` app、不迁移用户模型：旧库表结构、用户名唯一性与
-RBAC 位掩码都保持不变，仅实现 Django backend 协议，供 `django.contrib.auth`
-的 `authenticate()` / `login()` 使用。
-"""
+"""Django auth backend：接入自定义 OAUser 与原生认证/权限体系。"""
 
 from __future__ import annotations
+
+from django.contrib.auth.backends import ModelBackend
 
 from core.auth import authenticate as _authenticate
 from core.models import OAUser
 
 
-class OAUserBackend:
+class OAUserBackend(ModelBackend):
+    """认证入口；权限方法继承 Django ModelBackend。"""
+
     def authenticate(self, request, username=None, password=None, **kwargs):
         if username is None:
             username = kwargs.get("username")
@@ -22,4 +21,7 @@ class OAUserBackend:
         return _authenticate(str(username), str(password))
 
     def get_user(self, user_id):
-        return OAUser.objects.filter(pk=user_id).first()
+        user = OAUser.objects.filter(pk=user_id).first()
+        if user is None or not self.user_can_authenticate(user):
+            return None
+        return user
