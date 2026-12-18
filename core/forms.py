@@ -13,7 +13,7 @@ from django import forms
 from django.db.models import Q
 
 from core.common import parse_date, parse_ids, password_error, to_int, username_error
-from core.models import OAUser, Platform, Tag, TagRule
+from core.models import FormType, OAUser, Platform, StaticToken, Tag, TagRule
 from core.print_corrections import DOCFORM_FIELDS, RUNDOWN_HEAD_FIELDS, RUNDOWN_ITEM_FIELDS
 from core.tagconfig import tag_color
 
@@ -1418,3 +1418,350 @@ class DocformOverridesForm(forms.Form):
             if fields:
                 raw[str(doc.id)] = fields
         return raw
+
+
+# ---------------------------------------------------------------------------
+# 模板工作台与栏目字典（core.template_views）
+# ---------------------------------------------------------------------------
+
+_FORM_TYPE_CODE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,19}$")
+
+
+def _clip_text(value, length: int) -> str:
+    return (value or "").strip()[:length]
+
+
+def _is_one(raw) -> bool:
+    return str(raw or "").strip() == "1"
+
+
+class IdForm(forms.Form):
+    """只带一个 `id` 字段的动作表单（删除类型/栏目/令牌等）。"""
+
+    id = forms.CharField(required=False)
+
+    def clean_id(self):
+        return to_int(self.cleaned_data.get("id"), 0)
+
+
+class FormTypeForm(forms.Form):
+    """表单类型保存：字段截断、编码/来源校验与默认文案兜底。"""
+
+    id = forms.CharField(required=False)
+    name = forms.CharField(required=False)
+    code = forms.CharField(required=False)
+    source = forms.CharField(required=False)
+    title_prefix = forms.CharField(required=False)
+    text_head = forms.CharField(required=False)
+    text_item = forms.CharField(required=False)
+    icon = forms.CharField(required=False)
+    sortno = forms.CharField(required=False)
+    enabled = forms.CharField(required=False)
+    remark = forms.CharField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.row = None
+
+    def clean_id(self):
+        return to_int(self.cleaned_data.get("id"), 0)
+
+    def clean_name(self):
+        return _clip_text(self.cleaned_data.get("name"), 50)
+
+    def clean_code(self):
+        return (self.cleaned_data.get("code") or "").strip().lower()
+
+    def clean_source(self):
+        return (self.cleaned_data.get("source") or "").strip()
+
+    def clean_title_prefix(self):
+        from core.formtypes import DEFAULT_TITLE_PREFIX
+
+        return _clip_text(self.cleaned_data.get("title_prefix"), 60) or DEFAULT_TITLE_PREFIX
+
+    def clean_text_head(self):
+        from core.formtypes import DEFAULT_TEXT_HEAD
+
+        return _clip_text(self.cleaned_data.get("text_head"), 200) or DEFAULT_TEXT_HEAD
+
+    def clean_text_item(self):
+        from core.formtypes import DEFAULT_TEXT_ITEM
+
+        return _clip_text(self.cleaned_data.get("text_item"), 120) or DEFAULT_TEXT_ITEM
+
+    def clean_icon(self):
+        return _clip_text(self.cleaned_data.get("icon"), 40) or "bi-file-earmark-text"
+
+    def clean_sortno(self):
+        return to_int(self.cleaned_data.get("sortno"), 0)
+
+    def clean_enabled(self):
+        return _is_one(self.cleaned_data.get("enabled"))
+
+    def clean_remark(self):
+        return _clip_text(self.cleaned_data.get("remark"), 255)
+
+    def clean(self):
+        from core.formtypes import SOURCES
+
+        data = super().clean()
+        if self.errors:
+            return data
+        row = None
+        if data.get("id"):
+            row = FormType.objects.filter(pk=data["id"]).first()
+        if not data.get("name"):
+            raise forms.ValidationError("请填写表单类型名称", code="name")
+        if row is None:
+            code = data.get("code") or ""
+            if not _FORM_TYPE_CODE_RE.match(code):
+                raise forms.ValidationError("类型编码格式不正确", code="code")
+            if FormType.objects.filter(code=code).exists():
+                raise forms.ValidationError("类型编码已被占用。", code="dup")
+            if data.get("source") not in SOURCES:
+                raise forms.ValidationError("来源无效", code="code")
+        self.row = row
+        return data
+
+    @property
+    def first_error_code(self) -> str:
+        for field, errors in self.errors.as_data().items():
+            for error in errors:
+                if error.code in ("name", "code", "dup"):
+                    return error.code
+        return ""
+
+
+class ColumnAddForm(forms.Form):
+    """栏目登记：名称截断与模板方案白名单。"""
+
+    name = forms.CharField(required=False)
+    template_code = forms.CharField(required=False)
+
+    def clean_name(self):
+        return _clip_text(self.cleaned_data.get("name"), 50)
+
+    def clean_template_code(self):
+        from core import rd_templates
+
+        return rd_templates.valid_profile_code(self.cleaned_data.get("template_code"))
+
+
+class ColumnSaveForm(forms.Form):
+    """栏目编辑：名称重名检查与模板方案白名单。"""
+
+    id = forms.CharField(required=False)
+    name = forms.CharField(required=False)
+    sortno = forms.CharField(required=False)
+    template_code = forms.CharField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.row = None
+
+    def clean_id(self):
+        return to_int(self.cleaned_data.get("id"), 0)
+
+    def clean_name(self):
+        return _clip_text(self.cleaned_data.get("name"), 50)
+
+    def clean_sortno(self):
+        return to_int(self.cleaned_data.get("sortno"), 0)
+
+    def clean_template_code(self):
+        from core import rd_templates
+
+        return rd_templates.valid_profile_code(self.cleaned_data.get("template_code"))
+
+    def clean(self):
+        from core.models import RundownCol
+
+        data = super().clean()
+        if self.errors:
+            return data
+        self.row = RundownCol.objects.filter(pk=data.get("id") or 0).first()
+        name = data.get("name") or ""
+        if (self.row is not None and name
+                and RundownCol.objects.filter(name=name).exclude(pk=self.row.pk).exists()):
+            raise forms.ValidationError("栏目名称已存在。", code="dup")
+        return data
+
+    @property
+    def first_error_code(self) -> str:
+        for field, errors in self.errors.as_data().items():
+            for error in errors:
+                if error.code == "dup":
+                    return "dup"
+        return ""
+
+
+class TemplateFileForm(forms.Form):
+    """模板文件动作（上传/删除/策略/默认/样式）的通用字段清洗。"""
+
+    id = forms.CharField(required=False)
+    kind = forms.CharField(required=False)
+    fmt = forms.CharField(required=False)
+    name = forms.CharField(required=False)
+    reserve_policy = forms.CharField(required=False)
+    is_default = forms.CharField(required=False)
+
+    def clean_id(self):
+        return to_int(self.cleaned_data.get("id"), 0)
+
+    def clean_kind(self):
+        return (self.cleaned_data.get("kind") or "").strip()
+
+    def clean_fmt(self):
+        return (self.cleaned_data.get("fmt") or "").strip()
+
+    def clean_name(self):
+        return _clip_text(self.cleaned_data.get("name"), 50)
+
+    def clean_reserve_policy(self):
+        from core.output.templates import norm_reserve_policy
+
+        return norm_reserve_policy(self.cleaned_data.get("reserve_policy"))
+
+    def clean_is_default(self):
+        return _is_one(self.cleaned_data.get("is_default"))
+
+
+class StaticTokenForm(forms.Form):
+    """全局静态令牌保存：键格式/系统保留/大括号/重复键校验。"""
+
+    id = forms.CharField(required=False)
+    key = forms.CharField(required=False)
+    value = forms.CharField(required=False)
+    label = forms.CharField(required=False)
+    sortno = forms.CharField(required=False)
+    enabled = forms.CharField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.token_id = to_int(
+            self.data.get("id") if self.is_bound else 0, 0)
+
+    def clean_id(self):
+        return to_int(self.cleaned_data.get("id"), 0)
+
+    def clean_key(self):
+        from core.output.contracts import TOKEN_KEY_RE, reserved_keys
+
+        key = (self.cleaned_data.get("key") or "").strip()
+        if not TOKEN_KEY_RE.match(key):
+            raise forms.ValidationError("令牌键格式不正确", code="tokenkey")
+        if key in reserved_keys() or key.startswith("i_"):
+            raise forms.ValidationError("该令牌键不可自定义", code="tokenscope")
+        return key
+
+    def clean_value(self):
+        value = (self.cleaned_data.get("value") or "").strip()[:255]
+        if "{" in value or "}" in value:
+            raise forms.ValidationError("令牌值不可包含大括号", code="tokenbrace")
+        return value
+
+    def clean_label(self):
+        return _clip_text(self.cleaned_data.get("label"), 50)
+
+    def clean_sortno(self):
+        return to_int(self.cleaned_data.get("sortno"), 0)
+
+    def clean_enabled(self):
+        return _is_one(self.cleaned_data.get("enabled"))
+
+    def clean(self):
+        data = super().clean()
+        if self.errors:
+            return data
+        key = data.get("key") or ""
+        if StaticToken.objects.filter(key=key).exclude(pk=self.token_id).exists():
+            raise forms.ValidationError("该令牌键已被占用。", code="tokendup")
+        return data
+
+    @property
+    def first_error_code(self) -> str:
+        for field, errors in self.errors.as_data().items():
+            for error in errors:
+                if error.code in ("tokenkey", "tokenscope", "tokenbrace", "tokendup"):
+                    return error.code
+        return "tokenkey" if self.errors else ""
+
+
+# ---------------------------------------------------------------------------
+# 稿件保存与归类预览（core.docs_edit）
+# ---------------------------------------------------------------------------
+
+_REV_DIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
+
+
+class DocSaveForm(forms.Form):
+    """稿件保存表单：保留旧 POST 字段名，统一做标题/正文/日期/版本清洗。"""
+
+    DocTitle = forms.CharField(required=False)
+    EditorContent = forms.CharField(required=False, strip=False)
+    gjdata = forms.CharField(required=False)
+    doctype = forms.CharField(required=False)
+    status = forms.CharField(required=False)
+    baseVer = forms.CharField(required=False)
+    rowVer = forms.CharField(required=False)
+    forceVer = forms.CharField(required=False)
+    RevDiff = forms.CharField(required=False, strip=False)
+    repListCur = forms.CharField(required=False, strip=False)
+    mainReporter = forms.CharField(required=False)
+    tagid = _StringListField(required=False)
+    doctypeTouched = forms.CharField(required=False)
+
+    def clean_DocTitle(self):
+        return (self.cleaned_data.get("DocTitle") or "").strip()
+
+    def clean_EditorContent(self):
+        from core import htmlsan
+
+        return htmlsan.clean(self.cleaned_data.get("EditorContent") or "")
+
+    def clean_gjdata(self):
+        value = parse_date(self.cleaned_data.get("gjdata"))
+        return value.strftime("%Y-%m-%d") if value else ""
+
+    def clean_doctype(self):
+        return (self.cleaned_data.get("doctype") or "").strip()
+
+    def clean_status(self):
+        return (self.cleaned_data.get("status") or "").strip()
+
+    def clean_baseVer(self):
+        return to_int(self.cleaned_data.get("baseVer"), 0)
+
+    def clean_rowVer(self):
+        return to_int(self.cleaned_data.get("rowVer"), 0)
+
+    def clean_forceVer(self):
+        return to_int(self.cleaned_data.get("forceVer"), 0)
+
+    def clean_RevDiff(self):
+        return _REV_DIFF_CLEAN.sub("", self.cleaned_data.get("RevDiff") or "")
+
+    def clean_repListCur(self):
+        return self.cleaned_data.get("repListCur") or ""
+
+    def clean_mainReporter(self):
+        return to_int(self.cleaned_data.get("mainReporter"), 0)
+
+    def clean_doctypeTouched(self):
+        return (self.cleaned_data.get("doctypeTouched") or "").strip() == "1"
+
+
+class DocClassifyPreviewForm(forms.Form):
+    """编辑页草稿归类预览：标题去空白、正文清洗。"""
+
+    title = forms.CharField(required=False)
+    content = forms.CharField(required=False, strip=False)
+
+    def clean_title(self):
+        return (self.cleaned_data.get("title") or "").strip()
+
+    def clean_content(self):
+        from core import htmlsan
+
+        return htmlsan.clean(self.cleaned_data.get("content") or "")

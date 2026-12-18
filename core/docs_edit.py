@@ -27,6 +27,7 @@ logger = logging.getLogger("oa.docs")
 
 from core import office_pdf
 from core.decorators import require_perm, role_required
+from core.forms import DocClassifyPreviewForm, DocSaveForm
 
 from core.doclist import next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
@@ -42,8 +43,6 @@ from core.common import is_editor, to_int, user_exists
 from core import doc_classify, htmlsan, platforms as platform_service
 import core.common as common
 
-_REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
-_DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 # 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
 # 作者管理弹窗中；全部稿件已冷备且久未投稿的账号默认收起，搜索或勾选「显示全部」可查。
@@ -69,19 +68,6 @@ def _tab_key(request) -> str:
 
 def _today() -> str:
     return date.today().strftime("%Y-%m-%d")
-
-def _norm_date(raw: str | None) -> str:
-    """严格校验 yyyy-m-d 并规范化为零填充 yyyy-mm-dd；非法/空返回空串。"""
-    text = (raw or "").strip()
-    match = _DATE_RE.match(text)
-    if not match:
-        return ""
-    year, month, day = (int(x) for x in match.groups())
-    try:
-        value = date(year, month, day)
-    except ValueError:
-        return ""
-    return value.strftime("%Y-%m-%d")
 
 def docs_new_check(request):
     """新稿件轻量轮询：返回 since 之后的新稿件数与当前最大 ID。"""
@@ -459,9 +445,6 @@ def doc_edit(request, doc_id: int = 0):
         },
     )
 
-def _sanitize_rev_diff(raw: str | None) -> str:
-    return _REVDIFF_CLEAN.sub("", raw or "")
-
 def _rev_diff_has_text_change(diff_text: str) -> bool:
     for segment in diff_text.split("\x1e"):
         if segment[:1] in ("D", "I", "T"):
@@ -606,8 +589,10 @@ def docs_classify_preview(request):
     """编辑页草稿归类预览：按当前标题/正文计算建议，不写库。"""
     if request.method != "POST":
         return JsonResponse({"ok": False, "msg": "仅支持 POST"}, status=405)
-    title = (request.POST.get("title") or "").strip()
-    content = htmlsan.clean(request.POST.get("content") or "")
+    form = DocClassifyPreviewForm(request.POST)
+    form.is_valid()
+    title = form.cleaned_data["title"]
+    content = form.cleaned_data["content"]
     rules = doc_classify.load_rules()
     suggestions = doc_classify.suggest_document(title, content, rules)
     return JsonResponse(
@@ -625,27 +610,29 @@ def doc_save(request, doc_id: int = 0):
             return denied
     user = request.user
     is_editor = common.is_editor(user)
-    title = (request.POST.get("DocTitle") or "").strip()
+    form = DocSaveForm(request.POST)
+    form.is_valid()
+    data = form.cleaned_data
+    title = data["DocTitle"]
     # 入库前统一清洗：正文来自富文本编辑器，但请求可被构造（存储型 XSS 防线）
-    content = htmlsan.clean(request.POST.get("EditorContent") or "")
-    gjdata = _norm_date(request.POST.get("gjdata"))
-    doctype_raw = (request.POST.get("doctype") or "").strip()
+    content = data["EditorContent"]
+    gjdata = data["gjdata"]
+    doctype_raw = data["doctype"]
     if doctype_raw == "":
         doc_platform = None
     else:
         chosen_platform = platform_service.resolve_platform(doctype_raw)
         doc_platform = chosen_platform["code"] if chosen_platform else None
-    status_raw = (request.POST.get("status") or "").strip()
+    status_raw = data["status"]
     status = int(status_raw) if is_editor and status_raw in ("0", "1", "2") else None
-    base_ver = to_int(request.POST.get("baseVer"), 0)
-    row_ver = to_int(request.POST.get("rowVer"), 0)
-    force_ver = to_int(request.POST.get("forceVer"), 0)
-    rev_diff = _sanitize_rev_diff(request.POST.get("RevDiff"))
-    rep_list_cur = request.POST.get("repListCur") or ""
-    main_raw = to_int(request.POST.get("mainReporter"), 0)
+    base_ver = data["baseVer"]
+    row_ver = data["rowVer"]
+    force_ver = data["forceVer"]
+    rev_diff = data["RevDiff"]
+    rep_list_cur = data["repListCur"]
+    main_raw = data["mainReporter"]
     main_reporter = main_raw if is_editor and main_raw > 0 and user_exists(main_raw) else 0
-    tag_values = request.POST.getlist("tagid") or [request.POST.get("tagid", "")]
-    tag_ids = _filter_tag_ids(tag_values)
+    tag_ids = _filter_tag_ids(data["tagid"])
     existing_platform = (
         Doc.objects.filter(pk=doc_id).values_list("platform_id", flat=True).first()
         if doc_id else None
@@ -655,7 +642,7 @@ def doc_save(request, doc_id: int = 0):
     default_platform = platform_service.default_code()
     auto_rules = [rule for rule in doc_classify.load_rules() if rule.auto_fill]
     auto_sug = doc_classify.suggest_document(title, content, auto_rules)
-    doctype_touched = (request.POST.get("doctypeTouched") or "").strip() == "1"
+    doctype_touched = data["doctypeTouched"]
     if doc_id == 0:
         if not doctype_touched and auto_sug["platform"]:
             doc_platform = auto_sug["platform"]["code"]

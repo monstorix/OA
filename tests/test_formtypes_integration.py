@@ -320,3 +320,13 @@ def test_columns_page_maps_profile(editor_client, db):
     assert response.status_code == 302
     row = RundownCol.objects.get(name="映射栏目")
     assert row.template_code == "col_map"
+
+    editor_client.post("/templates/columns/", {
+        "action": "col_add", "name": "映射栏目二", "template_code": "col_map",
+    })
+    second = RundownCol.objects.get(name="映射栏目二")
+    duplicate = editor_client.post("/templates/columns/", {
+        "action": "col_save", "id": str(second.id),
+        "name": "映射栏目", "sortno": "1", "template_code": "col_map",
+    })
+    assert duplicate.status_code == 302 and "msg=coldup" in duplicate["Location"]

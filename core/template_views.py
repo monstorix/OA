@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -28,6 +27,14 @@ from django.urls import reverse
 from core import office_pdf, rd_templates
 from core.common import to_int
 from core.decorators import require_perm, role_required
+from core.forms import (
+    ColumnAddForm,
+    ColumnSaveForm,
+    FormTypeForm,
+    IdForm,
+    StaticTokenForm,
+    TemplateFileForm,
+)
 from core.formtypes import (
     DEFAULT_TEXT_HEAD,
     DEFAULT_TEXT_ITEM,
@@ -50,11 +57,9 @@ from core.http_utils import (
 )
 from core.models import FormType, OutputTpl, Rundown, RundownCol, StaticToken
 from core.output.contracts import (
-    TOKEN_KEY_RE,
     alias_tokens,
     applicable_fields,
     catalog,
-    reserved_keys,
     sample_body,
     sample_header,
     sample_items,
@@ -97,7 +102,6 @@ COL_LABELS = {
     "source": "来源",
     "remark": "备注",
 }
-CODE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,19}$")
 TAB_KEYS = ("files", "tokens", "settings")
 
 MESSAGES = {
@@ -144,10 +148,6 @@ def _url(base: str, **params) -> str:
 
 def _msg_text(request) -> str:
     return MESSAGES.get((request.GET.get("msg") or "").strip(), "")
-
-
-def _clip(value, length: int) -> str:
-    return (value or "").strip()[:length]
 
 
 def _code(value: str | None) -> str:
@@ -609,51 +609,46 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
     action = (request.POST.get("action") or "").strip()
 
     if action == "formtype_save":
-        type_id = to_int(request.POST.get("id"), 0)
-        row = FormType.objects.filter(pk=type_id).first() if type_id > 0 else None
-        name = _clip(request.POST.get("name"), 50)
-        new_code = (request.POST.get("code") or "").strip().lower()
-        source = (request.POST.get("source") or "").strip()
-        title_prefix = _clip(request.POST.get("title_prefix"), 60) or DEFAULT_TITLE_PREFIX
-        text_head = _clip(request.POST.get("text_head"), 200) or DEFAULT_TEXT_HEAD
-        text_item = _clip(request.POST.get("text_item"), 120) or DEFAULT_TEXT_ITEM
-        if not name:
+        form = FormTypeForm(request.POST)
+        if not form.is_valid():
+            code = form.first_error_code
+            if code in ("code", "dup"):
+                msg = "typcdup" if code == "dup" else "typecode"
+                return redirect(_url(reverse("templates"), new_type=1, msg=msg))
             return redirect(_url(back, msg="typecode"))
+        data = form.cleaned_data
+        row = form.row
         if row is None:
-            if not CODE_RE.match(new_code):
-                return redirect(_url(reverse("templates"), new_type=1, msg="typecode"))
-            if FormType.objects.filter(code=new_code).exists():
-                return redirect(_url(reverse("templates"), new_type=1, msg="typcdup"))
-            if source not in SOURCES:
-                return redirect(_url(reverse("templates"), new_type=1, msg="typecode"))
             row = FormType.objects.create(
-                code=new_code,
-                name=name,
-                source=source,
-                icon=_clip(request.POST.get("icon"), 40) or "bi-file-earmark-text",
-                sortno=to_int(request.POST.get("sortno"), 0),
-                enabled=request.POST.get("enabled") == "1",
-                remark=_clip(request.POST.get("remark"), 255),
-                title_prefix=title_prefix,
-                text_head=text_head,
-                text_item=text_item,
+                code=data["code"],
+                name=data["name"],
+                source=data["source"],
+                icon=data["icon"],
+                sortno=data["sortno"],
+                enabled=data["enabled"],
+                remark=data["remark"],
+                title_prefix=data["title_prefix"],
+                text_head=data["text_head"],
+                text_item=data["text_item"],
             )
             return redirect(_url(reverse("templates"), doc=row.code, msg="typeok"))
-        row.name = name
-        row.icon = _clip(request.POST.get("icon"), 40) or "bi-file-earmark-text"
-        row.sortno = to_int(request.POST.get("sortno"), 0)
-        row.enabled = request.POST.get("enabled") == "1"
-        row.remark = _clip(request.POST.get("remark"), 255)
-        row.title_prefix = title_prefix
-        row.text_head = text_head
-        row.text_item = text_item
+        row.name = data["name"]
+        row.icon = data["icon"]
+        row.sortno = data["sortno"]
+        row.enabled = data["enabled"]
+        row.remark = data["remark"]
+        row.title_prefix = data["title_prefix"]
+        row.text_head = data["text_head"]
+        row.text_item = data["text_item"]
         row.save(update_fields=[
             "name", "icon", "sortno", "enabled", "remark",
             "title_prefix", "text_head", "text_item"])
         return redirect(_url(back, msg="typeok"))
 
     if action == "formtype_delete":
-        row = FormType.objects.filter(pk=to_int(request.POST.get("id"), 0)).first()
+        form = IdForm(request.POST)
+        form.is_valid()
+        row = FormType.objects.filter(pk=form.cleaned_data["id"]).first()
         if row is not None:
             if OutputTpl.objects.filter(kind=row.code).exists():
                 return redirect(_url(back, msg="typebusy"))
@@ -667,31 +662,38 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         return redirect(_url(back, msg="typedel"))
 
     if action == "col_add":
-        name = _clip(request.POST.get("name"), 50)
-        code = rd_templates.valid_profile_code(request.POST.get("template_code"))
+        form = ColumnAddForm(request.POST)
+        form.is_valid()
+        name = form.cleaned_data["name"]
+        code = form.cleaned_data["template_code"]
         if name:
             RundownCol.objects.get_or_create(
                 name=name, defaults={"sortno": 0, "template_code": code})
         return redirect(_url(back, msg="colsaved"))
 
     if action == "col_delete":
-        col_id = to_int(request.POST.get("id"), 0)
+        form = IdForm(request.POST)
+        form.is_valid()
+        col_id = form.cleaned_data["id"]
         if col_id > 0:
             RundownCol.objects.filter(pk=col_id).delete()
         return redirect(_url(back, msg="coldeleted"))
 
     if action == "file_style":
+        form = TemplateFileForm(request.POST)
+        form.is_valid()
+        data = form.cleaned_data
         row = active_type if lock_kind and active_type is not None else _type_or_default(
-            request.POST.get("kind") or active_doc)
+            data["kind"] or active_doc)
         if row is None or row.source != "doc":
             return redirect(_url(back, msg="styleonly"))
-        tpl_id = to_int(request.POST.get("id"), 0)
+        tpl_id = data["id"]
         tpl = OutputTpl.objects.filter(pk=tpl_id, kind=row.code, fmt="docx").first()
         path = output_tpl_path(tpl)
         if path is None:
             return redirect(_url(back, msg="nofile"))
         try:
-            data = apply_print_styles(path.read_bytes())
+            payload = apply_print_styles(path.read_bytes())
         except ValueError:
             return redirect(_url(back, fmt="docx", msg="stylebody"))
         except Exception:  # noqa: BLE001 —— 模板损坏时给出可读提示，不 500
@@ -700,25 +702,28 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         if not name.endswith("标准样式"):
             name = (name + " · 标准样式")[:50]
         save_output_template(
-            row.code, "docx", name, data, "style-%d.docx" % tpl.id,
+            row.code, "docx", name, payload, "style-%d.docx" % tpl.id,
             reserve_policy=norm_reserve_policy(tpl.reserve_policy))
         return redirect(_url(back, fmt="docx", msg="styleok"))
 
     if action in ("xlsx_upload", "xlsx_delete", "file_upload", "file_delete",
                   "docx_upload", "docx_delete"):
+        form = TemplateFileForm(request.POST)
+        form.is_valid()
+        data = form.cleaned_data
         if lock_kind and active_type is not None:
             row = active_type
         else:
-            row = _type_or_default(request.POST.get("kind") or active_doc)
+            row = _type_or_default(data["kind"] or active_doc)
         if row is None:
             return redirect(_url(reverse("templates"), msg="typebusy"))
         kind, source = row.code, row.source
         fmt = _normalize_fmt(
-            "docx" if ("docx" in action or request.POST.get("fmt") == "docx") else "xlsx",
+            "docx" if ("docx" in action or data["fmt"] == "docx") else "xlsx",
             source,
         )
         if action.endswith("delete"):
-            tpl_id = to_int(request.POST.get("id"), 0)
+            tpl_id = data["id"]
             if tpl_id > 0:
                 delete_output_template(tpl_id)
             else:
@@ -733,54 +738,57 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         if upload.size > MAX_TEMPLATE_SIZE:
             return redirect(_url(back, fmt=fmt, msg="filebig"))
         upload.seek(0)
-        data = upload.read()
+        upload_data = upload.read()
         source_data = None
         source_filename = ""
         # ODT/ODS 先由 LibreOffice 转成内部格式，再走既有的令牌识别与填充；
         # 原始文件同时留存，下载模板时可直接返回，避免往返转换。
         if suffix != "." + fmt:
-            source_data, source_filename = data, upload.name
+            source_data, source_filename = upload_data, upload.name
             try:
-                data = office_pdf.convert_format(data, suffix, fmt)
+                upload_data = office_pdf.convert_format(upload_data, suffix, fmt)
             except office_pdf.PdfConversionError:
                 return redirect(_url(back, fmt=fmt, msg="fileconv"))
         try:
             if fmt == "docx":
-                inspect_docx(data, source)
+                inspect_docx(upload_data, source)
             else:
-                inspect_xlsx(data, source)
+                inspect_xlsx(upload_data, source)
         except (DocxTemplateError, XlsxTemplateError):
             return redirect(_url(back, fmt=fmt, msg="filebad"))
-        name = _clip(request.POST.get("name"), 50) or Path(upload.name).stem[:50] or "模板"
+        name = data["name"] or Path(upload.name).stem[:50] or "模板"
         filename = Path(upload.name).stem + "." + fmt
         tpl = save_output_template(
-            kind, fmt, name, data, filename,
-            reserve_policy=norm_reserve_policy(request.POST.get("reserve_policy")),
+            kind, fmt, name, upload_data, filename,
+            reserve_policy=data["reserve_policy"],
             source_data=source_data, source_filename=source_filename,
         )
-        if request.POST.get("is_default") == "1":
+        if data["is_default"]:
             set_default_output_template(kind, fmt, tpl.id)
         return redirect(_url(back, fmt=fmt, msg="fileok"))
 
     if action == "file_policy":
+        form = TemplateFileForm(request.POST)
+        form.is_valid()
+        data = form.cleaned_data
         row = active_type if lock_kind and active_type is not None else _type_or_default(
-            request.POST.get("kind") or active_doc)
+            data["kind"] or active_doc)
         if row is None:
             return redirect(_url(reverse("templates"), msg="typebusy"))
-        fmt = _normalize_fmt(_fmt(request.POST.get("fmt")), row.source)
-        tpl_id = to_int(request.POST.get("id"), 0)
-        ok = update_output_template_policy(
-            tpl_id, norm_reserve_policy(request.POST.get("reserve_policy")))
+        fmt = _normalize_fmt(_fmt(data["fmt"]), row.source)
+        ok = update_output_template_policy(data["id"], data["reserve_policy"])
         return redirect(_url(back, fmt=fmt, msg="policyok" if ok else "nofile"))
 
     if action == "file_default":
+        form = TemplateFileForm(request.POST)
+        form.is_valid()
+        data = form.cleaned_data
         row = active_type if lock_kind and active_type is not None else _type_or_default(
-            request.POST.get("kind") or active_doc)
+            data["kind"] or active_doc)
         if row is None:
             return redirect(_url(reverse("templates"), msg="typebusy"))
-        fmt = _normalize_fmt(_fmt(request.POST.get("fmt")), row.source)
-        tpl_id = to_int(request.POST.get("id"), 0)
-        ok = set_default_output_template(row.code, fmt, tpl_id)
+        fmt = _normalize_fmt(_fmt(data["fmt"]), row.source)
+        ok = set_default_output_template(row.code, fmt, data["id"])
         return redirect(_url(back, fmt=fmt, msg="defaultok" if ok else "nofile"))
 
     return None
@@ -789,32 +797,32 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
 def _handle_static_actions(request):
     action = (request.POST.get("action") or "").strip()
     if action == "static_token_save":
-        token_id = to_int(request.POST.get("id"), 0)
-        key = (request.POST.get("key") or "").strip()
-        value = _clip(request.POST.get("value"), 255)
-        if not TOKEN_KEY_RE.match(key):
-            return redirect(_url(reverse("templates_tokens"), msg="tokenkey", edit=token_id or None))
-        if key in reserved_keys() or key.startswith("i_"):
-            return redirect(_url(reverse("templates_tokens"), msg="tokenscope", edit=token_id or None))
-        if "{" in value or "}" in value:
-            return redirect(_url(reverse("templates_tokens"), msg="tokenbrace", edit=token_id or None))
-        if StaticToken.objects.filter(key=key).exclude(pk=token_id).exists():
-            return redirect(_url(reverse("templates_tokens"), msg="tokendup", edit=token_id or None))
-        row = StaticToken.objects.filter(pk=token_id).first()
+        form = StaticTokenForm(request.POST)
+        if not form.is_valid():
+            return redirect(_url(
+                reverse("templates_tokens"), msg=form.first_error_code,
+                edit=form.token_id or None))
+        data = form.cleaned_data
+        key = data["key"]
+        row = StaticToken.objects.filter(pk=form.token_id).first()
         if row is None:
             row = StaticToken(key=key)
         row.key = key
-        row.label = _clip(request.POST.get("label"), 50) or key
-        row.value = value
-        row.enabled = request.POST.get("enabled") == "1"
-        row.sortno = to_int(request.POST.get("sortno"), 0)
+        row.label = data["label"] or key
+        row.value = data["value"]
+        row.enabled = data["enabled"]
+        row.sortno = data["sortno"]
         try:
             row.save()
         except IntegrityError:
-            return redirect(_url(reverse("templates_tokens"), msg="tokendup", edit=token_id or None))
+            return redirect(_url(
+                reverse("templates_tokens"), msg="tokendup",
+                edit=form.token_id or None))
         return redirect(_url(reverse("templates_tokens"), msg="tokenok"))
     if action == "static_token_delete":
-        token_id = to_int(request.POST.get("id"), 0)
+        form = IdForm(request.POST)
+        form.is_valid()
+        token_id = form.cleaned_data["id"]
         if token_id > 0:
             StaticToken.objects.filter(pk=token_id).delete()
         return redirect(_url(reverse("templates_tokens"), msg="tokendel"))
@@ -933,8 +941,10 @@ def template_columns(request):
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
         if action == "col_add":
-            name = _clip(request.POST.get("name"), 50)
-            code = rd_templates.valid_profile_code(request.POST.get("template_code"))
+            form = ColumnAddForm(request.POST)
+            form.is_valid()
+            name = form.cleaned_data["name"]
+            code = form.cleaned_data["template_code"]
             if name:
                 row, created = RundownCol.objects.get_or_create(
                     name=name, defaults={"sortno": 0, "template_code": code})
@@ -943,19 +953,22 @@ def template_columns(request):
                     row.save(update_fields=["template_code"])
             return redirect(_url(post_url, msg="colsaved"))
         if action == "col_save":
-            row = RundownCol.objects.filter(pk=to_int(request.POST.get("id"), 0)).first()
-            name = _clip(request.POST.get("name"), 50)
-            if row is not None and name:
-                if RundownCol.objects.filter(name=name).exclude(pk=row.pk).exists():
-                    return redirect(_url(post_url, msg="coldup"))
-                row.name = name
-                row.sortno = to_int(request.POST.get("sortno"), 0)
-                row.template_code = rd_templates.valid_profile_code(
-                    request.POST.get("template_code"))
+            form = ColumnSaveForm(request.POST)
+            if not form.is_valid():
+                msg = "coldup" if form.first_error_code == "dup" else "colsave"
+                return redirect(_url(post_url, msg=msg))
+            data = form.cleaned_data
+            row = form.row
+            if row is not None and data["name"]:
+                row.name = data["name"]
+                row.sortno = data["sortno"]
+                row.template_code = data["template_code"]
                 row.save(update_fields=["name", "sortno", "template_code"])
             return redirect(_url(post_url, msg="colsave"))
         if action == "col_delete":
-            RundownCol.objects.filter(pk=to_int(request.POST.get("id"), 0)).delete()
+            form = IdForm(request.POST)
+            form.is_valid()
+            RundownCol.objects.filter(pk=form.cleaned_data["id"]).delete()
             return redirect(_url(post_url, msg="coldeleted"))
         return redirect(post_url)
 

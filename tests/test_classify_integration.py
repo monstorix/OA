@@ -198,6 +198,31 @@ def test_rules_page_and_rule_crud(editor_client):
     assert not TagRule.objects.filter(pk=rule.id).exists()
 
 
+def test_doc_save_form_cleans_fields_and_guards_empty_title(editor_client):
+    before = Doc.objects.count()
+    empty = editor_client.post(
+        "/docs/save/0/",
+        {"DocTitle": "   ", "EditorContent": "<p>无标题</p>"},
+    )
+    assert empty.status_code == 302 and empty["Location"].endswith("/docs/new/")
+    assert Doc.objects.count() == before
+
+    saved = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "  __doc_save_form__  ",
+            "EditorContent": "<p>正文</p>",
+            "gjdata": "2026-1-2",
+            "doctype": "standard",
+            "doctypeTouched": "1",
+        },
+    )
+    assert saved.status_code == 302
+    doc = Doc.objects.get(title="__doc_save_form__")
+    assert doc.play_at.strftime("%Y-%m-%d") == "2026-01-02"
+    assert doc.platform_id == "standard"
+
+
 def test_draft_classify_preview_endpoint(editor_client):
     tag = Tag.objects.create(name="__classify_video__", kind=2)
     TagRule.objects.create(

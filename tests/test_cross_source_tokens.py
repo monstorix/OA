@@ -81,6 +81,20 @@ def test_static_token_page_crud_and_merge(editor_client, db):
     assert merged["{temp_name}"] == "真实数据", "真实数据应优先于静态令牌"
     assert merged["{i_title}"] == "真实标题"
 
+    updated = editor_client.post("/templates/tokens/", {
+        "action": "static_token_save", "id": str(row.id), "key": "temp_name",
+        "label": "临时人名改", "value": "李四", "enabled": "1", "sortno": "1",
+    })
+    assert updated.status_code == 302 and "msg=tokenok" in updated["Location"]
+    row.refresh_from_db()
+    assert row.value == "李四" and row.label == "临时人名改"
+    StaticToken.objects.create(key="dup_name", value="甲")
+    duplicate = editor_client.post("/templates/tokens/", {
+        "action": "static_token_save", "key": "dup_name", "value": "乙",
+    })
+    assert duplicate.status_code == 302 and "msg=tokendup" in duplicate["Location"]
+    StaticToken.objects.filter(key="dup_name").delete()
+
     response = editor_client.post("/templates/tokens/", {
         "action": "static_token_delete", "id": str(row.id),
     })
