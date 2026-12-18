@@ -12,9 +12,9 @@ from urllib.parse import quote
 
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery
-from django.http import Http404, HttpResponseBadRequest, JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.urls import reverse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 
 from django.views.decorators.http import require_GET, require_POST
 
@@ -377,9 +377,7 @@ def doc_review(request, doc_id: int, st: int):
         return denied
     if st not in (1, 2):
         return HttpResponseBadRequest("审稿状态不合法")
-    doc = Doc.objects.filter(pk=doc_id).first()
-    if doc is None:
-        raise Http404
+    get_object_or_404(Doc, pk=doc_id)
     Doc.objects.filter(pk=doc_id).update(
         status=st, modder=request.user.id, modtime=datetime.now()
     )
@@ -391,8 +389,7 @@ def doc_delete(request, doc_id: int):
     denied = require_perm(request, "docs.delete", denied_url="/docs/?denied=del")
     if denied:
         return denied
-    if not Doc.objects.filter(pk=doc_id).exists():
-        raise Http404
+    get_object_or_404(Doc, pk=doc_id)
     # 软删除：进回收站（30 天惰性彻底删除）；彻底删除在回收站页由管理员执行
     _soft_delete(doc_id, request.user.id)
     return redirect("docs_list")

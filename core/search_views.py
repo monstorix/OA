@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 from django.db.models import F, OuterRef, Subquery
 from django.http import Http404
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
@@ -331,10 +331,8 @@ def doc_search(request):
 @require_GET
 @role_required()
 def doc_preview(request, doc_id: int):
-    doc = Doc.objects.filter(pk=doc_id).first()
     # 回收站里的稿子直接当不存在（避免软删后还能通过直链读到正文）
-    if doc is None or doc.deleted_at is not None:
-        raise Http404
+    doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
     # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
         raise Http404

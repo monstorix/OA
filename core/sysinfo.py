@@ -59,13 +59,9 @@ def environment() -> dict:
         "charset": "—",
     }
     try:
+        info["db_version"] = "%d.%d" % connection.get_database_version()
+        info["tables"] = len(connection.introspection.table_names())
         with connection.cursor() as cur:
-            cur.execute("SELECT current_setting('server_version')")
-            info["db_version"] = str(cur.fetchone()[0]).split(" ")[0]
-            cur.execute(
-                "SELECT COUNT(*) FROM pg_tables WHERE schemaname = current_schema()"
-            )
-            info["tables"] = int(cur.fetchone()[0] or 0)
             cur.execute("SHOW server_encoding")
             info["charset"] = str(cur.fetchone()[0])
     except Exception:  # noqa: BLE001 —— 概览页不能因取不到版本而 500

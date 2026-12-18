@@ -88,13 +88,6 @@ def test_username_error(name, expected):
     assert common.username_error(name) == expected
 
 
-def test_page_helpers():
-    assert common.total_pages_of(0) == 1
-    assert common.total_pages_of(10, 3) == 4
-    assert common.clamp_page("0", 3) == 1
-    assert common.clamp_page("99", 3) == 3
-
-
 def test_paginate_boundaries_match_old_helpers():
     rows = list(range(1, 46))
     items, page, pages, total = common.paginate(rows, "2", 20)

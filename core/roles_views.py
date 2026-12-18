@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlencode
 
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -69,7 +70,7 @@ def roles_page(request):
             perms = [p for p in request.POST.getlist("perm") if p in perms_cat.ALL_PERMS]
             if key in perms_cat.DEFAULT_GROUPS or KEY_RE.match(key or ""):
                 rbac.save_group(key, label or key, perms)
-                return redirect("/roles/?g=%s&msg=saved" % key)
+                return redirect(reverse("roles_page") + "?" + urlencode({"g": key, "msg": "saved"}))
             message = "组标识只能用小写字母、数字、下划线或短横线（2–24 位）。"
             danger = True
         elif action == "new_group":
@@ -83,7 +84,7 @@ def roles_page(request):
                 danger = True
             else:
                 rbac.save_group(key, label or key, [])
-                return redirect("/roles/?g=%s&msg=created" % key)
+                return redirect(reverse("roles_page") + "?" + urlencode({"g": key, "msg": "created"}))
         elif action == "delete_group":
             key = (request.POST.get("key") or "").strip()
             if key in perms_cat.DEFAULT_GROUPS:

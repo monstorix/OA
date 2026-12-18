@@ -34,19 +34,9 @@ def paginate(rows, raw_page, per_page: int = PAGE_SIZE) -> tuple[list, int, int,
     """
     paginator = Paginator(rows, per_page)
     # `get_page(0)` 会夹到**最后一页**（Django 把非正整数当越界），而用户输入 0
-    # 更像是"没填"——先归一为 1，与旧实现（clamp_page）的行为保持一致。
+    # 更像是"没填"——先归一为 1，与旧实现的行为保持一致。
     page_obj = paginator.get_page(max(1, to_int(raw_page, 1)))
     return list(page_obj.object_list), page_obj.number, paginator.num_pages, paginator.count
-
-
-def total_pages_of(total: int, per_page: int = PAGE_SIZE) -> int:
-    """（兼容保留）按总数算页数；新代码请用 `paginate()`。"""
-    return max(1, (total + per_page - 1) // per_page)
-
-
-def clamp_page(raw, total_pages: int) -> int:
-    """把请求里的页码夹到 1..total_pages。"""
-    return min(max(to_int(raw, 1), 1), total_pages)
 
 
 # 文件名净化：保留字母数字、汉字、点与连字符（其余替换为下划线）

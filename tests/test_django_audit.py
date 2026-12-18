@@ -21,7 +21,7 @@ CHECKS = {
     "ORM bulk_create/bulk_update": r"bulk_create|bulk_update",
     "select_related/prefetch_related": r"select_related|prefetch_related",
     "transaction.atomic": r"transaction\.atomic",
-    "自研分页 page_slice": r"page_slice\(",
+    "手写分页函数": r"def (?:page_slice|clamp_page|total_pages_of)\(",
     "Django Paginator": r"Paginator\(",
     "django.forms / ModelForm": r"from django import forms|ModelForm|forms\.Form",
     "CBV（views.generic）": r"django\.views\.generic",
@@ -65,11 +65,15 @@ VALIDATION_RE = re.compile(
 def _source_texts() -> dict[str, str]:
     files: list[str] = []
     for directory in ("core", "oa"):
-        for name in sorted(os.listdir(os.path.join(ROOT, directory))):
-            if name.endswith(".py"):
-                files.append("%s/%s" % (directory, name))
+        base = os.path.join(ROOT, directory)
+        for root, dirs, names in os.walk(base):
+            dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+            for name in sorted(names):
+                if name.endswith(".py"):
+                    full = os.path.join(root, name)
+                    files.append(os.path.relpath(full, ROOT).replace(os.sep, "/"))
     files.append("manage.py")
-    return {path: _read(os.path.join(ROOT, path)) for path in files}
+    return {path: _read(os.path.join(ROOT, path)) for path in sorted(files)}
 
 
 def _read(path: str) -> str:

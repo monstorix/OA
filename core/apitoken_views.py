@@ -9,8 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from core.api.http import fmt_datetime
@@ -300,9 +299,7 @@ def api_token_edit(request, token_id: int):
     if denied:
         return denied
 
-    row = ApiToken.objects.filter(pk=token_id).first()
-    if row is None:
-        raise Http404
+    row = get_object_or_404(ApiToken, pk=token_id)
     if row.revoked:
         return redirect(reverse("api_tokens") + "?show=revoked")
 

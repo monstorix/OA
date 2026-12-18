@@ -51,27 +51,14 @@ class Command(BaseCommand):
     # ---------------------------------------------------------------- 内部
     @staticmethod
     def _existing(table: str) -> dict[str, tuple[str, ...]]:
-        """索引名 → 按顺序排列的列名（读 PostgreSQL 系统目录）。"""
-        found: dict[str, list[str]] = {}
+        """索引名 → 按顺序排列的列名（Django 内省接口）。"""
         with connection.cursor() as cur:
-            # indkey 的顺序就是索引列顺序。
-            cur.execute(
-                "SELECT idx.relname, att.attname "
-                "FROM pg_index ix "
-                "JOIN pg_class tbl ON tbl.oid = ix.indrelid "
-                "JOIN pg_namespace ns ON ns.oid = tbl.relnamespace "
-                "JOIN pg_class idx ON idx.oid = ix.indexrelid "
-                "JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY "
-                "  AS keys(attnum, ord) ON TRUE "
-                "JOIN pg_attribute att ON att.attrelid = tbl.oid "
-                "  AND att.attnum = keys.attnum "
-                "WHERE ns.nspname = current_schema() AND tbl.relname = %s "
-                "ORDER BY idx.relname, keys.ord",
-                [table],
-            )
-            for name, column in cur.fetchall():
-                found.setdefault(name, []).append(column)
-        return {name: tuple(cols) for name, cols in found.items()}
+            constraints = connection.introspection.get_constraints(cur, table)
+        return {
+            name: tuple(info.get("columns") or ())
+            for name, info in constraints.items()
+            if info.get("columns")
+        }
 
     def handle(self, *args, **opts):
         # 建索引在大表上可能数十秒：行缓冲 + 每步 flush，重定向到日志也能实时看到

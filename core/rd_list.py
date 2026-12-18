@@ -16,6 +16,7 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from django.views.decorators.http import require_POST
 
@@ -181,7 +182,7 @@ def rd_create(request):
     colname = (request.POST.get("colname") or "").strip()[:50]
     template_code = rd_templates.valid_profile_code(request.POST.get("template_code"))
     if rdate is None or not title:
-        return redirect("/rundown/?msg=badinput")
+        return redirect(reverse("rd_list") + "?msg=badinput")
 
     rundown = Rundown.objects.create(
         rdate=rdate,
@@ -318,7 +319,7 @@ def rd_delete(request, rd_id: int):
     if next_url.startswith("/rundown/"):
         sep = "&" if "?" in next_url else "?"
         return redirect(next_url + sep + "msg=deleted")
-    return redirect("/rundown/?msg=deleted")
+    return redirect(reverse("rd_list") + "?msg=deleted")
 
 @require_POST
 @role_required()

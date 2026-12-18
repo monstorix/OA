@@ -14,7 +14,7 @@ from datetime import datetime, time, timedelta
 
 from django.db.models import Q
 from django.db.models.functions import Coalesce
-from django.http import Http404
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from core import doclist, htmlsan, platforms as platform_service, rd_common
@@ -58,10 +58,7 @@ def _doc_queryset(include_deleted: bool, api_scope):
 
 
 def _doc_or_404(doc_id: int, include_deleted: bool, api_scope) -> Doc:
-    doc = _doc_queryset(include_deleted, api_scope).filter(pk=doc_id).first()
-    if doc is None:
-        raise Http404
-    return doc
+    return get_object_or_404(_doc_queryset(include_deleted, api_scope), pk=doc_id)
 
 
 def _etag(doc: Doc) -> str:
@@ -360,10 +357,9 @@ def rundowns_list(request):
 
 @api_endpoint(SCOPE_RUNDOWNS_READ)
 def rundown_detail(request, rundown_id: int):
-    rundown = request.api_scope.filter_rundowns(
-        Rundown.objects.filter(pk=rundown_id)).first()
-    if rundown is None:
-        raise Http404
+    rundown = get_object_or_404(
+        request.api_scope.filter_rundowns(Rundown.objects.all()), pk=rundown_id
+    )
     return envelope(
         {
             "id": rundown.id,

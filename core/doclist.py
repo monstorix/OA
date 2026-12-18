@@ -319,8 +319,3 @@ def next_doc_id() -> int:
                 cur.execute("SELECT setval(%s, %s, false)", [seq, target])
             cur.execute("SELECT nextval(%s)", [seq])
             return int(cur.fetchone()[0])
-
-
-def next_free_id() -> int:
-    """（已废弃）旧名，等价于 ``next_doc_id()``；保留仅为兼容外部脚本。"""
-    return next_doc_id()

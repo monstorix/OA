@@ -382,7 +382,7 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
     if what.startswith(("tpl-", "test-tpl-", "testpdf-tpl-")):
         tpl = OutputTpl.objects.filter(pk=to_int(what.rsplit("-", 1)[-1], 0)).first()
         if tpl is None:
-            return redirect("/templates/?msg=nofile")
+            return redirect(_url(reverse("templates"), msg="nofile"))
         kind, fmt = tpl.kind, tpl.fmt
         info = type_by_code(kind)
         label = info.name if info is not None else "模板"
@@ -415,7 +415,7 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
         if fmt == "docx":
             return _deliver(build_builtin_docx(source), "内置模板_%s.docx" % label, "docx")
         if not supports_xlsx(source):
-            return redirect("/templates/?doc=%s&fmt=docx&msg=notest" % kind)
+            return redirect(_url(reverse("templates"), doc=kind, fmt="docx", msg="notest"))
         return _deliver(build_builtin_xlsx(source), "内置模板_%s.xlsx" % label, "xlsx")
 
     if tpl is not None:
@@ -427,7 +427,7 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
 
     if what.startswith("testpdf"):
         if fmt != "docx":
-            return redirect("/templates/?doc=%s&fmt=%s&msg=notest" % (kind, fmt))
+            return redirect(_url(reverse("templates"), doc=kind, fmt=fmt, msg="notest"))
         data = path.read_bytes() if path is not None and path.exists() else build_builtin_docx(source)
         data = render_docx(
             Source(source, sample_header(source), sample_items(source), sample_body(source)),
@@ -444,9 +444,9 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
                 Source(source, sample_header(source), sample_items(source), sample_body(source)),
                 data, reserve_policy)
             return attachment_response(data, "试用填充_%s.docx" % label, DOCX_CONTENT_TYPE)
-        return redirect("/templates/?doc=%s&fmt=%s&msg=notest" % (kind, fmt))
+        return redirect(_url(reverse("templates"), doc=kind, fmt=fmt, msg="notest"))
     if path is None or not path.exists():
-        return redirect("/templates/?doc=%s&fmt=%s&msg=nofile" % (kind, fmt))
+        return redirect(_url(reverse("templates"), doc=kind, fmt=fmt, msg="nofile"))
     current_tpl = tpl if tpl is not None else output_templates(kind, fmt).first()
     source_path = output_tpl_source_path(current_tpl)
     requested = out_fmt if out_fmt in ("docx", "xlsx", "odt", "ods") else ""
@@ -587,7 +587,7 @@ def _detail_context(request, active_type, tab: str, message: str = "") -> dict:
         "files_tab_url": _url(back, fmt=active_fmt, tab="files"),
         "tokens_tab_url": _url(back, fmt=active_fmt, tab="tokens"),
         "settings_tab_url": _url(back, fmt=active_fmt, tab="settings"),
-        "download_base": _url("/templates/", doc=active_doc, fmt=active_fmt),
+        "download_base": _url(reverse("templates"), doc=active_doc, fmt=active_fmt),
     }
 
 
@@ -621,11 +621,11 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             return redirect(_url(back, msg="typecode"))
         if row is None:
             if not CODE_RE.match(new_code):
-                return redirect("/templates/?new_type=1&msg=typecode")
+                return redirect(_url(reverse("templates"), new_type=1, msg="typecode"))
             if FormType.objects.filter(code=new_code).exists():
-                return redirect("/templates/?new_type=1&msg=typcdup")
+                return redirect(_url(reverse("templates"), new_type=1, msg="typcdup"))
             if source not in SOURCES:
-                return redirect("/templates/?new_type=1&msg=typecode")
+                return redirect(_url(reverse("templates"), new_type=1, msg="typecode"))
             row = FormType.objects.create(
                 code=new_code,
                 name=name,
@@ -638,7 +638,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                 text_head=text_head,
                 text_item=text_item,
             )
-            return redirect("/templates/?doc=%s&msg=typeok" % row.code)
+            return redirect(_url(reverse("templates"), doc=row.code, msg="typeok"))
         row.name = name
         row.icon = _clip(request.POST.get("icon"), 40) or "bi-file-earmark-text"
         row.sortno = to_int(request.POST.get("sortno"), 0)
@@ -663,7 +663,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             was_active = row.code == active_doc
             row.delete()
             if was_active:
-                return redirect("/templates/?msg=typedel")
+                return redirect(_url(reverse("templates"), msg="typedel"))
         return redirect(_url(back, msg="typedel"))
 
     if action == "col_add":
@@ -711,7 +711,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         else:
             row = _type_or_default(request.POST.get("kind") or active_doc)
         if row is None:
-            return redirect("/templates/?msg=typebusy")
+            return redirect(_url(reverse("templates"), msg="typebusy"))
         kind, source = row.code, row.source
         fmt = _normalize_fmt(
             "docx" if ("docx" in action or request.POST.get("fmt") == "docx") else "xlsx",
@@ -766,7 +766,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         row = active_type if lock_kind and active_type is not None else _type_or_default(
             request.POST.get("kind") or active_doc)
         if row is None:
-            return redirect("/templates/?msg=typebusy")
+            return redirect(_url(reverse("templates"), msg="typebusy"))
         fmt = _normalize_fmt(_fmt(request.POST.get("fmt")), row.source)
         tpl_id = to_int(request.POST.get("id"), 0)
         ok = update_output_template_policy(
@@ -777,7 +777,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         row = active_type if lock_kind and active_type is not None else _type_or_default(
             request.POST.get("kind") or active_doc)
         if row is None:
-            return redirect("/templates/?msg=typebusy")
+            return redirect(_url(reverse("templates"), msg="typebusy"))
         fmt = _normalize_fmt(_fmt(request.POST.get("fmt")), row.source)
         tpl_id = to_int(request.POST.get("id"), 0)
         ok = set_default_output_template(row.code, fmt, tpl_id)

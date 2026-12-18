@@ -74,10 +74,8 @@ class Command(BaseCommand):
         elif all(not os.environ.get(k) for k in env_keys) and dbmeta.is_default("host"):
             say(WARN, "数据库配置来源", "环境变量与 TOML 均未配置，正在使用内置默认值")
         try:
-            with connection.cursor() as cur:
-                cur.execute("SELECT VERSION()")
-                version = cur.fetchone()[0]
-            say(OK, "数据库连通", version)
+            major, minor = connection.get_database_version()
+            say(OK, "数据库连通", "PostgreSQL %d.%d" % (major, minor))
         except Exception as exc:  # noqa: BLE001
             say(BAD, "数据库连通", str(exc)[:90])
             problems.append("数据库不可连接")
@@ -114,10 +112,8 @@ class Command(BaseCommand):
         # 检索索引：PostgreSQL 用生成列 + C collation，可选 trgm 表达式索引。
         try:
             with connection.cursor() as cur:
-                cur.execute(
-                    "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
-                    "AND indexname IN ('idx_doc_plain_trgm','idx_doc_title_trgm')")
-                have = {row[0] for row in cur.fetchall()}
+                names = set(connection.introspection.get_constraints(cur, "doc"))
+            have = names & {"idx_doc_plain_trgm", "idx_doc_title_trgm"}
             say(OK if have else WARN, "检索索引", "trgm 表达式索引 %d/2 个已就绪%s" % (
                 len(have), "" if have else "（检索仍可用，只是不走索引）"))
         except Exception as exc:  # noqa: BLE001

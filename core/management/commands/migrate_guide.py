@@ -39,25 +39,17 @@ class Command(BaseCommand):
         }
 
     def _doc_old_state(self) -> dict:
-        # 与 /migrate/ 页面保持同一套 schema 解析（取 search_path 首个 schema）。
-        schema = "current_schema()"
+        tables = set(connection.introspection.table_names())
+        state = {"doc_old": "doc_old" in tables, "doc_old_map": "doc_old_map" in tables,
+                 "rows": 0, "with_content": 0, "migrated": 0}
         with connection.cursor() as cur:
-            cur.execute(
-                "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
-                "WHERE TABLE_SCHEMA=" + schema +
-                " AND TABLE_NAME IN ('doc_old','doc_old_map')"
-            )
-            tables = {row[0] for row in cur.fetchall()}
-            state = {"doc_old": "doc_old" in tables, "doc_old_map": "doc_old_map" in tables,
-                     "rows": 0, "with_content": 0, "migrated": 0}
             if state["doc_old"]:
                 cur.execute("SELECT COUNT(*) FROM doc_old")
                 state["rows"] = int(cur.fetchone()[0] or 0)
-                cur.execute(
-                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
-                    "WHERE TABLE_SCHEMA=" + schema + " AND TABLE_NAME='doc_old'"
-                )
-                old_cols = {row[0] for row in cur.fetchall()}
+                old_cols = {
+                    field.name
+                    for field in connection.introspection.get_table_description(cur, "doc_old")
+                }
                 if "DocContent" in old_cols:
                     content = connection.ops.quote_name("DocContent")
                     cur.execute(

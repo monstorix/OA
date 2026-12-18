@@ -14,9 +14,9 @@ from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
-from django.http import Http404, JsonResponse
+from django.http import JsonResponse
 from django.urls import reverse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 
 from django.utils.html import escape
 from django.views.decorators.http import require_POST
@@ -260,9 +260,7 @@ def doc_edit(request, doc_id: int = 0):
     scores: dict[int, str] = {}
 
     if doc_id:
-        doc = Doc.objects.filter(pk=doc_id).first()
-        if doc is None:
-            raise Http404
+        doc = get_object_or_404(Doc, pk=doc_id)
         if not _own_ok(user, doc):
             return redirect(reverse("docs_list") + "?denied=edit")
 
@@ -693,12 +691,12 @@ def doc_save(request, doc_id: int = 0):
                 tag_ids.append(suggested_col)
 
     if not title:
-        return redirect(f"/docs/{doc_id}/edit/" if doc_id else "/docs/new/")
+        return redirect(
+            reverse("docs_edit", args=[doc_id]) if doc_id else reverse("docs_new")
+        )
 
     if doc_id:
-        doc = Doc.objects.filter(pk=doc_id).first()
-        if doc is None:
-            raise Http404
+        doc = get_object_or_404(Doc, pk=doc_id)
         if not _own_ok(user, doc):
             return _message_page(
                 request,

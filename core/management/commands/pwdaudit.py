@@ -20,7 +20,8 @@ import os
 import re
 
 from django.core.management.base import BaseCommand
-from django.db import connection
+
+from core.models import OAUser
 
 # MD5 无盐 → 可以本地算哈希比对；bcrypt 做不到（这正是要尽快清掉 MD5 的原因之一）
 WEAK = (
@@ -52,9 +53,12 @@ class Command(BaseCommand):
         parser.add_argument("--export", default="", help="把问题账号清单写到文件")
 
     def handle(self, *args, **opts):
-        with connection.cursor() as cur:
-            cur.execute("SELECT id, username, password FROM oauser ORDER BY id")
-            rows = [(i, n or "", p or "") for i, n, p in cur.fetchall()]
+        rows = [
+            (uid, name or "", pwd or "")
+            for uid, name, pwd in OAUser.objects.order_by("id").values_list(
+                "id", "username", "password"
+            )
+        ]
 
         total = len(rows)
         md5_rows = [r for r in rows if _is_md5(r[2])]
