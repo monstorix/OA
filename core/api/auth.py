@@ -70,7 +70,7 @@ def create_token(name: str, scopes, expires_at: datetime | None = None,
         token_hash=hash_token(raw),
         scopes=",".join(cleaned),
         data_scope=normalize_data_scope(data_scope),
-        created_by=created_by,
+        created_by_id=created_by,
         created_at=datetime.now(),
         expires_at=expires_at,
     )

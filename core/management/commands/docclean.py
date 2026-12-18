@@ -297,7 +297,7 @@ class Command(BaseCommand):
                 DocRevision.objects.create(
                     doc_id=doc_id,
                     ver=ver_after,
-                    editor_id=0,
+                    editor_id=None,
                     editor_name=REV_EDITOR_NAME,
                     edit_time=now,
                     diff_html=dataclean.rev_note(note),
@@ -413,7 +413,7 @@ class Command(BaseCommand):
                 DocRevision.objects.create(
                     doc_id=log.doc_id,
                     ver=ver_after,
-                    editor_id=0,
+                    editor_id=None,
                     editor_name=REV_EDITOR_NAME,
                     edit_time=now,
                     diff_html=dataclean.rev_note("回滚二次清洗 #%s" % log_id),

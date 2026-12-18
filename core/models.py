@@ -1,21 +1,18 @@
-"""业务模型（Django 原生结构，2026-11-05 起）。
+"""业务模型（Django 原生结构）。
 
-HANDOVER/13 阶段 1：结构不再靠 `install` / `dbindex` / `docstorage`
-手工维护，而是由 `core/migrations/0001_initial.py` 表达。已有库用
-`SeparateDatabaseAndState` **只登记状态、不改结构**；空库（测试/新部署）由
-`schema_editor` 建表。
-
-字段名刻意沿用旧库原始大小写（`DocTitle` / `Reporter` / `DocPlain`…），
-便于与旧 ASP 逐字段对照，不按 PEP8 重命名。
+结构由 `core/migrations` 管理；历史快照库通过真实校准迁移逐步收敛，
+并用 `manage.py schema_audit` 做模型声明与物理库对账。
 
 结构表达说明：
 - `DocPlain` / `DocTitlePlain` 是 `GeneratedField(db_persist=True)`，表达式由
   `core/migrations/_schema_postgres.py` 按 PG 方言定义（列 collation 为 `oa_ci`，
   检索层再显式 `COLLATE "C"`，见 `core/search_index.py`）；
 - `doc_tags` / `doc_reporters` / `doc_edit_locks` 使用 Django 5.2 的
-  `CompositePrimaryKey` + 真外键，取代「取首列当主键、只读」的权宜写法；
-- 旧库遗留列 `oauser.urole` / `sflk` 不映射：v2 不读写这两列，PG 库中也没有
-  它们；MariaDB 仅作冷归档保留。
+  `CompositePrimaryKey` + 真外键；
+- 用户与权限已迁入 Django 自定义用户模型 `OAUser`（`users` 表）与
+  `auth_group` / `auth_permission`；
+- 关联表（修订、清洗台账、池台账、串联单条目、API 令牌/审计）已改为真实
+  ForeignKey；`Doc` 主表的旧字段名与平台整数双轨仍待下一阶段收敛。
 """
 
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
@@ -270,7 +267,7 @@ class DocTag(models.Model):
         Doc, db_column="doc_id", on_delete=models.CASCADE, related_name="+"
     )
     tag = models.ForeignKey(
-        Tag, db_column="tags_id", on_delete=models.CASCADE, related_name="+"
+        Tag, on_delete=models.CASCADE, related_name="+"
     )
 
     class Meta:
@@ -395,7 +392,10 @@ class Rundown(models.Model):
     rdate = models.DateField()
     title = models.CharField(max_length=100, default="")
     status = models.SmallIntegerField(default=0)
-    creator_id = models.IntegerField(default=0)
+    creator = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="creator_id", related_name="+",
+    )
     creator_name = models.CharField(max_length=20, default="")
     create_time = NaiveDateTimeField()
     mod_time = NaiveDateTimeField(null=True, blank=True)
@@ -420,10 +420,15 @@ class RundownItem(models.Model):
     """串联单条目（item_type 0=系统稿件 / 1=自拟）。"""
 
     id = models.AutoField(primary_key=True)
-    rundown_id = models.IntegerField()
+    rundown = models.ForeignKey(
+        Rundown, on_delete=models.CASCADE, db_column="rundown_id", related_name="+"
+    )
     sortno = models.IntegerField(default=0)
     item_type = models.SmallIntegerField(default=1)
-    doc_id = models.IntegerField(null=True, blank=True)
+    doc = models.ForeignKey(
+        Doc, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="doc_id", related_name="+",
+    )
     colname = models.CharField(max_length=50, default="")
     title = models.CharField(max_length=200, default="")
     reporter = models.CharField(max_length=100, default="")
@@ -436,7 +441,7 @@ class RundownItem(models.Model):
         db_table = "rundown_item"
         ordering = ["sortno", "id"]
         indexes = [
-            models.Index(fields=["rundown_id"], name="idx_ri_rundown"),
+            models.Index(fields=["rundown"], name="idx_ri_rundown"),
         ]
 
 
@@ -534,9 +539,14 @@ class DocRevision(models.Model):
     """稿件修改记录（版本历史与差异）。"""
 
     id = models.AutoField(primary_key=True)
-    doc_id = models.IntegerField()
+    doc = models.ForeignKey(
+        Doc, on_delete=models.CASCADE, db_column="doc_id", related_name="+"
+    )
     ver = models.IntegerField()
-    editor_id = models.IntegerField(default=0)
+    editor = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="editor_id", related_name="+",
+    )
     editor_name = models.CharField(max_length=20, default="")
     edit_time = NaiveDateTimeField()
     diff_html = models.TextField(null=True, blank=True)
@@ -545,13 +555,13 @@ class DocRevision(models.Model):
     class Meta:
         managed = True
         db_table = "doc_revisions"
-        ordering = ["doc_id", "-ver"]
+        ordering = ["doc", "-ver"]
         indexes = [
-            models.Index(fields=["doc_id"], name="FK_rev_doc"),
+            models.Index(fields=["doc"], name="FK_rev_doc"),
         ]
         constraints = [
             models.UniqueConstraint(
-                fields=["doc_id", "ver"], name="uniq_doc_revision_ver",
+                fields=["doc", "ver"], name="uniq_doc_revision_ver",
             ),
         ]
 
@@ -665,7 +675,10 @@ class ApiToken(models.Model):
     scopes = models.CharField(max_length=255, default="docs.read")
     # 行级可见范围；schema 见 core.api.policy。空对象按旧行为解释为全站。
     data_scope = models.JSONField(default=dict, blank=True)
-    created_by = models.IntegerField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="created_by", related_name="+",
+    )
     created_at = NaiveDateTimeField()
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     last_used_at = NaiveDateTimeField(null=True, blank=True)
@@ -684,8 +697,13 @@ class ApiToken(models.Model):
 class ApiTokenAudit(models.Model):
     """API 令牌授权变更审计；不记录明文 token。"""
 
-    token_id = models.IntegerField(db_index=True)
-    actor_id = models.IntegerField(null=True, blank=True)
+    token = models.ForeignKey(
+        ApiToken, on_delete=models.CASCADE, db_column="token_id", related_name="+"
+    )
+    actor = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="actor_id", related_name="+",
+    )
     actor_name = models.CharField(max_length=50, default="")
     action = models.CharField(max_length=20)
     before_json = models.JSONField(default=dict, blank=True)
@@ -712,7 +730,10 @@ class DocPoolLog(models.Model):
 
     id = models.BigAutoField(primary_key=True)
     created_at = NaiveDateTimeField()
-    user_id = models.IntegerField()
+    user = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="user_id", related_name="+",
+    )
     user_name = models.CharField(max_length=64, default="")
     action = models.CharField(max_length=16)      # archive / restore / include
     mode = models.CharField(max_length=16, default="")   # reporter / date / site
@@ -740,7 +761,10 @@ class DocCleanLog(models.Model):
     """
 
     id = models.AutoField(primary_key=True)
-    doc_id = models.IntegerField()
+    doc = models.ForeignKey(
+        Doc, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="doc_id", related_name="+",
+    )
     action = models.CharField(max_length=10)            # apply / rollback
     mode = models.CharField(max_length=10)              # safe / repair
     score = models.IntegerField(default=0)
@@ -758,6 +782,6 @@ class DocCleanLog(models.Model):
         db_table = "doc_clean_log"
         ordering = ["-id"]
         indexes = [
-            models.Index(fields=["doc_id"], name="idx_clean_log_doc"),
+            models.Index(fields=["doc"], name="idx_clean_log_doc"),
             models.Index(fields=["created_at"], name="idx_clean_log_time"),
         ]

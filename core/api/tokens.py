@@ -141,7 +141,7 @@ def list_rows() -> list[dict]:
             "scopes": parse_scopes(row.scopes),
             "data_scope": scope,
             "data_scope_summary": data_scope_summary(scope),
-            "created_by": row.created_by,
+            "created_by": row.created_by_id,
             "created_at": row.created_at,
             "updated_at": row.updated_at,
             "last_used_at": row.last_used_at,

@@ -152,7 +152,7 @@ def log_pool_op(user, action: str, *, mode: str = "", cond_text: str = "",
 
     DocPoolLog.objects.create(
         created_at=datetime.now(),
-        user_id=getattr(user, "id", 0) or 0,
+        user_id=getattr(user, "id", None) or None,
         user_name=(getattr(user, "username", "") or "")[:64],
         action=action[:16],
         mode=(mode or "")[:16],

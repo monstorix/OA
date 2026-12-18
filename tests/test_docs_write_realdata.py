@@ -89,7 +89,7 @@ def test_tag_assignment_persists(admin_client, regress_doc, first_tag):
     from django.db import connection
 
     with connection.cursor() as cur:
-        cur.execute("SELECT tags_id FROM doc_tags WHERE doc_id=%s", [regress_doc.id])
+        cur.execute("SELECT tag_id FROM doc_tags WHERE doc_id=%s", [regress_doc.id])
         tags = [row[0] for row in cur.fetchall()]
     assert tags == [first_tag.id]
 
@@ -162,7 +162,7 @@ def test_batch_attach_tag(admin_client, regress_doc, first_tag):
     )
     assert response.status_code in (200, 302)
     with connection.cursor() as cur:
-        cur.execute("SELECT tags_id FROM doc_tags WHERE doc_id=%s", [regress_doc.id])
+        cur.execute("SELECT tag_id FROM doc_tags WHERE doc_id=%s", [regress_doc.id])
         tags = [row[0] for row in cur.fetchall()]
     assert tags == [first_tag.id]
 

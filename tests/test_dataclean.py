@@ -210,7 +210,7 @@ def test_apply_commit_updates_content_ver_revision_and_log():
     assert doc.modtime is not None
     assert doc.DocPlain == "正文内容"          # PG 触发器重算
     rev = DocRevision.objects.get(doc_id=doc.id)
-    assert rev.ver == 2 and rev.editor_id == 0 and rev.editor_name == "系统-清洗"
+    assert rev.ver == 2 and rev.editor_id is None and rev.editor_name == "系统-清洗"
     assert rev.content == doc.DocContent
 
     log = DocCleanLog.objects.get(pk=row["log_id"])
