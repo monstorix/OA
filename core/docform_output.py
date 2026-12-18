@@ -345,7 +345,6 @@ def _platform_values() -> set[str]:
     values: set[str] = set()
     for item in platform_service.all_platforms():
         values.add(item["code"])
-        values.add(str(item["legacy_type"]))
     return values
 
 

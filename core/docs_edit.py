@@ -28,7 +28,7 @@ logger = logging.getLogger("oa.docs")
 from core import office_pdf
 from core.decorators import require_perm, role_required
 
-from core.doclist import doc_type_of as _doc_type, next_doc_id
+from core.doclist import next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import pool_stats_by_reporter
 
@@ -248,7 +248,7 @@ def doc_edit(request, doc_id: int = 0):
     title = ""
     content = ""
     gjdata = _today()
-    doc_type = 0
+    doc_platform = ""
     status = 0
     submit_time = ""
     modder_name = ""
@@ -268,7 +268,7 @@ def doc_edit(request, doc_id: int = 0):
         # 正文按原样回填给编辑器（innerHTML），历史数据可能带脚本/事件属性，先洗一遍
         content = htmlsan.clean(doc.content or "")
         gjdata = doc.play_at.strftime("%Y-%m-%d") if doc.play_at else ""
-        doc_type = _doc_type(doc.platform_id)
+        doc_platform = doc.platform_id or ""
         status = _status(doc.status)
         submit_time = _fmt_datetime(doc.submitted_at)
         modtime = doc.modtime.strftime("%Y-%m-%d") if doc.modtime else ""
@@ -402,7 +402,7 @@ def doc_edit(request, doc_id: int = 0):
         )
 
     if doc_id:
-        current_platform = platform_service.platform_for_doc(doc_type)
+        current_platform = platform_service.platform_for_doc(doc_platform)
     else:
         current_platform = platform_service.default_platform()
     platform_options = platform_service.choices(current_code=current_platform["code"])
@@ -430,7 +430,7 @@ def doc_edit(request, doc_id: int = 0):
             "title": title,
             "content": content,
             "gjdata": gjdata,
-            "doc_type": doc_type,
+            "doc_type": doc_platform or current_platform["code"],
             "status": status,
             "status_text": {0: "未审", 1: "已通过", 2: "未通过"}[status],
             "submit_time": submit_time,
@@ -631,10 +631,10 @@ def doc_save(request, doc_id: int = 0):
     gjdata = _norm_date(request.POST.get("gjdata"))
     doctype_raw = (request.POST.get("doctype") or "").strip()
     if doctype_raw == "":
-        doc_type = None
+        doc_platform = None
     else:
         chosen_platform = platform_service.resolve_platform(doctype_raw)
-        doc_type = int(chosen_platform["legacy_type"]) if chosen_platform else None
+        doc_platform = chosen_platform["code"] if chosen_platform else None
     status_raw = (request.POST.get("status") or "").strip()
     status = int(status_raw) if is_editor and status_raw in ("0", "1", "2") else None
     base_ver = to_int(request.POST.get("baseVer"), 0)
@@ -646,28 +646,28 @@ def doc_save(request, doc_id: int = 0):
     main_reporter = main_raw if is_editor and main_raw > 0 and user_exists(main_raw) else 0
     tag_values = request.POST.getlist("tagid") or [request.POST.get("tagid", "")]
     tag_ids = _filter_tag_ids(tag_values)
-    existing_type = (
+    existing_platform = (
         Doc.objects.filter(pk=doc_id).values_list("platform_id", flat=True).first()
         if doc_id else None
     )
 
     # 保存时按已启用的「自动补齐」规则补齐空缺分类；不覆盖编辑已选值。
-    default_legacy = platform_service.default_legacy_type()
+    default_platform = platform_service.default_code()
     auto_rules = [rule for rule in doc_classify.load_rules() if rule.auto_fill]
     auto_sug = doc_classify.suggest_document(title, content, auto_rules)
     doctype_touched = (request.POST.get("doctypeTouched") or "").strip() == "1"
     if doc_id == 0:
         if not doctype_touched and auto_sug["platform"]:
-            doc_type = int(auto_sug["platform"]["value"])
-        elif doc_type is None:
-            doc_type = default_legacy
+            doc_platform = auto_sug["platform"]["code"]
+        elif doc_platform is None:
+            doc_platform = default_platform
     elif (
         not doctype_touched
         and auto_sug["platform"]
-        and int(existing_type or 0) == default_legacy
+        and (existing_platform or default_platform) == default_platform
     ):
         # 仅在稿件仍为默认平台时由规则推导新平台
-        doc_type = int(auto_sug["platform"]["value"])
+        doc_platform = auto_sug["platform"]["code"]
 
     if auto_sug["type"] or auto_sug["columns"]:
         suggestion_ids = (
@@ -754,8 +754,8 @@ def doc_save(request, doc_id: int = 0):
                         updates["reporter_id"] = main_reporter
                     if gjdata:
                         updates["play_at"] = datetime.strptime(gjdata, "%Y-%m-%d")
-                    if doc_type is not None:
-                        updates["platform_id"] = doc_type
+                    if doc_platform is not None:
+                        updates["platform_id"] = doc_platform
                     if status is not None:
                         updates["status"] = status
                         updates["modifier_id"] = user.id
@@ -809,7 +809,7 @@ def doc_save(request, doc_id: int = 0):
                     "play_at": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
                     "content": content,
                     "status": status if status is not None else 0,
-                    "platform_id": doc_type if doc_type is not None else 0,
+                    "platform_id": doc_platform if doc_platform is not None else default_platform,
                 }
                 if status is not None:
                     create_kwargs["modifier_id"] = user.id

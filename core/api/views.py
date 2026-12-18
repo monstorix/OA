@@ -97,7 +97,6 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> d
         "title": doc.title or "",
         "gjdata": fmt_date(doc.play_at),
         "status": int(doc.status or 0),
-        "type": int(doc.platform_id or 0),
         "platform": _platform_brief(doc),
         "reporter": {
             "id": int(doc.reporter_id or 0),
@@ -120,15 +119,6 @@ def _apply_filters(qs, request):
         if status not in (0, 1, 2):
             raise ApiParamError("status 只能是 0/1/2")
         qs = qs.filter(status=status)
-
-    doc_type = opt_int_param(request, "type")
-    if doc_type is not None:
-        allowed_types = {
-            int(item["legacy_type"]) for item in platform_service.all_platforms()
-        }
-        if doc_type not in allowed_types:
-            raise ApiParamError("type 不在可用平台取值内")
-        qs = qs.filter(platform_id=doc_type)
 
     platform_raw = (request.GET.get("platform") or "").strip()
     if platform_raw:
@@ -221,7 +211,6 @@ def doc_content(request, doc_id: int):
         "title": doc.title or "",
         "gjdata": fmt_date(doc.play_at),
         "status": int(doc.status or 0),
-        "type": int(doc.platform_id or 0),
         "platform": _platform_brief(doc),
         "ver": int(doc.ver or 1),
         "updated_at": fmt_datetime(doc.modtime or doc.submitted_at),

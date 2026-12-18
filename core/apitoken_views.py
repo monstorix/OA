@@ -65,6 +65,16 @@ def _int_list(values) -> list[int]:
     return result
 
 
+def _platform_codes(values) -> list[str]:
+    allowed = {item["code"] for item in platform_service.all_platforms()}
+    result = []
+    for value in values or []:
+        code = str(value or "").strip()
+        if code in allowed and code not in result:
+            result.append(code)
+    return result
+
+
 def _summary(raw) -> str:
     try:
         return data_scope_summary(raw)
@@ -102,7 +112,7 @@ def _form_from_post(request) -> dict:
         "docs_mode": "all" if request.POST.get("docs_mode") == "all" else "restricted",
         "reporter_ids": _int_list(request.POST.getlist("reporter_ids")),
         "tag_ids": _int_list(request.POST.getlist("tag_ids")),
-        "types": _int_list(request.POST.getlist("types")),
+        "types": _platform_codes(request.POST.getlist("types")),
         "statuses": _int_list(request.POST.getlist("statuses")),
         "pool": _int_list(request.POST.getlist("pool")),
         "rundown_mode": "all" if request.POST.get("rundown_mode") == "all" else "restricted",

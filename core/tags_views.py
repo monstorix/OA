@@ -245,6 +245,7 @@ def tag_maint(request):
         "p_default_need": "至少保留一个默认平台。",
         "p_default_disable": "默认平台不能停用，请先将其他平台设为默认。",
         "p_default_delete": "默认平台不能删除，请先指定其他默认平台。",
+        "p_standard": "标准平台为系统安装默认平台，不能删除或迁移。",
         "p_has_docs": "该平台还有稿件，不能直接删除；请先停用或迁移到其他平台。",
         "p_same": "请选择其他平台作为迁移目标。",
         "p_target_missing": "目标平台不存在。",
@@ -279,6 +280,7 @@ _PLATFORM_ERROR_CODES = (
     ("至少保留一个默认平台", "p_default_need"),
     ("默认平台不能停用", "p_default_disable"),
     ("默认平台不能删除", "p_default_delete"),
+    ("标准平台为系统安装默认平台", "p_standard"),
     ("不能直接删除", "p_has_docs"),
     ("目标平台不存在", "p_target_missing"),
     ("请选择其他平台", "p_same"),
@@ -316,7 +318,7 @@ def _rule_platform_options() -> list[dict]:
             "key": item["code"],
             "code": item["code"],
             "label": "%s%s" % (item["name"], suffix),
-            "value": int(item["legacy_type"]),
+            "value": item["code"],
         })
     return result
 
@@ -1082,7 +1084,7 @@ def tag_cleanup(request):
     if not scope.get("include_deleted"):
         base_queryset = base_queryset.filter(deleted_at__isnull=True)
     default_platform = platform_service.default_platform()
-    default_legacy = int(default_platform["legacy_type"])
+    default_code = default_platform["code"]
     type_tag_ids = list(Tag.objects.filter(kind=2).values_list("id", flat=True))
     column_tag_ids = list(Tag.objects.filter(kind=3).values_list("id", flat=True))
 
@@ -1133,7 +1135,7 @@ def tag_cleanup(request):
                         tag_id__in=type_tag_ids,
                     ).delete()[0]
                 if options["reset_platform"]:
-                    platform_docs = target_qs.order_by().update(platform_id=default_legacy)
+                    platform_docs = target_qs.order_by().update(platform_id=default_code)
                 if options["rebuild"]:
                     rules = doc_classify.load_rules()
                     if rules:

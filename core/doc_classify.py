@@ -438,7 +438,7 @@ def suggest_from_facts(facts: dict, rules) -> dict:
         platform = dict(_base_suggestion(best_hit))
         platform.update({
             "code": target_platform.code,
-            "value": int(target_platform.legacy_type),
+            "value": target_platform.code,
             "key": target_platform.code,
             "label": target_platform.name or target_platform.code,
             "doctype_label": _platform_doctype(target_platform),
@@ -605,7 +605,7 @@ def preview_docs(docs, rules, *, existing_tags=None) -> list[dict]:
             "id": doc_id,
             "title": doc.get("title") or "",
             "platform": {
-                "current": int(current_info["legacy_type"]),
+                "current": current_info["code"],
                 "current_code": current_info["code"],
                 "current_label": current_info["name"],
                 "suggested": suggestion["platform"],
@@ -814,8 +814,8 @@ def apply_classification(
             current_columns = {tag["id"] for tag in tags if tag["kind"] == 3}
 
             if apply_platform and suggestion["platform"]:
-                new_value = int(suggestion["platform"]["value"])
-                if new_value != int(row.get("platform_id") or 0):
+                new_value = str(suggestion["platform"]["code"])
+                if new_value != str(row.get("platform_id") or ""):
                     platform_updates.setdefault(new_value, []).append(doc_id)
 
             if apply_type and suggestion["type"]:

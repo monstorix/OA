@@ -76,10 +76,10 @@ class Doc(models.Model):
     )
     modtime = NaiveDateTimeField(null=True, blank=True)
     status = models.BigIntegerField(null=True, blank=True)
-    # 平台外键：物理列沿用历史列名 `type`，指向 Platform.legacy_type（保留整数兼容）
+    # 平台外键：直接指向 Platform.code；新稿件默认归入标准平台
     platform = models.ForeignKey(
-        "Platform", null=True, blank=True, on_delete=models.PROTECT,
-        to_field="legacy_type", db_column="type", related_name="docs",
+        "Platform", on_delete=models.PROTECT, related_name="docs",
+        default="standard", db_default="standard",
     )
     # STORED 生成列：数据库自维护，ORM 只读
     plain = models.GeneratedField(
@@ -107,7 +107,7 @@ class Doc(models.Model):
         db_table = "doc"
         ordering = ["-id"]
         indexes = [
-            models.Index(fields=["platform", "submitted_at"], name="idx_doc_type_data"),
+            models.Index(fields=["platform", "submitted_at"], name="idx_doc_platform_data"),
             models.Index(fields=["submitted_at"], name="idx_doc_data"),
             models.Index(fields=["reporter"], name="idx_doc_reporter"),
             models.Index(fields=["play_at"], name="idx_doc_gjdata"),
@@ -295,11 +295,7 @@ class DocTag(models.Model):
 
 
 class Platform(models.Model):
-    """稿件平台标签：稳定字符串编码为主键，``legacy_type`` 承接历史整数列。
-
-    稿件表通过 ``Doc.platform`` 外键指向 ``legacy_type``（物理列仍为 ``type``），
-    平台身份统一用 ``code``；新增平台自动分配下一个未占用的 ``legacy_type``。
-    """
+    """稿件平台标签：稳定字符串编码为主键，稿件通过 ``Doc.platform`` 外键关联。"""
 
     code = models.CharField(max_length=32, primary_key=True)
     name = models.CharField(max_length=20)
@@ -308,7 +304,6 @@ class Platform(models.Model):
     sortno = models.IntegerField(default=0)
     enabled = models.BooleanField(default=True)
     is_default = models.BooleanField(default=False)
-    legacy_type = models.IntegerField(unique=True)
     # {doctype} 输出标签（如「标准稿件」「新媒体稿件」），与显示名独立配置。
     doctype_label = models.CharField(max_length=30, blank=True, default="")
     scorable = models.BooleanField(default=False)
@@ -316,7 +311,7 @@ class Platform(models.Model):
     class Meta:
         managed = True
         db_table = "platforms"
-        ordering = ["sortno", "legacy_type", "code"]
+        ordering = ["sortno", "code"]
 
     def __str__(self) -> str:
         return self.name or self.code

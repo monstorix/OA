@@ -41,7 +41,7 @@ def test_preview_sanitizes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
         title=MARKER + " xss",
         content="<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
+        reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         html = admin_client.get("/docs/%d/preview/" % doc.id).content.decode("utf-8", "replace")
@@ -55,7 +55,7 @@ def test_preview_sanitizes_content(admin_client, admin_uid):
 def test_save_sanitizes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
         title=MARKER + " save", content="<p>base</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
+        reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         response = admin_client.post("/docs/save/%d/" % doc.id, {
@@ -131,7 +131,7 @@ def test_archive_flow(admin_client, admin_uid):
     title = MARKER + " archived"
     doc = Doc.objects.create(
         title=title, content="<p>冷备</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=day, play_at=day,
+        reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=day, play_at=day,
     )
     try:
         response = admin_client.post("/docs/archive/apply/", {
@@ -178,11 +178,11 @@ def test_doc_ids_never_reuse_holes(admin_client, admin_uid):
     """编号纯追加：彻底删除留下的空洞不得被新稿回填。"""
     a = Doc.objects.create(
         title=MARKER + " idA", content="<p>a</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
+        reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
     )
     b = Doc.objects.create(
         title=MARKER + " idB", content="<p>b</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
+        reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         assert b.id > a.id, "新建编号应递增：%s -> %s" % (a.id, b.id)
@@ -209,7 +209,7 @@ def test_doc_ids_never_reuse_holes(admin_client, admin_uid):
 def test_soft_delete_and_restore(admin_client, admin_uid):
     doc = Doc.objects.create(
         title=MARKER + " del", content="<p>x</p>",
-        reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
+        reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
         doclist.soft_delete(doc.id, admin_uid)
@@ -233,12 +233,12 @@ def test_pool_log_and_overview(admin_client):
     try:
         a = Doc.objects.create(
             title=MARKER + " poolA", content="<p>a</p>",
-            reporter_id=reporter.id, platform_id=0, status=1, ver=1,
+            reporter_id=reporter.id, platform_id="standard", status=1, ver=1,
             submitted_at=datetime(2099, 12, 31, 9), play_at=datetime(2099, 12, 31, 9),
         )
         b = Doc.objects.create(
             title=MARKER + " poolB", content="<p>b</p>",
-            reporter_id=reporter.id, platform_id=0, status=1, ver=1,
+            reporter_id=reporter.id, platform_id="standard", status=1, ver=1,
             submitted_at=datetime(2099, 12, 31, 10), play_at=datetime(2099, 12, 31, 10),
         )
         admin_client.post("/docs/archive/apply/", {
@@ -349,7 +349,7 @@ def test_history_precision(admin_client, admin_uid):
 
         other = Doc.objects.create(
             title=MARKER + " hist-gap", content="<p>g</p>",
-            reporter_id=admin_uid, platform_id=0, status=0, ver=1, submitted_at=datetime.now(),
+            reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
         )
         doclist.hard_delete(other.id)
         _save(title=title + "-改名2", EditorContent="<p>四次稿</p>")

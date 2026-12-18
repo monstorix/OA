@@ -268,7 +268,7 @@
               <tr><td><span class="api-inline">gjdata_from</span> / <span class="api-inline">gjdata_to</span></td><td>播出日期闭区间，<span class="api-inline">YYYY-MM-DD</span></td></tr>
               <tr><td><span class="api-inline">status</span></td><td><span class="api-inline">0</span> 未审 / <span class="api-inline">1</span> 已通过 / <span class="api-inline">2</span> 未通过</td></tr>
               <tr><td><span class="api-inline">platform</span></td><td>平台编码（如 <span class="api-inline">standard</span>）或历史整数取值；平台列表由平台字典维护</td></tr>
-              <tr><td><span class="api-inline">type</span> / <span class="api-inline">reporter</span> / <span class="api-inline">tag</span></td><td>与站内筛选同义；<span class="api-inline">type</span> 保留历史整数平台取值</td></tr>
+              <tr><td><span class="api-inline">platform</span> / <span class="api-inline">reporter</span> / <span class="api-inline">tag</span></td><td>与站内筛选同义；平台使用平台编码</td></tr>
               <tr><td><span class="api-inline">updated_since</span></td><td>增量刷新，格式 <span class="api-inline">YYYY-MM-DD HH:MM:SS</span> 或纯日期</td></tr>
               <tr><td><span class="api-inline">include_deleted</span></td><td>传 <span class="api-inline">1</span> 时包含回收站，并在列表项返回 <span class="api-inline">deleted_at</span></td></tr>
             </tbody>
@@ -287,7 +287,6 @@
         "title": "测试稿件",
         "gjdata": "2026-12-02",
         "status": 1,
-        "type": 0,
         "platform": {"code": "standard", "name": "标准", "doctype_label": "标准稿件"},
         "reporter": {"id": 12, "name": "张三"},
         "tags": [{"id": 7, "name": "专栏A", "kind": 3}],
@@ -339,7 +338,6 @@
     "title": "测试稿件",
     "gjdata": "2026-12-02",
     "status": 1,
-    "type": 0,
     "platform": {"code": "standard", "name": "标准", "doctype_label": "标准稿件"},
     "ver": 3,
     "updated_at": "2026-12-02 09:12:00",
@@ -372,7 +370,6 @@
     "title": "测试稿件",
     "gjdata": "2026-12-02",
     "status": 1,
-    "type": 0,
     "platform": {"code": "standard", "name": "标准", "doctype_label": "标准稿件"},
     "ver": 3,
     "updated_at": "2026-12-02 09:12:00",

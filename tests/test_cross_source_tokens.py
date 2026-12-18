@@ -108,7 +108,7 @@ def test_rundown_fills_linked_doc_tokens(editor_client, db, tmp_path):
     reporter = OAUser.objects.create(username="__cross_reporter__")
     doc = Doc.objects.create(
         title="稿件原标题", content="<p>正文</p>",
-        reporter_id=reporter.id, platform_id=0, status=1,
+        reporter_id=reporter.id, platform_id="standard", status=1,
         play_at=datetime(2026, 11, 2), submitted_at=datetime(2026, 11, 1),
     )
     rundown = Rundown.objects.create(
@@ -157,7 +157,7 @@ def test_docform_items_add_doc_aliases(editor_client, db):
     reporter = OAUser.objects.create(username="__docform_reporter__")
     doc = Doc.objects.create(
         title="审播稿件", content="<p>审播正文</p>",
-        reporter_id=reporter.id, platform_id=0, status=1,
+        reporter_id=reporter.id, platform_id="standard", status=1,
         play_at=datetime(2026, 11, 2), submitted_at=datetime(2026, 11, 1),
     )
     items = _docform_items(
@@ -172,7 +172,7 @@ def test_doc_export_fills_linked_rundown_tokens(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__cross_doc__")
     doc = Doc.objects.create(
         title="稿件标题", content="<p>稿件正文</p>",
-        reporter_id=reporter.id, platform_id=0, status=1,
+        reporter_id=reporter.id, platform_id="standard", status=1,
         play_at=datetime(2026, 11, 2), submitted_at=datetime(2026, 11, 1),
     )
     rundown = Rundown.objects.create(

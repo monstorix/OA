@@ -1,8 +1,7 @@
-"""平台标签服务：稳定字符串编码 + ``legacy_type`` 整数映射。
+"""平台标签服务：稳定字符串编码即平台唯一身份。
 
 - 平台身份统一用 ``code``（小写字母/数字/下划线），主键即编码，创建后不可改；
-- 稿件通过 ``Doc.platform`` 外键（物理列 ``type``）指向 ``Platform.legacy_type``，
-  新增平台自动取下一个整数；
+- 稿件通过 ``Doc.platform`` 外键直接指向 ``Platform.code``，新稿件默认归入标准平台；
 - 平台名、配色、图标、排序、启用、默认、计分与输出标签（{doctype}）都在
   平台表维护；表格缺失（尚未迁移）时回退内置两项，避免阻断启动。
 """
@@ -24,7 +23,6 @@ _BUILTIN = (
         "sortno": 0,
         "enabled": True,
         "is_default": True,
-        "legacy_type": 0,
         "doctype_label": "标准稿件",
         "scorable": True,
     },
@@ -36,7 +34,6 @@ _BUILTIN = (
         "sortno": 1,
         "enabled": True,
         "is_default": False,
-        "legacy_type": 1,
         "doctype_label": "新媒体稿件",
         "scorable": False,
     },
@@ -63,15 +60,13 @@ def _builtin_rows() -> list[dict]:
 
 
 def _normalize_rows(rows: list[dict]) -> list[dict]:
-    rows = sorted(
+    return sorted(
         rows,
         key=lambda item: (
             int(item.get("sortno") or 0),
-            int(item.get("legacy_type") or 0),
             str(item.get("code") or ""),
         ),
     )
-    return rows
 
 
 def all_platforms() -> list[dict]:
@@ -82,7 +77,7 @@ def all_platforms() -> list[dict]:
         rows = list(
             Platform.objects.values(
                 "code", "name", "color", "icon", "sortno", "enabled",
-                "is_default", "legacy_type", "doctype_label", "scorable",
+                "is_default", "doctype_label", "scorable",
             )
         )
     except DatabaseError:
@@ -98,13 +93,12 @@ def platform_map() -> dict[str, dict]:
     return {item["code"]: item for item in all_platforms()}
 
 
-def by_legacy(legacy_type) -> dict | None:
-    try:
-        value = int(legacy_type)
-    except (TypeError, ValueError):
+def by_code(code) -> dict | None:
+    text = str(code or "").strip()
+    if not text:
         return None
     for item in all_platforms():
-        if int(item["legacy_type"]) == value:
+        if item["code"] == text:
             return item
     return None
 
@@ -127,18 +121,13 @@ def default_code() -> str:
     return default_platform()["code"]
 
 
-def default_legacy_type() -> int:
-    return int(default_platform()["legacy_type"])
-
-
-def platform_for_doc(doc_type) -> dict:
-    """按稿件平台外键值（``doc.platform_id``，历史整数）找平台；找不到回退默认平台。"""
-    found = by_legacy(doc_type if doc_type is not None else 0)
-    return found or default_platform()
+def platform_for_doc(platform_code) -> dict:
+    """按稿件平台编码找平台；空值或未知回退默认平台。"""
+    return by_code(platform_code) or default_platform()
 
 
 def resolve_platform(raw) -> dict | None:
-    """解析平台编码或历史整数平台取值；空值/未知返回 None。"""
+    """解析平台编码；空值/未知返回 None。"""
     if raw is None:
         return None
     if isinstance(raw, dict):
@@ -146,18 +135,7 @@ def resolve_platform(raw) -> dict | None:
     text = str(raw).strip()
     if not text:
         return None
-    rows = all_platforms()
-    for item in rows:
-        if item["code"] == text:
-            return item
-    try:
-        number = int(text)
-    except (TypeError, ValueError):
-        return None
-    for item in rows:
-        if int(item["legacy_type"]) == number:
-            return item
-    return None
+    return by_code(text)
 
 
 def doctype_label(platform: dict | None) -> str:
@@ -178,7 +156,7 @@ def choices(*, include_disabled: bool = False, current_code: str = "") -> list[d
         result.append({
             "code": item["code"],
             "key": item["code"],
-            "value": int(item["legacy_type"]),
+            "value": item["code"],
             "label": item["name"],
             "name": item["name"],
             "color": item["color"],
@@ -191,58 +169,33 @@ def choices(*, include_disabled: bool = False, current_code: str = "") -> list[d
     return result
 
 
-def legacy_cfg() -> dict[int, tuple[str, str]]:
-    """旧调用口径：``legacy_type -> (显示名, 配色)``。"""
-    return {
-        int(item["legacy_type"]): (item.get("name") or item["code"], item.get("color") or "#E5ECF9")
-        for item in all_platforms()
-    }
-
-
 def scorable_platforms() -> list[dict]:
     return [item for item in all_platforms() if item.get("scorable")]
 
 
-def scorable_legacy_types() -> list[int]:
-    return [int(item["legacy_type"]) for item in scorable_platforms()]
-
-
 def scorable_q() -> Q:
-    """可计分稿件的查询条件（历史空类型按 0 处理）。"""
-    values = scorable_legacy_types()
-    if not values:
-        return Q(pk__in=[])
-    condition = Q(platform_id__in=values)
-    if 0 in values:
-        condition |= Q(platform__isnull=True)
-    return condition
+    """可计分稿件的查询条件。"""
+    return Q(platform__scorable=True)
 
 
 def doc_filter(platform: dict) -> Q:
-    """某平台稿件条件；legacy_type=0 时把历史空类型一并算入。"""
-    legacy = int(platform["legacy_type"])
-    condition = Q(platform_id=legacy)
-    if legacy == 0:
-        condition |= Q(platform__isnull=True)
-    return condition
+    """某平台稿件条件。"""
+    return Q(platform_id=platform["code"])
 
 
 def usage_counts() -> dict[str, int]:
-    """按平台统计稿件数（含回收站），空类型归入 legacy_type=0 的平台。"""
+    """按平台统计稿件数（含回收站）。"""
     from core.models import Doc
 
     grouped = {
-        row["platform_id"]: int(row["count"])
+        str(row["platform_id"]): int(row["count"])
         for row in Doc.objects.values("platform_id").annotate(count=Count("id"))
+        if row["platform_id"] is not None
     }
-    null_count = int(grouped.pop(None, 0))
-    result: dict[str, int] = {}
-    for item in all_platforms():
-        count = grouped.get(int(item["legacy_type"]), 0)
-        if int(item["legacy_type"]) == 0:
-            count += null_count
-        result[item["code"]] = count
-    return result
+    return {
+        item["code"]: grouped.get(item["code"], 0)
+        for item in all_platforms()
+    }
 
 
 def normalize_code(raw) -> str:
@@ -297,8 +250,6 @@ def create_platform(data: dict) -> dict:
     with transaction.atomic():
         if Platform.objects.filter(pk=code).exists():
             raise ValueError("平台编码已存在，请更换编码")
-        used = list(Platform.objects.select_for_update().values_list("legacy_type", flat=True))
-        legacy_type = (max(used) + 1) if used else 0
         if is_default:
             Platform.objects.filter(is_default=True).update(is_default=False)
         Platform.objects.create(
@@ -309,7 +260,6 @@ def create_platform(data: dict) -> dict:
             sortno=_int(data.get("sortno"), 0),
             enabled=enabled,
             is_default=is_default,
-            legacy_type=legacy_type,
             doctype_label=_clean_doctype(data.get("doctype_label"), name),
             scorable=_bool(data.get("scorable")),
         )
@@ -361,6 +311,8 @@ def delete_platform(code: str) -> None:
         raise ValueError("平台不存在")
     if platform.get("is_default"):
         raise ValueError("默认平台不能删除，请先指定其他默认平台")
+    if code == DEFAULT_CODE:
+        raise ValueError("标准平台为系统安装默认平台，不能删除")
     from core.models import Doc
 
     count = Doc.objects.filter(doc_filter(platform)).count()
@@ -380,6 +332,8 @@ def migrate_platform(code: str, target_code: str) -> int:
         raise ValueError("平台不存在")
     if source.get("is_default"):
         raise ValueError("默认平台不能迁移删除，请先指定其他默认平台")
+    if code == DEFAULT_CODE:
+        raise ValueError("标准平台为系统安装默认平台，不能迁移删除")
     target = platform_map().get(str(target_code or "").strip())
     if target is None:
         raise ValueError("目标平台不存在")
@@ -390,7 +344,7 @@ def migrate_platform(code: str, target_code: str) -> int:
     with transaction.atomic():
         count = int(
             Doc.objects.filter(doc_filter(source)).update(
-                platform_id=int(target["legacy_type"])
+                platform_id=target["code"]
             )
         )
         Platform.objects.filter(pk=code).delete()

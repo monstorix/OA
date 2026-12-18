@@ -39,7 +39,7 @@ def editor_client(db):
     return _session_client(user.id, "admin")
 
 
-def _make_doc(title: str, content: str = "", *, doc_type: int = 0) -> Doc:
+def _make_doc(title: str, content: str = "", *, doc_type: str = "standard") -> Doc:
     return Doc.objects.create(
         title=title,
         content=content,
@@ -244,7 +244,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
     assert response.status_code in (200, 302)
     doc = Doc.objects.filter(title="__classify_视频_doc__").order_by("-id").first()
     assert doc is not None
-    assert int(doc.platform_id) == 1, "标题含视频关键词应自动补齐新媒平台"
+    assert doc.platform_id == "newmedia", "标题含视频关键词应自动补齐新媒平台"
     assert _tags_of(doc.id) == {type_tag.id, col_tag.id}
 
     # 无命中时平台默认标准，且不挂任何标签
@@ -259,7 +259,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
     )
     assert response.status_code in (200, 302)
     plain = Doc.objects.filter(title="__classify_plain_doc__").order_by("-id").first()
-    assert plain is not None and int(plain.platform_id) == 0
+    assert plain is not None and plain.platform_id == "standard"
     assert _tags_of(plain.id) == set()
 
     # 编辑已手动选择平台时不覆盖
@@ -274,7 +274,7 @@ def test_edit_page_autofill_and_platform_default(editor_client):
         },
     )
     manual = Doc.objects.filter(title="__classify_video_manual__").order_by("-id").first()
-    assert manual is not None and int(manual.platform_id) == 0
+    assert manual is not None and manual.platform_id == "standard"
 
 
 def test_batch_classify_preview_and_apply(editor_client):
@@ -307,7 +307,7 @@ def test_batch_classify_preview_and_apply(editor_client):
     assert data["ok"] is True
     row = data["rows"][0]
     assert row["platform"]["suggested"]["code"] == "newmedia"
-    assert row["platform"]["suggested"]["value"] == 1
+    assert row["platform"]["suggested"]["value"] == "newmedia"
     assert row["type"]["suggested"]["tag_id"] == new_type.id
     assert row["columns"]["suggested"][0]["tag_id"] == col.id
 
@@ -323,7 +323,7 @@ def test_batch_classify_preview_and_apply(editor_client):
     )
     assert response.status_code == 302
     doc.refresh_from_db()
-    assert int(doc.platform_id) == 1
+    assert doc.platform_id == "newmedia"
     assert _tags_of(doc.id) == {new_type.id, col.id}
 
 
@@ -332,11 +332,11 @@ def test_manual_batch_platform_and_tag(editor_client):
     col = Tag.objects.create(name="__classify_manual_col__", kind=3)
     response = editor_client.post(
         reverse("docs_batch_tag"),
-        {"ids": str(doc.id), "platform": "1", "tagid": str(col.id), "next": "/docs/"},
+        {"ids": str(doc.id), "platform": "newmedia", "tagid": str(col.id), "next": "/docs/"},
     )
     assert response.status_code == 302
     doc.refresh_from_db()
-    assert int(doc.platform_id) == 1
+    assert doc.platform_id == "newmedia"
     assert _tags_of(doc.id) == {col.id}
 
 
@@ -352,7 +352,7 @@ def test_existing_doc_platform_autofill_and_keep(editor_client):
         keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
         enabled=True, auto_fill=True, priority=10,
     )
-    doc = _make_doc("__classify_旧稿视频__", "<p>视频正文</p>", doc_type=0)
+    doc = _make_doc("__classify_旧稿视频__", "<p>视频正文</p>", doc_type="standard")
     response = editor_client.post(
         "/docs/save/%d/" % doc.id,
         {
@@ -366,11 +366,11 @@ def test_existing_doc_platform_autofill_and_keep(editor_client):
     )
     assert response.status_code in (200, 302)
     doc.refresh_from_db()
-    assert int(doc.platform_id) == 1
+    assert doc.platform_id == "newmedia"
     assert _tags_of(doc.id) == {type_tag.id}
 
     # 已是非标准平台明显不是默认值：即使无规则命中也不被改回标准
-    keep = _make_doc("__classify_keep_newmedia__", "<p>正文</p>", doc_type=1)
+    keep = _make_doc("__classify_keep_newmedia__", "<p>正文</p>", doc_type="newmedia")
     response = editor_client.post(
         "/docs/save/%d/" % keep.id,
         {
@@ -384,7 +384,7 @@ def test_existing_doc_platform_autofill_and_keep(editor_client):
     )
     assert response.status_code in (200, 302)
     keep.refresh_from_db()
-    assert int(keep.platform_id) == 1
+    assert keep.platform_id == "newmedia"
 
 
 def test_rules_scan_preview_and_apply(editor_client):
@@ -399,7 +399,7 @@ def test_rules_scan_preview_and_apply(editor_client):
         keyword_scope="both", keyword_mode="any", min_keyword_hits=1,
         enabled=True, auto_fill=True, priority=10,
     )
-    doc = _make_doc("__classify_扫描视频__", "<p>视频正文</p>", doc_type=0)
+    doc = _make_doc("__classify_扫描视频__", "<p>视频正文</p>", doc_type="standard")
     response = editor_client.get(
         reverse("tag_rules"),
         {
@@ -425,7 +425,7 @@ def test_rules_scan_preview_and_apply(editor_client):
     )
     assert response.status_code == 302
     doc.refresh_from_db()
-    assert int(doc.platform_id) == 1
+    assert doc.platform_id == "newmedia"
     assert _tags_of(doc.id) == {type_tag.id}
 
 

@@ -25,8 +25,8 @@ from django.db import connection
 
 # (表, 索引名, 列, 覆盖的查询路径)
 INDEXES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
-    ("doc", "idx_doc_type_data", ("type", "DocData"),
-     "计分/审播单/检索：按类型 + 提交时间范围过滤（全表扫描 → range）"),
+    ("doc", "idx_doc_platform_data", ("platform_id", "DocData"),
+     "计分/审播单/检索：按平台 + 提交时间范围过滤（全表扫描 → range）"),
     ("doc", "idx_doc_data", ("DocData",),
      "稿件库：只按提交时间排序/过滤时使用"),
     ("doc", "idx_doc_reporter", ("reporter_id",),

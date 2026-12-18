@@ -26,8 +26,8 @@ def _platform_names() -> list[dict]:
     return platform_service.all_platforms()
 
 
-def _allowed_platform_types() -> set[int]:
-    return {int(item["legacy_type"]) for item in _platform_names()}
+def _allowed_platform_codes() -> set[str]:
+    return {str(item["code"]) for item in _platform_names()}
 
 
 def all_data_scope() -> dict:
@@ -66,7 +66,7 @@ def _int_list(value, name: str, *, allowed=None, positive=False) -> list[int]:
     return result
 
 
-def _str_list(value, name: str) -> list[str]:
+def _str_list(value, name: str, *, allowed=None) -> list[str]:
     if value is None:
         return []
     if isinstance(value, str):
@@ -76,6 +76,8 @@ def _str_list(value, name: str) -> list[str]:
     result: list[str] = []
     for raw in value:
         text = str(raw or "").strip()[:50]
+        if allowed is not None and text not in allowed:
+            raise _error("%s 含非法值：%s" % (name, text))
         if text and text not in result:
             result.append(text)
     if len(result) > MAX_LIST:
@@ -109,8 +111,8 @@ def normalize_data_scope(raw) -> dict:
             "mode": "restricted",
             "reporter_ids": _int_list(docs.get("reporter_ids"), "docs.reporter_ids", positive=True),
             "tag_ids": _int_list(docs.get("tag_ids"), "docs.tag_ids", positive=True),
-            "types": _int_list(
-                docs.get("types"), "docs.types", allowed=_allowed_platform_types()
+            "types": _str_list(
+                docs.get("types"), "docs.types", allowed=_allowed_platform_codes()
             ),
             "statuses": _int_list(docs.get("statuses"), "docs.statuses", allowed=(0, 1, 2)),
             "pool": _int_list(docs.get("pool"), "docs.pool", allowed=(0, 1)),
@@ -150,13 +152,10 @@ def data_scope_summary(raw) -> str:
         if docs.get("tag_ids"):
             labels.append("标签 %d 个" % len(docs["tag_ids"]))
         if docs.get("types"):
-            names = {
-                int(item["legacy_type"]): item["name"]
-                for item in _platform_names()
-            }
+            names = {str(item["code"]): item["name"] for item in _platform_names()}
             labels.append(
                 "平台 %s"
-                % "/".join(names.get(int(value), str(value)) for value in docs["types"])
+                % "/".join(names.get(str(value), str(value)) for value in docs["types"])
             )
         if docs.get("statuses"):
             labels.append("状态 %s" % "/".join(map(str, docs["statuses"])))

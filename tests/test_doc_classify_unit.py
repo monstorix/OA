@@ -14,9 +14,9 @@ def _tag(tag_id: int, name: str, kind: int) -> Tag:
     return Tag(id=tag_id, name=name, kind=kind)
 
 
-def _platform(code: str, name: str, legacy_type: int, doctype_label: str) -> Platform:
+def _platform(code: str, name: str, doctype_label: str) -> Platform:
     return Platform(
-        code=code, name=name, legacy_type=legacy_type,
+        code=code, name=name,
         color="#FFFFFF", icon="bi-tv", enabled=True,
         doctype_label=doctype_label,
     )
@@ -86,12 +86,12 @@ def test_signal_combination_and_any_all_modes():
 def test_priority_and_conflict_resolution():
     video_platform = _rule(
         1, target_kind="platform",
-        platform=_platform("newmedia", "新媒", 1, "新媒体稿件"),
+        platform=_platform("newmedia", "新媒", "新媒体稿件"),
         keywords="视频", priority=10,
     )
     generic_platform = _rule(
         2, target_kind="platform",
-        platform=_platform("standard", "标准", 0, "标准稿件"),
+        platform=_platform("standard", "标准", "标准稿件"),
         keywords="新闻", priority=1,
     )
     type_low = _rule(
@@ -108,7 +108,7 @@ def test_priority_and_conflict_resolution():
         [video_platform, generic_platform, type_low, type_high, col],
     )
     assert sug["platform"]["code"] == "newmedia"
-    assert sug["platform"]["value"] == 1
+    assert sug["platform"]["value"] == "newmedia"
     assert sug["platform"]["label"] == "新媒"
     assert sug["platform"]["doctype_label"] == "新媒体稿件"
     assert sug["type"]["tag_id"] == 11
@@ -116,7 +116,7 @@ def test_priority_and_conflict_resolution():
 
 
 def test_disabled_platform_rule_is_ignored():
-    disabled = _platform("wechat", "微信", 2, "微信稿件")
+    disabled = _platform("wechat", "微信", "微信稿件")
     disabled.enabled = False
     rule = _rule(
         1, target_kind="platform", platform=disabled, keywords="微信", priority=10,

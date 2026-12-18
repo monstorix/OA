@@ -18,7 +18,7 @@ from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
 from core.decorators import require_perm, role_required
-from core.doclist import collaborator_map, doc_type_of, fmt_datetime, fmt_play_date, status_of, tag_map
+from core.doclist import collaborator_map, fmt_datetime, fmt_play_date, status_of, tag_map
 from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core import office_pdf, platforms as platform_service, rbac, search_index
@@ -197,7 +197,7 @@ def doc_search(request):
 
         for doc in docs:
             status = status_of(doc.status)
-            dtype = doc_type_of(doc.platform_id)
+            dtype = doc.platform_id or platform_service.default_code()
             platform = platform_service.platform_for_doc(dtype)
             own = is_editor or doc.reporter_id == user.id or doc.id in own_ids
             rows.append(

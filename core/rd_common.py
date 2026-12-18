@@ -145,7 +145,7 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
         "title": title,
         "reporter": reporter_display,
         "source": platform["name"],
-        "type": int(platform["legacy_type"]),
+        "type": platform["code"],
         "platform": platform["code"],
     }
 

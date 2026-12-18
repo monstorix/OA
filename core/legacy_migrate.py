@@ -40,7 +40,7 @@ STRUCT_CHECKS = [
     ("doc.DocTitlePlain", "doc", "DocTitlePlain"),
     ("doc.ver", "doc", "ver"),
     ("doc.status", "doc", "status"),
-    ("doc.type", "doc", "type"),
+    ("doc.platform_id", "doc", "platform_id"),
     ("doc.modifier_id", "doc", "modifier_id"),
     ("doc.modtime", "doc", "modtime"),
     ("tags.kind", "tags", "kind"),
@@ -106,8 +106,8 @@ def fix_structure(columns: set, tables: set) -> list[str]:
     with connection.cursor() as cur:
         cur.execute("UPDATE doc SET status=0 WHERE status IS NULL")
         cur.execute(
-            "UPDATE doc SET type=0 WHERE type IS NULL "
-            "AND EXISTS (SELECT 1 FROM platforms WHERE legacy_type=0)"
+            "UPDATE doc SET platform_id='standard' WHERE platform_id IS NULL "
+            "AND EXISTS (SELECT 1 FROM platforms WHERE code='standard')"
         )
     return []
 
@@ -455,12 +455,12 @@ def import_old(batch: int = 200, until_empty: bool = False, dry_run: bool = Fals
                     modder = modder_raw if user_exists(modder_raw) else None
                     status = int(values.get("status") or 0) if "status" in values else 0
                     status = status if status in (0, 1, 2) else 0
-                    dtype = int(values.get("type") or 0) if "type" in values else 0
-                    dtype = dtype if dtype in (0, 1) else 0
-                    if not Platform.objects.filter(legacy_type=dtype).exists():
+                    legacy_type = int(values.get("type") or 0) if "type" in values else 0
+                    dtype = {0: "standard", 1: "newmedia"}.get(legacy_type, "standard")
+                    if not Platform.objects.filter(pk=dtype).exists():
                         from core import platforms as platform_service
 
-                        dtype = platform_service.default_legacy_type()
+                        dtype = platform_service.default_code()
                     new_id = next_doc_id()
                     with connection.cursor() as cur:
                         cur.execute(
@@ -468,7 +468,7 @@ def import_old(batch: int = 200, until_empty: bool = False, dry_run: bool = Fals
                             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)".format(
                                 t=_q("DocTitle"), c=_q("DocContent"), d=_q("DocData"),
                                 g=_q("gjdata"), r=_q("reporter_id"), md=_q("modifier_id"),
-                                mt=_q("modtime"), st=_q("status"), ty=_q("type")),
+                                mt=_q("modtime"), st=_q("status"), ty=_q("platform_id")),
                             [
                                 new_id,
                                 values.get("DocTitle") or "",

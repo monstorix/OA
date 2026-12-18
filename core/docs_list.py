@@ -20,7 +20,6 @@ from django.views.decorators.http import require_GET, require_POST
 
 from core.decorators import require_perm, role_required
 from core.doclist import collaborator_map as _collaborator_map
-from core.doclist import doc_type_of as _doc_type
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import short_datetime as _short_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
@@ -88,7 +87,6 @@ def doc_list(request):
     if reporter_filter:
         queryset = queryset.filter(reporter_id=reporter_filter)
     if selected_platform:
-        # 平台外键为空的历史稿件在列表里按 legacy_type=0 的平台展示
         queryset = queryset.filter(platform_service.doc_filter(selected_platform))
 
     reporter_name = Subquery(
@@ -119,7 +117,7 @@ def doc_list(request):
     rows = []
     for doc in docs:
         status = _status(doc.status)
-        dtype = _doc_type(doc.platform_id)
+        dtype = doc.platform_id or platform_service.default_code()
         platform = platform_service.platform_for_doc(dtype)
         rows.append(
             {
@@ -253,7 +251,7 @@ def doc_batch_tag(request):
     with transaction.atomic():
         if apply_platform:
             Doc.objects.filter(id__in=targets).update(
-                platform_id=int(chosen_platform["legacy_type"])
+                platform_id=chosen_platform["code"]
             )
         if tag_valid:
             kind = to_int(tag.kind, 3)

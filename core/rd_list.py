@@ -252,7 +252,7 @@ def rd_pick(request):
                 "id": doc.id,
                 "title": doc.title or "",
                 "rep": display,
-                "type": int(platform["legacy_type"]),
+                "type": platform["code"],
                 "platform": platform["code"],
                 "platform_name": platform["name"],
                 "status": to_int(doc.status, 0),

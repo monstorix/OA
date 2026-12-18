@@ -17,7 +17,7 @@ from core.api import (
     SCOPE_RUNDOWNS_READ,
 )
 
-API_VERSION = "1.4.0"
+API_VERSION = "1.5.0"
 
 
 def page(request):
@@ -28,7 +28,7 @@ def page(request):
         {
             "api_base": request.build_absolute_uri("/api/v1").rstrip("/"),
             "openapi_url": reverse("api_openapi"),
-            "contract_version": "1.4",
+            "contract_version": "1.5",
         },
     )
 
@@ -134,8 +134,7 @@ def openapi(request):
                         _param("gjdata_from", "query", "播出日期起（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-02"),
                         _param("gjdata_to", "query", "播出日期止（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-02"),
                         _param("status", "query", "0 未审 / 1 已通过 / 2 未通过", schema={"type": "integer", "enum": [0, 1, 2]}, example=1),
-                        _param("type", "query", "历史整数平台取值（兼容旧客户端）", schema={"type": "integer"}, example=0),
-                        _param("platform", "query", "平台编码或历史整数取值；与平台字典一致", schema={"type": "string"}, example="standard"),
+                        _param("platform", "query", "平台编码；与平台字典一致", schema={"type": "string"}, example="standard"),
                         _param("reporter", "query", "记者用户 ID", schema={"type": "integer", "minimum": 1}),
                         _param("tag", "query", "标签 ID", schema={"type": "integer", "minimum": 1}),
                         _param("updated_since", "query", "更新时间起（含），YYYY-MM-DD HH:MM:SS 或 YYYY-MM-DD", schema={"type": "string"}, example="2026-12-02 00:00:00"),
@@ -153,7 +152,6 @@ def openapi(request):
                                         "title": "测试稿件",
                                         "gjdata": "2026-12-02",
                                         "status": 1,
-                                        "type": 0,
                                         "platform": {
                                             "code": "standard",
                                             "name": "标准",
@@ -193,7 +191,6 @@ def openapi(request):
                                 "title": "测试稿件",
                                 "gjdata": "2026-12-02",
                                 "status": 1,
-                                "type": 0,
                                 "platform": {
                                     "code": "standard",
                                     "name": "标准",
@@ -240,7 +237,6 @@ def openapi(request):
                                 "title": "测试稿件",
                                 "gjdata": "2026-12-02",
                                 "status": 1,
-                                "type": 0,
                                 "platform": {
                                     "code": "standard",
                                     "name": "标准",
@@ -457,7 +453,6 @@ def openapi(request):
                         "title": {"type": "string"},
                         "gjdata": {"type": "string", "description": "播出日期 YYYY-MM-DD"},
                         "status": {"type": "integer", "enum": [0, 1, 2]},
-                        "type": {"type": "integer", "description": "历史整数平台取值，兼容旧客户端"},
                         "platform": {
                             "type": "object",
                             "required": ["code", "name", "doctype_label"],
@@ -506,7 +501,6 @@ def openapi(request):
                                 "title": {"type": "string"},
                                 "gjdata": {"type": "string"},
                                 "status": {"type": "integer"},
-                                "type": {"type": "integer"},
                                 "platform": {
                                     "type": "object",
                                     "properties": {

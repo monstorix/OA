@@ -34,7 +34,7 @@ def editor_client(db):
     return _session_client(user.id, "admin")
 
 
-def _make_doc(title: str, content: str = "", *, doc_type: int = 0,
+def _make_doc(title: str, content: str = "", *, doc_type: str = "standard",
               docdata: datetime | None = None) -> Doc:
     return Doc.objects.create(
         title=title,
@@ -176,7 +176,7 @@ def test_rule_multi_target_parallel_and_exclusive(editor_client):
     )
     assert save.status_code in (200, 302)
     doc = Doc.objects.get(title="只标平台稿")
-    assert int(doc.platform_id) == 1
+    assert doc.platform_id == "newmedia"
     assert _tags_of(doc.id) == set()
 
 
@@ -304,8 +304,8 @@ def test_cleanup_repair_and_rebuild(editor_client):
         enabled=True, auto_fill=True, priority=10,
     )
     rule.target_tags.set([good_type, good_col])
-    old_doc = _make_doc("__清理_旧稿__", doc_type=1)
-    new_doc = _make_doc("__清理_重建稿__", doc_type=1)
+    old_doc = _make_doc("__清理_旧稿__", doc_type="newmedia")
+    new_doc = _make_doc("__清理_重建稿__", doc_type="newmedia")
     DocTag.objects.create(doc_id=old_doc.id, tag_id=type_drop.id)
     DocTag.objects.create(doc_id=old_doc.id, tag_id=col.id)
     DocTag.objects.create(doc_id=new_doc.id, tag_id=type_drop.id)
@@ -343,9 +343,9 @@ def test_cleanup_repair_and_rebuild(editor_client):
     assert "cleaned=1" in applied["Location"]
     old_doc.refresh_from_db()
     new_doc.refresh_from_db()
-    assert int(old_doc.platform_id) == 0
+    assert old_doc.platform_id == "standard"
     assert _tags_of(old_doc.id) == set()
-    assert int(new_doc.platform_id) == 1
+    assert new_doc.platform_id == "newmedia"
     assert _tags_of(new_doc.id) == {good_type.id, good_col.id}
 
 

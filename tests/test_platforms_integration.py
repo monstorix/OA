@@ -42,7 +42,7 @@ def editor_client(db):
     return _session_client(user.id, "admin")
 
 
-def _make_doc(title: str, content: str = "", *, doc_type: int = 0,
+def _make_doc(title: str, content: str = "", *, doc_type: str = "standard",
               docdata: datetime | None = None) -> Doc:
     return Doc.objects.create(
         title=title,
@@ -73,10 +73,10 @@ def _add_platform(client: Client, code: str, name: str, **extra) -> Platform:
 
 def test_platform_seed_and_crud_views(editor_client):
     standard = Platform.objects.get(pk="standard")
-    assert standard.legacy_type == 0 and standard.is_default and standard.scorable
+    assert standard.is_default and standard.scorable
     assert standard.doctype_label == "标准稿件"
     newmedia = Platform.objects.get(pk="newmedia")
-    assert newmedia.legacy_type == 1 and not newmedia.scorable
+    assert not newmedia.scorable
     assert newmedia.doctype_label == "新媒体稿件"
 
     maint = editor_client.get(reverse("tag_maint"))
@@ -88,7 +88,6 @@ def test_platform_seed_and_crud_views(editor_client):
     platform = _add_platform(
         editor_client, "wechat", "微信", doctype_label="微信稿件", scorable="1",
     )
-    assert platform.legacy_type == 2
     assert platform.doctype_label == "微信稿件"
     assert platform.scorable and platform.enabled
 
@@ -150,7 +149,7 @@ def test_platform_seed_and_crud_views(editor_client):
     assert 'value="wechat"' in new_html
     assert 'id="docTypeVal" value="standard"' in new_html
 
-    # 编辑页保存平台编码，写入 legacy_type；列表/检索均可按平台编码筛选
+    # 编辑页保存平台编码；列表/检索均可按平台编码筛选
     save = editor_client.post(
         "/docs/save/0/",
         {
@@ -163,9 +162,9 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert save.status_code in (200, 302)
     doc = Doc.objects.get(title="__平台_微信头条__")
-    assert int(doc.platform_id) == 2
+    assert doc.platform_id == "wechat"
     assert doc.platform.code == "wechat"
-    other = _make_doc("__平台_标准参考__", "<p>标准正文</p>", doc_type=0)
+    other = _make_doc("__平台_标准参考__", "<p>标准正文</p>", doc_type="standard")
 
     doc_edit = editor_client.get(reverse("docs_edit", args=[doc.id]))
     assert doc_edit.status_code == 200
@@ -177,7 +176,7 @@ def test_platform_seed_and_crud_views(editor_client):
     list_html = listed.content.decode("utf-8")
     assert "__平台_微信头条__" in list_html
     assert "__平台_标准参考__" not in list_html
-    legacy_filter = editor_client.get(reverse("docs_list"), {"type": "0"})
+    legacy_filter = editor_client.get(reverse("docs_list"), {"type": "standard"})
     legacy_html = legacy_filter.content.decode("utf-8")
     assert "__平台_标准参考__" in legacy_html
     assert "__平台_微信头条__" not in legacy_html
@@ -201,7 +200,7 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert auto.status_code in (200, 302)
     auto_doc = Doc.objects.get(title="__平台_微信自动__")
-    assert int(auto_doc.platform_id) == 2
+    assert auto_doc.platform_id == "wechat"
 
     # 批量手工指定平台与批量归类预览/应用
     manual_target = _make_doc("__平台_批量手工__")
@@ -211,7 +210,7 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert manual.status_code == 302
     manual_target.refresh_from_db()
-    assert int(manual_target.platform_id) == 2
+    assert manual_target.platform_id == "wechat"
 
     preview_target = _make_doc("__平台_微信批量预览__")
     preview = editor_client.get(
@@ -233,8 +232,8 @@ def test_platform_seed_and_crud_views(editor_client):
     )
     assert applied.status_code == 302
     preview_target.refresh_from_db()
-    assert int(preview_target.platform_id) == 2
-    assert other.platform_id == 0
+    assert preview_target.platform_id == "wechat"
+    assert other.platform_id == "standard"
 
 
 def test_platform_delete_disable_migrate_guards(editor_client):
@@ -259,8 +258,7 @@ def test_platform_delete_disable_migrate_guards(editor_client):
 
     _add_platform(editor_client, "temp1", "临时一")
     _add_platform(editor_client, "temp2", "临时二")
-    legacy1 = Platform.objects.get(pk="temp1").legacy_type
-    migrated_doc = _make_doc("__平台_待迁移__", doc_type=legacy1)
+    migrated_doc = _make_doc("__平台_待迁移__", doc_type="temp1")
     TagRule.objects.create(
         target_kind="platform", platform=Platform.objects.get(pk="temp1"),
         keywords="待迁移",
@@ -293,7 +291,7 @@ def test_platform_delete_disable_migrate_guards(editor_client):
     assert "fixed=p_migrated" in migrated["Location"]
     assert "count=1" in migrated["Location"]
     migrated_doc.refresh_from_db()
-    assert migrated_doc.platform_id == Platform.objects.get(pk="temp2").legacy_type
+    assert migrated_doc.platform_id == "temp2"
     assert not Platform.objects.filter(pk="temp1").exists()
     assert not TagRule.objects.filter(pk=rule.id).exists()
 
@@ -330,7 +328,7 @@ def test_platform_delete_disable_migrate_guards(editor_client):
     )
     assert saved.status_code in (200, 302)
     default_doc = Doc.objects.get(title="__平台_默认新媒__")
-    assert int(default_doc.platform_id) == 1
+    assert default_doc.platform_id == "newmedia"
 
 
 def test_platform_scoring_output_labels_and_api(editor_client):
@@ -340,11 +338,11 @@ def test_platform_scoring_output_labels_and_api(editor_client):
     reporter = OAUser.objects.create(username="__plat_wechat_rep")
     wechat_doc = _make_doc(
         "__平台_微信计分稿__", "<p>微信正文</p>",
-        doc_type=platform.legacy_type, docdata=datetime(2026, 11, 10, 9, 0),
+        doc_type=platform.code, docdata=datetime(2026, 11, 10, 9, 0),
     )
     newmedia_doc = _make_doc(
         "__平台_新媒不计分__", "<p>新媒正文</p>",
-        doc_type=1, docdata=datetime(2026, 11, 10, 9, 0),
+        doc_type="newmedia", docdata=datetime(2026, 11, 10, 9, 0),
     )
     DocReporter.objects.create(doc_id=wechat_doc.id, user_id=reporter.id, score=None)
     DocReporter.objects.create(doc_id=newmedia_doc.id, user_id=reporter.id, score=None)
@@ -384,7 +382,7 @@ def test_platform_scoring_output_labels_and_api(editor_client):
     assert proof_data["rows"][0]["doctype_label"] == "微信稿件"
     assert any(item["code"] == "wechat" for item in proof_data["platforms"])
 
-    # 对外 API 保留旧 type 字段，同时增加平台对象与新筛选参数
+    # 对外 API 使用平台对象与平台编码筛选
     raw, _token = create_token("平台测试", ["docs.read", "docs.text"])
     api = Client(HTTP_HOST="localhost")
     api.defaults["HTTP_AUTHORIZATION"] = "Bearer " + raw
@@ -392,7 +390,7 @@ def test_platform_scoring_output_labels_and_api(editor_client):
     assert listed.status_code == 200
     items = {item["id"]: item for item in listed.json()["data"]["items"]}
     item = items[wechat_doc.id]
-    assert item["type"] == platform.legacy_type
+    assert "type" not in item
     assert item["platform"] == {
         "code": "wechat",
         "name": "微信",
@@ -400,8 +398,6 @@ def test_platform_scoring_output_labels_and_api(editor_client):
     }
     filtered = api.get("/api/v1/docs", {"platform": "wechat"})
     assert [row["id"] for row in filtered.json()["data"]["items"]] == [wechat_doc.id]
-    filtered_type = api.get("/api/v1/docs", {"type": "2"})
-    assert [row["id"] for row in filtered_type.json()["data"]["items"]] == [wechat_doc.id]
     bad = api.get("/api/v1/docs", {"platform": "missing"})
     assert bad.status_code == 400
     detail = api.get("/api/v1/docs/%d" % wechat_doc.id)
@@ -409,13 +405,13 @@ def test_platform_scoring_output_labels_and_api(editor_client):
     content = api.get("/api/v1/docs/%d/content" % wechat_doc.id)
     content_data = content.json()["data"]
     assert content_data["platform"]["code"] == "wechat"
-    assert content_data["type"] == platform.legacy_type
+    assert "type" not in content_data
 
     # 令牌签发页的平台范围选项随平台表动态生成
     token_page = editor_client.get(reverse("api_token_new"))
     assert token_page.status_code == 200
     token_html = token_page.content.decode("utf-8")
-    assert 'name="types" value="2"' in token_html
+    assert 'name="types" value="wechat"' in token_html
     assert "微信" in token_html
 
 
@@ -423,7 +419,7 @@ def test_scoring_toggle_platform(editor_client):
     platform = _add_platform(editor_client, "tv", "电视", scorable="0")
     reporter = OAUser.objects.create(username="__plat_tv_rep")
     doc = _make_doc(
-        "__平台_电视稿__", doc_type=platform.legacy_type,
+        "__平台_电视稿__", doc_type=platform.code,
         docdata=datetime(2026, 11, 11, 9, 0),
     )
     DocReporter.objects.create(doc_id=doc.id, user_id=reporter.id, score=None)

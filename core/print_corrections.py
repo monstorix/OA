@@ -52,11 +52,11 @@ RUNDOWN_ITEM_FIELDS = {
 }
 
 # 枚举字段只接受固定值；其余字段按文本处理。平台取值由调用方按当前平台表传入，
-# 缺省时兼容历史 0/1。
+# 缺省时只允许内置平台编码。
 DOCFORM_ENUMS = {
     "status": {"0", "1", "2"},
 }
-DEFAULT_PLATFORM_VALUES = {"0", "1"}
+DEFAULT_PLATFORM_VALUES = {"standard", "newmedia"}
 
 # C0/DEL + 孤立代理项 + U+FFFE/U+FFFF：这些字符不能被 lxml 写入 XML
 # （与 core/output/xml_text.py 同口径，这里是进入覆盖层的第一道过滤）

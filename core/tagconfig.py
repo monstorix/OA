@@ -1,14 +1,11 @@
 """标签与平台配置的共享口径（稿件域 / 标签管理域共用）。
 
-平台配置已迁入 ``core.platforms``；这里保留色板、配色校验与旧
-``platform_cfg`` 口径，供尚未改造的调用方与模板使用。
+平台配置已迁入 ``core.platforms``；这里保留色板与配色校验。
 """
 
 from __future__ import annotations
 
 import re
-
-DEFAULT_PLATFORM = {0: ("标准", "#D6EAF8"), 1: ("新媒", "#FCF3CF")}
 
 # 管理页色板：名称用于下拉展示，值写入 tags.color / platforms.color
 PALETTE = [
@@ -35,8 +32,4 @@ def bust_platform_cache() -> None:
     return None
 
 
-def platform_cfg() -> dict[int, tuple[str, str]]:
-    """旧口径：``legacy_type -> (显示名, 配色)``。"""
-    from core import platforms
 
-    return platforms.legacy_cfg()
