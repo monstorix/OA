@@ -79,6 +79,41 @@ def test_tag_workspace_pages_follow_standard_layout(editor_client):
         assert section in rules_html
 
 
+def test_tag_page_forms_pilot(editor_client, client):
+    """标签库单页试点：TagForm(ModelForm) 校验与保存行为不变。"""
+    assert "err=name" in editor_client.post(
+        reverse("tag_add"), {"name": "  "}
+    )["Location"]
+    assert "err=long" in editor_client.post(
+        reverse("tag_add"), {"name": "x" * 51}
+    )["Location"]
+
+    created = editor_client.post(
+        reverse("tag_add"),
+        {"name": "__form_tag__", "kind": "2", "color": "#FCF3CF"},
+    )
+    assert created.status_code == 302 and "added=" in created["Location"]
+    tag = Tag.objects.get(name="__form_tag__")
+    assert (tag.kind, tag.color) == (2, "#FCF3CF")
+    assert "err=dup" in editor_client.post(
+        reverse("tag_add"), {"name": "__form_tag__"}
+    )["Location"]
+
+    invalid = editor_client.post(
+        reverse("tag_save", args=[tag.id]),
+        {"name": "", "kind": "3", "color": "#FCF3CF", "kw": "form"},
+    )
+    assert "err=name" in invalid["Location"] and "kw=form" in invalid["Location"]
+
+    saved = editor_client.post(
+        reverse("tag_save", args=[tag.id]),
+        {"name": "__form_tag_2__", "kind": "3", "color": "bad", "kw": "form"},
+    )
+    assert saved.status_code == 302 and "kw=form" in saved["Location"]
+    tag.refresh_from_db()
+    assert (tag.name, tag.kind, tag.color) == ("__form_tag_2__", 3, "#E5ECF9")
+
+
 def test_rule_multi_target_parallel_and_exclusive(editor_client):
     type_tag = Tag.objects.create(name="__mt_type__", kind=2)
     col_a = Tag.objects.create(name="__mt_col_a__", kind=3)

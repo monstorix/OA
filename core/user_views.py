@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 
 from core import rbac, siteconfig, themes
 from core.auth import hash_password
-from core.forms import UserCreateForm
+from core.forms import UserCreateForm, UserEditForm
 from core.decorators import require_perm, role_required
 from core.sysinfo import environment
 from core.models import (
@@ -25,7 +25,7 @@ from core.models import (
     Tag,
 )
 from core.siteconfig import score_total, site_name
-from core.common import PAGE_SIZE, paginate, password_error, username_error
+from core.common import PAGE_SIZE, paginate
 
 ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-success"}
 
@@ -192,38 +192,33 @@ def user_edit(request, uid: int):
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
-        if form["group"] not in {g["key"] for g in groups}:
-            error = "身份组无效"
-        elif is_self and not _has_roles_perm(form["group"]):
-            error = "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）"
-        else:
-            error = username_error(form["username"])
-            if not error and form["password"].strip():
-                error = password_error(form["password"], form["password2"])
-            if not error and OAUser.objects.filter(username=form["username"]).exclude(pk=target.id).exists():
-                error = "该用户名已被其他用户占用"
-            if (
-                not error
-                and _has_roles_perm(current_group)
-                and not _has_roles_perm(form["group"])
-                and _admin_count(exclude_uid=target.id) <= 0
-            ):
-                error = "至少保留一名能管理权限的账号"
-        if not error:
-            values = {"username": form["username"]}
-            password_changed = bool(form["password"].strip())
+        form_obj = UserEditForm(
+            request.POST,
+            groups=groups,
+            target=target,
+            is_self=is_self,
+            current_group=current_group,
+            admin_count_without_target=_admin_count(exclude_uid=target.id),
+            role_capable_groups={g["key"] for g in groups if _has_roles_perm(g["key"])},
+        )
+        if form_obj.is_valid():
+            data = form_obj.cleaned_data
+            values = {"username": data["username"]}
+            password = (data.get("password") or "").strip()
+            password_changed = bool(password)
             if password_changed:
-                values["password"] = hash_password(form["password"].strip())
+                values["password"] = hash_password(password)
                 # 改密后旧会话全部失效；自己的当前会话在下面单独续期。
                 values["session_version"] = F("session_version") + 1
             OAUser.objects.filter(pk=target.id).update(**values)
-            rbac.set_user_group(target.id, form["group"])
+            rbac.set_user_group(target.id, data["group"])
             if is_self:
                 updated_user = OAUser.objects.get(pk=target.id)
                 request.user = updated_user
                 if password_changed:
                     update_session_auth_hash(request, updated_user)
             return redirect(reverse("user_list") + "?msg=saved")
+        error = form_obj.first_error
     return render(
         request,
         "users/form.html",

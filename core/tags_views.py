@@ -19,6 +19,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core.decorators import require_perm, role_required
+from core.forms import TagForm
 from core.models import Doc, DocTag, Platform, Tag, TagRule
 from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
@@ -929,22 +930,15 @@ def tag_add(request):
     if denied:
         return denied
 
-    name = (request.POST.get("name") or "").strip()
-    color = tag_color(request.POST.get("color"))
-    kind = 2 if (request.POST.get("kind") or "") == "2" else 3
-
-    if not name:
-        return _redirect(err="name")
-    if len(name) > 50:
-        return _redirect(err="long")
-    if Tag.objects.filter(name=name).exists():
-        return _redirect(err="dup")
+    form = TagForm(request.POST)
+    if not form.is_valid():
+        return _redirect(err=form.first_error_code)
 
     try:
-        Tag.objects.create(name=name, color=color, kind=kind)
+        form.save()
     except IntegrityError:
         return _redirect(err="dup")
-    return _redirect(added=name)
+    return _redirect(added=form.cleaned_data["name"])
 
 @role_required()
 def tag_save(request, tag_id: int):
@@ -959,19 +953,12 @@ def tag_save(request, tag_id: int):
         return _redirect(err="missing")
     kw = (request.POST.get("kw") or "").strip()
 
-    name = (request.POST.get("name") or "").strip()
-    color = tag_color(request.POST.get("color"))
-    kind = 2 if (request.POST.get("kind") or "") == "2" else 3
-
-    if not name:
-        return _redirect(err="name", kw=kw)
-    if len(name) > 50:
-        return _redirect(err="long", kw=kw)
-    if Tag.objects.filter(name=name).exclude(pk=tag_id).exists():
-        return _redirect(err="dup", kw=kw)
+    form = TagForm(request.POST, instance=tag)
+    if not form.is_valid():
+        return _redirect(err=form.first_error_code, kw=kw)
 
     try:
-        Tag.objects.filter(pk=tag_id).update(name=name, color=color, kind=kind)
+        form.save()
     except IntegrityError:
         return _redirect(err="dup", kw=kw)
     return _redirect(kw=kw)

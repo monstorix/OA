@@ -68,6 +68,34 @@ def test_template_workbench_requires_templates_manage(viewer_client, editor_clie
     assert editor_client.get(reverse("templates")).status_code == 200
 
 
+def test_user_edit_page_form_pilot(db):
+    """账号编辑单页试点：UserEditForm 校验与保存行为不变。"""
+    admin = OAUser.objects.create(username="__edit_admin__")
+    rbac.set_user_group(admin.id, "admin")
+    rbac.bust_cache()
+    target = OAUser.objects.create(username="__edit_target__")
+    client = _client(admin.id)
+
+    page = client.get(reverse("user_edit", args=[target.id]))
+    assert page.status_code == 200
+    assert "编辑用户" in page.content.decode("utf-8")
+
+    invalid = client.post(reverse("user_edit", args=[target.id]), {
+        "username": "", "group": "reporter", "password": "", "password2": "",
+    })
+    assert invalid.status_code == 200
+    assert "用户名不能为空" in invalid.content.decode("utf-8")
+
+    saved = client.post(reverse("user_edit", args=[target.id]), {
+        "username": "__edit_target_2__", "group": "editor",
+        "password": "", "password2": "",
+    })
+    assert saved.status_code == 302 and "msg=saved" in saved["Location"]
+    target.refresh_from_db()
+    assert target.username == "__edit_target_2__"
+    assert rbac.group_key_for(target) == "editor"
+
+
 def test_rundown_view_and_edit_are_split(viewer_client, rundown_viewer_client):
     rundown = Rundown.objects.create(
         rdate=date(2026, 11, 9), title="权限测试单", colname="时政",
