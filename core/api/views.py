@@ -78,7 +78,7 @@ def _tag_items(doc_ids: list[int]) -> dict[int, list[dict]]:
 
 
 def _reporter_names(docs) -> dict[int, str]:
-    ids = {int(doc.Reporter) for doc in docs if doc.Reporter}
+    ids = {int(doc.reporter_id) for doc in docs if doc.reporter_id}
     return dict(OAUser.objects.filter(id__in=ids).values_list("id", "username"))
 
 
@@ -100,8 +100,8 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> d
         "type": int(doc.type or 0),
         "platform": _platform_brief(doc),
         "reporter": {
-            "id": int(doc.Reporter or 0),
-            "name": names.get(int(doc.Reporter or 0), ""),
+            "id": int(doc.reporter_id or 0),
+            "name": names.get(int(doc.reporter_id or 0), ""),
         },
         "tags": tags.get(doc.id, []),
         "ver": int(doc.ver or 1),
@@ -141,7 +141,7 @@ def _apply_filters(qs, request):
     if reporter is not None:
         if reporter <= 0:
             raise ApiParamError("reporter 必须是正整数")
-        qs = qs.filter(Reporter=reporter)
+        qs = qs.filter(reporter_id=reporter)
 
     tag = opt_int_param(request, "tag")
     if tag is not None:

@@ -229,7 +229,7 @@ def rd_pick(request):
     doc_ids = [d.id for d in docs]
 
     reporters = dict(
-        OAUser.objects.filter(id__in=[d.Reporter for d in docs if d.Reporter]).values_list("id", "username")
+        OAUser.objects.filter(id__in=[d.reporter_id for d in docs if d.reporter_id]).values_list("id", "username")
     )
     coops: dict[int, list[str]] = {
         doc_id: entry["names"]
@@ -243,7 +243,7 @@ def rd_pick(request):
 
     items = []
     for doc in docs:
-        main_name = reporters.get(doc.Reporter, "") or ""
+        main_name = reporters.get(doc.reporter_id, "") or ""
         extra = coops.get(doc.id, [])
         display = "、".join([name for name in [main_name, *extra] if name])
         platform = platform_service.platform_for_doc(doc.type)

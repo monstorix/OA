@@ -41,7 +41,7 @@ def _tag_parts(tags: list[dict]) -> tuple[str, str]:
 def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
               tags: dict[int, list[dict]]) -> dict[str, str]:
     platform = platform_service.platform_for_doc(doc.type)
-    main_name = users.get(doc.Reporter, "")
+    main_name = users.get(doc.reporter_id, "")
     coops = list(collabs.get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])
     type_name, columns = _tag_parts(tags.get(doc.id, []))
@@ -69,10 +69,10 @@ def doc_meta_map(doc_ids) -> dict[int, dict[str, str]]:
         return {}
     docs = list(Doc.objects.filter(id__in=ids))
     users = dict(
-        OAUser.objects.filter(id__in={doc.Reporter for doc in docs if doc.Reporter})
+        OAUser.objects.filter(id__in={doc.reporter_id for doc in docs if doc.reporter_id})
         .values_list("id", "username")
     )
-    main_map = {doc.id: doc.Reporter for doc in docs}
+    main_map = {doc.id: doc.reporter_id for doc in docs}
     collabs = collaborator_map(ids, main_map)
     tags = tag_map(ids)
     return {

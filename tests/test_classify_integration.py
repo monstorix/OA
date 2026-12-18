@@ -90,7 +90,7 @@ def test_doc_lock_heartbeat_exposes_latest_version(editor_client):
     new_row = int(doc.row_ver) + 1
     Doc.objects.filter(pk=doc.id).update(
         ver=new_ver, row_ver=new_row,
-        modder=editor.id, modtime=datetime.now(),
+        modifier_id=editor.id, modtime=datetime.now(),
     )
     DocRevision.objects.create(
         doc_id=doc.id, ver=new_ver, editor_id=editor.id,
@@ -116,23 +116,23 @@ def test_editor_reporter_dialog_filters_inactive_accounts(editor_client):
     bound_user = OAUser.objects.create(username="__rep_bound__")
 
     doc = _make_doc("__reporter_panel__")
-    doc.Reporter = editor.id
-    doc.save(update_fields=["Reporter"])
+    doc.reporter_id = editor.id
+    doc.save(update_fields=["reporter_id"])
     DocReporter.objects.create(doc=doc, user=bound_user, score=None)
 
     now_doc = _make_doc("__rep_active_doc__")
-    now_doc.Reporter = active_user.id
-    now_doc.save(update_fields=["Reporter"])
+    now_doc.reporter_id = active_user.id
+    now_doc.save(update_fields=["reporter_id"])
     old_cold = _make_doc("__rep_cold_doc__")
-    old_cold.Reporter = cold_user.id
+    old_cold.reporter_id = cold_user.id
     old_cold.DocData = datetime(2020, 1, 1, 9, 0)
     old_cold.pool = 1
-    old_cold.save(update_fields=["Reporter", "DocData", "pool"])
+    old_cold.save(update_fields=["reporter_id", "DocData", "pool"])
     bound_cold = _make_doc("__rep_bound_doc__")
-    bound_cold.Reporter = bound_user.id
+    bound_cold.reporter_id = bound_user.id
     bound_cold.DocData = datetime(2020, 1, 1, 9, 0)
     bound_cold.pool = 1
-    bound_cold.save(update_fields=["Reporter", "DocData", "pool"])
+    bound_cold.save(update_fields=["reporter_id", "DocData", "pool"])
 
     response = editor_client.get(reverse("docs_edit", args=[doc.id]))
     assert response.status_code == 200

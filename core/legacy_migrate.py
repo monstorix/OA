@@ -41,7 +41,7 @@ STRUCT_CHECKS = [
     ("doc.ver", "doc", "ver"),
     ("doc.status", "doc", "status"),
     ("doc.type", "doc", "type"),
-    ("doc.modder", "doc", "modder"),
+    ("doc.modifier_id", "doc", "modifier_id"),
     ("doc.modtime", "doc", "modtime"),
     ("tags.kind", "tags", "kind"),
     ("users.security_question", "users", "security_question"),
@@ -110,7 +110,7 @@ def fix_structure(columns: set, tables: set) -> list[str]:
 
 
 def probe_data() -> dict:
-    rep = _q("Reporter")
+    rep = _q("reporter_id")
     total = Doc.objects.count()
     with connection.cursor() as cur:
         cur.execute(
@@ -167,7 +167,7 @@ def convert_data(dry_run: bool = False) -> dict:
         result.update({"ok": False, "error": "structure_missing",
                        "msg": "doc_reporters 表不存在，无法执行记者绑定修复"})
         return result
-    rep = _q("Reporter")
+    rep = _q("reporter_id")
     before = probe_data()
     result["before"] = before
     if dry_run:
@@ -292,7 +292,7 @@ def old_stats() -> dict:
     old_cols = old_columns()
     content = _q("DocContent") if "DocContent" in old_cols else ""
     old_rep = _q("Reporter") if "Reporter" in old_cols else ""
-    doc_rep = _q("Reporter")
+    doc_rep = _q("reporter_id")
     title = _q("DocTitle")
     with connection.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM doc_old")
@@ -460,7 +460,7 @@ def import_old(batch: int = 200, until_empty: bool = False, dry_run: bool = Fals
                             "INSERT INTO doc (id, {t}, {c}, {d}, {g}, {r}, {md}, {mt}, {st}, {ty}) "
                             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)".format(
                                 t=_q("DocTitle"), c=_q("DocContent"), d=_q("DocData"),
-                                g=_q("gjdata"), r=_q("Reporter"), md=_q("modder"),
+                                g=_q("gjdata"), r=_q("reporter_id"), md=_q("modifier_id"),
                                 mt=_q("modtime"), st=_q("status"), ty=_q("type")),
                             [
                                 new_id,
@@ -514,7 +514,7 @@ def import_old(batch: int = 200, until_empty: bool = False, dry_run: bool = Fals
 
 def unowned_doc_ids(limit: int = 500, include_invalid: bool = True) -> list[int]:
     """Reporter 为 NULL/0（可选：指向不存在的用户）的稿件 id，按 id 升序。"""
-    rep = _q("Reporter")
+    rep = _q("reporter_id")
     condition = "(d.{r} IS NULL OR d.{r}=0)".format(r=rep)
     if include_invalid:
         condition += " OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})".format(r=rep)
@@ -527,7 +527,7 @@ def unowned_doc_ids(limit: int = 500, include_invalid: bool = True) -> list[int]
 
 
 def count_unowned(include_invalid: bool = True) -> int:
-    rep = _q("Reporter")
+    rep = _q("reporter_id")
     condition = "(d.{r} IS NULL OR d.{r}=0)".format(r=rep)
     if include_invalid:
         condition += " OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id=d.{r})".format(r=rep)
@@ -538,7 +538,7 @@ def count_unowned(include_invalid: bool = True) -> int:
 
 def count_unbound_unowned(reporter_id: int) -> int:
     """无主（含 Reporter 指向不存在用户）且尚未绑定到该记者的稿件数。"""
-    rep = _q("Reporter")
+    rep = _q("reporter_id")
     with connection.cursor() as cur:
         cur.execute(
             "SELECT COUNT(*) FROM doc d WHERE (d.{r} IS NULL OR d.{r}=0 "
@@ -569,7 +569,7 @@ def assign_reporters(doc_ids: list[int], user_ids: list[int], *,
         return {"ok": False, "msg": f"记者ID {','.join(missing)} 在用户表中不存在",
                 "assigned": 0, "bound": 0}
     main_uid = user_ids[0]
-    rep = _q("Reporter")
+    rep = _q("reporter_id")
     in_docs = ",".join(["%s"] * len(doc_ids))
     # 整个条件必须带外层括号：否则 `id IN (...) AND (A OR B) OR C` 会因
     # AND/OR 优先级把不在清单里的悬空 Reporter 也更新掉。

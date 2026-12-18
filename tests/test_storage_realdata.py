@@ -41,7 +41,7 @@ def test_preview_sanitizes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
         DocTitle=MARKER + " xss",
         DocContent="<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>",
-        Reporter=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
     )
     try:
         html = admin_client.get("/docs/%d/preview/" % doc.id).content.decode("utf-8", "replace")
@@ -55,7 +55,7 @@ def test_preview_sanitizes_content(admin_client, admin_uid):
 def test_save_sanitizes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
         DocTitle=MARKER + " save", DocContent="<p>base</p>",
-        Reporter=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
     )
     try:
         response = admin_client.post("/docs/save/%d/" % doc.id, {
@@ -89,7 +89,7 @@ def test_archive_pages_switch_modes(admin_client, admin_uid):
     assert "热区" in html and "冷备" in html, "日期命中缺少热区/冷备拆分"
     assert "/docs/archive/apply/" in html, "日期口径缺少执行表单"
 
-    rid = Doc.objects.exclude(Reporter__isnull=True).values_list("Reporter", flat=True).first()
+    rid = Doc.objects.exclude(reporter_id__isnull=True).values_list("reporter_id", flat=True).first()
     if rid:
         name = OAUser.objects.filter(id=rid).values_list("username", flat=True).first() or ""
         if name:
@@ -131,7 +131,7 @@ def test_archive_flow(admin_client, admin_uid):
     title = MARKER + " archived"
     doc = Doc.objects.create(
         DocTitle=title, DocContent="<p>冷备</p>",
-        Reporter=admin_uid, type=0, status=0, ver=1, DocData=day, gjdata=day,
+        reporter_id=admin_uid, type=0, status=0, ver=1, DocData=day, gjdata=day,
     )
     try:
         response = admin_client.post("/docs/archive/apply/", {
@@ -178,11 +178,11 @@ def test_doc_ids_never_reuse_holes(admin_client, admin_uid):
     """编号纯追加：彻底删除留下的空洞不得被新稿回填。"""
     a = Doc.objects.create(
         DocTitle=MARKER + " idA", DocContent="<p>a</p>",
-        Reporter=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
     )
     b = Doc.objects.create(
         DocTitle=MARKER + " idB", DocContent="<p>b</p>",
-        Reporter=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
     )
     try:
         assert b.id > a.id, "新建编号应递增：%s -> %s" % (a.id, b.id)
@@ -209,7 +209,7 @@ def test_doc_ids_never_reuse_holes(admin_client, admin_uid):
 def test_soft_delete_and_restore(admin_client, admin_uid):
     doc = Doc.objects.create(
         DocTitle=MARKER + " del", DocContent="<p>x</p>",
-        Reporter=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
     )
     try:
         doclist.soft_delete(doc.id, admin_uid)
@@ -233,12 +233,12 @@ def test_pool_log_and_overview(admin_client):
     try:
         a = Doc.objects.create(
             DocTitle=MARKER + " poolA", DocContent="<p>a</p>",
-            Reporter=reporter.id, type=0, status=1, ver=1,
+            reporter_id=reporter.id, type=0, status=1, ver=1,
             DocData=datetime(2099, 12, 31, 9), gjdata=datetime(2099, 12, 31, 9),
         )
         b = Doc.objects.create(
             DocTitle=MARKER + " poolB", DocContent="<p>b</p>",
-            Reporter=reporter.id, type=0, status=1, ver=1,
+            reporter_id=reporter.id, type=0, status=1, ver=1,
             DocData=datetime(2099, 12, 31, 10), gjdata=datetime(2099, 12, 31, 10),
         )
         admin_client.post("/docs/archive/apply/", {
@@ -349,7 +349,7 @@ def test_history_precision(admin_client, admin_uid):
 
         other = Doc.objects.create(
             DocTitle=MARKER + " hist-gap", DocContent="<p>g</p>",
-            Reporter=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
+            reporter_id=admin_uid, type=0, status=0, ver=1, DocData=datetime.now(),
         )
         doclist.hard_delete(other.id)
         _save(DocTitle=title + "-改名2", EditorContent="<p>四次稿</p>")

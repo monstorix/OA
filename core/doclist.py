@@ -81,11 +81,11 @@ def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
 
 
 def collaborator_map(doc_ids: list[int], main_map: dict | None = None) -> dict[int, dict]:
-    """合作记者映射。main_map 可由调用方传入（列表行已带 Reporter），省一次查询。"""
+    """合作记者映射。main_map 可由调用方传入（列表行已带 reporter_id），省一次查询。"""
     if not doc_ids:
         return {}
     main_ids = main_map if main_map is not None else dict(
-        Doc.objects.filter(id__in=doc_ids).values_list("id", "Reporter")
+        Doc.objects.filter(id__in=doc_ids).values_list("id", "reporter_id")
     )
     links = list(
         DocReporter.objects.filter(doc_id__in=doc_ids)
@@ -172,12 +172,12 @@ def pool_stats_by_reporter() -> dict:
     stats: dict[int, dict] = {}
     rows = (
         Doc.objects.filter(deleted_at__isnull=True)
-        .values("Reporter", "pool")
+        .values("reporter_id", "pool")
         .annotate(n=Count("id"), last_at=Max("pool_at"))
     )
     for row in rows:
         item = stats.setdefault(
-            int(row["Reporter"] or 0), {"hot": 0, "cold": 0, "last_at": None}
+            int(row["reporter_id"] or 0), {"hot": 0, "cold": 0, "last_at": None}
         )
         if int(row["pool"] or 0) == 1:
             item["cold"] += int(row["n"])
@@ -228,12 +228,12 @@ def recent_pool_logs(limit: int = 20) -> list:
 
 def soft_delete(doc_id: int, user_id: int) -> None:
     """软删除：进回收站（30 天惰性彻底删除）。"""
-    Doc.objects.filter(id=doc_id).update(deleted_at=datetime.now(), deleted_by=user_id)
+    Doc.objects.filter(id=doc_id).update(deleted_at=datetime.now(), deleted_by_id=user_id)
 
 
 def restore(doc_id: int) -> None:
     """从回收站恢复。"""
-    Doc.objects.filter(id=doc_id).update(deleted_at=None, deleted_by=None)
+    Doc.objects.filter(id=doc_id).update(deleted_at=None, deleted_by_id=None)
 
 
 def hard_delete(doc_id: int) -> None:

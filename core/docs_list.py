@@ -86,13 +86,13 @@ def doc_list(request):
     else:
         queryset = queryset.filter(doclist.pool_q(include_archived))
     if reporter_filter:
-        queryset = queryset.filter(Reporter=reporter_filter)
+        queryset = queryset.filter(reporter_id=reporter_filter)
     if selected_platform:
         # type 是历史可空字段，NULL 在列表里按 legacy_type=0 的平台展示
         queryset = queryset.filter(platform_service.doc_filter(selected_platform))
 
     reporter_name = Subquery(
-        OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
+        OAUser.objects.filter(pk=OuterRef("reporter_id")).values("username")[:1]
     )
     queryset = queryset.annotate(reporter_name=reporter_name)
     if sort_key == "play":
@@ -114,7 +114,7 @@ def doc_list(request):
     docs, page, total_pages, total = paginate(queryset, page_raw, ROWS_PER_PAGE)
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
-    collaborators = _collaborator_map(doc_ids, {d.id: d.Reporter for d in docs})
+    collaborators = _collaborator_map(doc_ids, {d.id: d.reporter_id for d in docs})
 
     rows = []
     for doc in docs:
@@ -379,7 +379,7 @@ def doc_review(request, doc_id: int, st: int):
         return HttpResponseBadRequest("审稿状态不合法")
     get_object_or_404(Doc, pk=doc_id)
     Doc.objects.filter(pk=doc_id).update(
-        status=st, modder=request.user.id, modtime=datetime.now()
+        status=st, modifier_id=request.user.id, modtime=datetime.now()
     )
     return redirect("docs_list")
 
@@ -404,13 +404,13 @@ def recycle_view(request):
     expired = recycle_purge_expired(days=30)
     qs = Doc.objects.filter(deleted_at__isnull=False)
     total = qs.count()
-    rows = list(qs.order_by("-deleted_at").values("id", "DocTitle", "deleted_at", "deleted_by")[:200])
+    rows = list(qs.order_by("-deleted_at").values("id", "DocTitle", "deleted_at", "deleted_by_id")[:200])
     deleted_by = {
         u.id: u.username
-        for u in OAUser.objects.filter(id__in=[r["deleted_by"] for r in rows if r["deleted_by"]])
+        for u in OAUser.objects.filter(id__in=[r["deleted_by_id"] for r in rows if r["deleted_by_id"]])
     }
     for r in rows:
-        r["deleted_by_name"] = deleted_by.get(r["deleted_by"], "—")
+        r["deleted_by_name"] = deleted_by.get(r["deleted_by_id"], "—")
     return render(
         request,
         "docs/recycle.html",
@@ -457,7 +457,7 @@ def _archive_filters(data) -> tuple:
             OAUser.objects.filter(id__in=ids).values_list("username", flat=True)
         )
         desc = "记者：%s" % ("、".join(n or "#%d" % i for n, i in zip(names, ids)) or str(ids))
-        return mode, Q(Reporter__in=ids), desc
+        return mode, Q(reporter_id__in=ids), desc
     f, t = (data.get("from") or "").strip(), (data.get("to") or "").strip()
     if not f and not t:
         return mode, None, "未填写日期范围"
@@ -504,8 +504,8 @@ def archive_view(request):
 
     pool_stats = doclist.pool_stats_by_reporter()
     latest_submit = {
-        row["Reporter"]: row["last"]
-        for row in Doc.objects.values("Reporter").annotate(last=Max("DocData"))
+        row["reporter_id"]: row["last"]
+        for row in Doc.objects.values("reporter_id").annotate(last=Max("DocData"))
     }
     reporters = []
     for person in OAUser.objects.order_by("id"):

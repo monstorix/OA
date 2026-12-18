@@ -118,7 +118,7 @@ def _doc_version_state(doc_id: int) -> dict | None:
     """供编辑页心跳比对的稿件版本信息（不含正文，避免大字段传输）。"""
     row = (
         Doc.objects.filter(pk=doc_id)
-        .values("ver", "row_ver", "modder", "modtime")
+        .values("ver", "row_ver", "modifier_id", "modtime")
         .first()
     )
     if row is None:
@@ -138,9 +138,9 @@ def _doc_version_state(doc_id: int) -> dict | None:
         changed_at = rev_time
     elif modtime:
         changed_at = modtime
-        if row.get("modder"):
+        if row.get("modifier_id"):
             changed_by = (
-                OAUser.objects.filter(pk=row["modder"])
+                OAUser.objects.filter(pk=row["modifier_id"])
                 .values_list("username", flat=True)
                 .first()
                 or ""
@@ -272,15 +272,15 @@ def doc_edit(request, doc_id: int = 0):
         status = _status(doc.status)
         submit_time = _fmt_datetime(doc.DocData)
         modtime = doc.modtime.strftime("%Y-%m-%d") if doc.modtime else ""
-        reporter_uid = doc.Reporter or 0
+        reporter_uid = doc.reporter_id or 0
         base_ver = to_int(doc.ver, 0)
         row_ver = to_int(doc.row_ver, 0)
         main_uid = reporter_uid
         reporter_name = ""
 
-        if doc.modder:
+        if doc.modifier_id:
             modder_name = (
-                OAUser.objects.filter(pk=doc.modder).values_list("username", flat=True).first()
+                OAUser.objects.filter(pk=doc.modifier_id).values_list("username", flat=True).first()
                 or ""
             )
 
@@ -321,9 +321,9 @@ def doc_edit(request, doc_id: int = 0):
     # 当前主记者、已在稿件上的合作记者与当前登录账号始终保留。
     pool_stats = pool_stats_by_reporter()
     latest_main = {
-        int(row["Reporter"]): row["last"]
-        for row in Doc.objects.filter(deleted_at__isnull=True, Reporter__gt=0)
-        .values("Reporter")
+        int(row["reporter_id"]): row["last"]
+        for row in Doc.objects.filter(deleted_at__isnull=True, reporter_id__gt=0)
+        .values("reporter_id")
         .annotate(last=Max("DocData"))
     }
     link_stats = {
@@ -565,9 +565,9 @@ def _sync_reporters(doc_id: int, rep_list_raw: str, main_uid: int, *, create: bo
         [DocReporter(doc_id=doc_id, user_id=uid, score=None) for uid in sorted(keep)],
         ignore_conflicts=True,
     )
-    current_main = Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first()
+    current_main = Doc.objects.filter(pk=doc_id).values_list("reporter_id", flat=True).first()
     if not current_main:
-        Doc.objects.filter(pk=doc_id).update(Reporter=min(keep))
+        Doc.objects.filter(pk=doc_id).update(reporter_id=min(keep))
 
 def _posted_state(request) -> dict:
     tag_values = request.POST.getlist("tagid") or [request.POST.get("tagid", "")]
@@ -751,14 +751,14 @@ def doc_save(request, doc_id: int = 0):
                     content_changed = _plain_text(old_row.get("DocContent")) != _plain_text(content)
                     updates = {"DocTitle": title, "DocContent": content}
                     if main_reporter:
-                        updates["Reporter"] = main_reporter
+                        updates["reporter_id"] = main_reporter
                     if gjdata:
                         updates["gjdata"] = datetime.strptime(gjdata, "%Y-%m-%d")
                     if doc_type is not None:
                         updates["type"] = doc_type
                     if status is not None:
                         updates["status"] = status
-                        updates["modder"] = user.id
+                        updates["modifier_id"] = user.id
                         updates["modtime"] = datetime.combine(date.today(), time.min)
                     # 行版本随任何持久化变化前进；正文版号仍只随正文变化。
                     updates["row_ver"] = F("row_ver") + 1
@@ -792,7 +792,7 @@ def doc_save(request, doc_id: int = 0):
                             tab_key=_tab_key(request),
                         ).delete()
                         main_uid = main_reporter or to_int(
-                            Doc.objects.filter(pk=doc_id).values_list("Reporter", flat=True).first(),
+                            Doc.objects.filter(pk=doc_id).values_list("reporter_id", flat=True).first(),
                             0,
                         )
                         _sync_reporters(doc_id, rep_list_cur, main_uid)
@@ -805,14 +805,14 @@ def doc_save(request, doc_id: int = 0):
                     "id": write_doc_id,
                     "DocTitle": title,
                     "DocData": datetime.now(),
-                    "Reporter": reporter_uid,
+                    "reporter_id": reporter_uid,
                     "gjdata": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
                     "DocContent": content,
                     "status": status if status is not None else 0,
                     "type": doc_type if doc_type is not None else 0,
                 }
                 if status is not None:
-                    create_kwargs["modder"] = user.id
+                    create_kwargs["modifier_id"] = user.id
                     create_kwargs["modtime"] = datetime.combine(date.today(), time.min)
                 # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
                 # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。

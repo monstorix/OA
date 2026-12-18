@@ -391,7 +391,7 @@ def test_default_output_template_drives_docform_export(editor_client, db, media_
 
     reporter = OAUser.objects.create(username="__tpl_default__")
     doc = Doc.objects.create(
-        DocTitle="默认模板稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        DocTitle="默认模板稿件", DocContent="<p>x</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     response = editor_client.get("/docform/docx/", {"ids": str(doc.id)})
@@ -406,7 +406,7 @@ def test_print_entries_redirect_to_pdf_stage(editor_client, db, media_root):
     """打印入口直接进入 PDF.js 承载页，不再经过中间预览页。"""
     reporter = OAUser.objects.create(username="__tpl_print__")
     doc = Doc.objects.create(
-        DocTitle="打印入口稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        DocTitle="打印入口稿件", DocContent="<p>x</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     rundown = Rundown.objects.create(
@@ -430,7 +430,7 @@ def test_docform_print_redirect_keeps_ids_and_template(editor_client, db):
     """重定向到 PDF 时保留选稿与显式模板参数。"""
     reporter = OAUser.objects.create(username="__df_back__")
     doc = Doc.objects.create(
-        DocTitle="返回筛选稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        DocTitle="返回筛选稿件", DocContent="<p>x</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     response = editor_client.get("/docform/print/", {
@@ -445,7 +445,7 @@ def test_docform_print_corrections_are_ephemeral(editor_client, db):
     """校订表只覆盖本次打印：POST 编进 ov 并透传到承载页，稿件库不变。"""
     reporter = OAUser.objects.create(username="__proof_reporter__")
     doc = Doc.objects.create(
-        DocTitle="校订前标题", DocContent="<p>x</p>", Reporter=reporter.id,
+        DocTitle="校订前标题", DocContent="<p>x</p>", reporter_id=reporter.id,
         type=0, status=0, DocData=datetime(2026, 11, 5),
     )
     data = editor_client.get("/docform/proof/", {"ids": str(doc.id)}).json()
@@ -615,7 +615,7 @@ def test_doc_batch_download_uses_doc_template_without_forced_header(editor_clien
     reporter = OAUser.objects.create(username="__tpl_doc__")
     doc = Doc.objects.create(
         DocTitle="稿件模板测试", DocContent="<p>第一段正文</p><p>第二段正文</p>",
-        Reporter=reporter.id, type=0, status=1, gjdata=datetime(2026, 11, 9),
+        reporter_id=reporter.id, type=0, status=1, gjdata=datetime(2026, 11, 9),
         DocData=datetime(2026, 11, 8),
     )
     save_output_template("doc", "docx", "稿件模板", build_builtin_docx("doc"), "doc.docx")
@@ -638,7 +638,7 @@ def test_doc_batch_download_without_template_has_no_forced_header(editor_client,
     reporter = OAUser.objects.create(username="__tpl_doc2__")
     doc = Doc.objects.create(
         DocTitle="无模板稿件", DocContent="<p>只有正文</p>",
-        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
+        reporter_id=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
     )
     response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
     assert response.status_code == 200
@@ -657,11 +657,11 @@ def test_doc_batch_merge_into_one(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__tpl_merge_doc__")
     first = Doc.objects.create(
         DocTitle="合并稿一", DocContent="<p>第一篇正文</p>",
-        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
+        reporter_id=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
     )
     second = Doc.objects.create(
         DocTitle="合并稿二", DocContent="<p>第二篇正文</p>",
-        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
+        reporter_id=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 8),
     )
     ids = "%d,%d" % (first.id, second.id)
 
@@ -708,7 +708,7 @@ def test_docform_xlsx_list_template_keeps_reserved_rows_blank(editor_client, db,
     reporter = OAUser.objects.create(username="__list_xlsx__")
     docs = [
         Doc.objects.create(
-            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            DocTitle=title, DocContent="<p>x</p>", reporter_id=reporter.id,
             type=0, status=1, DocData=datetime(2026, 11, 5),
         )
         for title in ("列表一", "列表二", "列表三")
@@ -749,7 +749,7 @@ def test_docform_xlsx_trim_removes_unused_reserved_rows(editor_client, db, media
     reporter = OAUser.objects.create(username="__trim_xlsx__")
     docs = [
         Doc.objects.create(
-            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            DocTitle=title, DocContent="<p>x</p>", reporter_id=reporter.id,
             type=0, status=1, DocData=datetime(2026, 11, 5),
         )
         for title in ("列表一", "列表二", "列表三")
@@ -831,7 +831,7 @@ def test_docform_export_selects_specific_file_template(editor_client, db, media_
     """打印页可为本批次选择 Word / Excel 模板，未选择时回退默认模板。"""
     reporter = OAUser.objects.create(username="__tpl_choose__")
     doc = Doc.objects.create(
-        DocTitle="选模板稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        DocTitle="选模板稿件", DocContent="<p>x</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
 
@@ -942,7 +942,7 @@ def test_docform_docx_endpoint(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__docform_reporter__")
     doc = Doc.objects.create(
         DocTitle="县城新区正式通车", DocContent="<p>今天正式通车。</p>",
-        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 5),
+        reporter_id=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 5),
     )
 
     response = editor_client.get("/docform/docx/", {"ids": str(doc.id)})
@@ -958,7 +958,7 @@ def test_docform_pdf_endpoint(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__pdf_reporter__")
     doc = Doc.objects.create(
         DocTitle="县城新区正式通车", DocContent="<p>今天正式通车。</p>",
-        Reporter=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 5),
+        reporter_id=reporter.id, type=0, status=1, DocData=datetime(2026, 11, 5),
     )
 
     page = editor_client.get("/docform/pdf/", {"ids": str(doc.id)})
@@ -1004,7 +1004,7 @@ def test_docform_docx_dual_slot_template(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__dual_docx__")
     docs = [
         Doc.objects.create(
-            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            DocTitle=title, DocContent="<p>x</p>", reporter_id=reporter.id,
             type=0, status=1, DocData=datetime(2026, 11, 5),
         )
         for title in ("双排一", "双排二", "双排三")
@@ -1057,11 +1057,11 @@ def test_docform_xlsx_form_template_with_merged_cells(editor_client, db, media_r
 
     reporter = OAUser.objects.create(username="__xlsx_reporter__")
     first = Doc.objects.create(
-        DocTitle="头条一", DocContent="<p>一</p>", Reporter=reporter.id,
+        DocTitle="头条一", DocContent="<p>一</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     second = Doc.objects.create(
-        DocTitle="头条二", DocContent="<p>二</p>", Reporter=reporter.id,
+        DocTitle="头条二", DocContent="<p>二</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 6),
     )
 
@@ -1109,7 +1109,7 @@ def test_docform_xlsx_dual_slot_template(editor_client, db, media_root):
     reporter = OAUser.objects.create(username="__dual_reporter__")
     docs = [
         Doc.objects.create(
-            DocTitle=title, DocContent="<p>x</p>", Reporter=reporter.id,
+            DocTitle=title, DocContent="<p>x</p>", reporter_id=reporter.id,
             type=0, status=1, DocData=datetime(2026, 11, 5),
         )
         for title in ("双排一", "双排二", "双排三")
@@ -1163,7 +1163,7 @@ def test_doc_print_uses_template_and_posted_content(
     """单篇打印走稿件 Word 模板，并用编辑器提交的当前标题/正文。"""
     reporter = OAUser.objects.create(username="__doc_print__")
     doc = Doc.objects.create(
-        DocTitle="旧标题", DocContent="<p>旧正文</p>", Reporter=reporter.id,
+        DocTitle="旧标题", DocContent="<p>旧正文</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     document = Document()
@@ -1219,7 +1219,7 @@ def test_doc_print_get_saved_doc_html_fallback(
         editor_client, db, media_root, monkeypatch):
     reporter = OAUser.objects.create(username="__doc_print_get__")
     doc = Doc.objects.create(
-        DocTitle="已保存标题", DocContent="<p>已保存正文</p>", Reporter=reporter.id,
+        DocTitle="已保存标题", DocContent="<p>已保存正文</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: False)
@@ -1235,7 +1235,7 @@ def test_doc_print_returns_pdfjs_stage(editor_client, db, monkeypatch):
     """默认打印返回 PDF.js 承载页，页面内嵌 PDF 并自动调起打印。"""
     reporter = OAUser.objects.create(username="__doc_stage__")
     doc = Doc.objects.create(
-        DocTitle="承载页稿件", DocContent="<p>x</p>", Reporter=reporter.id,
+        DocTitle="承载页稿件", DocContent="<p>x</p>", reporter_id=reporter.id,
         type=0, status=1, DocData=datetime(2026, 11, 5),
     )
     monkeypatch.setattr("core.docs_export.office_pdf.available", lambda: True)

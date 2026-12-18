@@ -36,11 +36,11 @@ def scope_env(admin_client, client_for_uid):
 
     other_doc = Doc.objects.create(
         DocTitle=OTHER, DocContent="<p>其他记者的稿件</p>",
-        Reporter=admin_uid(), type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=admin_uid(), type=0, status=0, ver=1, DocData=datetime.now(),
     )
     own_doc = Doc.objects.create(
         DocTitle=OWN, DocContent="<p>本人稿件</p>",
-        Reporter=reporter.id, type=0, status=0, ver=1, DocData=datetime.now(),
+        reporter_id=reporter.id, type=0, status=0, ver=1, DocData=datetime.now(),
     )
 
     group_key = rbac.group_key_for(reporter)
@@ -134,7 +134,7 @@ def test_list_uses_same_scope(scope_env):
 def test_archive_pool_toggle(scope_env):
     client = scope_env["client"]
     own_archived = Doc.objects.create(
-        DocTitle=POOL, DocContent="<p>x</p>", Reporter=scope_env["reporter"].id,
+        DocTitle=POOL, DocContent="<p>x</p>", reporter_id=scope_env["reporter"].id,
         type=0, status=1, ver=1, DocData=datetime.now(), pool=1,
     )
     other = scope_env["other_doc"]

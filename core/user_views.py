@@ -91,11 +91,11 @@ def user_list(request):
     doc_counts = {}
     if users:
         for row in (
-            Doc.objects.filter(Reporter__in=[u.id for u in users])
-            .values("Reporter")
+            Doc.objects.filter(reporter_id__in=[u.id for u in users])
+            .values("reporter_id")
             .annotate(cnt=Count("id"))
         ):
-            doc_counts[row["Reporter"]] = row["cnt"]
+            doc_counts[row["reporter_id"]] = row["cnt"]
 
     messages = {
         "created": "用户已创建。",
@@ -245,7 +245,7 @@ def user_delete(request, uid: int):
         return redirect(reverse("user_list") + "?msg=self")
     if _has_roles_perm(rbac.group_key_for(target)) and _admin_count(exclude_uid=target.id) <= 0:
         return redirect(reverse("user_list") + "?msg=lastadmin")
-    doc_count = Doc.objects.filter(Reporter=target.id).count()
+    doc_count = Doc.objects.filter(reporter_id=target.id).count()
     bind_count = DocReporter.objects.filter(user_id=target.id).count()
     if doc_count or bind_count:
         return redirect(reverse("user_list") + "?msg=inuse")

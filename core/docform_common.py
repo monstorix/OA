@@ -53,11 +53,11 @@ def _doc_values(
 ) -> dict[str, str]:
     from core import platforms as platform_service
 
-    main_id = doc.Reporter or 0
+    main_id = doc.reporter_id or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
     reporters = DocReporter.objects.filter(doc_id=doc.id)
-    if doc.Reporter:
-        reporters = reporters.exclude(user_id=doc.Reporter)
+    if doc.reporter_id:
+        reporters = reporters.exclude(user_id=doc.reporter_id)
     cos = [
         link.user.username
         for link in reporters.select_related("user").order_by("user_id")

@@ -101,7 +101,7 @@ def test_import_simulated_doc_old_and_rerun_is_idempotent():
         assert docs[0].gjdata == datetime(2024, 3, 6)
         assert docs[1].DocData is None, "斜杠日期与页面口径一致，降级为 NULL"
         assert docs[2].DocData == datetime(2024, 3, 7)
-        assert [d.Reporter for d in docs] == [None] * 4, "0/悬空记者一律置空"
+        assert [d.reporter_id for d in docs] == [None] * 4, "0/悬空记者一律置空"
         assert [d.status for d in docs] == [2, 0, 1, 0], "超范围 status 归 0"
         assert [d.type for d in docs] == [0, 1, 0, 0]
 

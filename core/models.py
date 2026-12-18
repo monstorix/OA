@@ -65,8 +65,12 @@ class Doc(models.Model):
     DocData = NaiveDateTimeField(null=True, blank=True)   # 旧库字段名易误解，实为时间
     DocContent = models.TextField(null=True, blank=True)
     gjdata = NaiveDateTimeField(null=True, blank=True)
-    Reporter = models.IntegerField(null=True, blank=True)
-    modder = models.IntegerField(null=True, blank=True)
+    reporter = models.ForeignKey(
+        "OAUser", null=True, blank=True, on_delete=models.SET_NULL, related_name="reported_docs"
+    )
+    modifier = models.ForeignKey(
+        "OAUser", null=True, blank=True, on_delete=models.SET_NULL, related_name="modified_docs"
+    )
     modtime = NaiveDateTimeField(null=True, blank=True)
     status = models.BigIntegerField(null=True, blank=True)
     type = models.BigIntegerField(null=True, blank=True)
@@ -83,7 +87,9 @@ class Doc(models.Model):
     )
     # 回收站与存储池
     deleted_at = NaiveDateTimeField(null=True, blank=True)
-    deleted_by = models.IntegerField(null=True, blank=True)
+    deleted_by = models.ForeignKey(
+        "OAUser", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     pool = models.SmallIntegerField(default=0, db_default=0)
     pool_at = NaiveDateTimeField(null=True, blank=True)
 
@@ -94,7 +100,7 @@ class Doc(models.Model):
         indexes = [
             models.Index(fields=["type", "DocData"], name="idx_doc_type_data"),
             models.Index(fields=["DocData"], name="idx_doc_data"),
-            models.Index(fields=["Reporter"], name="idx_doc_reporter"),
+            models.Index(fields=["reporter"], name="idx_doc_reporter"),
             models.Index(fields=["gjdata"], name="idx_doc_gjdata"),
             models.Index(fields=["deleted_at"], name="idx_doc_deleted"),
             models.Index(fields=["pool", "id"], name="idx_doc_pool_id"),

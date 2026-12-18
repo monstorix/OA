@@ -77,7 +77,7 @@ def sample(db):
         DocData=datetime(2026, 11, 5, 10, 0),
         gjdata=datetime(2026, 11, 6, 8, 0),
         modtime=datetime(2026, 11, 6, 9, 0),
-        Reporter=reporter.id,
+        reporter_id=reporter.id,
         status=1,
         type=0,
     )
@@ -88,7 +88,7 @@ def sample(db):
         DocData=datetime(2026, 11, 4, 10, 0),
         gjdata=datetime(2026, 11, 5, 8, 0),
         modtime=datetime(2026, 11, 5, 9, 0),
-        Reporter=reporter.id,
+        reporter_id=reporter.id,
         status=2,
         type=1,
     )
@@ -140,7 +140,7 @@ def test_data_scope_filters_docs_by_reporter(db, sample):
         DocTitle="外部稿件", DocContent="<p>外部正文</p>",
         DocData=datetime(2026, 11, 6, 10, 0),
         gjdata=datetime(2026, 11, 6, 8, 0),
-        Reporter=outsider_reporter.id, status=1, type=0,
+        reporter_id=outsider_reporter.id, status=1, type=0,
     )
     raw, _obj = create_token(
         "指定记者", ["docs.read", "docs.text"],
@@ -254,7 +254,7 @@ def test_docs_updated_since_falls_back_to_docdata(db, token, sample):
         DocContent="<p>旧稿正文</p>",
         DocData=datetime(2026, 11, 6, 7, 0),
         gjdata=datetime(2026, 11, 4, 8, 0),
-        Reporter=sample["reporter"].id,
+        reporter_id=sample["reporter"].id,
         status=1,
         type=0,
     )

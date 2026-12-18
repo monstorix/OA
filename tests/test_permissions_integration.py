@@ -120,8 +120,9 @@ def test_docform_output_requires_docform_use(viewer_client, editor_client):
 
 
 def test_docs_export_and_print_require_docs_export(viewer_client):
+    reporter = OAUser.objects.create(username="__perm_reporter_a__")
     doc = Doc.objects.create(
-        DocTitle="权限测试稿", Reporter=1, type=0, status=0, ver=1,
+        DocTitle="权限测试稿", reporter=reporter, type=0, status=0, ver=1,
         DocData=datetime.now(),
     )
     assert _denied(viewer_client.get(reverse("docs_batch_download") + "?ids=1"))
@@ -131,8 +132,9 @@ def test_docs_export_and_print_require_docs_export(viewer_client):
 
 
 def test_docs_row_actions_require_their_permissions(viewer_client):
+    reporter = OAUser.objects.create(username="__perm_reporter_b__")
     doc = Doc.objects.create(
-        DocTitle="权限测试稿2", Reporter=1, type=0, status=0, ver=1,
+        DocTitle="权限测试稿2", reporter=reporter, type=0, status=0, ver=1,
         DocData=datetime.now(),
     )
     review = viewer_client.post(reverse("docs_review", args=[doc.id, 1]))

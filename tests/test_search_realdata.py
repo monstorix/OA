@@ -28,7 +28,7 @@ def search_docs(admin_client):
     a = Doc.objects.create(
         DocTitle="__pytest_srch_A__ | " + KW,
         DocContent="<p>普通正文</p>",
-        Reporter=reporter,
+        reporter_id=reporter,
         type=0,
         status=0,
         ver=1,
@@ -37,7 +37,7 @@ def search_docs(admin_client):
     b = Doc.objects.create(
         DocTitle="__pytest_srch_B__ | 普通标题",
         DocContent="<p>今天开展%s应急演练</p>" % KW,
-        Reporter=reporter,
+        reporter_id=reporter,
         type=0,
         status=0,
         ver=1,
@@ -82,7 +82,7 @@ def test_short_ascii_falls_back_to_like(admin_client):
     doc = Doc.objects.create(
         DocTitle="__pytest_srch_C__ ddd",
         DocContent="<p>英文短词</p>",
-        Reporter=admin_uid(),
+        reporter_id=admin_uid(),
         type=0,
         status=0,
         ver=1,

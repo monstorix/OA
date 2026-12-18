@@ -17,7 +17,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 
 # 回收站与存储池相关列：任一缺失都会让列表/归档查询退化或报错。
-COLUMNS = ("deleted_at", "deleted_by", "pool", "pool_at")
+COLUMNS = ("deleted_at", "deleted_by_id", "pool", "pool_at")
 INDEXES = ("idx_doc_pool_id",)
 TABLES = ("doc_pool_log",)
 

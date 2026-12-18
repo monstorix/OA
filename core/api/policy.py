@@ -206,7 +206,7 @@ class DataScope:
             co_docs = DocReporter.objects.filter(
                 user_id__in=reporter_ids).values("doc_id")
             queryset = queryset.filter(
-                Q(Reporter__in=reporter_ids) | Q(id__in=co_docs))
+                Q(reporter_id__in=reporter_ids) | Q(id__in=co_docs))
             applied = True
         tag_ids = docs.get("tag_ids") or []
         if tag_ids:

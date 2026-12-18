@@ -127,7 +127,7 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
     doc = Doc.objects.filter(pk=doc_id).first()
     if doc is None:
         return None
-    reporter = OAUser.objects.filter(pk=doc.Reporter).values_list("username", flat=True).first() or ""
+    reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or ""
     coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
 
     if reporter and coops:

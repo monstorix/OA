@@ -32,7 +32,7 @@ from django.core.management.base import BaseCommand, CommandError
 from core import dataclean
 from core.models import Doc, DocCleanLog, DocRevision
 
-FIELDS = ("id", "DocTitle", "DocContent", "DocPlain", "Reporter", "gjdata", "status")
+FIELDS = ("id", "DocTitle", "DocContent", "DocPlain", "reporter_id", "gjdata", "status")
 OPERATOR_MAX = 50       # DocCleanLog.operator 字段长度
 REV_EDITOR_NAME = "系统-清洗"
 

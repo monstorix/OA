@@ -113,7 +113,7 @@ def test_generated_columns_and_composite_primary_keys_roundtrip():
     user = OAUser.objects.create(username="__native__")
     doc = Doc.objects.create(
         DocTitle="原 生 结 构", DocContent="<p>天 气</p>",
-        Reporter=user.id, type=0, status=0, DocData=datetime(2026, 1, 1),
+        reporter_id=user.id, type=0, status=0, DocData=datetime(2026, 1, 1),
     )
     tag = Tag.objects.create(name="__native_tag__", kind=2)
     try:

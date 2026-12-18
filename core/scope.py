@@ -65,7 +65,7 @@ def own_q(user) -> Q:
     coop_ids = list(
         DocReporter.objects.filter(user_id=user.id).values_list("doc_id", flat=True)
     )
-    return Q(Reporter=user.id) | Q(id__in=coop_ids)
+    return Q(reporter_id=user.id) | Q(id__in=coop_ids)
 
 
 def filter_q(user) -> Q:
@@ -77,7 +77,7 @@ def filter_q(user) -> Q:
     if scope == SCOPE_OWN:
         return condition
     members = _group_member_ids(user)
-    return condition | Q(Reporter__in=members) if members else condition
+    return condition | Q(reporter_id__in=members) if members else condition
 
 
 def can_see(user, doc) -> bool:
@@ -85,12 +85,12 @@ def can_see(user, doc) -> bool:
     scope = scope_of(user)
     if scope == SCOPE_ALL:
         return True
-    if getattr(doc, "Reporter", None) == getattr(user, "id", None):
+    if getattr(doc, "reporter_id", None) == getattr(user, "id", None):
         return True
     if DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists():
         return True
     if scope == SCOPE_GROUP:
-        return doc.Reporter in set(_group_member_ids(user))
+        return doc.reporter_id in set(_group_member_ids(user))
     return False
 
 
@@ -105,7 +105,7 @@ def can_edit(user, doc) -> bool:
         return True
     if not rbac.has_perm(user, "docs.edit.own"):
         return False
-    if doc.Reporter == getattr(user, "id", None):
+    if doc.reporter_id == getattr(user, "id", None):
         return True
     return DocReporter.objects.filter(doc_id=doc.id, user_id=user.id).exists()
 

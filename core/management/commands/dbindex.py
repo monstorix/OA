@@ -29,7 +29,7 @@ INDEXES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
      "计分/审播单/检索：按类型 + 提交时间范围过滤（全表扫描 → range）"),
     ("doc", "idx_doc_data", ("DocData",),
      "稿件库：只按提交时间排序/过滤时使用"),
-    ("doc", "idx_doc_reporter", ("Reporter",),
+    ("doc", "idx_doc_reporter", ("reporter_id",),
      "可见范围与按记者过滤（scope/列表/计分）"),
     ("doc", "idx_doc_gjdata", ("gjdata",),
      "按播出日期过滤（稿件库、检索、串联单挑稿）"),

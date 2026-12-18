@@ -82,11 +82,11 @@ def doc_export_docx(request):
 def _saved_doc_print_header(doc: Doc, title: str) -> dict[str, str]:
     """已保存稿件的模板令牌；标题以调用方传入的当前标题为准。"""
     users = {}
-    if doc.Reporter:
-        name = OAUser.objects.filter(pk=doc.Reporter).values_list(
+    if doc.reporter_id:
+        name = OAUser.objects.filter(pk=doc.reporter_id).values_list(
             "username", flat=True).first()
         if name:
-            users[doc.Reporter] = name
+            users[doc.reporter_id] = name
     header = _doc_tokens(doc, users)
     meta = {
         "title": title,
@@ -149,8 +149,8 @@ def _new_doc_print_header(title: str, reporter: str, doc_type: str,
 
 
 def _review_text(doc: Doc, header: dict[str, str]) -> str:
-    name = OAUser.objects.filter(pk=doc.modder).values_list(
-        "username", flat=True).first() if doc.modder else ""
+    name = OAUser.objects.filter(pk=doc.modifier_id).values_list(
+        "username", flat=True).first() if doc.modifier_id else ""
     when = _fmt_datetime(doc.modtime) if doc.modtime else ""
     text = " ".join(part for part in (name, when) if part).strip()
     return text or header["{status}"]
@@ -299,7 +299,7 @@ def doc_batch_download(request):
         return HttpResponseBadRequest("没有可下载的稿件")
 
     users = dict(
-        OAUser.objects.filter(id__in=[d.Reporter for d in docs if d.Reporter]).values_list("id", "username")
+        OAUser.objects.filter(id__in=[d.reporter_id for d in docs if d.reporter_id]).values_list("id", "username")
     )
     template_path, reserve_policy = resolve_template_info_for(source_kinds("doc"), "docx")
     template_data = None
@@ -395,7 +395,7 @@ def doc_batch_download(request):
 def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
     """稿件模板的头部令牌；用户自行决定模板里保留哪些字段。"""
     platform = platform_service.platform_for_doc(doc.type)
-    main_name = users.get(doc.Reporter, "")
+    main_name = users.get(doc.reporter_id, "")
     coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
     reporter = "、".join([name for name in [main_name, *coops] if name])
     type_name = ""

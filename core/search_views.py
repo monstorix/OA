@@ -62,7 +62,7 @@ def _highlight(text: str, kw: str) -> str:
 
 def _reporter_options() -> list[dict]:
     users = OAUser.objects.filter(
-        id__in=Doc.objects.exclude(Reporter__isnull=True).values("Reporter")
+        id__in=Doc.objects.exclude(reporter_id__isnull=True).values("reporter_id")
     ).order_by("username")
     return [{"id": user.id, "name": user.username or ""} for user in users]
 
@@ -137,7 +137,7 @@ def doc_search(request):
             if reporter_id is None:
                 queryset = queryset.none()
             else:
-                queryset = queryset.filter(Reporter=reporter_id)
+                queryset = queryset.filter(reporter_id=reporter_id)
         if selected_platform:
             queryset = queryset.filter(platform_service.doc_filter(selected_platform))
         if tagid > 0:
@@ -154,7 +154,7 @@ def doc_search(request):
             )
 
         reporter_name = Subquery(
-            OAUser.objects.filter(pk=OuterRef("Reporter")).values("username")[:1]
+            OAUser.objects.filter(pk=OuterRef("reporter_id")).values("username")[:1]
         )
         queryset = queryset.annotate(reporter_name=reporter_name)
         title_hit = None
@@ -199,7 +199,7 @@ def doc_search(request):
             status = status_of(doc.status)
             dtype = doc_type_of(doc.type)
             platform = platform_service.platform_for_doc(dtype)
-            own = is_editor or doc.Reporter == user.id or doc.id in own_ids
+            own = is_editor or doc.reporter_id == user.id or doc.id in own_ids
             rows.append(
                 {
                     "id": doc.id,
@@ -338,7 +338,7 @@ def doc_preview(request, doc_id: int):
         raise Http404
     platform = platform_service.platform_for_doc(doc.type)
     status = status_of(doc.status)
-    reporter = OAUser.objects.filter(pk=doc.Reporter).values_list("username", flat=True).first() or "未知记者"
+    reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])
     content = htmlsan.clean(doc.DocContent or "")
     response = render(

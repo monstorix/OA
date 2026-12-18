@@ -61,11 +61,11 @@ def test_object_permission(users):
     reporter = users["reporter"]
     admin = OAUser.objects.get(pk=admin_uid())
     mine = Doc.objects.create(
-        DocTitle="__pytest_objperm_mine__", Reporter=reporter.id, type=0,
+        DocTitle="__pytest_objperm_mine__", reporter_id=reporter.id, type=0,
         status=0, ver=1, DocData=datetime.now(),
     )
     other = Doc.objects.create(
-        DocTitle="__pytest_objperm_other__", Reporter=admin.id, type=0,
+        DocTitle="__pytest_objperm_other__", reporter_id=admin.id, type=0,
         status=0, ver=1, DocData=datetime.now(),
     )
     try:
