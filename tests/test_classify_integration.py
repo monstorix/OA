@@ -15,7 +15,9 @@ from django.urls import reverse
 
 from core import rbac
 from core.auth import populate_session
-from core.models import Doc, DocReporter, DocTag, OAUser, Platform, Tag, TagRule
+from core.models import (
+    Doc, DocEditTabLock, DocReporter, DocTag, OAUser, Platform, Tag, TagRule,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -55,6 +57,22 @@ def _tags_of(doc_id: int) -> set[int]:
 
 def _platform(code: str = "newmedia") -> Platform:
     return Platform.objects.get(pk=code)
+
+
+def test_edit_page_lock_indicator_lives_in_header(editor_client):
+    doc = _make_doc("__lock_indicator__")
+    other = OAUser.objects.create(username="__other_editor__")
+    DocEditTabLock.objects.create(
+        doc=doc, user=other, tab_key="lock-indicator",
+        user_name=other.username, hb_time=datetime.now(),
+    )
+    response = editor_client.get(reverse("docs_edit", args=[doc.id]))
+    assert response.status_code == 200
+    html = response.content.decode("utf-8")
+    assert 'id="editLockBanner"' in html
+    assert "__other_editor__ 正在编辑" in html
+    assert 'data-bs-toggle="menu"' in html
+    assert 'class="alert theme-warning" id="editLockBanner"' not in html
 
 
 def test_editor_reporter_dialog_filters_inactive_accounts(editor_client):

@@ -19,6 +19,21 @@
       {% if is_new %}新稿{% else %}#{{ doc_id }} · 版本 v{{ base_ver }} · {{ reporter_name }}{% endif %}
     </span>
     <div class="app-page-actions">
+      {% if lock_others %}
+        <div class="position-relative" id="editLockBanner">
+          <button type="button" class="btn-subtle theme-warning btn-sm"
+                  data-bs-toggle="menu" aria-expanded="false" title="查看正在编辑此稿的作者">
+            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+            <span>{% if lock_others|length == 1 %}{{ lock_others.0.name }} 正在编辑{% else %}{{ lock_others.0.name }} 等 {{ lock_others|length }} 人正在编辑{% endif %}</span>
+            <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
+          </button>
+          <div class="menu">
+            <div class="px-2 pt-2 pb-1 small fg-3">正在编辑此稿</div>
+            <div class="px-2 pb-1 small">{% for lock in lock_others %}{% if not forloop.first %}、{% endif %}{{ lock.name }}{% endfor %}</div>
+            <p class="px-2 pb-2 pt-2 mb-0 small fg-3 border-top">保存时如遇冲突将给出对照与处理选项。</p>
+          </div>
+        </div>
+      {% endif %}
       <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
         <i class="bi bi-printer me-1"></i>打印
       </button>
@@ -50,14 +65,6 @@
     <input type="hidden" name="reporter" id="printReporter">
     <input type="hidden" name="tags" id="printTags">
   </form>
-
-  {% if lock_others %}
-    <div class="alert theme-warning d-flex flex-wrap align-items-center gap-2" id="editLockBanner" role="alert">
-      <i class="bi bi-pencil-square app-alert-icon" aria-hidden="true"></i>
-      <span class="fw-semibold small">注意：</span>
-      <span class="small">{% for lock in lock_others %}{% if not forloop.first %}、{% endif %}{{ lock.name }}{% endfor %} 正在编辑此稿，保存时如遇冲突将给出对照与处理选项。</span>
-    </div>
-  {% endif %}
 
   <div class="alert theme-info d-flex flex-wrap align-items-center gap-2" id="draftBanner" role="status" hidden>
     <i class="bi bi-hdd app-alert-icon" aria-hidden="true"></i>

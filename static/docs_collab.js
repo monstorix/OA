@@ -47,28 +47,60 @@
     if (!banner) {
       banner = document.createElement('div');
       banner.id = 'editLockBanner';
-      banner.className = 'alert theme-warning d-flex flex-wrap align-items-center gap-2';
-      var form = document.forms.myform;
-      if (form && form.parentNode) {
-        form.parentNode.insertBefore(banner, form);
+      banner.className = 'position-relative';
+      var actions = document.querySelector('.app-page-actions');
+      if (actions) {
+        actions.insertBefore(banner, actions.firstChild);
       } else {
-        document.body.prepend(banner);
+        var form = document.forms.myform;
+        if (form && form.parentNode) {
+          form.parentNode.insertBefore(banner, form);
+        } else {
+          document.body.prepend(banner);
+        }
       }
     }
     var names = others.map(function (item) { return item.name; }).join('、');
+    var summary = others.length === 1
+      ? others[0].name + ' 正在编辑'
+      : others[0].name + ' 等 ' + others.length + ' 人正在编辑';
     banner.textContent = '';
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-subtle theme-warning btn-sm';
+    btn.setAttribute('data-bs-toggle', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.title = '查看正在编辑此稿的作者';
     var icon = document.createElement('i');
-    icon.className = 'bi bi-pencil-square app-alert-icon';
+    icon.className = 'bi bi-pencil-square me-1';
     icon.setAttribute('aria-hidden', 'true');
     var label = document.createElement('span');
-    label.className = 'fw-semibold small';
-    label.textContent = '注意：';
-    var text = document.createElement('span');
-    text.className = 'small';
-    text.textContent = names + ' 正在编辑此稿，保存时如遇冲突将给出对照与处理选项。';
-    banner.appendChild(icon);
-    banner.appendChild(label);
-    banner.appendChild(text);
+    label.textContent = summary;
+    var chevron = document.createElement('i');
+    chevron.className = 'bi bi-chevron-down ms-1 small';
+    chevron.setAttribute('aria-hidden', 'true');
+    btn.appendChild(icon);
+    btn.appendChild(label);
+    btn.appendChild(chevron);
+
+    var menu = document.createElement('div');
+    menu.className = 'menu';
+    var title = document.createElement('div');
+    title.className = 'px-2 pt-2 pb-1 small fg-3';
+    title.textContent = '正在编辑此稿';
+    var who = document.createElement('div');
+    who.className = 'px-2 pb-1 small';
+    who.textContent = names;
+    var hint = document.createElement('p');
+    hint.className = 'px-2 pb-2 pt-2 mb-0 small fg-3 border-top';
+    hint.textContent = '保存时如遇冲突将给出对照与处理选项。';
+    menu.appendChild(title);
+    menu.appendChild(who);
+    menu.appendChild(hint);
+
+    banner.appendChild(btn);
+    banner.appendChild(menu);
   }
 
   function heartbeat() {
