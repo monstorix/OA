@@ -108,6 +108,36 @@ def test_schema_matches_models():
 
 
 @pytest.mark.django_db
+def test_schema_audit_detects_nullability_and_constraint_drift(monkeypatch):
+    """列元数据/约束被改坏时，新对账项应能报出具体问题。"""
+    from core import db_schema
+
+    real_column_info = db_schema._column_info
+
+    def drift_column_info(cur, table):
+        info = real_column_info(cur, table)
+        if table == "doc" and "ver" in info:
+            info["ver"] = dict(info["ver"], nullable=True)
+        return info
+
+    real_constraints = connection.introspection.get_constraints
+
+    def drift_constraints(cur, table):
+        result = real_constraints(cur, table)
+        if table == "tags":
+            result.pop("uq_tags_name", None)
+        return result
+
+    monkeypatch.setattr(db_schema, "_column_info", drift_column_info)
+    monkeypatch.setattr(
+        connection.introspection, "get_constraints", drift_constraints)
+    result = db_schema.audit_schema()
+    kinds = {(issue["table"], issue["kind"]) for issue in result["issues"]}
+    assert ("doc", "nullability_mismatch") in kinds
+    assert ("tags", "constraint_mismatch") in kinds
+
+
+@pytest.mark.django_db
 def test_generated_columns_and_composite_primary_keys_roundtrip():
     """生成列重算 + 复合主键关联/分配表可读写。"""
     from datetime import datetime

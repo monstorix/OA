@@ -37,6 +37,20 @@ def test_generated_field_checks_reference_source_columns():
         Doc._meta.get_field("title_plain").expression, Doc) == {"DocTitle"}
 
 
+def test_schema_audit_helpers_normalize_defaults_and_conditions():
+    from django.db import models
+
+    from core.db_schema import _condition_columns, _normalize_default
+
+    assert _normalize_default("'standard'::character varying") == "standard"
+    assert _normalize_default("true") == _normalize_default(True) == "true"
+    assert _normalize_default("false") == _normalize_default(False) == "false"
+    assert _normalize_default("0") == "0"
+    assert _normalize_default(None) == ""
+    assert _condition_columns(models.Q(ver__gte=1), Doc) == ("ver",)
+    assert _condition_columns(models.Q(pool__in=(0, 1)), Doc) == ("pool",)
+
+
 def _model_tables() -> set[str]:
     return {model._meta.db_table for model in apps.get_app_config("core").get_models()}
 
