@@ -15,7 +15,7 @@ from django.urls import reverse
 
 from core import rbac
 from core.auth import populate_session
-from core.models import Doc, DocTag, OAUser, Platform, Tag, TagRule
+from core.models import Doc, DocReporter, DocTag, OAUser, Platform, Tag, TagRule
 
 pytestmark = pytest.mark.integration
 
@@ -55,6 +55,49 @@ def _tags_of(doc_id: int) -> set[int]:
 
 def _platform(code: str = "newmedia") -> Platform:
     return Platform.objects.get(pk=code)
+
+
+def test_editor_reporter_dialog_filters_inactive_accounts(editor_client):
+    editor = OAUser.objects.get(username="__classify_editor__")
+    active_user = OAUser.objects.create(username="__rep_active__")
+    cold_user = OAUser.objects.create(username="__rep_cold__")
+    empty_user = OAUser.objects.create(username="__rep_empty__")
+    bound_user = OAUser.objects.create(username="__rep_bound__")
+
+    doc = _make_doc("__reporter_panel__")
+    doc.Reporter = editor.id
+    doc.save(update_fields=["Reporter"])
+    DocReporter.objects.create(doc=doc, user=bound_user, score=None)
+
+    now_doc = _make_doc("__rep_active_doc__")
+    now_doc.Reporter = active_user.id
+    now_doc.save(update_fields=["Reporter"])
+    old_cold = _make_doc("__rep_cold_doc__")
+    old_cold.Reporter = cold_user.id
+    old_cold.DocData = datetime(2020, 1, 1, 9, 0)
+    old_cold.pool = 1
+    old_cold.save(update_fields=["Reporter", "DocData", "pool"])
+    bound_cold = _make_doc("__rep_bound_doc__")
+    bound_cold.Reporter = bound_user.id
+    bound_cold.DocData = datetime(2020, 1, 1, 9, 0)
+    bound_cold.pool = 1
+    bound_cold.save(update_fields=["Reporter", "DocData", "pool"])
+
+    response = editor_client.get(reverse("docs_edit", args=[doc.id]))
+    assert response.status_code == 200
+    rows = {row["username"]: row for row in response.context["reporter_users"]}
+    assert rows["__rep_active__"]["active"] is True
+    assert rows["__rep_bound__"]["active"] is True
+    assert rows["__rep_cold__"]["active"] is False
+    assert rows["__rep_cold__"]["activity_label"] == "稿件已冷备"
+    assert rows["__rep_empty__"]["active"] is False
+    assert rows["__rep_empty__"]["activity_label"] == "暂无稿件"
+    assert response.context["inactive_reporter_count"] >= 2
+    html = response.content.decode("utf-8")
+    assert 'id="repShowAll"' in html
+    assert 'id="repListHint"' in html
+    assert 'aria-label="主记者已自动绑定"' in html
+    assert 'class="doc-rep-row d-none"' in html
 
 
 def test_rules_page_and_rule_crud(editor_client):

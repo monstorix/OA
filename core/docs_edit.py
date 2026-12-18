@@ -13,7 +13,7 @@ import re
 from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F, Max
+from django.db.models import Count, F, Max, Q
 from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.shortcuts import redirect, render
@@ -30,6 +30,7 @@ from core.decorators import require_perm, role_required
 
 from core.doclist import doc_type_of as _doc_type, next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
+from core.doclist import pool_stats_by_reporter
 
 from core.doclist import status_of as _status
 
@@ -44,6 +45,9 @@ import core.common as common
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
+# 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
+# 作者管理弹窗中；全部稿件已冷备且久未投稿的账号默认收起，搜索或勾选「显示全部」可查。
+REPORTER_ACTIVE_DAYS = 180
 
 
 def _tab_key(request) -> str:
@@ -273,6 +277,70 @@ def doc_edit(request, doc_id: int = 0):
         if resolved:
             reporter_name = resolved
 
+    # 作者候选活跃度：结合全站冷备池（热区/冷备篇数）与最近投稿时间判断；
+    # 当前主记者、已在稿件上的合作记者与当前登录账号始终保留。
+    pool_stats = pool_stats_by_reporter()
+    latest_main = {
+        int(row["Reporter"]): row["last"]
+        for row in Doc.objects.filter(deleted_at__isnull=True, Reporter__gt=0)
+        .values("Reporter")
+        .annotate(last=Max("DocData"))
+    }
+    link_stats = {
+        int(row["user"]): row
+        for row in (
+            DocReporter.objects.filter(doc__deleted_at__isnull=True)
+            .values("user")
+            .annotate(
+                last=Max("doc__DocData"),
+                hot=Count("doc", filter=Q(doc__pool=0)),
+                cold=Count("doc", filter=Q(doc__pool=1)),
+            )
+        )
+    }
+    bound_set = set(bound_ids)
+    now = datetime.now()
+    reporter_rows = []
+    for u in users:
+        stat = pool_stats.get(u.id, {})
+        linked = link_stats.get(u.id, {})
+        hot = int(stat.get("hot", 0)) + int(linked.get("hot", 0) or 0)
+        cold = int(stat.get("cold", 0)) + int(linked.get("cold", 0) or 0)
+        dates = [d for d in (latest_main.get(u.id), linked.get("last")) if d]
+        last_submit = max(dates) if dates else None
+        is_main = (u.id == main_uid)
+        selected = is_main or (u.id in bound_set)
+        always = selected or (u.id == user.id)
+        recent = bool(
+            last_submit
+            and (now - last_submit) <= timedelta(days=REPORTER_ACTIVE_DAYS)
+        )
+        active = bool(always or hot > 0 or recent)
+        activity_label = ""
+        if not active:
+            if hot == 0 and cold > 0:
+                activity_label = "稿件已冷备"
+            elif last_submit:
+                activity_label = "久未投稿"
+            else:
+                activity_label = "暂无稿件"
+        reporter_rows.append({
+            "id": u.id,
+            "username": u.username or "",
+            "group": users_by_id[u.id]["label"],
+            "active": active,
+            "activity_label": activity_label,
+            "last_submit": last_submit.strftime("%Y-%m-%d") if last_submit else "",
+            "is_main": is_main,
+            "selected": selected,
+        })
+    reporter_rows.sort(key=lambda item: (
+        0 if item["is_main"] else 1 if item["selected"] else 2 if item["active"] else 3,
+        item["id"],
+    ))
+    active_reporter_count = sum(1 for item in reporter_rows if item["active"])
+    inactive_reporter_count = len(reporter_rows) - active_reporter_count
+
     selected_tag_ids = list(
         DocTag.objects.filter(doc_id=doc_id).values_list("tag_id", flat=True)
     )
@@ -337,11 +405,9 @@ def doc_edit(request, doc_id: int = 0):
             "rep_data": rep_data,
             "rep_init_csv": ",".join(str(x) for x in bound_ids),
             "bound_ids": bound_ids,
-            "reporter_users": [
-                {"id": u.id, "username": u.username or "",
-                 "group": users_by_id[u.id]["label"]}
-                for u in users
-            ],
+            "reporter_users": reporter_rows,
+            "active_reporter_count": active_reporter_count,
+            "inactive_reporter_count": inactive_reporter_count,
             "tag_json": ",".join(tag_json_parts),
             "tag_sel_csv": ",".join(str(x) for x in selected_tag_ids),
             "platform_options": platform_options,

@@ -50,10 +50,6 @@ function collectRepList() {
   return list;
 }
 function renderReps() {
-  if (mainUid > 0) {
-    var mainCb = repCheckbox(mainUid);
-    if (mainCb) { mainCb.checked = true; }
-  }
   var list = collectRepList();
   var mainHtml = '';
   if (mainUid > 0) {
@@ -92,10 +88,26 @@ function renderReps() {
   if (rn) rn.value = mainUid > 0 ? repNameOf(mainUid) : '';
   var box = document.getElementById('repListBox');
   if (box) {
-    box.querySelectorAll('.rep-main-radio').forEach(function (radio) {
-      radio.checked = (String(radio.value) === String(mainUid));
+    box.querySelectorAll('.doc-rep-row').forEach(function (row) {
+      var radio = row.querySelector('.rep-main-radio');
+      var cb = row.querySelector('.rep-cb');
+      var isMainRow = !!radio && String(radio.value) === String(mainUid);
+      if (radio) radio.checked = isMainRow;
+      if (cb) {
+        if (isMainRow) {
+          cb.checked = false;
+          cb.disabled = true;
+          cb.title = '主记者已自动绑定，无需重复勾选合作';
+        } else {
+          cb.disabled = false;
+          cb.title = '';
+        }
+      }
+      row.classList.toggle('table-active', isMainRow);
+      row.setAttribute('data-picked', (isMainRow || (cb && cb.checked)) ? '1' : '0');
     });
   }
+  applyRepFilter();
 }
 // 合作记者行内「×」移除：等价于在作者列表中取消勾选
 document.addEventListener('click', function (e) {
@@ -106,19 +118,47 @@ document.addEventListener('click', function (e) {
   if (cb) cb.checked = false;
   renderReps();
 });
-// 作者管理弹窗：主记者单选 + 合作记者勾选；打开时重置筛选并聚焦搜索
+// 作者管理弹窗：主记者单选 + 合作记者勾选（二者互斥）；默认仅看活跃作者，
+// 搜索时匹配全部账号，勾选「显示全部账号」可展开冷备/久未投稿账号。
 var repPicker = document.getElementById('repPickerModal');
-function filterRepRows(kw) {
-  var needle = (kw || '').toLowerCase();
-  document.querySelectorAll('#repListBox .doc-rep-row').forEach(function (row) {
+var repShowAll = document.getElementById('repShowAll');
+function applyRepFilter() {
+  var search = document.getElementById('repSearch');
+  var kw = search ? search.value.trim().toLowerCase() : '';
+  var showAll = !!(repShowAll && repShowAll.checked);
+  var rows = document.querySelectorAll('#repListBox .doc-rep-row');
+  var visible = 0;
+  rows.forEach(function (row) {
+    var isActive = row.getAttribute('data-active') === '1';
+    var picked = row.getAttribute('data-picked') === '1';
     var name = (row.getAttribute('data-name') || '').toLowerCase();
-    row.classList.toggle('d-none', !(needle === '' || name.indexOf(needle) >= 0));
+    var matched = kw === '' || name.indexOf(kw) >= 0;
+    var show = matched && (showAll || isActive || picked || kw !== '');
+    row.classList.toggle('d-none', !show);
+    if (show) visible += 1;
   });
+  var hint = document.getElementById('repListHint');
+  if (!hint) return;
+  if (kw !== '') {
+    hint.textContent = visible
+      ? '搜索匹配 ' + visible + ' 位作者（含不活跃/冷备账号）。'
+      : '没有匹配的作者；可尝试其他姓名或勾选「显示全部账号」。';
+  } else if (showAll) {
+    hint.textContent = '显示全部 ' + visible + ' 位账号。';
+  } else {
+    var hidden = rows.length - visible;
+    hint.textContent = '默认显示活跃作者 ' + visible + ' 位' +
+      (hidden ? '，已隐藏不活跃/冷备账号 ' + hidden + ' 位' : '') +
+      '；搜索时会匹配全部账号。';
+  }
 }
 function resetRepPicker() {
   if (!repPicker || !repPicker.open) return;
   var search = document.getElementById('repSearch');
-  if (search) { search.value = ''; filterRepRows(''); search.focus(); }
+  if (search) { search.value = ''; }
+  if (repShowAll) { repShowAll.checked = false; }
+  applyRepFilter();
+  if (search) search.focus();
 }
 function openRepPicker() {
   if (!repPicker) return;
@@ -134,27 +174,29 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('change', function (e) {
   var el = e.target;
-  if (!el || !el.classList) return;
+  if (!el) return;
+  if (el.id === 'repShowAll') { applyRepFilter(); return; }
+  if (!el.classList) return;
   if (el.classList.contains('rep-main-radio')) {
     if (!isEditorUiJs) return;
     var nextUid = parseInt(el.value, 10);
     if (!isNaN(nextUid) && nextUid > 0 && String(nextUid) !== String(mainUid)) {
       var oldCb = repCheckbox(mainUid);
-      if (oldCb) oldCb.checked = true; // 原主记者默认保留为合作记者
+      if (oldCb) { oldCb.disabled = false; oldCb.checked = true; } // 原主记者转为合作记者
       mainUid = nextUid;
-      var newCb = repCheckbox(mainUid);
-      if (newCb) newCb.checked = true;
       renderReps();
     }
     return;
   }
   if (el.classList.contains('rep-cb')) {
-    if (String(el.name) === 'rep_' + mainUid && !el.checked) { el.checked = true; }
+    if (el.disabled) return;
+    var uid = el.name.replace(/^rep_/, '');
+    if (String(uid) === String(mainUid)) { el.checked = false; return; }
     renderReps();
   }
 });
 document.addEventListener('input', function (e) {
-  if (e.target.id === 'repSearch') filterRepRows(e.target.value.trim());
+  if (e.target.id === 'repSearch') applyRepFilter();
 });
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', renderReps);

@@ -290,13 +290,27 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="mb-3">
-        <label class="form-label" for="repSearch">筛选作者</label>
-        <div class="input-group input-group-sm">
-          <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-          <input type="text" class="form-control" id="repSearch" placeholder="输入姓名筛选" autocomplete="off">
+      <div class="row g-2 align-items-end mb-2">
+        <div class="col-12 md:col-8">
+          <label class="form-label" for="repSearch">筛选作者</label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+            <input type="text" class="form-control" id="repSearch"
+                   placeholder="输入姓名筛选（包含不活跃账号）" autocomplete="off">
+          </div>
+        </div>
+        <div class="col-12 md:col-4">
+          <div class="d-flex flex-wrap align-items-center gap-3 pb-1">
+            <label class="form-field mb-0">
+              <input class="check" type="checkbox" id="repShowAll">
+              <span>显示全部账号</span>
+            </label>
+          </div>
         </div>
       </div>
+      <p class="small fg-3 mb-2" id="repListHint">
+        默认显示活跃作者 {{ active_reporter_count }} 位{% if inactive_reporter_count %}，已隐藏不活跃/冷备账号 {{ inactive_reporter_count }} 位{% endif %}；搜索时会匹配全部账号。
+      </p>
       <div class="table-card">
         <div class="table-responsive">
           <table class="table table-hover table-sm align-middle mb-0">
@@ -309,7 +323,8 @@
             </thead>
             <tbody id="repListBox">
               {% for u in reporter_users %}
-                <tr class="doc-rep-row" data-name="{{ u.username }}">
+                <tr class="doc-rep-row{% if not u.active %} d-none{% endif %}"
+                    data-name="{{ u.username }}" data-active="{% if u.active %}1{% else %}0{% endif %}">
                   <td class="text-center">
                     <input class="radio rep-main-radio" type="radio" name="rep_main" value="{{ u.id }}"
                            {% if u.id == main_uid %} checked{% endif %}{% if not is_editor %} disabled{% endif %}
@@ -317,12 +332,16 @@
                   </td>
                   <td class="text-center">
                     <input class="check rep-cb" type="checkbox" name="rep_{{ u.id }}" value="1"
-                           {% if u.id in bound_ids or u.id == main_uid %} checked{% endif %}
-                           aria-label="将 {{ u.username }} 设为合作记者">
+                           {% if u.id in bound_ids and u.id != main_uid %} checked{% endif %}{% if u.id == main_uid %} disabled{% endif %}
+                           aria-label="{% if u.id == main_uid %}主记者已自动绑定{% else %}将 {{ u.username }} 设为合作记者{% endif %}">
                   </td>
                   <td>
                     <span>{{ u.username }}</span>
                     <span class="small fg-3 ms-1">{{ u.group }}</span>
+                    {% if not u.active %}
+                      <span class="badge badge-subtle theme-secondary ms-1"
+                            title="{% if u.last_submit %}最近投稿 {{ u.last_submit }}{% endif %}">{{ u.activity_label }}</span>
+                    {% endif %}
                   </td>
                 </tr>
               {% empty %}
