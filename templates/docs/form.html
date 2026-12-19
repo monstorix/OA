@@ -81,7 +81,7 @@
       </div>
       <div class="doc-review-banner-actions">
         {% if revision_items %}
-          <button type="button" class="btn-outline theme-secondary btn-sm" data-rev-toggle>
+          <button type="button" class="btn-outline theme-secondary btn-sm" data-doc-history-toggle="rev">
             <i class="bi bi-clock-history me-1" aria-hidden="true"></i>查看修改记录
           </button>
         {% endif %}
@@ -129,11 +129,12 @@
         <div class="d-flex align-items-center gap-2 mb-2">
           <input class="form-control flex-grow-1" type="text" id="DocTitle" name="DocTitle" maxlength="100"
                  placeholder="在此输入稿件标题" aria-label="稿件标题" value="{{ title }}">
-          {% if revision_items %}
-            <button type="button" class="btn-outline theme-secondary btn-sm flex-shrink-0" data-rev-toggle
-                    title="查看本稿的历次修改（当前版本 v{{ base_ver }}）">
-              <i class="bi bi-clock-history me-1"></i>修改记录
-              <span class="badge badge-subtle theme-primary ms-1">{{ revision_total }}</span>
+          {% if review_history or revision_items %}
+            <button type="button" class="btn-outline theme-secondary btn-sm flex-shrink-0"
+                    data-doc-history-toggle="{% if review_history %}review{% else %}rev{% endif %}"
+                    title="查看审核记录与修改记录（当前版本 v{{ base_ver }}）">
+              <i class="bi bi-clock-history me-1" aria-hidden="true"></i>稿件记录
+              <span class="badge badge-subtle theme-primary ms-1">{{ history_total }}</span>
             </button>
           {% endif %}
         </div>
@@ -184,41 +185,19 @@
           </div>
         </details>
 
-        <div class="card card-body">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h6 mb-0">作者信息</h2>
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="repPickerOpen"
-                    data-bs-toggle="dialog" data-bs-target="#repPickerModal"
-                    aria-haspopup="dialog" aria-controls="repPickerModal">
-              <i class="bi bi-people me-1" aria-hidden="true"></i>管理作者
-            </button>
-          </div>
-          <div id="repRows"><span class="small fg-3">加载中…</span></div>
-          {{ rep_data|json_script:"repData" }}
-          <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
-          <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
-        </div>
-
         {% if not is_new %}
           <div class="card card-body">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
               <h2 class="h6 mb-0">审核</h2>
-              <div class="d-flex align-items-center gap-1 ms-auto">
-                {% if review_history %}
-                  <button type="button" class="btn-text theme-secondary btn-sm"
-                          data-bs-toggle="dialog" data-bs-target="#reviewHistoryModal"
-                          aria-haspopup="dialog" aria-controls="reviewHistoryModal">
-                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>审核记录
-                  </button>
-                {% endif %}
-                {% if can_correct %}
+              {% if can_correct %}
+                <div class="d-flex align-items-center gap-1 ms-auto">
                   <button type="button" class="btn-text theme-secondary btn-sm"
                           data-bs-toggle="dialog" data-bs-target="#reviewCorrectModal"
                           aria-haspopup="dialog" aria-controls="reviewCorrectModal">
                     <i class="bi bi-wrench-adjustable me-1" aria-hidden="true"></i>更正状态
                   </button>
-                {% endif %}
-              </div>
+                </div>
+              {% endif %}
             </div>
 
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -306,6 +285,21 @@
 
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h6 mb-0">作者信息</h2>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="repPickerOpen"
+                    data-bs-toggle="dialog" data-bs-target="#repPickerModal"
+                    aria-haspopup="dialog" aria-controls="repPickerModal">
+              <i class="bi bi-people me-1" aria-hidden="true"></i>管理作者
+            </button>
+          </div>
+          <div id="repRows"><span class="small fg-3">加载中…</span></div>
+          {{ rep_data|json_script:"repData" }}
+          <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
+          <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
+        </div>
+
+        <div class="card card-body">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h6 mb-0">属性与标签</h2>
             <button type="button" class="btn-outline theme-secondary btn-sm" id="tagPickerOpen"
                     data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
@@ -367,46 +361,6 @@
       <i class="bi bi-sliders"></i>
     </button>
 
-    {% if revision_items %}
-      <dialog class="dialog dialog-lg dialog-scrollable" id="revModal" aria-labelledby="revModalTitle">
-          <div class="dialog-header">
-            <h2 class="dialog-title h5" id="revModalTitle">修改记录
-              {% if revision_total > revision_items|length %}<span class="rev-count fs-sm">（最近 {{ revision_items|length }} 条 / 共 {{ revision_total }} 条）</span>{% endif %}
-              <span class="badge badge-subtle theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
-            </h2>
-            <button type="button" class="btn-close" aria-label="关闭" data-rev-toggle></button>
-          </div>
-          <div class="rev-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-bottom flex-shrink-0">
-            <label class="d-inline-flex align-items-center gap-1 small mb-0" for="revOnlyEditor">
-              <input type="checkbox" class="check" id="revOnlyEditor"> 仅看编辑
-            </label>
-            <div class="rev-pager d-flex align-items-center gap-2" id="revPager" hidden>
-              <button type="button" class="btn-outline theme-secondary btn-sm" id="revPrev" aria-label="上一条" title="上一条">
-                <i class="bi bi-chevron-left"></i>
-              </button>
-              <span class="rev-pager-pos small fg-3" id="revPos"></span>
-              <button type="button" class="btn-outline theme-secondary btn-sm" id="revNext" aria-label="下一条" title="下一条">
-                <i class="bi bi-chevron-right"></i>
-              </button>
-            </div>
-          </div>
-          <div class="dialog-body">
-            <div class="rev-list">
-              {% for rev in revision_items %}
-                <div class="rev-item {% if rev.editor %}rev-editor{% else %}rev-rep{% endif %}">
-                  <p class="rev-meta">
-                    <b>{{ rev.name }}</b>
-                    {% if rev.editor %}<span class="badge badge-subtle theme-primary">{{ rev.group }}</span>{% else %}<span class="badge badge-subtle theme-secondary">{{ rev.group }}</span>{% endif %}
-                    修改于 {{ rev.time }}
-                  </p>
-                  <div class="rev-diff">{{ rev.diff_html|safe }}</div>
-                </div>
-              {% endfor %}
-              <p class="rev-empty" id="revEmpty" hidden>暂无编辑记录</p>
-            </div>
-          </div>
-      </dialog>
-    {% endif %}
   </form>
 
   {% if doc_id %}
@@ -462,29 +416,93 @@
     </dialog>
   {% endif %}
 
-  {% if review_history %}
-    <dialog class="dialog dialog-lg dialog-scrollable" id="reviewHistoryModal" aria-labelledby="reviewHistoryLabel">
+  {% if review_history or revision_items %}
+    <dialog class="dialog dialog-lg dialog-scrollable" id="docHistoryModal" aria-labelledby="docHistoryTitle">
       <div class="dialog-header">
-        <h2 class="dialog-title h5" id="reviewHistoryLabel">审核记录</h2>
+        <h2 class="dialog-title h5" id="docHistoryTitle">稿件记录
+          <span class="badge badge-subtle theme-primary ms-1" title="当前版本号">v{{ base_ver }}</span>
+        </h2>
         <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
       </div>
+      <div class="doc-history-tabs flex-shrink-0">
+        <div class="nav nav-tabs" role="tablist" aria-label="稿件记录分类">
+          <button class="nav-link{% if review_history %} active{% endif %}" type="button" role="tab"
+                  id="docHistoryReviewTab" data-bs-toggle="tab" data-bs-target="#docHistoryReviewPane"
+                  aria-controls="docHistoryReviewPane" aria-selected="{% if review_history %}true{% else %}false{% endif %}">
+            <i class="bi bi-patch-check" aria-hidden="true"></i>审核记录
+            <span class="badge badge-subtle theme-secondary">{{ review_history|length }}</span>
+          </button>
+          <button class="nav-link{% if not review_history and revision_items %} active{% endif %}" type="button" role="tab"
+                  id="docHistoryRevTab" data-bs-toggle="tab" data-bs-target="#docHistoryRevPane"
+                  aria-controls="docHistoryRevPane" aria-selected="{% if not review_history and revision_items %}true{% else %}false{% endif %}">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>修改记录
+            <span class="badge badge-subtle theme-secondary">{{ revision_total }}</span>
+          </button>
+        </div>
+      </div>
       <div class="dialog-body">
-        <div class="doc-review-history">
-          {% for item in review_history %}
-            <div class="doc-review-entry">
-              <div class="doc-review-entry-head">
-                <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
-                {% if item.stage_name and item.stage_name != item.decision_label %}<b>{{ item.stage_name }}</b>{% endif %}
-                <span>第 {{ item.round }} 轮</span>
-                <span>{{ item.reviewer_name }}</span>
-                {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
-                <span class="doc-review-entry-time">{{ item.created_text }}</span>
+        <div class="tab-content">
+          <div class="tab-pane fade{% if review_history %} show active{% endif %}" id="docHistoryReviewPane"
+               role="tabpanel" aria-labelledby="docHistoryReviewTab" tabindex="0">
+            {% if review_history %}
+              <div class="doc-review-history">
+                {% for item in review_history %}
+                  <div class="doc-review-entry is-{{ item.decision_tone }}">
+                    <div class="doc-review-entry-head">
+                      <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
+                      {% if item.stage_name and item.stage_name != item.decision_label %}<b>{{ item.stage_name }}</b>{% endif %}
+                      <span>第 {{ item.round }} 轮</span>
+                      <span>{{ item.reviewer_name }}</span>
+                      {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
+                      <span class="doc-review-entry-time">{{ item.created_text }}</span>
+                    </div>
+                    {% if item.comment %}
+                      <p class="doc-review-entry-comment">意见：{{ item.comment }}</p>
+                    {% endif %}
+                  </div>
+                {% endfor %}
               </div>
-              {% if item.comment %}
-                <p class="doc-review-entry-comment">意见：{{ item.comment }}</p>
-              {% endif %}
-            </div>
-          {% endfor %}
+            {% else %}
+              <p class="doc-history-empty">暂无审核记录</p>
+            {% endif %}
+          </div>
+          <div class="tab-pane fade{% if not review_history and revision_items %} show active{% endif %}" id="docHistoryRevPane"
+               role="tabpanel" aria-labelledby="docHistoryRevTab" tabindex="0">
+            {% if revision_items %}
+              <div class="rev-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <label class="d-inline-flex align-items-center gap-1 small mb-0" for="revOnlyEditor">
+                  <input type="checkbox" class="check" id="revOnlyEditor"> 仅看编辑
+                </label>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                  <span class="rev-count fs-sm">{% if revision_total > revision_items|length %}最近 {{ revision_items|length }} 条 / 共 {{ revision_total }} 条{% else %}共 {{ revision_total }} 条{% endif %}</span>
+                  <div class="rev-pager d-flex align-items-center gap-2" id="revPager" hidden>
+                    <button type="button" class="btn-outline theme-secondary btn-sm" id="revPrev" aria-label="上一条" title="上一条">
+                      <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <span class="rev-pager-pos small fg-3" id="revPos"></span>
+                    <button type="button" class="btn-outline theme-secondary btn-sm" id="revNext" aria-label="下一条" title="下一条">
+                      <i class="bi bi-chevron-right"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="rev-list">
+                {% for rev in revision_items %}
+                  <div class="rev-item {% if rev.editor %}rev-editor{% else %}rev-rep{% endif %}">
+                    <p class="rev-meta">
+                      <b>{{ rev.name }}</b>
+                      {% if rev.editor %}<span class="badge badge-subtle theme-primary">{{ rev.group }}</span>{% else %}<span class="badge badge-subtle theme-secondary">{{ rev.group }}</span>{% endif %}
+                      修改于 {{ rev.time }}
+                    </p>
+                    <div class="rev-diff">{{ rev.diff_html|safe }}</div>
+                  </div>
+                {% endfor %}
+                <p class="rev-empty" id="revEmpty" hidden>暂无编辑记录</p>
+              </div>
+            {% else %}
+              <p class="doc-history-empty">暂无修改记录</p>
+            {% endif %}
+          </div>
         </div>
       </div>
     </dialog>

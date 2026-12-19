@@ -115,7 +115,7 @@ def test_revision_panel_renders(admin_client, regress_doc):
         html = admin_client.get("/docs/%d/edit/" % regress_doc.id).content.decode("utf-8")
     finally:
         DocRevision.objects.filter(doc_id=regress_doc.id).delete()
-    assert "revModal" in html
+    assert "docHistoryModal" in html
     assert "修改记录" in html
 
 

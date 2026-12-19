@@ -1706,7 +1706,58 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   font-weight: 600;
 }
 
+/* 稿件记录弹窗：BS6 原生 tabs（审核记录 / 修改记录） */
+.doc-history-tabs {
+  padding: .55rem .85rem 0;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--bs-bg-1);
+}
+.doc-history-tabs .nav-tabs {
+  gap: .25rem;
+  box-shadow: none;
+  border-bottom: 0;
+}
+.doc-history-tabs .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .4rem .7rem;
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--bs-fg-2);
+}
+.doc-history-tabs .nav-link.active {
+  color: var(--bs-primary-base);
+  background: var(--bs-bg-body);
+  border-color: var(--app-border) var(--app-border) var(--bs-bg-body);
+}
+.doc-history-tabs .nav-link .badge {
+  font-size: .68rem;
+  font-weight: 600;
+}
+.doc-history-empty {
+  margin: 0;
+  padding: 1.5rem 0;
+  text-align: center;
+  color: var(--bs-fg-3);
+  font-size: .84rem;
+}
 .doc-review-history { display: flex; flex-direction: column; gap: .55rem; }
+.doc-review-history .doc-review-entry {
+  border-inline-start: 3px solid color-mix(in srgb, var(--bs-fg-3) 35%, transparent);
+}
+.doc-review-history .doc-review-entry.is-success {
+  border-inline-start-color: color-mix(in srgb, var(--bs-success-fg) 55%, transparent);
+}
+.doc-review-history .doc-review-entry.is-danger {
+  border-inline-start-color: color-mix(in srgb, var(--bs-danger-fg) 55%, transparent);
+}
+.doc-review-history .doc-review-entry.is-warning {
+  border-inline-start-color: color-mix(in srgb, var(--bs-warning-fg) 55%, transparent);
+}
+.doc-review-history .doc-review-entry.is-primary {
+  border-inline-start-color: color-mix(in srgb, var(--bs-primary-base) 55%, transparent);
+}
 .doc-review-entry {
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);

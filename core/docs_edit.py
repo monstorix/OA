@@ -432,6 +432,7 @@ def doc_edit(request, doc_id: int = 0):
         can_review = False
         can_resubmit = False
         can_correct = False
+    history_total = len(review_history) + revision_total
     review_err_code = (request.GET.get("review_err") or "").strip()
     review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
     review_ok_code = (request.GET.get("review_ok") or "").strip()
@@ -466,6 +467,7 @@ def doc_edit(request, doc_id: int = 0):
             "can_correct": can_correct,
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
+            "history_total": history_total,
             "review_reject_presets": review_service.reject_presets(),
             "next_url": request.get_full_path(),
             "submit_time": submit_time,
