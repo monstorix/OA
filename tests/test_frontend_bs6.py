@@ -490,6 +490,20 @@ def test_editor_chips_share_compact_height_and_font_size():
 
 
 @pytest.mark.unit
+def test_editor_inline_removal_and_batch_selection_stay_in_sync():
+    """行内移除与批量勾选需同步底层状态和外围控件，避免界面停留在旧状态。"""
+    js = _read(os.path.join(STATIC, "doc_edit.js"))
+    assert "collaboratorSet.delete(uid);" in js
+    assert "originalMainSuppressed = true" in js
+    assert "doc:classify-context-changed" in js
+
+    batch = _read(os.path.join(STATIC, "classify_batch.js"))
+    assert "function syncAllBox()" in batch
+    assert "tableBody.addEventListener('change'" in batch
+    assert "allBox.indeterminate" in batch
+
+
+@pytest.mark.unit
 def test_pagination_jump_stays_compact():
     """页码跳转不能沿用 input-group 的 width:100%，否则会撑满分页行并换行。"""
     partial = _read(os.path.join(TEMPLATES, "partials", "pagination_bs6.html"))

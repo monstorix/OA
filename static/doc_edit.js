@@ -114,7 +114,12 @@ function renderReps() {
 document.addEventListener('click', function (e) {
   var btn = e.target.closest ? e.target.closest('.rep-del') : null;
   if (!btn) return;
-  var uid = btn.getAttribute('data-uid');
+  var uid = String(btn.getAttribute('data-uid') || '');
+  if (!uid) return;
+  // 勾选框的 checked 改动不会触发 change，必须同步集合与抑制标记后再重绘，
+  // 否则 renderReps 仍会按旧集合把芯片渲染回来。
+  collaboratorSet.delete(uid);
+  if (uid === String(originalMainUid)) { originalMainSuppressed = true; }
   var cb = repCheckbox(uid);
   if (cb) cb.checked = false;
   renderReps();
@@ -1193,10 +1198,15 @@ const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
 const docTypeVal = document.getElementById('docTypeVal');
 // 平台切换（btn-check 分段控件）的选中态由 :checked 原生驱动；这里只同步隐藏域
 const doctypeTouched = document.getElementById('doctypeTouched');
+// 平台/标签选择变化后通知智能建议区重算，避免已处理的建议残留在列表里
+const notifyClassifyContext = () => {
+  document.dispatchEvent(new Event('doc:classify-context-changed'));
+};
 document.querySelectorAll('input[name="doctype"]').forEach((r) => {
   const markTouched = () => {
     if (docTypeVal) { docTypeVal.value = r.value; }
     if (doctypeTouched) { doctypeTouched.value = '1'; }
+    notifyClassifyContext();
   };
   r.addEventListener('change', markTouched);
   r.addEventListener('click', markTouched);
@@ -1243,6 +1253,7 @@ const removeTag = (id) => {
   tagSel = tagSel.filter((x) => x !== id);
   renderTagSel();
   renderTagList(document.getElementById('tagSearch').value);
+  notifyClassifyContext();
 };
 
 const addTag = (id) => {
@@ -1254,6 +1265,7 @@ const addTag = (id) => {
   if (!tagSel.includes(id)) { tagSel.push(id); }
   renderTagSel();
   renderTagList(document.getElementById('tagSearch').value);
+  notifyClassifyContext();
 };
 
 const renderTagList = (kwRaw) => {
@@ -1492,6 +1504,8 @@ const returnToList = () => {
       box.appendChild(row);
     });
   }
+
+  document.addEventListener('doc:classify-context-changed', render);
 
   if (refresh) {
     refresh.addEventListener('click', async () => {

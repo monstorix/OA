@@ -64,10 +64,19 @@
     return changes;
   }
 
+  function syncAllBox() {
+    if (!allBox) { return; }
+    const boxes = Array.prototype.slice.call(dialog.querySelectorAll('.classify-row'));
+    const checked = boxes.filter((box) => box.checked).length;
+    allBox.checked = boxes.length > 0 && checked === boxes.length;
+    allBox.indeterminate = checked > 0 && checked < boxes.length;
+  }
+
   function render(rows) {
     if (!rows || !rows.length) {
       tableBody.innerHTML = '<tr><td colspan="4" class="fg-3">没有可归类的稿件</td></tr>';
       statusEl.textContent = '';
+      syncAllBox();
       return;
     }
     let changedCount = 0;
@@ -93,10 +102,7 @@
         '<td class="small">' + sugText + '</td>' +
         '</tr>';
     }).join('');
-    if (allBox) {
-      allBox.checked = changedCount > 0 && changedCount === rows.length;
-      allBox.indeterminate = changedCount > 0 && changedCount < rows.length;
-    }
+    syncAllBox();
     statusEl.textContent = '共 ' + rows.length + ' 篇，其中 ' + changedCount + ' 篇有建议变更。';
   }
 
@@ -121,6 +127,15 @@
       dialog.querySelectorAll('.classify-row').forEach((box) => {
         box.checked = allBox.checked;
       });
+      syncAllBox();
+    });
+  }
+  if (tableBody) {
+    tableBody.addEventListener('change', (event) => {
+      const target = event.target;
+      if (target && target.classList && target.classList.contains('classify-row')) {
+        syncAllBox();
+      }
     });
   }
 
