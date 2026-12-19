@@ -1508,6 +1508,8 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-list-table th.col-review,
   .doc-list-table td.doc-review-cell { text-align: right; }
   .doc-list-table .doc-review-cell-inner { flex-wrap: nowrap; justify-content: flex-end; }
+  .doc-list-table .doc-status-badges,
+  .doc-list-table .doc-review-actions { flex-wrap: nowrap; }
   .doc-list-table .doc-review-note { max-width: 12rem; margin-inline-start: auto; }
 }
 
