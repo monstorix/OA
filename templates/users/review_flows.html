@@ -1,0 +1,353 @@
+{% extends "base_bs6.html" %}
+{% block title %}审核流程 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <div class="app-page-headline">
+    <h1 class="app-page-title">审核流程</h1>
+    <span class="app-page-sub">按平台配置差异化审核阶段；未绑定的平台与未固定流程的稿件使用默认流程兜底（单审即可用）</span>
+  </div>
+  <div class="app-page-actions">
+    <button type="button" class="btn-solid theme-primary btn-sm"
+            data-bs-toggle="dialog" data-bs-target="#flowAdd"
+            aria-haspopup="dialog" aria-controls="flowAdd">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建流程
+    </button>
+  </div>
+</header>
+
+{% if message %}
+  {% if danger %}
+    {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+  {% else %}
+    {% include "_flash.html" with tone="success" icon="bi-check-circle" message=message auto=5000 only %}
+  {% endif %}
+{% endif %}
+
+{% if not flows %}
+  <div class="card card-body text-center py-5">
+    <i class="bi bi-diagram-3 fs-2xl fg-3" aria-hidden="true"></i>
+    <h2 class="h5 mt-3 mb-1">暂无审核流程</h2>
+    <p class="fg-3 mb-0">新建流程并添加阶段后，可按平台绑定不同审核路径。</p>
+  </div>
+{% endif %}
+
+{% for flow in flows %}
+  <section class="card card-body mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0">{{ flow.name }}</h2>
+      {% if flow.is_default %}
+        <span class="badge badge-subtle theme-primary"><i class="bi bi-star-fill me-1" aria-hidden="true"></i>默认流程</span>
+      {% endif %}
+      {% if flow.enabled %}
+        <span class="badge badge-subtle theme-success">已启用</span>
+      {% else %}
+        <span class="badge badge-subtle theme-secondary">已停用</span>
+      {% endif %}
+      {% if flow.platform_rows %}
+        {% for p in flow.platform_rows %}
+          <span class="badge app-badge-tint" style="background:{{ p.color }};" title="绑定平台">
+            <i class="bi {{ p.icon }}"></i>{{ p.name }}
+          </span>
+        {% endfor %}
+      {% else %}
+        <span class="badge badge-subtle theme-secondary">未绑定平台</span>
+      {% endif %}
+      <div class="d-flex align-items-center gap-1 ms-auto">
+        <button type="button" class="btn-outline theme-secondary btn-sm"
+                data-bs-toggle="dialog" data-bs-target="#flowEdit-{{ flow.id }}"
+                aria-haspopup="dialog" aria-controls="flowEdit-{{ flow.id }}">
+          <i class="bi bi-pencil me-1" aria-hidden="true"></i>编辑流程
+        </button>
+        {% if not flow.is_default %}
+          <form method="post" action="{% url 'review_flows' %}" class="d-inline"
+                data-confirm="确定删除审核流程「{{ flow.name }}」吗？" data-danger>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_flow">
+            <input type="hidden" name="flow_id" value="{{ flow.id }}">
+            <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除流程" aria-label="删除流程">
+              <i class="bi bi-trash"></i>
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-sm app-table align-middle mb-2">
+        <thead>
+          <tr>
+            <th scope="col" class="w-4">序号</th>
+            <th scope="col" class="w-10">阶段</th>
+            <th scope="col" class="w-8">标识</th>
+            <th scope="col">可审身份组</th>
+            <th scope="col" class="w-5">状态</th>
+            <th scope="col" class="w-8">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for stage in flow.stages %}
+          <tr>
+            <td class="font-tabular-nums">{{ stage.sortno }}</td>
+            <td>{{ stage.name }}</td>
+            <td><code>{{ stage.key }}</code></td>
+            <td>
+              {% if stage.group_rows %}
+                {% for g in stage.group_rows %}
+                  <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
+                {% endfor %}
+              {% else %}
+                <span class="small fg-3">全部具备「审稿」权限的人员</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if stage.enabled %}
+                <span class="badge badge-subtle theme-success">启用</span>
+              {% else %}
+                <span class="badge badge-subtle theme-secondary">停用</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">
+              <div class="d-flex align-items-center gap-1">
+                <button type="button" class="btn-subtle theme-secondary btn-sm"
+                        data-bs-toggle="dialog" data-bs-target="#stageEdit-{{ stage.id }}"
+                        aria-haspopup="dialog" aria-controls="stageEdit-{{ stage.id }}"
+                        title="编辑阶段" aria-label="编辑阶段">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <form method="post" action="{% url 'review_flows' %}" class="d-inline"
+                      data-confirm="确定删除阶段「{{ stage.name }}」吗？" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="delete_stage">
+                  <input type="hidden" name="stage_id" value="{{ stage.id }}">
+                  <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除阶段" aria-label="删除阶段">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="fg-3 text-center py-2">尚未配置阶段。</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <button type="button" class="btn-outline theme-secondary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#stageAdd-{{ flow.id }}"
+              aria-haspopup="dialog" aria-controls="stageAdd-{{ flow.id }}">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加阶段
+      </button>
+      <span class="small fg-3 ms-2">阶段按序号从小到大流转；阶段标识用于流水快照，建议使用一审/二审/终审等直观名称。</span>
+    </div>
+  </section>
+{% endfor %}
+
+{# ---------------- 新建流程 ---------------- #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="flowAdd" aria-labelledby="flowAddLabel">
+  <form method="post" action="{% url 'review_flows' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_flow">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="flowAddLabel">新建审核流程</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label" for="flowAddName">流程名称</label>
+          <input class="form-control form-control-sm" id="flowAddName" type="text" name="name" maxlength="50" required
+                 placeholder="例如：新媒体三审流程">
+        </div>
+        <div class="col-12">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1" checked><span>启用</span></label>
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"><span>设为默认流程</span></label>
+          </div>
+          <div class="form-text">默认流程在未绑定平台或稿件未固定流程时兜底；默认流程需保持启用。</div>
+        </div>
+        <div class="col-12">
+          <span class="form-label d-block">绑定平台</span>
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            {% for p in platforms %}
+              <label class="form-field mb-0">
+                <input class="check" type="checkbox" name="platforms" value="{{ p.code }}">
+                <span>{{ p.label }}</span>
+              </label>
+            {% endfor %}
+          </div>
+          <div class="form-text">绑定后，该平台新提交的稿件按此流程审核；一个平台只能绑定一个流程。</div>
+        </div>
+      </div>
+      <p class="small fg-3 mt-3 mb-0">流程创建后需至少配置一个启用的阶段才会生效。</p>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>创建流程
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
+
+{% for flow in flows %}
+  {# ---------------- 编辑流程 ---------------- #}
+  <dialog class="dialog dialog-lg dialog-scrollable" id="flowEdit-{{ flow.id }}" aria-labelledby="flowEditLabel-{{ flow.id }}">
+    <form method="post" action="{% url 'review_flows' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_flow">
+      <input type="hidden" name="flow_id" value="{{ flow.id }}">
+      <div class="dialog-header">
+        <h2 class="dialog-title h5" id="flowEditLabel-{{ flow.id }}">编辑流程：{{ flow.name }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+      </div>
+      <div class="dialog-body">
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label" for="flowName-{{ flow.id }}">流程名称</label>
+            <input class="form-control form-control-sm" id="flowName-{{ flow.id }}" type="text" name="name"
+                   maxlength="50" value="{{ flow.name }}" required>
+          </div>
+          <div class="col-12">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1"{% if flow.enabled %} checked{% endif %}><span>启用</span></label>
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"{% if flow.is_default %} checked{% endif %}><span>默认流程</span></label>
+            </div>
+          </div>
+          <div class="col-12">
+            <span class="form-label d-block">绑定平台</span>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              {% for p in platforms %}
+                <label class="form-field mb-0">
+                  <input class="check" type="checkbox" name="platforms" value="{{ p.code }}"{% if p.code in flow.platform_codes %} checked{% endif %}>
+                  <span>{{ p.label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        <p class="small fg-3 mt-3 mb-0">取消勾选已绑定平台会解除该平台的流程绑定，使其回退默认流程。</p>
+      </div>
+      <div class="dialog-footer">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-save me-1" aria-hidden="true"></i>保存流程
+        </button>
+        <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+      </div>
+    </form>
+  </dialog>
+
+  {# ---------------- 添加阶段 ---------------- #}
+  <dialog class="dialog dialog-lg dialog-scrollable" id="stageAdd-{{ flow.id }}" aria-labelledby="stageAddLabel-{{ flow.id }}">
+    <form method="post" action="{% url 'review_flows' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_stage">
+      <input type="hidden" name="flow_id" value="{{ flow.id }}">
+      <div class="dialog-header">
+        <h2 class="dialog-title h5" id="stageAddLabel-{{ flow.id }}">为「{{ flow.name }}」添加阶段</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+      </div>
+      <div class="dialog-body">
+        <div class="row g-3">
+          <div class="col-12 md:col-6">
+            <label class="form-label" for="stageAddName-{{ flow.id }}">阶段名称</label>
+            <input class="form-control form-control-sm" id="stageAddName-{{ flow.id }}" type="text"
+                   name="name" maxlength="40" required placeholder="例如：二审 / 终审">
+          </div>
+          <div class="col-12 md:col-6">
+            <label class="form-label" for="stageAddKey-{{ flow.id }}">阶段标识</label>
+            <input class="form-control form-control-sm" id="stageAddKey-{{ flow.id }}" type="text"
+                   name="key" maxlength="40" pattern="[a-z][a-z0-9_]{1,39}" required placeholder="例如：second_review">
+            <div class="form-text">小写字母开头，由字母、数字、下划线组成；同一流程内唯一。</div>
+          </div>
+          <div class="col-12 md:col-6">
+            <label class="form-label" for="stageAddSort-{{ flow.id }}">序号</label>
+            <input class="form-control form-control-sm" id="stageAddSort-{{ flow.id }}" type="number"
+                   name="sortno" min="1" max="9999" value="{{ flow.next_sortno }}" required>
+            <div class="form-text">同一流程内唯一，按序号从小到大流转。</div>
+          </div>
+          <div class="col-12 md:col-6">
+            <span class="form-label d-block">状态</span>
+            <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1" checked><span>启用</span></label>
+          </div>
+          <div class="col-12">
+            <span class="form-label d-block">可审身份组</span>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              {% for g in groups %}
+                <label class="form-field mb-0">
+                  <input class="check" type="checkbox" name="groups" value="{{ g.key }}">
+                  <span>{{ g.label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <div class="form-text">不勾选表示所有具备「审稿」权限的人员都可处理该阶段；勾选后仅对应身份组成员可审。</div>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加阶段
+        </button>
+        <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+      </div>
+    </form>
+  </dialog>
+
+  {% for stage in flow.stages %}
+    {# ---------------- 编辑阶段 ---------------- #}
+    <dialog class="dialog dialog-lg dialog-scrollable" id="stageEdit-{{ stage.id }}" aria-labelledby="stageEditLabel-{{ stage.id }}">
+      <form method="post" action="{% url 'review_flows' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_stage">
+        <input type="hidden" name="stage_id" value="{{ stage.id }}">
+        <div class="dialog-header">
+          <h2 class="dialog-title h5" id="stageEditLabel-{{ stage.id }}">编辑阶段：{{ stage.name }}</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+        </div>
+        <div class="dialog-body">
+          <div class="row g-3">
+            <div class="col-12 md:col-6">
+              <label class="form-label" for="stageName-{{ stage.id }}">阶段名称</label>
+              <input class="form-control form-control-sm" id="stageName-{{ stage.id }}" type="text"
+                     name="name" maxlength="40" value="{{ stage.name }}" required>
+            </div>
+            <div class="col-12 md:col-6">
+              <label class="form-label" for="stageKey-{{ stage.id }}">阶段标识</label>
+              <input class="form-control form-control-sm" id="stageKey-{{ stage.id }}" type="text"
+                     name="key" maxlength="40" pattern="[a-z][a-z0-9_]{1,39}" value="{{ stage.key }}" required>
+            </div>
+            <div class="col-12 md:col-6">
+              <label class="form-label" for="stageSort-{{ stage.id }}">序号</label>
+              <input class="form-control form-control-sm" id="stageSort-{{ stage.id }}" type="number"
+                     name="sortno" min="1" max="9999" value="{{ stage.sortno }}" required>
+            </div>
+            <div class="col-12 md:col-6">
+              <span class="form-label d-block">状态</span>
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1"{% if stage.enabled %} checked{% endif %}><span>启用</span></label>
+            </div>
+            <div class="col-12">
+              <span class="form-label d-block">可审身份组</span>
+              <div class="d-flex flex-wrap align-items-center gap-3">
+                {% for g in groups %}
+                  <label class="form-field mb-0">
+                    <input class="check" type="checkbox" name="groups" value="{{ g.key }}"{% if g.key in stage.group_names %} checked{% endif %}>
+                    <span>{{ g.label }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+              <div class="form-text">不勾选表示所有具备「审稿」权限的人员都可处理该阶段。</div>
+            </div>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn-solid theme-primary btn-sm" type="submit">
+            <i class="bi bi-save me-1" aria-hidden="true"></i>保存阶段
+          </button>
+          <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+        </div>
+      </form>
+    </dialog>
+  {% endfor %}
+{% endfor %}
+{% endblock %}

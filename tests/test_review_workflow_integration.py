@@ -1,0 +1,440 @@
+"""稿件审核工作流集成测试（独立 PG 测试库）。
+
+覆盖：
+- 默认单审流程：通过/不通过/意见公开/重新提交轮次/旧入口兼容/保存不改状态；
+- 平台多阶段流程与身份组限定、默认流程兜底；
+- 审后改稿 stale 提醒与复审清除；
+- 审核流程配置页增删改与删除保护、身份组引用保护。
+
+    pytest -m integration tests/test_review_workflow_integration.py
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from django.conf import settings
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.test import Client
+from django.urls import reverse
+
+from core import rbac, review as review_service
+from core.auth import populate_session
+from core.models import Doc, DocReview, OAUser, ReviewFlow, ReviewStage
+
+pytestmark = pytest.mark.integration
+
+
+def _session_client(uid: int, group: str) -> Client:
+    rbac.set_user_group(uid, group)
+    rbac.bust_cache()
+    store = SessionStore()
+    populate_session(store, OAUser.objects.get(pk=uid))
+    store.save()
+    client = Client(HTTP_HOST="localhost")
+    client.cookies[settings.SESSION_COOKIE_NAME] = store.session_key
+    return client
+
+
+def _user_client(username: str, group: str):
+    user = OAUser.objects.create(username=username)
+    return user, _session_client(user.id, group)
+
+
+def _save_doc(client: Client, title: str, *, platform: str = "standard",
+              content: str = "<p>初稿正文</p>", **extra) -> Doc:
+    payload = {
+        "DocTitle": title,
+        "EditorContent": content,
+        "gjdata": "",
+        "doctype": platform,
+        "doctypeTouched": "1",
+        "status": "0",
+    }
+    payload.update(extra)
+    response = client.post("/docs/save/0/", payload)
+    assert response.status_code in (200, 302), response.status_code
+    doc = Doc.objects.filter(title=title).order_by("-id").first()
+    assert doc is not None, "稿件未落库"
+    return doc
+
+
+def _redirect_params(response) -> dict:
+    location = response.get("Location", "")
+    return parse_qs(urlsplit(location).query)
+
+
+def test_default_single_stage_review_flow_and_stale_cycle(db):
+    reporter, rep_client = _user_client("__rw_reporter__", "reporter")
+    _editor, editor_client = _user_client("__rw_editor__", "editor")
+
+    default_flow = ReviewFlow.objects.get(is_default=True)
+    stage = default_flow.stages.get()
+    assert stage.key == "editor_review" and stage.sortno == 1
+
+    doc = _save_doc(rep_client, "单审流程测试稿")
+    assert int(doc.status) == 0
+    assert doc.review_flow_id == default_flow.id
+    assert int(doc.review_stage) == 1
+    assert int(doc.review_round) == 1
+    assert doc.review_approved_ver == 0
+
+    state = review_service.basic_state(doc)
+    assert state["status_text"] == "未审"
+
+    # 不通过必须填写意见
+    bad = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "reject", "comment": "  ", "next": f"/docs/{doc.id}/edit/"},
+    )
+    assert bad.status_code == 302
+    assert _redirect_params(bad).get("review_err") == ["comment"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 0
+
+    rejected = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "reject", "comment": "请补充信息来源", "next": f"/docs/{doc.id}/edit/"},
+    )
+    assert rejected.status_code == 302
+    assert _redirect_params(rejected).get("review_ok") == ["reject"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 2
+    assert int(doc.review_stage) == 0
+    rejection = DocReview.objects.filter(doc_id=doc.id, decision="reject").latest("id")
+    assert rejection.comment == "请补充信息来源"
+    assert rejection.stage_name == "编辑审核"
+    assert rejection.reviewer_name == "__rw_editor__"
+
+    # 审核意见对记者公开可见
+    edit_html = rep_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert "最新驳回意见" in edit_html
+    assert "请补充信息来源" in edit_html
+
+    # 列表状态筛选能按聚合状态过滤
+    rejected_list = rep_client.get(reverse("docs_list") + "?status=2").content.decode("utf-8")
+    assert "单审流程测试稿" in rejected_list
+    pending_list = rep_client.get(reverse("docs_list") + "?status=0").content.decode("utf-8")
+    assert "单审流程测试稿" not in pending_list
+
+    # 未通过后记者修改并重新提交：轮次 +1、回到第一阶段
+    resubmit = rep_client.post(
+        reverse("docs_review_resubmit", args=[doc.id]),
+        {"next": f"/docs/{doc.id}/edit/"},
+    )
+    assert resubmit.status_code == 302
+    assert _redirect_params(resubmit).get("review_ok") == ["resubmit"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 0
+    assert int(doc.review_round) == 2
+    assert int(doc.review_stage) == 1
+    assert DocReview.objects.filter(
+        doc_id=doc.id, round=2, decision="resubmit"
+    ).exists()
+
+    approved = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "approve", "comment": "可发", "next": f"/docs/{doc.id}/edit/"},
+    )
+    assert approved.status_code == 302
+    assert _redirect_params(approved).get("review_ok") == ["approve"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.review_stage) == 0
+    assert int(doc.review_approved_ver) == int(doc.ver)
+    assert not review_service.basic_state(doc)["stale"]
+
+    # 通过意见同样对记者公开可见
+    approved_html = rep_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert "可发" in approved_html
+
+    # 终审通过后修改正文：保持 status=1，但页面醒目提示审后改稿
+    before_ver = int(doc.ver)
+    saved = editor_client.post(
+        f"/docs/save/{doc.id}/",
+        {
+            "DocTitle": doc.title,
+            "EditorContent": "<p>通过后修改的正文</p>",
+            "gjdata": "",
+            "doctype": doc.platform_id,
+            "doctypeTouched": "1",
+            "status": "2",  # 旧表单状态字段应被忽略
+            "baseVer": str(before_ver),
+            "rowVer": str(int(doc.row_ver)),
+            "RevDiff": "",
+        },
+    )
+    assert saved.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.status) == 1, "保存稿件不应修改审核状态"
+    assert int(doc.ver) == before_ver + 1
+    assert int(doc.review_approved_ver) == before_ver
+    assert review_service.basic_state(doc)["stale"] is True
+    stale_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert "审后已改稿" in stale_html
+    list_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "审后已改稿" in list_html
+
+    # 复审通过：确认新版正文并清除提醒
+    reconfirm = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "approve", "comment": "已复核修改", "next": f"/docs/{doc.id}/edit/"},
+    )
+    assert reconfirm.status_code == 302
+    assert _redirect_params(reconfirm).get("review_ok") == ["approve"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.review_approved_ver) == int(doc.ver)
+    assert review_service.basic_state(doc)["stale"] is False
+    list_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "审后已改稿" not in list_html
+
+
+def test_multi_stage_flow_stage_groups_and_fallback(db):
+    _admin, admin_client = _user_client("__rw_admin__", "admin")
+    reporter, rep_client = _user_client("__rw_rep2__", "reporter")
+    _editor, editor_client = _user_client("__rw_editor2__", "editor")
+
+    rbac.save_group("senior_review", "终审编辑", {"docs.view", "docs.review"})
+    rbac.bust_cache()
+    senior, senior_client = _user_client("__rw_senior__", "senior_review")
+
+    created = admin_client.post(reverse("review_flows"), {
+        "action": "create_flow",
+        "name": "标准平台多审流程",
+        "enabled": "1",
+        "platforms": ["standard"],
+    })
+    assert created.status_code == 302
+    flow = ReviewFlow.objects.get(name="标准平台多审流程")
+    assert not flow.is_default and flow.enabled
+    platform_flow = __import__("core.models", fromlist=["Platform"]).Platform.objects.get(
+        pk="standard")
+    assert platform_flow.review_flow_id == flow.id
+
+    stage1_resp = admin_client.post(reverse("review_flows"), {
+        "action": "create_stage", "flow_id": str(flow.id),
+        "key": "first_review", "name": "一审", "sortno": "1",
+        "enabled": "1", "groups": ["editor"],
+    })
+    assert stage1_resp.status_code == 302
+    stage2_resp = admin_client.post(reverse("review_flows"), {
+        "action": "create_stage", "flow_id": str(flow.id),
+        "key": "final_review", "name": "终审", "sortno": "2",
+        "enabled": "1", "groups": ["senior_review"],
+    })
+    assert stage2_resp.status_code == 302
+    assert flow.stages.count() == 2
+
+    doc = _save_doc(rep_client, "多审流程测试稿")
+    assert doc.review_flow_id == flow.id
+    assert int(doc.review_stage) == 1
+    assert review_service.basic_state(doc)["status_text"] == "待一审"
+
+    # 终审组不能处理一审，编辑不能越级处理终审
+    wrong_first = senior_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "approve", "comment": ""},
+    )
+    assert _redirect_params(wrong_first).get("review_err") == ["stage_perm"]
+    doc.refresh_from_db()
+    assert int(doc.review_stage) == 1
+
+    first_ok = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "approve", "comment": "一审通过"},
+    )
+    assert _redirect_params(first_ok).get("review_ok") == ["approve"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 0
+    assert int(doc.review_stage) == 2
+    assert review_service.basic_state(doc)["status_text"] == "待终审"
+
+    wrong_final = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "approve", "comment": ""},
+    )
+    assert _redirect_params(wrong_final).get("review_err") == ["stage_perm"]
+    doc.refresh_from_db()
+    assert int(doc.review_stage) == 2
+
+    final_ok = senior_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "approve", "comment": "终审通过"},
+    )
+    assert _redirect_params(final_ok).get("review_ok") == ["approve"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.review_stage) == 0
+    assert int(doc.review_approved_ver) == int(doc.ver)
+    assert DocReview.objects.filter(doc_id=doc.id, decision="approve").count() == 2
+
+    # 多阶段步骤条在编辑页可见
+    html = rep_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert "一审" in html and "终审" in html
+    assert "最终审核" not in html
+
+    # 绑定到不可用流程（停用/无阶段）的平台回退默认流程
+    disabled = admin_client.post(reverse("review_flows"), {
+        "action": "create_flow",
+        "name": "停用流程",
+        "platforms": ["newmedia"],
+    })
+    assert disabled.status_code == 302
+    disabled_flow = ReviewFlow.objects.get(name="停用流程")
+    fallback_doc = _save_doc(rep_client, "平台兜底测试稿", platform="newmedia")
+    assert fallback_doc.review_flow_id == ReviewFlow.objects.get(is_default=True).id
+    assert not disabled_flow.enabled
+
+
+def test_review_config_page_crud_and_delete_protections(db):
+    _admin, admin_client = _user_client("__rw_cfg_admin__", "admin")
+    _editor, editor_client = _user_client("__rw_cfg_editor__", "editor")
+
+    assert admin_client.get(reverse("review_flows")).status_code == 200
+    assert editor_client.get(reverse("review_flows")).status_code == 403
+
+    page_html = admin_client.get(reverse("review_flows")).content.decode("utf-8")
+    assert "默认审核流程" in page_html and "编辑审核" in page_html
+
+    # 默认流程不能删除
+    default_flow = ReviewFlow.objects.get(is_default=True)
+    blocked_default = admin_client.post(reverse("review_flows"), {
+        "action": "delete_flow", "flow_id": str(default_flow.id),
+    })
+    assert blocked_default.status_code == 200
+    assert "默认流程不能删除" in blocked_default.content.decode("utf-8")
+
+    rbac.save_group("stage_group", "阶段组", {"docs.view", "docs.review"})
+    rbac.bust_cache()
+
+    created = admin_client.post(reverse("review_flows"), {
+        "action": "create_flow", "name": "配置测试流程", "enabled": "1",
+    })
+    assert created.status_code == 302
+    flow = ReviewFlow.objects.get(name="配置测试流程")
+
+    add_stage = admin_client.post(reverse("review_flows"), {
+        "action": "create_stage", "flow_id": str(flow.id),
+        "key": "only_stage", "name": "唯一阶段", "sortno": "1",
+        "enabled": "1", "groups": ["stage_group"],
+    })
+    assert add_stage.status_code == 302
+    stage = ReviewStage.objects.get(flow=flow, key="only_stage")
+    assert [g.name for g in stage.groups.all()] == ["stage_group"]
+
+    # 重复标识/序号被拒
+    dup = admin_client.post(reverse("review_flows"), {
+        "action": "create_stage", "flow_id": str(flow.id),
+        "key": "only_stage", "name": "重复", "sortno": "2", "enabled": "1",
+    })
+    assert dup.status_code == 200
+    assert "相同阶段标识" in dup.content.decode("utf-8")
+
+    # 最后一个阶段不能删除
+    last_stage = admin_client.post(reverse("review_flows"), {
+        "action": "delete_stage", "stage_id": str(stage.id),
+    })
+    assert last_stage.status_code == 200
+    assert "至少保留一个阶段" in last_stage.content.decode("utf-8")
+    assert ReviewStage.objects.filter(pk=stage.pk).exists()
+
+    # 身份组被阶段绑定时不能删除
+    group_blocked = admin_client.post(reverse("roles_page"), {
+        "action": "delete_group", "key": "stage_group",
+    })
+    assert group_blocked.status_code == 200
+    assert "已被审核流程阶段" in group_blocked.content.decode("utf-8")
+    assert rbac.group_spec("stage_group", force=True) is not None
+
+    # 增加第二阶段后，仍有在途稿件处于第一阶段时不能删除该阶段
+    second_stage = admin_client.post(reverse("review_flows"), {
+        "action": "create_stage", "flow_id": str(flow.id),
+        "key": "second_stage", "name": "第二阶段", "sortno": "2",
+        "enabled": "1",
+    })
+    assert second_stage.status_code == 302
+    assert flow.stages.count() == 2
+    reporter = OAUser.objects.create(username="__rw_cfg_rep__")
+    doc = Doc.objects.create(
+        title="在途阻塞测试稿", reporter=reporter, platform_id="standard",
+        status=0, ver=1, submitted_at=datetime.now(),
+        review_flow=flow, review_stage=1, review_round=1,
+    )
+    in_flight = admin_client.post(reverse("review_flows"), {
+        "action": "delete_stage", "stage_id": str(stage.id),
+    })
+    assert in_flight.status_code == 200
+    assert "仍有在途稿件处于该阶段" in in_flight.content.decode("utf-8")
+
+    # 解除身份组绑定后可删身份组；有稿件引用时流程不能删除
+    saved = admin_client.post(reverse("review_flows"), {
+        "action": "update_stage", "stage_id": str(stage.id),
+        "key": "only_stage", "name": "唯一阶段", "sortno": "1", "enabled": "1",
+    })
+    assert saved.status_code == 302
+    assert stage.groups.count() == 0
+    deleted_group = admin_client.post(reverse("roles_page"), {
+        "action": "delete_group", "key": "stage_group",
+    })
+    assert deleted_group.status_code == 302 and "msg=deleted" in deleted_group["Location"]
+
+    flow_blocked = admin_client.post(reverse("review_flows"), {
+        "action": "delete_flow", "flow_id": str(flow.id),
+    })
+    assert flow_blocked.status_code == 200
+    assert "仍有稿件在使用" in flow_blocked.content.decode("utf-8")
+
+    # 清理引用后可以删除流程
+    Doc.objects.filter(pk=doc.pk).update(review_flow=None)
+    deleted_flow = admin_client.post(reverse("review_flows"), {
+        "action": "delete_flow", "flow_id": str(flow.id),
+    })
+    assert deleted_flow.status_code == 302
+    assert not ReviewFlow.objects.filter(pk=flow.id).exists()
+
+
+def test_legacy_review_endpoint_and_permissions(db):
+    _reporter, rep_client = _user_client("__rw_legacy_rep__", "reporter")
+    _editor, editor_client = _user_client("__rw_legacy_editor__", "editor")
+    reporter = OAUser.objects.get(username="__rw_legacy_rep__")
+
+    doc = Doc.objects.create(
+        title="旧入口兼容测试稿", reporter=reporter, platform_id="standard",
+        status=0, ver=1, submitted_at=datetime.now(),
+    )
+    denied = rep_client.post(reverse("docs_review_action", args=[doc.id]), {
+        "decision": "approve",
+    })
+    assert denied.status_code == 302 and "denied=review" in denied["Location"]
+
+    legacy = editor_client.post(reverse("docs_review", args=[doc.id, 1]))
+    assert legacy.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.review_approved_ver) == 1
+    row = DocReview.objects.filter(doc_id=doc.id, decision="approve").first()
+    assert row is not None and row.comment == ""
+
+    # 保存稿件不改状态（即使旧表单恶意提交 status=2）
+    saved = editor_client.post(
+        f"/docs/save/{doc.id}/",
+        {
+            "DocTitle": doc.title,
+            "EditorContent": "<p>保存不改状态</p>",
+            "gjdata": "",
+            "doctype": "standard",
+            "doctypeTouched": "1",
+            "status": "2",
+            "baseVer": "1",
+            "rowVer": str(int(doc.row_ver)),
+            "RevDiff": "",
+        },
+    )
+    assert saved.status_code == 302
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.ver) == 2
+    assert review_service.basic_state(doc)["stale"] is True

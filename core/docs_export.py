@@ -24,7 +24,6 @@ from core.decorators import require_perm
 from core.doclist import collaborator_map, tag_map
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import fmt_play_date as _fmt_play_date
-from core.doclist import status_of as _status
 
 from core.docx_export import html_to_docx
 from core import htmlsan, office_pdf, scope
@@ -316,11 +315,14 @@ def doc_batch_download(request):
         out_fmt = "docx"
     merge = (request.GET.get("merge") or "").strip() == "1" or out_fmt == "pdf"
     rd_items, rd_summary = assemble.related_rundown_map([doc.id for doc in docs])
+    from core import review as review_service
+
+    review_snapshot = review_service.load_snapshot()
     payloads: list[tuple[Doc, bytes]] = []
     for doc in docs:
         body = htmlsan.clean(doc.content or "")
         title = doc.title or "未命名稿件"
-        header = _doc_tokens(doc, users)
+        header = _doc_tokens(doc, users, review_snapshot)
         meta = {
             "title": header["{title}"], "reporter": header["{reporter}"],
             "gjdate": header["{gjdate}"], "subdate": header["{subdate}"],
@@ -394,8 +396,10 @@ def doc_batch_download(request):
     return zip_response(entries, f"稿件打包_{stamp}_{len(docs)}篇.zip")
 
 
-def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
+def _doc_tokens(doc: Doc, users: dict[int, str], snapshot=None) -> dict[str, str]:
     """稿件模板的头部令牌；用户自行决定模板里保留哪些字段。"""
+    from core import review as review_service
+
     platform = platform_service.platform_for_doc(doc.platform)
     main_name = users.get(doc.reporter_id, "")
     coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
@@ -411,7 +415,7 @@ def _doc_tokens(doc: Doc, users: dict[int, str]) -> dict[str, str]:
             columns.append(name)
     gjdate = _fmt_play_date(doc.play_at) or ""
     subdate = _fmt_datetime(doc.submitted_at) or ""
-    status = {1: "已通过", 2: "未通过"}.get(_status(doc.status), "未审")
+    status = review_service.basic_state(doc, snapshot)["status_text"]
     tags = "、".join([name for name in [type_name, *columns] if name])
     return {
         "{sitename}": site_name(),

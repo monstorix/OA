@@ -7,6 +7,7 @@
   <style>
     body { margin: 0; background: #fff; color: #1f1f1f; font-family: "Microsoft YaHei", SimSun, system-ui, sans-serif; font-size: 15px; line-height: 1.75; }
     .pv-banner { position: sticky; top: 0; z-index: 2; background: #fff8e6; border-bottom: 1px solid #f0deac; color: #8a6d3b; padding: 8px 24px; font-size: 13px; }
+    .pv-banner .pv-stale { color: #a34c00; font-weight: 700; }
     .pv-wrap { max-width: 860px; margin: 0 auto; padding: 20px 24px 48px; }
     .pv-title { font-size: 24px; line-height: 1.35; font-weight: 700; margin: 0 0 10px; word-break: break-word; }
     .pv-meta { font-size: 13px; color: #777; display: flex; flex-wrap: wrap; gap: 6px 16px; padding-bottom: 12px; border-bottom: 1px solid #eee; margin-bottom: 16px; }
@@ -18,7 +19,7 @@
   </style>
 </head>
 <body>
-  <div class="pv-banner">当前为只读预览（{{ platform_name }} · {{ status_text }}）</div>
+  <div class="pv-banner">当前为只读预览（{{ platform_name }} · {{ status_text }}{% if review_stale %} · <span class="pv-stale">审后已改稿（{{ review_stale_tip }}）</span>{% endif %}）</div>
   <div class="pv-wrap">
     <h1 class="pv-title">{{ title }}</h1>
     <div class="pv-meta">

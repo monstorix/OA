@@ -35,4 +35,6 @@ urlpatterns = [
     path("archive/", docs_list.archive_view, name="archive_view"),
     path("archive/apply/", docs_list.archive_apply, name="archive_apply"),
     path("<int:doc_id>/review/<int:st>/", docs_list.doc_review, name="docs_review"),
+    path("<int:doc_id>/review/", docs_list.doc_review_action, name="docs_review_action"),
+    path("<int:doc_id>/resubmit/", docs_list.doc_review_resubmit, name="docs_review_resubmit"),
 ]

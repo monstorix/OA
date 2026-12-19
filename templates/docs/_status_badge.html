@@ -1,0 +1,29 @@
+{% comment %}
+审核状态徽章（复用件）：
+  s_status  0/1/2
+  s_text    状态文案（未审 / 待二审 / 已通过 / 未通过）
+  s_stale   是否审后改稿（仅 status=1 时有意义）
+  s_approved / s_ver  通过版号与当前版号
+  s_tip     悬浮完整说明
+{% endcomment %}
+<span class="d-inline-flex flex-wrap align-items-center gap-1 doc-status-badges">
+  {% if s_status == 1 %}
+    <span class="badge badge-subtle theme-success" title="{{ s_tip|default:'已通过' }}">
+      <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{{ s_text|default:"已通过" }}
+    </span>
+    {% if s_stale %}
+      <span class="badge badge-subtle theme-warning doc-stale-badge"
+            title="通过于 v{{ s_approved }}，正文已修改至 v{{ s_ver }}，尚未复审确认">
+        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>审后已改稿
+      </span>
+    {% endif %}
+  {% elif s_status == 2 %}
+    <span class="badge badge-subtle theme-danger" title="{{ s_tip|default:'未通过' }}">
+      <i class="bi bi-x-lg me-1" aria-hidden="true"></i>{{ s_text|default:"未通过" }}
+    </span>
+  {% else %}
+    <span class="badge badge-subtle theme-warning" title="{{ s_tip|default:'未审' }}">
+      <i class="bi bi-clock me-1" aria-hidden="true"></i>{{ s_text|default:"未审" }}
+    </span>
+  {% endif %}
+</span>

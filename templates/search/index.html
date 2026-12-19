@@ -205,13 +205,7 @@
             <td class="text-nowrap d-none md:d-table-cell">{{ row.play }}</td>
             <td class="text-nowrap d-none md:d-table-cell">{{ row.submit }}</td>
             <td class="text-nowrap">
-              {% if row.status == 1 %}
-                <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
-              {% elif row.status == 2 %}
-                <span class="badge badge-subtle theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
-              {% else %}
-                <span class="badge badge-subtle theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
-              {% endif %}
+              {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
             </td>
             <td class="text-nowrap">
               <div class="d-flex align-items-center gap-1">

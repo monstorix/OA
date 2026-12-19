@@ -1120,3 +1120,78 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 
 /* 表格行内操作：描边按钮在白底上偏淡，改用浅底（subtle）提升可辨识度，尺寸保持 btn-sm */
 .table .btn-outline.btn-sm { --bs-btn-border-color: transparent; }
+
+/* ---------- 审核流程：状态徽章、步骤条、审后改稿提醒与流水时间线 ---------- */
+.doc-status-badges { vertical-align: middle; }
+.doc-stale-badge { font-weight: 600; }
+
+.doc-review-banner {
+  border: 1px solid var(--bs-warning-border);
+  background: var(--bs-bg-2);
+  color: var(--bs-warning-fg);
+  border-radius: var(--bs-radius-7);
+  padding: .55rem .75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: 1rem;
+}
+.doc-review-banner-icon { font-size: 1.1rem; flex: 0 0 auto; }
+.doc-review-banner-body { flex: 1 1 240px; min-width: 0; font-size: .84rem; line-height: 1.5; }
+.doc-review-banner-title { font-weight: 600; display: block; }
+.doc-review-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+
+.doc-review-steps { display: flex; flex-direction: column; gap: .35rem; }
+.doc-review-step {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  padding: .35rem .55rem;
+  border: 1px solid var(--app-border);
+  border-left: 3px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  font-size: .78rem;
+}
+.doc-review-step.is-done { border-left-color: var(--bs-success-fg); }
+.doc-review-step.is-current { border-left-color: var(--bs-primary-base); background: var(--bs-bg-body); }
+.doc-review-step.is-rejected { border-left-color: var(--bs-danger-fg); }
+.doc-review-step.is-upcoming { color: var(--bs-fg-3); }
+.doc-review-step-no {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 1px solid var(--app-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .68rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--bs-bg-body);
+}
+.doc-review-step.is-done .doc-review-step-no { color: var(--bs-success-fg); border-color: var(--bs-success-fg); }
+.doc-review-step.is-current .doc-review-step-no { color: var(--bs-primary-base); border-color: var(--bs-primary-base); }
+.doc-review-step.is-rejected .doc-review-step-no { color: var(--bs-danger-fg); border-color: var(--bs-danger-fg); }
+.doc-review-step-body { flex: 1 1 auto; min-width: 0; }
+.doc-review-step-meta { color: var(--bs-fg-3); font-size: .7rem; margin-top: .1rem; }
+.doc-review-comment { white-space: pre-wrap; word-break: break-word; }
+
+.doc-review-history { display: flex; flex-direction: column; gap: .55rem; }
+.doc-review-entry {
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  padding: .5rem .65rem;
+  background: var(--bs-bg-2);
+}
+.doc-review-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  font-size: .78rem;
+}
+.doc-review-entry-time { color: var(--bs-fg-3); font-size: .72rem; margin-inline-start: auto; }
+.doc-review-entry-comment { margin: .4rem 0 0; font-size: .82rem; white-space: pre-wrap; word-break: break-word; }
+.doc-review-latest { margin: .35rem 0 0; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }

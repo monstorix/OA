@@ -40,6 +40,8 @@
   </div>
 {% endif %}
 {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=denied_msg auto=6000 only %}
+{% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=review_err_msg auto=6000 only %}
+{% include "_flash.html" with tone="success" icon="bi-check-circle" message=review_ok_msg auto=5000 only %}
 {% include "_flash.html" with tone="success" icon="bi-check-circle" message=batch_msg auto=5000 only %}
 
 {% if 'docs.export' in permissions or 'docform.use' in permissions or 'rundown.edit' in permissions or 'docs.tag' in permissions %}
@@ -66,6 +68,21 @@
                   <input type="radio" name="platform" value="{{ item.code }}"{% if type_filter == item.code %} checked{% endif %} data-auto-submit>{{ item.label }}
                 </label>
               {% endfor %}
+            </div>
+            <span class="form-label small mb-0 text-nowrap ms-1">状态</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="状态筛选">
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="status" value=""{% if not status_filter %} checked{% endif %} data-auto-submit>全部
+              </label>
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="status" value="0"{% if status_filter == '0' %} checked{% endif %} data-auto-submit>未审
+              </label>
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="status" value="1"{% if status_filter == '1' %} checked{% endif %} data-auto-submit>已通过
+              </label>
+              <label class="btn-check btn-outline theme-primary">
+                <input type="radio" name="status" value="2"{% if status_filter == '2' %} checked{% endif %} data-auto-submit>未通过
+              </label>
             </div>
             {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
             {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
@@ -156,25 +173,31 @@
                 </div>
               </td>
               <td class="text-nowrap">
-                {% if row.status == 1 %}
-                  <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1"></i>已通过</span>
-                {% elif row.status == 2 %}
-                  <span class="badge badge-subtle theme-danger"><i class="bi bi-x-lg me-1"></i>未通过</span>
-                {% elif 'docs.review' in permissions %}
-                  <form method="post" action="{% url 'docs_review' row.id 1 %}" class="d-flex gap-1">
-                    {% csrf_token %}
-                    <button class="btn-subtle theme-success btn-sm" type="submit" title="通过" aria-label="通过"
-                            formaction="{% url 'docs_review' row.id 1 %}">
-                      <i class="bi bi-check-lg"></i>
-                    </button>
-                    <button class="btn-subtle theme-danger btn-sm" type="submit" title="不通过" aria-label="不通过"
-                            formaction="{% url 'docs_review' row.id 2 %}">
-                      <i class="bi bi-x-lg"></i>
-                    </button>
-                  </form>
-                {% else %}
-                  <span class="badge badge-subtle theme-warning"><i class="bi bi-clock me-1"></i>未审</span>
-                {% endif %}
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
+                  {% if row.can_review %}
+                    <form method="post" action="{% url 'docs_review_action' row.id %}" class="d-inline-flex gap-1">
+                      {% csrf_token %}
+                      <input type="hidden" name="decision" value="approve">
+                      <input type="hidden" name="next" value="{{ next_url }}">
+                      <button class="btn-subtle theme-success btn-sm" type="submit"
+                              title="{% if row.review_stale %}复审通过（确认新版正文）{% else %}通过{% endif %}"
+                              aria-label="{% if row.review_stale %}复审通过{% else %}通过{% endif %}">
+                        <i class="bi bi-check-lg"></i>
+                      </button>
+                      <button class="btn-subtle theme-danger btn-sm" type="button"
+                              title="{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}"
+                              aria-label="{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}"
+                              data-review-act="reject"
+                              data-review-url="{% url 'docs_review_action' row.id %}"
+                              data-review-next="{{ next_url }}"
+                              data-review-stage="{{ row.review_stage_name }}"
+                              data-review-stale="{% if row.review_stale %}1{% else %}0{% endif %}">
+                        <i class="bi bi-x-lg"></i>
+                      </button>
+                    </form>
+                  {% endif %}
+                </div>
               </td>
               <td class="text-nowrap">
                 <div class="d-flex align-items-center gap-1">
@@ -237,6 +260,7 @@
     {% endif %}
   </div>
 {% endif %}
+{% include "docs/_review_dialog.html" %}
 {% include "partials/preview_dialog.html" %}
 {% endblock %}
 
@@ -245,4 +269,5 @@
 <script src="{% static 'classify_batch.js' %}?v={{ asset_version }}"></script>
 <script src="{% static 'docform_proof.js' %}?v={{ asset_version }}"></script>
 <script src="{% static 'docs_newdoc.js' %}?v={{ asset_version }}"></script>
+<script src="{% static 'review.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

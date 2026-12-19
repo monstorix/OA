@@ -19,7 +19,7 @@ from django.urls import reverse
 
 from core import rbac
 from core.decorators import require_perm
-from core.doclist import fmt_datetime, fmt_play_date, status_of, tag_map
+from core.doclist import fmt_datetime, fmt_play_date, tag_map
 from core.forms import ScoreSaveForm
 from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
@@ -27,6 +27,7 @@ from core.siteconfig import score_total, site_name
 from core import platforms as platform_service
 from core import scope as doc_scope
 from core import doclist
+from core import review as review_service
 
 MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 # 得分允许一位小数（2.3）；DB 的 decimal(4,1) 也是这个精度
@@ -179,15 +180,21 @@ def score_page(request):
 
     rows = []
     pairs: list[str] = []
+    review_snapshot = review_service.load_snapshot()
     for doc in docs:
         participants = bind.get(doc.id, [])
         platform = platform_service.platform_for_doc(doc.platform)
-        status_code = status_of(doc.status)
+        state = review_service.basic_state(doc, review_snapshot)
+        status_code = state["status"]
         row = {
             "doc": doc,
             "title": doc.title or "",
             "status_code": status_code,
-            "status_text": {1: "已通过", 2: "未通过"}.get(status_code, "未审"),
+            "status_text": state["status_text"],
+            "status_tip": state["status_tip"],
+            "review_stale": state["stale"],
+            "review_approved_ver": state["approved_ver"],
+            "review_ver": state["ver"],
             "play_date": fmt_play_date(doc.play_at),
             "submit_date": fmt_datetime(doc.submitted_at),
             "platform_code": platform["code"],

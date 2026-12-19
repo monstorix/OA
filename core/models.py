@@ -101,6 +101,16 @@ class Doc(models.Model):
     )
     pool = models.SmallIntegerField(default=0, db_default=0)
     pool_at = NaiveDateTimeField(null=True, blank=True)
+    # 审核流程：在途稿件固定使用 review_flow（为空时按平台/默认流程解析）；
+    # review_stage 为当前待审阶段序号（0 表示无待审阶段），review_round 为轮次，
+    # review_approved_ver 为最近一次终审通过时的正文版号（用于识别审后改稿）。
+    review_flow = models.ForeignKey(
+        "ReviewFlow", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="docs",
+    )
+    review_stage = models.PositiveSmallIntegerField(default=0, db_default=0)
+    review_round = models.IntegerField(default=1, db_default=1)
+    review_approved_ver = models.IntegerField(default=0, db_default=0)
 
     class Meta:
         managed = True
@@ -287,6 +297,60 @@ class DocTag(models.Model):
         ]
 
 
+class ReviewFlow(models.Model):
+    """审核流程：若干有序阶段组成的一套审稿路径。
+
+    未指定流程的稿件落到默认流程（is_default），平台可通过
+    ``Platform.review_flow`` 绑定差异化流程；没有任何可用配置时服务层会
+    合成单阶段默认流程兜底，保证单审场景始终可用。
+    """
+
+    id = models.AutoField(primary_key=True)
+    name = models.CharField(max_length=50, unique=True)
+    is_default = models.BooleanField(default=False, db_default=False)
+    enabled = models.BooleanField(default=True, db_default=True)
+
+    class Meta:
+        managed = True
+        db_table = "review_flows"
+        ordering = ["-is_default", "id"]
+
+    def __str__(self) -> str:
+        return self.name or f"#{self.id}"
+
+
+class ReviewStage(models.Model):
+    """审核流程中的单个阶段；``groups`` 为空表示不限身份组（需具备 docs.review）。"""
+
+    id = models.AutoField(primary_key=True)
+    flow = models.ForeignKey(
+        ReviewFlow, on_delete=models.CASCADE, related_name="stages"
+    )
+    key = models.CharField(max_length=40)
+    name = models.CharField(max_length=40)
+    sortno = models.PositiveSmallIntegerField(default=1)
+    enabled = models.BooleanField(default=True, db_default=True)
+    groups = models.ManyToManyField(
+        "auth.Group", blank=True, related_name="review_stages"
+    )
+
+    class Meta:
+        managed = True
+        db_table = "review_stages"
+        ordering = ["flow_id", "sortno", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["flow", "key"], name="uniq_review_stage_key",
+            ),
+            models.UniqueConstraint(
+                fields=["flow", "sortno"], name="uniq_review_stage_sortno",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name}（{self.key}）"
+
+
 class Platform(models.Model):
     """稿件平台标签：稳定字符串编码为主键，稿件通过 ``Doc.platform`` 外键关联。"""
 
@@ -300,6 +364,11 @@ class Platform(models.Model):
     # {doctype} 输出标签（如「标准稿件」「新媒体稿件」），与显示名独立配置。
     doctype_label = models.CharField(max_length=30, blank=True, default="")
     scorable = models.BooleanField(default=False)
+    # 平台可绑定差异化审核流程；为空走默认流程。
+    review_flow = models.ForeignKey(
+        ReviewFlow, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="platforms",
+    )
 
     class Meta:
         managed = True
@@ -566,6 +635,49 @@ class DocRevision(models.Model):
             models.UniqueConstraint(
                 fields=["doc", "ver"], name="uniq_doc_revision_ver",
             ),
+        ]
+
+
+class DocReview(models.Model):
+    """稿件审核流水（只写不改）：记录每个阶段/轮次的通过、不通过与重新提交。
+
+    阶段与审核人字段保存快照，后续调整流程或删除账号不影响历史可读性；
+    审核意见对稿件作者与读者公开可见，通过稿件编辑页/审核记录展示。
+    """
+
+    DECISION_APPROVE = "approve"
+    DECISION_REJECT = "reject"
+    DECISION_RESUBMIT = "resubmit"
+    DECISION_CHOICES = (
+        (DECISION_APPROVE, "通过"),
+        (DECISION_REJECT, "未通过"),
+        (DECISION_RESUBMIT, "重新提交"),
+    )
+
+    id = models.AutoField(primary_key=True)
+    doc = models.ForeignKey(
+        Doc, on_delete=models.CASCADE, db_column="doc_id", related_name="reviews"
+    )
+    round = models.IntegerField(default=1)
+    stage_order = models.PositiveSmallIntegerField(default=1)
+    stage_key = models.CharField(max_length=40, default="")
+    stage_name = models.CharField(max_length=40, default="")
+    decision = models.CharField(max_length=10, choices=DECISION_CHOICES)
+    reviewer = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="reviewer_id", related_name="+",
+    )
+    reviewer_name = models.CharField(max_length=20, default="")
+    comment = models.TextField(blank=True, default="")
+    doc_ver = models.IntegerField(default=0)
+    created_at = NaiveDateTimeField()
+
+    class Meta:
+        managed = True
+        db_table = "doc_reviews"
+        ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["doc"], name="idx_doc_review_doc"),
         ]
 
 

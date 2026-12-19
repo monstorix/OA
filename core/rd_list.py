@@ -241,12 +241,16 @@ def rd_pick(request):
             RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list("doc_id", flat=True)
         )
 
+    from core import review as review_service
+
+    review_snapshot = review_service.load_snapshot()
     items = []
     for doc in docs:
         main_name = reporters.get(doc.reporter_id, "") or ""
         extra = coops.get(doc.id, [])
         display = "、".join([name for name in [main_name, *extra] if name])
         platform = platform_service.platform_for_doc(doc.platform)
+        state = review_service.basic_state(doc, review_snapshot)
         items.append(
             {
                 "id": doc.id,
@@ -255,7 +259,9 @@ def rd_pick(request):
                 "type": platform["code"],
                 "platform": platform["code"],
                 "platform_name": platform["name"],
-                "status": to_int(doc.status, 0),
+                "status": state["status"],
+                "status_text": state["status_text"],
+                "review_stale": state["stale"],
                 "date": doc.submitted_at.strftime("%Y-%m-%d") if doc.submitted_at else "",
                 "added": doc.id in added,
             }

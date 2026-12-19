@@ -34,14 +34,13 @@ from core.doclist import next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import pool_stats_by_reporter
 
-from core.doclist import status_of as _status
-
 from core.models import (
     Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Tag,
 )
 from core.tagconfig import tag_color as _tag_color
 from core.common import to_int, user_exists
 from core import doc_classify, htmlsan, platforms as platform_service, rbac as _rbac
+from core import review as review_service
 
 _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 # 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
@@ -235,7 +234,6 @@ def doc_edit(request, doc_id: int = 0):
     content = ""
     gjdata = _today()
     doc_platform = ""
-    status = 0
     submit_time = ""
     modder_name = ""
     modtime = ""
@@ -255,7 +253,6 @@ def doc_edit(request, doc_id: int = 0):
         content = htmlsan.clean(doc.content or "")
         gjdata = doc.play_at.strftime("%Y-%m-%d") if doc.play_at else ""
         doc_platform = doc.platform_id or ""
-        status = _status(doc.status)
         submit_time = _fmt_datetime(doc.submitted_at)
         modtime = doc.modtime.strftime("%Y-%m-%d") if doc.modtime else ""
         reporter_uid = doc.reporter_id or 0
@@ -405,6 +402,44 @@ def doc_edit(request, doc_id: int = 0):
         "isEditor": is_editor,
     }
 
+    review_snapshot = review_service.load_snapshot()
+    if doc_id:
+        review_state = review_service.basic_state(doc, review_snapshot)
+        review_steps = review_service.steps_for_doc(doc, review_snapshot, review_state)
+        review_history = review_service.history_for_doc(doc_id, limit=50)
+        review_latest = review_history[0] if review_history else None
+        review_reject = (
+            review_service.latest_rejection(doc_id)
+            if review_state["status"] == 2 else None
+        )
+        can_review = review_service.can_act(user, doc, review_snapshot, review_state)
+        can_resubmit = review_service.can_resubmit(user, doc, review_state)
+    else:
+        review_state = {
+            "status": 0,
+            "status_text": "未审",
+            "is_multi": False,
+            "stage_name": "",
+            "stage_order": 0,
+            "flow_name": "",
+            "round": 1,
+            "ver": 0,
+            "approved_ver": 0,
+            "stale": False,
+            "stale_tip": "",
+            "status_tip": "",
+        }
+        review_steps = []
+        review_history = []
+        review_latest = None
+        review_reject = None
+        can_review = False
+        can_resubmit = False
+    review_err_code = (request.GET.get("review_err") or "").strip()
+    review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
+    review_ok_code = (request.GET.get("review_ok") or "").strip()
+    review_ok_msg = review_service.SUCCESS_MESSAGES.get(review_ok_code, "")
+
     return render(
         request,
         "docs/form.html",
@@ -415,8 +450,26 @@ def doc_edit(request, doc_id: int = 0):
             "content": content,
             "gjdata": gjdata,
             "doc_type": doc_platform or current_platform["code"],
-            "status": status,
-            "status_text": {0: "未审", 1: "已通过", 2: "未通过"}[status],
+            "status": review_state["status"],
+            "status_text": review_state["status_text"],
+            "status_tip": review_state["status_tip"],
+            "review_stale": review_state["stale"],
+            "review_stale_tip": review_state["stale_tip"],
+            "review_approved_ver": review_state["approved_ver"],
+            "review_ver": review_state["ver"],
+            "review_round": review_state["round"],
+            "review_stage_name": review_state["stage_name"],
+            "review_flow_name": review_state["flow_name"],
+            "review_is_multi": review_state["is_multi"],
+            "review_steps": review_steps,
+            "review_history": review_history,
+            "review_latest": review_latest,
+            "review_reject": review_reject,
+            "can_review": can_review,
+            "can_resubmit": can_resubmit,
+            "review_err_msg": review_err_msg,
+            "review_ok_msg": review_ok_msg,
+            "next_url": request.get_full_path(),
             "submit_time": submit_time,
             "modder_name": modder_name,
             "modtime": modtime,
@@ -621,8 +674,8 @@ def doc_save(request, doc_id: int = 0):
     else:
         chosen_platform = platform_service.resolve_platform(doctype_raw)
         doc_platform = chosen_platform["code"] if chosen_platform else None
-    status_raw = data["status"]
-    status = int(status_raw) if is_editor and status_raw in ("0", "1", "2") else None
+    # 旧表单仍可能带 status 字段，但审核状态只允许通过审核动作修改；
+    # 保存稿件不再改 status（终审通过后改稿保持通过状态，由审后改稿提醒兜底）。
     base_ver = data["baseVer"]
     row_ver = data["rowVer"]
     force_ver = data["forceVer"]
@@ -734,17 +787,18 @@ def doc_save(request, doc_id: int = 0):
                 else:
                     # 是否变化以纯文本为准：加粗/改色/换行等格式调整不算内容修改
                     content_changed = _plain_text(old_row.get("content")) != _plain_text(content)
-                    updates = {"title": title, "content": content}
+                    updates = {
+                        "title": title,
+                        "content": content,
+                        "modifier_id": user.id,
+                        "modtime": datetime.now(),
+                    }
                     if main_reporter:
                         updates["reporter_id"] = main_reporter
                     if gjdata:
                         updates["play_at"] = datetime.strptime(gjdata, "%Y-%m-%d")
                     if doc_platform is not None:
                         updates["platform_id"] = doc_platform
-                    if status is not None:
-                        updates["status"] = status
-                        updates["modifier_id"] = user.id
-                        updates["modtime"] = datetime.combine(date.today(), time.min)
                     # 行版本随任何持久化变化前进；正文版号仍只随正文变化。
                     updates["row_ver"] = F("row_ver") + 1
                     if content_changed:
@@ -786,6 +840,9 @@ def doc_save(request, doc_id: int = 0):
                 write_doc_id = next_doc_id()
 
                 reporter_uid = main_reporter if main_reporter else user.id
+                create_platform = doc_platform if doc_platform is not None else default_platform
+                create_flow = review_service.load_snapshot().flow_for_platform(create_platform)
+                create_stage = create_flow.first_stage or review_service.synthetic_flow().first_stage
                 create_kwargs = {
                     "id": write_doc_id,
                     "title": title,
@@ -793,12 +850,15 @@ def doc_save(request, doc_id: int = 0):
                     "reporter_id": reporter_uid,
                     "play_at": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
                     "content": content,
-                    "status": status if status is not None else 0,
-                    "platform_id": doc_platform if doc_platform is not None else default_platform,
+                    "status": 0,
+                    "platform_id": create_platform,
+                    "review_flow_id": create_flow.id,
+                    "review_stage": create_stage.sortno,
+                    "review_round": 1,
+                    "review_approved_ver": 0,
+                    "modifier_id": user.id,
+                    "modtime": datetime.now(),
                 }
-                if status is not None:
-                    create_kwargs["modifier_id"] = user.id
-                    create_kwargs["modtime"] = datetime.combine(date.today(), time.min)
                 # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
                 # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。
                 for attempt in range(3):

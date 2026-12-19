@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 
 from datetime import datetime
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -16,6 +16,7 @@ from django.db.models import Count, F, Max, OuterRef, Q, Subquery
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from django.views.decorators.http import require_GET, require_POST
 
@@ -32,7 +33,8 @@ from core.forms import (
     DocsIdsForm,
 )
 from core import doc_classify, doclist, office_pdf, platforms as platform_service, rbac
-from core.doclist import recycle_purge_expired, restore as _restore, status_of as _status, hard_delete as _hard_delete, soft_delete as _soft_delete
+from core import review as review_service
+from core.doclist import recycle_purge_expired, restore as _restore, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
 from core.models import Doc, DocTag, OAUser, SiteSetting, Tag
@@ -81,6 +83,9 @@ def doc_list(request):
         platform_service.resolve_platform(platform_raw) if platform_raw else None
     )
     type_filter = selected_platform["code"] if selected_platform else ""
+    # 审核状态筛选：沿用聚合 status 的 0/1/2；待审多阶段稿件同为 0
+    status_raw = (request.GET.get("status") or "").strip()
+    status_filter = status_raw if status_raw in ("0", "1", "2") else ""
     queryset = (Doc.objects.select_related("platform")
                 .filter(doc_scope.filter_q(user))
                 .defer("content", "plain"))
@@ -96,6 +101,10 @@ def doc_list(request):
         queryset = queryset.filter(reporter_id=reporter_filter)
     if selected_platform:
         queryset = queryset.filter(platform_service.doc_filter(selected_platform))
+    if status_filter == "0":
+        queryset = queryset.filter(Q(status=0) | Q(status__isnull=True))
+    elif status_filter in ("1", "2"):
+        queryset = queryset.filter(status=int(status_filter))
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("reporter_id")).values("username")[:1]
@@ -123,8 +132,10 @@ def doc_list(request):
     collaborators = _collaborator_map(doc_ids, {d.id: d.reporter_id for d in docs})
 
     rows = []
+    review_snapshot = review_service.load_snapshot()
     for doc in docs:
-        status = _status(doc.status)
+        state = review_service.basic_state(doc, review_snapshot)
+        status = state["status"]
         dtype = doc.platform_id or platform_service.default_code()
         platform = platform_service.platform_for_doc(doc.platform)
         rows.append(
@@ -137,6 +148,19 @@ def doc_list(request):
                 "play_short": _short_datetime(_fmt_play_date(doc.play_at)),
                 "reporter": doc.reporter_name or "未知记者",
                 "status": status,
+                "status_text": state["status_text"],
+                "status_tip": state["status_tip"],
+                "review_stale": state["stale"],
+                "review_stale_tip": state["stale_tip"],
+                "review_approved_ver": state["approved_ver"],
+                "review_ver": state["ver"],
+                "review_stage_name": state["stage_name"],
+                "review_stage_order": state["stage_order"],
+                "review_round": state["round"],
+                "review_flow_name": state["flow_name"],
+                "can_review": review_service.can_act(
+                    user, doc, review_snapshot, state
+                ),
                 "type": dtype,
                 "platform_code": platform["code"],
                 "platform_name": platform["name"],
@@ -163,6 +187,8 @@ def doc_list(request):
         base_params.append("reporter=%d" % reporter_filter)
     if type_filter:
         base_params.append("platform=%s" % type_filter)
+    if status_filter:
+        base_params.append("status=%s" % status_filter)
     filter_qs = ("&".join(base_params) + "&") if base_params else ""
     sort_params = list(base_params)
     if sort_key:
@@ -170,7 +196,7 @@ def doc_list(request):
     page_base = ("?" + "&".join(sort_params) + "&page=") if sort_params else "?page="
 
     filter_note = ""
-    if reporter_filter or pool_filter or type_filter:
+    if reporter_filter or pool_filter or type_filter or status_filter:
         bits = []
         if reporter_filter:
             name = (
@@ -180,6 +206,10 @@ def doc_list(request):
             bits.append("记者：%s" % name)
         if selected_platform:
             bits.append("平台：%s" % selected_platform["name"])
+        if status_filter:
+            bits.append("状态：%s" % {
+                "0": "未审/审核中", "1": "已通过", "2": "未通过",
+            }[status_filter])
         if reporter_filter or pool_filter:
             bits.append({"1": "范围：冷备池", "0": "范围：热区",
                          "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
@@ -192,6 +222,10 @@ def doc_list(request):
         "area": "无管理区域访问权限，已返回稿件库",
     }
     denied_msg = denied_messages.get((request.GET.get("denied") or "").strip(), "")
+    review_err_code = (request.GET.get("review_err") or "").strip()
+    review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
+    review_ok_code = (request.GET.get("review_ok") or "").strip()
+    review_ok_msg = review_service.SUCCESS_MESSAGES.get(review_ok_code, "")
     can_edit_any = rbac.has_perm(user, "docs.edit.any")
     if can_edit_any:
         newest_doc_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
@@ -212,6 +246,9 @@ def doc_list(request):
             "newdoc_alert": can_edit_any,
             "newest_doc_id": newest_doc_id,
             "denied_msg": denied_msg,
+            "review_err_msg": review_err_msg,
+            "review_ok_msg": review_ok_msg,
+            "status_filter": status_filter,
             "sort_key": sort_key,
             "sort_dir": sort_dir,
             "current_sort": current_sort,
@@ -371,19 +408,106 @@ def docs_batch_classify_apply(request):
         f"&columns={summary['columns_added']}"
     )
 
+def _safe_next(request, raw: str, default: str) -> str:
+    """校验回跳地址，避免开放重定向；仅允许站内相对路径或同主机地址。"""
+    candidate = (raw or "").strip()
+    if not candidate:
+        return default
+    if not url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return default
+    return candidate
+
+
+def _with_query(url: str, **params) -> str:
+    """在跳转地址上追加/覆盖查询参数（不保留旧的一次性提示参数）。"""
+    parts = urlsplit(url)
+    query = [
+        (key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key not in params and key not in ("review_err", "review_ok")
+    ]
+    query.extend((key, str(value)) for key, value in params.items() if value)
+    return urlunsplit((
+        parts.scheme, parts.netloc, parts.path,
+        urlencode(query), parts.fragment,
+    ))
+
+
+def _review_error_redirect(request, doc_id: int, code: str, raw_next: str = ""):
+    default = reverse("docs_list")
+    next_url = _safe_next(request, raw_next, default)
+    return redirect(_with_query(next_url, review_err=code))
+
+
 @require_POST
 @login_required
 def doc_review(request, doc_id: int, st: int):
+    """旧版列表快捷审稿入口（兼容既有书签/脚本）：1=通过 2=不通过。"""
     denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
     if denied:
         return denied
     if st not in (1, 2):
         return HttpResponseBadRequest("审稿状态不合法")
     get_object_or_404(Doc, pk=doc_id)
-    Doc.objects.filter(pk=doc_id).update(
-        status=st, modifier_id=request.user.id, modtime=datetime.now()
-    )
+    decision = review_service.DECISION_APPROVE if st == 1 else review_service.DECISION_REJECT
+    try:
+        review_service.apply_action(
+            doc_id, request.user, decision, "", require_comment=False
+        )
+    except review_service.ReviewError as exc:
+        return _review_error_redirect(request, doc_id, exc.code)
     return redirect("docs_list")
+
+
+@require_POST
+@login_required
+def doc_review_action(request, doc_id: int):
+    """审核动作：通过/不通过（带审核意见），成功后回到来源页面。"""
+    denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
+    if denied:
+        return denied
+    get_object_or_404(Doc, pk=doc_id)
+    decision = (request.POST.get("decision") or "").strip()
+    if decision not in (
+        review_service.DECISION_APPROVE, review_service.DECISION_REJECT,
+    ):
+        return HttpResponseBadRequest("审核动作不合法")
+    try:
+        review_service.apply_action(
+            doc_id, request.user, decision,
+            request.POST.get("comment") or "", require_comment=True,
+        )
+    except review_service.ReviewError as exc:
+        return _review_error_redirect(
+            request, doc_id, exc.code, request.POST.get("next") or ""
+        )
+    next_url = _safe_next(
+        request, request.POST.get("next") or "", reverse("docs_list")
+    )
+    return redirect(_with_query(next_url, review_ok=decision))
+
+
+@require_POST
+@login_required
+def doc_review_resubmit(request, doc_id: int):
+    """未通过稿件重新提交审核：记者/有编辑权者发起，轮次 +1。"""
+    get_object_or_404(Doc, pk=doc_id)
+    default = reverse("docs_edit", args=[doc_id])
+    try:
+        review_service.resubmit(doc_id, request.user)
+    except review_service.ReviewError as exc:
+        return _review_error_redirect(
+            request, doc_id, exc.code, request.POST.get("next") or default
+        )
+    next_url = _safe_next(
+        request, request.POST.get("next") or "", default
+    )
+    return redirect(_with_query(
+        next_url, review_ok=review_service.DECISION_RESUBMIT
+    ))
 
 @require_POST
 @login_required

@@ -237,6 +237,13 @@ def save_group(key: str, label: str, perms) -> None:
 def delete_group(key: str) -> None:
     if key in perms_cat.DEFAULT_GROUPS:
         return  # 内置组不允许删除，只能改权限
+    from core.models import ReviewStage
+
+    stage = ReviewStage.objects.filter(groups__name=key).first()
+    if stage is not None:
+        raise ValueError(
+            "该身份组已被审核流程阶段「%s」绑定，请先解除绑定" % stage.name
+        )
     Group.objects.filter(name=key).delete()
     bust_cache()
 

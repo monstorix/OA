@@ -15,7 +15,6 @@ from core.doclist import (
     collaborator_map,
     fmt_datetime,
     fmt_play_date,
-    status_of,
     tag_map,
 )
 from core.models import Doc, OAUser, Rundown, RundownItem
@@ -39,7 +38,9 @@ def _tag_parts(tags: list[dict]) -> tuple[str, str]:
 
 
 def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
-              tags: dict[int, list[dict]]) -> dict[str, str]:
+              tags: dict[int, list[dict]], snapshot=None) -> dict[str, str]:
+    from core import review as review_service
+
     platform = platform_service.platform_for_doc(doc.platform)
     main_name = users.get(doc.reporter_id, "")
     coops = list(collabs.get(doc.id, {}).get("names", []))
@@ -48,7 +49,7 @@ def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],
     tags_text = "、".join([name for name in [type_name, columns] if name])
     gjdate = fmt_play_date(doc.play_at) or ""
     subdate = fmt_datetime(doc.submitted_at) or ""
-    status = {1: "已通过", 2: "未通过"}.get(status_of(doc.status), "未审")
+    status = review_service.basic_state(doc, snapshot)["status_text"]
     return {
         "title": doc.title or "",
         "reporter": reporter,
@@ -75,8 +76,11 @@ def doc_meta_map(doc_ids) -> dict[int, dict[str, str]]:
     main_map = {doc.id: doc.reporter_id for doc in docs}
     collabs = collaborator_map(ids, main_map)
     tags = tag_map(ids)
+    from core import review as review_service
+
+    snapshot = review_service.load_snapshot()
     return {
-        doc.id: _doc_meta(doc, users, collabs, tags)
+        doc.id: _doc_meta(doc, users, collabs, tags, snapshot)
         for doc in docs
     }
 

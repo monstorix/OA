@@ -123,9 +123,14 @@ def _docform_items(context: dict, docs, overrides: dict | None = None) -> list[d
     ``overrides`` 是打印校订层（``{doc_id: {field: value}}``），只在本次
     渲染时覆盖取值，不触碰稿件本身。
     """
+    from core import review as review_service
+
+    review_snapshot = review_service.load_snapshot()
     items = []
     for index, doc in enumerate(docs, start=1):
-        values = _doc_values(doc, title_prefix_for("docform"))
+        values = _doc_values(
+            doc, title_prefix_for("docform"), snapshot=review_snapshot
+        )
         correction = (overrides or {}).get(str(doc.id), {})
         platform = platform_service.platform_for_doc(doc.platform)
         if "platform" in correction:
@@ -376,10 +381,14 @@ def docform_proof_data(request):
     if not docs:
         return JsonResponse({"ok": False, "msg": "没有可校订的稿件"}, status=400,
                             json_dumps_params={"ensure_ascii": False})
+    from core import review as review_service
+
+    review_snapshot = review_service.load_snapshot()
     rows = []
     for index, doc in enumerate(docs, start=1):
         doc_values = _doc_values(
-            doc, title_prefix_for("docform"), with_content=False)
+            doc, title_prefix_for("docform"), with_content=False,
+            snapshot=review_snapshot)
         status = to_int(doc.status, 0)
         platform = platform_service.platform_for_doc(doc.platform)
         rows.append({

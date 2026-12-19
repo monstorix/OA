@@ -50,8 +50,10 @@ def _doc_values(
     doc: Doc,
     title_prefix: str,
     with_content: bool = True,
+    snapshot=None,
 ) -> dict[str, str]:
     from core import platforms as platform_service
+    from core import review as review_service
 
     main_id = doc.reporter_id or 0
     main_name = OAUser.objects.filter(pk=main_id).values_list("username", flat=True).first() or ""
@@ -72,8 +74,7 @@ def _doc_values(
     )
     title_show = prefix + (doc.title or "")
     tag_values = [name for name in [type_tag, *col_tags] if name]
-    status = to_int(doc.status, 0)
-    status_text = {1: "已通过", 2: "未通过"}.get(status, "未审")
+    status_text = review_service.basic_state(doc, snapshot)["status_text"]
     return {
         # 这些值会直接写入 DOCX/XLSX；旧库残留的控制字符在此统一收敛，
         # 避免单条脏数据让整份审播单导出/打印失败。

@@ -19,10 +19,11 @@ from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
 from core.decorators import require_perm
-from core.doclist import collaborator_map, fmt_datetime, fmt_play_date, status_of, tag_map
+from core.doclist import collaborator_map, fmt_datetime, fmt_play_date, tag_map
 from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core import office_pdf, platforms as platform_service, rbac, search_index
+from core import review as review_service
 from core import scope as doc_scope
 from core import htmlsan
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
@@ -195,8 +196,10 @@ def doc_search(request):
                 ).values_list("doc_id", flat=True)
             )
 
+        review_snapshot = review_service.load_snapshot()
         for doc in docs:
-            status = status_of(doc.status)
+            state = review_service.basic_state(doc, review_snapshot)
+            status = state["status"]
             dtype = doc.platform_id or platform_service.default_code()
             platform = platform_service.platform_for_doc(doc.platform)
             own = is_editor or doc.reporter_id == user.id or doc.id in own_ids
@@ -209,6 +212,11 @@ def doc_search(request):
                     "play": fmt_play_date(doc.play_at),
                     "reporter": doc.reporter_name or "未知记者",
                     "status": status,
+                    "status_text": state["status_text"],
+                    "status_tip": state["status_tip"],
+                    "review_stale": state["stale"],
+                    "review_approved_ver": state["approved_ver"],
+                    "review_ver": state["ver"],
                     "type": dtype,
                     "platform_code": platform["code"],
                     "platform_name": platform["name"],
@@ -338,7 +346,8 @@ def doc_preview(request, doc_id: int):
     if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
         raise Http404
     platform = platform_service.platform_for_doc(doc.platform)
-    status = status_of(doc.status)
+    review_state = review_service.basic_state(doc)
+    status = review_state["status"]
     reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or "未知记者"
     tags = tag_map([doc.id]).get(doc.id, [])
     content = htmlsan.clean(doc.content or "")
@@ -356,7 +365,12 @@ def doc_preview(request, doc_id: int):
             "platform_icon": platform["icon"],
             "tags": tags,
             "status": status,
-            "status_text": {1: "已通过", 2: "未通过"}.get(status, "未审"),
+            "status_text": review_state["status_text"],
+            "status_tip": review_state["status_tip"],
+            "review_stale": review_state["stale"],
+            "review_stale_tip": review_state["stale_tip"],
+            "review_approved_ver": review_state["approved_ver"],
+            "review_ver": review_state["ver"],
             "content": content,
         },
     )

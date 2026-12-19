@@ -29,7 +29,8 @@ NAV_SECTIONS = (
         "items": (
             ("docs_list", "稿件库", "bi-folder2-open",
              {"docs_list", "docs_new", "docs_edit", "docs_save", "docs_new_check",
-              "docs_delete", "docs_review", "docs_edit_lock", "docs_batch_tag",
+              "docs_delete", "docs_review", "docs_review_action", "docs_review_resubmit",
+              "docs_edit_lock", "docs_batch_tag",
               "docs_batch_classify_preview", "docs_batch_classify_apply",
               "docs_classify_preview",
               "docs_batch_download", "docs_export_docx", "recycle_view",
@@ -70,6 +71,7 @@ NAV_SECTIONS = (
             ("user_list", "账号管理", "bi-people",
              {"user_list", "user_new", "user_edit", "user_delete"}, "users.manage"),
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
+            ("review_flows", "审核流程", "bi-diagram-3", {"review_flows"}, "roles.manage"),
             ("archive_view", "存储池管理", "bi-archive",
              {"archive_view", "archive_apply"}, "docs.archive.manage"),
             ("api_tokens", "API 管理", "bi-key",

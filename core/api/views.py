@@ -91,12 +91,31 @@ def _platform_brief(doc: Doc) -> dict:
     }
 
 
-def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str]) -> dict:
+def _review_brief(doc: Doc, snapshot=None) -> dict:
+    from core import review as review_service
+
+    state = review_service.basic_state(doc, snapshot)
+    return {
+        "stage": state["stage_name"],
+        "stage_order": state["stage_order"],
+        "round": state["round"],
+        "outdated": state["stale"],
+        "approved_ver": state["approved_ver"],
+    }
+
+
+def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str],
+              snapshot=None) -> dict:
+    review = _review_brief(doc, snapshot)
     return {
         "id": doc.id,
         "title": doc.title or "",
         "gjdata": fmt_date(doc.play_at),
         "status": int(doc.status or 0),
+        "review_stage": review["stage"],
+        "review_stage_order": review["stage_order"],
+        "review_round": review["round"],
+        "review_outdated": review["outdated"],
         "platform": _platform_brief(doc),
         "reporter": {
             "id": int(doc.reporter_id or 0),
@@ -173,7 +192,10 @@ def docs_list(request):
     docs = list(qs[offset:offset + page_size])
     tags = _tag_items([doc.id for doc in docs])
     names = _reporter_names(docs)
-    items = [_doc_item(doc, tags, names) for doc in docs]
+    from core import review as review_service
+
+    snapshot = review_service.load_snapshot()
+    items = [_doc_item(doc, tags, names, snapshot) for doc in docs]
 
     return envelope(
         {"items": items},
@@ -206,11 +228,16 @@ def doc_content(request, doc_id: int):
     mark_sync = (request.GET.get("sync") or "1") != "0"
     doc = _doc_or_404(doc_id, include_deleted, request.api_scope)
 
+    review = _review_brief(doc)
     data = {
         "id": doc.id,
         "title": doc.title or "",
         "gjdata": fmt_date(doc.play_at),
         "status": int(doc.status or 0),
+        "review_stage": review["stage"],
+        "review_stage_order": review["stage_order"],
+        "review_round": review["round"],
+        "review_outdated": review["outdated"],
         "platform": _platform_brief(doc),
         "ver": int(doc.ver or 1),
         "updated_at": fmt_datetime(doc.modtime or doc.submitted_at),

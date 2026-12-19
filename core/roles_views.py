@@ -81,8 +81,12 @@ def roles_page(request):
             if not delete_form.is_valid():
                 message, danger = delete_form.first_error, True
             else:
-                rbac.delete_group(delete_form.cleaned_data["key"])
-                return redirect(reverse("roles_page") + "?msg=deleted")
+                try:
+                    rbac.delete_group(delete_form.cleaned_data["key"])
+                except ValueError as exc:
+                    message, danger = str(exc), True
+                else:
+                    return redirect(reverse("roles_page") + "?msg=deleted")
         elif action == "save_users":
             for field, value in request.POST.items():
                 if field.startswith("user:"):
