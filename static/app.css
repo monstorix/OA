@@ -1149,23 +1149,32 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   background-color: color-mix(in srgb, var(--bs-theme-bg-subtle) 82%, var(--bs-bg-body));
 }
 .doc-stale-badge { font-weight: 600; }
-/* 审核直出按钮：白底 + 明显描边 + 悬停浅底，避免与无描边状态标签混淆 */
+/* 审核直出按钮：白底 + 明显描边 + 悬停浅底，避免与无描边状态标签混淆；
+   与状态徽章同高、压缩内距，使徽章与按钮在审稿列内保持单行 */
 .doc-review-actions .btn-subtle {
   --bs-btn-bg: var(--bs-bg-body);
   --bs-btn-border-color: color-mix(in srgb, currentColor 38%, transparent);
   --bs-btn-hover-bg: var(--bs-theme-bg-subtle);
   --bs-btn-hover-border-color: currentColor;
   --bs-btn-active-bg: var(--bs-theme-bg-subtle);
+  --bs-btn-min-height: 1.75rem;
+  --bs-btn-padding-y: .1rem;
+  --bs-btn-padding-x: .4rem;
+  --bs-btn-font-size: .75rem;
+  --bs-btn-gap: .15rem;
+  min-height: 1.75rem;
+  padding: .1rem .4rem;
+  font-size: .75rem;
   font-weight: 600;
 }
 .doc-review-note {
   display: flex;
   align-items: center;
   gap: .3rem;
-  margin-top: .35rem;
-  max-width: 16rem;
-  font-size: .74rem;
-  line-height: 1.4;
+  margin-top: .2rem;
+  max-width: 100%;
+  font-size: .72rem;
+  line-height: 1.3;
   overflow: hidden;
 }
 .doc-review-note.is-success { --doc-note-tone: var(--bs-success-fg); }
@@ -1173,16 +1182,18 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-review-note.is-warning { --doc-note-tone: var(--bs-warning-fg); }
 .doc-review-note.is-info { --doc-note-tone: var(--bs-info-fg); }
 .doc-review-note.is-secondary { --doc-note-tone: var(--bs-fg-3); }
+/* 意见摘要：去掉彩色描边胶囊，只保留语义色文字标签，降低审稿列色彩噪声 */
 .doc-review-note-tag {
   flex: 0 0 auto;
-  padding: .05rem .35rem;
-  border: 1px solid color-mix(in srgb, var(--doc-note-tone) 28%, transparent);
-  border-radius: var(--bs-radius-5);
-  background: color-mix(in srgb, var(--doc-note-tone) 10%, var(--bs-bg-body));
   color: var(--doc-note-tone);
   font-size: .68rem;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.3;
+}
+.doc-review-note-tag::after {
+  content: "：";
+  color: var(--bs-fg-3);
+  font-weight: 400;
 }
 .doc-review-note-text {
   flex: 1 1 auto;
@@ -1474,12 +1485,12 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   white-space: nowrap;
 }
 
-/* 列表审稿列：状态徽章 + 直出按钮，一行放不下时自动换行，不再挤压 */
+/* 列表审稿列：状态徽章 + 直出按钮，紧凑排布优先同行，极窄或复审多徽章时才换行 */
 .doc-review-cell-inner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .35rem .4rem;
+  gap: .25rem .35rem;
 }
 .doc-review-actions {
   display: inline-flex;

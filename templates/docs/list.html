@@ -156,7 +156,7 @@
                         <button class="btn-subtle theme-success btn-sm" type="submit"
                                 title="{% if row.review_stale %}复审通过（确认新版正文）{% else %}通过{% endif %}"
                                 aria-label="{% if row.review_stale %}复审通过{% else %}通过{% endif %}">
-                          <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{% if row.review_stale %}复审通过{% else %}通过{% endif %}
+                          <i class="bi bi-check-lg" aria-hidden="true"></i>{% if row.review_stale %}复审通过{% else %}通过{% endif %}
                         </button>
                       </form>
                       <button class="btn-subtle theme-danger btn-sm" type="button"
@@ -167,7 +167,7 @@
                               data-review-next="{{ next_url }}"
                               data-review-stage="{{ row.review_stage_name }}"
                               data-review-stale="{% if row.review_stale %}1{% else %}0{% endif %}">
-                        <i class="bi bi-x-lg me-1" aria-hidden="true"></i>{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}
                       </button>
                     </div>
                   {% endif %}

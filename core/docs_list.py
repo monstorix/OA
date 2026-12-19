@@ -46,9 +46,15 @@ ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一�
 SORT_KEYS = {"id", "play", "submit", "reporter"}
 
 
-def _comment_excerpt(text, limit: int = 42) -> str:
-    """列表里的最新意见摘要：压缩空白并截断，完整内容放 title 属性。"""
+def _comment_excerpt(text, limit: int = 42, label: str = "") -> str:
+    """列表里的最新意见摘要：压缩空白、去掉与标签重复的前缀并截断，完整内容放 title 属性。"""
     clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if label:
+        for sep in ("：", ":"):
+            prefix = label + sep
+            if clean.startswith(prefix):
+                clean = clean[len(prefix):].strip()
+                break
     if len(clean) <= limit:
         return clean
     return clean[:limit - 1] + "…"
@@ -187,7 +193,10 @@ def doc_list(request):
                     user, doc, review_snapshot, state
                 ),
                 "review_note": note.get("comment") or "",
-                "review_note_short": _comment_excerpt(note.get("comment")),
+                "review_note_short": _comment_excerpt(
+                    note.get("comment"),
+                    label=review_service.DECISION_LABELS.get(note.get("decision"), ""),
+                ),
                 "review_note_label": review_service.DECISION_LABELS.get(
                     note.get("decision"), ""
                 ),
