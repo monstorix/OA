@@ -402,11 +402,13 @@ def test_list_menu_trigger_and_status_correction(db):
 
     doc = _save_doc(rep_client, "状态更正测试稿")
 
-    # 列表审稿列改为单个菜单触发器，不再徽章 + 两个按钮并排
+    # 列表审稿列保留直出通过/不通过按钮，显示信息收敛到稿件列
     list_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
-    assert "doc-review-trigger" in list_html
-    assert 'data-bs-toggle="menu"' in list_html
-    assert "不通过…" in list_html
+    assert "doc-review-trigger" not in list_html
+    assert "doc-review-actions" in list_html
+    assert reverse("docs_review_action", args=[doc.id]) in list_html
+    assert "不通过" in list_html
+    assert "doc-list-meta" in list_html
 
     edit_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
     assert "审核进度" in edit_html

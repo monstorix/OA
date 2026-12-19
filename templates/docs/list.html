@@ -118,12 +118,8 @@
           <thead>
             <tr>
               <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
-              <th scope="col" class="col-aux w-4-5">记录号</th>
-              <th scope="col" class="col-title">稿件标题</th>
-              <th scope="col" class="d-none lg:d-table-cell w-11">平台 / 标签</th>
-              <th scope="col" class="d-none md:d-table-cell w-6-5">记者</th>
-              <th scope="col" class="d-none md:d-table-cell w-9">播出 / 提交</th>
-              <th scope="col" class="w-8-5">审稿状态</th>
+              <th scope="col" class="col-title">稿件</th>
+              <th scope="col" class="w-16">审稿状态</th>
               <th scope="col" class="w-8-5">操作</th>
             </tr>
           </thead>
@@ -131,82 +127,74 @@
           {% for row in rows %}
             <tr>
               <td class="col-check"><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-              <td class="text-nowrap col-aux font-tabular-nums">{{ row.id }}</td>
               <td class="col-title">
-                {% if row.can_edit %}
-                  <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
-                     title="{{ row.title }}">{{ row.title }}</a>
-                {% else %}
-                  {# 只读他人稿：点标题即打开只读预览，而不是进编辑页被拒 #}
-                  <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
-                          title="{{ row.title }}（只读预览）">{{ row.title }}</button>
-                {% endif %}
-                {% if row.cold %}<span class="badge badge-subtle theme-warning ms-1">冷备</span>{% endif %}
-              </td>
-              <td class="d-none lg:d-table-cell">
-                <div class="d-flex flex-wrap gap-1">
-                  <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-                    <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
-                  </span>
-                  {% for tag in row.tags %}
-                    <span class="badge app-badge-tint" style="background:{{ tag.color }};"
-                          title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-                      <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
+                <div class="doc-list-title">
+                  <div class="doc-list-title-row">
+                    {% if row.can_edit %}
+                      <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
+                         title="{{ row.title }}">{{ row.title }}</a>
+                    {% else %}
+                      {# 只读他人稿：点标题即打开只读预览，而不是进编辑页被拒 #}
+                      <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
+                              title="{{ row.title }}（只读预览）">{{ row.title }}</button>
+                    {% endif %}
+                    {% if row.cold %}<span class="badge badge-subtle theme-warning">冷备</span>{% endif %}
+                  </div>
+                  <div class="doc-list-meta">
+                    <span class="doc-list-id font-tabular-nums">#{{ row.id }}</span>
+                    <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
+                      <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
                     </span>
-                  {% endfor %}
+                    {% for tag in row.tags %}
+                      <span class="badge app-badge-tint" style="background:{{ tag.color }};"
+                            title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
+                        <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
+                      </span>
+                    {% endfor %}
+                    <span class="doc-list-meta-item">
+                      <i class="bi bi-person" aria-hidden="true"></i>{{ row.reporter }}
+                      {% if row.extra_count %}
+                        <span class="badge badge-subtle theme-secondary" title="合作记者：{{ row.extra_names }}">
+                          <i class="bi bi-people me-1"></i>{{ row.extra_count }}
+                        </span>
+                      {% endif %}
+                    </span>
+                    <span class="doc-list-meta-item font-tabular-nums"
+                          title="播出 {{ row.play|default:'—' }}；提交 {{ row.submit|default:'—' }}">
+                      <span class="app-time-tag">播</span>{{ row.play|default:"—" }}
+                      <span class="app-time-tag ms-2">提</span>{{ row.submit|default:"—" }}
+                    </span>
+                  </div>
                 </div>
               </td>
-              <td class="d-none md:d-table-cell">
-                {{ row.reporter }}
-                {% if row.extra_count %}
-                  <span class="badge badge-subtle theme-secondary ms-1" title="合作记者：{{ row.extra_names }}">
-                    <i class="bi bi-people me-1"></i>{{ row.extra_count }}
-                  </span>
-                {% endif %}
-              </td>
-              <td class="text-nowrap d-none md:d-table-cell">
-                <div class="app-time-line font-tabular-nums" title="播出 {{ row.play|default:'—' }}；提交 {{ row.submit|default:'—' }}">
-                  <span class="app-time-tag">播</span><span>{{ row.play_short|default:"—" }}</span>
-                </div>
-                <div class="app-time-line font-tabular-nums" title="提交 {{ row.submit|default:'—' }}">
-                  <span class="app-time-tag">提</span><span>{{ row.submit_short|default:"—" }}</span>
-                </div>
-              </td>
-              <td class="text-nowrap">
-                {% if row.can_review %}
-                  <div class="position-relative d-inline-block">
-                    <button type="button" class="doc-review-trigger"
-                            data-bs-toggle="menu" data-bs-container="body" data-bs-boundary="viewport"
-                            aria-expanded="false" aria-haspopup="menu"
-                            title="点击执行审核操作{% if row.review_stage_name %}（当前阶段：{{ row.review_stage_name }}）{% endif %}">
-                      {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
-                      <i class="bi bi-chevron-down doc-review-trigger-caret" aria-hidden="true"></i>
-                    </button>
-                    <div class="menu">
-                      <div class="small fg-3 px-2 py-1">
-                        {% if row.review_stale %}通过后正文已修改，需复审确认{% else %}{{ row.status_text }}{% if row.review_stage_name %} · {{ row.review_stage_name }}{% endif %}{% endif %}
-                      </div>
-                      <form method="post" action="{% url 'docs_review_action' row.id %}">
+              <td class="doc-review-cell">
+                <div class="doc-review-cell-inner">
+                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
+                  {% if row.can_review %}
+                    <div class="doc-review-actions">
+                      <form method="post" action="{% url 'docs_review_action' row.id %}" class="d-inline">
                         {% csrf_token %}
                         <input type="hidden" name="decision" value="approve">
                         <input type="hidden" name="next" value="{{ next_url }}">
-                        <button class="menu-item" type="submit">
-                          <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{% if row.review_stale %}复审通过（确认新版正文）{% else %}通过{% endif %}
+                        <button class="btn-subtle theme-success btn-sm" type="submit"
+                                title="{% if row.review_stale %}复审通过（确认新版正文）{% else %}通过{% endif %}"
+                                aria-label="{% if row.review_stale %}复审通过{% else %}通过{% endif %}">
+                          <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{% if row.review_stale %}复审通过{% else %}通过{% endif %}
                         </button>
                       </form>
-                      <button type="button" class="menu-item"
+                      <button class="btn-subtle theme-danger btn-sm" type="button"
+                              title="{% if row.review_stale %}复审不通过（填写意见）{% else %}不通过（填写意见）{% endif %}"
+                              aria-label="{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}"
                               data-review-act="reject"
                               data-review-url="{% url 'docs_review_action' row.id %}"
                               data-review-next="{{ next_url }}"
                               data-review-stage="{{ row.review_stage_name }}"
                               data-review-stale="{% if row.review_stale %}1{% else %}0{% endif %}">
-                        <i class="bi bi-x-lg me-1" aria-hidden="true"></i>{% if row.review_stale %}复审不通过…{% else %}不通过…{% endif %}
+                        <i class="bi bi-x-lg me-1" aria-hidden="true"></i>{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}
                       </button>
                     </div>
-                  </div>
-                {% else %}
-                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
-                {% endif %}
+                  {% endif %}
+                </div>
               </td>
               <td class="text-nowrap">
                 <div class="d-flex align-items-center gap-1">
