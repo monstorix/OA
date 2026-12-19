@@ -615,6 +615,9 @@ main { overflow-x: clip; }
 /* 密集列表：行高再收一档（检索结果这类「列多、要看很多行」的表） */
 .app-table--compact { --bs-table-cell-padding-y: .4rem; }
 
+/* 操作列按内容收缩：不写死宽度，也不吸收表格余宽，剩余宽度全部留给标题列 */
+.app-table .col-ops { width: 1%; white-space: nowrap; }
+
 /* 检索命中高亮：默认 yellow 太重，压成品牌浅底 */
 .app-table mark {
   padding: 0 .15em;
@@ -1197,7 +1200,9 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 
 /* 列表稿件列：标题 + 元数据（标签芯片/事实信息）。
    移动端堆叠卡片保持「标题 → 标签 → 事实」三层，便于触摸阅读；
-   桌面端表格将标签与事实合并为一行自适应排列，控制行高与滚动量。 */
+   桌面端（≥1280px）并入同一行：标题占满剩余宽度并单行省略，标签与事实
+   收为右侧单行元数据带，压缩行高；中等宽度（1024–1279px）保留标题一行 + 定高
+   单行元数据，避免元数据换行导致行高跳动。 */
 .doc-list-title { min-width: 0; }
 .doc-list-title-row {
   display: flex;
@@ -1220,12 +1225,20 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .25rem .9rem;
   margin-top: .25rem;
 }
+/* 桌面折叠标签：前 2 个标签 + 「+N」徽标，其余标签仅移动端展开显示 */
+.doc-list-tag-rest { display: none; }
+@container (width < 768px) {
+  .doc-list-tag-rest { display: contents; }
+  .doc-list-tag-more { display: none; }
+}
+/* 桌面紧凑事实前缀（播 / 提），移动端保留完整「播出 / 提交」 */
+.doc-list-fact-short { display: none; }
 @container (width >= 768px) {
   .doc-list-meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .2rem .85rem;
+    gap: .2rem .65rem;
     margin-top: .25rem;
   }
   .doc-list-meta > .doc-list-chips {
@@ -1234,10 +1247,63 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     margin-top: 0;
   }
   .doc-list-meta > .doc-list-facts {
-    flex: 1 1 18rem;
+    flex: 0 1 auto;
     min-width: 0;
     margin-top: 0;
-    gap: .2rem .7rem;
+    gap: .2rem .6rem;
+  }
+  .doc-list-meta--dense .doc-list-fact-label { display: none; }
+  .doc-list-meta--dense .doc-list-fact-short {
+    display: inline;
+    color: var(--bs-fg-3);
+    font-size: .72rem;
+    line-height: 1.4;
+  }
+}
+@container (width >= 1024px) {
+  .doc-list-meta {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .doc-list-meta > .doc-list-chips,
+  .doc-list-meta > .doc-list-facts {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@container (width >= 1280px) {
+  .doc-list-title {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+  }
+  .doc-list-title-row {
+    flex: 1 1 12rem;
+    min-width: 12rem;
+    flex-wrap: nowrap;
+  }
+  .doc-list-title-row > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-list-title-row > .badge { flex: 0 0 auto; }
+  .doc-list-title-row .app-title-link {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-line-clamp: unset;
+  }
+  .doc-list-meta {
+    flex: 0 1 auto;
+    max-width: 60%;
+    margin-top: 0;
   }
 }
 .doc-list-fact {

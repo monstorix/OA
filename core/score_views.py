@@ -19,7 +19,7 @@ from django.urls import reverse
 
 from core import rbac
 from core.decorators import require_perm
-from core.doclist import fmt_datetime, fmt_play_date, tag_map
+from core.doclist import fmt_datetime, fmt_play_date, short_datetime, tag_map
 from core.forms import ScoreSaveForm
 from core.http_utils import xlsx_response
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
@@ -197,6 +197,8 @@ def score_page(request):
             "review_ver": state["ver"],
             "play_date": fmt_play_date(doc.play_at),
             "submit_date": fmt_datetime(doc.submitted_at),
+            "play_short": short_datetime(fmt_play_date(doc.play_at)),
+            "submit_short": short_datetime(fmt_datetime(doc.submitted_at)),
             "platform_code": platform["code"],
             "platform_name": platform["name"],
             "platform_color": platform["color"],

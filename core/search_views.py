@@ -19,7 +19,7 @@ from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
 from core.decorators import require_perm
-from core.doclist import collaborator_map, fmt_datetime, fmt_play_date, tag_map
+from core.doclist import collaborator_map, fmt_datetime, fmt_play_date, short_datetime, tag_map
 from core import doclist as doclist_mod
 from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core import office_pdf, platforms as platform_service, rbac, search_index
@@ -210,6 +210,8 @@ def doc_search(request):
                     "title_html": _highlight(doc.title or "", kw),
                     "submit": fmt_datetime(doc.submitted_at),
                     "play": fmt_play_date(doc.play_at),
+                    "submit_short": short_datetime(fmt_datetime(doc.submitted_at)),
+                    "play_short": short_datetime(fmt_play_date(doc.play_at)),
                     "reporter": doc.reporter_name or "未知记者",
                     "status": status,
                     "status_text": state["status_text"],
