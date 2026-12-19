@@ -15,7 +15,7 @@ from core import platforms as platform_service
 from core import rbac
 from core.common import to_int
 from core.decorators import require_perm
-from core.models import Doc, Platform, ReviewFlow, ReviewStage
+from core.models import Doc, Platform, ReviewFlow, ReviewPreset, ReviewStage
 
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 
@@ -26,6 +26,7 @@ _FLASH_MESSAGES = {
     "created_stage": "审核阶段已添加。",
     "saved_stage": "审核阶段已保存。",
     "deleted_stage": "审核阶段已删除。",
+    "saved_presets": "常用审核意见已保存。",
 }
 
 
@@ -188,6 +189,30 @@ def _handle_post(request) -> tuple[str, bool]:
                 _apply_groups(stage, _selected_groups(request))
             return _FLASH_MESSAGES["saved_stage"], False
 
+        if action == "save_presets":
+            raw = request.POST.get("presets") or ""
+            texts: list[str] = []
+            seen: set[str] = set()
+            for line in raw.splitlines():
+                text = line.strip()
+                if not text:
+                    continue
+                if len(text) > 60:
+                    raise ValueError("单条常用意见不能超过 60 字")
+                if text in seen:
+                    continue
+                seen.add(text)
+                texts.append(text)
+                if len(texts) > 12:
+                    raise ValueError("常用意见最多设置 12 条")
+            with transaction.atomic():
+                ReviewPreset.objects.all().delete()
+                ReviewPreset.objects.bulk_create([
+                    ReviewPreset(text=text, sortno=index * 10)
+                    for index, text in enumerate(texts)
+                ])
+            return _FLASH_MESSAGES["saved_presets"], False
+
         if action == "delete_stage":
             stage = ReviewStage.objects.select_related("flow").filter(
                 pk=to_int(request.POST.get("stage_id"), 0)
@@ -266,6 +291,9 @@ def review_flows(request):
             "flows": _flow_rows(),
             "groups": rbac.group_list(force=True),
             "platforms": platform_service.choices(include_disabled=True),
+            "reject_presets_text": "\n".join(
+                ReviewPreset.objects.order_by("sortno", "id").values_list("text", flat=True)
+            ),
             "message": message or flash,
             "danger": danger,
         },

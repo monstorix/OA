@@ -22,7 +22,7 @@ from django.urls import reverse
 
 from core import rbac, review as review_service
 from core.auth import populate_session
-from core.models import Doc, DocReview, OAUser, ReviewFlow, ReviewStage
+from core.models import Doc, DocReview, OAUser, ReviewFlow, ReviewPreset, ReviewStage
 
 pytestmark = pytest.mark.integration
 
@@ -507,6 +507,45 @@ def test_list_menu_trigger_and_status_correction(db):
     doc.refresh_from_db()
     assert int(doc.status) == 2
     assert int(doc.review_stage) == 0
+
+
+def test_review_presets_editable_on_config_page(db):
+    _admin, admin_client = _user_client("__rw_preset_admin__", "admin")
+    _editor, editor_client = _user_client("__rw_preset_editor__", "editor")
+
+    assert editor_client.get(reverse("review_flows")).status_code == 403
+    page = admin_client.get(reverse("review_flows")).content.decode("utf-8")
+    assert "审核常用意见" in page
+    assert "请补充信息来源并核实" in page
+    assert ReviewPreset.objects.exists()
+
+    saved = admin_client.post(reverse("review_flows"), {
+        "action": "save_presets",
+        "presets": "请核实来源\n\n请补充配图\n请核实来源\n",
+    })
+    assert saved.status_code == 302
+    assert list(
+        ReviewPreset.objects.order_by("sortno", "id").values_list("text", flat=True)
+    ) == ["请核实来源", "请补充配图"]
+
+    list_html = admin_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "请核实来源" in list_html
+    assert "请补充来源并核实" not in list_html
+
+    too_long = admin_client.post(reverse("review_flows"), {
+        "action": "save_presets", "presets": "长" * 61,
+    })
+    assert too_long.status_code == 200
+    assert "单条常用意见不能超过 60 字" in too_long.content.decode("utf-8")
+    assert ReviewPreset.objects.count() == 2
+
+    cleared = admin_client.post(reverse("review_flows"), {
+        "action": "save_presets", "presets": "",
+    })
+    assert cleared.status_code == 302
+    assert not ReviewPreset.objects.exists()
+    empty_list = admin_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "data-review-preset=" not in empty_list
 
 
 def test_legacy_review_endpoint_and_permissions(db):

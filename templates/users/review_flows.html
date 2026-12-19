@@ -24,6 +24,24 @@
   {% endif %}
 {% endif %}
 
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0">审核常用意见</h2>
+    <span class="small fg-3">不通过审核时在意见框中展示，供审核人一键追加</span>
+    <button type="submit" form="presetForm" class="btn-solid theme-primary btn-sm ms-auto">
+      <i class="bi bi-save me-1" aria-hidden="true"></i>保存常用意见
+    </button>
+  </div>
+  <form id="presetForm" method="post" action="{% url 'review_flows' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_presets">
+    <label class="form-label" for="reviewPresetsInput">常用意见（每行一条）</label>
+    <textarea class="form-control form-control-sm" id="reviewPresetsInput" name="presets"
+              rows="6" maxlength="4000" placeholder="每行一条，例如：请补充信息来源并核实">{{ reject_presets_text }}</textarea>
+    <div class="form-text">最多 12 条、每条 60 字以内；留空表示不显示快捷意见。</div>
+  </form>
+</section>
+
 {% if not flows %}
   <div class="card card-body text-center py-5">
     <i class="bi bi-diagram-3 fs-2xl fg-3" aria-hidden="true"></i>

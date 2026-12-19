@@ -638,6 +638,22 @@ class DocRevision(models.Model):
         ]
 
 
+class ReviewPreset(models.Model):
+    """审核不通过时的常用意见（按流程设置页维护，逐条排序展示）。"""
+
+    id = models.AutoField(primary_key=True)
+    text = models.CharField(max_length=100, unique=True)
+    sortno = models.IntegerField(default=0, db_default=0)
+
+    class Meta:
+        managed = True
+        db_table = "review_presets"
+        ordering = ["sortno", "id"]
+
+    def __str__(self) -> str:
+        return self.text or f"#{self.id}"
+
+
 class DocReview(models.Model):
     """稿件审核流水（只写不改）：记录每个阶段/轮次的通过、不通过与重新提交。
 

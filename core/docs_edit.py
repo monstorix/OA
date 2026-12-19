@@ -472,7 +472,7 @@ def doc_edit(request, doc_id: int = 0):
             "can_correct": can_correct,
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
-            "review_reject_presets": review_service.REJECT_PRESET_COMMENTS,
+            "review_reject_presets": review_service.reject_presets(),
             "next_url": request.get_full_path(),
             "submit_time": submit_time,
             "modder_name": modder_name,

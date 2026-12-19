@@ -278,7 +278,7 @@ def doc_list(request):
             "denied_msg": denied_msg,
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
-            "review_reject_presets": review_service.REJECT_PRESET_COMMENTS,
+            "review_reject_presets": review_service.reject_presets(),
             "status_filter": status_filter,
             "sort_key": sort_key,
             "sort_dir": sort_dir,

@@ -58,8 +58,9 @@ SUCCESS_MESSAGES = {
     DECISION_CORRECT: "审核状态已更正。",
 }
 
-# 不通过时的常用意见：审核对话框内一键追加，减少重复输入。
-REJECT_PRESET_COMMENTS = (
+# 不通过时的常用意见默认值（由 0032 迁移写入 review_presets，管理员可在
+# 「审核流程」设置页调整；表不可用时回退到这里，避免阻断页面渲染）。
+DEFAULT_REJECT_PRESET_COMMENTS = (
     "请补充信息来源并核实",
     "标题需精简或修改",
     "正文表述需调整",
@@ -67,6 +68,18 @@ REJECT_PRESET_COMMENTS = (
     "图片或视频素材需补充",
     "请与值班编辑确认口径",
 )
+
+
+def reject_presets() -> list[str]:
+    """当前生效的不通过常用意见（管理员配置为空则返回空列表）。"""
+    try:
+        from core.models import ReviewPreset
+
+        return list(
+            ReviewPreset.objects.order_by("sortno", "id").values_list("text", flat=True)
+        )
+    except DatabaseError:
+        return list(DEFAULT_REJECT_PRESET_COMMENTS)
 
 
 class ReviewError(Exception):
