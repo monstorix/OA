@@ -157,7 +157,7 @@
           <tr>
             <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
             <th scope="col">稿件</th>
-            <th scope="col" class="w-16">审稿状态</th>
+            <th scope="col" class="col-review">审稿状态</th>
             <th scope="col" class="col-ops">操作</th>
           </tr>
         </thead>
@@ -179,7 +179,7 @@
                 {% include "docs/_doc_row_meta.html" with row=row only %}
               </div>
             </td>
-            <td class="doc-review-cell" data-cell="审稿状态">
+            <td class="doc-review-cell col-review" data-cell="审稿状态">
               <div class="doc-review-cell-inner">
                 {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
               </div>

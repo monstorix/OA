@@ -1500,6 +1500,17 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   vertical-align: middle;
 }
 
+/* 桌面稿件列表：审稿状态列按内容收缩，内容与表头统一右对齐贴向操作列，
+   状态徽章/审核按钮与编辑按钮保持固定间距；标题列吸收剩余宽度，短标题不再
+   在审核状态与操作列之间留下大段空白。窄屏卡片布局仍走 <768px 容器规则。 */
+@container (width >= 768px) {
+  .doc-list-table .col-review { width: 1%; white-space: nowrap; }
+  .doc-list-table th.col-review,
+  .doc-list-table td.doc-review-cell { text-align: right; }
+  .doc-list-table .doc-review-cell-inner { flex-wrap: nowrap; justify-content: flex-end; }
+  .doc-list-table .doc-review-note { max-width: 12rem; margin-inline-start: auto; }
+}
+
 /* 通用移动端列表表格：使用 BS6 md:table-stacked，与 .table-responsive 容器宽度
    联动切换为卡片式堆叠；带勾选框（.col-check / .rd-sel-cell）的表格把勾选框
    固定在卡片左上角，不再依赖隐藏列来腾空间。 */
