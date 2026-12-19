@@ -872,7 +872,9 @@ main { overflow-x: clip; }
   min-height: calc(100vh - 13.5rem);
   min-height: calc(100dvh - 13.5rem);
 }
-.doc-edit > form {
+/* BS6 Alpha2 的 .d-none 不带 !important，这里的 display:flex 会覆盖隐藏表单
+   #docPrintForm（仅含隐藏域），使其在页头与编辑区之间占出空白；排除 .d-none */
+.doc-edit > form:not(.d-none) {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
