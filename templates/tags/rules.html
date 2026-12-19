@@ -16,7 +16,7 @@
     <div class="card-body">
       {% if test_samples %}
         <div class="table-responsive">
-          <table class="table table-hover table-sm app-table mb-0">
+          <table class="table table-hover table-sm app-table mb-0 app-stack-table md:table-stacked mobile-compact">
             <thead><tr><th scope="col" class="w-9-5">记录号</th><th scope="col">标题</th><th scope="col">命中依据</th></tr></thead>
             <tbody>
             {% for row in test_samples %}
@@ -46,7 +46,7 @@
   </header>
   {% if rules %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle">
+      <table class="table table-hover app-table align-middle app-stack-table md:table-stacked mobile-compact rules-table">
         <thead>
           <tr>
             <th scope="col">目标</th>
@@ -59,14 +59,14 @@
         <tbody>
         {% for row in rules %}
           <tr>
-            <td>
+            <td class="rules-target-cell">
               <span class="fw-semibold">{{ row.target }}</span>
               {% if row.group %}<span class="badge badge-subtle theme-info ms-1">互斥：{{ row.group }}</span>{% endif %}
               {% if row.note %}<div class="app-list-hint">{{ row.note }}</div>{% endif %}
             </td>
-            <td class="small">{{ row.condition }}</td>
-            <td class="font-tabular-nums">{{ row.priority }}</td>
-            <td>
+            <td class="small rules-condition-cell">{{ row.condition }}</td>
+            <td class="font-tabular-nums rules-priority-cell"><span class="mobile-inline-label">优先级 </span>{{ row.priority }}</td>
+            <td class="rules-status-cell">
               {% if row.enabled %}
                 <span class="badge badge-subtle theme-primary">启用</span>
               {% else %}
@@ -76,7 +76,7 @@
                 <span class="badge badge-subtle theme-info ms-1">自动补齐</span>
               {% endif %}
             </td>
-            <td class="text-nowrap">
+            <td class="text-nowrap rules-op-cell">
               <div class="doc-op-actions">
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?edit={{ row.id }}">编辑</a>
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?test={{ row.id }}">测试命中</a>
@@ -189,7 +189,7 @@
         </div>
         {% if scan_preview.sample %}
           <div class="table-responsive">
-            <table class="table table-hover table-sm app-table mb-0">
+            <table class="table table-hover table-sm app-table mb-0 app-stack-table md:table-stacked mobile-compact">
               <thead><tr><th scope="col" class="w-9-5">记录号</th><th scope="col">标题</th><th scope="col">将变更</th></tr></thead>
               <tbody>
               {% for row in scan_preview.sample %}

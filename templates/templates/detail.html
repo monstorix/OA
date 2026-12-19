@@ -205,7 +205,7 @@
   </header>
 
   <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle mb-0 app-table">
+    <table class="table table-sm table-hover align-middle mb-0 app-table app-stack-table md:table-stacked mobile-compact tpl-files-table">
       <thead>
         <tr>
           <th scope="col">名称</th>
@@ -219,7 +219,7 @@
       <tbody>
       {% for tpl in output_tpls %}
         <tr>
-          <td>
+          <td class="tpl-file-name-cell">
             <span class="fw-semibold">{{ tpl.name }}</span>
             <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
             {% if tpl.source_suffix %}
@@ -230,7 +230,7 @@
               <div class="app-list-hint theme-danger">文件缺失，建议重新上传</div>
             {% endif %}
           </td>
-          <td class="text-nowrap">
+          <td class="text-nowrap tpl-file-status-cell">
             {% if tpl.default %}
               <span class="badge badge-subtle theme-primary">默认</span>
             {% else %}
@@ -241,7 +241,7 @@
             {% endif %}
           </td>
           {% if not is_doc %}
-          <td class="text-nowrap">
+          <td class="text-nowrap tpl-file-policy-cell">
             <form method="post" action="{{ post_url }}" class="d-flex align-items-center gap-1">
               {% csrf_token %}
               <input type="hidden" name="action" value="file_policy">
@@ -258,9 +258,9 @@
             </form>
           </td>
           {% endif %}
-          <td class="text-nowrap d-none md:d-table-cell">{{ tpl.size }} KB</td>
-          <td class="text-nowrap d-none lg:d-table-cell">{{ tpl.time }}</td>
-          <td class="text-nowrap">
+          <td class="text-nowrap d-none md:d-table-cell tpl-file-size-cell">{{ tpl.size }} KB</td>
+          <td class="text-nowrap d-none lg:d-table-cell tpl-file-time-cell">{{ tpl.time }}</td>
+          <td class="text-nowrap tpl-file-op-cell">
             <div class="d-flex align-items-center gap-1">
               <a class="btn-outline theme-secondary btn-sm"
                  href="{{ download_base }}&download=tpl-{{ tpl.id }}">

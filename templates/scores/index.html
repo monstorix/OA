@@ -44,12 +44,19 @@
         </a>
       </div>
 
-      <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
+      <button class="btn-outline theme-secondary btn-sm app-adv-btn list-mobile-hide" type="button" data-bs-toggle="collapse"
               data-bs-target="#advScore" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
               aria-controls="advScore">
         <i class="bi bi-sliders me-1" aria-hidden="true"></i>高级筛选
         {% if adv_count %}<span class="badge">{{ adv_count }}</span>{% endif %}
         <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
+      </button>
+
+      <button type="button" class="btn-outline theme-secondary btn-sm list-mobile-filter-btn"
+              data-bs-toggle="dialog" data-bs-target="#scoreFilterModal"
+              aria-haspopup="dialog" aria-controls="scoreFilterModal">
+        <i class="bi bi-sliders me-1" aria-hidden="true"></i>筛选
+        {% if adv_count %}<span class="badge badge-subtle theme-primary ms-1">已筛选</span>{% endif %}
       </button>
 
       {% if active_filters %}
@@ -68,7 +75,7 @@
       </span>
     </div>
 
-    <div class="collapse{% if adv_active %} show{% endif %}" id="advScore">
+    <div class="collapse{% if adv_active %} show{% endif %} list-mobile-hide" id="advScore">
       <div class="app-adv-grid">
         <div>
           <label class="form-label" for="scoreReporter">记者</label>
@@ -108,7 +115,7 @@
       <input type="hidden" name="pairs" value="{{ pairs }}">
   {% endif %}
       <div class="table-responsive">
-        <table class="table table-hover table-sm app-table app-stack-table md:table-stacked">
+        <table class="table table-hover table-sm app-table app-stack-table md:table-stacked mobile-compact score-list-table">
           <thead>
             <tr>
               <th scope="col">稿件</th>
@@ -137,10 +144,10 @@
                   </div>
                 </div>
               </td>
-              <td class="text-nowrap" data-cell="审稿状态">
+              <td class="text-nowrap score-status-cell" data-cell="审稿状态">
                 {% include "docs/_status_badge.html" with s_status=row.status_code s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
               </td>
-              <td data-cell="参与记者与得分">
+              <td class="score-members-cell" data-cell="参与记者与得分">
                   {% if row.p_count == 0 %}
                     <span class="small fg-3">未绑定记者（不可计分）</span>
                   {% elif row.p_count > 3 %}
@@ -207,6 +214,40 @@
     <p class="form-text mb-0">仅统计提交时间在所选月份的可计分平台稿件（{{ scorable_names|default:"无" }}）。</p>
   </div>
 {% endif %}
+
+<dialog class="dialog dialog-scrollable list-filter-dialog" id="scoreFilterModal" aria-labelledby="scoreFilterLabel">
+  <form method="get" action="{% url 'scores' %}">
+    <input type="hidden" name="m" value="{{ month }}">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="scoreFilterLabel">筛选条件</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="mb-3">
+        <label class="form-label" for="sfScoreReporter">记者</label>
+        <select class="form-control form-control-sm" id="sfScoreReporter" name="jf">
+          <option value="0">全部记者</option>
+          {% for user in reporter_options %}
+            <option value="{{ user.id }}"{% if jf == user.id %} selected{% endif %}>{{ user.username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="sfScoreTag">标签</label>
+        <select class="form-control form-control-sm" id="sfScoreTag" name="tg">
+          <option value="0">全部标签</option>
+          {% for tag in tag_options %}
+            <option value="{{ tag.id }}"{% if tg == tag.id %} selected{% endif %}>{{ tag.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}">重置</a>
+      <button class="btn-solid theme-primary btn-sm" type="submit">应用</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog class="dialog dialog-scrollable" id="scoreHelp" aria-labelledby="scoreHelpLabel">
   <div class="dialog-header">

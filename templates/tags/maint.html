@@ -29,7 +29,7 @@
     </div>
   </header>
   <div class="table-responsive">
-    <table class="table table-hover app-table align-middle mb-0">
+    <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact maint-table">
       <thead>
         <tr>
           <th scope="col">平台</th>
@@ -45,31 +45,31 @@
       <tbody>
       {% for p in platforms %}
         <tr>
-          <td>
+          <td class="maint-platform-cell">
             <span class="badge app-badge-tint" style="background:{{ p.color }};">
               <i class="bi {{ p.icon }}"></i>{{ p.name }}
             </span>
             {% if p.is_default %}<span class="badge badge-subtle theme-info ms-1">默认</span>{% endif %}
           </td>
-          <td><code>{{ p.code }}</code></td>
-          <td class="font-tabular-nums">{{ p.doc_count }}</td>
-          <td>
+          <td class="maint-code-cell"><code>{{ p.code }}</code></td>
+          <td class="font-tabular-nums maint-count-cell"><span class="mobile-inline-label">稿件 </span>{{ p.doc_count }}</td>
+          <td class="maint-score-cell">
             {% if p.scorable %}
               <span class="badge badge-subtle theme-success">允许计分</span>
             {% else %}
               <span class="badge badge-subtle theme-secondary">不计分</span>
             {% endif %}
           </td>
-          <td class="small">{{ p.doctype_display }}</td>
-          <td class="font-tabular-nums">{{ p.sortno }}</td>
-          <td>
+          <td class="small maint-doctype-cell">{{ p.doctype_display }}</td>
+          <td class="font-tabular-nums maint-sort-cell"><span class="mobile-inline-label">排序 </span>{{ p.sortno }}</td>
+          <td class="maint-status-cell">
             {% if p.enabled %}
               <span class="badge badge-subtle theme-primary">启用</span>
             {% else %}
               <span class="badge badge-subtle theme-secondary">停用</span>
             {% endif %}
           </td>
-          <td class="text-nowrap">
+          <td class="text-nowrap maint-op-cell">
             <div class="d-flex flex-wrap align-items-center gap-1">
               <button type="button" class="btn-outline theme-secondary btn-sm"
                       data-bs-toggle="dialog" data-bs-target="#platformEdit-{{ p.code }}"

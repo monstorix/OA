@@ -130,10 +130,10 @@
           </button>
         </div>
         <div class="table-responsive">
-          <table class="table table-hover app-table app-table--compact">
+          <table class="table table-hover app-table app-table--compact app-stack-table md:table-stacked mobile-compact roles-users-table">
             <thead>
               <tr>
-                <th scope="col" class="w-3-5">ID</th>
+                <th scope="col" class="w-3-5 d-none md:d-table-cell">ID</th>
                 <th scope="col">用户名</th>
                 <th scope="col">当前身份组</th>
                 <th scope="col" class="w-10">指派为</th>
@@ -142,12 +142,12 @@
             <tbody>
             {% for u in users %}
               <tr>
-                <td class="text-nowrap">{{ u.id }}</td>
-                <td>{{ u.username }}</td>
-                <td>
+                <td class="text-nowrap d-none md:d-table-cell">{{ u.id }}</td>
+                <td class="role-user-cell">{{ u.username }}</td>
+                <td class="role-group-cell">
                   <span class="badge badge-subtle theme-secondary">{{ u.group_label }}</span>
                 </td>
-                <td>
+                <td class="role-select-cell">
                   <select class="form-control form-control-sm" name="user:{{ u.id }}"
                           aria-label="{{ u.username }} 的身份组">
                     <option value="">（默认：记者）</option>

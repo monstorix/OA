@@ -25,7 +25,7 @@
         <span class="badge badge-subtle theme-secondary">适用于：{{ active_token_group.applies_label }}</span>
       </div>
       <div class="table-responsive">
-        <table class="table table-sm table-hover app-table align-middle mb-0">
+        <table class="table table-sm table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-fields-table">
           <thead>
             <tr>
               <th scope="col" class="w-5-5">位置</th>
@@ -40,7 +40,7 @@
                 <td class="text-nowrap fg-3">{{ row.scope }}</td>
                 <td><code>{{ row.token }}</code></td>
                 <td>{{ row.label }}</td>
-                <td class="fg-3 small">{{ row.sample }}</td>
+                <td class="fg-3 small"><span class="mobile-inline-label">示例 </span>{{ row.sample }}</td>
               </tr>
             {% empty %}
               <tr><td colspan="4" class="fg-3">该分组暂无令牌。</td></tr>

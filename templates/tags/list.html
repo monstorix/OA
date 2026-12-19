@@ -46,7 +46,7 @@
       <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
     </header>
     <div class="table-responsive">
-      <table class="table table-hover app-table">
+      <table class="table table-hover app-table app-stack-table md:table-stacked mobile-compact tag-list-table">
         <thead>
           <tr>
             <th scope="col" class="d-none md:d-table-cell">ID</th>
@@ -61,26 +61,26 @@
         <tbody>
         {% for row in rows %}
           <tr class="tag-row">
-            <td class="d-none md:d-table-cell font-tabular-nums">{{ row.id }}</td>
-            <td>
+            <td class="d-none md:d-table-cell tag-id-cell font-tabular-nums">{{ row.id }}</td>
+            <td class="tag-preview-cell">
               <span id="prev{{ row.id }}"
                     class="badge app-badge-tint"
                     style="background:{{ row.color }};" data-tag-preview>
                 <i class="bi {% if row.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}" aria-hidden="true"></i><span data-tag-preview-text>{{ row.name }}</span>
               </span>
             </td>
-            <td>
+            <td class="tag-name-cell">
               <input form="fsave{{ row.id }}" class="form-control form-control-sm tag-field min-w-7" type="text" name="name"
                      maxlength="50" value="{{ row.name }}" data-orig="{{ row.name }}" disabled aria-label="标签名称">
             </td>
-            <td>
+            <td class="tag-kind-cell">
               <select form="fsave{{ row.id }}" name="kind" class="form-control form-control-sm tag-field" data-orig="{{ row.kind }}"
                       title="类型：每稿 1 个；专栏：可多值" aria-label="标签分类" disabled>
                 <option value="2"{% if row.kind == 2 %} selected{% endif %}>类型</option>
                 <option value="3"{% if row.kind == 3 %} selected{% endif %}>专栏</option>
               </select>
             </td>
-            <td>
+            <td class="tag-color-cell">
               <select form="fsave{{ row.id }}" name="color" class="form-control form-control-sm tag-field" data-orig="{{ row.color }}"
                       aria-label="背景色" disabled>
                 {% for p in palette %}
@@ -88,21 +88,29 @@
                 {% endfor %}
               </select>
             </td>
-            <td class="d-none md:d-table-cell">
+            <td class="d-none md:d-table-cell tag-usage-cell">
               {% if row.usage %}{{ row.usage }} 篇{% else %}<span class="fg-3">未使用</span>{% endif %}
             </td>
-            <td class="text-nowrap">
+            <td class="text-nowrap tag-op-cell m-op-cell">
               <div class="d-flex align-items-center gap-1">
-                <button type="button" class="btn-outline theme-secondary btn-sm tag-edit-btn">
-                  <i class="bi bi-pencil me-1"></i>编辑
+                <button type="button" class="btn-outline theme-secondary btn-sm tag-edit-btn"
+                        title="编辑标签" aria-label="编辑标签">
+                  <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
                 </button>
-                <button form="fsave{{ row.id }}" class="btn-solid theme-primary btn-sm tag-save-btn d-none" type="submit">
-                  <i class="bi bi-check-lg me-1"></i>保存
+                <button form="fsave{{ row.id }}" class="btn-solid theme-primary btn-sm tag-save-btn d-none" type="submit"
+                        title="保存修改" aria-label="保存修改">
+                  <i class="bi bi-check-lg me-1" aria-hidden="true"></i><span class="m-op-label">保存</span>
                 </button>
-                <button type="button" class="btn-outline theme-secondary btn-sm tag-cancel-btn d-none">取消</button>
+                <button type="button" class="btn-outline theme-secondary btn-sm tag-cancel-btn d-none"
+                        title="取消编辑" aria-label="取消编辑">
+                  <i class="bi bi-x-lg me-1" aria-hidden="true"></i><span class="m-op-label">取消</span>
+                </button>
                 <div class="position-relative tag-more">
                   <button type="button" class="btn-outline theme-secondary btn-sm"
-                          data-bs-toggle="menu" aria-expanded="false">更多</button>
+                          data-bs-toggle="menu" aria-expanded="false"
+                          title="更多操作" aria-label="更多操作">
+                    <i class="bi bi-three-dots" aria-hidden="true"></i><span class="m-op-label">更多</span>
+                  </button>
                   <div class="menu">
                     <button form="fsave{{ row.id }}" class="menu-item theme-danger" type="submit"
                             formaction="{% url 'tag_delete' row.id %}"

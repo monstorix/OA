@@ -37,28 +37,30 @@
 
 {% if rows %}
   <div class="table-responsive">
-      <table class="table table-hover app-table">
+      <table class="table table-hover app-table app-stack-table md:table-stacked mobile-compact user-list-table">
         <thead>
           <tr><th scope="col" class="d-none md:d-table-cell">ID</th><th scope="col">用户名</th><th scope="col">身份</th><th scope="col" class="d-none md:d-table-cell">主记稿件</th><th scope="col">操作</th></tr>
         </thead>
         <tbody>
         {% for row in rows %}
           <tr>
-            <td class="d-none md:d-table-cell font-tabular-nums">{{ row.id }}</td>
-            <td>{{ row.username }}{% if row.is_self %} <span class="badge badge-subtle theme-secondary">当前账号</span>{% endif %}</td>
-            <td><span class="badge badge-subtle {{ row.role_class }}">{{ row.group_label }}</span></td>
-            <td class="d-none md:d-table-cell">{{ row.doc_count }} 篇</td>
-            <td class="text-nowrap">
+            <td class="d-none md:d-table-cell user-id-cell font-tabular-nums">{{ row.id }}</td>
+            <td class="user-name-cell">{{ row.username }}{% if row.is_self %} <span class="badge badge-subtle theme-secondary">当前账号</span>{% endif %}</td>
+            <td class="user-role-cell"><span class="badge badge-subtle {{ row.role_class }}">{{ row.group_label }}</span></td>
+            <td class="d-none md:d-table-cell user-doc-count-cell">{{ row.doc_count }} 篇</td>
+            <td class="text-nowrap user-op-cell m-op-cell">
               <div class="d-flex align-items-center gap-1">
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_edit' row.id %}">
-                  <i class="bi bi-pencil me-1"></i>编辑
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_edit' row.id %}"
+                   title="编辑账号" aria-label="编辑账号">
+                  <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
                 </a>
                 {% if not row.is_self %}
                   <form method="post" action="{% url 'user_delete' row.id %}" class="d-inline"
                         data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
                     {% csrf_token %}
-                    <button class="btn-subtle theme-danger btn-sm" type="submit">
-                      <i class="bi bi-trash me-1"></i>删除
+                    <button class="btn-subtle theme-danger btn-sm" type="submit"
+                            title="删除账号" aria-label="删除账号">
+                      <i class="bi bi-trash me-1" aria-hidden="true"></i><span class="m-op-label">删除</span>
                     </button>
                   </form>
                 {% endif %}

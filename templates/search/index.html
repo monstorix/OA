@@ -30,7 +30,7 @@
 
   {# 次级：范围分段 + 高级筛选开关 + 已生效条件摘要 #}
   <div class="app-search-hero-bar">
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 list-mobile-hide">
       <span class="form-label small mb-0 text-nowrap">范围</span>
       <div class="btn-group btn-group-sm" role="group" aria-label="检索范围">
         <label class="btn-check btn-outline theme-primary">
@@ -45,12 +45,19 @@
       </div>
     </div>
 
-    <button class="btn-outline theme-secondary btn-sm app-adv-btn" type="button" data-bs-toggle="collapse"
+    <button class="btn-outline theme-secondary btn-sm app-adv-btn list-mobile-hide" type="button" data-bs-toggle="collapse"
             data-bs-target="#advFilters" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
             aria-controls="advFilters" id="advToggle">
       <i class="bi bi-sliders me-1" aria-hidden="true"></i>高级筛选
       {% if adv_count %}<span class="badge">{{ adv_count }}</span>{% endif %}
       <i class="bi bi-chevron-down ms-1 app-adv-caret" aria-hidden="true"></i>
+    </button>
+
+    <button type="button" class="btn-outline theme-secondary btn-sm list-mobile-filter-btn"
+            data-bs-toggle="dialog" data-bs-target="#searchFilterModal"
+            aria-haspopup="dialog" aria-controls="searchFilterModal">
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>筛选 / 排序
+      {% if adv_count %}<span class="badge badge-subtle theme-primary ms-1">已筛选</span>{% endif %}
     </button>
 
     {% if active_filters %}
@@ -62,7 +69,7 @@
   </div>
 
   {# 高级筛选：默认收起；有生效的高级条件时由服务端加 show，避免「条件看不见」 #}
-  <div class="collapse{% if adv_active %} show{% endif %}" id="advFilters">
+  <div class="collapse{% if adv_active %} show{% endif %} list-mobile-hide" id="advFilters">
     <div class="app-adv-grid">
       <div>
         <label class="form-label" for="srJzmc">记者</label>
@@ -128,7 +135,7 @@
     <header class="app-list-head">
       <h2 class="app-list-title">检索结果</h2>
       <span class="badge badge-subtle theme-secondary">共 {{ total }} 条 · 第 {{ page }}/{{ total_pages }} 页</span>
-      <div class="app-list-actions">
+      <div class="app-list-actions list-mobile-hide">
         <span class="form-label small mb-0 text-nowrap">排序</span>
         <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
           <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.id }}">
@@ -145,7 +152,7 @@
     </header>
 
     <div class="table-responsive">
-      <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked">
+      <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked mobile-compact doc-list-table">
         <thead>
           <tr>
             <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
@@ -208,6 +215,100 @@
     <div><a class="btn-solid theme-primary btn-sm" href="{% url 'doc_search' %}">清除条件</a></div>
   </div>
 {% endif %}
+
+  {# 移动端筛选与排序面板：范围、记者、平台、标签、日期与排序集中收进 dialog #}
+  <dialog class="dialog dialog-lg dialog-scrollable list-filter-dialog" id="searchFilterModal" aria-labelledby="searchFilterLabel">
+    <form method="get" action="{% url 'doc_search' %}">
+      <input type="hidden" name="q" value="1">
+      <input type="hidden" name="keyword" value="{{ kw }}">
+      <div class="dialog-header">
+        <h2 class="dialog-title h5" id="searchFilterLabel">筛选与排序</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+      </div>
+      <div class="dialog-body">
+        <div class="mb-3">
+          <span class="form-label d-block">范围</span>
+          <div class="d-flex flex-wrap gap-2" role="group" aria-label="检索范围">
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="scope" value=""{% if not scope %} checked{% endif %}>标题 + 正文
+            </label>
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="scope" value="title"{% if scope == 'title' %} checked{% endif %}>仅标题
+            </label>
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="scope" value="content"{% if scope == 'content' %} checked{% endif %}>仅正文
+            </label>
+          </div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label" for="sfReporter">记者</label>
+            <select class="form-control form-control-sm" name="reporter" id="sfReporter">
+              <option value="">全部记者</option>
+              {% for item in reporter_options %}
+                <option value="{{ item.name }}"{% if jzmc == item.name %} selected{% endif %}>{{ item.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="sfTag">标签</label>
+            <select class="form-control form-control-sm" name="tag" id="sfTag">
+              <option value="">全部标签</option>
+              {% for tag in tag_options %}
+                <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="mb-3">
+          <span class="form-label d-block">平台</span>
+          <div class="d-flex flex-wrap gap-2" role="group" aria-label="平台">
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="platform" value=""{% if not type_filter %} checked{% endif %}>全部
+            </label>
+            {% for item in platform_options %}
+              <label class="btn-check btn-outline theme-primary btn-sm">
+                <input type="radio" name="platform" value="{{ item.code }}"{% if type_filter == item.code %} checked{% endif %}>{{ item.label }}
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="mb-3">
+          <span class="form-label d-block">提交时间</span>
+          <div class="row g-2">
+            <div class="col-6">
+              <input class="form-control form-control-sm" type="date" name="from" value="{{ docdataks }}" aria-label="起始日">
+            </div>
+            <div class="col-6">
+              <input class="form-control form-control-sm" type="date" name="to" value="{{ docdatajs }}" aria-label="截止日">
+            </div>
+          </div>
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label" for="sfSort">排序</label>
+            <select class="form-control form-control-sm" name="sort" id="sfSort">
+              <option value=""{% if not sort_key %} selected{% endif %}>{% if kw and scope != 'content' %}相关度{% else %}默认{% endif %}</option>
+              <option value="id"{% if sort_key == 'id' %} selected{% endif %}>记录号</option>
+              <option value="submit"{% if sort_key == 'submit' %} selected{% endif %}>提交时间</option>
+              <option value="reporter"{% if sort_key == 'reporter' %} selected{% endif %}>记者</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label" for="sfDir">方向</label>
+            <select class="form-control form-control-sm" name="dir" id="sfDir">
+              <option value="desc"{% if sort_dir == 'desc' %} selected{% endif %}>降序</option>
+              <option value="asc"{% if sort_dir == 'asc' %} selected{% endif %}>升序</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'doc_search' %}">重置</a>
+        <button class="btn-solid theme-primary btn-sm" type="submit">应用</button>
+      </div>
+    </form>
+  </dialog>
 
 {% include "partials/preview_dialog.html" %}
 {% endblock %}

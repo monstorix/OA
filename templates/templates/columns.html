@@ -56,7 +56,7 @@
   </header>
   {% if columns %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle">
+      <table class="table table-hover app-table align-middle app-stack-table md:table-stacked mobile-compact columns-table">
         <thead>
           <tr>
             <th scope="col">栏目名称</th>
@@ -69,7 +69,7 @@
         <tbody>
         {% for col in columns %}
           <tr>
-            <td>
+            <td class="col-name-cell">
               <form id="colForm{{ col.id }}" method="post" action="{{ post_url }}">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="col_save">
@@ -78,11 +78,11 @@
                        maxlength="50" value="{{ col.name }}" aria-label="栏目名称" required>
               </form>
             </td>
-            <td>
+            <td class="col-sort-cell">
               <input class="form-control form-control-sm" form="colForm{{ col.id }}"
                      type="number" name="sortno" value="{{ col.sortno }}" aria-label="排序">
             </td>
-            <td>
+            <td class="col-tpl-cell">
               <select class="form-control form-control-sm" form="colForm{{ col.id }}"
                       name="template_code" aria-label="默认模板方案">
                 <option value=""{% if not col.template_code %} selected{% endif %}>未指定（全局默认）</option>
@@ -94,8 +94,8 @@
                 <div class="form-text theme-warning">方案不存在或已停用，将使用全局默认方案</div>
               {% endif %}
             </td>
-            <td><span class="badge badge-subtle theme-secondary">{{ col.usage }} 份</span></td>
-            <td class="text-nowrap">
+            <td class="col-usage-cell"><span class="badge badge-subtle theme-secondary">{{ col.usage }} 份</span></td>
+            <td class="text-nowrap col-op-cell">
               <button class="btn-outline theme-secondary btn-sm" type="submit" form="colForm{{ col.id }}">保存</button>
               <form method="post" action="{{ post_url }}" class="d-inline"
                     data-confirm="确定删除栏目「{{ col.name }}」吗？已建单不会被删除。" data-danger>

@@ -37,7 +37,7 @@
     </header>
 
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle">
+      <table class="table table-hover app-table align-middle app-stack-table md:table-stacked mobile-compact template-list-table">
         <thead>
           <tr>
             <th scope="col">表单类型</th>
@@ -52,25 +52,25 @@
         <tbody>
         {% for item in form_types %}
           <tr>
-            <td>
+            <td class="tpl-name-cell">
               <a class="app-title-link" href="{% url 'templates_type' item.code %}">
                 <i class="bi {{ item.icon|default:'bi-file-earmark-text' }} me-1" aria-hidden="true"></i>{{ item.name }}
               </a>
               <div class="app-list-hint"><code>{{ item.code }}</code></div>
             </td>
-            <td class="d-none md:d-table-cell">{{ item.source_label }}</td>
-            <td class="d-none lg:d-table-cell">
+            <td class="d-none md:d-table-cell tpl-source-cell">{{ item.source_label }}</td>
+            <td class="d-none lg:d-table-cell tpl-formats-cell">
               {% for fmt in item.formats %}
                 <span class="badge badge-subtle theme-secondary">{{ fmt }}</span>
               {% endfor %}
             </td>
-            <td class="text-nowrap">
+            <td class="text-nowrap tpl-count-cell">
               <span class="badge badge-subtle theme-primary">文字 {{ item.docx_count }}</span>
               {% if item.supports_xlsx %}
                 <span class="badge badge-subtle theme-secondary">表格 {{ item.xlsx_count }}</span>
               {% endif %}
             </td>
-            <td class="d-none lg:d-table-cell">
+            <td class="d-none lg:d-table-cell tpl-default-cell">
               {% if item.docx_default %}
                 <div class="app-list-hint">文字：{{ item.docx_default }}</div>
               {% endif %}
@@ -81,14 +81,14 @@
                 <span class="app-list-hint">内置版式</span>
               {% endif %}
             </td>
-            <td>
+            <td class="tpl-status-cell">
               {% if item.enabled %}
                 <span class="badge badge-subtle theme-primary">启用</span>
               {% else %}
                 <span class="badge badge-subtle theme-danger">停用</span>
               {% endif %}
             </td>
-            <td class="text-nowrap">
+            <td class="text-nowrap tpl-op-cell">
               <a class="btn-outline theme-primary btn-sm" href="{% url 'templates_type' item.code %}">
                 打开
               </a>

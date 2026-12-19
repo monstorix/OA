@@ -80,10 +80,10 @@
     </div>
 
     <div class="table-responsive">
-      <table class="table table-sm app-table align-middle mb-2">
+      <table class="table table-sm app-table align-middle mb-2 app-stack-table md:table-stacked mobile-compact review-stages-table">
         <thead>
           <tr>
-            <th scope="col" class="w-4">序号</th>
+            <th scope="col" class="w-4 d-none md:d-table-cell">序号</th>
             <th scope="col" class="w-10">阶段</th>
             <th scope="col" class="w-8">标识</th>
             <th scope="col">可审身份组</th>
@@ -94,10 +94,10 @@
         <tbody>
         {% for stage in flow.stages %}
           <tr>
-            <td class="font-tabular-nums">{{ stage.sortno }}</td>
-            <td>{{ stage.name }}</td>
-            <td><code>{{ stage.key }}</code></td>
-            <td>
+            <td class="font-tabular-nums d-none md:d-table-cell">{{ stage.sortno }}</td>
+            <td class="stage-name-cell">{{ stage.name }}</td>
+            <td class="stage-key-cell"><code>{{ stage.key }}</code></td>
+            <td class="stage-groups-cell">
               {% if stage.group_rows %}
                 {% for g in stage.group_rows %}
                   <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
@@ -106,14 +106,14 @@
                 <span class="small fg-3">不限</span>
               {% endif %}
             </td>
-            <td>
+            <td class="stage-status-cell">
               {% if stage.enabled %}
                 <span class="badge badge-subtle theme-success">启用</span>
               {% else %}
                 <span class="badge badge-subtle theme-secondary">停用</span>
               {% endif %}
             </td>
-            <td class="text-nowrap">
+            <td class="text-nowrap stage-op-cell">
               <div class="d-flex align-items-center gap-1">
                 <button type="button" class="btn-subtle theme-secondary btn-sm"
                         data-bs-toggle="dialog" data-bs-target="#stageEdit-{{ stage.id }}"
