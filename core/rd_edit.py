@@ -48,15 +48,74 @@ def _list_back(request) -> str:
     return value if value.startswith("/rundown/") else ""
 
 
-def _edit_redirect(rd_id: int, request, msg: str = ""):
+def _edit_redirect(rd_id: int, request, msg: str = "", focus: int = 0):
     params = []
     if msg:
         params.append(("msg", msg))
+    if focus:
+        params.append(("focus", str(focus)))
     back = _list_back(request)
     if back:
         params.append(("next", back))
     url = f"/rundown/{rd_id}/edit/"
     return redirect(url + ("?" + urlencode(params) if params else ""))
+
+def _save_posted_items(request, rd_id: int) -> int:
+    """先落盘 rdItemsForm 当前提交的行内编辑。
+
+    条目的新增、移动、删除与「应用栏目」都以整表表单提交；先保存已有行，
+    避免用户在多列文本框间编辑后点行尾操作时丢失未保存输入。
+    """
+    form = RundownSaveItemsForm(request.POST)
+    if not form.is_valid():
+        return 0
+    existing = set(
+        RundownItem.objects.filter(rundown_id=rd_id).values_list("id", flat=True)
+    )
+    order = [item_id for item_id in form.cleaned_data["rowOrder"] if item_id in existing]
+    if not order:
+        return 0
+    saved = 0
+    with transaction.atomic():
+        for seq, item_id in enumerate(order, start=1):
+            item_form = form.item_form(item_id)
+            item_form.is_valid()
+            values = item_form.cleaned_data
+            RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).update(
+                colname=values["colname"],
+                title=values["title"],
+                reporter=values["reporter"],
+                duration=values["duration"],
+                source=values["source"],
+                remark=values["remark"],
+                sortno=seq,
+            )
+            _register_col(values["colname"])
+            saved += 1
+    return saved
+
+def _save_meta_from_post(request, rd_id: int):
+    """「保存全部」提交时同步保存侧栏基本信息（md_* 隐藏字段）。"""
+    raw_title = request.POST.get("md_title")
+    if raw_title is None:
+        return
+    title = (raw_title or "").strip()[:100]
+    if not title:
+        return
+    colname = (request.POST.get("md_colname") or "").strip()[:50]
+    remark = (request.POST.get("md_remark") or "").strip()[:255]
+    values = {
+        "title": title,
+        "colname": colname,
+        "remark": remark,
+        "mod_time": datetime.now(),
+    }
+    if "md_template_code" in request.POST:
+        values["template_code"] = rd_templates.valid_profile_code(
+            request.POST.get("md_template_code")
+        )
+    Rundown.objects.filter(pk=rd_id).update(**values)
+    _register_col(colname)
 
 
 @login_required
@@ -118,6 +177,8 @@ def rd_meta(request, rd_id: int):
         return redirect("rd_list")
     form = RundownMetaForm(request.POST)
     if not form.is_valid():
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse({"ok": False, "msg": "标题不能为空"}, status=400)
         return _edit_redirect(rd_id, request)
     colname = form.cleaned_data["colname"]
     values = {
@@ -131,6 +192,16 @@ def rd_meta(request, rd_id: int):
         values["template_code"] = form.cleaned_data["template_code"]
     Rundown.objects.filter(pk=rd_id).update(**values)
     _register_col(colname)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse(
+            {
+                "ok": True,
+                "title": values["title"],
+                "colname": colname,
+                "remark": values["remark"],
+            },
+            json_dumps_params={"ensure_ascii": False},
+        )
     return _edit_redirect(rd_id, request, "saved")
 
 @require_POST
@@ -142,9 +213,15 @@ def rd_apply_col(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    if rundown.colname:
-        RundownItem.objects.filter(rundown_id=rd_id).update(colname=rundown.colname)
-        Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+    _save_posted_items(request, rd_id)
+    colname = (
+        (request.POST.get("md_colname") or request.POST.get("colname") or "").strip()[:50]
+        or rundown.colname
+    )
+    if colname:
+        RundownItem.objects.filter(rundown_id=rd_id).update(colname=colname)
+        Rundown.objects.filter(pk=rd_id).update(colname=colname, mod_time=datetime.now())
+        _register_col(colname)
     return _edit_redirect(rd_id, request, "appcol")
 
 @require_POST
@@ -156,6 +233,7 @@ def rd_add_item(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
+    _save_posted_items(request, rd_id)
     form = RundownItemForm(request.POST)
     form.is_valid()
     data = form.cleaned_data
@@ -163,7 +241,7 @@ def rd_add_item(request, rd_id: int):
     max_sort = (
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
-    RundownItem.objects.create(
+    item = RundownItem.objects.create(
         rundown_id=rd_id,
         sortno=max_sort + 1,
         item_type=1,
@@ -177,7 +255,7 @@ def rd_add_item(request, rd_id: int):
     )
     _register_col(colname)
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return _edit_redirect(rd_id, request)
+    return _edit_redirect(rd_id, request, focus=item.id)
 
 @require_POST
 @login_required
@@ -192,8 +270,23 @@ def rd_add_doc(request, rd_id: int):
     if not form.is_valid():
         return JsonResponse({"ok": False, "msg": form.first_error}, status=400)
     doc_id = form.cleaned_data["doc_id"]
-    if RundownItem.objects.filter(rundown_id=rd_id, doc_id=doc_id).exists():
-        return JsonResponse({"ok": True, "dup": True})
+    existing = RundownItem.objects.filter(rundown_id=rd_id, doc_id=doc_id).first()
+    if existing:
+        return JsonResponse(
+            {
+                "ok": True,
+                "dup": True,
+                "rundown": {
+                    "id": rundown.id,
+                    "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
+                    "title": rundown.title or "未命名串联单",
+                    "colname": existing.colname or rundown.colname or "",
+                    "sortno": existing.sortno,
+                    "url": reverse("rd_edit", args=[rundown.id]),
+                },
+            },
+            json_dumps_params={"ensure_ascii": False},
+        )
 
     prefix = rd_templates.title_prefix_for_rundown(rundown)
     snapshot = _doc_snapshot(doc_id, prefix)
@@ -203,7 +296,7 @@ def rd_add_doc(request, rd_id: int):
     max_sort = (
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
-    RundownItem.objects.create(
+    item = RundownItem.objects.create(
         rundown_id=rd_id,
         sortno=max_sort + 1,
         item_type=0,
@@ -216,7 +309,21 @@ def rd_add_doc(request, rd_id: int):
         remark="",
     )
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return JsonResponse({"ok": True, "dup": False})
+    return JsonResponse(
+        {
+            "ok": True,
+            "dup": False,
+            "rundown": {
+                "id": rundown.id,
+                "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
+                "title": rundown.title or "未命名串联单",
+                "colname": item.colname or rundown.colname or "",
+                "sortno": item.sortno,
+                "url": reverse("rd_edit", args=[rundown.id]),
+            },
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
 
 @require_POST
 @login_required
@@ -224,6 +331,7 @@ def rd_delete_item(request, rd_id: int, item_id: int):
     denied = _editor_area_guard(request)
     if denied:
         return denied
+    _save_posted_items(request, rd_id)
     RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).delete()
     Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return _edit_redirect(rd_id, request)
@@ -236,6 +344,7 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
         return denied
     if direction not in ("up", "down"):
         return _edit_redirect(rd_id, request)
+    _save_posted_items(request, rd_id)
     items = list(RundownItem.objects.filter(rundown_id=rd_id).order_by("sortno", "id"))
     index = next((i for i, item in enumerate(items) if item.id == item_id), -1)
     if index < 0:
@@ -248,7 +357,7 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
         for seq, item in enumerate(items, start=1):
             RundownItem.objects.filter(pk=item.id).update(sortno=seq)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
-    return _edit_redirect(rd_id, request)
+    return _edit_redirect(rd_id, request, focus=item_id)
 
 
 @require_POST
@@ -260,27 +369,9 @@ def rd_save_items(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
-    form = RundownSaveItemsForm(request.POST)
-    form.is_valid()
-    existing = set(RundownItem.objects.filter(rundown_id=rd_id).values_list("id", flat=True))
-    order = [item_id for item_id in form.cleaned_data["rowOrder"] if item_id in existing]
-    if not order:
+    saved = _save_posted_items(request, rd_id)
+    _save_meta_from_post(request, rd_id)
+    if not saved and not request.POST.get("md_title"):
         return _edit_redirect(rd_id, request, "saved")
-
-    with transaction.atomic():
-        for seq, item_id in enumerate(order, start=1):
-            item_form = form.item_form(item_id)
-            item_form.is_valid()
-            values = item_form.cleaned_data
-            RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).update(
-                colname=values["colname"],
-                title=values["title"],
-                reporter=values["reporter"],
-                duration=values["duration"],
-                source=values["source"],
-                remark=values["remark"],
-                sortno=seq,
-            )
-            _register_col(values["colname"])
-        Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+    Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return _edit_redirect(rd_id, request, "saved")

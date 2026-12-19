@@ -349,6 +349,36 @@
           <input type="hidden" id="doctypeTouched" name="doctypeTouched" value="0">
           {{ classify_data|json_script:"classifyData" }}
         </div>
+
+        {% if not is_new and can_use_rundown %}
+          <div class="card card-body doc-rundown-card">
+            <div class="doc-rundown-head d-flex flex-wrap align-items-center gap-2">
+              <h2 class="h6 mb-0">串联单</h2>
+              <span class="badge badge-subtle theme-secondary doc-rundown-count{% if not doc_rundowns %} d-none{% endif %}">{{ doc_rundowns|length }} 份</span>
+              <span class="small fg-3 doc-rundown-empty{% if doc_rundowns %} d-none{% endif %}">尚未加入</span>
+              {% if can_edit_rundown %}
+                <button type="button" class="btn-outline theme-secondary btn-sm ms-auto" id="docRdAddOpen"
+                        data-bs-toggle="dialog" data-bs-target="#docRdAddModal"
+                        aria-haspopup="dialog" aria-controls="docRdAddModal">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>加入
+                </button>
+              {% endif %}
+            </div>
+            <ul class="doc-rundown-list mb-0{% if not doc_rundowns %} d-none{% endif %}">
+              {% for item in doc_rundowns %}
+                <li class="doc-rundown-item" data-rd-id="{{ item.id }}">
+                  <span class="doc-rundown-date font-tabular-nums">{{ item.rdate|default:"—" }}</span>
+                  {% if item.url %}
+                    <a class="doc-rundown-title" href="{{ item.url }}" title="{{ item.title }}">{{ item.title }}</a>
+                  {% else %}
+                    <span class="doc-rundown-title" title="{{ item.title }}">{{ item.title }}</span>
+                  {% endif %}
+                  {% if item.colname %}<span class="doc-rundown-col">{{ item.colname }}</span>{% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
           </div>
         </dialog>
       </div>
@@ -506,6 +536,34 @@
         </div>
       </div>
     </dialog>
+  {% endif %}
+
+  {% if not is_new and can_edit_rundown %}
+    <dialog class="dialog dialog-lg dialog-scrollable" id="docRdAddModal" aria-labelledby="docRdAddLabel"
+            data-options-url="{% url 'rd_options' %}"
+            data-add-url-template="{% url 'rd_add_doc' 0 %}"
+            data-doc-id="{{ doc_id }}">
+      <div class="dialog-header">
+        <h2 class="dialog-title h5" id="docRdAddLabel">加入串联单</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+      </div>
+      <div class="dialog-body">
+        <p class="small fg-3 mb-2">选择目标串联单，当前稿件将追加到该单末尾：#{{ doc_id }} {{ title|truncatechars:60 }}</p>
+        <div class="input-group input-group-sm mb-2">
+          <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input type="text" class="form-control" id="docRdSearch"
+                 placeholder="筛选标题或栏目（留空＝最近 50 份）" autocomplete="off" aria-label="筛选串联单">
+          <button class="btn-outline theme-secondary" type="button" id="docRdSearchBtn">筛选</button>
+        </div>
+        <div class="list-group list-group-flush border rounded doc-rd-append-list" id="docRdList" aria-live="polite">
+          <div class="list-group-item fg-3">加载中…</div>
+        </div>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
+      </div>
+    </dialog>
+    {{ doc_rundown_ids|json_script:"docRundownIds" }}
   {% endif %}
 
   {% include "docs/_review_dialog.html" %}

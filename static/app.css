@@ -1706,6 +1706,55 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   font-weight: 600;
 }
 
+/* 编辑页侧栏：当前稿件所属串联单（无归属时保持单行简洁） */
+.doc-rundown-card {
+  --bs-card-spacer-y: .75rem;
+  --bs-card-spacer-x: .85rem;
+}
+.doc-rundown-head { min-height: 1.75rem; }
+.doc-rundown-list {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+  margin-top: .5rem;
+  padding: 0;
+  list-style: none;
+}
+.doc-rundown-item {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  font-size: .76rem;
+  line-height: 1.35;
+}
+.doc-rundown-date {
+  flex: 0 0 auto;
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+}
+.doc-rundown-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bs-fg-1);
+  font-weight: 600;
+  text-decoration: none;
+}
+a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: underline; }
+.doc-rundown-col {
+  flex: 0 0 auto;
+  max-width: 5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bs-fg-3);
+}
+.doc-rd-option-item { cursor: default; }
+.doc-rd-option-main { flex: 1 1 auto; min-width: 0; }
+
 /* 稿件记录弹窗：BS6 原生 tabs（审核记录 / 修改记录） */
 .doc-history-tabs {
   padding: .55rem .85rem 0;

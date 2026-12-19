@@ -301,32 +301,34 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="mb-3">
-        <label class="form-label" for="rdNewDate">播出日期</label>
-        <input class="form-control form-control-sm" id="rdNewDate" type="date" name="rdate" value="{{ today }}" required>
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label" for="rdNewDate">播出日期</label>
+          <input class="form-control form-control-sm" id="rdNewDate" type="date" name="rdate" value="{{ today }}" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="rdNewTpl">模板方案</label>
+          <select class="form-control form-control-sm" id="rdNewTpl" name="template_code">
+            <option value="">按栏目自动</option>
+            {% for tpl in template_options %}
+              <option value="{{ tpl.code }}">{{ tpl.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="rdNewTitle">标题</label>
+          <input class="form-control form-control-sm" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required>
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="rdColIn">整单栏目（可留空）</label>
+          <input class="form-control form-control-sm" type="text" name="colname" id="rdColIn" list="rdColList" maxlength="50">
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="rdNewRemark">备注（选填）</label>
+          <input class="form-control form-control-sm" id="rdNewRemark" type="text" name="remark" maxlength="255">
+        </div>
       </div>
-      <div class="mb-3">
-        <label class="form-label" for="rdNewTitle">标题</label>
-        <input class="form-control form-control-sm" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="rdColIn">整单栏目（可留空）</label>
-        <input class="form-control form-control-sm" type="text" name="colname" id="rdColIn" list="rdColList" maxlength="50">
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="rdNewTpl">模板方案</label>
-        <select class="form-control form-control-sm" id="rdNewTpl" name="template_code">
-          <option value="">按栏目自动</option>
-          {% for tpl in template_options %}
-            <option value="{{ tpl.code }}">{{ tpl.name }}</option>
-          {% endfor %}
-        </select>
-        <div class="form-text">留空时按栏目字典自动匹配；也可为本单固定一套方案。</div>
-      </div>
-      <div class="mb-0">
-        <label class="form-label" for="rdNewRemark">备注（选填）</label>
-        <input class="form-control form-control-sm" id="rdNewRemark" type="text" name="remark" maxlength="255">
-      </div>
+      <div class="form-text mt-2">模板方案留空时按栏目自动匹配；创建后进入编排工作台。</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">

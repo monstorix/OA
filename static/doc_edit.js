@@ -1563,3 +1563,150 @@ const returnToList = () => {
   }
   render();
 })();
+
+/* 编辑页侧栏：当前稿件所属串联单 + 快速加入指定串联单（不刷新页面，避免丢失编辑器未保存内容） */
+(function () {
+  const modal = document.getElementById('docRdAddModal');
+  if (!modal) { return; }
+  const list = document.getElementById('docRdList');
+  const search = document.getElementById('docRdSearch');
+  const searchBtn = document.getElementById('docRdSearchBtn');
+  const openBtn = document.getElementById('docRdAddOpen');
+  if (!list || !searchBtn) { return; }
+  const optionsUrl = modal.getAttribute('data-options-url') || '';
+  const addTpl = modal.getAttribute('data-add-url-template') || '';
+  const docId = modal.getAttribute('data-doc-id') || '';
+  const csrfEl = document.querySelector('#docForm input[name="csrfmiddlewaretoken"]');
+  const csrf = csrfEl ? csrfEl.value : '';
+  let addedIds = new Set();
+  try {
+    const idsEl = document.getElementById('docRundownIds');
+    const parsed = idsEl ? JSON.parse(idsEl.textContent || '[]') : [];
+    addedIds = new Set((parsed || []).map(Number));
+  } catch (err) { addedIds = new Set(); }
+
+  const esc = function (value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  };
+
+  const render = function (items) {
+    if (!items || !items.length) {
+      list.innerHTML = '<div class="list-group-item fg-3">没有匹配的串联单</div>';
+      return;
+    }
+    list.innerHTML = items.map(function (it) {
+      const id = Number(it.id);
+      const meta = [];
+      if (it.colname) { meta.push('栏目：' + esc(it.colname)); }
+      meta.push(esc(String(it.items != null ? it.items : 0)) + ' 条');
+      return '<div class="list-group-item d-flex flex-wrap align-items-center gap-2 doc-rd-option-item" data-rd-id="' + id + '">' +
+        '<div class="doc-rd-option-main">' +
+          '<div class="fw-semibold text-break">' + esc(it.rdate || '—') + ' · ' + esc(it.title || '未命名串联单') + '</div>' +
+          '<div class="small fg-3">' + meta.join(' · ') + '</div>' +
+        '</div>' +
+        (addedIds.has(id)
+          ? '<span class="badge badge-subtle theme-success">已在单中</span>'
+          : '<button type="button" class="btn-outline theme-primary btn-sm doc-rd-add" data-rd-id="' + id + '">加入</button>') +
+        '</div>';
+    }).join('');
+  };
+
+  const load = async function () {
+    list.innerHTML = '<div class="list-group-item fg-3">加载中…</div>';
+    const kw = search ? search.value.trim() : '';
+    try {
+      const sep = optionsUrl.indexOf('?') >= 0 ? '&' : '?';
+      const resp = await fetch(optionsUrl + sep + 'kw=' + encodeURIComponent(kw), { cache: 'no-store' });
+      const data = await resp.json();
+      if (!data || !data.ok) { throw new Error((data && data.msg) || '加载失败'); }
+      render(data.items || []);
+    } catch (err) {
+      list.innerHTML = '<div class="list-group-item fg-danger">' + esc((err && err.message) || '加载失败') + '</div>';
+    }
+  };
+
+  const addMembershipRow = function (rd) {
+    if (!rd || !rd.id) { return; }
+    const ul = document.querySelector('.doc-rundown-list');
+    if (!ul) { return; }
+    if (ul.querySelector('.doc-rundown-item[data-rd-id="' + Number(rd.id) + '"]')) { return; }
+    const li = document.createElement('li');
+    li.className = 'doc-rundown-item';
+    li.setAttribute('data-rd-id', String(rd.id));
+    const date = document.createElement('span');
+    date.className = 'doc-rundown-date font-tabular-nums';
+    date.textContent = rd.rdate || '—';
+    li.appendChild(date);
+    const titleText = rd.title || '未命名串联单';
+    if (rd.url) {
+      const link = document.createElement('a');
+      link.className = 'doc-rundown-title';
+      link.href = rd.url;
+      link.title = titleText;
+      link.textContent = titleText;
+      li.appendChild(link);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'doc-rundown-title';
+      span.title = titleText;
+      span.textContent = titleText;
+      li.appendChild(span);
+    }
+    if (rd.colname) {
+      const col = document.createElement('span');
+      col.className = 'doc-rundown-col';
+      col.textContent = rd.colname;
+      li.appendChild(col);
+    }
+    ul.appendChild(li);
+    ul.classList.remove('d-none');
+    const empty = document.querySelector('.doc-rundown-empty');
+    if (empty) { empty.classList.add('d-none'); }
+    const count = document.querySelector('.doc-rundown-count');
+    if (count) {
+      count.textContent = ul.children.length + ' 份';
+      count.classList.remove('d-none');
+    }
+  };
+
+  list.addEventListener('click', async function (event) {
+    const btn = event.target.closest ? event.target.closest('.doc-rd-add') : null;
+    if (!btn) { return; }
+    const id = Number(btn.getAttribute('data-rd-id'));
+    const url = addTpl.replace('/0/', '/' + id + '/');
+    btn.disabled = true;
+    btn.textContent = '加入中…';
+    try {
+      const body = new URLSearchParams();
+      body.set('doc_id', String(docId));
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      });
+      const data = await resp.json();
+      if (!data || !data.ok) { throw new Error((data && data.msg) || '加入失败'); }
+      addedIds.add(id);
+      btn.outerHTML = '<span class="badge badge-subtle theme-success">已在单中</span>';
+      if (data.rundown) { addMembershipRow(data.rundown); }
+      if (window.uiToast) {
+        uiToast(data.dup ? '该稿件已在该串联单中' : '已加入串联单', data.dup ? 'is-warning' : 'is-success');
+      }
+      if (modal.open) { modal.close(); }
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = '加入';
+      if (window.uiToast) { uiToast((err && err.message) || '加入失败', 'is-danger'); }
+    }
+  });
+
+  if (openBtn) { openBtn.addEventListener('click', function () { setTimeout(load, 0); }); }
+  searchBtn.addEventListener('click', load);
+  if (search) {
+    search.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); load(); }
+    });
+  }
+})();

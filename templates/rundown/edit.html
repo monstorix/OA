@@ -2,8 +2,10 @@
 {% load static %}
 {% block title %}编排串联单 · {{ site_name }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}?v={{ asset_version }}">{% endblock %}
+{% block body_attrs %} data-rundown-page="1"{% endblock %}
 
 {% block content %}
+<div class="rd-edit">
 <header class="app-page-header">
   <a class="app-page-back" href="{{ list_url }}" aria-label="返回串联单列表" title="返回串联单列表">
     <i class="bi bi-arrow-left"></i>
@@ -13,8 +15,9 @@
   <span class="app-page-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
   </div>
   <div class="app-page-actions">
-    <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm">
-      <i class="bi bi-save me-1"></i>保存全部条目
+    <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm"
+            title="保存基本信息与全部条目">
+      <i class="bi bi-save me-1"></i>保存全部
     </button>
     {% if 'rundown.use' in permissions %}
       {# 打印取页面当前内容（含未保存修改），服务端只做本次输出覆盖，不写库 #}
@@ -51,86 +54,40 @@
 
 {% include "_flash.html" with tone="success" icon="bi-check-circle" message=msg auto=5000 only %}
 
-<section class="card card-body mb-3">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <h2 class="h5 mb-0">基本信息</h2>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <button type="submit" form="rdMetaForm" class="btn-outline theme-secondary btn-sm">
-        <i class="bi bi-save me-1"></i>保存信息
-      </button>
-      {% if rd.colname %}
-        <button type="submit" form="rdApplyColForm" class="btn-outline theme-secondary btn-sm"
-                data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
-          <i class="bi bi-copy me-1"></i>应用到全部条目
-        </button>
-      {% endif %}
-    </div>
-  </div>
-  <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
-    {% csrf_token %}
-    <input type="hidden" name="next" value="{{ list_url }}">
-    <div class="row g-2 mb-2">
-      <div class="col-12 lg:col-9">
-        <label class="form-label" for="rdMetaTitle">标题（必填）</label>
-        <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title" maxlength="100" value="{{ rd.title }}" required>
-      </div>
-    </div>
-    <div class="row g-2">
-      <div class="col-6 lg:col-3">
-        <label class="form-label" for="rdMetaCol">整单栏目</label>
-        <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
-               maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
-      </div>
-      <div class="col-6 lg:col-3">
-        <label class="form-label" for="rdMetaTpl">模板方案</label>
-        <select class="form-control form-control-sm" id="rdMetaTpl" name="template_code">
-          <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
-          {% for tpl in template_options %}
-            <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
-          {% endfor %}
-        </select>
-        <div class="form-text">
-          当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}
+<div class="row g-3 rd-edit-body">
+  <div class="col-12 lg:col-9 rd-main-col">
+    <form method="post" action="{% url 'rd_save_items' rd.id %}" id="rdItemsForm"
+          class="rd-workbench card card-body">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ list_url }}">
+      <input type="hidden" name="rowOrder" value="{{ row_order }}">
+      {# 提交前由脚本把侧栏基本信息当前值同步进来：保存全部 / 打印共用，不写库时只影响本次输出 #}
+      <input type="hidden" name="md_title" id="rdPrintTitle" disabled>
+      <input type="hidden" name="md_colname" id="rdPrintCol" disabled>
+      <input type="hidden" name="md_remark" id="rdPrintRemark" disabled>
+      <input type="hidden" name="md_template_code" id="rdPrintTpl" disabled>
+      <div class="rd-workbench-head">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
+          {% if show_duration %}
+            <span class="badge badge-subtle theme-secondary font-tabular-nums" title="全部条目时长合计">
+              合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
+            </span>
+          {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-1">
+          <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
+            <i class="bi bi-search me-1"></i>从稿件库拣选
+          </button>
+          <button type="submit" formaction="{% url 'rd_add_item' rd.id %}" class="btn-outline theme-secondary btn-sm"
+                  title="在末尾新增空白条目并定位到该行">
+            <i class="bi bi-plus-lg me-1"></i>空白条目
+          </button>
         </div>
       </div>
-      <div class="col">
-        <label class="form-label" for="rdMetaRemark">备注（选填）</label>
-        <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark" maxlength="255" value="{{ rd.remark }}">
-      </div>
-    </div>
-  </form>
-  <form method="post" action="{% url 'rd_apply_col' rd.id %}" id="rdApplyColForm">{% csrf_token %}<input type="hidden" name="next" value="{{ list_url }}"></form>
-</section>
 
-<form method="post" action="{% url 'rd_save_items' rd.id %}" id="rdItemsForm">
-  {% csrf_token %}
-  <input type="hidden" name="next" value="{{ list_url }}">
-  <input type="hidden" name="rowOrder" value="{{ row_order }}">
-  {# 打印时由脚本启用并写入：把基本信息区当前值一并带上（仅影响本次打印） #}
-  <input type="hidden" name="md_title" id="rdPrintTitle" disabled>
-  <input type="hidden" name="md_colname" id="rdPrintCol" disabled>
-  <section class="card card-body mb-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
-        {% if show_duration %}
-          <span class="badge badge-subtle theme-secondary font-tabular-nums" title="全部条目时长合计">
-            合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
-          </span>
-        {% endif %}
-      </div>
-      <div class="d-flex flex-wrap gap-1">
-        <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
-          <i class="bi bi-search me-1"></i>从稿件库拣选
-        </button>
-        <button type="submit" form="rdBlankForm" class="btn-outline theme-secondary btn-sm">
-          <i class="bi bi-plus-lg me-1"></i>空白条目
-        </button>
-      </div>
-    </div>
-
-    <div class="table-responsive">
-      <table class="table table-hover app-table rd-items">
+      <div class="rd-items-scroll table-responsive">
+        <table class="table table-hover app-table rd-items mb-0">
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -145,7 +102,7 @@
           </thead>
           <tbody>
           {% for row in rows %}
-            <tr class="rd-item" data-iid="{{ row.id }}">
+            <tr class="rd-item" data-iid="{{ row.id }}" id="rd-item-{{ row.id }}">
               <td class="text-nowrap rd-seq font-tabular-nums">{{ forloop.counter }}</td>
               {% if 'colname' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" list="colList" name="rn_{{ row.id }}_col"
@@ -200,11 +157,90 @@
           {% endfor %}
           </tbody>
         </table>
-    </div>
-  </section>
-</form>
+      </div>
+    </form>
+  </div>
 
-<form method="post" action="{% url 'rd_add_item' rd.id %}" id="rdBlankForm">{% csrf_token %}<input type="hidden" name="next" value="{{ list_url }}"></form>
+  <div class="col-12 lg:col-3 rd-side-col">
+    <dialog class="drawer md:drawer drawer-end rd-side-drawer" id="rdSidePanel" aria-label="串联单信息">
+      <div class="drawer-header">
+        <h2 class="drawer-title h5">串联单信息</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
+      </div>
+      <div class="drawer-body">
+        <div class="card card-body">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h6 mb-0">基本信息</h2>
+            <div class="d-flex flex-wrap align-items-center gap-1">
+              <button type="submit" form="rdMetaForm" class="btn-solid theme-primary btn-sm"
+                      title="仅保存侧栏基本信息，不刷新当前条目编辑">
+                <i class="bi bi-save me-1"></i>保存信息
+              </button>
+              {% if rd.colname %}
+                <button type="submit" form="rdItemsForm" formaction="{% url 'rd_apply_col' rd.id %}"
+                        class="btn-outline theme-secondary btn-sm"
+                        data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
+                  <i class="bi bi-copy me-1"></i>应用到全部条目
+                </button>
+              {% endif %}
+            </div>
+          </div>
+          <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ list_url }}">
+            <div class="mb-2">
+              <label class="form-label" for="rdMetaTitle">标题（必填）</label>
+              <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title"
+                     maxlength="100" value="{{ rd.title }}" required>
+            </div>
+            <div class="mb-2">
+              <label class="form-label" for="rdMetaCol">整单栏目</label>
+              <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
+                     maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
+            </div>
+            <div class="mb-2">
+              <label class="form-label" for="rdMetaTpl">模板方案</label>
+              <select class="form-control form-control-sm" id="rdMetaTpl" name="template_code">
+                <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
+                {% for tpl in template_options %}
+                  <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+                {% endfor %}
+              </select>
+              <div class="form-text">
+                当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}
+              </div>
+            </div>
+            <div class="mb-0">
+              <label class="form-label" for="rdMetaRemark">备注（选填）</label>
+              <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark"
+                     maxlength="255" value="{{ rd.remark }}">
+            </div>
+          </form>
+        </div>
+
+        <div class="card card-body">
+          <h2 class="h6 mb-2">条目概览</h2>
+          <div class="rd-side-facts">
+            <div class="rd-side-fact"><span>播出日期</span><strong class="font-tabular-nums">{{ rd_date }}</strong></div>
+            <div class="rd-side-fact"><span>条目数</span><strong class="font-tabular-nums">{{ rows|length }}</strong></div>
+            {% if show_duration %}
+              <div class="rd-side-fact"><span>合计时长</span><strong class="font-tabular-nums">{{ total_duration }}{% if bad_duration %} <span class="fg-warning">（{{ bad_duration }} 条待核）</span>{% endif %}</strong></div>
+            {% endif %}
+            <div class="rd-side-fact"><span>创建人</span><strong>{{ rd.creator_name }}</strong></div>
+          </div>
+        </div>
+      </div>
+    </dialog>
+  </div>
+</div>
+
+<button type="button" id="rdPanelToggle"
+        class="btn-solid theme-primary btn-icon rounded-circle shadow position-fixed bottom-0 end-0 m-3 d-inline-flex md:d-none rd-panel-toggle"
+        data-bs-toggle="drawer" data-bs-target="#rdSidePanel" aria-controls="rdSidePanel"
+        aria-label="串联单信息" title="串联单信息">
+  <i class="bi bi-sliders" aria-hidden="true"></i>
+</button>
+</div>
 
 <datalist id="colList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
@@ -218,10 +254,10 @@
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>基本信息</strong>：填写标题与整单栏目，修改后点击「保存信息」。</li>
-      <li><strong>加条目</strong>：「从稿件库拣选」带出系统稿件（标题含表单类型前缀、记者含合作记者、来源），或点击「空白条目」手工录入。</li>
-      <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目。</li>
-      <li><strong>保存</strong>：在表格内直接编辑，完成后点击右上角「保存全部条目」一次写回。</li>
+      <li><strong>基本信息</strong>：在右侧「串联单信息」面板填写标题、整单栏目与备注；点击「保存信息」仅保存侧栏信息。</li>
+      <li><strong>加条目</strong>：在左侧条目工作台顶部点击「从稿件库拣选」带出系统稿件，或点击「空白条目」在末尾新增并定位到该行。</li>
+      <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目；操作前会自动保存当前已录入的条目内容。</li>
+      <li><strong>保存</strong>：在表格内直接编辑，完成后点击右上角「保存全部」一次写回基本信息与全部条目。</li>
     </ol>
     <p class="fg-3 small mb-0">
       时长可填写 <code>1:30</code>、<code>1分30秒</code> 或 <code>90</code>，保存时统一为 <code>m:ss</code>。
@@ -374,7 +410,15 @@
       el.addEventListener('click', closeModal);
     });
     dialog.addEventListener('close', function () {
-      if (addedCount > 0) { window.location.reload(); }
+      if (addedCount > 0) {
+        // 先保存当前已录入的条目与侧栏信息再回到工作台，避免拣选后刷新丢失未保存输入
+        var itemsForm = document.getElementById('rdItemsForm');
+        if (itemsForm) {
+          if (itemsForm.requestSubmit) { itemsForm.requestSubmit(); } else { itemsForm.submit(); }
+        } else {
+          window.location.reload();
+        }
+      }
     });
     document.getElementById('pickBtn').addEventListener('click', loadPick);
     kwInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadPick(); } });
@@ -386,25 +430,74 @@
   })();
 </script>
 <script>
-  /* 「打印 PDF」与保存共用 rdItemsForm：提交前把基本信息区当前值同步到隐藏字段，
-     让打印包含尚未保存的抬头修改（只影响本次打印，不写库）。 */
+  /* 「保存全部」与「打印 PDF」共用 rdItemsForm：提交前把侧栏基本信息同步到隐藏字段；
+     打印只影响本次输出，保存则由后端同时落盘基本信息与条目。 */
   (function () {
     var form = document.getElementById('rdItemsForm');
-    var title = document.getElementById('rdMetaTitle');
-    var col = document.getElementById('rdMetaCol');
-    var titleCopy = document.getElementById('rdPrintTitle');
-    var colCopy = document.getElementById('rdPrintCol');
     if (!form) { return; }
+    var pairs = [
+      ['rdMetaTitle', 'rdPrintTitle'],
+      ['rdMetaCol', 'rdPrintCol'],
+      ['rdMetaRemark', 'rdPrintRemark'],
+      ['rdMetaTpl', 'rdPrintTpl'],
+    ];
     form.addEventListener('submit', function () {
-      if (titleCopy) {
-        titleCopy.disabled = false;
-        titleCopy.value = title ? title.value : '';
-      }
-      if (colCopy) {
-        colCopy.disabled = false;
-        colCopy.value = col ? col.value : '';
-      }
+      pairs.forEach(function (pair) {
+        var src = document.getElementById(pair[0]);
+        var dst = document.getElementById(pair[1]);
+        if (dst) {
+          dst.disabled = false;
+          dst.value = src ? src.value : '';
+        }
+      });
     });
+  })();
+</script>
+<script>
+  /* 侧栏「保存信息」：原地保存，不刷新页面，保留条目工作台未保存的行内编辑。 */
+  (function () {
+    var form = document.getElementById('rdMetaForm');
+    if (!form || !window.fetch || !window.FormData) { return; }
+    form.addEventListener('submit', function (e) {
+      if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      var btn = document.querySelector('button[form="rdMetaForm"]');
+      if (btn) { btn.disabled = true; }
+      fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        cache: 'no-store'
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+        .then(function (res) {
+          if (!res.ok || !res.data || !res.data.ok) {
+            throw new Error((res.data && res.data.msg) || '保存失败');
+          }
+          if (window.uiToast) { uiToast('基本信息已保存', 'is-success'); }
+        })
+        .catch(function (err) {
+          if (window.uiToast) { uiToast((err && err.message) || '保存失败', 'is-danger'); }
+        })
+        .finally(function () { if (btn) { btn.disabled = false; } });
+    });
+  })();
+</script>
+<script>
+  /* 新增/移动后定位到目标行并聚焦第一个可编辑输入框，减少多文本框之间的跳跃。 */
+  (function () {
+    var focusId = new URLSearchParams(window.location.search).get('focus');
+    if (!focusId) { return; }
+    var row = document.querySelector('tr.rd-item[data-iid="' + parseInt(focusId, 10) + '"]');
+    if (!row) { return; }
+    row.scrollIntoView({ block: 'center' });
+    row.classList.add('rd-focus');
+    setTimeout(function () { row.classList.remove('rd-focus'); }, 1800);
+    var input = row.querySelector('input.rd-in:not([readonly])');
+    if (input) { input.focus({ preventScroll: true }); }
   })();
 </script>
 {% endblock %}

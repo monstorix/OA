@@ -35,7 +35,7 @@ from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import pool_stats_by_reporter
 
 from core.models import (
-    Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, Tag,
+    Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, RundownItem, Tag,
 )
 from core.tagconfig import tag_color as _tag_color
 from core.common import to_int, user_exists
@@ -433,6 +433,29 @@ def doc_edit(request, doc_id: int = 0):
         can_resubmit = False
         can_correct = False
     history_total = len(review_history) + revision_total
+    can_use_rundown = _rbac.has_perm(user, "rundown.use") or _rbac.has_perm(
+        user, "rundown.edit"
+    )
+    can_edit_rundown = _rbac.has_perm(user, "rundown.edit")
+    doc_rundowns = []
+    if doc_id and can_use_rundown:
+        for link in (
+            RundownItem.objects.filter(doc_id=doc_id)
+            .select_related("rundown")
+            .order_by("-rundown__rdate", "-rundown_id", "sortno", "id")
+        ):
+            rd = link.rundown
+            doc_rundowns.append(
+                {
+                    "id": rd.id,
+                    "rdate": rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "",
+                    "title": rd.title or "未命名串联单",
+                    "colname": link.colname or rd.colname or "",
+                    "sortno": link.sortno,
+                    "url": reverse("rd_edit", args=[rd.id]) if can_edit_rundown else "",
+                }
+            )
+    doc_rundown_ids = [item["id"] for item in doc_rundowns]
     review_err_code = (request.GET.get("review_err") or "").strip()
     review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
     review_ok_code = (request.GET.get("review_ok") or "").strip()
@@ -468,6 +491,10 @@ def doc_edit(request, doc_id: int = 0):
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
             "history_total": history_total,
+            "can_use_rundown": can_use_rundown,
+            "can_edit_rundown": can_edit_rundown,
+            "doc_rundowns": doc_rundowns,
+            "doc_rundown_ids": doc_rundown_ids,
             "review_reject_presets": review_service.reject_presets(),
             "next_url": request.get_full_path(),
             "submit_time": submit_time,
