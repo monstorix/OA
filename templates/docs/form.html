@@ -179,10 +179,12 @@
 
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="small fg-3 flex-shrink-0">平台</span>
-            <div class="d-flex flex-wrap gap-1" role="group" aria-label="稿件平台">
+            <div class="doc-platform-switch" role="group" aria-label="稿件平台">
               {% for item in platform_options %}
-                <label class="btn-check btn-outline theme-primary btn-sm">
-                  <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}>{{ item.label }}
+                <label class="btn-check btn-outline theme-primary btn-sm doc-platform-opt"
+                       style="--doc-platform-color: {{ item.color }};">
+                  <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}>
+                  <i class="bi {{ item.icon }}" aria-hidden="true"></i>{{ item.label }}
                 </label>
               {% endfor %}
             </div>

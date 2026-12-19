@@ -490,6 +490,23 @@ def test_editor_chips_share_compact_height_and_font_size():
 
 
 @pytest.mark.unit
+def test_editor_platform_switch_uses_soft_chip_style():
+    """编辑页平台单选改为与侧栏芯片同高的浅底开关，不再使用实心主题蓝按钮。"""
+    form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
+    assert "doc-platform-switch" in form
+    assert "btn-check btn-outline theme-primary btn-sm doc-platform-opt" in form
+    assert "--doc-platform-color: {{ item.color }}" in form
+    assert 'class="bi {{ item.icon }}"' in form
+
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert ".doc-edit .doc-platform-switch" in css
+    assert ".doc-edit .doc-platform-opt" in css
+    assert ".doc-edit .doc-platform-switch .doc-platform-opt:has(input:checked)" in css
+    assert "--bs-btn-min-height: 1.75rem" in css
+    assert "--bs-btn-active-bg: var(--doc-platform-color" in css
+
+
+@pytest.mark.unit
 def test_editor_inline_removal_and_batch_selection_stay_in_sync():
     """行内移除与批量勾选需同步底层状态和外围控件，避免界面停留在旧状态。"""
     js = _read(os.path.join(STATIC, "doc_edit.js"))

@@ -992,6 +992,41 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   min-width: 1rem;
   justify-content: center;
 }
+/* 平台单选：沿用侧栏芯片的高度、字号与圆角；未选为中性浅底，
+   选中改用平台浅底色（与列表页平台徽标同源），替代实心品牌蓝按钮。 */
+.doc-edit .doc-platform-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+}
+.doc-edit .doc-platform-opt {
+  --bs-btn-gap: .25rem;
+  --bs-btn-min-height: 1.75rem;
+  --bs-btn-padding-y: .1875rem;
+  --bs-btn-padding-x: .5rem;
+  --bs-btn-font-size: .8125rem;
+  --bs-btn-font-weight: 500;
+  --bs-btn-line-height: 1.25;
+  --bs-btn-border-radius: .5rem;
+  --bs-btn-bg: var(--bs-bg-2);
+  --bs-btn-color: var(--bs-fg-2);
+  --bs-btn-border-color: var(--bs-border-color);
+  --bs-btn-hover-bg: var(--bs-bg-3);
+  --bs-btn-hover-color: var(--bs-fg-1);
+  --bs-btn-hover-border-color: var(--bs-border-color);
+  --bs-btn-active-shadow: none;
+}
+/* 选择器需带上前缀类，才能压过全局分段筛选的实心主题蓝选中态 */
+.doc-edit .doc-platform-switch .doc-platform-opt:has(input:checked) {
+  --bs-btn-active-bg: var(--doc-platform-color, var(--bs-primary-bg-subtle));
+  --bs-btn-active-color: var(--bs-fg-1);
+  --bs-btn-active-border-color: color-mix(
+    in srgb,
+    var(--doc-platform-color, var(--bs-primary-bg-subtle)) 72%,
+    var(--bs-fg-1) 28%
+  );
+  --bs-btn-active-shadow: none;
+}
 .doc-edit .doc-panel-toggle {
   width: 2.9rem;
   height: 2.9rem;
