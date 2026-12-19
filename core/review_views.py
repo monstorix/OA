@@ -284,6 +284,9 @@ def review_flows(request):
             )
 
     flash = _FLASH_MESSAGES.get((request.GET.get("msg") or "").strip(), "")
+    presets = list(
+        ReviewPreset.objects.order_by("sortno", "id").values_list("text", flat=True)
+    )
     return render(
         request,
         "users/review_flows.html",
@@ -291,9 +294,9 @@ def review_flows(request):
             "flows": _flow_rows(),
             "groups": rbac.group_list(force=True),
             "platforms": platform_service.choices(include_disabled=True),
-            "reject_presets_text": "\n".join(
-                ReviewPreset.objects.order_by("sortno", "id").values_list("text", flat=True)
-            ),
+            "reject_presets": presets,
+            "reject_presets_count": len(presets),
+            "reject_presets_text": "\n".join(presets),
             "message": message or flash,
             "danger": danger,
         },

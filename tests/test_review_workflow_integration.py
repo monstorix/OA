@@ -517,6 +517,8 @@ def test_review_presets_editable_on_config_page(db):
     page = admin_client.get(reverse("review_flows")).content.decode("utf-8")
     assert "审核常用意见" in page
     assert "请补充信息来源并核实" in page
+    assert 'id="presetDialog"' in page
+    assert 'aria-controls="presetDialog"' in page
     assert ReviewPreset.objects.exists()
 
     saved = admin_client.post(reverse("review_flows"), {

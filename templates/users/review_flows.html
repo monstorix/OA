@@ -8,6 +8,14 @@
     <span class="app-page-sub">按平台配置差异化审核阶段；未绑定的平台与未固定流程的稿件使用默认流程兜底（单审即可用）</span>
   </div>
   <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm"
+            data-bs-toggle="dialog" data-bs-target="#presetDialog"
+            aria-haspopup="dialog" aria-controls="presetDialog">
+      <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>常用意见
+      {% if reject_presets_count %}
+        <span class="badge badge-subtle theme-secondary ms-1">{{ reject_presets_count }}</span>
+      {% endif %}
+    </button>
     <button type="button" class="btn-solid theme-primary btn-sm"
             data-bs-toggle="dialog" data-bs-target="#flowAdd"
             aria-haspopup="dialog" aria-controls="flowAdd">
@@ -23,24 +31,6 @@
     {% include "_flash.html" with tone="success" icon="bi-check-circle" message=message auto=5000 only %}
   {% endif %}
 {% endif %}
-
-<section class="card card-body mb-3">
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <h2 class="h6 mb-0">审核常用意见</h2>
-    <span class="small fg-3">不通过审核时在意见框中展示，供审核人一键追加</span>
-    <button type="submit" form="presetForm" class="btn-solid theme-primary btn-sm ms-auto">
-      <i class="bi bi-save me-1" aria-hidden="true"></i>保存常用意见
-    </button>
-  </div>
-  <form id="presetForm" method="post" action="{% url 'review_flows' %}">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="save_presets">
-    <label class="form-label" for="reviewPresetsInput">常用意见（每行一条）</label>
-    <textarea class="form-control form-control-sm" id="reviewPresetsInput" name="presets"
-              rows="6" maxlength="4000" placeholder="每行一条，例如：请补充信息来源并核实">{{ reject_presets_text }}</textarea>
-    <div class="form-text">最多 12 条、每条 60 字以内；留空表示不显示快捷意见。</div>
-  </form>
-</section>
 
 {% if not flows %}
   <div class="card card-body text-center py-5">
@@ -368,4 +358,34 @@
     </dialog>
   {% endfor %}
 {% endfor %}
+
+{# ---------------- 审核常用意见（独立对话框，不与流程卡片混排） ---------------- #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="presetDialog" aria-labelledby="presetDialogLabel">
+  <form method="post" action="{% url 'review_flows' %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save_presets">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="presetDialogLabel">审核常用意见</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="alert theme-info small mb-3" role="note">
+        <i class="bi bi-chat-left-text app-alert-icon" aria-hidden="true"></i>
+        <div class="app-alert-body">
+          不通过审核时会在审核意见对话框内展示这些快捷意见，审核人点击即可追加到意见中。
+        </div>
+      </div>
+      <label class="form-label" for="reviewPresetsInput">常用意见列表（每行一条）</label>
+      <textarea class="form-control form-control-sm" id="reviewPresetsInput" name="presets"
+                rows="8" maxlength="4000" placeholder="每行一条，例如：请补充信息来源并核实">{{ reject_presets_text }}</textarea>
+      <div class="form-text">最多 12 条、每条 60 字以内；按输入顺序展示，留空表示不显示快捷意见。</div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存常用意见
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}
