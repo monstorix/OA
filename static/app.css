@@ -1149,14 +1149,23 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   background-color: color-mix(in srgb, var(--bs-theme-bg-subtle) 82%, var(--bs-bg-body));
 }
 .doc-stale-badge { font-weight: 600; }
-/* 审核直出按钮：白底 + 明显描边 + 悬停浅底，避免与无描边状态标签混淆；
-   与状态徽章同高、压缩内距，使徽章与按钮在审稿列内保持单行 */
+/* 操作行紧凑状态图标：不显示徽章文字，悬停/读屏读 s_tip（含状态与最近意见） */
+.doc-status-badges .badge.doc-status-icon {
+  min-width: 1.75rem;
+  padding-inline: .4rem;
+  cursor: help;
+}
+/* 桌面悬停/读屏可读取状态与意见；触控窄屏（无悬停）保留文字徽章与意见摘要 */
+.doc-status-compact-label { display: none; }
+.doc-review-note.doc-review-note--touch { display: none; }
+@container (width < 768px) {
+  .doc-status-compact-label { display: inline; }
+  .doc-review-note.doc-review-note--touch { display: flex; }
+}
+/* 审核直出按钮：恢复带色浅底 + 轻微描边，提高可辨识度；与状态图标同高、压缩内距 */
 .doc-review-actions .btn-subtle {
-  --bs-btn-bg: var(--bs-bg-body);
-  --bs-btn-border-color: color-mix(in srgb, currentColor 38%, transparent);
-  --bs-btn-hover-bg: var(--bs-theme-bg-subtle);
-  --bs-btn-hover-border-color: currentColor;
-  --bs-btn-active-bg: var(--bs-theme-bg-subtle);
+  --bs-btn-border-color: color-mix(in srgb, currentColor 20%, transparent);
+  --bs-btn-hover-border-color: color-mix(in srgb, currentColor 42%, transparent);
   --bs-btn-min-height: 1.75rem;
   --bs-btn-padding-y: .1rem;
   --bs-btn-padding-x: .4rem;

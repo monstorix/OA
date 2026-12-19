@@ -146,7 +146,7 @@
               </td>
               <td class="doc-review-cell" data-cell="审稿">
                 <div class="doc-review-cell-inner">
-                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
+                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_hint s_compact=row.can_review s_alert=row.review_alert only %}
                   {% if row.can_review %}
                     <div class="doc-review-actions">
                       <form method="post" action="{% url 'docs_review_action' row.id %}" class="d-inline">
@@ -173,7 +173,7 @@
                   {% endif %}
                 </div>
                 {% if row.review_note_short %}
-                  <div class="doc-review-note is-{{ row.review_note_tone }}"
+                  <div class="doc-review-note is-{{ row.review_note_tone }}{% if row.can_review %} doc-review-note--touch{% endif %}"
                        title="最近意见（{% if row.review_note_label %}{{ row.review_note_label }}{% else %}审核{% endif %}{% if row.review_note_reviewer %} · {{ row.review_note_reviewer }}{% endif %}）：{{ row.review_note }}">
                     <span class="doc-review-note-tag">{{ row.review_note_label|default:"意见" }}</span>
                     <span class="doc-review-note-text">{{ row.review_note_short }}</span>

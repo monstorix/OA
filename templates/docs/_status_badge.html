@@ -4,10 +4,30 @@
   s_text    状态文案（未审 / 待二审 / 已通过 / 未通过）
   s_stale   是否审后改稿（仅 status=1 时有意义）
   s_approved / s_ver  通过版号与当前版号
-  s_tip     悬浮完整说明
+  s_tip     悬浮完整说明（可含状态、流程阶段与最近意见）
+  s_compact 操作行紧凑模式：只显示状态图标，悬停/读屏提示走 s_tip
+  s_alert   需要关注（审后改稿或状态更正）：紧凑模式用警告三角图标
 {% endcomment %}
 <span class="d-inline-flex flex-wrap align-items-center gap-1 doc-status-badges">
-  {% if s_status == 1 %}
+  {% if s_compact %}
+    {% if s_alert %}
+      <span class="badge badge-subtle theme-warning doc-status-icon" title="{{ s_tip|default:'需注意' }}" aria-label="{{ s_tip|default:'需注意' }}">
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span class="doc-status-compact-label">{% if s_stale %}审后已改稿{% else %}{{ s_text|default:"未审" }}{% endif %}</span>
+      </span>
+    {% elif s_status == 1 %}
+      <span class="badge badge-subtle theme-success doc-status-icon" title="{{ s_tip|default:'已通过' }}" aria-label="{{ s_tip|default:'已通过' }}">
+        <i class="bi bi-check-lg" aria-hidden="true"></i><span class="doc-status-compact-label">{{ s_text|default:"已通过" }}</span>
+      </span>
+    {% elif s_status == 2 %}
+      <span class="badge badge-subtle theme-danger doc-status-icon" title="{{ s_tip|default:'未通过' }}" aria-label="{{ s_tip|default:'未通过' }}">
+        <i class="bi bi-x-lg" aria-hidden="true"></i><span class="doc-status-compact-label">{{ s_text|default:"未通过" }}</span>
+      </span>
+    {% else %}
+      <span class="badge badge-subtle theme-warning doc-status-icon" title="{{ s_tip|default:'未审' }}" aria-label="{{ s_tip|default:'未审' }}">
+        <i class="bi bi-clock" aria-hidden="true"></i><span class="doc-status-compact-label">{{ s_text|default:"未审" }}</span>
+      </span>
+    {% endif %}
+  {% elif s_status == 1 %}
     <span class="badge badge-subtle theme-success" title="{{ s_tip|default:'已通过' }}">
       <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{{ s_text|default:"已通过" }}
     </span>

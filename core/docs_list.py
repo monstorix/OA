@@ -46,15 +46,20 @@ ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一�
 SORT_KEYS = {"id", "play", "submit", "reporter"}
 
 
-def _comment_excerpt(text, limit: int = 42, label: str = "") -> str:
-    """列表里的最新意见摘要：压缩空白、去掉与标签重复的前缀并截断，完整内容放 title 属性。"""
+def _strip_note_prefix(text, label: str = "") -> str:
+    """去掉意见开头与标签重复的前缀（如「状态更正：」）。"""
     clean = re.sub(r"\s+", " ", str(text or "")).strip()
     if label:
         for sep in ("：", ":"):
             prefix = label + sep
             if clean.startswith(prefix):
-                clean = clean[len(prefix):].strip()
-                break
+                return clean[len(prefix):].strip()
+    return clean
+
+
+def _comment_excerpt(text, limit: int = 42, label: str = "") -> str:
+    """列表里的最新意见摘要：压缩空白、去掉与标签重复的前缀并截断，完整内容放 title 属性。"""
+    clean = _strip_note_prefix(text, label)
     if len(clean) <= limit:
         return clean
     return clean[:limit - 1] + "…"
@@ -169,6 +174,24 @@ def doc_list(request):
         dtype = doc.platform_id or platform_service.default_code()
         platform = platform_service.platform_for_doc(doc.platform)
         note = latest_review_map.get(doc.id) or {}
+        note_decision = note.get("decision") or ""
+        note_label = review_service.DECISION_LABELS.get(note_decision, "")
+        note_comment = note.get("comment") or ""
+        note_reviewer = note.get("reviewer_name") or ""
+        note_tip = ""
+        if note_comment:
+            who = " · ".join(part for part in (note_label, note_reviewer) if part)
+            note_tip = "最近意见（%s）：%s" % (
+                who or "审核",
+                _strip_note_prefix(note_comment, note_label),
+            )
+        status_hint = state["status_text"]
+        if state["stale"]:
+            status_hint += "（审后已改稿）"
+        if state["status_tip"] and state["status_tip"] != state["status_text"]:
+            status_hint += " · " + state["status_tip"]
+        if note_tip:
+            status_hint += "；" + note_tip
         rows.append(
             {
                 "id": doc.id,
@@ -181,6 +204,11 @@ def doc_list(request):
                 "status": status,
                 "status_text": state["status_text"],
                 "status_tip": state["status_tip"],
+                "status_hint": status_hint,
+                "review_alert": bool(
+                    state["stale"]
+                    or note_decision == review_service.DECISION_CORRECT
+                ),
                 "review_stale": state["stale"],
                 "review_stale_tip": state["stale_tip"],
                 "review_approved_ver": state["approved_ver"],
@@ -192,18 +220,14 @@ def doc_list(request):
                 "can_review": review_service.can_act(
                     user, doc, review_snapshot, state
                 ),
-                "review_note": note.get("comment") or "",
-                "review_note_short": _comment_excerpt(
-                    note.get("comment"),
-                    label=review_service.DECISION_LABELS.get(note.get("decision"), ""),
-                ),
-                "review_note_label": review_service.DECISION_LABELS.get(
-                    note.get("decision"), ""
-                ),
+                "review_note": note_comment,
+                "review_note_short": _comment_excerpt(note_comment, label=note_label),
+                "review_note_label": note_label,
+                "review_note_decision": note_decision,
                 "review_note_tone": review_service.DECISION_TONES.get(
-                    note.get("decision"), "secondary"
+                    note_decision, "secondary"
                 ),
-                "review_note_reviewer": note.get("reviewer_name") or "",
+                "review_note_reviewer": note_reviewer,
                 "type": dtype,
                 "platform_code": platform["code"],
                 "platform_name": platform["name"],
