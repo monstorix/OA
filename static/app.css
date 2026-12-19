@@ -2063,67 +2063,59 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-rd-option-item { cursor: default; }
 .doc-rd-option-main { flex: 1 1 auto; min-width: 0; }
 
-/* 稿件记录入口：与标题输入框等高；上行标题、下行最近一次审核/修改操作 */
-.doc-history-entry {
-  --bs-btn-gap: var(--bs-btn-input-gap);
-  --bs-btn-min-height: var(--bs-btn-input-min-height);
-  --bs-btn-padding-y: 4px;
-  --bs-btn-padding-x: var(--bs-btn-input-padding-x);
-  --bs-btn-font-size: var(--bs-btn-input-font-size);
-  --bs-btn-line-height: 1.1;
-  --bs-btn-border-radius: var(--bs-btn-input-border-radius);
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0;
-  max-width: 14rem;
-  text-align: left;
-  white-space: nowrap;
+/* 标题行：输入框 + 最近操作摘要 + 独立的「稿件记录」按钮，三者互不挤占按钮面积。
+   窄屏自动换成「标题 + 按钮」首行、「最近操作」次行。 */
+.doc-title-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "title latest entry";
+  align-items: center;
+  gap: .5rem .75rem;
 }
-.doc-history-entry-main {
+.doc-title-row > .form-control { grid-area: title; min-width: 0; }
+.doc-history-latest {
+  grid-area: latest;
   display: inline-flex;
   align-items: center;
-  gap: .28rem;
-  font-size: .82rem;
-  font-weight: 600;
-  line-height: 1.1;
-}
-.doc-history-entry-main .bi { font-size: .84rem; line-height: 1; }
-.doc-history-entry-last {
-  display: inline-flex;
-  align-items: center;
-  gap: .22rem;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--bs-fg-3);
-  font-size: .66rem;
-  font-weight: 400;
-  line-height: 1.1;
-}
-.doc-history-entry-last .badge {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: .78rem;
-  min-height: 0;
-  padding: 0 .28rem;
-  font-size: .62rem;
-  line-height: 1;
-  white-space: nowrap;
-}
-.doc-history-entry-actor {
+  gap: .35rem;
   min-width: 0;
-  max-width: 5rem;
+  color: var(--bs-fg-3);
+  font-size: .76rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.doc-history-latest .badge {
+  flex: 0 0 auto;
+  padding: .12rem .4rem;
+  font-size: .68rem;
+  font-weight: 600;
+}
+.doc-history-latest-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.doc-history-entry {
+  grid-area: entry;
+  --bs-btn-gap: var(--bs-btn-input-gap);
+  --bs-btn-min-height: var(--bs-btn-input-min-height);
+  --bs-btn-padding-y: var(--bs-btn-input-padding-y);
+  --bs-btn-padding-x: var(--bs-btn-input-padding-x);
+  --bs-btn-font-size: var(--bs-btn-input-font-size);
+  --bs-btn-line-height: var(--bs-btn-input-line-height);
+  --bs-btn-border-radius: var(--bs-btn-input-border-radius);
+  display: inline-flex;
+  align-items: center;
   white-space: nowrap;
 }
-.doc-history-entry-time {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.doc-history-entry > .bi { font-size: .95em; }
+@media (width < 768px) {
+  .doc-title-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title entry" "latest latest";
+    row-gap: .35rem;
+  }
 }
 
 /* 编辑页侧栏「最近审核」摘要卡（与独立记录页共用同一份审核条目结构） */
