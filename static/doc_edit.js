@@ -70,9 +70,9 @@ function renderReps() {
     collabHtml = '<div class="small fg-3 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
       collabs.map(function (uid) {
         var name = escHtmlS(repNameOf(uid));
-        return '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border rounded px-2 py-1 small">' +
+        return '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border">' +
           '<span>' + name + '</span>' + repScoreBadge(uid) +
-          '<button type="button" class="btn-text theme-secondary btn-sm px-1 py-0 rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>' +
+          '<button type="button" class="btn-text theme-secondary btn-xs px-1 py-0 chip-x rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>' +
           '</span>';
       }).join('') + '</div>';
   } else {
@@ -1221,7 +1221,7 @@ const renderTagSel = () => {
     chip.appendChild(document.createTextNode(t.name));
     const x = document.createElement('button');
     x.type = 'button';
-    x.className = 'btn-text theme-secondary btn-sm px-1 py-0';
+    x.className = 'btn-text theme-secondary btn-xs px-1 py-0 chip-x';
     x.title = '移除';
     x.setAttribute('aria-label', '移除标签 ' + t.name);
     x.textContent = '×';

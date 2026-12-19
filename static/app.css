@@ -961,8 +961,37 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   opacity: .65;
 }
 
-/* 作者：侧栏摘要紧凑展示，改派与合作记者统一在管理弹窗内完成 */
-.doc-edit .doc-rep-chip .btn-text { line-height: 1; }
+/* 作者/标签：侧栏摘要里的芯片统一高度与字号；内部移除按钮不再沿用 btn-sm 的
+   32px 最小高度，避免把外围徽章撑成「高壳小字」。 */
+.doc-edit .doc-rep-chip,
+.doc-edit #tagSelBox > .badge,
+.doc-edit .tag-cand {
+  min-height: 1.75rem;
+  padding: .1875rem .5rem;
+  border-radius: .5rem;
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.doc-edit .doc-rep-chip {
+  background: var(--bs-bg-2);
+  color: var(--bs-fg-1);
+}
+.doc-edit .doc-rep-chip .badge {
+  --bs-badge-font-size: .75rem;
+  --bs-badge-padding-x: .375em;
+  --bs-badge-padding-y: .125em;
+  min-height: 1.25rem;
+}
+.doc-edit .chip-x {
+  --bs-btn-min-height: 0;
+  --bs-btn-padding-x: .125rem;
+  --bs-btn-padding-y: 0;
+  --bs-btn-font-size: .875rem;
+  --bs-btn-line-height: 1;
+  min-width: 1rem;
+  justify-content: center;
+}
 .doc-edit .doc-panel-toggle {
   width: 2.9rem;
   height: 2.9rem;

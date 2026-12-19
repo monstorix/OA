@@ -476,6 +476,20 @@ def test_editor_tag_picker_separates_selected_and_filter():
 
 
 @pytest.mark.unit
+def test_editor_chips_share_compact_height_and_font_size():
+    """合作记者与标签芯片高度、字号一致，内部移除按钮不再撑高芯片。"""
+    js = _read(os.path.join(STATIC, "doc_edit.js"))
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert "doc-rep-chip d-inline-flex align-items-center gap-1 border" in js
+    assert "btn-text theme-secondary btn-xs px-1 py-0 chip-x" in js
+    assert "btn-sm px-1 py-0" not in js
+    assert ".doc-edit .doc-rep-chip," in css
+    assert ".doc-edit #tagSelBox > .badge," in css
+    assert ".doc-edit .chip-x" in css
+    assert "--bs-btn-min-height: 0" in css
+
+
+@pytest.mark.unit
 def test_pagination_jump_stays_compact():
     """页码跳转不能沿用 input-group 的 width:100%，否则会撑满分页行并换行。"""
     partial = _read(os.path.join(TEMPLATES, "partials", "pagination_bs6.html"))
