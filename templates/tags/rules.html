@@ -41,11 +41,8 @@
 
 <section class="app-list mb-3">
   <header class="app-list-head">
-    <h2 class="app-list-title">手工归类规则</h2>
+    <h2 class="app-list-title">归类规则</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ rules|length }} 条</span>
-    <div class="app-list-actions">
-      <a class="btn-text theme-secondary btn-sm" href="#column-attach">按专栏名自动挂接 ↓</a>
-    </div>
   </header>
   {% if rules %}
     <div class="table-responsive">
@@ -80,9 +77,12 @@
               {% endif %}
             </td>
             <td class="text-nowrap">
-              <div class="d-flex align-items-center gap-1">
+              <div class="doc-op-actions">
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?edit={{ row.id }}">编辑</a>
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?test={{ row.id }}">测试命中</a>
+                <a class="btn-text theme-primary btn-sm"
+                   href="{% url 'tag_rules' %}?action=scan_preview&amp;only_rule={{ row.id }}&amp;apply_columns=1#rule-scan"
+                   title="仅按该规则预览并补齐旧稿">补齐旧稿</a>
                 <form method="post" action="{% url 'tag_rules' %}" class="d-inline"
                       data-confirm="确定删除该条归类规则吗？" data-danger>
                   {% csrf_token %}
@@ -102,101 +102,20 @@
   {% else %}
     <div class="card card-body text-center py-5">
       <i class="bi bi-magic fs-2xl fg-3"></i>
-      <h2 class="h5 mt-3 mb-1">暂无手工归类规则</h2>
-      <p class="fg-3 mb-0">点击右上角「新增规则」，或使用下方「按专栏名自动挂接」。</p>
+      <h2 class="h5 mt-3 mb-1">暂无归类规则</h2>
+      <p class="fg-3 mb-0">点击右上角「新增规则」，为平台或标签配置关键词与语义条件。</p>
     </div>
   {% endif %}
 </section>
 
-<section class="app-list mb-3" id="column-attach">
-  <header class="app-list-head">
-    <h2 class="app-list-title">按专栏名自动挂接</h2>
-    <span class="badge badge-subtle theme-secondary">已配置 {{ column_rule_rows|length }} 项</span>
-    <span class="app-list-hint">由专栏标签名自动生成匹配词，不混入上方手工规则列表</span>
-    <div class="app-list-actions">
-      <button type="button" class="btn-outline theme-secondary btn-sm"
-              data-bs-toggle="dialog" data-bs-target="#columnRuleDialog"
-              aria-haspopup="dialog" aria-controls="columnRuleDialog">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>配置专栏挂接
-      </button>
-    </div>
-  </header>
-  {% if column_rule_rows %}
-    <div class="table-responsive">
-      <table class="table table-hover app-table align-middle">
-        <thead>
-          <tr>
-            <th scope="col">专栏标签</th>
-            <th scope="col">匹配方式</th>
-            <th scope="col" class="w-10">状态</th>
-            <th scope="col" class="w-16">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for row in column_rule_rows %}
-          <tr>
-            <td>
-              <span class="badge app-badge-tint" style="background:{{ row.color }};">
-                <i class="bi bi-hash" aria-hidden="true"></i>{{ row.name }}
-              </span>
-            </td>
-            <td class="small">{{ row.mode_label }}</td>
-            <td>
-              {% if row.enabled %}
-                <span class="badge badge-subtle theme-primary">启用</span>
-              {% else %}
-                <span class="badge badge-subtle theme-secondary">停用</span>
-              {% endif %}
-              {% if row.auto_fill %}<span class="badge badge-subtle theme-info ms-1">自动补齐</span>{% endif %}
-            </td>
-            <td class="text-nowrap">
-              <div class="doc-op-actions">
-                <button type="button" class="btn-text theme-secondary btn-sm"
-                        data-bs-toggle="dialog" data-bs-target="#columnRuleEdit-{{ row.id }}"
-                        aria-haspopup="dialog" aria-controls="columnRuleEdit-{{ row.id }}">编辑</button>
-                <a class="btn-text theme-secondary btn-sm" href="{% url 'tag_rules' %}?test={{ row.id }}">测试命中</a>
-                <a class="btn-text theme-primary btn-sm"
-                   href="{% url 'tag_rules' %}?action=scan_preview&amp;only_rule={{ row.id }}&amp;apply_columns=1#column-scan"
-                   title="仅按该专栏名规则预览并补齐旧稿">补齐旧稿</a>
-                <form method="post" action="{% url 'tag_rules' %}" class="d-inline"
-                      data-confirm="确定删除专栏「{{ row.name }}」的自动挂接规则吗？专栏标签本身会保留。" data-danger>
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="column_rule_delete">
-                  <input type="hidden" name="rule_id" value="{{ row.id }}">
-                  <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除挂接规则" aria-label="删除挂接规则">
-                    <i class="bi bi-trash" aria-hidden="true"></i>
-                  </button>
-                </form>
-              </div>
-            </td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="card card-body text-center py-4">
-      <i class="bi bi-hash fs-2xl fg-3" aria-hidden="true"></i>
-      <p class="fg-3 mb-2 mt-2">尚未配置按专栏名自动挂接。可选用已有专栏标签，或直接新建专栏标签并启用。</p>
-      <div>
-        <button type="button" class="btn-solid theme-primary btn-sm"
-                data-bs-toggle="dialog" data-bs-target="#columnRuleDialog"
-                aria-haspopup="dialog" aria-controls="columnRuleDialog">
-          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>配置专栏挂接
-        </button>
-      </div>
-    </div>
-  {% endif %}
-</section>
-
-<section class="card mb-3" id="column-scan">
+<section class="card mb-3" id="rule-scan">
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <h2 class="h5 mb-0">按规则补齐旧稿</h2>
     {% if only_rule_id %}
       <span class="badge badge-subtle theme-info">
         仅处理规则 #{{ only_rule_id }}{% if only_rule_rule.note %}：{{ only_rule_rule.note }}{% endif %}
       </span>
-      <a class="btn-text theme-secondary btn-sm ms-auto" href="{% url 'tag_rules' %}#column-scan">取消限定</a>
+      <a class="btn-text theme-secondary btn-sm ms-auto" href="{% url 'tag_rules' %}#rule-scan">取消限定</a>
     {% endif %}
   </div>
   <div class="card-body">
@@ -347,7 +266,11 @@
           <div class="col-12 md:col-6">
             <label class="form-label" for="ruleKeywords">关键词（每行或逗号分隔）</label>
             <textarea class="form-control form-control-sm" id="ruleKeywords" name="keywords" rows="3" placeholder="例如：视频&#10;新媒体">{{ form.keywords }}</textarea>
-            <div class="form-text">留空表示不按关键词判断，仅使用语义信号。</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+              <button type="button" class="btn-text theme-secondary btn-sm" id="ruleGenMarker">按所选专栏填入【专栏名】</button>
+              <button type="button" class="btn-text theme-secondary btn-sm" id="ruleGenName">按所选专栏填入专栏名</button>
+            </div>
+            <div class="form-text" id="ruleKeywordHelperHint">选择单个专栏标签时，可按专栏名一键生成关键词；多个专栏请分别建规则。留空关键词则仅使用语义信号。</div>
           </div>
           <div class="col-12 md:col-6">
             <label class="form-label" for="ruleExclude">排除关键词</label>
@@ -444,128 +367,6 @@
     </div>
   </form>
 </dialog>
-
-<dialog class="dialog dialog-lg dialog-scrollable" id="columnRuleDialog" aria-labelledby="columnRuleDialogLabel">
-  <form method="post" action="{% url 'tag_rules' %}">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="column_rule_save">
-    <div class="dialog-header">
-      <h2 class="dialog-title h5" id="columnRuleDialogLabel">配置按专栏名自动挂接</h2>
-      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
-    </div>
-    <div class="dialog-body">
-      <div class="row g-3">
-        <div class="col-12 md:col-6">
-          <label class="form-label" for="columnRuleTag">选择已有专栏标签</label>
-          <select class="form-control form-control-sm" id="columnRuleTag" name="tag_id">
-            <option value="">（不选已有专栏，改为新建）</option>
-            {% for tag in unconfigured_columns %}
-              <option value="{{ tag.id }}">{{ tag.name }}</option>
-            {% endfor %}
-          </select>
-          <div class="form-text">已配置的专栏请直接在列表中点「编辑」。</div>
-        </div>
-        <div class="col-12 md:col-6">
-          <label class="form-label" for="columnRuleNewName">或新建专栏标签</label>
-          <div class="d-flex gap-2">
-            <input class="form-control form-control-sm" id="columnRuleNewName" type="text"
-                   name="new_name" maxlength="50" placeholder="如：中国农民丰收节">
-            <select class="form-control form-control-sm w-auto" name="new_color" aria-label="新专栏配色">
-              {% for p in palette %}
-                <option value="{{ p.value }}">{{ p.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="form-text">未选择已有专栏时，将创建同名专栏标签（名称无需写【】）。</div>
-        </div>
-      </div>
-
-      <div class="mt-3">
-        <span class="form-label d-block">匹配方式</span>
-        <div class="d-flex flex-wrap align-items-center gap-3">
-          <label class="form-field mb-0">
-            <input class="radio" type="radio" name="mode" value="marker" checked>
-            <span>仅匹配【专栏名】标记</span>
-          </label>
-          <label class="form-field mb-0">
-            <input class="radio" type="radio" name="mode" value="any">
-            <span>标题或正文包含专栏名</span>
-          </label>
-        </div>
-        <div class="form-text">匹配时忽略空白；标签改名后匹配词自动跟随。规则独立于上方手工规则列表。</div>
-      </div>
-
-      <div class="mt-3 d-flex flex-wrap align-items-center gap-3">
-        <label class="form-field mb-0">
-          <input class="check" type="checkbox" name="enabled" value="1" checked>
-          <span>启用挂接规则</span>
-        </label>
-        <label class="form-field mb-0">
-          <input class="check" type="checkbox" name="auto_fill" value="1" checked>
-          <span>编辑页保存时自动补齐该专栏</span>
-        </label>
-      </div>
-    </div>
-    <div class="dialog-footer">
-      <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-save me-1" aria-hidden="true"></i>保存挂接规则
-      </button>
-      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
-    </div>
-  </form>
-</dialog>
-
-{% for row in column_rule_rows %}
-  <dialog class="dialog dialog-scrollable" id="columnRuleEdit-{{ row.id }}" aria-labelledby="columnRuleEditLabel-{{ row.id }}">
-    <form method="post" action="{% url 'tag_rules' %}">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="column_rule_save">
-      <input type="hidden" name="rule_id" value="{{ row.id }}">
-      <div class="dialog-header">
-        <h2 class="dialog-title h5" id="columnRuleEditLabel-{{ row.id }}">编辑专栏挂接：{{ row.name }}</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
-      </div>
-      <div class="dialog-body">
-        <div class="mb-3">
-          <span class="form-label d-block">专栏标签</span>
-          <span class="badge app-badge-tint" style="background:{{ row.color }};">
-            <i class="bi bi-hash" aria-hidden="true"></i>{{ row.name }}
-          </span>
-        </div>
-        <div class="mb-3">
-          <span class="form-label d-block">匹配方式</span>
-          <div class="d-flex flex-wrap align-items-center gap-3">
-            <label class="form-field mb-0">
-              <input class="radio" type="radio" name="mode" value="marker"{% if row.mode == 'marker' %} checked{% endif %}>
-              <span>仅匹配【专栏名】标记</span>
-            </label>
-            <label class="form-field mb-0">
-              <input class="radio" type="radio" name="mode" value="any"{% if row.mode == 'any' %} checked{% endif %}>
-              <span>标题或正文包含专栏名</span>
-            </label>
-          </div>
-          <div class="form-text">匹配词由专栏标签名自动生成；修改标签名称后规则自动跟随。</div>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-3">
-          <label class="form-field mb-0">
-            <input class="check" type="checkbox" name="enabled" value="1"{% if row.enabled %} checked{% endif %}>
-            <span>启用挂接规则</span>
-          </label>
-          <label class="form-field mb-0">
-            <input class="check" type="checkbox" name="auto_fill" value="1"{% if row.auto_fill %} checked{% endif %}>
-            <span>编辑页保存时自动补齐该专栏</span>
-          </label>
-        </div>
-      </div>
-      <div class="dialog-footer">
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-save me-1" aria-hidden="true"></i>保存挂接规则
-        </button>
-        <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
-      </div>
-    </form>
-  </dialog>
-{% endfor %}
 {% endblock %}
 
 {% block scripts %}
@@ -576,6 +377,41 @@
         dlg.showModal();
       }
     });
+
+    /* 规则编辑器：选中单个专栏标签时，一键按专栏名生成关键词 */
+    var colSel = document.getElementById('ruleColumns');
+    var kwInput = document.getElementById('ruleKeywords');
+    var hint = document.getElementById('ruleKeywordHelperHint');
+    function appendColumnKeyword(kind) {
+      if (!colSel || !kwInput) { return; }
+      var selected = Array.prototype.slice.call(colSel.selectedOptions || []);
+      if (selected.length !== 1) {
+        if (hint) { hint.textContent = '请先在上方「专栏标签」中选择单个专栏标签（多个专栏请分别建规则）'; }
+        return;
+      }
+      var name = (selected[0].textContent || '').trim();
+      if (!name) { return; }
+      var token = kind === 'marker' ? '【' + name + '】' : name;
+      var current = (kwInput.value || '').trim();
+      var existing = current
+        ? current.split(/[\r\n,，;；]+/).map(function (s) { return s.trim(); })
+        : [];
+      if (existing.indexOf(token) >= 0) {
+        if (hint) { hint.textContent = '关键词中已包含「' + token + '」'; }
+        return;
+      }
+      kwInput.value = current ? (current + '\n' + token) : token;
+      if (hint) { hint.textContent = '已填入「' + token + '」'; }
+      kwInput.focus();
+    }
+    var genMarker = document.getElementById('ruleGenMarker');
+    var genName = document.getElementById('ruleGenName');
+    if (genMarker) {
+      genMarker.addEventListener('click', function () { appendColumnKeyword('marker'); });
+    }
+    if (genName) {
+      genName.addEventListener('click', function () { appendColumnKeyword('name'); });
+    }
   })();
 </script>
 {% endblock %}

@@ -147,44 +147,21 @@ def rule_tags(rule) -> list:
 
 
 def prepare_rule(rule) -> PreparedRule:
-    source = getattr(rule, "source", "manual") or "manual"
     keywords = []
-    column_tag = None
-    if source == "column_name":
-        # 专栏名派生规则：关键词由专栏标签名动态生成，标签改名后自动跟随；
-        # 不需要管理员手工维护关键词。
-        column_tag = next(
-            (
-                tag for tag in rule_tags(rule)
-                if int(getattr(tag, "kind", 3) or 3) == 3
-            ),
-            None,
-        )
-        name = (getattr(column_tag, "name", "") or "").strip()
-        compact_name = compact(name)
-        if compact_name:
-            mode = getattr(rule, "column_match_mode", "marker") or "marker"
-            if mode == "any":
-                keywords.append((name, compact_name))
-            else:
-                raw = "【%s】" % name
-                keywords.append((raw, compact(raw)))
-    else:
-        for raw in split_keywords(getattr(rule, "keywords", "") or ""):
-            key = compact(raw)
-            if key:
-                keywords.append((raw, key))
+    for raw in split_keywords(getattr(rule, "keywords", "") or ""):
+        key = compact(raw)
+        if key:
+            keywords.append((raw, key))
     excludes = []
     for raw in split_keywords(getattr(rule, "exclude_keywords", "") or ""):
         key = compact(raw)
         if key:
             excludes.append(key)
     thresholds = []
-    if source != "column_name":
-        for name in ("sync", "scene", "lead"):
-            need = int(getattr(rule, "min_" + name, 0) or 0)
-            if need > 0:
-                thresholds.append((name, need))
+    for name in ("sync", "scene", "lead"):
+        need = int(getattr(rule, "min_" + name, 0) or 0)
+        if need > 0:
+            thresholds.append((name, need))
     platform = getattr(rule, "platform", None)
     if platform is not None and not getattr(platform, "enabled", True):
         platform = None
@@ -205,15 +182,8 @@ def prepare_rule(rule) -> PreparedRule:
         keywords=keywords,
         excludes=excludes,
         keyword_scope=scope,
-        keyword_mode=(
-            "any" if source == "column_name" else (
-                "all" if keyword_mode == "all" else "any"
-            )
-        ),
-        min_keyword_hits=(
-            1 if source == "column_name"
-            else max(1, int(getattr(rule, "min_keyword_hits", 1) or 1))
-        ),
+        keyword_mode="all" if keyword_mode == "all" else "any",
+        min_keyword_hits=max(1, int(getattr(rule, "min_keyword_hits", 1) or 1)),
         thresholds=thresholds,
         signal_mode="any" if signal_mode == "any" else "all",
         condition_mode="any" if condition_mode == "any" else "all",

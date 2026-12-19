@@ -538,7 +538,7 @@ def test_badge_tint_chips_unified_across_editor_and_list():
     maint = _read(os.path.join(TEMPLATES, "tags", "maint.html"))
     assert '<i class="bi {{ p.icon }}"></i>' in maint
     rules = _read(os.path.join(TEMPLATES, "tags", "rules.html"))
-    assert '<i class="bi bi-hash" aria-hidden="true"></i>' in rules
+    assert "ruleGenMarker" in rules and "ruleGenName" in rules
     tags_js = _read(os.path.join(STATIC, "tags_list.js"))
     assert "' me-1'" not in tags_js
 

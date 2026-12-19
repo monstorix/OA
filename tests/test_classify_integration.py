@@ -157,7 +157,7 @@ def test_rules_page_and_rule_crud(editor_client):
     assert response.status_code == 200
     html = response.content.decode("utf-8")
     assert "智能归类" in html and "新增规则" in html
-    assert "按专栏名自动挂接" in html and "配置专栏挂接" in html
+    assert "按所选专栏填入" in html
     assert "查漏补缺" not in html
 
     response = editor_client.post(
@@ -493,4 +493,4 @@ def test_batch_ui_and_edit_ui_render(editor_client):
     assert 'id="tagPickerModal"' in edit_html and 'id="repPickerModal"' in edit_html
     assert 'id="mainPick"' not in edit_html
     assert 'id="repRows"' in edit_html
-    assert "按专栏名自动挂接" in editor_client.get(reverse("tag_rules")).content.decode("utf-8")
+    assert "按所选专栏填入" in editor_client.get(reverse("tag_rules")).content.decode("utf-8")
