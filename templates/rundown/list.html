@@ -184,7 +184,7 @@
               <input type="checkbox" class="check" id="rdAll" aria-label="全选当前页">
             </th>
             <th scope="col">串联单</th>
-            <th scope="col" class="w-8-5">操作</th>
+            <th scope="col" class="text-nowrap">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -226,7 +226,7 @@
               </div>
             </td>
             <td class="text-nowrap doc-op-cell" data-cell="操作">
-              <div class="d-flex flex-wrap align-items-center gap-1">
+              <div class="doc-op-actions">
                 {% if 'rundown.edit' in permissions %}
                   <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}"
                      title="编排串联单" aria-label="编排串联单">

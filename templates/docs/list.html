@@ -120,7 +120,7 @@
               <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
               <th scope="col" class="col-title">稿件</th>
               <th scope="col" class="w-16">审稿状态</th>
-              <th scope="col" class="w-8-5">操作</th>
+              <th scope="col" class="text-nowrap">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -180,7 +180,7 @@
                 {% endif %}
               </td>
               <td class="text-nowrap doc-op-cell" data-cell="操作">
-                <div class="d-flex align-items-center gap-1">
+                <div class="doc-op-actions">
                   {% if row.can_edit %}
                     <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
                        title="在新窗口打开编辑页" aria-label="编辑稿件">

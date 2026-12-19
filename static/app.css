@@ -1256,6 +1256,14 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   align-items: center;
   gap: .25rem;
 }
+/* 行操作按钮不换行堆叠：操作列不再固定宽度，随按钮数量自然扩张 */
+.doc-op-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .25rem;
+  vertical-align: middle;
+}
 
 /* 通用移动端列表表格：使用 BS6 md:table-stacked，与 .table-responsive 容器宽度
    联动切换为卡片式堆叠；带勾选框（.col-check / .rd-sel-cell）的表格把勾选框
@@ -1293,7 +1301,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .app-stack-table.md\:table-stacked > tbody > tr > td.doc-review-cell .doc-review-note {
     max-width: none;
   }
-  .app-stack-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: normal; }
+  .app-stack-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: nowrap; }
 }
 
 /* 编辑页侧栏顶部信息条：默认折叠为一行关键信息，点开看提交/动态/编号明细 */
