@@ -58,7 +58,7 @@
 - [21-WangEditor-Next更新机制研判.md](./21-WangEditor-Next更新机制研判.md)（**已实施**：vendor 从 6.4.1 升到 6.7.1；新增 `tools/vendor_wangeditor.py` 与版本清单，编辑页样式表改纯本地）
 - [22-Bootstrap6-Alpha2升级.md](./22-Bootstrap6-Alpha2升级.md)（**已实施**：Bootstrap 6 Alpha1 → Alpha2；vendor 指纹/缓存版本、原生 `font-tabular-nums`、移除 Alpha1 dialog/drawer 补丁）
 - [23-稿件修改记录显示研判.md](./23-稿件修改记录显示研判.md)（**Backlog · 暂不实施**：只读审阅视图 + 结构化 diff + 可选 Word 红线导出；未经人工明确指示，不要自动建议实施）
-- [24-稿件列表视图布局研判.md](./24-稿件列表视图布局研判.md)（**已实施 · 方案 A**：桌面单行主从行、标签前 2 个 + `+N`、操作列按内容收缩；实测行高 69→46px）
+- [24-稿件列表视图布局研判.md](./24-稿件列表视图布局研判.md)（**已实施 · 方案 A + P2**：桌面单行主从行、标签前 2 个 + `+N`、操作列按内容收缩、表头吸顶、编号前缀与元数据固定列对齐）
 
 ## 现有专题报告
 
