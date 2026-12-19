@@ -124,30 +124,32 @@
                   <div class="doc-list-title-row">
                     <strong>{{ row.title }}</strong>
                   </div>
-                  <div class="doc-list-chips">
-                    <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-                      <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
-                    </span>
-                    {% for tag in row.tags %}
-                      <span class="badge app-badge-tint" style="background:{{ tag.color }};"
-                            title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-                        <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
+                  <div class="doc-list-meta">
+                    <div class="doc-list-chips">
+                      <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
+                        <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
                       </span>
-                    {% endfor %}
-                  </div>
-                  <div class="doc-list-facts">
-                    <span class="doc-list-fact">
-                      <span class="doc-list-fact-label">编号</span>
-                      <span class="doc-list-fact-value font-tabular-nums">#{{ row.doc.id }}</span>
-                    </span>
-                    <span class="doc-list-fact" title="播出 {{ row.play_date|default:'—' }}">
-                      <span class="doc-list-fact-label">播出</span>
-                      <span class="doc-list-fact-value font-tabular-nums">{{ row.play_date|default:"—" }}</span>
-                    </span>
-                    <span class="doc-list-fact" title="提交 {{ row.submit_date|default:'—' }}">
-                      <span class="doc-list-fact-label">提交</span>
-                      <span class="doc-list-fact-value font-tabular-nums">{{ row.submit_date|default:"—" }}</span>
-                    </span>
+                      {% for tag in row.tags %}
+                        <span class="badge app-badge-tint" style="background:{{ tag.color }};"
+                              title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
+                          <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
+                        </span>
+                      {% endfor %}
+                    </div>
+                    <div class="doc-list-facts">
+                      <span class="doc-list-fact">
+                        <span class="doc-list-fact-label">编号</span>
+                        <span class="doc-list-fact-value font-tabular-nums">#{{ row.doc.id }}</span>
+                      </span>
+                      <span class="doc-list-fact" title="播出 {{ row.play_date|default:'—' }}">
+                        <span class="doc-list-fact-label">播出</span>
+                        <span class="doc-list-fact-value font-tabular-nums">{{ row.play_date|default:"—" }}</span>
+                      </span>
+                      <span class="doc-list-fact" title="提交 {{ row.submit_date|default:'—' }}">
+                        <span class="doc-list-fact-label">提交</span>
+                        <span class="doc-list-fact-value font-tabular-nums">{{ row.submit_date|default:"—" }}</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </td>

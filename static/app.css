@@ -1195,8 +1195,9 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   outline-offset: 1px;
 }
 
-/* 列表稿件列：标题 → 标签芯片 → 事实信息（编号/记者/时间）三层结构；
-   芯片与事实信息分行，用统一的标签+值样式提升可读性，避免全部左对齐挤成一条。 */
+/* 列表稿件列：标题 + 元数据（标签芯片/事实信息）。
+   移动端堆叠卡片保持「标题 → 标签 → 事实」三层，便于触摸阅读；
+   桌面端表格将标签与事实合并为一行自适应排列，控制行高与滚动量。 */
 .doc-list-title { min-width: 0; }
 .doc-list-title-row {
   display: flex;
@@ -1204,19 +1205,40 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   align-items: center;
   gap: .25rem .35rem;
 }
+.doc-list-meta { min-width: 0; }
 .doc-list-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .25rem;
-  margin-top: .35rem;
+  margin-top: .3rem;
 }
 .doc-list-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: .25rem .9rem;
-  margin-top: .3rem;
+  margin-top: .25rem;
+}
+@container (width >= 768px) {
+  .doc-list-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .2rem .85rem;
+    margin-top: .25rem;
+  }
+  .doc-list-meta > .doc-list-chips {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-top: 0;
+  }
+  .doc-list-meta > .doc-list-facts {
+    flex: 1 1 18rem;
+    min-width: 0;
+    margin-top: 0;
+    gap: .2rem .7rem;
+  }
 }
 .doc-list-fact {
   display: inline-flex;

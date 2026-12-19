@@ -177,7 +177,7 @@
 
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table app-stack-table has-check md:table-stacked">
+      <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked">
         <thead>
           <tr>
             <th class="rd-sel-cell" scope="col">
@@ -198,30 +198,32 @@
                 <div class="doc-list-title-row">
                   <strong>{{ row.title }}</strong>
                 </div>
-                <div class="doc-list-chips">
-                  {% if row.colname %}
-                    <span class="badge badge-subtle theme-secondary"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
-                  {% else %}
-                    <span class="badge badge-subtle theme-secondary">未设栏目</span>
-                  {% endif %}
-                </div>
-                <div class="doc-list-facts">
-                  <span class="doc-list-fact">
-                    <span class="doc-list-fact-label">播出</span>
-                    <span class="doc-list-fact-value font-tabular-nums">{{ row.date }}</span>
-                  </span>
-                  <span class="doc-list-fact">
-                    <span class="doc-list-fact-label">条目</span>
-                    <span class="doc-list-fact-value font-tabular-nums">{{ row.items }}</span>
-                  </span>
-                  <span class="doc-list-fact">
-                    <span class="doc-list-fact-label">创建人</span>
-                    <span class="doc-list-fact-value">{{ row.creator }}</span>
-                  </span>
-                  <span class="doc-list-fact">
-                    <span class="doc-list-fact-label">创建时间</span>
-                    <span class="doc-list-fact-value font-tabular-nums">{{ row.created }}</span>
-                  </span>
+                <div class="doc-list-meta">
+                  <div class="doc-list-chips">
+                    {% if row.colname %}
+                      <span class="badge badge-subtle theme-secondary"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
+                    {% else %}
+                      <span class="badge badge-subtle theme-secondary">未设栏目</span>
+                    {% endif %}
+                  </div>
+                  <div class="doc-list-facts">
+                    <span class="doc-list-fact">
+                      <span class="doc-list-fact-label">播出</span>
+                      <span class="doc-list-fact-value font-tabular-nums">{{ row.date }}</span>
+                    </span>
+                    <span class="doc-list-fact">
+                      <span class="doc-list-fact-label">条目</span>
+                      <span class="doc-list-fact-value font-tabular-nums">{{ row.items }}</span>
+                    </span>
+                    <span class="doc-list-fact">
+                      <span class="doc-list-fact-label">创建人</span>
+                      <span class="doc-list-fact-value">{{ row.creator }}</span>
+                    </span>
+                    <span class="doc-list-fact">
+                      <span class="doc-list-fact-label">创建时间</span>
+                      <span class="doc-list-fact-value font-tabular-nums">{{ row.created }}</span>
+                    </span>
+                  </div>
                 </div>
               </div>
             </td>
