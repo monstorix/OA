@@ -1299,7 +1299,7 @@ const renderTagList = (kwRaw) => {
       shown += 1;
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'badge app-badge-tint tag-cand border-0 d-inline-flex align-items-center gap-1 me-1 mb-1';
+      chip.className = 'badge app-badge-tint tag-cand d-inline-flex align-items-center gap-1 me-1 mb-1';
       chip.style.background = t.color;
       chip.title = g.type ? '设为类型标签（将替换当前类型标签）' : '加入专栏标签';
       const icon = document.createElement('i');

@@ -483,10 +483,41 @@ def test_editor_chips_share_compact_height_and_font_size():
     assert "doc-rep-chip d-inline-flex align-items-center gap-1 border" in js
     assert "btn-text theme-secondary btn-xs px-1 py-0 chip-x" in js
     assert "btn-sm px-1 py-0" not in js
-    assert ".doc-edit .doc-rep-chip," in css
-    assert ".doc-edit #tagSelBox > .badge," in css
+    assert ".doc-edit .doc-rep-chip {" in css
     assert ".doc-edit .chip-x" in css
     assert "--bs-btn-min-height: 0" in css
+
+
+@pytest.mark.unit
+def test_badge_tint_chips_unified_across_editor_and_list():
+    """编辑页与列表页的平台/标签统一为同一套柔和芯片（尺寸、描边、图标间距）。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert ".app-badge-tint {" in css
+    assert "--bs-badge-gap: .25rem;" in css
+    assert "--bs-badge-padding-x: .5rem;" in css
+    assert "--bs-badge-padding-y: .1875rem;" in css
+    assert "--bs-badge-font-size: .8125rem;" in css
+    assert "--bs-badge-font-weight: 500;" in css
+    assert "--bs-badge-border-radius: .5rem;" in css
+    assert "min-height: 1.75rem;" in css
+    assert "border-color: color-mix(in srgb, currentColor 16%, transparent);" in css
+
+    js = _read(os.path.join(STATIC, "doc_edit.js"))
+    assert "badge app-badge-tint tag-cand d-inline-flex" in js
+    assert "tag-cand border-0" not in js
+
+    for path in ("docs/list.html", "scores/index.html", "search/index.html"):
+        text = _read(os.path.join(TEMPLATES, path))
+        assert '<i class="bi {{ row.platform_icon }}"></i>' in text
+        assert 'bi-hash{% endif %}"></i>' in text
+    tags_list = _read(os.path.join(TEMPLATES, "tags", "list.html"))
+    assert 'bi-hash{% endif %}" aria-hidden="true"></i>' in tags_list
+    maint = _read(os.path.join(TEMPLATES, "tags", "maint.html"))
+    assert '<i class="bi {{ p.icon }}"></i>' in maint
+    attach = _read(os.path.join(TEMPLATES, "tags", "attach.html"))
+    assert '<i class="bi bi-hash"></i>' in attach
+    tags_js = _read(os.path.join(STATIC, "tags_list.js"))
+    assert "' me-1'" not in tags_js
 
 
 @pytest.mark.unit

@@ -181,7 +181,7 @@
             </td>
             <td class="d-none md:d-table-cell">
               <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-                <i class="bi {{ row.platform_icon }} me-1"></i>{{ row.platform_name }}
+                <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
               </span>
             </td>
             <td class="d-none md:d-table-cell">
@@ -189,7 +189,7 @@
                 {% for tag in row.tags %}
                   <span class="badge app-badge-tint" style="background:{{ tag.color }};"
                         title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-                    <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %} me-1"></i>{{ tag.name }}
+                    <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
                   </span>
                 {% endfor %}
               </div>

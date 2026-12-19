@@ -17,7 +17,7 @@
     if (kindSel) {
       var icon = tag.querySelector('i');
       if (icon) {
-        icon.className = 'bi ' + (kindSel.value === '2' ? 'bi-tag' : 'bi-hash') + ' me-1';
+        icon.className = 'bi ' + (kindSel.value === '2' ? 'bi-tag' : 'bi-hash');
       }
     }
   }

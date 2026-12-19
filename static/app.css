@@ -624,8 +624,21 @@ main { overflow-x: clip; }
 /* 单元格内的徽标组：统一 4px 间距，避免多个 me-1 叠加造成的挤压 */
 .app-cell-tags { display: flex; flex-wrap: wrap; gap: .25rem; }
 
-/* 动态底色的平台/标签徽标：底色来自数据库，文字统一深色以保证对比度 */
-.app-badge-tint { color: var(--bs-fg-1); }
+/* 动态底色的平台/标签芯片：编辑页与各列表页共用同一套尺寸、圆角与字号；
+   底色来自数据库浅色板，文字统一深色；描边由文字色低透明度叠加，不依赖
+   具体色值即可在任何浅底色上形成柔和边界。 */
+.app-badge-tint {
+  --bs-badge-gap: .25rem;
+  --bs-badge-padding-x: .5rem;
+  --bs-badge-padding-y: .1875rem;
+  --bs-badge-font-size: .8125rem;
+  --bs-badge-font-weight: 500;
+  --bs-badge-border-radius: .5rem;
+  min-height: 1.75rem;
+  line-height: 1.25;
+  color: var(--bs-fg-1);
+  border-color: color-mix(in srgb, currentColor 16%, transparent);
+}
 
 /* ---------- 3. 管理中心分组卡片 ---------- */
 /* ---------- 4. 表格行内编辑 ---------- */
@@ -961,19 +974,15 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   opacity: .65;
 }
 
-/* 作者/标签：侧栏摘要里的芯片统一高度与字号；内部移除按钮不再沿用 btn-sm 的
-   32px 最小高度，避免把外围徽章撑成「高壳小字」。 */
-.doc-edit .doc-rep-chip,
-.doc-edit #tagSelBox > .badge,
-.doc-edit .tag-cand {
+/* 侧栏作者芯片：与动态标签芯片（.app-badge-tint）同一套高度、字号与圆角；
+   内部移除按钮不再沿用 btn-sm 的 32px 最小高度，避免把外围芯片撑高。 */
+.doc-edit .doc-rep-chip {
   min-height: 1.75rem;
   padding: .1875rem .5rem;
   border-radius: .5rem;
   font-size: .8125rem;
   font-weight: 500;
   line-height: 1.25;
-}
-.doc-edit .doc-rep-chip {
   background: var(--bs-bg-2);
   color: var(--bs-fg-1);
 }
