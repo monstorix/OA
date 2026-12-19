@@ -65,7 +65,7 @@ SUCCESS_MESSAGES = {
     DECISION_CORRECT: "审核状态已更正。",
 }
 
-# 不通过时的常用意见默认值（由 0032 迁移写入 review_presets，管理员可在
+# 不通过时的常用意见默认值（由 0030 迁移写入 review_presets，管理员可在
 # 「审核流程」设置页调整；表不可用时回退到这里，避免阻断页面渲染）。
 DEFAULT_REJECT_PRESET_COMMENTS = (
     "请补充信息来源并核实",

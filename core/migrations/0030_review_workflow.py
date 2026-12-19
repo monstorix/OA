@@ -5,6 +5,15 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
+DEFAULT_PRESETS = (
+    "请补充信息来源并核实",
+    "标题需精简或修改",
+    "正文表述需调整",
+    "缺少必要要素，请补充",
+    "图片或视频素材需补充",
+    "请与值班编辑确认口径",
+)
+
 
 def seed_default_flow(apps, schema_editor):
     """写入单阶段默认审核流程，并把既有稿件归位到该流程。"""
@@ -37,6 +46,19 @@ def unseed_default_flow(apps, schema_editor):
                        review_approved_ver=0)
     Platform.objects.update(review_flow=None)
     ReviewFlow.objects.filter(is_default=True).delete()
+
+
+def seed_presets(apps, schema_editor):
+    ReviewPreset = apps.get_model("core", "ReviewPreset")
+    for index, text in enumerate(DEFAULT_PRESETS):
+        ReviewPreset.objects.get_or_create(
+            text=text, defaults={"sortno": index * 10}
+        )
+
+
+def unseed_presets(apps, schema_editor):
+    ReviewPreset = apps.get_model("core", "ReviewPreset")
+    ReviewPreset.objects.filter(text__in=DEFAULT_PRESETS).delete()
 
 
 class Migration(migrations.Migration):
@@ -94,7 +116,7 @@ class Migration(migrations.Migration):
                 ('stage_order', models.PositiveSmallIntegerField(default=1)),
                 ('stage_key', models.CharField(default='', max_length=40)),
                 ('stage_name', models.CharField(default='', max_length=40)),
-                ('decision', models.CharField(choices=[('approve', '通过'), ('reject', '未通过'), ('resubmit', '重新提交')], max_length=10)),
+                ('decision', models.CharField(choices=[('approve', '通过'), ('reject', '未通过'), ('resubmit', '重新提交'), ('correct', '状态更正')], max_length=10)),
                 ('reviewer_name', models.CharField(default='', max_length=20)),
                 ('comment', models.TextField(blank=True, default='')),
                 ('doc_ver', models.IntegerField(default=0)),
@@ -127,5 +149,19 @@ class Migration(migrations.Migration):
                 'constraints': [models.UniqueConstraint(fields=('flow', 'key'), name='uniq_review_stage_key'), models.UniqueConstraint(fields=('flow', 'sortno'), name='uniq_review_stage_sortno')],
             },
         ),
+        migrations.CreateModel(
+            name='ReviewPreset',
+            fields=[
+                ('id', models.AutoField(primary_key=True, serialize=False)),
+                ('text', models.CharField(max_length=100, unique=True)),
+                ('sortno', models.IntegerField(db_default=0, default=0)),
+            ],
+            options={
+                'db_table': 'review_presets',
+                'ordering': ['sortno', 'id'],
+                'managed': True,
+            },
+        ),
         migrations.RunPython(seed_default_flow, unseed_default_flow),
+        migrations.RunPython(seed_presets, unseed_presets),
     ]
