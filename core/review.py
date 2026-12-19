@@ -27,15 +27,20 @@ from core.models import Doc, DocReview, Platform, ReviewFlow, ReviewStage
 DECISION_APPROVE = "approve"
 DECISION_REJECT = "reject"
 DECISION_RESUBMIT = "resubmit"
+DECISION_CORRECT = "correct"
 
 DECISION_LABELS = {
     DECISION_APPROVE: "通过",
     DECISION_REJECT: "未通过",
     DECISION_RESUBMIT: "重新提交",
+    DECISION_CORRECT: "状态更正",
 }
 
 ERROR_MESSAGES = {
     "comment": "未通过审核必须填写审核意见。",
+    "correct_comment": "状态更正必须填写更正原因。",
+    "same_status": "当前已是该状态，无需更正。",
+    "target": "更正目标状态不合法。",
     "stage_perm": "当前审核阶段仅限指定身份组处理。",
     "closed": "该稿件已通过审核且正文未变动，无需再审。",
     "rejected": "稿件处于未通过状态，需记者修改后重新提交审核。",
@@ -50,6 +55,7 @@ SUCCESS_MESSAGES = {
     DECISION_APPROVE: "审核通过已记录。",
     DECISION_REJECT: "未通过审核已记录，审核意见对稿件作者公开可见。",
     DECISION_RESUBMIT: "已重新提交审核。",
+    DECISION_CORRECT: "审核状态已更正。",
 }
 
 
@@ -500,11 +506,133 @@ def resubmit(doc_id: int, user) -> dict:
     }
 
 
+def can_correct(user) -> bool:
+    """是否具备状态更正能力（容错入口，需审稿权限；更正会写入审核记录）。"""
+    return bool(
+        getattr(user, "is_authenticated", False)
+        and rbac.has_perm(user, "docs.review")
+    )
+
+
+def correct_status(doc_id: int, user, target_status, comment: str = "") -> dict:
+    """人工更正审核状态（容错）：回到待审 / 改为已通过 / 改为未通过。
+
+    用于快速纠正误操作，同时保留完整审计：更正原因写入审核记录并对作者公开。
+    状态实际变化时开启新一轮审核（round + 1），避免旧轮次的通过/驳回流影响
+    新状态下的步骤展示；审后改稿的「已通过」确认则不换轮次。
+    """
+    if not can_correct(user):
+        raise ReviewError("no_perm")
+    try:
+        target = int(str(target_status).strip())
+    except (TypeError, ValueError):
+        raise ReviewError("target")
+    if target not in (0, 1, 2):
+        raise ReviewError("target")
+    reason = (comment or "").strip()[:2000]
+    if not reason:
+        raise ReviewError("correct_comment")
+
+    with transaction.atomic():
+        doc = (
+            Doc.objects.select_for_update()
+            .select_related("platform")
+            .filter(pk=doc_id)
+            .first()
+        )
+        if doc is None:
+            raise ReviewError("not_found")
+        snapshot = load_snapshot()
+        state = basic_state(doc, snapshot)
+        current = state["status"]
+        flow = state["flow"]
+        first_stage = flow.first_stage or synthetic_flow().first_stage
+
+        same = current == target
+        if same:
+            reset_to_first = (
+                target == 0
+                and int(state["stage_order"] or 0) > int(first_stage.sortno)
+            )
+            if not ((target == 1 and state["stale"]) or reset_to_first):
+                raise ReviewError("same_status")
+            status_changed = False
+        else:
+            status_changed = True
+
+        now = datetime.now()
+        old_round = int(doc.review_round or 1)
+        new_round = old_round + 1 if status_changed else old_round
+        doc_ver = int(doc.ver or 1)
+        updates = {
+            "modifier_id": user.id,
+            "modtime": now,
+            "row_ver": F("row_ver") + 1,
+        }
+        if target == 0:
+            updates.update({
+                "status": 0,
+                "review_stage": first_stage.sortno,
+                "review_round": new_round,
+                "review_approved_ver": 0,
+            })
+            if flow.id:
+                updates["review_flow_id"] = doc.review_flow_id or flow.id
+            record_stage_order = first_stage.sortno
+        elif target == 1:
+            updates.update({
+                "status": 1,
+                "review_stage": 0,
+                "review_approved_ver": doc_ver,
+            })
+            if status_changed:
+                updates["review_round"] = new_round
+            if flow.id and not doc.review_flow_id:
+                updates["review_flow_id"] = flow.id
+            record_stage_order = 0
+        else:
+            updates.update({
+                "status": 2,
+                "review_stage": 0,
+                "review_approved_ver": 0,
+            })
+            if status_changed:
+                updates["review_round"] = new_round
+            record_stage_order = 0
+
+        Doc.objects.filter(pk=doc_id).update(**updates)
+        target_label = {0: "待审", 1: "已通过", 2: "未通过"}[target]
+        record_comment = "状态更正：%s → %s；原因：%s" % (
+            state["status_text"], target_label, reason
+        )
+        review_row = DocReview.objects.create(
+            doc_id=doc_id,
+            round=new_round,
+            stage_order=record_stage_order,
+            stage_key="status_correction",
+            stage_name="状态更正",
+            decision=DECISION_CORRECT,
+            reviewer_id=user.id,
+            reviewer_name=(getattr(user, "username", "") or "")[:20],
+            comment=record_comment,
+            doc_ver=doc_ver,
+            created_at=now,
+        )
+
+    return {
+        "review": review_row,
+        "status": target,
+        "round": new_round,
+        "stale_cleared": bool(current == 1 and state["stale"] and target == 1),
+    }
+
+
 def _review_item(row: DocReview) -> dict:
     tone = {
         DECISION_APPROVE: "success",
         DECISION_REJECT: "danger",
         DECISION_RESUBMIT: "info",
+        DECISION_CORRECT: "warning",
     }.get(row.decision, "secondary")
     return {
         "id": row.id,

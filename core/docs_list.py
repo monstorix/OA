@@ -492,6 +492,31 @@ def doc_review_action(request, doc_id: int):
 
 @require_POST
 @login_required
+def doc_review_correct(request, doc_id: int):
+    """容错更正审核状态（待审/已通过/未通过），必须填写原因并写入审核记录。"""
+    denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
+    if denied:
+        return denied
+    get_object_or_404(Doc, pk=doc_id)
+    try:
+        review_service.correct_status(
+            doc_id, request.user,
+            request.POST.get("target_status"), request.POST.get("comment") or "",
+        )
+    except review_service.ReviewError as exc:
+        return _review_error_redirect(
+            request, doc_id, exc.code, request.POST.get("next") or ""
+        )
+    next_url = _safe_next(
+        request, request.POST.get("next") or "", reverse("docs_list")
+    )
+    return redirect(_with_query(
+        next_url, review_ok=review_service.DECISION_CORRECT
+    ))
+
+
+@require_POST
+@login_required
 def doc_review_resubmit(request, doc_id: int):
     """未通过稿件重新提交审核：记者/有编辑权者发起，轮次 +1。"""
     get_object_or_404(Doc, pk=doc_id)

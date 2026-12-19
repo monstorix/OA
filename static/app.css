@@ -1125,6 +1125,58 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-status-badges { vertical-align: middle; }
 .doc-stale-badge { font-weight: 600; }
 
+/* 列表审稿列：状态徽章作为菜单触发器，通过/不通过收进原生菜单，避免徽章+按钮拥挤 */
+.doc-review-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .12rem .25rem;
+  border: 1px solid transparent;
+  border-radius: var(--bs-radius-7);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.doc-review-trigger:hover,
+.doc-review-trigger[aria-expanded="true"] {
+  background: var(--bs-bg-3);
+  border-color: var(--bs-border-color);
+}
+.doc-review-trigger:focus-visible {
+  outline: 2px solid var(--bs-primary-base);
+  outline-offset: 1px;
+}
+.doc-review-trigger-caret { font-size: .65rem; color: var(--bs-fg-3); }
+
+/* 编辑页属性卡：提交/最近审核/编号按行展示，标签与值各自成列，避免挤成一条 */
+.doc-meta-list { display: flex; flex-direction: column; gap: .45rem; }
+.doc-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  font-size: .82rem;
+  line-height: 1.45;
+}
+.doc-meta-label {
+  flex: 0 0 auto;
+  width: 4.7rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--bs-fg-3);
+  font-size: .76rem;
+  padding-top: .05rem;
+}
+.doc-meta-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .15rem .4rem;
+}
+.doc-meta-sub { color: var(--bs-fg-3); font-size: .74rem; }
+
 .doc-review-banner {
   border: 1px solid var(--bs-warning-border);
   background: var(--bs-bg-2);

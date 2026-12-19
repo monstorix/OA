@@ -648,10 +648,12 @@ class DocReview(models.Model):
     DECISION_APPROVE = "approve"
     DECISION_REJECT = "reject"
     DECISION_RESUBMIT = "resubmit"
+    DECISION_CORRECT = "correct"
     DECISION_CHOICES = (
         (DECISION_APPROVE, "通过"),
         (DECISION_REJECT, "未通过"),
         (DECISION_RESUBMIT, "重新提交"),
+        (DECISION_CORRECT, "状态更正"),
     )
 
     id = models.AutoField(primary_key=True)

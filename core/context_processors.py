@@ -29,8 +29,8 @@ NAV_SECTIONS = (
         "items": (
             ("docs_list", "稿件库", "bi-folder2-open",
              {"docs_list", "docs_new", "docs_edit", "docs_save", "docs_new_check",
-              "docs_delete", "docs_review", "docs_review_action", "docs_review_resubmit",
-              "docs_edit_lock", "docs_batch_tag",
+              "docs_delete", "docs_review", "docs_review_action", "docs_review_correct",
+              "docs_review_resubmit", "docs_edit_lock", "docs_batch_tag",
               "docs_batch_classify_preview", "docs_batch_classify_apply",
               "docs_classify_preview",
               "docs_batch_download", "docs_export_docx", "recycle_view",

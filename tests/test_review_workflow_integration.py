@@ -396,6 +396,109 @@ def test_review_config_page_crud_and_delete_protections(db):
     assert not ReviewFlow.objects.filter(pk=flow.id).exists()
 
 
+def test_list_menu_trigger_and_status_correction(db):
+    _reporter, rep_client = _user_client("__rw_corr_rep__", "reporter")
+    _editor, editor_client = _user_client("__rw_corr_editor__", "editor")
+
+    doc = _save_doc(rep_client, "状态更正测试稿")
+
+    # 列表审稿列改为单个菜单触发器，不再徽章 + 两个按钮并排
+    list_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "doc-review-trigger" in list_html
+    assert 'data-bs-toggle="menu"' in list_html
+    assert "不通过…" in list_html
+
+    edit_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert "审核进度" in edit_html
+    assert "更正状态" in edit_html
+    assert "reviewCorrectModal" in edit_html
+
+    # 无审稿权限不能更正
+    denied = rep_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "1", "comment": "越权",
+    })
+    assert denied.status_code == 302 and "denied=review" in denied["Location"]
+
+    # 更正必须填写原因
+    missing = editor_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "1", "comment": "", "next": f"/docs/{doc.id}/edit/",
+    })
+    assert _redirect_params(missing).get("review_err") == ["correct_comment"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 0
+
+    # 误操作：从待审更正为已通过
+    fixed = editor_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "1", "comment": "误点通过更正", "next": f"/docs/{doc.id}/edit/",
+    })
+    assert fixed.status_code == 302
+    assert _redirect_params(fixed).get("review_ok") == ["correct"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.review_stage) == 0
+    assert int(doc.review_round) == 2
+    assert int(doc.review_approved_ver) == int(doc.ver)
+    record = DocReview.objects.filter(doc_id=doc.id, decision="correct").latest("id")
+    assert "误点通过更正" in record.comment
+    assert "状态更正" in record.comment
+    assert "已通过" in record.comment
+
+    # 作者在编辑页可看到更正记录与原因
+    rep_html = rep_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert "状态更正" in rep_html
+    assert "误点通过更正" in rep_html
+
+    # 通过后改稿 -> stale；同状态更正为已通过可确认新版正文并清除提醒
+    saved = editor_client.post(f"/docs/save/{doc.id}/", {
+        "DocTitle": doc.title,
+        "EditorContent": "<p>通过后再次修改</p>",
+        "gjdata": "",
+        "doctype": doc.platform_id,
+        "doctypeTouched": "1",
+        "baseVer": str(int(doc.ver)),
+        "rowVer": str(int(doc.row_ver)),
+        "RevDiff": "",
+    })
+    assert saved.status_code == 302
+    doc.refresh_from_db()
+    assert review_service.basic_state(doc)["stale"] is True
+    confirm = editor_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "1", "comment": "确认新版正文", "next": f"/docs/{doc.id}/edit/",
+    })
+    assert _redirect_params(confirm).get("review_ok") == ["correct"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 1
+    assert int(doc.review_approved_ver) == int(doc.ver)
+    assert review_service.basic_state(doc)["stale"] is False
+    assert int(doc.review_round) == 2  # 同状态确认不换轮次
+
+    # 已通过回退待审：开启新一轮并从第一阶段开始
+    reopen = editor_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "0", "comment": "误点通过，回退重审", "next": f"/docs/{doc.id}/edit/",
+    })
+    assert _redirect_params(reopen).get("review_ok") == ["correct"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 0
+    assert int(doc.review_stage) == 1
+    assert int(doc.review_round) == 3
+    assert int(doc.review_approved_ver) == 0
+
+    # 已是待审第一阶段时不能重复更正
+    same = editor_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "0", "comment": "重复", "next": f"/docs/{doc.id}/edit/",
+    })
+    assert _redirect_params(same).get("review_err") == ["same_status"]
+
+    # 改为未通过
+    reject_fix = editor_client.post(reverse("docs_review_correct", args=[doc.id]), {
+        "target_status": "2", "comment": "内容未核实",
+    })
+    assert _redirect_params(reject_fix).get("review_ok") == ["correct"]
+    doc.refresh_from_db()
+    assert int(doc.status) == 2
+    assert int(doc.review_stage) == 0
+
+
 def test_legacy_review_endpoint_and_permissions(db):
     _reporter, rep_client = _user_client("__rw_legacy_rep__", "reporter")
     _editor, editor_client = _user_client("__rw_legacy_editor__", "editor")

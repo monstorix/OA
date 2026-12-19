@@ -414,6 +414,7 @@ def doc_edit(request, doc_id: int = 0):
         )
         can_review = review_service.can_act(user, doc, review_snapshot, review_state)
         can_resubmit = review_service.can_resubmit(user, doc, review_state)
+        can_correct = review_service.can_correct(user)
     else:
         review_state = {
             "status": 0,
@@ -435,6 +436,7 @@ def doc_edit(request, doc_id: int = 0):
         review_reject = None
         can_review = False
         can_resubmit = False
+        can_correct = False
     review_err_code = (request.GET.get("review_err") or "").strip()
     review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
     review_ok_code = (request.GET.get("review_ok") or "").strip()
@@ -467,6 +469,7 @@ def doc_edit(request, doc_id: int = 0):
             "review_reject": review_reject,
             "can_review": can_review,
             "can_resubmit": can_resubmit,
+            "can_correct": can_correct,
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
             "next_url": request.get_full_path(),

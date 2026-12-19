@@ -186,118 +186,152 @@
             </div>
           </div>
 
-          <dl class="row g-1 small mb-0 border-top pt-2 mt-2">
-            <dt class="col-4 fg-3">提交</dt>
-            <dd class="col-8 mb-0">{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}</dd>
-            <dt class="col-4 fg-3">审核</dt>
-            <dd class="col-8 mb-0">{% if review_latest %}{{ review_latest.reviewer_name }} · {{ review_latest.created_text }}{% elif modder_name %}{{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}{% else %}未审{% endif %}</dd>
-            <dt class="col-4 fg-3">编号</dt>
-            <dd class="col-8 mb-0">{% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% endif %}</dd>
-          </dl>
+          <div class="doc-meta-list border-top pt-2 mt-2">
+            <div class="doc-meta-row">
+              <span class="doc-meta-label"><i class="bi bi-person" aria-hidden="true"></i>提交</span>
+              <span class="doc-meta-value">
+                <span>{{ reporter_name }}</span>
+                {% if submit_time %}<span class="doc-meta-sub">{{ submit_time }}</span>{% endif %}
+              </span>
+            </div>
+            <div class="doc-meta-row">
+              <span class="doc-meta-label"><i class="bi bi-patch-check" aria-hidden="true"></i>最近动态</span>
+              <span class="doc-meta-value">
+                {% if review_latest %}
+                  <span>{{ review_latest.reviewer_name }}</span>
+                  <span class="badge badge-subtle theme-{{ review_latest.decision_tone }}">{{ review_latest.decision_label }}</span>
+                  <span class="doc-meta-sub">{{ review_latest.created_text }}</span>
+                {% elif modder_name %}
+                  <span>{{ modder_name }}</span>
+                  {% if modtime %}<span class="doc-meta-sub">{{ modtime }}</span>{% endif %}
+                {% else %}
+                  <span class="fg-3">尚未审核</span>
+                {% endif %}
+              </span>
+            </div>
+            <div class="doc-meta-row">
+              <span class="doc-meta-label"><i class="bi bi-hash" aria-hidden="true"></i>编号</span>
+              <span class="doc-meta-value">
+                {% if is_new %}新稿{% else %}
+                  <span>#{{ doc_id }}</span>
+                  <span class="doc-meta-sub">当前 v{{ base_ver }}</span>
+                  {% if review_round > 1 %}<span class="doc-meta-sub">审核第 {{ review_round }} 轮</span>{% endif %}
+                {% endif %}
+              </span>
+            </div>
+          </div>
+        </div>
 
-          {% if not is_new %}
-            <div class="border-top pt-2 mt-2">
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="small fg-3">审核流程</span>
-                {% if review_flow_name %}<span class="badge badge-subtle theme-secondary">{{ review_flow_name }}</span>{% endif %}
-                {% if review_stage_name %}<span class="badge badge-subtle theme-warning">当前：{{ review_stage_name }}</span>{% endif %}
-                {% if review_round > 1 %}<span class="badge badge-subtle theme-secondary">第 {{ review_round }} 轮</span>{% endif %}
+        {% if not is_new %}
+          <div class="card card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <h2 class="h6 mb-0">审核进度</h2>
+              {% if review_flow_name %}<span class="badge badge-subtle theme-secondary">{{ review_flow_name }}</span>{% endif %}
+              {% if review_stage_name %}<span class="badge badge-subtle theme-warning">当前：{{ review_stage_name }}</span>{% endif %}
+              <div class="d-flex align-items-center gap-1 ms-auto">
                 {% if review_history %}
-                  <button type="button" class="btn-text theme-secondary btn-sm ms-auto"
+                  <button type="button" class="btn-text theme-secondary btn-sm"
                           data-bs-toggle="dialog" data-bs-target="#reviewHistoryModal"
                           aria-haspopup="dialog" aria-controls="reviewHistoryModal">
                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i>审核记录
                   </button>
                 {% endif %}
+                {% if can_correct %}
+                  <button type="button" class="btn-text theme-secondary btn-sm"
+                          data-bs-toggle="dialog" data-bs-target="#reviewCorrectModal"
+                          aria-haspopup="dialog" aria-controls="reviewCorrectModal">
+                    <i class="bi bi-wrench-adjustable me-1" aria-hidden="true"></i>更正状态
+                  </button>
+                {% endif %}
               </div>
+            </div>
 
-              {% if review_steps %}
-                <div class="doc-review-steps" role="list" aria-label="审核步骤">
-                  {% for step in review_steps %}
-                    <div class="doc-review-step is-{{ step.state }}" role="listitem">
-                      <span class="doc-review-step-no">{{ step.sortno }}</span>
-                      <div class="doc-review-step-body">
-                        <div class="d-flex flex-wrap align-items-center gap-1">
-                          <span class="fw-semibold">{{ step.name }}</span>
-                          {% if step.state == 'done' %}
-                            <span class="badge badge-subtle theme-success">通过</span>
-                          {% elif step.state == 'current' %}
-                            <span class="badge badge-subtle theme-warning">待审</span>
-                          {% elif step.state == 'rejected' %}
-                            <span class="badge badge-subtle theme-danger">未通过</span>
-                          {% else %}
-                            <span class="badge badge-subtle theme-secondary">待进行</span>
-                          {% endif %}
-                          {% if step.stale %}<span class="badge badge-subtle theme-warning">审后已改稿</span>{% endif %}
-                        </div>
-                        {% if step.reviewer_name or step.created_text %}
-                          <div class="doc-review-step-meta">{{ step.reviewer_name }}{% if step.created_text %} · {{ step.created_text }}{% endif %}{% if step.decision_label %} · {{ step.decision_label }}{% endif %}</div>
+            {% if review_steps %}
+              <div class="doc-review-steps" role="list" aria-label="审核步骤">
+                {% for step in review_steps %}
+                  <div class="doc-review-step is-{{ step.state }}" role="listitem">
+                    <span class="doc-review-step-no">{{ step.sortno }}</span>
+                    <div class="doc-review-step-body">
+                      <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span class="fw-semibold">{{ step.name }}</span>
+                        {% if step.state == 'done' %}
+                          <span class="badge badge-subtle theme-success">通过</span>
+                        {% elif step.state == 'current' %}
+                          <span class="badge badge-subtle theme-warning">待审</span>
+                        {% elif step.state == 'rejected' %}
+                          <span class="badge badge-subtle theme-danger">未通过</span>
+                        {% else %}
+                          <span class="badge badge-subtle theme-secondary">待进行</span>
                         {% endif %}
-                        {% if step.comment %}
-                          <div class="doc-review-step-meta doc-review-comment">意见：{{ step.comment }}</div>
-                        {% endif %}
+                        {% if step.stale %}<span class="badge badge-subtle theme-warning">审后已改稿</span>{% endif %}
                       </div>
+                      {% if step.reviewer_name or step.created_text %}
+                        <div class="doc-review-step-meta">{{ step.reviewer_name }}{% if step.created_text %} · {{ step.created_text }}{% endif %}{% if step.decision_label %} · {{ step.decision_label }}{% endif %}</div>
+                      {% endif %}
+                      {% if step.comment %}
+                        <div class="doc-review-step-meta doc-review-comment">意见：{{ step.comment }}</div>
+                      {% endif %}
                     </div>
-                  {% endfor %}
-                </div>
-              {% endif %}
+                  </div>
+                {% endfor %}
+              </div>
+            {% endif %}
 
-              {% if can_review or can_resubmit %}
-                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-                  {% if can_review %}
-                    <button type="button" class="btn-solid theme-success btn-sm"
-                            data-review-act="approve"
-                            data-review-url="{% url 'docs_review_action' doc_id %}"
-                            data-review-next="{{ next_url }}"
-                            data-review-stage="{{ review_stage_name }}"
-                            data-review-stale="{% if review_stale %}1{% else %}0{% endif %}">
-                      <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{% if review_stale %}复审通过{% else %}通过{% endif %}
-                    </button>
-                    <button type="button" class="btn-outline theme-danger btn-sm"
-                            data-review-act="reject"
-                            data-review-url="{% url 'docs_review_action' doc_id %}"
-                            data-review-next="{{ next_url }}"
-                            data-review-stage="{{ review_stage_name }}"
-                            data-review-stale="{% if review_stale %}1{% else %}0{% endif %}">
-                      <i class="bi bi-x-lg me-1" aria-hidden="true"></i>不通过
-                    </button>
-                  {% endif %}
-                  {% if can_resubmit %}
-                    <button type="submit" form="resubmitForm" class="btn-solid theme-primary btn-sm">
-                      <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>重新提交审核
-                    </button>
-                  {% endif %}
-                </div>
-              {% endif %}
+            {% if can_review or can_resubmit %}
+              <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                {% if can_review %}
+                  <button type="button" class="btn-solid theme-success btn-sm"
+                          data-review-act="approve"
+                          data-review-url="{% url 'docs_review_action' doc_id %}"
+                          data-review-next="{{ next_url }}"
+                          data-review-stage="{{ review_stage_name }}"
+                          data-review-stale="{% if review_stale %}1{% else %}0{% endif %}">
+                    <i class="bi bi-check-lg me-1" aria-hidden="true"></i>{% if review_stale %}复审通过{% else %}通过{% endif %}
+                  </button>
+                  <button type="button" class="btn-outline theme-danger btn-sm"
+                          data-review-act="reject"
+                          data-review-url="{% url 'docs_review_action' doc_id %}"
+                          data-review-next="{{ next_url }}"
+                          data-review-stage="{{ review_stage_name }}"
+                          data-review-stale="{% if review_stale %}1{% else %}0{% endif %}">
+                    <i class="bi bi-x-lg me-1" aria-hidden="true"></i>不通过
+                  </button>
+                {% endif %}
+                {% if can_resubmit %}
+                  <button type="submit" form="resubmitForm" class="btn-solid theme-primary btn-sm">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>重新提交审核
+                  </button>
+                {% endif %}
+              </div>
+            {% endif %}
 
-              {% if review_reject %}
+            {% if review_reject %}
+              <div class="doc-review-entry mt-2">
+                <div class="doc-review-entry-head">
+                  <span class="badge badge-subtle theme-danger">最新驳回意见</span>
+                  <b>{{ review_reject.reviewer_name }}</b>
+                  <span class="badge badge-subtle theme-secondary">{{ review_reject.stage_name }}</span>
+                  <span class="doc-review-entry-time">{{ review_reject.created_text }}</span>
+                </div>
+                <p class="doc-review-entry-comment mb-0">{{ review_reject.comment }}</p>
+              </div>
+            {% elif review_latest %}
+              {% if review_latest.comment %}
                 <div class="doc-review-entry mt-2">
                   <div class="doc-review-entry-head">
-                    <span class="badge badge-subtle theme-danger">最新驳回意见</span>
-                    <b>{{ review_reject.reviewer_name }}</b>
-                    <span class="badge badge-subtle theme-secondary">{{ review_reject.stage_name }}</span>
-                    <span class="doc-review-entry-time">{{ review_reject.created_text }}</span>
+                    <span class="badge badge-subtle theme-{{ review_latest.decision_tone }}">{{ review_latest.decision_label }}</span>
+                    {% if review_latest.stage_name and review_latest.stage_name != review_latest.decision_label %}<span>{{ review_latest.stage_name }}</span>{% endif %}
+                    <b>{{ review_latest.reviewer_name }}</b>
+                    <span class="doc-review-entry-time">{{ review_latest.created_text }}</span>
                   </div>
-                  <p class="doc-review-entry-comment mb-0">{{ review_reject.comment }}</p>
+                  <p class="doc-review-entry-comment mb-0">{{ review_latest.comment }}</p>
                 </div>
-              {% elif review_latest %}
-                {% if review_latest.comment %}
-                  <div class="doc-review-entry mt-2">
-                    <div class="doc-review-entry-head">
-                      <span class="badge badge-subtle theme-{{ review_latest.decision_tone }}">{{ review_latest.decision_label }}</span>
-                      <span>{{ review_latest.stage_name }}</span>
-                      <b>{{ review_latest.reviewer_name }}</b>
-                      <span class="doc-review-entry-time">{{ review_latest.created_text }}</span>
-                    </div>
-                    <p class="doc-review-entry-comment mb-0">{{ review_latest.comment }}</p>
-                  </div>
-                {% else %}
-                  <div class="small fg-3 mt-2">最近审核：{{ review_latest.decision_label }} · {{ review_latest.stage_name }} · {{ review_latest.reviewer_name }} · {{ review_latest.created_text }}</div>
-                {% endif %}
+              {% else %}
+                <div class="small fg-3 mt-2">最近审核：{{ review_latest.decision_label }}{% if review_latest.stage_name and review_latest.stage_name != review_latest.decision_label %} · {{ review_latest.stage_name }}{% endif %} · {{ review_latest.reviewer_name }} · {{ review_latest.created_text }}</div>
               {% endif %}
-            </div>
-          {% endif %}
-        </div>
+            {% endif %}
+          </div>
+        {% endif %}
 
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
@@ -404,6 +438,52 @@
     </form>
   {% endif %}
 
+  {% if can_correct and doc_id %}
+    <dialog class="dialog dialog-scrollable" id="reviewCorrectModal" aria-labelledby="reviewCorrectLabel">
+      <form method="post" action="{% url 'docs_review_correct' doc_id %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <div class="dialog-header">
+          <h2 class="dialog-title h5" id="reviewCorrectLabel">更正审核状态</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+        </div>
+        <div class="dialog-body">
+          <div class="alert theme-warning small mb-3" role="note">
+            <i class="bi bi-exclamation-triangle app-alert-icon" aria-hidden="true"></i>
+            <div class="app-alert-body">
+              当前状态：<strong>{{ status_text }}</strong>。状态更正用于纠正误操作，会写入审核记录并对稿件作者公开。
+            </div>
+          </div>
+          <fieldset class="mb-3">
+            <legend class="form-label">更正为</legend>
+            <label class="form-field d-flex align-items-start gap-2 mb-2">
+              <input class="radio" type="radio" name="target_status" value="0" required>
+              <span><strong>待审 / 未审</strong><span class="d-block small fg-3">回到当前流程第一阶段重新审核</span></span>
+            </label>
+            <label class="form-field d-flex align-items-start gap-2 mb-2">
+              <input class="radio" type="radio" name="target_status" value="1">
+              <span><strong>已通过</strong><span class="d-block small fg-3">将当前版本直接视为终审通过</span></span>
+            </label>
+            <label class="form-field d-flex align-items-start gap-2 mb-0">
+              <input class="radio" type="radio" name="target_status" value="2">
+              <span><strong>未通过</strong><span class="d-block small fg-3">需作者修改后重新提交审核</span></span>
+            </label>
+          </fieldset>
+          <label class="form-label" for="reviewCorrectComment">更正原因</label>
+          <textarea class="form-control form-control-sm" id="reviewCorrectComment" name="comment"
+                    rows="3" maxlength="2000" required placeholder="例如：误点通过，需要回退到待审"></textarea>
+          <div class="form-text">原因将随「状态更正」记录展示在审核记录中，对作者公开可见。</div>
+        </div>
+        <div class="dialog-footer">
+          <button class="btn-solid theme-warning btn-sm" type="submit">
+            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>确认更正
+          </button>
+          <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+
   {% if review_history %}
     <dialog class="dialog dialog-lg dialog-scrollable" id="reviewHistoryModal" aria-labelledby="reviewHistoryLabel">
       <div class="dialog-header">
@@ -416,7 +496,7 @@
             <div class="doc-review-entry">
               <div class="doc-review-entry-head">
                 <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
-                <b>{{ item.stage_name }}</b>
+                {% if item.stage_name and item.stage_name != item.decision_label %}<b>{{ item.stage_name }}</b>{% endif %}
                 <span>第 {{ item.round }} 轮</span>
                 <span>{{ item.reviewer_name }}</span>
                 {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
