@@ -183,13 +183,8 @@
             <th class="rd-sel-cell" scope="col">
               <input type="checkbox" class="check" id="rdAll" aria-label="全选当前页">
             </th>
-            <th scope="col">播出日期</th>
-            <th scope="col">标题</th>
-            <th scope="col">栏目</th>
-            <th scope="col">条目</th>
-            <th scope="col">创建人</th>
-            <th scope="col">创建时间</th>
-            <th scope="col">操作</th>
+            <th scope="col">串联单</th>
+            <th scope="col" class="w-8-5">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -198,13 +193,39 @@
             <td class="rd-sel-cell">
               <input type="checkbox" class="check rd-sel" value="{{ row.id }}" aria-label="选择 {{ row.title }}">
             </td>
-            <td class="text-nowrap font-tabular-nums" data-cell="播出日期">{{ row.date }}</td>
-            <td class="col-title" title="{{ row.title }}" data-cell="标题"><span class="text-truncate d-block">{{ row.title }}</span></td>
-            <td data-cell="栏目">{% if row.colname %}{{ row.colname }}{% else %}<span class="fg-3">—</span>{% endif %}</td>
-            <td class="font-tabular-nums" data-cell="条目">{{ row.items }}</td>
-            <td data-cell="创建人">{{ row.creator }}</td>
-            <td class="text-nowrap" data-cell="创建时间">{{ row.created }}</td>
-            <td class="text-nowrap" data-cell="操作">
+            <td class="col-title" title="{{ row.title }}">
+              <div class="doc-list-title">
+                <div class="doc-list-title-row">
+                  <strong>{{ row.title }}</strong>
+                </div>
+                <div class="doc-list-chips">
+                  {% if row.colname %}
+                    <span class="badge badge-subtle theme-secondary"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
+                  {% else %}
+                    <span class="badge badge-subtle theme-secondary">未设栏目</span>
+                  {% endif %}
+                </div>
+                <div class="doc-list-facts">
+                  <span class="doc-list-fact">
+                    <span class="doc-list-fact-label">播出</span>
+                    <span class="doc-list-fact-value font-tabular-nums">{{ row.date }}</span>
+                  </span>
+                  <span class="doc-list-fact">
+                    <span class="doc-list-fact-label">条目</span>
+                    <span class="doc-list-fact-value font-tabular-nums">{{ row.items }}</span>
+                  </span>
+                  <span class="doc-list-fact">
+                    <span class="doc-list-fact-label">创建人</span>
+                    <span class="doc-list-fact-value">{{ row.creator }}</span>
+                  </span>
+                  <span class="doc-list-fact">
+                    <span class="doc-list-fact-label">创建时间</span>
+                    <span class="doc-list-fact-value font-tabular-nums">{{ row.created }}</span>
+                  </span>
+                </div>
+              </div>
+            </td>
+            <td class="text-nowrap doc-op-cell" data-cell="操作">
               <div class="d-flex flex-wrap align-items-center gap-1">
                 {% if 'rundown.edit' in permissions %}
                   <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}"

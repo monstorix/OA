@@ -156,58 +156,34 @@
         <thead>
           <tr>
             <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
-            <th scope="col" class="w-4-5">记录号</th>
-            <th scope="col">稿件标题</th>
-            <th scope="col" class="w-6">平台</th>
-            <th scope="col" class="w-11">标签</th>
-            <th scope="col" class="w-7">记者</th>
-            <th scope="col" class="w-6-5">播出时间</th>
-            <th scope="col" class="w-9">提交时间</th>
-            <th scope="col" class="w-6">审稿状态</th>
-            <th scope="col" class="w-7-5">操作</th>
+            <th scope="col">稿件</th>
+            <th scope="col" class="w-16">审稿状态</th>
+            <th scope="col" class="w-8-5">操作</th>
           </tr>
         </thead>
         <tbody>
         {% for row in rows %}
           <tr>
             <td class="col-check"><input type="checkbox" class="check bo-cb" value="{{ row.id }}" aria-label="选择稿件 {{ row.title }}"></td>
-            <td class="text-nowrap font-tabular-nums" data-cell="记录号">{{ row.id }}</td>
-            <td class="col-title" data-cell="稿件">
-              {% if row.own %}
-                <a class="text-truncate d-block fw-semibold" href="{% url 'docs_edit' row.id %}" target="_blank" title="{{ row.title }}">{{ row.title_html|safe }}</a>
-              {% else %}
-                <span class="text-truncate d-block fw-semibold" title="{{ row.title }}">{{ row.title_html|safe }}</span>
-              {% endif %}
-            </td>
-            <td data-cell="平台">
-              <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-                <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
-              </span>
-            </td>
-            <td data-cell="标签">
-              <div class="app-cell-tags">
-                {% for tag in row.tags %}
-                  <span class="badge app-badge-tint" style="background:{{ tag.color }};"
-                        title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-                    <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
-                  </span>
-                {% endfor %}
+            <td class="col-title">
+              <div class="doc-list-title">
+                <div class="doc-list-title-row">
+                  {% if row.own %}
+                    <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank" title="{{ row.title }}">{{ row.title_html|safe }}</a>
+                  {% else %}
+                    <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
+                            title="{{ row.title }}（只读预览）">{{ row.title_html|safe }}</button>
+                  {% endif %}
+                </div>
+                {% include "docs/_doc_row_meta.html" with row=row only %}
               </div>
             </td>
-            <td data-cell="记者">
-              {{ row.reporter }}
-              {% if row.extra_count %}
-                <span class="badge badge-subtle theme-secondary ms-1" title="合作记者：{{ row.extra_names }}">
-                  <i class="bi bi-people me-1"></i>{{ row.extra_count }}
-                </span>
-              {% endif %}
+            <td class="doc-review-cell" data-cell="审稿状态">
+              <div class="doc-review-cell-inner">
+                {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
+              </div>
             </td>
-            <td class="text-nowrap" data-cell="播出时间">{{ row.play }}</td>
-            <td class="text-nowrap" data-cell="提交时间">{{ row.submit }}</td>
-            <td class="text-nowrap" data-cell="审稿状态">
-              {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
-            </td>
-            <td class="text-nowrap" data-cell="操作">
+            <td class="text-nowrap doc-op-cell" data-cell="操作">
               <div class="d-flex flex-wrap align-items-center gap-1">
                 {% if row.own %}
                   <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
