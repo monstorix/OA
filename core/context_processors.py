@@ -32,7 +32,7 @@ NAV_SECTIONS = (
               "docs_delete", "docs_review", "docs_review_action", "docs_review_correct",
               "docs_review_resubmit", "docs_edit_lock", "docs_batch_tag",
               "docs_batch_classify_preview", "docs_batch_classify_apply",
-              "docs_classify_preview",
+              "docs_classify_preview", "docs_history",
               "docs_batch_download", "docs_export_docx", "recycle_view",
               "recycle_restore", "recycle_purge",
               "docform_print", "docform_docx", "docform_pdf", "docform_xlsx"},

@@ -198,6 +198,90 @@ def _render_rev_diff(diff_text: str | None) -> str:
             parts.append(chunk)
     return "".join(parts)
 
+def _fmt_short_dt(value) -> str:
+    return value.strftime("%m-%d %H:%M") if value else ""
+
+
+def _render_rev_excerpt(
+    diff_text: str | None,
+    context: int = 16,
+    max_changes: int = 5,
+    max_chunk: int = 90,
+) -> tuple[str, bool]:
+    """生成只保留改动与少量上下文的紧凑差异摘要。
+
+    返回 (html, 是否存在可继续展开的完整差异)。完整正文差异仍保留在
+    DocRevision.diff_html，由独立页面按需放进 details 中查看。
+    """
+    segments: list[tuple[str, str]] = []
+    for seg in (diff_text or "").split("\x1e"):
+        if not seg:
+            continue
+        if "\x1f" in seg:
+            segments.append((seg[0], seg[2:]))
+        else:
+            segments.append(("E", seg))
+    if not segments:
+        return "", False
+
+    blocks: list[tuple[int, int]] = []
+    idx = 0
+    while idx < len(segments):
+        if segments[idx][0] == "E":
+            idx += 1
+            continue
+        start = idx
+        while idx + 1 < len(segments) and segments[idx + 1][0] != "E":
+            idx += 1
+        blocks.append((start, idx))
+        idx += 1
+    if not blocks:
+        return "", False
+
+    truncated = False
+    trimmed = False
+    parts: list[str] = []
+    for block_idx, (start, end) in enumerate(blocks):
+        if block_idx >= max_changes:
+            truncated = True
+            break
+        prev_ctx = ""
+        if start > 0 and segments[start - 1][0] == "E":
+            raw_prev = segments[start - 1][1]
+            prev_ctx = raw_prev[-context:]
+            if len(raw_prev) > context:
+                prev_ctx = "…" + prev_ctx
+                trimmed = True
+        next_ctx = ""
+        if end + 1 < len(segments) and segments[end + 1][0] == "E":
+            raw_next = segments[end + 1][1]
+            next_ctx = raw_next[:context]
+            if len(raw_next) > context:
+                next_ctx = next_ctx + "…"
+                trimmed = True
+        rendered_changes = []
+        for kind, chunk in segments[start:end + 1]:
+            text = chunk
+            if len(text) > max_chunk:
+                text = text[:max_chunk]
+                truncated = True
+            escaped = escape(text)
+            if kind == "D":
+                rendered_changes.append(f"<del>{escaped}</del>")
+            elif kind == "I":
+                rendered_changes.append(f"<ins>{escaped}</ins>")
+            elif kind == "T":
+                rendered_changes.append(f'<span class="rev-note">{escaped}</span>')
+            else:
+                rendered_changes.append(escaped)
+        parts.append(escape(prev_ctx) + "".join(rendered_changes) + escape(next_ctx))
+
+    html = '<span class="rev-excerpt-sep" aria-hidden="true"> ⋯ </span>'.join(parts)
+    if truncated:
+        html += ' <span class="rev-excerpt-more">…（还有更多改动）</span>'
+    return html, bool(truncated or trimmed)
+
+
 def _diff_stats(diff_text: str | None) -> tuple[int, int]:
     """统计修订差异中新增/删除的正文字符数，供时间线摘要使用。"""
     added = removed = 0
@@ -241,6 +325,7 @@ def _revision_items(
             continue
         author = users_by_id.get(rev.editor_id or 0) or users_by_name.get(rev.editor_name or "") or {}
         added, removed = _diff_stats(rev.diff_html)
+        excerpt_html, has_full_diff = _render_rev_excerpt(rev.diff_html)
         items.append(
             {
                 "id": rev.id,
@@ -252,6 +337,8 @@ def _revision_items(
                 "sort_dt": rev.edit_time,
                 "added": added,
                 "removed": removed,
+                "excerpt_html": excerpt_html,
+                "has_full_diff": has_full_diff,
                 "diff_html": rendered,
             }
         )
@@ -463,6 +550,32 @@ def doc_edit(request, doc_id: int = 0):
         can_resubmit = False
         can_correct = False
     history_total = review_total + revision_total
+    history_latest = None
+    if doc_id:
+        rev_latest = (
+            DocRevision.objects.filter(doc_id=doc_id).order_by("-id")
+            .values("edit_time", "editor_name", "ver").first()
+        )
+        review_at = review_latest.get("created_at") if review_latest else None
+        rev_at = rev_latest["edit_time"] if rev_latest else None
+        if review_at and (not rev_at or review_at >= rev_at):
+            history_latest = {
+                "kind": "review",
+                "label": review_latest["decision_label"],
+                "tone": review_latest["decision_tone"],
+                "actor": review_latest["reviewer_name"],
+                "time": _fmt_short_dt(review_at),
+                "full_time": review_latest["created_text"],
+            }
+        elif rev_at:
+            history_latest = {
+                "kind": "rev",
+                "label": "修改",
+                "tone": "secondary",
+                "actor": rev_latest["editor_name"] or "—",
+                "time": _fmt_short_dt(rev_at),
+                "full_time": _fmt_datetime(rev_at),
+            }
     can_use_rundown = _rbac.has_perm(user, "rundown.use") or _rbac.has_perm(
         user, "rundown.edit"
     )
@@ -520,6 +633,7 @@ def doc_edit(request, doc_id: int = 0):
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
             "history_total": history_total,
+            "history_latest": history_latest,
             "can_use_rundown": can_use_rundown,
             "can_edit_rundown": can_edit_rundown,
             "doc_rundowns": doc_rundowns,

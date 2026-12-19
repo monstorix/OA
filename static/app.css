@@ -2063,15 +2063,67 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-rd-option-item { cursor: default; }
 .doc-rd-option-main { flex: 1 1 auto; min-width: 0; }
 
-/* 稿件记录入口：按 BS6 输入尺寸变量还原，与标题输入框等高同字号 */
+/* 稿件记录入口：与标题输入框等高；上行标题、下行最近一次审核/修改操作 */
 .doc-history-entry {
   --bs-btn-gap: var(--bs-btn-input-gap);
   --bs-btn-min-height: var(--bs-btn-input-min-height);
-  --bs-btn-padding-y: var(--bs-btn-input-padding-y);
+  --bs-btn-padding-y: 4px;
   --bs-btn-padding-x: var(--bs-btn-input-padding-x);
   --bs-btn-font-size: var(--bs-btn-input-font-size);
-  --bs-btn-line-height: var(--bs-btn-input-line-height);
+  --bs-btn-line-height: 1.1;
   --bs-btn-border-radius: var(--bs-btn-input-border-radius);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  max-width: 14rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.doc-history-entry-main {
+  display: inline-flex;
+  align-items: center;
+  gap: .28rem;
+  font-size: .82rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.doc-history-entry-main .bi { font-size: .84rem; line-height: 1; }
+.doc-history-entry-last {
+  display: inline-flex;
+  align-items: center;
+  gap: .22rem;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--bs-fg-3);
+  font-size: .66rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.doc-history-entry-last .badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: .78rem;
+  min-height: 0;
+  padding: 0 .28rem;
+  font-size: .62rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.doc-history-entry-actor {
+  min-width: 0;
+  max-width: 5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-history-entry-time {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 编辑页侧栏「最近审核」摘要卡（与独立记录页共用同一份审核条目结构） */
@@ -2091,7 +2143,12 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-review-entry-time { color: var(--bs-fg-3); font-size: .72rem; margin-inline-start: auto; }
 .doc-review-entry-comment { margin: .4rem 0 0; font-size: .82rem; white-space: pre-wrap; word-break: break-word; }
 
-/* 稿件记录独立页：分类导航与时间线 */
+/* 稿件记录独立页：居中内容栏、分类导航与时间线 */
+.doc-history-wrap {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+}
 .doc-history-nav .nav-link {
   display: inline-flex;
   align-items: center;
@@ -2109,7 +2166,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 }
 .doc-timeline {
   list-style: none;
-  margin: 0;
+  margin: .9rem 0 0;
   padding: 0;
   position: relative;
 }
@@ -2219,4 +2276,14 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 }
 .doc-timeline-diff[open] > summary::after { content: "收起"; }
 .doc-timeline-diff .rev-diff { margin-top: .4rem; font-size: .86rem; max-height: 320px; }
+.doc-timeline-card .rev-diff--excerpt {
+  max-height: none;
+  overflow: visible;
+  margin-top: .45rem;
+  padding: .45rem .6rem;
+  font-size: .84rem;
+  line-height: 1.65;
+}
+.rev-excerpt-sep { color: var(--bs-fg-3); }
+.rev-excerpt-more { color: var(--bs-fg-3); font-size: .74rem; }
 .doc-review-latest { margin: .35rem 0 0; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }

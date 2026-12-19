@@ -140,9 +140,17 @@
           {% if doc_id and history_total %}
             <a class="btn-outline theme-secondary flex-shrink-0 doc-history-entry"
                href="{% url 'docs_history' doc_id %}" target="_blank" rel="noopener"
-               title="在新窗口打开稿件记录（审核记录与修改记录）">
-              <i class="bi bi-clock-history me-1" aria-hidden="true"></i>稿件记录
-              <span class="badge badge-subtle theme-primary ms-1">{{ history_total }}</span>
+               title="打开稿件记录（共 {{ history_total }} 条{% if history_latest %}；最近：{{ history_latest.full_time }} {{ history_latest.actor }} {{ history_latest.label }}{% endif %}）">
+              <span class="doc-history-entry-main">
+                <i class="bi bi-clock-history" aria-hidden="true"></i>稿件记录
+              </span>
+              {% if history_latest %}
+                <span class="doc-history-entry-last">
+                  <span class="badge badge-subtle theme-{{ history_latest.tone }}">{{ history_latest.label }}</span>
+                  <span class="doc-history-entry-actor">{{ history_latest.actor }}</span>
+                  <time class="doc-history-entry-time">{{ history_latest.time }}</time>
+                </span>
+              {% endif %}
             </a>
           {% endif %}
         </div>

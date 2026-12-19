@@ -19,6 +19,7 @@
   </div>
 </header>
 
+<div class="doc-history-wrap">
 <nav class="mb-3 doc-history-nav" aria-label="稿件记录分类">
   <ul class="nav nav-underline flex-wrap">
     <li class="nav-item">
@@ -58,7 +59,7 @@
       <h2 class="app-list-title">时间线</h2>
       <span class="badge badge-subtle theme-secondary">共 {{ tab_total }} 条</span>
     </header>
-    <ol class="doc-timeline mt-3">
+    <ol class="doc-timeline">
       {% for entry in timeline %}
         {% if entry.kind == 'review' %}
           {% with item=entry.review %}
@@ -97,10 +98,15 @@
                   {% endif %}
                   <time class="doc-timeline-time">{{ rev.time }}</time>
                 </div>
-                <details class="doc-timeline-diff">
-                  <summary>修改内容</summary>
-                  <div class="rev-diff">{{ rev.diff_html|safe }}</div>
-                </details>
+                {% if rev.excerpt_html %}
+                  <div class="rev-diff rev-diff--excerpt">{{ rev.excerpt_html|safe }}</div>
+                {% endif %}
+                {% if rev.has_full_diff %}
+                  <details class="doc-timeline-diff">
+                    <summary>完整差异</summary>
+                    <div class="rev-diff">{{ rev.diff_html|safe }}</div>
+                  </details>
+                {% endif %}
               </article>
             </li>
           {% endwith %}
@@ -116,4 +122,5 @@
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' doc_id %}">返回编辑</a>
   </div>
 {% endif %}
+</div>
 {% endblock %}
