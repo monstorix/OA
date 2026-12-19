@@ -130,6 +130,7 @@
               <td class="col-title">
                 <div class="doc-list-title">
                   <div class="doc-list-title-row">
+                    <span class="doc-list-id font-tabular-nums" title="记录编号 #{{ row.id }}">#{{ row.id }}</span>
                     {% if row.can_edit %}
                       <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
                          title="{{ row.title }}">{{ row.title }}</a>

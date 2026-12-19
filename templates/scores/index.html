@@ -122,6 +122,7 @@
               <td class="col-title">
                 <div class="doc-list-title">
                   <div class="doc-list-title-row">
+                    <span class="doc-list-id font-tabular-nums" title="记录编号 #{{ row.doc.id }}">#{{ row.doc.id }}</span>
                     <strong>{{ row.title }}</strong>
                   </div>
                   <div class="doc-list-meta doc-list-meta--dense">
@@ -148,11 +149,7 @@
                         </span>
                       {% endif %}
                     </div>
-                    <div class="doc-list-facts">
-                      <span class="doc-list-fact" title="记录编号 #{{ row.doc.id }}">
-                        <span class="doc-list-fact-label">编号</span>
-                        <span class="doc-list-fact-value font-tabular-nums">#{{ row.doc.id }}</span>
-                      </span>
+                    <div class="doc-list-facts doc-list-facts--score">
                       <span class="doc-list-fact" title="播出 {{ row.play_date|default:'—' }}">
                         <span class="doc-list-fact-label">播出</span>
                         <span class="doc-list-fact-short" aria-hidden="true">播</span>

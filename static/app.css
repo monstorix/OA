@@ -618,6 +618,19 @@ main { overflow-x: clip; }
 /* 操作列按内容收缩：不写死宽度，也不吸收表格余宽，剩余宽度全部留给标题列 */
 .app-table .col-ops { width: 1%; white-space: nowrap; }
 
+/* 列表表头吸顶：.table-responsive 的 overflow-x:auto 会形成滚动容器，
+   使 thead sticky 失效；桌面宽度下列表本身不横向溢出，改为 overflow:visible
+   让表头吸在二级导航下方。窄屏堆叠卡片不启用。 */
+@media (width >= 768px) {
+  .table-responsive:has(> .app-stack-table) { overflow: visible; }
+  .app-stack-table > thead > tr > * {
+    position: sticky;
+    top: calc(var(--app-navbar-h, 3.4rem) + 2.625rem);
+    z-index: 10;
+    box-shadow: inset 0 -1px 0 var(--bs-border-color);
+  }
+}
+
 /* 检索命中高亮：默认 yellow 太重，压成品牌浅底 */
 .app-table mark {
   padding: 0 .15em;
@@ -1210,6 +1223,16 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   align-items: center;
   gap: .25rem .35rem;
 }
+/* 记录编号移到标题前作为固定宽度前缀：所有行左对齐，便于快速识别与引用 */
+.doc-list-id {
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
 .doc-list-meta { min-width: 0; }
 .doc-list-chips {
   display: flex;
@@ -1260,7 +1283,9 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     line-height: 1.4;
   }
 }
-@container (width >= 1024px) {
+/* 容器宽度（.table-responsive 内宽）≥960px 时启用：对应视口约 1024px 起，
+   避免把 1024px 视口下的表格容器（约 992px）漏在规则之外。 */
+@container (width >= 960px) {
   .doc-list-meta {
     flex-wrap: nowrap;
     overflow: hidden;
@@ -1271,16 +1296,59 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     overflow: hidden;
     white-space: nowrap;
   }
+  /* 元数据右对齐为固定网格：标签区吃剩余宽度，事实列固定列宽，跨行对齐 */
+  .doc-list-meta--dense,
+  .doc-list-meta--tabular {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .2rem .65rem;
+  }
+  .doc-list-meta--dense > .doc-list-facts,
+  .doc-list-meta--tabular > .doc-list-facts {
+    display: grid;
+    align-items: center;
+    gap: .2rem .45rem;
+    overflow: hidden;
+  }
+  .doc-list-meta--dense > .doc-list-facts {
+    grid-template-columns: minmax(0, 4.5rem) 5.5rem 6rem;
+    gap: .2rem .3rem;
+  }
+  .doc-list-meta--dense > .doc-list-facts--score {
+    grid-template-columns: 5.5rem 6rem;
+  }
+  .doc-list-meta--tabular > .doc-list-facts {
+    grid-template-columns: 6.75rem 2.5rem 5.5rem 10.5rem;
+  }
+  .doc-list-meta--dense .doc-list-fact,
+  .doc-list-meta--tabular .doc-list-fact {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .doc-list-meta--dense .doc-list-fact-value {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .doc-list-reporter-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 @container (width >= 1280px) {
   .doc-list-title {
     display: flex;
     align-items: center;
-    gap: .65rem;
+    gap: .5rem;
   }
+  /* 标题优先：标题行不参与压缩，空间不足时由元数据带让位（事实列固定、
+     标签区可裁切），避免长标题被元数据挤成省略号 */
   .doc-list-title-row {
-    flex: 1 1 12rem;
+    flex: 1 0 auto;
     min-width: 12rem;
+    max-width: 62%;
     flex-wrap: nowrap;
   }
   .doc-list-title-row > strong {
@@ -1302,8 +1370,10 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .doc-list-meta {
     flex: 0 1 auto;
-    max-width: 60%;
+    min-width: 0;
     margin-top: 0;
+    margin-inline-start: auto;
+    gap: .2rem .35rem;
   }
 }
 .doc-list-fact {
@@ -1329,6 +1399,13 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-list-fact-value > .bi {
   color: var(--bs-fg-3);
   font-size: .75rem;
+}
+/* 合作记者改为紧凑后缀「等N人」，不再用徽标撑宽作者信息区 */
+.doc-list-reporter-extra {
+  color: var(--bs-fg-3);
+  font-size: .74rem;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 /* 列表审稿列：状态徽章 + 直出按钮，一行放不下时自动换行，不再挤压 */

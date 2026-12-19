@@ -1,8 +1,9 @@
 {% comment %}
 稿件行元数据（稿件库 / 检索结果共用）：
-  桌面端前 2 个标签 +「+N」（悬浮看全部），与紧凑事实信息排为单行元数据带；
-  移动端堆叠时恢复全部标签与完整文字标签。依赖 row 上的 platform_*、tags、id、
-  reporter、extra_count、extra_names、play、submit、play_short、submit_short。
+  桌面端前 2 个标签 +「+N」（悬浮看全部），与紧凑事实信息排为单行元数据带并
+  按固定列宽对齐；移动端堆叠时恢复全部标签与完整文字标签。编号已移至标题前
+  固定前缀，不在本片段显示。依赖 row 上的 platform_*、tags、reporter、
+  extra_count、extra_names、play、submit、play_short、submit_short。
 {% endcomment %}
 <div class="doc-list-meta doc-list-meta--dense">
   <div class="doc-list-chips">
@@ -29,18 +30,13 @@
     {% endif %}
   </div>
   <div class="doc-list-facts">
-    <span class="doc-list-fact" title="记录编号 #{{ row.id }}">
-      <span class="doc-list-fact-label">编号</span>
-      <span class="doc-list-fact-value font-tabular-nums">#{{ row.id }}</span>
-    </span>
-    <span class="doc-list-fact" title="记者 {{ row.reporter }}{% if row.extra_count %}，另有 {{ row.extra_count }} 名合作记者{% endif %}">
+    <span class="doc-list-fact" title="记者 {{ row.reporter }}{% if row.extra_count %}，合作记者：{{ row.extra_names }}{% endif %}">
       <span class="doc-list-fact-label">记者</span>
       <span class="doc-list-fact-value">
-        <i class="bi bi-person" aria-hidden="true"></i>{{ row.reporter }}
+        <i class="bi bi-person" aria-hidden="true"></i>
+        <span class="doc-list-reporter-name">{{ row.reporter }}</span>
         {% if row.extra_count %}
-          <span class="badge badge-subtle theme-secondary" title="合作记者：{{ row.extra_names }}">
-            <i class="bi bi-people me-1" aria-hidden="true"></i>{{ row.extra_count }}
-          </span>
+          <span class="doc-list-reporter-extra" title="另有 {{ row.extra_count }} 名合作记者：{{ row.extra_names }}">+{{ row.extra_count }}</span>
         {% endif %}
       </span>
     </span>
