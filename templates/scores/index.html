@@ -103,7 +103,9 @@
   </form>
 </section>
 
-{% include "_flash.html" with tone="warning" icon="bi-info-circle" message=filter_hint only %}
+{% if filter_hint %}
+  <p class="app-inline-note is-warning" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ filter_hint }}</span></p>
+{% endif %}
 {% include "_flash.html" with tone="success" icon="bi-check-circle" message=notice auto=5000 only %}
 {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=warning only %}
 

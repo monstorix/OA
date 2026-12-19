@@ -22,6 +22,22 @@
     </span>
     </div>
   <div class="app-page-actions">
+      <div class="position-relative" id="draftBanner" hidden>
+        <button type="button" class="btn-subtle theme-info btn-sm"
+                data-bs-toggle="menu" aria-expanded="false" title="查看本机草稿">
+          <i class="bi bi-hdd me-1" aria-hidden="true"></i>
+          <span>发现本机草稿</span>
+          <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
+        </button>
+        <div class="menu">
+          <div class="px-2 pt-2 pb-1 small fg-3">本机草稿</div>
+          <div class="px-2 pb-2 small" id="draftBannerText"></div>
+          <div class="px-2 pb-2 pt-2 d-flex flex-wrap align-items-center gap-2 border-top">
+            <button type="button" class="btn-solid theme-primary btn-sm" id="draftRestore">恢复草稿</button>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="draftDiscard">丢弃</button>
+          </div>
+        </div>
+      </div>
       {% if lock_others %}
         <div class="position-relative" id="editLockBanner">
           <button type="button" class="btn-subtle theme-warning btn-sm"
@@ -106,15 +122,6 @@
       </div>
     </div>
   {% endif %}
-
-  <div class="alert theme-info d-flex flex-wrap align-items-center gap-2" id="draftBanner" role="status" hidden>
-    <i class="bi bi-hdd app-alert-icon" aria-hidden="true"></i>
-    <span class="small" id="draftBannerText"></span>
-    <span class="ms-auto d-flex flex-wrap align-items-center gap-2">
-      <button type="button" class="btn-solid theme-primary btn-sm" id="draftRestore">恢复草稿</button>
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="draftDiscard">丢弃</button>
-    </span>
-  </div>
 
   <form name="myform" id="docForm" action="{% url 'docs_save' doc_id %}" method="post">
     {% csrf_token %}
@@ -411,12 +418,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
         </div>
         <div class="dialog-body">
-          <div class="alert theme-warning small mb-3" role="note">
-            <i class="bi bi-exclamation-triangle app-alert-icon" aria-hidden="true"></i>
-            <div class="app-alert-body">
-              当前状态：<strong>{{ status_text }}</strong>
-            </div>
-          </div>
+          <p class="small fg-3 mb-3">当前状态：<strong class="fg-1">{{ status_text }}</strong></p>
           <fieldset class="mb-3">
             <legend class="form-label">更正为</legend>
             <label class="form-field d-flex align-items-center gap-2 mb-2">

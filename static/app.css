@@ -482,20 +482,7 @@ main { overflow-x: clip; }
 .alert .app-alert-body > ul,
 .alert .app-alert-body > ol { margin-bottom: 0; }
 
-/* 常驻上下文（可见范围、当前筛选）：比 alert 更省纵向空间，不用整块告警色。 */
-.app-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .4rem;
-  padding: .4rem .7rem;
-  border: 1px solid var(--bs-border-color);
-  border-radius: var(--bs-radius-7);
-  background: var(--bs-bg-2);
-  color: var(--bs-fg-3);
-  font-size: .8125rem;
-}
-.app-note > .bi { flex: 0 0 auto; }
+/* 常驻上下文（可见范围）缩进页头副标题；完整说明放 title，不另起整行提示条。 */
 .app-scope-note {
   display: inline-flex;
   align-items: center;
@@ -505,37 +492,20 @@ main { overflow-x: clip; }
 }
 .app-scope-note > .bi { font-size: .8rem; }
 
-/* 模板体检：默认只占一行，展开后看明细；不再用整块 alert 占位。 */
-.app-check {
-  border: 1px solid var(--bs-border-color);
-  border-radius: var(--bs-radius-7);
-  background: var(--bs-bg-2);
-  margin-bottom: 1rem;
-}
-.app-check > summary {
+/* 低优先级行内说明：无底板、无边框，比 alert 更省纵向空间。
+   常驻的筛选条件、模板体检摘要等应收进页头/列表头的紧凑菜单按钮或 dialog，
+   不再占用独立整行提示条；只有需要持续提醒/阻断的告警才保留 .alert。 */
+.app-inline-note {
   display: flex;
-  align-items: center;
-  gap: .4rem;
-  padding: .45rem .7rem;
-  color: var(--bs-fg-2);
-  font-size: .8125rem;
-  cursor: pointer;
-  list-style: none;
-}
-.app-check > summary::-webkit-details-marker { display: none; }
-.app-check > summary::after {
-  content: "展开";
-  margin-inline-start: auto;
+  align-items: flex-start;
+  gap: .35rem;
+  margin: 0 0 .65rem;
   color: var(--bs-fg-3);
-  font-size: .75rem;
+  font-size: .8rem;
+  line-height: 1.45;
 }
-.app-check[open] > summary::after { content: "收起"; }
-.app-check-body {
-  padding: 0 .7rem .6rem;
-  color: var(--bs-fg-3);
-  font-size: .8125rem;
-}
-.app-check-body > :last-child { margin-bottom: 0; }
+.app-inline-note > .bi { flex: 0 0 auto; margin-top: .1rem; }
+.app-inline-note.is-warning { color: var(--bs-warning-fg); }
 
 /* 列表时间列：一行“播/提”，比两列各占 8.5rem 更省宽度 */
 .app-time-line {
@@ -1259,10 +1229,14 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   align-items: center;
   gap: .25rem .35rem;
 }
-/* 记录编号移到标题前作为固定宽度前缀：所有行左对齐，便于快速识别与引用 */
+/* 记录编号移到标题前作为前缀：常规编号按最小宽度对齐，避免挤压标题；
+   编号异常长时最多占 6rem 并省略（完整编号在 title 中），不与标题重叠。 */
 .doc-list-id {
-  flex: 0 0 2.5rem;
-  width: 2.5rem;
+  flex: 0 0 auto;
+  min-width: 2.5rem;
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-inline-end: .25rem;
   color: var(--bs-fg-3);
   font-size: .72rem;

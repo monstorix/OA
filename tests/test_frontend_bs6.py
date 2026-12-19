@@ -225,12 +225,14 @@ def test_flash_alert_conventions():
     with open(os.path.join(TEMPLATES, "docs", "list.html"), encoding="utf-8") as fh:
         docs_list = fh.read()
     assert "app-scope-note" in docs_list, "可见范围应缩成页头短提示"
-    assert "app-note" in docs_list, "当前筛选应使用常驻提示条"
+    assert "app-note" not in docs_list, "常驻筛选不应再占用独立整行提示条"
+    assert 'data-bs-target="#docFilterModal"' in docs_list and "当前筛选" in docs_list
     assert "deniedToast" not in docs_list, "一次性提示不应再手工写超时移除"
 
     with open(os.path.join(TEMPLATES, "templates", "detail.html"), encoding="utf-8") as fh:
         detail = fh.read()
-    assert '<details class="app-check">' in detail, "模板体检应默认折叠为一行"
+    assert '<details class="app-check">' not in detail, "模板体检不应再占用整行折叠条"
+    assert 'data-bs-target="#tplCheckDialog"' in detail and 'id="tplCheckDialog"' in detail
     assert "检测到旧版单文件模板" not in detail, "旧版模板提示应与列表头合并"
     assert "file.missing_default" in detail and "已回退系统内置版式" in detail
 

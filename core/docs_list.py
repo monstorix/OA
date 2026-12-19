@@ -263,6 +263,7 @@ def doc_list(request):
     page_base = ("?" + "&".join(sort_params) + "&page=") if sort_params else "?page="
 
     filter_note = ""
+    filter_count = 0
     if reporter_filter or pool_filter or type_filter or status_filter:
         bits = []
         if reporter_filter:
@@ -281,6 +282,7 @@ def doc_list(request):
             bits.append({"1": "范围：冷备池", "0": "范围：热区",
                          "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
         filter_note = " / ".join(bits)
+        filter_count = len(bits)
 
     denied_messages = {
         "edit": "无稿件编辑权限：记者仅可编辑本人采写或参与合作的稿件",
@@ -324,6 +326,7 @@ def doc_list(request):
             "page_base": page_base,
             "filter_qs": filter_qs,
             "filter_note": filter_note,
+            "filter_count": filter_count,
             "pool_filter": pool_filter,
             "reporter_filter": reporter_filter,
             "type_filter": type_filter,

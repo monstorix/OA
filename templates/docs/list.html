@@ -32,13 +32,6 @@
   </div>
 </header>
 
-{% if filter_note %}
-  <div class="app-note mb-3" role="status">
-    <i class="bi bi-funnel" aria-hidden="true"></i>
-    <span>当前筛选：{{ filter_note }}</span>
-    <a class="btn-subtle theme-secondary btn-sm ms-auto" href="{% url 'docs_list' %}">清除筛选</a>
-  </div>
-{% endif %}
 {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=denied_msg auto=6000 only %}
 {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=review_err_msg auto=6000 only %}
 {% include "_flash.html" with tone="success" icon="bi-check-circle" message=review_ok_msg auto=5000 only %}
@@ -55,6 +48,26 @@
         <h2 class="app-list-title">稿件</h2>
         <span class="badge badge-subtle theme-secondary">共 {{ total }} 条</span>
         <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
+        {% if filter_note %}
+          <div class="position-relative list-mobile-hide">
+            <button type="button" class="btn-subtle theme-secondary btn-sm"
+                    data-bs-toggle="menu" aria-expanded="false"
+                    title="当前筛选：{{ filter_note }}">
+              <i class="bi bi-funnel me-1" aria-hidden="true"></i><span>当前筛选</span>
+              <span class="badge badge-subtle theme-primary ms-1">{{ filter_count }}</span>
+              <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
+            </button>
+            <div class="menu">
+              <div class="px-2 pt-2 pb-1 small fg-3">当前筛选</div>
+              <div class="px-2 pb-2 small">{{ filter_note }}</div>
+              <div class="border-top pt-1">
+                <a class="menu-item" href="{% url 'docs_list' %}">
+                  <i class="bi bi-x-lg me-1" aria-hidden="true"></i>清除筛选
+                </a>
+              </div>
+            </div>
+          </div>
+        {% endif %}
         <div class="app-list-actions">
           <div class="doc-list-controls d-flex flex-wrap align-items-center gap-2">
           {# 平台筛选与检索页同一口径；切换即提交，保留存储池/记者筛选与当前排序 #}
@@ -112,7 +125,7 @@
                   data-bs-toggle="dialog" data-bs-target="#docFilterModal"
                   aria-haspopup="dialog" aria-controls="docFilterModal">
             <i class="bi bi-sliders me-1" aria-hidden="true"></i>筛选 / 排序
-            {% if type_filter or status_filter %}<span class="badge badge-subtle theme-primary ms-1">已筛选</span>{% endif %}
+            {% if filter_note %}<span class="badge badge-subtle theme-primary ms-1">已筛选</span>{% endif %}
           </button>
         </div>
       </header>
@@ -230,6 +243,9 @@
       <div class="dialog-body">
         {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
         {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
+        {% if filter_note %}
+          <p class="app-inline-note"><i class="bi bi-funnel" aria-hidden="true"></i><span>当前筛选：{{ filter_note }}</span></p>
+        {% endif %}
         <div class="mb-3">
           <span class="form-label d-block">平台</span>
           <div class="d-flex flex-wrap gap-2" role="group" aria-label="平台筛选">

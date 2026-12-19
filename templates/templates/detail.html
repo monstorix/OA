@@ -202,6 +202,19 @@
         系统内置版式
       {% endif %}
     </span>
+    {% if file_check.exists and not file_check.error %}
+      <div class="app-list-actions">
+        <button type="button" class="btn-subtle {% if file_check.warn %}theme-warning{% else %}theme-secondary{% endif %} btn-sm"
+                data-bs-toggle="dialog" data-bs-target="#tplCheckDialog"
+                aria-haspopup="dialog" aria-controls="tplCheckDialog"
+                title="查看模板字段检测明细">
+          <i class="bi {% if file_check.warn %}bi-exclamation-triangle{% else %}bi-clipboard-check{% endif %} me-1" aria-hidden="true"></i>
+          <span>模板体检</span>
+          <span class="badge badge-subtle {% if file_check.warn %}theme-warning{% else %}theme-secondary{% endif %} ms-1">{{ file_check.count }} 令牌</span>
+          {% if file_check.warn %}<span class="badge badge-subtle theme-warning ms-1">需注意</span>{% endif %}
+        </button>
+      </div>
+    {% endif %}
   </header>
 
   <div class="table-responsive">
@@ -386,24 +399,30 @@
   </form>
 </dialog>
 
-{% if file_check.exists %}
-  {% if file_check.error %}
-    <div class="alert theme-danger" role="alert">
-      <i class="bi bi-x-circle app-alert-icon" aria-hidden="true"></i>
-      <div class="app-alert-body">{{ file_check.error }}，请重新上传。</div>
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+{% if file_check.exists and file_check.error %}
+  <div class="alert theme-danger" role="alert">
+    <i class="bi bi-x-circle app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">{{ file_check.error }}，请重新上传。</div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+  </div>
+{% endif %}
+
+{% if file_check.exists and not file_check.error %}
+  <dialog class="dialog dialog-scrollable" id="tplCheckDialog" aria-labelledby="tplCheckDialogLabel">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="tplCheckDialogLabel">模板体检</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
-  {% else %}
-    <details class="app-check">
-      <summary>
-        <i class="bi {% if file_check.warn %}bi-exclamation-triangle theme-warning{% else %}bi-clipboard-check{% endif %}"
-           aria-hidden="true"></i>
-        <span>模板体检：已识别 <strong>{{ file_check.count }}</strong> 个令牌</span>
+    <div class="dialog-body">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="badge badge-subtle {% if file_check.warn %}theme-warning{% else %}theme-success{% endif %}">
+          已识别 {{ file_check.count }} 个令牌
+        </span>
         {% if file_check.warn %}
           <span class="badge badge-subtle theme-warning">需注意</span>
         {% endif %}
-      </summary>
-      <div class="app-check-body">
+      </div>
+      <div class="small fg-3">
         {% if file_check.unknown %}
           <p>未知令牌：{% for token in file_check.unknown %}<code>{{ token }}</code>{% if not forloop.last %}、{% endif %}{% endfor %}</p>
         {% endif %}
@@ -430,8 +449,11 @@
           {% endif %}
         {% endfor %}
       </div>
-    </details>
-  {% endif %}
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    </div>
+  </dialog>
 {% endif %}
 
 {% elif tab == 'tokens' %}
