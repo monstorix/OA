@@ -357,9 +357,11 @@ def test_history_precision(admin_client, admin_uid):
         assert len(revs) == 3 and all(item.doc_id == doc.id for item in revs), \
             "跳号后记录串到了其它稿件"
 
-        assert "修改记录" in admin_client.get(
-            "/docs/%d/edit/" % doc.id
-        ).content.decode("utf-8", "replace"), "修改记录入口未渲染"
+        history_html = admin_client.get(
+            "/docs/%d/history/" % doc.id
+        ).content.decode("utf-8", "replace")
+        assert "修改记录" in history_html, "修改记录独立页未渲染"
+        assert "时间线" in history_html, "修改记录时间线未渲染"
     finally:
         Doc.objects.filter(pk=doc.id).delete()
         DocRevision.objects.filter(doc_id=doc.id).delete()

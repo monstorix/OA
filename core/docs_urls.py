@@ -11,6 +11,7 @@ urlpatterns = [
     path("classify/preview/", docs_edit.docs_classify_preview, name="docs_classify_preview"),
     path("<int:doc_id>/edit/", docs_edit.doc_edit, name="docs_edit"),
     path("<int:doc_id>/edit-lock/", docs_edit.doc_edit_lock, name="docs_edit_lock"),
+    path("<int:doc_id>/history/", docs_edit.doc_history, name="docs_history"),
     path("<int:doc_id>/preview/", search_views.doc_preview, name="doc_preview"),
     path("print/", docs_export.doc_print, name="docs_print"),
     path("<int:doc_id>/print/", docs_export.doc_print, name="docs_print_doc"),

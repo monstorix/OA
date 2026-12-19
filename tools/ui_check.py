@@ -206,17 +206,16 @@ def check_tags(page) -> None:
 
 
 def check_rev_panel(page) -> None:
-    modal = page.locator("#revModal")
-    if not modal.count():
-        skip("修改记录浮层", "该稿件无修订记录面板")
+    link = page.locator("a.doc-history-entry")
+    if not link.count():
+        skip("稿件记录入口", "该稿件无审核或修改记录")
         return
-    page.evaluate("toggleRevPanel()")
-    page.wait_for_timeout(150)
-    opened = modal.evaluate("el => el.open")
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(150)
-    closed = not modal.evaluate("el => el.open")
-    check("修改记录浮层可开可关", opened and closed, "开=%s 关=%s" % (opened, closed))
+    href = link.first.get_attribute("href") or ""
+    check("稿件记录入口指向独立时间线页", "/history/" in href, href)
+    resp = page.goto(href, wait_until="load")
+    ok = bool(resp and resp.ok) and page.locator(".doc-timeline, .card").count() > 0
+    check("稿件记录独立页可打开", ok, "status=%s" % (resp.status if resp else None))
+    page.go_back(wait_until="load")
 
 
 def check_edit_lock_banner(page, doc_id: int) -> None:

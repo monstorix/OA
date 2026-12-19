@@ -35,7 +35,8 @@ from core.doclist import fmt_datetime as _fmt_datetime
 from core.doclist import pool_stats_by_reporter
 
 from core.models import (
-    Doc, DocEditTabLock, DocReporter, DocRevision, DocTag, OAUser, RundownItem, Tag,
+    Doc, DocEditTabLock, DocReporter, DocRevision, DocReview, DocTag, OAUser,
+    RundownItem, Tag,
 )
 from core.tagconfig import tag_color as _tag_color
 from core.common import to_int, user_exists
@@ -197,20 +198,60 @@ def _render_rev_diff(diff_text: str | None) -> str:
             parts.append(chunk)
     return "".join(parts)
 
-def _revision_items(doc_id: int, users_by_id: dict[int, dict], users_by_name: dict[str, dict]):
-    revisions = list(DocRevision.objects.filter(doc_id=doc_id).order_by("-id")[:8])
+def _diff_stats(diff_text: str | None) -> tuple[int, int]:
+    """统计修订差异中新增/删除的正文字符数，供时间线摘要使用。"""
+    added = removed = 0
+    for segment in (diff_text or "").split("\x1e"):
+        if "\x1f" not in segment:
+            continue
+        kind, chunk = segment[0], segment[2:]
+        if kind == "I":
+            added += len(chunk)
+        elif kind == "D":
+            removed += len(chunk)
+    return added, removed
+
+
+def _user_maps():
+    users = list(OAUser.objects.order_by("id"))
+    users_by_id = {
+        u.id: {
+            "label": _rbac.label_for(u),
+            "editor": _rbac.has_perm(u, "docs.edit.any"),
+        }
+        for u in users
+    }
+    users_by_name: dict[str, dict] = {}
+    for u in users:
+        users_by_name.setdefault(u.username or "", users_by_id[u.id])
+    return users, users_by_id, users_by_name
+
+
+def _revision_items(
+    doc_id: int,
+    users_by_id: dict[int, dict],
+    users_by_name: dict[str, dict],
+    limit: int = 8,
+):
+    revisions = list(DocRevision.objects.filter(doc_id=doc_id).order_by("-id")[:limit])
     items = []
     for rev in revisions:
         rendered = _render_rev_diff(rev.diff_html)
         if not rendered:
             continue
         author = users_by_id.get(rev.editor_id or 0) or users_by_name.get(rev.editor_name or "") or {}
+        added, removed = _diff_stats(rev.diff_html)
         items.append(
             {
+                "id": rev.id,
+                "ver": rev.ver,
                 "name": rev.editor_name or "",
                 "group": author.get("label", "—"),
                 "editor": bool(author.get("editor")),
                 "time": _fmt_datetime(rev.edit_time),
+                "sort_dt": rev.edit_time,
+                "added": added,
+                "removed": removed,
                 "diff_html": rendered,
             }
         )
@@ -277,17 +318,7 @@ def doc_edit(request, doc_id: int = 0):
     if not reporter_name:
         reporter_name = "未知记者"
 
-    users = list(OAUser.objects.order_by("id"))
-    users_by_id = {
-        u.id: {
-            "label": _rbac.label_for(u),
-            "editor": _rbac.has_perm(u, "docs.edit.any"),
-        }
-        for u in users
-    }
-    users_by_name: dict[str, dict] = {}
-    for u in users:
-        users_by_name.setdefault(u.username or "", users_by_id[u.id])
+    users, users_by_id, users_by_name = _user_maps()
     if doc_id and reporter_uid:
         resolved = next((u.username for u in users if u.id == reporter_uid), "")
         if resolved:
@@ -384,7 +415,6 @@ def doc_edit(request, doc_id: int = 0):
     platform_options = platform_service.choices(current_code=current_platform["code"])
     rules = doc_classify.load_rules()
     classify_data = doc_classify.suggest_document(title, content, rules)
-    revision_items = _revision_items(doc_id, users_by_id, users_by_name) if doc_id else []
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count() if doc_id else 0
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
 
@@ -401,8 +431,8 @@ def doc_edit(request, doc_id: int = 0):
     if doc_id:
         review_state = review_service.basic_state(doc, review_snapshot)
         review_steps = review_service.steps_for_doc(doc, review_snapshot, review_state)
-        review_history = review_service.history_for_doc(doc_id, limit=50)
-        review_latest = review_history[0] if review_history else None
+        review_latest = (review_service.history_for_doc(doc_id, limit=1) or [None])[0]
+        review_total = DocReview.objects.filter(doc_id=doc_id).count()
         review_reject = (
             review_service.latest_rejection(doc_id)
             if review_state["status"] == 2 else None
@@ -426,13 +456,13 @@ def doc_edit(request, doc_id: int = 0):
             "status_tip": "",
         }
         review_steps = []
-        review_history = []
         review_latest = None
+        review_total = 0
         review_reject = None
         can_review = False
         can_resubmit = False
         can_correct = False
-    history_total = len(review_history) + revision_total
+    history_total = review_total + revision_total
     can_use_rundown = _rbac.has_perm(user, "rundown.use") or _rbac.has_perm(
         user, "rundown.edit"
     )
@@ -482,7 +512,6 @@ def doc_edit(request, doc_id: int = 0):
             "review_flow_name": review_state["flow_name"],
             "review_is_multi": review_state["is_multi"],
             "review_steps": review_steps,
-            "review_history": review_history,
             "review_latest": review_latest,
             "review_reject": review_reject,
             "can_review": can_review,
@@ -517,11 +546,80 @@ def doc_edit(request, doc_id: int = 0):
             "platform_options": platform_options,
             "doc_platform_code": current_platform["code"],
             "classify_data": classify_data,
-            "revision_items": revision_items,
             "revision_total": revision_total,
             "lock_others": lock_others,
         },
     )
+
+@login_required
+def doc_history(request, doc_id: int):
+    """稿件记录独立页：审核与修改记录按时间合并为时间线，可按分类切换。"""
+    doc = get_object_or_404(Doc, pk=doc_id)
+    if not _own_ok(request.user, doc):
+        return redirect(reverse("docs_list") + "?denied=edit")
+
+    tab = (request.GET.get("tab") or "all").strip()
+    if tab not in ("all", "review", "rev"):
+        tab = "all"
+
+    _, users_by_id, users_by_name = _user_maps()
+    review_limit = 50
+    revision_limit = 50
+    reviews = review_service.history_for_doc(doc_id, limit=review_limit)
+    revisions = _revision_items(doc_id, users_by_id, users_by_name, limit=revision_limit)
+    review_total = DocReview.objects.filter(doc_id=doc_id).count()
+    revision_total = DocRevision.objects.filter(doc_id=doc_id).count()
+    history_total = review_total + revision_total
+
+    timeline = []
+    for item in reviews:
+        timeline.append({
+            "kind": "review",
+            "at": item.get("created_at"),
+            "order": item.get("id") or 0,
+            "review": item,
+        })
+    for item in revisions:
+        timeline.append({
+            "kind": "rev",
+            "at": item.get("sort_dt"),
+            "order": item.get("id") or 0,
+            "rev": item,
+        })
+    timeline.sort(
+        key=lambda entry: (entry["at"] or datetime.min, entry["order"] or 0),
+        reverse=True,
+    )
+
+    if tab == "review":
+        timeline = [entry for entry in timeline if entry["kind"] == "review"]
+        tab_total = review_total
+        limited = review_total > len(reviews)
+    elif tab == "rev":
+        timeline = [entry for entry in timeline if entry["kind"] == "rev"]
+        tab_total = revision_total
+        limited = revision_total > len(revisions)
+    else:
+        tab_total = history_total
+        limited = review_total > len(reviews) or revision_total > len(revisions)
+
+    return render(
+        request,
+        "docs/history.html",
+        {
+            "doc_id": doc_id,
+            "title": doc.title or "",
+            "base_ver": to_int(doc.ver, 0),
+            "tab": tab,
+            "timeline": timeline,
+            "review_total": review_total,
+            "revision_total": revision_total,
+            "history_total": history_total,
+            "tab_total": tab_total,
+            "limited": limited,
+        },
+    )
+
 
 def _rev_diff_has_text_change(diff_text: str) -> bool:
     for segment in diff_text.split("\x1e"):

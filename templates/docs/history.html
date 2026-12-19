@@ -1,0 +1,119 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}稿件记录 · {{ site_name }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'revdiff.css' %}?v={{ asset_version }}">{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'docs_edit' doc_id %}" aria-label="返回编辑" title="返回编辑">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">稿件记录</h1>
+    <span class="app-page-sub">#{{ doc_id }} · {{ title|default:"（无标题）"|truncatechars:56 }} · 当前 v{{ base_ver }}</span>
+  </div>
+  <div class="app-page-actions">
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' doc_id %}">
+      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>返回编辑
+    </a>
+  </div>
+</header>
+
+<nav class="mb-3 doc-history-nav" aria-label="稿件记录分类">
+  <ul class="nav nav-underline flex-wrap">
+    <li class="nav-item">
+      <a class="nav-link{% if tab == 'all' %} active{% endif %}" href="{% url 'docs_history' doc_id %}?tab=all"
+         {% if tab == 'all' %}aria-current="page"{% endif %}>
+        <i class="bi bi-clock-history me-1" aria-hidden="true"></i>全部记录
+        <span class="badge badge-subtle theme-secondary ms-1">{{ history_total }}</span>
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{% if tab == 'review' %} active{% endif %}" href="{% url 'docs_history' doc_id %}?tab=review"
+         {% if tab == 'review' %}aria-current="page"{% endif %}>
+        <i class="bi bi-patch-check me-1" aria-hidden="true"></i>审核记录
+        <span class="badge badge-subtle theme-secondary ms-1">{{ review_total }}</span>
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link{% if tab == 'rev' %} active{% endif %}" href="{% url 'docs_history' doc_id %}?tab=rev"
+         {% if tab == 'rev' %}aria-current="page"{% endif %}>
+        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>修改记录
+        <span class="badge badge-subtle theme-secondary ms-1">{{ revision_total }}</span>
+      </a>
+    </li>
+  </ul>
+</nav>
+
+{% if limited %}
+  <p class="app-inline-note">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    <span>仅显示最近 {{ timeline|length }} 条，完整记录共 {{ tab_total }} 条。</span>
+  </p>
+{% endif %}
+
+{% if timeline %}
+  <section class="app-list">
+    <header class="app-list-head">
+      <h2 class="app-list-title">时间线</h2>
+      <span class="badge badge-subtle theme-secondary">共 {{ tab_total }} 条</span>
+    </header>
+    <ol class="doc-timeline mt-3">
+      {% for entry in timeline %}
+        {% if entry.kind == 'review' %}
+          {% with item=entry.review %}
+            <li class="doc-timeline-item kind-review is-{{ item.decision_tone }}">
+              <span class="doc-timeline-dot" aria-hidden="true">
+                <i class="bi {% if item.decision == 'approve' %}bi-check-lg{% elif item.decision == 'reject' %}bi-x-lg{% elif item.decision == 'resubmit' %}bi-arrow-repeat{% elif item.decision == 'correct' %}bi-pencil-square{% else %}bi-patch-check{% endif %}"></i>
+              </span>
+              <article class="doc-timeline-card">
+                <div class="doc-timeline-head">
+                  <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
+                  {% if item.stage_name and item.stage_name != item.decision_label %}
+                    <span class="doc-timeline-title">{{ item.stage_name }}</span>
+                  {% endif %}
+                  <span class="doc-timeline-meta">第 {{ item.round }} 轮 · {{ item.reviewer_name }}</span>
+                  {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
+                  <time class="doc-timeline-time">{{ item.created_text }}</time>
+                </div>
+                {% if item.comment %}
+                  <p class="doc-timeline-comment">{{ item.comment }}</p>
+                {% endif %}
+              </article>
+            </li>
+          {% endwith %}
+        {% else %}
+          {% with rev=entry.rev %}
+            <li class="doc-timeline-item kind-rev">
+              <span class="doc-timeline-dot" aria-hidden="true"><i class="bi bi-pencil"></i></span>
+              <article class="doc-timeline-card">
+                <div class="doc-timeline-head">
+                  <span class="badge badge-subtle theme-secondary">修改</span>
+                  <span class="doc-timeline-title">{{ rev.name|default:"—" }}</span>
+                  <span class="badge badge-subtle {% if rev.editor %}theme-primary{% else %}theme-secondary{% endif %}">{{ rev.group }}</span>
+                  {% if rev.ver %}<span class="badge badge-subtle theme-secondary">v{{ rev.ver }}</span>{% endif %}
+                  {% if rev.added or rev.removed %}
+                    <span class="doc-timeline-diffstat">+{{ rev.added }} / -{{ rev.removed }} 字</span>
+                  {% endif %}
+                  <time class="doc-timeline-time">{{ rev.time }}</time>
+                </div>
+                <details class="doc-timeline-diff">
+                  <summary>修改内容</summary>
+                  <div class="rev-diff">{{ rev.diff_html|safe }}</div>
+                </details>
+              </article>
+            </li>
+          {% endwith %}
+        {% endif %}
+      {% endfor %}
+    </ol>
+  </section>
+{% else %}
+  <div class="card card-body text-center py-5 mt-2">
+    <i class="bi bi-clock-history fs-2xl fg-3" aria-hidden="true"></i>
+    <h2 class="h5 mt-3 mb-1">暂无{% if tab == 'review' %}审核{% elif tab == 'rev' %}修改{% else %}稿件{% endif %}记录</h2>
+    <p class="fg-3 mb-3">稿件通过审核或保存修改后，操作记录会按时间显示在这里。</p>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' doc_id %}">返回编辑</a>
+  </div>
+{% endif %}
+{% endblock %}

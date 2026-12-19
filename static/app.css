@@ -2063,58 +2063,18 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-rd-option-item { cursor: default; }
 .doc-rd-option-main { flex: 1 1 auto; min-width: 0; }
 
-/* 稿件记录弹窗：BS6 原生 tabs（审核记录 / 修改记录） */
-.doc-history-tabs {
-  padding: .55rem .85rem 0;
-  border-bottom: 1px solid var(--app-border);
-  background: var(--bs-bg-1);
+/* 稿件记录入口：按 BS6 输入尺寸变量还原，与标题输入框等高同字号 */
+.doc-history-entry {
+  --bs-btn-gap: var(--bs-btn-input-gap);
+  --bs-btn-min-height: var(--bs-btn-input-min-height);
+  --bs-btn-padding-y: var(--bs-btn-input-padding-y);
+  --bs-btn-padding-x: var(--bs-btn-input-padding-x);
+  --bs-btn-font-size: var(--bs-btn-input-font-size);
+  --bs-btn-line-height: var(--bs-btn-input-line-height);
+  --bs-btn-border-radius: var(--bs-btn-input-border-radius);
 }
-.doc-history-tabs .nav-tabs {
-  gap: .25rem;
-  box-shadow: none;
-  border-bottom: 0;
-}
-.doc-history-tabs .nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  padding: .4rem .7rem;
-  font-size: .82rem;
-  font-weight: 600;
-  color: var(--bs-fg-2);
-}
-.doc-history-tabs .nav-link.active {
-  color: var(--bs-primary-base);
-  background: var(--bs-bg-body);
-  border-color: var(--app-border) var(--app-border) var(--bs-bg-body);
-}
-.doc-history-tabs .nav-link .badge {
-  font-size: .68rem;
-  font-weight: 600;
-}
-.doc-history-empty {
-  margin: 0;
-  padding: 1.5rem 0;
-  text-align: center;
-  color: var(--bs-fg-3);
-  font-size: .84rem;
-}
-.doc-review-history { display: flex; flex-direction: column; gap: .55rem; }
-.doc-review-history .doc-review-entry {
-  border-inline-start: 3px solid color-mix(in srgb, var(--bs-fg-3) 35%, transparent);
-}
-.doc-review-history .doc-review-entry.is-success {
-  border-inline-start-color: color-mix(in srgb, var(--bs-success-fg) 55%, transparent);
-}
-.doc-review-history .doc-review-entry.is-danger {
-  border-inline-start-color: color-mix(in srgb, var(--bs-danger-fg) 55%, transparent);
-}
-.doc-review-history .doc-review-entry.is-warning {
-  border-inline-start-color: color-mix(in srgb, var(--bs-warning-fg) 55%, transparent);
-}
-.doc-review-history .doc-review-entry.is-primary {
-  border-inline-start-color: color-mix(in srgb, var(--bs-primary-base) 55%, transparent);
-}
+
+/* 编辑页侧栏「最近审核」摘要卡（与独立记录页共用同一份审核条目结构） */
 .doc-review-entry {
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);
@@ -2130,4 +2090,133 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 }
 .doc-review-entry-time { color: var(--bs-fg-3); font-size: .72rem; margin-inline-start: auto; }
 .doc-review-entry-comment { margin: .4rem 0 0; font-size: .82rem; white-space: pre-wrap; word-break: break-word; }
+
+/* 稿件记录独立页：分类导航与时间线 */
+.doc-history-nav .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .86rem;
+}
+.doc-history-nav .nav-link .badge {
+  font-size: .68rem;
+  font-weight: 600;
+}
+@media (width < 576px) {
+  .doc-history-nav .nav-link { gap: .25rem; padding-inline: .5rem; font-size: .82rem; }
+  .doc-history-nav .nav-link > .bi { display: none; }
+  .doc-history-nav .nav-link .badge { font-size: .64rem; }
+}
+.doc-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.doc-timeline::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: .68rem;
+  top: .35rem;
+  bottom: .35rem;
+  width: 2px;
+  background: var(--app-border);
+}
+.doc-timeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding-bottom: .65rem;
+}
+.doc-timeline-item:last-child { padding-bottom: 0; }
+.doc-timeline-dot {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-top: .2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--bs-fg-3) 35%, var(--app-border));
+  background: var(--bs-bg-body);
+  color: var(--bs-fg-3);
+  font-size: .68rem;
+}
+.doc-timeline-item.is-success .doc-timeline-dot {
+  border-color: color-mix(in srgb, var(--bs-success-fg) 55%, transparent);
+  color: var(--bs-success-fg);
+}
+.doc-timeline-item.is-danger .doc-timeline-dot {
+  border-color: color-mix(in srgb, var(--bs-danger-fg) 55%, transparent);
+  color: var(--bs-danger-fg);
+}
+.doc-timeline-item.is-warning .doc-timeline-dot {
+  border-color: color-mix(in srgb, var(--bs-warning-fg) 55%, transparent);
+  color: var(--bs-warning-fg);
+}
+.doc-timeline-item.is-info .doc-timeline-dot,
+.doc-timeline-item.is-primary .doc-timeline-dot,
+.doc-timeline-item.kind-rev .doc-timeline-dot {
+  border-color: color-mix(in srgb, var(--bs-primary-base) 45%, transparent);
+  color: var(--bs-primary-base);
+}
+.doc-timeline-card {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  padding: .5rem .65rem;
+  background: var(--bs-bg-2);
+}
+.doc-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  font-size: .78rem;
+}
+.doc-timeline-title { font-weight: 600; color: var(--bs-fg-1); }
+.doc-timeline-meta { color: var(--bs-fg-3); }
+.doc-timeline-diffstat {
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+.doc-timeline-time {
+  margin-inline-start: auto;
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.doc-timeline-comment {
+  margin: .4rem 0 0;
+  font-size: .82rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.doc-timeline-diff { margin-top: .4rem; }
+.doc-timeline-diff > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  cursor: pointer;
+  list-style: none;
+  color: var(--bs-primary-base);
+  font-size: .78rem;
+  font-weight: 600;
+}
+.doc-timeline-diff > summary::-webkit-details-marker { display: none; }
+.doc-timeline-diff > summary::after {
+  content: "展开";
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+  font-weight: 400;
+}
+.doc-timeline-diff[open] > summary::after { content: "收起"; }
+.doc-timeline-diff .rev-diff { margin-top: .4rem; font-size: .86rem; max-height: 320px; }
 .doc-review-latest { margin: .35rem 0 0; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }

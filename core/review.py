@@ -671,6 +671,7 @@ def _review_item(row: DocReview) -> dict:
         "reviewer_name": row.reviewer_name or "—",
         "comment": row.comment or "",
         "doc_ver": int(row.doc_ver or 0),
+        "created_at": row.created_at,
         "created_text": (
             row.created_at.strftime("%Y/%m/%d %H:%M") if row.created_at else ""
         ),

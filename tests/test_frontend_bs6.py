@@ -372,11 +372,13 @@ def test_declarative_event_hooks_present():
     pagination = _read(os.path.join(TEMPLATES, "partials", "pagination_bs6.html"))
     assert pagination.count("data-page-go") == 2, "分页输入框与按钮都应声明 data-page-go"
     doc_edit = _read(os.path.join(STATIC, "doc_edit.js"))
-    for token in ("data-docx", "data-doc-history-toggle", "toggleTagList"):
+    for token in ("data-docx", "toggleTagList"):
         assert token in doc_edit, "doc_edit.js 缺少声明式钩子：%s" % token
     form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
     assert "onsubmit=" not in form and "v2Submit" not in form, \
         "保存校验应统一由 doc_edit.js 的 doSubmit 接管"
+    assert "doc-history-entry" in form and 'id="docHistoryModal"' not in form, \
+        "稿件记录应指向独立页面，不再使用编辑页弹窗"
 
 
 @pytest.mark.unit
