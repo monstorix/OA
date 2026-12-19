@@ -1873,49 +1873,86 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .rd-list-table.mobile-compact .doc-list-fact:last-child { display: none; }
 }
 
-/* 编辑页侧栏顶部信息条：默认折叠为一行关键信息，点开看提交/动态/编号明细 */
+/* 编辑页侧栏顶部信息条：固定 38px 两行摘要（与左侧标题行/记录按钮等高），
+   点击打开稿件信息 dialog，不再就地展开/收起造成高度变化。 */
 .doc-summary-strip {
-  padding: .35rem .55rem;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .4rem;
+  width: 100%;
+  height: 2.375rem;
+  padding: 0 .55rem;
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);
   background: var(--bs-bg-2);
   color: var(--bs-fg-3);
-  font-size: .74rem;
-  line-height: 1.45;
-}
-.doc-summary-toggle {
-  display: flex;
-  align-items: center;
-  gap: .35rem;
+  font-size: .72rem;
+  line-height: 1.1;
+  text-align: left;
   cursor: pointer;
-  list-style: none;
+}
+.doc-summary-strip:hover {
+  border-color: color-mix(in srgb, var(--bs-primary-base) 35%, var(--app-border));
+}
+.doc-summary-lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .06rem;
+  flex: 1 1 auto;
   min-width: 0;
 }
-.doc-summary-toggle::-webkit-details-marker { display: none; }
+.doc-summary-line {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+.doc-summary-line--main { font-size: .76rem; line-height: 1.1; }
+.doc-summary-line--main > .bi { font-size: .76rem; }
 .doc-summary-brief { font-weight: 600; color: var(--bs-fg-1); white-space: nowrap; }
 .doc-summary-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-summary-caret {
-  flex: 0 0 auto;
-  font-size: .65rem;
-  transition: transform .15s ease;
+.doc-summary-line--latest {
+  gap: .25rem;
+  font-size: .68rem;
+  line-height: 1.1;
 }
-.doc-summary-strip[open] .doc-summary-caret { transform: rotate(180deg); }
+.doc-summary-line--latest .badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: .8rem;
+  min-height: 0;
+  padding: 0 .28rem;
+  font-size: .62rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.doc-summary-latest-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.doc-summary-more-icon { flex: 0 0 auto; font-size: .68rem; color: var(--bs-fg-3); }
 .doc-summary-body {
   display: flex;
   flex-direction: column;
-  gap: .2rem;
-  margin-top: .3rem;
-  padding-top: .3rem;
-  border-top: 1px solid var(--app-border);
+  gap: .45rem;
+  color: var(--bs-fg-2);
+  font-size: .86rem;
 }
 .doc-summary-item {
   display: flex;
   align-items: flex-start;
-  gap: .35rem;
+  gap: .4rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.doc-summary-item > .bi { flex: 0 0 auto; margin-top: .1rem; font-size: .72rem; }
+.doc-summary-item > .bi { flex: 0 0 auto; margin-top: .15rem; font-size: .8rem; color: var(--bs-fg-3); }
 
 /* 智能建议折叠条：摘要始终在属性卡顶部可见，展开后查看/采纳建议 */
 .doc-classify {
@@ -2067,15 +2104,16 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
    窄屏自动换成「标题 + 按钮」首行、「最近操作」次行。 */
 .doc-title-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "title latest entry";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title entry";
   align-items: center;
-  gap: .5rem .75rem;
+  gap: .5rem;
 }
 .doc-title-row > .form-control { grid-area: title; min-width: 0; }
+/* 桌面端最近操作归入右侧稿件信息栏；窄屏没有常驻右栏，才在标题下方补一行摘要 */
 .doc-history-latest {
+  display: none;
   grid-area: latest;
-  display: inline-flex;
   align-items: center;
   gap: .35rem;
   min-width: 0;
@@ -2112,10 +2150,10 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-history-entry > .bi { font-size: .95em; }
 @media (width < 768px) {
   .doc-title-row {
-    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "title entry" "latest latest";
     row-gap: .35rem;
   }
+  .doc-history-latest { display: inline-flex; }
 }
 
 /* 编辑页侧栏「最近审核」摘要卡（与独立记录页共用同一份审核条目结构） */

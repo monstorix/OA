@@ -172,33 +172,26 @@
             <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
           </div>
           <div class="drawer-body">
-        <details class="doc-summary-strip">
-          <summary class="doc-summary-toggle">
-            <i class="bi bi-info-circle" aria-hidden="true"></i>
-            <span class="doc-summary-brief">{% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% endif %}</span>
-            <span class="doc-summary-status">{{ status_text }}</span>
-            <i class="bi bi-chevron-down doc-summary-caret ms-auto" aria-hidden="true"></i>
-          </summary>
-          <div class="doc-summary-body">
-            <span class="doc-summary-item">
-              <i class="bi bi-person" aria-hidden="true"></i>{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}
+        <button type="button" class="doc-summary-strip"
+                data-bs-toggle="dialog" data-bs-target="#docSummaryModal"
+                aria-haspopup="dialog" aria-controls="docSummaryModal"
+                title="查看稿件提交信息与操作动态">
+          <span class="doc-summary-lines">
+            <span class="doc-summary-line doc-summary-line--main">
+              <i class="bi bi-info-circle" aria-hidden="true"></i>
+              <span class="doc-summary-brief">{% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% endif %}</span>
+              <span class="doc-summary-status">{{ status_text }}</span>
             </span>
-            <span class="doc-summary-item">
-              <i class="bi bi-patch-check" aria-hidden="true"></i>
-              {% if review_latest %}
-                {{ review_latest.reviewer_name }} {{ review_latest.decision_label }} · {{ review_latest.created_text }}
-              {% elif modder_name %}
-                {{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}
-              {% else %}
-                尚未审核
-              {% endif %}
-            </span>
-            <span class="doc-summary-item">
-              <i class="bi bi-hash" aria-hidden="true"></i>
-              {% if is_new %}新稿{% else %}编号 #{{ doc_id }} · 当前 v{{ base_ver }}{% if review_round > 1 %} · 第 {{ review_round }} 轮{% endif %}{% endif %}
-            </span>
-          </div>
-        </details>
+            {% if history_latest %}
+              <span class="doc-summary-line doc-summary-line--latest">
+                <span class="doc-summary-latest-label">最近</span>
+                <span class="badge badge-subtle theme-{{ history_latest.tone }}">{{ history_latest.label }}</span>
+                <span class="doc-summary-latest-text">{{ history_latest.actor }} · {{ history_latest.time }}</span>
+              </span>
+            {% endif %}
+          </span>
+          <i class="bi bi-chevron-right doc-summary-more-icon" aria-hidden="true"></i>
+        </button>
 
         {% if not is_new %}
           <div class="card card-body">
@@ -455,6 +448,42 @@
       </form>
     </dialog>
   {% endif %}
+
+  <dialog class="dialog dialog-scrollable" id="docSummaryModal" aria-labelledby="docSummaryModalLabel">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="docSummaryModalLabel">稿件信息</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="doc-summary-body">
+        <span class="doc-summary-item">
+          <i class="bi bi-person" aria-hidden="true"></i>
+          <span>作者：{{ reporter_name }}{% if submit_time %} · 提交 {{ submit_time }}{% endif %}</span>
+        </span>
+        <span class="doc-summary-item">
+          <i class="bi bi-activity" aria-hidden="true"></i>
+          <span>
+            {% if history_latest %}
+              最近操作：{{ history_latest.label }} · {{ history_latest.actor }} · {{ history_latest.full_time }}
+            {% elif review_latest %}
+              {{ review_latest.reviewer_name }} {{ review_latest.decision_label }} · {{ review_latest.created_text }}
+            {% elif modder_name %}
+              {{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}
+            {% else %}
+              尚未审核
+            {% endif %}
+          </span>
+        </span>
+        <span class="doc-summary-item">
+          <i class="bi bi-hash" aria-hidden="true"></i>
+          <span>{% if is_new %}新稿{% else %}编号 #{{ doc_id }} · 当前 v{{ base_ver }} · {{ status_text }}{% if review_round > 1 %} · 第 {{ review_round }} 轮{% endif %}{% endif %}</span>
+        </span>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    </div>
+  </dialog>
 
   {% if not is_new and can_edit_rundown %}
     <dialog class="dialog dialog-lg dialog-scrollable" id="docRdAddModal" aria-labelledby="docRdAddLabel"
