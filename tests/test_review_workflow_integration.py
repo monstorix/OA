@@ -116,6 +116,9 @@ def test_default_single_stage_review_flow_and_stale_cycle(db):
     # 列表状态筛选能按聚合状态过滤
     rejected_list = rep_client.get(reverse("docs_list") + "?status=2").content.decode("utf-8")
     assert "单审流程测试稿" in rejected_list
+    # 最新审核意见在列表简要体现
+    assert "doc-review-note" in rejected_list
+    assert "请补充信息来源" in rejected_list
     pending_list = rep_client.get(reverse("docs_list") + "?status=0").content.decode("utf-8")
     assert "单审流程测试稿" not in pending_list
 
@@ -409,11 +412,16 @@ def test_list_menu_trigger_and_status_correction(db):
     assert reverse("docs_review_action", args=[doc.id]) in list_html
     assert "不通过" in list_html
     assert "doc-list-meta" in list_html
+    # 移动端切换为 BS6 堆叠卡片视图，并带常用意见快捷项
+    assert "md:table-stacked" in list_html
+    assert 'data-cell="审稿"' in list_html
+    assert "请补充信息来源并核实" in list_html
 
     edit_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
     assert "审核进度" in edit_html
     assert "更正状态" in edit_html
     assert "reviewCorrectModal" in edit_html
+    assert "请补充信息来源并核实" in edit_html
 
     # 无审稿权限不能更正
     denied = rep_client.post(reverse("docs_review_correct", args=[doc.id]), {

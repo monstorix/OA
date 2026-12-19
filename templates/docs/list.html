@@ -114,7 +114,7 @@
       </header>
 
       <div class="table-responsive">
-        <table class="table table-hover app-table">
+        <table class="table table-hover app-table doc-list-table md:table-stacked">
           <thead>
             <tr>
               <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
@@ -167,7 +167,7 @@
                   </div>
                 </div>
               </td>
-              <td class="doc-review-cell">
+              <td class="doc-review-cell" data-cell="审稿">
                 <div class="doc-review-cell-inner">
                   {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_tip only %}
                   {% if row.can_review %}
@@ -195,8 +195,14 @@
                     </div>
                   {% endif %}
                 </div>
+                {% if row.review_note_short %}
+                  <div class="doc-review-note"
+                       title="最近意见（{% if row.review_note_label %}{{ row.review_note_label }}{% else %}审核{% endif %}{% if row.review_note_reviewer %} · {{ row.review_note_reviewer }}{% endif %}）：{{ row.review_note }}">
+                    <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>{{ row.review_note_short }}
+                  </div>
+                {% endif %}
               </td>
-              <td class="text-nowrap">
+              <td class="text-nowrap doc-op-cell" data-cell="操作">
                 <div class="d-flex align-items-center gap-1">
                   {% if row.can_edit %}
                     <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"

@@ -1124,7 +1124,56 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 
 /* ---------- 审核流程：状态徽章、步骤条、审后改稿提醒与流水时间线 ---------- */
 .doc-status-badges { vertical-align: middle; }
+/* 审核状态徽章：与圆角按钮一致的圆角、描边与高度，避免浅底无框徽章和按钮割裂 */
+.doc-status-badges .badge {
+  --bs-badge-padding-x: .55rem;
+  --bs-badge-padding-y: .2rem;
+  --bs-badge-border-radius: var(--bs-radius-5);
+  --bs-badge-font-size: .8125rem;
+  --bs-badge-font-weight: 600;
+  min-height: 1.75rem;
+  line-height: 1.3;
+  border-color: color-mix(in srgb, currentColor 22%, transparent);
+  background-color: color-mix(in srgb, var(--bs-theme-bg-subtle) 82%, var(--bs-bg-body));
+}
 .doc-stale-badge { font-weight: 600; }
+.doc-review-actions .btn-subtle {
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+.doc-review-note {
+  margin-top: .35rem;
+  max-width: 16rem;
+  color: var(--bs-fg-3);
+  font-size: .74rem;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-review-presets {
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  padding: .5rem .6rem;
+}
+.doc-review-preset {
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-5);
+  background: var(--bs-bg-body);
+  color: var(--bs-fg-2);
+  font-size: .75rem;
+  line-height: 1.3;
+  padding: .22rem .5rem;
+  cursor: pointer;
+}
+.doc-review-preset:hover {
+  border-color: var(--bs-primary-base);
+  color: var(--bs-primary-base);
+}
+.doc-review-preset:focus-visible {
+  outline: 2px solid var(--bs-primary-base);
+  outline-offset: 1px;
+}
 
 /* 列表稿件列：标题 + 展示信息（编号/平台/标签/记者/时间）合为一组，让审稿列有空间放直出按钮 */
 .doc-list-title { min-width: 0; }
@@ -1165,6 +1214,35 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   flex-wrap: wrap;
   align-items: center;
   gap: .25rem;
+}
+
+/* 稿件库移动端：与 BS6 的 .table-responsive 容器宽度联动，切换为卡片式堆叠，
+   避免固定宽度的审稿列在窄屏把表格挤出视口；勾选框固定在卡片左上角。 */
+@container (width < 768px) {
+  .doc-list-table.md\:table-stacked > tbody > tr {
+    position: relative;
+    padding: .6rem .75rem .6rem 2.55rem;
+  }
+  .doc-list-table.md\:table-stacked > tbody > tr > td { padding: 0; }
+  .doc-list-table.md\:table-stacked > tbody > tr > td + td { margin-top: .45rem; }
+  .doc-list-table.md\:table-stacked > tbody > tr > td.col-check {
+    position: absolute;
+    left: .75rem;
+    top: .68rem;
+    width: auto;
+    padding: 0;
+    text-align: left;
+  }
+  .doc-list-table.md\:table-stacked > tbody > tr > td.col-title {
+    min-width: 0;
+    width: auto;
+  }
+  .doc-list-table.md\:table-stacked > tbody > tr > td.w-16,
+  .doc-list-table.md\:table-stacked > tbody > tr > td.w-8-5 { width: auto; }
+  .doc-list-table.md\:table-stacked > tbody > tr > td.doc-review-cell .doc-review-note {
+    max-width: none;
+  }
+  .doc-list-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: normal; }
 }
 
 /* 编辑页属性卡：提交/最近审核/编号按行展示，标签与值各自成列，避免挤成一条 */

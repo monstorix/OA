@@ -58,6 +58,16 @@ SUCCESS_MESSAGES = {
     DECISION_CORRECT: "审核状态已更正。",
 }
 
+# 不通过时的常用意见：审核对话框内一键追加，减少重复输入。
+REJECT_PRESET_COMMENTS = (
+    "请补充信息来源并核实",
+    "标题需精简或修改",
+    "正文表述需调整",
+    "缺少必要要素，请补充",
+    "图片或视频素材需补充",
+    "请与值班编辑确认口径",
+)
+
 
 class ReviewError(Exception):
     """审核动作被拒绝：``code`` 用于页面提示协议，``message`` 为可读文案。"""

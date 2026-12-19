@@ -37,13 +37,21 @@ from core import review as review_service
 from core.doclist import recycle_purge_expired, restore as _restore, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
-from core.models import Doc, DocTag, OAUser, SiteSetting, Tag
+from core.models import Doc, DocReview, DocTag, OAUser, SiteSetting, Tag
 
 from core import scope as doc_scope
 from core.common import paginate, to_int
 
 ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一些
 SORT_KEYS = {"id", "play", "submit", "reporter"}
+
+
+def _comment_excerpt(text, limit: int = 42) -> str:
+    """列表里的最新意见摘要：压缩空白并截断，完整内容放 title 属性。"""
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(clean) <= limit:
+        return clean
+    return clean[:limit - 1] + "…"
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
@@ -130,6 +138,21 @@ def doc_list(request):
     doc_ids = [d.id for d in docs]
     tags = _tag_map(doc_ids)
     collaborators = _collaborator_map(doc_ids, {d.id: d.reporter_id for d in docs})
+    round_map = {d.id: int(d.review_round or 1) for d in docs}
+    comment_map = {}
+    if doc_ids:
+        for note in (
+            DocReview.objects.filter(doc_id__in=doc_ids)
+            .exclude(comment="")
+            .order_by("-id")
+            .values("doc_id", "round", "decision", "comment", "reviewer_name")
+        ):
+            note_doc_id = int(note["doc_id"])
+            if note_doc_id in comment_map:
+                continue
+            if int(note["round"] or 1) != round_map.get(note_doc_id, 1):
+                continue
+            comment_map[note_doc_id] = note
 
     rows = []
     review_snapshot = review_service.load_snapshot()
@@ -138,6 +161,7 @@ def doc_list(request):
         status = state["status"]
         dtype = doc.platform_id or platform_service.default_code()
         platform = platform_service.platform_for_doc(doc.platform)
+        note = comment_map.get(doc.id) or {}
         rows.append(
             {
                 "id": doc.id,
@@ -161,6 +185,12 @@ def doc_list(request):
                 "can_review": review_service.can_act(
                     user, doc, review_snapshot, state
                 ),
+                "review_note": note.get("comment") or "",
+                "review_note_short": _comment_excerpt(note.get("comment")),
+                "review_note_label": review_service.DECISION_LABELS.get(
+                    note.get("decision"), ""
+                ),
+                "review_note_reviewer": note.get("reviewer_name") or "",
                 "type": dtype,
                 "platform_code": platform["code"],
                 "platform_name": platform["name"],
@@ -248,6 +278,7 @@ def doc_list(request):
             "denied_msg": denied_msg,
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
+            "review_reject_presets": review_service.REJECT_PRESET_COMMENTS,
             "status_filter": status_filter,
             "sort_key": sort_key,
             "sort_dir": sort_dir,

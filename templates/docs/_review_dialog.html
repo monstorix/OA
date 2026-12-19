@@ -13,6 +13,15 @@
     </div>
     <div class="dialog-body">
       <p class="small fg-3 mb-2" id="reviewDialogHint"></p>
+      <div class="doc-review-presets mb-2" id="reviewPresets" hidden>
+        <span class="form-label d-block mb-1">常用意见（点击追加）</span>
+        <div class="d-flex flex-wrap gap-1">
+          {% for preset in review_reject_presets %}
+            <button type="button" class="doc-review-preset"
+                    data-review-preset="{{ preset }}">{{ preset }}</button>
+          {% endfor %}
+        </div>
+      </div>
       <label class="form-label" for="reviewComment">审核意见</label>
       <textarea class="form-control form-control-sm" id="reviewComment" name="comment"
                 rows="4" maxlength="2000" placeholder="填写审核意见…"></textarea>

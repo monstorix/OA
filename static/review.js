@@ -11,6 +11,7 @@
   var nextEl = document.getElementById('reviewNext');
   var commentEl = document.getElementById('reviewComment');
   var commentHint = document.getElementById('reviewCommentHint');
+  var presetsEl = document.getElementById('reviewPresets');
   var submitBtn = document.getElementById('reviewSubmitBtn');
 
   function openReview(btn) {
@@ -50,9 +51,10 @@
     }
     if (commentHint) {
       commentHint.textContent = act === 'reject'
-        ? '不通过时审核意见为必填，作者将在稿件页面看到该意见。'
+        ? '不通过时审核意见为必填，可直接点选常用意见或自行填写；作者将在稿件页面看到该意见。'
         : '可填写审核意见，随审核记录对稿件作者及其他读者公开可见。';
     }
+    if (presetsEl) { presetsEl.hidden = (act !== 'reject'); }
     if (submitBtn) {
       submitBtn.className = 'btn-solid ' + (act === 'reject' ? 'theme-danger' : 'theme-success') + ' btn-sm';
       submitBtn.textContent = act === 'reject' ? '确认不通过' : (stale ? '确认复审通过' : '确认通过');
@@ -67,6 +69,20 @@
     event.preventDefault();
     event.stopPropagation();
     openReview(btn);
+  });
+
+  document.addEventListener('click', function (event) {
+    var chip = event.target.closest ? event.target.closest('[data-review-preset]') : null;
+    if (!chip || !commentEl) { return; }
+    event.preventDefault();
+    var text = chip.getAttribute('data-review-preset') || '';
+    var current = (commentEl.value || '').trim();
+    if (!current) {
+      commentEl.value = text;
+    } else if (current.indexOf(text) === -1) {
+      commentEl.value = current.replace(/[；;。.\s]+$/, '') + '；' + text;
+    }
+    commentEl.focus();
   });
 
   form.addEventListener('submit', function (event) {
