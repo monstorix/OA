@@ -156,6 +156,26 @@
             <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
           </div>
           <div class="drawer-body">
+        <div class="doc-summary-strip" aria-label="稿件信息">
+          <span class="doc-summary-item">
+            <i class="bi bi-person" aria-hidden="true"></i>{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}
+          </span>
+          <span class="doc-summary-item">
+            <i class="bi bi-patch-check" aria-hidden="true"></i>
+            {% if review_latest %}
+              {{ review_latest.reviewer_name }} {{ review_latest.decision_label }} · {{ review_latest.created_text }}
+            {% elif modder_name %}
+              {{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}
+            {% else %}
+              尚未审核
+            {% endif %}
+          </span>
+          <span class="doc-summary-item">
+            <i class="bi bi-hash" aria-hidden="true"></i>
+            {% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% if review_round > 1 %} · 第 {{ review_round }} 轮{% endif %}{% endif %}
+          </span>
+        </div>
+
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h6 mb-0">作者信息</h2>
@@ -171,63 +191,11 @@
           <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
         </div>
 
-        <div class="card card-body">
-          <h2 class="h6 mb-2">稿件属性</h2>
-          <div class="row g-2">
-            <div class="col-6">
-              <label class="form-label" for="gjdata">播出日期</label>
-              <input class="form-control form-control-sm" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
-            </div>
-            <div class="col-6">
-              <span class="form-label d-block">审稿状态</span>
-              <div class="d-flex align-items-center gap-2 pt-1">
-                {% include "docs/_status_badge.html" with s_status=status s_text=status_text s_stale=review_stale s_approved=review_approved_ver s_ver=review_ver s_tip=status_tip only %}
-              </div>
-            </div>
-          </div>
-
-          <div class="doc-meta-list border-top pt-2 mt-2">
-            <div class="doc-meta-row">
-              <span class="doc-meta-label"><i class="bi bi-person" aria-hidden="true"></i>提交</span>
-              <span class="doc-meta-value">
-                <span>{{ reporter_name }}</span>
-                {% if submit_time %}<span class="doc-meta-sub">{{ submit_time }}</span>{% endif %}
-              </span>
-            </div>
-            <div class="doc-meta-row">
-              <span class="doc-meta-label"><i class="bi bi-patch-check" aria-hidden="true"></i>最近动态</span>
-              <span class="doc-meta-value">
-                {% if review_latest %}
-                  <span>{{ review_latest.reviewer_name }}</span>
-                  <span class="badge badge-subtle theme-{{ review_latest.decision_tone }}">{{ review_latest.decision_label }}</span>
-                  <span class="doc-meta-sub">{{ review_latest.created_text }}</span>
-                {% elif modder_name %}
-                  <span>{{ modder_name }}</span>
-                  {% if modtime %}<span class="doc-meta-sub">{{ modtime }}</span>{% endif %}
-                {% else %}
-                  <span class="fg-3">尚未审核</span>
-                {% endif %}
-              </span>
-            </div>
-            <div class="doc-meta-row">
-              <span class="doc-meta-label"><i class="bi bi-hash" aria-hidden="true"></i>编号</span>
-              <span class="doc-meta-value">
-                {% if is_new %}新稿{% else %}
-                  <span>#{{ doc_id }}</span>
-                  <span class="doc-meta-sub">当前 v{{ base_ver }}</span>
-                  {% if review_round > 1 %}<span class="doc-meta-sub">审核第 {{ review_round }} 轮</span>{% endif %}
-                {% endif %}
-              </span>
-            </div>
-          </div>
-        </div>
-
         {% if not is_new %}
           <div class="card card-body">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-              <h2 class="h6 mb-0">审核进度</h2>
-              {% if review_flow_name %}<span class="badge badge-subtle theme-secondary">{{ review_flow_name }}</span>{% endif %}
-              {% if review_stage_name %}<span class="badge badge-subtle theme-warning">当前：{{ review_stage_name }}</span>{% endif %}
+              <h2 class="h6 mb-0">审核</h2>
+              {% include "docs/_status_badge.html" with s_status=status s_text=status_text s_stale=review_stale s_approved=review_approved_ver s_ver=review_ver s_tip=status_tip only %}
               <div class="d-flex align-items-center gap-1 ms-auto">
                 {% if review_history %}
                   <button type="button" class="btn-text theme-secondary btn-sm"
@@ -246,33 +214,26 @@
               </div>
             </div>
 
+            {% if review_is_multi and review_flow_name %}
+              <div class="small fg-3 mb-2">{{ review_flow_name }}{% if review_stage_name %} · 当前：{{ review_stage_name }}{% endif %}</div>
+            {% endif %}
+
             {% if review_steps %}
-              <div class="doc-review-steps" role="list" aria-label="审核步骤">
+              <div class="doc-review-steps-compact" role="list" aria-label="审核步骤">
                 {% for step in review_steps %}
-                  <div class="doc-review-step is-{{ step.state }}" role="listitem">
+                  <span class="doc-review-step-pill is-{{ step.state }}" role="listitem"
+                        title="{{ step.name }}：{% if step.state == 'done' %}已通过{% elif step.state == 'current' %}待审{% elif step.state == 'rejected' %}未通过{% else %}待进行{% endif %}{% if step.reviewer_name %} · {{ step.reviewer_name }}{% endif %}{% if step.created_text %} · {{ step.created_text }}{% endif %}{% if step.comment %} · 意见：{{ step.comment }}{% endif %}">
                     <span class="doc-review-step-no">{{ step.sortno }}</span>
-                    <div class="doc-review-step-body">
-                      <div class="d-flex flex-wrap align-items-center gap-1">
-                        <span class="fw-semibold">{{ step.name }}</span>
-                        {% if step.state == 'done' %}
-                          <span class="badge badge-subtle theme-success">通过</span>
-                        {% elif step.state == 'current' %}
-                          <span class="badge badge-subtle theme-warning">待审</span>
-                        {% elif step.state == 'rejected' %}
-                          <span class="badge badge-subtle theme-danger">未通过</span>
-                        {% else %}
-                          <span class="badge badge-subtle theme-secondary">待进行</span>
-                        {% endif %}
-                        {% if step.stale %}<span class="badge badge-subtle theme-warning">审后已改稿</span>{% endif %}
-                      </div>
-                      {% if step.reviewer_name or step.created_text %}
-                        <div class="doc-review-step-meta">{{ step.reviewer_name }}{% if step.created_text %} · {{ step.created_text }}{% endif %}{% if step.decision_label %} · {{ step.decision_label }}{% endif %}</div>
-                      {% endif %}
-                      {% if step.comment %}
-                        <div class="doc-review-step-meta doc-review-comment">意见：{{ step.comment }}</div>
-                      {% endif %}
-                    </div>
-                  </div>
+                    <span>{{ step.name }}</span>
+                    {% if step.state == 'done' %}
+                      <i class="bi bi-check-lg" aria-hidden="true"></i>
+                    {% elif step.state == 'rejected' %}
+                      <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    {% elif step.state == 'current' %}
+                      <i class="bi bi-clock" aria-hidden="true"></i>
+                    {% endif %}
+                    {% if step.stale %}<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{% endif %}
+                  </span>
                 {% endfor %}
               </div>
             {% endif %}
@@ -335,12 +296,17 @@
 
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h6 mb-0">标签</h2>
+            <h2 class="h6 mb-0">属性与标签</h2>
             <button type="button" class="btn-outline theme-secondary btn-sm" id="tagPickerOpen"
                     data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
                     aria-haspopup="dialog" aria-controls="tagPickerModal">
               <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>管理标签
             </button>
+          </div>
+
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <label class="form-label mb-0 text-nowrap" for="gjdata">播出日期</label>
+            <input class="form-control form-control-sm flex-grow-1" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
           </div>
 
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

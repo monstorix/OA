@@ -1269,34 +1269,27 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-list-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: normal; }
 }
 
-/* 编辑页属性卡：提交/最近审核/编号按行展示，标签与值各自成列，避免挤成一条 */
-.doc-meta-list { display: flex; flex-direction: column; gap: .45rem; }
-.doc-meta-row {
+/* 编辑页侧栏顶部信息条：只读摘要（提交/最近动态/编号版本），不占独立卡片 */
+.doc-summary-strip {
   display: flex;
-  align-items: flex-start;
-  gap: .55rem;
-  font-size: .82rem;
+  flex-direction: column;
+  gap: .2rem;
+  padding: .45rem .6rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  color: var(--bs-fg-3);
+  font-size: .74rem;
   line-height: 1.45;
 }
-.doc-meta-label {
-  flex: 0 0 auto;
-  width: 4.7rem;
-  display: inline-flex;
-  align-items: center;
-  gap: .3rem;
-  color: var(--bs-fg-3);
-  font-size: .76rem;
-  padding-top: .05rem;
-}
-.doc-meta-value {
-  flex: 1 1 auto;
-  min-width: 0;
+.doc-summary-item {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .15rem .4rem;
+  align-items: flex-start;
+  gap: .35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.doc-meta-sub { color: var(--bs-fg-3); font-size: .74rem; }
+.doc-summary-item > .bi { flex: 0 0 auto; margin-top: .1rem; font-size: .72rem; }
 
 .doc-review-banner {
   border: 1px solid var(--bs-warning-border);
@@ -1315,41 +1308,45 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-review-banner-title { font-weight: 600; display: block; }
 .doc-review-banner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 
-.doc-review-steps { display: flex; flex-direction: column; gap: .35rem; }
-.doc-review-step {
+/* 编辑页审核步骤：紧凑胶囊条，完整审核人/时间/意见在悬停提示与审核记录弹窗中 */
+.doc-review-steps-compact {
   display: flex;
-  align-items: flex-start;
-  gap: .5rem;
-  padding: .35rem .55rem;
-  border: 1px solid var(--app-border);
-  border-left: 3px solid var(--app-border);
-  border-radius: var(--bs-radius-7);
-  background: var(--bs-bg-2);
-  font-size: .78rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  margin-bottom: .35rem;
 }
-.doc-review-step.is-done { border-left-color: var(--bs-success-fg); }
-.doc-review-step.is-current { border-left-color: var(--bs-primary-base); background: var(--bs-bg-body); }
-.doc-review-step.is-rejected { border-left-color: var(--bs-danger-fg); }
-.doc-review-step.is-upcoming { color: var(--bs-fg-3); }
-.doc-review-step-no {
-  flex: 0 0 auto;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 50%;
-  border: 1px solid var(--app-border);
+.doc-review-step-pill {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: .68rem;
-  font-variant-numeric: tabular-nums;
-  background: var(--bs-bg-body);
+  gap: .25rem;
+  padding: .12rem .45rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-5);
+  background: var(--bs-bg-2);
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+  line-height: 1.35;
 }
-.doc-review-step.is-done .doc-review-step-no { color: var(--bs-success-fg); border-color: var(--bs-success-fg); }
-.doc-review-step.is-current .doc-review-step-no { color: var(--bs-primary-base); border-color: var(--bs-primary-base); }
-.doc-review-step.is-rejected .doc-review-step-no { color: var(--bs-danger-fg); border-color: var(--bs-danger-fg); }
-.doc-review-step-body { flex: 1 1 auto; min-width: 0; }
-.doc-review-step-meta { color: var(--bs-fg-3); font-size: .7rem; margin-top: .1rem; }
-.doc-review-comment { white-space: pre-wrap; word-break: break-word; }
+.doc-review-step-pill.is-done {
+  color: var(--bs-success-fg);
+  border-color: color-mix(in srgb, var(--bs-success-fg) 30%, transparent);
+}
+.doc-review-step-pill.is-current {
+  color: var(--bs-primary-base);
+  border-color: color-mix(in srgb, var(--bs-primary-base) 35%, transparent);
+  background: color-mix(in srgb, var(--bs-primary-base) 8%, var(--bs-bg-body));
+  font-weight: 600;
+}
+.doc-review-step-pill.is-rejected {
+  color: var(--bs-danger-fg);
+  border-color: color-mix(in srgb, var(--bs-danger-fg) 30%, transparent);
+}
+.doc-review-step-pill > .bi { font-size: .68rem; }
+.doc-review-step-no {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
 
 .doc-review-history { display: flex; flex-direction: column; gap: .55rem; }
 .doc-review-entry {
