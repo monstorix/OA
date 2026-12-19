@@ -526,10 +526,12 @@ def test_badge_tint_chips_unified_across_editor_and_list():
     assert "badge app-badge-tint tag-cand d-inline-flex" in js
     assert "tag-cand border-0" not in js
 
+    chips = _read(os.path.join(TEMPLATES, "docs/_doc_row_chips.html"))
+    assert '<i class="bi {{ row.platform_icon }}"></i>' in chips
+    assert 'bi-hash{% endif %}"></i>' in chips
     for path in ("scores/index.html", "docs/_doc_row_meta.html"):
         text = _read(os.path.join(TEMPLATES, path))
-        assert '<i class="bi {{ row.platform_icon }}"></i>' in text
-        assert 'bi-hash{% endif %}"></i>' in text
+        assert 'docs/_doc_row_chips.html' in text
     for path in ("docs/list.html", "search/index.html"):
         text = _read(os.path.join(TEMPLATES, path))
         assert 'docs/_doc_row_meta.html' in text

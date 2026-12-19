@@ -6,29 +6,7 @@
   extra_count、extra_names、play、submit、play_short、submit_short。
 {% endcomment %}
 <div class="doc-list-meta doc-list-meta--dense">
-  <div class="doc-list-chips">
-    <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
-      <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
-    </span>
-    {% for tag in row.tags|slice:":2" %}
-      <span class="badge app-badge-tint" style="background:{{ tag.color }};"
-            title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-        <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
-      </span>
-    {% endfor %}
-    {% if row.tags|length > 2 %}
-      <span class="doc-list-tag-more badge badge-subtle theme-secondary"
-            title="全部标签：{% for tag in row.tags %}{{ tag.name }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.tags|slice:"2:"|length }}</span>
-      <span class="doc-list-tag-rest">
-        {% for tag in row.tags|slice:"2:" %}
-          <span class="badge app-badge-tint" style="background:{{ tag.color }};"
-                title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}">
-            <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
-          </span>
-        {% endfor %}
-      </span>
-    {% endif %}
-  </div>
+  {% include "docs/_doc_row_chips.html" with row=row only %}
   <div class="doc-list-facts">
     <span class="doc-list-fact" title="记者 {{ row.reporter }}{% if row.extra_count %}，合作记者：{{ row.extra_names }}{% endif %}">
       <span class="doc-list-fact-label">记者</span>

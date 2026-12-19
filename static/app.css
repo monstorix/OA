@@ -1241,18 +1241,29 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .25rem;
   margin-top: .3rem;
 }
+.doc-list-tag-items {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.doc-list-chips .doc-chip-name,
+.doc-list-chips .doc-tag-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 移动端与窄屏换行展示全部标签；+N 仅在桌面分档显隐中按需出现 */
+.doc-tag-more { display: none; }
 .doc-list-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: .25rem .9rem;
   margin-top: .25rem;
-}
-/* 桌面折叠标签：前 2 个标签 + 「+N」徽标，其余标签仅移动端展开显示 */
-.doc-list-tag-rest { display: none; }
-@container (width < 768px) {
-  .doc-list-tag-rest { display: contents; }
-  .doc-list-tag-more { display: none; }
 }
 /* 桌面紧凑事实前缀（播 / 提），移动端保留完整「播出 / 提交」 */
 .doc-list-fact-short { display: none; }
@@ -1296,6 +1307,13 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     overflow: hidden;
     white-space: nowrap;
   }
+  /* 标签分档：只显示完整芯片，绝不裁切半个标签；芯片自身有最大宽度，超长名称省略并悬停看全名 */
+  .doc-list-chips { flex-wrap: nowrap; overflow: hidden; }
+  .doc-list-tag-items { flex-wrap: nowrap; overflow: hidden; }
+  .doc-chip--platform { max-width: 4rem; }
+  .doc-tag { max-width: 5.5rem; }
+  .doc-list-tag-items > .doc-tag:nth-child(n+2) { display: none; }
+  .doc-tag-more--1 { display: inline-flex; }
   /* 元数据右对齐为固定网格：标签区吃剩余宽度，事实列固定列宽，跨行对齐 */
   .doc-list-meta--dense,
   .doc-list-meta--tabular {
@@ -1337,19 +1355,38 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     text-overflow: ellipsis;
   }
 }
-@container (width >= 1280px) {
+/* 两行布局下的标签分档（容器 960–1319px）：全宽元数据区空间充裕，逐级多显示完整标签 */
+@container (width >= 1050px) {
+  .doc-list-tag-items > .doc-tag:nth-child(2) { display: inline-flex; }
+  .doc-list-tag-items > .doc-tag:nth-child(n+3) { display: none; }
+  .doc-tag-more--1 { display: none; }
+  .doc-tag-more--2 { display: inline-flex; }
+}
+@container (width >= 1150px) {
+  .doc-list-tag-items > .doc-tag:nth-child(3) { display: inline-flex; }
+  .doc-list-tag-items > .doc-tag:nth-child(n+4) { display: none; }
+  .doc-tag-more--2 { display: none; }
+  .doc-tag-more--3 { display: inline-flex; }
+}
+/* 容器 ≥1320px（视口约 1352px 起）进入单行主从行；标签区按固定槽位分档，
+   元数据带宽度可预算，标题行 max-width 为其留出空间，保证标签不被裁切、标题不挤出。 */
+@container (width >= 1320px) {
   .doc-list-title {
+    --doc-chips-slot: 7rem;
+    --doc-facts-w: 16.6rem;
+    --doc-meta-gap: .35rem;
+    --doc-title-gap: .5rem;
     display: flex;
     align-items: center;
-    gap: .5rem;
+    gap: var(--doc-title-gap);
   }
-  /* 标题优先：标题行不参与压缩，空间不足时由元数据带让位（事实列固定、
-     标签区可裁切），避免长标题被元数据挤成省略号 */
+  .doc-list-title:has(.doc-list-facts--score) { --doc-facts-w: 11.8rem; }
+  .doc-list-title:has(.doc-list-meta--tabular) { --doc-facts-w: 26.6rem; }
   .doc-list-title-row {
     flex: 1 0 auto;
     min-width: 12rem;
-    max-width: 62%;
     flex-wrap: nowrap;
+    max-width: calc(100% - var(--doc-chips-slot) - var(--doc-facts-w) - var(--doc-meta-gap) - var(--doc-title-gap));
   }
   .doc-list-title-row > strong {
     min-width: 0;
@@ -1373,8 +1410,26 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     min-width: 0;
     margin-top: 0;
     margin-inline-start: auto;
-    gap: .2rem .35rem;
+    gap: .2rem var(--doc-meta-gap);
   }
+  .doc-list-meta--dense { grid-template-columns: var(--doc-chips-slot) auto; }
+  /* 单行最窄档（1320–1399px）：标题优先，标签整体收进 +N */
+  .doc-list-tag-items > .doc-tag:nth-child(n) { display: none; }
+  .doc-tag-more--3 { display: none; }
+  .doc-tag-more--0 { display: inline-flex; }
+}
+@container (width >= 1400px) {
+  .doc-list-title { --doc-chips-slot: 12rem; }
+  .doc-list-tag-items > .doc-tag:nth-child(1) { display: inline-flex; }
+  .doc-tag-more--0 { display: none; }
+  .doc-tag-more--1 { display: inline-flex; }
+}
+@container (width >= 1700px) {
+  .doc-list-title { --doc-chips-slot: 23.25rem; }
+  .doc-list-tag-items > .doc-tag:nth-child(2),
+  .doc-list-tag-items > .doc-tag:nth-child(3) { display: inline-flex; }
+  .doc-tag-more--1 { display: none; }
+  .doc-tag-more--3 { display: inline-flex; }
 }
 .doc-list-fact {
   display: inline-flex;

@@ -1,0 +1,37 @@
+{% comment %}
+列表稿件行标签芯片（稿件库 / 检索 / 计分共用）：
+  平台芯片固定展示；标签按容器宽度分档显隐，始终只显示完整芯片，
+  超出部分用 +N（悬停列出全部标签名称）收尾；移动端堆叠卡片展示全部标签。
+{% endcomment %}
+<div class="doc-list-chips">
+  <span class="doc-chip doc-chip--platform badge app-badge-tint" style="background:{{ row.platform_color }};"
+        title="平台：{{ row.platform_name }}">
+    <i class="bi {{ row.platform_icon }}"></i><span class="doc-chip-name">{{ row.platform_name }}</span>
+  </span>
+  {% if row.tags %}
+    <span class="doc-list-tag-items">
+      {% for tag in row.tags %}
+        <span class="doc-tag badge app-badge-tint" style="background:{{ tag.color }};"
+              title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}：{{ tag.name }}">
+          <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i><span class="doc-tag-name">{{ tag.name }}</span>
+        </span>
+      {% endfor %}
+    </span>
+  {% endif %}
+  {% if row.tags|length > 0 %}
+    <span class="doc-tag-more doc-tag-more--0 badge badge-subtle theme-secondary"
+          title="全部标签：{% for tag in row.tags %}{{ tag.name }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.tags|length }}</span>
+  {% endif %}
+  {% if row.tags|length > 1 %}
+    <span class="doc-tag-more doc-tag-more--1 badge badge-subtle theme-secondary"
+          title="全部标签：{% for tag in row.tags %}{{ tag.name }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.tags|slice:"1:"|length }}</span>
+  {% endif %}
+  {% if row.tags|length > 2 %}
+    <span class="doc-tag-more doc-tag-more--2 badge badge-subtle theme-secondary"
+          title="全部标签：{% for tag in row.tags %}{{ tag.name }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.tags|slice:"2:"|length }}</span>
+  {% endif %}
+  {% if row.tags|length > 3 %}
+    <span class="doc-tag-more doc-tag-more--3 badge badge-subtle theme-secondary"
+          title="全部标签：{% for tag in row.tags %}{{ tag.name }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.tags|slice:"3:"|length }}</span>
+  {% endif %}
+</div>
