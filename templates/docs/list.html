@@ -140,8 +140,7 @@
                     {% endif %}
                     {% if row.cold %}<span class="badge badge-subtle theme-warning">冷备</span>{% endif %}
                   </div>
-                  <div class="doc-list-meta">
-                    <span class="doc-list-id font-tabular-nums">#{{ row.id }}</span>
+                  <div class="doc-list-chips">
                     <span class="badge app-badge-tint" style="background:{{ row.platform_color }};" title="平台标签">
                       <i class="bi {{ row.platform_icon }}"></i>{{ row.platform_name }}
                     </span>
@@ -151,18 +150,30 @@
                         <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i>{{ tag.name }}
                       </span>
                     {% endfor %}
-                    <span class="doc-list-meta-item">
-                      <i class="bi bi-person" aria-hidden="true"></i>{{ row.reporter }}
-                      {% if row.extra_count %}
-                        <span class="badge badge-subtle theme-secondary" title="合作记者：{{ row.extra_names }}">
-                          <i class="bi bi-people me-1"></i>{{ row.extra_count }}
-                        </span>
-                      {% endif %}
+                  </div>
+                  <div class="doc-list-facts">
+                    <span class="doc-list-fact">
+                      <span class="doc-list-fact-label">编号</span>
+                      <span class="doc-list-fact-value font-tabular-nums">#{{ row.id }}</span>
                     </span>
-                    <span class="doc-list-meta-item font-tabular-nums"
-                          title="播出 {{ row.play|default:'—' }}；提交 {{ row.submit|default:'—' }}">
-                      <span class="app-time-tag">播</span>{{ row.play|default:"—" }}
-                      <span class="app-time-tag ms-2">提</span>{{ row.submit|default:"—" }}
+                    <span class="doc-list-fact">
+                      <span class="doc-list-fact-label">记者</span>
+                      <span class="doc-list-fact-value">
+                        <i class="bi bi-person" aria-hidden="true"></i>{{ row.reporter }}
+                        {% if row.extra_count %}
+                          <span class="badge badge-subtle theme-secondary" title="合作记者：{{ row.extra_names }}">
+                            <i class="bi bi-people me-1" aria-hidden="true"></i>{{ row.extra_count }}
+                          </span>
+                        {% endif %}
+                      </span>
+                    </span>
+                    <span class="doc-list-fact" title="播出 {{ row.play|default:'—' }}">
+                      <span class="doc-list-fact-label">播出</span>
+                      <span class="doc-list-fact-value font-tabular-nums">{{ row.play|default:"—" }}</span>
+                    </span>
+                    <span class="doc-list-fact" title="提交 {{ row.submit|default:'—' }}">
+                      <span class="doc-list-fact-label">提交</span>
+                      <span class="doc-list-fact-value font-tabular-nums">{{ row.submit|default:"—" }}</span>
                     </span>
                   </div>
                 </div>

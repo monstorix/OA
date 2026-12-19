@@ -411,7 +411,8 @@ def test_list_menu_trigger_and_status_correction(db):
     assert "doc-review-actions" in list_html
     assert reverse("docs_review_action", args=[doc.id]) in list_html
     assert "不通过" in list_html
-    assert "doc-list-meta" in list_html
+    assert "doc-list-chips" in list_html
+    assert "doc-list-facts" in list_html
     # 移动端切换为 BS6 堆叠卡片视图，并带常用意见快捷项
     assert "md:table-stacked" in list_html
     assert 'data-cell="审稿"' in list_html

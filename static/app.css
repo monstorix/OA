@@ -1195,7 +1195,8 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   outline-offset: 1px;
 }
 
-/* 列表稿件列：标题 + 展示信息（编号/平台/标签/记者/时间）合为一组，让审稿列有空间放直出按钮 */
+/* 列表稿件列：标题 → 标签芯片 → 事实信息（编号/记者/时间）三层结构；
+   芯片与事实信息分行，用统一的标签+值样式提升可读性，避免全部左对齐挤成一条。 */
 .doc-list-title { min-width: 0; }
 .doc-list-title-row {
   display: flex;
@@ -1203,24 +1204,44 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   align-items: center;
   gap: .25rem .35rem;
 }
-.doc-list-meta {
+.doc-list-chips {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .2rem .45rem;
-  margin-top: .25rem;
-  color: var(--bs-fg-3);
-  font-size: .74rem;
-  line-height: 1.45;
+  gap: .25rem;
+  margin-top: .35rem;
 }
-.doc-list-id { color: var(--bs-fg-3); font-size: .74rem; }
-.doc-list-meta-item {
+.doc-list-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .9rem;
+  margin-top: .3rem;
+}
+.doc-list-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .3rem;
+  white-space: nowrap;
+}
+.doc-list-fact-label {
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+  line-height: 1.4;
+}
+.doc-list-fact-value {
   display: inline-flex;
   align-items: center;
   gap: .2rem;
-  white-space: nowrap;
+  color: var(--bs-fg-1);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.4;
 }
-.doc-list-meta-item > .bi { font-size: .72rem; }
+.doc-list-fact-value > .bi {
+  color: var(--bs-fg-3);
+  font-size: .75rem;
+}
 
 /* 列表审稿列：状态徽章 + 直出按钮，一行放不下时自动换行，不再挤压 */
 .doc-review-cell-inner {
