@@ -93,34 +93,16 @@
       <i class="bi bi-exclamation-triangle doc-review-banner-icon" aria-hidden="true"></i>
       <div class="doc-review-banner-body">
         <span class="doc-review-banner-title">审后已改稿：v{{ review_approved_ver }} 通过后，正文已修改至 v{{ review_ver }}</span>
-        <span>尚未复审确认，请留意内容变化。</span>
+        <span>尚未复审确认，请留意内容变化。{% if can_review %}复审操作请在「审核」卡中完成。{% endif %}</span>
       </div>
-      <div class="doc-review-banner-actions">
-        {% if revision_total %}
+      {% if revision_total %}
+        <div class="doc-review-banner-actions">
           <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_history' doc_id %}?tab=rev"
              target="_blank" rel="noopener" title="在新窗口打开稿件记录 - 修改记录">
             <i class="bi bi-clock-history me-1" aria-hidden="true"></i>查看修改记录
           </a>
-        {% endif %}
-        {% if can_review %}
-          <button type="button" class="btn-solid theme-success btn-sm"
-                  data-review-act="approve"
-                  data-review-url="{% url 'docs_review_action' doc_id %}"
-                  data-review-next="{{ next_url }}"
-                  data-review-stage="{{ review_stage_name }}"
-                  data-review-stale="1">
-            <i class="bi bi-check-lg me-1" aria-hidden="true"></i>复审通过
-          </button>
-          <button type="button" class="btn-outline theme-danger btn-sm"
-                  data-review-act="reject"
-                  data-review-url="{% url 'docs_review_action' doc_id %}"
-                  data-review-next="{{ next_url }}"
-                  data-review-stage="{{ review_stage_name }}"
-                  data-review-stale="1">
-            <i class="bi bi-x-lg me-1" aria-hidden="true"></i>复审不通过
-          </button>
-        {% endif %}
-      </div>
+        </div>
+      {% endif %}
     </div>
   {% endif %}
 
@@ -252,7 +234,7 @@
                           data-review-next="{{ next_url }}"
                           data-review-stage="{{ review_stage_name }}"
                           data-review-stale="{% if review_stale %}1{% else %}0{% endif %}">
-                    <i class="bi bi-x-lg me-1" aria-hidden="true"></i>不通过
+                    <i class="bi bi-x-lg me-1" aria-hidden="true"></i>{% if review_stale %}复审不通过{% else %}不通过{% endif %}
                   </button>
                 {% endif %}
                 {% if can_resubmit %}
