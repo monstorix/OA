@@ -983,23 +983,6 @@ class TagScopeForm(forms.Form):
         }
 
 
-class TagAttachForm(TagScopeForm):
-    """旧稿专栏标签挂接表单：名称、匹配方式、颜色与范围。"""
-
-    name = forms.CharField(required=False)
-    mode = forms.CharField(required=False)
-    color = forms.CharField(required=False)
-
-    def clean_name(self):
-        return normalize_tag_name(self.cleaned_data.get("name"))
-
-    def clean_mode(self):
-        return "any" if (self.cleaned_data.get("mode") or "") == "any" else "marker"
-
-    def clean_color(self):
-        return tag_color(self.cleaned_data.get("color"))
-
-
 class TagCleanupForm(TagScopeForm):
     """统一清理与重建表单：动作、清理选项与范围。"""
 

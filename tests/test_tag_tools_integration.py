@@ -70,7 +70,7 @@ def _save_rule(client, **payload):
 
 def test_tag_workspace_pages_follow_standard_layout(editor_client):
     Tag.objects.create(name="__layout_tag__", kind=3)
-    for url_name in ("tags_list", "tag_rules", "tag_attach", "tag_maint", "tag_cleanup"):
+    for url_name in ("tags_list", "tag_rules", "tag_maint", "tag_cleanup"):
         response = editor_client.get(reverse(url_name))
         assert response.status_code == 200, url_name
     assert 'class="app-list"' in editor_client.get(reverse("tags_list")).content.decode("utf-8")
@@ -250,60 +250,89 @@ def test_scope_limit_and_date_for_rules_and_attach(editor_client):
     }
     assert new is not None
 
-    # 手动挂接同样支持数量上限
+    # 按专栏名自动挂接：由标签名派生关键词，支持仅按单个规则预览与补齐旧稿
     attach_docs = [
         _make_doc("__挂接范围稿_一__"),
         _make_doc("__挂接范围稿_二__"),
         _make_doc("__挂接范围稿_三__"),
     ]
-    attach = editor_client.get(
-        reverse("tag_attach"),
-        {"name": "挂接范围稿", "mode": "any", "limit": "1"},
-    )
-    assert attach.status_code == 200
-    assert attach.context["scope_total"] == 3
-    assert attach.context["matched_total"] == 1
-    response = editor_client.post(
-        reverse("tag_attach_apply"),
-        {
-            "name": "挂接范围稿",
-            "mode": "any",
-            "limit": "1",
-            "date_field": "DocData",
-        },
-    )
-    assert response.status_code == 302
+    created = editor_client.post(reverse("tag_rules"), {
+        "action": "column_rule_save",
+        "new_name": "挂接范围稿",
+        "new_color": "#FCF3CF",
+        "mode": "any",
+        "enabled": "1",
+        "auto_fill": "1",
+    })
+    assert created.status_code == 302
     attach_tag = Tag.objects.get(name="挂接范围稿")
+    assert attach_tag.kind == 3
+    column_rule = TagRule.objects.get(
+        source=TagRule.SOURCE_COLUMN_NAME, tag=attach_tag
+    )
+    assert column_rule.column_match_mode == "any"
+
+    preview = editor_client.get(reverse("tag_rules"), {
+        "action": "scan_preview",
+        "only_rule": str(column_rule.id),
+        "apply_columns": "1",
+        "limit": "1",
+    })
+    assert preview.status_code == 200
+    assert preview.context["scan_preview"]["scanned_count"] == 1
+    assert preview.context["only_rule_id"] == column_rule.id
+
+    applied = editor_client.post(reverse("tag_rules"), {
+        "action": "scan_apply",
+        "only_rule": str(column_rule.id),
+        "apply_columns": "1",
+        "limit": "1",
+    })
+    assert applied.status_code == 302
     assert _tags_of(attach_docs[0].id) == set()
     assert _tags_of(attach_docs[1].id) == set()
     assert _tags_of(attach_docs[2].id) == {attach_tag.id}
 
 
-def test_attach_and_cleanup_forms_normalize_scope(editor_client):
+def test_column_rule_normalization_validation_and_cleanup_scope(editor_client):
     _make_doc("__范围表单稿_一__", docdata=datetime(2026, 11, 10, 8, 0))
     _make_doc("__范围表单稿_二__", docdata=datetime(2026, 11, 20, 8, 0))
-    page = editor_client.get(
-        reverse("tag_attach"),
-        {
-            "name": "【范围表单稿】",
-            "mode": "any",
-            "limit": "1",
-            "date_field": "DocData",
-            "date_from": "2026-11-30",
-            "date_to": "2026-11-01",
-        },
-    )
-    assert page.status_code == 200
-    assert page.context["name"] == "范围表单稿"
-    assert page.context["scope"] == {
-        "limit": 1,
-        "date_field": "submitted_at",
-        "date_from": "2026-11-01",
-        "date_to": "2026-11-30",
-        "include_deleted": False,
-    }
-    assert page.context["scope_total"] == 2
-    assert page.context["matched_total"] == 1
+    created = editor_client.post(reverse("tag_rules"), {
+        "action": "column_rule_save",
+        "new_name": "【范围表单稿】",
+        "new_color": "#FCF3CF",
+        "mode": "marker",
+        "enabled": "1",
+    })
+    assert created.status_code == 302
+    tag = Tag.objects.get(name="范围表单稿")
+    assert tag.kind == 3
+    rule = TagRule.objects.get(source=TagRule.SOURCE_COLUMN_NAME, tag=tag)
+    assert rule.column_match_mode == "marker"
+
+    Tag.objects.create(name="__scope_type__", kind=2)
+    conflict = editor_client.post(reverse("tag_rules"), {
+        "action": "column_rule_save",
+        "new_name": "__scope_type__",
+        "mode": "any",
+        "enabled": "1",
+    })
+    assert conflict.status_code == 200
+    assert "同名标签已存在且不是专栏标签" in conflict.content.decode("utf-8")
+
+    # 同标签重复配置不会新增多条规则
+    updated = editor_client.post(reverse("tag_rules"), {
+        "action": "column_rule_save",
+        "new_name": "范围表单稿",
+        "mode": "any",
+        "enabled": "1",
+    })
+    assert updated.status_code == 302
+    assert TagRule.objects.filter(
+        source=TagRule.SOURCE_COLUMN_NAME, tag=tag
+    ).count() == 1
+    rule.refresh_from_db()
+    assert rule.column_match_mode == "any"
 
     empty = editor_client.post(
         reverse("tag_cleanup"),
@@ -313,6 +342,66 @@ def test_attach_and_cleanup_forms_normalize_scope(editor_client):
     assert empty.context["msg"] == "请至少选择一项清理或重建操作。"
     assert empty.context["options"]["include_deleted"] is True
     assert empty.context["options"]["clear_type"] is False
+
+
+def test_column_rule_derived_keywords_follow_rename_and_autofill(editor_client):
+    col = Tag.objects.create(name="旧专栏", kind=3)
+    saved = editor_client.post(reverse("tag_rules"), {
+        "action": "column_rule_save",
+        "tag_id": str(col.id),
+        "mode": "marker",
+        "enabled": "1",
+        "auto_fill": "1",
+    })
+    assert saved.status_code == 302
+    rule = TagRule.objects.select_related("tag").prefetch_related("target_tags").get(
+        source=TagRule.SOURCE_COLUMN_NAME, tag=col
+    )
+    assert doc_classify.suggest_document("【旧专栏】稿件", "", [rule])["columns"][0]["tag_id"] == col.id
+    assert doc_classify.suggest_document("普通稿件", "", [rule])["columns"] == []
+
+    # 标签改名后匹配词自动跟随
+    col.name = "新专栏"
+    col.save(update_fields=["name"])
+    rule = TagRule.objects.select_related("tag").prefetch_related("target_tags").get(
+        pk=rule.pk
+    )
+    assert doc_classify.suggest_document("【新专栏】稿件", "", [rule])["columns"][0]["tag_id"] == col.id
+    assert doc_classify.suggest_document("【旧专栏】稿件", "", [rule])["columns"] == []
+
+    # 编辑页保存时按专栏名规则自动补齐专栏标签
+    resp = editor_client.post("/docs/save/0/", {
+        "DocTitle": "【新专栏】自动补齐测试",
+        "EditorContent": "<p>正文</p>",
+        "gjdata": "",
+        "doctype": "standard",
+        "doctypeTouched": "1",
+    })
+    assert resp.status_code in (200, 302)
+    doc = Doc.objects.get(title="【新专栏】自动补齐测试")
+    assert _tags_of(doc.id) == {col.id}
+
+    # 手工规则列表与专栏名规则分区展示，删除专栏名规则不删除标签
+    manual_tag = Tag.objects.create(name="__manual_col__", kind=3)
+    _save_rule(
+        editor_client,
+        column_targets=[str(manual_tag.id)],
+        keywords="手工",
+    )
+    page = editor_client.get(reverse("tag_rules"))
+    assert page.status_code == 200
+    assert len(page.context["rules"]) == 1
+    assert len(page.context["column_rule_rows"]) == 1
+    html = page.content.decode("utf-8")
+    assert "按专栏名自动挂接" in html
+    assert "查漏补缺" not in html
+
+    deleted = editor_client.post(reverse("tag_rules"), {
+        "action": "column_rule_delete", "rule_id": str(rule.id),
+    })
+    assert deleted.status_code == 302
+    assert not TagRule.objects.filter(pk=rule.pk).exists()
+    assert Tag.objects.filter(pk=col.id).exists()
 
 
 def test_cleanup_repair_and_rebuild(editor_client):

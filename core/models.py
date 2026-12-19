@@ -400,10 +400,30 @@ class TagRule(models.Model):
         ("any", "任一条件满足"),
         ("all", "全部条件满足"),
     )
+    SOURCE_MANUAL = "manual"
+    SOURCE_COLUMN_NAME = "column_name"
+    SOURCE_CHOICES = (
+        (SOURCE_MANUAL, "手工规则"),
+        (SOURCE_COLUMN_NAME, "专栏名自动挂接"),
+    )
+    COLUMN_MATCH_CHOICES = (
+        ("marker", "仅匹配【专栏名】标记"),
+        ("any", "标题或正文包含专栏名"),
+    )
 
     id = models.AutoField(primary_key=True)
     target_kind = models.CharField(
         max_length=10, choices=TARGET_CHOICES, default=TARGET_TAG,
+    )
+    # 规则来源：手工维护的通用归类规则 / 由专栏标签名自动派生的挂接规则。
+    source = models.CharField(
+        max_length=16, choices=SOURCE_CHOICES, default=SOURCE_MANUAL,
+        db_default=SOURCE_MANUAL,
+    )
+    # 仅专栏名派生规则使用：匹配【专栏名】标记或直接匹配专栏名子串。
+    column_match_mode = models.CharField(
+        max_length=10, choices=COLUMN_MATCH_CHOICES, default="marker",
+        db_default="marker",
     )
     tag = models.ForeignKey(
         Tag, null=True, blank=True, on_delete=models.CASCADE,
@@ -449,9 +469,19 @@ class TagRule(models.Model):
         ordering = ["-priority", "id"]
         indexes = [
             models.Index(fields=["target_kind", "enabled"], name="idx_tag_rule_target"),
+            models.Index(fields=["source", "enabled"], name="idx_tag_rule_source"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tag"],
+                condition=Q(source="column_name"),
+                name="uniq_column_match_rule_tag",
+            ),
         ]
 
     def __str__(self) -> str:
+        if self.source == self.SOURCE_COLUMN_NAME:
+            return "专栏名规则 #%s" % (self.tag_id or 0)
         if self.target_kind == self.TARGET_PLATFORM:
             return "平台规则 %s" % (self.platform_id or "?")
         return "标签规则 #%s" % (self.tag_id or 0)

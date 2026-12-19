@@ -22,7 +22,6 @@ from django.urls import reverse
 from core.decorators import require_perm
 from core.forms import (
     PlatformForm,
-    TagAttachForm,
     TagCleanupForm,
     TagForm,
     TagRuleForm,
@@ -30,33 +29,18 @@ from core.forms import (
     SCOPE_DATE_FIELDS,
     SCOPE_DEFAULT_LIMIT,
     norm_scope_date_field as _norm_date_field,
+    normalize_tag_name,
 )
 from core.models import Doc, DocTag, Platform, Tag, TagRule
 from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
-from core import doc_classify, platforms as platform_service, rbac, search_index
-
-SPACE_RE = re.compile(r"\s+")
+from core import doc_classify, platforms as platform_service, rbac
 
 
 def _redirect(view: str = "tags_list", **params):
     path = reverse(view)
     return redirect(f"{path}?{urlencode(params)}" if params else path)
 
-def _match_pattern(name: str, mode: str) -> str:
-    compact = SPACE_RE.sub("", name or "")
-    if not compact:
-        return ""
-    return f"【{compact}】" if mode != "any" else compact
-
-def _attach_queryset(name: str, mode: str):
-    pattern = _match_pattern(name, mode)
-    if not pattern:
-        return Doc.objects.none(), pattern
-    # 与检索页同一口径（PG 上 C collation，见 core.search_index）
-    annotations = search_index.kw_annotations("")
-    queryset = Doc.objects.annotate(**annotations) if annotations else Doc.objects.all()
-    return queryset.filter(search_index.kw_predicate(pattern, "")), pattern
 
 def _palette_options():
     return [{"name": name, "value": value} for name, value in PALETTE]
@@ -437,6 +421,102 @@ def _parse_rule_target_legacy(raw: str):
     return None
 
 
+def _active_rules(only_rule_id: int = 0):
+    """本次扫描/补齐使用的规则：包含手工规则与已启用的专栏名挂接规则。"""
+    rules = doc_classify.load_rules()
+    if only_rule_id:
+        rules = [rule for rule in rules if int(rule.id) == int(only_rule_id)]
+    return rules
+
+
+def _save_column_match_rule(request) -> TagRule:
+    """新增/更新一条按专栏名自动挂接规则；可顺带创建缺失的专栏标签。"""
+    rule_id = to_int(request.POST.get("rule_id"), 0)
+    mode = "any" if (request.POST.get("mode") or "").strip() == "any" else "marker"
+    enabled = (request.POST.get("enabled") or "").strip() in ("1", "on")
+    auto_fill = (request.POST.get("auto_fill") or "").strip() in ("1", "on")
+
+    with transaction.atomic():
+        rule = None
+        tag = None
+        if rule_id:
+            rule = (
+                TagRule.objects.select_for_update()
+                .filter(pk=rule_id, source=TagRule.SOURCE_COLUMN_NAME)
+                .first()
+            )
+            if rule is None:
+                raise ValueError("专栏名挂接规则不存在")
+            tag = rule.tag or next(
+                (item for item in doc_classify.rule_tags(rule)
+                 if to_int(getattr(item, "kind", 3), 3) == 3),
+                None,
+            )
+            if tag is None:
+                raise ValueError("专栏名挂接规则缺少专栏标签")
+        else:
+            tag_id = to_int(request.POST.get("tag_id"), 0)
+            if tag_id:
+                tag = Tag.objects.filter(pk=tag_id, kind=3).first()
+                if tag is None:
+                    raise ValueError("请选择有效的专栏标签")
+            else:
+                name = normalize_tag_name(request.POST.get("new_name") or "")
+                if not name:
+                    raise ValueError("请输入专栏名称，或选择已有专栏标签")
+                existing = Tag.objects.filter(name=name).first()
+                if existing is not None and to_int(existing.kind, 3) != 3:
+                    raise ValueError("同名标签已存在且不是专栏标签，请更换名称")
+                if existing is None:
+                    color = tag_color(request.POST.get("new_color"))
+                    try:
+                        tag = Tag.objects.create(name=name, color=color, kind=3)
+                    except IntegrityError:
+                        tag = Tag.objects.filter(name=name, kind=3).first()
+                    if tag is None:
+                        raise ValueError("专栏标签创建失败，请重试")
+                else:
+                    tag = existing
+            rule = (
+                TagRule.objects.select_for_update()
+                .filter(source=TagRule.SOURCE_COLUMN_NAME, tag=tag)
+                .first()
+            )
+            if rule is None:
+                rule = TagRule(
+                    target_kind=TagRule.TARGET_TAG,
+                    tag=tag,
+                    source=TagRule.SOURCE_COLUMN_NAME,
+                )
+
+        payload = {
+            "target_kind": TagRule.TARGET_TAG,
+            "tag": tag,
+            "platform": None,
+            "source": TagRule.SOURCE_COLUMN_NAME,
+            "column_match_mode": mode,
+            "keywords": "",
+            "exclude_keywords": "",
+            "keyword_scope": "both",
+            "keyword_mode": "any",
+            "min_keyword_hits": 1,
+            "min_sync": 0,
+            "min_scene": 0,
+            "min_lead": 0,
+            "signal_mode": "all",
+            "condition_mode": "all",
+            "priority": 0,
+            "auto_fill": auto_fill,
+            "enabled": enabled,
+            "note": "按专栏名挂接：%s" % (tag.name or ""),
+        }
+        for field, value in payload.items():
+            setattr(rule, field, value)
+        rule.save()
+        rule.target_tags.set([tag])
+    return rule
+
+
 def _scan_queryset(only_missing: bool, *, rules=None, scope=None):
     queryset = Doc.objects.filter(deleted_at__isnull=True)
     if only_missing:
@@ -475,6 +555,11 @@ def tag_rules(request):
         scan_scope = _scope_from_request(request.GET)
     else:
         scan_scope = _scope_from_request({}, default_limit=SCOPE_DEFAULT_LIMIT)
+    only_rule_id = to_int(
+        request.POST.get("only_rule")
+        if request.method == "POST" else request.GET.get("only_rule"),
+        0,
+    )
     platform_options = _rule_platform_options()
     tags = list(Tag.objects.filter(kind__in=(2, 3)).order_by("kind", "id"))
     type_options = [tag for tag in tags if to_int(tag.kind, 3) == 2]
@@ -490,9 +575,12 @@ def tag_rules(request):
                 form_values = _rule_form_values(request.POST)
             else:
                 payload, target_tag_list = rule_form.build_payload()
+                payload["source"] = TagRule.SOURCE_MANUAL
                 rule_id = to_int(rule_form.cleaned_data.get("rule_id"), 0)
                 if rule_id:
-                    rule = TagRule.objects.filter(pk=rule_id).first()
+                    rule = TagRule.objects.filter(
+                        pk=rule_id, source=TagRule.SOURCE_MANUAL
+                    ).first()
                     if rule is not None:
                         for field, value in payload.items():
                             setattr(rule, field, value)
@@ -505,12 +593,30 @@ def tag_rules(request):
         elif action == "rule_delete":
             rule_id = to_int(request.POST.get("id"), 0)
             if rule_id:
-                TagRule.objects.filter(pk=rule_id).delete()
+                TagRule.objects.filter(
+                    pk=rule_id, source=TagRule.SOURCE_MANUAL
+                ).delete()
             return _redirect("tag_rules", deleted=1)
+        elif action == "column_rule_save":
+            try:
+                _save_column_match_rule(request)
+            except ValueError as exc:
+                msg = str(exc)
+            else:
+                return _redirect("tag_rules", col_saved=1)
+        elif action == "column_rule_delete":
+            rule_id = to_int(request.POST.get("rule_id"), 0)
+            if rule_id:
+                TagRule.objects.filter(
+                    pk=rule_id, source=TagRule.SOURCE_COLUMN_NAME
+                ).delete()
+            return _redirect("tag_rules", col_deleted=1)
         elif action == "scan_apply":
             if not can_classify:
-                return _redirect("tag_rules", err="perm")
-            rules = doc_classify.load_rules()
+                return _redirect("tag_rules", err="perm", only_rule=only_rule_id)
+            rules = _active_rules(only_rule_id)
+            if not rules:
+                return _redirect("tag_rules", err="norule", only_rule=only_rule_id)
             queryset = _scan_queryset(
                 request.POST.get("only_missing") in ("1", "on"),
                 rules=rules,
@@ -532,6 +638,7 @@ def tag_rules(request):
                 platform=summary["platform_changed"],
                 type=summary["type_changed"],
                 columns=summary["columns_added"],
+                only_rule=only_rule_id,
             )
         else:
             form_values = _rule_form_values(request.POST)
@@ -540,7 +647,7 @@ def tag_rules(request):
     edit_id = to_int(request.GET.get("edit"), 0)
     if edit_id:
         edit_rule = (
-            TagRule.objects.filter(pk=edit_id)
+            TagRule.objects.filter(pk=edit_id, source=TagRule.SOURCE_MANUAL)
             .select_related("tag", "platform")
             .prefetch_related("target_tags")
             .first()
@@ -554,8 +661,14 @@ def tag_rules(request):
         ok_msg = "归类规则已保存。"
     if (request.GET.get("deleted") or "") == "1":
         ok_msg = "归类规则已删除。"
+    if (request.GET.get("col_saved") or "") == "1":
+        ok_msg = "按专栏名挂接规则已保存。"
+    if (request.GET.get("col_deleted") or "") == "1":
+        ok_msg = "按专栏名挂接规则已删除（专栏标签保留）。"
     if (request.GET.get("err") or "") == "perm":
-        msg = "当前账号没有批量归类权限（需要「旧稿批量挂接标签」或「批量挂接标签」权限）。"
+        msg = "当前账号没有批量归类权限（需要「旧稿批量归类/挂接」或「批量挂接标签」权限）。"
+    if (request.GET.get("err") or "") == "norule":
+        msg = "没有可用的归类规则（含已启用的专栏名挂接规则），请先配置规则。"
     if (request.GET.get("applied") or "") == "1":
         ok_msg = (
             "已按规则处理 %s 篇：更新平台 %s 篇、类型标签 %s 篇、追加专栏 %s 条。"
@@ -568,7 +681,8 @@ def tag_rules(request):
         )
 
     rules = list(
-        TagRule.objects.select_related("tag", "platform")
+        TagRule.objects.filter(source=TagRule.SOURCE_MANUAL)
+        .select_related("tag", "platform")
         .prefetch_related("target_tags")
         .order_by("-priority", "id")
     )
@@ -598,7 +712,38 @@ def tag_rules(request):
             "note": rule.note,
         })
 
+    column_rules = list(
+        TagRule.objects.filter(source=TagRule.SOURCE_COLUMN_NAME)
+        .select_related("tag")
+        .order_by("id")
+    )
+    column_rule_rows = []
+    for rule in column_rules:
+        tag = rule.tag
+        if tag is None or to_int(tag.kind, 3) != 3:
+            continue
+        mode = rule.column_match_mode if rule.column_match_mode in ("marker", "any") else "marker"
+        column_rule_rows.append({
+            "id": rule.id,
+            "tag_id": tag.id,
+            "name": tag.name or "",
+            "color": tag_color(tag.color),
+            "mode": mode,
+            "mode_label": (
+                "仅匹配【%s】标记" % (tag.name or "")
+                if mode == "marker"
+                else "标题或正文包含「%s」" % (tag.name or "")
+            ),
+            "enabled": rule.enabled,
+            "auto_fill": rule.auto_fill,
+        })
+    configured_column_ids = {row["tag_id"] for row in column_rule_rows}
+    unconfigured_columns = [
+        tag for tag in column_options if tag.id not in configured_column_ids
+    ]
+
     test_rule = None
+    test_rule_title = ""
     test_total = 0
     test_samples = []
     test_id = to_int(request.GET.get("test"), 0)
@@ -610,6 +755,10 @@ def tag_rules(request):
             .first()
         )
         if test_rule is not None:
+            if test_rule.source == TagRule.SOURCE_COLUMN_NAME and test_rule.tag:
+                test_rule_title = "按专栏名挂接：%s" % (test_rule.tag.name or "")
+            else:
+                test_rule_title = test_rule.note or "未命名规则"
             test_total, test_samples = doc_classify.scan_rule_matches(test_rule, limit=30)
 
     scan_flag_default = (
@@ -629,10 +778,18 @@ def tag_rules(request):
         **scan_scope,
     }
     scan_preview = None
+    only_rule_rule = None
+    if only_rule_id:
+        only_rule_rule = TagRule.objects.select_related("tag").filter(
+            pk=only_rule_id
+        ).first()
     if request.method == "GET" and request.GET.get("action") == "scan_preview":
-        active_rules = doc_classify.load_rules()
+        active_rules = _active_rules(only_rule_id)
         if not active_rules:
-            msg = "暂无启用的归类规则，请先新建规则。"
+            if only_rule_id:
+                msg = "指定的规则不存在或已停用。"
+            else:
+                msg = "暂无启用的归类规则，请先配置规则。"
         else:
             scan_preview = doc_classify.scan_docs_for_rules(
                 _scan_queryset(
@@ -655,6 +812,8 @@ def tag_rules(request):
         {
             "active_tab": "rules",
             "rules": rule_rows,
+            "column_rule_rows": column_rule_rows,
+            "unconfigured_columns": unconfigured_columns,
             "msg": msg,
             "ok_msg": ok_msg,
             "form": form_values,
@@ -663,154 +822,20 @@ def tag_rules(request):
             "type_options": type_options,
             "column_options": column_options,
             "platform_options": platform_options,
+            "palette": _palette_options(),
             "scope_date_fields": SCOPE_DATE_FIELDS,
             "test_rule": test_rule,
+            "test_rule_title": test_rule_title,
             "test_total": test_total,
             "test_samples": test_samples,
             "scan_preview": scan_preview,
             "scan_options": scan_options,
+            "only_rule_id": only_rule_id,
+            "only_rule_rule": only_rule_rule,
             "can_classify": can_classify,
         },
     )
 
-
-@login_required
-def tag_attach(request):
-    """旧稿专栏标签化：按关键字或【标记】预览匹配，确认后批量挂接。"""
-    denied = require_perm(request, "tags.attach")
-    if denied:
-        return denied
-
-    form = TagAttachForm(request.GET)
-    form.is_valid()
-    name = form.cleaned_data["name"]
-    mode = form.cleaned_data["mode"]
-    color = form.cleaned_data["color"]
-    pattern = _match_pattern(name, mode)
-    scope = form.scope()
-
-    context = {
-        "active_tab": "attach",
-        "name": name,
-        "mode": mode,
-        "color": color,
-        "palette": _palette_options(),
-        "scope": scope,
-        "scope_date_fields": SCOPE_DATE_FIELDS,
-        "scope_total": 0,
-        "scope_truncated": False,
-        "matched_total": 0,
-        "samples": [],
-        "existing": None,
-        "conflict": "",
-    }
-
-    error_messages = {
-        "name": "请先输入标签名称，再搜索旧稿挂接。",
-        "none": "没有匹配的稿件。",
-        "kind": "同名标签已存在且不是专栏标签，请更换名称。",
-        "fail": "标签创建失败，请重试。",
-    }
-    context["msg"] = error_messages.get((request.GET.get("err") or "").strip(), "")
-
-    applied = (request.GET.get("applied") or "") == "1"
-    if applied:
-        context["ok_msg"] = (
-            f"已挂接 {to_int(request.GET.get('attached'), 0)} 篇"
-            f"（此前已挂接 {to_int(request.GET.get('already'), 0)} 篇保持不变）。"
-        )
-
-    if not name:
-        return render(request, "tags/attach.html", context)
-
-    queryset, pattern = _attach_queryset(name, mode)
-    existing = Tag.objects.filter(name=name).first()
-    context["existing"] = existing
-    if existing is not None and to_int(existing.kind, 3) != 3:
-        context["conflict"] = "同名标签已存在且不是专栏标签，请更换名称后再挂接。"
-        return render(request, "tags/attach.html", context)
-
-    scoped_queryset = _apply_scope(queryset, scope)
-    scope_total = scoped_queryset.count()
-    limit = int(scope.get("limit") or 0)
-    total = min(scope_total, limit) if limit > 0 else scope_total
-    samples = list(
-        scoped_queryset.order_by("-id").values("id", "title", "title_plain")[:30]
-    )
-    context["scope_total"] = scope_total
-    context["scope_truncated"] = bool(limit > 0 and scope_total > limit)
-    context["matched_total"] = total
-    context["samples"] = [
-        {
-            "id": row["id"],
-            "title": row["title"] or "",
-            "hit": "标题" if pattern in (row["title_plain"] or "") else "正文",
-        }
-        for row in samples
-    ]
-    return render(request, "tags/attach.html", context)
-
-@login_required
-def tag_attach_apply(request):
-    """确认挂接：创建或复用同名专栏标签，按匹配结果幂等批量挂接。"""
-    if request.method != "POST":
-        return HttpResponseBadRequest("仅支持 POST")
-    denied = require_perm(request, "tags.attach")
-    if denied:
-        return denied
-
-    form = TagAttachForm(request.POST)
-    form.is_valid()
-    name = form.cleaned_data["name"]
-    mode = form.cleaned_data["mode"]
-    color = form.cleaned_data["color"]
-    scope = form.scope()
-    if not name:
-        return _redirect("tag_attach", err="name")
-
-    queryset, _pattern = _attach_queryset(name, mode)
-    scoped_queryset = _scoped_queryset(queryset, scope)
-    doc_ids = list(scoped_queryset.values_list("id", flat=True))
-    if not doc_ids:
-        return _redirect("tag_attach", name=name, mode=mode, err="none")
-
-    tag = Tag.objects.filter(name=name).first()
-    if tag is not None and to_int(tag.kind, 3) != 3:
-        return _redirect("tag_attach", name=name, mode=mode, err="kind")
-
-    created = False
-    if tag is None:
-        try:
-            tag = Tag.objects.create(name=name, color=color, kind=3)
-            created = True
-        except IntegrityError:
-            tag = Tag.objects.filter(name=name).first()
-    if tag is None:
-        return _redirect("tag_attach", name=name, mode=mode, err="fail")
-
-    already = 0
-    for start in range(0, len(doc_ids), 2000):
-        already += DocTag.objects.filter(
-            tag_id=tag.id, doc_id__in=doc_ids[start:start + 2000]
-        ).count()
-    if doc_ids:
-        with transaction.atomic():
-            for start in range(0, len(doc_ids), 1000):
-                chunk = doc_ids[start:start + 1000]
-                DocTag.objects.bulk_create(
-                    [DocTag(doc_id=doc_id, tag_id=tag.id) for doc_id in chunk],
-                    ignore_conflicts=True,
-                )
-    return _redirect(
-        "tag_attach",
-        name=name,
-        mode=mode,
-        applied=1,
-        attached=max(0, len(doc_ids) - already),
-        already=already,
-        tag=tag.id,
-        created=1 if created else 0,
-    )
 
 @login_required
 def tag_add(request):

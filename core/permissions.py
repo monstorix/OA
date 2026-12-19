@@ -31,7 +31,7 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("rundown.use", "串联单：查看/打印/导出", "单据"),
     ("rundown.edit", "串联单：编排与删除", "单据"),
     ("tags.manage", "标签库维护", "资源"),
-    ("tags.attach", "旧稿批量挂接标签", "资源"),
+    ("tags.attach", "旧稿批量归类/挂接标签", "资源"),
     ("templates.manage", "模板工作台", "资源"),
     ("users.manage", "账号管理", "系统"),
     ("roles.manage", "权限设置", "系统"),

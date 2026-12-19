@@ -7,8 +7,6 @@ from core import tags_views
 urlpatterns = [
     path("", tags_views.tag_list, name="tags_list"),
     path("rules/", tags_views.tag_rules, name="tag_rules"),
-    path("attach/", tags_views.tag_attach, name="tag_attach"),
-    path("attach/apply/", tags_views.tag_attach_apply, name="tag_attach_apply"),
     path("maint/", tags_views.tag_maint, name="tag_maint"),
     path("cleanup/", tags_views.tag_cleanup, name="tag_cleanup"),
     path("add/", tags_views.tag_add, name="tag_add"),
