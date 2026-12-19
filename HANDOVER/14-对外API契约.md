@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -102,6 +102,10 @@
     "title": "……",
     "gjdata": "2026-11-06",
     "status": 1,
+    "review_stage": "编辑审核",
+    "review_stage_order": 1,
+    "review_round": 1,
+    "review_outdated": false,
     "type": 0,
     "reporter": {"id": 12, "name": "张三"},
     "tags": [{"id": 7, "name": "专栏A", "kind": 3}],
@@ -120,11 +124,23 @@
 {"ok": true, "data": {"items": []}, "meta": {"page": 1, "page_size": 20, "total": 128, "pages": 7}}
 ```
 
-`updated_at` 取 `modtime`，为空时回落 `DocData`（与增量口径一致）。
+`updated_at` 取 `modtime`，为空时回落 `DocData`（与增量口径一致）；审核操作（通过/未通过/
+状态更正等）也会更新 `modtime`，因此增量同步能拿到审核状态变化后的稿件。
+
+**审核增量字段（v1.5，2026-12-19）**：`docs` 列表、`docs/{id}` 详情与 `content` 元数据
+均返回以下字段；`status` 仍保持聚合值 `0`（未通过）/`1`（通过）/`2`（未通过待改），
+不因多阶段流程改变枚举：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `review_stage` | string | 当前审核阶段名称；终审通过/未通过后为最后阶段 |
+| `review_stage_order` | int | 当前审核阶段序号 |
+| `review_round` | int | 审核轮次，重新提交后递增 |
+| `review_outdated` | bool | 通过后正文已改稿（`ver > review_approved_ver`），等待复审确认 |
 
 ### 3.2 `GET /api/v1/docs/{id}`
 
-元数据同 `items[]` 单条；额外返回 `etag`（`ver` + `modtime`/`DocData` 摘要），供客户端做条件请求。
+元数据同 `items[]` 单条（含上述审核增量字段）；额外返回 `etag`（`ver` + `modtime`/`DocData` 摘要），供客户端做条件请求。
 `include_deleted=1` 时可读取回收站稿件，否则 404。
 
 ### 3.3 `GET /api/v1/docs/{id}/content`
@@ -154,6 +170,10 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
   "title": "……",
   "gjdata": "2026-11-06",
   "status": 1,
+  "review_stage": "编辑审核",
+  "review_stage_order": 1,
+  "review_round": 1,
+  "review_outdated": false,
   "ver": 3,
   "updated_at": "2026-11-06 09:12:00",
   "etag": "1a2b3c4d5e6f7788",
@@ -287,6 +307,8 @@ token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
    `api_token_audit`、`docs.deleted.read`；越权资源统一 404
 10. ✅ v1.4 查找与字典：`GET /rundowns`（列表）、`GET /rundown-cols`、`GET /tags`；
     复用现有 scope 与 `data_scope`，不新增迁移
+11. ✅ v1.5 审核增量字段：`review_stage` / `review_stage_order` / `review_round` /
+    `review_outdated` 进入列表、详情与正文元数据（`status` 枚举不变，`updated_at` 仍取 `modtime`）
 
 测试：`pytest -m integration tests/test_api_integration.py`，纯逻辑在
 `tests/test_api_unit.py`。上线前需在目标库执行 `manage.py migrate` 建出

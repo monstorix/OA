@@ -152,6 +152,10 @@ def openapi(request):
                                         "title": "测试稿件",
                                         "gjdata": "2026-12-02",
                                         "status": 1,
+                                        "review_stage": "编辑审核",
+                                        "review_stage_order": 1,
+                                        "review_round": 1,
+                                        "review_outdated": False,
                                         "platform": {
                                             "code": "standard",
                                             "name": "标准",
@@ -191,6 +195,10 @@ def openapi(request):
                                 "title": "测试稿件",
                                 "gjdata": "2026-12-02",
                                 "status": 1,
+                                "review_stage": "编辑审核",
+                                "review_stage_order": 1,
+                                "review_round": 1,
+                                "review_outdated": False,
                                 "platform": {
                                     "code": "standard",
                                     "name": "标准",
@@ -237,6 +245,10 @@ def openapi(request):
                                 "title": "测试稿件",
                                 "gjdata": "2026-12-02",
                                 "status": 1,
+                                "review_stage": "编辑审核",
+                                "review_stage_order": 1,
+                                "review_round": 1,
+                                "review_outdated": False,
                                 "platform": {
                                     "code": "standard",
                                     "name": "标准",
@@ -453,6 +465,10 @@ def openapi(request):
                         "title": {"type": "string"},
                         "gjdata": {"type": "string", "description": "播出日期 YYYY-MM-DD"},
                         "status": {"type": "integer", "enum": [0, 1, 2]},
+                        "review_stage": {"type": "string", "description": "当前审核阶段名称；终审通过/未通过后为最后阶段"},
+                        "review_stage_order": {"type": "integer", "description": "当前审核阶段序号"},
+                        "review_round": {"type": "integer", "description": "审核轮次，重新提交后递增"},
+                        "review_outdated": {"type": "boolean", "description": "通过后正文已改稿，等待复审确认"},
                         "platform": {
                             "type": "object",
                             "required": ["code", "name", "doctype_label"],
@@ -501,6 +517,10 @@ def openapi(request):
                                 "title": {"type": "string"},
                                 "gjdata": {"type": "string"},
                                 "status": {"type": "integer"},
+                                "review_stage": {"type": "string"},
+                                "review_stage_order": {"type": "integer"},
+                                "review_round": {"type": "integer"},
+                                "review_outdated": {"type": "boolean"},
                                 "platform": {
                                     "type": "object",
                                     "properties": {

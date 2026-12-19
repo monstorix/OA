@@ -1,6 +1,6 @@
 # OA 迁移项目 HANDOVER
 
-- 更新时间：2026-12-18
+- 更新时间：2026-12-19
 - 仓库：`/home/monstorix/Git/OA`
 - 分支：`feature/django-v2`
 - 新栈位置：**仓库根**（`manage.py` 在根目录；Django 5.2 + Python 3.14）
@@ -8,7 +8,8 @@
   `v1/` 仅作代码档案，不再对外服务
 - 数据库：**生产已切 PostgreSQL 18（2026-11-06）**，`oa.settings_postgres` +
   `OA_PG_CONFIG`；MariaDB 转存档。结构在 `core/migrations`（0001 冻结 DDL、0002 ICU
-  collation、0003 trgm 索引、0004 删旧词元列，后续至 0029：平台单轨化与真实 PG 生成列）；旧 ASP 机已关机。
+  collation、0003 trgm 索引、0004 删旧词元列，后续至 0030：平台单轨化、真实 PG 生成列、
+  审核流程与常用意见）；旧 ASP 机已关机。
 
 ## 仓库布局（2026-11-03 起）
 
@@ -24,6 +25,7 @@
 
 **生产已运行 Full v2（ASP 机已关机）**：旧 ASP 不再作为回滚路径，`v1/` 仅作代码档案。
 **模块迁移与 Bootstrap 6 重构均已完成（2026-12-07 已升到 Alpha2）**：全部 24 个模板统一 `extends "base_bs6.html"`，新栈不再引用 Bulma / Lucide / `ui.js` / `base.html` / `pagination.html` / `app_nav.js`（后三者已删除）。稿件编辑页已迁移并完成布局收敛：右栏改用 BS6 原生响应式 drawer，自绘抽屉/遮罩/开关 JS 已删除；WangEditor、修订记录、编辑锁、冲突对照、打印下载等既有逻辑保持不变。**2026-11-03 已完成分支预清理**：旧 ASP 文件全部归入 `v1/`，新栈提到仓库根，静态资源自包含（不再通过 `STATICFILES_DIRS` 借用旧站目录）。
+**2026-12-19 已发布 v2.4.0**：新增可配置多阶段审核流程（默认单审兜底、身份组限定、审核意见公开、审后改稿提醒、常用意见与容错状态更正）；标签旧「手动挂接」页及专用规则来源已退役，收敛为智能归类通用规则与关键词快捷辅助；列表与移动端响应式完成一轮密度与布局修整。
 
 ## 四大任务
 
@@ -83,7 +85,7 @@ python3 manage.py runserver 127.0.0.1:8802
 
 数据库连接优先读 `OA_PG_*` 环境变量；也可用 `OA_PG_CONFIG` 指向本项目自己的 TOML（`[postgres]` 段）。旧 MariaDB（`MYSQL_*` / `OA_DB_CONFIG`）只给冷归档审计用，需显式 `--settings=oa.settings`。**不再读 axonasp 的配置**（旧站下线时它会一起卸载）。仓库不保存数据库口令。
 
-## 当前进度与下一步（2026-12-18 更新）
+## 当前进度与下一步（2026-12-19 更新）
 
 - **已完成**：Django 全量迁移、BS6 重构、PG 18 生产切换（0001–0006 已就绪）、
   对外只读 API v1（`20c5bd6`）、`manage.py` 环境判定修复（`8a4413b`）、
@@ -94,12 +96,15 @@ python3 manage.py runserver 127.0.0.1:8802
   权限 `api.manage`）；**Django 原生化收尾（2026-12-18）**：平台单轨化与
   `Doc.platform` 非空外键、Doc 展示字段收敛、`DocPlain`/`DocTitlePlain` 真实 PG
   生成列（0026–0029）、Django cache、平台读取外键预取、Forms 批次 1–3、
-  `schema_audit` 生成列校验、`regress`/`ui_check --target` 与 `dbport` 输出清理。
+  `schema_audit` 生成列校验、`regress`/`ui_check --target` 与 `dbport` 输出清理；
+  **v2.4.0（2026-12-19）**：可配置多阶段审核流程与常用意见（迁移 0030）、
+  审核意见公开与状态更正、审后改稿提醒；标签挂接收敛回通用 `TagRule`
+  （旧 `/tags/attach/` 退役，0033/0034 临时迁移清理）；列表/移动端响应式与文案收敛。
 - **已知残留**：旧 Word 格式遗留的 **GB2312 字体信息乱码**暂不自动清洗；不影响稿件渲染
   （WangEditor 已有隔离），出现可见异常时再按单稿人工处理。
-- **测试基线**：默认 `257 passed / 1 skipped`；`-m integration` `188 passed`；
+- **测试基线**：默认 `265 passed / 1 skipped`；`-m integration` `198 passed`；
   `-m realdata --ds=oa.settings_postgres` 沿用上一轮 `104 passed`（本轮未重跑）；
-  `manage.py check` 与 `schema_audit` 无问题。
+  `manage.py check`、`schema_audit` 与 `makemigrations core --check --dry-run` 无问题。
 - **生产跑测试**：生产运行时只装 `requirements.txt`，**不含 pytest-django**。
   必须在独立测试虚拟环境执行，否则会在收集阶段报 `ImproperlyConfigured`：
   ```bash
