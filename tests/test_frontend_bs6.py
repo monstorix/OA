@@ -271,6 +271,26 @@ def test_editor_workbench_flex_height_constrains_long_content():
 
 
 @pytest.mark.unit
+def test_responsive_breakpoints_match_bs6():
+    """响应式断点需按 BS6（lg=1024 / 2xl=1536）实现，不沿用 BS5 的 992/991.98。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    for legacy in ("min-width: 992px", "max-width: 991.98px", "min-width: 1600px",
+                   "max-width: 767.98px", "max-width: 575.98px"):
+        assert legacy not in css, "app.css 仍使用旧断点写法：%s" % legacy
+    api_docs = _read(os.path.join(TEMPLATES, "core", "api_docs.html"))
+    assert "max-width: 991.98px" not in api_docs
+    doc_edit_js = _read(os.path.join(STATIC, "doc_edit.js"))
+    assert "max-width: 767.98px" not in doc_edit_js
+    # 老式 max-width/min-width 媒体查询已统一替换为 BS6 的范围语法
+    assert not re.search(r"@media[^{]*(?:max-width|min-width)\s*:", css)
+    # 主要列表页统一采用 BS6 堆叠表格，移动端不再只靠隐藏列
+    for rel in ("docs/list.html", "search/index.html", "rundown/list.html",
+                "docs/archive.html"):
+        html = _read(os.path.join(TEMPLATES, rel))
+        assert "md:table-stacked" in html, "%s 未启用移动端堆叠表格" % rel
+
+
+@pytest.mark.unit
 def test_ui_visibility_uses_bs6_d_none():
     """可见性切换走 BS6 的 d-none，不再写内联 display 或 style.display。"""
     for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):

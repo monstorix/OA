@@ -1032,7 +1032,7 @@ const initEditor = () => {
       });
       // 移动端右栏是模态抽屉，<dialog> 在 top layer，z-index 压不住；
       // 进入全屏时先关闭，避免抽屉盖在编辑器上。
-      if (fs && window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches) {
+      if (fs && window.matchMedia && window.matchMedia('(width < 768px)').matches) {
         const side = document.getElementById('docSideCol');
         if (side && side.open) { side.close(); }
       }
@@ -1416,6 +1416,7 @@ const returnToList = () => {
 /* 智能归类建议：服务端按当前标题/正文计算；采纳只改表单，保存时随稿件一起提交 */
 (function () {
   const box = document.getElementById('classifyList');
+  const hint = document.getElementById('classifyHint');
   const refresh = document.getElementById('classifyRefresh');
   const dataEl = document.getElementById('classifyData');
   if (!box) { return; }
@@ -1485,9 +1486,11 @@ const returnToList = () => {
     });
     if (!items.length) {
       const hasAny = state.platform || state.type || (state.columns && state.columns.length);
+      if (hint) { hint.textContent = hasAny ? '当前分类已符合建议' : '暂无建议'; }
       box.textContent = hasAny ? '当前分类已符合规则建议。' : '暂无建议；保存时按规则自动补齐空缺。';
       return;
     }
+    if (hint) { hint.textContent = '发现 ' + items.length + ' 项可补充'; }
     items.forEach((item) => {
       const row = document.createElement('div');
       row.className = 'd-flex flex-wrap align-items-center gap-2 py-1';
@@ -1514,6 +1517,7 @@ const returnToList = () => {
       const csrfEl = document.querySelector('#docForm input[name="csrfmiddlewaretoken"]');
       const csrf = csrfEl ? csrfEl.value : '';
       refresh.disabled = true;
+      if (hint) { hint.textContent = '识别中…'; }
       box.textContent = '识别中…';
       try {
         const body = new URLSearchParams();
@@ -1539,6 +1543,7 @@ const returnToList = () => {
         };
         render();
       } catch (err) {
+        if (hint) { hint.textContent = '识别失败'; }
         box.textContent = (err && err.message) || '识别失败，请稍后重试';
       }
       refresh.disabled = false;

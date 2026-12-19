@@ -127,7 +127,8 @@
   }
   .api-method-get { color: var(--bs-success-fg); }
   .api-footnote { color: var(--bs-fg-3); font-size: .8rem; }
-  @media (max-width: 991.98px) {
+  /* BS6 lg 断点为 1024px：与站点其余响应式布局保持一致 */
+  @media (width < 1024px) {
     .api-side { position: static; }
     .api-hero { padding: 1.15rem; }
     .api-section { padding: 1rem; }

@@ -156,25 +156,33 @@
             <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
           </div>
           <div class="drawer-body">
-        <div class="doc-summary-strip" aria-label="稿件信息">
-          <span class="doc-summary-item">
-            <i class="bi bi-person" aria-hidden="true"></i>{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}
-          </span>
-          <span class="doc-summary-item">
-            <i class="bi bi-patch-check" aria-hidden="true"></i>
-            {% if review_latest %}
-              {{ review_latest.reviewer_name }} {{ review_latest.decision_label }} · {{ review_latest.created_text }}
-            {% elif modder_name %}
-              {{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}
-            {% else %}
-              尚未审核
-            {% endif %}
-          </span>
-          <span class="doc-summary-item">
-            <i class="bi bi-hash" aria-hidden="true"></i>
-            {% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% if review_round > 1 %} · 第 {{ review_round }} 轮{% endif %}{% endif %}
-          </span>
-        </div>
+        <details class="doc-summary-strip">
+          <summary class="doc-summary-toggle">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span class="doc-summary-brief">{% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% endif %}</span>
+            <span class="doc-summary-status">{{ status_text }}</span>
+            <i class="bi bi-chevron-down doc-summary-caret ms-auto" aria-hidden="true"></i>
+          </summary>
+          <div class="doc-summary-body">
+            <span class="doc-summary-item">
+              <i class="bi bi-person" aria-hidden="true"></i>{{ reporter_name }}{% if submit_time %} · {{ submit_time }}{% endif %}
+            </span>
+            <span class="doc-summary-item">
+              <i class="bi bi-patch-check" aria-hidden="true"></i>
+              {% if review_latest %}
+                {{ review_latest.reviewer_name }} {{ review_latest.decision_label }} · {{ review_latest.created_text }}
+              {% elif modder_name %}
+                {{ modder_name }}{% if modtime %} · {{ modtime }}{% endif %}
+              {% else %}
+                尚未审核
+              {% endif %}
+            </span>
+            <span class="doc-summary-item">
+              <i class="bi bi-hash" aria-hidden="true"></i>
+              {% if is_new %}新稿{% else %}编号 #{{ doc_id }} · 当前 v{{ base_ver }}{% if review_round > 1 %} · 第 {{ review_round }} 轮{% endif %}{% endif %}
+            </span>
+          </div>
+        </details>
 
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
@@ -306,6 +314,23 @@
             </button>
           </div>
 
+          <details class="doc-classify" id="classifyBox">
+            <summary class="doc-classify-summary">
+              <i class="bi bi-stars doc-classify-icon" aria-hidden="true"></i>
+              <span class="doc-classify-title">智能建议</span>
+              <span class="doc-classify-hint" id="classifyHint">按当前内容识别平台与标签</span>
+              <i class="bi bi-chevron-down doc-classify-caret" aria-hidden="true"></i>
+            </summary>
+            <div class="doc-classify-body">
+              <div class="d-flex align-items-center justify-content-end mb-1">
+                <button type="button" class="btn-text theme-secondary btn-sm" id="classifyRefresh">
+                  <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>按当前内容识别
+                </button>
+              </div>
+              <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺。</div>
+            </div>
+          </details>
+
           <div class="d-flex align-items-center gap-2 mb-2">
             <label class="form-label mb-0 text-nowrap" for="gjdata">播出日期</label>
             <input class="form-control form-control-sm flex-grow-1" type="date" id="gjdata" name="gjdata" value="{{ gjdata }}">
@@ -333,15 +358,6 @@
           </div>
           <input type="hidden" id="docTypeVal" value="{{ doc_platform_code }}">
           <input type="hidden" id="doctypeTouched" name="doctypeTouched" value="0">
-          <div class="border-top pt-2 mt-2" id="classifyBox">
-            <div class="d-flex align-items-center gap-2 mb-1">
-              <span class="small fg-3">智能建议</span>
-              <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="classifyRefresh">
-                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>按当前内容识别
-              </button>
-            </div>
-            <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺。</div>
-          </div>
           {{ classify_data|json_script:"classifyData" }}
         </div>
           </div>

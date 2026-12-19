@@ -418,7 +418,9 @@ def test_list_menu_trigger_and_status_correction(db):
     assert "请补充信息来源并核实" in list_html
 
     edit_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
-    assert "doc-summary-strip" in edit_html
+    assert '<details class="doc-summary-strip">' in edit_html
+    assert '<details class="doc-classify" id="classifyBox">' in edit_html
+    assert 'id="classifyHint"' in edit_html
     assert "属性与标签" in edit_html
     assert "稿件属性" not in edit_html
     assert "审核记录" in edit_html

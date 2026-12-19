@@ -114,7 +114,7 @@
       </header>
 
       <div class="table-responsive">
-        <table class="table table-hover app-table doc-list-table md:table-stacked">
+        <table class="table table-hover app-table app-stack-table has-check md:table-stacked">
           <thead>
             <tr>
               <th scope="col" class="col-check"><input type="checkbox" class="check" id="boAll" aria-label="全选当前页"></th>
@@ -208,13 +208,13 @@
                   {% if row.can_edit %}
                     <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
                        title="在新窗口打开编辑页" aria-label="编辑稿件">
-                      <i class="bi bi-pencil me-1"></i><span class="d-none md:d-inline">编辑</span>
+                      <i class="bi bi-pencil me-1"></i><span>编辑</span>
                     </a>
                   {% else %}
                     {# 无编辑权（如只读他人稿）时给「阅读」而不是点进去被拒 #}
                     <button type="button" class="btn-subtle theme-secondary btn-sm" data-pv="{{ row.id }}"
                             title="只读预览" aria-label="只读预览">
-                      <i class="bi bi-book me-1"></i><span class="d-none md:d-inline">阅读</span>
+                      <i class="bi bi-book me-1"></i><span>阅读</span>
                     </button>
                   {% endif %}
                   {% if 'docs.delete' in permissions %}

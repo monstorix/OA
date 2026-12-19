@@ -155,7 +155,7 @@
 }
 /* 让指示条更粗一点，与 1px 的分隔线区分开 */
 .app-subnav { --bs-nav-underline-border-width: .15rem; }
-@media (max-width: 575.98px) {
+@media (width < 576px) {
   .app-subnav { top: 3.2rem; }
 }
 
@@ -225,7 +225,7 @@ main { overflow-x: clip; }
    再把这一簇内容压窄，表现出来就是「动作莫名掉到第二行」。
    桌面端禁止收缩：空间不够时整簇换行，而不是内部挤成两行。
    窄屏保留收缩，避免整簇超出视口。 */
-@media (min-width: 768px) {
+@media (width >= 768px) {
   .app-page-actions,
   .app-toolbar-main > .ms-auto { flex-shrink: 0; }
 }
@@ -309,7 +309,8 @@ main { overflow-x: clip; }
   align-items: end;
   gap: .5rem;
 }
-@media (min-width: 992px) {
+/* BS6 lg 断点为 1024px（原 BS5 的 992px 已废弃），与模板 lg: 工具类保持一致 */
+@media (width >= 1024px) {
   .app-adv-wide { grid-column: span 2; }
 }
 
@@ -572,7 +573,7 @@ main { overflow-x: clip; }
 .app-table .col-title { width: auto; min-width: 22rem; }
 /* 次要列（记录号/播出/提交）：只有很宽的屏幕才显示，其余宽度全给标题 */
 .app-table .col-aux { display: none; }
-@media (min-width: 1600px) {
+@media (width >= 1536px) {
   .app-table .col-aux { display: table-cell; }
 }
 /* 只读行：标题改成按钮（触发只读预览），外观与标题链接一致 */
@@ -595,7 +596,7 @@ main { overflow-x: clip; }
   line-height: 1.45;
   max-width: 100%;
 }
-@media (max-width: 767.98px) {
+@media (width < 768px) {
   /* 窄屏收窄单元格内距：列数已减少，再按桌面间距会把操作列挤出可视区 */
   .app-table { --bs-table-cell-padding-x: .45rem; }
   .app-table .col-title { min-width: 10rem; }
@@ -652,7 +653,7 @@ main { overflow-x: clip; }
   padding-left: 0;
 }
 
-@media screen and (max-width: 768px) {
+@media (width < 768px) {
   .app-page-actions { margin-left: 0; width: 100%; }
 }
 
@@ -904,10 +905,10 @@ main { overflow-x: clip; }
 body.editor-fullscreen .doc-side-col,
 body.editor-fullscreen .doc-panel-toggle { display: none !important; }
 
-/* ≥lg：编辑页固定为一屏工作台。用 body 的 app-shell flex 高度约束整页，
-   左栏编辑器与右栏共用同一可用高度；右栏靠 flex 填满并独立滚动。
+/* ≥lg（BS6 为 1024px）：编辑页固定为一屏工作台。用 body 的 app-shell flex
+   高度约束整页，左栏编辑器与右栏共用同一可用高度；右栏靠 flex 填满并独立滚动。
    长稿件只让编辑器内部滚动，右栏底边不会被推出视口。 */
-@media screen and (min-width: 992px) {
+@media (width >= 1024px) {
   body[data-editor-page] {
     height: 100vh;
     height: 100dvh;
@@ -1066,14 +1067,12 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 /* ≥768px：右栏是静态栏。三张卡在 900px 高的屏幕上会比编辑区高，
    让右栏自己滚（而不是把整页撑出滚动条、把页脚挤到屏外）。 */
-@media screen and (min-width: 768px) {
+@media (width >= 768px) {
   .doc-side-drawer .drawer-body {
     max-height: calc(100vh - 13.5rem);
     max-height: calc(100dvh - 13.5rem);
     overflow-y: auto;
   }
-}
-@media screen and (min-width: 768px) {
   .doc-side-drawer {
     --bs-drawer-box-shadow: none;
     overflow: visible;
@@ -1083,13 +1082,10 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     z-index: auto;
   }
 }
-@media screen and (max-width: 767.98px) {
+@media (width < 768px) {
   /* 窄屏取消 BS6 预留的滚动条槽：抽屉打开后 html 不再滚动，
      仍预留槽位会让抽屉与右边缘之间留下一条 15px 空白。 */
   :root { scrollbar-gutter: auto; }
-}
-
-@media screen and (max-width: 768px) {
   .doc-edit .editor-body { min-height: 20rem; }
   .doc-edit .editor-body .w-e-text-container { min-height: 20rem; }
 }
@@ -1240,16 +1236,23 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .25rem;
 }
 
-/* 稿件库移动端：与 BS6 的 .table-responsive 容器宽度联动，切换为卡片式堆叠，
-   避免固定宽度的审稿列在窄屏把表格挤出视口；勾选框固定在卡片左上角。 */
+/* 通用移动端列表表格：使用 BS6 md:table-stacked，与 .table-responsive 容器宽度
+   联动切换为卡片式堆叠；带勾选框（.col-check / .rd-sel-cell）的表格把勾选框
+   固定在卡片左上角，不再依赖隐藏列来腾空间。 */
 @container (width < 768px) {
-  .doc-list-table.md\:table-stacked > tbody > tr {
+  .app-stack-table.md\:table-stacked > tbody > tr {
     position: relative;
-    padding: .6rem .75rem .6rem 2.55rem;
+    padding: .6rem .75rem;
   }
-  .doc-list-table.md\:table-stacked > tbody > tr > td { padding: 0; }
-  .doc-list-table.md\:table-stacked > tbody > tr > td + td { margin-top: .45rem; }
-  .doc-list-table.md\:table-stacked > tbody > tr > td.col-check {
+  .app-stack-table.has-check.md\:table-stacked > tbody > tr { padding-left: 2.55rem; }
+  .app-stack-table.md\:table-stacked > tbody > tr > td {
+    padding: 0;
+    width: auto;
+    white-space: normal !important;
+  }
+  .app-stack-table.md\:table-stacked > tbody > tr > td + td { margin-top: .45rem; }
+  .app-stack-table.has-check.md\:table-stacked > tbody > tr > td.col-check,
+  .app-stack-table.has-check.md\:table-stacked > tbody > tr > td.rd-sel-cell {
     position: absolute;
     left: .75rem;
     top: .68rem;
@@ -1257,30 +1260,55 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     padding: 0;
     text-align: left;
   }
-  .doc-list-table.md\:table-stacked > tbody > tr > td.col-title {
+  .app-stack-table.md\:table-stacked > tbody > tr > td.col-title {
     min-width: 0;
     width: auto;
   }
-  .doc-list-table.md\:table-stacked > tbody > tr > td.w-16,
-  .doc-list-table.md\:table-stacked > tbody > tr > td.w-8-5 { width: auto; }
-  .doc-list-table.md\:table-stacked > tbody > tr > td.doc-review-cell .doc-review-note {
+  .app-stack-table.md\:table-stacked > tbody > tr > td .text-truncate {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .app-stack-table.md\:table-stacked > tbody > tr > td.doc-review-cell .doc-review-note {
     max-width: none;
   }
-  .doc-list-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: normal; }
+  .app-stack-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: normal; }
 }
 
-/* 编辑页侧栏顶部信息条：只读摘要（提交/最近动态/编号版本），不占独立卡片 */
+/* 编辑页侧栏顶部信息条：默认折叠为一行关键信息，点开看提交/动态/编号明细 */
 .doc-summary-strip {
-  display: flex;
-  flex-direction: column;
-  gap: .2rem;
-  padding: .45rem .6rem;
+  padding: .35rem .55rem;
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);
   background: var(--bs-bg-2);
   color: var(--bs-fg-3);
   font-size: .74rem;
   line-height: 1.45;
+}
+.doc-summary-toggle {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  cursor: pointer;
+  list-style: none;
+  min-width: 0;
+}
+.doc-summary-toggle::-webkit-details-marker { display: none; }
+.doc-summary-brief { font-weight: 600; color: var(--bs-fg-1); white-space: nowrap; }
+.doc-summary-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-summary-caret {
+  flex: 0 0 auto;
+  font-size: .65rem;
+  transition: transform .15s ease;
+}
+.doc-summary-strip[open] .doc-summary-caret { transform: rotate(180deg); }
+.doc-summary-body {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  margin-top: .3rem;
+  padding-top: .3rem;
+  border-top: 1px solid var(--app-border);
 }
 .doc-summary-item {
   display: flex;
@@ -1290,6 +1318,46 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   overflow-wrap: anywhere;
 }
 .doc-summary-item > .bi { flex: 0 0 auto; margin-top: .1rem; font-size: .72rem; }
+
+/* 智能建议折叠条：摘要始终在属性卡顶部可见，展开后查看/采纳建议 */
+.doc-classify {
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  margin-bottom: .65rem;
+}
+.doc-classify-summary {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .4rem .55rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: .78rem;
+}
+.doc-classify-summary::-webkit-details-marker { display: none; }
+.doc-classify-icon { color: var(--bs-primary-base); flex: 0 0 auto; }
+.doc-classify-title { font-weight: 600; flex: 0 0 auto; }
+.doc-classify-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--bs-fg-3);
+  font-size: .72rem;
+}
+.doc-classify-caret {
+  flex: 0 0 auto;
+  font-size: .65rem;
+  color: var(--bs-fg-3);
+  transition: transform .15s ease;
+}
+.doc-classify[open] .doc-classify-caret { transform: rotate(180deg); }
+.doc-classify-body {
+  padding: .4rem .55rem .5rem;
+  border-top: 1px solid var(--app-border);
+}
 
 .doc-review-banner {
   border: 1px solid var(--bs-warning-border);

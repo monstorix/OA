@@ -128,7 +128,7 @@
     {% csrf_token %}
     <input type="hidden" name="mode" value="reporter">
     <div class="table-responsive">
-      <table class="table table-hover app-table">
+      <table class="table table-hover app-table app-stack-table has-check md:table-stacked">
         <thead>
           <tr>
             <th scope="col" class="col-check">
@@ -137,8 +137,8 @@
             <th scope="col">记者</th>
             <th scope="col" class="text-nowrap w-4-5">热区</th>
             <th scope="col" class="text-nowrap w-7">冷备</th>
-            <th scope="col" class="d-none md:d-table-cell w-7-5">最近投稿</th>
-            <th scope="col" class="d-none lg:d-table-cell w-11"
+            <th scope="col" class="w-7-5">最近投稿</th>
+            <th scope="col" class="w-11"
                 title="该记者最新一篇冷备稿的入库时间；按日期归档同样会反映">最近入库</th>
             <th scope="col" class="w-9">查看</th>
           </tr>
@@ -152,17 +152,17 @@
                      aria-label="选择记者 {{ r.name }}"
                      {% if r.id in selected_ids %}checked{% endif %}>
             </td>
-            <td class="text-nowrap">{{ r.name }}</td>
-            <td class="text-nowrap">{{ r.hot }}</td>
-            <td class="text-nowrap">
+            <td class="text-nowrap" data-cell="记者">{{ r.name }}</td>
+            <td class="text-nowrap" data-cell="热区">{{ r.hot }}</td>
+            <td class="text-nowrap" data-cell="冷备">
               {{ r.cold }}
               {% if r.cold %}<span class="badge badge-subtle theme-warning ms-1">已入库</span>{% endif %}
             </td>
-            <td class="text-nowrap d-none md:d-table-cell">{{ r.last_submit }}</td>
-            <td class="text-nowrap d-none lg:d-table-cell">
+            <td class="text-nowrap" data-cell="最近投稿">{{ r.last_submit }}</td>
+            <td class="text-nowrap" data-cell="最近入库">
               {% if r.pool_at %}{{ r.pool_at|date:"Y-m-d H:i" }}{% else %}<span class="fg-3">未入库</span>{% endif %}
             </td>
-            <td class="text-nowrap">
+            <td class="text-nowrap" data-cell="查看">
               {% if r.cold %}
                 <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=1&amp;reporter={{ r.id }}"
                    title="在稿件库只看此人的冷备稿">看冷备</a>
@@ -220,10 +220,10 @@
     </form>
   </header>
   <div class="table-responsive">
-    <table class="table table-hover table-sm app-table">
+    <table class="table table-hover table-sm app-table app-stack-table md:table-stacked">
       <thead>
         <tr>
-          <th scope="col" class="d-none md:d-table-cell w-9-5">时间</th>
+          <th scope="col" class="w-9-5">时间</th>
           <th scope="col" class="w-7">操作人</th>
           <th scope="col" class="w-7">动作</th>
           <th scope="col" class="col-title">条件</th>
@@ -234,9 +234,9 @@
       <tbody>
         {% for log in logs %}
         <tr>
-          <td class="text-nowrap d-none md:d-table-cell">{{ log.created_at|date:"Y-m-d H:i" }}</td>
-          <td>{{ log.user_name|default:"—" }}</td>
-          <td>
+          <td class="text-nowrap" data-cell="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          <td data-cell="操作人">{{ log.user_name|default:"—" }}</td>
+          <td data-cell="动作">
             {% if log.action == "archive" %}
               <span class="badge badge-subtle theme-warning">{{ log.action_label }}</span>
             {% elif log.action == "restore" %}
@@ -245,13 +245,13 @@
               <span class="badge badge-subtle theme-info">{{ log.action_label }}</span>
             {% endif %}
           </td>
-          <td class="col-title">
+          <td class="col-title" data-cell="条件">
             {{ log.cond_text }}
             {% if log.reporter_names %}<span class="fg-3 small">（{{ log.reporter_names }}）</span>{% endif %}
             <span class="fg-3 small">· {{ log.mode_label }}</span>
           </td>
-          <td class="text-nowrap">{{ log.doc_count }}</td>
-          <td>
+          <td class="text-nowrap" data-cell="篇数">{{ log.doc_count }}</td>
+          <td data-cell="复核">
             {% if log.reuse_qs %}
               <a class="btn-subtle theme-secondary btn-sm" href="{% url 'archive_view' %}?{{ log.reuse_qs }}"
                  title="用本次操作的条件重新打开">复用条件</a>
