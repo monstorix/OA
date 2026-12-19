@@ -36,6 +36,13 @@ DECISION_LABELS = {
     DECISION_CORRECT: "状态更正",
 }
 
+DECISION_TONES = {
+    DECISION_APPROVE: "success",
+    DECISION_REJECT: "danger",
+    DECISION_RESUBMIT: "info",
+    DECISION_CORRECT: "warning",
+}
+
 ERROR_MESSAGES = {
     "comment": "未通过审核必须填写审核意见。",
     "correct_comment": "状态更正必须填写更正原因。",
@@ -651,12 +658,7 @@ def correct_status(doc_id: int, user, target_status, comment: str = "") -> dict:
 
 
 def _review_item(row: DocReview) -> dict:
-    tone = {
-        DECISION_APPROVE: "success",
-        DECISION_REJECT: "danger",
-        DECISION_RESUBMIT: "info",
-        DECISION_CORRECT: "warning",
-    }.get(row.decision, "secondary")
+    tone = DECISION_TONES.get(row.decision, "secondary")
     return {
         "id": row.id,
         "round": int(row.round or 1),

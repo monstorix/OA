@@ -1141,11 +1141,35 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   border-color: color-mix(in srgb, currentColor 20%, transparent);
 }
 .doc-review-note {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
   margin-top: .35rem;
   max-width: 16rem;
-  color: var(--bs-fg-3);
   font-size: .74rem;
   line-height: 1.4;
+  overflow: hidden;
+}
+.doc-review-note.is-success { --doc-note-tone: var(--bs-success-fg); }
+.doc-review-note.is-danger { --doc-note-tone: var(--bs-danger-fg); }
+.doc-review-note.is-warning { --doc-note-tone: var(--bs-warning-fg); }
+.doc-review-note.is-info { --doc-note-tone: var(--bs-info-fg); }
+.doc-review-note.is-secondary { --doc-note-tone: var(--bs-fg-3); }
+.doc-review-note-tag {
+  flex: 0 0 auto;
+  padding: .05rem .35rem;
+  border: 1px solid color-mix(in srgb, var(--doc-note-tone) 28%, transparent);
+  border-radius: var(--bs-radius-5);
+  background: color-mix(in srgb, var(--doc-note-tone) 10%, var(--bs-bg-body));
+  color: var(--doc-note-tone);
+  font-size: .68rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.doc-review-note-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--bs-fg-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

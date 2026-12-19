@@ -550,6 +550,55 @@ def test_review_presets_editable_on_config_page(db):
     assert "data-review-preset=" not in empty_list
 
 
+def test_list_note_follows_latest_review_decision(db):
+    _reporter, rep_client = _user_client("__rw_note_rep__", "reporter")
+    _editor, editor_client = _user_client("__rw_note_editor__", "editor")
+    doc = _save_doc(rep_client, "列表意见跟随测试稿")
+
+    rejected = editor_client.post(reverse("docs_review_action", args=[doc.id]), {
+        "decision": "reject", "comment": "请补充来源", "next": reverse("docs_list"),
+    })
+    assert _redirect_params(rejected).get("review_ok") == ["reject"]
+    rejected_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "请补充来源" in rejected_html
+    assert "doc-review-note-tag" in rejected_html
+
+    rep_client.post(reverse("docs_review_resubmit", args=[doc.id]), {
+        "next": reverse("docs_list"),
+    })
+    # 重新提交后、尚未审核时，不应继续回显上一轮驳回意见
+    pending_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "请补充来源" not in pending_html
+    assert "doc-review-note-tag" not in pending_html
+
+    # 通过并填写意见后，列表展示最新通过意见
+    editor_client.post(reverse("docs_review_action", args=[doc.id]), {
+        "decision": "approve", "comment": "可发", "next": reverse("docs_list"),
+    })
+    approved_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "可发" in approved_html
+    assert "请补充来源" not in approved_html
+
+    # 审后改稿并复审确认时若未填写意见，也应清掉上一轮通过的意见摘要
+    doc.refresh_from_db()
+    editor_client.post(f"/docs/save/{doc.id}/", {
+        "DocTitle": doc.title,
+        "EditorContent": "<p>通过后改稿</p>",
+        "gjdata": "",
+        "doctype": doc.platform_id,
+        "doctypeTouched": "1",
+        "baseVer": str(int(doc.ver)),
+        "rowVer": str(int(doc.row_ver)),
+        "RevDiff": "",
+    })
+    editor_client.post(reverse("docs_review_action", args=[doc.id]), {
+        "decision": "approve", "comment": "", "next": reverse("docs_list"),
+    })
+    confirmed_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "可发" not in confirmed_html
+    assert "doc-review-note-tag" not in confirmed_html
+
+
 def test_legacy_review_endpoint_and_permissions(db):
     _reporter, rep_client = _user_client("__rw_legacy_rep__", "reporter")
     _editor, editor_client = _user_client("__rw_legacy_editor__", "editor")

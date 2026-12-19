@@ -139,20 +139,21 @@ def doc_list(request):
     tags = _tag_map(doc_ids)
     collaborators = _collaborator_map(doc_ids, {d.id: d.reporter_id for d in docs})
     round_map = {d.id: int(d.review_round or 1) for d in docs}
-    comment_map = {}
+    latest_review_map = {}
     if doc_ids:
+        # 取当前轮次最新一条流水（无论是否有意见）：后续通过未填意见时，
+        # 不能继续回显更早的驳回意见，否则编辑会误以为稿件仍被驳回。
         for note in (
             DocReview.objects.filter(doc_id__in=doc_ids)
-            .exclude(comment="")
             .order_by("-id")
             .values("doc_id", "round", "decision", "comment", "reviewer_name")
         ):
             note_doc_id = int(note["doc_id"])
-            if note_doc_id in comment_map:
+            if note_doc_id in latest_review_map:
                 continue
             if int(note["round"] or 1) != round_map.get(note_doc_id, 1):
                 continue
-            comment_map[note_doc_id] = note
+            latest_review_map[note_doc_id] = note
 
     rows = []
     review_snapshot = review_service.load_snapshot()
@@ -161,7 +162,7 @@ def doc_list(request):
         status = state["status"]
         dtype = doc.platform_id or platform_service.default_code()
         platform = platform_service.platform_for_doc(doc.platform)
-        note = comment_map.get(doc.id) or {}
+        note = latest_review_map.get(doc.id) or {}
         rows.append(
             {
                 "id": doc.id,
@@ -189,6 +190,9 @@ def doc_list(request):
                 "review_note_short": _comment_excerpt(note.get("comment")),
                 "review_note_label": review_service.DECISION_LABELS.get(
                     note.get("decision"), ""
+                ),
+                "review_note_tone": review_service.DECISION_TONES.get(
+                    note.get("decision"), "secondary"
                 ),
                 "review_note_reviewer": note.get("reviewer_name") or "",
                 "type": dtype,

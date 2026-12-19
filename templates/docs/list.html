@@ -196,9 +196,10 @@
                   {% endif %}
                 </div>
                 {% if row.review_note_short %}
-                  <div class="doc-review-note"
+                  <div class="doc-review-note is-{{ row.review_note_tone }}"
                        title="最近意见（{% if row.review_note_label %}{{ row.review_note_label }}{% else %}审核{% endif %}{% if row.review_note_reviewer %} · {{ row.review_note_reviewer }}{% endif %}）：{{ row.review_note }}">
-                    <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>{{ row.review_note_short }}
+                    <span class="doc-review-note-tag">{{ row.review_note_label|default:"意见" }}</span>
+                    <span class="doc-review-note-text">{{ row.review_note_short }}</span>
                   </div>
                 {% endif %}
               </td>
