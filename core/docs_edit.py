@@ -10,7 +10,7 @@ import html as html_lib
 import json
 import re
 
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
@@ -64,9 +64,6 @@ def _tab_key(request) -> str:
         raw = request.session.session_key or "default"
     raw = _TAB_RE.sub("", raw)[:64]
     return raw or "default"
-
-def _today() -> str:
-    return date.today().strftime("%Y-%m-%d")
 
 def docs_new_check(request):
     """新稿件轻量轮询：返回 since 之后的新稿件数与当前最大 ID。"""
@@ -232,7 +229,6 @@ def doc_edit(request, doc_id: int = 0):
     row_ver = 0
     title = ""
     content = ""
-    gjdata = _today()
     doc_platform = ""
     submit_time = ""
     modder_name = ""
@@ -251,7 +247,6 @@ def doc_edit(request, doc_id: int = 0):
         title = doc.title or ""
         # 正文按原样回填给编辑器（innerHTML），历史数据可能带脚本/事件属性，先洗一遍
         content = htmlsan.clean(doc.content or "")
-        gjdata = doc.play_at.strftime("%Y-%m-%d") if doc.play_at else ""
         doc_platform = doc.platform_id or ""
         submit_time = _fmt_datetime(doc.submitted_at)
         modtime = doc.modtime.strftime("%Y-%m-%d") if doc.modtime else ""
@@ -450,7 +445,6 @@ def doc_edit(request, doc_id: int = 0):
             "is_new": doc_id == 0,
             "title": title,
             "content": content,
-            "gjdata": gjdata,
             "doc_type": doc_platform or current_platform["code"],
             "status": review_state["status"],
             "status_text": review_state["status_text"],
@@ -612,7 +606,6 @@ def _posted_state(request) -> dict:
     return {
         "title": request.POST.get("DocTitle", ""),
         "content": request.POST.get("EditorContent", ""),
-        "gjdata": request.POST.get("gjdata", ""),
         "doctype": request.POST.get("doctype", ""),
         "status": request.POST.get("status", ""),
         "rep_list_cur": request.POST.get("repListCur", ""),
@@ -671,7 +664,6 @@ def doc_save(request, doc_id: int = 0):
     title = data["DocTitle"]
     # 入库前统一清洗：正文来自富文本编辑器，但请求可被构造（存储型 XSS 防线）
     content = data["EditorContent"]
-    gjdata = data["gjdata"]
     doctype_raw = data["doctype"]
     if doctype_raw == "":
         doc_platform = None
@@ -799,8 +791,6 @@ def doc_save(request, doc_id: int = 0):
                     }
                     if main_reporter:
                         updates["reporter_id"] = main_reporter
-                    if gjdata:
-                        updates["play_at"] = datetime.strptime(gjdata, "%Y-%m-%d")
                     if doc_platform is not None:
                         updates["platform_id"] = doc_platform
                     # 行版本随任何持久化变化前进；正文版号仍只随正文变化。
@@ -847,12 +837,14 @@ def doc_save(request, doc_id: int = 0):
                 create_platform = doc_platform if doc_platform is not None else default_platform
                 create_flow = review_service.load_snapshot().flow_for_platform(create_platform)
                 create_stage = create_flow.first_stage or review_service.synthetic_flow().first_stage
+                now = datetime.now()
                 create_kwargs = {
                     "id": write_doc_id,
                     "title": title,
-                    "submitted_at": datetime.now(),
+                    "submitted_at": now,
                     "reporter_id": reporter_uid,
-                    "play_at": datetime.strptime(gjdata, "%Y-%m-%d") if gjdata else None,
+                    # 播出时间由串联单把控；稿件仅保留历史字段并默认跟随提交时间
+                    "play_at": now,
                     "content": content,
                     "status": 0,
                     "platform_id": create_platform,
@@ -861,7 +853,7 @@ def doc_save(request, doc_id: int = 0):
                     "review_round": 1,
                     "review_approved_ver": 0,
                     "modifier_id": user.id,
-                    "modtime": datetime.now(),
+                    "modtime": now,
                 }
                 # 并发兜底：秒开两个窗口同时新建时可能拿到同一个 MAX+1，
                 # 主键冲突就重新取号（最多 3 次），不要直接给用户 500。

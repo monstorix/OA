@@ -25,7 +25,6 @@
     <div class="pv-meta">
       <span>记录号 #{{ doc.id }}</span>
       <span>记者：{{ reporter }}</span>
-      <span>播出：{{ play_date|default:"—" }}</span>
       <span>提交：{{ submit_time|default:"—" }}</span>
       {% for tag in tags %}<span class="pv-tag" style="background:{{ tag.color }};">{{ tag.name }}</span>{% endfor %}
     </div>

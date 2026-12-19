@@ -2,8 +2,9 @@
 稿件行元数据（稿件库 / 检索结果共用）：
   桌面端前 2 个标签 +「+N」（悬浮看全部），与紧凑事实信息排为单行元数据带并
   按固定列宽对齐；移动端堆叠时恢复全部标签与完整文字标签。编号已移至标题前
-  固定前缀，不在本片段显示。依赖 row 上的 platform_*、tags、reporter、
-  extra_count、extra_names、play、submit、play_short、submit_short。
+  固定前缀，不在本片段显示。播出时间由串联单把控，行内不再重复展示。
+  依赖 row 上的 platform_*、tags、reporter、extra_count、extra_names、
+  submit、submit_short。
 {% endcomment %}
 <div class="doc-list-meta doc-list-meta--dense">
   {% include "docs/_doc_row_chips.html" with row=row only %}
@@ -17,11 +18,6 @@
           <span class="doc-list-reporter-extra" title="另有 {{ row.extra_count }} 名合作记者：{{ row.extra_names }}">+{{ row.extra_count }}</span>
         {% endif %}
       </span>
-    </span>
-    <span class="doc-list-fact" title="播出 {{ row.play|default:'—' }}">
-      <span class="doc-list-fact-label">播出</span>
-      <span class="doc-list-fact-short" aria-hidden="true">播</span>
-      <span class="doc-list-fact-value font-tabular-nums">{{ row.play_short|default:row.play|default:"—" }}</span>
     </span>
     <span class="doc-list-fact" title="提交 {{ row.submit|default:'—' }}">
       <span class="doc-list-fact-label">提交</span>

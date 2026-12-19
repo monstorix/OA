@@ -97,10 +97,6 @@
                href="{% url 'docs_list' %}?{{ filter_qs }}sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
               记录号{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
             </a>
-            <a class="btn-{% if current_sort == 'play' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?{{ filter_qs }}sort=play&amp;dir={% if current_sort == 'play' %}{{ next_dir }}{% else %}desc{% endif %}">
-              播出时间{% if current_sort == 'play' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-            </a>
             <a class="btn-{% if current_sort == 'submit' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
                href="{% url 'docs_list' %}?{{ filter_qs }}sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
               提交时间{% if current_sort == 'submit' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}

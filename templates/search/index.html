@@ -95,10 +95,6 @@
           {% endfor %}
         </select>
       </div>
-      <div>
-        <label class="form-label" for="srGjdate">播出日期</label>
-        <input class="form-control form-control-sm" type="date" name="play" id="srGjdate" value="{{ gjdata }}">
-      </div>
       <div class="app-adv-wide">
         <label class="form-label">提交时间（可只填一端）</label>
         <div class="input-group input-group-sm">
@@ -137,9 +133,6 @@
         <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
           <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.id }}">
             记录号{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-          </a>
-          <a class="btn-{% if current_sort == 'play' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.play }}">
-            播出时间{% if current_sort == 'play' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
           </a>
           <a class="btn-{% if current_sort == 'submit' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.submit }}">
             提交时间{% if current_sort == 'submit' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}

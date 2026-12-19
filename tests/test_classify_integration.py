@@ -220,7 +220,8 @@ def test_doc_save_form_cleans_fields_and_guards_empty_title(editor_client):
     )
     assert saved.status_code == 302
     doc = Doc.objects.get(title="__doc_save_form__")
-    assert doc.play_at.strftime("%Y-%m-%d") == "2026-01-02"
+    # 播出日期不再由编辑页指定：新建时默认跟随提交时间，忽略旧表单传入的 gjdata
+    assert doc.play_at == doc.submitted_at
     assert doc.platform_id == "standard"
 
 

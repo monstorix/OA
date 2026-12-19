@@ -1082,6 +1082,14 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-side-drawer .drawer-body {
   flex-direction: column;
   align-items: stretch;
+  gap: .75rem;
+}
+/* BS6 的 .card-body 带 flex:auto，在纵排抽屉里会把卡片拉高并在卡内留下大片空白；
+   侧栏卡片应按内容高度紧凑排列，由抽屉自身滚动 */
+.doc-side-drawer .drawer-body > .card {
+  flex: 0 0 auto;
+  --bs-card-spacer-y: 1rem;
+  --bs-card-spacer-x: 1rem;
 }
 /* ≥768px：右栏是静态栏。三张卡在 900px 高的屏幕上会比编辑区高，
    让右栏自己滚（而不是把整页撑出滚动条、把页脚挤到屏外）。 */
@@ -1298,7 +1306,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .25rem .9rem;
   margin-top: .25rem;
 }
-/* 桌面紧凑事实前缀（播 / 提），移动端保留完整「播出 / 提交」 */
+/* 桌面紧凑事实前缀（提），移动端保留完整「提交」 */
 .doc-list-fact-short { display: none; }
 @container (width >= 768px) {
   .doc-list-meta {
@@ -1363,11 +1371,11 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     overflow: hidden;
   }
   .doc-list-meta--dense > .doc-list-facts {
-    grid-template-columns: minmax(0, 4.5rem) 5.5rem 6rem;
+    grid-template-columns: minmax(0, 4.5rem) 6rem;
     gap: .2rem .25rem;
   }
   .doc-list-meta--dense > .doc-list-facts--score {
-    grid-template-columns: 5.5rem 6rem;
+    grid-template-columns: 6rem;
   }
   .doc-list-meta--tabular > .doc-list-facts {
     grid-template-columns: 6.75rem 2.5rem 5.5rem 10.5rem;
@@ -1406,14 +1414,14 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 @container (width >= 1320px) {
   .doc-list-title {
     --doc-chips-slot: 7rem;
-    --doc-facts-w: 16.5rem;
+    --doc-facts-w: 10.75rem;
     --doc-meta-gap: .3rem;
     --doc-title-gap: .5rem;
     display: flex;
     align-items: center;
     gap: var(--doc-title-gap);
   }
-  .doc-list-title:has(.doc-list-facts--score) { --doc-facts-w: 11.75rem; }
+  .doc-list-title:has(.doc-list-facts--score) { --doc-facts-w: 6rem; }
   .doc-list-title:has(.doc-list-meta--tabular) { --doc-facts-w: 26.6rem; }
   .doc-list-title-row {
     flex: 1 0 auto;

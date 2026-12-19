@@ -128,11 +128,6 @@
                   <div class="doc-list-meta doc-list-meta--dense">
                     {% include "docs/_doc_row_chips.html" with row=row only %}
                     <div class="doc-list-facts doc-list-facts--score">
-                      <span class="doc-list-fact" title="播出 {{ row.play_date|default:'—' }}">
-                        <span class="doc-list-fact-label">播出</span>
-                        <span class="doc-list-fact-short" aria-hidden="true">播</span>
-                        <span class="doc-list-fact-value font-tabular-nums">{{ row.play_short|default:row.play_date|default:"—" }}</span>
-                      </span>
                       <span class="doc-list-fact" title="提交 {{ row.submit_date|default:'—' }}">
                         <span class="doc-list-fact-label">提交</span>
                         <span class="doc-list-fact-short" aria-hidden="true">提</span>

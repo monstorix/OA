@@ -1683,7 +1683,6 @@ class DocSaveForm(forms.Form):
 
     DocTitle = forms.CharField(required=False)
     EditorContent = forms.CharField(required=False, strip=False)
-    gjdata = forms.CharField(required=False)
     doctype = forms.CharField(required=False)
     status = forms.CharField(required=False)
     baseVer = forms.CharField(required=False)
@@ -1702,10 +1701,6 @@ class DocSaveForm(forms.Form):
         from core import htmlsan
 
         return htmlsan.clean(self.cleaned_data.get("EditorContent") or "")
-
-    def clean_gjdata(self):
-        value = parse_date(self.cleaned_data.get("gjdata"))
-        return value.strftime("%Y-%m-%d") if value else ""
 
     def clean_doctype(self):
         return (self.cleaned_data.get("doctype") or "").strip()
