@@ -333,7 +333,7 @@ def test_manual_rule_column_keyword_helper_and_autofill(editor_client):
     assert page.status_code == 200
     assert len(page.context["rules"]) == 1
     html = page.content.decode("utf-8")
-    assert "按所选专栏填入" in html
+    assert "填入【专栏名】" in html
     assert "补齐旧稿" in html
     assert "按专栏名自动挂接" not in html
     assert "查漏补缺" not in html

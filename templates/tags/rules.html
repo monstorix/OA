@@ -167,7 +167,7 @@
           <input class="form-control form-control-sm" id="scanDateTo" type="date" name="date_to" value="{{ scan_options.date_to }}">
         </div>
         <div class="col-12 md:col-4">
-          <div class="form-text mb-0">按记录号从新到旧处理，默认最多 500 篇；填 0 表示不限。</div>
+          <div class="form-text mb-0">默认最多 500 篇，0 为不限。</div>
         </div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -255,7 +255,7 @@
                 <option value="{{ tag.id }}"{% if tag.id in form.column_targets %} selected{% endif %}>{{ tag.name }}</option>
               {% endfor %}
             </select>
-            <div class="form-text">可同时指定平台、类型与多个专栏；三类均留空则不生效。</div>
+            <div class="form-text">平台、类型、专栏均可多选或留空。</div>
           </div>
         </div>
       </section>
@@ -267,10 +267,10 @@
             <label class="form-label" for="ruleKeywords">关键词（每行或逗号分隔）</label>
             <textarea class="form-control form-control-sm" id="ruleKeywords" name="keywords" rows="3" placeholder="例如：视频&#10;新媒体">{{ form.keywords }}</textarea>
             <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
-              <button type="button" class="btn-text theme-secondary btn-sm" id="ruleGenMarker">按所选专栏填入【专栏名】</button>
-              <button type="button" class="btn-text theme-secondary btn-sm" id="ruleGenName">按所选专栏填入专栏名</button>
+              <button type="button" class="btn-text theme-secondary btn-sm" id="ruleGenMarker">填入【专栏名】</button>
+              <button type="button" class="btn-text theme-secondary btn-sm" id="ruleGenName">填入专栏名</button>
             </div>
-            <div class="form-text" id="ruleKeywordHelperHint">选择单个专栏标签时，可按专栏名一键生成关键词；多个专栏请分别建规则。留空关键词则仅使用语义信号。</div>
+            <div class="form-text" id="ruleKeywordHelperHint">选择单个专栏后可快速生成关键词；留空仅使用语义信号。</div>
           </div>
           <div class="col-12 md:col-6">
             <label class="form-label" for="ruleExclude">排除关键词</label>
@@ -386,7 +386,7 @@
       if (!colSel || !kwInput) { return; }
       var selected = Array.prototype.slice.call(colSel.selectedOptions || []);
       if (selected.length !== 1) {
-        if (hint) { hint.textContent = '请先在上方「专栏标签」中选择单个专栏标签（多个专栏请分别建规则）'; }
+        if (hint) { hint.textContent = '请先选择单个专栏标签'; }
         return;
       }
       var name = (selected[0].textContent || '').trim();
@@ -397,11 +397,11 @@
         ? current.split(/[\r\n,，;；]+/).map(function (s) { return s.trim(); })
         : [];
       if (existing.indexOf(token) >= 0) {
-        if (hint) { hint.textContent = '关键词中已包含「' + token + '」'; }
+        if (hint) { hint.textContent = '关键词已存在'; }
         return;
       }
       kwInput.value = current ? (current + '\n' + token) : token;
-      if (hint) { hint.textContent = '已填入「' + token + '」'; }
+      if (hint) { hint.textContent = '已填入关键词'; }
       kwInput.focus();
     }
     var genMarker = document.getElementById('ruleGenMarker');

@@ -12,9 +12,8 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <p class="small fg-3 mb-2" id="reviewDialogHint"></p>
       <div class="doc-review-presets mb-2" id="reviewPresets" hidden>
-        <span class="form-label d-block mb-1">常用意见（点击追加）</span>
+        <span class="form-label d-block mb-1">常用意见</span>
         <div class="d-flex flex-wrap gap-1">
           {% for preset in review_reject_presets %}
             <button type="button" class="doc-review-preset"
@@ -25,9 +24,7 @@
       <label class="form-label" for="reviewComment">审核意见</label>
       <textarea class="form-control form-control-sm" id="reviewComment" name="comment"
                 rows="4" maxlength="2000" placeholder="填写审核意见…"></textarea>
-      <div class="form-text" id="reviewCommentHint">
-        审核意见随审核记录对稿件作者及其他读者公开可见；不通过时必须填写。
-      </div>
+      <div class="form-text" id="reviewCommentHint">不通过必填；意见对作者公开。</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit" id="reviewSubmitBtn">确认提交</button>

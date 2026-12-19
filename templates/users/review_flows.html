@@ -5,7 +5,6 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">审核流程</h1>
-    <span class="app-page-sub">按平台配置差异化审核阶段；未绑定的平台与未固定流程的稿件使用默认流程兜底（单审即可用）</span>
   </div>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm"
@@ -35,8 +34,7 @@
 {% if not flows %}
   <div class="card card-body text-center py-5">
     <i class="bi bi-diagram-3 fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-1">暂无审核流程</h2>
-    <p class="fg-3 mb-0">新建流程并添加阶段后，可按平台绑定不同审核路径。</p>
+    <h2 class="h5 mt-3 mb-0">暂无审核流程</h2>
   </div>
 {% endif %}
 
@@ -105,7 +103,7 @@
                   <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
                 {% endfor %}
               {% else %}
-                <span class="small fg-3">全部具备「审稿」权限的人员</span>
+                <span class="small fg-3">不限</span>
               {% endif %}
             </td>
             <td>
@@ -147,7 +145,6 @@
               aria-haspopup="dialog" aria-controls="stageAdd-{{ flow.id }}">
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加阶段
       </button>
-      <span class="small fg-3 ms-2">阶段按序号从小到大流转；阶段标识用于流水快照，建议使用一审/二审/终审等直观名称。</span>
     </div>
   </section>
 {% endfor %}
@@ -173,7 +170,6 @@
             <label class="form-field mb-0"><input class="check" type="checkbox" name="enabled" value="1" checked><span>启用</span></label>
             <label class="form-field mb-0"><input class="check" type="checkbox" name="is_default" value="1"><span>设为默认流程</span></label>
           </div>
-          <div class="form-text">默认流程在未绑定平台或稿件未固定流程时兜底；默认流程需保持启用。</div>
         </div>
         <div class="col-12">
           <span class="form-label d-block">绑定平台</span>
@@ -185,10 +181,9 @@
               </label>
             {% endfor %}
           </div>
-          <div class="form-text">绑定后，该平台新提交的稿件按此流程审核；一个平台只能绑定一个流程。</div>
+          <div class="form-text">每个平台仅可绑定一个流程。</div>
         </div>
       </div>
-      <p class="small fg-3 mt-3 mb-0">流程创建后需至少配置一个启用的阶段才会生效。</p>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -235,7 +230,6 @@
             </div>
           </div>
         </div>
-        <p class="small fg-3 mt-3 mb-0">取消勾选已绑定平台会解除该平台的流程绑定，使其回退默认流程。</p>
       </div>
       <div class="dialog-footer">
         <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -267,13 +261,11 @@
             <label class="form-label" for="stageAddKey-{{ flow.id }}">阶段标识</label>
             <input class="form-control form-control-sm" id="stageAddKey-{{ flow.id }}" type="text"
                    name="key" maxlength="40" pattern="[a-z][a-z0-9_]{1,39}" required placeholder="例如：second_review">
-            <div class="form-text">小写字母开头，由字母、数字、下划线组成；同一流程内唯一。</div>
           </div>
           <div class="col-12 md:col-6">
             <label class="form-label" for="stageAddSort-{{ flow.id }}">序号</label>
             <input class="form-control form-control-sm" id="stageAddSort-{{ flow.id }}" type="number"
                    name="sortno" min="1" max="9999" value="{{ flow.next_sortno }}" required>
-            <div class="form-text">同一流程内唯一，按序号从小到大流转。</div>
           </div>
           <div class="col-12 md:col-6">
             <span class="form-label d-block">状态</span>
@@ -289,7 +281,7 @@
                 </label>
               {% endfor %}
             </div>
-            <div class="form-text">不勾选表示所有具备「审稿」权限的人员都可处理该阶段；勾选后仅对应身份组成员可审。</div>
+            <div class="form-text">留空不限身份组。</div>
           </div>
         </div>
       </div>
@@ -344,7 +336,7 @@
                   </label>
                 {% endfor %}
               </div>
-              <div class="form-text">不勾选表示所有具备「审稿」权限的人员都可处理该阶段。</div>
+              <div class="form-text">留空不限身份组。</div>
             </div>
           </div>
         </div>
@@ -369,16 +361,10 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <div class="alert theme-info small mb-3" role="note">
-        <i class="bi bi-chat-left-text app-alert-icon" aria-hidden="true"></i>
-        <div class="app-alert-body">
-          不通过审核时会在审核意见对话框内展示这些快捷意见，审核人点击即可追加到意见中。
-        </div>
-      </div>
-      <label class="form-label" for="reviewPresetsInput">常用意见列表（每行一条）</label>
+      <label class="form-label" for="reviewPresetsInput">常用意见（每行一条）</label>
       <textarea class="form-control form-control-sm" id="reviewPresetsInput" name="presets"
                 rows="8" maxlength="4000" placeholder="每行一条，例如：请补充信息来源并核实">{{ reject_presets_text }}</textarea>
-      <div class="form-text">最多 12 条、每条 60 字以内；按输入顺序展示，留空表示不显示快捷意见。</div>
+      <div class="form-text">最多 12 条，每条 60 字以内；留空停用。</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">

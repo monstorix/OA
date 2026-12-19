@@ -6,7 +6,6 @@
   var form = document.getElementById('reviewDialogForm');
   if (!dialog || !form) { return; }
   var titleEl = document.getElementById('reviewDialogTitle');
-  var hintEl = document.getElementById('reviewDialogHint');
   var decisionEl = document.getElementById('reviewDecision');
   var nextEl = document.getElementById('reviewNext');
   var commentEl = document.getElementById('reviewComment');
@@ -25,24 +24,11 @@
       if (act === 'reject') {
         titleEl.textContent = stale ? '复审不通过' : '不通过审核';
       } else if (stale) {
-        titleEl.textContent = '复审通过（确认新版正文）';
+        titleEl.textContent = '复审通过';
       } else if (stage) {
         titleEl.textContent = '通过审核 · ' + stage;
       } else {
         titleEl.textContent = '通过审核';
-      }
-    }
-    if (hintEl) {
-      if (act === 'reject') {
-        hintEl.textContent = stale
-          ? '不通过后稿件将回到「未通过」，需作者修改后重新提交审核。'
-          : '不通过后稿件状态变为「未通过」，作者可修改后重新提交审核。';
-      } else if (stale) {
-        hintEl.textContent = '确认当前新版正文，清除「审后已改稿」提醒。';
-      } else if (stage) {
-        hintEl.textContent = '当前阶段：' + stage + '。通过后进入下一阶段或完成终审。';
-      } else {
-        hintEl.textContent = '通过后按当前审核流程进入下一阶段或完成终审。';
       }
     }
     if (commentEl) {
@@ -51,8 +37,8 @@
     }
     if (commentHint) {
       commentHint.textContent = act === 'reject'
-        ? '不通过时审核意见为必填，可直接点选常用意见或自行填写；作者将在稿件页面看到该意见。'
-        : '可填写审核意见，随审核记录对稿件作者及其他读者公开可见。';
+        ? '不通过必填，可点选常用意见。'
+        : '选填；意见对作者公开。';
     }
     if (presetsEl) { presetsEl.hidden = (act !== 'reject'); }
     if (submitBtn) {

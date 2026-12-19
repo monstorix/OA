@@ -76,8 +76,8 @@
     <div class="doc-review-banner" role="alert">
       <i class="bi bi-exclamation-triangle doc-review-banner-icon" aria-hidden="true"></i>
       <div class="doc-review-banner-body">
-        <span class="doc-review-banner-title">审后已改稿：该稿于 v{{ review_approved_ver }} 审核通过后，正文已修改至 v{{ review_ver }}</span>
-        <span>尚未复审确认，请其他编辑与读者关注内容变化。</span>
+        <span class="doc-review-banner-title">审后已改稿：v{{ review_approved_ver }} 通过后，正文已修改至 v{{ review_ver }}</span>
+        <span>尚未复审确认，请留意内容变化。</span>
       </div>
       <div class="doc-review-banner-actions">
         {% if revision_items %}
@@ -224,7 +224,7 @@
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
               {% include "docs/_status_badge.html" with s_status=status s_text=status_text s_stale=review_stale s_approved=review_approved_ver s_ver=review_ver s_tip=status_tip only %}
               {% if review_is_multi and review_flow_name %}
-                <span class="small fg-3">{{ review_flow_name }}{% if review_stage_name %} · 当前：{{ review_stage_name }}{% endif %}</span>
+                <span class="small fg-3">{{ review_flow_name }}{% if review_stage_name %} · {{ review_stage_name }}{% endif %}</span>
               {% endif %}
             </div>
 
@@ -279,7 +279,7 @@
             {% if review_reject %}
               <div class="doc-review-entry mt-2">
                 <div class="doc-review-entry-head">
-                  <span class="badge badge-subtle theme-danger">最新驳回意见</span>
+                  <span class="badge badge-subtle theme-danger">审核意见</span>
                   <b>{{ review_reject.reviewer_name }}</b>
                   <span class="badge badge-subtle theme-secondary">{{ review_reject.stage_name }}</span>
                   <span class="doc-review-entry-time">{{ review_reject.created_text }}</span>
@@ -416,7 +416,7 @@
 
   {% if doc_id %}
     <form id="resubmitForm" method="post" action="{% url 'docs_review_resubmit' doc_id %}" hidden
-          data-confirm="确定重新提交审核吗？稿件将回到当前流程的第一阶段重新审核。">
+          data-confirm="确定重新提交审核吗？">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next_url }}">
     </form>
@@ -435,28 +435,27 @@
           <div class="alert theme-warning small mb-3" role="note">
             <i class="bi bi-exclamation-triangle app-alert-icon" aria-hidden="true"></i>
             <div class="app-alert-body">
-              当前状态：<strong>{{ status_text }}</strong>。状态更正用于纠正误操作，会写入审核记录并对稿件作者公开。
+              当前状态：<strong>{{ status_text }}</strong>
             </div>
           </div>
           <fieldset class="mb-3">
             <legend class="form-label">更正为</legend>
-            <label class="form-field d-flex align-items-start gap-2 mb-2">
+            <label class="form-field d-flex align-items-center gap-2 mb-2">
               <input class="radio" type="radio" name="target_status" value="0" required>
-              <span><strong>待审 / 未审</strong><span class="d-block small fg-3">回到当前流程第一阶段重新审核</span></span>
+              <span><strong>待审 / 未审</strong></span>
             </label>
-            <label class="form-field d-flex align-items-start gap-2 mb-2">
+            <label class="form-field d-flex align-items-center gap-2 mb-2">
               <input class="radio" type="radio" name="target_status" value="1">
-              <span><strong>已通过</strong><span class="d-block small fg-3">将当前版本直接视为终审通过</span></span>
+              <span><strong>已通过</strong></span>
             </label>
-            <label class="form-field d-flex align-items-start gap-2 mb-0">
+            <label class="form-field d-flex align-items-center gap-2 mb-0">
               <input class="radio" type="radio" name="target_status" value="2">
-              <span><strong>未通过</strong><span class="d-block small fg-3">需作者修改后重新提交审核</span></span>
+              <span><strong>未通过</strong></span>
             </label>
           </fieldset>
           <label class="form-label" for="reviewCorrectComment">更正原因</label>
           <textarea class="form-control form-control-sm" id="reviewCorrectComment" name="comment"
-                    rows="3" maxlength="2000" required placeholder="例如：误点通过，需要回退到待审"></textarea>
-          <div class="form-text">原因将随「状态更正」记录展示在审核记录中，对作者公开可见。</div>
+                    rows="3" maxlength="2000" required placeholder="填写更正原因"></textarea>
         </div>
         <div class="dialog-footer">
           <button class="btn-solid theme-warning btn-sm" type="submit">

@@ -118,7 +118,7 @@ def _handle_post(request) -> tuple[str, bool]:
             is_default = _flag(request.POST.get("is_default"))
             enabled = _flag(request.POST.get("enabled"))
             if flow.is_default and not is_default:
-                raise ValueError("至少保留一个默认流程：请先将其他流程设为默认")
+                raise ValueError("至少保留一个默认流程")
             if flow.is_default and not enabled:
                 raise ValueError("默认流程不能停用")
             if is_default and not enabled:
@@ -139,9 +139,9 @@ def _handle_post(request) -> tuple[str, bool]:
             if flow is None:
                 raise ValueError("审核流程不存在")
             if flow.is_default:
-                raise ValueError("默认流程不能删除，请先将其他流程设为默认")
+                raise ValueError("默认流程不能删除")
             if Platform.objects.filter(review_flow=flow).exists():
-                raise ValueError("该流程仍绑定在平台上，请先解除平台绑定")
+                raise ValueError("该流程仍绑定在平台上")
             if Doc.objects.filter(review_flow=flow).exists():
                 raise ValueError("该流程仍有稿件在使用，不能删除")
             if ReviewFlow.objects.count() <= 1:
@@ -221,11 +221,11 @@ def _handle_post(request) -> tuple[str, bool]:
                 raise ValueError("审核阶段不存在")
             flow = stage.flow
             if flow.stages.count() <= 1:
-                raise ValueError("每个流程至少保留一个阶段，不能删除最后一个阶段")
+                raise ValueError("每个流程至少保留一个阶段")
             if Doc.objects.filter(
                 review_flow=flow, status=0, review_stage=stage.sortno
             ).exists():
-                raise ValueError("仍有在途稿件处于该阶段，不能删除")
+                raise ValueError("仍有在途稿件处于该阶段")
             stage.delete()
             return _FLASH_MESSAGES["deleted_stage"], False
     except ValueError as exc:

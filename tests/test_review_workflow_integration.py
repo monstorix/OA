@@ -110,7 +110,7 @@ def test_default_single_stage_review_flow_and_stale_cycle(db):
 
     # 审核意见对记者公开可见
     edit_html = rep_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
-    assert "最新驳回意见" in edit_html
+    assert "审核意见" in edit_html
     assert "请补充信息来源" in edit_html
 
     # 列表状态筛选能按聚合状态过滤
@@ -424,7 +424,6 @@ def test_list_menu_trigger_and_status_correction(db):
     assert 'id="classifyHint"' in edit_html
     assert "属性与标签" in edit_html
     assert "稿件属性" not in edit_html
-    assert "审核记录" in edit_html
     assert "更正状态" in edit_html
     assert "reviewCorrectModal" in edit_html
     assert "请补充信息来源并核实" in edit_html

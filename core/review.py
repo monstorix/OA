@@ -44,13 +44,13 @@ DECISION_TONES = {
 }
 
 ERROR_MESSAGES = {
-    "comment": "未通过审核必须填写审核意见。",
-    "correct_comment": "状态更正必须填写更正原因。",
-    "same_status": "当前已是该状态，无需更正。",
+    "comment": "请填写不通过意见。",
+    "correct_comment": "请填写更正原因。",
+    "same_status": "当前已是该状态。",
     "target": "更正目标状态不合法。",
-    "stage_perm": "当前审核阶段仅限指定身份组处理。",
-    "closed": "该稿件已通过审核且正文未变动，无需再审。",
-    "rejected": "稿件处于未通过状态，需记者修改后重新提交审核。",
+    "stage_perm": "当前阶段仅限指定身份组审核。",
+    "closed": "稿件已通过审核且正文未变动。",
+    "rejected": "稿件未通过，需重新提交审核。",
     "no_perm": "无权限执行该操作。",
     "not_found": "稿件不存在。",
     "decision": "审核动作不合法。",
@@ -60,7 +60,7 @@ ERROR_MESSAGES = {
 
 SUCCESS_MESSAGES = {
     DECISION_APPROVE: "审核通过已记录。",
-    DECISION_REJECT: "未通过审核已记录，审核意见对稿件作者公开可见。",
+    DECISION_REJECT: "未通过审核已记录。",
     DECISION_RESUBMIT: "已重新提交审核。",
     DECISION_CORRECT: "审核状态已更正。",
 }
