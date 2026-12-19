@@ -1565,6 +1565,77 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .app-stack-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: nowrap; }
 }
 
+/* 移动端列表：筛选与排序收进独立 dialog，桌面控件在窄屏隐藏；卡片去掉
+   BS6 data-cell 的粗体字段标题，信息按「标题 → 元数据 → 状态/操作」紧凑排布。 */
+.doc-mobile-filter-btn,
+.rd-mobile-filter-btn { display: none; }
+@media (width < 768px) {
+  .doc-list-controls,
+  .rd-list-controls,
+  .rd-list-filterbar { display: none !important; }
+  .doc-mobile-filter-btn,
+  .rd-mobile-filter-btn { display: inline-flex; align-items: center; }
+  .app-list-head { align-items: center; }
+  .app-list-head .app-list-hint { display: none; }
+  .list-filter-dialog .form-label { font-size: .78rem; color: var(--bs-fg-2); font-weight: 600; }
+  .list-filter-dialog .btn-check { min-height: 2rem; }
+}
+@container (width < 768px) {
+  .app-stack-table.mobile-compact > tbody > tr { padding: .55rem .75rem; }
+  .app-stack-table.mobile-compact.has-check > tbody > tr { padding-left: 2.55rem; }
+  .app-stack-table.mobile-compact > tbody > tr > td { padding: 0; }
+  .app-stack-table.mobile-compact > tbody > tr > td + td { margin-top: .4rem; }
+  .app-stack-table.mobile-compact > tbody > tr > td[data-cell]::before { display: none; }
+  .mobile-compact .doc-op-actions { gap: .25rem; }
+  .mobile-compact .doc-op-cell :is(a, button) > span { display: none; }
+  .mobile-compact .doc-op-cell :is(a, button) .bi { margin-inline-end: 0 !important; }
+
+  .doc-list-table.mobile-compact > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: .5rem;
+    align-items: start;
+  }
+  .doc-list-table.mobile-compact > tbody > tr > td.col-title {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .doc-list-table.mobile-compact > tbody > tr > td.doc-review-cell {
+    grid-column: 1;
+    margin-top: .5rem;
+    min-width: 0;
+  }
+  .doc-list-table.mobile-compact > tbody > tr > td.doc-op-cell {
+    grid-column: 2;
+    margin-top: .5rem;
+    justify-self: end;
+    align-self: start;
+  }
+  .doc-list-table.mobile-compact .doc-list-title-row { gap: .15rem .35rem; }
+  .doc-list-table.mobile-compact .doc-list-title-row .app-title-link {
+    font-size: .94rem;
+    line-height: 1.42;
+    font-weight: 600;
+    color: var(--bs-fg-1);
+  }
+  .doc-list-table.mobile-compact .doc-list-title-row .app-title-link:hover,
+  .doc-list-table.mobile-compact .doc-list-title-row .app-title-link:focus-visible {
+    color: var(--bs-primary-base);
+  }
+  .doc-list-table.mobile-compact .doc-list-meta { margin-top: .4rem; gap: .25rem .5rem; }
+  .doc-list-table.mobile-compact .doc-list-facts { margin-top: .2rem; font-size: .74rem; }
+  .doc-list-table.mobile-compact .doc-review-note { margin-top: .3rem; max-width: 100%; }
+
+  .rd-list-table.mobile-compact > tbody > tr > td.doc-op-cell {
+    margin-top: .5rem;
+    text-align: end;
+  }
+  .rd-list-table.mobile-compact .doc-list-title-row > strong { font-size: .96rem; line-height: 1.4; }
+  .rd-list-table.mobile-compact .doc-list-meta--tabular { gap: .25rem .5rem; }
+  .rd-list-table.mobile-compact .doc-list-facts { font-size: .74rem; }
+  .rd-list-table.mobile-compact .doc-list-fact:last-child { display: none; }
+}
+
 /* 编辑页侧栏顶部信息条：默认折叠为一行关键信息，点开看提交/动态/编号明细 */
 .doc-summary-strip {
   padding: .35rem .55rem;
