@@ -331,6 +331,11 @@ def test_permission_ui_controls_and_select_save(db):
     assert 'name="choice_docs_recycle"' in page
     assert 'name="choice_search_scope"' in page
     assert 'role="switch"' in page
+    assert "nav-pills-vertical" in page
+    assert 'class="tab-content"' in page
+    for key in ("docs", "search_scores", "forms", "resources", "system"):
+        assert 'id="permTab-%s"' % key in page
+        assert 'id="permPane-%s"' % key in page
 
     # 浏览器提交：开关走 perm 列表，分级权限走下拉字段
     saved = client.post(reverse("roles_page"), {

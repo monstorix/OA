@@ -29,6 +29,7 @@ UI_BLOCKS: tuple[dict, ...] = (
     {
         "key": "docs",
         "title": "稿件与审稿",
+        "icon": "bi-file-earmark-richtext",
         "items": (
             {"kind": "switch", "key": "docs.view", "label": "查看稿件库",
              "hint": "进入稿件库并查看可见范围内的稿件"},
@@ -68,6 +69,7 @@ UI_BLOCKS: tuple[dict, ...] = (
     {
         "key": "search_scores",
         "title": "检索与计分",
+        "icon": "bi-search",
         "items": (
             {"kind": "switch", "key": "search.use", "label": "稿件检索"},
             _select(
@@ -95,6 +97,7 @@ UI_BLOCKS: tuple[dict, ...] = (
     {
         "key": "forms",
         "title": "审播单与串联单",
+        "icon": "bi-clipboard2-check",
         "items": (
             {"kind": "switch", "key": "docform.use", "label": "审播单输出",
              "hint": "审播单拣选、打印与导出"},
@@ -115,6 +118,7 @@ UI_BLOCKS: tuple[dict, ...] = (
     {
         "key": "resources",
         "title": "内容资源",
+        "icon": "bi-tags",
         "items": (
             {"kind": "switch", "key": "tags.manage", "label": "标签库维护",
              "hint": "标签库、智能归类规则、平台显示与清理重建；执行旧稿归类还需「批量挂接标签」"},
@@ -125,6 +129,7 @@ UI_BLOCKS: tuple[dict, ...] = (
     {
         "key": "system",
         "title": "系统管理",
+        "icon": "bi-gear",
         "items": (
             {"kind": "switch", "key": "sysinfo.view", "label": "管理概览",
              "hint": "进入管理概览页与运行环境信息"},
@@ -159,10 +164,13 @@ def build_permission_blocks(checked: set[str], actor_perms: set[str]) -> list[di
     blocks: list[dict] = []
     for block in UI_BLOCKS:
         items: list[dict] = []
+        block_perms: set[str] = set()
         for raw in block["items"]:
             if raw["kind"] == "select":
                 options = tuple(raw["options"])
                 selected = _select_value(options, checked)
+                for option in options:
+                    block_perms.update(option["perms"])
                 items.append({
                     "kind": "select",
                     "field": raw["field"],
@@ -180,6 +188,7 @@ def build_permission_blocks(checked: set[str], actor_perms: set[str]) -> list[di
                 })
             else:
                 key = raw["key"]
+                block_perms.add(key)
                 items.append({
                     "kind": "switch",
                     "key": key,
@@ -191,6 +200,9 @@ def build_permission_blocks(checked: set[str], actor_perms: set[str]) -> list[di
         blocks.append({
             "key": block["key"],
             "title": block["title"],
+            "icon": block.get("icon", "bi-circle"),
+            "selected_count": len(block_perms & checked),
+            "total_count": len(block_perms),
             "items": items,
         })
     return blocks

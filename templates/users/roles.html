@@ -105,41 +105,67 @@
         </div>
 
         <div class="row g-3 mt-1">
-          {% for block in catalog %}
-            <div class="col-12 lg:col-6">
-              <section class="border rounded p-3 h-100">
-                <h3 class="h6 mb-2">{{ block.title }}</h3>
-                <div class="d-flex flex-column">
-                  {% for item in block.items %}
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2{% if not forloop.last %} border-bottom{% endif %}">
-                      <div class="min-w-0">
-                        <div class="small fw-semibold">{{ item.label }}</div>
-                        {% if item.hint %}<div class="fg-3 small">{{ item.hint }}</div>{% endif %}
-                      </div>
-                      <div class="flex-shrink-0">
-                        {% if item.kind == 'select' %}
-                          <select class="form-control form-control-sm" name="{{ item.field }}" id="{{ item.field }}"
-                                  aria-label="{{ item.label }}">
-                            {% for opt in item.options %}
-                              <option value="{{ opt.value }}"{% if opt.selected %} selected{% endif %}
-                                      {% if not opt.allowed and not opt.selected %} disabled title="当前账号无此权限"{% endif %}>{{ opt.label }}</option>
-                            {% endfor %}
-                          </select>
-                        {% else %}
-                          <label class="switch" title="{{ item.label }}">
-                            <input type="checkbox" role="switch" id="perm_{{ item.key }}" name="perm"
-                                   value="{{ item.key }}"{% if item.checked %} checked{% endif %}
-                                   aria-label="{{ item.label }}"
-                                   {% if item.disabled %} disabled title="当前账号无此权限"{% endif %}>
-                          </label>
-                        {% endif %}
-                      </div>
+          <div class="col-12 md:col-4 lg:col-3">
+            <nav class="nav nav-pills nav-pills-vertical app-perm-nav" aria-label="权限分组">
+              {% for block in catalog %}
+                <button class="nav-link{% if forloop.first %} active{% endif %}" type="button"
+                        id="permTab-{{ block.key }}" data-bs-toggle="tab"
+                        data-bs-target="#permPane-{{ block.key }}"
+                        aria-controls="permPane-{{ block.key }}"
+                        {% if forloop.first %}aria-selected="true"{% endif %}>
+                  <i class="bi {{ block.icon }}" aria-hidden="true"></i>
+                  <span class="flex-grow-1 min-w-0 text-start text-truncate">{{ block.title }}</span>
+                  <span class="badge badge-subtle theme-secondary app-perm-count d-none md:d-inline-flex"
+                        title="已选 {{ block.selected_count }} / {{ block.total_count }} 项权限">{{ block.selected_count }}/{{ block.total_count }}</span>
+                </button>
+              {% endfor %}
+            </nav>
+          </div>
+          <div class="col-12 md:col-8 lg:col-9">
+            <div class="tab-content">
+              {% for block in catalog %}
+                <div class="tab-pane{% if forloop.first %} active{% endif %}"
+                     id="permPane-{{ block.key }}" role="tabpanel"
+                     aria-labelledby="permTab-{{ block.key }}" tabindex="0">
+                  <section class="border rounded p-3">
+                    <h3 class="h6 mb-2 d-flex align-items-center gap-2">
+                      <i class="bi {{ block.icon }}" aria-hidden="true"></i>
+                      <span>{{ block.title }}</span>
+                      <span class="ms-auto fg-3 small fw-normal">已选 {{ block.selected_count }} / {{ block.total_count }} 项</span>
+                    </h3>
+                    <div class="d-flex flex-column">
+                      {% for item in block.items %}
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2{% if not forloop.last %} border-bottom{% endif %}">
+                          <div class="min-w-0">
+                            <div class="small fw-semibold">{{ item.label }}</div>
+                            {% if item.hint %}<div class="fg-3 small">{{ item.hint }}</div>{% endif %}
+                          </div>
+                          <div class="flex-shrink-0">
+                            {% if item.kind == 'select' %}
+                              <select class="form-control form-control-sm" name="{{ item.field }}" id="{{ item.field }}"
+                                      aria-label="{{ item.label }}">
+                                {% for opt in item.options %}
+                                  <option value="{{ opt.value }}"{% if opt.selected %} selected{% endif %}
+                                          {% if not opt.allowed and not opt.selected %} disabled title="当前账号无此权限"{% endif %}>{{ opt.label }}</option>
+                                {% endfor %}
+                              </select>
+                            {% else %}
+                              <label class="switch" title="{{ item.label }}">
+                                <input type="checkbox" role="switch" id="perm_{{ item.key }}" name="perm"
+                                       value="{{ item.key }}"{% if item.checked %} checked{% endif %}
+                                       aria-label="{{ item.label }}"
+                                       {% if item.disabled %} disabled title="当前账号无此权限"{% endif %}>
+                              </label>
+                            {% endif %}
+                          </div>
+                        </div>
+                      {% endfor %}
                     </div>
-                  {% endfor %}
+                  </section>
                 </div>
-              </section>
+              {% endfor %}
             </div>
-          {% endfor %}
+          </div>
         </div>
       </form>
       {% if not active_builtin %}

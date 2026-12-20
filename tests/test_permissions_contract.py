@@ -63,3 +63,15 @@ def test_permission_blocks_use_mixed_controls_and_select_mapping():
         "rundown.use",
     }
     assert select_perms_from_post(Post({"perm": ["docs.view"]})) == set()
+
+
+def test_permission_blocks_include_nav_icons_and_counts():
+    blocks = build_permission_blocks(
+        {"docs.view", "docs.edit.any"}, set(perms_cat.ALL_PERMS)
+    )
+    assert all(block["icon"].startswith("bi-") for block in blocks)
+    docs = next(block for block in blocks if block["key"] == "docs")
+    assert docs["selected_count"] == 2
+    assert docs["total_count"] == 11
+    assert sum(block["selected_count"] for block in blocks) == 2
+    assert sum(block["total_count"] for block in blocks) == len(perms_cat.ALL_PERMS)

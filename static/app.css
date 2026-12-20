@@ -2315,3 +2315,36 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .rev-excerpt-sep { color: var(--bs-fg-3); }
 .rev-excerpt-more { color: var(--bs-fg-3); font-size: .74rem; }
 .doc-review-latest { margin: .35rem 0 0; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }
+
+/* ---------- 权限设置：区块竖排导航与内容面板（BS6 nav-pills-vertical + Tab） ---------- */
+.app-perm-nav {
+  display: flex;
+  width: 100%;
+  border-radius: var(--bs-radius-7);
+}
+.app-perm-nav .nav-link {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  border-radius: var(--bs-radius-5);
+  text-align: start;
+  line-height: 1.35;
+  white-space: normal;
+}
+.app-perm-nav .app-perm-count {
+  flex-shrink: 0;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (width < 768px) {
+  .app-perm-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .app-perm-nav .nav-link {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
