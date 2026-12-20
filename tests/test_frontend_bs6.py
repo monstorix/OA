@@ -595,7 +595,8 @@ def test_pagination_jump_stays_compact():
 @pytest.mark.unit
 def test_copy_avoids_mechanical_wording():
     """界面说明文字避免「XX负责做什么 / 用来做什么」式机器腔。"""
-    banned = ("系统负责", "只负责", "用来", "补位", "幂等", "映射入口", "二次展开")
+    banned = ("系统负责", "只负责", "用来", "补位", "幂等", "映射入口", "二次展开",
+              "附属设施", "权限位", "灰色项", "以下组合")
     hits: list[str] = []
     for base, _dirs, names in os.walk(TEMPLATES):
         for name in names:

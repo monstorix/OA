@@ -172,7 +172,7 @@ def user_list(request):
         "missing": "用户不存在。",
         "inuse": "该用户仍关联稿件（主记者或合作记者），请先在稿件中改派后再删除。",
         "self": "不能删除当前登录账号。",
-        "lastadmin": "至少保留一名管理员，不能删除最后一名管理员。",
+        "lastadmin": "至少保留一名能管理权限的账号。",
         "no_selection": "请先勾选要处理的账号。",
         "denied": "无权操作权限高于当前账号的账号。",
         "no_group": "当前账号没有可授予的身份组，无法新增账号。",
@@ -580,7 +580,7 @@ def site_settings(request):
             elif any(ch in name_value for ch in '"<>\r\n'):
                 message, danger = "站点名称不能包含引号、尖括号或换行", True
             elif not score_raw.isdigit() or not (1 <= int(score_raw) <= 100):
-                message, danger = "稿件总分须为 1-100 的整数", True
+                message, danger = "稿件满分须为 1-100 的整数", True
             else:
                 try:
                     siteconfig.set_site_values({

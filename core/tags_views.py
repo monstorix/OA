@@ -551,7 +551,7 @@ def tag_rules(request):
     if (request.GET.get("deleted") or "") == "1":
         ok_msg = "归类规则已删除。"
     if (request.GET.get("err") or "") == "perm":
-        msg = "当前账号没有批量归类权限（需要「旧稿批量归类/挂接」或「批量挂接标签」权限）。"
+        msg = "当前账号没有批量归类权限，需要「批量挂接标签」权限。"
     if (request.GET.get("err") or "") == "norule":
         msg = "没有可用的归类规则，请先配置规则。"
     if (request.GET.get("applied") or "") == "1":

@@ -173,7 +173,7 @@
                 <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=all&amp;reporter={{ r.id }}"
                    title="在稿件库看此人的热区与冷备">全部</a>
               {% else %}
-                <span class="fg-3 small" title="查看稿件库需要「查看稿件库」权限">—</span>
+                <span class="fg-3 small" title="需要「查看稿件库」权限">—</span>
               {% endif %}
             </td>
           </tr>
@@ -217,7 +217,7 @@
     <form method="post" action="{% url 'archive_apply' %}" class="app-list-actions">
       {% csrf_token %}
       <input type="hidden" name="action" value="set_include">
-      <label class="switch" title="站点级开关：开启后稿件库、检索等默认查询会带出冷备稿">
+      <label class="switch" title="站点级开关：开启后稿件库、检索等默认查询将包含冷备稿">
         <input type="checkbox" role="switch" id="inc" name="on" value="1"
                {% if include_archived %}checked{% endif %}>
       </label>

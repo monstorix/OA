@@ -58,7 +58,7 @@
       deleteBtn.disabled = none;
       deleteBtn.setAttribute('data-confirm',
         '将尝试删除所选 ' + picked.length + ' 个账号（其中 ' + deletable +
-        ' 个无稿件关联）；仍关联稿件或受保护的账号会自动跳过，删除后不可恢复。确定？');
+        ' 个无稿件关联）；当前登录账号、权限更高的账号或仍关联稿件的账号会自动跳过，删除后不可恢复。确定？');
     }
 
     if (all) {

@@ -252,7 +252,7 @@ def score_page(request):
     adv_count = sum(1 for value in (reporter_filter, tag_filter) if value)
     filter_hint = ""
     if not is_editor and reporter_filter and reporter_filter != request.user.id:
-        filter_hint = "记者账号只能查看本人参与的稿件，选择其他记者时结果为空。"
+        filter_hint = "当前离线范围仅限本人参与的稿件，选择其他记者时结果为空。"
     scorable_names = "、".join(
         item["name"] for item in platform_service.scorable_platforms()
     )
@@ -395,7 +395,7 @@ def _report_groups(start: date, end: date, user=None):
 @login_required
 def score_report(request):
     if not rbac.has_perm(request.user, "scores.edit"):
-        return HttpResponse("仅编辑与管理员可导出报表", status=403)
+        return HttpResponse("无月报导出权限", status=403)
     month = _month_norm(request.GET.get("m"))
     start, end, _, _ = _month_bounds(month)
     groups = _report_groups(start, end, request.user)

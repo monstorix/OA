@@ -35,7 +35,7 @@ UI_BLOCKS: tuple[dict, ...] = (
              "hint": "进入稿件库并查看可见范围内的稿件"},
             {"kind": "switch", "key": "docs.create", "label": "新建稿件"},
             _select(
-                "choice_docs_edit", "编辑稿件", "控制可修改的稿件范围；任意稿件包含本人稿件",
+                "choice_docs_edit", "编辑稿件", "可修改的稿件范围；「任意稿件」包含本人稿件",
                 (
                     _option("none", "不可编辑", ()),
                     _option("own", "仅本人参与或上稿", ("docs.edit.own",), "docs.edit.own"),
@@ -43,16 +43,16 @@ UI_BLOCKS: tuple[dict, ...] = (
                 ),
             ),
             {"kind": "switch", "key": "docs.review", "label": "审稿",
-             "hint": "通过/不通过/复审；仍需匹配审核流程阶段的身份组"},
+             "hint": "通过、不通过或复审；审核流程可限定处理身份组"},
             {"kind": "switch", "key": "docs.delete", "label": "删除稿件",
              "hint": "删除后进入回收站"},
             {"kind": "switch", "key": "docs.export", "label": "导出与打印",
              "hint": "打印、下载文档与导出审播单"},
             {"kind": "switch", "key": "docs.tag", "label": "批量挂接标签",
-             "hint": "稿件库批量归类/挂接标签；标签库「旧稿批量归类」按钮也需此项"},
+             "hint": "稿件库「归类」与标签库的规则补齐、清理重建"},
             _select(
                 "choice_docs_recycle", "回收站",
-                "稿件库页头的附属设施；控制查看与恢复/彻底删除",
+                "查看、恢复或彻底删除已删除稿件",
                 (
                     _option("none", "不可访问", ()),
                     _option("view", "只读查看", ("docs.recycle.view",), "docs.recycle.view"),
@@ -64,7 +64,7 @@ UI_BLOCKS: tuple[dict, ...] = (
                 ),
             ),
             {"kind": "switch", "key": "docs.archive.manage", "label": "存储池归档",
-             "hint": "按记者/日期批量移入冷备池或还原"},
+             "hint": "按记者或日期批量移入冷备池或还原"},
         ),
     },
     {
@@ -74,7 +74,8 @@ UI_BLOCKS: tuple[dict, ...] = (
         "items": (
             {"kind": "switch", "key": "search.use", "label": "稿件检索"},
             _select(
-                "choice_search_scope", "可见范围", "列表、检索与计分共用；本组=共享任一身份组",
+                "choice_search_scope", "可见范围",
+                "列表、检索与计分共用；本组为与本人共享任一身份组的同事",
                 (
                     _option("own", "仅本人参与或上稿", ()),
                     _option("group", "本人与本组同事", ("search.scope.group",), "search.scope.group"),
@@ -86,7 +87,7 @@ UI_BLOCKS: tuple[dict, ...] = (
                 ),
             ),
             _select(
-                "choice_scores", "稿件计分", "编辑包含过审查看与月报导出",
+                "choice_scores", "稿件计分", "「查看与编辑」含月报导出",
                 (
                     _option("none", "不可用", ()),
                     _option("view", "只读查看", ("scores.view",), "scores.view"),
@@ -103,7 +104,7 @@ UI_BLOCKS: tuple[dict, ...] = (
             {"kind": "switch", "key": "docform.use", "label": "审播单输出",
              "hint": "审播单拣选、打印与导出"},
             _select(
-                "choice_rundown", "串联单", "编排与删除包含查看、打印与导出",
+                "choice_rundown", "串联单", "「可编排与删除」同时具备查看、打印与导出",
                 (
                     _option("none", "不可用", ()),
                     _option("use", "查看、打印与导出", ("rundown.use",), "rundown.use"),
@@ -122,9 +123,9 @@ UI_BLOCKS: tuple[dict, ...] = (
         "icon": "bi-tags",
         "items": (
             {"kind": "switch", "key": "tags.manage", "label": "标签库维护",
-             "hint": "标签库、智能归类规则、平台显示与清理重建；执行旧稿归类还需「批量挂接标签」"},
+             "hint": "标签维护、智能归类、平台设置与清理重建；补齐旧稿或重建还需「批量挂接标签」"},
             {"kind": "switch", "key": "templates.manage", "label": "模板工作台",
-             "hint": "表单类型、文件模板、公共令牌与栏目字典"},
+             "hint": "表单类型、文件模板、令牌手册与栏目字典"},
         ),
     },
     {
@@ -135,17 +136,17 @@ UI_BLOCKS: tuple[dict, ...] = (
             {"kind": "switch", "key": "sysinfo.view", "label": "管理概览",
              "hint": "进入管理概览页与运行环境信息"},
             {"kind": "switch", "key": "users.manage", "label": "账号管理",
-             "hint": "新增/编辑/删除账号与按账号归档稿件"},
+             "hint": "新增、编辑、删除账号，以及按账号批量归档或还原稿件"},
             {"kind": "switch", "key": "roles.manage", "label": "权限设置",
              "hint": "身份组、权限配置与按用户指派"},
             {"kind": "switch", "key": "review.manage", "label": "审核流程配置",
              "hint": "审核流程、阶段身份组绑定与常用意见"},
             {"kind": "switch", "key": "site.manage", "label": "站点设置",
-             "hint": "站点名称、稿件满分、Logo、背景与配色主题"},
+             "hint": "站点名称、稿件满分、Logo、登录页背景与配色主题"},
             {"kind": "switch", "key": "api.manage", "label": "API 管理",
              "hint": "对外只读接口令牌签发、编辑与吊销"},
             {"kind": "switch", "key": "migrate.run", "label": "迁移体检（已停用）",
-             "hint": "页面已退役，仅保留权限位兼容历史配置"},
+             "hint": "该功能已下线，保留此项仅为兼容旧配置"},
         ),
     },
 )

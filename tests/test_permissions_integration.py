@@ -332,7 +332,7 @@ def test_roles_page_blocks_privilege_escalation_and_self_lockout(db):
         "perm": ["roles.manage", "docs.delete"],
     })
     assert overreach.status_code == 200
-    assert "不能授予超出当前账号权限的权限" in overreach.content.decode("utf-8")
+    assert "不能授予自身未持有的权限" in overreach.content.decode("utf-8")
     assert rbac.group_spec("role_deputy", force=True)["perms"] == {
         "roles.manage", "users.manage",
     }
@@ -367,7 +367,7 @@ def test_roles_page_blocks_privilege_escalation_and_self_lockout(db):
         "action": "save_users", "user:%d" % deputy.id: "reporter",
     })
     assert deputy_demote.status_code == 200
-    assert "不能授予超出当前账号权限" in deputy_demote.content.decode("utf-8")
+    assert "超出当前账号权限范围" in deputy_demote.content.decode("utf-8")
     assert rbac.group_key_for(OAUser.objects.get(pk=deputy.id)) == "role_deputy"
 
 

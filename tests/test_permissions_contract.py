@@ -75,3 +75,18 @@ def test_permission_blocks_include_nav_icons_and_counts():
     assert docs["total_count"] == 11
     assert sum(block["selected_count"] for block in blocks) == 2
     assert sum(block["total_count"] for block in blocks) == len(perms_cat.ALL_PERMS)
+
+
+def test_permission_copy_avoids_internal_wording():
+    """权限页文案面向管理员，不照搬内部实现/评审表述。"""
+    texts: list[str] = []
+    for block in UI_BLOCKS:
+        texts.append(block["title"])
+        for item in block["items"]:
+            texts.append(item["label"])
+            texts.append(item.get("hint", ""))
+            if item["kind"] == "select":
+                texts.extend(option["label"] for option in item["options"])
+    joined = "\n".join(texts)
+    for phrase in ("附属设施", "权限位", "本组=", "仍需匹配", "包含查看", "兼容历史配置"):
+        assert phrase not in joined, "权限文案含内部表述：%s" % phrase

@@ -52,7 +52,7 @@ def _validate_group_perms(actor, key: str, requested: set[str],
                           creating: bool) -> str:
     actor_perms = rbac.permissions_for(actor)
     if not requested <= actor_perms:
-        return "不能授予超出当前账号权限的权限。"
+        return "不能授予自身未持有的权限。"
     if creating:
         return ""
     if not rbac.can_manage_group(actor, key):
@@ -96,7 +96,7 @@ def _save_user_groups(request) -> str:
         # 兼容旧的「默认：记者」空值提交（清空显式组 → 回退 reporter）
         effective = values or ["reporter"]
         if any(key not in manageable_keys for key in effective):
-            return "不能授予超出当前账号权限或无效的身份组。"
+            return "身份组无效或超出当前账号权限范围。"
         target = OAUser.objects.filter(pk=uid).first()
         if target is None:
             continue
@@ -140,7 +140,7 @@ def _save_user_groups_bulk(request) -> str:
         return "请至少选择一个身份组。"
     manageable_keys = {row["key"] for row in _manageable_rows(actor)}
     if any(key not in manageable_keys for key in groups):
-        return "不能授予超出当前账号权限或无效的身份组。"
+        return "身份组无效或超出当前账号权限范围。"
     targets = list(OAUser.objects.filter(id__in=ids).order_by("id"))
     if not targets:
         return "请先勾选要调整的账号。"

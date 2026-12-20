@@ -1021,7 +1021,7 @@ def doc_save(request, doc_id: int = 0):
         if not _own_ok(user, doc):
             return _message_page(
                 request,
-                "无权限修改该稿件：记者仅能编辑自己参与或上稿的稿件",
+                "无权限修改该稿件：仅可编辑本人参与或上稿的稿件",
                 doc_id,
                 danger=False,
                 status=403,

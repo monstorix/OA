@@ -92,7 +92,7 @@
         {% if perm_restricted %}
           <p class="app-inline-note mb-3">
             <i class="bi bi-info-circle" aria-hidden="true"></i>
-            <span>当前账号只能授予自身持有的权限，灰色项不可勾选。</span>
+            <span>当前账号只能授予自身持有的权限，未持有的权限不可勾选。</span>
           </p>
         {% endif %}
 
@@ -116,7 +116,7 @@
                   <i class="bi {{ block.icon }}" aria-hidden="true"></i>
                   <span class="flex-grow-1 min-w-0 text-start text-truncate">{{ block.title }}</span>
                   <span class="badge badge-subtle theme-secondary app-perm-count d-none md:d-inline-flex"
-                        title="已选 {{ block.selected_count }} / {{ block.total_count }} 项权限">{{ block.selected_count }}/{{ block.total_count }}</span>
+                        title="本组权限 {{ block.selected_count }} / {{ block.total_count }} 项">{{ block.selected_count }}/{{ block.total_count }}</span>
                 </button>
               {% endfor %}
             </nav>
@@ -131,7 +131,7 @@
                     <h3 class="h6 mb-2 d-flex align-items-center gap-2">
                       <i class="bi {{ block.icon }}" aria-hidden="true"></i>
                       <span>{{ block.title }}</span>
-                      <span class="ms-auto fg-3 small fw-normal">已选 {{ block.selected_count }} / {{ block.total_count }} 项</span>
+                      <span class="ms-auto fg-3 small fw-normal">{{ block.selected_count }} / {{ block.total_count }} 项权限</span>
                     </h3>
                     <div class="d-flex flex-column">
                       {% for item in block.items %}
@@ -200,7 +200,7 @@
         <div class="card card-body">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <h2 class="h5 mb-0">按用户指派</h2>
-            <span class="app-list-hint">点击「调整分组」可多选；勾选账号后可批量统一设置身份组</span>
+            <span class="app-list-hint">点击「调整分组」可多选身份组；勾选账号后可批量统一设置</span>
           </div>
           <div class="table-responsive">
             <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked mobile-compact roles-users-table">
@@ -277,7 +277,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
         </div>
         <div class="dialog-body">
-          <p class="small fg-3 mb-3">将把所选 <strong id="bulkAssignTargetCount">0</strong> 个账号的身份组统一设为以下组合（覆盖原有身份组）：</p>
+          <p class="small fg-3 mb-3">将把所选 <strong id="bulkAssignTargetCount">0</strong> 个账号的身份组统一设为以下身份组（覆盖原有设置）：</p>
           <div class="d-flex flex-wrap gap-3">
             {% for g in groups %}
               <div class="form-field">
@@ -377,8 +377,8 @@
       <li>在左侧选择身份组，勾选所需权限并保存，立即生效。</li>
       <li>账号默认归入「记者」组；需要例外时通过「按用户指派」调整，可同时选择多个身份组，权限按并集生效。</li>
       <li>新增岗位请点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
-      <li>只能授予不超过当前账号自身权限的身份组与权限；不能移除自己的「权限设置」权限，且全站至少保留一名可管理权限的账号。</li>
-      <li>「审核流程」由独立的「审核流程配置」权限控制，不再随权限设置自动获得。</li>
+      <li>只能授予自身权限范围内的身份组与权限；不能移除自己的「权限设置」权限，且全站至少保留一名可管理权限的账号。</li>
+      <li>「审核流程配置」是独立权限，需单独授予。</li>
     </ol>
     <p class="fg-3 small mb-0">内置组（管理员 / 编辑 / 记者）不可删除，但权限可调整。</p>
   </div>
