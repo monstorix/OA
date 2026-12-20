@@ -1,6 +1,6 @@
 """可见范围：从 tools/regress.py 的 scope 组原生化。
 
-覆盖 own / group / all 三种授权在检索、列表、预览、冷备池开关上的端到端效果。
+覆盖 own / group / all 三种授权在检索、列表、只读查看、冷备池开关上的端到端效果。
 默认不执行：
     pytest -m realdata --ds=oa.settings_postgres tests/test_scope_realdata.py
 """
@@ -77,11 +77,12 @@ def _search(client, keyword: str) -> str:
 
 
 def test_own_scope_default(scope_env):
-    other_link = 'data-pv="%d"' % scope_env["other_doc"].id
+    other_link = "/docs/%d/edit/" % scope_env["other_doc"].id
     assert other_link not in _search(scope_env["client"], OTHER), "仅本人范围却检索到他人稿件"
-    assert 'data-pv="%d"' % scope_env["own_doc"].id in _search(scope_env["client"], OWN)
-    preview = scope_env["client"].get("/docs/%d/preview/" % scope_env["other_doc"].id)
-    assert preview.status_code == 404, "预览他人稿件应 404"
+    assert "/docs/%d/edit/" % scope_env["own_doc"].id in _search(scope_env["client"], OWN)
+    assert scope_env["client"].get(
+        "/docs/%d/preview/" % scope_env["other_doc"].id
+    ).status_code == 404, "旧预览接口应已移除"
 
 
 def test_page_shows_current_scope(scope_env):
@@ -97,9 +98,9 @@ def test_all_scope(scope_env):
     rbac.bust_cache()
     assert doc_scope.scope_of(scope_env["reporter"]) == doc_scope.SCOPE_ALL
     html = _search(scope_env["client"], OTHER)
-    assert 'data-pv="%d"' % scope_env["other_doc"].id in html
+    assert "/docs/%d/edit/" % scope_env["other_doc"].id in html
     assert scope_env["client"].get(
-        "/docs/%d/preview/" % scope_env["other_doc"].id).status_code == 200
+        "/docs/%d/edit/" % scope_env["other_doc"].id).status_code == 200
 
 
 def test_group_scope(scope_env):
@@ -110,7 +111,7 @@ def test_group_scope(scope_env):
     rbac.bust_cache()
     assert doc_scope.scope_of(scope_env["reporter"]) == doc_scope.SCOPE_GROUP
     html = _search(scope_env["client"], OTHER)
-    assert 'data-pv="%d"' % scope_env["other_doc"].id not in html, "本组范围却看到外组稿件"
+    assert "/docs/%d/edit/" % scope_env["other_doc"].id not in html, "本组范围却看到外组稿件"
 
 
 def test_list_uses_same_scope(scope_env):
@@ -126,9 +127,10 @@ def test_list_uses_same_scope(scope_env):
     )
     rbac.bust_cache()
     html = client.get("/docs/").content.decode("utf-8", "replace")
-    assert 'data-pv="%d"' % scope_env["other_doc"].id in html, "授予 all 后未出现阅读入口"
-    assert ours not in html, "无编辑权却仍渲染编辑链接"
-    assert client.get("/docs/%d/preview/" % scope_env["other_doc"].id).status_code == 200
+    assert ours in html, "授予 all 后未出现只读查看入口"
+    assert "只读查看（不可修改）" in html, "无编辑权却显示为可编辑"
+    assert "data-pv=" not in html, "旧预览入口未清理"
+    assert client.get("/docs/%d/edit/" % scope_env["other_doc"].id).status_code == 200
 
 
 def test_archive_pool_toggle(scope_env):
@@ -143,14 +145,14 @@ def test_archive_pool_toggle(scope_env):
     try:
         html = client.get("/docs/").content.decode("utf-8", "replace")
         assert POOL not in html, "自己的冷备稿仍出现在列表"
-        assert 'data-pv="%d"' % other.id not in html, "他人冷备稿出现在列表"
+        assert "/docs/%d/edit/" % other.id not in html, "他人冷备稿出现在列表"
         assert "当前可见范围" in html
 
         SiteSetting.objects.update_or_create(
             setting_key="archive_include", defaults={"setting_value": "1"})
         html = client.get("/docs/").content.decode("utf-8", "replace")
         assert POOL in html, "开关开启后自己的冷备稿不可见"
-        assert 'data-pv="%d"' % other.id not in html, "开关绕过了 scope"
+        assert "/docs/%d/edit/" % other.id not in html, "开关绕过了 scope"
 
         SiteSetting.objects.update_or_create(
             setting_key="archive_include", defaults={"setting_value": "0"})

@@ -283,11 +283,13 @@ def test_doc_history_visible_for_view_scope(db):
     assert page.status_code == 200
     html = page.content.decode("utf-8")
     assert "稿件记录" in html
-    assert "返回稿件库" in html
+    assert "返回查看" in html
     assert "返回编辑" not in html
-    # 无编辑权时列表提供记录入口，而不是引导进编辑页
+    # 无编辑权时列表入口指向只读查看页；记录页再从查看页进入
     list_html = scoped_client.get(reverse("docs_list")).content.decode("utf-8")
-    assert reverse("docs_history", args=[doc.id]) in list_html
+    assert reverse("docs_edit", args=[doc.id]) in list_html
+    assert "只读查看（不可修改）" in list_html
+    assert "data-pv=" not in list_html
 
 
 def test_manage_home_cards_follow_permissions(db):

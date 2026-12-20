@@ -2,7 +2,7 @@
 
 - 条件全部来自 URL（多标签页互不干扰、可刷新/收藏/分享）；
 - 关键字对 DocTitlePlain / DocPlain 生成列做空白不敏感匹配；
-- 记者可检索全站稿件，本人/合作稿件给「编辑」，其余给只读预览。
+- 可见范围内按编辑权区分「编辑」与只读「查看」（统一进只读编辑页）。
 """
 
 from __future__ import annotations
@@ -13,8 +13,7 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import F, OuterRef, Subquery
-from django.http import Http404
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import render
 from django.utils.html import escape
 from django.views.decorators.http import require_GET
 
@@ -25,7 +24,6 @@ from core.models import Doc, DocReporter, DocTag, OAUser, Tag
 from core import office_pdf, platforms as platform_service, rbac, search_index
 from core import review as review_service
 from core import scope as doc_scope
-from core import htmlsan
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
 
 SPACE_RE = re.compile(r"[\t\n\v\f\r \u3000]+")
@@ -188,8 +186,9 @@ def doc_search(request):
         tags = tag_map(doc_ids)
         collaborators = collaborator_map(doc_ids)
 
+        can_edit_own = rbac.has_perm(user, "docs.edit.own")
         own_ids: set[int] = set()
-        if not is_editor and doc_ids:
+        if not is_editor and can_edit_own and doc_ids:
             own_ids = set(
                 DocReporter.objects.filter(
                     doc_id__in=doc_ids, user_id=user.id
@@ -202,7 +201,10 @@ def doc_search(request):
             status = state["status"]
             dtype = doc.platform_id or platform_service.default_code()
             platform = platform_service.platform_for_doc(doc.platform)
-            own = is_editor or doc.reporter_id == user.id or doc.id in own_ids
+            can_edit = is_editor or (
+                can_edit_own
+                and (doc.reporter_id == user.id or doc.id in own_ids)
+            )
             rows.append(
                 {
                     "id": doc.id,
@@ -227,7 +229,7 @@ def doc_search(request):
                     "tags": tags.get(doc.id, []),
                     "extra_count": collaborators.get(doc.id, {}).get("count", 0),
                     "extra_names": "、".join(collaborators.get(doc.id, {}).get("names", [])),
-                    "own": own,
+                    "can_edit": can_edit,
                 }
             )
 
@@ -298,6 +300,10 @@ def doc_search(request):
             batch_msg = f"已为 {request.GET.get('tagged')} 篇稿件挂接标签。"
     elif request.GET.get("tagged") == "bad":
         batch_msg = "标签无效，未执行挂接。"
+    denied_msg = (
+        "无权查看该稿件：不在当前可见范围内"
+        if (request.GET.get("denied") or "") == "view" else ""
+    )
 
     return render(
         request,
@@ -335,51 +341,6 @@ def doc_search(request):
             "adv_active": bool(adv_count),
             "adv_count": adv_count,
             "batch_msg": batch_msg,
+            "denied_msg": denied_msg,
         },
     )
-
-@require_GET
-@login_required
-def doc_preview(request, doc_id: int):
-    # 回收站里的稿子直接当不存在（避免软删后还能通过直链读到正文）
-    doc = get_object_or_404(
-        Doc.objects.select_related("platform"), pk=doc_id, deleted_at__isnull=True)
-    # 预览走与检索相同的可见范围：越权访问一律按「不存在」处理，避免探测
-    if not rbac.has_perm(request.user, "search.use") or not doc_scope.can_see(request.user, doc):
-        raise Http404
-    platform = platform_service.platform_for_doc(doc.platform)
-    review_state = review_service.basic_state(doc)
-    status = review_state["status"]
-    reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or "未知记者"
-    tags = tag_map([doc.id]).get(doc.id, [])
-    content = htmlsan.clean(doc.content or "")
-    response = render(
-        request,
-        "search/preview.html",
-        {
-            "doc": doc,
-            "title": doc.title or "",
-            "reporter": reporter,
-            "play_date": fmt_play_date(doc.play_at),
-            "submit_time": fmt_datetime(doc.submitted_at),
-            "platform_name": platform["name"],
-            "platform_color": platform["color"],
-            "platform_icon": platform["icon"],
-            "tags": tags,
-            "status": status,
-            "status_text": review_state["status_text"],
-            "status_tip": review_state["status_tip"],
-            "review_stale": review_state["stale"],
-            "review_stale_tip": review_state["stale_tip"],
-            "review_approved_ver": review_state["approved_ver"],
-            "review_ver": review_state["ver"],
-            "content": content,
-        },
-    )
-    # 正文敏感：禁止任何缓存（v1/docexport.asp 经验——防陈旧正文与越权缓存）
-    response["Cache-Control"] = "no-store"
-    response["Content-Security-Policy"] = (
-        "sandbox; default-src 'none'; style-src 'unsafe-inline'; "
-        "img-src * data:; font-src * data:"
-    )
-    return response

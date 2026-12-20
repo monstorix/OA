@@ -37,16 +37,18 @@ def _preclean(admin_client):
     yield
 
 
-def test_preview_sanitizes_content(admin_client, admin_uid):
+def test_preview_routes_to_readonly_page_and_escapes_content(admin_client, admin_uid):
     doc = Doc.objects.create(
         title=MARKER + " xss",
         content="<p>ok</p><script>alert(1)</script><img src=x onerror=alert(1)>",
         reporter_id=admin_uid, platform_id="standard", status=0, ver=1, submitted_at=datetime.now(),
     )
     try:
-        html = admin_client.get("/docs/%d/preview/" % doc.id).content.decode("utf-8", "replace")
-        assert "<script" not in html.lower(), "预览页仍输出 <script"
-        assert "onerror" not in html.lower(), "预览页仍输出事件属性"
+        # 旧预览接口已移除；正文统一在编辑/只读页按清洗结果转义输出
+        assert admin_client.get("/docs/%d/preview/" % doc.id).status_code == 404
+        html = admin_client.get("/docs/%d/edit/" % doc.id).content.decode("utf-8", "replace")
+        assert "<script>alert(1)</script>" not in html, "编辑页仍输出原始 <script"
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html, "正文未按清洗结果转义"
         assert "ok" in html, "正常正文被误删"
     finally:
         Doc.objects.filter(pk=doc.id).delete()
@@ -217,7 +219,7 @@ def test_soft_delete_and_restore(admin_client, admin_uid):
         html = admin_client.get("/docs/recycle/").content.decode("utf-8", "replace")
         assert MARKER + " del" in html, "回收站未列出软删稿件"
         assert admin_client.get("/docs/%d/preview/" % doc.id).status_code == 404, \
-            "软删稿件仍可直接预览"
+            "旧预览接口应已移除"
         doclist.restore(doc.id)
         assert Doc.objects.filter(pk=doc.id, deleted_at__isnull=True).exists()
     finally:

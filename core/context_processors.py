@@ -37,7 +37,7 @@ NAV_SECTIONS = (
               "recycle_restore", "recycle_purge",
               "docform_print", "docform_docx", "docform_pdf", "docform_xlsx"},
              "docs.view"),
-            ("doc_search", "稿件检索", "bi-search", {"doc_search", "doc_preview"}, "search.use"),
+            ("doc_search", "稿件检索", "bi-search", {"doc_search"}, "search.use"),
 
             ("scores", "稿件计分", "bi-star",
              {"scores", "scores_save", "score_save", "score_report"}, "scores.view"),

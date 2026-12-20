@@ -11,11 +11,12 @@ import json
 import re
 
 from datetime import datetime, time, timedelta
+from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -47,6 +48,18 @@ _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 # 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
 # 作者管理弹窗中；全部稿件已冷备且久未投稿的账号默认收起，搜索或勾选「显示全部」可查。
 REPORTER_ACTIVE_DAYS = 180
+
+
+def _safe_next_path(raw: str) -> str:
+    """只接受稿件库/检索页的站内返回地址，避免开放重定向。"""
+    value = (raw or "").strip()
+    if not value or value.startswith("//"):
+        return ""
+    if any(ch in value for ch in ("\\", "\r", "\n")):
+        return ""
+    if value.startswith(("/docs/", "/search/")):
+        return value
+    return ""
 
 
 def _tab_key(request) -> str:
@@ -370,17 +383,22 @@ def doc_edit(request, doc_id: int = 0):
     bound_ids: list[int] = []
     scores: dict[int, str] = {}
     read_only = False
+    next_path = _safe_next_path(request.GET.get("next"))
+    back_url = next_path or reverse("docs_list")
+    back_label = "返回检索" if next_path.startswith("/search/") else "返回稿件库"
 
     if doc_id:
         doc = get_object_or_404(Doc, pk=doc_id)
         if not _own_ok(user, doc):
             from core import scope as doc_scope
 
-            if not (
-                _rbac.has_perm(user, "docs.view")
-                and doc_scope.can_see(user, doc)
-            ):
+            if not doc_scope.can_read(user, doc):
+                if (_rbac.has_perm(user, "search.use")
+                        and not _rbac.has_perm(user, "docs.view")):
+                    return redirect(reverse("doc_search") + "?denied=view")
                 return redirect(reverse("docs_list") + "?denied=edit")
+            if doc.deleted_at is not None:
+                raise Http404
             read_only = True
 
         title = doc.title or ""
@@ -622,6 +640,9 @@ def doc_edit(request, doc_id: int = 0):
             "doc_id": doc_id,
             "is_new": doc_id == 0,
             "read_only": read_only,
+            "next_path": next_path,
+            "back_url": back_url,
+            "back_label": back_label,
             "title": title,
             "content": content,
             "doc_type": doc_platform or current_platform["code"],
@@ -680,14 +701,20 @@ def doc_edit(request, doc_id: int = 0):
 @login_required
 def doc_history(request, doc_id: int):
     """稿件记录独立页：审核与修改记录按时间合并为时间线，可按分类切换。"""
-    denied = require_perm(request, "docs.view", raise_exception=True)
-    if denied:
-        return denied
     doc = get_object_or_404(Doc, pk=doc_id)
     from core import scope as doc_scope
-    if not doc_scope.can_see(request.user, doc):
+    if not doc_scope.can_read(request.user, doc):
+        if (_rbac.has_perm(request.user, "search.use")
+                and not _rbac.has_perm(request.user, "docs.view")):
+            return redirect(reverse("doc_search") + "?denied=view")
         return redirect(reverse("docs_list") + "?denied=view")
+    if doc.deleted_at is not None:
+        raise Http404
     can_edit = _own_ok(request.user, doc)
+    next_path = _safe_next_path(request.GET.get("next"))
+    edit_url = reverse("docs_edit", args=[doc_id])
+    if next_path:
+        edit_url += "?" + urlencode({"next": next_path})
 
     tab = (request.GET.get("tab") or "all").strip()
     if tab not in ("all", "review", "rev"):
@@ -749,6 +776,9 @@ def doc_history(request, doc_id: int):
             "tab_total": tab_total,
             "limited": limited,
             "can_edit": can_edit,
+            "next_path": next_path,
+            "back_url": edit_url,
+            "back_label": "返回编辑" if can_edit else "返回查看",
         },
     )
 

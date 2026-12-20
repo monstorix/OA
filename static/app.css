@@ -546,18 +546,6 @@ main { overflow-x: clip; }
 @media (width >= 1536px) {
   .app-table .col-aux { display: table-cell; }
 }
-/* 只读行：标题改成按钮（触发只读预览），外观与标题链接一致 */
-.app-table .col-title .app-title-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--app-accent);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.app-table .col-title .app-title-btn:hover { text-decoration: underline; }
-
 .app-table .col-title .app-title-link {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -812,13 +800,6 @@ main { overflow-x: clip; }
 /* BS6 Alpha2 已把未打开的 dialog/drawer 设为 display:none，关闭动画结束后
    才移除 [open]；不再需要 Alpha1 时代针对“隐藏弹窗仍占布局”的本地补丁。 */
 
-/* 稿件只读预览：BS6 dialog 负责尺寸/遮罩，iframe 只保留内容区高度 */
-.doc-preview-frame {
-  width: 100%;
-  height: 72vh;
-  border: 0;
-  background: #fff;
-}
 .doc-rd-append-list { max-height: min(42vh, 340px); overflow: auto; }
 .rd-pick-list { max-height: min(58vh, 520px); }
 .page-jump-input { width: 4.5rem; }

@@ -118,6 +118,7 @@
   </div>
 </form>
 
+{% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=denied_msg auto=6000 only %}
 {% include "_flash.html" with tone="success" icon="bi-check-circle" message=batch_msg auto=5000 only %}
 
 {% if 'docs.export' in permissions or 'docform.use' in permissions or 'rundown.edit' in permissions or 'docs.tag' in permissions %}
@@ -169,12 +170,10 @@
               <div class="doc-list-title">
                 <div class="doc-list-title-row">
                   <span class="doc-list-id font-tabular-nums" title="记录编号 #{{ row.id }}">#{{ row.id }}</span>
-                  {% if row.own %}
-                    <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank" title="{{ row.title }}">{{ row.title_html|safe }}</a>
-                  {% else %}
-                    <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
-                            title="{{ row.title }}（只读预览）">{{ row.title_html|safe }}</button>
-                  {% endif %}
+                  <a class="app-title-link"
+                     href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
+                     target="_blank" rel="noopener"
+                     title="{{ row.title }}{% if not row.can_edit %}（只读查看）{% endif %}">{{ row.title_html|safe }}</a>
                 </div>
                 {% include "docs/_doc_row_meta.html" with row=row only %}
               </div>
@@ -186,16 +185,21 @@
             </td>
             <td class="text-nowrap doc-op-cell col-ops" data-cell="操作">
               <div class="doc-op-actions">
-                {% if row.own %}
-                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
+                {% if row.can_edit %}
+                  <a class="btn-subtle theme-secondary btn-sm"
+                     href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
+                     target="_blank" rel="noopener"
                      title="在新窗口打开编辑页" aria-label="编辑稿件">
                     <i class="bi bi-pencil me-1"></i><span>编辑</span>
                   </a>
+                {% else %}
+                  <a class="btn-subtle theme-secondary btn-sm"
+                     href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
+                     target="_blank" rel="noopener"
+                     title="只读查看（不可修改）" aria-label="只读查看">
+                    <i class="bi bi-book me-1"></i><span>查看</span>
+                  </a>
                 {% endif %}
-                <button type="button" class="btn-subtle theme-secondary btn-sm" data-pv="{{ row.id }}"
-                        title="只读预览" aria-label="只读预览">
-                  <i class="bi bi-eye me-1"></i><span>{% if row.own %}预览{% else %}只读预览{% endif %}</span>
-                </button>
               </div>
             </td>
           </tr>
@@ -310,7 +314,6 @@
     </form>
   </dialog>
 
-{% include "partials/preview_dialog.html" %}
 {% endblock %}
 
 {% block scripts %}

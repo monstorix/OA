@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from core import docs_edit, docs_export, docs_list, search_views
+from core import docs_edit, docs_export, docs_list
 
 urlpatterns = [
     path("", docs_list.doc_list, name="docs_list"),
@@ -12,7 +12,6 @@ urlpatterns = [
     path("<int:doc_id>/edit/", docs_edit.doc_edit, name="docs_edit"),
     path("<int:doc_id>/edit-lock/", docs_edit.doc_edit_lock, name="docs_edit_lock"),
     path("<int:doc_id>/history/", docs_edit.doc_history, name="docs_history"),
-    path("<int:doc_id>/preview/", search_views.doc_preview, name="doc_preview"),
     path("print/", docs_export.doc_print, name="docs_print"),
     path("<int:doc_id>/print/", docs_export.doc_print, name="docs_print_doc"),
     path("save/<int:doc_id>/", docs_edit.doc_save, name="docs_save"),

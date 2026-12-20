@@ -148,14 +148,10 @@
                 <div class="doc-list-title">
                   <div class="doc-list-title-row">
                     <span class="doc-list-id font-tabular-nums" title="记录编号 #{{ row.id }}">#{{ row.id }}</span>
-                    {% if row.can_edit %}
-                      <a class="app-title-link" href="{% url 'docs_edit' row.id %}" target="_blank"
-                         title="{{ row.title }}">{{ row.title }}</a>
-                    {% else %}
-                      {# 只读他人稿：点标题即打开只读预览，而不是进编辑页被拒 #}
-                      <button type="button" class="app-title-link app-title-btn" data-pv="{{ row.id }}"
-                              title="{{ row.title }}（只读预览）">{{ row.title }}</button>
-                    {% endif %}
+                    <a class="app-title-link"
+                       href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
+                       target="_blank" rel="noopener"
+                       title="{{ row.title }}{% if not row.can_edit %}（只读查看）{% endif %}">{{ row.title }}</a>
                     {% if row.cold %}<span class="badge badge-subtle theme-warning">冷备</span>{% endif %}
                   </div>
                   {% include "docs/_doc_row_meta.html" with row=row only %}
@@ -200,19 +196,18 @@
               <td class="text-nowrap doc-op-cell col-ops" data-cell="操作">
                 <div class="doc-op-actions">
                   {% if row.can_edit %}
-                    <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_edit' row.id %}" target="_blank"
+                    <a class="btn-subtle theme-secondary btn-sm"
+                       href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
+                       target="_blank" rel="noopener"
                        title="在新窗口打开编辑页" aria-label="编辑稿件">
                       <i class="bi bi-pencil me-1"></i><span>编辑</span>
                     </a>
                   {% else %}
-                    {# 无编辑权（如只读他人稿）时给「阅读」而不是点进去被拒 #}
-                    <button type="button" class="btn-subtle theme-secondary btn-sm" data-pv="{{ row.id }}"
-                            title="只读预览" aria-label="只读预览">
-                      <i class="bi bi-book me-1"></i><span>阅读</span>
-                    </button>
-                    <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_history' row.id %}"
-                       target="_blank" rel="noopener" title="查看稿件记录" aria-label="稿件记录">
-                      <i class="bi bi-clock-history"></i>
+                    <a class="btn-subtle theme-secondary btn-sm"
+                       href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
+                       target="_blank" rel="noopener"
+                       title="只读查看（不可修改）" aria-label="只读查看">
+                      <i class="bi bi-book me-1"></i><span>查看</span>
                     </a>
                   {% endif %}
                   {% if 'docs.delete' in permissions %}
@@ -331,7 +326,6 @@
   </div>
 {% endif %}
 {% include "docs/_review_dialog.html" %}
-{% include "partials/preview_dialog.html" %}
 {% endblock %}
 
 {% block scripts %}

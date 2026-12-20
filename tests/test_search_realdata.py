@@ -62,19 +62,19 @@ def test_chinese_hit_and_scope(admin_client, search_docs):
     a, b = search_docs
 
     both = _page(admin_client, {"q": "1", "keyword": KW})
-    assert 'data-pv="%d"' % a.id in both, "标题命中缺失"
-    assert 'data-pv="%d"' % b.id in both, "正文命中缺失"
+    assert '/docs/%d/edit/' % a.id in both, "标题命中缺失"
+    assert '/docs/%d/edit/' % b.id in both, "正文命中缺失"
 
     title_only = _page(admin_client, {"q": "1", "keyword": KW, "scope": "title"})
-    assert 'data-pv="%d"' % a.id in title_only
-    assert 'data-pv="%d"' % b.id not in title_only, "仅标题范围误含正文命中"
+    assert '/docs/%d/edit/' % a.id in title_only
+    assert '/docs/%d/edit/' % b.id not in title_only, "仅标题范围误含正文命中"
 
     body_only = _page(admin_client, {"q": "1", "keyword": KW, "scope": "content"})
-    assert 'data-pv="%d"' % b.id in body_only
-    assert 'data-pv="%d"' % a.id not in body_only, "仅正文范围误含标题命中"
+    assert '/docs/%d/edit/' % b.id in body_only
+    assert '/docs/%d/edit/' % a.id not in body_only, "仅正文范围误含标题命中"
 
     legacy = _page(admin_client, {"ssxs": "shi", "keyword": KW})
-    assert 'data-pv="%d"' % a.id in legacy, "旧参数 ssxs 兼容性被破坏"
+    assert '/docs/%d/edit/' % a.id in legacy, "旧参数 ssxs 兼容性被破坏"
 
 
 def test_short_ascii_falls_back_to_like(admin_client):
@@ -93,4 +93,4 @@ def test_short_ascii_falls_back_to_like(admin_client):
         html = _page(admin_client, {"q": "1", "keyword": "dd", "from": day, "to": day})
     finally:
         doc.delete()
-    assert 'data-pv="%d"' % doc_id in html, "英文短词检索不到（应退化 LIKE）"
+    assert '/docs/%d/edit/' % doc_id in html, "英文短词检索不到（应退化 LIKE）"
