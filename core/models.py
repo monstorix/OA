@@ -228,6 +228,12 @@ class OAUser(AbstractBaseUser, PermissionsMixin):
         return all(self.has_perm(p, obj) for p in perms)
 
     @property
+    def group_labels(self) -> tuple[str, ...]:
+        from core import rbac
+
+        return rbac.group_labels_for(self)
+
+    @property
     def group_label(self) -> str:
         from core import rbac
 

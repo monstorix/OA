@@ -357,7 +357,7 @@ def stage_eligible(user, stage: StageSpec | None) -> bool:
         return False
     if not stage.groups:
         return True
-    return rbac.group_key_for(user) in stage.groups
+    return bool(set(rbac.group_keys_for(user)) & set(stage.groups))
 
 
 def can_act(user, doc, snapshot: ReviewSnapshot | None = None,

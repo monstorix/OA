@@ -18,10 +18,71 @@ from core.print_corrections import DOCFORM_FIELDS, RUNDOWN_HEAD_FIELDS, RUNDOWN_
 from core.tagconfig import tag_color
 
 
-class UserCreateForm(forms.Form):
-    """新建账号。
+class _MultiValueWidget(forms.SelectMultiple):
+    def value_from_datadict(self, data, files, name):
+        if hasattr(data, "getlist"):
+            return data.getlist(name)
+        value = data.get(name)
+        if isinstance(value, (list, tuple)):
+            return list(value)
+        return [] if value in (None, "") else [value]
 
-    `groups` 由视图传入（身份组列表），用于校验 `group` 是否合法——
+
+class _StringListField(forms.Field):
+    widget = _MultiValueWidget
+
+    def to_python(self, value):
+        if value is None:
+            return []
+        if not isinstance(value, (list, tuple)):
+            value = [value]
+        return [str(item).strip() for item in value if str(item).strip()]
+
+
+def _group_input(data, name: str = "groups", legacy: str = "group"):
+    """兼容旧单组字段：POST/字典只有 legacy 字段时提升为多组列表。"""
+    if data is None:
+        return data
+    if hasattr(data, "getlist"):
+        if data.getlist(name):
+            return data
+        legacy_values = [v for v in data.getlist(legacy) if str(v).strip()]
+        if not legacy_values:
+            return data
+        copied = data.copy()
+        copied.setlist(name, legacy_values)
+        return copied
+    if data.get(name):
+        return data
+    legacy_value = data.get(legacy)
+    if legacy_value in (None, ""):
+        return data
+    copied = dict(data)
+    copied[name] = (
+        list(legacy_value) if isinstance(legacy_value, (list, tuple))
+        else [legacy_value]
+    )
+    return copied
+
+
+def _clean_group_keys(raw_keys, allowed_groups) -> list[str]:
+    keys = []
+    for raw in raw_keys or []:
+        key = str(raw or "").strip()
+        if key and key not in keys:
+            keys.append(key)
+    if not keys:
+        raise forms.ValidationError("请至少选择一个身份组")
+    allowed = {item["key"] for item in allowed_groups}
+    if any(key not in allowed for key in keys):
+        raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
+    return keys
+
+
+class UserCreateForm(forms.Form):
+    """新建账号（可多选身份组）。
+
+    `groups` 由视图传入（可授予身份组列表），用于校验 `groups` 是否合法——
     避免 Form 直接依赖 rbac 配置，保持可测试性。
     """
 
@@ -29,11 +90,13 @@ class UserCreateForm(forms.Form):
     username = forms.CharField(error_messages={"required": "用户名不能为空"})
     password = forms.CharField(error_messages={"required": "密码必须为 6-32 位"})
     password2 = forms.CharField(error_messages={"required": "请再次输入密码"})
-    group = forms.CharField(error_messages={"required": "身份组无效"})
+    groups = _StringListField(
+        required=True, error_messages={"required": "请至少选择一个身份组"}
+    )
 
-    def __init__(self, *args, groups=None, **kwargs):
+    def __init__(self, data=None, *args, groups=None, **kwargs):
         self.groups = groups or []
-        super().__init__(*args, **kwargs)
+        super().__init__(_group_input(data), *args, **kwargs)
 
     def clean_username(self):
         name = (self.cleaned_data.get("username") or "").strip()
@@ -44,11 +107,8 @@ class UserCreateForm(forms.Form):
             raise forms.ValidationError("该用户名已存在，请换一个")
         return name
 
-    def clean_group(self):
-        key = (self.cleaned_data.get("group") or "").strip()
-        if key not in {item["key"] for item in self.groups}:
-            raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
-        return key
+    def clean_groups(self):
+        return _clean_group_keys(self.cleaned_data.get("groups"), self.groups)
 
     def clean(self):
         data = super().clean()
@@ -70,19 +130,21 @@ class UserCreateForm(forms.Form):
 
 
 class UserBatchCreateForm(forms.Form):
-    """批量新增账号：统一身份组与初始密码，用户名按行/逗号分隔。"""
+    """批量新增账号：统一初始身份组（可多选）与初始密码，用户名按行/逗号分隔。"""
 
     MAX_USERS = 100
 
     usernames = forms.CharField(error_messages={"required": "请输入要创建的账号"})
-    group = forms.CharField(error_messages={"required": "身份组无效"})
+    groups = _StringListField(
+        required=True, error_messages={"required": "请至少选择一个身份组"}
+    )
     password = forms.CharField(error_messages={"required": "密码不能为空"})
     password2 = forms.CharField(error_messages={"required": "请再次输入密码"})
 
-    def __init__(self, *args, groups=None, **kwargs):
+    def __init__(self, data=None, *args, groups=None, **kwargs):
         self.groups = groups or []
         self.clean_names: list[str] = []
-        super().__init__(*args, **kwargs)
+        super().__init__(_group_input(data), *args, **kwargs)
 
     def clean_usernames(self):
         raw = self.cleaned_data.get("usernames") or ""
@@ -127,11 +189,8 @@ class UserBatchCreateForm(forms.Form):
         self.clean_names = valid
         return "\n".join(valid)
 
-    def clean_group(self):
-        key = (self.cleaned_data.get("group") or "").strip()
-        if key not in {item["key"] for item in self.groups}:
-            raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
-        return key
+    def clean_groups(self):
+        return _clean_group_keys(self.cleaned_data.get("groups"), self.groups)
 
     def clean(self):
         data = super().clean()
@@ -156,31 +215,39 @@ class UserBatchCreateForm(forms.Form):
 
 
 class UserEditForm(forms.Form):
-    """编辑账号：用户名/身份组/可选改密（Forms 试点第二页）。"""
+    """编辑账号：用户名/身份组（可多选）/可选改密（Forms 试点第二页）。"""
 
     username = forms.CharField(required=False)
-    group = forms.CharField(required=False)
+    groups = _StringListField(
+        required=True, error_messages={"required": "请至少选择一个身份组"}
+    )
     password = forms.CharField(required=False)
     password2 = forms.CharField(required=False)
 
-    def __init__(self, *args, groups=None, target=None, is_self=False,
-                 current_group="", admin_count_without_target=0,
+    def __init__(self, data=None, *args, groups=None, target=None, is_self=False,
+                 current_group="", current_groups=(), admin_count_without_target=0,
                  role_capable_groups=(), **kwargs):
         self.groups = groups or []
         self.target = target
         self.is_self = is_self
-        self.current_group = current_group
+        self.current_groups = tuple(current_groups) or (
+            (current_group,) if current_group else ()
+        )
+        self.current_group = self.current_groups[0] if self.current_groups else ""
         self.admin_count_without_target = admin_count_without_target
         self.role_capable_groups = set(role_capable_groups)
-        super().__init__(*args, **kwargs)
+        super().__init__(_group_input(data), *args, **kwargs)
 
     def clean(self):
         data = super().clean()
-        group = (data.get("group") or "").strip()
-        if group not in {item["key"] for item in self.groups}:
-            raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
-        if (self.is_self and self.current_group in self.role_capable_groups
-                and group not in self.role_capable_groups):
+        if not data.get("groups"):
+            return data
+        keys = _clean_group_keys(data.get("groups"), self.groups)
+        current_role = any(
+            key in self.role_capable_groups for key in self.current_groups
+        )
+        new_role = any(key in self.role_capable_groups for key in keys)
+        if self.is_self and current_role and not new_role:
             raise forms.ValidationError(
                 "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）"
             )
@@ -199,12 +266,11 @@ class UserEditForm(forms.Form):
             duplicate = duplicate.exclude(pk=self.target.pk)
         if duplicate.exists():
             raise forms.ValidationError("该用户名已被其他用户占用")
-        if (self.current_group in self.role_capable_groups
-                and group not in self.role_capable_groups
+        if (current_role and not new_role
                 and self.admin_count_without_target <= 0):
             raise forms.ValidationError("至少保留一名能管理权限的账号")
         data["username"] = name
-        data["group"] = group
+        data["groups"] = keys
         return data
 
     @property
@@ -329,27 +395,6 @@ class PlatformForm(forms.Form):
             if field == "name" or "name" in codes:
                 return "p_name"
         return "p_fail"
-
-
-class _MultiValueWidget(forms.SelectMultiple):
-    def value_from_datadict(self, data, files, name):
-        if hasattr(data, "getlist"):
-            return data.getlist(name)
-        value = data.get(name)
-        if isinstance(value, (list, tuple)):
-            return list(value)
-        return [] if value in (None, "") else [value]
-
-
-class _StringListField(forms.Field):
-    widget = _MultiValueWidget
-
-    def to_python(self, value):
-        if value is None:
-            return []
-        if not isinstance(value, (list, tuple)):
-            value = [value]
-        return [str(item).strip() for item in value if str(item).strip()]
 
 
 def _positive_ints(values) -> list[int]:

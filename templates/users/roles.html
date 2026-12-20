@@ -146,14 +146,10 @@
           {% endif %}
         </div>
       </form>
-      <form method="post" class="card card-body">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="save_users">
+      <div class="card card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <h2 class="h5 mb-0">按用户指派</h2>
-          <button class="btn-solid theme-primary btn-sm ms-auto" type="submit">
-            <i class="bi bi-save me-1"></i>保存
-          </button>
+          <span class="app-list-hint">点击「调整分组」可多选身份组，权限取并集</span>
         </div>
         <div class="table-responsive">
           <table class="table table-hover app-table app-table--compact app-stack-table md:table-stacked mobile-compact roles-users-table">
@@ -162,7 +158,7 @@
                 <th scope="col" class="w-3-5 d-none md:d-table-cell">ID</th>
                 <th scope="col">用户名</th>
                 <th scope="col">当前身份组</th>
-                <th scope="col" class="w-10">指派为</th>
+                <th scope="col" class="w-10">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -171,19 +167,19 @@
                 <td class="text-nowrap d-none md:d-table-cell">{{ u.id }}</td>
                 <td class="role-user-cell">{{ u.username }}</td>
                 <td class="role-group-cell">
-                  <span class="badge badge-subtle theme-secondary">{{ u.group_label }}</span>
+                  <div class="d-flex flex-wrap gap-1">
+                    {% for g in u.group_rows %}
+                      <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
+                    {% endfor %}
+                  </div>
                 </td>
                 <td class="role-select-cell">
                   {% if u.manageable %}
-                    <select class="form-control form-control-sm" name="user:{{ u.id }}"
-                            aria-label="{{ u.username }} 的身份组">
-                      {% if can_default_reporter %}
-                        <option value="">（默认：记者）</option>
-                      {% endif %}
-                      {% for g in groups %}
-                        <option value="{{ g.key }}"{% if u.override == g.key %} selected{% endif %}>{{ g.label }}</option>
-                      {% endfor %}
-                    </select>
+                    <button type="button" class="btn-outline theme-secondary btn-sm"
+                            data-bs-toggle="dialog" data-bs-target="#assignUser{{ u.id }}"
+                            aria-haspopup="dialog" aria-controls="assignUser{{ u.id }}">
+                      <i class="bi bi-people me-1" aria-hidden="true"></i>调整分组
+                    </button>
                   {% else %}
                     <span class="fg-3 small" title="目标账号权限高于当前账号">权限更高，不可调整</span>
                   {% endif %}
@@ -199,7 +195,43 @@
         </div>
         {% url 'roles_page' as page_url %}
         {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
-      </form>
+      </div>
+
+      {% for u in users %}
+        {% if u.manageable %}
+        <dialog class="dialog dialog-scrollable" id="assignUser{{ u.id }}" aria-labelledby="assignUserLabel{{ u.id }}">
+          <form method="post" action="{% url 'roles_page' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_users">
+            <input type="hidden" name="single" value="1">
+            <input type="hidden" name="next" value="{{ u.next }}">
+            <div class="dialog-header">
+              <h2 class="dialog-title h5" id="assignUserLabel{{ u.id }}">调整「{{ u.username }}」的身份组</h2>
+              <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+            </div>
+            <div class="dialog-body">
+              <div class="d-flex flex-wrap gap-3">
+                {% for g in groups %}
+                  <div class="form-field">
+                    <input class="check" type="checkbox" id="assignUser{{ u.id }}_{{ g.key }}"
+                           name="user:{{ u.id }}" value="{{ g.key }}"
+                           {% if g.key in u.group_keys %} checked{% endif %}>
+                    <label for="assignUser{{ u.id }}_{{ g.key }}">{{ g.label }}</label>
+                  </div>
+                {% endfor %}
+              </div>
+              <p class="form-text mb-0">可多选，至少选择一个；权限取所选身份组的并集。</p>
+            </div>
+            <div class="dialog-footer">
+              <button class="btn-solid theme-primary btn-sm" type="submit">
+                <i class="bi bi-save me-1" aria-hidden="true"></i>保存
+              </button>
+              <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+            </div>
+          </form>
+        </dialog>
+        {% endif %}
+      {% endfor %}
 
     {% endif %}
   </div>
@@ -242,7 +274,7 @@
   <div class="dialog-body">
     <ol class="mb-3">
       <li>在左侧选择身份组，勾选所需权限并保存，立即生效。</li>
-      <li>账号默认归入「记者」组；需要例外时通过「按用户指派」单独指定，指派后以指派结果为准。</li>
+      <li>账号默认归入「记者」组；需要例外时通过「按用户指派」调整，可同时选择多个身份组，权限按并集生效。</li>
       <li>新增岗位请点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
       <li>只能授予不超过当前账号自身权限的身份组与权限；不能移除自己的「权限设置」权限，且全站至少保留一名可管理权限的账号。</li>
       <li>「审核流程」由独立的「审核流程配置」权限控制，不再随权限设置自动获得。</li>

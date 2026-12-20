@@ -73,48 +73,62 @@ def _validate_group_perms(actor, key: str, requested: set[str],
         return ""
     if not rbac.can_manage_group(actor, key):
         return "身份组不存在或当前账号无权管理该身份组。"
-    if key == rbac.group_key_for(actor) and "roles.manage" not in requested:
-        return "不能移除当前账号的「权限设置」权限（会失去权限管理能力）。"
+    actor_groups = rbac.group_keys_for(actor)
+    if key in actor_groups and "roles.manage" not in requested:
+        others = [item for item in actor_groups if item != key]
+        if not any(rbac.group_has_perm(item, "roles.manage") for item in others):
+            return "不能移除当前账号的「权限设置」权限（会失去权限管理能力）。"
     return ""
 
 
 def _validate_group_delete(actor, key: str) -> str:
     if not rbac.can_manage_group(actor, key):
         return "身份组不存在或当前账号无权管理该身份组。"
-    if key == rbac.group_key_for(actor):
-        return "不能删除当前账号所属的身份组（会失去权限管理能力）。"
+    actor_groups = rbac.group_keys_for(actor)
+    if key in actor_groups:
+        others = [item for item in actor_groups if item != key]
+        if not any(rbac.group_has_perm(item, "roles.manage") for item in others):
+            return "不能删除当前账号所属的身份组（会失去权限管理能力）。"
     return ""
 
 
 def _save_user_groups(request) -> str:
-    """批量保存「按用户指派」；校验越权、自我锁定与最后权限管理员保护。"""
+    """保存「按用户指派」；校验越权、自我锁定与最后权限管理员保护。"""
     actor = request.user
     manageable_keys = {row["key"] for row in _manageable_rows(actor)}
-    changes: list[tuple[int, str]] = []
-    for field, value in request.POST.items():
-        if not field.startswith("user:"):
-            continue
+    fields = [field for field in request.POST.keys() if field.startswith("user:")]
+    if not fields and request.POST.get("single"):
+        return "请至少选择一个身份组。"
+    changes: list[tuple[int, list[str], list[str]]] = []
+    for field in fields:
         uid = to_int(field[len("user:"):], 0)
         if uid <= 0:
             continue
-        raw = (value or "").strip()
+        values = []
+        for raw in request.POST.getlist(field):
+            key = str(raw or "").strip()
+            if key and key not in values:
+                values.append(key)
+        # 兼容旧的「默认：记者」空值提交（清空显式组 → 回退 reporter）
+        effective = values or ["reporter"]
+        if any(key not in manageable_keys for key in effective):
+            return "不能授予超出当前账号权限或无效的身份组。"
         target = OAUser.objects.filter(pk=uid).first()
         if target is None:
             continue
-        effective = raw or "reporter"
-        if effective not in manageable_keys:
-            return "不能授予超出当前账号权限或无效的身份组。"
         if not rbac.can_manage_account(actor, target):
             return "不能修改权限高于当前账号的账号。"
-        if uid == actor.id and not rbac.group_has_perm(effective, "roles.manage"):
+        if (uid == actor.id
+                and not any(rbac.group_has_perm(key, "roles.manage")
+                            for key in effective)):
             return "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）。"
-        changes.append((uid, raw))
+        changes.append((uid, values, effective))
 
-    change_map = {uid: (raw or "reporter") for uid, raw in changes}
+    change_map = {uid: effective for uid, _values, effective in changes}
     remains = False
     for user in OAUser.objects.filter(is_active=True).only("id"):
-        key = change_map.get(user.id, rbac.group_key_for(user))
-        if rbac.group_has_perm(key, "roles.manage"):
+        keys = change_map.get(user.id, list(rbac.group_keys_for(user)))
+        if any(rbac.group_has_perm(key, "roles.manage") for key in keys):
             remains = True
             break
     if not remains:
@@ -122,8 +136,8 @@ def _save_user_groups(request) -> str:
 
     if changes:
         with transaction.atomic():
-            for uid, raw in changes:
-                rbac.set_user_group(uid, raw)
+            for uid, values, _effective in changes:
+                rbac.set_user_groups(uid, values)
     return ""
 
 
@@ -186,7 +200,11 @@ def roles_page(request):
             if error:
                 message, danger = error, True
             else:
-                return redirect(reverse("roles_page") + "?view=users&msg=user")
+                nxt = (request.POST.get("next") or "").strip()
+                if not nxt.startswith("/roles/"):
+                    nxt = reverse("roles_page") + "?view=users"
+                sep = "&" if "?" in nxt else "?"
+                return redirect(nxt + sep + "msg=user")
 
     group_rows = _manageable_rows(request.user)
     groups = _groups_view(group_rows)
@@ -224,17 +242,21 @@ def roles_page(request):
         page_users, page, total_pages, total = paginate(
             queryset, request.GET.get("page"), PAGE_SIZE
         )
-        assignable_keys = set(group_map.keys())
+        current_path = request.get_full_path()
         users_ctx = []
         for user in page_users:
-            override = rbac.assigned_group_key(user.id)
+            group_keys = list(rbac.group_keys_for(user))
             users_ctx.append({
                 "id": user.id,
                 "username": user.username or "",
-                "group_key": rbac.group_key_for(user),
+                "group_keys": group_keys,
+                "group_rows": [
+                    {"key": key, "label": rbac.group_label(key)}
+                    for key in group_keys
+                ],
                 "group_label": rbac.label_for(user),
-                "override": override if override in assignable_keys else "",
                 "manageable": rbac.can_manage_account(request.user, user),
+                "next": current_path,
             })
         context["users"] = users_ctx
         context["user_kw"] = kw
@@ -245,9 +267,6 @@ def roles_page(request):
         if kw:
             base_params["kw"] = kw
         context["page_base"] = "?" + urlencode(base_params) + "&page="
-        context["can_default_reporter"] = rbac.can_manage_group(
-            request.user, "reporter"
-        )
 
     flash = {
         "saved": "权限已保存。",

@@ -43,11 +43,11 @@ def _assignable_groups(user) -> list[dict]:
         if rbac.can_manage_group(user, row["key"])
     ]
 
-def _default_group(groups: list[dict]) -> str:
+def _default_groups(groups: list[dict]) -> list[str]:
     keys = {row["key"] for row in groups}
     if "reporter" in keys:
-        return "reporter"
-    return groups[0]["key"] if groups else ""
+        return ["reporter"]
+    return [groups[0]["key"]] if groups else []
 
 def _admin_count(exclude_uid: int = 0) -> int:
     """还有几个账号能管权限（用于“至少保留一名”守卫）。"""
@@ -100,9 +100,9 @@ def user_list(request):
         return denied
 
     groups = _assignable_groups(request.user)
-    default_group = _default_group(groups)
+    default_groups = _default_groups(groups)
     batch_error = ""
-    batch_form = {"usernames": "", "group": default_group}
+    batch_form = {"usernames": "", "groups": default_groups}
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
         if action != "create_users":
@@ -118,7 +118,7 @@ def user_list(request):
                         user = OAUser.objects.create_user(
                             username=name, password=raw_password
                         )
-                        rbac.set_user_group(user.id, data["group"])
+                        rbac.set_user_groups(user.id, data["groups"])
             except IntegrityError:
                 batch_error = "创建失败：用户名可能刚被其他管理员占用，请检查后重试。"
             else:
@@ -128,9 +128,12 @@ def user_list(request):
                 )
         else:
             batch_error = form_obj.first_error
+        posted_groups = (
+            request.POST.getlist("groups") or request.POST.getlist("group")
+        )
         batch_form = {
             "usernames": request.POST.get("usernames") or "",
-            "group": request.POST.get("group") or default_group,
+            "groups": posted_groups or default_groups,
         }
 
     kw = (request.GET.get("kw") or "").strip()
@@ -185,7 +188,15 @@ def user_list(request):
     base = "?" + urlencode({"kw": kw}) + "&page=" if kw else "?page="
     rows = []
     for u in users:
-        group_key = rbac.group_key_for(u)
+        group_keys = rbac.group_keys_for(u)
+        group_rows = [
+            {
+                "key": key,
+                "label": rbac.group_label(key),
+                "role_class": ROLE_TAG.get(key, "theme-secondary"),
+            }
+            for key in group_keys
+        ]
         stat = doc_counts.get(u.id, {})
         doc_count = int(stat.get("total") or 0)
         bind_count = bind_counts.get(u.id, 0)
@@ -193,9 +204,14 @@ def user_list(request):
         rows.append({
             "id": u.id,
             "username": u.username or "",
-            "group_key": group_key,
-            "group_label": rbac.group_label(group_key),
-            "role_class": ROLE_TAG.get(group_key, "theme-secondary"),
+            "group_key": group_keys[0] if group_keys else "reporter",
+            "group_label": rbac.label_for(u),
+            "groups": group_rows[:2],
+            "extra_groups": max(0, len(group_rows) - 2),
+            "role_class": (
+                ROLE_TAG.get(group_keys[0], "theme-secondary")
+                if group_keys else "theme-secondary"
+            ),
             "doc_count": doc_count,
             "hot_count": int(stat.get("hot") or 0),
             "cold_count": int(stat.get("cold") or 0),
@@ -235,12 +251,17 @@ def user_new(request):
         return denied
     error = ""
     groups = _assignable_groups(request.user)
-    default_group = _default_group(groups)
-    form = {"username": "", "group": default_group, "password": "", "password2": ""}
+    default_groups = _default_groups(groups)
+    form = {
+        "username": "", "groups": default_groups, "password": "", "password2": "",
+    }
     if request.method == "POST":
+        posted_groups = (
+            request.POST.getlist("groups") or request.POST.getlist("group")
+        )
         form = {
             "username": (request.POST.get("username") or "").strip(),
-            "group": (request.POST.get("group") or default_group).strip(),
+            "groups": posted_groups or default_groups,
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
@@ -252,7 +273,7 @@ def user_new(request):
                 username=data["username"],
                 password=hash_password(data["password"].strip()),
             )
-            rbac.set_user_group(user.id, data["group"])
+            rbac.set_user_groups(user.id, data["groups"])
             return redirect(reverse("user_list") + "?msg=created")
         error = form_obj.first_error
     return render(
@@ -273,18 +294,21 @@ def user_edit(request, uid: int):
         return redirect(reverse("user_list") + "?msg=denied")
     error = ""
     groups = _assignable_groups(request.user)
-    current_group = rbac.group_key_for(target)
+    current_groups = rbac.group_keys_for(target)
     form = {
         "username": target.username or "",
-        "group": current_group,
+        "groups": list(current_groups),
         "password": "",
         "password2": "",
     }
     is_self = target.id == request.user.id
     if request.method == "POST":
+        posted_groups = (
+            request.POST.getlist("groups") or request.POST.getlist("group")
+        )
         form = {
             "username": (request.POST.get("username") or "").strip(),
-            "group": (request.POST.get("group") or current_group).strip(),
+            "groups": posted_groups or list(current_groups),
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
@@ -293,7 +317,7 @@ def user_edit(request, uid: int):
             groups=groups,
             target=target,
             is_self=is_self,
-            current_group=current_group,
+            current_groups=current_groups,
             admin_count_without_target=_admin_count(exclude_uid=target.id),
             role_capable_groups={
                 g["key"] for g in groups
@@ -310,7 +334,7 @@ def user_edit(request, uid: int):
                 # 改密后旧会话全部失效；自己的当前会话在下面单独续期。
                 values["session_version"] = F("session_version") + 1
             OAUser.objects.filter(pk=target.id).update(**values)
-            rbac.set_user_group(target.id, data["group"])
+            rbac.set_user_groups(target.id, data["groups"])
             if is_self:
                 updated_user = OAUser.objects.get(pk=target.id)
                 request.user = updated_user
@@ -344,8 +368,7 @@ def user_delete(request, uid: int):
         return redirect(reverse("user_list") + "?msg=self")
     if not rbac.can_manage_account(request.user, target):
         return redirect(reverse("user_list") + "?msg=denied")
-    if (rbac.group_has_perm(rbac.group_key_for(target), "roles.manage")
-            and _admin_count(exclude_uid=target.id) <= 0):
+    if rbac.has_perm(target, "roles.manage") and _admin_count(exclude_uid=target.id) <= 0:
         return redirect(reverse("user_list") + "?msg=lastadmin")
     doc_count = Doc.objects.filter(reporter_id=target.id).count()
     bind_count = DocReporter.objects.filter(user_id=target.id).count()
@@ -438,17 +461,13 @@ def user_bulk(request):
         u.id for u in selected
         if not rbac.can_manage_account(request.user, u)
     }
-    role_capable_groups = {
-        g["key"] for g in _groups()
-        if rbac.group_has_perm(g["key"], "roles.manage")
-    }
     role_managers = rbac.active_user_ids_with_perm("roles.manage")
     selected_role_removal = {
         u.id for u in selected
         if u.id != request.user.id
         and u.id not in in_use_ids
         and u.id not in unmanageable_ids
-        and rbac.group_key_for(u) in role_capable_groups
+        and rbac.has_perm(u, "roles.manage")
     }
     protect_roles = bool(role_managers) and not (
         role_managers - selected_role_removal
@@ -469,7 +488,7 @@ def user_bulk(request):
                 "name": name, "ok": False,
                 "note": "仍关联稿件（主记或参与），请先改派",
             })
-        elif protect_roles and rbac.group_key_for(user) in role_capable_groups:
+        elif protect_roles and rbac.has_perm(user, "roles.manage"):
             details.append({
                 "name": name, "ok": False,
                 "note": "至少保留一名能管理权限的账号",

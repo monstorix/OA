@@ -42,13 +42,15 @@ def title_of(scope: str) -> str:
 
 
 def _group_member_ids(user) -> list[int]:
-    """同身份组的用户 id（不包含自己）。用户量级小，直接遍历判定。"""
-    key = rbac.group_key_for(user)
+    """与本人共享任一身份组的同事 id（不包含自己）。用户量级小，直接遍历判定。"""
+    keys = set(rbac.group_keys_for(user))
+    if not keys:
+        return []
     ids = []
     for item in OAUser.objects.all().only("id", "username"):
         if item.id == getattr(user, "id", None):
             continue
-        if rbac.group_key_for(item) == key:
+        if keys & set(rbac.group_keys_for(item)):
             ids.append(item.id)
     return ids
 

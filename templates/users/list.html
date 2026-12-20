@@ -92,7 +92,16 @@
             </td>
             <td class="d-none md:d-table-cell user-id-cell font-tabular-nums">{{ row.id }}</td>
             <td class="user-name-cell">{{ row.username }}{% if row.is_self %} <span class="badge badge-subtle theme-secondary">当前账号</span>{% endif %}</td>
-            <td class="user-role-cell"><span class="badge badge-subtle {{ row.role_class }}">{{ row.group_label }}</span></td>
+            <td class="user-role-cell">
+              <div class="d-flex flex-wrap gap-1">
+                {% for g in row.groups %}
+                  <span class="badge badge-subtle {{ g.role_class }}">{{ g.label }}</span>
+                {% endfor %}
+                {% if row.extra_groups %}
+                  <span class="badge badge-subtle theme-secondary" title="{{ row.group_label }}">+{{ row.extra_groups }}</span>
+                {% endif %}
+              </div>
+            </td>
             <td class="user-doc-count-cell">
               <span class="mobile-inline-label">稿件 </span>{{ row.doc_count }} 篇
               {% if row.cold_count %}<span class="badge badge-subtle theme-warning ms-1">冷备 {{ row.cold_count }}</span>{% endif %}
@@ -186,14 +195,19 @@
         </div>
       {% else %}
       <div class="row g-3">
-        <div class="col-12 md:col-6">
-          <label class="form-label" for="batchGroup">身份组</label>
-          <select class="form-control form-control-sm" id="batchGroup" name="group" required>
+        <fieldset class="col-12">
+          <legend class="form-label">初始身份组</legend>
+          <div class="d-flex flex-wrap gap-3">
             {% for g in groups %}
-              <option value="{{ g.key }}"{% if batch_form.group == g.key %} selected{% endif %}>{{ g.label }}</option>
+              <div class="form-field">
+                <input class="check" type="checkbox" id="batchGroup_{{ g.key }}" name="groups"
+                       value="{{ g.key }}"{% if g.key in batch_form.groups %} checked{% endif %}>
+                <label for="batchGroup_{{ g.key }}">{{ g.label }}</label>
+              </div>
             {% endfor %}
-          </select>
-        </div>
+          </div>
+          <div class="form-text">可多选，至少选择一个；当前账号只能授予自身权限范围内的身份组。</div>
+        </fieldset>
         <div class="col-12 md:col-6">
           <label class="form-label" for="batchNames">用户名列表</label>
           <textarea class="form-control form-control-sm" id="batchNames" name="usernames" rows="4"

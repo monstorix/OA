@@ -40,7 +40,7 @@ def test_user_create_form_matches_migration_contract(admin_client):
     assert err(username=existing)[1] == "该用户名已存在，请换一个"
     assert err(password="abc", password2="abc")[1] == "密码必须为 8-64 位"
     assert err(password2="Abcdef13")[1] == "两次输入的密码不一致"
-    assert err(group="nope")[1] == "身份组无效"
+    assert err(group="nope")[1] == "身份组无效或当前账号无权授予该身份组"
     ok, message = err(username="__ft_ok__")
     assert ok and message == "", "合法输入被误拒：%s" % message
 

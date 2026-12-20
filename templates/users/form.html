@@ -34,24 +34,31 @@
                  value="{{ form.username }}" aria-describedby="u-name-error" required>
           <div class="invalid-feedback" id="u-name-error">请输入用户名（最长 20 字）。</div>
         </div>
-        <div class="mb-3">
-          <label class="form-label" for="u-role">身份组</label>
+        <fieldset class="mb-3">
+          <legend class="form-label">身份组</legend>
           {% if is_self %}
-            <div>
-              <span class="badge badge-subtle theme-secondary">
-                {% for g in groups %}{% if g.key == form.group %}{{ g.label }}{% endif %}{% endfor %}
-              </span>
-              <input type="hidden" name="group" value="{{ form.group }}">
-              <p class="form-text mb-0">自己的身份组不可在此修改（避免失去管理权限），请前往「权限设置」调整。</p>
-            </div>
-          {% else %}
-            <select class="form-control form-control-sm" id="u-role" name="group">
+            <div class="d-flex flex-wrap gap-2">
               {% for g in groups %}
-                <option value="{{ g.key }}"{% if form.group == g.key %} selected{% endif %}>{{ g.label }}</option>
+                {% if g.key in form.groups %}
+                  <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
+                  <input type="hidden" name="groups" value="{{ g.key }}">
+                {% endif %}
               {% endfor %}
-            </select>
+            </div>
+            <p class="form-text mb-0">自己的身份组不可在此修改（避免失去管理权限），请前往「权限设置」调整。</p>
+          {% else %}
+            <div class="d-flex flex-wrap gap-3">
+              {% for g in groups %}
+                <div class="form-field">
+                  <input class="check" type="checkbox" id="u-group-{{ g.key }}" name="groups"
+                         value="{{ g.key }}"{% if g.key in form.groups %} checked{% endif %}>
+                  <label for="u-group-{{ g.key }}">{{ g.label }}</label>
+                </div>
+              {% endfor %}
+            </div>
+            <p class="form-text mb-0">可多选，至少选择一个；当前账号只能授予自身权限范围内的身份组。</p>
           {% endif %}
-        </div>
+        </fieldset>
         <div class="mb-3">
           <label class="form-label" for="u-pass">{% if target %}新密码（留空则不修改）{% else %}密码{% endif %}</label>
           <input class="form-control form-control-sm" type="password" id="u-pass" name="password"

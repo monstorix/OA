@@ -68,6 +68,16 @@ def _default_snapshot() -> dict:
     }
 
 
+_GROUP_ORDER = {"admin": 0, "editor": 1, "reporter": 2}
+
+
+def _sort_group_keys(keys) -> tuple[str, ...]:
+    """身份组展示/主组顺序：内置 admin/editor/reporter 在前，自定义组按 key。"""
+    return tuple(sorted(set(keys), key=lambda key: (
+        _GROUP_ORDER.get(key, len(_GROUP_ORDER)), key,
+    )))
+
+
 def _build_snapshot() -> dict:
     """从 Django auth 表构建组定义与用户指派快照（仅内部缓存使用）。"""
     snapshot = _default_snapshot()
@@ -93,9 +103,12 @@ def _build_snapshot() -> dict:
 
     User = get_user_model()
     for user in User.objects.order_by("id").prefetch_related("groups").only("id"):
-        groups = list(user.groups.all())
-        if groups:
-            snapshot["users"][str(user.id)] = groups[0].name
+        names = [
+            group.name for group in user.groups.all()
+            if group.name in snapshot["groups"]
+        ]
+        if names:
+            snapshot["users"][str(user.id)] = list(_sort_group_keys(names))
     return snapshot
 
 
@@ -120,8 +133,7 @@ def _snapshot(force: bool = False) -> dict:
 def group_list(force: bool = False) -> list[dict]:
     """全部身份组（内置 admin/editor/reporter 在前，自定义组按 key 排序）。"""
     groups = _snapshot(force)["groups"]
-    order = {"admin": 0, "editor": 1, "reporter": 2}
-    keys = sorted(groups, key=lambda key: (order.get(key, len(order)), key))
+    keys = _sort_group_keys(groups.keys())
     return [
         {
             "key": key,
@@ -173,10 +185,10 @@ def can_manage_group(user, key: str) -> bool:
 
 
 def can_manage_account(actor, target) -> bool:
-    """操作者能否编辑/删除目标账号：目标当前身份组权限不得高于操作者。"""
+    """操作者能否编辑/删除目标账号：目标有效权限并集不得高于操作者。"""
     if actor is None or target is None:
         return False
-    return can_manage_group(actor, group_key_for(target))
+    return permissions_for(target).issubset(permissions_for(actor))
 
 
 def active_user_ids_with_perm(perm: str) -> set[int]:
@@ -195,39 +207,84 @@ def active_user_ids_with_perm(perm: str) -> set[int]:
     valid_groups = snapshot["groups"]
     result: set[int] = set()
     for uid in User.objects.filter(is_active=True).values_list("id", flat=True):
-        key = group_map.get(str(uid), "reporter")
-        if key not in valid_groups:
-            key = "reporter"
-        if key in capable:
+        raw = group_map.get(str(uid))
+        keys = [raw] if isinstance(raw, str) else list(raw or [])
+        keys = [key for key in keys if key in valid_groups]
+        if not keys and "reporter" in valid_groups:
+            keys = ["reporter"]
+        if any(key in capable for key in keys):
             result.add(int(uid))
     return result
 
 
-def assigned_group_key(uid: int) -> str:
-    """用户在 auth_user_groups 中被直接指派的组 key；无指派返回空串。"""
+def assigned_group_keys(uid: int) -> tuple[str, ...]:
+    """用户在 auth_user_groups 中被直接指派的所有组 key；无指派返回空元组。"""
     if not uid:
-        return ""
-    return _snapshot().get("users", {}).get(str(uid), "")
+        return ()
+    raw = _snapshot().get("users", {}).get(str(uid))
+    if isinstance(raw, str):
+        raw = [raw]
+    return _sort_group_keys(raw or ())
+
+
+def assigned_group_key(uid: int) -> str:
+    """兼容旧接口：主指派组 key；无指派返回空串。"""
+    keys = assigned_group_keys(uid)
+    return keys[0] if keys else ""
+
+
+def group_keys_for(user) -> tuple[str, ...]:
+    """用户有效身份组 key 元组：显式指派多组；无指派时回退内置 reporter。"""
+    snapshot = _snapshot()
+    uid = getattr(user, "id", None)
+    if uid:
+        raw = snapshot.get("users", {}).get(str(uid))
+        if isinstance(raw, str):
+            raw = [raw]
+        keys = [key for key in (raw or []) if key in snapshot["groups"]]
+        if keys:
+            return _sort_group_keys(keys)
+    return ("reporter",) if "reporter" in snapshot["groups"] else ()
 
 
 def group_key_for(user) -> str:
-    """用户 → 身份组 key（无指派时回退内置 reporter）。"""
+    """兼容旧接口：主身份组 key（按内置优先/名称排序取首个）。"""
+    keys = group_keys_for(user)
+    return keys[0] if keys else "reporter"
+
+
+def group_labels_for(user) -> tuple[str, ...]:
     snapshot = _snapshot()
-    uid = getattr(user, "id", None)
-    key = snapshot["users"].get(str(uid), "reporter") if uid else "reporter"
-    return key if key in snapshot["groups"] else "reporter"
+    labels: list[str] = []
+    for key in group_keys_for(user):
+        spec = snapshot["groups"].get(key)
+        label = (spec or {}).get("label") or key
+        if label and label not in labels:
+            labels.append(label)
+    return tuple(labels)
 
 
 def group_of(user) -> dict:
     snapshot = _snapshot()
-    key = group_key_for(user)
-    spec = snapshot["groups"].get(key) or snapshot["groups"].get("reporter")
-    if spec is None:
-        spec = _default_snapshot()["groups"]["reporter"]
+    keys = group_keys_for(user)
+    specs = [
+        snapshot["groups"].get(key) for key in keys
+        if snapshot["groups"].get(key)
+    ]
+    if not specs:
+        specs = [snapshot["groups"].get("reporter")
+                 or _default_snapshot()["groups"]["reporter"]]
+    perms: set[str] = set()
+    labels: list[str] = []
+    for spec in specs:
+        perms |= set(spec["perms"])
+        label = spec["label"]
+        if label and label not in labels:
+            labels.append(label)
     return {
-        "label": spec["label"],
-        "perms": frozenset(spec["perms"]),
-        "builtin": bool(spec["builtin"]),
+        "label": "、".join(labels) or "记者",
+        "perms": frozenset(perms),
+        "builtin": all(spec["builtin"] for spec in specs),
     }
 
 
@@ -291,17 +348,25 @@ def delete_group(key: str) -> None:
     bust_cache()
 
 
-def set_user_group(uid: int, group: str) -> None:
+def set_user_groups(uid: int, groups) -> None:
+    """设置用户的多个身份组（传空集合则清空，按无分组策略回退）。"""
     User = get_user_model()
     user = User.objects.filter(pk=uid).first()
     if user is None:
         return
-    if not (group or "").strip():
+    keys: list[str] = []
+    for raw in groups or ():
+        key = str(raw or "").strip()
+        if key and key not in keys:
+            keys.append(key)
+    if not keys:
         user.groups.clear()
     else:
-        target = Group.objects.filter(name=group.strip()).first()
-        if target is None:
-            user.groups.clear()
-        else:
-            user.groups.set([target])
+        user.groups.set(list(Group.objects.filter(name__in=keys)))
     bust_cache()
+
+
+def set_user_group(uid: int, group: str) -> None:
+    """兼容旧接口：设置单个身份组（传空串清空）。"""
+    key = (group or "").strip()
+    set_user_groups(uid, [key] if key else [])
