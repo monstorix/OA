@@ -292,13 +292,14 @@ def test_doc_history_visible_for_view_scope(db):
 
 
 def test_manage_home_cards_follow_permissions(db):
-    """管理概览只展示当前账号有权限进入的卡片。"""
+    """管理概览显示系统动态入口，且只展示当前账号有权限进入的页面。"""
     operator = OAUser.objects.create(username="__home_operator__")
     rbac.save_group("home_operator", "站点维护", {"sysinfo.view", "site.manage"})
     rbac.set_user_group(operator.id, "home_operator")
     rbac.bust_cache()
     html = _client(operator.id).get(reverse("manage_home")).content.decode("utf-8")
     assert reverse("site_settings") in html
+    assert "系统动态" in html and reverse("system_logs") in html
     assert reverse("user_list") not in html
     assert reverse("roles_page") not in html
     assert reverse("tags_list") not in html

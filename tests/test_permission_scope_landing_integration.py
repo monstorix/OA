@@ -266,14 +266,17 @@ def test_landing_back_links_and_manage_hub_follow_permissions(db):
     assert 'class="app-subnav' not in rec_only_html
     assert 'href="/docs/"' not in rec_only_html
 
-    # 仅 sysinfo.view：概览页头不显示无权的站点设置；管理员概览补齐审核流程/存储池卡片
+    # 仅 sysinfo.view：概览页头不显示无权的站点设置，但可进入系统日志；
+    # 管理员概览通过二级导航保留审核流程/存储池入口，并显示系统动态卡
     sys_user = _user("__lg_sys__", "lg_sys", "概览", {"sysinfo.view"})
     sys_html = _client(sys_user).get(reverse("manage_home")).content.decode("utf-8")
     assert reverse("site_settings") not in sys_html
+    assert reverse("system_logs") in sys_html
     admin = _user("__lg_admin__", "admin")
     admin_html = _client(admin).get(reverse("manage_home")).content.decode("utf-8")
     assert reverse("review_flows") in admin_html
     assert reverse("archive_view") in admin_html
+    assert reverse("system_logs") in admin_html
 
 
 def test_edit_only_account_can_open_history(db):
