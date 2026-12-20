@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from urllib.parse import urlencode
 
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
-from django.db.models import Count, F
+from django.db import IntegrityError, transaction
+from django.db.models import Count, F, Q
 from django.urls import reverse
 from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
-from core import rbac, siteconfig, themes
+from core import doclist, rbac, siteconfig, themes
 from core.auth import hash_password
-from core.forms import UserCreateForm, UserEditForm
+from core.forms import UserBatchCreateForm, UserCreateForm, UserEditForm
 from core.decorators import require_perm
 from core.sysinfo import environment
 from core.models import (
@@ -26,7 +28,7 @@ from core.models import (
     Tag,
 )
 from core.siteconfig import score_total, site_name
-from core.common import PAGE_SIZE, paginate
+from core.common import PAGE_SIZE, paginate, parse_ids, to_int
 
 ROLE_TAG = {"admin": "theme-danger", "editor": "theme-info", "reporter": "theme-success"}
 
@@ -68,25 +70,86 @@ def manage_home(request):
         },
     )
 
+def _store_bulk_result(request, *, summary: str, details: list[dict],
+                       tone: str = "success"):
+    """把批量操作结果放进一次性会话，重定向后由账号列表展示并立即清除。"""
+    details = list(details or [])
+    request.session["user_bulk_result"] = {
+        "summary": summary,
+        "tone": tone,
+        "details": details[:30],
+        "more": max(0, len(details) - 30),
+    }
+    return redirect(reverse("user_list") + "?msg=bulk")
+
+
 @login_required
 def user_list(request):
     denied = _admin_guard(request)
     if denied:
         return denied
+
+    groups = _groups()
+    batch_error = ""
+    batch_form = {"usernames": "", "group": "reporter"}
+    if request.method == "POST":
+        action = (request.POST.get("action") or "").strip()
+        if action != "create_users":
+            return redirect("user_list")
+        form_obj = UserBatchCreateForm(request.POST, groups=groups)
+        if form_obj.is_valid():
+            data = form_obj.cleaned_data
+            raw_password = (data.get("password") or "").strip()
+            names = form_obj.usernames_clean
+            try:
+                with transaction.atomic():
+                    for name in names:
+                        user = OAUser.objects.create_user(
+                            username=name, password=raw_password
+                        )
+                        rbac.set_user_group(user.id, data["group"])
+            except IntegrityError:
+                batch_error = "创建失败：用户名可能刚被其他管理员占用，请检查后重试。"
+            else:
+                return redirect(
+                    reverse("user_list") + "?"
+                    + urlencode({"msg": "batch_created", "n": len(names)})
+                )
+        else:
+            batch_error = form_obj.first_error
+        batch_form = {
+            "usernames": request.POST.get("usernames") or "",
+            "group": request.POST.get("group") or "reporter",
+        }
+
     kw = (request.GET.get("kw") or "").strip()
     queryset = OAUser.objects.all()
     if kw:
         queryset = queryset.filter(username__icontains=kw)
-    users, page, total_pages, total = paginate(queryset.order_by("id"), request.GET.get("page"), PAGE_SIZE)
+    users, page, total_pages, total = paginate(
+        queryset.order_by("id"), request.GET.get("page"), PAGE_SIZE
+    )
 
-    doc_counts = {}
+    doc_counts: dict[int, dict] = {}
+    bind_counts: dict[int, int] = {}
     if users:
+        user_ids = [u.id for u in users]
         for row in (
-            Doc.objects.filter(reporter_id__in=[u.id for u in users])
+            Doc.objects.filter(reporter_id__in=user_ids)
             .values("reporter_id")
-            .annotate(cnt=Count("id"))
+            .annotate(
+                total=Count("id"),
+                hot=Count("id", filter=Q(deleted_at__isnull=True, pool=0)),
+                cold=Count("id", filter=Q(deleted_at__isnull=True, pool=1)),
+            )
         ):
-            doc_counts[row["reporter_id"]] = row["cnt"]
+            doc_counts[row["reporter_id"]] = row
+        for row in (
+            DocReporter.objects.filter(user_id__in=user_ids)
+            .values("user_id")
+            .annotate(total=Count("doc"))
+        ):
+            bind_counts[row["user_id"]] = int(row["total"] or 0)
 
     messages = {
         "created": "用户已创建。",
@@ -96,18 +159,36 @@ def user_list(request):
         "inuse": "该用户仍关联稿件（主记者或合作记者），请先在稿件中改派后再删除。",
         "self": "不能删除当前登录账号。",
         "lastadmin": "至少保留一名管理员，不能删除最后一名管理员。",
+        "no_selection": "请先勾选要处理的账号。",
     }
+    msg_key = (request.GET.get("msg") or "").strip()
+    message = messages.get(msg_key, "")
+    if msg_key == "batch_created":
+        message = "已创建 %d 个账号。" % to_int(request.GET.get("n"), 0)
+    bulk_result = request.session.pop("user_bulk_result", None)
+    if bulk_result:
+        message = ""
+
     base = "?" + urlencode({"kw": kw}) + "&page=" if kw else "?page="
     rows = []
     for u in users:
         group_key = rbac.group_key_for(u)
+        stat = doc_counts.get(u.id, {})
+        doc_count = int(stat.get("total") or 0)
+        bind_count = bind_counts.get(u.id, 0)
         rows.append({
             "id": u.id,
             "username": u.username or "",
             "group_key": group_key,
             "group_label": rbac.group_label(group_key),
             "role_class": ROLE_TAG.get(group_key, "theme-secondary"),
-            "doc_count": doc_counts.get(u.id, 0),
+            "doc_count": doc_count,
+            "hot_count": int(stat.get("hot") or 0),
+            "cold_count": int(stat.get("cold") or 0),
+            "bind_count": bind_count,
+            "can_delete": (
+                u.id != request.user.id and doc_count == 0 and bind_count == 0
+            ),
             "is_self": u.id == request.user.id,
         })
     return render(
@@ -121,7 +202,12 @@ def user_list(request):
             "kw": kw,
             "page_base": base,
             "role_tag": ROLE_TAG,
-            "message": messages.get((request.GET.get("msg") or "").strip(), ""),
+            "groups": groups,
+            "message": message,
+            "bulk_result": bulk_result,
+            "batch_error": batch_error,
+            "batch_form": batch_form,
+            "can_archive_data": rbac.has_perm(request.user, "docs.archive.manage"),
             "self_id": request.user.id,
         },
     )
@@ -249,6 +335,133 @@ def user_delete(request, uid: int):
         DocEditTabLock.objects.filter(user_id=target.id).delete()
         OAUser.objects.filter(pk=target.id).delete()
     return redirect(reverse("user_list") + "?msg=deleted")
+
+@login_required
+@require_POST
+def user_bulk(request):
+    """账号列表批量动作：归档/还原所选账号的稿件，或批量删除账号。"""
+    denied = _admin_guard(request)
+    if denied:
+        return denied
+    action = (request.POST.get("action") or "").strip()
+    if action not in ("archive", "restore", "delete_users"):
+        return redirect("user_list")
+    ids = parse_ids(request.POST.getlist("ids"))
+    if not ids:
+        return redirect(reverse("user_list") + "?msg=no_selection")
+    if action in ("archive", "restore"):
+        # 账号管理归档会改稿件冷备状态，须同时具备存储池管理权限。
+        require_perm(request, "docs.archive.manage", raise_exception=True)
+    selected = list(OAUser.objects.filter(id__in=ids).order_by("id"))
+    if not selected:
+        return redirect(reverse("user_list") + "?msg=no_selection")
+
+    if action in ("archive", "restore"):
+        into_pool = action == "archive"
+        verb = "归档" if into_pool else "还原"
+        now = datetime.now()
+        details: list[dict] = []
+        affected_ids: list[int] = []
+        changed = 0
+        with transaction.atomic():
+            for user in selected:
+                qs = Doc.objects.filter(
+                    reporter_id=user.id,
+                    deleted_at__isnull=True,
+                    pool=0 if into_pool else 1,
+                )
+                if into_pool:
+                    n = qs.update(pool=1, pool_at=now)
+                else:
+                    n = qs.update(pool=0, pool_at=None)
+                name = user.username or ("#%d" % user.id)
+                if n:
+                    changed += n
+                    affected_ids.append(user.id)
+                    details.append({
+                        "name": name, "ok": True,
+                        "note": "已%s %d 篇" % (verb, n),
+                    })
+                else:
+                    details.append({
+                        "name": name, "ok": False,
+                        "note": "无%s稿件" % ("热区" if into_pool else "冷备"),
+                    })
+            if changed:
+                doclist.log_pool_op(
+                    request.user, action, mode="reporter",
+                    cond_text="账号管理批量%s" % verb,
+                    doc_count=changed, reporter_ids=affected_ids,
+                )
+        skipped = len(selected) - len(affected_ids)
+        summary = "已为 %d 个账号%s %d 篇稿件。" % (
+            len(affected_ids), verb, changed
+        )
+        if skipped:
+            summary += " 跳过 %d 个无待处理稿件的账号。" % skipped
+        return _store_bulk_result(
+            request, summary=summary, details=details,
+            tone="success" if changed else "warning",
+        )
+
+    # 批量删除：逐账号做与单删一致的守卫，可删除的才删，其余带回原因。
+    selected_ids = [u.id for u in selected]
+    in_use_ids = set(
+        Doc.objects.filter(reporter_id__in=selected_ids)
+        .values_list("reporter_id", flat=True)
+    ) | set(
+        DocReporter.objects.filter(user_id__in=selected_ids)
+        .values_list("user_id", flat=True)
+    )
+    role_capable_groups = {
+        g["key"] for g in _groups()
+        if rbac.group_has_perm(g["key"], "roles.manage")
+    }
+    total_role_capable = sum(
+        1 for user in OAUser.objects.all()
+        if rbac.group_key_for(user) in role_capable_groups
+    )
+    selected_role_removal = [
+        u.id for u in selected
+        if u.id != request.user.id
+        and u.id not in in_use_ids
+        and rbac.group_key_for(u) in role_capable_groups
+    ]
+    protect_roles = total_role_capable - len(selected_role_removal) <= 0
+    to_delete: list[OAUser] = []
+    details = []
+    for user in selected:
+        name = user.username or ("#%d" % user.id)
+        if user.id == request.user.id:
+            details.append({"name": name, "ok": False, "note": "当前登录账号不能删除"})
+        elif user.id in in_use_ids:
+            details.append({
+                "name": name, "ok": False,
+                "note": "仍关联稿件（主记或参与），请先改派",
+            })
+        elif protect_roles and rbac.group_key_for(user) in role_capable_groups:
+            details.append({
+                "name": name, "ok": False,
+                "note": "至少保留一名能管理权限的账号",
+            })
+        else:
+            to_delete.append(user)
+            details.append({"name": name, "ok": True, "note": "已删除"})
+    deleted_ids = [u.id for u in to_delete]
+    if deleted_ids:
+        with transaction.atomic():
+            DocEditLock.objects.filter(user_id__in=deleted_ids).delete()
+            DocEditTabLock.objects.filter(user_id__in=deleted_ids).delete()
+            OAUser.objects.filter(id__in=deleted_ids).delete()
+    skipped = len(selected) - len(deleted_ids)
+    summary = "已删除 %d 个账号。" % len(deleted_ids)
+    if skipped:
+        summary += " 跳过 %d 个账号。" % skipped
+    return _store_bulk_result(
+        request, summary=summary, details=details,
+        tone="success" if deleted_ids else "warning",
+    )
+
 
 @login_required
 def site_settings(request):

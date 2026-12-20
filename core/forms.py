@@ -69,6 +69,92 @@ class UserCreateForm(forms.Form):
         return ""
 
 
+class UserBatchCreateForm(forms.Form):
+    """批量新增账号：统一身份组与初始密码，用户名按行/逗号分隔。"""
+
+    MAX_USERS = 100
+
+    usernames = forms.CharField(error_messages={"required": "请输入要创建的账号"})
+    group = forms.CharField(error_messages={"required": "身份组无效"})
+    password = forms.CharField(error_messages={"required": "密码不能为空"})
+    password2 = forms.CharField(error_messages={"required": "请再次输入密码"})
+
+    def __init__(self, *args, groups=None, **kwargs):
+        self.groups = groups or []
+        self.clean_names: list[str] = []
+        super().__init__(*args, **kwargs)
+
+    def clean_usernames(self):
+        raw = self.cleaned_data.get("usernames") or ""
+        pieces = [
+            piece.strip()
+            for piece in re.split(r"[\r\n,，;；]+", raw)
+            if piece.strip()
+        ]
+        if not pieces:
+            raise forms.ValidationError("请输入要创建的账号")
+        if len(pieces) > self.MAX_USERS:
+            raise forms.ValidationError(f"单次最多创建 {self.MAX_USERS} 个账号")
+        existing = {
+            name.casefold()
+            for name in OAUser.objects.filter(username__in=pieces)
+            .values_list("username", flat=True)
+        }
+        errors: list[str] = []
+        valid: list[str] = []
+        seen: dict[str, int] = {}
+        for index, name in enumerate(pieces, start=1):
+            error = username_error(name)
+            if error:
+                errors.append("第 %d 行「%s」：%s" % (index, name, error))
+                continue
+            key = name.casefold()
+            if key in seen:
+                errors.append(
+                    "第 %d 行「%s」：与第 %d 行重复" % (index, name, seen[key])
+                )
+                continue
+            seen[key] = index
+            if key in existing:
+                errors.append("第 %d 行「%s」：该用户名已存在" % (index, name))
+                continue
+            valid.append(name)
+        if errors:
+            message = "；".join(errors[:6])
+            if len(errors) > 6:
+                message += " 等 %d 项问题" % len(errors)
+            raise forms.ValidationError(message)
+        self.clean_names = valid
+        return "\n".join(valid)
+
+    def clean_group(self):
+        key = (self.cleaned_data.get("group") or "").strip()
+        if key not in {item["key"] for item in self.groups}:
+            raise forms.ValidationError("身份组无效")
+        return key
+
+    def clean(self):
+        data = super().clean()
+        first, second = data.get("password"), data.get("password2")
+        if first is None or second is None:
+            return data
+        error = password_error(first, second)
+        if error:
+            raise forms.ValidationError(error)
+        return data
+
+    @property
+    def usernames_clean(self) -> list[str]:
+        return list(self.clean_names)
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+
 class UserEditForm(forms.Form):
     """编辑账号：用户名/身份组/可选改密（Forms 试点第二页）。"""
 

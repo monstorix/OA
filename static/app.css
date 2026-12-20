@@ -1688,16 +1688,31 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .recycle-table .recycle-meta-cell { font-size: .74rem; color: var(--bs-fg-3); }
   .recycle-table .recycle-op-cell { margin-inline-start: auto; }
 
-  /* 账号管理：用户名/身份 + 操作同排 */
+  /* 账号管理：首行用户名 + 操作，次行身份 + 稿件数据；勾选框由 has-check 固定在左侧 */
   .user-list-table.mobile-compact > tbody > tr {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .3rem .5rem;
     align-items: center;
-    gap: .25rem .5rem;
   }
   .user-list-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
-  .user-list-table .user-name-cell { flex: 1 1 auto; font-weight: 600; }
-  .user-list-table .user-op-cell { margin-inline-start: auto; }
+  .user-list-table .user-name-cell {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .user-list-table .user-op-cell { grid-column: 2; grid-row: 1; justify-self: end; }
+  .user-list-table .user-role-cell { grid-column: 1; grid-row: 2; }
+  .user-list-table .user-doc-count-cell {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    font-size: .78rem;
+    color: var(--bs-fg-3);
+  }
+  .user-list-table .user-id-cell { grid-column: 1 / -1; grid-row: 3; font-size: .74rem; color: var(--bs-fg-3); }
 
   /* API 令牌：名称/状态首行，权限范围、可见数据、到期依次整行 */
   .token-list-table.mobile-compact > tbody > tr {

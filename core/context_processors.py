@@ -69,7 +69,7 @@ NAV_SECTIONS = (
             ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, "sysinfo.view"),
             ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
             ("user_list", "账号管理", "bi-people",
-             {"user_list", "user_new", "user_edit", "user_delete"}, "users.manage"),
+             {"user_list", "user_new", "user_edit", "user_delete", "user_bulk"}, "users.manage"),
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
             ("review_flows", "审核流程", "bi-diagram-3", {"review_flows"}, "roles.manage"),
             ("archive_view", "存储池管理", "bi-archive",

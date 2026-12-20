@@ -1,4 +1,5 @@
 {% extends "base_bs6.html" %}
+{% load static %}
 {% block title %}账号管理 · {{ site_name }}{% endblock %}
 
 {% block content %}
@@ -8,16 +9,44 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">账号管理</h1>
-  <span class="app-page-sub">账号与身份组管理</span>
+    <span class="app-page-sub">账号、身份与数据管理</span>
   </div>
   <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm"
+            data-bs-toggle="dialog" data-bs-target="#userBatchNewDialog"
+            aria-haspopup="dialog" aria-controls="userBatchNewDialog">
+      <i class="bi bi-people me-1" aria-hidden="true"></i>批量新增
+    </button>
     <a class="btn-solid theme-primary btn-sm" href="{% url 'user_new' %}">
-      <i class="bi bi-person-plus me-1"></i>新增账号
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新增账号
     </a>
   </div>
 </header>
 
 {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+
+{% if bulk_result %}
+  <div class="alert theme-{% if bulk_result.tone == 'warning' %}warning{% else %}success{% endif %} mb-3" role="status">
+    <i class="bi {% if bulk_result.tone == 'warning' %}bi-exclamation-triangle{% else %}bi-check-circle{% endif %} app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">
+      {{ bulk_result.summary }}
+      {% if bulk_result.details %}
+        <details class="mt-1">
+          <summary class="small">查看处理明细</summary>
+          <ul class="small mb-0 mt-1 ps-3">
+            {% for item in bulk_result.details %}
+              <li>{{ item.name }}：<span class="fg-3">{{ item.note }}</span></li>
+            {% endfor %}
+            {% if bulk_result.more %}
+              <li class="fg-3">…另有 {{ bulk_result.more }} 条未列出</li>
+            {% endif %}
+          </ul>
+        </details>
+      {% endif %}
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+  </div>
+{% endif %}
 
 <form class="app-toolbar" method="get" action="{% url 'user_list' %}">
   <div class="app-toolbar-main">
@@ -36,18 +65,39 @@
 </form>
 
 {% if rows %}
-  <div class="table-responsive">
-      <table class="table table-hover app-table app-stack-table md:table-stacked mobile-compact user-list-table">
+  <form method="post" action="{% url 'user_bulk' %}" id="usersBulkForm">
+    {% csrf_token %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table app-stack-table has-check md:table-stacked mobile-compact user-list-table">
         <thead>
-          <tr><th scope="col" class="d-none md:d-table-cell">ID</th><th scope="col">用户名</th><th scope="col">身份</th><th scope="col" class="d-none md:d-table-cell">主记稿件</th><th scope="col">操作</th></tr>
+          <tr>
+            <th scope="col" class="col-check">
+              <input class="check" type="checkbox" id="userAll" aria-label="全选当前列表账号">
+            </th>
+            <th scope="col" class="d-none md:d-table-cell">ID</th>
+            <th scope="col">用户名</th>
+            <th scope="col">身份</th>
+            <th scope="col">稿件数据</th>
+            <th scope="col">操作</th>
+          </tr>
         </thead>
         <tbody>
         {% for row in rows %}
           <tr>
+            <td class="col-check">
+              <input class="check user-cb" type="checkbox" name="ids" value="{{ row.id }}"
+                     data-hot="{{ row.hot_count }}" data-cold="{{ row.cold_count }}"
+                     data-deletable="{% if row.can_delete %}1{% else %}0{% endif %}"
+                     aria-label="选择账号 {{ row.username }}">
+            </td>
             <td class="d-none md:d-table-cell user-id-cell font-tabular-nums">{{ row.id }}</td>
             <td class="user-name-cell">{{ row.username }}{% if row.is_self %} <span class="badge badge-subtle theme-secondary">当前账号</span>{% endif %}</td>
             <td class="user-role-cell"><span class="badge badge-subtle {{ row.role_class }}">{{ row.group_label }}</span></td>
-            <td class="d-none md:d-table-cell user-doc-count-cell">{{ row.doc_count }} 篇</td>
+            <td class="user-doc-count-cell">
+              <span class="mobile-inline-label">稿件 </span>{{ row.doc_count }} 篇
+              {% if row.cold_count %}<span class="badge badge-subtle theme-warning ms-1">冷备 {{ row.cold_count }}</span>{% endif %}
+              {% if row.bind_count %}<span class="fg-3 small ms-1">参与 {{ row.bind_count }}</span>{% endif %}
+            </td>
             <td class="text-nowrap user-op-cell m-op-cell">
               <div class="d-flex align-items-center gap-1">
                 <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_edit' row.id %}"
@@ -55,14 +105,10 @@
                   <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
                 </a>
                 {% if not row.is_self %}
-                  <form method="post" action="{% url 'user_delete' row.id %}" class="d-inline"
-                        data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
-                    {% csrf_token %}
-                    <button class="btn-subtle theme-danger btn-sm" type="submit"
-                            title="删除账号" aria-label="删除账号">
-                      <i class="bi bi-trash me-1" aria-hidden="true"></i><span class="m-op-label">删除</span>
-                    </button>
-                  </form>
+                  <button form="userDel{{ row.id }}" class="btn-subtle theme-danger btn-sm" type="submit"
+                          title="删除账号" aria-label="删除账号">
+                    <i class="bi bi-trash me-1" aria-hidden="true"></i><span class="m-op-label">删除</span>
+                  </button>
                 {% endif %}
               </div>
             </td>
@@ -70,7 +116,38 @@
         {% endfor %}
         </tbody>
       </table>
-  </div>
+    </div>
+
+    <div class="app-save-bar">
+      <span class="badge badge-subtle theme-info" id="userBulkCount">已选 0 个账号</span>
+      <span class="app-list-hint" id="userBulkSum">勾选后可批量归档、还原数据或删除账号</span>
+      <div class="ms-auto d-flex flex-wrap gap-2">
+        {% if can_archive_data %}
+          <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore"
+                  id="userBulkRestore" data-confirm="将把所选账号的冷备稿件移回热区，确定？">
+            <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>还原数据
+          </button>
+          <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive"
+                  id="userBulkArchive" data-confirm="将把所选账号的主记稿件移入冷备池，确定？">
+            <i class="bi bi-archive me-1" aria-hidden="true"></i>归档数据
+          </button>
+        {% endif %}
+        <button class="btn-outline theme-danger btn-sm" type="submit" name="action" value="delete_users"
+                id="userBulkDelete" data-confirm="将尝试删除所选账号，仍关联稿件或受保护的账号会自动跳过，确定？" data-danger>
+          <i class="bi bi-trash me-1" aria-hidden="true"></i>删除账号
+        </button>
+      </div>
+    </div>
+  </form>
+
+  {% for row in rows %}
+    {% if not row.is_self %}
+      <form method="post" action="{% url 'user_delete' row.id %}" id="userDel{{ row.id }}" class="d-none"
+            data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
+        {% csrf_token %}
+      </form>
+    {% endif %}
+  {% endfor %}
 
   {% url 'user_list' as page_url %}
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
@@ -81,4 +158,76 @@
     <p class="fg-3 mb-0">可调整搜索条件，或新增用户。</p>
   </div>
 {% endif %}
+
+<dialog class="dialog dialog-scrollable" id="userBatchNewDialog" aria-labelledby="userBatchNewLabel"{% if batch_error %} data-auto-open{% endif %}>
+  <form method="post" action="{% url 'user_list' %}" data-bs-validate novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_users">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="userBatchNewLabel">批量新增账号</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      {% if batch_error %}
+        <div class="alert theme-danger" role="alert">
+          <i class="bi bi-x-circle app-alert-icon" aria-hidden="true"></i>
+          <div class="app-alert-body" style="white-space: pre-line">{{ batch_error }}</div>
+          <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+        </div>
+      {% endif %}
+      <div class="row g-3">
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="batchGroup">身份组</label>
+          <select class="form-control form-control-sm" id="batchGroup" name="group" required>
+            {% for g in groups %}
+              <option value="{{ g.key }}"{% if batch_form.group == g.key %} selected{% endif %}>{{ g.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="batchNames">用户名列表</label>
+          <textarea class="form-control form-control-sm" id="batchNames" name="usernames" rows="4"
+                    maxlength="4000" placeholder="每行一个用户名" required
+                    aria-describedby="batchNamesHelp batchNamesError">{{ batch_form.usernames }}</textarea>
+          <div class="form-text" id="batchNamesHelp">每行一个，也可用逗号分隔；单次最多 100 个，重名或非法用户名会整批拒绝。</div>
+          <div class="invalid-feedback" id="batchNamesError">请输入至少一个有效用户名。</div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="batchPass">初始密码</label>
+          <input class="form-control form-control-sm" type="password" id="batchPass" name="password"
+                 minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password" required
+                 aria-describedby="batchPassHelp batchPassError">
+          <div class="form-text" id="batchPassHelp">本次创建的账号共用该初始密码，建议首次登录后及时修改。</div>
+          <div class="invalid-feedback" id="batchPassError">密码须为 8-64 位，且不能为常见弱口令。</div>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="batchPass2">确认初始密码</label>
+          <input class="form-control form-control-sm" type="password" id="batchPass2" name="password2"
+                 minlength="8" maxlength="64" autocomplete="new-password" required
+                 data-match="#batchPass" data-match-message="两次输入的密码不一致"
+                 aria-describedby="batchPass2Error">
+          <div class="invalid-feedback" id="batchPass2Error">请再次输入与上方一致的密码。</div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-person-plus me-1" aria-hidden="true"></i>创建账号
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'users_bulk.js' %}?v={{ asset_version }}"></script>
+<script>
+  (function () {
+    var dlg = document.getElementById('userBatchNewDialog');
+    if (dlg && dlg.hasAttribute('data-auto-open') && typeof dlg.showModal === 'function') {
+      dlg.showModal();
+    }
+  })();
+</script>
 {% endblock %}
