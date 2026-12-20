@@ -211,8 +211,7 @@ def test_docs_row_actions_require_their_permissions(viewer_client):
 def test_search_scores_tags_require_their_permissions(viewer_client):
     assert viewer_client.get(reverse("doc_search") + "?q=1").status_code == 403
     assert viewer_client.get(reverse("scores")).status_code == 403
-    tags = viewer_client.get(reverse("tags_list"))
-    assert tags.status_code == 302 and "denied=area" in tags["Location"]
+    assert viewer_client.get(reverse("tags_list")).status_code == 403
 
 
 def test_batch_bar_actions_follow_permissions(viewer_client, editor_client):

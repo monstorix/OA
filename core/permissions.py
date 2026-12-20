@@ -26,12 +26,13 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("scores.view", "查看稿件计分", "计分"),
     ("scores.edit", "编辑稿件计分", "计分"),
     ("docform.use", "审播单：拣选/打印/导出", "单据"),
-    # 打印页快速编辑已拆除；键与下标必须保留，避免位掩码整体偏移。
-    ("docform.meta", "审播单输出（兼容旧组，建议改用审播单权限）", "单据"),
+    # 已退役：键与下标保留仅用于旧位掩码解码，见 RETIRED_KEYS / 迁移 0033。
+    ("docform.meta", "审播单输出（已退役，兼容位保留）", "单据"),
     ("rundown.use", "串联单：查看/打印/导出", "单据"),
     ("rundown.edit", "串联单：编排与删除", "单据"),
     ("tags.manage", "标签库维护", "资源"),
-    ("tags.attach", "旧稿批量归类（兼容）", "资源"),
+    # 已退役：旧稿批量归类统一走 docs.tag，键与下标保留仅用于旧位掩码解码。
+    ("tags.attach", "旧稿批量归类（已退役，兼容位保留）", "资源"),
     ("templates.manage", "模板工作台", "资源"),
     ("users.manage", "账号管理", "系统"),
     ("roles.manage", "权限设置", "系统"),
@@ -53,8 +54,12 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("review.manage", "审核流程配置", "系统"),
 )
 
+# 已退役的兼容权限键：保留在 CATALOG 中仅用于旧位掩码解码，不进入有效权限集、
+# 权限页、默认身份组或后端守门；迁移 0033 把已有组的权限迁到替代键并删除授权行。
+RETIRED_KEYS: frozenset[str] = frozenset({"docform.meta", "tags.attach"})
+
 # 目录版本：只增不减。旧配置（位掩码里没有新权限）在 rbac 里按 UPGRADE_GRANTS 回填一次
-CATALOG_VERSION = 5
+CATALOG_VERSION = 6
 
 # 目录版本升级时，为内置组补授的权限（不覆盖管理员已做的其它调整）
 UPGRADE_GRANTS: dict[int, dict[str, set]] = {
@@ -80,7 +85,7 @@ UPGRADE_GRANTS: dict[int, dict[str, set]] = {
 PERM_KEYS: tuple[str, ...] = tuple(item[0] for item in CATALOG)
 PERM_LABELS: dict[str, str] = {item[0]: item[1] for item in CATALOG}
 PERM_GROUPS: dict[str, str] = {item[0]: item[2] for item in CATALOG}
-ALL_PERMS: frozenset[str] = frozenset(PERM_KEYS)
+ALL_PERMS: frozenset[str] = frozenset(PERM_KEYS) - RETIRED_KEYS
 
 EDITOR_ONLY = frozenset({
     "users.manage", "roles.manage", "site.manage", "migrate.run", "sysinfo.view",

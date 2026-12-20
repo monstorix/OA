@@ -2,7 +2,8 @@
 
 同一功能的读写权限合并为一行：布尔能力用 BS6 `.switch`，可分级能力用下拉
 （如「编辑稿件：不可编辑 / 仅本人 / 任意」「串联单：查看 / 编排」）。
-所有 CATALOG 权限键必须恰好被覆盖一次，保存时由视图按控件结果汇总回 `perm` 集合。
+所有有效权限键（ALL_PERMS，已退役的兼容位除外）必须恰好被覆盖一次，
+保存时由视图按控件结果汇总回 `perm` 集合。
 """
 
 from __future__ import annotations
@@ -47,7 +48,7 @@ UI_BLOCKS: tuple[dict, ...] = (
             {"kind": "switch", "key": "docs.export", "label": "导出与打印",
              "hint": "打印、下载文档与导出审播单"},
             {"kind": "switch", "key": "docs.tag", "label": "批量挂接标签",
-             "hint": "稿件库批量归类与挂接标签"},
+             "hint": "稿件库批量归类/挂接标签；标签库「旧稿批量归类」按钮也需此项"},
             _select(
                 "choice_docs_recycle", "回收站", "控制回收站查看与恢复/彻底删除",
                 (
@@ -116,11 +117,9 @@ UI_BLOCKS: tuple[dict, ...] = (
         "title": "内容资源",
         "items": (
             {"kind": "switch", "key": "tags.manage", "label": "标签库维护",
-             "hint": "标签库、智能归类规则、平台显示与清理重建"},
+             "hint": "标签库、智能归类规则、平台显示与清理重建；执行旧稿归类还需「批量挂接标签」"},
             {"kind": "switch", "key": "templates.manage", "label": "模板工作台",
              "hint": "表单类型、文件模板、公共令牌与栏目字典"},
-            {"kind": "switch", "key": "tags.attach", "label": "旧稿批量归类（兼容）",
-             "hint": "兼容旧组；可改用稿件「批量挂接标签」"},
         ),
     },
     {
@@ -139,8 +138,6 @@ UI_BLOCKS: tuple[dict, ...] = (
              "hint": "站点名称、稿件满分、Logo、背景与配色主题"},
             {"kind": "switch", "key": "api.manage", "label": "API 管理",
              "hint": "对外只读接口令牌签发、编辑与吊销"},
-            {"kind": "switch", "key": "docform.meta", "label": "审播单输出（兼容旧组）",
-             "hint": "旧版权限键，仍可放行审播单输出；建议改用审播单输出"},
             {"kind": "switch", "key": "migrate.run", "label": "迁移体检（已停用）",
              "hint": "页面已退役，仅保留权限位兼容历史配置"},
         ),

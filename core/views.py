@@ -11,6 +11,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from core.context_processors import landing_url
 from core.forms import LoginForm
 from core.login_throttle import (
     clear_failures,
@@ -25,7 +26,7 @@ from core.siteconfig import site_name
 def login_view(request):
     """登录：兼容旧库 bcrypt / 遗留 MD5，成功后写入 Django 原生会话键。"""
     if getattr(request.user, "is_authenticated", False):
-        return redirect("docs_list")
+        return redirect(landing_url(request.user))
 
     error = ""
     username = ""
@@ -55,12 +56,12 @@ def login_view(request):
                 nxt = (
                     (login_form.cleaned_data.get("next", "")
                      if login_form.is_valid() else "")
-                    or request.GET.get("next") or "/docs/"
+                    or request.GET.get("next") or landing_url(user)
                 )
                 if not nxt or not url_has_allowed_host_and_scheme(
                     nxt, {request.get_host()}, require_https=request.is_secure()
                 ):
-                    nxt = "/docs/"
+                    nxt = landing_url(user)
                 return redirect(nxt)
 
     return render(
@@ -92,8 +93,8 @@ def brand_500(request):
 
 @login_required
 def home(request):
-    """首页直接进稿件库（沿用旧站 Bulma 的习惯，不再做“基础状态”占位页）。"""
-    return redirect("docs_list")
+    """首页进入当前账号首个可见导航页（无 docs.view 时不再固定跳稿件库 403）。"""
+    return redirect(landing_url(request.user))
 
 
 def health(request):

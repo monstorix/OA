@@ -85,7 +85,7 @@ def _scoped_queryset(queryset, scope: dict, *, order: str = "-id"):
 @login_required
 def tag_list(request):
     user = request.user
-    denied = require_perm(request, "tags.manage")
+    denied = require_perm(request, "tags.manage", raise_exception=True)
     if denied:
         return denied
 
@@ -171,7 +171,7 @@ def _multi_type_count() -> int:
 @login_required
 def tag_maint(request):
     """平台标签配置与维护。"""
-    denied = require_perm(request, "tags.manage")
+    denied = require_perm(request, "tags.manage", raise_exception=True)
     if denied:
         return denied
 
@@ -447,7 +447,7 @@ def _scan_queryset(only_missing: bool, *, rules=None, scope=None):
 @login_required
 def tag_rules(request):
     """智能归类：规则维护、测试命中与旧稿按规则补齐。"""
-    denied = require_perm(request, "tags.manage")
+    denied = require_perm(request, "tags.manage", raise_exception=True)
     if denied:
         return denied
 
@@ -456,10 +456,7 @@ def tag_rules(request):
     form_values = _rule_form_values(None, None)
     edit_rule = None
     editor_open = False
-    can_classify = (
-        rbac.has_perm(request.user, "tags.attach")
-        or rbac.has_perm(request.user, "docs.tag")
-    )
+    can_classify = rbac.has_perm(request.user, "docs.tag")
     if request.method == "POST":
         scan_scope = _scope_from_request(request.POST)
     elif (request.GET.get("action") or "") == "scan_preview":
@@ -791,13 +788,10 @@ def _cleanup_scope_queryset(base_queryset, scope: dict):
 @login_required
 def tag_cleanup(request):
     """统一清理与重建：结构修复、批量清理类型/专栏/平台，再按规则重新挂接。"""
-    denied = require_perm(request, "tags.manage")
+    denied = require_perm(request, "tags.manage", raise_exception=True)
     if denied:
         return denied
-    can_classify = (
-        rbac.has_perm(request.user, "tags.attach")
-        or rbac.has_perm(request.user, "docs.tag")
-    )
+    can_classify = rbac.has_perm(request.user, "docs.tag")
     source = request.POST if request.method == "POST" else request.GET
     form = TagCleanupForm(source, default_limit=0)
     form.is_valid()

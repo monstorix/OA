@@ -259,8 +259,8 @@ def roles_page(request):
         "catalog": build_permission_blocks(
             set(active.get("perms", set())), set(actor_perms)
         ),
-        "perm_count": len(perms_cat.PERM_KEYS),
-        "perm_restricted": len(actor_perms) < len(perms_cat.PERM_KEYS),
+        "perm_count": len(perms_cat.ALL_PERMS),
+        "perm_restricted": len(actor_perms) < len(perms_cat.ALL_PERMS),
         "message": message,
         "danger": danger,
     }

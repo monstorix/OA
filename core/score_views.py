@@ -94,14 +94,19 @@ def _bindings(ids: list[int]) -> dict[int, list[dict]]:
         )
     return result
 
-def _valid_doc_ids(ids: list[int], start: date, end: date) -> set[int]:
+def _valid_doc_ids(ids: list[int], start: date, end: date, user=None) -> set[int]:
     if not ids:
         return set()
-    return set(
-        Doc.objects.filter(id__in=ids, submitted_at__gte=start, submitted_at__lt=end)
+    queryset = (
+        Doc.objects.filter(
+            id__in=ids, submitted_at__gte=start, submitted_at__lt=end,
+            deleted_at__isnull=True,
+        )
         .filter(platform_service.scorable_q())
-        .values_list("id", flat=True)
     )
+    if user is not None:
+        queryset = queryset.filter(doc_scope.filter_q(user))
+    return set(queryset.values_list("id", flat=True))
 
 def _int(raw) -> int:
     value = str(raw or "").strip()
@@ -286,7 +291,7 @@ def score_page(request):
 def score_save(request):
     if request.method != "POST":
         return redirect("scores")
-    denied = require_perm(request, "scores.edit", denied_url="/docs/?denied=review")
+    denied = require_perm(request, "scores.edit", raise_exception=True)
     if denied:
         return denied
     score_form = ScoreSaveForm(request.POST)
@@ -300,7 +305,7 @@ def score_save(request):
         return redirect(f"{reverse('scores')}?m={month}&saved=0&skipped=0")
 
     doc_ids = list(posted.keys())[:500]
-    valid = _valid_doc_ids(doc_ids, start, end)
+    valid = _valid_doc_ids(doc_ids, start, end, request.user)
     bind = _bindings(doc_ids)
     saved = 0
     skipped = 0
@@ -353,11 +358,18 @@ def score_save(request):
     query = urlencode({"m": month, "saved": saved, "skipped": skipped})
     return redirect(f"{reverse('scores')}?{query}")
 
-def _report_groups(start: date, end: date):
+def _report_groups(start: date, end: date, user=None):
+    queryset = (
+        Doc.objects.filter(
+            submitted_at__gte=start, submitted_at__lt=end, deleted_at__isnull=True,
+        )
+        .filter(platform_service.scorable_q())
+    )
+    if user is not None:
+        queryset = queryset.filter(doc_scope.filter_q(user))
     docs = {
         doc.id: doc.title or ""
-        for doc in Doc.objects.filter(submitted_at__gte=start, submitted_at__lt=end)
-        .filter(platform_service.scorable_q())
+        for doc in queryset
     }
     links = list(
         DocReporter.objects.filter(doc_id__in=docs)
@@ -386,7 +398,7 @@ def score_report(request):
         return HttpResponse("仅编辑与管理员可导出报表", status=403)
     month = _month_norm(request.GET.get("m"))
     start, end, _, _ = _month_bounds(month)
-    groups = _report_groups(start, end)
+    groups = _report_groups(start, end, request.user)
 
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side

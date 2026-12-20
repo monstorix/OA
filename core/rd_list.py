@@ -216,7 +216,13 @@ def rd_pick(request):
     status_raw = (request.GET.get("status") or "").strip()
     gjdate = parse_date(request.GET.get("gj"))
     rd_id = to_int(request.GET.get("rd"), 0)
-    queryset = Doc.objects.select_related("platform")
+    from core import scope as doc_scope
+
+    queryset = (
+        Doc.objects.filter(deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user))
+        .select_related("platform")
+    )
     if selected_platform:
         queryset = queryset.filter(platform_service.doc_filter(selected_platform))
     if status_raw in ("0", "1", "2"):
@@ -356,10 +362,20 @@ def rd_append_docs(request):
     added = 0
     duplicated = 0
     missing = 0
+    from core import scope as doc_scope
+
+    visible_ids = set(
+        Doc.objects.filter(id__in=ids, deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user))
+        .values_list("id", flat=True)
+    )
     with transaction.atomic():
         for doc_id in ids:
             if doc_id in existing:
                 duplicated += 1
+                continue
+            if doc_id not in visible_ids:
+                missing += 1
                 continue
             snapshot = _doc_snapshot(doc_id, prefix)
             if snapshot is None:

@@ -33,10 +33,11 @@ NAV_SECTIONS = (
               "docs_review_resubmit", "docs_edit_lock", "docs_batch_tag",
               "docs_batch_classify_preview", "docs_batch_classify_apply",
               "docs_classify_preview", "docs_history",
-              "docs_batch_download", "docs_export_docx", "recycle_view",
-              "recycle_restore", "recycle_purge",
+              "docs_batch_download", "docs_export_docx",
               "docform_print", "docform_docx", "docform_pdf", "docform_xlsx"},
              "docs.view"),
+            ("recycle_view", "回收站", "bi-trash3",
+             {"recycle_view", "recycle_restore", "recycle_purge"}, "docs.recycle.view"),
             ("doc_search", "稿件检索", "bi-search", {"doc_search"}, "search.use"),
 
             ("scores", "稿件计分", "bi-star",
@@ -111,6 +112,16 @@ def _build_sections(user) -> list[dict]:
     return sections
 
 
+def landing_url(user) -> str:
+    """登录落地/首页/403/404 的回退地址：首个可见导航项，否则个人资料页。"""
+    sections = _build_sections(user) if getattr(user, "is_authenticated", False) else []
+    if sections and sections[0]["items"]:
+        return sections[0]["url"]
+    if getattr(user, "is_authenticated", False):
+        return _safe_reverse("myinfo") or "/"
+    return _safe_reverse("login") or "/"
+
+
 def _asset_version() -> str:
     """静态样式/脚本的缓存指纹（static 下 css/js/mjs/wasm 的最新 mtime）。
 
@@ -170,6 +181,7 @@ def site(request):
         "theme_is_user": theme_is_user,
         "theme_options": themes.options(),
         "current_user": user,
+        "landing_url": landing_url(user) if getattr(user, "is_authenticated", False) else "",
         "nav_sections": sections,
         "active_nav": active_section["key"] if active_section else "",
         "active_section": active_section,

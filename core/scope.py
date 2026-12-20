@@ -99,10 +99,15 @@ def can_see(user, doc) -> bool:
 def can_read(user, doc) -> bool:
     """能否进入只读查看（只读编辑页/记录页）。
 
-    具备稿件库权限 `docs.view` 或检索权限 `search.use` 之一，且稿件在当前可见范围内。
+    - 可编辑本稿件（docs.edit.own/any）→ 可编辑页与记录页都可读；
+    - 否则需具备 `docs.view` 或 `search.use` 之一，且稿件在当前可见范围内。
     """
     if user is None or not getattr(user, "is_authenticated", False):
         return False
+    if doc is None:
+        return False
+    if can_edit(user, doc):
+        return True
     if not (rbac.has_perm(user, "docs.view") or rbac.has_perm(user, "search.use")):
         return False
     return can_see(user, doc)

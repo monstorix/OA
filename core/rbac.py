@@ -45,6 +45,8 @@ def _permission_map() -> dict[str, Permission]:
         if perm.codename in perms_cat.ALL_PERMS
     }
     for key in perms_cat.PERM_KEYS:
+        if key not in perms_cat.ALL_PERMS:
+            continue
         if key not in existing:
             existing[key], _created = Permission.objects.get_or_create(
                 content_type=ct,
@@ -82,7 +84,7 @@ def _build_snapshot() -> dict:
     """从 Django auth 表构建组定义与用户指派快照（仅内部缓存使用）。"""
     snapshot = _default_snapshot()
     snapshot["groups"] = {}
-    perm_keys = set(perms_cat.PERM_KEYS)
+    perm_keys = set(perms_cat.ALL_PERMS)
 
     profiles = {
         profile.group_id: profile.label
@@ -327,9 +329,13 @@ def save_group(key: str, label: str, perms) -> None:
     RoleProfile.objects.update_or_create(
         group=group, defaults={"label": (label or key)[:60]}
     )
+    wanted = {str(perm).strip() for perm in perms if str(perm).strip()}
+    # 串联单「编排」包含查看/打印/导出：保存时自动补齐 rundown.use，避免写含读缺失。
+    if "rundown.edit" in wanted:
+        wanted.add("rundown.use")
     permission_map = _permission_map()
     group.permissions.set([
-        permission_map[perm] for perm in perms if perm in permission_map
+        permission_map[perm] for perm in wanted if perm in permission_map
     ])
     bust_cache()
 

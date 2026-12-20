@@ -46,10 +46,7 @@ def _editor_area_guard(request):
 
 
 def _view_guard(request):
-    """串联单查看/打印/复制/导出：需要 rundown.use；可编排者视为可查看。"""
-    if rbac.has_perm(request.user, "rundown.use") or rbac.has_perm(
-            request.user, "rundown.edit"):
-        return None
+    """串联单查看/打印/复制/导出：需要 rundown.use（保存编排组时自动补齐该依赖）。"""
     return require_perm(request, "rundown.use")
 
 
@@ -124,7 +121,7 @@ def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
     return type_name, "、".join(columns)
 
 def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
-    doc = Doc.objects.filter(pk=doc_id).select_related("platform").first()
+    doc = Doc.objects.filter(pk=doc_id, deleted_at__isnull=True).select_related("platform").first()
     if doc is None:
         return None
     reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or ""

@@ -364,7 +364,11 @@ def doc_batch_tag(request):
     if not ids or (not tag_valid and not apply_platform) or (tag is not None and not tag_valid):
         separator = "&" if "?" in next_url else "?"
         return redirect(f"{next_url}{separator}tagged=bad")
-    existing = set(Doc.objects.filter(id__in=ids).values_list("id", flat=True))
+    existing = set(
+        Doc.objects.filter(
+            id__in=ids, deleted_at__isnull=True
+        ).filter(doc_scope.filter_q(request.user)).values_list("id", flat=True)
+    )
     targets = [doc_id for doc_id in ids if doc_id in existing]
     with transaction.atomic():
         if apply_platform:
@@ -438,7 +442,11 @@ def docs_batch_classify_preview(request):
         fields.append("content")
     found = {
         int(doc["id"]): doc
-        for doc in Doc.objects.filter(id__in=ids).values(*fields)
+        for doc in (
+            Doc.objects.filter(id__in=ids, deleted_at__isnull=True)
+            .filter(doc_scope.filter_q(user))
+            .values(*fields)
+        )
     }
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     rows = doc_classify.preview_docs(docs, rules)
@@ -461,6 +469,12 @@ def docs_batch_classify_apply(request):
     form.is_valid()
     ids = form.cleaned_data["ids"]
     next_url = form.cleaned_data["next"]
+    visible = set(
+        Doc.objects.filter(id__in=ids, deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user))
+        .values_list("id", flat=True)
+    )
+    ids = [doc_id for doc_id in ids if doc_id in visible]
     if not ids:
         separator = "&" if "?" in next_url else "?"
         return redirect(f"{next_url}{separator}classified=1&scanned=0&platform=0&type=0&columns=0")
@@ -523,7 +537,7 @@ def doc_review(request, doc_id: int, st: int):
         return denied
     if st not in (1, 2):
         return HttpResponseBadRequest("审稿状态不合法")
-    get_object_or_404(Doc, pk=doc_id)
+    get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
     decision = review_service.DECISION_APPROVE if st == 1 else review_service.DECISION_REJECT
     try:
         review_service.apply_action(
@@ -541,7 +555,7 @@ def doc_review_action(request, doc_id: int):
     denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
     if denied:
         return denied
-    get_object_or_404(Doc, pk=doc_id)
+    get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
     decision = (request.POST.get("decision") or "").strip()
     if decision not in (
         review_service.DECISION_APPROVE, review_service.DECISION_REJECT,
@@ -569,7 +583,7 @@ def doc_review_correct(request, doc_id: int):
     denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
     if denied:
         return denied
-    get_object_or_404(Doc, pk=doc_id)
+    get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
     try:
         review_service.correct_status(
             doc_id, request.user,
@@ -591,7 +605,7 @@ def doc_review_correct(request, doc_id: int):
 @login_required
 def doc_review_resubmit(request, doc_id: int):
     """未通过稿件重新提交审核：记者/有编辑权者发起，轮次 +1。"""
-    get_object_or_404(Doc, pk=doc_id)
+    get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
     default = reverse("docs_edit", args=[doc_id])
     try:
         review_service.resubmit(doc_id, request.user)
@@ -612,7 +626,9 @@ def doc_delete(request, doc_id: int):
     denied = require_perm(request, "docs.delete", denied_url="/docs/?denied=del")
     if denied:
         return denied
-    get_object_or_404(Doc, pk=doc_id)
+    doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
+    if not doc_scope.can_see(request.user, doc):
+        return redirect(reverse("docs_list") + "?denied=view")
     # 软删除：进回收站（30 天惰性彻底删除）；彻底删除在回收站页由管理员执行
     _soft_delete(doc_id, request.user.id)
     return redirect("docs_list")
@@ -680,7 +696,7 @@ def archive_view(request):
     记者口径不再单独做「命中预览」——表格里已给出每人的热区/冷备篇数，勾选条
     实时汇总，直接提交即可；日期口径才需要一次「查询命中」再执行。
     """
-    denied = require_perm(request, "docs.archive.manage")
+    denied = require_perm(request, "docs.archive.manage", raise_exception=True)
     if denied:
         return denied
     include_archived = doclist.archive_include_enabled()

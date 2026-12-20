@@ -34,7 +34,7 @@ from core.forms import (
 
 
 
-from core.models import Rundown, RundownItem
+from core.models import Doc, Rundown, RundownItem
 
 
 from core import rd_templates
@@ -289,7 +289,13 @@ def rd_add_doc(request, rd_id: int):
         )
 
     prefix = rd_templates.title_prefix_for_rundown(rundown)
-    snapshot = _doc_snapshot(doc_id, prefix)
+    from core import scope as doc_scope
+
+    visible = (
+        Doc.objects.filter(pk=doc_id, deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user)).exists()
+    )
+    snapshot = _doc_snapshot(doc_id, prefix) if visible else None
     if snapshot is None:
         return JsonResponse({"ok": False, "msg": "稿件不存在"}, status=404)
 

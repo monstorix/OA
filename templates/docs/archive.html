@@ -4,9 +4,11 @@
 
 {% block content %}
 <header class="app-page-header">
-  <a class="app-page-back" href="{% url "manage_home" %}" aria-label="返回管理概览" title="返回管理概览">
-    <i class="bi bi-arrow-left"></i>
-  </a>
+  {% if 'sysinfo.view' in permissions %}
+    <a class="app-page-back" href="{% url "manage_home" %}" aria-label="返回管理概览" title="返回管理概览">
+      <i class="bi bi-arrow-left"></i>
+    </a>
+  {% endif %}
   <div class="app-page-headline">
     <h1 class="app-page-title">存储池管理</h1>
   <span class="app-page-sub">冷备稿件归档与还原</span>
@@ -163,12 +165,16 @@
               <span class="mobile-inline-label">入库 </span>{% if r.pool_at %}{{ r.pool_at|date:"Y-m-d H:i" }}{% else %}<span class="fg-3">未入库</span>{% endif %}
             </td>
             <td class="text-nowrap archive-view-cell" data-cell="查看">
-              {% if r.cold %}
-                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=1&amp;reporter={{ r.id }}"
-                   title="在稿件库只看此人的冷备稿">看冷备</a>
+              {% if 'docs.view' in permissions %}
+                {% if r.cold %}
+                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=1&amp;reporter={{ r.id }}"
+                     title="在稿件库只看此人的冷备稿">看冷备</a>
+                {% endif %}
+                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=all&amp;reporter={{ r.id }}"
+                   title="在稿件库看此人的热区与冷备">全部</a>
+              {% else %}
+                <span class="fg-3 small" title="查看稿件库需要「查看稿件库」权限">—</span>
               {% endif %}
-              <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=all&amp;reporter={{ r.id }}"
-                 title="在稿件库看此人的热区与冷备">全部</a>
             </td>
           </tr>
           {% empty %}

@@ -172,11 +172,11 @@ def doc_print(request, doc_id: int = 0):
         doc_id = to_int(request.POST.get("doc_id"), 0)
     doc = None
     if doc_id:
-        doc = Doc.objects.filter(pk=doc_id).select_related("platform").first()
+        doc = Doc.objects.filter(pk=doc_id, deleted_at__isnull=True).select_related("platform").first()
         if doc is None:
             return HttpResponse(
                 "稿件不存在", status=404, content_type="text/plain; charset=utf-8")
-        if not scope.can_edit(user, doc):
+        if not scope.can_read(user, doc):
             return HttpResponse(
                 "无权打印该稿件", status=403, content_type="text/plain; charset=utf-8")
     elif not posted:
@@ -292,8 +292,8 @@ def doc_batch_download(request):
     if len(ids) > 100:
         return HttpResponseBadRequest("一次最多打包 100 篇稿件")
     user = request.user
-    queryset = (Doc.objects.filter(id__in=ids).select_related("platform")
-                .filter(scope.filter_q(user)))
+    queryset = (Doc.objects.filter(id__in=ids, deleted_at__isnull=True)
+                .select_related("platform").filter(scope.filter_q(user)))
     found = {doc.id: doc for doc in queryset}
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     if not docs:

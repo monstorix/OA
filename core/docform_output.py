@@ -82,11 +82,11 @@ def _file_tpl_name(fmt: str, tpl_id: int = 0) -> str:
     return (row.name or "") if row is not None else "系统内置版式"
 
 
-def _docs_context(ids_value: list[str]):
+def _docs_context(ids_value: list[str], user=None):
     ids = parse_ids(ids_value)[:100]
     if not ids:
         return None, None
-    docs = _load_docs(ids)
+    docs = _load_docs(ids, user)
     if not docs:
         return None, None
     return {
@@ -103,7 +103,7 @@ def docform_print(request):
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _docs_context(values)
+    context, docs = _docs_context(values, request.user)
     if not context or not docs:
         return redirect("docs_list")
     params = {"ids": context["ids_csv"]}
@@ -310,7 +310,7 @@ def docform_docx(request):
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _docs_context(values)
+    context, docs = _docs_context(values, request.user)
     if not context or not docs:
         return redirect("docs_list")
 
@@ -372,10 +372,15 @@ def docform_proof_data(request):
             {"ok": False, "msg": f"一次最多校订 {MAX_PROOF} 篇，请缩小选择范围"},
             status=400, json_dumps_params={"ensure_ascii": False})
     # 校订表不显示正文：跳过 DocContent/DocPlain，避免为大字段付出读取成本
+    from core import scope as doc_scope
+
     found = {
         doc.id: doc
-        for doc in Doc.objects.filter(id__in=ids)
-        .select_related("platform").defer("content", "plain")
+        for doc in (
+            Doc.objects.filter(id__in=ids, deleted_at__isnull=True)
+            .filter(doc_scope.filter_q(request.user))
+            .select_related("platform").defer("content", "plain")
+        )
     }
     docs = [found[doc_id] for doc_id in ids if doc_id in found]
     if not docs:
@@ -434,7 +439,7 @@ def docform_pdf(request):
 
     if request.method == "POST":
         values = request.POST.getlist("ids") or [request.POST.get("ids", "")]
-        context, docs = _docs_context(values)
+        context, docs = _docs_context(values, request.user)
         if not context or not docs:
             return redirect("docs_list")
         overrides = _docform_overrides_from_post(request, docs)
@@ -452,7 +457,7 @@ def docform_pdf(request):
         return redirect(reverse("docform_pdf") + "?" + urlencode(params))
 
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _docs_context(values)
+    context, docs = _docs_context(values, request.user)
     if not context or not docs:
         return redirect("docs_list")
     try:
@@ -489,7 +494,7 @@ def docform_xlsx(request):
     if denied:
         return denied
     values = request.GET.getlist("ids") or [request.GET.get("ids", "")]
-    context, docs = _docs_context(values)
+    context, docs = _docs_context(values, request.user)
     if not context or not docs:
         return redirect("docs_list")
 

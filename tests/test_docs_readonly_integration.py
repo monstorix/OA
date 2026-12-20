@@ -63,6 +63,15 @@ def test_readonly_edit_page_and_write_protection(db):
     assert 'form="docPrintForm"' in html
     assert "下载文档" in html
 
+    # 只读 + docs.export 打印可用（不再被 can_edit 拦截）
+    printed = client.post("/docs/print/", {
+        "doc_id": str(doc.id),
+        "DocTitle": doc.title,
+        "EditorContent": doc.content or "",
+        "raw": "1",
+    })
+    assert printed.status_code == 200
+
     # 服务端写接口拒绝：保存、编辑锁都不能绕过页面隐藏
     saved = client.post(reverse("docs_save", args=[doc.id]), {
         "DocTitle": "试图篡改标题",

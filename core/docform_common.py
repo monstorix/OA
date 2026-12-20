@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from core import htmlsan, rbac
+from core import scope as doc_scope
 from core.common import prefix_text, to_int
 from core.decorators import require_perm
 from core.models import Doc, DocReporter, DocTag, OAUser
@@ -17,14 +18,7 @@ TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _editor_guard(request):
-    """审播单输出：需要 docform.use。
-
-    旧组可能只授过已停用的 docform.meta（当时就是输出守门权限），
-    继续兼容，避免升级后突然无法打印/导出。
-    """
-    if rbac.has_perm(request.user, "docform.use") or rbac.has_perm(
-            request.user, "docform.meta"):
-        return None
+    """审播单输出：需要 docform.use（旧 docform.meta 已由迁移 0033 退役）。"""
     return require_perm(request, "docform.use")
 
 
@@ -93,11 +87,11 @@ def _doc_values(
     }
 
 
-def _load_docs(ids: list[int]) -> list[Doc]:
+def _load_docs(ids: list[int], user=None) -> list[Doc]:
     if not ids:
         return []
-    found = {
-        doc.id: doc
-        for doc in Doc.objects.filter(id__in=ids).select_related("platform")
-    }
+    queryset = Doc.objects.filter(id__in=ids, deleted_at__isnull=True).select_related("platform")
+    if user is not None:
+        queryset = queryset.filter(doc_scope.filter_q(user))
+    found = {doc.id: doc for doc in queryset}
     return [found[doc_id] for doc_id in ids if doc_id in found]

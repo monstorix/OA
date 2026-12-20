@@ -12,9 +12,14 @@
         如果你确实需要，请联系管理员在「权限设置」里为你的身份组勾选相应权限。
       </p>
       <div class="d-flex justify-content-center gap-2">
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_list' %}">
-          <i class="bi bi-folder2-open me-1"></i>回到稿件库
+        <a class="btn-solid theme-primary btn-sm" href="{{ landing_url|default:'/' }}">
+          <i class="bi bi-house-door me-1"></i>返回首页
         </a>
+        {% if 'docs.view' in permissions %}
+          <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
+            <i class="bi bi-folder2-open me-1"></i>稿件库
+          </a>
+        {% endif %}
         {% if 'sysinfo.view' in permissions %}
           <a class="btn-outline theme-secondary btn-sm" href="{% url 'manage_home' %}">
             <i class="bi bi-speedometer2 me-1"></i>管理概览

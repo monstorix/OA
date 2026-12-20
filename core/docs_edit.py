@@ -605,9 +605,7 @@ def doc_edit(request, doc_id: int = 0):
                 "time": _fmt_short_dt(rev_at),
                 "full_time": _fmt_datetime(rev_at),
             }
-    can_use_rundown = _rbac.has_perm(user, "rundown.use") or _rbac.has_perm(
-        user, "rundown.edit"
-    )
+    can_use_rundown = _rbac.has_perm(user, "rundown.use")
     can_edit_rundown = _rbac.has_perm(user, "rundown.edit")
     doc_rundowns = []
     if doc_id and can_use_rundown:
