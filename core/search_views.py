@@ -144,7 +144,11 @@ def doc_search(request):
                 id__in=DocTag.objects.filter(tag_id=tagid).values_list("doc_id", flat=True)
             )
         if gjdata:
-            queryset = queryset.filter(play_at__date=gjdata)
+            day_start = datetime.combine(gjdata, time.min)
+            queryset = queryset.filter(
+                play_at__gte=day_start,
+                play_at__lt=day_start + timedelta(days=1),
+            )
         if ks:
             queryset = queryset.filter(submitted_at__gte=datetime.combine(ks, time.min))
         if js:

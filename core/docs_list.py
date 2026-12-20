@@ -12,7 +12,8 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery
+from django.db.models import Count, F, OuterRef, Q, Subquery, Window
+from django.db.models.functions import RowNumber
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -34,7 +35,7 @@ from core.forms import (
 )
 from core import doc_classify, doclist, office_pdf, platforms as platform_service, rbac
 from core import review as review_service
-from core.doclist import recycle_purge_expired, restore as _restore, hard_delete as _hard_delete, soft_delete as _soft_delete
+from core.doclist import restore as _restore, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
 from core.models import Doc, DocReporter, DocReview, DocTag, OAUser, SiteSetting, Tag
@@ -154,17 +155,23 @@ def doc_list(request):
     if doc_ids:
         # 取当前轮次最新一条流水（无论是否有意见）：后续通过未填意见时，
         # 不能继续回显更早的驳回意见，否则编辑会误以为稿件仍被驳回。
-        for note in (
-            DocReview.objects.filter(doc_id__in=doc_ids)
-            .order_by("-id")
-            .values("doc_id", "round", "decision", "comment", "reviewer_name")
-        ):
-            note_doc_id = int(note["doc_id"])
-            if note_doc_id in latest_review_map:
-                continue
-            if int(note["round"] or 1) != round_map.get(note_doc_id, 1):
-                continue
-            latest_review_map[note_doc_id] = note
+        by_round: dict[int, list[int]] = {}
+        for doc_id, round_no in round_map.items():
+            by_round.setdefault(round_no, []).append(doc_id)
+        for round_no, round_ids in by_round.items():
+            for note in (
+                DocReview.objects.filter(doc_id__in=round_ids, round=round_no)
+                .annotate(
+                    rn=Window(
+                        expression=RowNumber(),
+                        partition_by=[F("doc_id")],
+                        order_by=F("id").desc(),
+                    )
+                )
+                .filter(rn=1)
+                .values("doc_id", "round", "decision", "comment", "reviewer_name")
+            ):
+                latest_review_map[int(note["doc_id"])] = note
 
     rows = []
     review_snapshot = review_service.load_snapshot()
@@ -655,7 +662,8 @@ def recycle_view(request):
     if denied:
         return denied
     """回收站：软删稿列表（只读），可恢复/彻底删除（需 docs.recycle.restore）。"""
-    expired = recycle_purge_expired(days=30)
+    # 超期稿件由管理命令 purge_recycle 定时彻底删除；GET 页面不再写库。
+    expired = 0
     qs = Doc.objects.filter(deleted_at__isnull=False)
     total = qs.count()
     rows = list(qs.order_by("-deleted_at").values("id", "title", "deleted_at", "deleted_by_id")[:200])
@@ -752,10 +760,6 @@ def archive_view(request):
     selected_ids = [to_int(v, 0) for v in request.GET.getlist("reporters") if to_int(v, 0)]
 
     pool_stats = doclist.pool_stats_by_reporter()
-    latest_submit = {
-        row["reporter_id"]: row["last"]
-        for row in Doc.objects.values("reporter_id").annotate(last=Max("submitted_at"))
-    }
     reporters = []
     for person in OAUser.objects.order_by("id"):
         stat = pool_stats.get(person.id, {})
@@ -766,7 +770,7 @@ def archive_view(request):
             "hot": hot,
             "cold": cold,
             "total": hot + cold,
-            "last_submit": (str(latest_submit.get(person.id) or ""))[:10] or "—",
+            "last_submit": (str(stat.get("last_submit") or ""))[:10] or "—",
             # 入库时间来自稿件本身（两种归档口径都成立）
             "pool_at": stat.get("last_at"),
         })

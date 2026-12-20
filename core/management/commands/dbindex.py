@@ -35,6 +35,8 @@ INDEXES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
      "按播出日期过滤（稿件库、检索、串联单挑稿）"),
     ("doc", "idx_doc_deleted", ("deleted_at",),
      "回收站：软删列表与 30 天惰性清理（每次进回收站都会扫 deleted_at）"),
+    ("doc", "idx_doc_status", ("status",),
+     "稿件库/审核/检索：按审核状态过滤（未审/通过/未通过）"),
 )
 
 OK = "\033[32m✓\033[0m"

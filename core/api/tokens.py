@@ -169,13 +169,15 @@ def rotate(token_id: int, actor_id=None, actor_name=""):
     return raw, row
 
 
-def list_rows() -> list[dict]:
-    """令牌列表（原始时间字段，展示层自行格式化）。"""
+def list_rows(queryset=None) -> list[dict]:
+    """令牌列表（原始时间字段，展示层自行格式化）；可传入已过滤/分页的行。"""
     from core.models import ApiToken
 
     now = datetime.now()
     rows = []
-    for row in ApiToken.objects.order_by("id"):
+    if queryset is None:
+        queryset = ApiToken.objects.order_by("id")
+    for row in queryset:
         try:
             scope = normalize_data_scope(row.data_scope)
         except ValueError:

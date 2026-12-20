@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from io import BytesIO
 
 import pytest
@@ -39,6 +40,31 @@ def test_reports_missing_libreoffice(monkeypatch):
     with pytest.raises(office_pdf.PdfConversionError) as exc:
         office_pdf.convert_to_pdf(b"x", ".docx")
     assert "LibreOffice" in str(exc.value)
+
+
+def test_subprocess_env_is_minimal_and_redirected(tmp_path, monkeypatch):
+    monkeypatch.setenv("OA_SECRET_KEY", "do-not-leak")
+    monkeypatch.setenv("OA_PG_PASSWORD", "do-not-leak")
+    env = office_pdf._subprocess_env(tmp_path)
+    assert "OA_SECRET_KEY" not in env
+    assert "OA_PG_PASSWORD" not in env
+    assert env["HOME"] == str(tmp_path)
+    assert env["TMPDIR"] == str(tmp_path)
+    assert (tmp_path / "cache").is_dir()
+
+
+def test_run_process_timeout_kills_process_group(tmp_path):
+    started = time.monotonic()
+    with pytest.raises(office_pdf.PdfConversionError) as exc:
+        office_pdf._run_process(
+            ["/bin/sh", "-c", "sleep 30"],
+            1,
+            office_pdf._subprocess_env(tmp_path),
+            "单测",
+            "文档转换超时",
+        )
+    assert "超时" in str(exc.value)
+    assert time.monotonic() - started < 10
 
 
 @pytest.mark.integration

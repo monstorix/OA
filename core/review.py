@@ -15,6 +15,8 @@
 
 from __future__ import annotations
 
+import contextvars
+
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -224,8 +226,32 @@ class ReviewSnapshot:
         return self.flows.get(int(flow_id or 0))
 
 
+_REQUEST_SNAPSHOT: contextvars.ContextVar[ReviewSnapshot | None] = contextvars.ContextVar(
+    "oa_review_snapshot", default=None
+)
+_IN_REQUEST: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "oa_review_in_request", default=False
+)
+
+
+def begin_request() -> None:
+    """开始一个请求的审核快照记忆（由中间件成对调用）。"""
+    _REQUEST_SNAPSHOT.set(None)
+    _IN_REQUEST.set(True)
+
+
+def end_request() -> None:
+    """结束请求并丢弃快照，避免跨请求陈旧。"""
+    _REQUEST_SNAPSHOT.set(None)
+    _IN_REQUEST.set(False)
+
+
 def load_snapshot() -> ReviewSnapshot:
-    """从库里加载启用阶段的流程、默认流程与平台绑定快照。"""
+    """从库里加载启用阶段的流程、默认流程与平台绑定快照（请求内复用）。"""
+    if _IN_REQUEST.get():
+        cached = _REQUEST_SNAPSHOT.get()
+        if cached is not None:
+            return cached
     try:
         flow_rows = list(ReviewFlow.objects.order_by("id").values(
             "id", "name", "is_default", "enabled"
@@ -236,10 +262,10 @@ def load_snapshot() -> ReviewSnapshot:
             .values("id", "flow_id", "key", "name", "sortno")
         )
         through = ReviewStage.groups.through
-        group_links = list(through.objects.values_list("reviewstage_id", "group_id"))
-        from django.contrib.auth.models import Group
-
-        group_names = dict(Group.objects.values_list("id", "name"))
+        group_links = list(
+            through.objects.filter(reviewstage__enabled=True)
+            .values_list("reviewstage_id", "group__name")
+        )
         platform_flows = {
             str(row["code"]): int(row["review_flow_id"])
             for row in Platform.objects.exclude(review_flow__isnull=True)
@@ -249,8 +275,7 @@ def load_snapshot() -> ReviewSnapshot:
         return ReviewSnapshot()
 
     groups_by_stage: dict[int, set[str]] = {}
-    for stage_id, group_id in group_links:
-        name = group_names.get(group_id)
+    for stage_id, name in group_links:
         if name:
             groups_by_stage.setdefault(int(stage_id), set()).add(name)
 
@@ -283,7 +308,10 @@ def load_snapshot() -> ReviewSnapshot:
         flows[flow_id] = flow
         if flow.is_default and default_flow_id is None:
             default_flow_id = flow_id
-    return ReviewSnapshot(flows, default_flow_id, platform_flows)
+    snapshot = ReviewSnapshot(flows, default_flow_id, platform_flows)
+    if _IN_REQUEST.get():
+        _REQUEST_SNAPSHOT.set(snapshot)
+    return snapshot
 
 
 def _status_code(value) -> int:

@@ -190,27 +190,28 @@ def log_pool_op(user, action: str, *, mode: str = "", cond_text: str = "",
 
 
 def pool_stats_by_reporter() -> dict:
-    """每位记者的热区/冷备篇数（一次分组查询，供存储池总览表）。
+    """每位记者的热区/冷备篇数与最近投稿（一次分组查询，供存储池总览表）。
 
-    返回 `{reporter_id: {"hot": n, "cold": n}}`；只统计未删除稿件。
+    返回 `{reporter_id: {"hot": n, "cold": n, "last_at": ..., "last_submit": ...}}`；
+    热区/冷备只统计未删除稿件，最近投稿时间沿用全表口径。
     """
     stats: dict[int, dict] = {}
     rows = (
-        Doc.objects.filter(deleted_at__isnull=True)
-        .values("reporter_id", "pool")
-        .annotate(n=Count("id"), last_at=Max("pool_at"))
+        Doc.objects.values("reporter_id")
+        .annotate(
+            hot=Count("id", filter=Q(deleted_at__isnull=True) & ~Q(pool=1)),
+            cold=Count("id", filter=Q(deleted_at__isnull=True) & Q(pool=1)),
+            last_at=Max("pool_at", filter=Q(deleted_at__isnull=True) & Q(pool=1)),
+            last_submit=Max("submitted_at"),
+        )
     )
     for row in rows:
-        item = stats.setdefault(
-            int(row["reporter_id"] or 0), {"hot": 0, "cold": 0, "last_at": None}
-        )
-        if int(row["pool"] or 0) == 1:
-            item["cold"] += int(row["n"])
-            # 入库时间取该记者冷备稿里最新的一篇（按日期归档也能反映出来）
-            if row["last_at"] and (item["last_at"] is None or row["last_at"] > item["last_at"]):
-                item["last_at"] = row["last_at"]
-        else:
-            item["hot"] += int(row["n"])
+        stats[int(row["reporter_id"] or 0)] = {
+            "hot": int(row["hot"] or 0),
+            "cold": int(row["cold"] or 0),
+            "last_at": row["last_at"],
+            "last_submit": row["last_submit"],
+        }
     return stats
 
 
@@ -280,7 +281,7 @@ def hard_delete(doc_id: int) -> None:
 
 
 def recycle_purge_expired(days: int = 30) -> int:
-    """惰性清理：彻底删除软删超过 N 天的稿件（进回收站页时顺带执行）。"""
+    """彻底删除软删超过 N 天的稿件（由管理命令 purge_recycle 定时执行）。"""
     from datetime import timedelta
 
     cutoff = datetime.now() - timedelta(days=days)

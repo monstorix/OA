@@ -76,12 +76,16 @@ def _save_posted_items(request, rd_id: int) -> int:
     if not order:
         return 0
     saved = 0
+    columns: set[str] = set()
     with transaction.atomic():
+        items: list[RundownItem] = []
         for seq, item_id in enumerate(order, start=1):
             item_form = form.item_form(item_id)
             item_form.is_valid()
             values = item_form.cleaned_data
-            RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).update(
+            items.append(RundownItem(
+                pk=item_id,
+                rundown_id=rd_id,
                 colname=values["colname"],
                 title=values["title"],
                 reporter=values["reporter"],
@@ -89,9 +93,16 @@ def _save_posted_items(request, rd_id: int) -> int:
                 source=values["source"],
                 remark=values["remark"],
                 sortno=seq,
-            )
-            _register_col(values["colname"])
+            ))
+            columns.add(values["colname"])
             saved += 1
+        if items:
+            RundownItem.objects.bulk_update(
+                items,
+                ["colname", "title", "reporter", "duration", "source", "remark", "sortno"],
+            )
+        for column in sorted(columns - {""}):
+            _register_col(column)
     return saved
 
 def _save_meta_from_post(request, rd_id: int):

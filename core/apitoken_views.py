@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -126,9 +127,9 @@ def _status(row: dict) -> tuple[str, str]:
     return "有效", "theme-success"
 
 
-def _rows() -> list[dict]:
+def _rows(records) -> list[dict]:
     rows = []
-    for row in list_rows():
+    for row in list_rows(records):
         status, status_class = _status(row)
         rows.append({
             "id": row["id"],
@@ -150,25 +151,6 @@ def _rows() -> list[dict]:
 def _show_param(request) -> str:
     show = (request.GET.get("show") or "active").strip().lower()
     return show if show in {key for key, _label in FILTERS} else "active"
-
-
-def _filter_rows(rows: list[dict], show: str) -> list[dict]:
-    if show == "all":
-        return rows
-    if show == "revoked":
-        return [row for row in rows if row["revoked"]]
-    if show == "expired":
-        return [row for row in rows if not row["revoked"] and row["expired"]]
-    return [row for row in rows if not row["revoked"] and not row["expired"]]
-
-
-def _counts(rows: list[dict]) -> dict[str, int]:
-    return {
-        "active": sum(1 for row in rows if not row["revoked"] and not row["expired"]),
-        "revoked": sum(1 for row in rows if row["revoked"]),
-        "expired": sum(1 for row in rows if not row["revoked"] and row["expired"]),
-        "all": len(rows),
-    }
 
 
 def _form_context(form: dict) -> dict:
@@ -216,11 +198,38 @@ def api_tokens(request):
                 return redirect(reverse("api_tokens") + "?show=revoked&msg=revoked")
 
     show = _show_param(request)
-    all_rows = _rows()
-    counts = _counts(all_rows)
-    filtered = _filter_rows(all_rows, show)
-    rows, page, total_pages, total = paginate(
-        filtered, request.GET.get("page"), PAGE_SIZE)
+    now = datetime.now()
+    agg = ApiToken.objects.aggregate(
+        active_count=Count(
+            "id",
+            filter=Q(revoked=False)
+            & (Q(expires_at__isnull=True) | Q(expires_at__gt=now)),
+        ),
+        revoked_count=Count("id", filter=Q(revoked=True)),
+        expired_count=Count(
+            "id",
+            filter=Q(revoked=False, expires_at__isnull=False, expires_at__lte=now),
+        ),
+        total_count=Count("id"),
+    )
+    counts = {
+        "active": agg["active_count"],
+        "revoked": agg["revoked_count"],
+        "expired": agg["expired_count"],
+        "all": agg["total_count"],
+    }
+    queryset = ApiToken.objects.all()
+    if show == "revoked":
+        queryset = queryset.filter(revoked=True)
+    elif show == "expired":
+        queryset = queryset.filter(
+            revoked=False, expires_at__isnull=False, expires_at__lte=now)
+    elif show == "active":
+        queryset = queryset.filter(revoked=False).filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+    page_rows, page, total_pages, total = paginate(
+        queryset.order_by("id"), request.GET.get("page"), PAGE_SIZE)
+    rows = _rows(page_rows)
     filter_options = [
         {"key": key, "label": label, "count": counts[key]}
         for key, label in FILTERS

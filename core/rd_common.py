@@ -107,11 +107,11 @@ def _duration_human(seconds: int) -> str:
         return f"{minutes // 60} 小时 {minutes % 60} 分"
     return f"{minutes} 分 {rest} 秒"
 
-def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
-    """返回 (类型标签名, 专栏标签名顿号串)。"""
+def _doc_tag_parts_from(tags: list[dict]) -> tuple[str, str]:
+    """由标签列表返回 (类型标签名, 专栏标签名顿号串)。"""
     type_name = ""
     columns: list[str] = []
-    for tag in tag_map([doc_id]).get(doc_id, []):
+    for tag in tags:
         kind = to_int(tag.get("kind"), 3)
         name = tag.get("name") or ""
         if kind == 2 and not type_name:
@@ -120,31 +120,60 @@ def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
             columns.append(name)
     return type_name, "、".join(columns)
 
+
+def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
+    """返回 (类型标签名, 专栏标签名顿号串)。"""
+    return _doc_tag_parts_from(tag_map([doc_id]).get(doc_id, []))
+
+
+def _doc_snapshots(doc_ids, title_prefix: str) -> dict[int, dict]:
+    """批量生成稿件快照（与 ``_doc_snapshot`` 同口径，避免逐份 N+1 查询）。"""
+    ids = sorted({int(value) for value in doc_ids or [] if int(value) > 0})
+    if not ids:
+        return {}
+    docs = list(
+        Doc.objects.filter(pk__in=ids, deleted_at__isnull=True).select_related("platform")
+    )
+    if not docs:
+        return {}
+    main_map = {doc.id: doc.reporter_id for doc in docs}
+    reporters = dict(
+        OAUser.objects.filter(
+            id__in={doc.reporter_id for doc in docs if doc.reporter_id}
+        ).values_list("id", "username")
+    )
+    coops_map = collaborator_map([doc.id for doc in docs], main_map)
+    tags_map = tag_map([doc.id for doc in docs])
+    platform_map = (
+        platform_service.platform_map()
+        if any(doc.platform_id is None for doc in docs)
+        else None
+    )
+    result: dict[int, dict] = {}
+    for doc in docs:
+        reporter = reporters.get(doc.reporter_id, "") or ""
+        coops = list(coops_map.get(doc.id, {}).get("names", []))
+        if reporter and coops:
+            reporter_display = reporter + "、" + "、".join(coops)
+        elif reporter:
+            reporter_display = reporter
+        else:
+            reporter_display = "、".join(coops)
+        platform = platform_service.platform_for_doc(doc.platform, platform_map)
+        type_tag, col_tags = _doc_tag_parts_from(tags_map.get(doc.id, []))
+        prefix = prefix_text(title_prefix, platform["name"], type_tag, col_tags)
+        result[doc.id] = {
+            "title": prefix + (doc.title or ""),
+            "reporter": reporter_display,
+            "source": platform["name"],
+            "type": platform["code"],
+            "platform": platform["code"],
+        }
+    return result
+
+
 def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
-    doc = Doc.objects.filter(pk=doc_id, deleted_at__isnull=True).select_related("platform").first()
-    if doc is None:
-        return None
-    reporter = OAUser.objects.filter(pk=doc.reporter_id).values_list("username", flat=True).first() or ""
-    coops = list(collaborator_map([doc.id]).get(doc.id, {}).get("names", []))
-
-    if reporter and coops:
-        reporter_display = reporter + "、" + "、".join(coops)
-    elif reporter:
-        reporter_display = reporter
-    else:
-        reporter_display = "、".join(coops)
-
-    platform = platform_service.platform_for_doc(doc.platform)
-    type_tag, col_tags = _doc_tag_parts(doc.id)
-    prefix = prefix_text(title_prefix, platform["name"], type_tag, col_tags)
-    title = prefix + (doc.title or "")
-    return {
-        "title": title,
-        "reporter": reporter_display,
-        "source": platform["name"],
-        "type": platform["code"],
-        "platform": platform["code"],
-    }
+    return _doc_snapshots([doc_id], title_prefix).get(doc_id)
 
 def _head_text(rd: Rundown) -> str:
     return f"{site_name()} 播出串联单"

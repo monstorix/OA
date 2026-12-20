@@ -14,7 +14,8 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Count, IntegerField, Max, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -34,7 +35,7 @@ from core.output.templates import output_templates_for
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
 from core.rd_common import (
     _col_suggestions,
-    _doc_snapshot,
+    _doc_snapshots,
     _editor_area_guard,
     _item_counts,
     _parse_export_ids,
@@ -79,15 +80,19 @@ def rd_list(request):
     if col_filter:
         queryset = queryset.filter(colname=col_filter)
 
+    item_count_sq = (
+        RundownItem.objects.filter(rundown_id=OuterRef("pk"))
+        .values("rundown_id")
+        .annotate(c=Count("id"))
+        .values("c")
+    )
+    queryset = queryset.annotate(
+        item_count=Coalesce(
+            Subquery(item_count_sq, output_field=IntegerField()), Value(0)
+        )
+    )
     if sort_key == "items":
-        # 条目数不是 Rundown 的列，先取回候选集算好再排序分页。
-        candidates = list(queryset)
-        all_counts = _item_counts([row.id for row in candidates])
-        candidates.sort(
-            key=lambda row: (all_counts.get(row.id, 0), row.id), reverse=desc)
-        page_rows, page, total_pages, total = paginate(
-            candidates, request.GET.get("page"), PAGE_SIZE)
-        counts = all_counts
+        order = ("-item_count", "-id") if desc else ("item_count", "id")
     else:
         order = {
             "date": ("-rdate", "-id") if desc else ("rdate", "id"),
@@ -95,9 +100,9 @@ def rd_list(request):
             "title": ("-title", "-id") if desc else ("title", "id"),
             "colname": ("-colname", "-id") if desc else ("colname", "id"),
         }[sort_key]
-        page_rows, page, total_pages, total = paginate(
-            queryset.order_by(*order), request.GET.get("page"), PAGE_SIZE)
-        counts = _item_counts([row.id for row in page_rows])
+    page_rows, page, total_pages, total = paginate(
+        queryset.order_by(*order), request.GET.get("page"), PAGE_SIZE)
+    counts = {row.id: row.item_count for row in page_rows}
 
     rows = [
         {
@@ -228,7 +233,11 @@ def rd_pick(request):
     if status_raw in ("0", "1", "2"):
         queryset = queryset.filter(status=int(status_raw))
     if gjdate is not None:
-        queryset = queryset.filter(play_at__date=gjdate)
+        day_start = datetime.combine(gjdate, datetime.min.time())
+        queryset = queryset.filter(
+            play_at__gte=day_start,
+            play_at__lt=day_start + timedelta(days=1),
+        )
     if kw:
         queryset = queryset.filter(title__icontains=kw)
     docs = list(queryset.order_by("-id")[:20])
@@ -369,33 +378,39 @@ def rd_append_docs(request):
         .filter(doc_scope.filter_q(request.user))
         .values_list("id", flat=True)
     )
+    pending: list[int] = []
+    for doc_id in ids:
+        if doc_id in existing:
+            duplicated += 1
+        elif doc_id not in visible_ids:
+            missing += 1
+        else:
+            pending.append(doc_id)
+    snapshots = _doc_snapshots(pending, prefix)
+    new_items: list[RundownItem] = []
+    for doc_id in pending:
+        snapshot = snapshots.get(doc_id)
+        if snapshot is None:
+            missing += 1
+            continue
+        max_sort += 1
+        new_items.append(RundownItem(
+            rundown_id=rd_id,
+            sortno=max_sort,
+            item_type=0,
+            doc_id=doc_id,
+            colname="",
+            title=snapshot["title"][:200],
+            reporter=snapshot["reporter"][:100],
+            duration="",
+            source=snapshot["source"][:100],
+            remark="",
+        ))
+        existing.add(doc_id)
+        added += 1
     with transaction.atomic():
-        for doc_id in ids:
-            if doc_id in existing:
-                duplicated += 1
-                continue
-            if doc_id not in visible_ids:
-                missing += 1
-                continue
-            snapshot = _doc_snapshot(doc_id, prefix)
-            if snapshot is None:
-                missing += 1
-                continue
-            max_sort += 1
-            RundownItem.objects.create(
-                rundown_id=rd_id,
-                sortno=max_sort,
-                item_type=0,
-                doc_id=doc_id,
-                colname="",
-                title=snapshot["title"][:200],
-                reporter=snapshot["reporter"][:100],
-                duration="",
-                source=snapshot["source"][:100],
-                remark="",
-            )
-            existing.add(doc_id)
-            added += 1
+        if new_items:
+            RundownItem.objects.bulk_create(new_items)
         if added:
             Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
 

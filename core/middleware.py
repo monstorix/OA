@@ -6,7 +6,7 @@ import time
 
 from django.shortcuts import render
 
-from core import rbac
+from core import review, rbac
 from core.legacy import force_url, should_intercept
 
 
@@ -46,6 +46,7 @@ class SlowRequestMiddleware:
         from django.test.utils import CaptureQueriesContext
 
         rbac.begin_request()
+        review.begin_request()
         try:
             start = time.perf_counter()
             if self.capture_sql:
@@ -76,3 +77,4 @@ class SlowRequestMiddleware:
             return response
         finally:
             rbac.end_request()
+            review.end_request()

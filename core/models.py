@@ -122,6 +122,7 @@ class Doc(models.Model):
             models.Index(fields=["reporter"], name="idx_doc_reporter"),
             models.Index(fields=["play_at"], name="idx_doc_gjdata"),
             models.Index(fields=["deleted_at"], name="idx_doc_deleted"),
+            models.Index(fields=["status"], name="idx_doc_status"),
             models.Index(fields=["pool", "id"], name="idx_doc_pool_id"),
         ]
         constraints = [

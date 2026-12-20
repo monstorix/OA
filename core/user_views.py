@@ -67,12 +67,16 @@ def manage_home(request):
     denied = _admin_guard(request, "sysinfo.view")
     if denied:
         return denied
+    doc_agg = Doc.objects.aggregate(
+        doc_count=Count("id"),
+        pending_count=Count("id", filter=Q(status=0)),
+    )
     return render(
         request,
         "core/manage.html",
         {
-            "doc_count": Doc.objects.count(),
-            "pending_count": Doc.objects.filter(status=0).count(),
+            "doc_count": doc_agg["doc_count"],
+            "pending_count": doc_agg["pending_count"],
             "user_count": OAUser.objects.count(),
             "tag_count": Tag.objects.count(),
             "rundown_count": Rundown.objects.count(),

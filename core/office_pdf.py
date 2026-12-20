@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import shutil
 import subprocess
 import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
@@ -64,21 +67,115 @@ def _tail(value: str | bytes | None, limit: int = 4000) -> str:
     return value[-limit:] if len(value) > limit else value
 
 
-def _subprocess_env() -> dict[str, str]:
-    """给 LibreOffice 子进程一个可用的最小 PATH。
+def _subprocess_env(home: Path | None = None) -> dict[str, str]:
+    """给 LibreOffice 子进程一个可用的最小环境。
 
     ``/usr/bin/libreoffice`` 是 shell 包装脚本，内部要靠 ``dirname``、
     ``readlink`` 等定位 ``oosplash``。Apache/mod_wsgi 的 PATH 可能为空或很短，
     只把二进制写成绝对路径仍会让包装脚本去找 ``$PWD/oosplash`` 而失败。
+    不继承 OA_* 配置与数据库口令等宿主环境；传入临时目录时 HOME/TMPDIR/
+    XDG_* 全部指向该目录，避免写宿主配置或互相污染。
     """
-    env = os.environ.copy()
+    env: dict[str, str] = {}
+    for key in ("PATH", "LANG", "LC_ALL", "LANGUAGE", "TZ", "USER", "LOGNAME"):
+        value = os.environ.get(key)
+        if value:
+            env[key] = value
     parts = [item for item in (env.get("PATH") or "").split(os.pathsep) if item]
     for folder in ("/usr/local/sbin", "/usr/local/bin", "/usr/sbin",
                    "/usr/bin", "/sbin", "/bin"):
         if folder not in parts:
             parts.append(folder)
     env["PATH"] = os.pathsep.join(parts)
+    if home is not None:
+        cache = home / "cache"
+        config = home / "config"
+        runtime = home / "runtime"
+        for folder in (home, cache, config, runtime):
+            folder.mkdir(parents=True, exist_ok=True)
+        env["HOME"] = str(home)
+        env["TMPDIR"] = str(home)
+        env["XDG_CACHE_HOME"] = str(cache)
+        env["XDG_CONFIG_HOME"] = str(config)
+        env["XDG_RUNTIME_DIR"] = str(runtime)
     return env
+
+
+_SEM_LOCK = threading.Lock()
+_SEMAPHORE: threading.BoundedSemaphore | None = None
+_SEMAPHORE_SIZE = 0
+
+
+def _conversion_semaphore() -> threading.BoundedSemaphore:
+    """按 ``LIBREOFFICE_MAX_CONCURRENCY``（默认 2）限制同时运行的转换进程数。"""
+    global _SEMAPHORE, _SEMAPHORE_SIZE
+    try:
+        size = max(1, int(getattr(settings, "LIBREOFFICE_MAX_CONCURRENCY", 2) or 2))
+    except (TypeError, ValueError):
+        size = 2
+    with _SEM_LOCK:
+        if _SEMAPHORE is None or _SEMAPHORE_SIZE != size:
+            _SEMAPHORE = threading.BoundedSemaphore(size)
+            _SEMAPHORE_SIZE = size
+        return _SEMAPHORE
+
+
+@contextmanager
+def _conversion_slot():
+    """排队获取转换槽位；等待超时抛出 PdfConversionError 交由调用方回退。"""
+    try:
+        wait = float(getattr(settings, "LIBREOFFICE_QUEUE_TIMEOUT", 15) or 15)
+    except (TypeError, ValueError):
+        wait = 15.0
+    semaphore = _conversion_semaphore()
+    if not semaphore.acquire(timeout=max(0.0, wait)):
+        raise PdfConversionError("文档转换繁忙，请稍后重试")
+    try:
+        yield
+    finally:
+        semaphore.release()
+
+
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    """超时时杀掉整个进程组，防止 soffice 子进程遗留。"""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    try:
+        proc.communicate(timeout=5)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+
+
+def _run_process(command: list[str], seconds: int, env: dict[str, str],
+                 label: str, timeout_message: str) -> subprocess.CompletedProcess:
+    """在独立进程组中运行 LibreOffice；超时杀掉整个进程组。"""
+    try:
+        proc = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            env=env,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        raise PdfConversionError("无法启动 LibreOffice：%s" % exc) from exc
+    try:
+        stdout, stderr = proc.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired as exc:
+        _kill_process_group(proc)
+        logger.error(
+            "LibreOffice %s超时：%ss command=%r HOME=%r TMPDIR=%r PATH=%r",
+            label, seconds, command, env.get("HOME"), env.get("TMPDIR"),
+            env.get("PATH"))
+        raise PdfConversionError(timeout_message) from exc
+    return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
 
 
 def _listing(path: Path) -> str:
@@ -91,7 +188,7 @@ def _listing(path: Path) -> str:
 
 def _log_failure(label: str, proc: subprocess.CompletedProcess,
                  command: list[str], out_dir: Path, profile: Path,
-                 root: Path) -> None:
+                 root: Path, env: dict[str, str]) -> None:
     """失败时把判断所需的环境与输出打进 Apache/Journal 日志。
 
     这条日志不包含文档正文，只记录临时目录、环境与 LibreOffice 输出，
@@ -108,13 +205,13 @@ def _log_failure(label: str, proc: subprocess.CompletedProcess,
         _listing(out_dir),
         _listing(profile),
         root,
-        os.environ.get("HOME"),
-        os.environ.get("TMPDIR"),
-        os.environ.get("XDG_CACHE_HOME"),
+        env.get("HOME"),
+        env.get("TMPDIR"),
+        env.get("XDG_CACHE_HOME"),
         os.environ.get("USER") or os.environ.get("LOGNAME"),
         os.getuid(),
         os.getgid(),
-        _subprocess_env().get("PATH"),
+        env.get("PATH"),
         os.environ.get("LANG"),
         os.environ.get("LC_ALL"),
         shm.is_dir(),
@@ -144,14 +241,16 @@ def convert_format(data: bytes, suffix: str, target: str,
         raise PdfConversionError("当前环境未安装 LibreOffice，无法转换文档格式")
 
     seconds = timeout or int(getattr(settings, "LIBREOFFICE_TIMEOUT", 60))
-    with tempfile.TemporaryDirectory(prefix="oa-convert-") as temp_dir:
+    with _conversion_slot(), tempfile.TemporaryDirectory(prefix="oa-convert-") as temp_dir:
         root = Path(temp_dir)
+        home = root / "home"
         source = root / ("source" + suffix)
         source.write_bytes(data)
         out_dir = root / "out"
         out_dir.mkdir()
         profile = root / "profile"
         profile.mkdir()
+        env = _subprocess_env(home)
 
         command = [
             binary,
@@ -166,20 +265,12 @@ def convert_format(data: bytes, suffix: str, target: str,
             str(out_dir),
             str(source),
         ]
-        try:
-            proc = subprocess.run(
-                command, capture_output=True, text=True, errors="replace",
-                timeout=seconds, check=False, env=_subprocess_env())
-        except subprocess.TimeoutExpired as exc:
-            logger.error(
-                "LibreOffice 单文件转换超时：%ss command=%r HOME=%r TMPDIR=%r PATH=%r",
-                seconds, command, os.environ.get("HOME"), os.environ.get("TMPDIR"),
-                _subprocess_env().get("PATH"))
-            raise PdfConversionError("文档转换超时") from exc
+        proc = _run_process(
+            command, seconds, env, "单文件转换", "文档转换超时")
 
         output = out_dir / (source.stem + "." + target)
         if proc.returncode != 0 or not output.exists():
-            _log_failure("单文件转换", proc, command, out_dir, profile, root)
+            _log_failure("单文件转换", proc, command, out_dir, profile, root, env)
             lines = (proc.stderr or proc.stdout or "").strip().splitlines()
             detail = ("：" + lines[-1]) if lines else ("（返回码 %s）" % proc.returncode)
             raise PdfConversionError("文档转换失败" + detail)
@@ -212,12 +303,14 @@ def convert_many(items: list[tuple[bytes, str]], target: str,
         raise PdfConversionError("当前环境未安装 LibreOffice，无法转换文档格式")
 
     seconds = timeout or min(600, max(60, 10 * len(pending)))
-    with tempfile.TemporaryDirectory(prefix="oa-convert-batch-") as temp_dir:
+    with _conversion_slot(), tempfile.TemporaryDirectory(prefix="oa-convert-batch-") as temp_dir:
         root = Path(temp_dir)
+        home = root / "home"
         out_dir = root / "out"
         out_dir.mkdir()
         profile = root / "profile"
         profile.mkdir()
+        env = _subprocess_env(home)
         sources = []
         for order, (index, data, suffix) in enumerate(pending):
             source = root / ("source_%04d%s" % (order, suffix))
@@ -236,16 +329,8 @@ def convert_many(items: list[tuple[bytes, str]], target: str,
             str(out_dir),
             *[str(source) for _order, source in sources],
         ]
-        try:
-            proc = subprocess.run(
-                command, capture_output=True, text=True, errors="replace",
-                timeout=seconds, check=False, env=_subprocess_env())
-        except subprocess.TimeoutExpired as exc:
-            logger.error(
-                "LibreOffice 批量转换超时：%ss command=%r HOME=%r TMPDIR=%r PATH=%r",
-                seconds, command, os.environ.get("HOME"), os.environ.get("TMPDIR"),
-                _subprocess_env().get("PATH"))
-            raise PdfConversionError("文档批量转换超时") from exc
+        proc = _run_process(
+            command, seconds, env, "批量转换", "文档批量转换超时")
 
         detail = ""
         for order, (index, _data, _suffix) in enumerate(pending):
@@ -256,7 +341,7 @@ def convert_many(items: list[tuple[bytes, str]], target: str,
                 break
             results[index] = output.read_bytes()
         if proc.returncode != 0 or any(item is None for item in results):
-            _log_failure("批量转换", proc, command, out_dir, profile, root)
+            _log_failure("批量转换", proc, command, out_dir, profile, root, env)
             detail = detail or ("（返回码 %s）" % proc.returncode)
             raise PdfConversionError("文档批量转换失败" + detail)
         return [item or b"" for item in results]
