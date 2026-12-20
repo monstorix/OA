@@ -51,7 +51,8 @@ def test_readonly_edit_page_and_write_protection(db):
     html = page.content.decode("utf-8")
     assert 'data-read-only="1"' in html
     assert "查看稿件" in html
-    assert "只读" in html
+    assert "只读查看 · v" in html
+    assert '>只读</span>' not in html, "只读徽章与状态条语义重复，应仅保留状态条"
     assert 'id="DocTitle"' in html and "readonly" in html
     assert "保存到服务器" not in html
     assert 'id="repPickerOpen"' not in html

@@ -15,7 +15,7 @@
       <i class="bi bi-arrow-left"></i>
     </a>
     <div class="app-page-headline">
-    <h1 class="app-page-title">{% if read_only %}查看稿件{% elif is_new %}新建稿件{% else %}编辑稿件{% endif %}{% if read_only %}<span class="badge badge-subtle theme-secondary ms-2 align-middle">只读</span>{% endif %}</h1>
+    <h1 class="app-page-title">{% if read_only %}查看稿件{% elif is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
     <span class="app-page-sub" id="draftStatus"
           data-saved-text="{% if read_only %}只读查看 · v{{ base_ver }}{% elif is_new %}尚未保存到服务器{% else %}已保存到服务器 · v{{ base_ver }}{% endif %}">
       <i class="bi bi-hdd me-1" aria-hidden="true"></i><span id="draftStatusText">{% if read_only %}只读查看 · v{{ base_ver }}{% elif is_new %}尚未保存到服务器{% else %}已保存到服务器 · v{{ base_ver }}{% endif %}</span>
