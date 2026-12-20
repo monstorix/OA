@@ -134,6 +134,15 @@ def test_wrong_scope_and_method(db, token):
     assert _body(response)["error"]["code"] == "method_not_allowed"
 
 
+def test_corrupt_data_scope_returns_json_error(db):
+    raw, obj = create_token("坏策略", ["docs.read"])
+    ApiToken.objects.filter(pk=obj.pk).update(data_scope="{not-json")
+    response = _client(raw).get("/api/v1/docs")
+    assert response.status_code == 500
+    assert response["Content-Type"].startswith("application/json")
+    assert _body(response)["error"]["code"] == "internal_error"
+
+
 def test_data_scope_filters_docs_by_reporter(db, sample):
     outsider_reporter = OAUser.objects.create(username="外部记者")
     outsider = Doc.objects.create(

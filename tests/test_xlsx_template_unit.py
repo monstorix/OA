@@ -5,9 +5,9 @@ from __future__ import annotations
 from io import BytesIO
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
-from core.output.xlsx import XlsxTemplateError, inspect_xlsx
+from core.output.xlsx import XlsxTemplateError, fill_xlsx_table, inspect_xlsx
 
 pytestmark = pytest.mark.unit
 
@@ -50,3 +50,27 @@ def test_inspect_xlsx_reports_form_layout():
 def test_inspect_xlsx_rejects_broken_file():
     with pytest.raises(XlsxTemplateError):
         inspect_xlsx(b"not a xlsx", "rundown")
+
+
+def test_fill_xlsx_table_keeps_user_text_out_of_formulas(tmp_path):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "{title}"
+    sheet["A2"] = "{i_title}"
+    sheet["A3"] = "=1+2"
+    template = tmp_path / "template.xlsx"
+    workbook.save(template)
+
+    data = fill_xlsx_table(
+        template,
+        {"{title}": '=HYPERLINK("http://evil.example")'},
+        [{"{i_title}": "=1+1"}],
+    )
+    result = load_workbook(BytesIO(data))
+    cells = result.active
+    assert cells["A1"].data_type == "s"
+    assert cells["A1"].value == '=HYPERLINK("http://evil.example")'
+    assert cells["A2"].data_type == "s"
+    assert cells["A2"].value == "=1+1"
+    assert cells["A3"].data_type == "f"
+    assert cells["A3"].value == "=1+2"

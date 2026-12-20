@@ -98,7 +98,7 @@ def home(request):
 
 
 def health(request):
-    """运维健康检查（供 nginx / 监控探活；不暴露敏感信息）。"""
+    """运维健康检查（供 Apache / 监控探活；不暴露敏感信息）。"""
     db_ok = False
     try:
         connection.ensure_connection()
@@ -110,7 +110,6 @@ def health(request):
             "ok": db_ok,
             "app": "oa-v2",
             "site": site_name(),
-            "db": connection.settings_dict.get("NAME"),
         },
         json_dumps_params={"ensure_ascii": False},
     )

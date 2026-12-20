@@ -24,6 +24,27 @@ class XlsxTemplateError(ValueError):
     pass
 
 
+def _assign_text(cell, text: str) -> None:
+    """写入文本，避免以等号开头的用户数据被 Excel 当成公式。"""
+    if cell.data_type == "f":
+        cell.value = text
+        return
+    cell.value = text
+    if cell.data_type == "f":
+        cell.data_type = "s"
+
+
+def _assign_value(cell, value) -> None:
+    if isinstance(value, str):
+        _assign_text(cell, value)
+    else:
+        cell.value = value
+
+
+def _template_formula(cell) -> bool:
+    return cell.data_type == "f"
+
+
 def _row_signature(sheet, row: int) -> tuple:
     return row_signature(
         (col, ITEM_TOKEN_RE.findall(value))
@@ -126,8 +147,11 @@ def fill_xlsx_table(path: Path, header_values: dict[str, str],
         for row in sheet.iter_rows():
             for cell in row:
                 if isinstance(cell.value, str):
+                    text = cell.value
                     for key, replacement in header_values.items():
-                        cell.value = cell.value.replace(key, replacement)
+                        text = text.replace(key, replacement)
+                    if text != cell.value:
+                        _assign_text(cell, text)
 
         if not block_rows:
             continue
@@ -140,6 +164,7 @@ def fill_xlsx_table(path: Path, header_values: dict[str, str],
                 source = sheet.cell(row=source_row, column=col_index)
                 cells[col_index] = {
                     "value": source.value,
+                    "formula": _template_formula(source),
                     "style": {
                         "font": copy(source.font) if source.has_style else None,
                         "fill": copy(source.fill) if source.has_style else None,
@@ -237,7 +262,10 @@ def fill_xlsx_table(path: Path, header_values: dict[str, str],
                     for col_index, info in style_rows[offset]["cells"].items():
                         style = info["style"]
                         target = sheet.cell(row=target_row, column=col_index)
-                        target.value = info["value"]
+                        if info["formula"]:
+                            target.value = info["value"]
+                        else:
+                            _assign_value(target, info["value"])
                         if style["font"] is not None:
                             target.font = copy(style["font"])
                             target.fill = copy(style["fill"])
@@ -269,7 +297,7 @@ def fill_xlsx_table(path: Path, header_values: dict[str, str],
                         text = cell.value
                         for key, replacement in values.items():
                             text = text.replace(key, replacement)
-                        cell.value = text
+                        _assign_text(cell, text)
 
         if item_count == 0 and not list_like:
             for row_index in range(block_start, block_end + 1):
@@ -277,7 +305,7 @@ def fill_xlsx_table(path: Path, header_values: dict[str, str],
                     cell = sheet.cell(row=row_index, column=col_index)
                     if isinstance(cell.value, str) and "{i_" in cell.value:
                         for token in blank:
-                            cell.value = cell.value.replace(token, "")
+                            _assign_text(cell, cell.value.replace(token, ""))
 
     stream = io.BytesIO()
     workbook.save(stream)
@@ -300,7 +328,7 @@ def _fill_sheet_tokens(sheet, values: dict[str, str]) -> None:
             for key, value in values.items():
                 text = text.replace(key, value)
             if text != cell.value:
-                cell.value = text
+                _assign_text(cell, text)
 
 
 def _token_rows(sheet) -> list[int]:
@@ -398,7 +426,7 @@ def _fill_cells(sheet, cells: list[tuple[int, int]], values: dict[str, str]) -> 
         for key, value in values.items():
             text = text.replace(key, value)
         if text != cell.value:
-            cell.value = text
+            _assign_text(cell, text)
 
 
 def _insert_like_rows(sheet, source_row: int, count: int) -> None:
@@ -421,7 +449,10 @@ def _insert_like_rows(sheet, source_row: int, count: int) -> None:
             dst = sheet.cell(row=target, column=col)
             if isinstance(dst, MergedCell):
                 continue
-            dst.value = src.value
+            if src.data_type == "f":
+                dst.value = src.value
+            else:
+                _assign_value(dst, src.value)
             dst.font = copy(src.font)
             dst.fill = copy(src.fill)
             dst.border = copy(src.border)
@@ -513,6 +544,10 @@ def fill_xlsx_docform(path: Path, header_values: dict[str, str],
     marker = marker_rows[0]
     max_col = sheet.max_column
     templates = [sheet.cell(row=marker, column=c).value for c in range(1, max_col + 1)]
+    template_formulas = [
+        _template_formula(sheet.cell(row=marker, column=c))
+        for c in range(1, max_col + 1)
+    ]
     styles = []
     for c in range(1, max_col + 1):
         cell = sheet.cell(row=marker, column=c)
@@ -553,7 +588,10 @@ def fill_xlsx_docform(path: Path, header_values: dict[str, str],
                 text = template_value
                 for key, value in values.items():
                     text = text.replace(key, value)
-                cell.value = text
+                if template_formulas[c - 1]:
+                    cell.value = text
+                else:
+                    _assign_text(cell, text)
             else:
                 cell.value = template_value
             style = styles[c - 1]

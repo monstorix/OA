@@ -225,6 +225,30 @@ def test_doc_save_form_cleans_fields_and_guards_empty_title(editor_client):
     assert doc.platform_id == "standard"
 
 
+def test_doc_save_rejects_soft_deleted_doc(editor_client):
+    doc = _make_doc("__deleted_save__")
+    Doc.objects.filter(pk=doc.id).update(deleted_at=datetime.now())
+    response = editor_client.post(
+        "/docs/save/%d/" % doc.id,
+        {
+            "DocTitle": "改写已删稿",
+            "EditorContent": "<p>正文</p>",
+            "baseVer": "1",
+            "rowVer": "1",
+        },
+    )
+    assert response.status_code == 404
+    assert Doc.objects.get(pk=doc.id).title == "__deleted_save__"
+
+
+def test_healthz_hides_database_name(client, db):
+    response = client.get("/healthz")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert "db" not in data
+
+
 def test_draft_classify_preview_endpoint(editor_client):
     tag = Tag.objects.create(name="__classify_video__", kind=2)
     TagRule.objects.create(

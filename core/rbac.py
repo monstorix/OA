@@ -11,23 +11,38 @@
 
 from __future__ import annotations
 
+import contextvars
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
-from django.core.cache import cache
 
 from core import permissions as perms_cat
 from core.models import RoleProfile
 
-# 权限配置缓存走 Django cache framework；配置可在 settings.CACHES 切换共享后端。
-_CACHE_KEY = "rbac:config"
-_CACHE_TIMEOUT = 60
+# 权限快照只在单个请求内复用（contextvar）。不跨请求缓存：
+# 权限一改立即对所有 worker 生效；认证表异常时退回默认快照且不写入缓存，
+# 避免一次瞬时错误造成整站 60 秒“无权限”。
+_SNAPSHOT = contextvars.ContextVar("oa_rbac_snapshot", default=None)
+_IN_REQUEST = contextvars.ContextVar("oa_rbac_in_request", default=False)
 
 PERM_CONTENT_TYPE = ("core", "rbac")
 
 
+def begin_request() -> None:
+    """每个请求开始时调用，清空上个请求遗留的快照。"""
+    _SNAPSHOT.set(None)
+    _IN_REQUEST.set(True)
+
+
+def end_request() -> None:
+    _SNAPSHOT.set(None)
+    _IN_REQUEST.set(False)
+
+
 def bust_cache() -> None:
-    cache.delete(_CACHE_KEY)
+    """清掉当前请求内的快照（写操作后立即生效）。"""
+    _SNAPSHOT.set(None)
 
 
 def _permission_content_type():
@@ -116,7 +131,7 @@ def _build_snapshot() -> dict:
 
 def _snapshot(force: bool = False) -> dict:
     if not force:
-        cached = cache.get(_CACHE_KEY)
+        cached = _SNAPSHOT.get()
         if cached is not None:
             return cached
 
@@ -125,9 +140,9 @@ def _snapshot(force: bool = False) -> dict:
         if not snapshot["groups"]:
             snapshot = _default_snapshot()
     except Exception:  # noqa: BLE001 —— 认证表异常时退回默认，不让整站 500
-        snapshot = _default_snapshot()
-
-    cache.set(_CACHE_KEY, snapshot, _CACHE_TIMEOUT)
+        return _default_snapshot()
+    if not force and _IN_REQUEST.get():
+        _SNAPSHOT.set(snapshot)
     return snapshot
 
 

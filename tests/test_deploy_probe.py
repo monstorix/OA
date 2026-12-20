@@ -1,4 +1,4 @@
-"""部署后 URL 探测：区分「静态资源 404 / 403 / 类型错」这三类最常见的 nginx 配置问题。
+"""部署后 URL 探测：区分「静态资源 404 / 403 / 类型错」这三类最常见的 Apache/静态服务配置问题。
 
 由原 `tools/deploy_check.py` 完整迁入；脚本已退役。默认不跑（ops）：
 
@@ -51,16 +51,16 @@ def _diagnose(status: int, ctype: str, expect: str) -> str:
     if status == 0:
         return "连接失败：检查地址/端口、防火墙、gunicorn 是否在 127.0.0.1:8000"
     if status == 403:
-        return ("403：nginx 找到文件但无权读取——检查 staticfiles/ 权限与属主"
+        return ("403：Apache 找到文件但无权读取——检查 static/ 权限与属主"
                 "（chown -R www-data:www-data），以及 AppArmor 是否限制了该路径")
     if status == 404:
         return ("404：文件不存在——先跑 python3 manage.py collectstatic --noinput，"
-                "再核对 nginx 的 alias 路径与结尾斜杠（location /static/ 必须配带斜杠的目录）")
+                "再核对 Apache 的 Alias/目录路径与结尾斜杠（Alias /static/ 必须配带斜杠的目录）")
     if status >= 500:
         return "%d：上游（gunicorn）异常，看 journalctl -u oa" % status
     if expect not in ctype:
-        return ("Content-Type=%s（期望包含 %s）：该 URL 命中了别的 location——"
-                "常见为 location / 的 proxy_pass 兜走，或 nginx 未 include mime.types"
+        return ("Content-Type=%s（期望包含 %s）：该 URL 命中了别的 handler——"
+                "常见为 Alias 未命中被 WSGI 兜走，或 Apache 未注册 mime.types/AddType"
                 % (ctype or "空", expect))
     return ""
 

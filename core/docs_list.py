@@ -37,7 +37,7 @@ from core import review as review_service
 from core.doclist import recycle_purge_expired, restore as _restore, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
-from core.models import Doc, DocReview, DocTag, OAUser, SiteSetting, Tag
+from core.models import Doc, DocReporter, DocReview, DocTag, OAUser, SiteSetting, Tag
 
 from core import scope as doc_scope
 from core.common import paginate, to_int
@@ -168,6 +168,15 @@ def doc_list(request):
 
     rows = []
     review_snapshot = review_service.load_snapshot()
+    # 列表逐行判定编辑权时先批量取合作记者，避免每行一次 EXISTS 查询
+    can_edit_any = rbac.has_perm(user, "docs.edit.any")
+    can_edit_own = rbac.has_perm(user, "docs.edit.own")
+    own_collab_ids: set[int] = set()
+    if not can_edit_any and can_edit_own and doc_ids:
+        own_collab_ids = set(
+            DocReporter.objects.filter(doc_id__in=doc_ids, user_id=user.id)
+            .values_list("doc_id", flat=True)
+        )
     for doc in docs:
         state = review_service.basic_state(doc, review_snapshot)
         status = state["status"]
@@ -237,7 +246,13 @@ def doc_list(request):
                 "extra_count": collaborators.get(doc.id, {}).get("count", 0),
                 "extra_names": "、".join(collaborators.get(doc.id, {}).get("names", [])),
                 # 无编辑权时列表显示「阅读」而非「编辑」（避免点进去才被拒）
-                "can_edit": doc_scope.can_edit(user, doc),
+                "can_edit": (
+                    can_edit_any
+                    or (
+                        can_edit_own
+                        and (doc.reporter_id == user.id or doc.id in own_collab_ids)
+                    )
+                ),
                 # 冷备标记：仅在「纳入查询」或显式 pool 筛选时可能出现，给行加标识
                 "cold": int(doc.pool or 0) == 1,
             }

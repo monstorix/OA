@@ -121,7 +121,7 @@ def doc_search(request):
         # 可见范围由身份组权限决定（own / group / all），与预览口径一致；
         # 回收站（deleted_at）与冷备池（pool=1）默认不进检索——与稿件库同口径，
         # 否则「移入冷备池」后列表消失了、检索里还能搜到，看起来就像没生效。
-        queryset = Doc.objects.select_related("platform").filter(doc_scope.filter_q(user)).filter(
+        queryset = Doc.objects.select_related("platform").defer("content", "plain").filter(doc_scope.filter_q(user)).filter(
             doclist_mod.pool_q(doclist_mod.archive_include_enabled())
         )
         if kw:

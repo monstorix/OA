@@ -13,7 +13,9 @@ Logo / 背景图片文件仍写 `media/site/`，表里只存 URL。
 from __future__ import annotations
 
 import logging
+import re
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from django.conf import settings
@@ -199,12 +201,33 @@ def set_site_values(values: dict[str, str]) -> None:
 MAX_BRAND_BYTES = 2 * 1024 * 1024
 MAX_SVG_BYTES = 512 * 1024
 
-# SVG 里不允许出现的东西：脚本、事件钩子、外部引用（防 XSS / 防内网探测）
-_SVG_FORBIDDEN = (
-    "<script", "<foreignobject", "<iframe", "<embed", "<object",
-    "javascript:", "onload=", "onerror=", "onclick=", "onmouseover=",
-    'xlink:href="http', "xlink:href='http", 'href="http', "href='http",
-)
+_SVG_NS = "http://www.w3.org/2000/svg"
+_XML_NS = "http://www.w3.org/XML/1998/namespace"
+
+# SVG 白名单：只保留绘图/渐变/文字所需元素；脚本、动画、外链、foreignObject 等一律剔除。
+_SVG_TAGS = frozenset({
+    "svg", "g", "defs", "title", "desc", "clipPath",
+    "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+    "linearGradient", "radialGradient", "stop", "text", "tspan",
+})
+_SVG_ATTRS = frozenset({
+    "id", "class", "style", "transform", "viewBox", "preserveAspectRatio",
+    "version", "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width",
+    "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset",
+    "stroke-opacity", "stroke-miterlimit", "opacity", "color", "display",
+    "visibility", "clip-path", "clip-rule",
+    "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2",
+    "width", "height", "points",
+    "offset", "stop-color", "stop-opacity", "gradientUnits",
+    "gradientTransform", "spreadMethod", "fx", "fy", "fr",
+    "font-family", "font-size", "font-weight", "font-style", "text-anchor",
+    "dominant-baseline", "letter-spacing", "word-spacing", "text-decoration",
+    "dx", "dy", "rotate", "space",
+})
+_SVG_BAD_MARKUP = ("<!doctype", "<!entity", "<!element", "<!attlist", "<?xml-stylesheet")
+_SVG_SCHEME_RE = re.compile(r"(?:javascript:|vbscript:|data:)", re.I)
+_SVG_URL_RE = re.compile(r"url\(([^)]*)\)", re.I)
+_SVG_WS_RE = re.compile(r"[\s\x00-\x1f]+")
 
 
 def _image_suffix(head: bytes) -> str:
@@ -223,21 +246,93 @@ def _looks_svg(head: bytes) -> bool:
     return text.startswith(b"<svg") or text.startswith(b"<?xml")
 
 
-def _svg_problem(data: bytes) -> str:
-    """返回 SVG 的问题描述；空串表示可用。"""
+def _svg_attr_safe(name: str, value: str) -> bool:
+    compact = _SVG_WS_RE.sub("", value).lower()
+    if name.startswith("on") or name in ("href", "src", "xlink:href"):
+        return False
+    if _SVG_SCHEME_RE.search(compact) or "expression(" in compact or "@import" in compact:
+        return False
+    for match in _SVG_URL_RE.finditer(compact):
+        target = match.group(1).strip("'\"")
+        if not target.startswith("#"):
+            return False
+    return True
+
+
+def _clean_svg_node(elem, depth: int = 0):
+    if not isinstance(elem.tag, str):
+        raise ValueError("bad tag")
+    tag = elem.tag
+    if tag.startswith("{"):
+        ns, local = tag[1:].split("}", 1)
+        if ns != _SVG_NS:
+            raise ValueError("bad namespace")
+    else:
+        local = tag
+    if local not in _SVG_TAGS:
+        raise ValueError("bad element")
+    new = ET.Element("{%s}%s" % (_SVG_NS, local))
+    for key, value in elem.attrib.items():
+        if key.startswith("{"):
+            ns, attr_name = key[1:].split("}", 1)
+            if ns != _XML_NS:
+                raise ValueError("bad attribute namespace")
+            full_name = "{%s}%s" % (ns, attr_name)
+        else:
+            attr_name = key
+            full_name = key
+        if attr_name == "xmlns" or attr_name.startswith("xmlns:"):
+            continue
+        if attr_name not in _SVG_ATTRS or not isinstance(value, str):
+            raise ValueError("bad attribute")
+        if not _svg_attr_safe(attr_name, value):
+            raise ValueError("unsafe attribute")
+        new.set(full_name, value)
+    new.text = elem.text if isinstance(elem.text, str) else None
+    for child in elem:
+        if depth >= 64:
+            raise ValueError("too deep")
+        new_child = _clean_svg_node(child, depth + 1)
+        new_child.tail = child.tail if isinstance(child.tail, str) else None
+        new.append(new_child)
+    return new
+
+
+def _sanitize_svg(data: bytes) -> tuple[bytes, str]:
+    """校验并按白名单重建 SVG；返回 (安全内容, 错误描述)。"""
     if len(data) > MAX_SVG_BYTES:
-        return "SVG 不能超过 512KB"
+        return b"", "SVG 不能超过 512KB"
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return "SVG 需存为 UTF-8 文本"
+        return b"", "SVG 需存为 UTF-8 文本"
     low = text.lower()
-    if "<svg" not in low:
-        return "不是有效的 SVG"
-    for token in _SVG_FORBIDDEN:
-        if token in low:
-            return "SVG 含不允许的内容（脚本/事件/外链）"
-    return ""
+    if any(token in low for token in _SVG_BAD_MARKUP):
+        return b"", "SVG 含不允许的内容（脚本/事件/外链）"
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return b"", "不是有效的 SVG"
+    root_name = root.tag.split("}")[-1] if isinstance(root.tag, str) else ""
+    if root_name != "svg":
+        return b"", "不是有效的 SVG"
+    try:
+        safe_root = _clean_svg_node(root)
+    except (ValueError, RecursionError):
+        return b"", "SVG 含不允许的内容（脚本/事件/外链）"
+    ET.register_namespace("", _SVG_NS)
+    try:
+        cleaned = ET.tostring(safe_root, encoding="utf-8", xml_declaration=False)
+    except (ValueError, RecursionError):
+        return b"", "SVG 含不允许的内容（脚本/事件/外链）"
+    if len(cleaned) > MAX_SVG_BYTES:
+        return b"", "SVG 不能超过 512KB"
+    return cleaned, ""
+
+
+def _svg_problem(data: bytes) -> str:
+    """返回 SVG 的问题描述；空串表示可用。"""
+    return _sanitize_svg(data)[1]
 
 
 def save_brand_image(uploaded, prefix: str, allow_svg: bool = False) -> tuple[str, str]:
@@ -255,10 +350,11 @@ def save_brand_image(uploaded, prefix: str, allow_svg: bool = False) -> tuple[st
     uploaded.seek(0)
 
     suffix = _image_suffix(head)
+    svg_bytes = b""
     if not suffix and allow_svg and _looks_svg(head):
         data = uploaded.read(MAX_SVG_BYTES + 1)
         uploaded.seek(0)
-        problem = _svg_problem(data)
+        svg_bytes, problem = _sanitize_svg(data)
         if problem:
             return "", problem
         suffix = ".svg"
@@ -271,7 +367,7 @@ def save_brand_image(uploaded, prefix: str, allow_svg: bool = False) -> tuple[st
     path = folder / ("%s-%s%s" % (prefix, stamp, suffix))
     with path.open("wb") as fh:
         if suffix == ".svg":
-            fh.write(data)
+            fh.write(svg_bytes)
         else:
             for chunk in uploaded.chunks():
                 fh.write(chunk)

@@ -457,11 +457,22 @@ def user_bulk(request):
         into_pool = action == "archive"
         verb = "归档" if into_pool else "还原"
         now = datetime.now()
+        unmanageable_ids = {
+            user.id for user in selected
+            if not rbac.can_manage_account(request.user, user)
+        }
         details: list[dict] = []
         affected_ids: list[int] = []
         changed = 0
         with transaction.atomic():
             for user in selected:
+                name = user.username or ("#%d" % user.id)
+                if user.id in unmanageable_ids:
+                    details.append({
+                        "name": name, "ok": False,
+                        "note": "权限高于当前账号，不能操作",
+                    })
+                    continue
                 qs = Doc.objects.filter(
                     reporter_id=user.id,
                     deleted_at__isnull=True,
@@ -471,7 +482,6 @@ def user_bulk(request):
                     n = qs.update(pool=1, pool_at=now)
                 else:
                     n = qs.update(pool=0, pool_at=None)
-                name = user.username or ("#%d" % user.id)
                 if n:
                     changed += n
                     affected_ids.append(user.id)
@@ -490,12 +500,14 @@ def user_bulk(request):
                     cond_text="账号管理批量%s" % verb,
                     doc_count=changed, reporter_ids=affected_ids,
                 )
-        skipped = len(selected) - len(affected_ids)
+        skipped_no_docs = len(selected) - len(affected_ids) - len(unmanageable_ids)
         summary = "已为 %d 个账号%s %d 篇稿件。" % (
             len(affected_ids), verb, changed
         )
-        if skipped:
-            summary += " 跳过 %d 个无待处理稿件的账号。" % skipped
+        if unmanageable_ids:
+            summary += " 跳过 %d 个权限高于当前账号的账号。" % len(unmanageable_ids)
+        if skipped_no_docs:
+            summary += " 跳过 %d 个无待处理稿件的账号。" % skipped_no_docs
         return _store_bulk_result(
             request, summary=summary, details=details,
             tone="success" if changed else "warning",

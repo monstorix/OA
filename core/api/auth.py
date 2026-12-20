@@ -150,9 +150,9 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                     )
                 else:
                     request.api_token = token
-                    request.api_scope = DataScope.from_token(token)
                     _touch(token)
                     try:
+                        request.api_scope = DataScope.from_token(token)
                         response = view(request, *args, **kwargs)
                     except ApiForbidden as exc:
                         response = fail("forbidden", str(exc), 403)

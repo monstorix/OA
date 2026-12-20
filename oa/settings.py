@@ -27,7 +27,7 @@ def _running_gunicorn() -> bool:
 
 # 部分发行版的 MIME 库没有 .mjs/.wasm 映射，Django staticfiles 会退成
 # application/octet-stream，浏览器随后以“模块 MIME 类型不允许”拒绝加载 PDF.js。
-# nginx 直出静态时仍需在服务器侧补同样的映射（见 HANDOVER/08 A4）。
+# Apache 直出静态时仍需在服务器侧补同样的映射（见 HANDOVER/08 A4）。
 mimetypes.add_type("text/javascript", ".mjs", strict=True)
 mimetypes.add_type("application/wasm", ".wasm", strict=True)
 
@@ -41,6 +41,10 @@ def _load_secret_key() -> str:
         return env_key
     key_file = BASE_DIR / ".secret_key"
     if key_file.exists():
+        try:
+            key_file.chmod(0o600)
+        except OSError:
+            pass
         saved = key_file.read_text(encoding="utf-8").strip()
         if saved:
             return saved
@@ -48,6 +52,10 @@ def _load_secret_key() -> str:
 
     generated = get_random_secret_key()
     key_file.write_text(generated, encoding="utf-8")
+    try:
+        key_file.chmod(0o600)
+    except OSError:
+        pass
     return generated
 
 
@@ -102,11 +110,10 @@ def _engine_db_conf() -> dict:
     # 会被整个替换成 PG，不应强迫它再配一份 MariaDB 凭据。
     is_gunicorn = _running_gunicorn()
     pg_only = os.environ.get("OA_PG_ONLY", "") == "1"
-    if (os.environ.get("OA_DEBUG", "1") == "0" or is_gunicorn):
-        if is_gunicorn and os.environ.get("OA_DEBUG", "1") != "0":
+    if (os.environ.get("OA_DEBUG", "0") == "0" or is_gunicorn):
+        if is_gunicorn and os.environ.get("OA_DEBUG", "0") == "1":
             raise ImproperlyConfigured(
-                "gunicorn 下必须显式设置 OA_DEBUG=0（当前未设置）。"
-                "请检查 systemd EnvironmentFile；调试模式不应对外服务。"
+                "gunicorn 下 OA_DEBUG 不得为 1：请检查 systemd EnvironmentFile；调试模式不应对外服务。"
             )
         if not pg_only:
             missing = [key for key in ("name", "user") if sources[key] == "default"]
@@ -146,7 +153,8 @@ def _engine_db_conf() -> dict:
 _db = _engine_db_conf()
 
 SECRET_KEY = _load_secret_key()
-DEBUG = os.environ.get("OA_DEBUG", "1") == "1"
+# 默认关闭调试（未显式设置 OA_DEBUG=1 时）；本地开发请在 .env 里显式置 1。
+DEBUG = os.environ.get("OA_DEBUG", "0") == "1"
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.environ.get("OA_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
@@ -154,7 +162,7 @@ ALLOWED_HOSTS = [
 ]
 
 # 反代/灰度入口的 Origin 白名单（Django 4+ 的 CSRF 校验）。
-# 正常情况下 Nginx 用 `Host $http_host` 保留端口即可；多域名/HTTPS 入口
+# 正常情况下 Apache 用 `ProxyPreserveHost On` 保留 Host 即可；多域名/HTTPS 入口
 # 可显式设置 OA_CSRF_TRUSTED_ORIGINS=http://IP:8088,https://oa.example.com。
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
@@ -253,15 +261,19 @@ PASSWORD_HASHERS = [
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 X_FRAME_OPTIONS = "SAMEORIGIN"  # 预览弹层为同源 iframe，不受影响
 
-# —— 部署加固：上线机设置 OA_HTTPS=1（Nginx 终止 TLS 后反代）时启用 ——
+# —— 部署加固：上线机设置 OA_HTTPS=1（Apache 终止 TLS 后反代）时启用 ——
 # 本地开发不设该变量，行为不变。
 if os.environ.get("OA_HTTPS", "") == "1":
-    SECURE_SSL_REDIRECT = False  # TLS 由 Nginx 强制，应用层不再重定向以免环路
+    SECURE_SSL_REDIRECT = False  # TLS 由 Apache 强制，应用层不再重定向以免环路
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+
+# 仅在反向代理（Apache）会覆盖/追加客户端 IP 头时打开。
+# 默认关闭：直连 Django 时请求方可自由伪造 X-Real-IP / X-Forwarded-For。
+TRUST_PROXY_HEADERS = os.environ.get("OA_TRUST_PROXY", "0") == "1"
 
 # Cookie 不按端口隔离：正式站 :80 与灰度 :8088 同域时，同名 Cookie 会互相覆盖。
 # 灰度实例应通过环境变量改成独立名字，避免登录态/CSRF 互踢。
@@ -321,7 +333,7 @@ LOGGING = {
         # 业务日志独立命名空间，便于按 oa.* 过滤；仍输出到同一 stderr
         "oa": {"handlers": ["console"], "level": "INFO", "propagate": False},
         # Django 的 4xx/5xx（含 handler500）统一进 journal
-        # 4xx（含 403/404）不进 journal：403 由 require_perm 记一行审计，404 有 nginx
+        # 4xx（含 403/404）不进 journal：403 由 require_perm 记一行审计，404 有 Apache
         # access log；只要 5xx 带栈，避免正常越权把日志刷满
         "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
     },

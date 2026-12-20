@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from django.urls import NoReverseMatch, reverse
@@ -123,6 +124,10 @@ def landing_url(user) -> str:
     return _safe_reverse("login") or "/"
 
 
+_ASSET_CACHE = {"at": 0.0, "version": ""}
+_ASSET_TTL_SECONDS = 30.0
+
+
 def _asset_version() -> str:
     """静态样式/脚本的缓存指纹（static 下 css/js/mjs/wasm 的最新 mtime）。
 
@@ -130,7 +135,14 @@ def _asset_version() -> str:
     的假故障（服务端已正确渲染）。带上 ?v= 后改样式即自动失效。
     只取 app.css 时，改 JS（如 batchops.js）版本号不变，浏览器会继续用旧脚本，
     因此改为扫描全部脚本样式，任一文件更新即换指纹。
+
+    扫描结果在进程内缓存 30 秒：避免每个请求都 rglob + stat 全目录；
+    发布后最多 30 秒生效（多 worker 各自计时）。
     """
+    cached = _ASSET_CACHE
+    now = time.monotonic()
+    if cached["version"] and now - cached["at"] < _ASSET_TTL_SECONDS:
+        return cached["version"]
     static_dir = Path(settings.BASE_DIR) / "static"
     try:
         latest = max(
@@ -138,9 +150,12 @@ def _asset_version() -> str:
             for path in static_dir.rglob("*")
             if path.suffix in (".css", ".js", ".mjs", ".wasm")
         )
+        version = str(int(latest))
     except (OSError, ValueError):
-        return settings.APP_VERSION
-    return str(int(latest))
+        version = settings.APP_VERSION
+    cached["at"] = now
+    cached["version"] = version
+    return version
 
 
 def site(request):

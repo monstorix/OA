@@ -33,7 +33,6 @@ from core.forms import DocClassifyPreviewForm, DocSaveForm
 
 from core.doclist import next_doc_id
 from core.doclist import fmt_datetime as _fmt_datetime
-from core.doclist import pool_stats_by_reporter
 
 from core.models import (
     Doc, DocEditTabLock, DocReporter, DocRevision, DocReview, DocTag, OAUser,
@@ -313,7 +312,7 @@ def _diff_stats(diff_text: str | None) -> tuple[int, int]:
 
 
 def _user_maps():
-    users = list(OAUser.objects.order_by("id"))
+    users = list(OAUser.objects.order_by("id").only("id", "username"))
     users_by_id = {
         u.id: {
             "label": _rbac.label_for(u),
@@ -388,7 +387,7 @@ def doc_edit(request, doc_id: int = 0):
     back_label = "返回检索" if next_path.startswith("/search/") else "返回稿件库"
 
     if doc_id:
-        doc = get_object_or_404(Doc, pk=doc_id)
+        doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
         if not _own_ok(user, doc):
             from core import scope as doc_scope
 
@@ -440,14 +439,20 @@ def doc_edit(request, doc_id: int = 0):
         if resolved:
             reporter_name = resolved
 
-    # 作者候选活跃度：结合全站冷备池（热区/冷备篇数）与最近投稿时间判断；
+    # 作者候选活跃度：结合热区/冷备篇数与最近投稿时间判断；
     # 当前主记者、已在稿件上的合作记者与当前登录账号始终保留。
-    pool_stats = pool_stats_by_reporter()
-    latest_main = {
-        int(row["reporter_id"]): row["last"]
-        for row in Doc.objects.filter(deleted_at__isnull=True, reporter_id__gt=0)
-        .values("reporter_id")
-        .annotate(last=Max("submitted_at"))
+    # 主记者统计一次查询同时得到篇数与最近投稿时间（原先拆成两次全表聚合）。
+    main_stats = {
+        int(row["reporter_id"]): row
+        for row in (
+            Doc.objects.filter(deleted_at__isnull=True, reporter_id__gt=0)
+            .values("reporter_id")
+            .annotate(
+                last=Max("submitted_at"),
+                hot=Count("id", filter=Q(pool=0)),
+                cold=Count("id", filter=Q(pool=1)),
+            )
+        )
     }
     link_stats = {
         int(row["user"]): row
@@ -465,11 +470,11 @@ def doc_edit(request, doc_id: int = 0):
     now = datetime.now()
     reporter_rows = []
     for u in users:
-        stat = pool_stats.get(u.id, {})
+        stat = main_stats.get(u.id, {})
         linked = link_stats.get(u.id, {})
-        hot = int(stat.get("hot", 0)) + int(linked.get("hot", 0) or 0)
-        cold = int(stat.get("cold", 0)) + int(linked.get("cold", 0) or 0)
-        dates = [d for d in (latest_main.get(u.id), linked.get("last")) if d]
+        hot = int(stat.get("hot", 0) or 0) + int(linked.get("hot", 0) or 0)
+        cold = int(stat.get("cold", 0) or 0) + int(linked.get("cold", 0) or 0)
+        dates = [d for d in (stat.get("last"), linked.get("last")) if d]
         last_submit = max(dates) if dates else None
         is_main = (u.id == main_uid)
         selected = is_main or (u.id in bound_set)
@@ -925,7 +930,8 @@ def docs_classify_preview(request):
     if request.method != "POST":
         return JsonResponse({"ok": False, "msg": "仅支持 POST"}, status=405)
     form = DocClassifyPreviewForm(request.POST)
-    form.is_valid()
+    if not form.is_valid():
+        return JsonResponse({"ok": False, "msg": "请求参数不完整"}, status=400)
     title = form.cleaned_data["title"]
     content = form.cleaned_data["content"]
     rules = doc_classify.load_rules()
@@ -946,7 +952,8 @@ def doc_save(request, doc_id: int = 0):
     user = request.user
     is_editor = _rbac.has_perm(user, "docs.edit.any")
     form = DocSaveForm(request.POST)
-    form.is_valid()
+    if not form.is_valid():
+        return _message_page(request, "保存失败：请求参数不完整", doc_id, status=400)
     data = form.cleaned_data
     title = data["DocTitle"]
     # 入库前统一清洗：正文来自富文本编辑器，但请求可被构造（存储型 XSS 防线）
@@ -1017,7 +1024,7 @@ def doc_save(request, doc_id: int = 0):
         )
 
     if doc_id:
-        doc = get_object_or_404(Doc, pk=doc_id)
+        doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
         if not _own_ok(user, doc):
             return _message_page(
                 request,
@@ -1058,7 +1065,7 @@ def doc_save(request, doc_id: int = 0):
                 # 行锁内重新读取：预检与写入之间可能有其他保存，必须二次校验。
                 old_row = (
                     Doc.objects.select_for_update()
-                    .filter(pk=doc_id)
+                    .filter(pk=doc_id, deleted_at__isnull=True)
                     .values("content", "ver", "row_ver")
                     .first()
                     or {}

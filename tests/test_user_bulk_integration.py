@@ -209,6 +209,26 @@ def test_bulk_archive_requires_archive_permission(db):
     assert not DocPoolLog.objects.filter(action="archive", mode="reporter").exists()
 
 
+def test_bulk_archive_skips_higher_privileged_account(db):
+    """拥有 users.manage 但权限低于目标的账号，不能通过批量归档改对方稿件。"""
+    operator = OAUser.objects.create(username="__bulk_archive_op__")
+    rbac.save_group("bulk_archive_op", "账号与归档", {"users.manage", "docs.archive.manage"})
+    client = _client(operator, "bulk_archive_op")
+    target = OAUser.objects.create(username="__bulk_root__")
+    rbac.set_user_group(target.id, "admin")
+    doc = _doc(target, "高权限稿件")
+
+    response = client.post(reverse("user_bulk"), {
+        "action": "archive",
+        "ids": [str(target.id)],
+    })
+    assert response.status_code == 302
+    doc.refresh_from_db()
+    assert doc.pool == 0
+    page = client.get(response["Location"]).content.decode("utf-8")
+    assert "权限高于当前账号" in page
+
+
 def test_bulk_delete_skips_self_in_use_and_protected(db):
     admin, client = _admin_client(db)
     plain = OAUser.objects.create(username="__bulk_plain__")

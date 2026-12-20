@@ -111,3 +111,36 @@ def test_login_throttle_is_server_side(client):
     assert "尝试次数过多" in response.content.decode("utf-8")
     assert LoginAttempt.objects.count() == 1
     assert OAUser.objects.filter(pk=user.pk).exists()
+
+
+@pytest.mark.django_db
+def test_findpass_throttle_survives_restart_and_new_client():
+    """密保答错计数落库：重启流程、清 Cookie 后仍被锁。"""
+    from django.test import Client
+
+    from core.account_views import answer_hash
+
+    OAUser.objects.create(
+        username="phase1_fp_lock",
+        password=hash_password("pw-123456"),
+        security_question="测试密保问题?",
+        security_answer=answer_hash("正确答案"),
+    )
+    for _ in range(5):
+        client = Client(HTTP_HOST="localhost")
+        client.post("/findpass/", {"step": "1", "name": "phase1_fp_lock"})
+        wrong = client.post(
+            "/findpass/", {"step": "2", "ans": "错误答案", "np1": "", "np2": ""}
+        )
+        assert wrong.status_code == 200
+
+    fresh = Client(HTTP_HOST="localhost")
+    fresh.get("/findpass/?restart=1")
+    fresh.post("/findpass/", {"step": "1", "name": "phase1_fp_lock"})
+    locked = fresh.post(
+        "/findpass/",
+        {"step": "2", "ans": "正确答案", "np1": "new-12345678", "np2": "new-12345678"},
+    )
+    html = locked.content.decode("utf-8")
+    assert "尝试次数过多" in html
+    assert "密码已重置" not in html

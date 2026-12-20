@@ -42,7 +42,8 @@ WEB_ENV_KEYS = {
     "OA_PG_DATABASE", "OA_PG_USER", "OA_PG_PASSWORD", "OA_PG_HOST",
     "OA_PG_PORT", "OA_PG_SCHEMA", "OA_PG_CONFIG", "OA_PG_CONN_MAX_AGE",
     "OA_PG_TIMEOUT",
-    "OA_DEBUG", "OA_ALLOWED_HOSTS", "OA_HTTPS", "OA_SECRET_KEY", "OA_PARALLEL",
+    "OA_DEBUG", "OA_ALLOWED_HOSTS", "OA_HTTPS", "OA_TRUST_PROXY",
+    "OA_CSRF_TRUSTED_ORIGINS", "OA_SECRET_KEY", "OA_PARALLEL",
 }
 
 
@@ -281,7 +282,7 @@ def main():
 
     if (
         os.environ["DJANGO_SETTINGS_MODULE"] == "oa.settings"
-        and os.environ.get("OA_DEBUG", "1") == "0"
+        and os.environ.get("OA_DEBUG", "0") == "0"
         and not any(a == "--settings" or a.startswith("--settings=") for a in sys.argv)
     ):
         print(

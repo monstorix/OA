@@ -1,7 +1,9 @@
 """账号自助：记者注册、密保找回、我的资料（对应旧站 register/findpass/myinfo）。
 
-业务口径沿用旧站（自助注册固定记者、密码 8-64 位、密保答案归一化后 MD5
-存储以便与旧站互认）；实现使用 Django ORM / 会话 / CSRF，不再手拼 SQL。
+业务口径沿用旧站（自助注册固定记者、密码 8-64 位、密保答案先归一化）；
+密保答案改用 Django 口令哈希存储，旧库遗留的 32 位大写 MD5 在验证时兼容，
+问对后惰性升级。找回密码的失败计数落库（见 core.login_throttle），重启流程
+或清 Cookie 都不会清零。
 """
 
 from __future__ import annotations
@@ -26,6 +28,13 @@ from core.forms import (
 )
 from core.models import OAUser
 from core.common import password_error
+from core.login_throttle import (
+    clear_failures,
+    findpass_key,
+    lock_seconds_left,
+    record_failure,
+    remaining_attempts,
+)
 
 SEC_PRESETS = [
     "您就读的小学全称是什么？",
@@ -41,7 +50,23 @@ def norm_answer(raw: str | None) -> str:
 
 
 def answer_hash(raw: str | None) -> str:
-    return hashlib.md5(norm_answer(raw).encode("utf-8")).hexdigest().upper()
+    """生成新的密保答案哈希（Django 首选算法，带随机盐）。"""
+    return hash_password(norm_answer(raw))
+
+
+def verify_answer(raw: str | None, stored: str | None) -> bool:
+    """校验密保答案：兼容旧库遗留的 32 位大写 MD5，其余走 Django hashers。"""
+    answer = norm_answer(raw)
+    stored = (stored or "").strip()
+    if not answer or not stored:
+        return False
+    if len(stored) == 32 and all(c in "0123456789abcdefABCDEF" for c in stored):
+        legacy = hashlib.md5(answer.encode("utf-8")).hexdigest().upper()
+        return hmac.compare_digest(legacy, stored.upper())
+    try:
+        return verify_password(answer, stored)
+    except Exception:  # noqa: BLE001 —— 损坏的旧值按验证失败处理
+        return False
 
 
 def _password_matches(raw: str, stored: str | None) -> bool:
@@ -95,9 +120,9 @@ def findpass_view(request):
     message = ""
     success = False
     uid = request.session.get("fp_uid")
-    tries = int(request.session.get("fp_tries") or 0)
     question = ""
     username = ""
+    tries_left = 0
 
     if request.method == "POST":
         fp_form = FindPassForm(request.POST)
@@ -113,9 +138,7 @@ def findpass_view(request):
                 message = "该用户名不存在，或尚未设置密保问题（未设置时请联系管理员重置密码）"
             else:
                 request.session["fp_uid"] = user.id
-                request.session["fp_tries"] = 0
                 uid = user.id
-                tries = 0
         elif step == "2":
             if not uid:
                 message = "会话已失效，请重新从第一步开始"
@@ -130,17 +153,21 @@ def findpass_view(request):
                     answer = fp_form.cleaned_data.get("ans", "")
                     new1 = fp_form.cleaned_data.get("np1", "")
                     new2 = fp_form.cleaned_data.get("np2", "")
-                    if not hmac.compare_digest(answer_hash(answer), (user.security_answer or "").upper()):
-                        tries += 1
-                        if tries >= 5:
+                    key = findpass_key(user.username)
+                    wait = lock_seconds_left(key)
+                    if wait > 0:
+                        message = "尝试次数过多，请 %d 秒后再试" % wait
+                    elif not verify_answer(answer, user.security_answer):
+                        left = record_failure(key)
+                        if left <= 0:
                             request.session.pop("fp_uid", None)
                             request.session.pop("fp_tries", None)
                             uid = None
-                            message = "密保答案连续错误 5 次，已返回第一步；可直接重试或联系管理员"
+                            message = "密保答案连续错误 5 次，已锁定 5 分钟；请稍后重试或联系管理员"
                         else:
-                            request.session["fp_tries"] = tries
-                            message = f"密保答案不正确（还可尝试 {5 - tries} 次）"
+                            message = f"密保答案不正确（还可尝试 {left} 次）"
                     else:
+                        clear_failures(key)
                         # 局部赋值会遮蔽导入的同名函数（UnboundLocalError），必须换名
                         pwd_err = password_error(new1, new2)
                         if pwd_err:
@@ -150,6 +177,7 @@ def findpass_view(request):
                         else:
                             OAUser.objects.filter(pk=uid).update(
                                 password=hash_password(new1.strip()),
+                                security_answer=answer_hash(answer),
                                 session_version=F("session_version") + 1,
                             )
                             request.session.pop("fp_uid", None)
@@ -167,6 +195,7 @@ def findpass_view(request):
         else:
             question = user.security_question or ""
             username = user.username or ""
+            tries_left = remaining_attempts(findpass_key(username))
     return render(
         request,
         "account/findpass.html",
@@ -176,7 +205,7 @@ def findpass_view(request):
             "step": 2 if uid else 1,
             "username": username,
             "question": question,
-            "tries_left": max(0, 5 - tries),
+            "tries_left": tries_left,
         },
     )
 

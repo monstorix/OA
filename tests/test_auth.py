@@ -55,6 +55,21 @@ def test_verify_legacy_bcrypt_2a():
     assert auth.verify_password("wrong-pass", stored) is False
 
 
+def test_security_answer_uses_password_hash_and_accepts_legacy_md5():
+    from core.account_views import answer_hash, verify_answer
+
+    stored = answer_hash("  Zhang San ")
+    assert stored.startswith("pbkdf2_sha256$")
+    assert "zhangsan" not in stored.lower()
+    assert verify_answer("Zhang San", stored) is True
+    assert verify_answer("zhang san", stored) is True
+    assert verify_answer("李四", stored) is False
+
+    legacy = hashlib.md5(b"zhangsan").hexdigest().upper()
+    assert verify_answer("Zhang San", legacy) is True
+    assert verify_answer("Li Si", legacy) is False
+
+
 @pytest.mark.parametrize(
     "raw,stored",
     [("", "x"), ("x", ""), ("x", "not-a-hash"), ("x", "z" * 32)],
@@ -140,3 +155,30 @@ def test_load_current_user_rejects_stale_hash_or_legacy_uid(monkeypatch):
     legacy = _FakeSession({"uid": 7})
     assert auth.load_current_user(legacy) is None
     assert legacy.flushed
+
+
+def test_client_ip_ignores_proxy_headers_unless_trusted():
+    from django.test import override_settings
+    from core.login_throttle import client_ip
+
+    request = RequestFactory().get(
+        "/", REMOTE_ADDR="10.0.0.6",
+        HTTP_X_REAL_IP="1.2.3.4", HTTP_X_FORWARDED_FOR="5.6.7.8",
+    )
+    with override_settings(TRUST_PROXY_HEADERS=False):
+        assert client_ip(request) == "10.0.0.6"
+    with override_settings(TRUST_PROXY_HEADERS=True):
+        assert client_ip(request) == "1.2.3.4"
+
+    no_real = RequestFactory().get(
+        "/", REMOTE_ADDR="10.0.0.6", HTTP_X_FORWARDED_FOR="5.6.7.8, 203.0.113.9",
+    )
+    with override_settings(TRUST_PROXY_HEADERS=True):
+        assert client_ip(no_real) == "203.0.113.9"
+
+    bad_header = RequestFactory().get(
+        "/", REMOTE_ADDR="10.0.0.6", HTTP_X_REAL_IP="not-an-ip",
+        HTTP_X_FORWARDED_FOR="garbage",
+    )
+    with override_settings(TRUST_PROXY_HEADERS=True):
+        assert client_ip(bad_header) == "10.0.0.6"

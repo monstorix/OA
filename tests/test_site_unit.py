@@ -76,3 +76,36 @@ def test_svg_logo_validation():
                 SimpleUploadedFile("bg.svg", svg_ok), "login-bg"
             )
             assert not bg_url and "PNG" in bg_err, bg_err
+
+
+def test_svg_sanitizer_blocks_events_and_external_references():
+    bad_svgs = [
+        b'<svg xmlns="http://www.w3.org/2000/svg"><rect onload = "alert(1)"/></svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><g><circle onmouseover="x()"/></g></svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text>x</text></a></svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url(http://evil.example/a)"/></svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(//evil.example/x)"/></svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        b'<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg">&xxe;</svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>x</div></foreignObject></svg>',
+        b'<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>',
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        media = Path(tmp) / "media"
+        media.mkdir()
+        with override_settings(MEDIA_ROOT=str(media)):
+            for payload in bad_svgs:
+                url, err = siteconfig.save_brand_image(
+                    SimpleUploadedFile("logo.svg", payload), "logo", allow_svg=True
+                )
+                assert not url and err, payload
+
+            good = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                    b'<defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient></defs>'
+                    b'<rect width="10" height="10" fill="url(#g)"/></svg>')
+            url, err = siteconfig.save_brand_image(
+                SimpleUploadedFile("logo.svg", good), "logo", allow_svg=True
+            )
+            assert url and not err, err
+            saved = media / "site" / url.rsplit("/", 1)[-1]
+            assert saved.is_file() and b"linearGradient" in saved.read_bytes()
