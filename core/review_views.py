@@ -270,7 +270,7 @@ def _flow_rows() -> list[dict]:
 
 @login_required
 def review_flows(request):
-    denied = require_perm(request, "roles.manage", raise_exception=True)
+    denied = require_perm(request, "review.manage", raise_exception=True)
     if denied:
         return denied
 

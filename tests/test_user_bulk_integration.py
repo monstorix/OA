@@ -19,6 +19,7 @@ from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.test import Client
 from django.urls import reverse
 
+from core import permissions as perms_cat
 from core import rbac
 from core.auth import populate_session
 from core.models import (
@@ -245,7 +246,7 @@ def test_bulk_delete_skips_self_in_use_and_protected(db):
     assert "仍关联稿件" in page
 
 
-def test_bulk_delete_protects_last_role_manager(db):
+def test_bulk_delete_skips_higher_privileged_account(db):
     operator = OAUser.objects.create(username="__bulk_operator__")
     rbac.save_group("bulk_operator", "账号管理员", {"users.manage"})
     victim = OAUser.objects.create(username="__bulk_role_admin__")
@@ -261,7 +262,68 @@ def test_bulk_delete_protects_last_role_manager(db):
     assert OAUser.objects.filter(pk=victim.id).exists()
     page = client.get(response["Location"]).content.decode("utf-8")
     assert "已删除 0 个账号。" in page
-    assert "至少保留一名能管理权限的账号" in page
+    assert "权限高于当前账号，不能删除" in page
+
+
+def test_account_manager_cannot_grant_groups_beyond_self(db):
+    actor_group = (
+        set(perms_cat.DEFAULT_GROUPS["reporter"]["perms"]) | {"users.manage"}
+    )
+    rbac.save_group("bulk_account_mgr", "账号主管", actor_group)
+    manager = OAUser.objects.create(username="__bulk_mgr__")
+    client = _client(manager, "bulk_account_mgr")
+
+    target = OAUser.objects.create(username="__bulk_target__")
+    rbac.set_user_group(target.id, "reporter")
+    admin = OAUser.objects.create(username="__bulk_high_admin__")
+    rbac.set_user_group(admin.id, "admin")
+    rbac.bust_cache()
+
+    # 可授予不高于自身权限的 reporter 组
+    created = client.post(reverse("user_list"), {
+        "action": "create_users",
+        "usernames": "__bulk_made__",
+        "group": "reporter",
+        "password": "BatchPass#2026",
+        "password2": "BatchPass#2026",
+    })
+    assert created.status_code == 302
+    made = OAUser.objects.get(username="__bulk_made__")
+    assert rbac.group_key_for(made) == "reporter"
+
+    # 不能批量创建 admin 组账号
+    escalated = client.post(reverse("user_list"), {
+        "action": "create_users",
+        "usernames": "__bulk_admin_new__",
+        "group": "admin",
+        "password": "BatchPass#2026",
+        "password2": "BatchPass#2026",
+    })
+    assert escalated.status_code == 200
+    assert "无权授予该身份组" in escalated.content.decode("utf-8")
+    assert not OAUser.objects.filter(username="__bulk_admin_new__").exists()
+
+    # 不能编辑/删除权限高于自己的 admin 账号
+    denied_page = client.get(reverse("user_edit", args=[admin.id]))
+    assert denied_page.status_code == 302
+    assert "msg=denied" in denied_page["Location"]
+    deleted = client.post(reverse("user_delete", args=[admin.id]))
+    assert deleted.status_code == 302 and "msg=denied" in deleted["Location"]
+    assert OAUser.objects.filter(pk=admin.id).exists()
+
+    # 可管理 reporter 账号，但不能借改身份组提权
+    edit_page = client.get(reverse("user_edit", args=[target.id]))
+    assert edit_page.status_code == 200
+    edit_html = edit_page.content.decode("utf-8")
+    assert '<option value="editor"' not in edit_html
+    promote = client.post(reverse("user_edit", args=[target.id]), {
+        "username": target.username, "group": "editor",
+        "password": "", "password2": "",
+    })
+    assert promote.status_code == 200
+    assert "无权授予该身份组" in promote.content.decode("utf-8")
+    target.refresh_from_db()
+    assert rbac.group_key_for(target) == "reporter"
 
 
 def test_user_list_renders_bulk_controls_by_permission(db):

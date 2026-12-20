@@ -70,6 +70,9 @@
           <h2 class="h5 mb-0">{{ active_label }}</h2>
           <span class="badge badge-subtle theme-secondary">{{ active_perms|length }} / {{ perm_count }} 项权限</span>
           {% if active_builtin %}<span class="badge badge-subtle theme-primary">内置组</span>{% endif %}
+          {% if perm_restricted %}
+            <span class="badge badge-subtle theme-warning" title="只能授予当前账号自身持有的权限">受限授权</span>
+          {% endif %}
           <div class="ms-auto d-flex gap-2">
             <button class="btn-solid theme-primary btn-sm" type="submit">
               <i class="bi bi-save me-1"></i>保存
@@ -83,6 +86,12 @@
             {% endif %}
           </div>
         </div>
+        {% if perm_restricted %}
+          <p class="app-inline-note mb-3">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span>当前账号只能授予自身持有的权限，灰色项不可勾选。</span>
+          </p>
+        {% endif %}
 
         <div class="row g-3">
           <div class="col-12 md:col-6 lg:col-4">
@@ -101,8 +110,9 @@
                   {% for item in block.items %}
                     <div class="form-field">
                       <input class="check" type="checkbox" id="perm_{{ item.key }}" name="perm"
-                             value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-                      <label for="perm_{{ item.key }}">{{ item.label }}</label>
+                             value="{{ item.key }}"{% if item.checked %} checked{% endif %}
+                             {% if item.key not in permissions %} disabled title="当前账号无此权限"{% endif %}>
+                      <label for="perm_{{ item.key }}"{% if item.key not in permissions %} class="fg-3"{% endif %}>{{ item.label }}</label>
                     </div>
                   {% endfor %}
                 </div>
@@ -120,6 +130,22 @@
       {% endif %}
 
     {% elif view == 'users' %}
+      <form class="app-toolbar" method="get" action="{% url 'roles_page' %}">
+        <input type="hidden" name="view" value="users">
+        <div class="app-toolbar-main">
+          <div class="input-group input-group-sm app-toolbar-search">
+            <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+            <input class="form-control" type="text" name="kw" value="{{ user_kw }}" placeholder="按用户名搜索" aria-label="按用户名搜索">
+            <button class="btn-solid theme-primary" type="submit">搜索</button>
+          </div>
+          {% if user_kw %}
+            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+              <span class="badge badge-subtle theme-secondary">用户名：{{ user_kw }}</span>
+              <a class="btn-text theme-secondary btn-sm" href="{% url 'roles_page' %}?view=users">清除条件</a>
+            </div>
+          {% endif %}
+        </div>
+      </form>
       <form method="post" class="card card-body">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_users">
@@ -148,19 +174,31 @@
                   <span class="badge badge-subtle theme-secondary">{{ u.group_label }}</span>
                 </td>
                 <td class="role-select-cell">
-                  <select class="form-control form-control-sm" name="user:{{ u.id }}"
-                          aria-label="{{ u.username }} 的身份组">
-                    <option value="">（默认：记者）</option>
-                    {% for g in groups %}
-                      <option value="{{ g.key }}"{% if u.override == g.key %} selected{% endif %}>{{ g.label }}</option>
-                    {% endfor %}
-                  </select>
+                  {% if u.manageable %}
+                    <select class="form-control form-control-sm" name="user:{{ u.id }}"
+                            aria-label="{{ u.username }} 的身份组">
+                      {% if can_default_reporter %}
+                        <option value="">（默认：记者）</option>
+                      {% endif %}
+                      {% for g in groups %}
+                        <option value="{{ g.key }}"{% if u.override == g.key %} selected{% endif %}>{{ g.label }}</option>
+                      {% endfor %}
+                    </select>
+                  {% else %}
+                    <span class="fg-3 small" title="目标账号权限高于当前账号">权限更高，不可调整</span>
+                  {% endif %}
                 </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="4" class="text-center py-4 fg-3">没有匹配的用户</td>
               </tr>
             {% endfor %}
             </tbody>
           </table>
         </div>
+        {% url 'roles_page' as page_url %}
+        {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
       </form>
 
     {% endif %}
@@ -206,6 +244,8 @@
       <li>在左侧选择身份组，勾选所需权限并保存，立即生效。</li>
       <li>账号默认归入「记者」组；需要例外时通过「按用户指派」单独指定，指派后以指派结果为准。</li>
       <li>新增岗位请点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
+      <li>只能授予不超过当前账号自身权限的身份组与权限；不能移除自己的「权限设置」权限，且全站至少保留一名可管理权限的账号。</li>
+      <li>「审核流程」由独立的「审核流程配置」权限控制，不再随权限设置自动获得。</li>
     </ol>
     <p class="fg-3 small mb-0">内置组（管理员 / 编辑 / 记者）不可删除，但权限可调整。</p>
   </div>

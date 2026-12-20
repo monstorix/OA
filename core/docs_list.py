@@ -289,6 +289,7 @@ def doc_list(request):
         "review": "无审稿权限：仅编辑与管理员可执行审稿",
         "del": "无删除权限：仅编辑与管理员可删除稿件",
         "area": "无管理区域访问权限，已返回稿件库",
+        "view": "无权查看该稿件：不在当前可见范围内",
     }
     denied_msg = denied_messages.get((request.GET.get("denied") or "").strip(), "")
     review_err_code = (request.GET.get("review_err") or "").strip()

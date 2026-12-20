@@ -5,7 +5,9 @@
 
 {% block content %}
 <header class="app-page-header">
-  <a class="app-page-back" href="{% url 'docs_edit' doc_id %}" aria-label="返回编辑" title="返回编辑">
+  <a class="app-page-back" href="{% if can_edit %}{% url 'docs_edit' doc_id %}{% else %}{% url 'docs_list' %}{% endif %}"
+     aria-label="{% if can_edit %}返回编辑{% else %}返回稿件库{% endif %}"
+     title="{% if can_edit %}返回编辑{% else %}返回稿件库{% endif %}">
     <i class="bi bi-arrow-left"></i>
   </a>
   <div class="app-page-headline">
@@ -13,8 +15,8 @@
     <span class="app-page-sub">#{{ doc_id }} · {{ title|default:"（无标题）"|truncatechars:56 }} · 当前 v{{ base_ver }}</span>
   </div>
   <div class="app-page-actions">
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' doc_id %}">
-      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>返回编辑
+    <a class="btn-outline theme-secondary btn-sm" href="{% if can_edit %}{% url 'docs_edit' doc_id %}{% else %}{% url 'docs_list' %}{% endif %}">
+      <i class="bi {% if can_edit %}bi-pencil-square{% else %}bi-folder2-open{% endif %} me-1" aria-hidden="true"></i>{% if can_edit %}返回编辑{% else %}返回稿件库{% endif %}
     </a>
   </div>
 </header>
@@ -119,7 +121,7 @@
     <i class="bi bi-clock-history fs-2xl fg-3" aria-hidden="true"></i>
     <h2 class="h5 mt-3 mb-1">暂无{% if tab == 'review' %}审核{% elif tab == 'rev' %}修改{% else %}稿件{% endif %}记录</h2>
     <p class="fg-3 mb-3">稿件通过审核或保存修改后，操作记录会按时间显示在这里。</p>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_edit' doc_id %}">返回编辑</a>
+    <a class="btn-outline theme-secondary btn-sm" href="{% if can_edit %}{% url 'docs_edit' doc_id %}{% else %}{% url 'docs_list' %}{% endif %}">{% if can_edit %}返回编辑{% else %}返回稿件库{% endif %}</a>
   </div>
 {% endif %}
 </div>

@@ -27,18 +27,18 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("scores.edit", "编辑稿件计分", "计分"),
     ("docform.use", "审播单：拣选/打印/导出", "单据"),
     # 打印页快速编辑已拆除；键与下标必须保留，避免位掩码整体偏移。
-    ("docform.meta", "审播单：打印页快速编辑（已停用）", "单据"),
+    ("docform.meta", "审播单输出（兼容旧组，建议改用审播单权限）", "单据"),
     ("rundown.use", "串联单：查看/打印/导出", "单据"),
     ("rundown.edit", "串联单：编排与删除", "单据"),
     ("tags.manage", "标签库维护", "资源"),
-    ("tags.attach", "旧稿批量归类/挂接标签", "资源"),
+    ("tags.attach", "旧稿批量归类（兼容）", "资源"),
     ("templates.manage", "模板工作台", "资源"),
     ("users.manage", "账号管理", "系统"),
     ("roles.manage", "权限设置", "系统"),
     ("site.manage", "站点设置", "系统"),
     # 迁移页已退役（能力仅由 manage.py migratelegacy 提供）；键与顺序必须保留，
     # 否则后续权限的位掩码下标会整体偏移。
-    ("migrate.run", "迁移体检", "系统"),
+    ("migrate.run", "迁移体检（已停用）", "系统"),
     ("sysinfo.view", "管理概览", "系统"),
     # —— 检索可见范围（追加在末尾，位掩码下标不变）——
     ("search.scope.group", "可阅读本组同事的稿件（列表/检索/计分）", "检索与可见范围"),
@@ -49,13 +49,20 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("docs.archive.manage", "批量归档/还原稿件（存储池）", "稿件"),
     # —— API 令牌（只能追加到末尾）——
     ("api.manage", "API 令牌管理", "系统"),
+    # —— 审核流程配置（只能追加到末尾）——
+    ("review.manage", "审核流程配置", "系统"),
 )
 
 # 目录版本：只增不减。旧配置（位掩码里没有新权限）在 rbac 里按 UPGRADE_GRANTS 回填一次
-CATALOG_VERSION = 4
+CATALOG_VERSION = 5
 
 # 目录版本升级时，为内置组补授的权限（不覆盖管理员已做的其它调整）
 UPGRADE_GRANTS: dict[int, dict[str, set]] = {
+    5: {
+        # 审核流程配置从 roles.manage 拆出；旧库由迁移 0031 给所有
+        # 原拥有 roles.manage 的身份组（含自定义组）补授，此处保证全新库种子一致。
+        "admin": {"review.manage"},
+    },
     4: {
         # API 令牌涉及对外访问，默认只给管理员；编辑可在权限页按需勾选
         "admin": {"api.manage"},
@@ -78,6 +85,7 @@ ALL_PERMS: frozenset[str] = frozenset(PERM_KEYS)
 EDITOR_ONLY = frozenset({
     "users.manage", "roles.manage", "site.manage", "migrate.run", "sysinfo.view",
     "docs.recycle.view", "docs.recycle.restore", "docs.archive.manage", "api.manage",
+    "review.manage",
 })
 
 # 默认身份组：与迁移前的行为一一对应（管理员全权 / 编辑除系统管理外全权 / 记者最小集）

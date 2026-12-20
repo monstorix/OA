@@ -47,7 +47,7 @@ class UserCreateForm(forms.Form):
     def clean_group(self):
         key = (self.cleaned_data.get("group") or "").strip()
         if key not in {item["key"] for item in self.groups}:
-            raise forms.ValidationError("身份组无效")
+            raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
         return key
 
     def clean(self):
@@ -130,7 +130,7 @@ class UserBatchCreateForm(forms.Form):
     def clean_group(self):
         key = (self.cleaned_data.get("group") or "").strip()
         if key not in {item["key"] for item in self.groups}:
-            raise forms.ValidationError("身份组无效")
+            raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
         return key
 
     def clean(self):
@@ -178,8 +178,9 @@ class UserEditForm(forms.Form):
         data = super().clean()
         group = (data.get("group") or "").strip()
         if group not in {item["key"] for item in self.groups}:
-            raise forms.ValidationError("身份组无效")
-        if self.is_self and group not in self.role_capable_groups:
+            raise forms.ValidationError("身份组无效或当前账号无权授予该身份组")
+        if (self.is_self and self.current_group in self.role_capable_groups
+                and group not in self.role_capable_groups):
             raise forms.ValidationError(
                 "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）"
             )

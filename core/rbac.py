@@ -160,6 +160,49 @@ def group_has_perm(key: str, perm: str) -> bool:
     return bool(spec and perm in spec["perms"])
 
 
+def can_manage_group(user, key: str) -> bool:
+    """操作者能否管理/授予该身份组：组的权限集必须是自身权限集的子集。
+
+    用于防止拥有 `users.manage` 或 `roles.manage` 但权限受限的账号
+    通过指派身份组、编辑权限组来越权提权；管理员（全权）不受影响。
+    """
+    spec = _snapshot()["groups"].get(key)
+    if spec is None:
+        return False
+    return set(spec["perms"]).issubset(permissions_for(user))
+
+
+def can_manage_account(actor, target) -> bool:
+    """操作者能否编辑/删除目标账号：目标当前身份组权限不得高于操作者。"""
+    if actor is None or target is None:
+        return False
+    return can_manage_group(actor, group_key_for(target))
+
+
+def active_user_ids_with_perm(perm: str) -> set[int]:
+    """当前仍启用且有效拥有某权限的用户 id 集合（用于最后权限管理员守卫）。"""
+    snapshot = _snapshot()
+    capable = {
+        key for key, spec in snapshot["groups"].items()
+        if perm in spec["perms"]
+    }
+    if not capable:
+        return set()
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    group_map = snapshot["users"]
+    valid_groups = snapshot["groups"]
+    result: set[int] = set()
+    for uid in User.objects.filter(is_active=True).values_list("id", flat=True):
+        key = group_map.get(str(uid), "reporter")
+        if key not in valid_groups:
+            key = "reporter"
+        if key in capable:
+            result.add(int(uid))
+    return result
+
+
 def assigned_group_key(uid: int) -> str:
     """用户在 auth_user_groups 中被直接指派的组 key；无指派返回空串。"""
     if not uid:

@@ -225,3 +225,175 @@ def test_batch_bar_actions_follow_permissions(viewer_client, editor_client):
     assert "打印审播单" in editor_html
     assert "加入串联单" in editor_html
     assert "打包下载" in editor_html
+
+
+def test_review_flows_requires_review_manage(db):
+    """审核流程配置已从 roles.manage 拆出，使用独立的 review.manage。"""
+    admin = OAUser.objects.create(username="__rv_admin__")
+    rbac.set_user_group(admin.id, "admin")
+    roles_only = OAUser.objects.create(username="__rv_roles__")
+    rbac.save_group("rv_roles", "旧权限组", {"roles.manage"})
+    rbac.set_user_group(roles_only.id, "rv_roles")
+    review_only = OAUser.objects.create(username="__rv_review__")
+    rbac.save_group("rv_review", "流程配置", {"review.manage"})
+    rbac.set_user_group(review_only.id, "rv_review")
+    editor = OAUser.objects.create(username="__rv_editor__")
+    rbac.set_user_group(editor.id, "editor")
+    rbac.bust_cache()
+
+    assert _client(admin.id).get(reverse("review_flows")).status_code == 200
+    assert _client(editor.id).get(reverse("review_flows")).status_code == 403
+    roles_client = _client(roles_only.id)
+    assert roles_client.get(reverse("roles_page")).status_code == 200
+    assert roles_client.get(reverse("review_flows")).status_code == 403
+    review_client = _client(review_only.id)
+    assert review_client.get(reverse("review_flows")).status_code == 200
+    assert review_client.get(reverse("roles_page")).status_code == 403
+    # 导航同样按新权限过滤
+    assert reverse("review_flows") not in roles_client.get(
+        reverse("roles_page")
+    ).content.decode("utf-8")
+    assert reverse("review_flows") in review_client.get(
+        reverse("review_flows")
+    ).content.decode("utf-8")
+
+
+def test_doc_history_visible_for_view_scope(db):
+    """稿件记录页采用「可见即可看」：docs.view + 可见范围即可访问。"""
+    owner = OAUser.objects.create(username="__hist_owner__")
+    doc = Doc.objects.create(
+        title="记录可见性测试稿", reporter=owner, platform_id="standard",
+        status=0, ver=1, submitted_at=datetime.now(),
+    )
+    viewer = OAUser.objects.create(username="__hist_viewer__")
+    rbac.save_group("hist_viewer", "只读", {"docs.view"})
+    rbac.set_user_group(viewer.id, "hist_viewer")
+    scoped = OAUser.objects.create(username="__hist_scoped__")
+    rbac.save_group("hist_scoped", "只读全量", {"docs.view", "search.scope.all"})
+    rbac.set_user_group(scoped.id, "hist_scoped")
+    rbac.bust_cache()
+
+    viewer_client = _client(viewer.id)
+    own_denied = viewer_client.get(reverse("docs_history", args=[doc.id]))
+    assert own_denied.status_code == 302
+    assert "denied=view" in own_denied["Location"]
+
+    scoped_client = _client(scoped.id)
+    page = scoped_client.get(reverse("docs_history", args=[doc.id]))
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert "稿件记录" in html
+    assert "返回稿件库" in html
+    assert "返回编辑" not in html
+    # 无编辑权时列表提供记录入口，而不是引导进编辑页
+    list_html = scoped_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert reverse("docs_history", args=[doc.id]) in list_html
+
+
+def test_manage_home_cards_follow_permissions(db):
+    """管理概览只展示当前账号有权限进入的卡片。"""
+    operator = OAUser.objects.create(username="__home_operator__")
+    rbac.save_group("home_operator", "站点维护", {"sysinfo.view", "site.manage"})
+    rbac.set_user_group(operator.id, "home_operator")
+    rbac.bust_cache()
+    html = _client(operator.id).get(reverse("manage_home")).content.decode("utf-8")
+    assert reverse("site_settings") in html
+    assert reverse("user_list") not in html
+    assert reverse("roles_page") not in html
+    assert reverse("tags_list") not in html
+
+
+def test_roles_page_blocks_privilege_escalation_and_self_lockout(db):
+    admin = OAUser.objects.create(username="__role_admin__")
+    rbac.set_user_group(admin.id, "admin")
+    deputy = OAUser.objects.create(username="__role_deputy__")
+    rbac.save_group("role_deputy", "权限助理", {"roles.manage", "users.manage"})
+    rbac.set_user_group(deputy.id, "role_deputy")
+    rbac.bust_cache()
+    admin_client = _client(admin.id)
+    deputy_client = _client(deputy.id)
+
+    # 自定义角色管理员看不到/改不了权限更高的 admin 组
+    page = deputy_client.get(reverse("roles_page")).content.decode("utf-8")
+    assert "?g=admin" not in page
+    blocked = deputy_client.post(reverse("roles_page"), {
+        "action": "save_group", "key": "admin", "label": "管理员",
+        "perm": ["roles.manage"],
+    })
+    assert blocked.status_code == 200
+    assert "无权管理该身份组" in blocked.content.decode("utf-8")
+    admin_spec = rbac.group_spec("admin", force=True)
+    assert "docs.view" in admin_spec["perms"]
+
+    # 不能授予自身未持有的权限
+    overreach = deputy_client.post(reverse("roles_page"), {
+        "action": "save_group", "key": "role_deputy", "label": "权限助理",
+        "perm": ["roles.manage", "docs.delete"],
+    })
+    assert overreach.status_code == 200
+    assert "不能授予超出当前账号权限的权限" in overreach.content.decode("utf-8")
+    assert rbac.group_spec("role_deputy", force=True)["perms"] == {
+        "roles.manage", "users.manage",
+    }
+
+    # 不能移除自己的 roles.manage
+    self_lock = deputy_client.post(reverse("roles_page"), {
+        "action": "save_group", "key": "role_deputy", "label": "权限助理",
+        "perm": ["users.manage"],
+    })
+    assert self_lock.status_code == 200
+    assert "不能移除当前账号的「权限设置」权限" in self_lock.content.decode("utf-8")
+    assert "roles.manage" in rbac.group_spec("role_deputy", force=True)["perms"]
+
+    # 不能删除当前账号所属的身份组
+    del_own = deputy_client.post(reverse("roles_page"), {
+        "action": "delete_group", "key": "role_deputy",
+    })
+    assert del_own.status_code == 200
+    assert "不能删除当前账号所属的身份组" in del_own.content.decode("utf-8")
+    assert rbac.group_exists("role_deputy", force=True)
+
+    # 不能把自己改成无权限设置权限的组
+    demote = admin_client.post(reverse("roles_page"), {
+        "action": "save_users", "user:%d" % admin.id: "",
+    })
+    assert demote.status_code == 200
+    assert "不能把自己的账号改成没有「权限设置」权限的组" in demote.content.decode("utf-8")
+    assert rbac.group_key_for(OAUser.objects.get(pk=admin.id)) == "admin"
+
+    # 按用户指派同样拒绝授予超出自身权限的组
+    deputy_demote = deputy_client.post(reverse("roles_page"), {
+        "action": "save_users", "user:%d" % deputy.id: "reporter",
+    })
+    assert deputy_demote.status_code == 200
+    assert "不能授予超出当前账号权限" in deputy_demote.content.decode("utf-8")
+    assert rbac.group_key_for(OAUser.objects.get(pk=deputy.id)) == "role_deputy"
+
+
+def test_edit_page_export_buttons_follow_docs_export(db):
+    owner = OAUser.objects.create(username="__export_owner__")
+    doc = Doc.objects.create(
+        title="编辑页导出权限测试稿", reporter=owner, platform_id="standard",
+        status=0, ver=1, submitted_at=datetime.now(),
+    )
+    editor = OAUser.objects.create(username="__export_editor__")
+    rbac.save_group(
+        "export_editor", "仅编辑",
+        {"docs.view", "docs.edit.any"},
+    )
+    rbac.set_user_group(editor.id, "export_editor")
+    rbac.bust_cache()
+    client = _client(editor.id)
+    html = client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert 'form="docPrintForm"' not in html
+    assert "下载文档" not in html
+
+    full_editor = _client(editor.id)
+    rbac.save_group(
+        "export_editor", "仅编辑",
+        {"docs.view", "docs.edit.any", "docs.export"},
+    )
+    rbac.bust_cache()
+    full_html = full_editor.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
+    assert 'form="docPrintForm"' in full_html
+    assert "下载文档" in full_html

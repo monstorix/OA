@@ -90,12 +90,14 @@
 </section>
 
 <div class="row g-4">
+  {% if 'tags.manage' in permissions or 'templates.manage' in permissions %}
   <div class="col-12 lg:col-6">
     <section class="card h-100">
       <div class="card-header">
         <h2 class="h5 mb-0">内容资源</h2>
       </div>
       <ul class="list-group list-group-flush">
+        {% if 'tags.manage' in permissions %}
         <li class="list-group-item p-0">
           <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'tags_list' %}">
             <i class="bi bi-tags mt-1" aria-hidden="true"></i>
@@ -106,6 +108,8 @@
             <span class="ms-auto fg-3 small">{{ tag_count }} 个</span>
           </a>
         </li>
+        {% endif %}
+        {% if 'templates.manage' in permissions %}
         <li class="list-group-item p-0">
           <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'templates' %}">
             <i class="bi bi-layout-text-window mt-1" aria-hidden="true"></i>
@@ -116,16 +120,20 @@
             <span class="ms-auto fg-3 small">模板管理</span>
           </a>
         </li>
+        {% endif %}
       </ul>
     </section>
   </div>
+  {% endif %}
 
+  {% if 'site.manage' in permissions or 'users.manage' in permissions or 'roles.manage' in permissions or 'api.manage' in permissions %}
   <div class="col-12 lg:col-6">
     <section class="card h-100">
       <div class="card-header">
         <h2 class="h5 mb-0">系统管理</h2>
       </div>
       <ul class="list-group list-group-flush">
+        {% if 'site.manage' in permissions %}
         <li class="list-group-item p-0">
           <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'site_settings' %}">
             <i class="bi bi-sliders mt-1" aria-hidden="true"></i>
@@ -136,6 +144,8 @@
             <span class="ms-auto fg-3 small">全局配置</span>
           </a>
         </li>
+        {% endif %}
+        {% if 'users.manage' in permissions %}
         <li class="list-group-item p-0">
           <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'user_list' %}">
             <i class="bi bi-people mt-1" aria-hidden="true"></i>
@@ -146,6 +156,8 @@
             <span class="ms-auto fg-3 small">{{ user_count }} 个账号</span>
           </a>
         </li>
+        {% endif %}
+        {% if 'roles.manage' in permissions %}
         <li class="list-group-item p-0">
           <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'roles_page' %}">
             <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
@@ -156,6 +168,8 @@
             <span class="ms-auto fg-3 small">权限</span>
           </a>
         </li>
+        {% endif %}
+        {% if 'api.manage' in permissions %}
         <li class="list-group-item p-0">
           <a class="d-flex align-items-start gap-3 p-3 text-decoration-none" href="{% url 'api_tokens' %}">
             <i class="bi bi-key mt-1" aria-hidden="true"></i>
@@ -166,8 +180,10 @@
             <span class="ms-auto fg-3 small">凭证</span>
           </a>
         </li>
+        {% endif %}
       </ul>
     </section>
   </div>
+  {% endif %}
 </div>
 {% endblock %}

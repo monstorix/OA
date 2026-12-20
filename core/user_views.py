@@ -36,15 +36,25 @@ def _groups() -> list[dict]:
     """可选身份组（来自 /roles/ 的配置）。"""
     return [{"key": row["key"], "label": row["label"]} for row in rbac.group_list()]
 
+def _assignable_groups(user) -> list[dict]:
+    """当前账号可授予的身份组：权限集不高于操作者的组。"""
+    return [
+        row for row in _groups()
+        if rbac.can_manage_group(user, row["key"])
+    ]
+
+def _default_group(groups: list[dict]) -> str:
+    keys = {row["key"] for row in groups}
+    if "reporter" in keys:
+        return "reporter"
+    return groups[0]["key"] if groups else ""
+
 def _admin_count(exclude_uid: int = 0) -> int:
     """还有几个账号能管权限（用于“至少保留一名”守卫）。"""
-    count = 0
-    for user in OAUser.objects.all():
-        if user.id == exclude_uid:
-            continue
-        if rbac.group_has_perm(rbac.group_key_for(user), "roles.manage"):
-            count += 1
-    return count
+    uids = rbac.active_user_ids_with_perm("roles.manage")
+    if exclude_uid:
+        uids.discard(int(exclude_uid))
+    return len(uids)
 
 
 def _admin_guard(request, perm: str = "users.manage"):
@@ -89,9 +99,10 @@ def user_list(request):
     if denied:
         return denied
 
-    groups = _groups()
+    groups = _assignable_groups(request.user)
+    default_group = _default_group(groups)
     batch_error = ""
-    batch_form = {"usernames": "", "group": "reporter"}
+    batch_form = {"usernames": "", "group": default_group}
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
         if action != "create_users":
@@ -119,7 +130,7 @@ def user_list(request):
             batch_error = form_obj.first_error
         batch_form = {
             "usernames": request.POST.get("usernames") or "",
-            "group": request.POST.get("group") or "reporter",
+            "group": request.POST.get("group") or default_group,
         }
 
     kw = (request.GET.get("kw") or "").strip()
@@ -160,6 +171,8 @@ def user_list(request):
         "self": "不能删除当前登录账号。",
         "lastadmin": "至少保留一名管理员，不能删除最后一名管理员。",
         "no_selection": "请先勾选要处理的账号。",
+        "denied": "无权操作权限高于当前账号的账号。",
+        "no_group": "当前账号没有可授予的身份组，无法新增账号。",
     }
     msg_key = (request.GET.get("msg") or "").strip()
     message = messages.get(msg_key, "")
@@ -176,6 +189,7 @@ def user_list(request):
         stat = doc_counts.get(u.id, {})
         doc_count = int(stat.get("total") or 0)
         bind_count = bind_counts.get(u.id, 0)
+        can_manage = rbac.can_manage_account(request.user, u)
         rows.append({
             "id": u.id,
             "username": u.username or "",
@@ -186,8 +200,10 @@ def user_list(request):
             "hot_count": int(stat.get("hot") or 0),
             "cold_count": int(stat.get("cold") or 0),
             "bind_count": bind_count,
+            "can_manage": can_manage,
             "can_delete": (
-                u.id != request.user.id and doc_count == 0 and bind_count == 0
+                u.id != request.user.id and can_manage
+                and doc_count == 0 and bind_count == 0
             ),
             "is_self": u.id == request.user.id,
         })
@@ -218,12 +234,13 @@ def user_new(request):
     if denied:
         return denied
     error = ""
-    groups = _groups()
-    form = {"username": "", "group": "reporter", "password": "", "password2": ""}
+    groups = _assignable_groups(request.user)
+    default_group = _default_group(groups)
+    form = {"username": "", "group": default_group, "password": "", "password2": ""}
     if request.method == "POST":
         form = {
             "username": (request.POST.get("username") or "").strip(),
-            "group": (request.POST.get("group") or "reporter").strip(),
+            "group": (request.POST.get("group") or default_group).strip(),
             "password": request.POST.get("password") or "",
             "password2": request.POST.get("password2") or "",
         }
@@ -252,8 +269,10 @@ def user_edit(request, uid: int):
     target = OAUser.objects.filter(pk=uid).first()
     if target is None:
         return redirect(reverse("user_list") + "?msg=missing")
+    if not rbac.can_manage_account(request.user, target):
+        return redirect(reverse("user_list") + "?msg=denied")
     error = ""
-    groups = _groups()
+    groups = _assignable_groups(request.user)
     current_group = rbac.group_key_for(target)
     form = {
         "username": target.username or "",
@@ -323,6 +342,8 @@ def user_delete(request, uid: int):
         return redirect(reverse("user_list") + "?msg=missing")
     if target.id == request.user.id:
         return redirect(reverse("user_list") + "?msg=self")
+    if not rbac.can_manage_account(request.user, target):
+        return redirect(reverse("user_list") + "?msg=denied")
     if (rbac.group_has_perm(rbac.group_key_for(target), "roles.manage")
             and _admin_count(exclude_uid=target.id) <= 0):
         return redirect(reverse("user_list") + "?msg=lastadmin")
@@ -413,27 +434,36 @@ def user_bulk(request):
         DocReporter.objects.filter(user_id__in=selected_ids)
         .values_list("user_id", flat=True)
     )
+    unmanageable_ids = {
+        u.id for u in selected
+        if not rbac.can_manage_account(request.user, u)
+    }
     role_capable_groups = {
         g["key"] for g in _groups()
         if rbac.group_has_perm(g["key"], "roles.manage")
     }
-    total_role_capable = sum(
-        1 for user in OAUser.objects.all()
-        if rbac.group_key_for(user) in role_capable_groups
-    )
-    selected_role_removal = [
+    role_managers = rbac.active_user_ids_with_perm("roles.manage")
+    selected_role_removal = {
         u.id for u in selected
         if u.id != request.user.id
         and u.id not in in_use_ids
+        and u.id not in unmanageable_ids
         and rbac.group_key_for(u) in role_capable_groups
-    ]
-    protect_roles = total_role_capable - len(selected_role_removal) <= 0
+    }
+    protect_roles = bool(role_managers) and not (
+        role_managers - selected_role_removal
+    )
     to_delete: list[OAUser] = []
     details = []
     for user in selected:
         name = user.username or ("#%d" % user.id)
         if user.id == request.user.id:
             details.append({"name": name, "ok": False, "note": "当前登录账号不能删除"})
+        elif user.id in unmanageable_ids:
+            details.append({
+                "name": name, "ok": False,
+                "note": "权限高于当前账号，不能删除",
+            })
         elif user.id in in_use_ids:
             details.append({
                 "name": name, "ok": False,

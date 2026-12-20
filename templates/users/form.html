@@ -19,6 +19,12 @@
         <p class="fg-3 small mb-3">用户 ID：{{ target.id }}{% if is_self %}（当前登录账号）{% endif %}</p>
       {% endif %}
       {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=error only %}
+      {% if not groups %}
+        <div class="alert theme-warning" role="alert">
+          <i class="bi bi-exclamation-triangle app-alert-icon" aria-hidden="true"></i>
+          <div class="app-alert-body">当前账号没有可授予的身份组，无法新增或修改账号。</div>
+        </div>
+      {% endif %}
       <form method="post" action="{% if target %}{% url 'user_edit' target.id %}{% else %}{% url 'user_new' %}{% endif %}"
             data-bs-validate novalidate>
         {% csrf_token %}
@@ -63,7 +69,7 @@
           <div class="invalid-feedback" id="u-pass2-error">请再次输入与上方一致的密码。</div>
         </div>
         <div class="d-flex gap-2 mt-3">
-          <button class="btn-solid theme-primary btn-sm" type="submit">
+          <button class="btn-solid theme-primary btn-sm" type="submit"{% if not groups %} disabled{% endif %}>
             <i class="bi bi-save me-1"></i>保存用户
           </button>
           <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_list' %}">取消</a>

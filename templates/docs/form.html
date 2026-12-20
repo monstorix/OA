@@ -53,6 +53,7 @@
           </div>
         </div>
       {% endif %}
+      {% if 'docs.export' in permissions %}
       <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
         <i class="bi bi-printer me-1"></i>打印
       </button>
@@ -68,6 +69,7 @@
           {% endif %}
         </div>
       </div>
+      {% endif %}
       <button class="btn-solid theme-primary btn-sm" type="submit" form="docForm">
         <i class="bi bi-check2-circle me-1"></i>保存到服务器
       </button>

@@ -668,9 +668,14 @@ def doc_edit(request, doc_id: int = 0):
 @login_required
 def doc_history(request, doc_id: int):
     """稿件记录独立页：审核与修改记录按时间合并为时间线，可按分类切换。"""
+    denied = require_perm(request, "docs.view", raise_exception=True)
+    if denied:
+        return denied
     doc = get_object_or_404(Doc, pk=doc_id)
-    if not _own_ok(request.user, doc):
-        return redirect(reverse("docs_list") + "?denied=edit")
+    from core import scope as doc_scope
+    if not doc_scope.can_see(request.user, doc):
+        return redirect(reverse("docs_list") + "?denied=view")
+    can_edit = _own_ok(request.user, doc)
 
     tab = (request.GET.get("tab") or "all").strip()
     if tab not in ("all", "review", "rev"):
@@ -731,6 +736,7 @@ def doc_history(request, doc_id: int):
             "history_total": history_total,
             "tab_total": tab_total,
             "limited": limited,
+            "can_edit": can_edit,
         },
     )
 
