@@ -1,19 +1,65 @@
-"""权限目录契约：纯逻辑，默认套件即可拦截矩阵分组退化。"""
+"""权限目录与权限页界面配置契约：纯逻辑，默认套件即可拦截退化。"""
 
 from __future__ import annotations
 
 import pytest
 
-from core.roles_views import _catalog_by_group
+from core import permissions as perms_cat
+from core.permission_ui import UI_BLOCKS, build_permission_blocks, select_perms_from_post
 
 pytestmark = pytest.mark.unit
 
 
-def test_catalog_groups_by_title():
-    blocks = _catalog_by_group(set())
-    titles = [b["title"] for b in blocks]
-    dup = {t for t in titles if titles.count(t) > 1}
-    assert not dup, "权限矩阵同组出现多个框：%s（CATALOG 末尾追加新权限后必须聚合）" % dup
-    search = next(b for b in blocks if b["title"] == "检索与可见范围")
-    keys = [i["key"] for i in search["items"]]
-    assert keys == ["search.use", "search.scope.group", "search.scope.all"], keys
+def test_permission_ui_covers_catalog_without_duplicates_or_orphans():
+    control_sets: list[set[str]] = []
+    for block in UI_BLOCKS:
+        for item in block["items"]:
+            if item["kind"] == "select":
+                control_sets.append({
+                    key for option in item["options"] for key in option["perms"]
+                })
+            else:
+                control_sets.append({item["key"]})
+    covered = [key for keys in control_sets for key in keys]
+    assert len(covered) == len(set(covered)), "同一权限键被多个控件重复管理"
+    assert set(covered) == set(perms_cat.ALL_PERMS), (
+        "界面未覆盖全部权限键：%s" % sorted(set(perms_cat.ALL_PERMS) ^ set(covered))
+    )
+
+
+def test_permission_blocks_use_mixed_controls_and_select_mapping():
+    blocks = build_permission_blocks(set(), set(perms_cat.ALL_PERMS))
+    titles = [block["title"] for block in blocks]
+    assert len(titles) == len(set(titles))
+    kinds = {
+        item["kind"]
+        for block in blocks
+        for item in block["items"]
+    }
+    assert kinds == {"switch", "select"}, "应混合使用开关与下拉，而不是全部复选框"
+
+    # 下拉选中态：any 覆盖 own；all 覆盖 group
+    active = {"docs.edit.own", "docs.edit.any", "search.scope.group", "search.scope.all"}
+    picked = build_permission_blocks(active, set(perms_cat.ALL_PERMS))
+    item_map = {
+        (item.get("key") or item.get("field")): item
+        for block in picked
+        for item in block["items"]
+    }
+    edit = item_map["choice_docs_edit"]
+    assert next(o["value"] for o in edit["options"] if o["selected"]) == "any"
+    scope = item_map["choice_search_scope"]
+    assert next(o["value"] for o in scope["options"] if o["selected"]) == "all"
+
+    # 下拉选项 → perm 集合收集；未提交的下拉保持兼容（旧 perm 列表）
+    class Post(dict):
+        pass
+
+    post = Post({"choice_docs_edit": "any", "choice_scores": "edit",
+                 "choice_rundown": "use"})
+    assert select_perms_from_post(post) == {
+        "docs.edit.own", "docs.edit.any",
+        "scores.view", "scores.edit",
+        "rundown.use",
+    }
+    assert select_perms_from_post(Post({"perm": ["docs.view"]})) == set()

@@ -1,4 +1,5 @@
 {% extends "base_bs6.html" %}
+{% load static %}
 {% block title %}权限设置 · {{ site_name }}{% endblock %}
 
 {% block content %}
@@ -101,22 +102,40 @@
           </div>
         </div>
 
-        <div class="row g-2 mt-1">
+        <div class="row g-3 mt-1">
           {% for block in catalog %}
-            <div class="col-12 md:col-6 lg:col-4">
-              <div class="border rounded p-2 h-100">
-                <div class="fw-semibold small mb-2">{{ block.title }}</div>
-                <div class="d-flex flex-column gap-1">
+            <div class="col-12 lg:col-6">
+              <section class="border rounded p-3 h-100">
+                <h3 class="h6 mb-2">{{ block.title }}</h3>
+                <div class="d-flex flex-column">
                   {% for item in block.items %}
-                    <div class="form-field">
-                      <input class="check" type="checkbox" id="perm_{{ item.key }}" name="perm"
-                             value="{{ item.key }}"{% if item.checked %} checked{% endif %}
-                             {% if item.key not in permissions %} disabled title="当前账号无此权限"{% endif %}>
-                      <label for="perm_{{ item.key }}"{% if item.key not in permissions %} class="fg-3"{% endif %}>{{ item.label }}</label>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 py-2{% if not forloop.last %} border-bottom{% endif %}">
+                      <div class="min-w-0">
+                        <div class="small fw-semibold">{{ item.label }}</div>
+                        {% if item.hint %}<div class="fg-3 small">{{ item.hint }}</div>{% endif %}
+                      </div>
+                      <div class="flex-shrink-0">
+                        {% if item.kind == 'select' %}
+                          <select class="form-control form-control-sm" name="{{ item.field }}" id="{{ item.field }}"
+                                  aria-label="{{ item.label }}">
+                            {% for opt in item.options %}
+                              <option value="{{ opt.value }}"{% if opt.selected %} selected{% endif %}
+                                      {% if not opt.allowed and not opt.selected %} disabled title="当前账号无此权限"{% endif %}>{{ opt.label }}</option>
+                            {% endfor %}
+                          </select>
+                        {% else %}
+                          <label class="switch" title="{{ item.label }}">
+                            <input type="checkbox" role="switch" id="perm_{{ item.key }}" name="perm"
+                                   value="{{ item.key }}"{% if item.checked %} checked{% endif %}
+                                   aria-label="{{ item.label }}"
+                                   {% if item.disabled %} disabled title="当前账号无此权限"{% endif %}>
+                          </label>
+                        {% endif %}
+                      </div>
                     </div>
                   {% endfor %}
                 </div>
-              </div>
+              </section>
             </div>
           {% endfor %}
         </div>
@@ -146,56 +165,110 @@
           {% endif %}
         </div>
       </form>
-      <div class="card card-body">
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-          <h2 class="h5 mb-0">按用户指派</h2>
-          <span class="app-list-hint">点击「调整分组」可多选身份组，权限取并集</span>
+      <form method="post" action="{% url 'roles_page' %}" id="rolesBulkForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_users_bulk">
+        <input type="hidden" name="next" value="{{ current_path }}">
+        <div class="card card-body">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h2 class="h5 mb-0">按用户指派</h2>
+            <span class="app-list-hint">点击「调整分组」可多选；勾选账号后可批量统一设置身份组</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked mobile-compact roles-users-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-check">
+                    <input class="check" type="checkbox" id="rolesUsersAll" aria-label="全选当前页可调整账号">
+                  </th>
+                  <th scope="col" class="w-3-5 d-none md:d-table-cell">ID</th>
+                  <th scope="col">用户名</th>
+                  <th scope="col">当前身份组</th>
+                  <th scope="col" class="w-10">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for u in users %}
+                <tr>
+                  <td class="col-check">
+                    {% if u.manageable %}
+                      <input class="check roles-user-cb" type="checkbox" name="ids" value="{{ u.id }}"
+                             aria-label="选择账号 {{ u.username }}">
+                    {% endif %}
+                  </td>
+                  <td class="text-nowrap d-none md:d-table-cell">{{ u.id }}</td>
+                  <td class="role-user-cell">{{ u.username }}</td>
+                  <td class="role-group-cell">
+                    <div class="d-flex flex-wrap gap-1">
+                      {% for g in u.group_rows %}
+                        <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
+                      {% empty %}
+                        <span class="badge badge-subtle theme-warning">未分组</span>
+                      {% endfor %}
+                    </div>
+                  </td>
+                  <td class="role-select-cell">
+                    {% if u.manageable %}
+                      <button type="button" class="btn-outline theme-secondary btn-sm"
+                              data-bs-toggle="dialog" data-bs-target="#assignUser{{ u.id }}"
+                              aria-haspopup="dialog" aria-controls="assignUser{{ u.id }}">
+                        <i class="bi bi-people me-1" aria-hidden="true"></i>调整分组
+                      </button>
+                    {% else %}
+                      <span class="fg-3 small" title="目标账号权限高于当前账号">权限更高，不可调整</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="5" class="text-center py-4 fg-3">没有匹配的用户</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="app-save-bar">
+            <span class="badge badge-subtle theme-info" id="rolesBulkCount">已选 0 个账号</span>
+            <span class="app-list-hint" id="rolesBulkSum">勾选后可批量调整身份组</span>
+            <div class="ms-auto d-flex flex-wrap gap-2">
+              <button type="button" class="btn-solid theme-primary btn-sm" id="rolesBulkAssign"
+                      data-bs-toggle="dialog" data-bs-target="#bulkAssignDialog"
+                      aria-haspopup="dialog" aria-controls="bulkAssignDialog" disabled>
+                <i class="bi bi-people me-1" aria-hidden="true"></i>批量调整分组
+              </button>
+            </div>
+          </div>
+          {% url 'roles_page' as page_url %}
+          {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
         </div>
-        <div class="table-responsive">
-          <table class="table table-hover app-table app-table--compact app-stack-table md:table-stacked mobile-compact roles-users-table">
-            <thead>
-              <tr>
-                <th scope="col" class="w-3-5 d-none md:d-table-cell">ID</th>
-                <th scope="col">用户名</th>
-                <th scope="col">当前身份组</th>
-                <th scope="col" class="w-10">操作</th>
-              </tr>
-            </thead>
-            <tbody>
-            {% for u in users %}
-              <tr>
-                <td class="text-nowrap d-none md:d-table-cell">{{ u.id }}</td>
-                <td class="role-user-cell">{{ u.username }}</td>
-                <td class="role-group-cell">
-                  <div class="d-flex flex-wrap gap-1">
-                    {% for g in u.group_rows %}
-                      <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
-                    {% endfor %}
-                  </div>
-                </td>
-                <td class="role-select-cell">
-                  {% if u.manageable %}
-                    <button type="button" class="btn-outline theme-secondary btn-sm"
-                            data-bs-toggle="dialog" data-bs-target="#assignUser{{ u.id }}"
-                            aria-haspopup="dialog" aria-controls="assignUser{{ u.id }}">
-                      <i class="bi bi-people me-1" aria-hidden="true"></i>调整分组
-                    </button>
-                  {% else %}
-                    <span class="fg-3 small" title="目标账号权限高于当前账号">权限更高，不可调整</span>
-                  {% endif %}
-                </td>
-              </tr>
-            {% empty %}
-              <tr>
-                <td colspan="4" class="text-center py-4 fg-3">没有匹配的用户</td>
-              </tr>
+      </form>
+
+      <dialog class="dialog dialog-scrollable" id="bulkAssignDialog" aria-labelledby="bulkAssignLabel">
+        <div class="dialog-header">
+          <h2 class="dialog-title h5" id="bulkAssignLabel">批量调整分组</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+        </div>
+        <div class="dialog-body">
+          <p class="small fg-3 mb-3">将把所选 <strong id="bulkAssignTargetCount">0</strong> 个账号的身份组统一设为以下组合（覆盖原有身份组）：</p>
+          <div class="d-flex flex-wrap gap-3">
+            {% for g in groups %}
+              <div class="form-field">
+                <input class="check" type="checkbox" id="bulkGroup_{{ g.key }}"
+                       name="groups" value="{{ g.key }}" form="rolesBulkForm"
+                       {% if g.key == 'reporter' %} checked{% endif %}>
+                <label for="bulkGroup_{{ g.key }}">{{ g.label }}</label>
+              </div>
             {% endfor %}
-            </tbody>
-          </table>
+          </div>
+          <p class="form-text mb-0">可多选，至少选择一个；权限取所选身份组的并集。</p>
         </div>
-        {% url 'roles_page' as page_url %}
-        {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
-      </div>
+        <div class="dialog-footer">
+          <button class="btn-solid theme-primary btn-sm" type="submit" form="rolesBulkForm">
+            <i class="bi bi-save me-1" aria-hidden="true"></i>应用到所选账号
+          </button>
+          <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+        </div>
+      </dialog>
 
       {% for u in users %}
         {% if u.manageable %}
@@ -285,4 +358,8 @@
     <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
   </div>
 </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'roles_users_bulk.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

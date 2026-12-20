@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 from datetime import datetime
 from urllib.parse import urlencode
@@ -17,6 +18,7 @@ from urllib.parse import urlencode
 import pytest
 from django.conf import settings
 from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 
@@ -47,7 +49,7 @@ def _admin(db) -> OAUser:
     return admin
 
 
-def test_permissions_union_labels_and_fallback(db):
+def test_permissions_union_labels_and_ungrouped(db):
     _make_group("mg_base", "基线组", {"docs.view", "docs.create"})
     _make_group("mg_extra", "增强组", {"docs.edit.own", "scores.view"})
     user = OAUser.objects.create(username="__mg_union__")
@@ -66,15 +68,17 @@ def test_permissions_union_labels_and_fallback(db):
     assert user.group_label == "基线组、增强组"
     assert user.group_labels == ("基线组", "增强组")
 
-    # 减少组后权限收缩；清空显式组回退 reporter
+    # 减少组后权限收缩；清空显式组不再隐式回退 reporter
     rbac.set_user_groups(user.id, ["mg_extra"])
     rbac.bust_cache()
     assert rbac.has_perm(user, "scores.view")
     assert not rbac.has_perm(user, "docs.create")
     rbac.set_user_groups(user.id, [])
     rbac.bust_cache()
-    assert rbac.group_keys_for(user) == ("reporter",)
-    assert rbac.has_perm(user, "docs.view")
+    assert rbac.group_keys_for(user) == ()
+    assert rbac.permissions_for(user) == frozenset()
+    assert rbac.label_for(user) == "未分组"
+    assert not rbac.has_perm(user, "docs.view")
 
 
 def test_object_permission_and_scope_shared_group(db):
@@ -246,6 +250,8 @@ def test_roles_user_dialog_multi_group_assignment(db):
     page_html = client.get(reverse("roles_page") + "?view=users").content.decode("utf-8")
     assert 'id="assignUser%d"' % target.id in page_html
     assert 'name="user:%d"' % target.id in page_html
+    assert 'id="rolesBulkForm"' in page_html
+    assert 'roles-user-cb' in page_html
 
     # 多选提交
     body = urlencode({
@@ -273,3 +279,97 @@ def test_roles_user_dialog_multi_group_assignment(db):
     assert set(rbac.group_keys_for(OAUser.objects.get(pk=target.id))) == {
         "reporter", "mg_dialog_extra",
     }
+
+    # 批量指派：多账号统一设为同一组组合
+    second = OAUser.objects.create(username="__mg_dialog_second__")
+    rbac.set_user_group(second.id, "reporter")
+    rbac.bust_cache()
+    body = urlencode({
+        "action": "save_users_bulk",
+        "ids": [str(target.id), str(second.id)],
+        "groups": ["reporter", "mg_dialog_extra"],
+        "next": "/roles/?view=users",
+    }, doseq=True)
+    bulk = client.post(
+        reverse("roles_page"), data=body,
+        content_type="application/x-www-form-urlencoded",
+    )
+    assert bulk.status_code == 302 and "msg=user" in bulk["Location"]
+    for uid in (target.id, second.id):
+        assert set(rbac.group_keys_for(OAUser.objects.get(pk=uid))) == {
+            "reporter", "mg_dialog_extra",
+        }
+
+    # 未勾选账号
+    no_pick = client.post(reverse("roles_page"), {
+        "action": "save_users_bulk", "groups": ["reporter"],
+    })
+    assert no_pick.status_code == 200
+    assert "请先勾选要调整的账号" in no_pick.content.decode("utf-8")
+
+    # 批量把当前账号降级为无 roles.manage 的组 → 拒绝
+    body = urlencode({
+        "action": "save_users_bulk",
+        "ids": [str(admin.id)],
+        "groups": ["reporter"],
+    }, doseq=True)
+    self_demote = client.post(
+        reverse("roles_page"), data=body,
+        content_type="application/x-www-form-urlencoded",
+    )
+    assert self_demote.status_code == 200
+    assert "不能把自己的账号改成没有「权限设置」权限的组" in self_demote.content.decode("utf-8")
+    assert rbac.group_has_perm(rbac.group_key_for(OAUser.objects.get(pk=admin.id)), "roles.manage")
+
+
+def test_permission_ui_controls_and_select_save(db):
+    admin = _admin(db)
+    client = _client(admin)
+    _make_group("mg_ui_perm", "界面测试组", {"docs.view"})
+    page = client.get(reverse("roles_page") + "?g=mg_ui_perm").content.decode("utf-8")
+    assert 'name="choice_docs_edit"' in page
+    assert 'name="choice_docs_recycle"' in page
+    assert 'name="choice_search_scope"' in page
+    assert 'role="switch"' in page
+
+    # 浏览器提交：开关走 perm 列表，分级权限走下拉字段
+    saved = client.post(reverse("roles_page"), {
+        "action": "save_group",
+        "key": "mg_ui_perm",
+        "label": "界面测试组",
+        "perm": ["docs.view", "docs.create"],
+        "choice_docs_edit": "any",
+        "choice_docs_recycle": "view",
+        "choice_search_scope": "all",
+        "choice_scores": "edit",
+        "choice_rundown": "edit",
+    })
+    assert saved.status_code == 302 and "msg=saved" in saved["Location"]
+    perms = rbac.group_spec("mg_ui_perm", force=True)["perms"]
+    assert {
+        "docs.view", "docs.create",
+        "docs.edit.own", "docs.edit.any",
+        "docs.recycle.view",
+        "search.scope.group", "search.scope.all",
+        "scores.view", "scores.edit",
+        "rundown.use", "rundown.edit",
+    } <= perms
+
+
+def test_usergroup_audit_backfills_reporter_explicitly(db):
+    _make_group("mg_keep", "保留组", {"docs.view"})
+    user = OAUser.objects.create(username="__mg_zero__")
+    rbac.bust_cache()
+    assert rbac.group_keys_for(user) == ()
+    assert not rbac.has_perm(user, "docs.view")
+
+    out = io.StringIO()
+    call_command("usergroup_audit", stdout=out)
+    assert "未分组 1" in out.getvalue()
+    assert rbac.group_keys_for(user) == ()  # 默认 dry-run 不写库
+
+    out = io.StringIO()
+    call_command("usergroup_audit", "--commit", stdout=out)
+    rbac.bust_cache()
+    assert rbac.group_keys_for(OAUser.objects.get(pk=user.id)) == ("reporter",)
+    assert rbac.has_perm(OAUser.objects.get(pk=user.id), "docs.view")

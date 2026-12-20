@@ -20,27 +20,11 @@ from django.shortcuts import redirect, render
 
 from core import permissions as perms_cat
 from core import rbac
-from core.common import PAGE_SIZE, paginate, to_int
+from core.permission_ui import build_permission_blocks, select_perms_from_post
+from core.common import PAGE_SIZE, paginate, parse_ids, to_int
 from core.decorators import require_perm
 from core.forms import RoleDeleteForm, RoleGroupForm
 from core.models import OAUser
-
-
-def _catalog_by_group(checked: set[str]) -> list[dict]:
-    # 按组名聚合到首次出现的位置。CATALOG 末尾允许追加新权限（位掩码下标
-    # 不可变），但同名组必须合成一个框，否则「检索」会前后出现两次。
-    blocks: list[dict] = []
-    index: dict[str, dict] = {}
-    for key, label, group in perms_cat.CATALOG:
-        block = index.get(group)
-        if block is None:
-            block = {"title": group, "items": []}
-            index[group] = block
-            blocks.append(block)
-        block["items"].append(
-            {"key": key, "label": label, "checked": key in checked}
-        )
-    return blocks
 
 
 def _groups_view(groups: list[dict]) -> list[dict]:
@@ -136,8 +120,49 @@ def _save_user_groups(request) -> str:
 
     if changes:
         with transaction.atomic():
-            for uid, values, _effective in changes:
-                rbac.set_user_groups(uid, values)
+            for uid, _values, effective in changes:
+                rbac.set_user_groups(uid, effective)
+    return ""
+
+
+def _save_user_groups_bulk(request) -> str:
+    """批量把所选账号统一设为指定身份组（覆盖式），复用多组授权不变量。"""
+    actor = request.user
+    ids = parse_ids(request.POST)
+    if not ids:
+        return "请先勾选要调整的账号。"
+    groups = []
+    for raw in request.POST.getlist("groups"):
+        key = str(raw or "").strip()
+        if key and key not in groups:
+            groups.append(key)
+    if not groups:
+        return "请至少选择一个身份组。"
+    manageable_keys = {row["key"] for row in _manageable_rows(actor)}
+    if any(key not in manageable_keys for key in groups):
+        return "不能授予超出当前账号权限或无效的身份组。"
+    targets = list(OAUser.objects.filter(id__in=ids).order_by("id"))
+    if not targets:
+        return "请先勾选要调整的账号。"
+    for target in targets:
+        if not rbac.can_manage_account(actor, target):
+            return "不能修改权限高于当前账号的账号。"
+    if (any(target.id == actor.id for target in targets)
+            and not any(rbac.group_has_perm(key, "roles.manage")
+                        for key in groups)):
+        return "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）。"
+    change_map = {target.id: groups for target in targets}
+    remains = False
+    for user in OAUser.objects.filter(is_active=True).only("id"):
+        keys = change_map.get(user.id, list(rbac.group_keys_for(user)))
+        if any(rbac.group_has_perm(key, "roles.manage") for key in keys):
+            remains = True
+            break
+    if not remains:
+        return "至少保留一名能管理权限的账号。"
+    with transaction.atomic():
+        for target in targets:
+            rbac.set_user_groups(target.id, groups)
     return ""
 
 
@@ -162,7 +187,7 @@ def roles_page(request):
                 message, danger = group_form.first_error, True
             else:
                 data = group_form.cleaned_data
-                requested = set(data["perm"])
+                requested = set(data["perm"]) | select_perms_from_post(request.POST)
                 error = _validate_group_perms(
                     request.user, data["key"], requested, creating
                 )
@@ -171,7 +196,7 @@ def roles_page(request):
                 else:
                     rbac.save_group(
                         data["key"], data["label"],
-                        [] if creating else data["perm"],
+                        [] if creating else requested,
                     )
                     return redirect(
                         reverse("roles_page") + "?"
@@ -194,9 +219,13 @@ def roles_page(request):
                         message, danger = str(exc), True
                     else:
                         return redirect(reverse("roles_page") + "?msg=deleted")
-        elif action == "save_users":
+        elif action in ("save_users", "save_users_bulk"):
             view = "users"
-            error = _save_user_groups(request)
+            error = (
+                _save_user_groups_bulk(request)
+                if action == "save_users_bulk"
+                else _save_user_groups(request)
+            )
             if error:
                 message, danger = error, True
             else:
@@ -227,7 +256,9 @@ def roles_page(request):
         "active_label": active.get("label", ""),
         "active_builtin": bool(active.get("builtin")),
         "active_perms": active.get("perms", set()),
-        "catalog": _catalog_by_group(set(active.get("perms", set()))),
+        "catalog": build_permission_blocks(
+            set(active.get("perms", set())), set(actor_perms)
+        ),
         "perm_count": len(perms_cat.PERM_KEYS),
         "perm_restricted": len(actor_perms) < len(perms_cat.PERM_KEYS),
         "message": message,
@@ -259,6 +290,7 @@ def roles_page(request):
                 "next": current_path,
             })
         context["users"] = users_ctx
+        context["current_path"] = current_path
         context["user_kw"] = kw
         context["page"] = page
         context["total_pages"] = total_pages

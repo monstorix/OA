@@ -46,13 +46,13 @@ def collab(admin_client, client_for_uid):
     # 协作用例验的是锁与冲突，不是权限：库里没有第二个编辑时，
     # 临时给首个候选账号授予 editor，测完恢复（老测试库常常只有记者）。
     grant_user_id = None
-    previous_group = ""
+    previous_groups = ()
     if other is None:
         if not candidates:
             pytest.skip("库里只有一个账号，无法测双账号协作")
         other = candidates[0]
         grant_user_id = other.id
-        previous_group = rbac.group_key_for(other)
+        previous_groups = rbac.assigned_group_keys(other.id)
         rbac.set_user_group(other.id, "editor")
         rbac.bust_cache()
 
@@ -81,7 +81,7 @@ def collab(admin_client, client_for_uid):
     finally:
         _cleanup()
         if grant_user_id:
-            rbac.set_user_group(grant_user_id, previous_group or "")
+            rbac.set_user_groups(grant_user_id, previous_groups)
             rbac.bust_cache()
 
 

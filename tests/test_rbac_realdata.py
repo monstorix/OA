@@ -95,7 +95,7 @@ def test_page_guards(users):
 def test_group_grant_and_user_override_restore(users):
     reporter = users["reporter"]
     original = set(rbac.group_spec("reporter", force=True)["perms"])
-    original_override = rbac.assigned_group_key(reporter.id)
+    original_override = rbac.assigned_group_keys(reporter.id)
     try:
         rbac.save_group("reporter", "记者", original | {"docs.delete"})
         rbac.bust_cache()
@@ -107,9 +107,9 @@ def test_group_grant_and_user_override_restore(users):
         assert rbac.group_key_for(reporter) == "editor"
     finally:
         rbac.save_group("reporter", "记者", original)
-        rbac.set_user_group(reporter.id, original_override)
+        rbac.set_user_groups(reporter.id, original_override)
         rbac.bust_cache()
 
     assert not rbac.has_perm(reporter, "docs.delete"), "清理后记者仍有删除权"
-    expected = original_override or "reporter"
+    expected = original_override[0] if original_override else ""
     assert rbac.group_key_for(reporter) == expected

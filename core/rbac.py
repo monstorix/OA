@@ -210,8 +210,6 @@ def active_user_ids_with_perm(perm: str) -> set[int]:
         raw = group_map.get(str(uid))
         keys = [raw] if isinstance(raw, str) else list(raw or [])
         keys = [key for key in keys if key in valid_groups]
-        if not keys and "reporter" in valid_groups:
-            keys = ["reporter"]
         if any(key in capable for key in keys):
             result.add(int(uid))
     return result
@@ -234,23 +232,22 @@ def assigned_group_key(uid: int) -> str:
 
 
 def group_keys_for(user) -> tuple[str, ...]:
-    """用户有效身份组 key 元组：显式指派多组；无指派时回退内置 reporter。"""
+    """用户显式身份组 key 元组（多组；未分组返回空元组，不再隐式回退 reporter）。"""
     snapshot = _snapshot()
     uid = getattr(user, "id", None)
-    if uid:
-        raw = snapshot.get("users", {}).get(str(uid))
-        if isinstance(raw, str):
-            raw = [raw]
-        keys = [key for key in (raw or []) if key in snapshot["groups"]]
-        if keys:
-            return _sort_group_keys(keys)
-    return ("reporter",) if "reporter" in snapshot["groups"] else ()
+    if not uid:
+        return ()
+    raw = snapshot.get("users", {}).get(str(uid))
+    if isinstance(raw, str):
+        raw = [raw]
+    keys = [key for key in (raw or []) if key in snapshot["groups"]]
+    return _sort_group_keys(keys) if keys else ()
 
 
 def group_key_for(user) -> str:
-    """兼容旧接口：主身份组 key（按内置优先/名称排序取首个）。"""
+    """兼容旧接口：主身份组 key（按内置优先/名称排序取首个；未分组返回空串）。"""
     keys = group_keys_for(user)
-    return keys[0] if keys else "reporter"
+    return keys[0] if keys else ""
 
 
 def group_labels_for(user) -> tuple[str, ...]:
@@ -271,9 +268,6 @@ def group_of(user) -> dict:
         snapshot["groups"].get(key) for key in keys
         if snapshot["groups"].get(key)
     ]
-    if not specs:
-        specs = [snapshot["groups"].get("reporter")
-                 or _default_snapshot()["groups"]["reporter"]]
     perms: set[str] = set()
     labels: list[str] = []
     for spec in specs:
@@ -281,15 +275,21 @@ def group_of(user) -> dict:
         label = spec["label"]
         if label and label not in labels:
             labels.append(label)
+    if not labels:
+        return {
+            "label": "未分组",
+            "perms": frozenset(),
+            "builtin": False,
+        }
     return {
-        "label": "、".join(labels) or "记者",
+        "label": "、".join(labels),
         "perms": frozenset(perms),
         "builtin": all(spec["builtin"] for spec in specs),
     }
 
 
 def label_for(user) -> str:
-    return group_of(user).get("label") or "记者"
+    return group_of(user).get("label") or "未分组"
 
 
 def permissions_for(user) -> frozenset[str]:

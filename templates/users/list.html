@@ -96,6 +96,8 @@
               <div class="d-flex flex-wrap gap-1">
                 {% for g in row.groups %}
                   <span class="badge badge-subtle {{ g.role_class }}">{{ g.label }}</span>
+                {% empty %}
+                  <span class="badge badge-subtle theme-warning">未分组</span>
                 {% endfor %}
                 {% if row.extra_groups %}
                   <span class="badge badge-subtle theme-secondary" title="{{ row.group_label }}">+{{ row.extra_groups }}</span>
