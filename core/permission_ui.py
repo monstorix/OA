@@ -51,7 +51,8 @@ UI_BLOCKS: tuple[dict, ...] = (
             {"kind": "switch", "key": "docs.tag", "label": "批量挂接标签",
              "hint": "稿件库批量归类/挂接标签；标签库「旧稿批量归类」按钮也需此项"},
             _select(
-                "choice_docs_recycle", "回收站", "控制回收站查看与恢复/彻底删除",
+                "choice_docs_recycle", "回收站",
+                "稿件库页头的附属设施；控制查看与恢复/彻底删除",
                 (
                     _option("none", "不可访问", ()),
                     _option("view", "只读查看", ("docs.recycle.view",), "docs.recycle.view"),

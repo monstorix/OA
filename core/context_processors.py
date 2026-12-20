@@ -34,10 +34,9 @@ NAV_SECTIONS = (
               "docs_batch_classify_preview", "docs_batch_classify_apply",
               "docs_classify_preview", "docs_history",
               "docs_batch_download", "docs_export_docx",
+              "recycle_view", "recycle_restore", "recycle_purge",
               "docform_print", "docform_docx", "docform_pdf", "docform_xlsx"},
              "docs.view"),
-            ("recycle_view", "回收站", "bi-trash3",
-             {"recycle_view", "recycle_restore", "recycle_purge"}, "docs.recycle.view"),
             ("doc_search", "稿件检索", "bi-search", {"doc_search"}, "search.use"),
 
             ("scores", "稿件计分", "bi-star",

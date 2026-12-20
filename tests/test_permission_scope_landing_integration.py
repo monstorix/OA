@@ -226,15 +226,45 @@ def test_landing_back_links_and_manage_hub_follow_permissions(db):
     assert reverse("site_settings") in forbidden_html
     assert reverse("docs_list") not in forbidden_html
 
-    # 回收站权限独立成导航/落地页
-    rec_user = _user("__lg_recycle__", "lg_recycle", "回收站", {"docs.recycle.view"})
+    # 回收站是稿件库附属设施：不占独立子导航，访问时副导航高亮稿件库
+    rec_user = _user(
+        "__lg_recycle__", "lg_recycle", "回收站",
+        {"docs.view", "docs.recycle.view"},
+    )
     rec_client = _client(rec_user)
     rec_home = rec_client.get(reverse("home"))
     assert rec_home.status_code == 302
-    assert rec_home["Location"] == reverse("recycle_view")
+    assert rec_home["Location"] == reverse("docs_list")
+    rec_list_html = rec_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert reverse("recycle_view") in rec_list_html
     rec_page = rec_client.get(reverse("recycle_view"))
     assert rec_page.status_code == 200
-    assert 'href="/docs/"' not in rec_page.content.decode("utf-8")
+    rec_html = rec_page.content.decode("utf-8")
+    import re
+
+    subnav = re.search(r'<nav class="app-subnav.*?</nav>', rec_html, re.S)
+    assert subnav and "回收站" not in subnav.group(0)
+    assert reverse("recycle_view") not in subnav.group(0)
+    active = re.search(
+        r'<a class="nav-link active" href="([^"]+)"[^>]*aria-current="page"',
+        subnav.group(0),
+    )
+    assert active and active.group(1) == reverse("docs_list")
+
+    # 仅回收站权限不再拥有独立子导航/落地页（入口依附稿件库）
+    rec_only = _user(
+        "__lg_recycle_only__", "lg_recycle_only", "仅回收站",
+        {"docs.recycle.view"},
+    )
+    rec_only_client = _client(rec_only)
+    rec_only_home = rec_only_client.get(reverse("home"))
+    assert rec_only_home.status_code == 302
+    assert rec_only_home["Location"] != reverse("recycle_view")
+    rec_only_page = rec_only_client.get(reverse("recycle_view"))
+    assert rec_only_page.status_code == 200
+    rec_only_html = rec_only_page.content.decode("utf-8")
+    assert 'class="app-subnav' not in rec_only_html
+    assert 'href="/docs/"' not in rec_only_html
 
     # 仅 sysinfo.view：概览页头不显示无权的站点设置；管理员概览补齐审核流程/存储池卡片
     sys_user = _user("__lg_sys__", "lg_sys", "概览", {"sysinfo.view"})
