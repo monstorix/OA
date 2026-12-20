@@ -33,12 +33,32 @@ from core.forms import (
 from core.models import Doc, DocTag, Platform, Tag, TagRule
 from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
-from core import doc_classify, platforms as platform_service, rbac
+from core import doc_classify, platforms as platform_service, rbac, syslog
+
+_TAG_KIND_LABELS = {2: "类型", 3: "专栏"}
+_PLATFORM_FIELD_LABELS = {
+    "name": "名称",
+    "color": "配色",
+    "icon": "图标",
+    "sortno": "排序",
+    "enabled": "启用状态",
+    "is_default": "默认平台",
+    "doctype_label": "输出标签",
+    "scorable": "参与计分",
+}
 
 
 def _redirect(view: str = "tags_list", **params):
     path = reverse(view)
     return redirect(f"{path}?{urlencode(params)}" if params else path)
+
+
+def _rule_label(rule) -> str:
+    return (rule.note or "").strip() or ("规则 #%d" % rule.pk)
+
+
+def _tag_kind_label(kind) -> str:
+    return _TAG_KIND_LABELS.get(to_int(kind, 3), "专栏")
 
 
 def _palette_options():
@@ -487,18 +507,71 @@ def tag_rules(request):
                 if rule_id:
                     rule = TagRule.objects.filter(pk=rule_id).first()
                     if rule is not None:
-                        for field, value in payload.items():
-                            setattr(rule, field, value)
-                        rule.save()
-                        rule.target_tags.set(target_tag_list)
+                        before_values = {
+                            field: getattr(rule, field) for field in payload
+                        }
+                        before_targets = set(
+                            rule.target_tags.values_list("id", flat=True)
+                        )
+                        after_targets = {tag.id for tag in target_tag_list}
+                        changed_fields = [
+                            field for field, value in payload.items()
+                            if before_values.get(field) != value
+                        ]
+                        with transaction.atomic():
+                            for field, value in payload.items():
+                                setattr(rule, field, value)
+                            rule.save()
+                            rule.target_tags.set(target_tag_list)
+                            if changed_fields or before_targets != after_targets:
+                                label = _rule_label(rule)
+                                syslog.log_event(
+                                    actor=request.user, category="resource",
+                                    action="resource.rule.update",
+                                    summary="编辑归类规则「%s」" % label,
+                                    target_type="tag_rule", target_id=rule.id,
+                                    target_label=label,
+                                    detail={
+                                        "changed_fields": changed_fields,
+                                        "targets_before": sorted(before_targets),
+                                        "targets_after": sorted(after_targets),
+                                        "enabled": bool(rule.enabled),
+                                        "priority": rule.priority,
+                                    },
+                                )
                 else:
-                    rule = TagRule.objects.create(**payload)
-                    rule.target_tags.set(target_tag_list)
+                    with transaction.atomic():
+                        rule = TagRule.objects.create(**payload)
+                        rule.target_tags.set(target_tag_list)
+                        label = _rule_label(rule)
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.rule.create",
+                            summary="新增归类规则「%s」" % label,
+                            target_type="tag_rule", target_id=rule.id,
+                            target_label=label,
+                            detail={
+                                "targets": sorted(tag.id for tag in target_tag_list),
+                                "enabled": bool(rule.enabled),
+                                "priority": rule.priority,
+                            },
+                        )
                 return _redirect("tag_rules", saved=1)
         elif action == "rule_delete":
             rule_id = to_int(request.POST.get("id"), 0)
             if rule_id:
-                TagRule.objects.filter(pk=rule_id).delete()
+                rule = TagRule.objects.filter(pk=rule_id).first()
+                if rule is not None:
+                    label = _rule_label(rule)
+                    with transaction.atomic():
+                        rule.delete()
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.rule.delete",
+                            summary="删除归类规则「%s」" % label,
+                            target_type="tag_rule", target_id=rule_id,
+                            target_label=label,
+                        )
             return _redirect("tag_rules", deleted=1)
         elif action == "scan_apply":
             if not can_classify:
@@ -512,14 +585,45 @@ def tag_rules(request):
                 scope=scan_scope,
             )
             doc_ids = list(queryset.values_list("id", flat=True))
-            summary = doc_classify.apply_classification(
-                doc_ids,
-                rules,
-                apply_platform=request.POST.get("apply_platform") in ("1", "on"),
-                apply_type=request.POST.get("apply_type") in ("1", "on"),
-                apply_columns=request.POST.get("apply_columns") in ("1", "on"),
-                fill_type_only=request.POST.get("fill_type_only") in ("1", "on"),
-            )
+            flag = lambda name: request.POST.get(name) in ("1", "on")  # noqa: E731
+            with transaction.atomic():
+                summary = doc_classify.apply_classification(
+                    doc_ids,
+                    rules,
+                    apply_platform=flag("apply_platform"),
+                    apply_type=flag("apply_type"),
+                    apply_columns=flag("apply_columns"),
+                    fill_type_only=flag("fill_type_only"),
+                )
+                if any(summary.values()):
+                    rule_text = (
+                        _rule_label(rules[0]) if only_rule_id and len(rules) == 1
+                        else "全部启用规则"
+                    )
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.rule.apply",
+                        summary=(
+                            "按规则补齐旧稿（%s）：扫描 %d 篇，更新平台 %d 篇、"
+                            "类型 %d 篇、追加专栏 %d 条"
+                        ) % (
+                            rule_text, summary["scanned"],
+                            summary["platform_changed"], summary["type_changed"],
+                            summary["columns_added"],
+                        ),
+                        target_type="tag_rule",
+                        target_id=only_rule_id or None,
+                        target_label=rule_text,
+                        detail={
+                            "only_rule": only_rule_id or None,
+                            "scope": scan_scope,
+                            "apply_platform": flag("apply_platform"),
+                            "apply_type": flag("apply_type"),
+                            "apply_columns": flag("apply_columns"),
+                            "fill_type_only": flag("fill_type_only"),
+                            "summary": summary,
+                        },
+                    )
             return _redirect(
                 "tag_rules",
                 applied=1,
@@ -698,7 +802,16 @@ def tag_add(request):
         return _redirect(err=form.first_error_code)
 
     try:
-        form.save()
+        with transaction.atomic():
+            tag = form.save()
+            label = tag.name or ""
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.tag.create",
+                summary="新增标签「%s」（%s）" % (label, _tag_kind_label(tag.kind)),
+                target_type="tag", target_id=tag.id, target_label=label,
+                detail={"kind": tag.kind, "color": tag.color},
+            )
     except IntegrityError:
         return _redirect(err="dup")
     return _redirect(added=form.cleaned_data["name"])
@@ -720,8 +833,33 @@ def tag_save(request, tag_id: int):
     if not form.is_valid():
         return _redirect(err=form.first_error_code, kw=kw)
 
+    before = {"name": tag.name, "color": tag.color, "kind": tag.kind}
     try:
-        form.save()
+        with transaction.atomic():
+            updated = form.save()
+            changes = []
+            if before["name"] != updated.name:
+                changes.append("名称「%s」→「%s」" % (before["name"], updated.name))
+            if before["color"] != updated.color:
+                changes.append("配色 %s → %s" % (before["color"], updated.color))
+            if before["kind"] != updated.kind:
+                changes.append("分类「%s」→「%s」" % (
+                    _tag_kind_label(before["kind"]),
+                    _tag_kind_label(updated.kind),
+                ))
+            if changes:
+                label = updated.name or ""
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.tag.update",
+                    summary="编辑标签「%s」：%s" % (label, "、".join(changes)),
+                    target_type="tag", target_id=updated.id,
+                    target_label=label,
+                    detail={"before": before, "after": {
+                        "name": updated.name, "color": updated.color,
+                        "kind": updated.kind,
+                    }},
+                )
     except IntegrityError:
         return _redirect(err="dup", kw=kw)
     return _redirect(kw=kw)
@@ -739,9 +877,18 @@ def tag_delete(request, tag_id: int):
         return _redirect(err="missing")
     kw = (request.POST.get("kw") or "").strip()
 
+    label = tag.name or ""
+    snapshot = {"kind": tag.kind, "color": tag.color}
     with transaction.atomic():
         DocTag.objects.filter(tag_id=tag_id).delete()
         tag.delete()
+        syslog.log_event(
+            actor=request.user, category="resource",
+            action="resource.tag.delete",
+            summary="删除标签「%s」" % label,
+            target_type="tag", target_id=tag_id, target_label=label,
+            detail=snapshot,
+        )
     return _redirect(kw=kw)
 
 @login_required
@@ -751,7 +898,16 @@ def tag_kindfix(request):
     denied = require_perm(request, "tags.manage")
     if denied:
         return denied
-    Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
+    with transaction.atomic():
+        count = Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
+        if count:
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.tag.kindfix",
+                summary="结构修复：%d 个无效分类标签归一为「专栏」" % count,
+                target_type="tag",
+                detail={"fixed": count},
+            )
     return _redirect("tag_cleanup", fixed="kind")
 
 @login_required
@@ -768,10 +924,19 @@ def tag_typefix(request):
             .annotate(keep=Min("tag_id"), n=Count("tag_id"))
             .filter(n__gt=1)
         )
+        removed = 0
         for row in duplicates:
-            DocTag.objects.filter(
+            removed += DocTag.objects.filter(
                 doc_id=row["doc_id"], tag__kind=2
-            ).exclude(tag_id=row["keep"]).delete()
+            ).exclude(tag_id=row["keep"]).delete()[0]
+        if removed:
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.tag.typefix",
+                summary="结构修复：清理 %d 条一稿多类型标签" % removed,
+                target_type="tag",
+                detail={"removed": removed, "docs": len(duplicates)},
+            )
     return _redirect("tag_cleanup", fixed="type")
 
 
@@ -901,6 +1066,39 @@ def tag_cleanup(request):
                             apply_columns=True,
                             fill_type_only=not options["clear_type"],
                         )
+                if (type_links or column_links or platform_docs
+                        or any(rebuild_summary.values())):
+                    parts = []
+                    if column_links:
+                        parts.append("清除专栏关联 %d 条" % column_links)
+                    if type_links:
+                        parts.append("清除类型关联 %d 条" % type_links)
+                    if platform_docs:
+                        parts.append("重置平台 %d 篇" % platform_docs)
+                    if options["rebuild"] and rules:
+                        parts.append(
+                            "按规则重建：扫描 %d 篇、更新平台 %d 篇、类型 %d 篇、专栏 %d 条"
+                            % (
+                                rebuild_summary["scanned"],
+                                rebuild_summary["platform_changed"],
+                                rebuild_summary["type_changed"],
+                                rebuild_summary["columns_added"],
+                            )
+                        )
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.tag.cleanup",
+                        summary="清理与重建：%s" % "；".join(parts),
+                        target_type="tag",
+                        detail={
+                            "scope": scope,
+                            "options": options,
+                            "type_links": type_links,
+                            "column_links": column_links,
+                            "platform_docs": platform_docs,
+                            "rebuild": rebuild_summary,
+                        },
+                    )
             return _redirect(
                 "tag_cleanup",
                 cleaned=1,
@@ -950,7 +1148,16 @@ def tag_platform_add(request):
     if not form.is_valid():
         return _redirect("tag_maint", err=form.first_error_code)
     try:
-        platform_service.create_platform(form.cleaned_data)
+        with transaction.atomic():
+            row = platform_service.create_platform(form.cleaned_data)
+            label = row.get("name") or form.cleaned_data.get("name") or row.get("code") or ""
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.platform.create",
+                summary="新增平台「%s」" % label,
+                target_type="platform", target_label=label,
+                detail={"code": row.get("code", "")},
+            )
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_added")
@@ -966,8 +1173,23 @@ def tag_platform_save(request, code: str):
     form = PlatformForm(request.POST, existing_code=code)
     if not form.is_valid():
         return _redirect("tag_maint", err=form.first_error_code)
+    before = platform_service.platform_map().get(code) or {}
     try:
-        platform_service.update_platform(code, form.cleaned_data)
+        with transaction.atomic():
+            after = platform_service.update_platform(code, form.cleaned_data)
+            changes = []
+            for field, label_text in _PLATFORM_FIELD_LABELS.items():
+                if before.get(field) != after.get(field):
+                    changes.append(label_text)
+            if changes:
+                label = after.get("name") or code
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.platform.update",
+                    summary="编辑平台「%s」：%s" % (label, "、".join(changes)),
+                    target_type="platform", target_label=label,
+                    detail={"code": code, "changed_fields": changes},
+                )
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_saved")
@@ -986,7 +1208,17 @@ def tag_platform_toggle(request, code: str):
     data = dict(current)
     data["enabled"] = not bool(current.get("enabled"))
     try:
-        platform_service.update_platform(code, data)
+        with transaction.atomic():
+            after = platform_service.update_platform(code, data)
+            label = after.get("name") or code
+            enabled = bool(after.get("enabled"))
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.platform.toggle",
+                summary="%s平台「%s」" % ("启用" if enabled else "停用", label),
+                target_type="platform", target_label=label,
+                detail={"code": code, "enabled": enabled},
+            )
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_toggled")
@@ -999,8 +1231,18 @@ def tag_platform_delete(request, code: str):
     denied = require_perm(request, "tags.manage")
     if denied:
         return denied
+    current = platform_service.platform_map().get(code) or {}
     try:
-        platform_service.delete_platform(code)
+        with transaction.atomic():
+            platform_service.delete_platform(code)
+            label = current.get("name") or code
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.platform.delete",
+                summary="删除平台「%s」" % label,
+                target_type="platform", target_label=label,
+                detail={"code": code},
+            )
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_deleted")
@@ -1014,8 +1256,23 @@ def tag_platform_migrate(request, code: str):
     if denied:
         return denied
     target = (request.POST.get("target") or "").strip()
+    platforms = platform_service.platform_map()
+    source_row = platforms.get(code) or {}
+    target_row = platforms.get(target) or {}
     try:
-        count = platform_service.migrate_platform(code, target)
+        with transaction.atomic():
+            count = platform_service.migrate_platform(code, target)
+            source_label = source_row.get("name") or code
+            target_label = target_row.get("name") or target
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.platform.migrate",
+                summary="迁移平台「%s」：%d 篇稿件移至「%s」" % (
+                    source_label, count, target_label
+                ),
+                target_type="platform", target_label=source_label,
+                detail={"source": code, "target": target, "doc_count": count},
+            )
     except ValueError as exc:
         return _redirect("tag_maint", err=_platform_error_code(exc))
     return _redirect("tag_maint", fixed="p_migrated", count=count)

@@ -139,19 +139,53 @@ def log_pool_op(user, action: str, *, mode: str = "", cond_text: str = "",
     `reporter_ids` 只对「按记者」口径有意义；日期口径记 `date_from/date_to`。
     用户名为快照，账号改名/停用后仍读得懂。
     """
+    from core import syslog
     from core.models import DocPoolLog
 
+    created_at = datetime.now()
+    count = max(0, int(doc_count))
+    reporter_list = []
+    for item in reporter_ids:
+        try:
+            value = int(item)
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            reporter_list.append(value)
     DocPoolLog.objects.create(
-        created_at=datetime.now(),
+        created_at=created_at,
         user_id=getattr(user, "id", None) or None,
         user_name=(getattr(user, "username", "") or "")[:64],
         action=action[:16],
         mode=(mode or "")[:16],
         cond_text=(cond_text or "")[:255],
-        doc_count=max(0, int(doc_count)),
+        doc_count=count,
         reporter_ids=",".join(str(i) for i in reporter_ids if i)[:255],
         date_from=date_from,
         date_to=date_to,
+    )
+    if action == "include":
+        summary = (cond_text or "").strip() or "调整查询开关"
+    else:
+        label = {"archive": "移入冷备", "restore": "移回热区"}.get(action, action)
+        cond = (cond_text or "").strip()
+        summary = ("%s %d 篇：%s" % (label, count, cond)).rstrip("：")
+    syslog.log_event(
+        actor=user,
+        category="pool",
+        action="pool.%s" % action[:16],
+        summary=summary,
+        target_type="pool",
+        target_label=cond_text or "",
+        detail={
+            "mode": mode or "",
+            "doc_count": count,
+            "reporter_ids": reporter_list,
+            "date_from": date_from.isoformat() if date_from else None,
+            "date_to": date_to.isoformat() if date_to else None,
+            "cond_text": cond_text or "",
+        },
+        created_at=created_at,
     )
 
 

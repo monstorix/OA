@@ -61,7 +61,8 @@ POST_0001_TABLES = {
     "form_type", "static_token", "login_attempts", "doc_edit_tab_locks",
     "tag_rules", "platforms", "role_profiles",
     "review_flows", "review_stages", "doc_reviews", "review_presets",
-}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020 / 0021 / 0023 / 0030（含自动多对多表）
+    "system_log",
+}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020 / 0021 / 0023 / 0030 / 0034（含自动多对多表）
 # 0001 建出、后由 0012 拆除的旧网页版式表。
 REMOVED_TABLES = {"rundown_tpl", "docform_tpl"}
 

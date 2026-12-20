@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime, time
 
+from django.db import transaction
+
+from core import syslog
 from core.api.auth import create_token, hash_token, new_token, parse_scopes, scope_error
 from core.api.policy import data_scope_summary, normalize_data_scope
 
@@ -79,11 +82,22 @@ def create(name: str, scopes, expires: str = "", data_scope=None,
     cleaned = _clean_scopes(scopes)
     cleaned_name = _clean_name(name)
     normalized = normalize_data_scope(data_scope)
-    raw, token = create_token(
-        cleaned_name, cleaned, parse_expires(expires),
-        data_scope=normalized, created_by=actor_id,
-    )
-    _audit(token, "create", {}, _snapshot(token), actor_id, actor_name)
+    expires_at = parse_expires(expires)
+    with transaction.atomic():
+        raw, token = create_token(
+            cleaned_name, cleaned, expires_at,
+            data_scope=normalized, created_by=actor_id,
+        )
+        after = _snapshot(token)
+        _audit(token, "create", {}, after, actor_id, actor_name)
+        syslog.log_event(
+            actor_id=actor_id, actor_name=actor_name, category="api",
+            action="api.create",
+            summary="签发 API 令牌「%s」" % token.name,
+            target_type="api_token", target_id=token.id,
+            target_label=token.name,
+            detail={"after": after},
+        )
     return raw, token
 
 
@@ -102,8 +116,31 @@ def update(token_id: int, name: str, scopes, expires: str = "", data_scope=None,
     row.scopes = ",".join(_clean_scopes(scopes))
     row.expires_at = parse_expires(expires)
     row.data_scope = normalize_data_scope(data_scope)
-    row.save(update_fields=["name", "scopes", "expires_at", "data_scope", "updated_at"])
-    _audit(row, "update", before, _snapshot(row), actor_id, actor_name)
+    after = _snapshot(row)
+    with transaction.atomic():
+        row.save(update_fields=["name", "scopes", "expires_at", "data_scope", "updated_at"])
+        _audit(row, "update", before, after, actor_id, actor_name)
+        field_labels = {
+            "name": "名称",
+            "scopes": "权限范围",
+            "expires_at": "到期时间",
+            "data_scope": "可见数据",
+        }
+        changed = [
+            label for field, label in field_labels.items()
+            if before.get(field) != after.get(field)
+        ]
+        if changed:
+            syslog.log_event(
+                actor_id=actor_id, actor_name=actor_name, category="api",
+                action="api.update",
+                summary="编辑 API 令牌「%s」：%s" % (
+                    row.name, "、".join(changed)
+                ),
+                target_type="api_token", target_id=row.id,
+                target_label=row.name,
+                detail={"before": before, "after": after},
+            )
     return row
 
 
@@ -119,8 +156,16 @@ def rotate(token_id: int, actor_id=None, actor_name=""):
     before = _snapshot(row)
     raw = new_token()
     row.token_hash = hash_token(raw)
-    row.save(update_fields=["token_hash", "updated_at"])
-    _audit(row, "rotate", before, _snapshot(row), actor_id, actor_name)
+    with transaction.atomic():
+        row.save(update_fields=["token_hash", "updated_at"])
+        _audit(row, "rotate", before, _snapshot(row), actor_id, actor_name)
+        syslog.log_event(
+            actor_id=actor_id, actor_name=actor_name, category="api",
+            action="api.rotate",
+            summary="轮换 API 令牌「%s」明文" % row.name,
+            target_type="api_token", target_id=row.id,
+            target_label=row.name,
+        )
     return raw, row
 
 
@@ -169,9 +214,30 @@ def revoke(target: str, actor_id=None, actor_name="") -> int:
     if not rows:
         raise ValueError("未找到匹配的令牌：%s" % target)
     before = {row.id: _snapshot(row) for row in rows}
-    count = qs.update(revoked=True)
-    for row in rows:
-        row.revoked = True
-        _audit(row, "revoke", before[row.id],
-               {**before[row.id], "revoked": True}, actor_id, actor_name)
+    names = [row.name for row in rows]
+    with transaction.atomic():
+        count = qs.update(revoked=True)
+        for row in rows:
+            row.revoked = True
+            _audit(row, "revoke", before[row.id],
+                   {**before[row.id], "revoked": True}, actor_id, actor_name)
+        if len(rows) == 1:
+            summary = "吊销 API 令牌「%s」" % names[0]
+            label = names[0]
+            target_id = rows[0].id
+        else:
+            summary = "吊销 %d 个 API 令牌：%s" % (len(rows), "、".join(names))
+            label = names[0] if names else ""
+            target_id = None
+        syslog.log_event(
+            actor_id=actor_id, actor_name=actor_name, category="api",
+            action="api.revoke",
+            summary=summary,
+            target_type="api_token", target_id=target_id,
+            target_label=label,
+            detail={
+                "token_ids": [row.id for row in rows],
+                "names": names,
+            },
+        )
     return count

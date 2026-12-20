@@ -664,7 +664,21 @@ def recycle_restore(request, doc_id: int):
     denied = require_perm(request, "docs.recycle.restore")
     if denied:
         return denied
-    _restore(doc_id)
+    from core import syslog
+
+    doc = (
+        Doc.objects.filter(pk=doc_id, deleted_at__isnull=False)
+        .only("id", "title").first()
+    )
+    if doc is not None:
+        with transaction.atomic():
+            _restore(doc_id)
+            title = doc.title or ""
+            syslog.log_event(
+                actor=request.user, category="doc", action="doc.recycle.restore",
+                summary="从回收站恢复稿件 #%d「%s」" % (doc_id, title),
+                target_type="doc", target_id=doc_id, target_label=title,
+            )
     return redirect("recycle_view")
 
 
@@ -674,7 +688,21 @@ def recycle_purge(request, doc_id: int):
     denied = require_perm(request, "docs.recycle.restore")
     if denied:
         return denied
-    _hard_delete(doc_id)
+    from core import syslog
+
+    doc = (
+        Doc.objects.filter(pk=doc_id, deleted_at__isnull=False)
+        .only("id", "title").first()
+    )
+    if doc is not None:
+        with transaction.atomic():
+            _hard_delete(doc_id)
+            title = doc.title or ""
+            syslog.log_event(
+                actor=request.user, category="doc", action="doc.recycle.purge",
+                summary="彻底删除回收站稿件 #%d「%s」" % (doc_id, title),
+                target_type="doc", target_id=doc_id, target_label=title,
+            )
     return redirect("recycle_view")
 
 
@@ -766,7 +794,7 @@ def archive_view(request):
          "selected_ids": selected_ids, "selected_count": len(selected_rows),
          "selected_hot": selected_hot, "selected_cold": selected_cold,
          "date_from": date_from, "date_to": date_to, "date_error": date_error,
-         "logs": doclist.recent_pool_logs(20),
+         "logs": doclist.recent_pool_logs(10),
          "include_archived": include_archived,
          "result_level": request.GET.get("level", ""),
          "preview": preview, "result": result},

@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.shortcuts import redirect, render
 
 from core import permissions as perms_cat
-from core import rbac
+from core import rbac, syslog
 from core.permission_ui import build_permission_blocks, select_perms_from_post
 from core.common import PAGE_SIZE, paginate, parse_ids, to_int
 from core.decorators import require_perm
@@ -46,6 +46,10 @@ def _manageable_rows(actor) -> list[dict]:
         row for row in rbac.group_list(force=True)
         if rbac.can_manage_group(actor, row["key"])
     ]
+
+
+def _group_names(keys) -> str:
+    return "、".join(rbac.group_label(key) for key in keys) or "未分组"
 
 
 def _validate_group_perms(actor, key: str, requested: set[str],
@@ -106,9 +110,9 @@ def _save_user_groups(request) -> str:
                 and not any(rbac.group_has_perm(key, "roles.manage")
                             for key in effective)):
             return "不能把自己的账号改成没有「权限设置」权限的组（会失去管理能力）。"
-        changes.append((uid, values, effective))
+        changes.append((uid, values, effective, target, list(rbac.group_keys_for(target))))
 
-    change_map = {uid: effective for uid, _values, effective in changes}
+    change_map = {uid: effective for uid, _values, effective, _target, _old in changes}
     remains = False
     for user in OAUser.objects.filter(is_active=True).only("id"):
         keys = change_map.get(user.id, list(rbac.group_keys_for(user)))
@@ -120,8 +124,40 @@ def _save_user_groups(request) -> str:
 
     if changes:
         with transaction.atomic():
-            for uid, _values, effective in changes:
+            diffs = []
+            for uid, _values, effective, target, old_groups in changes:
                 rbac.set_user_groups(uid, effective)
+                if sorted(old_groups) != sorted(effective):
+                    diffs.append((target, old_groups, effective))
+            if diffs:
+                parts = [
+                    "%s（%s → %s）" % (
+                        target.username or ("#%d" % target.id),
+                        _group_names(old_groups), _group_names(effective),
+                    )
+                    for target, old_groups, effective in diffs
+                ]
+                first_target = diffs[0][0] if len(diffs) == 1 else None
+                syslog.log_event(
+                    actor=actor, category="user", action="user.assign_groups",
+                    summary="调整账号身份组：%s" % "；".join(parts),
+                    target_type="user",
+                    target_id=first_target.id if first_target else None,
+                    target_label=(
+                        (first_target.username or "") if first_target else ""
+                    ),
+                    detail={
+                        "changes": [
+                            {
+                                "user_id": target.id,
+                                "username": target.username or "",
+                                "groups_before": old_groups,
+                                "groups_after": effective,
+                            }
+                            for target, old_groups, effective in diffs
+                        ],
+                    },
+                )
     return ""
 
 
@@ -160,9 +196,31 @@ def _save_user_groups_bulk(request) -> str:
             break
     if not remains:
         return "至少保留一名能管理权限的账号。"
+    before_map = {target.id: list(rbac.group_keys_for(target)) for target in targets}
     with transaction.atomic():
+        changed = []
         for target in targets:
             rbac.set_user_groups(target.id, groups)
+            old_groups = before_map[target.id]
+            if sorted(old_groups) != sorted(groups):
+                changed.append((target, old_groups))
+        if changed:
+            names = [target.username or ("#%d" % target.id) for target, _old in changed]
+            syslog.log_event(
+                actor=actor, category="user", action="user.bulk_assign_groups",
+                summary="批量调整 %d 个账号的身份组为「%s」：%s" % (
+                    len(changed), _group_names(groups), "、".join(names)
+                ),
+                target_type="user",
+                detail={
+                    "user_ids": [target.id for target, _old in changed],
+                    "usernames": names,
+                    "groups_before": {
+                        str(target.id): old_groups for target, old_groups in changed
+                    },
+                    "groups_after": groups,
+                },
+            )
     return ""
 
 
@@ -194,10 +252,60 @@ def roles_page(request):
                 if error:
                     message, danger = error, True
                 else:
-                    rbac.save_group(
-                        data["key"], data["label"],
-                        [] if creating else requested,
+                    before_spec = (
+                        {} if creating
+                        else (rbac.group_spec(data["key"], force=True) or {})
                     )
+                    before_label = before_spec.get("label", "") or data["key"]
+                    before_perms = set(before_spec.get("perms", set()))
+                    with transaction.atomic():
+                        rbac.save_group(
+                            data["key"], data["label"],
+                            [] if creating else requested,
+                        )
+                        after_spec = rbac.group_spec(data["key"], force=True) or {}
+                        after_perms = set(after_spec.get("perms", set()))
+                        added = sorted(after_perms - before_perms)
+                        removed = sorted(before_perms - after_perms)
+                        if creating:
+                            syslog.log_event(
+                                actor=request.user, category="user",
+                                action="role.create",
+                                summary="新建身份组「%s」" % data["label"],
+                                target_type="role", target_label=data["label"],
+                                detail={
+                                    "key": data["key"],
+                                    "label": data["label"],
+                                    "permissions_added": added,
+                                },
+                            )
+                        else:
+                            bits = []
+                            if before_label != data["label"]:
+                                bits.append("名称「%s」→「%s」" % (
+                                    before_label, data["label"]
+                                ))
+                            if added:
+                                bits.append("新增权限 %d 项" % len(added))
+                            if removed:
+                                bits.append("移除权限 %d 项" % len(removed))
+                            if bits:
+                                syslog.log_event(
+                                    actor=request.user, category="user",
+                                    action="role.update",
+                                    summary="保存身份组「%s」：%s" % (
+                                        data["label"], "、".join(bits)
+                                    ),
+                                    target_type="role",
+                                    target_label=data["label"],
+                                    detail={
+                                        "key": data["key"],
+                                        "label_before": before_label,
+                                        "label_after": data["label"],
+                                        "permissions_added": added,
+                                        "permissions_removed": removed,
+                                    },
+                                )
                     return redirect(
                         reverse("roles_page") + "?"
                         + urlencode({"g": data["key"],
@@ -213,8 +321,19 @@ def roles_page(request):
                 if error:
                     message, danger = error, True
                 else:
+                    spec = rbac.group_spec(key, force=True) or {}
+                    label = spec.get("label") or key
+                    perms = sorted(spec.get("perms", set()))
                     try:
-                        rbac.delete_group(key)
+                        with transaction.atomic():
+                            rbac.delete_group(key)
+                            syslog.log_event(
+                                actor=request.user, category="user",
+                                action="role.delete",
+                                summary="删除身份组「%s」" % label,
+                                target_type="role", target_label=label,
+                                detail={"key": key, "permissions": perms},
+                            )
                     except ValueError as exc:
                         message, danger = str(exc), True
                     else:

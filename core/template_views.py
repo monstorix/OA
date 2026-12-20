@@ -19,13 +19,13 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core import office_pdf, rd_templates
+from core import office_pdf, rd_templates, syslog
 from core.common import to_int
 from core.decorators import require_perm
 from core.forms import (
@@ -93,6 +93,16 @@ from core.output.templates import (
 )
 from core.output.xlsx import XlsxTemplateError, inspect_xlsx
 
+_FORM_TYPE_FIELD_LABELS = {
+    "name": "名称",
+    "icon": "图标",
+    "sortno": "排序",
+    "enabled": "启用状态",
+    "remark": "备注",
+    "title_prefix": "标题前缀",
+    "text_head": "文本头部",
+    "text_item": "文本条目",
+}
 COL_KEYS = ["seq", "colname", "title", "reporter", "duration", "source", "remark"]
 COL_LABELS = {
     "seq": "序号",
@@ -620,19 +630,36 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         data = form.cleaned_data
         row = form.row
         if row is None:
-            row = FormType.objects.create(
-                code=data["code"],
-                name=data["name"],
-                source=data["source"],
-                icon=data["icon"],
-                sortno=data["sortno"],
-                enabled=data["enabled"],
-                remark=data["remark"],
-                title_prefix=data["title_prefix"],
-                text_head=data["text_head"],
-                text_item=data["text_item"],
-            )
+            with transaction.atomic():
+                row = FormType.objects.create(
+                    code=data["code"],
+                    name=data["name"],
+                    source=data["source"],
+                    icon=data["icon"],
+                    sortno=data["sortno"],
+                    enabled=data["enabled"],
+                    remark=data["remark"],
+                    title_prefix=data["title_prefix"],
+                    text_head=data["text_head"],
+                    text_item=data["text_item"],
+                )
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.formtype.create",
+                    summary="新增表单类型「%s」" % data["name"],
+                    target_type="form_type", target_id=row.id,
+                    target_label=data["name"],
+                    detail={
+                        "code": data["code"],
+                        "source": data["source"],
+                        "enabled": data["enabled"],
+                    },
+                )
             return redirect(_url(reverse("templates"), doc=row.code, msg="typeok"))
+        before = {
+            field: getattr(row, field)
+            for field in _FORM_TYPE_FIELD_LABELS
+        }
         row.name = data["name"]
         row.icon = data["icon"]
         row.sortno = data["sortno"]
@@ -641,9 +668,25 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         row.title_prefix = data["title_prefix"]
         row.text_head = data["text_head"]
         row.text_item = data["text_item"]
-        row.save(update_fields=[
-            "name", "icon", "sortno", "enabled", "remark",
-            "title_prefix", "text_head", "text_item"])
+        changes = [
+            label for field, label in _FORM_TYPE_FIELD_LABELS.items()
+            if before[field] != getattr(row, field)
+        ]
+        with transaction.atomic():
+            row.save(update_fields=[
+                "name", "icon", "sortno", "enabled", "remark",
+                "title_prefix", "text_head", "text_item"])
+            if changes:
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.formtype.update",
+                    summary="编辑表单类型「%s」：%s" % (
+                        row.name, "、".join(changes)
+                    ),
+                    target_type="form_type", target_id=row.id,
+                    target_label=row.name,
+                    detail={"code": row.code, "changed_fields": changes},
+                )
         return redirect(_url(back, msg="typeok"))
 
     if action == "formtype_delete":
@@ -657,7 +700,17 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                     or Rundown.objects.filter(template_code=row.code).exists()):
                 return redirect(_url(back, msg="typeref"))
             was_active = row.code == active_doc
-            row.delete()
+            row_id, row_code, row_name = row.id, row.code, row.name
+            with transaction.atomic():
+                row.delete()
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.formtype.delete",
+                    summary="删除表单类型「%s」" % row_name,
+                    target_type="form_type", target_id=row_id,
+                    target_label=row_name,
+                    detail={"code": row_code},
+                )
             if was_active:
                 return redirect(_url(reverse("templates"), msg="typedel"))
         return redirect(_url(back, msg="typedel"))
@@ -668,8 +721,18 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         name = form.cleaned_data["name"]
         code = form.cleaned_data["template_code"]
         if name:
-            RundownCol.objects.get_or_create(
-                name=name, defaults={"sortno": 0, "template_code": code})
+            with transaction.atomic():
+                row, created = RundownCol.objects.get_or_create(
+                    name=name, defaults={"sortno": 0, "template_code": code})
+                if created:
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.column.create",
+                        summary="新增栏目「%s」" % name,
+                        target_type="rundown_col", target_id=row.id,
+                        target_label=name,
+                        detail={"template_code": code},
+                    )
         return redirect(_url(back, msg="colsaved"))
 
     if action == "col_delete":
@@ -677,7 +740,18 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         form.is_valid()
         col_id = form.cleaned_data["id"]
         if col_id > 0:
-            RundownCol.objects.filter(pk=col_id).delete()
+            col = RundownCol.objects.filter(pk=col_id).first()
+            if col is not None:
+                col_name = col.name
+                with transaction.atomic():
+                    col.delete()
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.column.delete",
+                        summary="删除栏目「%s」" % col_name,
+                        target_type="rundown_col", target_id=col_id,
+                        target_label=col_name,
+                    )
         return redirect(_url(back, msg="coldeleted"))
 
     if action == "file_style":
@@ -702,9 +776,21 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         name = (tpl.name or "模板").strip()[:50]
         if not name.endswith("标准样式"):
             name = (name + " · 标准样式")[:50]
-        save_output_template(
-            row.code, "docx", name, payload, "style-%d.docx" % tpl.id,
-            reserve_policy=norm_reserve_policy(tpl.reserve_policy))
+        with transaction.atomic():
+            created_tpl = save_output_template(
+                row.code, "docx", name, payload, "style-%d.docx" % tpl.id,
+                reserve_policy=norm_reserve_policy(tpl.reserve_policy))
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.template.style",
+                summary="生成标准样式副本：类型「%s」的模板「%s」" % (
+                    row.name, name
+                ),
+                target_type="output_tpl",
+                target_id=getattr(created_tpl, "id", None),
+                target_label=name,
+                detail={"kind": row.code, "fmt": "docx", "source_tpl": tpl.id},
+            )
         return redirect(_url(back, fmt="docx", msg="styleok"))
 
     if action in ("xlsx_upload", "xlsx_delete", "file_upload", "file_delete",
@@ -725,10 +811,32 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         )
         if action.endswith("delete"):
             tpl_id = data["id"]
-            if tpl_id > 0:
-                delete_output_template(tpl_id)
-            else:
-                delete_template(kind, fmt)
+            with transaction.atomic():
+                if tpl_id > 0:
+                    old_tpl = OutputTpl.objects.filter(pk=tpl_id).first()
+                    delete_output_template(tpl_id)
+                    if old_tpl is not None:
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.template.delete",
+                            summary="删除文件模板「%s」（类型「%s」· %s）" % (
+                                old_tpl.name, row.name, old_tpl.fmt.upper()
+                            ),
+                            target_type="output_tpl", target_id=tpl_id,
+                            target_label=old_tpl.name,
+                            detail={"kind": old_tpl.kind, "fmt": old_tpl.fmt},
+                        )
+                else:
+                    delete_template(kind, fmt)
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.template.delete",
+                        summary="删除文件模板：类型「%s」（%s）" % (
+                            row.name, fmt.upper()
+                        ),
+                        target_type="output_tpl", target_label=row.name,
+                        detail={"kind": kind, "fmt": fmt},
+                    )
             return redirect(_url(back, fmt=fmt, msg="filedel"))
         upload = request.FILES.get("file")
         if upload is None:
@@ -759,13 +867,29 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             return redirect(_url(back, fmt=fmt, msg="filebad"))
         name = data["name"] or Path(upload.name).stem[:50] or "模板"
         filename = Path(upload.name).stem + "." + fmt
-        tpl = save_output_template(
-            kind, fmt, name, upload_data, filename,
-            reserve_policy=data["reserve_policy"],
-            source_data=source_data, source_filename=source_filename,
-        )
-        if data["is_default"]:
-            set_default_output_template(kind, fmt, tpl.id)
+        with transaction.atomic():
+            tpl = save_output_template(
+                kind, fmt, name, upload_data, filename,
+                reserve_policy=data["reserve_policy"],
+                source_data=source_data, source_filename=source_filename,
+            )
+            if data["is_default"]:
+                set_default_output_template(kind, fmt, tpl.id)
+            syslog.log_event(
+                actor=request.user, category="resource",
+                action="resource.template.upload",
+                summary="上传文件模板「%s」（类型「%s」· %s）" % (
+                    name, row.name, fmt.upper()
+                ),
+                target_type="output_tpl", target_id=tpl.id,
+                target_label=name,
+                detail={
+                    "kind": kind,
+                    "fmt": fmt,
+                    "is_default": bool(data["is_default"]),
+                    "reserve_policy": data["reserve_policy"],
+                },
+            )
         return redirect(_url(back, fmt=fmt, msg="fileok"))
 
     if action == "file_policy":
@@ -777,7 +901,31 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         if row is None:
             return redirect(_url(reverse("templates"), msg="typebusy"))
         fmt = _normalize_fmt(_fmt(data["fmt"]), row.source)
-        ok = update_output_template_policy(data["id"], data["reserve_policy"])
+        old_tpl = OutputTpl.objects.filter(pk=data["id"]).first()
+        with transaction.atomic():
+            ok = update_output_template_policy(data["id"], data["reserve_policy"])
+            if ok and old_tpl is not None:
+                new_policy = norm_reserve_policy(data["reserve_policy"])
+                if old_tpl.reserve_policy != new_policy:
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.template.policy",
+                        summary="调整模板「%s」预留行策略：%s → %s" % (
+                            old_tpl.name,
+                            RESERVE_POLICIES.get(
+                                old_tpl.reserve_policy, old_tpl.reserve_policy
+                            ),
+                            RESERVE_POLICIES.get(new_policy, new_policy),
+                        ),
+                        target_type="output_tpl", target_id=old_tpl.id,
+                        target_label=old_tpl.name,
+                        detail={
+                            "kind": old_tpl.kind,
+                            "fmt": old_tpl.fmt,
+                            "before": old_tpl.reserve_policy,
+                            "after": new_policy,
+                        },
+                    )
         return redirect(_url(back, fmt=fmt, msg="policyok" if ok else "nofile"))
 
     if action == "file_default":
@@ -789,7 +937,21 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         if row is None:
             return redirect(_url(reverse("templates"), msg="typebusy"))
         fmt = _normalize_fmt(_fmt(data["fmt"]), row.source)
-        ok = set_default_output_template(row.code, fmt, data["id"])
+        old_tpl = OutputTpl.objects.filter(pk=data["id"]).first()
+        was_default = bool(old_tpl and old_tpl.is_default)
+        with transaction.atomic():
+            ok = set_default_output_template(row.code, fmt, data["id"])
+            if ok and old_tpl is not None and not was_default:
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.template.default",
+                    summary="设为默认文件模板：「%s」（类型「%s」· %s）" % (
+                        old_tpl.name, row.name, fmt.upper()
+                    ),
+                    target_type="output_tpl", target_id=old_tpl.id,
+                    target_label=old_tpl.name,
+                    detail={"kind": row.code, "fmt": fmt},
+                )
         return redirect(_url(back, fmt=fmt, msg="defaultok" if ok else "nofile"))
 
     return None
@@ -806,15 +968,65 @@ def _handle_static_actions(request):
         data = form.cleaned_data
         key = data["key"]
         row = StaticToken.objects.filter(pk=form.token_id).first()
+        creating = row is None
         if row is None:
             row = StaticToken(key=key)
+        before = {
+            "key": row.key,
+            "label": row.label,
+            "value": row.value,
+            "enabled": row.enabled,
+            "sortno": row.sortno,
+        }
         row.key = key
         row.label = data["label"] or key
         row.value = data["value"]
         row.enabled = data["enabled"]
         row.sortno = data["sortno"]
         try:
-            row.save()
+            with transaction.atomic():
+                row.save()
+                if creating:
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.static_token.create",
+                        summary="新增静态令牌「%s」（%s）" % (row.label, row.key),
+                        target_type="static_token", target_id=row.id,
+                        target_label=row.label,
+                        detail={
+                            "key": row.key,
+                            "enabled": row.enabled,
+                            "sortno": row.sortno,
+                        },
+                    )
+                else:
+                    changes = []
+                    if before["key"] != row.key:
+                        changes.append("令牌键 %s → %s" % (before["key"], row.key))
+                    if before["label"] != row.label:
+                        changes.append("名称「%s」→「%s」" % (before["label"], row.label))
+                    if before["value"] != row.value:
+                        changes.append("令牌值")
+                    if before["enabled"] != row.enabled:
+                        changes.append("启用状态")
+                    if before["sortno"] != row.sortno:
+                        changes.append("排序")
+                    if changes:
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.static_token.update",
+                            summary="编辑静态令牌「%s」：%s" % (
+                                row.label, "、".join(changes)
+                            ),
+                            target_type="static_token", target_id=row.id,
+                            target_label=row.label,
+                            detail={
+                                "key": row.key,
+                                "changed_fields": changes,
+                                "enabled": row.enabled,
+                                "sortno": row.sortno,
+                            },
+                        )
         except IntegrityError:
             return redirect(_url(
                 reverse("templates_tokens"), msg="tokendup",
@@ -825,7 +1037,19 @@ def _handle_static_actions(request):
         form.is_valid()
         token_id = form.cleaned_data["id"]
         if token_id > 0:
-            StaticToken.objects.filter(pk=token_id).delete()
+            row = StaticToken.objects.filter(pk=token_id).first()
+            if row is not None:
+                label, key = row.label or row.key, row.key
+                with transaction.atomic():
+                    row.delete()
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.static_token.delete",
+                        summary="删除静态令牌「%s」（%s）" % (label, key),
+                        target_type="static_token", target_id=token_id,
+                        target_label=label,
+                        detail={"key": key},
+                    )
         return redirect(_url(reverse("templates_tokens"), msg="tokendel"))
     return None
 
@@ -947,11 +1171,32 @@ def template_columns(request):
             name = form.cleaned_data["name"]
             code = form.cleaned_data["template_code"]
             if name:
-                row, created = RundownCol.objects.get_or_create(
-                    name=name, defaults={"sortno": 0, "template_code": code})
-                if not created:
-                    row.template_code = code
-                    row.save(update_fields=["template_code"])
+                with transaction.atomic():
+                    row, created = RundownCol.objects.get_or_create(
+                        name=name, defaults={"sortno": 0, "template_code": code})
+                    if created:
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.column.create",
+                            summary="新增栏目「%s」" % name,
+                            target_type="rundown_col", target_id=row.id,
+                            target_label=name,
+                            detail={"template_code": code},
+                        )
+                    elif row.template_code != code:
+                        old_code = row.template_code
+                        row.template_code = code
+                        row.save(update_fields=["template_code"])
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.column.update",
+                            summary="调整栏目「%s」模板方案：%s → %s" % (
+                                name, old_code or "未指定", code or "未指定"
+                            ),
+                            target_type="rundown_col", target_id=row.id,
+                            target_label=name,
+                            detail={"before": old_code, "after": code},
+                        )
             return redirect(_url(post_url, msg="colsaved"))
         if action == "col_save":
             form = ColumnSaveForm(request.POST)
@@ -961,15 +1206,61 @@ def template_columns(request):
             data = form.cleaned_data
             row = form.row
             if row is not None and data["name"]:
+                before = {
+                    "name": row.name,
+                    "sortno": row.sortno,
+                    "template_code": row.template_code,
+                }
                 row.name = data["name"]
                 row.sortno = data["sortno"]
                 row.template_code = data["template_code"]
-                row.save(update_fields=["name", "sortno", "template_code"])
+                changes = []
+                if before["name"] != row.name:
+                    changes.append("名称「%s」→「%s」" % (before["name"], row.name))
+                if before["sortno"] != row.sortno:
+                    changes.append("排序 %d → %d" % (before["sortno"], row.sortno))
+                if before["template_code"] != row.template_code:
+                    changes.append("模板方案 %s → %s" % (
+                        before["template_code"] or "未指定",
+                        row.template_code or "未指定",
+                    ))
+                with transaction.atomic():
+                    row.save(update_fields=["name", "sortno", "template_code"])
+                    if changes:
+                        syslog.log_event(
+                            actor=request.user, category="resource",
+                            action="resource.column.update",
+                            summary="编辑栏目「%s」：%s" % (
+                                row.name, "、".join(changes)
+                            ),
+                            target_type="rundown_col", target_id=row.id,
+                            target_label=row.name,
+                            detail={
+                                "before": before,
+                                "after": {
+                                    "name": row.name,
+                                    "sortno": row.sortno,
+                                    "template_code": row.template_code,
+                                },
+                            },
+                        )
             return redirect(_url(post_url, msg="colsave"))
         if action == "col_delete":
             form = IdForm(request.POST)
             form.is_valid()
-            RundownCol.objects.filter(pk=form.cleaned_data["id"]).delete()
+            col_id = form.cleaned_data["id"]
+            col = RundownCol.objects.filter(pk=col_id).first()
+            if col is not None:
+                col_name = col.name
+                with transaction.atomic():
+                    col.delete()
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.column.delete",
+                        summary="删除栏目「%s」" % col_name,
+                        target_type="rundown_col", target_id=col_id,
+                        target_label=col_name,
+                    )
             return redirect(_url(post_url, msg="coldeleted"))
         return redirect(post_url)
 

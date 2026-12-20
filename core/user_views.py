@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core import doclist, rbac, siteconfig, themes
+from core import doclist, rbac, siteconfig, syslog, themes
 from core.auth import hash_password
 from core.forms import UserBatchCreateForm, UserCreateForm, UserEditForm
 from core.decorators import require_perm
@@ -63,7 +63,7 @@ def _admin_guard(request, perm: str = "users.manage"):
 
 @login_required
 def manage_home(request):
-    """管理概览：状态摘要 + 内容资源 / 系统管理分组入口。"""
+    """管理概览：状态摘要、运行环境与系统动态。"""
     denied = _admin_guard(request, "sysinfo.view")
     if denied:
         return denied
@@ -77,6 +77,7 @@ def manage_home(request):
             "tag_count": Tag.objects.count(),
             "rundown_count": Rundown.objects.count(),
             "env": environment(),
+            "recent_logs": syslog.recent_logs(6),
         },
     )
 
@@ -119,6 +120,15 @@ def user_list(request):
                             username=name, password=raw_password
                         )
                         rbac.set_user_groups(user.id, data["groups"])
+                    syslog.log_event(
+                        actor=request.user, category="user",
+                        action="user.bulk_create",
+                        summary="批量新增 %d 个账号：%s" % (
+                            len(names), "、".join(names)
+                        ),
+                        target_type="user",
+                        detail={"usernames": names, "groups": data["groups"]},
+                    )
             except IntegrityError:
                 batch_error = "创建失败：用户名可能刚被其他管理员占用，请检查后重试。"
             else:
@@ -269,11 +279,19 @@ def user_new(request):
         form_obj = UserCreateForm(request.POST, groups=groups)
         if form_obj.is_valid():
             data = form_obj.cleaned_data
-            user = OAUser.objects.create(
-                username=data["username"],
-                password=hash_password(data["password"].strip()),
-            )
-            rbac.set_user_groups(user.id, data["groups"])
+            with transaction.atomic():
+                user = OAUser.objects.create(
+                    username=data["username"],
+                    password=hash_password(data["password"].strip()),
+                )
+                rbac.set_user_groups(user.id, data["groups"])
+                syslog.log_event(
+                    actor=request.user, category="user", action="user.create",
+                    summary="新增账号「%s」" % data["username"],
+                    target_type="user", target_id=user.id,
+                    target_label=data["username"],
+                    detail={"groups": data["groups"]},
+                )
             return redirect(reverse("user_list") + "?msg=created")
         error = form_obj.first_error
     return render(
@@ -333,8 +351,35 @@ def user_edit(request, uid: int):
                 values["password"] = hash_password(password)
                 # 改密后旧会话全部失效；自己的当前会话在下面单独续期。
                 values["session_version"] = F("session_version") + 1
-            OAUser.objects.filter(pk=target.id).update(**values)
-            rbac.set_user_groups(target.id, data["groups"])
+            old_username = target.username or ("#%d" % target.id)
+            old_groups = list(current_groups)
+            new_groups = list(data["groups"])
+            changes = []
+            if data["username"] != old_username:
+                changes.append("用户名「%s」→「%s」" % (old_username, data["username"]))
+            if password_changed:
+                changes.append("重设密码")
+            if sorted(old_groups) != sorted(new_groups):
+                old_label = "、".join(rbac.group_label(k) for k in old_groups) or "未分组"
+                new_label = "、".join(rbac.group_label(k) for k in new_groups) or "未分组"
+                changes.append("身份组「%s」→「%s」" % (old_label, new_label))
+            with transaction.atomic():
+                OAUser.objects.filter(pk=target.id).update(**values)
+                rbac.set_user_groups(target.id, new_groups)
+                if changes:
+                    syslog.log_event(
+                        actor=request.user, category="user", action="user.update",
+                        summary="编辑账号「%s」：%s" % (old_username, "、".join(changes)),
+                        target_type="user", target_id=target.id,
+                        target_label=data["username"],
+                        detail={
+                            "username_before": old_username,
+                            "username_after": data["username"],
+                            "password_changed": password_changed,
+                            "groups_before": old_groups,
+                            "groups_after": new_groups,
+                        },
+                    )
             if is_self:
                 updated_user = OAUser.objects.get(pk=target.id)
                 request.user = updated_user
@@ -374,10 +419,18 @@ def user_delete(request, uid: int):
     bind_count = DocReporter.objects.filter(user_id=target.id).count()
     if doc_count or bind_count:
         return redirect(reverse("user_list") + "?msg=inuse")
+    target_label = target.username or ("#%d" % target.id)
+    target_groups = list(rbac.group_keys_for(target))
     with transaction.atomic():
         DocEditLock.objects.filter(user_id=target.id).delete()
         DocEditTabLock.objects.filter(user_id=target.id).delete()
         OAUser.objects.filter(pk=target.id).delete()
+        syslog.log_event(
+            actor=request.user, category="user", action="user.delete",
+            summary="删除账号「%s」" % target_label,
+            target_type="user", target_id=target.id, target_label=target_label,
+            detail={"groups": target_groups},
+        )
     return redirect(reverse("user_list") + "?msg=deleted")
 
 @login_required
@@ -498,10 +551,19 @@ def user_bulk(request):
             details.append({"name": name, "ok": True, "note": "已删除"})
     deleted_ids = [u.id for u in to_delete]
     if deleted_ids:
+        deleted_names = [u.username or ("#%d" % u.id) for u in to_delete]
         with transaction.atomic():
             DocEditLock.objects.filter(user_id__in=deleted_ids).delete()
             DocEditTabLock.objects.filter(user_id__in=deleted_ids).delete()
             OAUser.objects.filter(id__in=deleted_ids).delete()
+            syslog.log_event(
+                actor=request.user, category="user", action="user.bulk_delete",
+                summary="批量删除 %d 个账号：%s" % (
+                    len(deleted_ids), "、".join(deleted_names)
+                ),
+                target_type="user",
+                detail={"user_ids": deleted_ids, "usernames": deleted_names},
+            )
     skipped = len(selected) - len(deleted_ids)
     summary = "已删除 %d 个账号。" % len(deleted_ids)
     if skipped:
@@ -519,8 +581,10 @@ def site_settings(request):
         return denied
     message = ""
     danger = False
-    name_value = site_name()
-    score_value = score_total()
+    old_name = site_name()
+    old_score = score_total()
+    name_value = old_name
+    score_value = old_score
 
     if request.method == "POST":
         action = (request.POST.get("action") or "info").strip()
@@ -532,12 +596,28 @@ def site_settings(request):
                 message, danger = err, True
             else:
                 old = siteconfig.site_logo()
-                siteconfig.set_site_values({"logo": url})
+                with transaction.atomic():
+                    siteconfig.set_site_values({"logo": url})
+                    syslog.log_event(
+                        actor=request.user, category="site",
+                        action="site.logo.update",
+                        summary="更新站点 Logo",
+                        target_type="site", target_label="站点 Logo",
+                        detail={"logo": url, "logo_before": old},
+                    )
                 siteconfig.drop_brand_image(old)
                 message = "站点 Logo 已更新。"
         elif action == "logo_clear":
             old = siteconfig.site_logo()
-            siteconfig.set_site_values({"logo": ""})
+            with transaction.atomic():
+                siteconfig.set_site_values({"logo": ""})
+                syslog.log_event(
+                    actor=request.user, category="site",
+                    action="site.logo.clear",
+                    summary="恢复默认站点图标",
+                    target_type="site", target_label="站点 Logo",
+                    detail={"logo_before": old},
+                )
             siteconfig.drop_brand_image(old)
             message = "已恢复默认站点图标。"
         elif action == "bg_preset":
@@ -546,7 +626,16 @@ def site_settings(request):
                 message, danger = "预设背景无效", True
             else:
                 old = siteconfig.login_bg_value()
-                siteconfig.set_site_values({"login_bg": "preset:" + preset})
+                label = siteconfig.PRESET_BACKGROUNDS[preset][0]
+                with transaction.atomic():
+                    siteconfig.set_site_values({"login_bg": "preset:" + preset})
+                    syslog.log_event(
+                        actor=request.user, category="site",
+                        action="site.background.update",
+                        summary="更新登录页背景：预设「%s」" % label,
+                        target_type="site", target_label="登录页背景",
+                        detail={"preset": preset, "login_bg_before": old},
+                    )
                 siteconfig.drop_brand_image(old)
                 message = "登录页背景已更新。"
         elif action == "bg_upload":
@@ -555,12 +644,28 @@ def site_settings(request):
                 message, danger = err, True
             else:
                 old = siteconfig.login_bg_value()
-                siteconfig.set_site_values({"login_bg": url})
+                with transaction.atomic():
+                    siteconfig.set_site_values({"login_bg": url})
+                    syslog.log_event(
+                        actor=request.user, category="site",
+                        action="site.background.update",
+                        summary="上传登录页背景",
+                        target_type="site", target_label="登录页背景",
+                        detail={"login_bg": url, "login_bg_before": old},
+                    )
                 siteconfig.drop_brand_image(old)
                 message = "登录页背景已更新。"
         elif action == "bg_clear":
             old = siteconfig.login_bg_value()
-            siteconfig.set_site_values({"login_bg": ""})
+            with transaction.atomic():
+                siteconfig.set_site_values({"login_bg": ""})
+                syslog.log_event(
+                    actor=request.user, category="site",
+                    action="site.background.clear",
+                    summary="恢复默认登录页背景",
+                    target_type="site", target_label="登录页背景",
+                    detail={"login_bg_before": old},
+                )
             siteconfig.drop_brand_image(old)
             message = "已恢复默认背景。"
         elif action == "theme":
@@ -568,8 +673,17 @@ def site_settings(request):
             if not themes.valid(key):
                 message, danger = "配色主题无效", True
             else:
-                siteconfig.set_site_values({"theme": key})
-                message = "站点配色已更新为「%s」。" % themes.theme(key)["label"]
+                label = themes.theme(key)["label"]
+                with transaction.atomic():
+                    siteconfig.set_site_values({"theme": key})
+                    syslog.log_event(
+                        actor=request.user, category="site",
+                        action="site.theme.update",
+                        summary="切换站点配色为「%s」" % label,
+                        target_type="site", target_label="站点配色",
+                        detail={"theme": key},
+                    )
+                message = "站点配色已更新为「%s」。" % label
         else:
             name_value = (request.POST.get("site_name") or "").strip()
             score_raw = (request.POST.get("score_total") or "").strip()
@@ -582,15 +696,35 @@ def site_settings(request):
             elif not score_raw.isdigit() or not (1 <= int(score_raw) <= 100):
                 message, danger = "稿件满分须为 1-100 的整数", True
             else:
+                new_score = int(score_raw)
+                changes = []
+                if name_value != old_name:
+                    changes.append("站点名称「%s」→「%s」" % (old_name, name_value))
+                if new_score != old_score:
+                    changes.append("稿件满分 %d → %d" % (old_score, new_score))
                 try:
-                    siteconfig.set_site_values({
-                        "name": name_value, "score_total": str(int(score_raw))
-                    })
+                    with transaction.atomic():
+                        siteconfig.set_site_values({
+                            "name": name_value, "score_total": str(new_score)
+                        })
+                        if changes:
+                            syslog.log_event(
+                                actor=request.user, category="site",
+                                action="site.update",
+                                summary="保存站点信息：%s" % "、".join(changes),
+                                target_type="site", target_label="站点信息",
+                                detail={
+                                    "name_before": old_name,
+                                    "name_after": name_value,
+                                    "score_before": old_score,
+                                    "score_after": new_score,
+                                },
+                            )
                 except Exception as exc:  # noqa: BLE001
                     message, danger = f"写入站点配置失败：{exc}", True
                 else:
                     message = "站点信息已保存，全站即时生效。"
-                    score_value = int(score_raw)
+                    score_value = new_score
 
     bg_kind, bg_detail = siteconfig.login_bg_kind()
     return render(

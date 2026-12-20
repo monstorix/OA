@@ -891,6 +891,39 @@ class DocPoolLog(models.Model):
         ]
 
 
+class SystemLog(models.Model):
+    """系统操作日志：跨模块的成功写操作摘要（只写不改）。
+
+    稿件级编辑与审核继续由 `DocRevision` / `DocReview`（稿件记录页）承载；
+    这里记录站点配置、账号权限、审核流程、内容资源、存储池、API 令牌与回收站
+    等高风险管理动作。操作人与对象名保存快照，不记录密码、令牌明文与稿件正文。
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    created_at = NaiveDateTimeField()
+    actor = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="actor_id", related_name="+",
+    )
+    actor_name = models.CharField(max_length=64, default="")
+    category = models.CharField(max_length=24)
+    action = models.CharField(max_length=32)
+    summary = models.CharField(max_length=255, default="")
+    target_type = models.CharField(max_length=32, default="")
+    target_id = models.BigIntegerField(null=True, blank=True)
+    target_label = models.CharField(max_length=128, default="")
+    detail = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "system_log"
+        ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["created_at"], name="idx_system_log_time"),
+            models.Index(fields=["category", "-id"], name="idx_system_log_cat"),
+        ]
+
+
 class DocCleanLog(models.Model):
     """稿件二次清洗台账：每稿每次清洗一笔，保存全文快照供按 `log_id` 回滚。
 

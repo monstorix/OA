@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core import platforms as platform_service
-from core import rbac
+from core import rbac, syslog
 from core.common import to_int
 from core.decorators import require_perm
 from core.models import Doc, Platform, ReviewFlow, ReviewPreset, ReviewStage
@@ -99,13 +99,26 @@ def _handle_post(request) -> tuple[str, bool]:
             enabled = _flag(request.POST.get("enabled"))
             if is_default and not enabled:
                 raise ValueError("默认流程需保持启用")
+            platforms = _selected_platforms(request)
             with transaction.atomic():
                 if is_default:
                     ReviewFlow.objects.filter(is_default=True).update(is_default=False)
                 flow = ReviewFlow.objects.create(
                     name=name, is_default=is_default, enabled=enabled
                 )
-                _bind_platforms(flow, _selected_platforms(request))
+                _bind_platforms(flow, platforms)
+                syslog.log_event(
+                    actor=request.user, category="review",
+                    action="review.flow.create",
+                    summary="新建审核流程「%s」" % name,
+                    target_type="review_flow", target_id=flow.id,
+                    target_label=name,
+                    detail={
+                        "is_default": is_default,
+                        "enabled": enabled,
+                        "platforms": platforms,
+                    },
+                )
             return _FLASH_MESSAGES["created_flow"], False
 
         if action == "update_flow":
@@ -123,6 +136,23 @@ def _handle_post(request) -> tuple[str, bool]:
                 raise ValueError("默认流程不能停用")
             if is_default and not enabled:
                 raise ValueError("默认流程需保持启用")
+            before_name = flow.name
+            before_platforms = sorted(
+                flow.platforms.values_list("code", flat=True)
+            )
+            platforms = _selected_platforms(request)
+            changes = []
+            if before_name != name:
+                changes.append("名称「%s」→「%s」" % (before_name, name))
+            if flow.is_default != is_default:
+                changes.append("设为默认流程" if is_default else "取消默认流程")
+            if flow.enabled != enabled:
+                changes.append("启用" if enabled else "停用")
+            if before_platforms != sorted(platforms):
+                changes.append("绑定平台：%s → %s" % (
+                    "、".join(before_platforms) or "无",
+                    "、".join(sorted(platforms)) or "无",
+                ))
             with transaction.atomic():
                 if is_default and not flow.is_default:
                     ReviewFlow.objects.filter(is_default=True).exclude(pk=flow.pk).update(
@@ -131,7 +161,22 @@ def _handle_post(request) -> tuple[str, bool]:
                 ReviewFlow.objects.filter(pk=flow.pk).update(
                     name=name, is_default=is_default, enabled=enabled
                 )
-                _bind_platforms(flow, _selected_platforms(request))
+                _bind_platforms(flow, platforms)
+                if changes:
+                    syslog.log_event(
+                        actor=request.user, category="review",
+                        action="review.flow.update",
+                        summary="保存审核流程「%s」：%s" % (name, "、".join(changes)),
+                        target_type="review_flow", target_id=flow.id,
+                        target_label=name,
+                        detail={
+                            "name_before": before_name,
+                            "name_after": name,
+                            "is_default": is_default,
+                            "enabled": enabled,
+                            "platforms": platforms,
+                        },
+                    )
             return _FLASH_MESSAGES["saved_flow"], False
 
         if action == "delete_flow":
@@ -146,7 +191,16 @@ def _handle_post(request) -> tuple[str, bool]:
                 raise ValueError("该流程仍有稿件在使用，不能删除")
             if ReviewFlow.objects.count() <= 1:
                 raise ValueError("至少保留一个审核流程")
-            flow.delete()
+            flow_id, flow_name = flow.id, flow.name
+            with transaction.atomic():
+                flow.delete()
+                syslog.log_event(
+                    actor=request.user, category="review",
+                    action="review.flow.delete",
+                    summary="删除审核流程「%s」" % flow_name,
+                    target_type="review_flow", target_id=flow_id,
+                    target_label=flow_name,
+                )
             return _FLASH_MESSAGES["deleted_flow"], False
 
         if action == "create_stage":
@@ -161,11 +215,26 @@ def _handle_post(request) -> tuple[str, bool]:
                 raise ValueError("该流程中已存在相同阶段标识")
             if ReviewStage.objects.filter(flow=flow, sortno=sortno).exists():
                 raise ValueError("该流程中已存在相同阶段序号")
+            groups = _selected_groups(request)
             with transaction.atomic():
                 stage = ReviewStage.objects.create(
                     flow=flow, key=key, name=name, sortno=sortno, enabled=enabled
                 )
-                _apply_groups(stage, _selected_groups(request))
+                _apply_groups(stage, groups)
+                syslog.log_event(
+                    actor=request.user, category="review",
+                    action="review.stage.create",
+                    summary="新增阶段「%s」（流程「%s」）" % (name, flow.name),
+                    target_type="review_stage", target_id=stage.id,
+                    target_label=name,
+                    detail={
+                        "flow": flow.name,
+                        "key": key,
+                        "sortno": sortno,
+                        "enabled": enabled,
+                        "groups": groups,
+                    },
+                )
             return _FLASH_MESSAGES["created_stage"], False
 
         if action == "update_stage":
@@ -182,11 +251,44 @@ def _handle_post(request) -> tuple[str, bool]:
                 raise ValueError("该流程中已存在相同阶段标识")
             if ReviewStage.objects.filter(flow=stage.flow, sortno=sortno).exclude(pk=stage.pk).exists():
                 raise ValueError("该流程中已存在相同阶段序号")
+            groups = _selected_groups(request)
+            before_groups = sorted(stage.groups.values_list("name", flat=True))
+            changes = []
+            if stage.key != key:
+                changes.append("标识「%s」→「%s」" % (stage.key, key))
+            if stage.name != name:
+                changes.append("名称「%s」→「%s」" % (stage.name, name))
+            if stage.sortno != sortno:
+                changes.append("序号 %d → %d" % (stage.sortno, sortno))
+            if stage.enabled != enabled:
+                changes.append("启用" if enabled else "停用")
+            if before_groups != sorted(groups):
+                changes.append("身份组：%s → %s" % (
+                    "、".join(rbac.group_label(g) for g in before_groups) or "不限",
+                    "、".join(rbac.group_label(g) for g in sorted(groups)) or "不限",
+                ))
             with transaction.atomic():
                 ReviewStage.objects.filter(pk=stage.pk).update(
                     key=key, name=name, sortno=sortno, enabled=enabled
                 )
-                _apply_groups(stage, _selected_groups(request))
+                _apply_groups(stage, groups)
+                if changes:
+                    syslog.log_event(
+                        actor=request.user, category="review",
+                        action="review.stage.update",
+                        summary="保存阶段「%s」（流程「%s」）：%s" % (
+                            name, stage.flow.name, "、".join(changes)
+                        ),
+                        target_type="review_stage", target_id=stage.id,
+                        target_label=name,
+                        detail={
+                            "flow": stage.flow.name,
+                            "key": key,
+                            "sortno": sortno,
+                            "enabled": enabled,
+                            "groups": groups,
+                        },
+                    )
             return _FLASH_MESSAGES["saved_stage"], False
 
         if action == "save_presets":
@@ -205,12 +307,27 @@ def _handle_post(request) -> tuple[str, bool]:
                 texts.append(text)
                 if len(texts) > 12:
                     raise ValueError("常用意见最多设置 12 条")
+            before_texts = list(
+                ReviewPreset.objects.order_by("sortno", "id")
+                .values_list("text", flat=True)
+            )
             with transaction.atomic():
                 ReviewPreset.objects.all().delete()
                 ReviewPreset.objects.bulk_create([
                     ReviewPreset(text=text, sortno=index * 10)
                     for index, text in enumerate(texts)
                 ])
+                if texts != before_texts:
+                    syslog.log_event(
+                        actor=request.user, category="review",
+                        action="review.presets.save",
+                        summary="更新常用审核意见：共 %d 条" % len(texts),
+                        target_type="review_presets", target_label="常用审核意见",
+                        detail={
+                            "count": len(texts),
+                            "count_before": len(before_texts),
+                        },
+                    )
             return _FLASH_MESSAGES["saved_presets"], False
 
         if action == "delete_stage":
@@ -226,7 +343,18 @@ def _handle_post(request) -> tuple[str, bool]:
                 review_flow=flow, status=0, review_stage=stage.sortno
             ).exists():
                 raise ValueError("仍有在途稿件处于该阶段")
-            stage.delete()
+            stage_id, stage_name = stage.id, stage.name
+            flow_name = flow.name
+            with transaction.atomic():
+                stage.delete()
+                syslog.log_event(
+                    actor=request.user, category="review",
+                    action="review.stage.delete",
+                    summary="删除阶段「%s」（流程「%s」）" % (stage_name, flow_name),
+                    target_type="review_stage", target_id=stage_id,
+                    target_label=stage_name,
+                    detail={"flow": flow_name},
+                )
             return _FLASH_MESSAGES["deleted_stage"], False
     except ValueError as exc:
         return str(exc), True
