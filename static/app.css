@@ -953,8 +953,10 @@ body.editor-fullscreen .app-navbar,
 body.editor-fullscreen .app-subnav { display: none !important; }
 
 /* 版本过期软禁用编辑区：只阻止继续输入/操作侧栏，仍可阅读旧版并提交冲突对照 */
-.doc-edit.doc-stale-lock #DocTitle { background-color: var(--bs-bg-3); }
+.doc-edit.doc-stale-lock #DocTitle,
+.doc-edit.doc-readonly #DocTitle { background-color: var(--bs-bg-3); }
 .doc-edit.doc-stale-lock .editor-body { opacity: .72; }
+.doc-edit.doc-readonly .editor-body { opacity: .92; }
 .doc-edit.doc-stale-lock #toolbar-container,
 .doc-edit.doc-stale-lock .doc-side-drawer .drawer-body :is(input:not([type="hidden"]), select, textarea, button),
 .doc-edit.doc-stale-lock .dialog .dialog-body :is(input, select, textarea, button) {

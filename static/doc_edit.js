@@ -15,6 +15,8 @@ const repScores = REP.scores;
 let mainUid = REP.main;      // 改派时被 renderReps 流程重新赋值
 let mainName = REP.mainName; // 名单缺失时的显示回退
 const isEditorUiJs = !!REP.isEditor;
+// 纯只读账号可在编辑页查看/复制/打印，但编辑器、作者/标签/平台控件全部禁用。
+const READ_ONLY = document.body.dataset.readOnly === '1';
 // 合作记者独立于主记者保存为显式集合；主记者只在展示时从合作集合中排除。
 // 原主记者改派后自动保留为合作记者，中间临时切过的主记者不会累计勾选。
 const originalMainUid = REP.main;
@@ -72,7 +74,8 @@ function renderReps() {
         var name = escHtmlS(repNameOf(uid));
         return '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border">' +
           '<span>' + name + '</span>' + repScoreBadge(uid) +
-          '<button type="button" class="btn-text theme-secondary btn-xs px-1 py-0 chip-x rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>' +
+          (READ_ONLY ? '' :
+            '<button type="button" class="btn-text theme-secondary btn-xs px-1 py-0 chip-x rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>') +
           '</span>';
       }).join('') + '</div>';
   } else {
@@ -534,7 +537,7 @@ const draftUserId = document.body.dataset.userId || '0';
 const draftKey = DRAFT_PREFIX + draftUserId + ':' + (draftDocId ? draftDocId : 'new');
 const newDraftKey = DRAFT_PREFIX + draftUserId + ':new';
 let draftReady = false;
-let draftAvailable = true;
+let draftAvailable = !READ_ONLY;
 let draftBaseline = '';
 let allowLeave = false;
 let pendingDraft = null;
@@ -995,8 +998,8 @@ const initEditor = () => {
   collabBaseHtml = document.getElementById('EditorContent').value;
   // 打开既有稿件时先显示一次初始字数
   updateWordCount();
-  initDraftGuard();
-  if (staleLocked && editor && typeof editor.disable === 'function') {
+  if (!READ_ONLY) { initDraftGuard(); }
+  if ((staleLocked || READ_ONLY) && editor && typeof editor.disable === 'function') {
     try { editor.disable(); } catch (err) { /* 忽略 API 差异 */ }
   }
 
@@ -1077,6 +1080,10 @@ setInterval(checkSessionNow, 10 * 60 * 1000);
 window.addEventListener('DOMContentLoaded', checkSessionNow);
 
 const doSubmit = (e) => {
+  if (READ_ONLY) {
+    e.preventDefault();
+    return;
+  }
   const titleInput = document.getElementById('DocTitle');
   if (!titleInput.value.trim()) {
     e.preventDefault();
@@ -1176,14 +1183,16 @@ const renderTagSel = () => {
     icon.setAttribute('aria-hidden', 'true');
     chip.appendChild(icon);
     chip.appendChild(document.createTextNode(t.name));
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.className = 'btn-text theme-secondary btn-xs px-1 py-0 chip-x';
-    x.title = '移除';
-    x.setAttribute('aria-label', '移除标签 ' + t.name);
-    x.textContent = '×';
-    x.onclick = () => removeTag(t.id);
-    chip.appendChild(x);
+    if (!READ_ONLY) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'btn-text theme-secondary btn-xs px-1 py-0 chip-x';
+      x.title = '移除';
+      x.setAttribute('aria-label', '移除标签 ' + t.name);
+      x.textContent = '×';
+      x.onclick = () => removeTag(t.id);
+      chip.appendChild(x);
+    }
     box.appendChild(chip);
     // 隐藏域随选中态同步，保存时随表单提交
     const hid = document.createElement('input');

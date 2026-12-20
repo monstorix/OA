@@ -1,7 +1,7 @@
 {% extends "base_bs6.html" %}
 {% load static %}
 {% block title %}编辑稿件 · {{ site_name }}{% endblock %}
-{% block body_attrs %} data-doc-id="{{ doc_id }}" data-user-id="{{ current_user.id }}" data-collab="0" data-editor-page="1" data-doc-ver="{{ base_ver }}" data-row-ver="{{ row_ver }}"{% if doc_id %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
+{% block body_attrs %} data-doc-id="{{ doc_id }}" data-user-id="{{ current_user.id }}" data-collab="0" data-editor-page="1" data-read-only="{% if read_only %}1{% else %}0{% endif %}" data-doc-ver="{{ base_ver }}" data-row-ver="{{ row_ver }}"{% if doc_id and not read_only %} data-lock-url="{% url 'docs_edit_lock' doc_id %}"{% endif %}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'vendor/wangeditor/style.css' %}?v={{ asset_version }}">
@@ -9,19 +9,20 @@
 {% endblock %}
 
 {% block content %}
-<div class="doc-edit">
+<div class="doc-edit{% if read_only %} doc-readonly{% endif %}">
   <header class="app-page-header">
     <a class="app-page-back" id="docBack" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
       <i class="bi bi-arrow-left"></i>
     </a>
     <div class="app-page-headline">
-    <h1 class="app-page-title">{% if is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
+    <h1 class="app-page-title">{% if read_only %}查看稿件{% elif is_new %}新建稿件{% else %}编辑稿件{% endif %}{% if read_only %}<span class="badge badge-subtle theme-secondary ms-2 align-middle">只读</span>{% endif %}</h1>
     <span class="app-page-sub" id="draftStatus"
-          data-saved-text="{% if is_new %}尚未保存到服务器{% else %}已保存到服务器 · v{{ base_ver }}{% endif %}">
-      <i class="bi bi-hdd me-1" aria-hidden="true"></i><span id="draftStatusText">{% if is_new %}尚未保存到服务器{% else %}已保存到服务器 · v{{ base_ver }}{% endif %}</span>
+          data-saved-text="{% if read_only %}只读查看 · v{{ base_ver }}{% elif is_new %}尚未保存到服务器{% else %}已保存到服务器 · v{{ base_ver }}{% endif %}">
+      <i class="bi bi-hdd me-1" aria-hidden="true"></i><span id="draftStatusText">{% if read_only %}只读查看 · v{{ base_ver }}{% elif is_new %}尚未保存到服务器{% else %}已保存到服务器 · v{{ base_ver }}{% endif %}</span>
     </span>
     </div>
   <div class="app-page-actions">
+      {% if not read_only %}
       <div class="position-relative" id="draftBanner" hidden>
         <button type="button" class="btn-subtle theme-info btn-sm"
                 data-bs-toggle="menu" aria-expanded="false" title="查看本机草稿">
@@ -38,6 +39,7 @@
           </div>
         </div>
       </div>
+      {% endif %}
       {% if lock_others %}
         <div class="position-relative" id="editLockBanner">
           <button type="button" class="btn-subtle theme-warning btn-sm"
@@ -70,9 +72,11 @@
         </div>
       </div>
       {% endif %}
+      {% if not read_only %}
       <button class="btn-solid theme-primary btn-sm" type="submit" form="docForm">
         <i class="bi bi-check2-circle me-1"></i>保存到服务器
       </button>
+      {% endif %}
     </div>
   </header>
 
@@ -120,7 +124,7 @@
       <div class="col-12 lg:col-9 doc-left-col">
         <div class="doc-title-row mb-2">
           <input class="form-control" type="text" id="DocTitle" name="DocTitle" maxlength="100"
-                 placeholder="在此输入稿件标题" aria-label="稿件标题" value="{{ title }}">
+                 placeholder="在此输入稿件标题" aria-label="稿件标题" value="{{ title }}"{% if read_only %} readonly{% endif %}>
           {% if doc_id and history_latest %}
             <div class="doc-history-latest"
                  title="最近一次操作：{{ history_latest.full_time }} {{ history_latest.actor }} {{ history_latest.label }}">
@@ -139,7 +143,7 @@
         </div>
 
         <div class="editor-area card flex-grow-1 overflow-hidden mb-0">
-          <div id="toolbar-container" class="editor-toolbar border-bottom"></div>
+          <div id="toolbar-container" class="editor-toolbar border-bottom{% if read_only %} d-none{% endif %}"></div>
           <div id="editor-container" class="editor-body flex-grow-1 overflow-auto"></div>
           <div class="editor-status d-flex align-items-center justify-content-end gap-1 px-2 py-1 small fg-3 border-top bg-1" id="wordCountBar">
             <i class="bi bi-sigma me-1"></i>字数 <strong id="wordCountNum">0</strong>
@@ -278,11 +282,13 @@
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h6 mb-0">作者信息</h2>
+            {% if not read_only %}
             <button type="button" class="btn-outline theme-secondary btn-sm" id="repPickerOpen"
                     data-bs-toggle="dialog" data-bs-target="#repPickerModal"
                     aria-haspopup="dialog" aria-controls="repPickerModal">
               <i class="bi bi-people me-1" aria-hidden="true"></i>管理作者
             </button>
+            {% endif %}
           </div>
           <div id="repRows"><span class="small fg-3">加载中…</span></div>
           {{ rep_data|json_script:"repData" }}
@@ -293,13 +299,16 @@
         <div class="card card-body">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h6 mb-0">属性与标签</h2>
+            {% if not read_only %}
             <button type="button" class="btn-outline theme-secondary btn-sm" id="tagPickerOpen"
                     data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
                     aria-haspopup="dialog" aria-controls="tagPickerModal">
               <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>管理标签
             </button>
+            {% endif %}
           </div>
 
+          {% if not read_only %}
           <details class="doc-classify" id="classifyBox">
             <summary class="doc-classify-summary">
               <i class="bi bi-stars doc-classify-icon" aria-hidden="true"></i>
@@ -316,6 +325,7 @@
               <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺。</div>
             </div>
           </details>
+          {% endif %}
 
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="small fg-3 flex-shrink-0">平台</span>
@@ -323,7 +333,7 @@
               {% for item in platform_options %}
                 <label class="btn-check btn-outline theme-primary btn-sm doc-platform-opt"
                        style="--doc-platform-color: {{ item.color }};">
-                  <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}>
+                  <input type="radio" name="doctype" value="{{ item.code }}"{% if item.code == doc_platform_code %} checked{% endif %}{% if read_only %} disabled{% endif %}>
                   <i class="bi {{ item.icon }}" aria-hidden="true"></i>{{ item.label }}
                 </label>
               {% endfor %}

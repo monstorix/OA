@@ -143,8 +143,11 @@ def doc_edit_lock(request, doc_id: int):
     if not getattr(user, "is_authenticated", False):
         return JsonResponse({"ok": False}, status=401)
     act = (request.GET.get("act") or "").strip()
-    if act not in ("hb", "release") or not Doc.objects.filter(pk=doc_id).exists():
+    doc = Doc.objects.filter(pk=doc_id).first()
+    if act not in ("hb", "release") or doc is None:
         return JsonResponse({"ok": False}, status=400)
+    if not _own_ok(user, doc):
+        return JsonResponse({"ok": False, "msg": "只读账号不能登记编辑锁"}, status=403)
 
     now = datetime.now()
     tab_key = _tab_key(request)
@@ -366,11 +369,19 @@ def doc_edit(request, doc_id: int = 0):
     main_uid = user.id
     bound_ids: list[int] = []
     scores: dict[int, str] = {}
+    read_only = False
 
     if doc_id:
         doc = get_object_or_404(Doc, pk=doc_id)
         if not _own_ok(user, doc):
-            return redirect(reverse("docs_list") + "?denied=edit")
+            from core import scope as doc_scope
+
+            if not (
+                _rbac.has_perm(user, "docs.view")
+                and doc_scope.can_see(user, doc)
+            ):
+                return redirect(reverse("docs_list") + "?denied=edit")
+            read_only = True
 
         title = doc.title or ""
         # 正文按原样回填给编辑器（innerHTML），历史数据可能带脚本/事件属性，先洗一遍
@@ -610,6 +621,7 @@ def doc_edit(request, doc_id: int = 0):
         {
             "doc_id": doc_id,
             "is_new": doc_id == 0,
+            "read_only": read_only,
             "title": title,
             "content": content,
             "doc_type": doc_platform or current_platform["code"],
