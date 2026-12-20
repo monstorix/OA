@@ -126,12 +126,13 @@ python3 manage.py runserver 127.0.0.1:8802
   未删除过滤，新增 `landing_url` 落地页与返回入口治理、回收站入口按权限适配、迁移 0033 退役
   `docform.meta`/`tags.attach` 并保证 `rundown.edit → rundown.use`。
   **2026-12-20 后续 UI 调整**：只读编辑页移除与状态条重复的页头「只读」徽章；
-  权限设置页 5 个权限区块改为 BS6 竖排胶囊导航（图标 + 已选/本块权限计数）+ 标签面板，
-  移动端横向换行胶囊，控件与提交字段不变；回收站归回稿件库附属设施（移除独立子导航，
-  路由归入稿件库 matches，入口保留在稿件库页头）。
+  权限设置页 5 个权限区块改为 BS6 竖排胶囊导航（图标 + 本组权限计数）+ 标签面板，
+  移动端横向换行胶囊，控件与提交字段不变；回收站归回稿件库附属入口（移除独立子导航，
+  路由归入稿件库 matches，入口保留在稿件库页头）；界面文案复盘，清理权限 hint、说明与
+  旧称谓中的内部表述/照抄提示词措辞（如「附属设施」「权限位」与已退役旧称）。
 - **已知残留**：旧 Word 格式遗留的 **GB2312 字体信息乱码**暂不自动清洗；不影响稿件渲染
   （WangEditor 已有隔离），出现可见异常时再按单稿人工处理。
-- **测试基线**：默认 `267 passed / 1 skipped`；`-m integration` `230 passed`（含账号批量、权限治理、多组并集、批量指派、只读编辑页/入口与权限口径范围治理用例）；
+- **测试基线**：默认 `268 passed / 1 skipped`；`-m integration` `230 passed`（含账号批量、权限治理、多组并集、批量指派、只读编辑页/入口与权限口径范围治理用例）；
   `-m realdata --ds=oa.settings_postgres` 沿用上一轮 `104 passed`（本轮未重跑）；
   `manage.py check`、`schema_audit` 与 `makemigrations core --check --dry-run` 无问题。
 - **生产跑测试**：生产运行时只装 `requirements.txt`，**不含 pytest-django**。
