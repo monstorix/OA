@@ -1659,6 +1659,20 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .archive-log-table .log-count-cell { order: 6; font-size: .74rem; color: var(--bs-fg-3); }
   .archive-log-table > tbody > tr > td[colspan] { flex: 1 1 100%; }
 
+  /* 系统日志：时间/分类/操作人首行，摘要整行 */
+  .syslog-table.mobile-compact > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .2rem .5rem;
+  }
+  .syslog-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
+  .syslog-table .log-time-cell { order: 1; font-size: .74rem; color: var(--bs-fg-3); }
+  .syslog-table .log-cat-cell { order: 2; }
+  .syslog-table .log-user-cell { order: 3; font-size: .74rem; color: var(--bs-fg-3); }
+  .syslog-table .log-summary-cell { order: 4; flex: 1 1 100%; font-size: .84rem; }
+  .syslog-table > tbody > tr > td[colspan] { flex: 1 1 100%; }
+
   /* 回收站：标题整行，删除信息与操作同排 */
   .recycle-table.mobile-compact > tbody > tr {
     display: flex;

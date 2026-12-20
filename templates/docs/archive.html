@@ -14,6 +14,21 @@
   <span class="app-page-sub">冷备稿件归档与还原</span>
   </div>
   <div class="app-page-actions">
+    <form method="post" action="{% url 'archive_apply' %}" class="d-flex flex-wrap align-items-center gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="set_include">
+      <label class="switch" title="站点级开关：开启后稿件库、检索等默认查询将包含冷备稿">
+        <input type="checkbox" role="switch" id="inc" name="on" value="1"
+               {% if include_archived %}checked{% endif %}>
+      </label>
+      <label class="form-label small mb-0 text-nowrap" for="inc">列表与检索包含冷备</label>
+      <button class="btn-outline theme-secondary btn-sm" type="submit">保存</button>
+    </form>
+    <button type="button" class="btn-outline theme-secondary btn-sm"
+            data-bs-toggle="dialog" data-bs-target="#poolLogDialog"
+            aria-haspopup="dialog" aria-controls="poolLogDialog">
+      <i class="bi bi-clock-history me-1" aria-hidden="true"></i>操作记录
+    </button>
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#archiveHelp"
             aria-haspopup="dialog" aria-controls="archiveHelp"
@@ -209,70 +224,68 @@
   {% endif %}
 </section>
 
-{# ---------- 2. 历史：每次操作都留痕；全站「纳入查询」开关也记在这里 ---------- #}
-<section class="app-list">
-  <header class="app-list-head">
-    <h2 class="app-list-title">操作记录</h2>
-    <span class="app-list-hint">最近 {{ logs|length }} 条</span>
-    <form method="post" action="{% url 'archive_apply' %}" class="app-list-actions">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="set_include">
-      <label class="switch" title="站点级开关：开启后稿件库、检索等默认查询将包含冷备稿">
-        <input type="checkbox" role="switch" id="inc" name="on" value="1"
-               {% if include_archived %}checked{% endif %}>
-      </label>
-      <label class="form-label small mb-0" for="inc">列表与检索包含冷备</label>
-      <button class="btn-outline theme-secondary btn-sm" type="submit">保存</button>
-    </form>
-  </header>
-  <div class="table-responsive">
-    <table class="table table-hover table-sm app-table app-stack-table md:table-stacked mobile-compact archive-log-table">
-      <thead>
-        <tr>
-          <th scope="col" class="w-9-5">时间</th>
-          <th scope="col" class="w-7">操作人</th>
-          <th scope="col" class="w-7">动作</th>
-          <th scope="col" class="col-title">条件</th>
-          <th scope="col" class="text-nowrap w-4-5">篇数</th>
-          <th scope="col" class="w-5-5">复核</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for log in logs %}
-        <tr>
-          <td class="text-nowrap log-time-cell" data-cell="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
-          <td class="log-user-cell" data-cell="操作人"><span class="mobile-inline-label">操作人 </span>{{ log.user_name|default:"—" }}</td>
-          <td class="log-action-cell" data-cell="动作">
-            {% if log.action == "archive" %}
-              <span class="badge badge-subtle theme-warning">{{ log.action_label }}</span>
-            {% elif log.action == "restore" %}
-              <span class="badge badge-subtle theme-success">{{ log.action_label }}</span>
-            {% else %}
-              <span class="badge badge-subtle theme-info">{{ log.action_label }}</span>
-            {% endif %}
-          </td>
-          <td class="col-title log-cond-cell" data-cell="条件">
-            {{ log.cond_text }}
-            {% if log.reporter_names %}<span class="fg-3 small">（{{ log.reporter_names }}）</span>{% endif %}
-            <span class="fg-3 small">· {{ log.mode_label }}</span>
-          </td>
-          <td class="text-nowrap log-count-cell" data-cell="篇数"><span class="mobile-inline-label">篇数 </span>{{ log.doc_count }}</td>
-          <td class="log-reuse-cell" data-cell="复核">
-            {% if log.reuse_qs %}
-              <a class="btn-subtle theme-secondary btn-sm" href="{% url 'archive_view' %}?{{ log.reuse_qs }}"
-                 title="用本次操作的条件重新打开">复用条件</a>
-            {% else %}
-              <span class="fg-3 small">—</span>
-            {% endif %}
-          </td>
-        </tr>
-        {% empty %}
-        <tr><td colspan="6" class="fg-3">暂无操作记录。执行归档或还原后将在此记录。</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+<dialog class="dialog dialog-lg dialog-scrollable" id="poolLogDialog" aria-labelledby="poolLogLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="poolLogLabel">存储池操作记录</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
-</section>
+  <div class="dialog-body">
+    <p class="app-inline-note">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <span>显示最近 {{ logs|length }} 条操作；更早的记录可在「系统日志」中查看。</span>
+    </p>
+    <div class="table-responsive">
+      <table class="table table-hover table-sm app-table app-stack-table md:table-stacked mobile-compact archive-log-table">
+        <thead>
+          <tr>
+            <th scope="col" class="w-9-5">时间</th>
+            <th scope="col" class="w-9">操作</th>
+            <th scope="col" class="col-title">条件</th>
+            <th scope="col" class="text-nowrap w-4-5">篇数</th>
+            <th scope="col" class="w-5-5">复核</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+          <tr>
+            <td class="text-nowrap log-time-cell" data-cell="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+            <td class="log-action-cell" data-cell="操作">
+              {% if log.action == "archive" %}
+                <span class="badge badge-subtle theme-warning">{{ log.action_label }}</span>
+              {% elif log.action == "restore" %}
+                <span class="badge badge-subtle theme-success">{{ log.action_label }}</span>
+              {% else %}
+                <span class="badge badge-subtle theme-info">{{ log.action_label }}</span>
+              {% endif %}
+              <span class="fg-3 small d-block">{{ log.user_name|default:"—" }}</span>
+            </td>
+            <td class="col-title log-cond-cell" data-cell="条件">
+              {{ log.cond_text }}
+              {% if log.reporter_names %}<span class="fg-3 small">（{{ log.reporter_names }}）</span>{% endif %}
+              <span class="fg-3 small">· {{ log.mode_label }}</span>
+            </td>
+            <td class="text-nowrap log-count-cell" data-cell="篇数"><span class="mobile-inline-label">篇数 </span>{{ log.doc_count }}</td>
+            <td class="log-reuse-cell" data-cell="复核">
+              {% if log.reuse_qs %}
+                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'archive_view' %}?{{ log.reuse_qs }}"
+                   title="用本次操作的条件重新打开">复用条件</a>
+              {% else %}
+                <span class="fg-3 small">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center py-4 fg-3">暂无操作记录。执行归档或还原后将在此显示。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'system_logs' %}?category=pool">查看全部日志</a>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+  </div>
+</dialog>
 
 <dialog class="dialog dialog-scrollable" id="archiveHelp" aria-labelledby="archiveHelpLabel">
   <div class="dialog-header">
@@ -281,10 +294,10 @@
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>冷备稿件不参与稿件列表与检索；管理员可在「站点设置」中开启「纳入查询」以显示冷备稿件。</li>
+      <li>冷备稿件不参与稿件列表与检索；可在本页开启「列表与检索包含冷备」。</li>
       <li>「按记者」视图勾选记者后批量归档；「按日期」视图先查询命中，再选择移入冷备或移回热区。</li>
       <li>按日期查询时结束日含当天，且仅统计未删除稿件。</li>
-      <li>每次归档或还原均记入下方台账，台账仅记录操作条件、不含稿件列表；可点击「复用条件」按原条件重新打开。</li>
+      <li>每次归档、还原或开关调整都会记录操作日志；点击「操作记录」可查看最近记录并按原条件重新打开，更早记录在「系统日志」中查看。</li>
     </ul>
   </div>
   <div class="dialog-footer">

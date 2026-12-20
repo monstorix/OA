@@ -10,6 +10,7 @@ from core import (
     roles_views,
     score_views,
     search_views,
+    syslog_views,
     user_views,
     views,
 )
@@ -37,6 +38,7 @@ urlpatterns = [
     path("roles/", roles_views.roles_page, name="roles_page"),
     path("review/", review_views.review_flows, name="review_flows"),
     path("manage/", user_views.manage_home, name="manage_home"),
+    path("logs/", syslog_views.system_logs, name="system_logs"),
     path("site/", user_views.site_settings, name="site_settings"),
     path("api-tokens/", apitoken_views.api_tokens, name="api_tokens"),
     path("api-tokens/new/", apitoken_views.api_token_new, name="api_token_new"),

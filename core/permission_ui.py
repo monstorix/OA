@@ -134,7 +134,7 @@ UI_BLOCKS: tuple[dict, ...] = (
         "icon": "bi-gear",
         "items": (
             {"kind": "switch", "key": "sysinfo.view", "label": "管理概览",
-             "hint": "进入管理概览页与运行环境信息"},
+             "hint": "进入管理概览、系统日志与运行环境信息"},
             {"kind": "switch", "key": "users.manage", "label": "账号管理",
              "hint": "新增、编辑、删除账号，以及按账号批量归档或还原稿件"},
             {"kind": "switch", "key": "roles.manage", "label": "权限设置",

@@ -1,0 +1,107 @@
+{% extends "base_bs6.html" %}
+{% block title %}系统日志 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  {% if 'sysinfo.view' in permissions %}
+    <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
+      <i class="bi bi-arrow-left"></i>
+    </a>
+  {% endif %}
+  <div class="app-page-headline">
+    <h1 class="app-page-title">系统日志</h1>
+    <span class="app-page-sub">全站管理操作与系统变更记录</span>
+  </div>
+  <div class="app-page-actions">
+    <button class="btn-solid theme-primary btn-sm" type="button" data-reload>
+      <i class="bi bi-arrow-clockwise me-1"></i>刷新数据
+    </button>
+  </div>
+</header>
+
+{% if filter_error %}
+  {% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=filter_error only %}
+{% endif %}
+
+<form class="app-toolbar" method="get" action="{{ page_url }}">
+  <div class="app-toolbar-main">
+    <div class="input-group input-group-sm app-toolbar-search">
+      <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+      <input class="form-control" type="text" name="q" value="{{ q }}"
+             placeholder="搜索操作内容、对象或操作人" aria-label="搜索操作内容、对象或操作人">
+      <button class="btn-solid theme-primary" type="submit">筛选</button>
+    </div>
+    <select class="form-control form-control-sm w-auto" name="category" aria-label="日志分类">
+      {% for item in category_options %}
+        <option value="{{ item.key }}"{% if item.key == category %} selected{% endif %}>{{ item.label }}</option>
+      {% endfor %}
+    </select>
+    <input class="form-control form-control-sm w-auto" type="text" name="actor" value="{{ actor }}"
+           placeholder="操作人" aria-label="按操作人筛选">
+    <div class="d-flex flex-wrap align-items-center gap-1">
+      <label class="form-label small mb-0 text-nowrap" for="logFrom">日期</label>
+      <input class="form-control form-control-sm max-w-11" type="date" id="logFrom" name="from"
+             value="{{ date_from }}" aria-label="起始日期">
+      <span class="fg-3 small">至</span>
+      <input class="form-control form-control-sm max-w-11" type="date" id="logTo" name="to"
+             value="{{ date_to }}" aria-label="结束日期">
+    </div>
+    {% if has_filter %}
+      <a class="btn-text theme-secondary btn-sm ms-auto" href="{{ page_url }}">清除条件</a>
+    {% endif %}
+  </div>
+</form>
+
+<section class="app-list">
+  <header class="app-list-head">
+    <h2 class="app-list-title">操作记录</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ total }} 条</span>
+    {% if has_filter %}
+      <span class="app-list-hint">已按当前条件筛选</span>
+    {% endif %}
+  </header>
+
+  <div class="table-responsive">
+    <table class="table table-hover table-sm app-table app-table--compact app-stack-table md:table-stacked mobile-compact syslog-table">
+      <thead>
+        <tr>
+          <th scope="col" class="w-9-5">时间</th>
+          <th scope="col" class="w-7">操作人</th>
+          <th scope="col" class="w-6">分类</th>
+          <th scope="col" class="col-title">操作内容</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="text-nowrap log-time-cell" data-cell="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="log-user-cell" data-cell="操作人"><span class="mobile-inline-label">操作人 </span>{{ log.actor_display }}</td>
+          <td class="log-cat-cell" data-cell="分类">
+            <span class="badge badge-subtle {{ log.category_tone }}">{{ log.category_label }}</span>
+          </td>
+          <td class="col-title log-summary-cell" data-cell="操作内容">
+            {{ log.summary }}
+            {% if log.target_label and log.target_label not in log.summary %}
+              <span class="fg-3 small d-block">对象：{{ log.target_label }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="4" class="text-center py-4 fg-3">
+            {% if has_filter %}
+              没有符合当前条件的系统操作记录。
+            {% else %}
+              暂无系统操作记录。完成站点设置、账号权限或内容资源等管理操作后，将在这里留下记录。
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if logs %}
+    {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条记录" %}
+  {% endif %}
+</section>
+{% endblock %}

@@ -337,6 +337,15 @@ def api_token_edit(request, token_id: int):
                     message, danger = str(exc), True
                     form = token_form.page_data()
 
+    audit_rows = list(ApiTokenAudit.objects.filter(token_id=token_id)[:10])
+    action_labels = {
+        "create": "签发",
+        "update": "编辑",
+        "rotate": "轮换明文",
+        "revoke": "吊销",
+    }
+    for log in audit_rows:
+        log.action_label = action_labels.get(log.action, log.action)
     context = _form_context(form)
     context.update({
         "token": row,
@@ -345,6 +354,6 @@ def api_token_edit(request, token_id: int):
         "message": message,
         "danger": danger,
         "show": show,
-        "audit": list(ApiTokenAudit.objects.filter(token_id=token_id)[:10]),
+        "audit": audit_rows,
     })
     return render(request, "users/api_token_edit.html", context)

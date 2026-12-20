@@ -78,7 +78,7 @@
         {% for log in audit %}
           <tr>
             <td class="text-nowrap">{{ log.created_at|date:"Y-m-d H:i:s" }}</td>
-            <td>{{ log.action }}</td>
+            <td>{{ log.action_label }}</td>
             <td>{{ log.actor_name|default:"-" }}</td>
           </tr>
         {% endfor %}
