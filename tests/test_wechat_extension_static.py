@@ -78,3 +78,46 @@ def test_content_script_only_writes_real_editor_and_uses_official_api():
     assert "mp_editor_get_isready" in bridge
     # 外层编辑器容器绝不能作为写入目标
     assert "el.id === 'js_editor'" in content
+
+
+def test_title_insert_targets_visible_prosemirror_editor():
+    content = _read("wechat-content.js")
+    # 新版公众号标题是独立的 ProseMirror 编辑器；隐藏的 textarea#title 只是同步字段。
+    assert "findTitleEditor" in content
+    assert "title-editor__input" in content
+    assert "#js_title_main" in content
+    assert ".js_title_main" in content
+    assert "findTitleTarget" in content
+    assert "titleTextOf" in content
+    assert "doc.execCommand('insertText'" in content
+    # 不能再用 #title 的 value 作为写入成功的唯一依据。
+    assert "result.titleSet = setTitle(titleTarget" in content
+
+
+def test_panel_separates_workspace_settings_and_uses_oa_surface_tokens():
+    html = _read("panel.html")
+    css = _read("panel.css")
+    assert 'id="workspaceView"' in html
+    assert 'id="settingsBox" hidden' in html
+    assert 'id="selectedBox" hidden' in html
+    assert 'id="listStatus"' in html
+    assert 'id="resultCount"' in html
+    # 设置不再常驻工作区，检测条与列表、插入区分离
+    assert html.index('id="editorState"') < html.index('id="workspaceView"')
+    assert html.index('id="workspaceView"') < html.index('id="settingsBox"')
+    assert '#1d5caf' in css and '#e8eff9' in css
+    assert '--app-navbar-gradient' in css
+
+
+def test_panel_requests_descending_docs_and_guards_double_insert():
+    js = _read("panel.js")
+    content = _read("wechat-content.js")
+    assert "params.append('sort', 'id')" in js
+    assert "params.append('dir', 'desc')" in js
+    assert "params.append('page_size', '30')" in js
+    # 点击插入后先置 busy，再等待渲染，防止并发发送两次插入指令
+    assert "if (state.inserting) { return; }\n    state.inserting = true;" in js
+    assert "bodyInsertBusy" in content
+    assert "insertChanged" in content and "replaceChanged" in content
+    assert "waitForEditorChange" in content
+    assert "after !== before, changed: after !== before, prevented: prevented" not in content

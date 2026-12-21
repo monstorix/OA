@@ -93,7 +93,7 @@
 | `status` / `type` / `reporter` / `tag` | 与站内筛选同义 |
 | `updated_since` | `COALESCE(modtime, DocData) >=` 该时间（增量同步；历史稿件 `modtime` 为空时回落 `DocData`） |
 | `include_deleted` | `1` 时包含回收站（同步删除用；返回 `deleted_at`） |
-| `order` | 固定 `id asc`（增量稳定）；`updated_since` 时改用 `COALESCE(modtime, DocData), id` |
+| `sort` / `dir` | `sort` 仅支持 `id`；`dir` 为 `asc`（默认）或 `desc`；`updated_since` 增量查询始终按 `COALESCE(modtime, DocData), id` 排序 |
 
 `data`：
 

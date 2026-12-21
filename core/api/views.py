@@ -182,6 +182,12 @@ def docs_list(request):
     )
     include_deleted = _include_deleted(request)
     updated_since = datetime_param(request, "updated_since")
+    sort = (request.GET.get("sort") or "id").strip()
+    if sort != "id":
+        raise ApiParamError("sort 仅支持 id")
+    direction = (request.GET.get("dir") or "asc").strip().lower()
+    if direction not in ("asc", "desc"):
+        raise ApiParamError("dir 只能是 asc 或 desc")
 
     qs = _doc_queryset(include_deleted, request.api_scope).defer("content", "plain")
     qs = _apply_filters(qs, request)
@@ -191,7 +197,7 @@ def docs_list(request):
         qs = qs.filter(updated_at__gte=updated_since)
         qs = qs.order_by("updated_at", "id")
     else:
-        qs = qs.order_by("id")
+        qs = qs.order_by("id" if direction == "asc" else "-id")
 
     total = qs.count()
     offset = (page - 1) * page_size

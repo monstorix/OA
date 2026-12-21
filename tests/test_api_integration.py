@@ -224,6 +224,21 @@ def test_docs_list_invalid_page_size(db, token):
     assert _body(response)["error"]["code"] == "invalid_param"
 
 
+def test_docs_list_sort_descending(db, token, sample):
+    body = _body(_client(token).get("/api/v1/docs", {"sort": "id", "dir": "desc"}))
+    ids = [item["id"] for item in body["data"]["items"]]
+    assert ids == sorted(ids, reverse=True)
+    assert ids[0] == sample["other"].id
+    assert ids[-1] == sample["doc"].id
+
+
+def test_docs_list_invalid_sort_params(db, token):
+    for params in ({"sort": "title"}, {"sort": "id", "dir": "sideways"}):
+        response = _client(token).get("/api/v1/docs", params)
+        assert response.status_code == 400
+        assert _body(response)["error"]["code"] == "invalid_param"
+
+
 def test_docs_list_keyword_search(db, token, sample):
     response = _client(token).get("/api/v1/docs", {"q": "测试"})
     assert response.status_code == 200

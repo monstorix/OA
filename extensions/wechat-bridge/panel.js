@@ -21,8 +21,10 @@
 
   var els = {
     setupWarning: document.getElementById('setupWarning'),
+    workspaceView: document.getElementById('workspaceView'),
     settingsBox: document.getElementById('settingsBox'),
     settingsForm: document.getElementById('settingsForm'),
+    closeSettings: document.getElementById('closeSettings'),
     baseUrl: document.getElementById('baseUrl'),
     token: document.getElementById('token'),
     settingsStatus: document.getElementById('settingsStatus'),
@@ -33,10 +35,13 @@
     statusFilter: document.getElementById('statusFilter'),
     searchBtn: document.getElementById('searchBtn'),
     docList: document.getElementById('docList'),
+    listStatus: document.getElementById('listStatus'),
+    resultCount: document.getElementById('resultCount'),
     pager: document.getElementById('pager'),
     prevPage: document.getElementById('prevPage'),
     nextPage: document.getElementById('nextPage'),
     pageInfo: document.getElementById('pageInfo'),
+    selectedBox: document.getElementById('selectedBox'),
     selectedTitle: document.getElementById('selectedTitle'),
     themeSelect: document.getElementById('themeSelect'),
     refreshThemes: document.getElementById('refreshThemes'),
@@ -62,6 +67,12 @@
     els.settingsStatus.className = 'status' + (tone ? ' ' + tone : '');
   }
 
+  function setListStatus(message, tone) {
+    if (!els.listStatus) { return; }
+    els.listStatus.textContent = message || '';
+    els.listStatus.className = 'list-status' + (tone ? ' ' + tone : '');
+  }
+
   function setEditorState(message, tone) {
     if (!els.editorState) { return; }
     els.editorState.textContent = message || '';
@@ -80,6 +91,17 @@
     if (parsed.pathname && parsed.pathname !== '/') { throw new Error('请填写站点根地址，不要包含路径。'); }
     if (parsed.hostname === 'mp.weixin.qq.com') { throw new Error('请填写 OA 系统地址，不能填写公众号地址。'); }
     return parsed.origin.replace(/\/+$/, '');
+  }
+
+  function setSettingsView(open) {
+    els.settingsBox.hidden = !open;
+    els.workspaceView.hidden = open;
+    els.toggleSettings.setAttribute('aria-expanded', open ? 'true' : 'false');
+    els.toggleSettings.textContent = open ? '返回稿件' : '设置';
+  }
+
+  function updateSelectedVisibility() {
+    if (els.selectedBox) { els.selectedBox.hidden = !state.selected; }
   }
 
   function hasSettings() {
@@ -152,6 +174,7 @@
       updatePager();
       updateNotes(null);
       updateButtons();
+      updateSelectedVisibility();
     }
     await refreshThemes();
     var ok = await search(1);
@@ -222,17 +245,40 @@
       var title = document.createElement('span');
       title.className = 'doc-item-title';
       title.textContent = item.title || ('稿件 #' + item.id);
+      button.appendChild(title);
+
       var meta = document.createElement('span');
       meta.className = 'doc-item-meta';
-      var parts = ['#' + item.id];
+      var parts = [];
+      if (item.reporter && item.reporter.name) { parts.push(item.reporter.name); }
       if (item.platform && item.platform.name) { parts.push(item.platform.name); }
-      if (item.gjdata) { parts.push(item.gjdata); }
       if (item.status !== undefined && STATUS_TEXT[String(item.status)]) {
         parts.push(STATUS_TEXT[String(item.status)]);
       }
+      parts.push('#' + item.id);
       meta.textContent = parts.join(' · ');
-      button.appendChild(title);
       button.appendChild(meta);
+
+      var meta2Parts = [];
+      if (item.gjdata) { meta2Parts.push('播出 ' + item.gjdata); }
+      if (item.review_stage) { meta2Parts.push(item.review_stage); }
+      if (item.updated_at) { meta2Parts.push('更新 ' + item.updated_at); }
+      if (meta2Parts.length) {
+        var meta2 = document.createElement('span');
+        meta2.className = 'doc-item-meta';
+        meta2.textContent = meta2Parts.join(' · ');
+        button.appendChild(meta2);
+      }
+
+      var tags = (item.tags || []).map(function (tag) {
+        return tag && tag.name;
+      }).filter(Boolean);
+      if (tags.length) {
+        var tagLine = document.createElement('span');
+        tagLine.className = 'doc-item-tags';
+        tagLine.textContent = tags.join(' / ');
+        button.appendChild(tagLine);
+      }
       button.addEventListener('click', function () { selectDoc(item); });
       els.docList.appendChild(button);
     });
@@ -251,12 +297,15 @@
     var seq = ++state.searchSeq;
     var params = new URLSearchParams();
     params.append('page', String(state.page));
-    params.append('page_size', '20');
+    params.append('page_size', '30');
+    params.append('sort', 'id');
+    params.append('dir', 'desc');
     var keyword = String(els.keyword.value || '').trim();
     if (keyword) { params.append('q', keyword); }
     var status = els.statusFilter.value;
     if (status !== '') { params.append('status', status); }
-    setStatus('正在搜索稿件...');
+    setListStatus('正在搜索稿件…');
+    els.resultCount.textContent = '正在加载…';
     try {
       var payload = await apiRequest('/api/v1/docs?' + params.toString());
       if (seq !== state.searchSeq) { return false; }
@@ -269,14 +318,20 @@
         state.renderSeq += 1;
         els.selectedTitle.textContent = '未选择';
         updateNotes(null);
+        updateSelectedVisibility();
       }
       renderDocList();
       updatePager();
       updateButtons();
-      setStatus('找到 ' + ((payload.meta && payload.meta.total) || state.items.length) + ' 篇稿件。');
+      var total = (payload.meta && payload.meta.total) || state.items.length;
+      els.resultCount.textContent = '共 ' + total + ' 篇';
+      setListStatus('');
       return true;
     } catch (error) {
-      if (seq === state.searchSeq) { setStatus(error.message || '搜索失败。', 'error'); }
+      if (seq === state.searchSeq) {
+        els.resultCount.textContent = '加载失败';
+        setListStatus(error.message || '搜索失败。', 'error');
+      }
       return false;
     }
   }
@@ -396,6 +451,7 @@
     state.renderKey = '';
     state.renderSeq += 1;
     els.selectedTitle.textContent = item.title || ('稿件 #' + item.id);
+    updateSelectedVisibility();
     renderDocList();
     updateNotes(null);
     updateButtons();
@@ -437,26 +493,26 @@
   async function insertPart(part) {
     if (!state.selected) { setStatus('请先选择稿件。', 'error'); return; }
     if (state.inserting) { return; }
-    var data;
-    if (part === 'title') {
-      if (!String(state.selected.title || '').trim()) {
-        setStatus('稿件没有标题，无法插入。', 'error');
-        return;
-      }
-      data = { title: state.selected.title || '' };
-    } else {
-      var key = renderCacheKey();
-      data = state.renderKey === key ? state.render : null;
-      if (!data) { data = await renderSelected(); }
-      if (!data) { return; }
-      if (!data.body_html || (data.stats && data.stats.empty)) {
-        setStatus('正文为空，无法插入。', 'error');
-        return;
-      }
-    }
     state.inserting = true;
     updateButtons();
     try {
+      var data;
+      if (part === 'title') {
+        if (!String(state.selected.title || '').trim()) {
+          setStatus('稿件没有标题，无法插入。', 'error');
+          return;
+        }
+        data = { title: state.selected.title || '' };
+      } else {
+        var key = renderCacheKey();
+        data = state.renderKey === key ? state.render : null;
+        if (!data) { data = await renderSelected(); }
+        if (!data) { return; }
+        if (!data.body_html || (data.stats && data.stats.empty)) {
+          setStatus('正文为空，无法插入。', 'error');
+          return;
+        }
+      }
       var replace = els.replaceBody.checked;
       var tab = await activeWechatTab();
       var response = await api.tabs.sendMessage(tab.id, {
@@ -537,24 +593,20 @@
     setStatus('已复制正文，可直接粘贴到公众号编辑器。', 'ok');
   }
 
-  function syncSettingsToggle() {
-    els.toggleSettings.setAttribute('aria-expanded', els.settingsBox.open ? 'true' : 'false');
-  }
-
   function bindEvents() {
     els.toggleSettings.addEventListener('click', function () {
-      els.settingsBox.open = !els.settingsBox.open;
-      syncSettingsToggle();
+      setSettingsView(els.settingsBox.hidden);
     });
-    els.settingsBox.addEventListener('toggle', syncSettingsToggle);
+    if (els.closeSettings) {
+      els.closeSettings.addEventListener('click', function () { setSettingsView(false); });
+    }
     els.settingsForm.addEventListener('submit', function (event) {
       event.preventDefault();
       setSettingsStatus('正在连接...');
       saveSettings().then(function () {
         setSettingsStatus('连接设置已保存。', 'ok');
         els.setupWarning.hidden = true;
-        els.settingsBox.open = false;
-        syncSettingsToggle();
+        setSettingsView(false);
       }).catch(function (error) {
         setSettingsStatus(error.message || '连接失败。', 'error');
       });
@@ -568,7 +620,7 @@
     els.nextPage.addEventListener('click', function () { if (state.page < state.pages) { search(state.page + 1); } });
     els.refreshThemes.addEventListener('click', function () {
       refreshThemes().catch(function (error) {
-        setStatus(error.message || '主题列表加载失败。', 'error');
+        setListStatus(error.message || '主题列表加载失败。', 'error');
       });
     });
     els.themeSelect.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
@@ -607,33 +659,34 @@
       setSettingsStatus('读取设置失败。', 'error');
     }
     if (!hasSettings()) {
-      els.settingsBox.open = true;
+      setSettingsView(true);
       els.setupWarning.hidden = false;
-      syncSettingsToggle();
       updatePager();
+      updateButtons();
+      updateSelectedVisibility();
       return;
     }
-    els.settingsBox.open = false;
     els.setupWarning.hidden = true;
-    syncSettingsToggle();
+    setSettingsView(false);
+    updateSelectedVisibility();
     if (!(await hasOriginPermission(state.settings.baseUrl))) {
-      els.settingsBox.open = true;
-      syncSettingsToggle();
+      setSettingsView(true);
       setSettingsStatus('扩展尚未获得访问 ' + state.settings.baseUrl +
         ' 的权限，请重新保存设置并在提示中允许站点访问。', 'error');
       updatePager();
       updateButtons();
+      updateSelectedVisibility();
       return;
     }
     try {
       await refreshThemes();
     } catch (error) {
-      setStatus(error.message || '主题列表加载失败。', 'error');
-      els.settingsBox.open = true;
+      setListStatus(error.message || '主题列表加载失败。', 'error');
+      setSettingsView(true);
     }
     refreshEditorStatus();
     var ok = await search(1);
-    if (!ok) { setStatus('稿件列表加载失败，请检查设置或稍后重试。', 'error'); }
+    if (!ok) { setListStatus('稿件列表加载失败，请检查设置或稍后重试。', 'error'); }
   }
 
   init();

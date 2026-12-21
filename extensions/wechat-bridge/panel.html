@@ -7,95 +7,111 @@
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-  <header class="panel-head">
-    <div>
+  <header class="app-panel-header">
+    <div class="app-panel-heading">
       <h1>OA 公众号排版</h1>
-      <p class="muted">检索稿件、应用主题并插入到当前公众号编辑器</p>
+      <span class="app-panel-sub">稿件与排版</span>
     </div>
-    <button type="button" class="panel-btn panel-btn--ghost" id="toggleSettings"
+    <button type="button" class="btn btn-outline theme-secondary btn-sm header-action" id="toggleSettings"
             aria-expanded="false" aria-controls="settingsBox">设置</button>
   </header>
+
+  <div class="editor-bar" aria-live="polite">
+    <div class="editor-state" id="editorState">正在检测公众号编辑器…</div>
+    <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="refreshEditor"
+            aria-label="重新检测公众号编辑器">重新检测</button>
+  </div>
 
   <div class="warning" id="setupWarning" hidden>
     请先填写 OA 地址和 API 令牌。
   </div>
 
-  <details class="panel-card settings" id="settingsBox">
-    <summary>连接设置</summary>
+  <main class="workspace" id="workspaceView">
+    <section class="toolbar" aria-label="稿件筛选">
+      <div class="search-row">
+        <input id="keyword" class="form-control" type="search" placeholder="按标题搜索稿件"
+               autocomplete="off" aria-label="按标题搜索稿件">
+        <select id="statusFilter" class="form-select" aria-label="稿件状态">
+          <option value="">全部状态</option>
+          <option value="1">已通过</option>
+          <option value="0">未审</option>
+          <option value="2">未通过</option>
+        </select>
+      </div>
+      <div class="toolbar-actions">
+        <button type="button" class="btn btn-solid theme-primary btn-sm" id="searchBtn">搜索</button>
+        <span class="result-count muted" id="resultCount" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="doc-list-wrap" aria-label="稿件列表">
+      <div class="list-status" id="listStatus" aria-live="polite"></div>
+      <div class="doc-list" id="docList"></div>
+      <div class="pager" id="pager" hidden>
+        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="prevPage">上一页</button>
+        <span class="muted panel-small" id="pageInfo"></span>
+        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="nextPage">下一页</button>
+      </div>
+    </section>
+
+    <section class="compose" id="selectedBox" hidden aria-label="当前稿件插入">
+      <div class="compose-head">
+        <div class="compose-head-main">
+          <span class="compose-kicker">当前稿件</span>
+          <div class="selected-title" id="selectedTitle">未选择</div>
+        </div>
+        <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="refreshThemes">刷新主题</button>
+      </div>
+
+      <div class="compose-row">
+        <label class="form-label" for="themeSelect">主题</label>
+        <select id="themeSelect" class="form-select form-select-sm">
+          <option value="">自动匹配</option>
+        </select>
+      </div>
+
+      <details class="compose-options" id="insertOptions">
+        <summary>插入选项</summary>
+        <div class="checks">
+          <label class="panel-check"><input type="checkbox" id="stripMarkers" checked> 移除段首标记</label>
+          <label class="panel-check"><input type="checkbox" id="replaceBody"> 整篇替换正文</label>
+        </div>
+        <details class="filters">
+          <summary>内容过滤</summary>
+          <div class="checks vertical">
+            <label class="panel-check"><input type="checkbox" data-role="lead"> 排除导语</label>
+            <label class="panel-check"><input type="checkbox" data-role="sync"> 排除同期声</label>
+            <label class="panel-check"><input type="checkbox" data-role="scene"> 排除现场声</label>
+            <label class="panel-check"><input type="checkbox" data-role="signature"> 排除署名</label>
+          </div>
+        </details>
+      </details>
+
+      <div class="actions">
+        <button type="button" class="btn btn-solid theme-primary btn-sm" id="insertTitle" disabled>插入标题</button>
+        <button type="button" class="btn btn-solid theme-primary btn-sm" id="insertBody" disabled>插入正文</button>
+        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="copyBody" disabled>复制正文</button>
+      </div>
+      <div class="notes" id="notes"></div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <section class="settings-view" id="settingsBox" hidden aria-label="连接设置">
+    <div class="settings-head">
+      <h2>连接设置</h2>
+      <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="closeSettings">返回稿件</button>
+    </div>
     <form id="settingsForm">
-      <label for="baseUrl">OA 地址</label>
-      <input id="baseUrl" type="url" placeholder="请输入本系统地址，例如 https://oa.example.com" autocomplete="off">
-      <label for="token">API 令牌</label>
-      <input id="token" type="password" placeholder="在 OA「API 管理」签发，权限选择稿件元数据与稿件正文" autocomplete="off">
-      <div class="panel-row">
-        <button type="submit" class="panel-btn panel-btn--primary">保存并连接</button>
+      <label class="form-label" for="baseUrl">OA 地址</label>
+      <input id="baseUrl" class="form-control" type="url" placeholder="https://oa.example.com" autocomplete="off">
+      <label class="form-label" for="token">API 令牌</label>
+      <input id="token" class="form-control" type="password" placeholder="在 OA「API 管理」签发" autocomplete="off">
+      <div class="settings-actions">
+        <button type="submit" class="btn btn-solid theme-primary btn-sm">保存并连接</button>
         <span class="status" id="settingsStatus"></span>
       </div>
     </form>
-  </details>
-
-  <section class="panel-card search">
-    <div class="search-row">
-      <input id="keyword" type="search" placeholder="按标题搜索稿件" autocomplete="off" aria-label="按标题搜索稿件">
-      <select id="statusFilter" aria-label="稿件状态">
-        <option value="">全部状态</option>
-        <option value="1">已通过</option>
-        <option value="0">未审</option>
-        <option value="2">未通过</option>
-      </select>
-      <button type="button" class="panel-btn panel-btn--primary" id="searchBtn">搜索</button>
-    </div>
-    <div class="doc-list" id="docList"></div>
-    <div class="pager" id="pager" hidden>
-      <button type="button" class="panel-btn panel-btn--ghost" id="prevPage">上一页</button>
-      <span class="muted" id="pageInfo"></span>
-      <button type="button" class="panel-btn panel-btn--ghost" id="nextPage">下一页</button>
-    </div>
-  </section>
-
-  <section class="panel-card editor" id="editorBox">
-    <div class="panel-row">
-      <div class="editor-state" id="editorState" aria-live="polite">正在检测公众号编辑器…</div>
-      <button type="button" class="panel-btn panel-btn--ghost" id="refreshEditor">重新检测</button>
-    </div>
-  </section>
-
-  <section class="panel-card selected" id="selectedBox">
-    <div class="selected-head">
-      <div>
-        <div class="muted panel-small">当前稿件</div>
-        <div class="selected-title" id="selectedTitle">未选择</div>
-      </div>
-      <button type="button" class="panel-btn panel-btn--ghost" id="refreshThemes" title="刷新主题列表">刷新主题</button>
-    </div>
-
-    <label for="themeSelect">主题</label>
-    <select id="themeSelect">
-      <option value="">自动匹配（按稿件平台与标签选择）</option>
-    </select>
-
-    <div class="checks">
-      <label class="panel-check"><input type="checkbox" id="stripMarkers" checked> 移除段首标记</label>
-      <label class="panel-check"><input type="checkbox" id="replaceBody"> 整篇替换正文（未勾选时插入到当前光标位置）</label>
-    </div>
-
-    <details class="filters">
-      <summary>内容过滤</summary>
-      <div class="checks vertical">
-        <label class="panel-check"><input type="checkbox" data-role="lead"> 排除导语</label>
-        <label class="panel-check"><input type="checkbox" data-role="sync"> 排除同期声</label>
-        <label class="panel-check"><input type="checkbox" data-role="scene"> 排除现场声</label>
-        <label class="panel-check"><input type="checkbox" data-role="signature"> 排除署名</label>
-      </div>
-    </details>
-
-    <div class="actions">
-      <button type="button" class="panel-btn panel-btn--primary" id="insertTitle" disabled>插入标题</button>
-      <button type="button" class="panel-btn panel-btn--primary" id="insertBody" disabled>插入正文</button>
-      <button type="button" class="panel-btn panel-btn--ghost" id="copyBody" disabled>复制正文</button>
-    </div>
-    <div class="notes" id="notes"></div>
-    <div class="status" id="status" aria-live="polite"></div>
   </section>
 
   <footer class="panel-foot" id="panelVersion"></footer>

@@ -10,6 +10,7 @@
   var bridgeSeq = 0;
   var bridgeWaiters = {};
   var bridgeChecked = null;
+  var bodyInsertBusy = false;
 
   // 记录正文编辑器内最后一次有效选区。侧边栏获得焦点后页面选区可能失效，
   // 插入时必须回到用户点击的光标位置，不能偷偷改成文末追加。
@@ -29,9 +30,100 @@
     ];
     for (var i = 0; i < selectors.length; i += 1) {
       var el = document.querySelector(selectors[i]);
-      if (el) { return el; }
+      if (el && isVisible(el) && !el.isContentEditable) { return el; }
     }
     return null;
+  }
+
+  // 新版公众号编辑器把可见标题改成独立的 ProseMirror；#title 只是同步用的
+  // 隐藏 textarea。只改 #title 的 value 不会更新可见标题，因此必须优先找
+  // 标题编辑器本身并通过真实输入事件写入。
+  function isTitleEditor(el) {
+    if (!el || el.nodeType !== 1) { return false; }
+    if (!el.isContentEditable) { return false; }
+    if (el.closest && el.closest('.rich_media_content, #js_editor_editor, .edui-toolbar, [role="toolbar"]')) {
+      return false;
+    }
+    return isVisible(el);
+  }
+
+  function findTitleEditor() {
+    var selectors = [
+      '#js_title_main .ProseMirror',
+      '.js_title_main .ProseMirror',
+      '.title-editor__input .ProseMirror',
+      '.title-editor .ProseMirror',
+      '.js_title .ProseMirror',
+      '[class*="title-editor"] .ProseMirror',
+      '#js_title_main [contenteditable]',
+      '.js_title_main [contenteditable]',
+      '.title-editor__input[contenteditable]',
+      '.appmsg_title .ProseMirror',
+      '#title[contenteditable]',
+      '#title .ProseMirror'
+    ];
+    for (var i = 0; i < selectors.length; i += 1) {
+      var nodes = document.querySelectorAll(selectors[i]);
+      for (var n = 0; n < nodes.length; n += 1) {
+        if (isTitleEditor(nodes[n])) { return nodes[n]; }
+      }
+    }
+    var roots = document.querySelectorAll(
+      '#js_title_main, .js_title_main, .js_title, .title-editor__input, .title-editor, .appmsg_title, [class*="title-editor"]'
+    );
+    for (var j = 0; j < roots.length; j += 1) {
+      var root = roots[j];
+      if (isTitleEditor(root)) { return root; }
+      var members = root.querySelectorAll('[contenteditable="true"], .ProseMirror');
+      for (var k = 0; k < members.length; k += 1) {
+        if (isTitleEditor(members[k])) { return members[k]; }
+      }
+    }
+    return null;
+  }
+
+  function findTitleTarget() {
+    var editor = findTitleEditor();
+    if (editor) { return { editor: editor, input: null }; }
+    var input = findTitleInput();
+    if (input) { return { editor: null, input: input }; }
+    return null;
+  }
+
+  function normalizeTitle(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function titleTextOf(target) {
+    if (!target) { return ''; }
+    if (target.editor) {
+      return normalizeTitle(target.editor.innerText || target.editor.textContent || '');
+    }
+    return normalizeTitle(target.input.value || '');
+  }
+
+  function setTitleEditor(editor, value) {
+    var text = String(value || '');
+    var normalized = normalizeTitle(text);
+    try {
+      editor.focus();
+      var doc = editor.ownerDocument || document;
+      var range = doc.createRange();
+      range.selectNodeContents(editor);
+      var selection = doc.getSelection();
+      if (!selection) { return false; }
+      selection.removeAllRanges();
+      selection.addRange(range);
+      if (text) {
+        doc.execCommand('insertText', false, text);
+      } else {
+        doc.execCommand('delete', false, null);
+      }
+      // 某些浏览器 execCommand 返回 false 但内容已变；只以编辑器实际文本判成功。
+      return normalizeTitle(editor.innerText || editor.textContent || '') === normalized;
+    } catch (e) {
+      return false;
+    }
   }
 
   function isVisible(el) {
@@ -49,7 +141,11 @@
     if (el.id === 'js_editor') { return false; }
     var attr = el.getAttribute('contenteditable');
     if (attr !== 'true' && attr !== '' && attr !== 'plaintext-only') { return false; }
-    if (el.closest && el.closest('.appmsg_title, .edui-toolbar, [role="toolbar"]')) {
+    if (el.closest && el.closest(
+      '.appmsg_title, #js_title_main, .js_title_main, .js_title, ' +
+      '.title-editor__input, .title-editor, [class*="title-editor"], ' +
+      '.edui-toolbar, [role="toolbar"]'
+    )) {
       return false;
     }
     return true;
@@ -109,7 +205,12 @@
     return null;
   }
 
-  function setTitle(input, value) {
+  function setTitle(target, value) {
+    if (!target) { return false; }
+    if (target.editor) {
+      return setTitleEditor(target.editor, value || '');
+    }
+    var input = target.input;
     if (!input) { return false; }
     try {
       var proto = input.tagName === 'TEXTAREA'
@@ -226,6 +327,18 @@
     }
   }
 
+  function waitForEditorChange(node, before, timeoutMs) {
+    return new Promise(function (resolve) {
+      var started = Date.now();
+      function check() {
+        if (serializeEditor(node) !== before) { resolve(true); return; }
+        if (Date.now() - started >= timeoutMs) { resolve(false); return; }
+        setTimeout(check, 25);
+      }
+      check();
+    });
+  }
+
   function dispatchPaste(editorInfo, html) {
     var node = editorInfo.node;
     var win = editorInfo.doc.defaultView || window;
@@ -258,11 +371,8 @@
     } catch (e) {
       prevented = false;
     }
-    return new Promise(function (resolve) {
-      setTimeout(function () {
-        var after = serializeEditor(node);
-        resolve({ ok: after !== before, changed: after !== before, prevented: prevented });
-      }, 50);
+    return waitForEditorChange(node, before, 800).then(function (changed) {
+      return { ok: changed, changed: changed, prevented: prevented };
     });
   }
 
@@ -366,10 +476,16 @@
     if (replace) {
       focusEditor(node);
       // 整篇替换走官方 set_content；不需要也不应破坏外层编辑器 DOM。
+      var replaceBefore = serializeEditor(node);
       var replaced = await callOfficial('replace', { html: html });
-      if (replaced.ok) {
+      var replaceChanged = serializeEditor(node) !== replaceBefore;
+      if (replaced.ok || replaceChanged) {
         clearSavedSelection();
-        return { inserted: true, method: 'jsapi', mode: 'replace' };
+        return {
+          inserted: true,
+          method: replaced.ok ? 'jsapi' : 'jsapi-verified',
+          mode: 'replace'
+        };
       }
       if (replaced.timeout) {
         return {
@@ -409,10 +525,18 @@
     }
     await sleep(30);
 
+    var insertBefore = serializeEditor(node);
     var inserted = await callOfficial('insert', { html: html });
-    if (inserted.ok) {
+    var insertChanged = serializeEditor(node) !== insertBefore;
+    // 官方接口可能已经写入内容但回调失败/超时；以编辑器内容实际变化为准，
+    // 避免随后再走粘贴或 execCommand 造成同一段正文重复出现。
+    if (inserted.ok || insertChanged) {
       clearSavedSelection();
-      return { inserted: true, method: 'jsapi', mode: 'insert' };
+      return {
+        inserted: true,
+        method: inserted.ok ? 'jsapi' : 'jsapi-verified',
+        mode: 'insert'
+      };
     }
     if (inserted.timeout) {
       return {
@@ -460,8 +584,8 @@
       length: domPlainLength(editorInfo.node),
       title: ''
     };
-    var titleInput = findTitleInput();
-    if (titleInput) { result.title = titleInput.value || ''; }
+    var titleTarget = findTitleTarget();
+    if (titleTarget) { result.title = titleTextOf(titleTarget); }
     var state = await callOfficial('inspect', {});
     if (state.ok && state.data) {
       result.source = 'jsapi';
@@ -480,38 +604,49 @@
     }
     var result = { ok: true, part: part, titleSet: false, bodySet: false };
     if (part === 'title') {
-      var titleInput = findTitleInput();
-      if (!titleInput) {
+      var titleTarget = findTitleTarget();
+      if (!titleTarget) {
         return { ok: false, error: '未找到公众号标题输入框。' };
       }
-      var currentTitle = String(titleInput.value || '').trim();
+      var currentTitle = titleTextOf(titleTarget);
       var targetTitle = String(message.title || '').trim();
-      if (currentTitle && targetTitle && currentTitle !== targetTitle) {
+      if (currentTitle && targetTitle && currentTitle !== normalizeTitle(targetTitle)) {
         if (!window.confirm('公众号标题已有内容，是否用稿件标题替换？')) {
           return { ok: false, cancelled: true, error: '已取消替换标题。' };
         }
       }
-      result.titleSet = setTitle(titleInput, message.title || '');
+      result.titleSet = setTitle(titleTarget, message.title || '');
+      if (!result.titleSet) {
+        return { ok: false, error: '公众号标题写入失败，请手动输入标题。' };
+      }
     }
     if (part === 'body') {
-      var editorInfo = findEditor();
-      if (!editorInfo) {
-        return { ok: false, error: '未找到公众号正文编辑器。' };
+      if (bodyInsertBusy) {
+        return { ok: false, error: '正在插入正文，请稍候。' };
       }
-      // 先记录一次当前选区，避免点击侧边栏后页面选区丢失。
-      rememberSelection(editorInfo);
-      var inserted = await insertBody(
-        editorInfo, String(message.bodyHtml || ''), message.replace === true
-      );
-      if (inserted.cancelled) {
-        return { ok: false, cancelled: true, error: '已取消替换正文。' };
+      bodyInsertBusy = true;
+      try {
+        var editorInfo = findEditor();
+        if (!editorInfo) {
+          return { ok: false, error: '未找到公众号正文编辑器。' };
+        }
+        // 先记录一次当前选区，避免点击侧边栏后页面选区丢失。
+        rememberSelection(editorInfo);
+        var inserted = await insertBody(
+          editorInfo, String(message.bodyHtml || ''), message.replace === true
+        );
+        if (inserted.cancelled) {
+          return { ok: false, cancelled: true, error: '已取消替换正文。' };
+        }
+        if (!inserted.inserted) {
+          return { ok: false, error: inserted.error || '正文插入失败，请使用“复制正文”后手动粘贴。' };
+        }
+        result.bodySet = true;
+        result.mode = inserted.mode;
+        result.method = inserted.method;
+      } finally {
+        bodyInsertBusy = false;
       }
-      if (!inserted.inserted) {
-        return { ok: false, error: inserted.error || '正文插入失败，请使用“复制正文”后手动粘贴。' };
-      }
-      result.bodySet = true;
-      result.mode = inserted.mode;
-      result.method = inserted.method;
     }
     return result;
   }

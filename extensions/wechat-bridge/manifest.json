@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OA 公众号排版",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "在公众号编辑器中从 OA 检索稿件、应用主题并插入标题与正文。",
   "browser_specific_settings": {
     "gecko": {
