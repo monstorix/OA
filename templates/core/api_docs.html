@@ -565,6 +565,14 @@
           修改后下一次请求自动生效，也可用 <span class="api-inline">OA_SEMANTIC_RULES</span>
           指向另一份规则文件。
         </p>
+        <p>
+          内容编发渲染接口在 <span class="api-inline">strip=1</span> 时默认
+          <span class="api-inline">info_mode=speaker</span>，会去掉标签外壳与句尾配对括号，
+          但保留同期声/现场声中的职务、姓名及冒号（如
+          <span class="api-inline">职务 姓名：内容</span>）；
+          如需仅保留正文内容可传 <span class="api-inline">info_mode=content</span>，
+          <span class="api-inline">strip=0</span> 则保留完整标记原文。
+        </p>
       </section>
 
       <section class="api-section" id="errors">

@@ -174,7 +174,10 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 
 另外兜底识别 `【同期声 职务 姓名：内容】`、`【现场声 记者 张三：机器轰鸣】`
 这类未使用完整标签的写法；`marker` 返回标签前缀（到冒号或右括号），内容仍保留在
-`text` 中，客户端可自行去掉 `marker` 后断句。所有段首规则都在
+`text` 中，客户端可自行去掉 `marker` 后断句。内容编发渲染接口 `POST /api/v1/render`
+在 `strip=1` 时默认 `info_mode=speaker`：剥离标签外壳与配对尾括号，但保留此类完整标记中的
+职务、姓名及冒号（输出如 `职务 姓名：内容`）；`info_mode=content` 仅保留正文内容；
+`strip=0` 保留完整标记原文。所有段首规则都在
 `config/semantic_rules.toml`，可用 `OA_SEMANTIC_RULES` 指向另一份规则文件，
 修改后下一次请求自动生效，不需要改 Python 或重启。
 
@@ -291,6 +294,8 @@ token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
 - `GET /api/v1/themes`：scope `docs.read`；返回启用主题的 `key/label/builtin`，不返回内部 CSS/tokens。
 - `POST /api/v1/render`：scope `docs.read` + `docs.text`；接收表单
   `doc_id`、`theme`（内置 slug 或 `custom:<id>`，空为自动匹配）、`strip`（默认 1）、
+  `info_mode`（默认 `speaker`：清洗完整括号标记时保留同期声/现场声的职务、姓名及冒号；
+  `content`：仅保留正文内容；`strip=0` 时忽略）、
   可选 `exclude_roles=lead|sync|scene|signature`。返回：
   `title`、`body_html`、`theme{key,label,manual}`、`source{id,title,ver,updated_at}`、
   `stats{image_count,table_count,link_count,marker_count,marker_stripped,empty}`。

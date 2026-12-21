@@ -425,7 +425,10 @@ def openapi(request):
                     "summary": "渲染编发 HTML",
                     "description": (
                         "扩展按当前 token 可见范围读取单篇稿件，按主题与过滤参数返回内联样式 "
-                        "`body_html`；不接收客户端任意正文/CSS，不写库。旧路径 /api/v1/wechat/render 兼容保留。"
+                        "`body_html`；不接收客户端任意正文/CSS，不写库。"
+                        "`strip=1` 清洗段首标记时，`info_mode=speaker`（默认）保留同期声/现场声完整括号标记中的"
+                        "职务、姓名及分隔冒号，`info_mode=content` 仅保留正文内容；`strip=0` 保留完整标记。"
+                        "旧路径 /api/v1/wechat/render 兼容保留。"
                     ),
                     "operationId": "renderDoc",
                     "x-oa-scopes": [SCOPE_DOCS_READ, SCOPE_DOCS_TEXT],
@@ -440,6 +443,12 @@ def openapi(request):
                                         "doc_id": {"type": "integer", "minimum": 1},
                                         "theme": {"type": "string", "description": "内置 slug 或 custom:<id>；空表示自动匹配"},
                                         "strip": {"type": "string", "enum": ["0", "1"], "default": "1"},
+                                        "info_mode": {
+                                            "type": "string",
+                                            "enum": ["speaker", "content"],
+                                            "default": "speaker",
+                                            "description": "段首标记清洗的信息保留度：speaker 保留职务/姓名及冒号；content 仅保留正文内容",
+                                        },
                                         "exclude_roles": {
                                             "type": "array",
                                             "items": {"type": "string", "enum": ["lead", "sync", "scene", "signature"]},

@@ -76,6 +76,14 @@
           <label class="panel-check"><input type="checkbox" id="stripMarkers" checked> 移除段首标记</label>
           <label class="panel-check"><input type="checkbox" id="replaceBody"> 整篇替换正文</label>
         </div>
+        <div class="compose-row">
+          <label class="form-label" for="infoMode">信息保留度</label>
+          <select id="infoMode" class="form-select form-select-sm"
+                  title="清洗段首标记时保留同期声、现场声中职务与姓名的方式">
+            <option value="speaker" selected>保留职务/姓名</option>
+            <option value="content">仅保留正文内容</option>
+          </select>
+        </div>
         <details class="filters">
           <summary>内容过滤</summary>
           <div class="checks vertical">

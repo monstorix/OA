@@ -50,6 +50,7 @@
     themeSelect: document.getElementById('themeSelect'),
     refreshThemes: document.getElementById('refreshThemes'),
     stripMarkers: document.getElementById('stripMarkers'),
+    infoMode: document.getElementById('infoMode'),
     replaceBody: document.getElementById('replaceBody'),
     insertTitle: document.getElementById('insertTitle'),
     insertBody: document.getElementById('insertBody'),
@@ -529,9 +530,14 @@
       String(state.selected.id),
       String(state.selected.ver || ''),
       els.themeSelect.value || '',
-      els.stripMarkers.checked ? '1' : '0',
+      els.stripMarkers.checked ? ('1:' + els.infoMode.value) : '0',
       roles
     ].join('|');
+  }
+
+  function syncInfoModeState() {
+    if (!els.infoMode || !els.stripMarkers) { return; }
+    els.infoMode.disabled = !els.stripMarkers.checked;
   }
 
   async function renderSelected() {
@@ -555,6 +561,9 @@
     params.append('doc_id', String(state.selected.id));
     params.append('theme', els.themeSelect.value || '');
     params.append('strip', els.stripMarkers.checked ? '1' : '0');
+    if (els.stripMarkers.checked) {
+      params.append('info_mode', els.infoMode.value || 'speaker');
+    }
     Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (box) {
       if (box.checked) { params.append('exclude_roles', box.getAttribute('data-role')); }
     });
@@ -776,7 +785,14 @@
       });
     });
     els.themeSelect.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
-    els.stripMarkers.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
+    els.stripMarkers.addEventListener('change', function () {
+      syncInfoModeState();
+      if (state.selected) { renderSelected(); }
+    });
+    if (els.infoMode) {
+      els.infoMode.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
+    }
+    syncInfoModeState();
     Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (box) {
       box.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
     });

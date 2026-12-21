@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OA 编发助手",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "在受支持的编辑器中从 OA 检索稿件、套用编发主题并插入标题与正文（当前支持公众号）。",
   "browser_specific_settings": {
     "gecko": {

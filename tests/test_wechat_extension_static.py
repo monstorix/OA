@@ -177,3 +177,17 @@ def test_panel_requests_descending_docs_and_guards_double_insert():
     assert "insertChanged" in content and "replaceChanged" in content
     assert "waitForEditorChange" in content
     assert "after !== before, changed: after !== before, prevented: prevented" not in content
+
+
+def test_panel_exposes_marker_info_retention_option():
+    html = _read("panel.html")
+    js = _read("panel.js")
+    assert 'id="infoMode"' in html
+    assert "信息保留度" in html
+    assert "保留职务/姓名" in html and "仅保留正文内容" in html
+    assert "els.infoMode" in js
+    assert "params.append('info_mode'" in js
+    assert "syncInfoModeState" in js
+    assert "els.infoMode.disabled" in js
+    # 扩展包资源变化需提升版本号，避免 AMO 同版本重复提交/回取旧签名。
+    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.2.0"

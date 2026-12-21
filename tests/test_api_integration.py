@@ -293,6 +293,34 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
     })
     assert bad.status_code == 400
 
+    # 信息保留度：默认保留同期声完整括号标记中的职务/姓名；content 仅保留正文。
+    Doc.objects.filter(pk=sample["doc"].id).update(
+        content="<p>【同期声 职务 姓名：现场内容】</p><p>正文。</p>"
+    )
+    speaker = client.post("/api/v1/render", {
+        "doc_id": str(sample["doc"].id), "strip": "1",
+    })
+    assert speaker.status_code == 200
+    speaker_html = _body(speaker)["data"]["body_html"]
+    assert "职务 姓名：现场内容" in speaker_html
+    assert "【" not in speaker_html and "】" not in speaker_html
+    plain = client.post("/api/v1/render", {
+        "doc_id": str(sample["doc"].id), "strip": "1", "info_mode": "content",
+    })
+    assert plain.status_code == 200
+    plain_html = _body(plain)["data"]["body_html"]
+    assert "现场内容" in plain_html
+    assert "职务" not in plain_html and "姓名" not in plain_html
+    assert "【" not in plain_html and "】" not in plain_html
+    kept = client.post("/api/v1/render", {
+        "doc_id": str(sample["doc"].id), "strip": "0",
+    })
+    assert kept.status_code == 200
+    assert "【同期声 职务 姓名：现场内容】" in _body(kept)["data"]["body_html"]
+    assert client.post("/api/v1/render", {
+        "doc_id": str(sample["doc"].id), "info_mode": "unknown",
+    }).status_code == 400
+
     raw, _obj = create_token("只读扩展主题", ["docs.read"])
     read_only = _client(raw)
     assert read_only.get("/api/v1/themes").status_code == 200

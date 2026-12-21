@@ -432,6 +432,13 @@ def render_doc(request):
     theme_key = (request.POST.get("theme") or "").strip()
     style, manual = wechat_themes.resolve(theme_key, doc)
     strip_markers = (request.POST.get("strip") or "1") != "0"
+    info_mode = (
+        (request.POST.get("info_mode") or wechat_output.INFO_SPEAKER)
+        .strip()
+        .lower()
+    )
+    if info_mode not in wechat_output.INFO_MODES:
+        raise ApiParamError("info_mode 只能是 speaker 或 content")
     result = wechat_output.render_preview(
         doc.title or "",
         content,
@@ -440,6 +447,7 @@ def render_doc(request):
         elements=style.get("elements") or {},
         markers=style.get("markers") or {},
         strip_markers=strip_markers,
+        info_mode=info_mode,
         exclude_roles=exclude_roles,
         label=style["label"],
     )

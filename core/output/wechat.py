@@ -24,6 +24,10 @@ from core.semantic_rules import (
 
 DEFAULT_PRESET = "standard"
 
+INFO_SPEAKER = "speaker"
+INFO_CONTENT = "content"
+INFO_MODES = (INFO_SPEAKER, INFO_CONTENT)
+
 PRESETS: dict[str, dict[str, str]] = {
     "standard": {
         "label": "标准通讯",
@@ -603,6 +607,38 @@ def marker_enclosing_suffix_len(text: str, marker: str) -> int:
     return len(stripped) - (len(right) - 1)
 
 
+_MARKER_OPENERS = "【［[（("
+_MARKER_CLOSERS = "】］]）)"
+
+
+def marker_attribution(marker: str, keyword: str) -> tuple[str, str]:
+    """从段首标记中取出标签关键词与内容之间的职务/姓名信息及分隔冒号。
+
+    返回 ``(attribution, separator)``；没有额外信息时返回 ``("", "")``。
+    例：``【同期声 职务 姓名：`` -> ``("职务 姓名", "：")``，
+    ``【同期声 张三】`` -> ``("张三", "：")``。
+    """
+    value = (marker or "").strip()
+    keyword = (keyword or "").strip()
+    if not value or not keyword:
+        return "", ""
+    if value[:1] in _MARKER_OPENERS:
+        value = value[1:].lstrip(" \t\u3000")
+    if not value.startswith(keyword):
+        return "", ""
+    value = value[len(keyword):].rstrip(" \t\u3000")
+    while value and value[-1] in _MARKER_CLOSERS:
+        value = value[:-1].rstrip(" \t\u3000")
+    separator = ""
+    if value and value[-1] in "：:":
+        separator = value[-1]
+        value = value[:-1]
+    value = value.strip(" \t\u3000")
+    if not value:
+        return "", ""
+    return value, separator or "："
+
+
 def _token_base_value(base_slots: dict[str, str], key: str) -> str:
     slot, prop = TOKEN_BASE[key]
     declarations = {}
@@ -972,6 +1008,7 @@ class _Renderer:
         markers: dict | None = None,
         elements: dict | None = None,
         strip_markers: bool = True,
+        info_mode: str = INFO_SPEAKER,
         exclude_roles=None,
     ) -> None:
         self.slug = preset if preset in PRESETS else DEFAULT_PRESET
@@ -983,6 +1020,7 @@ class _Renderer:
             self.markers = {}
         self._marker_defaults = marker_defaults(self.slug, tokens, elements)
         self.strip_markers = strip_markers
+        self.info_mode = info_mode if info_mode in INFO_MODES else INFO_SPEAKER
         self.exclude_roles = frozenset(exclude_roles or ())
         self.image_count = 0
         self.table_count = 0
@@ -1055,6 +1093,7 @@ class _Renderer:
             return
         semantic_keyword = semantic_rules.label_keyword(text) if marker else ""
         keyword = semantic_keyword if semantic_keyword in self.markers else ""
+        custom_keyword = ""
         if not keyword and self.markers:
             custom_keyword, custom_marker = detect_marker_keyword(
                 text, self.markers.keys()
@@ -1069,10 +1108,19 @@ class _Renderer:
                 stripped = text.lstrip()
                 if stripped.startswith(marker):
                     prefix = len(text) - len(stripped) + len(marker)
-                    self._drop_prefix(nodes, prefix)
                     suffix = marker_enclosing_suffix_len(text, marker)
+                    replacement = ""
+                    if self.info_mode == INFO_SPEAKER:
+                        attribution, separator = marker_attribution(
+                            marker, semantic_keyword or custom_keyword
+                        )
+                        if attribution:
+                            replacement = attribution + separator
+                    self._drop_prefix(nodes, prefix)
                     if suffix:
                         self._drop_suffix(nodes, suffix)
+                    if replacement:
+                        nodes.insert(0, replacement)
                     self.marker_stripped += 1
         style = self.preset["quote_p" if quote else "p"]
         if role in ROLE_SLOTS:
@@ -1436,6 +1484,7 @@ def render_article(
     markers: dict | None = None,
     elements: dict | None = None,
     strip_markers: bool = True,
+    info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
     exclude_roles=None,
     label: str | None = None,
@@ -1444,7 +1493,8 @@ def render_article(
     slug = get_preset(preset)
     renderer = _Renderer(
         slug, tokens=tokens, markers=markers, elements=elements,
-        strip_markers=strip_markers, exclude_roles=exclude_roles,
+        strip_markers=strip_markers, info_mode=info_mode,
+        exclude_roles=exclude_roles,
     )
     content = semantic_rules.strip_leading_title_html(content or "", title or "")
     root = _parse(content)
@@ -1468,6 +1518,7 @@ def render_article(
         "marker_stripped": renderer.marker_stripped,
         "duplicate_title_removed": duplicate_titles,
         "strip_markers": bool(strip_markers),
+        "info_mode": renderer.info_mode,
         "empty": not body.strip(),
     }
 
@@ -1481,6 +1532,7 @@ def render_preview(
     markers: dict | None = None,
     elements: dict | None = None,
     strip_markers: bool = True,
+    info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
     exclude_roles=None,
     label: str | None = None,
@@ -1488,7 +1540,7 @@ def render_preview(
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
         title, content, preset, tokens=tokens, markers=markers, elements=elements,
-        strip_markers=strip_markers, dedupe_title=dedupe_title,
+        strip_markers=strip_markers, info_mode=info_mode, dedupe_title=dedupe_title,
         exclude_roles=exclude_roles, label=label,
     )
     styles = compile_theme(render["preset"], tokens, elements)
