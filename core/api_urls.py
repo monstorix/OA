@@ -24,4 +24,8 @@ urlpatterns = [
     path("rundown-cols/", views.rundown_cols),
     path("tags", views.tags_list, name="tags_list"),
     path("tags/", views.tags_list),
+    path("wechat/themes", views.wechat_themes_list, name="wechat_themes"),
+    path("wechat/themes/", views.wechat_themes_list),
+    path("wechat/render", views.wechat_render, name="wechat_render"),
+    path("wechat/render/", views.wechat_render),
 ]

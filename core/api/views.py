@@ -17,7 +17,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
-from core import doclist, htmlsan, platforms as platform_service, rd_common
+from core import doclist, htmlsan, platforms as platform_service, rd_common, wechat_themes
 from core.api import (
     SCOPE_DOCS_READ,
     SCOPE_DOCS_TEXT,
@@ -36,6 +36,7 @@ from core.api.http import (
     opt_int_param,
 )
 from core.api.text import html_to_plain, paragraphs
+from core.output import wechat as wechat_output
 from core.semantic_rules import strip_leading_title_html, strip_leading_title_plain
 from core.models import Doc, DocTag, OAUser, Rundown, RundownCol, Tag
 
@@ -133,6 +134,10 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str],
 
 
 def _apply_filters(qs, request):
+    keyword = (request.GET.get("q") or "").strip()[:100]
+    if keyword:
+        qs = qs.filter(title__icontains=keyword)
+
     status = opt_int_param(request, "status")
     if status is not None:
         if status not in (0, 1, 2):
@@ -386,4 +391,83 @@ def rundown_detail(request, rundown_id: int):
             "items": rd_common._item_rows(rundown),
         }
     )
+
+
+@api_endpoint(SCOPE_DOCS_READ)
+def wechat_themes_list(request):
+    """扩展主题列表：只返回展示字段，样式编译仍在服务端。"""
+    return envelope({
+        "items": [
+            {
+                "key": row["slug"],
+                "label": row["label"],
+                "builtin": bool(row["builtin"]),
+            }
+            for row in wechat_themes.options()
+        ]
+    })
+
+
+@api_endpoint(SCOPE_DOCS_READ, SCOPE_DOCS_TEXT, methods=("POST",))
+def wechat_render(request):
+    """扩展渲染端点：按稿件 + 主题 + 过滤参数返回内联样式 HTML。"""
+    raw_id = (request.POST.get("doc_id") or "").strip()
+    try:
+        doc_id = int(raw_id)
+    except (TypeError, ValueError) as exc:
+        raise ApiParamError("doc_id 必须是正整数") from exc
+    if doc_id <= 0:
+        raise ApiParamError("doc_id 必须是正整数")
+
+    doc = _doc_or_404(doc_id, False, request.api_scope)
+    content = htmlsan.clean(doc.content or "")
+    if len(content) > 200_000:
+        raise ApiParamError("正文过长，无法渲染")
+
+    exclude_roles: list[str] = []
+    for chunk in request.POST.getlist("exclude_roles"):
+        for role in str(chunk or "").split(","):
+            role = role.strip()
+            if not role:
+                continue
+            if role not in wechat_output.ROLE_SLOTS:
+                raise ApiParamError("exclude_roles 含未知角色：%s" % role)
+            if role not in exclude_roles:
+                exclude_roles.append(role)
+
+    theme_key = (request.POST.get("theme") or "").strip()
+    style, manual = wechat_themes.resolve(theme_key, doc)
+    strip_markers = (request.POST.get("strip") or "1") != "0"
+    result = wechat_output.render_preview(
+        doc.title or "",
+        content,
+        style["base"],
+        tokens=style.get("tokens") or {},
+        strip_markers=strip_markers,
+        exclude_roles=exclude_roles,
+        label=style["label"],
+    )
+    return envelope({
+        "title": doc.title or "",
+        "body_html": result["body_html"],
+        "theme": {
+            "key": style["key"],
+            "label": style["label"],
+            "manual": bool(manual),
+        },
+        "source": {
+            "id": doc.id,
+            "title": doc.title or "",
+            "ver": int(doc.ver or 1),
+            "updated_at": fmt_datetime(doc.modtime or doc.submitted_at),
+        },
+        "stats": {
+            "image_count": result["image_count"],
+            "table_count": result["table_count"],
+            "link_count": result["link_count"],
+            "marker_count": result["marker_count"],
+            "marker_stripped": result["marker_stripped"],
+            "empty": result["empty"],
+        },
+    })
 

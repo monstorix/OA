@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -31,6 +31,7 @@
 | 存储 | `api_token`：`id / name / token_hash / scopes / data_scope / created_by / created_at / updated_at / last_used_at / expires_at / revoked`；授权变更写 `api_token_audit` |
 | 发放 | CLI `manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text`，**明文只显示一次** |
 | 管理页 | 系统管理 → **API 管理**（权限 `api.manage`）：`/api-tokens/` 列表与吊销、`/api-tokens/new/` 签发、`/api-tokens/<id>/edit/` 编辑/轮换；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
+| CSRF | API v1 只认 Bearer token，`api_endpoint` 统一 `csrf_exempt`；浏览器扩展的 `moz-extension://` / `chrome-extension://` origin 无需加入 `CSRF_TRUSTED_ORIGINS`，也不要把 Cookie 鉴权页面套用该装饰器 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
 | Apache | mod_wsgi 必须设置 `WSGIPassAuthorization On`，否则 Django 收不到 `Authorization`，有效 token 也会 401 |
@@ -87,6 +88,7 @@
 | 参数 | 说明 |
 | --- | --- |
 | `page` / `page_size` | 默认 1 / 20，`page_size` ≤ 100 |
+| `q` | 标题关键词（模糊匹配），最多 100 字 |
 | `gjdata_from` / `gjdata_to` | 播出日期闭区间，`YYYY-MM-DD` |
 | `status` / `type` / `reporter` / `tag` | 与站内筛选同义 |
 | `updated_since` | `COALESCE(modtime, DocData) >=` 该时间（增量同步；历史稿件 `modtime` 为空时回落 `DocData`） |
@@ -269,6 +271,16 @@ token 的 `data_scope.rundowns` 受限时，只返回可见串联单涉及的栏
 标签字典，scope `docs.read`；只返回 `id/name/kind`，不暴露颜色。
 `kind`：1 平台 / 2 类型 / 3 专栏，可用 `?kind=` 过滤。
 token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
+
+#### 3.5.4 微信排版扩展接口（v1.6）
+
+- `GET /api/v1/wechat/themes`：scope `docs.read`；返回启用主题的 `key/label/builtin`，不返回内部 CSS/tokens。
+- `POST /api/v1/wechat/render`：scope `docs.read` + `docs.text`；接收表单
+  `doc_id`、`theme`（内置 slug 或 `custom:<id>`，空为自动匹配）、`strip`（默认 1）、
+  可选 `exclude_roles=lead|sync|scene|signature`。返回：
+  `title`、`body_html`、`theme{key,label,manual}`、`source{id,title,ver,updated_at}`、
+  `stats{image_count,table_count,link_count,marker_count,marker_stripped,empty}`。
+  不接收客户端任意正文/CSS，不写库；扩展再负责把标题/正文插入公众号编辑器。
 
 ### 3.6 公共说明页与 OpenAPI
 

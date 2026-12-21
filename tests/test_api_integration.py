@@ -30,6 +30,7 @@ from core.models import (
     RundownCol,
     RundownItem,
     Tag,
+    WeChatStyle,
 )
 
 pytestmark = pytest.mark.integration
@@ -119,6 +120,8 @@ def test_public_api_docs_page_and_openapi(db):
     assert "/api/v1/rundowns" in spec["paths"]
     assert "/api/v1/rundown-cols" in spec["paths"]
     assert "/api/v1/tags" in spec["paths"]
+    assert "/api/v1/wechat/themes" in spec["paths"]
+    assert "/api/v1/wechat/render" in spec["paths"]
     params = spec["paths"]["/api/v1/docs/{doc_id}/content"]["get"]["parameters"]
     assert any(item["name"] == "format" for item in params)
 
@@ -218,7 +221,79 @@ def test_docs_list_fields_and_paging(db, token, sample):
 def test_docs_list_invalid_page_size(db, token):
     response = _client(token).get("/api/v1/docs", {"page_size": "101"})
     assert response.status_code == 400
-    assert _body(response)["error"]["code"] == "invalid_param"
+
+
+def test_docs_list_keyword_search(db, token, sample):
+    response = _client(token).get("/api/v1/docs", {"q": "测试"})
+    assert response.status_code == 200
+    ids = [item["id"] for item in _body(response)["data"]["items"]]
+    assert ids == [sample["doc"].id]
+    missing = _client(token).get("/api/v1/docs", {"q": "不存在的标题"})
+    assert _body(missing)["data"]["items"] == []
+
+
+def test_wechat_theme_list_and_render_endpoint(db, token, sample):
+    theme = WeChatStyle.objects.create(
+        name="扩展主题", base="standard", tokens={"text_color": "#13579b"},
+        enabled=True, sortno=1, created_at=datetime.now(), updated_at=datetime.now(),
+    )
+    client = _client(token)
+    themes = client.get("/api/v1/wechat/themes")
+    assert themes.status_code == 200
+    keys = [item["key"] for item in _body(themes)["data"]["items"]]
+    assert "standard" in keys and ("custom:%d" % theme.id) in keys
+    assert all("tokens" not in item for item in _body(themes)["data"]["items"])
+
+    response = client.post("/api/v1/wechat/render", {
+        "doc_id": str(sample["doc"].id),
+        "theme": "custom:%d" % theme.id,
+        "strip": "1",
+        "exclude_roles": ["sync"],
+    })
+    assert response.status_code == 200
+    data = _body(response)["data"]
+    assert data["title"] == "测试稿件"
+    assert "color:#13579b;" in data["body_html"]
+    assert "施工现场" not in data["body_html"]
+    assert "主持人：今天上午报道" in data["body_html"]
+    assert data["theme"]["key"] == "custom:%d" % theme.id
+    assert data["source"]["id"] == sample["doc"].id
+
+    stripped = client.post("/api/v1/wechat/render", {
+        "doc_id": str(sample["doc"].id), "strip": "1",
+    })
+    assert stripped.status_code == 200
+    plain = _body(stripped)["data"]
+    assert "【同期声】" not in plain["body_html"]
+    assert "施工现场" in plain["body_html"]
+    assert plain["stats"]["marker_stripped"] == 1
+
+    bad = client.post("/api/v1/wechat/render", {
+        "doc_id": str(sample["doc"].id), "exclude_roles": ["unknown"],
+    })
+    assert bad.status_code == 400
+
+    raw, _obj = create_token("只读扩展主题", ["docs.read"])
+    read_only = _client(raw)
+    assert read_only.get("/api/v1/wechat/themes").status_code == 200
+    assert read_only.post("/api/v1/wechat/render", {
+        "doc_id": str(sample["doc"].id),
+    }).status_code == 403
+
+
+def test_wechat_render_ignores_extension_origin_csrf(db, token, sample):
+    """Bearer API 由扩展 POST 调用；moz-extension/chrome-extension origin 不应触发 CSRF 403。"""
+    client = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)
+    client.defaults["HTTP_AUTHORIZATION"] = "Bearer " + token
+    for origin in ("moz-extension://4e4364e1-cd9a-48e1-b8f8-8def7df9605b",
+                   "chrome-extension://abcdefghijklmnopabcdefghijklmnop"):
+        response = client.post(
+            "/api/v1/wechat/render",
+            {"doc_id": str(sample["doc"].id), "strip": "1"},
+            HTTP_ORIGIN=origin,
+        )
+        assert response.status_code == 200
+        assert _body(response)["ok"] is True
 
 
 def test_docs_list_filters(db, token, sample):

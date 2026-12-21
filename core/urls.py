@@ -22,6 +22,7 @@ urlpatterns = [
     path("findpass/", account_views.findpass_view, name="findpass"),
     path("myinfo/", account_views.myinfo_view, name="myinfo"),
     path("docs/", include("core.docs_urls")),
+    path("wechat/", include("core.wechat_urls")),
     # 公开说明页与 OpenAPI 描述（不鉴权；真正的 /api/v1/ 仍校验 Bearer token）
     path("api/", api_docs.page, name="api_docs"),
     path("api/openapi.json", api_docs.openapi, name="api_openapi"),

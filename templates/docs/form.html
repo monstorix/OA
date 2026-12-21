@@ -56,6 +56,14 @@
         </div>
       {% endif %}
       {% if 'docs.export' in permissions %}
+      {% if doc_id %}
+      <a class="btn-outline theme-secondary btn-sm"
+         href="{% url 'wechat_guide' %}"
+         target="_blank" rel="noopener"
+         title="查看公众号排版扩展的安装与使用指引">
+        <i class="bi bi-wechat me-1" aria-hidden="true"></i>公众号排版
+      </a>
+      {% endif %}
       <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
         <i class="bi bi-printer me-1"></i>打印
       </button>

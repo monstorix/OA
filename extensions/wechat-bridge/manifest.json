@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "OA 微信排版",
+  "version": "2.1.0",
+  "description": "在公众号编辑器中侧边栏搜索 OA 稿件、套用主题并插入标题/正文；不调用公众号 API，不自动发布。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "oa-wechat-bridge@internal.local",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": ["storage", "tabs", "clipboardWrite"],
+  "host_permissions": [
+    "http://192.168.1.89/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://mp.weixin.qq.com/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "OA 微信排版"
+  },
+  "sidebar_action": {
+    "default_title": "OA 微信排版",
+    "default_panel": "panel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://mp.weixin.qq.com/*"],
+      "js": ["page-bridge.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://mp.weixin.qq.com/*"],
+      "js": ["wechat-content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

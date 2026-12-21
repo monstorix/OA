@@ -1,0 +1,99 @@
+{% extends "base_bs6.html" %}
+{% block title %}公众号排版 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <div class="app-page-headline">
+    <h1 class="app-page-title">公众号排版</h1>
+    <span class="app-page-sub">在公众号编辑器中搜索稿件、套用主题并插入正文；不自动发布、不直连公众号 API</span>
+  </div>
+  <div class="app-page-actions">
+    {% if can_manage_styles %}
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}">
+        <i class="bi bi-sliders me-1" aria-hidden="true"></i>主题管理
+      </a>
+    {% endif %}
+  </div>
+</header>
+
+<div class="row g-3">
+  <div class="col-12 lg:col-7">
+    <section class="card card-body mb-3">
+      <h2 class="h6 mb-2">工作方式</h2>
+      <p class="small fg-3 mb-3">
+        稿件内容、主题与渲染仍由本系统统一控制；公众号正文的搜索、套主题和插入都在
+        <strong>公众号编辑器侧边栏</strong>完成，不离开公众号后台。
+      </p>
+      <ol class="small mb-0 ps-3">
+        <li>安装浏览器扩展（下方按浏览器下载）；</li>
+        <li>在 OA「API 管理」签发一个令牌，scope 勾选 <code>docs.read</code> + <code>docs.text</code>，并按需限定可见稿件；</li>
+        <li>在扩展设置中填入本系统地址 <code>{{ oa_origin }}</code> 与令牌；</li>
+        <li>打开公众号后台的文章编辑页，在侧边栏搜索并选中稿件、选择主题与过滤项；</li>
+        <li>先在正文中点击要插入的位置，再点「插入正文」；勾选「整篇替换正文」则覆盖全文。</li>
+      </ol>
+    </section>
+
+    <section class="card card-body mb-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h2 class="h6 mb-0">下载扩展</h2>
+        <span class="small fg-3">安装包已按当前地址写入站点访问权限</span>
+      </div>
+      <div class="row g-3">
+        {% for item in downloads %}
+          <div class="col-12 md:col-6">
+            <div class="border rounded p-3 h-100 d-flex flex-column gap-2">
+              <div class="fw-semibold">{{ item.label }}</div>
+              <div class="small fg-3">{{ item.hint }}</div>
+              <div class="mt-auto">
+                <a class="btn-solid theme-primary btn-sm" href="{{ item.url }}">
+                  <i class="bi bi-download me-1" aria-hidden="true"></i>下载
+                </a>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">安装说明</h2>
+      <div class="small">
+        <p class="mb-2"><strong>Firefox（128+）</strong>：<code>about:debugging#/runtime/this-firefox</code> →「临时载入附加组件」选择下载的 XPI；正式部署按内部签名/ESR 策略安装。</p>
+        <p class="mb-2"><strong>Chrome / Edge（111+）</strong>：解压下载的 ZIP，打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），开启「开发者模式」→「加载已解压的扩展程序」选择解压目录。</p>
+        <p class="mb-0">扩展不读取 OA 登录 Cookie、不自动保存/发布；图片仍需在公众号后台重新上传。</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-12 lg:col-5">
+    <section class="card card-body mb-3">
+      <h2 class="h6 mb-2">接口能力</h2>
+      <ul class="small mb-0 ps-3">
+        <li>读取启用的公众号主题：<code>GET /api/v1/wechat/themes</code></li>
+        <li>按稿件渲染内联样式正文：<code>POST /api/v1/wechat/render</code></li>
+        <li>扩展在公众号页面优先调用官方 MP 编辑器 JSAPI 完成插入/整篇替换；不可用时回退粘贴事件。</li>
+      </ul>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">准备令牌</h2>
+      {% if can_manage_tokens %}
+        <p class="small fg-3 mb-2">可直接签发专用令牌（明文只显示一次）：</p>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_token_new' %}">
+          <i class="bi bi-key me-1" aria-hidden="true"></i>签发 API 令牌
+        </a>
+      {% else %}
+        <p class="small fg-3 mb-0">请联系系统管理员在「API 管理」签发令牌，scope 选择 <code>docs.read</code> + <code>docs.text</code>。</p>
+      {% endif %}
+      {% if can_manage_styles %}
+        <div class="border-top mt-3 pt-3">
+          <p class="small fg-3 mb-2">维护公众号可选主题与自动匹配规则：</p>
+          <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}">
+            <i class="bi bi-sliders me-1" aria-hidden="true"></i>主题管理
+          </a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

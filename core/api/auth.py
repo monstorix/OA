@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from functools import wraps
 
 from django.http import Http404
+from django.views.decorators.csrf import csrf_exempt
 
 from core.api import ALL_SCOPES
 from core.api.http import ApiForbidden, ApiParamError, fail
@@ -117,6 +118,10 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
     """端点装饰器：方法/鉴权/scope/异常信封/审计一次收口。"""
 
     def decorator(view):
+        # API 只认 Bearer token，不依赖 Cookie/Session；浏览器扩展的
+        # moz-extension:// / chrome-extension:// origin 无法预登记为可信来源，
+        # 因此 API 视图统一豁免 Django CSRF。不要把该装饰器用于 Cookie 鉴权页面。
+        @csrf_exempt
         @wraps(view)
         def wrapper(request, *args, **kwargs):
             started = time.perf_counter()

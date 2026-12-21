@@ -17,7 +17,7 @@ from core.api import (
     SCOPE_RUNDOWNS_READ,
 )
 
-API_VERSION = "1.5.0"
+API_VERSION = "1.6.0"
 
 
 def page(request):
@@ -28,7 +28,7 @@ def page(request):
         {
             "api_base": request.build_absolute_uri("/api/v1").rstrip("/"),
             "openapi_url": reverse("api_openapi"),
-            "contract_version": "1.5",
+            "contract_version": "1.6",
         },
     )
 
@@ -114,6 +114,7 @@ def openapi(request):
             {"name": "稿件", "description": "稿件列表、元数据与正文"},
             {"name": "串联单", "description": "串联单列表与详情"},
             {"name": "字典", "description": "栏目与标签等只读字典"},
+            {"name": "公众号排版", "description": "供内部浏览器扩展使用的主题与渲染接口"},
         ],
         "security": [{"bearerAuth": []}],
         "paths": {
@@ -131,6 +132,7 @@ def openapi(request):
                     "parameters": [
                         _param("page", "query", "页码，默认 1", schema={"type": "integer", "minimum": 1}, example=1),
                         _param("page_size", "query", "每页条数，默认 20，最大 100", schema={"type": "integer", "minimum": 1, "maximum": 100}, example=100),
+                        _param("q", "query", "标题关键词（模糊匹配），最多 100 字", schema={"type": "string"}, example="防汛"),
                         _param("gjdata_from", "query", "播出日期起（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-02"),
                         _param("gjdata_to", "query", "播出日期止（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-02"),
                         _param("status", "query", "0 未审 / 1 已通过 / 2 未通过", schema={"type": "integer", "enum": [0, 1, 2]}, example=1),
@@ -397,6 +399,72 @@ def openapi(request):
                     },
                 }
             },
+            "/api/v1/wechat/themes": {
+                "get": {
+                    "tags": ["公众号排版"],
+                    "summary": "读取启用的公众号主题",
+                    "description": "只返回主题 key/label/builtin；CSS 编译与 tokens 不暴露给扩展。",
+                    "operationId": "listWechatThemes",
+                    "x-oa-scopes": [SCOPE_DOCS_READ],
+                    "responses": {
+                        "200": _ok("WechatThemeListResponse", example={
+                            "ok": True,
+                            "data": {"items": [
+                                {"key": "standard", "label": "标准图文", "builtin": True},
+                            ]},
+                        }),
+                        **_common_errors(),
+                    },
+                }
+            },
+            "/api/v1/wechat/render": {
+                "post": {
+                    "tags": ["公众号排版"],
+                    "summary": "渲染公众号排版 HTML",
+                    "description": (
+                        "扩展按当前 token 可见范围读取单篇稿件，按主题与过滤参数返回内联样式 "
+                        "`body_html`；不接收客户端任意正文/CSS，不写库。"
+                    ),
+                    "operationId": "renderWechatDoc",
+                    "x-oa-scopes": [SCOPE_DOCS_READ, SCOPE_DOCS_TEXT],
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/x-www-form-urlencoded": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["doc_id"],
+                                    "properties": {
+                                        "doc_id": {"type": "integer", "minimum": 1},
+                                        "theme": {"type": "string", "description": "内置 slug 或 custom:<id>；空表示自动匹配"},
+                                        "strip": {"type": "string", "enum": ["0", "1"], "default": "1"},
+                                        "exclude_roles": {
+                                            "type": "array",
+                                            "items": {"type": "string", "enum": ["lead", "sync", "scene", "signature"]},
+                                        },
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": _ok("WechatRenderResponse", example={
+                            "ok": True,
+                            "data": {
+                                "title": "测试稿件",
+                                "body_html": "<section style=\"...\">...</section>",
+                                "theme": {"key": "standard", "label": "标准图文", "manual": False},
+                                "source": {"id": 10231, "title": "测试稿件", "ver": 3, "updated_at": "2026-12-02 09:12:00"},
+                                "stats": {
+                                    "image_count": 1, "table_count": 0, "link_count": 0,
+                                    "marker_count": 1, "marker_stripped": 1, "empty": False,
+                                },
+                            },
+                        }),
+                        **_common_errors(),
+                    },
+                }
+            },
         },
         "components": {
             "securitySchemes": {
@@ -407,6 +475,72 @@ def openapi(request):
                 }
             },
             "schemas": {
+                "WechatThemeListResponse": {
+                    "type": "object",
+                    "required": ["ok", "data"],
+                    "properties": {
+                        "ok": {"type": "boolean", "example": True},
+                        "data": {
+                            "type": "object",
+                            "properties": {
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {"type": "string"},
+                                            "label": {"type": "string"},
+                                            "builtin": {"type": "boolean"},
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                "WechatRenderResponse": {
+                    "type": "object",
+                    "required": ["ok", "data"],
+                    "properties": {
+                        "ok": {"type": "boolean", "example": True},
+                        "data": {
+                            "type": "object",
+                            "required": ["title", "body_html", "source", "stats"],
+                            "properties": {
+                                "title": {"type": "string"},
+                                "body_html": {"type": "string"},
+                                "theme": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {"type": "string"},
+                                        "label": {"type": "string"},
+                                        "manual": {"type": "boolean"},
+                                    },
+                                },
+                                "source": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {"type": "integer"},
+                                        "title": {"type": "string"},
+                                        "ver": {"type": "integer"},
+                                        "updated_at": {"type": "string"},
+                                    },
+                                },
+                                "stats": {
+                                    "type": "object",
+                                    "properties": {
+                                        "image_count": {"type": "integer"},
+                                        "table_count": {"type": "integer"},
+                                        "link_count": {"type": "integer"},
+                                        "marker_count": {"type": "integer"},
+                                        "marker_stripped": {"type": "integer"},
+                                        "empty": {"type": "boolean"},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
                 "PageMeta": {
                     "type": "object",
                     "properties": {

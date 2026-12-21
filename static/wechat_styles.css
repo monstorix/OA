@@ -1,0 +1,84 @@
+/* 公众号极简主题编辑页 */
+.ws-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 1rem;
+  align-items: start;
+}
+.ws-editor-main { min-width: 0; }
+.ws-preview-panel {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+.ws-token-group + .ws-token-group {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #eef0f3;
+}
+.ws-token-group-title {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #495057;
+}
+.ws-token {
+  padding: 0.625rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+.ws-token-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+  margin-bottom: 0.375rem;
+}
+.ws-token-input { min-width: 0; }
+.ws-token-state { margin-top: 0.25rem; }
+.ws-token-state.is-overridden {
+  color: #2f6fb3;
+  font-weight: 600;
+}
+.ws-preview-stage {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem;
+  background: #eef1f5;
+  border-radius: 0.5rem;
+  overflow: auto;
+  max-height: calc(100vh - 12rem);
+}
+.ws-preview-paper {
+  width: 100%;
+  max-width: 677px;
+  padding: 1.25rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.375rem;
+  transition: width 0.15s ease;
+}
+.ws-preview-stage.ws-narrow .ws-preview-paper {
+  width: 375px;
+  max-width: 100%;
+  padding: 0.875rem;
+}
+.ws-preview-paper h1 {
+  margin: 0 0 1.25rem;
+  overflow-wrap: anywhere;
+}
+.ws-preview-paper img { max-width: 100%; }
+.ws-builtin {
+  height: 100%;
+  padding: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+@media (max-width: 991.98px) {
+  .ws-editor-grid { grid-template-columns: 1fr; }
+  .ws-preview-panel { position: static; }
+  .ws-preview-stage { max-height: none; }
+}

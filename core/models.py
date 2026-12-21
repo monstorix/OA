@@ -958,3 +958,35 @@ class DocCleanLog(models.Model):
             models.Index(fields=["doc"], name="idx_clean_log_doc"),
             models.Index(fields=["created_at"], name="idx_clean_log_time"),
         ]
+
+
+class WeChatStyle(models.Model):
+    """公众号排版主题：在内置预设上覆盖少量全局参数。
+
+    `tokens` 只保存 6 项品牌参数（字号、行高、段距、正文色、强调色、标题对齐），
+    未填写的项渲染时继承 `base` 预设；不再保存任意 CSS 槽位。平台/标签留空
+    表示不限制；工作台按 `sortno, id` 取首个命中的启用主题，未命中回退内置预设。
+    """
+
+    id = models.AutoField(primary_key=True)
+    name = models.CharField(max_length=60, unique=True)
+    base = models.CharField(max_length=20, default="standard")
+    tokens = models.JSONField(default=dict, blank=True)
+    platforms = models.ManyToManyField(
+        Platform, blank=True, related_name="wechat_styles",
+    )
+    tags = models.ManyToManyField(
+        Tag, blank=True, related_name="wechat_styles",
+    )
+    enabled = models.BooleanField(default=True)
+    sortno = models.IntegerField(default=0)
+    created_at = NaiveDateTimeField()
+    updated_at = NaiveDateTimeField()
+
+    class Meta:
+        managed = True
+        db_table = "wechat_style"
+        ordering = ["sortno", "id"]
+        indexes = [
+            models.Index(fields=["enabled", "sortno"], name="idx_wechat_style_order"),
+        ]

@@ -33,3 +33,9 @@ __pycache__/
 
 # 旧库列备份（manage.py legacy backup 输出，含用户角色，不入库）
 backups/
+
+# 内部扩展构建产物（可重新生成）
+extensions/wechat-bridge/dist/
+
+# IDE/助手工作记忆（跨会话本地数据，不提交）
+.codebuddy/
