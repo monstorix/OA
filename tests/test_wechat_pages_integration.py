@@ -191,6 +191,11 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert "安装指引" in listing_body
     assert reverse("publish_extension_download", args=["firefox"]) in listing_body
     assert reverse("publish_extension_download", args=["chrome"]) in listing_body
+    assert "标准通讯" in listing_body and "GB/T 9704" in listing_body
+    assert "基于此预置新建" in listing_body
+    assert "?edit=new&amp;base=standard" in listing_body
+    assert "?edit=new&amp;base=magazine" in listing_body
+    assert "?edit=new&amp;base=brief" in listing_body
 
     new_page = client.get(reverse("publish_styles") + "?edit=new")
     assert new_page.status_code == 200
@@ -200,8 +205,8 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     }
     assert token_keys == {
         "font_family", "body_size", "line_height", "letter_spacing",
-        "paragraph_gap", "text_color", "body_align", "title_color",
-        "title_align", "accent_color", "subtle_bg",
+        "paragraph_indent", "paragraph_gap", "text_color", "body_align",
+        "title_color", "title_align", "strong_weight", "accent_color", "subtle_bg",
     }
     html = new_page.content.decode()
     assert 'name="token_body_size"' in html
@@ -216,6 +221,13 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert 'name="marker_variant__导语"' in html
     assert 'name="element_h2_font_size"' in html
     assert 'name="element_p_line_height"' in html
+    assert 'name="element_p_text_indent"' in html
+    assert 'name="element_strong_font_weight"' in html
+    assert 'name="token_paragraph_indent"' in html
+    assert 'name="token_strong_weight"' in html
+    assert 'id="wsSaveBar"' in html and 'form="styleForm"' in html
+    assert 'id="wsResetTokens"' in html and 'id="wsResetElements"' in html and 'id="wsResetMarkers"' in html
+    assert "GB/T 9704" in html and "中文排版需求" in html
     assert "wechatPresetElementBases" not in html
 
     saved = client.post(reverse("publish_styles"), {
@@ -223,11 +235,21 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
         "sortno": "1", "enabled": "1",
         "token_body_size": "18px", "token_text_color": "#123456",
         "token_title_align": "center",
+        "token_paragraph_indent": "0", "token_strong_weight": "800",
+        "element_p_text_indent": "1em",
+        "element_strong_font_weight": "600",
+        "element_h4_font_size": "17px",
     })
     assert saved.status_code == 302
     theme = WeChatStyle.objects.get(name="极简主题")
     assert theme.tokens == {
         "body_size": "18px", "text_color": "#123456", "title_align": "center",
+        "paragraph_indent": "0", "strong_weight": "800",
+    }
+    assert theme.elements == {
+        "p": {"text_indent": "1em"},
+        "strong": {"font_weight": "600"},
+        "h4": {"font_size": "17px"},
     }
 
     edit_page = client.get(reverse("publish_styles") + "?edit=%d" % theme.id)
@@ -256,6 +278,80 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     other = OAUser.objects.create(username="__wx_theme_no__")
     rbac.set_user_group(other.id, "wx_theme_forbidden")
     assert _client(other).get(reverse("publish_styles")).status_code == 403
+
+
+def test_theme_new_from_builtin_prefills_base_and_name(db):
+    _group("wx_theme_from_preset", "按预置新建主题", {
+        "docs.view", "docs.export", "templates.manage",
+    })
+    admin = OAUser.objects.create(username="__wx_theme_preset__")
+    rbac.set_user_group(admin.id, "wx_theme_from_preset")
+    client = _client(admin)
+
+    page = client.get(reverse("publish_styles") + "?edit=new&base=magazine")
+    assert page.status_code == 200
+    form = page.context["form"]
+    assert form["base"] == "magazine"
+    assert form["name"] == "深度专栏（自定义）"
+    body = page.content.decode()
+    assert "深度专栏" in body
+    assert "正文 17px" in body
+    assert "W3C《中文排版需求》" in body
+
+    bad_base = client.get(reverse("publish_styles") + "?edit=new&base=unknown")
+    assert bad_base.status_code == 200
+    assert bad_base.context["form"]["base"] == "standard"
+
+
+def test_theme_copy_and_layout_controls_contract(db):
+    user = OAUser.objects.create(username="__wx_theme_layout__")
+    _group("wx_theme_layout", "主题布局", {
+        "docs.view", "docs.export", "templates.manage",
+    })
+    rbac.set_user_group(user.id, "wx_theme_layout")
+    client = _client(user)
+
+    page = client.get(reverse("publish_styles") + "?edit=new")
+    body = page.content.decode()
+    assert "app-save-bar" in body and 'id="wsSaveBar"' in body
+    assert 'form="styleForm"' in body and "Ctrl+S" in body
+    token_groups = {
+        token["key"]: token
+        for group in page.context["token_groups"] for token in group["tokens"]
+    }
+    assert token_groups["paragraph_indent"]["base_value"] == "缩进 2 字符"
+    assert token_groups["strong_weight"]["base_value"] == "加粗"
+    elements = {
+        item["key"]: item
+        for group in page.context["element_groups"] for item in group["elements"]
+    }
+    assert set(elements) == {
+        "title", "h2", "h3", "h4", "p", "blockquote", "li", "signature", "strong", "em",
+    }
+    p_props = [prop["prop"] for prop in elements["p"]["props"]]
+    assert "text_indent" in p_props
+    strong_props = [prop["prop"] for prop in elements["strong"]["props"]]
+    assert strong_props == ["color", "font_weight"]
+
+    preview = client.post(reverse("publish_style_preview"), {
+        "base": "standard", "token_paragraph_indent": "0",
+        "token_strong_weight": "800",
+        "element_p_text_indent": "1em",
+        "element_strong_font_weight": "600",
+        "element_h4_font_size": "17px",
+    })
+    assert preview.status_code == 200
+    html = preview.json()["html"]
+    assert "text-indent:1em;" in html
+    assert "font-weight:600;" in html
+    assert "font-size:17px;" in html
+
+    bad = client.post(reverse("publish_styles"), {
+        "action": "save", "name": "非法缩进主题", "base": "standard",
+        "sortno": "1", "enabled": "1", "token_paragraph_indent": "3em",
+    })
+    assert bad.status_code == 200
+    assert "首行缩进的值不在可选范围内" in bad.content.decode()
 
 
 def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
@@ -338,7 +434,7 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     })
     assert denied_manage.status_code == 200
     assert "font-size:18px;" in denied_manage.json()["html"]
-    assert len(wechat.TOKEN_ORDER) == 11
+    assert len(wechat.TOKEN_ORDER) == 13
 
 
 def test_theme_marker_styles_save_and_validate(db):

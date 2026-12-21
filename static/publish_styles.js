@@ -18,6 +18,7 @@
   if (!form || !baseSelect) { return; }
 
   var tokenBases = parseJsonScript("publishPresetTokenBases");
+  var presetMeta = parseJsonScript("publishPresetMeta");
   var elementBase = parseJsonScript("publishElementBase");
   var markerBase = parseJsonScript("publishMarkerBase");
 
@@ -26,6 +27,11 @@
   var previewStage = document.getElementById("wsPreviewStage");
   var previewError = document.getElementById("wsPreviewError");
   var previewDoc = document.getElementById("wsPreviewDoc");
+  var baseDesc = document.getElementById("styleBaseDesc");
+  var baseBasis = document.getElementById("styleBaseBasis");
+  var overrideCount = document.getElementById("wsOverrideCount");
+  var saveState = document.getElementById("wsSaveState");
+  var saveBtn = document.getElementById("wsSaveBtn");
   var csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
   var previewTimer = null;
   var previewSeq = 0;
@@ -52,6 +58,58 @@
 
   function tokenNode(key) {
     return form.querySelector('.ws-token[data-token="' + key + '"]');
+  }
+
+  function syncBaseMeta() {
+    var meta = presetMeta[baseSelect.value] || {};
+    if (baseDesc) { baseDesc.textContent = meta.description || ""; }
+    if (baseBasis) {
+      var parts = [];
+      if (meta.basis) { parts.push("依据：" + meta.basis); }
+      if (meta.summary) { parts.push(meta.summary); }
+      baseBasis.textContent = parts.length ? parts.join("。") + "。" : "";
+    }
+  }
+
+  function markerConfigured(row) {
+    return Array.prototype.some.call(row.querySelectorAll("[data-marker-field]"), function (input) {
+      if (input.type === "radio") {
+        return input.checked && input.value !== "inherit";
+      }
+      if (input.type === "checkbox") { return input.checked; }
+      return String(input.value || "").trim() !== "";
+    });
+  }
+
+  function countOverrides() {
+    var count = 0;
+    Array.prototype.forEach.call(form.querySelectorAll(".ws-token-input"), function (input) {
+      if (input.tagName === "SELECT") {
+        if (input.value) { count += 1; }
+      } else if (String(input.value || "").trim() !== "") {
+        count += 1;
+      }
+    });
+    Array.prototype.forEach.call(form.querySelectorAll(".ws-element-input"), function (input) {
+      if (String(input.value || "").trim() !== "") { count += 1; }
+    });
+    Array.prototype.forEach.call(form.querySelectorAll(".ws-marker"), function (row) {
+      if (markerConfigured(row)) { count += 1; }
+    });
+    return count;
+  }
+
+  function updateOverrideState() {
+    if (!overrideCount) { return; }
+    var count = countOverrides();
+    overrideCount.textContent = count ? "已覆盖 " + count + " 项" : "跟随基础预置";
+    overrideCount.classList.toggle("theme-primary", Boolean(count));
+    overrideCount.classList.toggle("theme-info", !count);
+  }
+
+  function markDirty() {
+    dirty = true;
+    if (saveState) { saveState.textContent = "有未保存的更改"; }
   }
 
   function tokenValue(key) {
@@ -295,6 +353,17 @@
     textInput.addEventListener("change", function () { normalizeColorField(textInput); });
   }
 
+  function resetMarkerRow(row) {
+    var inheritRadio = row.querySelector('input[data-marker-field="variant"][value="inherit"]');
+    if (inheritRadio) { inheritRadio.checked = true; }
+    Array.prototype.forEach.call(row.querySelectorAll("[data-marker-field]"), function (input) {
+      if (input.type === "radio") { return; }
+      if (input.type === "checkbox") { input.checked = false; }
+      else { input.value = ""; }
+    });
+    updateMarkerVisibility(row);
+  }
+
   function bindMarkerRow(row) {
     var keywordInput = row.querySelector(".ws-marker-keyword");
     if (keywordInput) {
@@ -306,6 +375,18 @@
     if (remove) {
       remove.addEventListener("click", function () {
         row.remove();
+        markDirty();
+        updateOverrideState();
+        schedulePreview();
+      });
+    }
+    var reset = row.querySelector(".ws-marker-reset");
+    if (reset) {
+      reset.addEventListener("click", function () {
+        resetMarkerRow(row);
+        syncMarkerControls();
+        markDirty();
+        updateOverrideState();
         schedulePreview();
       });
     }
@@ -353,6 +434,8 @@
         });
         syncElementControls();
         syncMarkerControls();
+        markDirty();
+        updateOverrideState();
         schedulePreview();
       });
     }
@@ -360,7 +443,8 @@
 
   form.addEventListener("input", function (event) {
     if (event.target && event.target.id === "wsPreviewDoc") { return; }
-    dirty = true;
+    markDirty();
+    updateOverrideState();
     schedulePreview();
   });
   form.addEventListener("change", function (event) {
@@ -368,15 +452,20 @@
       schedulePreview();
       return;
     }
-    dirty = true;
+    markDirty();
     if (event.target && event.target.id === "styleBase") {
+      syncBaseMeta();
       syncTokenControls();
       syncElementControls();
       syncMarkerControls();
     }
+    updateOverrideState();
     schedulePreview();
   });
-  form.addEventListener("submit", function () { dirty = false; });
+  form.addEventListener("submit", function () {
+    dirty = false;
+    if (saveState) { saveState.textContent = "正在保存…"; }
+  });
   window.addEventListener("beforeunload", function (event) {
     if (!dirty) { return; }
     event.preventDefault();
@@ -399,6 +488,8 @@
         syncTokenControls();
         syncElementControls();
         syncMarkerControls();
+        markDirty();
+        updateOverrideState();
         schedulePreview();
       });
     }
@@ -425,6 +516,48 @@
       syncMarkerControls();
       var keywordInput = row.querySelector(".ws-marker-keyword");
       if (keywordInput) { keywordInput.focus(); }
+      markDirty();
+      updateOverrideState();
+      schedulePreview();
+    });
+  }
+
+  var resetTokens = document.getElementById("wsResetTokens");
+  if (resetTokens) {
+    resetTokens.addEventListener("click", function () {
+      Array.prototype.forEach.call(form.querySelectorAll(".ws-token-input"), function (input) {
+        input.value = "";
+      });
+      syncTokenControls();
+      syncElementControls();
+      syncMarkerControls();
+      markDirty();
+      updateOverrideState();
+      schedulePreview();
+    });
+  }
+
+  var resetElements = document.getElementById("wsResetElements");
+  if (resetElements) {
+    resetElements.addEventListener("click", function () {
+      Array.prototype.forEach.call(form.querySelectorAll(".ws-element-input"), function (input) {
+        input.value = "";
+      });
+      syncElementControls();
+      syncMarkerControls();
+      markDirty();
+      updateOverrideState();
+      schedulePreview();
+    });
+  }
+
+  var resetMarkers = document.getElementById("wsResetMarkers");
+  if (resetMarkers) {
+    resetMarkers.addEventListener("click", function () {
+      Array.prototype.forEach.call(form.querySelectorAll(".ws-marker"), resetMarkerRow);
+      syncMarkerControls();
+      markDirty();
+      updateOverrideState();
       schedulePreview();
     });
   }
@@ -432,27 +565,30 @@
   var resetAll = document.getElementById("wsResetAll");
   if (resetAll) {
     resetAll.addEventListener("click", function () {
+      if (countOverrides() > 0 && !window.confirm("确认清除全部覆盖，并恢复为基础预置？")) { return; }
       Array.prototype.forEach.call(form.querySelectorAll(".ws-token-input"), function (input) {
         input.value = "";
       });
       Array.prototype.forEach.call(form.querySelectorAll(".ws-element-input"), function (input) {
         input.value = "";
       });
-      Array.prototype.forEach.call(form.querySelectorAll(".ws-marker"), function (row) {
-        var inheritRadio = row.querySelector('input[data-marker-field="variant"][value="inherit"]');
-        if (inheritRadio) { inheritRadio.checked = true; }
-        Array.prototype.forEach.call(row.querySelectorAll("[data-marker-field]"), function (input) {
-          if (input.type === "checkbox") { input.checked = false; }
-          else if (input.type !== "radio") { input.value = ""; }
-        });
-        updateMarkerVisibility(row);
-      });
+      Array.prototype.forEach.call(form.querySelectorAll(".ws-marker"), resetMarkerRow);
       syncTokenControls();
       syncElementControls();
       syncMarkerControls();
+      markDirty();
+      updateOverrideState();
       schedulePreview();
     });
   }
+
+  document.addEventListener("keydown", function (event) {
+    if (!(event.ctrlKey || event.metaKey) || String(event.key || "").toLowerCase() !== "s") { return; }
+    event.preventDefault();
+    if (saveBtn) { saveBtn.click(); }
+    else if (form.requestSubmit) { form.requestSubmit(); }
+    else { form.submit(); }
+  });
 
   var widthButtons = form.querySelectorAll("[data-ws-preview-width]");
   Array.prototype.forEach.call(widthButtons, function (button) {
@@ -467,7 +603,9 @@
     });
   });
 
+  syncBaseMeta();
   syncTokenControls();
   syncElementControls();
   syncMarkerControls();
+  updateOverrideState();
 })();

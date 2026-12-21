@@ -21,12 +21,33 @@ def test_render_blocks_inline_and_presets():
     assert standard["preset"] == "standard"
     assert magazine["preset"] == "magazine"
     assert "<h2 style=" in standard["html"]
+    assert "text-indent:2em;" in standard["html"]
     assert "加粗" in standard["html"] and "<strong style=" in standard["html"]
+    assert "font-weight:700;" in standard["html"]
+    assert "font-style:normal;font-weight:600;" in standard["html"]
     assert "<blockquote" not in standard["html"]
-    assert "padding:12px 14px;background:#f5f7fa;border-left:3px solid #9bb7d4;color:#555555;" in standard["html"]
+    assert "padding:10px 14px;background:#f6f7f9;border-left:3px solid #b8c4d4;color:#333333;" in standard["html"]
     assert "<ul style=" in standard["html"] and "<li style=" in standard["html"]
     assert standard["html"] != magazine["html"]
     assert standard["empty"] is False
+
+
+def test_builtin_presets_have_typography_basis_and_paragraph_indent():
+    slugs = list(wechat.PRESETS)
+    assert slugs == ["standard", "magazine", "brief"]
+    assert wechat.PRESETS["standard"]["label"] == "标准通讯"
+    assert wechat.PRESETS["brief"]["label"] == "政务简报"
+    for slug in slugs:
+        preset = wechat.PRESETS[slug]
+        assert preset["basis"]
+        assert preset["summary"]
+        assert "text-indent:2em;" in preset["p"]
+        assert "font-weight:700;" in preset["strong"]
+        assert "font-style:italic" not in preset["scene"]
+        assert "letter-spacing:0;" in preset["container"]
+    assert "仿宋" in wechat.TOKEN_SPECS["font_family"]["options"][-1][1]
+    assert "FangSong" in wechat.PRESETS["brief"]["container"]
+    assert "Songti SC" in wechat.PRESETS["magazine"]["container"]
 
 
 def test_unknown_preset_falls_back_and_empty_content_marked():
@@ -90,16 +111,18 @@ def test_preview_renders_title_heading_and_escapes_title():
 
 
 def test_theme_tokens_validate_and_compile_without_arbitrary_css():
-    assert len(wechat.TOKEN_ORDER) == 11
+    assert len(wechat.TOKEN_ORDER) == 13
     tokens = wechat.validate_tokens({
         "font_family": "song", "body_size": "18px", "line_height": "1.9",
-        "letter_spacing": "1px", "paragraph_gap": "1.5em",
-        "text_color": "#123456", "body_align": "left",
-        "title_color": "#654321", "title_align": "center",
+        "letter_spacing": "1px", "paragraph_indent": "0",
+        "paragraph_gap": "1.5em", "text_color": "#123456",
+        "body_align": "left", "title_color": "#654321",
+        "title_align": "center", "strong_weight": "800",
         "accent_color": "#abcdef", "subtle_bg": "#fafafa",
     })
     assert tokens["body_size"] == "18px" and tokens["title_align"] == "center"
     assert tokens["font_family"] == "song" and tokens["body_align"] == "left"
+    assert tokens["paragraph_indent"] == "0" and tokens["strong_weight"] == "800"
     for bad in (
         {"unknown": "x"},
         {"body_size": "99px"},
@@ -108,6 +131,8 @@ def test_theme_tokens_validate_and_compile_without_arbitrary_css():
         {"title_align": "justify"},
         {"font_family": "Comic Sans"},
         {"letter_spacing": "3px"},
+        {"paragraph_indent": "3em"},
+        {"strong_weight": "900"},
         {"body_align": "diagonal"},
         {"title_color": "red"},
         {"subtle_bg": "red"},
@@ -279,6 +304,52 @@ def test_element_overrides_inherit_from_global_tokens():
     assert "font-size:24px;" in html
     assert "color:#ff0000;" in html
     assert "font-size:15px;" in html
+
+
+def test_paragraph_indent_and_strong_element_overrides():
+    tokens = wechat.validate_tokens({"paragraph_indent": "0", "strong_weight": "800"})
+    styles = wechat.compile_theme("standard", tokens)
+    for slot in ("p", "quote_p", "lead", "sync", "scene"):
+        assert "text-indent:0;" in styles[slot], slot
+    assert "font-weight:800;" in styles["strong"]
+
+    cleaned = wechat.validate_elements({
+        "p": {"text_indent": "1em"},
+        "strong": {"color": "#aa0000", "font_weight": "600"},
+        "em": {"font_weight": "500"},
+        "h4": {"font_size": "17px"},
+    })
+    styles = wechat.compile_theme("brief", {}, cleaned)
+    assert "text-indent:1em;" in styles["p"]
+    assert "color:#aa0000;" in styles["strong"]
+    assert "font-weight:600;" in styles["strong"]
+    assert "font-weight:500;" in styles["em"]
+    assert "font-size:17px;" in styles["h4"]
+
+    result = wechat.render_article(
+        "标题", "<h4>四级</h4><p>正文<strong>加粗</strong><em>强调</em></p>",
+        "brief", elements=cleaned,
+    )
+    html = result["html"]
+    assert "text-indent:1em;" in html
+    assert "color:#aa0000;" in html
+    assert "font-weight:600;" in html
+    assert "font-weight:500;" in html
+
+    for bad in (
+        {"strong": {"text_indent": "2em"}},
+        {"p": {"text_indent": "3em"}},
+        {"strong": {"font_size": "18px"}},
+    ):
+        with pytest.raises(ValueError):
+            wechat.validate_elements(bad)
+    defaults = wechat.element_defaults("standard")
+    assert defaults["p"]["text_indent"] == "2em"
+    assert defaults["strong"]["font_weight"] == "700"
+    bases = wechat.token_base_values("standard")
+    assert bases["font_family"] == "系统默认"
+    assert bases["paragraph_indent"] == "缩进 2 字符"
+    assert bases["strong_weight"] == "加粗"
 
 
 def test_custom_marker_keyword_styles_without_semantic_label():

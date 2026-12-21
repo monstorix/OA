@@ -334,7 +334,7 @@ def _style_summary(style: WeChatStyle) -> str:
     markers = getattr(style, "markers", None) or {}
     if markers:
         parts.append("标记块 %d 项" % len(markers))
-    return " · ".join(parts) if parts else "使用基础预设"
+    return " · ".join(parts) if parts else "跟随基础预置"
 
 
 def _preview_docs(user) -> list[dict]:
@@ -489,11 +489,12 @@ def _preview_html(
     )["html"]
 
 
-def _blank_form() -> dict:
+def _blank_form(base: str | None = None) -> dict:
+    slug = base if base in wechat.PRESETS else wechat.DEFAULT_PRESET
     return {
         "id": "",
         "name": "",
-        "base": wechat.DEFAULT_PRESET,
+        "base": slug,
         "sortno": 0,
         "enabled": True,
         "platforms": [],
@@ -666,7 +667,7 @@ def _element_groups(base: str, tokens: dict, elements: dict) -> list[dict]:
             spec = wechat.ELEMENT_SPECS[key]
             current = (elements or {}).get(key) or {}
             props: list[dict] = []
-            for prop in wechat.ELEMENT_PROP_ORDER:
+            for prop in wechat.ELEMENT_ALLOWED_PROPS.get(key, ()):
                 pspec = wechat.ELEMENT_PROP_SPECS[prop]
                 value = str(current.get(prop) or "")
                 base_value = str(inherited.get(key, {}).get(prop) or "")
@@ -722,11 +723,21 @@ def _style_admin_context(
             {"slug": slug, "label": data["label"]}
             for slug, data in wechat.PRESETS.items()
         ],
+        "base_meta": {
+            slug: {
+                "label": data["label"],
+                "description": data.get("description", ""),
+                "basis": data.get("basis", ""),
+                "summary": data.get("summary", ""),
+            }
+            for slug, data in wechat.PRESETS.items()
+        },
     }
     if editing:
         base, tokens, elements, markers = _clean_theme(
             form["base"], form["tokens"], form.get("elements") or {},
             form.get("markers") or {})
+        context["preset_meta"] = context["base_meta"][base]
         context["token_groups"] = _token_groups(base, form["tokens"])
         context["element_groups"] = _element_groups(
             base, tokens, form.get("elements") or {})
@@ -745,7 +756,13 @@ def _style_admin_context(
     else:
         context["styles"] = _style_rows()
         context["builtin_themes"] = [
-            {"slug": slug, "label": data["label"], "description": data.get("description", "")}
+            {
+                "slug": slug,
+                "label": data["label"],
+                "description": data.get("description", ""),
+                "basis": data.get("basis", ""),
+                "summary": data.get("summary", ""),
+            }
             for slug, data in wechat.PRESETS.items()
         ]
     return context
@@ -855,9 +872,14 @@ def publish_styles(request):
         )
     raw_edit = (request.GET.get("edit") or "").strip()
     if raw_edit == "new":
+        requested_base = (request.GET.get("base") or "").strip()
+        preset_base = requested_base if requested_base in wechat.PRESETS else None
+        form = _blank_form(preset_base)
+        if preset_base:
+            form["name"] = "%s（自定义）" % wechat.PRESETS[preset_base]["label"]
         return render(
             request, "publish/styles.html",
-            _style_admin_context(_blank_form(), msg, "", True, user=user),
+            _style_admin_context(form, msg, "", True, user=user),
         )
     if raw_edit:
         style_id = to_int(raw_edit, 0)

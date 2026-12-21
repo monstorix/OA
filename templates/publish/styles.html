@@ -17,6 +17,10 @@
       <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">
         <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回主题列表
       </a>
+      <button type="submit" form="styleForm" class="btn-solid theme-primary btn-sm"
+              title="{% if form.id %}保存修改（Ctrl+S）{% else %}保存主题（Ctrl+S）{% endif %}">
+        <i class="bi bi-check2 me-1" aria-hidden="true"></i>{% if form.id %}保存修改{% else %}保存主题{% endif %}
+      </button>
     {% else %}
       <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_styles' %}?edit=new">
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建主题
@@ -64,7 +68,7 @@
               <div class="invalid-feedback">请填写主题名称（不超过 60 字）。</div>
             </div>
             <div class="col-12 md:col-3">
-              <label class="form-label" for="styleBase">基础预设</label>
+              <label class="form-label" for="styleBase">基础预置</label>
               <select class="form-control form-control-sm" id="styleBase" name="base">
                 {% for option in base_options %}
                   <option value="{{ option.slug }}"{% if option.slug == form.base %} selected{% endif %}>{{ option.label }}</option>
@@ -117,14 +121,27 @@
               <div class="form-text">不勾选表示不限标签。</div>
             </fieldset>
           </div>
+
+          <div class="app-inline-note mt-3" id="styleBaseMeta">
+            <i class="bi bi-ruler" aria-hidden="true"></i>
+            <span>
+              <strong id="styleBaseDesc">{{ preset_meta.description }}</strong>
+              <span class="d-block small fg-3" id="styleBaseBasis">依据：{{ preset_meta.basis }}。{{ preset_meta.summary }}。</span>
+            </span>
+          </div>
         </div>
       </section>
 
       <section class="card">
         <div class="card-body">
-          <div class="mb-3">
-            <h2 class="h6 mb-0">正文基础</h2>
-            <p class="small fg-3 mb-0">留空时沿用基础预设；元素与标记块未单独设置的项目将继承此处设置。</p>
+          <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+            <div>
+              <h2 class="h6 mb-0">正文基础</h2>
+              <p class="small fg-3 mb-0">留空时跟随基础预置；可统一调整首行缩进、字距与加粗字重，元素与标记块未单独设置的项目继承此处。</p>
+            </div>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetTokens">
+              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>恢复本组预置
+            </button>
           </div>
           {% for group in token_groups %}
             <div class="ws-token-group">
@@ -135,8 +152,8 @@
                     <div class="ws-token" data-token="{{ token.key }}" data-kind="{{ token.kind }}">
                       <div class="ws-token-head">
                         <label class="form-label small mb-0" for="token_{{ token.key }}">{{ token.label }}</label>
-                        <button type="button" class="btn-subtle theme-secondary btn-sm ws-token-reset" title="恢复预设值" aria-label="恢复预设值">
-                          <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                        <button type="button" class="btn-subtle theme-secondary btn-sm ws-token-reset" title="恢复此控件为预置值" aria-label="恢复此控件为预置值">
+                          <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span>恢复</span>
                         </button>
                       </div>
                       {% if token.kind == "select" %}
@@ -169,9 +186,14 @@
 
       <section class="card" id="wsElementCard">
         <div class="card-body">
-          <div class="mb-3">
-            <h2 class="h6 mb-0">元素样式</h2>
-            <p class="small fg-3 mb-0">只覆盖列出的元素；未填写的属性继续继承正文基础。</p>
+          <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+            <div>
+              <h2 class="h6 mb-0">元素样式</h2>
+              <p class="small fg-3 mb-0">按元素覆盖字号、行距、颜色、字重、对齐与首行缩进；留空继承正文基础，可逐项恢复。</p>
+            </div>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetElements">
+              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>全部恢复继承
+            </button>
           </div>
           {% for group in element_groups %}
             <div class="ws-element-group">
@@ -184,8 +206,8 @@
                         <span class="ws-element-name">{{ item.label }}</span>
                         <span class="ws-element-badge">{% if item.has_override %}已单独设置{% else %}继承正文{% endif %}</span>
                       </div>
-                      <button type="button" class="btn-subtle theme-secondary btn-sm ws-element-reset" title="全部恢复继承" aria-label="全部恢复继承">
-                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                      <button type="button" class="btn-subtle theme-secondary btn-sm ws-element-reset" title="恢复此元素全部继承" aria-label="恢复此元素全部继承">
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span>恢复继承</span>
                       </button>
                     </div>
                     <div class="ws-element-props">
@@ -227,9 +249,14 @@
               <h2 class="h6 mb-0">标记关键词样式</h2>
               <p class="small fg-3 mb-0">段首出现【关键词】、关键词：或（关键词）时应用该块样式；可在块样式基础上覆盖文字颜色、字号与加粗。</p>
             </div>
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="wsMarkerAdd">
-              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加关键词
-            </button>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetMarkers">
+                <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>恢复全部预设
+              </button>
+              <button type="button" class="btn-outline theme-secondary btn-sm" id="wsMarkerAdd">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加关键词
+              </button>
+            </div>
           </div>
           <div id="wsMarkerRows">
             {% if marker_rows %}
@@ -244,6 +271,9 @@
                       {% else %}
                         <span class="ws-marker-keyword-static">{{ row.keyword }}</span>
                       {% endif %}
+                      <button type="button" class="btn-subtle theme-secondary btn-sm ws-marker-reset" title="恢复此关键词样式" aria-label="恢复此关键词样式">
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span>恢复</span>
+                      </button>
                       {% if row.removable %}
                         <button type="button" class="btn-subtle theme-danger btn-sm ws-marker-remove" title="移除关键词" aria-label="移除关键词">
                           <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -330,6 +360,9 @@
                   <input class="form-control form-control-sm ws-marker-keyword" type="text"
                          value="" maxlength="20" autocomplete="off" spellcheck="false"
                          placeholder="关键词" aria-label="关键词">
+                  <button type="button" class="btn-subtle theme-secondary btn-sm ws-marker-reset" title="恢复此关键词样式" aria-label="恢复此关键词样式">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span>恢复</span>
+                  </button>
                   <button type="button" class="btn-subtle theme-danger btn-sm ws-marker-remove" title="移除关键词" aria-label="移除关键词">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                   </button>
@@ -386,15 +419,6 @@
         </div>
       </section>
 
-      <div class="d-flex flex-wrap gap-2">
-        <button type="submit" class="btn-solid theme-primary btn-sm">
-          <i class="bi bi-check2 me-1" aria-hidden="true"></i>{% if form.id %}保存修改{% else %}保存主题{% endif %}
-        </button>
-        <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">取消</a>
-        <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetAll">
-          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>清空全部覆盖
-        </button>
-      </div>
     </div>
 
     <aside class="ws-preview-panel" aria-label="成稿预览">
@@ -426,8 +450,23 @@
       </div>
     </aside>
   </div>
+
+  <div class="app-save-bar ws-save-bar" id="wsSaveBar">
+    <span class="badge badge-subtle theme-info" id="wsOverrideCount">跟随基础预置</span>
+    <span class="app-list-hint" id="wsSaveState">{% if form.id %}当前更改已保存{% else %}新主题尚未保存{% endif %}</span>
+    <div class="ms-auto d-flex flex-wrap gap-2">
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetAll">
+        <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>清除全部覆盖
+      </button>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">取消</a>
+      <button type="submit" class="btn-solid theme-primary btn-sm" id="wsSaveBtn">
+        <i class="bi bi-check2 me-1" aria-hidden="true"></i>{% if form.id %}保存修改{% else %}保存主题{% endif %}
+      </button>
+    </div>
+  </div>
 </form>
 {{ token_bases|json_script:"publishPresetTokenBases" }}
+{{ base_meta|json_script:"publishPresetMeta" }}
 {{ element_base|json_script:"publishElementBase" }}
 {{ marker_base|json_script:"publishMarkerBase" }}
 {% else %}
@@ -441,7 +480,7 @@
       <thead>
         <tr>
           <th scope="col">名称</th>
-          <th scope="col">基础预设</th>
+          <th scope="col">基础预置</th>
           <th scope="col">适用平台</th>
           <th scope="col">适用标签</th>
           <th scope="col" class="w-7">排序</th>
@@ -510,14 +549,21 @@
 </section>
 
 <section class="card card-body">
-  <h2 class="h6 mb-2">内置主题</h2>
-  <p class="small fg-3 mb-3">内置主题不可修改；如需调整，请通过「新建主题」创建自定义主题。</p>
+  <h2 class="h6 mb-2">内置预置</h2>
+  <p class="small fg-3 mb-2">预置依据 GB/T 9704—2012《党政机关公文格式》与 W3C《中文排版需求》的段落、首行缩进与中文密排原则，并按屏幕阅读调整字号与行距。可直接选用；如需调整，点击「基于此预置新建」在副本上微调。</p>
   <div class="row g-3">
     {% for item in builtin_themes %}
-      <div class="col-12 md:col-4">
-        <div class="ws-builtin">
-          <div class="fw-semibold">{{ item.label }}</div>
+      <div class="col-12 md:col-6 xl:col-4">
+        <div class="ws-builtin d-flex flex-column h-100">
+          <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+            <div class="fw-semibold">{{ item.label }}</div>
+            <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}?edit=new&amp;base={{ item.slug }}">
+              <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>基于此预置新建
+            </a>
+          </div>
           <div class="small fg-3 mt-1">{{ item.description }}</div>
+          <div class="small fg-3 mt-2">{{ item.summary }}</div>
+          <div class="small fg-3 mt-auto pt-2">依据：{{ item.basis }}</div>
         </div>
       </div>
     {% endfor %}

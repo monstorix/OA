@@ -412,7 +412,7 @@ def openapi(request):
                         "200": _ok("ThemeListResponse", example={
                             "ok": True,
                             "data": {"items": [
-                                {"key": "standard", "label": "标准图文", "builtin": True},
+                                {"key": "standard", "label": "标准通讯", "builtin": True},
                             ]},
                         }),
                         **_common_errors(),
@@ -455,7 +455,7 @@ def openapi(request):
                             "data": {
                                 "title": "测试稿件",
                                 "body_html": "<section style=\"...\">...</section>",
-                                "theme": {"key": "standard", "label": "标准图文", "manual": False},
+                                "theme": {"key": "standard", "label": "标准通讯", "manual": False},
                                 "source": {"id": 10231, "title": "测试稿件", "ver": 3, "updated_at": "2026-12-02 09:12:00"},
                                 "stats": {
                                     "image_count": 1, "table_count": 0, "link_count": 0,

@@ -26,112 +26,118 @@ DEFAULT_PRESET = "standard"
 
 PRESETS: dict[str, dict[str, str]] = {
     "standard": {
-        "label": "标准图文",
-        "description": "层次清晰，适合政务资讯与日常报道。",
-        "container": "font-size:16px;line-height:1.75;color:#333333;letter-spacing:0.5px;word-break:break-word;",
-        "title": "margin:0 0 24px;font-size:24px;line-height:1.4;font-weight:700;color:#1f2d3d;",
-        "p": "margin:0 0 1em;text-align:justify;",
-        "quote_p": "margin:0 0 .6em;text-align:justify;",
-        "lead": "margin:0 0 1em;font-size:17px;line-height:1.8;color:#1f2d3d;font-weight:700;text-align:justify;",
-        "sync": "margin:0 0 1em;padding:8px 12px;background-color:#f5f7fa;border-left:3px solid #9bb7d4;font-size:15px;line-height:1.7;color:#444444;",
-        "scene": "margin:0 0 1em;font-size:15px;line-height:1.7;color:#555555;font-style:italic;text-align:justify;",
-        "signature": "margin:1.2em 0 0;font-size:13px;color:#7a869a;text-align:right;",
-        "h2": "margin:1.6em 0 .8em;padding-left:10px;border-left:4px solid #2f6fb3;font-size:20px;line-height:1.4;font-weight:700;color:#1f2d3d;",
-        "h3": "margin:1.4em 0 .6em;font-size:18px;line-height:1.45;font-weight:700;color:#1f2d3d;",
-        "h4": "margin:1.2em 0 .5em;font-size:16px;line-height:1.5;font-weight:700;color:#2f3b4a;",
-        "blockquote": "margin:1em 0;padding:12px 14px;background:#f5f7fa;border-left:3px solid #9bb7d4;color:#555555;",
-        "ul": "margin:0 0 1em;padding-left:1.5em;",
-        "ol": "margin:0 0 1em;padding-left:1.5em;",
-        "li": "margin:.35em 0;",
-        "strong": "font-weight:700;color:#1f2d3d;",
-        "em": "font-style:italic;",
+        "label": "标准通讯",
+        "description": "首行缩进 2 字、两端对齐与密排，适合消息、通讯与日常报道。",
+        "basis": "GB/T 9704—2012 段落规范 · W3C《中文排版需求》",
+        "summary": "正文 16px · 行高 1.75 · 首行缩进 2 字符 · 两端对齐",
+        "container": "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:16px;line-height:1.75;color:#222222;letter-spacing:0;word-break:break-word;",
+        "title": "margin:0 0 24px;font-size:24px;line-height:1.45;font-weight:700;color:#1a1a1a;text-align:center;",
+        "p": "margin:0 0 0.25em;text-align:justify;text-indent:2em;",
+        "quote_p": "margin:0 0 0.25em;text-align:justify;text-indent:2em;",
+        "lead": "margin:0 0 0.25em;font-size:17px;line-height:1.75;color:#1a1a1a;font-weight:600;text-align:justify;text-indent:2em;",
+        "sync": "margin:0.8em 0;padding:10px 14px;background-color:#f4f6f9;border-left:3px solid #9bb7d4;font-size:15px;line-height:1.7;color:#333333;text-indent:2em;",
+        "scene": "margin:0.5em 0;font-size:15px;line-height:1.7;color:#555555;text-align:justify;text-indent:2em;",
+        "signature": "margin:1.2em 0 0;font-size:13px;line-height:1.6;color:#6b7280;text-align:right;",
+        "h2": "margin:1.6em 0 0.7em;font-size:20px;line-height:1.45;font-weight:700;color:#1a1a1a;",
+        "h3": "margin:1.4em 0 0.6em;font-size:18px;line-height:1.45;font-weight:700;color:#1a1a1a;",
+        "h4": "margin:1.2em 0 0.5em;font-size:16px;line-height:1.5;font-weight:700;color:#222222;",
+        "blockquote": "margin:1em 0;padding:10px 14px;background:#f6f7f9;border-left:3px solid #b8c4d4;color:#333333;",
+        "ul": "margin:0 0 0.5em;padding-left:1.75em;",
+        "ol": "margin:0 0 0.5em;padding-left:1.75em;",
+        "li": "margin:0.25em 0;",
+        "strong": "font-weight:700;color:#1a1a1a;",
+        "em": "font-style:normal;font-weight:600;",
         "u": "text-decoration:underline;",
         "s": "text-decoration:line-through;",
         "sub": "font-size:78%;vertical-align:sub;",
         "sup": "font-size:78%;vertical-align:super;",
-        "mark": "background:#fff3b0;color:#333333;",
-        "small": "font-size:13px;color:#7a869a;",
-        "code": "padding:1px 4px;background:#f2f4f7;border-radius:3px;font-size:90%;font-family:Menlo,Consolas,monospace;",
+        "mark": "background:#fff3b0;color:#222222;",
+        "small": "font-size:13px;color:#6b7280;",
+        "code": "padding:1px 4px;background:#f3f4f6;border-radius:3px;font-size:90%;font-family:Menlo,Consolas,monospace;",
         "pre": "margin:1em 0;padding:12px;background:#f6f8fa;border-radius:4px;overflow-x:auto;font-size:88%;line-height:1.6;white-space:pre-wrap;",
-        "a": "color:#2f6fb3;text-decoration:underline;",
+        "a": "color:#1d5caf;text-decoration:underline;",
         "table": "width:100%;border-collapse:collapse;margin:1em 0;font-size:14px;",
-        "th": "border:1px solid #cfd8e3;padding:6px 8px;background:#f2f6fb;font-weight:700;text-align:left;vertical-align:top;",
-        "td": "border:1px solid #cfd8e3;padding:6px 8px;text-align:left;vertical-align:top;",
-        "img": "display:inline-block;margin:.2em 0;padding:8px 10px;border:1px dashed #b8c7dc;background:#f7faff;color:#6b7c93;font-size:14px;line-height:1.5;",
-        "hr": "border:0;border-top:1px solid #dcdfe6;margin:1.6em 0;",
-        "figcaption": "margin:.4em 0 1em;font-size:13px;line-height:1.5;color:#7a869a;text-align:center;",
+        "th": "border:1px solid #d4dce5;padding:6px 8px;background:#f2f5f8;font-weight:700;text-align:left;vertical-align:top;",
+        "td": "border:1px solid #d4dce5;padding:6px 8px;text-align:left;vertical-align:top;",
+        "img": "display:inline-block;margin:0.2em 0;padding:8px 10px;border:1px dashed #b8c7dc;background:#f7faff;color:#6b7c93;font-size:14px;line-height:1.5;",
+        "hr": "border:0;border-top:1px solid #d9dee5;margin:1.6em 0;",
+        "figcaption": "margin:0.4em 0 1em;font-size:13px;line-height:1.5;color:#6b7280;text-align:center;",
     },
     "magazine": {
-        "label": "杂志排版",
-        "description": "留白舒展，适合人物、专栏与深度稿。",
-        "container": "font-size:16px;line-height:1.9;color:#2c3e50;letter-spacing:0.6px;word-break:break-word;",
+        "label": "深度专栏",
+        "description": "宋体正文、舒展行距与居中标题，适合人物、专栏与深度稿。",
+        "basis": "W3C《中文排版需求》段落原则 · 中文杂志版式惯例",
+        "summary": "正文 17px · 行高 1.9 · 首行缩进 2 字符 · 宋体",
+        "container": "font-family:'Songti SC','SimSun',serif;font-size:17px;line-height:1.9;color:#2c3e50;letter-spacing:0;word-break:break-word;",
         "title": "margin:0 0 28px;font-size:25px;line-height:1.45;font-weight:700;color:#1f2d3d;text-align:center;",
-        "p": "margin:0 0 1.1em;text-align:justify;",
-        "quote_p": "margin:0 0 .7em;text-align:center;",
-        "lead": "margin:0 0 1.1em;font-size:17px;line-height:1.85;color:#1f2d3d;font-weight:600;text-align:justify;",
-        "sync": "margin:1em 0;padding:10px 14px;background-color:#faf7f2;border-left:3px solid #c8a165;font-size:15px;line-height:1.75;color:#444444;",
-        "scene": "margin:1em 0;font-size:15px;line-height:1.8;color:#4b4b4b;text-align:center;",
-        "signature": "margin:1.2em 0 0;font-size:13px;color:#7a869a;text-align:right;",
-        "h2": "margin:1.8em 0 1em;padding:0 0 6px;border-bottom:2px solid #c8a165;font-size:21px;line-height:1.4;font-weight:700;color:#1f2d3d;text-align:center;",
-        "h3": "margin:1.5em 0 .7em;font-size:18px;line-height:1.45;font-weight:700;color:#1f2d3d;",
-        "h4": "margin:1.3em 0 .5em;font-size:16px;line-height:1.5;font-weight:700;color:#2f3b4a;",
-        "blockquote": "margin:1.2em 0;padding:14px 18px;background:#faf7f2;border-left:3px solid #c8a165;color:#555555;",
-        "ul": "margin:0 0 1.1em;padding-left:1.5em;",
-        "ol": "margin:0 0 1.1em;padding-left:1.5em;",
-        "li": "margin:.4em 0;",
+        "p": "margin:0 0 0.5em;text-align:justify;text-indent:2em;",
+        "quote_p": "margin:0 0 0.5em;text-align:justify;text-indent:2em;",
+        "lead": "margin:0 0 0.5em;font-size:18px;line-height:1.85;color:#1f2d3d;font-weight:600;text-align:justify;text-indent:2em;",
+        "sync": "margin:1em 0;padding:10px 14px;background-color:#faf7f2;border-left:3px solid #c8a165;font-size:15px;line-height:1.75;color:#444444;text-indent:2em;",
+        "scene": "margin:0.8em 0;font-size:15px;line-height:1.8;color:#4b4b4b;text-align:justify;text-indent:2em;",
+        "signature": "margin:1.2em 0 0;font-size:13px;line-height:1.6;color:#6b7280;text-align:right;",
+        "h2": "margin:1.8em 0 0.9em;padding:0 0 6px;border-bottom:1px solid #d8c3a5;font-size:22px;line-height:1.45;font-weight:700;color:#1f2d3d;text-align:center;",
+        "h3": "margin:1.5em 0 0.7em;font-size:18px;line-height:1.45;font-weight:700;color:#1f2d3d;",
+        "h4": "margin:1.3em 0 0.5em;font-size:16px;line-height:1.5;font-weight:700;color:#2f3b4a;",
+        "blockquote": "margin:1.2em 0;padding:12px 18px;background:#faf7f2;border-left:3px solid #c8a165;color:#444444;",
+        "ul": "margin:0 0 0.75em;padding-left:1.6em;",
+        "ol": "margin:0 0 0.75em;padding-left:1.6em;",
+        "li": "margin:0.3em 0;",
         "strong": "font-weight:700;color:#1f2d3d;",
-        "em": "font-style:italic;",
+        "em": "font-style:normal;font-weight:600;",
         "u": "text-decoration:underline;",
         "s": "text-decoration:line-through;",
         "sub": "font-size:78%;vertical-align:sub;",
         "sup": "font-size:78%;vertical-align:super;",
-        "mark": "background:#fff3b0;color:#333333;",
-        "small": "font-size:13px;color:#7a869a;",
-        "code": "padding:1px 4px;background:#f2f4f7;border-radius:3px;font-size:90%;font-family:Menlo,Consolas,monospace;",
+        "mark": "background:#fff3b0;color:#222222;",
+        "small": "font-size:13px;color:#6b7280;",
+        "code": "padding:1px 4px;background:#f3f4f6;border-radius:3px;font-size:90%;font-family:Menlo,Consolas,monospace;",
         "pre": "margin:1em 0;padding:12px;background:#f6f8fa;border-radius:4px;overflow-x:auto;font-size:88%;line-height:1.6;white-space:pre-wrap;",
         "a": "color:#8a6d3b;text-decoration:underline;",
         "table": "width:100%;border-collapse:collapse;margin:1em 0;font-size:14px;",
         "th": "border:1px solid #d9cbb4;padding:6px 8px;background:#faf7f2;font-weight:700;text-align:left;vertical-align:top;",
         "td": "border:1px solid #d9cbb4;padding:6px 8px;text-align:left;vertical-align:top;",
-        "img": "display:inline-block;margin:.2em 0;padding:8px 10px;border:1px dashed #d9cbb4;background:#faf7f2;color:#7a6a52;font-size:14px;line-height:1.5;",
+        "img": "display:inline-block;margin:0.2em 0;padding:8px 10px;border:1px dashed #d9cbb4;background:#faf7f2;color:#7a6a52;font-size:14px;line-height:1.5;",
         "hr": "border:0;border-top:1px solid #e4dccd;margin:1.8em 0;",
-        "figcaption": "margin:.4em 0 1em;font-size:13px;line-height:1.5;color:#7a869a;text-align:center;",
+        "figcaption": "margin:0.4em 0 1em;font-size:13px;line-height:1.5;color:#6b7280;text-align:center;",
     },
     "brief": {
-        "label": "简报风格",
-        "description": "紧凑清晰，适合通知与信息简报。",
-        "container": "font-size:15px;line-height:1.7;color:#333333;letter-spacing:0.3px;word-break:break-word;",
-        "title": "margin:0 0 20px;font-size:22px;line-height:1.4;font-weight:700;color:#1f2d3d;",
-        "p": "margin:0 0 .85em;text-align:justify;",
-        "quote_p": "margin:0 0 .5em;text-align:justify;",
-        "lead": "margin:0 0 .9em;padding:4px 8px;background-color:#eef4fb;font-size:16px;line-height:1.7;color:#1f2d3d;font-weight:600;",
-        "sync": "margin:.8em 0;padding:6px 10px;background-color:#f5f7fa;border-left:3px solid #9bb7d4;font-size:14px;line-height:1.65;color:#444444;",
-        "scene": "margin:.8em 0;font-size:14px;line-height:1.7;color:#555555;font-style:italic;",
-        "signature": "margin:1em 0 0;font-size:12px;color:#7a869a;text-align:right;",
-        "h2": "margin:1.4em 0 .6em;padding:4px 8px;background:#eef4fb;border-left:3px solid #2f6fb3;font-size:18px;line-height:1.4;font-weight:700;color:#1f2d3d;",
-        "h3": "margin:1.2em 0 .5em;font-size:16px;line-height:1.45;font-weight:700;color:#1f2d3d;",
-        "h4": "margin:1em 0 .4em;font-size:15px;line-height:1.5;font-weight:700;color:#2f3b4a;",
-        "blockquote": "margin:.9em 0;padding:9px 12px;background:#f5f7fa;border-left:3px solid #9bb7d4;color:#555555;",
-        "ul": "margin:0 0 .85em;padding-left:1.4em;",
-        "ol": "margin:0 0 .85em;padding-left:1.4em;",
-        "li": "margin:.25em 0;",
-        "strong": "font-weight:700;color:#1f2d3d;",
-        "em": "font-style:italic;",
+        "label": "政务简报",
+        "description": "仿宋正文、规范缩进与克制配色，适合通知、简报与政务资讯。",
+        "basis": "GB/T 9704—2012《党政机关公文格式》版式原则",
+        "summary": "正文 16px · 行高 1.75 · 首行缩进 2 字符 · 仿宋",
+        "container": "font-family:'FangSong','FangSong_GB2312','STFangsong','Songti SC',serif;font-size:16px;line-height:1.75;color:#1a1a1a;letter-spacing:0;word-break:break-word;",
+        "title": "margin:0 0 24px;font-size:24px;line-height:1.45;font-weight:700;color:#1a1a1a;text-align:center;",
+        "p": "margin:0;text-align:justify;text-indent:2em;",
+        "quote_p": "margin:0;text-align:justify;text-indent:2em;",
+        "lead": "margin:0;font-size:16px;line-height:1.75;color:#1a1a1a;font-weight:600;text-align:justify;text-indent:2em;",
+        "sync": "margin:0.8em 0;padding:8px 12px;background-color:#f5f7fa;border-left:3px solid #7f95ad;font-size:15px;line-height:1.7;color:#333333;text-indent:2em;",
+        "scene": "margin:0.4em 0;font-size:15px;line-height:1.7;color:#555555;text-align:justify;text-indent:2em;",
+        "signature": "margin:1.2em 0 0;font-size:13px;line-height:1.6;color:#555555;text-align:right;",
+        "h2": "margin:1.4em 0 0.6em;font-size:20px;line-height:1.45;font-weight:700;color:#1a1a1a;",
+        "h3": "margin:1.2em 0 0.5em;font-size:18px;line-height:1.45;font-weight:700;color:#1a1a1a;",
+        "h4": "margin:1em 0 0.4em;font-size:16px;line-height:1.5;font-weight:700;color:#1a1a1a;",
+        "blockquote": "margin:0.9em 0;padding:9px 12px;background:#f5f7fa;border-left:3px solid #9bb7d4;color:#333333;",
+        "ul": "margin:0 0 0.5em;padding-left:1.75em;",
+        "ol": "margin:0 0 0.5em;padding-left:1.75em;",
+        "li": "margin:0.25em 0;",
+        "strong": "font-weight:700;color:#1a1a1a;",
+        "em": "font-style:normal;font-weight:600;",
         "u": "text-decoration:underline;",
         "s": "text-decoration:line-through;",
         "sub": "font-size:78%;vertical-align:sub;",
         "sup": "font-size:78%;vertical-align:super;",
-        "mark": "background:#fff3b0;color:#333333;",
-        "small": "font-size:12px;color:#7a869a;",
-        "code": "padding:1px 4px;background:#f2f4f7;border-radius:3px;font-size:90%;font-family:Menlo,Consolas,monospace;",
-        "pre": "margin:.9em 0;padding:10px;background:#f6f8fa;border-radius:4px;overflow-x:auto;font-size:88%;line-height:1.55;white-space:pre-wrap;",
-        "a": "color:#2f6fb3;text-decoration:underline;",
-        "table": "width:100%;border-collapse:collapse;margin:.9em 0;font-size:13px;",
+        "mark": "background:#fff3b0;color:#222222;",
+        "small": "font-size:13px;color:#555555;",
+        "code": "padding:1px 4px;background:#f3f4f6;border-radius:3px;font-size:90%;font-family:Menlo,Consolas,monospace;",
+        "pre": "margin:0.9em 0;padding:10px;background:#f6f8fa;border-radius:4px;overflow-x:auto;font-size:88%;line-height:1.55;white-space:pre-wrap;",
+        "a": "color:#1d5caf;text-decoration:underline;",
+        "table": "width:100%;border-collapse:collapse;margin:0.9em 0;font-size:14px;",
         "th": "border:1px solid #cfd8e3;padding:5px 7px;background:#f2f6fb;font-weight:700;text-align:left;vertical-align:top;",
         "td": "border:1px solid #cfd8e3;padding:5px 7px;text-align:left;vertical-align:top;",
-        "img": "display:inline-block;margin:.2em 0;padding:7px 9px;border:1px dashed #b8c7dc;background:#f7faff;color:#6b7c93;font-size:13px;line-height:1.5;",
+        "img": "display:inline-block;margin:0.2em 0;padding:7px 9px;border:1px dashed #b8c7dc;background:#f7faff;color:#6b7c93;font-size:13px;line-height:1.5;",
         "hr": "border:0;border-top:1px solid #dcdfe6;margin:1.4em 0;",
-        "figcaption": "margin:.4em 0 .9em;font-size:12px;line-height:1.5;color:#7a869a;text-align:center;",
+        "figcaption": "margin:0.4em 0 0.9em;font-size:12px;line-height:1.5;color:#6b7280;text-align:center;",
     },
 }
 
@@ -183,14 +189,17 @@ FONT_FAMILY_STACKS = {
     "sans": "'Helvetica Neue',Arial,'Microsoft YaHei','PingFang SC',sans-serif",
     "song": "'Songti SC','SimSun',serif",
     "kai": "'Kaiti SC','KaiTi',serif",
+    "fangsong": "'FangSong','FangSong_GB2312','STFangsong','Songti SC',serif",
 }
 
 TOKEN_GROUPS = (
     ("正文", (
         "font_family", "body_size", "line_height", "letter_spacing",
-        "paragraph_gap", "text_color", "body_align",
+        "paragraph_indent", "paragraph_gap", "text_color", "body_align",
     )),
-    ("标题与配色", ("title_color", "title_align", "accent_color", "subtle_bg")),
+    ("标题、强调与配色", (
+        "title_color", "title_align", "strong_weight", "accent_color", "subtle_bg",
+    )),
 )
 TOKEN_ORDER = tuple(key for _title, keys in TOKEN_GROUPS for key in keys)
 TOKEN_SPECS = {
@@ -199,7 +208,7 @@ TOKEN_SPECS = {
         "kind": "select",
         "options": (
             ("system", "系统默认"), ("sans", "黑体"),
-            ("song", "宋体"), ("kai", "楷体"),
+            ("song", "宋体"), ("kai", "楷体"), ("fangsong", "仿宋"),
         ),
         "targets": (("container", "font-family"),),
     },
@@ -236,6 +245,18 @@ TOKEN_SPECS = {
             "0", "0.3px", "0.5px", "0.6px", "1px", "1.5px", "2px",
         )),
         "targets": (("container", "letter-spacing"),),
+    },
+    "paragraph_indent": {
+        "label": "首行缩进",
+        "kind": "select",
+        "options": (
+            ("0", "无缩进"), ("1em", "缩进 1 字符"), ("2em", "缩进 2 字符"),
+        ),
+        "targets": (
+            ("p", "text-indent"), ("quote_p", "text-indent"),
+            ("lead", "text-indent"), ("sync", "text-indent"),
+            ("scene", "text-indent"),
+        ),
     },
     "paragraph_gap": {
         "label": "段后间距",
@@ -281,6 +302,12 @@ TOKEN_SPECS = {
         "options": (("left", "左对齐"), ("center", "居中"), ("right", "右对齐")),
         "targets": (("title", "text-align"),),
     },
+    "strong_weight": {
+        "label": "加粗字重",
+        "kind": "select",
+        "options": (("600", "半粗"), ("700", "加粗"), ("800", "特粗")),
+        "targets": (("strong", "font-weight"),),
+    },
     "accent_color": {
         "label": "强调色",
         "kind": "color",
@@ -302,51 +329,63 @@ TOKEN_BASE = {
     "body_size": ("container", "font-size"),
     "line_height": ("container", "line-height"),
     "letter_spacing": ("container", "letter-spacing"),
+    "paragraph_indent": ("p", "text-indent"),
     "paragraph_gap": ("p", "margin-bottom"),
     "text_color": ("container", "color"),
     "body_align": ("p", "text-align"),
     "title_color": ("title", "color"),
     "accent_color": ("a", "color"),
     "title_align": ("title", "text-align"),
+    "strong_weight": ("strong", "font-weight"),
     "subtle_bg": ("sync", "background-color"),
 }
 _TOKEN_VALUE_MAP = {"font_family": FONT_FAMILY_STACKS}
 
 ELEMENT_GROUPS = (
-    ("标题层次", ("title", "h2", "h3")),
+    ("标题层次", ("title", "h2", "h3", "h4")),
     ("正文与块", ("p", "blockquote", "li", "signature")),
+    ("行内要素", ("strong", "em")),
 )
 ELEMENT_ORDER = tuple(key for _title, keys in ELEMENT_GROUPS for key in keys)
 ELEMENT_SPECS = {
     "title": {"label": "主标题", "slots": ("title",)},
     "h2": {"label": "小标题", "slots": ("h2",)},
     "h3": {"label": "次级标题", "slots": ("h3",)},
+    "h4": {"label": "四级标题", "slots": ("h4",)},
     "p": {"label": "正文段落", "slots": ("p",)},
     "blockquote": {"label": "引用", "slots": ("blockquote", "quote_p")},
     "li": {"label": "列表项", "slots": ("li",)},
     "signature": {"label": "署名", "slots": ("signature",)},
+    "strong": {"label": "加粗文字", "slots": ("strong",)},
+    "em": {"label": "强调文字", "slots": ("em",)},
 }
-ELEMENT_PROP_ORDER = ("font_size", "line_height", "color", "font_weight", "text_align")
+ELEMENT_PROP_ORDER = ("font_size", "line_height", "color", "font_weight", "text_align", "text_indent")
 ELEMENT_PROP_SPECS = {
     "font_size": {
         "label": "字号", "kind": "select",
-        "options": (("", "继承正文"),) + _SIZE_OPTIONS,
+        "options": _SIZE_OPTIONS,
     },
     "line_height": {
         "label": "行高", "kind": "select",
-        "options": (("", "继承正文"),) + _LINE_HEIGHT_OPTIONS,
+        "options": _LINE_HEIGHT_OPTIONS,
     },
     "color": {"label": "文字颜色", "kind": "color"},
     "font_weight": {
         "label": "字重", "kind": "select",
         "options": (
-            ("", "继承正文"), ("400", "常规"), ("500", "中等"),
+            ("400", "常规"), ("500", "中等"),
             ("600", "半粗"), ("700", "加粗"), ("800", "特粗"),
         ),
     },
     "text_align": {
         "label": "对齐", "kind": "select",
-        "options": (("", "继承正文"),) + _ALIGN_OPTIONS,
+        "options": _ALIGN_OPTIONS,
+    },
+    "text_indent": {
+        "label": "首行缩进", "kind": "select",
+        "options": (
+            ("0", "无缩进"), ("1em", "缩进 1 字符"), ("2em", "缩进 2 字符"),
+        ),
     },
 }
 ELEMENT_PROP_CSS = {
@@ -355,6 +394,19 @@ ELEMENT_PROP_CSS = {
     "color": "color",
     "font_weight": "font-weight",
     "text_align": "text-align",
+    "text_indent": "text-indent",
+}
+ELEMENT_ALLOWED_PROPS = {
+    "title": ("font_size", "line_height", "color", "font_weight", "text_align"),
+    "h2": ("font_size", "line_height", "color", "font_weight", "text_align"),
+    "h3": ("font_size", "line_height", "color", "font_weight", "text_align"),
+    "h4": ("font_size", "line_height", "color", "font_weight", "text_align"),
+    "p": ("font_size", "line_height", "color", "font_weight", "text_align", "text_indent"),
+    "blockquote": ("font_size", "line_height", "color", "font_weight", "text_align", "text_indent"),
+    "li": ("font_size", "line_height", "color", "font_weight", "text_align", "text_indent"),
+    "signature": ("font_size", "line_height", "color", "font_weight", "text_align", "text_indent"),
+    "strong": ("color", "font_weight"),
+    "em": ("color", "font_weight"),
 }
 
 MARKER_VARIANTS = (
@@ -539,13 +591,20 @@ def _token_base_value(base_slots: dict[str, str], key: str) -> str:
 
 
 def token_base_values(slug: str) -> dict[str, str]:
-    """各全局 token 在内置预设中的基础值，供管理页显示“跟随预设”。"""
+    """各全局 token 在内置预置中的基础显示值，供管理页显示“跟随预置”。"""
     base_slots = PRESETS[get_preset(slug)]
-    return {key: _token_base_value(base_slots, key) for key in TOKEN_ORDER}
+    values = {key: _token_base_value(base_slots, key) for key in TOKEN_ORDER}
+    stack_to_key = {stack: key for key, stack in FONT_FAMILY_STACKS.items()}
+    values["font_family"] = stack_to_key.get(values.get("font_family", ""), "")
+    for key, value in list(values.items()):
+        spec = TOKEN_SPECS[key]
+        if spec["kind"] == "select":
+            values[key] = dict(spec["options"]).get(value, value)
+    return values
 
 
 def element_defaults(base: str, tokens: dict | None = None) -> dict[str, dict[str, str]]:
-    """元素级属性为空时实际继承到的值（基础预设 + 全局正文级联）。"""
+    """元素级属性为空时实际继承到的值（基础预置 + 全局正文级联）。"""
     slots = compile_theme(base, tokens, {})
     container = _style_decls(slots.get("container", ""))
     fallbacks = {
@@ -558,12 +617,11 @@ def element_defaults(base: str, tokens: dict | None = None) -> dict[str, dict[st
     values: dict[str, dict[str, str]] = {}
     for key in ELEMENT_ORDER:
         slot = ELEMENT_SPECS[key]["slots"][-1]
-        values[key] = {
-            prop: _slot_effective(
-                slots, slot, ELEMENT_PROP_CSS[prop], fallbacks[ELEMENT_PROP_CSS[prop]]
-            )
-            for prop in ELEMENT_PROP_ORDER
-        }
+        values[key] = {}
+        for prop in ELEMENT_ALLOWED_PROPS.get(key, ()):
+            css_prop = ELEMENT_PROP_CSS[prop]
+            fallback = "0" if prop == "text_indent" else fallbacks.get(css_prop, "")
+            values[key][prop] = _slot_effective(slots, slot, css_prop, fallback)
     return values
 
 
@@ -606,10 +664,11 @@ def validate_elements(raw: dict | None) -> dict[str, dict[str, str]]:
         if not isinstance(value, dict):
             raise ValueError("%s 的元素样式格式不正确" % ELEMENT_SPECS[key]["label"])
         item: dict[str, str] = {}
+        allowed_props = ELEMENT_ALLOWED_PROPS.get(key, ())
         for prop, raw_value in value.items():
-            if prop not in ELEMENT_PROP_SPECS:
+            if prop not in allowed_props:
                 raise ValueError(
-                    "%s 的元素样式含未知字段：%s" % (ELEMENT_SPECS[key]["label"], prop)
+                    "%s 的元素样式不支持属性：%s" % (ELEMENT_SPECS[key]["label"], prop)
                 )
             text = str(raw_value or "").strip()
             if not text:
