@@ -125,6 +125,7 @@ def test_extension_download_is_packaged_and_patches_host_permissions(db):
         assert "http://localhost/*" in manifest["host_permissions"]
         assert "https://mp.weixin.qq.com/*" in manifest["host_permissions"]
         assert "http://192.168.1.89/*" not in manifest["host_permissions"]
+        assert manifest["optional_host_permissions"] == ["http://*/*", "https://*/*"]
         content_scripts = manifest["content_scripts"]
         assert content_scripts[0]["js"] == ["page-bridge.js"] and content_scripts[0].get("world") == "MAIN"
         assert content_scripts[1]["js"] == ["wechat-content.js"]

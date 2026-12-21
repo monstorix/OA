@@ -86,6 +86,37 @@
     return Boolean(state.settings.baseUrl && state.settings.token);
   }
 
+  function originPattern(baseUrl) {
+    try {
+      var parsed = new URL(baseUrl);
+      return parsed.protocol + '//' + parsed.hostname + '/*';
+    } catch (e) {
+      return baseUrl + '/*';
+    }
+  }
+
+  async function hasOriginPermission(baseUrl) {
+    if (!api.permissions || !api.permissions.contains) { return true; }
+    try {
+      return await api.permissions.contains({ origins: [originPattern(baseUrl)] });
+    } catch (e) {
+      return true;
+    }
+  }
+
+  async function ensureOriginPermission(baseUrl) {
+    if (!api.permissions || !api.permissions.request) { return true; }
+    var pattern = originPattern(baseUrl);
+    try {
+      if (api.permissions.contains && await api.permissions.contains({ origins: [pattern] })) {
+        return true;
+      }
+      return Boolean(await api.permissions.request({ origins: [pattern] }));
+    } catch (e) {
+      throw new Error('浏览器未允许扩展访问 ' + baseUrl + '，请重新保存并允许站点权限。');
+    }
+  }
+
   async function loadSettings() {
     var data = await api.storage.local.get({ oaWechatSettings: { baseUrl: '', token: '' } });
     var saved = data && data.oaWechatSettings ? data.oaWechatSettings : {};
@@ -102,6 +133,10 @@
     var token = String(els.token.value || '').trim();
     if (!token) { throw new Error('请填写 API 令牌。'); }
     var changed = state.settings.baseUrl !== base || state.settings.token !== token;
+    var permitted = await ensureOriginPermission(base);
+    if (!permitted) {
+      throw new Error('未授予扩展访问 ' + base + ' 的权限，无法连接 OA。请重新保存并在提示中允许站点访问。');
+    }
     state.settings = { baseUrl: base, token: token };
     await api.storage.local.set({ oaWechatSettings: state.settings });
     if (changed) {
@@ -581,6 +616,15 @@
     els.settingsBox.open = false;
     els.setupWarning.hidden = true;
     syncSettingsToggle();
+    if (!(await hasOriginPermission(state.settings.baseUrl))) {
+      els.settingsBox.open = true;
+      syncSettingsToggle();
+      setSettingsStatus('扩展尚未获得访问 ' + state.settings.baseUrl +
+        ' 的权限，请重新保存设置并在提示中允许站点访问。', 'error');
+      updatePager();
+      updateButtons();
+      return;
+    }
     try {
       await refreshThemes();
     } catch (error) {

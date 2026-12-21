@@ -6,6 +6,7 @@
   "description": "在公众号编辑器中从 OA 检索稿件、应用主题并插入标题与正文。",
   "permissions": ["storage", "tabs", "sidePanel", "clipboardWrite"],
   "host_permissions": [],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "service_worker": "background.js"
   },

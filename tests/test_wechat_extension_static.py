@@ -32,6 +32,7 @@ def test_manifests_declare_versions_and_minimum_browsers():
     # 站点地址由 OA 下载时按当前访问地址注入，仓库清单不写死开发/生产地址。
     for manifest in (firefox, chrome):
         assert manifest["host_permissions"] == []
+        assert manifest["optional_host_permissions"] == ["http://*/*", "https://*/*"]
         scripts = manifest["content_scripts"]
         assert scripts[0]["js"] == ["page-bridge.js"] and scripts[0]["world"] == "MAIN"
         assert scripts[1]["js"] == ["wechat-content.js"]
@@ -58,6 +59,8 @@ def test_panel_script_avoids_inline_styles_and_legacy_state_classes():
     assert "editor-state--" in js
     assert "aria-pressed" in js
     assert "rendering" not in js
+    assert "permissions.request" in js and "optional_host_permissions" in _manifest("manifest.json")
+    assert "ensureOriginPermission" in js
 
 
 def test_content_script_only_writes_real_editor_and_uses_official_api():
