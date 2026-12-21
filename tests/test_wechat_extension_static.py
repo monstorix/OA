@@ -33,6 +33,11 @@ def test_manifests_declare_versions_and_minimum_browsers():
     for manifest in (firefox, chrome):
         assert manifest["host_permissions"] == []
         assert manifest["optional_host_permissions"] == ["http://*/*", "https://*/*"]
+        # Firefox MV3 默认 CSP 含 upgrade-insecure-requests，会把内网 HTTP
+        # 请求强制升级成 HTTPS；必须显式声明不含该指令的扩展页 CSP。
+        csp = manifest["content_security_policy"]["extension_pages"]
+        assert "upgrade-insecure-requests" not in csp
+        assert "script-src 'self'" in csp
         scripts = manifest["content_scripts"]
         assert scripts[0]["js"] == ["page-bridge.js"] and scripts[0]["world"] == "MAIN"
         assert scripts[1]["js"] == ["wechat-content.js"]

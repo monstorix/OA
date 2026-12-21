@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OA 公众号排版",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "在公众号编辑器中从 OA 检索稿件、应用主题并插入标题与正文。",
   "browser_specific_settings": {
     "gecko": {
@@ -9,11 +9,20 @@
       "strict_min_version": "128.0"
     }
   },
-  "permissions": ["storage", "tabs", "clipboardWrite"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "clipboardWrite"
+  ],
   "host_permissions": [],
-  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "background": {
-    "scripts": ["background.js"]
+    "scripts": [
+      "background.js"
+    ]
   },
   "action": {
     "default_title": "OA 公众号排版"
@@ -24,15 +33,26 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://mp.weixin.qq.com/*"],
-      "js": ["page-bridge.js"],
+      "matches": [
+        "https://mp.weixin.qq.com/*"
+      ],
+      "js": [
+        "page-bridge.js"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     },
     {
-      "matches": ["https://mp.weixin.qq.com/*"],
-      "js": ["wechat-content.js"],
+      "matches": [
+        "https://mp.weixin.qq.com/*"
+      ],
+      "js": [
+        "wechat-content.js"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self';"
+  }
 }

@@ -54,3 +54,7 @@ Firefox 临时载入：打开 `about:debugging#/runtime/this-firefox`，选择�
 - `page-bridge.js` 运行在公众号页面主世界，负责调用 `window.__MP_Editor_JSAPI__`；`wechat-content.js` 负责定位标题与正文编辑器并转发侧边栏指令。
 - 消息协议使用 `window.postMessage`，回复限定当前页面 origin；内容脚本只接受来自扩展自身运行时的消息。
 - 渲染接口返回经过白名单处理的 HTML；面板在复制前再次过滤脚本节点与事件属性。
+
+## Firefox 内网 HTTP 说明
+
+Firefox 的 Manifest V3 扩展默认 CSP 含有 `upgrade-insecure-requests`，会把扩展页发出的 `http://` 请求自动升级为 `https://`。两套清单显式声明了不含该指令的 `content_security_policy.extension_pages`。
