@@ -187,6 +187,53 @@ def test_markers_strip_by_default_and_can_be_kept():
     assert kept["marker_stripped"] == 0
 
 
+@pytest.mark.parametrize(
+    "content, expected_text",
+    [
+        ("<p>【同期声 职务 姓名：现场内容】</p>", "现场内容"),
+        ("<p>【同期声 职务姓名：现场内容】</p>", "现场内容"),
+        ("<p>【现场声 记者 张三：机器轰鸣】</p>", "机器轰鸣"),
+        ("<p>【同期声 张三：内容】</p>", "内容"),
+        ("<p>（同期声 张三：内容）</p>", "内容"),
+        ("<p>【同期声：】现场画面</p>", "现场画面"),
+        ("<p>【导语：导语内容】</p>", "导语内容"),
+    ],
+)
+def test_full_bracket_markers_strip_closing_bracket(content, expected_text):
+    result = wechat.render_article("标题", content, "standard")
+    html = result["html"]
+    assert expected_text in html
+    for marker_piece in ("职务", "姓名", "张三", "【", "】", "（", "）"):
+        assert marker_piece not in html
+    assert result["marker_count"] == 1 and result["marker_stripped"] == 1
+
+    kept = wechat.render_article("标题", content, "standard", strip_markers=False)
+    assert content.split(">")[1].split("<")[0] in kept["html"]
+    assert kept["marker_count"] == 1 and kept["marker_stripped"] == 0
+
+
+def test_full_bracket_marker_handles_inline_nodes_and_balanced_nested_brackets():
+    result = wechat.render_article(
+        "标题",
+        "<p><strong>【同期声 张三：</strong>内容<span>】</span></p>",
+        "standard",
+    )
+    html = result["html"]
+    assert "内容" in html
+    assert "张三" not in html and "【" not in html and "】" not in html
+
+    nested = wechat.render_article(
+        "标题", "<p>【同期声 张三：他说【好】】</p>", "standard"
+    )
+    assert "他说【好】" in nested["html"]
+    assert nested["html"].count("】") == 1
+
+    unbalanced = wechat.render_article(
+        "标题", "<p>【同期声 张三：内容【好】</p>", "standard"
+    )
+    assert "内容【好】" in unbalanced["html"]
+
+
 def test_leading_title_heading_is_deduplicated():
     result = wechat.render_article("同一标题", "<h1>同一标题</h1><p>正文</p>")
     assert "同一标题" not in result["html"]

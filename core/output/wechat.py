@@ -571,6 +571,38 @@ def detect_marker_keyword(text: str, keywords) -> tuple[str, str]:
     return "", ""
 
 
+_MARKER_BRACKET_PAIRS = {
+    "【": "】",
+    "［": "］",
+    "[": "]",
+    "（": "）",
+    "(": ")",
+}
+
+
+def marker_enclosing_suffix_len(text: str, marker: str) -> int:
+    """段首标记用了未闭合左括号时，返回段尾配对右括号（含尾随空白）应剥离的长度。
+
+    例如 ``【同期声 职务 姓名：内容】`` 的 marker 为 ``【同期声 职务 姓名：``，
+    仅删前缀会残留句尾 ``】``；这里在左右括号配对平衡时把该右括号一并清洗。
+    """
+    stripped = (text or "").lstrip()
+    marker = marker or ""
+    if not stripped or not marker or not stripped.startswith(marker):
+        return 0
+    open_char = stripped[0]
+    close_char = _MARKER_BRACKET_PAIRS.get(open_char)
+    if not close_char or close_char in marker:
+        return 0
+    # 仅处理括号配对平衡的段落，避免误删正文中的孤立右括号。
+    if stripped.count(open_char) != stripped.count(close_char):
+        return 0
+    right = stripped.rstrip(" \t\u3000")
+    if len(right) <= len(marker) or not right.endswith(close_char):
+        return 0
+    return len(stripped) - (len(right) - 1)
+
+
 def _token_base_value(base_slots: dict[str, str], key: str) -> str:
     slot, prop = TOKEN_BASE[key]
     declarations = {}
@@ -985,6 +1017,22 @@ class _Renderer:
                 count = self._drop_prefix(node.children, count)
         return count
 
+    def _drop_suffix(self, nodes: list, count: int) -> int:
+        for index in range(len(nodes) - 1, -1, -1):
+            if count <= 0:
+                break
+            node = nodes[index]
+            if isinstance(node, str):
+                if count >= len(node):
+                    count -= len(node)
+                    nodes[index] = ""
+                else:
+                    nodes[index] = node[: len(node) - count]
+                    count = 0
+            elif node.tag != "br":
+                count = self._drop_suffix(node.children, count)
+        return count
+
     def _with_bold(self, style: str) -> str:
         decls = _style_decls(style)
         decls["font-weight"] = "700"
@@ -1022,6 +1070,9 @@ class _Renderer:
                 if stripped.startswith(marker):
                     prefix = len(text) - len(stripped) + len(marker)
                     self._drop_prefix(nodes, prefix)
+                    suffix = marker_enclosing_suffix_len(text, marker)
+                    if suffix:
+                        self._drop_suffix(nodes, suffix)
                     self.marker_stripped += 1
         style = self.preset["quote_p" if quote else "p"]
         if role in ROLE_SLOTS:
