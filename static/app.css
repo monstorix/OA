@@ -415,11 +415,13 @@ main { overflow-x: clip; }
 }
 
 /* ---------- 2. 筛选条 / 批量条 / 区块 ---------- */
-/* 批量操作条：仅在勾选后出现，吸底显示，长列表滚动时也能直接操作 */
+/* 批量操作条：仅在勾选后出现，吸附在副导航下方，长列表滚动时也能直接操作。
+   层级必须低于主栏/副导航（1025），否则滚动时可能从两级导航之间露出。 */
 #boBar {
   position: sticky;
-  bottom: .75rem;
-  z-index: 1020;
+  top: calc(var(--app-navbar-h, 3.4rem) + 2.625rem);
+  z-index: 20;
+  background: var(--bs-card-bg, var(--bs-bg-1));
   box-shadow: 0 .35rem 1rem rgba(0, 0, 0, .12);
   border-color: var(--bs-primary-base) !important;
 }

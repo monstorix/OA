@@ -63,10 +63,14 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
     rbac.set_user_group(user.id, "wx_guide")
     client = _client(user)
 
-    page = client.get(reverse("wechat_guide"))
+    entry = client.get(reverse("wechat_guide"))
+    assert entry.status_code == 302
+    assert entry["Location"] == reverse("wechat_styles")
+    page = client.get(reverse("wechat_guide") + "?guide=1")
     assert page.status_code == 200
     body = page.content.decode()
     assert "公众号排版" in body
+    assert "<details" in body
     assert "微信主题" not in body
     assert "Firefox 扩展" in body
     assert "Chrome / Edge 扩展" in body
@@ -79,6 +83,28 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
     assert page.context["browser_min"]["chrome"] == "116"
     assert page.context["extension_version"]
     assert "Firefox %s 及以上" % page.context["browser_min"]["firefox"] in body
+
+
+def test_guide_for_non_manager_has_no_theme_settings_redirect(db):
+    _group("wx_guide_viewer", "公众号排版查看", {"docs.view", "docs.export"})
+    user = OAUser.objects.create(username="__wx_guide_viewer__")
+    rbac.set_user_group(user.id, "wx_guide_viewer")
+    client = _client(user)
+
+    page = client.get(reverse("wechat_guide"))
+    assert page.status_code == 200
+    body = page.content.decode()
+    assert "Firefox 扩展" in body
+    assert reverse("wechat_extension_download", args=["firefox"]) in body
+
+
+def test_wechat_nav_follows_rundown():
+    from core.context_processors import NAV_SECTIONS
+
+    content = next(item for item in NAV_SECTIONS if item["key"] == "content")
+    keys = [entry[0] for entry in content["items"]]
+    assert keys.index("wechat_guide") > keys.index("rd_list")
+    assert keys.index("wechat_guide") > keys.index("scores")
 
 
 def test_extension_download_is_packaged_and_patches_host_permissions(db):
@@ -135,7 +161,10 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert listing.status_code == 200
     assert "主题列表" in listing.content.decode()
     assert "新建主题" in listing.content.decode()
-    assert "安装指引" in listing.content.decode()
+    listing_body = listing.content.decode()
+    assert "安装指引" in listing_body
+    assert reverse("wechat_extension_download", args=["firefox"]) in listing_body
+    assert reverse("wechat_extension_download", args=["chrome"]) in listing_body
 
     new_page = client.get(reverse("wechat_styles") + "?edit=new")
     assert new_page.status_code == 200

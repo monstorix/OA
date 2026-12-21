@@ -42,7 +42,8 @@ Firefox 临时载入：打开 `about:debugging#/runtime/this-firefox`，选择�
 - 图片以占位文字输出，需在公众号后台重新上传。
 - 公众号编辑器的插入接口可能随页面改版变化；扩展会按页面提供的接口尝试插入，失败时回退到粘贴方式。真机验收仍需覆盖当前公众号编辑器版本。
 - `POST /api/v1/wechat/render` 返回 403：确认请求经过 `/api/v1/` 且携带 `Authorization: Bearer ...`；API 使用 Bearer 鉴权，不依赖浏览器 Cookie。
-- 401：在 OA「API 管理」确认令牌未吊销、未过期，且包含「稿件元数据」与「稿件正文」权限。
+- 401 且 OA 提示“服务端未收到 Authorization 头”：检查生产环境 Apache 虚拟主机是否设置 `WSGIPassAuthorization On` 并重载；mod_wsgi 默认不把 `Authorization` 头传给 Django。
+- 其他 401：在 OA「API 管理」确认令牌未吊销、未过期，且包含「稿件元数据」与「稿件正文」权限。
 - 插入位置不正确：在公众号正文中点击目标位置后重新执行插入，取消「整篇替换正文」。
 - 插入后公众号工具栏异常：确认扩展为当前版本并刷新公众号图文编辑页；旧版脚本可能覆盖编辑器外层容器。
 - 修改 `panel.js`、`page-bridge.js`、`wechat-content.js` 后需重新构建扩展目录并刷新公众号页面。

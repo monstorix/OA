@@ -759,3 +759,16 @@ def test_unknown_class_report():
         warnings.warn("%d 个未知 class token（多为 JS 选择器锚点）：%s"
                       % (len(scan["unknown"]), listed), stacklevel=2)
 
+
+
+@pytest.mark.unit
+def test_batch_toolbar_sticks_below_subnav_without_crossing_navigation_layers():
+    css = _read(os.path.join(STATIC, "app.css"))
+    start = css.index("#boBar {")
+    block = css[start:css.index("}", start)]
+    assert "position: sticky" in block
+    assert "top: calc(var(--app-navbar-h, 3.4rem) + 2.625rem)" in block
+    assert "z-index: 20" in block
+    assert "bottom:" not in block
+    # 主栏 1010、副导航 1025；批量条必须低于两者，避免向上滚动时从导航缝隙露出
+    assert "z-index: 20" in block

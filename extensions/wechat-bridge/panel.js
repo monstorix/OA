@@ -154,8 +154,14 @@
     }
     if (!response.ok || !payload.ok) {
       var err = payload.error ? payload.error : {};
-      if (response.status === 401) { throw new Error('令牌无效或已过期，请在设置中更新。'); }
-      throw new Error(err.message || ('请求失败（HTTP ' + response.status + '）'));
+      var message = err.message || '';
+      if (response.status === 401) {
+        if (message.indexOf('Authorization') >= 0) {
+          throw new Error('OA 未收到 Authorization 头，请联系管理员检查 Apache 的 WSGIPassAuthorization On。');
+        }
+        throw new Error('令牌无效或已过期，请在设置中更新。');
+      }
+      throw new Error(message || ('请求失败（HTTP ' + response.status + '）'));
     }
     return payload;
   }

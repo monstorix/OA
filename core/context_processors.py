@@ -39,11 +39,6 @@ NAV_SECTIONS = (
               "docform_print", "docform_docx", "docform_pdf", "docform_xlsx"},
              "docs.view"),
             ("doc_search", "稿件检索", "bi-search", {"doc_search"}, "search.use"),
-            ("wechat_guide", "公众号排版", "bi-wechat",
-             {"wechat_guide", "wechat_extension_download",
-              "wechat_styles", "wechat_style_preview"},
-             ("docs.export", "templates.manage")),
-
             ("scores", "稿件计分", "bi-star",
              {"scores", "scores_save", "score_save", "score_report"}, "scores.view"),
             ("rd_list", "播出串联单", "bi-list-ol",
@@ -52,6 +47,10 @@ NAV_SECTIONS = (
               "rd_move_item", "rd_pick", "rd_options",
               "rd_append_docs", "rd_export", "rd_text", "rd_xlsx"},
              ("rundown.use", "rundown.edit")),
+            ("wechat_guide", "公众号排版", "bi-wechat",
+             {"wechat_guide", "wechat_extension_download",
+              "wechat_styles", "wechat_style_preview"},
+             ("docs.export", "templates.manage")),
         ),
     },
     {
