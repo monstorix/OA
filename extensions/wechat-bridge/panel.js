@@ -140,7 +140,7 @@
         cache: 'no-store'
       });
     } catch (e) {
-      throw new Error('无法连接 OA，请检查地址和网络；必要时重新加载扩展。');
+      throw new Error('无法连接 OA（' + state.settings.baseUrl + '），请检查地址、网络与扩展站点权限；必要时重新加载扩展。');
     }
     var payload = {};
     try {

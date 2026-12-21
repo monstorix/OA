@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timedelta
 from functools import wraps
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from core.api import ALL_SCOPES
@@ -114,8 +114,21 @@ def _touch(token) -> None:
         logger.warning("api token last_used_at 更新失败 id=%s", getattr(token, "pk", "?"))
 
 
+def _extension_cors_origin(request) -> str:
+    """只对浏览器扩展自带的 origin 放行 CORS，网页 origin 不在这里开放。"""
+    origin = request.headers.get("Origin", "")
+    if origin.startswith(("chrome-extension://", "moz-extension://")):
+        return origin
+    return ""
+
+
 def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
-    """端点装饰器：方法/鉴权/scope/异常信封/审计一次收口。"""
+    """端点装饰器：方法/鉴权/scope/异常信封/审计一次收口。
+
+    Bearer API 由扩展侧边栏直接 fetch；扩展若因安装包主机权限未授予
+    而走 CORS，仍需通过预检且能读取响应。这里仅对扩展 origin 放行，
+    不向普通网页开放；鉴权仍由 Authorization 令牌负责。
+    """
 
     def decorator(view):
         # API 只认 Bearer token，不依赖 Cookie/Session；浏览器扩展的
@@ -125,6 +138,18 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
         @wraps(view)
         def wrapper(request, *args, **kwargs):
             started = time.perf_counter()
+            cors_origin = _extension_cors_origin(request)
+            if request.method == "OPTIONS" and cors_origin:
+                response = HttpResponse(status=204)
+                response["Access-Control-Allow-Origin"] = cors_origin
+                response["Access-Control-Allow-Methods"] = ", ".join(methods + ("OPTIONS",))
+                response["Access-Control-Allow-Headers"] = "Authorization, Content-Type, Accept"
+                response["Access-Control-Max-Age"] = "600"
+                if request.headers.get("Access-Control-Request-Private-Network") == "true":
+                    response["Access-Control-Allow-Private-Network"] = "true"
+                response["Vary"] = "Origin"
+                response["Cache-Control"] = "no-store"
+                return response
             token = None
             if request.method not in methods:
                 response = fail(
@@ -182,6 +207,9 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
             )
             response["Cache-Control"] = "no-store"
             response["X-Content-Type-Options"] = "nosniff"
+            if cors_origin:
+                response["Access-Control-Allow-Origin"] = cors_origin
+                response["Vary"] = "Origin"
             return response
 
         return wrapper

@@ -295,6 +295,42 @@ def test_wechat_render_ignores_extension_origin_csrf(db, token, sample):
         )
         assert response.status_code == 200
         assert _body(response)["ok"] is True
+        assert response["Access-Control-Allow-Origin"] == origin
+        assert response["Vary"] == "Origin"
+
+
+def test_extension_origin_preflight_allows_bearer_api(db):
+    """扩展主机权限不可用时走 CORS 预检；只放行扩展 origin，普通网页仍不开放。"""
+    client = Client(HTTP_HOST="localhost")
+    for origin in ("moz-extension://4e4364e1-cd9a-48e1-b8f8-8def7df9605b",
+                   "chrome-extension://abcdefghijklmnopabcdefghijklmnop"):
+        response = client.options(
+            "/api/v1/wechat/themes",
+            HTTP_ORIGIN=origin,
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+            HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization",
+        )
+        assert response.status_code == 204
+        assert response["Access-Control-Allow-Origin"] == origin
+        assert "Authorization" in response["Access-Control-Allow-Headers"]
+        assert response["Access-Control-Allow-Methods"] == "GET, OPTIONS"
+        assert response["Vary"] == "Origin"
+
+    web = client.options(
+        "/api/v1/wechat/themes",
+        HTTP_ORIGIN="https://example.com",
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+    )
+    assert web.status_code == 405
+    assert "Access-Control-Allow-Origin" not in web
+
+    private = client.options(
+        "/api/v1/wechat/themes",
+        HTTP_ORIGIN="chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+        HTTP_ACCESS_CONTROL_REQUEST_PRIVATE_NETWORK="true",
+    )
+    assert private["Access-Control-Allow-Private-Network"] == "true"
 
 
 def test_docs_list_filters(db, token, sample):
