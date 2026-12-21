@@ -5,164 +5,323 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">我的资料</h1>
-    <span class="app-page-sub">账号、密码与密保设置</span>
+    <span class="app-page-sub">账号、安全、外观与开放接入设置</span>
   </div>
 </header>
 
 {% if danger %}
   {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
-{% else %}
+{% elif message %}
   {% include "_flash.html" with tone="success" icon="bi-check-circle" message=message auto=5000 only %}
 {% endif %}
 
-<div class="row g-4">
-  <div class="col-12 lg:col-6">
-    <section class="card card-body h-100">
-      <h2 class="h5 mb-2">账号信息</h2>
-      <p class="fg-3 small mb-3">当前身份：{{ user_obj.username }}（{{ user_obj.group_label }}）</p>
-      <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
-        {% csrf_token %}
-        <input type="hidden" name="action" value="profile">
-        <div class="mb-3">
-          <label class="form-label" for="mi-name">用户名</label>
-          <input class="form-control form-control-sm" type="text" id="mi-name" name="user_name" maxlength="20"
-                 value="{{ user_obj.username }}" aria-describedby="mi-name-error" required>
-          <div class="invalid-feedback" id="mi-name-error">请输入用户名（最长 20 字）。</div>
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="mi-np1">新密码（留空则不修改）</label>
-          <input class="form-control form-control-sm" type="password" id="mi-np1" name="new_pass"
-                 minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password"
-                 aria-describedby="mi-np1-help mi-np1-error">
-          <div class="form-text" id="mi-np1-help">8-64 位，不可为同一字符重复或常见弱口令。</div>
-          <div class="invalid-feedback" id="mi-np1-error">新密码须为 8-64 位。</div>
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="mi-np2">确认新密码</label>
-          <input class="form-control form-control-sm" type="password" id="mi-np2" name="new_pass2"
-                 minlength="8" maxlength="64" autocomplete="new-password"
-                 data-match="#mi-np1" data-match-message="两次输入的新密码不一致"
-                 aria-describedby="mi-np2-error">
-          <div class="invalid-feedback" id="mi-np2-error">请再次输入与上方一致的新密码。</div>
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="mi-old">当前登录密码（确认身份）</label>
-          <input class="form-control form-control-sm" type="password" id="mi-old" name="old_pass" maxlength="64"
-                 autocomplete="current-password" aria-describedby="mi-old-error" required>
-          <div class="invalid-feedback" id="mi-old-error">请输入当前登录密码。</div>
-        </div>
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-save me-1" aria-hidden="true"></i>保存资料
-        </button>
-      </form>
-    </section>
-  </div>
-
-  <div class="col-12 lg:col-6">
-    <section class="card card-body h-100">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 class="h5 mb-0">密保设置</h2>
-        {% if sec_set %}
-          <span class="badge badge-subtle theme-success"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>已设置</span>
-        {% else %}
-          <span class="badge badge-subtle theme-warning"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>未设置</span>
-        {% endif %}
-      </div>
-      {% if sec_set %}
-        <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.security_question }}</p>
-        <p class="form-text mb-2">答案已加密保存，不予显示；可使用当前密码重新设置问题与答案。</p>
-      {% else %}
-        <p class="form-text mb-2">尚未设置密保问题：忘记密码时只能联系管理员重置。建议现在设置。</p>
-      {% endif %}
-      <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
-        {% csrf_token %}
-        <input type="hidden" name="action" value="sq">
-        <div class="mb-3">
-          <label class="form-label" for="sq_q">密保问题</label>
-          <select class="form-control form-control-sm" id="sq_q" name="sq_q">
-            {% for q in sec_presets %}
-              <option value="{{ q }}"{% if user_obj.security_question == q %} selected{% endif %}>{{ q }}</option>
+<div class="row g-4 app-settings-layout">
+  {# ---------- 左侧：身份摘要 + 分类导航 ---------- #}
+  <aside class="col-12 lg:col-3 app-settings-aside">
+    <section class="card card-body app-profile-card">
+      <div class="d-flex align-items-center gap-3">
+        <span class="app-profile-avatar" aria-hidden="true">{{ user_obj.username|slice:":1"|upper }}</span>
+        <div class="app-profile-meta">
+          <div class="fw-semibold text-break">{{ user_obj.username }}</div>
+          <div class="d-flex flex-wrap gap-1 mt-1">
+            {% for label in user_obj.group_labels %}
+              <span class="badge badge-subtle theme-secondary">{{ label }}</span>
+            {% empty %}
+              <span class="badge badge-subtle theme-secondary">未分组</span>
             {% endfor %}
-            <option value="custom"{% if sec_set and user_obj.security_question not in sec_presets %} selected{% endif %}>自定义问题…</option>
-          </select>
+          </div>
         </div>
-        <div class="mb-3 d-none" id="sqCustomWrap">
-          <label class="form-label" for="sq_q_custom">自定义问题</label>
-          <input class="form-control form-control-sm" type="text" id="sq_q_custom" name="sq_q_custom"
-                 maxlength="50" value="{% if sec_set and user_obj.security_question not in sec_presets %}{{ user_obj.security_question }}{% endif %}" placeholder="2-50 字">
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="sq_a">密保答案</label>
-          <input class="form-control form-control-sm" type="text" id="sq_a" name="sq_a" maxlength="50"
-                 placeholder="填写新的密保答案" autocomplete="off"
-                 aria-describedby="sq_a-error" required>
-          <div class="invalid-feedback" id="sq_a-error">请填写密保答案。</div>
-        </div>
-        <div class="mb-3">
-          <label class="form-label" for="sq_pass">当前登录密码（确认身份）</label>
-          <input class="form-control form-control-sm" type="password" id="sq_pass" name="old_pass" maxlength="64"
-                 autocomplete="current-password" aria-describedby="sq_pass-error" required>
-          <div class="invalid-feedback" id="sq_pass-error">请输入当前登录密码。</div>
-        </div>
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-shield-check me-1" aria-hidden="true"></i>保存密保
-        </button>
-      </form>
-    </section>
-  </div>
-
-  <div class="col-12 lg:col-6">
-    <section class="card card-body h-100" id="themeCard">
-      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <h2 class="h5 mb-0">界面配色</h2>
-        {% if theme_is_user %}
-          <span class="badge badge-subtle theme-primary">已自定义</span>
-        {% else %}
-          <span class="badge badge-subtle theme-secondary">跟随站点</span>
-        {% endif %}
       </div>
-      <form method="post" action="{% url 'myinfo' %}">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="theme">
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          <label class="app-theme-swatch" title="跟随站点默认">
-            <input class="radio" type="radio" name="theme" value=""
-                   {% if not theme_choice %}checked{% endif %}>
-            <span class="app-theme-swatch-chip app-theme-swatch-chip--auto">
-              <i class="bi bi-magic" aria-hidden="true"></i>
-            </span>
-            <span class="small">跟随站点</span>
-          </label>
-          {% for item in theme_options %}
-            <label class="app-theme-swatch" title="{{ item.label }}">
-              <input class="radio" type="radio" name="theme" value="{{ item.key }}"
-                     {% if theme_choice == item.key %}checked{% endif %}>
-              <span class="app-theme-swatch-chip" style="background: {{ item.swatch }};"></span>
-              <span class="small">{{ item.label }}</span>
-            </label>
-          {% endfor %}
+      <div class="app-profile-meta mt-3">
+        <div class="d-flex align-items-center justify-content-between gap-2 py-2 border-bottom">
+          <span class="small fg-3">密保问题</span>
+          {% if sec_set %}
+            <span class="badge badge-subtle theme-success"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>已设置</span>
+          {% else %}
+            <span class="badge badge-subtle theme-warning"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>未设置</span>
+          {% endif %}
         </div>
-        <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-palette me-1" aria-hidden="true"></i>应用配色
-        </button>
-      </form>
-      <p class="form-text mb-0 mt-3">背景图由管理员在「站点设置」中统一配置，个人账号不支持上传。</p>
-    </section>
-  </div>
-
-  <div class="col-12 lg:col-6">
-    <section class="card card-body h-100">
-      <h2 class="h5 mb-2">个人访问令牌与授权应用</h2>
-      <p class="fg-3 small mb-3">个人访问令牌供脚本或扩展以本人账号权限调用 <code>/api/v1/</code>；已授权应用用于免粘贴登录（OAuth），均可随时撤销。</p>
-      <div class="d-flex flex-wrap gap-2">
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
-          <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
-        </a>
-        <a class="btn-outline theme-secondary btn-sm" href="{% url 'account_authorizations' %}">
-          <i class="bi bi-shield-check me-1" aria-hidden="true"></i>已授权应用
-        </a>
+        <div class="d-flex align-items-center justify-content-between gap-2 py-2 border-bottom">
+          <span class="small fg-3">界面配色</span>
+          <span class="small fw-semibold">{{ theme_label }}</span>
+        </div>
+        <div class="d-flex align-items-center justify-content-between gap-2 py-2">
+          <span class="small fg-3">开放接入</span>
+          <span class="small fw-semibold">{{ active_token_count }} 令牌 · {{ active_grant_count }} 授权</span>
+        </div>
       </div>
     </section>
+
+    <div class="card card-body p-2 mt-3">
+      <p class="app-menu-label">个人设置</p>
+      <nav class="nav nav-pills nav-pills-vertical app-settings-nav" aria-label="个人设置分类">
+        <button class="nav-link{% if active_tab == 'account' %} active{% endif %}" type="button"
+                id="profileTab-account" data-bs-toggle="tab" data-bs-target="#profilePane-account"
+                aria-controls="profilePane-account" aria-selected="{% if active_tab == 'account' %}true{% else %}false{% endif %}">
+          <i class="bi bi-person" aria-hidden="true"></i>
+          <span class="flex-grow-1 min-w-0 text-start text-truncate">账号资料</span>
+        </button>
+        <button class="nav-link{% if active_tab == 'security' %} active{% endif %}" type="button"
+                id="profileTab-security" data-bs-toggle="tab" data-bs-target="#profilePane-security"
+                aria-controls="profilePane-security" aria-selected="{% if active_tab == 'security' %}true{% else %}false{% endif %}">
+          <i class="bi bi-shield-lock" aria-hidden="true"></i>
+          <span class="flex-grow-1 min-w-0 text-start text-truncate">登录与安全</span>
+          {% if not sec_set %}
+            <span class="badge badge-subtle theme-warning">待设置</span>
+          {% endif %}
+        </button>
+        <button class="nav-link{% if active_tab == 'appearance' %} active{% endif %}" type="button"
+                id="profileTab-appearance" data-bs-toggle="tab" data-bs-target="#profilePane-appearance"
+                aria-controls="profilePane-appearance" aria-selected="{% if active_tab == 'appearance' %}true{% else %}false{% endif %}">
+          <i class="bi bi-palette" aria-hidden="true"></i>
+          <span class="flex-grow-1 min-w-0 text-start text-truncate">界面外观</span>
+        </button>
+        <button class="nav-link{% if active_tab == 'access' %} active{% endif %}" type="button"
+                id="profileTab-access" data-bs-toggle="tab" data-bs-target="#profilePane-access"
+                aria-controls="profilePane-access" aria-selected="{% if active_tab == 'access' %}true{% else %}false{% endif %}">
+          <i class="bi bi-key" aria-hidden="true"></i>
+          <span class="flex-grow-1 min-w-0 text-start text-truncate">开放接入</span>
+          {% if active_token_count or active_grant_count %}
+            <span class="badge badge-subtle theme-secondary">{{ active_token_count|add:active_grant_count }}</span>
+          {% endif %}
+        </button>
+      </nav>
+    </div>
+  </aside>
+
+  {# ---------- 右侧：当前分类内容 ---------- #}
+  <div class="col-12 lg:col-9">
+    <div class="tab-content">
+      {# ===== 账号资料 ===== #}
+      <div class="tab-pane{% if active_tab == 'account' %} active{% endif %}"
+           id="profilePane-account" role="tabpanel" aria-labelledby="profileTab-account" tabindex="0">
+        <section class="card card-body">
+          <div class="mb-3">
+            <h2 class="h5 mb-1">账号资料</h2>
+            <p class="fg-3 small mb-0">用户名用于登录与站内显示；修改需输入当前密码确认身份。</p>
+          </div>
+          <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="profile">
+            <div class="row g-3">
+              <div class="col-12 md:col-6">
+                <label class="form-label" for="mi-name">用户名</label>
+                <input class="form-control form-control-sm" type="text" id="mi-name" name="user_name" maxlength="20"
+                       value="{{ user_obj.username }}" aria-describedby="mi-name-help mi-name-error" required>
+                <div class="form-text" id="mi-name-help">2-20 字，作为登录名与站内署名。</div>
+                <div class="invalid-feedback" id="mi-name-error">请输入用户名（最长 20 字）。</div>
+              </div>
+              <div class="col-12 md:col-6">
+                <label class="form-label" for="mi-account-old">当前密码（确认修改）</label>
+                <input class="form-control form-control-sm" type="password" id="mi-account-old" name="old_pass" maxlength="64"
+                       autocomplete="current-password" aria-describedby="mi-account-old-help mi-account-old-error" required>
+                <div class="form-text" id="mi-account-old-help">保存前需验证当前登录密码。</div>
+                <div class="invalid-feedback" id="mi-account-old-error">请输入当前登录密码。</div>
+              </div>
+            </div>
+            <div class="mt-3 d-flex flex-wrap align-items-center gap-2">
+              <button class="btn-solid theme-primary btn-sm" type="submit">
+                <i class="bi bi-save me-1" aria-hidden="true"></i>保存资料
+              </button>
+              <span class="form-text mb-0">修改用户名不会改变密码与身份组。</span>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      {# ===== 登录与安全 ===== #}
+      <div class="tab-pane{% if active_tab == 'security' %} active{% endif %}"
+           id="profilePane-security" role="tabpanel" aria-labelledby="profileTab-security" tabindex="0">
+        <section class="card card-body">
+          <div class="mb-3">
+            <h2 class="h5 mb-1">登录与安全</h2>
+            <p class="fg-3 small mb-0">管理登录密码与密保问题；两项操作都需要当前密码确认。</p>
+          </div>
+
+          <h3 class="h6 mb-3">修改登录密码</h3>
+          <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="action" value="password">
+            <div class="row g-3">
+              <div class="col-12">
+                <label class="form-label" for="mi-old">当前登录密码</label>
+                <input class="form-control form-control-sm max-w-14" type="password" id="mi-old" name="old_pass" maxlength="64"
+                       autocomplete="current-password" aria-describedby="mi-old-error" required>
+                <div class="invalid-feedback" id="mi-old-error">请输入当前登录密码。</div>
+              </div>
+              <div class="col-12 md:col-6">
+                <label class="form-label" for="mi-np1">新密码</label>
+                <input class="form-control form-control-sm" type="password" id="mi-np1" name="new_pass"
+                       minlength="8" maxlength="64" placeholder="8-64 位" autocomplete="new-password"
+                       aria-describedby="mi-np1-help mi-np1-error" required>
+                <div class="form-text" id="mi-np1-help">8-64 位，不可为同一字符重复或常见弱口令。</div>
+                <div class="invalid-feedback" id="mi-np1-error">新密码须为 8-64 位。</div>
+              </div>
+              <div class="col-12 md:col-6">
+                <label class="form-label" for="mi-np2">确认新密码</label>
+                <input class="form-control form-control-sm" type="password" id="mi-np2" name="new_pass2"
+                       minlength="8" maxlength="64" autocomplete="new-password"
+                       data-match="#mi-np1" data-match-message="两次输入的新密码不一致"
+                       aria-describedby="mi-np2-error" required>
+                <div class="invalid-feedback" id="mi-np2-error">请再次输入与上方一致的新密码。</div>
+              </div>
+            </div>
+            <div class="mt-3 d-flex flex-wrap align-items-center gap-2">
+              <button class="btn-solid theme-primary btn-sm" type="submit">
+                <i class="bi bi-key me-1" aria-hidden="true"></i>更新密码
+              </button>
+              <span class="form-text mb-0">更新后其他设备上的登录会话失效，当前会话保持登录。</span>
+            </div>
+          </form>
+
+          <div class="border-top pt-4 mt-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <h3 class="h6 mb-0">密保问题</h3>
+              {% if sec_set %}
+                <span class="badge badge-subtle theme-success"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>已设置</span>
+              {% else %}
+                <span class="badge badge-subtle theme-warning"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>未设置</span>
+              {% endif %}
+            </div>
+            {% if sec_set %}
+              <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.security_question }}</p>
+              <p class="form-text mb-3">答案已加密保存，不予显示；可使用当前密码重新设置问题与答案。</p>
+            {% else %}
+              <p class="form-text mb-3">尚未设置密保问题：忘记密码时只能联系管理员重置，建议现在设置。</p>
+            {% endif %}
+            <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
+              {% csrf_token %}
+              <input type="hidden" name="action" value="sq">
+              <div class="row g-3">
+                <div class="col-12 md:col-6">
+                  <label class="form-label" for="sq_q">密保问题</label>
+                  <select class="form-control form-control-sm" id="sq_q" name="sq_q">
+                    {% for q in sec_presets %}
+                      <option value="{{ q }}"{% if user_obj.security_question == q %} selected{% endif %}>{{ q }}</option>
+                    {% endfor %}
+                    <option value="custom"{% if sec_set and user_obj.security_question not in sec_presets %} selected{% endif %}>自定义问题…</option>
+                  </select>
+                </div>
+                <div class="col-12 md:col-6 d-none" id="sqCustomWrap">
+                  <label class="form-label" for="sq_q_custom">自定义问题</label>
+                  <input class="form-control form-control-sm" type="text" id="sq_q_custom" name="sq_q_custom"
+                         maxlength="50" value="{% if sec_set and user_obj.security_question not in sec_presets %}{{ user_obj.security_question }}{% endif %}" placeholder="2-50 字">
+                </div>
+                <div class="col-12 md:col-6">
+                  <label class="form-label" for="sq_a">密保答案</label>
+                  <input class="form-control form-control-sm" type="text" id="sq_a" name="sq_a" maxlength="50"
+                         placeholder="填写新的密保答案" autocomplete="off"
+                         aria-describedby="sq_a-error" required>
+                  <div class="invalid-feedback" id="sq_a-error">请填写密保答案。</div>
+                </div>
+                <div class="col-12 md:col-6">
+                  <label class="form-label" for="sq_pass">当前登录密码（确认身份）</label>
+                  <input class="form-control form-control-sm" type="password" id="sq_pass" name="old_pass" maxlength="64"
+                         autocomplete="current-password" aria-describedby="sq_pass-error" required>
+                  <div class="invalid-feedback" id="sq_pass-error">请输入当前登录密码。</div>
+                </div>
+              </div>
+              <div class="mt-3">
+                <button class="btn-solid theme-primary btn-sm" type="submit">
+                  <i class="bi bi-shield-check me-1" aria-hidden="true"></i>保存密保
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      {# ===== 界面外观 ===== #}
+      <div class="tab-pane{% if active_tab == 'appearance' %} active{% endif %}"
+           id="profilePane-appearance" role="tabpanel" aria-labelledby="profileTab-appearance" tabindex="0">
+        <section class="card card-body" id="themeCard">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h2 class="h5 mb-0">界面外观</h2>
+            {% if theme_choice %}
+              <span class="badge badge-subtle theme-primary">已自定义</span>
+            {% else %}
+              <span class="badge badge-subtle theme-secondary">跟随站点</span>
+            {% endif %}
+          </div>
+          <p class="fg-3 small mb-3">个人配色仅对本人生效；选择「跟随站点」时使用管理员设置的默认配色。</p>
+          <form method="post" action="{% url 'myinfo' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="theme">
+            <div class="row g-2 mb-3">
+              <div class="col-6 md:col-4 xl:col-3">
+                <label class="app-theme-swatch w-100" title="跟随站点默认">
+                  <input class="radio" type="radio" name="theme" value=""
+                         {% if not theme_choice %}checked{% endif %}>
+                  <span class="app-theme-swatch-chip app-theme-swatch-chip--auto">
+                    <i class="bi bi-magic" aria-hidden="true"></i>
+                  </span>
+                  <span class="small">跟随站点</span>
+                </label>
+              </div>
+              {% for item in theme_options %}
+                <div class="col-6 md:col-4 xl:col-3">
+                  <label class="app-theme-swatch w-100" title="{{ item.label }}">
+                    <input class="radio" type="radio" name="theme" value="{{ item.key }}"
+                           {% if theme_choice == item.key %}checked{% endif %}>
+                    <span class="app-theme-swatch-chip" style="background: {{ item.swatch }};"></span>
+                    <span class="small">{{ item.label }}</span>
+                  </label>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <button class="btn-solid theme-primary btn-sm" type="submit">
+                <i class="bi bi-palette me-1" aria-hidden="true"></i>应用配色
+              </button>
+              <span class="form-text mb-0">背景图由管理员在「站点设置」统一配置，个人账号不单独上传。</span>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      {# ===== 开放接入 ===== #}
+      <div class="tab-pane{% if active_tab == 'access' %} active{% endif %}"
+           id="profilePane-access" role="tabpanel" aria-labelledby="profileTab-access" tabindex="0">
+        <section class="card card-body">
+          <div class="mb-3">
+            <h2 class="h5 mb-1">开放接入</h2>
+            <p class="fg-3 small mb-0">供个人脚本、浏览器扩展与第三方应用访问开放 API；权限随本人身份组实时生效，均可随时吊销。</p>
+          </div>
+          <div class="row g-4">
+            <div class="col-12 xl:col-6">
+              <div class="d-flex align-items-start gap-3">
+                <span class="app-settings-icon"><i class="bi bi-key" aria-hidden="true"></i></span>
+                <div class="min-w-0 flex-grow-1">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h3 class="h6 mb-0">个人访问令牌</h3>
+                    <span class="badge badge-subtle theme-secondary">{{ active_token_count }} 个有效</span>
+                  </div>
+                  <p class="small fg-3 mb-3">用于个人脚本或扩展调用 <code>/api/v1/</code>；默认带有效期，可随时轮换或吊销。</p>
+                  <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
+                    <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
+                  </a>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 xl:col-6">
+              <div class="d-flex align-items-start gap-3">
+                <span class="app-settings-icon"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
+                <div class="min-w-0 flex-grow-1">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h3 class="h6 mb-0">已授权应用</h3>
+                    <span class="badge badge-subtle theme-secondary">{{ active_grant_count }} 个有效授权</span>
+                  </div>
+                  <p class="small fg-3 mb-3">通过 OA 账号登录授权的应用（OAuth 2.0）；撤销后其访问令牌与刷新令牌立即失效。</p>
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'account_authorizations' %}">
+                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>查看已授权应用
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

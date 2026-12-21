@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from datetime import datetime
 
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
-from django.db.models import F
+from django.db.models import F, Q
 from django.shortcuts import redirect, render
 
 from core.auth import hash_password, verify_password
@@ -26,7 +27,7 @@ from core.forms import (
     MyInfoThemeForm,
     RegisterForm,
 )
-from core.models import OAUser
+from core.models import OAUser, ApiToken, OAuthGrant
 from core.common import password_error
 from core.login_throttle import (
     clear_failures,
@@ -217,10 +218,15 @@ def myinfo_view(request):
         return redirect("login")
     message = ""
     danger = False
+    tabs = ("account", "security", "appearance", "access")
+    active_tab = (request.GET.get("tab") or "").strip()
+    if active_tab not in tabs:
+        active_tab = "account"
 
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
         if action == "profile":
+            active_tab = "account"
             profile_form = MyInfoProfileForm(request.POST, user=user)
             if not profile_form.is_valid():
                 message, danger = profile_form.first_error, True
@@ -244,7 +250,29 @@ def myinfo_view(request):
                         # 自己的当前会话不因改密被踢；其他设备上的旧会话仍会失效。
                         update_session_auth_hash(request, user)
                     message = "保存成功"
+        elif action == "password":
+            active_tab = "security"
+            new_pass = request.POST.get("new_pass") or ""
+            if not new_pass.strip():
+                message, danger = "请输入新密码", True
+            else:
+                # 复用账号资料表单的校验（用户名保持当前值不变）
+                password_data = request.POST.copy()
+                password_data["user_name"] = user.username
+                password_form = MyInfoProfileForm(password_data, user=user)
+                if not password_form.is_valid():
+                    message, danger = password_form.first_error, True
+                else:
+                    OAUser.objects.filter(pk=user.id).update(
+                        password=hash_password(new_pass.strip()),
+                        session_version=F("session_version") + 1,
+                    )
+                    user = OAUser.objects.get(pk=user.id)
+                    request.user = user
+                    update_session_auth_hash(request, user)
+                    message = "密码已更新，其他设备上的登录会话将失效。"
         elif action == "sq":
+            active_tab = "security"
             security_form = MyInfoSecurityForm(request.POST, user=user)
             if not security_form.is_valid():
                 message, danger = security_form.first_error, True
@@ -257,6 +285,7 @@ def myinfo_view(request):
                 user = OAUser.objects.get(pk=user.id)
                 message = "密保问题已保存"
         elif action == "theme":
+            active_tab = "appearance"
             theme_form = MyInfoThemeForm(request.POST)
             if not theme_form.is_valid():
                 message, danger = theme_form.first_error, True
@@ -268,14 +297,31 @@ def myinfo_view(request):
                     else "界面配色已切换为「%s」" % themes.theme(choice)["label"]
                 )
 
+    theme_choice = themes.user_choice(user.id)
+    theme_label = themes.theme(theme_choice)["label"] if theme_choice else "跟随站点"
+    now = datetime.now()
+    active_token_count = (
+        ApiToken.objects.filter(
+            kind=ApiToken.KIND_PAT, user_id=user.id, revoked=False
+        )
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+        .count()
+    )
+    active_grant_count = OAuthGrant.objects.filter(
+        user_id=user.id, revoked_at__isnull=True
+    ).count()
     return render(
         request,
         "account/myinfo.html",
         {
             "user_obj": user,
             "sec_set": bool((user.security_question or "").strip() and (user.security_answer or "").strip()),
-            "theme_choice": themes.user_choice(user.id),
+            "theme_choice": theme_choice,
+            "theme_label": theme_label,
             "theme_options": themes.options(),
+            "active_token_count": active_token_count,
+            "active_grant_count": active_grant_count,
+            "active_tab": active_tab,
             "message": message,
             "danger": danger,
             "sec_presets": SEC_PRESETS,

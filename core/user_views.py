@@ -601,9 +601,21 @@ def site_settings(request):
     old_score = score_total()
     name_value = old_name
     score_value = old_score
+    tabs = ("basic", "theme", "logo", "login")
+    active_tab = (request.GET.get("tab") or "").strip()
+    if active_tab not in tabs:
+        active_tab = "basic"
 
     if request.method == "POST":
         action = (request.POST.get("action") or "info").strip()
+        if action in ("logo", "logo_clear"):
+            active_tab = "logo"
+        elif action in ("bg_preset", "bg_upload", "bg_clear"):
+            active_tab = "login"
+        elif action == "theme":
+            active_tab = "theme"
+        else:
+            active_tab = "basic"
         if action == "logo":
             url, err = siteconfig.save_brand_image(
                 request.FILES.get("logo"), "logo", allow_svg=True
@@ -760,6 +772,7 @@ def site_settings(request):
                 {"key": key, "label": label, "css": css}
                 for key, (label, css) in siteconfig.PRESET_BACKGROUNDS.items()
             ],
+            "active_tab": active_tab,
             "message": message,
             "danger": danger,
         },

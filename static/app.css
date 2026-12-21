@@ -2364,3 +2364,72 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
     justify-content: center;
   }
 }
+
+/* ---------- 设置页统一壳层：身份摘要/分类导航 + 单面板内容（我的资料 / 站点设置） ---------- */
+.app-settings-layout { align-items: flex-start; }
+.app-settings-aside { min-width: 0; }
+.app-profile-card .app-profile-meta { min-width: 0; }
+.app-profile-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--bs-primary-base);
+  color: var(--bs-primary-fg, #fff);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.app-settings-nav {
+  display: flex;
+  width: 100%;
+  gap: .15rem;
+  border-radius: var(--bs-radius-7);
+}
+.app-settings-nav .nav-link {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  width: 100%;
+  border-radius: var(--bs-radius-5);
+  text-align: start;
+  line-height: 1.35;
+  white-space: normal;
+}
+.app-settings-nav .nav-link > .bi { flex-shrink: 0; }
+.app-settings-nav .nav-link .badge {
+  flex-shrink: 0;
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .7rem;
+  font-weight: 500;
+}
+.app-settings-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--bs-radius-5);
+  background: var(--bs-bg-2);
+  color: var(--bs-primary-base);
+  font-size: 1.15rem;
+}
+@media (width < 768px) {
+  .app-settings-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .app-settings-nav .nav-link {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .app-settings-nav .nav-link .badge { display: none; }
+}
