@@ -12,7 +12,7 @@
 <div class="doc-edit{% if read_only %} doc-readonly{% endif %}">
   <header class="app-page-header">
     <a class="app-page-back" id="docBack" href="{{ back_url }}" aria-label="{{ back_label }}" title="{{ back_label }}">
-      <i class="bi bi-arrow-left"></i>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
     <div class="app-page-headline">
     <h1 class="app-page-title">{% if read_only %}查看稿件{% elif is_new %}新建稿件{% else %}编辑稿件{% endif %}</h1>
@@ -55,22 +55,22 @@
           </div>
         </div>
       {% endif %}
-      {% if 'docs.export' in permissions %}
-      {% if doc_id %}
+      {% if 'docs.export' in permissions or 'templates.manage' in permissions %}
       <a class="btn-outline theme-secondary btn-sm"
          href="{% url 'wechat_guide' %}"
          target="_blank" rel="noopener"
-         title="查看公众号排版扩展的安装与使用指引">
+         title="打开公众号排版扩展的安装与使用指引">
         <i class="bi bi-wechat me-1" aria-hidden="true"></i>公众号排版
       </a>
       {% endif %}
+      {% if 'docs.export' in permissions %}
       <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
-        <i class="bi bi-printer me-1"></i>打印
+        <i class="bi bi-printer me-1" aria-hidden="true"></i>打印
       </button>
       <div class="position-relative">
         <button class="btn-outline theme-secondary btn-sm" type="button"
                 data-bs-toggle="menu" aria-expanded="false">
-          <i class="bi bi-file-earmark-text me-1"></i>下载文档
+          <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>下载文档
         </button>
         <div class="menu">
           <button class="menu-item" type="button" data-docx="docx">文字文档（DOCX）</button>
@@ -82,7 +82,7 @@
       {% endif %}
       {% if not read_only %}
       <button class="btn-solid theme-primary btn-sm" type="submit" form="docForm">
-        <i class="bi bi-check2-circle me-1"></i>保存到服务器
+        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>保存到服务器
       </button>
       {% endif %}
     </div>
@@ -154,7 +154,7 @@
           <div id="toolbar-container" class="editor-toolbar border-bottom{% if read_only %} d-none{% endif %}"></div>
           <div id="editor-container" class="editor-body flex-grow-1 overflow-auto"></div>
           <div class="editor-status d-flex align-items-center justify-content-end gap-1 px-2 py-1 small fg-3 border-top bg-1" id="wordCountBar">
-            <i class="bi bi-sigma me-1"></i>字数 <strong id="wordCountNum">0</strong>
+            <i class="bi bi-sigma me-1" aria-hidden="true"></i>字数 <strong id="wordCountNum">0</strong>
           </div>
           <textarea id="InitialContent" hidden>{{ content }}</textarea>
           <textarea name="EditorContent" id="EditorContent" hidden></textarea>
@@ -398,7 +398,7 @@
             class="btn-solid theme-primary btn-icon rounded-circle shadow position-fixed bottom-0 end-0 m-3 d-inline-flex md:d-none doc-panel-toggle"
             data-bs-toggle="drawer" data-bs-target="#docSideCol" aria-controls="docSideCol"
             aria-label="稿件面板" title="稿件面板">
-      <i class="bi bi-sliders"></i>
+      <i class="bi bi-sliders" aria-hidden="true"></i>
     </button>
 
   </form>

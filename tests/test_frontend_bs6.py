@@ -236,6 +236,10 @@ def test_flash_alert_conventions():
     assert "检测到旧版单文件模板" not in detail, "旧版模板提示应与列表头合并"
     assert "file.missing_default" in detail and "已回退系统内置版式" in detail
 
+    wechat_styles = _read(os.path.join(TEMPLATES, "wechat", "styles.html"))
+    assert "_flash.html" in wechat_styles, "公众号主题页提示条应复用 _flash.html"
+    assert "bi-x-circle{% else %}" not in wechat_styles, "公众号主题页不应手写提示条图标分支"
+
 
 @pytest.mark.unit
 def test_editor_fullscreen_layers_above_sticky_navigation():
@@ -274,22 +278,58 @@ def test_editor_workbench_flex_height_constrains_long_content():
 
 @pytest.mark.unit
 def test_responsive_breakpoints_match_bs6():
-    """响应式断点需按 BS6（lg=1024 / 2xl=1536）实现，不沿用 BS5 的 992/991.98。"""
-    css = _read(os.path.join(STATIC, "app.css"))
-    for legacy in ("min-width: 992px", "max-width: 991.98px", "min-width: 1600px",
-                   "max-width: 767.98px", "max-width: 575.98px"):
-        assert legacy not in css, "app.css 仍使用旧断点写法：%s" % legacy
+    """响应式断点需按 BS6（lg=1024 / 2xl=1536）实现，不沿用 BS5 的 992/991.98。
+
+    覆盖全部页面级 CSS（app.css / rundown.css / wechat_styles.css 等），避免新增页面
+    绕开门禁继续写旧断点。
+    """
+    legacy_tokens = (
+        "min-width: 992px", "max-width: 991.98px", "min-width: 1600px",
+        "max-width: 767.98px", "max-width: 575.98px", "max-width: 1199.98px",
+        "min-width: 1200px",
+    )
+    problems: list[str] = []
+    for path in sorted(glob.glob(os.path.join(STATIC, "*.css"))):
+        css = _read(path)
+        for legacy in legacy_tokens:
+            if legacy in css:
+                problems.append("%s 仍使用旧断点写法：%s" % (_display(path), legacy))
+        if re.search(r"@media[^{]*(?:max-width|min-width)\s*:", css):
+            problems.append("%s 仍使用 max-width/min-width 媒体查询（应改 BS6 范围语法）"
+                            % _display(path))
+    assert not problems, "旧断点写法：\n%s" % "\n".join("   " + p for p in problems)
     api_docs = _read(os.path.join(TEMPLATES, "core", "api_docs.html"))
     assert "max-width: 991.98px" not in api_docs
     doc_edit_js = _read(os.path.join(STATIC, "doc_edit.js"))
     assert "max-width: 767.98px" not in doc_edit_js
-    # 老式 max-width/min-width 媒体查询已统一替换为 BS6 的范围语法
-    assert not re.search(r"@media[^{]*(?:max-width|min-width)\s*:", css)
     # 主要列表页统一采用 BS6 堆叠表格，移动端不再只靠隐藏列
     for rel in ("docs/list.html", "search/index.html", "rundown/list.html",
                 "docs/archive.html"):
         html = _read(os.path.join(TEMPLATES, rel))
         assert "md:table-stacked" in html, "%s 未启用移动端堆叠表格" % rel
+
+
+@pytest.mark.unit
+def test_decorative_icons_are_hidden_from_assistive_tech():
+    """`<i class="bi ...">` 装饰图标必须 aria-hidden，避免读屏重复朗读。"""
+    tag_re = re.compile(r"<i\b[^>]*>", re.S)
+    bad: list[str] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            for match in tag_re.finditer(text):
+                tag = match.group(0)
+                if "bi-" not in tag and "bi " not in tag:
+                    continue
+                if "aria-hidden" in tag or "aria-label" in tag or "role=" in tag:
+                    continue
+                line = text[:match.start()].count("\n") + 1
+                bad.append("%s:%d" % (_display(path), line))
+    assert not bad, "装饰图标缺少 aria-hidden：\n%s" % "\n".join(
+        "   %s" % item for item in bad[:40])
 
 
 @pytest.mark.unit
@@ -316,6 +356,7 @@ def test_forms_use_bs6_native_validation():
         ("account", "findpass.html"),
         ("account", "myinfo.html"),
         ("users", "form.html"),
+        ("wechat", "styles.html"),
     ]
     with open(os.path.join(ROOT, "static", "vendor", "bootstrap6", "bootstrap.min.css"),
               encoding="utf-8") as fh:
@@ -531,8 +572,8 @@ def test_badge_tint_chips_unified_across_editor_and_list():
     assert "tag-cand border-0" not in js
 
     chips = _read(os.path.join(TEMPLATES, "docs/_doc_row_chips.html"))
-    assert '<i class="bi {{ row.platform_icon }}"></i>' in chips
-    assert 'bi-hash{% endif %}"></i>' in chips
+    assert '<i class="bi {{ row.platform_icon }}" aria-hidden="true"></i>' in chips
+    assert 'bi-hash{% endif %}" aria-hidden="true"></i>' in chips
     for path in ("scores/index.html", "docs/_doc_row_meta.html"):
         text = _read(os.path.join(TEMPLATES, path))
         assert 'docs/_doc_row_chips.html' in text
@@ -542,7 +583,7 @@ def test_badge_tint_chips_unified_across_editor_and_list():
     tags_list = _read(os.path.join(TEMPLATES, "tags", "list.html"))
     assert 'bi-hash{% endif %}" aria-hidden="true"></i>' in tags_list
     maint = _read(os.path.join(TEMPLATES, "tags", "maint.html"))
-    assert '<i class="bi {{ p.icon }}"></i>' in maint
+    assert '<i class="bi {{ p.icon }}" aria-hidden="true"></i>' in maint
     rules = _read(os.path.join(TEMPLATES, "tags", "rules.html"))
     assert "ruleGenMarker" in rules and "ruleGenName" in rules
     tags_js = _read(os.path.join(STATIC, "tags_list.js"))
@@ -673,6 +714,39 @@ def test_static_assets_use_asset_version():
                 line = text[:match.start()].count("\n") + 1
                 bad.append("%s:%d 缺少 asset_version" % (_display(path), line))
     assert not bad, "静态资源缓存指纹缺失：\n%s" % "\n".join("   %s" % b for b in bad)
+
+
+@pytest.mark.unit
+def test_wechat_marker_rows_are_content_sized():
+    """标记关键词行必须按内容高度排布。
+
+    `.ws-marker` 一旦带上 `height: 100%`，在 BS6 的 flex 列式 `.card-body` 里每行都会撑满
+    整张卡片，第一行填满操作区后其余行以同样尺寸继续向下堆叠，直接把页面挤出可视区。
+    """
+    css = _read(os.path.join(STATIC, "wechat_styles.css"))
+    for selector, body in RULE_RE.findall(css):
+        if ".ws-marker" not in selector:
+            continue
+        assert "height: 100%" not in body, \
+            "标记行不应设置 height:100%：%s" % selector.strip().replace("\n", " ")
+
+
+@pytest.mark.unit
+def test_wechat_preview_area_has_single_framed_box():
+    """预览区卡片内只保留一层「纸张」边框。
+
+    舞台（`.ws-preview-stage`）再画边框/圆角/背景就成了卡片套卡片；同时 flex 居中
+    叠加 `overflow: auto` 会让超宽内容的左侧溢出不可达。内置主题列表同理。
+    """
+    css = _read(os.path.join(STATIC, "wechat_styles.css"))
+    for selector, body in RULE_RE.findall(css):
+        sel = selector.strip().replace("\n", " ")
+        if ".ws-preview-stage" in sel and ".ws-preview-paper" not in sel:
+            for banned in ("border:", "border-radius:", "background"):
+                assert banned not in body, "预览舞台不应再画外框（%s）：%s" % (banned, sel)
+            assert "display: flex" not in body, "预览舞台应使用块级滚动容器：%s" % sel
+        if sel.startswith(".ws-builtin"):
+            assert "border" not in body, "内置主题不应在卡片内再套边框盒：%s" % sel
 
 
 @pytest.mark.unit

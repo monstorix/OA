@@ -12,11 +12,11 @@
     {% if is_editor %}
       <a class="btn-outline theme-secondary btn-sm" href="{% url 'score_report' %}?m={{ month }}"
          download="score_{{ month }}.xlsx">
-        <i class="bi bi-file-earmark-spreadsheet me-1"></i>导出月报
+        <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>导出月报
       </a>
       {% if pairs %}
         <button class="btn-solid theme-primary btn-sm" type="submit" form="scoreForm" data-score-save>
-          <i class="bi bi-save me-1"></i>保存计分
+          <i class="bi bi-save me-1" aria-hidden="true"></i>保存计分
         </button>
       {% endif %}
     {% endif %}
@@ -36,11 +36,11 @@
     <div class="app-toolbar-main">
       <div class="btn-group btn-group-sm" role="group" aria-label="月份切换">
         <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ prev_month }}{{ filter_q }}" title="上一月">
-          <i class="bi bi-chevron-left me-1"></i>上月
+          <i class="bi bi-chevron-left me-1" aria-hidden="true"></i>上月
         </a>
         <button class="btn-outline theme-secondary" type="button" disabled>{{ month }}</button>
         <a class="btn-outline theme-secondary" href="{% url 'scores' %}?m={{ next_month }}{{ filter_q }}" title="下一月">
-          下月<i class="bi bi-chevron-right ms-1"></i>
+          下月<i class="bi bi-chevron-right ms-1" aria-hidden="true"></i>
         </a>
       </div>
 
@@ -199,7 +199,7 @@
           <div class="ms-auto">
             {% if pairs %}
               <button class="btn-solid theme-primary btn-sm" type="submit" data-score-save>
-                <i class="bi bi-save me-1"></i>保存计分
+                <i class="bi bi-save me-1" aria-hidden="true"></i>保存计分
               </button>
             {% else %}
               <span class="small fg-3">本月无可计分稿件</span>
@@ -211,7 +211,7 @@
 
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-calculator fs-2xl fg-3"></i>
+    <i class="bi bi-calculator fs-2xl fg-3" aria-hidden="true"></i>
     <h2 class="h5 mt-3 mb-1">本月没有可显示的稿件</h2>
     <p class="form-text mb-0">仅统计提交时间在所选月份的可计分平台稿件（{{ scorable_names|default:"无" }}）。</p>
   </div>

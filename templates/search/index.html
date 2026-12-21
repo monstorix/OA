@@ -111,7 +111,7 @@
         </div>
       </div>
       <div class="app-adv-actions">
-        <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-funnel me-1"></i>应用条件</button>
+        <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>应用条件</button>
         <a class="btn-outline theme-secondary btn-sm" href="{% url 'doc_search' %}">清除条件</a>
       </div>
     </div>
@@ -127,7 +127,7 @@
 
 {% if not submitted %}
   <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-search fs-2xl fg-3"></i>
+    <i class="bi bi-search fs-2xl fg-3" aria-hidden="true"></i>
     <h2 class="h5 mt-3 mb-1">输入条件开始检索</h2>
     <p class="fg-3 mb-0">关键字忽略空格匹配标题与正文；也可留空关键字，仅用记者、平台、标签或日期筛选。</p>
   </div>
@@ -190,14 +190,14 @@
                      href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
                      target="_blank" rel="noopener"
                      title="在新窗口打开编辑页" aria-label="编辑稿件">
-                    <i class="bi bi-pencil me-1"></i><span>编辑</span>
+                    <i class="bi bi-pencil me-1" aria-hidden="true"></i><span>编辑</span>
                   </a>
                 {% else %}
                   <a class="btn-subtle theme-secondary btn-sm"
                      href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
                      target="_blank" rel="noopener"
                      title="只读查看（不可修改）" aria-label="只读查看">
-                    <i class="bi bi-book me-1"></i><span>查看</span>
+                    <i class="bi bi-book me-1" aria-hidden="true"></i><span>查看</span>
                   </a>
                 {% endif %}
               </div>
@@ -213,7 +213,7 @@
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-search fs-2xl fg-3"></i>
+    <i class="bi bi-search fs-2xl fg-3" aria-hidden="true"></i>
     <h2 class="h5 mt-3 mb-1">没有符合条件的稿件</h2>
     <p class="fg-3 mb-3">请调整关键字或筛选条件后重试。</p>
     <div><a class="btn-solid theme-primary btn-sm" href="{% url 'doc_search' %}">清除条件</a></div>

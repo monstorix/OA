@@ -4,7 +4,7 @@
 {% block content %}
 <header class="app-page-header">
   <a class="app-page-back" href="{% url 'api_tokens' %}?show={{ show }}" aria-label="返回令牌列表" title="返回令牌列表">
-    <i class="bi bi-arrow-left"></i>
+    <i class="bi bi-arrow-left" aria-hidden="true"></i>
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
@@ -44,10 +44,10 @@
       取消
     </a>
     <button class="btn-outline theme-secondary btn-sm" type="submit" form="tokenRotateForm">
-      <i class="bi bi-arrow-repeat me-1"></i>轮换明文
+      <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>轮换明文
     </button>
     <button class="btn-subtle theme-danger btn-sm" type="submit" form="tokenRevokeForm">
-      <i class="bi bi-slash-circle me-1"></i>吊销令牌
+      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>吊销令牌
     </button>
     <span class="form-text mb-0">保存修改不影响明文；轮换后旧明文立即失效。</span>
   </div>

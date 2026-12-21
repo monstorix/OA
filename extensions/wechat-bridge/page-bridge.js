@@ -40,7 +40,7 @@
         resolve({
           ok: false,
           unavailable: true,
-          error: '编辑器未提供官方 MP Editor JSAPI。'
+          error: '当前公众号编辑器不支持官方插入接口。'
         });
         return;
       }
@@ -51,7 +51,7 @@
         resolve({
           ok: false,
           timeout: true,
-          error: '编辑器接口超时：' + apiName
+          error: '公众号编辑器响应超时。'
         });
       }, CALL_TIMEOUT_MS);
 
@@ -62,7 +62,7 @@
         if (ok) {
           resolve({ ok: true, data: data || null });
         } else {
-          resolve({ ok: false, error: error || '编辑器接口调用失败。' });
+          resolve({ ok: false, error: error || '公众号编辑器操作失败。' });
         }
       }
 
@@ -73,11 +73,11 @@
           sucCb: function (res) { finish(true, res, ''); },
           errCb: function (err) {
             var message = err && (err.errMsg || err.message);
-            finish(false, null, String(message || err || '编辑器接口调用失败。'));
+            finish(false, null, String(message || err || '公众号编辑器操作失败。'));
           }
         });
       } catch (e) {
-        finish(false, null, String((e && e.message) || e || '编辑器接口调用失败。'));
+        finish(false, null, String((e && e.message) || e || '公众号编辑器操作失败。'));
       }
     });
   }
@@ -87,7 +87,7 @@
       return { ok: true, available: Boolean(getJsApi()) };
     }
     if (!getJsApi()) {
-      return { ok: false, unavailable: true, error: '编辑器未提供官方 MP Editor JSAPI。' };
+      return { ok: false, unavailable: true, error: '当前公众号编辑器不支持官方插入接口。' };
     }
     var ready = await invoke('mp_editor_get_isready');
     if (!ready.ok) { return ready; }
@@ -96,7 +96,7 @@
       return {
         ok: false,
         unavailable: true,
-        error: '当前编辑器不是新版 ProseMirror 编辑器，官方接口不可用。'
+        error: '当前公众号编辑器版本不兼容，无法自动插入。'
       };
     }
     if (action === 'insert') {
@@ -117,7 +117,8 @@
       return {
         ok: true,
         data: {
-          content: html,
+          ready: state.isReady !== false,
+          isNew: Boolean(state.isNew),
           empty: !htmlHasContent(html),
           length: plainLength(html)
         }
@@ -127,7 +128,7 @@
   }
 
   window.addEventListener('message', function (event) {
-    if (event.source !== window) { return; }
+    if (event.source !== window || event.origin !== window.location.origin) { return; }
     var data = event.data;
     if (!data || data.source !== REQUEST_SOURCE || !data.id) { return; }
     Promise.resolve()
@@ -136,14 +137,14 @@
         window.postMessage({
           source: REPLY_SOURCE,
           id: data.id,
-          result: result || { ok: false, error: '编辑器接口无返回。' }
-        }, '*');
+          result: result || { ok: false, error: '公众号编辑器无返回。' }
+        }, window.location.origin);
       }, function (error) {
         window.postMessage({
           source: REPLY_SOURCE,
           id: data.id,
-          result: { ok: false, error: String((error && error.message) || error || '编辑器接口异常。') }
-        }, '*');
+          result: { ok: false, error: String((error && error.message) || error || '公众号编辑器操作异常。') }
+        }, window.location.origin);
       });
   });
 })();

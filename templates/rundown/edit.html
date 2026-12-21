@@ -8,7 +8,7 @@
 <div class="rd-edit">
 <header class="app-page-header">
   <a class="app-page-back" href="{{ list_url }}" aria-label="返回串联单列表" title="返回串联单列表">
-    <i class="bi bi-arrow-left"></i>
+    <i class="bi bi-arrow-left" aria-hidden="true"></i>
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">编排串联单</h1>
@@ -17,7 +17,7 @@
   <div class="app-page-actions">
     <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm"
             title="保存基本信息与全部条目">
-      <i class="bi bi-save me-1"></i>保存全部
+      <i class="bi bi-save me-1" aria-hidden="true"></i>保存全部
     </button>
     {% if 'rundown.use' in permissions %}
       {# 打印取页面当前内容（含未保存修改），服务端只做本次输出覆盖，不写库 #}
@@ -77,11 +77,11 @@
         </div>
         <div class="d-flex flex-wrap gap-1">
           <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
-            <i class="bi bi-search me-1"></i>从稿件库拣选
+            <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库拣选
           </button>
           <button type="submit" formaction="{% url 'rd_add_item' rd.id %}" class="btn-outline theme-secondary btn-sm"
                   title="在末尾新增空白条目并定位到该行">
-            <i class="bi bi-plus-lg me-1"></i>空白条目
+            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>空白条目
           </button>
         </div>
       </div>
@@ -174,13 +174,13 @@
             <div class="d-flex flex-wrap align-items-center gap-1">
               <button type="submit" form="rdMetaForm" class="btn-solid theme-primary btn-sm"
                       title="仅保存侧栏基本信息，不刷新当前条目编辑">
-                <i class="bi bi-save me-1"></i>保存信息
+                <i class="bi bi-save me-1" aria-hidden="true"></i>保存信息
               </button>
               {% if rd.colname %}
                 <button type="submit" form="rdItemsForm" formaction="{% url 'rd_apply_col' rd.id %}"
                         class="btn-outline theme-secondary btn-sm"
                         data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
-                  <i class="bi bi-copy me-1"></i>应用到全部条目
+                  <i class="bi bi-copy me-1" aria-hidden="true"></i>应用到全部条目
                 </button>
               {% endif %}
             </div>

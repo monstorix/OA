@@ -39,8 +39,8 @@
         <div class="ms-auto d-none sm:d-flex align-items-center gap-2">
           <span class="navbar-text small">{{ current_user.username }}</span>
           <span class="badge badge-subtle theme-primary">{{ current_user.group_label }}</span>
-          <a class="btn-icon" href="{% url 'myinfo' %}" title="我的资料" aria-label="我的资料"><i class="bi bi-person-gear"></i></a>
-          <a class="btn-icon" href="{% url 'logout' %}" title="退出登录" aria-label="退出登录"><i class="bi bi-box-arrow-right"></i></a>
+          <a class="btn-icon" href="{% url 'myinfo' %}" title="我的资料" aria-label="我的资料"><i class="bi bi-person-gear" aria-hidden="true"></i></a>
+          <a class="btn-icon" href="{% url 'logout' %}" title="退出登录" aria-label="退出登录"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></a>
         </div>
       {% else %}
         {% if not auth_page %}
@@ -79,8 +79,8 @@
             {% endfor %}
             <p class="app-menu-label">账号</p>
             <ul class="nav flex-column">
-              <li class="nav-item"><a class="nav-link" href="{% url 'myinfo' %}"><i class="bi bi-person-gear me-2"></i>我的资料</a></li>
-              <li class="nav-item"><a class="nav-link" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2"></i>退出</a></li>
+              <li class="nav-item"><a class="nav-link" href="{% url 'myinfo' %}"><i class="bi bi-person-gear me-2" aria-hidden="true"></i>我的资料</a></li>
+              <li class="nav-item"><a class="nav-link" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>退出</a></li>
             </ul>
           {% else %}
             <ul class="nav flex-column">

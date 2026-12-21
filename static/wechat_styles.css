@@ -1,4 +1,21 @@
-/* 公众号极简主题编辑页 */
+/* 公众号主题编辑：正文基础 → 元素覆盖 → 标记关键词，右侧实时成稿预览。
+   颜色/间距统一走本文件令牌；卡片外观沿用 BS6 默认，不再自绘。 */
+
+:root {
+  --ws-border: #e6e9ef;
+  --ws-border-strong: #cfd9e6;
+  --ws-divider: #eef0f3;
+  --ws-surface: #fbfcfe;
+  --ws-surface-muted: #f4f6f9;
+  --ws-fg: #344054;
+  --ws-fg-muted: #667085;
+  --ws-fg-subtle: #7a8493;
+  --ws-accent: #2f6fb3;
+  --ws-accent-strong: #1f5b9c;
+  --ws-accent-border: #9fbedf;
+  --ws-accent-soft: #eaf3fd;
+}
+
 .ws-editor-grid {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
@@ -6,59 +23,256 @@
   align-items: start;
 }
 .ws-editor-main { min-width: 0; }
-.ws-preview-panel {
-  position: sticky;
-  top: 1rem;
-  min-width: 0;
-}
-.ws-token-group + .ws-token-group {
+
+/* 正文基础 */
+.ws-token-group + .ws-token-group,
+.ws-element-group + .ws-element-group {
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid #eef0f3;
+  border-top: 1px solid var(--ws-divider);
 }
 .ws-token-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
   margin-bottom: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  color: #495057;
+  letter-spacing: 0.04em;
+  color: var(--ws-fg-muted);
 }
-.ws-token {
+.ws-token-group-title::before {
+  content: "";
+  width: 0.2rem;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--ws-accent-border);
+}
+/* 三类分组盒共用外观；高度一律按内容，只有正文基础卡片需要与同行等高。 */
+.ws-token,
+.ws-element,
+.ws-marker {
   padding: 0.625rem 0.75rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  background: #fff;
+  border: 1px solid var(--ws-border);
+  border-radius: 0.625rem;
+  background: var(--ws-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
-.ws-token-head {
+.ws-token { height: 100%; }
+.ws-token:hover,
+.ws-element:hover,
+.ws-marker:hover { border-color: var(--ws-border-strong); background: #fff; }
+.ws-token:focus-within,
+.ws-element:focus-within,
+.ws-marker:focus-within {
+  border-color: var(--ws-accent-border);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(47, 111, 179, 0.08);
+}
+.ws-token-head,
+.ws-element-head,
+.ws-marker-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  min-height: 1.5rem;
   margin-bottom: 0.375rem;
 }
+.ws-token-head .form-label,
+.ws-element-name { color: var(--ws-fg); font-weight: 600; }
 .ws-token-input { min-width: 0; }
-.ws-token-state { margin-top: 0.25rem; }
-.ws-token-state.is-overridden {
-  color: #2f6fb3;
+.ws-token-color,
+.ws-element-color,
+.ws-marker-color {
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0.15rem;
+  border-radius: 0.4rem;
+}
+.ws-token-reset,
+.ws-element-reset,
+.ws-marker-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 1.625rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border-radius: 0.4rem;
+  line-height: 1;
+}
+.ws-token-state {
+  margin-top: 0.35rem;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--ws-fg-subtle);
+}
+.ws-token-state.ws-is-overridden { color: var(--ws-accent); font-weight: 600; }
+
+/* 元素样式：逐属性继承正文 */
+.ws-element-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.ws-element { min-width: 0; }
+.ws-element-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.ws-element-name { font-size: 0.8125rem; }
+.ws-element-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--ws-border);
+  border-radius: 999px;
+  background: var(--ws-surface-muted);
+  color: var(--ws-fg-subtle);
+  font-size: 0.66rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ws-element-badge.ws-is-overridden {
+  border-color: var(--ws-accent-border);
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent-strong);
+}
+.ws-element-props {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.65rem;
+}
+.ws-element-prop { min-width: 0; }
+.ws-element-prop .form-label {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.7rem;
+  color: var(--ws-fg-subtle);
+}
+.ws-element-prop .form-control { min-width: 0; }
+.ws-element-prop .form-text { margin-top: 0.2rem; }
+
+/* 标记关键词：块样式与文字覆盖 */
+#wsMarkerRows { min-height: 2rem; }
+.ws-marker { margin-bottom: 0.75rem; }
+.ws-marker:last-child { margin-bottom: 0; }
+.ws-marker-head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.6rem;
+}
+.ws-marker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.ws-marker-keyword {
+  width: 8.5rem;
+  max-width: 100%;
   font-weight: 600;
 }
-.ws-preview-stage {
+.ws-marker-keyword-static {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--ws-border);
+  border-radius: 0.375rem;
+  background: var(--ws-surface-muted);
+  color: var(--ws-fg);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.ws-variant-grid {
   display: flex;
-  justify-content: center;
-  padding: 0.75rem;
-  background: #eef1f5;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.18rem;
+  border: 1px solid var(--ws-border);
   border-radius: 0.5rem;
+  background: var(--ws-surface-muted);
+}
+.ws-variant-option {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: #5f6b7a;
+  user-select: none;
+}
+.ws-variant-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.ws-variant-option span {
+  display: block;
+  padding: 0.22rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.38rem;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.ws-variant-option:hover span { background: #e9eef5; }
+.ws-variant-option input:checked + span {
+  border-color: var(--ws-accent-border);
+  background: #fff;
+  color: var(--ws-accent-strong);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.ws-variant-option input:focus-visible + span {
+  outline: 2px solid var(--ws-accent-border);
+  outline-offset: 1px;
+}
+.ws-marker-props {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr));
+  gap: 0.5rem 0.65rem;
+  align-items: end;
+}
+.ws-marker-prop { min-width: 0; }
+.ws-marker-prop .form-label {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.7rem;
+  color: var(--ws-fg-subtle);
+}
+.ws-marker-prop .form-control { min-width: 0; }
+.ws-marker-bold { align-self: end; padding-bottom: 0.25rem; }
+.ws-marker-box-field.d-none { display: none !important; }
+
+/* 成稿预览：舞台只做滚动容器，卡片内只保留一层「纸张」边框，避免卡片套卡片。 */
+.ws-preview-panel {
+  position: sticky;
+  top: calc(var(--app-navbar-h, 3.4rem) + 2.625rem);
+  min-width: 0;
+}
+.ws-preview-stage {
+  max-height: calc(100dvh - 14rem);
   overflow: auto;
-  max-height: calc(100vh - 12rem);
 }
 .ws-preview-paper {
   width: 100%;
   max-width: 677px;
-  padding: 1.25rem;
+  margin: 0 auto;
+  padding: 1.5rem;
   background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-  transition: width 0.15s ease;
+  border: 1px solid var(--ws-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  overflow-wrap: anywhere;
+  transition: width 0.15s ease, padding 0.15s ease;
 }
 .ws-preview-stage.ws-narrow .ws-preview-paper {
   width: 375px;
@@ -69,16 +283,34 @@
   margin: 0 0 1.25rem;
   overflow-wrap: anywhere;
 }
-.ws-preview-paper img { max-width: 100%; }
-.ws-builtin {
-  height: 100%;
-  padding: 0.75rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  background: #fff;
+.ws-preview-paper img { max-width: 100%; height: auto; }
+.ws-preview-paper table { max-width: 100%; }
+.ws-preview-panel [data-ws-preview-width].ws-active {
+  border-color: var(--ws-accent-border);
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent-strong);
+  font-weight: 600;
 }
-@media (max-width: 991.98px) {
+/* 内置主题列表：卡片内不再套边框盒，靠栅格间距分组。 */
+.ws-builtin { height: 100%; }
+
+@media (width < 1200px) {
+  .ws-editor-grid { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+  .ws-element-grid { grid-template-columns: 1fr; }
+}
+@media (width < 1024px) {
   .ws-editor-grid { grid-template-columns: 1fr; }
   .ws-preview-panel { position: static; }
   .ws-preview-stage { max-height: none; }
+  .ws-element-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (width < 768px) {
+  .ws-element-grid { grid-template-columns: 1fr; }
+  .ws-marker-head { flex-direction: column; align-items: stretch; }
+  .ws-variant-grid { align-self: flex-start; }
+  .ws-marker-props { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ws-preview-paper { padding: 1rem; }
+}
+@media (width < 576px) {
+  .ws-marker-props { grid-template-columns: 1fr; }
 }

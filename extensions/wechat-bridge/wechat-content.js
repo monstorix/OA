@@ -261,7 +261,7 @@
     return new Promise(function (resolve) {
       setTimeout(function () {
         var after = serializeEditor(node);
-        resolve({ ok: prevented || after !== before, changed: after !== before, prevented: prevented });
+        resolve({ ok: after !== before, changed: after !== before, prevented: prevented });
       }, 50);
     });
   }
@@ -275,7 +275,7 @@
       inserted = false;
     }
     var after = serializeEditor(editorInfo.node);
-    return { ok: inserted || after !== before, changed: after !== before };
+    return { ok: after !== before, changed: after !== before, inserted: inserted };
   }
 
   function clearSavedSelection() {
@@ -283,13 +283,13 @@
   }
 
   window.addEventListener('message', function (event) {
-    if (event.source !== window) { return; }
+    if (event.source !== window || event.origin !== window.location.origin) { return; }
     var data = event.data;
     if (!data || data.source !== REPLY_SOURCE || !data.id) { return; }
     var resolve = bridgeWaiters[data.id];
     if (!resolve) { return; }
     delete bridgeWaiters[data.id];
-    resolve(data.result || { ok: false, error: '编辑器桥接无返回。' });
+    resolve(data.result || { ok: false, error: '公众号编辑器未响应。' });
   });
 
   function callPageBridge(action, payload, timeoutMs) {
@@ -301,19 +301,19 @@
           ok: false,
           unavailable: true,
           timeout: true,
-          error: '编辑器桥接未响应。'
+          error: '公众号编辑器未响应。'
         });
-      }, timeoutMs || 5000);
+      }, timeoutMs || 12000);
       bridgeWaiters[id] = function (result) {
         clearTimeout(timer);
-        resolve(result || { ok: false, error: '编辑器桥接无返回。' });
+        resolve(result || { ok: false, error: '公众号编辑器无返回。' });
       };
       window.postMessage({
         source: REQUEST_SOURCE,
         id: id,
         action: action,
         payload: payload || {}
-      }, '*');
+      }, window.location.origin);
     });
   }
 
@@ -334,9 +334,14 @@
   async function callOfficial(action, payload) {
     var hasBridge = await ensurePageBridge();
     if (!hasBridge) {
-      return { ok: false, unavailable: true, error: '页面桥接脚本未加载。' };
+      return { ok: false, unavailable: true, error: '当前公众号编辑器不支持自动插入。' };
     }
-    return callPageBridge(action, payload, 5000);
+    // 页面桥接一次操作最多两次官方调用（isready + 动作），外层超时需大于两者之和。
+    var result = await callPageBridge(action, payload, 12000);
+    if (!result || result.unavailable || result.timeout) {
+      bridgeChecked = null;
+    }
+    return result;
   }
 
   async function insertBody(editorInfo, html, replace) {
@@ -369,7 +374,7 @@
       if (replaced.timeout) {
         return {
           inserted: false,
-          error: '官方编辑器接口超时，请先检查正文是否已替换，避免重复操作。'
+          error: '公众号编辑器响应超时，请先确认正文是否已替换，再决定是否重试。'
         };
       }
       selectAllContent(editorInfo);
@@ -394,7 +399,7 @@
     if (!insertRange && hasContent) {
       return {
         inserted: false,
-        error: '请先在公众号正文中点击要插入的位置（光标），再插入正文。'
+        error: '请先在公众号正文中点击插入位置，再插入正文。'
       };
     }
     if (insertRange) {
@@ -412,7 +417,7 @@
     if (inserted.timeout) {
       return {
         inserted: false,
-        error: '官方编辑器接口超时，请先检查正文是否已插入，避免重复操作。'
+        error: '公众号编辑器响应超时，请先确认正文是否已插入，再决定是否重试。'
       };
     }
 
@@ -460,8 +465,8 @@
     var state = await callOfficial('inspect', {});
     if (state.ok && state.data) {
       result.source = 'jsapi';
-      result.ready = true;
-      result.isNew = true;
+      result.ready = state.data.ready !== false;
+      result.isNew = Boolean(state.data.isNew);
       result.hasContent = !state.data.empty;
       result.length = state.data.length || 0;
     }
@@ -470,15 +475,25 @@
 
   async function handleInsert(message) {
     var part = String(message.part || 'body');
+    if (part !== 'title' && part !== 'body') {
+      return { ok: false, error: '未知的插入内容类型。' };
+    }
     var result = { ok: true, part: part, titleSet: false, bodySet: false };
-    if (part === 'title' || part === 'both') {
+    if (part === 'title') {
       var titleInput = findTitleInput();
       if (!titleInput) {
         return { ok: false, error: '未找到公众号标题输入框。' };
       }
+      var currentTitle = String(titleInput.value || '').trim();
+      var targetTitle = String(message.title || '').trim();
+      if (currentTitle && targetTitle && currentTitle !== targetTitle) {
+        if (!window.confirm('公众号标题已有内容，是否用稿件标题替换？')) {
+          return { ok: false, cancelled: true, error: '已取消替换标题。' };
+        }
+      }
       result.titleSet = setTitle(titleInput, message.title || '');
     }
-    if (part === 'body' || part === 'both') {
+    if (part === 'body') {
       var editorInfo = findEditor();
       if (!editorInfo) {
         return { ok: false, error: '未找到公众号正文编辑器。' };
@@ -498,11 +513,11 @@
       result.mode = inserted.mode;
       result.method = inserted.method;
     }
-    result.url = window.location.href;
     return result;
   }
 
   api.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+    if (!sender || sender.id !== api.runtime.id) { return; }
     if (!message) { return; }
     if (message.type === 'OA_WECHAT_EDITOR_STATUS') {
       editorState().then(

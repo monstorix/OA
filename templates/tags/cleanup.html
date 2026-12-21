@@ -40,14 +40,14 @@
         {% csrf_token %}
         <button class="btn-outline theme-secondary btn-sm" type="submit"{% if not bad_kind %} disabled{% endif %}
                 data-confirm="将无效分类的标签统一归为「专栏」？">
-          <i class="bi bi-wrench me-1"></i>归一无效分类
+          <i class="bi bi-wrench me-1" aria-hidden="true"></i>归一无效分类
         </button>
       </form>
       <form method="post" action="{% url 'tag_typefix' %}">
         {% csrf_token %}
         <button class="btn-outline theme-secondary btn-sm" type="submit"{% if not multi_type %} disabled{% endif %}
                 data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
-          <i class="bi bi-eraser me-1"></i>清理重复类型标签
+          <i class="bi bi-eraser me-1" aria-hidden="true"></i>清理重复类型标签
         </button>
       </form>
     </div>
@@ -113,12 +113,12 @@
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="cleanup_preview">
-          <i class="bi bi-search me-1"></i>预览清理范围
+          <i class="bi bi-search me-1" aria-hidden="true"></i>预览清理范围
         </button>
         {% if preview and can_classify %}
           <button class="btn-solid theme-danger btn-sm" type="submit" formmethod="post" name="action" value="cleanup_apply"
                   data-confirm="确认按当前选项执行清理{% if options.rebuild %}并按启用规则重建{% endif %}？">
-            <i class="bi bi-eraser me-1"></i>执行清理{% if options.rebuild %}与重建{% endif %}
+            <i class="bi bi-eraser me-1" aria-hidden="true"></i>执行清理{% if options.rebuild %}与重建{% endif %}
           </button>
         {% endif %}
       </div>

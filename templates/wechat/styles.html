@@ -1,6 +1,6 @@
 {% extends "base_bs6.html" %}
 {% load static %}
-{% block title %}{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}公众号排版 · 主题管理{% endif %} · {{ site_name }}{% endblock %}
+{% block title %}{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}公众号主题管理{% endif %} · {{ site_name }}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'wechat_styles.css' %}?v={{ asset_version }}">
@@ -9,50 +9,46 @@
 {% block content %}
 <header class="app-page-header">
   <div class="app-page-headline">
-    <h1 class="app-page-title">{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}公众号排版 · 主题管理{% endif %}</h1>
-    <span class="app-page-sub">在基础预设上调整 6 项全局参数；所有输出由服务端统一生成内联样式</span>
+    <h1 class="app-page-title">{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}公众号主题管理{% endif %}</h1>
+    <span class="app-page-sub">{% if editing %}先定正文，再按标题、段落与标记关键词逐层调整；留空即继承上一层{% else %}管理可复用的公众号排版主题{% endif %}</span>
   </div>
   <div class="app-page-actions">
     {% if editing %}
       <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}">
         <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回主题列表
       </a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_guide' %}">
-        <i class="bi bi-wechat me-1" aria-hidden="true"></i>返回公众号排版
-      </a>
     {% else %}
       <a class="btn-solid theme-primary btn-sm" href="{% url 'wechat_styles' %}?edit=new">
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建主题
       </a>
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_guide' %}">
-        <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>扩展安装指引
-      </a>
     {% endif %}
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_guide' %}">
+      <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>安装指引
+    </a>
   </div>
 </header>
 
 {% if message %}
-  <div class="alert theme-{% if tone == 'danger' %}danger{% else %}success{% endif %}" role="{% if tone == 'danger' %}alert{% else %}status{% endif %}">
-    <i class="bi {% if tone == 'danger' %}bi-x-circle{% else %}bi-check-circle{% endif %} me-1" aria-hidden="true"></i>{{ message }}
-  </div>
+  {% include "_flash.html" with tone=flash_tone icon=flash_icon message=message %}
 {% endif %}
 
 {% if editing %}
-<form method="post" action="{% url 'wechat_styles' %}" id="styleForm"
-      data-ws-preview-url="{% url 'wechat_style_preview' %}">
+<form method="post" action="{% url 'wechat_styles' %}" id="styleForm" novalidate
+      data-bs-validate data-ws-preview-url="{% url 'wechat_style_preview' %}">
   {% csrf_token %}
   <input type="hidden" name="action" value="save">
   <input type="hidden" name="style_id" value="{{ form.id }}">
   <div class="ws-editor-grid">
     <div class="ws-editor-main vstack gap-3">
-      <section class="card">
+      <section class="card ws-basic-card">
         <div class="card-body">
-          <h2 class="h6 mb-3">基本信息</h2>
+          <h2 class="h6 mb-3">主题信息</h2>
           <div class="row g-3">
             <div class="col-12 md:col-5">
               <label class="form-label" for="styleName">名称</label>
               <input class="form-control form-control-sm" id="styleName" name="name" type="text"
                      maxlength="60" required value="{{ form.name }}">
+              <div class="invalid-feedback">请填写主题名称（不超过 60 字）。</div>
             </div>
             <div class="col-12 md:col-3">
               <label class="form-label" for="styleBase">基础预设</label>
@@ -65,7 +61,8 @@
             <div class="col-6 md:col-2">
               <label class="form-label" for="styleSort">排序</label>
               <input class="form-control form-control-sm" id="styleSort" name="sortno" type="number"
-                     min="0" max="9999" value="{{ form.sortno }}">
+                     min="0" max="9999" step="1" value="{{ form.sortno }}">
+              <div class="invalid-feedback">排序需为 0–9999 的整数。</div>
             </div>
             <div class="col-6 md:col-2 d-flex align-items-end">
               <label class="form-field mb-2" for="styleEnabled">
@@ -112,14 +109,9 @@
 
       <section class="card">
         <div class="card-body">
-          <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
-            <div>
-              <h2 class="h6 mb-0">全局风格</h2>
-              <p class="small fg-3 mb-0">只改这 6 项；标题层级、引用、列表、表格等由基础预设统一负责。</p>
-            </div>
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="wsTokenResetAll">
-              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>恢复全部
-            </button>
+          <div class="mb-3">
+            <h2 class="h6 mb-0">正文基础</h2>
+            <p class="small fg-3 mb-0">留空沿用基础预设；元素与标记块未单独设置的项目继承这里。</p>
           </div>
           {% for group in token_groups %}
             <div class="ws-token-group">
@@ -130,7 +122,7 @@
                     <div class="ws-token" data-token="{{ token.key }}" data-kind="{{ token.kind }}">
                       <div class="ws-token-head">
                         <label class="form-label small mb-0" for="token_{{ token.key }}">{{ token.label }}</label>
-                        <button type="button" class="btn-subtle theme-secondary btn-sm ws-token-reset" title="恢复预设">
+                        <button type="button" class="btn-subtle theme-secondary btn-sm ws-token-reset" title="恢复预设值" aria-label="恢复预设值">
                           <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
                         </button>
                       </div>
@@ -162,11 +154,233 @@
         </div>
       </section>
 
+      <section class="card" id="wsElementCard">
+        <div class="card-body">
+          <div class="mb-3">
+            <h2 class="h6 mb-0">元素样式</h2>
+            <p class="small fg-3 mb-0">只覆盖列出的元素；未填写的属性继续继承正文基础。</p>
+          </div>
+          {% for group in element_groups %}
+            <div class="ws-element-group">
+              <h3 class="ws-token-group-title">{{ group.title }}</h3>
+              <div class="ws-element-grid">
+                {% for item in group.elements %}
+                  <div class="ws-element" data-element="{{ item.key }}">
+                    <div class="ws-element-head">
+                      <div class="ws-element-title">
+                        <span class="ws-element-name">{{ item.label }}</span>
+                        <span class="ws-element-badge">{% if item.has_override %}已单独设置{% else %}继承正文{% endif %}</span>
+                      </div>
+                      <button type="button" class="btn-subtle theme-secondary btn-sm ws-element-reset" title="全部恢复继承" aria-label="全部恢复继承">
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                    <div class="ws-element-props">
+                      {% for prop in item.props %}
+                        <div class="ws-element-prop" data-element-prop="{{ prop.prop }}" data-kind="{{ prop.kind }}">
+                          <label class="form-label small mb-1" for="{{ prop.name }}">{{ prop.label }}</label>
+                          {% if prop.kind == "select" %}
+                            <select class="form-control form-control-sm ws-element-input"
+                                    id="{{ prop.name }}" name="{{ prop.name }}">
+                              {% for option in prop.options %}
+                                <option value="{{ option.value }}"{% if option.value == prop.value %} selected{% endif %}>{{ option.label }}</option>
+                              {% endfor %}
+                            </select>
+                          {% else %}
+                            <div class="d-flex gap-2">
+                              <input class="form-control form-control-color ws-element-color" type="color"
+                                     value="{{ prop.swatch }}" aria-label="{{ item.label }}{{ prop.label }}">
+                              <input class="form-control form-control-sm ws-element-input"
+                                     id="{{ prop.name }}" name="{{ prop.name }}" type="text"
+                                     value="{{ prop.value }}" placeholder="{{ prop.placeholder }}"
+                                     maxlength="7" autocomplete="off" spellcheck="false">
+                            </div>
+                          {% endif %}
+                        </div>
+                      {% endfor %}
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card" id="wsMarkerCard">
+        <div class="card-body">
+          <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+            <div>
+              <h2 class="h6 mb-0">标记关键词样式</h2>
+              <p class="small fg-3 mb-0">段首出现【关键词】、关键词：或（关键词）时套用；块样式之上可再覆盖文字颜色、字号与加粗。</p>
+            </div>
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="wsMarkerAdd">
+              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加关键词
+            </button>
+          </div>
+          <div id="wsMarkerRows">
+            {% if marker_rows %}
+              {% for row in marker_rows %}
+                <div class="ws-marker" data-marker="{{ row.keyword }}">
+                  <div class="ws-marker-head">
+                    <div class="ws-marker-title">
+                      {% if row.removable %}
+                        <input class="form-control form-control-sm ws-marker-keyword" type="text"
+                               value="{{ row.keyword }}" maxlength="20" autocomplete="off" spellcheck="false"
+                               aria-label="关键词">
+                      {% else %}
+                        <span class="ws-marker-keyword-static">{{ row.keyword }}</span>
+                      {% endif %}
+                      {% if row.removable %}
+                        <button type="button" class="btn-subtle theme-danger btn-sm ws-marker-remove" title="移除关键词" aria-label="移除关键词">
+                          <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                      {% else %}
+                        <span class="badge badge-subtle theme-secondary">预设关键词</span>
+                      {% endif %}
+                    </div>
+                    <div class="ws-variant-grid" role="group" aria-label="{{ row.keyword }}块样式">
+                      {% for option in row.variant_options %}
+                        <label class="ws-variant-option">
+                          <input type="radio" data-marker-field="variant"
+                                 name="marker_variant__{{ row.keyword }}" value="{{ option.value }}"
+                                 {% if option.value == row.variant %}checked{% endif %}>
+                          <span>{{ option.label }}</span>
+                        </label>
+                      {% endfor %}
+                    </div>
+                  </div>
+                  <div class="ws-marker-props">
+                    <div class="ws-marker-prop ws-marker-box-field{% if row.variant == 'inherit' or row.variant == 'plain' %} d-none{% endif %}" data-marker-box="background">
+                      <label class="form-label small mb-1">底色</label>
+                      <div class="d-flex gap-2">
+                        <input class="form-control form-control-color ws-marker-color" type="color"
+                               value="{{ row.background_swatch }}" data-marker-color="background"
+                               aria-label="{{ row.keyword }}底色">
+                        <input class="form-control form-control-sm ws-marker-input"
+                               data-marker-field="background" name="marker_background__{{ row.keyword }}" type="text"
+                               value="{{ row.background }}" placeholder="{{ row.background_placeholder }}"
+                               maxlength="7" autocomplete="off" spellcheck="false">
+                      </div>
+                    </div>
+                    <div class="ws-marker-prop ws-marker-box-field{% if row.variant == 'inherit' or row.variant == 'plain' %} d-none{% endif %}" data-marker-box="accent">
+                      <label class="form-label small mb-1">边线色</label>
+                      <div class="d-flex gap-2">
+                        <input class="form-control form-control-color ws-marker-color" type="color"
+                               value="{{ row.accent_swatch }}" data-marker-color="accent"
+                               aria-label="{{ row.keyword }}边线色">
+                        <input class="form-control form-control-sm ws-marker-input"
+                               data-marker-field="accent" name="marker_accent__{{ row.keyword }}" type="text"
+                               value="{{ row.accent }}" placeholder="{{ row.accent_placeholder }}"
+                               maxlength="7" autocomplete="off" spellcheck="false">
+                      </div>
+                    </div>
+                    <div class="ws-marker-prop">
+                      <label class="form-label small mb-1">文字颜色</label>
+                      <div class="d-flex gap-2">
+                        <input class="form-control form-control-color ws-marker-color" type="color"
+                               value="{{ row.text_color_swatch }}" data-marker-color="text_color"
+                               aria-label="{{ row.keyword }}文字颜色">
+                        <input class="form-control form-control-sm ws-marker-input"
+                               data-marker-field="text_color" name="marker_text_color__{{ row.keyword }}" type="text"
+                               value="{{ row.text_color }}" placeholder="{{ row.text_color_placeholder }}"
+                               maxlength="7" autocomplete="off" spellcheck="false">
+                      </div>
+                    </div>
+                    <div class="ws-marker-prop">
+                      <label class="form-label small mb-1">字号</label>
+                      <select class="form-control form-control-sm ws-marker-input"
+                              data-marker-field="font_size" name="marker_font_size__{{ row.keyword }}">
+                        {% for option in row.font_size_options %}
+                          <option value="{{ option.value }}"{% if option.value == row.font_size %} selected{% endif %}>{{ option.label }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="ws-marker-prop ws-marker-bold">
+                      <label class="form-field mb-1">
+                        <input class="check ws-marker-bool" data-marker-field="bold"
+                               name="marker_bold__{{ row.keyword }}" type="checkbox" value="1"{% if row.bold %} checked{% endif %}>
+                        <span class="small">加粗</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              {% endfor %}
+            {% else %}
+              <p class="small fg-3 mb-0">暂无标记关键词，点击“添加关键词”开始设置。</p>
+            {% endif %}
+          </div>
+          <template id="wsMarkerTemplate">
+            <div class="ws-marker" data-marker="">
+              <div class="ws-marker-head">
+                <div class="ws-marker-title">
+                  <input class="form-control form-control-sm ws-marker-keyword" type="text"
+                         value="" maxlength="20" autocomplete="off" spellcheck="false"
+                         placeholder="关键词" aria-label="关键词">
+                  <button type="button" class="btn-subtle theme-danger btn-sm ws-marker-remove" title="移除关键词" aria-label="移除关键词">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div class="ws-variant-grid" role="group" aria-label="块样式">
+                  {% for option in marker_variants %}
+                    <label class="ws-variant-option">
+                      <input type="radio" data-marker-field="variant" value="{{ option.value }}"{% if option.value == 'inherit' %} checked{% endif %}>
+                      <span>{{ option.label }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="ws-marker-props">
+                <div class="ws-marker-prop ws-marker-box-field d-none" data-marker-box="background">
+                  <label class="form-label small mb-1">底色</label>
+                  <div class="d-flex gap-2">
+                    <input class="form-control form-control-color ws-marker-color" type="color" value="{{ marker_base.background }}" data-marker-color="background" aria-label="底色">
+                    <input class="form-control form-control-sm ws-marker-input" data-marker-field="background" type="text" value="" placeholder="跟随主题（{{ marker_base.background }}）" maxlength="7" autocomplete="off" spellcheck="false">
+                  </div>
+                </div>
+                <div class="ws-marker-prop ws-marker-box-field d-none" data-marker-box="accent">
+                  <label class="form-label small mb-1">边线色</label>
+                  <div class="d-flex gap-2">
+                    <input class="form-control form-control-color ws-marker-color" type="color" value="{{ marker_base.accent }}" data-marker-color="accent" aria-label="边线色">
+                    <input class="form-control form-control-sm ws-marker-input" data-marker-field="accent" type="text" value="" placeholder="跟随主题（{{ marker_base.accent }}）" maxlength="7" autocomplete="off" spellcheck="false">
+                  </div>
+                </div>
+                <div class="ws-marker-prop">
+                  <label class="form-label small mb-1">文字颜色</label>
+                  <div class="d-flex gap-2">
+                    <input class="form-control form-control-color ws-marker-color" type="color" value="{{ marker_base.text_color }}" data-marker-color="text_color" aria-label="文字颜色">
+                    <input class="form-control form-control-sm ws-marker-input" data-marker-field="text_color" type="text" value="" placeholder="跟随主题（{{ marker_base.text_color }}）" maxlength="7" autocomplete="off" spellcheck="false">
+                  </div>
+                </div>
+                <div class="ws-marker-prop">
+                  <label class="form-label small mb-1">字号</label>
+                  <select class="form-control form-control-sm ws-marker-input" data-marker-field="font_size">
+                    <option value="">继承正文</option>
+                    {% for option in marker_sizes %}
+                      <option value="{{ option.value }}">{{ option.label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="ws-marker-prop ws-marker-bold">
+                  <label class="form-field mb-1">
+                    <input class="check ws-marker-bool" data-marker-field="bold" type="checkbox" value="1">
+                    <span class="small">加粗</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+
       <div class="d-flex flex-wrap gap-2">
         <button type="submit" class="btn-solid theme-primary btn-sm">
           <i class="bi bi-check2 me-1" aria-hidden="true"></i>{% if form.id %}保存修改{% else %}保存主题{% endif %}
         </button>
         <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}">取消</a>
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetAll">
+          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>清空全部覆盖
+        </button>
       </div>
     </div>
 
@@ -176,8 +390,8 @@
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <h2 class="h6 mb-0">成稿预览</h2>
             <div class="d-flex gap-1" role="group" aria-label="预览宽度">
-              <button type="button" class="btn-outline theme-secondary btn-sm ws-active" data-ws-preview-width="wide">宽屏</button>
-              <button type="button" class="btn-outline theme-secondary btn-sm" data-ws-preview-width="narrow">窄屏</button>
+              <button type="button" class="btn-outline theme-secondary btn-sm ws-active" data-ws-preview-width="wide" aria-pressed="true">宽屏</button>
+              <button type="button" class="btn-outline theme-secondary btn-sm" data-ws-preview-width="narrow" aria-pressed="false">窄屏</button>
             </div>
           </div>
           {% if preview_docs %}
@@ -201,6 +415,8 @@
   </div>
 </form>
 {{ token_bases|json_script:"wechatPresetTokenBases" }}
+{{ element_base|json_script:"wechatElementBase" }}
+{{ marker_base|json_script:"wechatMarkerBase" }}
 {% else %}
 <section class="app-list mb-4">
   <header class="app-list-head">
@@ -282,14 +498,13 @@
 
 <section class="card card-body">
   <h2 class="h6 mb-2">内置主题</h2>
-  <p class="small fg-3 mb-3">内置主题只读；需要调整时请“新建主题”或复制自定义主题。</p>
+  <p class="small fg-3 mb-3">内置主题不可修改；如需调整，可点击“新建主题”创建自定义主题。</p>
   <div class="row g-3">
     {% for item in builtin_themes %}
       <div class="col-12 md:col-4">
         <div class="ws-builtin">
           <div class="fw-semibold">{{ item.label }}</div>
           <div class="small fg-3 mt-1">{{ item.description }}</div>
-          <div class="small fg-3 mt-1">slug：{{ item.slug }}</div>
         </div>
       </div>
     {% endfor %}

@@ -5,7 +5,7 @@
 <header class="app-page-header">
   {% if 'sysinfo.view' in permissions %}
     <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-      <i class="bi bi-arrow-left"></i>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
   {% endif %}
   <div class="app-page-headline">
@@ -47,7 +47,7 @@
         <div class="form-text">计分页以此分数为满分：单人及多人都可低于满分，多人合计不得超过该分数。</div>
       </div>
       <button class="btn-solid theme-primary btn-sm mt-auto align-self-start" type="submit">
-        <i class="bi bi-save me-1"></i>保存站点信息
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存站点信息
       </button>
     </form>
   </div>
@@ -82,7 +82,7 @@
         {% endfor %}
       </div>
       <button class="btn-solid theme-primary btn-sm align-self-start mt-auto" type="submit">
-        <i class="bi bi-palette me-1"></i>应用站点配色
+        <i class="bi bi-palette me-1" aria-hidden="true"></i>应用站点配色
       </button>
     </form>
   </div>
@@ -113,7 +113,7 @@
                  accept="image/png,image/jpeg,image/webp,image/svg+xml" required>
         </div>
         <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-upload me-1"></i>上传
+          <i class="bi bi-upload me-1" aria-hidden="true"></i>上传
         </button>
       </form>
       {% if logo_value %}
@@ -165,7 +165,7 @@
                  accept="image/png,image/jpeg,image/webp" required>
         </div>
         <button class="btn-solid theme-primary btn-sm" type="submit">
-          <i class="bi bi-upload me-1"></i>上传并应用
+          <i class="bi bi-upload me-1" aria-hidden="true"></i>上传并应用
         </button>
       </form>
       {% if bg_kind %}

@@ -74,10 +74,15 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
     assert reverse("wechat_extension_download", args=["chrome"]) in body
     assert reverse("api_token_new") in body
     assert reverse("wechat_styles") in body
+    # 最低浏览器版本来自扩展清单，不在模板里另写一份
+    assert page.context["browser_min"]["firefox"] == "128.0"
+    assert page.context["browser_min"]["chrome"] == "116"
+    assert page.context["extension_version"]
+    assert "Firefox %s 及以上" % page.context["browser_min"]["firefox"] in body
 
 
 def test_extension_download_is_packaged_and_patches_host_permissions(db):
-    _group("wx_dl", "扩展下载", {"docs.view"})
+    _group("wx_dl", "扩展下载", {"docs.view", "docs.export"})
     user = OAUser.objects.create(username="__wx_download__")
     rbac.set_user_group(user.id, "wx_dl")
     client = _client(user)
@@ -92,6 +97,8 @@ def test_extension_download_is_packaged_and_patches_host_permissions(db):
         for required in ("panel.html", "panel.js", "page-bridge.js", "wechat-content.js", "background.js"):
             assert required in names
         assert "http://localhost/*" in manifest["host_permissions"]
+        assert "https://mp.weixin.qq.com/*" in manifest["host_permissions"]
+        assert "http://192.168.1.89/*" not in manifest["host_permissions"]
         content_scripts = manifest["content_scripts"]
         assert content_scripts[0]["js"] == ["page-bridge.js"] and content_scripts[0].get("world") == "MAIN"
         assert content_scripts[1]["js"] == ["wechat-content.js"]
@@ -128,7 +135,7 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert listing.status_code == 200
     assert "主题列表" in listing.content.decode()
     assert "新建主题" in listing.content.decode()
-    assert "扩展安装指引" in listing.content.decode()
+    assert "安装指引" in listing.content.decode()
 
     new_page = client.get(reverse("wechat_styles") + "?edit=new")
     assert new_page.status_code == 200
@@ -136,13 +143,25 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
         token["key"]
         for group in new_page.context["token_groups"] for token in group["tokens"]
     }
-    assert token_keys == {"body_size", "line_height", "paragraph_gap",
-                          "text_color", "accent_color", "title_align"}
+    assert token_keys == {
+        "font_family", "body_size", "line_height", "letter_spacing",
+        "paragraph_gap", "text_color", "body_align", "title_color",
+        "title_align", "accent_color", "subtle_bg",
+    }
     html = new_page.content.decode()
     assert 'name="token_body_size"' in html
     assert "wechatPresetTokenBases" in html
+    assert "wechatElementBase" in html
+    assert "wechatMarkerBase" in html
+    assert "wechatPresetElementBases" not in html
+    assert 'data-bs-validate' in html and 'novalidate' in html
+    assert 'id="wsResetAll"' in html and 'id="wsTokenResetAll"' not in html
     assert 'name="slot_p"' not in html
     assert "高级样式" not in html
+    assert 'name="marker_variant__导语"' in html
+    assert 'name="element_h2_font_size"' in html
+    assert 'name="element_p_line_height"' in html
+    assert "wechatPresetElementBases" not in html
 
     saved = client.post(reverse("wechat_styles"), {
         "action": "save", "name": "极简主题", "base": "standard",
@@ -199,6 +218,9 @@ def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
     assert response.context["form"]["id"] == ""
     assert response.context["form"]["enabled"] is False
     assert response.context["form"]["tokens"] == {"text_color": "#123456"}
+    # 提示条统一走 _flash.html（图标 + 正文容器 + 关闭按钮）
+    body = response.content.decode()
+    assert "app-alert-icon" in body and "app-alert-body" in body
     draft = client.post(reverse("wechat_styles"), {
         "action": "save", "name": "复制主题（副本）", "base": "standard",
         "sortno": "1", "enabled": "1", "token_text_color": "#123456",
@@ -261,4 +283,155 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     })
     assert denied_manage.status_code == 200
     assert "font-size:18px;" in denied_manage.json()["html"]
-    assert len(wechat.TOKEN_ORDER) == 6
+    assert len(wechat.TOKEN_ORDER) == 11
+
+
+def test_theme_marker_styles_save_and_validate(db):
+    now = datetime.now()
+    style = WeChatStyle.objects.create(
+        name="标记主题", base="standard", tokens={}, markers={},
+        enabled=True, sortno=0, created_at=now, updated_at=now,
+    )
+    user = OAUser.objects.create(username="__wx_marker__")
+    _group("wx_marker", "标记主题", {"docs.view", "docs.export", "templates.manage"})
+    rbac.set_user_group(user.id, "wx_marker")
+    client = _client(user)
+    response = client.post(reverse("wechat_styles"), {
+        "action": "save", "style_id": str(style.id), "name": "标记主题",
+        "base": "standard", "sortno": "1", "enabled": "1",
+        "marker_variant__导语": "soft", "marker_background__导语": "#eef4fb",
+        "marker_bold__导语": "1",
+        "marker_variant__同期声": "bar", "marker_accent__同期声": "#ff0000",
+    })
+    assert response.status_code == 302
+    style.refresh_from_db()
+    assert style.markers["导语"] == {
+        "variant": "soft", "bold": True, "background": "#eef4fb", "accent": "",
+    }
+    assert style.markers["同期声"]["variant"] == "bar"
+    assert style.markers["同期声"]["accent"] == "#ff0000"
+
+    bad = client.post(reverse("wechat_styles"), {
+        "action": "save", "style_id": str(style.id), "name": "标记主题",
+        "base": "standard", "sortno": "1", "enabled": "1",
+        "marker_variant__导语": "soft", "marker_background__导语": "red",
+    })
+    assert bad.status_code == 200
+    assert "底色需为 #RRGGBB" in bad.content.decode()
+
+
+def test_unicode_digits_do_not_500_theme_or_api(db):
+    now = datetime.now()
+    style = WeChatStyle.objects.create(
+        name="数字主题", base="standard", tokens={}, markers={},
+        enabled=True, sortno=0, created_at=now, updated_at=now,
+    )
+    user = OAUser.objects.create(username="__wx_digit__")
+    _group("wx_digit", "数字", {"docs.view", "docs.export", "templates.manage", "api.manage"})
+    rbac.set_user_group(user.id, "wx_digit")
+    client = _client(user)
+    response = client.post(reverse("wechat_styles"), {
+        "action": "save", "style_id": str(style.id), "name": "数字主题",
+        "base": "standard", "sortno": "1", "enabled": "1",
+        "tags": "²",
+    })
+    assert response.status_code == 200
+    assert "所选标签无效" in response.context["message"]
+    from core import wechat_themes
+    assert wechat_themes.for_key("custom:²") is None
+
+
+def test_guide_requires_wechat_permission(db):
+    user = OAUser.objects.create(username="__wx_noperm__")
+    _group("wx_noperm", "无排版权限", {"docs.view"})
+    rbac.set_user_group(user.id, "wx_noperm")
+    client = _client(user)
+    assert client.get(reverse("wechat_guide")).status_code == 403
+    assert client.get(reverse("wechat_extension_download", args=["firefox"])).status_code == 403
+
+
+def test_theme_preview_applies_marker_keyword_styles(db):
+    user = OAUser.objects.create(username="__wx_mkprev__")
+    _group("wx_marker_preview", "预览", {"docs.view", "docs.export", "templates.manage"})
+    rbac.set_user_group(user.id, "wx_marker_preview")
+    client = _client(user)
+    response = client.post(reverse("wechat_style_preview"), {
+        "base": "standard",
+        "marker_variant__导语": "soft",
+        "marker_background__导语": "#eef4fb",
+        "marker_bold__导语": "1",
+    })
+    assert response.status_code == 200
+    payload = response.json()
+    html = payload["html"]
+    assert "background-color:#eef4fb;" in html
+    assert "【导语】" not in html
+    # 继承值随预览回传，前端不再自行推算级联
+    assert "element_base" in payload and "marker_base" in payload
+    assert "p" in payload["element_base"]
+
+
+def test_theme_elements_and_custom_marker_save_and_preview(db):
+    user = OAUser.objects.create(username="__wx_elements__")
+    _group("wx_elements", "元素样式", {
+        "docs.view", "docs.export", "templates.manage",
+    })
+    rbac.set_user_group(user.id, "wx_elements")
+    client = _client(user)
+    data = {
+        "action": "save", "name": "元素主题", "base": "standard",
+        "sortno": "1", "enabled": "1",
+        "token_body_size": "18px", "token_text_color": "#123456",
+        "element_h2_font_size": "24px", "element_h2_color": "#ff0000",
+        "element_p_line_height": "2.1",
+        "marker_variant__关注": "soft",
+        "marker_background__关注": "#eef4fb",
+        "marker_font_size__关注": "17px",
+        "marker_text_color__关注": "#0055aa",
+        "marker_bold__关注": "1",
+    }
+    response = client.post(reverse("wechat_styles"), data)
+    assert response.status_code == 302
+    style = WeChatStyle.objects.get(name="元素主题")
+    assert style.elements == {
+        "h2": {"font_size": "24px", "color": "#ff0000"},
+        "p": {"line_height": "2.1"},
+    }
+    assert style.markers["关注"] == {
+        "variant": "soft", "background": "#eef4fb", "accent": "",
+        "bold": True, "font_size": "17px", "text_color": "#0055aa",
+    }
+
+    edit = client.get(reverse("wechat_styles") + "?edit=%d" % style.id)
+    assert edit.status_code == 200
+    items = {
+        item["key"]: item
+        for group in edit.context["element_groups"] for item in group["elements"]
+    }
+    assert items["h2"]["has_override"] is True
+    h2props = {prop["prop"]: prop for prop in items["h2"]["props"]}
+    assert h2props["font_size"]["value"] == "24px"
+    assert h2props["color"]["value"] == "#ff0000"
+    rows = {row["keyword"]: row for row in edit.context["marker_rows"]}
+    assert rows["关注"]["removable"] is True
+    assert rows["关注"]["font_size"] == "17px"
+    assert rows["关注"]["text_color"] == "#0055aa"
+    assert rows["导语"]["removable"] is False
+
+    preview = client.post(reverse("wechat_style_preview"), data)
+    assert preview.status_code == 200
+    html = preview.json()["html"]
+    assert "这是关键词「关注」的标记块预览。" in html
+    assert "background-color:#eef4fb;" in html
+    assert "font-size:17px;" in html
+    assert "color:#0055aa;" in html
+    assert "font-size:24px;" in html
+    assert "color:#ff0000;" in html
+
+    bad = client.post(reverse("wechat_styles"), {
+        "action": "save", "name": "坏标签主题", "base": "standard",
+        "sortno": "1", "enabled": "1",
+        "marker_variant__bad keyword": "soft",
+    })
+    assert bad.status_code == 200
+    assert "标记关键词格式不正确" in bad.content.decode()

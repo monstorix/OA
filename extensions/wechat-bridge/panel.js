@@ -12,7 +12,10 @@
     items: [],
     selected: null,
     render: null,
-    rendering: false,
+    renderKey: '',
+    renderSeq: 0,
+    searchSeq: 0,
+    inserting: false,
     cache: Object.create(null)
   };
 
@@ -43,7 +46,8 @@
     insertBody: document.getElementById('insertBody'),
     copyBody: document.getElementById('copyBody'),
     notes: document.getElementById('notes'),
-    status: document.getElementById('status')
+    status: document.getElementById('status'),
+    panelVersion: document.getElementById('panelVersion')
   };
 
   function setStatus(message, tone) {
@@ -61,14 +65,21 @@
   function setEditorState(message, tone) {
     if (!els.editorState) { return; }
     els.editorState.textContent = message || '';
-    els.editorState.className = 'editor-state' + (tone ? ' is-' + tone : '');
+    els.editorState.className = 'editor-state' + (tone ? ' editor-state--' + tone : '');
   }
 
   function normalizeBase(value) {
-    var base = String(value || '').trim().replace(/\/+$/, '');
+    var base = String(value || '').trim();
     if (!base) { throw new Error('请填写 OA 地址。'); }
     if (!/^https?:\/\//i.test(base)) { throw new Error('OA 地址需以 http:// 或 https:// 开头。'); }
-    return base;
+    var parsed;
+    try { parsed = new URL(base); } catch (e) { throw new Error('OA 地址格式不正确。'); }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') { throw new Error('OA 地址仅支持 http 或 https。'); }
+    if (parsed.username || parsed.password) { throw new Error('OA 地址不能包含用户名或密码。'); }
+    if (parsed.search || parsed.hash) { throw new Error('OA 地址不能包含查询参数或锚点。'); }
+    if (parsed.pathname && parsed.pathname !== '/') { throw new Error('请填写站点根地址，不要包含路径。'); }
+    if (parsed.hostname === 'mp.weixin.qq.com') { throw new Error('请填写 OA 系统地址，不能填写公众号地址。'); }
+    return parsed.origin.replace(/\/+$/, '');
   }
 
   function hasSettings() {
@@ -89,15 +100,31 @@
   async function saveSettings() {
     var base = normalizeBase(els.baseUrl.value);
     var token = String(els.token.value || '').trim();
-    if (!token) { throw new Error('请填写 API Token。'); }
+    if (!token) { throw new Error('请填写 API 令牌。'); }
+    var changed = state.settings.baseUrl !== base || state.settings.token !== token;
     state.settings = { baseUrl: base, token: token };
     await api.storage.local.set({ oaWechatSettings: state.settings });
+    if (changed) {
+      state.cache = Object.create(null);
+      state.selected = null;
+      state.render = null;
+      state.renderKey = '';
+      state.items = [];
+      state.page = 1;
+      state.renderSeq += 1;
+      state.searchSeq += 1;
+      renderDocList();
+      updatePager();
+      updateNotes(null);
+      updateButtons();
+    }
     await refreshThemes();
-    await search(1);
+    var ok = await search(1);
+    if (!ok) { throw new Error('OA 已连接，但稿件列表加载失败，请检查令牌权限或搜索条件。'); }
   }
 
   async function apiRequest(path, options) {
-    if (!hasSettings()) { throw new Error('请先设置 OA 地址和 API Token。'); }
+    if (!hasSettings()) { throw new Error('请先设置 OA 地址和 API 令牌。'); }
     var opts = options || {};
     var headers = Object.assign({
       'Authorization': 'Bearer ' + state.settings.token,
@@ -113,18 +140,21 @@
         cache: 'no-store'
       });
     } catch (e) {
-      throw new Error('无法连接 OA，请检查地址、网络和扩展站点权限。');
+      throw new Error('无法连接 OA，请检查地址和网络；必要时重新加载扩展。');
     }
     var payload = {};
     try {
       payload = await response.json();
     } catch (e) {
-      if (response.status === 401) { throw new Error('Token 无效或已过期，请在设置中更新。'); }
+      if (response.status === 401) { throw new Error('令牌无效或已过期，请在设置中更新。'); }
       throw new Error('OA 返回内容无法解析（HTTP ' + response.status + '）。');
     }
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('OA 响应格式错误（HTTP ' + response.status + '）。');
+    }
     if (!response.ok || !payload.ok) {
-      var err = payload && payload.error ? payload.error : {};
-      if (response.status === 401) { throw new Error('Token 无效或已过期，请在设置中更新。'); }
+      var err = payload.error ? payload.error : {};
+      if (response.status === 401) { throw new Error('令牌无效或已过期，请在设置中更新。'); }
       throw new Error(err.message || ('请求失败（HTTP ' + response.status + '）'));
     }
     return payload;
@@ -136,17 +166,17 @@
     els.docList.textContent = '';
     if (!state.items.length) {
       var empty = document.createElement('div');
-      empty.className = 'muted small';
-      empty.style.padding = '10px 4px';
-      empty.textContent = '没有匹配的可见稿件。';
+      empty.className = 'muted panel-small doc-empty';
+      empty.textContent = '没有匹配的稿件。';
       els.docList.appendChild(empty);
       return;
     }
     state.items.forEach(function (item) {
+      var selected = Boolean(state.selected && state.selected.id === item.id);
       var button = document.createElement('button');
       button.type = 'button';
-      button.className = 'doc-item' + (state.selected && state.selected.id === item.id ? ' is-active' : '');
-      button.setAttribute('role', 'listitem');
+      button.className = 'doc-item' + (selected ? ' doc-item--selected' : '');
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
 
       var title = document.createElement('span');
       title.className = 'doc-item-title';
@@ -168,15 +198,16 @@
   }
 
   function updatePager() {
-    els.pager.classList.toggle('hidden', state.pages <= 1);
+    els.pager.hidden = state.pages <= 1;
     els.pageInfo.textContent = state.pages > 1 ? ('第 ' + state.page + ' / ' + state.pages + ' 页') : '';
     els.prevPage.disabled = state.page <= 1;
     els.nextPage.disabled = state.page >= state.pages;
   }
 
   async function search(page) {
-    if (!hasSettings()) { return; }
+    if (!hasSettings()) { return false; }
     state.page = page || 1;
+    var seq = ++state.searchSeq;
     var params = new URLSearchParams();
     params.append('page', String(state.page));
     params.append('page_size', '20');
@@ -187,13 +218,25 @@
     setStatus('正在搜索稿件...');
     try {
       var payload = await apiRequest('/api/v1/docs?' + params.toString());
+      if (seq !== state.searchSeq) { return false; }
       state.items = (payload.data && payload.data.items) || [];
       state.pages = (payload.meta && payload.meta.pages) || 1;
+      if (state.selected && !state.items.some(function (item) { return item.id === state.selected.id; })) {
+        state.selected = null;
+        state.render = null;
+        state.renderKey = '';
+        state.renderSeq += 1;
+        els.selectedTitle.textContent = '未选择';
+        updateNotes(null);
+      }
       renderDocList();
       updatePager();
-      setStatus('找到 ' + ((payload.meta && payload.meta.total) || state.items.length) + ' 篇可见稿件。');
+      updateButtons();
+      setStatus('找到 ' + ((payload.meta && payload.meta.total) || state.items.length) + ' 篇稿件。');
+      return true;
     } catch (error) {
-      setStatus(error.message || '搜索失败。', 'error');
+      if (seq === state.searchSeq) { setStatus(error.message || '搜索失败。', 'error'); }
+      return false;
     }
   }
 
@@ -225,8 +268,8 @@
     var notes = [];
     if (stats.image_count) { notes.push('图片 ' + stats.image_count + ' 张：插入后需在公众号后台重新上传。'); }
     if (stats.table_count) { notes.push('表格 ' + stats.table_count + ' 个：插入后请检查列宽与合并单元格。'); }
-    if (stats.marker_count && stats.marker_stripped) { notes.push('已剥离段首标记 ' + stats.marker_stripped + ' 处。'); }
-    if (stats.empty) { notes.push('正文为空。'); }
+    if (stats.marker_count && stats.marker_stripped) { notes.push('已移除段首标记 ' + stats.marker_stripped + ' 处。'); }
+    if (stats.empty) { notes.push('正文为空，无法插入。'); }
     if (data.theme && data.theme.label) { notes.push('主题：' + data.theme.label); }
     els.notes.textContent = notes.join(' ');
   }
@@ -234,9 +277,9 @@
   function updateButtons() {
     var data = state.render;
     var hasBody = Boolean(data && data.body_html && !(data.stats && data.stats.empty));
-    els.insertTitle.disabled = !state.selected;
-    els.insertBody.disabled = !state.selected || !hasBody;
-    els.copyBody.disabled = !state.selected || !hasBody;
+    els.insertTitle.disabled = !state.selected || state.inserting;
+    els.insertBody.disabled = !state.selected || !hasBody || state.inserting;
+    els.copyBody.disabled = !state.selected || !hasBody || state.inserting;
   }
 
   function renderCacheKey() {
@@ -256,16 +299,18 @@
   async function renderSelected() {
     if (!state.selected) { return null; }
     var key = renderCacheKey();
+    var seq = ++state.renderSeq;
     if (state.cache[key]) {
       state.render = state.cache[key];
+      state.renderKey = key;
       updateNotes(state.render);
       els.selectedTitle.textContent = (state.render && state.render.title) || state.selected.title || ('稿件 #' + state.selected.id);
-      setStatus('已复用排版，可插入当前公众号编辑器。');
+      setStatus('排版已生成，可插入当前公众号编辑器。');
       updateButtons();
       return state.render;
     }
-    state.rendering = true;
     state.render = null;
+    state.renderKey = '';
     updateButtons();
     setStatus('正在生成排版...');
     var params = new URLSearchParams();
@@ -281,27 +326,37 @@
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: params.toString()
       });
+      if (seq !== state.renderSeq || !state.selected || key !== renderCacheKey()) { return null; }
       state.render = payload.data || null;
+      state.renderKey = key;
       state.cache[key] = state.render;
       updateNotes(state.render);
       els.selectedTitle.textContent = (state.render && state.render.title) || state.selected.title || ('稿件 #' + state.selected.id);
       setStatus('排版已生成，可插入当前公众号编辑器。');
+      return state.render;
     } catch (error) {
-      state.render = null;
-      updateNotes(null);
-      setStatus(error.message || '排版生成失败。', 'error');
+      if (seq === state.renderSeq) {
+        state.render = null;
+        state.renderKey = '';
+        updateNotes(null);
+        setStatus(error.message || '排版生成失败。', 'error');
+      }
+      return null;
     } finally {
-      state.rendering = false;
-      updateButtons();
+      if (seq === state.renderSeq) {
+        updateButtons();
+      }
     }
-    return state.render;
   }
 
   function selectDoc(item) {
     state.selected = item;
     state.render = null;
+    state.renderKey = '';
+    state.renderSeq += 1;
     els.selectedTitle.textContent = item.title || ('稿件 #' + item.id);
     renderDocList();
+    updateNotes(null);
     updateButtons();
     renderSelected();
   }
@@ -310,22 +365,18 @@
     var tabs = await api.tabs.query({ active: true, currentWindow: true });
     var tab = tabs && tabs[0];
     if (!tab || !/^https:\/\/mp\.weixin\.qq\.com\//.test(tab.url || '')) {
-      tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
-      tab = tabs && tabs[0];
-    }
-    if (!tab || !/^https:\/\/mp\.weixin\.qq\.com\//.test(tab.url || '')) {
       throw new Error('请先切换到公众号后台的文章编辑页，再插入。');
     }
     return tab;
   }
 
   async function refreshEditorStatus() {
-    setEditorState('公众号编辑器：检测中…');
+    setEditorState('正在检测公众号编辑器…');
     var tab;
     try {
       tab = await activeWechatTab();
     } catch (error) {
-      setEditorState('未检测到公众号编辑页，请先打开文章编辑页。', 'warn');
+      setEditorState('未检测到公众号编辑页。请在公众号后台打开图文编辑页后重试。', 'warn');
       return;
     }
     try {
@@ -334,21 +385,36 @@
         setEditorState('未找到公众号正文编辑器。', 'warn');
         return;
       }
-      var mode = response.source === 'jsapi' ? '官方接口' : '粘贴模式';
+      var mode = response.source === 'jsapi' ? '' : '（兼容模式）';
       var body = response.hasContent ? ('正文已有 ' + (response.length || 0) + ' 字') : '正文为空';
-      setEditorState('公众号编辑器已连接（' + mode + '）· ' + body, 'ok');
+      setEditorState('公众号编辑器已连接' + mode + ' · ' + body, 'ok');
     } catch (error) {
-      setEditorState('公众号编辑器未连接：请刷新编辑页或点击「检测」。', 'warn');
+      setEditorState('公众号编辑器未连接，请刷新图文编辑页后重新检测。', 'warn');
     }
   }
 
   async function insertPart(part) {
     if (!state.selected) { setStatus('请先选择稿件。', 'error'); return; }
-    var data = state.render;
-    if (!data) {
-      data = await renderSelected();
+    if (state.inserting) { return; }
+    var data;
+    if (part === 'title') {
+      if (!String(state.selected.title || '').trim()) {
+        setStatus('稿件没有标题，无法插入。', 'error');
+        return;
+      }
+      data = { title: state.selected.title || '' };
+    } else {
+      var key = renderCacheKey();
+      data = state.renderKey === key ? state.render : null;
+      if (!data) { data = await renderSelected(); }
       if (!data) { return; }
+      if (!data.body_html || (data.stats && data.stats.empty)) {
+        setStatus('正文为空，无法插入。', 'error');
+        return;
+      }
     }
+    state.inserting = true;
+    updateButtons();
     try {
       var replace = els.replaceBody.checked;
       var tab = await activeWechatTab();
@@ -359,19 +425,26 @@
         bodyHtml: data.body_html || '',
         replace: replace
       });
+      if (response && response.cancelled) {
+        setStatus('已取消替换正文。', '');
+        return;
+      }
       if (!response || !response.ok) {
         throw new Error((response && response.error) || '插入失败，请尝试复制正文。');
       }
       if (part === 'title') {
         setStatus('已插入标题，请在公众号编辑器中确认。', 'ok');
       } else if (replace || (response && response.mode === 'replace')) {
-        setStatus('已整篇替换正文，请检查后自行保存/发布。', 'ok');
+        setStatus('已整篇替换正文，请在公众号后台确认并保存。', 'ok');
       } else {
-        setStatus('已在光标位置插入正文，请检查后自行保存/发布。', 'ok');
+        setStatus('已在光标位置插入正文，请在公众号后台确认并保存。', 'ok');
       }
       refreshEditorStatus();
     } catch (error) {
       setStatus(error.message || '插入失败。', 'error');
+    } finally {
+      state.inserting = false;
+      updateButtons();
     }
   }
 
@@ -381,7 +454,20 @@
     holder.style.position = 'fixed';
     holder.style.left = '-9999px';
     holder.style.top = '0';
-    holder.innerHTML = html;
+    try {
+      var parsed = new DOMParser().parseFromString(html, 'text/html');
+      parsed.querySelectorAll('script,style,iframe,object,embed,link,meta,form').forEach(function (node) {
+        node.remove();
+      });
+      parsed.body.querySelectorAll('*').forEach(function (node) {
+        Array.prototype.slice.call(node.attributes).forEach(function (attr) {
+          if (/^on/i.test(attr.name) || attr.name === 'srcdoc') { node.removeAttribute(attr.name); }
+        });
+      });
+      while (parsed.body.firstChild) { holder.appendChild(parsed.body.firstChild); }
+    } catch (e) {
+      return false;
+    }
     document.body.appendChild(holder);
     var selection = window.getSelection();
     var range = document.createRange();
@@ -396,31 +482,38 @@
   }
 
   async function copyBody() {
-    if (!state.render) {
+    if (!state.selected) { return; }
+    var key = renderCacheKey();
+    if (!state.render || state.renderKey !== key) {
       var data = await renderSelected();
       if (!data) { return; }
     }
     var ok = await copyRichHtml(state.render.body_html || '');
     if (!ok) {
-      setStatus('复制失败，请使用“插入正文”或从 OA 页面复制。', 'error');
+      setStatus('复制失败，请使用“插入正文”重试。', 'error');
       return;
     }
-    setStatus('已复制正文 HTML，可在公众号编辑器粘贴。', 'ok');
+    setStatus('已复制正文，可直接粘贴到公众号编辑器。', 'ok');
+  }
+
+  function syncSettingsToggle() {
+    els.toggleSettings.setAttribute('aria-expanded', els.settingsBox.open ? 'true' : 'false');
   }
 
   function bindEvents() {
     els.toggleSettings.addEventListener('click', function () {
-      var open = !els.settingsBox.open;
-      els.settingsBox.open = open;
-      els.toggleSettings.setAttribute('aria-expanded', open ? 'true' : 'false');
+      els.settingsBox.open = !els.settingsBox.open;
+      syncSettingsToggle();
     });
+    els.settingsBox.addEventListener('toggle', syncSettingsToggle);
     els.settingsForm.addEventListener('submit', function (event) {
       event.preventDefault();
       setSettingsStatus('正在连接...');
       saveSettings().then(function () {
-        setSettingsStatus('已连接 OA。', 'ok');
-        els.setupWarning.classList.add('hidden');
+        setSettingsStatus('连接设置已保存。', 'ok');
+        els.setupWarning.hidden = true;
         els.settingsBox.open = false;
+        syncSettingsToggle();
       }).catch(function (error) {
         setSettingsStatus(error.message || '连接失败。', 'error');
       });
@@ -446,10 +539,27 @@
     els.insertBody.addEventListener('click', function () { insertPart('body'); });
     els.copyBody.addEventListener('click', copyBody);
     els.refreshEditor.addEventListener('click', refreshEditorStatus);
+    if (api.tabs && api.tabs.onActivated) {
+      api.tabs.onActivated.addListener(function () { refreshEditorStatus(); });
+    }
+    if (api.tabs && api.tabs.onUpdated) {
+      api.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
+        if (changeInfo && (changeInfo.status === 'complete' || changeInfo.url) &&
+            tab && /^https:\/\/mp\.weixin\.qq\.com\//.test(tab.url || '')) {
+          refreshEditorStatus();
+        }
+      });
+    }
   }
 
   async function init() {
     bindEvents();
+    try {
+      var manifest = api.runtime && api.runtime.getManifest ? api.runtime.getManifest() : null;
+      if (manifest && manifest.version && els.panelVersion) {
+        els.panelVersion.textContent = '扩展版本 ' + manifest.version;
+      }
+    } catch (error) { /* 版本展示失败不影响功能 */ }
     try {
       await loadSettings();
     } catch (error) {
@@ -457,12 +567,14 @@
     }
     if (!hasSettings()) {
       els.settingsBox.open = true;
-      els.setupWarning.classList.remove('hidden');
+      els.setupWarning.hidden = false;
+      syncSettingsToggle();
       updatePager();
       return;
     }
     els.settingsBox.open = false;
-    els.setupWarning.classList.add('hidden');
+    els.setupWarning.hidden = true;
+    syncSettingsToggle();
     try {
       await refreshThemes();
     } catch (error) {
@@ -470,7 +582,8 @@
       els.settingsBox.open = true;
     }
     refreshEditorStatus();
-    await search(1);
+    var ok = await search(1);
+    if (!ok) { setStatus('稿件列表加载失败，请检查设置或稍后重试。', 'error'); }
   }
 
   init();

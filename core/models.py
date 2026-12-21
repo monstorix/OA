@@ -961,17 +961,20 @@ class DocCleanLog(models.Model):
 
 
 class WeChatStyle(models.Model):
-    """公众号排版主题：在内置预设上覆盖少量全局参数。
+    """公众号排版主题：在内置预设上覆盖全局参数、元素样式与标记块样式。
 
-    `tokens` 只保存 6 项品牌参数（字号、行高、段距、正文色、强调色、标题对齐），
-    未填写的项渲染时继承 `base` 预设；不再保存任意 CSS 槽位。平台/标签留空
-    表示不限制；工作台按 `sortno, id` 取首个命中的启用主题，未命中回退内置预设。
+    `tokens` 保存全局参数，`elements` 按标题/段落等元素保存属性级覆盖，未填写
+    的项继承全局正文与 `base` 预设；`markers` 按关键词保存分块样式（色块、
+    色条、卡片、字号/文字颜色/加粗等）。平台/标签留空表示不限制；扩展按
+    `sortno, id` 取首个命中的启用主题，未命中回退内置预设。
     """
 
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=60, unique=True)
     base = models.CharField(max_length=20, default="standard")
     tokens = models.JSONField(default=dict, blank=True)
+    elements = models.JSONField(default=dict, blank=True)
+    markers = models.JSONField(default=dict, blank=True)
     platforms = models.ManyToManyField(
         Platform, blank=True, related_name="wechat_styles",
     )

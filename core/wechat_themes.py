@@ -11,11 +11,21 @@ def style_def(style: WeChatStyle) -> dict:
         tokens = wechat.validate_tokens(style.tokens or {})
     except ValueError:
         tokens = {}
+    try:
+        elements = wechat.validate_elements(getattr(style, "elements", None) or {})
+    except ValueError:
+        elements = {}
+    try:
+        markers = wechat.validate_markers(getattr(style, "markers", None) or {})
+    except ValueError:
+        markers = {}
     return {
         "key": "custom:%d" % style.id,
         "label": style.name,
         "base": wechat.get_preset(style.base),
         "tokens": tokens,
+        "elements": elements,
+        "markers": markers,
     }
 
 
@@ -27,9 +37,15 @@ def for_key(key: str) -> dict | None:
             "label": wechat.PRESETS[key]["label"],
             "base": key,
             "tokens": {},
+            "elements": {},
+            "markers": {},
         }
     if key.startswith("custom:"):
-        style_id = int(key[7:] or 0) if key[7:].isdigit() else 0
+        raw_id = key[7:]
+        try:
+            style_id = int(raw_id) if raw_id.isascii() and raw_id.isdigit() else 0
+        except ValueError:
+            style_id = 0
         if style_id <= 0:
             return None
         style = WeChatStyle.objects.filter(pk=style_id, enabled=True).first()

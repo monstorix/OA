@@ -6,7 +6,7 @@
 <header class="app-page-header">
   {% if 'sysinfo.view' in permissions %}
     <a class="app-page-back" href="{% url "manage_home" %}" aria-label="返回管理概览" title="返回管理概览">
-      <i class="bi bi-arrow-left"></i>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
   {% endif %}
   <div class="app-page-headline">
@@ -85,7 +85,7 @@
       <input class="form-control form-control-sm max-w-11" type="date" id="fTo" name="to"
              value="{{ date_to }}" aria-label="播出日期止">
       <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-search me-1"></i>查询命中
+        <i class="bi bi-search me-1" aria-hidden="true"></i>查询命中
       </button>
       {% if preview %}
         <span class="badge badge-subtle theme-info ms-auto">命中 {{ preview.count }} 篇</span>
@@ -109,12 +109,12 @@
       <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore"
               {% if not preview.cold %}disabled{% endif %}
               data-confirm="将把命中的 {{ preview.count }} 篇稿件移回热区（其中冷备 {{ preview.cold }} 篇），确定？">
-        <i class="bi bi-box-arrow-in-down me-1"></i>移回热区
+        <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>移回热区
       </button>
       <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive"
               {% if not preview.hot %}disabled{% endif %}
               data-confirm="将把命中的 {{ preview.count }} 篇稿件移入冷备池（其中热区 {{ preview.hot }} 篇），列表与检索默认不再显示。确定？">
-        <i class="bi bi-archive me-1"></i>移入冷备池
+        <i class="bi bi-archive me-1" aria-hidden="true"></i>移入冷备池
       </button>
     </div>
   </form>
@@ -212,11 +212,11 @@
       <div class="ms-auto d-flex flex-wrap gap-2">
         <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore" id="arcRestore"
                 data-confirm="将把所选记者的稿件移回热区，确定？">
-          <i class="bi bi-box-arrow-in-down me-1"></i>移回热区
+          <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>移回热区
         </button>
         <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive" id="arcArchive"
                 data-confirm="将把所选记者的稿件移入冷备池（列表与检索默认不再显示），确定？">
-          <i class="bi bi-archive me-1"></i>移入冷备池
+          <i class="bi bi-archive me-1" aria-hidden="true"></i>移入冷备池
         </button>
       </div>
     </div>

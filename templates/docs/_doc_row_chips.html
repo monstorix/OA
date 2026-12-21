@@ -6,14 +6,14 @@
 <div class="doc-list-chips">
   <span class="doc-chip doc-chip--platform badge app-badge-tint" style="background:{{ row.platform_color }};"
         title="平台：{{ row.platform_name }}">
-    <i class="bi {{ row.platform_icon }}"></i><span class="doc-chip-name">{{ row.platform_name }}</span>
+    <i class="bi {{ row.platform_icon }}" aria-hidden="true"></i><span class="doc-chip-name">{{ row.platform_name }}</span>
   </span>
   {% if row.tags %}
     <span class="doc-list-tag-items">
       {% for tag in row.tags %}
         <span class="doc-tag badge app-badge-tint" style="background:{{ tag.color }};"
               title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}：{{ tag.name }}">
-          <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}"></i><span class="doc-tag-name">{{ tag.name }}</span>
+          <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}" aria-hidden="true"></i><span class="doc-tag-name">{{ tag.name }}</span>
         </span>
       {% endfor %}
     </span>

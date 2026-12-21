@@ -221,6 +221,7 @@ def test_docs_list_fields_and_paging(db, token, sample):
 def test_docs_list_invalid_page_size(db, token):
     response = _client(token).get("/api/v1/docs", {"page_size": "101"})
     assert response.status_code == 400
+    assert _body(response)["error"]["code"] == "invalid_param"
 
 
 def test_docs_list_keyword_search(db, token, sample):

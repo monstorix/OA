@@ -1,14 +1,12 @@
 """公众号排版：主题管理、扩展安装指引与扩展包下载。
 
-产品边界：
-- OA 只负责内容供给、主题治理、服务端渲染 API 与扩展分发；不再提供第二套排版工作台；
-- 实际排版在公众号编辑器内由内部浏览器扩展完成（搜索稿件、套主题、插入标题/正文）；
-- 主题只支持内置基础配方 + 6 项全局参数，不开放 CSS 槽位；
-- 扩展下载包按当前站点地址补齐 host_permissions，便于内网多域名部署。
+OA 提供稿件检索与渲染接口、主题维护（全局参数与标记关键词分块样式）和扩展分发；
+实际编辑与插入由公众号页面内的浏览器扩展完成。
 """
 
 from __future__ import annotations
 
+import html
 import json
 import re
 from datetime import datetime
@@ -20,12 +18,13 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from core import doclist, htmlsan, rbac, scope, syslog
+from core import doclist, htmlsan, rbac, scope, semantic_rules, syslog
 from core.common import to_int
 from core.decorators import require_perm
 from core.models import Doc, Platform, Tag, WeChatStyle
@@ -36,7 +35,7 @@ STYLE_MESSAGES = {
     "deleted": "主题已删除。",
     "toggled": "主题启用状态已更新。",
 }
-_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$")
+_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 # 扩展源目录与需要打进安装包的公共文件（manifest 由代码按浏览器选择并补齐 host_permissions）。
 _EXTENSION_DIR = Path(settings.BASE_DIR) / "extensions" / "wechat-bridge"
@@ -46,27 +45,110 @@ _EXTENSION_FILES = (
 )
 
 
+
+def _wechat_access(user) -> bool:
+    return rbac.has_perm(user, "docs.export") or rbac.has_perm(user, "templates.manage")
+
+
+def _post_tokens(request) -> dict:
+    raw = {}
+    for key in wechat.TOKEN_ORDER:
+        value = (request.POST.get("token_" + key) or "").strip()
+        if value:
+            raw[key] = value
+    return raw
+
+
+def _post_elements(request) -> dict:
+    raw: dict[str, dict] = {}
+    for element in wechat.ELEMENT_ORDER:
+        for prop in wechat.ELEMENT_PROP_ORDER:
+            value = (
+                request.POST.get("element_%s_%s" % (element, prop)) or ""
+            ).strip()
+            if value:
+                raw.setdefault(element, {})[prop] = value
+    return raw
+
+
+def _post_markers(request) -> dict:
+    keywords: list[str] = []
+    prefixes = (
+        "marker_variant__", "marker_background__", "marker_accent__",
+        "marker_bold__", "marker_font_size__", "marker_text_color__",
+    )
+    for key in request.POST.keys():
+        for prefix in prefixes:
+            if key.startswith(prefix):
+                keyword = key[len(prefix):].strip()
+                if keyword and keyword not in keywords:
+                    keywords.append(keyword)
+                break
+    raw = {}
+    for keyword in keywords:
+        variant = (request.POST.get("marker_variant__" + keyword) or "inherit").strip()
+        background = (request.POST.get("marker_background__" + keyword) or "").strip()
+        accent = (request.POST.get("marker_accent__" + keyword) or "").strip()
+        bold = request.POST.get("marker_bold__" + keyword) == "1"
+        font_size = (request.POST.get("marker_font_size__" + keyword) or "").strip()
+        text_color = (request.POST.get("marker_text_color__" + keyword) or "").strip()
+        if variant != "inherit" or bold or font_size or text_color:
+            item = {
+                "variant": variant, "background": background,
+                "accent": accent, "bold": bold,
+            }
+            if font_size:
+                item["font_size"] = font_size
+            if text_color:
+                item["text_color"] = text_color
+            raw[keyword] = item
+    return raw
+
 # ------------------------------------------------------------------ 扩展分发
 def _extension_origin(request) -> str:
-    parsed = urlparse(request.build_absolute_uri("/"))
-    if parsed.scheme and parsed.netloc:
-        return "%s://%s" % (parsed.scheme, parsed.netloc)
-    return ""
+    """当前请求对应的站点 origin（保留端口，供扩展连接配置使用）。"""
+    scheme = (request.scheme or "http").lower()
+    if scheme not in ("http", "https"):
+        scheme = "http"
+    try:
+        host = request.get_host().strip().split("/")[0]
+    except Exception:
+        host = ""
+    if not host:
+        return ""
+    return "%s://%s" % (scheme, host)
 
 
 def _patched_manifest(path: Path, request) -> bytes:
-    """按当前站点地址补齐 host_permissions，避免换域名后扩展无法访问 OA。"""
+    """按当前站点保留最小 host_permissions：公众号页面由 content_scripts 注入。"""
     manifest = json.loads(path.read_text(encoding="utf-8"))
     origin = _extension_origin(request)
+    hosts = ["https://mp.weixin.qq.com/*"]
     if origin:
-        host = urlparse(origin).netloc
-        hosts = list(manifest.get("host_permissions") or [])
-        for scheme in ("http", "https"):
-            pattern = "%s://%s/*" % (scheme, host)
-            if pattern not in hosts:
-                hosts.append(pattern)
-        manifest["host_permissions"] = hosts
+        parsed = urlparse(origin)
+        hostname = parsed.hostname or ""
+        if hostname:
+            hosts = ["%s://%s/*" % (parsed.scheme or "http", hostname)] + hosts
+    manifest["host_permissions"] = hosts
     return json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def _extension_versions() -> dict:
+    """从清单读取版本与最低浏览器要求，页面文案不再另写一份。"""
+    def _read(name: str) -> dict:
+        try:
+            return json.loads((_EXTENSION_DIR / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    firefox = _read("manifest.json")
+    chrome = _read("manifest.chrome.json")
+    gecko = (firefox.get("browser_specific_settings") or {}).get("gecko") or {}
+    return {
+        "version": str(firefox.get("version") or chrome.get("version") or ""),
+        "firefox": str(gecko.get("strict_min_version") or ""),
+        "chrome": str(chrome.get("minimum_chrome_version") or ""),
+    }
 
 
 def _build_extension_package(browser: str, request) -> bytes:
@@ -91,21 +173,28 @@ def _build_extension_package(browser: str, request) -> bytes:
 @require_GET
 def wechat_guide(request):
     """公众号排版入口：扩展安装与使用指引；主题管理按权限单独入口。"""
+    if not _wechat_access(request.user):
+        raise PermissionDenied
+    versions = _extension_versions()
+    firefox_min = versions["firefox"] or "128.0"
+    chrome_min = versions["chrome"] or "116"
     return render(request, "wechat/guide.html", {
         "oa_origin": _extension_origin(request) or request.get_host(),
         "can_manage_styles": rbac.has_perm(request.user, "templates.manage"),
         "can_manage_tokens": rbac.has_perm(request.user, "api.manage"),
+        "extension_version": versions["version"],
+        "browser_min": {"firefox": firefox_min, "chrome": chrome_min},
         "downloads": [
             {
                 "browser": "firefox",
                 "label": "Firefox 扩展（XPI）",
-                "hint": "Firefox 128+；可临时载入或按内部策略签名分发",
+                "hint": "Firefox %s 及以上" % firefox_min,
                 "url": reverse("wechat_extension_download", args=["firefox"]),
             },
             {
                 "browser": "chrome",
                 "label": "Chrome / Edge 扩展（ZIP）",
-                "hint": "Chrome 111+；解压后以「加载已解压的扩展程序」载入",
+                "hint": "Chrome / Edge %s 及以上" % chrome_min,
                 "url": reverse("wechat_extension_download", args=["chrome"]),
             },
         ],
@@ -116,6 +205,8 @@ def wechat_guide(request):
 @require_GET
 def wechat_extension_download(request, browser: str):
     """按浏览器打包扩展安装文件（内存生成，不落地构建产物）。"""
+    if not _wechat_access(request.user):
+        raise PermissionDenied
     key = (browser or "").strip().lower()
     if key not in ("firefox", "chrome"):
         raise Http404
@@ -153,13 +244,23 @@ def _style_rows() -> list[dict]:
 
 
 def _style_summary(style: WeChatStyle) -> str:
-    count = len(style.tokens or {})
-    return "全局 %d 项" % count if count else "使用基础预设"
+    parts = []
+    if style.tokens:
+        parts.append("全局 %d 项" % len(style.tokens))
+    elements = getattr(style, "elements", None) or {}
+    if elements:
+        parts.append("元素 %d 项" % len(elements))
+    markers = getattr(style, "markers", None) or {}
+    if markers:
+        parts.append("标记块 %d 项" % len(markers))
+    return " · ".join(parts) if parts else "使用基础预设"
 
 
 def _preview_docs(user) -> list[dict]:
     """主题预览可选稿件：沿用导出权限与稿件可见范围。"""
     if user is None or not rbac.has_perm(user, "docs.export"):
+        return []
+    if not (rbac.has_perm(user, "docs.view") or rbac.has_perm(user, "search.use")):
         return []
     rows = (
         Doc.objects.filter(doclist.pool_q())
@@ -193,6 +294,33 @@ _PREVIEW_CONTENT = "\n".join([
     "<p>【正文】最后一段正文。</p>",
     "<p>（记者 李明）</p>",
 ])
+
+
+def _clean_theme(base: str, tokens: dict, elements: dict, markers: dict):
+    """表单值可能非法；预览/继承值统一按服务端校验后的结果计算。"""
+    def _clean(func, raw):
+        try:
+            return func(raw or {})
+        except ValueError:
+            return {}
+
+    return (
+        wechat.get_preset(base),
+        _clean(wechat.validate_tokens, tokens),
+        _clean(wechat.validate_elements, elements),
+        _clean(wechat.validate_markers, markers),
+    )
+
+
+def _marker_size_options() -> list[dict]:
+    return [
+        {"value": value, "label": label}
+        for value, label in wechat.TOKEN_SPECS["body_size"]["options"]
+    ]
+
+
+def _marker_variant_options() -> list[dict]:
+    return [{"value": value, "label": label} for value, label in wechat.MARKER_VARIANTS]
 
 
 def _token_groups(base: str, values: dict) -> list[dict]:
@@ -236,16 +364,46 @@ def _token_groups(base: str, values: dict) -> list[dict]:
     return groups
 
 
-def _preview_html(base: str, tokens: dict) -> str:
+def _preview_content(markers: dict) -> str:
+    """示例稿件；为自定义关键词追加可预览的标记段落。"""
+    content = _PREVIEW_CONTENT
+    builtins = set(semantic_rules.label_keywords())
+    extras = [keyword for keyword in markers if keyword not in builtins]
+    if extras:
+        lines = content.splitlines()
+        lines[-1:-1] = [
+            "<p>【%s】这是关键词「%s」的标记块预览。</p>" % (
+                html.escape(keyword, quote=False),
+                html.escape(keyword, quote=False),
+            )
+            for keyword in extras
+        ]
+        content = "\n".join(lines)
+    return content
+
+
+def _preview_html(
+    base: str, tokens: dict, elements: dict, markers: dict
+) -> str:
     try:
         clean_tokens = wechat.validate_tokens(tokens or {})
     except ValueError:
         clean_tokens = {}
+    try:
+        clean_elements = wechat.validate_elements(elements or {})
+    except ValueError:
+        clean_elements = {}
+    try:
+        clean_markers = wechat.validate_markers(markers or {})
+    except ValueError:
+        clean_markers = {}
     return wechat.render_preview(
         _PREVIEW_TITLE,
-        _PREVIEW_CONTENT,
+        _preview_content(clean_markers),
         wechat.get_preset(base),
         tokens=clean_tokens,
+        elements=clean_elements,
+        markers=clean_markers,
         strip_markers=True,
     )["html"]
 
@@ -260,6 +418,8 @@ def _blank_form() -> dict:
         "platforms": [],
         "tags": [],
         "tokens": {},
+        "elements": {},
+        "markers": {},
     }
 
 
@@ -273,10 +433,12 @@ def _style_form(style: WeChatStyle) -> dict:
         "platforms": list(style.platforms.values_list("code", flat=True)),
         "tags": list(style.tags.values_list("id", flat=True)),
         "tokens": style.tokens or {},
+        "elements": getattr(style, "elements", None) or {},
+        "markers": getattr(style, "markers", None) or {},
     }
 
 
-def _parse_style_post(request) -> tuple[dict, dict, list, list, str]:
+def _parse_style_post(request) -> tuple[dict, dict, dict, dict, list, list, str]:
     errors: list[str] = []
     name = (request.POST.get("name") or "").strip()
     base = (request.POST.get("base") or "").strip()
@@ -284,11 +446,9 @@ def _parse_style_post(request) -> tuple[dict, dict, list, list, str]:
     enabled = request.POST.get("enabled") == "1"
     codes = [c for c in request.POST.getlist("platforms") if c]
     raw_tags = [t for t in request.POST.getlist("tags") if t]
-    raw_tokens = {}
-    for key in wechat.TOKEN_ORDER:
-        value = (request.POST.get("token_" + key) or "").strip()
-        if value:
-            raw_tokens[key] = value
+    raw_tokens = _post_tokens(request)
+    raw_elements = _post_elements(request)
+    raw_markers = _post_markers(request)
 
     if not name:
         errors.append("主题名称不能为空。")
@@ -328,6 +488,23 @@ def _parse_style_post(request) -> tuple[dict, dict, list, list, str]:
         tokens = wechat.validate_tokens(raw_tokens)
     except ValueError as exc:
         errors.append(str(exc))
+    elements: dict[str, dict] = {}
+    try:
+        elements = wechat.validate_elements(raw_elements)
+    except ValueError as exc:
+        errors.append(str(exc))
+    markers: dict[str, dict] = {}
+    try:
+        markers = wechat.validate_markers(raw_markers)
+    except ValueError as exc:
+        errors.append(str(exc))
+
+    tag_ids: list[int] = []
+    for value in raw_tags:
+        try:
+            tag_ids.append(int(value))
+        except ValueError:
+            break
 
     form = {
         "id": to_int(request.POST.get("style_id"), 0) or "",
@@ -336,10 +513,115 @@ def _parse_style_post(request) -> tuple[dict, dict, list, list, str]:
         "sortno": sortno,
         "enabled": enabled,
         "platforms": codes,
-        "tags": [int(value) for value in raw_tags if value.isdigit()],
+        "tags": tag_ids if not errors else raw_tags,
         "tokens": raw_tokens,
+        "elements": raw_elements,
+        "markers": raw_markers,
     }
-    return form, tokens, platforms, tags, "；".join(errors)
+    return form, tokens, elements, markers, platforms, tags, "；".join(errors)
+
+
+def _marker_rows(
+    base: str, tokens: dict, elements: dict, markers: dict
+) -> list[dict]:
+    try:
+        defaults = wechat.marker_defaults(base, tokens, elements)
+    except ValueError:
+        try:
+            defaults = wechat.marker_defaults(base, {}, {})
+        except ValueError:
+            defaults = {"background": "#f7f8fa", "accent": "", "text_color": "#333333",
+                        "font_size": "16px"}
+    size_options = [{"value": "", "label": "继承正文（%s）" % defaults["font_size"]}]
+    size_options.extend(
+        {"value": value, "label": label}
+        for value, label in wechat.TOKEN_SPECS["body_size"]["options"]
+    )
+    label_keywords = set(semantic_rules.label_keywords())
+    keywords = list(semantic_rules.label_keywords())
+    keywords.extend(
+        keyword for keyword in (markers or {}) if keyword not in label_keywords
+    )
+    rows: list[dict] = []
+    for keyword in keywords:
+        cfg = (markers or {}).get(keyword) or {}
+        variant = str(cfg.get("variant") or "inherit")
+        background = str(cfg.get("background") or "")
+        accent = str(cfg.get("accent") or "")
+        font_size = str(cfg.get("font_size") or "")
+        text_color = str(cfg.get("text_color") or "")
+        rows.append({
+            "keyword": keyword,
+            "removable": keyword not in label_keywords,
+            "variant": variant,
+            "background": background,
+            "accent": accent,
+            "font_size": font_size,
+            "text_color": text_color,
+            "bold": bool(cfg.get("bold")),
+            "background_placeholder": "跟随主题（%s）" % defaults["background"],
+            "accent_placeholder": "跟随主题（%s）" % defaults["accent"],
+            "text_color_placeholder": "跟随主题（%s）" % defaults["text_color"],
+            "background_swatch": background if _HEX_COLOR.fullmatch(background) else defaults["background"],
+            "accent_swatch": accent if _HEX_COLOR.fullmatch(accent) else defaults["accent"],
+            "text_color_swatch": text_color if _HEX_COLOR.fullmatch(text_color) else defaults["text_color"],
+            "variant_options": [
+                {"value": value, "label": label} for value, label in wechat.MARKER_VARIANTS
+            ],
+            "font_size_options": size_options,
+        })
+    return rows
+
+
+def _element_groups(base: str, tokens: dict, elements: dict) -> list[dict]:
+    try:
+        inherited = wechat.element_defaults(base, tokens)
+    except ValueError:
+        inherited = wechat.element_defaults(base, {})
+    groups: list[dict] = []
+    for title, keys in wechat.ELEMENT_GROUPS:
+        items: list[dict] = []
+        for key in keys:
+            spec = wechat.ELEMENT_SPECS[key]
+            current = (elements or {}).get(key) or {}
+            props: list[dict] = []
+            for prop in wechat.ELEMENT_PROP_ORDER:
+                pspec = wechat.ELEMENT_PROP_SPECS[prop]
+                value = str(current.get(prop) or "")
+                base_value = str(inherited.get(key, {}).get(prop) or "")
+                placeholder = "继承（%s）" % base_value if base_value else "继承"
+                item = {
+                    "name": "element_%s_%s" % (key, prop),
+                    "prop": prop,
+                    "label": pspec["label"],
+                    "kind": pspec["kind"],
+                    "value": value if pspec["kind"] == "select" else value,
+                    "base_value": base_value,
+                    "placeholder": placeholder,
+                    "options": [],
+                    "swatch": "",
+                }
+                if pspec["kind"] == "select":
+                    pairs = [("", placeholder)]
+                    pairs.extend(pspec["options"])
+                    item["options"] = [
+                        {"value": option_value, "label": option_label}
+                        for option_value, option_label in pairs
+                    ]
+                else:
+                    item["swatch"] = (
+                        value if _HEX_COLOR.fullmatch(value)
+                        else (base_value if _HEX_COLOR.fullmatch(base_value) else "#333333")
+                    )
+                props.append(item)
+            items.append({
+                "key": key,
+                "label": spec["label"],
+                "props": props,
+                "has_override": bool(current),
+            })
+        groups.append({"title": title, "elements": items})
+    return groups
 
 
 def _style_admin_context(
@@ -349,6 +631,8 @@ def _style_admin_context(
     context = {
         "message": message,
         "tone": tone,
+        "flash_tone": tone or "success",
+        "flash_icon": "bi-x-circle" if tone == "danger" else "bi-check-circle",
         "editing": editing,
         "form": form,
         "platforms": Platform.objects.order_by("code"),
@@ -359,11 +643,23 @@ def _style_admin_context(
         ],
     }
     if editing:
-        context["token_groups"] = _token_groups(form["base"], form["tokens"])
-        context["preview_html"] = _preview_html(form["base"], form["tokens"])
+        base, tokens, elements, markers = _clean_theme(
+            form["base"], form["tokens"], form.get("elements") or {},
+            form.get("markers") or {})
+        context["token_groups"] = _token_groups(base, form["tokens"])
+        context["element_groups"] = _element_groups(
+            base, tokens, form.get("elements") or {})
+        context["marker_rows"] = _marker_rows(
+            base, tokens, elements, form.get("markers") or {})
+        context["preview_html"] = _preview_html(base, tokens, elements, markers)
         context["token_bases"] = {
             slug: wechat.token_base_values(slug) for slug in wechat.PRESETS
         }
+        # 继承值只由服务端计算：前端不再自行推算 token/元素级联。
+        context["element_base"] = wechat.element_defaults(base, tokens)
+        context["marker_base"] = wechat.marker_defaults(base, tokens, elements)
+        context["marker_variants"] = _marker_variant_options()
+        context["marker_sizes"] = _marker_size_options()
         context["preview_docs"] = _preview_docs(user)
     else:
         context["styles"] = _style_rows()
@@ -377,7 +673,7 @@ def _style_admin_context(
 @login_required
 @require_http_methods(["GET", "POST"])
 def wechat_styles(request):
-    """极简主题管理：新建、编辑、启停与删除；不提供组件 CSS 槽位。"""
+    """公众号主题管理：新建、编辑、启停与删除。"""
     require_perm(request, "templates.manage", raise_exception=True)
     user = request.user
 
@@ -407,7 +703,9 @@ def wechat_styles(request):
             )
             return redirect(reverse("wechat_styles") + "?msg=toggled")
 
-        form, tokens, platforms, tags, error = _parse_style_post(request)
+        form, tokens, elements, markers, platforms, tags, error = (
+            _parse_style_post(request)
+        )
         style_id = form["id"]
         existing = WeChatStyle.objects.filter(pk=style_id).first() if style_id else None
         if style_id and existing is None:
@@ -422,8 +720,8 @@ def wechat_styles(request):
                     if existing is None:
                         style = WeChatStyle.objects.create(
                             name=form["name"], base=form["base"], tokens=tokens,
-                            enabled=form["enabled"], sortno=form["sortno"],
-                            created_at=now, updated_at=now,
+                            elements=elements, markers=markers, enabled=form["enabled"],
+                            sortno=form["sortno"], created_at=now, updated_at=now,
                         )
                         action_name = "新增"
                     else:
@@ -431,6 +729,8 @@ def wechat_styles(request):
                         style.name = form["name"]
                         style.base = form["base"]
                         style.tokens = tokens
+                        style.elements = elements
+                        style.markers = markers
                         style.enabled = form["enabled"]
                         style.sortno = form["sortno"]
                         style.updated_at = now
@@ -466,7 +766,7 @@ def wechat_styles(request):
             )
         form = _style_form(style)
         form["id"] = ""
-        form["name"] = (style.name + "（副本）")[:60]
+        form["name"] = style.name[:56] + "（副本）"
         form["enabled"] = False
         return render(
             request, "wechat/styles.html",
@@ -503,18 +803,24 @@ def wechat_styles(request):
 @login_required
 @require_POST
 def wechat_style_preview(request):
-    """按当前主题表单的 6 项参数渲染示例或真实稿件，不写库。"""
+    """按当前主题表单参数渲染示例或真实稿件，不写库。"""
     require_perm(request, "templates.manage", raise_exception=True)
     base = (request.POST.get("base") or "").strip()
     if base not in wechat.PRESETS:
         base = wechat.DEFAULT_PRESET
-    raw_tokens = {}
-    for key in wechat.TOKEN_ORDER:
-        value = (request.POST.get("token_" + key) or "").strip()
-        if value:
-            raw_tokens[key] = value
+    raw_tokens = _post_tokens(request)
     try:
         tokens = wechat.validate_tokens(raw_tokens)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    raw_elements = _post_elements(request)
+    try:
+        elements = wechat.validate_elements(raw_elements)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    raw_markers = _post_markers(request)
+    try:
+        markers = wechat.validate_markers(raw_markers)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     doc_id = to_int(request.POST.get("doc_id"), 0)
@@ -534,10 +840,16 @@ def wechat_style_preview(request):
         content = htmlsan.clean(doc.content or "")
     else:
         title = _PREVIEW_TITLE
-        content = _PREVIEW_CONTENT
+        content = _preview_content(markers)
     result = wechat.render_preview(
-        title, content, base, tokens=tokens, strip_markers=True,
+        title, content, base, tokens=tokens, elements=elements,
+        markers=markers, strip_markers=True,
     )
-    response = JsonResponse({"html": result["html"]})
+    response = JsonResponse({
+        "html": result["html"],
+        # 继承值随预览一并回传，前端只负责展示，不再自行推算级联。
+        "element_base": wechat.element_defaults(base, tokens),
+        "marker_base": wechat.marker_defaults(base, tokens, elements),
+    })
     response["Cache-Control"] = "no-store"
     return response

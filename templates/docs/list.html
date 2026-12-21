@@ -21,12 +21,12 @@
   <div class="app-page-actions">
     {% if 'docs.create' in permissions %}
       <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-        <i class="bi bi-upload me-1"></i>上传稿件
+        <i class="bi bi-upload me-1" aria-hidden="true"></i>上传稿件
       </a>
     {% endif %}
     {% if 'docs.recycle.view' in permissions %}
       <a class="btn-subtle theme-secondary btn-sm" href="{% url 'recycle_view' %}"
-         title="回收站" aria-label="回收站"><i class="bi bi-trash3"></i></a>
+         title="回收站" aria-label="回收站"><i class="bi bi-trash3" aria-hidden="true"></i></a>
     {% endif %}
 
   </div>
@@ -200,14 +200,14 @@
                        href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
                        target="_blank" rel="noopener"
                        title="在新窗口打开编辑页" aria-label="编辑稿件">
-                      <i class="bi bi-pencil me-1"></i><span>编辑</span>
+                      <i class="bi bi-pencil me-1" aria-hidden="true"></i><span>编辑</span>
                     </a>
                   {% else %}
                     <a class="btn-subtle theme-secondary btn-sm"
                        href="{% url 'docs_edit' row.id %}{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
                        target="_blank" rel="noopener"
                        title="只读查看（不可修改）" aria-label="只读查看">
-                      <i class="bi bi-book me-1"></i><span>查看</span>
+                      <i class="bi bi-book me-1" aria-hidden="true"></i><span>查看</span>
                     </a>
                   {% endif %}
                   {% if 'docs.delete' in permissions %}
@@ -215,7 +215,7 @@
                           data-confirm="确定删除该稿件吗？" data-danger>
                       {% csrf_token %}
                       <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除稿件" aria-label="删除稿件">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash" aria-hidden="true"></i>
                       </button>
                     </form>
                   {% endif %}
@@ -318,7 +318,7 @@
         <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
         <div>
           <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-            <i class="bi bi-upload me-1"></i>上传稿件
+            <i class="bi bi-upload me-1" aria-hidden="true"></i>上传稿件
           </a>
         </div>
       {% endif %}

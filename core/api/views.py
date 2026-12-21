@@ -17,7 +17,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
-from core import doclist, htmlsan, platforms as platform_service, rd_common, wechat_themes
+from core import doclist, htmlsan, platforms as platform_service, rd_common, search_index, wechat_themes
 from core.api import (
     SCOPE_DOCS_READ,
     SCOPE_DOCS_TEXT,
@@ -136,7 +136,8 @@ def _doc_item(doc: Doc, tags: dict[int, list[dict]], names: dict[int, str],
 def _apply_filters(qs, request):
     keyword = (request.GET.get("q") or "").strip()[:100]
     if keyword:
-        qs = qs.filter(title__icontains=keyword)
+        qs = qs.annotate(**search_index.kw_annotations("title")).filter(
+            search_index.kw_predicate(keyword, "title"))
 
     status = opt_int_param(request, "status")
     if status is not None:
@@ -443,6 +444,8 @@ def wechat_render(request):
         content,
         style["base"],
         tokens=style.get("tokens") or {},
+        elements=style.get("elements") or {},
+        markers=style.get("markers") or {},
         strip_markers=strip_markers,
         exclude_roles=exclude_roles,
         label=style["label"],
@@ -467,7 +470,7 @@ def wechat_render(request):
             "link_count": result["link_count"],
             "marker_count": result["marker_count"],
             "marker_stripped": result["marker_stripped"],
+            "duplicate_title_removed": result.get("duplicate_title_removed", 0),
             "empty": result["empty"],
         },
     })
-

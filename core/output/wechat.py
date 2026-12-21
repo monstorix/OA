@@ -27,7 +27,7 @@ DEFAULT_PRESET = "standard"
 PRESETS: dict[str, dict[str, str]] = {
     "standard": {
         "label": "标准图文",
-        "description": "正文 16px、1.75 行距、蓝色小标题，适合政务与日常资讯。",
+        "description": "层次清晰，适合政务资讯与日常报道。",
         "container": "font-size:16px;line-height:1.75;color:#333333;letter-spacing:0.5px;word-break:break-word;",
         "title": "margin:0 0 24px;font-size:24px;line-height:1.4;font-weight:700;color:#1f2d3d;",
         "p": "margin:0 0 1em;text-align:justify;",
@@ -63,7 +63,7 @@ PRESETS: dict[str, dict[str, str]] = {
     },
     "magazine": {
         "label": "杂志排版",
-        "description": "正文 16px、1.9 行距、居中标题，适合人物、专栏与深度稿。",
+        "description": "留白舒展，适合人物、专栏与深度稿。",
         "container": "font-size:16px;line-height:1.9;color:#2c3e50;letter-spacing:0.6px;word-break:break-word;",
         "title": "margin:0 0 28px;font-size:25px;line-height:1.45;font-weight:700;color:#1f2d3d;text-align:center;",
         "p": "margin:0 0 1.1em;text-align:justify;",
@@ -99,7 +99,7 @@ PRESETS: dict[str, dict[str, str]] = {
     },
     "brief": {
         "label": "简报风格",
-        "description": "正文 15px、1.7 行距、紧凑小标题，适合通知与信息简报。",
+        "description": "紧凑清晰，适合通知与信息简报。",
         "container": "font-size:15px;line-height:1.7;color:#333333;letter-spacing:0.3px;word-break:break-word;",
         "title": "margin:0 0 20px;font-size:22px;line-height:1.4;font-weight:700;color:#1f2d3d;",
         "p": "margin:0 0 .85em;text-align:justify;",
@@ -135,7 +135,7 @@ PRESETS: dict[str, dict[str, str]] = {
     },
 }
 
-SAFE_URL = re.compile(r"^\s*(?:https?:|mailto:|tel:|/|#)", re.IGNORECASE)
+SAFE_URL = re.compile(r"^\s*(?:https?:|mailto:|tel:|/(?!/)|#)", re.IGNORECASE)
 DROP_CONTENT_TAGS = frozenset({
     "script", "style", "iframe", "object", "embed", "template", "noscript",
 })
@@ -163,32 +163,79 @@ STYLE_KEYS = frozenset({
 ROLE_SLOTS = frozenset({ROLE_LEAD, ROLE_SYNC, ROLE_SCENE, ROLE_SIGNATURE})
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
+_SIZE_VALUES = (
+    "13px", "14px", "15px", "16px", "17px", "18px", "19px", "20px",
+    "22px", "24px",
+)
+_SIZE_OPTIONS = tuple((value, value) for value in _SIZE_VALUES)
+_LINE_HEIGHT_VALUES = (
+    "1.4", "1.5", "1.6", "1.65", "1.7", "1.75", "1.8", "1.85",
+    "1.9", "2", "2.1", "2.2",
+)
+_LINE_HEIGHT_OPTIONS = tuple((value, value) for value in _LINE_HEIGHT_VALUES)
+_ALIGN_OPTIONS = (
+    ("left", "左对齐"), ("center", "居中"),
+    ("right", "右对齐"), ("justify", "两端对齐"),
+)
+
+FONT_FAMILY_STACKS = {
+    "system": "-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif",
+    "sans": "'Helvetica Neue',Arial,'Microsoft YaHei','PingFang SC',sans-serif",
+    "song": "'Songti SC','SimSun',serif",
+    "kai": "'Kaiti SC','KaiTi',serif",
+}
+
 TOKEN_GROUPS = (
-    ("正文", ("body_size", "line_height", "paragraph_gap", "text_color")),
-    ("配色与标题", ("accent_color", "title_align")),
+    ("正文", (
+        "font_family", "body_size", "line_height", "letter_spacing",
+        "paragraph_gap", "text_color", "body_align",
+    )),
+    ("标题与配色", ("title_color", "title_align", "accent_color", "subtle_bg")),
 )
 TOKEN_ORDER = tuple(key for _title, keys in TOKEN_GROUPS for key in keys)
 TOKEN_SPECS = {
+    "font_family": {
+        "label": "正文字体",
+        "kind": "select",
+        "options": (
+            ("system", "系统默认"), ("sans", "黑体"),
+            ("song", "宋体"), ("kai", "楷体"),
+        ),
+        "targets": (("container", "font-family"),),
+    },
     "body_size": {
         "label": "正文字号",
         "kind": "select",
-        "options": tuple((value, value) for value in (
-            "13px", "14px", "15px", "16px", "17px", "18px", "19px", "20px",
-            "22px", "24px",
-        )),
-        "targets": (("container", "font-size"),),
+        "options": _SIZE_OPTIONS,
+        "targets": (
+            ("container", "font-size"), ("p", "font-size"),
+            ("quote_p", "font-size"), ("lead", "font-size"),
+            ("sync", "font-size"), ("scene", "font-size"),
+            ("h2", "font-size"), ("h3", "font-size"),
+            ("h4", "font-size"), ("li", "font-size"),
+        ),
     },
     "line_height": {
         "label": "行高",
         "kind": "select",
-        "options": tuple((value, value) for value in (
-            "1.4", "1.5", "1.6", "1.65", "1.7", "1.75", "1.8", "1.85",
-            "1.9", "2", "2.1", "2.2",
-        )),
+        "options": _LINE_HEIGHT_OPTIONS,
         "targets": (
-            ("container", "line-height"), ("lead", "line-height"),
-            ("sync", "line-height"), ("scene", "line-height"),
+            ("container", "line-height"), ("title", "line-height"),
+            ("p", "line-height"), ("quote_p", "line-height"),
+            ("lead", "line-height"), ("sync", "line-height"),
+            ("scene", "line-height"), ("signature", "line-height"),
+            ("h2", "line-height"), ("h3", "line-height"),
+            ("h4", "line-height"), ("li", "line-height"),
+            ("figcaption", "line-height"),
         ),
+    },
+    "letter_spacing": {
+        "label": "字距",
+        "kind": "select",
+        "options": tuple((value, value) for value in (
+            "0", "0.3px", "0.5px", "0.6px", "1px", "1.5px", "2px",
+        )),
+        "targets": (("container", "letter-spacing"),),
     },
     "paragraph_gap": {
         "label": "段后间距",
@@ -206,9 +253,27 @@ TOKEN_SPECS = {
         "label": "正文颜色",
         "kind": "color",
         "targets": (
-            ("container", "color"), ("lead", "color"), ("sync", "color"),
-            ("scene", "color"), ("blockquote", "color"),
+            ("container", "color"), ("p", "color"),
+            ("quote_p", "color"), ("lead", "color"),
+            ("sync", "color"), ("scene", "color"),
+            ("h2", "color"), ("h3", "color"), ("h4", "color"),
+            ("blockquote", "color"), ("strong", "color"), ("li", "color"),
         ),
+    },
+    "body_align": {
+        "label": "正文对齐",
+        "kind": "select",
+        "options": _ALIGN_OPTIONS,
+        "targets": (
+            ("p", "text-align"), ("quote_p", "text-align"),
+            ("lead", "text-align"), ("sync", "text-align"),
+            ("scene", "text-align"),
+        ),
+    },
+    "title_color": {
+        "label": "主标题颜色",
+        "kind": "color",
+        "targets": (("title", "color"),),
     },
     "title_align": {
         "label": "主标题对齐",
@@ -224,15 +289,234 @@ TOKEN_SPECS = {
             ("blockquote", "border-color"),
         ),
     },
+    "subtle_bg": {
+        "label": "浅底色",
+        "kind": "color",
+        "targets": (
+            ("sync", "background-color"), ("blockquote", "background"),
+        ),
+    },
 }
 TOKEN_BASE = {
+    "font_family": ("container", "font-family"),
     "body_size": ("container", "font-size"),
     "line_height": ("container", "line-height"),
+    "letter_spacing": ("container", "letter-spacing"),
     "paragraph_gap": ("p", "margin-bottom"),
     "text_color": ("container", "color"),
+    "body_align": ("p", "text-align"),
+    "title_color": ("title", "color"),
     "accent_color": ("a", "color"),
     "title_align": ("title", "text-align"),
+    "subtle_bg": ("sync", "background-color"),
 }
+_TOKEN_VALUE_MAP = {"font_family": FONT_FAMILY_STACKS}
+
+ELEMENT_GROUPS = (
+    ("标题层次", ("title", "h2", "h3")),
+    ("正文与块", ("p", "blockquote", "li", "signature")),
+)
+ELEMENT_ORDER = tuple(key for _title, keys in ELEMENT_GROUPS for key in keys)
+ELEMENT_SPECS = {
+    "title": {"label": "主标题", "slots": ("title",)},
+    "h2": {"label": "小标题", "slots": ("h2",)},
+    "h3": {"label": "次级标题", "slots": ("h3",)},
+    "p": {"label": "正文段落", "slots": ("p",)},
+    "blockquote": {"label": "引用", "slots": ("blockquote", "quote_p")},
+    "li": {"label": "列表项", "slots": ("li",)},
+    "signature": {"label": "署名", "slots": ("signature",)},
+}
+ELEMENT_PROP_ORDER = ("font_size", "line_height", "color", "font_weight", "text_align")
+ELEMENT_PROP_SPECS = {
+    "font_size": {
+        "label": "字号", "kind": "select",
+        "options": (("", "继承正文"),) + _SIZE_OPTIONS,
+    },
+    "line_height": {
+        "label": "行高", "kind": "select",
+        "options": (("", "继承正文"),) + _LINE_HEIGHT_OPTIONS,
+    },
+    "color": {"label": "文字颜色", "kind": "color"},
+    "font_weight": {
+        "label": "字重", "kind": "select",
+        "options": (
+            ("", "继承正文"), ("400", "常规"), ("500", "中等"),
+            ("600", "半粗"), ("700", "加粗"), ("800", "特粗"),
+        ),
+    },
+    "text_align": {
+        "label": "对齐", "kind": "select",
+        "options": (("", "继承正文"),) + _ALIGN_OPTIONS,
+    },
+}
+ELEMENT_PROP_CSS = {
+    "font_size": "font-size",
+    "line_height": "line-height",
+    "color": "color",
+    "font_weight": "font-weight",
+    "text_align": "text-align",
+}
+
+MARKER_VARIANTS = (
+    ("inherit", "沿用预设"),
+    ("plain", "普通段落"),
+    ("soft", "浅底色块"),
+    ("bar", "左侧色条"),
+    ("card", "边框卡片"),
+)
+_MARKER_VARIANT_VALUES = {value for value, _label in MARKER_VARIANTS}
+_MARKER_KEYS = frozenset({
+    "variant", "background", "accent", "bold", "font_size", "text_color",
+})
+_MARKER_KEYWORD_RE = re.compile(r"^[\w\u3400-\u9fff]{1,20}$")
+_BOX_PROPS = frozenset({
+    "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+    "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+    "background", "background-color", "border", "border-top", "border-right",
+    "border-bottom", "border-left", "border-color", "border-width", "border-style",
+    "border-radius", "box-shadow",
+})
+
+
+def _style_decls(style: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for part in (style or "").split(";"):
+        if ":" not in part:
+            continue
+        prop, value = part.split(":", 1)
+        prop = prop.strip().lower()
+        value = value.strip()
+        if prop and value:
+            result[prop] = value
+    return result
+
+
+def _decls_style(decls: dict[str, str]) -> str:
+    return "".join("%s:%s;" % item for item in decls.items())
+
+
+def _border_color_from(value: str) -> str:
+    match = re.search(r"#[0-9a-fA-F]{6}", value or "")
+    return match.group(0) if match else ""
+
+
+def _slot_effective(slots: dict[str, str], slot: str, prop: str, fallback: str = "") -> str:
+    """读取编译后槽位的属性值，支持 margin 简写。"""
+    declarations = _style_decls(slots.get(slot, ""))
+    if prop in declarations:
+        return declarations[prop]
+    if prop.endswith("-color"):
+        shorthand = declarations.get("border") or declarations.get("border-left")
+        if shorthand:
+            color = _border_color_from(shorthand)
+            if color:
+                return color
+    if prop == "margin-bottom":
+        margin = declarations.get("margin")
+        if margin:
+            parts = margin.split()
+            if len(parts) >= 3:
+                return parts[2]
+            if len(parts) == 2:
+                return parts[0]
+            if parts:
+                return parts[0]
+    return fallback
+
+
+def marker_defaults(
+    base: str, tokens: dict | None = None, elements: dict | None = None
+) -> dict[str, str]:
+    """标记块未显式填写颜色时的主题默认色。"""
+    slots = compile_theme(base, tokens, elements)
+    sync = _style_decls(slots.get("sync", ""))
+    background = sync.get("background-color") or sync.get("background") or "#f5f7fa"
+    accent = (
+        sync.get("border-color")
+        or _border_color_from(sync.get("border-left", ""))
+        or _border_color_from(sync.get("border", ""))
+        or "#9bb7d4"
+    )
+    return {
+        "background": background,
+        "accent": accent,
+        "text_color": _slot_effective(slots, "p", "color")
+        or _slot_effective(slots, "container", "color") or "#333333",
+        "font_size": _slot_effective(slots, "p", "font-size")
+        or _slot_effective(slots, "container", "font-size") or "16px",
+    }
+
+
+def validate_markers(raw: dict | None) -> dict[str, dict]:
+    """校验按标记关键词配置的块样式；空值表示沿用预设。"""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("标记块样式格式不正确")
+    cleaned: dict[str, dict] = {}
+    for key, value in raw.items():
+        keyword = str(key or "").strip()
+        if not _MARKER_KEYWORD_RE.fullmatch(keyword):
+            raise ValueError("标记关键词格式不正确：%s" % keyword)
+        if not isinstance(value, dict):
+            raise ValueError("%s 的标记块样式格式不正确" % keyword)
+        unknown = [name for name in value if name not in _MARKER_KEYS]
+        if unknown:
+            raise ValueError("%s 的标记块样式含未知字段：%s" % (keyword, unknown[0]))
+        variant = str(value.get("variant") or "inherit").strip()
+        if variant not in _MARKER_VARIANT_VALUES:
+            raise ValueError("%s 的块样式不在可选范围内" % keyword)
+        background = str(value.get("background") or "").strip()
+        accent = str(value.get("accent") or "").strip()
+        for label, color in (("底色", background), ("强调色", accent)):
+            if color and not _HEX_COLOR.fullmatch(color):
+                raise ValueError("%s 的%s需为 #RRGGBB 格式的颜色" % (keyword, label))
+        font_size = str(value.get("font_size") or "").strip()
+        text_color = str(value.get("text_color") or "").strip()
+        if font_size and font_size not in _SIZE_VALUES:
+            raise ValueError("%s 的字号不在可选范围内" % keyword)
+        if text_color and not _HEX_COLOR.fullmatch(text_color):
+            raise ValueError("%s 的文字颜色需为 #RRGGBB 格式的颜色" % keyword)
+        if variant in ("inherit", "plain"):
+            background = ""
+            accent = ""
+        bold = bool(value.get("bold"))
+        if variant == "inherit" and not (bold or font_size or text_color):
+            continue
+        item = {
+            "variant": variant,
+            "background": background,
+            "accent": accent,
+            "bold": bold,
+        }
+        if font_size:
+            item["font_size"] = font_size
+        if text_color:
+            item["text_color"] = text_color
+        cleaned[keyword] = item
+    return cleaned
+
+
+def marker_prefix_pattern(keyword: str) -> re.Pattern:
+    """匹配自定义标记关键词的常见段首写法（括号标记或关键词加冒号）。"""
+    escaped = re.escape(keyword)
+    return re.compile(
+        r"^(?:【\s*%s\s*】|\[\s*%s\s*\]|［\s*%s\s*］|"
+        r"（\s*%s\s*）|\(\s*%s\s*\)|%s\s*[：:])"
+        % (escaped, escaped, escaped, escaped, escaped, escaped)
+    )
+
+
+def detect_marker_keyword(text: str, keywords) -> tuple[str, str]:
+    """按关键词长度倒序匹配段首标记，返回 (关键词, 标记前缀)。"""
+    stripped = (text or "").lstrip()
+    if not stripped:
+        return "", ""
+    for keyword in sorted(set(keywords or ()), key=len, reverse=True):
+        match = marker_prefix_pattern(keyword).match(stripped)
+        if match:
+            return keyword, match.group(0)
+    return "", ""
 
 
 def _token_base_value(base_slots: dict[str, str], key: str) -> str:
@@ -258,6 +542,29 @@ def token_base_values(slug: str) -> dict[str, str]:
     """各全局 token 在内置预设中的基础值，供管理页显示“跟随预设”。"""
     base_slots = PRESETS[get_preset(slug)]
     return {key: _token_base_value(base_slots, key) for key in TOKEN_ORDER}
+
+
+def element_defaults(base: str, tokens: dict | None = None) -> dict[str, dict[str, str]]:
+    """元素级属性为空时实际继承到的值（基础预设 + 全局正文级联）。"""
+    slots = compile_theme(base, tokens, {})
+    container = _style_decls(slots.get("container", ""))
+    fallbacks = {
+        "font-size": container.get("font-size", ""),
+        "line-height": container.get("line-height", ""),
+        "color": container.get("color", ""),
+        "font-weight": container.get("font-weight", "400"),
+        "text-align": container.get("text-align", "left"),
+    }
+    values: dict[str, dict[str, str]] = {}
+    for key in ELEMENT_ORDER:
+        slot = ELEMENT_SPECS[key]["slots"][-1]
+        values[key] = {
+            prop: _slot_effective(
+                slots, slot, ELEMENT_PROP_CSS[prop], fallbacks[ELEMENT_PROP_CSS[prop]]
+            )
+            for prop in ELEMENT_PROP_ORDER
+        }
+    return values
 
 
 def validate_tokens(raw: dict | None) -> dict[str, str]:
@@ -286,6 +593,47 @@ def validate_tokens(raw: dict | None) -> dict[str, str]:
     return cleaned
 
 
+def validate_elements(raw: dict | None) -> dict[str, dict[str, str]]:
+    """校验元素级覆盖样式；空值表示继承全局正文与基础预设。"""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("元素样式格式不正确")
+    cleaned: dict[str, dict[str, str]] = {}
+    for key, value in raw.items():
+        if key not in ELEMENT_SPECS:
+            raise ValueError("未知元素样式：%s" % key)
+        if not isinstance(value, dict):
+            raise ValueError("%s 的元素样式格式不正确" % ELEMENT_SPECS[key]["label"])
+        item: dict[str, str] = {}
+        for prop, raw_value in value.items():
+            if prop not in ELEMENT_PROP_SPECS:
+                raise ValueError(
+                    "%s 的元素样式含未知字段：%s" % (ELEMENT_SPECS[key]["label"], prop)
+                )
+            text = str(raw_value or "").strip()
+            if not text:
+                continue
+            spec = ELEMENT_PROP_SPECS[prop]
+            if spec["kind"] == "color":
+                if not _HEX_COLOR.fullmatch(text):
+                    raise ValueError(
+                        "%s的%s需为 #RRGGBB 格式的颜色"
+                        % (ELEMENT_SPECS[key]["label"], spec["label"])
+                    )
+            else:
+                allowed = {option[0] for option in spec["options"]}
+                if text not in allowed:
+                    raise ValueError(
+                        "%s的%s不在可选范围内"
+                        % (ELEMENT_SPECS[key]["label"], spec["label"])
+                    )
+            item[prop] = text
+        if item:
+            cleaned[key] = item
+    return cleaned
+
+
 def _apply_token_slots(
     slots: dict[str, str], tokens: dict[str, str]
 ) -> dict[str, str]:
@@ -294,6 +642,7 @@ def _apply_token_slots(
         value = tokens.get(key)
         if not value:
             continue
+        value = _TOKEN_VALUE_MAP.get(key, {}).get(value, value)
         for slot, prop in TOKEN_SPECS[key]["targets"]:
             updates.setdefault(slot, []).append((prop, value))
     if not updates:
@@ -325,14 +674,58 @@ def _apply_token_slots(
     return result
 
 
-def compile_theme(base: str, tokens: dict | None = None) -> dict[str, str]:
-    """编译主题：基础预设角色样式 + 最多 6 项全局参数；不叠加任意 CSS。"""
+def _apply_element_slots(
+    slots: dict[str, str], elements: dict[str, dict[str, str]]
+) -> dict[str, str]:
+    updates: dict[str, list[tuple[str, str]]] = {}
+    for key in ELEMENT_ORDER:
+        item = elements.get(key) or {}
+        for prop in ELEMENT_PROP_ORDER:
+            value = item.get(prop)
+            if not value:
+                continue
+            for slot in ELEMENT_SPECS[key]["slots"]:
+                updates.setdefault(slot, []).append((ELEMENT_PROP_CSS[prop], value))
+    if not updates:
+        return slots
+    result = dict(slots)
+    for slot, items in updates.items():
+        declarations: list[tuple[str, str]] = []
+        index: dict[str, int] = {}
+        for part in (slots.get(slot) or "").split(";"):
+            if ":" not in part:
+                continue
+            name, value = part.split(":", 1)
+            name = name.strip().lower()
+            value = value.strip()
+            if not name or not value:
+                continue
+            if name in index:
+                declarations[index[name]] = (name, value)
+            else:
+                index[name] = len(declarations)
+                declarations.append((name, value))
+        for prop, value in items:
+            if prop in index:
+                declarations[index[prop]] = (prop, value)
+            else:
+                index[prop] = len(declarations)
+                declarations.append((prop, value))
+        result[slot] = "".join("%s:%s;" % item for item in declarations)
+    return result
+
+
+def compile_theme(
+    base: str, tokens: dict | None = None, elements: dict | None = None
+) -> dict[str, str]:
+    """编译主题：基础预设 → 全局正文级联 → 元素级覆盖；不叠加任意 CSS。"""
     slug = get_preset(base)
     styles = {
         key: PRESETS[slug].get(key, "")
         for key in STYLE_KEYS
     }
-    return _apply_token_slots(styles, validate_tokens(tokens))
+    styles = _apply_token_slots(styles, validate_tokens(tokens))
+    return _apply_element_slots(styles, validate_elements(elements))
 
 
 @dataclass
@@ -373,7 +766,10 @@ class _TreeBuilder(HTMLParser):
 
     def handle_startendtag(self, tag: str, attrs) -> None:
         tag = tag.lower()
-        if tag in DROP_CONTENT_TAGS or self.skip_depth:
+        if tag in DROP_CONTENT_TAGS:
+            self.skip_depth += 1
+            return
+        if self.skip_depth:
             return
         self.stack[-1].children.append(self._node(tag, attrs))
 
@@ -406,6 +802,52 @@ def _parse(content: str) -> _Node:
     return builder.root
 
 
+_TITLE_RECURSE_TAGS = frozenset({
+    "div", "section", "article", "header", "footer", "aside", "main", "figure",
+    "blockquote", "ul", "ol", "li", "table", "thead", "tbody", "tfoot", "tr",
+    "td", "th", "dl", "dt", "dd", "figcaption",
+})
+
+
+def _node_plain_text(nodes: list) -> str:
+    parts: list[str] = []
+    for node in nodes:
+        if isinstance(node, str):
+            parts.append(node)
+        elif node.tag == "br":
+            parts.append("\n")
+        else:
+            parts.append(_node_plain_text(node.children))
+    return "".join(parts)
+
+
+def _strip_duplicate_title_nodes(
+    nodes: list, title: str, *, allow_text: bool = False
+) -> tuple[list, int]:
+    """移除整块文本等于元数据标题的旧标题块；保留正文句子里的同名片段。"""
+    kept: list = []
+    removed = 0
+    for node in nodes:
+        if isinstance(node, str):
+            if allow_text and node.strip() and semantic_rules.title_block_matches(node, title):
+                removed += 1
+                continue
+            kept.append(node)
+            continue
+        if node.tag in BLOCK_TAGS:
+            text = _node_plain_text(node.children)
+            if text.strip() and semantic_rules.title_block_matches(text, title):
+                removed += 1
+                continue
+        if node.tag in _TITLE_RECURSE_TAGS:
+            node.children, count = _strip_duplicate_title_nodes(
+                node.children, title, allow_text=False
+            )
+            removed += count
+        kept.append(node)
+    return kept, removed
+
+
 def _attr_int(value: str, default: int = 1) -> int:
     try:
         parsed = int(str(value).strip())
@@ -436,12 +878,19 @@ class _Renderer:
         preset: str = DEFAULT_PRESET,
         *,
         tokens: dict | None = None,
+        markers: dict | None = None,
+        elements: dict | None = None,
         strip_markers: bool = True,
         exclude_roles=None,
     ) -> None:
         self.slug = preset if preset in PRESETS else DEFAULT_PRESET
-        self.slots = compile_theme(self.slug, tokens)
+        self.slots = compile_theme(self.slug, tokens, elements)
         self.preset = {**PRESETS[self.slug], **self.slots}
+        try:
+            self.markers = validate_markers(markers)
+        except ValueError:
+            self.markers = {}
+        self._marker_defaults = marker_defaults(self.slug, tokens, elements)
         self.strip_markers = strip_markers
         self.exclude_roles = frozenset(exclude_roles or ())
         self.image_count = 0
@@ -477,6 +926,19 @@ class _Renderer:
                 count = self._drop_prefix(node.children, count)
         return count
 
+    def _with_bold(self, style: str) -> str:
+        decls = _style_decls(style)
+        decls["font-weight"] = "700"
+        return _decls_style(decls)
+
+    def _apply_marker_text(self, decls: dict[str, str], marker_style: dict) -> None:
+        if marker_style.get("font_size"):
+            decls["font-size"] = marker_style["font_size"]
+        if marker_style.get("text_color"):
+            decls["color"] = marker_style["text_color"]
+        if marker_style.get("bold"):
+            decls["font-weight"] = "700"
+
     def paragraph(
         self, nodes: list, *, quote: bool, out: list[str], extra_style: str = ""
     ) -> None:
@@ -484,6 +946,16 @@ class _Renderer:
         _kind, role, marker = semantic_rules.classify_text(text)
         if role in self.exclude_roles:
             return
+        semantic_keyword = semantic_rules.label_keyword(text) if marker else ""
+        keyword = semantic_keyword if semantic_keyword in self.markers else ""
+        if not keyword and self.markers:
+            custom_keyword, custom_marker = detect_marker_keyword(
+                text, self.markers.keys()
+            )
+            if custom_keyword:
+                keyword = custom_keyword
+                if not marker:
+                    marker = custom_marker
         if marker:
             self.marker_count += 1
             if self.strip_markers:
@@ -496,6 +968,50 @@ class _Renderer:
         if role in ROLE_SLOTS:
             style = self.slots.get(role) or style
         style = merge_inline_style(style, extra_style)
+        marker_style = self.markers.get(keyword) if keyword else None
+        if marker_style:
+            variant = marker_style.get("variant") or "inherit"
+            if variant == "inherit":
+                decls = _style_decls(style)
+                self._apply_marker_text(decls, marker_style)
+                style = _decls_style(decls)
+                out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
+                return
+            inner = _style_decls(style)
+            for name in list(inner):
+                if name in _BOX_PROPS:
+                    inner.pop(name, None)
+            inner["margin"] = "0"
+            self._apply_marker_text(inner, marker_style)
+            inner_style = _decls_style(inner)
+            if variant == "plain":
+                base_decls = _style_decls(style)
+                for name in list(base_decls):
+                    if name in _BOX_PROPS and name != "margin" and not name.startswith("margin-"):
+                        base_decls.pop(name, None)
+                self._apply_marker_text(base_decls, marker_style)
+                out.append('<p style="%s">%s</p>' % (
+                    _decls_style(base_decls), self.inline(nodes)))
+                return
+            base_decls = _style_decls(style)
+            box: dict[str, str] = {}
+            margin = base_decls.get("margin")
+            if not margin:
+                margin = "0 0 1em"
+            box["margin"] = margin
+            box["padding"] = "8px 12px"
+            background = marker_style.get("background") or self._marker_defaults["background"]
+            accent = marker_style.get("accent") or self._marker_defaults["accent"]
+            if variant in ("soft", "bar", "card"):
+                box["background-color"] = background
+            if variant == "bar":
+                box["border-left"] = "4px solid " + accent
+            if variant == "card":
+                box["border"] = "1px solid " + accent
+                box["border-radius"] = "6px"
+            out.append('<section style="%s"><p style="%s">%s</p></section>' % (
+                _decls_style(box), inner_style, self.inline(nodes)))
+            return
         out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
 
     # ------------------------------------------------------------------ 块级
@@ -539,7 +1055,7 @@ class _Renderer:
             elif tag == "blockquote":
                 flush()
                 style = merge_inline_style(self.preset["blockquote"], node.attrs.get("style", ""))
-                out.append('<blockquote style="%s">%s</blockquote>' % (
+                out.append('<section style="%s">%s</section>' % (
                     style, self.blocks(node.children, quote=True)))
             elif tag in ("ul", "ol"):
                 flush()
@@ -591,8 +1107,6 @@ class _Renderer:
                 if node.strip():
                     return True
             elif node.tag not in ("br",):
-                return True
-            elif node.tag == "img":
                 return True
         return False
 
@@ -774,11 +1288,22 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _apply_signature_style(body: str, slots: dict[str, str]) -> str:
-    """末尾一至两个正文段落命中署名规则时套用署名样式。"""
+    """末尾一至两个顶层正文段落命中署名规则时套用署名样式。"""
     style = slots.get(ROLE_SIGNATURE)
     if not style:
         return body
-    matches = list(_SIGNATURE_P.finditer(body))
+    # 只匹配根 section 的直接子段落；块引用/标记块内部的 p 不参与署名判定。
+    depth = 0
+    top_starts: set[int] = set()
+    for event in re.finditer(r"<section\b[^>]*>|</section>|<p\b[^>]*>", body):
+        text = event.group(0)
+        if text.startswith("<section"):
+            depth += 1
+        elif text == "</section>":
+            depth = max(0, depth - 1)
+        elif depth == 1:
+            top_starts.add(event.start())
+    matches = [m for m in _SIGNATURE_P.finditer(body) if m.start() in top_starts]
     for match in reversed(matches[-2:]):
         text = html.unescape(_TAG_RE.sub("", match.group(2))).strip()
         if not text:
@@ -798,18 +1323,27 @@ def render_article(
     preset: str = DEFAULT_PRESET,
     *,
     tokens: dict | None = None,
+    markers: dict | None = None,
+    elements: dict | None = None,
     strip_markers: bool = True,
+    dedupe_title: bool = True,
     exclude_roles=None,
     label: str | None = None,
 ) -> dict:
     """渲染正文（不含稿件标题），返回可安全嵌入页面的 HTML 与统计信息。"""
     slug = get_preset(preset)
     renderer = _Renderer(
-        slug, tokens=tokens, strip_markers=strip_markers,
-        exclude_roles=exclude_roles,
+        slug, tokens=tokens, markers=markers, elements=elements,
+        strip_markers=strip_markers, exclude_roles=exclude_roles,
     )
     content = semantic_rules.strip_leading_title_html(content or "", title or "")
-    body = renderer.blocks(_parse(content).children)
+    root = _parse(content)
+    duplicate_titles = 0
+    if dedupe_title and (title or "").strip():
+        root.children, duplicate_titles = _strip_duplicate_title_nodes(
+            root.children, title, allow_text=True
+        )
+    body = renderer.blocks(root.children)
     body = _apply_signature_style(body, renderer.slots)
     wrapped = '<section style="%s">%s</section>' % (renderer.slots["container"], body)
     return {
@@ -822,6 +1356,7 @@ def render_article(
         "link_count": renderer.link_count,
         "marker_count": renderer.marker_count,
         "marker_stripped": renderer.marker_stripped,
+        "duplicate_title_removed": duplicate_titles,
         "strip_markers": bool(strip_markers),
         "empty": not body.strip(),
     }
@@ -833,16 +1368,20 @@ def render_preview(
     preset: str = DEFAULT_PRESET,
     *,
     tokens: dict | None = None,
+    markers: dict | None = None,
+    elements: dict | None = None,
     strip_markers: bool = True,
+    dedupe_title: bool = True,
     exclude_roles=None,
     label: str | None = None,
 ) -> dict:
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
-        title, content, preset, tokens=tokens,
-        strip_markers=strip_markers, exclude_roles=exclude_roles, label=label,
+        title, content, preset, tokens=tokens, markers=markers, elements=elements,
+        strip_markers=strip_markers, dedupe_title=dedupe_title,
+        exclude_roles=exclude_roles, label=label,
     )
-    styles = compile_theme(render["preset"], tokens)
+    styles = compile_theme(render["preset"], tokens, elements)
     safe_title = html.escape(title or "", quote=False)
     heading = (
         '<h1 style="%s">%s</h1>' % (styles["title"], safe_title)

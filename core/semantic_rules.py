@@ -46,6 +46,11 @@ class LabelRule:
     role: str
     patterns: tuple[re.Pattern, ...]
 
+    @property
+    def keyword(self) -> str:
+        """用于主题分块样式的关键词；去掉规则名中的括注。"""
+        return re.split(r"[（(]", self.name, maxsplit=1)[0].strip()
+
 
 @dataclass(frozen=True)
 class TitleRule:
@@ -179,17 +184,40 @@ def load_rules() -> Rules:
     return loaded
 
 
-def classify_text(text: str) -> tuple[str, str, str]:
-    """返回 `(kind, role, marker)`；没有命中维护规则时回退正文。"""
+def _match_label(text: str):
     stripped = (text or "").lstrip()
     if not stripped:
-        return KIND_NORMAL, ROLE_BODY, ""
+        return None, ""
     for rule in load_rules().labels:
         for pattern in rule.patterns:
             match = pattern.match(stripped)
             if match:
-                return rule.kind, rule.role, match.group(0)
-    return KIND_NORMAL, ROLE_BODY, ""
+                return rule, match.group(0)
+    return None, ""
+
+
+def classify_text(text: str) -> tuple[str, str, str]:
+    """返回 `(kind, role, marker)`；没有命中维护规则时回退正文。"""
+    rule, marker = _match_label(text)
+    if rule is None:
+        return KIND_NORMAL, ROLE_BODY, ""
+    return rule.kind, rule.role, marker
+
+
+def label_keywords() -> tuple[str, ...]:
+    """配置中可用的标记关键词（按配置顺序去重）。"""
+    seen: list[str] = []
+    for rule in load_rules().labels:
+        keyword = rule.keyword
+        if keyword and keyword not in seen:
+            seen.append(keyword)
+    return tuple(seen)
+
+
+def label_keyword(text: str) -> str:
+    """返回命中的标记关键词；未命中返回空字符串。"""
+    rule, _marker = _match_label(text)
+    return rule.keyword if rule is not None else ""
 
 
 def has_kind(text: str, kind: str) -> bool:
@@ -234,6 +262,27 @@ def title_line_matches(text: str, title: str) -> bool:
     line = _normalize_title_text(line, rule)
     expected = _normalize_title_text(expected, rule)
     return bool(line and expected and line == expected)
+
+
+_GENERIC_MARKER_PREFIX_RE = re.compile(
+    r"^\s*(?:【[^】]{1,20}】|［[^］]{1,20}］|\[[^\]]{1,20}\]|"
+    r"（[^）]{1,20}）|\([^)]{1,20}\))\s*"
+)
+
+
+def title_block_matches(text: str, title: str | None) -> bool:
+    """整块文本是否就是稿件标题，容忍标题前缀与通用括号标记前缀。
+
+    用于清理历史稿件中与元数据标题重复的块；只比较整块文本，不修改
+    正文句子内部的同名片段，也不删除标题不作为整块内容出现的段落。
+    """
+    rule = load_rules().title
+    if not rule.enabled or not (title or "").strip():
+        return False
+    if title_line_matches(text, title):
+        return True
+    stripped = _GENERIC_MARKER_PREFIX_RE.sub("", text or "", count=1)
+    return title_line_matches(stripped, title)
 
 
 def strip_leading_title_lines(lines: Iterable[str], title: str | None) -> list[str]:

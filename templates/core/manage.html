@@ -12,11 +12,11 @@
     {# 概览页是「入口页」，不放单一业务的主动作；这里给一个全局刷新与设置入口 #}
     {% if 'site.manage' in permissions %}
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'site_settings' %}">
-      <i class="bi bi-sliders me-1"></i>站点设置
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>站点设置
     </a>
     {% endif %}
     <button class="btn-solid theme-primary btn-sm" type="button" data-reload>
-      <i class="bi bi-arrow-clockwise me-1"></i>刷新数据
+      <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>刷新数据
     </button>
   </div>
 </header>

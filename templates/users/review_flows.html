@@ -53,7 +53,7 @@
       {% if flow.platform_rows %}
         {% for p in flow.platform_rows %}
           <span class="badge app-badge-tint" style="background:{{ p.color }};" title="绑定平台">
-            <i class="bi {{ p.icon }}"></i>{{ p.name }}
+            <i class="bi {{ p.icon }}" aria-hidden="true"></i>{{ p.name }}
           </span>
         {% endfor %}
       {% else %}
@@ -72,7 +72,7 @@
             <input type="hidden" name="action" value="delete_flow">
             <input type="hidden" name="flow_id" value="{{ flow.id }}">
             <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除流程" aria-label="删除流程">
-              <i class="bi bi-trash"></i>
+              <i class="bi bi-trash" aria-hidden="true"></i>
             </button>
           </form>
         {% endif %}
@@ -119,7 +119,7 @@
                         data-bs-toggle="dialog" data-bs-target="#stageEdit-{{ stage.id }}"
                         aria-haspopup="dialog" aria-controls="stageEdit-{{ stage.id }}"
                         title="编辑阶段" aria-label="编辑阶段">
-                  <i class="bi bi-pencil"></i>
+                  <i class="bi bi-pencil" aria-hidden="true"></i>
                 </button>
                 <form method="post" action="{% url 'review_flows' %}" class="d-inline"
                       data-confirm="确定删除阶段「{{ stage.name }}」吗？" data-danger>
@@ -127,7 +127,7 @@
                   <input type="hidden" name="action" value="delete_stage">
                   <input type="hidden" name="stage_id" value="{{ stage.id }}">
                   <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除阶段" aria-label="删除阶段">
-                    <i class="bi bi-trash"></i>
+                    <i class="bi bi-trash" aria-hidden="true"></i>
                   </button>
                 </form>
               </div>

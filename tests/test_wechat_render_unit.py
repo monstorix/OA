@@ -22,7 +22,8 @@ def test_render_blocks_inline_and_presets():
     assert magazine["preset"] == "magazine"
     assert "<h2 style=" in standard["html"]
     assert "加粗" in standard["html"] and "<strong style=" in standard["html"]
-    assert "<blockquote style=" in standard["html"]
+    assert "<blockquote" not in standard["html"]
+    assert "padding:12px 14px;background:#f5f7fa;border-left:3px solid #9bb7d4;color:#555555;" in standard["html"]
     assert "<ul style=" in standard["html"] and "<li style=" in standard["html"]
     assert standard["html"] != magazine["html"]
     assert standard["empty"] is False
@@ -89,20 +90,27 @@ def test_preview_renders_title_heading_and_escapes_title():
 
 
 def test_theme_tokens_validate_and_compile_without_arbitrary_css():
-    assert len(wechat.TOKEN_ORDER) == 6
+    assert len(wechat.TOKEN_ORDER) == 11
     tokens = wechat.validate_tokens({
-        "body_size": "18px", "line_height": "1.9", "paragraph_gap": "1.5em",
-        "text_color": "#123456", "accent_color": "#abcdef", "title_align": "center",
+        "font_family": "song", "body_size": "18px", "line_height": "1.9",
+        "letter_spacing": "1px", "paragraph_gap": "1.5em",
+        "text_color": "#123456", "body_align": "left",
+        "title_color": "#654321", "title_align": "center",
+        "accent_color": "#abcdef", "subtle_bg": "#fafafa",
     })
     assert tokens["body_size"] == "18px" and tokens["title_align"] == "center"
+    assert tokens["font_family"] == "song" and tokens["body_align"] == "left"
     for bad in (
         {"unknown": "x"},
         {"body_size": "99px"},
         {"text_color": "red"},
         {"text_color": "#123456;background-image:url(x)"},
         {"title_align": "justify"},
-        {"letter_spacing": "1px"},
-        {"subtle_bg": "#fafafa"},
+        {"font_family": "Comic Sans"},
+        {"letter_spacing": "3px"},
+        {"body_align": "diagonal"},
+        {"title_color": "red"},
+        {"subtle_bg": "red"},
     ):
         with pytest.raises(ValueError):
             wechat.validate_tokens(bad)
@@ -111,14 +119,22 @@ def test_theme_tokens_validate_and_compile_without_arbitrary_css():
     assert "font-size:18px;" in styles["container"]
     assert "line-height:1.9;" in styles["container"]
     assert "color:#123456;" in styles["container"]
+    assert "font-family:'Songti SC','SimSun',serif;" in styles["container"]
+    assert "letter-spacing:1px;" in styles["container"]
     assert "margin-bottom:1.5em;" in styles["p"]
+    assert "text-align:left;" in styles["p"]
     assert "color:#abcdef;" in styles["a"]
     assert "text-align:center;" in styles["title"]
+    assert "color:#654321;" in styles["title"]
+    assert "background-color:#fafafa;" in styles["sync"]
+    assert "background:#fafafa;" in styles["blockquote"]
 
     result = wechat.render_article("标题", "<p>正文</p>", "standard", tokens=tokens)
     assert "font-size:18px;" in result["html"]
     assert "margin-bottom:1.5em;" in result["html"]
     assert "color:#123456;" in result["html"]
+    assert "font-family:'Songti SC','SimSun',serif;" in result["html"]
+    assert "letter-spacing:1px;" in result["html"]
 
 
 def test_empty_tokens_keep_previous_rendering():
@@ -169,3 +185,145 @@ def test_source_inline_styles_do_not_override_theme():
     # span 只保留内容，不保留任何局部 style
     assert "放大" in html
     assert "font-size:20px;" not in html
+
+
+def test_marker_keyword_blocks_use_sections_and_individual_styles():
+    content = "<p>【导语】导语内容。</p><p>【同期声 张三：同期声内容。</p>"
+    result = wechat.render_article(
+        "标题", content, "standard",
+        markers={
+            "导语": {"variant": "soft", "background": "#eef4fb", "accent": "", "bold": True},
+            "同期声": {"variant": "bar", "background": "", "accent": "#ff0000", "bold": False},
+        },
+    )
+    html = result["html"]
+    assert "【导语】" not in html and "【同期声" not in html
+    assert "<blockquote" not in html
+    assert "background-color:#eef4fb;" in html
+    assert "font-weight:700;" in html
+    assert "border-left:4px solid #ff0000;" in html
+    assert html.count("<section ") >= 3
+
+
+def test_marker_settings_validate_and_legacy_tokens_still_work():
+    assert wechat.validate_markers({}) == {}
+    assert wechat.validate_markers({"导语": {"variant": "inherit", "bold": True}}) == {
+        "导语": {"variant": "inherit", "background": "", "accent": "", "bold": True}
+    }
+    for bad in (
+        {"bad keyword": {"variant": "soft"}},
+        {"导语": {"variant": "unknown"}},
+        {"导语": {"variant": "soft", "background": "red"}},
+        {"导语": {"variant": "soft", "unknown": "x"}},
+    ):
+        with pytest.raises(ValueError):
+            wechat.validate_markers(bad)
+    result = wechat.render_article(
+        "标题", "<p>【导语】内容</p>", "standard",
+        markers={"导语": {"variant": "plain", "bold": True}},
+    )
+    assert "<section " in result["html"]  # 根容器
+    assert "padding:8px 12px" not in result["html"]
+
+
+def test_element_overrides_inherit_from_global_tokens():
+    assert wechat.validate_elements({}) == {}
+    cleaned = wechat.validate_elements({
+        "h2": {
+            "font_size": "24px", "line_height": "", "color": "#ff0000",
+            "font_weight": "600", "text_align": "center",
+        },
+        "p": {"line_height": "2.1"},
+        "blockquote": {"font_size": "15px"},
+    })
+    assert cleaned == {
+        "h2": {
+            "font_size": "24px", "color": "#ff0000",
+            "font_weight": "600", "text_align": "center",
+        },
+        "p": {"line_height": "2.1"},
+        "blockquote": {"font_size": "15px"},
+    }
+    for bad in (
+        {"unknown": {"font_size": "18px"}},
+        {"h2": {"unknown": "x"}},
+        {"h2": {"font_size": "99px"}},
+        {"h2": {"color": "red"}},
+        {"h2": {"font_weight": "900"}},
+        {"h2": {"text_align": "diagonal"}},
+    ):
+        with pytest.raises(ValueError):
+            wechat.validate_elements(bad)
+
+    tokens = {"body_size": "18px", "line_height": "1.9", "text_color": "#123456"}
+    styles = wechat.compile_theme("standard", tokens, cleaned)
+    assert "font-size:18px;" in styles["p"]
+    assert "line-height:2.1;" in styles["p"]
+    assert "color:#123456;" in styles["p"]
+    assert "font-size:24px;" in styles["h2"]
+    assert "line-height:1.9;" in styles["h2"]
+    assert "color:#ff0000;" in styles["h2"]
+    assert "font-weight:600;" in styles["h2"]
+    assert "text-align:center;" in styles["h2"]
+    assert "font-size:15px;" in styles["blockquote"]
+    assert "font-size:15px;" in styles["quote_p"]
+    defaults = wechat.element_defaults("standard")
+    assert defaults["blockquote"]["font_size"] == "16px"
+    assert defaults["blockquote"]["text_align"] == "justify"
+
+    result = wechat.render_article(
+        "标题", "<h2>小标题</h2><blockquote><p>引用</p></blockquote>",
+        "standard", tokens=tokens, elements=cleaned,
+    )
+    html = result["html"]
+    assert "font-size:24px;" in html
+    assert "color:#ff0000;" in html
+    assert "font-size:15px;" in html
+
+
+def test_custom_marker_keyword_styles_without_semantic_label():
+    result = wechat.render_article(
+        "标题", "<p>【关注】这是关注段。</p><p>正文。</p>", "standard",
+        markers={
+            "关注": {
+                "variant": "soft", "background": "#eef4fb", "accent": "",
+                "bold": True, "font_size": "17px", "text_color": "#0055aa",
+            },
+        },
+    )
+    html = result["html"]
+    assert "【关注】" not in html
+    assert "这是关注段。" in html
+    assert "background-color:#eef4fb;" in html
+    assert "font-size:17px;" in html
+    assert "color:#0055aa;" in html
+    assert "font-weight:700;" in html
+    assert result["marker_count"] == 1
+    assert result["marker_stripped"] == 1
+
+    inherited = wechat.render_article(
+        "标题", "<p>【关注】这是关注段。</p>", "standard",
+        markers={"关注": {"variant": "inherit", "font_size": "15px"}},
+    )
+    assert "font-size:15px;" in inherited["html"]
+    assert inherited["marker_count"] == 1
+    assert inherited["html"].count("<section ") == 1
+
+
+def test_duplicate_title_blocks_removed_but_inline_mentions_kept():
+    content = (
+        "<p>正文。</p><h2>同一标题</h2><p>同一标题</p>"
+        "<p>【标题】同一标题</p><p>【导语】同一标题</p>"
+        "<blockquote><p>同一标题</p></blockquote>"
+        "<p>文中提到同一标题但不是整段。</p><p>无关内容。</p>"
+    )
+    result = wechat.render_article("同一标题", content, "standard")
+    html = result["html"]
+    assert result["duplicate_title_removed"] == 5
+    assert html.count("同一标题") == 1
+    assert "文中提到同一标题但不是整段。" in html
+    assert "【标题】" not in html and "【导语】" not in html
+    assert "无关内容。" in html
+    kept = wechat.render_article("同一标题", content, "standard", dedupe_title=False)
+    assert kept["duplicate_title_removed"] == 0
+    assert kept["html"].count("同一标题") > 1

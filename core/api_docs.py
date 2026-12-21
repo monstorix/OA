@@ -457,7 +457,8 @@ def openapi(request):
                                 "source": {"id": 10231, "title": "测试稿件", "ver": 3, "updated_at": "2026-12-02 09:12:00"},
                                 "stats": {
                                     "image_count": 1, "table_count": 0, "link_count": 0,
-                                    "marker_count": 1, "marker_stripped": 1, "empty": False,
+                                    "marker_count": 1, "marker_stripped": 1,
+                                    "duplicate_title_removed": 0, "empty": False,
                                 },
                             },
                         }),
@@ -505,7 +506,7 @@ def openapi(request):
                         "ok": {"type": "boolean", "example": True},
                         "data": {
                             "type": "object",
-                            "required": ["title", "body_html", "source", "stats"],
+                            "required": ["title", "body_html", "theme", "source", "stats"],
                             "properties": {
                                 "title": {"type": "string"},
                                 "body_html": {"type": "string"},
@@ -534,6 +535,7 @@ def openapi(request):
                                         "link_count": {"type": "integer"},
                                         "marker_count": {"type": "integer"},
                                         "marker_stripped": {"type": "integer"},
+                                        "duplicate_title_removed": {"type": "integer"},
                                         "empty": {"type": "boolean"},
                                     },
                                 },

@@ -24,7 +24,7 @@
       <button type="button" class="btn-solid theme-primary btn-sm"
               data-bs-toggle="dialog" data-bs-target="#platformAdd"
               aria-haspopup="dialog" aria-controls="platformAdd">
-        <i class="bi bi-plus-lg me-1"></i>新增平台
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新增平台
       </button>
     </div>
   </header>
@@ -47,7 +47,7 @@
         <tr>
           <td class="maint-platform-cell">
             <span class="badge app-badge-tint" style="background:{{ p.color }};">
-              <i class="bi {{ p.icon }}"></i>{{ p.name }}
+              <i class="bi {{ p.icon }}" aria-hidden="true"></i>{{ p.name }}
             </span>
             {% if p.is_default %}<span class="badge badge-subtle theme-info ms-1">默认</span>{% endif %}
           </td>
@@ -166,7 +166,7 @@
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-plus-lg me-1"></i>创建平台
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>创建平台
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
     </div>
@@ -227,7 +227,7 @@
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-save me-1"></i>保存设置
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存设置
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
     </div>
@@ -256,7 +256,7 @@
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-danger btn-sm" type="submit">
-        <i class="bi bi-arrow-left-right me-1"></i>迁移并删除
+        <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>迁移并删除
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
     </div>

@@ -6,7 +6,7 @@
 <header class="app-page-header">
   {% if 'sysinfo.view' in permissions %}
     <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-      <i class="bi bi-arrow-left"></i>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
   {% endif %}
   <div class="app-page-headline">
@@ -57,7 +57,7 @@
       <button type="button" class="btn-outline theme-secondary btn-sm w-100 mt-3"
               data-bs-toggle="dialog" data-bs-target="#newGroup"
               aria-haspopup="dialog" aria-controls="newGroup">
-        <i class="bi bi-plus-lg me-1"></i>新建身份组
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建身份组
       </button>
     </div>
   </aside>
@@ -78,7 +78,7 @@
           {% endif %}
           <div class="ms-auto d-flex gap-2">
             <button class="btn-solid theme-primary btn-sm" type="submit">
-              <i class="bi bi-save me-1"></i>保存
+              <i class="bi bi-save me-1" aria-hidden="true"></i>保存
             </button>
             {% if not active_builtin %}
               <button class="btn-subtle theme-danger btn-sm btn-icon" type="submit" form="deleteGroupForm"

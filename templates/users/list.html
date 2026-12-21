@@ -6,7 +6,7 @@
 <header class="app-page-header">
   {% if 'sysinfo.view' in permissions %}
     <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-      <i class="bi bi-arrow-left"></i>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
   {% endif %}
   <div class="app-page-headline">
@@ -170,7 +170,7 @@
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
 {% else %}
   <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-people fs-2xl fg-3"></i>
+    <i class="bi bi-people fs-2xl fg-3" aria-hidden="true"></i>
     <h2 class="h5 mt-3 mb-1">没有匹配的用户</h2>
     <p class="fg-3 mb-0">可调整搜索条件，或新增用户。</p>
   </div>

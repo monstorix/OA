@@ -5,7 +5,7 @@
 <header class="app-page-header">
   {% if 'sysinfo.view' in permissions %}
     <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
-      <i class="bi bi-arrow-left"></i>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
   {% endif %}
   <div class="app-page-headline">
@@ -123,7 +123,7 @@
       <p class="fg-3 mb-3">令牌供外部系统调用 /api/v1/，明文仅在签发时显示一次。</p>
       <div class="d-flex justify-content-center gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
-          <i class="bi bi-plus-lg me-1"></i>签发第一个令牌
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发第一个令牌
         </a>
         {% if show == 'active' and counts.revoked %}
           <a class="btn-outline theme-secondary btn-sm" href="?show=revoked">查看已吊销的 {{ counts.revoked }} 个记录</a>
