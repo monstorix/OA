@@ -24,8 +24,13 @@ urlpatterns = [
     path("rundown-cols/", views.rundown_cols),
     path("tags", views.tags_list, name="tags_list"),
     path("tags/", views.tags_list),
-    path("wechat/themes", views.wechat_themes_list, name="wechat_themes"),
-    path("wechat/themes/", views.wechat_themes_list),
-    path("wechat/render", views.wechat_render, name="wechat_render"),
-    path("wechat/render/", views.wechat_render),
+    path("themes", views.themes_list, name="themes_list"),
+    path("themes/", views.themes_list),
+    path("render", views.render_doc, name="render_doc"),
+    path("render/", views.render_doc),
+    # 兼容旧扩展版本与旧文档：保留 /api/v1/wechat/* 别名并标记 Deprecation
+    path("wechat/themes", views.themes_list, name="wechat_themes"),
+    path("wechat/themes/", views.themes_list),
+    path("wechat/render", views.render_doc, name="wechat_render"),
+    path("wechat/render/", views.render_doc),
 ]

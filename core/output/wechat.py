@@ -1,9 +1,9 @@
-"""公众号排版渲染：把稿件正文 HTML 转成可粘贴到公众号编辑器的内联样式 HTML。
+"""内容编发渲染（当前面向公众号编辑器）：把稿件正文 HTML 转成内联样式 HTML。
 
 约束：
 - 纯本地、零依赖，不访问网络；只用标准库解析与重建 HTML。
 - 不信任输入属性：只输出固定白名单标签、固定预设样式与经过校验的链接。
-- 图片无法在内网环境下被公众号抓取，统一渲染为占位提示，需人工在公众号后台重传。
+- 图片无法在内网环境下被编辑器抓取，统一渲染为占位提示，需人工在编辑器后台重传。
 """
 
 from __future__ import annotations
@@ -1123,7 +1123,7 @@ class _Renderer:
             elif tag == "img":
                 self.image_count += 1
                 alt = (node.attrs.get("alt") or "").strip() or "图片"
-                out.append('<span style="%s">【图片：%s（请在公众号后台重新上传）】</span>' % (
+                out.append('<span style="%s">【图片：%s（请在编辑器后台重新上传）】</span>' % (
                     self.preset["img"], html.escape(alt, quote=False)))
             elif tag in ("strong", "b"):
                 style = merge_inline_style(self.preset["strong"], node.attrs.get("style", ""))

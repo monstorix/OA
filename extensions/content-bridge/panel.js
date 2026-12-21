@@ -1,4 +1,4 @@
-/* OA 微信排版扩展侧边栏：搜索稿件、主题、服务端渲染与插入当前公众号编辑器。 */
+/* OA 编发助手侧边栏：搜索稿件、套用主题、服务端渲染并插入当前受支持的编辑器。 */
 (function () {
   'use strict';
 
@@ -89,7 +89,7 @@
     if (parsed.username || parsed.password) { throw new Error('OA 地址不能包含用户名或密码。'); }
     if (parsed.search || parsed.hash) { throw new Error('OA 地址不能包含查询参数或锚点。'); }
     if (parsed.pathname && parsed.pathname !== '/') { throw new Error('请填写站点根地址，不要包含路径。'); }
-    if (parsed.hostname === 'mp.weixin.qq.com') { throw new Error('请填写 OA 系统地址，不能填写公众号地址。'); }
+    if (parsed.hostname === 'mp.weixin.qq.com') { throw new Error('请填写 OA 系统地址，不能填写发布平台地址。'); }
     return parsed.origin.replace(/\/+$/, '');
   }
 
@@ -338,7 +338,7 @@
 
   async function refreshThemes() {
     if (!hasSettings()) { return; }
-    var payload = await apiRequest('/api/v1/wechat/themes');
+    var payload = await apiRequest('/api/v1/themes');
     var items = (payload.data && payload.data.items) || [];
     var current = els.themeSelect.value;
     els.themeSelect.textContent = '';
@@ -362,7 +362,7 @@
     if (!data) { els.notes.textContent = ''; return; }
     var stats = data.stats || {};
     var notes = [];
-    if (stats.image_count) { notes.push('图片 ' + stats.image_count + ' 张：插入后需在公众号后台重新上传。'); }
+    if (stats.image_count) { notes.push('图片 ' + stats.image_count + ' 张：插入后需在编辑器后台重新上传。'); }
     if (stats.table_count) { notes.push('表格 ' + stats.table_count + ' 个：插入后请检查列宽与合并单元格。'); }
     if (stats.marker_count && stats.marker_stripped) { notes.push('已移除段首标记 ' + stats.marker_stripped + ' 处。'); }
     if (stats.empty) { notes.push('正文为空，无法插入。'); }
@@ -401,7 +401,7 @@
       state.renderKey = key;
       updateNotes(state.render);
       els.selectedTitle.textContent = (state.render && state.render.title) || state.selected.title || ('稿件 #' + state.selected.id);
-      setStatus('排版已生成，可插入当前公众号编辑器。');
+      setStatus('内容已生成，可插入当前编辑器。');
       updateButtons();
       return state.render;
     }
@@ -417,7 +417,7 @@
       if (box.checked) { params.append('exclude_roles', box.getAttribute('data-role')); }
     });
     try {
-      var payload = await apiRequest('/api/v1/wechat/render', {
+      var payload = await apiRequest('/api/v1/render', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: params.toString()
@@ -428,7 +428,7 @@
       state.cache[key] = state.render;
       updateNotes(state.render);
       els.selectedTitle.textContent = (state.render && state.render.title) || state.selected.title || ('稿件 #' + state.selected.id);
-      setStatus('排版已生成，可插入当前公众号编辑器。');
+      setStatus('内容已生成，可插入当前编辑器。');
       return state.render;
     } catch (error) {
       if (seq === state.renderSeq) {
@@ -458,35 +458,35 @@
     renderSelected();
   }
 
-  async function activeWechatTab() {
+  async function activeEditorTab() {
     var tabs = await api.tabs.query({ active: true, currentWindow: true });
     var tab = tabs && tabs[0];
     if (!tab || !/^https:\/\/mp\.weixin\.qq\.com\//.test(tab.url || '')) {
-      throw new Error('请先切换到公众号后台的文章编辑页，再插入。');
+      throw new Error('请先切换到受支持的编辑器页面（当前支持公众号图文编辑页），再插入。');
     }
     return tab;
   }
 
   async function refreshEditorStatus() {
-    setEditorState('正在检测公众号编辑器…');
+    setEditorState('正在检测编辑器…');
     var tab;
     try {
-      tab = await activeWechatTab();
+      tab = await activeEditorTab();
     } catch (error) {
-      setEditorState('未检测到公众号编辑页。请在公众号后台打开图文编辑页后重试。', 'warn');
+      setEditorState('未检测到受支持的编辑器页面。请打开公众号图文编辑页后重试。', 'warn');
       return;
     }
     try {
       var response = await api.tabs.sendMessage(tab.id, { type: 'OA_WECHAT_EDITOR_STATUS' });
       if (!response || !response.editorFound) {
-        setEditorState('未找到公众号正文编辑器。', 'warn');
+        setEditorState('未找到可编辑正文区域。', 'warn');
         return;
       }
       var mode = response.source === 'jsapi' ? '' : '（兼容模式）';
       var body = response.hasContent ? ('正文已有 ' + (response.length || 0) + ' 字') : '正文为空';
-      setEditorState('公众号编辑器已连接' + mode + ' · ' + body, 'ok');
+      setEditorState('编辑器已连接' + mode + ' · ' + body, 'ok');
     } catch (error) {
-      setEditorState('公众号编辑器未连接，请刷新图文编辑页后重新检测。', 'warn');
+      setEditorState('编辑器未连接，请刷新编辑页后重新检测。', 'warn');
     }
   }
 
@@ -514,7 +514,7 @@
         }
       }
       var replace = els.replaceBody.checked;
-      var tab = await activeWechatTab();
+      var tab = await activeEditorTab();
       var response = await api.tabs.sendMessage(tab.id, {
         type: 'OA_WECHAT_INSERT',
         part: part,
@@ -530,11 +530,11 @@
         throw new Error((response && response.error) || '插入失败，请尝试复制正文。');
       }
       if (part === 'title') {
-        setStatus('已插入标题，请在公众号编辑器中确认。', 'ok');
+        setStatus('已插入标题，请在编辑器中确认。', 'ok');
       } else if (replace || (response && response.mode === 'replace')) {
-        setStatus('已整篇替换正文，请在公众号后台确认并保存。', 'ok');
+        setStatus('已整篇替换正文，请在编辑器中确认并保存。', 'ok');
       } else {
-        setStatus('已在光标位置插入正文，请在公众号后台确认并保存。', 'ok');
+        setStatus('已在光标位置插入正文，请在编辑器中确认并保存。', 'ok');
       }
       refreshEditorStatus();
     } catch (error) {
@@ -590,7 +590,7 @@
       setStatus('复制失败，请使用“插入正文”重试。', 'error');
       return;
     }
-    setStatus('已复制正文，可直接粘贴到公众号编辑器。', 'ok');
+    setStatus('已复制正文，可直接粘贴到编辑器。', 'ok');
   }
 
   function bindEvents() {

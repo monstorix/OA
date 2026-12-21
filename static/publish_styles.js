@@ -17,9 +17,9 @@
   var baseSelect = document.getElementById("styleBase");
   if (!form || !baseSelect) { return; }
 
-  var tokenBases = parseJsonScript("wechatPresetTokenBases");
-  var elementBase = parseJsonScript("wechatElementBase");
-  var markerBase = parseJsonScript("wechatMarkerBase");
+  var tokenBases = parseJsonScript("publishPresetTokenBases");
+  var elementBase = parseJsonScript("publishElementBase");
+  var markerBase = parseJsonScript("publishMarkerBase");
 
   var previewUrl = form.getAttribute("data-ws-preview-url") || "";
   var previewNode = document.getElementById("wsPreview");

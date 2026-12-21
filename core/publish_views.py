@@ -1,7 +1,7 @@
-"""公众号排版：主题管理、扩展安装指引与扩展包下载。
+"""内容编发：主题管理、扩展安装指引与扩展包下载。
 
 OA 提供稿件检索与渲染接口、主题维护（全局参数与标记关键词分块样式）和扩展分发；
-实际编辑与插入由公众号页面内的浏览器扩展完成。
+实际选稿、排版与插入由浏览器扩展在受支持的编辑器中完成（当前适配公众号编辑器）。
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -38,16 +38,17 @@ STYLE_MESSAGES = {
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 # 扩展源目录与需要打进安装包的公共文件（manifest 由代码按浏览器选择并补齐 host_permissions）。
-_EXTENSION_DIR = Path(settings.BASE_DIR) / "extensions" / "wechat-bridge"
+_EXTENSION_DIR = Path(settings.BASE_DIR) / "extensions" / "content-bridge"
 _EXTENSION_FILES = (
-    "panel.html", "panel.css", "panel.js", "page-bridge.js",
-    "wechat-content.js", "background.js",
+    "panel.html", "panel.css", "panel.js",
+    "adapters/wechat/content.js", "adapters/wechat/page-bridge.js",
+    "background.js",
     "icon-16.png", "icon-32.png", "icon-48.png", "icon-96.png", "icon-128.png",
 )
 
 
 
-def _wechat_access(user) -> bool:
+def _publish_access(user) -> bool:
     return rbac.has_perm(user, "docs.export") or rbac.has_perm(user, "templates.manage")
 
 
@@ -121,7 +122,7 @@ def _extension_origin(request) -> str:
 
 
 def _patched_manifest(path: Path, request) -> bytes:
-    """按当前站点保留最小 host_permissions：公众号页面由 content_scripts 注入。"""
+    """按当前站点保留最小 host_permissions：目标编辑器页面由 content_scripts 注入（当前公众号）。"""
     manifest = json.loads(path.read_text(encoding="utf-8"))
     origin = _extension_origin(request)
     hosts = ["https://mp.weixin.qq.com/*"]
@@ -172,17 +173,17 @@ def _build_extension_package(browser: str, request) -> bytes:
 
 @login_required
 @require_GET
-def wechat_guide(request):
-    """公众号排版入口：有编辑权限时进入主题/样式定制，?guide=1 查看安装指引。"""
-    if not _wechat_access(request.user):
+def publish_guide(request):
+    """内容编发入口：有编辑权限时进入主题/样式定制，?guide=1 查看安装指引。"""
+    if not _publish_access(request.user):
         raise PermissionDenied
     # 有主题管理权限的用户默认进入设置/定制页；?guide=1 时才查看安装指引。
     if rbac.has_perm(request.user, "templates.manage") and request.GET.get("guide") != "1":
-        return redirect("wechat_styles")
+        return redirect("publish_styles")
     versions = _extension_versions()
     firefox_min = versions["firefox"] or "142.0"
     chrome_min = versions["chrome"] or "116"
-    return render(request, "wechat/guide.html", {
+    return render(request, "publish/guide.html", {
         "oa_origin": _extension_origin(request) or request.get_host(),
         "can_manage_styles": rbac.has_perm(request.user, "templates.manage"),
         "can_manage_tokens": rbac.has_perm(request.user, "api.manage"),
@@ -193,33 +194,43 @@ def wechat_guide(request):
                 "browser": "firefox",
                 "label": "Firefox 扩展（XPI）",
                 "hint": "Firefox %s 及以上" % firefox_min,
-                "url": reverse("wechat_extension_download", args=["firefox"]),
+                "url": reverse("publish_extension_download", args=["firefox"]),
             },
             {
                 "browser": "chrome",
                 "label": "Chrome / Edge 扩展（ZIP）",
                 "hint": "Chrome / Edge %s 及以上" % chrome_min,
-                "url": reverse("wechat_extension_download", args=["chrome"]),
+                "url": reverse("publish_extension_download", args=["chrome"]),
             },
         ],
     })
 
 
+@require_GET
+def legacy_wechat_redirect(request, rest: str = ""):
+    """旧 `/wechat/` 入口 302 重定向到 `/publish/`（兼容旧书签）。"""
+    target = "/publish/" + (rest or "")
+    query = request.META.get("QUERY_STRING") or ""
+    if query:
+        target += "?" + query
+    return HttpResponseRedirect(target)
+
+
 @login_required
 @require_GET
-def wechat_extension_download(request, browser: str):
+def publish_extension_download(request, browser: str):
     """按浏览器打包扩展安装文件（内存生成，不落地构建产物）。"""
-    if not _wechat_access(request.user):
+    if not _publish_access(request.user):
         raise PermissionDenied
     key = (browser or "").strip().lower()
     if key not in ("firefox", "chrome"):
         raise Http404
     data = _build_extension_package(key, request)
     if key == "firefox":
-        filename = "oa-wechat-bridge-firefox.xpi"
+        filename = "oa-content-bridge-firefox.xpi"
         content_type = "application/x-xpinstall"
     else:
-        filename = "oa-wechat-bridge-chrome.zip"
+        filename = "oa-content-bridge-chrome.zip"
         content_type = "application/zip"
     response = HttpResponse(data, content_type=content_type)
     response["Content-Disposition"] = 'attachment; filename="%s"' % filename
@@ -676,7 +687,7 @@ def _style_admin_context(
 
 @login_required
 @require_http_methods(["GET", "POST"])
-def wechat_styles(request):
+def publish_styles(request):
     """公众号主题管理：新建、编辑、启停与删除。"""
     require_perm(request, "templates.manage", raise_exception=True)
     user = request.user
@@ -687,7 +698,7 @@ def wechat_styles(request):
             style_id = to_int(request.POST.get("style_id"), 0)
             style = WeChatStyle.objects.filter(pk=style_id).first()
             if style is None:
-                return redirect(reverse("wechat_styles") + "?msg=missing")
+                return redirect(reverse("publish_styles") + "?msg=missing")
             if action == "delete":
                 name = style.name
                 style.delete()
@@ -696,7 +707,7 @@ def wechat_styles(request):
                     summary="删除公众号主题：%s" % name,
                     target_type="wechat_style", target_id=style_id, target_label=name,
                 )
-                return redirect(reverse("wechat_styles") + "?msg=deleted")
+                return redirect(reverse("publish_styles") + "?msg=deleted")
             style.enabled = not style.enabled
             style.updated_at = datetime.now()
             style.save(update_fields=["enabled", "updated_at"])
@@ -705,7 +716,7 @@ def wechat_styles(request):
                 summary="%s公众号主题：%s" % ("启用" if style.enabled else "停用", style.name),
                 target_type="wechat_style", target_id=style.id, target_label=style.name,
             )
-            return redirect(reverse("wechat_styles") + "?msg=toggled")
+            return redirect(reverse("publish_styles") + "?msg=toggled")
 
         form, tokens, elements, markers, platforms, tags, error = (
             _parse_style_post(request)
@@ -747,13 +758,13 @@ def wechat_styles(request):
             else:
                 syslog.log_event(
                     actor=user, category="resource", action="wechat_style_save",
-                    summary="%s公众号主题：%s" % (action_name, style.name),
+                    summary="%s编发主题：%s" % (action_name, style.name),
                     target_type="wechat_style", target_id=style.id, target_label=style.name,
                 )
-                return redirect(reverse("wechat_styles") + "?msg=saved")
+                return redirect(reverse("publish_styles") + "?msg=saved")
 
         return render(
-            request, "wechat/styles.html",
+            request, "publish/styles.html",
             _style_admin_context(form, error, "danger" if error else "", True, user=user),
         )
 
@@ -765,7 +776,7 @@ def wechat_styles(request):
         style = WeChatStyle.objects.filter(pk=style_id).first() if style_id else None
         if style is None:
             return render(
-                request, "wechat/styles.html",
+                request, "publish/styles.html",
                 _style_admin_context(_blank_form(), "主题不存在。", "danger", False, user=user),
             )
         form = _style_form(style)
@@ -773,13 +784,13 @@ def wechat_styles(request):
         form["name"] = style.name[:56] + "（副本）"
         form["enabled"] = False
         return render(
-            request, "wechat/styles.html",
+            request, "publish/styles.html",
             _style_admin_context(form, "已复制为新主题草稿，保存后生效。", "", True, user=user),
         )
     raw_edit = (request.GET.get("edit") or "").strip()
     if raw_edit == "new":
         return render(
-            request, "wechat/styles.html",
+            request, "publish/styles.html",
             _style_admin_context(_blank_form(), msg, "", True, user=user),
         )
     if raw_edit:
@@ -787,17 +798,17 @@ def wechat_styles(request):
         style = WeChatStyle.objects.filter(pk=style_id).first() if style_id else None
         if style is None:
             return render(
-                request, "wechat/styles.html",
+                request, "publish/styles.html",
                 _style_admin_context(_blank_form(), "主题不存在。", "danger", False, user=user),
             )
         return render(
-            request, "wechat/styles.html",
+            request, "publish/styles.html",
             _style_admin_context(_style_form(style), msg, "", True, user=user),
         )
     if raw_msg == "missing":
         msg = "主题不存在。"
     return render(
-        request, "wechat/styles.html",
+        request, "publish/styles.html",
         _style_admin_context(
             _blank_form(), msg, "danger" if raw_msg == "missing" else "", False, user=user,
         ),
@@ -806,7 +817,7 @@ def wechat_styles(request):
 
 @login_required
 @require_POST
-def wechat_style_preview(request):
+def publish_style_preview(request):
     """按当前主题表单参数渲染示例或真实稿件，不写库。"""
     require_perm(request, "templates.manage", raise_exception=True)
     base = (request.POST.get("base") or "").strip()

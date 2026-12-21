@@ -16,8 +16,8 @@ COMMON = [
     "panel.html",
     "panel.css",
     "panel.js",
-    "page-bridge.js",
-    "wechat-content.js",
+    "adapters/wechat/content.js",
+    "adapters/wechat/page-bridge.js",
     "background.js",
     "icon-16.png",
     "icon-32.png",
@@ -33,19 +33,22 @@ def build(browser: str, manifest_name: str) -> Path:
         shutil.rmtree(out)
     out.mkdir(parents=True)
     for name in COMMON:
-        shutil.copyfile(ROOT / name, out / name)
+        source = ROOT / name
+        target = out / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
     shutil.copyfile(ROOT / manifest_name, out / "manifest.json")
     return out
 
 
 def build_xpi(source: Path) -> Path:
-    target = DIST / "wechat-bridge-firefox.xpi"
+    target = DIST / "content-bridge-firefox.xpi"
     if target.exists():
         target.unlink()
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(source.iterdir()):
+        for path in sorted(source.rglob("*")):
             if path.is_file():
-                archive.write(path, path.name)
+                archive.write(path, path.relative_to(source).as_posix())
     return target
 
 

@@ -1,24 +1,24 @@
 {% extends "base_bs6.html" %}
 {% load static %}
-{% block title %}{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}公众号主题管理{% endif %} · {{ site_name }}{% endblock %}
+{% block title %}{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}编发主题管理{% endif %} · {{ site_name }}{% endblock %}
 
 {% block head %}
-<link rel="stylesheet" href="{% static 'wechat_styles.css' %}?v={{ asset_version }}">
+<link rel="stylesheet" href="{% static 'publish_styles.css' %}?v={{ asset_version }}">
 {% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <div class="app-page-headline">
-    <h1 class="app-page-title">{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}公众号主题管理{% endif %}</h1>
-    <span class="app-page-sub">{% if editing %}先定正文，再按标题、段落与标记关键词逐层调整；留空即继承上一层{% else %}管理可复用的公众号排版主题{% endif %}</span>
+    <h1 class="app-page-title">{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}编发主题管理{% endif %}</h1>
+    <span class="app-page-sub">{% if editing %}先定正文，再按标题、段落与标记关键词逐层调整；留空即继承上一层{% else %}管理可复用的编发主题{% endif %}</span>
   </div>
   <div class="app-page-actions">
     {% if editing %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}">
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">
         <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回主题列表
       </a>
     {% else %}
-      <a class="btn-solid theme-primary btn-sm" href="{% url 'wechat_styles' %}?edit=new">
+      <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_styles' %}?edit=new">
         <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建主题
       </a>
     {% endif %}
@@ -27,13 +27,13 @@
         <i class="bi bi-puzzle me-1" aria-hidden="true"></i>扩展
       </button>
       <div class="menu">
-        <a class="menu-item" href="{% url 'wechat_guide' %}?guide=1">
+        <a class="menu-item" href="{% url 'publish_guide' %}?guide=1">
           <i class="bi bi-question-circle me-2" aria-hidden="true"></i>安装指引
         </a>
-        <a class="menu-item" href="{% url 'wechat_extension_download' 'firefox' %}" download>
+        <a class="menu-item" href="{% url 'publish_extension_download' 'firefox' %}" download>
           <i class="bi bi-download me-2" aria-hidden="true"></i>下载 Firefox 扩展（XPI）
         </a>
-        <a class="menu-item" href="{% url 'wechat_extension_download' 'chrome' %}" download>
+        <a class="menu-item" href="{% url 'publish_extension_download' 'chrome' %}" download>
           <i class="bi bi-download me-2" aria-hidden="true"></i>下载 Chrome / Edge 扩展（ZIP）
         </a>
       </div>
@@ -46,8 +46,8 @@
 {% endif %}
 
 {% if editing %}
-<form method="post" action="{% url 'wechat_styles' %}" id="styleForm" novalidate
-      data-bs-validate data-ws-preview-url="{% url 'wechat_style_preview' %}">
+<form method="post" action="{% url 'publish_styles' %}" id="styleForm" novalidate
+      data-bs-validate data-ws-preview-url="{% url 'publish_style_preview' %}">
   {% csrf_token %}
   <input type="hidden" name="action" value="save">
   <input type="hidden" name="style_id" value="{{ form.id }}">
@@ -390,7 +390,7 @@
         <button type="submit" class="btn-solid theme-primary btn-sm">
           <i class="bi bi-check2 me-1" aria-hidden="true"></i>{% if form.id %}保存修改{% else %}保存主题{% endif %}
         </button>
-        <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}">取消</a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">取消</a>
         <button type="button" class="btn-outline theme-secondary btn-sm" id="wsResetAll">
           <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>清空全部覆盖
         </button>
@@ -427,9 +427,9 @@
     </aside>
   </div>
 </form>
-{{ token_bases|json_script:"wechatPresetTokenBases" }}
-{{ element_base|json_script:"wechatElementBase" }}
-{{ marker_base|json_script:"wechatMarkerBase" }}
+{{ token_bases|json_script:"publishPresetTokenBases" }}
+{{ element_base|json_script:"publishElementBase" }}
+{{ marker_base|json_script:"publishMarkerBase" }}
 {% else %}
 <section class="app-list mb-4">
   <header class="app-list-head">
@@ -481,15 +481,15 @@
           </td>
           <td class="text-nowrap">
             <div class="d-flex flex-wrap align-items-center gap-1">
-              <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}?edit={{ s.id }}">编辑</a>
-              <a class="btn-outline theme-secondary btn-sm" href="{% url 'wechat_styles' %}?copy={{ s.id }}">复制</a>
-              <form method="post" action="{% url 'wechat_styles' %}" class="d-inline">
+              <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}?edit={{ s.id }}">编辑</a>
+              <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}?copy={{ s.id }}">复制</a>
+              <form method="post" action="{% url 'publish_styles' %}" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle">
                 <input type="hidden" name="style_id" value="{{ s.id }}">
                 <button type="submit" class="btn-outline theme-secondary btn-sm">{% if s.enabled %}停用{% else %}启用{% endif %}</button>
               </form>
-              <form method="post" action="{% url 'wechat_styles' %}" class="d-inline"
+              <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
                     data-confirm="确定删除主题「{{ s.name }}」吗？" data-danger>
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete">
@@ -528,6 +528,6 @@
 
 {% block scripts %}
 {% if editing %}
-<script src="{% static 'wechat_styles.js' %}?v={{ asset_version }}"></script>
+<script src="{% static 'publish_styles.js' %}?v={{ asset_version }}"></script>
 {% endif %}
 {% endblock %}

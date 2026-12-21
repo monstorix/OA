@@ -35,7 +35,7 @@ __pycache__/
 backups/
 
 # 内部扩展构建产物（可重新生成）
-extensions/wechat-bridge/dist/
+extensions/*/dist/
 
 # IDE/助手工作记忆（跨会话本地数据，不提交）
 .codebuddy/

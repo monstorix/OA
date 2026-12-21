@@ -1,4 +1,4 @@
-"""公众号排版集成测试：扩展指引/下载与极简主题管理。"""
+"""内容编发集成测试：扩展指引/下载与极简主题管理。"""
 
 from __future__ import annotations
 
@@ -58,26 +58,28 @@ def _manifest(blob: bytes) -> dict:
 
 
 def test_guide_renames_entry_and_shows_install_downloads(db):
-    _group("wx_guide", "公众号排版指引", {"docs.view", "docs.export", "api.manage", "templates.manage"})
+    _group("wx_guide", "内容编发指引", {"docs.view", "docs.export", "api.manage", "templates.manage"})
     user = OAUser.objects.create(username="__wx_guide__")
     rbac.set_user_group(user.id, "wx_guide")
     client = _client(user)
 
-    entry = client.get(reverse("wechat_guide"))
+    entry = client.get(reverse("publish_guide"))
     assert entry.status_code == 302
-    assert entry["Location"] == reverse("wechat_styles")
-    page = client.get(reverse("wechat_guide") + "?guide=1")
+    assert entry["Location"] == reverse("publish_styles")
+    page = client.get(reverse("publish_guide") + "?guide=1")
     assert page.status_code == 200
     body = page.content.decode()
-    assert "公众号排版" in body
+    assert "内容编发" in body
+    assert "公众号排版" not in body
     assert "<details" in body
     assert "微信主题" not in body
     assert "Firefox 扩展" in body
     assert "Chrome / Edge 扩展" in body
-    assert reverse("wechat_extension_download", args=["firefox"]) in body
-    assert reverse("wechat_extension_download", args=["chrome"]) in body
+    assert reverse("publish_extension_download", args=["firefox"]) in body
+    assert reverse("publish_extension_download", args=["chrome"]) in body
+    assert reverse("account_tokens") in body
     assert reverse("api_token_new") in body
-    assert reverse("wechat_styles") in body
+    assert reverse("publish_styles") in body
     # 最低浏览器版本来自扩展清单，不在模板里另写一份
     assert page.context["browser_min"]["firefox"] == "142.0"
     assert page.context["browser_min"]["chrome"] == "116"
@@ -86,25 +88,40 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
 
 
 def test_guide_for_non_manager_has_no_theme_settings_redirect(db):
-    _group("wx_guide_viewer", "公众号排版查看", {"docs.view", "docs.export"})
+    _group("wx_guide_viewer", "内容编发查看", {"docs.view", "docs.export"})
     user = OAUser.objects.create(username="__wx_guide_viewer__")
     rbac.set_user_group(user.id, "wx_guide_viewer")
     client = _client(user)
 
-    page = client.get(reverse("wechat_guide"))
+    page = client.get(reverse("publish_guide"))
     assert page.status_code == 200
     body = page.content.decode()
     assert "Firefox 扩展" in body
-    assert reverse("wechat_extension_download", args=["firefox"]) in body
+    assert reverse("publish_extension_download", args=["firefox"]) in body
+    assert reverse("account_tokens") in body
+
+
+def test_legacy_wechat_paths_redirect_to_publish(db):
+    client = Client(HTTP_HOST="localhost")
+    for old, expected in (
+        ("/wechat/", "/publish/"),
+        ("/wechat/styles/?edit=new", "/publish/styles/?edit=new"),
+        ("/wechat/extension/firefox/download/", "/publish/extension/firefox/download/"),
+    ):
+        response = client.get(old)
+        assert response.status_code == 302
+        assert response["Location"] == expected
 
 
 def test_wechat_nav_follows_rundown():
     from core.context_processors import NAV_SECTIONS
 
     content = next(item for item in NAV_SECTIONS if item["key"] == "content")
-    keys = [entry[0] for entry in content["items"]]
-    assert keys.index("wechat_guide") > keys.index("rd_list")
-    assert keys.index("wechat_guide") > keys.index("scores")
+    entry = next(item for item in content["items"] if item[0] == "publish_guide")
+    assert entry[1] == "内容编发" and entry[2] == "bi-send"
+    keys = [item[0] for item in content["items"]]
+    assert keys.index("publish_guide") > keys.index("rd_list")
+    assert keys.index("publish_guide") > keys.index("scores")
 
 
 def test_extension_download_is_packaged_and_patches_host_permissions(db):
@@ -114,25 +131,32 @@ def test_extension_download_is_packaged_and_patches_host_permissions(db):
     client = _client(user)
 
     for browser, suffix in (("firefox", ".xpi"), ("chrome", ".zip")):
-        response = client.get(reverse("wechat_extension_download", args=[browser]))
+        response = client.get(reverse("publish_extension_download", args=[browser]))
         assert response.status_code == 200
         assert response["Content-Disposition"].startswith("attachment;")
         assert response["Cache-Control"] == "no-store"
         assert response["Content-Disposition"].endswith(suffix + '"')
         names, manifest = _manifest(response.content)
-        for required in ("panel.html", "panel.js", "page-bridge.js", "wechat-content.js", "background.js"):
+        for required in (
+            "panel.html", "panel.js", "background.js",
+            "adapters/wechat/content.js", "adapters/wechat/page-bridge.js",
+            "icon-16.png", "icon-128.png",
+        ):
             assert required in names
+        assert manifest["name"] == "OA 编发助手"
+        if browser == "firefox":
+            assert manifest["browser_specific_settings"]["gecko"]["id"] == "oa-content-bridge@internal.local"
         assert "http://localhost/*" in manifest["host_permissions"]
         assert "https://mp.weixin.qq.com/*" in manifest["host_permissions"]
         assert "http://192.168.1.89/*" not in manifest["host_permissions"]
         assert manifest["optional_host_permissions"] == ["http://*/*", "https://*/*"]
         content_scripts = manifest["content_scripts"]
-        assert content_scripts[0]["js"] == ["page-bridge.js"] and content_scripts[0].get("world") == "MAIN"
-        assert content_scripts[1]["js"] == ["wechat-content.js"]
+        assert content_scripts[0]["js"] == ["adapters/wechat/page-bridge.js"] and content_scripts[0].get("world") == "MAIN"
+        assert content_scripts[1]["js"] == ["adapters/wechat/content.js"]
 
-    assert client.get(reverse("wechat_extension_download", args=["safari"])).status_code == 404
+    assert client.get(reverse("publish_extension_download", args=["safari"])).status_code == 404
     assert Client(HTTP_HOST="localhost").get(
-        reverse("wechat_extension_download", args=["firefox"])).status_code in (301, 302)
+        reverse("publish_extension_download", args=["firefox"])).status_code in (301, 302)
 
 
 def test_docs_edit_entry_points_to_guide(db):
@@ -145,29 +169,30 @@ def test_docs_edit_entry_points_to_guide(db):
     response = client.get(reverse("docs_edit", args=[doc.id]))
     assert response.status_code == 200
     body = response.content.decode()
-    assert reverse("wechat_guide") in body
-    assert "公众号排版" in body
+    assert reverse("publish_guide") in body
+    assert "内容编发" in body
+    assert "公众号排版" not in body
     assert "wechat_workbench" not in body
 
 
 def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
-    _group("wx_theme_admin", "公众号主题管理", {
+    _group("wx_theme_admin", "编发主题管理", {
         "docs.view", "docs.export", "templates.manage",
     })
     admin = OAUser.objects.create(username="__wx_theme_admin__")
     rbac.set_user_group(admin.id, "wx_theme_admin")
     client = _client(admin)
 
-    listing = client.get(reverse("wechat_styles"))
+    listing = client.get(reverse("publish_styles"))
     assert listing.status_code == 200
     assert "主题列表" in listing.content.decode()
     assert "新建主题" in listing.content.decode()
     listing_body = listing.content.decode()
     assert "安装指引" in listing_body
-    assert reverse("wechat_extension_download", args=["firefox"]) in listing_body
-    assert reverse("wechat_extension_download", args=["chrome"]) in listing_body
+    assert reverse("publish_extension_download", args=["firefox"]) in listing_body
+    assert reverse("publish_extension_download", args=["chrome"]) in listing_body
 
-    new_page = client.get(reverse("wechat_styles") + "?edit=new")
+    new_page = client.get(reverse("publish_styles") + "?edit=new")
     assert new_page.status_code == 200
     token_keys = {
         token["key"]
@@ -180,9 +205,9 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     }
     html = new_page.content.decode()
     assert 'name="token_body_size"' in html
-    assert "wechatPresetTokenBases" in html
-    assert "wechatElementBase" in html
-    assert "wechatMarkerBase" in html
+    assert "publishPresetTokenBases" in html
+    assert "publishElementBase" in html
+    assert "publishMarkerBase" in html
     assert "wechatPresetElementBases" not in html
     assert 'data-bs-validate' in html and 'novalidate' in html
     assert 'id="wsResetAll"' in html and 'id="wsTokenResetAll"' not in html
@@ -193,7 +218,7 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert 'name="element_p_line_height"' in html
     assert "wechatPresetElementBases" not in html
 
-    saved = client.post(reverse("wechat_styles"), {
+    saved = client.post(reverse("publish_styles"), {
         "action": "save", "name": "极简主题", "base": "standard",
         "sortno": "1", "enabled": "1",
         "token_body_size": "18px", "token_text_color": "#123456",
@@ -205,7 +230,7 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
         "body_size": "18px", "text_color": "#123456", "title_align": "center",
     }
 
-    edit_page = client.get(reverse("wechat_styles") + "?edit=%d" % theme.id)
+    edit_page = client.get(reverse("publish_styles") + "?edit=%d" % theme.id)
     tokens = {
         token["key"]: token
         for group in edit_page.context["token_groups"] for token in group["tokens"]
@@ -214,14 +239,14 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert tokens["text_color"]["swatch"] == "#123456"
     assert tokens["title_align"]["value"] == "center"
 
-    response = client.post(reverse("wechat_styles"), {
+    response = client.post(reverse("publish_styles"), {
         "action": "toggle", "style_id": str(theme.id),
     })
     assert response.status_code == 302
     theme.refresh_from_db()
     assert theme.enabled is False
 
-    response = client.post(reverse("wechat_styles"), {
+    response = client.post(reverse("publish_styles"), {
         "action": "delete", "style_id": str(theme.id),
     })
     assert response.status_code == 302
@@ -230,11 +255,11 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     _group("wx_theme_forbidden", "无主题权限", {"docs.view", "docs.export"})
     other = OAUser.objects.create(username="__wx_theme_no__")
     rbac.set_user_group(other.id, "wx_theme_forbidden")
-    assert _client(other).get(reverse("wechat_styles")).status_code == 403
+    assert _client(other).get(reverse("publish_styles")).status_code == 403
 
 
 def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
-    _group("wx_theme_copy", "公众号主题复制", {
+    _group("wx_theme_copy", "编发主题复制", {
         "docs.view", "docs.export", "templates.manage",
     })
     admin = OAUser.objects.create(username="__wx_theme_copy__")
@@ -242,7 +267,7 @@ def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
     theme = _theme("复制源主题", tokens={"text_color": "#123456"})
     client = _client(admin)
 
-    response = client.get(reverse("wechat_styles") + "?copy=%d" % theme.id)
+    response = client.get(reverse("publish_styles") + "?copy=%d" % theme.id)
     assert response.status_code == 200
     assert response.context["editing"] is True
     assert response.context["form"]["id"] == ""
@@ -251,7 +276,7 @@ def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
     # 提示条统一走 _flash.html（图标 + 正文容器 + 关闭按钮）
     body = response.content.decode()
     assert "app-alert-icon" in body and "app-alert-body" in body
-    draft = client.post(reverse("wechat_styles"), {
+    draft = client.post(reverse("publish_styles"), {
         "action": "save", "name": "复制主题（副本）", "base": "standard",
         "sortno": "1", "enabled": "1", "token_text_color": "#123456",
     })
@@ -264,7 +289,7 @@ def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
 def test_theme_preview_permission_and_real_doc_scope(db):
     from core.output import wechat
 
-    _group("wx_preview_admin", "公众号主题预览", {
+    _group("wx_preview_admin", "编发主题预览", {
         "docs.view", "docs.edit.own", "docs.export", "templates.manage",
     })
     admin = OAUser.objects.create(username="__wx_preview__")
@@ -274,12 +299,12 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     outsider = _doc(other_user, "无权预览稿件", "<p>秘密内容</p>")
     client = _client(admin)
 
-    page = client.get(reverse("wechat_styles") + "?edit=new")
+    page = client.get(reverse("publish_styles") + "?edit=new")
     assert page.status_code == 200
     assert own.id in {item["id"] for item in page.context["preview_docs"]}
     assert outsider.id not in {item["id"] for item in page.context["preview_docs"]}
 
-    preview = client.post(reverse("wechat_style_preview"), {
+    preview = client.post(reverse("publish_style_preview"), {
         "base": "standard", "doc_id": str(own.id),
         "token_text_color": "#123456",
     })
@@ -289,7 +314,7 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     assert "<script>" not in preview.json()["html"]
     assert preview["Cache-Control"] == "no-store"
 
-    hidden = client.post(reverse("wechat_style_preview"), {
+    hidden = client.post(reverse("publish_style_preview"), {
         "base": "standard", "doc_id": str(outsider.id),
     })
     assert hidden.status_code == 404
@@ -300,15 +325,15 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     no_export = OAUser.objects.create(username="__wx_prev_noexp__")
     rbac.set_user_group(no_export.id, "wx_preview_noexport")
     denied_client = _client(no_export)
-    denied = denied_client.post(reverse("wechat_style_preview"), {
+    denied = denied_client.post(reverse("publish_style_preview"), {
         "base": "standard", "doc_id": str(own.id),
     })
     assert denied.status_code == 403
-    no_export_page = denied_client.get(reverse("wechat_styles") + "?edit=new")
+    no_export_page = denied_client.get(reverse("publish_styles") + "?edit=new")
     assert no_export_page.status_code == 200
     assert no_export_page.context["preview_docs"] == []
 
-    denied_manage = client.post(reverse("wechat_style_preview"), {
+    denied_manage = client.post(reverse("publish_style_preview"), {
         "base": "standard", "token_body_size": "18px",
     })
     assert denied_manage.status_code == 200
@@ -326,7 +351,7 @@ def test_theme_marker_styles_save_and_validate(db):
     _group("wx_marker", "标记主题", {"docs.view", "docs.export", "templates.manage"})
     rbac.set_user_group(user.id, "wx_marker")
     client = _client(user)
-    response = client.post(reverse("wechat_styles"), {
+    response = client.post(reverse("publish_styles"), {
         "action": "save", "style_id": str(style.id), "name": "标记主题",
         "base": "standard", "sortno": "1", "enabled": "1",
         "marker_variant__导语": "soft", "marker_background__导语": "#eef4fb",
@@ -341,7 +366,7 @@ def test_theme_marker_styles_save_and_validate(db):
     assert style.markers["同期声"]["variant"] == "bar"
     assert style.markers["同期声"]["accent"] == "#ff0000"
 
-    bad = client.post(reverse("wechat_styles"), {
+    bad = client.post(reverse("publish_styles"), {
         "action": "save", "style_id": str(style.id), "name": "标记主题",
         "base": "standard", "sortno": "1", "enabled": "1",
         "marker_variant__导语": "soft", "marker_background__导语": "red",
@@ -360,7 +385,7 @@ def test_unicode_digits_do_not_500_theme_or_api(db):
     _group("wx_digit", "数字", {"docs.view", "docs.export", "templates.manage", "api.manage"})
     rbac.set_user_group(user.id, "wx_digit")
     client = _client(user)
-    response = client.post(reverse("wechat_styles"), {
+    response = client.post(reverse("publish_styles"), {
         "action": "save", "style_id": str(style.id), "name": "数字主题",
         "base": "standard", "sortno": "1", "enabled": "1",
         "tags": "²",
@@ -376,8 +401,8 @@ def test_guide_requires_wechat_permission(db):
     _group("wx_noperm", "无排版权限", {"docs.view"})
     rbac.set_user_group(user.id, "wx_noperm")
     client = _client(user)
-    assert client.get(reverse("wechat_guide")).status_code == 403
-    assert client.get(reverse("wechat_extension_download", args=["firefox"])).status_code == 403
+    assert client.get(reverse("publish_guide")).status_code == 403
+    assert client.get(reverse("publish_extension_download", args=["firefox"])).status_code == 403
 
 
 def test_theme_preview_applies_marker_keyword_styles(db):
@@ -385,7 +410,7 @@ def test_theme_preview_applies_marker_keyword_styles(db):
     _group("wx_marker_preview", "预览", {"docs.view", "docs.export", "templates.manage"})
     rbac.set_user_group(user.id, "wx_marker_preview")
     client = _client(user)
-    response = client.post(reverse("wechat_style_preview"), {
+    response = client.post(reverse("publish_style_preview"), {
         "base": "standard",
         "marker_variant__导语": "soft",
         "marker_background__导语": "#eef4fb",
@@ -420,7 +445,7 @@ def test_theme_elements_and_custom_marker_save_and_preview(db):
         "marker_text_color__关注": "#0055aa",
         "marker_bold__关注": "1",
     }
-    response = client.post(reverse("wechat_styles"), data)
+    response = client.post(reverse("publish_styles"), data)
     assert response.status_code == 302
     style = WeChatStyle.objects.get(name="元素主题")
     assert style.elements == {
@@ -432,7 +457,7 @@ def test_theme_elements_and_custom_marker_save_and_preview(db):
         "bold": True, "font_size": "17px", "text_color": "#0055aa",
     }
 
-    edit = client.get(reverse("wechat_styles") + "?edit=%d" % style.id)
+    edit = client.get(reverse("publish_styles") + "?edit=%d" % style.id)
     assert edit.status_code == 200
     items = {
         item["key"]: item
@@ -448,7 +473,7 @@ def test_theme_elements_and_custom_marker_save_and_preview(db):
     assert rows["关注"]["text_color"] == "#0055aa"
     assert rows["导语"]["removable"] is False
 
-    preview = client.post(reverse("wechat_style_preview"), data)
+    preview = client.post(reverse("publish_style_preview"), data)
     assert preview.status_code == 200
     html = preview.json()["html"]
     assert "这是关键词「关注」的标记块预览。" in html
@@ -458,7 +483,7 @@ def test_theme_elements_and_custom_marker_save_and_preview(db):
     assert "font-size:24px;" in html
     assert "color:#ff0000;" in html
 
-    bad = client.post(reverse("wechat_styles"), {
+    bad = client.post(reverse("publish_styles"), {
         "action": "save", "name": "坏标签主题", "base": "standard",
         "sortno": "1", "enabled": "1",
         "marker_variant__bad keyword": "soft",

@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "OA 公众号排版",
-  "version": "2.4.0",
+  "name": "OA 编发助手",
+  "version": "3.0.0",
   "minimum_chrome_version": "116",
-  "description": "在公众号编辑器中从 OA 检索稿件、应用主题并插入标题与正文。",
+  "description": "在受支持的编辑器中从 OA 检索稿件、套用编发主题并插入标题与正文（当前支持公众号）。",
   "icons": {
     "16": "icon-16.png",
     "32": "icon-32.png",
@@ -26,13 +26,12 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "OA 公众号排版",
+    "default_title": "OA 编发助手",
     "default_icon": {
       "16": "icon-16.png",
       "32": "icon-32.png",
       "48": "icon-48.png",
-      "96": "icon-96.png",
-      "128": "icon-128.png"
+      "96": "icon-96.png"
     }
   },
   "side_panel": {
@@ -44,7 +43,7 @@
         "https://mp.weixin.qq.com/*"
       ],
       "js": [
-        "page-bridge.js"
+        "adapters/wechat/page-bridge.js"
       ],
       "run_at": "document_idle",
       "world": "MAIN"
@@ -54,7 +53,7 @@
         "https://mp.weixin.qq.com/*"
       ],
       "js": [
-        "wechat-content.js"
+        "adapters/wechat/content.js"
       ],
       "run_at": "document_idle"
     }

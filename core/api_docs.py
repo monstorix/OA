@@ -115,7 +115,7 @@ def openapi(request):
             {"name": "稿件", "description": "稿件列表、元数据与正文"},
             {"name": "串联单", "description": "串联单列表与详情"},
             {"name": "字典", "description": "栏目与标签等只读字典"},
-            {"name": "公众号排版", "description": "供内部浏览器扩展使用的主题与渲染接口"},
+            {"name": "内容编发", "description": "供浏览器扩展使用的内容编发主题与渲染接口"},
         ],
         "security": [{"bearerAuth": []}],
         "paths": {
@@ -400,15 +400,15 @@ def openapi(request):
                     },
                 }
             },
-            "/api/v1/wechat/themes": {
+            "/api/v1/themes": {
                 "get": {
-                    "tags": ["公众号排版"],
-                    "summary": "读取启用的公众号主题",
-                    "description": "只返回主题 key/label/builtin；CSS 编译与 tokens 不暴露给扩展。",
-                    "operationId": "listWechatThemes",
+                    "tags": ["内容编发"],
+                    "summary": "读取启用的编发主题",
+                    "description": "只返回主题 key/label/builtin；CSS 编译与 tokens 不暴露给扩展。旧路径 /api/v1/wechat/themes 兼容保留。",
+                    "operationId": "listThemes",
                     "x-oa-scopes": [SCOPE_DOCS_READ],
                     "responses": {
-                        "200": _ok("WechatThemeListResponse", example={
+                        "200": _ok("ThemeListResponse", example={
                             "ok": True,
                             "data": {"items": [
                                 {"key": "standard", "label": "标准图文", "builtin": True},
@@ -418,15 +418,15 @@ def openapi(request):
                     },
                 }
             },
-            "/api/v1/wechat/render": {
+            "/api/v1/render": {
                 "post": {
-                    "tags": ["公众号排版"],
-                    "summary": "渲染公众号排版 HTML",
+                    "tags": ["内容编发"],
+                    "summary": "渲染编发 HTML",
                     "description": (
                         "扩展按当前 token 可见范围读取单篇稿件，按主题与过滤参数返回内联样式 "
-                        "`body_html`；不接收客户端任意正文/CSS，不写库。"
+                        "`body_html`；不接收客户端任意正文/CSS，不写库。旧路径 /api/v1/wechat/render 兼容保留。"
                     ),
-                    "operationId": "renderWechatDoc",
+                    "operationId": "renderDoc",
                     "x-oa-scopes": [SCOPE_DOCS_READ, SCOPE_DOCS_TEXT],
                     "requestBody": {
                         "required": True,
@@ -449,7 +449,7 @@ def openapi(request):
                         },
                     },
                     "responses": {
-                        "200": _ok("WechatRenderResponse", example={
+                        "200": _ok("RenderResponse", example={
                             "ok": True,
                             "data": {
                                 "title": "测试稿件",
@@ -477,7 +477,7 @@ def openapi(request):
                 }
             },
             "schemas": {
-                "WechatThemeListResponse": {
+                "ThemeListResponse": {
                     "type": "object",
                     "required": ["ok", "data"],
                     "properties": {
@@ -500,7 +500,7 @@ def openapi(request):
                         },
                     },
                 },
-                "WechatRenderResponse": {
+                "RenderResponse": {
                     "type": "object",
                     "required": ["ok", "data"],
                     "properties": {
@@ -799,6 +799,17 @@ def openapi(request):
             },
         },
     }
+    # 旧 `/api/v1/wechat/*` 兼容别名：保留相同描述并标记 deprecated。
+    for old_path, new_path in (
+        ("/api/v1/wechat/themes", "/api/v1/themes"),
+        ("/api/v1/wechat/render", "/api/v1/render"),
+    ):
+        for method, operation in spec["paths"][new_path].items():
+            spec["paths"].setdefault(old_path, {})[method] = {
+                **operation,
+                "deprecated": True,
+                "operationId": operation["operationId"] + "Legacy",
+            }
     return JsonResponse(
         spec,
         json_dumps_params={"ensure_ascii": False, "indent": 2},

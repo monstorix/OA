@@ -120,8 +120,12 @@ def test_public_api_docs_page_and_openapi(db):
     assert "/api/v1/rundowns" in spec["paths"]
     assert "/api/v1/rundown-cols" in spec["paths"]
     assert "/api/v1/tags" in spec["paths"]
-    assert "/api/v1/wechat/themes" in spec["paths"]
-    assert "/api/v1/wechat/render" in spec["paths"]
+    assert "/api/v1/themes" in spec["paths"]
+    assert "/api/v1/render" in spec["paths"]
+    assert spec["paths"]["/api/v1/wechat/themes"]["get"]["deprecated"] is True
+    assert spec["paths"]["/api/v1/wechat/render"]["post"]["deprecated"] is True
+    tags = [item["name"] for item in spec["tags"]]
+    assert "内容编发" in tags and "公众号排版" not in tags
     params = spec["paths"]["/api/v1/docs/{doc_id}/content"]["get"]["parameters"]
     assert any(item["name"] == "format" for item in params)
 
@@ -254,13 +258,13 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
         enabled=True, sortno=1, created_at=datetime.now(), updated_at=datetime.now(),
     )
     client = _client(token)
-    themes = client.get("/api/v1/wechat/themes")
+    themes = client.get("/api/v1/themes")
     assert themes.status_code == 200
     keys = [item["key"] for item in _body(themes)["data"]["items"]]
     assert "standard" in keys and ("custom:%d" % theme.id) in keys
     assert all("tokens" not in item for item in _body(themes)["data"]["items"])
 
-    response = client.post("/api/v1/wechat/render", {
+    response = client.post("/api/v1/render", {
         "doc_id": str(sample["doc"].id),
         "theme": "custom:%d" % theme.id,
         "strip": "1",
@@ -275,7 +279,7 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
     assert data["theme"]["key"] == "custom:%d" % theme.id
     assert data["source"]["id"] == sample["doc"].id
 
-    stripped = client.post("/api/v1/wechat/render", {
+    stripped = client.post("/api/v1/render", {
         "doc_id": str(sample["doc"].id), "strip": "1",
     })
     assert stripped.status_code == 200
@@ -284,17 +288,25 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
     assert "施工现场" in plain["body_html"]
     assert plain["stats"]["marker_stripped"] == 1
 
-    bad = client.post("/api/v1/wechat/render", {
+    bad = client.post("/api/v1/render", {
         "doc_id": str(sample["doc"].id), "exclude_roles": ["unknown"],
     })
     assert bad.status_code == 400
 
     raw, _obj = create_token("只读扩展主题", ["docs.read"])
     read_only = _client(raw)
-    assert read_only.get("/api/v1/wechat/themes").status_code == 200
-    assert read_only.post("/api/v1/wechat/render", {
+    assert read_only.get("/api/v1/themes").status_code == 200
+    assert read_only.post("/api/v1/render", {
         "doc_id": str(sample["doc"].id),
     }).status_code == 403
+
+    # 旧 /api/v1/wechat/* 路径保留兼容并返回 Deprecation 头
+    legacy = client.get("/api/v1/wechat/themes")
+    assert legacy.status_code == 200 and legacy["Deprecation"] == "true"
+    legacy_render = client.post("/api/v1/wechat/render", {
+        "doc_id": str(sample["doc"].id),
+    })
+    assert legacy_render.status_code == 200 and legacy_render["Deprecation"] == "true"
 
 
 def test_wechat_render_ignores_extension_origin_csrf(db, token, sample):
@@ -304,7 +316,7 @@ def test_wechat_render_ignores_extension_origin_csrf(db, token, sample):
     for origin in ("moz-extension://4e4364e1-cd9a-48e1-b8f8-8def7df9605b",
                    "chrome-extension://abcdefghijklmnopabcdefghijklmnop"):
         response = client.post(
-            "/api/v1/wechat/render",
+            "/api/v1/render",
             {"doc_id": str(sample["doc"].id), "strip": "1"},
             HTTP_ORIGIN=origin,
         )
@@ -320,7 +332,7 @@ def test_extension_origin_preflight_allows_bearer_api(db):
     for origin in ("moz-extension://4e4364e1-cd9a-48e1-b8f8-8def7df9605b",
                    "chrome-extension://abcdefghijklmnopabcdefghijklmnop"):
         response = client.options(
-            "/api/v1/wechat/themes",
+            "/api/v1/themes",
             HTTP_ORIGIN=origin,
             HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
             HTTP_ACCESS_CONTROL_REQUEST_HEADERS="authorization",
@@ -332,7 +344,7 @@ def test_extension_origin_preflight_allows_bearer_api(db):
         assert response["Vary"] == "Origin"
 
     web = client.options(
-        "/api/v1/wechat/themes",
+        "/api/v1/themes",
         HTTP_ORIGIN="https://example.com",
         HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
     )
@@ -340,7 +352,7 @@ def test_extension_origin_preflight_allows_bearer_api(db):
     assert "Access-Control-Allow-Origin" not in web
 
     private = client.options(
-        "/api/v1/wechat/themes",
+        "/api/v1/themes",
         HTTP_ORIGIN="chrome-extension://abcdefghijklmnopabcdefghijklmnop",
         HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
         HTTP_ACCESS_CONTROL_REQUEST_PRIVATE_NETWORK="true",

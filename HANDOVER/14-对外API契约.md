@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）；**v1.8 内容编发中立路径（/themes、/render）与旧路径兼容别名已实现**（2026-12-21）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -278,15 +278,17 @@ token 的 `data_scope.rundowns` 受限时，只返回可见串联单涉及的栏
 `kind`：1 平台 / 2 类型 / 3 专栏，可用 `?kind=` 过滤。
 token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
 
-#### 3.5.4 微信排版扩展接口（v1.6）
+#### 3.5.4 内容编发扩展接口（v1.6 引入，v1.8 中立路径）
 
-- `GET /api/v1/wechat/themes`：scope `docs.read`；返回启用主题的 `key/label/builtin`，不返回内部 CSS/tokens。
-- `POST /api/v1/wechat/render`：scope `docs.read` + `docs.text`；接收表单
+- `GET /api/v1/themes`：scope `docs.read`；返回启用主题的 `key/label/builtin`，不返回内部 CSS/tokens。
+- `POST /api/v1/render`：scope `docs.read` + `docs.text`；接收表单
   `doc_id`、`theme`（内置 slug 或 `custom:<id>`，空为自动匹配）、`strip`（默认 1）、
   可选 `exclude_roles=lead|sync|scene|signature`。返回：
   `title`、`body_html`、`theme{key,label,manual}`、`source{id,title,ver,updated_at}`、
   `stats{image_count,table_count,link_count,marker_count,marker_stripped,empty}`。
-  不接收客户端任意正文/CSS，不写库；扩展再负责把标题/正文插入公众号编辑器。
+  不接收客户端任意正文/CSS，不写库；扩展再负责把标题/正文插入受支持的编辑器（当前公众号）。
+- 旧路径 `GET /api/v1/wechat/themes`、`POST /api/v1/wechat/render` 作为兼容别名保留，
+  响应头带 `Deprecation: true`，OpenAPI 标记 `deprecated`；新接入一律使用中立路径。
 
 ### 3.6 公共说明页与 OpenAPI
 

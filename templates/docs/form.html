@@ -57,10 +57,10 @@
       {% endif %}
       {% if 'docs.export' in permissions or 'templates.manage' in permissions %}
       <a class="btn-outline theme-secondary btn-sm"
-         href="{% url 'wechat_guide' %}"
+         href="{% url 'publish_guide' %}"
          target="_blank" rel="noopener"
-         title="打开公众号排版扩展的安装与使用指引">
-        <i class="bi bi-wechat me-1" aria-hidden="true"></i>公众号排版
+         title="打开内容编发扩展的安装与使用指引">
+        <i class="bi bi-send me-1" aria-hidden="true"></i>内容编发
       </a>
       {% endif %}
       {% if 'docs.export' in permissions %}

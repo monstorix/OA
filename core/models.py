@@ -982,7 +982,7 @@ class DocCleanLog(models.Model):
 
 
 class WeChatStyle(models.Model):
-    """公众号排版主题：在内置预设上覆盖全局参数、元素样式与标记块样式。
+    """编发主题：在内置预设上覆盖全局参数、元素样式与标记块样式。
 
     `tokens` 保存全局参数，`elements` 按标题/段落等元素保存属性级覆盖，未填写
     的项继承全局正文与 `base` 预设；`markers` 按关键词保存分块样式（色块、

@@ -400,10 +400,17 @@ def rundown_detail(request, rundown_id: int):
     )
 
 
+def _deprecated_alias(request, response):
+    """旧 `/api/v1/wechat/*` 兼容路径在响应头标记弃用。"""
+    if request.path.startswith("/api/v1/wechat/"):
+        response["Deprecation"] = "true"
+    return response
+
+
 @api_endpoint(SCOPE_DOCS_READ)
-def wechat_themes_list(request):
-    """扩展主题列表：只返回展示字段，样式编译仍在服务端。"""
-    return envelope({
+def themes_list(request):
+    """编发主题列表：只返回展示字段，样式编译仍在服务端。"""
+    return _deprecated_alias(request, envelope({
         "items": [
             {
                 "key": row["slug"],
@@ -412,12 +419,12 @@ def wechat_themes_list(request):
             }
             for row in wechat_themes.options()
         ]
-    })
+    }))
 
 
 @api_endpoint(SCOPE_DOCS_READ, SCOPE_DOCS_TEXT, methods=("POST",))
-def wechat_render(request):
-    """扩展渲染端点：按稿件 + 主题 + 过滤参数返回内联样式 HTML。"""
+def render_doc(request):
+    """编发渲染端点：按稿件 + 主题 + 过滤参数返回内联样式 HTML。"""
     raw_id = (request.POST.get("doc_id") or "").strip()
     try:
         doc_id = int(raw_id)
@@ -456,7 +463,7 @@ def wechat_render(request):
         exclude_roles=exclude_roles,
         label=style["label"],
     )
-    return envelope({
+    return _deprecated_alias(request, envelope({
         "title": doc.title or "",
         "body_html": result["body_html"],
         "theme": {
@@ -479,4 +486,4 @@ def wechat_render(request):
             "duplicate_title_removed": result.get("duplicate_title_removed", 0),
             "empty": result["empty"],
         },
-    })
+    }))

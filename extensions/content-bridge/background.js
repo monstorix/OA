@@ -1,4 +1,4 @@
-/* OA 微信排版扩展后台：点击工具栏按钮打开侧边栏（Firefox）或侧边面板（Chrome）。 */
+/* OA 编发助手后台：点击工具栏按钮打开侧边栏（Firefox）或侧边面板（Chrome）。 */
 (function () {
   'use strict';
 

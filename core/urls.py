@@ -7,6 +7,7 @@ from core import (
     api_docs,
     apitoken_views,
     pat_views,
+    publish_views,
     review_views,
     roles_views,
     score_views,
@@ -24,7 +25,9 @@ urlpatterns = [
     path("myinfo/", account_views.myinfo_view, name="myinfo"),
     path("account/tokens/", pat_views.account_tokens, name="account_tokens"),
     path("docs/", include("core.docs_urls")),
-    path("wechat/", include("core.wechat_urls")),
+    path("publish/", include("core.publish_urls")),
+    path("wechat/", publish_views.legacy_wechat_redirect),
+    path("wechat/<path:rest>", publish_views.legacy_wechat_redirect),
     # 公开说明页与 OpenAPI 描述（不鉴权；真正的 /api/v1/ 仍校验 Bearer token）
     path("api/", api_docs.page, name="api_docs"),
     path("api/openapi.json", api_docs.openapi, name="api_openapi"),

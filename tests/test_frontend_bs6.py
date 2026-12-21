@@ -236,9 +236,9 @@ def test_flash_alert_conventions():
     assert "检测到旧版单文件模板" not in detail, "旧版模板提示应与列表头合并"
     assert "file.missing_default" in detail and "已回退系统内置版式" in detail
 
-    wechat_styles = _read(os.path.join(TEMPLATES, "wechat", "styles.html"))
-    assert "_flash.html" in wechat_styles, "公众号主题页提示条应复用 _flash.html"
-    assert "bi-x-circle{% else %}" not in wechat_styles, "公众号主题页不应手写提示条图标分支"
+    publish_styles = _read(os.path.join(TEMPLATES, "publish", "styles.html"))
+    assert "_flash.html" in publish_styles, "公众号主题页提示条应复用 _flash.html"
+    assert "bi-x-circle{% else %}" not in publish_styles, "公众号主题页不应手写提示条图标分支"
 
 
 @pytest.mark.unit
@@ -280,7 +280,7 @@ def test_editor_workbench_flex_height_constrains_long_content():
 def test_responsive_breakpoints_match_bs6():
     """响应式断点需按 BS6（lg=1024 / 2xl=1536）实现，不沿用 BS5 的 992/991.98。
 
-    覆盖全部页面级 CSS（app.css / rundown.css / wechat_styles.css 等），避免新增页面
+    覆盖全部页面级 CSS（app.css / rundown.css / publish_styles.css 等），避免新增页面
     绕开门禁继续写旧断点。
     """
     legacy_tokens = (
@@ -356,7 +356,7 @@ def test_forms_use_bs6_native_validation():
         ("account", "findpass.html"),
         ("account", "myinfo.html"),
         ("users", "form.html"),
-        ("wechat", "styles.html"),
+        ("publish", "styles.html"),
     ]
     with open(os.path.join(ROOT, "static", "vendor", "bootstrap6", "bootstrap.min.css"),
               encoding="utf-8") as fh:
@@ -723,7 +723,7 @@ def test_wechat_marker_rows_are_content_sized():
     `.ws-marker` 一旦带上 `height: 100%`，在 BS6 的 flex 列式 `.card-body` 里每行都会撑满
     整张卡片，第一行填满操作区后其余行以同样尺寸继续向下堆叠，直接把页面挤出可视区。
     """
-    css = _read(os.path.join(STATIC, "wechat_styles.css"))
+    css = _read(os.path.join(STATIC, "publish_styles.css"))
     for selector, body in RULE_RE.findall(css):
         if ".ws-marker" not in selector:
             continue
@@ -738,7 +738,7 @@ def test_wechat_preview_area_has_single_framed_box():
     舞台（`.ws-preview-stage`）再画边框/圆角/背景就成了卡片套卡片；同时 flex 居中
     叠加 `overflow: auto` 会让超宽内容的左侧溢出不可达。内置主题列表同理。
     """
-    css = _read(os.path.join(STATIC, "wechat_styles.css"))
+    css = _read(os.path.join(STATIC, "publish_styles.css"))
     for selector, body in RULE_RE.findall(css):
         sel = selector.strip().replace("\n", " ")
         if ".ws-preview-stage" in sel and ".ws-preview-paper" not in sel:

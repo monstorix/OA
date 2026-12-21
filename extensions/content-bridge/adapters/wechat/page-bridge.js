@@ -1,9 +1,9 @@
-/* 运行在公众号页面主世界（MAIN world）：把隔离内容脚本的请求转成官方 MP 编辑器 JSAPI 指令。 */
+/* 公众号适配器主世界桥接（MAIN world）：把隔离内容脚本的请求转成官方 MP 编辑器 JSAPI 指令。 */
 (function () {
   'use strict';
 
-  var REQUEST_SOURCE = 'oa-wechat-bridge';
-  var REPLY_SOURCE = 'oa-wechat-page-bridge';
+  var REQUEST_SOURCE = 'oa-content-bridge';
+  var REPLY_SOURCE = 'oa-content-page-bridge';
   var CALL_TIMEOUT_MS = 4000;
 
   function getJsApi() {

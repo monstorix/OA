@@ -1,4 +1,4 @@
-"""微信公众号主题解析：后台管理页与扩展 API 共用。"""
+"""编发主题解析：后台管理页与扩展 API 共用（模型暂保留 WeChatStyle 名称）。"""
 
 from __future__ import annotations
 

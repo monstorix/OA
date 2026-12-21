@@ -1,4 +1,4 @@
-"""公众号排版渲染器单测：纯标准库、无数据库、无网络。"""
+"""内容编发渲染器单测：纯标准库、无数据库、无网络。"""
 
 from __future__ import annotations
 
@@ -59,8 +59,8 @@ def test_images_become_placeholders_and_are_counted():
     result = wechat.render_article(
         "标题", '<p><img src="/media/a.jpg" alt="现场图"></p><figure><img src="/x.png"><figcaption>图注</figcaption></figure>')
     assert result["image_count"] == 2
-    assert "【图片：现场图（请在公众号后台重新上传）】" in result["html"]
-    assert "【图片：图片（请在公众号后台重新上传）】" in result["html"]
+    assert "【图片：现场图（请在编辑器后台重新上传）】" in result["html"]
+    assert "【图片：图片（请在编辑器后台重新上传）】" in result["html"]
     assert "图注" in result["html"]
     assert "<img" not in result["html"]
 

@@ -1,12 +1,12 @@
-/* 运行在公众号后台：接收侧边栏的渲染结果，填入标题/正文；不自动发布。 */
+/* 公众号适配器（隔离世界）：接收侧边栏的渲染结果，填入标题/正文；不自动发布。 */
 (function () {
   'use strict';
 
   var api = globalThis.browser || globalThis.chrome;
   if (!api || !api.runtime || !api.runtime.onMessage) { return; }
 
-  var REQUEST_SOURCE = 'oa-wechat-bridge';
-  var REPLY_SOURCE = 'oa-wechat-page-bridge';
+  var REQUEST_SOURCE = 'oa-content-bridge';
+  var REPLY_SOURCE = 'oa-content-page-bridge';
   var bridgeSeq = 0;
   var bridgeWaiters = {};
   var bridgeChecked = null;
@@ -468,7 +468,7 @@
       }
     }
     if (replace && hasContent) {
-      var ok = window.confirm('公众号正文已有内容，是否用 OA 排版整篇替换？');
+      var ok = window.confirm('公众号正文已有内容，是否用 OA 编发整篇替换？');
       if (!ok) { return { inserted: false, cancelled: true }; }
     }
 

@@ -1,4 +1,4 @@
-"""内部公众号排版扩展的静态契约：清单、面板结构与脚本约定。"""
+"""内部内容编发扩展（OA 编发助手）的静态契约：清单、面板结构与脚本约定。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXT = os.path.join(ROOT, "extensions", "wechat-bridge")
+EXT = os.path.join(ROOT, "extensions", "content-bridge")
 
 pytestmark = pytest.mark.unit
 
@@ -26,8 +26,16 @@ def test_manifests_declare_versions_and_minimum_browsers():
     firefox = _manifest("manifest.json")
     chrome = _manifest("manifest.chrome.json")
     assert firefox["version"] == chrome["version"]
+    assert firefox["name"] == "OA 编发助手" and chrome["name"] == "OA 编发助手"
+    assert "公众号" not in firefox["name"]
     gecko = firefox["browser_specific_settings"]["gecko"]
     assert gecko["strict_min_version"] == "142.0"
+    assert gecko["id"] == "oa-content-bridge@internal.local"
+    # 名称/面板标题中立；平台限定只出现在描述与适配器中
+    for manifest in (firefox, chrome):
+        assert manifest["action"]["default_title"] == "OA 编发助手"
+    assert firefox["sidebar_action"]["default_title"] == "OA 编发助手"
+    assert "受支持的编辑器" in firefox["description"]
     assert chrome["minimum_chrome_version"] == "116"
     # 站点地址由 OA 下载时按当前访问地址注入，仓库清单不写死开发/生产地址。
     for manifest in (firefox, chrome):
@@ -39,12 +47,15 @@ def test_manifests_declare_versions_and_minimum_browsers():
         assert "upgrade-insecure-requests" not in csp
         assert "script-src 'self'" in csp
         scripts = manifest["content_scripts"]
-        assert scripts[0]["js"] == ["page-bridge.js"] and scripts[0]["world"] == "MAIN"
-        assert scripts[1]["js"] == ["wechat-content.js"]
+        assert scripts[0]["js"] == ["adapters/wechat/page-bridge.js"] and scripts[0]["world"] == "MAIN"
+        assert scripts[1]["js"] == ["adapters/wechat/content.js"]
 
 
 def test_panel_markup_is_accessible_and_uses_hidden_attribute():
     html = _read("panel.html")
+    assert "<title>OA 编发助手</title>" in html
+    assert "<h1>OA 编发助手</h1>" in html
+    assert "公众号" not in html
     assert 'aria-controls="settingsBox"' in html
     assert 'id="setupWarning" hidden' in html
     assert 'id="pager" hidden' in html
@@ -53,6 +64,18 @@ def test_panel_markup_is_accessible_and_uses_hidden_attribute():
     assert 'id="panelVersion"' in html
     for name in ("panel.css", "panel.js"):
         assert name in html
+
+
+def test_extension_splits_platform_adapter():
+    firefox = _manifest("manifest.json")
+    scripts = [item["js"][0] for item in firefox["content_scripts"]]
+    assert scripts == ["adapters/wechat/page-bridge.js", "adapters/wechat/content.js"]
+    assert os.path.isfile(os.path.join(EXT, "adapters", "wechat", "content.js"))
+    assert os.path.isfile(os.path.join(EXT, "adapters", "wechat", "page-bridge.js"))
+    js = _read("panel.js")
+    assert "公众号编辑器" not in js
+    assert "mp.weixin.qq.com" in js  # 仍校验不要误填发布平台地址
+    assert "/api/v1/wechat/" not in js
 
 
 def test_panel_script_avoids_inline_styles_and_legacy_state_classes():
@@ -66,6 +89,8 @@ def test_panel_script_avoids_inline_styles_and_legacy_state_classes():
     assert "rendering" not in js
     assert "permissions.request" in js and "optional_host_permissions" in _manifest("manifest.json")
     assert "ensureOriginPermission" in js
+    assert "/api/v1/themes" in js and "/api/v1/render" in js
+    assert "activeEditorTab" in js and "activeWechatTab" not in js
 
 
 def test_manifests_declare_data_collection_and_icons():
@@ -85,8 +110,8 @@ def test_manifests_declare_data_collection_and_icons():
 
 
 def test_content_script_only_writes_real_editor_and_uses_official_api():
-    content = _read("wechat-content.js")
-    bridge = _read("page-bridge.js")
+    content = _read(os.path.join("adapters", "wechat", "content.js"))
+    bridge = _read(os.path.join("adapters", "wechat", "page-bridge.js"))
     assert "node.innerHTML =" not in content and "node.innerHTML=" not in content
     # 清理 HTML 取纯文本改用 DOMParser，避免 innerHTML 赋值触发 lint 警告与资源加载。
     assert "new DOMParser().parseFromString" in content
@@ -100,7 +125,7 @@ def test_content_script_only_writes_real_editor_and_uses_official_api():
 
 
 def test_title_insert_targets_visible_prosemirror_editor():
-    content = _read("wechat-content.js")
+    content = _read(os.path.join("adapters", "wechat", "content.js"))
     # 新版公众号标题是独立的 ProseMirror 编辑器；隐藏的 textarea#title 只是同步字段。
     assert "findTitleEditor" in content
     assert "title-editor__input" in content
@@ -130,7 +155,7 @@ def test_panel_separates_workspace_settings_and_uses_oa_surface_tokens():
 
 def test_panel_requests_descending_docs_and_guards_double_insert():
     js = _read("panel.js")
-    content = _read("wechat-content.js")
+    content = _read(os.path.join("adapters", "wechat", "content.js"))
     assert "params.append('sort', 'id')" in js
     assert "params.append('dir', 'desc')" in js
     assert "params.append('page_size', '30')" in js
