@@ -13,7 +13,8 @@ api_secret = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 # 未设置时使用清单里的默认值 oa-content-bridge@internal.local。
 # gecko_id = "oa-content-bridge@your-org.example"
 
-# 可选：单次签名等待上限（秒），默认 120，范围 10-900。
+# 可选：验证与审批两个阶段各自的等待上限（秒），默认 120，范围 10-900。
+# 两阶段合计最长约 2 倍该值；外层子进程超时按 2 * timeout_seconds + 30 设置。
 # timeout_seconds = 120
 
 # 可选：web-ext 可执行文件路径；默认从 PATH 查找 web-ext，也可用 OA_WEB_EXT_BIN 指定。

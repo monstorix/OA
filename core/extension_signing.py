@@ -10,8 +10,13 @@
 - 凭据仅通过子进程环境变量传入 web-ext，**不放进命令行参数**，且禁用 web-ext
   自身配置发现，避免误用本机共享配置或把密钥暴露在 `ps` 输出里。
 - 签名产物按“待签名包内容 SHA-256”缓存在本机私有目录（默认
-  ``var/extension-signing``，目录 0700 / 文件 0600）。同一版本/内容只向 Mozilla
-  提交一次；扩展内容或站点来源变化会得到新的缓存键，需要同步升级清单版本号。
+  ``var/extension-signing``，目录 0700 / 文件 0600）。签名成功并写入缓存后，
+  同一指纹的内容直接复用、不再提交；扩展内容或站点来源变化会得到新的缓存键，
+  需要同步升级清单版本号。
+- ``web-ext sign --channel unlisted`` 本身会向 Mozilla AMO 提交扩展：unlisted
+  仅表示不公开上架，仍会在开发者账号的 AMO 后台生成/更新未公开版本；若提交后
+  本地等待超时或下载签名包失败，AMO 上可能已存在该版本，重试前应先核对 AMO
+  并提升清单版本号。
 - 若多个 OA 实例各自使用自己的 AMO 账号签名，应在配置中为各实例设置不同的
   ``gecko_id``，否则同一扩展 ID 只能归属首个提交的 AMO 账号，其他实例会被拒绝。
 """
@@ -366,14 +371,18 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=config.timeout_seconds + 30,
+                # web-ext 会先后等待构建校验（--timeout）与 AMO 审批
+                # （--approval-timeout），两阶段各自可用满 timeout_seconds；
+                # 外层子进程超时必须覆盖两阶段之和，再加少量收尾余量。
+                timeout=config.timeout_seconds * 2 + 30,
                 check=False,
             )
         except FileNotFoundError as exc:
             raise SigningError("无法启动 web-ext：未找到可执行文件") from exc
         except subprocess.TimeoutExpired as exc:
             raise SigningError(
-                "web-ext 签名超时（%d 秒），请稍后重试或检查外网连通性"
+                "web-ext 签名等待超时（验证与审批各最长 %d 秒）；"
+                "Mozilla 可能已收到提交，请先在 AMO 查看后再重试"
                 % config.timeout_seconds
             ) from exc
         except OSError as exc:

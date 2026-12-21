@@ -295,7 +295,7 @@
                 <div class="border rounded p-3 h-100">
                   <div class="small fg-3">web-ext / 超时</div>
                   <div class="fw-semibold text-break">{{ signing.web_ext_bin }}</div>
-                  <div class="small fg-3 mt-1">单次签名等待上限 {{ signing.timeout_seconds }} 秒</div>
+                  <div class="small fg-3 mt-1">验证与审批各等待上限 {{ signing.timeout_seconds }} 秒</div>
                 </div>
               </div>
               <div class="col-12 md:col-6">
@@ -323,7 +323,7 @@
             <li><strong>方式二</strong>：复制 <code>config/amo.example.toml</code> 为 <code>config/amo.toml</code>，填入凭据后执行 <code>chmod 600 config/amo.toml</code>；若文件对同组或其他用户可读，程序将拒绝加载；也可通过 <code>OA_AMO_CONFIG</code> 指向其他本机安全路径。</li>
             <li><strong>多实例独立签名</strong>：各实例须使用各自申请的 Mozilla 凭据，并在配置中设置不同的 <code>gecko_id</code>（例如 <code>oa-content-bridge@your-org.example</code>），否则同一扩展 ID 仅归属首个提交的 AMO 账号。</li>
             <li>运行服务进程的主机须安装 <code>web-ext</code> 并能访问 Mozilla；扩展内容或站点来源变更后，须先提升 <code>manifest.json</code> 版本号（AMO 不接受同一版本重复提交）。</li>
-            <li>首次下载会同步等待签名（默认最长 {{ signing.timeout_seconds }} 秒）；反向代理与 gunicorn 超时须不小于该值，或通过 <code>OA_AMO_TIMEOUT</code> 调小。签名完成后，同内容请求直接命中缓存。</li>
+            <li>首次下载会同步等待签名（验证与审批阶段各最长 {{ signing.timeout_seconds }} 秒）；反向代理与 gunicorn 超时须覆盖整个等待过程，或通过 <code>OA_AMO_TIMEOUT</code> 调小。签名完成后，同内容请求直接命中缓存。</li>
             <li>签名凭据仅通过子进程环境变量传递给 <code>web-ext</code>，不作为命令行参数，也不写入系统日志；签名失败页显示脱敏后的错误原因。</li>
           </ul>
         </section>

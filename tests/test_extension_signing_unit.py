@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import os
+import types
+import zipfile
 
 import pytest
 
@@ -148,3 +151,49 @@ def test_explicit_missing_config_path_is_reported(tmp_path, monkeypatch):
     config, error = extension_signing.resolve_config()
     assert config is None
     assert "不存在" in error
+
+
+def test_web_ext_command_env_flags_and_two_phase_subprocess_timeout(tmp_path, monkeypatch):
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("manifest.json", "{}")
+    config = extension_signing.SigningConfig(
+        api_key="test-key-should-stay-env",
+        api_secret="test-secret-should-stay-env",
+        timeout_seconds=45,
+        web_ext_bin="/usr/bin/web-ext",
+        cache_dir=cache_dir,
+    )
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = list(command)
+        captured["env"] = dict(kwargs["env"])
+        captured["timeout"] = kwargs["timeout"]
+        return types.SimpleNamespace(returncode=1, stdout="", stderr="mock failure")
+
+    monkeypatch.setenv("WEB_EXT_CHANNEL", "listed")
+    monkeypatch.setenv("WEB_EXT_UNRELATED", "x")
+    monkeypatch.setattr(extension_signing.subprocess, "run", fake_run)
+
+    with pytest.raises(extension_signing.SigningError, match="Mozilla 签名失败"):
+        extension_signing._run_web_ext(config, package.getvalue())
+
+    command = captured["command"]
+    assert command[0] == "/usr/bin/web-ext" and command[1] == "sign"
+    assert ["--channel", "unlisted"] == command[
+        command.index("--channel"):command.index("--channel") + 2
+    ]
+    assert "--no-input" in command and "--no-config-discovery" in command
+    assert "--timeout" in command and "--approval-timeout" in command
+    assert "test-key-should-stay-env" not in " ".join(command)
+    assert "test-secret-should-stay-env" not in " ".join(command)
+    env = captured["env"]
+    assert env["WEB_EXT_API_KEY"] == "test-key-should-stay-env"
+    assert env["WEB_EXT_API_SECRET"] == "test-secret-should-stay-env"
+    assert env["WEB_EXT_CHANNEL"] == "unlisted"
+    assert "WEB_EXT_UNRELATED" not in env
+    # 两阶段各 45 秒 + 30 秒收尾余量，避免提交后本地提前杀进程。
+    assert captured["timeout"] == 45 * 2 + 30
