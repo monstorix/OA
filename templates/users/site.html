@@ -324,6 +324,7 @@
             <li><strong>多实例独立签名</strong>：各实例须使用各自申请的 Mozilla 凭据，并在配置中设置不同的 <code>gecko_id</code>（例如 <code>oa-content-bridge@your-org.example</code>），否则同一扩展 ID 仅归属首个提交的 AMO 账号。</li>
             <li>运行服务进程的主机须安装 <code>web-ext</code> 并能访问 Mozilla；扩展内容或站点来源变更后，须先提升 <code>manifest.json</code> 版本号（AMO 不接受同一版本重复提交）。</li>
             <li>首次下载会同步等待签名（验证与审批阶段各最长 {{ signing.timeout_seconds }} 秒）；反向代理与 gunicorn 超时须覆盖整个等待过程，或通过 <code>OA_AMO_TIMEOUT</code> 调小。签名完成后，同内容请求直接命中缓存。</li>
+            <li>调用 <code>web-ext</code> 前会先检查缓存目录可写；提交后若等待超时、缓存写入失败或遇到 AMO 版本重复，后续下载将按扩展 ID 与版本号从 AMO 回取已签名 XPI，不重复提交。若同版本号内容不同，仍须先提升清单版本号。</li>
             <li>签名凭据仅通过子进程环境变量传递给 <code>web-ext</code>，不作为命令行参数，也不写入系统日志；签名失败页显示脱敏后的错误原因。</li>
           </ul>
         </section>

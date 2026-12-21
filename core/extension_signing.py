@@ -14,25 +14,36 @@
   同一指纹的内容直接复用、不再提交；扩展内容或站点来源变化会得到新的缓存键，
   需要同步升级清单版本号。
 - ``web-ext sign --channel unlisted`` 本身会向 Mozilla AMO 提交扩展：unlisted
-  仅表示不公开上架，仍会在开发者账号的 AMO 后台生成/更新未公开版本；若提交后
-  本地等待超时或下载签名包失败，AMO 上可能已存在该版本，重试前应先核对 AMO
-  并提升清单版本号。
+  仅表示不公开上架，仍会在开发者账号的 AMO 后台生成/更新未公开版本。调用
+  web-ext 前会先校验缓存目录可写并写入待签名标记；提交后若本地超时、缓存写入
+  失败或遇到 AMO 版本重复，后续下载会按扩展 ID + 版本号向 AMO 查询并回取已签名
+  XPI（校验内容与本待签名包一致后写入缓存），不会重复提交同一版本。
+- 若 AMO 上已存在同版本号但内容不同（例如站点来源变化导致 host_permissions
+  变化），无法复用旧签名包，必须提升清单版本号后再提交。
 - 若多个 OA 实例各自使用自己的 AMO 账号签名，应在配置中为各实例设置不同的
   ``gecko_id``，否则同一扩展 ID 只能归属首个提交的 AMO 账号，其他实例会被拒绝。
 """
 
 from __future__ import annotations
 
+import base64
 import fcntl
 import hashlib
+import hmac
 import json
+import logging
 import os
 import re
 import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -55,12 +66,25 @@ DEFAULT_TIMEOUT_SECONDS = 120
 MIN_TIMEOUT_SECONDS = 10
 MAX_TIMEOUT_SECONDS = 900
 CHANNEL = "unlisted"
+AMO_API_BASE = "https://addons.mozilla.org/api/v5/"
+AMO_LOOKUP_POLL_SECONDS = 1.0
+MAX_AMO_RESPONSE_BYTES = 50 * 1024 * 1024
 
 _GECKO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,127}$")
+
+logger = logging.getLogger("oa.publish")
 
 
 class SigningError(Exception):
     """签名配置或执行失败；消息已脱敏（不含 API key/secret）。"""
+
+
+class _WebExtFailure(SigningError):
+    """携带脱敏后的 web-ext 输出，便于识别 AMO 版本重复错误。"""
+
+    def __init__(self, message: str, output: str = ""):
+        super().__init__(message)
+        self.output = output
 
 
 @dataclass(frozen=True)
@@ -299,12 +323,316 @@ def _write_atomic(path: Path, data) -> None:
 
 
 def _ensure_cache_dir(cache_dir: Path) -> Path:
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    """创建并验证缓存目录可写；失败必须发生在调用 web-ext 提交之前。"""
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SigningError(
+            "无法创建扩展签名缓存目录（%s）：%s"
+            % (cache_dir, exc.strerror or exc)
+        ) from exc
+    if not cache_dir.is_dir():
+        raise SigningError("扩展签名缓存路径不是目录：%s" % cache_dir)
     try:
         os.chmod(cache_dir, 0o700)
     except OSError:
         pass
+    probe: Path | None = None
+    try:
+        fd, name = tempfile.mkstemp(prefix=".write-probe-", dir=str(cache_dir))
+        os.close(fd)
+        probe = Path(name)
+    except OSError as exc:
+        raise SigningError(
+            "扩展签名缓存目录不可写（%s）：请检查目录属主与权限" % cache_dir
+        ) from exc
+    finally:
+        if probe is not None:
+            try:
+                probe.unlink()
+            except OSError:
+                pass
     return cache_dir
+
+
+def _marker_path(cache_dir: Path, fingerprint: str) -> Path:
+    return cache_dir / (fingerprint + ".pending.json")
+
+
+def _clear_marker(marker_path: Path) -> None:
+    try:
+        marker_path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+
+
+def _package_manifest(package_bytes: bytes) -> dict:
+    try:
+        with ZipFile(BytesIO(package_bytes)) as archive:
+            raw = archive.read("manifest.json")
+        manifest = json.loads(raw.decode("utf-8"))
+    except (BadZipFile, KeyError, OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return manifest if isinstance(manifest, dict) else {}
+
+
+def _manifest_addon_id(manifest: dict) -> str:
+    for key in ("browser_specific_settings", "applications"):
+        holder = manifest.get(key)
+        if not isinstance(holder, dict):
+            continue
+        gecko = holder.get("gecko")
+        if not isinstance(gecko, dict):
+            continue
+        value = str(gecko.get("id") or "").strip()
+        if value:
+            return value
+    return ""
+
+
+def _package_identity(package_bytes: bytes) -> tuple[str, str]:
+    manifest = _package_manifest(package_bytes)
+    return _manifest_addon_id(manifest), str(manifest.get("version") or "").strip()
+
+
+def _manifest_contains(expected, actual) -> bool:
+    """待签名清单中的字段与值必须原样存在于 AMO 已签名清单中（允许 AMO 追加字段）。"""
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict):
+            return False
+        return all(
+            key in actual and _manifest_contains(value, actual[key])
+            for key, value in expected.items()
+        )
+    if isinstance(expected, list):
+        return isinstance(actual, list) and expected == actual
+    return expected == actual
+
+
+def _matches_package(package_bytes: bytes, signed_bytes: bytes) -> bool:
+    """确认 AMO 回取的签名包与本待签名包内容一致，避免复用旧站点/旧内容版本。"""
+    try:
+        with ZipFile(BytesIO(package_bytes)) as package, ZipFile(
+            BytesIO(signed_bytes)
+        ) as signed:
+            signed_names = set(signed.namelist())
+            for info in package.infolist():
+                if info.is_dir():
+                    continue
+                name = info.filename
+                if name not in signed_names:
+                    return False
+                if name == "manifest.json":
+                    continue
+                if package.read(info) != signed.read(name):
+                    return False
+            expected = json.loads(package.read("manifest.json").decode("utf-8"))
+            actual = json.loads(signed.read("manifest.json").decode("utf-8"))
+            return _manifest_contains(expected, actual)
+    except (BadZipFile, KeyError, OSError, UnicodeDecodeError, ValueError):
+        return False
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _amo_jwt(api_key: str, api_secret: str) -> str:
+    """生成 AMO 外部 API 所需的 HS256 JWT（5 分钟有效）。"""
+    now = int(time.time())
+    header = _b64url(
+        json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    )
+    payload = _b64url(
+        json.dumps(
+            {
+                "iss": api_key,
+                "jti": uuid.uuid4().hex,
+                "iat": now,
+                "exp": now + 300,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = ("%s.%s" % (header, payload)).encode("ascii")
+    signature = hmac.new(
+        api_secret.encode("utf-8"), signing_input, hashlib.sha256
+    ).digest()
+    return "%s.%s.%s" % (header, payload, _b64url(signature))
+
+
+def _amo_version_segment(version: str) -> str:
+    # AMO 版本详情接口把不含点号的版本号当作数字 ID；纯数字版本需加 v 前缀强制按版本号查询。
+    return "v" + version if re.fullmatch(r"\d+", version) else version
+
+
+def _amo_get(
+    config: SigningConfig,
+    url: str,
+    *,
+    accept: str = "application/json",
+    timeout: float | None = None,
+) -> tuple[int, bytes]:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise SigningError("AMO 请求地址无效")
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": accept,
+            "Authorization": "JWT " + _amo_jwt(config.api_key, config.api_secret),
+            "User-Agent": "oa-extension-signing",
+        },
+        method="GET",
+    )
+    if config.api_proxy:
+        handler = urllib.request.ProxyHandler(
+            {"http": config.api_proxy, "https": config.api_proxy}
+        )
+    else:
+        # 与 web-ext 一致：未显式配置 api_proxy 时不使用环境代理。
+        handler = urllib.request.ProxyHandler({})
+    opener = urllib.request.build_opener(handler)
+    wait = timeout if timeout is not None else min(float(config.timeout_seconds), 60.0)
+    try:
+        with opener.open(request, timeout=wait) as response:
+            data = response.read(MAX_AMO_RESPONSE_BYTES + 1)
+            status = int(getattr(response, "status", 200))
+    except urllib.error.HTTPError as exc:
+        try:
+            body = exc.read(2048)
+        except OSError:
+            body = b""
+        return int(exc.code), body
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        raise SigningError("访问 Mozilla AMO 失败：%s" % exc) from exc
+    if len(data) > MAX_AMO_RESPONSE_BYTES:
+        raise SigningError("Mozilla AMO 返回数据超过大小上限")
+    return status, data
+
+
+def _amo_http_error(config: SigningConfig, context: str, status: int, body: bytes) -> SigningError:
+    detail = _sanitize_output(body.decode("utf-8", errors="replace"), config)
+    suffix = "：%s" % detail if detail else ""
+    return SigningError("%s（HTTP %d）%s" % (context, status, suffix))
+
+
+def _lookup_amo_version(config: SigningConfig, addon_id: str, version: str) -> dict | None:
+    if not addon_id or not version:
+        return None
+    base = AMO_API_BASE if AMO_API_BASE.endswith("/") else AMO_API_BASE + "/"
+    url = "%saddons/addon/%s/versions/%s/" % (
+        base,
+        urllib.parse.quote(addon_id, safe="@._-"),
+        urllib.parse.quote(_amo_version_segment(version), safe="._+-"),
+    )
+    status, body = _amo_get(config, url)
+    if status == 404:
+        return None
+    if status in (401, 403):
+        raise SigningError(
+            "AMO 版本查询认证失败（HTTP %d）：请检查 Mozilla API 凭据与扩展 ID 权限"
+            % status
+        )
+    if status != 200:
+        raise _amo_http_error(config, "AMO 版本查询失败", status, body)
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise SigningError("AMO 版本查询返回数据无法解析") from exc
+    if not isinstance(data, dict):
+        raise SigningError("AMO 版本查询返回数据格式异常")
+    return data
+
+
+def _download_amo_signed_xpi(config: SigningConfig, url: str) -> bytes:
+    target = urllib.parse.urljoin(AMO_API_BASE, url)
+    status, body = _amo_get(
+        config,
+        target,
+        accept="application/octet-stream",
+        timeout=float(config.timeout_seconds),
+    )
+    if status != 200:
+        raise _amo_http_error(config, "下载 AMO 已签名 XPI 失败", status, body)
+    if not _is_signed_xpi(body):
+        raise SigningError("AMO 返回的已签名 XPI 缺少 META-INF 签名信息")
+    return body
+
+
+def _looks_like_duplicate_version(text: str) -> bool:
+    lowered = (text or "").lower()
+    patterns = (
+        "already exists",
+        "already submitted",
+        "already been uploaded",
+        "already been submitted",
+        "was uploaded before",
+        "uploaded before",
+        "duplicate version",
+        "version conflict",
+        "version is already",
+        "same version",
+    )
+    return any(pattern in lowered for pattern in patterns) or "版本已存在" in (text or "")
+
+
+def _recover_signed_xpi(config: SigningConfig, package_bytes: bytes) -> bytes | None:
+    """尝试按清单 ID + 版本号从 AMO 回取已签名 XPI。
+
+    返回 None 表示 AMO 上尚无该版本（可安全调用 web-ext 提交）；版本已存在但
+    未完成签名时等待至超时并报错，避免重复提交；内容不一致时要求提升版本号。
+    """
+    addon_id, version = _package_identity(package_bytes)
+    if not addon_id or not version:
+        return None
+    deadline = time.monotonic() + float(config.timeout_seconds)
+    while True:
+        data = _lookup_amo_version(config, addon_id, version)
+        if data is None:
+            return None
+        returned_version = str(data.get("version") or "").strip()
+        if returned_version and returned_version != version:
+            raise SigningError(
+                "AMO 返回的版本号（%s）与待签名版本（%s）不一致" % (returned_version, version)
+            )
+        file_info = data.get("file")
+        file_info = file_info if isinstance(file_info, dict) else {}
+        file_status = str(file_info.get("status") or "").strip()
+        file_url = str(file_info.get("url") or "").strip()
+        if file_status == "public" and file_url:
+            signed = _download_amo_signed_xpi(config, file_url)
+            if not _matches_package(package_bytes, signed):
+                raise SigningError(
+                    "AMO 上已存在同版本号但内容不同的扩展；请提升扩展版本号后重试，勿重复提交"
+                )
+            return signed
+        if file_status == "disabled" or bool(data.get("is_disabled")):
+            raise SigningError(
+                "AMO 上该版本已存在但文件不可用（disabled）；请到 AMO 开发者后台查看，必要时提升版本号"
+            )
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SigningError(
+                "AMO 上已存在该版本但尚未完成签名/审批，请稍后重试；请勿重复提交，可在 AMO 开发者后台查看状态"
+            )
+        time.sleep(min(AMO_LOOKUP_POLL_SECONDS, remaining))
+
+
+def _persist_signed_cache(
+    cache_dir: Path, fingerprint: str, marker_path: Path, data: bytes
+) -> bool:
+    try:
+        _write_atomic(cache_dir / (fingerprint + ".xpi"), data)
+    except OSError as exc:
+        logger.warning("Firefox 扩展签名已取得，但写入本地缓存失败：%s", exc)
+        return False
+    _clear_marker(marker_path)
+    return True
 
 
 def _extract_package(package_bytes: bytes, target_dir: Path) -> None:
@@ -382,7 +710,7 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
         except subprocess.TimeoutExpired as exc:
             raise SigningError(
                 "web-ext 签名等待超时（验证与审批各最长 %d 秒）；"
-                "Mozilla 可能已收到提交，请先在 AMO 查看后再重试"
+                "Mozilla 可能已收到提交，请稍后重试，系统将优先从 AMO 回取已签名版本"
                 % config.timeout_seconds
             ) from exc
         except OSError as exc:
@@ -394,7 +722,10 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
         )
         if proc.returncode != 0:
             detail = "：%s" % output if output else ""
-            raise SigningError("Mozilla 签名失败（web-ext 退出码 %d）%s" % (proc.returncode, detail))
+            raise _WebExtFailure(
+                "Mozilla 签名失败（web-ext 退出码 %d）%s" % (proc.returncode, detail),
+                output=output,
+            )
         xpis = sorted(artifacts_dir.glob("*.xpi"))
         if not xpis:
             detail = "：%s" % output if output else ""
@@ -416,22 +747,78 @@ def sign_firefox_package(package_bytes: bytes) -> dict:
         raise SigningError(error)
     if config is None:
         raise SigningError("未配置 Mozilla API 凭据")
-    cache_dir = _ensure_cache_dir(config.cache_dir)
+    cache_dir = config.cache_dir
     fingerprint = hashlib.sha256(package_bytes).hexdigest()
+    marker_path = _marker_path(cache_dir, fingerprint)
     cached = _read_cached(cache_dir, fingerprint)
     if cached is not None:
+        _clear_marker(marker_path)
         return {"data": cached, "cached": True, "fingerprint": fingerprint}
+    cache_dir = _ensure_cache_dir(cache_dir)
 
     lock_path = cache_dir / (fingerprint + ".lock")
-    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as exc:
+        raise SigningError(
+            "无法创建扩展签名锁文件：%s" % (exc.strerror or exc)
+        ) from exc
     with os.fdopen(fd, "a+") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         try:
             cached = _read_cached(cache_dir, fingerprint)
             if cached is not None:
+                _clear_marker(marker_path)
                 return {"data": cached, "cached": True, "fingerprint": fingerprint}
-            data = _run_web_ext(config, package_bytes)
-            _write_atomic(cache_dir / (fingerprint + ".xpi"), data)
+
+            # 上次提交后未成功缓存：先按同一扩展 ID + 版本号从 AMO 回取签名包，
+            # 避免再次调用 web-ext 上传同一版本造成版本冲突。
+            if marker_path.is_file():
+                recovered = _recover_signed_xpi(config, package_bytes)
+                if recovered is not None:
+                    _persist_signed_cache(cache_dir, fingerprint, marker_path, recovered)
+                    return {
+                        "data": recovered,
+                        "cached": False,
+                        "fingerprint": fingerprint,
+                    }
+
+            addon_id, version = _package_identity(package_bytes)
+            try:
+                _write_atomic(
+                    marker_path,
+                    json.dumps(
+                        {
+                            "addon_id": addon_id,
+                            "version": version,
+                            "started_at": int(time.time()),
+                        },
+                        ensure_ascii=False,
+                    ).encode("utf-8"),
+                )
+            except OSError as exc:
+                raise SigningError(
+                    "无法写入扩展签名状态文件：%s" % (exc.strerror or exc)
+                ) from exc
+
+            try:
+                data = _run_web_ext(config, package_bytes)
+            except _WebExtFailure as exc:
+                # 兼容升级前已提交到 AMO 但未缓存、且没有待签名标记的版本：
+                # web-ext 再次提交会得到版本重复错误，此时改为从 AMO 回取。
+                if _looks_like_duplicate_version(exc.output):
+                    recovered = _recover_signed_xpi(config, package_bytes)
+                    if recovered is not None:
+                        _persist_signed_cache(
+                            cache_dir, fingerprint, marker_path, recovered
+                        )
+                        return {
+                            "data": recovered,
+                            "cached": False,
+                            "fingerprint": fingerprint,
+                        }
+                raise
+            _persist_signed_cache(cache_dir, fingerprint, marker_path, data)
             return {"data": data, "cached": False, "fingerprint": fingerprint}
         finally:
             fcntl.flock(lock_file, fcntl.LOCK_UN)

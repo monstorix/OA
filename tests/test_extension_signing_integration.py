@@ -285,3 +285,29 @@ def test_signing_permission_error_failure_sanitization_and_unconfigured(db, tmp_
     ).content.decode("utf-8")
     assert "尚未启用 Firefox 自动签名" in site_html
     assert "config/amo.example.toml" in site_html
+
+
+def test_firefox_download_cache_storage_error_blocks_submission(db, tmp_path, monkeypatch):
+    fake = _fake_web_ext(tmp_path)
+    demo_user = _user_with("sign_cache_err", {"docs.export"})
+    client = _session_client(demo_user.id)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+    log = tmp_path / "calls.jsonl"
+    config = _write_config(
+        tmp_path,
+        api_key="fake-key-555",
+        api_secret="fake-secret-666",
+        timeout_seconds=30,
+        web_ext_bin=str(fake),
+        cache_dir=str(blocker / "sign-cache"),
+    )
+    monkeypatch.setenv("OA_AMO_CONFIG", str(config))
+    monkeypatch.setenv("OA_TEST_LOG", str(log))
+
+    response = client.get(reverse("publish_extension_download", args=["firefox"]))
+    assert response.status_code == 503
+    body = response.content.decode("utf-8")
+    assert "缓存目录" in body and "下载未签名版本" in body
+    assert "fake-key-555" not in body and "fake-secret-666" not in body
+    assert _calls(log) == []
