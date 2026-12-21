@@ -19,6 +19,11 @@ COMMON = [
     "page-bridge.js",
     "wechat-content.js",
     "background.js",
+    "icon-16.png",
+    "icon-32.png",
+    "icon-48.png",
+    "icon-96.png",
+    "icon-128.png",
 ]
 
 

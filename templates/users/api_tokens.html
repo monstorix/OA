@@ -71,7 +71,12 @@
           {% for row in rows %}
             <tr>
               <td class="d-none md:d-table-cell token-id-cell font-tabular-nums">{{ row.id }}</td>
-              <td class="token-name-cell">{{ row.name }}</td>
+              <td class="token-name-cell">
+                {{ row.name }}
+                <div class="small fg-3">
+                  {{ row.kind_label }}{% if row.username %} · {{ row.username }}{% endif %}
+                </div>
+              </td>
               <td class="token-scope-cell">
                 <div class="d-flex flex-wrap gap-1">
                   {% for scope in row.scopes %}
@@ -90,11 +95,13 @@
                 {% if row.revoked %}
                   <span class="fg-3 small">已吊销</span>
                 {% else %}
-                  <a class="btn-outline theme-secondary btn-sm"
-                     href="{% url 'api_token_edit' row.id %}?show={{ show }}"
-                     title="编辑令牌" aria-label="编辑令牌">
-                    <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
-                  </a>
+                  {% if row.kind == 'service' %}
+                    <a class="btn-outline theme-secondary btn-sm"
+                       href="{% url 'api_token_edit' row.id %}?show={{ show }}"
+                       title="编辑令牌" aria-label="编辑令牌">
+                      <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
+                    </a>
+                  {% endif %}
                   <form method="post" class="d-inline"
                         data-confirm="确定吊销令牌「{{ row.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
                     {% csrf_token %}

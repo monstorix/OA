@@ -6,6 +6,9 @@
     python3 manage.py apitoken rotate 3
     python3 manage.py apitoken list
     python3 manage.py apitoken revoke 3
+
+个人访问令牌（PAT）由登录用户在网页「我的资料 → 个人访问令牌」自助签发与轮换；
+CLI 的 create/update 仅签发服务令牌，list/revoke 可一并查看与吊销 PAT。
 """
 
 from __future__ import annotations
@@ -148,6 +151,10 @@ class Command(BaseCommand):
             {
                 "id": row["id"],
                 "name": row["name"],
+                "kind": row["kind"],
+                "kind_label": row["kind_label"],
+                "user_id": row["user_id"],
+                "username": row["username"],
                 "scopes": row["scopes"],
                 "data_scope_summary": row["data_scope_summary"],
                 "created_at": fmt_datetime(row["created_at"]),
@@ -164,9 +171,10 @@ class Command(BaseCommand):
             self.stdout.write("暂无 token。")
             return
         for item in items:
+            owner = "个人:%s" % item["username"] if item["kind"] == "pat" else "服务"
             self.stdout.write(
-                "%4d  %-16s %-28s %s  created=%s  used=%s  %s" % (
-                    item["id"], item["name"][:16], ",".join(item["scopes"]),
+                "%4d  %-8s %-16s %-28s %s  created=%s  used=%s  %s" % (
+                    item["id"], owner[:8], item["name"][:16], ",".join(item["scopes"]),
                     item["data_scope_summary"],
                     item["created_at"], item["last_used_at"] or "-",
                     "已吊销" if item["revoked"] else "有效",

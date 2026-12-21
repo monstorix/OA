@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -28,9 +28,11 @@
 | 项 | 约定 |
 | --- | --- |
 | 头 | `Authorization: Bearer <token>` |
-| 存储 | `api_token`：`id / name / token_hash / scopes / data_scope / created_by / created_at / updated_at / last_used_at / expires_at / revoked`；授权变更写 `api_token_audit` |
-| 发放 | CLI `manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text`，**明文只显示一次** |
-| 管理页 | 系统管理 → **API 管理**（权限 `api.manage`）：`/api-tokens/` 列表与吊销、`/api-tokens/new/` 签发、`/api-tokens/<id>/edit/` 编辑/轮换；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
+| 存储 | `api_token`：`id / name / token_hash / kind / user / scopes / data_scope / created_by / created_at / updated_at / last_used_at / expires_at / revoked`；授权变更写 `api_token_audit` |
+| 类型 | `kind=service`（服务令牌，默认，旧数据不变）：不绑定用户，按固定 `scopes` + `data_scope`；`kind=pat`（个人访问令牌）：绑定 `OAUser`，`data_scope` 忽略，鉴权时按用户当前身份组权限实时推导可见范围 |
+| 发放（服务令牌） | CLI `manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text`，或管理员在 **API 管理** 签发；**明文只显示一次** |
+| 管理页（服务令牌） | 系统管理 → **API 管理**（权限 `api.manage`）：`/api-tokens/` 列表与吊销、`/api-tokens/new/` 签发、`/api-tokens/<id>/edit/` 编辑/轮换；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
+| 自助 PAT | 登录用户在「我的资料 → 个人访问令牌」（`/account/tokens/`）自助签发/轮换/吊销；可申请 scope 上限由网页端权限决定（`docs.read`/`docs.text`←`docs.view`、`docs.deleted.read`←`docs.recycle.view`、`rundowns.read`←`rundown.use`），每次请求实时取交集；稿件范围按 `core/scope.py` 的本人/本组/全站（随身份组变化），串联单按 `rundown.use`；默认 90 天、最长 365 天；**改密/强制下线不吊销**，账号停用/删除立即失效；管理员可在 API 管理查看并吊销，但不能编辑 PAT |
 | CSRF | API v1 只认 Bearer token，`api_endpoint` 统一 `csrf_exempt`；浏览器扩展的 `moz-extension://` / `chrome-extension://` origin 无需加入 `CSRF_TRUSTED_ORIGINS`，也不要把 Cookie 鉴权页面套用该装饰器 |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
@@ -80,6 +82,10 @@
 > 说明：网页端权限用 `rbac` 位掩码，与 API token 的 scope 是两套体系，不要混用；API
 > 不再默认全站，按 token 的 `data_scope` 过滤；未设置范围的旧 token 迁移为全量。
 > `pool` 不填时不过滤冷热区，显式选择后才限制。
+> 个人访问令牌（PAT，迁移 `0039_apitoken_kind_user`）不写 `data_scope`：
+> 鉴权时有效 scope = 令牌申报 scope ∩ 用户当前网页权限，稿件范围走 `core/scope.py` 的
+> `own/group/all`（组权限变化下一次请求立即生效），串联单要求 `rundown.use`；
+> 因此 PAT 不能越权，也无需管理员逐人维护范围。旧 `api_token` 默认 `kind=service`。
 
 ## 3. 端点
 

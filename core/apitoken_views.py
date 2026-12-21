@@ -35,6 +35,7 @@ MESSAGES = {
     "revoked": "令牌已吊销，调用方下一次请求将收到 401。",
     "updated": "令牌权限已更新，下一次请求立即生效。",
     "rotated": "令牌已轮换，旧明文立即失效；请保存新明文。",
+    "pat_managed": "个人访问令牌由本人在「我的资料 → 个人访问令牌」管理，管理员只能吊销。",
 }
 
 
@@ -134,6 +135,9 @@ def _rows(records) -> list[dict]:
         rows.append({
             "id": row["id"],
             "name": row["name"],
+            "kind": row["kind"],
+            "kind_label": row["kind_label"],
+            "username": row["username"],
             "scopes": row["scopes"],
             "data_scope_summary": row["data_scope_summary"],
             "created_text": fmt_datetime(row["created_at"]) or "-",
@@ -299,6 +303,10 @@ def api_token_edit(request, token_id: int):
     row = get_object_or_404(ApiToken, pk=token_id)
     if row.revoked:
         return redirect(reverse("api_tokens") + "?show=revoked")
+    if row.kind != ApiToken.KIND_SERVICE:
+        return redirect(
+            reverse("api_tokens") + "?show=all&msg=pat_managed"
+        )
 
     show = _show_param(request)
     actor_id = getattr(request.user, "id", None)

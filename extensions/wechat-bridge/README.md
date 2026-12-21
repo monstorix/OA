@@ -4,9 +4,9 @@
 
 ## 浏览器兼容
 
-- **Firefox 128 及以上**：`sidebar_action` + `browser.sidebarAction`，清单为 `manifest.json`。
+- **Firefox 142 及以上**：`sidebar_action` + `browser.sidebarAction`，清单为 `manifest.json`；支持 `world: "MAIN"` 与 `data_collection_permissions` 声明。
 - **Chrome / Edge 116 及以上**：`side_panel` + `chrome.sidePanel`，清单为 `manifest.chrome.json`。
-- 公共文件为 `panel.html / panel.js / page-bridge.js / wechat-content.js / background.js`，通过 `globalThis.browser || globalThis.chrome` 兼容两种浏览器。
+- 公共文件为 `panel.html / panel.js / page-bridge.js / wechat-content.js / background.js` 及 `icon-*.png`，通过 `globalThis.browser || globalThis.chrome` 兼容两种浏览器。
 
 ## 安装与站点地址
 

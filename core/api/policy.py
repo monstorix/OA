@@ -175,16 +175,38 @@ def data_scope_summary(raw) -> str:
 
 
 class DataScope:
-    """已编译的 token 策略；随请求创建，不做跨请求缓存。"""
+    """已编译的 token 策略；随请求创建，不做跨请求缓存。
 
-    def __init__(self, data_scope=None, scopes=()):
-        self.data = normalize_data_scope(data_scope)
+    user 非空时为个人令牌（PAT）模式：不使用静态 data_scope，稿件范围按
+    `core.scope` 的本人/本组/全站口径实时判定，串联单按 `rundown.use` 判定。
+    """
+
+    def __init__(self, data_scope=None, scopes=(), user=None):
         self.scopes = set(scopes or ())
+        self.user = user
+        if user is not None:
+            from core import scope as scope_service
+
+            mode = (
+                "all"
+                if scope_service.scope_of(user) == scope_service.SCOPE_ALL
+                else "restricted"
+            )
+            self.data = {
+                "version": 1,
+                "docs": {"mode": mode},
+                "rundowns": {"mode": "all"},
+            }
+        else:
+            self.data = normalize_data_scope(data_scope)
 
     @classmethod
-    def from_token(cls, token):
+    def from_token(cls, token, user=None, scopes=None):
         from core.api.auth import parse_scopes
 
+        if user is not None:
+            chosen = parse_scopes(token.scopes) if scopes is None else list(scopes)
+            return cls(scopes=chosen, user=user)
         return cls(getattr(token, "data_scope", None), parse_scopes(token.scopes))
 
     def has_scope(self, scope: str) -> bool:
@@ -196,6 +218,10 @@ class DataScope:
     def filter_docs(self, queryset):
         from core.models import DocReporter, DocTag
 
+        if self.user is not None:
+            from core import scope as scope_service
+
+            return queryset.filter(scope_service.filter_q(self.user)).distinct()
         docs = self.data["docs"]
         if docs.get("mode") != "restricted":
             return queryset
@@ -220,6 +246,12 @@ class DataScope:
         return queryset.distinct() if applied else queryset.none()
 
     def filter_rundowns(self, queryset):
+        if self.user is not None:
+            from core import rbac
+
+            if rbac.has_perm(self.user, "rundown.use"):
+                return queryset
+            return queryset.none()
         rundowns = self.data["rundowns"]
         if rundowns.get("mode") != "restricted":
             return queryset
@@ -235,6 +267,10 @@ class DataScope:
     def can_see_doc(self, doc) -> bool:
         from core.models import Doc
 
+        if self.user is not None:
+            from core import scope as scope_service
+
+            return scope_service.can_see(self.user, doc)
         return self.filter_docs(Doc.objects.filter(pk=doc.pk)).exists()
 
     def can_see_rundown(self, rundown) -> bool:
@@ -243,4 +279,15 @@ class DataScope:
         return self.filter_rundowns(Rundown.objects.filter(pk=rundown.pk)).exists()
 
     def summary(self) -> str:
+        if self.user is not None:
+            from core import rbac
+            from core import scope as scope_service
+
+            parts = [
+                "随账号：%s" % scope_service.title_of(scope_service.scope_of(self.user))
+            ]
+            parts.append(
+                "串联单：全部" if rbac.has_perm(self.user, "rundown.use") else "串联单：不可见"
+            )
+            return "；".join(parts)
         return data_scope_summary(self.data)

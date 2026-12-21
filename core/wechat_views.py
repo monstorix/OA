@@ -42,6 +42,7 @@ _EXTENSION_DIR = Path(settings.BASE_DIR) / "extensions" / "wechat-bridge"
 _EXTENSION_FILES = (
     "panel.html", "panel.css", "panel.js", "page-bridge.js",
     "wechat-content.js", "background.js",
+    "icon-16.png", "icon-32.png", "icon-48.png", "icon-96.png", "icon-128.png",
 )
 
 
@@ -179,7 +180,7 @@ def wechat_guide(request):
     if rbac.has_perm(request.user, "templates.manage") and request.GET.get("guide") != "1":
         return redirect("wechat_styles")
     versions = _extension_versions()
-    firefox_min = versions["firefox"] or "128.0"
+    firefox_min = versions["firefox"] or "142.0"
     chrome_min = versions["chrome"] or "116"
     return render(request, "wechat/guide.html", {
         "oa_origin": _extension_origin(request) or request.get_host(),

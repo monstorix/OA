@@ -6,6 +6,7 @@ from core import (
     account_views,
     api_docs,
     apitoken_views,
+    pat_views,
     review_views,
     roles_views,
     score_views,
@@ -21,6 +22,7 @@ urlpatterns = [
     path("register/", account_views.register_view, name="register"),
     path("findpass/", account_views.findpass_view, name="findpass"),
     path("myinfo/", account_views.myinfo_view, name="myinfo"),
+    path("account/tokens/", pat_views.account_tokens, name="account_tokens"),
     path("docs/", include("core.docs_urls")),
     path("wechat/", include("core.wechat_urls")),
     # 公开说明页与 OpenAPI 描述（不鉴权；真正的 /api/v1/ 仍校验 Bearer token）

@@ -1,0 +1,188 @@
+{% extends "base_bs6.html" %}
+{% block title %}个人访问令牌 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'myinfo' %}" aria-label="返回我的资料" title="返回我的资料">
+    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">个人访问令牌</h1>
+    <span class="app-page-sub">以本人账号权限调用 /api/v1/ 的凭据</span>
+  </div>
+  <div class="app-page-actions">
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
+      <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
+    </a>
+  </div>
+</header>
+
+{% if danger %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+{% elif message %}
+  {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+{% endif %}
+
+{% if created %}
+  <div class="alert theme-warning" role="alert">
+    <i class="bi bi-key app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">
+      <h2 class="h5">新令牌已生成（#{{ created.id }}）</h2>
+      <p class="mb-2">请立即复制保存：<strong>明文仅显示一次</strong>，数据库仅保存 SHA-256 哈希。</p>
+      <div class="input-group input-group-sm mb-2">
+        <input class="form-control font-monospace" id="patTokenValue" type="text"
+               value="{{ created.raw }}" readonly aria-label="新令牌明文">
+        <button class="btn-solid theme-primary" type="button" data-copy="#patTokenValue">
+          <i class="bi bi-clipboard me-1" aria-hidden="true"></i>复制
+        </button>
+      </div>
+      <div class="small fg-3">用途：{{ created.name }}　权限范围：{{ created.scopes }}　到期：{{ created.expires_at }}</div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+  </div>
+{% endif %}
+
+{% if allowed_scopes %}
+  <form method="post" class="card card-body mb-4" data-bs-validate novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create">
+    <h2 class="h5 mb-3">签发新令牌</h2>
+    <div class="row g-3 align-items-end">
+      <div class="col-12 md:col-6">
+        <label class="form-label" for="patName">用途 / 调用方</label>
+        <input class="form-control form-control-sm" type="text" id="patName" name="name"
+               maxlength="50" value="{{ form.name }}" placeholder="例如：个人脚本、浏览器扩展"
+               required aria-describedby="patNameError">
+        <div class="invalid-feedback" id="patNameError">请填写用途/调用方名称（最长 50 字）。</div>
+      </div>
+      <div class="col-12 md:col-4">
+        <label class="form-label" for="patDays">有效期</label>
+        <select class="form-control form-control-sm" id="patDays" name="days" required>
+          {% for item in day_options %}
+            <option value="{{ item.value }}"{% if item.selected %} selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 md:col-2">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-key me-1" aria-hidden="true"></i>签发令牌
+        </button>
+      </div>
+    </div>
+    <div class="form-text mt-2">默认 {{ default_days }} 天，最长 {{ max_days }} 天；到期后需重新签发或轮换。改密不会吊销令牌，账号停用或删除后立即失效。</div>
+
+    <div class="mt-3">
+      <div class="form-label mb-2">接口权限（上限为本人账号权限）</div>
+      <div class="row g-2">
+        {% for item in scope_options %}
+          <div class="col-12 md:col-6">
+            <div class="form-field">
+              <input class="check" type="checkbox" id="patScope_{{ item.key }}" name="scopes"
+                     value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
+              <label for="patScope_{{ item.key }}">{{ item.key }}
+                <span class="fg-3 small">（{{ item.label }}）</span></label>
+              <div class="form-text">{{ item.description }}</div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="form-text mt-2">至少选择一项；可读取的稿件与串联单范围随本人身份组权限实时生效。</div>
+    </div>
+  </form>
+{% else %}
+  <div class="alert theme-info mb-4" role="alert">
+    <i class="bi bi-info-circle app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">
+      当前账号没有可签发的 API 权限（需要稿件查看等基础权限），请联系管理员调整身份组或使用服务令牌。
+    </div>
+  </div>
+{% endif %}
+
+<section class="mt-2">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h5 mb-0">我的令牌</h2>
+    <span class="badge badge-subtle theme-secondary ms-auto">{{ rows|length }} 个</span>
+  </div>
+
+  {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact">
+        <thead>
+          <tr>
+            <th scope="col">名称</th>
+            <th scope="col">权限范围</th>
+            <th scope="col">可见数据</th>
+            <th scope="col">到期</th>
+            <th scope="col" class="d-none lg:d-table-cell">最近使用</th>
+            <th scope="col">状态</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="token-name-cell">{{ row.name }}</td>
+              <td class="token-scope-cell">
+                <div class="d-flex flex-wrap gap-1">
+                  {% for scope in row.scopes %}
+                    <span class="badge badge-subtle theme-secondary">{{ scope }}</span>
+                  {% empty %}
+                    <span class="fg-3">—</span>
+                  {% endfor %}
+                </div>
+              </td>
+              <td class="token-data-cell"><span class="small">{{ row.data_scope_summary }}</span></td>
+              <td class="text-nowrap token-expire-cell"><span class="mobile-inline-label">到期 </span>{{ row.expires_text }}</td>
+              <td class="d-none lg:d-table-cell text-nowrap">{{ row.last_used_text }}</td>
+              <td class="token-status-cell"><span class="badge badge-subtle {{ row.status_class }}">{{ row.status }}</span></td>
+              <td class="text-nowrap token-op-cell m-op-cell">
+                {% if row.revoked %}
+                  <span class="fg-3 small">已吊销</span>
+                {% else %}
+                  <form method="post" class="d-inline"
+                        data-confirm="确定轮换令牌「{{ row.name }}」吗？旧明文会立即失效。">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="rotate">
+                    <input type="hidden" name="id" value="{{ row.id }}">
+                    <button class="btn-outline theme-secondary btn-sm" type="submit"
+                            title="轮换明文" aria-label="轮换明文">
+                      <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><span class="m-op-label">轮换</span>
+                    </button>
+                  </form>
+                  <form method="post" class="d-inline"
+                        data-confirm="确定吊销令牌「{{ row.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="revoke">
+                    <input type="hidden" name="id" value="{{ row.id }}">
+                    <button class="btn-subtle theme-danger btn-sm" type="submit"
+                            title="吊销令牌" aria-label="吊销令牌">
+                      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">吊销</span>
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-5">
+      <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
+      <h3 class="h5 mt-3 mb-1">还没有个人令牌</h3>
+      <p class="fg-3 mb-0">签发后可在个人脚本或扩展中使用；明文只在签发或轮换时显示一次。</p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card card-body mt-4">
+  <h2 class="h6 mb-2">使用说明</h2>
+  <ul class="small fg-3 mb-0 ps-3">
+    <li>请求头使用 <code>Authorization: Bearer &lt;令牌&gt;</code>，与网页登录 Cookie 无关。</li>
+    <li>令牌绑定当前账号：接口权限不得超过本人网页端已有权限，可见稿件/串联单范围随身份组变化实时生效。</li>
+    <li>默认有效 {{ default_days }} 天、最长 {{ max_days }} 天；到期后请重新签发或轮换。</li>
+    <li>令牌只存 SHA-256 哈希，明文不可回看；遗失请在列表轮换，或吊销后重新签发。</li>
+    <li>管理员可在「API 管理」查看并吊销个人令牌，但不能修改其权限或可见范围。</li>
+  </ul>
+</section>
+{% endblock %}

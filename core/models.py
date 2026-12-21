@@ -805,15 +805,33 @@ class DocOldMap(models.Model):
 class ApiToken(models.Model):
     """对外只读 API 的令牌（明文只在签发时显示一次，库里只存 SHA-256）。
 
-    与网页端 `rbac` 位掩码是两套体系：token 不代表某个用户，scope 表示能力，
-    data_scope 表示行级可见范围；旧 token 的空 data_scope 兼容为全站。
+    两类凭据：
+    - service（服务令牌）：不绑定用户，scope 表示能力，data_scope 表示行级可见范围；
+      旧 token 的空 data_scope 兼容为全站。
+    - pat（个人访问令牌）：绑定 OAUser；data_scope 不生效，鉴权时按用户当前身份组
+      权限实时推导（见 core.api.policy.DataScope），账号停用/删除即失效。
     """
+
+    KIND_SERVICE = "service"
+    KIND_PAT = "pat"
+    KIND_CHOICES = (
+        (KIND_SERVICE, "服务令牌"),
+        (KIND_PAT, "个人令牌"),
+    )
 
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=50)
     token_hash = models.CharField(max_length=64, unique=True)
+    kind = models.CharField(
+        max_length=10, choices=KIND_CHOICES, default=KIND_SERVICE, db_default=KIND_SERVICE,
+    )
+    user = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="user_id", related_name="api_tokens",
+    )
     scopes = models.CharField(max_length=255, default="docs.read")
-    # 行级可见范围；schema 见 core.api.policy。空对象按旧行为解释为全站。
+    # 行级可见范围；schema 见 core.api.policy。空对象按旧行为解释为全站；
+    # PAT 不使用该字段（鉴权时按用户组实时推导）。
     data_scope = models.JSONField(default=dict, blank=True)
     created_by = models.ForeignKey(
         OAUser, null=True, blank=True, on_delete=models.SET_NULL,
@@ -829,6 +847,9 @@ class ApiToken(models.Model):
         managed = True
         db_table = "api_token"
         ordering = ["id"]
+        indexes = [
+            models.Index(fields=["kind", "user"], name="idx_api_token_kind_user"),
+        ]
 
     def __str__(self) -> str:
         return f"#{self.id} {self.name}"

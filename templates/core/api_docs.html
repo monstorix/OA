@@ -185,8 +185,8 @@
         <a href="#errors">错误与同步</a>
         <a href="#client-checklist">客户端清单</a>
         <div class="api-note">
-          本页是公开说明，不返回业务数据；接口 token 请由管理员在
-          <span class="api-inline">/api-tokens/</span> 或命令行签发。
+          本页是公开说明，不返回业务数据；服务令牌请由管理员在
+          <span class="api-inline">/api-tokens/</span> 或命令行签发；个人使用可在「我的资料 → 个人访问令牌」自助签发，权限随本人身份组实时生效。
         </div>
       </nav>
     </aside>
@@ -249,7 +249,8 @@
         <p class="api-footnote mb-0">
           字幕制作客户端建议签发 <span class="api-inline">docs.read,docs.text</span>；需要按节目进入时再加
           <span class="api-inline">rundowns.read</span>。纯内网也仍应使用 token，
-          便于吊销与审计。令牌明文仅在签发时显示一次。
+          便于吊销与审计。令牌明文仅在签发时显示一次。服务令牌按固定 data_scope 限定；
+          个人访问令牌（PAT）绑定登录账号，scope 上限与可见范围按身份组权限实时计算，默认带有效期。
         </p>
       </section>
 

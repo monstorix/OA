@@ -53,8 +53,30 @@ def describe(scope: str) -> str:
     return item["description"] if item else scope
 
 
-def scope_options(selected=()) -> list[dict]:
+# 个人访问令牌（PAT）可申请的 scope 与网页端权限的映射：能力不得超出本人已有权限。
+SCOPE_PERMISSIONS = {
+    SCOPE_DOCS_READ: ("docs.view",),
+    SCOPE_DOCS_TEXT: ("docs.view",),
+    SCOPE_DOCS_DELETED_READ: ("docs.recycle.view",),
+    SCOPE_RUNDOWNS_READ: ("rundown.use",),
+}
+
+
+def allowed_scopes_for(user) -> list[str]:
+    """当前登录用户可签发的 scope；每次鉴权实时重算，组权限调整即时生效。"""
+    if user is None or not getattr(user, "is_active", False):
+        return []
+    from core import rbac
+
+    return [
+        key for key in ALL_SCOPES
+        if any(rbac.has_perm(user, perm) for perm in SCOPE_PERMISSIONS[key])
+    ]
+
+
+def scope_options(selected=(), allowed=None) -> list[dict]:
     chosen = set(selected or ())
+    allowed_keys = set(ALL_SCOPES) if allowed is None else set(allowed)
     return [
         {
             "key": key,
@@ -64,4 +86,5 @@ def scope_options(selected=()) -> list[dict]:
             "checked": key in chosen,
         }
         for key in ALL_SCOPES
+        if key in allowed_keys
     ]

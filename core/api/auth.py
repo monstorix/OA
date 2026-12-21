@@ -20,6 +20,7 @@ from django.views.decorators.csrf import csrf_exempt
 from core.api import ALL_SCOPES
 from core.api.http import ApiForbidden, ApiParamError, fail
 from core.api.policy import DataScope, normalize_data_scope
+from core.api.scopes import allowed_scopes_for
 
 logger = logging.getLogger("oa.api")
 
@@ -57,10 +58,17 @@ def scope_error(scopes) -> str:
 
 
 def create_token(name: str, scopes, expires_at: datetime | None = None,
-                 data_scope=None, created_by: int | None = None) -> tuple[str, object]:
-    """签发令牌，返回 `(明文, ApiToken)`；明文只应展示这一次。"""
+                 data_scope=None, created_by: int | None = None,
+                 kind: str = "service", user_id: int | None = None) -> tuple[str, object]:
+    """签发令牌，返回 `(明文, ApiToken)`；明文只应展示这一次。
+
+    kind=service 时按 data_scope 固定行级范围；kind=pat 时绑定 user_id，
+    data_scope 留空（鉴权时按用户当前组权限实时推导）。
+    """
     from core.models import ApiToken
 
+    if kind not in (ApiToken.KIND_SERVICE, ApiToken.KIND_PAT):
+        raise ValueError("未知令牌类型：%s" % kind)
     cleaned = parse_scopes(",".join(scopes) if not isinstance(scopes, str) else scopes)
     error = scope_error(cleaned)
     if error:
@@ -69,8 +77,12 @@ def create_token(name: str, scopes, expires_at: datetime | None = None,
     token = ApiToken.objects.create(
         name=(name or "").strip()[:50] or "未命名",
         token_hash=hash_token(raw),
+        kind=kind,
+        user_id=user_id if kind == ApiToken.KIND_PAT else None,
         scopes=",".join(cleaned),
-        data_scope=normalize_data_scope(data_scope),
+        data_scope=(
+            {} if kind == ApiToken.KIND_PAT else normalize_data_scope(data_scope)
+        ),
         created_by_id=created_by,
         created_at=datetime.now(),
         expires_at=expires_at,
@@ -87,16 +99,20 @@ def _bearer(request) -> str:
 
 
 def authenticate(raw: str):
-    """按哈希查令牌并校验吊销/到期；无效一律返回 None（不区分原因）。"""
+    """按哈希查令牌并校验吊销/到期/绑定账号；无效一律返回 None（不区分原因）。"""
     from core.models import ApiToken
 
     if not raw:
         return None
-    token = ApiToken.objects.filter(token_hash=hash_token(raw)).first()
+    token = ApiToken.objects.select_related("user").filter(token_hash=hash_token(raw)).first()
     if token is None or token.revoked:
         return None
     if token.expires_at and token.expires_at <= datetime.now():
         return None
+    if token.kind == ApiToken.KIND_PAT:
+        # 个人令牌绑定用户：账号删除或停用后立即失效。
+        if token.user is None or not token.user.is_active:
+            return None
     return token
 
 
@@ -151,6 +167,7 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                 response["Cache-Control"] = "no-store"
                 return response
             token = None
+            subject = None
             if request.method not in methods:
                 response = fail(
                     "method_not_allowed",
@@ -172,37 +189,50 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                         message += "（服务端未收到 Authorization 头）"
                     response = fail("unauthorized", message, 401)
                     response["WWW-Authenticate"] = 'Bearer realm="oa"'
-                elif set(required_scopes) - set(parse_scopes(token.scopes)):
-                    response = fail(
-                        "forbidden",
-                        "token 缺少所需 scope：%s" % "、".join(sorted(required_scopes)),
-                        403,
-                    )
                 else:
-                    request.api_token = token
-                    _touch(token)
-                    try:
-                        request.api_scope = DataScope.from_token(token)
-                        response = view(request, *args, **kwargs)
-                    except ApiForbidden as exc:
-                        response = fail("forbidden", str(exc), 403)
-                    except ApiParamError as exc:
-                        response = fail("invalid_param", str(exc), 400)
-                    except Http404:
-                        response = fail("not_found", "资源不存在或不可见", 404)
-                    except Exception:  # noqa: BLE001 —— 对外只给错误码，堆栈只进日志
-                        logger.exception(
-                            "api 未处理异常 %s %s", request.method, request.path
+                    effective_scopes = parse_scopes(token.scopes)
+                    if getattr(token, "kind", "service") == "pat":
+                        subject = token.user
+                        # 个人令牌的 scope 上限按用户当前网页权限实时取交集。
+                        allowed = set(allowed_scopes_for(subject))
+                        effective_scopes = [
+                            scope for scope in effective_scopes if scope in allowed
+                        ]
+                    if set(required_scopes) - set(effective_scopes):
+                        response = fail(
+                            "forbidden",
+                            "token 缺少所需 scope：%s" % "、".join(sorted(required_scopes)),
+                            403,
                         )
-                        response = fail("internal_error", "服务内部错误", 500)
+                    else:
+                        request.api_token = token
+                        request.api_user = subject
+                        _touch(token)
+                        try:
+                            request.api_scope = DataScope.from_token(
+                                token, user=subject, scopes=effective_scopes
+                            )
+                            response = view(request, *args, **kwargs)
+                        except ApiForbidden as exc:
+                            response = fail("forbidden", str(exc), 403)
+                        except ApiParamError as exc:
+                            response = fail("invalid_param", str(exc), 400)
+                        except Http404:
+                            response = fail("not_found", "资源不存在或不可见", 404)
+                        except Exception:  # noqa: BLE001 —— 对外只给错误码，堆栈只进日志
+                            logger.exception(
+                                "api 未处理异常 %s %s", request.method, request.path
+                            )
+                            response = fail("internal_error", "服务内部错误", 500)
 
             elapsed_ms = (time.perf_counter() - started) * 1000
             logger.info(
-                "api %s %s -> %s token=%s %.0fms",
+                "api %s %s -> %s token=%s%s %.0fms",
                 request.method,
                 request.get_full_path()[:160],
                 getattr(response, "status_code", "?"),
                 getattr(token, "name", "-") if token is not None else "-",
+                (" user=%s" % subject.username) if subject is not None else "",
                 elapsed_ms,
             )
             response["Cache-Control"] = "no-store"

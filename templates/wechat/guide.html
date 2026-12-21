@@ -49,7 +49,7 @@
     <details class="card card-body">
       <summary class="fw-semibold">安装说明</summary>
       <div class="small mt-2">
-        <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式使用时请联系管理员按内部方式分发安装。</p>
+        <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展，当前未接入签名分发；临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
         <p class="mb-2"><strong>Chrome / Edge {{ browser_min.chrome }} 及以上</strong>：解压下载的 ZIP 文件，打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），启用「开发者模式」，选择「加载已解压的扩展程序」并指向解压目录。</p>
         <p class="mb-0">安装或更新扩展后，请刷新已打开的公众号图文编辑页，使侧边栏生效。扩展使用 API 令牌访问稿件，令牌保存在当前浏览器配置中；正文中的图片以占位文字输出，需在公众号后台重新上传。</p>
       </div>

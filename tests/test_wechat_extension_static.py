@@ -27,7 +27,7 @@ def test_manifests_declare_versions_and_minimum_browsers():
     chrome = _manifest("manifest.chrome.json")
     assert firefox["version"] == chrome["version"]
     gecko = firefox["browser_specific_settings"]["gecko"]
-    assert gecko["strict_min_version"] == "128.0"
+    assert gecko["strict_min_version"] == "142.0"
     assert chrome["minimum_chrome_version"] == "116"
     # 站点地址由 OA 下载时按当前访问地址注入，仓库清单不写死开发/生产地址。
     for manifest in (firefox, chrome):
@@ -68,10 +68,29 @@ def test_panel_script_avoids_inline_styles_and_legacy_state_classes():
     assert "ensureOriginPermission" in js
 
 
+def test_manifests_declare_data_collection_and_icons():
+    firefox = _manifest("manifest.json")
+    chrome = _manifest("manifest.chrome.json")
+    gecko = firefox["browser_specific_settings"]["gecko"]
+    # 2025-11 起 Firefox 新扩展要求声明数据收集；本扩展只连用户自填 OA。
+    assert gecko["data_collection_permissions"]["required"] == ["none"]
+    for manifest in (firefox, chrome):
+        assert manifest["icons"]["16"] == "icon-16.png"
+        assert manifest["icons"]["128"] == "icon-128.png"
+        assert manifest["action"]["default_icon"]["16"] == "icon-16.png"
+    assert firefox["sidebar_action"]["default_icon"] == "icon-32.png"
+    for size in (16, 32, 48, 96, 128):
+        path = os.path.join(EXT, "icon-%d.png" % size)
+        assert os.path.isfile(path) and os.path.getsize(path) > 0, path
+
+
 def test_content_script_only_writes_real_editor_and_uses_official_api():
     content = _read("wechat-content.js")
     bridge = _read("page-bridge.js")
     assert "node.innerHTML =" not in content and "node.innerHTML=" not in content
+    # 清理 HTML 取纯文本改用 DOMParser，避免 innerHTML 赋值触发 lint 警告与资源加载。
+    assert "new DOMParser().parseFromString" in content
+    assert ".innerHTML =" not in content and ".innerHTML=" not in content
     assert "mp_editor_insert_html" in bridge
     assert "mp_editor_set_content" in bridge
     assert "mp_editor_get_content" in bridge

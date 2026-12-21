@@ -561,6 +561,75 @@ class ApiTokenForm(forms.Form):
         }
 
 
+class PatTokenForm(forms.Form):
+    """个人访问令牌（PAT）自助签发表单：名称、scope、有效期天数。"""
+
+    name = forms.CharField(required=False)
+    scopes = _StringListField(required=False)
+    days = forms.CharField(required=False)
+
+    def __init__(self, *args, allowed_scopes=None, **kwargs):
+        self.allowed_scopes = set(allowed_scopes or [])
+        super().__init__(*args, **kwargs)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if not name:
+            raise forms.ValidationError("请填写用途/调用方名称", code="name")
+        if len(name) > 50:
+            raise forms.ValidationError("用途/调用方名称不能超过 50 字", code="name")
+        return name
+
+    def clean_scopes(self):
+        from core.api.auth import parse_scopes, scope_error
+
+        cleaned = parse_scopes(",".join(self.cleaned_data.get("scopes") or []))
+        error = scope_error(cleaned)
+        if error:
+            raise forms.ValidationError(error, code="scope")
+        denied = [scope for scope in cleaned if scope not in self.allowed_scopes]
+        if denied:
+            raise forms.ValidationError(
+                "当前账号无权签发 scope：%s" % "、".join(denied), code="scope"
+            )
+        return cleaned
+
+    def clean_days(self):
+        from core.api.tokens import clean_pat_days
+
+        raw = (self.cleaned_data.get("days") or "").strip()
+        try:
+            return clean_pat_days(raw)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc), code="days") from exc
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+    def page_data(self) -> dict:
+        from core.api.tokens import PAT_DEFAULT_DAYS
+
+        if not self.is_bound:
+            return {"name": "", "scopes": [], "days": str(PAT_DEFAULT_DAYS)}
+        source = self.data
+
+        def values(name):
+            if hasattr(source, "getlist"):
+                return source.getlist(name)
+            value = source.get(name)
+            return list(value) if isinstance(value, (list, tuple)) else ([value] if value else [])
+
+        return {
+            "name": (source.get("name") or "").strip(),
+            "scopes": [str(v) for v in values("scopes") if str(v)],
+            "days": (source.get("days") or str(PAT_DEFAULT_DAYS)).strip(),
+        }
+
+
 class TagRuleForm(forms.Form):
     """归类规则表单：目标解析、阈值收敛与必填条件校验。"""
 

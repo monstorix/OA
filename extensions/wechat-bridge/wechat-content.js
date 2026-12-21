@@ -319,9 +319,9 @@
 
   function stripPlain(html) {
     try {
-      var holder = document.createElement('div');
-      holder.innerHTML = html;
-      return (holder.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+      var doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+      var text = (doc.body && doc.body.textContent) || '';
+      return text.replace(/\s+/g, ' ').trim().slice(0, 64);
     } catch (e) {
       return '';
     }

@@ -1,13 +1,25 @@
 {
   "manifest_version": 3,
   "name": "OA 公众号排版",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "在公众号编辑器中从 OA 检索稿件、应用主题并插入标题与正文。",
   "browser_specific_settings": {
     "gecko": {
       "id": "oa-wechat-bridge@internal.local",
-      "strict_min_version": "128.0"
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "96": "icon-96.png",
+    "128": "icon-128.png"
   },
   "permissions": [
     "storage",
@@ -25,11 +37,18 @@
     ]
   },
   "action": {
-    "default_title": "OA 公众号排版"
+    "default_title": "OA 公众号排版",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "96": "icon-96.png"
+    }
   },
   "sidebar_action": {
     "default_title": "OA 公众号排版",
-    "default_panel": "panel.html"
+    "default_panel": "panel.html",
+    "default_icon": "icon-32.png"
   },
   "content_scripts": [
     {

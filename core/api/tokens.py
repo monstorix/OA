@@ -7,13 +7,32 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from django.db import transaction
 
 from core import syslog
 from core.api.auth import create_token, hash_token, new_token, parse_scopes, scope_error
 from core.api.policy import data_scope_summary, normalize_data_scope
+from core.api.scopes import allowed_scopes_for
+
+PAT_DEFAULT_DAYS = 90
+PAT_MAX_DAYS = 365
+PAT_DAY_OPTIONS = (30, 90, 180, 365)
+
+
+def clean_pat_days(raw) -> int:
+    """个人令牌有效期天数：空值按默认值；必须在 1..365 天内。"""
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return PAT_DEFAULT_DAYS
+    try:
+        days = int(text)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("有效期应为整数天数") from exc
+    if days < 1 or days > PAT_MAX_DAYS:
+        raise ValueError("有效期应在 1-%d 天之间" % PAT_MAX_DAYS)
+    return days
 
 
 def parse_expires(raw: str):
@@ -52,6 +71,8 @@ def _audit(token, action: str, before: dict, after: dict,
 def _snapshot(token) -> dict:
     return {
         "name": token.name,
+        "kind": getattr(token, "kind", "service"),
+        "user_id": getattr(token, "user_id", None),
         "scopes": parse_scopes(token.scopes),
         "data_scope": token.data_scope or {},
         "expires_at": token.expires_at.isoformat() if token.expires_at else None,
@@ -101,14 +122,51 @@ def create(name: str, scopes, expires: str = "", data_scope=None,
     return raw, token
 
 
+def create_pat(user, name: str, scopes, days="", actor_id=None, actor_name=""):
+    """登录用户自助签发个人访问令牌（PAT）；默认带有效期，范围随组实时生效。"""
+    from core.models import ApiToken
+
+    if user is None or not getattr(user, "id", None):
+        raise ValueError("个人令牌必须绑定登录用户")
+    cleaned = _clean_scopes(scopes)
+    allowed = set(allowed_scopes_for(user))
+    denied = [scope for scope in cleaned if scope not in allowed]
+    if denied:
+        raise ValueError("当前账号无权签发 scope：%s" % "、".join(denied))
+    cleaned_name = _clean_name(name)
+    day_count = clean_pat_days(days)
+    expires_at = datetime.now() + timedelta(days=day_count)
+    actor_id = actor_id or user.id
+    actor_name = actor_name or getattr(user, "username", "") or ""
+    with transaction.atomic():
+        raw, token = create_token(
+            cleaned_name, cleaned, expires_at,
+            data_scope={}, created_by=actor_id,
+            kind=ApiToken.KIND_PAT, user_id=user.id,
+        )
+        after = _snapshot(token)
+        _audit(token, "create", {}, after, actor_id, actor_name)
+        syslog.log_event(
+            actor_id=actor_id, actor_name=actor_name, category="api",
+            action="api.pat.create",
+            summary="签发个人访问令牌「%s」（有效期 %d 天）" % (token.name, day_count),
+            target_type="api_token", target_id=token.id,
+            target_label=token.name,
+            detail={"after": after, "days": day_count},
+        )
+    return raw, token
+
+
 def update(token_id: int, name: str, scopes, expires: str = "", data_scope=None,
            actor_id=None, actor_name=""):
-    """编辑已签发令牌的权限；不改变明文。"""
+    """编辑已签发服务令牌的权限；不改变明文。PAT 由本人管理。"""
     from core.models import ApiToken
 
     row = ApiToken.objects.filter(pk=int(token_id)).first()
     if row is None:
         raise ValueError("令牌不存在")
+    if row.kind == ApiToken.KIND_PAT:
+        raise ValueError("个人访问令牌由本人在「我的资料」管理，管理员不能编辑")
     if row.revoked:
         raise ValueError("已吊销令牌不能编辑，请重新签发")
     before = _snapshot(row)
@@ -169,6 +227,20 @@ def rotate(token_id: int, actor_id=None, actor_name=""):
     return raw, row
 
 
+def _pat_range_summary(user) -> str:
+    from core import rbac
+    from core import scope as scope_service
+
+    if user is None:
+        return "随账号（用户已删除）"
+    title = scope_service.title_of(scope_service.scope_of(user))
+    rundown_text = "串联单：全部" if rbac.has_perm(user, "rundown.use") else "串联单：不可见"
+    text = "随账号：%s；%s" % (title, rundown_text)
+    if not getattr(user, "is_active", False):
+        text += "（账号已停用）"
+    return text
+
+
 def list_rows(queryset=None) -> list[dict]:
     """令牌列表（原始时间字段，展示层自行格式化）；可传入已过滤/分页的行。"""
     from core.models import ApiToken
@@ -176,18 +248,29 @@ def list_rows(queryset=None) -> list[dict]:
     now = datetime.now()
     rows = []
     if queryset is None:
-        queryset = ApiToken.objects.order_by("id")
+        queryset = ApiToken.objects.select_related("user").order_by("id")
     for row in queryset:
-        try:
-            scope = normalize_data_scope(row.data_scope)
-        except ValueError:
-            scope = {"version": 1, "docs": {"mode": "all"}, "rundowns": {"mode": "all"}}
+        is_pat = getattr(row, "kind", "service") == ApiToken.KIND_PAT
+        if is_pat:
+            scope = {}
+            summary = _pat_range_summary(getattr(row, "user", None))
+        else:
+            try:
+                scope = normalize_data_scope(row.data_scope)
+            except ValueError:
+                scope = {"version": 1, "docs": {"mode": "all"}, "rundowns": {"mode": "all"}}
+            summary = data_scope_summary(scope)
+        user = getattr(row, "user", None)
         rows.append({
             "id": row.id,
             "name": row.name,
+            "kind": getattr(row, "kind", "service"),
+            "kind_label": "个人令牌" if is_pat else "服务令牌",
+            "user_id": getattr(row, "user_id", None),
+            "username": getattr(user, "username", "") if user is not None else "",
             "scopes": parse_scopes(row.scopes),
             "data_scope": scope,
-            "data_scope_summary": data_scope_summary(scope),
+            "data_scope_summary": summary,
             "created_by": row.created_by_id,
             "created_at": row.created_at,
             "updated_at": row.updated_at,

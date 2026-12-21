@@ -79,7 +79,7 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
     assert reverse("api_token_new") in body
     assert reverse("wechat_styles") in body
     # 最低浏览器版本来自扩展清单，不在模板里另写一份
-    assert page.context["browser_min"]["firefox"] == "128.0"
+    assert page.context["browser_min"]["firefox"] == "142.0"
     assert page.context["browser_min"]["chrome"] == "116"
     assert page.context["extension_version"]
     assert "Firefox %s 及以上" % page.context["browser_min"]["firefox"] in body
