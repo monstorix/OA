@@ -630,6 +630,94 @@ class PatTokenForm(forms.Form):
         }
 
 
+class OAuthClientForm(forms.Form):
+    """OAuth 应用登记/编辑表单：名称、client_id、类型、允许 scope 与回调地址。"""
+
+    name = forms.CharField(required=False)
+    client_id = forms.CharField(required=False)
+    is_public = forms.CharField(required=False)
+    scopes = _StringListField(required=False)
+    redirect_uris = forms.CharField(required=False)
+
+    def clean_name(self):
+        from core.oauth import _clean_client_name
+
+        try:
+            return _clean_client_name(self.cleaned_data.get("name") or "")
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc), code="name") from exc
+
+    def clean_client_id(self):
+        from core.oauth import CLIENT_ID_RE
+
+        cid = (self.cleaned_data.get("client_id") or "").strip()
+        if cid and not CLIENT_ID_RE.match(cid):
+            raise forms.ValidationError(
+                "client_id 只能包含字母、数字、点、下划线与连字符，长度 3-64",
+                code="client_id",
+            )
+        return cid
+
+    def clean_is_public(self):
+        raw = str(self.cleaned_data.get("is_public") or "1").strip()
+        return raw != "0"
+
+    def clean_scopes(self):
+        from core.oauth import OAuthError, parse_scope_text
+
+        raw = " ".join(self.cleaned_data.get("scopes") or [])
+        try:
+            scopes = parse_scope_text(raw)
+        except OAuthError as exc:
+            raise forms.ValidationError(exc.description, code="scope") from exc
+        if not scopes:
+            raise forms.ValidationError("至少需要一个允许的 scope", code="scope")
+        return scopes
+
+    def clean_redirect_uris(self):
+        from core.oauth import normalize_redirect_uris
+
+        raw = (self.cleaned_data.get("redirect_uris") or "").replace("\r", "\n")
+        try:
+            return normalize_redirect_uris(
+                [line for line in raw.splitlines() if line.strip()]
+            )
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc), code="redirect") from exc
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
+    def page_data(self) -> dict:
+        if not self.is_bound:
+            return {
+                "name": "",
+                "client_id": "",
+                "is_public": True,
+                "scopes": [],
+                "redirect_uris": "",
+            }
+        source = self.data
+
+        def values(name):
+            if hasattr(source, "getlist"):
+                return source.getlist(name)
+            value = source.get(name)
+            return list(value) if isinstance(value, (list, tuple)) else ([value] if value else [])
+
+        return {
+            "name": (source.get("name") or "").strip(),
+            "client_id": (source.get("client_id") or "").strip(),
+            "is_public": str(source.get("is_public") or "1") != "0",
+            "scopes": [str(v) for v in values("scopes") if str(v)],
+            "redirect_uris": source.get("redirect_uris") or "",
+        }
+
+
 class TagRuleForm(forms.Form):
     """归类规则表单：目标解析、阈值收敛与必填条件校验。"""
 

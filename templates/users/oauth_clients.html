@@ -1,0 +1,112 @@
+{% extends "base_bs6.html" %}
+{% block title %}OAuth 应用 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  {% if 'sysinfo.view' in permissions %}
+    <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+    </a>
+  {% endif %}
+  <div class="app-page-headline">
+    <h1 class="app-page-title">OAuth 应用</h1>
+    <span class="app-page-sub">开放接入 · 应用登记、允许权限与授权管理</span>
+  </div>
+  <div class="app-page-actions">
+    <a class="btn-solid theme-primary btn-sm" href="{% url 'oauth_client_new' %}">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记 OAuth 应用
+    </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
+      <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
+    </a>
+  </div>
+</header>
+
+{% include "users/_api_tabs.html" %}
+
+{% if danger %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+{% elif message %}
+  {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+{% endif %}
+
+<section class="mt-2">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h5 mb-0">已登记应用</h2>
+    <span class="badge badge-subtle theme-secondary ms-auto">{{ rows|length }} 个</span>
+  </div>
+
+  {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-list-table">
+        <thead>
+          <tr>
+            <th scope="col">应用</th>
+            <th scope="col">类型</th>
+            <th scope="col">允许权限</th>
+            <th scope="col" class="d-none lg:d-table-cell">回调地址</th>
+            <th scope="col">授权 / 令牌</th>
+            <th scope="col">状态</th>
+            <th scope="col" class="d-none lg:d-table-cell">创建</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="token-name-cell">
+                {{ row.name }}
+                <div class="small fg-3 font-monospace">{{ row.client_id }}</div>
+              </td>
+              <td>
+                <span class="badge badge-subtle {% if row.is_public %}theme-info{% else %}theme-warning{% endif %}">{{ row.type_label }}</span>
+              </td>
+              <td class="token-scope-cell">
+                <div class="d-flex flex-wrap gap-1">
+                  {% for scope in row.scopes %}
+                    <span class="badge badge-subtle theme-secondary">{{ scope }}</span>
+                  {% empty %}
+                    <span class="fg-3">—</span>
+                  {% endfor %}
+                </div>
+                <div class="small fg-3 mt-1">{{ row.scope_labels }}</div>
+              </td>
+              <td class="d-none lg:d-table-cell text-nowrap">{{ row.redirect_count }} 个</td>
+              <td class="text-nowrap">
+                <span class="badge badge-subtle theme-secondary">{{ row.grant_count }} 授权</span>
+                <span class="badge badge-subtle theme-secondary">{{ row.token_count }} 令牌</span>
+              </td>
+              <td>
+                {% if row.enabled %}
+                  <span class="badge badge-subtle theme-success">启用</span>
+                {% else %}
+                  <span class="badge badge-subtle theme-secondary">停用</span>
+                {% endif %}
+              </td>
+              <td class="d-none lg:d-table-cell text-nowrap">{{ row.created_text }}</td>
+              <td class="text-nowrap token-op-cell m-op-cell">
+                <a class="btn-outline theme-secondary btn-sm"
+                   href="{% url 'oauth_client_edit' row.id %}"
+                   title="编辑应用" aria-label="编辑应用">
+                  <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-5">
+      <i class="bi bi-box-arrow-in-right fs-2xl fg-3" aria-hidden="true"></i>
+      <h3 class="h5 mt-3 mb-1">还没有登记 OAuth 应用</h3>
+      <p class="fg-3 mb-3">用于扩展免粘贴登录或 Web/桌面应用按用户授权访问公开 API；允许的 scope 不超过用户本人权限。</p>
+      <div class="d-flex justify-content-center gap-2">
+        <a class="btn-solid theme-primary btn-sm" href="{% url 'oauth_client_new' %}">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记第一个应用
+        </a>
+      </div>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

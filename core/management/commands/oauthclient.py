@@ -1,13 +1,15 @@
-"""OAuth 2.0 客户端登记：create / list / disable / enable。
+"""OAuth 2.0 客户端登记：create / list / disable / enable / rotate-secret。
 
     python3 manage.py oauthclient create --name "字幕工具" --scope docs.read,docs.text \
         --redirect-uri http://127.0.0.1:8000/callback --confidential
     python3 manage.py oauthclient list
     python3 manage.py oauthclient disable oa-content-bridge
     python3 manage.py oauthclient enable oa-content-bridge
+    python3 manage.py oauthclient rotate-secret oa-content-bridge
 
-机密客户端密钥只在 create 时显示一次，库里只存 SHA-256；公开客户端（PKCE/设备码）
-不需要密钥，也不需要回调地址（设备码流程）。
+机密客户端密钥只在 create / rotate-secret 时显示一次，库里只存 SHA-256；公开客户端
+（PKCE/设备码）不需要密钥，也不需要回调地址（设备码流程）。管理服务与网页管理页
+共用 `core.oauth`，操作都会写系统日志（category=api）。
 """
 
 from __future__ import annotations
@@ -17,12 +19,17 @@ import json
 from django.core.management.base import BaseCommand, CommandError
 
 from core.api.http import fmt_datetime
-from core.oauth import OAuthError, create_client
-from core.models import OAuthClient
+from core.models import OAuthClient, OAuthGrant, OAuthToken
+from core.oauth import (
+    OAuthError,
+    create_client,
+    rotate_client_secret,
+    set_client_enabled,
+)
 
 
 class Command(BaseCommand):
-    help = "OAuth 客户端管理（create / list / disable / enable）"
+    help = "OAuth 客户端管理（create / list / disable / enable / rotate-secret）"
 
     def add_arguments(self, parser):
         sub = parser.add_subparsers(dest="action", required=True)
@@ -50,12 +57,18 @@ class Command(BaseCommand):
             command.add_argument("client_id")
             command.add_argument("--json", action="store_true")
 
+        rotate = sub.add_parser("rotate-secret", help="轮换机密客户端密钥（新密钥只显示一次）")
+        rotate.add_argument("client_id")
+        rotate.add_argument("--json", action="store_true")
+
     def handle(self, *args, **opts):
         action = opts["action"]
         if action == "create":
             return self._create(opts)
         if action == "list":
             return self._list(opts)
+        if action == "rotate-secret":
+            return self._rotate_secret(opts)
         return self._toggle(opts, enabled=(action == "enable"))
 
     def _create(self, opts) -> None:
@@ -105,6 +118,10 @@ class Command(BaseCommand):
                 "enabled": client.enabled,
                 "allowed_scopes": client.allowed_scopes.split(",") if client.allowed_scopes else [],
                 "redirect_uris": client.redirect_uris,
+                "grant_count": OAuthGrant.objects.filter(
+                    client=client, revoked_at__isnull=True).count(),
+                "active_token_count": OAuthToken.objects.filter(
+                    client=client, revoked=False).count(),
                 "created_at": fmt_datetime(client.created_at),
             })
         if opts["json"]:
@@ -115,11 +132,12 @@ class Command(BaseCommand):
             return
         for item in rows:
             self.stdout.write(
-                "%4d  %-24s %-16s %-4s %-6s scopes=%s redirects=%d" % (
+                "%4d  %-24s %-16s %-4s %-6s scopes=%s redirects=%d grants=%d tokens=%d" % (
                     item["id"], item["client_id"], item["name"][:16],
                     "公开" if item["is_public"] else "机密",
                     "启用" if item["enabled"] else "停用",
                     ",".join(item["allowed_scopes"]), len(item["redirect_uris"]),
+                    item["grant_count"], item["active_token_count"],
                 )
             )
 
@@ -127,11 +145,31 @@ class Command(BaseCommand):
         client = OAuthClient.objects.filter(client_id=opts["client_id"]).first()
         if client is None:
             raise CommandError("客户端不存在：%s" % opts["client_id"])
-        client.enabled = enabled
-        client.save(update_fields=["enabled", "updated_at"])
+        set_client_enabled(client, enabled)
         if opts["json"]:
             self.stdout.write(json.dumps({
                 "ok": True, "client_id": client.client_id, "enabled": enabled,
             }, ensure_ascii=False))
         else:
             self.stdout.write("已%s客户端 %s。" % ("启用" if enabled else "停用", client.client_id))
+
+    def _rotate_secret(self, opts) -> None:
+        client = OAuthClient.objects.filter(client_id=opts["client_id"]).first()
+        if client is None:
+            raise CommandError("客户端不存在：%s" % opts["client_id"])
+        try:
+            secret, client = rotate_client_secret(client)
+        except ValueError as exc:
+            raise CommandError(str(exc))
+        payload = {
+            "ok": True,
+            "client_id": client.client_id,
+            "name": client.name,
+            "secret": secret,
+        }
+        if opts["json"]:
+            self.stdout.write(json.dumps(payload, ensure_ascii=False))
+            return
+        self.stdout.write("client_id: %s" % client.client_id)
+        self.stdout.write("secret: %s" % secret)
+        self.stdout.write("请立即保存：旧密钥立即失效，新密钥只显示这一次，库里只留哈希。")

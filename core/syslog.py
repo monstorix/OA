@@ -15,7 +15,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "review": "审核流程",
     "resource": "内容资源",
     "pool": "存储池",
-    "api": "API 令牌",
+    "api": "API 与授权",
     "doc": "回收站",
 }
 

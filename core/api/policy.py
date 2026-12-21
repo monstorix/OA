@@ -174,54 +174,116 @@ def data_scope_summary(raw) -> str:
     return "；".join(parts)
 
 
-class DataScope:
-    """已编译的 token 策略；随请求创建，不做跨请求缓存。
-
-    user 非空时为个人令牌（PAT）模式：不使用静态 data_scope，稿件范围按
-    `core.scope` 的本人/本组/全站口径实时判定，串联单按 `rundown.use` 判定。
-    """
-
-    def __init__(self, data_scope=None, scopes=(), user=None):
-        self.scopes = set(scopes or ())
-        self.user = user
-        if user is not None:
-            from core import scope as scope_service
-
-            mode = (
-                "all"
-                if scope_service.scope_of(user) == scope_service.SCOPE_ALL
-                else "restricted"
-            )
-            self.data = {
-                "version": 1,
-                "docs": {"mode": mode},
-                "rundowns": {"mode": "all"},
-            }
-        else:
-            self.data = normalize_data_scope(data_scope)
-
-    @classmethod
-    def from_token(cls, token, user=None, scopes=None):
-        from core.api.auth import parse_scopes
-
-        if user is not None:
-            chosen = parse_scopes(token.scopes) if scopes is None else list(scopes)
-            return cls(scopes=chosen, user=user)
-        return cls(getattr(token, "data_scope", None), parse_scopes(token.scopes))
-
-    def has_scope(self, scope: str) -> bool:
-        return scope in self.scopes
+class VisibilityPolicy:
+    """数据可见范围策略接口：视图只通过它过滤/判定，不直接读内部字典。"""
 
     def include_deleted_allowed(self) -> bool:
         return SCOPE_DOCS_DELETED_READ in self.scopes
 
     def filter_docs(self, queryset):
+        raise NotImplementedError
+
+    def filter_rundowns(self, queryset):
+        raise NotImplementedError
+
+    def filter_tags(self, queryset):
+        raise NotImplementedError
+
+    def filter_rundown_cols(self, queryset):
+        raise NotImplementedError
+
+    def can_see_doc(self, doc) -> bool:
+        raise NotImplementedError
+
+    def can_see_rundown(self, rundown) -> bool:
+        raise NotImplementedError
+
+    def summary(self) -> str:
+        raise NotImplementedError
+
+
+class UserVisibilityPolicy(VisibilityPolicy):
+    """PAT/OAuth 等个人凭据：按用户当前身份组可见范围实时推导。"""
+
+    def __init__(self, user, scopes=()):
+        self.user = user
+        self.scopes = set(scopes or ())
+        from core import scope as scope_service
+
+        self.docs_mode = (
+            "all"
+            if scope_service.scope_of(user) == scope_service.SCOPE_ALL
+            else "restricted"
+        )
+
+    @property
+    def data(self) -> dict:
+        """兼容旧诊断/摘要访问；不要在新视图里直接依赖。"""
+        return {
+            "version": 1,
+            "docs": {"mode": self.docs_mode},
+            "rundowns": {"mode": "all"},
+        }
+
+    def filter_docs(self, queryset):
+        from core import scope as scope_service
+
+        return queryset.filter(scope_service.filter_q(self.user)).distinct()
+
+    def filter_rundowns(self, queryset):
+        from core import rbac
+
+        if rbac.has_perm(self.user, "rundown.use"):
+            return queryset
+        return queryset.none()
+
+    def filter_tags(self, queryset):
+        from core.models import Doc, DocTag
+
+        if self.docs_mode != "restricted":
+            return queryset
+        visible_docs = self.filter_docs(Doc.objects.all()).values("id")
+        return queryset.filter(
+            id__in=DocTag.objects.filter(doc_id__in=visible_docs).values("tag_id")
+        )
+
+    def filter_rundown_cols(self, queryset):
+        # 与旧口径一致：个人凭据的栏目字典不按行级范围裁剪（端点仍校验 rundown.use scope）。
+        return queryset
+
+    def can_see_doc(self, doc) -> bool:
+        from core import scope as scope_service
+
+        return scope_service.can_see(self.user, doc)
+
+    def can_see_rundown(self, rundown) -> bool:
+        from core.models import Rundown
+
+        return self.filter_rundowns(Rundown.objects.filter(pk=rundown.pk)).exists()
+
+    def summary(self) -> str:
+        from core import rbac
+        from core import scope as scope_service
+
+        parts = [
+            "随账号：%s" % scope_service.title_of(scope_service.scope_of(self.user))
+        ]
+        parts.append(
+            "串联单：全部" if rbac.has_perm(self.user, "rundown.use") else "串联单：不可见"
+        )
+        return "；".join(parts)
+
+
+class TokenVisibilityPolicy(VisibilityPolicy):
+    """服务令牌：按存储的静态 ``data_scope`` JSON 过滤。"""
+
+    def __init__(self, data_scope=None, scopes=()):
+        self.scopes = set(scopes or ())
+        self.data = normalize_data_scope(data_scope)
+
+    def filter_docs(self, queryset):
         from core.models import DocReporter, DocTag
 
-        if self.user is not None:
-            from core import scope as scope_service
-
-            return queryset.filter(scope_service.filter_q(self.user)).distinct()
         docs = self.data["docs"]
         if docs.get("mode") != "restricted":
             return queryset
@@ -246,12 +308,6 @@ class DataScope:
         return queryset.distinct() if applied else queryset.none()
 
     def filter_rundowns(self, queryset):
-        if self.user is not None:
-            from core import rbac
-
-            if rbac.has_perm(self.user, "rundown.use"):
-                return queryset
-            return queryset.none()
         rundowns = self.data["rundowns"]
         if rundowns.get("mode") != "restricted":
             return queryset
@@ -264,13 +320,39 @@ class DataScope:
             condition = (condition | Q(id__in=ids)) if condition is not None else Q(id__in=ids)
         return queryset.filter(condition) if condition is not None else queryset.none()
 
+    def filter_tags(self, queryset):
+        from core.models import Doc, DocTag
+
+        docs = self.data["docs"]
+        if docs.get("mode") != "restricted":
+            return queryset
+        tag_ids = docs.get("tag_ids") or []
+        if tag_ids:
+            return queryset.filter(id__in=tag_ids)
+        visible_docs = self.filter_docs(Doc.objects.all()).values("id")
+        return queryset.filter(
+            id__in=DocTag.objects.filter(doc_id__in=visible_docs).values("tag_id")
+        )
+
+    def filter_rundown_cols(self, queryset):
+        from core.models import Rundown
+
+        rundowns = self.data["rundowns"]
+        if rundowns.get("mode") != "restricted":
+            return queryset
+        allowed = set(rundowns.get("colnames") or [])
+        allowed.update(
+            self.filter_rundowns(Rundown.objects.all())
+            .exclude(colname="")
+            .values_list("colname", flat=True)
+        )
+        if not allowed:
+            return queryset.none()
+        return queryset.filter(name__in=allowed)
+
     def can_see_doc(self, doc) -> bool:
         from core.models import Doc
 
-        if self.user is not None:
-            from core import scope as scope_service
-
-            return scope_service.can_see(self.user, doc)
         return self.filter_docs(Doc.objects.filter(pk=doc.pk)).exists()
 
     def can_see_rundown(self, rundown) -> bool:
@@ -279,15 +361,69 @@ class DataScope:
         return self.filter_rundowns(Rundown.objects.filter(pk=rundown.pk)).exists()
 
     def summary(self) -> str:
-        if self.user is not None:
-            from core import rbac
-            from core import scope as scope_service
-
-            parts = [
-                "随账号：%s" % scope_service.title_of(scope_service.scope_of(self.user))
-            ]
-            parts.append(
-                "串联单：全部" if rbac.has_perm(self.user, "rundown.use") else "串联单：不可见"
-            )
-            return "；".join(parts)
         return data_scope_summary(self.data)
+
+
+class DataScope:
+    """已编译的数据范围门面；随请求创建，不做跨请求缓存。
+
+    内部委托 ``UserVisibilityPolicy``（个人凭据）或 ``TokenVisibilityPolicy``
+    （服务令牌）；保留旧构造参数与 ``from_token`` 兼容调用。
+    """
+
+    def __init__(self, data_scope=None, scopes=(), user=None):
+        if user is not None:
+            self.policy = UserVisibilityPolicy(user, scopes)
+        else:
+            self.policy = TokenVisibilityPolicy(data_scope, scopes)
+        self.scopes = self.policy.scopes
+        self.user = user
+
+    @classmethod
+    def for_credential(cls, credential):
+        scopes = credential.effective_scopes()
+        actor = getattr(credential, "actor_user", None)
+        if actor is not None:
+            return cls(scopes=scopes, user=actor)
+        return cls(getattr(credential, "data_scope", None), scopes)
+
+    @classmethod
+    def from_token(cls, token, user=None, scopes=None):
+        from core.api.auth import parse_scopes
+
+        if user is not None:
+            chosen = parse_scopes(token.scopes) if scopes is None else list(scopes)
+            return cls(scopes=chosen, user=user)
+        declared = parse_scopes(token.scopes) if scopes is None else list(scopes)
+        return cls(getattr(token, "data_scope", None), declared)
+
+    @property
+    def data(self) -> dict:
+        return self.policy.data
+
+    def has_scope(self, scope: str) -> bool:
+        return scope in self.scopes
+
+    def include_deleted_allowed(self) -> bool:
+        return self.policy.include_deleted_allowed()
+
+    def filter_docs(self, queryset):
+        return self.policy.filter_docs(queryset)
+
+    def filter_rundowns(self, queryset):
+        return self.policy.filter_rundowns(queryset)
+
+    def filter_tags(self, queryset):
+        return self.policy.filter_tags(queryset)
+
+    def filter_rundown_cols(self, queryset):
+        return self.policy.filter_rundown_cols(queryset)
+
+    def can_see_doc(self, doc) -> bool:
+        return self.policy.can_see_doc(doc)
+
+    def can_see_rundown(self, rundown) -> bool:
+        return self.policy.can_see_rundown(rundown)
+
+    def summary(self) -> str:
+        return self.policy.summary()

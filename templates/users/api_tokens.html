@@ -10,7 +10,7 @@
   {% endif %}
   <div class="app-page-headline">
     <h1 class="app-page-title">API 管理</h1>
-  <span class="app-page-sub">对外只读 API 调用令牌管理</span>
+  <span class="app-page-sub">服务令牌与 OAuth 应用统一管理</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
@@ -32,6 +32,8 @@
 {% elif message %}
   {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 {% endif %}
+
+{% include "users/_api_tabs.html" %}
 
 <section class="mt-2">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

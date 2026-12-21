@@ -6,6 +6,7 @@ from core import (
     account_views,
     api_docs,
     apitoken_views,
+    oauth_admin_views,
     oauth_views,
     pat_views,
     publish_views,
@@ -57,6 +58,13 @@ urlpatterns = [
     path("logs/", syslog_views.system_logs, name="system_logs"),
     path("site/", user_views.site_settings, name="site_settings"),
     path("api-tokens/", apitoken_views.api_tokens, name="api_tokens"),
+    path("api-tokens/oauth/", oauth_admin_views.oauth_clients, name="oauth_clients"),
+    path("api-tokens/oauth/new/", oauth_admin_views.oauth_client_new, name="oauth_client_new"),
+    path(
+        "api-tokens/oauth/<int:client_id>/edit/",
+        oauth_admin_views.oauth_client_edit,
+        name="oauth_client_edit",
+    ),
     path("api-tokens/new/", apitoken_views.api_token_new, name="api_token_new"),
     path(
         "api-tokens/<int:token_id>/edit/",

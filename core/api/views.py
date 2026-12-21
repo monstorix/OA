@@ -2,7 +2,7 @@
 
 口径按契约 v0 与 2026-11-06 拍板：
 - 同期声：段首 `【同期声】` 及常见变体，`kind=sync`；
-- 可见范围：token 不绑定个人，按 `data_scope` 过滤；旧 token 为空时兼容全站；
+- 可见范围：服务令牌按静态 `data_scope` 过滤（旧 token 为空兼容全站）；PAT/OAuth 按用户身份组可见范围实时推导；
 - 删除同步：`include_deleted=1` 需要 `docs.deleted.read`，并返回 `deleted_at`。
 """
 
@@ -272,32 +272,12 @@ def doc_content(request, doc_id: int):
 
 def _visible_rundown_cols(api_scope):
     """栏目字典按 token 的串联单范围收敛；未限制时返回全部。"""
-    rundowns = api_scope.data["rundowns"]
-    if rundowns.get("mode") != "restricted":
-        return RundownCol.objects.all()
-    allowed = set(rundowns.get("colnames") or [])
-    allowed.update(
-        api_scope.filter_rundowns(Rundown.objects.all())
-        .exclude(colname="")
-        .values_list("colname", flat=True)
-    )
-    if not allowed:
-        return RundownCol.objects.none()
-    return RundownCol.objects.filter(name__in=allowed)
+    return api_scope.filter_rundown_cols(RundownCol.objects.all())
 
 
 def _visible_tags(api_scope):
     """标签字典按稿件范围收敛；未限制时返回全部。"""
-    queryset = Tag.objects.all()
-    docs = api_scope.data["docs"]
-    if docs.get("mode") != "restricted":
-        return queryset
-    tag_ids = docs.get("tag_ids") or []
-    if tag_ids:
-        return queryset.filter(id__in=tag_ids)
-    visible_docs = api_scope.filter_docs(Doc.objects.all()).values("id")
-    return queryset.filter(
-        id__in=DocTag.objects.filter(doc_id__in=visible_docs).values("tag_id"))
+    return api_scope.filter_tags(Tag.objects.all())
 
 
 @api_endpoint(SCOPE_DOCS_READ)

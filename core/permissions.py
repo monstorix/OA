@@ -49,7 +49,7 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("docs.recycle.restore", "从回收站恢复/彻底删除稿件", "稿件"),
     ("docs.archive.manage", "批量归档/还原稿件（存储池）", "稿件"),
     # —— API 令牌（只能追加到末尾）——
-    ("api.manage", "API 令牌管理", "系统"),
+    ("api.manage", "API 与授权管理", "系统"),
     # —— 审核流程配置（只能追加到末尾）——
     ("review.manage", "审核流程配置", "系统"),
 )

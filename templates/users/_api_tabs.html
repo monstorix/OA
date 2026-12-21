@@ -1,0 +1,10 @@
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3" role="group" aria-label="API 管理分区">
+  <a class="{% if api_tab == 'tokens' %}btn-solid{% else %}btn-outline{% endif %} theme-primary btn-sm"
+     href="{% url 'api_tokens' %}"{% if api_tab == 'tokens' %} aria-current="page"{% endif %}>
+    <i class="bi bi-key me-1" aria-hidden="true"></i>服务令牌
+  </a>
+  <a class="{% if api_tab == 'oauth' %}btn-solid{% else %}btn-outline{% endif %} theme-primary btn-sm"
+     href="{% url 'oauth_clients' %}"{% if api_tab == 'oauth' %} aria-current="page"{% endif %}>
+    <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>OAuth 应用
+  </a>
+</div>

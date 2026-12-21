@@ -252,6 +252,7 @@ def api_tokens(request):
         "page_base": "?show=%s&page=" % show,
         "message": message,
         "danger": danger,
+        "api_tab": "tokens",
     })
 
 

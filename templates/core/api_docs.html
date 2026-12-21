@@ -254,7 +254,9 @@
           浏览器扩展与内部应用也可使用 OAuth 2.0（扩展设备码 / Web 授权码 + PKCE）：先访问
           <span class="api-inline">/oauth/authorize</span> 或 <span class="api-inline">/oauth/device_authorization</span>，
           再以 <span class="api-inline">/oauth/token</span> 换取 1 小时 access token 与可轮换 refresh token，
-          请求头同样用 <span class="api-inline">Authorization: Bearer &lt;access_token&gt;</span>。
+          请求头同样用 <span class="api-inline">Authorization: Bearer &lt;access_token&gt;</span>；
+          其有效权限 = 令牌 scope ∩ 客户端允许 scope ∩ 用户当前权限，应用与授权由管理员在
+          API 管理 → OAuth 应用维护。
         </p>
       </section>
 

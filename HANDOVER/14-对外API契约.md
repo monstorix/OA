@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）；**v1.8 内容编发中立路径（/themes、/render）与旧路径兼容别名已实现**（2026-12-21）；**v1.9 OAuth 2.0（设备码 + 授权码/PKCE）与用户已授权应用已实现**（2026-12-21）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）；**v1.8 内容编发中立路径（/themes、/render）与旧路径兼容别名已实现**（2026-12-21）；**v1.9 OAuth 2.0（设备码 + 授权码/PKCE）与用户已授权应用已实现**（2026-12-21）；**v1.9+ 授权目录收口与 OAuth 应用网页管理已实现**（2026-12-22）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -80,13 +80,20 @@
 同一字段内多值 OR，不同字段之间 AND；`mode=all` 为兼容旧 token 的全量范围。
 `docs.deleted.read` 只控制 `include_deleted=1`，不控制普通读取。
 
-> 说明：网页端权限用 `rbac` 位掩码，与 API token 的 scope 是两套体系，不要混用；API
-> 不再默认全站，按 token 的 `data_scope` 过滤；未设置范围的旧 token 迁移为全量。
-> `pool` 不填时不过滤冷热区，显式选择后才限制。
+> 说明：网页权限目录（`core/permissions.py`，Django auth_group/auth_permission 持久化）
+> 是权威；API scope 只是面向外部凭据的能力投影，统一声明在 `core/authorization.py`
+> 的 `SCOPE_SPECS`（`ALL_SCOPES`/`SCOPE_PERMISSIONS`/OpenAPI/表单/同意页均由它派生），
+> 不要另起目录或把 scope 当作身份组直接勾选。API 不再默认全站，服务令牌按 token 的
+> `data_scope` 过滤；未设置范围的旧 token 迁移为全量。`pool` 不填时不过滤冷热区，显式选择后才限制。
 > 个人访问令牌（PAT，迁移 `0039_apitoken_kind_user`）不写 `data_scope`：
 > 鉴权时有效 scope = 令牌申报 scope ∩ 用户当前网页权限，稿件范围走 `core/scope.py` 的
 > `own/group/all`（组权限变化下一次请求立即生效），串联单要求 `rundown.use`；
 > 因此 PAT 不能越权，也无需管理员逐人维护范围。旧 `api_token` 默认 `kind=service`。
+> OAuth 2.0 access token 的有效 scope = 令牌声明 scope ∩ 客户端**当前** `allowed_scopes` ∩
+> 用户当前网页权限（管理员在「API 管理 → OAuth 应用」或 CLI 收窄/停用客户端后，既有
+> access token 下一次请求即时受限），数据范围同 PAT 按身份组实时推导。OAuth 应用登记、
+> 密钥轮换、授权/令牌吊销在「API 管理 → OAuth 应用」网页完成（权限 `api.manage`），
+> 操作写系统日志 `category=api`，不落密钥/令牌明文。
 
 ## 3. 端点
 
