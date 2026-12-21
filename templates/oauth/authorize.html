@@ -1,0 +1,53 @@
+{% extends "base_bs6.html" %}
+{% block title %}应用授权 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <div class="app-page-headline">
+    <h1 class="app-page-title">应用授权</h1>
+    <span class="app-page-sub">确认是否允许应用使用您的账号访问开放 API</span>
+  </div>
+</header>
+
+{% if error %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=error only %}
+{% endif %}
+
+{% if client %}
+  <section class="card card-body mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h5 mb-0">{{ client.name }}</h2>
+      <span class="badge badge-subtle theme-secondary">{{ client.client_id }}</span>
+    </div>
+    <p class="small fg-3 mb-3">该应用正在申请以下接口权限；可见范围始终受您当前账号与身份组权限限制，且随时可在「我的资料 → 已授权应用」撤销。</p>
+
+    <div class="vstack gap-2 mb-3">
+      {% for item in scope_items %}
+        <div class="border rounded p-2">
+          <div class="fw-semibold small">{{ item.label }} <span class="fg-3">（{{ item.key }}）</span></div>
+          <div class="form-text">{{ item.description }}</div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="small fg-3 mb-3">{{ range_summary }}</div>
+
+    <form method="post" class="d-flex flex-wrap gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="response_type" value="{{ params.response_type }}">
+      <input type="hidden" name="client_id" value="{{ params.client_id }}">
+      <input type="hidden" name="redirect_uri" value="{{ params.redirect_uri }}">
+      <input type="hidden" name="scope" value="{{ params.scope }}">
+      <input type="hidden" name="state" value="{{ params.state }}">
+      <input type="hidden" name="code_challenge" value="{{ params.code_challenge }}">
+      <input type="hidden" name="code_challenge_method" value="{{ params.code_challenge_method }}">
+      <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="approve">
+        <i class="bi bi-check-circle me-1" aria-hidden="true"></i>允许授权
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="deny">
+        <i class="bi bi-x-circle me-1" aria-hidden="true"></i>拒绝
+      </button>
+    </form>
+  </section>
+{% endif %}
+{% endblock %}

@@ -5,8 +5,11 @@
   var api = globalThis.browser || globalThis.chrome;
   if (!api) { return; }
 
+  var OAUTH_CLIENT_ID = 'oa-content-bridge';
+  var OAUTH_SCOPE = 'docs.read docs.text';
+
   var state = {
-    settings: { baseUrl: '', token: '' },
+    settings: { baseUrl: '', token: '', refreshToken: '', accessExpiresAt: 0, authMode: 'token' },
     page: 1,
     pages: 1,
     items: [],
@@ -27,6 +30,7 @@
     closeSettings: document.getElementById('closeSettings'),
     baseUrl: document.getElementById('baseUrl'),
     token: document.getElementById('token'),
+    oauthLogin: document.getElementById('oauthLogin'),
     settingsStatus: document.getElementById('settingsStatus'),
     toggleSettings: document.getElementById('toggleSettings'),
     editorState: document.getElementById('editorState'),
@@ -105,7 +109,8 @@
   }
 
   function hasSettings() {
-    return Boolean(state.settings.baseUrl && state.settings.token);
+    var s = state.settings;
+    return Boolean(s.baseUrl && (s.token || (s.authMode === 'oauth' && s.refreshToken)));
   }
 
   function originPattern(baseUrl) {
@@ -144,46 +149,179 @@
     var saved = data && data.oaWechatSettings ? data.oaWechatSettings : {};
     state.settings = {
       baseUrl: String(saved.baseUrl || ''),
-      token: String(saved.token || '')
+      token: String(saved.token || ''),
+      refreshToken: String(saved.refreshToken || ''),
+      accessExpiresAt: Number(saved.accessExpiresAt || 0) || 0,
+      authMode: saved.authMode === 'oauth' ? 'oauth' : 'token'
     };
     els.baseUrl.value = state.settings.baseUrl;
-    els.token.value = state.settings.token;
+    els.token.value = state.settings.authMode === 'oauth' ? '' : state.settings.token;
+  }
+
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  async function resetAndReload(settings) {
+    state.settings = settings;
+    await api.storage.local.set({ oaWechatSettings: state.settings });
+    state.cache = Object.create(null);
+    state.selected = null;
+    state.render = null;
+    state.renderKey = '';
+    state.items = [];
+    state.page = 1;
+    state.renderSeq += 1;
+    state.searchSeq += 1;
+    renderDocList();
+    updatePager();
+    updateNotes(null);
+    updateButtons();
+    updateSelectedVisibility();
+    await refreshThemes();
+    var ok = await search(1);
+    if (!ok) { throw new Error('OA 已连接，但稿件列表加载失败，请检查授权权限或搜索条件。'); }
   }
 
   async function saveSettings() {
     var base = normalizeBase(els.baseUrl.value);
     var token = String(els.token.value || '').trim();
-    if (!token) { throw new Error('请填写 API 令牌。'); }
-    var changed = state.settings.baseUrl !== base || state.settings.token !== token;
+    if (!token) { throw new Error('请填写 API 令牌，或点击「登录 OA 授权」。'); }
     var permitted = await ensureOriginPermission(base);
     if (!permitted) {
       throw new Error('未授予扩展访问 ' + base + ' 的权限，无法连接 OA。请重新保存并在提示中允许站点访问。');
     }
-    state.settings = { baseUrl: base, token: token };
-    await api.storage.local.set({ oaWechatSettings: state.settings });
-    if (changed) {
-      state.cache = Object.create(null);
-      state.selected = null;
-      state.render = null;
-      state.renderKey = '';
-      state.items = [];
-      state.page = 1;
-      state.renderSeq += 1;
-      state.searchSeq += 1;
-      renderDocList();
-      updatePager();
-      updateNotes(null);
-      updateButtons();
-      updateSelectedVisibility();
+    await resetAndReload({
+      baseUrl: base, token: token, refreshToken: '', accessExpiresAt: 0, authMode: 'token'
+    });
+  }
+
+  function applyOAuthPayload(payload) {
+    if (!payload || !payload.access_token) { return false; }
+    state.settings.token = String(payload.access_token || '');
+    state.settings.refreshToken = String(payload.refresh_token || state.settings.refreshToken || '');
+    state.settings.accessExpiresAt = Date.now() + Number(payload.expires_in || 3600) * 1000;
+    state.settings.authMode = 'oauth';
+    return true;
+  }
+
+  async function refreshOAuthToken() {
+    if (!state.settings.refreshToken) {
+      throw new Error('OA 授权已过期或未完成，请在设置中重新登录 OA 授权。');
     }
-    await refreshThemes();
-    var ok = await search(1);
-    if (!ok) { throw new Error('OA 已连接，但稿件列表加载失败，请检查令牌权限或搜索条件。'); }
+    var body = new URLSearchParams();
+    body.append('grant_type', 'refresh_token');
+    body.append('client_id', OAUTH_CLIENT_ID);
+    body.append('refresh_token', state.settings.refreshToken);
+    var response;
+    try {
+      response = await fetch(state.settings.baseUrl + '/oauth/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'Accept': 'application/json'
+        },
+        body: body.toString(),
+        credentials: 'omit',
+        cache: 'no-store'
+      });
+    } catch (e) {
+      throw new Error('无法连接 OA，请检查地址、网络与扩展站点权限。');
+    }
+    var payload = {};
+    try { payload = await response.json(); } catch (e) { payload = {}; }
+    if (!response.ok || !applyOAuthPayload(payload)) {
+      throw new Error('OA 授权已失效，请在设置中重新登录 OA 授权。');
+    }
+    await api.storage.local.set({ oaWechatSettings: state.settings });
+  }
+
+  async function loginWithOAuth() {
+    var base = normalizeBase(els.baseUrl.value);
+    var permitted = await ensureOriginPermission(base);
+    if (!permitted) {
+      throw new Error('未授予扩展访问 ' + base + ' 的权限，无法连接 OA。');
+    }
+    setSettingsStatus('正在发起 OA 授权...');
+    var body = new URLSearchParams();
+    body.append('client_id', OAUTH_CLIENT_ID);
+    body.append('scope', OAUTH_SCOPE);
+    var response;
+    try {
+      response = await fetch(base + '/oauth/device_authorization', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'Accept': 'application/json'
+        },
+        body: body.toString(),
+        credentials: 'omit',
+        cache: 'no-store'
+      });
+    } catch (e) {
+      throw new Error('无法连接 OA，请检查地址、网络与扩展站点权限。');
+    }
+    var grant = {};
+    try { grant = await response.json(); } catch (e) { grant = {}; }
+    if (!response.ok || !grant.device_code || !grant.user_code) {
+      throw new Error(grant.error_description || '发起授权失败，请确认 OA 已登记扩展客户端。');
+    }
+    var verifyUrl = grant.verification_uri || (base + '/oauth/device');
+    var openUrl = verifyUrl + (verifyUrl.indexOf('?') >= 0 ? '&' : '?') + 'user_code=' +
+      encodeURIComponent(grant.user_code);
+    try {
+      if (api.tabs && api.tabs.create) { await api.tabs.create({ url: openUrl }); }
+    } catch (e) { /* 打不开标签页时仍提示用户码 */ }
+    setSettingsStatus('已打开授权页，请核对授权码 ' + grant.user_code + ' 并点击「允许授权」；完成后自动继续。');
+    var interval = Math.max(Number(grant.interval || 5), 2) * 1000;
+    var deadline = Date.now() + Number(grant.expires_in || 600) * 1000;
+    while (Date.now() < deadline) {
+      await sleep(interval);
+      var poll = new URLSearchParams();
+      poll.append('grant_type', 'urn:ietf:params:oauth:grant-type:device_code');
+      poll.append('client_id', OAUTH_CLIENT_ID);
+      poll.append('device_code', grant.device_code);
+      var pollResponse;
+      try {
+        pollResponse = await fetch(base + '/oauth/token', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'Accept': 'application/json'
+          },
+          body: poll.toString(),
+          credentials: 'omit',
+          cache: 'no-store'
+        });
+      } catch (e) { continue; }
+      var payload = {};
+      try { payload = await pollResponse.json(); } catch (e) { payload = {}; }
+      if (pollResponse.ok && payload.access_token) {
+        applyOAuthPayload(payload);
+        await resetAndReload(state.settings);
+        els.token.value = '';
+        setSettingsStatus('已通过 OA 授权并连接。', 'ok');
+        els.setupWarning.hidden = true;
+        setSettingsView(false);
+        return;
+      }
+      var errCode = payload.error || '';
+      if (errCode === 'authorization_pending') { continue; }
+      if (errCode === 'slow_down') { interval += 2000; continue; }
+      if (errCode === 'access_denied') { throw new Error('已拒绝授权。'); }
+      if (errCode === 'expired_token') { throw new Error('授权码已过期，请重试。'); }
+      throw new Error(payload.error_description || '授权失败，请重试。');
+    }
+    throw new Error('等待授权超时，请重试。');
   }
 
   async function apiRequest(path, options) {
-    if (!hasSettings()) { throw new Error('请先设置 OA 地址和 API 令牌。'); }
+    if (!hasSettings()) { throw new Error('请先设置 OA 地址并完成登录授权或填写令牌。'); }
     var opts = options || {};
+    if (state.settings.authMode === 'oauth' &&
+        Date.now() >= (state.settings.accessExpiresAt || 0) - 60000) {
+      await refreshOAuthToken();
+    }
     var headers = Object.assign({
       'Authorization': 'Bearer ' + state.settings.token,
       'Accept': 'application/json'
@@ -200,11 +338,15 @@
     } catch (e) {
       throw new Error('无法连接 OA（' + state.settings.baseUrl + '），请检查地址、网络与扩展站点权限；必要时重新加载扩展。');
     }
+    if (response.status === 401 && state.settings.authMode === 'oauth' && !opts._retried) {
+      await refreshOAuthToken();
+      return apiRequest(path, Object.assign({}, opts, { _retried: true }));
+    }
     var payload = {};
     try {
       payload = await response.json();
     } catch (e) {
-      if (response.status === 401) { throw new Error('令牌无效或已过期，请在设置中更新。'); }
+      if (response.status === 401) { throw new Error('授权或令牌无效，请在设置中更新或重新登录。'); }
       throw new Error('OA 返回内容无法解析（HTTP ' + response.status + '）。');
     }
     if (!payload || typeof payload !== 'object') {
@@ -217,9 +359,9 @@
         if (message.indexOf('Authorization') >= 0) {
           throw new Error('OA 未收到 Authorization 头，请联系管理员检查 Apache 的 WSGIPassAuthorization On。');
         }
-        throw new Error('令牌无效或已过期，请在设置中更新。');
+        throw new Error('授权或令牌无效，请在设置中更新或重新登录。');
       }
-      throw new Error(message || ('请求失败（HTTP ' + response.status + '）'));
+      throw new Error(message || ('请求失败（HTTP ' + response.status + '）。'));
     }
     return payload;
   }
@@ -611,6 +753,16 @@
         setSettingsStatus(error.message || '连接失败。', 'error');
       });
     });
+    if (els.oauthLogin) {
+      els.oauthLogin.addEventListener('click', function () {
+        setSettingsStatus('正在发起 OA 授权...');
+        loginWithOAuth().then(function () {
+          setSettingsStatus('已通过 OA 授权并连接。', 'ok');
+        }).catch(function (error) {
+          setSettingsStatus(error.message || '授权失败。', 'error');
+        });
+      });
+    }
     els.searchBtn.addEventListener('click', function () { search(1); });
     els.keyword.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') { event.preventDefault(); search(1); }

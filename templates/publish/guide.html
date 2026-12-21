@@ -23,7 +23,7 @@
       <ol class="small mb-0 ps-3 mt-2">
         <li>安装下方对应的浏览器扩展；当前已适配<strong>公众号图文编辑器</strong>，后续平台通过适配器扩展；</li>
         <li>准备令牌：推荐在下方「管理个人访问令牌」自助签发，权限勾选<strong>稿件元数据</strong>与<strong>稿件正文</strong>；也可使用管理员在「API 管理」签发的服务令牌；</li>
-        <li>点击扩展右上角的「设置」，填写本系统地址 <code>{{ oa_origin }}</code> 与令牌；首次保存时允许浏览器访问该站点；</li>
+        <li>点击扩展右上角的「设置」，填写本系统地址 <code>{{ oa_origin }}</code>；可直接点击<strong>「登录 OA 授权」</strong>在打开的 OA 页面确认设备授权码（OAuth 设备码，无需手工粘贴令牌），或填写上面的个人访问令牌。首次连接时允许浏览器访问该站点；</li>
         <li>打开受支持的编辑器页面（当前为公众号图文编辑页），在侧边栏搜索并选择稿件；选中的稿件会固定在列表下方，可在该区域设置主题并展开「插入选项」；</li>
         <li>将光标放到正文中的插入位置，点击「插入正文」；需要在正文中保留当前光标位置时不要移动焦点。启用「整篇替换正文」可替换全文。</li>
       </ol>
@@ -63,13 +63,14 @@
         <li>读取可用主题：<code>GET /api/v1/themes</code></li>
         <li>按稿件生成内联样式正文：<code>POST /api/v1/render</code></li>
         <li>旧路径 <code>/api/v1/wechat/themes</code>、<code>/api/v1/wechat/render</code> 作为兼容别名保留；</li>
+        <li>登录授权（OAuth 2.0）：扩展走设备码 <code>POST /oauth/device_authorization</code> 与 <code>POST /oauth/token</code>；Web/桌面客户端走授权码 + PKCE <code>GET /oauth/authorize</code>；管理员用 <code>manage.py oauthclient</code> 登记客户端；</li>
         <li>在受支持的编辑器中优先使用平台提供的插入接口（当前公众号官方 JSAPI）；无法使用时改用粘贴方式插入。</li>
       </ul>
     </details>
 
     <section class="card card-body">
       <h2 class="h6 mb-2">准备令牌</h2>
-      <p class="small fg-3 mb-2">推荐使用<strong>个人访问令牌</strong>：在「我的资料」自助签发，接口权限与可见范围随本人身份组实时生效，默认带有效期。也可由管理员在「API 管理」签发服务令牌。</p>
+      <p class="small fg-3 mb-2">推荐使用<strong>个人访问令牌</strong>：在「我的资料」自助签发，接口权限与可见范围随本人身份组实时生效，默认带有效期；扩展设置中也可使用「登录 OA 授权」（OAuth，可随时在「我的资料 → 已授权应用」撤销）。管理员仍可在「API 管理」签发服务令牌。</p>
       <div class="d-flex flex-wrap gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
           <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌

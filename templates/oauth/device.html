@@ -1,0 +1,56 @@
+{% extends "base_bs6.html" %}
+{% block title %}设备授权 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <div class="app-page-headline">
+    <h1 class="app-page-title">设备授权</h1>
+    <span class="app-page-sub">确认浏览器扩展显示的授权码，允许或拒绝其访问</span>
+  </div>
+</header>
+
+{% if danger %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+{% elif message %}
+  {% include "_flash.html" with tone="success" icon="bi-check-circle" message=message only %}
+{% endif %}
+
+<section class="card card-body mb-3">
+  {% if preview %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h2 class="h5 mb-0">{{ preview.client.name }}</h2>
+      <span class="badge badge-subtle theme-secondary">{{ preview.client.client_id }}</span>
+    </div>
+    <p class="small fg-3 mb-3">该应用正在申请以下接口权限；可见范围始终受您当前账号与身份组权限限制。</p>
+    <div class="vstack gap-2 mb-3">
+      {% for item in scope_items %}
+        <div class="border rounded p-2">
+          <div class="fw-semibold small">{{ item.label }} <span class="fg-3">（{{ item.key }}）</span></div>
+          <div class="form-text">{{ item.description }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="small fg-3 mb-3">{{ range_summary }}</div>
+  {% endif %}
+
+  <form method="post" data-bs-validate novalidate>
+    {% csrf_token %}
+    <div class="mb-3">
+      <label class="form-label" for="deviceCode">授权码</label>
+      <input class="form-control form-control-sm font-monospace" id="deviceCode" name="user_code"
+             type="text" maxlength="9" value="{{ user_code }}" placeholder="XXXX-XXXX"
+             autocomplete="off" required aria-describedby="deviceCodeError">
+      <div class="invalid-feedback" id="deviceCodeError">请填写扩展中显示的 8 位授权码（如 ABCD-EFGH）。</div>
+      <div class="form-text">授权码由扩展打开本页时自动填入；若手动进入本页，请填写扩展显示的授权码。</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="approve">
+        <i class="bi bi-check-circle me-1" aria-hidden="true"></i>允许授权
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="deny">
+        <i class="bi bi-x-circle me-1" aria-hidden="true"></i>拒绝
+      </button>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -105,8 +105,9 @@ def openapi(request):
                 "推荐流程：按播出日期拉取稿件列表，或先查串联单列表再进入详情；"
                 "选择一篇后读取 `/docs/{id}/content?format=paragraphs`，本地客户端再按 "
                 "`kind` / `role` / `marker` 分析正文、同期声、现场声并断句。API 会过滤正文开头"
-                "重复的标题，不保存字幕时间码。token 分服务令牌（固定 scope + data_scope）"
-                "与个人访问令牌（PAT，绑定登录用户，范围按身份组权限实时计算）；"
+                "重复的标题，不保存字幕时间码。token 分服务令牌（固定 scope + data_scope）、"
+                "个人访问令牌（PAT，绑定登录用户，范围按身份组权限实时计算）与 OAuth 2.0 access token"
+                "（扩展设备码 / Web 授权码+PKCE，用户同意后按组权限实时计算）；"
                 "列表只返回 token 可见的数据，越权详情返回 404。"
             ),
         },

@@ -877,6 +877,146 @@ class ApiTokenAudit(models.Model):
         ordering = ["-id"]
 
 
+class OAuthClient(models.Model):
+    """OAuth 2.0 客户端登记：公开客户端走 PKCE/设备码，机密客户端校验 secret。
+
+    允许的 scope 上限保存在 `allowed_scopes`；用户同意时再与本人身份组权限取交集。
+    客户端密钥只存 SHA-256，明文仅在创建时显示一次。
+    """
+
+    id = models.AutoField(primary_key=True)
+    client_id = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=80)
+    secret_hash = models.CharField(max_length=64, blank=True, default="")
+    is_public = models.BooleanField(default=True, db_default=True)
+    redirect_uris = models.JSONField(default=list, blank=True)
+    allowed_scopes = models.CharField(max_length=255, default="docs.read")
+    enabled = models.BooleanField(default=True, db_default=True)
+    created_by = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="created_by", related_name="+",
+    )
+    created_at = NaiveDateTimeField()
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "oauth_client"
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return self.name or self.client_id
+
+
+class OAuthGrant(models.Model):
+    """用户对某客户端的授权同意记录；撤销后 `revoked_at` 非空并吊销其令牌。"""
+
+    id = models.AutoField(primary_key=True)
+    user = models.ForeignKey(
+        OAUser, on_delete=models.CASCADE, db_column="user_id", related_name="+"
+    )
+    client = models.ForeignKey(
+        OAuthClient, on_delete=models.CASCADE, db_column="client_id", related_name="+"
+    )
+    scopes = models.CharField(max_length=255, default="")
+    created_at = NaiveDateTimeField()
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
+    revoked_at = NaiveDateTimeField(null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "oauth_grant"
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "client"], name="uniq_oauth_grant_user_client"
+            ),
+        ]
+
+
+class OAuthCode(models.Model):
+    """授权码（Authorization Code + PKCE）：只存哈希，5 分钟一次性。"""
+
+    id = models.AutoField(primary_key=True)
+    code_hash = models.CharField(max_length=64, unique=True)
+    client = models.ForeignKey(
+        OAuthClient, on_delete=models.CASCADE, db_column="client_id", related_name="+"
+    )
+    user = models.ForeignKey(
+        OAUser, on_delete=models.CASCADE, db_column="user_id", related_name="+"
+    )
+    scopes = models.CharField(max_length=255, default="")
+    redirect_uri = models.CharField(max_length=500, blank=True, default="")
+    code_challenge = models.CharField(max_length=128, blank=True, default="")
+    code_challenge_method = models.CharField(max_length=10, blank=True, default="")
+    expires_at = NaiveDateTimeField()
+    used_at = NaiveDateTimeField(null=True, blank=True)
+    created_at = NaiveDateTimeField()
+
+    class Meta:
+        managed = True
+        db_table = "oauth_code"
+        ordering = ["-id"]
+
+
+class OAuthDeviceCode(models.Model):
+    """设备授权码（RFC 8628）：扩展在 OA 页面确认后，用 device_code 换取令牌。"""
+
+    id = models.AutoField(primary_key=True)
+    device_code_hash = models.CharField(max_length=64, unique=True)
+    user_code = models.CharField(max_length=16, unique=True)
+    client = models.ForeignKey(
+        OAuthClient, on_delete=models.CASCADE, db_column="client_id", related_name="+"
+    )
+    scopes = models.CharField(max_length=255, default="")
+    user = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="user_id", related_name="+",
+    )
+    status = models.CharField(max_length=12, default="pending")
+    granted_scopes = models.CharField(max_length=255, blank=True, default="")
+    expires_at = NaiveDateTimeField()
+    interval_seconds = models.IntegerField(default=5)
+    created_at = NaiveDateTimeField()
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
+
+    class Meta:
+        managed = True
+        db_table = "oauth_device_code"
+        ordering = ["-id"]
+
+
+class OAuthToken(models.Model):
+    """OAuth access/refresh 令牌（只存哈希）；refresh 轮换，旧值复用吊销整条 family。"""
+
+    id = models.AutoField(primary_key=True)
+    access_hash = models.CharField(max_length=64, unique=True)
+    refresh_hash = models.CharField(max_length=64, unique=True)
+    family_id = models.CharField(max_length=32, db_index=True)
+    client = models.ForeignKey(
+        OAuthClient, on_delete=models.CASCADE, db_column="client_id", related_name="+"
+    )
+    user = models.ForeignKey(
+        OAUser, on_delete=models.CASCADE, db_column="user_id", related_name="+"
+    )
+    scopes = models.CharField(max_length=255, default="")
+    access_expires_at = NaiveDateTimeField()
+    refresh_expires_at = NaiveDateTimeField()
+    refresh_rotated_at = NaiveDateTimeField(null=True, blank=True)
+    revoked = models.BooleanField(default=False, db_default=False)
+    last_used_at = NaiveDateTimeField(null=True, blank=True)
+    created_at = NaiveDateTimeField()
+
+    class Meta:
+        managed = True
+        db_table = "oauth_token"
+        ordering = ["id"]
+        indexes = [
+            models.Index(fields=["family_id"], name="idx_oauth_token_family"),
+            models.Index(fields=["user", "client"], name="idx_oauth_token_user_client"),
+        ]
+
+
 class DocPoolLog(models.Model):
     """存储池操作台账：每次批量归档/还原/开关变更一笔（只写不改）。
 

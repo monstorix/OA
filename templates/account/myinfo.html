@@ -152,11 +152,14 @@
 
   <div class="col-12 lg:col-6">
     <section class="card card-body h-100">
-      <h2 class="h5 mb-2">个人访问令牌</h2>
-      <p class="fg-3 small mb-3">供个人脚本或浏览器扩展以本人账号权限调用 <code>/api/v1/</code>；权限上限与可见范围随身份组实时生效，默认带有效期。</p>
-      <div>
+      <h2 class="h5 mb-2">个人访问令牌与授权应用</h2>
+      <p class="fg-3 small mb-3">个人访问令牌供脚本或扩展以本人账号权限调用 <code>/api/v1/</code>；已授权应用用于免粘贴登录（OAuth），均可随时撤销。</p>
+      <div class="d-flex flex-wrap gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
           <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
+        </a>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'account_authorizations' %}">
+          <i class="bi bi-shield-check me-1" aria-hidden="true"></i>已授权应用
         </a>
       </div>
     </section>

@@ -105,10 +105,11 @@
     <form id="settingsForm">
       <label class="form-label" for="baseUrl">OA 地址</label>
       <input id="baseUrl" class="form-control" type="url" placeholder="https://oa.example.com" autocomplete="off">
-      <label class="form-label" for="token">API 令牌</label>
-      <input id="token" class="form-control" type="password" placeholder="在 OA「API 管理」签发" autocomplete="off">
+      <label class="form-label" for="token">API 令牌（手工）</label>
+      <input id="token" class="form-control" type="password" placeholder="个人访问令牌，或使用下方「登录 OA 授权」" autocomplete="off">
       <div class="settings-actions">
         <button type="submit" class="btn btn-solid theme-primary btn-sm">保存并连接</button>
+        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="oauthLogin">登录 OA 授权</button>
         <span class="status" id="settingsStatus"></span>
       </div>
     </form>

@@ -1,6 +1,6 @@
 # 14 · 对外 API 契约（v1 · 已实现）
 
-- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）；**v1.8 内容编发中立路径（/themes、/render）与旧路径兼容别名已实现**（2026-12-21）
+- 状态：**v1 只读已落地**（2026-11-06）；**v1.3 Token 行级可见范围与编辑/轮换已实现**（2026-12-03）；**v1.4 串联单列表与字典端点已实现**（2026-12-06）；**v1.5 审核增量字段已返回**（2026-12-19）；**v1.6 扩展主题/渲染接口与标题搜索已实现**（2026-12-21）；**v1.7 个人访问令牌（PAT）自助签发与按组实时范围已实现**（2026-12-21）；**v1.8 内容编发中立路径（/themes、/render）与旧路径兼容别名已实现**（2026-12-21）；**v1.9 OAuth 2.0（设备码 + 授权码/PKCE）与用户已授权应用已实现**（2026-12-21）
 - 范围：v1 **只读**；不提供写入、上传、删除；字幕时间码由本地客户端保存
 - 依赖：PostgreSQL 18 + Django 原生栈已就绪；鉴权不复用网页 Cookie
 - 实现：`core/api/`（`auth.py` / `http.py` / `text.py` / `tokens.py` / `views.py`）、`core/api_urls.py`、
@@ -33,7 +33,8 @@
 | 发放（服务令牌） | CLI `manage.py apitoken create --name 字幕制作 --scopes docs.read,docs.text`，或管理员在 **API 管理** 签发；**明文只显示一次** |
 | 管理页（服务令牌） | 系统管理 → **API 管理**（权限 `api.manage`）：`/api-tokens/` 列表与吊销、`/api-tokens/new/` 签发、`/api-tokens/<id>/edit/` 编辑/轮换；与 CLI 共用 `core/api/tokens.py`，校验与口径完全一致 |
 | 自助 PAT | 登录用户在「我的资料 → 个人访问令牌」（`/account/tokens/`）自助签发/轮换/吊销；可申请 scope 上限由网页端权限决定（`docs.read`/`docs.text`←`docs.view`、`docs.deleted.read`←`docs.recycle.view`、`rundowns.read`←`rundown.use`），每次请求实时取交集；稿件范围按 `core/scope.py` 的本人/本组/全站（随身份组变化），串联单按 `rundown.use`；默认 90 天、最长 365 天；**改密/强制下线不吊销**，账号停用/删除立即失效；管理员可在 API 管理查看并吊销，但不能编辑 PAT |
-| CSRF | API v1 只认 Bearer token，`api_endpoint` 统一 `csrf_exempt`；浏览器扩展的 `moz-extension://` / `chrome-extension://` origin 无需加入 `CSRF_TRUSTED_ORIGINS`，也不要把 Cookie 鉴权页面套用该装饰器 |
+| OAuth 2.0 | 扩展走**设备授权码（RFC 8628）**：`POST /oauth/device_authorization` → 打开 `/oauth/device?user_code=…` 登录确认 → 轮询 `POST /oauth/token`；Web/桌面走**授权码 + PKCE（S256 强制）**：`GET/POST /oauth/authorize` → `POST /oauth/token`；`POST /oauth/revoke` 吊销。access 1 小时、refresh 30 天且每次轮换，旧 refresh 复用会吊销整条 family；同意时 scope = 客户端允许 ∩ 用户当前权限，请求时再实时取交集；用户可在「我的资料 → 已授权应用」（`/account/authorizations/`）撤销；客户端由管理员用 `manage.py oauthclient` 登记（预置公开客户端 `oa-content-bridge` 供扩展使用） |
+| CSRF | API v1 只认 Bearer token，`api_endpoint` 统一 `csrf_exempt`；浏览器扩展的 `moz-extension://` / `chrome-extension://` origin 无需加入 `CSRF_TRUSTED_ORIGINS`，也不要把 Cookie 鉴权页面套用该装饰器；`/oauth/token`、`/oauth/device_authorization`、`/oauth/revoke` 同样 CSRF 豁免且仅对扩展 origin 放行 CORS；`/oauth/authorize`、`/oauth/device` 与授权页是 Cookie 会话页，保留 CSRF |
 | 校验 | 只存 SHA-256 哈希；支持吊销与到期；`last_used_at` 按分钟节流更新（不让只读接口变成写接口） |
 | 传输 | 纯内网 HTTP 可用；对外发版/跨网段仍应 HTTPS；不接受 query 传 token |
 | Apache | mod_wsgi 必须设置 `WSGIPassAuthorization On`，否则 Django 收不到 `Authorization`，有效 token 也会 401 |

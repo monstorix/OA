@@ -1,0 +1,79 @@
+{% extends "base_bs6.html" %}
+{% block title %}已授权应用 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{% url 'myinfo' %}" aria-label="返回我的资料" title="返回我的资料">
+    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">已授权应用</h1>
+    <span class="app-page-sub">通过 OA 登录授权过的应用；撤销后其令牌立即失效</span>
+  </div>
+</header>
+
+{% if danger %}
+  {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=message only %}
+{% elif message %}
+  {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+{% endif %}
+
+<section class="mt-2">
+  {% if rows %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact">
+        <thead>
+          <tr>
+            <th scope="col">应用</th>
+            <th scope="col">接口权限</th>
+            <th scope="col" class="d-none lg:d-table-cell">最近授权</th>
+            <th scope="col">状态</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>
+                {{ row.client_name }}
+                <div class="small fg-3">{{ row.client_id }}</div>
+              </td>
+              <td class="token-scope-cell"><span class="small">{{ row.scope_labels }}</span></td>
+              <td class="d-none lg:d-table-cell text-nowrap">{{ row.updated_text }}</td>
+              <td>
+                {% if row.revoked %}
+                  <span class="badge badge-subtle theme-secondary">已撤销</span>
+                {% else %}
+                  <span class="badge badge-subtle theme-success">已授权</span>
+                {% endif %}
+              </td>
+              <td class="text-nowrap">
+                {% if not row.revoked %}
+                  <form method="post" class="d-inline"
+                        data-confirm="确定撤销「{{ row.client_name }}」的授权吗？其访问令牌与刷新令牌将立即失效。" data-danger>
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="revoke">
+                    <input type="hidden" name="id" value="{{ row.id }}">
+                    <button class="btn-subtle theme-danger btn-sm" type="submit"
+                            title="撤销授权" aria-label="撤销授权">
+                      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">撤销</span>
+                    </button>
+                  </form>
+                {% else %}
+                  <span class="fg-3 small">已撤销</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-5">
+      <i class="bi bi-shield-check fs-2xl fg-3" aria-hidden="true"></i>
+      <h3 class="h5 mt-3 mb-1">还没有已授权的应用</h3>
+      <p class="fg-3 mb-0">在扩展或客户端中使用「登录 OA 授权」后，会在这里显示并支持随时撤销。</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

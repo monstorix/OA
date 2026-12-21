@@ -78,6 +78,18 @@ def test_extension_splits_platform_adapter():
     assert "/api/v1/wechat/" not in js
 
 
+def test_panel_supports_oauth_device_login():
+    html = _read("panel.html")
+    js = _read("panel.js")
+    assert 'id="oauthLogin"' in html and "登录 OA 授权" in html
+    assert "/oauth/device_authorization" in js
+    assert "/oauth/token" in js
+    assert "urn:ietf:params:oauth:grant-type:device_code" in js
+    assert "refresh_token" in js
+    assert "refreshOAuthToken" in js and "loginWithOAuth" in js
+    assert "oa-content-bridge" in js
+
+
 def test_panel_script_avoids_inline_styles_and_legacy_state_classes():
     js = _read("panel.js")
     assert ".style.padding" not in js

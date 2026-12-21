@@ -251,6 +251,10 @@
           <span class="api-inline">rundowns.read</span>。纯内网也仍应使用 token，
           便于吊销与审计。令牌明文仅在签发时显示一次。服务令牌按固定 data_scope 限定；
           个人访问令牌（PAT）绑定登录账号，scope 上限与可见范围按身份组权限实时计算，默认带有效期。
+          浏览器扩展与内部应用也可使用 OAuth 2.0（扩展设备码 / Web 授权码 + PKCE）：先访问
+          <span class="api-inline">/oauth/authorize</span> 或 <span class="api-inline">/oauth/device_authorization</span>，
+          再以 <span class="api-inline">/oauth/token</span> 换取 1 小时 access token 与可轮换 refresh token，
+          请求头同样用 <span class="api-inline">Authorization: Bearer &lt;access_token&gt;</span>。
         </p>
       </section>
 

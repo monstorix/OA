@@ -98,26 +98,81 @@ def _bearer(request) -> str:
     return parts[1].strip()
 
 
+class OAuthCredential:
+    """OAuth access token 的鉴权视图对象：与 ApiToken 一样供装饰器/DataScope 使用。"""
+
+    kind = "oauth"
+
+    def __init__(self, row):
+        self._row = row
+        self.id = row.id
+        self.scopes = row.scopes
+        self.user = row.user
+        self.name = "oauth:%s" % (
+            getattr(getattr(row, "client", None), "name", "") or "client"
+        )
+        self.last_used_at = row.last_used_at
+
+    @property
+    def pk(self):
+        return self._row.pk
+
+    def touch(self) -> None:
+        now = datetime.now()
+        if self.last_used_at and now - self.last_used_at < TOUCH_INTERVAL:
+            return
+        try:
+            from core.models import OAuthToken
+
+            OAuthToken.objects.filter(pk=self._row.pk).update(last_used_at=now)
+            self.last_used_at = now
+            self._row.last_used_at = now
+        except Exception:  # noqa: BLE001 —— 用量统计失败不该让业务请求失败
+            logger.warning("oauth token last_used_at 更新失败 id=%s", getattr(self, "id", "?"))
+
+
 def authenticate(raw: str):
-    """按哈希查令牌并校验吊销/到期/绑定账号；无效一律返回 None（不区分原因）。"""
-    from core.models import ApiToken
+    """按哈希查令牌并校验吊销/到期/绑定账号；无效一律返回 None（不区分原因）。
+
+    支持服务令牌（ApiToken.kind=service）、个人令牌（pat）与 OAuth access token。
+    """
+    from core.models import ApiToken, OAuthToken
 
     if not raw:
         return None
-    token = ApiToken.objects.select_related("user").filter(token_hash=hash_token(raw)).first()
-    if token is None or token.revoked:
-        return None
-    if token.expires_at and token.expires_at <= datetime.now():
-        return None
-    if token.kind == ApiToken.KIND_PAT:
-        # 个人令牌绑定用户：账号删除或停用后立即失效。
-        if token.user is None or not token.user.is_active:
+    digest = hash_token(raw)
+    token = ApiToken.objects.select_related("user").filter(token_hash=digest).first()
+    if token is not None:
+        if token.revoked:
             return None
-    return token
+        if token.expires_at and token.expires_at <= datetime.now():
+            return None
+        if token.kind == ApiToken.KIND_PAT:
+            # 个人令牌绑定用户：账号删除或停用后立即失效。
+            if token.user is None or not token.user.is_active:
+                return None
+        return token
+    row = (
+        OAuthToken.objects.select_related("user", "client")
+        .filter(access_hash=digest)
+        .first()
+    )
+    if row is None or row.revoked:
+        return None
+    if row.access_expires_at <= datetime.now():
+        return None
+    if row.client is None or not row.client.enabled:
+        return None
+    if row.user is None or not row.user.is_active:
+        return None
+    return OAuthCredential(row)
 
 
 def _touch(token) -> None:
     """惰性更新 last_used_at（最多一分钟一次），失败不阻断请求。"""
+    if hasattr(token, "touch"):
+        token.touch()
+        return
     now = datetime.now()
     if token.last_used_at and now - token.last_used_at < TOUCH_INTERVAL:
         return
@@ -191,9 +246,9 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                     response["WWW-Authenticate"] = 'Bearer realm="oa"'
                 else:
                     effective_scopes = parse_scopes(token.scopes)
-                    if getattr(token, "kind", "service") == "pat":
+                    if getattr(token, "kind", "service") in ("pat", "oauth"):
                         subject = token.user
-                        # 个人令牌的 scope 上限按用户当前网页权限实时取交集。
+                        # 个人令牌 / OAuth 令牌的 scope 上限按用户当前网页权限实时取交集。
                         allowed = set(allowed_scopes_for(subject))
                         effective_scopes = [
                             scope for scope in effective_scopes if scope in allowed
