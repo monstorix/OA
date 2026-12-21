@@ -64,6 +64,7 @@ def test_site_settings_uses_same_grouped_navigation_shell():
         ("siteTab-theme", "sitePane-theme"),
         ("siteTab-logo", "sitePane-logo"),
         ("siteTab-login", "sitePane-login"),
+        ("siteTab-signing", "sitePane-signing"),
     ]
     for tab_id, pane_id in tabs:
         assert 'id="%s"' % pane_id in html

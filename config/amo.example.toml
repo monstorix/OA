@@ -1,0 +1,26 @@
+# Firefox 扩展自动签名凭据示例（AMO unlisted）。
+#
+# 不要提交真实密钥。复制为 config/amo.toml 并设置权限：
+#     cp config/amo.example.toml config/amo.toml
+#     chmod 600 config/amo.toml
+# 组/其他用户可读时程序会拒绝加载。每个 OA 实例使用自己申请的 Mozilla API key/secret。
+[amo]
+# 在 https://addons.mozilla.org/developers/addon/api/key/ 申请
+api_key = "user:xxxxx:xxx"
+api_secret = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+# 可选：本实例专属扩展 ID（多个实例各自用不同 AMO 账号签名时建议设置）。
+# 未设置时使用清单里的默认值 oa-content-bridge@internal.local。
+# gecko_id = "oa-content-bridge@your-org.example"
+
+# 可选：单次签名等待上限（秒），默认 120，范围 10-900。
+# timeout_seconds = 120
+
+# 可选：web-ext 可执行文件路径；默认从 PATH 查找 web-ext，也可用 OA_WEB_EXT_BIN 指定。
+# web_ext_bin = "/usr/bin/web-ext"
+
+# 可选：签名缓存目录；默认 <项目根>/var/extension-signing，也可用 OA_AMO_CACHE_DIR 指定。
+# cache_dir = "/srv/oa/var/extension-signing"
+
+# 可选：访问 Mozilla API 的代理（仅 http/https，非密钥），也可用 OA_AMO_API_PROXY 指定。
+# api_proxy = "https://proxy.internal:6000"

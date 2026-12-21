@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core import doclist, rbac, siteconfig, syslog, themes
+from core import doclist, extension_signing, rbac, siteconfig, syslog, themes
 from core.auth import hash_password
 from core.forms import UserBatchCreateForm, UserCreateForm, UserEditForm
 from core.decorators import require_perm
@@ -601,7 +601,7 @@ def site_settings(request):
     old_score = score_total()
     name_value = old_name
     score_value = old_score
-    tabs = ("basic", "theme", "logo", "login")
+    tabs = ("basic", "theme", "logo", "login", "signing")
     active_tab = (request.GET.get("tab") or "").strip()
     if active_tab not in tabs:
         active_tab = "basic"
@@ -773,6 +773,7 @@ def site_settings(request):
                 for key, (label, css) in siteconfig.PRESET_BACKGROUNDS.items()
             ],
             "active_tab": active_tab,
+            "signing": extension_signing.status(extension_signing.default_gecko_id()),
             "message": message,
             "danger": danger,
         },

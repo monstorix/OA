@@ -112,7 +112,10 @@ def test_site_settings_architecture_tabs_and_active_section_restore(db):
     html = page.content.decode("utf-8")
     assert "app-settings-nav" in html
     assert _active_pane(html) == "sitePane-basic"
-    for pane in ("sitePane-basic", "sitePane-theme", "sitePane-logo", "sitePane-login"):
+    for pane in (
+        "sitePane-basic", "sitePane-theme", "sitePane-logo", "sitePane-login",
+        "sitePane-signing",
+    ):
         assert 'id="%s"' % pane in html
     assert html.count('enctype="multipart/form-data"') >= 2
 

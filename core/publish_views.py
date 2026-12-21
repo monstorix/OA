@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import re
 from datetime import datetime
 from io import BytesIO
@@ -24,11 +25,13 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from core import doclist, htmlsan, rbac, scope, semantic_rules, syslog
+from core import doclist, extension_signing, htmlsan, rbac, scope, semantic_rules, syslog
 from core.common import to_int
 from core.decorators import require_perm
 from core.models import Doc, Platform, Tag, WeChatStyle
 from core.output import wechat
+
+logger = logging.getLogger("oa.publish")
 
 STYLE_MESSAGES = {
     "saved": "主题已保存。",
@@ -121,8 +124,11 @@ def _extension_origin(request) -> str:
     return "%s://%s" % (scheme, host)
 
 
-def _patched_manifest(path: Path, request) -> bytes:
-    """按当前站点保留最小 host_permissions：目标编辑器页面由 content_scripts 注入（当前公众号）。"""
+def _patched_manifest(path: Path, request, browser: str = "firefox") -> bytes:
+    """按当前站点保留最小 host_permissions：目标编辑器页面由 content_scripts 注入（当前公众号）。
+
+    Firefox 若在站点本机安全配置了 gecko_id（用于多实例各自签名），同步覆盖清单中的扩展 ID。
+    """
     manifest = json.loads(path.read_text(encoding="utf-8"))
     origin = _extension_origin(request)
     hosts = ["https://mp.weixin.qq.com/*"]
@@ -132,6 +138,12 @@ def _patched_manifest(path: Path, request) -> bytes:
         if hostname:
             hosts = ["%s://%s/*" % (parsed.scheme or "http", hostname)] + hosts
     manifest["host_permissions"] = hosts
+    if browser == "firefox":
+        gecko_id = extension_signing.gecko_id_override()
+        if gecko_id:
+            manifest.setdefault("browser_specific_settings", {}).setdefault(
+                "gecko", {}
+            )["id"] = gecko_id
     return json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
 
 
@@ -164,7 +176,7 @@ def _build_extension_package(browser: str, request) -> bytes:
             path = _EXTENSION_DIR / name
             if path.is_file():
                 archive.write(path, name)
-        archive.writestr("manifest.json", _patched_manifest(manifest_path, request))
+        archive.writestr("manifest.json", _patched_manifest(manifest_path, request, browser))
         readme = _EXTENSION_DIR / "README.md"
         if readme.is_file():
             archive.write(readme, "README.md")
@@ -183,17 +195,23 @@ def publish_guide(request):
     versions = _extension_versions()
     firefox_min = versions["firefox"] or "142.0"
     chrome_min = versions["chrome"] or "116"
+    signing = extension_signing.status()
     return render(request, "publish/guide.html", {
         "oa_origin": _extension_origin(request) or request.get_host(),
         "can_manage_styles": rbac.has_perm(request.user, "templates.manage"),
         "can_manage_tokens": rbac.has_perm(request.user, "api.manage"),
         "extension_version": versions["version"],
         "browser_min": {"firefox": firefox_min, "chrome": chrome_min},
+        "signing_ready": bool(signing["configured"]),
+        "signing_error": bool(signing["error"]),
         "downloads": [
             {
                 "browser": "firefox",
                 "label": "Firefox 扩展（XPI）",
-                "hint": "Firefox %s 及以上" % firefox_min,
+                "hint": (
+                    "Firefox %s 及以上 · 自动签名（首次下载可能等待）" % firefox_min
+                    if signing["configured"] else "Firefox %s 及以上" % firefox_min
+                ),
                 "url": reverse("publish_extension_download", args=["firefox"]),
             },
             {
@@ -216,16 +234,50 @@ def legacy_wechat_redirect(request, rest: str = ""):
     return HttpResponseRedirect(target)
 
 
+def _sign_error_response(request, key: str, message: str):
+    """签名失败时的可读错误页：提供重试、未签名兜底与返回指引。"""
+    download_url = reverse("publish_extension_download", args=[key])
+    return render(
+        request,
+        "publish/sign_error.html",
+        {
+            "sign_error": message,
+            "retry_url": download_url,
+            "unsigned_url": download_url + "?unsigned=1",
+            "guide_url": reverse("publish_guide") + "?guide=1",
+        },
+        status=503,
+    )
+
+
 @login_required
 @require_GET
 def publish_extension_download(request, browser: str):
-    """按浏览器打包扩展安装文件（内存生成，不落地构建产物）。"""
+    """按浏览器打包扩展安装文件；Firefox 在配置本机 Mozilla 凭据时自动签名并缓存。"""
     if not _publish_access(request.user):
         raise PermissionDenied
     key = (browser or "").strip().lower()
     if key not in ("firefox", "chrome"):
         raise Http404
     data = _build_extension_package(key, request)
+    signed = False
+    cached = False
+    unsigned = (request.GET.get("unsigned") or "").strip() == "1"
+    if key == "firefox" and not unsigned:
+        config, config_error = extension_signing.resolve_config()
+        if config_error:
+            logger.warning("Firefox 扩展签名配置异常：%s", config_error)
+            return _sign_error_response(request, key, config_error)
+        if config is not None:
+            try:
+                result = extension_signing.sign_firefox_package(data)
+            except extension_signing.SigningError as exc:
+                logger.warning("Firefox 扩展自动签名失败：%s", str(exc))
+                return _sign_error_response(request, key, str(exc))
+            data = result["data"]
+            signed = True
+            cached = bool(result["cached"])
+
     if key == "firefox":
         filename = "oa-content-bridge-firefox.xpi"
         content_type = "application/x-xpinstall"
@@ -235,6 +287,10 @@ def publish_extension_download(request, browser: str):
     response = HttpResponse(data, content_type=content_type)
     response["Content-Disposition"] = 'attachment; filename="%s"' % filename
     response["Cache-Control"] = "no-store"
+    if key == "firefox":
+        response["X-OA-Extension-Signed"] = "1" if signed else "0"
+        if signed:
+            response["X-OA-Extension-Cached"] = "1" if cached else "0"
     return response
 
 

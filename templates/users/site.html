@@ -60,6 +60,19 @@
           <span class="flex-grow-1 min-w-0 text-start text-truncate">登录页背景</span>
           <span class="badge badge-subtle theme-secondary">{% if bg_kind == 'image' %}图片{% elif bg_kind == 'preset' %}预设{% else %}默认{% endif %}</span>
         </button>
+        <button class="nav-link{% if active_tab == 'signing' %} active{% endif %}" type="button"
+                id="siteTab-signing" data-bs-toggle="tab" data-bs-target="#sitePane-signing"
+                aria-controls="sitePane-signing" aria-selected="{% if active_tab == 'signing' %}true{% else %}false{% endif %}">
+          <i class="bi bi-shield-lock" aria-hidden="true"></i>
+          <span class="flex-grow-1 min-w-0 text-start text-truncate">扩展签名</span>
+          {% if signing.configured %}
+            <span class="badge badge-subtle theme-success">已就绪</span>
+          {% elif signing.error %}
+            <span class="badge badge-subtle theme-danger">异常</span>
+          {% else %}
+            <span class="badge badge-subtle theme-secondary">未配置</span>
+          {% endif %}
+        </button>
       </nav>
     </div>
     <p class="form-text mt-3 mb-0">修改会立即对全站生效，并写入系统日志。</p>
@@ -235,6 +248,84 @@
             {% endif %}
             <p class="form-text mb-0 mt-2">上传新文件会替换旧文件并自动清理。</p>
           </div>
+        </section>
+      </div>
+
+      {# ===== 扩展签名 ===== #}
+      <div class="tab-pane{% if active_tab == 'signing' %} active{% endif %}"
+           id="sitePane-signing" role="tabpanel" aria-labelledby="siteTab-signing" tabindex="0">
+        <section class="card card-body">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h2 class="h5 mb-0">扩展签名（Firefox）</h2>
+            {% if signing.configured %}
+              <span class="badge badge-subtle theme-success">已就绪</span>
+            {% elif signing.error %}
+              <span class="badge badge-subtle theme-danger">配置异常</span>
+            {% else %}
+              <span class="badge badge-subtle theme-secondary">未配置</span>
+            {% endif %}
+          </div>
+          <p class="fg-3 small mb-3">Firefox 正式版仅允许持久安装已签名扩展。启用后，下载 Firefox 扩展时 OA 会自动调用本机 web-ext 向 Mozilla（AMO unlisted）签名，并缓存签名产物；首次下载需要等待，后续复用缓存。</p>
+
+          {% if signing.error %}
+            <div class="alert theme-danger mb-3" role="alert">
+              <i class="bi bi-exclamation-triangle app-alert-icon" aria-hidden="true"></i>
+              <div class="app-alert-body">
+                <strong>当前配置不可用</strong>
+                <div class="small mt-1">{{ signing.error }}</div>
+              </div>
+            </div>
+          {% elif signing.configured %}
+            <div class="row g-3 mb-3">
+              <div class="col-12 md:col-6">
+                <div class="border rounded p-3 h-100">
+                  <div class="small fg-3">配置来源</div>
+                  <div class="fw-semibold">{{ signing.source_label }}</div>
+                  {% if signing.config_path %}<div class="small fg-3 text-break mt-1">{{ signing.config_path }}</div>{% endif %}
+                </div>
+              </div>
+              <div class="col-12 md:col-6">
+                <div class="border rounded p-3 h-100">
+                  <div class="small fg-3">扩展 ID（gecko.id）</div>
+                  <div class="fw-semibold text-break">{{ signing.gecko_id }}</div>
+                  <div class="small fg-3 mt-1">{% if signing.gecko_id_custom %}本实例独立配置{% else %}跟随清单默认值{% endif %}</div>
+                </div>
+              </div>
+              <div class="col-12 md:col-6">
+                <div class="border rounded p-3 h-100">
+                  <div class="small fg-3">web-ext / 超时</div>
+                  <div class="fw-semibold text-break">{{ signing.web_ext_bin }}</div>
+                  <div class="small fg-3 mt-1">每次最多等待 {{ signing.timeout_seconds }} 秒</div>
+                </div>
+              </div>
+              <div class="col-12 md:col-6">
+                <div class="border rounded p-3 h-100">
+                  <div class="small fg-3">签名缓存</div>
+                  <div class="fw-semibold">{{ signing.cache_files }} 个 · {{ signing.cache_bytes|filesizeformat }}</div>
+                  <div class="small fg-3 text-break mt-1">{{ signing.cache_dir }}</div>
+                </div>
+              </div>
+            </div>
+          {% else %}
+            <div class="alert theme-warning mb-3" role="alert">
+              <i class="bi bi-info-circle app-alert-icon" aria-hidden="true"></i>
+              <div class="app-alert-body">
+                <strong>尚未启用 Firefox 自动签名</strong>
+                <div class="small mt-1">当前下载的 Firefox XPI 未签名，仅能在 <code>about:debugging</code> 中临时载入；浏览器重启后失效。</div>
+              </div>
+            </div>
+          {% endif %}
+
+          <h3 class="h6 mt-4">密钥保存要求（不在网页中填写）</h3>
+          <ul class="small fg-3 mb-0 ps-3">
+            <li>Mozilla API key / secret 由各站点管理员在本机安全位置保存自己申请的凭据；本系统不提供网页输入框，不写入数据库，也不随仓库分发，避免数据库备份或多实例复制时扩散。</li>
+            <li><strong>方式一（推荐）</strong>：在服务进程的 systemd <code>EnvironmentFile</code>（例如 <code>/srv/oa/.env</code>，权限 <code>chmod 600</code>）中设置 <code>OA_AMO_API_KEY</code> 与 <code>OA_AMO_API_SECRET</code>。</li>
+            <li><strong>方式二</strong>：复制 <code>config/amo.example.toml</code> 为 <code>config/amo.toml</code>，填入凭据后执行 <code>chmod 600 config/amo.toml</code>；组或其他用户可读时程序会拒绝加载，也可用 <code>OA_AMO_CONFIG</code> 指向其他本机安全路径。</li>
+            <li><strong>多实例独立签名</strong>：各实例使用各自申请的 Mozilla 凭据；并在配置中为各实例设置不同的 <code>gecko_id</code>（例如 <code>oa-content-bridge@your-org.example</code>），否则同一扩展 ID 只能归属首个提交的 AMO 账号。</li>
+            <li>登录服务进程需要本机安装 <code>web-ext</code> 并能访问 Mozilla；扩展内容或站点来源变化后请先升级 <code>manifest.json</code> 版本号（同一版本不能重复签名）。</li>
+            <li>首次下载为同步等待签名（默认最多 {{ signing.timeout_seconds }} 秒），请确保反向代理与 gunicorn 超时不小于该值，或通过 <code>OA_AMO_TIMEOUT</code> 适当调小；同内容签名完成后命中缓存即时返回。</li>
+            <li>签名凭据只通过子进程环境变量传递给 <code>web-ext</code>，不进入命令行参数与系统日志；签名失败页会显示脱敏后的错误原因。</li>
+          </ul>
         </section>
       </div>
     </div>

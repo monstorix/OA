@@ -10,6 +10,11 @@ install.lock
 config/db.toml
 config/db.prod.toml
 config/postgres.toml
+# 本机 Mozilla AMO 签名凭据（仅属主可读；示例见 config/amo.example.toml）
+config/amo.toml
+config/amo.local.toml
+# 扩展签名缓存/运行时产物
+var/
 # 旧站点设置：仅 siteconfig_import 一次性导入时读取，不再参与运行
 config/site.yaml
 staticfiles/

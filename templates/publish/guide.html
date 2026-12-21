@@ -44,12 +44,32 @@
           </div>
         {% endfor %}
       </div>
+      {% if signing_ready %}
+        <div class="app-inline-note mt-3">
+          <i class="bi bi-shield-check" aria-hidden="true"></i>
+          <span>Firefox 自动签名已启用：首次下载会向 Mozilla 提交签名并缓存，可能需要等待数十秒；请勿连续重复点击。</span>
+        </div>
+      {% elif signing_error %}
+        <div class="app-inline-note is-warning mt-3">
+          <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+          <span>Firefox 自动签名配置异常，请联系站点管理员检查「站点设置 → 扩展签名」；当前仍可下载未签名版本临时载入。</span>
+        </div>
+      {% else %}
+        <div class="app-inline-note mt-3">
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span>Firefox 自动签名未配置：当前下载为未签名 XPI，仅可在 <code>about:debugging</code> 临时载入。管理员可在「站点设置 → 扩展签名」查看配置要求。</span>
+        </div>
+      {% endif %}
     </details>
 
     <details class="card card-body">
       <summary class="fw-semibold">安装说明</summary>
       <div class="small mt-2">
-        <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展，当前未接入签名分发；临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
+        {% if signing_ready %}
+          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，即可在浏览器重启后继续使用。首次下载由 OA 自动向 Mozilla 提交签名，请耐心等待；如果签名失败，可按备用方式在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
+        {% else %}
+          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展；当前未配置自动签名，临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
+        {% endif %}
         <p class="mb-2"><strong>Chrome / Edge {{ browser_min.chrome }} 及以上</strong>：解压下载的 ZIP 文件，打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），启用「开发者模式」，选择「加载已解压的扩展程序」并指向解压目录。</p>
         <p class="mb-0">安装或更新扩展后，请刷新已打开的编辑器页面（当前为公众号图文编辑页），使侧边栏生效。扩展使用 API 令牌访问稿件，令牌保存在当前浏览器配置中；正文中的图片以占位文字输出，需在编辑器后台重新上传。</p>
       </div>
