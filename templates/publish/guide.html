@@ -5,7 +5,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">内容编发</h1>
-    <span class="app-page-sub">扩展安装与使用说明；编发主题管理与样式定制请进入「主题管理」。</span>
+    <span class="app-page-sub">浏览器扩展安装与使用说明；编发主题管理与样式定制请进入「主题管理」。</span>
   </div>
   <div class="app-page-actions">
     {% if can_manage_styles %}
@@ -21,11 +21,11 @@
     <details class="card card-body mb-3" open>
       <summary class="fw-semibold">使用流程</summary>
       <ol class="small mb-0 ps-3 mt-2">
-        <li>安装下方对应的浏览器扩展；当前已适配<strong>公众号图文编辑器</strong>，后续平台通过适配器扩展；</li>
-        <li>准备令牌：推荐在下方「管理个人访问令牌」自助签发，权限勾选<strong>稿件元数据</strong>与<strong>稿件正文</strong>；也可使用管理员在「API 管理」签发的服务令牌；</li>
-        <li>点击扩展右上角的「设置」，填写本系统地址 <code>{{ oa_origin }}</code>；可直接点击<strong>「登录 OA 授权」</strong>在打开的 OA 页面确认设备授权码（OAuth 设备码，无需手工粘贴令牌），或填写上面的个人访问令牌。首次连接时允许浏览器访问该站点；</li>
-        <li>打开受支持的编辑器页面（当前为公众号图文编辑页），在侧边栏搜索并选择稿件；选中的稿件会固定在列表下方，可在该区域设置主题并展开「插入选项」；</li>
-        <li>将光标放到正文中的插入位置，点击「插入正文」；需要在正文中保留当前光标位置时不要移动焦点。启用「整篇替换正文」可替换全文。</li>
+        <li>安装对应的浏览器扩展；当前已适配<strong>公众号图文编辑器</strong>，其他平台将通过适配器扩展。</li>
+        <li>准备令牌：建议在「管理个人访问令牌」中自行签发，权限选择<strong>稿件元数据</strong>与<strong>稿件正文</strong>；也可使用管理员在「API 管理」签发的服务令牌。</li>
+        <li>打开扩展右上角的「设置」，填写本系统地址 <code>{{ oa_origin }}</code>；可点击<strong>「登录 OA 授权」</strong>，在打开的 OA 页面确认设备授权码（OAuth 设备码流程，无需粘贴令牌），或填写个人访问令牌。首次连接时请允许浏览器访问该站点。</li>
+        <li>打开受支持的编辑器页面（当前为公众号图文编辑页），在侧边栏搜索并选择稿件；已选稿件固定显示于列表下方，可在该区域设置主题并展开「插入选项」。</li>
+        <li>将光标置于正文中的插入位置，点击「插入正文」；插入过程中不要移动焦点，以保留当前光标位置。启用「整篇替换正文」将替换全文。</li>
       </ol>
     </details>
 
@@ -47,12 +47,12 @@
       {% if signing_ready %}
         <div class="app-inline-note mt-3">
           <i class="bi bi-shield-check" aria-hidden="true"></i>
-          <span>Firefox 自动签名已启用：首次下载会向 Mozilla 提交签名并缓存，可能需要等待数十秒；请勿连续重复点击。</span>
+          <span>Firefox 自动签名已启用：首次下载将向 Mozilla 提交签名并缓存，可能需要数十秒，请勿重复点击。</span>
         </div>
       {% elif signing_error %}
         <div class="app-inline-note is-warning mt-3">
           <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-          <span>Firefox 自动签名配置异常，请联系站点管理员检查「站点设置 → 扩展签名」；当前仍可下载未签名版本临时载入。</span>
+          <span>Firefox 自动签名配置异常，请联系站点管理员检查「站点设置 → 扩展签名」；当前仍可下载未签名版本用于临时载入。</span>
         </div>
       {% else %}
         <div class="app-inline-note mt-3">
@@ -66,12 +66,12 @@
       <summary class="fw-semibold">安装说明</summary>
       <div class="small mt-2">
         {% if signing_ready %}
-          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，即可在浏览器重启后继续使用。首次下载由 OA 自动向 Mozilla 提交签名，请耐心等待；如果签名失败，可按备用方式在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
+          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，浏览器重启后仍可使用。首次下载由 OA 自动向 Mozilla 提交签名，可能需要数十秒；若签名失败，可按备用方式在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
         {% else %}
           <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展；当前未配置自动签名，临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
         {% endif %}
         <p class="mb-2"><strong>Chrome / Edge {{ browser_min.chrome }} 及以上</strong>：解压下载的 ZIP 文件，打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），启用「开发者模式」，选择「加载已解压的扩展程序」并指向解压目录。</p>
-        <p class="mb-0">安装或更新扩展后，请刷新已打开的编辑器页面（当前为公众号图文编辑页），使侧边栏生效。扩展使用 API 令牌访问稿件，令牌保存在当前浏览器配置中；正文中的图片以占位文字输出，需在编辑器后台重新上传。</p>
+        <p class="mb-0">安装或更新扩展后，请刷新已打开的编辑器页面（当前为公众号图文编辑页），使侧边栏生效。扩展通过 API 令牌访问稿件，令牌保存于当前浏览器配置；正文图片以占位文字输出，须在编辑器后台重新上传。</p>
       </div>
     </details>
   </div>
@@ -82,15 +82,15 @@
       <ul class="small mb-0 ps-3 mt-2">
         <li>读取可用主题：<code>GET /api/v1/themes</code></li>
         <li>按稿件生成内联样式正文：<code>POST /api/v1/render</code></li>
-        <li>旧路径 <code>/api/v1/wechat/themes</code>、<code>/api/v1/wechat/render</code> 作为兼容别名保留；</li>
-        <li>登录授权（OAuth 2.0）：扩展走设备码 <code>POST /oauth/device_authorization</code> 与 <code>POST /oauth/token</code>；Web/桌面客户端走授权码 + PKCE <code>GET /oauth/authorize</code>；管理员用 <code>manage.py oauthclient</code> 登记客户端；</li>
-        <li>在受支持的编辑器中优先使用平台提供的插入接口（当前公众号官方 JSAPI）；无法使用时改用粘贴方式插入。</li>
+        <li>旧路径 <code>/api/v1/wechat/themes</code>、<code>/api/v1/wechat/render</code> 作为兼容别名保留。</li>
+        <li>登录授权（OAuth 2.0）：扩展使用设备码 <code>POST /oauth/device_authorization</code> 与 <code>POST /oauth/token</code>；Web/桌面客户端使用授权码 + PKCE <code>GET /oauth/authorize</code>；管理员通过 <code>manage.py oauthclient</code> 登记客户端。</li>
+        <li>在受支持的编辑器中优先使用平台提供的插入接口（当前为公众号官方 JSAPI）；不可用时改用粘贴方式插入。</li>
       </ul>
     </details>
 
     <section class="card card-body">
       <h2 class="h6 mb-2">准备令牌</h2>
-      <p class="small fg-3 mb-2">推荐使用<strong>个人访问令牌</strong>：在「我的资料」自助签发，接口权限与可见范围随本人身份组实时生效，默认带有效期；扩展设置中也可使用「登录 OA 授权」（OAuth，可随时在「我的资料 → 已授权应用」撤销）。管理员仍可在「API 管理」签发服务令牌。</p>
+      <p class="small fg-3 mb-2">建议使用<strong>个人访问令牌</strong>：在「我的资料」中自行签发，接口权限与可见范围随所属身份组实时生效，默认设置有效期；扩展设置中也可使用「登录 OA 授权」（OAuth，可在「我的资料 → 已授权应用」中撤销）。管理员仍可在「API 管理」签发服务令牌。</p>
       <div class="d-flex flex-wrap gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
           <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌

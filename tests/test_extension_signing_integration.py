@@ -204,6 +204,8 @@ def test_firefox_download_triggers_signing_cache_and_unsigned_fallback(db, tmp_p
     names, manifest = _zip_info(unsigned.content)
     assert "META-INF/cose.sig" not in names
     assert manifest["browser_specific_settings"]["gecko"]["id"] == "oa-content-bridge@sign.example"
+    # 同内容重复构建应字节一致，签名缓存键才不会随构建时间/文件 mtime 漂移
+    assert client.get(url + "?unsigned=1").content == unsigned.content
     assert len(_calls(log)) == 1
 
     guide = client.get(reverse("publish_guide") + "?guide=1").content.decode("utf-8")

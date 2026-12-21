@@ -405,7 +405,7 @@
 
   {% if doc_id %}
     <form id="resubmitForm" method="post" action="{% url 'docs_review_resubmit' doc_id %}" hidden
-          data-confirm="确定重新提交审核吗？">
+          data-confirm="确认重新提交审核？">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next_url }}">
     </form>
@@ -483,7 +483,7 @@
       </div>
     </div>
     <div class="dialog-footer">
-      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
     </div>
   </dialog>
 

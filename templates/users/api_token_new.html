@@ -8,7 +8,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">签发 API 令牌</h1>
-  <span class="app-page-sub">为外部系统创建独立调用凭据</span>
+    <span class="app-page-sub">创建供外部系统调用的服务令牌</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
@@ -31,17 +31,69 @@
   {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 {% endif %}
 
-<form method="post" class="card card-body">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="create">
-  {% include "users/_api_token_form.html" with form_id="tokenCreate" form_title="令牌信息与权限" submit_label="签发令牌" %}
-  <div class="d-flex flex-wrap gap-2 mt-3 border-top pt-3">
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}">
-      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回列表
-    </a>
-    <span class="form-text mb-0">签发后明文仅显示一次，请先确认调用方及可见范围。</span>
+{% include "users/_api_tabs.html" %}
+
+<div class="row g-4 app-form-layout">
+  <div class="col-12 lg:col-8">
+    <form method="post" class="card card-body">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create">
+      {% include "users/_api_token_form.html" with form_id="tokenCreate" %}
+      <div class="app-form-actions">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-key me-1" aria-hidden="true"></i>签发令牌
+        </button>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}">
+          <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回列表
+        </a>
+        <span class="form-text mb-0">令牌明文仅在签发时显示一次，提交前请确认调用方与可见数据范围。</span>
+      </div>
+    </form>
   </div>
-</form>
+
+  <aside class="col-12 lg:col-4 app-form-aside">
+    <section class="card card-body">
+      <h2 class="h6 mb-2">配置摘要</h2>
+      <dl class="app-kv-list">
+        <div>
+          <dt>状态</dt>
+          <dd><span class="badge badge-subtle theme-secondary">待签发</span></dd>
+        </div>
+        <div>
+          <dt>用途 / 调用方</dt>
+          <dd>{{ form.name|default:"未填写" }}</dd>
+        </div>
+        <div>
+          <dt>接口权限</dt>
+          <dd>
+            {% for item in selected_scopes %}
+              <span class="badge badge-subtle theme-secondary me-1 mb-1">{{ item.key }}</span>
+            {% empty %}
+              <span class="fg-3">未选择</span>
+            {% endfor %}
+          </dd>
+        </div>
+        <div>
+          <dt>可见数据</dt>
+          <dd><span class="badge badge-subtle theme-info">{{ data_scope_summary }}</span></dd>
+        </div>
+        <div>
+          <dt>到期日</dt>
+          <dd>{% if form.expires %}{{ form.expires }}{% else %}不过期{% endif %}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">安全提示</h2>
+      <ul class="small fg-3 mb-0 ps-3">
+        <li>令牌明文仅在签发或轮换时显示一次，服务端仅保存 SHA-256 哈希。</li>
+        <li>「接口权限」控制可访问的接口；「可见数据范围」控制可读取的稿件与串联单，两者同时生效。</li>
+        <li>权限或可见数据范围变更、令牌轮换与吊销均立即生效。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
 
 {% include "users/_api_token_help.html" %}
 {% endblock %}

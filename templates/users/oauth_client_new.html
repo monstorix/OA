@@ -8,12 +8,18 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">登记 OAuth 应用</h1>
-    <span class="app-page-sub">为扩展、Web 或桌面客户端创建授权入口</span>
+    <span class="app-page-sub">为浏览器扩展、Web 与桌面客户端登记授权入口</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#oauthHelp"
+            aria-haspopup="dialog" aria-controls="oauthHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -25,67 +31,73 @@
   {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 {% endif %}
 
-<form method="post" class="card card-body">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="create">
-  <h2 class="h5 mb-3">应用信息与权限</h2>
-  <div class="row g-3 align-items-end">
-    <div class="col-12 md:col-5">
-      <label class="form-label" for="oauthCreate_name">应用名称</label>
-      <input class="form-control form-control-sm" type="text" id="oauthCreate_name" name="name"
-             maxlength="80" value="{{ form.name }}" placeholder="例如：OA 编发助手、字幕工具" required>
-    </div>
-    <div class="col-12 md:col-4">
-      <label class="form-label" for="oauthCreate_clientId">client_id（可选）</label>
-      <input class="form-control form-control-sm font-monospace" type="text" id="oauthCreate_clientId"
-             name="client_id" maxlength="64" value="{{ form.client_id }}" placeholder="留空自动生成">
-      <div class="form-text">字母、数字、点、下划线与连字符，长度 3-64。</div>
-    </div>
-    <div class="col-12 md:col-3">
-      <label class="form-label" for="oauthCreate_type">客户端类型</label>
-      <select class="form-control form-control-sm" id="oauthCreate_type" name="is_public">
-        <option value="1"{% if form.is_public %} selected{% endif %}>公开（PKCE / 设备码）</option>
-        <option value="0"{% if not form.is_public %} selected{% endif %}>机密（需密钥）</option>
-      </select>
-    </div>
-  </div>
-  <div class="form-text mt-2">公开客户端适合浏览器扩展（设备码）与本地应用（授权码 + PKCE）；机密客户端需在签发/刷新令牌时附带密钥。</div>
+{% include "users/_api_tabs.html" %}
 
-  <div class="mt-4">
-    <div class="form-label mb-2">允许的接口权限（scope）</div>
-    <div class="row g-2">
-      {% for item in scope_options %}
-        <div class="col-12 md:col-6">
-          <div class="form-field">
-            <input class="check" type="checkbox" id="oauthCreate_scope_{{ item.key }}" name="scopes"
-                   value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-            <label for="oauthCreate_scope_{{ item.key }}">{{ item.key }}
-              <span class="fg-3 small">（{{ item.label }}）</span></label>
-            <div class="form-text">{{ item.description }}</div>
-          </div>
+<div class="row g-4 app-form-layout">
+  <div class="col-12 lg:col-8">
+    <form method="post" class="card card-body">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create">
+      {% include "users/_oauth_client_form.html" with form_id="oauthCreate" editing=False %}
+      <div class="app-form-actions">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记应用
+        </button>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'oauth_clients' %}">
+          <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回列表
+        </a>
+        <span class="form-text mb-0">机密客户端密钥仅在登记或轮换时显示一次，请及时保存。</span>
+      </div>
+    </form>
+  </div>
+
+  <aside class="col-12 lg:col-4 app-form-aside">
+    <section class="card card-body">
+      <h2 class="h6 mb-2">配置摘要</h2>
+      <dl class="app-kv-list">
+        <div>
+          <dt>状态</dt>
+          <dd><span class="badge badge-subtle theme-secondary">待登记</span></dd>
         </div>
-      {% endfor %}
-    </div>
-    <div class="form-text mt-2">至少选择一项；用户实际获得的权限还会与本人当前网页权限实时取交集。</div>
-  </div>
+        <div>
+          <dt>应用名称</dt>
+          <dd>{{ form.name|default:"未填写" }}</dd>
+        </div>
+        <div>
+          <dt>client_id</dt>
+          <dd class="font-monospace">{{ form.client_id|default:"自动生成" }}</dd>
+        </div>
+        <div>
+          <dt>客户端类型</dt>
+          <dd>{% if form.is_public %}公开（PKCE / 设备码）{% else %}机密（需密钥）{% endif %}</dd>
+        </div>
+        <div>
+          <dt>允许权限</dt>
+          <dd>
+            {% for item in selected_scopes %}
+              <span class="badge badge-subtle theme-secondary me-1 mb-1">{{ item.key }}</span>
+            {% empty %}
+              <span class="fg-3">未选择</span>
+            {% endfor %}
+          </dd>
+        </div>
+        <div>
+          <dt>回调地址</dt>
+          <dd>{% if redirect_count %}{{ redirect_count }} 条{% else %}未配置（仅设备码流程）{% endif %}</dd>
+        </div>
+      </dl>
+    </section>
 
-  <div class="mt-4 border-top pt-3">
-    <label class="form-label" for="oauthCreate_redirects">回调地址（授权码流程需要，每行一个）</label>
-    <textarea class="form-control form-control-sm font-monospace" id="oauthCreate_redirects"
-              name="redirect_uris" rows="3"
-              placeholder="http://127.0.0.1:8000/callback
-https://example.internal/oauth/callback">{{ form.redirect_uris }}</textarea>
-    <div class="form-text">仅允许 http/https 完整 URL，精确匹配；设备码流程可不填。</div>
-  </div>
+    <section class="card card-body">
+      <h2 class="h6 mb-2">配置说明</h2>
+      <ul class="small fg-3 mb-0 ps-3">
+        <li>公开客户端适用于浏览器扩展（设备码流程）与本地应用（授权码 + PKCE），不使用密钥。</li>
+        <li>用户实际权限为应用允许的 scope 与当前账号网页权限的交集，并随权限调整实时生效。</li>
+        <li>回调地址仅支持 http/https 完整 URL，须精确匹配且不含片段；设备码流程可留空。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
 
-  <div class="d-flex flex-wrap gap-2 mt-3 border-top pt-3">
-    <button class="btn-solid theme-primary btn-sm" type="submit">
-      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记应用
-    </button>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'oauth_clients' %}">
-      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回列表
-    </a>
-    <span class="form-text mb-0">机密客户端密钥仅在登记或轮换时显示一次，请先保存。</span>
-  </div>
-</form>
+{% include "users/_oauth_help.html" %}
 {% endblock %}

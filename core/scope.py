@@ -26,10 +26,15 @@ _TITLES = {
     SCOPE_GROUP: "本人与本组同事的稿件",
     SCOPE_ALL: "全部稿件",
 }
+_LIST_LABELS = {
+    SCOPE_OWN: "我的稿件",
+    SCOPE_GROUP: "本组稿件",
+    SCOPE_ALL: "全部稿件",
+}
 
 
 def scope_of(user) -> str:
-    """当前用户的检索范围。"""
+    """当前用户的检索/可阅读范围。"""
     if rbac.has_perm(user, "search.scope.all"):
         return SCOPE_ALL
     if rbac.has_perm(user, "search.scope.group"):
@@ -39,6 +44,44 @@ def scope_of(user) -> str:
 
 def title_of(scope: str) -> str:
     return _TITLES.get(scope, _TITLES[SCOPE_OWN])
+
+
+def list_scope_label(scope: str) -> str:
+    return _LIST_LABELS.get(scope, _LIST_LABELS[SCOPE_OWN])
+
+
+def list_scope_choices(user) -> list[dict]:
+    """稿件库范围筛选可选项：不得超过账号的可阅读范围（own ⊂ group ⊂ all）。"""
+    readable = scope_of(user)
+    if readable == SCOPE_ALL:
+        keys = (SCOPE_OWN, SCOPE_GROUP, SCOPE_ALL)
+    elif readable == SCOPE_GROUP:
+        keys = (SCOPE_OWN, SCOPE_GROUP)
+    else:
+        keys = (SCOPE_OWN,)
+    return [{"key": key, "label": list_scope_label(key)} for key in keys]
+
+
+def default_list_scope(user) -> str:
+    """稿件库默认显示范围。
+
+    - 有 `docs.edit.any` 的编辑/管理员：默认沿用可阅读范围（通常是全部）；
+    - 其他账号（记者等）：即使被授予可阅读他稿，列表默认仍只显示本人稿件，
+      需要时用列表范围筛选器切换到本组/全部可读稿件。
+    """
+    readable = scope_of(user)
+    if rbac.has_perm(user, "docs.edit.any"):
+        return readable
+    return SCOPE_OWN
+
+
+def resolve_list_scope(user, raw) -> str:
+    raw = (raw or "").strip().lower()
+    allowed = {item["key"] for item in list_scope_choices(user)}
+    if raw in allowed:
+        return raw
+    default = default_list_scope(user)
+    return default if default in allowed else SCOPE_OWN
 
 
 def _group_member_ids(user) -> list[int]:
@@ -70,16 +113,34 @@ def own_q(user) -> Q:
     return Q(reporter_id=user.id) | Q(id__in=coop_ids)
 
 
-def filter_q(user) -> Q:
-    """可直接用于 filter() 的范围条件（all 时为空 Q）。"""
-    scope = scope_of(user)
+def filter_q_for_scope(user, scope: str) -> Q:
+    """按指定范围构造 filter() 条件（供可读范围与稿件库列表范围共用）。"""
     if scope == SCOPE_ALL:
         return Q()
     condition = own_q(user)
-    if scope == SCOPE_OWN:
-        return condition
-    members = _group_member_ids(user)
-    return condition | Q(reporter_id__in=members) if members else condition
+    if scope == SCOPE_GROUP:
+        members = _group_member_ids(user)
+        if members:
+            return condition | Q(reporter_id__in=members)
+    return condition
+
+
+def filter_q(user) -> Q:
+    """可直接用于 filter() 的可阅读范围条件（all 时为空 Q）。"""
+    return filter_q_for_scope(user, scope_of(user))
+
+
+def list_filter_q(user, list_scope: str) -> Q:
+    """稿件库列表范围条件。
+
+    列表范围必须是可阅读范围的子集（`resolve_list_scope` 已校验），因此不会越权；
+    默认只看本人稿件也不会影响检索、扩展接口等按可阅读范围取数。
+    """
+    allowed = {item["key"] for item in list_scope_choices(user)}
+    effective = list_scope if list_scope in allowed else default_list_scope(user)
+    if effective not in allowed:
+        effective = SCOPE_OWN
+    return filter_q_for_scope(user, effective)
 
 
 def can_see(user, doc) -> bool:
@@ -134,8 +195,8 @@ def note(user) -> str:
     scope = scope_of(user)
     if scope == SCOPE_ALL:
         return ""
-    tail = "如需查看更多，请联系管理员在「权限设置」中调整。"
-    return "当前可见范围：%s（检索、稿件库与计分均按此范围）。%s" % (title_of(scope), tail)
+    tail = "如需扩大范围，请联系管理员在「权限设置」中调整。"
+    return "当前可见范围：%s（检索、稿件库与计分均受此范围限制）。%s" % (title_of(scope), tail)
 
 
 def short_note(user) -> str:

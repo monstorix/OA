@@ -14,7 +14,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlparse
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -165,6 +165,14 @@ def _extension_versions() -> dict:
     }
 
 
+def _write_zip_entry(archive: ZipFile, arcname: str, data: bytes) -> None:
+    """固定时间戳写入 zip 条目，保证同内容多次构建字节一致（签名缓存键稳定）。"""
+    info = ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = ZIP_DEFLATED
+    info.external_attr = 0o644 << 16
+    archive.writestr(info, data)
+
+
 def _build_extension_package(browser: str, request) -> bytes:
     manifest_name = "manifest.json" if browser == "firefox" else "manifest.chrome.json"
     manifest_path = _EXTENSION_DIR / manifest_name
@@ -175,11 +183,13 @@ def _build_extension_package(browser: str, request) -> bytes:
         for name in _EXTENSION_FILES:
             path = _EXTENSION_DIR / name
             if path.is_file():
-                archive.write(path, name)
-        archive.writestr("manifest.json", _patched_manifest(manifest_path, request, browser))
+                _write_zip_entry(archive, name, path.read_bytes())
+        _write_zip_entry(
+            archive, "manifest.json", _patched_manifest(manifest_path, request, browser)
+        )
         readme = _EXTENSION_DIR / "README.md"
         if readme.is_file():
-            archive.write(readme, "README.md")
+            _write_zip_entry(archive, "README.md", readme.read_bytes())
     return buffer.getvalue()
 
 

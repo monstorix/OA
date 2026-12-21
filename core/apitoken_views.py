@@ -159,9 +159,11 @@ def _show_param(request) -> str:
 
 def _form_context(form: dict) -> dict:
     """新建/编辑页共用；选项最多取 500 条，避免一次页面拉全表。"""
+    opts = scope_options(form["scopes"])
     return {
         "form": form,
-        "scope_options": scope_options(form["scopes"]),
+        "scope_options": opts,
+        "selected_scopes": [item for item in opts if item["checked"]],
         "reporter_options": list(OAUser.objects.order_by("id")[:500]),
         "tag_options": list(Tag.objects.order_by("kind", "id")[:500]),
         "platform_options": platform_service.choices(include_disabled=True),
@@ -290,6 +292,7 @@ def api_token_new(request):
         "created": created,
         "message": message,
         "danger": danger,
+        "api_tab": "tokens",
     })
     return render(request, "users/api_token_new.html", context)
 
@@ -373,5 +376,6 @@ def api_token_edit(request, token_id: int):
         "danger": danger,
         "show": show,
         "audit": audit_rows,
+        "api_tab": "tokens",
     })
     return render(request, "users/api_token_edit.html", context)

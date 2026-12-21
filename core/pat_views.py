@@ -109,13 +109,13 @@ def account_tokens(request):
                 else:
                     created = _created_payload(raw, token)
                     form = {"name": "", "scopes": [], "days": str(PAT_DEFAULT_DAYS)}
-                    message = "令牌已签发，明文仅显示一次，请立即保存。"
+                    message = "令牌已签发；明文仅显示一次，请立即保存。"
         elif action in ("rotate", "revoke"):
             row = _own_token(request, request.POST.get("id") or request.POST.get("target"))
             if row is None:
                 message, danger = "令牌不存在或无权操作。", True
             elif row.revoked:
-                message, danger = "已吊销令牌不能操作，请重新签发。", True
+                message, danger = "已吊销的令牌不可操作，请重新签发。", True
             elif action == "revoke":
                 try:
                     revoke(str(row.id), actor_id, actor_name)
@@ -130,7 +130,7 @@ def account_tokens(request):
                     message, danger = str(exc), True
                 else:
                     created = _created_payload(raw, token)
-                    message = "令牌已轮换，旧明文立即失效，请保存新明文。"
+                    message = "令牌已轮换；原明文立即失效，请保存新明文。"
 
     queryset = (
         ApiToken.objects.select_related("user")

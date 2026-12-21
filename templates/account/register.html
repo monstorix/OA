@@ -11,7 +11,7 @@
     </div>
     <div class="card card-body">
       <h1 class="h4 text-center">记者注册</h1>
-      <p class="form-text text-center">仅支持<strong>记者</strong>账号自助注册；编辑与管理员账号请联系管理员创建。</p>
+      <p class="form-text text-center">仅支持<strong>记者</strong>账号自行注册；编辑与管理员账号请联系管理员创建。</p>
       <hr>
       {% if success %}
         {% include "_flash.html" with tone="success" icon="bi-check-circle" message=success auto=5000 only %}
@@ -45,11 +45,11 @@
                    minlength="8" maxlength="64" autocomplete="new-password"
                    data-match="#reg-pass" data-match-message="两次输入的密码不一致"
                    aria-describedby="reg-pass2-error" required>
-            <div class="invalid-feedback" id="reg-pass2-error">请再次输入与上方一致的密码。</div>
+            <div class="invalid-feedback" id="reg-pass2-error">请再次输入相同的密码。</div>
           </div>
 
           <h2 class="h6 mt-4 mb-1">密保设置 <span class="badge badge-subtle theme-info">推荐</span></h2>
-          <p class="form-text mb-2">设置后忘记密码时可在登录页自助找回；跳过则需联系管理员重置密码。</p>
+          <p class="form-text mb-2">设置后忘记密码时可在登录页自行找回；跳过则需联系管理员重置密码。</p>
           <div class="mb-3">
             <label class="form-label" for="sq_q">密保问题</label>
             <select class="form-control form-control-sm" id="sq_q" name="sq_q">

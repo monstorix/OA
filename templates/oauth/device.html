@@ -5,7 +5,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">设备授权</h1>
-    <span class="app-page-sub">确认浏览器扩展显示的授权码，允许或拒绝其访问</span>
+    <span class="app-page-sub">核对浏览器扩展显示的授权码，确认是否授权访问</span>
   </div>
 </header>
 
@@ -21,7 +21,7 @@
       <h2 class="h5 mb-0">{{ preview.client.name }}</h2>
       <span class="badge badge-subtle theme-secondary">{{ preview.client.client_id }}</span>
     </div>
-    <p class="small fg-3 mb-3">该应用正在申请以下接口权限；可见范围始终受您当前账号与身份组权限限制。</p>
+    <p class="small fg-3 mb-3">该应用申请以下接口权限；可见范围受当前账号及所属身份组权限限制。</p>
     <div class="vstack gap-2 mb-3">
       {% for item in scope_items %}
         <div class="border rounded p-2">
@@ -40,8 +40,8 @@
       <input class="form-control form-control-sm font-monospace" id="deviceCode" name="user_code"
              type="text" maxlength="9" value="{{ user_code }}" placeholder="XXXX-XXXX"
              autocomplete="off" required aria-describedby="deviceCodeError">
-      <div class="invalid-feedback" id="deviceCodeError">请填写扩展中显示的 8 位授权码（如 ABCD-EFGH）。</div>
-      <div class="form-text">授权码由扩展打开本页时自动填入；若手动进入本页，请填写扩展显示的授权码。</div>
+      <div class="invalid-feedback" id="deviceCodeError">请输入扩展中显示的 8 位授权码（格式如 ABCD-EFGH）。</div>
+      <div class="form-text">由扩展打开本页时授权码将自动填入；手动进入时请填写扩展显示的授权码。</div>
     </div>
     <div class="d-flex flex-wrap gap-2">
       <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="approve">

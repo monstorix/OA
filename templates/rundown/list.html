@@ -256,7 +256,7 @@
                 {% endif %}
                 {% if 'rundown.edit' in permissions %}
                   <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
-                        data-confirm="确定删除该串联单及其全部条目吗？" data-danger>
+                        data-confirm="确认删除该串联单及其全部条目？" data-danger>
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                     <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除串联单" aria-label="删除串联单">
@@ -442,7 +442,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 <datalist id="rdColList">

@@ -67,7 +67,7 @@
                 <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
               </a>
               <form method="post" action="{{ post_url }}" class="d-inline"
-                    data-confirm="确定删除静态令牌「{{ row.key }}」吗？" data-danger>
+                    data-confirm="确认删除静态令牌「{{ row.key }}」？" data-danger>
                 {% csrf_token %}
                 <input type="hidden" name="action" value="static_token_delete">
                 <input type="hidden" name="id" value="{{ row.id }}">
@@ -162,7 +162,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

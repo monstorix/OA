@@ -74,11 +74,11 @@ UI_BLOCKS: tuple[dict, ...] = (
         "items": (
             {"kind": "switch", "key": "search.use", "label": "稿件检索"},
             _select(
-                "choice_search_scope", "可见范围",
-                "列表、检索与计分共用；本组为与本人共享任一身份组的同事",
+                "choice_search_scope", "可阅读范围",
+                "决定可阅读的稿件范围（检索、扩展接口、计分共用）；稿件库默认仅显示本人稿件，可在筛选器中切换为本组或全部可阅读稿件。",
                 (
                     _option("own", "仅本人参与或上稿", ()),
-                    _option("group", "本人与本组同事", ("search.scope.group",), "search.scope.group"),
+                    _option("group", "本组同事", ("search.scope.group",), "search.scope.group"),
                     _option(
                         "all", "全部稿件",
                         ("search.scope.group", "search.scope.all"),

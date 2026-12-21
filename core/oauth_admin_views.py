@@ -22,7 +22,7 @@ from core.forms import OAuthClientForm
 from core.models import OAuthClient, OAuthGrant, OAuthToken
 
 MESSAGES = {
-    "updated": "应用设置已保存；允许 scope 的收窄对下一次请求立即生效。",
+    "updated": "应用设置已保存；允许 scope 的收窄对后续请求立即生效。",
     "enabled": "应用已启用。",
     "disabled": "应用已停用，相关访问令牌与刷新令牌已全部吊销。",
     "tokens_revoked": "已吊销该应用的全部令牌。",
@@ -86,6 +86,17 @@ def _form_from_client(client) -> dict:
         "is_public": client.is_public,
         "scopes": _split_scopes(client.allowed_scopes),
         "redirect_uris": "\n".join(client.redirect_uris or []),
+    }
+
+
+def _form_context(form: dict) -> dict:
+    opts = scope_options(form["scopes"])
+    return {
+        "scope_options": opts,
+        "selected_scopes": [item for item in opts if item["checked"]],
+        "redirect_count": len([
+            line for line in (form.get("redirect_uris") or "").splitlines() if line.strip()
+        ]),
     }
 
 
@@ -197,17 +208,12 @@ def oauth_client_new(request):
                 created = _created_payload(raw_secret, client)
                 form = _form_defaults()
                 message = (
-                    "应用已登记，密钥仅显示一次，请立即保存。"
-                    if raw_secret else "公开客户端已登记，无需密钥。"
+                    "应用已登记；密钥仅显示一次，请立即保存。"
+                    if raw_secret else "公开客户端已登记，不使用密钥。"
                 )
-    return render(request, "users/oauth_client_new.html", {
-        "form": form,
-        "scope_options": scope_options(form["scopes"]),
-        "created": created,
-        "message": message,
-        "danger": danger,
-        "api_tab": "oauth",
-    })
+    context = {"form": form, "created": created, "message": message, "danger": danger, "api_tab": "oauth"}
+    context.update(_form_context(form))
+    return render(request, "users/oauth_client_new.html", context)
 
 
 @login_required
@@ -296,10 +302,9 @@ def oauth_client_edit(request, client_id: int):
 
     grants = _grant_rows(row)
     tokens = _token_rows(row)
-    return render(request, "users/oauth_client_edit.html", {
+    context = {
         "client": row,
         "form": form,
-        "scope_options": scope_options(form["scopes"]),
         "grants": grants,
         "tokens": tokens,
         "active_grant_count": sum(1 for item in grants if not item["revoked"]),
@@ -310,4 +315,6 @@ def oauth_client_edit(request, client_id: int):
         "message": message,
         "danger": danger,
         "api_tab": "oauth",
-    })
+    }
+    context.update(_form_context(form))
+    return render(request, "users/oauth_client_edit.html", context)

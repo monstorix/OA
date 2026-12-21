@@ -41,95 +41,67 @@
   {% include "docs/_batch_bar.html" %}
 {% endif %}
 
-{% if total %}
-  <div id="srResult">
-    <section class="app-list">
-      <header class="app-list-head">
-        <h2 class="app-list-title">稿件</h2>
-        <span class="badge badge-subtle theme-secondary">共 {{ total }} 条</span>
+<div id="srResult">
+  <section class="app-list">
+    <header class="app-list-head">
+      <h2 class="app-list-title">稿件</h2>
+      <span class="badge badge-subtle theme-secondary">共 {{ total }} 条</span>
+      {% if total %}
         <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
-        {% if filter_note %}
-          <div class="position-relative list-mobile-hide">
-            <button type="button" class="btn-subtle theme-secondary btn-sm"
-                    data-bs-toggle="menu" aria-expanded="false"
-                    title="当前筛选：{{ filter_note }}">
-              <i class="bi bi-funnel me-1" aria-hidden="true"></i><span>当前筛选</span>
-              <span class="badge badge-subtle theme-primary ms-1">{{ filter_count }}</span>
-              <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
-            </button>
-            <div class="menu">
-              <div class="px-2 pt-2 pb-1 small fg-3">当前筛选</div>
-              <div class="px-2 pb-2 small">{{ filter_note }}</div>
-              <div class="border-top pt-1">
-                <a class="menu-item" href="{% url 'docs_list' %}">
-                  <i class="bi bi-x-lg me-1" aria-hidden="true"></i>清除筛选
-                </a>
-              </div>
+      {% endif %}
+      {% if filter_note %}
+        <div class="position-relative list-mobile-hide">
+          <button type="button" class="btn-subtle theme-secondary btn-sm"
+                  data-bs-toggle="menu" aria-expanded="false"
+                  title="当前筛选：{{ filter_note }}">
+            <i class="bi bi-funnel me-1" aria-hidden="true"></i><span>当前筛选</span>
+            <span class="badge badge-subtle theme-primary ms-1">{{ filter_count }}</span>
+            <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
+          </button>
+          <div class="menu">
+            <div class="px-2 pt-2 pb-1 small fg-3">当前筛选</div>
+            <div class="px-2 pb-2 small">{{ filter_note }}</div>
+            <div class="border-top pt-1">
+              <a class="menu-item" href="{% url 'docs_list' %}">
+                <i class="bi bi-x-lg me-1" aria-hidden="true"></i>清除筛选
+              </a>
             </div>
+          </div>
+        </div>
+      {% endif %}
+      <div class="app-list-actions">
+        {% if list_scope_choices|length > 1 %}
+          <div class="doc-list-controls">
+            <form class="d-inline-flex align-items-center gap-2" method="get" action="{% url 'docs_list' %}">
+              <span class="form-label small mb-0 text-nowrap">范围</span>
+              <div class="btn-group btn-group-sm" role="group" aria-label="稿件范围">
+                {% for item in list_scope_choices %}
+                  <label class="btn-check btn-outline theme-primary">
+                    <input type="radio" name="scope" value="{{ item.key }}"{% if list_scope == item.key %} checked{% endif %} data-auto-submit>{{ item.label }}
+                  </label>
+                {% endfor %}
+              </div>
+              {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
+              {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
+              {% if type_filter %}<input type="hidden" name="platform" value="{{ type_filter }}">{% endif %}
+              {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+              {% if sort_key %}
+                <input type="hidden" name="sort" value="{{ sort_key }}">
+                <input type="hidden" name="dir" value="{{ sort_dir }}">
+              {% endif %}
+            </form>
           </div>
         {% endif %}
-        <div class="app-list-actions">
-          <div class="doc-list-controls d-flex flex-wrap align-items-center gap-2">
-          {# 平台筛选与检索页同一口径；切换即提交，保留存储池/记者筛选与当前排序 #}
-          <form class="d-inline-flex align-items-center gap-2" method="get" action="{% url 'docs_list' %}">
-            <span class="form-label small mb-0 text-nowrap">平台</span>
-            <div class="btn-group btn-group-sm" role="group" aria-label="平台筛选">
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="platform" value=""{% if not type_filter %} checked{% endif %} data-auto-submit>全部
-              </label>
-              {% for item in platform_filter_options %}
-                <label class="btn-check btn-outline theme-primary">
-                  <input type="radio" name="platform" value="{{ item.code }}"{% if type_filter == item.code %} checked{% endif %} data-auto-submit>{{ item.label }}
-                </label>
-              {% endfor %}
-            </div>
-            <span class="form-label small mb-0 text-nowrap ms-1">状态</span>
-            <div class="btn-group btn-group-sm" role="group" aria-label="状态筛选">
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="status" value=""{% if not status_filter %} checked{% endif %} data-auto-submit>全部
-              </label>
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="status" value="0"{% if status_filter == '0' %} checked{% endif %} data-auto-submit>未审
-              </label>
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="status" value="1"{% if status_filter == '1' %} checked{% endif %} data-auto-submit>已通过
-              </label>
-              <label class="btn-check btn-outline theme-primary">
-                <input type="radio" name="status" value="2"{% if status_filter == '2' %} checked{% endif %} data-auto-submit>未通过
-              </label>
-            </div>
-            {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
-            {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
-            {% if sort_key %}
-              <input type="hidden" name="sort" value="{{ sort_key }}">
-              <input type="hidden" name="dir" value="{{ sort_dir }}">
-            {% endif %}
-          </form>
-          <span class="form-label small mb-0 text-nowrap">排序</span>
-          <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
-            <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?{{ filter_qs }}sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
-              记录号{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-            </a>
-            <a class="btn-{% if current_sort == 'submit' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?{{ filter_qs }}sort=submit&amp;dir={% if current_sort == 'submit' %}{{ next_dir }}{% else %}desc{% endif %}">
-              提交时间{% if current_sort == 'submit' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-            </a>
-            <a class="btn-{% if current_sort == 'reporter' %}solid theme-primary{% else %}outline theme-secondary{% endif %}"
-               href="{% url 'docs_list' %}?{{ filter_qs }}sort=reporter&amp;dir={% if current_sort == 'reporter' %}{{ next_dir }}{% else %}desc{% endif %}">
-              记者{% if current_sort == 'reporter' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-            </a>
-          </div>
-          </div>
-          <button type="button" class="btn-outline theme-secondary btn-sm doc-mobile-filter-btn"
-                  data-bs-toggle="dialog" data-bs-target="#docFilterModal"
-                  aria-haspopup="dialog" aria-controls="docFilterModal">
-            <i class="bi bi-sliders me-1" aria-hidden="true"></i>筛选 / 排序
-            {% if filter_note %}<span class="badge badge-subtle theme-primary ms-1">已筛选</span>{% endif %}
-          </button>
-        </div>
-      </header>
+        <button type="button" class="btn-outline theme-secondary btn-sm"
+                data-bs-toggle="dialog" data-bs-target="#docFilterModal"
+                aria-haspopup="dialog" aria-controls="docFilterModal">
+          <i class="bi bi-sliders me-1" aria-hidden="true"></i>筛选与排序
+          {% if filter_count %}<span class="badge badge-subtle theme-primary ms-1">{{ filter_count }}</span>{% endif %}
+        </button>
+      </div>
+    </header>
 
+    {% if total %}
       <div class="table-responsive">
         <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked mobile-compact doc-list-table">
           <thead>
@@ -212,7 +184,7 @@
                   {% endif %}
                   {% if 'docs.delete' in permissions %}
                     <form method="post" action="{% url 'docs_delete' row.id %}" class="d-inline"
-                          data-confirm="确定删除该稿件吗？" data-danger>
+                          data-confirm="确认删除该稿件？" data-danger>
                       {% csrf_token %}
                       <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除稿件" aria-label="删除稿件">
                         <i class="bi bi-trash" aria-hidden="true"></i>
@@ -226,105 +198,145 @@
           </tbody>
         </table>
       </div>
-    </section>
+    {% else %}
+      <div class="card card-body text-center py-5 mt-3">
+        <i class="bi bi-inbox fs-2xl fg-3" aria-hidden="true"></i>
+        {% if filter_note %}
+          <h2 class="h5 mt-3 mb-1">没有符合筛选条件的稿件</h2>
+          <p class="fg-3 mb-3">当前筛选：{{ filter_note }}</p>
+          <div>
+            <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
+              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>清除筛选
+            </a>
+          </div>
+        {% else %}
+          <h2 class="h5 mt-3 mb-1">暂无稿件</h2>
+          <p class="fg-3 mb-3">
+            {% if list_scope == 'own' and list_scope_choices|length > 1 %}
+              默认仅显示本人稿件；可通过筛选器切换范围查看其他可阅读稿件。
+            {% elif 'docs.edit.any' not in permissions %}
+              暂无属于本人的稿件。
+            {% else %}
+              稿件库暂无稿件。
+            {% endif %}
+          </p>
+          {% if 'docs.create' in permissions %}
+            <div>
+              <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
+                <i class="bi bi-upload me-1" aria-hidden="true"></i>上传稿件
+              </a>
+            </div>
+          {% endif %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
 
+  {% if total %}
     {% url 'docs_list' as page_url %}
     {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
-  </div>
+  {% endif %}
+</div>
 
-  {# 移动端筛选与排序面板：集中收起平台/状态/排序，避免列表头部堆叠挤压 #}
-  <dialog class="dialog dialog-lg dialog-scrollable list-filter-dialog" id="docFilterModal" aria-labelledby="docFilterLabel">
-    <form method="get" action="{% url 'docs_list' %}">
-      <div class="dialog-header">
-        <h2 class="dialog-title h5" id="docFilterLabel">筛选与排序</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
-      </div>
-      <div class="dialog-body">
-        {% if pool_filter %}<input type="hidden" name="pool" value="{{ pool_filter }}">{% endif %}
-        {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
-        {% if filter_note %}
-          <p class="app-inline-note"><i class="bi bi-funnel" aria-hidden="true"></i><span>当前筛选：{{ filter_note }}</span></p>
-        {% endif %}
+{# 桌面与移动端共用的筛选与排序面板：范围、记者、存储池、平台、状态与排序集中管理 #}
+<dialog class="dialog dialog-lg dialog-scrollable list-filter-dialog" id="docFilterModal" aria-labelledby="docFilterLabel">
+  <form method="get" action="{% url 'docs_list' %}">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="docFilterLabel">筛选与排序</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      {% if filter_note %}
+        <p class="app-inline-note"><i class="bi bi-funnel" aria-hidden="true"></i><span>当前筛选：{{ filter_note }}</span></p>
+      {% endif %}
+      {% if list_scope_choices|length > 1 %}
         <div class="mb-3">
-          <span class="form-label d-block">平台</span>
-          <div class="d-flex flex-wrap gap-2" role="group" aria-label="平台筛选">
-            <label class="btn-check btn-outline theme-primary btn-sm">
-              <input type="radio" name="platform" value=""{% if not type_filter %} checked{% endif %}>全部
-            </label>
-            {% for item in platform_filter_options %}
+          <span class="form-label d-block">范围</span>
+          <div class="d-flex flex-wrap gap-2" role="group" aria-label="稿件范围">
+            {% for item in list_scope_choices %}
               <label class="btn-check btn-outline theme-primary btn-sm">
-                <input type="radio" name="platform" value="{{ item.code }}"{% if type_filter == item.code %} checked{% endif %}>{{ item.label }}
+                <input type="radio" name="scope" value="{{ item.key }}"{% if list_scope == item.key %} checked{% endif %}>{{ item.label }}
               </label>
             {% endfor %}
           </div>
-        </div>
-        <div class="mb-3">
-          <span class="form-label d-block">状态</span>
-          <div class="d-flex flex-wrap gap-2" role="group" aria-label="状态筛选">
-            <label class="btn-check btn-outline theme-primary btn-sm">
-              <input type="radio" name="status" value=""{% if not status_filter %} checked{% endif %}>全部
-            </label>
-            <label class="btn-check btn-outline theme-primary btn-sm">
-              <input type="radio" name="status" value="0"{% if status_filter == '0' %} checked{% endif %}>未审
-            </label>
-            <label class="btn-check btn-outline theme-primary btn-sm">
-              <input type="radio" name="status" value="1"{% if status_filter == '1' %} checked{% endif %}>已通过
-            </label>
-            <label class="btn-check btn-outline theme-primary btn-sm">
-              <input type="radio" name="status" value="2"{% if status_filter == '2' %} checked{% endif %}>未通过
-            </label>
-          </div>
-        </div>
-        <div class="row g-2">
-          <div class="col-6">
-            <label class="form-label" for="docFilterSort">排序</label>
-            <select class="form-control form-control-sm" id="docFilterSort" name="sort">
-              <option value="id"{% if current_sort == 'id' %} selected{% endif %}>记录号</option>
-              <option value="submit"{% if current_sort == 'submit' %} selected{% endif %}>提交时间</option>
-              <option value="reporter"{% if current_sort == 'reporter' %} selected{% endif %}>记者</option>
-            </select>
-          </div>
-          <div class="col-6">
-            <label class="form-label" for="docFilterDir">方向</label>
-            <select class="form-control form-control-sm" id="docFilterDir" name="dir">
-              <option value="desc"{% if sort_dir == 'desc' %} selected{% endif %}>降序</option>
-              <option value="asc"{% if sort_dir == 'asc' %} selected{% endif %}>升序</option>
-            </select>
-          </div>
-        </div>
-      </div>
-      <div class="dialog-footer">
-        <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">重置</a>
-        <button class="btn-solid theme-primary btn-sm" type="submit">应用</button>
-      </div>
-    </form>
-  </dialog>
-{% else %}
-  <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-inbox fs-2xl fg-3" aria-hidden="true"></i>
-    {% if filter_note %}
-      <h2 class="h5 mt-3 mb-1">没有符合筛选条件的稿件</h2>
-      <p class="fg-3 mb-3">当前筛选：{{ filter_note }}</p>
-      <div>
-        <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
-          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>查看全部稿件
-        </a>
-      </div>
-    {% else %}
-      <h2 class="h5 mt-3 mb-1">
-        {% if 'docs.edit.any' not in permissions %}暂无属于你的稿件{% else %}稿件库暂无稿件{% endif %}
-      </h2>
-      {% if 'docs.create' in permissions %}
-        <p class="fg-3 mb-3">点击下方按钮创建第一篇稿件。</p>
-        <div>
-          <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-            <i class="bi bi-upload me-1" aria-hidden="true"></i>上传稿件
-          </a>
+          <div class="form-text">可阅读范围由权限决定；默认仅显示本人稿件，可切换为本组或全部可阅读稿件。</div>
         </div>
       {% endif %}
-    {% endif %}
-  </div>
-{% endif %}
+      <div class="row g-2 mb-3">
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="docFilterReporter">记者</label>
+          <select class="form-control form-control-sm" id="docFilterReporter" name="reporter">
+            <option value="">全部记者</option>
+            {% for item in reporter_options %}
+              <option value="{{ item.id }}"{% if reporter_filter == item.id %} selected{% endif %}>{{ item.username }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-12 md:col-6">
+          <label class="form-label" for="docFilterPool">存储池</label>
+          <select class="form-control form-control-sm" id="docFilterPool" name="pool">
+            <option value=""{% if not pool_filter %} selected{% endif %}>默认（按站点设置）</option>
+            <option value="all"{% if pool_filter == 'all' %} selected{% endif %}>热区 + 冷备</option>
+            <option value="0"{% if pool_filter == '0' %} selected{% endif %}>仅热区</option>
+            <option value="1"{% if pool_filter == '1' %} selected{% endif %}>仅冷备</option>
+          </select>
+        </div>
+      </div>
+      <div class="mb-3">
+        <span class="form-label d-block">平台</span>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="平台筛选">
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="platform" value=""{% if not type_filter %} checked{% endif %}>全部
+          </label>
+          {% for item in platform_filter_options %}
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="platform" value="{{ item.code }}"{% if type_filter == item.code %} checked{% endif %}>{{ item.label }}
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="mb-3">
+        <span class="form-label d-block">状态</span>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="状态筛选">
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="status" value=""{% if not status_filter %} checked{% endif %}>全部
+          </label>
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="status" value="0"{% if status_filter == '0' %} checked{% endif %}>未审
+          </label>
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="status" value="1"{% if status_filter == '1' %} checked{% endif %}>已通过
+          </label>
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="status" value="2"{% if status_filter == '2' %} checked{% endif %}>未通过
+          </label>
+        </div>
+      </div>
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label" for="docFilterSort">排序</label>
+          <select class="form-control form-control-sm" id="docFilterSort" name="sort">
+            <option value="id"{% if current_sort == 'id' %} selected{% endif %}>记录号</option>
+            <option value="submit"{% if current_sort == 'submit' %} selected{% endif %}>提交时间</option>
+            <option value="reporter"{% if current_sort == 'reporter' %} selected{% endif %}>记者</option>
+          </select>
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="docFilterDir">方向</label>
+          <select class="form-control form-control-sm" id="docFilterDir" name="dir">
+            <option value="desc"{% if sort_dir == 'desc' %} selected{% endif %}>降序</option>
+            <option value="asc"{% if sort_dir == 'asc' %} selected{% endif %}>升序</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">重置</a>
+      <button class="btn-solid theme-primary btn-sm" type="submit">应用</button>
+    </div>
+  </form>
+</dialog>
+
 {% include "docs/_review_dialog.html" %}
 {% endblock %}
 

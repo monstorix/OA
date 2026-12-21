@@ -5,7 +5,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">应用授权</h1>
-    <span class="app-page-sub">确认是否允许应用使用您的账号访问开放 API</span>
+    <span class="app-page-sub">确认是否允许该应用使用当前账号访问开放 API</span>
   </div>
 </header>
 
@@ -19,7 +19,7 @@
       <h2 class="h5 mb-0">{{ client.name }}</h2>
       <span class="badge badge-subtle theme-secondary">{{ client.client_id }}</span>
     </div>
-    <p class="small fg-3 mb-3">该应用正在申请以下接口权限；可见范围始终受您当前账号与身份组权限限制，且随时可在「我的资料 → 已授权应用」撤销。</p>
+    <p class="small fg-3 mb-3">该应用申请以下接口权限；可见范围受当前账号及所属身份组权限限制，可随时在「我的资料 → 已授权应用」撤销。</p>
 
     <div class="vstack gap-2 mb-3">
       {% for item in scope_items %}

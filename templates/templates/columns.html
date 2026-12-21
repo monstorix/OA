@@ -98,7 +98,7 @@
             <td class="text-nowrap col-op-cell">
               <button class="btn-outline theme-secondary btn-sm" type="submit" form="colForm{{ col.id }}">保存</button>
               <form method="post" action="{{ post_url }}" class="d-inline"
-                    data-confirm="确定删除栏目「{{ col.name }}」吗？已建单不会被删除。" data-danger>
+                    data-confirm="确认删除栏目「{{ col.name }}」？已建单不会被删除。" data-danger>
                 {% csrf_token %}
                 <input type="hidden" name="action" value="col_delete">
                 <input type="hidden" name="id" value="{{ col.id }}">
@@ -112,7 +112,7 @@
     </div>
   {% else %}
     <div class="card card-body text-center py-4">
-      <p class="mb-0 fg-3">暂无栏目，可在上方登记。</p>
+      <p class="mb-0 fg-3">暂无栏目，请先添加。</p>
     </div>
   {% endif %}
 </section>
@@ -132,7 +132,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

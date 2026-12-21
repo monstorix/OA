@@ -60,7 +60,7 @@
       <input type="hidden" name="kw" value="{{ kw }}">
       <input type="hidden" name="from" value="{{ date_from }}">
       <input type="hidden" name="to" value="{{ date_to }}">
-      <div class="btn-group btn-group-sm" role="group" aria-label="归档口径">
+      <div class="btn-group btn-group-sm" role="group" aria-label="归档方式">
         <label class="btn-check btn-outline theme-primary">
           <input type="radio" name="mode" value="reporter" data-auto-submit autocomplete="off"
                  {% if scope_mode != "date" %}checked{% endif %}>按记者
@@ -108,12 +108,12 @@
     <div class="ms-auto d-flex flex-wrap gap-2">
       <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore"
               {% if not preview.cold %}disabled{% endif %}
-              data-confirm="将把命中的 {{ preview.count }} 篇稿件移回热区（其中冷备 {{ preview.cold }} 篇），确定？">
+              data-confirm="确认将命中的 {{ preview.count }} 篇稿件移回热区（其中冷备 {{ preview.cold }} 篇）？">
         <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>移回热区
       </button>
       <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive"
               {% if not preview.hot %}disabled{% endif %}
-              data-confirm="将把命中的 {{ preview.count }} 篇稿件移入冷备池（其中热区 {{ preview.hot }} 篇），列表与检索默认不再显示。确定？">
+              data-confirm="确认将命中的 {{ preview.count }} 篇稿件移入冷备池（其中热区 {{ preview.hot }} 篇）？列表与检索默认不再显示。">
         <i class="bi bi-archive me-1" aria-hidden="true"></i>移入冷备池
       </button>
     </div>
@@ -183,10 +183,10 @@
               {% if 'docs.view' in permissions %}
                 {% if r.cold %}
                   <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=1&amp;reporter={{ r.id }}"
-                     title="在稿件库只看此人的冷备稿">看冷备</a>
+                     title="在稿件库仅查看该记者的冷备稿件">查看冷备</a>
                 {% endif %}
                 <a class="btn-subtle theme-secondary btn-sm" href="{% url 'docs_list' %}?pool=all&amp;reporter={{ r.id }}"
-                   title="在稿件库看此人的热区与冷备">全部</a>
+                   title="在稿件库查看该记者的热区与冷备稿件">查看全部</a>
               {% else %}
                 <span class="fg-3 small" title="需要「查看稿件库」权限">—</span>
               {% endif %}
@@ -195,7 +195,7 @@
           {% empty %}
           <tr>
             <td colspan="7" class="text-center py-4 fg-3">
-              {% if kw %}没有匹配「{{ kw }}」的记者。<a href="{% url 'archive_view' %}?mode=reporter">清除搜索</a>
+              {% if kw %}未找到匹配「{{ kw }}」的记者。<a href="{% url 'archive_view' %}?mode=reporter">清除搜索</a>
               {% else %}暂无带稿件的记者。{% endif %}
             </td>
           </tr>
@@ -211,11 +211,11 @@
       </span>
       <div class="ms-auto d-flex flex-wrap gap-2">
         <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore" id="arcRestore"
-                data-confirm="将把所选记者的稿件移回热区，确定？">
+                data-confirm="确认将所选记者的稿件移回热区？">
           <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>移回热区
         </button>
         <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive" id="arcArchive"
-                data-confirm="将把所选记者的稿件移入冷备池（列表与检索默认不再显示），确定？">
+                data-confirm="确认将所选记者的稿件移入冷备池（列表与检索默认不再显示）？">
           <i class="bi bi-archive me-1" aria-hidden="true"></i>移入冷备池
         </button>
       </div>
@@ -297,11 +297,11 @@
       <li>冷备稿件不参与稿件列表与检索；可在本页开启「列表与检索包含冷备」。</li>
       <li>「按记者」视图勾选记者后批量归档；「按日期」视图先查询命中，再选择移入冷备或移回热区。</li>
       <li>按日期查询时结束日含当天，且仅统计未删除稿件。</li>
-      <li>每次归档、还原或开关调整都会记录操作日志；点击「操作记录」可查看最近记录并按原条件重新打开，更早记录在「系统日志」中查看。</li>
+      <li>归档、还原或开关调整均会记录操作日志；「操作记录」可查看最近记录并按原条件重新打开，更早记录见「系统日志」。</li>
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 

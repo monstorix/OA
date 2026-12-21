@@ -6,10 +6,10 @@
   <div class="col-12 lg:col-7 xl:col-6">
     <div class="card card-body text-center py-5">
       <i class="bi bi-compass fs-2xl fg-3" aria-hidden="true"></i>
-      <h1 class="h4 mt-3 mb-2">没有找到这个页面</h1>
+      <h1 class="h4 mt-3 mb-2">页面不存在</h1>
       <p class="fg-3 mb-4">
-        地址可能已经变更，或链接里的编号不存在。<br>
-        如果是从旧系统收藏的地址，可以回到首页重新进入。
+        地址可能已变更，或链接中的编号不存在。<br>
+        如为旧系统收藏地址，可返回首页重新进入。
       </p>
       <div class="d-flex flex-wrap justify-content-center gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% if current_user.is_authenticated and landing_url %}{{ landing_url }}{% else %}{% url 'login' %}{% endif %}">
@@ -28,7 +28,7 @@
           {% endif %}
         {% endif %}
       </div>
-      <p class="form-text mt-4 mb-0">若确认应该有内容，请联系管理员核对地址。</p>
+      <p class="form-text mt-4 mb-0">若确认该地址应可访问，请联系管理员核对。</p>
     </div>
   </div>
 </div>

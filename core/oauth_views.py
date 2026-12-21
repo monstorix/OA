@@ -253,7 +253,7 @@ def device(request):
             message, danger = exc.description, True
         else:
             if action == "approve":
-                message = "已允许该应用访问；现在可以返回浏览器扩展。"
+                message = "已允许该应用访问，可返回浏览器扩展。"
             else:
                 message = "已拒绝该应用的授权请求。"
             code = ""

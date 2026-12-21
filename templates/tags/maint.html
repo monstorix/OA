@@ -89,7 +89,7 @@
                           title="迁移稿件到其他平台后删除">迁移删除</button>
                 {% else %}
                   <form method="post" action="{% url 'tag_platform_delete' p.code %}" class="d-inline"
-                        data-confirm="确定删除平台「{{ p.name }}」吗？该平台的归类规则会一并移除。" data-danger>
+                        data-confirm="确认删除平台「{{ p.name }}」？该平台的归类规则将一并移除。" data-danger>
                     {% csrf_token %}
                     <button class="btn-subtle theme-danger btn-sm" type="submit"
                             title="删除平台" aria-label="删除平台">

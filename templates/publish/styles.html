@@ -10,7 +10,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">{% if editing %}{% if form.id %}编辑主题{% else %}新建主题{% endif %}{% else %}编发主题管理{% endif %}</h1>
-    <span class="app-page-sub">{% if editing %}先定正文，再按标题、段落与标记关键词逐层调整；留空即继承上一层{% else %}管理可复用的编发主题{% endif %}</span>
+    <span class="app-page-sub">{% if editing %}以正文样式为基础，标题、段落与标记关键词可逐层覆盖；留空则继承上层设置{% else %}管理可复用的编发主题{% endif %}</span>
   </div>
   <div class="app-page-actions">
     {% if editing %}
@@ -124,7 +124,7 @@
         <div class="card-body">
           <div class="mb-3">
             <h2 class="h6 mb-0">正文基础</h2>
-            <p class="small fg-3 mb-0">留空沿用基础预设；元素与标记块未单独设置的项目继承这里。</p>
+            <p class="small fg-3 mb-0">留空时沿用基础预设；元素与标记块未单独设置的项目将继承此处设置。</p>
           </div>
           {% for group in token_groups %}
             <div class="ws-token-group">
@@ -225,7 +225,7 @@
           <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
             <div>
               <h2 class="h6 mb-0">标记关键词样式</h2>
-              <p class="small fg-3 mb-0">段首出现【关键词】、关键词：或（关键词）时套用；块样式之上可再覆盖文字颜色、字号与加粗。</p>
+              <p class="small fg-3 mb-0">段首出现【关键词】、关键词：或（关键词）时应用该块样式；可在块样式基础上覆盖文字颜色、字号与加粗。</p>
             </div>
             <button type="button" class="btn-outline theme-secondary btn-sm" id="wsMarkerAdd">
               <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加关键词
@@ -490,7 +490,7 @@
                 <button type="submit" class="btn-outline theme-secondary btn-sm">{% if s.enabled %}停用{% else %}启用{% endif %}</button>
               </form>
               <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
-                    data-confirm="确定删除主题「{{ s.name }}」吗？" data-danger>
+                    data-confirm="确认删除主题「{{ s.name }}」？" data-danger>
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete">
                 <input type="hidden" name="style_id" value="{{ s.id }}">
@@ -511,7 +511,7 @@
 
 <section class="card card-body">
   <h2 class="h6 mb-2">内置主题</h2>
-  <p class="small fg-3 mb-3">内置主题不可修改；如需调整，可点击“新建主题”创建自定义主题。</p>
+  <p class="small fg-3 mb-3">内置主题不可修改；如需调整，请通过「新建主题」创建自定义主题。</p>
   <div class="row g-3">
     {% for item in builtin_themes %}
       <div class="col-12 md:col-4">

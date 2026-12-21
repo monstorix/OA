@@ -98,7 +98,7 @@
         <section class="card card-body">
           <div class="mb-3">
             <h2 class="h5 mb-1">账号资料</h2>
-            <p class="fg-3 small mb-0">用户名用于登录与站内显示；修改需输入当前密码确认身份。</p>
+            <p class="fg-3 small mb-0">用户名用于登录与站内显示；修改时须输入当前密码确认身份。</p>
           </div>
           <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
             {% csrf_token %}
@@ -108,7 +108,7 @@
                 <label class="form-label" for="mi-name">用户名</label>
                 <input class="form-control form-control-sm" type="text" id="mi-name" name="user_name" maxlength="20"
                        value="{{ user_obj.username }}" aria-describedby="mi-name-help mi-name-error" required>
-                <div class="form-text" id="mi-name-help">2-20 字，作为登录名与站内署名。</div>
+                <div class="form-text" id="mi-name-help">2-20 个字符，作为登录名与站内署名。</div>
                 <div class="invalid-feedback" id="mi-name-error">请输入用户名（最长 20 字）。</div>
               </div>
               <div class="col-12 md:col-6">
@@ -135,7 +135,7 @@
         <section class="card card-body">
           <div class="mb-3">
             <h2 class="h5 mb-1">登录与安全</h2>
-            <p class="fg-3 small mb-0">管理登录密码与密保问题；两项操作都需要当前密码确认。</p>
+            <p class="fg-3 small mb-0">管理登录密码与密保问题；两项操作均须当前密码确认。</p>
           </div>
 
           <h3 class="h6 mb-3">修改登录密码</h3>
@@ -163,7 +163,7 @@
                        minlength="8" maxlength="64" autocomplete="new-password"
                        data-match="#mi-np1" data-match-message="两次输入的新密码不一致"
                        aria-describedby="mi-np2-error" required>
-                <div class="invalid-feedback" id="mi-np2-error">请再次输入与上方一致的新密码。</div>
+                <div class="invalid-feedback" id="mi-np2-error">请再次输入相同的新密码。</div>
               </div>
             </div>
             <div class="mt-3 d-flex flex-wrap align-items-center gap-2">
@@ -185,9 +185,9 @@
             </div>
             {% if sec_set %}
               <p class="small mb-1"><span class="fg-3">当前密保问题：</span>{{ user_obj.security_question }}</p>
-              <p class="form-text mb-3">答案已加密保存，不予显示；可使用当前密码重新设置问题与答案。</p>
+              <p class="form-text mb-3">答案已加密保存，不予显示；可输入当前密码重新设置问题与答案。</p>
             {% else %}
-              <p class="form-text mb-3">尚未设置密保问题：忘记密码时只能联系管理员重置，建议现在设置。</p>
+              <p class="form-text mb-3">尚未设置密保问题；忘记密码时须联系管理员重置，建议及时设置。</p>
             {% endif %}
             <form method="post" action="{% url 'myinfo' %}" data-bs-validate novalidate>
               {% csrf_token %}
@@ -243,7 +243,7 @@
               <span class="badge badge-subtle theme-secondary">跟随站点</span>
             {% endif %}
           </div>
-          <p class="fg-3 small mb-3">个人配色仅对本人生效；选择「跟随站点」时使用管理员设置的默认配色。</p>
+          <p class="fg-3 small mb-3">个人配色仅对当前账号生效；选择「跟随站点」时使用管理员设置的默认配色。</p>
           <form method="post" action="{% url 'myinfo' %}">
             {% csrf_token %}
             <input type="hidden" name="action" value="theme">
@@ -285,7 +285,7 @@
         <section class="card card-body">
           <div class="mb-3">
             <h2 class="h5 mb-1">开放接入</h2>
-            <p class="fg-3 small mb-0">供个人脚本、浏览器扩展与第三方应用访问开放 API；权限随本人身份组实时生效，均可随时吊销。</p>
+            <p class="fg-3 small mb-0">供个人脚本、浏览器扩展与第三方应用访问开放 API；权限随所属身份组实时生效，均可撤销。</p>
           </div>
           <div class="row g-4">
             <div class="col-12 xl:col-6">
@@ -296,7 +296,7 @@
                     <h3 class="h6 mb-0">个人访问令牌</h3>
                     <span class="badge badge-subtle theme-secondary">{{ active_token_count }} 个有效</span>
                   </div>
-                  <p class="small fg-3 mb-3">用于个人脚本或扩展调用 <code>/api/v1/</code>；默认带有效期，可随时轮换或吊销。</p>
+                  <p class="small fg-3 mb-3">用于个人脚本或浏览器扩展调用 <code>/api/v1/</code>；默认设置有效期，可轮换或吊销。</p>
                   <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
                     <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
                   </a>
@@ -311,7 +311,7 @@
                     <h3 class="h6 mb-0">已授权应用</h3>
                     <span class="badge badge-subtle theme-secondary">{{ active_grant_count }} 个有效授权</span>
                   </div>
-                  <p class="small fg-3 mb-3">通过 OA 账号登录授权的应用（OAuth 2.0）；撤销后其访问令牌与刷新令牌立即失效。</p>
+                  <p class="small fg-3 mb-3">通过 OA 账号授权登录的应用（OAuth 2.0）；撤销后其访问令牌与刷新令牌立即失效。</p>
                   <a class="btn-outline theme-secondary btn-sm" href="{% url 'account_authorizations' %}">
                     <i class="bi bi-shield-check me-1" aria-hidden="true"></i>查看已授权应用
                   </a>

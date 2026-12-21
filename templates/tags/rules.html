@@ -84,7 +84,7 @@
                    href="{% url 'tag_rules' %}?action=scan_preview&amp;only_rule={{ row.id }}&amp;apply_columns=1#rule-scan"
                    title="仅按该规则预览并补齐旧稿">补齐旧稿</a>
                 <form method="post" action="{% url 'tag_rules' %}" class="d-inline"
-                      data-confirm="确定删除该条归类规则吗？" data-danger>
+                      data-confirm="确认删除该条归类规则？" data-danger>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="rule_delete">
                   <input type="hidden" name="id" value="{{ row.id }}">
@@ -151,7 +151,7 @@
                  value="{{ scan_options.limit }}" placeholder="0 表示不限">
         </div>
         <div class="col-6 md:col-2">
-          <label class="form-label" for="scanDateField">期限口径</label>
+          <label class="form-label" for="scanDateField">期限范围</label>
           <select class="form-control form-control-sm" id="scanDateField" name="date_field">
             {% for value, label in scope_date_fields %}
               <option value="{{ value }}"{% if scan_options.date_field == value %} selected{% endif %}>{{ label }}</option>

@@ -1,0 +1,19 @@
+{% comment %}
+共享接口权限（scope）勾选组：静态服务令牌与 OAuth 应用表单共用。
+参数：form_id（勾选项 ID 前缀）、scope_options（core.api.scopes.scope_options 输出）。
+{% endcomment %}
+<div class="row g-2">
+  {% for item in scope_options %}
+    <div class="col-12 md:col-6">
+      <div class="app-scope-option">
+        <div class="form-field">
+          <input class="check" type="checkbox" id="{{ form_id }}_scope_{{ item.key }}" name="scopes"
+                 value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
+          <label for="{{ form_id }}_scope_{{ item.key }}">{{ item.key }}
+            <span class="fg-3 small">（{{ item.label }}）</span></label>
+        </div>
+        <div class="form-text">{{ item.description }}</div>
+      </div>
+    </div>
+  {% endfor %}
+</div>

@@ -141,16 +141,16 @@
       <div class="ms-auto d-flex flex-wrap gap-2">
         {% if can_archive_data %}
           <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="restore"
-                  id="userBulkRestore" data-confirm="将把所选账号的冷备稿件移回热区，确定？">
+                  id="userBulkRestore" data-confirm="确认将所选账号的冷备稿件移回热区？">
             <i class="bi bi-box-arrow-in-down me-1" aria-hidden="true"></i>还原数据
           </button>
           <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="archive"
-                  id="userBulkArchive" data-confirm="将把所选账号的主记稿件移入冷备池，确定？">
+                  id="userBulkArchive" data-confirm="确认将所选账号的主记稿件移入冷备池？">
             <i class="bi bi-archive me-1" aria-hidden="true"></i>归档数据
           </button>
         {% endif %}
         <button class="btn-outline theme-danger btn-sm" type="submit" name="action" value="delete_users"
-                id="userBulkDelete" data-confirm="将尝试删除所选账号，当前登录账号、权限更高的账号或仍关联稿件的账号会自动跳过，确定？" data-danger>
+                id="userBulkDelete" data-confirm="确认删除所选账号？当前登录账号、权限更高的账号或仍关联稿件的账号将自动跳过。" data-danger>
           <i class="bi bi-trash me-1" aria-hidden="true"></i>删除账号
         </button>
       </div>
@@ -160,7 +160,7 @@
   {% for row in rows %}
     {% if not row.is_self %}
       <form method="post" action="{% url 'user_delete' row.id %}" id="userDel{{ row.id }}" class="d-none"
-            data-confirm="确定删除用户「{{ row.username }}」吗？仍关联稿件的用户无法删除。" data-danger>
+            data-confirm="确认删除用户「{{ row.username }}」？仍关联稿件的用户无法删除。" data-danger>
         {% csrf_token %}
       </form>
     {% endif %}
@@ -210,7 +210,7 @@
               </div>
             {% endfor %}
           </div>
-          <div class="form-text">可多选，至少选择一个；当前账号只能授予自身权限范围内的身份组。</div>
+          <div class="form-text">可多选，至少选择一个；仅可授予当前账号自身权限范围内的身份组。</div>
         </fieldset>
         <div class="col-12 md:col-6">
           <label class="form-label" for="batchNames">用户名列表</label>
@@ -234,7 +234,7 @@
                  minlength="8" maxlength="64" autocomplete="new-password" required
                  data-match="#batchPass" data-match-message="两次输入的密码不一致"
                  aria-describedby="batchPass2Error">
-          <div class="invalid-feedback" id="batchPass2Error">请再次输入与上方一致的密码。</div>
+          <div class="invalid-feedback" id="batchPass2Error">请再次输入相同的密码。</div>
         </div>
       </div>
       {% endif %}

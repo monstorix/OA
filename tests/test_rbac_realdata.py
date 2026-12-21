@@ -50,7 +50,7 @@ def test_default_matrix(users):
     want_a = set(perms_cat.ALL_PERMS)
     want_e = set(perms_cat.ALL_PERMS - perms_cat.EDITOR_ONLY)
     want_r = {"docs.view", "docs.create", "docs.edit.own", "docs.export",
-              "search.use", "scores.view"}
+              "search.use", "scores.view", "search.scope.group", "search.scope.all"}
     assert not (want_a - a), "管理员缺少权限：%s" % sorted(want_a - a)
     assert not (want_e - e), "编辑缺少默认权限（检查 RBAC 升级）：%s" % sorted(want_e - e)
     assert not (want_r - r), "记者缺少默认权限：%s" % sorted(want_r - r)

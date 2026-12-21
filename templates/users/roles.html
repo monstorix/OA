@@ -74,7 +74,7 @@
           <span class="badge badge-subtle theme-secondary">{{ active_perms|length }} / {{ perm_count }} 项权限</span>
           {% if active_builtin %}<span class="badge badge-subtle theme-primary">内置组</span>{% endif %}
           {% if perm_restricted %}
-            <span class="badge badge-subtle theme-warning" title="只能授予当前账号自身持有的权限">受限授权</span>
+            <span class="badge badge-subtle theme-warning" title="仅可授予当前账号自身持有的权限">受限授权</span>
           {% endif %}
           <div class="ms-auto d-flex gap-2">
             <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -82,7 +82,7 @@
             </button>
             {% if not active_builtin %}
               <button class="btn-subtle theme-danger btn-sm btn-icon" type="submit" form="deleteGroupForm"
-                      data-confirm="确定删除该身份组吗？使用该身份组的账号将回退为「记者」。"
+                      data-confirm="确认删除该身份组？使用该身份组的账号将回退为「记者」。"
                       title="删除身份组" aria-label="删除身份组">
                 <i class="bi bi-trash" aria-hidden="true"></i>
               </button>
@@ -92,7 +92,7 @@
         {% if perm_restricted %}
           <p class="app-inline-note mb-3">
             <i class="bi bi-info-circle" aria-hidden="true"></i>
-            <span>当前账号只能授予自身持有的权限，未持有的权限不可勾选。</span>
+            <span>仅可授予当前账号自身持有的权限；未持有的权限不可勾选。</span>
           </p>
         {% endif %}
 
@@ -200,7 +200,7 @@
         <div class="card card-body">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <h2 class="h5 mb-0">按用户指派</h2>
-            <span class="app-list-hint">点击「调整分组」可多选身份组；勾选账号后可批量统一设置</span>
+            <span class="app-list-hint">点击「调整分组」可多选身份组；勾选账号后可批量设置</span>
           </div>
           <div class="table-responsive">
             <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked mobile-compact roles-users-table">
@@ -377,13 +377,13 @@
       <li>在左侧选择身份组，勾选所需权限并保存，立即生效。</li>
       <li>账号默认归入「记者」组；需要例外时通过「按用户指派」调整，可同时选择多个身份组，权限按并集生效。</li>
       <li>新增岗位请点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
-      <li>只能授予自身权限范围内的身份组与权限；不能移除自己的「权限设置」权限，且全站至少保留一名可管理权限的账号。</li>
+      <li>仅可授予自身权限范围内的身份组与权限；不可移除当前账号的「权限设置」权限，且全站须至少保留一名可管理权限的账号。</li>
       <li>「审核流程配置」是独立权限，需单独授予。</li>
     </ol>
     <p class="fg-3 small mb-0">内置组（管理员 / 编辑 / 记者）不可删除，但权限可调整。</p>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

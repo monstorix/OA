@@ -1,0 +1,60 @@
+{% comment %}
+OAuth 应用登记/编辑共用表单正文；外层 <form> 与提交动作由页面提供。
+参数：form、form_id、scope_options、editing（是否编辑，决定 client_id/类型展示）。
+{% endcomment %}
+<section class="app-form-section">
+  <div class="app-form-section-head">
+    <h2 class="h6">应用信息</h2>
+    <p class="fg-3 small">显示于用户授权确认页、「已授权应用」列表与管理员列表。</p>
+  </div>
+  <div class="row g-3">
+    <div class="col-12 md:col-5">
+      <label class="form-label" for="{{ form_id }}_name">应用名称</label>
+      <input class="form-control form-control-sm" type="text" id="{{ form_id }}_name" name="name"
+             maxlength="80" value="{{ form.name }}" placeholder="例如：OA 编发助手、字幕工具" required>
+      <div class="form-text">最多 80 个字符，显示于用户授权确认页。</div>
+    </div>
+    {% if editing %}
+      <div class="col-12 md:col-7">
+        <div class="form-label">client_id</div>
+        <div class="form-control form-control-sm font-monospace">{{ client.client_id }}</div>
+        <div class="form-text">登记后 client_id 与客户端类型不可修改。</div>
+      </div>
+    {% else %}
+      <div class="col-12 md:col-4">
+        <label class="form-label" for="{{ form_id }}_clientId">client_id（可选）</label>
+        <input class="form-control form-control-sm font-monospace" type="text" id="{{ form_id }}_clientId"
+               name="client_id" maxlength="64" value="{{ form.client_id }}" placeholder="留空自动生成">
+        <div class="form-text">仅允许字母、数字、点、下划线与连字符，长度 3-64 个字符。</div>
+      </div>
+      <div class="col-12 md:col-3">
+        <label class="form-label" for="{{ form_id }}_type">客户端类型</label>
+        <select class="form-control form-control-sm" id="{{ form_id }}_type" name="is_public">
+          <option value="1"{% if form.is_public %} selected{% endif %}>公开（PKCE / 设备码）</option>
+          <option value="0"{% if not form.is_public %} selected{% endif %}>机密（需密钥）</option>
+        </select>
+        <div class="form-text">公开客户端不使用密钥；机密客户端须使用密钥。</div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="app-form-section">
+  <div class="app-form-section-head">
+    <h2 class="h6">允许的接口权限（scope）</h2>
+    <p class="fg-3 small">至少选择一项；用户实际权限为应用允许的 scope 与当前账号网页权限的交集，收窄后对已签发访问令牌立即生效。</p>
+  </div>
+  {% include "users/_scope_checks.html" with form_id=form_id scope_options=scope_options only %}
+</section>
+
+<section class="app-form-section">
+  <div class="app-form-section-head">
+    <h2 class="h6">回调地址</h2>
+    <p class="fg-3 small">授权码流程需要，每行一个；仅支持 http/https 完整 URL，须精确匹配且不含片段。设备码流程可留空。</p>
+  </div>
+  <label class="form-label" for="{{ form_id }}_redirects">回调地址（每行一个）</label>
+  <textarea class="form-control form-control-sm font-monospace" id="{{ form_id }}_redirects"
+            name="redirect_uris" rows="3"
+            placeholder="http://127.0.0.1:8000/callback
+https://example.internal/oauth/callback">{{ form.redirect_uris }}</textarea>
+</section>

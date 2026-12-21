@@ -185,8 +185,8 @@
         <a href="#errors">错误与同步</a>
         <a href="#client-checklist">客户端清单</a>
         <div class="api-note">
-          本页是公开说明，不返回业务数据；服务令牌请由管理员在
-          <span class="api-inline">/api-tokens/</span> 或命令行签发；个人使用可在「我的资料 → 个人访问令牌」自助签发，权限随本人身份组实时生效。
+          本页仅提供接口说明，不返回业务数据。服务令牌由管理员在
+          <span class="api-inline">/api-tokens/</span> 或通过命令行签发；个人可在「我的资料 → 个人访问令牌」自行签发，权限随所属身份组实时生效。
         </div>
       </nav>
     </aside>
@@ -218,7 +218,7 @@
 
         <h3>3. 在本地处理</h3>
         <ol class="mb-0">
-          <li>API 已经去掉正文开头与稿件标题重复的标题行，可以直接按段落处理。</li>
+          <li>API 返回的段落已去除正文开头与稿件标题重复的标题行，可直接按段落处理。</li>
           <li>跳过 <span class="api-inline">role=signature</span> 的末尾署名。</li>
           <li>把 <span class="api-inline">kind=sync</span> 作为同期声、<span class="api-inline">kind=scene</span> 作为现场声。</li>
           <li>用 <span class="api-inline">marker</span> 去掉段首标签，再按本地规则断句。</li>

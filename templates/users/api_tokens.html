@@ -105,7 +105,7 @@
                     </a>
                   {% endif %}
                   <form method="post" class="d-inline"
-                        data-confirm="确定吊销令牌「{{ row.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
+                        data-confirm="确认吊销令牌「{{ row.name }}」？吊销后调用方将立即收到 401，且不可恢复。" data-danger>
                     {% csrf_token %}
                     <input type="hidden" name="action" value="revoke">
                     <input type="hidden" name="target" value="{{ row.id }}">

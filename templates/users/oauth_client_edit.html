@@ -22,6 +22,12 @@
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#oauthHelp"
+            aria-haspopup="dialog" aria-controls="oauthHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -33,98 +39,124 @@
   {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 {% endif %}
 
-<form method="post" class="card card-body">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="update">
-  <h2 class="h5 mb-3">应用信息与权限</h2>
-  <div class="row g-3 align-items-end">
-    <div class="col-12 md:col-8">
-      <label class="form-label" for="oauthEdit_name">应用名称</label>
-      <input class="form-control form-control-sm" type="text" id="oauthEdit_name" name="name"
-             maxlength="80" value="{{ form.name }}" required>
-    </div>
-    <div class="col-12 md:col-4">
-      <div class="form-label">client_id</div>
-      <div class="form-control form-control-sm font-monospace">{{ client.client_id }}</div>
-    </div>
-  </div>
+{% include "users/_api_tabs.html" %}
 
-  <div class="mt-4">
-    <div class="form-label mb-2">允许的接口权限（scope）</div>
-    <div class="row g-2">
-      {% for item in scope_options %}
-        <div class="col-12 md:col-6">
-          <div class="form-field">
-            <input class="check" type="checkbox" id="oauthEdit_scope_{{ item.key }}" name="scopes"
-                   value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-            <label for="oauthEdit_scope_{{ item.key }}">{{ item.key }}
-              <span class="fg-3 small">（{{ item.label }}）</span></label>
-            <div class="form-text">{{ item.description }}</div>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
-    <div class="form-text mt-2">收窄允许 scope 后，已签发的 access token 在下一次请求时立即受限。</div>
-  </div>
-
-  <div class="mt-4 border-top pt-3">
-    <label class="form-label" for="oauthEdit_redirects">回调地址（授权码流程需要，每行一个）</label>
-    <textarea class="form-control form-control-sm font-monospace" id="oauthEdit_redirects"
-              name="redirect_uris" rows="3">{{ form.redirect_uris }}</textarea>
-    <div class="form-text">仅允许 http/https 完整 URL，精确匹配；设备码流程可不填。</div>
-  </div>
-
-  <div class="d-flex flex-wrap gap-2 mt-3 border-top pt-3">
-    <button class="btn-solid theme-primary btn-sm" type="submit">
-      <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存修改
-    </button>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'oauth_clients' %}">取消</a>
-    <span class="form-text mb-0">授权 {{ active_grant_count }} 条　活跃令牌 {{ active_token_count }} 个</span>
-  </div>
-</form>
-
-<section class="card card-body mt-4">
-  <h2 class="h6 mb-2">应用操作</h2>
-  <div class="d-flex flex-wrap gap-2">
-    <form method="post" class="d-inline"
-          data-confirm="{% if client.enabled %}确定停用「{{ client.name }}」吗？停用后其全部访问令牌与刷新令牌立即失效。{% else %}确定启用「{{ client.name }}」吗？已吊销的旧令牌不会恢复。{% endif %}"{% if client.enabled %} data-danger{% endif %}>
+<div class="row g-4 app-form-layout">
+  <div class="col-12 lg:col-8">
+    <form method="post" class="card card-body">
       {% csrf_token %}
-      <input type="hidden" name="action" value="toggle">
-      <button class="btn-outline theme-secondary btn-sm" type="submit">
-        <i class="bi bi-power me-1" aria-hidden="true"></i>{% if client.enabled %}停用应用{% else %}启用应用{% endif %}
-      </button>
-    </form>
-    {% if not client.is_public %}
-      <form method="post" class="d-inline"
-            data-confirm="确定轮换「{{ client.name }}」的密钥吗？旧密钥立即失效，新密钥只显示一次。">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="rotate_secret">
-        <button class="btn-outline theme-secondary btn-sm" type="submit">
-          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>轮换密钥
+      <input type="hidden" name="action" value="update">
+      {% include "users/_oauth_client_form.html" with form_id="oauthEdit" editing=True %}
+      <div class="app-form-actions">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存修改
         </button>
-      </form>
-    {% endif %}
-    <form method="post" class="d-inline"
-          data-confirm="确定吊销「{{ client.name }}」的全部令牌吗？已授权用户下次调用将收到 401，且无法恢复。"
-          data-danger>
-      {% csrf_token %}
-      <input type="hidden" name="action" value="revoke_tokens">
-      <button class="btn-subtle theme-danger btn-sm" type="submit">
-        <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>吊销全部令牌
-      </button>
-    </form>
-    <form method="post" class="d-inline"
-          data-confirm="确定撤销「{{ client.name }}」的全部用户授权吗？授权记录与相关令牌都会立即失效。"
-          data-danger>
-      {% csrf_token %}
-      <input type="hidden" name="action" value="revoke_grants">
-      <button class="btn-subtle theme-danger btn-sm" type="submit">
-        <i class="bi bi-x-octagon me-1" aria-hidden="true"></i>撤销全部授权
-      </button>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'oauth_clients' %}">
+          取消
+        </a>
+        <span class="form-text mb-0">授权 {{ active_grant_count }} 条　·　活跃令牌 {{ active_token_count }} 个</span>
+      </div>
     </form>
   </div>
-  <div class="form-text mt-2">停用应用会立即吊销其全部令牌；公开客户端不使用密钥，无需轮换。</div>
-</section>
+
+  <aside class="col-12 lg:col-4 app-form-aside">
+    <section class="card card-body">
+      <h2 class="h6 mb-2">配置摘要</h2>
+      <dl class="app-kv-list">
+        <div>
+          <dt>状态</dt>
+          <dd>
+            {% if client.enabled %}
+              <span class="badge badge-subtle theme-success">启用</span>
+            {% else %}
+              <span class="badge badge-subtle theme-secondary">停用</span>
+            {% endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>应用名称</dt>
+          <dd>{{ form.name|default:"未填写" }}</dd>
+        </div>
+        <div>
+          <dt>客户端类型</dt>
+          <dd>{% if client.is_public %}公开（PKCE / 设备码）{% else %}机密（需密钥）{% endif %}</dd>
+        </div>
+        <div>
+          <dt>client_id</dt>
+          <dd class="font-monospace">{{ client.client_id }}</dd>
+        </div>
+        <div>
+          <dt>允许权限</dt>
+          <dd>
+            {% for item in selected_scopes %}
+              <span class="badge badge-subtle theme-secondary me-1 mb-1">{{ item.key }}</span>
+            {% empty %}
+              <span class="fg-3">未选择</span>
+            {% endfor %}
+          </dd>
+        </div>
+        <div>
+          <dt>回调地址</dt>
+          <dd>{% if redirect_count %}{{ redirect_count }} 条{% else %}未配置（仅设备码流程）{% endif %}</dd>
+        </div>
+        <div>
+          <dt>用户授权 / 活跃令牌</dt>
+          <dd>{{ active_grant_count }} 条 / {{ active_token_count }} 个</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">维护操作</h2>
+      <div class="d-flex flex-column gap-2">
+        <form method="post"
+              data-confirm="{% if client.enabled %}确认停用应用「{{ client.name }}」？停用后，其全部访问令牌与刷新令牌立即失效。{% else %}确认启用应用「{{ client.name }}」？已吊销的令牌不会恢复。{% endif %}"{% if client.enabled %} data-danger{% endif %}>
+          {% csrf_token %}
+          <input type="hidden" name="action" value="toggle">
+          <button class="btn-outline theme-secondary btn-sm w-100" type="submit">
+            <i class="bi bi-power me-1" aria-hidden="true"></i>{% if client.enabled %}停用应用{% else %}启用应用{% endif %}
+          </button>
+        </form>
+        {% if not client.is_public %}
+          <form method="post"
+                data-confirm="确认轮换应用「{{ client.name }}」的密钥？原密钥立即失效，新密钥仅显示一次。">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="rotate_secret">
+            <button class="btn-outline theme-secondary btn-sm w-100" type="submit">
+              <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>轮换密钥
+            </button>
+          </form>
+        {% endif %}
+        <form method="post"
+              data-confirm="确认吊销应用「{{ client.name }}」的全部令牌？已授权用户后续调用将收到 401，且不可恢复。" data-danger>
+          {% csrf_token %}
+          <input type="hidden" name="action" value="revoke_tokens">
+          <button class="btn-subtle theme-danger btn-sm w-100" type="submit">
+            <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>吊销全部令牌
+          </button>
+        </form>
+        <form method="post"
+              data-confirm="确认撤销应用「{{ client.name }}」的全部用户授权？授权记录与相关令牌立即失效。" data-danger>
+          {% csrf_token %}
+          <input type="hidden" name="action" value="revoke_grants">
+          <button class="btn-subtle theme-danger btn-sm w-100" type="submit">
+            <i class="bi bi-x-octagon me-1" aria-hidden="true"></i>撤销全部授权
+          </button>
+        </form>
+      </div>
+      <p class="form-text mb-0 mt-2">停用应用将立即吊销其全部令牌；公开客户端不使用密钥，无需轮换。</p>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">权限说明</h2>
+      <ul class="small fg-3 mb-0 ps-3">
+        <li>收窄允许的 scope 或停用应用后，已签发的访问令牌自下一次请求起受限。</li>
+        <li>用户实际权限为应用允许的 scope 与当前账号网页权限的交集。</li>
+        <li>回调地址仅支持 http/https 完整 URL，须精确匹配且不含片段。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
 
 <section class="card card-body mt-4">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -159,7 +191,7 @@
               <td class="text-nowrap">
                 {% if not grant.revoked %}
                   <form method="post" class="d-inline"
-                        data-confirm="确定撤销用户「{{ grant.user }}」对「{{ client.name }}」的授权吗？其令牌将立即失效。"
+                        data-confirm="确认撤销用户「{{ grant.user }}」对应用「{{ client.name }}」的授权？其令牌将立即失效。"
                         data-danger>
                     {% csrf_token %}
                     <input type="hidden" name="action" value="revoke_grant">
@@ -179,7 +211,7 @@
       </table>
     </div>
   {% else %}
-    <p class="fg-3 small mb-0">尚无用户授权该应用。用户需在 OA 授权页确认后才生效。</p>
+    <p class="fg-3 small mb-0">暂无用户授权记录。用户须在 OA 授权页确认后方可生效。</p>
   {% endif %}
 </section>
 
@@ -216,7 +248,7 @@
               <td class="text-nowrap">
                 {% if not token.revoked %}
                   <form method="post" class="d-inline"
-                        data-confirm="确定吊销令牌 #{{ token.id }} 吗？同组刷新令牌将一并失效。"
+                        data-confirm="确认吊销令牌 #{{ token.id }}？同组刷新令牌将一并失效。"
                         data-danger>
                     {% csrf_token %}
                     <input type="hidden" name="action" value="revoke_token">
@@ -236,7 +268,9 @@
       </table>
     </div>
   {% else %}
-    <p class="fg-3 small mb-0">还没有签发过令牌。</p>
+    <p class="fg-3 small mb-0">暂无令牌记录。</p>
   {% endif %}
 </section>
+
+{% include "users/_oauth_help.html" %}
 {% endblock %}

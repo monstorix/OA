@@ -56,7 +56,7 @@
                 </div>
               {% endfor %}
             </div>
-            <p class="form-text mb-0">可多选，至少选择一个；当前账号只能授予自身权限范围内的身份组。</p>
+            <p class="form-text mb-0">可多选，至少选择一个；仅可授予当前账号自身权限范围内的身份组。</p>
           {% endif %}
         </fieldset>
         <div class="mb-3">
@@ -73,7 +73,7 @@
                  minlength="8" maxlength="64" autocomplete="new-password"
                  data-match="#u-pass" data-match-message="两次输入的密码不一致"
                  aria-describedby="u-pass2-error"{% if not target %} required{% endif %}>
-          <div class="invalid-feedback" id="u-pass2-error">请再次输入与上方一致的密码。</div>
+          <div class="invalid-feedback" id="u-pass2-error">请再次输入相同的密码。</div>
         </div>
         <div class="d-flex gap-2 mt-3">
           <button class="btn-solid theme-primary btn-sm" type="submit"{% if not groups %} disabled{% endif %}>

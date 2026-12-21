@@ -2433,3 +2433,79 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   }
   .app-settings-nav .nav-link .badge { display: none; }
 }
+
+/* ---------- API 凭据表单页统一壳层：主表单 + 右侧摘要/维护操作（令牌签发/编辑、OAuth 应用登记/编辑） ---------- */
+.app-form-layout { align-items: flex-start; }
+.app-form-aside {
+  min-width: 0;
+  position: sticky;
+  top: 4.5rem;
+}
+.app-form-aside .card + .card { margin-top: 1rem; }
+.app-form-section + .app-form-section {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+.app-form-section-head { margin-bottom: 1rem; }
+.app-form-section-head > :last-child { margin-bottom: 0; }
+.app-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+.app-form-block {
+  height: 100%;
+  padding: .95rem 1rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .65rem;
+  background: var(--bs-bg-2);
+}
+.app-form-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  margin-bottom: .75rem;
+}
+.app-form-block-title { font-weight: 600; }
+.app-scope-option {
+  height: 100%;
+  padding: .7rem .8rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .55rem;
+  background: var(--bs-bg-2);
+}
+.app-scope-option .form-field { margin-bottom: 0; align-items: flex-start; }
+.app-scope-option .form-text { margin-top: .3rem; margin-bottom: 0; }
+.app-kv-list { margin: 0; }
+.app-kv-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  padding: .45rem 0;
+  border-top: 1px solid var(--bs-border-color);
+}
+.app-kv-list > div:first-child { border-top: 0; padding-top: 0; }
+.app-kv-list dt {
+  margin: 0;
+  color: var(--bs-fg-3);
+  font-size: .78rem;
+  font-weight: 500;
+}
+.app-kv-list dd {
+  margin: 0;
+  min-width: 0;
+  text-align: end;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+@media (width < 1024px) {
+  .app-form-aside { position: static; }
+}

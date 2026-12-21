@@ -12,8 +12,8 @@
 {% include "_flash.html" with tone="danger" icon="bi-x-circle" message=sign_error only %}
 
 <section class="card card-body">
-  <h2 class="h5 mb-2">接下来可以</h2>
-  <p class="small fg-3 mb-3">常见原因：本机 Mozilla API key/secret 配置有误或权限过宽、服务器无法访问 Mozilla、扩展版本未升级导致同一版本重复提交、或 web-ext 未安装。详细配置要求可在「站点设置 → 扩展签名」查看。</p>
+  <h2 class="h5 mb-2">处理建议</h2>
+  <p class="small fg-3 mb-3">可能原因：本机 Mozilla API key/secret 配置有误或文件权限过宽、服务器无法访问 Mozilla、扩展版本号未更新导致同一版本重复提交，或未安装 web-ext。详细配置要求见「站点设置 → 扩展签名」。</p>
   <div class="d-flex flex-wrap gap-2">
     <a class="btn-solid theme-primary btn-sm" href="{{ retry_url }}">
       <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>重试签名下载
@@ -25,6 +25,6 @@
       <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回内容编发
     </a>
   </div>
-  <p class="form-text mb-0 mt-3">未签名 XPI 仅能在 Firefox 的 <code>about:debugging</code> 中临时载入，浏览器重启后失效；正式版持久安装需要签名成功的版本。</p>
+  <p class="form-text mb-0 mt-3">未签名 XPI 仅可通过 Firefox 的 <code>about:debugging</code> 临时载入，浏览器重启后失效；正式版持久安装须使用签名成功的版本。</p>
 </section>
 {% endblock %}

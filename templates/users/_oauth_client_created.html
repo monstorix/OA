@@ -6,7 +6,7 @@
         {% if created.secret %}应用密钥已生成{% else %}OAuth 应用已登记{% endif %}
       </h2>
       {% if created.secret %}
-        <p class="mb-2">请立即复制并交给应用：<strong>密钥仅显示一次</strong>，数据库仅保存 SHA-256 哈希。</p>
+        <p class="mb-2">请立即复制并交付应用：<strong>密钥仅显示一次</strong>，服务端仅保存 SHA-256 哈希。</p>
         <div class="input-group input-group-sm mb-2">
           <input class="form-control font-monospace" id="newClientSecret" type="text"
                  value="{{ created.secret }}" readonly aria-label="应用密钥明文">
@@ -15,12 +15,12 @@
           </button>
         </div>
       {% else %}
-        <p class="mb-2">公开客户端使用 PKCE（授权码流程）或设备码流程，不需要密钥。</p>
+        <p class="mb-2">公开客户端使用 PKCE（授权码流程）或设备码流程，不使用密钥。</p>
       {% endif %}
       <div class="small fg-3">应用：{{ created.name }}　client_id：<span class="font-monospace">{{ created.client_id }}</span></div>
       <div class="mt-2 d-flex flex-wrap gap-2">
         <a class="btn-outline theme-secondary btn-sm" href="{% url 'oauth_clients' %}">
-          <i class="bi bi-list-ul me-1" aria-hidden="true"></i>返回 OAuth 应用
+          <i class="bi bi-list-ul me-1" aria-hidden="true"></i>返回 OAuth 应用列表
         </a>
         <a class="btn-outline theme-secondary btn-sm" href="{{ created.edit_url }}">
           <i class="bi bi-pencil me-1" aria-hidden="true"></i>编辑应用

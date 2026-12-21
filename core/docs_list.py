@@ -47,6 +47,20 @@ ROWS_PER_PAGE = 30  # 稿件表行高更矮，每页比 PAGE_SIZE(20) 多放一�
 SORT_KEYS = {"id", "play", "submit", "reporter"}
 
 
+def _reporter_options() -> list:
+    """列表高级筛选的记者下拉项：只列出名下有稿件的主记者。"""
+    reporter_ids = (
+        Doc.objects.exclude(reporter_id__isnull=True)
+        .values_list("reporter_id", flat=True)
+        .distinct()
+    )
+    return list(
+        OAUser.objects.filter(id__in=reporter_ids)
+        .order_by("username")
+        .only("id", "username")
+    )
+
+
 def _strip_note_prefix(text, label: str = "") -> str:
     """去掉意见开头与标签重复的前缀（如「状态更正：」）。"""
     clean = re.sub(r"\s+", " ", str(text or "")).strip()
@@ -79,10 +93,14 @@ def doc_list(request):
         sort_dir = "desc"
     if sort_key not in SORT_KEYS:
         sort_key = ""
+    # 可阅读范围（权限）与列表显示范围解耦：记者等可读他稿但列表默认只看本人，
+    # 通过 `?scope=own|group|all` 在可阅读范围内切换；越界值回退默认范围。
+    list_scope_choices = doc_scope.list_scope_choices(user)
+    default_list_scope = doc_scope.default_list_scope(user)
+    list_scope = doc_scope.resolve_list_scope(user, request.GET.get("scope"))
 
-    # 可见范围统一由身份组权限决定（own/group/all）；原先按旧角色字段
-    # `user.role == "jz"` 过滤，但该字段在权限重构后已无人赋值（恒为 guest），
-    # 等于所有人都能看到全部稿件。
+    # 可阅读范围统一由身份组权限决定（own/group/all）；原“仅本人”默认范围不再
+    # 直接等于列表默认视图，避免记者为了使用扩展而切换编辑账号后列表变得杂乱。
     # 列表只取展示列：DocContent/DocPlain 是长文本，深分页（大 OFFSET）时
     # 每个被跳过的行都会被读取，携带大字段会把扫描成本放大几个数量级
     # （v1/gjgl.asp 当年同样因此把 SELECT d.* 改成了只取展示列）。
@@ -107,7 +125,7 @@ def doc_list(request):
     status_raw = (request.GET.get("status") or "").strip()
     status_filter = status_raw if status_raw in ("0", "1", "2") else ""
     queryset = (Doc.objects.select_related("platform")
-                .filter(doc_scope.filter_q(user))
+                .filter(doc_scope.list_filter_q(user, list_scope))
                 .defer("content", "plain"))
     if pool_filter in ("0", "1", "all"):
         queryset = queryset.filter(deleted_at__isnull=True)
@@ -270,6 +288,8 @@ def doc_list(request):
 
     # 筛选条件要带进排序链接与分页链接，否则翻页/换序会把筛选丢掉
     base_params = []
+    if list_scope != default_list_scope:
+        base_params.append("scope=%s" % list_scope)
     if pool_filter:
         base_params.append("pool=%s" % pool_filter)
     if reporter_filter:
@@ -284,27 +304,42 @@ def doc_list(request):
         sort_params += ["sort=%s" % sort_key, "dir=%s" % sort_dir]
     page_base = ("?" + "&".join(sort_params) + "&page=") if sort_params else "?page="
 
-    filter_note = ""
-    filter_count = 0
-    if reporter_filter or pool_filter or type_filter or status_filter:
-        bits = []
-        if reporter_filter:
-            name = (
-                OAUser.objects.filter(pk=reporter_filter)
-                .values_list("username", flat=True).first() or ("#%d" % reporter_filter)
+    filter_bits = []
+    if list_scope != default_list_scope:
+        filter_bits.append("范围：%s" % doc_scope.list_scope_label(list_scope))
+    if reporter_filter:
+        name = (
+            OAUser.objects.filter(pk=reporter_filter)
+            .values_list("username", flat=True).first() or ("#%d" % reporter_filter)
+        )
+        filter_bits.append("记者：%s" % name)
+    if selected_platform:
+        filter_bits.append("平台：%s" % selected_platform["name"])
+    if status_filter:
+        filter_bits.append("状态：%s" % {
+            "0": "未审/审核中", "1": "已通过", "2": "未通过",
+        }[status_filter])
+    if pool_filter in ("0", "1", "all"):
+        filter_bits.append("存储池：%s" % {
+            "1": "仅冷备", "0": "仅热区", "all": "热区 + 冷备",
+        }[pool_filter])
+    filter_note = " / ".join(filter_bits)
+    filter_count = len(filter_bits)
+
+    # 页头范围提示：单一只读范围沿用“当前可见范围”；有列表筛选时显示当前列表
+    # 范围并说明可阅读范围，避免把默认“我的稿件”误解成权限被收窄。
+    if len(list_scope_choices) == 1:
+        scope_label = doc_scope.short_note(user) or doc_scope.list_scope_label(list_scope)
+        scope_note = doc_scope.note(user)
+    else:
+        scope_label = "列表：%s" % doc_scope.list_scope_label(list_scope)
+        scope_note = (
+            "当前列表范围：%s；可阅读范围：%s。可在筛选器中切换范围。"
+            % (
+                doc_scope.list_scope_label(list_scope),
+                doc_scope.title_of(doc_scope.scope_of(user)),
             )
-            bits.append("记者：%s" % name)
-        if selected_platform:
-            bits.append("平台：%s" % selected_platform["name"])
-        if status_filter:
-            bits.append("状态：%s" % {
-                "0": "未审/审核中", "1": "已通过", "2": "未通过",
-            }[status_filter])
-        if reporter_filter or pool_filter:
-            bits.append({"1": "范围：冷备池", "0": "范围：热区",
-                         "all": "范围：热区 + 冷备"}.get(pool_filter, "范围：按站点开关"))
-        filter_note = " / ".join(bits)
-        filter_count = len(bits)
+        )
 
     denied_messages = {
         "edit": "无稿件编辑权限：仅可编辑本人采写或参与合作的稿件",
@@ -333,8 +368,11 @@ def doc_list(request):
             "page": page,
             "total_pages": total_pages,
             "is_editor": can_edit_any,
-            "scope_note": doc_scope.note(user),
-            "scope_label": doc_scope.short_note(user),
+            "scope_note": scope_note,
+            "scope_label": scope_label,
+            "list_scope": list_scope,
+            "list_scope_choices": list_scope_choices,
+            "default_list_scope": default_list_scope,
             "newdoc_alert": can_edit_any,
             "newest_doc_id": newest_doc_id,
             "denied_msg": denied_msg,
@@ -352,6 +390,7 @@ def doc_list(request):
             "filter_count": filter_count,
             "pool_filter": pool_filter,
             "reporter_filter": reporter_filter,
+            "reporter_options": _reporter_options(),
             "type_filter": type_filter,
             "next_url": request.get_full_path(),
             "odf_available": office_pdf.available(),

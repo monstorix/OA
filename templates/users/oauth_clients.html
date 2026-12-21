@@ -10,7 +10,7 @@
   {% endif %}
   <div class="app-page-headline">
     <h1 class="app-page-title">OAuth 应用</h1>
-    <span class="app-page-sub">开放接入 · 应用登记、允许权限与授权管理</span>
+    <span class="app-page-sub">OAuth 应用登记、权限范围与授权管理</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'oauth_client_new' %}">
@@ -19,6 +19,12 @@
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_docs' %}" target="_blank" rel="noopener">
       <i class="bi bi-braces me-1" aria-hidden="true"></i>接口说明
     </a>
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#oauthHelp"
+            aria-haspopup="dialog" aria-controls="oauthHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
   </div>
 </header>
 
@@ -99,14 +105,16 @@
   {% else %}
     <div class="card card-body text-center py-5">
       <i class="bi bi-box-arrow-in-right fs-2xl fg-3" aria-hidden="true"></i>
-      <h3 class="h5 mt-3 mb-1">还没有登记 OAuth 应用</h3>
-      <p class="fg-3 mb-3">用于扩展免粘贴登录或 Web/桌面应用按用户授权访问公开 API；允许的 scope 不超过用户本人权限。</p>
+      <h3 class="h5 mt-3 mb-1">暂无已登记的 OAuth 应用</h3>
+      <p class="fg-3 mb-3">供浏览器扩展免粘贴登录，或供 Web、桌面应用在用户授权后访问开放 API；应用允许的 scope 不得超过用户本人权限。</p>
       <div class="d-flex justify-content-center gap-2">
         <a class="btn-solid theme-primary btn-sm" href="{% url 'oauth_client_new' %}">
-          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记第一个应用
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记 OAuth 应用
         </a>
       </div>
     </div>
   {% endif %}
 </section>
+
+{% include "users/_oauth_help.html" %}
 {% endblock %}

@@ -48,9 +48,10 @@ def scope_env(admin_client, client_for_uid):
     original = set(spec["perms"])
     SiteSetting.objects.filter(setting_key="archive_include").delete()
     if group_key in perms_cat.DEFAULT_GROUPS:
-        rbac.save_group(
-            group_key, spec["label"], set(perms_cat.DEFAULT_GROUPS[group_key]["perms"])
-        )
+        baseline = set(perms_cat.DEFAULT_GROUPS[group_key]["perms"]) - {
+            "search.scope.group", "search.scope.all",
+        }
+        rbac.save_group(group_key, spec["label"], baseline)
         rbac.bust_cache()
 
     try:
@@ -126,8 +127,11 @@ def test_list_uses_same_scope(scope_env):
         scope_env["original"] | {"search.scope.all"},
     )
     rbac.bust_cache()
+    # 记者可阅读全部稿件，但列表默认仍只看本人，通过范围筛选切换
     html = client.get("/docs/").content.decode("utf-8", "replace")
-    assert ours in html, "授予 all 后未出现只读查看入口"
+    assert ours not in html, "列表默认范围不应直接显示他人稿件"
+    html = client.get("/docs/?scope=all").content.decode("utf-8", "replace")
+    assert ours in html, "切换到全部范围后未出现只读查看入口"
     assert "只读查看（不可修改）" in html, "无编辑权却显示为可编辑"
     assert "data-pv=" not in html, "旧预览入口未清理"
     assert client.get("/docs/%d/edit/" % scope_env["other_doc"].id).status_code == 200

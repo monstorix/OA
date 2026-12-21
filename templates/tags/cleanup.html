@@ -39,14 +39,14 @@
       <form method="post" action="{% url 'tag_kindfix' %}">
         {% csrf_token %}
         <button class="btn-outline theme-secondary btn-sm" type="submit"{% if not bad_kind %} disabled{% endif %}
-                data-confirm="将无效分类的标签统一归为「专栏」？">
+                data-confirm="确认将无效分类的标签统一设为「专栏」？">
           <i class="bi bi-wrench me-1" aria-hidden="true"></i>归一无效分类
         </button>
       </form>
       <form method="post" action="{% url 'tag_typefix' %}">
         {% csrf_token %}
         <button class="btn-outline theme-secondary btn-sm" type="submit"{% if not multi_type %} disabled{% endif %}
-                data-confirm="每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
+                data-confirm="确认每篇稿件仅保留最早挂接的一个类型标签，其余解除？">
           <i class="bi bi-eraser me-1" aria-hidden="true"></i>清理重复类型标签
         </button>
       </form>
@@ -89,7 +89,7 @@
                  value="{{ scope.limit }}" placeholder="0 表示不限">
         </div>
         <div class="col-6 md:col-2">
-          <label class="form-label" for="cleanupDateField">期限口径</label>
+          <label class="form-label" for="cleanupDateField">期限范围</label>
           <select class="form-control form-control-sm" id="cleanupDateField" name="date_field">
             {% for value, label in scope_date_fields %}
               <option value="{{ value }}"{% if scope.date_field == value %} selected{% endif %}>{{ label }}</option>

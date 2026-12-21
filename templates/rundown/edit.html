@@ -139,7 +139,7 @@
                     <i class="bi bi-arrow-down" aria-hidden="true"></i>
                   </button>
                   <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
-                          class="btn-subtle theme-danger btn-sm btn-icon" data-confirm="确定删除该条目吗？" data-danger
+                          class="btn-subtle theme-danger btn-sm btn-icon" data-confirm="确认删除该条目？" data-danger
                           title="删除" aria-label="删除">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                   </button>
@@ -179,7 +179,7 @@
               {% if rd.colname %}
                 <button type="submit" form="rdItemsForm" formaction="{% url 'rd_apply_col' rd.id %}"
                         class="btn-outline theme-secondary btn-sm"
-                        data-confirm="确定将本单栏目「{{ rd.colname }}」覆盖到全部条目吗？">
+                        data-confirm="确认将本单栏目「{{ rd.colname }}」覆盖到全部条目？">
                   <i class="bi bi-copy me-1" aria-hidden="true"></i>应用到全部条目
                 </button>
               {% endif %}
@@ -267,7 +267,7 @@
     </p>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 

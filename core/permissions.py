@@ -42,8 +42,8 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("migrate.run", "迁移体检（已停用）", "系统"),
     ("sysinfo.view", "管理概览", "系统"),
     # —— 检索可见范围（追加在末尾，位掩码下标不变）——
-    ("search.scope.group", "可阅读本组同事的稿件（列表/检索/计分）", "检索与可见范围"),
-    ("search.scope.all", "可阅读全部稿件（列表/检索/计分）", "检索与可见范围"),
+    ("search.scope.group", "可阅读本组同事的稿件（检索、扩展接口、计分）", "检索与可见范围"),
+    ("search.scope.all", "可阅读全部稿件（检索、扩展接口、计分）", "检索与可见范围"),
     # —— 回收站与存储池（只能追加到末尾）——
     ("docs.recycle.view", "查看稿件回收站", "稿件"),
     ("docs.recycle.restore", "从回收站恢复/彻底删除稿件", "稿件"),
@@ -100,7 +100,8 @@ DEFAULT_GROUPS: dict[str, dict] = {
     "reporter": {
         "label": "记者",
         "perms": {"docs.view", "docs.create", "docs.edit.own", "docs.export",
-                  "search.use", "scores.view"},
+                  "search.use", "scores.view",
+                  "search.scope.group", "search.scope.all"},
         "builtin": True,
     },
 }

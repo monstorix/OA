@@ -67,7 +67,7 @@
         </button>
         {% if not flow.is_default %}
           <form method="post" action="{% url 'review_flows' %}" class="d-inline"
-                data-confirm="确定删除审核流程「{{ flow.name }}」吗？" data-danger>
+                data-confirm="确认删除审核流程「{{ flow.name }}」？" data-danger>
             {% csrf_token %}
             <input type="hidden" name="action" value="delete_flow">
             <input type="hidden" name="flow_id" value="{{ flow.id }}">
@@ -122,7 +122,7 @@
                   <i class="bi bi-pencil" aria-hidden="true"></i>
                 </button>
                 <form method="post" action="{% url 'review_flows' %}" class="d-inline"
-                      data-confirm="确定删除阶段「{{ stage.name }}」吗？" data-danger>
+                      data-confirm="确认删除阶段「{{ stage.name }}」？" data-danger>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_stage">
                   <input type="hidden" name="stage_id" value="{{ stage.id }}">

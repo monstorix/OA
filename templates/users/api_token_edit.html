@@ -8,7 +8,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">编辑令牌 #{{ token.id }}</h1>
-  <span class="app-page-sub">{{ token.name }}　·　权限与可见范围设置</span>
+    <span class="app-page-sub">{{ token.name }}　·　权限与可见范围设置</span>
   </div>
   <div class="app-page-actions">
     <span class="badge badge-subtle {% if token.revoked %}theme-danger{% elif expired %}theme-warning{% else %}theme-success{% endif %}">
@@ -34,42 +34,107 @@
   {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 {% endif %}
 
-<form method="post" class="card card-body">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="update">
-  <input type="hidden" name="id" value="{{ token.id }}">
-  {% include "users/_api_token_form.html" with form_id="tokenEdit" form_title="权限与可见范围" submit_label="保存修改" %}
-  <div class="d-flex flex-wrap gap-2 mt-3 border-top pt-3">
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}?show={{ show }}">
-      取消
-    </a>
-    <button class="btn-outline theme-secondary btn-sm" type="submit" form="tokenRotateForm">
-      <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>轮换明文
-    </button>
-    <button class="btn-subtle theme-danger btn-sm" type="submit" form="tokenRevokeForm">
-      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>吊销令牌
-    </button>
-    <span class="form-text mb-0">保存修改不影响明文；轮换后旧明文立即失效。</span>
-  </div>
-</form>
+{% include "users/_api_tabs.html" %}
 
-<form id="tokenRotateForm" method="post"
-      data-confirm="确定轮换令牌「{{ token.name }}」吗？旧明文会立即失效。">
-  {% csrf_token %}
-  <input type="hidden" name="action" value="rotate">
-  <input type="hidden" name="id" value="{{ token.id }}">
-</form>
-<form id="tokenRevokeForm" method="post"
-      data-confirm="确定吊销令牌「{{ token.name }}」吗？吊销后调用方将立即收到 401，且无法恢复。" data-danger>
-  {% csrf_token %}
-  <input type="hidden" name="action" value="revoke">
-  <input type="hidden" name="id" value="{{ token.id }}">
-</form>
+<div class="row g-4 app-form-layout">
+  <div class="col-12 lg:col-8">
+    <form method="post" class="card card-body">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update">
+      <input type="hidden" name="id" value="{{ token.id }}">
+      {% include "users/_api_token_form.html" with form_id="tokenEdit" %}
+      <div class="app-form-actions">
+        <button class="btn-solid theme-primary btn-sm" type="submit">
+          <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存修改
+        </button>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_tokens' %}?show={{ show }}">
+          取消
+        </a>
+        <span class="form-text mb-0">保存修改不会变更令牌明文；轮换与吊销请在「维护操作」中执行。</span>
+      </div>
+    </form>
+  </div>
+
+  <aside class="col-12 lg:col-4 app-form-aside">
+    <section class="card card-body">
+      <h2 class="h6 mb-2">配置摘要</h2>
+      <dl class="app-kv-list">
+        <div>
+          <dt>状态</dt>
+          <dd>
+            <span class="badge badge-subtle {% if token.revoked %}theme-danger{% elif expired %}theme-warning{% else %}theme-success{% endif %}">
+              {% if token.revoked %}已吊销{% elif expired %}已过期{% else %}有效{% endif %}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>令牌 ID</dt>
+          <dd class="font-tabular-nums">#{{ token.id }}</dd>
+        </div>
+        <div>
+          <dt>用途 / 调用方</dt>
+          <dd>{{ form.name|default:"未填写" }}</dd>
+        </div>
+        <div>
+          <dt>接口权限</dt>
+          <dd>
+            {% for item in selected_scopes %}
+              <span class="badge badge-subtle theme-secondary me-1 mb-1">{{ item.key }}</span>
+            {% empty %}
+              <span class="fg-3">未选择</span>
+            {% endfor %}
+          </dd>
+        </div>
+        <div>
+          <dt>可见数据</dt>
+          <dd><span class="badge badge-subtle theme-info">{{ data_scope_summary }}</span></dd>
+        </div>
+        <div>
+          <dt>到期日</dt>
+          <dd>{% if form.expires %}{{ form.expires }}{% else %}不过期{% endif %}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">维护操作</h2>
+      <form id="tokenRotateForm" method="post"
+            data-confirm="确认轮换令牌「{{ token.name }}」？原明文立即失效。">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="rotate">
+        <input type="hidden" name="id" value="{{ token.id }}">
+        <button class="btn-outline theme-secondary btn-sm w-100" type="submit">
+          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>轮换明文
+        </button>
+      </form>
+      <form id="tokenRevokeForm" method="post" class="mt-2"
+            data-confirm="确认吊销令牌「{{ token.name }}」？吊销后调用方将立即收到 401，且不可恢复。" data-danger>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="revoke">
+        <input type="hidden" name="id" value="{{ token.id }}">
+        <button class="btn-subtle theme-danger btn-sm w-100" type="submit">
+          <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>吊销令牌
+        </button>
+      </form>
+      <p class="form-text mb-0 mt-2">轮换后原明文立即失效；吊销不可恢复。</p>
+    </section>
+
+    <section class="card card-body">
+      <h2 class="h6 mb-2">安全提示</h2>
+      <ul class="small fg-3 mb-0 ps-3">
+        <li>令牌明文仅在签发或轮换时显示一次，服务端仅保存 SHA-256 哈希。</li>
+        <li>「接口权限」控制可访问的接口；「可见数据范围」控制可读取的稿件与串联单，两者同时生效。</li>
+        <li>权限或可见数据范围变更、令牌轮换与吊销均立即生效。</li>
+      </ul>
+    </section>
+  </aside>
+</div>
 
 {% if audit %}
   <section class="card card-body mt-4">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-      <h2 class="h6 mb-0">最近授权变更</h2>
+      <h2 class="h6 mb-0">授权变更记录</h2>
+      <span class="badge badge-subtle theme-secondary ms-auto">{{ audit|length }} 条</span>
     </div>
     <div class="table-responsive">
       <table class="table table-sm app-table mb-0 app-stack-table md:table-stacked mobile-compact">

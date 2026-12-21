@@ -110,7 +110,7 @@
       {% if typ.mode == 'template' %}
         <span class="badge badge-subtle theme-success">模板样式生效</span>
       {% elif typ.mode == 'compat' %}
-        <span class="badge badge-subtle theme-warning">兼容口径 14pt/1.8</span>
+        <span class="badge badge-subtle theme-warning">兼容版式 14pt/1.8</span>
       {% else %}
         <span class="badge badge-subtle theme-danger">无正文占位</span>
       {% endif %}
@@ -320,7 +320,7 @@
                     {% endif %}
                   {% endif %}
                   <form method="post" action="{{ post_url }}"
-                        data-confirm="确定删除模板「{{ tpl.name }}」吗？删除后生效模板自动切换。" data-danger>
+                        data-confirm="确认删除模板「{{ tpl.name }}」？删除后将自动切换生效模板。" data-danger>
                     {% csrf_token %}
                     <input type="hidden" name="action" value="file_delete">
                     <input type="hidden" name="kind" value="{{ active_doc }}">
@@ -451,7 +451,7 @@
       </div>
     </div>
     <div class="dialog-footer">
-      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
     </div>
   </dialog>
 {% endif %}
@@ -574,7 +574,7 @@
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <h2 class="h6 mb-0">危险操作</h2>
   </div>
-  <form method="post" action="{{ post_url }}" data-confirm="确定删除表单类型「{{ active_label }}」吗？" data-danger>
+  <form method="post" action="{{ post_url }}" data-confirm="确认删除表单类型「{{ active_label }}」？" data-danger>
     {% csrf_token %}
     <input type="hidden" name="action" value="formtype_delete">
     <input type="hidden" name="id" value="{{ active_type.id }}">
@@ -603,7 +603,7 @@
     </ol>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">知道了</button>
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

@@ -1,52 +1,51 @@
-{% if form_title %}<h2 class="h5 mb-3">{{ form_title }}</h2>{% endif %}
-<div class="row g-3 align-items-end">
-  <div class="col-12 md:col-5">
-    <label class="form-label" for="{{ form_id }}_name">用途 / 调用方</label>
-    <input class="form-control form-control-sm" type="text" id="{{ form_id }}_name" name="name"
-           maxlength="50" value="{{ form.name }}" placeholder="例如：字幕制作、移动端同步、编排系统" required>
+{% comment %}
+静态服务令牌表单正文；外层 <form> 与提交动作由签发/编辑页提供。
+参数：form、form_id、scope_options、data_scope_summary、reporter_options、tag_options、
+platform_options、column_options。
+{% endcomment %}
+<section class="app-form-section">
+  <div class="app-form-section-head">
+    <h2 class="h6">基础信息</h2>
+    <p class="fg-3 small">设置调用方标识与有效期，便于后续管理与轮换。</p>
   </div>
-  <div class="col-12 md:col-4">
-    <label class="form-label" for="{{ form_id }}_expires">到期日（可选）</label>
-    <input class="form-control form-control-sm" type="date" id="{{ form_id }}_expires" name="expires"
-           value="{{ form.expires }}">
+  <div class="row g-3">
+    <div class="col-12 md:col-7">
+      <label class="form-label" for="{{ form_id }}_name">用途 / 调用方</label>
+      <input class="form-control form-control-sm" type="text" id="{{ form_id }}_name" name="name"
+             maxlength="50" value="{{ form.name }}" placeholder="例如：字幕制作、移动端同步、编排服务" required>
+      <div class="form-text">最多 50 个字符，用于在管理列表中标识调用方。</div>
+    </div>
+    <div class="col-12 md:col-5">
+      <label class="form-label" for="{{ form_id }}_expires">到期日（可选）</label>
+      <input class="form-control form-control-sm" type="date" id="{{ form_id }}_expires" name="expires"
+             value="{{ form.expires }}">
+      <div class="form-text">留空表示不过期；填写后在当日 23:59:59 失效。</div>
+    </div>
   </div>
-  <div class="col-12 md:col-3">
-    <button class="btn-solid theme-primary btn-sm" type="submit">
-      <i class="bi bi-key me-1" aria-hidden="true"></i>{{ submit_label|default:"保存" }}
-    </button>
-  </div>
-</div>
-<div class="form-text mt-2">到期日留空表示不过期；填写后在当日 23:59:59 失效。编辑不改变明文。</div>
+</section>
 
-<div class="mt-4">
-  <div class="form-label mb-2">接口权限</div>
-  <div class="row g-2">
-    {% for item in scope_options %}
-      <div class="col-12 md:col-6">
-        <div class="form-field">
-          <input class="check" type="checkbox" id="{{ form_id }}_scope_{{ item.key }}" name="scopes"
-                 value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-          <label for="{{ form_id }}_scope_{{ item.key }}">{{ item.key }}
-            <span class="fg-3 small">（{{ item.label }}）</span></label>
-          <div class="form-text">{{ item.description }}</div>
-        </div>
-      </div>
-    {% endfor %}
+<section class="app-form-section">
+  <div class="app-form-section-head">
+    <h2 class="h6">接口权限</h2>
+    <p class="fg-3 small">控制该令牌可访问的接口，至少选择一项；可读取的稿件与串联单范围由「可见数据范围」进一步限定。</p>
   </div>
-  <div class="form-text mt-2">至少选择一项；此处仅控制可调用的接口，可读取的稿件范围由下方可见范围限定。</div>
-</div>
+  {% include "users/_scope_checks.html" with form_id=form_id scope_options=scope_options only %}
+</section>
 
-<div class="mt-4 border-top pt-3">
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <div class="form-label mb-0">可见数据范围</div>
-    <span class="badge badge-subtle theme-info">{{ data_scope_summary }}</span>
+<section class="app-form-section">
+  <div class="app-form-section-head">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <h2 class="h6 mb-0">可见数据范围</h2>
+      <span class="badge badge-subtle theme-info">{{ data_scope_summary }}</span>
+    </div>
+    <p class="fg-3 small mt-1">与「接口权限」同时生效，用于限定该令牌可读取的稿件与串联单范围。</p>
   </div>
 
   <div class="row g-3">
     <div class="col-12 lg:col-6">
-      <div class="card card-body">
-        <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
-          <strong>稿件</strong>
+      <div class="app-form-block">
+        <div class="app-form-block-head">
+          <span class="app-form-block-title">稿件</span>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="docs_mode" value="all"
                    {% if form.docs_mode != 'restricted' %}checked{% endif %}>
@@ -67,7 +66,7 @@
                 <option value="{{ user.id }}"{% if user.id in form.reporter_ids %} selected{% endif %}>{{ user.username }}（#{{ user.id }}）</option>
               {% endfor %}
             </select>
-            <div class="form-text">含主记者与合作记者；可多选。</div>
+            <div class="form-text">包含主记者与合作记者，可多选。</div>
           </div>
           <div class="col-12 sm:col-6">
             <label class="form-label" for="{{ form_id }}_tag_ids">标签 / 栏目</label>
@@ -77,35 +76,41 @@
                 <option value="{{ tag.id }}"{% if tag.id in form.tag_ids %} selected{% endif %}>{{ tag.name }}（#{{ tag.id }}）</option>
               {% endfor %}
             </select>
-            <div class="form-text">按标签过滤稿件；可多选。</div>
+            <div class="form-text">按标签筛选稿件，可多选。</div>
           </div>
         </div>
-        <div class="d-flex flex-wrap gap-3 mt-2">
+        <div class="d-flex flex-wrap gap-3 mt-3">
           <div>
             <div class="form-label mb-1">平台</div>
-            {% for item in platform_options %}
-              <label class="form-field mb-0"><input class="check" type="checkbox" name="types" value="{{ item.value }}"{% if item.value in form.types %} checked{% endif %}> {{ item.label }}</label>
-            {% endfor %}
+            <div class="d-flex flex-wrap gap-2">
+              {% for item in platform_options %}
+                <label class="form-field mb-0"><input class="check" type="checkbox" name="types" value="{{ item.value }}"{% if item.value in form.types %} checked{% endif %}> {{ item.label }}</label>
+              {% endfor %}
+            </div>
           </div>
           <div>
             <div class="form-label mb-1">状态</div>
-            <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="0"{% if 0 in form.statuses %} checked{% endif %}> 未审</label>
-            <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="1"{% if 1 in form.statuses %} checked{% endif %}> 已通过</label>
-            <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="2"{% if 2 in form.statuses %} checked{% endif %}> 未通过</label>
+            <div class="d-flex flex-wrap gap-2">
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="0"{% if 0 in form.statuses %} checked{% endif %}> 未审</label>
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="1"{% if 1 in form.statuses %} checked{% endif %}> 已通过</label>
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="2"{% if 2 in form.statuses %} checked{% endif %}> 未通过</label>
+            </div>
           </div>
           <div>
             <div class="form-label mb-1">存储池</div>
-            <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="0"{% if 0 in form.pool %} checked{% endif %}> 热区</label>
-            <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="1"{% if 1 in form.pool %} checked{% endif %}> 冷备</label>
+            <div class="d-flex flex-wrap gap-2">
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="0"{% if 0 in form.pool %} checked{% endif %}> 热区</label>
+              <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="1"{% if 1 in form.pool %} checked{% endif %}> 冷备</label>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
     <div class="col-12 lg:col-6">
-      <div class="card card-body">
-        <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
-          <strong>串联单</strong>
+      <div class="app-form-block">
+        <div class="app-form-block-head">
+          <span class="app-form-block-title">串联单</span>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="rundown_mode" value="all"
                    {% if form.rundown_mode != 'restricted' %}checked{% endif %}>
@@ -127,9 +132,9 @@
         <label class="form-label mt-2" for="{{ form_id }}_rundown_ids">指定串联单 ID（可选，逗号分隔）</label>
         <input class="form-control form-control-sm" id="{{ form_id }}_rundown_ids"
                type="text" name="rundown_ids" value="{{ form.rundown_ids }}"
-               placeholder="例如：88,91">
-        <div class="form-text">栏目和 ID 都填时取并集；不选任何条件表示不可见。</div>
+               placeholder="例如：88, 91">
+        <div class="form-text">同时填写栏目与 ID 时取并集；未选择任何条件时不可查看。</div>
       </div>
     </div>
   </div>
-</div>
+</section>

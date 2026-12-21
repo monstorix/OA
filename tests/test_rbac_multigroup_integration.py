@@ -22,7 +22,7 @@ from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 
-from core import rbac, review as review_service, scope as doc_scope
+from core import permissions as perms_cat, rbac, review as review_service, scope as doc_scope
 from core.auth import populate_session
 from core.models import Doc, OAUser
 
@@ -138,6 +138,7 @@ def test_can_manage_account_uses_union_permissions(db):
     _make_group("mg_acct_base", "账号基线", {
         "docs.view", "docs.create", "docs.edit.own", "docs.export",
         "search.use", "scores.view",
+        "search.scope.group", "search.scope.all",
     })
     actor = OAUser.objects.create(username="__mg_actor__")
     rbac.set_user_groups(actor.id, ["mg_acct_mgr", "mg_acct_base"])
