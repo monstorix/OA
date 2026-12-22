@@ -1,0 +1,167 @@
+{% extends "base_bs6.html" %}
+{% load static %}
+{% block title %}主题设计器 · {{ site_name }}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{% static 'publish_designer.css' %}?v={{ asset_version }}">
+{% endblock %}
+
+{% block content %}
+{% if missing %}
+  <section class="card">
+    <div class="card-body">
+      <h1 class="h5 mb-2">主题不存在</h1>
+      <p class="ds-muted mb-3">该主题可能已被删除，或链接参数不正确。</p>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">
+        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回主题列表
+      </a>
+    </div>
+  </section>
+{% else %}
+<div class="ds-app" id="designerApp">
+  <header class="ds-topbar card">
+    <div class="ds-topbar-left">
+      <a class="btn-icon" href="{% url 'publish_styles' %}" title="返回主题列表" aria-label="返回主题列表">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      </a>
+      <input class="form-control form-control-sm ds-name-input" id="dsName" type="text"
+             maxlength="60" placeholder="主题名称" aria-label="主题名称" autocomplete="off">
+      <span class="badge badge-subtle theme-primary d-none" id="dsPresetBadge">预置方案</span>
+      <span class="ds-dirty d-none" id="dsDirty">未保存</span>
+      <span class="ds-status" id="dsStatus" role="status" aria-live="polite"></span>
+    </div>
+    <div class="ds-topbar-right">
+      <button class="btn-outline theme-secondary btn-sm" id="dsUndo" type="button"
+              title="撤销（Ctrl+Z）" aria-label="撤销">
+        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" id="dsRedo" type="button"
+              title="重做（Ctrl+Shift+Z）" aria-label="重做">
+        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+      </button>
+      <button class="btn-outline theme-secondary btn-sm d-none" id="dsResetPreset" type="button"
+              title="恢复预置方案的初始样式">
+        <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>恢复预置
+      </button>
+      <button class="btn-solid theme-primary btn-sm" id="dsSave" type="button" title="保存（Ctrl+S）">
+        <i class="bi bi-check2 me-1" aria-hidden="true"></i><span id="dsSaveText">保存</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="ds-shell">
+    <aside class="ds-sidebar card">
+      <div class="ds-side-tabs" role="tablist" aria-label="设计器侧栏">
+        <button class="ds-tab is-active" type="button" id="dsTabLayers" role="tab"
+                aria-selected="true" aria-controls="dsPanelLayers">样式层</button>
+        <button class="ds-tab" type="button" id="dsTabSettings" role="tab"
+                aria-selected="false" aria-controls="dsPanelSettings">主题设置</button>
+      </div>
+
+      <div class="ds-side-body" id="dsPanelLayers" role="tabpanel" aria-labelledby="dsTabLayers">
+        <div class="ds-layer-list" id="dsLayerList"></div>
+        <div class="ds-side-section">
+          <label class="form-label" for="dsMarkerKeyword">添加标记关键词</label>
+          <div class="d-flex gap-2">
+            <input class="form-control form-control-sm" id="dsMarkerKeyword" type="text"
+                   maxlength="20" placeholder="如：关注" autocomplete="off">
+            <button class="btn-outline theme-secondary btn-sm" id="dsAddMarker" type="button">添加</button>
+          </div>
+          <p class="form-text">为以【关键词】开头的段落增加专属样式。</p>
+        </div>
+      </div>
+
+      <div class="ds-side-body d-none" id="dsPanelSettings" role="tabpanel"
+           aria-labelledby="dsTabSettings">
+        <div class="ds-side-section">
+          <label class="form-label" for="dsBase">基础预置</label>
+          <select class="form-control form-control-sm" id="dsBase"></select>
+          <p class="form-text">自定义主题会继承所选预置的基础排版规则。</p>
+        </div>
+        <div class="ds-side-section">
+          <label class="form-label" for="dsDescription">方案说明</label>
+          <textarea class="form-control form-control-sm" id="dsDescription" rows="2" maxlength="200"></textarea>
+        </div>
+        <div class="ds-side-section">
+          <label class="form-label" for="dsBasis">设计依据</label>
+          <input class="form-control form-control-sm" id="dsBasis" type="text" maxlength="200">
+        </div>
+        <div class="ds-side-section">
+          <label class="form-label" for="dsSummary">风格摘要</label>
+          <input class="form-control form-control-sm" id="dsSummary" type="text" maxlength="200">
+        </div>
+        <div class="row g-2 ds-side-section">
+          <div class="col-6">
+            <label class="form-label" for="dsSortno">排序号</label>
+            <input class="form-control form-control-sm" id="dsSortno" type="number"
+                   min="0" max="9999" step="1">
+          </div>
+          <div class="col-6 d-flex align-items-end">
+            <label class="form-field mb-2" for="dsEnabled">
+              <input class="check" id="dsEnabled" type="checkbox">
+              <span>启用主题</span>
+            </label>
+          </div>
+        </div>
+        <div class="ds-side-section">
+          <span class="form-label d-block">适用平台</span>
+          <div class="d-flex flex-wrap gap-3" id="dsPlatforms"></div>
+          <p class="form-text">不选表示不限制平台。</p>
+        </div>
+        <div class="ds-side-section">
+          <span class="form-label d-block">主题标签</span>
+          <div class="d-flex flex-wrap gap-3" id="dsTags"></div>
+          <p class="form-text">不选表示不限制稿件类型与专栏。</p>
+        </div>
+      </div>
+    </aside>
+
+    <section class="ds-stage">
+      <div class="ds-stage-bar">
+        <div class="ds-stage-title">
+          <strong class="ds-selected-label" id="dsSelectedLabel">未选择元素</strong>
+          <span class="ds-selected-hint" id="dsSelectedHint">点击画布中的元素或左侧样式层开始调整</span>
+        </div>
+        <div class="ds-stage-tools">
+          <select class="form-control form-control-sm ds-sample-select" id="dsSampleSelect"
+                  aria-label="预览内容"></select>
+          <div class="ds-width-switch" role="group" aria-label="画布宽度">
+            <button class="ds-width-btn is-active" id="dsWidthPhone" type="button"
+                    aria-pressed="true">手机</button>
+            <button class="ds-width-btn" id="dsWidthWide" type="button"
+                    aria-pressed="false">宽屏</button>
+          </div>
+        </div>
+      </div>
+      <div class="ds-canvas-scroll" id="dsCanvasScroll">
+        <div class="ds-phone" id="dsPhone">
+          <iframe class="ds-canvas-frame" id="dsCanvasFrame" title="稿件样式预览"></iframe>
+        </div>
+        <div class="ds-canvas-message d-none" id="dsCanvasMessage"></div>
+      </div>
+    </section>
+
+    <aside class="ds-inspector card">
+      <div class="ds-inspector-head">
+        <div class="ds-inspector-heading">
+          <h2 class="ds-inspector-title" id="dsInspectorTitle">检查器</h2>
+          <p class="ds-inspector-hint" id="dsInspectorHint">选择画布元素后可调整外观</p>
+        </div>
+        <button class="btn-icon d-none" id="dsClearSelection" type="button"
+                title="取消选择" aria-label="取消选择">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="ds-inspector-body" id="dsInspectorBody"></div>
+    </aside>
+  </div>
+
+  <form class="d-none" id="dsCsrfForm" aria-hidden="true">{% csrf_token %}</form>
+  {{ designer_config|json_script:"designerConfig" }}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'publish_designer.js' %}?v={{ asset_version }}"></script>
+{% endblock %}

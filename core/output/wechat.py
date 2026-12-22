@@ -1408,8 +1408,10 @@ class _Renderer:
         exclude_roles=None,
         block_styles: dict | None = None,
         exclude_blocks=None,
+        editor_targets: bool = False,
     ) -> None:
         self.slug = preset if preset in PRESETS else DEFAULT_PRESET
+        self.editor_targets = bool(editor_targets)
         self.components = (
             validate_components(components) if components is not None
             else default_components()
@@ -1514,20 +1516,28 @@ class _Renderer:
         if marker_style.get("bold"):
             decls["font-weight"] = "700"
 
+    def _target_attr(self, target: str) -> str:
+        """设计器编辑态目标标识；发布渲染不输出。"""
+        if not self.editor_targets or not target:
+            return ""
+        return ' data-ws-target="%s"' % html.escape(str(target), quote=True)
+
     def _role_style(self, role_key: str) -> str:
         if role_key == "body" or role_key not in ROLE_SLOTS:
             return self.preset["p"]
         return self.slots.get(role_key) or self.preset["p"]
 
     def _render_marker_paragraph(
-        self, style: str, marker_style: dict, nodes: list, out: list[str]
+        self, style: str, marker_style: dict, nodes: list, out: list[str],
+        target: str = "",
     ) -> None:
         variant = marker_style.get("variant") or "inherit"
+        target_attr = self._target_attr(target)
         if variant == "inherit":
             decls = _style_decls(style)
             self._apply_marker_text(decls, marker_style)
             style = _decls_style(decls)
-            out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
+            out.append('<p style="%s"%s>%s</p>' % (style, target_attr, self.inline(nodes)))
             return
         inner = _style_decls(style)
         for name in list(inner):
@@ -1542,8 +1552,8 @@ class _Renderer:
                 if name in _BOX_PROPS and name != "margin" and not name.startswith("margin-"):
                     base_decls.pop(name, None)
             self._apply_marker_text(base_decls, marker_style)
-            out.append('<p style="%s">%s</p>' % (
-                _decls_style(base_decls), self.inline(nodes)))
+            out.append('<p style="%s"%s>%s</p>' % (
+                _decls_style(base_decls), target_attr, self.inline(nodes)))
             return
         base_decls = _style_decls(style)
         box: dict[str, str] = {}
@@ -1563,8 +1573,8 @@ class _Renderer:
             box["border-radius"] = "6px"
         elif self._marker_defaults.get("radius"):
             box["border-radius"] = self._marker_defaults["radius"]
-        out.append('<section style="%s"><p style="%s">%s</p></section>' % (
-            _decls_style(box), inner_style, self.inline(nodes)))
+        out.append('<section style="%s"%s><p style="%s">%s</p></section>' % (
+            _decls_style(box), target_attr, inner_style, self.inline(nodes)))
 
     def paragraph(
         self, nodes: list, *, quote: bool, out: list[str], extra_style: str = ""
@@ -1643,22 +1653,28 @@ class _Renderer:
             if role in ROLE_SLOTS:
                 style = self.slots.get(role) or style
             style = merge_inline_style(style, extra_style)
+            p_target = "quote_p" if quote else used_key
             if override_key and override_key.startswith("marker:"):
                 override_role = semantic_rules.role_for_keyword(
                     override_key[len("marker:"):]
                 )
                 self._render_marker_paragraph(
-                    self._role_style(override_role), override_marker, nodes, out
+                    self._role_style(override_role), override_marker, nodes, out,
+                    target=p_target,
                 )
             elif override_key:
-                out.append('<p style="%s">%s</p>' % (
-                    self._role_style(override_key), self.inline(nodes)))
+                out.append('<p style="%s"%s>%s</p>' % (
+                    self._role_style(override_key), self._target_attr(p_target),
+                    self.inline(nodes)))
             else:
                 marker_style = self.markers.get(keyword) if keyword else None
                 if marker_style:
-                    self._render_marker_paragraph(style, marker_style, nodes, out)
+                    self._render_marker_paragraph(
+                        style, marker_style, nodes, out, target=p_target
+                    )
                 else:
-                    out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
+                    out.append('<p style="%s"%s>%s</p>' % (
+                        style, self._target_attr(p_target), self.inline(nodes)))
         if block_id:
             plain = " ".join(self.text(nodes).split())
             excerpt = plain if len(plain) <= 80 else plain[:79] + "…"
@@ -1721,12 +1737,14 @@ class _Renderer:
                         '<span style="font-weight:700;color:%s;">%02d</span>&nbsp;%s'
                         % (self._accent_color, self._heading_seq, heading_html)
                     )
-                out.append('<%s style="%s">%s</%s>' % (wrapper, style, heading_html, wrapper))
+                out.append('<%s style="%s"%s>%s</%s>' % (
+                    wrapper, style, self._target_attr(wrapper), heading_html, wrapper))
             elif tag == "blockquote":
                 flush()
                 style = merge_inline_style(self.preset["blockquote"], node.attrs.get("style", ""))
-                out.append('<section style="%s">%s</section>' % (
-                    style, self.blocks(node.children, quote=True)))
+                out.append('<section style="%s"%s>%s</section>' % (
+                    style, self._target_attr("blockquote"),
+                    self.blocks(node.children, quote=True)))
             elif tag in ("ul", "ol"):
                 flush()
                 out.append(self.list_block(node, ordered=(tag == "ol")))
@@ -1736,32 +1754,36 @@ class _Renderer:
             elif tag == "pre":
                 flush()
                 style = merge_inline_style(self.preset["pre"], node.attrs.get("style", ""))
-                out.append('<pre style="%s">%s</pre>' % (
-                    style, html.escape(self.pre_text(node), quote=False)))
+                out.append('<pre style="%s"%s>%s</pre>' % (
+                    style, self._target_attr("pre"),
+                    html.escape(self.pre_text(node), quote=False)))
             elif tag == "hr":
                 flush()
-                out.append('<hr style="%s">' % merge_inline_style(
-                    self.preset["hr"], node.attrs.get("style", "")))
+                out.append('<hr style="%s"%s>' % (merge_inline_style(
+                    self.preset["hr"], node.attrs.get("style", "")),
+                    self._target_attr("hr")))
             elif tag == "table":
                 flush()
                 out.append(self.table(node))
             elif tag == "figcaption":
                 flush()
                 style = merge_inline_style(self.preset["figcaption"], node.attrs.get("style", ""))
-                out.append('<p style="%s">%s</p>' % (
-                    style, self.inline(node.children)))
+                out.append('<p style="%s"%s>%s</p>' % (
+                    style, self._target_attr("figcaption"), self.inline(node.children)))
             elif tag == "dl":
                 flush()
                 out.append(self.blocks(node.children, quote=quote))
             elif tag == "dt":
                 flush()
                 style = merge_inline_style(self.preset["p"], node.attrs.get("style", ""))
-                out.append('<p style="%s"><strong style="%s">%s</strong></p>' % (
-                    style, self.preset["strong"], self.inline(node.children)))
+                out.append('<p style="%s"%s><strong style="%s">%s</strong></p>' % (
+                    style, self._target_attr("p"), self.preset["strong"],
+                    self.inline(node.children)))
             elif tag == "dd":
                 flush()
                 style = merge_inline_style(self.preset["p"], node.attrs.get("style", ""))
-                out.append('<p style="%s">%s</p>' % (style, self.inline(node.children)))
+                out.append('<p style="%s"%s>%s</p>' % (
+                    style, self._target_attr("p"), self.inline(node.children)))
             elif tag in ("thead", "tbody", "tfoot", "tr", "td", "th", "caption"):
                 # 表格外的结构标签按容器降级，避免内容丢失
                 flush()
@@ -1793,8 +1815,9 @@ class _Renderer:
             elif tag == "img":
                 self.image_count += 1
                 alt = (node.attrs.get("alt") or "").strip() or "图片"
-                out.append('<span style="%s">【图片：%s（请在编辑器后台重新上传）】</span>' % (
-                    self.preset["img"], html.escape(alt, quote=False)))
+                out.append('<span style="%s"%s>【图片：%s（请在编辑器后台重新上传）】</span>' % (
+                    self.preset["img"], self._target_attr("img"),
+                    html.escape(alt, quote=False)))
             elif tag in ("strong", "b"):
                 style = merge_inline_style(self.preset["strong"], node.attrs.get("style", ""))
                 out.append('<strong style="%s">%s</strong>' % (style, self.inline(node.children)))
@@ -1860,7 +1883,8 @@ class _Renderer:
                 items.append(self.list_block(child, ordered=(child.tag == "ol")))
             else:
                 items.append(self.list_item(_Node("li", {}, [child])))
-        return '<%s style="%s">%s</%s>' % (wrapper, style, "".join(items), wrapper)
+        return '<%s style="%s"%s>%s</%s>' % (
+            wrapper, style, self._target_attr(wrapper), "".join(items), wrapper)
 
     def list_item(self, node: _Node) -> str:
         parts: list[str] = []
@@ -1889,11 +1913,13 @@ class _Renderer:
                 buffer.append(child)
         flush()
         style = merge_inline_style(self.preset["li"], node.attrs.get("style", ""))
-        return '<li style="%s">%s</li>' % (style, "<br>".join(parts) if parts else "<br>")
+        return '<li style="%s"%s>%s</li>' % (
+            style, self._target_attr("li"), "<br>".join(parts) if parts else "<br>")
 
     def _li(self, nodes: list) -> str:
         inner = self.inline(nodes)
-        return '<li style="%s">%s</li>' % (self.preset["li"], inner if inner.strip() else "<br>")
+        return '<li style="%s"%s>%s</li>' % (
+            self.preset["li"], self._target_attr("li"), inner if inner.strip() else "<br>")
 
     # ------------------------------------------------------------------ 其他
     def pre_text(self, node: _Node) -> str:
@@ -1918,8 +1944,9 @@ class _Renderer:
                     continue
                 if child.tag == "caption":
                     style = merge_inline_style(self.preset["figcaption"], child.attrs.get("style", ""))
-                    captions.append('<p style="%s">%s</p>' % (
-                        style, self.inline(child.children)))
+                    captions.append('<p style="%s"%s>%s</p>' % (
+                        style, self._target_attr("figcaption"),
+                        self.inline(child.children)))
                 elif child.tag == "tr":
                     rows.append(self._row(child))
                 elif child.tag in ("thead", "tbody", "tfoot"):
@@ -1927,7 +1954,8 @@ class _Renderer:
 
         collect_rows(node)
         style = merge_inline_style(self.preset["table"], node.attrs.get("style", ""))
-        body = '<table style="%s"><tbody>%s</tbody></table>' % (style, "".join(rows))
+        body = '<table style="%s"%s><tbody>%s</tbody></table>' % (
+            style, self._target_attr("table"), "".join(rows))
         result = "".join(captions) + body
         if self._table_wrap:
             return '<section style="overflow-x:auto;">%s</section>' % result
@@ -1956,11 +1984,13 @@ def get_preset(slug: str) -> str:
     return slug if slug in PRESETS else DEFAULT_PRESET
 
 
-_SIGNATURE_P = re.compile(r'<p style="([^"]*)">(.*?)</p>', re.DOTALL)
+_SIGNATURE_P = re.compile(r'<p style="([^"]*)"([^>]*)>(.*?)</p>', re.DOTALL)
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
-def _apply_signature_style(body: str, slots: dict[str, str]) -> str:
+def _apply_signature_style(
+    body: str, slots: dict[str, str], *, editor_targets: bool = False
+) -> str:
     """末尾一至两个顶层正文段落命中署名规则时套用署名样式。"""
     style = slots.get(ROLE_SIGNATURE)
     if not style:
@@ -1978,14 +2008,18 @@ def _apply_signature_style(body: str, slots: dict[str, str]) -> str:
             top_starts.add(event.start())
     matches = [m for m in _SIGNATURE_P.finditer(body) if m.start() in top_starts]
     for match in reversed(matches[-2:]):
-        text = html.unescape(_TAG_RE.sub("", match.group(2))).strip()
+        text = html.unescape(_TAG_RE.sub("", match.group(3))).strip()
         if not text:
             continue
         if semantic_rules.classify_text(text)[1] != ROLE_BODY:
             continue
         if semantic_rules.is_signature(text):
             merged = merge_inline_style(style, match.group(1))
-            replacement = '<p style="%s">%s</p>' % (merged, match.group(2))
+            attrs = match.group(2) or ""
+            if editor_targets:
+                attrs = re.sub(r'\sdata-ws-target="[^"]*"', "", attrs)
+                attrs += ' data-ws-target="signature"'
+            replacement = '<p style="%s"%s>%s</p>' % (merged, attrs, match.group(3))
             return body[: match.start()] + replacement + body[match.end():]
     return body
 
@@ -2007,6 +2041,7 @@ def render_article(
     block_styles: dict | None = None,
     exclude_blocks=None,
     label: str | None = None,
+    editor_targets: bool = False,
 ) -> dict:
     """渲染正文（不含稿件标题），返回可安全嵌入页面的 HTML 与统计信息。"""
     slug = get_preset(preset)
@@ -2019,7 +2054,7 @@ def render_article(
         base_styles=base_styles, components=components,
         strip_markers=strip_markers, info_mode=info_mode,
         exclude_roles=exclude_roles, block_styles=block_styles,
-        exclude_blocks=exclude_blocks,
+        exclude_blocks=exclude_blocks, editor_targets=editor_targets,
     )
     content = semantic_rules.strip_leading_title_html(content or "", title or "")
     root = _parse(content)
@@ -2029,8 +2064,11 @@ def render_article(
             root.children, title, allow_text=True
         )
     body = renderer.blocks(root.children)
-    body = _apply_signature_style(body, renderer.slots)
-    wrapped = '<section style="%s">%s</section>' % (renderer.slots["container"], body)
+    wrapped = '<section style="%s"%s>%s</section>' % (
+        renderer.slots["container"], renderer._target_attr("container"), body)
+    wrapped = _apply_signature_style(
+        wrapped, renderer.slots, editor_targets=renderer.editor_targets
+    )
     return {
         "html": wrapped,
         "title": title or "",
@@ -2072,6 +2110,7 @@ def render_preview(
     block_styles: dict | None = None,
     exclude_blocks=None,
     label: str | None = None,
+    editor_targets: bool = False,
 ) -> dict:
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
@@ -2079,15 +2118,16 @@ def render_preview(
         base_styles=base_styles, components=components,
         strip_markers=strip_markers, info_mode=info_mode, dedupe_title=dedupe_title,
         exclude_roles=exclude_roles, block_styles=block_styles,
-        exclude_blocks=exclude_blocks, label=label,
+        exclude_blocks=exclude_blocks, label=label, editor_targets=editor_targets,
     )
     styles = compile_theme(
         render["preset"], tokens, elements,
         base_styles=base_styles, components=components,
     )
     safe_title = html.escape(title or "", quote=False)
+    title_attr = ' data-ws-target="title"' if editor_targets else ""
     heading = (
-        '<h1 style="%s">%s</h1>' % (styles["title"], safe_title)
+        '<h1 style="%s"%s>%s</h1>' % (styles["title"], title_attr, safe_title)
         if (title or "").strip() else ""
     )
     body_html = render["html"]
@@ -2096,4 +2136,5 @@ def render_preview(
         "html": heading + body_html,
         "title_html": heading,
         "body_html": body_html,
+        "editor_targets": bool(editor_targets),
     }
