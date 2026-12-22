@@ -22,6 +22,7 @@
     blocks: [],
     styleCatalog: [],
     blockStyles: Object.create(null),
+    excludedBlocks: Object.create(null),
     activeTab: 'layout',
     pendingNotice: '',
     cache: Object.create(null)
@@ -61,6 +62,7 @@
     panelParagraphs: document.getElementById('panelParagraphs'),
     manualStyleCount: document.getElementById('manualStyleCount'),
     resetBlockStyles: document.getElementById('resetBlockStyles'),
+    restoreExcluded: document.getElementById('restoreExcluded'),
     paragraphList: document.getElementById('paragraphList'),
     themeSelect: document.getElementById('themeSelect'),
     refreshThemes: document.getElementById('refreshThemes'),
@@ -190,6 +192,7 @@
     state.blocks = [];
     state.styleCatalog = [];
     state.blockStyles = Object.create(null);
+    state.excludedBlocks = Object.create(null);
     state.activeTab = 'layout';
     state.pendingNotice = '';
     state.items = [];
@@ -533,6 +536,9 @@
     if (stats.manual_style_count || Object.keys(state.blockStyles).length) {
       notes.push('已手动套用 ' + Object.keys(state.blockStyles).length + ' 段样式。');
     }
+    if (stats.hidden_block_count || Object.keys(state.excludedBlocks).length) {
+      notes.push('已排除 ' + Object.keys(state.excludedBlocks).length + ' 段不输出。');
+    }
     if (stats.empty) { notes.push('正文为空，无法插入。'); }
     if (data.theme && data.theme.label) { notes.push('主题：' + data.theme.label); }
     els.notes.textContent = notes.join(' ');
@@ -562,6 +568,14 @@
     }).join(',');
   }
 
+  function excludedBlocksPayload() {
+    return Object.keys(state.excludedBlocks).sort();
+  }
+
+  function excludedBlocksKey() {
+    return excludedBlocksPayload().join(',');
+  }
+
   function renderCacheKey() {
     var roles = Array.prototype.map.call(
       document.querySelectorAll('[data-role]:checked'),
@@ -573,7 +587,8 @@
       els.themeSelect.value || '',
       els.stripMarkers.checked ? ('1:' + els.infoMode.value) : '0',
       roles,
-      blockStylesKey()
+      blockStylesKey(),
+      'x:' + excludedBlocksKey()
     ].join('|');
   }
 
@@ -613,14 +628,25 @@
       }
     });
     state.blockStyles = next;
+    var nextExcluded = Object.create(null);
+    Object.keys(state.excludedBlocks).forEach(function (blockId) {
+      if (blockIds[blockId]) {
+        nextExcluded[blockId] = true;
+      } else {
+        removed += 1;
+      }
+    });
+    state.excludedBlocks = nextExcluded;
     return removed;
   }
 
   function renderParagraphs() {
     if (!els.paragraphList) { return; }
     var manualCount = Object.keys(state.blockStyles).length;
+    var excludedCount = Object.keys(state.excludedBlocks).length;
     if (els.manualStyleCount) { els.manualStyleCount.textContent = String(manualCount); }
     if (els.resetBlockStyles) { els.resetBlockStyles.disabled = manualCount === 0; }
+    if (els.restoreExcluded) { els.restoreExcluded.disabled = excludedCount === 0; }
     els.paragraphList.textContent = '';
     var blocks = state.blocks || [];
     if (!blocks.length) {
@@ -643,8 +669,11 @@
     blocks.forEach(function (block) {
       if (!block || !block.id) { return; }
       var manual = Boolean(state.blockStyles[block.id]);
+      var excluded = Boolean(state.excludedBlocks[block.id]);
       var row = document.createElement('div');
-      row.className = 'paragraph-item' + (manual ? ' paragraph-item--manual' : '');
+      row.className = 'paragraph-item' +
+        (manual ? ' paragraph-item--manual' : '') +
+        (excluded ? ' paragraph-item--hidden' : '');
       var head = document.createElement('div');
       head.className = 'paragraph-row-head';
       var idx = document.createElement('span');
@@ -656,6 +685,29 @@
       text.title = block.text || '';
       head.appendChild(idx);
       head.appendChild(text);
+      if (excluded) {
+        var excludedBadge = document.createElement('span');
+        excludedBadge.className = 'badge-excluded';
+        excludedBadge.textContent = '已排除';
+        head.appendChild(excludedBadge);
+      }
+      var toggleLabel = document.createElement('label');
+      toggleLabel.className = 'paragraph-toggle';
+      var toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.checked = !excluded;
+      toggle.setAttribute(
+        'aria-label',
+        '段落 ' + String((block.index || 0) + 1) + ' 纳入输出'
+      );
+      toggle.addEventListener('change', function () {
+        setBlockIncluded(block.id, toggle.checked);
+      });
+      var toggleText = document.createElement('span');
+      toggleText.textContent = '输出';
+      toggleLabel.appendChild(toggle);
+      toggleLabel.appendChild(toggleText);
+      head.appendChild(toggleLabel);
       row.appendChild(head);
       var controls = document.createElement('div');
       controls.className = 'paragraph-controls';
@@ -731,6 +783,24 @@
     renderSelected();
   }
 
+  function setBlockIncluded(blockId, included) {
+    if (!state.selected || !blockId) { return; }
+    if (included) {
+      delete state.excludedBlocks[blockId];
+    } else {
+      state.excludedBlocks[blockId] = true;
+    }
+    renderParagraphs();
+    renderSelected();
+  }
+
+  function restoreAllExcluded() {
+    if (!Object.keys(state.excludedBlocks).length) { return; }
+    state.excludedBlocks = Object.create(null);
+    renderParagraphs();
+    renderSelected();
+  }
+
   function setActiveTab(tab) {
     state.activeTab = tab === 'paragraphs' ? 'paragraphs' : 'layout';
     var paragraphs = state.activeTab === 'paragraphs';
@@ -749,6 +819,7 @@
     state.blocks = [];
     state.styleCatalog = [];
     state.blockStyles = Object.create(null);
+    state.excludedBlocks = Object.create(null);
     state.pendingNotice = '';
     updateNotes(null);
     updateButtons();
@@ -756,10 +827,13 @@
     renderDocList();
   }
 
-  async function requestRender(baseParams, overrides) {
+  async function requestRender(baseParams, overrides, excludedBlocks) {
     var params = new URLSearchParams(baseParams.toString());
     if (Object.keys(overrides).length) {
       params.append('block_styles', JSON.stringify(overrides));
+    }
+    if (excludedBlocks && excludedBlocks.length) {
+      params.append('exclude_blocks', JSON.stringify(excludedBlocks));
     }
     var payload = await apiRequest('/api/v1/render', {
       method: 'POST',
@@ -798,23 +872,25 @@
       if (box.checked) { params.append('exclude_roles', box.getAttribute('data-role')); }
     });
     var overrides = blockStylesPayload();
+    var excludedBlocks = excludedBlocksPayload();
+    var hasOverrides = Object.keys(overrides).length > 0 || excludedBlocks.length > 0;
     try {
       var data;
       try {
-        data = await requestRender(params, overrides);
+        data = await requestRender(params, overrides, excludedBlocks);
       } catch (error) {
-        if (!Object.keys(overrides).length) { throw error; }
-        // 主题/过滤等变化可能让旧覆盖键失效：先不带覆盖取回新块与样式目录，
-        // 保留仍有效的覆盖并移除失效项。
-        var fresh = await requestRender(params, {});
+        if (!hasOverrides) { throw error; }
+        // 主题/过滤等变化可能让旧覆盖/排除键失效：先不带这些参数取回新块与样式目录，
+        // 保留仍有效的项目并移除失效项。
+        var fresh = await requestRender(params, {}, []);
         if (seq !== state.renderSeq || !state.selected || key !== renderCacheKey()) { return null; }
         var removed = reconcileOverrides(fresh);
         state.render = fresh;
         state.renderKey = renderCacheKey();
         state.cache[state.renderKey] = fresh;
         applyRender(fresh);
-        if (removed) { state.pendingNotice = '已移除 ' + removed + ' 项失效的段落样式。'; }
-        if (Object.keys(state.blockStyles).length) {
+        if (removed) { state.pendingNotice = '已移除 ' + removed + ' 项失效的段落样式或排除项。'; }
+        if (Object.keys(state.blockStyles).length || Object.keys(state.excludedBlocks).length) {
           updateButtons();
           return renderSelected();
         }
@@ -859,6 +935,7 @@
     state.blocks = [];
     state.styleCatalog = [];
     state.blockStyles = Object.create(null);
+    state.excludedBlocks = Object.create(null);
     state.pendingNotice = '';
     setActiveTab('layout');
     updateSelectedMeta();
@@ -1069,6 +1146,9 @@
     }
     if (els.resetBlockStyles) {
       els.resetBlockStyles.addEventListener('click', resetAllBlockStyles);
+    }
+    if (els.restoreExcluded) {
+      els.restoreExcluded.addEventListener('click', restoreAllExcluded);
     }
     els.insertTitle.addEventListener('click', function () { insertPart('title'); });
     els.insertBody.addEventListener('click', function () { insertPart('body'); });

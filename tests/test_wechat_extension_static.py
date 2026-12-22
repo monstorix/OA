@@ -195,7 +195,7 @@ def test_panel_exposes_marker_info_retention_option():
     assert "syncInfoModeState" in js
     assert "els.infoMode.disabled" in js
     # 扩展包资源变化需提升版本号，避免 AMO 同版本重复提交/回取旧签名。
-    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.4.0"
+    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.5.0"
 
 
 def test_panel_article_workspace_and_paragraph_style_controls():
@@ -208,17 +208,22 @@ def test_panel_article_workspace_and_paragraph_style_controls():
     assert 'id="panelLayout"' in html and 'id="panelParagraphs"' in html
     assert 'aria-labelledby="tabParagraphs" hidden' in html
     assert 'id="paragraphList"' in html and 'id="resetBlockStyles"' in html
+    assert 'id="restoreExcluded"' in html
     assert 'id="manualStyleCount"' in html
     assert ".article-view" in css and ".paragraph-item" in css and ".article-tabs" in css
+    assert ".paragraph-item--hidden" in css and ".paragraph-toggle" in css
     for token in (
         "blockStylesPayload", "blockStylesKey", "reconcileOverrides",
         "renderParagraphs", "setBlockStyle", "resetAllBlockStyles",
+        "excludedBlocksPayload", "excludedBlocksKey", "setBlockIncluded",
+        "restoreAllExcluded", "params.append('exclude_blocks'",
+        "hidden_block_count", "paragraph-item--hidden", "badge-excluded",
         "setActiveTab", "closeArticle", "params.append('block_styles'",
         "style_catalog", "manual_style_count", "select.setAttribute('aria-label'",
     ):
-        assert token in js, "panel.js 缺少段落样式能力：%s" % token
-    # 覆盖项纳入渲染缓存键，避免切段样式后命中旧 HTML
-    assert "blockStylesKey()" in js
+        assert token in js, "panel.js 缺少段落样式/输出控制能力：%s" % token
+    # 覆盖与排除项纳入渲染缓存键，避免切段样式/输出后命中旧 HTML
+    assert "blockStylesKey()" in js and "excludedBlocksKey()" in js
     # 返回列表与两标签切换事件
     assert "els.backToList.addEventListener" in js
     assert "setActiveTab('paragraphs')" in js

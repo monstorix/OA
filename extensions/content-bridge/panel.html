@@ -115,8 +115,11 @@
 
         <div class="article-panel" id="panelParagraphs" role="tabpanel" aria-labelledby="tabParagraphs" hidden>
           <div class="paragraph-toolbar">
-            <span class="panel-hint">选择段落样式后会重新生成排版；可随时恢复自动。</span>
-            <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="resetBlockStyles" disabled>恢复全部自动</button>
+            <span class="panel-hint">选择样式或取消勾选「输出」后会重新生成排版；可随时恢复。</span>
+            <div class="paragraph-actions">
+              <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="restoreExcluded" disabled>全部纳入</button>
+              <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="resetBlockStyles" disabled>恢复全部自动</button>
+            </div>
           </div>
           <div class="paragraph-list" id="paragraphList"></div>
         </div>
