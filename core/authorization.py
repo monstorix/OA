@@ -44,14 +44,14 @@ SCOPE_SPECS: tuple[ScopeSpec, ...] = (
         label="稿件元数据",
         group="稿件",
         description="列表、详情、标签、记者、状态等元数据",
-        required_permissions=("docs.view",),
+        required_permissions=("docs.view", "docs.edit.own", "docs.edit.any", "search.use"),
     ),
     ScopeSpec(
         key=SCOPE_DOCS_TEXT,
         label="稿件正文",
         group="稿件",
         description="html / plain / paragraphs 正文",
-        required_permissions=("docs.view",),
+        required_permissions=("docs.view", "docs.edit.own", "docs.edit.any", "search.use"),
     ),
     ScopeSpec(
         key=SCOPE_DOCS_DELETED_READ,

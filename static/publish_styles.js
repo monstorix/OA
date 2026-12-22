@@ -264,6 +264,13 @@
     Array.prototype.forEach.call(form.querySelectorAll(".ws-element-input"), function (input) {
       params.append(input.name, input.value || "");
     });
+    Array.prototype.forEach.call(form.querySelectorAll("[data-component-input]"), function (input) {
+      if (input.type === "checkbox") {
+        if (input.checked) { params.append(input.name, input.value || "1"); }
+      } else {
+        params.append(input.name, input.value || "");
+      }
+    });
     Array.prototype.forEach.call(form.querySelectorAll(".ws-marker"), function (row) {
       var keyword = row.getAttribute("data-marker") || "";
       if (!keyword) { return; }

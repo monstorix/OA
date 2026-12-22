@@ -507,6 +507,34 @@ def test_manual_block_styles_override_roles_and_marker_styles():
     assert ignored["manual_style_count"] == 0
 
 
+def test_style_catalog_prioritizes_customized_styles_and_puts_body_last():
+    catalog = wechat.style_catalog("standard")
+    keys = [item["key"] for item in catalog]
+    assert keys[-1] == "body"
+    assert set(keys) == {"body", "lead", "sync", "scene", "signature"}
+    assert all(item["customized"] for item in catalog if item["key"] != "body")
+    assert catalog[-1]["customized"] is False
+
+    marked = wechat.style_catalog(
+        "standard",
+        markers={"关注": {"variant": "soft", "background": "#eef4fb", "accent": "", "bold": True}},
+    )
+    marked_keys = [item["key"] for item in marked]
+    assert marked_keys[0] == "marker:关注"
+    assert marked[0]["customized"] is True and marked[0]["group"] == "keyword"
+    assert marked_keys[-1] == "body"
+    assert all(item["customized"] for item in marked if item["key"] != "body")
+
+    # 角色样式与默认正文完全一致时归入基础样式，不抢占已定制样式。
+    p_style = wechat.PRESETS["standard"]["p"]
+    same_as_body = wechat.style_catalog("standard", base_styles={"p": p_style, "sync": p_style})
+    by_key = {item["key"]: item for item in same_as_body}
+    assert by_key["sync"]["customized"] is False
+    ordered = [item["key"] for item in same_as_body]
+    assert ordered.index("sync") > ordered.index("lead")
+    assert ordered[-1] == "body"
+
+
 def test_exclude_blocks_omits_paragraph_but_keeps_metadata_for_restore():
     content = "<p>第一段。</p><p>需要删除的多余段落。</p><p>第三段。</p>"
     result = wechat.render_article(
@@ -548,6 +576,75 @@ def test_block_ids_stay_stable_when_roles_are_excluded():
         "标题", content, "standard", exclude_roles=["sync"]
     )
     assert [block["id"] for block in excluded["blocks"]] == ["b1", "b2", "b4"]
+
+
+def test_components_validate_compile_and_whitelist():
+    defaults = wechat.validate_components(None)
+    assert defaults["quote"] == "bar"
+    assert defaults["table"] == {"variant": "bordered", "wrap": 0}
+    assert wechat.resolve_components({"lead": "card"}, defaults)["lead"] == "card"
+    assert wechat.resolve_components({"table": {"wrap": 1}}, defaults)["table"] == {
+        "variant": "bordered", "wrap": 1,
+    }
+    for bad in (
+        {"unknown": "plain"},
+        {"lead": "shadow"},
+        {"table": "plain"},
+        {"table": {"variant": "grid"}},
+        {"table": {"wrap": 2}},
+        {"table": {"wrap": 1, "extra": 1}},
+    ):
+        with pytest.raises(ValueError):
+            wechat.validate_components(bad)
+
+    styles = wechat.compile_theme(
+        "standard",
+        components={
+            "lead": "bar", "signature": "card", "quote": "card",
+            "heading": "bar", "divider": "short", "image": "block",
+            "table": {"variant": "plain", "wrap": 1},
+        },
+    )
+    assert "border-left:3px solid" in styles["lead"]
+    assert "border:1px solid" in styles["signature"]
+    assert "border-radius:6px;" in styles["signature"]
+    assert "border:1px solid" in styles["blockquote"]
+    assert "border-left:4px solid" in styles["h2"]
+    assert "border-top:2px solid" in styles["hr"] and "width:40px;" in styles["hr"]
+    assert "display:block;" in styles["img"]
+    assert "border:0;" in styles["th"] and "border:0;" in styles["td"]
+
+    # 无组件参数时保持原有槽位输出，避免影响既有单测与回退行为。
+    assert wechat.compile_theme("standard") == wechat.compile_theme("standard", base_styles=None)
+    with pytest.raises(ValueError):
+        wechat.validate_styles({"not-a-slot": "color:red"})
+    with pytest.raises(ValueError):
+        wechat.validate_styles({"p": "background:url(https://evil.example/x)"})
+
+
+def test_components_heading_number_image_block_and_table_wrap():
+    content = (
+        "<h2>第一节</h2><p>正文一。</p>"
+        "<h2>第二节</h2><p><img src=\"/a.jpg\" alt=\"图\"></p>"
+        "<table><tr><th>项</th><td>值</td></tr></table>"
+    )
+    result = wechat.render_article(
+        "标题", content, "standard",
+        components={
+            "heading": "number", "image": "block",
+            "table": {"variant": "plain", "wrap": 1},
+        },
+    )
+    html = result["html"]
+    assert ">01</span>" in html and ">02</span>" in html
+    assert "第一节" in html and "第二节" in html
+    assert result["components"]["heading"] == "number"
+    assert "display:block;" in html
+    assert '<section style="overflow-x:auto;">' in html
+    assert "border:0;" in html
+    # 标题序号默认关闭，不会给普通 h2 加序号
+    plain = wechat.render_article("标题", content, "standard")
+    assert ">01</span>" not in plain["html"]
 
 
 def test_duplicate_title_blocks_removed_but_inline_mentions_kept():

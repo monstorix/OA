@@ -530,6 +530,96 @@ def test_theme_preview_applies_marker_keyword_styles(db):
     assert "p" in payload["element_base"]
 
 
+def test_preset_rows_are_db_backed_editable_and_undeletable(db):
+    from core import wechat_themes
+    from core.output import wechat
+
+    rows = {s.slug: s for s in WeChatStyle.objects.filter(slug__isnull=False)}
+    assert set(rows) == {"standard", "magazine", "brief"}
+    standard = rows["standard"]
+    assert standard.styles["p"].startswith("margin:")
+    assert standard.components["quote"] == "bar"
+
+    user = OAUser.objects.create(username="__wx_preset_row__")
+    _group("wx_preset_row", "预置方案编辑", {
+        "docs.view", "docs.export", "templates.manage",
+    })
+    rbac.set_user_group(user.id, "wx_preset_row")
+    client = _client(user)
+
+    listing = client.get(reverse("publish_styles"))
+    body = listing.content.decode()
+    assert "预置方案" in body and "恢复默认" in body
+    blocked = client.post(reverse("publish_styles"), {
+        "action": "delete", "style_id": str(standard.id),
+    })
+    assert blocked.status_code == 302
+    assert "msg=preset_locked" in blocked["Location"]
+    assert WeChatStyle.objects.filter(pk=standard.id).exists()
+
+    edit = client.get(reverse("publish_styles") + "?edit=%d" % standard.id)
+    assert edit.status_code == 200
+    assert edit.context["form"]["is_preset"] is True
+    assert "component_heading" in edit.content.decode()
+
+    original_p = standard.styles["p"]
+    saved = client.post(reverse("publish_styles"), {
+        "action": "save", "style_id": str(standard.id), "name": standard.name,
+        "base": "standard", "sortno": "0", "enabled": "1",
+        "token_text_color": "#123456", "element_h2_color": "#aa0000",
+        "component_heading": "number", "component_lead": "bar",
+        "component_table_variant": "plain", "component_table_wrap": "1",
+        "component_quote": "card",
+    })
+    assert saved.status_code == 302
+    standard.refresh_from_db()
+    assert standard.tokens["text_color"] == "#123456"
+    assert standard.elements["h2"]["color"] == "#aa0000"
+    assert standard.components["heading"] == "number"
+    assert standard.components["lead"] == "bar"
+    assert standard.components["table"] == {"variant": "plain", "wrap": 1}
+    # 预置基础槽位规则保存在数据库且不被表单覆盖。
+    assert standard.styles["p"] == original_p
+
+    resolved = wechat_themes.for_key("standard")
+    assert resolved["tokens"]["text_color"] == "#123456"
+    assert resolved["components"]["heading"] == "number"
+    rendered = wechat.render_preview(
+        "标题", "<h2>小节</h2><p>正文</p>", resolved["base"],
+        tokens=resolved["tokens"], elements=resolved["elements"],
+        markers=resolved["markers"], base_styles=resolved["base_styles"],
+        components=resolved["components"],
+    )["html"]
+    assert ">01</span>" in rendered and "color:#123456;" in rendered
+
+    # 自定义主题继承所基于预置方案当前配置，再叠加自身覆盖。
+    custom = _theme(
+        "继承预置主题", base="standard",
+        tokens={"body_size": "18px"}, components={},
+    )
+    inherited = wechat_themes.style_def(custom)
+    assert inherited["tokens"]["text_color"] == "#123456"
+    assert inherited["tokens"]["body_size"] == "18px"
+    assert inherited["elements"]["h2"]["color"] == "#aa0000"
+    assert inherited["components"]["heading"] == "number"
+    assert inherited["components"]["table"] == {"variant": "plain", "wrap": 1}
+
+    reset = client.post(reverse("publish_styles"), {
+        "action": "reset_preset", "style_id": str(standard.id),
+    })
+    assert reset.status_code == 302 and "msg=reset" in reset["Location"]
+    standard.refresh_from_db()
+    assert standard.tokens == {} and standard.elements == {} and standard.markers == {}
+    assert standard.components == wechat.default_components()
+    assert standard.styles["p"] == wechat.PRESETS["standard"]["p"]
+    after = wechat.render_preview(
+        "标题", "<p>正文</p>", "standard",
+        tokens=wechat_themes.for_key("standard")["tokens"],
+        base_styles=wechat_themes.for_key("standard")["base_styles"],
+    )["html"]
+    assert "#123456" not in after
+
+
 def test_theme_elements_and_custom_marker_save_and_preview(db):
     user = OAUser.objects.create(username="__wx_elements__")
     _group("wx_elements", "元素样式", {

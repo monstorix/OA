@@ -21,7 +21,7 @@
       <h2 class="h5 mb-0">{{ preview.client.name }}</h2>
       <span class="badge badge-subtle theme-secondary">{{ preview.client.client_id }}</span>
     </div>
-    <p class="small fg-3 mb-3">该应用申请以下接口权限；可见范围受当前账号及所属身份组权限限制。</p>
+    <p class="small fg-3 mb-3">该应用申请以下接口权限；仅列出当前账号实际可授予的权限，可见范围受账号及所属身份组限制。</p>
     <div class="vstack gap-2 mb-3">
       {% for item in scope_items %}
         <div class="border rounded p-2">
@@ -30,6 +30,19 @@
         </div>
       {% endfor %}
     </div>
+    {% if scope_block_reason %}
+      <div class="alert theme-danger small mb-3" role="alert">{{ scope_block_reason }}</div>
+    {% endif %}
+    {% if requested_items and scope_items|length != requested_items|length %}
+      <details class="small fg-3 mb-3">
+        <summary>应用申请的完整权限（{{ requested_items|length }} 项）</summary>
+        <div class="mt-2">
+          {% for item in requested_items %}
+            <div>{{ item.label }} <span class="fg-3">（{{ item.key }}）</span></div>
+          {% endfor %}
+        </div>
+      </details>
+    {% endif %}
     <div class="small fg-3 mb-3">{{ range_summary }}</div>
   {% endif %}
 
@@ -44,7 +57,8 @@
       <div class="form-text">由扩展打开本页时授权码将自动填入；手动进入时请填写扩展显示的授权码。</div>
     </div>
     <div class="d-flex flex-wrap gap-2">
-      <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="approve">
+      <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="approve"
+              {% if preview and not scope_items %}disabled{% endif %}>
         <i class="bi bi-check-circle me-1" aria-hidden="true"></i>允许授权
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="deny">

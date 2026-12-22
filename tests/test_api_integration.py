@@ -263,6 +263,8 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
     keys = [item["key"] for item in _body(themes)["data"]["items"]]
     assert "standard" in keys and ("custom:%d" % theme.id) in keys
     assert all("tokens" not in item for item in _body(themes)["data"]["items"])
+    for item in _body(themes)["data"]["items"]:
+        assert "description" in item and "summary" in item and "accent" in item
 
     response = client.post("/api/v1/render", {
         "doc_id": str(sample["doc"].id),
@@ -351,6 +353,12 @@ def test_wechat_render_block_styles_overrides_and_validation(db, token, sample):
     assert data["blocks"][0]["auto_style"] == "body"
     catalog = {item["key"]: item for item in data["style_catalog"]}
     assert {"body", "lead", "sync", "scene", "signature"} <= set(catalog)
+    catalog_keys = [item["key"] for item in data["style_catalog"]]
+    assert catalog_keys[-1] == "body"
+    assert all(
+        item["customized"] for item in data["style_catalog"] if item["key"] != "body"
+    )
+    assert data["style_catalog"][-1]["customized"] is False
     assert data["stats"]["block_count"] == 2
     assert data["stats"]["manual_style_count"] == 0
 
@@ -389,6 +397,9 @@ def test_wechat_render_block_styles_overrides_and_validation(db, token, sample):
     assert {item["key"] for item in custom_data["style_catalog"]} >= {
         "body", "lead", "sync", "scene", "signature", "marker:关注",
     }
+    custom_keys = [item["key"] for item in custom_data["style_catalog"]]
+    assert custom_keys[0] == "marker:关注" and custom_keys[-1] == "body"
+    assert custom_data["style_catalog"][0]["customized"] is True
 
     for bad in (
         "{bad",

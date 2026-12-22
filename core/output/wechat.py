@@ -173,6 +173,163 @@ STYLE_KEYS = frozenset({
 ROLE_SLOTS = frozenset({ROLE_LEAD, ROLE_SYNC, ROLE_SCENE, ROLE_SIGNATURE})
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
+# 组件化方案：由预置/自定义主题配置启用的块级外观，全部为白名单枚举，不接受任意 CSS。
+COMPONENT_DEFAULTS: dict[str, object] = {
+    "lead": "plain",
+    "quote": "bar",
+    "heading": "plain",
+    "highlight": "background",
+    "divider": "line",
+    "image": "inline",
+    "table": {"variant": "bordered", "wrap": 0},
+    "signature": "plain",
+}
+COMPONENT_SPECS: dict[str, dict] = {
+    "lead": {
+        "label": "导语",
+        "kind": "enum",
+        "options": (("plain", "普通加粗"), ("bar", "左侧色条"), ("card", "卡片框")),
+    },
+    "quote": {
+        "label": "引用块",
+        "kind": "enum",
+        "options": (("plain", "无边框"), ("bar", "左侧色条"), ("card", "卡片框")),
+    },
+    "heading": {
+        "label": "小标题",
+        "kind": "enum",
+        "options": (
+            ("plain", "普通"), ("bar", "左侧色条"),
+            ("underline", "下划线"), ("number", "自动序号"),
+        ),
+    },
+    "highlight": {
+        "label": "标记块默认",
+        "kind": "enum",
+        "options": (("background", "沿用浅底色"), ("accent", "强调色底"), ("radius", "圆角")),
+    },
+    "divider": {
+        "label": "分隔线",
+        "kind": "enum",
+        "options": (("line", "细横线"), ("short", "居中短线"), ("dashed", "虚线")),
+    },
+    "image": {
+        "label": "图片占位",
+        "kind": "enum",
+        "options": (("inline", "行内占位"), ("block", "整块居中")),
+    },
+    "table": {
+        "label": "表格",
+        "kind": "table",
+        "variants": (("bordered", "有边框"), ("plain", "无边框")),
+    },
+    "signature": {
+        "label": "文末署名",
+        "kind": "enum",
+        "options": (("plain", "普通"), ("bar", "左侧色条"), ("card", "卡片框")),
+    },
+}
+COMPONENT_ORDER = (
+    "lead", "quote", "heading", "highlight", "divider", "image", "table", "signature",
+)
+_COMPONENT_WRAP_VALUES = (0, 1)
+_SAFE_STYLE_BLOCKLIST = ("<", ">", "url(", "expression(", "javascript:", "@import")
+
+
+def default_components() -> dict:
+    """当前默认组件配置（新库预置与无配置回退共用）。"""
+    return {
+        "lead": "plain", "quote": "bar", "heading": "plain",
+        "highlight": "background", "divider": "line", "image": "inline",
+        "table": {"variant": "bordered", "wrap": 0}, "signature": "plain",
+    }
+
+
+def validate_styles(raw: dict | None) -> dict[str, str]:
+    """校验基础槽位样式（仅预置/迁移维护），禁止注入标签或外部资源。"""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("主题基础样式格式不正确")
+    cleaned: dict[str, str] = {}
+    for key, value in raw.items():
+        if key not in STYLE_KEYS:
+            raise ValueError("未知样式槽位：%s" % key)
+        text = str(value or "").strip()
+        if not text:
+            continue
+        lowered = text.lower()
+        if any(token in lowered for token in _SAFE_STYLE_BLOCKLIST):
+            raise ValueError("样式槽位 %s 含不安全内容" % key)
+        cleaned[key] = text
+    return cleaned
+
+
+def validate_components(raw: dict | None) -> dict:
+    """校验组件配置并按白名单枚举补全默认值。"""
+    if raw is None:
+        return default_components()
+    if not isinstance(raw, dict):
+        raise ValueError("组件配置格式不正确")
+    unknown = [key for key in raw if key not in COMPONENT_SPECS]
+    if unknown:
+        raise ValueError("未知组件：%s" % unknown[0])
+    result = default_components()
+    for key in COMPONENT_ORDER:
+        if key not in raw:
+            continue
+        value = raw[key]
+        spec = COMPONENT_SPECS[key]
+        if spec["kind"] == "table":
+            if not isinstance(value, dict):
+                raise ValueError("表格组件配置格式不正确")
+            extra = [name for name in value if name not in ("variant", "wrap")]
+            if extra:
+                raise ValueError("表格组件含未知字段：%s" % extra[0])
+            variant = str(value.get("variant") or "bordered").strip()
+            allowed_variants = {item[0] for item in spec["variants"]}
+            if variant not in allowed_variants:
+                raise ValueError("表格边框样式不在可选范围内")
+            wrap_raw = value.get("wrap", 0)
+            if isinstance(wrap_raw, bool):
+                wrap_raw = int(wrap_raw)
+            elif wrap_raw not in _COMPONENT_WRAP_VALUES:
+                if str(wrap_raw).strip() in ("0", "1"):
+                    wrap_raw = int(str(wrap_raw).strip())
+                else:
+                    raise ValueError("表格滚动容器只能为 0 或 1")
+            result[key] = {"variant": variant, "wrap": int(wrap_raw)}
+            continue
+        text = str(value or "").strip()
+        allowed = {item[0] for item in spec["options"]}
+        if text not in allowed:
+            raise ValueError("%s组件取值不在可选范围内" % spec["label"])
+        result[key] = text
+    return result
+
+
+def resolve_components(raw: dict | None = None, fallback: dict | None = None) -> dict:
+    """合并基础组件与当前覆盖后校验；无配置时回退默认组件。"""
+    merged = default_components()
+    if fallback:
+        try:
+            merged = validate_components(fallback)
+        except ValueError:
+            pass
+    if raw:
+        if not isinstance(raw, dict):
+            raise ValueError("组件配置格式不正确")
+        base = dict(merged)
+        for key, value in raw.items():
+            if key == "table" and isinstance(value, dict):
+                table = dict(base.get("table") or {"variant": "bordered", "wrap": 0})
+                table.update(value)
+                base[key] = table
+            else:
+                base[key] = value
+        return validate_components(base)
+    return merged
+
 _SIZE_VALUES = (
     "13px", "14px", "15px", "16px", "17px", "18px", "19px", "20px",
     "22px", "24px",
@@ -443,22 +600,28 @@ def marker_style_label(keyword: str, marker_style: dict) -> str:
     )
 
 
-def style_catalog(preset: str = DEFAULT_PRESET, *, markers: dict | None = None) -> list[dict]:
-    """当前主题可手动套用的段落样式目录（只返回键与展示名，不下发 CSS）。"""
-    get_preset(preset)
+def style_catalog(
+    preset: str = DEFAULT_PRESET, *, markers: dict | None = None,
+    tokens: dict | None = None, elements: dict | None = None,
+    base_styles: dict | None = None, components: dict | None = None,
+) -> list[dict]:
+    """当前主题可手动套用的段落样式目录（只返回键与展示名，不下发 CSS）。
+
+    已定制样式（主题标记关键词，以及编译后与默认正文不同的角色样式）排在前，
+    默认正文置后；每项带 ``customized`` 标明是否已覆盖默认正文。
+    """
+    slug = get_preset(preset)
     try:
         clean_markers = validate_markers(markers)
     except ValueError:
         clean_markers = {}
-    items = [
-        {
-            "key": key,
-            "label": ROLE_STYLE_LABELS[key],
-            "group": "paragraph",
-            "kind": "paragraph",
-        }
-        for key in ROLE_STYLE_KEYS
-    ]
+    slots = compile_theme(
+        slug, tokens, elements,
+        base_styles=base_styles, components=components,
+    )
+    body_style = slots.get("p", "")
+    body_key = "body"
+
     ordered_keywords: list[str] = []
     for keyword in semantic_rules.label_keywords():
         if keyword in clean_markers and keyword not in ordered_keywords:
@@ -466,13 +629,41 @@ def style_catalog(preset: str = DEFAULT_PRESET, *, markers: dict | None = None) 
     for keyword in clean_markers:
         if keyword not in ordered_keywords:
             ordered_keywords.append(keyword)
-    for keyword in ordered_keywords:
-        items.append({
+    custom_items = [
+        {
             "key": "marker:" + keyword,
             "label": marker_style_label(keyword, clean_markers[keyword]),
             "group": "keyword",
             "kind": "marker",
-        })
+            "customized": True,
+        }
+        for keyword in ordered_keywords
+    ]
+
+    customized_roles: list[dict] = []
+    base_roles: list[dict] = []
+    body_item = None
+    for key in ROLE_STYLE_KEYS:
+        item = {
+            "key": key,
+            "label": ROLE_STYLE_LABELS[key],
+            "group": "paragraph",
+            "kind": "paragraph",
+            "customized": False,
+        }
+        if key == body_key:
+            body_item = item
+            continue
+        role_style = slots.get(key, body_style)
+        customized = _style_decls(role_style) != _style_decls(body_style)
+        item["customized"] = customized
+        if customized:
+            customized_roles.append(item)
+        else:
+            base_roles.append(item)
+    items = custom_items + customized_roles + base_roles
+    if body_item is not None:
+        items.append(body_item)
     return items
 _MARKER_KEYS = frozenset({
     "variant", "background", "accent", "bold", "font_size", "text_color",
@@ -533,11 +724,33 @@ def _slot_effective(slots: dict[str, str], slot: str, prop: str, fallback: str =
     return fallback
 
 
+def _seed_styles(slug: str) -> dict[str, str]:
+    """内置种子槽位样式（无数据库预置时的回退）。"""
+    slug = get_preset(slug)
+    return {key: PRESETS[slug].get(key, "") for key in STYLE_KEYS}
+
+
+def base_styles_for(slug: str, base_styles: dict | None = None) -> dict[str, str]:
+    """解析主题基础槽位：优先数据库预置样式，缺失槽位回退内置种子。"""
+    slug = get_preset(slug)
+    seed = _seed_styles(slug)
+    if not base_styles:
+        return seed
+    try:
+        cleaned = validate_styles(base_styles)
+    except ValueError:
+        cleaned = {}
+    return {key: cleaned.get(key, seed.get(key, "")) for key in STYLE_KEYS}
+
+
 def marker_defaults(
-    base: str, tokens: dict | None = None, elements: dict | None = None
+    base: str, tokens: dict | None = None, elements: dict | None = None, *,
+    base_styles: dict | None = None, components: dict | None = None,
 ) -> dict[str, str]:
     """标记块未显式填写颜色时的主题默认色。"""
-    slots = compile_theme(base, tokens, elements)
+    slots = compile_theme(
+        base, tokens, elements, base_styles=base_styles, components=components
+    )
     sync = _style_decls(slots.get("sync", ""))
     background = sync.get("background-color") or sync.get("background") or "#f5f7fa"
     accent = (
@@ -546,6 +759,11 @@ def marker_defaults(
         or _border_color_from(sync.get("border", ""))
         or "#9bb7d4"
     )
+    conf = validate_components(components) if components is not None else default_components()
+    highlight = conf.get("highlight")
+    if highlight == "accent":
+        accent = _slot_effective(slots, "a", "color") or accent
+    radius = "6px" if highlight == "radius" else ""
     return {
         "background": background,
         "accent": accent,
@@ -553,6 +771,7 @@ def marker_defaults(
         or _slot_effective(slots, "container", "color") or "#333333",
         "font_size": _slot_effective(slots, "p", "font-size")
         or _slot_effective(slots, "container", "font-size") or "16px",
+        "radius": radius,
     }
 
 
@@ -711,9 +930,9 @@ def _token_base_value(base_slots: dict[str, str], key: str) -> str:
     return ""
 
 
-def token_base_values(slug: str) -> dict[str, str]:
-    """各全局 token 在内置预置中的基础显示值，供管理页显示“跟随预置”。"""
-    base_slots = PRESETS[get_preset(slug)]
+def token_base_values(slug: str, *, base_styles: dict | None = None) -> dict[str, str]:
+    """各全局 token 在基础预置中的基础显示值，供管理页显示“跟随预置”。"""
+    base_slots = base_styles_for(slug, base_styles)
     values = {key: _token_base_value(base_slots, key) for key in TOKEN_ORDER}
     stack_to_key = {stack: key for key, stack in FONT_FAMILY_STACKS.items()}
     values["font_family"] = stack_to_key.get(values.get("font_family", ""), "")
@@ -724,9 +943,14 @@ def token_base_values(slug: str) -> dict[str, str]:
     return values
 
 
-def element_defaults(base: str, tokens: dict | None = None) -> dict[str, dict[str, str]]:
+def element_defaults(
+    base: str, tokens: dict | None = None, *,
+    base_styles: dict | None = None, components: dict | None = None,
+) -> dict[str, dict[str, str]]:
     """元素级属性为空时实际继承到的值（基础预置 + 全局正文级联）。"""
-    slots = compile_theme(base, tokens, {})
+    slots = compile_theme(
+        base, tokens, {}, base_styles=base_styles, components=components
+    )
     container = _style_decls(slots.get("container", ""))
     fallbacks = {
         "font-size": container.get("font-size", ""),
@@ -895,17 +1119,134 @@ def _apply_element_slots(
     return result
 
 
+def _apply_component_slots(slots: dict[str, str], components: dict) -> dict[str, str]:
+    """把白名单组件配置落到固定槽位；组件只调整受控属性，不拼接任意 CSS。"""
+    conf = validate_components(components)
+    result = dict(slots)
+
+    def decls(slot: str) -> dict[str, str]:
+        return _style_decls(result.get(slot, ""))
+
+    def put(slot: str, values: dict[str, str]) -> None:
+        result[slot] = _decls_style(values)
+
+    accent = _slot_effective(result, "a", "color") or "#1d5caf"
+    sync = _style_decls(result.get("sync", ""))
+    subtle = sync.get("background-color") or sync.get("background") or "#f4f6f9"
+    text_color = (
+        _slot_effective(result, "p", "color")
+        or _slot_effective(result, "container", "color") or "#333333"
+    )
+
+    def apply_box(slot: str, mode: str) -> None:
+        if mode not in ("bar", "card"):
+            return
+        values = decls(slot)
+        values["padding"] = "8px 12px"
+        values["background-color"] = subtle
+        if mode == "bar":
+            values["border-left"] = "3px solid " + accent
+        else:
+            values["border"] = "1px solid " + accent
+            values["border-radius"] = "6px"
+        put(slot, values)
+
+    apply_box("lead", str(conf["lead"]))
+    apply_box("signature", str(conf["signature"]))
+
+    quote_mode = str(conf["quote"])
+    quote = decls("blockquote")
+    if quote_mode == "plain":
+        for name in list(quote):
+            if name in _BOX_PROPS or name.startswith("border"):
+                quote.pop(name, None)
+        quote["margin"] = "1em 0"
+        quote["padding"] = "0"
+        quote.setdefault("color", text_color)
+    elif quote_mode == "card":
+        quote["padding"] = "12px 16px"
+        quote.pop("background", None)
+        quote["background-color"] = subtle
+        quote.pop("border-left", None)
+        quote["border"] = "1px solid " + accent
+        quote["border-radius"] = "6px"
+    else:
+        quote.setdefault("padding", "10px 14px")
+        quote.pop("background", None)
+        quote["background-color"] = subtle
+        quote.pop("border", None)
+        quote["border-left"] = "3px solid " + accent
+    put("blockquote", quote)
+
+    heading_mode = str(conf["heading"])
+    if heading_mode == "bar":
+        for slot in ("h2", "h3"):
+            values = decls(slot)
+            values["border-left"] = "4px solid " + accent
+            values["padding-left"] = "10px"
+            put(slot, values)
+    elif heading_mode == "underline":
+        values = decls("h2")
+        values["border-bottom"] = "1px solid " + accent
+        values["padding-bottom"] = "6px"
+        put("h2", values)
+
+    divider_mode = str(conf["divider"])
+    hr = decls("hr")
+    color = _border_color_from(hr.get("border-top", "")) or "#d9dee5"
+    if divider_mode == "short":
+        result["hr"] = "border:0;border-top:2px solid %s;width:40px;margin:1.6em auto;" % accent
+    elif divider_mode == "dashed":
+        result["hr"] = "border:0;border-top:1px dashed %s;margin:1.6em 0;" % color
+    else:
+        result["hr"] = "border:0;border-top:1px solid %s;margin:1.6em 0;" % color
+
+    if str(conf["image"]) == "block":
+        values = decls("img")
+        values["display"] = "block"
+        values["margin"] = "1em auto"
+        values["padding"] = "10px 14px"
+        values["text-align"] = "center"
+        put("img", values)
+
+    table_conf = conf["table"]
+    if isinstance(table_conf, dict) and table_conf.get("variant") == "plain":
+        for slot in ("th", "td"):
+            values = decls(slot)
+            for name in list(values):
+                if name == "border" or name.startswith("border-"):
+                    values.pop(name, None)
+            values["border"] = "0"
+            if slot == "th":
+                values.pop("background", None)
+                values.pop("background-color", None)
+            put(slot, values)
+    return result
+
+
 def compile_theme(
-    base: str, tokens: dict | None = None, elements: dict | None = None
+    base: str, tokens: dict | None = None, elements: dict | None = None, *,
+    base_styles: dict | None = None, components: dict | None = None,
 ) -> dict[str, str]:
-    """编译主题：基础预设 → 全局正文级联 → 元素级覆盖；不叠加任意 CSS。"""
+    """编译主题：基础预置 → 全局正文级联 → 元素级覆盖 → 组件外观；不叠加任意 CSS。"""
     slug = get_preset(base)
-    styles = {
-        key: PRESETS[slug].get(key, "")
-        for key in STYLE_KEYS
-    }
+    styles = base_styles_for(slug, base_styles)
     styles = _apply_token_slots(styles, validate_tokens(tokens))
-    return _apply_element_slots(styles, validate_elements(elements))
+    styles = _apply_element_slots(styles, validate_elements(elements))
+    if components is not None:
+        styles = _apply_component_slots(styles, components)
+    return styles
+
+
+def theme_accent(
+    base: str, tokens: dict | None = None, elements: dict | None = None, *,
+    base_styles: dict | None = None, components: dict | None = None,
+) -> str:
+    """主题强调色（用于扩展主题选择与组件序号着色）。"""
+    slots = compile_theme(
+        base, tokens, elements, base_styles=base_styles, components=components
+    )
+    return _slot_effective(slots, "a", "color") or "#1d5caf"
 
 
 @dataclass
@@ -1060,6 +1401,8 @@ class _Renderer:
         tokens: dict | None = None,
         markers: dict | None = None,
         elements: dict | None = None,
+        base_styles: dict | None = None,
+        components: dict | None = None,
         strip_markers: bool = True,
         info_mode: str = INFO_SPEAKER,
         exclude_roles=None,
@@ -1067,13 +1410,30 @@ class _Renderer:
         exclude_blocks=None,
     ) -> None:
         self.slug = preset if preset in PRESETS else DEFAULT_PRESET
-        self.slots = compile_theme(self.slug, tokens, elements)
+        self.components = (
+            validate_components(components) if components is not None
+            else default_components()
+        )
+        self.slots = compile_theme(
+            self.slug, tokens, elements,
+            base_styles=base_styles, components=components,
+        )
         self.preset = {**PRESETS[self.slug], **self.slots}
+        self._accent_color = _slot_effective(self.slots, "a", "color") or "#1d5caf"
+        self._number_headings = self.components.get("heading") == "number"
+        self._heading_seq = 0
+        table_conf = self.components.get("table") or {}
+        self._table_wrap = bool(
+            isinstance(table_conf, dict) and table_conf.get("wrap")
+        )
         try:
             self.markers = validate_markers(markers)
         except ValueError:
             self.markers = {}
-        self._marker_defaults = marker_defaults(self.slug, tokens, elements)
+        self._marker_defaults = marker_defaults(
+            self.slug, tokens, elements,
+            base_styles=base_styles, components=components,
+        )
         self.strip_markers = strip_markers
         self.info_mode = info_mode if info_mode in INFO_MODES else INFO_SPEAKER
         self.exclude_roles = frozenset(exclude_roles or ())
@@ -1201,6 +1561,8 @@ class _Renderer:
         if variant == "card":
             box["border"] = "1px solid " + accent
             box["border-radius"] = "6px"
+        elif self._marker_defaults.get("radius"):
+            box["border-radius"] = self._marker_defaults["radius"]
         out.append('<section style="%s"><p style="%s">%s</p></section>' % (
             _decls_style(box), inner_style, self.inline(nodes)))
 
@@ -1352,7 +1714,14 @@ class _Renderer:
                 else:
                     style, wrapper = self.preset["h4"], "h4"
                 style = merge_inline_style(style, node.attrs.get("style", ""))
-                out.append('<%s style="%s">%s</%s>' % (wrapper, style, self.inline(node.children), wrapper))
+                heading_html = self.inline(node.children)
+                if wrapper == "h2" and self._number_headings:
+                    self._heading_seq += 1
+                    heading_html = (
+                        '<span style="font-weight:700;color:%s;">%02d</span>&nbsp;%s'
+                        % (self._accent_color, self._heading_seq, heading_html)
+                    )
+                out.append('<%s style="%s">%s</%s>' % (wrapper, style, heading_html, wrapper))
             elif tag == "blockquote":
                 flush()
                 style = merge_inline_style(self.preset["blockquote"], node.attrs.get("style", ""))
@@ -1559,7 +1928,10 @@ class _Renderer:
         collect_rows(node)
         style = merge_inline_style(self.preset["table"], node.attrs.get("style", ""))
         body = '<table style="%s"><tbody>%s</tbody></table>' % (style, "".join(rows))
-        return "".join(captions) + body
+        result = "".join(captions) + body
+        if self._table_wrap:
+            return '<section style="overflow-x:auto;">%s</section>' % result
+        return result
 
     def _row(self, tr: _Node) -> str:
         cells: list[str] = []
@@ -1626,6 +1998,8 @@ def render_article(
     tokens: dict | None = None,
     markers: dict | None = None,
     elements: dict | None = None,
+    base_styles: dict | None = None,
+    components: dict | None = None,
     strip_markers: bool = True,
     info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
@@ -1636,9 +2010,13 @@ def render_article(
 ) -> dict:
     """渲染正文（不含稿件标题），返回可安全嵌入页面的 HTML 与统计信息。"""
     slug = get_preset(preset)
-    catalog = style_catalog(slug, markers=markers)
+    catalog = style_catalog(
+        slug, markers=markers, tokens=tokens, elements=elements,
+        base_styles=base_styles, components=components,
+    )
     renderer = _Renderer(
         slug, tokens=tokens, markers=markers, elements=elements,
+        base_styles=base_styles, components=components,
         strip_markers=strip_markers, info_mode=info_mode,
         exclude_roles=exclude_roles, block_styles=block_styles,
         exclude_blocks=exclude_blocks,
@@ -1669,6 +2047,7 @@ def render_article(
         "empty": not body.strip(),
         "blocks": renderer.block_records,
         "style_catalog": catalog,
+        "components": renderer.components,
         "manual_style_count": renderer.manual_style_count,
         "hidden_block_count": sum(
             1 for block in renderer.block_records if not block["included"]
@@ -1684,6 +2063,8 @@ def render_preview(
     tokens: dict | None = None,
     markers: dict | None = None,
     elements: dict | None = None,
+    base_styles: dict | None = None,
+    components: dict | None = None,
     strip_markers: bool = True,
     info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
@@ -1695,11 +2076,15 @@ def render_preview(
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
         title, content, preset, tokens=tokens, markers=markers, elements=elements,
+        base_styles=base_styles, components=components,
         strip_markers=strip_markers, info_mode=info_mode, dedupe_title=dedupe_title,
         exclude_roles=exclude_roles, block_styles=block_styles,
         exclude_blocks=exclude_blocks, label=label,
     )
-    styles = compile_theme(render["preset"], tokens, elements)
+    styles = compile_theme(
+        render["preset"], tokens, elements,
+        base_styles=base_styles, components=components,
+    )
     safe_title = html.escape(title or "", quote=False)
     heading = (
         '<h1 style="%s">%s</h1>' % (styles["title"], safe_title)

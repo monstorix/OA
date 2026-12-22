@@ -1132,10 +1132,18 @@ class WeChatStyle(models.Model):
 
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=60, unique=True)
+    # 预置方案标记：standard / magazine / brief；自定义主题为空。
+    slug = models.CharField(max_length=20, unique=True, null=True, blank=True)
     base = models.CharField(max_length=20, default="standard")
+    description = models.CharField(max_length=200, blank=True, default="")
+    basis = models.CharField(max_length=200, blank=True, default="")
+    summary = models.CharField(max_length=200, blank=True, default="")
     tokens = models.JSONField(default=dict, blank=True)
     elements = models.JSONField(default=dict, blank=True)
     markers = models.JSONField(default=dict, blank=True)
+    # 组件外观白名单配置与基础槽位样式（预置方案保存可编辑的基础排版规则）。
+    components = models.JSONField(default=dict, blank=True)
+    styles = models.JSONField(default=dict, blank=True)
     platforms = models.ManyToManyField(
         Platform, blank=True, related_name="wechat_styles",
     )

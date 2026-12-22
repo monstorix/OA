@@ -480,9 +480,9 @@ def openapi(request):
                                 "theme": {"key": "standard", "label": "标准通讯", "manual": False},
                                 "source": {"id": 10231, "title": "测试稿件", "ver": 3, "updated_at": "2026-12-02 09:12:00"},
                                 "style_catalog": [
-                                    {"key": "body", "label": "正文", "group": "paragraph", "kind": "paragraph"},
-                                    {"key": "sync", "label": "同期声", "group": "paragraph", "kind": "paragraph"},
-                                    {"key": "marker:同期声", "label": "同期声（浅底色块）", "group": "keyword", "kind": "marker"},
+                                    {"key": "marker:同期声", "label": "同期声（浅底色块）", "group": "keyword", "kind": "marker", "customized": True},
+                                    {"key": "sync", "label": "同期声", "group": "paragraph", "kind": "paragraph", "customized": True},
+                                    {"key": "body", "label": "正文", "group": "paragraph", "kind": "paragraph", "customized": False},
                                 ],
                                 "blocks": [
                                     {"id": "b1", "index": 0, "text": "导语内容…", "auto_style": "lead",
@@ -572,6 +572,10 @@ def openapi(request):
                                             "label": {"type": "string"},
                                             "group": {"type": "string", "enum": ["paragraph", "keyword"]},
                                             "kind": {"type": "string", "enum": ["paragraph", "marker"]},
+                                            "customized": {
+                                                "type": "boolean",
+                                                "description": "是否已定制并覆盖默认正文；已定制样式优先排列，默认正文置后",
+                                            },
                                         },
                                     },
                                 },

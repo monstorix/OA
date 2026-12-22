@@ -90,6 +90,58 @@ def test_panel_supports_oauth_device_login():
     assert "oa-content-bridge" in js
 
 
+def test_panel_oauth_persists_base_url_and_guards_refresh():
+    html = _read("panel.html")
+    js = _read("panel.js")
+    # 授权前先把站点地址落盘并清空旧令牌，避免授权成功后业务 API 被 hasSettings 拦截。
+    assert "state.settings = {\n        baseUrl: base, token: '', refreshToken: '', accessExpiresAt: 0, authMode: 'oauth'" in js
+    assert js.index("baseUrl: base, token: ''") < js.index("'/oauth/device_authorization'")
+    assert "state.oauthRefreshPromise" in js and "performRefreshOAuthToken" in js
+    assert "clearOAuthState" in js
+    assert "state.oauthBusy" in js and "els.oauthLogin.disabled = true" in js
+    assert "removeAttribute('aria-busy')" in js
+    assert 'id="settingsConn"' in html and 'id="oauthLogout"' in html
+    assert "renderConnectionStatus" in js and "updateSetupWarning" in js
+    # 首次安装仅保存站点地址时不再与令牌/权限错误混淆。
+    assert "已保存站点地址" in js
+
+
+def test_panel_preview_paragraph_local_update_and_workspace_persistence():
+    html = _read("panel.html")
+    js = _read("panel.js")
+    css = _read("panel.css")
+    assert 'id="previewBox" hidden' in html
+    assert 'id="previewFrame"' in html and 'sandbox=""' in html
+    assert 'id="togglePreview"' in html
+    assert "togglePreview" in js and "els.previewFrame.srcdoc" in js
+    assert ".preview-panel" in css and ".preview-frame" in css
+    assert "scheduleRenderSelected" in js and "state.renderTimer" in js
+    assert "updateParagraphRow" in js and "data-block-id" in js
+    assert "oaWechatWorkspace" in js and "saveWorkspaceState" in js and "loadWorkspaceState" in js
+    assert "window.confirm" in js and "已取消替换正文" in js
+    assert "aria-busy" in js
+    assert "state.paragraphSignature" in js
+
+
+def test_panel_prioritizes_customized_paragraph_styles_and_quick_chips():
+    html = _read("panel.html")
+    js = _read("panel.js")
+    css = _read("panel.css")
+    assert 'id="stylePalette"' in html and 'id="styleChips"' in html
+    assert 'id="styleSearch"' in html and 'id="styleHint"' in html
+    assert "styleIsCustomized" in js and "orderedStyleCatalog" in js
+    assert "addGroup('已定制样式'" in js and "addGroup('基础样式'" in js
+    assert "renderStyleChips" in js and "setActiveStyle" in js and "applyActiveStyle" in js
+    assert "style-chip--active" in js and "style-chip--custom" in js
+    assert "paragraph-list--picking" in js
+    assert "stylePalette" in js and "styleSearch" in js and "styleFilter" in js
+    assert "item.customized" in js
+    assert "closest('select, option, button, input, label')" in js
+    assert "已将「" in js and "套用到段落 #" in js
+    assert ".style-chips" in css and ".style-chip--active" in css
+    assert ".paragraph-list--picking" in css
+
+
 def test_panel_script_avoids_inline_styles_and_legacy_state_classes():
     js = _read("panel.js")
     assert ".style.padding" not in js
@@ -195,7 +247,7 @@ def test_panel_exposes_marker_info_retention_option():
     assert "syncInfoModeState" in js
     assert "els.infoMode.disabled" in js
     # 扩展包资源变化需提升版本号，避免 AMO 同版本重复提交/回取旧签名。
-    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.5.0"
+    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.6.1"
 
 
 def test_panel_article_workspace_and_paragraph_style_controls():

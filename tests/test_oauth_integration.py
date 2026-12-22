@@ -172,6 +172,52 @@ def test_device_flow_login_and_scope_enforcement(db):
     assert api.get("/api/v1/themes").status_code == 200
 
 
+def test_device_page_lists_effective_scopes_for_edit_only_group(db):
+    _group("oauth_edit_only", "OAuth 仅编辑", {"docs.edit.own"})
+    user = OAUser.objects.create(username="__oauth_edit_only__")
+    rbac.set_user_group(user.id, "oauth_edit_only")
+    rbac.bust_cache()
+
+    payload, row = _device_login("oa-content-bridge", "docs.read docs.text")
+    user_client = _session_client(user.id)
+    page = user_client.get(reverse("oauth_device") + "?user_code=" + payload["user_code"])
+    assert page.status_code == 200
+    body = page.content.decode("utf-8")
+    assert "稿件元数据" in body and "稿件正文" in body
+    assert "当前账号没有可用于该应用的接口权限" not in body
+
+    approved = user_client.post(reverse("oauth_device"), {
+        "user_code": payload["user_code"], "action": "approve",
+    })
+    assert approved.status_code == 200
+    assert "已允许该应用" in approved.content.decode("utf-8")
+    row.refresh_from_db()
+    assert set(row.granted_scopes.split(",")) == {"docs.read", "docs.text"}
+
+
+def test_device_page_blocks_approval_without_usable_scopes(db):
+    _group("oauth_no_read", "OAuth 无可读权限", {"templates.manage"})
+    user = OAUser.objects.create(username="__oauth_no_read__")
+    rbac.set_user_group(user.id, "oauth_no_read")
+    rbac.bust_cache()
+
+    payload, row = _device_login("oa-content-bridge", "docs.read docs.text")
+    user_client = _session_client(user.id)
+    page = user_client.get(reverse("oauth_device") + "?user_code=" + payload["user_code"])
+    assert page.status_code == 200
+    body = page.content.decode("utf-8")
+    assert "当前账号没有可用于该应用的接口权限" in body
+    assert re.search(r'value="approve"[^>]*disabled', body)
+
+    approved = user_client.post(reverse("oauth_device"), {
+        "user_code": payload["user_code"], "action": "approve",
+    })
+    assert approved.status_code == 200
+    assert "当前账号没有可用于该应用的权限" in approved.content.decode("utf-8")
+    row.refresh_from_db()
+    assert row.status == "pending"
+
+
 def test_device_flow_deny_expired_and_client_errors(db):
     oauth.create_client("设备拒绝测试", ["docs.read"], is_public=True, client_id="device-deny-app")
     payload, _row = _device_login("device-deny-app", "docs.read")

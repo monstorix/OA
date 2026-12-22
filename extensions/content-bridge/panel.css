@@ -190,6 +190,42 @@ p { margin: 2px 0 0; }
 .doc-item-meta { display: block; color: var(--bs-secondary-color); font-size: 11px; line-height: 1.5; }
 .doc-item-tags { display: block; color: var(--bs-primary-base); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 
+.preview-panel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
+  background: var(--bs-tertiary-bg);
+}
+.preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.preview-title { font-size: 11px; font-weight: 600; }
+.preview-frame {
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.settings-conn {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  background: var(--bs-tertiary-bg);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.settings-conn:empty { display: none; }
+.settings-conn .conn-line { display: block; }
+.settings-conn .conn-ok { color: var(--bs-success-fg); }
+.settings-conn .conn-warn { color: var(--bs-warning-fg); }
+.settings-conn .conn-error { color: var(--bs-danger-fg); }
+
 .pager {
   flex: 0 0 auto;
   display: flex;
@@ -283,6 +319,36 @@ p { margin: 2px 0 0; }
   gap: 4px;
 }
 .paragraph-actions .btn { white-space: nowrap; }
+.style-palette {
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  background: var(--bs-tertiary-bg);
+}
+.style-palette-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.style-chips { display: flex; flex-wrap: wrap; gap: 4px; max-height: 82px; overflow-y: auto; }
+.style-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 999px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.style-chip--custom { border-color: var(--bs-primary-border); color: var(--bs-primary-base); }
+.style-chip--active {
+  border-color: var(--bs-primary-base);
+  background: var(--bs-primary-base);
+  color: #fff;
+}
+.style-palette-empty { color: var(--bs-secondary-color); font-size: 11px; }
+.paragraph-list--picking .paragraph-item { cursor: pointer; }
+.paragraph-list--picking .paragraph-item:hover { border-color: var(--bs-primary-border); }
 .paragraph-list { display: flex; flex-direction: column; gap: 6px; }
 .paragraph-item {
   padding: 7px 8px;

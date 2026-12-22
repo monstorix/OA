@@ -25,7 +25,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from core import doclist, extension_signing, htmlsan, rbac, scope, semantic_rules, syslog
+from core import (
+    doclist, extension_signing, htmlsan, rbac, scope, semantic_rules, syslog, wechat_themes,
+)
 from core.common import to_int
 from core.decorators import require_perm
 from core.models import Doc, Platform, Tag, WeChatStyle
@@ -37,6 +39,8 @@ STYLE_MESSAGES = {
     "saved": "主题已保存。",
     "deleted": "主题已删除。",
     "toggled": "主题启用状态已更新。",
+    "reset": "预置方案已恢复默认。",
+    "preset_locked": "预置方案不可删除，可停用或恢复默认。",
 }
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -73,6 +77,22 @@ def _post_elements(request) -> dict:
             ).strip()
             if value:
                 raw.setdefault(element, {})[prop] = value
+    return raw
+
+
+def _post_components(request) -> dict:
+    raw: dict = {}
+    for key in wechat.COMPONENT_ORDER:
+        spec = wechat.COMPONENT_SPECS[key]
+        if spec["kind"] == "table":
+            raw["table"] = {
+                "variant": (request.POST.get("component_table_variant") or "bordered").strip(),
+                "wrap": request.POST.get("component_table_wrap") in ("1", "on", "true"),
+            }
+        else:
+            raw[key] = (
+                request.POST.get("component_" + key) or wechat.COMPONENT_DEFAULTS[key]
+            ).strip()
     return raw
 
 
@@ -360,11 +380,17 @@ def _style_rows() -> list[dict]:
         WeChatStyle.objects.prefetch_related("platforms", "tags")
         .order_by("sortno", "id")
     ):
+        is_preset = bool(style.slug)
         rows.append({
             "id": style.id,
             "name": style.name,
+            "slug": style.slug or "",
+            "is_preset": is_preset,
             "summary": _style_summary(style),
-            "base_label": wechat.PRESETS.get(style.base, {}).get("label", style.base),
+            "description": style.description if is_preset else "",
+            "basis": style.basis if is_preset else "",
+            "base_label": "预置方案" if is_preset else wechat.PRESETS.get(
+                style.base, {}).get("label", style.base),
             "platforms": [p.name for p in style.platforms.all()],
             "tags": [t.name for t in style.tags.all()],
             "sortno": style.sortno,
@@ -374,6 +400,13 @@ def _style_rows() -> list[dict]:
 
 
 def _style_summary(style: WeChatStyle) -> str:
+    if style.slug:
+        meta = wechat_themes.preset_config(style.slug)
+        parts = [style.summary or meta.get("summary") or "预置方案"]
+        comps = style.components or {}
+        if comps:
+            parts.append("组件 %d 项" % len(comps))
+        return " · ".join(parts)
     parts = []
     if style.tokens:
         parts.append("全局 %d 项" % len(style.tokens))
@@ -383,6 +416,9 @@ def _style_summary(style: WeChatStyle) -> str:
     markers = getattr(style, "markers", None) or {}
     if markers:
         parts.append("标记块 %d 项" % len(markers))
+    comps = getattr(style, "components", None) or {}
+    if comps:
+        parts.append("组件 %d 项" % len(comps))
     return " · ".join(parts) if parts else "跟随基础预置"
 
 
@@ -426,19 +462,28 @@ _PREVIEW_CONTENT = "\n".join([
 ])
 
 
-def _clean_theme(base: str, tokens: dict, elements: dict, markers: dict):
+def _clean_theme(
+    base: str, tokens: dict, elements: dict, markers: dict, components: dict | None = None,
+):
     """表单值可能非法；预览/继承值统一按服务端校验后的结果计算。"""
-    def _clean(func, raw):
+    def _clean(func, raw, default):
         try:
             return func(raw or {})
         except ValueError:
-            return {}
+            return default
 
+    slug = wechat.get_preset(base)
     return (
-        wechat.get_preset(base),
-        _clean(wechat.validate_tokens, tokens),
-        _clean(wechat.validate_elements, elements),
-        _clean(wechat.validate_markers, markers),
+        slug,
+        _clean(wechat.validate_tokens, tokens, {}),
+        _clean(wechat.validate_elements, elements, {}),
+        _clean(wechat.validate_markers, markers, {}),
+        _clean(
+            wechat.validate_components,
+            components if components else None,
+            wechat.default_components(),
+        ),
+        wechat_themes.preset_styles(slug),
     )
 
 
@@ -453,8 +498,10 @@ def _marker_variant_options() -> list[dict]:
     return [{"value": value, "label": label} for value, label in wechat.MARKER_VARIANTS]
 
 
-def _token_groups(base: str, values: dict) -> list[dict]:
-    base_values = wechat.token_base_values(base)
+def _token_groups(
+    base: str, values: dict, *, base_styles: dict | None = None
+) -> list[dict]:
+    base_values = wechat.token_base_values(base, base_styles=base_styles)
     groups: list[dict] = []
     for title, keys in wechat.TOKEN_GROUPS:
         tokens: list[dict] = []
@@ -513,7 +560,8 @@ def _preview_content(markers: dict) -> str:
 
 
 def _preview_html(
-    base: str, tokens: dict, elements: dict, markers: dict
+    base: str, tokens: dict, elements: dict, markers: dict,
+    components: dict | None = None,
 ) -> str:
     try:
         clean_tokens = wechat.validate_tokens(tokens or {})
@@ -527,13 +575,23 @@ def _preview_html(
         clean_markers = wechat.validate_markers(markers or {})
     except ValueError:
         clean_markers = {}
+    try:
+        clean_components = (
+            wechat.validate_components(components)
+            if components else wechat.default_components()
+        )
+    except ValueError:
+        clean_components = wechat.default_components()
+    slug = wechat.get_preset(base)
     return wechat.render_preview(
         _PREVIEW_TITLE,
         _preview_content(clean_markers),
-        wechat.get_preset(base),
+        slug,
         tokens=clean_tokens,
         elements=clean_elements,
         markers=clean_markers,
+        base_styles=wechat_themes.preset_styles(slug),
+        components=clean_components,
         strip_markers=True,
     )["html"]
 
@@ -544,6 +602,11 @@ def _blank_form(base: str | None = None) -> dict:
         "id": "",
         "name": "",
         "base": slug,
+        "slug": "",
+        "is_preset": False,
+        "description": "",
+        "basis": "",
+        "summary": "",
         "sortno": 0,
         "enabled": True,
         "platforms": [],
@@ -551,14 +614,32 @@ def _blank_form(base: str | None = None) -> dict:
         "tokens": {},
         "elements": {},
         "markers": {},
+        "components": wechat.default_components(),
     }
 
 
 def _style_form(style: WeChatStyle) -> dict:
+    is_preset = bool(style.slug)
+    base = style.slug if is_preset else wechat.get_preset(style.base)
+    raw_components = getattr(style, "components", None) or {}
+    if raw_components:
+        try:
+            components = wechat.validate_components(raw_components)
+        except ValueError:
+            components = wechat.default_components()
+    elif is_preset:
+        components = wechat.default_components()
+    else:
+        components = wechat_themes.preset_config(base)["components"]
     return {
         "id": style.id,
         "name": style.name,
-        "base": wechat.get_preset(style.base),
+        "base": base,
+        "slug": style.slug or "",
+        "is_preset": is_preset,
+        "description": style.description or "",
+        "basis": style.basis or "",
+        "summary": style.summary or "",
         "sortno": style.sortno,
         "enabled": style.enabled,
         "platforms": list(style.platforms.values_list("code", flat=True)),
@@ -566,25 +647,33 @@ def _style_form(style: WeChatStyle) -> dict:
         "tokens": style.tokens or {},
         "elements": getattr(style, "elements", None) or {},
         "markers": getattr(style, "markers", None) or {},
+        "components": components,
     }
 
 
-def _parse_style_post(request) -> tuple[dict, dict, dict, dict, list, list, str]:
+def _parse_style_post(request) -> tuple[dict, dict, dict, dict, dict, list, list, str]:
     errors: list[str] = []
     name = (request.POST.get("name") or "").strip()
     base = (request.POST.get("base") or "").strip()
     raw_sortno = (request.POST.get("sortno") or "0").strip()
     enabled = request.POST.get("enabled") == "1"
+    description = (request.POST.get("description") or "").strip()
+    basis = (request.POST.get("basis") or "").strip()
+    summary = (request.POST.get("summary") or "").strip()
     codes = [c for c in request.POST.getlist("platforms") if c]
     raw_tags = [t for t in request.POST.getlist("tags") if t]
     raw_tokens = _post_tokens(request)
     raw_elements = _post_elements(request)
     raw_markers = _post_markers(request)
+    raw_components = _post_components(request)
 
     if not name:
         errors.append("主题名称不能为空。")
     elif len(name) > 60:
         errors.append("主题名称不能超过 60 字。")
+    for label, value in (("说明", description), ("依据", basis), ("摘要", summary)):
+        if len(value) > 200:
+            errors.append("%s不能超过 200 字。" % label)
     if base not in wechat.PRESETS:
         errors.append("基础预设不存在。")
     try:
@@ -629,6 +718,11 @@ def _parse_style_post(request) -> tuple[dict, dict, dict, dict, list, list, str]
         markers = wechat.validate_markers(raw_markers)
     except ValueError as exc:
         errors.append(str(exc))
+    components: dict = wechat.default_components()
+    try:
+        components = wechat.validate_components(raw_components)
+    except ValueError as exc:
+        errors.append(str(exc))
 
     tag_ids: list[int] = []
     for value in raw_tags:
@@ -641,6 +735,11 @@ def _parse_style_post(request) -> tuple[dict, dict, dict, dict, list, list, str]
         "id": to_int(request.POST.get("style_id"), 0) or "",
         "name": name,
         "base": base if base in wechat.PRESETS else wechat.DEFAULT_PRESET,
+        "slug": "",
+        "is_preset": False,
+        "description": description,
+        "basis": basis,
+        "summary": summary,
         "sortno": sortno,
         "enabled": enabled,
         "platforms": codes,
@@ -648,21 +747,27 @@ def _parse_style_post(request) -> tuple[dict, dict, dict, dict, list, list, str]
         "tokens": raw_tokens,
         "elements": raw_elements,
         "markers": raw_markers,
+        "components": raw_components,
     }
-    return form, tokens, elements, markers, platforms, tags, "；".join(errors)
+    return form, tokens, elements, markers, components, platforms, tags, "；".join(errors)
 
 
 def _marker_rows(
-    base: str, tokens: dict, elements: dict, markers: dict
+    base: str, tokens: dict, elements: dict, markers: dict, *,
+    base_styles: dict | None = None, components: dict | None = None,
 ) -> list[dict]:
     try:
-        defaults = wechat.marker_defaults(base, tokens, elements)
+        defaults = wechat.marker_defaults(
+            base, tokens, elements, base_styles=base_styles, components=components
+        )
     except ValueError:
         try:
-            defaults = wechat.marker_defaults(base, {}, {})
+            defaults = wechat.marker_defaults(
+                base, {}, {}, base_styles=base_styles, components=components
+            )
         except ValueError:
             defaults = {"background": "#f7f8fa", "accent": "", "text_color": "#333333",
-                        "font_size": "16px"}
+                        "font_size": "16px", "radius": ""}
     size_options = [{"value": "", "label": "继承正文（%s）" % defaults["font_size"]}]
     size_options.extend(
         {"value": value, "label": label}
@@ -704,11 +809,16 @@ def _marker_rows(
     return rows
 
 
-def _element_groups(base: str, tokens: dict, elements: dict) -> list[dict]:
+def _element_groups(
+    base: str, tokens: dict, elements: dict, *,
+    base_styles: dict | None = None, components: dict | None = None,
+) -> list[dict]:
     try:
-        inherited = wechat.element_defaults(base, tokens)
+        inherited = wechat.element_defaults(
+            base, tokens, base_styles=base_styles, components=components
+        )
     except ValueError:
-        inherited = wechat.element_defaults(base, {})
+        inherited = wechat.element_defaults(base, {}, base_styles=base_styles)
     groups: list[dict] = []
     for title, keys in wechat.ELEMENT_GROUPS:
         items: list[dict] = []
@@ -755,10 +865,41 @@ def _element_groups(base: str, tokens: dict, elements: dict) -> list[dict]:
     return groups
 
 
+def _component_fields(components: dict) -> list[dict]:
+    fields: list[dict] = []
+    for key in wechat.COMPONENT_ORDER:
+        spec = wechat.COMPONENT_SPECS[key]
+        value = (components or {}).get(key)
+        if spec["kind"] == "table":
+            table = value if isinstance(value, dict) else {}
+            fields.append({
+                "key": "table",
+                "label": spec["label"],
+                "kind": "table",
+                "variant": str(table.get("variant") or "bordered"),
+                "wrap": int(table.get("wrap") or 0),
+                "variants": [
+                    {"value": item[0], "label": item[1]} for item in spec["variants"]
+                ],
+            })
+        else:
+            fields.append({
+                "key": key,
+                "label": spec["label"],
+                "kind": "enum",
+                "value": str(value or wechat.COMPONENT_DEFAULTS[key]),
+                "options": [
+                    {"value": item[0], "label": item[1]} for item in spec["options"]
+                ],
+            })
+    return fields
+
+
 def _style_admin_context(
     form: dict, message: str = "", tone: str = "", editing: bool = False,
     *, user=None,
 ) -> dict:
+    presets = wechat_themes.preset_options()
     context = {
         "message": message,
         "tone": tone,
@@ -769,50 +910,59 @@ def _style_admin_context(
         "platforms": Platform.objects.order_by("code"),
         "tags": Tag.objects.filter(kind__in=(2, 3)).order_by("kind", "id"),
         "base_options": [
-            {"slug": slug, "label": data["label"]}
-            for slug, data in wechat.PRESETS.items()
+            {"slug": item["slug"], "label": item["label"]} for item in presets
         ],
         "base_meta": {
-            slug: {
-                "label": data["label"],
-                "description": data.get("description", ""),
-                "basis": data.get("basis", ""),
-                "summary": data.get("summary", ""),
+            item["slug"]: {
+                "label": item["label"],
+                "description": item.get("description", ""),
+                "basis": item.get("basis", ""),
+                "summary": item.get("summary", ""),
             }
-            for slug, data in wechat.PRESETS.items()
+            for item in presets
         },
+        "component_fields": _component_fields(form.get("components") or {}),
     }
     if editing:
-        base, tokens, elements, markers = _clean_theme(
+        base, tokens, elements, markers, components, base_styles = _clean_theme(
             form["base"], form["tokens"], form.get("elements") or {},
-            form.get("markers") or {})
+            form.get("markers") or {}, form.get("components"))
         context["preset_meta"] = context["base_meta"][base]
-        context["token_groups"] = _token_groups(base, form["tokens"])
+        context["token_groups"] = _token_groups(
+            base, form["tokens"], base_styles=base_styles)
         context["element_groups"] = _element_groups(
-            base, tokens, form.get("elements") or {})
+            base, tokens, form.get("elements") or {},
+            base_styles=base_styles, components=components)
         context["marker_rows"] = _marker_rows(
-            base, tokens, elements, form.get("markers") or {})
-        context["preview_html"] = _preview_html(base, tokens, elements, markers)
+            base, tokens, elements, form.get("markers") or {},
+            base_styles=base_styles, components=components)
+        context["preview_html"] = _preview_html(
+            base, tokens, elements, markers, components)
         context["token_bases"] = {
-            slug: wechat.token_base_values(slug) for slug in wechat.PRESETS
+            item["slug"]: wechat.token_base_values(
+                item["slug"], base_styles=item["base_styles"])
+            for item in presets
         }
         # 继承值只由服务端计算：前端不再自行推算 token/元素级联。
-        context["element_base"] = wechat.element_defaults(base, tokens)
-        context["marker_base"] = wechat.marker_defaults(base, tokens, elements)
+        context["element_base"] = wechat.element_defaults(
+            base, tokens, base_styles=base_styles, components=components)
+        context["marker_base"] = wechat.marker_defaults(
+            base, tokens, elements, base_styles=base_styles, components=components)
         context["marker_variants"] = _marker_variant_options()
         context["marker_sizes"] = _marker_size_options()
         context["preview_docs"] = _preview_docs(user)
+        context["component_fields"] = _component_fields(components)
     else:
         context["styles"] = _style_rows()
         context["builtin_themes"] = [
             {
-                "slug": slug,
-                "label": data["label"],
-                "description": data.get("description", ""),
-                "basis": data.get("basis", ""),
-                "summary": data.get("summary", ""),
+                "slug": item["slug"],
+                "label": item["label"],
+                "description": item.get("description", ""),
+                "basis": item.get("basis", ""),
+                "summary": item.get("summary", ""),
             }
-            for slug, data in wechat.PRESETS.items()
+            for item in presets
         ]
     return context
 
@@ -826,12 +976,14 @@ def publish_styles(request):
 
     if request.method == "POST":
         action = (request.POST.get("action") or "save").strip()
-        if action in ("delete", "toggle"):
+        if action in ("delete", "toggle", "reset_preset"):
             style_id = to_int(request.POST.get("style_id"), 0)
             style = WeChatStyle.objects.filter(pk=style_id).first()
             if style is None:
                 return redirect(reverse("publish_styles") + "?msg=missing")
             if action == "delete":
+                if style.slug:
+                    return redirect(reverse("publish_styles") + "?msg=preset_locked")
                 name = style.name
                 style.delete()
                 syslog.log_event(
@@ -840,6 +992,32 @@ def publish_styles(request):
                     target_type="wechat_style", target_id=style_id, target_label=name,
                 )
                 return redirect(reverse("publish_styles") + "?msg=deleted")
+            if action == "reset_preset":
+                if not style.slug or style.slug not in wechat.PRESETS:
+                    return redirect(reverse("publish_styles") + "?msg=missing")
+                seed = wechat.PRESETS[style.slug]
+                now = datetime.now()
+                style.tokens = {}
+                style.elements = {}
+                style.markers = {}
+                style.components = wechat.default_components()
+                style.styles = {key: seed.get(key, "") for key in wechat.STYLE_KEYS}
+                style.description = seed.get("description", "")
+                style.basis = seed.get("basis", "")
+                style.summary = seed.get("summary", "")
+                style.base = style.slug
+                style.enabled = True
+                label = seed.get("label", style.slug)
+                if not WeChatStyle.objects.filter(name=label).exclude(pk=style.pk).exists():
+                    style.name = label
+                style.updated_at = now
+                style.save()
+                syslog.log_event(
+                    actor=user, category="resource", action="wechat_style_reset",
+                    summary="恢复预置主题默认：%s" % style.name,
+                    target_type="wechat_style", target_id=style.id, target_label=style.name,
+                )
+                return redirect(reverse("publish_styles") + "?msg=reset")
             style.enabled = not style.enabled
             style.updated_at = datetime.now()
             style.save(update_fields=["enabled", "updated_at"])
@@ -850,7 +1028,7 @@ def publish_styles(request):
             )
             return redirect(reverse("publish_styles") + "?msg=toggled")
 
-        form, tokens, elements, markers, platforms, tags, error = (
+        form, tokens, elements, markers, components, platforms, tags, error = (
             _parse_style_post(request)
         )
         style_id = form["id"]
@@ -858,6 +1036,13 @@ def publish_styles(request):
         if style_id and existing is None:
             error = "主题不存在。"
             form["id"] = ""
+        if existing is not None and existing.slug:
+            form["base"] = existing.slug
+            form["slug"] = existing.slug
+            form["is_preset"] = True
+            for field in ("description", "basis", "summary"):
+                if field not in request.POST:
+                    form[field] = getattr(existing, field) or ""
         if not error and WeChatStyle.objects.filter(name=form["name"]).exclude(pk=style_id or 0).exists():
             error = "主题名称已存在。"
         if not error:
@@ -867,7 +1052,9 @@ def publish_styles(request):
                     if existing is None:
                         style = WeChatStyle.objects.create(
                             name=form["name"], base=form["base"], tokens=tokens,
-                            elements=elements, markers=markers, enabled=form["enabled"],
+                            elements=elements, markers=markers, components=components,
+                            description=form["description"], basis=form["basis"],
+                            summary=form["summary"], enabled=form["enabled"],
                             sortno=form["sortno"], created_at=now, updated_at=now,
                         )
                         action_name = "新增"
@@ -878,6 +1065,10 @@ def publish_styles(request):
                         style.tokens = tokens
                         style.elements = elements
                         style.markers = markers
+                        style.components = components
+                        style.description = form["description"]
+                        style.basis = form["basis"]
+                        style.summary = form["summary"]
                         style.enabled = form["enabled"]
                         style.sortno = form["sortno"]
                         style.updated_at = now
@@ -913,6 +1104,8 @@ def publish_styles(request):
             )
         form = _style_form(style)
         form["id"] = ""
+        form["slug"] = ""
+        form["is_preset"] = False
         form["name"] = style.name[:56] + "（副本）"
         form["enabled"] = False
         return render(
@@ -925,7 +1118,7 @@ def publish_styles(request):
         preset_base = requested_base if requested_base in wechat.PRESETS else None
         form = _blank_form(preset_base)
         if preset_base:
-            form["name"] = "%s（自定义）" % wechat.PRESETS[preset_base]["label"]
+            form["name"] = "%s（自定义）" % wechat_themes.preset_config(preset_base)["label"]
         return render(
             request, "publish/styles.html",
             _style_admin_context(form, msg, "", True, user=user),
@@ -975,6 +1168,11 @@ def publish_style_preview(request):
         markers = wechat.validate_markers(raw_markers)
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
+    try:
+        components = wechat.validate_components(_post_components(request))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    base_styles = wechat_themes.preset_styles(base)
     doc_id = to_int(request.POST.get("doc_id"), 0)
     if doc_id:
         if not rbac.has_perm(request.user, "docs.export"):
@@ -995,13 +1193,19 @@ def publish_style_preview(request):
         content = _preview_content(markers)
     result = wechat.render_preview(
         title, content, base, tokens=tokens, elements=elements,
-        markers=markers, strip_markers=True,
+        markers=markers, base_styles=base_styles, components=components,
+        strip_markers=True,
     )
     response = JsonResponse({
         "html": result["html"],
         # 继承值随预览一并回传，前端只负责展示，不再自行推算级联。
-        "element_base": wechat.element_defaults(base, tokens),
-        "marker_base": wechat.marker_defaults(base, tokens, elements),
+        "element_base": wechat.element_defaults(
+            base, tokens, base_styles=base_styles, components=components
+        ),
+        "marker_base": wechat.marker_defaults(
+            base, tokens, elements, base_styles=base_styles, components=components
+        ),
+        "components": components,
     })
     response["Cache-Control"] = "no-store"
     return response

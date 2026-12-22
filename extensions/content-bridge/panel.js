@@ -25,7 +25,17 @@
     excludedBlocks: Object.create(null),
     activeTab: 'layout',
     pendingNotice: '',
-    cache: Object.create(null)
+    cache: Object.create(null),
+    oauthBusy: false,
+    oauthRefreshPromise: null,
+    previewOpen: false,
+    renderTimer: null,
+    renderInFlight: false,
+    refreshThemesBusy: false,
+    lastSearchError: '',
+    paragraphSignature: '',
+    activeStyleKey: '',
+    styleFilter: ''
   };
 
   var els = {
@@ -37,6 +47,10 @@
     baseUrl: document.getElementById('baseUrl'),
     token: document.getElementById('token'),
     oauthLogin: document.getElementById('oauthLogin'),
+    oauthLogout: document.getElementById('oauthLogout'),
+    saveSettingsBtn: document.getElementById('saveSettingsBtn'),
+    settingsConn: document.getElementById('settingsConn'),
+    manualTokenBox: document.getElementById('manualTokenBox'),
     settingsStatus: document.getElementById('settingsStatus'),
     toggleSettings: document.getElementById('toggleSettings'),
     editorState: document.getElementById('editorState'),
@@ -63,9 +77,17 @@
     manualStyleCount: document.getElementById('manualStyleCount'),
     resetBlockStyles: document.getElementById('resetBlockStyles'),
     restoreExcluded: document.getElementById('restoreExcluded'),
+    stylePalette: document.getElementById('stylePalette'),
+    styleSearch: document.getElementById('styleSearch'),
+    styleHint: document.getElementById('styleHint'),
+    styleChips: document.getElementById('styleChips'),
     paragraphList: document.getElementById('paragraphList'),
     themeSelect: document.getElementById('themeSelect'),
     refreshThemes: document.getElementById('refreshThemes'),
+    togglePreview: document.getElementById('togglePreview'),
+    previewBox: document.getElementById('previewBox'),
+    previewFrame: document.getElementById('previewFrame'),
+    previewHint: document.getElementById('previewHint'),
     stripMarkers: document.getElementById('stripMarkers'),
     infoMode: document.getElementById('infoMode'),
     replaceBody: document.getElementById('replaceBody'),
@@ -164,6 +186,65 @@
     }
   }
 
+  function formatExpireTime(ms) {
+    if (!ms) { return ''; }
+    try {
+      var date = new Date(ms);
+      return date.toLocaleString('zh-CN', { hour12: false });
+    } catch (e) { return ''; }
+  }
+
+  function renderConnectionStatus() {
+    if (!els.settingsConn) { return; }
+    els.settingsConn.textContent = '';
+    var s = state.settings;
+    var lines = [];
+    if (!s.baseUrl) {
+      lines.push({ text: '尚未填写 OA 地址。', tone: 'conn-warn' });
+    } else {
+      lines.push({ text: '站点地址：' + s.baseUrl, tone: '' });
+    }
+    var oauthReady = s.authMode === 'oauth' && Boolean(s.refreshToken || s.token);
+    if (s.authMode === 'oauth') {
+      if (oauthReady) {
+        var expireText = formatExpireTime(s.accessExpiresAt);
+        lines.push({
+          text: '认证方式：OA 授权' + (expireText ? '（令牌有效至 ' + expireText + '）' : ''),
+          tone: 'conn-ok'
+        });
+      } else {
+        lines.push({ text: '认证方式：OA 授权（尚未完成或已过期，请重新登录）', tone: 'conn-warn' });
+      }
+    } else if (s.token) {
+      lines.push({ text: '认证方式：手工 API 令牌', tone: 'conn-ok' });
+    } else {
+      lines.push({ text: '尚未登录 OA 授权或填写 API 令牌。', tone: 'conn-warn' });
+    }
+    lines.forEach(function (item) {
+      var span = document.createElement('span');
+      span.className = 'conn-line' + (item.tone ? ' ' + item.tone : '');
+      span.textContent = item.text;
+      els.settingsConn.appendChild(span);
+    });
+    if (els.manualTokenBox) { els.manualTokenBox.hidden = oauthReady; }
+    if (els.oauthLogout) { els.oauthLogout.hidden = !(s.authMode === 'oauth' && (s.refreshToken || s.token)); }
+  }
+
+  function updateSetupWarning() {
+    if (!els.setupWarning) { return; }
+    if (!state.settings.baseUrl) {
+      els.setupWarning.textContent = '请先填写 OA 地址。';
+      els.setupWarning.hidden = false;
+      return;
+    }
+    if (!hasSettings()) {
+      els.setupWarning.textContent = '请完成登录 OA 授权，或填写 API 令牌后连接。';
+      els.setupWarning.hidden = false;
+      return;
+    }
+    els.setupWarning.hidden = true;
+  }
+
   async function loadSettings() {
     var data = await api.storage.local.get({ oaWechatSettings: { baseUrl: '', token: '' } });
     var saved = data && data.oaWechatSettings ? data.oaWechatSettings : {};
@@ -176,6 +257,52 @@
     };
     els.baseUrl.value = state.settings.baseUrl;
     els.token.value = state.settings.authMode === 'oauth' ? '' : state.settings.token;
+    renderConnectionStatus();
+  }
+
+  function saveWorkspaceState() {
+    try {
+      var roles = Array.prototype.map.call(
+        document.querySelectorAll('[data-role]:checked'),
+        function (box) { return box.getAttribute('data-role'); }
+      );
+      api.storage.local.set({
+        oaWechatWorkspace: {
+          selectedDocId: state.selected ? state.selected.id : 0,
+          themeKey: els.themeSelect ? els.themeSelect.value : '',
+          stripMarkers: els.stripMarkers ? els.stripMarkers.checked : true,
+          infoMode: els.infoMode ? els.infoMode.value : 'speaker',
+          excludeRoles: roles,
+          replaceBody: els.replaceBody ? els.replaceBody.checked : false
+        }
+      });
+    } catch (e) { /* 持久化失败不影响本次操作 */ }
+  }
+
+  async function loadWorkspaceState() {
+    try {
+      var data = await api.storage.local.get({ oaWechatWorkspace: null });
+      var saved = data && data.oaWechatWorkspace ? data.oaWechatWorkspace : null;
+      if (!saved) { return null; }
+      if (els.stripMarkers && typeof saved.stripMarkers === 'boolean') {
+        els.stripMarkers.checked = saved.stripMarkers;
+      }
+      if (els.infoMode && saved.infoMode) {
+        els.infoMode.value = saved.infoMode === 'content' ? 'content' : 'speaker';
+      }
+      if (els.replaceBody && typeof saved.replaceBody === 'boolean') {
+        els.replaceBody.checked = saved.replaceBody;
+      }
+      var roles = saved.excludeRoles || [];
+      Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (box) {
+        box.checked = roles.indexOf(box.getAttribute('data-role')) >= 0;
+      });
+      syncInfoModeState();
+      if (saved.themeKey) { state.preferredTheme = String(saved.themeKey); }
+      return saved;
+    } catch (e) {
+      return null;
+    }
   }
 
   function sleep(ms) {
@@ -185,6 +312,7 @@
   async function resetAndReload(settings) {
     state.settings = settings;
     await api.storage.local.set({ oaWechatSettings: state.settings });
+    renderConnectionStatus();
     state.cache = Object.create(null);
     state.selected = null;
     state.render = null;
@@ -197,29 +325,54 @@
     state.pendingNotice = '';
     state.items = [];
     state.page = 1;
+    state.lastSearchError = '';
     state.renderSeq += 1;
     state.searchSeq += 1;
+    updatePreview();
     renderDocList();
     updatePager();
     updateNotes(null);
     updateButtons();
     updateSelectedVisibility();
+    if (els.token && state.settings.authMode !== 'oauth') { els.token.value = state.settings.token; }
     await refreshThemes();
     var ok = await search(1);
-    if (!ok) { throw new Error('OA 已连接，但稿件列表加载失败，请检查授权权限或搜索条件。'); }
+    if (!ok) {
+      if (!hasSettings()) { throw new Error('请先填写 OA 地址并完成登录授权或填写令牌。'); }
+      if (state.lastSearchError) {
+        throw new Error('OA 已连接，但稿件列表加载失败：' + state.lastSearchError);
+      }
+      throw new Error('OA 已连接，但稿件列表加载失败，请检查授权权限或搜索条件。');
+    }
   }
 
   async function saveSettings() {
     var base = normalizeBase(els.baseUrl.value);
     var token = String(els.token.value || '').trim();
-    if (!token) { throw new Error('请填写 API 令牌，或点击「登录 OA 授权」。'); }
     var permitted = await ensureOriginPermission(base);
     if (!permitted) {
       throw new Error('未授予扩展访问 ' + base + ' 的权限，无法连接 OA。请重新保存并在提示中允许站点访问。');
     }
+    var sameBase = base === state.settings.baseUrl;
+    if (!token) {
+      if (state.settings.authMode === 'oauth' && sameBase && (state.settings.refreshToken || state.settings.token)) {
+        await resetAndReload(Object.assign({}, state.settings, { baseUrl: base }));
+        return true;
+      }
+      // 首次安装或只改站点地址时允许先落盘地址，避免与权限/令牌失败混淆。
+      state.settings = {
+        baseUrl: base, token: '', refreshToken: '', accessExpiresAt: 0, authMode: 'token'
+      };
+      await api.storage.local.set({ oaWechatSettings: state.settings });
+      renderConnectionStatus();
+      updateSetupWarning();
+      setSettingsStatus('已保存站点地址；请点击「登录 OA 授权」或填写 API 令牌完成连接。');
+      return false;
+    }
     await resetAndReload({
       baseUrl: base, token: token, refreshToken: '', accessExpiresAt: 0, authMode: 'token'
     });
+    return true;
   }
 
   function applyOAuthPayload(payload) {
@@ -231,7 +384,16 @@
     return true;
   }
 
-  async function refreshOAuthToken() {
+  async function clearOAuthState() {
+    state.settings.token = '';
+    state.settings.refreshToken = '';
+    state.settings.accessExpiresAt = 0;
+    try { await api.storage.local.set({ oaWechatSettings: state.settings }); } catch (e) { /* 忽略本地清理失败 */ }
+    renderConnectionStatus();
+    updateSetupWarning();
+  }
+
+  async function performRefreshOAuthToken() {
     if (!state.settings.refreshToken) {
       throw new Error('OA 授权已过期或未完成，请在设置中重新登录 OA 授权。');
     }
@@ -257,88 +419,121 @@
     var payload = {};
     try { payload = await response.json(); } catch (e) { payload = {}; }
     if (!response.ok || !applyOAuthPayload(payload)) {
+      await clearOAuthState();
       throw new Error('OA 授权已失效，请在设置中重新登录 OA 授权。');
     }
     await api.storage.local.set({ oaWechatSettings: state.settings });
+    renderConnectionStatus();
+    return state.settings;
+  }
+
+  function refreshOAuthToken() {
+    // single-flight：并发 401/临期请求共用同一次刷新，避免刷新令牌轮换复用被服务端吊销整族。
+    if (!state.oauthRefreshPromise) {
+      state.oauthRefreshPromise = performRefreshOAuthToken().finally(function () {
+        state.oauthRefreshPromise = null;
+      });
+    }
+    return state.oauthRefreshPromise;
   }
 
   async function loginWithOAuth() {
-    var base = normalizeBase(els.baseUrl.value);
-    var permitted = await ensureOriginPermission(base);
-    if (!permitted) {
-      throw new Error('未授予扩展访问 ' + base + ' 的权限，无法连接 OA。');
+    if (state.oauthBusy) { return; }
+    state.oauthBusy = true;
+    if (els.oauthLogin) {
+      els.oauthLogin.disabled = true;
+      els.oauthLogin.setAttribute('aria-busy', 'true');
     }
-    setSettingsStatus('正在发起 OA 授权...');
-    var body = new URLSearchParams();
-    body.append('client_id', OAUTH_CLIENT_ID);
-    body.append('scope', OAUTH_SCOPE);
-    var response;
     try {
-      response = await fetch(base + '/oauth/device_authorization', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'Accept': 'application/json'
-        },
-        body: body.toString(),
-        credentials: 'omit',
-        cache: 'no-store'
-      });
-    } catch (e) {
-      throw new Error('无法连接 OA，请检查地址、网络与扩展站点权限。');
-    }
-    var grant = {};
-    try { grant = await response.json(); } catch (e) { grant = {}; }
-    if (!response.ok || !grant.device_code || !grant.user_code) {
-      throw new Error(grant.error_description || '发起授权失败，请确认 OA 已登记扩展客户端。');
-    }
-    var verifyUrl = grant.verification_uri || (base + '/oauth/device');
-    var openUrl = verifyUrl + (verifyUrl.indexOf('?') >= 0 ? '&' : '?') + 'user_code=' +
-      encodeURIComponent(grant.user_code);
-    try {
-      if (api.tabs && api.tabs.create) { await api.tabs.create({ url: openUrl }); }
-    } catch (e) { /* 打不开标签页时仍提示用户码 */ }
-    setSettingsStatus('已打开授权页，请核对授权码 ' + grant.user_code + ' 并点击「允许授权」；完成后自动继续。');
-    var interval = Math.max(Number(grant.interval || 5), 2) * 1000;
-    var deadline = Date.now() + Number(grant.expires_in || 600) * 1000;
-    while (Date.now() < deadline) {
-      await sleep(interval);
-      var poll = new URLSearchParams();
-      poll.append('grant_type', 'urn:ietf:params:oauth:grant-type:device_code');
-      poll.append('client_id', OAUTH_CLIENT_ID);
-      poll.append('device_code', grant.device_code);
-      var pollResponse;
+      var base = normalizeBase(els.baseUrl.value);
+      var permitted = await ensureOriginPermission(base);
+      if (!permitted) {
+        throw new Error('未授予扩展访问 ' + base + ' 的权限，无法连接 OA。');
+      }
+      // 关键修复：先把站点地址落盘并清空旧令牌，授权成功后业务 API 才能直接发起请求。
+      state.settings = {
+        baseUrl: base, token: '', refreshToken: '', accessExpiresAt: 0, authMode: 'oauth'
+      };
+      await api.storage.local.set({ oaWechatSettings: state.settings });
+      renderConnectionStatus();
+      setSettingsStatus('正在发起 OA 授权...');
+      var body = new URLSearchParams();
+      body.append('client_id', OAUTH_CLIENT_ID);
+      body.append('scope', OAUTH_SCOPE);
+      var response;
       try {
-        pollResponse = await fetch(base + '/oauth/token', {
+        response = await fetch(base + '/oauth/device_authorization', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
             'Accept': 'application/json'
           },
-          body: poll.toString(),
+          body: body.toString(),
           credentials: 'omit',
           cache: 'no-store'
         });
-      } catch (e) { continue; }
-      var payload = {};
-      try { payload = await pollResponse.json(); } catch (e) { payload = {}; }
-      if (pollResponse.ok && payload.access_token) {
-        applyOAuthPayload(payload);
-        await resetAndReload(state.settings);
-        els.token.value = '';
-        setSettingsStatus('已通过 OA 授权并连接。', 'ok');
-        els.setupWarning.hidden = true;
-        setSettingsView(false);
-        return;
+      } catch (e) {
+        throw new Error('无法连接 OA，请检查地址、网络与扩展站点权限。');
       }
-      var errCode = payload.error || '';
-      if (errCode === 'authorization_pending') { continue; }
-      if (errCode === 'slow_down') { interval += 2000; continue; }
-      if (errCode === 'access_denied') { throw new Error('已拒绝授权。'); }
-      if (errCode === 'expired_token') { throw new Error('授权码已过期，请重试。'); }
-      throw new Error(payload.error_description || '授权失败，请重试。');
+      var grant = {};
+      try { grant = await response.json(); } catch (e) { grant = {}; }
+      if (!response.ok || !grant.device_code || !grant.user_code) {
+        throw new Error(grant.error_description || '发起授权失败，请确认 OA 已登记扩展客户端。');
+      }
+      var verifyUrl = grant.verification_uri || (base + '/oauth/device');
+      var openUrl = verifyUrl + (verifyUrl.indexOf('?') >= 0 ? '&' : '?') + 'user_code=' +
+        encodeURIComponent(grant.user_code);
+      try {
+        if (api.tabs && api.tabs.create) { await api.tabs.create({ url: openUrl }); }
+      } catch (e) { /* 打不开标签页时仍提示用户码 */ }
+      setSettingsStatus('已打开授权页，请核对授权码 ' + grant.user_code + ' 并点击「允许授权」；完成后自动继续。');
+      var interval = Math.max(Number(grant.interval || 5), 2) * 1000;
+      var deadline = Date.now() + Number(grant.expires_in || 600) * 1000;
+      while (Date.now() < deadline) {
+        await sleep(interval);
+        var poll = new URLSearchParams();
+        poll.append('grant_type', 'urn:ietf:params:oauth:grant-type:device_code');
+        poll.append('client_id', OAUTH_CLIENT_ID);
+        poll.append('device_code', grant.device_code);
+        var pollResponse;
+        try {
+          pollResponse = await fetch(base + '/oauth/token', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+              'Accept': 'application/json'
+            },
+            body: poll.toString(),
+            credentials: 'omit',
+            cache: 'no-store'
+          });
+        } catch (e) { continue; }
+        var payload = {};
+        try { payload = await pollResponse.json(); } catch (e) { payload = {}; }
+        if (pollResponse.ok && payload.access_token) {
+          applyOAuthPayload(payload);
+          await resetAndReload(state.settings);
+          els.token.value = '';
+          setSettingsStatus('已通过 OA 授权并连接。', 'ok');
+          updateSetupWarning();
+          setSettingsView(false);
+          return;
+        }
+        var errCode = payload.error || '';
+        if (errCode === 'authorization_pending') { continue; }
+        if (errCode === 'slow_down') { interval += 2000; continue; }
+        if (errCode === 'access_denied') { throw new Error('已拒绝授权。'); }
+        if (errCode === 'expired_token') { throw new Error('授权码已过期，请重试。'); }
+        throw new Error(payload.error_description || '授权失败，请重试。');
+      }
+      throw new Error('等待授权超时，请重试。');
+    } finally {
+      state.oauthBusy = false;
+      if (els.oauthLogin) {
+        els.oauthLogin.disabled = false;
+        els.oauthLogin.removeAttribute('aria-busy');
+      }
     }
-    throw new Error('等待授权超时，请重试。');
   }
 
   async function apiRequest(path, options) {
@@ -386,6 +581,12 @@
           throw new Error('OA 未收到 Authorization 头，请联系管理员检查 Apache 的 WSGIPassAuthorization On。');
         }
         throw new Error('授权或令牌无效，请在设置中更新或重新登录。');
+      }
+      if (response.status === 403) {
+        if (message && (message.indexOf('scope') >= 0 || message.indexOf('权限') >= 0)) {
+          throw new Error('当前账号或授权缺少所需权限：' + message);
+        }
+        throw new Error('当前账号缺少访问权限：' + (message || '请联系管理员检查身份组的稿件查看/编辑或检索权限。'));
       }
       throw new Error(message || ('请求失败（HTTP ' + response.status + '）。'));
     }
@@ -474,6 +675,7 @@
     if (status !== '') { params.append('status', status); }
     setListStatus('正在搜索稿件…');
     els.resultCount.textContent = '正在加载…';
+    state.lastSearchError = '';
     try {
       var payload = await apiRequest('/api/v1/docs?' + params.toString());
       if (seq !== state.searchSeq) { return false; }
@@ -484,9 +686,12 @@
         state.render = null;
         state.renderKey = '';
         state.renderSeq += 1;
+        state.paragraphSignature = '';
         els.selectedTitle.textContent = '未选择';
         updateNotes(null);
         updateSelectedVisibility();
+        updatePreview();
+        saveWorkspaceState();
       }
       renderDocList();
       updatePager();
@@ -497,8 +702,9 @@
       return true;
     } catch (error) {
       if (seq === state.searchSeq) {
+        state.lastSearchError = error.message || '搜索失败。';
         els.resultCount.textContent = '加载失败';
-        setListStatus(error.message || '搜索失败。', 'error');
+        setListStatus(state.lastSearchError, 'error');
       }
       return false;
     }
@@ -506,24 +712,42 @@
 
   async function refreshThemes() {
     if (!hasSettings()) { return; }
-    var payload = await apiRequest('/api/v1/themes');
-    var items = (payload.data && payload.data.items) || [];
-    var current = els.themeSelect.value;
-    els.themeSelect.textContent = '';
-    var auto = document.createElement('option');
-    auto.value = '';
-    auto.textContent = '自动匹配';
-    els.themeSelect.appendChild(auto);
-    var seen = {};
-    items.forEach(function (item) {
-      seen[item.key] = true;
-      var option = document.createElement('option');
-      option.value = item.key;
-      option.textContent = item.label || item.key;
-      els.themeSelect.appendChild(option);
-    });
-    if (current && seen[current]) { els.themeSelect.value = current; }
-    else { els.themeSelect.value = ''; }
+    if (state.refreshThemesBusy) { return; }
+    state.refreshThemesBusy = true;
+    if (els.refreshThemes) {
+      els.refreshThemes.disabled = true;
+      els.refreshThemes.setAttribute('aria-busy', 'true');
+      els.refreshThemes.textContent = '正在刷新…';
+    }
+    try {
+      var payload = await apiRequest('/api/v1/themes');
+      var items = (payload.data && payload.data.items) || [];
+      var current = els.themeSelect.value || state.preferredTheme || '';
+      els.themeSelect.textContent = '';
+      var auto = document.createElement('option');
+      auto.value = '';
+      auto.textContent = '自动匹配';
+      els.themeSelect.appendChild(auto);
+      var seen = {};
+      items.forEach(function (item) {
+        seen[item.key] = true;
+        var option = document.createElement('option');
+        option.value = item.key;
+        option.textContent = item.label || item.key;
+        if (item.summary) { option.title = item.summary; }
+        els.themeSelect.appendChild(option);
+      });
+      if (current && seen[current]) { els.themeSelect.value = current; }
+      else { els.themeSelect.value = ''; }
+      state.preferredTheme = els.themeSelect.value;
+    } finally {
+      state.refreshThemesBusy = false;
+      if (els.refreshThemes) {
+        els.refreshThemes.disabled = false;
+        els.refreshThemes.removeAttribute('aria-busy');
+        els.refreshThemes.textContent = '刷新主题';
+      }
+    }
   }
 
   function updateNotes(data) {
@@ -640,37 +864,194 @@
     return removed;
   }
 
-  function renderParagraphs() {
-    if (!els.paragraphList) { return; }
+  function styleIsCustomized(item) {
+    if (!item) { return false; }
+    if (typeof item.customized === 'boolean') { return item.customized; }
+    return item.group === 'keyword' || item.kind === 'marker';
+  }
+
+  function orderedStyleCatalog(items) {
+    var custom = [];
+    var base = [];
+    (items || []).forEach(function (item) {
+      if (!item || !item.key) { return; }
+      if (styleIsCustomized(item)) { custom.push(item); } else { base.push(item); }
+    });
+    return custom.concat(base);
+  }
+
+  function catalogStyleLabel(styleKey) {
+    var label = styleKey;
+    (state.styleCatalog || []).forEach(function (item) {
+      if (item && item.key === styleKey) { label = item.label || item.key; }
+    });
+    return label;
+  }
+
+  function updateStyleHint() {
+    if (!els.styleHint) { return; }
+    if (!state.activeStyleKey) {
+      els.styleHint.textContent = '点选快捷样式后，点击段落即可套用';
+    } else {
+      els.styleHint.textContent = '已选「' + catalogStyleLabel(state.activeStyleKey) +
+        '」：点击段落套用，再点取消';
+    }
+    if (els.paragraphList) {
+      els.paragraphList.classList.toggle('paragraph-list--picking', Boolean(state.activeStyleKey));
+    }
+  }
+
+  function renderStyleChips() {
+    if (!els.styleChips) { return; }
+    var catalog = orderedStyleCatalog(state.styleCatalog);
+    if (state.activeStyleKey && catalog.every(function (item) {
+      return item.key !== state.activeStyleKey;
+    })) {
+      state.activeStyleKey = '';
+    }
+    if (els.stylePalette) { els.stylePalette.hidden = !catalog.length; }
+    els.styleChips.textContent = '';
+    if (!catalog.length) { updateStyleHint(); return; }
+    var filter = String(state.styleFilter || '').trim().toLowerCase();
+    var items = catalog.filter(function (item) {
+      if (!filter) { return true; }
+      return String(item.label || '').toLowerCase().indexOf(filter) >= 0 ||
+        String(item.key || '').toLowerCase().indexOf(filter) >= 0;
+    });
+    if (!items.length) {
+      var empty = document.createElement('span');
+      empty.className = 'style-palette-empty';
+      empty.textContent = '没有匹配的样式。';
+      els.styleChips.appendChild(empty);
+      updateStyleHint();
+      return;
+    }
+    items.forEach(function (item) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'style-chip' + (styleIsCustomized(item) ? ' style-chip--custom' : '') +
+        (item.key === state.activeStyleKey ? ' style-chip--active' : '');
+      chip.textContent = item.label || item.key;
+      chip.title = (styleIsCustomized(item) ? '已定制样式' : '基础样式') + '：' + (item.label || item.key);
+      chip.setAttribute('aria-pressed', item.key === state.activeStyleKey ? 'true' : 'false');
+      chip.addEventListener('click', function () { setActiveStyle(item.key); });
+      els.styleChips.appendChild(chip);
+    });
+    updateStyleHint();
+  }
+
+  function setActiveStyle(styleKey) {
+    state.activeStyleKey = state.activeStyleKey === styleKey ? '' : styleKey;
+    renderStyleChips();
+  }
+
+  function applyActiveStyle(blockId) {
+    if (!state.activeStyleKey || !state.selected || !blockId) { return; }
+    if (!(state.styleCatalog || []).some(function (item) {
+      return item && item.key === state.activeStyleKey;
+    })) {
+      state.activeStyleKey = '';
+      renderStyleChips();
+      return;
+    }
+    state.blockStyles[blockId] = state.activeStyleKey;
+    // 快捷套用时自动恢复输出，避免样式套到已隐藏段落上无法生效。
+    delete state.excludedBlocks[blockId];
+    var block = null;
+    (state.blocks || []).forEach(function (item) {
+      if (item && item.id === blockId) { block = item; }
+    });
+    updateParagraphRow(block || { id: blockId });
+    updateParagraphCounts();
+    setStatus('已将「' + catalogStyleLabel(state.activeStyleKey) + '」套用到段落 #' +
+      (((block && block.index) || 0) + 1) + '。', 'ok');
+    scheduleRenderSelected();
+  }
+
+  function paragraphSignature() {
+    var blocks = state.blocks || [];
+    var catalog = state.styleCatalog || [];
+    return blocks.map(function (block) {
+      return block && block.id
+        ? (block.id + ':' + String(block.index || 0) + ':' + String(block.auto_label || ''))
+        : '';
+    }).join('|') + '#' + catalog.map(function (item) {
+      return item && item.key
+        ? (item.key + ':' + String(item.label || '') + ':' + (styleIsCustomized(item) ? '1' : '0'))
+        : '';
+    }).join(',');
+  }
+
+  function updateParagraphCounts() {
     var manualCount = Object.keys(state.blockStyles).length;
     var excludedCount = Object.keys(state.excludedBlocks).length;
     if (els.manualStyleCount) { els.manualStyleCount.textContent = String(manualCount); }
     if (els.resetBlockStyles) { els.resetBlockStyles.disabled = manualCount === 0; }
     if (els.restoreExcluded) { els.restoreExcluded.disabled = excludedCount === 0; }
-    els.paragraphList.textContent = '';
+  }
+
+  function updateParagraphRow(block) {
+    if (!els.paragraphList || !block || !block.id) { return; }
+    var row = els.paragraphList.querySelector('.paragraph-item[data-block-id="' + block.id + '"]');
+    if (!row) { return; }
+    var manual = Boolean(state.blockStyles[block.id]);
+    var excluded = Boolean(state.excludedBlocks[block.id]);
+    row.classList.toggle('paragraph-item--manual', manual);
+    row.classList.toggle('paragraph-item--hidden', excluded);
+    var toggle = row.querySelector('.paragraph-toggle input');
+    if (toggle) { toggle.checked = !excluded; }
+    var excludedBadge = row.querySelector('.badge-excluded');
+    if (excludedBadge) { excludedBadge.hidden = !excluded; }
+    var select = row.querySelector('.paragraph-controls select');
+    if (select) {
+      var autoOption = select.querySelector('option[value=""]');
+      if (autoOption) { autoOption.textContent = '自动：' + (block.auto_label || '正文'); }
+      var targetValue = manual ? state.blockStyles[block.id] : '';
+      select.value = targetValue;
+      if (select.value !== targetValue) { select.value = ''; }
+    }
+    var manualBadge = row.querySelector('.badge-manual');
+    if (manualBadge) { manualBadge.hidden = !manual; }
+    var resetButton = row.querySelector('.paragraph-reset');
+    if (resetButton) { resetButton.hidden = !manual; }
+  }
+
+  function updateAllParagraphRows() {
+    (state.blocks || []).forEach(updateParagraphRow);
+    updateParagraphCounts();
+  }
+
+  function renderParagraphs() {
+    if (!els.paragraphList) { return; }
+    updateParagraphCounts();
     var blocks = state.blocks || [];
     if (!blocks.length) {
+      state.paragraphSignature = '';
+      els.paragraphList.textContent = '';
       var empty = document.createElement('div');
       empty.className = 'paragraph-empty';
       empty.textContent = state.render ? '本稿没有可手动设置样式的段落。' : '正在生成段落样式…';
       els.paragraphList.appendChild(empty);
       return;
     }
-    var paragraphStyles = [];
-    var keywordStyles = [];
-    (state.styleCatalog || []).forEach(function (item) {
-      if (!item) { return; }
-      if (item.group === 'keyword' || item.kind === 'marker') {
-        keywordStyles.push(item);
-      } else {
-        paragraphStyles.push(item);
-      }
-    });
+    var signature = paragraphSignature();
+    // 同一批段落仅局部更新卡片状态，避免整表重建导致滚动位置与焦点丢失。
+    if (signature && signature === state.paragraphSignature &&
+        els.paragraphList.querySelector('.paragraph-item')) {
+      updateAllParagraphRows();
+      return;
+    }
+    state.paragraphSignature = signature;
+    els.paragraphList.textContent = '';
+    var orderedStyles = orderedStyleCatalog(state.styleCatalog);
+    var customStyles = orderedStyles.filter(styleIsCustomized);
+    var baseStyles = orderedStyles.filter(function (item) { return !styleIsCustomized(item); });
     blocks.forEach(function (block) {
       if (!block || !block.id) { return; }
       var manual = Boolean(state.blockStyles[block.id]);
       var excluded = Boolean(state.excludedBlocks[block.id]);
       var row = document.createElement('div');
+      row.setAttribute('data-block-id', block.id);
       row.className = 'paragraph-item' +
         (manual ? ' paragraph-item--manual' : '') +
         (excluded ? ' paragraph-item--hidden' : '');
@@ -685,12 +1066,11 @@
       text.title = block.text || '';
       head.appendChild(idx);
       head.appendChild(text);
-      if (excluded) {
-        var excludedBadge = document.createElement('span');
-        excludedBadge.className = 'badge-excluded';
-        excludedBadge.textContent = '已排除';
-        head.appendChild(excludedBadge);
-      }
+      var excludedBadge = document.createElement('span');
+      excludedBadge.className = 'badge-excluded';
+      excludedBadge.textContent = '已排除';
+      excludedBadge.hidden = !excluded;
+      head.appendChild(excludedBadge);
       var toggleLabel = document.createElement('label');
       toggleLabel.className = 'paragraph-toggle';
       var toggle = document.createElement('input');
@@ -730,27 +1110,33 @@
         });
         select.appendChild(group);
       }
-      addGroup('基础段落', paragraphStyles);
-      addGroup('关键词样式', keywordStyles);
+      addGroup('已定制样式', customStyles);
+      addGroup('基础样式', baseStyles);
       select.value = manual ? state.blockStyles[block.id] : '';
       if (select.value !== (manual ? state.blockStyles[block.id] : '')) { select.value = ''; }
       select.addEventListener('change', function () {
         setBlockStyle(block.id, select.value);
       });
       controls.appendChild(select);
-      if (manual) {
-        var badge = document.createElement('span');
-        badge.className = 'badge-manual';
-        badge.textContent = '手动';
-        controls.appendChild(badge);
-        var reset = document.createElement('button');
-        reset.type = 'button';
-        reset.className = 'btn btn-subtle theme-secondary btn-sm';
-        reset.textContent = '恢复自动';
-        reset.addEventListener('click', function () { setBlockStyle(block.id, ''); });
-        controls.appendChild(reset);
-      }
+      var badge = document.createElement('span');
+      badge.className = 'badge-manual';
+      badge.textContent = '手动';
+      badge.hidden = !manual;
+      controls.appendChild(badge);
+      var reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'btn btn-subtle theme-secondary btn-sm paragraph-reset';
+      reset.textContent = '恢复自动';
+      reset.hidden = !manual;
+      reset.addEventListener('click', function () { setBlockStyle(block.id, ''); });
+      controls.appendChild(reset);
       row.appendChild(controls);
+      row.addEventListener('click', function (event) {
+        if (!state.activeStyleKey) { return; }
+        if (event.target && event.target.closest &&
+            event.target.closest('select, option, button, input, label')) { return; }
+        applyActiveStyle(block.id);
+      });
       els.paragraphList.appendChild(row);
     });
   }
@@ -762,7 +1148,18 @@
     els.selectedTitle.textContent = (data && data.title) ||
       (state.selected && state.selected.title) ||
       ('稿件 #' + (state.selected ? state.selected.id : ''));
+    renderStyleChips();
     renderParagraphs();
+    updatePreview();
+  }
+
+  function scheduleRenderSelected() {
+    if (state.renderTimer) { window.clearTimeout(state.renderTimer); }
+    setStatus('正在更新排版…');
+    state.renderTimer = window.setTimeout(function () {
+      state.renderTimer = null;
+      renderSelected();
+    }, 260);
   }
 
   function setBlockStyle(blockId, styleKey) {
@@ -772,15 +1169,20 @@
     } else {
       delete state.blockStyles[blockId];
     }
-    renderParagraphs();
-    renderSelected();
+    var block = null;
+    (state.blocks || []).forEach(function (item) {
+      if (item && item.id === blockId) { block = item; }
+    });
+    updateParagraphRow(block || { id: blockId });
+    updateParagraphCounts();
+    scheduleRenderSelected();
   }
 
   function resetAllBlockStyles() {
     if (!Object.keys(state.blockStyles).length) { return; }
     state.blockStyles = Object.create(null);
-    renderParagraphs();
-    renderSelected();
+    updateAllParagraphRows();
+    scheduleRenderSelected();
   }
 
   function setBlockIncluded(blockId, included) {
@@ -790,15 +1192,56 @@
     } else {
       state.excludedBlocks[blockId] = true;
     }
-    renderParagraphs();
-    renderSelected();
+    var block = null;
+    (state.blocks || []).forEach(function (item) {
+      if (item && item.id === blockId) { block = item; }
+    });
+    updateParagraphRow(block || { id: blockId });
+    updateParagraphCounts();
+    scheduleRenderSelected();
   }
 
   function restoreAllExcluded() {
     if (!Object.keys(state.excludedBlocks).length) { return; }
     state.excludedBlocks = Object.create(null);
-    renderParagraphs();
-    renderSelected();
+    updateAllParagraphRows();
+    scheduleRenderSelected();
+  }
+
+  function updatePreview() {
+    if (!els.previewFrame) { return; }
+    if (!state.previewOpen) { return; }
+    var data = null;
+    if (state.selected && state.render) {
+      try {
+        if (state.renderKey === renderCacheKey()) { data = state.render; }
+      } catch (e) { data = null; }
+    }
+    if (!data || !data.body_html) {
+      els.previewFrame.srcdoc = '<!doctype html><meta charset="utf-8">' +
+        '<body style="margin:0;padding:16px;color:#6c757d;font:13px/1.6 sans-serif;">' +
+        '正在生成正文预览…</body>';
+      return;
+    }
+    var doc = '<!doctype html><html><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '</head><body style="margin:0;padding:16px;background:#ffffff;">' +
+      data.body_html + '</body></html>';
+    els.previewFrame.srcdoc = doc;
+    if (els.previewHint) {
+      var label = data.theme && data.theme.label ? ('主题：' + data.theme.label) : '与插入编辑器后的排版一致';
+      els.previewHint.textContent = label;
+    }
+  }
+
+  function setPreviewOpen(open) {
+    state.previewOpen = Boolean(open);
+    if (els.previewBox) { els.previewBox.hidden = !state.previewOpen; }
+    if (els.togglePreview) {
+      els.togglePreview.setAttribute('aria-expanded', state.previewOpen ? 'true' : 'false');
+      els.togglePreview.textContent = state.previewOpen ? '收起预览' : '预览正文';
+    }
+    updatePreview();
   }
 
   function setActiveTab(tab) {
@@ -818,13 +1261,20 @@
     state.renderSeq += 1;
     state.blocks = [];
     state.styleCatalog = [];
+    state.paragraphSignature = '';
+    state.activeStyleKey = '';
+    state.styleFilter = '';
     state.blockStyles = Object.create(null);
     state.excludedBlocks = Object.create(null);
     state.pendingNotice = '';
+    if (els.styleSearch) { els.styleSearch.value = ''; }
+    renderStyleChips();
     updateNotes(null);
     updateButtons();
     updateSelectedVisibility();
+    updatePreview();
     renderDocList();
+    saveWorkspaceState();
   }
 
   async function requestRender(baseParams, overrides, excludedBlocks) {
@@ -915,6 +1365,8 @@
         state.renderKey = '';
         state.blocks = [];
         state.styleCatalog = [];
+        state.activeStyleKey = '';
+        renderStyleChips();
         updateNotes(null);
         renderParagraphs();
         setStatus(error.message || '排版生成失败。', 'error');
@@ -934,9 +1386,14 @@
     state.renderSeq += 1;
     state.blocks = [];
     state.styleCatalog = [];
+    state.paragraphSignature = '';
+    state.activeStyleKey = '';
+    state.styleFilter = '';
     state.blockStyles = Object.create(null);
     state.excludedBlocks = Object.create(null);
     state.pendingNotice = '';
+    if (els.styleSearch) { els.styleSearch.value = ''; }
+    renderStyleChips();
     setActiveTab('layout');
     updateSelectedMeta();
     els.selectedTitle.textContent = item.title || ('稿件 #' + item.id);
@@ -945,6 +1402,8 @@
     updateNotes(null);
     updateButtons();
     renderParagraphs();
+    updatePreview();
+    saveWorkspaceState();
     renderSelected();
   }
 
@@ -1004,6 +1463,13 @@
         }
       }
       var replace = els.replaceBody.checked;
+      if (part === 'body' && replace) {
+        var confirmed = window.confirm('确认用当前排版整篇替换编辑器中的正文？此操作会覆盖原正文。');
+        if (!confirmed) {
+          setStatus('已取消替换正文。', '');
+          return;
+        }
+      }
       var tab = await activeEditorTab();
       var response = await api.tabs.sendMessage(tab.id, {
         type: 'OA_WECHAT_INSERT',
@@ -1092,13 +1558,25 @@
     }
     els.settingsForm.addEventListener('submit', function (event) {
       event.preventDefault();
+      if (els.saveSettingsBtn) {
+        els.saveSettingsBtn.disabled = true;
+        els.saveSettingsBtn.setAttribute('aria-busy', 'true');
+        els.saveSettingsBtn.textContent = '正在保存…';
+      }
       setSettingsStatus('正在连接...');
-      saveSettings().then(function () {
+      saveSettings().then(function (connected) {
+        if (!connected) { return; }
         setSettingsStatus('连接设置已保存。', 'ok');
-        els.setupWarning.hidden = true;
+        updateSetupWarning();
         setSettingsView(false);
       }).catch(function (error) {
         setSettingsStatus(error.message || '连接失败。', 'error');
+      }).finally(function () {
+        if (els.saveSettingsBtn) {
+          els.saveSettingsBtn.disabled = false;
+          els.saveSettingsBtn.removeAttribute('aria-busy');
+          els.saveSettingsBtn.textContent = '保存并连接';
+        }
       });
     });
     if (els.oauthLogin) {
@@ -1109,6 +1587,25 @@
         }).catch(function (error) {
           setSettingsStatus(error.message || '授权失败。', 'error');
         });
+      });
+    }
+    if (els.oauthLogout) {
+      els.oauthLogout.addEventListener('click', function () {
+        state.settings = {
+          baseUrl: state.settings.baseUrl, token: '', refreshToken: '', accessExpiresAt: 0, authMode: 'token'
+        };
+        if (els.token) { els.token.value = ''; }
+        api.storage.local.set({ oaWechatSettings: state.settings }).then(function () {
+          renderConnectionStatus();
+          updateSetupWarning();
+          updateSelectedVisibility();
+          setSettingsStatus('已退出 OA 授权，可重新登录或填写 API 令牌。');
+        });
+      });
+    }
+    if (els.togglePreview) {
+      els.togglePreview.addEventListener('click', function () {
+        setPreviewOpen(!state.previewOpen);
       });
     }
     els.searchBtn.addEventListener('click', function () { search(1); });
@@ -1123,17 +1620,31 @@
         setListStatus(error.message || '主题列表加载失败。', 'error');
       });
     });
-    els.themeSelect.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
+    els.themeSelect.addEventListener('change', function () {
+      state.preferredTheme = els.themeSelect.value;
+      saveWorkspaceState();
+      if (state.selected) { renderSelected(); }
+    });
     els.stripMarkers.addEventListener('change', function () {
       syncInfoModeState();
+      saveWorkspaceState();
       if (state.selected) { renderSelected(); }
     });
     if (els.infoMode) {
-      els.infoMode.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
+      els.infoMode.addEventListener('change', function () {
+        saveWorkspaceState();
+        if (state.selected) { renderSelected(); }
+      });
+    }
+    if (els.replaceBody) {
+      els.replaceBody.addEventListener('change', saveWorkspaceState);
     }
     syncInfoModeState();
     Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (box) {
-      box.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
+      box.addEventListener('change', function () {
+        saveWorkspaceState();
+        if (state.selected) { renderSelected(); }
+      });
     });
     if (els.backToList) {
       els.backToList.addEventListener('click', closeArticle);
@@ -1149,6 +1660,12 @@
     }
     if (els.restoreExcluded) {
       els.restoreExcluded.addEventListener('click', restoreAllExcluded);
+    }
+    if (els.styleSearch) {
+      els.styleSearch.addEventListener('input', function () {
+        state.styleFilter = els.styleSearch.value || '';
+        renderStyleChips();
+      });
     }
     els.insertTitle.addEventListener('click', function () { insertPart('title'); });
     els.insertBody.addEventListener('click', function () { insertPart('body'); });
@@ -1180,9 +1697,14 @@
     } catch (error) {
       setSettingsStatus('读取设置失败。', 'error');
     }
+    var savedWorkspace = null;
+    try {
+      savedWorkspace = await loadWorkspaceState();
+    } catch (error) { savedWorkspace = null; }
+    renderConnectionStatus();
+    updateSetupWarning();
     if (!hasSettings()) {
       setSettingsView(true);
-      els.setupWarning.hidden = false;
       updatePager();
       updateButtons();
       updateSelectedVisibility();
@@ -1208,7 +1730,15 @@
     }
     refreshEditorStatus();
     var ok = await search(1);
-    if (!ok) { setListStatus('稿件列表加载失败，请检查设置或稍后重试。', 'error'); }
+    if (!ok) {
+      setListStatus(state.lastSearchError || '稿件列表加载失败，请检查设置或稍后重试。', 'error');
+    } else if (savedWorkspace && savedWorkspace.selectedDocId) {
+      var restored = null;
+      state.items.forEach(function (item) {
+        if (item && item.id === savedWorkspace.selectedDocId) { restored = item; }
+      });
+      if (restored) { selectDoc(restored); }
+    }
   }
 
   init();

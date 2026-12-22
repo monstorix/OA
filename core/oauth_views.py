@@ -259,15 +259,27 @@ def device(request):
             code = ""
     if code:
         preview = oauth.preview_device(code)
-    scope_items = _scope_items(
-        parse_scopes(preview.scopes) if preview is not None else []
-    )
+    requested_items: list[dict] = []
+    scope_items: list[dict] = []
+    scope_block_reason = ""
+    if preview is not None:
+        requested = parse_scopes(preview.scopes)
+        requested_items = _scope_items(requested)
+        effective = oauth.effective_scopes(preview.client, requested, request.user)
+        scope_items = _scope_items(effective)
+        if not effective:
+            scope_block_reason = (
+                "当前账号没有可用于该应用的接口权限，请联系管理员检查身份组的"
+                "稿件查看/编辑或检索权限后再授权。"
+            )
     return render(request, "oauth/device.html", {
         "message": message,
         "danger": danger,
         "user_code": code,
         "preview": preview,
+        "requested_items": requested_items,
         "scope_items": scope_items,
+        "scope_block_reason": scope_block_reason,
         "range_summary": _range_summary(request.user) if preview is not None else "",
     })
 

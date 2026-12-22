@@ -90,6 +90,24 @@
           </div>
 
           <div class="row g-3 mt-2">
+            <div class="col-12 md:col-4">
+              <label class="form-label" for="styleDescription">方案说明</label>
+              <input class="form-control form-control-sm" id="styleDescription" name="description"
+                     type="text" maxlength="200" value="{{ form.description }}">
+            </div>
+            <div class="col-12 md:col-4">
+              <label class="form-label" for="styleBasis">排版依据</label>
+              <input class="form-control form-control-sm" id="styleBasis" name="basis"
+                     type="text" maxlength="200" value="{{ form.basis }}">
+            </div>
+            <div class="col-12 md:col-4">
+              <label class="form-label" for="styleSummary">摘要</label>
+              <input class="form-control form-control-sm" id="styleSummary" name="summary"
+                     type="text" maxlength="200" value="{{ form.summary }}">
+            </div>
+          </div>
+
+          <div class="row g-3 mt-2">
             <fieldset class="col-12 md:col-6">
               <legend class="form-label mb-2">适用平台</legend>
               <div class="d-flex flex-wrap gap-3">
@@ -239,6 +257,45 @@
               </div>
             </div>
           {% endfor %}
+        </div>
+      </section>
+
+      <section class="card" id="wsComponentCard">
+        <div class="card-body">
+          <div class="mb-3">
+            <h2 class="h6 mb-0">组件外观</h2>
+            <p class="small fg-3 mb-0">预置方案与自定义主题共用同一套组件；只提供固定选项，颜色随正文基础与强调色联动。</p>
+          </div>
+          <div class="row g-3">
+            {% for field in component_fields %}
+              <div class="col-12 sm:col-6">
+                <div class="ws-component" data-component="{{ field.key }}">
+                  {% if field.kind == "table" %}
+                    <label class="form-label small" for="component_table_variant">{{ field.label }}边框</label>
+                    <select class="form-control form-control-sm" id="component_table_variant"
+                            name="component_table_variant" data-component-input>
+                      {% for option in field.variants %}
+                        <option value="{{ option.value }}"{% if option.value == field.variant %} selected{% endif %}>{{ option.label }}</option>
+                      {% endfor %}
+                    </select>
+                    <label class="form-field mt-2" for="component_table_wrap">
+                      <input class="check" id="component_table_wrap" name="component_table_wrap"
+                             type="checkbox" value="1" data-component-input{% if field.wrap %} checked{% endif %}>
+                      <span class="small">移动端横向滚动容器</span>
+                    </label>
+                  {% else %}
+                    <label class="form-label small" for="component_{{ field.key }}">{{ field.label }}</label>
+                    <select class="form-control form-control-sm" id="component_{{ field.key }}"
+                            name="component_{{ field.key }}" data-component-input>
+                      {% for option in field.options %}
+                        <option value="{{ option.value }}"{% if option.value == field.value %} selected{% endif %}>{{ option.label }}</option>
+                      {% endfor %}
+                    </select>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
         </div>
       </section>
 
@@ -492,7 +549,9 @@
       {% for s in styles %}
         <tr>
           <td>
-            <span class="d-block">{{ s.name }}</span>
+            <span class="d-block">{{ s.name }}
+              {% if s.is_preset %}<span class="badge badge-subtle theme-info">预置方案</span>{% endif %}
+            </span>
             <span class="small fg-3">{{ s.summary }}</span>
           </td>
           <td>{{ s.base_label }}</td>
@@ -528,15 +587,27 @@
                 <input type="hidden" name="style_id" value="{{ s.id }}">
                 <button type="submit" class="btn-outline theme-secondary btn-sm">{% if s.enabled %}停用{% else %}启用{% endif %}</button>
               </form>
-              <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
-                    data-confirm="确认删除主题「{{ s.name }}」？" data-danger>
-                {% csrf_token %}
-                <input type="hidden" name="action" value="delete">
-                <input type="hidden" name="style_id" value="{{ s.id }}">
-                <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除主题" aria-label="删除主题">
-                  <i class="bi bi-trash" aria-hidden="true"></i>
-                </button>
-              </form>
+              {% if s.is_preset %}
+                <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
+                      data-confirm="确认将预置方案「{{ s.name }}」恢复默认？" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="reset_preset">
+                  <input type="hidden" name="style_id" value="{{ s.id }}">
+                  <button type="submit" class="btn-outline theme-secondary btn-sm" title="恢复预置默认" aria-label="恢复预置默认">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>恢复默认
+                  </button>
+                </form>
+              {% else %}
+                <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
+                      data-confirm="确认删除主题「{{ s.name }}」？" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="style_id" value="{{ s.id }}">
+                  <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除主题" aria-label="删除主题">
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                  </button>
+                </form>
+              {% endif %}
             </div>
           </td>
         </tr>

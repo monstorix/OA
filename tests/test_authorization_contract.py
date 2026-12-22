@@ -51,7 +51,10 @@ def test_scope_permission_projection_is_single_source():
     assert authz.scopes_for_permissions({"docs.view"}) == ["docs.read", "docs.text"]
     assert authz.scopes_for_permissions({"docs.recycle.view"}) == ["docs.deleted.read"]
     assert authz.scopes_for_permissions({"rundown.use"}) == ["rundowns.read"]
-    assert authz.scopes_for_permissions({"docs.edit.any"}) == []
+    # 站内能读即允许：任一稿件阅读/编辑/检索权限都可签发稿件读取 scope。
+    for perm in ("docs.edit.own", "docs.edit.any", "search.use"):
+        assert authz.scopes_for_permissions({perm}) == ["docs.read", "docs.text"]
+    assert authz.scopes_for_permissions({"templates.manage"}) == []
     assert authz.scopes_for_permissions({"docs.view", "rundown.use"}) == [
         "docs.read", "docs.text", "rundowns.read",
     ]

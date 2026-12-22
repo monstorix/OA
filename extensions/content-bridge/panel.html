@@ -23,7 +23,7 @@
   </div>
 
   <div class="warning" id="setupWarning" hidden>
-    请先填写 OA 地址和 API 令牌。
+    请先填写 OA 地址并完成登录授权或填写 API 令牌。
   </div>
 
   <main class="workspace" id="workspaceView">
@@ -65,6 +65,8 @@
           <span class="compose-kicker" id="selectedMeta">当前稿件</span>
           <div class="selected-title" id="selectedTitle">未选择</div>
         </div>
+        <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="togglePreview"
+                aria-expanded="false" aria-controls="previewBox">预览正文</button>
         <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="refreshThemes">刷新主题</button>
       </div>
 
@@ -121,9 +123,25 @@
               <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="resetBlockStyles" disabled>恢复全部自动</button>
             </div>
           </div>
+          <div class="style-palette" id="stylePalette" hidden>
+            <div class="style-palette-head">
+              <input type="search" class="form-control form-control-sm" id="styleSearch"
+                     placeholder="搜索段落样式" aria-label="搜索段落样式" autocomplete="off">
+              <span class="panel-hint" id="styleHint">点选快捷样式后，点击段落即可套用</span>
+            </div>
+            <div class="style-chips" id="styleChips" role="group" aria-label="快捷段落样式"></div>
+          </div>
           <div class="paragraph-list" id="paragraphList"></div>
         </div>
       </div>
+
+      <section class="preview-panel" id="previewBox" hidden aria-label="正文预览">
+        <div class="preview-head">
+          <span class="preview-title">正文预览（只读）</span>
+          <span class="muted panel-small" id="previewHint">与插入编辑器后的排版一致</span>
+        </div>
+        <iframe id="previewFrame" class="preview-frame" sandbox="" title="正文预览"></iframe>
+      </section>
 
       <div class="article-footer">
         <div class="actions">
@@ -145,11 +163,16 @@
     <form id="settingsForm">
       <label class="form-label" for="baseUrl">OA 地址</label>
       <input id="baseUrl" class="form-control" type="url" placeholder="https://oa.example.com" autocomplete="off">
-      <label class="form-label" for="token">API 令牌（手工）</label>
-      <input id="token" class="form-control" type="password" placeholder="个人访问令牌，或使用下方「登录 OA 授权」" autocomplete="off">
+      <div class="settings-conn" id="settingsConn" aria-live="polite"></div>
+      <div id="manualTokenBox">
+        <label class="form-label" for="token">API 令牌（手工，备用）</label>
+        <input id="token" class="form-control" type="password" placeholder="个人访问令牌，或使用上方「登录 OA 授权」" autocomplete="off">
+        <div class="panel-hint">已使用 OA 授权时可留空；仅在需要手工令牌或排查连接时填写。</div>
+      </div>
       <div class="settings-actions">
-        <button type="submit" class="btn btn-solid theme-primary btn-sm">保存并连接</button>
+        <button type="submit" class="btn btn-solid theme-primary btn-sm" id="saveSettingsBtn">保存并连接</button>
         <button type="button" class="btn btn-outline theme-secondary btn-sm" id="oauthLogin">登录 OA 授权</button>
+        <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="oauthLogout" hidden>退出授权</button>
         <span class="status" id="settingsStatus"></span>
       </div>
     </form>

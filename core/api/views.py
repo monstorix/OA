@@ -397,6 +397,10 @@ def themes_list(request):
                 "key": row["slug"],
                 "label": row["label"],
                 "builtin": bool(row["builtin"]),
+                "description": row.get("description", ""),
+                "basis": row.get("basis", ""),
+                "summary": row.get("summary", ""),
+                "accent": row.get("accent", ""),
             }
             for row in wechat_themes.options()
         ]
@@ -458,7 +462,9 @@ def render_doc(request):
         catalog_keys = {
             item["key"]
             for item in wechat_output.style_catalog(
-                style["base"], markers=style.get("markers") or {}
+                style["base"], markers=style.get("markers") or {},
+                tokens=style.get("tokens") or {}, elements=style.get("elements") or {},
+                base_styles=style.get("base_styles"), components=style.get("components"),
             )
         }
         for block_id, style_key in parsed.items():
@@ -502,6 +508,8 @@ def render_doc(request):
         tokens=style.get("tokens") or {},
         elements=style.get("elements") or {},
         markers=style.get("markers") or {},
+        base_styles=style.get("base_styles"),
+        components=style.get("components"),
         strip_markers=strip_markers,
         info_mode=info_mode,
         exclude_roles=exclude_roles,
@@ -523,6 +531,10 @@ def render_doc(request):
             "key": style["key"],
             "label": style["label"],
             "manual": bool(manual),
+            "description": style.get("description", ""),
+            "summary": style.get("summary", ""),
+            "basis": style.get("basis", ""),
+            "accent": style.get("accent", ""),
         },
         "source": {
             "id": doc.id,
@@ -532,6 +544,7 @@ def render_doc(request):
         },
         "blocks": result.get("blocks", []),
         "style_catalog": result.get("style_catalog", []),
+        "components": result.get("components", {}),
         "stats": {
             "image_count": result["image_count"],
             "table_count": result["table_count"],
