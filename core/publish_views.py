@@ -289,7 +289,7 @@ def publish_extension_download(request, browser: str):
                 signed = True
                 cached = bool(result.get("cached"))
             elif result["state"] == "pending":
-                return render(
+                wait_response = render(
                     request,
                     "publish/sign_wait.html",
                     {
@@ -308,6 +308,8 @@ def publish_extension_download(request, browser: str):
                         "extension_version": _extension_versions()["version"],
                     },
                 )
+                wait_response["Cache-Control"] = "no-store"
+                return wait_response
 
     if key == "firefox":
         filename = "oa-content-bridge-firefox.xpi"

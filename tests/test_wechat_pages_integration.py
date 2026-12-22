@@ -75,8 +75,13 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
     assert "微信主题" not in body
     assert "Firefox 扩展" in body
     assert "Chrome / Edge 扩展" in body
-    assert reverse("publish_extension_download", args=["firefox"]) in body
-    assert reverse("publish_extension_download", args=["chrome"]) in body
+    firefox_url = reverse("publish_extension_download", args=["firefox"])
+    chrome_url = reverse("publish_extension_download", args=["chrome"])
+    assert firefox_url in body and chrome_url in body
+    # 不能给下载链接加 download 属性：Firefox 排队时返回的是 HTML 等待页，
+    # download 属性会把等待页当文件下载；真正的 XPI/ZIP 由响应头触发附件下载。
+    assert ('href="%s" download' % firefox_url) not in body
+    assert ('href="%s" download' % chrome_url) not in body
     assert reverse("account_tokens") in body
     assert reverse("api_token_new") in body
     assert reverse("publish_styles") in body
@@ -189,8 +194,11 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert "新建主题" in listing.content.decode()
     listing_body = listing.content.decode()
     assert "安装指引" in listing_body
-    assert reverse("publish_extension_download", args=["firefox"]) in listing_body
-    assert reverse("publish_extension_download", args=["chrome"]) in listing_body
+    firefox_url = reverse("publish_extension_download", args=["firefox"])
+    chrome_url = reverse("publish_extension_download", args=["chrome"])
+    assert firefox_url in listing_body and chrome_url in listing_body
+    assert ('href="%s" download' % firefox_url) not in listing_body
+    assert ('href="%s" download' % chrome_url) not in listing_body
     assert "标准通讯" in listing_body and "GB/T 9704" in listing_body
     assert "基于此预置新建" in listing_body
     assert "?edit=new&amp;base=standard" in listing_body

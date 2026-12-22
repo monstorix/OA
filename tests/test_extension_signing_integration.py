@@ -329,10 +329,14 @@ def test_firefox_download_returns_wait_page_and_status_recovers_signed(
 
     waiting = client.get(url)
     assert waiting.status_code == 200
+    assert waiting["Content-Type"].startswith("text/html")
+    assert "Content-Disposition" not in waiting
+    assert waiting["Cache-Control"] == "no-store"
     page = waiting.content.decode("utf-8")
     assert "扩展签名处理中" in page
     assert reverse("publish_extension_status", args=["firefox"]) in page
     assert "下载未签名版本" in page
+    assert ('href="%s" download' % url) not in page
     calls = _calls(log)
     assert len(calls) == 1
     argv = calls[0]["argv"]
@@ -362,6 +366,7 @@ def test_firefox_download_returns_wait_page_and_status_recovers_signed(
     download = client.get(url)
     assert download.status_code == 200
     assert download["Content-Type"] == "application/x-xpinstall"
+    assert download["Content-Disposition"].startswith("attachment;")
     assert download["X-OA-Extension-Signed"] == "1"
     names, _manifest = _zip_info(download.content)
     assert "META-INF/cose.sig" in names
