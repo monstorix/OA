@@ -507,6 +507,36 @@ def test_manual_block_styles_override_roles_and_marker_styles():
     assert ignored["manual_style_count"] == 0
 
 
+def test_exclude_blocks_omits_paragraph_but_keeps_metadata_for_restore():
+    content = "<p>第一段。</p><p>需要删除的多余段落。</p><p>第三段。</p>"
+    result = wechat.render_article(
+        "标题", content, "standard", exclude_blocks=["b2"]
+    )
+    assert "需要删除的多余段落" not in result["html"]
+    assert "第一段" in result["html"] and "第三段" in result["html"]
+    assert [block["id"] for block in result["blocks"]] == ["b1", "b2", "b3"]
+    assert result["blocks"][1]["included"] is False
+    assert result["blocks"][0]["included"] is True
+    assert result["hidden_block_count"] == 1
+    assert result["manual_style_count"] == 0
+
+    # 隐藏的段落即使带手动样式也不计入已输出手动样式数；恢复后保留样式覆盖
+    hidden = wechat.render_article(
+        "标题", content, "standard",
+        block_styles={"b2": "sync"}, exclude_blocks=["b2"],
+    )
+    assert hidden["blocks"][1]["style_key"] == "sync"
+    assert hidden["blocks"][1]["included"] is False
+    assert "需要删除的多余段落" not in hidden["html"]
+    assert hidden["manual_style_count"] == 0
+    restored = wechat.render_article(
+        "标题", content, "standard", block_styles={"b2": "sync"}
+    )
+    assert restored["blocks"][1]["style_key"] == "sync"
+    assert restored["blocks"][1]["included"] is True
+    assert "需要删除的多余段落" in restored["html"]
+
+
 def test_block_ids_stay_stable_when_roles_are_excluded():
     content = (
         "<p>【导语】导语。</p><p>普通正文一。</p>"

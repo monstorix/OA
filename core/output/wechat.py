@@ -1064,6 +1064,7 @@ class _Renderer:
         info_mode: str = INFO_SPEAKER,
         exclude_roles=None,
         block_styles: dict | None = None,
+        exclude_blocks=None,
     ) -> None:
         self.slug = preset if preset in PRESETS else DEFAULT_PRESET
         self.slots = compile_theme(self.slug, tokens, elements)
@@ -1080,6 +1081,10 @@ class _Renderer:
             str(key): str(value)
             for key, value in (block_styles or {}).items()
             if isinstance(key, str) and isinstance(value, str)
+        }
+        self.exclude_blocks = {
+            str(block_id) for block_id in (exclude_blocks or ())
+            if isinstance(block_id, str) and block_id
         }
         self._style_keys = set(ROLE_STYLE_KEYS) | {
             "marker:%s" % keyword for keyword in self.markers
@@ -1205,9 +1210,11 @@ class _Renderer:
         text = self.text(nodes)
         _kind, role, marker = semantic_rules.classify_text(text)
         block_id = ""
+        included = True
         if not quote:
             self._block_seq += 1
             block_id = "b%d" % self._block_seq
+            included = block_id not in self.exclude_blocks
         if role in self.exclude_roles:
             return
         semantic_keyword = semantic_rules.label_keyword(text) if marker else ""
@@ -1221,7 +1228,7 @@ class _Renderer:
                 keyword = custom_keyword
                 if not marker:
                     marker = custom_marker
-        if marker:
+        if marker and included:
             self.marker_count += 1
             if self.strip_markers:
                 stripped = text.lstrip()
@@ -1248,6 +1255,7 @@ class _Renderer:
             else ROLE_STYLE_LABELS.get(role_key, "正文")
         )
         override_key = ""
+        override_marker = None
         if block_id:
             candidate = self.block_styles.get(block_id)
             if candidate in self._style_keys:
@@ -1255,39 +1263,40 @@ class _Renderer:
         used_key = override_key or auto_key
         used_label = auto_label
         manual = bool(override_key)
-        style = self.preset["quote_p" if quote else "p"]
-        if role in ROLE_SLOTS:
-            style = self.slots.get(role) or style
-        style = merge_inline_style(style, extra_style)
         if override_key and override_key.startswith("marker:"):
             override_keyword = override_key[len("marker:"):]
             override_marker = self.markers.get(override_keyword)
             if override_marker:
-                override_role = semantic_rules.role_for_keyword(override_keyword)
                 used_label = marker_style_label(override_keyword, override_marker)
-                self._render_marker_paragraph(
-                    self._role_style(override_role), override_marker, nodes, out
-                )
             else:
                 override_key = ""
+                override_marker = None
                 used_key = auto_key
                 used_label = auto_label
                 manual = False
+        elif override_key:
+            used_label = ROLE_STYLE_LABELS.get(override_key, "正文")
+        if included:
+            style = self.preset["quote_p" if quote else "p"]
+            if role in ROLE_SLOTS:
+                style = self.slots.get(role) or style
+            style = merge_inline_style(style, extra_style)
+            if override_key and override_key.startswith("marker:"):
+                override_role = semantic_rules.role_for_keyword(
+                    override_key[len("marker:"):]
+                )
+                self._render_marker_paragraph(
+                    self._role_style(override_role), override_marker, nodes, out
+                )
+            elif override_key:
+                out.append('<p style="%s">%s</p>' % (
+                    self._role_style(override_key), self.inline(nodes)))
+            else:
                 marker_style = self.markers.get(keyword) if keyword else None
                 if marker_style:
                     self._render_marker_paragraph(style, marker_style, nodes, out)
                 else:
                     out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
-        elif override_key:
-            used_label = ROLE_STYLE_LABELS.get(override_key, "正文")
-            out.append('<p style="%s">%s</p>' % (
-                self._role_style(override_key), self.inline(nodes)))
-        else:
-            marker_style = self.markers.get(keyword) if keyword else None
-            if marker_style:
-                self._render_marker_paragraph(style, marker_style, nodes, out)
-            else:
-                out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
         if block_id:
             plain = " ".join(self.text(nodes).split())
             excerpt = plain if len(plain) <= 80 else plain[:79] + "…"
@@ -1301,8 +1310,9 @@ class _Renderer:
                 "style_label": used_label,
                 "manual": manual,
                 "overridable": True,
+                "included": included,
             })
-            if manual:
+            if manual and included:
                 self.manual_style_count += 1
 
     # ------------------------------------------------------------------ 块级
@@ -1621,6 +1631,7 @@ def render_article(
     dedupe_title: bool = True,
     exclude_roles=None,
     block_styles: dict | None = None,
+    exclude_blocks=None,
     label: str | None = None,
 ) -> dict:
     """渲染正文（不含稿件标题），返回可安全嵌入页面的 HTML 与统计信息。"""
@@ -1630,6 +1641,7 @@ def render_article(
         slug, tokens=tokens, markers=markers, elements=elements,
         strip_markers=strip_markers, info_mode=info_mode,
         exclude_roles=exclude_roles, block_styles=block_styles,
+        exclude_blocks=exclude_blocks,
     )
     content = semantic_rules.strip_leading_title_html(content or "", title or "")
     root = _parse(content)
@@ -1658,6 +1670,9 @@ def render_article(
         "blocks": renderer.block_records,
         "style_catalog": catalog,
         "manual_style_count": renderer.manual_style_count,
+        "hidden_block_count": sum(
+            1 for block in renderer.block_records if not block["included"]
+        ),
     }
 
 
@@ -1674,13 +1689,15 @@ def render_preview(
     dedupe_title: bool = True,
     exclude_roles=None,
     block_styles: dict | None = None,
+    exclude_blocks=None,
     label: str | None = None,
 ) -> dict:
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
         title, content, preset, tokens=tokens, markers=markers, elements=elements,
         strip_markers=strip_markers, info_mode=info_mode, dedupe_title=dedupe_title,
-        exclude_roles=exclude_roles, block_styles=block_styles, label=label,
+        exclude_roles=exclude_roles, block_styles=block_styles,
+        exclude_blocks=exclude_blocks, label=label,
     )
     styles = compile_theme(render["preset"], tokens, elements)
     safe_title = html.escape(title or "", quote=False)

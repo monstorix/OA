@@ -430,6 +430,7 @@ def openapi(request):
                         "职务、姓名及分隔冒号，`info_mode=content` 仅保留正文内容；`strip=0` 保留完整标记。"
                         "响应返回可手动套用样式的段落块 `blocks` 与当前主题样式目录 `style_catalog`；"
                         "可选 `block_styles`（JSON 对象，键为块 ID、值为样式目录 key）用于段落级手动样式覆盖，"
+                        "可选 `exclude_blocks`（JSON 数组，列出不输出到 body_html 的块 ID，块仍返回在 blocks 中并标记 included=false）；"
                         "未知块/样式或非法 JSON 返回 400。旧路径 /api/v1/wechat/render 兼容保留。"
                     ),
                     "operationId": "renderDoc",
@@ -460,6 +461,11 @@ def openapi(request):
                                             "description": "JSON 对象，段落块 ID → 样式目录 key（如 {\"b2\":\"sync\",\"b5\":\"marker:同期声\"}）；最多 500 项",
                                             "example": "{\"b2\":\"sync\"}",
                                         },
+                                        "exclude_blocks": {
+                                            "type": "string",
+                                            "description": "JSON 数组，不输出到 body_html 的段落块 ID（如 [\"b3\"]）；块仍出现在 blocks 中并标记 included=false；最多 500 项",
+                                            "example": "[\"b3\"]",
+                                        },
                                     },
                                 }
                             }
@@ -481,13 +487,14 @@ def openapi(request):
                                 "blocks": [
                                     {"id": "b1", "index": 0, "text": "导语内容…", "auto_style": "lead",
                                      "auto_label": "导语", "style_key": "sync", "style_label": "同期声",
-                                     "manual": True, "overridable": True},
+                                     "manual": True, "overridable": True, "included": True},
                                 ],
                                 "stats": {
                                     "image_count": 1, "table_count": 0, "link_count": 0,
                                     "marker_count": 1, "marker_stripped": 1,
                                     "duplicate_title_removed": 0, "empty": False,
                                     "block_count": 1, "manual_style_count": 1,
+                                    "hidden_block_count": 0,
                                 },
                             },
                         }),
@@ -582,6 +589,7 @@ def openapi(request):
                                             "style_label": {"type": "string"},
                                             "manual": {"type": "boolean"},
                                             "overridable": {"type": "boolean"},
+                                            "included": {"type": "boolean"},
                                         },
                                     },
                                 },
@@ -597,6 +605,7 @@ def openapi(request):
                                         "empty": {"type": "boolean"},
                                         "block_count": {"type": "integer"},
                                         "manual_style_count": {"type": "integer"},
+                                        "hidden_block_count": {"type": "integer"},
                                     },
                                 },
                             },

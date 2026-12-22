@@ -403,6 +403,32 @@ def test_wechat_render_block_styles_overrides_and_validation(db, token, sample):
         assert response.status_code == 400, bad
         assert _body(response)["error"]["code"] == "invalid_param"
 
+    hidden = client.post("/api/v1/render", {
+        "doc_id": str(doc.id),
+        "exclude_blocks": json.dumps(["b1"]),
+    })
+    assert hidden.status_code == 200
+    hidden_data = _body(hidden)["data"]
+    assert "没有标记的段落" not in hidden_data["body_html"]
+    assert "第二段" in hidden_data["body_html"]
+    assert [block["id"] for block in hidden_data["blocks"]] == ["b1", "b2"]
+    assert hidden_data["blocks"][0]["included"] is False
+    assert hidden_data["blocks"][1]["included"] is True
+    assert hidden_data["stats"]["hidden_block_count"] == 1
+
+    for bad_exclude in (
+        "{bad",
+        json.dumps({"b1": True}),
+        json.dumps(["b99"]),
+        json.dumps(["x1"]),
+        json.dumps(["b1", 2]),
+    ):
+        response = client.post("/api/v1/render", {
+            "doc_id": str(doc.id), "exclude_blocks": bad_exclude,
+        })
+        assert response.status_code == 400, bad_exclude
+        assert _body(response)["error"]["code"] == "invalid_param"
+
 
 def test_wechat_render_ignores_extension_origin_csrf(db, token, sample):
     """Bearer API 由扩展 POST 调用；moz-extension/chrome-extension origin 不应触发 CSRF 403。"""

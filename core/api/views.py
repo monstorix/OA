@@ -470,6 +470,31 @@ def render_doc(request):
             if not isinstance(style_key, str) or style_key not in catalog_keys:
                 raise ApiParamError("block_styles 含未知样式")
             block_styles[block_id] = style_key
+    raw_exclude_blocks = request.POST.get("exclude_blocks")
+    exclude_blocks: list[str] = []
+    if raw_exclude_blocks not in (None, ""):
+        if len(raw_exclude_blocks) > 20000:
+            raise ApiParamError("exclude_blocks 内容过大")
+        try:
+            parsed_exclude = json.loads(raw_exclude_blocks)
+        except ValueError as exc:
+            raise ApiParamError("exclude_blocks 需为 JSON 数组") from exc
+        if not isinstance(parsed_exclude, list):
+            raise ApiParamError("exclude_blocks 需为 JSON 数组")
+        if len(parsed_exclude) > wechat_output.MAX_BLOCK_STYLES:
+            raise ApiParamError(
+                "exclude_blocks 最多 %d 项" % wechat_output.MAX_BLOCK_STYLES
+            )
+        seen_block_ids: set[str] = set()
+        for block_id in parsed_exclude:
+            if (
+                not isinstance(block_id, str)
+                or not wechat_output.BLOCK_ID_PATTERN.match(block_id)
+            ):
+                raise ApiParamError("exclude_blocks 的段落块标识无效")
+            if block_id not in seen_block_ids:
+                seen_block_ids.add(block_id)
+                exclude_blocks.append(block_id)
     result = wechat_output.render_preview(
         doc.title or "",
         content,
@@ -481,12 +506,16 @@ def render_doc(request):
         info_mode=info_mode,
         exclude_roles=exclude_roles,
         block_styles=block_styles,
+        exclude_blocks=exclude_blocks,
         label=style["label"],
     )
-    if block_styles:
+    if block_styles or exclude_blocks:
         block_ids = {block["id"] for block in result.get("blocks", [])}
-        if any(block_id not in block_ids for block_id in block_styles):
-            raise ApiParamError("block_styles 含未知段落块")
+        if (
+            any(block_id not in block_ids for block_id in block_styles)
+            or any(block_id not in block_ids for block_id in exclude_blocks)
+        ):
+            raise ApiParamError("block_styles 或 exclude_blocks 含未知段落块")
     return _deprecated_alias(request, envelope({
         "title": doc.title or "",
         "body_html": result["body_html"],
@@ -513,5 +542,6 @@ def render_doc(request):
             "empty": result["empty"],
             "block_count": len(result.get("blocks", [])),
             "manual_style_count": result.get("manual_style_count", 0),
+            "hidden_block_count": result.get("hidden_block_count", 0),
         },
     }))
