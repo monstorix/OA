@@ -108,6 +108,32 @@ def _designer_schema() -> dict:
             "keywords": list(semantic_rules.label_keywords()),
         },
         "components_defaults": wechat.default_components(),
+        "decorations": {
+            slot: {
+                "label": spec["label"],
+                "assets": _spec_options(spec["assets"]),
+                "label_max": spec["label_max"],
+                "default_label": spec.get("default_label", ""),
+            }
+            for slot, spec in wechat.DECORATION_SPECS.items()
+        },
+        "decorations_order": list(wechat.DECORATION_ORDER),
+        "block_decorations": {
+            slot: {
+                "label": wechat.BLOCK_DECORATION_SPECS[slot]["label"],
+                "assets": _spec_options(wechat.BLOCK_DECORATION_ASSETS),
+                "label_max": wechat.BLOCK_LABEL_MAX,
+                "default_label": wechat.BLOCK_DECORATION_SPECS[slot]["default_label"],
+            }
+            for slot in wechat.BLOCK_DECORATION_ORDER
+        },
+        "block_decorations_order": list(wechat.BLOCK_DECORATION_ORDER),
+        "marker_decorations": {
+            "label": "标记装饰",
+            "assets": _spec_options(wechat.BLOCK_DECORATION_ASSETS),
+            "label_max": wechat.BLOCK_LABEL_MAX,
+            "default_label": "标记",
+        },
     }
 
 
@@ -133,6 +159,8 @@ def _serialize_theme(style: WeChatStyle) -> dict:
             wechat.validate_components(style.components)
             if style.components else wechat.default_components()
         ),
+        "decorations": wechat_themes.style_def(style).get("decorations")
+        or wechat.default_decorations(),
         "styles": style.styles or {},
     }
 
@@ -156,6 +184,8 @@ def _blank_theme(base: str | None = None) -> dict:
         "elements": {},
         "markers": {},
         "components": wechat.default_components(),
+        "decorations": wechat_themes.preset_config(slug).get("decorations")
+        or wechat.default_decorations(),
         "styles": {},
     }
 
@@ -167,6 +197,7 @@ def _effective_meta(theme: dict) -> dict:
     elements = theme.get("elements") or {}
     markers = theme.get("markers") or {}
     components = theme.get("components") or {}
+    decorations = theme.get("decorations") or wechat.default_decorations()
     base_styles = wechat_themes.preset_styles(base)
     return {
         "preset": {
@@ -181,12 +212,14 @@ def _effective_meta(theme: dict) -> dict:
         "base_elements": preset["elements"],
         "base_markers": preset["markers"],
         "base_components": preset["components"],
+        "base_decorations": preset.get("decorations") or wechat.default_decorations(),
         "token_bases": wechat.token_base_values(base, base_styles=base_styles),
         "resolved": {
             "tokens": {**preset["tokens"], **tokens},
             "elements": elements,
             "markers": {**preset["markers"], **markers},
             "components": components or preset["components"],
+            "decorations": decorations,
         },
     }
 
@@ -316,6 +349,19 @@ def _validate_theme_payload(
         )
     except ValueError as exc:
         add("components", str(exc))
+    decorations: dict = wechat.default_decorations()
+    try:
+        if "decorations" in payload:
+            decorations = wechat.validate_decorations(payload.get("decorations") or {})
+        elif existing is not None:
+            decorations = wechat.validate_decorations(existing.decorations or {})
+    except ValueError as exc:
+        add("decorations", str(exc))
+    if decorations.get("markers"):
+        decorations["markers"] = {
+            keyword: item for keyword, item in decorations["markers"].items()
+            if keyword in markers
+        }
 
     platform_codes = [str(code) for code in (payload.get("platforms") or [])]
     platforms = list(Platform.objects.filter(code__in=platform_codes))
@@ -341,6 +387,7 @@ def _validate_theme_payload(
         "elements": elements,
         "markers": markers,
         "components": components,
+        "decorations": decorations,
         "platforms": platforms,
         "tags": tags,
     }
@@ -366,6 +413,7 @@ def designer_preview(request):
             payload.get("components") if payload.get("components") is not None
             else wechat.default_components()
         )
+        decorations = wechat.validate_decorations(payload.get("decorations") or {})
     except ValueError as exc:
         return _json_error(str(exc))
 
@@ -395,6 +443,7 @@ def designer_preview(request):
     result = wechat.render_preview(
         title, content, base, tokens=tokens, elements=elements,
         markers=markers, base_styles=base_styles, components=components,
+        decorations=decorations,
         strip_markers=payload.get("strip_markers", True) is not False,
         editor_targets=payload.get("editor_targets", True) is not False,
     )
@@ -415,6 +464,7 @@ def designer_preview(request):
             base, tokens, elements, base_styles=base_styles, components=components
         ),
         "components": components,
+        "decorations": decorations,
         "style_catalog": result["style_catalog"],
         "stats": {
             "image_count": result["image_count"],
@@ -456,7 +506,8 @@ def designer_save(request):
                 style = WeChatStyle.objects.create(
                     name=theme["name"], base=theme["base"], tokens=theme["tokens"],
                     elements=theme["elements"], markers=theme["markers"],
-                    components=theme["components"], description=theme["description"],
+                    components=theme["components"], decorations=theme["decorations"],
+                    description=theme["description"],
                     basis=theme["basis"], summary=theme["summary"],
                     enabled=theme["enabled"], sortno=theme["sortno"],
                     created_at=now, updated_at=now,
@@ -470,6 +521,7 @@ def designer_save(request):
                 style.elements = theme["elements"]
                 style.markers = theme["markers"]
                 style.components = theme["components"]
+                style.decorations = theme["decorations"]
                 style.description = theme["description"]
                 style.basis = theme["basis"]
                 style.summary = theme["summary"]
@@ -518,6 +570,7 @@ def designer_reset_preset(request):
     style.elements = {}
     style.markers = {}
     style.components = wechat.default_components()
+    style.decorations = {}
     style.styles = {key: seed.get(key, "") for key in wechat.STYLE_KEYS}
     style.description = seed.get("description", "")
     style.basis = seed.get("basis", "")

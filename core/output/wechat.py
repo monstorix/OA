@@ -308,6 +308,186 @@ def validate_components(raw: dict | None) -> dict:
     return result
 
 
+DECORATION_SPECS: dict[str, dict] = {
+    "title": {
+        "label": "标题装饰",
+        "assets": (
+            ("none", "无"), ("rule", "顶部细线"),
+            ("tag", "角标标签"), ("rule_tag", "细线 + 角标"),
+        ),
+        "label_max": 8,
+        "default_label": "专题",
+    },
+    "divider": {
+        "label": "分隔线装饰",
+        "assets": (
+            ("none", "默认横线"), ("dots", "圆点分隔"),
+            ("diamond", "菱形分隔"), ("short", "居中短横线"),
+        ),
+        "label_max": 0,
+        "default_label": "",
+    },
+    "signature": {
+        "label": "署名装饰",
+        "assets": (("none", "无"), ("stamp", "方形印章")),
+        "label_max": 4,
+        "default_label": "完",
+    },
+}
+DECORATION_ORDER = ("title", "divider", "signature")
+
+BLOCK_DECORATION_ORDER = (
+    "body", "lead", "sync", "scene", "blockquote", "li", "h2", "h3", "h4",
+)
+BLOCK_DECORATION_SPECS: dict[str, dict] = {
+    "body": {"label": "正文段落", "default_label": "要点"},
+    "lead": {"label": "导语段落", "default_label": "导语"},
+    "sync": {"label": "同期声段落", "default_label": "同期声"},
+    "scene": {"label": "现场声段落", "default_label": "现场"},
+    "blockquote": {"label": "引用块", "default_label": "引用"},
+    "li": {"label": "列表项", "default_label": "要点"},
+    "h2": {"label": "二级标题", "default_label": "小节"},
+    "h3": {"label": "三级标题", "default_label": "小节"},
+    "h4": {"label": "四级标题", "default_label": "要点"},
+}
+BLOCK_DECORATION_ASSETS = (
+    ("none", "无"),
+    ("left-bar", "左侧色条"),
+    ("top-line", "顶部强调线"),
+    ("bottom-line", "底部强调线"),
+    ("dashed-box", "虚线框"),
+    ("card", "浅底卡片"),
+    ("label", "角标前缀"),
+)
+BLOCK_LABEL_MAX = 6
+
+
+def default_decorations() -> dict:
+    """装饰槽默认配置（全部关闭）。"""
+    result = {
+        slot: {"asset": "none", "label": "", "color": ""}
+        for slot in DECORATION_ORDER
+    }
+    result["blocks"] = {
+        slot: {"asset": "none", "label": "", "color": "", "background": ""}
+        for slot in BLOCK_DECORATION_ORDER
+    }
+    result["markers"] = {}
+    return result
+
+
+def _clean_block_decoration(value, label_name: str, default_label: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError("%s配置格式不正确" % label_name)
+    extra = [
+        name for name in value
+        if name not in ("asset", "label", "color", "background")
+    ]
+    if extra:
+        raise ValueError("%s含未知字段：%s" % (label_name, extra[0]))
+    allowed_assets = {item[0] for item in BLOCK_DECORATION_ASSETS}
+    asset = str(value.get("asset") or "none").strip()
+    if asset not in allowed_assets:
+        raise ValueError("%s素材不在可选范围内" % label_name)
+    label = str(value.get("label") or "").strip()
+    if label and asset != "label":
+        raise ValueError("%s文字仅支持角标前缀" % label_name)
+    if asset == "label" and not label:
+        label = default_label
+    if len(label) > BLOCK_LABEL_MAX:
+        raise ValueError("%s文字不能超过 %d 字" % (label_name, BLOCK_LABEL_MAX))
+    color = str(value.get("color") or "").strip().upper()
+    if color and not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        raise ValueError("%s颜色需为 #RRGGBB" % label_name)
+    background = str(value.get("background") or "").strip().upper()
+    if background and not re.fullmatch(r"#[0-9a-fA-F]{6}", background):
+        raise ValueError("%s底色需为 #RRGGBB" % label_name)
+    return {
+        "asset": asset, "label": label,
+        "color": color, "background": background,
+    }
+
+
+def _tint_hex(color: str, ratio: float = 0.9) -> str:
+    """把 #RRGGBB 与白色按比例混合，作为卡片/浅底的自动底色。"""
+    raw = color.lstrip("#")
+    if len(raw) != 6:
+        return "#f4f6f9"
+    try:
+        channels = [int(raw[i:i + 2], 16) for i in (0, 2, 4)]
+    except ValueError:
+        return "#f4f6f9"
+    mixed = [round(channel + (255 - channel) * ratio) for channel in channels]
+    return "#%02x%02x%02x" % tuple(max(0, min(255, value)) for value in mixed)
+
+
+def validate_decorations(raw: dict | None) -> dict:
+    """校验装饰槽配置：只允许白名单素材、短文字与 #RRGGBB 颜色。"""
+    if raw is None:
+        return default_decorations()
+    if not isinstance(raw, dict):
+        raise ValueError("装饰配置格式不正确")
+    allowed_top = set(DECORATION_SPECS) | {"blocks", "markers"}
+    unknown = [key for key in raw if key not in allowed_top]
+    if unknown:
+        raise ValueError("未知装饰槽：%s" % unknown[0])
+    result = default_decorations()
+    for slot in DECORATION_ORDER:
+        if slot not in raw:
+            continue
+        spec = DECORATION_SPECS[slot]
+        value = raw[slot]
+        if not isinstance(value, dict):
+            raise ValueError("%s配置格式不正确" % spec["label"])
+        extra = [name for name in value if name not in ("asset", "label", "color")]
+        if extra:
+            raise ValueError("%s含未知字段：%s" % (spec["label"], extra[0]))
+        asset = str(value.get("asset") or "none").strip()
+        allowed = {item[0] for item in spec["assets"]}
+        if asset not in allowed:
+            raise ValueError("%s选项不在可选范围内" % spec["label"])
+        label = str(value.get("label") or "").strip()
+        if label:
+            if not spec["label_max"]:
+                raise ValueError("%s不支持文字标签" % spec["label"])
+            if len(label) > spec["label_max"]:
+                raise ValueError(
+                    "%s文字不能超过 %d 字" % (spec["label"], spec["label_max"])
+                )
+        color = str(value.get("color") or "").strip().upper()
+        if color and not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+            raise ValueError("%s颜色需为 #RRGGBB" % spec["label"])
+        result[slot] = {"asset": asset, "label": label, "color": color}
+
+    if "blocks" in raw:
+        blocks = raw.get("blocks")
+        if not isinstance(blocks, dict):
+            raise ValueError("段落装饰配置格式不正确")
+        unknown_blocks = [key for key in blocks if key not in BLOCK_DECORATION_SPECS]
+        if unknown_blocks:
+            raise ValueError("未知段落装饰槽：%s" % unknown_blocks[0])
+        for slot in BLOCK_DECORATION_ORDER:
+            if slot not in blocks:
+                continue
+            spec = BLOCK_DECORATION_SPECS[slot]
+            result["blocks"][slot] = _clean_block_decoration(
+                blocks[slot], spec["label"], spec["default_label"]
+            )
+
+    if "markers" in raw:
+        markers = raw.get("markers")
+        if not isinstance(markers, dict):
+            raise ValueError("标记装饰配置格式不正确")
+        for key, value in markers.items():
+            keyword = str(key or "").strip()
+            if not _MARKER_KEYWORD_RE.fullmatch(keyword):
+                raise ValueError("标记装饰关键词格式不正确：%s" % keyword)
+            result["markers"][keyword] = _clean_block_decoration(
+                value, "%s 的标记" % keyword, "标记"
+            )
+    return result
+
+
 def resolve_components(raw: dict | None = None, fallback: dict | None = None) -> dict:
     """合并基础组件与当前覆盖后校验；无配置时回退默认组件。"""
     merged = default_components()
@@ -1403,6 +1583,7 @@ class _Renderer:
         elements: dict | None = None,
         base_styles: dict | None = None,
         components: dict | None = None,
+        decorations: dict | None = None,
         strip_markers: bool = True,
         info_mode: str = INFO_SPEAKER,
         exclude_roles=None,
@@ -1416,6 +1597,10 @@ class _Renderer:
             validate_components(components) if components is not None
             else default_components()
         )
+        try:
+            self.decorations = validate_decorations(decorations)
+        except ValueError:
+            self.decorations = default_decorations()
         self.slots = compile_theme(
             self.slug, tokens, elements,
             base_styles=base_styles, components=components,
@@ -1527,17 +1712,90 @@ class _Renderer:
             return self.preset["p"]
         return self.slots.get(role_key) or self.preset["p"]
 
+    def _block_decoration(self, slot: str) -> dict:
+        if slot not in BLOCK_DECORATION_ORDER:
+            return {}
+        blocks = self.decorations.get("blocks") or {}
+        return blocks.get(slot) or {}
+
+    def _marker_decoration(self, keyword: str) -> dict:
+        if not keyword:
+            return {}
+        markers = self.decorations.get("markers") or {}
+        return markers.get(keyword) or {}
+
+    def _apply_decoration_style(self, style: str, dec: dict) -> str:
+        asset = (dec or {}).get("asset") or "none"
+        if asset in ("none", "label", ""):
+            return style
+        color = dec.get("color") or self._accent_color
+        background = dec.get("background") or _tint_hex(color, 0.88)
+        decls = _style_decls(style)
+        if asset == "left-bar":
+            decls["border-left"] = "4px solid " + color
+            decls["padding-left"] = "10px"
+        elif asset == "top-line":
+            decls["border-top"] = "2px solid " + color
+            decls["padding-top"] = "6px"
+        elif asset == "bottom-line":
+            decls["border-bottom"] = "2px solid " + color
+            decls["padding-bottom"] = "6px"
+        elif asset == "dashed-box":
+            decls["border"] = "1px dashed " + color
+            decls["padding"] = "8px 12px"
+        elif asset == "card":
+            decls["border"] = "1px solid " + color
+            decls["border-radius"] = "6px"
+            decls["padding"] = "8px 12px"
+        if asset in ("left-bar", "top-line", "bottom-line", "dashed-box", "card"):
+            if dec.get("background"):
+                decls["background-color"] = dec["background"]
+            elif asset == "card":
+                decls["background-color"] = background
+            elif asset == "dashed-box":
+                decls.setdefault("background-color", background)
+        return _decls_style(decls)
+
+    def _decoration_label_html(self, dec: dict, default_label: str = "") -> str:
+        if not (dec or {}) or dec.get("asset") != "label":
+            return ""
+        label = dec.get("label") or default_label
+        if not label:
+            return ""
+        color = dec.get("color") or self._accent_color
+        return (
+            '<span style="display:inline-block;margin-right:6px;padding:1px 6px;'
+            'border-radius:2px;background-color:%s;color:#ffffff;font-size:12px;'
+            'line-height:1.4;font-weight:600;vertical-align:middle;">%s</span>'
+            % (color, html.escape(label, quote=False))
+        )
+
+    def _apply_block_style(self, style: str, slot: str) -> str:
+        return self._apply_decoration_style(style, self._block_decoration(slot))
+
+    def _block_label_html(self, slot: str) -> str:
+        default_label = (
+            BLOCK_DECORATION_SPECS[slot]["default_label"]
+            if slot in BLOCK_DECORATION_SPECS else ""
+        )
+        return self._decoration_label_html(
+            self._block_decoration(slot), default_label
+        )
+
     def _render_marker_paragraph(
         self, style: str, marker_style: dict, nodes: list, out: list[str],
-        target: str = "",
+        target: str = "", keyword: str = "",
     ) -> None:
         variant = marker_style.get("variant") or "inherit"
         target_attr = self._target_attr(target)
+        dec = self._marker_decoration(keyword)
+        label_html = self._decoration_label_html(dec, "标记")
         if variant == "inherit":
             decls = _style_decls(style)
             self._apply_marker_text(decls, marker_style)
-            style = _decls_style(decls)
-            out.append('<p style="%s"%s>%s</p>' % (style, target_attr, self.inline(nodes)))
+            style = self._apply_decoration_style(_decls_style(decls), dec)
+            out.append('<p style="%s"%s>%s%s</p>' % (
+                style, target_attr, label_html, self.inline(nodes)))
             return
         inner = _style_decls(style)
         for name in list(inner):
@@ -1552,8 +1810,9 @@ class _Renderer:
                 if name in _BOX_PROPS and name != "margin" and not name.startswith("margin-"):
                     base_decls.pop(name, None)
             self._apply_marker_text(base_decls, marker_style)
-            out.append('<p style="%s"%s>%s</p>' % (
-                _decls_style(base_decls), target_attr, self.inline(nodes)))
+            plain_style = self._apply_decoration_style(_decls_style(base_decls), dec)
+            out.append('<p style="%s"%s>%s%s</p>' % (
+                plain_style, target_attr, label_html, self.inline(nodes)))
             return
         base_decls = _style_decls(style)
         box: dict[str, str] = {}
@@ -1573,8 +1832,9 @@ class _Renderer:
             box["border-radius"] = "6px"
         elif self._marker_defaults.get("radius"):
             box["border-radius"] = self._marker_defaults["radius"]
-        out.append('<section style="%s"%s><p style="%s">%s</p></section>' % (
-            _decls_style(box), target_attr, inner_style, self.inline(nodes)))
+        box_style = self._apply_decoration_style(_decls_style(box), dec)
+        out.append('<section style="%s"%s><p style="%s">%s%s</p></section>' % (
+            box_style, target_attr, inner_style, label_html, self.inline(nodes)))
 
     def paragraph(
         self, nodes: list, *, quote: bool, out: list[str], extra_style: str = ""
@@ -1660,21 +1920,32 @@ class _Renderer:
                 )
                 self._render_marker_paragraph(
                     self._role_style(override_role), override_marker, nodes, out,
-                    target=p_target,
+                    target=p_target, keyword=override_keyword,
                 )
             elif override_key:
-                out.append('<p style="%s"%s>%s</p>' % (
-                    self._role_style(override_key), self._target_attr(p_target),
-                    self.inline(nodes)))
+                override_style = self._role_style(override_key)
+                block_slot = p_target if p_target in BLOCK_DECORATION_ORDER else ""
+                if block_slot:
+                    override_style = self._apply_block_style(override_style, block_slot)
+                label_html = self._block_label_html(block_slot) if block_slot else ""
+                out.append('<p style="%s"%s>%s%s</p>' % (
+                    override_style, self._target_attr(p_target),
+                    label_html, self.inline(nodes)))
             else:
                 marker_style = self.markers.get(keyword) if keyword else None
                 if marker_style:
                     self._render_marker_paragraph(
-                        style, marker_style, nodes, out, target=p_target
+                        style, marker_style, nodes, out, target=p_target,
+                        keyword=keyword,
                     )
                 else:
-                    out.append('<p style="%s"%s>%s</p>' % (
-                        style, self._target_attr(p_target), self.inline(nodes)))
+                    block_slot = p_target if p_target in BLOCK_DECORATION_ORDER else ""
+                    if block_slot:
+                        style = self._apply_block_style(style, block_slot)
+                    label_html = self._block_label_html(block_slot) if block_slot else ""
+                    out.append('<p style="%s"%s>%s%s</p>' % (
+                        style, self._target_attr(p_target), label_html,
+                        self.inline(nodes)))
         if block_id:
             plain = " ".join(self.text(nodes).split())
             excerpt = plain if len(plain) <= 80 else plain[:79] + "…"
@@ -1737,13 +2008,19 @@ class _Renderer:
                         '<span style="font-weight:700;color:%s;">%02d</span>&nbsp;%s'
                         % (self._accent_color, self._heading_seq, heading_html)
                     )
+                block_slot = wrapper if wrapper in BLOCK_DECORATION_ORDER else ""
+                if block_slot:
+                    style = self._apply_block_style(style, block_slot)
+                    heading_html = self._block_label_html(block_slot) + heading_html
                 out.append('<%s style="%s"%s>%s</%s>' % (
                     wrapper, style, self._target_attr(wrapper), heading_html, wrapper))
             elif tag == "blockquote":
                 flush()
                 style = merge_inline_style(self.preset["blockquote"], node.attrs.get("style", ""))
-                out.append('<section style="%s"%s>%s</section>' % (
+                style = self._apply_block_style(style, "blockquote")
+                out.append('<section style="%s"%s>%s%s</section>' % (
                     style, self._target_attr("blockquote"),
+                    self._block_label_html("blockquote"),
                     self.blocks(node.children, quote=True)))
             elif tag in ("ul", "ol"):
                 flush()
@@ -1759,9 +2036,29 @@ class _Renderer:
                     html.escape(self.pre_text(node), quote=False)))
             elif tag == "hr":
                 flush()
-                out.append('<hr style="%s"%s>' % (merge_inline_style(
-                    self.preset["hr"], node.attrs.get("style", "")),
-                    self._target_attr("hr")))
+                base_style = merge_inline_style(self.preset["hr"], node.attrs.get("style", ""))
+                dec = self.decorations.get("divider") or {}
+                asset = dec.get("asset") or "none"
+                color = dec.get("color") or self._accent_color
+                target = self._target_attr("hr")
+                if asset == "dots":
+                    out.append(
+                        '<p style="margin:1.6em 0;text-align:center;color:%s;'
+                        'font-size:14px;line-height:1;letter-spacing:8px;"%s>· · ·</p>'
+                        % (color, target)
+                    )
+                elif asset == "diamond":
+                    out.append(
+                        '<p style="margin:1.6em 0;text-align:center;color:%s;'
+                        'font-size:14px;line-height:1;"%s>◆</p>' % (color, target)
+                    )
+                elif asset == "short":
+                    out.append(
+                        '<section style="margin:1.6em auto;width:56px;'
+                        'border-top:2px solid %s;"%s></section>' % (color, target)
+                    )
+                else:
+                    out.append('<hr style="%s"%s>' % (base_style, target))
             elif tag == "table":
                 flush()
                 out.append(self.table(node))
@@ -1913,13 +2210,18 @@ class _Renderer:
                 buffer.append(child)
         flush()
         style = merge_inline_style(self.preset["li"], node.attrs.get("style", ""))
-        return '<li style="%s"%s>%s</li>' % (
-            style, self._target_attr("li"), "<br>".join(parts) if parts else "<br>")
+        style = self._apply_block_style(style, "li")
+        label_html = self._block_label_html("li")
+        content = "<br>".join(parts) if parts else "<br>"
+        return '<li style="%s"%s>%s%s</li>' % (
+            style, self._target_attr("li"), label_html, content)
 
     def _li(self, nodes: list) -> str:
         inner = self.inline(nodes)
-        return '<li style="%s"%s>%s</li>' % (
-            self.preset["li"], self._target_attr("li"), inner if inner.strip() else "<br>")
+        style = self._apply_block_style(self.preset["li"], "li")
+        content = inner if inner.strip() else "<br>"
+        return '<li style="%s"%s>%s%s</li>' % (
+            style, self._target_attr("li"), self._block_label_html("li"), content)
 
     # ------------------------------------------------------------------ 其他
     def pre_text(self, node: _Node) -> str:
@@ -1989,7 +2291,8 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _apply_signature_style(
-    body: str, slots: dict[str, str], *, editor_targets: bool = False
+    body: str, slots: dict[str, str], *, editor_targets: bool = False,
+    decorations: dict | None = None,
 ) -> str:
     """末尾一至两个顶层正文段落命中署名规则时套用署名样式。"""
     style = slots.get(ROLE_SIGNATURE)
@@ -2019,7 +2322,19 @@ def _apply_signature_style(
             if editor_targets:
                 attrs = re.sub(r'\sdata-ws-target="[^"]*"', "", attrs)
                 attrs += ' data-ws-target="signature"'
-            replacement = '<p style="%s"%s>%s</p>' % (merged, attrs, match.group(3))
+            stamp_html = ""
+            dec = (decorations or {}).get("signature") or {}
+            if dec.get("asset") == "stamp":
+                label = dec.get("label") or DECORATION_SPECS["signature"]["default_label"]
+                stamp_color = dec.get("color") or _slot_effective(slots, "a", "color") or "#1d5caf"
+                stamp_html = (
+                    '<span style="display:inline-block;margin-right:8px;padding:1px 6px;'
+                    'border:1px solid %s;border-radius:2px;color:%s;font-size:12px;'
+                    'line-height:1.4;font-weight:600;vertical-align:middle;">%s</span>'
+                    % (stamp_color, stamp_color, html.escape(label, quote=False))
+                )
+            replacement = '<p style="%s"%s>%s%s</p>' % (
+                merged, attrs, stamp_html, match.group(3))
             return body[: match.start()] + replacement + body[match.end():]
     return body
 
@@ -2034,6 +2349,7 @@ def render_article(
     elements: dict | None = None,
     base_styles: dict | None = None,
     components: dict | None = None,
+    decorations: dict | None = None,
     strip_markers: bool = True,
     info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
@@ -2051,7 +2367,7 @@ def render_article(
     )
     renderer = _Renderer(
         slug, tokens=tokens, markers=markers, elements=elements,
-        base_styles=base_styles, components=components,
+        base_styles=base_styles, components=components, decorations=decorations,
         strip_markers=strip_markers, info_mode=info_mode,
         exclude_roles=exclude_roles, block_styles=block_styles,
         exclude_blocks=exclude_blocks, editor_targets=editor_targets,
@@ -2067,7 +2383,8 @@ def render_article(
     wrapped = '<section style="%s"%s>%s</section>' % (
         renderer.slots["container"], renderer._target_attr("container"), body)
     wrapped = _apply_signature_style(
-        wrapped, renderer.slots, editor_targets=renderer.editor_targets
+        wrapped, renderer.slots, editor_targets=renderer.editor_targets,
+        decorations=renderer.decorations,
     )
     return {
         "html": wrapped,
@@ -2086,6 +2403,7 @@ def render_article(
         "blocks": renderer.block_records,
         "style_catalog": catalog,
         "components": renderer.components,
+        "decorations": renderer.decorations,
         "manual_style_count": renderer.manual_style_count,
         "hidden_block_count": sum(
             1 for block in renderer.block_records if not block["included"]
@@ -2103,6 +2421,7 @@ def render_preview(
     elements: dict | None = None,
     base_styles: dict | None = None,
     components: dict | None = None,
+    decorations: dict | None = None,
     strip_markers: bool = True,
     info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
@@ -2115,7 +2434,7 @@ def render_preview(
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
         title, content, preset, tokens=tokens, markers=markers, elements=elements,
-        base_styles=base_styles, components=components,
+        base_styles=base_styles, components=components, decorations=decorations,
         strip_markers=strip_markers, info_mode=info_mode, dedupe_title=dedupe_title,
         exclude_roles=exclude_roles, block_styles=block_styles,
         exclude_blocks=exclude_blocks, label=label, editor_targets=editor_targets,
@@ -2130,11 +2449,40 @@ def render_preview(
         '<h1 style="%s"%s>%s</h1>' % (styles["title"], title_attr, safe_title)
         if (title or "").strip() else ""
     )
+    title_deco = ""
+    if (title or "").strip():
+        title_deco = _render_title_decorations(render.get("decorations"), styles)
     body_html = render["html"]
     return {
         **render,
-        "html": heading + body_html,
+        "html": title_deco + heading + body_html,
         "title_html": heading,
         "body_html": body_html,
+        "decorations": render.get("decorations") or default_decorations(),
         "editor_targets": bool(editor_targets),
     }
+
+
+def _render_title_decorations(decorations: dict | None, styles: dict[str, str]) -> str:
+    """标题周边装饰：只输出受控内联样式和转义文字。"""
+    dec = (decorations or {}).get("title") or {}
+    asset = dec.get("asset") or "none"
+    if asset == "none":
+        return ""
+    accent = dec.get("color") or _slot_effective(styles, "a", "color") or "#1d5caf"
+    parts: list[str] = []
+    if asset in ("rule", "rule_tag"):
+        parts.append(
+            '<section style="margin:0 auto 14px;width:48px;'
+            'border-top:3px solid %s;"></section>' % accent
+        )
+    if asset in ("tag", "rule_tag"):
+        label = dec.get("label") or DECORATION_SPECS["title"]["default_label"]
+        parts.append(
+            '<p style="margin:0 0 12px;text-align:center;">'
+            '<span style="display:inline-block;padding:2px 10px;border-radius:3px;'
+            'background-color:%s;color:#ffffff;font-size:12px;line-height:1.5;'
+            'font-weight:600;letter-spacing:2px;">%s</span></p>'
+            % (accent, html.escape(label, quote=False))
+        )
+    return "".join(parts)

@@ -1143,6 +1143,8 @@ class WeChatStyle(models.Model):
     markers = models.JSONField(default=dict, blank=True)
     # 组件外观白名单配置与基础槽位样式（预置方案保存可编辑的基础排版规则）。
     components = models.JSONField(default=dict, blank=True)
+    # 装饰槽配置（标题/分隔线/署名），只允许白名单素材、短文字与 #RRGGBB。
+    decorations = models.JSONField(default=dict, blank=True)
     styles = models.JSONField(default=dict, blank=True)
     platforms = models.ManyToManyField(
         Platform, blank=True, related_name="wechat_styles",

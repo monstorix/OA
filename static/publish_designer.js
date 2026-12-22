@@ -103,6 +103,8 @@
     selected: '',
     width: 'phone',
     previewDocId: '',
+    dragAsset: null,
+    dragMarker: '',
     dirty: false,
     saving: false,
     previewSeq: 0,
@@ -207,6 +209,28 @@
     theme.elements = theme.elements || {};
     theme.markers = theme.markers || {};
     theme.components = theme.components || clone((state.schema && state.schema.components_defaults) || {});
+    theme.decorations = theme.decorations || {};
+    ['title', 'divider', 'signature'].forEach(function (slot) {
+      var item = theme.decorations[slot];
+      if (!item || typeof item !== 'object') { item = {}; }
+      theme.decorations[slot] = {
+        asset: item.asset || 'none',
+        label: item.label || '',
+        color: item.color || ''
+      };
+    });
+    theme.decorations.markers = theme.decorations.markers || {};
+    theme.decorations.blocks = theme.decorations.blocks || {};
+    BLOCK_SLOTS.forEach(function (slot) {
+      var item = theme.decorations.blocks[slot];
+      if (!item || typeof item !== 'object') { item = {}; }
+      theme.decorations.blocks[slot] = {
+        asset: item.asset || 'none',
+        label: item.label || '',
+        color: item.color || '',
+        background: item.background || ''
+      };
+    });
     theme.platforms = theme.platforms || [];
     theme.tags = (theme.tags || []).map(function (id) { return Number(id); });
     theme.sortno = Number(theme.sortno || 0);
@@ -221,6 +245,15 @@
 
   function draftSnapshot() {
     var theme = state.theme || {};
+    var decorations = clone(theme.decorations || {});
+    if (decorations.markers) {
+      Object.keys(decorations.markers).forEach(function (keyword) {
+        var item = decorations.markers[keyword];
+        if (!item || !item.asset || item.asset === 'none') {
+          delete decorations.markers[keyword];
+        }
+      });
+    }
     return {
       name: theme.name || '',
       base: theme.base,
@@ -233,6 +266,7 @@
       elements: clone(theme.elements || {}),
       markers: clone(theme.markers || {}),
       components: clone(theme.components || {}),
+      decorations: decorations,
       platforms: (theme.platforms || []).slice(),
       tags: (theme.tags || []).slice()
     };
@@ -259,6 +293,8 @@
     theme.elements = clone(snapshot.elements);
     theme.markers = clone(snapshot.markers);
     theme.components = clone(snapshot.components);
+    theme.decorations = clone(snapshot.decorations || {});
+    normalizeTheme();
     theme.platforms = snapshot.platforms.slice();
     theme.tags = snapshot.tags.slice();
     state.coalesce = { key: '', time: 0 };
@@ -374,11 +410,50 @@
     return keys;
   }
 
+  var DECORATION_TARGET_SLOT = { title: 'title', hr: 'divider', signature: 'signature' };
+  var TARGET_FOR_DECORATION = { title: 'title', divider: 'hr', signature: 'signature' };
+  var BLOCK_SLOTS = [
+    'body', 'lead', 'sync', 'scene', 'blockquote', 'li', 'h2', 'h3', 'h4'
+  ];
+  var BLOCK_TARGET_SLOT = {
+    body: 'body', lead: 'lead', sync: 'sync',
+    scene: 'scene', blockquote: 'blockquote', li: 'li',
+    h2: 'h2', h3: 'h3', h4: 'h4'
+  };
+  var TARGET_FOR_BLOCK = {
+    body: 'body', lead: 'lead', sync: 'sync',
+    scene: 'scene', blockquote: 'blockquote', li: 'li',
+    h2: 'h2', h3: 'h3', h4: 'h4'
+  };
+
+  function ensureDecorations() {
+    if (!state.theme.decorations) { state.theme.decorations = {}; }
+    if (!state.theme.decorations.blocks) { state.theme.decorations.blocks = {}; }
+    if (!state.theme.decorations.markers) { state.theme.decorations.markers = {}; }
+    BLOCK_SLOTS.forEach(function (slot) {
+      var item = state.theme.decorations.blocks[slot];
+      if (!item || typeof item !== 'object') {
+        state.theme.decorations.blocks[slot] = {
+          asset: 'none', label: '', color: '', background: ''
+        };
+      }
+    });
+    return state.theme.decorations.blocks;
+  }
+
   function layerOverridden(target) {
     if (target.indexOf('marker:') === 0) { return true; }
     var theme = state.theme || {};
     var meta = TARGET_META[target];
     if (!meta) { return false; }
+    if (DECORATION_TARGET_SLOT[target]) {
+      var dec = (theme.decorations || {})[DECORATION_TARGET_SLOT[target]] || {};
+      if (dec.asset && dec.asset !== 'none') { return true; }
+    }
+    if (BLOCK_TARGET_SLOT[target]) {
+      var blockDec = ((theme.decorations || {}).blocks || {})[BLOCK_TARGET_SLOT[target]] || {};
+      if (blockDec.asset && blockDec.asset !== 'none') { return true; }
+    }
     if (meta.element) {
       var element = theme.elements[meta.element] || {};
       if (Object.keys(element).length) { return true; }
@@ -428,11 +503,436 @@
           btn.appendChild(badge);
         }
         btn.addEventListener('click', function () { selectTarget(target, true); });
+        if (target.indexOf('marker:') === 0) {
+          bindMarkerDrag(btn, target.slice(7));
+        }
         list.appendChild(btn);
       });
       wrap.appendChild(list);
       els.layerList.appendChild(wrap);
     });
+  }
+
+  function clearMarkerDropHints() {
+    if (!els.layerList) { return; }
+    var nodes = els.layerList.querySelectorAll('.is-drop-before, .is-drop-after');
+    for (var i = 0; i < nodes.length; i += 1) {
+      nodes[i].classList.remove('is-drop-before');
+      nodes[i].classList.remove('is-drop-after');
+    }
+  }
+
+  function reorderMarkers(source, target, after) {
+    var markers = state.theme.markers || {};
+    var keys = Object.keys(markers);
+    if (keys.indexOf(source) < 0 || keys.indexOf(target) < 0 || source === target) { return; }
+    var entries = keys.map(function (key) { return [key, markers[key]]; });
+    var moved = entries.splice(keys.indexOf(source), 1)[0];
+    var targetIndex = -1;
+    for (var i = 0; i < entries.length; i += 1) {
+      if (entries[i][0] === target) { targetIndex = i; break; }
+    }
+    if (targetIndex < 0) { entries.push(moved); }
+    else { entries.splice(after ? targetIndex + 1 : targetIndex, 0, moved); }
+    var next = {};
+    entries.forEach(function (entry) { next[entry[0]] = entry[1]; });
+    state.theme.markers = next;
+    pushHistory('markers-reorder');
+    renderSidebar();
+    renderInspector();
+    updateSelectionLabel();
+  }
+
+  function moveMarker(keyword, delta) {
+    var keys = Object.keys(state.theme.markers || {});
+    var index = keys.indexOf(keyword);
+    var other = index + delta;
+    if (index < 0 || other < 0 || other >= keys.length) { return; }
+    reorderMarkers(keyword, keys[other], delta > 0);
+  }
+
+  function bindMarkerDrag(btn, keyword) {
+    btn.draggable = true;
+    btn.addEventListener('dragstart', function (event) {
+      state.dragMarker = keyword;
+      btn.classList.add('is-dragging');
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', 'marker:' + keyword);
+      }
+    });
+    btn.addEventListener('dragend', function () {
+      state.dragMarker = '';
+      btn.classList.remove('is-dragging');
+      clearMarkerDropHints();
+    });
+    btn.addEventListener('dragover', function (event) {
+      if (!state.dragMarker || state.dragMarker === keyword) { return; }
+      event.preventDefault();
+      if (event.dataTransfer) { event.dataTransfer.dropEffect = 'move'; }
+      clearMarkerDropHints();
+      var rect = btn.getBoundingClientRect();
+      var after = event.clientY > rect.top + rect.height / 2;
+      btn.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+    });
+    btn.addEventListener('dragleave', function () {
+      btn.classList.remove('is-drop-before');
+      btn.classList.remove('is-drop-after');
+    });
+    btn.addEventListener('drop', function (event) {
+      if (!state.dragMarker || state.dragMarker === keyword) { return; }
+      event.preventDefault();
+      var rect = btn.getBoundingClientRect();
+      var after = event.clientY > rect.top + rect.height / 2;
+      var source = state.dragMarker;
+      state.dragMarker = '';
+      clearMarkerDropHints();
+      reorderMarkers(source, keyword, after);
+    });
+  }
+
+  function renderAssetPalette() {
+    if (!els.assetList || !state.schema) { return; }
+    els.assetList.textContent = '';
+    var order = state.schema.decorations_order || ['title', 'divider', 'signature'];
+    var specs = state.schema.decorations || {};
+    order.forEach(function (slot) {
+      var spec = specs[slot];
+      if (!spec) { return; }
+      var assets = (spec.assets || []).filter(function (item) { return item.value !== 'none'; });
+      if (!assets.length) { return; }
+      els.assetList.appendChild(make('span', 'ds-asset-slot', spec.label));
+      assets.forEach(function (asset) {
+        var chip = make('button', 'ds-asset-chip');
+        chip.type = 'button';
+        chip.draggable = true;
+        chip.title = '拖到画布对应元素，或点击套用：' + asset.label;
+        var icon = make('i', 'bi bi-grip-vertical');
+        icon.setAttribute('aria-hidden', 'true');
+        chip.appendChild(icon);
+        chip.appendChild(make('span', '', asset.label));
+        chip.addEventListener('click', function () { applyDecoration(slot, asset.value); });
+        chip.addEventListener('dragstart', function (event) {
+          state.dragAsset = { slot: slot, asset: asset.value };
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'copy';
+            event.dataTransfer.setData('text/plain', JSON.stringify({
+              dsAsset: true, slot: slot, asset: asset.value
+            }));
+          }
+        });
+        chip.addEventListener('dragend', function () {
+          state.dragAsset = null;
+          clearCanvasDropHints();
+        });
+        els.assetList.appendChild(chip);
+      });
+    });
+
+    var blockSpecs = (state.schema && state.schema.block_decorations) || {};
+    var blockOrder = (state.schema && state.schema.block_decorations_order) || BLOCK_SLOTS;
+    var sampleSpec = blockSpecs[blockOrder[0]];
+    if (sampleSpec) {
+      var blockAssets = (sampleSpec.assets || []).filter(function (item) {
+        return item.value !== 'none';
+      });
+      if (blockAssets.length) {
+        els.assetList.appendChild(make('span', 'ds-asset-slot', '段落与块级元素'));
+        blockAssets.forEach(function (asset) {
+          var blockChip = make('button', 'ds-asset-chip');
+          blockChip.type = 'button';
+          blockChip.draggable = true;
+          blockChip.title = '拖到画布的正文、导语、同期声、引用块或列表项，或点击套用到当前块：' + asset.label;
+          var blockIcon = make('i', 'bi bi-grip-vertical');
+          blockIcon.setAttribute('aria-hidden', 'true');
+          blockChip.appendChild(blockIcon);
+          blockChip.appendChild(make('span', '', asset.label));
+          blockChip.addEventListener('click', function () {
+            if (state.selected.indexOf('marker:') === 0) {
+              applyDecoration('block', asset.value, state.selected.slice(7), true);
+            } else {
+              applyDecoration('block', asset.value);
+            }
+          });
+          blockChip.addEventListener('dragstart', function (event) {
+            state.dragAsset = { slot: 'block', asset: asset.value };
+            if (event.dataTransfer) {
+              event.dataTransfer.effectAllowed = 'copy';
+              event.dataTransfer.setData('text/plain', JSON.stringify({
+                dsAsset: true, slot: 'block', asset: asset.value
+              }));
+            }
+          });
+          blockChip.addEventListener('dragend', function () {
+            state.dragAsset = null;
+            clearCanvasDropHints();
+          });
+          els.assetList.appendChild(blockChip);
+        });
+      }
+    }
+  }
+
+  function applyDecoration(slot, asset, blockSlot, isMarker) {
+    if (slot === 'block') {
+      var blocks = ensureDecorations();
+      if (isMarker) {
+        var markerKeyword = blockSlot || (
+          state.selected.indexOf('marker:') === 0 ? state.selected.slice(7) : ''
+        );
+        if (!markerKeyword) { return; }
+        var markerSpec = (state.schema && state.schema.marker_decorations) || {};
+        var markerDecs = state.theme.decorations.markers;
+        var mdec = markerDecs[markerKeyword] || {
+          asset: 'none', label: '', color: '', background: ''
+        };
+        mdec.asset = asset;
+        if (asset === 'label') {
+          if (!mdec.label) { mdec.label = markerSpec.default_label || '标记'; }
+        } else {
+          mdec.label = '';
+        }
+        markerDecs[markerKeyword] = mdec;
+        pushHistory('decoration:marker:' + markerKeyword + ':asset');
+        renderSidebar();
+        selectTarget('marker:' + markerKeyword, true);
+        return;
+      }
+      var targetSlot = blockSlot || BLOCK_TARGET_SLOT[state.selected] || 'body';
+      var blockSpec = ((state.schema && state.schema.block_decorations) || {})[targetSlot] || {};
+      var bdec = blocks[targetSlot] || { asset: 'none', label: '', color: '', background: '' };
+      bdec.asset = asset;
+      if (asset === 'label') {
+        if (!bdec.label) { bdec.label = blockSpec.default_label || ''; }
+      } else {
+        bdec.label = '';
+      }
+      blocks[targetSlot] = bdec;
+      pushHistory('decoration:block:' + targetSlot + ':asset');
+      renderSidebar();
+      var blockTarget = TARGET_FOR_BLOCK[targetSlot];
+      if (blockTarget) { selectTarget(blockTarget, true); }
+      else { renderInspector(); }
+      return;
+    }
+    var specs = (state.schema && state.schema.decorations) || {};
+    var spec = specs[slot] || {};
+    if (!state.theme.decorations) { state.theme.decorations = {}; }
+    var dec = state.theme.decorations[slot] || { asset: 'none', label: '', color: '' };
+    dec.asset = asset;
+    if (spec.label_max > 0) {
+      var usesLabel = asset === 'tag' || asset === 'rule_tag' || asset === 'stamp';
+      if (usesLabel && !dec.label) { dec.label = spec.default_label || ''; }
+    } else {
+      dec.label = '';
+    }
+    state.theme.decorations[slot] = dec;
+    pushHistory('decoration:' + slot + ':asset');
+    var target = TARGET_FOR_DECORATION[slot];
+    renderSidebar();
+    if (target) { selectTarget(target, true); }
+    else { renderInspector(); }
+  }
+
+  function renderDecorationSection(slot, container) {
+    var specs = (state.schema && state.schema.decorations) || {};
+    var spec = specs[slot];
+    if (!spec) { return; }
+    if (!state.theme.decorations) { state.theme.decorations = {}; }
+    var current = state.theme.decorations[slot] || { asset: 'none', label: '', color: '' };
+    var section = make('section', 'ds-section');
+    var head = make('div', 'ds-section-head');
+    head.appendChild(make('h3', 'ds-section-title', spec.label));
+    section.appendChild(head);
+
+    var grid = make('div', 'ds-choice-grid');
+    (spec.assets || []).forEach(function (opt) {
+      var active = String(current.asset || 'none') === String(opt.value);
+      var btn = make('button', 'ds-choice' + (active ? ' is-active' : ''), opt.label);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.addEventListener('click', function () { applyDecoration(slot, opt.value); });
+      grid.appendChild(btn);
+    });
+    section.appendChild(grid);
+
+    var usesLabel = spec.label_max > 0 &&
+      (current.asset === 'tag' || current.asset === 'rule_tag' || current.asset === 'stamp');
+    if (usesLabel) {
+      var labelField = make('div', 'ds-field');
+      var labelHead = make('div', 'ds-field-head');
+      labelHead.appendChild(make('span', 'ds-field-label', '装饰文字'));
+      labelField.appendChild(labelHead);
+      var labelInput = make('input', 'form-control form-control-sm');
+      labelInput.type = 'text';
+      labelInput.maxLength = spec.label_max;
+      labelInput.value = current.label || '';
+      labelInput.placeholder = spec.default_label || '';
+      labelInput.addEventListener('input', function () {
+        if (!state.theme.decorations[slot]) { state.theme.decorations[slot] = current; }
+        current.label = labelInput.value;
+        pushHistory('decoration:' + slot + ':label');
+      });
+      labelField.appendChild(labelInput);
+      labelField.appendChild(make('div', 'ds-field-inherited',
+        '最多 ' + spec.label_max + ' 字；留空使用「' + (spec.default_label || '默认') + '」。'));
+      section.appendChild(labelField);
+    }
+
+    if (current.asset && current.asset !== 'none') {
+      var inheritedColor = validHex(state.tokenBases.accent_color) ? state.tokenBases.accent_color : '#1d5caf';
+      var colorField = make('div', 'ds-field');
+      var colorHead = make('div', 'ds-field-head');
+      colorHead.appendChild(make('span', 'ds-field-label', '装饰颜色'));
+      if (current.color) { colorHead.appendChild(make('span', 'ds-field-override', '已覆盖')); }
+      colorField.appendChild(colorHead);
+      colorField.appendChild(buildColorControl({
+        value: current.color || '',
+        inherited: inheritedColor,
+        label: '装饰颜色',
+        clearText: '跟随主题',
+        onLive: function (value) {
+          if (!state.theme.decorations[slot]) { state.theme.decorations[slot] = current; }
+          current.color = value;
+          pushHistory('decoration:' + slot + ':color');
+        },
+        onClear: function () {
+          if (!state.theme.decorations[slot]) { state.theme.decorations[slot] = current; }
+          current.color = '';
+          pushHistory('decoration:' + slot + ':color');
+          renderSidebar();
+          renderInspector();
+        }
+      }));
+      colorField.appendChild(make('div', 'ds-field-inherited', '留空时跟随主题强调色。'));
+      section.appendChild(colorField);
+    }
+    container.appendChild(section);
+  }
+
+  function renderDecorationConfigSection(title, spec, current, prefix, onAsset, container) {
+    if (!spec) { return; }
+    var section = make('section', 'ds-section');
+    var head = make('div', 'ds-section-head');
+    head.appendChild(make('h3', 'ds-section-title', title));
+    section.appendChild(head);
+
+    var grid = make('div', 'ds-choice-grid');
+    (spec.assets || []).forEach(function (opt) {
+      var active = String(current.asset || 'none') === String(opt.value);
+      var btn = make('button', 'ds-choice' + (active ? ' is-active' : ''), opt.label);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.addEventListener('click', function () { onAsset(opt.value); });
+      grid.appendChild(btn);
+    });
+    section.appendChild(grid);
+
+    if (current.asset === 'label') {
+      var labelField = make('div', 'ds-field');
+      var labelHead = make('div', 'ds-field-head');
+      labelHead.appendChild(make('span', 'ds-field-label', '角标文字'));
+      labelField.appendChild(labelHead);
+      var labelInput = make('input', 'form-control form-control-sm');
+      labelInput.type = 'text';
+      labelInput.maxLength = spec.label_max;
+      labelInput.value = current.label || '';
+      labelInput.placeholder = spec.default_label || '';
+      labelInput.addEventListener('input', function () {
+        current.label = labelInput.value;
+        pushHistory(prefix + 'label');
+      });
+      labelField.appendChild(labelInput);
+      labelField.appendChild(make('div', 'ds-field-inherited',
+        '最多 ' + spec.label_max + ' 字；留空使用「' + (spec.default_label || '默认') + '」。'));
+      section.appendChild(labelField);
+    }
+
+    if (current.asset && current.asset !== 'none') {
+      var inheritedColor = validHex(state.tokenBases.accent_color)
+        ? state.tokenBases.accent_color : '#1d5caf';
+      var colorField = make('div', 'ds-field');
+      var colorHead = make('div', 'ds-field-head');
+      colorHead.appendChild(make('span', 'ds-field-label',
+        current.asset === 'label' ? '角标颜色' : '装饰颜色'));
+      if (current.color) { colorHead.appendChild(make('span', 'ds-field-override', '已覆盖')); }
+      colorField.appendChild(colorHead);
+      colorField.appendChild(buildColorControl({
+        value: current.color || '',
+        inherited: inheritedColor,
+        label: '装饰颜色',
+        clearText: '跟随主题',
+        onLive: function (value) {
+          current.color = value;
+          pushHistory(prefix + 'color');
+        },
+        onClear: function () {
+          current.color = '';
+          pushHistory(prefix + 'color');
+          renderSidebar();
+          renderInspector();
+        }
+      }));
+      colorField.appendChild(make('div', 'ds-field-inherited', '留空时跟随主题强调色。'));
+      section.appendChild(colorField);
+
+      if (current.asset !== 'label') {
+        var bgField = make('div', 'ds-field');
+        var bgHead = make('div', 'ds-field-head');
+        bgHead.appendChild(make('span', 'ds-field-label', '装饰底色'));
+        if (current.background) { bgHead.appendChild(make('span', 'ds-field-override', '已覆盖')); }
+        bgField.appendChild(bgHead);
+        bgField.appendChild(buildColorControl({
+          value: current.background || '',
+          inherited: '#f4f6f9',
+          label: '装饰底色',
+          clearText: '自动浅底',
+          onLive: function (value) {
+            current.background = value;
+            pushHistory(prefix + 'background');
+          },
+          onClear: function () {
+            current.background = '';
+            pushHistory(prefix + 'background');
+            renderSidebar();
+            renderInspector();
+          }
+        }));
+        bgField.appendChild(make('div', 'ds-field-inherited', '留空时按强调色自动生成浅底色。'));
+        section.appendChild(bgField);
+      }
+    }
+    container.appendChild(section);
+  }
+
+  function renderBlockDecorationSection(slot, container) {
+    var specs = (state.schema && state.schema.block_decorations) || {};
+    var spec = specs[slot];
+    if (!spec) { return; }
+    var blocks = ensureDecorations();
+    var current = blocks[slot];
+    renderDecorationConfigSection(
+      spec.label + '装饰', spec, current, 'decoration:block:' + slot + ':',
+      function (asset) { applyDecoration('block', asset, slot); }, container
+    );
+  }
+
+  function renderMarkerDecorationSection(keyword, container) {
+    var spec = (state.schema && state.schema.marker_decorations) || {};
+    if (!spec.assets || !spec.assets.length) { return; }
+    ensureDecorations();
+    var markerDecs = state.theme.decorations.markers;
+    var current = markerDecs[keyword];
+    if (!current) {
+      current = { asset: 'none', label: '', color: '', background: '' };
+      markerDecs[keyword] = current;
+    }
+    renderDecorationConfigSection(
+      '标记装饰', spec, current, 'decoration:marker:' + keyword + ':',
+      function (asset) {
+        applyDecoration('block', asset, keyword, true);
+      }, container
+    );
   }
 
   function renderSettings() {
@@ -772,6 +1272,20 @@
     var section = make('section', 'ds-section');
     var head = make('div', 'ds-section-head');
     head.appendChild(make('h3', 'ds-section-title', '关键词「' + keyword + '」'));
+    var markerKeys = Object.keys(state.theme.markers || {});
+    var markerIndex = markerKeys.indexOf(keyword);
+    var upBtn = make('button', 'ds-link-btn', '上移');
+    upBtn.type = 'button';
+    upBtn.disabled = markerIndex <= 0;
+    upBtn.title = '提高标记匹配优先级';
+    upBtn.addEventListener('click', function () { moveMarker(keyword, -1); });
+    var downBtn = make('button', 'ds-link-btn', '下移');
+    downBtn.type = 'button';
+    downBtn.disabled = markerIndex < 0 || markerIndex >= markerKeys.length - 1;
+    downBtn.title = '降低标记匹配优先级';
+    downBtn.addEventListener('click', function () { moveMarker(keyword, 1); });
+    head.appendChild(upBtn);
+    head.appendChild(downBtn);
     var removeBtn = make('button', 'ds-link-btn ds-link-btn--danger', '删除标记');
     removeBtn.type = 'button';
     removeBtn.addEventListener('click', function () { removeMarker(keyword); });
@@ -904,6 +1418,7 @@
     section.appendChild(boldField);
 
     container.appendChild(section);
+    renderMarkerDecorationSection(keyword, container);
   }
 
   function renderInspector() {
@@ -948,6 +1463,12 @@
     if (els.clearSelection) { els.clearSelection.classList.remove('d-none'); }
     if (meta.component) { renderComponentSection(meta, container); }
     if (meta.element) { renderElementSection(meta, container); }
+    if (DECORATION_TARGET_SLOT[state.selected]) {
+      renderDecorationSection(DECORATION_TARGET_SLOT[state.selected], container);
+    }
+    if (BLOCK_TARGET_SLOT[state.selected]) {
+      renderBlockDecorationSection(BLOCK_TARGET_SLOT[state.selected], container);
+    }
     tokenGroupsForTarget(state.selected).forEach(function (group) {
       renderTokenSection(group, container);
     });
@@ -982,7 +1503,8 @@
       'body{padding:20px 16px 48px;box-sizing:border-box;}' +
       '[data-ws-target]{cursor:pointer;}' +
       '[data-ws-target]:hover{outline:1px dashed rgba(29,92,175,.55);outline-offset:2px;}' +
-      '.ws-designer-selected{outline:2px solid #1d5caf !important;outline-offset:3px;border-radius:2px;}';
+      '.ws-designer-selected{outline:2px solid #1d5caf !important;outline-offset:3px;border-radius:2px;}' +
+      '.ws-drop-target{outline:2px dashed #1a7f37 !important;outline-offset:4px;border-radius:2px;}';
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<style>' + style + '</style></head><body>' + (state.previewHtml || '') + '</body></html>';
@@ -1005,6 +1527,33 @@
     frame.srcdoc = buildCanvasDoc();
   }
 
+  function canvasTargetNode(doc, target) {
+    var node = target;
+    while (node && node !== doc) {
+      if (node.getAttribute) {
+        var found = node.getAttribute('data-ws-target');
+        if (found) { return { node: node, target: found }; }
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function clearCanvasDropHints() {
+    var doc = null;
+    try { doc = els.canvasFrame.contentDocument; } catch (err) { doc = null; }
+    if (!doc) { return; }
+    var nodes = doc.querySelectorAll('.ws-drop-target');
+    for (var i = 0; i < nodes.length; i += 1) {
+      nodes[i].classList.remove('ws-drop-target');
+    }
+  }
+
+  function markCanvasDrop(node) {
+    clearCanvasDropHints();
+    if (node) { node.classList.add('ws-drop-target'); }
+  }
+
   function bindCanvasEvents() {
     var doc = null;
     try { doc = els.canvasFrame.contentDocument; } catch (err) { doc = null; }
@@ -1013,17 +1562,70 @@
       if (event.target && event.target.closest && event.target.closest('a')) {
         event.preventDefault();
       }
-      var node = event.target;
-      while (node && node !== doc) {
-        if (node.getAttribute) {
-          var target = node.getAttribute('data-ws-target');
-          if (target) {
-            event.preventDefault();
-            selectTarget(target, false);
-            return;
-          }
+      var hit = canvasTargetNode(doc, event.target);
+      if (hit) {
+        event.preventDefault();
+        selectTarget(hit.target, false);
+      }
+    });
+    function resolveDrop(hit) {
+      if (!hit) { return null; }
+      if (state.dragAsset && state.dragAsset.slot === 'block') {
+        if (BLOCK_TARGET_SLOT[hit.target]) {
+          return { kind: 'block', slot: BLOCK_TARGET_SLOT[hit.target] };
         }
-        node = node.parentNode;
+        if (hit.target.indexOf('marker:') === 0) {
+          return { kind: 'marker', slot: hit.target.slice(7) };
+        }
+        return null;
+      }
+      if (DECORATION_TARGET_SLOT[hit.target]) {
+        return { kind: 'fixed', slot: DECORATION_TARGET_SLOT[hit.target] };
+      }
+      return null;
+    }
+
+    doc.addEventListener('dragover', function (event) {
+      if (!state.dragAsset) { return; }
+      var hit = canvasTargetNode(doc, event.target);
+      var drop = resolveDrop(hit);
+      var matches = drop && (
+        state.dragAsset.slot === 'block'
+          ? (drop.kind === 'block' || drop.kind === 'marker')
+          : (drop.kind === 'fixed' && drop.slot === state.dragAsset.slot)
+      );
+      if (matches) {
+        event.preventDefault();
+        if (event.dataTransfer) { event.dataTransfer.dropEffect = 'copy'; }
+        markCanvasDrop(hit.node);
+      }
+    });
+    doc.addEventListener('dragleave', function (event) {
+      if (!event.relatedTarget || event.relatedTarget === doc.documentElement) {
+        clearCanvasDropHints();
+      }
+    });
+    doc.addEventListener('drop', function (event) {
+      if (!state.dragAsset) { return; }
+      var hit = canvasTargetNode(doc, event.target);
+      var drop = resolveDrop(hit);
+      var matches = drop && (
+        state.dragAsset.slot === 'block'
+          ? (drop.kind === 'block' || drop.kind === 'marker')
+          : (drop.kind === 'fixed' && drop.slot === state.dragAsset.slot)
+      );
+      if (matches) {
+        event.preventDefault();
+        var asset = state.dragAsset.asset;
+        state.dragAsset = null;
+        clearCanvasDropHints();
+        if (drop.kind === 'block') {
+          applyDecoration('block', asset, drop.slot);
+        } else if (drop.kind === 'marker') {
+          applyDecoration('block', asset, drop.slot, true);
+        } else {
+          applyDecoration(drop.slot, asset);
+        }
       }
     });
   }
@@ -1145,6 +1747,9 @@
   function removeMarker(keyword) {
     if (!state.theme.markers || !state.theme.markers[keyword]) { return; }
     delete state.theme.markers[keyword];
+    if (state.theme.decorations && state.theme.decorations.markers) {
+      delete state.theme.decorations.markers[keyword];
+    }
     pushHistory('marker-remove');
     if (state.selected === 'marker:' + keyword) {
       state.selected = '';
@@ -1408,6 +2013,7 @@
       state.theme = data.theme;
       normalizeTheme();
       populateSampleOptions();
+      renderAssetPalette();
       resetHistory();
       renderAll();
       switchTab('layers');
@@ -1444,6 +2050,7 @@
       panelLayers: $('dsPanelLayers'),
       panelSettings: $('dsPanelSettings'),
       layerList: $('dsLayerList'),
+      assetList: $('dsAssetList'),
       markerKeyword: $('dsMarkerKeyword'),
       addMarker: $('dsAddMarker'),
       base: $('dsBase'),

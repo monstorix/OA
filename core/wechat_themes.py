@@ -55,6 +55,11 @@ def _preset_def(slug: str, row: WeChatStyle | None = None) -> dict:
             row.components if row.components else None,
             wechat.default_components(),
         )
+        decorations = _clean(
+            wechat.validate_decorations,
+            row.decorations if row.decorations else None,
+            wechat.default_decorations(),
+        )
         tokens = _clean(wechat.validate_tokens, row.tokens, {})
         elements = _clean(wechat.validate_elements, row.elements, {})
         markers = _clean(wechat.validate_markers, row.markers, {})
@@ -68,6 +73,7 @@ def _preset_def(slug: str, row: WeChatStyle | None = None) -> dict:
     else:
         base_styles = wechat.base_styles_for(slug)
         components = wechat.default_components()
+        decorations = wechat.default_decorations()
         tokens, elements, markers = {}, {}, {}
         label = seed.get("label", slug)
         description = seed.get("description", "")
@@ -96,6 +102,7 @@ def _preset_def(slug: str, row: WeChatStyle | None = None) -> dict:
         "elements": elements,
         "markers": markers,
         "components": components,
+        "decorations": decorations,
         "base_styles": base_styles,
     }
 
@@ -132,6 +139,14 @@ def style_def(style: WeChatStyle) -> dict:
             components = preset["components"]
     else:
         components = preset["components"]
+    raw_decorations = getattr(style, "decorations", None) or {}
+    if raw_decorations:
+        try:
+            decorations = wechat.validate_decorations(raw_decorations)
+        except ValueError:
+            decorations = preset["decorations"]
+    else:
+        decorations = preset["decorations"]
     base_styles = preset["base_styles"]
     description = style.description or ""
     summary = style.summary or (
@@ -159,6 +174,7 @@ def style_def(style: WeChatStyle) -> dict:
         "elements": elements,
         "markers": markers,
         "components": components,
+        "decorations": decorations,
         "base_styles": base_styles,
     }
 

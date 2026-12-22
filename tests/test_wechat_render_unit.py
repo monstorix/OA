@@ -533,6 +533,105 @@ def test_editor_targets_are_only_emitted_in_designer_mode():
     assert 'data-ws-target="signature"' in signature_chunk
 
 
+def test_decorations_validation_and_rendering():
+    assert wechat.validate_decorations(None) == wechat.default_decorations()
+    deco = {
+        "title": {"asset": "rule_tag", "label": "独家", "color": "#aa0000"},
+        "divider": {"asset": "dots", "label": "", "color": ""},
+        "signature": {"asset": "stamp", "label": "完", "color": ""},
+    }
+    normalized = wechat.validate_decorations(deco)
+    assert normalized["title"]["color"] == "#AA0000"
+    assert normalized["divider"]["asset"] == "dots"
+
+    bad_cases = [
+        {"unknown": {}},
+        {"title": {"asset": "bad"}},
+        {"title": {"asset": "tag", "label": "123456789"}},
+        {"divider": {"asset": "dots", "label": "x"}},
+        {"title": {"asset": "rule", "color": "red"}},
+        {"title": {"asset": "rule", "extra": 1}},
+        {"title": "tag"},
+        {"blocks": {"unknown": {"asset": "left-bar"}}},
+        {"blocks": {"body": {"asset": "bad"}}},
+        {"blocks": {"body": {"asset": "left-bar", "label": "要点"}}},
+        {"blocks": {"body": {"asset": "label", "label": "1234567"}}},
+        {"blocks": {"body": {"asset": "card", "background": "red"}}},
+        {"blocks": {"body": {"asset": "card", "extra": 1}}},
+    ]
+    for bad in bad_cases:
+        with pytest.raises(ValueError):
+            wechat.validate_decorations(bad)
+
+    content = "<p>正文内容。</p><hr><p>（记者 李明）</p>"
+    result = wechat.render_preview("测试标题", content, "standard", decorations=deco)
+    html = result["html"]
+    assert "border-top:3px solid #AA0000;" in html
+    assert ">独家</span>" in html
+    assert ">· · ·</p>" in html
+    assert ">完</span>" in html
+    assert result["decorations"]["title"]["asset"] == "rule_tag"
+
+    escaped = wechat.render_preview(
+        "标题", "<p>正文</p>", "standard",
+        decorations={"title": {"asset": "tag", "label": "<x>&"}},
+    )
+    assert "&lt;x&gt;&amp;" in escaped["html"]
+    assert "<x>&" not in escaped["html"]
+
+    target_decoration = wechat.render_preview(
+        "标题", "<p>正文</p><hr><p>（记者 李明）</p>", "standard",
+        decorations={"divider": {"asset": "diamond"}, "signature": {"asset": "stamp"}},
+        editor_targets=True,
+    )["html"]
+    assert 'data-ws-target="hr">◆</p>' in target_decoration
+    assert 'data-ws-target="signature"' in target_decoration
+
+    plain = wechat.render_preview("标题", content, "standard")
+    assert "· · ·" not in plain["html"] and ">完</span>" not in plain["html"]
+
+    block_deco = {
+        "blocks": {
+            "body": {"asset": "left-bar", "color": "#aa0000"},
+            "blockquote": {"asset": "card", "background": "#F0F4FA"},
+            "li": {"asset": "label"},
+        }
+    }
+    block_html = wechat.render_preview(
+        "标题",
+        "<p>正文第一段。</p><blockquote><p>引用内容</p></blockquote>"
+        "<ul><li>条目一</li></ul>",
+        "standard", decorations=block_deco,
+    )["html"]
+    assert "border-left:4px solid #AA0000;" in block_html
+    assert "background-color:#F0F4FA;" in block_html
+    assert "border:1px solid" in block_html and ">要点</span>" in block_html
+    assert wechat.validate_decorations(block_deco)["blocks"]["li"]["label"] == "要点"
+
+    marker_deco = {
+        "markers": {
+            "导语": {"asset": "label", "label": "重点", "color": "#aa0000"},
+            "关注": {"asset": "left-bar", "color": "#1155aa"},
+        }
+    }
+    normalized_marker = wechat.validate_decorations(marker_deco)
+    assert normalized_marker["markers"]["导语"]["asset"] == "label"
+    with pytest.raises(ValueError):
+        wechat.validate_decorations({"markers": {"bad keyword": {"asset": "left-bar"}}})
+    marker_html = wechat.render_preview(
+        "标题",
+        "<p>【导语】导语段落内容。</p><p>【关注】关注段落内容。</p>",
+        "standard",
+        markers={
+            "导语": {"variant": "soft", "background": "#eef4fb"},
+            "关注": {"variant": "card", "accent": "#1155aa"},
+        },
+        decorations=marker_deco,
+    )["html"]
+    assert ">重点</span>" in marker_html
+    assert "border-left:4px solid #1155AA;" in marker_html
+
+
 def test_style_catalog_prioritizes_customized_styles_and_puts_body_last():
     catalog = wechat.style_catalog("standard")
     keys = [item["key"] for item in catalog]

@@ -510,6 +510,7 @@ def render_doc(request):
         markers=style.get("markers") or {},
         base_styles=style.get("base_styles"),
         components=style.get("components"),
+        decorations=style.get("decorations"),
         strip_markers=strip_markers,
         info_mode=info_mode,
         exclude_roles=exclude_roles,
