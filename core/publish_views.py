@@ -382,6 +382,7 @@ _PREVIEW_CONTENT = "\n".join([
     "<blockquote><p>这是一段引用内容，用来说明引用块与引用内段落的样式。</p></blockquote>",
     "<ul><li>要点一</li><li>要点二</li></ul>",
     "<ol><li>步骤一</li><li>步骤二</li></ol>",
+    "<hr>",
     "<table><thead><tr><th>项目</th><th>说明</th></tr></thead>"
     "<tbody><tr><td>示例</td><td>表格内容</td></tr></tbody></table>",
     "<p><img src=\"/media/wechat-sample.jpg\" alt=\"示例图片\"></p>",
@@ -442,6 +443,7 @@ def publish_styles(request):
             style.elements = {}
             style.markers = {}
             style.components = wechat.default_components()
+            style.decorations = {}
             style.styles = {key: seed.get(key, "") for key in wechat.STYLE_KEYS}
             style.description = seed.get("description", "")
             style.basis = seed.get("basis", "")
@@ -476,21 +478,10 @@ def publish_styles(request):
     if raw_msg == "missing":
         msg = "主题不存在。"
     tone = "danger" if raw_msg == "missing" else ""
-    presets = wechat_themes.preset_options()
     context = {
         "message": msg,
         "flash_tone": tone or "success",
         "flash_icon": "bi-x-circle" if tone == "danger" else "bi-check-circle",
         "styles": _style_rows(),
-        "builtin_themes": [
-            {
-                "slug": item["slug"],
-                "label": item["label"],
-                "description": item.get("description", ""),
-                "basis": item.get("basis", ""),
-                "summary": item.get("summary", ""),
-            }
-            for item in presets
-        ],
     }
     return render(request, "publish/styles.html", context)

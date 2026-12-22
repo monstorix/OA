@@ -7,6 +7,7 @@
 {% endblock %}
 
 {% block content %}
+<div class="pub-styles-page">
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">编发主题管理</h1>
@@ -41,8 +42,11 @@
 
 <section class="app-list mb-4">
   <header class="app-list-head">
-    <h2 class="app-list-title">主题列表</h2>
-    <span class="badge badge-subtle theme-secondary">共 {{ styles|length }} 个自定义主题</span>
+    <div>
+      <h2 class="app-list-title">主题列表</h2>
+      <p class="app-list-hint mb-0">预置方案可直接编辑或复制为副本；点击「新建主题」进入可视化设计器。</p>
+    </div>
+    <span class="badge badge-subtle theme-secondary">共 {{ styles|length }} 个主题</span>
   </header>
   <div class="table-responsive">
     <table class="table table-hover app-table align-middle mb-0">
@@ -60,36 +64,36 @@
       <tbody>
       {% for s in styles %}
         <tr>
-          <td>
-            <span class="d-block">{{ s.name }}
+          <td data-label="名称">
+            <span class="d-block pub-theme-name">{{ s.name }}
               {% if s.is_preset %}<span class="badge badge-subtle theme-info">预置方案</span>{% endif %}
             </span>
             <span class="small fg-3">{{ s.summary }}</span>
           </td>
-          <td>{{ s.base_label }}</td>
-          <td>
+          <td data-label="基础预置">{{ s.base_label }}</td>
+          <td data-label="适用平台">
             {% for p in s.platforms %}
               <span class="badge badge-subtle theme-secondary">{{ p }}</span>
             {% empty %}
               <span class="fg-3 small">不限</span>
             {% endfor %}
           </td>
-          <td>
+          <td data-label="适用标签">
             {% for t in s.tags %}
               <span class="badge badge-subtle theme-secondary">{{ t }}</span>
             {% empty %}
               <span class="fg-3 small">不限</span>
             {% endfor %}
           </td>
-          <td class="font-tabular-nums">{{ s.sortno }}</td>
-          <td>
+          <td data-label="排序" class="font-tabular-nums">{{ s.sortno }}</td>
+          <td data-label="状态">
             {% if s.enabled %}
               <span class="badge badge-subtle theme-primary">启用</span>
             {% else %}
               <span class="badge badge-subtle theme-secondary">停用</span>
             {% endif %}
           </td>
-          <td class="text-nowrap">
+          <td data-label="操作" class="text-nowrap pub-actions-cell">
             <div class="d-flex flex-wrap align-items-center gap-1">
               <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?style_id={{ s.id }}">编辑</a>
               <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?copy={{ s.id }}">复制</a>
@@ -130,26 +134,5 @@
     </table>
   </div>
 </section>
-
-<section class="card card-body">
-  <h2 class="h6 mb-2">内置预置</h2>
-  <p class="small fg-3 mb-2">预置依据 GB/T 9704—2012《党政机关公文格式》与 W3C《中文排版需求》的段落、首行缩进与中文密排原则，并按屏幕阅读调整字号与行距。可直接选用；如需调整，点击「基于此预置新建」在副本上微调。</p>
-  <div class="row g-3">
-    {% for item in builtin_themes %}
-      <div class="col-12 md:col-6 xl:col-4">
-        <div class="ws-builtin d-flex flex-column h-100">
-          <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
-            <div class="fw-semibold">{{ item.label }}</div>
-            <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?base={{ item.slug }}">
-              <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>基于此预置新建
-            </a>
-          </div>
-          <div class="small fg-3 mt-1">{{ item.description }}</div>
-          <div class="small fg-3 mt-2">{{ item.summary }}</div>
-          <div class="small fg-3 mt-auto pt-2">依据：{{ item.basis }}</div>
-        </div>
-      </div>
-    {% endfor %}
-  </div>
-</section>
+</div>
 {% endblock %}

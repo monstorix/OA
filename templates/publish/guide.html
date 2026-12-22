@@ -1,107 +1,185 @@
 {% extends "base_bs6.html" %}
+{% load static %}
 {% block title %}内容编发 · {{ site_name }}{% endblock %}
 
+{% block head %}
+<link rel="stylesheet" href="{% static 'publish_guide.css' %}?v={{ asset_version }}">
+{% endblock %}
+
 {% block content %}
-<header class="app-page-header">
-  <div class="app-page-headline">
-    <h1 class="app-page-title">内容编发</h1>
-    <span class="app-page-sub">浏览器扩展安装与使用说明；编发主题管理与样式定制请进入「主题管理」。</span>
-  </div>
-  <div class="app-page-actions">
-    {% if can_manage_styles %}
-      <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_styles' %}">
-        <i class="bi bi-sliders me-1" aria-hidden="true"></i>主题管理
-      </a>
-    {% endif %}
-  </div>
-</header>
-
-<div class="row g-3">
-  <div class="col-12 lg:col-7">
-    <details class="card card-body mb-3" open>
-      <summary class="fw-semibold">使用流程</summary>
-      <ol class="small mb-0 ps-3 mt-2">
-        <li>安装对应的浏览器扩展；当前已适配<strong>公众号图文编辑器</strong>，其他平台将通过适配器扩展。</li>
-        <li>准备令牌：建议在「管理个人访问令牌」中自行签发，权限选择<strong>稿件元数据</strong>与<strong>稿件正文</strong>；也可使用管理员在「API 管理」签发的服务令牌。</li>
-        <li>打开扩展右上角的「设置」，填写本系统地址 <code>{{ oa_origin }}</code>；可点击<strong>「登录 OA 授权」</strong>，在打开的 OA 页面确认设备授权码（OAuth 设备码流程，无需粘贴令牌），或填写个人访问令牌。首次连接时请允许浏览器访问该站点。</li>
-        <li>打开受支持的编辑器页面（当前为公众号图文编辑页），在侧边栏搜索并选择稿件；选中后进入稿件工作区，可设置主题、插入选项，并在「段落样式」中为部分段落手动套用主题样式。</li>
-        <li>将光标置于正文中的插入位置，点击「插入正文」；插入过程中不要移动焦点，以保留当前光标位置。启用「整篇替换正文」将替换全文。</li>
-      </ol>
-    </details>
-
-    <details class="card card-body mb-3">
-      <summary class="fw-semibold">下载扩展{% if extension_version %} <span class="small fg-3">（版本 {{ extension_version }}）</span>{% endif %}</summary>
-      <div class="vstack gap-3 mt-2">
-        {% for item in downloads %}
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2{% if not forloop.first %} border-top pt-3{% endif %}">
-            <div>
-              <div class="fw-semibold">{{ item.label }}</div>
-              <div class="small fg-3">{{ item.hint }}</div>
-            </div>
-            <a class="btn-solid theme-primary btn-sm" href="{{ item.url }}">
-              <i class="bi bi-download me-1" aria-hidden="true"></i>下载扩展
-            </a>
-          </div>
-        {% endfor %}
-      </div>
-      {% if signing_ready %}
-        <div class="app-inline-note mt-3">
-          <i class="bi bi-shield-check" aria-hidden="true"></i>
-          <span>Firefox 自动签名已启用：点击下载会先把扩展提交 Mozilla 并打开等待页，不在下载时等待审核队列；等待页自动检查进度，签名完成后即可下载并缓存。</span>
-        </div>
-      {% elif signing_error %}
-        <div class="app-inline-note is-warning mt-3">
-          <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-          <span>Firefox 自动签名配置异常，请联系站点管理员检查「站点设置 → 扩展签名」；当前仍可下载未签名版本用于临时载入。</span>
-        </div>
-      {% else %}
-        <div class="app-inline-note mt-3">
-          <i class="bi bi-info-circle" aria-hidden="true"></i>
-          <span>Firefox 自动签名未配置：当前下载为未签名 XPI，仅可在 <code>about:debugging</code> 临时载入。管理员可在「站点设置 → 扩展签名」查看配置要求。</span>
-        </div>
-      {% endif %}
-    </details>
-
-    <details class="card card-body">
-      <summary class="fw-semibold">安装说明</summary>
-      <div class="small mt-2">
-        {% if signing_ready %}
-          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，浏览器重启后仍可使用。下载时 OA 会先把扩展提交 Mozilla 签名并打开等待页；自动审核排队时间不固定，可能超过两分钟，等待页会自动检查，完成后即可下载；等待期间也可按备用方式在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
-        {% else %}
-          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展；当前未配置自动签名，临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
-        {% endif %}
-        <p class="mb-2"><strong>Chrome / Edge {{ browser_min.chrome }} 及以上</strong>：解压下载的 ZIP 文件，打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），启用「开发者模式」，选择「加载已解压的扩展程序」并指向解压目录。</p>
-        <p class="mb-0">安装或更新扩展后，请刷新已打开的编辑器页面（当前为公众号图文编辑页），使侧边栏生效。扩展通过 API 令牌访问稿件，令牌保存于当前浏览器配置；正文图片以占位文字输出，须在编辑器后台重新上传。</p>
-      </div>
-    </details>
-  </div>
-
-  <div class="col-12 lg:col-5">
-    <details class="card card-body mb-3">
-      <summary class="small fw-semibold">扩展使用的接口（管理员）</summary>
-      <ul class="small mb-0 ps-3 mt-2">
-        <li>读取可用主题：<code>GET /api/v1/themes</code></li>
-        <li>按稿件生成内联样式正文：<code>POST /api/v1/render</code></li>
-        <li>旧路径 <code>/api/v1/wechat/themes</code>、<code>/api/v1/wechat/render</code> 作为兼容别名保留。</li>
-        <li>登录授权（OAuth 2.0）：扩展使用设备码 <code>POST /oauth/device_authorization</code> 与 <code>POST /oauth/token</code>；Web/桌面客户端使用授权码 + PKCE <code>GET /oauth/authorize</code>；管理员通过 <code>manage.py oauthclient</code> 登记客户端。</li>
-        <li>在受支持的编辑器中优先使用平台提供的插入接口（当前为公众号官方 JSAPI）；不可用时改用粘贴方式插入。</li>
-      </ul>
-    </details>
-
-    <section class="card card-body">
-      <h2 class="h6 mb-2">准备令牌</h2>
-      <p class="small fg-3 mb-2">建议使用<strong>个人访问令牌</strong>：在「我的资料」中自行签发，接口权限与可见范围随所属身份组实时生效，默认设置有效期；扩展设置中也可使用「登录 OA 授权」（OAuth，可在「我的资料 → 已授权应用」中撤销）。管理员仍可在「API 管理」签发服务令牌。</p>
-      <div class="d-flex flex-wrap gap-2">
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
-          <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
+<div class="pub-guide">
+  <header class="app-page-header">
+    <div class="app-page-headline">
+      <h1 class="app-page-title">内容编发</h1>
+      <span class="app-page-sub">浏览器扩展安装与连接指南</span>
+    </div>
+    <div class="app-page-actions">
+      {% if can_manage_styles %}
+        <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_styles' %}">
+          <i class="bi bi-sliders me-1" aria-hidden="true"></i>主题管理
         </a>
-        {% if can_manage_tokens %}
-          <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_token_new' %}">
-            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发服务令牌
-          </a>
-        {% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="card pg-hero">
+    <div class="pg-hero-main">
+      <span class="pg-eyebrow">Chrome / Edge / Firefox</span>
+      <h2 class="pg-hero-title">把编发主题接入公众号图文编辑器</h2>
+      <p class="pg-hero-desc">安装浏览器扩展并连接 OA 后，可在编辑器内搜索稿件、套用编发主题，并将已排版正文插入编辑器。当前已适配公众号图文编辑页，其他平台将通过适配器扩展。</p>
+      <div class="pg-hero-actions">
+        <a class="btn-solid theme-primary" href="#download">
+          <i class="bi bi-download me-1" aria-hidden="true"></i>选择浏览器下载
+        </a>
+        <a class="btn-outline theme-secondary" href="{% url 'account_tokens' %}">
+          <i class="bi bi-key me-1" aria-hidden="true"></i>管理访问令牌
+        </a>
       </div>
-    </section>
+    </div>
+    <ol class="pg-hero-steps" aria-label="使用步骤">
+      <li>
+        <span class="pg-hero-step-num">1</span>
+        <div>
+          <strong>下载扩展</strong>
+          <span>选择常用浏览器</span>
+        </div>
+      </li>
+      <li>
+        <span class="pg-hero-step-num">2</span>
+        <div>
+          <strong>安装并连接</strong>
+          <span>填写地址并授权</span>
+        </div>
+      </li>
+      <li>
+        <span class="pg-hero-step-num">3</span>
+        <div>
+          <strong>插入正文</strong>
+          <span>选稿、套主题、插入</span>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <div class="pg-grid">
+    <main class="pg-main">
+      <section class="card pg-card" id="download" aria-labelledby="pgDownloadTitle">
+        <header class="pg-card-head">
+          <div>
+            <h2 class="pg-card-title" id="pgDownloadTitle">下载扩展</h2>
+            <p class="pg-card-sub">下载后按下方浏览器说明安装；安装或更新后请刷新已打开的编辑器页面。</p>
+          </div>
+          {% if extension_version %}
+            <span class="badge badge-subtle theme-secondary">版本 {{ extension_version }}</span>
+          {% endif %}
+        </header>
+        <div class="pg-download-grid">
+          {% for item in downloads %}
+            <article class="pg-download-item">
+              <div class="pg-download-copy">
+                <h3 class="pg-download-label">{{ item.label }}</h3>
+                <p class="pg-download-hint">{{ item.hint }}</p>
+              </div>
+              <a class="btn-solid theme-primary btn-sm" href="{{ item.url }}">
+                <i class="bi bi-download me-1" aria-hidden="true"></i>下载扩展
+              </a>
+            </article>
+          {% endfor %}
+        </div>
+        {% if signing_ready %}
+          <div class="app-inline-note mt-3">
+            <i class="bi bi-shield-check" aria-hidden="true"></i>
+            <span>Firefox 自动签名已启用：点击下载会先把扩展提交 Mozilla 并打开等待页，不在下载时等待审核队列；等待页自动检查进度，签名完成后即可下载并缓存。</span>
+          </div>
+        {% elif signing_error %}
+          <div class="app-inline-note is-warning mt-3">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            <span>Firefox 自动签名配置异常，请联系站点管理员检查「站点设置 → 扩展签名」；当前仍可下载未签名版本用于临时载入。</span>
+          </div>
+        {% else %}
+          <div class="app-inline-note mt-3">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span>Firefox 自动签名未配置：当前下载为未签名 XPI，仅可在 <code>about:debugging</code> 临时载入。管理员可在「站点设置 → 扩展签名」查看配置要求。</span>
+          </div>
+        {% endif %}
+      </section>
+
+      <section class="pg-steps-section" aria-labelledby="pgStepsTitle">
+        <h2 class="pg-section-title" id="pgStepsTitle">安装与连接</h2>
+        <ol class="pg-steps">
+          <li class="card pg-step">
+            <span class="pg-step-num" aria-hidden="true">1</span>
+            <div class="pg-step-body">
+              <h3 class="pg-step-title">安装扩展到浏览器</h3>
+              {% if signing_ready %}
+                <p class="pg-step-text"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，浏览器重启后仍可使用。下载时 OA 会先把扩展提交 Mozilla 签名并打开等待页；自动审核排队时间不固定，可能超过两分钟，等待页会自动检查，完成后即可下载；等待期间也可在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
+              {% else %}
+                <p class="pg-step-text"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展；当前未配置自动签名，临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
+              {% endif %}
+              <p class="pg-step-text"><strong>Chrome / Edge {{ browser_min.chrome }} 及以上</strong>：解压下载的 ZIP 文件，打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），启用「开发者模式」，选择「加载已解压的扩展程序」并指向解压目录。</p>
+            </div>
+          </li>
+          <li class="card pg-step">
+            <span class="pg-step-num" aria-hidden="true">2</span>
+            <div class="pg-step-body">
+              <h3 class="pg-step-title">连接 OA 与授权</h3>
+              <p class="pg-step-text">打开扩展右上角的「设置」，填写本系统地址（右侧「连接设置」可一键复制）。点击<strong>「登录 OA 授权」</strong>并在新页面确认设备授权码，无需手工粘贴令牌；首次连接时请允许浏览器访问该站点。</p>
+              <p class="pg-step-text">也可使用<strong>个人访问令牌</strong>：在「我的资料」中自行签发，权限至少选择<strong>稿件元数据</strong>与<strong>稿件正文</strong>；接口权限与可见范围随所属身份组实时生效。OAuth 授权可在「我的资料 → 已授权应用」中撤销。</p>
+            </div>
+          </li>
+          <li class="card pg-step">
+            <span class="pg-step-num" aria-hidden="true">3</span>
+            <div class="pg-step-body">
+              <h3 class="pg-step-title">在编辑器中插入正文</h3>
+              <p class="pg-step-text">打开受支持的编辑器页面（当前为公众号图文编辑页），在侧边栏搜索并选择稿件；选中后进入稿件工作区，可切换主题、设置渲染选项，并在「段落样式」中为部分段落手动套用主题样式。</p>
+              <p class="pg-step-text">将光标置于正文中的插入位置，点击「插入正文」；插入过程中不要移动焦点，以保留当前光标位置。启用「整篇替换正文」将替换全文。正文图片以占位文字输出，须在编辑器后台重新上传。</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <details class="card pg-card pg-admin">
+        <summary>扩展接口与管理员说明</summary>
+        <ul class="pg-admin-list">
+          <li>读取可用主题：<code>GET /api/v1/themes</code></li>
+          <li>按稿件生成内联样式正文：<code>POST /api/v1/render</code></li>
+          <li>旧路径 <code>/api/v1/wechat/themes</code>、<code>/api/v1/wechat/render</code> 作为兼容别名保留。</li>
+          <li>登录授权（OAuth 2.0）：扩展使用设备码 <code>POST /oauth/device_authorization</code> 与 <code>POST /oauth/token</code>；Web/桌面客户端使用授权码 + PKCE <code>GET /oauth/authorize</code>；管理员通过 <code>manage.py oauthclient</code> 登记客户端。</li>
+          <li>在受支持的编辑器中优先使用平台提供的插入接口（当前为公众号官方 JSAPI）；不可用时改用粘贴方式插入。</li>
+        </ul>
+      </details>
+    </main>
+
+    <aside class="pg-aside">
+      <section class="card pg-card pg-connect">
+        <h2 class="pg-card-title">连接设置</h2>
+        <label class="form-label" for="pgOrigin">本系统地址</label>
+        <div class="pg-copy-row">
+          <input class="form-control form-control-sm" id="pgOrigin" type="text"
+                 value="{{ oa_origin }}" readonly aria-label="本系统地址">
+          <button class="btn-outline theme-secondary btn-sm" type="button"
+                  data-copy="#pgOrigin" title="复制系统地址">
+            <i class="bi bi-clipboard" aria-hidden="true"></i>复制
+          </button>
+        </div>
+        <p class="pg-side-note">将地址填入扩展「设置」；OAuth 登录会自动保存该地址并换取令牌。</p>
+        <div class="pg-action-stack">
+          <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
+            <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
+          </a>
+          {% if can_manage_tokens %}
+            <a class="btn-outline theme-secondary btn-sm" href="{% url 'api_token_new' %}">
+              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发服务令牌
+            </a>
+          {% endif %}
+        </div>
+        <ul class="pg-tips">
+          <li>建议优先使用「登录 OA 授权」；令牌仅保存在当前浏览器配置。</li>
+          <li>扩展通过 API 访问稿件，令牌权限不足时会在设置区提示具体原因。</li>
+          <li>管理员仍可在「API 管理」中签发和撤销服务令牌。</li>
+        </ul>
+      </section>
+    </aside>
   </div>
 </div>
 {% endblock %}

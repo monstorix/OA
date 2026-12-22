@@ -1,0 +1,366 @@
+/* 内容编发扩展安装指引：移动优先的步骤式引导与连接侧栏。 */
+
+.pub-guide {
+  --pg-border: #e6e9ef;
+  --pg-surface: #ffffff;
+  --pg-surface-muted: #f7f9fc;
+  --pg-fg: #1f2937;
+  --pg-fg-muted: #667085;
+  --pg-accent: #1d5caf;
+  --pg-accent-soft: #e8eff9;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pub-guide .pg-hero {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  border-color: var(--pg-border);
+  background: linear-gradient(135deg, #f4f8ff 0%, #ffffff 70%);
+}
+
+.pub-guide .pg-hero-main {
+  min-width: 0;
+}
+
+.pub-guide .pg-eyebrow {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  color: var(--pg-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pub-guide .pg-hero-title {
+  margin: 0 0 0.5rem;
+  color: var(--pg-fg);
+  font-size: 1.35rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.pub-guide .pg-hero-desc {
+  margin: 0;
+  max-width: 44rem;
+  color: var(--pg-fg-muted);
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+
+.pub-guide .pg-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.pub-guide .pg-hero-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pub-guide .pg-hero-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--pg-border);
+  border-radius: 0.6rem;
+  background: var(--pg-surface);
+  min-width: 0;
+}
+
+.pub-guide .pg-hero-steps li div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pub-guide .pg-hero-steps strong {
+  color: var(--pg-fg);
+  font-size: 0.8rem;
+}
+
+.pub-guide .pg-hero-steps span:not(.pg-hero-step-num) {
+  color: var(--pg-fg-muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.pub-guide .pg-hero-step-num,
+.pub-guide .pg-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 1.75rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--pg-accent-soft);
+  color: var(--pg-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pub-guide .pg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.pub-guide .pg-main,
+.pub-guide .pg-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.pub-guide .pg-card {
+  padding: 1rem;
+  border-color: var(--pg-border);
+  background: var(--pg-surface);
+}
+
+.pub-guide .pg-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.pub-guide .pg-card-title {
+  margin: 0;
+  color: var(--pg-fg);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.pub-guide .pg-card-sub {
+  margin: 0.25rem 0 0;
+  color: var(--pg-fg-muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.pub-guide .pg-download-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.pub-guide .pg-download-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid var(--pg-border);
+  border-radius: 0.65rem;
+  background: var(--pg-surface-muted);
+}
+
+.pub-guide .pg-download-copy {
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+
+.pub-guide .pg-download-label {
+  margin: 0 0 0.2rem;
+  color: var(--pg-fg);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.pub-guide .pg-download-hint {
+  margin: 0;
+  color: var(--pg-fg-muted);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.pub-guide .pg-steps-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pub-guide .pg-section-title {
+  margin: 0;
+  color: var(--pg-fg);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.pub-guide .pg-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pub-guide .pg-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-color: var(--pg-border);
+  background: var(--pg-surface);
+}
+
+.pub-guide .pg-step-body {
+  min-width: 0;
+}
+
+.pub-guide .pg-step-title {
+  margin: 0 0 0.4rem;
+  color: var(--pg-fg);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.pub-guide .pg-step-text {
+  margin: 0 0 0.5rem;
+  color: var(--pg-fg-muted);
+  font-size: 0.84rem;
+  line-height: 1.7;
+}
+
+.pub-guide .pg-step-text:last-child {
+  margin-bottom: 0;
+}
+
+.pub-guide .pg-step-text code,
+.pub-guide .pg-admin-list code {
+  padding: 1px 5px;
+  border-radius: 0.25rem;
+  background: var(--pg-surface-muted);
+  color: var(--pg-fg);
+  font-size: 0.85em;
+  word-break: break-all;
+}
+
+.pub-guide .pg-admin summary {
+  color: var(--pg-fg);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pub-guide .pg-admin-list {
+  margin: 0.75rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--pg-fg-muted);
+  font-size: 0.8rem;
+  line-height: 1.7;
+}
+
+.pub-guide .pg-admin-list li {
+  margin-bottom: 0.35rem;
+}
+
+.pub-guide .pg-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pub-guide .pg-copy-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pub-guide .pg-copy-row .form-control {
+  min-width: 0;
+  flex: 1 1 auto;
+  background: var(--pg-surface-muted);
+  font-size: 0.8rem;
+}
+
+.pub-guide .pg-copy-row .btn-outline {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.pub-guide .pg-side-note {
+  margin: 0;
+  color: var(--pg-fg-muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.pub-guide .pg-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.pub-guide .pg-tips {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--pg-fg-muted);
+  font-size: 0.76rem;
+  line-height: 1.65;
+}
+
+.pub-guide .pg-tips li {
+  margin-bottom: 0.25rem;
+}
+
+@media (width < 768px) {
+  .pub-guide .app-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .pub-guide .pg-hero {
+    padding: 1rem;
+  }
+  .pub-guide .pg-hero-title {
+    font-size: 1.2rem;
+  }
+  .pub-guide .pg-hero-actions > * {
+    flex: 1 1 auto;
+  }
+  .pub-guide .pg-hero-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pub-guide .pg-download-item .btn-solid {
+    width: 100%;
+  }
+}
+
+@media (width >= 768px) {
+  .pub-guide .pg-download-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1024px) {
+  .pub-guide .pg-hero {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .pub-guide .pg-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+  .pub-guide .pg-connect {
+    position: sticky;
+    top: 5.5rem;
+  }
+}

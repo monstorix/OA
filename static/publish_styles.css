@@ -1,3 +1,104 @@
-/* 编发主题列表页：内置预置卡片与列表补充样式（编辑能力已迁移至 publish_designer.css/js）。 */
+/* 编发主题列表页：桌面表格、移动端卡片列表与响应式操作区。 */
 
 .ws-builtin { height: 100%; }
+
+.pub-styles-page {
+  --pub-border: #e6e9ef;
+  --pub-surface-muted: #f7f9fc;
+  --pub-fg-muted: #667085;
+}
+
+.pub-styles-page .app-list-head {
+  gap: 0.75rem;
+}
+
+.pub-styles-page .app-table td[data-label="操作"] .btn-outline,
+.pub-styles-page .app-table td[data-label="操作"] .btn-subtle {
+  min-height: 2rem;
+}
+
+@media (width < 768px) {
+  .pub-styles-page .app-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .pub-styles-page .app-page-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .pub-styles-page .app-page-actions > * {
+    flex: 1 1 auto;
+  }
+  .pub-styles-page .app-page-actions > .position-relative > .btn-outline {
+    width: 100%;
+  }
+  .pub-styles-page .table-responsive {
+    overflow: visible;
+  }
+  .pub-styles-page .app-table,
+  .pub-styles-page .app-table tbody,
+  .pub-styles-page .app-table tr,
+  .pub-styles-page .app-table td {
+    display: block;
+    width: 100%;
+  }
+  .pub-styles-page .app-table thead {
+    display: none;
+  }
+  .pub-styles-page .app-table tbody tr {
+    margin: 0.75rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--pub-border);
+    border-radius: 0.75rem;
+    background: var(--bs-bg-body, #fff);
+  }
+  .pub-styles-page .app-table tbody td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--pub-border);
+    text-align: right;
+  }
+  .pub-styles-page .app-table tbody td:last-child {
+    border-bottom: 0;
+  }
+  .pub-styles-page .app-table tbody td::before {
+    content: attr(data-label);
+    flex: 0 0 4.5rem;
+    color: var(--pub-fg-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-align: left;
+  }
+  .pub-styles-page .app-table tbody td[data-label="名称"] {
+    display: block;
+    padding-top: 0.75rem;
+    text-align: left;
+  }
+  .pub-styles-page .app-table tbody td[data-label="名称"]::before {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+  .pub-styles-page .pub-theme-name {
+    font-weight: 600;
+  }
+  .pub-styles-page .app-table tbody td[data-label="操作"] {
+    display: block;
+    padding: 0.6rem 0 0.75rem;
+    text-align: left;
+  }
+  .pub-styles-page .app-table tbody td[data-label="操作"]::before {
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+  .pub-styles-page .pub-actions-cell > div {
+    gap: 0.4rem;
+  }
+  .pub-styles-page .app-table tbody td[colspan]::before {
+    display: none;
+  }
+}

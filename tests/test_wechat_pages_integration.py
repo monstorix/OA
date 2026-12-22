@@ -199,12 +199,13 @@ def test_theme_list_actions_and_designer_entry(db):
     assert firefox_url in listing_body and chrome_url in listing_body
     assert ('href="%s" download' % firefox_url) not in listing_body
     assert ('href="%s" download' % chrome_url) not in listing_body
-    assert "标准通讯" in listing_body and "GB/T 9704" in listing_body
-    assert "基于此预置新建" in listing_body
+    assert "标准通讯" in listing_body
+    assert "预置方案" in listing_body and "恢复默认" in listing_body
+    # 内置预置已在主题列表中直接展示，不再重复冗长介绍块
+    assert "内置预置" not in listing_body
+    assert "基于此预置新建" not in listing_body
     designer_url = reverse("publish_style_designer")
     assert (designer_url + "?base=standard") in listing_body
-    assert (designer_url + "?base=magazine") in listing_body
-    assert (designer_url + "?base=brief") in listing_body
     # 旧表单与旧预览脚本已拆除
     assert "styleForm" not in listing_body and "publish_styles.js" not in listing_body
 
@@ -428,7 +429,7 @@ def test_preset_rows_are_db_backed_editable_and_undeletable(db):
         "style_id": standard.id, "name": standard.name, "base": "standard",
         "sortno": 0, "enabled": True,
         "tokens": {"text_color": "#123456"},
-        "elements": {"h2": {"color": "#aa0000"}},
+        "elements": {"h2": {"color": "#AA0000"}},
         "markers": {},
         "components": {
             "heading": "number", "lead": "bar",
@@ -465,6 +466,7 @@ def test_designer_page_bootstrap_copy_and_reset(db):
     assert 'id="designerApp"' in body
     assert 'id="dsCanvasFrame"' in body and 'id="dsInspectorBody"' in body
     assert 'id="dsLayerList"' in body and 'id="dsSampleSelect"' in body
+    assert 'id="dsAssetList"' in body
     assert "publish_designer.js" in body and "publish_designer.css" in body
     assert reverse("publish_designer_bootstrap") in body
     assert reverse("publish_designer_preview") in body
@@ -483,9 +485,10 @@ def test_designer_page_bootstrap_copy_and_reset(db):
     assert copied["components"]["heading"] == "plain"
 
     standard.tokens = {"text_color": "#123456"}
-    standard.elements = {"h2": {"color": "#aa0000"}}
+    standard.elements = {"h2": {"color": "#AA0000"}}
     standard.markers = {"关注": {"variant": "soft", "bold": True}}
     standard.components = {"heading": "number", "table": {"variant": "plain", "wrap": 1}}
+    standard.decorations = {"title": {"asset": "tag", "label": "专题"}}
     standard.save()
     reset = client.post(reverse("publish_designer_reset_preset"), data=json.dumps({
         "style_id": standard.id,
@@ -495,6 +498,7 @@ def test_designer_page_bootstrap_copy_and_reset(db):
     standard.refresh_from_db()
     assert standard.tokens == {} and standard.elements == {} and standard.markers == {}
     assert standard.components["heading"] == "plain"
+    assert standard.decorations == {}
     assert standard.styles["p"] == wechat.PRESETS["standard"]["p"]
     assert reset_theme["tokens"] == {} and reset_theme["components"]["heading"] == "plain"
 
@@ -507,6 +511,104 @@ def test_designer_page_bootstrap_copy_and_reset(db):
         "style_id": custom.id,
     }), content_type="application/json")
     assert denied.status_code == 400 and denied.json()["ok"] is False
+
+
+def test_designer_decorations_roundtrip(db):
+    user = OAUser.objects.create(username="__wx_deco__")
+    _group("wx_deco", "装饰主题", {"docs.view", "docs.export", "templates.manage"})
+    rbac.set_user_group(user.id, "wx_deco")
+    client = _client(user)
+
+    boot = client.get(reverse("publish_designer_bootstrap") + "?base=standard")
+    assert boot.status_code == 200
+    schema = boot.json()["schema"]
+    assert schema["decorations_order"] == ["title", "divider", "signature"]
+    assert schema["block_decorations_order"] == [
+        "body", "lead", "sync", "scene", "blockquote", "li",
+        "h2", "h3", "h4",
+    ]
+    assert "left-bar" in [
+        item["value"] for item in schema["block_decorations"]["body"]["assets"]
+    ]
+    assert schema["marker_decorations"]["default_label"] == "标记"
+    assert "label" in [
+        item["value"] for item in schema["marker_decorations"]["assets"]
+    ]
+    title_assets = [item["value"] for item in schema["decorations"]["title"]["assets"]]
+    assert "rule_tag" in title_assets and "stamp" in [
+        item["value"] for item in schema["decorations"]["signature"]["assets"]
+    ]
+
+    deco = {
+        "title": {"asset": "tag", "label": "独家", "color": "#AA0000"},
+        "divider": {"asset": "diamond", "label": "", "color": ""},
+        "signature": {"asset": "stamp", "label": "完", "color": ""},
+        "blocks": {
+            "body": {"asset": "left-bar", "label": "", "color": "#1155AA", "background": ""},
+            "lead": {"asset": "label", "label": "导语", "color": "", "background": ""},
+            "sync": {"asset": "none", "label": "", "color": "", "background": ""},
+            "scene": {"asset": "none", "label": "", "color": "", "background": ""},
+            "blockquote": {"asset": "card", "label": "", "color": "", "background": "#F0F4FA"},
+            "li": {"asset": "none", "label": "", "color": "", "background": ""},
+            "h2": {"asset": "none", "label": "", "color": "", "background": ""},
+            "h3": {"asset": "none", "label": "", "color": "", "background": ""},
+            "h4": {"asset": "none", "label": "", "color": "", "background": ""},
+        },
+        "markers": {
+            "导语": {"asset": "label", "label": "重点", "color": "", "background": ""},
+        },
+    }
+    preview = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard", "decorations": deco,
+        "markers": {"导语": {"variant": "soft", "background": "#eef4fb"}},
+        "editor_targets": True,
+    }), content_type="application/json")
+    assert preview.status_code == 200
+    data = preview.json()
+    assert 'data-ws-target="hr">◆</p>' in data["html"]
+    assert ">独家</span>" in data["html"]
+    assert ">完</span>" in data["html"]
+    assert "border-left:4px solid #1155AA;" in data["html"]
+    assert ">重点</span>" in data["html"]
+    assert data["decorations"]["title"]["asset"] == "tag"
+    assert data["decorations"]["blocks"]["body"]["asset"] == "left-bar"
+
+    bad = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard",
+        "decorations": {"title": {"asset": "tag", "color": "red"}},
+    }), content_type="application/json")
+    assert bad.status_code == 400
+    assert "装饰颜色需为 #RRGGBB" in bad.json()["error"]
+
+    saved = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "装饰主题", "base": "standard", "sortno": 2, "enabled": True,
+        "tokens": {}, "elements": {},
+        "markers": {"导语": {"variant": "soft", "background": "#eef4fb"}},
+        "components": {}, "decorations": deco,
+    }), content_type="application/json")
+    assert saved.status_code == 200
+    style_id = saved.json()["theme"]["id"]
+    style = WeChatStyle.objects.get(pk=style_id)
+    assert style.decorations["title"]["label"] == "独家"
+    assert style.decorations["markers"]["导语"]["label"] == "重点"
+    assert saved.json()["theme"]["decorations"]["divider"]["asset"] == "diamond"
+
+    loaded = client.get(
+        reverse("publish_designer_bootstrap") + "?style_id=%d" % style_id
+    ).json()
+    loaded_deco = loaded["theme"]["decorations"]
+    assert loaded_deco["title"] == deco["title"]
+    assert loaded_deco["blocks"] == deco["blocks"]
+    assert loaded_deco["markers"] == deco["markers"]
+
+    copied = client.get(
+        reverse("publish_designer_bootstrap") + "?copy=%d" % style_id
+    ).json()
+    assert copied["theme"]["decorations"]["title"]["label"] == "独家"
+
+    from core import wechat_themes
+    resolved = wechat_themes.for_key("custom:%d" % style_id)
+    assert resolved["decorations"]["divider"]["asset"] == "diamond"
 
 
 def test_designer_bootstrap_preview_and_save(db):
@@ -535,7 +637,7 @@ def test_designer_bootstrap_preview_and_save(db):
     preview = client.post(reverse("publish_designer_preview"), data=json.dumps({
         "base": "standard",
         "tokens": {"text_color": "#135724"},
-        "elements": {"h2": {"color": "#aa0000"}},
+        "elements": {"h2": {"color": "#AA0000"}},
         "markers": {
             "关注": {
                 "variant": "card", "background": "#eef4fb", "accent": "#1d5caf", "bold": True,
@@ -572,7 +674,7 @@ def test_designer_bootstrap_preview_and_save(db):
         "name": "设计器主题", "base": "standard", "sortno": 3, "enabled": False,
         "description": "说明", "basis": "依据", "summary": "摘要",
         "tokens": {"text_color": "#135724"},
-        "elements": {"h2": {"color": "#aa0000"}},
+        "elements": {"h2": {"color": "#AA0000"}},
         "markers": {"关注": {"variant": "card", "bold": True}},
         "components": {
             "heading": "number",
