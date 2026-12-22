@@ -27,37 +27,42 @@
   </div>
 
   <main class="workspace" id="workspaceView">
-    <section class="toolbar" aria-label="稿件筛选">
-      <div class="search-row">
-        <input id="keyword" class="form-control" type="search" placeholder="按标题搜索稿件"
-               autocomplete="off" aria-label="按标题搜索稿件">
-        <select id="statusFilter" class="form-select" aria-label="稿件状态">
-          <option value="">全部状态</option>
-          <option value="1">已通过</option>
-          <option value="0">未审</option>
-          <option value="2">未通过</option>
-        </select>
-      </div>
-      <div class="toolbar-actions">
-        <button type="button" class="btn btn-solid theme-primary btn-sm" id="searchBtn">搜索</button>
-        <span class="result-count muted" id="resultCount" aria-live="polite"></span>
-      </div>
-    </section>
+    <div class="list-view" id="listView">
+      <section class="toolbar" aria-label="稿件筛选">
+        <div class="search-row">
+          <input id="keyword" class="form-control" type="search" placeholder="按标题搜索稿件"
+                 autocomplete="off" aria-label="按标题搜索稿件">
+          <select id="statusFilter" class="form-select" aria-label="稿件状态">
+            <option value="">全部状态</option>
+            <option value="1">已通过</option>
+            <option value="0">未审</option>
+            <option value="2">未通过</option>
+          </select>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="btn btn-solid theme-primary btn-sm" id="searchBtn">搜索</button>
+          <span class="result-count muted" id="resultCount" aria-live="polite"></span>
+        </div>
+      </section>
 
-    <section class="doc-list-wrap" aria-label="稿件列表">
-      <div class="list-status" id="listStatus" aria-live="polite"></div>
-      <div class="doc-list" id="docList"></div>
-      <div class="pager" id="pager" hidden>
-        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="prevPage">上一页</button>
-        <span class="muted panel-small" id="pageInfo"></span>
-        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="nextPage">下一页</button>
-      </div>
-    </section>
+      <section class="doc-list-wrap" aria-label="稿件列表">
+        <div class="list-status" id="listStatus" aria-live="polite"></div>
+        <div class="doc-list" id="docList"></div>
+        <div class="pager" id="pager" hidden>
+          <button type="button" class="btn btn-outline theme-secondary btn-sm" id="prevPage">上一页</button>
+          <span class="muted panel-small" id="pageInfo"></span>
+          <button type="button" class="btn btn-outline theme-secondary btn-sm" id="nextPage">下一页</button>
+        </div>
+      </section>
+    </div>
 
-    <section class="compose" id="selectedBox" hidden aria-label="当前稿件插入">
-      <div class="compose-head">
-        <div class="compose-head-main">
-          <span class="compose-kicker">当前稿件</span>
+    <section class="article-view" id="selectedBox" hidden aria-label="稿件编发工作区">
+      <div class="article-top">
+        <button type="button" class="btn btn-subtle theme-secondary btn-sm article-back" id="backToList">
+          <span aria-hidden="true">←</span> 返回列表
+        </button>
+        <div class="article-head-main">
+          <span class="compose-kicker" id="selectedMeta">当前稿件</span>
           <div class="selected-title" id="selectedTitle">未选择</div>
         </div>
         <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="refreshThemes">刷新主题</button>
@@ -70,38 +75,62 @@
         </select>
       </div>
 
-      <details class="compose-options" id="insertOptions">
-        <summary>插入选项</summary>
-        <div class="checks">
-          <label class="panel-check"><input type="checkbox" id="stripMarkers" checked> 移除段首标记</label>
-          <label class="panel-check"><input type="checkbox" id="replaceBody"> 整篇替换正文</label>
-        </div>
-        <div class="compose-row">
-          <label class="form-label" for="infoMode">信息保留度</label>
-          <select id="infoMode" class="form-select form-select-sm"
-                  title="清洗段首标记时保留同期声、现场声中职务与姓名的方式">
-            <option value="speaker" selected>保留职务/姓名</option>
-            <option value="content">仅保留正文内容</option>
-          </select>
-        </div>
-        <details class="filters">
-          <summary>内容过滤</summary>
-          <div class="checks vertical">
-            <label class="panel-check"><input type="checkbox" data-role="lead"> 排除导语</label>
-            <label class="panel-check"><input type="checkbox" data-role="sync"> 排除同期声</label>
-            <label class="panel-check"><input type="checkbox" data-role="scene"> 排除现场声</label>
-            <label class="panel-check"><input type="checkbox" data-role="signature"> 排除署名</label>
-          </div>
-        </details>
-      </details>
-
-      <div class="actions">
-        <button type="button" class="btn btn-solid theme-primary btn-sm" id="insertTitle" disabled>插入标题</button>
-        <button type="button" class="btn btn-solid theme-primary btn-sm" id="insertBody" disabled>插入正文</button>
-        <button type="button" class="btn btn-outline theme-secondary btn-sm" id="copyBody" disabled>复制正文</button>
+      <div class="article-tabs" role="tablist" aria-label="稿件编发内容">
+        <button type="button" class="article-tab" role="tab" id="tabLayout"
+                aria-controls="panelLayout" aria-selected="true">版式与插入</button>
+        <button type="button" class="article-tab" role="tab" id="tabParagraphs"
+                aria-controls="panelParagraphs" aria-selected="false">段落样式
+          <span class="tab-count" id="manualStyleCount">0</span>
+        </button>
       </div>
-      <div class="notes" id="notes"></div>
-      <div class="status" id="status" aria-live="polite"></div>
+
+      <div class="article-panels">
+        <div class="article-panel" id="panelLayout" role="tabpanel" aria-labelledby="tabLayout">
+          <details class="compose-options" id="insertOptions" open>
+            <summary>插入选项</summary>
+            <div class="checks">
+              <label class="panel-check"><input type="checkbox" id="stripMarkers" checked> 移除段首标记</label>
+              <label class="panel-check"><input type="checkbox" id="replaceBody"> 整篇替换正文</label>
+            </div>
+            <div class="compose-row">
+              <label class="form-label" for="infoMode">信息保留度</label>
+              <select id="infoMode" class="form-select form-select-sm"
+                      title="清洗段首标记时保留同期声、现场声中职务与姓名的方式">
+                <option value="speaker" selected>保留职务/姓名</option>
+                <option value="content">仅保留正文内容</option>
+              </select>
+            </div>
+            <details class="filters">
+              <summary>内容过滤</summary>
+              <div class="checks vertical">
+                <label class="panel-check"><input type="checkbox" data-role="lead"> 排除导语</label>
+                <label class="panel-check"><input type="checkbox" data-role="sync"> 排除同期声</label>
+                <label class="panel-check"><input type="checkbox" data-role="scene"> 排除现场声</label>
+                <label class="panel-check"><input type="checkbox" data-role="signature"> 排除署名</label>
+              </div>
+            </details>
+          </details>
+          <p class="panel-hint">段落样式页可给没有标准关键词的段落手动套用主题样式；仅改变视觉样式，不改变段首标记清理范围。</p>
+        </div>
+
+        <div class="article-panel" id="panelParagraphs" role="tabpanel" aria-labelledby="tabParagraphs" hidden>
+          <div class="paragraph-toolbar">
+            <span class="panel-hint">选择段落样式后会重新生成排版；可随时恢复自动。</span>
+            <button type="button" class="btn btn-subtle theme-secondary btn-sm" id="resetBlockStyles" disabled>恢复全部自动</button>
+          </div>
+          <div class="paragraph-list" id="paragraphList"></div>
+        </div>
+      </div>
+
+      <div class="article-footer">
+        <div class="actions">
+          <button type="button" class="btn btn-solid theme-primary btn-sm" id="insertTitle" disabled>插入标题</button>
+          <button type="button" class="btn btn-solid theme-primary btn-sm" id="insertBody" disabled>插入正文</button>
+          <button type="button" class="btn btn-outline theme-secondary btn-sm" id="copyBody" disabled>复制正文</button>
+        </div>
+        <div class="notes" id="notes"></div>
+        <div class="status" id="status" aria-live="polite"></div>
+      </div>
     </section>
   </main>
 

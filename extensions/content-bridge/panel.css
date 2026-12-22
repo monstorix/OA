@@ -144,6 +144,12 @@ p { margin: 2px 0 0; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn:focus-visible, .doc-item:focus-visible { outline: 2px solid rgba(29, 92, 175, .45); outline-offset: 1px; }
 
+.list-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .doc-list-wrap {
   flex: 1 1 auto;
   min-height: 0;
@@ -194,24 +200,119 @@ p { margin: 2px 0 0; }
   border-top: 1px solid var(--bs-border-color);
 }
 
-.compose {
-  flex: 0 0 auto;
-  max-height: 48vh;
-  overflow: auto;
-  padding: 10px 12px;
-  border-top: 1px solid var(--bs-border-color);
-  background: var(--bs-tertiary-bg);
+.article-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 8px;
+  background: var(--bs-body-bg);
 }
-.compose-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.compose-head-main { min-width: 0; }
+.article-top { display: flex; align-items: flex-start; gap: 8px; }
+.article-back { flex: 0 0 auto; padding-left: 0; }
+.article-head-main { min-width: 0; flex: 1 1 auto; }
 .compose-kicker { display: block; color: var(--bs-secondary-color); font-size: 10px; }
 .selected-title { font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .compose-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .compose-row .form-label { flex: 0 0 auto; margin: 0; }
 .compose-row .form-select { flex: 1 1 auto; min-width: 0; }
-
-.compose-options { margin-top: 9px; }
+.article-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+.article-tab {
+  flex: 1 1 0;
+  padding: 7px 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--bs-secondary-color);
+  font: inherit;
+  cursor: pointer;
+}
+.article-tab:hover { color: var(--bs-primary-base); }
+.article-tab[aria-selected="true"] {
+  color: var(--bs-primary-base);
+  border-bottom-color: var(--bs-primary-base);
+  font-weight: 600;
+}
+.tab-count {
+  display: inline-block;
+  min-width: 1.25rem;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--bs-primary-bg-subtle);
+  color: var(--bs-primary-base);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+}
+.article-panels {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 8px;
+}
+.article-panel { min-height: 0; }
+.article-footer {
+  flex: 0 0 auto;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--bs-border-color);
+}
+.article-footer .actions { margin-top: 0; }
+.panel-hint { margin: 8px 0 0; color: var(--bs-secondary-color); font-size: 11px; line-height: 1.45; }
+.compose-options { margin-top: 0; }
 .compose-options > summary { cursor: pointer; color: var(--bs-primary-base); font-size: 11px; }
+.paragraph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.paragraph-toolbar .panel-hint { margin: 0; flex: 1 1 auto; }
+.paragraph-list { display: flex; flex-direction: column; gap: 6px; }
+.paragraph-item {
+  padding: 7px 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 6px;
+  background: var(--bs-body-bg);
+}
+.paragraph-item--manual {
+  border-color: var(--bs-primary-border);
+  background: var(--bs-primary-bg-subtle);
+}
+.paragraph-row-head { display: flex; align-items: baseline; gap: 6px; }
+.paragraph-index {
+  flex: 0 0 auto;
+  color: var(--bs-secondary-color);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.paragraph-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.paragraph-controls { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.paragraph-controls .form-select { flex: 1 1 auto; min-width: 0; }
+.paragraph-empty { padding: 12px 4px; color: var(--bs-secondary-color); font-size: 11px; }
+.badge-manual {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bs-primary-base);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .checks { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
 .checks.vertical { flex-direction: column; gap: 4px; }
 .panel-check { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--bs-body-color); font-size: 11px; }

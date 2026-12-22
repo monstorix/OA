@@ -19,6 +19,11 @@
     renderSeq: 0,
     searchSeq: 0,
     inserting: false,
+    blocks: [],
+    styleCatalog: [],
+    blockStyles: Object.create(null),
+    activeTab: 'layout',
+    pendingNotice: '',
     cache: Object.create(null)
   };
 
@@ -45,8 +50,18 @@
     prevPage: document.getElementById('prevPage'),
     nextPage: document.getElementById('nextPage'),
     pageInfo: document.getElementById('pageInfo'),
+    listView: document.getElementById('listView'),
     selectedBox: document.getElementById('selectedBox'),
+    backToList: document.getElementById('backToList'),
+    selectedMeta: document.getElementById('selectedMeta'),
     selectedTitle: document.getElementById('selectedTitle'),
+    tabLayout: document.getElementById('tabLayout'),
+    tabParagraphs: document.getElementById('tabParagraphs'),
+    panelLayout: document.getElementById('panelLayout'),
+    panelParagraphs: document.getElementById('panelParagraphs'),
+    manualStyleCount: document.getElementById('manualStyleCount'),
+    resetBlockStyles: document.getElementById('resetBlockStyles'),
+    paragraphList: document.getElementById('paragraphList'),
     themeSelect: document.getElementById('themeSelect'),
     refreshThemes: document.getElementById('refreshThemes'),
     stripMarkers: document.getElementById('stripMarkers'),
@@ -106,7 +121,9 @@
   }
 
   function updateSelectedVisibility() {
-    if (els.selectedBox) { els.selectedBox.hidden = !state.selected; }
+    var hasSelection = Boolean(state.selected);
+    if (els.listView) { els.listView.hidden = hasSelection; }
+    if (els.selectedBox) { els.selectedBox.hidden = !hasSelection; }
   }
 
   function hasSettings() {
@@ -170,6 +187,11 @@
     state.selected = null;
     state.render = null;
     state.renderKey = '';
+    state.blocks = [];
+    state.styleCatalog = [];
+    state.blockStyles = Object.create(null);
+    state.activeTab = 'layout';
+    state.pendingNotice = '';
     state.items = [];
     state.page = 1;
     state.renderSeq += 1;
@@ -508,6 +530,9 @@
     if (stats.image_count) { notes.push('图片 ' + stats.image_count + ' 张：插入后需在编辑器后台重新上传。'); }
     if (stats.table_count) { notes.push('表格 ' + stats.table_count + ' 个：插入后请检查列宽与合并单元格。'); }
     if (stats.marker_count && stats.marker_stripped) { notes.push('已移除段首标记 ' + stats.marker_stripped + ' 处。'); }
+    if (stats.manual_style_count || Object.keys(state.blockStyles).length) {
+      notes.push('已手动套用 ' + Object.keys(state.blockStyles).length + ' 段样式。');
+    }
     if (stats.empty) { notes.push('正文为空，无法插入。'); }
     if (data.theme && data.theme.label) { notes.push('主题：' + data.theme.label); }
     els.notes.textContent = notes.join(' ');
@@ -521,6 +546,22 @@
     els.copyBody.disabled = !state.selected || !hasBody || state.inserting;
   }
 
+  function blockStylesPayload() {
+    var payload = {};
+    Object.keys(state.blockStyles).sort().forEach(function (id) {
+      var styleKey = state.blockStyles[id];
+      if (id && styleKey) { payload[id] = styleKey; }
+    });
+    return payload;
+  }
+
+  function blockStylesKey() {
+    var payload = blockStylesPayload();
+    return Object.keys(payload).map(function (id) {
+      return id + ':' + payload[id];
+    }).join(',');
+  }
+
   function renderCacheKey() {
     var roles = Array.prototype.map.call(
       document.querySelectorAll('[data-role]:checked'),
@@ -531,13 +572,201 @@
       String(state.selected.ver || ''),
       els.themeSelect.value || '',
       els.stripMarkers.checked ? ('1:' + els.infoMode.value) : '0',
-      roles
+      roles,
+      blockStylesKey()
     ].join('|');
   }
 
   function syncInfoModeState() {
     if (!els.infoMode || !els.stripMarkers) { return; }
     els.infoMode.disabled = !els.stripMarkers.checked;
+  }
+
+  function updateSelectedMeta() {
+    if (!els.selectedMeta) { return; }
+    var item = state.selected;
+    if (!item) { els.selectedMeta.textContent = '当前稿件'; return; }
+    var parts = [];
+    if (item.reporter && item.reporter.name) { parts.push(item.reporter.name); }
+    if (item.platform && item.platform.name) { parts.push(item.platform.name); }
+    parts.push('#' + item.id);
+    els.selectedMeta.textContent = parts.join(' · ');
+  }
+
+  function reconcileOverrides(data) {
+    var blockIds = {};
+    var styleKeys = {};
+    ((data && data.blocks) || []).forEach(function (block) {
+      if (block && block.id) { blockIds[block.id] = true; }
+    });
+    ((data && data.style_catalog) || []).forEach(function (item) {
+      if (item && item.key) { styleKeys[item.key] = true; }
+    });
+    var next = Object.create(null);
+    var removed = 0;
+    Object.keys(state.blockStyles).forEach(function (blockId) {
+      var styleKey = state.blockStyles[blockId];
+      if (blockIds[blockId] && styleKeys[styleKey]) {
+        next[blockId] = styleKey;
+      } else {
+        removed += 1;
+      }
+    });
+    state.blockStyles = next;
+    return removed;
+  }
+
+  function renderParagraphs() {
+    if (!els.paragraphList) { return; }
+    var manualCount = Object.keys(state.blockStyles).length;
+    if (els.manualStyleCount) { els.manualStyleCount.textContent = String(manualCount); }
+    if (els.resetBlockStyles) { els.resetBlockStyles.disabled = manualCount === 0; }
+    els.paragraphList.textContent = '';
+    var blocks = state.blocks || [];
+    if (!blocks.length) {
+      var empty = document.createElement('div');
+      empty.className = 'paragraph-empty';
+      empty.textContent = state.render ? '本稿没有可手动设置样式的段落。' : '正在生成段落样式…';
+      els.paragraphList.appendChild(empty);
+      return;
+    }
+    var paragraphStyles = [];
+    var keywordStyles = [];
+    (state.styleCatalog || []).forEach(function (item) {
+      if (!item) { return; }
+      if (item.group === 'keyword' || item.kind === 'marker') {
+        keywordStyles.push(item);
+      } else {
+        paragraphStyles.push(item);
+      }
+    });
+    blocks.forEach(function (block) {
+      if (!block || !block.id) { return; }
+      var manual = Boolean(state.blockStyles[block.id]);
+      var row = document.createElement('div');
+      row.className = 'paragraph-item' + (manual ? ' paragraph-item--manual' : '');
+      var head = document.createElement('div');
+      head.className = 'paragraph-row-head';
+      var idx = document.createElement('span');
+      idx.className = 'paragraph-index';
+      idx.textContent = '#' + String((block.index || 0) + 1);
+      var text = document.createElement('span');
+      text.className = 'paragraph-text';
+      text.textContent = block.text || '';
+      text.title = block.text || '';
+      head.appendChild(idx);
+      head.appendChild(text);
+      row.appendChild(head);
+      var controls = document.createElement('div');
+      controls.className = 'paragraph-controls';
+      var select = document.createElement('select');
+      select.className = 'form-select form-select-sm';
+      select.setAttribute('aria-label', '段落 ' + String((block.index || 0) + 1) + ' 样式');
+      var autoOption = document.createElement('option');
+      autoOption.value = '';
+      autoOption.textContent = '自动：' + (block.auto_label || '正文');
+      select.appendChild(autoOption);
+      function addGroup(label, items) {
+        if (!items.length) { return; }
+        var group = document.createElement('optgroup');
+        group.label = label;
+        items.forEach(function (item) {
+          var option = document.createElement('option');
+          option.value = item.key;
+          option.textContent = item.label || item.key;
+          group.appendChild(option);
+        });
+        select.appendChild(group);
+      }
+      addGroup('基础段落', paragraphStyles);
+      addGroup('关键词样式', keywordStyles);
+      select.value = manual ? state.blockStyles[block.id] : '';
+      if (select.value !== (manual ? state.blockStyles[block.id] : '')) { select.value = ''; }
+      select.addEventListener('change', function () {
+        setBlockStyle(block.id, select.value);
+      });
+      controls.appendChild(select);
+      if (manual) {
+        var badge = document.createElement('span');
+        badge.className = 'badge-manual';
+        badge.textContent = '手动';
+        controls.appendChild(badge);
+        var reset = document.createElement('button');
+        reset.type = 'button';
+        reset.className = 'btn btn-subtle theme-secondary btn-sm';
+        reset.textContent = '恢复自动';
+        reset.addEventListener('click', function () { setBlockStyle(block.id, ''); });
+        controls.appendChild(reset);
+      }
+      row.appendChild(controls);
+      els.paragraphList.appendChild(row);
+    });
+  }
+
+  function applyRender(data) {
+    state.blocks = (data && data.blocks) || [];
+    state.styleCatalog = (data && data.style_catalog) || [];
+    updateNotes(data);
+    els.selectedTitle.textContent = (data && data.title) ||
+      (state.selected && state.selected.title) ||
+      ('稿件 #' + (state.selected ? state.selected.id : ''));
+    renderParagraphs();
+  }
+
+  function setBlockStyle(blockId, styleKey) {
+    if (!state.selected || !blockId) { return; }
+    if (styleKey) {
+      state.blockStyles[blockId] = styleKey;
+    } else {
+      delete state.blockStyles[blockId];
+    }
+    renderParagraphs();
+    renderSelected();
+  }
+
+  function resetAllBlockStyles() {
+    if (!Object.keys(state.blockStyles).length) { return; }
+    state.blockStyles = Object.create(null);
+    renderParagraphs();
+    renderSelected();
+  }
+
+  function setActiveTab(tab) {
+    state.activeTab = tab === 'paragraphs' ? 'paragraphs' : 'layout';
+    var paragraphs = state.activeTab === 'paragraphs';
+    if (els.tabLayout) { els.tabLayout.setAttribute('aria-selected', paragraphs ? 'false' : 'true'); }
+    if (els.tabParagraphs) { els.tabParagraphs.setAttribute('aria-selected', paragraphs ? 'true' : 'false'); }
+    if (els.panelLayout) { els.panelLayout.hidden = paragraphs; }
+    if (els.panelParagraphs) { els.panelParagraphs.hidden = !paragraphs; }
+    if (paragraphs) { renderParagraphs(); }
+  }
+
+  function closeArticle() {
+    state.selected = null;
+    state.render = null;
+    state.renderKey = '';
+    state.renderSeq += 1;
+    state.blocks = [];
+    state.styleCatalog = [];
+    state.blockStyles = Object.create(null);
+    state.pendingNotice = '';
+    updateNotes(null);
+    updateButtons();
+    updateSelectedVisibility();
+    renderDocList();
+  }
+
+  async function requestRender(baseParams, overrides) {
+    var params = new URLSearchParams(baseParams.toString());
+    if (Object.keys(overrides).length) {
+      params.append('block_styles', JSON.stringify(overrides));
+    }
+    var payload = await apiRequest('/api/v1/render', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: params.toString()
+    });
+    return payload.data || null;
   }
 
   async function renderSelected() {
@@ -547,10 +776,11 @@
     if (state.cache[key]) {
       state.render = state.cache[key];
       state.renderKey = key;
-      updateNotes(state.render);
-      els.selectedTitle.textContent = (state.render && state.render.title) || state.selected.title || ('稿件 #' + state.selected.id);
-      setStatus('内容已生成，可插入当前编辑器。');
+      applyRender(state.render);
       updateButtons();
+      var cachedNotice = state.pendingNotice;
+      state.pendingNotice = '';
+      setStatus(cachedNotice ? cachedNotice + ' 内容已生成，可插入当前编辑器。' : '内容已生成，可插入当前编辑器。');
       return state.render;
     }
     state.render = null;
@@ -567,25 +797,50 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (box) {
       if (box.checked) { params.append('exclude_roles', box.getAttribute('data-role')); }
     });
+    var overrides = blockStylesPayload();
     try {
-      var payload = await apiRequest('/api/v1/render', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: params.toString()
-      });
+      var data;
+      try {
+        data = await requestRender(params, overrides);
+      } catch (error) {
+        if (!Object.keys(overrides).length) { throw error; }
+        // 主题/过滤等变化可能让旧覆盖键失效：先不带覆盖取回新块与样式目录，
+        // 保留仍有效的覆盖并移除失效项。
+        var fresh = await requestRender(params, {});
+        if (seq !== state.renderSeq || !state.selected || key !== renderCacheKey()) { return null; }
+        var removed = reconcileOverrides(fresh);
+        state.render = fresh;
+        state.renderKey = renderCacheKey();
+        state.cache[state.renderKey] = fresh;
+        applyRender(fresh);
+        if (removed) { state.pendingNotice = '已移除 ' + removed + ' 项失效的段落样式。'; }
+        if (Object.keys(state.blockStyles).length) {
+          updateButtons();
+          return renderSelected();
+        }
+        var freshNotice = state.pendingNotice;
+        state.pendingNotice = '';
+        updateButtons();
+        setStatus(freshNotice ? freshNotice + ' 内容已生成，可插入当前编辑器。' : '内容已生成，可插入当前编辑器。');
+        return state.render;
+      }
       if (seq !== state.renderSeq || !state.selected || key !== renderCacheKey()) { return null; }
-      state.render = payload.data || null;
+      state.render = data;
       state.renderKey = key;
-      state.cache[key] = state.render;
-      updateNotes(state.render);
-      els.selectedTitle.textContent = (state.render && state.render.title) || state.selected.title || ('稿件 #' + state.selected.id);
-      setStatus('内容已生成，可插入当前编辑器。');
+      state.cache[key] = data;
+      applyRender(data);
+      var notice = state.pendingNotice;
+      state.pendingNotice = '';
+      setStatus(notice ? notice + ' 内容已生成，可插入当前编辑器。' : '内容已生成，可插入当前编辑器。');
       return state.render;
     } catch (error) {
       if (seq === state.renderSeq) {
         state.render = null;
         state.renderKey = '';
+        state.blocks = [];
+        state.styleCatalog = [];
         updateNotes(null);
+        renderParagraphs();
         setStatus(error.message || '排版生成失败。', 'error');
       }
       return null;
@@ -601,11 +856,18 @@
     state.render = null;
     state.renderKey = '';
     state.renderSeq += 1;
+    state.blocks = [];
+    state.styleCatalog = [];
+    state.blockStyles = Object.create(null);
+    state.pendingNotice = '';
+    setActiveTab('layout');
+    updateSelectedMeta();
     els.selectedTitle.textContent = item.title || ('稿件 #' + item.id);
     updateSelectedVisibility();
     renderDocList();
     updateNotes(null);
     updateButtons();
+    renderParagraphs();
     renderSelected();
   }
 
@@ -796,6 +1058,18 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-role]'), function (box) {
       box.addEventListener('change', function () { if (state.selected) { renderSelected(); } });
     });
+    if (els.backToList) {
+      els.backToList.addEventListener('click', closeArticle);
+    }
+    if (els.tabLayout) {
+      els.tabLayout.addEventListener('click', function () { setActiveTab('layout'); });
+    }
+    if (els.tabParagraphs) {
+      els.tabParagraphs.addEventListener('click', function () { setActiveTab('paragraphs'); });
+    }
+    if (els.resetBlockStyles) {
+      els.resetBlockStyles.addEventListener('click', resetAllBlockStyles);
+    }
     els.insertTitle.addEventListener('click', function () { insertPart('title'); });
     els.insertBody.addEventListener('click', function () { insertPart('body'); });
     els.copyBody.addEventListener('click', copyBody);
