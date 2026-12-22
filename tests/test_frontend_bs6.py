@@ -356,7 +356,6 @@ def test_forms_use_bs6_native_validation():
         ("account", "findpass.html"),
         ("account", "myinfo.html"),
         ("users", "form.html"),
-        ("publish", "styles.html"),
     ]
     with open(os.path.join(ROOT, "static", "vendor", "bootstrap6", "bootstrap.min.css"),
               encoding="utf-8") as fh:
@@ -714,39 +713,6 @@ def test_static_assets_use_asset_version():
                 line = text[:match.start()].count("\n") + 1
                 bad.append("%s:%d 缺少 asset_version" % (_display(path), line))
     assert not bad, "静态资源缓存指纹缺失：\n%s" % "\n".join("   %s" % b for b in bad)
-
-
-@pytest.mark.unit
-def test_wechat_marker_rows_are_content_sized():
-    """标记关键词行必须按内容高度排布。
-
-    `.ws-marker` 一旦带上 `height: 100%`，在 BS6 的 flex 列式 `.card-body` 里每行都会撑满
-    整张卡片，第一行填满操作区后其余行以同样尺寸继续向下堆叠，直接把页面挤出可视区。
-    """
-    css = _read(os.path.join(STATIC, "publish_styles.css"))
-    for selector, body in RULE_RE.findall(css):
-        if ".ws-marker" not in selector:
-            continue
-        assert "height: 100%" not in body, \
-            "标记行不应设置 height:100%：%s" % selector.strip().replace("\n", " ")
-
-
-@pytest.mark.unit
-def test_wechat_preview_area_has_single_framed_box():
-    """预览区卡片内只保留一层「纸张」边框。
-
-    舞台（`.ws-preview-stage`）再画边框/圆角/背景就成了卡片套卡片；同时 flex 居中
-    叠加 `overflow: auto` 会让超宽内容的左侧溢出不可达。内置主题列表同理。
-    """
-    css = _read(os.path.join(STATIC, "publish_styles.css"))
-    for selector, body in RULE_RE.findall(css):
-        sel = selector.strip().replace("\n", " ")
-        if ".ws-preview-stage" in sel and ".ws-preview-paper" not in sel:
-            for banned in ("border:", "border-radius:", "background"):
-                assert banned not in body, "预览舞台不应再画外框（%s）：%s" % (banned, sel)
-            assert "display: flex" not in body, "预览舞台应使用块级滚动容器：%s" % sel
-        if sel.startswith(".ws-builtin"):
-            assert "border" not in body, "内置主题不应在卡片内再套边框盒：%s" % sel
 
 
 @pytest.mark.unit

@@ -507,6 +507,32 @@ def test_manual_block_styles_override_roles_and_marker_styles():
     assert ignored["manual_style_count"] == 0
 
 
+def test_editor_targets_are_only_emitted_in_designer_mode():
+    content = (
+        "<p>【导语】导语内容。</p><h2>小标题</h2>"
+        "<p>正文内容。</p><blockquote><p>引用内容。</p></blockquote>"
+        "<ul><li>要点</li></ul><hr>"
+        "<table><tr><th>项</th><td>值</td></tr></table>"
+        "<p><img src=\"/a.jpg\" alt=\"示例\"></p>"
+        "<p>（记者 李明）</p>"
+    )
+    publish = wechat.render_preview("标题", content, "standard")
+    assert "data-ws-target" not in publish["html"]
+    assert publish["editor_targets"] is False
+
+    designer = wechat.render_preview("标题", content, "standard", editor_targets=True)
+    assert designer["editor_targets"] is True
+    html = designer["html"]
+    for target in (
+        "title", "container", "lead", "h2", "body", "blockquote",
+        "ul", "li", "hr", "table", "img", "signature",
+    ):
+        assert 'data-ws-target="%s"' % target in html
+    # 署名段落的编辑态目标被替换为 signature，而不是重复保留 body。
+    signature_chunk = html[html.index('data-ws-target="signature"') - 80:]
+    assert 'data-ws-target="signature"' in signature_chunk
+
+
 def test_style_catalog_prioritizes_customized_styles_and_puts_body_last():
     catalog = wechat.style_catalog("standard")
     keys = [item["key"] for item in catalog]

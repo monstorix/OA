@@ -16,6 +16,7 @@ from django.urls import reverse
 from core import rbac
 from core.auth import populate_session
 from core.models import Doc, OAUser, Platform, Tag, WeChatStyle
+from core.output import wechat
 
 pytestmark = pytest.mark.integration
 
@@ -180,8 +181,8 @@ def test_docs_edit_entry_points_to_guide(db):
     assert "wechat_workbench" not in body
 
 
-def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
-    _group("wx_theme_admin", "编发主题管理", {
+def test_theme_list_actions_and_designer_entry(db):
+    _group("wx_theme_admin", "主题管理员", {
         "docs.view", "docs.export", "templates.manage",
     })
     admin = OAUser.objects.create(username="__wx_theme_admin__")
@@ -190,9 +191,8 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
 
     listing = client.get(reverse("publish_styles"))
     assert listing.status_code == 200
-    assert "主题列表" in listing.content.decode()
-    assert "新建主题" in listing.content.decode()
     listing_body = listing.content.decode()
+    assert "主题列表" in listing_body and "新建主题" in listing_body
     assert "安装指引" in listing_body
     firefox_url = reverse("publish_extension_download", args=["firefox"])
     chrome_url = reverse("publish_extension_download", args=["chrome"])
@@ -201,73 +201,18 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert ('href="%s" download' % chrome_url) not in listing_body
     assert "标准通讯" in listing_body and "GB/T 9704" in listing_body
     assert "基于此预置新建" in listing_body
-    assert "?edit=new&amp;base=standard" in listing_body
-    assert "?edit=new&amp;base=magazine" in listing_body
-    assert "?edit=new&amp;base=brief" in listing_body
+    designer_url = reverse("publish_style_designer")
+    assert (designer_url + "?base=standard") in listing_body
+    assert (designer_url + "?base=magazine") in listing_body
+    assert (designer_url + "?base=brief") in listing_body
+    # 旧表单与旧预览脚本已拆除
+    assert "styleForm" not in listing_body and "publish_styles.js" not in listing_body
 
-    new_page = client.get(reverse("publish_styles") + "?edit=new")
-    assert new_page.status_code == 200
-    token_keys = {
-        token["key"]
-        for group in new_page.context["token_groups"] for token in group["tokens"]
-    }
-    assert token_keys == {
-        "font_family", "body_size", "line_height", "letter_spacing",
-        "paragraph_indent", "paragraph_gap", "text_color", "body_align",
-        "title_color", "title_align", "strong_weight", "accent_color", "subtle_bg",
-    }
-    html = new_page.content.decode()
-    assert 'name="token_body_size"' in html
-    assert "publishPresetTokenBases" in html
-    assert "publishElementBase" in html
-    assert "publishMarkerBase" in html
-    assert "wechatPresetElementBases" not in html
-    assert 'data-bs-validate' in html and 'novalidate' in html
-    assert 'id="wsResetAll"' in html and 'id="wsTokenResetAll"' not in html
-    assert 'name="slot_p"' not in html
-    assert "高级样式" not in html
-    assert 'name="marker_variant__导语"' in html
-    assert 'name="element_h2_font_size"' in html
-    assert 'name="element_p_line_height"' in html
-    assert 'name="element_p_text_indent"' in html
-    assert 'name="element_strong_font_weight"' in html
-    assert 'name="token_paragraph_indent"' in html
-    assert 'name="token_strong_weight"' in html
-    assert 'id="wsSaveBar"' in html and 'form="styleForm"' in html
-    assert 'id="wsResetTokens"' in html and 'id="wsResetElements"' in html and 'id="wsResetMarkers"' in html
-    assert "GB/T 9704" in html and "中文排版需求" in html
-    assert "wechatPresetElementBases" not in html
-
-    saved = client.post(reverse("publish_styles"), {
-        "action": "save", "name": "极简主题", "base": "standard",
-        "sortno": "1", "enabled": "1",
-        "token_body_size": "18px", "token_text_color": "#123456",
-        "token_title_align": "center",
-        "token_paragraph_indent": "0", "token_strong_weight": "800",
-        "element_p_text_indent": "1em",
-        "element_strong_font_weight": "600",
-        "element_h4_font_size": "17px",
-    })
-    assert saved.status_code == 302
-    theme = WeChatStyle.objects.get(name="极简主题")
-    assert theme.tokens == {
-        "body_size": "18px", "text_color": "#123456", "title_align": "center",
-        "paragraph_indent": "0", "strong_weight": "800",
-    }
-    assert theme.elements == {
-        "p": {"text_indent": "1em"},
-        "strong": {"font_weight": "600"},
-        "h4": {"font_size": "17px"},
-    }
-
-    edit_page = client.get(reverse("publish_styles") + "?edit=%d" % theme.id)
-    tokens = {
-        token["key"]: token
-        for group in edit_page.context["token_groups"] for token in group["tokens"]
-    }
-    assert tokens["body_size"]["value"] == "18px"
-    assert tokens["text_color"]["swatch"] == "#123456"
-    assert tokens["title_align"]["value"] == "center"
+    theme = _theme("列表操作主题", tokens={"text_color": "#123456"})
+    listing = client.get(reverse("publish_styles"))
+    listing_body = listing.content.decode()
+    assert (designer_url + "?style_id=%d" % theme.id) in listing_body
+    assert (designer_url + "?copy=%d" % theme.id) in listing_body
 
     response = client.post(reverse("publish_styles"), {
         "action": "toggle", "style_id": str(theme.id),
@@ -288,81 +233,7 @@ def test_theme_admin_crud_is_minimal_and_has_no_slots(db):
     assert _client(other).get(reverse("publish_styles")).status_code == 403
 
 
-def test_theme_new_from_builtin_prefills_base_and_name(db):
-    _group("wx_theme_from_preset", "按预置新建主题", {
-        "docs.view", "docs.export", "templates.manage",
-    })
-    admin = OAUser.objects.create(username="__wx_theme_preset__")
-    rbac.set_user_group(admin.id, "wx_theme_from_preset")
-    client = _client(admin)
-
-    page = client.get(reverse("publish_styles") + "?edit=new&base=magazine")
-    assert page.status_code == 200
-    form = page.context["form"]
-    assert form["base"] == "magazine"
-    assert form["name"] == "深度专栏（自定义）"
-    body = page.content.decode()
-    assert "深度专栏" in body
-    assert "正文 17px" in body
-    assert "W3C《中文排版需求》" in body
-
-    bad_base = client.get(reverse("publish_styles") + "?edit=new&base=unknown")
-    assert bad_base.status_code == 200
-    assert bad_base.context["form"]["base"] == "standard"
-
-
-def test_theme_copy_and_layout_controls_contract(db):
-    user = OAUser.objects.create(username="__wx_theme_layout__")
-    _group("wx_theme_layout", "主题布局", {
-        "docs.view", "docs.export", "templates.manage",
-    })
-    rbac.set_user_group(user.id, "wx_theme_layout")
-    client = _client(user)
-
-    page = client.get(reverse("publish_styles") + "?edit=new")
-    body = page.content.decode()
-    assert "app-save-bar" in body and 'id="wsSaveBar"' in body
-    assert 'form="styleForm"' in body and "Ctrl+S" in body
-    token_groups = {
-        token["key"]: token
-        for group in page.context["token_groups"] for token in group["tokens"]
-    }
-    assert token_groups["paragraph_indent"]["base_value"] == "缩进 2 字符"
-    assert token_groups["strong_weight"]["base_value"] == "加粗"
-    elements = {
-        item["key"]: item
-        for group in page.context["element_groups"] for item in group["elements"]
-    }
-    assert set(elements) == {
-        "title", "h2", "h3", "h4", "p", "blockquote", "li", "signature", "strong", "em",
-    }
-    p_props = [prop["prop"] for prop in elements["p"]["props"]]
-    assert "text_indent" in p_props
-    strong_props = [prop["prop"] for prop in elements["strong"]["props"]]
-    assert strong_props == ["color", "font_weight"]
-
-    preview = client.post(reverse("publish_style_preview"), {
-        "base": "standard", "token_paragraph_indent": "0",
-        "token_strong_weight": "800",
-        "element_p_text_indent": "1em",
-        "element_strong_font_weight": "600",
-        "element_h4_font_size": "17px",
-    })
-    assert preview.status_code == 200
-    html = preview.json()["html"]
-    assert "text-indent:1em;" in html
-    assert "font-weight:600;" in html
-    assert "font-size:17px;" in html
-
-    bad = client.post(reverse("publish_styles"), {
-        "action": "save", "name": "非法缩进主题", "base": "standard",
-        "sortno": "1", "enabled": "1", "token_paragraph_indent": "3em",
-    })
-    assert bad.status_code == 200
-    assert "首行缩进的值不在可选范围内" in bad.content.decode()
-
-
-def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
+def test_designer_copy_custom_draft_keeps_tokens(db):
     _group("wx_theme_copy", "编发主题复制", {
         "docs.view", "docs.export", "templates.manage",
     })
@@ -371,28 +242,24 @@ def test_copy_theme_creates_disabled_draft_with_same_tokens(db):
     theme = _theme("复制源主题", tokens={"text_color": "#123456"})
     client = _client(admin)
 
-    response = client.get(reverse("publish_styles") + "?copy=%d" % theme.id)
+    response = client.get(reverse("publish_designer_bootstrap") + "?copy=%d" % theme.id)
     assert response.status_code == 200
-    assert response.context["editing"] is True
-    assert response.context["form"]["id"] == ""
-    assert response.context["form"]["enabled"] is False
-    assert response.context["form"]["tokens"] == {"text_color": "#123456"}
-    # 提示条统一走 _flash.html（图标 + 正文容器 + 关闭按钮）
-    body = response.content.decode()
-    assert "app-alert-icon" in body and "app-alert-body" in body
-    draft = client.post(reverse("publish_styles"), {
-        "action": "save", "name": "复制主题（副本）", "base": "standard",
-        "sortno": "1", "enabled": "1", "token_text_color": "#123456",
-    })
-    assert draft.status_code == 302
-    copied = WeChatStyle.objects.get(name="复制主题（副本）")
-    assert copied.enabled is True
-    assert copied.tokens == {"text_color": "#123456"}
+    copied = response.json()["theme"]
+    assert copied["id"] == 0 and copied["enabled"] is False
+    assert copied["tokens"] == {"text_color": "#123456"}
+    assert copied["name"].endswith("副本")
+
+    saved = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "复制主题（副本）", "base": "standard", "sortno": 1, "enabled": True,
+        "tokens": {"text_color": "#123456"}, "elements": {}, "markers": {},
+        "components": {},
+    }), content_type="application/json")
+    assert saved.status_code == 200
+    created = WeChatStyle.objects.get(pk=saved.json()["theme"]["id"])
+    assert created.enabled is True and created.tokens == {"text_color": "#123456"}
 
 
-def test_theme_preview_permission_and_real_doc_scope(db):
-    from core.output import wechat
-
+def test_designer_preview_permission_and_real_doc_scope(db):
     _group("wx_preview_admin", "编发主题预览", {
         "docs.view", "docs.edit.own", "docs.export", "templates.manage",
     })
@@ -403,24 +270,24 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     outsider = _doc(other_user, "无权预览稿件", "<p>秘密内容</p>")
     client = _client(admin)
 
-    page = client.get(reverse("publish_styles") + "?edit=new")
-    assert page.status_code == 200
-    assert own.id in {item["id"] for item in page.context["preview_docs"]}
-    assert outsider.id not in {item["id"] for item in page.context["preview_docs"]}
+    boot = client.get(reverse("publish_designer_bootstrap") + "?base=standard")
+    assert boot.status_code == 200
+    doc_ids = {item["id"] for item in boot.json()["preview_docs"]}
+    assert own.id in doc_ids and outsider.id not in doc_ids
 
-    preview = client.post(reverse("publish_style_preview"), {
-        "base": "standard", "doc_id": str(own.id),
-        "token_text_color": "#123456",
-    })
+    preview = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard", "doc_id": own.id,
+        "tokens": {"text_color": "#123456"},
+    }), content_type="application/json")
     assert preview.status_code == 200
-    assert "真实稿件正文-ABC" in preview.json()["html"]
-    assert "color:#123456;" in preview.json()["html"]
-    assert "<script>" not in preview.json()["html"]
+    html = preview.json()["html"]
+    assert "真实稿件正文-ABC" in html and "color:#123456;" in html
+    assert "<script>" not in html
     assert preview["Cache-Control"] == "no-store"
 
-    hidden = client.post(reverse("publish_style_preview"), {
-        "base": "standard", "doc_id": str(outsider.id),
-    })
+    hidden = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard", "doc_id": outsider.id,
+    }), content_type="application/json")
     assert hidden.status_code == 404
 
     _group("wx_preview_noexport", "无导出权限预览", {
@@ -429,73 +296,102 @@ def test_theme_preview_permission_and_real_doc_scope(db):
     no_export = OAUser.objects.create(username="__wx_prev_noexp__")
     rbac.set_user_group(no_export.id, "wx_preview_noexport")
     denied_client = _client(no_export)
-    denied = denied_client.post(reverse("publish_style_preview"), {
-        "base": "standard", "doc_id": str(own.id),
-    })
+    denied = denied_client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard", "doc_id": own.id,
+    }), content_type="application/json")
     assert denied.status_code == 403
-    no_export_page = denied_client.get(reverse("publish_styles") + "?edit=new")
-    assert no_export_page.status_code == 200
-    assert no_export_page.context["preview_docs"] == []
-
-    denied_manage = client.post(reverse("publish_style_preview"), {
-        "base": "standard", "token_body_size": "18px",
-    })
-    assert denied_manage.status_code == 200
-    assert "font-size:18px;" in denied_manage.json()["html"]
-    assert len(wechat.TOKEN_ORDER) == 13
+    no_export_boot = denied_client.get(reverse("publish_designer_bootstrap") + "?base=standard")
+    assert no_export_boot.status_code == 200
+    assert no_export_boot.json()["preview_docs"] == []
 
 
-def test_theme_marker_styles_save_and_validate(db):
-    now = datetime.now()
-    style = WeChatStyle.objects.create(
-        name="标记主题", base="standard", tokens={}, markers={},
-        enabled=True, sortno=0, created_at=now, updated_at=now,
-    )
+def test_designer_marker_and_element_validation(db):
     user = OAUser.objects.create(username="__wx_marker__")
     _group("wx_marker", "标记主题", {"docs.view", "docs.export", "templates.manage"})
     rbac.set_user_group(user.id, "wx_marker")
     client = _client(user)
-    response = client.post(reverse("publish_styles"), {
-        "action": "save", "style_id": str(style.id), "name": "标记主题",
-        "base": "standard", "sortno": "1", "enabled": "1",
-        "marker_variant__导语": "soft", "marker_background__导语": "#eef4fb",
-        "marker_bold__导语": "1",
-        "marker_variant__同期声": "bar", "marker_accent__同期声": "#ff0000",
-    })
-    assert response.status_code == 302
-    style.refresh_from_db()
+
+    preview = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard",
+        "markers": {
+            "导语": {"variant": "soft", "background": "#eef4fb", "bold": True},
+            "同期声": {"variant": "bar", "accent": "#ff0000"},
+        },
+        "tokens": {"paragraph_indent": "0", "strong_weight": "800"},
+        "elements": {
+            "p": {"text_indent": "1em"},
+            "strong": {"font_weight": "600"},
+            "h4": {"font_size": "17px"},
+        },
+    }), content_type="application/json")
+    assert preview.status_code == 200
+    payload = preview.json()
+    html = payload["html"]
+    assert "background-color:#eef4fb;" in html
+    assert "【导语】" not in html
+    assert "text-indent:1em;" in html and "font-weight:600;" in html
+    assert "font-size:17px;" in html
+    # 继承值随预览回传，前端不再自行推算级联
+    assert "element_base" in payload and "marker_base" in payload
+    assert "p" in payload["element_base"]
+    assert payload["marker_base"]["background"]
+
+    saved = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "标记主题", "base": "standard", "sortno": 1, "enabled": True,
+        "markers": {
+            "导语": {"variant": "soft", "background": "#eef4fb", "bold": True},
+            "同期声": {"variant": "bar", "accent": "#ff0000"},
+            "关注": {
+                "variant": "soft", "background": "#eef4fb",
+                "font_size": "17px", "text_color": "#0055aa", "bold": True,
+            },
+        },
+        "tokens": {}, "elements": {}, "components": {},
+    }), content_type="application/json")
+    assert saved.status_code == 200
+    style = WeChatStyle.objects.get(pk=saved.json()["theme"]["id"])
     assert style.markers["导语"] == {
         "variant": "soft", "bold": True, "background": "#eef4fb", "accent": "",
     }
     assert style.markers["同期声"]["variant"] == "bar"
     assert style.markers["同期声"]["accent"] == "#ff0000"
+    assert style.markers["关注"]["text_color"] == "#0055aa"
 
-    bad = client.post(reverse("publish_styles"), {
-        "action": "save", "style_id": str(style.id), "name": "标记主题",
-        "base": "standard", "sortno": "1", "enabled": "1",
-        "marker_variant__导语": "soft", "marker_background__导语": "red",
-    })
-    assert bad.status_code == 200
-    assert "底色需为 #RRGGBB" in bad.content.decode()
+    bad_color = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard",
+        "markers": {"导语": {"variant": "soft", "background": "red"}},
+    }), content_type="application/json")
+    assert bad_color.status_code == 400
+    assert "底色需为 #RRGGBB" in bad_color.json()["error"]
+
+    bad_keyword = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "坏标签主题", "base": "standard", "sortno": 1, "enabled": True,
+        "markers": {"bad keyword": {"variant": "soft"}},
+        "tokens": {}, "elements": {}, "components": {},
+    }), content_type="application/json")
+    assert bad_keyword.status_code == 400
+    assert "标记关键词格式不正确" in bad_keyword.json()["error"]
+
+    bad_indent = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "非法缩进主题", "base": "standard", "sortno": 1, "enabled": True,
+        "tokens": {"paragraph_indent": "3em"}, "elements": {}, "markers": {},
+        "components": {},
+    }), content_type="application/json")
+    assert bad_indent.status_code == 400
+    assert "首行缩进的值不在可选范围内" in bad_indent.json()["error"]
 
 
 def test_unicode_digits_do_not_500_theme_or_api(db):
-    now = datetime.now()
-    style = WeChatStyle.objects.create(
-        name="数字主题", base="standard", tokens={}, markers={},
-        enabled=True, sortno=0, created_at=now, updated_at=now,
-    )
     user = OAUser.objects.create(username="__wx_digit__")
     _group("wx_digit", "数字", {"docs.view", "docs.export", "templates.manage", "api.manage"})
     rbac.set_user_group(user.id, "wx_digit")
     client = _client(user)
-    response = client.post(reverse("publish_styles"), {
-        "action": "save", "style_id": str(style.id), "name": "数字主题",
-        "base": "standard", "sortno": "1", "enabled": "1",
-        "tags": "²",
-    })
-    assert response.status_code == 200
-    assert "所选标签无效" in response.context["message"]
+    response = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "数字主题", "base": "standard", "sortno": 1, "enabled": True,
+        "tags": ["²"], "tokens": {}, "elements": {}, "markers": {}, "components": {},
+    }), content_type="application/json")
+    assert response.status_code == 400
+    assert "标签" in response.json()["error"]
     from core import wechat_themes
     assert wechat_themes.for_key("custom:²") is None
 
@@ -509,43 +405,14 @@ def test_guide_requires_wechat_permission(db):
     assert client.get(reverse("publish_extension_download", args=["firefox"])).status_code == 403
 
 
-def test_theme_preview_applies_marker_keyword_styles(db):
-    user = OAUser.objects.create(username="__wx_mkprev__")
-    _group("wx_marker_preview", "预览", {"docs.view", "docs.export", "templates.manage"})
-    rbac.set_user_group(user.id, "wx_marker_preview")
-    client = _client(user)
-    response = client.post(reverse("publish_style_preview"), {
-        "base": "standard",
-        "marker_variant__导语": "soft",
-        "marker_background__导语": "#eef4fb",
-        "marker_bold__导语": "1",
-    })
-    assert response.status_code == 200
-    payload = response.json()
-    html = payload["html"]
-    assert "background-color:#eef4fb;" in html
-    assert "【导语】" not in html
-    # 继承值随预览回传，前端不再自行推算级联
-    assert "element_base" in payload and "marker_base" in payload
-    assert "p" in payload["element_base"]
-
-
 def test_preset_rows_are_db_backed_editable_and_undeletable(db):
-    from core import wechat_themes
-    from core.output import wechat
-
-    rows = {s.slug: s for s in WeChatStyle.objects.filter(slug__isnull=False)}
-    assert set(rows) == {"standard", "magazine", "brief"}
-    standard = rows["standard"]
-    assert standard.styles["p"].startswith("margin:")
-    assert standard.components["quote"] == "bar"
-
     user = OAUser.objects.create(username="__wx_preset_row__")
-    _group("wx_preset_row", "预置方案编辑", {
+    _group("wx_preset_row", "预置方案", {
         "docs.view", "docs.export", "templates.manage",
     })
     rbac.set_user_group(user.id, "wx_preset_row")
     client = _client(user)
+    standard = WeChatStyle.objects.get(slug="standard")
 
     listing = client.get(reverse("publish_styles"))
     body = listing.content.decode()
@@ -557,130 +424,187 @@ def test_preset_rows_are_db_backed_editable_and_undeletable(db):
     assert "msg=preset_locked" in blocked["Location"]
     assert WeChatStyle.objects.filter(pk=standard.id).exists()
 
-    edit = client.get(reverse("publish_styles") + "?edit=%d" % standard.id)
-    assert edit.status_code == 200
-    assert edit.context["form"]["is_preset"] is True
-    assert "component_heading" in edit.content.decode()
-
-    original_p = standard.styles["p"]
-    saved = client.post(reverse("publish_styles"), {
-        "action": "save", "style_id": str(standard.id), "name": standard.name,
-        "base": "standard", "sortno": "0", "enabled": "1",
-        "token_text_color": "#123456", "element_h2_color": "#aa0000",
-        "component_heading": "number", "component_lead": "bar",
-        "component_table_variant": "plain", "component_table_wrap": "1",
-        "component_quote": "card",
-    })
-    assert saved.status_code == 302
+    saved = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "style_id": standard.id, "name": standard.name, "base": "standard",
+        "sortno": 0, "enabled": True,
+        "tokens": {"text_color": "#123456"},
+        "elements": {"h2": {"color": "#aa0000"}},
+        "markers": {},
+        "components": {
+            "heading": "number", "lead": "bar",
+            "table": {"variant": "plain", "wrap": 1}, "quote": "card",
+        },
+    }), content_type="application/json")
+    assert saved.status_code == 200
     standard.refresh_from_db()
-    assert standard.tokens["text_color"] == "#123456"
-    assert standard.elements["h2"]["color"] == "#aa0000"
+    assert standard.tokens == {"text_color": "#123456"}
     assert standard.components["heading"] == "number"
-    assert standard.components["lead"] == "bar"
     assert standard.components["table"] == {"variant": "plain", "wrap": 1}
-    # 预置基础槽位规则保存在数据库且不被表单覆盖。
-    assert standard.styles["p"] == original_p
+    assert standard.base == "standard"
 
-    resolved = wechat_themes.for_key("standard")
-    assert resolved["tokens"]["text_color"] == "#123456"
-    assert resolved["components"]["heading"] == "number"
-    rendered = wechat.render_preview(
-        "标题", "<h2>小节</h2><p>正文</p>", resolved["base"],
-        tokens=resolved["tokens"], elements=resolved["elements"],
-        markers=resolved["markers"], base_styles=resolved["base_styles"],
-        components=resolved["components"],
-    )["html"]
-    assert ">01</span>" in rendered and "color:#123456;" in rendered
-
-    # 自定义主题继承所基于预置方案当前配置，再叠加自身覆盖。
-    custom = _theme(
-        "继承预置主题", base="standard",
-        tokens={"body_size": "18px"}, components={},
-    )
-    inherited = wechat_themes.style_def(custom)
-    assert inherited["tokens"]["text_color"] == "#123456"
-    assert inherited["tokens"]["body_size"] == "18px"
-    assert inherited["elements"]["h2"]["color"] == "#aa0000"
-    assert inherited["components"]["heading"] == "number"
-    assert inherited["components"]["table"] == {"variant": "plain", "wrap": 1}
-
-    reset = client.post(reverse("publish_styles"), {
-        "action": "reset_preset", "style_id": str(standard.id),
-    })
-    assert reset.status_code == 302 and "msg=reset" in reset["Location"]
-    standard.refresh_from_db()
-    assert standard.tokens == {} and standard.elements == {} and standard.markers == {}
-    assert standard.components == wechat.default_components()
-    assert standard.styles["p"] == wechat.PRESETS["standard"]["p"]
-    after = wechat.render_preview(
-        "标题", "<p>正文</p>", "standard",
-        tokens=wechat_themes.for_key("standard")["tokens"],
-        base_styles=wechat_themes.for_key("standard")["base_styles"],
-    )["html"]
-    assert "#123456" not in after
+    boot = client.get(reverse("publish_designer_bootstrap") + "?style_id=%d" % standard.id)
+    theme_data = boot.json()["theme"]
+    assert theme_data["is_preset"] is True and theme_data["slug"] == "standard"
+    assert theme_data["tokens"] == {"text_color": "#123456"}
+    assert theme_data["components"]["table"] == {"variant": "plain", "wrap": 1}
 
 
-def test_theme_elements_and_custom_marker_save_and_preview(db):
-    user = OAUser.objects.create(username="__wx_elements__")
-    _group("wx_elements", "元素样式", {
+
+def test_designer_page_bootstrap_copy_and_reset(db):
+    user = OAUser.objects.create(username="__wx_designer_page__")
+    _group("wx_designer_page", "设计器页面", {
         "docs.view", "docs.export", "templates.manage",
     })
-    rbac.set_user_group(user.id, "wx_elements")
+    rbac.set_user_group(user.id, "wx_designer_page")
     client = _client(user)
-    data = {
-        "action": "save", "name": "元素主题", "base": "standard",
-        "sortno": "1", "enabled": "1",
-        "token_body_size": "18px", "token_text_color": "#123456",
-        "element_h2_font_size": "24px", "element_h2_color": "#ff0000",
-        "element_p_line_height": "2.1",
-        "marker_variant__关注": "soft",
-        "marker_background__关注": "#eef4fb",
-        "marker_font_size__关注": "17px",
-        "marker_text_color__关注": "#0055aa",
-        "marker_bold__关注": "1",
-    }
-    response = client.post(reverse("publish_styles"), data)
-    assert response.status_code == 302
-    style = WeChatStyle.objects.get(name="元素主题")
-    assert style.elements == {
-        "h2": {"font_size": "24px", "color": "#ff0000"},
-        "p": {"line_height": "2.1"},
-    }
-    assert style.markers["关注"] == {
-        "variant": "soft", "background": "#eef4fb", "accent": "",
-        "bold": True, "font_size": "17px", "text_color": "#0055aa",
-    }
+    standard = WeChatStyle.objects.get(slug="standard")
 
-    edit = client.get(reverse("publish_styles") + "?edit=%d" % style.id)
-    assert edit.status_code == 200
-    items = {
-        item["key"]: item
-        for group in edit.context["element_groups"] for item in group["elements"]
-    }
-    assert items["h2"]["has_override"] is True
-    h2props = {prop["prop"]: prop for prop in items["h2"]["props"]}
-    assert h2props["font_size"]["value"] == "24px"
-    assert h2props["color"]["value"] == "#ff0000"
-    rows = {row["keyword"]: row for row in edit.context["marker_rows"]}
-    assert rows["关注"]["removable"] is True
-    assert rows["关注"]["font_size"] == "17px"
-    assert rows["关注"]["text_color"] == "#0055aa"
-    assert rows["导语"]["removable"] is False
+    page = client.get(reverse("publish_style_designer") + "?base=magazine")
+    assert page.status_code == 200
+    body = page.content.decode()
+    assert 'id="designerApp"' in body
+    assert 'id="dsCanvasFrame"' in body and 'id="dsInspectorBody"' in body
+    assert 'id="dsLayerList"' in body and 'id="dsSampleSelect"' in body
+    assert "publish_designer.js" in body and "publish_designer.css" in body
+    assert reverse("publish_designer_bootstrap") in body
+    assert reverse("publish_designer_preview") in body
+    assert reverse("publish_designer_save") in body
+    assert "styleForm" not in body
 
-    preview = client.post(reverse("publish_style_preview"), data)
-    assert preview.status_code == 200
-    html = preview.json()["html"]
-    assert "这是关键词「关注」的标记块预览。" in html
-    assert "background-color:#eef4fb;" in html
-    assert "font-size:17px;" in html
-    assert "color:#0055aa;" in html
-    assert "font-size:24px;" in html
-    assert "color:#ff0000;" in html
+    missing = client.get(reverse("publish_style_designer") + "?style_id=999999")
+    assert missing.status_code == 404
 
-    bad = client.post(reverse("publish_styles"), {
-        "action": "save", "name": "坏标签主题", "base": "standard",
-        "sortno": "1", "enabled": "1",
-        "marker_variant__bad keyword": "soft",
+    copy = client.get(reverse("publish_designer_bootstrap") + "?copy=%d" % standard.id)
+    assert copy.status_code == 200
+    copied = copy.json()["theme"]
+    assert copied["id"] == 0 and copied["slug"] == ""
+    assert copied["base"] == "standard" and copied["is_preset"] is False
+    assert copied["name"].endswith("副本") and copied["styles"] == {}
+    assert copied["components"]["heading"] == "plain"
+
+    standard.tokens = {"text_color": "#123456"}
+    standard.elements = {"h2": {"color": "#aa0000"}}
+    standard.markers = {"关注": {"variant": "soft", "bold": True}}
+    standard.components = {"heading": "number", "table": {"variant": "plain", "wrap": 1}}
+    standard.save()
+    reset = client.post(reverse("publish_designer_reset_preset"), data=json.dumps({
+        "style_id": standard.id,
+    }), content_type="application/json")
+    assert reset.status_code == 200
+    reset_theme = reset.json()["theme"]
+    standard.refresh_from_db()
+    assert standard.tokens == {} and standard.elements == {} and standard.markers == {}
+    assert standard.components["heading"] == "plain"
+    assert standard.styles["p"] == wechat.PRESETS["standard"]["p"]
+    assert reset_theme["tokens"] == {} and reset_theme["components"]["heading"] == "plain"
+
+    now = datetime.now()
+    custom = WeChatStyle.objects.create(
+        name="不可重置", base="standard", tokens={},
+        components=wechat.default_components(), created_at=now, updated_at=now,
+    )
+    denied = client.post(reverse("publish_designer_reset_preset"), data=json.dumps({
+        "style_id": custom.id,
+    }), content_type="application/json")
+    assert denied.status_code == 400 and denied.json()["ok"] is False
+
+
+def test_designer_bootstrap_preview_and_save(db):
+    user = OAUser.objects.create(username="__wx_designer__")
+    _group("wx_designer", "主题设计器", {
+        "docs.view", "docs.export", "templates.manage",
     })
-    assert bad.status_code == 200
-    assert "标记关键词格式不正确" in bad.content.decode()
+    rbac.set_user_group(user.id, "wx_designer")
+    client = _client(user)
+    standard = WeChatStyle.objects.get(slug="standard")
+
+    boot = client.get(reverse("publish_designer_bootstrap") + "?style_id=%d" % standard.id)
+    assert boot.status_code == 200
+    data = boot.json()
+    assert data["ok"] is True
+    assert data["theme"]["slug"] == "standard"
+    assert data["theme"]["components"]["heading"] == "plain"
+    assert data["meta"]["preset"]["slug"] == "standard"
+    assert {"tokens", "elements", "components", "markers"} <= set(data["schema"])
+    assert data["sample"]["title"] and data["sample"]["content"]
+    assert any(item["slug"] == "standard" for item in data["presets"])
+
+    blank = client.get(reverse("publish_designer_bootstrap") + "?base=magazine").json()
+    assert blank["theme"]["id"] == 0 and blank["theme"]["base"] == "magazine"
+
+    preview = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard",
+        "tokens": {"text_color": "#135724"},
+        "elements": {"h2": {"color": "#aa0000"}},
+        "markers": {
+            "关注": {
+                "variant": "card", "background": "#eef4fb", "accent": "#1d5caf", "bold": True,
+            },
+        },
+        "components": {"heading": "number", "table": {"variant": "bordered", "wrap": 1}},
+        "editor_targets": True,
+    }), content_type="application/json")
+    assert preview.status_code == 200
+    preview_data = preview.json()
+    assert preview_data["ok"] is True and preview_data["editor_targets"] is True
+    preview_html = preview_data["html"]
+    for target in (
+        "title", "container", "body", "lead", "sync", "h2", "blockquote",
+        "table", "img", "signature", "marker:关注",
+    ):
+        assert 'data-ws-target="%s"' % target in preview_html
+    assert ">01</span>" in preview_html
+    assert "color:#135724;" in preview_html
+    assert preview_data["slots"]["p"]
+
+    plain_preview = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard", "editor_targets": False,
+    }), content_type="application/json")
+    assert plain_preview.status_code == 200
+    assert "data-ws-target" not in plain_preview.json()["html"]
+
+    bad = client.post(reverse("publish_designer_preview"), data=json.dumps({
+        "base": "standard", "tokens": {"text_color": "red"},
+    }), content_type="application/json")
+    assert bad.status_code == 400 and bad.json()["ok"] is False
+
+    saved = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "设计器主题", "base": "standard", "sortno": 3, "enabled": False,
+        "description": "说明", "basis": "依据", "summary": "摘要",
+        "tokens": {"text_color": "#135724"},
+        "elements": {"h2": {"color": "#aa0000"}},
+        "markers": {"关注": {"variant": "card", "bold": True}},
+        "components": {
+            "heading": "number",
+            "table": {"variant": "plain", "wrap": 1},
+        },
+        "platforms": [], "tags": [],
+    }), content_type="application/json")
+    assert saved.status_code == 200
+    saved_theme = saved.json()["theme"]
+    style = WeChatStyle.objects.get(pk=saved_theme["id"])
+    assert style.name == "设计器主题" and style.enabled is False
+    assert style.tokens["text_color"] == "#135724"
+    assert style.components["heading"] == "number"
+    assert style.components["table"] == {"variant": "plain", "wrap": 1}
+    assert style.slug is None and style.styles == {}
+
+    original_styles = dict(standard.styles)
+    updated = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "style_id": standard.id, "name": standard.name, "base": "magazine",
+        "sortno": standard.sortno, "enabled": True,
+        "tokens": {"text_color": "#222222"}, "elements": {}, "markers": {},
+        "components": {"heading": "number", "table": {"variant": "bordered", "wrap": 0}},
+    }), content_type="application/json")
+    assert updated.status_code == 200
+    standard.refresh_from_db()
+    # 预置方案基础类型与数据库槽位规则保持锁定，不允许通过设计器改写。
+    assert standard.base == "standard" and standard.styles == original_styles
+
+    duplicate = client.post(reverse("publish_designer_save"), data=json.dumps({
+        "name": "设计器主题", "base": "standard", "tokens": {},
+        "elements": {}, "markers": {}, "components": {},
+    }), content_type="application/json")
+    assert duplicate.status_code == 400
+    assert duplicate.json()["ok"] is False
+    assert duplicate.json()["errors"][0]["field"] == "name"
