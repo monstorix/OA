@@ -296,10 +296,15 @@ token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
   `doc_id`、`theme`（内置 slug 或 `custom:<id>`，空为自动匹配）、`strip`（默认 1）、
   `info_mode`（默认 `speaker`：清洗完整括号标记时保留同期声/现场声的职务、姓名及冒号；
   `content`：仅保留正文内容；`strip=0` 时忽略）、
-  可选 `exclude_roles=lead|sync|scene|signature`。返回：
+  可选 `exclude_roles=lead|sync|scene|signature`、可选 `block_styles`（JSON 对象字符串，
+  键为段落块 ID `b<N>`、值为 `style_catalog` 中的样式键，如 `{"b2":"sync","b5":"marker:同期声"}`，
+  最多 500 项）。返回：
   `title`、`body_html`、`theme{key,label,manual}`、`source{id,title,ver,updated_at}`、
-  `stats{image_count,table_count,link_count,marker_count,marker_stripped,empty}`。
-  不接收客户端任意正文/CSS，不写库；扩展再负责把标题/正文插入受支持的编辑器（当前公众号）。
+  `blocks[{id,index,text,auto_style,auto_label,style_key,style_label,manual,overridable}]`、
+  `style_catalog[{key,label,group,kind}]`、
+  `stats{image_count,table_count,link_count,marker_count,marker_stripped,empty,block_count,manual_style_count}`。
+  非法 JSON、未知段落块或未知样式键返回 400 `invalid_param`；不接收客户端任意正文/CSS，不写库；
+  扩展再负责把标题/正文插入受支持的编辑器（当前公众号）。
 - 旧路径 `GET /api/v1/wechat/themes`、`POST /api/v1/wechat/render` 作为兼容别名保留，
   响应头带 `Deprecation: true`，OpenAPI 标记 `deprecated`；新接入一律使用中立路径。
 

@@ -220,6 +220,17 @@ def label_keyword(text: str) -> str:
     return rule.keyword if rule is not None else ""
 
 
+def role_for_keyword(keyword: str) -> str:
+    """标记关键词对应的段落角色；自定义关键词回退正文。"""
+    keyword = (keyword or "").strip()
+    if not keyword:
+        return ROLE_BODY
+    for rule in load_rules().labels:
+        if rule.keyword == keyword:
+            return rule.role
+    return ROLE_BODY
+
+
 def has_kind(text: str, kind: str) -> bool:
     return classify_text(text)[0] == kind
 

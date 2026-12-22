@@ -421,6 +421,59 @@ MARKER_VARIANTS = (
     ("card", "边框卡片"),
 )
 _MARKER_VARIANT_VALUES = {value for value, _label in MARKER_VARIANTS}
+_MARKER_VARIANT_LABELS = dict(MARKER_VARIANTS)
+ROLE_STYLE_KEYS = ("body", "lead", "sync", "scene", "signature")
+ROLE_STYLE_LABELS = {
+    "body": "正文",
+    "lead": "导语",
+    "sync": "同期声",
+    "scene": "现场声",
+    "signature": "署名",
+}
+MAX_BLOCK_STYLES = 500
+BLOCK_ID_PATTERN = re.compile(r"^b[1-9]\d*$")
+
+
+def marker_style_label(keyword: str, marker_style: dict) -> str:
+    variant = str((marker_style or {}).get("variant") or "inherit")
+    if variant == "inherit":
+        return keyword
+    return "%s（%s）" % (
+        keyword, _MARKER_VARIANT_LABELS.get(variant, variant)
+    )
+
+
+def style_catalog(preset: str = DEFAULT_PRESET, *, markers: dict | None = None) -> list[dict]:
+    """当前主题可手动套用的段落样式目录（只返回键与展示名，不下发 CSS）。"""
+    get_preset(preset)
+    try:
+        clean_markers = validate_markers(markers)
+    except ValueError:
+        clean_markers = {}
+    items = [
+        {
+            "key": key,
+            "label": ROLE_STYLE_LABELS[key],
+            "group": "paragraph",
+            "kind": "paragraph",
+        }
+        for key in ROLE_STYLE_KEYS
+    ]
+    ordered_keywords: list[str] = []
+    for keyword in semantic_rules.label_keywords():
+        if keyword in clean_markers and keyword not in ordered_keywords:
+            ordered_keywords.append(keyword)
+    for keyword in clean_markers:
+        if keyword not in ordered_keywords:
+            ordered_keywords.append(keyword)
+    for keyword in ordered_keywords:
+        items.append({
+            "key": "marker:" + keyword,
+            "label": marker_style_label(keyword, clean_markers[keyword]),
+            "group": "keyword",
+            "kind": "marker",
+        })
+    return items
 _MARKER_KEYS = frozenset({
     "variant", "background", "accent", "bold", "font_size", "text_color",
 })
@@ -1010,6 +1063,7 @@ class _Renderer:
         strip_markers: bool = True,
         info_mode: str = INFO_SPEAKER,
         exclude_roles=None,
+        block_styles: dict | None = None,
     ) -> None:
         self.slug = preset if preset in PRESETS else DEFAULT_PRESET
         self.slots = compile_theme(self.slug, tokens, elements)
@@ -1022,11 +1076,22 @@ class _Renderer:
         self.strip_markers = strip_markers
         self.info_mode = info_mode if info_mode in INFO_MODES else INFO_SPEAKER
         self.exclude_roles = frozenset(exclude_roles or ())
+        self.block_styles = {
+            str(key): str(value)
+            for key, value in (block_styles or {}).items()
+            if isinstance(key, str) and isinstance(value, str)
+        }
+        self._style_keys = set(ROLE_STYLE_KEYS) | {
+            "marker:%s" % keyword for keyword in self.markers
+        }
         self.image_count = 0
         self.table_count = 0
         self.link_count = 0
         self.marker_count = 0
         self.marker_stripped = 0
+        self.block_records: list[dict] = []
+        self._block_seq = 0
+        self.manual_style_count = 0
 
     # ------------------------------------------------------------------ 语义
     def text(self, nodes: list) -> str:
@@ -1084,11 +1149,65 @@ class _Renderer:
         if marker_style.get("bold"):
             decls["font-weight"] = "700"
 
+    def _role_style(self, role_key: str) -> str:
+        if role_key == "body" or role_key not in ROLE_SLOTS:
+            return self.preset["p"]
+        return self.slots.get(role_key) or self.preset["p"]
+
+    def _render_marker_paragraph(
+        self, style: str, marker_style: dict, nodes: list, out: list[str]
+    ) -> None:
+        variant = marker_style.get("variant") or "inherit"
+        if variant == "inherit":
+            decls = _style_decls(style)
+            self._apply_marker_text(decls, marker_style)
+            style = _decls_style(decls)
+            out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
+            return
+        inner = _style_decls(style)
+        for name in list(inner):
+            if name in _BOX_PROPS:
+                inner.pop(name, None)
+        inner["margin"] = "0"
+        self._apply_marker_text(inner, marker_style)
+        inner_style = _decls_style(inner)
+        if variant == "plain":
+            base_decls = _style_decls(style)
+            for name in list(base_decls):
+                if name in _BOX_PROPS and name != "margin" and not name.startswith("margin-"):
+                    base_decls.pop(name, None)
+            self._apply_marker_text(base_decls, marker_style)
+            out.append('<p style="%s">%s</p>' % (
+                _decls_style(base_decls), self.inline(nodes)))
+            return
+        base_decls = _style_decls(style)
+        box: dict[str, str] = {}
+        margin = base_decls.get("margin")
+        if not margin:
+            margin = "0 0 1em"
+        box["margin"] = margin
+        box["padding"] = "8px 12px"
+        background = marker_style.get("background") or self._marker_defaults["background"]
+        accent = marker_style.get("accent") or self._marker_defaults["accent"]
+        if variant in ("soft", "bar", "card"):
+            box["background-color"] = background
+        if variant == "bar":
+            box["border-left"] = "4px solid " + accent
+        if variant == "card":
+            box["border"] = "1px solid " + accent
+            box["border-radius"] = "6px"
+        out.append('<section style="%s"><p style="%s">%s</p></section>' % (
+            _decls_style(box), inner_style, self.inline(nodes)))
+
     def paragraph(
         self, nodes: list, *, quote: bool, out: list[str], extra_style: str = ""
     ) -> None:
         text = self.text(nodes)
         _kind, role, marker = semantic_rules.classify_text(text)
+        block_id = ""
+        if not quote:
+            self._block_seq += 1
+            block_id = "b%d" % self._block_seq
         if role in self.exclude_roles:
             return
         semantic_keyword = semantic_rules.label_keyword(text) if marker else ""
@@ -1122,55 +1241,69 @@ class _Renderer:
                     if replacement:
                         nodes.insert(0, replacement)
                     self.marker_stripped += 1
+        role_key = role if role in ROLE_STYLE_LABELS else "body"
+        auto_key = ("marker:%s" % keyword) if keyword else role_key
+        auto_label = (
+            marker_style_label(keyword, self.markers[keyword]) if keyword
+            else ROLE_STYLE_LABELS.get(role_key, "正文")
+        )
+        override_key = ""
+        if block_id:
+            candidate = self.block_styles.get(block_id)
+            if candidate in self._style_keys:
+                override_key = candidate
+        used_key = override_key or auto_key
+        used_label = auto_label
+        manual = bool(override_key)
         style = self.preset["quote_p" if quote else "p"]
         if role in ROLE_SLOTS:
             style = self.slots.get(role) or style
         style = merge_inline_style(style, extra_style)
-        marker_style = self.markers.get(keyword) if keyword else None
-        if marker_style:
-            variant = marker_style.get("variant") or "inherit"
-            if variant == "inherit":
-                decls = _style_decls(style)
-                self._apply_marker_text(decls, marker_style)
-                style = _decls_style(decls)
+        if override_key and override_key.startswith("marker:"):
+            override_keyword = override_key[len("marker:"):]
+            override_marker = self.markers.get(override_keyword)
+            if override_marker:
+                override_role = semantic_rules.role_for_keyword(override_keyword)
+                used_label = marker_style_label(override_keyword, override_marker)
+                self._render_marker_paragraph(
+                    self._role_style(override_role), override_marker, nodes, out
+                )
+            else:
+                override_key = ""
+                used_key = auto_key
+                used_label = auto_label
+                manual = False
+                marker_style = self.markers.get(keyword) if keyword else None
+                if marker_style:
+                    self._render_marker_paragraph(style, marker_style, nodes, out)
+                else:
+                    out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
+        elif override_key:
+            used_label = ROLE_STYLE_LABELS.get(override_key, "正文")
+            out.append('<p style="%s">%s</p>' % (
+                self._role_style(override_key), self.inline(nodes)))
+        else:
+            marker_style = self.markers.get(keyword) if keyword else None
+            if marker_style:
+                self._render_marker_paragraph(style, marker_style, nodes, out)
+            else:
                 out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
-                return
-            inner = _style_decls(style)
-            for name in list(inner):
-                if name in _BOX_PROPS:
-                    inner.pop(name, None)
-            inner["margin"] = "0"
-            self._apply_marker_text(inner, marker_style)
-            inner_style = _decls_style(inner)
-            if variant == "plain":
-                base_decls = _style_decls(style)
-                for name in list(base_decls):
-                    if name in _BOX_PROPS and name != "margin" and not name.startswith("margin-"):
-                        base_decls.pop(name, None)
-                self._apply_marker_text(base_decls, marker_style)
-                out.append('<p style="%s">%s</p>' % (
-                    _decls_style(base_decls), self.inline(nodes)))
-                return
-            base_decls = _style_decls(style)
-            box: dict[str, str] = {}
-            margin = base_decls.get("margin")
-            if not margin:
-                margin = "0 0 1em"
-            box["margin"] = margin
-            box["padding"] = "8px 12px"
-            background = marker_style.get("background") or self._marker_defaults["background"]
-            accent = marker_style.get("accent") or self._marker_defaults["accent"]
-            if variant in ("soft", "bar", "card"):
-                box["background-color"] = background
-            if variant == "bar":
-                box["border-left"] = "4px solid " + accent
-            if variant == "card":
-                box["border"] = "1px solid " + accent
-                box["border-radius"] = "6px"
-            out.append('<section style="%s"><p style="%s">%s</p></section>' % (
-                _decls_style(box), inner_style, self.inline(nodes)))
-            return
-        out.append('<p style="%s">%s</p>' % (style, self.inline(nodes)))
+        if block_id:
+            plain = " ".join(self.text(nodes).split())
+            excerpt = plain if len(plain) <= 80 else plain[:79] + "…"
+            self.block_records.append({
+                "id": block_id,
+                "index": len(self.block_records),
+                "text": excerpt or "（空段落）",
+                "auto_style": auto_key,
+                "auto_label": auto_label,
+                "style_key": used_key,
+                "style_label": used_label,
+                "manual": manual,
+                "overridable": True,
+            })
+            if manual:
+                self.manual_style_count += 1
 
     # ------------------------------------------------------------------ 块级
     def blocks(self, nodes: list, *, quote: bool = False) -> str:
@@ -1487,14 +1620,16 @@ def render_article(
     info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
     exclude_roles=None,
+    block_styles: dict | None = None,
     label: str | None = None,
 ) -> dict:
     """渲染正文（不含稿件标题），返回可安全嵌入页面的 HTML 与统计信息。"""
     slug = get_preset(preset)
+    catalog = style_catalog(slug, markers=markers)
     renderer = _Renderer(
         slug, tokens=tokens, markers=markers, elements=elements,
         strip_markers=strip_markers, info_mode=info_mode,
-        exclude_roles=exclude_roles,
+        exclude_roles=exclude_roles, block_styles=block_styles,
     )
     content = semantic_rules.strip_leading_title_html(content or "", title or "")
     root = _parse(content)
@@ -1520,6 +1655,9 @@ def render_article(
         "strip_markers": bool(strip_markers),
         "info_mode": renderer.info_mode,
         "empty": not body.strip(),
+        "blocks": renderer.block_records,
+        "style_catalog": catalog,
+        "manual_style_count": renderer.manual_style_count,
     }
 
 
@@ -1535,13 +1673,14 @@ def render_preview(
     info_mode: str = INFO_SPEAKER,
     dedupe_title: bool = True,
     exclude_roles=None,
+    block_styles: dict | None = None,
     label: str | None = None,
 ) -> dict:
     """渲染含标题的整篇预览；主题页与扩展 API 共用同一路径。"""
     render = render_article(
         title, content, preset, tokens=tokens, markers=markers, elements=elements,
         strip_markers=strip_markers, info_mode=info_mode, dedupe_title=dedupe_title,
-        exclude_roles=exclude_roles, label=label,
+        exclude_roles=exclude_roles, block_styles=block_styles, label=label,
     )
     styles = compile_theme(render["preset"], tokens, elements)
     safe_title = html.escape(title or "", quote=False)

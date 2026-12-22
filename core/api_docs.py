@@ -428,7 +428,9 @@ def openapi(request):
                         "`body_html`；不接收客户端任意正文/CSS，不写库。"
                         "`strip=1` 清洗段首标记时，`info_mode=speaker`（默认）保留同期声/现场声完整括号标记中的"
                         "职务、姓名及分隔冒号，`info_mode=content` 仅保留正文内容；`strip=0` 保留完整标记。"
-                        "旧路径 /api/v1/wechat/render 兼容保留。"
+                        "响应返回可手动套用样式的段落块 `blocks` 与当前主题样式目录 `style_catalog`；"
+                        "可选 `block_styles`（JSON 对象，键为块 ID、值为样式目录 key）用于段落级手动样式覆盖，"
+                        "未知块/样式或非法 JSON 返回 400。旧路径 /api/v1/wechat/render 兼容保留。"
                     ),
                     "operationId": "renderDoc",
                     "x-oa-scopes": [SCOPE_DOCS_READ, SCOPE_DOCS_TEXT],
@@ -453,6 +455,11 @@ def openapi(request):
                                             "type": "array",
                                             "items": {"type": "string", "enum": ["lead", "sync", "scene", "signature"]},
                                         },
+                                        "block_styles": {
+                                            "type": "string",
+                                            "description": "JSON 对象，段落块 ID → 样式目录 key（如 {\"b2\":\"sync\",\"b5\":\"marker:同期声\"}）；最多 500 项",
+                                            "example": "{\"b2\":\"sync\"}",
+                                        },
                                     },
                                 }
                             }
@@ -466,10 +473,21 @@ def openapi(request):
                                 "body_html": "<section style=\"...\">...</section>",
                                 "theme": {"key": "standard", "label": "标准通讯", "manual": False},
                                 "source": {"id": 10231, "title": "测试稿件", "ver": 3, "updated_at": "2026-12-02 09:12:00"},
+                                "style_catalog": [
+                                    {"key": "body", "label": "正文", "group": "paragraph", "kind": "paragraph"},
+                                    {"key": "sync", "label": "同期声", "group": "paragraph", "kind": "paragraph"},
+                                    {"key": "marker:同期声", "label": "同期声（浅底色块）", "group": "keyword", "kind": "marker"},
+                                ],
+                                "blocks": [
+                                    {"id": "b1", "index": 0, "text": "导语内容…", "auto_style": "lead",
+                                     "auto_label": "导语", "style_key": "sync", "style_label": "同期声",
+                                     "manual": True, "overridable": True},
+                                ],
                                 "stats": {
                                     "image_count": 1, "table_count": 0, "link_count": 0,
                                     "marker_count": 1, "marker_stripped": 1,
                                     "duplicate_title_removed": 0, "empty": False,
+                                    "block_count": 1, "manual_style_count": 1,
                                 },
                             },
                         }),
@@ -538,6 +556,35 @@ def openapi(request):
                                         "updated_at": {"type": "string"},
                                     },
                                 },
+                                "style_catalog": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {"type": "string"},
+                                            "label": {"type": "string"},
+                                            "group": {"type": "string", "enum": ["paragraph", "keyword"]},
+                                            "kind": {"type": "string", "enum": ["paragraph", "marker"]},
+                                        },
+                                    },
+                                },
+                                "blocks": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "id": {"type": "string"},
+                                            "index": {"type": "integer"},
+                                            "text": {"type": "string"},
+                                            "auto_style": {"type": "string"},
+                                            "auto_label": {"type": "string"},
+                                            "style_key": {"type": "string"},
+                                            "style_label": {"type": "string"},
+                                            "manual": {"type": "boolean"},
+                                            "overridable": {"type": "boolean"},
+                                        },
+                                    },
+                                },
                                 "stats": {
                                     "type": "object",
                                     "properties": {
@@ -548,6 +595,8 @@ def openapi(request):
                                         "marker_stripped": {"type": "integer"},
                                         "duplicate_title_removed": {"type": "integer"},
                                         "empty": {"type": "boolean"},
+                                        "block_count": {"type": "integer"},
+                                        "manual_style_count": {"type": "integer"},
                                     },
                                 },
                             },

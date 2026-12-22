@@ -338,6 +338,72 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
     assert legacy_render.status_code == 200 and legacy_render["Deprecation"] == "true"
 
 
+def test_wechat_render_block_styles_overrides_and_validation(db, token, sample):
+    doc = sample["doc"]
+    Doc.objects.filter(pk=doc.id).update(
+        content="<p>没有标记的段落。</p><p>第二段。</p><h2>小标题</h2>"
+    )
+    client = _client(token)
+    base = client.post("/api/v1/render", {"doc_id": str(doc.id)})
+    assert base.status_code == 200
+    data = _body(base)["data"]
+    assert [block["id"] for block in data["blocks"]] == ["b1", "b2"]
+    assert data["blocks"][0]["auto_style"] == "body"
+    catalog = {item["key"]: item for item in data["style_catalog"]}
+    assert {"body", "lead", "sync", "scene", "signature"} <= set(catalog)
+    assert data["stats"]["block_count"] == 2
+    assert data["stats"]["manual_style_count"] == 0
+
+    overridden = client.post("/api/v1/render", {
+        "doc_id": str(doc.id),
+        "block_styles": json.dumps({"b1": "sync"}),
+    })
+    assert overridden.status_code == 200
+    themed = _body(overridden)["data"]
+    assert themed["body_html"] != data["body_html"]
+    assert "background-color:#f4f6f9;" in themed["body_html"]
+    assert themed["blocks"][0]["style_key"] == "sync"
+    assert themed["blocks"][0]["manual"] is True
+    assert themed["blocks"][1]["style_key"] == "body"
+    assert themed["stats"]["manual_style_count"] == 1
+
+    now = datetime.now()
+    theme = WeChatStyle.objects.create(
+        name="API手动样式主题", base="standard", tokens={}, elements={},
+        markers={"关注": {
+            "variant": "soft", "background": "#eef4fb", "accent": "", "bold": True,
+        }},
+        created_at=now, updated_at=now, enabled=True,
+    )
+    custom = client.post("/api/v1/render", {
+        "doc_id": str(doc.id),
+        "theme": "custom:%d" % theme.id,
+        "block_styles": json.dumps({"b2": "marker:关注"}),
+    })
+    assert custom.status_code == 200
+    custom_data = _body(custom)["data"]
+    assert "background-color:#eef4fb;" in custom_data["body_html"]
+    assert "font-weight:700;" in custom_data["body_html"]
+    assert custom_data["blocks"][1]["style_key"] == "marker:关注"
+    assert custom_data["blocks"][1]["style_label"] == "关注（浅底色块）"
+    assert {item["key"] for item in custom_data["style_catalog"]} >= {
+        "body", "lead", "sync", "scene", "signature", "marker:关注",
+    }
+
+    for bad in (
+        "{bad",
+        "[]",
+        json.dumps({"b1": "unknown-style"}),
+        json.dumps({"b99": "sync"}),
+        json.dumps({"x1": "sync"}),
+    ):
+        response = client.post("/api/v1/render", {
+            "doc_id": str(doc.id), "block_styles": bad,
+        })
+        assert response.status_code == 400, bad
+        assert _body(response)["error"]["code"] == "invalid_param"
+
+
 def test_wechat_render_ignores_extension_origin_csrf(db, token, sample):
     """Bearer API 由扩展 POST 调用；moz-extension/chrome-extension origin 不应触发 CSRF 403。"""
     client = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)

@@ -465,6 +465,61 @@ def test_custom_marker_keyword_styles_without_semantic_label():
     assert inherited["html"].count("<section ") == 1
 
 
+def test_manual_block_styles_override_roles_and_marker_styles():
+    content = "<p>没有标记的段落。</p><p>第二段没有标记。</p><h2>小标题</h2>"
+    base = wechat.render_article("标题", content, "standard")
+    assert [block["id"] for block in base["blocks"]] == ["b1", "b2"]
+    assert base["blocks"][0]["auto_style"] == "body"
+    assert base["blocks"][0]["manual"] is False
+    catalog = {item["key"]: item for item in base["style_catalog"]}
+    assert set(catalog) >= {"body", "lead", "sync", "scene", "signature"}
+
+    themed = wechat.render_article(
+        "标题", content, "standard", block_styles={"b1": "sync"}
+    )
+    sync_style = wechat.compile_theme("standard")["sync"]
+    assert sync_style in themed["html"]
+    assert themed["blocks"][0]["style_key"] == "sync"
+    assert themed["blocks"][0]["style_label"] == "同期声"
+    assert themed["blocks"][0]["manual"] is True
+    assert themed["blocks"][1]["style_key"] == "body"
+    assert themed["manual_style_count"] == 1
+
+    markers = {
+        "关注": {"variant": "soft", "background": "#eef4fb", "accent": "", "bold": True},
+    }
+    marked = wechat.render_article(
+        "标题", content, "standard", markers=markers,
+        block_styles={"b2": "marker:关注"},
+    )
+    assert "background-color:#eef4fb;" in marked["html"]
+    assert "font-weight:700;" in marked["html"]
+    assert marked["blocks"][1]["style_key"] == "marker:关注"
+    assert marked["blocks"][1]["style_label"] == "关注（浅底色块）"
+    marker_catalog = {item["key"]: item for item in marked["style_catalog"]}
+    assert marker_catalog["marker:关注"]["label"] == "关注（浅底色块）"
+
+    ignored = wechat.render_article(
+        "标题", content, "standard", block_styles={"b1": "not-a-style"}
+    )
+    assert ignored["blocks"][0]["style_key"] == "body"
+    assert ignored["blocks"][0]["manual"] is False
+    assert ignored["manual_style_count"] == 0
+
+
+def test_block_ids_stay_stable_when_roles_are_excluded():
+    content = (
+        "<p>【导语】导语。</p><p>普通正文一。</p>"
+        "<p>【同期声】同期声。</p><p>普通正文二。</p>"
+    )
+    full = wechat.render_article("标题", content, "standard")
+    assert [block["id"] for block in full["blocks"]] == ["b1", "b2", "b3", "b4"]
+    excluded = wechat.render_article(
+        "标题", content, "standard", exclude_roles=["sync"]
+    )
+    assert [block["id"] for block in excluded["blocks"]] == ["b1", "b2", "b4"]
+
+
 def test_duplicate_title_blocks_removed_but_inline_mentions_kept():
     content = (
         "<p>正文。</p><h2>同一标题</h2><p>同一标题</p>"

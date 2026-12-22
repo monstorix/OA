@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 
 from datetime import datetime, time, timedelta
 
@@ -439,6 +440,36 @@ def render_doc(request):
     )
     if info_mode not in wechat_output.INFO_MODES:
         raise ApiParamError("info_mode 只能是 speaker 或 content")
+    raw_block_styles = request.POST.get("block_styles")
+    block_styles: dict[str, str] = {}
+    if raw_block_styles not in (None, ""):
+        if len(raw_block_styles) > 20000:
+            raise ApiParamError("block_styles 内容过大")
+        try:
+            parsed = json.loads(raw_block_styles)
+        except ValueError as exc:
+            raise ApiParamError("block_styles 需为 JSON 对象") from exc
+        if not isinstance(parsed, dict):
+            raise ApiParamError("block_styles 需为 JSON 对象")
+        if len(parsed) > wechat_output.MAX_BLOCK_STYLES:
+            raise ApiParamError(
+                "block_styles 最多 %d 项" % wechat_output.MAX_BLOCK_STYLES
+            )
+        catalog_keys = {
+            item["key"]
+            for item in wechat_output.style_catalog(
+                style["base"], markers=style.get("markers") or {}
+            )
+        }
+        for block_id, style_key in parsed.items():
+            if (
+                not isinstance(block_id, str)
+                or not wechat_output.BLOCK_ID_PATTERN.match(block_id)
+            ):
+                raise ApiParamError("block_styles 的段落块标识无效")
+            if not isinstance(style_key, str) or style_key not in catalog_keys:
+                raise ApiParamError("block_styles 含未知样式")
+            block_styles[block_id] = style_key
     result = wechat_output.render_preview(
         doc.title or "",
         content,
@@ -449,8 +480,13 @@ def render_doc(request):
         strip_markers=strip_markers,
         info_mode=info_mode,
         exclude_roles=exclude_roles,
+        block_styles=block_styles,
         label=style["label"],
     )
+    if block_styles:
+        block_ids = {block["id"] for block in result.get("blocks", [])}
+        if any(block_id not in block_ids for block_id in block_styles):
+            raise ApiParamError("block_styles 含未知段落块")
     return _deprecated_alias(request, envelope({
         "title": doc.title or "",
         "body_html": result["body_html"],
@@ -465,6 +501,8 @@ def render_doc(request):
             "ver": int(doc.ver or 1),
             "updated_at": fmt_datetime(doc.modtime or doc.submitted_at),
         },
+        "blocks": result.get("blocks", []),
+        "style_catalog": result.get("style_catalog", []),
         "stats": {
             "image_count": result["image_count"],
             "table_count": result["table_count"],
@@ -473,5 +511,7 @@ def render_doc(request):
             "marker_stripped": result["marker_stripped"],
             "duplicate_title_removed": result.get("duplicate_title_removed", 0),
             "empty": result["empty"],
+            "block_count": len(result.get("blocks", [])),
+            "manual_style_count": result.get("manual_style_count", 0),
         },
     }))
