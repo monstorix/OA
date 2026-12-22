@@ -47,7 +47,7 @@
       {% if signing_ready %}
         <div class="app-inline-note mt-3">
           <i class="bi bi-shield-check" aria-hidden="true"></i>
-          <span>Firefox 自动签名已启用：首次下载将向 Mozilla 提交签名并缓存，可能需要数十秒，请勿重复点击。</span>
+          <span>Firefox 自动签名已启用：点击下载会先把扩展提交 Mozilla 并打开等待页，不在下载时等待审核队列；等待页自动检查进度，签名完成后即可下载并缓存。</span>
         </div>
       {% elif signing_error %}
         <div class="app-inline-note is-warning mt-3">
@@ -66,7 +66,7 @@
       <summary class="fw-semibold">安装说明</summary>
       <div class="small mt-2">
         {% if signing_ready %}
-          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，浏览器重启后仍可使用。首次下载由 OA 自动向 Mozilla 提交签名，可能需要数十秒；若签名失败，可按备用方式在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
+          <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：下载已签名的 XPI 后，在 Firefox 中打开该文件并确认安装，浏览器重启后仍可使用。下载时 OA 会先把扩展提交 Mozilla 签名并打开等待页；自动审核排队时间不固定，可能超过两分钟，等待页会自动检查，完成后即可下载；等待期间也可按备用方式在 <code>about:debugging#/runtime/this-firefox</code> 选择「临时载入附加组件」载入未签名 XPI（重启后失效）。</p>
         {% else %}
           <p class="mb-2"><strong>Firefox {{ browser_min.firefox }} 及以上</strong>：打开 <code>about:debugging#/runtime/this-firefox</code>，选择「临时载入附加组件」并选中下载的 XPI 文件。正式版 Firefox 仅允许持久安装已签名扩展；当前未配置自动签名，临时载入的扩展在浏览器重启后失效，需要重新载入。</p>
         {% endif %}

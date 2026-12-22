@@ -1,0 +1,137 @@
+{% extends "base_bs6.html" %}
+{% block title %}扩展签名处理中 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{{ guide_url }}" aria-label="返回内容编发" title="返回内容编发">
+    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">扩展签名处理中</h1>
+    <span class="app-page-sub">Firefox 扩展已提交 Mozilla，等待审核与签名</span>
+  </div>
+</header>
+
+<section class="card card-body" id="signWait"
+         data-status-url="{{ status_url }}"
+         data-download-url="{{ download_url }}"
+         data-initial-state="{{ sign_state }}"
+         data-initial-message="{{ sign_message }}">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <span class="badge badge-subtle theme-info" id="signWaitBadge">等待签名</span>
+    <h2 class="h5 mb-0">扩展版本 {{ extension_version }}</h2>
+  </div>
+  <p class="small fg-3 mb-2" id="signWaitMessage">
+    Mozilla 对扩展自动审核的排队时间不固定，可能超过数分钟。扩展已提交 Mozilla AMO；签名完成后系统会缓存已签名 XPI，届时可在此页或重新点击「下载扩展」直接获取。
+  </p>
+  <p class="small mb-3" aria-live="polite" id="signWaitStatus">正在检查签名状态…</p>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn-solid theme-primary btn-sm" id="signDownloadBtn" href="{{ download_url }}" hidden>
+      下载已签名扩展
+    </a>
+    <button class="btn-outline theme-secondary btn-sm" type="button" id="signRefreshBtn">
+      <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>刷新状态
+    </button>
+    <a class="btn-outline theme-secondary btn-sm" href="{{ unsigned_url }}">
+      <i class="bi bi-download me-1" aria-hidden="true"></i>下载未签名版本（临时载入）
+    </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{{ guide_url }}">
+      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回内容编发
+    </a>
+  </div>
+  <noscript>
+    <p class="form-text mb-0 mt-3">当前浏览器未启用 JavaScript，本页无法自动检查；请稍后重新点击「下载扩展」，签名完成后的下载会直接返回已签名 XPI。</p>
+  </noscript>
+  <p class="form-text mb-0 mt-3">本页打开期间会自动检查签名状态；关闭页面后，稍后重新点击下载即可获取已签名版本。未签名 XPI 仅可在 Firefox 的 <code>about:debugging</code> 中临时载入，浏览器重启后失效。</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var box = document.getElementById('signWait');
+  if (!box) { return; }
+  var statusUrl = box.getAttribute('data-status-url');
+  var messageEl = document.getElementById('signWaitMessage');
+  var statusEl = document.getElementById('signWaitStatus');
+  var badge = document.getElementById('signWaitBadge');
+  var downloadBtn = document.getElementById('signDownloadBtn');
+  var refreshBtn = document.getElementById('signRefreshBtn');
+  var stopped = false;
+  var timer = null;
+
+  function setBadge(text, tone) {
+    if (!badge) { return; }
+    badge.textContent = text;
+    badge.className = 'badge badge-subtle ' + tone;
+  }
+
+  function showDownload(label) {
+    if (!downloadBtn) { return; }
+    downloadBtn.hidden = false;
+    downloadBtn.textContent = label;
+  }
+
+  function poll() {
+    if (stopped) { return; }
+    fetch(statusUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json' }
+    }).then(function (response) {
+      return response.ok ? response.json() : null;
+    }).then(function (data) {
+      if (!data) { return; }
+      var state = String(data.state || '');
+      if (data.ready || state === 'signed') {
+        stopped = true;
+        setBadge('签名完成', 'theme-success');
+        if (statusEl) { statusEl.textContent = ''; }
+        if (messageEl) {
+          messageEl.textContent = '签名已完成，请点击下方按钮下载已签名扩展。已签名版本会缓存，后续下载无需等待。';
+        }
+        showDownload('下载已签名扩展');
+        return;
+      }
+      if (state === 'error') {
+        stopped = true;
+        setBadge('签名失败', 'theme-danger');
+        if (statusEl) { statusEl.textContent = ''; }
+        if (messageEl) {
+          messageEl.textContent = data.message || '签名未能完成，请重试或下载未签名版本临时使用。';
+        }
+        showDownload('重新下载并尝试签名');
+        return;
+      }
+      if (state === 'unconfigured') {
+        stopped = true;
+        setBadge('未启用签名', 'theme-secondary');
+        if (statusEl) { statusEl.textContent = ''; }
+        if (messageEl) {
+          messageEl.textContent = '站点未启用自动签名，请下载未签名版本或联系管理员。';
+        }
+        return;
+      }
+      setBadge('等待签名', 'theme-info');
+      if (statusEl) {
+        statusEl.textContent = data.message || 'Mozilla 正在审核与签名，本页会自动检查进度。';
+      }
+      if (!stopped) { timer = setTimeout(poll, 4000); }
+    }).catch(function () {
+      if (!stopped) { timer = setTimeout(poll, 6000); }
+    });
+  }
+
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function () {
+      if (timer) { clearTimeout(timer); timer = null; }
+      stopped = false;
+      if (statusEl) { statusEl.textContent = '正在检查签名状态…'; }
+      poll();
+    });
+  }
+  poll();
+})();
+</script>
+{% endblock %}

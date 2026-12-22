@@ -206,6 +206,90 @@ def test_web_ext_command_env_flags_and_two_phase_subprocess_timeout(tmp_path, mo
     assert captured["timeout"] == 45 * 2 + 30
 
 
+def test_web_ext_submit_mode_skips_approval_wait(tmp_path, monkeypatch):
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    package = _package_bytes()
+    config = extension_signing.SigningConfig(
+        api_key="test-key", api_secret="test-secret",
+        timeout_seconds=45, web_ext_bin="/usr/bin/web-ext",
+        cache_dir=cache_dir,
+    )
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = list(command)
+        captured["timeout"] = kwargs["timeout"]
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout="Waiting for approval and download of signed XPI skipped.",
+            stderr="",
+        )
+
+    monkeypatch.setattr(extension_signing.subprocess, "run", fake_run)
+    result = extension_signing._run_web_ext(
+        config, package, approval_timeout=0, allow_pending=True
+    )
+    assert result is None
+    command = captured["command"]
+    idx = command.index("--approval-timeout")
+    assert command[idx + 1] == "0"
+    # 提交模式只等待验证阶段（45 秒）+ 收尾余量，不再叠加审批等待。
+    assert captured["timeout"] == 45 + 30
+    with pytest.raises(extension_signing.SigningError, match="未生成签名"):
+        extension_signing._run_web_ext(
+            config, package, approval_timeout=0, allow_pending=False
+        )
+
+
+def test_prepare_download_submits_pending_and_status_recovers(tmp_path, monkeypatch):
+    cache_dir = _configure_amo_env(monkeypatch, tmp_path)
+    package = _package_bytes()
+    signed = _signed_package(package)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((list(command), kwargs["timeout"]))
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout="Waiting for approval and download of signed XPI skipped.",
+            stderr="",
+        )
+
+    monkeypatch.setattr(extension_signing.subprocess, "run", fake_run)
+    result = extension_signing.prepare_firefox_download(package)
+    assert result["state"] == "pending"
+    assert len(calls) == 1
+    command, timeout = calls[0]
+    idx = command.index("--approval-timeout")
+    assert command[idx + 1] == "0"
+    assert timeout == 10 + 30
+    assert len(list(cache_dir.glob("*.pending.json"))) == 1
+    assert not list(cache_dir.glob("*.xpi"))
+
+    monkeypatch.setattr(
+        extension_signing, "_amo_signature_state",
+        lambda *args, **kwargs: {"state": "pending"},
+    )
+    status = extension_signing.firefox_signing_status(package)
+    assert status["state"] == "pending"
+    assert "等待审核" in status["message"]
+
+    monkeypatch.setattr(
+        extension_signing, "_amo_signature_state",
+        lambda *args, **kwargs: {"state": "signed", "data": signed},
+    )
+    status = extension_signing.firefox_signing_status(package)
+    assert status["state"] == "signed" and status["cached"] is False
+    assert list(cache_dir.glob("*.xpi"))
+    assert not list(cache_dir.glob("*.pending.json"))
+
+    again = extension_signing.prepare_firefox_download(package)
+    assert again["state"] == "signed"
+    assert again["cached"] is True and again["data"] == signed
+    assert len(calls) == 1
+
+
 def _package_bytes(version: str = "3.1.0", hosts: list[str] | None = None) -> bytes:
     manifest = {
         "manifest_version": 3,

@@ -265,7 +265,7 @@
               <span class="badge badge-subtle theme-secondary">未配置</span>
             {% endif %}
           </div>
-          <p class="fg-3 small mb-3">Firefox 正式版仅允许持久安装已签名扩展。启用后，下载 Firefox 扩展时 OA 将调用本机 web-ext 向 Mozilla（AMO unlisted）提交签名并缓存签名产物；首次下载需等待签名完成，后续请求直接复用缓存。</p>
+          <p class="fg-3 small mb-3">Firefox 正式版仅允许持久安装已签名扩展。启用后，下载 Firefox 扩展时 OA 会先把扩展提交 Mozilla（AMO unlisted）并打开等待页，不阻塞等待审核队列；等待页自动检查签名状态，完成后下载并缓存已签名 XPI，后续请求直接复用缓存。</p>
 
           {% if signing.error %}
             <div class="alert theme-danger mb-3" role="alert">
@@ -295,7 +295,7 @@
                 <div class="border rounded p-3 h-100">
                   <div class="small fg-3">web-ext / 超时</div>
                   <div class="fw-semibold text-break">{{ signing.web_ext_bin }}</div>
-                  <div class="small fg-3 mt-1">验证与审批各等待上限 {{ signing.timeout_seconds }} 秒</div>
+                  <div class="small fg-3 mt-1">提交验证等待上限 {{ signing.timeout_seconds }} 秒，审批由等待页查询</div>
                 </div>
               </div>
               <div class="col-12 md:col-6">
@@ -323,8 +323,8 @@
             <li><strong>方式二</strong>：复制 <code>config/amo.example.toml</code> 为 <code>config/amo.toml</code>，填入凭据后执行 <code>chmod 600 config/amo.toml</code>；若文件对同组或其他用户可读，程序将拒绝加载；也可通过 <code>OA_AMO_CONFIG</code> 指向其他本机安全路径。</li>
             <li><strong>多实例独立签名</strong>：各实例须使用各自申请的 Mozilla 凭据，并在配置中设置不同的 <code>gecko_id</code>（例如 <code>oa-content-bridge@your-org.example</code>），否则同一扩展 ID 仅归属首个提交的 AMO 账号。</li>
             <li>运行服务进程的主机须安装 <code>web-ext</code> 并能访问 Mozilla；扩展内容或站点来源变更后，须先提升 <code>manifest.json</code> 版本号（AMO 不接受同一版本重复提交）。</li>
-            <li>首次下载会同步等待签名（验证与审批阶段各最长 {{ signing.timeout_seconds }} 秒）；反向代理与 gunicorn 超时须覆盖整个等待过程，或通过 <code>OA_AMO_TIMEOUT</code> 调小。签名完成后，同内容请求直接命中缓存。</li>
-            <li>调用 <code>web-ext</code> 前会先检查缓存目录可写；提交后若等待超时、缓存写入失败或遇到 AMO 版本重复，后续下载将按扩展 ID 与版本号从 AMO 回取已签名 XPI，不重复提交。若同版本号内容不同，仍须先提升清单版本号。</li>
+            <li>下载入口只等待上传与验证并把扩展提交 Mozilla（最长 {{ signing.timeout_seconds }} 秒，可通过 <code>OA_AMO_TIMEOUT</code> 调整），不再同步等待 AMO 自动审核队列；提交后返回等待页，审核排队时间不限，不会因等待超时返回 503。</li>
+            <li>等待页按扩展 ID 与版本号查询 AMO 状态；签名可用后自动下载并写入缓存。调用 <code>web-ext</code> 前会先检查缓存目录可写；若提交失败、缓存写入失败或遇到 AMO 版本重复，后续下载会先尝试从 AMO 回取已签名 XPI，不重复提交。若同版本号内容不同，仍须先提升清单版本号。</li>
             <li>签名凭据仅通过子进程环境变量传递给 <code>web-ext</code>，不作为命令行参数，也不写入系统日志；签名失败页显示脱敏后的错误原因。</li>
           </ul>
         </section>

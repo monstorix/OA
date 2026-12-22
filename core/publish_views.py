@@ -263,7 +263,7 @@ def _sign_error_response(request, key: str, message: str):
 @login_required
 @require_GET
 def publish_extension_download(request, browser: str):
-    """按浏览器打包扩展安装文件；Firefox 在配置本机 Mozilla 凭据时自动签名并缓存。"""
+    """按浏览器打包扩展安装文件；Firefox 自动签名改为“先提交后查询”的等待流程。"""
     if not _publish_access(request.user):
         raise PermissionDenied
     key = (browser or "").strip().lower()
@@ -280,13 +280,34 @@ def publish_extension_download(request, browser: str):
             return _sign_error_response(request, key, config_error)
         if config is not None:
             try:
-                result = extension_signing.sign_firefox_package(data)
+                result = extension_signing.prepare_firefox_download(data)
             except extension_signing.SigningError as exc:
                 logger.warning("Firefox 扩展自动签名失败：%s", str(exc))
                 return _sign_error_response(request, key, str(exc))
-            data = result["data"]
-            signed = True
-            cached = bool(result["cached"])
+            if result["state"] == "signed":
+                data = result["data"]
+                signed = True
+                cached = bool(result.get("cached"))
+            elif result["state"] == "pending":
+                return render(
+                    request,
+                    "publish/sign_wait.html",
+                    {
+                        "sign_state": "pending",
+                        "sign_message": result.get("message", ""),
+                        "download_url": reverse(
+                            "publish_extension_download", args=[key]
+                        ),
+                        "unsigned_url": reverse(
+                            "publish_extension_download", args=[key]
+                        ) + "?unsigned=1",
+                        "status_url": reverse(
+                            "publish_extension_status", args=[key]
+                        ),
+                        "guide_url": reverse("publish_guide") + "?guide=1",
+                        "extension_version": _extension_versions()["version"],
+                    },
+                )
 
     if key == "firefox":
         filename = "oa-content-bridge-firefox.xpi"
@@ -301,6 +322,32 @@ def publish_extension_download(request, browser: str):
         response["X-OA-Extension-Signed"] = "1" if signed else "0"
         if signed:
             response["X-OA-Extension-Cached"] = "1" if cached else "0"
+    return response
+
+
+@login_required
+@require_GET
+def publish_extension_status(request, browser: str):
+    """等待页轮询接口：检查 Firefox 扩展签名缓存与 AMO 状态，不阻塞审核队列。"""
+    if not _publish_access(request.user):
+        raise PermissionDenied
+    key = (browser or "").strip().lower()
+    if key != "firefox":
+        raise Http404
+    data = _build_extension_package(key, request)
+    try:
+        status = extension_signing.firefox_signing_status(data)
+    except extension_signing.SigningError as exc:
+        logger.warning("Firefox 扩展签名状态查询失败：%s", str(exc))
+        status = {"state": "error", "message": str(exc)}
+    state = str(status.get("state") or "pending")
+    response = JsonResponse({
+        "ok": True,
+        "state": state,
+        "ready": state == "signed",
+        "message": status.get("message", ""),
+    })
+    response["Cache-Control"] = "no-store"
     return response
 
 

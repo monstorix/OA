@@ -8,6 +8,8 @@ urlpatterns = [
     path("", publish_views.publish_guide, name="publish_guide"),
     path("extension/<str:browser>/download/",
          publish_views.publish_extension_download, name="publish_extension_download"),
+    path("extension/<str:browser>/status/",
+         publish_views.publish_extension_status, name="publish_extension_status"),
     path("styles/", publish_views.publish_styles, name="publish_styles"),
     path("styles/preview/", publish_views.publish_style_preview, name="publish_style_preview"),
 ]

@@ -14,10 +14,13 @@
   同一指纹的内容直接复用、不再提交；扩展内容或站点来源变化会得到新的缓存键，
   需要同步升级清单版本号。
 - ``web-ext sign --channel unlisted`` 本身会向 Mozilla AMO 提交扩展：unlisted
-  仅表示不公开上架，仍会在开发者账号的 AMO 后台生成/更新未公开版本。调用
-  web-ext 前会先校验缓存目录可写并写入待签名标记；提交后若本地超时、缓存写入
-  失败或遇到 AMO 版本重复，后续下载会按扩展 ID + 版本号向 AMO 查询并回取已签名
-  XPI（校验内容与本待签名包一致后写入缓存），不会重复提交同一版本。
+  仅表示不公开上架，仍会在开发者账号的 AMO 后台生成/更新未公开版本。下载入口
+  不再同步等待 AMO 审核：提交时传 ``--approval-timeout 0`` 只完成上传/验证/提交，
+  随后返回“签名等待页”；等待页按扩展 ID + 版本号查询 AMO，签名可用后下载并
+  缓存已签名 XPI。审核排队时间不受 2 分钟限制，也不会因排队超时返回 503。
+- 调用 web-ext 前会先校验缓存目录可写并写入待签名标记；若提交失败、遇到 AMO
+  版本重复或尚未取得签名包，后续查询/下载会先按同一版本从 AMO 回取已签名 XPI
+  （校验内容与本待签名包一致后写入缓存），不会重复提交同一版本。
 - 若 AMO 上已存在同版本号但内容不同（例如站点来源变化导致 host_permissions
   变化），无法复用旧签名包，必须提升清单版本号后再提交。
 - 若多个 OA 实例各自使用自己的 AMO 账号签名，应在配置中为各实例设置不同的
@@ -68,6 +71,7 @@ MAX_TIMEOUT_SECONDS = 900
 CHANNEL = "unlisted"
 AMO_API_BASE = "https://addons.mozilla.org/api/v5/"
 AMO_LOOKUP_POLL_SECONDS = 1.0
+AMO_STATUS_TIMEOUT_SECONDS = 8.0
 MAX_AMO_RESPONSE_BYTES = 50 * 1024 * 1024
 
 _GECKO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,127}$")
@@ -521,7 +525,13 @@ def _amo_http_error(config: SigningConfig, context: str, status: int, body: byte
     return SigningError("%s（HTTP %d）%s" % (context, status, suffix))
 
 
-def _lookup_amo_version(config: SigningConfig, addon_id: str, version: str) -> dict | None:
+def _lookup_amo_version(
+    config: SigningConfig,
+    addon_id: str,
+    version: str,
+    *,
+    timeout: float | None = None,
+) -> dict | None:
     if not addon_id or not version:
         return None
     base = AMO_API_BASE if AMO_API_BASE.endswith("/") else AMO_API_BASE + "/"
@@ -530,7 +540,7 @@ def _lookup_amo_version(config: SigningConfig, addon_id: str, version: str) -> d
         urllib.parse.quote(addon_id, safe="@._-"),
         urllib.parse.quote(_amo_version_segment(version), safe="._+-"),
     )
-    status, body = _amo_get(config, url)
+    status, body = _amo_get(config, url, timeout=timeout)
     if status == 404:
         return None
     if status in (401, 403):
@@ -549,13 +559,18 @@ def _lookup_amo_version(config: SigningConfig, addon_id: str, version: str) -> d
     return data
 
 
-def _download_amo_signed_xpi(config: SigningConfig, url: str) -> bytes:
+def _download_amo_signed_xpi(
+    config: SigningConfig,
+    url: str,
+    *,
+    timeout: float | None = None,
+) -> bytes:
     target = urllib.parse.urljoin(AMO_API_BASE, url)
     status, body = _amo_get(
         config,
         target,
         accept="application/octet-stream",
-        timeout=float(config.timeout_seconds),
+        timeout=timeout if timeout is not None else float(config.timeout_seconds),
     )
     if status != 200:
         raise _amo_http_error(config, "下载 AMO 已签名 XPI 失败", status, body)
@@ -623,6 +638,48 @@ def _recover_signed_xpi(config: SigningConfig, package_bytes: bytes) -> bytes | 
         time.sleep(min(AMO_LOOKUP_POLL_SECONDS, remaining))
 
 
+def _amo_signature_state(
+    config: SigningConfig,
+    package_bytes: bytes,
+    *,
+    timeout: float | None = None,
+) -> dict:
+    """单次查询 AMO 版本状态；不轮询、不提交，供下载入口与等待页状态查询使用。"""
+    addon_id, version = _package_identity(package_bytes)
+    if not addon_id or not version:
+        return {"state": "missing"}
+    data = _lookup_amo_version(config, addon_id, version, timeout=timeout)
+    if data is None:
+        return {"state": "missing"}
+    returned_version = str(data.get("version") or "").strip()
+    if returned_version and returned_version != version:
+        raise SigningError(
+            "AMO 返回的版本号（%s）与待签名版本（%s）不一致" % (returned_version, version)
+        )
+    file_info = data.get("file")
+    file_info = file_info if isinstance(file_info, dict) else {}
+    file_status = str(file_info.get("status") or "").strip()
+    file_url = str(file_info.get("url") or "").strip()
+    if file_status == "public" and file_url:
+        download_timeout = max(
+            float(timeout or 0),
+            min(float(config.timeout_seconds), 30.0),
+        )
+        signed = _download_amo_signed_xpi(
+            config, file_url, timeout=download_timeout
+        )
+        if not _matches_package(package_bytes, signed):
+            raise SigningError(
+                "AMO 上已存在同版本号但内容不同的扩展；请提升扩展版本号后重试，勿重复提交"
+            )
+        return {"state": "signed", "data": signed}
+    if file_status == "disabled" or bool(data.get("is_disabled")):
+        raise SigningError(
+            "AMO 上该版本已存在但文件不可用（disabled）；请到 AMO 开发者后台查看，必要时提升版本号"
+        )
+    return {"state": "pending"}
+
+
 def _persist_signed_cache(
     cache_dir: Path, fingerprint: str, marker_path: Path, data: bytes
 ) -> bool:
@@ -658,7 +715,42 @@ def _sanitize_output(text: str, config: SigningConfig) -> str:
     return value[-500:]
 
 
-def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
+def _marker_started_at(marker_path: Path) -> int:
+    try:
+        data = json.loads(marker_path.read_text(encoding="utf-8"))
+        return int(data.get("started_at") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def _write_pending_marker(marker_path: Path, package_bytes: bytes) -> None:
+    addon_id, version = _package_identity(package_bytes)
+    try:
+        _write_atomic(
+            marker_path,
+            json.dumps(
+                {
+                    "addon_id": addon_id,
+                    "version": version,
+                    "started_at": int(time.time()),
+                },
+                ensure_ascii=False,
+            ).encode("utf-8"),
+        )
+    except OSError as exc:
+        raise SigningError(
+            "无法写入扩展签名状态文件：%s" % (exc.strerror or exc)
+        ) from exc
+
+
+def _run_web_ext(
+    config: SigningConfig,
+    package_bytes: bytes,
+    *,
+    approval_timeout: int | None = None,
+    allow_pending: bool = False,
+) -> bytes | None:
+    """调用 web-ext sign；approval_timeout=0 时只提交并跳过等待审核。"""
     cache_dir = config.cache_dir
     with tempfile.TemporaryDirectory(prefix="oa-sign-", dir=str(cache_dir)) as tmp:
         os.chmod(tmp, 0o700)
@@ -679,6 +771,12 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
         env["WEB_EXT_API_SECRET"] = config.api_secret
         env["WEB_EXT_CHANNEL"] = CHANNEL
         timeout_ms = str(int(config.timeout_seconds) * 1000)
+        wait_seconds = (
+            config.timeout_seconds
+            if approval_timeout is None
+            else max(0, int(approval_timeout))
+        )
+        approval_ms = str(wait_seconds * 1000)
         command = [
             config.web_ext_bin,
             "sign",
@@ -688,10 +786,17 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
             "--no-input",
             "--no-config-discovery",
             "--timeout", timeout_ms,
-            "--approval-timeout", timeout_ms,
+            "--approval-timeout", approval_ms,
         ]
         if config.api_proxy:
             command.extend(["--api-proxy", config.api_proxy])
+        # approval_timeout=0 时 web-ext 在提交后立即返回（只等待验证阶段）；
+        # 否则验证与审批两阶段各自可用满等待上限。
+        process_timeout = (
+            config.timeout_seconds + 30
+            if wait_seconds == 0
+            else config.timeout_seconds + wait_seconds + 30
+        )
         try:
             proc = subprocess.run(
                 command,
@@ -699,20 +804,25 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
                 env=env,
                 capture_output=True,
                 text=True,
-                # web-ext 会先后等待构建校验（--timeout）与 AMO 审批
-                # （--approval-timeout），两阶段各自可用满 timeout_seconds；
-                # 外层子进程超时必须覆盖两阶段之和，再加少量收尾余量。
-                timeout=config.timeout_seconds * 2 + 30,
+                timeout=process_timeout,
                 check=False,
             )
         except FileNotFoundError as exc:
             raise SigningError("无法启动 web-ext：未找到可执行文件") from exc
         except subprocess.TimeoutExpired as exc:
-            raise SigningError(
-                "web-ext 签名等待超时（验证与审批各最长 %d 秒）；"
-                "Mozilla 可能已收到提交，请稍后重试，系统将优先从 AMO 回取已签名版本"
-                % config.timeout_seconds
-            ) from exc
+            if wait_seconds == 0:
+                message = (
+                    "web-ext 提交等待超时（验证最长 %d 秒）；"
+                    "Mozilla 可能已收到提交，请稍后重试，系统将优先从 AMO 回取已签名版本"
+                    % config.timeout_seconds
+                )
+            else:
+                message = (
+                    "web-ext 签名等待超时（验证与审批各最长 %d 秒）；"
+                    "Mozilla 可能已收到提交，请稍后重试，系统将优先从 AMO 回取已签名版本"
+                    % config.timeout_seconds
+                )
+            raise SigningError(message) from exc
         except OSError as exc:
             raise SigningError("无法启动 web-ext：%s" % exc) from exc
 
@@ -728,6 +838,8 @@ def _run_web_ext(config: SigningConfig, package_bytes: bytes) -> bytes:
             )
         xpis = sorted(artifacts_dir.glob("*.xpi"))
         if not xpis:
+            if allow_pending:
+                return None
             detail = "：%s" % output if output else ""
             raise SigningError("web-ext 未生成签名 XPI%s" % detail)
         data = xpis[0].read_bytes()
@@ -783,23 +895,7 @@ def sign_firefox_package(package_bytes: bytes) -> dict:
                         "fingerprint": fingerprint,
                     }
 
-            addon_id, version = _package_identity(package_bytes)
-            try:
-                _write_atomic(
-                    marker_path,
-                    json.dumps(
-                        {
-                            "addon_id": addon_id,
-                            "version": version,
-                            "started_at": int(time.time()),
-                        },
-                        ensure_ascii=False,
-                    ).encode("utf-8"),
-                )
-            except OSError as exc:
-                raise SigningError(
-                    "无法写入扩展签名状态文件：%s" % (exc.strerror or exc)
-                ) from exc
+            _write_pending_marker(marker_path, package_bytes)
 
             try:
                 data = _run_web_ext(config, package_bytes)
@@ -822,3 +918,173 @@ def sign_firefox_package(package_bytes: bytes) -> dict:
             return {"data": data, "cached": False, "fingerprint": fingerprint}
         finally:
             fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
+def _open_fingerprint_lock(cache_dir: Path, fingerprint: str):
+    lock_path = cache_dir / (fingerprint + ".lock")
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as exc:
+        raise SigningError(
+            "无法创建扩展签名锁文件：%s" % (exc.strerror or exc)
+        ) from exc
+    return os.fdopen(fd, "a+")
+
+
+def prepare_firefox_download(package_bytes: bytes) -> dict:
+    """下载入口的快速决策（不等待 AMO 审核队列）。
+
+    返回：
+    - ``{"state": "unconfigured"}``：未配置 Mozilla 凭据；
+    - ``{"state": "signed", "data": bytes, "cached": bool, ...}``：缓存命中或本次已取得签名包；
+    - ``{"state": "pending", ...}``：已提交/已尝试提交，等待 Mozilla 审核与签名。
+    配置、缓存目录或提交失败抛出 `SigningError`。
+    """
+    config, error = resolve_config()
+    if error:
+        raise SigningError(error)
+    if config is None:
+        return {"state": "unconfigured"}
+    fingerprint = hashlib.sha256(package_bytes).hexdigest()
+    marker_path = _marker_path(config.cache_dir, fingerprint)
+    cached = _read_cached(config.cache_dir, fingerprint)
+    if cached is not None:
+        _clear_marker(marker_path)
+        return {
+            "state": "signed", "data": cached, "cached": True,
+            "fingerprint": fingerprint,
+        }
+    cache_dir = _ensure_cache_dir(config.cache_dir)
+    with _open_fingerprint_lock(cache_dir, fingerprint) as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        try:
+            cached = _read_cached(cache_dir, fingerprint)
+            if cached is not None:
+                _clear_marker(marker_path)
+                return {
+                    "state": "signed", "data": cached, "cached": True,
+                    "fingerprint": fingerprint,
+                }
+
+            # 已有提交标记：只做一次快速 AMO 查询，不重复提交、不长时间轮询。
+            if marker_path.is_file():
+                try:
+                    outcome = _amo_signature_state(
+                        config, package_bytes,
+                        timeout=AMO_STATUS_TIMEOUT_SECONDS,
+                    )
+                except SigningError as exc:
+                    if "访问 Mozilla AMO 失败" in str(exc) or "查询失败" in str(exc):
+                        return {
+                            "state": "pending",
+                            "message": "暂时无法查询 Mozilla 签名状态，请稍后重试。",
+                            "fingerprint": fingerprint,
+                        }
+                    raise
+                if outcome["state"] == "signed":
+                    data = outcome["data"]
+                    _persist_signed_cache(
+                        cache_dir, fingerprint, marker_path, data
+                    )
+                    return {
+                        "state": "signed", "data": data, "cached": False,
+                        "fingerprint": fingerprint,
+                    }
+                if outcome["state"] == "pending":
+                    return {"state": "pending", "fingerprint": fingerprint}
+                # AMO 尚未查到该版本：近期提交先继续等待；超过 2 分钟仍无版本
+                # 再允许重新提交（上次可能在上传/验证阶段就失败）。
+                started_at = _marker_started_at(marker_path)
+                if started_at and time.time() - started_at < 120:
+                    return {"state": "pending", "fingerprint": fingerprint}
+                _clear_marker(marker_path)
+
+            _write_pending_marker(marker_path, package_bytes)
+            try:
+                data = _run_web_ext(
+                    config, package_bytes,
+                    approval_timeout=0, allow_pending=True,
+                )
+            except _WebExtFailure as exc:
+                if _looks_like_duplicate_version(exc.output):
+                    outcome = _amo_signature_state(
+                        config, package_bytes,
+                        timeout=AMO_STATUS_TIMEOUT_SECONDS,
+                    )
+                    if outcome["state"] == "signed":
+                        data = outcome["data"]
+                        _persist_signed_cache(
+                            cache_dir, fingerprint, marker_path, data
+                        )
+                        return {
+                            "state": "signed", "data": data, "cached": False,
+                            "fingerprint": fingerprint,
+                        }
+                    if outcome["state"] == "pending":
+                        return {"state": "pending", "fingerprint": fingerprint}
+                raise
+            if data is not None:
+                _persist_signed_cache(cache_dir, fingerprint, marker_path, data)
+                return {
+                    "state": "signed", "data": data, "cached": False,
+                    "fingerprint": fingerprint,
+                }
+            return {"state": "pending", "fingerprint": fingerprint}
+        finally:
+            fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
+def firefox_signing_status(package_bytes: bytes) -> dict:
+    """等待页/状态接口使用的查询：检查缓存与 AMO 状态，不阻塞审核队列。"""
+    config, error = resolve_config()
+    if error:
+        return {"state": "error", "message": error}
+    if config is None:
+        return {"state": "unconfigured"}
+    fingerprint = hashlib.sha256(package_bytes).hexdigest()
+    marker_path = _marker_path(config.cache_dir, fingerprint)
+    cached = _read_cached(config.cache_dir, fingerprint)
+    if cached is not None:
+        _clear_marker(marker_path)
+        return {
+            "state": "signed", "cached": True, "fingerprint": fingerprint,
+        }
+    if not marker_path.is_file():
+        return {"state": "idle", "fingerprint": fingerprint}
+    try:
+        outcome = _amo_signature_state(
+            config, package_bytes, timeout=AMO_STATUS_TIMEOUT_SECONDS
+        )
+    except SigningError as exc:
+        message = str(exc)
+        if "访问 Mozilla AMO 失败" in message or "查询失败" in message:
+            return {
+                "state": "pending",
+                "message": "暂时无法查询 Mozilla 签名状态，将自动重试。",
+                "fingerprint": fingerprint,
+            }
+        return {"state": "error", "message": message, "fingerprint": fingerprint}
+    if outcome["state"] == "signed":
+        cache_dir = _ensure_cache_dir(config.cache_dir)
+        if not _persist_signed_cache(
+            cache_dir, fingerprint, marker_path, outcome["data"]
+        ):
+            return {
+                "state": "error",
+                "message": "签名已完成但写入本地缓存失败，请联系管理员检查签名缓存目录权限。",
+                "fingerprint": fingerprint,
+            }
+        return {
+            "state": "signed", "cached": False, "fingerprint": fingerprint,
+        }
+    if outcome["state"] == "pending":
+        return {
+            "state": "pending",
+            "message": "已提交 Mozilla，正在等待审核与签名；排队时间不固定，请稍候。",
+            "fingerprint": fingerprint,
+        }
+    return {
+        "state": "pending",
+        "message": "已提交 Mozilla，正在等待 AMO 返回版本信息。",
+        "fingerprint": fingerprint,
+    }

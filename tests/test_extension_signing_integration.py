@@ -28,7 +28,7 @@ _AMO_ENV_KEYS = (
     "OA_AMO_API_KEY", "OA_AMO_API_SECRET", "OA_AMO_CONFIG", "OA_AMO_GECKO_ID",
     "OA_AMO_TIMEOUT", "OA_WEB_EXT_BIN", "OA_AMO_CACHE_DIR", "OA_AMO_API_PROXY",
     "WEB_EXT_API_KEY", "WEB_EXT_API_SECRET", "WEB_EXT_CHANNEL",
-    "OA_TEST_LOG", "OA_TEST_FAIL",
+    "OA_TEST_LOG", "OA_TEST_FAIL", "OA_TEST_PENDING",
 )
 
 _FAKE_WEB_EXT = '''#!{python}
@@ -66,6 +66,10 @@ if os.environ.get("OA_TEST_FAIL"):
         + " secret=" + os.environ.get("WEB_EXT_API_SECRET", "")
     )
     raise SystemExit(2)
+
+if os.environ.get("OA_TEST_PENDING") == "1":
+    sys.stdout.write("Waiting for approval and download of signed XPI skipped.")
+    raise SystemExit(0)
 
 source = pathlib.Path(source_dir)
 artifacts = pathlib.Path(artifacts_dir)
@@ -182,6 +186,7 @@ def test_firefox_download_triggers_signing_cache_and_unsigned_fallback(db, tmp_p
     argv = entry["argv"]
     assert "--no-config-discovery" in argv and "--no-input" in argv
     assert "--channel" in argv and "unlisted" in argv
+    assert argv[argv.index("--approval-timeout") + 1] == "0"
     assert "fake-key-111" not in " ".join(argv)
     assert "fake-secret-222" not in " ".join(argv)
     assert str(cache_dir) in entry["cwd"]
@@ -285,6 +290,82 @@ def test_signing_permission_error_failure_sanitization_and_unconfigured(db, tmp_
     ).content.decode("utf-8")
     assert "尚未启用 Firefox 自动签名" in site_html
     assert "config/amo.example.toml" in site_html
+
+
+def test_firefox_download_returns_wait_page_and_status_recovers_signed(
+    db, tmp_path, monkeypatch
+):
+    """AMO 审核排队时下载返回等待页而非 503；等待页状态接口回取签名包并缓存。"""
+    fake = _fake_web_ext(tmp_path)
+    user = _user_with("sign_wait", {"docs.export"})
+    client = _session_client(user.id)
+    cache_dir = tmp_path / "sign-cache"
+    log = tmp_path / "calls.jsonl"
+    config = _write_config(
+        tmp_path,
+        api_key="fake-key-777",
+        api_secret="fake-secret-888",
+        timeout_seconds=30,
+        web_ext_bin=str(fake),
+        cache_dir=str(cache_dir),
+    )
+    monkeypatch.setenv("OA_AMO_CONFIG", str(config))
+    monkeypatch.setenv("OA_TEST_LOG", str(log))
+    monkeypatch.setenv("OA_TEST_PENDING", "1")
+
+    url = reverse("publish_extension_download", args=["firefox"])
+    unsigned = client.get(url + "?unsigned=1")
+    assert unsigned.status_code == 200
+    signed_bytes = None
+    with zipfile.ZipFile(BytesIO(unsigned.content)) as archive:
+        entries = {name: archive.read(name) for name in archive.namelist()}
+    entries["META-INF/cose.sig"] = b"signed-by-fake-amo"
+    entries["META-INF/manifest.mf"] = b"Manifest-Version: 1.0"
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+    signed_bytes = buffer.getvalue()
+
+    waiting = client.get(url)
+    assert waiting.status_code == 200
+    page = waiting.content.decode("utf-8")
+    assert "扩展签名处理中" in page
+    assert reverse("publish_extension_status", args=["firefox"]) in page
+    assert "下载未签名版本" in page
+    calls = _calls(log)
+    assert len(calls) == 1
+    argv = calls[0]["argv"]
+    assert argv[argv.index("--approval-timeout") + 1] == "0"
+    assert not list(cache_dir.glob("*.xpi"))
+    assert len(list(cache_dir.glob("*.pending.json"))) == 1
+
+    phase = {"ready": False}
+
+    def fake_state(config, package_bytes, *, timeout=None):
+        if phase["ready"]:
+            return {"state": "signed", "data": signed_bytes}
+        return {"state": "pending"}
+
+    monkeypatch.setattr(extension_signing, "_amo_signature_state", fake_state)
+    status_url = reverse("publish_extension_status", args=["firefox"])
+    pending = json.loads(client.get(status_url).content.decode("utf-8"))
+    assert pending["ok"] is True and pending["state"] == "pending"
+    assert pending["ready"] is False
+
+    phase["ready"] = True
+    ready = json.loads(client.get(status_url).content.decode("utf-8"))
+    assert ready["state"] == "signed" and ready["ready"] is True
+    assert list(cache_dir.glob("*.xpi"))
+    assert not list(cache_dir.glob("*.pending.json"))
+
+    download = client.get(url)
+    assert download.status_code == 200
+    assert download["Content-Type"] == "application/x-xpinstall"
+    assert download["X-OA-Extension-Signed"] == "1"
+    names, _manifest = _zip_info(download.content)
+    assert "META-INF/cose.sig" in names
+    assert len(_calls(log)) == 1, "等待页查询签名不应重复调用 web-ext 提交"
 
 
 def test_firefox_download_cache_storage_error_blocks_submission(db, tmp_path, monkeypatch):
