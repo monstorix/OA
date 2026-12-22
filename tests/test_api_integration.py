@@ -276,6 +276,7 @@ def test_wechat_theme_list_and_render_endpoint(db, token, sample):
     assert "color:#13579b;" in data["body_html"]
     assert "施工现场" not in data["body_html"]
     assert "主持人：今天上午报道" in data["body_html"]
+    assert data["body_html"].count("主持人：今天上午报道") == 1
     assert data["theme"]["key"] == "custom:%d" % theme.id
     assert data["source"]["id"] == sample["doc"].id
 

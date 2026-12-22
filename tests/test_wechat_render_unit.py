@@ -110,6 +110,23 @@ def test_preview_renders_title_heading_and_escapes_title():
     assert result["body_html"].startswith("<section style=")
 
 
+def test_body_html_contains_single_copy_of_article():
+    """服务端内容供给只输出一份正文，且不把开头重复标题再带进正文。"""
+    content = (
+        "<h1>测试标题</h1>"
+        "<p>【导语】导语唯一片段</p>"
+        "<p>【正文】正文唯一片段</p>"
+        "<p>结尾唯一片段</p>"
+    )
+    result = wechat.render_preview("测试标题", content, "standard", strip_markers=True)
+    body = result["body_html"]
+    assert body.count("导语唯一片段") == 1
+    assert body.count("正文唯一片段") == 1
+    assert body.count("结尾唯一片段") == 1
+    assert body.count("<section") == 1
+    assert "测试标题" not in body
+
+
 def test_theme_tokens_validate_and_compile_without_arbitrary_css():
     assert len(wechat.TOKEN_ORDER) == 13
     tokens = wechat.validate_tokens({

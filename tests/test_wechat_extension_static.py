@@ -168,6 +168,7 @@ def test_panel_separates_workspace_settings_and_uses_oa_surface_tokens():
 def test_panel_requests_descending_docs_and_guards_double_insert():
     js = _read("panel.js")
     content = _read(os.path.join("adapters", "wechat", "content.js"))
+    bridge = _read(os.path.join("adapters", "wechat", "page-bridge.js"))
     assert "params.append('sort', 'id')" in js
     assert "params.append('dir', 'desc')" in js
     assert "params.append('page_size', '30')" in js
@@ -176,6 +177,10 @@ def test_panel_requests_descending_docs_and_guards_double_insert():
     assert "bodyInsertBusy" in content
     assert "insertChanged" in content and "replaceChanged" in content
     assert "waitForEditorChange" in content
+    assert "officialUncertain" in content
+    assert "result.invoked || result.timeout || result.uncertain" in content
+    assert "invoked: true" in bridge and "invoked: false" in bridge
+    assert "pasteLate" in content and "replacePasteLate" in content
     assert "after !== before, changed: after !== before, prevented: prevented" not in content
 
 
@@ -190,4 +195,4 @@ def test_panel_exposes_marker_info_retention_option():
     assert "syncInfoModeState" in js
     assert "els.infoMode.disabled" in js
     # 扩展包资源变化需提升版本号，避免 AMO 同版本重复提交/回取旧签名。
-    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.2.0"
+    assert _manifest("manifest.json")["version"] == _manifest("manifest.chrome.json")["version"] == "3.3.0"

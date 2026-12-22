@@ -40,6 +40,7 @@
         resolve({
           ok: false,
           unavailable: true,
+          invoked: false,
           error: '当前公众号编辑器不支持官方插入接口。'
         });
         return;
@@ -51,6 +52,8 @@
         resolve({
           ok: false,
           timeout: true,
+          invoked: true,
+          apiName: apiName,
           error: '公众号编辑器响应超时。'
         });
       }, CALL_TIMEOUT_MS);
@@ -60,9 +63,14 @@
         settled = true;
         clearTimeout(timer);
         if (ok) {
-          resolve({ ok: true, data: data || null });
+          resolve({ ok: true, data: data || null, invoked: true, apiName: apiName });
         } else {
-          resolve({ ok: false, error: error || '公众号编辑器操作失败。' });
+          resolve({
+            ok: false,
+            invoked: true,
+            apiName: apiName,
+            error: error || '公众号编辑器操作失败。'
+          });
         }
       }
 
@@ -84,18 +92,27 @@
 
   async function handle(action, payload) {
     if (action === 'ping') {
-      return { ok: true, available: Boolean(getJsApi()) };
+      return { ok: true, available: Boolean(getJsApi()), invoked: false };
     }
     if (!getJsApi()) {
-      return { ok: false, unavailable: true, error: '当前公众号编辑器不支持官方插入接口。' };
+      return {
+        ok: false,
+        unavailable: true,
+        invoked: false,
+        error: '当前公众号编辑器不支持官方插入接口。'
+      };
     }
     var ready = await invoke('mp_editor_get_isready');
-    if (!ready.ok) { return ready; }
+    if (!ready.ok) {
+      // 就绪检测失败时还没有发起插入/替换，不视为已调用写入接口。
+      return Object.assign({}, ready, { invoked: false });
+    }
     var state = ready.data || {};
     if (!state.isNew || state.isReady === false) {
       return {
         ok: false,
         unavailable: true,
+        invoked: false,
         error: '当前公众号编辑器版本不兼容，无法自动插入。'
       };
     }

@@ -339,6 +339,10 @@
     });
   }
 
+  function officialUncertain(result) {
+    return Boolean(result && (result.invoked || result.timeout || result.uncertain));
+  }
+
   function dispatchPaste(editorInfo, html) {
     var node = editorInfo.node;
     var win = editorInfo.doc.defaultView || window;
@@ -371,7 +375,7 @@
     } catch (e) {
       prevented = false;
     }
-    return waitForEditorChange(node, before, 800).then(function (changed) {
+    return waitForEditorChange(node, before, 1000).then(function (changed) {
       return { ok: changed, changed: changed, prevented: prevented };
     });
   }
@@ -411,6 +415,7 @@
           ok: false,
           unavailable: true,
           timeout: true,
+          uncertain: true,
           error: '公众号编辑器未响应。'
         });
       }, timeoutMs || 12000);
@@ -487,16 +492,31 @@
           mode: 'replace'
         };
       }
-      if (replaced.timeout) {
+      if (officialUncertain(replaced)) {
+        // 官方写入接口已经发起调用：等待延迟落地；若仍未变化则直接报错，
+        // 不再自动回退粘贴/execCommand，避免官方插入与回退各写一份造成重复。
+        var replaceLate = await waitForEditorChange(node, replaceBefore, 1200);
+        if (replaceLate) {
+          clearSavedSelection();
+          return { inserted: true, method: 'jsapi-verified', mode: 'replace' };
+        }
         return {
           inserted: false,
-          error: '公众号编辑器响应超时，请先确认正文是否已替换，再决定是否重试。'
+          error: replaced.timeout || replaced.uncertain
+            ? '公众号编辑器响应超时，请先确认正文是否已替换，再决定是否重试。'
+            : '公众号编辑器接口未能完成替换，请确认正文后重试或使用“复制正文”。'
         };
       }
       selectAllContent(editorInfo);
       await sleep(20);
       var pastedReplace = await dispatchPaste(editorInfo, html);
       if (pastedReplace.ok) {
+        clearSavedSelection();
+        return { inserted: true, method: 'paste', mode: 'replace' };
+      }
+      // 粘贴可能延迟生效，先再观察一轮，确认无变化后才使用 execCommand。
+      var replacePasteLate = await waitForEditorChange(node, replaceBefore, 600);
+      if (replacePasteLate) {
         clearSavedSelection();
         return { inserted: true, method: 'paste', mode: 'replace' };
       }
@@ -538,10 +558,23 @@
         mode: 'insert'
       };
     }
-    if (inserted.timeout) {
+    if (officialUncertain(inserted)) {
+      // 官方写入接口已发起调用，失败/超时也先等待内容落地；绝不自动回退，
+      // 否则官方插入与粘贴/execCommand 同时生效会把同一篇正文插入两遍。
+      var insertLate = await waitForEditorChange(node, insertBefore, 1200);
+      if (insertLate) {
+        clearSavedSelection();
+        return { inserted: true, method: 'jsapi-verified', mode: 'insert' };
+      }
+      if (inserted.timeout || inserted.uncertain) {
+        return {
+          inserted: false,
+          error: '公众号编辑器响应超时，请先确认正文是否已插入，再决定是否重试。'
+        };
+      }
       return {
         inserted: false,
-        error: '公众号编辑器响应超时，请先确认正文是否已插入，再决定是否重试。'
+        error: '公众号编辑器接口未能完成插入，请确认正文后重试或使用“复制正文”。'
       };
     }
 
@@ -549,6 +582,12 @@
     await sleep(20);
     var pasted = await dispatchPaste(editorInfo, html);
     if (pasted.ok) {
+      clearSavedSelection();
+      return { inserted: true, method: 'paste', mode: 'insert' };
+    }
+    // 粘贴可能延迟生效：再观察一轮，确认仍无变化后才走 execCommand。
+    var pasteLate = await waitForEditorChange(node, insertBefore, 600);
+    if (pasteLate) {
       clearSavedSelection();
       return { inserted: true, method: 'paste', mode: 'insert' };
     }
