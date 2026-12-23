@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth import update_session_auth_hash
@@ -25,6 +25,7 @@ from core.models import (
     DocReporter,
     OAUser,
     Rundown,
+    SystemLog,
     Tag,
 )
 from core.siteconfig import score_total, site_name
@@ -69,14 +70,59 @@ def manage_home(request):
         return denied
     doc_agg = Doc.objects.aggregate(
         doc_count=Count("id"),
-        pending_count=Count("id", filter=Q(status=0)),
+        pending_count=Count("id", filter=Q(status=0) | Q(status__isnull=True)),
+        cold_count=Count("id", filter=Q(pool=1)),
+        recycle_count=Count("id", filter=Q(deleted_at__isnull=False)),
     )
+    logs_24h = SystemLog.objects.filter(
+        created_at__gte=datetime.now() - timedelta(hours=24)
+    ).count()
+    can = lambda perm: rbac.has_perm(request.user, perm)  # noqa: E731
+    attention = [
+        {
+            "label": "未审 / 审核中稿件",
+            "value": doc_agg["pending_count"],
+            "hint": "等待编辑审核或处于多阶段审核中",
+            "icon": "bi-hourglass-split",
+            "tone": "warning" if doc_agg["pending_count"] else "success",
+            "url": (reverse("docs_list") + "?scope=all&status=0&pool=all")
+            if can("docs.view") else "",
+        },
+        {
+            "label": "回收站待处理",
+            "value": doc_agg["recycle_count"],
+            "hint": "软删后仍可还原或彻底清理的稿件",
+            "icon": "bi-trash3",
+            "tone": "danger" if doc_agg["recycle_count"] else "secondary",
+            "url": reverse("recycle_view") if can("docs.recycle.view") else "",
+        },
+        {
+            "label": "冷备存储池稿件",
+            "value": doc_agg["cold_count"],
+            "hint": "已移入冷备的归档稿件，可按需还原热区",
+            "icon": "bi-archive",
+            "tone": "info",
+            "url": reverse("archive_view") if can("docs.archive.manage") else "",
+        },
+        {
+            "label": "近 24 小时系统操作",
+            "value": logs_24h,
+            "hint": "站点、账号、资源、存储池与集成变更",
+            "icon": "bi-activity",
+            "tone": "secondary",
+            "url": reverse("system_logs"),
+        },
+    ]
     return render(
         request,
         "core/manage.html",
         {
             "doc_count": doc_agg["doc_count"],
             "pending_count": doc_agg["pending_count"],
+            "cold_count": doc_agg["cold_count"],
+            "recycle_count": doc_agg["recycle_count"],
+            "logs_24h": logs_24h,
+            "attention": attention,
             "user_count": OAUser.objects.count(),
             "tag_count": Tag.objects.count(),
             "rundown_count": Rundown.objects.count(),

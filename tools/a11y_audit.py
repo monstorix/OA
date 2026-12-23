@@ -8,6 +8,8 @@
 用法：
     cd <仓库根> && python3 tools/a11y_audit.py           # 全量
     cd <仓库根> && python3 tools/a11y_audit.py --min 4.5 # 只看不达标的
+    cd <仓库根> && python3 tools/a11y_audit.py --dark   # 暗色模式（跟随系统偏好）
+    cd <仓库根> && python3 tools/a11y_audit.py --dark   # 暗色模式（跟随系统偏好）
 
 退出码：0 = 全部达标；1 = 有未达标项（CI 用）。
 """
@@ -37,7 +39,8 @@ django.setup()
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
-from core.models import Doc, Rundown  # noqa: E402
+from core.auth import populate_session  # noqa: E402
+from core.models import Doc, OAUser, Rundown  # noqa: E402
 from tools.target_user import admin_uid  # noqa: E402
 
 UID = admin_uid()
@@ -60,6 +63,9 @@ PAGES = [
     ("站点设置", "/site/"),
     ("权限设置", "/roles/"),
     ("管理概览", "/manage/"),
+    ("编发指引", "/publish/"),
+    ("编发主题", "/publish/styles/"),
+    ("开放 API", "/api/"),
     ("我的资料", "/myinfo/"),
 ]
 
@@ -384,11 +390,12 @@ def main(argv: list[str]) -> int:
         return dump_icons()
 
     store = SessionStore()
-    store["uid"] = UID
+    populate_session(store, OAUser.objects.get(pk=UID))
     store.save()
 
     server = subprocess.Popen(
-        [sys.executable, "manage.py", "runserver", str(PORT), "--noreload", "--verbosity", "0"],
+        [sys.executable, "manage.py", "runserver", str(PORT), "--noreload",
+         "--insecure", "--verbosity", "0"],
         cwd=V2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
@@ -422,7 +429,10 @@ def main(argv: list[str]) -> int:
         total_icons = 0
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
-            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+            ctx_kwargs = {"viewport": {"width": 1440, "height": 900}}
+            if "--dark" in argv:
+                ctx_kwargs["color_scheme"] = "dark"
+            ctx = browser.new_context(**ctx_kwargs)
             ctx.add_cookies([{
                 "name": settings.SESSION_COOKIE_NAME, "value": store.session_key,
                 "domain": "127.0.0.1", "path": "/",

@@ -4,7 +4,9 @@
 
 {% block head %}
 <style>
-  .api-doc { max-width: 1180px; margin-inline: auto; }
+  .api-doc { width: 100%; }
+  /* 文档区铺满主区，但正文段落限制行宽保证可读；代码块/表格仍可用满宽 */
+  .api-section > p, .api-section > ul, .api-section > ol { max-width: 78ch; }
   .api-hero {
     display: flex;
     flex-wrap: wrap;
@@ -14,10 +16,8 @@
     padding: 1.5rem 1.75rem;
     margin-bottom: 1.25rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: .9rem;
-    background:
-      radial-gradient(circle at 100% 0, var(--bs-primary-bg-subtle), transparent 42%),
-      var(--bs-bg-body);
+    border-radius: var(--ui-radius-lg);
+    background: var(--bs-bg-body);
   }
   .api-hero h1 { margin: .25rem 0 .5rem; font-size: clamp(1.5rem, 2.4vw, 2.1rem); }
   .api-hero p { max-width: 46rem; margin: 0; color: var(--bs-fg-3); line-height: 1.75; }
@@ -26,7 +26,7 @@
     min-width: min(100%, 22rem);
     padding: .85rem 1rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: .65rem;
+    border-radius: var(--ui-radius-lg);
     background: var(--bs-bg-2);
   }
   .api-base span { display: block; color: var(--bs-fg-3); font-size: .75rem; }
@@ -37,13 +37,13 @@
     align-self: flex-start;
     padding: 1rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: .75rem;
+    border-radius: var(--bs-radius-7);
     background: var(--bs-bg-2);
   }
   .api-side a {
     display: block;
     padding: .32rem .45rem;
-    border-radius: .35rem;
+    border-radius: var(--ui-radius-md);
     color: inherit;
     text-decoration: none;
     font-size: .875rem;
@@ -52,7 +52,7 @@
   .api-side .api-side-title {
     margin: .7rem .45rem .25rem;
     color: var(--bs-fg-3);
-    font-size: .7rem;
+    font-size: var(--ui-font-xs, .75rem);
     font-weight: 700;
     letter-spacing: .08em;
   }
@@ -60,7 +60,7 @@
     margin-top: 1rem;
     padding: .75rem .85rem;
     border-left: 3px solid var(--bs-primary-base);
-    border-radius: .25rem;
+    border-radius: var(--ui-radius-sm);
     background: var(--bs-primary-bg-subtle);
     color: var(--bs-fg-3);
     font-size: .8rem;
@@ -70,7 +70,7 @@
     padding: 1.25rem 1.35rem;
     margin-bottom: 1rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: .75rem;
+    border-radius: var(--bs-radius-7);
     background: var(--bs-bg-body);
     scroll-margin-top: 5rem;
   }
@@ -81,7 +81,7 @@
     position: relative;
     margin: .65rem 0 1rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: .55rem;
+    border-radius: var(--ui-radius-md);
     background: #101923;
     overflow: hidden;
   }
@@ -100,15 +100,15 @@
     right: .45rem;
     padding: .2rem .5rem;
     border: 1px solid rgba(255,255,255,.24);
-    border-radius: .3rem;
+    border-radius: var(--ui-radius-sm);
     background: rgba(255,255,255,.08);
     color: #dbe7f3;
-    font-size: .7rem;
+    font-size: var(--ui-font-xs, .75rem);
   }
   .api-copy:hover { background: rgba(255,255,255,.18); }
   .api-inline {
     padding: .08rem .3rem;
-    border-radius: .25rem;
+    border-radius: var(--ui-radius-sm);
     background: var(--bs-bg-3);
     font-size: .86em;
   }
@@ -119,7 +119,7 @@
     display: inline-block;
     min-width: 3.1rem;
     padding: .08rem .35rem;
-    border-radius: .25rem;
+    border-radius: var(--ui-radius-sm);
     background: var(--bs-primary-bg-subtle);
     color: var(--bs-primary-fg);
     font-weight: 700;
@@ -169,7 +169,7 @@
   </header>
 
   <div class="row g-3">
-    <aside class="col-12 lg:col-3">
+    <aside class="col-12 lg:col-3 xl:col-2">
       <nav class="api-side" aria-label="API 文档目录">
         <a href="#quickstart">快速开始</a>
         <a href="#auth">认证</a>
@@ -191,7 +191,7 @@
       </nav>
     </aside>
 
-    <main class="col-12 lg:col-9">
+    <main class="col-12 lg:col-9 xl:col-10">
       <section class="api-section" id="quickstart">
         <h2>快速开始</h2>
         <p>典型调用仅需两次请求：先获取某日已通过的稿件，再获取所选稿件的段落数组。</p>

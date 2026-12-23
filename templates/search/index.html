@@ -126,11 +126,7 @@
 {% endif %}
 
 {% if not submitted %}
-  <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-search fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-1">输入条件开始检索</h2>
-    <p class="fg-3 mb-0">关键字忽略空格匹配标题与正文；也可留空关键字，仅用记者、平台、标签或日期筛选。</p>
-  </div>
+  {% include "partials/empty_state.html" with icon="bi-search" title="输入条件开始检索" desc="关键字忽略空格匹配标题与正文；也可留空关键字，仅用记者、平台、标签或日期筛选。" spacing="mt-4" %}
 {% elif rows %}
   <section class="app-list">
     <header class="app-list-head">
@@ -212,12 +208,8 @@
   {% url 'doc_search' as page_url %}
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="条" %}
 {% else %}
-  <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-search fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-1">没有符合条件的稿件</h2>
-    <p class="fg-3 mb-3">请调整关键字或筛选条件后重试。</p>
-    <div><a class="btn-solid theme-primary btn-sm" href="{% url 'doc_search' %}">清除条件</a></div>
-  </div>
+  {% url 'doc_search' as doc_search_url %}
+  {% include "partials/empty_state.html" with icon="bi-search" title="没有符合条件的稿件" desc="请调整关键字或筛选条件后重试。" action_url=doc_search_url action_label="清除条件" action_primary=True spacing="mt-4" %}
 {% endif %}
 
   {# 移动端筛选与排序面板：范围、记者、平台、标签、日期与排序集中收进 dialog #}

@@ -1,7 +1,7 @@
 """模板上下文：站点名、当前用户与两级导航。
 
 导航结构（两级）：
-    一级（顶部主栏）：内容生产 / 内容资源 / 系统管理——点击**直接进入该组首个页面**（1 次点击）；
+    一级（顶部主栏）：内容生产 / 内容资源 / 组织流程 / 系统集成——点击**直接进入该组首个页面**（1 次点击）；
     二级（组内子栏）：当前组的页面清单（带图标），sticky 吸附在主栏下方。
 
 这样「切换同一组内的页面」永远是 1 次点击；只有「跨组」才需要再点一次主栏，
@@ -18,7 +18,7 @@ from django.urls import NoReverseMatch, reverse
 from django.conf import settings
 
 from core import rbac, themes
-from core.siteconfig import login_bg_css, login_bg_dark, site_logo, site_name
+from core.siteconfig import login_bg_css, login_bg_css_dark, login_bg_dark, site_logo, site_name
 
 # 组内页面：url_name、标签、图标、归属该页面的 url_name 集合（用于高亮）、可见角色（None=所有人）
 # 导航项按「权限」过滤，而不是按角色；None = 登录即可见
@@ -48,10 +48,7 @@ NAV_SECTIONS = (
               "rd_append_docs", "rd_export", "rd_text", "rd_xlsx"},
              ("rundown.use", "rundown.edit")),
             ("publish_guide", "内容编发", "bi-send",
-             {"publish_guide", "publish_extension_download",
-              "publish_styles", "publish_style_designer",
-              "publish_designer_bootstrap", "publish_designer_preview",
-              "publish_designer_save", "publish_designer_reset_preset"},
+             {"publish_guide", "publish_extension_download"},
              ("docs.export", "templates.manage")),
         ),
     },
@@ -65,30 +62,45 @@ NAV_SECTIONS = (
               "tag_cleanup", "tag_kindfix", "tag_typefix"}, "tags.manage"),
             ("templates", "模板工作台", "bi-layout-text-window",
              {"templates", "templates_type", "templates_tokens", "templates_columns"}, "templates.manage"),
+            # 编发主题是可复用的输出资源，从「内容编发」功能页搬到内容资源域统一管理；
+            # 安装指引仍留在内容生产作为编发功能入口，两者互相跳转但不混成一个页面。
+            ("publish_styles", "编发主题", "bi-palette",
+             {"publish_styles", "publish_style_designer",
+              "publish_designer_bootstrap", "publish_designer_preview",
+              "publish_designer_save", "publish_designer_reset_preset"},
+             "templates.manage"),
+            # 冷/热存储池是内容资产的存放与归档方式，与标签、模板同属资源管理；
+            # 入口仍在管理概览的工作台卡片中保留给有 sysinfo 的管理员。
+            ("archive_view", "存储池管理", "bi-archive",
+             {"archive_view", "archive_apply"}, "docs.archive.manage"),
         ),
     },
     {
-        "key": "system",
-        "label": "系统管理",
-        "icon": "bi-gear",
+        "key": "governance",
+        "label": "组织流程",
+        "icon": "bi-people",
         "items": (
-            ("manage_home", "管理概览", "bi-speedometer2", {"manage_home"}, "sysinfo.view"),
-            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
             ("user_list", "账号管理", "bi-people",
              {"user_list", "user_new", "user_edit", "user_delete", "user_bulk"}, "users.manage"),
             ("roles_page", "权限设置", "bi-shield-lock", {"roles_page"}, "roles.manage"),
             ("review_flows", "审核流程", "bi-diagram-3", {"review_flows"}, "review.manage"),
-            ("archive_view", "存储池管理", "bi-archive",
-             {"archive_view", "archive_apply"}, "docs.archive.manage"),
+        ),
+    },
+    {
+        "key": "system",
+        "label": "系统集成",
+        "icon": "bi-gear",
+        "items": (
+            # 管理概览是管理中心首页；系统日志作为它的下钻子页，不再单独占用主导航。
+            ("manage_home", "管理概览", "bi-speedometer2",
+             {"manage_home", "system_logs"}, "sysinfo.view"),
+            ("site_settings", "站点设置", "bi-sliders", {"site_settings"}, "site.manage"),
             ("api_tokens", "API 管理", "bi-key",
              {"api_tokens", "api_token_new", "api_token_edit", "api_docs",
               "oauth_clients", "oauth_client_new", "oauth_client_edit"}, "api.manage"),
-            ("system_logs", "系统日志", "bi-journal-text",
-             {"system_logs"}, "sysinfo.view"),
         ),
     },
 )
-
 
 def _safe_reverse(name: str) -> str:
     try:
@@ -118,6 +130,55 @@ def _build_sections(user) -> list[dict]:
                 "url": items[0]["url"], "items": items,
             })
     return sections
+
+
+MOBILE_NAV_PRIORITY = ("docs_list", "doc_search", "rd_list", "publish_guide")
+MYINFO_VIEWS = {"myinfo", "account_tokens", "account_authorizations"}
+
+
+def _mobile_nav_items(sections: list[dict], view_name: str) -> list[dict]:
+    """移动端底部核心导航：最多 3 个高频业务入口 + 我的。
+
+    只从用户可见导航项中取，按业务优先级排序；缺少权限时自动回退到其它可见项。
+    """
+    by_name = {}
+    ordered = []
+    for section in sections:
+        for item in section["items"]:
+            if item["name"] not in by_name:
+                by_name[item["name"]] = item
+                ordered.append(item)
+    picked: list[dict] = []
+    used: set[str] = set()
+    for name in MOBILE_NAV_PRIORITY:
+        item = by_name.get(name)
+        if item and item["url"] not in used:
+            picked.append({
+                "label": item["label"], "icon": item["icon"], "url": item["url"],
+                "active": bool(item.get("active")),
+            })
+            used.add(item["url"])
+        if len(picked) >= 3:
+            break
+    for item in ordered:
+        if len(picked) >= 3:
+            break
+        if item["url"] in used:
+            continue
+        picked.append({
+            "label": item["label"], "icon": item["icon"], "url": item["url"],
+            "active": bool(item.get("active")),
+        })
+        used.add(item["url"])
+    mine = _safe_reverse("myinfo")
+    if mine:
+        picked.append({
+            "label": "我的",
+            "icon": "bi-person",
+            "url": mine,
+            "active": view_name in MYINFO_VIEWS or view_name.startswith("account_"),
+        })
+    return picked
 
 
 def landing_url(user) -> str:
@@ -197,6 +258,7 @@ def site(request):
         "site_name": site_name(),
         "site_logo": site_logo(),
         "login_bg_css": login_bg_css(),
+        "login_bg_css_dark": login_bg_css_dark(),
         "login_bg_dark": login_bg_dark(),
         "theme": theme_key,
         "theme_style": themes.token_style(theme_key),
@@ -205,6 +267,8 @@ def site(request):
         "current_user": user,
         "landing_url": landing_url(user) if getattr(user, "is_authenticated", False) else "",
         "nav_sections": sections,
+        "mobile_nav": _mobile_nav_items(sections, view_name)
+        if getattr(user, "is_authenticated", False) else [],
         "active_nav": active_section["key"] if active_section else "",
         "active_section": active_section,
         "permissions": permissions,

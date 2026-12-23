@@ -6,10 +6,10 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">管理概览</h1>
-  <span class="app-page-sub">运行概览与系统动态</span>
+    <span class="app-page-sub">运行态势、待关注事项与系统动态</span>
   </div>
   <div class="app-page-actions">
-    {# 概览页是「入口页」，不放单一业务的主动作；这里给一个全局刷新与设置入口 #}
+    {# 概览页是观察与下钻页：只保留刷新与全局设置快捷入口，不重复罗列各业务入口 #}
     {% if 'site.manage' in permissions %}
     <a class="btn-outline theme-secondary btn-sm" href="{% url 'site_settings' %}">
       <i class="bi bi-sliders me-1" aria-hidden="true"></i>站点设置
@@ -21,101 +21,144 @@
   </div>
 </header>
 
-<div class="row g-3 mb-4">
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">稿件总数</div>
-      <div class="fs-2xl fw-bold">{{ doc_count }}</div>
-    </div>
-  </div>
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">未审稿件</div>
-      <div class="fs-2xl fw-bold">{{ pending_count }}</div>
-    </div>
-  </div>
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">用户</div>
-      <div class="fs-2xl fw-bold">{{ user_count }}</div>
-    </div>
-  </div>
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">标签</div>
-      <div class="fs-2xl fw-bold">{{ tag_count }}</div>
-    </div>
-  </div>
-  <div class="col-12 sm:col-6 xl:col">
-    <div class="card card-body">
-      <div class="fg-3 small">串联单</div>
-      <div class="fs-2xl fw-bold">{{ rundown_count }}</div>
-    </div>
-  </div>
-</div>
-
-<section class="card card-body mb-4">
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h2 class="h6 mb-0">版本与运行环境</h2>
-    <span class="badge badge-subtle theme-secondary ms-auto">v{{ env.app_version }}</span>
-  </div>
-  <div class="app-adv-grid">
-    <div>
-      <div class="fg-3 small">应用版本</div>
-      <div class="fw-semibold">v{{ env.app_version }}</div>
-    </div>
-    <div>
-      <div class="fg-3 small">Django / Python</div>
-      <div class="fw-semibold">{{ env.django }} / {{ env.python }}</div>
-    </div>
-    <div>
-      <div class="fg-3 small">数据库</div>
-      <div class="fw-semibold">{{ env.db_engine }} {{ env.db_version }}（{{ env.charset }}）</div>
-    </div>
-    <div>
-      <div class="fg-3 small">目标库</div>
-      <div class="fw-semibold">{{ env.db_name }} @ {{ env.db_server }}</div>
-    </div>
-    <div>
-      <div class="fg-3 small">表数量</div>
-      <div class="fw-semibold">{{ env.tables }}</div>
-    </div>
-    <div>
-      <div class="fg-3 small">静态资源</div>
-      <div class="fw-semibold">{{ env.static_files }} 个文件 / {{ env.static_size }}</div>
-    </div>
-    <div>
-      <div class="fg-3 small">运行平台</div>
-      <div class="fw-semibold">{{ env.platform }}</div>
-    </div>
-  </div>
-</section>
-
-<section>
+<section class="mb-4" aria-labelledby="attentionTitle">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <h2 class="h6 mb-0">系统动态</h2>
-    <span class="app-list-hint">最近的管理操作与系统变更</span>
-    <a class="btn-outline theme-secondary btn-sm ms-auto" href="{% url 'system_logs' %}">
-      <i class="bi bi-journal-text me-1" aria-hidden="true"></i>查看全部日志
-    </a>
+    <h2 class="h6 mb-0" id="attentionTitle">待关注</h2>
+    <span class="app-list-hint">按当前数据自动汇总；有处理权限时可直接点击进入对应页面</span>
   </div>
-  <div class="card">
-    {% if recent_logs %}
-      <ul class="list-group list-group-flush">
-        {% for log in recent_logs %}
-          <li class="list-group-item d-flex flex-wrap align-items-center gap-2 py-2">
-            <span class="fg-3 small text-nowrap" title="{{ log.created_at|date:'Y-m-d H:i:s' }}">{{ log.created_at|date:"Y-m-d H:i" }}</span>
-            <span class="badge badge-subtle {{ log.category_tone }}">{{ log.category_label }}</span>
-            <span class="fg-3 small">{{ log.actor_display }}</span>
-            <span class="flex-grow-1 text-truncate" title="{{ log.summary }}">{{ log.summary }}</span>
-          </li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <div class="card-body fg-3 small">
-        暂无系统操作记录。站点设置、账号权限或内容资源等管理操作将在此显示最近变更。
+  <div class="row g-3">
+    {% for item in attention %}
+      <div class="col-12 sm:col-6 xl:col-3">
+        {% if item.url %}
+          <a class="card card-body app-attention-card app-attention-card--link app-attention-card--{{ item.tone }}" href="{{ item.url }}">
+            <span class="app-settings-icon"><i class="bi {{ item.icon }}" aria-hidden="true"></i></span>
+            <span class="min-w-0 flex-grow-1">
+              <span class="fg-3 small d-block">{{ item.label }}</span>
+              <span class="app-attention-value d-block">{{ item.value }}</span>
+              <span class="small fg-3 d-block mt-1">{{ item.hint }}</span>
+            </span>
+            <i class="bi bi-chevron-right app-attention-arrow" aria-hidden="true"></i>
+          </a>
+        {% else %}
+          <div class="card card-body app-attention-card app-attention-card--{{ item.tone }}">
+            <span class="app-settings-icon"><i class="bi {{ item.icon }}" aria-hidden="true"></i></span>
+            <span class="min-w-0 flex-grow-1">
+              <span class="fg-3 small d-block">{{ item.label }}</span>
+              <span class="app-attention-value d-block">{{ item.value }}</span>
+              <span class="small fg-3 d-block mt-1">{{ item.hint }}</span>
+            </span>
+          </div>
+        {% endif %}
       </div>
-    {% endif %}
+    {% endfor %}
   </div>
 </section>
+
+<section class="mb-4" aria-labelledby="metricsTitle">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="h6 mb-0" id="metricsTitle">核心指标</h2>
+    <span class="app-list-hint">内容、账号与资源存量</span>
+  </div>
+  <div class="row g-3">
+    <div class="col-12 sm:col-6 xl:col">
+      <div class="card card-body">
+        <div class="fg-3 small">稿件总数</div>
+        <div class="fs-2xl fw-bold">{{ doc_count }}</div>
+      </div>
+    </div>
+    <div class="col-12 sm:col-6 xl:col">
+      <div class="card card-body">
+        <div class="fg-3 small">未审稿件</div>
+        <div class="fs-2xl fw-bold">{{ pending_count }}</div>
+      </div>
+    </div>
+    <div class="col-12 sm:col-6 xl:col">
+      <div class="card card-body">
+        <div class="fg-3 small">用户</div>
+        <div class="fs-2xl fw-bold">{{ user_count }}</div>
+      </div>
+    </div>
+    <div class="col-12 sm:col-6 xl:col">
+      <div class="card card-body">
+        <div class="fg-3 small">标签</div>
+        <div class="fs-2xl fw-bold">{{ tag_count }}</div>
+      </div>
+    </div>
+    <div class="col-12 sm:col-6 xl:col">
+      <div class="card card-body">
+        <div class="fg-3 small">串联单</div>
+        <div class="fs-2xl fw-bold">{{ rundown_count }}</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="row g-3">
+  <section class="col-12 xl:col-5" aria-labelledby="envTitle">
+    <div class="card card-body h-100">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <h2 class="h6 mb-0" id="envTitle">版本与运行环境</h2>
+        <span class="badge badge-subtle theme-secondary ms-auto">v{{ env.app_version }}</span>
+      </div>
+      <div class="app-adv-grid">
+        <div>
+          <div class="fg-3 small">应用版本</div>
+          <div class="fw-semibold">v{{ env.app_version }}</div>
+        </div>
+        <div>
+          <div class="fg-3 small">Django / Python</div>
+          <div class="fw-semibold">{{ env.django }} / {{ env.python }}</div>
+        </div>
+        <div>
+          <div class="fg-3 small">数据库</div>
+          <div class="fw-semibold">{{ env.db_engine }} {{ env.db_version }}（{{ env.charset }}）</div>
+        </div>
+        <div>
+          <div class="fg-3 small">目标库</div>
+          <div class="fw-semibold">{{ env.db_name }} @ {{ env.db_server }}</div>
+        </div>
+        <div>
+          <div class="fg-3 small">表数量</div>
+          <div class="fw-semibold">{{ env.tables }}</div>
+        </div>
+        <div>
+          <div class="fg-3 small">静态资源</div>
+          <div class="fw-semibold">{{ env.static_files }} 个文件 / {{ env.static_size }}</div>
+        </div>
+        <div>
+          <div class="fg-3 small">运行平台</div>
+          <div class="fw-semibold">{{ env.platform }}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="col-12 xl:col-7" aria-labelledby="logsTitle">
+    <div class="card h-100">
+      <div class="card-body pb-2 d-flex flex-row flex-wrap align-items-center gap-2">
+        <h2 class="h6 mb-0" id="logsTitle">系统动态</h2>
+        <span class="app-list-hint">最近的管理操作与系统变更</span>
+        <a class="btn-outline theme-secondary btn-sm ms-auto" href="{% url 'system_logs' %}">
+          <i class="bi bi-journal-text me-1" aria-hidden="true"></i>查看全部日志
+        </a>
+      </div>
+      {% if recent_logs %}
+        <ul class="list-group list-group-flush">
+          {% for log in recent_logs %}
+            <li class="list-group-item d-flex flex-wrap align-items-center gap-2 py-2">
+              <span class="fg-3 small text-nowrap" title="{{ log.created_at|date:'Y-m-d H:i:s' }}">{{ log.created_at|date:"Y-m-d H:i" }}</span>
+              <span class="badge badge-subtle {{ log.category_tone }}">{{ log.category_label }}</span>
+              <span class="fg-3 small">{{ log.actor_display }}</span>
+              <span class="flex-grow-1 text-truncate" title="{{ log.summary }}">{{ log.summary }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="card-body fg-3 small">
+          暂无系统操作记录。站点设置、账号权限或内容资源等管理操作将在此显示最近变更。
+        </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
 {% endblock %}

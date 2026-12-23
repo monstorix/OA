@@ -41,9 +41,10 @@ def _has_playwright() -> bool:
 @pytest.mark.e2e
 @pytest.mark.parametrize(
     "script",
-    ["tools/ui_check.py", "tools/a11y_audit.py", "tools/ux_probe.py"],
+    ["tools/ui_check.py", "tools/a11y_audit.py", "tools/ux_probe.py",
+     "tools/visual_regression.py"],
 )
 def test_browser_scripts(script):
     if not _has_playwright():
         pytest.skip("未安装 playwright；pip install playwright && playwright install chromium")
-    _run(script)
+    _run(script, timeout=600 if "visual_regression" in script else 300)

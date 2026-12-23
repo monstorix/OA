@@ -4,8 +4,12 @@
 
 {% block content %}
 <header class="app-page-header">
-  {% if 'sysinfo.view' in permissions %}
-    <a class="app-page-back" href="{% url "manage_home" %}" aria-label="返回管理概览" title="返回管理概览">
+  {% if 'docs.view' in permissions %}
+    <a class="app-page-back" href="{% url 'docs_list' %}" aria-label="返回稿件库" title="返回稿件库">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+    </a>
+  {% elif 'sysinfo.view' in permissions %}
+    <a class="app-page-back" href="{% url 'manage_home' %}" aria-label="返回管理概览" title="返回管理概览">
       <i class="bi bi-arrow-left" aria-hidden="true"></i>
     </a>
   {% endif %}
@@ -78,12 +82,16 @@
   <form method="get" action="{% url 'archive_view' %}" class="app-toolbar archive-date-form" id="blockDate">
     <input type="hidden" name="mode" value="date">
     <div class="app-toolbar-main">
-      <label class="form-label small mb-0" for="fFrom">播出日期</label>
-      <input class="form-control form-control-sm max-w-11" type="date" id="fFrom" name="from"
-             value="{{ date_from }}" aria-label="播出日期起">
-      <span class="fg-3 small">至</span>
-      <input class="form-control form-control-sm max-w-11" type="date" id="fTo" name="to"
-             value="{{ date_to }}" aria-label="播出日期止">
+      <div class="app-toolbar-range">
+        <label class="form-label small mb-0 text-nowrap" for="fFrom">播出日期</label>
+        <div class="app-toolbar-range-fields">
+          <input class="form-control form-control-sm" type="date" id="fFrom" name="from"
+                 value="{{ date_from }}" aria-label="播出日期起">
+          <span class="fg-3 small">至</span>
+          <input class="form-control form-control-sm" type="date" id="fTo" name="to"
+                 value="{{ date_to }}" aria-label="播出日期止">
+        </div>
+      </div>
       <button class="btn-solid theme-primary btn-sm" type="submit">
         <i class="bi bi-search me-1" aria-hidden="true"></i>查询命中
       </button>

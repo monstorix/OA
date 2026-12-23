@@ -1176,7 +1176,7 @@ const renderTagSel = () => {
     if (!t) { continue; }
     const chip = document.createElement('span');
     chip.className = 'badge app-badge-tint d-inline-flex align-items-center gap-1';
-    chip.style.background = t.color;
+    chip.style.setProperty('--app-tint-base', t.color);
     chip.title = isTypeTag(t) ? '类型标签（稿件类目，单选）' : '专栏标签';
     const icon = document.createElement('i');
     icon.className = 'bi ' + (isTypeTag(t) ? 'bi-tag' : 'bi-hash');
@@ -1256,7 +1256,7 @@ const renderTagList = (kwRaw) => {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'badge app-badge-tint tag-cand d-inline-flex align-items-center gap-1 me-1 mb-1';
-      chip.style.background = t.color;
+      chip.style.setProperty('--app-tint-base', t.color);
       chip.title = g.type ? '设为类型标签（将替换当前类型标签）' : '加入专栏标签';
       const icon = document.createElement('i');
       icon.className = 'bi ' + (g.type ? 'bi-tag' : 'bi-hash');

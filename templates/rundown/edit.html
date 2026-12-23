@@ -153,7 +153,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="8" class="text-center fg-3">暂无条目：请点击「从稿件库拣选」加入系统稿件，或点击「空白条目」后行内录入。</td></tr>
+            <tr><td colspan="8" class="p-0">{% include "partials/empty_state.html" with compact=True icon="bi-list-check" title="暂无条目" desc="请点击「从稿件库拣选」加入系统稿件，或点击「空白条目」后行内录入。" %}</td></tr>
           {% endfor %}
           </tbody>
         </table>

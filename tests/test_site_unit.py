@@ -19,9 +19,9 @@ pytestmark = pytest.mark.unit
 
 def test_login_background_has_default():
     assert siteconfig.PRESET_BACKGROUNDS, "预设背景为空"
-    assert "blue" in siteconfig.PRESET_BACKGROUNDS, "缺少天蓝预设"
+    assert "blue" in siteconfig.PRESET_BACKGROUNDS, "缺少默认墨蓝预设"
     assert siteconfig.DEFAULT_PRESET == "blue"
-    assert "gradient" in siteconfig._bg_css(""), "空配置应回退默认渐变"
+    assert siteconfig._bg_css("").startswith("#"), "空配置应回退默认纯色背景"
 
 
 def test_login_background_dark_detection():
@@ -30,6 +30,28 @@ def test_login_background_dark_detection():
     assert not siteconfig._bg_dark("preset:sky"), "晨雾蓝预设应为浅色"
     assert not siteconfig._bg_dark("")
     assert siteconfig._bg_dark("/media/site/bg.png"), "图片背景统一按偏暗处理"
+
+
+def test_mobile_nav_prefers_core_entries_and_falls_back():
+    from core.context_processors import _mobile_nav_items
+
+    def item(name, label, icon="bi-dot", url=None, active=False):
+        return {"name": name, "label": label, "icon": icon,
+                "url": url or "/%s/" % name, "active": active}
+
+    sections = [{"items": [
+        item("docs_list", "稿件库", active=True),
+        item("scores", "稿件计分"),
+        item("doc_search", "稿件检索"),
+        item("publish_guide", "内容编发"),
+    ]}]
+    nav = _mobile_nav_items(sections, "docs_list")
+    assert [row["label"] for row in nav] == ["稿件库", "稿件检索", "内容编发", "我的"]
+    assert nav[0]["active"] and not nav[3]["active"]
+
+    limited = _mobile_nav_items([{"items": [item("scores", "稿件计分")]}], "myinfo")
+    assert [row["label"] for row in limited] == ["稿件计分", "我的"]
+    assert limited[-1]["active"]
 
 
 def test_brand_image_roundtrip():
@@ -109,3 +131,38 @@ def test_svg_sanitizer_blocks_events_and_external_references():
             assert url and not err, err
             saved = media / "site" / url.rsplit("/", 1)[-1]
             assert saved.is_file() and b"linearGradient" in saved.read_bytes()
+
+
+def test_nav_ia_four_domains_and_subpage_folding():
+    from core.context_processors import NAV_SECTIONS
+
+    by_key = {sec["key"]: sec for sec in NAV_SECTIONS}
+    assert list(by_key) == ["content", "resources", "governance", "system"]
+    assert [by_key[k]["label"] for k in by_key] == [
+        "内容生产", "内容资源", "组织流程", "系统集成"]
+    assert [it[0] for it in by_key["content"]["items"]] == [
+        "docs_list", "doc_search", "scores", "rd_list", "publish_guide"]
+    assert [it[0] for it in by_key["resources"]["items"]] == [
+        "tags_list", "templates", "publish_styles", "archive_view"]
+    assert [it[0] for it in by_key["governance"]["items"]] == [
+        "user_list", "roles_page", "review_flows"]
+    assert [it[0] for it in by_key["system"]["items"]] == [
+        "manage_home", "site_settings", "api_tokens"]
+    manage = next(it for it in by_key["system"]["items"] if it[0] == "manage_home")
+    assert "system_logs" in manage[3]
+
+
+def test_mobile_nav_puts_rundown_before_publish_when_available():
+    from core.context_processors import _mobile_nav_items
+
+    def item(name, label):
+        return {"name": name, "label": label, "icon": "bi-dot",
+                "url": "/%s/" % name, "active": False}
+
+    sections = [{"items": [
+        item("docs_list", "稿件库"), item("doc_search", "稿件检索"),
+        item("scores", "稿件计分"), item("rd_list", "播出串联单"),
+        item("publish_guide", "内容编发"),
+    ]}]
+    nav = _mobile_nav_items(sections, "docs_list")
+    assert [row["label"] for row in nav] == ["稿件库", "稿件检索", "播出串联单", "我的"]

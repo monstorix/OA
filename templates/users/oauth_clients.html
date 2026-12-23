@@ -103,16 +103,8 @@
       </table>
     </div>
   {% else %}
-    <div class="card card-body text-center py-5">
-      <i class="bi bi-box-arrow-in-right fs-2xl fg-3" aria-hidden="true"></i>
-      <h3 class="h5 mt-3 mb-1">暂无已登记的 OAuth 应用</h3>
-      <p class="fg-3 mb-3">供浏览器扩展免粘贴登录，或供 Web、桌面应用在用户授权后访问开放 API；应用允许的 scope 不得超过用户本人权限。</p>
-      <div class="d-flex justify-content-center gap-2">
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'oauth_client_new' %}">
-          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记 OAuth 应用
-        </a>
-      </div>
-    </div>
+    {% url 'oauth_client_new' as oauth_new_url %}
+    {% include "partials/empty_state.html" with icon="bi-box-arrow-in-right" title="暂无已登记的 OAuth 应用" desc="供浏览器扩展免粘贴登录，或供 Web、桌面应用在用户授权后访问开放 API；应用允许的 scope 不得超过用户本人权限。" action_url=oauth_new_url action_label="登记 OAuth 应用" action_icon="bi-plus-lg" action_primary=True %}
   {% endif %}
 </section>
 

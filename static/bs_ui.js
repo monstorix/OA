@@ -166,6 +166,57 @@
     window.location.reload();
   });
 
+  /* 显示模式：连接 <head> 中的首屏判定与页面控件（导航按钮、抽屉、个人设置）。 */
+  function initColorMode() {
+    var api = window.oaColorMode;
+    if (!api) { return; }
+    var meta = {
+      auto: { icon: 'bi-circle-half', label: '跟随系统' },
+      light: { icon: 'bi-sun', label: '浅色' },
+      dark: { icon: 'bi-moon-stars', label: '深色' }
+    };
+    function sync(detail) {
+      var mode = (detail && detail.mode) || api.get();
+      var info = meta[mode] || meta.auto;
+      document.querySelectorAll('[data-color-mode-option]').forEach(function (el) {
+        el.checked = el.value === mode;
+      });
+      document.querySelectorAll('[data-color-mode-badge]').forEach(function (el) {
+        el.textContent = info.label;
+      });
+      document.querySelectorAll('[data-color-mode-label]').forEach(function (el) {
+        el.textContent = '显示模式：' + info.label;
+      });
+      document.querySelectorAll('[data-color-mode-toggle]').forEach(function (el) {
+        var icon = el.querySelector('[data-color-mode-icon]');
+        if (icon) {
+          var fallback = icon.classList.contains('me-2') ? ' me-2' : '';
+          icon.className = 'bi ' + info.icon + fallback;
+        }
+        el.title = '显示模式：' + info.label + '（点击切换深浅）';
+        if (el.hasAttribute('aria-label')) {
+          el.setAttribute('aria-label', '切换深浅色显示模式，当前' + info.label);
+        }
+      });
+    }
+    document.addEventListener('oa-color-mode-change', function (event) {
+      sync(event.detail);
+    });
+    document.addEventListener('click', function (event) {
+      var el = event.target.closest ? event.target.closest('[data-color-mode-toggle]') : null;
+      if (!el) { return; }
+      event.preventDefault();
+      api.toggle();
+    });
+    document.addEventListener('change', function (event) {
+      var el = event.target;
+      if (!el || !el.matches || !el.matches('[data-color-mode-option]')) { return; }
+      api.set(el.value);
+    });
+    sync({ mode: api.get(), effective: api.effective() });
+  }
+  initColorMode();
+
   /* 临时提示：服务端渲染的 flash 带 data-auto-dismiss="毫秒"，到点自动关闭；
      常驻提示（警告、范围说明）不写这个属性，保留到用户手动关闭。 */
   function initAutoDismiss() {

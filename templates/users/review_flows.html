@@ -32,10 +32,7 @@
 {% endif %}
 
 {% if not flows %}
-  <div class="card card-body text-center py-5">
-    <i class="bi bi-diagram-3 fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-0">暂无审核流程</h2>
-  </div>
+  {% include "partials/empty_state.html" with icon="bi-diagram-3" title="暂无审核流程" desc="可新建审核流程，为稿件配置多级审核步骤。" %}
 {% endif %}
 
 {% for flow in flows %}
@@ -52,7 +49,7 @@
       {% endif %}
       {% if flow.platform_rows %}
         {% for p in flow.platform_rows %}
-          <span class="badge app-badge-tint" style="background:{{ p.color }};" title="绑定平台">
+          <span class="badge app-badge-tint" style="--app-tint-base: {{ p.color }};" title="绑定平台">
             <i class="bi {{ p.icon }}" aria-hidden="true"></i>{{ p.name }}
           </span>
         {% endfor %}

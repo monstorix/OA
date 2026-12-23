@@ -42,7 +42,7 @@ def test_defaults_when_table_empty(db):
     assert siteconfig.site_logo() == ""
     assert siteconfig.site_theme() == ""
     assert siteconfig.login_bg_value() == ""
-    assert "gradient" in siteconfig.login_bg_css()
+    assert siteconfig.login_bg_css().startswith("#")
 
 
 def test_set_and_read_roundtrip(db):

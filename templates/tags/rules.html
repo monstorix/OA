@@ -100,11 +100,7 @@
       </table>
     </div>
   {% else %}
-    <div class="card card-body text-center py-5">
-      <i class="bi bi-magic fs-2xl fg-3" aria-hidden="true"></i>
-      <h2 class="h5 mt-3 mb-1">暂无归类规则</h2>
-      <p class="fg-3 mb-0">点击右上角「新增规则」，为平台或标签配置关键词与语义条件。</p>
-    </div>
+    {% include "partials/empty_state.html" with icon="bi-magic" title="暂无归类规则" desc="点击右上角「新增规则」，为平台或标签配置关键词与语义条件。" %}
   {% endif %}
 </section>
 

@@ -13,7 +13,7 @@
     var text = row.querySelector('[data-tag-preview-text]');
     if (!tag) { return; }
     if (text) { text.textContent = (nameInput && nameInput.value.trim()) || '标签预览'; }
-    if (colorSel) { tag.style.background = colorSel.value; }
+    if (colorSel) { tag.style.setProperty('--app-tint-base', colorSel.value); }
     if (kindSel) {
       var icon = tag.querySelector('i');
       if (icon) {

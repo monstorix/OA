@@ -199,36 +199,26 @@
         </table>
       </div>
     {% else %}
-      <div class="card card-body text-center py-5 mt-3">
-        <i class="bi bi-inbox fs-2xl fg-3" aria-hidden="true"></i>
-        {% if filter_note %}
-          <h2 class="h5 mt-3 mb-1">没有符合筛选条件的稿件</h2>
-          <p class="fg-3 mb-3">当前筛选：{{ filter_note }}</p>
-          <div>
-            <a class="btn-outline theme-secondary btn-sm" href="{% url 'docs_list' %}">
-              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>清除筛选
-            </a>
-          </div>
+      {% url 'docs_list' as docs_list_url %}
+      {% if filter_note %}
+        {% include "partials/empty_state.html" with icon="bi-inbox" title="没有符合筛选条件的稿件" desc=filter_note action_url=docs_list_url action_label="清除筛选" action_icon="bi-arrow-counterclockwise" spacing="mt-3" %}
+      {% elif list_scope == 'own' and list_scope_choices|length > 1 %}
+        {% url 'docs_new' as docs_new_url %}
+        {% if 'docs.create' in permissions %}
+          {% include "partials/empty_state.html" with icon="bi-inbox" title="暂无稿件" desc="默认仅显示本人稿件；可通过筛选器切换范围查看其他可阅读稿件。" action_url=docs_new_url action_label="上传稿件" action_icon="bi-upload" action_primary=True spacing="mt-3" %}
         {% else %}
-          <h2 class="h5 mt-3 mb-1">暂无稿件</h2>
-          <p class="fg-3 mb-3">
-            {% if list_scope == 'own' and list_scope_choices|length > 1 %}
-              默认仅显示本人稿件；可通过筛选器切换范围查看其他可阅读稿件。
-            {% elif 'docs.edit.any' not in permissions %}
-              暂无属于本人的稿件。
-            {% else %}
-              稿件库暂无稿件。
-            {% endif %}
-          </p>
-          {% if 'docs.create' in permissions %}
-            <div>
-              <a class="btn-solid theme-primary btn-sm" href="{% url 'docs_new' %}">
-                <i class="bi bi-upload me-1" aria-hidden="true"></i>上传稿件
-              </a>
-            </div>
-          {% endif %}
+          {% include "partials/empty_state.html" with icon="bi-inbox" title="暂无稿件" desc="默认仅显示本人稿件；可通过筛选器切换范围查看其他可阅读稿件。" spacing="mt-3" %}
         {% endif %}
-      </div>
+      {% elif 'docs.edit.any' not in permissions %}
+        {% include "partials/empty_state.html" with icon="bi-inbox" title="暂无稿件" desc="暂无属于本人的稿件。" spacing="mt-3" %}
+      {% else %}
+        {% url 'docs_new' as docs_new_url %}
+        {% if 'docs.create' in permissions %}
+          {% include "partials/empty_state.html" with icon="bi-inbox" title="暂无稿件" desc="稿件库暂无稿件。" action_url=docs_new_url action_label="上传稿件" action_icon="bi-upload" action_primary=True spacing="mt-3" %}
+        {% else %}
+          {% include "partials/empty_state.html" with icon="bi-inbox" title="暂无稿件" desc="稿件库暂无稿件。" spacing="mt-3" %}
+        {% endif %}
+      {% endif %}
     {% endif %}
   </section>
 

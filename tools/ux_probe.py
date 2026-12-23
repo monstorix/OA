@@ -36,6 +36,8 @@ django.setup()
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
+from core.auth import populate_session  # noqa: E402
+from core.models import OAUser  # noqa: E402
 from tools.target_user import admin_uid  # noqa: E402
 
 UID = admin_uid()
@@ -178,13 +180,14 @@ def main() -> int:
 
     os.makedirs(SHOTS, exist_ok=True)
     store = SessionStore()
-    store["uid"] = UID
+    populate_session(store, OAUser.objects.get(pk=UID))
     store.save()
 
     # 注意：不能把 stdout 接成 PIPE 又不读——runserver 的访问日志会把管道缓冲区写满，
     # 然后服务端会阻塞在 write 上，表现为「第 N 个页面开始永远加载不完」。
     server = subprocess.Popen(
-        [sys.executable, "manage.py", "runserver", str(PORT), "--noreload", "--verbosity", "0"],
+        [sys.executable, "manage.py", "runserver", str(PORT), "--noreload",
+         "--insecure", "--verbosity", "0"],
         cwd=V2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:

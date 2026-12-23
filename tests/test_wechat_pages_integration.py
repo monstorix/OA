@@ -65,11 +65,11 @@ def test_guide_renames_entry_and_shows_install_downloads(db):
     client = _client(user)
 
     entry = client.get(reverse("publish_guide"))
-    assert entry.status_code == 302
-    assert entry["Location"] == reverse("publish_styles")
+    assert entry.status_code == 200, "内容编发入口应直接展示扩展安装与连接指引，不再自动跳主题页"
     page = client.get(reverse("publish_guide") + "?guide=1")
     assert page.status_code == 200
     body = page.content.decode()
+    assert "内容编发" in entry.content.decode()
     assert "内容编发" in body
     assert "公众号排版" not in body
     assert "<details" in body
@@ -105,6 +105,7 @@ def test_guide_for_non_manager_has_no_theme_settings_redirect(db):
     assert "Firefox 扩展" in body
     assert reverse("publish_extension_download", args=["firefox"]) in body
     assert reverse("account_tokens") in body
+    assert reverse("publish_styles") not in body
 
 
 def test_legacy_wechat_paths_redirect_to_publish(db):
@@ -128,6 +129,12 @@ def test_wechat_nav_follows_rundown():
     keys = [item[0] for item in content["items"]]
     assert keys.index("publish_guide") > keys.index("rd_list")
     assert keys.index("publish_guide") > keys.index("scores")
+    # 编发主题作为可复用资源归入内容资源，不再挂在内容编发入口下
+    assert "publish_styles" not in entry[3]
+    resources = next(item for item in NAV_SECTIONS if item["key"] == "resources")
+    theme = next(item for item in resources["items"] if item[0] == "publish_styles")
+    assert theme[1] == "编发主题" and theme[2] == "bi-palette"
+    assert "publish_style_designer" in theme[3] and theme[4] == "templates.manage"
 
 
 def test_extension_download_is_packaged_and_patches_host_permissions(db):

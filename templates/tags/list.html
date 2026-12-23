@@ -65,7 +65,7 @@
             <td class="tag-preview-cell">
               <span id="prev{{ row.id }}"
                     class="badge app-badge-tint"
-                    style="background:{{ row.color }};" data-tag-preview>
+                    style="--app-tint-base: {{ row.color }};" data-tag-preview>
                 <i class="bi {% if row.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}" aria-hidden="true"></i><span data-tag-preview-text>{{ row.name }}</span>
               </span>
             </td>
@@ -131,24 +131,12 @@
   {% url 'tags_list' as page_url %}
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="个标签" %}
 {% else %}
-  <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-tags fs-2xl fg-3" aria-hidden="true"></i>
-    {% if kw %}
-      <h2 class="h5 mt-3 mb-1">没有符合条件的标签</h2>
-      <p class="fg-3 mb-3">未找到名称含「{{ kw }}」的标签，可更换关键字或清除条件后重试。</p>
-      <div><a class="btn-solid theme-primary btn-sm" href="{% url 'tags_list' %}">清除条件</a></div>
-    {% else %}
-      <h2 class="h5 mt-3 mb-1">暂无标签</h2>
-      <p class="fg-3 mb-3">新建第一个类型或专栏标签，或在「智能归类」中配置规则挂接旧稿。</p>
-      <div>
-        <button type="button" class="btn-solid theme-primary btn-sm"
-                data-bs-toggle="dialog" data-bs-target="#tagAddModal"
-                aria-haspopup="dialog" aria-controls="tagAddModal">
-          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建标签
-        </button>
-      </div>
-    {% endif %}
-  </div>
+  {% if kw %}
+    {% url 'tags_list' as tags_list_url %}
+    {% include "partials/empty_state.html" with icon="bi-tags" title="没有符合条件的标签" desc="未找到名称含「"|add:kw|add:"」的标签，可更换关键字或清除条件后重试。" action_url=tags_list_url action_label="清除条件" action_primary=True spacing="mt-4" %}
+  {% else %}
+    {% include "partials/empty_state.html" with icon="bi-tags" title="暂无标签" desc="新建第一个类型或专栏标签，或在「智能归类」中配置规则挂接旧稿。" action_modal_id="tagAddModal" action_label="新建标签" action_icon="bi-plus-lg" action_primary=True spacing="mt-4" %}
+  {% endif %}
 {% endif %}
 
 <dialog class="dialog dialog-scrollable" id="tagAddModal" aria-labelledby="tagAddModalLabel">
@@ -182,7 +170,7 @@
         <div class="col-12">
           <label class="form-label">预览</label>
           <div>
-            <span id="tagAddPreview" class="badge app-badge-tint" style="background:{{ palette.0.value }};">
+            <span id="tagAddPreview" class="badge app-badge-tint" style="--app-tint-base: {{ palette.0.value }};">
               <span id="tagAddPreviewText">标签预览</span>
             </span>
           </div>
@@ -211,7 +199,7 @@
     if (!preview) { return; }
     function refreshPreview() {
       if (previewText) { previewText.textContent = (nameInput && nameInput.value.trim()) || '标签预览'; }
-      preview.style.background = colorSel ? colorSel.value : '#E5ECF9';
+      preview.style.setProperty('--app-tint-base', colorSel ? colorSel.value : '#E5ECF9');
     }
     if (nameInput) { nameInput.addEventListener('input', refreshPreview); }
     if (colorSel) { colorSel.addEventListener('change', refreshPreview); }

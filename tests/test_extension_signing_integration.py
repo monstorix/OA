@@ -214,7 +214,7 @@ def test_firefox_download_triggers_signing_cache_and_unsigned_fallback(db, tmp_p
     assert len(_calls(log)) == 1
 
     guide = client.get(reverse("publish_guide") + "?guide=1").content.decode("utf-8")
-    assert "自动签名已启用" in guide
+    assert "Firefox 版会自动申请签名" in guide
     assert "fake-key-111" not in guide and "fake-secret-222" not in guide
 
     _group("grp_site_signer", {"site.manage"})
@@ -280,7 +280,7 @@ def test_signing_permission_error_failure_sanitization_and_unconfigured(db, tmp_
     names, _manifest = _zip_info(plain.content)
     assert "META-INF/cose.sig" not in names
     plain_guide = client.get(reverse("publish_guide") + "?guide=1").content.decode("utf-8")
-    assert "自动签名未配置" in plain_guide
+    assert "Firefox 当前提供未签名版本" in plain_guide
 
     _group("grp_site_signer2", {"site.manage"})
     admin = OAUser.objects.create(username="sign_site_admin2")

@@ -81,8 +81,8 @@
         </tr>
       {% empty %}
         <tr>
-          <td colspan="6" class="text-center py-4">
-            <p class="mb-0 fg-3">暂无静态令牌。可在此登记临时人名、单位名等固定值。</p>
+          <td colspan="6" class="p-0">
+            {% include "partials/empty_state.html" with compact=True icon="bi-collection" title="暂无静态令牌" desc="可在此登记临时人名、单位名等固定值。" %}
           </td>
         </tr>
       {% endfor %}

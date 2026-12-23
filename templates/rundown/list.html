@@ -274,28 +274,14 @@
     {% url 'rd_list' as rd_url %}
     {% include "partials/pagination_bs6.html" with page_url=rd_url page_base=page_base page=page total_pages=total_pages total=total unit="份" %}
   {% else %}
-    <div class="card card-body text-center py-5 mt-4">
-      <i class="bi bi-list-check fs-2xl fg-3" aria-hidden="true"></i>
-      {% if filter_active %}
-        <h2 class="h5 mt-3 mb-1">没有匹配的串联单</h2>
-        <p class="fg-3 mb-3">调整关键字、日期范围或栏目后再试。</p>
-        <div><a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_list' %}">清除筛选</a></div>
-      {% else %}
-        <h2 class="h5 mt-3 mb-1">暂无串联单</h2>
-        {% if 'rundown.edit' in permissions %}
-          <p class="fg-3 mb-3">用右上角「新建串联单」创建第一份编排。</p>
-          <div>
-            <button type="button" class="btn-solid theme-primary btn-sm"
-                    data-bs-toggle="dialog" data-bs-target="#rdCreateModal"
-                    aria-haspopup="dialog" aria-controls="rdCreateModal">
-              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建串联单
-            </button>
-          </div>
-        {% else %}
-          <p class="fg-3 mb-3">当前账号没有创建串联单的权限。</p>
-        {% endif %}
-      {% endif %}
-    </div>
+    {% url 'rd_list' as rd_list_url %}
+    {% if filter_active %}
+      {% include "partials/empty_state.html" with icon="bi-list-check" title="没有匹配的串联单" desc="调整关键字、日期范围或栏目后再试。" action_url=rd_list_url action_label="清除筛选" action_icon="bi-arrow-counterclockwise" spacing="mt-4" %}
+    {% elif 'rundown.edit' in permissions %}
+      {% include "partials/empty_state.html" with icon="bi-list-check" title="暂无串联单" desc="用右上角「新建串联单」创建第一份编排。" action_modal_id="rdCreateModal" action_label="新建串联单" action_icon="bi-plus-lg" spacing="mt-4" %}
+    {% else %}
+      {% include "partials/empty_state.html" with icon="bi-list-check" title="暂无串联单" desc="当前账号没有创建串联单的权限。" spacing="mt-4" %}
+    {% endif %}
   {% endif %}
 </section>
 

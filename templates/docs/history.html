@@ -21,6 +21,8 @@
 </header>
 
 <div class="doc-history-wrap">
+<div class="doc-history-layout">
+<div class="doc-history-main">
 <nav class="mb-3 doc-history-nav" aria-label="稿件记录分类">
   <ul class="nav nav-underline flex-wrap">
     <li class="nav-item">
@@ -116,12 +118,29 @@
     </ol>
   </section>
 {% else %}
-  <div class="card card-body text-center py-5 mt-2">
-    <i class="bi bi-clock-history fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-1">暂无{% if tab == 'review' %}审核{% elif tab == 'rev' %}修改{% else %}稿件{% endif %}记录</h2>
-    <p class="fg-3 mb-3">稿件通过审核或保存修改后，操作记录会按时间显示在这里。</p>
-    <a class="btn-outline theme-secondary btn-sm" href="{{ back_url }}">{{ back_label }}</a>
-  </div>
+  {% if tab == 'review' %}
+    {% include "partials/empty_state.html" with icon="bi-clock-history" title="暂无审核记录" desc="稿件通过审核或保存修改后，操作记录会按时间显示在这里。" action_url=back_url action_label=back_label spacing="mt-2" %}
+  {% elif tab == 'rev' %}
+    {% include "partials/empty_state.html" with icon="bi-clock-history" title="暂无修改记录" desc="稿件通过审核或保存修改后，操作记录会按时间显示在这里。" action_url=back_url action_label=back_label spacing="mt-2" %}
+  {% else %}
+    {% include "partials/empty_state.html" with icon="bi-clock-history" title="暂无稿件记录" desc="稿件通过审核或保存修改后，操作记录会按时间显示在这里。" action_url=back_url action_label=back_label spacing="mt-2" %}
+  {% endif %}
 {% endif %}
+</div>
+
+<aside class="doc-history-aside" aria-label="记录概览">
+  <section class="card card-body">
+    <h2 class="h6 mb-2">记录概览</h2>
+    <div class="doc-history-meta"><span>当前版本</span><strong>v{{ base_ver }}</strong></div>
+    <div class="doc-history-meta"><span>全部记录</span><strong>{{ history_total }}</strong></div>
+    <div class="doc-history-meta"><span>审核记录</span><strong>{{ review_total }}</strong></div>
+    <div class="doc-history-meta"><span>修改记录</span><strong>{{ revision_total }}</strong></div>
+    <div class="doc-history-meta"><span>当前筛选</span><strong>{{ tab_total }}</strong></div>
+    <a class="btn-outline theme-secondary btn-sm w-100 mt-3" href="{{ back_url }}">
+      <i class="bi {% if can_edit %}bi-pencil-square{% else %}bi-book{% endif %} me-1" aria-hidden="true"></i>{{ back_label }}
+    </a>
+  </section>
+</aside>
+</div>
 </div>
 {% endblock %}

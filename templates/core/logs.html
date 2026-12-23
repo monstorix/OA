@@ -38,13 +38,15 @@
     </select>
     <input class="form-control form-control-sm w-auto" type="text" name="actor" value="{{ actor }}"
            placeholder="操作人" aria-label="按操作人筛选">
-    <div class="d-flex flex-wrap align-items-center gap-1">
+    <div class="app-toolbar-range">
       <label class="form-label small mb-0 text-nowrap" for="logFrom">日期</label>
-      <input class="form-control form-control-sm max-w-11" type="date" id="logFrom" name="from"
-             value="{{ date_from }}" aria-label="起始日期">
-      <span class="fg-3 small">至</span>
-      <input class="form-control form-control-sm max-w-11" type="date" id="logTo" name="to"
-             value="{{ date_to }}" aria-label="结束日期">
+      <div class="app-toolbar-range-fields">
+        <input class="form-control form-control-sm" type="date" id="logFrom" name="from"
+               value="{{ date_from }}" aria-label="起始日期">
+        <span class="fg-3 small">至</span>
+        <input class="form-control form-control-sm" type="date" id="logTo" name="to"
+               value="{{ date_to }}" aria-label="结束日期">
+      </div>
     </div>
     {% if has_filter %}
       <a class="btn-text theme-secondary btn-sm ms-auto" href="{{ page_url }}">清除条件</a>

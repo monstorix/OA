@@ -100,16 +100,8 @@
     </div>
   </section>
 {% else %}
-  <div class="card card-body text-center py-5 mt-4">
-    <i class="bi bi-layout-text-window fs-2xl fg-3" aria-hidden="true"></i>
-    <h2 class="h5 mt-3 mb-1">暂无表单类型</h2>
-    <p class="fg-3 mb-3">请先新建「数据源 + 模板集合」，再上传办公软件制作的版式文件（DOCX/ODT、XLSX/ODS）。</p>
-    <div>
-      <a class="btn-solid theme-primary btn-sm" href="{% url 'templates' %}?new_type=1">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建表单类型
-      </a>
-    </div>
-  </div>
+  {% url 'templates' as templates_url %}
+  {% include "partials/empty_state.html" with icon="bi-layout-text-window" title="暂无表单类型" desc="请先新建「数据源 + 模板集合」，再上传办公软件制作的版式文件（DOCX/ODT、XLSX/ODS）。" action_url=templates_url|add:"?new_type=1" action_label="新建表单类型" action_icon="bi-plus-lg" action_primary=True spacing="mt-4" %}
 {% endif %}
 
 <section class="mt-3">

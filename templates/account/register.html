@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="auth-page d-flex align-items-center justify-content-center min-vh-100 min-dvh-100{% if login_bg_dark %} auth-page--dark{% endif %}"
-     style="background: {{ login_bg_css }};">
+     style="--login-bg: {{ login_bg_css }}; --login-bg-dark: {{ login_bg_css_dark }};">
   <div class="auth-card w-100">
     <div class="auth-brand">
       {% if site_logo %}<img src="{{ site_logo }}" alt="{{ site_name }}">{% else %}<i class="bi bi-broadcast auth-brand-icon" aria-hidden="true"></i>{% endif %}

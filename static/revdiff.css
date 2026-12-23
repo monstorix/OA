@@ -9,21 +9,21 @@
   word-break: break-word;
   max-height: 420px;
   overflow-y: auto;
-  background: #fafbfd;
-  border: 1px solid #e3ebf7;
-  border-radius: 4px;
+  background: light-dark(#fafbfd, #161b22);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--ui-radius-sm);
   padding: 10px 12px;
   font-size: 0.95rem;
 }
 .rev-diff del {
-  background: #fde8e8;
-  color: #c0392b;
+  background: light-dark(#fde8e8, #4a1f1f);
+  color: light-dark(#c0392b, #f6a6a0);
   text-decoration: line-through;
   padding: 0 2px;
 }
 .rev-diff ins {
-  background: #e2f5e9;
-  color: #1e7e46;
+  background: light-dark(#e2f5e9, #173a28);
+  color: light-dark(#1e7e46, #7ddba0);
   text-decoration: none;
   padding: 0 2px;
 }
@@ -33,7 +33,7 @@
   margin: 4px 0;
   padding: 2px 6px;
   border-left: 3px solid var(--bs-primary-base);
-  background: #f2f6fd;
+  background: light-dark(#f2f6fd, #172334);
   color: var(--bs-fg-2);
   font-size: 0.875rem;
 }
@@ -45,7 +45,7 @@
 /* 编辑页修改记录列表 */
 .rev-list .rev-item {
   padding: 8px 0;
-  border-bottom: 1px solid #eef2f8;
+  border-bottom: 1px solid var(--bs-border-color);
 }
 .rev-list .rev-item:last-child {
   border-bottom: none;

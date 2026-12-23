@@ -74,7 +74,8 @@ django.setup()
 from django.conf import settings  # noqa: E402
 from django.contrib.sessions.backends.signed_cookies import SessionStore  # noqa: E402
 
-from core.models import Doc, DocRevision, Rundown  # noqa: E402
+from core.auth import populate_session  # noqa: E402
+from core.models import Doc, DocRevision, OAUser, Rundown  # noqa: E402
 from tools.target_user import admin_uid  # noqa: E402
 
 UID = admin_uid()
@@ -701,7 +702,7 @@ def main() -> int:
 
     print("目标：%s" % describe_target(TARGET_LABEL, TARGET_PATH, TARGET_CONF))
     store = SessionStore()
-    store["uid"] = UID
+    populate_session(store, OAUser.objects.get(pk=UID))
     store.save()
 
     # 修订浮层仅在存在修订记录时渲染：没有就临时造一条，finally 里删掉。
@@ -727,7 +728,8 @@ def main() -> int:
     # 不能接 PIPE 又不读：runserver 的访问日志会写满管道缓冲区并阻塞服务端，
     # 表现为「跑到某一步页面就再也不返回」。
     server = subprocess.Popen(
-        [sys.executable, "manage.py", "runserver", str(PORT), "--noreload", "--verbosity", "0"],
+        [sys.executable, "manage.py", "runserver", str(PORT), "--noreload",
+         "--insecure", "--verbosity", "0"],
         cwd=V2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:

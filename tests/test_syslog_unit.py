@@ -34,11 +34,12 @@ def test_decorate_fills_display_fields_and_actor_fallback():
     assert named.actor_display == "张三"
 
 
-def test_system_nav_has_logs_entry_guarded_by_sysinfo():
+def test_system_nav_folds_logs_into_manage_home_guarded_by_sysinfo():
     system = next(sec for sec in NAV_SECTIONS if sec["key"] == "system")
-    entry = next(item for item in system["items"] if item[0] == "system_logs")
-    assert entry[1] == "系统日志"
-    assert entry[2] == "bi-journal-text"
+    assert not any(item[0] == "system_logs" for item in system["items"]), \
+        "系统日志应作为管理概览的下钻子页，不再单独占用主导航"
+    entry = next(item for item in system["items"] if item[0] == "manage_home")
+    assert entry[1] == "管理概览" and entry[2] == "bi-speedometer2"
     assert "system_logs" in entry[3]
     assert entry[4] == "sysinfo.view"
 

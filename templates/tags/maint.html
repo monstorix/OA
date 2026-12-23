@@ -46,7 +46,7 @@
       {% for p in platforms %}
         <tr>
           <td class="maint-platform-cell">
-            <span class="badge app-badge-tint" style="background:{{ p.color }};">
+            <span class="badge app-badge-tint" style="--app-tint-base: {{ p.color }};">
               <i class="bi {{ p.icon }}" aria-hidden="true"></i>{{ p.name }}
             </span>
             {% if p.is_default %}<span class="badge badge-subtle theme-info ms-1">默认</span>{% endif %}

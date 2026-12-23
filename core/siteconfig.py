@@ -45,14 +45,14 @@ _TTL = 60
 
 # 登录页预设背景（不依赖图片文件；没有上传背景时用默认那套）
 PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
-    "blue": ("天蓝", "linear-gradient(155deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%)"),
-    "sky": ("晨雾蓝", "linear-gradient(155deg,#eef6ff 0%,#d7e9ff 48%,#bcd8f7 100%)"),
-    "ink": ("墨色", "linear-gradient(155deg,#243449 0%,#141c2b 60%,#0b1020 100%)"),
-    "warm": ("暖阳", "linear-gradient(155deg,#fff8ef 0%,#ffe9cf 55%,#ffd9ae 100%)"),
-    "paper": ("新闻纸", "linear-gradient(155deg,#f8f8f6 0%,#ecebe5 100%)"),
+    "blue": ("墨蓝", "#243b53"),
+    "sky": ("晨雾蓝", "#edf2f7"),
+    "ink": ("墨色", "#1f2937"),
+    "warm": ("暖阳", "#f3ebe0"),
+    "paper": ("新闻纸", "#f4f3ef"),
 }
 DEFAULT_PRESET = "blue"
-# 深色登录背景：品牌文字需要反白（天蓝/墨色；图片背景统一按偏暗处理）
+# 深色登录背景：品牌文字需要反白（墨蓝/墨色；图片背景统一按偏暗处理）
 from core.themes import DARK_NAV as _DARK_NAV  # noqa: E402
 
 
@@ -138,6 +138,19 @@ def _bg_css(value: str) -> str:
 def login_bg_css() -> str:
     """登录页背景的 CSS 值（渐变或图片），总能返回一个可用值。"""
     return _bg_css(login_bg_value())
+
+
+def login_bg_css_dark() -> str:
+    """暗色模式下的登录背景：预设色改用对应主题的深色导航底，图片保持原样。"""
+    from core.themes import DEFAULT, THEMES
+
+    value = login_bg_value()
+    if value.startswith("preset:"):
+        name = value.split(":", 1)[1].strip()
+        return THEMES.get(name, THEMES[DEFAULT])["dark"]["gradient"]
+    if value.startswith(("/media/", "http://", "https://")):
+        return _bg_css(value)
+    return THEMES[DEFAULT]["dark"]["gradient"]
 
 
 def _bg_kind(value: str) -> tuple[str, str]:

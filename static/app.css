@@ -3,17 +3,45 @@
    命名统一使用 app-*，与旧站 css/site.css 的页面类保持隔离。 */
 
 :root {
+  /* ---------- 设计系统尺度令牌（Refactoring UI 整改基线）----------
+     字号：核心界面文字不低于 12px；辅助信息通过颜色/字重弱化，不再继续缩小。
+     间距/圆角/阴影统一从以下令牌取值，新样式不要再定义页面私有尺度。 */
+  --ui-font-xs: .75rem;
+  --ui-font-sm: .8125rem;
+  --ui-font-base: .875rem;
+  --ui-font-md: .9375rem;
+  --ui-font-lg: 1rem;
+  --ui-font-xl: 1.25rem;
+  --ui-font-2xl: 1.5rem;
+  --ui-space-1: .25rem;
+  --ui-space-2: .5rem;
+  --ui-space-3: .75rem;
+  --ui-space-4: 1rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-8: 2rem;
+  --ui-space-12: 3rem;
+  --ui-radius-sm: .25rem;
+  --ui-radius-md: .375rem;
+  --ui-radius-lg: .5rem;
+  --ui-radius-pill: 999px;
+  --ui-shadow-overlay: 0 8px 24px rgba(15, 23, 42, .12);
+
   /* 品牌主色：按 Bootstrap 6 Alpha2 标准方式覆盖主题色变量（等价于 Sass 的 $theme-colors 覆盖，
      无需重编译）。--bs-theme-* 派生量供 .btn-solid/.btn-outline/.badge/.alert theme-primary 使用 */
-  --bs-primary-base: #1d5caf;
-  --bs-primary-bg: #1d5caf;
-  --bs-primary-fg: #1d5caf;
-  --bs-primary-fg-emphasis: #164a8c;
-  --bs-primary-bg-subtle: #e8eff9;
-  --bs-primary-bg-muted: #d5e2f5;
-  --bs-primary-border: #b9cfe9;
-  --bs-primary-focus-ring: rgba(29, 92, 175, .35);
-  --bs-primary-contrast: #fff;
+  /* 明暗两套值由 BS6 原生 light-dark() 根据 color-scheme 解析；
+     暗色下链接/图标用更亮的强调色，实心底仍保持白字可读。 */
+  --bs-primary-base: light-dark(#243b53, #9cc5ec);
+  --bs-primary-bg: light-dark(#243b53, #2f5f88);
+  --bs-primary-fg: light-dark(#243b53, #9cc5ec);
+  --bs-primary-fg-emphasis: light-dark(#17293a, #c7dcf2);
+  --bs-primary-bg-subtle: light-dark(#e8edf3, #1b2d3e);
+  --bs-primary-bg-muted: light-dark(#d5e0ea, #243a50);
+  --bs-primary-border: light-dark(#b9c7d4, #3d5a75);
+  --bs-primary-focus-ring: light-dark(rgba(36, 59, 83, .35), rgba(120, 170, 220, .45));
+  --bs-primary-contrast: light-dark(#fff, #fff);
+
+  /* BS6 暗色下三级文字 gray-500 在页面底上为 4.46:1（差 0.04），略提亮到 AA 以上 */
+  --bs-fg-3: light-dark(var(--bs-gray-600), #99a3ad);
 
   /* ---------- 项目语义别名（表面/边框/静音文字）----------
      统一映射到 BS6 原生令牌：随 5 套配色主题自动适配。
@@ -22,6 +50,25 @@
   --app-surface: var(--bs-bg-body);
   --app-surface-muted: var(--bs-bg-3);
   --app-border: var(--bs-border-color);
+  /* 色彩语义层（亮/暗由 BS6 color-scheme 与 light-dark() 决定）：
+     画布 / 卡片 / 抬升层 / 静音层 + 三级文字 + 描边 + 强调色角色。
+     业务样式只引用这些角色或 BS6 令牌，禁止再写死浅色十六进制。 */
+  --app-bg-canvas: var(--bs-bg-body);
+  --app-bg-surface: var(--bs-bg-1);
+  --app-bg-raised: var(--bs-bg-2);
+  --app-bg-muted: var(--bs-bg-3);
+  --app-fg-default: var(--bs-fg-1);
+  --app-fg-secondary: var(--bs-fg-2);
+  --app-fg-muted: var(--bs-fg-3);
+  --app-border-subtle: var(--bs-border-color);
+  --app-border-strong: light-dark(var(--bs-gray-400), var(--bs-gray-600));
+  --app-accent-fg: var(--bs-primary-fg);
+  --app-accent-bg: var(--bs-primary-bg);
+  --app-accent-contrast: var(--bs-primary-contrast);
+  --app-accent-subtle: var(--bs-primary-bg-subtle);
+  --app-accent-border: var(--bs-primary-border);
+  /* 数据驱动芯片的默认基色；具体标签/平台在模板内联覆盖 --app-tint-base */
+  --app-tint-base: #e5ecf9;
   /* ---------- 语义色：对比度修正 ----------
      BS6 Alpha2 的 success/danger/warning/info 默认取 500/600 级：
      · 做实心底配白字：success 只有 2.82:1、danger 4.42:1；
@@ -29,22 +76,43 @@
      这里按「实心底下沉到 700、浅底文字下沉到 800/900」重定标尺，
      实测全部 ≥ 4.5:1（工具：tools/a11y_audit.py）。
      注意：黄色亮度高，实心仍用 500 底 + 深色字，只把「文字色」下沉。 */
-  --bs-success-bg: var(--bs-green-700);
-  --bs-success-fg: var(--bs-green-700);
-  --bs-success-border: var(--bs-green-700);
-  --bs-danger-bg: var(--bs-red-700);
-  --bs-danger-fg: var(--bs-red-700);
-  --bs-danger-border: var(--bs-red-700);
-  --bs-warning-fg: var(--bs-yellow-800);
-  --bs-warning-border: var(--bs-yellow-800);
-  --bs-info-fg: var(--bs-cyan-700);
-  --bs-info-border: var(--bs-cyan-700);
+  --bs-success-bg: light-dark(var(--bs-green-700), var(--bs-green-600));
+  --bs-success-fg: light-dark(var(--bs-green-700), var(--bs-green-300));
+  --bs-success-border: light-dark(var(--bs-green-700), var(--bs-green-400));
+  --bs-danger-bg: light-dark(var(--bs-red-700), var(--bs-red-600));
+  --bs-danger-fg: light-dark(var(--bs-red-700), var(--bs-red-300));
+  --bs-danger-border: light-dark(var(--bs-red-700), var(--bs-red-400));
+  --bs-warning-fg: light-dark(var(--bs-yellow-800), var(--bs-yellow-300));
+  --bs-warning-border: light-dark(var(--bs-yellow-800), var(--bs-yellow-400));
+  --bs-info-fg: light-dark(var(--bs-cyan-700), var(--bs-cyan-300));
+  --bs-info-border: light-dark(var(--bs-cyan-700), var(--bs-cyan-400));
 
-  /* 主导航天蓝渐变：沿用旧站 install.css 的品牌渐变 */
-  --app-navbar-gradient: linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%);
+  /* 默认导航底色：正式克制的单一墨蓝；暗色下用更深一档，保持导航与页面层次 */
+  --app-navbar-gradient: light-dark(#243b53, #12263a);
 
   /* 兼容别名：既有规则里的 --app-accent 统一指向主题基色 */
   --app-accent: var(--bs-primary-base);
+}
+
+
+/* 富文本编辑器（wangEditor）自身通过 --w-e-* 变量控制工具栏与正文纸面；
+   暗色下覆盖为 BS6 表面/文字令牌，避免编辑区仍是刺眼白底。 */
+html[data-bs-theme="dark"] {
+  --w-e-textarea-bg-color: var(--bs-bg-body);
+  --w-e-textarea-color: var(--bs-fg-1);
+  --w-e-textarea-border-color: var(--bs-border-color);
+  --w-e-textarea-slight-bg-color: var(--bs-bg-3);
+  --w-e-textarea-slight-border-color: var(--bs-border-color);
+  --w-e-textarea-slight-color: var(--bs-fg-2);
+  --w-e-toolbar-bg-color: var(--bs-bg-1);
+  --w-e-toolbar-color: var(--bs-fg-2);
+  --w-e-toolbar-active-bg-color: var(--bs-bg-3);
+  --w-e-toolbar-active-color: var(--bs-fg-1);
+  --w-e-toolbar-border-color: var(--bs-border-color);
+  --w-e-toolbar-disabled-color: var(--bs-fg-3);
+  --w-e-modal-button-bg-color: var(--bs-bg-2);
+  --w-e-modal-button-border-color: var(--bs-border-color);
+  --w-e-textarea-handler-bg-color: var(--bs-primary-bg);
 }
 
 /* ---------- 0. 两级导航：主栏（分组）+ 组内子栏 ---------- */
@@ -90,22 +158,26 @@
   background: var(--app-nav-outline-hover, rgba(255, 255, 255, .16));
   border-color: var(--app-nav-outline-border-hover, rgba(255, 255, 255, .6));
 }
+/* 主栏按钮用白色胶囊 + 主色文字：当主题主色与导航底色同源（如墨蓝）时，
+   实心主色按钮会融进导航背景，白底主色字才能保留可点击形状。 */
+/* 亮色下用白底主色字；暗色下改为实心强调色 + 白字，避免深色导航上出现亮白块 */
 .app-navbar .btn-solid.theme-primary {
-  color: var(--bs-primary-contrast);
-  background: var(--bs-primary-bg);
-  border-color: var(--bs-primary-bg);
+  color: light-dark(var(--bs-primary-bg), var(--bs-primary-contrast));
+  background: light-dark(#fff, var(--bs-primary-bg));
+  border-color: light-dark(rgba(0, 0, 0, .08), var(--bs-primary-border));
 }
 .app-navbar .btn-solid.theme-primary:hover {
-  color: var(--bs-primary-contrast);
-  background: var(--bs-primary-bg-muted);
-  border-color: var(--bs-primary-bg-muted);
+  color: light-dark(var(--bs-primary-fg-emphasis), var(--bs-primary-contrast));
+  background: light-dark(var(--bs-bg-2), color-mix(in srgb, var(--bs-primary-bg) 88%, #fff));
+  border-color: var(--bs-border-color);
 }
+.app-color-mode-toggle .bi { font-size: 1.05rem; }
 .app-nav-top { gap: .15rem; }
 .app-nav-top .nav-link {
   display: inline-flex;
   align-items: center;
   padding: .45rem .75rem;
-  border-radius: .4rem;
+  border-radius: var(--ui-radius-md);
   color: var(--app-nav-fg, #fff);
   opacity: .9;
   font-size: .95rem;
@@ -145,19 +217,16 @@
 }
 .app-subnav .nav-link:hover,
 .app-subnav .nav-link:focus {
-  color: var(--bs-primary-base);
+  color: var(--app-accent-fg);
   background: none;
 }
 .app-subnav .nav-link.active {
-  color: var(--bs-primary-base);
+  color: var(--app-accent-fg);
   font-weight: 600;
   background: none;
 }
 /* 让指示条更粗一点，与 1px 的分隔线区分开 */
 .app-subnav { --bs-nav-underline-border-width: .15rem; }
-@media (width < 576px) {
-  .app-subnav { top: 3.2rem; }
-}
 
 /* 抽屉里的分组标题 */
 .app-menu-label {
@@ -166,6 +235,57 @@
   font-size: .75rem;
   letter-spacing: .08em;
   text-transform: uppercase;
+}
+
+/* 移动端底部核心导航：3 个高频业务入口 + 我的；更多入口仍在顶部抽屉。 */
+.app-mobile-nav { display: none; }
+@media (width < 576px) {
+  .app-mobile-nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 1024;
+    display: flex;
+    align-items: stretch;
+    gap: .25rem;
+    padding: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom));
+    background: var(--bs-bg-body);
+    border-top: 1px solid var(--bs-border-color);
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, .08);
+  }
+  .app-mobile-nav-item {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .1rem;
+    border-radius: var(--ui-radius-md);
+    color: var(--bs-fg-3);
+    font-size: var(--ui-font-xs);
+    font-weight: 500;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  .app-mobile-nav-item.active {
+    color: var(--bs-primary-base);
+    font-weight: 600;
+    background: var(--bs-primary-bg-subtle);
+  }
+  .app-mobile-nav-icon {
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+  .app-mobile-nav-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  body:has(.app-mobile-nav) {
+    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
 }
 
 /* 模板行定义表格的标签列：中性浅底（BS6 移除了 table-light，此处按项目令牌补位） */
@@ -256,7 +376,7 @@ main { overflow-x: clip; }
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  border-radius: .35rem;
+  border-radius: var(--ui-radius-md);
   color: inherit;
 }
 .app-page-back:hover { background: var(--bs-bg-3); }
@@ -279,7 +399,7 @@ main { overflow-x: clip; }
   margin-bottom: 1rem;
   background: var(--bs-bg-body);
   border: 1px solid var(--bs-border-color);
-  border-radius: .75rem;
+  border-radius: var(--bs-radius-7);
 }
 .app-search-hero-input .form-control { font-size: 1.05rem; }
 .app-search-hero-input .input-group-text {
@@ -315,6 +435,41 @@ main { overflow-x: clip; }
 }
 
 /* ---------- 1.6 通用工具栏（列表页统一版式）---------- */
+.app-toolbar-main > :not(.app-toolbar-search) { flex-shrink: 0; }
+.app-toolbar-range {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.app-toolbar-range-fields {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-toolbar-range-fields input[type="date"] {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+  width: auto;
+  max-width: 10rem;
+}
+@media (width < 576px) {
+  .app-toolbar-range { flex: 1 1 100%; }
+  .app-toolbar-range-fields input[type="date"] { flex: 1 1 0; max-width: none; }
+  /* 四段状态筛选在 360px 下原先宽 361px 被裁切：窄屏改为等分整行。 */
+  .app-filter-group { display: flex; width: 100%; }
+  .app-filter-group > * {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: .35rem;
+    white-space: nowrap;
+    justify-content: center;
+  }
+  .app-filter-group > * .badge { margin-inline-start: .25rem !important; }
+}
 /* 结构：主行（搜索框 + 高级筛选按钮 + 已生效条件）+ 折叠区（其余筛选项）。
    与检索页同源，只是搜索框尺寸小一号、更紧凑。 */
 .app-toolbar {
@@ -322,7 +477,7 @@ main { overflow-x: clip; }
   margin-bottom: .85rem;
   background: var(--bs-bg-body);
   border: 1px solid var(--bs-border-color);
-  border-radius: .6rem;
+  border-radius: var(--bs-radius-6);
 }
 .app-toolbar-main {
   display: flex;
@@ -356,8 +511,8 @@ main { overflow-x: clip; }
   align-items: center;
 }
 .app-adv-btn .badge {
-  background: var(--bs-primary-base);
-  color: #fff;
+  background: var(--bs-primary-bg);
+  color: var(--bs-primary-contrast);
   font-weight: 500;
   margin-left: .25rem;
 }
@@ -410,7 +565,7 @@ main { overflow-x: clip; }
   padding: .6rem .85rem;
   background: var(--app-surface);
   border: 1px solid var(--app-border);
-  border-radius: .5rem;
+  border-radius: var(--ui-radius-lg);
   box-shadow: 0 -.35rem 1rem rgba(0, 0, 0, .08);
 }
 
@@ -525,10 +680,10 @@ main { overflow-x: clip; }
   min-width: 1.15rem;
   height: 1.15rem;
   padding: 0 .2rem;
-  border-radius: .2rem;
+  border-radius: var(--bs-radius-2);
   background: var(--bs-bg-2);
   color: var(--bs-fg-3);
-  font-size: .7rem;
+  font-size: var(--ui-font-xs, .75rem);
   flex-shrink: 0;
 }
 
@@ -594,29 +749,74 @@ main { overflow-x: clip; }
 /* 检索命中高亮：默认 yellow 太重，压成品牌浅底 */
 .app-table mark {
   padding: 0 .15em;
-  border-radius: .15rem;
-  background: #fff3bf;
+  border-radius: var(--bs-radius-1);
+  background: light-dark(#fff3bf, #55460f);
   color: inherit;
 }
 
 /* 单元格内的徽标组：统一 4px 间距，避免多个 me-1 叠加造成的挤压 */
 .app-cell-tags { display: flex; flex-wrap: wrap; gap: .25rem; }
 
-/* 动态底色的平台/标签芯片：编辑页与各列表页共用同一套尺寸、圆角与字号；
-   底色来自数据库浅色板，文字统一深色；描边由文字色低透明度叠加，不依赖
-   具体色值即可在任何浅底色上形成柔和边界。 */
+/* 动态底色的平台/标签芯片：模板只提供 --app-tint-base（数据库浅色板），
+   明暗两态的填充/文字/描边都由 CSS 从该基色派生：
+   · 亮色：保留基色底 + 基色混合深字（与旧版视觉一致）；
+   · 暗色：基色 22% 融入卡片表面得到深色芯片，文字用基色 78% 提亮，
+     任何标签色都不再在暗色页面里变成刺眼的浅色药丸。 */
 .app-badge-tint {
   --bs-badge-gap: .25rem;
   --bs-badge-padding-x: .5rem;
   --bs-badge-padding-y: .1875rem;
   --bs-badge-font-size: .8125rem;
   --bs-badge-font-weight: 500;
-  --bs-badge-border-radius: .5rem;
+  --bs-badge-border-radius: var(--ui-radius-lg);
   min-height: 1.75rem;
   line-height: 1.25;
-  color: var(--bs-fg-1);
-  border-color: color-mix(in srgb, currentColor 16%, transparent);
+  background-color: light-dark(
+    var(--app-tint-base, #e5ecf9),
+    color-mix(in srgb, var(--app-tint-base, #e5ecf9) 22%, var(--bs-bg-2))
+  );
+  color: light-dark(
+    color-mix(in srgb, var(--app-tint-base, #e5ecf9) 18%, #111827),
+    color-mix(in srgb, var(--app-tint-base, #e5ecf9) 78%, #fff)
+  );
+  border-color: light-dark(
+    color-mix(in srgb, var(--app-tint-base, #e5ecf9) 70%, #64748b),
+    color-mix(in srgb, var(--app-tint-base, #e5ecf9) 38%, transparent)
+  );
 }
+
+/* 管理概览「待关注」卡片：只呈现运行关注点与处理入口，不再做总入口九宫格 */
+.app-attention-card {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: .75rem;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  border-left: 3px solid var(--app-attention-tone, var(--bs-border-color));
+}
+.app-attention-card--link:hover,
+.app-attention-card--link:focus-visible {
+  color: inherit;
+  text-decoration: none;
+  border-color: var(--bs-primary-border);
+  border-left-color: var(--app-attention-tone, var(--bs-primary-base));
+  background: var(--bs-bg-2);
+}
+.app-attention-card--warning { --app-attention-tone: var(--bs-warning-fg); }
+.app-attention-card--info { --app-attention-tone: var(--bs-info-fg); }
+.app-attention-card--danger { --app-attention-tone: var(--bs-danger-fg); }
+.app-attention-card--success { --app-attention-tone: var(--bs-success-fg); }
+.app-attention-card .app-settings-icon { flex: 0 0 auto; }
+.app-attention-value {
+  font-size: var(--ui-font-2xl);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--app-attention-tone, var(--bs-fg-1));
+  font-variant-numeric: tabular-nums;
+}
+.app-attention-arrow { color: var(--bs-fg-3); margin-left: auto; }
 
 /* ---------- 3. 管理中心分组卡片 ---------- */
 /* ---------- 4. 表格行内编辑 ---------- */
@@ -665,7 +865,17 @@ main { overflow-x: clip; }
 /* 主内容区：短页时吸收剩余高度（把页脚顶到底部），长页时**不收缩**。
    只写 flex-grow 不够：body 被 100vh 限高时，长页面的 main 会被压回视口高，
    内容溢出到页脚下面（已实测：main 744 / body 900 / 页面 1170）。 */
-.app-main { flex: 1 0 auto; }
+.app-main {
+  flex: 1 0 auto;
+  width: 100%;
+  padding: 1.25rem 1rem;
+}
+/* 页面边距统一走项目令牌，不再用 BS6 的 py-4/px-4（分别只有 .75rem/.75rem）
+   或给主区加 max-width：宽屏下会把列表容器压到 1408px，导致 >=1536/>=1700
+   的列与标签分档永远无法触发，站点设置页还会比其它页面多出两侧留白。 */
+@media (width >= 768px) {
+  .app-main { padding: 1.5rem; }
+}
 
 /* ---------- 品牌：Logo / 登录背景 ---------- */
 .app-navbar .app-brand-logo { height: 1.75rem; width: auto; display: block; }
@@ -751,7 +961,8 @@ main { overflow-x: clip; }
   height: 3.25rem;
   padding: 0 .9rem;
   border-radius: var(--bs-radius-4);
-  color: #fff;
+  background: light-dark(var(--preview-bg, #243b53), var(--preview-bg-dark, #12263a));
+  color: light-dark(var(--preview-fg, #fff), var(--preview-fg-dark, #fff));
   overflow: hidden;
 }
 .app-theme-preview-brand {
@@ -769,8 +980,10 @@ main { overflow-x: clip; }
   gap: .35rem;
   flex-shrink: 0;
   padding: .2rem .65rem;
-  border-radius: .35rem;
-  background: #fff;
+  border: 1px solid light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .18));
+  border-radius: var(--ui-radius-md);
+  background: light-dark(#fff, var(--preview-btn-dark, var(--bs-primary-bg)));
+  color: light-dark(var(--preview-btn, #243b53), #fff);
   font-size: .8rem;
   font-weight: 600;
 }
@@ -783,6 +996,10 @@ main { overflow-x: clip; }
   align-items: center;
   justify-content: center;
   padding: 2rem 1rem;
+  background: var(--login-bg, var(--bs-bg-body));
+}
+html[data-bs-theme="dark"] .auth-page {
+  background: var(--login-bg-dark, var(--bs-bg-body));
 }
 .auth-card { width: 100%; max-width: 24rem; }
 .auth-brand { text-align: center; margin-bottom: 1rem; }
@@ -790,12 +1007,18 @@ main { overflow-x: clip; }
 .auth-brand .auth-brand-icon { font-size: 2rem; color: var(--bs-primary-base); }
 /* 深色背景（天蓝/墨色/自定义图片）：品牌文字反白，用文字阴影保证可读 */
 .auth-page--dark .auth-brand,
-.auth-page--dark .auth-brand h1 { color: #fff; }
-.auth-page--dark .auth-brand .auth-brand-icon { color: #fff; }
+.auth-page--dark .auth-brand h1,
+html[data-bs-theme="dark"] .auth-brand,
+html[data-bs-theme="dark"] .auth-brand h1 { color: #fff; }
+.auth-page--dark .auth-brand .auth-brand-icon,
+html[data-bs-theme="dark"] .auth-brand .auth-brand-icon { color: #fff; }
 /* 深色背景不再加半透明底板：品牌区用文字阴影保证可读，观感与页面融为一体 */
 .auth-page--dark .auth-brand h1,
 .auth-page--dark .auth-brand .auth-brand-icon,
-.auth-page--dark .auth-brand img {
+.auth-page--dark .auth-brand img,
+html[data-bs-theme="dark"] .auth-brand h1,
+html[data-bs-theme="dark"] .auth-brand .auth-brand-icon,
+html[data-bs-theme="dark"] .auth-brand img {
   text-shadow: 0 1px 4px rgba(0, 0, 0, .55);
 }
 
@@ -818,12 +1041,12 @@ main { overflow-x: clip; }
 }
 /* 编辑页把剩余视口高度交给编辑器（旧站 footer 撤掉后，底部不能再留一条空白）：
    编辑区随窗口变高，页面刚好一屏，页脚贴底。
-   13.5rem = 主栏 3.4 + 子栏 2.6 + 页头 ~2.8 + 页脚 2.1 + 主区 padding 2.6（实测值）。 */
+   14rem = 主栏 3.4 + 子栏 2.6 + 页头 ~2.8 + 页脚 2.1 + 主区 padding 3.0（实测值）。 */
 .doc-edit {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 13.5rem);
-  min-height: calc(100dvh - 13.5rem);
+  min-height: calc(100vh - 14rem);
+  min-height: calc(100dvh - 14rem);
 }
 /* BS6 Alpha2 的 .d-none 不带 !important，这里的 display:flex 会覆盖隐藏表单
    #docPrintForm（仅含隐藏域），使其在页头与编辑区之间占出空白；排除 .d-none */
@@ -954,7 +1177,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-edit .doc-rep-chip {
   min-height: 1.75rem;
   padding: .1875rem .5rem;
-  border-radius: .5rem;
+  border-radius: var(--ui-radius-lg);
   font-size: .8125rem;
   font-weight: 500;
   line-height: 1.25;
@@ -991,7 +1214,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   --bs-btn-font-size: .8125rem;
   --bs-btn-font-weight: 500;
   --bs-btn-line-height: 1.25;
-  --bs-btn-border-radius: .5rem;
+  --bs-btn-border-radius: var(--ui-radius-lg);
   --bs-btn-bg: var(--bs-bg-2);
   --bs-btn-color: var(--bs-fg-2);
   --bs-btn-border-color: var(--bs-border-color);
@@ -1002,12 +1225,17 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 /* 选择器需带上前缀类，才能压过全局分段筛选的实心主题蓝选中态 */
 .doc-edit .doc-platform-switch .doc-platform-opt:has(input:checked) {
-  --bs-btn-active-bg: var(--doc-platform-color, var(--bs-primary-bg-subtle));
-  --bs-btn-active-color: var(--bs-fg-1);
-  --bs-btn-active-border-color: color-mix(
-    in srgb,
-    var(--doc-platform-color, var(--bs-primary-bg-subtle)) 72%,
-    var(--bs-fg-1) 28%
+  --bs-btn-active-bg: light-dark(
+    var(--doc-platform-color, var(--bs-primary-bg-subtle)),
+    color-mix(in srgb, var(--doc-platform-color, #e5ecf9) 22%, var(--bs-bg-3))
+  );
+  --bs-btn-active-color: light-dark(
+    color-mix(in srgb, var(--doc-platform-color, #e5ecf9) 18%, #111827),
+    color-mix(in srgb, var(--doc-platform-color, #e5ecf9) 78%, #fff)
+  );
+  --bs-btn-active-border-color: light-dark(
+    color-mix(in srgb, var(--doc-platform-color, #e5ecf9) 72%, #64748b),
+    color-mix(in srgb, var(--doc-platform-color, #e5ecf9) 38%, transparent)
   );
   --bs-btn-active-shadow: none;
 }
@@ -1016,6 +1244,14 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   height: 2.9rem;
   padding: 0;
   z-index: var(--bs-z-fixed);
+}
+@media (width < 576px) {
+  /* 移动端底部有固定核心导航（z-index 1024）：面板开关必须抬到导航上方，
+     否则既会被遮住又无法点开右栏抽屉。 */
+  .doc-edit .doc-panel-toggle {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom)) !important;
+    z-index: 1025;
+  }
 }
 
 /* 标签：已选徽章容器 + 候选 */
@@ -1050,8 +1286,8 @@ body.editor-fullscreen .app-subnav { display: none !important; }
    让右栏自己滚（而不是把整页撑出滚动条、把页脚挤到屏外）。 */
 @media (width >= 768px) {
   .doc-side-drawer .drawer-body {
-    max-height: calc(100vh - 13.5rem);
-    max-height: calc(100dvh - 13.5rem);
+    max-height: calc(100vh - 14rem);
+    max-height: calc(100dvh - 14rem);
     overflow-y: auto;
   }
   .doc-side-drawer {
@@ -1075,18 +1311,18 @@ body.editor-fullscreen .app-subnav { display: none !important; }
    （BS6 无「全屏过渡遮罩」组件；保存会立即导航离开页面，用 dialog 反而过重） */
 .doc-edit .doc-saving {
   z-index: 1070;
-  background: rgba(255, 255, 255, .72);
+  background: color-mix(in srgb, var(--bs-bg-body) 78%, transparent);
 }
 
 /* ---------- 按钮对比度（已由 :root 的语义色 token 统一承担） ----------
    以前这里逐个写 `.btn-solid.theme-*` 的 `--bs-theme-bg`，导致同一个语义色在
-   「徽标」与「按钮」上深浅不一致（例如 badge primary 是品牌蓝 #1d5caf、
+   「徽标」与「按钮」上深浅不一致（例如 badge primary 是品牌墨蓝 #243b53、
    btn-solid primary 却是 blue-600）。现改为只调 `--bs-success/danger/...` token，
    所有用到该语义色的组件（徽标/实心按钮/浅底按钮/提示条）自动一致。 */
 
 /* 分段切换器（btn-check）选中态：要「选中」而不是「按下」
    BS6 把 `:active` 与 `.btn-check:has(input:checked)` 写在同一组，选中态拿的是 active 变体：
-   底色 `l * .9`（品牌蓝 #1d5caf 会变成 #004bab）、文字 `l * .9`（白字变成 #dedede）。
+   底色 `l * .9`（品牌墨蓝 #243b53 会变暗发灰）、文字 `l * .9`（白字变成 #dedede）。
    在页面上看起来就是「发灰的白字 + 跳色的蓝」。这里改回主题原色 + 纯白字，
    与主按钮/徽标保持同一个品牌蓝（对比度 6.56:1）。 */
 .btn-outline.btn-check:has(input:checked),
@@ -1147,7 +1383,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .3rem;
   margin-top: .2rem;
   max-width: 100%;
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.3;
   overflow: hidden;
 }
@@ -1160,7 +1396,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-review-note-tag {
   flex: 0 0 auto;
   color: var(--doc-note-tone);
-  font-size: .68rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -1224,7 +1460,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   text-overflow: ellipsis;
   margin-inline-end: .25rem;
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 600;
   line-height: 1.45;
   white-space: nowrap;
@@ -1290,7 +1526,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-list-meta--dense .doc-list-fact-short {
     display: inline;
     color: var(--bs-fg-3);
-    font-size: .72rem;
+    font-size: var(--ui-font-xs, .75rem);
     line-height: 1.4;
   }
 }
@@ -1439,7 +1675,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 .doc-list-fact-label {
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.4;
 }
 .doc-list-fact-value {
@@ -1458,7 +1694,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 /* 合作记者改为紧凑后缀「等N人」，不再用徽标撑宽作者信息区 */
 .doc-list-reporter-extra {
   color: var(--bs-fg-3);
-  font-size: .74rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -1653,12 +1889,12 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     gap: .2rem .5rem;
   }
   .archive-log-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
-  .archive-log-table .log-time-cell { order: 1; font-size: .74rem; color: var(--bs-fg-3); }
+  .archive-log-table .log-time-cell { order: 1; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .archive-log-table .log-action-cell { order: 2; }
   .archive-log-table .log-reuse-cell { order: 3; margin-inline-start: auto; }
   .archive-log-table .log-cond-cell { order: 4; flex: 1 1 100%; font-size: .82rem; }
-  .archive-log-table .log-user-cell { order: 5; font-size: .74rem; color: var(--bs-fg-3); }
-  .archive-log-table .log-count-cell { order: 6; font-size: .74rem; color: var(--bs-fg-3); }
+  .archive-log-table .log-user-cell { order: 5; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
+  .archive-log-table .log-count-cell { order: 6; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .archive-log-table > tbody > tr > td[colspan] { flex: 1 1 100%; }
 
   /* 系统日志：时间/分类/操作人首行，摘要整行 */
@@ -1669,9 +1905,9 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     gap: .2rem .5rem;
   }
   .syslog-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
-  .syslog-table .log-time-cell { order: 1; font-size: .74rem; color: var(--bs-fg-3); }
+  .syslog-table .log-time-cell { order: 1; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .syslog-table .log-cat-cell { order: 2; }
-  .syslog-table .log-user-cell { order: 3; font-size: .74rem; color: var(--bs-fg-3); }
+  .syslog-table .log-user-cell { order: 3; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .syslog-table .log-summary-cell { order: 4; flex: 1 1 100%; font-size: .84rem; }
   .syslog-table > tbody > tr > td[colspan] { flex: 1 1 100%; }
 
@@ -1684,7 +1920,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .recycle-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
   .recycle-table .recycle-title-cell { flex: 1 1 100%; font-weight: 600; }
-  .recycle-table .recycle-meta-cell { font-size: .74rem; color: var(--bs-fg-3); }
+  .recycle-table .recycle-meta-cell { font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .recycle-table .recycle-op-cell { margin-inline-start: auto; }
 
   /* 账号管理：首行用户名 + 操作，次行身份 + 稿件数据；勾选框由 has-check 固定在左侧 */
@@ -1711,7 +1947,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     font-size: .78rem;
     color: var(--bs-fg-3);
   }
-  .user-list-table .user-id-cell { grid-column: 1 / -1; grid-row: 3; font-size: .74rem; color: var(--bs-fg-3); }
+  .user-list-table .user-id-cell { grid-column: 1 / -1; grid-row: 3; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
 
   /* API 令牌：名称/状态首行，权限范围、可见数据、到期依次整行 */
   .token-list-table.mobile-compact > tbody > tr {
@@ -1738,7 +1974,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .rules-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
   .rules-table .rules-target-cell { flex: 1 1 auto; min-width: 0; }
   .rules-table .rules-condition-cell { order: 3; flex: 1 1 100%; font-size: .8rem; color: var(--bs-fg-2); }
-  .rules-table .rules-priority-cell { order: 4; font-size: .74rem; color: var(--bs-fg-3); }
+  .rules-table .rules-priority-cell { order: 4; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .rules-table .rules-op-cell { order: 5; margin-inline-start: auto; }
 
   /* 平台标签维护卡片 */
@@ -1795,9 +2031,9 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .token-fields-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
   .token-fields-table td:nth-child(2) { order: 1; }
-  .token-fields-table td:nth-child(1) { order: 2; font-size: .72rem; color: var(--bs-fg-3); }
+  .token-fields-table td:nth-child(1) { order: 2; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .token-fields-table td:nth-child(3) { order: 3; flex: 1 1 100%; font-size: .82rem; }
-  .token-fields-table td:nth-child(4) { order: 4; flex: 1 1 100%; font-size: .74rem; }
+  .token-fields-table td:nth-child(4) { order: 4; flex: 1 1 100%; font-size: var(--ui-font-xs, .75rem); }
 
   /* 模板类型详情：文件模板卡片 */
   .tpl-files-table.mobile-compact > tbody > tr {
@@ -1824,7 +2060,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .review-stages-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
   .review-stages-table .stage-name-cell { order: 1; font-weight: 600; }
   .review-stages-table .stage-status-cell { order: 2; }
-  .review-stages-table .stage-key-cell { order: 3; font-size: .74rem; color: var(--bs-fg-3); }
+  .review-stages-table .stage-key-cell { order: 3; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
   .review-stages-table .stage-groups-cell { order: 4; flex: 1 1 100%; font-size: .8rem; }
   .review-stages-table .stage-op-cell { order: 5; margin-inline-start: auto; }
   .review-stages-table > tbody > tr > td[colspan] { flex: 1 1 100%; }
@@ -1874,7 +2110,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     color: var(--bs-primary-base);
   }
   .doc-list-table.mobile-compact .doc-list-meta { margin-top: .4rem; gap: .25rem .5rem; }
-  .doc-list-table.mobile-compact .doc-list-facts { margin-top: .2rem; font-size: .74rem; }
+  .doc-list-table.mobile-compact .doc-list-facts { margin-top: .2rem; font-size: var(--ui-font-xs, .75rem); }
   .doc-list-table.mobile-compact .doc-review-note { margin-top: .3rem; max-width: 100%; }
 
   .rd-list-table.mobile-compact > tbody > tr > td.doc-op-cell {
@@ -1883,7 +2119,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .rd-list-table.mobile-compact .doc-list-title-row > strong { font-size: .96rem; line-height: 1.4; }
   .rd-list-table.mobile-compact .doc-list-meta--tabular { gap: .25rem .5rem; }
-  .rd-list-table.mobile-compact .doc-list-facts { font-size: .74rem; }
+  .rd-list-table.mobile-compact .doc-list-facts { font-size: var(--ui-font-xs, .75rem); }
   .rd-list-table.mobile-compact .doc-list-fact:last-child { display: none; }
 }
 
@@ -1901,7 +2137,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   border-radius: var(--bs-radius-7);
   background: var(--bs-bg-2);
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.1;
   text-align: left;
   cursor: pointer;
@@ -1930,7 +2166,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-summary-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-summary-line--latest {
   gap: .25rem;
-  font-size: .68rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.1;
 }
 .doc-summary-line--latest .badge {
@@ -1941,7 +2177,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   height: .8rem;
   min-height: 0;
   padding: 0 .28rem;
-  font-size: .62rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1;
   white-space: nowrap;
 }
@@ -1951,7 +2187,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.doc-summary-more-icon { flex: 0 0 auto; font-size: .68rem; color: var(--bs-fg-3); }
+.doc-summary-more-icon { flex: 0 0 auto; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
 .doc-summary-body {
   display: flex;
   flex-direction: column;
@@ -1994,11 +2230,11 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
 }
 .doc-classify-caret {
   flex: 0 0 auto;
-  font-size: .65rem;
+  font-size: var(--ui-font-xs, .75rem);
   color: var(--bs-fg-3);
   transition: transform .15s ease;
 }
@@ -2042,7 +2278,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   border-radius: var(--bs-radius-5);
   background: var(--bs-bg-2);
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.35;
 }
 .doc-review-step-pill.is-done {
@@ -2059,7 +2295,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   color: var(--bs-danger-fg);
   border-color: color-mix(in srgb, var(--bs-danger-fg) 30%, transparent);
 }
-.doc-review-step-pill > .bi { font-size: .68rem; }
+.doc-review-step-pill > .bi { font-size: var(--ui-font-xs, .75rem); }
 .doc-review-step-no {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -2090,7 +2326,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-rundown-date {
   flex: 0 0 auto;
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
 }
 .doc-rundown-title {
   flex: 1 1 auto;
@@ -2139,7 +2375,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-history-latest .badge {
   flex: 0 0 auto;
   padding: .12rem .4rem;
-  font-size: .68rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 600;
 }
 .doc-history-latest-text {
@@ -2184,14 +2420,39 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   gap: .35rem;
   font-size: .78rem;
 }
-.doc-review-entry-time { color: var(--bs-fg-3); font-size: .72rem; margin-inline-start: auto; }
+.doc-review-entry-time { color: var(--bs-fg-3); font-size: var(--ui-font-xs, .75rem); margin-inline-start: auto; }
 .doc-review-entry-comment { margin: .4rem 0 0; font-size: .82rem; white-space: pre-wrap; word-break: break-word; }
 
-/* 稿件记录独立页：居中内容栏、分类导航与时间线 */
-.doc-history-wrap {
-  width: 100%;
-  max-width: 64rem;
-  margin-inline: auto;
+/* 稿件记录独立页：主区全宽；宽屏时间线 + 右侧概览，正文行宽自然受限 */
+.doc-history-wrap { width: 100%; }
+.doc-history-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.doc-history-main { min-width: 0; }
+.doc-history-aside { min-width: 0; order: -1; }
+.doc-history-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .45rem 0;
+  border-bottom: 1px solid var(--app-border);
+  font-size: .82rem;
+}
+.doc-history-meta:last-of-type { border-bottom: 0; }
+.doc-history-meta span:first-child { color: var(--bs-fg-3); }
+.doc-history-aside .card { border-color: var(--app-border); }
+@media (width >= 1024px) {
+  .doc-history-layout {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+  .doc-history-aside {
+    position: sticky;
+    top: 5.5rem;
+    order: 0;
+  }
 }
 .doc-history-nav .nav-link {
   display: inline-flex;
@@ -2200,13 +2461,13 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   font-size: .86rem;
 }
 .doc-history-nav .nav-link .badge {
-  font-size: .68rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 600;
 }
 @media (width < 576px) {
   .doc-history-nav .nav-link { gap: .25rem; padding-inline: .5rem; font-size: .82rem; }
   .doc-history-nav .nav-link > .bi { display: none; }
-  .doc-history-nav .nav-link .badge { font-size: .64rem; }
+  .doc-history-nav .nav-link .badge { font-size: var(--ui-font-xs, .75rem); }
 }
 .doc-timeline {
   list-style: none;
@@ -2245,7 +2506,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   border: 2px solid color-mix(in srgb, var(--bs-fg-3) 35%, var(--app-border));
   background: var(--bs-bg-body);
   color: var(--bs-fg-3);
-  font-size: .68rem;
+  font-size: var(--ui-font-xs, .75rem);
 }
 .doc-timeline-item.is-success .doc-timeline-dot {
   border-color: color-mix(in srgb, var(--bs-success-fg) 55%, transparent);
@@ -2284,13 +2545,13 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-timeline-meta { color: var(--bs-fg-3); }
 .doc-timeline-diffstat {
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-variant-numeric: tabular-nums;
 }
 .doc-timeline-time {
   margin-inline-start: auto;
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -2315,7 +2576,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-timeline-diff > summary::after {
   content: "展开";
   color: var(--bs-fg-3);
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 400;
 }
 .doc-timeline-diff[open] > summary::after { content: "收起"; }
@@ -2329,7 +2590,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   line-height: 1.65;
 }
 .rev-excerpt-sep { color: var(--bs-fg-3); }
-.rev-excerpt-more { color: var(--bs-fg-3); font-size: .74rem; }
+.rev-excerpt-more { color: var(--bs-fg-3); font-size: var(--ui-font-xs, .75rem); }
 .doc-review-latest { margin: .35rem 0 0; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }
 
 /* ---------- 权限设置：区块竖排导航与内容面板（BS6 nav-pills-vertical + Tab） ---------- */
@@ -2350,7 +2611,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 }
 .app-perm-nav .app-perm-count {
   flex-shrink: 0;
-  font-size: .72rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-variant-numeric: tabular-nums;
 }
 @media (width < 768px) {
@@ -2377,8 +2638,8 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   width: 3.25rem;
   height: 3.25rem;
   border-radius: 50%;
-  background: var(--bs-primary-base);
-  color: var(--bs-primary-fg, #fff);
+  background: var(--bs-primary-bg);
+  color: var(--bs-primary-contrast);
   font-size: 1.35rem;
   font-weight: 700;
   line-height: 1;
@@ -2406,7 +2667,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: .7rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 500;
 }
 .app-settings-icon {
@@ -2462,7 +2723,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   height: 100%;
   padding: .95rem 1rem;
   border: 1px solid var(--bs-border-color);
-  border-radius: .65rem;
+  border-radius: var(--bs-radius-6);
   background: var(--bs-bg-2);
 }
 .app-form-block-head {
@@ -2477,7 +2738,7 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   height: 100%;
   padding: .7rem .8rem;
   border: 1px solid var(--bs-border-color);
-  border-radius: .55rem;
+  border-radius: var(--ui-radius-lg);
   background: var(--bs-bg-2);
 }
 .app-scope-option .form-field { margin-bottom: 0; align-items: flex-start; }
@@ -2508,4 +2769,158 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 }
 @media (width < 1024px) {
   .app-form-aside { position: static; }
+}
+
+/* ---------- 统一空状态：一段现状说明 + 清晰的下一步动作 ---------- */
+.app-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  padding: 2.5rem 1rem;
+  text-align: center;
+  border: 1px dashed var(--bs-border-color);
+  border-radius: var(--ui-radius-lg);
+  background: var(--bs-bg-3);
+}
+.app-empty-state--compact {
+  padding: 1.5rem .75rem;
+  border: 0;
+  background: transparent;
+}
+.app-empty-state-icon {
+  margin-bottom: .5rem;
+  color: var(--bs-fg-3);
+  font-size: 2rem;
+  line-height: 1;
+}
+.app-empty-state-title {
+  margin: 0;
+  color: var(--bs-fg-1);
+  font-size: var(--ui-font-lg);
+  font-weight: 600;
+}
+.app-empty-state-desc {
+  margin: .25rem 0 0;
+  max-width: 34rem;
+  color: var(--bs-fg-3);
+  font-size: var(--ui-font-base);
+  line-height: 1.6;
+}
+.app-empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+  margin-top: .75rem;
+}
+
+/* ---------- 全局可访问性：统一焦点环、触控目标与减少动效 ---------- */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible,
+input:not([type="hidden"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible {
+  outline: 2px solid var(--bs-primary-base);
+  outline-offset: 2px;
+}
+.app-navbar a:focus-visible,
+.app-navbar button:focus-visible,
+.app-navbar [tabindex]:focus-visible,
+.auth-page--dark a:focus-visible,
+.auth-page--dark button:focus-visible {
+  outline-color: #fff;
+}
+.app-theme-swatch:has(input:focus-visible),
+.app-bg-swatch:has(input:focus-visible) {
+  outline: 2px solid var(--bs-primary-base);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  /* 粗指针设备（手机/平板/触控本）：所有主要操作控件保证至少 44px 触控高度。 */
+  .btn-solid,
+  .btn-outline,
+  .btn-subtle,
+  .btn-text,
+  .btn-icon,
+  .app-page-back,
+  .form-control:not(textarea),
+  .form-select {
+    min-height: 44px !important;
+  }
+  .btn-icon,
+  .app-page-back {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .btn-solid,
+  .btn-outline,
+  .btn-subtle,
+  .btn-text {
+    padding-top: .5rem !important;
+    padding-bottom: .5rem !important;
+  }
+  .btn-check,
+  .list-filter-dialog .btn-check {
+    min-height: 44px;
+  }
+  .btn-close,
+  .menu-item,
+  .app-subnav .nav-link,
+  .app-settings-nav .nav-link,
+  .app-perm-nav .nav-link {
+    min-height: 44px;
+  }
+  .btn-close {
+    min-width: 44px;
+  }
+  .app-subnav .nav-link,
+  .app-settings-nav .nav-link,
+  .app-perm-nav .nav-link {
+    display: flex;
+    align-items: center;
+  }
+  /* 触控屏恢复行内操作文字，避免只剩图标的误触。 */
+  .mobile-compact .doc-op-cell :is(a, button) > span,
+  .mobile-compact .m-op-cell :is(a, button) > .m-op-label {
+    display: inline !important;
+  }
+  .mobile-compact .doc-op-cell :is(a, button) .bi,
+  .mobile-compact .m-op-cell :is(a, button) .bi {
+    margin-inline-end: .25rem !important;
+  }
+  .doc-edit .doc-platform-opt,
+  .doc-edit .doc-rep-chip,
+  .doc-review-actions .btn-subtle {
+    min-height: 44px !important;
+  }
+  .doc-edit .chip-x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .app-theme-swatch,
+  .app-bg-swatch,
+  .form-field {
+    min-height: 44px;
+  }
+  .form-field {
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

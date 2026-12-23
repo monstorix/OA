@@ -1,6 +1,6 @@
 {% extends "base_bs6.html" %}
 {% load static %}
-{% block title %}编发主题管理 · {{ site_name }}{% endblock %}
+{% block title %}编发主题 · {{ site_name }}{% endblock %}
 
 {% block head %}
 <link rel="stylesheet" href="{% static 'publish_styles.css' %}?v={{ asset_version }}">
@@ -10,21 +10,21 @@
 <div class="pub-styles-page">
 <header class="app-page-header">
   <div class="app-page-headline">
-    <h1 class="app-page-title">编发主题管理</h1>
-    <span class="app-page-sub">管理可复用的编发主题</span>
+    <h1 class="app-page-title">编发主题</h1>
+    <span class="app-page-sub">管理公众号编发可复用的样式主题</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_style_designer' %}?base=standard">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建主题
     </a>
+    <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_guide' %}">
+      <i class="bi bi-question-circle me-1" aria-hidden="true"></i>安装指引
+    </a>
     <div class="position-relative">
       <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-toggle="menu" aria-expanded="false">
-        <i class="bi bi-puzzle me-1" aria-hidden="true"></i>扩展
+        <i class="bi bi-puzzle me-1" aria-hidden="true"></i>扩展下载
       </button>
       <div class="menu">
-        <a class="menu-item" href="{% url 'publish_guide' %}?guide=1">
-          <i class="bi bi-question-circle me-2" aria-hidden="true"></i>安装指引
-        </a>
         <a class="menu-item" href="{% url 'publish_extension_download' 'firefox' %}">
           <i class="bi bi-download me-2" aria-hidden="true"></i>下载 Firefox 扩展（XPI）
         </a>
@@ -44,7 +44,7 @@
   <header class="app-list-head">
     <div>
       <h2 class="app-list-title">主题列表</h2>
-      <p class="app-list-hint mb-0">预置方案可直接编辑或复制为副本；点击「新建主题」进入可视化设计器。</p>
+      <p class="app-list-hint mb-0">主题作为可复用资源在此统一维护；预置方案可编辑或复制为副本，扩展刷新后按列表顺序展示。</p>
     </div>
     <span class="badge badge-subtle theme-secondary">共 {{ styles|length }} 个主题</span>
   </header>
@@ -128,7 +128,10 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="7" class="text-center fg-3 py-4">暂无自定义主题</td></tr>
+        {% url 'publish_style_designer' as designer_new_url %}
+        <tr><td colspan="7" class="p-0">
+          {% include "partials/empty_state.html" with compact=True icon="bi-palette" title="暂无自定义主题" desc="点击「新建主题」进入可视化设计器，或复制一个预置方案开始调整。" action_url=designer_new_url action_label="新建主题" action_icon="bi-plus-lg" action_primary=True %}
+        </td></tr>
       {% endfor %}
       </tbody>
     </table>

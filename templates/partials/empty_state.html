@@ -1,0 +1,28 @@
+{% comment %}
+统一空状态组件：现状说明 + 下一步动作。
+参数：icon / title / desc / action_url / action_label / action_icon / action_primary /
+      action_modal_id / alt_url / alt_label / compact / spacing
+{% endcomment %}
+<div class="app-empty-state{% if compact %} app-empty-state--compact{% endif %}{% if spacing %} {{ spacing }}{% endif %}">
+  {% if icon %}<i class="bi {{ icon }} app-empty-state-icon" aria-hidden="true"></i>{% endif %}
+  {% if title %}<h2 class="app-empty-state-title">{{ title }}</h2>{% endif %}
+  {% if desc %}<p class="app-empty-state-desc">{{ desc }}</p>{% endif %}
+  {% if action_url or action_modal_id or alt_url %}
+    <div class="app-empty-state-actions">
+      {% if action_modal_id %}
+        <button type="button" class="btn-solid theme-primary btn-sm"
+                data-bs-toggle="dialog" data-bs-target="#{{ action_modal_id }}"
+                aria-haspopup="dialog" aria-controls="{{ action_modal_id }}">
+          {% if action_icon %}<i class="bi {{ action_icon }} me-1" aria-hidden="true"></i>{% endif %}{{ action_label }}
+        </button>
+      {% elif action_url %}
+        <a class="{% if action_primary %}btn-solid theme-primary{% else %}btn-outline theme-secondary{% endif %} btn-sm" href="{{ action_url }}">
+          {% if action_icon %}<i class="bi {{ action_icon }} me-1" aria-hidden="true"></i>{% endif %}{{ action_label }}
+        </a>
+      {% endif %}
+      {% if alt_url %}
+        <a class="btn-outline theme-secondary btn-sm" href="{{ alt_url }}">{{ alt_label }}</a>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>

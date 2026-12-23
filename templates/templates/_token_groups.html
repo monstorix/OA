@@ -43,7 +43,7 @@
                 <td class="fg-3 small"><span class="mobile-inline-label">示例 </span>{{ row.sample }}</td>
               </tr>
             {% empty %}
-              <tr><td colspan="4" class="fg-3">该分组暂无令牌。</td></tr>
+              <tr><td colspan="4" class="p-0">{% include "partials/empty_state.html" with compact=True icon="bi-collection" title="该分组暂无令牌" %}</td></tr>
             {% endfor %}
           </tbody>
         </table>

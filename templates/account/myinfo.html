@@ -276,6 +276,26 @@
               <span class="form-text mb-0">背景图由管理员在「站点设置」统一配置，个人账号不单独上传。</span>
             </div>
           </form>
+
+          <hr class="my-4">
+
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h2 class="h5 mb-0">显示模式</h2>
+            <span class="badge badge-subtle theme-secondary" data-color-mode-badge>跟随系统</span>
+          </div>
+          <p class="fg-3 small mb-3">跟随系统会随设备的浅色/深色外观自动切换；也可固定在浅色或深色。此项只影响当前浏览器。</p>
+          <div class="d-flex flex-wrap gap-2" role="group" aria-label="显示模式">
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="color_mode" value="auto" data-color-mode-option>跟随系统
+            </label>
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="color_mode" value="light" data-color-mode-option>浅色
+            </label>
+            <label class="btn-check btn-outline theme-primary btn-sm">
+              <input type="radio" name="color_mode" value="dark" data-color-mode-option>深色
+            </label>
+          </div>
+          <p class="form-text mb-0 mt-2">页面会使用 BS6 原生暗色表面与语义色；导航和按钮强调色自动取对应主题的暗色版本。</p>
         </section>
       </div>
 

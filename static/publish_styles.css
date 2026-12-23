@@ -3,9 +3,9 @@
 .ws-builtin { height: 100%; }
 
 .pub-styles-page {
-  --pub-border: #e6e9ef;
-  --pub-surface-muted: #f7f9fc;
-  --pub-fg-muted: #667085;
+  --pub-border: var(--bs-border-color, #e6e9ef);
+  --pub-surface-muted: var(--bs-bg-3, #f7f9fc);
+  --pub-fg-muted: var(--bs-fg-3, #667085);
 }
 
 .pub-styles-page .app-list-head {
@@ -50,7 +50,7 @@
     margin: 0.75rem;
     padding: 0.25rem 0.75rem;
     border: 1px solid var(--pub-border);
-    border-radius: 0.75rem;
+    border-radius: var(--ui-radius-lg, .5rem);
     background: var(--bs-bg-body, #fff);
   }
   .pub-styles-page .app-table tbody td {

@@ -141,7 +141,9 @@ def _scan() -> dict:
             unknown[tok] = sorted(paths)[:2]
 
     # 幽灵 CSS 令牌：themes.py 运行时注入的 --app-nav-*/--app-navbar-* 视为已定义。
-    injected = set(re.findall(r'"(--app-[a-z0-9-]+):', _read(THEMES)))
+    theme_src = _read(THEMES)
+    injected = set(re.findall(r'"(--app-[a-z0-9-]+):', theme_src))
+    injected |= set(re.findall(r'"(--app-[a-z0-9-]+)"\s*,', theme_src))  # _TOKEN_FIELDS 表
     local_defined = set(re.findall(r"(--app-[a-z0-9-]+)\s*:", app_css))
     app_used = set(re.findall(r"var\(\s*(--app-[a-z0-9-]+)", app_css))
     for path in files:
@@ -562,9 +564,9 @@ def test_badge_tint_chips_unified_across_editor_and_list():
     assert "--bs-badge-padding-y: .1875rem;" in css
     assert "--bs-badge-font-size: .8125rem;" in css
     assert "--bs-badge-font-weight: 500;" in css
-    assert "--bs-badge-border-radius: .5rem;" in css
+    assert "--bs-badge-border-radius: var(--ui-radius-lg);" in css
     assert "min-height: 1.75rem;" in css
-    assert "border-color: color-mix(in srgb, currentColor 16%, transparent);" in css
+    assert "var(--app-tint-base" in css and "color-mix(in srgb" in css
 
     js = _read(os.path.join(STATIC, "doc_edit.js"))
     assert "badge app-badge-tint tag-cand d-inline-flex" in js
@@ -603,7 +605,8 @@ def test_editor_platform_switch_uses_soft_chip_style():
     assert ".doc-edit .doc-platform-opt" in css
     assert ".doc-edit .doc-platform-switch .doc-platform-opt:has(input:checked)" in css
     assert "--bs-btn-min-height: 1.75rem" in css
-    assert "--bs-btn-active-bg: var(--doc-platform-color" in css
+    assert "--bs-btn-active-bg: light-dark(" in css
+    assert "var(--doc-platform-color" in css
 
 
 @pytest.mark.unit
@@ -738,3 +741,224 @@ def test_batch_toolbar_sticks_below_subnav_without_crossing_navigation_layers():
     assert "bottom:" not in block
     # 主栏 1010、副导航 1025；批量条必须低于两者，避免向上滚动时从导航缝隙露出
     assert "z-index: 20" in block
+
+
+def _inline_styles() -> list[tuple[str, str]]:
+    """收集模板内联 <style> 块，避免页面私有样式绕过全局设计门禁。"""
+    found: list[tuple[str, str]] = []
+    for base, _dirs, names in os.walk(TEMPLATES):
+        for name in names:
+            if not name.endswith(".html"):
+                continue
+            path = os.path.join(base, name)
+            text = _read(path)
+            for match in re.finditer(r"(?is)<style[^>]*>(.*?)</style>", text):
+                found.append((_display(path), match.group(1)))
+    return found
+
+
+def _css_sources() -> list[tuple[str, str]]:
+    files = [(os.path.relpath(path, ROOT), _read(path))
+             for path in sorted(glob.glob(os.path.join(STATIC, "*.css")))]
+    return files + _inline_styles()
+
+
+@pytest.mark.unit
+def test_core_styles_keep_readable_font_floor_and_accessibility_basics():
+    """核心界面字号不低于 12px；全局样式提供焦点环、粗指针触控与减少动效。"""
+    sizes = re.compile(r"font-size\s*:\s*([0-9]*\.?[0-9]+)(rem|px)")
+    bad: list[str] = []
+    for name, css in _css_sources():
+        for match in sizes.finditer(css):
+            value = float(match.group(1))
+            if (match.group(2) == "rem" and value < 0.75) or \
+                    (match.group(2) == "px" and value < 12):
+                bad.append("%s: %s" % (name, match.group(0)))
+    assert not bad, "发现低于 12px 的核心字号：\n%s" % "\n".join(bad)
+    app_css = _read(os.path.join(STATIC, "app.css"))
+    assert "@media (pointer: coarse)" in app_css
+    assert "@media (prefers-reduced-motion: reduce)" in app_css
+    assert ":focus-visible" in app_css
+    coarse = app_css[app_css.index("@media (pointer: coarse)"):]
+    assert "min-height: 44px !important" in coarse
+    assert ".doc-edit .chip-x" in coarse
+
+
+@pytest.mark.unit
+def test_design_tokens_and_solid_theme_are_enforced():
+    """主题/登录背景保持纯色；全局字号、圆角、阴影令牌必须存在。"""
+    app_css = _read(os.path.join(STATIC, "app.css"))
+    for token in ("--ui-font-xs: .75rem", "--ui-font-base:", "--ui-font-xl:",
+                  "--ui-space-4:", "--ui-radius-sm:", "--ui-radius-md:",
+                  "--ui-radius-lg:", "--ui-radius-pill:", "--ui-shadow-overlay:"):
+        assert token in app_css, "app.css 缺少设计令牌 %s" % token
+
+    from core import siteconfig, themes
+
+    for key, spec in themes.THEMES.items():
+        assert spec["gradient"].startswith("#"), \
+            "主题 %s 的导航底色仍不是纯色：%s" % (key, spec["gradient"])
+    for key in ("blue", "ink"):
+        assert themes.THEMES[key]["primary"] == themes.THEMES[key]["gradient"], \
+            "深色导航主题 %s 的主色应与导航底色同源，才能同步副导航/按钮" % key
+    assert set(siteconfig.PRESET_BACKGROUNDS) == set(themes.KEYS), \
+        "登录背景预设应与主题键保持一致"
+    for key, (_label, color) in siteconfig.PRESET_BACKGROUNDS.items():
+        assert color.startswith("#"), "登录背景预设 %s 不是纯色：%s" % (key, color)
+    assert siteconfig._bg_css("").startswith("#")
+    assert siteconfig._bg_css("preset:ink").startswith("#")
+
+    offenders: list[str] = []
+    for name, css in _css_sources():
+        for match in re.finditer(r"(?:linear|radial)-gradient\s*\(", css):
+            offenders.append("%s: %s" % (name, match.group(0)))
+    for name in ("core/themes.py", "core/siteconfig.py"):
+        if re.search(r"(?:linear|radial)-gradient\s*\(", _read(os.path.join(ROOT, name))):
+            offenders.append("%s 仍有 CSS 渐变" % name)
+    assert not offenders, "发现渐变配色残留：\n%s" % "\n".join(offenders)
+
+
+@pytest.mark.unit
+def test_page_radii_use_design_tokens():
+    """页面样式与模板内联样式的圆角统一走令牌，不再新增页面私有圆角。"""
+    radius_re = re.compile(r"(?:--bs-[a-z-]+border-radius|border-radius)\s*:\s*([^;]+);")
+    allowed = re.compile(
+        r"^(?:0|inherit|50%|var\(--(?:ui|bs)-radius-[a-z0-9]+(?:,[^)]+)?\)"
+        r"|var\(--bs-btn-input-border-radius\))$")
+    bad: list[str] = []
+    for name, css in _css_sources():
+        if name.startswith("templates/output/") or name.endswith(LEGACY_PAGE):
+            continue
+        for match in radius_re.finditer(css):
+            value = match.group(1).strip()
+            if not allowed.match(value):
+                bad.append("%s: %s" % (name, match.group(0)))
+    assert not bad, "圆角未使用设计令牌：\n%s" % "\n".join(bad)
+
+
+@pytest.mark.unit
+def test_mobile_navigation_and_cross_breakpoint_rules_are_wired():
+    """移动底部导航、44px 触控、吸顶偏移与目标断点规则齐全。"""
+    base = _read(os.path.join(TEMPLATES, "base_bs6.html"))
+    for token in ("app-mobile-nav", "sm:d-none", 'aria-label="核心导航"',
+                  "aria-current=\"page\"", "mobile_nav"):
+        assert token in base, "base_bs6.html 缺少移动导航接线：%s" % token
+
+    css = _read(os.path.join(STATIC, "app.css"))
+    assert "top: 3.2rem" not in css, "移动端二级导航不应写死小于主栏高度的吸顶偏移"
+    assert "top: var(--app-navbar-h, 3.4rem)" in css
+    for token in ("@media (width < 576px)", ".app-mobile-nav-item",
+                  "min-height: 48px", "padding: 1.25rem 1rem",
+                  "env(safe-area-inset-bottom)", "body:has(.app-mobile-nav)",
+                  "@media (width >= 1024px)", "@media (width >= 1536px)",
+                  ".app-toolbar-range", ".doc-edit .doc-panel-toggle"):
+        assert token in css, "app.css 缺少断点/移动导航规则：%s" % token
+    assert "max-width: 1440px" not in css, "主区不应再用 max-width 压掉宽屏分档与列"
+    assert "max-width: 1120px" not in css, "站点设置页不应比其他页面多出两侧留白"
+    assert "max-width: 64rem" not in css, "稿件记录页应使用主区全宽 + 概览侧栏"
+    assert "bottom: calc(4.25rem + env(safe-area-inset-bottom)) !important" in css
+    assert "z-index: 1025" in css, "移动端编辑页面板开关应高于底部核心导航"
+    site_html = _read(os.path.join(TEMPLATES, "users", "site.html"))
+    assert "--preview-btn: {{ site_theme_spec.primary }}" in site_html
+    assert "--preview-bg-dark: {{ site_theme_spec.dark.gradient }}" in site_html
+    tokens_html = _read(os.path.join(TEMPLATES, "users", "api_tokens.html"))
+    assert 'app-filter-group' in tokens_html and '.app-filter-group' in css
+    for name in ("publish_guide.css", "publish_designer.css", "publish_styles.css"):
+        page_css = _read(os.path.join(STATIC, name))
+        assert "@media (width < 768px)" in page_css, "%s 缺少移动断点规则" % name
+    guide_css = _read(os.path.join(STATIC, "publish_guide.css"))
+    assert "@media (width >= 1024px)" in guide_css
+    assert "max-width: 1120px" not in guide_css, "编发指引应铺满主区，只限制正文行宽"
+    assert "@media (width >= 1400px)" in guide_css
+    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in guide_css
+    api_docs = _read(os.path.join(TEMPLATES, "core", "api_docs.html"))
+    assert ".api-doc { max-width: 1180px" not in api_docs
+    assert "max-width: 78ch" in api_docs and "xl:col-2" in api_docs
+    history = _read(os.path.join(TEMPLATES, "docs", "history.html"))
+    assert "doc-history-aside" in history and "记录概览" in history
+
+
+@pytest.mark.unit
+def test_empty_state_partial_is_used_on_content_pages():
+    """内容页空状态统一走共享片段，不再各写 card + text-center + py-5。"""
+    partial = _read(os.path.join(TEMPLATES, "partials", "empty_state.html"))
+    for token in ("app-empty-state", "app-empty-state--compact", "action_modal_id",
+                  'data-bs-toggle="dialog"', 'data-bs-target="#{{ action_modal_id }}"',
+                  "endcomment"):
+        assert token in partial, "空状态片段缺少 %s" % token
+    pages = (
+        "docs/list.html", "docs/recycle.html", "docs/history.html",
+        "search/index.html", "rundown/list.html", "rundown/edit.html",
+        "scores/index.html", "tags/list.html", "tags/rules.html",
+        "templates/list.html", "templates/tokens.html", "templates/_token_groups.html",
+        "account/tokens.html", "account/authorizations.html", "templates/tokens.html",
+        "publish/styles.html", "users/list.html", "users/review_flows.html",
+        "users/api_tokens.html", "users/oauth_clients.html",
+    )
+    bad: list[str] = []
+    for rel in pages:
+        text = _read(os.path.join(TEMPLATES, rel))
+        if "partials/empty_state.html" not in text:
+            bad.append("%s 未迁移到空状态片段" % rel)
+        if "card card-body text-center py-5" in text:
+            bad.append("%s 仍残留旧空状态卡片" % rel)
+    assert not bad, "空状态使用不一致：\n%s" % "\n".join(bad)
+
+
+@pytest.mark.unit
+def test_guide_technical_details_stay_collapsed():
+    """安装指引主流程只保留任务语言，技术术语放在折叠说明或管理员区块。"""
+    guide = _read(os.path.join(TEMPLATES, "publish", "guide.html"))
+    assert '<details class="pg-more">' in guide
+    assert '<details class="card pg-card pg-admin">' in guide
+    visible = re.sub(r"<details\b.*?</details>", "", guide, flags=re.S)
+    for term in ("PKCE", "JSAPI", "manage.py oauthclient",
+                 "oauth/device_authorization", "about:debugging"):
+        assert term in guide, "安装指引缺少技术说明：%s" % term
+        assert term not in visible, "技术术语 %s 暴露在安装指引主流程中" % term
+
+
+@pytest.mark.unit
+def test_bs6_color_mode_and_dark_tokens_are_wired():
+    """深浅色模式使用 BS6 原生 data-bs-theme + light-dark()，不在脚本里重算颜色。"""
+    base = _read(os.path.join(TEMPLATES, "base_bs6.html"))
+    css = _read(os.path.join(STATIC, "app.css"))
+    myinfo = _read(os.path.join(TEMPLATES, "account", "myinfo.html"))
+    ui = _read(os.path.join(STATIC, "bs_ui.js"))
+    assert 'data-bs-theme="light"' in base
+    assert "prefers-color-scheme: dark" in base and "oa-color-mode" in base
+    assert "data-color-mode-toggle" in base and "data-color-mode-icon" in base
+    assert "light-dark(" in css and "--app-bg-canvas" in css and "--app-accent-fg" in css
+    assert "background: #fff3bf" not in css, "命中高亮应改用 light-dark() 适配暗色"
+    assert "--w-e-textarea-bg-color: var(--bs-bg-body)" in css
+    assert 'background: var(--bs-primary-base);\n  color: #fff;' not in css
+    # 标签/平台芯片从数据库基色派生明暗两态，不再在暗色下保留浅色药丸
+    assert "var(--app-tint-base" in css and "app-badge-tint" in css
+    for tpl in ("docs/_doc_row_chips.html", "tags/list.html", "tags/maint.html",
+                "users/review_flows.html"):
+        text = _read(os.path.join(TEMPLATES, tpl))
+        assert "--app-tint-base" in text and 'style="background:{{' not in text
+    # 登录背景在暗色下切到主题深色底；导航主按钮暗色不再保持白底
+    for tpl in ("core/login.html", "account/register.html", "account/findpass.html"):
+        login = _read(os.path.join(TEMPLATES, tpl))
+        assert "--login-bg-dark: {{ login_bg_css_dark }}" in login
+    nav_css = css[css.index(".app-navbar .btn-solid.theme-primary"):]
+    nav_css = nav_css[:nav_css.index("}") + 1]
+    assert "light-dark(" in nav_css and "background: #fff" not in nav_css
+    for mode in ("auto", "light", "dark"):
+        assert 'value="%s" data-color-mode-option' % mode in myinfo
+    assert "oa-color-mode-change" in ui and "[data-color-mode-option]" in ui
+    # 主题令牌同样输出明暗两套值，避免深色下链接/按钮仍是暗色主色
+    themes_py = _read(THEMES)
+    assert 'light-dark(' in themes_py and '"dark": {' in themes_py
+
+
+@pytest.mark.unit
+def test_admin_overview_is_status_dashboard_not_launcher_grid():
+    manage = _read(os.path.join(TEMPLATES, "core", "manage.html"))
+    assert "待关注" in manage and "核心指标" in manage and "运行环境" in manage
+    assert "app-attention-card" in manage and "app-attention-value" in manage
+    assert "工作台入口" not in manage and "app-admin-entry" not in manage
+    assert "url 'system_logs'" in manage and "url 'site_settings'" in manage
+    archive = _read(os.path.join(TEMPLATES, "docs", "archive.html"))
+    assert "href=\"{% url 'docs_list' %}\"" in archive

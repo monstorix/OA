@@ -1,13 +1,14 @@
 /* 内容编发扩展安装指引：移动优先的步骤式引导与连接侧栏。 */
 
 .pub-guide {
-  --pg-border: #e6e9ef;
-  --pg-surface: #ffffff;
-  --pg-surface-muted: #f7f9fc;
-  --pg-fg: #1f2937;
-  --pg-fg-muted: #667085;
-  --pg-accent: #1d5caf;
-  --pg-accent-soft: #e8eff9;
+  width: 100%;
+  --pg-border: var(--bs-border-color, #e6e9ef);
+  --pg-surface: var(--bs-bg-body, #ffffff);
+  --pg-surface-muted: var(--bs-bg-3, #f7f9fc);
+  --pg-fg: var(--bs-fg-1, #1f2937);
+  --pg-fg-muted: var(--bs-fg-3, #667085);
+  --pg-accent: var(--bs-primary-base, #243b53);
+  --pg-accent-soft: var(--bs-primary-bg-subtle, #e8edf3);
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -18,7 +19,7 @@
   gap: 1.25rem;
   padding: 1.25rem;
   border-color: var(--pg-border);
-  background: linear-gradient(135deg, #f4f8ff 0%, #ffffff 70%);
+  background: var(--pg-surface);
 }
 
 .pub-guide .pg-hero-main {
@@ -29,7 +30,7 @@
   display: inline-block;
   margin-bottom: 0.5rem;
   color: var(--pg-accent);
-  font-size: 0.72rem;
+  font-size: var(--ui-font-xs, .75rem);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -73,7 +74,7 @@
   gap: 0.5rem;
   padding: 0.6rem;
   border: 1px solid var(--pg-border);
-  border-radius: 0.6rem;
+  border-radius: var(--ui-radius-lg, .5rem);
   background: var(--pg-surface);
   min-width: 0;
 }
@@ -91,7 +92,7 @@
 
 .pub-guide .pg-hero-steps span:not(.pg-hero-step-num) {
   color: var(--pg-fg-muted);
-  font-size: 0.7rem;
+  font-size: var(--ui-font-xs, .75rem);
   line-height: 1.4;
 }
 
@@ -167,7 +168,7 @@
   gap: 0.75rem;
   padding: 0.85rem;
   border: 1px solid var(--pg-border);
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-lg, .5rem);
   background: var(--pg-surface-muted);
 }
 
@@ -234,6 +235,7 @@
 
 .pub-guide .pg-step-text {
   margin: 0 0 0.5rem;
+  max-width: 68ch;
   color: var(--pg-fg-muted);
   font-size: 0.84rem;
   line-height: 1.7;
@@ -242,11 +244,33 @@
 .pub-guide .pg-step-text:last-child {
   margin-bottom: 0;
 }
+.pub-guide .pg-more {
+  margin-top: .35rem;
+  color: var(--pg-fg-muted);
+  font-size: .8125rem;
+}
+.pub-guide .pg-more summary {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--pg-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pub-guide .pg-more summary:focus-visible {
+  outline: 2px solid var(--pg-accent);
+  outline-offset: 2px;
+}
+.pub-guide .pg-more p {
+  margin: .25rem 0 .5rem;
+  max-width: 68ch;
+  line-height: 1.7;
+}
 
 .pub-guide .pg-step-text code,
 .pub-guide .pg-admin-list code {
   padding: 1px 5px;
-  border-radius: 0.25rem;
+  border-radius: var(--ui-radius-sm, .25rem);
   background: var(--pg-surface-muted);
   color: var(--pg-fg);
   font-size: 0.85em;
@@ -258,6 +282,19 @@
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+}
+.pub-guide .pg-admin summary:focus-visible {
+  outline: 2px solid var(--pg-accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .pub-guide .pg-admin summary,
+  .pub-guide .pg-more summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 .pub-guide .pg-admin-list {
@@ -354,13 +391,29 @@
   .pub-guide .pg-hero {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     align-items: center;
+    padding: 1.5rem;
   }
   .pub-guide .pg-grid {
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr) clamp(18rem, 23vw, 22rem);
     align-items: start;
   }
   .pub-guide .pg-connect {
     position: sticky;
     top: 5.5rem;
+  }
+}
+
+/* 宽屏下步骤卡片改为三列铺满主区，避免主内容只占左侧而右侧大片留白 */
+@media (width >= 1400px) {
+  .pub-guide .pg-hero {
+    padding: 1.75rem;
+  }
+  .pub-guide .pg-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+  .pub-guide .pg-card {
+    padding: 1.25rem;
   }
 }

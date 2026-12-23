@@ -1,7 +1,8 @@
-"""界面配色主题：用 BS6 的主题令牌（`--bs-primary-*` + 导航渐变）实现换肤。
+"""界面配色主题：用 BS6 的主题令牌（`--bs-primary-*` + 导航底色）实现换肤。
 
 设计原则（BS6 标准用法）：
-- **所见即所得**：导航渐变 = 预览色卡 = 登录背景（同名主题），不再另造深色变体；
+- **所见即所得**：导航底色 = 预览色卡 = 登录背景（同名主题），不再另造深色变体；
+- **克制配色**：导航使用单一低饱和底色，避免高饱和三色渐变喧宾夺主；
 - 实心按钮/徽标走 `--bs-primary-bg`，其上的文字用 `--bs-primary-contrast`
   （浅色主色配深字、深色主色配白字，按对比度选择，这是 BS6 的 `--bs-theme-contrast` 机制）；
 - 主栏文字颜色 `--app-nav-fg` 跟随背景明暗：天蓝/墨色用白字，晨雾蓝/暖阳/新闻纸用深字；
@@ -16,59 +17,103 @@ from core.models import SiteSetting
 USER_PREFIX = "theme_user_"
 
 # 每套主题：
-#   gradient  导航渐变（= 预览色卡 = 同名登录背景）
-#   nav_*     主栏上的文字/悬停/激活/徽标（浅色渐变配深字，深色渐变配白字）
+#   gradient  导航底色（= 预览色卡 = 同名登录背景；字段名保留兼容，值为纯色）
+#   nav_*     主栏上的文字/悬停/激活/徽标（浅色导航配深字，深色导航配白字）
 #   primary   实心按钮/徽标的底色；contrast 是它上面的文字色
 #   fg/emphasis/subtle/muted/border/ring  链接、浅底徽标、焦点环等派生量
 THEMES: dict[str, dict] = {
+    # 视觉人格：正式、克制的采编工具；导航使用单一低饱和底色，不使用高饱和三色渐变。
+    # 键名（blue/sky/ink/warm/paper）与字段名 gradient 保留兼容，gradient 现为纯色值。
     "blue": {
-        "label": "天蓝（默认）",
-        "gradient": "linear-gradient(135deg, #1a5fb4 0%, #3584e4 60%, #62a0ea 100%)",
-        "swatch": "linear-gradient(135deg, #1a5fb4, #62a0ea)",
+        "label": "墨蓝（默认）",
+        "gradient": "#243b53",
+        "swatch": "#243b53",
         "nav_fg": "#fff",
-        "nav_hover": "rgba(0, 0, 0, .22)",
-        "nav_active": "rgba(0, 0, 0, .24)",
-        "nav_badge": "rgba(0, 0, 0, .28)",
-        "nav_badge_border": "rgba(255, 255, 255, .55)",
-        "nav_outline_border": "rgba(255, 255, 255, .6)",
-        "nav_outline_border_hover": "rgba(255, 255, 255, .95)",
-        "nav_outline_hover": "rgba(255, 255, 255, .16)",
-        "nav_border": "rgba(255, 255, 255, .18)",
-        "primary": "#1d5caf",
-        "fg": "#1d5caf",
-        "emphasis": "#164a8c",
-        "subtle": "#e8eff9",
-        "muted": "#d5e2f5",
-        "border": "#b9cfe9",
-        "ring": "rgba(29, 92, 175, .35)",
+        "nav_hover": "rgba(255, 255, 255, .10)",
+        "nav_active": "rgba(255, 255, 255, .16)",
+        "nav_badge": "rgba(255, 255, 255, .14)",
+        "nav_badge_border": "rgba(255, 255, 255, .38)",
+        "nav_outline_border": "rgba(255, 255, 255, .42)",
+        "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+        "nav_outline_hover": "rgba(255, 255, 255, .12)",
+        "nav_border": "rgba(255, 255, 255, .14)",
+        "primary": "#243b53",
+        "fg": "#243b53",
+        "emphasis": "#17293a",
+        "subtle": "#e8edf3",
+        "muted": "#d5e0ea",
+        "border": "#b9c7d4",
+        "ring": "rgba(36, 59, 83, .35)",
         "contrast": "#fff",
+        # 暗色模式：表面由 BS6 的 light-dark() 切换；主色改用更亮、低饱和的强调色，
+        # 实心按钮保留足够对比度且不与深色底融在一起。
+        "dark": {
+            "gradient": "#12263a",
+            "nav_fg": "#fff",
+            "nav_hover": "rgba(255, 255, 255, .10)",
+            "nav_active": "rgba(255, 255, 255, .16)",
+            "nav_badge": "rgba(255, 255, 255, .14)",
+            "nav_badge_border": "rgba(255, 255, 255, .38)",
+            "nav_outline_border": "rgba(255, 255, 255, .42)",
+            "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+            "nav_outline_hover": "rgba(255, 255, 255, .12)",
+            "nav_border": "rgba(255, 255, 255, .14)",
+            "primary": "#2f5f88",
+            "fg": "#9cc5ec",
+            "emphasis": "#c7dcf2",
+            "subtle": "#1b2d3e",
+            "muted": "#243a50",
+            "border": "#3d5a75",
+            "ring": "rgba(120, 170, 220, .45)",
+            "contrast": "#fff",
+        },
     },
     "sky": {
         "label": "晨雾蓝",
-        "gradient": "linear-gradient(155deg, #eef6ff 0%, #d7e9ff 48%, #bcd8f7 100%)",
-        "swatch": "linear-gradient(155deg, #eef6ff, #bcd8f7)",
-        "nav_fg": "#1f4e79",
-        "nav_hover": "rgba(31, 78, 121, .10)",
-        "nav_active": "rgba(31, 78, 121, .16)",
-        "nav_badge": "rgba(31, 78, 121, .10)",
-        "nav_badge_border": "rgba(31, 78, 121, .30)",
-        "nav_outline_border": "rgba(31, 78, 121, .35)",
-        "nav_outline_border_hover": "rgba(31, 78, 121, .55)",
-        "nav_outline_hover": "rgba(31, 78, 121, .12)",
-        "nav_border": "rgba(31, 78, 121, .18)",
-        "primary": "#1f5f93",
-        "fg": "#1f5f93",
-        "emphasis": "#17496f",
-        "subtle": "#e9f2fa",
-        "muted": "#d6e7f6",
-        "border": "#b7d2ea",
-        "ring": "rgba(31, 95, 147, .35)",
+        "gradient": "#edf2f7",
+        "swatch": "#edf2f7",
+        "nav_fg": "#243b53",
+        "nav_hover": "rgba(36, 59, 83, .10)",
+        "nav_active": "rgba(36, 59, 83, .16)",
+        "nav_badge": "rgba(36, 59, 83, .10)",
+        "nav_badge_border": "rgba(36, 59, 83, .30)",
+        "nav_outline_border": "rgba(36, 59, 83, .35)",
+        "nav_outline_border_hover": "rgba(36, 59, 83, .55)",
+        "nav_outline_hover": "rgba(36, 59, 83, .12)",
+        "nav_border": "rgba(36, 59, 83, .16)",
+        "primary": "#2b5f86",
+        "fg": "#2b5f86",
+        "emphasis": "#214a68",
+        "subtle": "#e9f1f7",
+        "muted": "#d8e5ef",
+        "border": "#bdd0df",
+        "ring": "rgba(43, 95, 134, .35)",
         "contrast": "#fff",
+        "dark": {
+            "gradient": "#122334",
+            "nav_fg": "#fff",
+            "nav_hover": "rgba(255, 255, 255, .10)",
+            "nav_active": "rgba(255, 255, 255, .16)",
+            "nav_badge": "rgba(255, 255, 255, .14)",
+            "nav_badge_border": "rgba(255, 255, 255, .38)",
+            "nav_outline_border": "rgba(255, 255, 255, .42)",
+            "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+            "nav_outline_hover": "rgba(255, 255, 255, .12)",
+            "nav_border": "rgba(255, 255, 255, .14)",
+            "primary": "#3f739b",
+            "fg": "#9bc9ee",
+            "emphasis": "#c4e0f7",
+            "subtle": "#172b3b",
+            "muted": "#20394d",
+            "border": "#365872",
+            "ring": "rgba(120, 170, 220, .45)",
+            "contrast": "#fff",
+        },
     },
     "ink": {
         "label": "墨色",
-        "gradient": "linear-gradient(135deg, #243449 0%, #141c2b 60%, #0b1020 100%)",
-        "swatch": "linear-gradient(135deg, #243449, #0b1020)",
+        "gradient": "#1f2937",
+        "swatch": "#1f2937",
         "nav_fg": "#fff",
         "nav_hover": "rgba(255, 255, 255, .12)",
         "nav_active": "rgba(255, 255, 255, .18)",
@@ -77,42 +122,82 @@ THEMES: dict[str, dict] = {
         "nav_outline_border": "rgba(255, 255, 255, .45)",
         "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
         "nav_outline_hover": "rgba(255, 255, 255, .12)",
-        "nav_border": "rgba(255, 255, 255, .18)",
-        "primary": "#334155",
-        "fg": "#334155",
-        "emphasis": "#1f2a3a",
-        "subtle": "#eef1f5",
-        "muted": "#e0e5ec",
-        "border": "#c3cbd6",
-        "ring": "rgba(51, 65, 85, .35)",
+        "nav_border": "rgba(255, 255, 255, .16)",
+        "primary": "#1f2937",
+        "fg": "#1f2937",
+        "emphasis": "#111827",
+        "subtle": "#eceef1",
+        "muted": "#dcdfe4",
+        "border": "#bfc5cd",
+        "ring": "rgba(31, 41, 55, .35)",
         "contrast": "#fff",
+        "dark": {
+            "gradient": "#0f1115",
+            "nav_fg": "#fff",
+            "nav_hover": "rgba(255, 255, 255, .12)",
+            "nav_active": "rgba(255, 255, 255, .18)",
+            "nav_badge": "rgba(255, 255, 255, .16)",
+            "nav_badge_border": "rgba(255, 255, 255, .40)",
+            "nav_outline_border": "rgba(255, 255, 255, .45)",
+            "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+            "nav_outline_hover": "rgba(255, 255, 255, .12)",
+            "nav_border": "rgba(255, 255, 255, .16)",
+            "primary": "#4b5563",
+            "fg": "#cbd5e1",
+            "emphasis": "#e2e8f0",
+            "subtle": "#1f2329",
+            "muted": "#282d35",
+            "border": "#434a56",
+            "ring": "rgba(200, 210, 225, .35)",
+            "contrast": "#fff",
+        },
     },
     "warm": {
         "label": "暖阳",
-        "gradient": "linear-gradient(155deg, #fff8ef 0%, #ffe9cf 55%, #ffd9ae 100%)",
-        "swatch": "linear-gradient(155deg, #fff8ef, #ffd9ae)",
-        "nav_fg": "#7c3f0a",
-        "nav_hover": "rgba(124, 63, 10, .10)",
-        "nav_active": "rgba(124, 63, 10, .16)",
-        "nav_badge": "rgba(124, 63, 10, .10)",
-        "nav_badge_border": "rgba(124, 63, 10, .30)",
-        "nav_outline_border": "rgba(124, 63, 10, .35)",
-        "nav_outline_border_hover": "rgba(124, 63, 10, .55)",
-        "nav_outline_hover": "rgba(124, 63, 10, .12)",
-        "nav_border": "rgba(124, 63, 10, .18)",
-        "primary": "#b45309",
-        "fg": "#92400e",
-        "emphasis": "#7a3d08",
-        "subtle": "#fdf1e3",
-        "muted": "#f9e2c6",
-        "border": "#ecc79b",
-        "ring": "rgba(180, 83, 9, .35)",
+        "gradient": "#f3ebe0",
+        "swatch": "#f3ebe0",
+        "nav_fg": "#5f4228",
+        "nav_hover": "rgba(95, 66, 40, .10)",
+        "nav_active": "rgba(95, 66, 40, .16)",
+        "nav_badge": "rgba(95, 66, 40, .10)",
+        "nav_badge_border": "rgba(95, 66, 40, .30)",
+        "nav_outline_border": "rgba(95, 66, 40, .35)",
+        "nav_outline_border_hover": "rgba(95, 66, 40, .55)",
+        "nav_outline_hover": "rgba(95, 66, 40, .12)",
+        "nav_border": "rgba(95, 66, 40, .16)",
+        "primary": "#8a4f26",
+        "fg": "#8a4f26",
+        "emphasis": "#6f3f1e",
+        "subtle": "#f6ede2",
+        "muted": "#eadfd0",
+        "border": "#d9c7b1",
+        "ring": "rgba(138, 79, 38, .35)",
         "contrast": "#fff",
+        "dark": {
+            "gradient": "#2a1d12",
+            "nav_fg": "#f5e9dc",
+            "nav_hover": "rgba(245, 233, 220, .10)",
+            "nav_active": "rgba(245, 233, 220, .16)",
+            "nav_badge": "rgba(245, 233, 220, .10)",
+            "nav_badge_border": "rgba(245, 233, 220, .30)",
+            "nav_outline_border": "rgba(245, 233, 220, .35)",
+            "nav_outline_border_hover": "rgba(245, 233, 220, .55)",
+            "nav_outline_hover": "rgba(245, 233, 220, .12)",
+            "nav_border": "rgba(245, 233, 220, .16)",
+            "primary": "#9a5a2d",
+            "fg": "#e8b98a",
+            "emphasis": "#f5d4ae",
+            "subtle": "#2c2017",
+            "muted": "#3a2a1d",
+            "border": "#5a4330",
+            "ring": "rgba(230, 170, 110, .40)",
+            "contrast": "#fff",
+        },
     },
     "paper": {
         "label": "新闻纸",
-        "gradient": "linear-gradient(155deg, #f8f8f6 0%, #ecebe5 100%)",
-        "swatch": "linear-gradient(155deg, #f8f8f6, #ecebe5)",
+        "gradient": "#f4f3ef",
+        "swatch": "#f4f3ef",
         "nav_fg": "#44403c",
         "nav_hover": "rgba(68, 64, 60, .10)",
         "nav_active": "rgba(68, 64, 60, .16)",
@@ -121,7 +206,7 @@ THEMES: dict[str, dict] = {
         "nav_outline_border": "rgba(68, 64, 60, .35)",
         "nav_outline_border_hover": "rgba(68, 64, 60, .55)",
         "nav_outline_hover": "rgba(68, 64, 60, .12)",
-        "nav_border": "rgba(68, 64, 60, .18)",
+        "nav_border": "rgba(68, 64, 60, .16)",
         "primary": "#57534e",
         "fg": "#57534e",
         "emphasis": "#3f3b37",
@@ -130,13 +215,32 @@ THEMES: dict[str, dict] = {
         "border": "#d6d3cd",
         "ring": "rgba(87, 83, 78, .35)",
         "contrast": "#fff",
+        "dark": {
+            "gradient": "#1b1a18",
+            "nav_fg": "#ece8e1",
+            "nav_hover": "rgba(236, 232, 225, .10)",
+            "nav_active": "rgba(236, 232, 225, .16)",
+            "nav_badge": "rgba(236, 232, 225, .10)",
+            "nav_badge_border": "rgba(236, 232, 225, .30)",
+            "nav_outline_border": "rgba(236, 232, 225, .35)",
+            "nav_outline_border_hover": "rgba(236, 232, 225, .55)",
+            "nav_outline_hover": "rgba(236, 232, 225, .12)",
+            "nav_border": "rgba(236, 232, 225, .16)",
+            "primary": "#6b655e",
+            "fg": "#d6d0c8",
+            "emphasis": "#f0ece6",
+            "subtle": "#242220",
+            "muted": "#302d2a",
+            "border": "#4b4741",
+            "ring": "rgba(200, 195, 185, .35)",
+            "contrast": "#fff",
+        },
     },
 }
-
 DEFAULT = "blue"
 KEYS: tuple[str, ...] = tuple(THEMES)
 
-# 导航为深色渐变（主栏白字）的主题；登录背景同样偏深，品牌文字需要反白
+# 导航为深色底色（主栏白字）的主题；登录背景同样偏深，品牌文字需要反白
 DARK_NAV = frozenset({"blue", "ink"})
 
 
@@ -148,31 +252,43 @@ def theme(key: str | None) -> dict:
     return THEMES.get((key or "").strip(), THEMES[DEFAULT])
 
 
+_TOKEN_FIELDS = (
+    # 链接/激活态在暗色下用更亮的 fg，实心底（--bs-primary-bg）保持中深强调色
+    ("--bs-primary-base", "primary", "fg"),
+    ("--bs-primary-bg", "primary"),
+    ("--bs-primary-fg", "fg"),
+    ("--bs-primary-fg-emphasis", "emphasis"),
+    ("--bs-primary-bg-subtle", "subtle"),
+    ("--bs-primary-bg-muted", "muted"),
+    ("--bs-primary-border", "border"),
+    ("--bs-primary-focus-ring", "ring"),
+    ("--bs-primary-contrast", "contrast"),
+    ("--app-navbar-gradient", "gradient"),
+    ("--app-nav-fg", "nav_fg"),
+    ("--app-nav-hover", "nav_hover"),
+    ("--app-nav-active", "nav_active"),
+    ("--app-nav-badge", "nav_badge"),
+    ("--app-nav-badge-border", "nav_badge_border"),
+    ("--app-nav-outline-border", "nav_outline_border"),
+    ("--app-nav-outline-border-hover", "nav_outline_border_hover"),
+    ("--app-nav-outline-hover", "nav_outline_hover"),
+    ("--app-nav-border", "nav_border"),
+)
+
+
 def token_style(key: str | None) -> str:
-    """拼成可直接放到 `<html style>` 的 CSS 变量串（单一数据源，不另写 CSS 块）。"""
+    """拼成可直接放到 `<html style>` 的 CSS 变量串（单一数据源，不另写 CSS 块）。
+
+    所有颜色令牌都用 CSS `light-dark(浅色, 深色)` 输出：BS6 原生暗色模式通过
+    `data-bs-theme="dark"` 切换 `color-scheme`，变量无需重复计算或脚本改写。
+    """
     spec = theme(key)
-    style = (
-        "--bs-primary-base: %(primary)s;"
-        "--bs-primary-bg: %(primary)s;"
-        "--bs-primary-fg: %(fg)s;"
-        "--bs-primary-fg-emphasis: %(emphasis)s;"
-        "--bs-primary-bg-subtle: %(subtle)s;"
-        "--bs-primary-bg-muted: %(muted)s;"
-        "--bs-primary-border: %(border)s;"
-        "--bs-primary-focus-ring: %(ring)s;"
-        "--bs-primary-contrast: %(contrast)s;"
-        "--app-navbar-gradient: %(gradient)s;"
-        "--app-nav-fg: %(nav_fg)s;"
-        "--app-nav-hover: %(nav_hover)s;"
-        "--app-nav-active: %(nav_active)s;"
-        "--app-nav-badge: %(nav_badge)s;"
-        "--app-nav-badge-border: %(nav_badge_border)s;"
-        "--app-nav-outline-border: %(nav_outline_border)s;"
-        "--app-nav-outline-border-hover: %(nav_outline_border_hover)s;"
-        "--app-nav-outline-hover: %(nav_outline_hover)s;"
-        "--app-nav-border: %(nav_border)s;"
-    )
-    style = style % spec
+    dark = spec["dark"]
+    parts = []
+    for token, field, *dark_field in _TOKEN_FIELDS:
+        parts.append("%s: light-dark(%s, %s);" % (
+            token, spec[field], dark[dark_field[0] if dark_field else field]))
+    style = "".join(parts)
     if "%(" in style:  # 自检：格式串没被替换（新令牌没写进模板串）
         raise RuntimeError("主题令牌替换失败：%s" % style[:80])
     return style

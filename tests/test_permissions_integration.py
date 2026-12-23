@@ -296,7 +296,7 @@ def test_doc_history_visible_for_view_scope(db):
 
 
 def test_manage_home_cards_follow_permissions(db):
-    """管理概览显示系统动态入口，且只展示当前账号有权限进入的页面。"""
+    """管理概览显示系统动态入口，且不暴露当前账号无权进入的页面。"""
     operator = OAUser.objects.create(username="__home_operator__")
     rbac.save_group("home_operator", "站点维护", {"sysinfo.view", "site.manage"})
     rbac.set_user_group(operator.id, "home_operator")
@@ -307,6 +307,7 @@ def test_manage_home_cards_follow_permissions(db):
     assert reverse("user_list") not in html
     assert reverse("roles_page") not in html
     assert reverse("tags_list") not in html
+    assert "待关注" in html and "工作台入口" not in html
 
 
 def test_roles_page_blocks_privilege_escalation_and_self_lockout(db):

@@ -144,12 +144,9 @@ def _build_extension_package(browser: str, request) -> bytes:
 @login_required
 @require_GET
 def publish_guide(request):
-    """内容编发入口：有编辑权限时进入主题/样式定制，?guide=1 查看安装指引。"""
+    """内容编发入口：扩展安装与连接指引；编发主题已作为资源在内容资源中管理。"""
     if not _publish_access(request.user):
         raise PermissionDenied
-    # 有主题管理权限的用户默认进入设置/定制页；?guide=1 时才查看安装指引。
-    if rbac.has_perm(request.user, "templates.manage") and request.GET.get("guide") != "1":
-        return redirect("publish_styles")
     versions = _extension_versions()
     firefox_min = versions["firefox"] or "142.0"
     chrome_min = versions["chrome"] or "116"

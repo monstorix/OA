@@ -4,6 +4,57 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  <script>
+    /* 深浅色模式尽早判定，避免首屏闪白；偏好存 localStorage，默认跟随系统。 */
+    (function () {
+      var root = document.documentElement;
+      var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+      function norm(mode) {
+        return mode === 'light' || mode === 'dark' ? mode : 'auto';
+      }
+      function saved() {
+        try { return norm(localStorage.getItem('oa-color-mode')); } catch (e) { return 'auto'; }
+      }
+      function effective(mode) {
+        var m = norm(mode);
+        return m === 'dark' || (m === 'auto' && media && media.matches) ? 'dark' : 'light';
+      }
+      function apply(mode) {
+        var m = norm(mode);
+        root.setAttribute('data-bs-theme', effective(m));
+        root.setAttribute('data-color-mode', m);
+      }
+      function announce(mode) {
+        document.dispatchEvent(new CustomEvent('oa-color-mode-change', {
+          detail: { mode: norm(mode), effective: effective(mode) }
+        }));
+      }
+      window.oaColorMode = {
+        get: function () { return norm(root.getAttribute('data-color-mode') || saved()); },
+        effective: function () { return root.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light'; },
+        set: function (mode) {
+          var m = norm(mode);
+          try { localStorage.setItem('oa-color-mode', m); } catch (e) { /* 隐私模式忽略 */ }
+          apply(m);
+          announce(m);
+        },
+        toggle: function () {
+          /* 以当前实际效果取反，允许先切到显式浅/深色，再回设置里选跟随系统 */
+          var next = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+          this.set(next);
+        }
+      };
+      apply(saved());
+      if (media && media.addEventListener) {
+        media.addEventListener('change', function () {
+          if (window.oaColorMode.get() === 'auto') {
+            apply('auto');
+            announce('auto');
+          }
+        });
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}?v={{ asset_version }}">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}?v={{ asset_version }}">
   <link rel="stylesheet" href="{% static 'app.css' %}?v={{ asset_version }}">
@@ -39,6 +90,10 @@
         <div class="ms-auto d-none sm:d-flex align-items-center gap-2">
           <span class="navbar-text small">{{ current_user.username }}</span>
           <span class="badge badge-subtle theme-primary">{{ current_user.group_label }}</span>
+          <button type="button" class="btn-icon app-color-mode-toggle" data-color-mode-toggle
+                  title="显示模式：跟随系统" aria-label="切换深浅色显示模式">
+            <i class="bi bi-circle-half" data-color-mode-icon aria-hidden="true"></i>
+          </button>
           <a class="btn-icon" href="{% url 'myinfo' %}" title="我的资料" aria-label="我的资料"><i class="bi bi-person-gear" aria-hidden="true"></i></a>
           <a class="btn-icon" href="{% url 'logout' %}" title="退出登录" aria-label="退出登录"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></a>
         </div>
@@ -79,6 +134,12 @@
             {% endfor %}
             <p class="app-menu-label">账号</p>
             <ul class="nav flex-column">
+              <li class="nav-item">
+                <button type="button" class="nav-link w-100 text-start" data-color-mode-toggle>
+                  <i class="bi bi-circle-half me-2" data-color-mode-icon aria-hidden="true"></i>
+                  <span data-color-mode-label>显示模式：跟随系统</span>
+                </button>
+              </li>
               <li class="nav-item"><a class="nav-link" href="{% url 'myinfo' %}"><i class="bi bi-person-gear me-2" aria-hidden="true"></i>我的资料</a></li>
               <li class="nav-item"><a class="nav-link" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>退出</a></li>
             </ul>
@@ -112,11 +173,23 @@
     </nav>
   {% endif %}
 
-  <main class="{% if auth_page %}auth-main{% else %}app-main container-fluid py-4 px-4 sm:px-5{% endif %}">
+  <main class="{% if auth_page %}auth-main{% else %}app-main container-fluid{% endif %}">
     {% block content %}{% endblock %}
   </main>
 
   {% if not auth_page %}{% include "partials/app_footer.html" %}{% endif %}
+
+  {% if current_user.is_authenticated and not auth_page and mobile_nav %}
+    <nav class="app-mobile-nav sm:d-none" aria-label="核心导航">
+      {% for it in mobile_nav %}
+        <a class="app-mobile-nav-item{% if it.active %} active{% endif %}" href="{{ it.url }}"
+           {% if it.active %}aria-current="page"{% endif %}>
+          <i class="bi {{ it.icon }} app-mobile-nav-icon" aria-hidden="true"></i>
+          <span class="app-mobile-nav-label">{{ it.label }}</span>
+        </a>
+      {% endfor %}
+    </nav>
+  {% endif %}
 
   <dialog class="dialog dialog-scrollable" id="appConfirmDialog" aria-labelledby="appConfirmLabel">
     <div class="dialog-header">

@@ -167,11 +167,7 @@
       </table>
     </div>
   {% else %}
-    <div class="card card-body text-center py-5">
-      <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
-      <h3 class="h5 mt-3 mb-1">暂无个人令牌</h3>
-      <p class="fg-3 mb-0">签发后可在个人脚本或浏览器扩展中使用；明文仅在签发或轮换时显示一次。</p>
-    </div>
+    {% include "partials/empty_state.html" with icon="bi-key" title="暂无个人令牌" desc="签发后可在个人脚本或浏览器扩展中使用；明文仅在签发或轮换时显示一次。" %}
   {% endif %}
 </section>
 

@@ -42,7 +42,7 @@
   </div>
 
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <div class="btn-group btn-group-sm" role="group" aria-label="令牌状态筛选">
+    <div class="btn-group btn-group-sm app-filter-group" role="group" aria-label="令牌状态筛选">
       {% for item in filter_options %}
         <a class="{% if item.key == show %}btn-solid{% else %}btn-outline{% endif %} theme-primary"
            href="?show={{ item.key }}"{% if item.key == show %} aria-current="page"{% endif %}>
@@ -126,21 +126,20 @@
       {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="个令牌" %}
     {% endif %}
   {% else %}
-    <div class="card card-body text-center py-5">
-      <i class="bi bi-key fs-2xl fg-3" aria-hidden="true"></i>
-      <h3 class="h5 mt-3 mb-1">当前没有{{ show_label }}令牌</h3>
-      <p class="fg-3 mb-3">令牌供外部系统调用 /api/v1/，明文仅在签发时显示一次。</p>
-      <div class="d-flex justify-content-center gap-2">
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'api_token_new' %}">
-          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>签发第一个令牌
-        </a>
-        {% if show == 'active' and counts.revoked %}
-          <a class="btn-outline theme-secondary btn-sm" href="?show=revoked">查看已吊销的 {{ counts.revoked }} 个记录</a>
-        {% elif show == 'revoked' and counts.active %}
-          <a class="btn-outline theme-secondary btn-sm" href="?show=active">返回有效令牌</a>
-        {% endif %}
-      </div>
-    </div>
+    {% url 'api_token_new' as token_new_url %}
+    {% with empty_title="当前没有"|add:show_label|add:"令牌" %}
+      {% if show == 'active' and counts.revoked %}
+        {% with revoked_count=counts.revoked|stringformat:"s" %}
+        {% with revoked_label="查看已吊销的 "|add:revoked_count|add:" 个记录" %}
+          {% include "partials/empty_state.html" with icon="bi-key" title=empty_title desc="令牌供外部系统调用 /api/v1/，明文仅在签发时显示一次。" action_url=token_new_url action_label="签发第一个令牌" action_icon="bi-plus-lg" action_primary=True alt_url="?show=revoked" alt_label=revoked_label %}
+        {% endwith %}
+        {% endwith %}
+      {% elif show == 'revoked' and counts.active %}
+        {% include "partials/empty_state.html" with icon="bi-key" title=empty_title desc="令牌供外部系统调用 /api/v1/，明文仅在签发时显示一次。" action_url=token_new_url action_label="签发第一个令牌" action_icon="bi-plus-lg" action_primary=True alt_url="?show=active" alt_label="返回有效令牌" %}
+      {% else %}
+        {% include "partials/empty_state.html" with icon="bi-key" title=empty_title desc="令牌供外部系统调用 /api/v1/，明文仅在签发时显示一次。" action_url=token_new_url action_label="签发第一个令牌" action_icon="bi-plus-lg" action_primary=True %}
+      {% endif %}
+    {% endwith %}
   {% endif %}
 </section>
 
