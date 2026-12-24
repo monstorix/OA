@@ -1979,6 +1979,7 @@ class DocSaveForm(forms.Form):
     forceVer = forms.CharField(required=False)
     RevDiff = forms.CharField(required=False, strip=False)
     repListCur = forms.CharField(required=False, strip=False)
+    repAutoIgnore = forms.CharField(required=False, strip=False)
     mainReporter = forms.CharField(required=False)
     tagid = _StringListField(required=False)
     doctypeTouched = forms.CharField(required=False)

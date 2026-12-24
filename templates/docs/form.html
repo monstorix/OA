@@ -301,6 +301,7 @@
           <div id="repRows"><span class="small fg-3">加载中…</span></div>
           {{ rep_data|json_script:"repData" }}
           <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
+          <input type="hidden" name="repAutoIgnore" id="repAutoIgnore" value="">
           <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
         </div>
 
@@ -321,7 +322,7 @@
             <summary class="doc-classify-summary">
               <i class="bi bi-stars doc-classify-icon" aria-hidden="true"></i>
               <span class="doc-classify-title">智能建议</span>
-              <span class="doc-classify-hint" id="classifyHint">按当前内容识别平台与标签</span>
+              <span class="doc-classify-hint" id="classifyHint">按当前内容识别平台、标签与署名记者</span>
               <i class="bi bi-chevron-down doc-classify-caret" aria-hidden="true"></i>
             </summary>
             <div class="doc-classify-body">
@@ -330,7 +331,7 @@
                   <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>按当前内容识别
                 </button>
               </div>
-              <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺。</div>
+              <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺，并自动挂接署名中的合作记者。</div>
             </div>
           </details>
           {% endif %}
@@ -613,7 +614,7 @@
           </table>
         </div>
       </div>
-      <p class="small fg-3 mt-2 mb-0">主记者与合作记者互斥；改派主记者时，原主记者自动转为合作记者。</p>
+      <p class="small fg-3 mt-2 mb-0">主记者与合作记者互斥；改派主记者时，原主记者自动转为合作记者。保存时会识别标题与正文署名中的已注册用户并自动挂接为合作记者，可在「智能建议」查看或移除。</p>
     </div>
     <div class="dialog-footer">
       <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">完成</button>

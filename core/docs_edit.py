@@ -41,7 +41,7 @@ from core.models import (
 from core.tagconfig import tag_color as _tag_color
 from core.common import to_int, user_exists
 from core import doc_classify, htmlsan, platforms as platform_service, rbac as _rbac
-from core import review as review_service
+from core import reporter_match, review as review_service
 
 _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 # 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
@@ -536,6 +536,10 @@ def doc_edit(request, doc_id: int = 0):
     platform_options = platform_service.choices(current_code=current_platform["code"])
     rules = doc_classify.load_rules()
     classify_data = doc_classify.suggest_document(title, content, rules)
+    reporter_suggestions = reporter_match.detect_reporters(
+        title, content, candidates=users,
+    )
+    classify_data["reporters"] = reporter_suggestions
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count() if doc_id else 0
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
 
@@ -546,6 +550,7 @@ def doc_edit(request, doc_id: int = 0):
         "main": main_uid,
         "mainName": reporter_name,
         "isEditor": is_editor,
+        "detected": [int(item["id"]) for item in reporter_suggestions],
     }
 
     review_snapshot = review_service.load_snapshot()
@@ -936,6 +941,7 @@ def docs_classify_preview(request):
     content = form.cleaned_data["content"]
     rules = doc_classify.load_rules()
     suggestions = doc_classify.suggest_document(title, content, rules)
+    suggestions["reporters"] = reporter_match.detect_reporters(title, content)
     return JsonResponse(
         {"ok": True, "suggestions": suggestions},
         json_dumps_params={"ensure_ascii": False},
@@ -1022,6 +1028,19 @@ def doc_save(request, doc_id: int = 0):
         return redirect(
             reverse("docs_edit", args=[doc_id]) if doc_id else reverse("docs_new")
         )
+
+    # 署名智能识别：自动把标题/正文中出现的已注册用户名挂为合作记者；
+    # 编辑页显式移除过的识别结果通过 repAutoIgnore 传给本次保存，避免反复补回。
+    rep_ignore_ids = set(reporter_match.parse_ids(data.get("repAutoIgnore", "")))
+    detected_reporters = reporter_match.detect_reporters(title, content)
+    auto_rep_ids = [
+        int(item["id"]) for item in detected_reporters
+        if int(item["id"]) not in rep_ignore_ids
+    ]
+    auto_bind_ids = list(auto_rep_ids)
+    if rep_list_cur.strip():
+        rep_list_cur = reporter_match.merge_rep_list(rep_list_cur, auto_rep_ids)
+        auto_bind_ids = []
 
     if doc_id:
         doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
@@ -1123,6 +1142,8 @@ def doc_save(request, doc_id: int = 0):
                             0,
                         )
                         _sync_reporters(doc_id, rep_list_cur, main_uid)
+                        if auto_bind_ids:
+                            reporter_match.bind_reporters(doc_id, auto_bind_ids)
             else:
                 # 编号纯追加（MAX+1），不填补回收站留下的空洞：见 doclist.next_doc_id
                 write_doc_id = next_doc_id()
@@ -1162,6 +1183,8 @@ def doc_save(request, doc_id: int = 0):
                             raise
                         write_doc_id = next_doc_id()
                 _sync_reporters(write_doc_id, rep_list_cur, reporter_uid, create=True)
+                if auto_bind_ids:
+                    reporter_match.bind_reporters(write_doc_id, auto_bind_ids)
 
             if updated:
                 DocTag.objects.filter(doc_id=write_doc_id).delete()

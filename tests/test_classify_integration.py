@@ -265,6 +265,117 @@ def test_draft_classify_preview_endpoint(editor_client):
     assert data["suggestions"]["type"]["tag_id"] == tag.id
 
 
+def test_signature_reporters_detected_and_autofilled(editor_client):
+    editor = OAUser.objects.get(username="__classify_editor__")
+    zhang = OAUser.objects.create(username="张三")
+    li = OAUser.objects.create(username="李四")
+    zhangfeng = OAUser.objects.create(username="张三丰")
+    wang = OAUser.objects.create(username="王五")
+
+    # 新建稿件：直接扫描标题/正文署名并自动挂接合作记者
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__署名自动挂接__",
+            "EditorContent": "<p>记者/张三、李四 联合报道</p>",
+            "doctype": "0",
+            "status": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    doc = Doc.objects.filter(title="__署名自动挂接__").order_by("-id").first()
+    assert doc is not None
+    bound = set(DocReporter.objects.filter(doc_id=doc.id).values_list("user_id", flat=True))
+    assert {zhang.id, li.id} <= bound
+    assert zhangfeng.id not in bound and wang.id not in bound
+
+    # 长名优先：只出现“张三丰”时不拆出“张三”
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "记者：张三丰",
+            "EditorContent": "<p>正文</p>",
+            "doctype": "0",
+            "status": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    long_doc = Doc.objects.filter(title="记者：张三丰").order_by("-id").first()
+    long_bound = set(
+        DocReporter.objects.filter(doc_id=long_doc.id).values_list("user_id", flat=True)
+    )
+    assert zhangfeng.id in long_bound and zhang.id not in long_bound
+
+    # 编辑旧稿：保留手动合作记者，并追加署名中新识别出的记者
+    old_doc = _make_doc("__署名旧稿__", "<p>旧正文</p>")
+    old_doc.reporter_id = editor.id
+    old_doc.save(update_fields=["reporter_id"])
+    DocReporter.objects.create(doc=old_doc, user=li, score=None)
+    response = editor_client.post(
+        "/docs/save/%d/" % old_doc.id,
+        {
+            "DocTitle": "__署名旧稿__",
+            "EditorContent": "<p>本台记者 张三 报道</p>",
+            "doctype": "0",
+            "status": "0",
+            "baseVer": str(old_doc.ver),
+            "rowVer": str(old_doc.row_ver),
+            "repListCur": "%d,%d" % (editor.id, li.id),
+        },
+    )
+    assert response.status_code in (200, 302)
+    old_bound = set(
+        DocReporter.objects.filter(doc_id=old_doc.id).values_list("user_id", flat=True)
+    )
+    assert {zhang.id, li.id} <= old_bound
+
+    # 编辑页显式移除的识别结果（repAutoIgnore）不在本次保存中自动补回
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__署名忽略__",
+            "EditorContent": "<p>记者/张三</p>",
+            "doctype": "0",
+            "status": "0",
+            "repListCur": str(editor.id),
+            "repAutoIgnore": str(zhang.id),
+        },
+    )
+    assert response.status_code in (200, 302)
+    ignored = Doc.objects.filter(title="__署名忽略__").order_by("-id").first()
+    ignored_bound = set(
+        DocReporter.objects.filter(doc_id=ignored.id).values_list("user_id", flat=True)
+    )
+    assert zhang.id not in ignored_bound
+
+
+def test_edit_page_and_preview_expose_reporter_suggestions(editor_client):
+    editor = OAUser.objects.get(username="__classify_editor__")
+    zhang = OAUser.objects.create(username="张三")
+    li = OAUser.objects.create(username="李四")
+    doc = _make_doc("记者/张三", "<p>本台记者 张三 现场报道</p>")
+    doc.reporter_id = editor.id
+    doc.save(update_fields=["reporter_id"])
+
+    page = editor_client.get(reverse("docs_edit", args=[doc.id]))
+    assert page.status_code == 200
+    suggestions = page.context["classify_data"]["reporters"]
+    assert [item["id"] for item in suggestions] == [zhang.id]
+    assert suggestions[0]["sources"] == ["标题", "正文"]
+    assert page.context["rep_data"]["detected"] == [zhang.id]
+    html = page.content.decode("utf-8")
+    assert 'name="repAutoIgnore"' in html
+    assert "自动挂接署名中的合作记者" in html
+
+    preview = editor_client.post(
+        "/docs/classify/preview/",
+        {"title": "普通标题", "content": "<p>记者：李四</p>"},
+    )
+    assert preview.status_code == 200
+    rows = preview.json()["suggestions"]["reporters"]
+    assert [item["id"] for item in rows] == [li.id]
+
+
 def test_edit_page_autofill_and_platform_default(editor_client):
     type_tag = Tag.objects.create(name="__classify_type__", kind=2)
     col_tag = Tag.objects.create(name="__classify_interview__", kind=3)

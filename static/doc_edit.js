@@ -7,7 +7,7 @@
 const REP = (() => {
   const el = document.getElementById('repData');
   const t = el ? el.textContent.trim() : '';
-  return t ? JSON.parse(t) : { users: {}, init: [], scores: {}, main: 0, mainName: '', isEditor: false };
+  return t ? JSON.parse(t) : { users: {}, init: [], scores: {}, main: 0, mainName: '', isEditor: false, detected: [] };
 })();
 const repUsers = REP.users;
 const repInit = REP.init;
@@ -26,6 +26,23 @@ const collaboratorSet = new Set(
     return uid !== String(mainUid);
   })
 );
+// 服务端从当前稿件署名识别出的作者；移除这些人时记录到 repAutoIgnore，
+// 本次保存不再自动补回，同时保留“自动识别”提示。
+const autoDetectedSet = new Set((REP.detected || []).map(function (uid) { return String(uid); }));
+const autoIgnoredSet = new Set();
+function syncRepAutoIgnore() {
+  var el = document.getElementById('repAutoIgnore');
+  if (el) { el.value = Array.from(autoIgnoredSet).join(','); }
+}
+function addReporterCollaborator(uid) {
+  uid = String(uid == null ? '' : uid).trim();
+  if (!uid || uid === String(mainUid)) { return false; }
+  if (!Object.prototype.hasOwnProperty.call(repUsers, uid)) { return false; }
+  collaboratorSet.add(uid);
+  autoIgnoredSet.delete(uid);
+  renderReps();
+  return true;
+}
 
 function escHtmlS(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -72,7 +89,8 @@ function renderReps() {
     collabHtml = '<div class="small fg-3 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
       collabs.map(function (uid) {
         var name = escHtmlS(repNameOf(uid));
-        return '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border">' +
+        var autoTip = autoDetectedSet.has(uid) ? ' title="根据稿件署名自动识别"' : '';
+        return '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border"' + autoTip + '>' +
           '<span>' + name + '</span>' + repScoreBadge(uid) +
           (READ_ONLY ? '' :
             '<button type="button" class="btn-text theme-secondary btn-xs px-1 py-0 chip-x rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>') +
@@ -111,7 +129,9 @@ function renderReps() {
       row.setAttribute('data-picked', (isMainRow || (cb && cb.checked)) ? '1' : '0');
     });
   }
+  syncRepAutoIgnore();
   applyRepFilter();
+  document.dispatchEvent(new Event('doc:classify-context-changed'));
 }
 // 合作记者行内「×」移除：等价于在作者列表中取消勾选
 document.addEventListener('click', function (e) {
@@ -122,6 +142,7 @@ document.addEventListener('click', function (e) {
   // 勾选框的 checked 改动不会触发 change，必须同步集合与抑制标记后再重绘，
   // 否则 renderReps 仍会按旧集合把芯片渲染回来。
   collaboratorSet.delete(uid);
+  if (autoDetectedSet.has(uid)) { autoIgnoredSet.add(uid); }
   if (uid === String(originalMainUid)) { originalMainSuppressed = true; }
   var cb = repCheckbox(uid);
   if (cb) cb.checked = false;
@@ -198,6 +219,7 @@ document.addEventListener('change', function (e) {
         && !originalMainSuppressed
       ) {
         collaboratorSet.add(String(oldMain));
+        autoIgnoredSet.delete(String(oldMain));
       }
       renderReps();
     }
@@ -207,7 +229,13 @@ document.addEventListener('change', function (e) {
     if (el.disabled) return;
     var uid = el.name.replace(/^rep_/, '');
     if (String(uid) === String(mainUid)) { el.checked = false; return; }
-    if (el.checked) { collaboratorSet.add(uid); } else { collaboratorSet.delete(uid); }
+    if (el.checked) {
+      collaboratorSet.add(uid);
+      autoIgnoredSet.delete(uid);
+    } else {
+      collaboratorSet.delete(uid);
+      if (autoDetectedSet.has(uid)) { autoIgnoredSet.add(uid); }
+    }
     if (uid === String(originalMainUid)) { originalMainSuppressed = !el.checked; }
     renderReps();
   }
@@ -1376,7 +1404,7 @@ const returnToList = () => {
   const refresh = document.getElementById('classifyRefresh');
   const dataEl = document.getElementById('classifyData');
   if (!box) { return; }
-  let state = { platform: null, type: null, columns: [] };
+  let state = { platform: null, type: null, columns: [], reporters: [] };
   try {
     const raw = dataEl ? JSON.parse(dataEl.textContent) : null;
     if (raw && typeof raw === 'object') {
@@ -1384,6 +1412,7 @@ const returnToList = () => {
         platform: raw.platform || null,
         type: raw.type || null,
         columns: Array.isArray(raw.columns) ? raw.columns : [],
+        reporters: Array.isArray(raw.reporters) ? raw.reporters : [],
       };
     }
   } catch (err) { /* 无初始建议时保持空状态 */ }
@@ -1440,10 +1469,23 @@ const returnToList = () => {
         accept: () => addTag(Number(item.tag_id)),
       });
     });
+    (state.reporters || []).forEach((item) => {
+      const uid = String(item.id == null ? '' : item.id);
+      if (!uid || uid === String(mainUid) || collaboratorSet.has(uid)) { return; }
+      items.push({
+        label: '记者：' + (item.name || uid),
+        reason: item.reason || '检测到署名',
+        accept: () => { addReporterCollaborator(uid); },
+      });
+    });
     if (!items.length) {
-      const hasAny = state.platform || state.type || (state.columns && state.columns.length);
-      if (hint) { hint.textContent = hasAny ? '当前分类已符合建议' : '暂无建议'; }
-      box.textContent = hasAny ? '当前分类已符合规则建议。' : '暂无建议；保存时按规则自动补齐空缺。';
+      const hasAny = state.platform || state.type ||
+        (state.columns && state.columns.length) ||
+        (state.reporters && state.reporters.length);
+      if (hint) { hint.textContent = hasAny ? '当前建议已符合' : '暂无建议'; }
+      box.textContent = hasAny
+        ? '当前分类与署名已符合建议。'
+        : '暂无建议；保存时按规则自动补齐空缺，并自动挂接署名中的合作记者。';
       return;
     }
     if (hint) { hint.textContent = '发现 ' + items.length + ' 项可补充'; }
@@ -1496,6 +1538,7 @@ const returnToList = () => {
           platform: s.platform || null,
           type: s.type || null,
           columns: Array.isArray(s.columns) ? s.columns : [],
+          reporters: Array.isArray(s.reporters) ? s.reporters : [],
         };
         render();
       } catch (err) {
