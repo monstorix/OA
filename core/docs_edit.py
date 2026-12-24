@@ -1085,6 +1085,9 @@ def doc_save(request, doc_id: int = 0):
         ignore_ids=rep_ignore_ids,
         touched=main_touched,
     )
+    if auto_main_uid:
+        # 自动改派主记者说明登录账号不在署名中：不把登录账号转为/保留为合作记者。
+        rep_list_cur = reporter_match.remove_rep_id(rep_list_cur, int(user.id))
 
     # —— 乐观锁冲突预检（正文版 + 行版本）——
     if doc_id:
@@ -1177,6 +1180,10 @@ def doc_save(request, doc_id: int = 0):
                             0,
                         )
                         _sync_reporters(doc_id, rep_list_cur, main_uid)
+                        if auto_main_uid:
+                            DocReporter.objects.filter(
+                                doc_id=doc_id, user_id=user.id,
+                            ).delete()
                         if auto_bind_ids:
                             reporter_match.bind_reporters(doc_id, auto_bind_ids)
             else:

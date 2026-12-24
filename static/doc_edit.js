@@ -51,10 +51,12 @@ function setMainReporter(uid, markTouched) {
   if (isNaN(nextUid) || nextUid <= 0) { return false; }
   var oldMain = mainUid;
   mainUid = nextUid;
-  // 只把文档原主记者自动保留为合作记者；连续切换时中间主记者不会被累计。
+  // 手动改派时，文档原主记者自动保留为合作记者；自动按署名改派时，
+  // 登录账号并不在署名中，不应顺带列为合作记者。
   if (
     oldMain > 0 && String(oldMain) === String(originalMainUid)
     && !originalMainSuppressed
+    && (markTouched || autoDetectedSet.has(String(oldMain)))
   ) {
     collaboratorSet.add(String(oldMain));
     autoIgnoredSet.delete(String(oldMain));

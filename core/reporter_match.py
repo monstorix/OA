@@ -186,6 +186,12 @@ def merge_rep_list(raw, extra_ids, *, ignore_ids=()) -> str:
     return ",".join(str(uid) for uid in ids)
 
 
+def remove_rep_id(raw, uid) -> str:
+    """从逗号分隔的记者清单中移除指定 ID（其余 ID 顺序保持不变）。"""
+    target = int(uid or 0)
+    return ",".join(str(item) for item in parse_ids(raw) if item != target)
+
+
 def pick_main_reporter(
     detected_ids,
     *,

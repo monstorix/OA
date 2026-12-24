@@ -310,6 +310,7 @@ def test_signature_reporters_detected_and_autofilled(editor_client):
     old_doc = _make_doc("__署名旧稿__", "<p>旧正文</p>")
     old_doc.reporter_id = editor.id
     old_doc.save(update_fields=["reporter_id"])
+    DocReporter.objects.create(doc=old_doc, user=editor, score=None)
     DocReporter.objects.create(doc=old_doc, user=li, score=None)
     response = editor_client.post(
         "/docs/save/%d/" % old_doc.id,
@@ -328,6 +329,7 @@ def test_signature_reporters_detected_and_autofilled(editor_client):
         DocReporter.objects.filter(doc_id=old_doc.id).values_list("user_id", flat=True)
     )
     assert {zhang.id, li.id} <= old_bound
+    assert editor.id not in old_bound, "自动改派主记者后，旧登录账号不应残留为合作记者"
 
     # 编辑页显式移除的识别结果（repAutoIgnore）不在本次保存中自动补回
     response = editor_client.post(
@@ -391,7 +393,7 @@ def test_signature_main_reporter_auto_switch_for_proxy_submission(editor_client)
     wang = OAUser.objects.create(username="王五")
 
     # 编辑代交：默认主记者仍是登录账号，且本人未出现在署名中 → 自动改派第一位署名人为张三，
-    # 其余署名人为合作记者；原主记者按既有改派规则保留为合作记者。
+    # 其余署名人挂为合作记者；登录账号不在署名中，不保留为合作记者。
     response = editor_client.post(
         "/docs/save/0/",
         {
@@ -408,7 +410,8 @@ def test_signature_main_reporter_auto_switch_for_proxy_submission(editor_client)
     doc = Doc.objects.filter(title="__代交自动主记者__").order_by("-id").first()
     assert doc.reporter_id == zhang.id
     bound = set(DocReporter.objects.filter(doc_id=doc.id).values_list("user_id", flat=True))
-    assert {zhang.id, li.id, editor.id} <= bound
+    assert {zhang.id, li.id} <= bound
+    assert editor.id not in bound, "登录账号不在署名匹配中，不应成为合作记者"
 
     # 编辑手动改派过主记者 → 不再自动覆盖
     response = editor_client.post(
@@ -469,7 +472,8 @@ def test_signature_main_reporter_auto_switch_for_proxy_submission(editor_client)
     proxy_bound = set(
         DocReporter.objects.filter(doc_id=proxy_doc.id).values_list("user_id", flat=True)
     )
-    assert {zhang.id, proxy.id} <= proxy_bound
+    assert zhang.id in proxy_bound
+    assert proxy.id not in proxy_bound, "代交记者不在署名中，不应挂为合作记者"
 
 
 def test_edit_page_autofill_and_platform_default(editor_client):

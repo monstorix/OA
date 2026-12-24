@@ -88,6 +88,13 @@ def test_pick_main_reporter_only_for_unmodified_proxy_submission():
     assert rm.pick_main_reporter([], current_main=9, submitter_id=9) == 0
 
 
+def test_remove_rep_id_keeps_other_order():
+    assert rm.remove_rep_id("5,7,9", 7) == "5,9"
+    assert rm.remove_rep_id("5", 5) == ""
+    assert rm.remove_rep_id("", 5) == ""
+    assert rm.remove_rep_id("5, 7, 7, 9", 7) == "5,9"
+
+
 def test_merge_rep_list_respects_manual_choice_and_ignore():
     assert rm.parse_ids("1, 2 ,x,2,0,-3") == [1, 2]
     # 显式提交的 ID 保留，识别出的 ID 追加；被忽略的识别项不补
