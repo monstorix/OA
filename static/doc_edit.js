@@ -43,6 +43,31 @@ function addReporterCollaborator(uid) {
   renderReps();
   return true;
 }
+function setMainReporter(uid, markTouched) {
+  uid = String(uid == null ? '' : uid).trim();
+  if (!uid || uid === String(mainUid)) { return false; }
+  if (!Object.prototype.hasOwnProperty.call(repUsers, uid)) { return false; }
+  var nextUid = parseInt(uid, 10);
+  if (isNaN(nextUid) || nextUid <= 0) { return false; }
+  var oldMain = mainUid;
+  mainUid = nextUid;
+  // 只把文档原主记者自动保留为合作记者；连续切换时中间主记者不会被累计。
+  if (
+    oldMain > 0 && String(oldMain) === String(originalMainUid)
+    && !originalMainSuppressed
+  ) {
+    collaboratorSet.add(String(oldMain));
+    autoIgnoredSet.delete(String(oldMain));
+  }
+  collaboratorSet.delete(uid);
+  autoIgnoredSet.delete(uid);
+  if (markTouched) {
+    var mt = document.getElementById('mainReporterTouched');
+    if (mt) { mt.value = '1'; }
+  }
+  renderReps();
+  return true;
+}
 
 function escHtmlS(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -211,17 +236,7 @@ document.addEventListener('change', function (e) {
     if (!isEditorUiJs) return;
     var nextUid = parseInt(el.value, 10);
     if (!isNaN(nextUid) && nextUid > 0 && String(nextUid) !== String(mainUid)) {
-      var oldMain = mainUid;
-      mainUid = nextUid;
-      // 只把文档原主记者自动保留为合作记者；连续切换时中间主记者不会被累计
-      if (
-        oldMain > 0 && String(oldMain) === String(originalMainUid)
-        && !originalMainSuppressed
-      ) {
-        collaboratorSet.add(String(oldMain));
-        autoIgnoredSet.delete(String(oldMain));
-      }
-      renderReps();
+      setMainReporter(nextUid, true);
     }
     return;
   }
@@ -1404,7 +1419,7 @@ const returnToList = () => {
   const refresh = document.getElementById('classifyRefresh');
   const dataEl = document.getElementById('classifyData');
   if (!box) { return; }
-  let state = { platform: null, type: null, columns: [], reporters: [] };
+  let state = { platform: null, type: null, columns: [], reporters: [], mainReporter: null };
   try {
     const raw = dataEl ? JSON.parse(dataEl.textContent) : null;
     if (raw && typeof raw === 'object') {
@@ -1413,6 +1428,7 @@ const returnToList = () => {
         type: raw.type || null,
         columns: Array.isArray(raw.columns) ? raw.columns : [],
         reporters: Array.isArray(raw.reporters) ? raw.reporters : [],
+        mainReporter: raw.main_reporter || null,
       };
     }
   } catch (err) { /* 无初始建议时保持空状态 */ }
@@ -1469,9 +1485,18 @@ const returnToList = () => {
         accept: () => addTag(Number(item.tag_id)),
       });
     });
+    const suggestedMain = state.mainReporter &&
+      String(state.mainReporter.id == null ? '' : state.mainReporter.id);
+    if (suggestedMain && suggestedMain !== String(mainUid)) {
+      items.push({
+        label: '主记者：' + (state.mainReporter.name || suggestedMain),
+        reason: '按署名顺序识别，当前主记者为登录账号',
+        accept: () => { setMainReporter(suggestedMain, false); },
+      });
+    }
     (state.reporters || []).forEach((item) => {
       const uid = String(item.id == null ? '' : item.id);
-      if (!uid || uid === String(mainUid) || collaboratorSet.has(uid)) { return; }
+      if (!uid || uid === suggestedMain || uid === String(mainUid) || collaboratorSet.has(uid)) { return; }
       items.push({
         label: '记者：' + (item.name || uid),
         reason: item.reason || '检测到署名',
@@ -1481,7 +1506,8 @@ const returnToList = () => {
     if (!items.length) {
       const hasAny = state.platform || state.type ||
         (state.columns && state.columns.length) ||
-        (state.reporters && state.reporters.length);
+        (state.reporters && state.reporters.length) ||
+        (state.mainReporter && state.mainReporter.id);
       if (hint) { hint.textContent = hasAny ? '当前建议已符合' : '暂无建议'; }
       box.textContent = hasAny
         ? '当前分类与署名已符合建议。'
@@ -1521,6 +1547,7 @@ const returnToList = () => {
         const body = new URLSearchParams();
         body.set('title', titleEl ? titleEl.value : '');
         body.set('content', content);
+        body.set('main', String(mainUid || 0));
         body.set('csrfmiddlewaretoken', csrf);
         const response = await fetch('/docs/classify/preview/', {
           method: 'POST',
@@ -1539,6 +1566,7 @@ const returnToList = () => {
           type: s.type || null,
           columns: Array.isArray(s.columns) ? s.columns : [],
           reporters: Array.isArray(s.reporters) ? s.reporters : [],
+          mainReporter: s.main_reporter || null,
         };
         render();
       } catch (err) {

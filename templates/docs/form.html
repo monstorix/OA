@@ -55,14 +55,6 @@
           </div>
         </div>
       {% endif %}
-      {% if 'docs.export' in permissions or 'templates.manage' in permissions %}
-      <a class="btn-outline theme-secondary btn-sm"
-         href="{% url 'publish_guide' %}"
-         target="_blank" rel="noopener"
-         title="打开内容编发扩展的安装与使用指引">
-        <i class="bi bi-send me-1" aria-hidden="true"></i>内容编发
-      </a>
-      {% endif %}
       {% if 'docs.export' in permissions %}
       <button class="btn-outline theme-secondary btn-sm" type="submit" form="docPrintForm">
         <i class="bi bi-printer me-1" aria-hidden="true"></i>打印
@@ -302,6 +294,7 @@
           {{ rep_data|json_script:"repData" }}
           <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
           <input type="hidden" name="repAutoIgnore" id="repAutoIgnore" value="">
+          <input type="hidden" name="mainReporterTouched" id="mainReporterTouched" value="0">
           <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
         </div>
 
@@ -614,7 +607,7 @@
           </table>
         </div>
       </div>
-      <p class="small fg-3 mt-2 mb-0">主记者与合作记者互斥；改派主记者时，原主记者自动转为合作记者。保存时会识别标题与正文署名中的已注册用户并自动挂接为合作记者，可在「智能建议」查看或移除。</p>
+      <p class="small fg-3 mt-2 mb-0">主记者与合作记者互斥；改派主记者时，原主记者自动转为合作记者。保存时会识别标题与正文署名中的已注册用户：若当前主记者仍是登录账号且未出现在署名中，会按署名顺序自动改派主记者，其余署名人挂为合作记者；可在「智能建议」查看或移除。</p>
     </div>
     <div class="dialog-footer">
       <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">完成</button>

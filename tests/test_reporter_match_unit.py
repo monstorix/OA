@@ -67,6 +67,27 @@ def test_ascii_boundary_case_and_short_name_filter():
     assert rm.detect_reporters("王记者在现场", candidates=candidates) == []
 
 
+def test_pick_main_reporter_only_for_unmodified_proxy_submission():
+    # 登录账号是默认主记者且未出现在署名里：按署名顺序提升第一位
+    assert rm.pick_main_reporter([1, 2], current_main=9, submitter_id=9) == 1
+    # 自己也在署名里：保持现有主记者，不自动改派
+    assert rm.pick_main_reporter([9, 1], current_main=9, submitter_id=9) == 0
+    # 主记者已经是别人（编辑手动选择或历史数据）：不覆盖
+    assert rm.pick_main_reporter([1, 2], current_main=3, submitter_id=9) == 0
+    # 本次手动改派过主记者：尊重人工选择
+    assert rm.pick_main_reporter(
+        [1, 2], current_main=9, submitter_id=9, touched=True,
+    ) == 0
+    # 显式移除的识别项不参与主记者提升
+    assert rm.pick_main_reporter(
+        [1, 2], current_main=9, submitter_id=9, ignore_ids={1},
+    ) == 2
+    assert rm.pick_main_reporter(
+        [1], current_main=9, submitter_id=9, ignore_ids={1},
+    ) == 0
+    assert rm.pick_main_reporter([], current_main=9, submitter_id=9) == 0
+
+
 def test_merge_rep_list_respects_manual_choice_and_ignore():
     assert rm.parse_ids("1, 2 ,x,2,0,-3") == [1, 2]
     # 显式提交的 ID 保留，识别出的 ID 追加；被忽略的识别项不补

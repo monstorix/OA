@@ -365,15 +365,111 @@ def test_edit_page_and_preview_expose_reporter_suggestions(editor_client):
     assert page.context["rep_data"]["detected"] == [zhang.id]
     html = page.content.decode("utf-8")
     assert 'name="repAutoIgnore"' in html
-    assert "自动挂接署名中的合作记者" in html
+    assert 'name="mainReporterTouched"' in html
+    assert page.context["classify_data"]["main_reporter"]["id"] == zhang.id
 
     preview = editor_client.post(
         "/docs/classify/preview/",
         {"title": "普通标题", "content": "<p>记者：李四</p>"},
     )
     assert preview.status_code == 200
-    rows = preview.json()["suggestions"]["reporters"]
-    assert [item["id"] for item in rows] == [li.id]
+    payload = preview.json()["suggestions"]
+    assert [item["id"] for item in payload["reporters"]] == [li.id]
+    assert payload["main_reporter"]["id"] == li.id
+
+    preview_other_main = editor_client.post(
+        "/docs/classify/preview/",
+        {"title": "普通标题", "content": "<p>记者：李四</p>", "main": str(li.id)},
+    )
+    assert preview_other_main.json()["suggestions"]["main_reporter"] is None
+
+
+def test_signature_main_reporter_auto_switch_for_proxy_submission(editor_client):
+    editor = OAUser.objects.get(username="__classify_editor__")
+    zhang = OAUser.objects.create(username="张三")
+    li = OAUser.objects.create(username="李四")
+    wang = OAUser.objects.create(username="王五")
+
+    # 编辑代交：默认主记者仍是登录账号，且本人未出现在署名中 → 自动改派第一位署名人为张三，
+    # 其余署名人为合作记者；原主记者按既有改派规则保留为合作记者。
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__代交自动主记者__",
+            "EditorContent": "<p>记者/张三、李四</p>",
+            "doctype": "0",
+            "status": "0",
+            "repListCur": str(editor.id),
+            "mainReporter": str(editor.id),
+            "mainReporterTouched": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    doc = Doc.objects.filter(title="__代交自动主记者__").order_by("-id").first()
+    assert doc.reporter_id == zhang.id
+    bound = set(DocReporter.objects.filter(doc_id=doc.id).values_list("user_id", flat=True))
+    assert {zhang.id, li.id, editor.id} <= bound
+
+    # 编辑手动改派过主记者 → 不再自动覆盖
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__手动改派优先__",
+            "EditorContent": "<p>记者/张三</p>",
+            "doctype": "0",
+            "status": "0",
+            "repListCur": str(wang.id),
+            "mainReporter": str(wang.id),
+            "mainReporterTouched": "1",
+        },
+    )
+    assert response.status_code in (200, 302)
+    manual_doc = Doc.objects.filter(title="__手动改派优先__").order_by("-id").first()
+    assert manual_doc.reporter_id == wang.id
+    manual_bound = set(
+        DocReporter.objects.filter(doc_id=manual_doc.id).values_list("user_id", flat=True)
+    )
+    assert {wang.id, zhang.id} <= manual_bound
+
+    # 本人也在署名中 → 不自动改派，仍挂合作记者
+    response = editor_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__本人署名不自动改派__",
+            "EditorContent": "<p>记者/__classify_editor__、张三</p>",
+            "doctype": "0",
+            "status": "0",
+            "repListCur": str(editor.id),
+            "mainReporter": str(editor.id),
+            "mainReporterTouched": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    signed_doc = Doc.objects.filter(title="__本人署名不自动改派__").order_by("-id").first()
+    assert signed_doc.reporter_id == editor.id
+
+    # 普通记者代交且本身不是编辑：同样按署名自动调整主记者
+    proxy = OAUser.objects.create(username="__proxy_reporter__")
+    proxy_client = _session_client(proxy.id, "reporter")
+    response = proxy_client.post(
+        "/docs/save/0/",
+        {
+            "DocTitle": "__记者代交自动主记者__",
+            "EditorContent": "<p>记者/张三</p>",
+            "doctype": "0",
+            "status": "0",
+            "repListCur": str(proxy.id),
+            "mainReporter": str(proxy.id),
+            "mainReporterTouched": "0",
+        },
+    )
+    assert response.status_code in (200, 302)
+    proxy_doc = Doc.objects.filter(title="__记者代交自动主记者__").order_by("-id").first()
+    assert proxy_doc.reporter_id == zhang.id
+    proxy_bound = set(
+        DocReporter.objects.filter(doc_id=proxy_doc.id).values_list("user_id", flat=True)
+    )
+    assert {zhang.id, proxy.id} <= proxy_bound
 
 
 def test_edit_page_autofill_and_platform_default(editor_client):

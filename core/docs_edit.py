@@ -540,6 +540,17 @@ def doc_edit(request, doc_id: int = 0):
         title, content, candidates=users,
     )
     classify_data["reporters"] = reporter_suggestions
+    suggested_main_id = 0
+    if not read_only:
+        suggested_main_id = reporter_match.pick_main_reporter(
+            [int(item["id"]) for item in reporter_suggestions],
+            current_main=main_uid,
+            submitter_id=int(user.id),
+        )
+    classify_data["main_reporter"] = next(
+        (item for item in reporter_suggestions if int(item["id"]) == suggested_main_id),
+        None,
+    )
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count() if doc_id else 0
     lock_others = _active_locks(doc_id, user.id) if doc_id else []
 
@@ -941,7 +952,18 @@ def docs_classify_preview(request):
     content = form.cleaned_data["content"]
     rules = doc_classify.load_rules()
     suggestions = doc_classify.suggest_document(title, content, rules)
-    suggestions["reporters"] = reporter_match.detect_reporters(title, content)
+    reporter_rows = reporter_match.detect_reporters(title, content)
+    suggestions["reporters"] = reporter_rows
+    current_main = int(form.cleaned_data.get("main") or 0) or int(request.user.id)
+    suggested_main_id = reporter_match.pick_main_reporter(
+        [int(item["id"]) for item in reporter_rows],
+        current_main=current_main,
+        submitter_id=int(request.user.id),
+    )
+    suggestions["main_reporter"] = next(
+        (item for item in reporter_rows if int(item["id"]) == suggested_main_id),
+        None,
+    )
     return JsonResponse(
         {"ok": True, "suggestions": suggestions},
         json_dumps_params={"ensure_ascii": False},
@@ -979,6 +1001,7 @@ def doc_save(request, doc_id: int = 0):
     rep_list_cur = data["repListCur"]
     main_raw = data["mainReporter"]
     main_reporter = main_raw if is_editor and main_raw > 0 and user_exists(main_raw) else 0
+    main_touched = str(data.get("mainReporterTouched") or "").strip() == "1"
     tag_ids = _filter_tag_ids(data["tagid"])
     existing_platform = (
         Doc.objects.filter(pk=doc_id).values_list("platform_id", flat=True).first()
@@ -1052,6 +1075,16 @@ def doc_save(request, doc_id: int = 0):
                 danger=False,
                 status=403,
             )
+        current_main_before = main_reporter if main_reporter > 0 else to_int(doc.reporter_id, 0)
+    else:
+        current_main_before = main_reporter if main_reporter > 0 else int(user.id)
+    auto_main_uid = reporter_match.pick_main_reporter(
+        [int(item["id"]) for item in detected_reporters],
+        current_main=current_main_before,
+        submitter_id=int(user.id),
+        ignore_ids=rep_ignore_ids,
+        touched=main_touched,
+    )
 
     # —— 乐观锁冲突预检（正文版 + 行版本）——
     if doc_id:
@@ -1102,7 +1135,9 @@ def doc_save(request, doc_id: int = 0):
                         "modifier_id": user.id,
                         "modtime": datetime.now(),
                     }
-                    if main_reporter:
+                    if auto_main_uid:
+                        updates["reporter_id"] = auto_main_uid
+                    elif main_reporter:
                         updates["reporter_id"] = main_reporter
                     if doc_platform is not None:
                         updates["platform_id"] = doc_platform
@@ -1137,7 +1172,7 @@ def doc_save(request, doc_id: int = 0):
                             user_id=user.id,
                             tab_key=_tab_key(request),
                         ).delete()
-                        main_uid = main_reporter or to_int(
+                        main_uid = auto_main_uid or main_reporter or to_int(
                             Doc.objects.filter(pk=doc_id).values_list("reporter_id", flat=True).first(),
                             0,
                         )
@@ -1148,7 +1183,7 @@ def doc_save(request, doc_id: int = 0):
                 # 编号纯追加（MAX+1），不填补回收站留下的空洞：见 doclist.next_doc_id
                 write_doc_id = next_doc_id()
 
-                reporter_uid = main_reporter if main_reporter else user.id
+                reporter_uid = auto_main_uid or (main_reporter if main_reporter else user.id)
                 create_platform = doc_platform if doc_platform is not None else default_platform
                 create_flow = review_service.load_snapshot().flow_for_platform(create_platform)
                 create_stage = create_flow.first_stage or review_service.synthetic_flow().first_stage

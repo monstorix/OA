@@ -1981,6 +1981,7 @@ class DocSaveForm(forms.Form):
     repListCur = forms.CharField(required=False, strip=False)
     repAutoIgnore = forms.CharField(required=False, strip=False)
     mainReporter = forms.CharField(required=False)
+    mainReporterTouched = forms.CharField(required=False, strip=False)
     tagid = _StringListField(required=False)
     doctypeTouched = forms.CharField(required=False)
 
@@ -2025,6 +2026,7 @@ class DocClassifyPreviewForm(forms.Form):
 
     title = forms.CharField(required=False)
     content = forms.CharField(required=False, strip=False)
+    main = forms.IntegerField(required=False, min_value=0)
 
     def clean_title(self):
         return (self.cleaned_data.get("title") or "").strip()

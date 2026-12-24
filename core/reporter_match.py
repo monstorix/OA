@@ -186,6 +186,37 @@ def merge_rep_list(raw, extra_ids, *, ignore_ids=()) -> str:
     return ",".join(str(uid) for uid in ids)
 
 
+def pick_main_reporter(
+    detected_ids,
+    *,
+    current_main: int,
+    submitter_id: int,
+    ignore_ids=(),
+    touched: bool = False,
+) -> int:
+    """判断是否应把署名中的第一位已注册记者自动提升为主记者。
+
+    只在“代交”特征成立时改派，避免编辑正常改稿时误伤人工设置的主记者：
+    - 当前主记者就是提交人本人（新建稿默认本人 / 旧稿主记者仍是本人）；
+    - 提交人本人没有出现在任何署名命中里；
+    - 本次没有手动改派主记者（编辑页会带 mainReporterTouched）；
+    - 去掉本次显式移除的识别项后仍有候选，取首次出现者。
+    返回应改派的主记者 ID；不满足条件返回 0。
+    """
+    detected = [int(uid) for uid in (detected_ids or ()) if int(uid or 0) > 0]
+    submitter = int(submitter_id or 0)
+    current = int(current_main or 0)
+    if touched or submitter <= 0 or current != submitter:
+        return 0
+    if submitter in detected:
+        return 0
+    ignored = {int(uid) for uid in (ignore_ids or ()) if int(uid or 0) > 0}
+    for uid in detected:
+        if uid not in ignored:
+            return uid
+    return 0
+
+
 def bind_reporters(doc_id: int, user_ids) -> int:
     """把识别出的有效用户补绑为稿件合作记者，已有的不重复写入。"""
     from core.models import DocReporter, OAUser
