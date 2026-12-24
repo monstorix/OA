@@ -141,7 +141,12 @@ def score_page(request):
     start, end, prev_month, next_month = _month_bounds(month)
     is_editor = rbac.has_perm(request.user, "scores.edit")
     total = score_total()
-    # 记者/标签筛选对所有角色开放；非编辑的可见范围仍限于本人参与的稿件，
+    # 列表显示范围与稿件库一致：记者可阅读他稿，但计分默认只看本人参与，
+    # 需要时通过范围筛选器切换到本组/全部（不得超过身份组的可阅读范围）。
+    list_scope_choices = doc_scope.list_scope_choices(request.user)
+    default_list_scope = doc_scope.default_list_scope(request.user)
+    list_scope = doc_scope.resolve_list_scope(request.user, request.GET.get("scope"))
+    # 记者/标签筛选对所有角色开放；列表范围之外的稿件不会出现，
     # 因此选他人时会得到空结果，用 filter_hint 说明原因。
     reporter_filter = _int(request.GET.get("jf"))
     tag_filter = _int(request.GET.get("tg"))
@@ -151,8 +156,7 @@ def score_page(request):
                   .filter(submitted_at__gte=start, submitted_at__lt=end)
                   .filter(platform_service.scorable_q())
                   .filter(doclist.pool_q(doclist.archive_include_enabled())))
-    # 可见范围统一走身份组权限（编辑默认 all，记者默认 own）
-    filtered = month_docs.filter(doc_scope.filter_q(request.user))
+    filtered = month_docs.filter(doc_scope.list_filter_q(request.user, list_scope))
     if reporter_filter:
         filtered = filtered.filter(
             id__in=DocReporter.objects.filter(user_id=reporter_filter).values("doc_id")
@@ -219,7 +223,8 @@ def score_page(request):
                 pairs.append(f"{doc.id}_{participant['uid']}")
         rows.append(row)
 
-    filter_q = ""
+    scope_q = f"&scope={list_scope}" if list_scope != default_list_scope else ""
+    filter_q = scope_q
     if reporter_filter:
         filter_q += f"&jf={reporter_filter}"
     if tag_filter:
@@ -251,8 +256,12 @@ def score_page(request):
         active_filters.append("标签：%s" % name)
     adv_count = sum(1 for value in (reporter_filter, tag_filter) if value)
     filter_hint = ""
-    if not is_editor and reporter_filter and reporter_filter != request.user.id:
-        filter_hint = "当前离线范围仅限本人参与的稿件，选择其他记者时结果为空。"
+    if (
+        list_scope == doc_scope.SCOPE_OWN
+        and reporter_filter
+        and reporter_filter != request.user.id
+    ):
+        filter_hint = "当前范围仅显示本人参与的稿件，选择其他记者时结果为空；可在工具栏切换范围。"
     scorable_names = "、".join(
         item["name"] for item in platform_service.scorable_platforms()
     )
@@ -265,6 +274,10 @@ def score_page(request):
             "prev_month": prev_month,
             "next_month": next_month,
             "filter_q": filter_q,
+            "scope_q": scope_q,
+            "list_scope": list_scope,
+            "list_scope_choices": list_scope_choices,
+            "default_list_scope": default_list_scope,
             "month_start": start,
             "month_end": end,
             "total": total,
@@ -358,7 +371,7 @@ def score_save(request):
     query = urlencode({"m": month, "saved": saved, "skipped": skipped})
     return redirect(f"{reverse('scores')}?{query}")
 
-def _report_groups(start: date, end: date, user=None):
+def _report_groups(start: date, end: date, user=None, list_scope=None):
     queryset = (
         Doc.objects.filter(
             submitted_at__gte=start, submitted_at__lt=end, deleted_at__isnull=True,
@@ -366,7 +379,10 @@ def _report_groups(start: date, end: date, user=None):
         .filter(platform_service.scorable_q())
     )
     if user is not None:
-        queryset = queryset.filter(doc_scope.filter_q(user))
+        if list_scope:
+            queryset = queryset.filter(doc_scope.list_filter_q(user, list_scope))
+        else:
+            queryset = queryset.filter(doc_scope.filter_q(user))
     docs = {
         doc.id: doc.title or ""
         for doc in queryset
@@ -398,7 +414,8 @@ def score_report(request):
         return HttpResponse("无月报导出权限", status=403)
     month = _month_norm(request.GET.get("m"))
     start, end, _, _ = _month_bounds(month)
-    groups = _report_groups(start, end, request.user)
+    list_scope = doc_scope.resolve_list_scope(request.user, request.GET.get("scope"))
+    groups = _report_groups(start, end, request.user, list_scope)
 
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side

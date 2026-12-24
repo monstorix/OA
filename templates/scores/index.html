@@ -10,7 +10,7 @@
   </div>
   <div class="app-page-actions">
     {% if is_editor %}
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'score_report' %}?m={{ month }}"
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'score_report' %}?m={{ month }}{{ scope_q }}"
          download="score_{{ month }}.xlsx">
         <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>导出月报
       </a>
@@ -44,6 +44,16 @@
         </a>
       </div>
 
+      {% if list_scope_choices|length > 1 %}
+        <div class="btn-group btn-group-sm" role="group" aria-label="计分范围">
+          {% for item in list_scope_choices %}
+            <label class="btn-check btn-outline theme-primary">
+              <input type="radio" name="scope" value="{{ item.key }}"{% if list_scope == item.key %} checked{% endif %} data-auto-submit>{{ item.label }}
+            </label>
+          {% endfor %}
+        </div>
+      {% endif %}
+
       <button class="btn-outline theme-secondary btn-sm app-adv-btn list-mobile-hide" type="button" data-bs-toggle="collapse"
               data-bs-target="#advScore" aria-expanded="{% if adv_active %}true{% else %}false{% endif %}"
               aria-controls="advScore">
@@ -62,7 +72,7 @@
       {% if active_filters %}
         <div class="d-flex flex-wrap align-items-center gap-2">
           {% for item in active_filters %}<span class="badge badge-subtle theme-secondary">{{ item }}</span>{% endfor %}
-          <a class="btn-text theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}">清除筛选</a>
+          <a class="btn-text theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}{{ scope_q }}">清除筛选</a>
         </div>
       {% endif %}
 
@@ -216,6 +226,7 @@
 <dialog class="dialog dialog-scrollable list-filter-dialog" id="scoreFilterModal" aria-labelledby="scoreFilterLabel">
   <form method="get" action="{% url 'scores' %}">
     <input type="hidden" name="m" value="{{ month }}">
+    <input type="hidden" name="scope" value="{{ list_scope }}">
     <div class="dialog-header">
       <h2 class="dialog-title h5" id="scoreFilterLabel">筛选条件</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
@@ -241,7 +252,7 @@
       </div>
     </div>
     <div class="dialog-footer">
-      <a class="btn-outline theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}">重置</a>
+      <a class="btn-outline theme-secondary btn-sm" href="{% url 'scores' %}?m={{ month }}{{ scope_q }}">重置</a>
       <button class="btn-solid theme-primary btn-sm" type="submit">应用</button>
     </div>
   </form>

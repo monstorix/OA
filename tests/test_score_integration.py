@@ -104,3 +104,60 @@ def test_multi_reporter_can_allocate_below_full_score(editor_client):
     assert "saved=1" in full["Location"]
     assert DocReporter.objects.get(doc_id=doc.id, user_id=first.id).score == 4
     assert DocReporter.objects.get(doc_id=doc.id, user_id=second.id).score == 4
+
+
+def test_reporter_score_page_defaults_own_and_scope_switch(db):
+    """记者进入计分默认只看本人，仍可用范围筛选切换本组/全部可读稿件。"""
+    me = OAUser.objects.create(username="__sc_scope_me__")
+    peer = OAUser.objects.create(username="__sc_scope_peer__")
+    other = OAUser.objects.create(username="__sc_scope_other__")
+    rbac.set_user_group(me.id, "reporter")
+    rbac.set_user_group(peer.id, "reporter")
+    rbac.set_user_group(other.id, "admin")
+    rbac.bust_cache()
+
+    own_doc = _make_doc("计分范围-本人稿")
+    own_doc.reporter_id = me.id
+    own_doc.save(update_fields=["reporter_id"])
+    peer_doc = _make_doc("计分范围-同组稿")
+    peer_doc.reporter_id = peer.id
+    peer_doc.save(update_fields=["reporter_id"])
+    other_doc = _make_doc("计分范围-他组稿")
+    other_doc.reporter_id = other.id
+    other_doc.save(update_fields=["reporter_id"])
+    DocReporter.objects.bulk_create([
+        DocReporter(doc_id=own_doc.id, user_id=me.id, score=None),
+        DocReporter(doc_id=peer_doc.id, user_id=peer.id, score=None),
+        DocReporter(doc_id=other_doc.id, user_id=other.id, score=None),
+    ])
+
+    client = _client(me.id)
+    default = client.get(reverse("scores"), {"m": "2026-11"})
+    default_html = default.content.decode("utf-8")
+    assert default.status_code == 200
+    assert "计分范围-本人稿" in default_html
+    assert "计分范围-同组稿" not in default_html
+    assert "计分范围-他组稿" not in default_html
+    assert default.context["list_scope"] == "own"
+    assert default.context["default_list_scope"] == "own"
+    assert [item["key"] for item in default.context["list_scope_choices"]] == [
+        "own", "group", "all",
+    ]
+    assert 'name="scope" value="all"' in default_html
+    assert "data-auto-submit" in default_html
+
+    group_html = client.get(
+        reverse("scores"), {"m": "2026-11", "scope": "group"},
+    ).content.decode("utf-8")
+    assert "计分范围-本人稿" in group_html
+    assert "计分范围-同组稿" in group_html
+    assert "计分范围-他组稿" not in group_html
+
+    all_resp = client.get(reverse("scores"), {"m": "2026-11", "scope": "all"})
+    all_html = all_resp.content.decode("utf-8")
+    assert "计分范围-本人稿" in all_html
+    assert "计分范围-同组稿" in all_html
+    assert "计分范围-他组稿" in all_html
+    assert all_resp.context["list_scope"] == "all"
+    assert "scope=all" in all_html, "切换范围后翻月/筛选链接应保留范围"
+    assert all_resp.context["count_docs"] == 3
