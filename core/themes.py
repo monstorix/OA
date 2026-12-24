@@ -5,7 +5,7 @@
 - **克制配色**：导航使用单一低饱和底色，避免高饱和三色渐变喧宾夺主；
 - 实心按钮/徽标走 `--bs-primary-bg`，其上的文字用 `--bs-primary-contrast`
   （浅色主色配深字、深色主色配白字，按对比度选择，这是 BS6 的 `--bs-theme-contrast` 机制）；
-- 主栏文字颜色 `--app-nav-fg` 跟随背景明暗：天蓝/墨色用白字，晨雾蓝/暖阳/新闻纸用深字；
+- 主栏文字颜色 `--app-nav-fg` 跟随背景明暗：墨蓝/深天蓝/墨色/松青用白字，晨雾蓝/藕荷/暖阳/新闻纸用深字；
 - 每个账号可在「我的资料」里覆盖配色（存 `site_settings.theme_user_<uid>`），
   全站默认由站点设置指定（`site.theme`），普通账号只能选预设。
 """
@@ -23,7 +23,7 @@ USER_PREFIX = "theme_user_"
 #   fg/emphasis/subtle/muted/border/ring  链接、浅底徽标、焦点环等派生量
 THEMES: dict[str, dict] = {
     # 视觉人格：正式、克制的采编工具；导航使用单一低饱和底色，不使用高饱和三色渐变。
-    # 键名（blue/sky/ink/warm/paper）与字段名 gradient 保留兼容，gradient 现为纯色值。
+    # 8 套按「深色导航 / 浅色导航」交替平衡；字段名 gradient 保留兼容，现为纯色值。
     "blue": {
         "label": "墨蓝（默认）",
         "gradient": "#243b53",
@@ -65,6 +65,49 @@ THEMES: dict[str, dict] = {
             "muted": "#243a50",
             "border": "#3d5a75",
             "ring": "rgba(120, 170, 220, .45)",
+            "contrast": "#fff",
+        },
+    },
+    # 旧版默认「天蓝」的深天蓝品牌色（原导航渐变与主按钮 #1d5caf），按现行纯色令牌收敛。
+    "azure": {
+        "label": "深天蓝",
+        "gradient": "#1d5caf",
+        "swatch": "#1d5caf",
+        "nav_fg": "#fff",
+        "nav_hover": "rgba(255, 255, 255, .12)",
+        "nav_active": "rgba(255, 255, 255, .18)",
+        "nav_badge": "rgba(255, 255, 255, .16)",
+        "nav_badge_border": "rgba(255, 255, 255, .42)",
+        "nav_outline_border": "rgba(255, 255, 255, .45)",
+        "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+        "nav_outline_hover": "rgba(255, 255, 255, .14)",
+        "nav_border": "rgba(255, 255, 255, .16)",
+        "primary": "#1d5caf",
+        "fg": "#1d5caf",
+        "emphasis": "#164a8c",
+        "subtle": "#e8eff9",
+        "muted": "#d5e2f5",
+        "border": "#b9cfe9",
+        "ring": "rgba(29, 92, 175, .35)",
+        "contrast": "#fff",
+        "dark": {
+            "gradient": "#102c52",
+            "nav_fg": "#fff",
+            "nav_hover": "rgba(255, 255, 255, .10)",
+            "nav_active": "rgba(255, 255, 255, .16)",
+            "nav_badge": "rgba(255, 255, 255, .14)",
+            "nav_badge_border": "rgba(255, 255, 255, .38)",
+            "nav_outline_border": "rgba(255, 255, 255, .42)",
+            "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+            "nav_outline_hover": "rgba(255, 255, 255, .12)",
+            "nav_border": "rgba(255, 255, 255, .14)",
+            "primary": "#2f6da8",
+            "fg": "#9cc7ef",
+            "emphasis": "#c6e0f8",
+            "subtle": "#14283f",
+            "muted": "#1d3752",
+            "border": "#315371",
+            "ring": "rgba(120, 180, 235, .45)",
             "contrast": "#fff",
         },
     },
@@ -149,6 +192,90 @@ THEMES: dict[str, dict] = {
             "muted": "#282d35",
             "border": "#434a56",
             "ring": "rgba(200, 210, 225, .35)",
+            "contrast": "#fff",
+        },
+    },
+    "pine": {
+        "label": "松青",
+        "gradient": "#234e43",
+        "swatch": "#234e43",
+        "nav_fg": "#fff",
+        "nav_hover": "rgba(255, 255, 255, .10)",
+        "nav_active": "rgba(255, 255, 255, .16)",
+        "nav_badge": "rgba(255, 255, 255, .14)",
+        "nav_badge_border": "rgba(255, 255, 255, .38)",
+        "nav_outline_border": "rgba(255, 255, 255, .42)",
+        "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+        "nav_outline_hover": "rgba(255, 255, 255, .12)",
+        "nav_border": "rgba(255, 255, 255, .15)",
+        "primary": "#234e43",
+        "fg": "#234e43",
+        "emphasis": "#17362e",
+        "subtle": "#e6f1ec",
+        "muted": "#d2e4da",
+        "border": "#b5d1c4",
+        "ring": "rgba(35, 78, 67, .35)",
+        "contrast": "#fff",
+        "dark": {
+            "gradient": "#10251f",
+            "nav_fg": "#fff",
+            "nav_hover": "rgba(255, 255, 255, .10)",
+            "nav_active": "rgba(255, 255, 255, .16)",
+            "nav_badge": "rgba(255, 255, 255, .14)",
+            "nav_badge_border": "rgba(255, 255, 255, .38)",
+            "nav_outline_border": "rgba(255, 255, 255, .42)",
+            "nav_outline_border_hover": "rgba(255, 255, 255, .8)",
+            "nav_outline_hover": "rgba(255, 255, 255, .12)",
+            "nav_border": "rgba(255, 255, 255, .14)",
+            "primary": "#2f6b57",
+            "fg": "#8fd0b6",
+            "emphasis": "#c0e7d6",
+            "subtle": "#162a23",
+            "muted": "#20392f",
+            "border": "#34594b",
+            "ring": "rgba(120, 205, 170, .40)",
+            "contrast": "#fff",
+        },
+    },
+    "lilac": {
+        "label": "藕荷",
+        "gradient": "#f2eef6",
+        "swatch": "#f2eef6",
+        "nav_fg": "#4a2f5c",
+        "nav_hover": "rgba(74, 47, 92, .10)",
+        "nav_active": "rgba(74, 47, 92, .16)",
+        "nav_badge": "rgba(74, 47, 92, .10)",
+        "nav_badge_border": "rgba(74, 47, 92, .30)",
+        "nav_outline_border": "rgba(74, 47, 92, .35)",
+        "nav_outline_border_hover": "rgba(74, 47, 92, .55)",
+        "nav_outline_hover": "rgba(74, 47, 92, .12)",
+        "nav_border": "rgba(74, 47, 92, .16)",
+        "primary": "#5b3d72",
+        "fg": "#5b3d72",
+        "emphasis": "#412a54",
+        "subtle": "#f2ecf7",
+        "muted": "#e7ddf0",
+        "border": "#d5c6e2",
+        "ring": "rgba(91, 61, 114, .35)",
+        "contrast": "#fff",
+        "dark": {
+            "gradient": "#20172a",
+            "nav_fg": "#f2eaf8",
+            "nav_hover": "rgba(242, 234, 248, .10)",
+            "nav_active": "rgba(242, 234, 248, .16)",
+            "nav_badge": "rgba(242, 234, 248, .10)",
+            "nav_badge_border": "rgba(242, 234, 248, .30)",
+            "nav_outline_border": "rgba(242, 234, 248, .35)",
+            "nav_outline_border_hover": "rgba(242, 234, 248, .55)",
+            "nav_outline_hover": "rgba(242, 234, 248, .12)",
+            "nav_border": "rgba(242, 234, 248, .16)",
+            "primary": "#7a5596",
+            "fg": "#d3b9e6",
+            "emphasis": "#ead9f5",
+            "subtle": "#251c2e",
+            "muted": "#332640",
+            "border": "#54406a",
+            "ring": "rgba(190, 155, 220, .40)",
             "contrast": "#fff",
         },
     },
@@ -241,7 +368,7 @@ DEFAULT = "blue"
 KEYS: tuple[str, ...] = tuple(THEMES)
 
 # 导航为深色底色（主栏白字）的主题；登录背景同样偏深，品牌文字需要反白
-DARK_NAV = frozenset({"blue", "ink"})
+DARK_NAV = frozenset({"blue", "azure", "ink", "pine"})
 
 
 def valid(key: str | None) -> bool:

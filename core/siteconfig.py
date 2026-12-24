@@ -46,8 +46,11 @@ _TTL = 60
 # 登录页预设背景（不依赖图片文件；没有上传背景时用默认那套）
 PRESET_BACKGROUNDS: dict[str, tuple[str, str]] = {
     "blue": ("墨蓝", "#243b53"),
+    "azure": ("深天蓝", "#1d5caf"),
     "sky": ("晨雾蓝", "#edf2f7"),
     "ink": ("墨色", "#1f2937"),
+    "pine": ("松青", "#234e43"),
+    "lilac": ("藕荷", "#f2eef6"),
     "warm": ("暖阳", "#f3ebe0"),
     "paper": ("新闻纸", "#f4f3ef"),
 }

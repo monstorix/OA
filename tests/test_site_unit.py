@@ -27,7 +27,10 @@ def test_login_background_has_default():
 def test_login_background_dark_detection():
     """深色判定是纯函数，不依赖数据库。"""
     assert siteconfig._bg_dark("preset:ink"), "墨色预设应视为深色"
+    assert siteconfig._bg_dark("preset:azure"), "深天蓝预设应视为深色"
+    assert siteconfig._bg_dark("preset:pine"), "松青预设应视为深色"
     assert not siteconfig._bg_dark("preset:sky"), "晨雾蓝预设应为浅色"
+    assert not siteconfig._bg_dark("preset:lilac"), "藕荷预设应为浅色"
     assert not siteconfig._bg_dark("")
     assert siteconfig._bg_dark("/media/site/bg.png"), "图片背景统一按偏暗处理"
 

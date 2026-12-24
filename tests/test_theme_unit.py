@@ -10,8 +10,11 @@ pytestmark = pytest.mark.unit
 
 
 def test_theme_catalog_and_tokens():
-    assert len(themes.KEYS) == 5, themes.KEYS
-    assert "blue" in themes.KEYS and "ink" in themes.KEYS
+    assert len(themes.KEYS) == 8, themes.KEYS
+    assert {"blue", "azure", "sky", "ink", "pine", "lilac", "warm", "paper"} <= set(themes.KEYS)
+    assert themes.THEMES["azure"]["label"] == "深天蓝"
+    assert themes.THEMES["azure"]["primary"] == "#1d5caf", "应保留修改为墨蓝前的深天蓝主色"
+    assert themes.DARK_NAV == frozenset({"blue", "azure", "ink", "pine"})
     style = themes.token_style("ink")
     assert "%(" not in style, "令牌替换失败：%s" % style[:120]
     assert "--app-navbar-gradient" in style
@@ -41,6 +44,13 @@ def test_theme_dark_tokens_are_complete_and_accessible():
         "subtle", "muted", "border", "ring", "contrast",
     }
     for key, spec in themes.THEMES.items():
+        # 浅色主色/导航/浅底文字同样满足 AA，避免新增主题只照顾暗色
+        assert _contrast(spec["contrast"], spec["primary"]) >= 4.5, \
+            "%s 浅色实心底对比度不足" % key
+        assert _contrast(spec["fg"], spec["subtle"]) >= 4.5, \
+            "%s 浅色浅底文字对比度不足" % key
+        assert _contrast(spec["nav_fg"], spec["gradient"]) >= 4.5, \
+            "%s 浅色导航文字对比度不足" % key
         dark = spec.get("dark") or {}
         assert required <= set(dark), "%s 暗色令牌不完整：%s" % (key, required - set(dark))
         assert _contrast(dark["contrast"], dark["primary"]) >= 4.5, \

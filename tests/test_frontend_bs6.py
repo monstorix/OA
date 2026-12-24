@@ -827,7 +827,7 @@ def test_design_tokens_and_solid_theme_are_enforced():
     for key, spec in themes.THEMES.items():
         assert spec["gradient"].startswith("#"), \
             "主题 %s 的导航底色仍不是纯色：%s" % (key, spec["gradient"])
-    for key in ("blue", "ink"):
+    for key in themes.DARK_NAV:
         assert themes.THEMES[key]["primary"] == themes.THEMES[key]["gradient"], \
             "深色导航主题 %s 的主色应与导航底色同源，才能同步副导航/按钮" % key
     assert set(siteconfig.PRESET_BACKGROUNDS) == set(themes.KEYS), \
