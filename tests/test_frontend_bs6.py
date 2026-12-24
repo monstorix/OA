@@ -927,6 +927,9 @@ def test_bs6_color_mode_and_dark_tokens_are_wired():
     ui = _read(os.path.join(STATIC, "bs_ui.js"))
     assert 'data-bs-theme="light"' in base
     assert "prefers-color-scheme: dark" in base and "oa-color-mode" in base
+    # 系统深浅变化用事件携带的 matches，并覆盖旧式 addListener / 后台恢复，避免切一次后卡住
+    assert "event && typeof event.matches === 'boolean'" in base
+    assert "addListener" in base and "visibilitychange" in base and "pageshow" in base
     assert "data-color-mode-toggle" in base and "data-color-mode-icon" in base
     assert "light-dark(" in css and "--app-bg-canvas" in css and "--app-accent-fg" in css
     assert "background: #fff3bf" not in css, "命中高亮应改用 light-dark() 适配暗色"

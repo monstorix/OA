@@ -15,18 +15,27 @@
       function saved() {
         try { return norm(localStorage.getItem('oa-color-mode')); } catch (e) { return 'auto'; }
       }
-      function effective(mode) {
-        var m = norm(mode);
-        return m === 'dark' || (m === 'auto' && media && media.matches) ? 'dark' : 'light';
+      /* change 回调里部分浏览器的 MQL.matches 可能尚未刷新，优先使用事件携带的 matches，并支持旧式 addListener */
+      function systemDark(override) {
+        if (typeof override === 'boolean') { return override; }
+        try {
+          return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } catch (e) {
+          return !!(media && media.matches);
+        }
       }
-      function apply(mode) {
+      function effective(mode, override) {
         var m = norm(mode);
-        root.setAttribute('data-bs-theme', effective(m));
+        return m === 'dark' || (m === 'auto' && systemDark(override)) ? 'dark' : 'light';
+      }
+      function apply(mode, override) {
+        var m = norm(mode);
+        root.setAttribute('data-bs-theme', effective(m, override));
         root.setAttribute('data-color-mode', m);
       }
-      function announce(mode) {
+      function announce(mode, override) {
         document.dispatchEvent(new CustomEvent('oa-color-mode-change', {
-          detail: { mode: norm(mode), effective: effective(mode) }
+          detail: { mode: norm(mode), effective: effective(mode, override) }
         }));
       }
       window.oaColorMode = {
@@ -45,14 +54,39 @@
         }
       };
       apply(saved());
-      if (media && media.addEventListener) {
-        media.addEventListener('change', function () {
-          if (window.oaColorMode.get() === 'auto') {
-            apply('auto');
-            announce('auto');
-          }
-        });
+      function onSystemChange(event) {
+        if (window.oaColorMode.get() !== 'auto') { return; }
+        var dark = event && typeof event.matches === 'boolean' ? event.matches : undefined;
+        apply('auto', dark);
+        announce('auto', dark);
       }
+      if (media) {
+        if (media.addEventListener) {
+          media.addEventListener('change', onSystemChange);
+        } else if (media.addListener) {
+          media.addListener(onSystemChange);
+        }
+      }
+      /* 从后台切回、bfcache 恢复或跨标签页改设置时重新对齐，避免停留在旧主题 */
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { return; }
+        if (window.oaColorMode.get() === 'auto') {
+          apply('auto');
+          announce('auto');
+        }
+      });
+      window.addEventListener('pageshow', function () {
+        if (window.oaColorMode.get() === 'auto') {
+          apply('auto');
+          announce('auto');
+        }
+      });
+      window.addEventListener('storage', function (event) {
+        if (event.key !== 'oa-color-mode' && event.key !== null) { return; }
+        var m = saved();
+        apply(m);
+        announce(m);
+      });
     })();
   </script>
   <link rel="stylesheet" href="{% static 'vendor/bootstrap6/bootstrap.min.css' %}?v={{ asset_version }}">
