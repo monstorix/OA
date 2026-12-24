@@ -445,6 +445,35 @@ def test_width_utilities_defined():
 
 
 @pytest.mark.unit
+def test_list_tables_bound_column_widths_on_desktop():
+    """桌面列表用固定列宽预算约束标题/状态/操作，防止内容撑宽列或挤出视口。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    for token in (
+        "@container (width >= 768px)",
+        ".app-table.app-table--bounded",
+        "table-layout: fixed",
+        ".doc-list-table { --col-ops-w: 9rem; --col-review-w: 14.25rem; }",
+        ".rd-list-table { --col-ops-w: 15.25rem; }",
+        ".doc-list-table .doc-review-note-text",
+        ".tag-list-table th:nth-child(7)",
+        ".archive-reporter-table th:nth-child(7)",
+    ):
+        assert token in css, "app.css 缺少列表列宽预算规则：%s" % token
+    for rel in ("docs/list.html", "search/index.html", "rundown/list.html",
+                "docs/recycle.html", "core/logs.html", "users/list.html",
+                "users/api_tokens.html", "tags/list.html", "templates/list.html"):
+        html = _read(os.path.join(TEMPLATES, rel))
+        assert "app-table--bounded" in html, "%s 未接入桌面固定列宽预算" % rel
+    archive = _read(os.path.join(TEMPLATES, "docs", "archive.html"))
+    assert archive.count("app-table--bounded") == 2, "存储池两张表都应接入列宽预算"
+    search = _read(os.path.join(TEMPLATES, "search", "index.html"))
+    assert 'class="col-title">稿件</th>' in search, "搜索表头稿件列需与列表共用标题列预算"
+    tokens = _read(os.path.join(TEMPLATES, "users", "api_tokens.html"))
+    assert '<th scope="col" class="d-none xl:d-table-cell">创建</th>' in tokens
+    assert '<td class="d-none xl:d-table-cell token-last-used-cell text-nowrap">' in tokens
+
+
+@pytest.mark.unit
 def test_dialog_drawer_wiring_is_native():
     """dialog/drawer 走 BS6 原生接线：开关带 target/controls，弹层有名称与关闭按钮。"""
     trig_re = re.compile(r'<[a-z][^>]*?data-bs-toggle="(dialog|drawer)"[^>]*?>', re.S)

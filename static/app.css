@@ -2924,3 +2924,212 @@ textarea:focus-visible,
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- 1.34 列表列宽预算：固定桌面列宽，内容在列内截断/换行 ----------
+   Refactoring UI 原则：表格扫描依赖稳定的列位置与行高；列宽只能由“列预算”
+   决定，不能由某一行最长的标题、最多状态的审稿按钮或最多操作按钮撑开，
+   否则行末控件会被挤出视口，翻页时列位置也会左右跳动。
+   使用 BS6 的容器查询限定在桌面宽度（容器 >=768px；更窄时沿用 md:table-stacked
+   卡片布局），桌面下固定 table-layout，并把列宽收敛到 --col-* 与 w-* 预算。 */
+@container (width >= 768px) {
+  .app-table.app-table--bounded {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .app-table.app-table--bounded > thead > tr > *,
+  .app-table.app-table--bounded > tbody > tr > * {
+    min-width: 0;
+  }
+  .app-table.app-table--bounded .col-title,
+  .app-table.app-table--bounded .col-grow {
+    width: auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .app-table.app-table--bounded .col-check { width: 2.75rem; }
+  .app-table.app-table--bounded .col-ops {
+    width: var(--col-ops-w, 8.75rem);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .app-table.app-table--bounded .col-ops .doc-op-actions,
+  .app-table.app-table--bounded .col-ops .d-flex,
+  .app-table.app-table--bounded .m-op-cell .d-flex {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  .app-table.app-table--bounded .app-title-link {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    -webkit-line-clamp: unset;
+  }
+
+  /* 稿件库 / 稿件检索：审稿列与操作列固定预算，标题列吃剩余宽度 */
+  .doc-list-table { --col-ops-w: 9rem; --col-review-w: 14.25rem; }
+  .doc-list-table .col-review {
+    width: var(--col-review-w);
+    text-align: right;
+    overflow: hidden;
+  }
+  .doc-list-table .doc-review-cell-inner {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .35rem;
+  }
+  .doc-list-table .doc-review-actions { flex-wrap: nowrap; flex-shrink: 0; }
+  .doc-list-table .doc-review-note {
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .doc-list-table .doc-review-note-text {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  .doc-list-table .doc-list-title-row {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+  }
+  .doc-list-table .doc-list-title-row > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-list-table .doc-list-title-row .app-title-link { flex: 0 1 auto; }
+
+  /* 串联单：标题单行，操作列容下编排/打印/复制/删除四个动作 */
+  .rd-list-table { --col-ops-w: 15.25rem; }
+  .rd-list-table .rd-sel-cell { width: 2.75rem; }
+  .rd-list-table .doc-list-title-row > strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 回收站：标题单行省略，右侧恢复/彻底删除不换行 */
+  .recycle-table .recycle-title-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .recycle-table .recycle-op-cell { width: 8.5rem; }
+  .recycle-table .recycle-op-cell .d-flex { flex-wrap: nowrap; justify-content: flex-end; }
+
+  /* 系统日志 / 存储池日志：摘要可断行，时间与操作人列保持固定 */
+  .syslog-table .log-summary-cell { overflow-wrap: anywhere; }
+  .archive-log-table .log-cond-cell { overflow-wrap: anywhere; }
+
+  /* 账号管理：ID/身份/稿件数据/操作均有预算，用户名吃剩余宽度 */
+  .user-list-table .user-role-cell .d-flex { flex-wrap: nowrap; overflow: hidden; }
+  .user-list-table .user-doc-count-cell { overflow-wrap: anywhere; }
+  .user-list-table .user-op-cell { width: 11rem; }
+
+  /* 标签管理：预览/分类/背景色/操作固定；窄桌面隐藏 ID 与使用数列 */
+  .tag-list-table th:nth-child(1), .tag-list-table td:nth-child(1) { width: 3.5rem; }
+  .tag-list-table th:nth-child(2), .tag-list-table td:nth-child(2) { width: 7rem; }
+  .tag-list-table th:nth-child(4), .tag-list-table td:nth-child(4) { width: 5.5rem; }
+  .tag-list-table th:nth-child(5), .tag-list-table td:nth-child(5) { width: 6.5rem; }
+  .tag-list-table th:nth-child(6), .tag-list-table td:nth-child(6) { width: 4.5rem; }
+  .tag-list-table th:nth-child(7), .tag-list-table td:nth-child(7) { width: 13rem; }
+  .tag-list-table .tag-name-cell .form-control { min-width: 0; width: 100%; }
+  .tag-list-table .tag-op-cell .d-flex { flex-wrap: nowrap; justify-content: flex-end; }
+
+  /* 模板工作台：名称列吸收剩余宽度，状态/计数/操作固定 */
+  .template-list-table .tpl-name-cell .app-list-hint {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .template-list-table .tpl-count-cell { white-space: nowrap; }
+  .template-list-table .tpl-default-cell { overflow: hidden; }
+
+  /* 存储池管理：固定事实列；窄桌面先隐藏「最近投稿/最近入库」两列，避免记者列被压扁 */
+  .archive-reporter-table th:nth-child(3), .archive-reporter-table td:nth-child(3) { width: 4.5rem; }
+  .archive-reporter-table th:nth-child(4), .archive-reporter-table td:nth-child(4) { width: 7rem; }
+  .archive-reporter-table th:nth-child(5), .archive-reporter-table td:nth-child(5) { width: 7.5rem; }
+  .archive-reporter-table th:nth-child(6), .archive-reporter-table td:nth-child(6) { width: 10.5rem; }
+  .archive-reporter-table th:nth-child(7), .archive-reporter-table td:nth-child(7) { width: 10.5rem; }
+  .archive-reporter-table .archive-name-cell { overflow: hidden; text-overflow: ellipsis; }
+  .archive-reporter-table .archive-view-cell { text-align: right; white-space: nowrap; }
+
+  /* API 令牌：列预算固定；创建/最近使用仅在更宽桌面显示（模板改用 xl:d-table-cell） */
+  .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { width: 3rem; }
+  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 10rem; }
+  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 7rem; }
+  .token-list-table th:nth-child(5), .token-list-table td:nth-child(5) { width: 6rem; }
+  .token-list-table th:nth-child(6), .token-list-table td:nth-child(6) { width: 6rem; }
+  .token-list-table th:nth-child(7), .token-list-table td:nth-child(7) { width: 7rem; }
+  .token-list-table th:nth-child(8), .token-list-table td:nth-child(8) { width: 4.5rem; }
+  .token-list-table th:nth-child(9), .token-list-table td:nth-child(9) { width: 11rem; }
+  .token-list-table .token-scope-cell .d-flex { flex-wrap: nowrap; overflow: hidden; }
+  .token-list-table .token-name-cell { overflow-wrap: anywhere; }
+}
+
+/* 稿件库：两行布局（容器 768–959px）也保持元数据单行，避免翻页时行高反复跳动 */
+@container (width >= 768px) and (width < 960px) {
+  .doc-list-table .doc-list-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .2rem .65rem;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .doc-list-table .doc-list-meta > .doc-list-chips,
+  .doc-list-table .doc-list-meta > .doc-list-facts {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .doc-list-table .doc-list-chips,
+  .doc-list-table .doc-list-tag-items { flex-wrap: nowrap; overflow: hidden; }
+  .doc-list-table .doc-chip--platform { max-width: 4rem; }
+  .doc-list-table .doc-tag { max-width: 5.5rem; }
+  .doc-list-table .doc-list-tag-items > .doc-tag:nth-child(n+2) { display: none; }
+  .doc-list-table .doc-tag-more--1 { display: inline-flex; }
+  .doc-list-table .doc-list-chips,
+  .doc-list-table .doc-list-tag-items { flex-wrap: nowrap; overflow: hidden; }
+  .doc-list-table .doc-chip--platform { max-width: 4rem; }
+  .doc-list-table .doc-tag { max-width: 5.5rem; }
+  .doc-list-table .doc-list-tag-items > .doc-tag:nth-child(n+2) { display: none; }
+  .doc-list-table .doc-tag-more--1 { display: inline-flex; }
+  .doc-list-table .doc-list-meta--dense > .doc-list-facts {
+    display: grid;
+    grid-template-columns: minmax(0, 4.5rem) 6rem;
+    gap: .2rem .25rem;
+  }
+  .doc-list-table .doc-list-meta--dense > .doc-list-facts--score { grid-template-columns: 6rem; }
+  .doc-list-table .doc-list-meta--dense .doc-list-fact { min-width: 0; overflow: hidden; }
+}
+
+/* 窄桌面按列优先级隐藏次要列（仍在同一个桌面固定布局预算内） */
+@container (width >= 768px) and (width < 1200px) {
+  .tag-list-table th:nth-child(1), .tag-list-table td:nth-child(1),
+  .tag-list-table th:nth-child(6), .tag-list-table td:nth-child(6) { display: none; }
+}
+@container (width >= 768px) and (width < 1100px) {
+  .archive-reporter-table th:nth-child(5), .archive-reporter-table td:nth-child(5),
+  .archive-reporter-table th:nth-child(6), .archive-reporter-table td:nth-child(6) { display: none; }
+}
+@container (width >= 768px) and (width < 960px) {
+  .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { display: none; }
+  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 9rem; }
+  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 6rem; }
+}
+@container (width >= 768px) and (width < 960px) {
+  .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { display: none; }
+  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 9rem; }
+  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 6rem; }
+}

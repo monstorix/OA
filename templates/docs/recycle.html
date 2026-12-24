@@ -39,7 +39,7 @@
 
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table app-table--compact app-stack-table md:table-stacked mobile-compact recycle-table">
+      <table class="table table-hover app-table app-table--bounded app-table--compact app-stack-table md:table-stacked mobile-compact recycle-table">
         <thead>
           <tr>
             <th scope="col" class="col-title">标题</th>
@@ -51,7 +51,7 @@
         <tbody>
         {% for row in rows %}
           <tr>
-            <td class="col-title recycle-title-cell">{{ row.title|default:"（无标题）" }}</td>
+            <td class="col-title recycle-title-cell" title="{{ row.title|default:'（无标题）' }}">{{ row.title|default:"（无标题）" }}</td>
             <td class="text-nowrap recycle-meta-cell"><span class="mobile-inline-label">删除 </span>{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
             <td class="recycle-meta-cell"><span class="mobile-inline-label">删除人 </span>{{ row.deleted_by_name }}</td>
             <td class="text-nowrap recycle-op-cell m-op-cell">

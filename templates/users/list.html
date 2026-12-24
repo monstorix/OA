@@ -70,17 +70,17 @@
   <form method="post" action="{% url 'user_bulk' %}" id="usersBulkForm">
     {% csrf_token %}
     <div class="table-responsive">
-      <table class="table table-hover app-table app-stack-table has-check md:table-stacked mobile-compact user-list-table">
+      <table class="table table-hover app-table app-table--bounded app-stack-table has-check md:table-stacked mobile-compact user-list-table">
         <thead>
           <tr>
             <th scope="col" class="col-check">
               <input class="check" type="checkbox" id="userAll" aria-label="全选当前列表账号">
             </th>
-            <th scope="col" class="d-none md:d-table-cell">ID</th>
-            <th scope="col">用户名</th>
-            <th scope="col">身份</th>
-            <th scope="col">稿件数据</th>
-            <th scope="col">操作</th>
+            <th scope="col" class="d-none md:d-table-cell w-3-5">ID</th>
+            <th scope="col" class="col-grow">用户名</th>
+            <th scope="col" class="w-11">身份</th>
+            <th scope="col" class="w-8">稿件数据</th>
+            <th scope="col" class="w-11">操作</th>
           </tr>
         </thead>
         <tbody>

@@ -55,15 +55,15 @@
 
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-list-table">
+      <table class="table table-hover app-table app-table--bounded align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-list-table">
         <thead>
           <tr>
             <th scope="col" class="d-none md:d-table-cell">ID</th>
             <th scope="col">名称</th>
             <th scope="col">权限范围</th>
             <th scope="col">可见数据</th>
-            <th scope="col" class="d-none lg:d-table-cell">创建</th>
-            <th scope="col" class="d-none lg:d-table-cell">最近使用</th>
+            <th scope="col" class="d-none xl:d-table-cell">创建</th>
+            <th scope="col" class="d-none xl:d-table-cell">最近使用</th>
             <th scope="col">到期</th>
             <th scope="col">状态</th>
             <th scope="col">操作</th>
@@ -89,8 +89,8 @@
                 </div>
               </td>
               <td class="token-data-cell"><span class="small">{{ row.data_scope_summary }}</span></td>
-              <td class="d-none lg:d-table-cell token-created-cell text-nowrap">{{ row.created_text }}</td>
-              <td class="d-none lg:d-table-cell token-last-used-cell text-nowrap">{{ row.last_used_text }}</td>
+              <td class="d-none xl:d-table-cell token-created-cell text-nowrap">{{ row.created_text }}</td>
+              <td class="d-none xl:d-table-cell token-last-used-cell text-nowrap">{{ row.last_used_text }}</td>
               <td class="text-nowrap token-expire-cell"><span class="mobile-inline-label">到期 </span>{{ row.expires_text }}</td>
               <td class="token-status-cell"><span class="badge badge-subtle {{ row.status_class }}">{{ row.status }}</span></td>
               <td class="text-nowrap token-op-cell m-op-cell">
