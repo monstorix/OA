@@ -617,6 +617,15 @@ class OutputTpl(models.Model):
 class DocRevision(models.Model):
     """稿件修改记录（版本历史与差异）。"""
 
+    KIND_CREATE = "create"
+    KIND_EDIT = "edit"
+    KIND_ROLLBACK = "rollback"
+    KIND_CHOICES = (
+        (KIND_CREATE, "新建"),
+        (KIND_EDIT, "修改"),
+        (KIND_ROLLBACK, "回滚"),
+    )
+
     id = models.AutoField(primary_key=True)
     doc = models.ForeignKey(
         Doc, on_delete=models.CASCADE, db_column="doc_id", related_name="+"
@@ -630,6 +639,10 @@ class DocRevision(models.Model):
     edit_time = NaiveDateTimeField()
     diff_html = models.TextField(null=True, blank=True)
     content = models.TextField(null=True, blank=True)
+    kind = models.CharField(
+        max_length=16, choices=KIND_CHOICES, default=KIND_EDIT, db_default=KIND_EDIT
+    )
+    note = models.CharField(max_length=255, blank=True, default="", db_default="")
 
     class Meta:
         managed = True
@@ -703,6 +716,33 @@ class DocReview(models.Model):
         ordering = ["-id"]
         indexes = [
             models.Index(fields=["doc"], name="idx_doc_review_doc"),
+        ]
+
+
+class DocReviewEdit(models.Model):
+    """审核意见订正留痕：审核流水只追加，意见订正保留每次原/新文本。"""
+
+    id = models.AutoField(primary_key=True)
+    review = models.ForeignKey(
+        DocReview, on_delete=models.CASCADE, db_column="review_id",
+        related_name="edits",
+    )
+    editor = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="editor_id", related_name="+",
+    )
+    editor_name = models.CharField(max_length=20, default="")
+    before_comment = models.TextField(blank=True, default="")
+    after_comment = models.TextField(blank=True, default="")
+    reason = models.CharField(max_length=200, blank=True, default="")
+    created_at = NaiveDateTimeField()
+
+    class Meta:
+        managed = True
+        db_table = "doc_review_edits"
+        ordering = ["id"]
+        indexes = [
+            models.Index(fields=["review"], name="idx_doc_review_edit_review"),
         ]
 
 

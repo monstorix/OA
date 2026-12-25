@@ -18,6 +18,77 @@
     }
   });
 
+  // 列表审核意见：行内只保留图标入口，点击后在对话框查看完整意见。
+  var noteDialog = document.getElementById('reviewNoteDialog');
+  if (noteDialog) {
+    document.addEventListener('click', function (event) {
+      var btn = event.target.closest ? event.target.closest('[data-review-note-open]') : null;
+      if (!btn) { return; }
+      event.preventDefault();
+      var labelEl = document.getElementById('reviewNoteLabel');
+      var metaEl = document.getElementById('reviewNoteMeta');
+      var commentEl = document.getElementById('reviewNoteComment');
+      if (labelEl) { labelEl.textContent = btn.getAttribute('data-note-label') || '意见'; }
+      if (metaEl) {
+        var parts = [btn.getAttribute('data-note-reviewer') || '', btn.getAttribute('data-note-time') || ''];
+        metaEl.textContent = parts.filter(Boolean).join(' · ');
+      }
+      if (commentEl) { commentEl.textContent = btn.getAttribute('data-note-comment') || ''; }
+      if (!noteDialog.open) { noteDialog.showModal(); }
+    });
+  }
+
+  // 审核意见订正：就地修改当前意见，原/新文本由服务端留痕。
+  var commentDialog = document.getElementById('reviewCommentDialog');
+  var commentForm = document.getElementById('reviewCommentForm');
+  if (commentDialog && commentForm) {
+    document.addEventListener('click', function (event) {
+      var btn = event.target.closest ? event.target.closest('[data-review-comment-open]') : null;
+      if (!btn) { return; }
+      event.preventDefault();
+      commentForm.action = btn.getAttribute('data-review-comment-url') || '';
+      var ta = document.getElementById('reviewCommentNew');
+      if (ta) { ta.value = btn.getAttribute('data-review-comment') || ''; }
+      var reason = document.getElementById('reviewCommentReason');
+      if (reason) { reason.value = ''; }
+      var next = document.getElementById('reviewCommentNext');
+      if (next && btn.getAttribute('data-review-next')) {
+        next.value = btn.getAttribute('data-review-next');
+      }
+      var meta = document.getElementById('reviewCommentMeta');
+      if (meta) { meta.textContent = btn.getAttribute('data-review-comment-meta') || ''; }
+      if (!commentDialog.open) { commentDialog.showModal(); }
+      if (ta) {
+        setTimeout(function () {
+          ta.focus();
+          ta.setSelectionRange(ta.value.length, ta.value.length);
+        }, 0);
+      }
+    });
+  }
+
+  // 历史版本回滚：确认目标版本后提交，服务端追加新版本。
+  var rollbackDialog = document.getElementById('rollbackDialog');
+  var rollbackForm = document.getElementById('rollbackForm');
+  if (rollbackDialog && rollbackForm) {
+    document.addEventListener('click', function (event) {
+      var btn = event.target.closest ? event.target.closest('[data-rollback-open]') : null;
+      if (!btn) { return; }
+      event.preventDefault();
+      rollbackForm.action = btn.getAttribute('data-rollback-url') || '';
+      var revId = document.getElementById('rollbackRevId');
+      if (revId) { revId.value = btn.getAttribute('data-rev-id') || ''; }
+      var ver = btn.getAttribute('data-rev-ver') || '';
+      var target = document.getElementById('rollbackTarget');
+      if (target) {
+        target.textContent = '将把正文回滚至 v' + ver + ' 的正文快照。';
+      }
+      var reason = document.getElementById('rollbackReason');
+      if (reason) { reason.value = ''; }
+      if (!rollbackDialog.open) { rollbackDialog.showModal(); }
+    });
+  }
+
   var dialog = document.getElementById('reviewDialog');
   var form = document.getElementById('reviewDialogForm');
   if (!dialog || !form) { return; }

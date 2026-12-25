@@ -24,7 +24,9 @@ from django.db import DatabaseError, transaction
 from django.db.models import F
 
 from core import rbac, scope as doc_scope
-from core.models import Doc, DocReview, Platform, ReviewFlow, ReviewStage
+from core.models import (
+    Doc, DocReview, DocReviewEdit, Platform, ReviewFlow, ReviewStage,
+)
 
 DECISION_APPROVE = "approve"
 DECISION_REJECT = "reject"
@@ -58,6 +60,13 @@ ERROR_MESSAGES = {
     "decision": "审核动作不合法。",
     "state": "当前稿件状态无法执行该操作。",
     "not_rejected": "只有未通过的稿件可以重新提交审核。",
+    "comment_new": "请填写订正后的审核意见。",
+    "comment_same": "审核意见没有变化。",
+    "comment_too_long": "审核意见不能超过 2000 字。",
+    "review_not_found": "审核记录不存在。",
+    "rollback_target": "回滚目标版本不存在或缺少正文快照。",
+    "rollback_same": "当前正文已与该版本一致。",
+    "rollback_perm": "无权限回滚该稿件版本。",
 }
 
 SUCCESS_MESSAGES = {
@@ -65,6 +74,8 @@ SUCCESS_MESSAGES = {
     DECISION_REJECT: "未通过审核已记录。",
     DECISION_RESUBMIT: "已重新提交审核。",
     DECISION_CORRECT: "审核状态已更正。",
+    "comment_fixed": "审核意见已订正。",
+    "rollback": "稿件正文已回滚并生成新版本。",
 }
 
 # 不通过时的常用意见默认值（由 0030 迁移写入 review_presets，管理员可在
@@ -685,10 +696,84 @@ def correct_status(doc_id: int, user, target_status, comment: str = "") -> dict:
     }
 
 
-def _review_item(row: DocReview) -> dict:
+def correct_review_comment(review_id: int, user, comment: str,
+                           reason: str = "", *, doc_id: int | None = None) -> dict:
+    """订正已写入的审核意见：就地更新当前意见，原/新文本写入订正留痕。
+
+    不新增审核流水、不改状态与轮次，避免为改一个错字制造新的审核动作；
+    每次订正都保留原文、订正后文本、操作人与时间，页面可回溯。
+    """
+    if not can_correct(user):
+        raise ReviewError("no_perm")
+    new_comment = (comment or "").strip()
+    if not new_comment:
+        raise ReviewError("comment_new")
+    if len(new_comment) > 2000:
+        raise ReviewError("comment_too_long")
+    clean_reason = " ".join((reason or "").split())[:200]
+
+    with transaction.atomic():
+        queryset = DocReview.objects.select_for_update().select_related("doc")
+        if doc_id is not None:
+            queryset = queryset.filter(doc_id=doc_id)
+        row = queryset.filter(pk=review_id).first()
+        if row is None:
+            raise ReviewError("review_not_found")
+        doc = row.doc
+        if doc is None or doc.deleted_at is not None:
+            raise ReviewError("not_found")
+        before = row.comment or ""
+        if before.strip() == new_comment:
+            raise ReviewError("comment_same")
+        now = datetime.now()
+        DocReviewEdit.objects.create(
+            review_id=row.id,
+            editor_id=user.id,
+            editor_name=(getattr(user, "username", "") or "")[:20],
+            before_comment=before,
+            after_comment=new_comment,
+            reason=clean_reason,
+            created_at=now,
+        )
+        DocReview.objects.filter(pk=row.id).update(comment=new_comment)
+        row.comment = new_comment
+    return {"review": row, "reason": clean_reason}
+
+
+def _edit_items(review_ids) -> dict[int, list[dict]]:
+    ids = [int(value) for value in review_ids if value]
+    if not ids:
+        return {}
+    grouped: dict[int, list[dict]] = {}
+    rows = (
+        DocReviewEdit.objects.filter(review_id__in=ids)
+        .order_by("id")
+        .values(
+            "review_id", "editor_name", "before_comment", "after_comment",
+            "reason", "created_at",
+        )
+    )
+    for row in rows:
+        grouped.setdefault(int(row["review_id"]), []).append({
+            "editor_name": row["editor_name"] or "—",
+            "before_comment": row["before_comment"] or "",
+            "after_comment": row["after_comment"] or "",
+            "reason": row["reason"] or "",
+            "created_at": row["created_at"],
+            "created_text": (
+                row["created_at"].strftime("%Y/%m/%d %H:%M")
+                if row["created_at"] else ""
+            ),
+        })
+    return grouped
+
+
+def _review_item(row: DocReview, edits: list[dict] | None = None) -> dict:
     tone = DECISION_TONES.get(row.decision, "secondary")
+    edit_rows = list(edits or [])
     return {
         "id": row.id,
+        "doc_id": row.doc_id,
         "round": int(row.round or 1),
         "stage_order": int(row.stage_order or 1),
         "stage_key": row.stage_key or "",
@@ -698,6 +783,8 @@ def _review_item(row: DocReview) -> dict:
         "decision_tone": tone,
         "reviewer_name": row.reviewer_name or "—",
         "comment": row.comment or "",
+        "edited": bool(edit_rows),
+        "edits": edit_rows,
         "doc_ver": int(row.doc_ver or 0),
         "created_at": row.created_at,
         "created_text": (
@@ -708,8 +795,9 @@ def _review_item(row: DocReview) -> dict:
 
 def history_for_doc(doc_id: int, limit: int = 100) -> list[dict]:
     """审核流水（新→旧），供页面时间线与最新意见展示。"""
-    rows = DocReview.objects.filter(doc_id=doc_id).order_by("-id")[:limit]
-    return [_review_item(row) for row in rows]
+    rows = list(DocReview.objects.filter(doc_id=doc_id).order_by("-id")[:limit])
+    edits_map = _edit_items([row.id for row in rows])
+    return [_review_item(row, edits_map.get(row.id, [])) for row in rows]
 
 
 def latest_rejection(doc_id: int) -> dict | None:
@@ -719,7 +807,10 @@ def latest_rejection(doc_id: int) -> dict | None:
         .order_by("-id")
         .first()
     )
-    return _review_item(row) if row else None
+    if not row:
+        return None
+    edits_map = _edit_items([row.id])
+    return _review_item(row, edits_map.get(row.id, []))
 
 
 def steps_for_doc(doc, snapshot: ReviewSnapshot | None = None,

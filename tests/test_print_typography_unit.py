@@ -49,6 +49,17 @@ def test_signature_is_right_aligned_and_kept_with_previous():
     assert body.paragraph_format.keep_with_next is True
 
 
+def test_long_wrapped_paragraph_before_signature_is_not_kept_with_next():
+    """长段落（自然折行）不能设与下段同页，否则会被整体推到下一页留下大空白。"""
+    long_text = "正" * 120
+    result = _fill_builtin(f"<p>{long_text}</p><p>记者/张三</p>")
+    body = next(p for p in result.paragraphs if p.text == long_text)
+    signature = next(p for p in result.paragraphs if p.text == "记者/张三")
+    assert signature.style.name == "OASignature"
+    assert signature.paragraph_format.keep_together is True
+    assert body.paragraph_format.keep_with_next is not True
+
+
 def test_external_template_role_style_and_margins_are_preserved():
     from docx.enum.style import WD_STYLE_TYPE
 

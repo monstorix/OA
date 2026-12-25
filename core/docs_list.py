@@ -61,23 +61,6 @@ def _reporter_options() -> list:
     )
 
 
-def _strip_note_prefix(text, label: str = "") -> str:
-    """去掉意见开头与标签重复的前缀（如「状态更正：」）。"""
-    clean = re.sub(r"\s+", " ", str(text or "")).strip()
-    if label:
-        for sep in ("：", ":"):
-            prefix = label + sep
-            if clean.startswith(prefix):
-                return clean[len(prefix):].strip()
-    return clean
-
-
-def _comment_excerpt(text, limit: int = 42, label: str = "") -> str:
-    """列表里的最新意见摘要：压缩空白、去掉与标签重复的前缀并截断，完整内容放 title 属性。"""
-    clean = _strip_note_prefix(text, label)
-    if len(clean) <= limit:
-        return clean
-    return clean[:limit - 1] + "…"
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 
@@ -187,7 +170,10 @@ def doc_list(request):
                     )
                 )
                 .filter(rn=1)
-                .values("doc_id", "round", "decision", "comment", "reviewer_name")
+                .values(
+                    "doc_id", "round", "decision", "comment",
+                    "reviewer_name", "created_at",
+                )
             ):
                 latest_review_map[int(note["doc_id"])] = note
 
@@ -210,22 +196,14 @@ def doc_list(request):
         note = latest_review_map.get(doc.id) or {}
         note_decision = note.get("decision") or ""
         note_label = review_service.DECISION_LABELS.get(note_decision, "")
-        note_comment = note.get("comment") or ""
+        note_comment = (note.get("comment") or "").strip()
         note_reviewer = note.get("reviewer_name") or ""
-        note_tip = ""
-        if note_comment:
-            who = " · ".join(part for part in (note_label, note_reviewer) if part)
-            note_tip = "最近意见（%s）：%s" % (
-                who or "审核",
-                _strip_note_prefix(note_comment, note_label),
-            )
+        note_time = _fmt_datetime(note.get("created_at"))
         status_hint = state["status_text"]
         if state["stale"]:
             status_hint += "（审后已改稿）"
         if state["status_tip"] and state["status_tip"] != state["status_text"]:
             status_hint += " · " + state["status_tip"]
-        if note_tip:
-            status_hint += "；" + note_tip
         rows.append(
             {
                 "id": doc.id,
@@ -255,13 +233,13 @@ def doc_list(request):
                     user, doc, review_snapshot, state
                 ),
                 "review_note": note_comment,
-                "review_note_short": _comment_excerpt(note_comment, label=note_label),
                 "review_note_label": note_label,
                 "review_note_decision": note_decision,
                 "review_note_tone": review_service.DECISION_TONES.get(
                     note_decision, "secondary"
                 ),
                 "review_note_reviewer": note_reviewer,
+                "review_note_time": note_time,
                 "type": dtype,
                 "platform_code": platform["code"],
                 "platform_name": platform["name"],
@@ -660,6 +638,30 @@ def doc_review_correct(request, doc_id: int):
     return redirect(_with_query(
         next_url, review_ok=review_service.DECISION_CORRECT
     ))
+
+
+@require_POST
+@login_required
+def doc_review_comment_correct(request, doc_id: int, review_id: int):
+    """订正已写入的审核意见：保留原/新文本留痕，不新增审核流水。"""
+    denied = require_perm(request, "docs.review", denied_url="/docs/?denied=review")
+    if denied:
+        return denied
+    doc = get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
+    default = reverse("docs_history", args=[doc_id]) + "?tab=review"
+    try:
+        review_service.correct_review_comment(
+            review_id, request.user,
+            request.POST.get("comment") or "",
+            request.POST.get("reason") or "",
+            doc_id=doc.id,
+        )
+    except review_service.ReviewError as exc:
+        return _review_error_redirect(
+            request, doc_id, exc.code, request.POST.get("next") or default
+        )
+    next_url = _safe_next(request, request.POST.get("next") or "", default)
+    return redirect(_with_query(next_url, review_ok="comment_fixed"))
 
 
 @require_POST

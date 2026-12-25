@@ -331,8 +331,12 @@ def _revision_items(
     users_by_id: dict[int, dict],
     users_by_name: dict[str, dict],
     limit: int = 8,
+    *,
+    current_ver: int = 0,
+    can_restore: bool = False,
 ):
     revisions = list(DocRevision.objects.filter(doc_id=doc_id).order_by("-id")[:limit])
+    kind_labels = dict(DocRevision.KIND_CHOICES)
     items = []
     for rev in revisions:
         rendered = _render_rev_diff(rev.diff_html)
@@ -341,10 +345,19 @@ def _revision_items(
         author = users_by_id.get(rev.editor_id or 0) or users_by_name.get(rev.editor_name or "") or {}
         added, removed = _diff_stats(rev.diff_html)
         excerpt_html, has_full_diff = _render_rev_excerpt(rev.diff_html)
+        kind = rev.kind or DocRevision.KIND_EDIT
+        kind_tone = {
+            DocRevision.KIND_CREATE: "info",
+            DocRevision.KIND_ROLLBACK: "warning",
+        }.get(kind, "secondary")
         items.append(
             {
                 "id": rev.id,
                 "ver": rev.ver,
+                "kind": kind,
+                "kind_label": kind_labels.get(kind, "修改"),
+                "kind_tone": kind_tone,
+                "note": rev.note or "",
                 "name": rev.editor_name or "",
                 "group": author.get("label", "—"),
                 "editor": bool(author.get("editor")),
@@ -355,6 +368,10 @@ def _revision_items(
                 "excerpt_html": excerpt_html,
                 "has_full_diff": has_full_diff,
                 "diff_html": rendered,
+                "can_restore": bool(
+                    can_restore and (rev.content or "").strip()
+                    and int(rev.ver or 0) != int(current_ver or 0)
+                ),
             }
         )
     return items
@@ -604,7 +621,7 @@ def doc_edit(request, doc_id: int = 0):
     if doc_id:
         rev_latest = (
             DocRevision.objects.filter(doc_id=doc_id).order_by("-id")
-            .values("edit_time", "editor_name", "ver").first()
+            .values("edit_time", "editor_name", "ver", "kind").first()
         )
         review_at = review_latest.get("created_at") if review_latest else None
         rev_at = rev_latest["edit_time"] if rev_latest else None
@@ -618,10 +635,12 @@ def doc_edit(request, doc_id: int = 0):
                 "full_time": review_latest["created_text"],
             }
         elif rev_at:
+            rev_kind = rev_latest.get("kind") or DocRevision.KIND_EDIT
+            rev_labels = dict(DocRevision.KIND_CHOICES)
             history_latest = {
                 "kind": "rev",
-                "label": "修改",
-                "tone": "secondary",
+                "label": rev_labels.get(rev_kind, "修改"),
+                "tone": "warning" if rev_kind == DocRevision.KIND_ROLLBACK else "secondary",
                 "actor": rev_latest["editor_name"] or "—",
                 "time": _fmt_short_dt(rev_at),
                 "full_time": _fmt_datetime(rev_at),
@@ -682,8 +701,10 @@ def doc_edit(request, doc_id: int = 0):
             "can_review": can_review,
             "can_resubmit": can_resubmit,
             "can_correct": can_correct,
+            "can_correct_review": review_service.can_correct(request.user),
             "review_err_msg": review_err_msg,
             "review_ok_msg": review_ok_msg,
+            "dialog_next": request.get_full_path(),
             "history_total": history_total,
             "history_latest": history_latest,
             "can_use_rundown": can_use_rundown,
@@ -717,6 +738,107 @@ def doc_edit(request, doc_id: int = 0):
         },
     )
 
+def _can_rollback(user, doc) -> bool:
+    """能否把稿件正文回滚到历史版本：编辑者或审稿人可用。"""
+    if not getattr(user, "is_authenticated", False):
+        return False
+    from core import scope as doc_scope
+
+    if doc_scope.can_edit(user, doc):
+        return True
+    return bool(
+        _rbac.has_perm(user, "docs.review") and doc_scope.can_read(user, doc)
+    )
+
+
+def rollback_to_revision(doc_id: int, rev_id: int, user, reason: str = "") -> dict:
+    """把正文回滚到某条修改记录的正文快照，并生成一个新的版本记录。
+
+    不做历史覆写：回滚本身作为新版本（ver+1）追加到 ``DocRevision``，
+    原版本链保持完整，可继续回滚或从记录页追溯。只恢复正文，不改标题等
+    元数据；审后改稿提醒由既有 ver/review_approved_ver 机制自动触发。
+    """
+    clean_reason = " ".join((reason or "").split())[:200]
+    with transaction.atomic():
+        doc = (
+            Doc.objects.select_for_update()
+            .filter(pk=doc_id, deleted_at__isnull=True)
+            .first()
+        )
+        if doc is None:
+            raise review_service.ReviewError("not_found")
+        if not _can_rollback(user, doc):
+            raise review_service.ReviewError("rollback_perm")
+        target = DocRevision.objects.filter(pk=rev_id, doc_id=doc_id).first()
+        if target is None or not (target.content or "").strip():
+            raise review_service.ReviewError("rollback_target")
+        old_content = doc.content or ""
+        new_content = htmlsan.clean(target.content or "")
+        if _plain_text(old_content) == _plain_text(new_content):
+            raise review_service.ReviewError("rollback_same")
+        now = datetime.now()
+        old_ver = to_int(doc.ver, 1) or 1
+        new_ver = old_ver + 1
+        note = "回滚至 v%d" % int(target.ver or 0)
+        if clean_reason:
+            note += "：" + clean_reason
+        note = note[:255]
+        diff = _fallback_rev_diff(old_content, new_content)
+        if not _rev_diff_has_text_change(diff):
+            diff = _rev_note(note)
+        Doc.objects.filter(pk=doc_id).update(
+            content=new_content,
+            ver=new_ver,
+            row_ver=F("row_ver") + 1,
+            modifier_id=user.id,
+            modtime=now,
+        )
+        revision = DocRevision.objects.create(
+            doc_id=doc_id,
+            ver=new_ver,
+            editor_id=user.id,
+            editor_name=(getattr(user, "username", "") or "")[:20],
+            edit_time=now,
+            diff_html=diff,
+            content=new_content,
+            kind=DocRevision.KIND_ROLLBACK,
+            note=note,
+        )
+    return {
+        "revision": revision,
+        "ver": new_ver,
+        "from_ver": int(target.ver or 0),
+    }
+
+
+@login_required
+@require_POST
+def doc_rollback(request, doc_id: int):
+    """历史版本页的回滚动作：回滚正文到指定版本并生成新版本。"""
+    denied = require_perm(request, "docs.view", denied_url="/docs/?denied=view")
+    if denied:
+        return denied
+    get_object_or_404(Doc, pk=doc_id, deleted_at__isnull=True)
+    rev_id = to_int(request.POST.get("rev_id"), 0)
+    try:
+        result = rollback_to_revision(
+            doc_id, rev_id, request.user, request.POST.get("reason") or "",
+        )
+    except review_service.ReviewError as exc:
+        return redirect(
+            reverse("docs_history", args=[doc_id])
+            + "?" + urlencode({"tab": "rev", "review_err": exc.code})
+        )
+    return redirect(
+        reverse("docs_history", args=[doc_id])
+        + "?" + urlencode({
+            "tab": "rev",
+            "review_ok": "rollback",
+            "rolled_ver": result["ver"],
+        })
+    )
+
+
 @login_required
 def doc_history(request, doc_id: int):
     """稿件记录独立页：审核与修改记录按时间合并为时间线，可按分类切换。"""
@@ -742,11 +864,24 @@ def doc_history(request, doc_id: int):
     _, users_by_id, users_by_name = _user_maps()
     review_limit = 50
     revision_limit = 50
+    current_ver = to_int(doc.ver, 0)
+    can_rollback = _can_rollback(request.user, doc)
     reviews = review_service.history_for_doc(doc_id, limit=review_limit)
-    revisions = _revision_items(doc_id, users_by_id, users_by_name, limit=revision_limit)
+    revisions = _revision_items(
+        doc_id, users_by_id, users_by_name, limit=revision_limit,
+        current_ver=current_ver, can_restore=can_rollback,
+    )
     review_total = DocReview.objects.filter(doc_id=doc_id).count()
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count()
     history_total = review_total + revision_total
+    review_err_code = (request.GET.get("review_err") or "").strip()
+    review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
+    review_ok_code = (request.GET.get("review_ok") or "").strip()
+    review_ok_msg = review_service.SUCCESS_MESSAGES.get(review_ok_code, "")
+    if review_ok_code == "rollback":
+        rolled_ver = to_int(request.GET.get("rolled_ver"), 0)
+        if rolled_ver:
+            review_ok_msg = "稿件正文已回滚并生成新版本 v%d。" % rolled_ver
 
     timeline = []
     for item in reviews:
@@ -786,7 +921,7 @@ def doc_history(request, doc_id: int):
         {
             "doc_id": doc_id,
             "title": doc.title or "",
-            "base_ver": to_int(doc.ver, 0),
+            "base_ver": current_ver,
             "tab": tab,
             "timeline": timeline,
             "review_total": review_total,
@@ -795,6 +930,11 @@ def doc_history(request, doc_id: int):
             "tab_total": tab_total,
             "limited": limited,
             "can_edit": can_edit,
+            "can_correct_review": review_service.can_correct(request.user),
+            "can_rollback": can_rollback,
+            "review_err_msg": review_err_msg,
+            "review_ok_msg": review_ok_msg,
+            "dialog_next": request.get_full_path(),
             "next_path": next_path,
             "back_url": edit_url,
             "back_label": "返回编辑" if can_edit else "返回查看",
@@ -1153,6 +1293,29 @@ def doc_save(request, doc_id: int = 0):
                         queryset = queryset.filter(ver=base_ver)
                     updated = queryset.update(**updates) > 0
                     if updated and content_changed:
+                        # 首次产生修订链时补录旧版快照，保证旧版本也能从记录页回滚。
+                        if old_ver > 0 and not DocRevision.objects.filter(
+                            doc_id=doc_id, ver=old_ver
+                        ).exists():
+                            base_editor_id = doc.modifier_id or doc.reporter_id or user.id
+                            base_editor_name = (
+                                OAUser.objects.filter(pk=base_editor_id)
+                                .values_list("username", flat=True).first() or ""
+                            )
+                            DocRevision.objects.create(
+                                doc_id=doc_id,
+                                ver=old_ver,
+                                editor_id=base_editor_id,
+                                editor_name=base_editor_name,
+                                edit_time=doc.modtime or doc.submitted_at or datetime.now(),
+                                diff_html=_rev_note("补录 v%d 正文快照" % old_ver),
+                                content=old_row.get("content") or "",
+                                kind=(
+                                    DocRevision.KIND_CREATE if old_ver == 1
+                                    else DocRevision.KIND_EDIT
+                                ),
+                                note="补录 v%d 正文快照" % old_ver,
+                            )
                         diff = rev_diff
                         if not _rev_diff_has_text_change(diff):
                             diff = _fallback_rev_diff(old_row.get("content"), content)
@@ -1227,6 +1390,18 @@ def doc_save(request, doc_id: int = 0):
                 _sync_reporters(write_doc_id, rep_list_cur, reporter_uid, create=True)
                 if auto_bind_ids:
                     reporter_match.bind_reporters(write_doc_id, auto_bind_ids)
+                # 新稿即 v1：记录初始快照，后续修改/回滚都有可追溯的版本起点。
+                DocRevision.objects.create(
+                    doc_id=write_doc_id,
+                    ver=1,
+                    editor_id=user.id,
+                    editor_name=user.username or "",
+                    edit_time=now,
+                    diff_html=_rev_note("新建稿件（v1 初始版本快照）"),
+                    content=content,
+                    kind=DocRevision.KIND_CREATE,
+                    note="新建稿件",
+                )
 
             if updated:
                 DocTag.objects.filter(doc_id=write_doc_id).delete()

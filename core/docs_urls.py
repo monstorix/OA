@@ -37,5 +37,11 @@ urlpatterns = [
     path("<int:doc_id>/review/<int:st>/", docs_list.doc_review, name="docs_review"),
     path("<int:doc_id>/review/", docs_list.doc_review_action, name="docs_review_action"),
     path("<int:doc_id>/review/correct/", docs_list.doc_review_correct, name="docs_review_correct"),
+    path(
+        "<int:doc_id>/review/comment/<int:review_id>/",
+        docs_list.doc_review_comment_correct,
+        name="docs_review_comment_correct",
+    ),
+    path("<int:doc_id>/rollback/", docs_edit.doc_rollback, name="docs_rollback"),
     path("<int:doc_id>/resubmit/", docs_list.doc_review_resubmit, name="docs_review_resubmit"),
 ]

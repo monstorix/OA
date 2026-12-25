@@ -454,7 +454,7 @@ def test_list_tables_bound_column_widths_on_desktop():
         "table-layout: fixed",
         ".doc-list-table { --col-ops-w: 9rem; --col-review-w: 14.25rem; }",
         ".rd-list-table { --col-ops-w: 15.25rem; }",
-        ".doc-list-table .doc-review-note-text",
+        ".doc-review-note-trigger",
         ".tag-list-table th:nth-child(7)",
         ".archive-reporter-table th:nth-child(7)",
     ):

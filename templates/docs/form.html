@@ -255,9 +255,21 @@
               <div class="doc-review-entry mt-2">
                 <div class="doc-review-entry-head">
                   <span class="badge badge-subtle theme-danger">审核意见</span>
+                  {% if review_reject.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
                   <b>{{ review_reject.reviewer_name }}</b>
                   <span class="badge badge-subtle theme-secondary">{{ review_reject.stage_name }}</span>
                   <span class="doc-review-entry-time">{{ review_reject.created_text }}</span>
+                  {% if can_correct_review %}
+                    <button type="button" class="btn-text theme-secondary btn-sm ms-auto"
+                            data-review-comment-open
+                            data-review-comment-url="{% url 'docs_review_comment_correct' doc_id review_reject.id %}"
+                            data-review-comment="{{ review_reject.comment }}"
+                            data-review-comment-meta="审核意见 · {{ review_reject.reviewer_name }}{% if review_reject.created_text %} · {{ review_reject.created_text }}{% endif %}"
+                            data-review-next="{{ next_url }}"
+                            title="订正这条审核意见（保留原文留痕）">
+                      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
+                    </button>
+                  {% endif %}
                 </div>
                 <p class="doc-review-entry-comment mb-0">{{ review_reject.comment }}</p>
               </div>
@@ -266,9 +278,21 @@
                 <div class="doc-review-entry mt-2">
                   <div class="doc-review-entry-head">
                     <span class="badge badge-subtle theme-{{ review_latest.decision_tone }}">{{ review_latest.decision_label }}</span>
+                    {% if review_latest.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
                     {% if review_latest.stage_name and review_latest.stage_name != review_latest.decision_label %}<span>{{ review_latest.stage_name }}</span>{% endif %}
                     <b>{{ review_latest.reviewer_name }}</b>
                     <span class="doc-review-entry-time">{{ review_latest.created_text }}</span>
+                    {% if can_correct_review %}
+                      <button type="button" class="btn-text theme-secondary btn-sm ms-auto"
+                              data-review-comment-open
+                              data-review-comment-url="{% url 'docs_review_comment_correct' doc_id review_latest.id %}"
+                              data-review-comment="{{ review_latest.comment }}"
+                              data-review-comment-meta="{{ review_latest.decision_label }} · {{ review_latest.reviewer_name }}{% if review_latest.created_text %} · {{ review_latest.created_text }}{% endif %}"
+                              data-review-next="{{ next_url }}"
+                              title="订正这条审核意见（保留原文留痕）">
+                        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
+                      </button>
+                    {% endif %}
                   </div>
                   <p class="doc-review-entry-comment mb-0">{{ review_latest.comment }}</p>
                 </div>
@@ -510,6 +534,7 @@
   {% endif %}
 
   {% include "docs/_review_dialog.html" %}
+  {% include "docs/_review_comment_dialog.html" %}
 
   <dialog class="dialog dialog-lg dialog-scrollable" id="tagPickerModal" aria-labelledby="tagPickerLabel">
     <div class="dialog-header">

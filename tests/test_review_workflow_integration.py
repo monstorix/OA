@@ -22,7 +22,10 @@ from django.urls import reverse
 
 from core import rbac, review as review_service
 from core.auth import populate_session
-from core.models import Doc, DocReview, OAUser, ReviewFlow, ReviewPreset, ReviewStage
+from core.models import (
+    Doc, DocReview, DocReviewEdit, DocRevision, OAUser, ReviewFlow, ReviewPreset,
+    ReviewStage,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -116,8 +119,8 @@ def test_default_single_stage_review_flow_and_stale_cycle(db):
     # 列表状态筛选能按聚合状态过滤
     rejected_list = rep_client.get(reverse("docs_list") + "?status=2").content.decode("utf-8")
     assert "单审流程测试稿" in rejected_list
-    # 最新审核意见在列表简要体现
-    assert "doc-review-note" in rejected_list
+    # 最新审核意见在列表提供按需查看入口（不占行内空间）
+    assert "data-review-note-open" in rejected_list
     assert "请补充信息来源" in rejected_list
     pending_list = rep_client.get(reverse("docs_list") + "?status=0").content.decode("utf-8")
     assert "单审流程测试稿" not in pending_list
@@ -569,7 +572,8 @@ def test_list_note_follows_latest_review_decision(db):
     assert _redirect_params(rejected).get("review_ok") == ["reject"]
     rejected_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
     assert "请补充来源" in rejected_html
-    assert "doc-review-note-tag" in rejected_html
+    assert "data-review-note-open" in rejected_html
+    assert 'id="reviewNoteDialog"' in rejected_html
 
     rep_client.post(reverse("docs_review_resubmit", args=[doc.id]), {
         "next": reverse("docs_list"),
@@ -577,7 +581,7 @@ def test_list_note_follows_latest_review_decision(db):
     # 重新提交后、尚未审核时，不应继续回显上一轮驳回意见
     pending_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
     assert "请补充来源" not in pending_html
-    assert "doc-review-note-tag" not in pending_html
+    assert "data-review-note-open" not in pending_html
 
     # 通过并填写意见后，列表展示最新通过意见
     editor_client.post(reverse("docs_review_action", args=[doc.id]), {
@@ -604,7 +608,166 @@ def test_list_note_follows_latest_review_decision(db):
     })
     confirmed_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
     assert "可发" not in confirmed_html
-    assert "doc-review-note-tag" not in confirmed_html
+    assert "data-review-note-open" not in confirmed_html
+
+
+def test_review_comment_correction_keeps_audit_without_new_review_row(db):
+    _reporter, rep_client = _user_client("__rw_fix_rep__", "reporter")
+    editor, editor_client = _user_client("__rw_fix_editor__", "editor")
+    doc = _save_doc(rep_client, "审核意见订正测试稿")
+
+    editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "reject", "comment": "请补冲来源", "next": reverse("docs_list")},
+    )
+    assert DocReview.objects.filter(doc_id=doc.id).count() == 1
+    review = DocReview.objects.filter(doc_id=doc.id).latest("id")
+
+    history_url = reverse("docs_history", args=[doc.id]) + "?tab=review"
+    page = editor_client.get(history_url).content.decode("utf-8")
+    assert "订正意见" in page
+    assert "请补冲来源" in page
+
+    fixed = editor_client.post(
+        reverse("docs_review_comment_correct", args=[doc.id, review.id]),
+        {"comment": "请补充来源", "reason": "修正错别字", "next": history_url},
+    )
+    assert fixed.status_code == 302
+    assert _redirect_params(fixed).get("review_ok") == ["comment_fixed"]
+
+    # 不新增审核流水、不改状态/轮次，只就地更新当前意见并保留订正留痕
+    assert DocReview.objects.filter(doc_id=doc.id).count() == 1
+    review.refresh_from_db()
+    doc.refresh_from_db()
+    assert review.comment == "请补充来源"
+    assert review.decision == "reject"
+    assert int(doc.status) == 2
+    edit = DocReviewEdit.objects.get(review_id=review.id)
+    assert edit.before_comment == "请补冲来源"
+    assert edit.after_comment == "请补充来源"
+    assert edit.reason == "修正错别字"
+    assert edit.editor_id == editor.id
+
+    fixed_page = editor_client.get(history_url).content.decode("utf-8")
+    assert "审核意见已订正" in fixed_page
+    assert "订正记录（1 次）" in fixed_page
+    assert "请补冲来源" in fixed_page
+    assert "请补充来源" in fixed_page
+    assert "修正错别字" in fixed_page
+
+    # 列表只显示订正后的当前意见，不展示原文
+    list_html = rep_client.get(reverse("docs_list")).content.decode("utf-8")
+    assert "请补充来源" in list_html
+    assert "请补冲来源" not in list_html
+
+    # 无审核权限的记者不能订正
+    denied = rep_client.post(
+        reverse("docs_review_comment_correct", args=[doc.id, review.id]),
+        {"comment": "记者乱改", "next": reverse("docs_list")},
+    )
+    assert denied.status_code == 302
+    assert _redirect_params(denied).get("denied") == ["review"]
+    review.refresh_from_db()
+    assert review.comment == "请补充来源"
+
+    # 空白或未变化的意见被拒绝
+    empty = editor_client.post(
+        reverse("docs_review_comment_correct", args=[doc.id, review.id]),
+        {"comment": "   ", "next": history_url},
+    )
+    assert _redirect_params(empty).get("review_err") == ["comment_new"]
+    same = editor_client.post(
+        reverse("docs_review_comment_correct", args=[doc.id, review.id]),
+        {"comment": "请补充来源", "next": history_url},
+    )
+    assert _redirect_params(same).get("review_err") == ["comment_same"]
+    assert DocReviewEdit.objects.filter(review_id=review.id).count() == 1
+
+
+def test_version_rollback_appends_revision_and_restores_content(db):
+    _reporter, rep_client = _user_client("__rw_rb_rep__", "reporter")
+    _editor, editor_client = _user_client("__rw_rb_editor__", "editor")
+    doc = _save_doc(rep_client, "版本回滚测试稿", content="<p>初稿正文</p>")
+
+    # 新建即 v1，有初始快照
+    doc.refresh_from_db()
+    assert int(doc.ver) == 1
+    v1 = DocRevision.objects.get(doc_id=doc.id, ver=1)
+    assert v1.kind == DocRevision.KIND_CREATE
+    assert "初稿正文" in (v1.content or "")
+
+    saved = rep_client.post(f"/docs/save/{doc.id}/", {
+        "DocTitle": doc.title,
+        "EditorContent": "<p>第二版正文</p>",
+        "gjdata": "",
+        "doctype": doc.platform_id,
+        "doctypeTouched": "1",
+        "baseVer": "1",
+        "rowVer": str(int(doc.row_ver)),
+        "RevDiff": "",
+    })
+    assert saved.status_code in (200, 302)
+    doc.refresh_from_db()
+    assert int(doc.ver) == 2
+    v2 = DocRevision.objects.get(doc_id=doc.id, ver=2)
+    assert "第二版正文" in (v2.content or "")
+
+    # 退回后仍可回滚：回滚作为新版本追加，旧版本与审核状态不被覆盖
+    editor_client.post(reverse("docs_review_action", args=[doc.id]), {
+        "decision": "reject", "comment": "改乱了", "next": reverse("docs_list"),
+    })
+    history_url = reverse("docs_history", args=[doc.id]) + "?tab=rev"
+    page = editor_client.get(history_url).content.decode("utf-8")
+    assert "回滚到此版本" in page
+    assert "新建" in page
+    assert "初始版本快照" in page
+
+    rolled = editor_client.post(reverse("docs_rollback", args=[doc.id]), {
+        "rev_id": v1.id, "reason": "退回误改，恢复初稿",
+    })
+    assert rolled.status_code == 302
+    params = _redirect_params(rolled)
+    assert params.get("review_ok") == ["rollback"]
+    assert params.get("rolled_ver") == ["3"]
+
+    doc.refresh_from_db()
+    assert int(doc.ver) == 3
+    assert "初稿正文" in (doc.content or "")
+    assert "第二版正文" not in (doc.content or "")
+    assert int(doc.status) == 2
+    v3 = DocRevision.objects.get(doc_id=doc.id, ver=3)
+    assert v3.kind == DocRevision.KIND_ROLLBACK
+    assert v3.note == "回滚至 v1：退回误改，恢复初稿"
+    assert "初稿正文" in (v3.content or "")
+    # 历史链条完整：v1/v2/v3 都在
+    assert set(
+        DocRevision.objects.filter(doc_id=doc.id).values_list("ver", flat=True)
+    ) == {1, 2, 3}
+
+    # 回滚记录在历史页展示，并保留再次回滚到 v2 的能力
+    rolled_page = editor_client.get(rolled["Location"]).content.decode("utf-8")
+    assert "稿件正文已回滚并生成新版本 v3" in rolled_page
+    assert "回滚" in rolled_page
+    assert "回滚至 v1：退回误改，恢复初稿" in rolled_page
+
+    again = editor_client.post(reverse("docs_rollback", args=[doc.id]), {
+        "rev_id": v1.id,
+    })
+    assert _redirect_params(again).get("review_err") == ["rollback_same"]
+
+    back_to_v2 = editor_client.post(reverse("docs_rollback", args=[doc.id]), {
+        "rev_id": v2.id, "reason": "恢复第二版",
+    })
+    assert _redirect_params(back_to_v2).get("rolled_ver") == ["4"]
+    doc.refresh_from_db()
+    assert int(doc.ver) == 4
+    assert "第二版正文" in (doc.content or "")
+
+    # 不存在的快照/版本报错
+    bad = editor_client.post(reverse("docs_rollback", args=[doc.id]), {
+        "rev_id": 99999999,
+    })
+    assert _redirect_params(bad).get("review_err") == ["rollback_target"]
 
 
 def test_legacy_review_endpoint_and_permissions(db):

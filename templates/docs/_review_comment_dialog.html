@@ -1,0 +1,30 @@
+{% comment %}
+审核意见订正对话框（复用件）：文本就地更新，原/新文本写入订正留痕。
+由带 data-review-comment-open 的按钮填充 action、当前意见与返回地址。
+{% endcomment %}
+<dialog class="dialog dialog-scrollable" id="reviewCommentDialog" aria-labelledby="reviewCommentDialogLabel">
+  <form method="post" id="reviewCommentForm" action="">
+    {% csrf_token %}
+    <input type="hidden" name="next" id="reviewCommentNext" value="{{ dialog_next }}">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="reviewCommentDialogLabel">订正审核意见</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <p class="small fg-3 mb-2" id="reviewCommentMeta"></p>
+      <label class="form-label" for="reviewCommentNew">订正后的意见</label>
+      <textarea class="form-control form-control-sm" id="reviewCommentNew" name="comment"
+                rows="4" maxlength="2000" required placeholder="填写订正后的审核意见…"></textarea>
+      <label class="form-label mt-3" for="reviewCommentReason">订正原因（可选）</label>
+      <input class="form-control form-control-sm" type="text" id="reviewCommentReason"
+             name="reason" maxlength="200" placeholder="例如：修正错别字 / 补充说明">
+      <div class="form-text">保存后就地更新当前意见；原意见、新意见与订正人/时间保留在审核记录中。</div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>保存订正
+      </button>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>

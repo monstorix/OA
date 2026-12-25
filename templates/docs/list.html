@@ -132,6 +132,20 @@
               <td class="doc-review-cell col-review" data-cell="审稿">
                 <div class="doc-review-cell-inner">
                   {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_hint s_compact=row.can_review s_alert=row.review_alert only %}
+                  {% if row.review_note %}
+                    <button type="button"
+                            class="doc-review-note-trigger is-{{ row.review_note_tone }}"
+                            data-review-note-open
+                            data-note-label="{{ row.review_note_label }}"
+                            data-note-reviewer="{{ row.review_note_reviewer }}"
+                            data-note-time="{{ row.review_note_time }}"
+                            data-note-comment="{{ row.review_note }}"
+                            title="查看审核意见：{{ row.review_note }}"
+                            aria-label="查看审核意见（{{ row.review_note_label|default:'意见' }}{% if row.review_note_reviewer %} · {{ row.review_note_reviewer }}{% endif %}）"
+                            aria-haspopup="dialog" aria-controls="reviewNoteDialog">
+                      <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                    </button>
+                  {% endif %}
                   {% if row.can_review %}
                     <div class="doc-review-actions" role="group" aria-label="审稿操作">
                       <form method="post" action="{% url 'docs_review_action' row.id %}" class="d-inline">
@@ -157,13 +171,6 @@
                     </div>
                   {% endif %}
                 </div>
-                {% if row.review_note_short %}
-                  <div class="doc-review-note is-{{ row.review_note_tone }}{% if row.can_review %} doc-review-note--touch{% endif %}"
-                       title="最近意见（{% if row.review_note_label %}{{ row.review_note_label }}{% else %}审核{% endif %}{% if row.review_note_reviewer %} · {{ row.review_note_reviewer }}{% endif %}）：{{ row.review_note }}">
-                    <span class="doc-review-note-tag">{{ row.review_note_label|default:"意见" }}</span>
-                    <span class="doc-review-note-text">{{ row.review_note_short }}</span>
-                  </div>
-                {% endif %}
               </td>
               <td class="text-nowrap doc-op-cell col-ops" data-cell="操作">
                 <div class="doc-op-actions">
@@ -328,6 +335,25 @@
 </dialog>
 
 {% include "docs/_review_dialog.html" %}
+
+<dialog class="dialog dialog-scrollable" id="reviewNoteDialog" aria-labelledby="reviewNoteDialogTitle">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="reviewNoteDialogTitle">审核意见</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <div class="doc-review-note-detail">
+      <div class="doc-review-note-detail-head">
+        <span class="badge badge-subtle theme-secondary" id="reviewNoteLabel">意见</span>
+        <span class="small fg-3" id="reviewNoteMeta"></span>
+      </div>
+      <p class="doc-review-note-detail-comment" id="reviewNoteComment"></p>
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

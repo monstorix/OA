@@ -45,6 +45,9 @@ STYLE_NAMES = {
 }
 
 _HEADING_KINDS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+# 只有约一行以内的短段落才与署名绑定「与下段同页」；长段落（排版时自然折行）
+# 设置 keep_with_next 会让 Word/LO 把整段一起推到下一页，在前一页留下大段空白。
+SIGNATURE_KEEP_WITH_NEXT_MAX_CHARS = 40
 
 
 def block_text(block: dict) -> str:
@@ -133,8 +136,9 @@ def normalize_print_blocks(
         block["role"] = ROLE_SIGNATURE
         block["align"] = "right"
         block["keep_together"] = True
-        # 让 Word/LO 至少把前一段的最后一行与署名放在同一页。
-        if pos > 0:
+        # 仅短前段与署名绑定同页，避免长段落（自然折行后跨多行）被整体推到
+        # 下一页而在前一页留下大范围空白；长段落由 Word/LO 正常分页。
+        if pos > 0 and len(block_text(kept[pos - 1]).strip()) <= SIGNATURE_KEEP_WITH_NEXT_MAX_CHARS:
             kept[pos - 1]["keep_with_next"] = True
         # 署名用模板的右对齐/段前距，去掉 Word 粘贴的前置空格。
         for run in block.get("runs") or []:

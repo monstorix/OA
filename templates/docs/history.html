@@ -20,6 +20,9 @@
   </div>
 </header>
 
+{% include "_flash.html" with tone="warning" icon="bi-exclamation-triangle" message=review_err_msg auto=6000 only %}
+{% include "_flash.html" with tone="success" icon="bi-check-circle" message=review_ok_msg auto=5000 only %}
+
 <div class="doc-history-wrap">
 <div class="doc-history-layout">
 <div class="doc-history-main">
@@ -73,6 +76,9 @@
               <article class="doc-timeline-card">
                 <div class="doc-timeline-head">
                   <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
+                  {% if item.edited %}
+                    <span class="badge badge-subtle theme-info" title="审核意见已订正，原文保留在下方订正记录中">已订正</span>
+                  {% endif %}
                   {% if item.stage_name and item.stage_name != item.decision_label %}
                     <span class="doc-timeline-title">{{ item.stage_name }}</span>
                   {% endif %}
@@ -83,6 +89,34 @@
                 {% if item.comment %}
                   <p class="doc-timeline-comment">{{ item.comment }}</p>
                 {% endif %}
+                {% if item.edited %}
+                  <details class="doc-review-edit-list">
+                    <summary>订正记录（{{ item.edits|length }} 次）</summary>
+                    <ul>
+                      {% for edit in item.edits %}
+                        <li>
+                          <span>{{ edit.created_text }} · {{ edit.editor_name }}</span>
+                          {% if edit.reason %}<span>（{{ edit.reason }}）</span>{% endif %}
+                          <div>原文：<del>{{ edit.before_comment|default:"（空）" }}</del></div>
+                          <div>订正：<ins>{{ edit.after_comment }}</ins></div>
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </details>
+                {% endif %}
+                {% if can_correct_review %}
+                  <div class="doc-timeline-actions">
+                    <button type="button" class="btn-text theme-secondary btn-sm"
+                            data-review-comment-open
+                            data-review-comment-url="{% url 'docs_review_comment_correct' doc_id item.id %}"
+                            data-review-comment="{{ item.comment }}"
+                            data-review-comment-meta="{{ item.decision_label }}{% if item.stage_name and item.stage_name != item.decision_label %} · {{ item.stage_name }}{% endif %} · {{ item.reviewer_name }}{% if item.created_text %} · {{ item.created_text }}{% endif %}"
+                            data-review-next="{{ dialog_next }}"
+                            title="订正这条审核意见（保留原文留痕）">
+                      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正意见
+                    </button>
+                  </div>
+                {% endif %}
               </article>
             </li>
           {% endwith %}
@@ -92,7 +126,7 @@
               <span class="doc-timeline-dot" aria-hidden="true"><i class="bi bi-pencil" aria-hidden="true"></i></span>
               <article class="doc-timeline-card">
                 <div class="doc-timeline-head">
-                  <span class="badge badge-subtle theme-secondary">修改</span>
+                  <span class="badge badge-subtle theme-{{ rev.kind_tone }}">{{ rev.kind_label }}</span>
                   <span class="doc-timeline-title">{{ rev.name|default:"—" }}</span>
                   <span class="badge badge-subtle {% if rev.editor %}theme-primary{% else %}theme-secondary{% endif %}">{{ rev.group }}</span>
                   {% if rev.ver %}<span class="badge badge-subtle theme-secondary">v{{ rev.ver }}</span>{% endif %}
@@ -101,6 +135,9 @@
                   {% endif %}
                   <time class="doc-timeline-time">{{ rev.time }}</time>
                 </div>
+                {% if rev.note and rev.kind != 'create' %}
+                  <div class="doc-timeline-meta">{{ rev.note }}</div>
+                {% endif %}
                 {% if rev.excerpt_html %}
                   <div class="rev-diff rev-diff--excerpt">{{ rev.excerpt_html|safe }}</div>
                 {% endif %}
@@ -109,6 +146,18 @@
                     <summary>完整差异</summary>
                     <div class="rev-diff">{{ rev.diff_html|safe }}</div>
                   </details>
+                {% endif %}
+                {% if rev.can_restore %}
+                  <div class="doc-timeline-actions">
+                    <button type="button" class="btn-outline theme-warning btn-sm"
+                            data-rollback-open
+                            data-rollback-url="{% url 'docs_rollback' doc_id %}"
+                            data-rev-id="{{ rev.id }}"
+                            data-rev-ver="{{ rev.ver }}"
+                            title="回滚正文到 v{{ rev.ver }}（生成新版本）">
+                      <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>回滚到此版本
+                    </button>
+                  </div>
                 {% endif %}
               </article>
             </li>
@@ -143,4 +192,36 @@
 </aside>
 </div>
 </div>
+
+{% include "docs/_review_comment_dialog.html" %}
+
+{% if can_rollback %}
+  <dialog class="dialog dialog-scrollable" id="rollbackDialog" aria-labelledby="rollbackDialogLabel">
+    <form method="post" id="rollbackForm" action="">
+      {% csrf_token %}
+      <input type="hidden" name="rev_id" id="rollbackRevId" value="">
+      <div class="dialog-header">
+        <h2 class="dialog-title h5" id="rollbackDialogLabel">回滚稿件版本</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+      </div>
+      <div class="dialog-body">
+        <p class="mb-2" id="rollbackTarget"></p>
+        <p class="small fg-3 mb-3">回滚会恢复该版本的正文快照并生成一个新版本（当前 v{{ base_ver }} → v{{ base_ver|add:1 }}），历史版本不会被覆盖。</p>
+        <label class="form-label" for="rollbackReason">回滚原因（可选）</label>
+        <textarea class="form-control form-control-sm" id="rollbackReason" name="reason"
+                  rows="3" maxlength="200" placeholder="例如：退回误改，恢复至已核稿版本"></textarea>
+      </div>
+      <div class="dialog-footer">
+        <button class="btn-solid theme-warning btn-sm" type="submit">
+          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>确认回滚
+        </button>
+        <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
+      </div>
+    </form>
+  </dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'review.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

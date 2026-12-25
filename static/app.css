@@ -1376,10 +1376,6 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.doc-review-note.doc-review-note--touch { display: none; }
-@container (width < 768px) {
-  .doc-review-note.doc-review-note--touch { display: flex; }
-}
 /* 审核决策：把“通过 / 不通过”收进一个等宽双段控件。
    固定文案（状态变化只改状态文字与 aria/title，不改变按钮宽度），
    中性轨道 + 语义色悬停，不再用两颗彩色胶囊和一个独立状态图标制造三层控件。 */
@@ -1461,41 +1457,74 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-review-actions .btn-subtle { transition: none; }
   .doc-review-actions.is-submitting .doc-review-btn--approve i { animation: none; }
 }
-.doc-review-note {
-  display: flex;
+/* 列表意见入口：意见正文收进按需打开的对话框，行内只保留一个轻量图标，
+   避免每条带意见的稿件都多占一行、把审稿列撑高。 */
+.doc-review-note-trigger {
+  display: inline-flex;
   align-items: center;
-  gap: .3rem;
-  margin-top: .2rem;
-  max-width: 100%;
-  font-size: var(--ui-font-xs, .75rem);
-  line-height: 1.3;
-  overflow: hidden;
-}
-.doc-review-note.is-success { --doc-note-tone: var(--bs-success-fg); }
-.doc-review-note.is-danger { --doc-note-tone: var(--bs-danger-fg); }
-.doc-review-note.is-warning { --doc-note-tone: var(--bs-warning-fg); }
-.doc-review-note.is-info { --doc-note-tone: var(--bs-info-fg); }
-.doc-review-note.is-secondary { --doc-note-tone: var(--bs-fg-3); }
-/* 意见摘要：去掉彩色描边胶囊，只保留语义色文字标签，降低审稿列色彩噪声 */
-.doc-review-note-tag {
+  justify-content: center;
   flex: 0 0 auto;
-  color: var(--doc-note-tone);
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bs-radius-5);
+  background: transparent;
+  color: var(--bs-fg-3);
+  font-size: .78rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.doc-review-note-trigger.is-success { color: var(--bs-success-fg); }
+.doc-review-note-trigger.is-danger { color: var(--bs-danger-fg); }
+.doc-review-note-trigger.is-warning { color: var(--bs-warning-fg); }
+.doc-review-note-trigger.is-info { color: var(--bs-info-fg); }
+.doc-review-note-trigger:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.doc-review-note-trigger:focus-visible {
+  outline: 2px solid var(--bs-primary-base);
+  outline-offset: 0;
+}
+.doc-review-note-detail { display: grid; gap: .5rem; }
+.doc-review-note-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.doc-review-note-detail-comment {
+  margin: 0;
+  padding: .6rem .7rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--bs-radius-7);
+  background: var(--bs-bg-2);
+  font-size: .86rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* 审核记录里的意见订正：原/新文本对照，只读留痕 */
+.doc-review-edit-list {
+  margin: .45rem 0 0;
+  padding: .45rem .55rem;
+  border: 1px dashed var(--app-border);
+  border-radius: var(--bs-radius-7);
   font-size: var(--ui-font-xs, .75rem);
-  font-weight: 600;
-  line-height: 1.3;
-}
-.doc-review-note-tag::after {
-  content: "：";
+  line-height: 1.55;
   color: var(--bs-fg-3);
-  font-weight: 400;
 }
-.doc-review-note-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--bs-fg-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.doc-review-edit-list ul { margin: .25rem 0 0; padding-inline-start: 1.1rem; }
+.doc-review-edit-list li + li { margin-top: .25rem; }
+.doc-review-edit-list del { color: var(--bs-danger-fg); }
+.doc-review-edit-list ins { color: var(--bs-success-fg); text-decoration: none; }
+.doc-timeline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin-top: .45rem;
 }
 .doc-review-presets {
   border: 1px solid var(--app-border);
@@ -1816,7 +1845,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-list-table .doc-review-cell-inner { flex-wrap: nowrap; justify-content: flex-end; }
   .doc-list-table .doc-status-badges,
   .doc-list-table .doc-review-actions { flex-wrap: nowrap; }
-  .doc-list-table .doc-review-note { max-width: 12rem; margin-inline-start: auto; }
+
 }
 
 /* 通用移动端列表表格：使用 BS6 md:table-stacked，与 .table-responsive 容器宽度
@@ -1852,9 +1881,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
     overflow: visible;
     text-overflow: clip;
   }
-  .app-stack-table.md\:table-stacked > tbody > tr > td.doc-review-cell .doc-review-note {
-    max-width: none;
-  }
+
   .app-stack-table.md\:table-stacked > tbody > tr > td.doc-op-cell { white-space: nowrap; }
 }
 
@@ -2196,7 +2223,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .doc-list-table.mobile-compact .doc-list-meta { margin-top: .4rem; gap: .25rem .5rem; }
   .doc-list-table.mobile-compact .doc-list-facts { margin-top: .2rem; font-size: var(--ui-font-xs, .75rem); }
-  .doc-list-table.mobile-compact .doc-review-note { margin-top: .3rem; max-width: 100%; }
+
 
   .rd-list-table.mobile-compact > tbody > tr > td.doc-op-cell {
     margin-top: .5rem;
@@ -3070,18 +3097,6 @@ textarea:focus-visible,
   .doc-list-table .doc-status-inline { flex: 0 1 auto; max-width: 100%; }
   .doc-list-table .doc-status-compact-label { white-space: nowrap; }
   .doc-list-table .doc-review-actions { flex-wrap: nowrap; flex-shrink: 0; }
-  .doc-list-table .doc-review-note {
-    max-width: 100%;
-    overflow: hidden;
-  }
-  .doc-list-table .doc-review-note-text {
-    display: inline-block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    vertical-align: bottom;
-  }
   .doc-list-table .doc-list-title-row {
     flex-wrap: nowrap;
     align-items: center;
