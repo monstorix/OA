@@ -1585,7 +1585,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .25rem .9rem;
   margin-top: .25rem;
 }
-/* 桌面紧凑事实前缀（提），移动端保留完整「提交」 */
+/* 桌面紧凑事实前缀改用时钟图标（表格内已无播出时间需要文字区分），移动端保留完整「提交」 */
 .doc-list-fact-short { display: none; }
 @container (width >= 768px) {
   .doc-list-meta {
@@ -1608,10 +1608,11 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .doc-list-meta--dense .doc-list-fact-label { display: none; }
   .doc-list-meta--dense .doc-list-fact-short {
-    display: inline;
+    display: inline-flex;
+    align-items: center;
     color: var(--bs-fg-3);
     font-size: var(--ui-font-xs, .75rem);
-    line-height: 1.4;
+    line-height: 1;
   }
 }
 /* 容器宽度（.table-responsive 内宽）≥960px 时启用：对应视口约 1024px 起，

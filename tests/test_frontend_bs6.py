@@ -1014,3 +1014,12 @@ def test_review_actions_use_fixed_labels_and_inline_status():
     assert "doc-review-actions" in list_html and 'role="group" aria-label="审稿操作"' in list_html
     assert "width: 4rem" in css and "doc-review-pop" in css
     assert "is-submitting" in js and "doc-review-btn--approve" in js
+
+
+@pytest.mark.unit
+def test_doc_row_meta_submit_time_uses_clock_icon_instead_of_ti_label():
+    """表格内提交时间是唯一日期元素，桌面用时钟图标替代「提」字，移动端保留完整「提交」。"""
+    meta = _read(os.path.join(TEMPLATES, "docs", "_doc_row_meta.html"))
+    assert '>提<' not in meta
+    assert 'bi-clock doc-list-fact-short' in meta
+    assert '<span class="doc-list-fact-label">提交</span>' in meta
