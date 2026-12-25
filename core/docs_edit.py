@@ -1062,6 +1062,10 @@ def _posted_state(request) -> dict:
     }
 
 def _conflict_page(request, doc_id: int, current: dict, my_state: dict):
+    current_title = current.get("title") or ""
+    my_title = my_state.get("title") or ""
+    current_content = htmlsan.clean(current.get("content") or "")
+    my_content = htmlsan.clean(my_state.get("content") or "")
     return render(
         request,
         "docs/conflict.html",
@@ -1069,6 +1073,8 @@ def _conflict_page(request, doc_id: int, current: dict, my_state: dict):
             "doc_id": doc_id,
             "current": current,
             "my": my_state,
+            "title_changed": current_title != my_title,
+            "content_changed": current_content != my_content,
         },
     )
 

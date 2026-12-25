@@ -14,11 +14,6 @@
          download="score_{{ month }}.xlsx">
         <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>导出月报
       </a>
-      {% if pairs %}
-        <button class="btn-solid theme-primary btn-sm" type="submit" form="scoreForm" data-score-save>
-          <i class="bi bi-save me-1" aria-hidden="true"></i>保存计分
-        </button>
-      {% endif %}
     {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#scoreHelp"
@@ -127,7 +122,7 @@
       <input type="hidden" name="pairs" value="{{ pairs }}">
   {% endif %}
       <div class="table-responsive">
-        <table class="table table-hover table-sm app-table app-stack-table md:table-stacked mobile-compact score-list-table">
+        <table class="table table-hover table-sm app-table app-table--bounded app-stack-table md:table-stacked mobile-compact score-list-table">
           <thead>
             <tr>
               <th scope="col">稿件</th>
@@ -142,7 +137,7 @@
                 <div class="doc-list-title">
                   <div class="doc-list-title-row">
                     <span class="doc-list-id font-tabular-nums" title="记录编号 #{{ row.doc.id }}">#{{ row.doc.id }}</span>
-                    <strong>{{ row.title }}</strong>
+                    <span class="list-primary">{{ row.title }}</span>
                   </div>
                   <div class="doc-list-meta doc-list-meta--dense">
                     {% include "docs/_doc_row_chips.html" with row=row only %}
@@ -161,13 +156,13 @@
               </td>
               <td class="score-members-cell" data-cell="参与记者与得分">
                   {% if row.p_count == 0 %}
-                    <span class="small fg-3">未绑定记者（不可计分）</span>
+                    <span class="list-muted">未绑定记者（不可计分）</span>
                   {% elif row.p_count > 3 %}
                     <span class="badge badge-subtle theme-warning" title="参与记者：{{ row.names }}"><i class="bi bi-people me-1" aria-hidden="true"></i>综合报道（{{ row.p_count }} 名记者）· 不计分</span>
                   {% elif row.can_score %}
                     {% for p in row.participants %}
                       <div class="d-flex align-items-center gap-2 mb-1">
-                        <span class="small min-w-5">{{ p.name }}</span>
+                        <span class="list-secondary min-w-5">{{ p.name }}</span>
                         <input class="form-control form-control-sm score-input font-tabular-nums w-5-5" type="number" step="0.1" min="0" max="{{ total }}"
                                inputmode="decimal"
                                name="s_{{ row.doc.id }}_{{ p.uid }}" data-doc="{{ row.doc.id }}"
@@ -176,13 +171,13 @@
                       </div>
                     {% endfor %}
                     <div class="d-flex align-items-center gap-2 mt-1">
-                      <span class="small fg-3">{% if row.p_count == 1 %}本稿得分{% else %}分配合计{% endif %}</span>
+                      <span class="list-muted">{% if row.p_count == 1 %}本稿得分{% else %}分配合计{% endif %}</span>
                       <span class="badge badge-subtle theme-secondary ds-sum font-tabular-nums" data-doc="{{ row.doc.id }}"
                             data-total="{{ total }}">0</span>
                       {% if row.p_count == 1 %}
-                        <span class="small fg-3">分（满分 {{ total }}，可不打满）</span>
+                        <span class="list-muted">分（满分 {{ total }}，可不打满）</span>
                       {% else %}
-                        <span class="small fg-3">/ {{ total }} 分（合计不超过满分）</span>
+                        <span class="list-muted">/ {{ total }} 分（合计不超过满分）</span>
                       {% endif %}
                     </div>
                   {% else %}
@@ -220,7 +215,11 @@
       {% endif %}
 
 {% else %}
-  {% include "partials/empty_state.html" with icon="bi-calculator" title="本月没有可显示的稿件" desc="仅统计提交时间在所选月份的可计分平台稿件。" spacing="mt-4" %}
+  {% if active_filters %}
+    {% include "partials/empty_state.html" with icon="bi-calculator" title="当前筛选下没有稿件" desc="可清除筛选条件，查看本月全部可计分稿件。" action_url="/scores/?m={{ month }}{{ scope_q }}" action_label="清除筛选" action_icon="bi-arrow-counterclockwise" spacing="mt-4" %}
+  {% else %}
+    {% include "partials/empty_state.html" with icon="bi-calculator" title="本月没有可显示的稿件" desc="仅统计提交时间在所选月份的可计分平台稿件。" spacing="mt-4" %}
+  {% endif %}
 {% endif %}
 
 <dialog class="dialog dialog-scrollable list-filter-dialog" id="scoreFilterModal" aria-labelledby="scoreFilterLabel">
@@ -273,7 +272,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

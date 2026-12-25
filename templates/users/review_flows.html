@@ -32,7 +32,7 @@
 {% endif %}
 
 {% if not flows %}
-  {% include "partials/empty_state.html" with icon="bi-diagram-3" title="暂无审核流程" desc="可新建审核流程，为稿件配置多级审核步骤。" %}
+  {% include "partials/empty_state.html" with icon="bi-diagram-3" title="暂无审核流程" desc="可新建审核流程，为稿件配置多级审核步骤。" action_modal_id="flowAdd" action_label="新建流程" action_icon="bi-plus-lg" action_primary=True %}
 {% endif %}
 
 {% for flow in flows %}
@@ -77,7 +77,7 @@
     </div>
 
     <div class="table-responsive">
-      <table class="table table-sm app-table align-middle mb-2 app-stack-table md:table-stacked mobile-compact review-stages-table">
+      <table class="table table-sm app-table app-table--bounded align-middle mb-2 app-stack-table md:table-stacked mobile-compact review-stages-table">
         <thead>
           <tr>
             <th scope="col" class="w-4 d-none md:d-table-cell">序号</th>
@@ -91,27 +91,29 @@
         <tbody>
         {% for stage in flow.stages %}
           <tr>
-            <td class="font-tabular-nums d-none md:d-table-cell">{{ stage.sortno }}</td>
-            <td class="stage-name-cell">{{ stage.name }}</td>
-            <td class="stage-key-cell"><code>{{ stage.key }}</code></td>
+            <td class="font-tabular-nums d-none md:d-table-cell list-muted">{{ stage.sortno }}</td>
+            <td class="stage-name-cell"><span class="list-primary">{{ stage.name }}</span></td>
+            <td class="stage-key-cell list-muted"><code>{{ stage.key }}</code></td>
             <td class="stage-groups-cell">
               {% if stage.group_rows %}
-                {% for g in stage.group_rows %}
-                  <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
-                {% endfor %}
+                <div class="app-cell-tags">
+                  {% for g in stage.group_rows %}
+                    <span class="badge badge-subtle theme-secondary"><i class="bi bi-person me-1" aria-hidden="true"></i>{{ g.label }}</span>
+                  {% endfor %}
+                </div>
               {% else %}
-                <span class="small fg-3">不限</span>
+                <span class="list-muted">不限</span>
               {% endif %}
             </td>
             <td class="stage-status-cell">
               {% if stage.enabled %}
-                <span class="badge badge-subtle theme-success">启用</span>
+                <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
               {% else %}
-                <span class="badge badge-subtle theme-secondary">停用</span>
+                <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
               {% endif %}
             </td>
             <td class="text-nowrap stage-op-cell">
-              <div class="d-flex align-items-center gap-1">
+              <div class="list-op-actions">
                 <button type="button" class="btn-subtle theme-secondary btn-sm"
                         data-bs-toggle="dialog" data-bs-target="#stageEdit-{{ stage.id }}"
                         aria-haspopup="dialog" aria-controls="stageEdit-{{ stage.id }}"
@@ -358,10 +360,28 @@
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
-      <label class="form-label" for="reviewPresetsInput">常用意见（每行一条）</label>
-      <textarea class="form-control form-control-sm" id="reviewPresetsInput" name="presets"
-                rows="8" maxlength="4000" placeholder="每行一条，例如：请补充信息来源并核实">{{ reject_presets_text }}</textarea>
-      <div class="form-text">最多 12 条，每条 60 字以内；留空停用。</div>
+      <label class="form-label" for="reviewPresetAdd">常用意见</label>
+      <div class="vstack gap-2" id="reviewPresetRows">
+        {% for preset in reject_presets %}
+          <div class="input-group input-group-sm app-preset-row">
+            <input class="form-control" name="preset_item" maxlength="60" value="{{ preset }}"
+                   placeholder="例如：请补充信息来源并核实" aria-label="常用意见 {{ forloop.counter }}">
+            <button class="btn-outline theme-secondary app-preset-remove" type="button"
+                    aria-label="删除这条常用意见">删除</button>
+          </div>
+        {% empty %}
+          <div class="input-group input-group-sm app-preset-row">
+            <input class="form-control" name="preset_item" maxlength="60"
+                   placeholder="例如：请补充信息来源并核实" aria-label="常用意见 1">
+            <button class="btn-outline theme-secondary app-preset-remove" type="button"
+                    aria-label="删除这条常用意见">删除</button>
+          </div>
+        {% endfor %}
+      </div>
+      <button class="btn-outline theme-secondary btn-sm mt-2" type="button" id="reviewPresetAdd"{% if reject_presets|length >= 12 %} disabled{% endif %}>
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加一条
+      </button>
+      <div class="form-text mt-2">最多 12 条，每条 60 字以内；留空的行会被忽略，全部留空则停用常用意见。</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -371,4 +391,49 @@
     </div>
   </form>
 </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var rows = document.getElementById('reviewPresetRows');
+  var addBtn = document.getElementById('reviewPresetAdd');
+  if (!rows || !addBtn) { return; }
+  function bindRemove(row) {
+    var btn = row.querySelector('.app-preset-remove');
+    if (!btn) { return; }
+    btn.addEventListener('click', function () {
+      row.remove();
+      addBtn.disabled = false;
+    });
+  }
+  rows.querySelectorAll('.app-preset-row').forEach(bindRemove);
+  addBtn.addEventListener('click', function () {
+    var current = rows.querySelectorAll('.app-preset-row').length;
+    if (current >= 12) {
+      addBtn.disabled = true;
+      return;
+    }
+    var row = document.createElement('div');
+    row.className = 'input-group input-group-sm app-preset-row';
+    var input = document.createElement('input');
+    input.className = 'form-control';
+    input.name = 'preset_item';
+    input.maxLength = 60;
+    input.placeholder = '例如：请补充信息来源并核实';
+    input.setAttribute('aria-label', '常用意见 ' + (current + 1));
+    var btn = document.createElement('button');
+    btn.className = 'btn-outline theme-secondary app-preset-remove';
+    btn.type = 'button';
+    btn.textContent = '删除';
+    btn.setAttribute('aria-label', '删除这条常用意见');
+    row.appendChild(input);
+    row.appendChild(btn);
+    rows.appendChild(row);
+    bindRemove(row);
+    input.focus();
+    if (current + 1 >= 12) { addBtn.disabled = true; }
+  });
+})();
+</script>
 {% endblock %}

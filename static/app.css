@@ -229,6 +229,40 @@ html[data-bs-theme="dark"] {
 .app-subnav { --bs-nav-underline-border-width: .15rem; }
 
 /* 抽屉里的分组标题 */
+.app-multi-picker {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+.app-multi-list {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  max-height: 12rem;
+  overflow: auto;
+  padding: .45rem .55rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--ui-radius-md, .4rem);
+  background: var(--bs-bg-body);
+}
+.app-multi-option {
+  margin: 0;
+  padding: .15rem 0;
+  cursor: pointer;
+}
+.app-multi-option[hidden] {
+  display: none !important;
+}
+.app-multi-option span {
+  overflow-wrap: anywhere;
+}
+.menu .app-menu-form {
+  min-width: 14rem;
+  padding: .75rem;
+}
+.menu .app-menu-form .form-field {
+  cursor: pointer;
+}
 .app-menu-label {
   margin: .75rem 0 .35rem;
   color: var(--bs-fg-3);
@@ -729,6 +763,93 @@ main { overflow-x: clip; }
 
 /* 密集列表：行高再收一档（检索结果这类「列多、要看很多行」的表） */
 .app-table--compact { --bs-table-cell-padding-y: .4rem; }
+
+/* ---------- 列表行统一体系（2026-12-26） ----------
+   对齐稿件库列表已确立的 Refactoring UI 行设计：
+   - 主行（标题/名称）：16px / 400 / 正文色，链接默认中性、悬停才显示可点；
+   - 次要信息：13px，标签 12px；列表内徽标统一 13px 字号与 28px 高度；
+   - 行内操作统一使用 btn-subtle + 图标，避免 outline 按钮在表格里形成噪点；
+   - 元数据事实用 .list-meta-line / .list-secondary / .list-muted 分层。 */
+.app-table { font-size: .8125rem; }
+.app-table .list-primary,
+.app-table .app-title-link,
+.app-table .doc-list-title-row > strong {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--bs-fg-1);
+}
+.app-table .app-title-link { text-decoration: none; }
+.app-table .app-title-link:hover,
+.app-table .app-title-link:focus-visible {
+  color: var(--bs-primary-base);
+  text-decoration: underline;
+}
+.app-table .badge {
+  --bs-badge-font-size: .8125rem;
+  --bs-badge-font-weight: 500;
+}
+.app-table .badge-subtle {
+  --bs-badge-padding-x: .55rem;
+  --bs-badge-padding-y: .2rem;
+  --bs-badge-border-radius: var(--bs-radius-5);
+  min-height: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.3;
+}
+.list-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .35rem;
+  min-width: 0;
+}
+.list-title-row > .app-title-link { flex: 0 1 auto; min-width: 0; }
+.list-primary {
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--bs-fg-1);
+  min-width: 0;
+}
+.list-id {
+  flex: 0 0 auto;
+  min-width: 2.5rem;
+  max-width: 6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-inline-end: .25rem;
+  color: var(--bs-fg-3);
+  font-size: var(--ui-font-xs, .75rem);
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.list-meta-line {
+  display: block;
+  margin-top: .2rem;
+  color: var(--bs-fg-3);
+  font-size: .8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.list-secondary { color: var(--bs-fg-2); font-size: .8125rem; line-height: 1.45; }
+.list-muted { color: var(--bs-fg-3); font-size: .8125rem; line-height: 1.45; }
+.list-op-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .25rem;
+  vertical-align: middle;
+}
+/* 可编辑列表（标签库）与平台维护：主名称控件/芯片按主行字号，次要控件保持 13px */
+.tag-list-table .tag-field { font-size: .8125rem; }
+.tag-list-table .tag-name-cell .tag-field { font-size: .9375rem; font-weight: 500; }
+.maint-table .maint-platform-cell .app-badge-tint {
+  --bs-badge-font-size: .9375rem;
+  min-height: 1.9rem;
+}
 
 /* 操作列按内容收缩：不写死宽度，也不吸收表格余宽，剩余宽度全部留给标题列 */
 .app-table .col-ops { width: 1%; white-space: nowrap; }
@@ -2061,20 +2182,43 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .user-list-table .user-id-cell { grid-column: 1 / -1; grid-row: 3; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
 
-  /* API 令牌：名称/状态首行，权限范围、可见数据、到期依次整行 */
-  .token-list-table.mobile-compact > tbody > tr {
+  /* API 令牌 / 个人访问令牌：名称/状态首行，权限范围、可见数据、到期依次整行 */
+  .token-list-table.mobile-compact > tbody > tr,
+  .pat-list-table.mobile-compact > tbody > tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: .3rem .5rem;
     align-items: center;
   }
-  .token-list-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
-  .token-list-table .token-name-cell { grid-column: 1; grid-row: 1; font-weight: 600; }
-  .token-list-table .token-status-cell { grid-column: 2; grid-row: 1; justify-self: end; }
-  .token-list-table .token-scope-cell { grid-column: 1 / -1; grid-row: 2; }
-  .token-list-table .token-data-cell { grid-column: 1 / -1; grid-row: 3; font-size: .78rem; color: var(--bs-fg-2); }
-  .token-list-table .token-expire-cell { grid-column: 1 / -1; grid-row: 4; font-size: .76rem; color: var(--bs-fg-3); }
-  .token-list-table .token-op-cell { grid-column: 1 / -1; grid-row: 5; justify-self: end; }
+  .token-list-table.mobile-compact > tbody > tr > td,
+  .pat-list-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
+  .token-list-table .token-name-cell,
+  .pat-list-table .token-name-cell { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .token-list-table .token-status-cell,
+  .pat-list-table .token-status-cell { grid-column: 2; grid-row: 1; justify-self: end; }
+  .token-list-table .token-scope-cell,
+  .pat-list-table .token-scope-cell { grid-column: 1 / -1; grid-row: 2; }
+  .token-list-table .token-data-cell,
+  .pat-list-table .token-data-cell { grid-column: 1 / -1; grid-row: 3; font-size: .78rem; color: var(--bs-fg-2); }
+  .token-list-table .token-expire-cell,
+  .pat-list-table .token-expire-cell { grid-column: 1 / -1; grid-row: 4; font-size: .76rem; color: var(--bs-fg-3); }
+  .token-list-table .token-op-cell,
+  .pat-list-table .token-op-cell { grid-column: 1 / -1; grid-row: 5; justify-self: end; }
+
+  /* OAuth 应用：名称/类型首行，权限范围整行，授权/状态次行，操作末行 */
+  .oauth-client-table.mobile-compact > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .3rem .5rem;
+    align-items: center;
+  }
+  .oauth-client-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
+  .oauth-client-table .oauth-name-cell { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .oauth-client-table .oauth-type-cell { grid-column: 2; grid-row: 1; justify-self: end; }
+  .oauth-client-table .oauth-scope-cell { grid-column: 1 / -1; grid-row: 2; }
+  .oauth-client-table .oauth-grant-cell { grid-column: 1; grid-row: 3; font-size: .78rem; color: var(--bs-fg-3); }
+  .oauth-client-table .oauth-status-cell { grid-column: 2; grid-row: 3; justify-self: end; }
+  .oauth-client-table .oauth-op-cell { grid-column: 1 / -1; grid-row: 4; justify-self: end; }
 
   /* 智能归类规则卡片 */
   .rules-table.mobile-compact > tbody > tr {
@@ -3168,15 +3312,120 @@ textarea:focus-visible,
 
   /* API 令牌：列预算固定；创建/最近使用仅在更宽桌面显示（模板改用 xl:d-table-cell） */
   .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { width: 3rem; }
-  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 10rem; }
-  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 7rem; }
-  .token-list-table th:nth-child(5), .token-list-table td:nth-child(5) { width: 6rem; }
-  .token-list-table th:nth-child(6), .token-list-table td:nth-child(6) { width: 6rem; }
+  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 14rem; }
+  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 8rem; }
+  .token-list-table th:nth-child(5), .token-list-table td:nth-child(5) { width: 11rem; }
+  .token-list-table th:nth-child(6), .token-list-table td:nth-child(6) { width: 11rem; }
   .token-list-table th:nth-child(7), .token-list-table td:nth-child(7) { width: 7rem; }
-  .token-list-table th:nth-child(8), .token-list-table td:nth-child(8) { width: 4.5rem; }
+  .token-list-table th:nth-child(8), .token-list-table td:nth-child(8) { width: 5.5rem; }
   .token-list-table th:nth-child(9), .token-list-table td:nth-child(9) { width: 11rem; }
-  .token-list-table .token-scope-cell .d-flex { flex-wrap: nowrap; overflow: hidden; }
+  .token-list-table .token-scope-cell .d-flex { flex-wrap: wrap; overflow: visible; }
   .token-list-table .token-name-cell { overflow-wrap: anywhere; }
+
+  /* OAuth 应用：应用名吃剩余宽度，类型/权限/状态/时间/操作固定 */
+  .oauth-client-table th:nth-child(2), .oauth-client-table td:nth-child(2) { width: 5.5rem; }
+  .oauth-client-table th:nth-child(3), .oauth-client-table td:nth-child(3) { width: 16rem; }
+  .oauth-client-table th:nth-child(4), .oauth-client-table td:nth-child(4) { width: 5rem; }
+  .oauth-client-table th:nth-child(5), .oauth-client-table td:nth-child(5) { width: 10.5rem; }
+  .oauth-client-table th:nth-child(6), .oauth-client-table td:nth-child(6) { width: 5rem; }
+  .oauth-client-table th:nth-child(7), .oauth-client-table td:nth-child(7) { width: 11rem; }
+  .oauth-client-table th:nth-child(8), .oauth-client-table td:nth-child(8) { width: 7rem; text-align: right; white-space: nowrap; }
+  .oauth-client-table .oauth-name-cell { overflow-wrap: anywhere; }
+  .oauth-client-table .oauth-scope-cell .d-flex { flex-wrap: wrap; overflow: visible; }
+  .oauth-client-table .oauth-grant-cell, .oauth-client-table .oauth-status-cell { white-space: nowrap; }
+  .oauth-client-table .oauth-redirect-cell, .oauth-client-table .oauth-created-cell { white-space: nowrap; }
+
+  /* 计分：稿件列吃剩余宽度，状态与参与记者固定 */
+  .score-list-table th:nth-child(2), .score-list-table td:nth-child(2) { width: 11rem; }
+  .score-list-table th:nth-child(3), .score-list-table td:nth-child(3) { width: 22rem; }
+  .score-list-table .score-status-cell { white-space: nowrap; }
+  .score-list-table .score-members-cell { overflow-wrap: anywhere; }
+
+  /* 编发主题：名称摘要单行省略，固定基础预置/平台/标签/排序/状态/操作 */
+  .style-list-table th:nth-child(2), .style-list-table td:nth-child(2) { width: 7rem; white-space: nowrap; }
+  .style-list-table th:nth-child(3), .style-list-table td:nth-child(3) { width: 5.5rem; white-space: nowrap; }
+  .style-list-table th:nth-child(4), .style-list-table td:nth-child(4) { width: 5.5rem; white-space: nowrap; }
+  .style-list-table th:nth-child(5), .style-list-table td:nth-child(5) { width: 4rem; }
+  .style-list-table th:nth-child(6), .style-list-table td:nth-child(6) { width: 5.5rem; }
+  .style-list-table th:nth-child(7), .style-list-table td:nth-child(7) { width: 15rem; text-align: right; white-space: nowrap; }
+  .style-list-table .pub-actions-cell > div { flex-wrap: nowrap; justify-content: flex-end; }
+  .style-list-table .pub-theme-summary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* 智能归类规则：目标与匹配条件吃剩余宽度，优先级/状态/操作固定 */
+  .rules-table th:nth-child(1), .rules-table td:nth-child(1) { width: 11rem; }
+  .rules-table th:nth-child(3), .rules-table td:nth-child(3) { width: 5rem; }
+  .rules-table th:nth-child(4), .rules-table td:nth-child(4) { width: 12rem; }
+  .rules-table th:nth-child(5), .rules-table td:nth-child(5) { width: 21rem; text-align: right; white-space: nowrap; }
+  .rules-table .rules-target-cell { overflow-wrap: anywhere; }
+  .rules-table .rules-condition-cell { overflow-wrap: anywhere; }
+  .rules-table .rules-op-cell .doc-op-actions { flex-wrap: nowrap; justify-content: flex-end; }
+
+  /* 平台维护：平台列固定，输出标签吃剩余宽度，操作不换行 */
+  .maint-table th:nth-child(1), .maint-table td:nth-child(1) { width: 15rem; }
+  .maint-table th:nth-child(2), .maint-table td:nth-child(2) { width: 7rem; }
+  .maint-table th:nth-child(3), .maint-table td:nth-child(3) { width: 4.5rem; }
+  .maint-table th:nth-child(4), .maint-table td:nth-child(4) { width: 6.5rem; }
+  .maint-table th:nth-child(6), .maint-table td:nth-child(6) { width: 4rem; }
+  .maint-table th:nth-child(7), .maint-table td:nth-child(7) { width: 5rem; }
+  .maint-table th:nth-child(8), .maint-table td:nth-child(8) { width: 13rem; text-align: right; white-space: nowrap; }
+  .maint-table .maint-platform-cell { overflow-wrap: anywhere; }
+  .maint-table .maint-doctype-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .maint-table .maint-op-cell .d-flex { flex-wrap: nowrap; justify-content: flex-end; }
+
+  /* 栏目字典：名称/模板方案弹性，排序/使用中/操作固定 */
+  .columns-table th:nth-child(2), .columns-table td:nth-child(2) { width: 5rem; }
+  .columns-table th:nth-child(4), .columns-table td:nth-child(4) { width: 5.5rem; text-align: right; }
+  .columns-table th:nth-child(5), .columns-table td:nth-child(5) { width: 10.5rem; text-align: right; white-space: nowrap; }
+  .columns-table .col-name-cell, .columns-table .col-tpl-cell { min-width: 0; }
+  .columns-table .col-name-cell .form-control, .columns-table .col-tpl-cell .form-control { min-width: 0; width: 100%; }
+
+  /* 令牌手册：静态令牌与可用令牌字段表固定预算 */
+  .tokens-table th:nth-child(1), .tokens-table td:nth-child(1) { width: 9.5rem; }
+  .tokens-table th:nth-child(3), .tokens-table td:nth-child(3) { width: 16rem; overflow-wrap: anywhere; }
+  .tokens-table th:nth-child(4), .tokens-table td:nth-child(4) { width: 5rem; }
+  .tokens-table th:nth-child(5), .tokens-table td:nth-child(5) { width: 5.5rem; }
+  .tokens-table th:nth-child(6), .tokens-table td:nth-child(6) { width: 8.5rem; text-align: right; white-space: nowrap; }
+  .tokens-table .token-op-cell .d-flex { flex-wrap: nowrap; justify-content: flex-end; }
+  .token-fields-table th:nth-child(1), .token-fields-table td:nth-child(1) { width: 5.5rem; }
+  .token-fields-table th:nth-child(2), .token-fields-table td:nth-child(2) { width: 10rem; overflow-wrap: anywhere; }
+  .token-fields-table th:nth-child(4), .token-fields-table td:nth-child(4) { width: 14rem; overflow-wrap: anywhere; }
+  .token-fields-table td:nth-child(3) { overflow-wrap: anywhere; }
+
+  /* 模板文件列表：名称弹性，状态/预留行/大小/时间/操作固定 */
+  .tpl-files-table .tpl-file-name-cell { overflow-wrap: anywhere; }
+  .tpl-files-table .tpl-file-status-cell { width: 6rem; }
+  .tpl-files-table .tpl-file-policy-cell { width: 14rem; }
+  .tpl-files-table .tpl-file-size-cell { width: 5rem; }
+  .tpl-files-table .tpl-file-time-cell { width: 9.5rem; }
+  .tpl-files-table .tpl-file-op-cell { width: 14rem; text-align: right; white-space: nowrap; }
+  .tpl-files-table .tpl-file-op-cell > div { flex-wrap: nowrap; justify-content: flex-end; }
+
+  /* 个人访问令牌 / 已授权应用 */
+  .pat-list-table th:nth-child(2), .pat-list-table td:nth-child(2) { width: 14rem; }
+  .pat-list-table th:nth-child(3), .pat-list-table td:nth-child(3) { width: 9rem; }
+  .pat-list-table th:nth-child(4), .pat-list-table td:nth-child(4) { width: 7rem; white-space: nowrap; }
+  .pat-list-table th:nth-child(5), .pat-list-table td:nth-child(5) { width: 9.5rem; white-space: nowrap; }
+  .pat-list-table th:nth-child(6), .pat-list-table td:nth-child(6) { width: 5rem; }
+  .pat-list-table th:nth-child(7), .pat-list-table td:nth-child(7) { width: 11rem; text-align: right; white-space: nowrap; }
+  .pat-list-table .token-name-cell, .pat-list-table .token-data-cell { overflow-wrap: anywhere; }
+  .pat-list-table .token-scope-cell .d-flex { flex-wrap: wrap; overflow: visible; }
+  .account-auth-table th:nth-child(2), .account-auth-table td:nth-child(2) { width: 16rem; }
+  .account-auth-table th:nth-child(3), .account-auth-table td:nth-child(3) { width: 11rem; white-space: nowrap; }
+  .account-auth-table th:nth-child(4), .account-auth-table td:nth-child(4) { width: 6rem; }
+  .account-auth-table th:nth-child(5), .account-auth-table td:nth-child(5) { width: 9rem; text-align: right; white-space: nowrap; }
+  .account-auth-table td:first-child { overflow-wrap: anywhere; }
+
+  /* 权限设置按用户指派 / 审核流程阶段 */
+  .roles-users-table th:nth-child(2), .roles-users-table td:nth-child(2) { width: 4.5rem; }
+  .roles-users-table th:nth-child(4), .roles-users-table td:nth-child(4) { width: 14rem; }
+  .roles-users-table th:nth-child(5), .roles-users-table td:nth-child(5) { width: 10rem; text-align: right; white-space: nowrap; }
+  .roles-users-table .role-group-cell .d-flex { flex-wrap: nowrap; overflow: hidden; }
+  .review-stages-table th:nth-child(1), .review-stages-table td:nth-child(1) { width: 4rem; }
+  .review-stages-table th:nth-child(2), .review-stages-table td:nth-child(2) { width: 10rem; }
+  .review-stages-table th:nth-child(3), .review-stages-table td:nth-child(3) { width: 9rem; overflow-wrap: anywhere; }
+  .review-stages-table th:nth-child(5), .review-stages-table td:nth-child(5) { width: 5rem; }
+  .review-stages-table th:nth-child(6), .review-stages-table td:nth-child(6) { width: 7rem; text-align: right; white-space: nowrap; }
+  .review-stages-table .stage-groups-cell { overflow-wrap: anywhere; }
 }
 
 /* 稿件库：两行布局（容器 768–959px）也保持元数据单行，避免翻页时行高反复跳动 */
@@ -3221,6 +3470,12 @@ textarea:focus-visible,
 @container (width >= 768px) and (width < 1200px) {
   .tag-list-table th:nth-child(1), .tag-list-table td:nth-child(1),
   .tag-list-table th:nth-child(6), .tag-list-table td:nth-child(6) { display: none; }
+  .maint-table th:nth-child(2), .maint-table td:nth-child(2),
+  .maint-table th:nth-child(6), .maint-table td:nth-child(6) { display: none; }
+  .maint-table th:nth-child(1), .maint-table td:nth-child(1) { width: 12rem; }
+  .oauth-client-table th:nth-child(4), .oauth-client-table td:nth-child(4),
+  .oauth-client-table th:nth-child(7), .oauth-client-table td:nth-child(7) { display: none; }
+  .pat-list-table th:nth-child(5), .pat-list-table td:nth-child(5) { display: none; }
 }
 @container (width >= 768px) and (width < 1100px) {
   .archive-reporter-table th:nth-child(5), .archive-reporter-table td:nth-child(5),
@@ -3228,11 +3483,6 @@ textarea:focus-visible,
 }
 @container (width >= 768px) and (width < 960px) {
   .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { display: none; }
-  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 9rem; }
-  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 6rem; }
-}
-@container (width >= 768px) and (width < 960px) {
-  .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { display: none; }
-  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 9rem; }
-  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 6rem; }
+  .token-list-table th:nth-child(3), .token-list-table td:nth-child(3) { width: 10rem; }
+  .token-list-table th:nth-child(4), .token-list-table td:nth-child(4) { width: 7rem; }
 }

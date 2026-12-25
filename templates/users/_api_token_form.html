@@ -1,7 +1,7 @@
 {% comment %}
 静态服务令牌表单正文；外层 <form> 与提交动作由签发/编辑页提供。
 参数：form、form_id、scope_options、data_scope_summary、reporter_options、tag_options、
-platform_options、column_options。
+platform_options、column_options、rundown_options、selected_rundown_ids。
 {% endcomment %}
 <section class="app-form-section">
   <div class="app-form-section-head">
@@ -38,69 +38,91 @@ platform_options、column_options。
       <h2 class="h6 mb-0">可见数据范围</h2>
       <span class="badge badge-subtle theme-info">{{ data_scope_summary }}</span>
     </div>
-    <p class="fg-3 small mt-1">与「接口权限」同时生效，用于限定该令牌可读取的稿件与串联单范围。</p>
+    <p class="fg-3 small mt-1">与「接口权限」同时生效；选择「全站/全部」时不限制对应数据范围。</p>
   </div>
 
   <div class="row g-3">
     <div class="col-12 lg:col-6">
-      <div class="app-form-block">
+      <div class="app-form-block" data-mode-group>
         <div class="app-form-block-head">
           <span class="app-form-block-title">稿件</span>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="docs_mode" value="all"
+                   data-mode-target="all"
                    {% if form.docs_mode != 'restricted' %}checked{% endif %}>
             <span>全站</span>
           </label>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="docs_mode" value="restricted"
+                   data-mode-target="restricted"
                    {% if form.docs_mode == 'restricted' %}checked{% endif %}>
             <span>指定范围</span>
           </label>
         </div>
-        <div class="row g-2">
-          <div class="col-12 sm:col-6">
-            <label class="form-label" for="{{ form_id }}_reporter_ids">记者</label>
-            <select class="form-control form-control-sm" id="{{ form_id }}_reporter_ids"
-                    name="reporter_ids" multiple size="6">
-              {% for user in reporter_options %}
-                <option value="{{ user.id }}"{% if user.id in form.reporter_ids %} selected{% endif %}>{{ user.username }}（#{{ user.id }}）</option>
-              {% endfor %}
-            </select>
-            <div class="form-text">包含主记者与合作记者，可多选。</div>
-          </div>
-          <div class="col-12 sm:col-6">
-            <label class="form-label" for="{{ form_id }}_tag_ids">标签 / 栏目</label>
-            <select class="form-control form-control-sm" id="{{ form_id }}_tag_ids"
-                    name="tag_ids" multiple size="6">
-              {% for tag in tag_options %}
-                <option value="{{ tag.id }}"{% if tag.id in form.tag_ids %} selected{% endif %}>{{ tag.name }}（#{{ tag.id }}）</option>
-              {% endfor %}
-            </select>
-            <div class="form-text">按标签筛选稿件，可多选。</div>
-          </div>
-        </div>
-        <div class="d-flex flex-wrap gap-3 mt-3">
-          <div>
-            <div class="form-label mb-1">平台</div>
-            <div class="d-flex flex-wrap gap-2">
-              {% for item in platform_options %}
-                <label class="form-field mb-0"><input class="check" type="checkbox" name="types" value="{{ item.value }}"{% if item.value in form.types %} checked{% endif %}> {{ item.label }}</label>
-              {% endfor %}
+        <div data-mode-fields="restricted">
+          <div class="row g-2">
+            <div class="col-12">
+              <label class="form-label" for="{{ form_id }}_reporter_ids">记者</label>
+              <div class="app-multi-picker" data-multi-picker>
+                <input class="form-control form-control-sm app-multi-search" type="search"
+                       placeholder="输入姓名筛选记者" aria-label="筛选记者" autocomplete="off">
+                <div class="app-multi-list" role="group" aria-label="选择记者">
+                  {% for user in reporter_options %}
+                    <label class="form-field app-multi-option">
+                      <input class="check" type="checkbox" name="reporter_ids" value="{{ user.id }}"
+                             {% if user.id in form.reporter_ids %}checked{% endif %}>
+                      <span>{{ user.username }}</span>
+                    </label>
+                  {% empty %}
+                    <span class="fg-3 small">暂无记者</span>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="form-text">包含主记者与合作记者，可多选。</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="{{ form_id }}_tag_ids">标签 / 栏目</label>
+              <div class="app-multi-picker" data-multi-picker>
+                <input class="form-control form-control-sm app-multi-search" type="search"
+                       placeholder="输入标签名筛选" aria-label="筛选标签" autocomplete="off">
+                <div class="app-multi-list" role="group" aria-label="选择标签">
+                  {% for tag in tag_options %}
+                    <label class="form-field app-multi-option">
+                      <input class="check" type="checkbox" name="tag_ids" value="{{ tag.id }}"
+                             {% if tag.id in form.tag_ids %}checked{% endif %}>
+                      <span>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</span>
+                    </label>
+                  {% empty %}
+                    <span class="fg-3 small">暂无标签</span>
+                  {% endfor %}
+                </div>
+              </div>
+              <div class="form-text">按标签筛选稿件，可多选。</div>
             </div>
           </div>
-          <div>
-            <div class="form-label mb-1">状态</div>
-            <div class="d-flex flex-wrap gap-2">
-              <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="0"{% if 0 in form.statuses %} checked{% endif %}> 未审</label>
-              <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="1"{% if 1 in form.statuses %} checked{% endif %}> 已通过</label>
-              <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="2"{% if 2 in form.statuses %} checked{% endif %}> 未通过</label>
+          <div class="d-flex flex-wrap gap-3 mt-3">
+            <div>
+              <div class="form-label mb-1">平台</div>
+              <div class="d-flex flex-wrap gap-2">
+                {% for item in platform_options %}
+                  <label class="form-field mb-0"><input class="check" type="checkbox" name="types" value="{{ item.value }}"{% if item.value in form.types %} checked{% endif %}> {{ item.label }}</label>
+                {% endfor %}
+              </div>
             </div>
-          </div>
-          <div>
-            <div class="form-label mb-1">存储池</div>
-            <div class="d-flex flex-wrap gap-2">
-              <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="0"{% if 0 in form.pool %} checked{% endif %}> 热区</label>
-              <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="1"{% if 1 in form.pool %} checked{% endif %}> 冷备</label>
+            <div>
+              <div class="form-label mb-1">状态</div>
+              <div class="d-flex flex-wrap gap-2">
+                <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="0"{% if 0 in form.statuses %} checked{% endif %}> 未审</label>
+                <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="1"{% if 1 in form.statuses %} checked{% endif %}> 已通过</label>
+                <label class="form-field mb-0"><input class="check" type="checkbox" name="statuses" value="2"{% if 2 in form.statuses %} checked{% endif %}> 未通过</label>
+              </div>
+            </div>
+            <div>
+              <div class="form-label mb-1">存储池</div>
+              <div class="d-flex flex-wrap gap-2">
+                <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="0"{% if 0 in form.pool %} checked{% endif %}> 热区</label>
+                <label class="form-field mb-0"><input class="check" type="checkbox" name="pool" value="1"{% if 1 in form.pool %} checked{% endif %}> 冷备</label>
+              </div>
             </div>
           </div>
         </div>
@@ -108,32 +130,59 @@ platform_options、column_options。
     </div>
 
     <div class="col-12 lg:col-6">
-      <div class="app-form-block">
+      <div class="app-form-block" data-mode-group>
         <div class="app-form-block-head">
           <span class="app-form-block-title">串联单</span>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="rundown_mode" value="all"
+                   data-mode-target="all"
                    {% if form.rundown_mode != 'restricted' %}checked{% endif %}>
             <span>全部</span>
           </label>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="rundown_mode" value="restricted"
+                   data-mode-target="restricted"
                    {% if form.rundown_mode == 'restricted' %}checked{% endif %}>
             <span>指定范围</span>
           </label>
         </div>
-        <label class="form-label" for="{{ form_id }}_colnames">栏目</label>
-        <select class="form-control form-control-sm" id="{{ form_id }}_colnames"
-                name="colnames" multiple size="6">
-          {% for col in column_options %}
-            <option value="{{ col.name }}"{% if col.name in form.colnames %} selected{% endif %}>{{ col.name }}</option>
-          {% endfor %}
-        </select>
-        <label class="form-label mt-2" for="{{ form_id }}_rundown_ids">指定串联单 ID（可选，逗号分隔）</label>
-        <input class="form-control form-control-sm" id="{{ form_id }}_rundown_ids"
-               type="text" name="rundown_ids" value="{{ form.rundown_ids }}"
-               placeholder="例如：88, 91">
-        <div class="form-text">同时填写栏目与 ID 时取并集；未选择任何条件时不可查看。</div>
+        <div data-mode-fields="restricted">
+          <label class="form-label" for="{{ form_id }}_colnames">栏目</label>
+          <div class="app-multi-picker mb-2" data-multi-picker>
+            <input class="form-control form-control-sm app-multi-search" type="search"
+                   placeholder="输入栏目名筛选" aria-label="筛选栏目" autocomplete="off">
+            <div class="app-multi-list" role="group" aria-label="选择栏目">
+              {% for col in column_options %}
+                <label class="form-field app-multi-option">
+                  <input class="check" type="checkbox" name="colnames" value="{{ col.name }}"
+                         {% if col.name in form.colnames %}checked{% endif %}>
+                  <span>{{ col.name }}</span>
+                </label>
+              {% empty %}
+                <span class="fg-3 small">暂无栏目</span>
+              {% endfor %}
+            </div>
+          </div>
+          <label class="form-label" for="{{ form_id }}_rundown_ids">指定串联单（可选）</label>
+          <div class="app-multi-picker" data-multi-picker data-rundown-picker
+               data-rundown-hidden="{{ form_id }}_rundown_ids">
+            <input class="form-control form-control-sm app-multi-search" type="search"
+                   placeholder="输入标题或日期筛选串联单" aria-label="筛选串联单" autocomplete="off">
+            <div class="app-multi-list" role="group" aria-label="选择串联单">
+              {% for item in rundown_options %}
+                <label class="form-field app-multi-option">
+                  <input class="check" type="checkbox" value="{{ item.id }}"
+                         {% if item.id in selected_rundown_ids %}checked{% endif %}>
+                  <span>{{ item.rdate }} · {{ item.title }}</span>
+                </label>
+              {% empty %}
+                <span class="fg-3 small">暂无串联单</span>
+              {% endfor %}
+            </div>
+          </div>
+          <input type="hidden" id="{{ form_id }}_rundown_ids" name="rundown_ids" value="{{ form.rundown_ids }}">
+          <div class="form-text">同时填写栏目与串联单时取并集；未选择任何条件时不可查看。</div>
+        </div>
       </div>
     </div>
   </div>

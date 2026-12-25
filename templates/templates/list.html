@@ -37,7 +37,7 @@
     </header>
 
     <div class="table-responsive">
-      <table class="table table-hover app-table app-table--bounded align-middle app-stack-table md:table-stacked mobile-compact template-list-table">
+      <table class="table table-hover app-table app-table--bounded app-table--compact align-middle app-stack-table md:table-stacked mobile-compact template-list-table">
         <thead>
           <tr>
             <th scope="col" class="col-grow">表单类型</th>
@@ -53,15 +53,19 @@
         {% for item in form_types %}
           <tr>
             <td class="tpl-name-cell">
-              <a class="app-title-link" href="{% url 'templates_type' item.code %}">
-                <i class="bi {{ item.icon|default:'bi-file-earmark-text' }} me-1" aria-hidden="true"></i>{{ item.name }}
-              </a>
-              <div class="app-list-hint"><code>{{ item.code }}</code></div>
+              <div class="list-title-row">
+                <a class="app-title-link" href="{% url 'templates_type' item.code %}">
+                  <i class="bi {{ item.icon|default:'bi-file-earmark-text' }} me-1" aria-hidden="true"></i>{{ item.name }}
+                </a>
+              </div>
+              <div class="list-meta-line"><code>{{ item.code }}</code></div>
             </td>
-            <td class="d-none md:d-table-cell tpl-source-cell">{{ item.source_label }}</td>
+            <td class="d-none md:d-table-cell tpl-source-cell list-secondary">{{ item.source_label }}</td>
             <td class="d-none lg:d-table-cell tpl-formats-cell">
               {% for fmt in item.formats %}
-                <span class="badge badge-subtle theme-secondary">{{ fmt }}</span>
+                <span class="badge badge-subtle theme-secondary">
+                  <i class="bi {% if '表格' in fmt %}bi-file-earmark-spreadsheet{% else %}bi-file-earmark-text{% endif %} me-1" aria-hidden="true"></i>{{ fmt }}
+                </span>
               {% endfor %}
             </td>
             <td class="text-nowrap tpl-count-cell">
@@ -72,26 +76,28 @@
             </td>
             <td class="d-none lg:d-table-cell tpl-default-cell">
               {% if item.docx_default %}
-                <div class="app-list-hint">文字：{{ item.docx_default }}</div>
+                <div class="list-meta-line">文字：{{ item.docx_default }}</div>
               {% endif %}
               {% if item.xlsx_default %}
-                <div class="app-list-hint">表格：{{ item.xlsx_default }}</div>
+                <div class="list-meta-line">表格：{{ item.xlsx_default }}</div>
               {% endif %}
               {% if not item.docx_default and not item.xlsx_default %}
-                <span class="app-list-hint">内置版式</span>
+                <span class="list-muted">内置版式</span>
               {% endif %}
             </td>
             <td class="tpl-status-cell">
               {% if item.enabled %}
-                <span class="badge badge-subtle theme-primary">启用</span>
+                <span class="badge badge-subtle theme-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
               {% else %}
-                <span class="badge badge-subtle theme-danger">停用</span>
+                <span class="badge badge-subtle theme-danger"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
               {% endif %}
             </td>
             <td class="text-nowrap tpl-op-cell">
-              <a class="btn-outline theme-primary btn-sm" href="{% url 'templates_type' item.code %}">
-                打开
-              </a>
+              <div class="list-op-actions">
+                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'templates_type' item.code %}">
+                  <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>打开
+                </a>
+              </div>
             </td>
           </tr>
         {% endfor %}
@@ -131,13 +137,6 @@
                  required value="{{ type_editing.name }}">
         </div>
         <div class="col-12 sm:col-6">
-          <label class="form-label" for="typeCode">类型编码</label>
-          <input class="form-control form-control-sm" id="typeCode" type="text" name="code" maxlength="20"
-                 pattern="[a-z][a-z0-9_-]{0,19}" required
-                 placeholder="小写字母开头，如 audio_form">
-          <div class="form-text">模板集合的唯一标识，创建后不可修改。</div>
-        </div>
-        <div class="col-12 sm:col-6">
           <label class="form-label" for="typeSource">数据源</label>
           <select class="form-control form-control-sm" id="typeSource" name="source">
             {% for source in sources %}
@@ -153,8 +152,20 @@
         </div>
         <div class="col-6 sm:col-3">
           <label class="form-label" for="typeIcon">图标</label>
-          <input class="form-control form-control-sm" id="typeIcon" type="text" name="icon" maxlength="40"
-                 value="{{ type_editing.icon }}" placeholder="bi-file-earmark-text">
+          <div class="input-group">
+            <span class="input-group-text" id="typeIconPreview" aria-hidden="true"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+            <input class="form-control form-control-sm" id="typeIcon" type="text" name="icon" maxlength="40"
+                   list="typeIconOptions" value="{{ type_editing.icon }}" placeholder="选择或输入图标">
+          </div>
+          <datalist id="typeIconOptions">
+            <option value="bi-file-earmark-text">文档</option>
+            <option value="bi-file-earmark-spreadsheet">表格</option>
+            <option value="bi-list-check">清单</option>
+            <option value="bi-clipboard-check">审播单</option>
+            <option value="bi-newspaper">稿件</option>
+            <option value="bi-calendar2-week">排期</option>
+            <option value="bi-broadcast">播出</option>
+          </datalist>
         </div>
         <div class="col-12">
           <label class="form-label" for="typeTitlePrefix">标题前缀</label>
@@ -174,11 +185,23 @@
           <input class="form-control form-control-sm" id="typeRemark" type="text" name="remark" maxlength="255"
                  value="{{ type_editing.remark }}">
         </div>
+        <div class="col-12">
+          <details>
+            <summary class="form-label mb-0">高级设置（类型编码）</summary>
+            <div class="mt-2">
+              <label class="form-label" for="typeCode">类型编码</label>
+              <input class="form-control form-control-sm" id="typeCode" type="text" name="code" maxlength="20"
+                     pattern="[a-z][a-z0-9_-]{0,19}"
+                     placeholder="留空将按名称自动生成，如 audio_form">
+              <div class="form-text">模板集合的唯一标识，创建后不可修改；通常无需手动填写。</div>
+            </div>
+          </details>
+        </div>
       </div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit"><i class="bi bi-save me-1" aria-hidden="true"></i>创建表单类型</button>
-      <a class="btn-outline theme-secondary btn-sm" href="{{ list_url }}">取消</a>
+      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
     </div>
   </form>
 </dialog>
@@ -198,7 +221,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}
@@ -211,6 +234,48 @@
         dlg.showModal();
       }
     });
+
+    /* 新建类型：按名称自动生成类型编码，并实时预览图标 */
+    var nameInput = document.getElementById('typeName');
+    var codeInput = document.getElementById('typeCode');
+    var iconInput = document.getElementById('typeIcon');
+    var iconPreview = document.getElementById('typeIconPreview');
+    var codeTouched = false;
+
+    function makeCode(text) {
+      var slug = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      if (!/^[a-z]/.test(slug)) { slug = 'type_' + slug; }
+      slug = slug.slice(0, 20).replace(/_+$/g, '');
+      if (slug.length < 2 || slug === 'type_') {
+        slug = 'type_' + Math.random().toString(36).slice(2, 7);
+      }
+      return slug;
+    }
+
+    function syncIcon() {
+      if (!iconInput || !iconPreview) { return; }
+      var value = (iconInput.value || '').trim();
+      var icon = /^bi-[a-z0-9-]+$/.test(value) ? value : 'bi-file-earmark-text';
+      var el = iconPreview.querySelector('i');
+      if (el) { el.className = 'bi ' + icon; }
+    }
+
+    if (nameInput && codeInput) {
+      nameInput.addEventListener('input', function () {
+        if (!codeTouched) { codeInput.value = makeCode(nameInput.value); }
+      });
+      codeInput.addEventListener('input', function () { codeTouched = true; });
+      var typeForm = codeInput.closest('form');
+      if (typeForm) {
+        typeForm.addEventListener('submit', function () {
+          if (!codeInput.value.trim()) { codeInput.value = makeCode(nameInput.value); }
+        });
+      }
+    }
+    if (iconInput) {
+      iconInput.addEventListener('input', syncIcon);
+      syncIcon();
+    }
   })();
 </script>
 {% endblock %}

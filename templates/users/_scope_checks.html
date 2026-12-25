@@ -9,8 +9,8 @@
         <div class="form-field">
           <input class="check" type="checkbox" id="{{ form_id }}_scope_{{ item.key }}" name="scopes"
                  value="{{ item.key }}"{% if item.checked %} checked{% endif %}>
-          <label for="{{ form_id }}_scope_{{ item.key }}">{{ item.key }}
-            <span class="fg-3 small">（{{ item.label }}）</span></label>
+          <label for="{{ form_id }}_scope_{{ item.key }}" title="{{ item.key }}">{{ item.label }}
+            <code class="fg-3 small ms-1">{{ item.key }}</code></label>
         </div>
         <div class="form-text">{{ item.description }}</div>
       </div>

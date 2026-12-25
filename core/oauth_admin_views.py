@@ -59,6 +59,10 @@ def _client_rows():
             "type_label": "公开" if client.is_public else "机密",
             "enabled": client.enabled,
             "scopes": _split_scopes(client.allowed_scopes),
+            "scope_items": [
+                {"key": key, "label": label_for(key)}
+                for key in _split_scopes(client.allowed_scopes)
+            ],
             "scope_labels": _scope_labels(client.allowed_scopes),
             "redirect_count": len(client.redirect_uris or []),
             "grant_count": grants.get(client.id, 0),

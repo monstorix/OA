@@ -19,13 +19,13 @@
   {% if preview %}
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h5 mb-0">{{ preview.client.name }}</h2>
-      <span class="badge badge-subtle theme-secondary">{{ preview.client.client_id }}</span>
+      <span class="badge badge-subtle theme-info">设备授权</span>
     </div>
     <p class="small fg-3 mb-3">该应用申请以下接口权限；仅列出当前账号实际可授予的权限，可见范围受账号及所属身份组限制。</p>
     <div class="vstack gap-2 mb-3">
       {% for item in scope_items %}
         <div class="border rounded p-2">
-          <div class="fw-semibold small">{{ item.label }} <span class="fg-3">（{{ item.key }}）</span></div>
+          <div class="fw-semibold small" title="{{ item.key }}">{{ item.label }}</div>
           <div class="form-text">{{ item.description }}</div>
         </div>
       {% endfor %}
@@ -44,6 +44,11 @@
       </details>
     {% endif %}
     <div class="small fg-3 mb-3">{{ range_summary }}</div>
+    <details class="small fg-3 mb-3">
+      <summary>技术信息</summary>
+      <div class="mt-2">应用标识：<code>{{ preview.client.client_id }}</code></div>
+      <div>权限标识：{% for item in scope_items %}<code class="me-1">{{ item.key }}</code>{% endfor %}</div>
+    </details>
   {% endif %}
 
   <form method="post" data-bs-validate novalidate>

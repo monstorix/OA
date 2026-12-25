@@ -11,12 +11,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">稿件记录</h1>
-    <span class="app-page-sub">#{{ doc_id }} · {{ title|default:"（无标题）"|truncatechars:56 }} · 当前 v{{ base_ver }}</span>
-  </div>
-  <div class="app-page-actions">
-    <a class="btn-outline theme-secondary btn-sm" href="{{ back_url }}">
-      <i class="bi {% if can_edit %}bi-pencil-square{% else %}bi-book{% endif %} me-1" aria-hidden="true"></i>{{ back_label }}
-    </a>
+    <span class="app-page-sub">#{{ doc_id }} · {{ title|default:"（无标题）"|truncatechars:32 }} · v{{ base_ver }}</span>
   </div>
 </header>
 
@@ -185,9 +180,6 @@
     <div class="doc-history-meta"><span>审核记录</span><strong>{{ review_total }}</strong></div>
     <div class="doc-history-meta"><span>修改记录</span><strong>{{ revision_total }}</strong></div>
     <div class="doc-history-meta"><span>当前筛选</span><strong>{{ tab_total }}</strong></div>
-    <a class="btn-outline theme-secondary btn-sm w-100 mt-3" href="{{ back_url }}">
-      <i class="bi {% if can_edit %}bi-pencil-square{% else %}bi-book{% endif %} me-1" aria-hidden="true"></i>{{ back_label }}
-    </a>
   </section>
 </aside>
 </div>

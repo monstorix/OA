@@ -51,12 +51,12 @@
         <tbody>
         {% for row in rows %}
           <tr>
-            <td class="col-title recycle-title-cell" title="{{ row.title|default:'（无标题）' }}">{{ row.title|default:"（无标题）" }}</td>
-            <td class="text-nowrap recycle-meta-cell"><span class="mobile-inline-label">删除 </span>{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
-            <td class="recycle-meta-cell"><span class="mobile-inline-label">删除人 </span>{{ row.deleted_by_name }}</td>
+            <td class="col-title recycle-title-cell" title="{{ row.title|default:'（无标题）' }}"><span class="list-primary">{{ row.title|default:"（无标题）" }}</span></td>
+            <td class="text-nowrap recycle-meta-cell list-muted"><span class="mobile-inline-label">删除 </span>{{ row.deleted_at|date:"Y-m-d H:i"|default:"—" }}</td>
+            <td class="recycle-meta-cell list-secondary"><span class="mobile-inline-label">删除人 </span>{{ row.deleted_by_name }}</td>
             <td class="text-nowrap recycle-op-cell m-op-cell">
               {% if can_restore %}
-                <div class="d-flex align-items-center gap-1">
+                <div class="list-op-actions">
                   <form method="post" action="{% url 'recycle_restore' row.id %}">{% csrf_token %}
                     <button class="btn-subtle theme-success btn-sm" type="submit">
                       <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>恢复
@@ -71,7 +71,7 @@
                   </form>
                 </div>
               {% else %}
-                <span class="fg-3 small">需回收站权限</span>
+                <span class="list-muted">需回收站权限</span>
               {% endif %}
             </td>
           </tr>
@@ -98,7 +98,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

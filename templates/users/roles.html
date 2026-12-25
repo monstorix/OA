@@ -203,7 +203,7 @@
             <span class="app-list-hint">点击「调整分组」可多选身份组；勾选账号后可批量设置</span>
           </div>
           <div class="table-responsive">
-            <table class="table table-hover app-table app-table--compact app-stack-table has-check md:table-stacked mobile-compact roles-users-table">
+            <table class="table table-hover app-table app-table--bounded app-table--compact app-stack-table has-check md:table-stacked mobile-compact roles-users-table">
               <thead>
                 <tr>
                   <th scope="col" class="col-check">
@@ -224,32 +224,36 @@
                              aria-label="选择账号 {{ u.username }}">
                     {% endif %}
                   </td>
-                  <td class="text-nowrap d-none md:d-table-cell">{{ u.id }}</td>
-                  <td class="role-user-cell">{{ u.username }}</td>
+                  <td class="text-nowrap d-none md:d-table-cell list-muted font-tabular-nums">{{ u.id }}</td>
+                  <td class="role-user-cell"><span class="list-primary">{{ u.username }}</span></td>
                   <td class="role-group-cell">
-                    <div class="d-flex flex-wrap gap-1">
+                    <div class="app-cell-tags">
                       {% for g in u.group_rows %}
-                        <span class="badge badge-subtle theme-secondary">{{ g.label }}</span>
+                        <span class="badge badge-subtle theme-secondary"><i class="bi bi-person me-1" aria-hidden="true"></i>{{ g.label }}</span>
                       {% empty %}
-                        <span class="badge badge-subtle theme-warning">未分组</span>
+                        <span class="badge badge-subtle theme-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>未分组</span>
                       {% endfor %}
                     </div>
                   </td>
                   <td class="role-select-cell">
-                    {% if u.manageable %}
-                      <button type="button" class="btn-outline theme-secondary btn-sm"
-                              data-bs-toggle="dialog" data-bs-target="#assignUser{{ u.id }}"
-                              aria-haspopup="dialog" aria-controls="assignUser{{ u.id }}">
-                        <i class="bi bi-people me-1" aria-hidden="true"></i>调整分组
-                      </button>
-                    {% else %}
-                      <span class="fg-3 small" title="目标账号权限高于当前账号">权限更高，不可调整</span>
-                    {% endif %}
+                    <div class="list-op-actions">
+                      {% if u.manageable %}
+                        <button type="button" class="btn-subtle theme-secondary btn-sm"
+                                data-bs-toggle="dialog" data-bs-target="#assignUser{{ u.id }}"
+                                aria-haspopup="dialog" aria-controls="assignUser{{ u.id }}">
+                          <i class="bi bi-people me-1" aria-hidden="true"></i>调整分组
+                        </button>
+                      {% else %}
+                        <span class="list-muted" title="目标账号权限高于当前账号">权限更高，不可调整</span>
+                      {% endif %}
+                    </div>
                   </td>
                 </tr>
               {% empty %}
                 <tr>
-                  <td colspan="5" class="text-center py-4 fg-3">没有匹配的用户</td>
+                  <td colspan="5" class="text-center py-4 fg-3">
+                    {% if user_kw %}没有匹配的用户，<a href="{% url 'roles_page' %}?view=users">清除条件</a>。{% else %}暂无可调整账号。{% endif %}
+                  </td>
                 </tr>
               {% endfor %}
               </tbody>
@@ -340,7 +344,7 @@
 
 {# ---------- 新建组 ---------- #}
 <dialog class="dialog dialog-scrollable" id="newGroup" aria-labelledby="newGroupTitle">
-  <form method="post">
+  <form method="post" id="newGroupForm">
     {% csrf_token %}
     <input type="hidden" name="action" value="new_group">
     <div class="dialog-header">
@@ -349,16 +353,19 @@
     </div>
     <div class="dialog-body">
       <div class="mb-3">
-        <label class="form-label" for="newGroupKey">标识</label>
-        <input class="form-control form-control-sm" id="newGroupKey" type="text" name="key"
-               maxlength="24" placeholder="如 producer" required pattern="[a-z][a-z0-9_-]{1,23}">
-        <div class="form-text">小写字母开头，创建后不建议修改。</div>
-      </div>
-      <div class="mb-0">
         <label class="form-label" for="newGroupLabel">名称</label>
         <input class="form-control form-control-sm" id="newGroupLabel" type="text" name="label"
-               maxlength="30" placeholder="如 制片人">
+               maxlength="30" placeholder="如 制片人" required>
       </div>
+      <details>
+        <summary class="form-label mb-0">高级设置（组标识）</summary>
+        <div class="mt-2">
+          <label class="form-label" for="newGroupKey">组标识</label>
+          <input class="form-control form-control-sm" id="newGroupKey" type="text" name="key"
+                 maxlength="24" placeholder="留空将自动生成，如 producer" pattern="[a-z][a-z0-9_-]{1,23}">
+          <div class="form-text">用于配置与日志识别，创建后不建议修改；通常无需手动填写。</div>
+        </div>
+      </details>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">创建</button>
@@ -376,18 +383,39 @@
     <ol class="mb-3">
       <li>在左侧选择身份组，勾选所需权限并保存，立即生效。</li>
       <li>账号默认归入「记者」组；需要例外时通过「按用户指派」调整，可同时选择多个身份组，权限按并集生效。</li>
-      <li>新增岗位请点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
-      <li>仅可授予自身权限范围内的身份组与权限；不可移除当前账号的「权限设置」权限，且全站须至少保留一名可管理权限的账号。</li>
-      <li>「审核流程配置」是独立权限，需单独授予。</li>
+      <li>新增岗位点击「新建身份组」，创建后在「账号管理」中为账号选择该身份组。</li>
+      <li>仅可授予自身权限范围内的权限；不可移除当前账号的「权限设置」权限，全站须至少保留一名可管理权限的账号。「审核流程配置」需单独授予。</li>
     </ol>
     <p class="fg-3 small mb-0">内置组（管理员 / 编辑 / 记者）不可删除，但权限可调整。</p>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}
 
 {% block scripts %}
 <script src="{% static 'roles_users_bulk.js' %}?v={{ asset_version }}"></script>
+<script>
+  (function () {
+    var form = document.getElementById('newGroupForm');
+    if (!form) { return; }
+    var label = document.getElementById('newGroupLabel');
+    var key = document.getElementById('newGroupKey');
+
+    function makeKey(text) {
+      var slug = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      if (!/^[a-z]/.test(slug)) { slug = 'group_' + slug; }
+      slug = slug.slice(0, 24).replace(/_+$/g, '');
+      if (slug.length < 2 || slug === 'group_') {
+        slug = 'group_' + Math.random().toString(36).slice(2, 7);
+      }
+      return slug;
+    }
+
+    form.addEventListener('submit', function () {
+      if (key && !key.value.trim()) { key.value = makeKey(label ? label.value : ''); }
+    });
+  })();
+</script>
 {% endblock %}

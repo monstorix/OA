@@ -11,18 +11,33 @@
       <div class="app-alert-body">
         <h2 class="h5 mb-2">保存冲突 · 检测到他人先保存了新版本</h2>
         <p class="mb-0">
-          编辑期间，他人已保存过该稿件（当前版本 v{{ current.ver }}）。本次修改<strong>尚未写入</strong>，
-          请对照下方差异选择处理方式。
+          编辑期间，他人已保存过该稿件（当前版本 v{{ current.ver }}）。本次修改<strong>尚未写入</strong>；
+          建议先保存一份我的版本副本或核对差异，再决定是否覆盖最新版。
         </p>
       </div>
     </div>
 
     <div class="card card-body mb-3">
-      <h2 class="h5 mb-2">标题对照</h2>
-      <p class="mb-1"><strong>最新：</strong>{{ current.title }}</p>
-      <p class="mb-0"><strong>我的：</strong>{{ my.title }}
-        {% if my.title == current.title %}<span class="badge badge-subtle theme-secondary ms-1">相同</span>{% endif %}
-      </p>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0">差异概览</h2>
+        <span class="badge badge-subtle theme-secondary">最新 v{{ current.ver }}</span>
+        {% if title_changed %}<span class="badge badge-subtle theme-warning">标题不同</span>{% endif %}
+        {% if content_changed %}<span class="badge badge-subtle theme-warning">正文有差异</span>{% endif %}
+        {% if not title_changed and not content_changed %}<span class="badge badge-subtle theme-secondary">内容相同</span>{% endif %}
+      </div>
+      <div class="small fg-3 mb-3">覆盖保存会以我的版本生成 v{{ current.ver|add:1 }}，并替换最新版内容；操作不可撤销，请先确认下方差异。</div>
+      <div class="row g-2">
+        <div class="col-12 md:col-6">
+          <div class="fg-3 small mb-1">最新版本标题</div>
+          <div class="fw-semibold text-break">{{ current.title|default:"（无标题）" }}</div>
+        </div>
+        <div class="col-12 md:col-6">
+          <div class="fg-3 small mb-1">我的标题</div>
+          <div class="fw-semibold text-break">{{ my.title|default:"（无标题）" }}
+            {% if not title_changed %}<span class="badge badge-subtle theme-secondary ms-1">相同</span>{% endif %}
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="card card-body mb-3">
@@ -44,10 +59,25 @@
       <input type="hidden" name="tabKey" id="tabKey" value="">
       <input type="hidden" name="forceVer" value="{{ current.ver }}">
       <input type="hidden" name="RevDiff" id="RevDiff" value="">
-      <div class="d-flex flex-wrap gap-2">
-        <button class="btn-solid theme-danger" type="submit">以我的版本为准覆盖保存（v{{ current.ver }} → v{{ current.ver|add:'1' }}）</button>
-        <a class="btn-outline theme-secondary" href="{% url 'docs_edit' doc_id %}">放弃本次修改（载入最新版）</a>
-        <a class="btn-outline theme-secondary" href="{% url 'docs_list' %}">返回列表</a>
+      <div class="card card-body mb-3">
+        <h2 class="h6 mb-2">建议处理</h2>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn-solid theme-primary" type="button" id="confDownloadMine">
+            <i class="bi bi-download me-1" aria-hidden="true"></i>保存我的版本副本
+          </button>
+          <a class="btn-outline theme-secondary" href="{% url 'docs_edit' doc_id %}">放弃本次修改（载入最新版）</a>
+          <a class="btn-outline theme-secondary" href="{% url 'docs_list' %}">返回列表</a>
+        </div>
+        <p class="form-text mb-0 mt-2">副本会下载为本地 HTML 文件，便于在覆盖前保留我的内容；载入最新版会放弃本次未保存修改。</p>
+      </div>
+      <div class="card card-body border-danger-subtle">
+        <h2 class="h6 mb-2">仍要覆盖最新版？</h2>
+        <p class="small fg-3 mb-3">只有确认我的版本可以替换他人刚保存的内容时，才执行覆盖。</p>
+        <div>
+          <button class="btn-outline theme-danger" type="submit"
+                  data-confirm="确认以我的版本为准覆盖保存？最新版内容将被替换并生成新版本。"
+                  data-danger>以我的版本为准覆盖保存（v{{ current.ver }} → v{{ current.ver|add:'1' }}）</button>
+        </div>
       </div>
     </form>
   </div>
@@ -73,6 +103,27 @@
     document.getElementById('confForm').addEventListener('submit', function () {
       document.getElementById('RevDiff').value = makeRevDiff(latest, mine);
     });
+    var downloadBtn = document.getElementById('confDownloadMine');
+    if (downloadBtn) {
+      downloadBtn.addEventListener('click', function () {
+        function escapeHtml(text) {
+          return String(text || '').replace(/[&<>"']/g, function (ch) {
+            return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch];
+          });
+        }
+        var title = document.querySelector('#confForm input[name="DocTitle"]').value || '未命名稿件';
+        var html = '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+          + '<title>' + escapeHtml(title) + '</title></head><body><h1>'
+          + escapeHtml(title) + '</h1>' + mine + '</body></html>';
+        var blob = new Blob([html], {type: 'text/html;charset=utf-8'});
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = '我的版本-' + title.replace(/[\\/:*?"<>|]/g, '_') + '.html';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+      });
+    }
   })();
 </script>
 {% endblock %}

@@ -56,7 +56,7 @@
   </header>
   {% if columns %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle app-stack-table md:table-stacked mobile-compact columns-table">
+      <table class="table table-hover app-table app-table--bounded align-middle app-stack-table md:table-stacked mobile-compact columns-table">
         <thead>
           <tr>
             <th scope="col">栏目名称</th>
@@ -96,14 +96,20 @@
             </td>
             <td class="col-usage-cell"><span class="badge badge-subtle theme-secondary">{{ col.usage }} 份</span></td>
             <td class="text-nowrap col-op-cell">
-              <button class="btn-outline theme-secondary btn-sm" type="submit" form="colForm{{ col.id }}">保存</button>
-              <form method="post" action="{{ post_url }}" class="d-inline"
-                    data-confirm="确认删除栏目「{{ col.name }}」？已建单不会被删除。" data-danger>
-                {% csrf_token %}
-                <input type="hidden" name="action" value="col_delete">
-                <input type="hidden" name="id" value="{{ col.id }}">
-                <button class="btn-subtle theme-danger btn-sm" type="submit">删除</button>
-              </form>
+              <div class="list-op-actions">
+                <button class="btn-subtle theme-primary btn-sm" type="submit" form="colForm{{ col.id }}">
+                  <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存
+                </button>
+                <form method="post" action="{{ post_url }}" class="d-inline"
+                      data-confirm="确认删除栏目「{{ col.name }}」？已建单不会被删除。" data-danger>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="col_delete">
+                  <input type="hidden" name="id" value="{{ col.id }}">
+                  <button class="btn-subtle theme-danger btn-sm" type="submit">
+                    <i class="bi bi-trash me-1" aria-hidden="true"></i>删除
+                  </button>
+                </form>
+              </div>
             </td>
           </tr>
         {% endfor %}
@@ -132,7 +138,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

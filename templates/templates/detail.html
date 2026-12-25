@@ -10,7 +10,7 @@
   <div class="app-page-headline">
     <h1 class="app-page-title">{{ active_label }}</h1>
     <span class="app-page-sub">
-      数据源 · {{ active_type.source_label|default:active_source }}
+      {{ active_type.source_label|default:active_source }}
       <code class="ms-1">{{ active_doc }}</code>
     </span>
   </div>
@@ -154,7 +154,7 @@
           <input type="hidden" name="action" value="file_style">
           <input type="hidden" name="kind" value="{{ active_doc }}">
           <input type="hidden" name="id" value="{{ file.tpl_id }}">
-          <button class="btn-solid theme-primary btn-sm" type="submit"
+          <button class="btn-outline theme-secondary btn-sm" type="submit"
                   title="新增一套带 OABody 等标准样式的副本，原模板不变">
             <i class="bi bi-magic me-1" aria-hidden="true"></i>生成标准样式副本
           </button>
@@ -218,7 +218,7 @@
   </header>
 
   <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle mb-0 app-table app-stack-table md:table-stacked mobile-compact tpl-files-table">
+    <table class="table table-sm table-hover align-middle mb-0 app-table app-table--bounded app-stack-table md:table-stacked mobile-compact tpl-files-table">
       <thead>
         <tr>
           <th scope="col">名称</th>
@@ -233,24 +233,26 @@
       {% for tpl in output_tpls %}
         <tr>
           <td class="tpl-file-name-cell">
-            <span class="fw-semibold">{{ tpl.name }}</span>
-            <span class="badge badge-subtle theme-secondary ms-1">#{{ tpl.id }}</span>
-            {% if tpl.source_suffix %}
-              <span class="badge badge-subtle theme-info ms-1"
-                    title="下载模板时返回上传的原始文件">原始 {{ tpl.source_suffix }}</span>
-            {% endif %}
+            <div class="list-title-row">
+              <span class="list-primary">{{ tpl.name }}</span>
+              <span class="badge badge-subtle theme-secondary">#{{ tpl.id }}</span>
+              {% if tpl.source_suffix %}
+                <span class="badge badge-subtle theme-info"
+                      title="下载模板时返回上传的原始文件">原始 {{ tpl.source_suffix }}</span>
+              {% endif %}
+            </div>
             {% if tpl.missing %}
-              <div class="app-list-hint theme-danger">文件缺失，建议重新上传</div>
+              <div class="list-meta-line theme-danger">文件缺失，建议重新上传</div>
             {% endif %}
           </td>
           <td class="text-nowrap tpl-file-status-cell">
             {% if tpl.default %}
-              <span class="badge badge-subtle theme-primary">默认</span>
+              <span class="badge badge-subtle theme-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>默认</span>
             {% else %}
-              <span class="app-list-hint">备用</span>
+              <span class="list-muted">备用</span>
             {% endif %}
             {% if tpl.missing %}
-              <span class="badge badge-subtle theme-danger">文件缺失</span>
+              <span class="badge badge-subtle theme-danger"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>文件缺失</span>
             {% endif %}
           </td>
           {% if not is_doc %}
@@ -271,11 +273,11 @@
             </form>
           </td>
           {% endif %}
-          <td class="text-nowrap d-none md:d-table-cell tpl-file-size-cell">{{ tpl.size }} KB</td>
-          <td class="text-nowrap d-none lg:d-table-cell tpl-file-time-cell">{{ tpl.time }}</td>
+          <td class="text-nowrap d-none md:d-table-cell tpl-file-size-cell list-muted font-tabular-nums">{{ tpl.size }} KB</td>
+          <td class="text-nowrap d-none lg:d-table-cell tpl-file-time-cell list-muted font-tabular-nums">{{ tpl.time }}</td>
           <td class="text-nowrap tpl-file-op-cell">
-            <div class="d-flex align-items-center gap-1">
-              <a class="btn-outline theme-secondary btn-sm"
+            <div class="list-op-actions">
+              <a class="btn-subtle theme-secondary btn-sm"
                  href="{{ download_base }}&download=tpl-{{ tpl.id }}">
                 <i class="bi bi-download me-1" aria-hidden="true"></i>下载
               </a>
@@ -292,7 +294,7 @@
                   <input type="hidden" name="fmt" value="{{ active_fmt }}">
                   <input type="hidden" name="id" value="{{ tpl.id }}">
                   <button class="btn-subtle theme-secondary btn-sm" type="submit"
-                          title="下载与 PDF 改用这一套">设为默认</button>
+                          title="下载与 PDF 改用这一套"><i class="bi bi-star me-1" aria-hidden="true"></i>设为默认</button>
                 </form>
               {% endif %}
               <div class="position-relative d-inline-block">
@@ -315,7 +317,7 @@
                         <input type="hidden" name="action" value="file_style">
                         <input type="hidden" name="kind" value="{{ active_doc }}">
                         <input type="hidden" name="id" value="{{ tpl.id }}">
-                        <button class="menu-item" type="submit">生成标准样式副本</button>
+                        <button class="menu-item" type="submit"><i class="bi bi-files me-1" aria-hidden="true"></i>生成标准样式副本</button>
                       </form>
                     {% endif %}
                   {% endif %}
@@ -326,7 +328,7 @@
                     <input type="hidden" name="kind" value="{{ active_doc }}">
                     <input type="hidden" name="fmt" value="{{ active_fmt }}">
                     <input type="hidden" name="id" value="{{ tpl.id }}">
-                    <button class="menu-item theme-danger" type="submit">删除模板</button>
+                    <button class="menu-item theme-danger" type="submit"><i class="bi bi-trash me-1" aria-hidden="true"></i>删除模板</button>
                   </form>
                 </div>
               </div>
@@ -451,7 +453,7 @@
       </div>
     </div>
     <div class="dialog-footer">
-      <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+      <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
     </div>
   </dialog>
 {% endif %}
@@ -593,17 +595,15 @@
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>表单类型 = 数据源 + 模板集合</strong>：同一数据源可建多个类型，可用字段由数据源确定。</li>
-      <li><strong>版式在办公软件中设计</strong>：支持 DOCX/ODT、XLSX/ODS，字体、列宽、页边距按模板保留；填充时仅替换 <code>{令牌}</code>。每个类型可保存多套模板，同种格式同时仅一套生效；未指定默认时使用最早上传的一套。</li>
-      <li><strong>关联数据自动带入</strong>：串联单可带出关联稿件，稿件可带出所在串联单，稿件集合可带出其中稿件；可用令牌见「可用令牌」。</li>
-      <li><strong>静态令牌</strong>：临时人名等固定值可登记为静态令牌，在「令牌手册」维护，适用于全部模板；与内置数据重名时以实际数据为准。</li>
-      <li><strong>模板切换与类型设置</strong>：副本不会自动设为默认，建议先试用 PDF 再切换；类型编码与数据源创建后不可修改，停用后不再出现在打印与导出的模板选择中；类型下仍有模板时不可删除，请先在「文件模板」中删除模板。</li>
-      <li><strong>可用令牌</strong>：列出当前类型可用的全部令牌，包括公共、主数据源、关联数据与兼容别名；内置模板已包含常用令牌，完整清单见「可用令牌」，静态令牌统一在令牌手册维护。</li>
-      <li><strong>未上传文件模板时</strong>：打印与导出使用系统内置版式。</li>
+      <li><strong>在办公软件中设计版式</strong>：支持 DOCX/ODT、XLSX/ODS，字体、列宽、页边距按模板保留；填充时仅替换 <code>{令牌}</code>。</li>
+      <li><strong>上传并设为默认</strong>：每个类型可保存多套模板，同种格式同时仅一套默认生效；副本不会自动设为默认，建议先试用 PDF 再切换。</li>
+      <li><strong>关联数据自动带入</strong>：串联单可带出关联稿件，稿件可带出所在串联单，稿件集合可带出其中稿件；完整令牌见「可用令牌」，固定值可在「令牌手册」登记静态令牌。</li>
+      <li><strong>未上传模板或类型停用时</strong>：打印与导出使用系统内置版式。</li>
     </ol>
+    <p class="fg-3 small mb-0">类型编码与数据源创建后不可修改；类型下仍有模板时不可删除，请先在「文件模板」中删除模板。</p>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

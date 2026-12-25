@@ -70,7 +70,7 @@
   <form method="post" action="{% url 'user_bulk' %}" id="usersBulkForm">
     {% csrf_token %}
     <div class="table-responsive">
-      <table class="table table-hover app-table app-table--bounded app-stack-table has-check md:table-stacked mobile-compact user-list-table">
+      <table class="table table-hover app-table app-table--bounded app-table--compact app-stack-table has-check md:table-stacked mobile-compact user-list-table">
         <thead>
           <tr>
             <th scope="col" class="col-check">
@@ -92,29 +92,34 @@
                      data-deletable="{% if row.can_delete %}1{% else %}0{% endif %}"
                      aria-label="选择账号 {{ row.username }}">
             </td>
-            <td class="d-none md:d-table-cell user-id-cell font-tabular-nums">{{ row.id }}</td>
-            <td class="user-name-cell">{{ row.username }}{% if row.is_self %} <span class="badge badge-subtle theme-secondary">当前账号</span>{% endif %}</td>
+            <td class="d-none md:d-table-cell user-id-cell list-muted font-tabular-nums">{{ row.id }}</td>
+            <td class="user-name-cell">
+              <div class="list-title-row">
+                <span class="list-primary">{{ row.username }}</span>
+                {% if row.is_self %}<span class="badge badge-subtle theme-secondary"><i class="bi bi-person-check me-1" aria-hidden="true"></i>当前账号</span>{% endif %}
+              </div>
+            </td>
             <td class="user-role-cell">
-              <div class="d-flex flex-wrap gap-1">
+              <div class="app-cell-tags">
                 {% for g in row.groups %}
-                  <span class="badge badge-subtle {{ g.role_class }}">{{ g.label }}</span>
+                  <span class="badge badge-subtle {{ g.role_class }}"><i class="bi bi-person me-1" aria-hidden="true"></i>{{ g.label }}</span>
                 {% empty %}
-                  <span class="badge badge-subtle theme-warning">未分组</span>
+                  <span class="badge badge-subtle theme-warning"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>未分组</span>
                 {% endfor %}
                 {% if row.extra_groups %}
                   <span class="badge badge-subtle theme-secondary" title="{{ row.group_label }}">+{{ row.extra_groups }}</span>
                 {% endif %}
               </div>
             </td>
-            <td class="user-doc-count-cell">
+            <td class="user-doc-count-cell list-secondary font-tabular-nums">
               <span class="mobile-inline-label">稿件 </span>{{ row.doc_count }} 篇
-              {% if row.cold_count %}<span class="badge badge-subtle theme-warning ms-1">冷备 {{ row.cold_count }}</span>{% endif %}
-              {% if row.bind_count %}<span class="fg-3 small ms-1">参与 {{ row.bind_count }}</span>{% endif %}
+              {% if row.cold_count %}<span class="badge badge-subtle theme-warning ms-1"><i class="bi bi-archive me-1" aria-hidden="true"></i>冷备 {{ row.cold_count }}</span>{% endif %}
+              {% if row.bind_count %}<span class="list-muted ms-1">参与 {{ row.bind_count }}</span>{% endif %}
             </td>
             <td class="text-nowrap user-op-cell m-op-cell">
               {% if row.can_manage %}
-                <div class="d-flex align-items-center gap-1">
-                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'user_edit' row.id %}"
+                <div class="list-op-actions">
+                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'user_edit' row.id %}"
                      title="编辑账号" aria-label="编辑账号">
                     <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
                   </a>
@@ -126,7 +131,7 @@
                   {% endif %}
                 </div>
               {% else %}
-                <span class="fg-3 small" title="目标账号权限高于当前账号">权限更高</span>
+                <span class="list-muted" title="目标账号权限高于当前账号">权限更高</span>
               {% endif %}
             </td>
           </tr>
@@ -135,7 +140,7 @@
       </table>
     </div>
 
-    <div class="app-save-bar">
+    <div class="app-save-bar d-none" id="userBulkBar">
       <span class="badge badge-subtle theme-info" id="userBulkCount">已选 0 个账号</span>
       <span class="app-list-hint" id="userBulkSum">勾选后可批量归档、还原数据或删除账号</span>
       <div class="ms-auto d-flex flex-wrap gap-2">
@@ -169,7 +174,12 @@
   {% url 'user_list' as page_url %}
   {% include "partials/pagination_bs6.html" with page_url=page_url page_base=page_base page=page total_pages=total_pages total=total unit="名用户" %}
 {% else %}
-  {% include "partials/empty_state.html" with icon="bi-people" title="没有匹配的用户" desc="可调整搜索条件，或新增用户。" spacing="mt-4" %}
+  {% url 'user_new' as user_new_url %}
+  {% if kw %}
+    {% include "partials/empty_state.html" with icon="bi-people" title="没有匹配的用户" desc="可调整搜索条件，或新增用户。" action_url=user_new_url action_label="新增账号" action_icon="bi-plus-lg" spacing="mt-4" %}
+  {% else %}
+    {% include "partials/empty_state.html" with icon="bi-people" title="暂无账号" desc="可新增第一个账号，或使用批量新增。" action_url=user_new_url action_label="新增账号" action_icon="bi-plus-lg" action_primary=True spacing="mt-4" %}
+  {% endif %}
 {% endif %}
 
 <dialog class="dialog dialog-scrollable" id="userBatchNewDialog" aria-labelledby="userBatchNewLabel"{% if batch_error %} data-auto-open{% endif %}>

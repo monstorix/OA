@@ -28,16 +28,17 @@
     <div class="input-group input-group-sm app-toolbar-search">
       <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
       <input class="form-control" type="text" name="q" value="{{ q }}"
-             placeholder="搜索操作内容、对象或操作人" aria-label="搜索操作内容、对象或操作人">
+             placeholder="搜索操作内容或对象" aria-label="搜索操作内容或对象">
       <button class="btn-solid theme-primary" type="submit">筛选</button>
     </div>
-    <select class="form-control form-control-sm w-auto" name="category" aria-label="日志分类">
+    <select class="form-control form-control-sm w-auto" name="category" aria-label="日志分类"
+            title="按日志分类筛选">
       {% for item in category_options %}
         <option value="{{ item.key }}"{% if item.key == category %} selected{% endif %}>{{ item.label }}</option>
       {% endfor %}
     </select>
     <input class="form-control form-control-sm w-auto" type="text" name="actor" value="{{ actor }}"
-           placeholder="操作人" aria-label="按操作人筛选">
+           placeholder="按操作人筛选" aria-label="按操作人筛选" title="按操作人筛选">
     <div class="app-toolbar-range">
       <label class="form-label small mb-0 text-nowrap" for="logFrom">日期</label>
       <div class="app-toolbar-range-fields">
@@ -76,15 +77,15 @@
       <tbody>
         {% for log in logs %}
         <tr>
-          <td class="text-nowrap log-time-cell" data-cell="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
-          <td class="log-user-cell" data-cell="操作人"><span class="mobile-inline-label">操作人 </span>{{ log.actor_display }}</td>
+          <td class="text-nowrap log-time-cell list-muted" data-cell="时间">{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="log-user-cell list-secondary" data-cell="操作人"><span class="mobile-inline-label">操作人 </span>{{ log.actor_display }}</td>
           <td class="log-cat-cell" data-cell="分类">
-            <span class="badge badge-subtle {{ log.category_tone }}">{{ log.category_label }}</span>
+            <span class="badge badge-subtle {{ log.category_tone }}"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ log.category_label }}</span>
           </td>
           <td class="col-title log-summary-cell" data-cell="操作内容">
-            {{ log.summary }}
+            <span class="list-primary">{{ log.summary }}</span>
             {% if log.target_label and log.target_label not in log.summary %}
-              <span class="fg-3 small d-block">对象：{{ log.target_label }}</span>
+              <span class="list-meta-line">对象：{{ log.target_label }}</span>
             {% endif %}
           </td>
         </tr>

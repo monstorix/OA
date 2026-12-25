@@ -4,22 +4,22 @@
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
-    <ul class="mb-0 ps-3">
-      <li>公开客户端适用于浏览器扩展（设备码流程）与本地应用（授权码 + PKCE），不使用密钥；机密客户端签发或刷新令牌时须提供密钥。</li>
-      <li>「允许的接口权限」限定应用可申请的 scope 上限；用户授权时与当前账号的网页权限取交集，并在每次请求时重新校验。</li>
-      <li>收窄允许的 scope 或停用应用后，已签发的访问令牌自下一次请求起受限；停用应用将同时吊销该应用的全部令牌。</li>
-      <li>回调地址仅支持 http/https 完整 URL，须精确匹配且不含片段；设备码流程可留空。</li>
-      <li>机密客户端密钥仅在登记或轮换时显示一次，服务端仅保存 SHA-256 哈希；遗失后请轮换密钥。</li>
-      <li>网页管理与命令行操作均写入系统日志（分类：API 与授权），不记录密钥或令牌明文。</li>
-      <li>命令行示例：</li>
-    </ul>
-    <pre class="small mb-0 mt-2"><code>python3 manage.py oauthclient create --name 字幕工具 --scope docs.read,docs.text \
+    <ol class="mb-3">
+      <li>登记应用时选择公开或机密客户端：浏览器扩展与本地应用用公开客户端，机密客户端需在签发或刷新令牌时提供密钥。</li>
+      <li>填写允许的接口权限与回调地址；回调地址须为完整 http/https URL 且精确匹配，设备码流程可留空。</li>
+      <li>用户授权时，可申请范围会与本人网页权限取交集，并在每次请求时重新校验。</li>
+      <li>停用应用或收窄范围后，已签发令牌自下一次请求起受限；机密客户端密钥只显示一次，遗失请轮换。</li>
+    </ol>
+    <details>
+      <summary class="small fg-3">命令行操作（管理员）</summary>
+      <pre class="small mb-0 mt-2"><code>python3 manage.py oauthclient create --name 字幕工具 --scope docs.read,docs.text \
   --redirect-uri http://127.0.0.1:8000/callback --confidential
 python3 manage.py oauthclient list
 python3 manage.py oauthclient disable &lt;client_id&gt;
 python3 manage.py oauthclient rotate-secret &lt;client_id&gt;</code></pre>
+    </details>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>

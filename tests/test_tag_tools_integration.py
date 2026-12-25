@@ -68,6 +68,18 @@ def _save_rule(client, **payload):
     return client.post(reverse("tag_rules"), data)
 
 
+def test_rule_save_and_test_redirects_to_match_preview(editor_client):
+    response = _save_rule(
+        editor_client,
+        platform_target="newmedia",
+        keywords="测试命中",
+        action="rule_save_test",
+    )
+    assert response.status_code == 302
+    rule = TagRule.objects.order_by("-id").first()
+    assert "test=%d" % rule.id in response["Location"]
+
+
 def test_tag_workspace_pages_follow_standard_layout(editor_client):
     Tag.objects.create(name="__layout_tag__", kind=3)
     for url_name in ("tags_list", "tag_rules", "tag_maint", "tag_cleanup"):
@@ -134,7 +146,7 @@ def test_rule_multi_target_parallel_and_exclusive(editor_client):
     html = editor_client.get(reverse("tag_rules") + "?edit=%d" % rule.id).content.decode("utf-8")
     assert 'value="newmedia" selected' in html
     assert 'value="%d" selected' % type_tag.id in html
-    assert 'value="%d" selected' % col_a.id in html
+    assert 'value="%d" checked' % col_a.id in html
 
     # 另一条规则只指定平台与其它标签；两条规则并行命中
     other = TagRule.objects.create(

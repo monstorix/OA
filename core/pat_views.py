@@ -14,7 +14,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from core.api.http import fmt_datetime
-from core.api.scopes import allowed_scopes_for, scope_options
+from core.api.scopes import allowed_scopes_for, label_for, scope_options
 from core.api.tokens import (
     PAT_DAY_OPTIONS,
     PAT_DEFAULT_DAYS,
@@ -56,6 +56,9 @@ def _rows(records) -> list[dict]:
             "id": row["id"],
             "name": row["name"],
             "scopes": row["scopes"],
+            "scope_items": [
+                {"key": key, "label": label_for(key)} for key in row["scopes"]
+            ],
             "data_scope_summary": row["data_scope_summary"],
             "created_text": fmt_datetime(row["created_at"]) or "-",
             "last_used_text": fmt_datetime(row["last_used_at"]) or "从未使用",

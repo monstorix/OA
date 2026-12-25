@@ -495,7 +495,7 @@ def tag_rules(request):
 
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
-        if action == "rule_save":
+        if action in ("rule_save", "rule_save_test"):
             rule_form = TagRuleForm(request.POST)
             if not rule_form.is_valid():
                 msg = rule_form.first_error
@@ -556,6 +556,8 @@ def tag_rules(request):
                                 "priority": rule.priority,
                             },
                         )
+                if action == "rule_save_test":
+                    return _redirect("tag_rules", test=rule.id)
                 return _redirect("tag_rules", saved=1)
         elif action == "rule_delete":
             rule_id = to_int(request.POST.get("id"), 0)

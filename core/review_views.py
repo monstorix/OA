@@ -292,10 +292,11 @@ def _handle_post(request) -> tuple[str, bool]:
             return _FLASH_MESSAGES["saved_stage"], False
 
         if action == "save_presets":
-            raw = request.POST.get("presets") or ""
+            items = request.POST.getlist("preset_item")
+            raw_lines = items if items else (request.POST.get("presets") or "").splitlines()
             texts: list[str] = []
             seen: set[str] = set()
-            for line in raw.splitlines():
+            for line in raw_lines:
                 text = line.strip()
                 if not text:
                     continue

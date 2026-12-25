@@ -29,7 +29,7 @@
     </div>
   </header>
   <div class="table-responsive">
-    <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact maint-table">
+    <table class="table table-hover app-table app-table--bounded app-table--compact align-middle mb-0 app-stack-table md:table-stacked mobile-compact maint-table">
       <thead>
         <tr>
           <th scope="col">平台</th>
@@ -46,38 +46,41 @@
       {% for p in platforms %}
         <tr>
           <td class="maint-platform-cell">
-            <span class="badge app-badge-tint" style="--app-tint-base: {{ p.color }};">
+            <span class="badge app-badge-tint list-primary" style="--app-tint-base: {{ p.color }};">
               <i class="bi {{ p.icon }}" aria-hidden="true"></i>{{ p.name }}
             </span>
-            {% if p.is_default %}<span class="badge badge-subtle theme-info ms-1">默认</span>{% endif %}
+            {% if p.is_default %}<span class="badge badge-subtle theme-info ms-1"><i class="bi bi-star me-1" aria-hidden="true"></i>默认</span>{% endif %}
           </td>
-          <td class="maint-code-cell"><code>{{ p.code }}</code></td>
-          <td class="font-tabular-nums maint-count-cell"><span class="mobile-inline-label">稿件 </span>{{ p.doc_count }}</td>
+          <td class="maint-code-cell list-muted"><code>{{ p.code }}</code></td>
+          <td class="font-tabular-nums maint-count-cell list-secondary"><span class="mobile-inline-label">稿件 </span>{{ p.doc_count }}</td>
           <td class="maint-score-cell">
             {% if p.scorable %}
-              <span class="badge badge-subtle theme-success">允许计分</span>
+              <span class="badge badge-subtle theme-success"><i class="bi bi-calculator me-1" aria-hidden="true"></i>允许计分</span>
             {% else %}
-              <span class="badge badge-subtle theme-secondary">不计分</span>
+              <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>不计分</span>
             {% endif %}
           </td>
-          <td class="small maint-doctype-cell">{{ p.doctype_display }}</td>
-          <td class="font-tabular-nums maint-sort-cell"><span class="mobile-inline-label">排序 </span>{{ p.sortno }}</td>
+          <td class="maint-doctype-cell list-secondary" title="{{ p.doctype_display }}">{{ p.doctype_display }}</td>
+          <td class="font-tabular-nums maint-sort-cell list-muted"><span class="mobile-inline-label">排序 </span>{{ p.sortno }}</td>
           <td class="maint-status-cell">
             {% if p.enabled %}
-              <span class="badge badge-subtle theme-primary">启用</span>
+              <span class="badge badge-subtle theme-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
             {% else %}
-              <span class="badge badge-subtle theme-secondary">停用</span>
+              <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
             {% endif %}
           </td>
           <td class="text-nowrap maint-op-cell">
-            <div class="d-flex flex-wrap align-items-center gap-1">
-              <button type="button" class="btn-outline theme-secondary btn-sm"
+            <div class="list-op-actions">
+              <button type="button" class="btn-subtle theme-secondary btn-sm"
                       data-bs-toggle="dialog" data-bs-target="#platformEdit-{{ p.code }}"
-                      aria-haspopup="dialog" aria-controls="platformEdit-{{ p.code }}">编辑</button>
+                      aria-haspopup="dialog" aria-controls="platformEdit-{{ p.code }}">
+                <i class="bi bi-pencil me-1" aria-hidden="true"></i>编辑
+              </button>
               <form method="post" action="{% url 'tag_platform_toggle' p.code %}" class="d-inline">
                 {% csrf_token %}
-                <button class="btn-outline theme-secondary btn-sm" type="submit"
+                <button class="btn-subtle theme-secondary btn-sm" type="submit"
                         {% if p.is_default %}disabled title="默认平台不可停用"{% endif %}>
+                  <i class="bi {% if p.enabled %}bi-pause-circle{% else %}bi-play-circle{% endif %} me-1" aria-hidden="true"></i>
                   {% if p.enabled %}停用{% else %}启用{% endif %}
                 </button>
               </form>
@@ -86,7 +89,7 @@
                   <button type="button" class="btn-subtle theme-danger btn-sm"
                           data-bs-toggle="dialog" data-bs-target="#platformMigrate-{{ p.code }}"
                           aria-haspopup="dialog" aria-controls="platformMigrate-{{ p.code }}"
-                          title="迁移稿件到其他平台后删除">迁移删除</button>
+                          title="迁移稿件到其他平台后删除"><i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>迁移删除</button>
                 {% else %}
                   <form method="post" action="{% url 'tag_platform_delete' p.code %}" class="d-inline"
                         data-confirm="确认删除平台「{{ p.name }}」？该平台的归类规则将一并移除。" data-danger>

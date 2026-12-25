@@ -1,4 +1,5 @@
 {% extends "base_bs6.html" %}
+{% load static %}
 {% block title %}签发 API 令牌 · {{ site_name }}{% endblock %}
 
 {% block content %}
@@ -67,7 +68,7 @@
           <dt>接口权限</dt>
           <dd>
             {% for item in selected_scopes %}
-              <span class="badge badge-subtle theme-secondary me-1 mb-1">{{ item.key }}</span>
+              <span class="badge badge-subtle theme-secondary me-1 mb-1" title="{{ item.key }}">{{ item.label }}</span>
             {% empty %}
               <span class="fg-3">未选择</span>
             {% endfor %}
@@ -96,4 +97,8 @@
 </div>
 
 {% include "users/_api_token_help.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'app_form_controls.js' %}?v={{ asset_version }}"></script>
 {% endblock %}

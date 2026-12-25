@@ -109,13 +109,14 @@ def wait_server(timeout: float = 25.0) -> bool:
 
 
 def check_doc_type(page) -> None:
-    labels = page.locator('.btn-group[aria-label="稿件平台"] label')
+    labels = page.locator('.doc-platform-switch label')
     if labels.count() != 2:
         check("平台按钮存在 2 个", False, "实际 %d" % labels.count())
         return
+    radios = page.locator('input[name="doctype"]')
+    values = [radios.nth(0).get_attribute("value"), radios.nth(1).get_attribute("value")]
 
     def states():
-        radios = page.locator('input[name="doctype"]')
         checked = [radios.nth(0).is_checked(), radios.nth(1).is_checked()]
         return checked, page.locator("#docTypeVal").input_value()
 
@@ -123,12 +124,13 @@ def check_doc_type(page) -> None:
     page.wait_for_timeout(180)
     sel, hidden = states()
     check("点「新媒」后选中态切换", sel == [False, True], "选中=%s" % sel)
-    check("隐藏域 docTypeVal 同步为 1", hidden == "1", "值=%s" % hidden)
+    check("隐藏域 docTypeVal 同步为 %s" % values[1], hidden == values[1], "值=%s" % hidden)
 
     labels.nth(0).click()
     page.wait_for_timeout(180)
     sel, hidden = states()
-    check("点回「标准」后恢复", sel == [True, False] and hidden == "0", "选中=%s 值=%s" % (sel, hidden))
+    check("点回「标准」后恢复", sel == [True, False] and hidden == values[0],
+          "选中=%s 值=%s" % (sel, hidden))
 
 
 def check_reporter_filter(page) -> None:
@@ -137,11 +139,15 @@ def check_reporter_filter(page) -> None:
     if total < 2:
         skip("记者搜索过滤", "记者不足 2 行")
         return
+    page.click("#repPickerOpen")
+    page.wait_for_timeout(300)
 
     def visible_count():
-        return sum(1 for i in range(total) if rows.nth(i).evaluate('el => el.style.display !== "none"'))
+        return sum(1 for i in range(total)
+                   if not rows.nth(i).evaluate('el => el.classList.contains("d-none")'))
 
-    keyword = (rows.nth(0).get_attribute("data-name") or "a")[:1]
+    initial_visible = visible_count()
+    keyword = rows.nth(0).get_attribute("data-name") or "a"
     page.evaluate("""(kw) => {
         const el = document.getElementById('repSearch');
         el.value = kw;
@@ -157,12 +163,18 @@ def check_reporter_filter(page) -> None:
         el.dispatchEvent(new Event('input', { bubbles: true }));
     }""")
     page.wait_for_timeout(180)
-    check("清空搜索后恢复", visible_count() == total, "可见 %d/%d" % (visible_count(), total))
+    check("清空搜索后恢复", visible_count() == initial_visible,
+          "可见 %d/%d（默认可见 %d）" % (visible_count(), total, initial_visible))
+    page.evaluate("() => { const d = document.getElementById('repPickerModal'); if (d) { d.close(); } }")
+    page.wait_for_timeout(200)
 
 
 def check_tags(page) -> None:
+    page.click("#tagPickerOpen")
+    page.wait_for_timeout(300)
     cands = page.locator("#tagList .tag-cand")
     if cands.count() < 1:
+        page.evaluate("() => { const d = document.getElementById('tagPickerModal'); if (d) { d.close(); } }")
         skip("标签点选", "无候选标签")
         return
 
@@ -175,16 +187,6 @@ def check_tags(page) -> None:
     page.wait_for_timeout(180)
     after_add = sel_count()
     check("点选标签后隐藏域 +1", after_add == before + 1, "%d → %d（%s）" % (before, after_add, first_name))
-
-    # 新加入的 chip 是 #tagSelBox 里最后一个带删除按钮的
-    chips = page.locator("#tagSelBox .badge")
-    removed = chips.nth(chips.count() - 1).locator("button.chip-x, button[class*=chip-x]")
-    if removed.count():
-        removed.first.click()
-        page.wait_for_timeout(180)
-        check("移除标签后隐藏域 -1", sel_count() == before, "%d → %d" % (after_add, sel_count()))
-    else:
-        check("选中 chip 含移除按钮", False, "未找到 button.chip-x")
 
     # 候选过滤：输入不存在的关键字应清空候选
     page.evaluate("""() => {
@@ -204,6 +206,18 @@ def check_tags(page) -> None:
     page.wait_for_timeout(150)
     check("清空标签搜索后候选恢复", page.locator("#tagList .tag-cand").count() >= 1,
           "剩余 %d 个" % page.locator("#tagList .tag-cand").count())
+    page.evaluate("() => { const d = document.getElementById('tagPickerModal'); if (d) { d.close(); } }")
+    page.wait_for_timeout(200)
+
+    # 新加入的 chip 是 #tagSelBox 里最后一个带删除按钮的（弹窗关闭后再移除，避免遮挡）
+    chips = page.locator("#tagSelBox .badge")
+    removed = chips.nth(chips.count() - 1).locator("button.chip-x, button[class*=chip-x]")
+    if removed.count():
+        removed.first.click()
+        page.wait_for_timeout(180)
+        check("移除标签后隐藏域 -1", sel_count() == before, "%d → %d" % (after_add, sel_count()))
+    else:
+        check("选中 chip 含移除按钮", False, "未找到 button.chip-x")
 
 
 def check_rev_panel(page) -> None:
@@ -213,7 +227,8 @@ def check_rev_panel(page) -> None:
         return
     href = link.first.get_attribute("href") or ""
     check("稿件记录入口指向独立时间线页", "/history/" in href, href)
-    resp = page.goto(href, wait_until="load")
+    target = href if href.startswith("http") else BASE + href
+    resp = page.goto(target, wait_until="load")
     ok = bool(resp and resp.ok) and page.locator(".doc-timeline, .card").count() > 0
     check("稿件记录独立页可打开", ok, "status=%s" % (resp.status if resp else None))
     page.go_back(wait_until="load")
@@ -232,13 +247,22 @@ def check_edit_lock_banner(page, doc_id: int) -> None:
 
     from django.db import connection
 
+    other_uid = (
+        OAUser.objects.exclude(pk=UID).order_by("id").values_list("id", flat=True).first()
+    )
+    if not other_uid:
+        skip("编辑锁横幅", "库里没有其他账号")
+        return
+
     def set_other_lock(active: bool) -> None:
         with connection.cursor() as cur:
-            cur.execute("DELETE FROM doc_edit_locks WHERE doc_id=%s AND user_id=3", [doc_id])
+            cur.execute("DELETE FROM doc_edit_locks WHERE doc_id=%s AND user_id=%s", [doc_id, other_uid])
+            cur.execute("DELETE FROM doc_edit_tab_locks WHERE doc_id=%s AND user_id=%s", [doc_id, other_uid])
             if active:
                 cur.execute(
-                    "INSERT INTO doc_edit_locks (doc_id,user_id,user_name,hb_time) VALUES (%s,3,%s,%s)",
-                    [doc_id, "__ui_check__", _dt.now()],
+                    "INSERT INTO doc_edit_tab_locks (doc_id,user_id,tab_key,user_name,hb_time) "
+                    "VALUES (%s,%s,%s,%s,%s)",
+                    [doc_id, other_uid, "__ui_check__", "__ui_check__", _dt.now()],
                 )
 
     set_other_lock(True)
@@ -270,7 +294,9 @@ def check_list_layout(page) -> None:
 
     metrics = page.evaluate(
         """() => {
-            const table = document.querySelector('table.app-table');
+            const table = [...document.querySelectorAll('table.app-table')].find(
+                (t) => !t.closest('dialog') && t.getBoundingClientRect().width > 0
+            );
             if (!table) { return null; }
             const head = table.querySelector('thead .check');
             const row = table.querySelector('tbody .check');
@@ -279,7 +305,9 @@ def check_list_layout(page) -> None:
             const a = head ? head.getBoundingClientRect() : null;
             const b = row ? row.getBoundingClientRect() : null;
             return {
-                tableCard: document.querySelectorAll('.table-card').length,
+                tableCard: [...document.querySelectorAll('.table-card')].filter(
+                    (el) => !el.closest('dialog')
+                ).length,
                 tableLeft: table.getBoundingClientRect().left,
                 titleLeft: title ? title.getBoundingClientRect().left : null,
                 headX: a ? a.left + a.width / 2 : null,
@@ -327,33 +355,28 @@ def check_help_dialog(page, path: str, dialog_id: str, label: str) -> None:
 
 
 def check_site_grid(page) -> None:
-    """站点设置：2×2 卡片对齐（同一行等高、同宽），且无横向溢出。"""
+    """站点设置：当前分类卡片可见、与主区同宽，且 1440/390 无横向溢出。"""
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(BASE + "/site/", wait_until="load")
     page.wait_for_timeout(300)
     data = page.evaluate(
         """() => {
-            const cards = [...document.querySelectorAll('main > .row > div > .card')];
+            const main = document.querySelector('main');
+            const card = document.querySelector('.tab-content .tab-pane.active .card');
+            const cr = card ? card.getBoundingClientRect() : null;
+            const mr = main ? main.getBoundingClientRect() : null;
             return {
-                count: cards.length,
-                boxes: cards.map(c => {
-                    const r = c.getBoundingClientRect();
-                    return {x: Math.round(r.x), y: Math.round(r.y),
-                            w: Math.round(r.width), h: Math.round(r.height)};
-                }),
+                hasCard: !!card,
+                cardWidth: cr ? Math.round(cr.width) : 0,
+                fits: !!(cr && mr && cr.right <= mr.right + 1 && cr.left >= mr.left - 1),
                 docW: document.documentElement.scrollWidth,
                 inner: window.innerWidth,
             };
         }"""
     )
-    boxes = data["boxes"]
-    if len(boxes) < 4:
-        skip("站点设置：卡片布局", "只找到 %d 张卡片" % len(boxes))
-        return
-    row1 = abs(boxes[0]["y"] - boxes[1]["y"]) <= 1 and abs(boxes[0]["w"] - boxes[1]["w"]) <= 1
-    row2 = abs(boxes[2]["y"] - boxes[3]["y"]) <= 1 and abs(boxes[2]["w"] - boxes[3]["w"]) <= 1
-    check("站点设置：卡片两列对齐", row1 and row2,
-          "y/w=%s" % [(b["y"], b["w"]) for b in boxes])
+    check("站点设置：当前分类卡片可见且不溢出",
+          data["hasCard"] and data["fits"] and data["cardWidth"] > 0,
+          "卡片宽 %s" % data.get("cardWidth"))
     check("站点设置：1440px 无横向溢出", data["docW"] <= data["inner"] + 1,
           "文档 %s / 视口 %s" % (data["docW"], data["inner"]))
 
@@ -372,19 +395,25 @@ def check_theme_switch(page) -> None:
     """主题：我的资料里切换配色立即生效，并能恢复成“跟随站点”。"""
     page.goto(BASE + "/myinfo/", wait_until="load")
     page.wait_for_timeout(300)
+    if page.locator("#profileTab-appearance").count():
+        page.click("#profileTab-appearance")
+        page.wait_for_timeout(200)
     before = page.evaluate("() => document.documentElement.dataset.theme")
     if page.locator("#themeCard input[value='ink']").count() == 0:
         skip("主题：个人切换", "我的资料没有配色卡片")
         return
 
-    page.check("#themeCard input[value='ink']")
+    page.click("#themeCard label:has(input[value='ink'])")
     page.click("#themeCard button[type=submit]")
     page.wait_for_load_state("load")
     page.wait_for_timeout(300)
     after = page.evaluate("() => document.documentElement.dataset.theme")
     check("主题：个人切换生效", after == "ink", "%s → %s" % (before, after))
 
-    page.check("#themeCard input[value='']")
+    if page.locator("#profileTab-appearance").count() and not page.locator("#themeCard").is_visible():
+        page.click("#profileTab-appearance")
+        page.wait_for_timeout(200)
+    page.click("#themeCard label:has(input[value=''])")
     page.click("#themeCard button[type=submit]")
     page.wait_for_load_state("load")
     page.wait_for_timeout(300)
@@ -410,29 +439,31 @@ def check_alert_spacing(page) -> None:
 
 
 def check_time_column(page) -> None:
-    """稿件库：播出/提交同列常驻（md+），不因宽度被藏起来。"""
+    """稿件库：提交时间合并进标题元数据带，桌面端常驻可见。"""
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(BASE + "/docs/", wait_until="load")
     page.wait_for_timeout(300)
     data = page.evaluate(
         """() => {
-            const th = [...document.querySelectorAll('table.app-table thead th')]
-                .find(h => h.textContent.includes('播出'));
-            const cell = document.querySelector('table.app-table tbody td .app-time-line');
+            const table = [...document.querySelectorAll('table.app-table')].find(
+                (t) => !t.closest('dialog') && t.getBoundingClientRect().width > 0
+            );
             const visible = el => {
                 if (!el) { return false; }
                 const r = el.getBoundingClientRect();
                 return r.width > 0 && getComputedStyle(el).display !== 'none';
             };
+            const fact = table ? [...table.querySelectorAll('.doc-list-facts .doc-list-fact')]
+                .find(el => (el.textContent || '').includes('提交')) : null;
             return {
-                hasHeader: !!th && visible(th),
-                hasCell: visible(cell),
-                headerText: th ? th.textContent.trim() : '',
+                found: !!fact,
+                visible: visible(fact),
+                text: fact ? fact.textContent.trim() : '',
             };
         }"""
     )
-    check("稿件库：时间列常驻可见", data["hasHeader"] and data["hasCell"],
-          "表头=%r" % data.get("headerText"))
+    check("稿件库：提交时间常驻可见", data["found"] and data["visible"],
+          "文本=%r" % data.get("text"))
 
 
 def check_archive_toggle(page) -> None:
@@ -572,6 +603,8 @@ def check_conflict_flow(page) -> None:
               (diff.strip()[:40] or "空"))
 
         page.click('#confForm button[type="submit"]')
+        page.wait_for_selector('#appConfirmDialog[open]', timeout=5000)
+        page.click('#appConfirmDialog [data-confirm-ok]')
         try:
             page.wait_for_url(lambda url: url.path.rstrip("/").endswith("/docs"), timeout=20000)
         except Exception:  # noqa: BLE001

@@ -177,6 +177,20 @@ def _range_summary(user) -> str:
     return "；".join(parts)
 
 
+def _redirect_trust(redirect_uri: str) -> dict:
+    """授权完成后跳转目标的展示信息：只展示协议+主机+路径，不展示 query。"""
+    parts = urlsplit(redirect_uri or "")
+    host = parts.hostname or ""
+    origin = "%s://%s" % (parts.scheme, parts.netloc) if parts.scheme and parts.netloc else ""
+    path = parts.path or "/"
+    return {
+        "origin": origin,
+        "host": host,
+        "path": path,
+        "display": origin + (path if path != "/" else ""),
+    }
+
+
 @login_required
 def authorize(request):
     """授权码 + PKCE 同意页；确认后重定向回客户端回调地址。"""
@@ -223,7 +237,7 @@ def authorize(request):
             }))
         return render(request, "oauth/authorize.html", {
             "error": "请求操作无效", "client": client, "scope_items": _scope_items(effective),
-            "params": params,
+            "params": params, "redirect_trust": _redirect_trust(redirect_uri),
         }, status=400)
 
     return render(request, "oauth/authorize.html", {
@@ -232,6 +246,7 @@ def authorize(request):
         "scope_items": _scope_items(effective),
         "requested_items": _scope_items(requested),
         "range_summary": _range_summary(request.user),
+        "redirect_trust": _redirect_trust(redirect_uri),
         "params": params,
     })
 

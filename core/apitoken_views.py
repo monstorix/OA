@@ -16,13 +16,13 @@ from django.urls import reverse
 
 from core.api.http import fmt_datetime
 from core.api.policy import all_data_scope, data_scope_summary, normalize_data_scope
-from core.api.scopes import scope_options
+from core.api.scopes import label_for, scope_options
 from core.api.tokens import create, list_rows, revoke, rotate, update
 from core.common import paginate
 from core import platforms as platform_service
 from core.decorators import require_perm
 from core.forms import ApiTokenForm
-from core.models import ApiToken, ApiTokenAudit, OAUser, RundownCol, Tag
+from core.models import ApiToken, ApiTokenAudit, OAUser, Rundown, RundownCol, Tag
 
 PAGE_SIZE = 20
 FILTERS = (
@@ -139,6 +139,9 @@ def _rows(records) -> list[dict]:
             "kind_label": row["kind_label"],
             "username": row["username"],
             "scopes": row["scopes"],
+            "scope_items": [
+                {"key": key, "label": label_for(key)} for key in row["scopes"]
+            ],
             "data_scope_summary": row["data_scope_summary"],
             "created_text": fmt_datetime(row["created_at"]) or "-",
             "updated_text": fmt_datetime(row["updated_at"]) or "-",
@@ -168,6 +171,12 @@ def _form_context(form: dict) -> dict:
         "tag_options": list(Tag.objects.order_by("kind", "id")[:500]),
         "platform_options": platform_service.choices(include_disabled=True),
         "column_options": list(RundownCol.objects.order_by("sortno", "id")[:500]),
+        "rundown_options": list(
+            Rundown.objects.order_by("-rdate", "-id")[:500]
+        ),
+        "selected_rundown_ids": _int_list(
+            (form.get("rundown_ids") or "").replace("，", ",").split(",")
+        ),
         "data_scope_summary": _summary(_form_scope(form)),
     }
 

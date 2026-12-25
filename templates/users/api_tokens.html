@@ -44,7 +44,7 @@
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
     <div class="btn-group btn-group-sm app-filter-group" role="group" aria-label="令牌状态筛选">
       {% for item in filter_options %}
-        <a class="{% if item.key == show %}btn-solid{% else %}btn-outline{% endif %} theme-primary"
+        <a class="{% if item.key == show %}btn-subtle theme-primary{% else %}btn-outline theme-secondary{% endif %}"
            href="?show={{ item.key }}"{% if item.key == show %} aria-current="page"{% endif %}>
           {{ item.label }}
           <span class="badge badge-subtle{% if item.key == show %} theme-primary{% else %} theme-secondary{% endif %} ms-1">{{ item.count }}</span>
@@ -55,7 +55,7 @@
 
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table app-table--bounded align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-list-table">
+      <table class="table table-hover app-table app-table--bounded app-table--compact align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-list-table">
         <thead>
           <tr>
             <th scope="col" class="d-none md:d-table-cell">ID</th>
@@ -72,48 +72,58 @@
         <tbody>
           {% for row in rows %}
             <tr>
-              <td class="d-none md:d-table-cell token-id-cell font-tabular-nums">{{ row.id }}</td>
+              <td class="d-none md:d-table-cell token-id-cell list-muted font-tabular-nums">{{ row.id }}</td>
               <td class="token-name-cell">
-                {{ row.name }}
-                <div class="small fg-3">
+                <span class="list-primary">{{ row.name }}</span>
+                <div class="list-meta-line">
                   {{ row.kind_label }}{% if row.username %} · {{ row.username }}{% endif %}
                 </div>
               </td>
               <td class="token-scope-cell">
                 <div class="d-flex flex-wrap gap-1">
-                  {% for scope in row.scopes %}
-                    <span class="badge badge-subtle theme-secondary">{{ scope }}</span>
+                  {% for scope in row.scope_items|slice:":2" %}
+                    <span class="badge badge-subtle theme-secondary" title="{{ scope.key }}">{{ scope.label }}</span>
                   {% empty %}
-                    <span class="fg-3">—</span>
+                    <span class="list-muted">—</span>
                   {% endfor %}
+                  {% if row.scope_items|length > 2 %}
+                    <span class="badge badge-subtle theme-secondary"
+                          title="全部权限：{% for scope in row.scope_items %}{{ scope.label }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.scope_items|length|add:"-2" }}</span>
+                  {% endif %}
                 </div>
               </td>
-              <td class="token-data-cell"><span class="small">{{ row.data_scope_summary }}</span></td>
-              <td class="d-none xl:d-table-cell token-created-cell text-nowrap">{{ row.created_text }}</td>
-              <td class="d-none xl:d-table-cell token-last-used-cell text-nowrap">{{ row.last_used_text }}</td>
-              <td class="text-nowrap token-expire-cell"><span class="mobile-inline-label">到期 </span>{{ row.expires_text }}</td>
-              <td class="token-status-cell"><span class="badge badge-subtle {{ row.status_class }}">{{ row.status }}</span></td>
+              <td class="token-data-cell"><span class="list-secondary">{{ row.data_scope_summary }}</span></td>
+              <td class="d-none xl:d-table-cell token-created-cell text-nowrap list-muted font-tabular-nums">{{ row.created_text }}</td>
+              <td class="d-none xl:d-table-cell token-last-used-cell text-nowrap list-muted font-tabular-nums">{{ row.last_used_text }}</td>
+              <td class="text-nowrap token-expire-cell list-muted font-tabular-nums"><span class="mobile-inline-label">到期 </span>{{ row.expires_text }}</td>
+              <td class="token-status-cell">
+                <span class="badge badge-subtle {{ row.status_class }}">
+                  <i class="bi {% if row.revoked or row.expired %}bi-slash-circle{% else %}bi-check-lg{% endif %} me-1" aria-hidden="true"></i>{{ row.status }}
+                </span>
+              </td>
               <td class="text-nowrap token-op-cell m-op-cell">
                 {% if row.revoked %}
-                  <span class="fg-3 small">已吊销</span>
+                  <span class="list-muted">已吊销</span>
                 {% else %}
-                  {% if row.kind == 'service' %}
-                    <a class="btn-outline theme-secondary btn-sm"
-                       href="{% url 'api_token_edit' row.id %}?show={{ show }}"
-                       title="编辑令牌" aria-label="编辑令牌">
-                      <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
-                    </a>
-                  {% endif %}
-                  <form method="post" class="d-inline"
-                        data-confirm="确认吊销令牌「{{ row.name }}」？吊销后调用方将立即收到 401，且不可恢复。" data-danger>
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="revoke">
-                    <input type="hidden" name="target" value="{{ row.id }}">
-                    <button class="btn-subtle theme-danger btn-sm" type="submit"
-                            title="吊销令牌" aria-label="吊销令牌">
-                      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">吊销</span>
-                    </button>
-                  </form>
+                  <div class="list-op-actions">
+                    {% if row.kind == 'service' %}
+                      <a class="btn-subtle theme-secondary btn-sm"
+                         href="{% url 'api_token_edit' row.id %}?show={{ show }}"
+                         title="编辑令牌" aria-label="编辑令牌">
+                        <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
+                      </a>
+                    {% endif %}
+                    <form method="post" class="d-inline"
+                          data-confirm="确认吊销令牌「{{ row.name }}」？吊销后调用方将立即收到 401，且不可恢复。" data-danger>
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="revoke">
+                      <input type="hidden" name="target" value="{{ row.id }}">
+                      <button class="btn-subtle theme-danger btn-sm" type="submit"
+                              title="吊销令牌" aria-label="吊销令牌">
+                        <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">吊销</span>
+                      </button>
+                    </form>
+                  </div>
                 {% endif %}
               </td>
             </tr>

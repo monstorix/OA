@@ -52,7 +52,11 @@ STATIC_PAGES = (
     ("docs", "/docs/"),
     ("docs-filter", "/docs/?scope=all&status=1&pool=all"),
     ("search", "/search/?q=1"),
+    ("recycle", "/docs/recycle/"),
+    ("archive", "/docs/archive/"),
+    ("scores", "/scores/"),
     ("logs", "/logs/"),
+    ("rundown", "/rundown/"),
     ("publish-styles", "/publish/styles/"),
     ("publish-guide", "/publish/"),
     ("manage", "/manage/"),
@@ -61,8 +65,28 @@ STATIC_PAGES = (
     ("site", "/site/"),
     ("site-theme", "/site/?tab=theme"),
     ("tags", "/tags/"),
+    ("tags-rules", "/tags/rules/"),
+    ("tags-maint", "/tags/maint/"),
+    ("tags-cleanup", "/tags/cleanup/"),
+    ("templates", "/templates/"),
+    ("templates-columns", "/templates/columns/"),
+    ("templates-tokens", "/templates/tokens/"),
+    ("templates-type", "/templates/type/rundown/?tab=files&fmt=docx"),
     ("api-tokens", "/api-tokens/"),
+    ("oauth-clients", "/api-tokens/oauth/"),
+    ("account-tokens", "/account/tokens/"),
+    ("account-auth", "/account/authorizations/"),
+    ("roles", "/roles/"),
+    ("roles-users", "/roles/?view=users"),
+    ("review", "/review/"),
 )
+
+# 关键弹窗/展开态：在页面加载后先触发，再测量与截图（覆盖弹窗打开态）。
+DIALOG_ACTIONS = {
+    "docs-filter-dialog": ("click", '[data-bs-target="#docFilterModal"]'),
+    "rule-editor-dialog": ("click", 'button[data-bs-target="#ruleEditor"]'),
+    "api-token-range": ("check", 'input[name="docs_mode"][value="restricted"]'),
+}
 
 MEASURE_JS = r"""() => {
   const vw = window.innerWidth;
@@ -225,7 +249,11 @@ def _parse_breakpoints(raw: str) -> list[tuple[str, int, int]]:
 
 
 def _build_pages() -> list[tuple[str, str]]:
-    from core.models import Doc, Rundown, WeChatStyle
+    import base64
+    import hashlib
+    from urllib.parse import urlencode
+
+    from core.models import Doc, OAuthClient, Rundown, WeChatStyle
 
     doc = Doc.objects.order_by("-id").first()
     editor = "/docs/%d/edit/" % doc.id if doc else "/docs/new/"
@@ -244,9 +272,33 @@ def _build_pages() -> list[tuple[str, str]]:
             pages.append(("docs-edit", editor))
             if doc:
                 pages.append(("docs-history", "/docs/%d/history/" % doc.id))
+            pages.append(("docs-filter-dialog", "/docs/"))
         if label == "publish-guide":
             pages.append(("publish-designer", designer))
+        if label == "tags":
+            pages.append(("rule-editor-dialog", "/tags/rules/"))
+        if label == "api-tokens":
+            pages.append(("api-token-range", "/api-tokens/new/"))
     pages.append(("rundown-edit", rundown_edit))
+
+    client = OAuthClient.objects.filter(enabled=True).first()
+    if client and client.redirect_uris:
+        scopes = [item.strip() for item in (client.allowed_scopes or "").split(",") if item.strip()]
+        if scopes:
+            verifier = "oa-visual-regression-pkce-verifier-0123456789abcdef"
+            challenge = base64.urlsafe_b64encode(
+                hashlib.sha256(verifier.encode("ascii")).digest()
+            ).rstrip(b"=").decode("ascii")
+            query = urlencode({
+                "response_type": "code",
+                "client_id": client.client_id,
+                "redirect_uri": client.redirect_uris[0],
+                "scope": scopes[0],
+                "state": "visual-regression",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            })
+            pages.append(("oauth-authorize", "/oauth/authorize/?" + query))
     return pages
 
 
@@ -383,6 +435,20 @@ def _run(args) -> int:
                     else:
                         page.wait_for_timeout(350)
 
+                    action_error = ""
+                    action = DIALOG_ACTIONS.get(label)
+                    if action:
+                        kind, selector = action
+                        try:
+                            target = page.locator(selector).first
+                            if kind == "click":
+                                target.click()
+                            elif kind == "check":
+                                target.check(force=True)
+                            page.wait_for_timeout(300)
+                        except Exception as exc:  # noqa: BLE001
+                            action_error = "弹窗触发失败：%s" % str(exc).splitlines()[0]
+
                     # 先测量再截图：Chromium 在 full_page 截图后会重置触控/指针媒体模拟，
                     # 若放在截图之后，粗指针触控检查会把 44px 误判成桌面尺寸。
                     data = page.evaluate(MEASURE_JS)
@@ -394,6 +460,8 @@ def _run(args) -> int:
                     current_url = page.url
 
                     problems: list[str] = []
+                    if action_error:
+                        problems.append(action_error)
                     if status >= 400:
                         problems.append("HTTP %s" % status)
                     if "/login/" in current_url and not path.startswith("/login"):

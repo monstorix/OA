@@ -470,7 +470,7 @@ def test_list_tables_bound_column_widths_on_desktop():
     assert 'class="col-title">稿件</th>' in search, "搜索表头稿件列需与列表共用标题列预算"
     tokens = _read(os.path.join(TEMPLATES, "users", "api_tokens.html"))
     assert '<th scope="col" class="d-none xl:d-table-cell">创建</th>' in tokens
-    assert '<td class="d-none xl:d-table-cell token-last-used-cell text-nowrap">' in tokens
+    assert re.search(r'<td[^>]*token-last-used-cell[^>]*>', tokens), "最近使用列需保留列宽预算锚点"
 
 
 @pytest.mark.unit
@@ -1014,6 +1014,67 @@ def test_review_actions_use_fixed_labels_and_inline_status():
     assert "doc-review-actions" in list_html and 'role="group" aria-label="审稿操作"' in list_html
     assert "width: 4rem" in css and "doc-review-pop" in css
     assert "is-submitting" in js and "doc-review-btn--approve" in js
+
+
+@pytest.mark.unit
+def test_data_lists_use_fixed_column_budget():
+    """全站数据列表统一使用固定列宽预算，避免列宽随内容漂移/行末控件被挤出。"""
+    lists = (
+        "docs/list.html", "search/index.html", "docs/recycle.html", "docs/archive.html",
+        "scores/index.html", "rundown/list.html", "core/logs.html",
+        "publish/styles.html", "tags/list.html", "tags/rules.html", "tags/maint.html",
+        "templates/list.html", "templates/columns.html", "templates/tokens.html",
+        "templates/detail.html", "users/list.html", "users/api_tokens.html",
+        "users/oauth_clients.html", "account/tokens.html", "account/authorizations.html",
+        "users/roles.html", "users/review_flows.html",
+    )
+    missing = [name for name in lists if "app-table--bounded" not in _read(
+        os.path.join(TEMPLATES, name))]
+    assert not missing, "以下列表未启用固定列宽预算：%s" % "、".join(missing)
+    oauth = _read(os.path.join(TEMPLATES, "users", "oauth_clients.html"))
+    assert "oauth-client-table" in oauth and "token-list-table" not in oauth, (
+        "OAuth 应用列表不得复用 API 令牌的 token-list-table 列预算")
+
+
+@pytest.mark.unit
+def test_list_row_system_components_defined():
+    """列表行统一体系：主行/次要文字/行内操作/徽标组件在样式与模板中落地。"""
+    css = _read(os.path.join(STATIC, "app.css"))
+    for token in (".list-title-row", ".list-primary", ".list-meta-line",
+                  ".list-secondary", ".list-muted", ".list-op-actions"):
+        assert token in css, "app.css 缺少列表行组件 %s" % token
+    assert ".app-table { font-size: .8125rem; }" in css
+    display_lists = (
+        "docs/list.html", "docs/archive.html", "docs/recycle.html",
+        "scores/index.html", "rundown/list.html", "core/logs.html",
+        "publish/styles.html", "tags/rules.html", "tags/maint.html",
+        "templates/list.html", "templates/detail.html", "templates/tokens.html",
+        "users/list.html", "users/api_tokens.html", "users/oauth_clients.html",
+        "account/tokens.html", "account/authorizations.html",
+        "users/roles.html", "users/review_flows.html",
+    )
+    for name in display_lists:
+        text = _read(os.path.join(TEMPLATES, name))
+        assert "list-primary" in text or "app-title-link" in text, (
+            "%s 未使用统一主行字号类 list-primary / app-title-link" % name)
+        assert "list-op-actions" in text or "doc-op-actions" in text or name in (
+            "scores/index.html", "core/logs.html"), (
+            "%s 未使用统一行内操作容器" % name)
+
+
+@pytest.mark.unit
+def test_dialog_close_buttons_never_use_solid_primary():
+    """弹窗 footer 规范：关闭/完成类按钮不得使用 btn-solid 主色。"""
+    offenders = []
+    for path in glob.glob(os.path.join(TEMPLATES, "**", "*.html"), recursive=True):
+        text = _read(path)
+        for match in re.finditer(
+            r'<button\b[^>]*data-bs-dismiss="dialog"[^>]*>', text, re.S
+        ):
+            if "btn-solid" in match.group(0):
+                offenders.append(os.path.relpath(path, ROOT))
+                break
+    assert not offenders, "以下模板仍用实心主色关闭弹窗：%s" % "、".join(sorted(offenders))
 
 
 @pytest.mark.unit

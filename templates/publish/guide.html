@@ -15,7 +15,7 @@
     </div>
     <div class="app-page-actions">
       {% if can_manage_styles %}
-        <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_styles' %}">
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_styles' %}">
           <i class="bi bi-palette me-1" aria-hidden="true"></i>编发主题
         </a>
       {% endif %}
@@ -28,7 +28,7 @@
       <h2 class="pg-hero-title">把编发主题接入公众号图文编辑器</h2>
       <p class="pg-hero-desc">安装浏览器扩展并连接 OA 后，可以在公众号图文编辑器中搜索稿件、套用编发主题，并把排好版的正文插入编辑器。</p>
       <div class="pg-hero-actions">
-        <a class="btn-solid theme-primary" href="#download">
+        <a class="btn-outline theme-secondary" href="#download">
           <i class="bi bi-download me-1" aria-hidden="true"></i>选择浏览器下载
         </a>
         <a class="btn-outline theme-secondary" href="#connect">
@@ -177,7 +177,7 @@
         </div>
         <p class="pg-side-note">填入扩展「设置」即可连接；授权完成后会自动保存该地址。</p>
         <div class="pg-action-stack">
-          <a class="btn-solid theme-primary btn-sm" href="{% url 'account_tokens' %}">
+          <a class="btn-outline theme-secondary btn-sm" href="{% url 'account_tokens' %}">
             <i class="bi bi-key me-1" aria-hidden="true"></i>管理个人访问令牌
           </a>
           {% if can_manage_tokens %}

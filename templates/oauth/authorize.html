@@ -17,20 +17,33 @@
   <section class="card card-body mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h5 mb-0">{{ client.name }}</h2>
-      <span class="badge badge-subtle theme-secondary">{{ client.client_id }}</span>
+      {% if redirect_trust %}
+        <span class="badge badge-subtle theme-info">授权后返回 {{ redirect_trust.host }}</span>
+      {% endif %}
     </div>
-    <p class="small fg-3 mb-3">该应用申请以下接口权限；可见范围受当前账号及所属身份组权限限制，可随时在「我的资料 → 已授权应用」撤销。</p>
+    <p class="small fg-3 mb-2">该应用申请以下接口权限；可见范围受当前账号及所属身份组权限限制，可随时在「我的资料 → 已授权应用」撤销。</p>
+    {% if redirect_trust %}
+      <div class="app-inline-note mb-3">
+        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+        <span>允许后将跳转到 <strong>{{ redirect_trust.display }}</strong>（请确认域名属于你信任的应用）。</span>
+      </div>
+    {% endif %}
 
     <div class="vstack gap-2 mb-3">
       {% for item in scope_items %}
         <div class="border rounded p-2">
-          <div class="fw-semibold small">{{ item.label }} <span class="fg-3">（{{ item.key }}）</span></div>
+          <div class="fw-semibold small" title="{{ item.key }}">{{ item.label }}</div>
           <div class="form-text">{{ item.description }}</div>
         </div>
       {% endfor %}
     </div>
 
     <div class="small fg-3 mb-3">{{ range_summary }}</div>
+    <details class="small fg-3 mb-3">
+      <summary>技术信息</summary>
+      <div class="mt-2">应用标识：<code>{{ client.client_id }}</code></div>
+      <div>权限标识：{% for item in scope_items %}<code class="me-1">{{ item.key }}</code>{% endfor %}</div>
+    </details>
 
     <form method="post" class="d-flex flex-wrap gap-2">
       {% csrf_token %}

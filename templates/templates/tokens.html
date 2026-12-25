@@ -35,7 +35,7 @@
   </header>
 
   <div class="table-responsive">
-    <table class="table table-hover app-table align-middle app-stack-table md:table-stacked mobile-compact tokens-table">
+    <table class="table table-hover app-table app-table--bounded app-table--compact align-middle app-stack-table md:table-stacked mobile-compact tokens-table">
       <thead>
         <tr>
           <th scope="col" class="w-9-5">令牌</th>
@@ -50,19 +50,19 @@
       {% for row in static_tokens %}
         <tr>
           <td class="token-key-cell"><code>&#123;{{ row.key }}&#125;</code></td>
-          <td class="token-label-cell">{{ row.label|default:row.key }}</td>
-          <td class="fg-3 small token-value-cell">{{ row.value }}</td>
-          <td class="d-none md:d-table-cell token-sort-cell">{{ row.sortno }}</td>
+          <td class="token-label-cell"><span class="list-primary">{{ row.label|default:row.key }}</span></td>
+          <td class="token-value-cell list-muted">{{ row.value }}</td>
+          <td class="d-none md:d-table-cell token-sort-cell list-muted font-tabular-nums">{{ row.sortno }}</td>
           <td class="token-status-cell">
             {% if row.enabled %}
-              <span class="badge badge-subtle theme-primary">启用</span>
+              <span class="badge badge-subtle theme-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
             {% else %}
-              <span class="badge badge-subtle theme-danger">停用</span>
+              <span class="badge badge-subtle theme-danger"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
             {% endif %}
           </td>
           <td class="text-nowrap token-op-cell m-op-cell">
-            <div class="d-flex align-items-center gap-1">
-              <a class="btn-outline theme-secondary btn-sm" href="{{ post_url }}?edit={{ row.id }}"
+            <div class="list-op-actions">
+              <a class="btn-subtle theme-secondary btn-sm" href="{{ post_url }}?edit={{ row.id }}"
                  title="编辑静态令牌" aria-label="编辑静态令牌">
                 <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
               </a>
@@ -162,7 +162,7 @@
     </ul>
   </div>
   <div class="dialog-footer">
-    <button type="button" class="btn-solid theme-primary btn-sm" data-bs-dismiss="dialog">关闭</button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
 {% endblock %}

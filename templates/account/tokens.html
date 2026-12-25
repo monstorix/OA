@@ -106,7 +106,7 @@
 
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact">
+      <table class="table table-hover app-table app-table--bounded app-table--compact align-middle mb-0 app-stack-table md:table-stacked mobile-compact pat-list-table">
         <thead>
           <tr>
             <th scope="col">名称</th>
@@ -121,44 +121,54 @@
         <tbody>
           {% for row in rows %}
             <tr>
-              <td class="token-name-cell">{{ row.name }}</td>
+              <td class="token-name-cell"><span class="list-primary">{{ row.name }}</span></td>
               <td class="token-scope-cell">
                 <div class="d-flex flex-wrap gap-1">
-                  {% for scope in row.scopes %}
-                    <span class="badge badge-subtle theme-secondary">{{ scope }}</span>
+                  {% for scope in row.scope_items|slice:":2" %}
+                    <span class="badge badge-subtle theme-secondary" title="{{ scope.key }}">{{ scope.label }}</span>
                   {% empty %}
-                    <span class="fg-3">—</span>
+                    <span class="list-muted">—</span>
                   {% endfor %}
+                  {% if row.scope_items|length > 2 %}
+                    <span class="badge badge-subtle theme-secondary"
+                          title="全部权限：{% for scope in row.scope_items %}{{ scope.label }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.scope_items|length|add:"-2" }}</span>
+                  {% endif %}
                 </div>
               </td>
-              <td class="token-data-cell"><span class="small">{{ row.data_scope_summary }}</span></td>
-              <td class="text-nowrap token-expire-cell"><span class="mobile-inline-label">到期 </span>{{ row.expires_text }}</td>
-              <td class="d-none lg:d-table-cell text-nowrap">{{ row.last_used_text }}</td>
-              <td class="token-status-cell"><span class="badge badge-subtle {{ row.status_class }}">{{ row.status }}</span></td>
+              <td class="token-data-cell"><span class="list-secondary">{{ row.data_scope_summary }}</span></td>
+              <td class="text-nowrap token-expire-cell list-muted font-tabular-nums"><span class="mobile-inline-label">到期 </span>{{ row.expires_text }}</td>
+              <td class="d-none lg:d-table-cell text-nowrap list-muted font-tabular-nums">{{ row.last_used_text }}</td>
+              <td class="token-status-cell">
+                <span class="badge badge-subtle {{ row.status_class }}">
+                  <i class="bi {% if row.revoked or row.expired %}bi-slash-circle{% else %}bi-check-lg{% endif %} me-1" aria-hidden="true"></i>{{ row.status }}
+                </span>
+              </td>
               <td class="text-nowrap token-op-cell m-op-cell">
                 {% if row.revoked %}
-                  <span class="fg-3 small">已吊销</span>
+                  <span class="list-muted">已吊销</span>
                 {% else %}
-                  <form method="post" class="d-inline"
-                        data-confirm="确认轮换令牌「{{ row.name }}」？原明文立即失效。">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="rotate">
-                    <input type="hidden" name="id" value="{{ row.id }}">
-                    <button class="btn-outline theme-secondary btn-sm" type="submit"
-                            title="轮换明文" aria-label="轮换明文">
-                      <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><span class="m-op-label">轮换</span>
-                    </button>
-                  </form>
-                  <form method="post" class="d-inline"
-                        data-confirm="确认吊销令牌「{{ row.name }}」？吊销后调用方将立即收到 401，且不可恢复。" data-danger>
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="revoke">
-                    <input type="hidden" name="id" value="{{ row.id }}">
-                    <button class="btn-subtle theme-danger btn-sm" type="submit"
-                            title="吊销令牌" aria-label="吊销令牌">
-                      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">吊销</span>
-                    </button>
-                  </form>
+                  <div class="list-op-actions">
+                    <form method="post" class="d-inline"
+                          data-confirm="确认轮换令牌「{{ row.name }}」？原明文立即失效。">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="rotate">
+                      <input type="hidden" name="id" value="{{ row.id }}">
+                      <button class="btn-subtle theme-secondary btn-sm" type="submit"
+                              title="轮换明文" aria-label="轮换明文">
+                        <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i><span class="m-op-label">轮换</span>
+                      </button>
+                    </form>
+                    <form method="post" class="d-inline"
+                          data-confirm="确认吊销令牌「{{ row.name }}」？吊销后调用方将立即收到 401，且不可恢复。" data-danger>
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="revoke">
+                      <input type="hidden" name="id" value="{{ row.id }}">
+                      <button class="btn-subtle theme-danger btn-sm" type="submit"
+                              title="吊销令牌" aria-label="吊销令牌">
+                        <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">吊销</span>
+                      </button>
+                    </form>
+                  </div>
                 {% endif %}
               </td>
             </tr>

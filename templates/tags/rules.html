@@ -21,9 +21,9 @@
             <tbody>
             {% for row in test_samples %}
               <tr>
-                <td class="font-tabular-nums">{{ row.id }}</td>
-                <td class="col-title"><span class="text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
-                <td class="small fg-3">{{ row.reason }}</td>
+                <td class="font-tabular-nums list-muted">{{ row.id }}</td>
+                <td class="col-title"><span class="list-primary text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
+                <td class="list-muted">{{ row.reason }}</td>
               </tr>
             {% endfor %}
             </tbody>
@@ -46,7 +46,7 @@
   </header>
   {% if rules %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle app-stack-table md:table-stacked mobile-compact rules-table">
+      <table class="table table-hover app-table app-table--bounded app-table--compact align-middle app-stack-table md:table-stacked mobile-compact rules-table">
         <thead>
           <tr>
             <th scope="col">目标</th>
@@ -60,29 +60,35 @@
         {% for row in rules %}
           <tr>
             <td class="rules-target-cell">
-              <span class="fw-semibold">{{ row.target }}</span>
-              {% if row.group %}<span class="badge badge-subtle theme-info ms-1">互斥：{{ row.group }}</span>{% endif %}
-              {% if row.note %}<div class="app-list-hint">{{ row.note }}</div>{% endif %}
+              <div class="list-title-row">
+                <span class="list-primary">{{ row.target }}</span>
+                {% if row.group %}<span class="badge badge-subtle theme-info"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>互斥：{{ row.group }}</span>{% endif %}
+              </div>
+              {% if row.note %}<div class="list-meta-line">{{ row.note }}</div>{% endif %}
             </td>
-            <td class="small rules-condition-cell">{{ row.condition }}</td>
-            <td class="font-tabular-nums rules-priority-cell"><span class="mobile-inline-label">优先级 </span>{{ row.priority }}</td>
+            <td class="rules-condition-cell list-secondary">{{ row.condition }}</td>
+            <td class="font-tabular-nums rules-priority-cell list-secondary"><span class="mobile-inline-label">优先级 </span>{{ row.priority }}</td>
             <td class="rules-status-cell">
               {% if row.enabled %}
-                <span class="badge badge-subtle theme-primary">启用</span>
+                <span class="badge badge-subtle theme-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
               {% else %}
-                <span class="badge badge-subtle theme-secondary">停用</span>
+                <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
               {% endif %}
               {% if row.auto_fill %}
-                <span class="badge badge-subtle theme-info ms-1">自动补齐</span>
+                <span class="badge badge-subtle theme-info ms-1"><i class="bi bi-magic me-1" aria-hidden="true"></i>自动补齐</span>
               {% endif %}
             </td>
             <td class="text-nowrap rules-op-cell">
-              <div class="doc-op-actions">
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?edit={{ row.id }}">编辑</a>
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'tag_rules' %}?test={{ row.id }}">测试命中</a>
-                <a class="btn-text theme-primary btn-sm"
+              <div class="list-op-actions">
+                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'tag_rules' %}?edit={{ row.id }}">
+                  <i class="bi bi-pencil me-1" aria-hidden="true"></i>编辑
+                </a>
+                <a class="btn-subtle theme-secondary btn-sm" href="{% url 'tag_rules' %}?test={{ row.id }}">
+                  <i class="bi bi-search me-1" aria-hidden="true"></i>测试命中
+                </a>
+                <a class="btn-subtle theme-primary btn-sm"
                    href="{% url 'tag_rules' %}?action=scan_preview&amp;only_rule={{ row.id }}&amp;apply_columns=1#rule-scan"
-                   title="仅按该规则预览并补齐旧稿">补齐旧稿</a>
+                   title="仅按该规则预览并补齐旧稿"><i class="bi bi-magic me-1" aria-hidden="true"></i>补齐旧稿</a>
                 <form method="post" action="{% url 'tag_rules' %}" class="d-inline"
                       data-confirm="确认删除该条归类规则？" data-danger>
                   {% csrf_token %}
@@ -170,18 +176,19 @@
         <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="scan_preview">
           <i class="bi bi-search me-1" aria-hidden="true"></i>预览补齐结果
         </button>
-        {% if scan_preview and can_classify %}
-          <button class="btn-solid theme-primary btn-sm" type="submit" formmethod="post" name="action" value="scan_apply">
-            <i class="bi bi-magic me-1" aria-hidden="true"></i>应用补齐
-          </button>
-        {% endif %}
       </div>
-    </form>
 
     {% if scan_preview %}
       <div class="border-top pt-3 mt-3">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
           <span class="badge badge-subtle theme-info">扫描 {{ scan_preview.scanned_count }} 篇 · 涉及变更 {{ scan_preview.changed_count }} 篇</span>
+          {% if can_classify and scan_preview.changed_count %}
+            <button class="btn-solid theme-primary btn-sm ms-auto" type="submit" formmethod="post"
+                    name="action" value="scan_apply"
+                    data-confirm="确认按当前规则补齐旧稿？将修改 {{ scan_preview.changed_count }} 篇稿件的归类。">
+              <i class="bi bi-magic me-1" aria-hidden="true"></i>应用补齐（{{ scan_preview.changed_count }} 篇）
+            </button>
+          {% endif %}
         </div>
         {% if scan_preview.sample %}
           <div class="table-responsive">
@@ -190,12 +197,14 @@
               <tbody>
               {% for row in scan_preview.sample %}
                 <tr>
-                  <td class="font-tabular-nums">{{ row.id }}</td>
-                  <td class="col-title"><span class="text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
-                  <td class="small">
-                    {% if row.platform %}<span class="badge badge-subtle theme-info me-1">平台</span>{% endif %}
-                    {% if row.type %}<span class="badge badge-subtle theme-primary me-1">类型</span>{% endif %}
-                    {% if row.columns %}<span class="badge badge-subtle theme-secondary me-1">专栏：{{ row.columns|join:"、" }}</span>{% endif %}
+                  <td class="font-tabular-nums list-muted">{{ row.id }}</td>
+                  <td class="col-title"><span class="list-primary text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
+                  <td class="list-secondary">
+                    <div class="app-cell-tags">
+                      {% if row.platform %}<span class="badge badge-subtle theme-info">平台</span>{% endif %}
+                      {% if row.type %}<span class="badge badge-subtle theme-primary">类型</span>{% endif %}
+                      {% if row.columns %}<span class="badge badge-subtle theme-secondary">专栏：{{ row.columns|join:"、" }}</span>{% endif %}
+                    </div>
                   </td>
                 </tr>
               {% endfor %}
@@ -210,13 +219,13 @@
         {% endif %}
       </div>
     {% endif %}
+    </form>
   </div>
 </section>
 
 <dialog class="dialog dialog-lg dialog-scrollable" id="ruleEditor" aria-labelledby="ruleEditorLabel"{% if editor_open %} data-auto-open{% endif %}>
   <form method="post" action="{% url 'tag_rules' %}">
     {% csrf_token %}
-    <input type="hidden" name="action" value="rule_save">
     <input type="hidden" name="rule_id" value="{{ form.id }}">
     <div class="dialog-header">
       <h2 class="dialog-title h5" id="ruleEditorLabel">{% if form.id %}编辑归类规则{% else %}新增归类规则{% endif %}</h2>
@@ -245,13 +254,22 @@
             </select>
           </div>
           <div class="col-12">
-            <label class="form-label" for="ruleColumns">专栏标签（可多选）</label>
-            <select class="form-control form-control-sm" id="ruleColumns" name="column_targets" multiple size="4">
-              {% for tag in column_options %}
-                <option value="{{ tag.id }}"{% if tag.id in form.column_targets %} selected{% endif %}>{{ tag.name }}</option>
-              {% endfor %}
-            </select>
-            <div class="form-text">平台、类型、专栏均可多选或留空。</div>
+            <label class="form-label" for="ruleColumnsSearch">专栏标签（可多选）</label>
+            <div class="app-multi-picker" data-multi-picker>
+              <input class="form-control form-control-sm app-multi-search" id="ruleColumnsSearch" type="search"
+                     placeholder="输入专栏名筛选" aria-label="筛选专栏标签" autocomplete="off">
+              <div class="app-multi-list" role="group" aria-label="选择专栏标签">
+                {% for tag in column_options %}
+                  <label class="form-field app-multi-option">
+                    <input class="check" type="checkbox" name="column_targets" value="{{ tag.id }}"{% if tag.id in form.column_targets %} checked{% endif %}>
+                    <span>{{ tag.name }}</span>
+                  </label>
+                {% empty %}
+                  <span class="fg-3 small">暂无专栏标签</span>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="form-text">平台、类型、专栏均可留空；留空表示不按该项归类。</div>
           </div>
         </div>
       </section>
@@ -281,18 +299,18 @@
             </select>
           </div>
           <div class="col-6 md:col-3">
-            <label class="form-label" for="ruleKeywordMode">关键词组合</label>
+            <label class="form-label" for="ruleKeywordMode">多个关键词如何匹配</label>
             <select class="form-control form-control-sm" id="ruleKeywordMode" name="keyword_mode">
               <option value="any"{% if form.keyword_mode == 'any' %} selected{% endif %}>任一命中</option>
               <option value="all"{% if form.keyword_mode == 'all' %} selected{% endif %}>全部命中</option>
             </select>
           </div>
           <div class="col-6 md:col-3">
-            <label class="form-label" for="ruleMinHits">最少命中关键词数</label>
+            <label class="form-label" for="ruleMinHits">至少命中几个关键词</label>
             <input class="form-control form-control-sm" id="ruleMinHits" type="number" min="1" max="50" name="min_keyword_hits" value="{{ form.min_keyword_hits }}">
           </div>
           <div class="col-6 md:col-3">
-            <label class="form-label" for="ruleConditionMode">关键词与语义</label>
+            <label class="form-label" for="ruleConditionMode">关键词与语义条件如何组合</label>
             <select class="form-control form-control-sm" id="ruleConditionMode" name="condition_mode">
               <option value="all"{% if form.condition_mode == 'all' %} selected{% endif %}>全部满足</option>
               <option value="any"{% if form.condition_mode == 'any' %} selected{% endif %}>任一满足</option>
@@ -301,8 +319,8 @@
         </div>
       </section>
 
-      <section class="mb-3 pb-3 border-bottom">
-        <h3 class="h6 mb-2">语义信号</h3>
+      <details class="mb-3 pb-3 border-bottom">
+        <summary class="h6 mb-2">高级：语义信号（可选）</summary>
         <div class="row g-3">
           <div class="col-6 md:col-3">
             <label class="form-label" for="ruleSync">同期声至少（段）</label>
@@ -317,26 +335,27 @@
             <input class="form-control form-control-sm" id="ruleLead" type="number" min="0" max="99" name="min_lead" value="{{ form.min_lead }}">
           </div>
           <div class="col-6 md:col-3">
-            <label class="form-label" for="ruleSignalMode">语义组合</label>
+            <label class="form-label" for="ruleSignalMode">多个语义条件如何匹配</label>
             <select class="form-control form-control-sm" id="ruleSignalMode" name="signal_mode">
               <option value="all"{% if form.signal_mode == 'all' %} selected{% endif %}>全部满足</option>
               <option value="any"{% if form.signal_mode == 'any' %} selected{% endif %}>任一满足</option>
             </select>
           </div>
         </div>
-      </section>
+      </details>
 
-      <section>
-        <h3 class="h6 mb-2">规则设置</h3>
+      <details>
+        <summary class="h6 mb-2">高级：规则设置（优先级与互斥）</summary>
         <div class="row g-3">
           <div class="col-6 md:col-3">
             <label class="form-label" for="rulePriority">优先级</label>
             <input class="form-control form-control-sm" id="rulePriority" type="number" name="priority" value="{{ form.priority }}">
           </div>
           <div class="col-6 md:col-5">
-            <label class="form-label" for="ruleExclusive">互斥分组</label>
+            <label class="form-label" for="ruleExclusive">互斥分组（可选）</label>
             <input class="form-control form-control-sm" id="ruleExclusive" type="text" name="exclusive_group"
-                   maxlength="40" value="{{ form.exclusive_group }}" placeholder="同组仅最优命中生效，留空可并行">
+                   maxlength="40" value="{{ form.exclusive_group }}" placeholder="同组只采用优先级最高的一条">
+            <div class="form-text">同组规则同时命中时只采用优先级最高的一条；留空可与其它规则并行。</div>
           </div>
           <div class="col-12 md:col-4">
             <label class="form-label" for="ruleNote">备注</label>
@@ -353,11 +372,15 @@
             </label>
           </div>
         </div>
-      </section>
+        <p class="form-text mb-0 mt-2">保存后可在规则列表点击「测试命中」查看最近命中的稿件样例。</p>
+      </details>
     </div>
     <div class="dialog-footer">
-      <button class="btn-solid theme-primary btn-sm" type="submit">
+      <button class="btn-solid theme-primary btn-sm" type="submit" name="action" value="rule_save">
         <i class="bi bi-save me-1" aria-hidden="true"></i>保存规则
+      </button>
+      <button class="btn-outline theme-primary btn-sm" type="submit" name="action" value="rule_save_test">
+        <i class="bi bi-search me-1" aria-hidden="true"></i>保存并测试命中
       </button>
       <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-dismiss="dialog">取消</button>
     </div>
@@ -366,6 +389,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'app_form_controls.js' %}?v={{ asset_version }}"></script>
 <script>
   (function () {
     document.querySelectorAll('dialog[data-auto-open]').forEach(function (dlg) {
@@ -375,17 +399,19 @@
     });
 
     /* 规则编辑器：选中单个专栏标签时，一键按专栏名生成关键词 */
-    var colSel = document.getElementById('ruleColumns');
     var kwInput = document.getElementById('ruleKeywords');
     var hint = document.getElementById('ruleKeywordHelperHint');
     function appendColumnKeyword(kind) {
-      if (!colSel || !kwInput) { return; }
-      var selected = Array.prototype.slice.call(colSel.selectedOptions || []);
+      if (!kwInput) { return; }
+      var selected = Array.prototype.slice.call(
+        document.querySelectorAll('input[name="column_targets"]:checked')
+      );
       if (selected.length !== 1) {
         if (hint) { hint.textContent = '请先选择单个专栏标签'; }
         return;
       }
-      var name = (selected[0].textContent || '').trim();
+      var label = selected[0].closest('.app-multi-option');
+      var name = label ? (label.textContent || '').trim() : '';
       if (!name) { return; }
       var token = kind === 'marker' ? '【' + name + '】' : name;
       var current = (kwInput.value || '').trim();

@@ -33,9 +33,10 @@
   .pub-styles-page .app-page-actions > .position-relative > .btn-outline {
     width: 100%;
   }
-  .pub-styles-page .table-responsive {
-    overflow: visible;
-  }
+}
+
+/* 与全站数据列表一致：按表格容器宽度（而非视口）切换卡片，避免 768px 窄容器被挤压 */
+@container (width < 768px) {
   .pub-styles-page .app-table,
   .pub-styles-page .app-table tbody,
   .pub-styles-page .app-table tr,
@@ -48,6 +49,7 @@
   }
   .pub-styles-page .app-table tbody tr {
     margin: 0.75rem;
+    width: calc(100% - 1.5rem);
     padding: 0.25rem 0.75rem;
     border: 1px solid var(--pub-border);
     border-radius: var(--ui-radius-lg, .5rem);

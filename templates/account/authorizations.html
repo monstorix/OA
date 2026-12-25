@@ -21,7 +21,7 @@
 <section class="mt-2">
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact">
+      <table class="table table-hover app-table app-table--bounded app-table--compact align-middle mb-0 app-stack-table md:table-stacked mobile-compact account-auth-table">
         <thead>
           <tr>
             <th scope="col">应用</th>
@@ -35,33 +35,37 @@
           {% for row in rows %}
             <tr>
               <td>
-                {{ row.client_name }}
-                <div class="small fg-3">{{ row.client_id }}</div>
+                <div class="list-title-row">
+                  <span class="list-primary">{{ row.client_name }}</span>
+                </div>
+                <div class="list-meta-line">{{ row.client_id }}</div>
               </td>
-              <td class="token-scope-cell"><span class="small">{{ row.scope_labels }}</span></td>
-              <td class="d-none lg:d-table-cell text-nowrap">{{ row.updated_text }}</td>
+              <td class="token-scope-cell"><span class="list-secondary">{{ row.scope_labels }}</span></td>
+              <td class="d-none lg:d-table-cell text-nowrap list-muted font-tabular-nums">{{ row.updated_text }}</td>
               <td>
                 {% if row.revoked %}
-                  <span class="badge badge-subtle theme-secondary">已撤销</span>
+                  <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>已撤销</span>
                 {% else %}
-                  <span class="badge badge-subtle theme-success">已授权</span>
+                  <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>已授权</span>
                 {% endif %}
               </td>
               <td class="text-nowrap">
-                {% if not row.revoked %}
-                  <form method="post" class="d-inline"
-                        data-confirm="确认撤销应用「{{ row.client_name }}」的授权？其访问令牌与刷新令牌立即失效。" data-danger>
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="revoke">
-                    <input type="hidden" name="id" value="{{ row.id }}">
-                    <button class="btn-subtle theme-danger btn-sm" type="submit"
-                            title="撤销授权" aria-label="撤销授权">
-                      <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">撤销</span>
-                    </button>
-                  </form>
-                {% else %}
-                  <span class="fg-3 small">已撤销</span>
-                {% endif %}
+                <div class="list-op-actions">
+                  {% if not row.revoked %}
+                    <form method="post" class="d-inline"
+                          data-confirm="确认撤销应用「{{ row.client_name }}」的授权？其访问令牌与刷新令牌立即失效。" data-danger>
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="revoke">
+                      <input type="hidden" name="id" value="{{ row.id }}">
+                      <button class="btn-subtle theme-danger btn-sm" type="submit"
+                              title="撤销授权" aria-label="撤销授权">
+                        <i class="bi bi-slash-circle me-1" aria-hidden="true"></i><span class="m-op-label">撤销</span>
+                      </button>
+                    </form>
+                  {% else %}
+                    <span class="list-muted">已撤销</span>
+                  {% endif %}
+                </div>
               </td>
             </tr>
           {% endfor %}

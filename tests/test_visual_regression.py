@@ -13,9 +13,12 @@ def test_breakpoints_and_pages_cover_required_targets():
     names = [name for name, _width, _height in vr.BREAKPOINTS]
     assert names == ["360", "375", "390", "768", "1024", "1440", "1920"]
     labels = {label for label, _path in vr.STATIC_PAGES}
-    assert {"docs", "docs-filter", "search", "logs", "publish-styles",
-            "publish-guide", "manage", "api-docs", "myinfo", "site", "site-theme", "tags",
-            "api-tokens"} <= labels
+    assert {"docs", "docs-filter", "search", "recycle", "archive", "scores", "logs",
+            "rundown", "publish-styles", "publish-guide", "manage", "api-docs",
+            "myinfo", "site", "site-theme", "tags", "tags-rules", "tags-maint",
+            "tags-cleanup", "templates", "templates-columns", "templates-tokens",
+            "templates-type", "api-tokens", "oauth-clients", "account-tokens",
+            "account-auth", "roles", "roles-users", "review"} <= labels
     with open(vr.__file__, encoding="utf-8") as handle:
         source = handle.read()
     for token in ("docs-edit", "publish-designer", "rundown-edit"):
@@ -73,3 +76,13 @@ def test_measure_script_covers_layout_touch_and_mobile_nav():
     for token in ("is_mobile", "page.screenshot", "update_baseline", "image_diff",
                   "color_scheme", "dark-baseline"):
         assert token in source
+
+
+def test_dialog_actions_cover_key_dialogs():
+    """关键弹窗/展开态需纳入视觉回归（筛选、规则编辑、令牌范围、授权确认）。"""
+    assert {"docs-filter-dialog", "rule-editor-dialog", "api-token-range"} <= set(
+        vr.DIALOG_ACTIONS)
+    with open(vr.__file__, encoding="utf-8") as handle:
+        source = handle.read()
+    assert "oauth-authorize" in source and "docFilterModal" in source
+    assert "ruleEditor" in source and "docs_mode" in source

@@ -135,13 +135,13 @@
       <div class="app-list-actions list-mobile-hide">
         <span class="form-label small mb-0 text-nowrap">排序</span>
         <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
-          <a class="btn-{% if current_sort == 'id' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.id }}">
+          <a class="btn-{% if current_sort == 'id' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.id }}">
             记录号{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
           </a>
-          <a class="btn-{% if current_sort == 'submit' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.submit }}">
+          <a class="btn-{% if current_sort == 'submit' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.submit }}">
             提交时间{% if current_sort == 'submit' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
           </a>
-          <a class="btn-{% if current_sort == 'reporter' %}solid theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.reporter }}">
+          <a class="btn-{% if current_sort == 'reporter' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}" href="{{ sort_links.reporter }}">
             记者{% if current_sort == 'reporter' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
           </a>
         </div>

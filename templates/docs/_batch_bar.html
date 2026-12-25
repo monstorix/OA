@@ -48,22 +48,23 @@
 
     {% if 'docform.use' in permissions %}
       <span class="vr" aria-hidden="true"></span>
-      <span class="fg-3 small text-nowrap">审播单</span>
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="boDocform"
-              title="按审播单模板打印选中稿件：多篇汇总在同一份审播单里">
-        <i class="bi bi-printer me-1" aria-hidden="true"></i>打印审播单
-      </button>
-      <button type="button" class="btn-outline theme-secondary btn-sm" id="boProof"
-              title="校订后打印：临时修改本次打印数据，不写回稿件库">
-        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>校订后打印
-      </button>
       <div class="position-relative">
-        <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+        <button type="button" class="btn-outline theme-secondary btn-sm"
                 data-bs-toggle="menu" aria-expanded="false"
-                title="导出审播单文件：文字文档或表格" aria-label="导出审播单">
-          <i class="bi bi-download" aria-hidden="true"></i>
+                title="审播单：打印、校订后打印，或导出文字/表格文件">
+          <i class="bi bi-printer me-1" aria-hidden="true"></i>审播单
+          <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
         </button>
         <div class="menu">
+          <button type="button" class="menu-item" id="boDocform"
+                  title="按审播单模板打印选中稿件：多篇汇总在同一份审播单里">
+            <i class="bi bi-printer me-2" aria-hidden="true"></i>打印审播单
+          </button>
+          <button type="button" class="menu-item" id="boProof"
+                  title="校订后打印：临时修改本次打印数据，不写回稿件库">
+            <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>校订后打印
+          </button>
+          <div class="border-top my-1"></div>
           <button type="button" class="menu-item" id="boDocformDocx"
                   title="按审播单模板导出文字文档（DOCX）">下载文字文档（DOCX）</button>
           {% if odf_available %}

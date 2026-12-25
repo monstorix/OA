@@ -115,21 +115,14 @@
         <button class="btn-outline theme-secondary btn-sm" type="submit" name="action" value="cleanup_preview">
           <i class="bi bi-search me-1" aria-hidden="true"></i>预览清理范围
         </button>
-        {% if preview and can_classify %}
-          <button class="btn-solid theme-danger btn-sm" type="submit" formmethod="post" name="action" value="cleanup_apply"
-                  data-confirm="确认按当前选项执行清理{% if options.rebuild %}并按启用规则重建{% endif %}？">
-            <i class="bi bi-eraser me-1" aria-hidden="true"></i>执行清理{% if options.rebuild %}与重建{% endif %}
-          </button>
-        {% endif %}
       </div>
       {% if options.rebuild and not can_classify %}
         <p class="form-text mb-0 mt-2">当前账号没有批量归类权限，不能执行按规则重建。</p>
       {% endif %}
-    </form>
 
     {% if preview %}
       <div class="border-top pt-3 mt-3">
-        <div class="d-flex flex-wrap gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
           <span class="badge badge-subtle theme-info">目标稿件 {{ preview.docs }} 篇</span>
           {% if options.clear_type %}
             <span class="badge badge-subtle theme-secondary">清除类型关联 {{ preview.type_links }} 条</span>
@@ -143,6 +136,13 @@
           {% if options.rebuild %}
             <span class="badge badge-subtle theme-primary">清理后按启用规则重建</span>
           {% endif %}
+          {% if preview.docs and can_classify %}
+            <button class="btn-solid theme-danger btn-sm ms-auto" type="submit" formmethod="post"
+                    name="action" value="cleanup_apply"
+                    data-confirm="确认按当前选项清理 {{ preview.docs }} 篇稿件{% if options.rebuild %}并按启用规则重建{% endif %}？">
+              <i class="bi bi-eraser me-1" aria-hidden="true"></i>执行清理{% if options.rebuild %}与重建{% endif %}
+            </button>
+          {% endif %}
         </div>
         {% if preview.sample %}
           <div class="table-responsive">
@@ -151,8 +151,8 @@
               <tbody>
               {% for row in preview.sample %}
                 <tr>
-                  <td class="font-tabular-nums">{{ row.id }}</td>
-                  <td class="col-title"><span class="text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
+                  <td class="font-tabular-nums list-muted">{{ row.id }}</td>
+                  <td class="col-title"><span class="list-primary text-truncate d-block" title="{{ row.title }}">{{ row.title }}</span></td>
                 </tr>
               {% endfor %}
               </tbody>
@@ -166,6 +166,7 @@
         {% endif %}
       </div>
     {% endif %}
+    </form>
   </div>
 </section>
 {% endblock %}

@@ -13,6 +13,7 @@
   if (!boxes.length) { return; }
 
   var all = document.getElementById('userAll');
+  var bar = document.getElementById('userBulkBar');
   var countEl = document.getElementById('userBulkCount');
   var sumEl = document.getElementById('userBulkSum');
   var archiveBtn = document.getElementById('userBulkArchive');
@@ -34,6 +35,7 @@
       if (box.getAttribute('data-deletable') === '1') { deletable += 1; }
     });
 
+    if (bar) { bar.classList.toggle('d-none', picked.length === 0); }
     if (countEl) { countEl.textContent = '已选 ' + picked.length + ' 个账号'; }
     if (sumEl) {
       sumEl.textContent = picked.length

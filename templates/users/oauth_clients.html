@@ -44,7 +44,7 @@
 
   {% if rows %}
     <div class="table-responsive">
-      <table class="table table-hover app-table align-middle mb-0 app-stack-table md:table-stacked mobile-compact token-list-table">
+      <table class="table table-hover app-table app-table--bounded app-table--compact align-middle mb-0 app-stack-table md:table-stacked mobile-compact oauth-client-table">
         <thead>
           <tr>
             <th scope="col">应用</th>
@@ -60,42 +60,51 @@
         <tbody>
           {% for row in rows %}
             <tr>
-              <td class="token-name-cell">
-                {{ row.name }}
-                <div class="small fg-3 font-monospace">{{ row.client_id }}</div>
-              </td>
-              <td>
-                <span class="badge badge-subtle {% if row.is_public %}theme-info{% else %}theme-warning{% endif %}">{{ row.type_label }}</span>
-              </td>
-              <td class="token-scope-cell">
-                <div class="d-flex flex-wrap gap-1">
-                  {% for scope in row.scopes %}
-                    <span class="badge badge-subtle theme-secondary">{{ scope }}</span>
-                  {% empty %}
-                    <span class="fg-3">—</span>
-                  {% endfor %}
+              <td class="oauth-name-cell">
+                <div class="list-title-row">
+                  <span class="list-primary">{{ row.name }}</span>
                 </div>
-                <div class="small fg-3 mt-1">{{ row.scope_labels }}</div>
+                <div class="list-meta-line font-monospace">{{ row.client_id }}</div>
               </td>
-              <td class="d-none lg:d-table-cell text-nowrap">{{ row.redirect_count }} 个</td>
-              <td class="text-nowrap">
-                <span class="badge badge-subtle theme-secondary">{{ row.grant_count }} 授权</span>
-                <span class="badge badge-subtle theme-secondary">{{ row.token_count }} 令牌</span>
+              <td class="oauth-type-cell">
+                <span class="badge badge-subtle {% if row.is_public %}theme-info{% else %}theme-warning{% endif %}">
+                  <i class="bi {% if row.is_public %}bi-unlock{% else %}bi-lock{% endif %} me-1" aria-hidden="true"></i>{{ row.type_label }}
+                </span>
               </td>
-              <td>
+              <td class="oauth-scope-cell token-scope-cell">
+                <div class="d-flex flex-wrap gap-1">
+                  {% for item in row.scope_items|slice:":2" %}
+                    <span class="badge badge-subtle theme-secondary" title="{{ item.key }}">{{ item.label }}</span>
+                  {% empty %}
+                    <span class="list-muted">—</span>
+                  {% endfor %}
+                  {% if row.scope_items|length > 2 %}
+                    <span class="badge badge-subtle theme-secondary"
+                          title="全部权限：{% for item in row.scope_items %}{{ item.label }}{% if not forloop.last %}、{% endif %}{% endfor %}">+{{ row.scope_items|length|add:"-2" }}</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td class="d-none lg:d-table-cell oauth-redirect-cell text-nowrap list-secondary font-tabular-nums">{{ row.redirect_count }} 个</td>
+              <td class="oauth-grant-cell text-nowrap">
+                <span class="badge badge-subtle theme-secondary"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>{{ row.grant_count }} 授权</span>
+                <span class="badge badge-subtle theme-secondary"><i class="bi bi-key me-1" aria-hidden="true"></i>{{ row.token_count }} 令牌</span>
+              </td>
+              <td class="oauth-status-cell">
                 {% if row.enabled %}
-                  <span class="badge badge-subtle theme-success">启用</span>
+                  <span class="badge badge-subtle theme-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
                 {% else %}
-                  <span class="badge badge-subtle theme-secondary">停用</span>
+                  <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
                 {% endif %}
               </td>
-              <td class="d-none lg:d-table-cell text-nowrap">{{ row.created_text }}</td>
-              <td class="text-nowrap token-op-cell m-op-cell">
-                <a class="btn-outline theme-secondary btn-sm"
-                   href="{% url 'oauth_client_edit' row.id %}"
-                   title="编辑应用" aria-label="编辑应用">
-                  <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
-                </a>
+              <td class="d-none lg:d-table-cell oauth-created-cell text-nowrap list-muted font-tabular-nums">{{ row.created_text }}</td>
+              <td class="text-nowrap oauth-op-cell token-op-cell m-op-cell">
+                <div class="list-op-actions">
+                  <a class="btn-subtle theme-secondary btn-sm"
+                     href="{% url 'oauth_client_edit' row.id %}"
+                     title="编辑应用" aria-label="编辑应用">
+                    <i class="bi bi-pencil me-1" aria-hidden="true"></i><span class="m-op-label">编辑</span>
+                  </a>
+                </div>
               </td>
             </tr>
           {% endfor %}

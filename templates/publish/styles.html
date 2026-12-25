@@ -49,7 +49,7 @@
     <span class="badge badge-subtle theme-secondary">共 {{ styles|length }} 个主题</span>
   </header>
   <div class="table-responsive">
-    <table class="table table-hover app-table align-middle mb-0">
+    <table class="table table-hover app-table app-table--bounded app-table--compact align-middle mb-0 style-list-table">
       <thead>
         <tr>
           <th scope="col">名称</th>
@@ -65,63 +65,82 @@
       {% for s in styles %}
         <tr>
           <td data-label="名称">
-            <span class="d-block pub-theme-name">{{ s.name }}
-              {% if s.is_preset %}<span class="badge badge-subtle theme-info">预置方案</span>{% endif %}
+            <span class="d-block list-primary pub-theme-name">{{ s.name }}
+              {% if s.is_preset %}<span class="badge badge-subtle theme-info"><i class="bi bi-collection me-1" aria-hidden="true"></i>预置方案</span>{% endif %}
             </span>
-            <span class="small fg-3">{{ s.summary }}</span>
+            <span class="list-meta-line pub-theme-summary" title="{{ s.summary }}">{{ s.summary }}</span>
           </td>
           <td data-label="基础预置">{{ s.base_label }}</td>
           <td data-label="适用平台">
             {% for p in s.platforms %}
               <span class="badge badge-subtle theme-secondary">{{ p }}</span>
             {% empty %}
-              <span class="fg-3 small">不限</span>
+              <span class="list-muted">不限</span>
             {% endfor %}
           </td>
           <td data-label="适用标签">
             {% for t in s.tags %}
               <span class="badge badge-subtle theme-secondary">{{ t }}</span>
             {% empty %}
-              <span class="fg-3 small">不限</span>
+              <span class="list-muted">不限</span>
             {% endfor %}
           </td>
           <td data-label="排序" class="font-tabular-nums">{{ s.sortno }}</td>
           <td data-label="状态">
             {% if s.enabled %}
-              <span class="badge badge-subtle theme-primary">启用</span>
+              <span class="badge badge-subtle theme-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>启用</span>
             {% else %}
-              <span class="badge badge-subtle theme-secondary">停用</span>
+              <span class="badge badge-subtle theme-secondary"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>停用</span>
             {% endif %}
           </td>
           <td data-label="操作" class="text-nowrap pub-actions-cell">
-            <div class="d-flex flex-wrap align-items-center gap-1">
-              <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?style_id={{ s.id }}">编辑</a>
-              <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?copy={{ s.id }}">复制</a>
-              <form method="post" action="{% url 'publish_styles' %}" class="d-inline">
+            <div class="list-op-actions">
+              <a class="btn-subtle theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?style_id={{ s.id }}">
+                <i class="bi bi-pencil me-1" aria-hidden="true"></i>编辑
+              </a>
+              <a class="btn-subtle theme-secondary btn-sm" href="{% url 'publish_style_designer' %}?copy={{ s.id }}">
+                <i class="bi bi-files me-1" aria-hidden="true"></i>复制
+              </a>
+              <div class="position-relative">
+                <button type="button" class="btn-subtle theme-secondary btn-sm"
+                        data-bs-toggle="menu" aria-expanded="false"
+                        title="更多操作" aria-label="更多操作">
+                  <i class="bi bi-three-dots" aria-hidden="true"></i>更多
+                </button>
+                <div class="menu">
+                  <button type="submit" class="menu-item" form="styleToggle{{ s.id }}">
+                    <i class="bi {% if s.enabled %}bi-pause-circle{% else %}bi-play-circle{% endif %} me-1" aria-hidden="true"></i>
+                    {% if s.enabled %}停用主题{% else %}启用主题{% endif %}
+                  </button>
+                  {% if s.is_preset %}
+                    <button type="submit" class="menu-item" form="styleReset{{ s.id }}"
+                            data-confirm="确认将预置方案「{{ s.name }}」恢复默认？" data-danger>
+                      <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>恢复默认
+                    </button>
+                  {% else %}
+                    <button type="submit" class="menu-item theme-danger" form="styleDelete{{ s.id }}"
+                            data-confirm="确认删除主题「{{ s.name }}」？" data-danger>
+                      <i class="bi bi-trash me-1" aria-hidden="true"></i>删除主题
+                    </button>
+                  {% endif %}
+                </div>
+              </div>
+              <form method="post" action="{% url 'publish_styles' %}" id="styleToggle{{ s.id }}" class="d-none">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="toggle">
                 <input type="hidden" name="style_id" value="{{ s.id }}">
-                <button type="submit" class="btn-outline theme-secondary btn-sm">{% if s.enabled %}停用{% else %}启用{% endif %}</button>
               </form>
               {% if s.is_preset %}
-                <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
-                      data-confirm="确认将预置方案「{{ s.name }}」恢复默认？" data-danger>
+                <form method="post" action="{% url 'publish_styles' %}" id="styleReset{{ s.id }}" class="d-none">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="reset_preset">
                   <input type="hidden" name="style_id" value="{{ s.id }}">
-                  <button type="submit" class="btn-outline theme-secondary btn-sm" title="恢复预置默认" aria-label="恢复预置默认">
-                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>恢复默认
-                  </button>
                 </form>
               {% else %}
-                <form method="post" action="{% url 'publish_styles' %}" class="d-inline"
-                      data-confirm="确认删除主题「{{ s.name }}」？" data-danger>
+                <form method="post" action="{% url 'publish_styles' %}" id="styleDelete{{ s.id }}" class="d-none">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete">
                   <input type="hidden" name="style_id" value="{{ s.id }}">
-                  <button type="submit" class="btn-subtle theme-danger btn-sm" title="删除主题" aria-label="删除主题">
-                    <i class="bi bi-trash" aria-hidden="true"></i>
-                  </button>
                 </form>
               {% endif %}
             </div>

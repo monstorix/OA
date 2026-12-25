@@ -293,7 +293,7 @@ def test_batch_actions_appear_only_with_selection(editor_client, db):
     assert 'class="check rd-sel"' in html
     assert 'id="rdExportWord"' in html and 'id="rdFmt"' not in html
     assert 'id="rdBlank"' not in html and 'id="rdMerge"' not in html
-    assert 'class="btn-outline theme-secondary btn-sm rd-copy"' in html
+    assert 'class="btn-subtle theme-secondary btn-sm rd-copy"' in html
 
 
 def test_copy_program_returns_plain_text(editor_client, db):
