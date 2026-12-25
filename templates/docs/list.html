@@ -131,7 +131,6 @@
               </td>
               <td class="doc-review-cell col-review" data-cell="审稿">
                 <div class="doc-review-cell-inner">
-                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_hint s_compact=row.can_review s_alert=row.review_alert only %}
                   {% if row.review_note %}
                     <button type="button"
                             class="doc-review-note-trigger is-{{ row.review_note_tone }}"
@@ -146,6 +145,7 @@
                       <i class="bi bi-chat-left-text" aria-hidden="true"></i>
                     </button>
                   {% endif %}
+                  {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_hint s_compact=row.can_review s_alert=row.review_alert only %}
                   {% if row.can_review %}
                     <div class="doc-review-actions" role="group" aria-label="审稿操作">
                       <form method="post" action="{% url 'docs_review_action' row.id %}" class="d-inline">
