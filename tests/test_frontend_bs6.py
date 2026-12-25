@@ -994,3 +994,23 @@ def test_admin_overview_is_status_dashboard_not_launcher_grid():
     assert "url 'system_logs'" in manage and "url 'site_settings'" in manage
     archive = _read(os.path.join(TEMPLATES, "docs", "archive.html"))
     assert "href=\"{% url 'docs_list' %}\"" in archive
+
+
+@pytest.mark.unit
+def test_review_actions_use_fixed_labels_and_inline_status():
+    """审稿动作：状态文字常显、双段等宽按钮固定文案，不随状态抖动宽度。"""
+    badge = _read(os.path.join(TEMPLATES, "docs", "_status_badge.html"))
+    list_html = _read(os.path.join(TEMPLATES, "docs", "list.html"))
+    css = _read(os.path.join(STATIC, "app.css"))
+    js = _read(os.path.join(STATIC, "review.js"))
+
+    assert "doc-status-inline" in badge and "doc-status-icon" not in badge
+    assert "待复审" in badge and "审后已改稿" in badge, "完整审后改稿说明保留在 title 中"
+    assert "doc-status-compact-label" in badge
+    assert ".doc-status-compact-label { display: none; }" not in css
+    assert "doc-review-btn--approve" in list_html and "doc-review-btn--reject" in list_html
+    assert "<span>通过</span>" in list_html and "<span>不通过</span>" in list_html
+    assert "复审不通过</button>" not in list_html, "按钮可见文案应固定，不随状态变长"
+    assert "doc-review-actions" in list_html and 'role="group" aria-label="审稿操作"' in list_html
+    assert "width: 4rem" in css and "doc-review-pop" in css
+    assert "is-submitting" in js and "doc-review-btn--approve" in js

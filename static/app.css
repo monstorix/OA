@@ -1350,32 +1350,116 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   background-color: color-mix(in srgb, var(--bs-theme-bg-subtle) 82%, var(--bs-bg-body));
 }
 .doc-stale-badge { font-weight: 600; }
-/* 操作行紧凑状态图标：不显示徽章文字，悬停/读屏读 s_tip（含状态与最近意见） */
-.doc-status-badges .badge.doc-status-icon {
-  min-width: 1.75rem;
-  padding-inline: .4rem;
-  cursor: help;
-}
-/* 桌面悬停/读屏可读取状态与意见；触控窄屏（无悬停）保留文字徽章与意见摘要 */
-.doc-status-compact-label { display: none; }
-.doc-review-note.doc-review-note--touch { display: none; }
-@container (width < 768px) {
-  .doc-status-compact-label { display: inline; }
-  .doc-review-note.doc-review-note--touch { display: flex; }
-}
-/* 审核直出按钮：恢复带色浅底 + 轻微描边，提高可辨识度；与状态图标同高、压缩内距 */
-.doc-review-actions .btn-subtle {
-  --bs-btn-border-color: color-mix(in srgb, currentColor 20%, transparent);
-  --bs-btn-hover-border-color: color-mix(in srgb, currentColor 42%, transparent);
-  --bs-btn-min-height: 1.75rem;
-  --bs-btn-padding-y: .1rem;
-  --bs-btn-padding-x: .4rem;
-  --bs-btn-font-size: .75rem;
-  --bs-btn-gap: .15rem;
-  min-height: 1.75rem;
-  padding: .1rem .4rem;
+/* 审稿动作行的状态：不用胶囊/边框伪装成按钮，始终显示状态文字。
+   Refactoring UI：状态是信息、不是控件；读者不必悬停猜测图标含义。 */
+.doc-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-width: 0;
+  color: var(--bs-fg-3);
   font-size: .75rem;
   font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.doc-status-inline.theme-success { color: var(--bs-success-fg); }
+.doc-status-inline.theme-danger { color: var(--bs-danger-fg); }
+.doc-status-inline.theme-warning { color: var(--bs-warning-fg); }
+.doc-status-inline i {
+  flex: 0 0 auto;
+  font-size: .8rem;
+  line-height: 1;
+}
+.doc-status-compact-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-review-note.doc-review-note--touch { display: none; }
+@container (width < 768px) {
+  .doc-review-note.doc-review-note--touch { display: flex; }
+}
+/* 审核决策：把“通过 / 不通过”收进一个等宽双段控件。
+   固定文案（状态变化只改状态文字与 aria/title，不改变按钮宽度），
+   中性轨道 + 语义色悬停，不再用两颗彩色胶囊和一个独立状态图标制造三层控件。 */
+.doc-review-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid color-mix(in srgb, var(--app-border) 86%, transparent);
+  border-radius: var(--bs-radius-7);
+  background: color-mix(in srgb, var(--bs-bg-2) 72%, var(--bs-bg-body));
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.doc-review-actions:focus-within {
+  border-color: color-mix(in srgb, var(--bs-primary-base) 42%, var(--app-border));
+}
+.doc-review-actions > form { display: inline-flex; margin: 0; }
+.doc-review-actions .btn-subtle {
+  --bs-btn-bg: transparent;
+  --bs-btn-color: var(--bs-fg-2);
+  --bs-btn-border-color: transparent;
+  --bs-btn-border-width: 0;
+  --bs-btn-hover-border-color: transparent;
+  --bs-btn-active-border-color: transparent;
+  --bs-btn-padding-y: .05rem;
+  --bs-btn-padding-x: .25rem;
+  --bs-btn-font-size: .75rem;
+  --bs-btn-gap: .15rem;
+  --bs-btn-min-height: 1.5rem;
+  --bs-btn-border-radius: var(--bs-radius-5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  min-height: 1.5rem;
+  padding: .05rem .25rem;
+  border: 0;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background-color .16s ease, color .16s ease, transform .12s ease;
+}
+.doc-review-actions .btn-subtle.doc-review-btn--approve {
+  --bs-btn-color: var(--bs-success-fg);
+  --bs-btn-hover-color: var(--bs-success-fg);
+  --bs-btn-active-color: var(--bs-success-fg);
+  --bs-btn-hover-bg: color-mix(in srgb, var(--bs-success-fg) 13%, transparent);
+  --bs-btn-active-bg: color-mix(in srgb, var(--bs-success-fg) 19%, transparent);
+}
+.doc-review-actions .btn-subtle.doc-review-btn--reject {
+  --bs-btn-color: var(--bs-danger-fg);
+  --bs-btn-hover-color: var(--bs-danger-fg);
+  --bs-btn-active-color: var(--bs-danger-fg);
+  --bs-btn-hover-bg: color-mix(in srgb, var(--bs-danger-fg) 11%, transparent);
+  --bs-btn-active-bg: color-mix(in srgb, var(--bs-danger-fg) 17%, transparent);
+}
+.doc-review-actions .btn-subtle:hover { border: 0; }
+.doc-review-actions .btn-subtle:active { transform: scale(.97); }
+.doc-review-actions .btn-subtle:focus-visible {
+  outline: 2px solid var(--bs-primary-base);
+  outline-offset: 0;
+}
+.doc-review-actions .btn-subtle i { font-size: .8rem; line-height: 1; }
+/* 直出通过后的轻量确认动效；减少动态偏好下禁用 */
+.doc-review-actions.is-submitting .doc-review-btn--approve i {
+  animation: doc-review-pop .28s ease;
+}
+.doc-review-actions .doc-review-btn--approve.is-loading {
+  opacity: .72;
+  pointer-events: none;
+}
+@keyframes doc-review-pop {
+  0% { transform: scale(.6); opacity: .5; }
+  65% { transform: scale(1.18); }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-review-actions .btn-subtle { transition: none; }
+  .doc-review-actions.is-submitting .doc-review-btn--approve i { animation: none; }
 }
 .doc-review-note {
   display: flex;
@@ -2981,6 +3065,9 @@ textarea:focus-visible,
     align-items: center;
     gap: .35rem;
   }
+  .doc-list-table .doc-review-cell-inner .doc-status-badges { min-width: 0; }
+  .doc-list-table .doc-status-inline { flex: 0 1 auto; max-width: 100%; }
+  .doc-list-table .doc-status-compact-label { white-space: nowrap; }
   .doc-list-table .doc-review-actions { flex-wrap: nowrap; flex-shrink: 0; }
   .doc-list-table .doc-review-note {
     max-width: 100%;

@@ -133,18 +133,18 @@
                 <div class="doc-review-cell-inner">
                   {% include "docs/_status_badge.html" with s_status=row.status s_text=row.status_text s_stale=row.review_stale s_approved=row.review_approved_ver s_ver=row.review_ver s_tip=row.status_hint s_compact=row.can_review s_alert=row.review_alert only %}
                   {% if row.can_review %}
-                    <div class="doc-review-actions">
+                    <div class="doc-review-actions" role="group" aria-label="审稿操作">
                       <form method="post" action="{% url 'docs_review_action' row.id %}" class="d-inline">
                         {% csrf_token %}
                         <input type="hidden" name="decision" value="approve">
                         <input type="hidden" name="next" value="{{ next_url }}">
-                        <button class="btn-subtle theme-success btn-sm" type="submit"
+                        <button class="btn-subtle theme-success btn-sm doc-review-btn doc-review-btn--approve" type="submit"
                                 title="{% if row.review_stale %}复审通过（确认新版正文）{% else %}通过{% endif %}"
                                 aria-label="{% if row.review_stale %}复审通过{% else %}通过{% endif %}">
-                          <i class="bi bi-check-lg" aria-hidden="true"></i>{% if row.review_stale %}复审通过{% else %}通过{% endif %}
+                          <i class="bi bi-check-lg" aria-hidden="true"></i><span>通过</span>
                         </button>
                       </form>
-                      <button class="btn-subtle theme-danger btn-sm" type="button"
+                      <button class="btn-subtle theme-danger btn-sm doc-review-btn doc-review-btn--reject" type="button"
                               title="{% if row.review_stale %}复审不通过（填写意见）{% else %}不通过（填写意见）{% endif %}"
                               aria-label="{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}"
                               data-review-act="reject"
@@ -152,7 +152,7 @@
                               data-review-next="{{ next_url }}"
                               data-review-stage="{{ row.review_stage_name }}"
                               data-review-stale="{% if row.review_stale %}1{% else %}0{% endif %}">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>{% if row.review_stale %}复审不通过{% else %}不通过{% endif %}
+                        <i class="bi bi-x-lg" aria-hidden="true"></i><span>不通过</span>
                       </button>
                     </div>
                   {% endif %}

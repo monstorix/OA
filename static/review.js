@@ -2,6 +2,22 @@
 (function () {
   'use strict';
 
+  // 直出通过提交时给分段按钮一个轻量反馈；即使页面没有审核弹窗也可工作。
+  document.addEventListener('submit', function (event) {
+    var formEl = event.target;
+    if (!formEl || !formEl.closest) { return; }
+    var actionForm = formEl.closest('.doc-review-actions form');
+    if (!actionForm) { return; }
+    var group = actionForm.closest('.doc-review-actions');
+    if (!group) { return; }
+    group.classList.add('is-submitting');
+    var btn = actionForm.querySelector('.doc-review-btn--approve');
+    if (btn) {
+      btn.classList.add('is-loading');
+      btn.setAttribute('aria-busy', 'true');
+    }
+  });
+
   var dialog = document.getElementById('reviewDialog');
   var form = document.getElementById('reviewDialogForm');
   if (!dialog || !form) { return; }
