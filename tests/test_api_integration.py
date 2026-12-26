@@ -705,6 +705,41 @@ def test_rundowns_list_fields_filters_and_paging(db, token):
     assert _client(token).get("/api/v1/rundowns", {"page_size": "101"}).status_code == 400
 
 
+def test_rundown_api_p2_fields_and_owner_filter(db, token, sample):
+    """P2：串联单接口增加状态键、负责人、展示标题/计划时长与稿件摘要，并支持负责人过滤。"""
+    from datetime import date
+
+    rundown = Rundown.objects.create(
+        rdate=date(2026, 12, 7), title="接口联动", status=2,
+        owner_name="张三", create_time=datetime(2026, 12, 7, 10, 0),
+        mod_time=datetime(2026, 12, 7, 11, 0),
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=1, item_type=0, doc_id=sample["doc"].id,
+        colname="时政", title="展示标题", reporter="李四", duration="2:30",
+        planned_duration_seconds=150, source="标准",
+    )
+    RundownItem.objects.create(
+        rundown_id=rundown.id, sortno=2, item_type=1, title="自拟条目",
+        duration="0:30", planned_duration_seconds=30,
+    )
+    data = _body(_client(token).get("/api/v1/rundowns/%d" % rundown.id))["data"]
+    assert data["status_key"] == "finalized"
+    assert data["owner"] == "张三"
+    assert data["updated_at"] == "2026-12-07 11:00:00"
+    first = data["items"][0]
+    assert first["display_title"] == "展示标题"
+    assert first["planned_duration_seconds"] == 150
+    assert first["doc"]["id"] == sample["doc"].id
+    assert first["doc"]["status"] == 1 and first["doc"]["deleted"] is False
+    assert data["items"][1]["doc"] is None
+
+    listing = _body(_client(token).get("/api/v1/rundowns", {"owner": "张"}))["data"]["items"]
+    assert [row["id"] for row in listing] == [rundown.id]
+    assert listing[0]["status_key"] == "finalized"
+    assert listing[0]["owner"] == "张三"
+
+
 def test_rundown_cols_respects_data_scope(db):
     from datetime import date
 

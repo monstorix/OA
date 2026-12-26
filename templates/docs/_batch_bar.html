@@ -187,6 +187,21 @@
            aria-live="polite">
         <div class="list-group-item fg-3">加载中…</div>
       </div>
+      <div class="row g-2 mt-3">
+        <div class="col-6">
+          <label class="form-label" for="rdAppendTargetCol">追加到栏目（选填）</label>
+          <select class="form-control form-control-sm" id="rdAppendTargetCol">
+            <option value="">继承整单栏目</option>
+          </select>
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="rdAppendPosition">追加位置</label>
+          <select class="form-control form-control-sm" id="rdAppendPosition">
+            <option value="end">末尾</option>
+            <option value="top">开头</option>
+          </select>
+        </div>
+      </div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit" id="rdAppendSubmit">

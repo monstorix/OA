@@ -9,12 +9,12 @@ from __future__ import annotations
 
 
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, IntegerField, Max, OuterRef, Q, Subquery, Value
+from django.db.models import Count, F, IntegerField, Max, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -23,12 +23,12 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import office_pdf, rbac
-from core.doclist import collaborator_map
+from core.doclist import collaborator_map, tag_map
 
 
 from core import rd_templates
 from core.formtypes import source_kinds, type_name_map
-from core.models import Doc, OAUser, Rundown, RundownItem
+from core.models import Doc, DocReporter, DocTag, OAUser, Rundown, RundownItem, Tag
 from core.output.templates import output_templates_for
 
 
@@ -239,6 +239,12 @@ def rd_pick(request):
     )
     status_raw = (request.GET.get("status") or "").strip()
     gjdate = parse_date(request.GET.get("gj"))
+    date_from = parse_date(request.GET.get("from"))
+    date_to = parse_date(request.GET.get("to"))
+    tag_id = to_int(request.GET.get("tag"), 0)
+    col_name = (request.GET.get("col") or "").strip()[:50]
+    rep_raw = (request.GET.get("rep") or "").strip()[:50]
+    limit = max(10, min(100, to_int(request.GET.get("limit"), 50)))
     rd_id = to_int(request.GET.get("rd"), 0)
     from core import scope as doc_scope
 
@@ -257,9 +263,40 @@ def rd_pick(request):
             play_at__gte=day_start,
             play_at__lt=day_start + timedelta(days=1),
         )
+    if date_from is not None:
+        queryset = queryset.filter(
+            submitted_at__gte=datetime.combine(date_from, time.min)
+        )
+    if date_to is not None:
+        queryset = queryset.filter(
+            submitted_at__lt=datetime.combine(date_to + timedelta(days=1), time.min)
+        )
+    if tag_id > 0:
+        queryset = queryset.filter(
+            id__in=DocTag.objects.filter(tag_id=tag_id).values("doc_id")
+        )
+    if col_name:
+        col_tag_ids = list(
+            Tag.objects.filter(name=col_name, kind__in=(4, 3)).values_list("id", flat=True)
+        )
+        if col_tag_ids:
+            queryset = queryset.filter(
+                id__in=DocTag.objects.filter(tag_id__in=col_tag_ids).values("doc_id")
+            )
+        else:
+            queryset = queryset.none()
+    if rep_raw:
+        queryset = queryset.filter(
+            Q(reporter__username__icontains=rep_raw)
+            | Q(
+                id__in=DocReporter.objects.filter(
+                    user__username__icontains=rep_raw
+                ).values("doc_id")
+            )
+        )
     if kw:
         queryset = queryset.filter(title__icontains=kw)
-    docs = list(queryset.order_by("-id")[:20])
+    docs = list(queryset.order_by("-id")[:limit])
     doc_ids = [d.id for d in docs]
 
     reporters = dict(
@@ -269,11 +306,32 @@ def rd_pick(request):
         doc_id: entry["names"]
         for doc_id, entry in collaborator_map(doc_ids).items()
     }
+    tags_by_doc = tag_map(doc_ids)
     added = set()
     if rd_id > 0:
         added = set(
             RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list("doc_id", flat=True)
         )
+    other_map: dict[int, list[dict]] = {}
+    if doc_ids:
+        other_rows = (
+            RundownItem.objects.filter(doc_id__in=doc_ids, rundown_id__gt=0)
+            .exclude(rundown_id=rd_id)
+            .values("doc_id", "rundown_id", "rundown__title", "rundown__rdate")
+            .order_by("-rundown__rdate", "-rundown_id")
+        )
+        for row in other_rows:
+            bucket = other_map.setdefault(int(row["doc_id"]), [])
+            if len(bucket) < 3:
+                bucket.append(
+                    {
+                        "id": int(row["rundown_id"]),
+                        "title": row["rundown__title"] or "",
+                        "rdate": row["rundown__rdate"].strftime("%Y-%m-%d")
+                        if row["rundown__rdate"]
+                        else "",
+                    }
+                )
 
     from core import review as review_service
 
@@ -297,7 +355,9 @@ def rd_pick(request):
                 "status_text": state["status_text"],
                 "review_stale": state["stale"],
                 "date": doc.submitted_at.strftime("%Y-%m-%d") if doc.submitted_at else "",
+                "tags": tags_by_doc.get(doc.id, []),
                 "added": doc.id in added,
+                "other_rundowns": other_map.get(doc.id, []),
             }
         )
     return JsonResponse({"ok": True, "items": items}, json_dumps_params={"ensure_ascii": False})
@@ -377,6 +437,9 @@ def rd_append_docs(request):
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
 
+    colname = (request.POST.get("colname") or "").strip()[:50]
+    position = (request.POST.get("position") or "end").strip()
+    position = position if position in ("end", "top") else "end"
     prefix = rd_templates.title_prefix_for_rundown(rundown)
     existing = set(
         RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list(
@@ -419,22 +482,42 @@ def rd_append_docs(request):
             sortno=max_sort,
             item_type=0,
             doc_id=doc_id,
-            colname="",
+            colname=colname,
             title=(snapshot.get("raw_title") or snapshot["title"])[:200],
             reporter=snapshot["reporter"][:100],
             duration="",
             planned_duration_seconds=None,
             source=snapshot["source"][:100],
             remark="",
+            doc_title_snapshot=(snapshot.get("raw_title") or "")[:200],
+            doc_reporter_snapshot=snapshot["reporter"][:100],
+            doc_source_snapshot=snapshot["source"][:100],
+            doc_ver_snapshot=snapshot.get("ver"),
+            doc_status_snapshot=snapshot.get("status"),
             updated_at=now,
         ))
         existing.add(doc_id)
         added += 1
     with transaction.atomic():
         if new_items:
-            RundownItem.objects.bulk_create(new_items)
+            if position == "top":
+                old_items = list(
+                    RundownItem.objects.filter(rundown_id=rd_id)
+                    .order_by("sortno", "id")
+                    .only("id", "sortno")
+                )
+                for index, item in enumerate(new_items, start=1):
+                    item.sortno = index
+                RundownItem.objects.bulk_create(new_items)
+                for offset, old in enumerate(old_items, start=len(new_items) + 1):
+                    if old.sortno != offset:
+                        RundownItem.objects.filter(pk=old.pk).update(sortno=offset)
+            else:
+                RundownItem.objects.bulk_create(new_items)
         if added:
-            Rundown.objects.filter(pk=rd_id).update(mod_time=now)
+            Rundown.objects.filter(pk=rd_id).update(
+                mod_time=now, version=F("version") + 1
+            )
 
     return JsonResponse(
         {

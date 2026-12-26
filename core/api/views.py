@@ -331,6 +331,10 @@ def rundowns_list(request):
     if status is not None:
         qs = qs.filter(status=status)
 
+    owner = (request.GET.get("owner") or "").strip()[:20]
+    if owner:
+        qs = qs.filter(owner_name__icontains=owner)
+
     kw = (request.GET.get("kw") or "").strip()[:50]
     if kw:
         qs = qs.filter(Q(title__icontains=kw) | Q(colname__icontains=kw))
@@ -346,7 +350,9 @@ def rundowns_list(request):
             "rdate": fmt_date(row.rdate),
             "title": row.title or "",
             "status": int(row.status or 0),
+            "status_key": rd_common.RUNDOWN_STATUS_KEYS.get(int(row.status or 0), "draft"),
             "colname": row.colname or "",
+            "owner": row.owner_name or "",
             "item_count": counts.get(row.id, 0),
             "updated_at": fmt_datetime(row.mod_time or row.create_time),
             "detail_url": reverse("api_v1:rundown_detail", args=[row.id]),
@@ -369,14 +375,50 @@ def rundown_detail(request, rundown_id: int):
     rundown = get_object_or_404(
         request.api_scope.filter_rundowns(Rundown.objects.all()), pk=rundown_id
     )
+    rows = rd_common._item_rows(rundown)
+    doc_ids = [row["doc_id"] for row in rows if row["doc_id"]]
+    live_map = rd_common._doc_live_map(doc_ids) if doc_ids else {}
+    items = []
+    for row in rows:
+        live = live_map.get(row["doc_id"]) if row["doc_id"] else None
+        items.append({
+            "id": row["id"],
+            "sortno": row["sortno"],
+            "item_type": row["item_type"],
+            "doc_id": row["doc_id"],
+            "colname": row["colname"],
+            "title": row["title"],
+            "display_title": row["title"],
+            "reporter": row["reporter"],
+            "duration": row["duration"],
+            "planned_duration_seconds": row["planned_duration_seconds"],
+            "source": row["source"],
+            "remark": row["remark"],
+            "updated_at": row["updated_at"],
+            "doc": (
+                {
+                    "id": row["doc_id"],
+                    "title": live["title"],
+                    "status": live["status"],
+                    "status_text": live["status_text"],
+                    "review_stale": live["review_stale"],
+                    "deleted": live["deleted"],
+                }
+                if live else None
+            ),
+        })
     return envelope(
         {
             "id": rundown.id,
             "rdate": fmt_date(rundown.rdate),
             "title": rundown.title or "",
             "status": int(rundown.status or 0),
+            "status_key": rd_common.RUNDOWN_STATUS_KEYS.get(int(rundown.status or 0), "draft"),
             "colname": rundown.colname or "",
-            "items": rd_common._item_rows(rundown),
+            "owner": rundown.owner_name or "",
+            "remark": rundown.remark or "",
+            "updated_at": fmt_datetime(rundown.mod_time or rundown.create_time),
+            "items": items,
         }
     )
 

@@ -505,6 +505,8 @@ class Rundown(models.Model):
     colname = models.CharField(max_length=50, default="")
     # 输出模板方案（FormType.code）；作为输出设置保留，编排主表单不再展示。
     template_code = models.CharField(max_length=20, blank=True, default="", db_index=True)
+    # 乐观并发版本：整单/条目保存时比对，避免多人编排时后写静默覆盖先写。
+    version = models.IntegerField(default=0, db_default=0)
 
     class Meta:
         managed = True
@@ -538,6 +540,12 @@ class RundownItem(models.Model):
     planned_duration_seconds = models.IntegerField(null=True, blank=True)
     source = models.CharField(max_length=100, default="")
     remark = models.CharField(max_length=255, default="")
+    # 入单/同步时记录的稿件快照，用于识别稿件改题、改署名、审稿状态变化
+    doc_title_snapshot = models.CharField(max_length=200, default="")
+    doc_reporter_snapshot = models.CharField(max_length=100, default="")
+    doc_source_snapshot = models.CharField(max_length=100, default="")
+    doc_ver_snapshot = models.IntegerField(null=True, blank=True)
+    doc_status_snapshot = models.SmallIntegerField(null=True, blank=True)
     updated_at = NaiveDateTimeField(null=True, blank=True)
 
     class Meta:

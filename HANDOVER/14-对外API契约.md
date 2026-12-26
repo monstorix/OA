@@ -238,13 +238,22 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 ```json
 {
   "id": 88, "rdate": "2026-11-06", "title": "晚间新闻", "status": 1,
+  "status_key": "editing", "owner": "张三", "colname": "", "remark": "",
+  "updated_at": "2026-11-06 18:10:00",
   "items": [{
-    "sortno": 1, "item_type": 0, "doc_id": 10231,
-    "colname": "本台消息", "title": "……", "reporter": "张三",
-    "duration": "02:30", "source": ""
+    "id": 901, "sortno": 1, "item_type": 0, "doc_id": 10231,
+    "colname": "本台消息", "title": "……", "display_title": "……",
+    "reporter": "张三", "duration": "02:30", "planned_duration_seconds": 150,
+    "source": "标准", "remark": "", "updated_at": "2026-11-06 18:00:00",
+    "doc": {"id": 10231, "title": "……", "status": 1, "status_text": "已通过",
+            "review_stale": false, "deleted": false}
   }]
 }
 ```
+
+`display_title` 为节目展示标题（`title` 同值），打印前缀由输出投影生成；
+`planned_duration_seconds` 为计划时长秒数；`doc` 为稿件当前摘要（自拟条目为 `null`）。
+`status_key` 与 `status` 对应：0 draft / 1 editing / 2 finalized / 3 broadcast / 4 archived。
 
 ### 3.5 v1.4 查找与字典端点
 
@@ -257,7 +266,8 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 | `page` / `page_size` | 默认 1 / 20，`page_size` ≤ 100 |
 | `rdate_from` / `rdate_to` | 播出日期闭区间，`YYYY-MM-DD` |
 | `col` | 栏目名精确匹配 |
-| `status` | 状态原值过滤 |
+| `status` | 状态原值过滤（0 草稿 / 1 编排中 / 2 已定稿 / 3 已播 / 4 归档） |
+| `owner` | 负责人姓名包含 |
 | `kw` | 标题/栏目名包含，最多 50 字 |
 
 排序固定 `rdate desc, id desc`；`data_scope.rundowns` 继续生效。
@@ -269,7 +279,9 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
   "rdate": "2026-12-06",
   "title": "晚间新闻",
   "status": 1,
+  "status_key": "editing",
   "colname": "时政",
+  "owner": "张三",
   "item_count": 12,
   "updated_at": "2026-12-06 18:10:00",
   "detail_url": "/api/v1/rundowns/88"

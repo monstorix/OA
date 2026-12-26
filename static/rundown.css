@@ -14,6 +14,31 @@
 
 /* 2. 编排页条目表：行内编辑输入框自适应列宽（系统稿件行不另做视觉标记） */
 
+/* P2 编排增强：标题下变更提示、拖动排序、分组视图与批量设栏目 */
+.rd-title-wrap { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.rd-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.rd-row-flags .btn-sm { --bs-btn-padding-y: .1rem; --bs-btn-padding-x: .4rem; font-size: .75rem; }
+.rd-drag-handle { cursor: grab; }
+.rd-drag-handle:active { cursor: grabbing; }
+.rd-item.rd-dragging { opacity: .55; }
+.rd-items .rd-group-head td {
+  background: var(--bs-bg-2);
+  font-size: .82rem;
+  padding: .45rem .75rem;
+  border-top: 1px solid var(--app-border);
+}
+.rd-bulk-bar {
+  padding-bottom: .5rem;
+  border-bottom: 1px dashed var(--app-border);
+}
+.rd-pick-toolbar {
+  padding: .5rem .65rem;
+  border: 1px solid var(--app-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--bs-bg-2);
+}
+.rd-pick-list .rd-pick-item { padding-top: .55rem; padding-bottom: .55rem; }
+
 /* 3. 编排页工作台：左主区条目表 + 右侧串联单信息抽屉，借鉴稿件编辑页布局 */
 .rd-edit { display: flex; flex-direction: column; }
 .rd-workbench {
@@ -120,4 +145,58 @@
     max-height: none;
     overflow-y: auto;
   }
+}
+
+/* P2 移动端条目卡片：窄屏不再横向滚动表格，每条折叠成可编辑卡片 */
+@media (width < 768px) {
+  .rd-items { min-width: 0; }
+  .rd-items thead { display: none; }
+  .rd-items tbody { display: flex; flex-direction: column; gap: .75rem; }
+  .rd-items tr.rd-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .45rem .65rem;
+    padding: .75rem;
+    border: 1px solid var(--app-border);
+    border-radius: var(--ui-radius-lg);
+    background: var(--bs-bg-2);
+  }
+  .rd-items tr.rd-item > td.rd-col-colname,
+  .rd-items tr.rd-item > td.rd-col-title,
+  .rd-items tr.rd-item > td.rd-col-source,
+  .rd-items tr.rd-item > td.rd-col-remark,
+  .rd-items tr.rd-item > td.rd-actions-cell,
+  .rd-items tr.rd-item > td.rd-seq { grid-column: 1 / -1; }
+  .rd-items tr.rd-item > td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .rd-items tr.rd-item > td[data-cell]::before {
+    content: attr(data-cell);
+    display: block;
+    margin-bottom: .15rem;
+    font-size: .75rem;
+    color: var(--bs-fg-3);
+  }
+  .rd-items tr.rd-item > td.rd-seq::before { display: none; }
+  .rd-items tr.rd-item > td.rd-seq .d-inline-flex {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .rd-items tr.rd-item > td.rd-actions-cell .rd-row-actions {
+    justify-content: flex-end;
+  }
+  .rd-items .rd-drag-handle { display: none; }
+  .rd-items tr.rd-group-head { display: block; }
+  .rd-items tr.rd-group-head td {
+    display: block;
+    padding: .5rem .75rem;
+    border: 0;
+    border-radius: var(--ui-radius-md);
+    background: var(--bs-bg-3, var(--bs-bg-2));
+  }
+  .rd-items tr.rd-item .rd-in { width: 100%; }
+  .rd-bulk-bar .form-control { flex: 1 1 8rem; max-width: none; }
 }

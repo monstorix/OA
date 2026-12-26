@@ -38,7 +38,9 @@ from core import review as review_service
 from core.doclist import restore as _restore, hard_delete as _hard_delete, soft_delete as _soft_delete
 from core.doclist import tag_map as _tag_map
 
-from core.models import Doc, DocReporter, DocReview, DocTag, OAUser, SiteSetting, Tag
+from core.models import (
+    Doc, DocReporter, DocReview, DocTag, OAUser, RundownItem, SiteSetting, Tag,
+)
 
 from core import scope as doc_scope
 from core.common import paginate, to_int
@@ -107,6 +109,8 @@ def doc_list(request):
     # 审核状态筛选：沿用聚合 status 的 0/1/2；待审多阶段稿件同为 0
     status_raw = (request.GET.get("status") or "").strip()
     status_filter = status_raw if status_raw in ("0", "1", "2") else ""
+    rd_raw = (request.GET.get("rd") or "").strip()
+    rd_filter = rd_raw if rd_raw in ("0", "1") else ""
     queryset = (Doc.objects.select_related("platform")
                 .filter(doc_scope.list_filter_q(user, list_scope))
                 .defer("content", "plain"))
@@ -126,6 +130,14 @@ def doc_list(request):
         queryset = queryset.filter(Q(status=0) | Q(status__isnull=True))
     elif status_filter in ("1", "2"):
         queryset = queryset.filter(status=int(status_filter))
+    if rd_filter:
+        linked_ids = RundownItem.objects.filter(
+            doc_id__isnull=False
+        ).values("doc_id")
+        if rd_filter == "1":
+            queryset = queryset.filter(id__in=linked_ids)
+        else:
+            queryset = queryset.exclude(id__in=linked_ids)
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("reporter_id")).values("username")[:1]
@@ -276,6 +288,8 @@ def doc_list(request):
         base_params.append("platform=%s" % type_filter)
     if status_filter:
         base_params.append("status=%s" % status_filter)
+    if rd_filter:
+        base_params.append("rd=%s" % rd_filter)
     filter_qs = ("&".join(base_params) + "&") if base_params else ""
     sort_params = list(base_params)
     if sort_key:
@@ -301,6 +315,8 @@ def doc_list(request):
         filter_bits.append("存储池：%s" % {
             "1": "仅冷备", "0": "仅热区", "all": "热区 + 冷备",
         }[pool_filter])
+    if rd_filter:
+        filter_bits.append("串联单：%s" % ("已入串联单" if rd_filter == "1" else "未入串联单"))
     filter_note = " / ".join(filter_bits)
     filter_count = len(filter_bits)
 
@@ -358,6 +374,7 @@ def doc_list(request):
             "review_ok_msg": review_ok_msg,
             "review_reject_presets": review_service.reject_presets(),
             "status_filter": status_filter,
+            "rd_filter": rd_filter,
             "sort_key": sort_key,
             "sort_dir": sort_dir,
             "current_sort": current_sort,

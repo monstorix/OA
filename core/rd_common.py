@@ -38,6 +38,9 @@ RUNDOWN_STATUS_OPTIONS = [
     (3, "已播", "primary", "bi-broadcast"),
     (4, "归档", "secondary", "bi-archive"),
 ]
+RUNDOWN_STATUS_KEYS = {
+    0: "draft", 1: "editing", 2: "finalized", 3: "broadcast", 4: "archived",
+}
 DUR_MMSS = re.compile(r"^([0-9]{1,3}):([0-9]{1,2})$")
 
 DUR_MINSEC = re.compile(r"^([0-9]{1,3})分([0-9]{1,2})秒$")
@@ -177,6 +180,56 @@ def _doc_snapshots(doc_ids, title_prefix: str) -> dict[int, dict]:
             "source": platform["name"],
             "type": platform["code"],
             "platform": platform["code"],
+            "ver": doc.row_ver,
+            "status": to_int(doc.status, 0),
+        }
+    return result
+
+
+def _doc_live_map(doc_ids) -> dict[int, dict]:
+    """批量读取稿件当前信息（含回收站/已删除），供编排页变更检测与同步使用。"""
+    ids = sorted({int(value) for value in doc_ids or [] if int(value) > 0})
+    if not ids:
+        return {}
+    docs = list(Doc.objects.filter(pk__in=ids).select_related("platform"))
+    if not docs:
+        return {}
+    main_map = {doc.id: doc.reporter_id for doc in docs}
+    reporters = dict(
+        OAUser.objects.filter(
+            id__in={doc.reporter_id for doc in docs if doc.reporter_id}
+        ).values_list("id", "username")
+    )
+    coops_map = collaborator_map([doc.id for doc in docs], main_map)
+    platform_map = (
+        platform_service.platform_map()
+        if any(doc.platform_id is None for doc in docs)
+        else None
+    )
+    from core import review as review_service
+
+    review_snapshot = review_service.load_snapshot()
+    result: dict[int, dict] = {}
+    for doc in docs:
+        reporter = reporters.get(doc.reporter_id, "") or ""
+        coops = list(coops_map.get(doc.id, {}).get("names", []))
+        if reporter and coops:
+            reporter_display = reporter + "、" + "、".join(coops)
+        elif reporter:
+            reporter_display = reporter
+        else:
+            reporter_display = "、".join(coops)
+        platform = platform_service.platform_for_doc(doc.platform, platform_map)
+        state = review_service.basic_state(doc, review_snapshot)
+        result[doc.id] = {
+            "title": doc.title or "",
+            "reporter": reporter_display,
+            "source": platform["name"],
+            "status": to_int(doc.status, 0),
+            "status_text": state["status_text"],
+            "review_stale": bool(state.get("stale")),
+            "ver": doc.row_ver,
+            "deleted": doc.deleted_at is not None,
         }
     return result
 
@@ -204,6 +257,11 @@ def _item_rows(rd: Rundown) -> list[dict]:
                 "planned_duration_seconds": item.planned_duration_seconds,
                 "source": item.source or "",
                 "remark": item.remark or "",
+                "doc_title_snapshot": item.doc_title_snapshot or "",
+                "doc_reporter_snapshot": item.doc_reporter_snapshot or "",
+                "doc_source_snapshot": item.doc_source_snapshot or "",
+                "doc_ver_snapshot": item.doc_ver_snapshot,
+                "doc_status_snapshot": item.doc_status_snapshot,
                 "updated_at": item.updated_at.strftime("%Y-%m-%d %H:%M:%S")
                 if item.updated_at
                 else "",

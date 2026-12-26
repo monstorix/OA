@@ -85,6 +85,7 @@
               {% if reporter_filter %}<input type="hidden" name="reporter" value="{{ reporter_filter }}">{% endif %}
               {% if type_filter %}<input type="hidden" name="platform" value="{{ type_filter }}">{% endif %}
               {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+              {% if rd_filter %}<input type="hidden" name="rd" value="{{ rd_filter }}">{% endif %}
               {% if sort_key %}
                 <input type="hidden" name="sort" value="{{ sort_key }}">
                 <input type="hidden" name="dir" value="{{ sort_dir }}">
@@ -306,6 +307,20 @@
           </label>
           <label class="btn-check btn-outline theme-primary btn-sm">
             <input type="radio" name="status" value="2"{% if status_filter == '2' %} checked{% endif %}>未通过
+          </label>
+        </div>
+      </div>
+      <div class="mb-3">
+        <span class="form-label d-block">串联单</span>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="串联单筛选">
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="rd" value=""{% if not rd_filter %} checked{% endif %}>全部
+          </label>
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="rd" value="1"{% if rd_filter == '1' %} checked{% endif %}>已入串联单
+          </label>
+          <label class="btn-check btn-outline theme-primary btn-sm">
+            <input type="radio" name="rd" value="0"{% if rd_filter == '0' %} checked{% endif %}>未入串联单
           </label>
         </div>
       </div>

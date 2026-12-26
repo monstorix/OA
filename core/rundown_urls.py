@@ -18,7 +18,14 @@ urlpatterns = [
     path("<int:rd_id>/apply-col/", rd_edit.rd_apply_col, name="rd_apply_col"),
     path("<int:rd_id>/items/add/", rd_edit.rd_add_item, name="rd_add_item"),
     path("<int:rd_id>/items/add-doc/", rd_edit.rd_add_doc, name="rd_add_doc"),
+    path("<int:rd_id>/items/add-docs/", rd_edit.rd_add_docs, name="rd_add_docs"),
     path("<int:rd_id>/items/save/", rd_edit.rd_save_items, name="rd_save_items"),
+    path(
+        "<int:rd_id>/items/<int:item_id>/sync/",
+        rd_edit.rd_sync_item,
+        name="rd_sync_item",
+    ),
+    path("<int:rd_id>/items/sync-all/", rd_edit.rd_sync_all, name="rd_sync_all"),
     path(
         "<int:rd_id>/items/<int:item_id>/delete/",
         rd_edit.rd_delete_item,

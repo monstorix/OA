@@ -200,6 +200,8 @@
     const appendList = document.getElementById('rdAppendList');
     const appendCount = document.getElementById('rdAppendCount');
     const appendSubmit = document.getElementById('rdAppendSubmit');
+    const appendTargetCol = document.getElementById('rdAppendTargetCol');
+    const appendPosition = document.getElementById('rdAppendPosition');
     const optionsUrl = bar.getAttribute('data-options-url');
     const appendUrl = bar.getAttribute('data-append-url');
     const csrf = bar.getAttribute('data-csrf') || '';
@@ -233,6 +235,15 @@
               appendCol.appendChild(option);
             });
             appendCol.dataset.loaded = '1';
+          }
+          if (appendTargetCol && !appendTargetCol.dataset.loaded && Array.isArray(data.columns)) {
+            data.columns.forEach((name) => {
+              const option = document.createElement('option');
+              option.value = name;
+              option.textContent = name;
+              appendTargetCol.appendChild(option);
+            });
+            appendTargetCol.dataset.loaded = '1';
           }
           if (!data.items.length) {
             appendList.innerHTML = '<div class="list-group-item fg-3">没有匹配的串联单</div>';
@@ -296,6 +307,12 @@
         const body = new URLSearchParams();
         body.set('rd', rdId);
         body.set('ids', ids.join(','));
+        if (appendTargetCol && appendTargetCol.value) {
+          body.set('colname', appendTargetCol.value);
+        }
+        if (appendPosition && appendPosition.value) {
+          body.set('position', appendPosition.value);
+        }
         if (appendSubmit) {
           appendSubmit.disabled = true;
         }

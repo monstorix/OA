@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import F, Max
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -35,7 +35,7 @@ from core.forms import (
 
 
 from core.common import to_int
-from core.models import Doc, OAUser, Rundown, RundownItem
+from core.models import Doc, OAUser, Rundown, RundownItem, Tag
 
 
 from core import rd_templates
@@ -45,12 +45,15 @@ from core.rd_common import (
     EDIT_KEYS,
     RUNDOWN_STATUS_OPTIONS,
     _col_suggestions,
+    _doc_live_map,
     _doc_snapshot,
+    _doc_snapshots,
     _duration_human,
     _duration_seconds,
     _duration_sum,
     _editor_area_guard,
     _item_rows,
+    _parse_export_ids,
 )
 
 
@@ -79,6 +82,96 @@ def _edit_redirect(rd_id: int, request, msg: str = "", focus: int = 0):
         params.append(("next", back))
     url = f"/rundown/{rd_id}/edit/"
     return redirect(url + ("?" + urlencode(params) if params else ""))
+
+
+def _posted_version(request):
+    """表单携带的整单版本号；旧脚本/外部调用不带时返回 None（不做冲突校验）。"""
+    raw = request.POST.get("rd_version")
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    if not text:
+        return None
+    return to_int(text, -1)
+
+
+def _version_conflict(request, rundown: Rundown) -> bool:
+    posted = _posted_version(request)
+    return posted is not None and posted != int(rundown.version or 0)
+
+
+def _bump_version(rd_id: int, now: datetime | None = None):
+    now = now or datetime.now()
+    Rundown.objects.filter(pk=rd_id).update(
+        mod_time=now, version=F("version") + 1
+    )
+    return int(
+        Rundown.objects.filter(pk=rd_id).values_list("version", flat=True).first() or 0
+    )
+
+
+def _sync_item_from_doc(item: RundownItem, live: dict) -> bool:
+    """把稿件当前信息同步到条目；人工改过的标题/记者/来源保留。
+
+    返回是否有字段发生变化；快照字段始终更新为稿件当前值，便于下一次检测。
+    """
+    old_title_snap = item.doc_title_snapshot or ""
+    old_reporter_snap = item.doc_reporter_snapshot or ""
+    old_source_snap = item.doc_source_snapshot or ""
+    title_manual = bool(old_title_snap) and (item.title or "") != old_title_snap
+    reporter_manual = bool(old_reporter_snap) and (item.reporter or "") != old_reporter_snap
+    source_manual = bool(old_source_snap) and (item.source or "") != old_source_snap
+    live_title = (live.get("title") or "")[:200]
+    live_reporter = (live.get("reporter") or "")[:100]
+    live_source = (live.get("source") or "")[:100]
+    changed = False
+    if not title_manual and (item.title or "") != live_title:
+        item.title = live_title
+        changed = True
+    if not reporter_manual and (item.reporter or "") != live_reporter:
+        item.reporter = live_reporter
+        changed = True
+    if not source_manual and (item.source or "") != live_source:
+        item.source = live_source
+        changed = True
+    snapshot_values = {
+        "doc_title_snapshot": live_title,
+        "doc_reporter_snapshot": live_reporter,
+        "doc_source_snapshot": live_source,
+        "doc_ver_snapshot": live.get("ver"),
+        "doc_status_snapshot": live.get("status"),
+    }
+    for field, value in snapshot_values.items():
+        if getattr(item, field) != value:
+            setattr(item, field, value)
+            changed = True
+    if changed:
+        item.updated_at = datetime.now()
+    return changed
+
+
+def _doc_item_from_snapshot(rd_id: int, doc_id: int, snapshot: dict, sortno: int,
+                            now: datetime, colname: str = "") -> RundownItem:
+    """由稿件快照构造入单条目（含快照字段，供后续变更检测）。"""
+    return RundownItem(
+        rundown_id=rd_id,
+        sortno=sortno,
+        item_type=0,
+        doc_id=doc_id,
+        colname=colname,
+        title=(snapshot.get("raw_title") or snapshot["title"])[:200],
+        reporter=(snapshot.get("reporter") or "")[:100],
+        duration="",
+        planned_duration_seconds=None,
+        source=(snapshot.get("source") or "")[:100],
+        remark="",
+        doc_title_snapshot=(snapshot.get("raw_title") or "")[:200],
+        doc_reporter_snapshot=(snapshot.get("reporter") or "")[:100],
+        doc_source_snapshot=(snapshot.get("source") or "")[:100],
+        doc_ver_snapshot=snapshot.get("ver"),
+        doc_status_snapshot=snapshot.get("status"),
+        updated_at=now,
+    )
 
 def _save_posted_items(request, rd_id: int) -> int:
     """先落盘 rdItemsForm 当前提交的行内编辑。
@@ -170,6 +263,100 @@ def rd_edit(request, rd_id: int):
         return redirect("rd_list")
 
     rows = _item_rows(rundown)
+    doc_ids = [
+        row["doc_id"] for row in rows
+        if row["item_type"] == 0 and row["doc_id"]
+    ]
+    live_map = _doc_live_map(doc_ids) if doc_ids else {}
+    doc_changed_count = 0
+    for row in rows:
+        row["effective_colname"] = (
+            row["colname"] or rundown.colname or ""
+        ).strip() or "未设栏目"
+        row["doc_changed"] = False
+        row["doc_deleted"] = False
+        row["title_edited"] = False
+        row["reporter_edited"] = False
+        row["source_edited"] = False
+        row["doc_status_text"] = ""
+        row["doc_live_title"] = ""
+        row["doc_live_reporter"] = ""
+        row["doc_live_source"] = ""
+        if row["item_type"] == 0 and row["doc_id"]:
+            live = live_map.get(row["doc_id"])
+            snap_title = row["doc_title_snapshot"] or ""
+            snap_reporter = row["doc_reporter_snapshot"] or ""
+            snap_source = row["doc_source_snapshot"] or ""
+            snap_status = row["doc_status_snapshot"]
+            row["title_edited"] = (row["title"] or "") != snap_title
+            row["reporter_edited"] = (row["reporter"] or "") != snap_reporter
+            row["source_edited"] = (row["source"] or "") != snap_source
+            if live is None or live["deleted"]:
+                row["doc_deleted"] = True
+            else:
+                row["doc_live_title"] = live["title"]
+                row["doc_live_reporter"] = live["reporter"]
+                row["doc_live_source"] = live["source"]
+                row["doc_status_text"] = live["status_text"] + (
+                    "（审后已改稿）" if live["review_stale"] else ""
+                )
+                row["doc_changed"] = (
+                    live["title"] != snap_title
+                    or live["reporter"] != snap_reporter
+                    or live["source"] != snap_source
+                    or (snap_status is not None and live["status"] != snap_status)
+                )
+                if row["doc_changed"]:
+                    doc_changed_count += 1
+
+    col_names = _col_suggestions()
+    group_mode = (request.GET.get("group") or "").strip() == "1"
+    row_groups = []
+    for row in rows:
+        row["group_head"] = False
+        row["duration_bad"] = (
+            row["planned_duration_seconds"] is None
+            and bool((row["duration"] or "").strip())
+            and _duration_seconds(row["duration"]) < 0
+        )
+    if group_mode:
+        col_order = {name: index for index, name in enumerate(col_names)}
+        buckets: dict[str, list[dict]] = {}
+        for row in rows:
+            buckets.setdefault(row["effective_colname"], []).append(row)
+        ordered_names = sorted(
+            buckets.keys(),
+            key=lambda name: (
+                1 if name == "未设栏目" else 0,
+                col_order.get(name, len(col_order)),
+                name,
+            ),
+        )
+        row_groups = [
+            {"name": name, "rows": buckets[name], "count": len(buckets[name])}
+            for name in ordered_names
+        ]
+        ordered_rows: list[dict] = []
+        for group in row_groups:
+            for index, row in enumerate(group["rows"]):
+                row["group_head"] = index == 0
+                row["group_name"] = group["name"]
+                row["group_count"] = group["count"]
+                ordered_rows.append(row)
+        rows = ordered_rows
+    # 分组只是视图排序，提交仍按原平铺顺序保存，避免查看分组时意外改动条目顺序
+    row_order = ",".join(str(row["id"]) for row in sorted(rows, key=lambda r: r["sortno"]))
+    base_edit_url = reverse("rd_edit", args=[rd_id])
+    toggle_params = [
+        (key, value) for key, value in request.GET.items()
+        if key not in ("group", "msg", "focus")
+    ]
+    if not group_mode:
+        toggle_params.append(("group", "1"))
+    group_toggle_url = base_edit_url + (
+        "?" + urlencode(toggle_params) if toggle_params else ""
+    )
+
     list_url = _list_back(request) or reverse("rd_list")
     total_seconds, bad_count = _duration_sum(rows)
     enabled = list(EDIT_KEYS)
@@ -179,14 +366,25 @@ def rd_edit(request, rd_id: int):
         (row.name for row in template_options if row.code == effective_template),
         effective_template,
     )
+    msg_code = (request.GET.get("msg") or "").strip()
     msg_map = {
         "saved": "已保存。",
-        "appcol": "已把整单栏目应用到全部条目。",
+        "appcol": "已把栏目应用到所选条目。",
         "dup": "该稿件已在单中，已跳过重复加入。",
         "outset": "输出设置已保存。",
+        "synced": "已同步该条目的稿件信息。",
+        "syncedall": "已同步有变更的稿件条目。",
+        "syncsame": "条目已与稿件保持一致，无需同步。",
+        "docmissing": "稿件已删除或不在可见范围内，无法同步。",
+        "conflict": "串联单已被他人修改，本次未保存。请刷新页面后重新编辑。",
     }
     owner_options = list(
         OAUser.objects.order_by("username").values("id", "username")
+    )
+    pick_tag_rows = list(
+        Tag.objects.filter(kind__in=(2, 3, 4))
+        .order_by("kind", "id")
+        .only("id", "name", "kind")
     )
     return render(
         request,
@@ -196,21 +394,31 @@ def rd_edit(request, rd_id: int):
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
             "list_url": list_url,
             "rows": rows,
-            "row_order": ",".join(str(row["id"]) for row in rows),
+            "row_groups": row_groups,
+            "group_mode": group_mode,
+            "group_toggle_url": group_toggle_url,
+            "doc_changed_count": doc_changed_count,
+            "row_order": row_order,
             "enabled_keys": enabled,
             "col_labels": COL_LABELS,
             "total_duration": _duration_human(total_seconds),
             "bad_duration": bad_count,
             "show_duration": True,
-            "col_names": _col_suggestions(),
+            "col_names": col_names,
             "template_options": template_options,
             "platform_options": platform_service.choices(),
             "effective_template": effective_template,
             "effective_template_name": effective_template_name,
             "owner_options": owner_options,
             "status_options": RUNDOWN_STATUS_OPTIONS,
+            "pick_type_tags": [t for t in pick_tag_rows if t.kind == 2],
+            "pick_column_tags": [t for t in pick_tag_rows if t.kind == 4],
+            "pick_special_tags": [t for t in pick_tag_rows if t.kind == 3],
             "odf_available": office_pdf.available(),
-            "msg": msg_map.get((request.GET.get("msg") or "").strip(), ""),
+            "msg": msg_map.get(msg_code, ""),
+            "msg_tone": "danger" if msg_code == "conflict" else "success",
+            "msg_icon": "bi-exclamation-triangle" if msg_code == "conflict" else "bi-check-circle",
+            "msg_auto": 0 if msg_code == "conflict" else 5000,
         },
     )
 
@@ -228,19 +436,33 @@ def rd_meta(request, rd_id: int):
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"ok": False, "msg": "标题不能为空"}, status=400)
         return _edit_redirect(rd_id, request)
+    if _version_conflict(request, rundown):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "conflict": True,
+                    "msg": "串联单已被他人修改，请刷新页面后重试",
+                    "version": rundown.version,
+                },
+                status=409,
+                json_dumps_params={"ensure_ascii": False},
+            )
+        return _edit_redirect(rd_id, request, "conflict")
     colname = form.cleaned_data["colname"]
+    now = datetime.now()
     values = {
         "title": form.cleaned_data["title"],
         "colname": colname,
         "remark": form.cleaned_data["remark"],
-        "mod_time": datetime.now(),
+        "mod_time": now,
     }
     if form.has_status:
         values["status"] = form.cleaned_data["status"]
         if form.cleaned_data["status"] == Rundown.STATUS_FINALIZED:
-            values["finalized_at"] = datetime.now()
+            values["finalized_at"] = now
             values["finalized_by_name"] = (request.user.username or "")[:20]
-        elif form.cleaned_data["status"] != Rundown.STATUS_FINALIZED:
+        else:
             values["finalized_at"] = None
             values["finalized_by_name"] = ""
     if form.has_owner_id:
@@ -251,6 +473,7 @@ def rd_meta(request, rd_id: int):
     if form.has_template_code:
         values["template_code"] = form.cleaned_data["template_code"]
     Rundown.objects.filter(pk=rd_id).update(**values)
+    new_version = _bump_version(rd_id, now)
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse(
             {
@@ -258,6 +481,7 @@ def rd_meta(request, rd_id: int):
                 "title": values["title"],
                 "colname": colname,
                 "remark": values["remark"],
+                "version": new_version,
             },
             json_dumps_params={"ensure_ascii": False},
         )
@@ -272,16 +496,29 @@ def rd_apply_col(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
     _save_posted_items(request, rd_id)
+    now = datetime.now()
+    bulk_ids = _parse_export_ids(request.POST.get("bulk_ids"))
+    bulk_col_text = (request.POST.get("bulk_colname") or "").strip()
+    if bulk_ids and bulk_col_text:
+        target_col = "" if bulk_col_text == "__clear__" else bulk_col_text[:50]
+        RundownItem.objects.filter(
+            rundown_id=rd_id, id__in=bulk_ids
+        ).update(colname=target_col, updated_at=now)
+        _bump_version(rd_id, now)
+        return _edit_redirect(rd_id, request, "appcol")
     colname = (
         (request.POST.get("md_colname") or request.POST.get("colname") or "").strip()[:50]
         or rundown.colname
     )
     if colname:
         RundownItem.objects.filter(rundown_id=rd_id).update(
-            colname=colname, updated_at=datetime.now()
+            colname=colname, updated_at=now
         )
-        Rundown.objects.filter(pk=rd_id).update(colname=colname, mod_time=datetime.now())
+        Rundown.objects.filter(pk=rd_id).update(colname=colname, mod_time=now)
+        _bump_version(rd_id, now)
     return _edit_redirect(rd_id, request, "appcol")
 
 @require_POST
@@ -293,6 +530,8 @@ def rd_add_item(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
     _save_posted_items(request, rd_id)
     form = RundownItemForm(request.POST)
     form.is_valid()
@@ -316,7 +555,7 @@ def rd_add_item(request, rd_id: int):
         remark=data["remark"],
         updated_at=now,
     )
-    Rundown.objects.filter(pk=rd_id).update(mod_time=now)
+    _bump_version(rd_id, now)
     return _edit_redirect(rd_id, request, focus=item.id)
 
 @require_POST
@@ -328,16 +567,29 @@ def rd_add_doc(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+    if _version_conflict(request, rundown):
+        return JsonResponse(
+            {
+                "ok": False,
+                "conflict": True,
+                "msg": "串联单已被他人修改，请刷新页面后重试",
+                "version": rundown.version,
+            },
+            status=409,
+            json_dumps_params={"ensure_ascii": False},
+        )
     form = RundownAddDocForm(request.POST)
     if not form.is_valid():
         return JsonResponse({"ok": False, "msg": form.first_error}, status=400)
     doc_id = form.cleaned_data["doc_id"]
+    allow_dup = (request.POST.get("allow_dup") or "").strip() == "1"
     existing = RundownItem.objects.filter(rundown_id=rd_id, doc_id=doc_id).first()
-    if existing:
+    if existing and not allow_dup:
         return JsonResponse(
             {
                 "ok": True,
                 "dup": True,
+                "version": rundown.version,
                 "rundown": {
                     "id": rundown.id,
                     "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
@@ -365,25 +617,17 @@ def rd_add_doc(request, rd_id: int):
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
     now = datetime.now()
-    item = RundownItem.objects.create(
-        rundown_id=rd_id,
-        sortno=max_sort + 1,
-        item_type=0,
-        doc_id=doc_id,
-        colname="",
-        title=(snapshot.get("raw_title") or snapshot["title"])[:200],
-        reporter=snapshot["reporter"][:100],
-        duration="",
-        planned_duration_seconds=None,
-        source=snapshot["source"][:100],
-        remark="",
-        updated_at=now,
+    colname = (request.POST.get("colname") or "").strip()[:50]
+    item = _doc_item_from_snapshot(
+        rd_id, doc_id, snapshot, max_sort + 1, now, colname=colname
     )
-    Rundown.objects.filter(pk=rd_id).update(mod_time=now)
+    item.save()
+    new_version = _bump_version(rd_id, now)
     return JsonResponse(
         {
             "ok": True,
             "dup": False,
+            "version": new_version,
             "rundown": {
                 "id": rundown.id,
                 "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
@@ -396,15 +640,112 @@ def rd_add_doc(request, rd_id: int):
         json_dumps_params={"ensure_ascii": False},
     )
 
+
+@require_POST
+@login_required
+def rd_add_docs(request, rd_id: int):
+    """批量加入稿件；已在单中的稿件默认跳过，allow_dup=1 时允许重复加入。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+    if _version_conflict(request, rundown):
+        return JsonResponse(
+            {
+                "ok": False,
+                "conflict": True,
+                "msg": "串联单已被他人修改，请刷新页面后重试",
+                "version": rundown.version,
+            },
+            status=409,
+            json_dumps_params={"ensure_ascii": False},
+        )
+    ids = _parse_export_ids(
+        request.POST.get("doc_ids") or request.POST.get("ids") or ""
+    )
+    if not ids:
+        return JsonResponse({"ok": False, "msg": "未选择稿件"}, status=400)
+    allow_dup = (request.POST.get("allow_dup") or "").strip() == "1"
+    colname = (request.POST.get("colname") or "").strip()[:50]
+    prefix = rd_templates.title_prefix_for_rundown(rundown)
+    existing = set(
+        RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list(
+            "doc_id", flat=True
+        )
+    )
+    from core import scope as doc_scope
+
+    visible_ids = set(
+        Doc.objects.filter(id__in=ids, deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user))
+        .values_list("id", flat=True)
+    )
+    pending: list[int] = []
+    duplicated: list[int] = []
+    missing = 0
+    for doc_id in ids:
+        if doc_id in existing and not allow_dup:
+            duplicated.append(doc_id)
+        elif doc_id not in visible_ids:
+            missing += 1
+        else:
+            pending.append(doc_id)
+    snapshots = _doc_snapshots(pending, prefix)
+    max_sort = (
+        RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"]
+        or 0
+    )
+    now = datetime.now()
+    new_items: list[RundownItem] = []
+    added_ids: list[int] = []
+    for doc_id in pending:
+        snapshot = snapshots.get(doc_id)
+        if snapshot is None:
+            missing += 1
+            continue
+        max_sort += 1
+        new_items.append(
+            _doc_item_from_snapshot(
+                rd_id, doc_id, snapshot, max_sort, now, colname=colname
+            )
+        )
+        added_ids.append(doc_id)
+    with transaction.atomic():
+        if new_items:
+            RundownItem.objects.bulk_create(new_items)
+        if new_items:
+            new_version = _bump_version(rd_id, now)
+        else:
+            new_version = int(rundown.version or 0)
+    return JsonResponse(
+        {
+            "ok": True,
+            "added": len(new_items),
+            "added_ids": added_ids,
+            "duplicated": len(duplicated),
+            "duplicated_ids": duplicated,
+            "missing": missing,
+            "version": new_version,
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
+
 @require_POST
 @login_required
 def rd_delete_item(request, rd_id: int, item_id: int):
     denied = _editor_area_guard(request)
     if denied:
         return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
     _save_posted_items(request, rd_id)
     RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).delete()
-    Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+    _bump_version(rd_id)
     return _edit_redirect(rd_id, request)
 
 @require_POST
@@ -415,6 +756,11 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
         return denied
     if direction not in ("up", "down"):
         return _edit_redirect(rd_id, request)
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
     _save_posted_items(request, rd_id)
     items = list(RundownItem.objects.filter(rundown_id=rd_id).order_by("sortno", "id"))
     index = next((i for i, item in enumerate(items) if item.id == item_id), -1)
@@ -427,8 +773,100 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
     with transaction.atomic():
         for seq, item in enumerate(items, start=1):
             RundownItem.objects.filter(pk=item.id).update(sortno=seq)
-        Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+        _bump_version(rd_id)
     return _edit_redirect(rd_id, request, focus=item_id)
+
+
+@require_POST
+@login_required
+def rd_sync_item(request, rd_id: int, item_id: int):
+    """把单条稿件条目的标题/记者/来源同步为稿件当前值（保留人工改动）。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
+    item = RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).first()
+    if item is None:
+        return _edit_redirect(rd_id, request)
+    if item.item_type != 0 or not item.doc_id:
+        return _edit_redirect(rd_id, request, "docmissing", focus=item.id)
+    from core import scope as doc_scope
+
+    visible = (
+        Doc.objects.filter(pk=item.doc_id, deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user)).exists()
+    )
+    live = _doc_live_map([item.doc_id]).get(item.doc_id) if visible else None
+    if live is None or live["deleted"]:
+        return _edit_redirect(rd_id, request, "docmissing", focus=item.id)
+    changed = _sync_item_from_doc(item, live)
+    if changed:
+        item.save(
+            update_fields=[
+                "title", "reporter", "source",
+                "doc_title_snapshot", "doc_reporter_snapshot",
+                "doc_source_snapshot", "doc_ver_snapshot",
+                "doc_status_snapshot", "updated_at",
+            ]
+        )
+        _bump_version(rd_id)
+    return _edit_redirect(
+        rd_id, request, "synced" if changed else "syncsame", focus=item.id
+    )
+
+
+@require_POST
+@login_required
+def rd_sync_all(request, rd_id: int):
+    """批量同步本单全部有变更的稿件条目（保留人工改动）。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
+    items = list(
+        RundownItem.objects.filter(rundown_id=rd_id, item_type=0, doc_id__gt=0)
+    )
+    if not items:
+        return _edit_redirect(rd_id, request, "syncsame")
+    from core import scope as doc_scope
+
+    doc_ids = [item.doc_id for item in items]
+    visible_ids = set(
+        Doc.objects.filter(id__in=doc_ids, deleted_at__isnull=True)
+        .filter(doc_scope.filter_q(request.user))
+        .values_list("id", flat=True)
+    )
+    live_map = _doc_live_map([doc_id for doc_id in doc_ids if doc_id in visible_ids])
+    changed_items: list[RundownItem] = []
+    for item in items:
+        live = live_map.get(item.doc_id)
+        if live is None or live["deleted"]:
+            continue
+        if _sync_item_from_doc(item, live):
+            changed_items.append(item)
+    if changed_items:
+        with transaction.atomic():
+            RundownItem.objects.bulk_update(
+                changed_items,
+                [
+                    "title", "reporter", "source",
+                    "doc_title_snapshot", "doc_reporter_snapshot",
+                    "doc_source_snapshot", "doc_ver_snapshot",
+                    "doc_status_snapshot", "updated_at",
+                ],
+            )
+            _bump_version(rd_id)
+    return _edit_redirect(
+        rd_id, request, "syncedall" if changed_items else "syncsame"
+    )
 
 
 @require_POST
@@ -441,10 +879,11 @@ def rd_output_settings(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
     code = rd_templates.valid_profile_code(request.POST.get("template_code"))
-    Rundown.objects.filter(pk=rd_id).update(
-        template_code=code, mod_time=datetime.now()
-    )
+    Rundown.objects.filter(pk=rd_id).update(template_code=code)
+    _bump_version(rd_id)
     return _edit_redirect(rd_id, request, "outset")
 
 
@@ -457,9 +896,11 @@ def rd_save_items(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
     saved = _save_posted_items(request, rd_id)
     _save_meta_from_post(request, rd_id)
     if not saved and not request.POST.get("md_title"):
         return _edit_redirect(rd_id, request, "saved")
-    Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+    _bump_version(rd_id)
     return _edit_redirect(rd_id, request, "saved")

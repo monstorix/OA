@@ -443,3 +443,283 @@ def test_edit_returns_to_filtered_list(editor_client, db):
         "/rundown/%d/edit/" % rundown.id, {"next": next_url}).content.decode("utf-8")
     assert 'href="%s"' % escaped in html
     assert 'name="next" value="%s"' % escaped in html
+
+
+def _row_payload(item: RundownItem, **overrides) -> dict:
+    payload = {
+        "rn_%d_col" % item.id: item.colname or "",
+        "rn_%d_title" % item.id: item.title or "",
+        "rn_%d_rep" % item.id: item.reporter or "",
+        "rn_%d_dur" % item.id: item.duration or "",
+        "rn_%d_src" % item.id: item.source or "",
+        "rn_%d_rem" % item.id: item.remark or "",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_rundown_pick_multidim_filters_and_batch_add(editor_client, db):
+    """P2：拣选支持标签/栏目/记者/日期筛选与已在其他单提示，多选批量加入并允许确认重复。"""
+    from core import columns as column_service
+
+    column_service.ensure_column("新闻")
+    col_tag = Tag.objects.get(name="新闻", kind=4)
+    type_tag = Tag.objects.create(name="__pick_type__", kind=2)
+    rep_user = OAUser.objects.create(username="__pick_rep__")
+    other_rep = OAUser.objects.create(username="__other_rep__")
+    doc1 = Doc.objects.create(
+        title="筛选甲", submitted_at=datetime(2026, 11, 10, 9, 0),
+        platform_id="standard", reporter_id=rep_user.id, status=1, ver=1, row_ver=1,
+    )
+    DocTag.objects.create(doc_id=doc1.id, tag_id=col_tag.id)
+    DocTag.objects.create(doc_id=doc1.id, tag_id=type_tag.id)
+    doc2 = Doc.objects.create(
+        title="筛选乙", submitted_at=datetime(2026, 11, 12, 9, 0),
+        platform_id="standard", reporter_id=other_rep.id, status=0, ver=1, row_ver=1,
+    )
+    rd = _make("拣选目标单", date(2026, 11, 11), colname="新闻")
+    other_rd = _make("其他单", date(2026, 11, 9), colname="新闻")
+    RundownItem.objects.create(
+        rundown_id=other_rd.id, sortno=1, item_type=0, doc_id=doc1.id, title="旧条目"
+    )
+
+    by_tag = editor_client.get("/rundown/pick/", {"rd": rd.id, "tag": col_tag.id}).json()
+    tag_ids = [item["id"] for item in by_tag["items"]]
+    assert doc1.id in tag_ids and doc2.id not in tag_ids
+    item1 = next(item for item in by_tag["items"] if item["id"] == doc1.id)
+    assert item1["other_rundowns"][0]["id"] == other_rd.id
+    assert item1["tags"] and item1["tags"][0]["name"] in ("新闻", "__pick_type__")
+
+    by_col = editor_client.get("/rundown/pick/", {"rd": rd.id, "col": "新闻"}).json()
+    assert [item["id"] for item in by_col["items"]] == [doc1.id]
+
+    by_rep = editor_client.get("/rundown/pick/", {"rd": rd.id, "rep": "__pick_rep__"}).json()
+    assert [item["id"] for item in by_rep["items"]] == [doc1.id]
+
+    by_date = editor_client.get("/rundown/pick/", {
+        "rd": rd.id, "from": "2026-11-11", "to": "2026-11-30"}).json()
+    assert [item["id"] for item in by_date["items"]] == [doc2.id]
+
+    added = editor_client.post("/rundown/%d/items/add-docs/" % rd.id, {
+        "doc_ids": "%d,%d" % (doc1.id, doc2.id), "colname": "新闻",
+    }).json()
+    assert added["ok"] and added["added"] == 2
+    assert added["added_ids"] == [doc1.id, doc2.id]
+    items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno"))
+    assert [item.doc_id for item in items] == [doc1.id, doc2.id]
+    assert all(item.colname == "新闻" for item in items)
+    assert items[0].doc_title_snapshot == "筛选甲"
+    assert items[0].doc_reporter_snapshot == "__pick_rep__"
+    assert items[0].doc_ver_snapshot == 1
+
+    dup = editor_client.post("/rundown/%d/items/add-docs/" % rd.id, {
+        "doc_ids": str(doc1.id), "rd_version": str(added["version"]),
+    }).json()
+    assert dup["added"] == 0 and dup["duplicated_ids"] == [doc1.id]
+
+    forced = editor_client.post("/rundown/%d/items/add-docs/" % rd.id, {
+        "doc_ids": str(doc1.id), "allow_dup": "1",
+        "rd_version": str(added["version"]),
+    }).json()
+    assert forced["ok"] and forced["added"] == 1
+    assert RundownItem.objects.filter(rundown_id=rd.id, doc_id=doc1.id).count() == 2
+
+
+def test_rundown_doc_change_detection_and_sync(editor_client, db):
+    """P2：稿件改题/改记者/改状态会提示并可同步；人工改过的标题保留。"""
+    rep1 = OAUser.objects.create(username="__sync_rep1__")
+    rep2 = OAUser.objects.create(username="__sync_rep2__")
+    doc = Doc.objects.create(
+        title="原始标题", submitted_at=datetime(2026, 11, 10, 9, 0),
+        platform_id="standard", reporter_id=rep1.id, status=0, ver=1, row_ver=1,
+    )
+    doc2 = Doc.objects.create(
+        title="待同步标题", submitted_at=datetime(2026, 11, 10, 10, 0),
+        platform_id="standard", reporter_id=rep1.id, status=0, ver=1, row_ver=1,
+    )
+    rd = _make("同步单", date(2026, 11, 11))
+    editor_client.post("/rundown/%d/items/add-doc/" % rd.id, {"doc_id": str(doc.id)})
+    editor_client.post("/rundown/%d/items/add-doc/" % rd.id, {"doc_id": str(doc2.id)})
+    item = RundownItem.objects.get(rundown_id=rd.id, doc_id=doc.id)
+    item2 = RundownItem.objects.get(rundown_id=rd.id, doc_id=doc2.id)
+    assert item.doc_title_snapshot == "原始标题"
+    assert item.doc_reporter_snapshot == "__sync_rep1__"
+    page0 = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "rd-sync-btn" not in page0
+
+    doc.title = "新标题"
+    doc.reporter_id = rep2.id
+    doc.status = 1
+    doc.row_ver = 2
+    doc.save()
+    page1 = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "rd-sync-btn" in page1 and "稿件已更新" in page1
+
+    # 人工改标题后再同步：标题保留、记者跟随稿件
+    saved = editor_client.post(
+        "/rundown/%d/items/save/" % rd.id,
+        {
+            "rowOrder": "%d,%d" % (item.id, item2.id),
+            **_row_payload(item, **{"rn_%d_title" % item.id: "人工标题"}),
+            **_row_payload(item2),
+        },
+    )
+    assert saved.status_code == 302
+    item.refresh_from_db()
+    assert item.title == "人工标题"
+    page2 = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "已手工修改标题" in page2 and "rd-sync-btn" in page2
+
+    sync = editor_client.post("/rundown/%d/items/%d/sync/" % (rd.id, item.id), {})
+    assert sync.status_code == 302
+    item.refresh_from_db()
+    assert item.title == "人工标题"
+    assert item.reporter == "__sync_rep2__"
+    assert item.doc_title_snapshot == "新标题"
+    assert item.doc_reporter_snapshot == "__sync_rep2__"
+    assert item.doc_status_snapshot == 1
+    page3 = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "已手工修改标题" in page3 and "rd-sync-btn" not in page3
+
+    # 批量同步：未人工改动的条目跟随稿件
+    doc2.title = "待同步标题改"
+    doc2.status = 1
+    doc2.row_ver = 2
+    doc2.save()
+    page4 = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "1 条稿件有更新" in page4
+    synced = editor_client.post("/rundown/%d/items/sync-all/" % rd.id, {})
+    assert synced.status_code == 302
+    item2.refresh_from_db()
+    assert item2.title == "待同步标题改"
+    assert item2.doc_status_snapshot == 1
+    page5 = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "rd-sync-btn" not in page5
+
+
+def test_rundown_version_conflict_and_bulk_apply(editor_client, db):
+    """P2：整单版本冲突不覆盖他人修改；批量设置栏目只影响勾选条目。"""
+    from core import columns as column_service
+
+    column_service.ensure_column("甲栏目")
+    column_service.ensure_column("乙栏目")
+    rd = _make("并发单", date(2026, 11, 11))
+    item1 = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=1, title="条目一", duration="1:00"
+    )
+    item2 = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=2, title="条目二", duration="1:00"
+    )
+    page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert 'name="rd_version"' in page and 'value="0"' in page
+
+    saved = editor_client.post(
+        "/rundown/%d/items/save/" % rd.id,
+        {
+            "rd_version": "0",
+            "rowOrder": "%d,%d" % (item1.id, item2.id),
+            **_row_payload(item1),
+            **_row_payload(item2),
+        },
+    )
+    assert saved.status_code == 302
+    rd.refresh_from_db()
+    assert rd.version == 1
+
+    stale = editor_client.post(
+        "/rundown/%d/items/save/" % rd.id,
+        {
+            "rd_version": "0",
+            "rowOrder": "%d,%d" % (item1.id, item2.id),
+            **_row_payload(item1, **{"rn_%d_title" % item1.id: "覆盖标题"}),
+            **_row_payload(item2),
+        },
+    )
+    assert stale.status_code == 302 and "msg=conflict" in stale["Location"]
+    item1.refresh_from_db()
+    assert item1.title == "条目一"
+
+    conflict_meta = editor_client.post(
+        "/rundown/%d/meta/" % rd.id,
+        {"title": "并发改标题", "colname": "", "rd_version": "0"},
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+    )
+    assert conflict_meta.status_code == 409
+    rd.refresh_from_db()
+    assert rd.title == "并发单"
+
+    bulk = editor_client.post(
+        "/rundown/%d/apply-col/" % rd.id,
+        {
+            "rd_version": str(rd.version),
+            "rowOrder": "%d,%d" % (item1.id, item2.id),
+            **_row_payload(item1),
+            **_row_payload(item2),
+            "bulk_ids": str(item1.id),
+            "bulk_colname": "乙栏目",
+        },
+    )
+    assert bulk.status_code == 302
+    item1.refresh_from_db()
+    item2.refresh_from_db()
+    rd.refresh_from_db()
+    assert item1.colname == "乙栏目" and item2.colname == ""
+    assert rd.version == 2
+
+
+def test_rundown_group_view_and_append_docs_options(editor_client, db):
+    """P2：按栏目分组显示；稿件库追加支持目标栏目与开头/末尾位置。"""
+    from core import columns as column_service
+
+    column_service.ensure_column("新闻")
+    column_service.ensure_column("专题")
+    rd = _make("分组单", date(2026, 11, 11), colname="新闻")
+    special = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=1, colname="专题", title="专题条目"
+    )
+    inherit = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=2, colname="", title="继承新闻条目"
+    )
+    grouped = editor_client.get(
+        "/rundown/%d/edit/" % rd.id, {"group": "1"}
+    ).content.decode("utf-8")
+    assert "rd-group-head" in grouped and "分组视图" in grouped
+    assert grouped.index('data-iid="%d"' % inherit.id) < grouped.index(
+        'data-iid="%d"' % special.id
+    )
+    assert 'name="rowOrder" value="%d,%d"' % (special.id, inherit.id) in grouped
+
+    doc = Doc.objects.create(
+        title="追加稿", submitted_at=datetime(2026, 11, 10, 9, 0),
+        platform_id="standard", status=0, ver=1, row_ver=1,
+    )
+    resp = editor_client.post("/rundown/append-docs/", {
+        "rd": str(rd.id), "ids": str(doc.id),
+        "colname": "专题", "position": "top",
+    })
+    assert resp.status_code == 200 and resp.json()["added"] == 1
+    items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))
+    assert items[0].doc_id == doc.id
+    assert items[0].colname == "专题"
+    assert items[0].doc_title_snapshot == "追加稿"
+    assert [item.id for item in items[1:]] == [special.id, inherit.id]
+
+
+def test_docs_list_filter_by_rundown_linkage(editor_client, db):
+    """P2：稿件库可按是否已入串联单筛选。"""
+    linked = Doc.objects.create(
+        title="已关联稿", submitted_at=datetime(2026, 11, 10, 9, 0),
+        platform_id="standard", status=0, ver=1, row_ver=1,
+    )
+    unlinked = Doc.objects.create(
+        title="未关联稿", submitted_at=datetime(2026, 11, 10, 10, 0),
+        platform_id="standard", status=0, ver=1, row_ver=1,
+    )
+    rd = _make("关联单", date(2026, 11, 11))
+    RundownItem.objects.create(
+        rundown_id=rd.id, sortno=1, item_type=0, doc_id=linked.id, title="已关联稿"
+    )
+    html_in = editor_client.get("/docs/", {"rd": "1"}).content.decode("utf-8")
+    assert "已关联稿" in html_in and "未关联稿" not in html_in
+    html_out = editor_client.get("/docs/", {"rd": "0"}).content.decode("utf-8")
+    assert "未关联稿" in html_out and "已关联稿" not in html_out

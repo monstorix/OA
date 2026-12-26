@@ -279,7 +279,7 @@ def openapi(request):
                     "tags": ["串联单"],
                     "summary": "拉取串联单列表",
                     "description": (
-                        "按播出日期、栏目或关键词查找串联单，返回 `id` 与条目数，"
+                        "按播出日期、栏目、状态、负责人或关键词查找串联单，返回 `id` 与条目数，"
                         "再用 `/rundowns/{id}` 读取条目。默认 `rdate desc, id desc`；"
                         "`data_scope.rundowns` 仍按栏目/指定 id 过滤。"
                     ),
@@ -291,7 +291,8 @@ def openapi(request):
                         _param("rdate_from", "query", "播出日期起（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-01"),
                         _param("rdate_to", "query", "播出日期止（含），YYYY-MM-DD", schema={"type": "string", "format": "date"}, example="2026-12-06"),
                         _param("col", "query", "栏目名精确匹配", schema={"type": "string"}, example="时政"),
-                        _param("status", "query", "状态原值过滤", schema={"type": "integer"}, example=1),
+                        _param("status", "query", "状态原值过滤（0 草稿/1 编排中/2 已定稿/3 已播/4 归档）", schema={"type": "integer"}, example=1),
+                        _param("owner", "query", "负责人姓名包含", schema={"type": "string"}, example="张三"),
                         _param("kw", "query", "标题/栏目名包含，最多 50 字", schema={"type": "string"}, example="晚间"),
                     ],
                     "responses": {
@@ -306,7 +307,9 @@ def openapi(request):
                                         "rdate": "2026-12-02",
                                         "title": "晚间新闻",
                                         "status": 1,
+                                        "status_key": "editing",
                                         "colname": "时政",
+                                        "owner": "张三",
                                         "item_count": 12,
                                         "updated_at": "2026-12-02 18:10:00",
                                         "detail_url": "/api/v1/rundowns/88",
@@ -323,7 +326,11 @@ def openapi(request):
                 "get": {
                     "tags": ["串联单"],
                     "summary": "读取串联单头与条目",
-                    "description": "如果客户端按某期节目进入，用此端点取得条目顺序与 doc_id。",
+                    "description": (
+                        "如果客户端按某期节目进入，用此端点取得条目顺序与 doc_id。"
+                        "条目返回节目展示标题（`display_title` 同 `title`）、计划时长秒数与稿件当前摘要；"
+                        "打印前缀由输出投影生成，不在接口中写回。"
+                    ),
                     "operationId": "getRundown",
                     "x-oa-scopes": [SCOPE_RUNDOWNS_READ],
                     "parameters": [
@@ -337,16 +344,33 @@ def openapi(request):
                                 "rdate": "2026-12-02",
                                 "title": "晚间新闻",
                                 "status": 1,
+                                "status_key": "editing",
                                 "colname": "",
+                                "owner": "张三",
+                                "remark": "",
+                                "updated_at": "2026-12-02 18:10:00",
                                 "items": [{
+                                    "id": 901,
                                     "sortno": 1,
                                     "item_type": 0,
                                     "doc_id": 10231,
                                     "colname": "本台消息",
                                     "title": "测试稿件",
+                                    "display_title": "测试稿件",
                                     "reporter": "张三",
                                     "duration": "02:30",
-                                    "source": "",
+                                    "planned_duration_seconds": 150,
+                                    "source": "标准",
+                                    "remark": "",
+                                    "updated_at": "2026-12-02 18:00:00",
+                                    "doc": {
+                                        "id": 10231,
+                                        "title": "测试稿件",
+                                        "status": 1,
+                                        "status_text": "已通过",
+                                        "review_stale": False,
+                                        "deleted": False,
+                                    },
                                 }],
                             },
                         }),

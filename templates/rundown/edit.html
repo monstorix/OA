@@ -58,7 +58,7 @@
   </div>
 </header>
 
-{% include "_flash.html" with tone="success" icon="bi-check-circle" message=msg auto=5000 only %}
+{% include "_flash.html" with tone=msg_tone|default:"success" icon=msg_icon|default:"bi-check-circle" message=msg auto=msg_auto only %}
 
 <div class="row g-3 rd-edit-body">
   <div class="col-12 lg:col-9 rd-main-col">
@@ -67,6 +67,7 @@
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ list_url }}">
       <input type="hidden" name="rowOrder" value="{{ row_order }}">
+      <input type="hidden" name="rd_version" class="rd-version-input" value="{{ rd.version }}">
       {# 提交前由脚本把侧栏基本信息当前值同步进来：保存全部 / 打印共用，不写库时只影响本次输出 #}
       <input type="hidden" name="md_title" id="rdPrintTitle" disabled>
       <input type="hidden" name="md_colname" id="rdPrintCol" disabled>
@@ -81,8 +82,18 @@
               合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
             </span>
           {% endif %}
+          {% if doc_changed_count %}
+            <span class="badge badge-subtle theme-warning" title="关联稿件的标题、记者、来源或审稿状态有变化">
+              <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>{{ doc_changed_count }} 条稿件有更新
+            </span>
+            <button type="submit" form="rdItemsForm" formaction="{% url 'rd_sync_all' rd.id %}"
+                    class="btn-outline theme-warning btn-sm"
+                    data-confirm="确认同步全部有变更的稿件条目？人工改过的标题、记者或来源会保留。">
+              <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>同步全部
+            </button>
+          {% endif %}
         </div>
-        <div class="d-flex flex-wrap gap-1">
+        <div class="d-flex flex-wrap align-items-center gap-1">
           <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
             <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库拣选
           </button>
@@ -90,11 +101,32 @@
                   title="在末尾新增空白条目并定位到该行">
             <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>空白条目
           </button>
+          <a class="btn-outline theme-secondary btn-sm" href="{{ group_toggle_url }}"
+             title="{% if group_mode %}切回平铺排序视图{% else %}按栏目分组显示{% endif %}">
+            <i class="bi {% if group_mode %}bi-list{% else %}bi-collection{% endif %} me-1" aria-hidden="true"></i>{% if group_mode %}平铺{% else %}分组{% endif %}
+          </a>
         </div>
       </div>
 
+      <div class="rd-bulk-bar d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="small fg-3">勾选条目后批量设栏目</span>
+        <select class="form-control form-control-sm max-w-14" id="rdBulkCol" name="bulk_colname" aria-label="批量设置栏目">
+          <option value="">选择栏目…</option>
+          <option value="__clear__">未设（继承整单）</option>
+          {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        </select>
+        <button type="submit" form="rdItemsForm" formaction="{% url 'rd_apply_col' rd.id %}"
+                class="btn-outline theme-secondary btn-sm" id="rdBulkApply" title="把所选栏目设置到已勾选的条目">
+          <i class="bi bi-check2-square me-1" aria-hidden="true"></i>应用到勾选
+        </button>
+        <input type="hidden" name="bulk_ids" id="rdBulkIds" value="">
+        {% if group_mode %}
+          <span class="badge badge-subtle theme-info ms-auto"><i class="bi bi-collection me-1" aria-hidden="true"></i>分组视图：排序请切回平铺</span>
+        {% endif %}
+      </div>
+
       <div class="rd-items-scroll table-responsive">
-        <table class="table table-hover app-table rd-items mb-0">
+        <table class="table table-hover app-table rd-items mb-0{% if group_mode %} rd-items--grouped{% endif %}">
           <thead>
             <tr>
               <th scope="col">#</th>
@@ -107,12 +139,25 @@
               <th scope="col"></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="rdItemsBody">
           {% for row in rows %}
-            <tr class="rd-item" data-iid="{{ row.id }}" id="rd-item-{{ row.id }}">
-              <td class="text-nowrap rd-seq font-tabular-nums">{{ forloop.counter }}</td>
+            {% if row.group_head %}
+              <tr class="rd-group-head">
+                <td colspan="8">
+                  <span class="fw-semibold">{{ row.group_name }}</span>
+                  <span class="badge badge-subtle theme-secondary ms-1">{{ row.group_count }} 条</span>
+                </td>
+              </tr>
+            {% endif %}
+            <tr class="rd-item" data-iid="{{ row.id }}" id="rd-item-{{ row.id }}" data-col="{{ row.effective_colname }}">
+              <td class="text-nowrap rd-seq font-tabular-nums" data-cell="#">
+                <span class="d-inline-flex align-items-center gap-1">
+                  <input type="checkbox" class="check rd-item-cb" value="{{ row.id }}" aria-label="选择第 {{ forloop.counter }} 条">
+                  <span class="rd-seq-num">{{ forloop.counter }}</span>
+                </span>
+              </td>
               {% if 'colname' in enabled_keys %}
-                <td>
+                <td class="rd-col-colname" data-cell="栏目">
                   <select class="form-control form-control-sm rd-in" name="rn_{{ row.id }}_col" aria-label="栏目">
                     <option value=""{% if not row.colname %} selected{% endif %}>{% if rd.colname %}继承：{{ rd.colname }}{% else %}未设栏目{% endif %}</option>
                     {% for name in col_names %}
@@ -125,35 +170,77 @@
                 </td>
               {% endif %}
               {% if 'title' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
-                           value="{{ row.title }}" aria-label="标题" title="节目展示标题；打印时按输出设置自动加前缀"></td>
+                <td class="rd-col-title" data-cell="标题">
+                  <div class="rd-title-wrap">
+                    <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
+                           value="{{ row.title }}" aria-label="标题" title="节目展示标题；打印时按输出设置自动加前缀">
+                    {% if row.title_edited or row.doc_changed or row.doc_deleted %}
+                      <div class="rd-row-flags">
+                        {% if row.title_edited %}
+                          <span class="badge badge-subtle theme-info" title="已手工修改标题；同步稿件时保留">已改</span>
+                        {% endif %}
+                        {% if row.doc_deleted %}
+                          <span class="badge badge-subtle theme-danger" title="稿件已删除或进入回收站，当前保留入单快照">稿件已删除</span>
+                        {% elif row.doc_changed %}
+                          <span class="badge badge-subtle theme-warning"
+                                title="稿件已变化{% if row.doc_status_text %}（{{ row.doc_status_text }}）{% endif %}：{{ row.doc_live_title }}">
+                            稿件已更新
+                          </span>
+                          <button type="submit" form="rdItemsForm" formaction="{% url 'rd_sync_item' rd.id row.id %}"
+                                  class="btn-subtle theme-warning btn-sm rd-sync-btn"
+                                  title="同步稿件当前标题、记者与来源；人工改过的字段保留">
+                            <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>同步
+                          </button>
+                        {% endif %}
+                      </div>
+                    {% endif %}
+                  </div>
+                </td>
               {% endif %}
               {% if 'reporter' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
-                           value="{{ row.reporter }}" aria-label="记者或编辑" placeholder="记者/编辑"></td>
+                <td class="rd-col-reporter" data-cell="记者/编辑">
+                  <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
+                         value="{{ row.reporter }}" aria-label="记者或编辑" placeholder="记者/编辑"
+                         {% if row.reporter_edited %}title="已手工修改；同步稿件时保留"{% endif %}>
+                </td>
               {% endif %}
               {% if 'duration' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in rd-dur font-tabular-nums" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
-                           value="{{ row.duration }}" aria-label="时长" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"></td>
+                <td class="rd-col-duration" data-cell="时长">
+                  <input class="form-control form-control-sm rd-in rd-dur font-tabular-nums{% if row.duration_bad %} is-invalid{% endif %}" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
+                         value="{{ row.duration }}" aria-label="时长" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"
+                         {% if row.duration_bad %}aria-invalid="true"{% endif %}>
+                </td>
               {% endif %}
               {% if 'source' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
-                           value="{{ row.source }}" aria-label="来源" placeholder="标准 / 新媒体"></td>
+                <td class="rd-col-source" data-cell="来源">
+                  <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
+                         value="{{ row.source }}" aria-label="来源" placeholder="标准 / 新媒体"
+                         {% if row.source_edited %}title="已手工修改；同步稿件时保留"{% endif %}>
+                </td>
               {% endif %}
               {% if 'remark' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rem" maxlength="255"
-                           value="{{ row.remark }}" aria-label="备注"></td>
+                <td class="rd-col-remark" data-cell="备注">
+                  <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rem" maxlength="255"
+                         value="{{ row.remark }}" aria-label="备注">
+                </td>
               {% endif %}
-              <td class="text-nowrap">
-                <div class="d-flex align-items-center gap-1">
-                  <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'up' %}"
-                          class="btn-outline theme-secondary btn-sm btn-icon" title="上移" aria-label="上移">
-                    <i class="bi bi-arrow-up" aria-hidden="true"></i>
-                  </button>
-                  <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'down' %}"
-                          class="btn-outline theme-secondary btn-sm btn-icon" title="下移" aria-label="下移">
-                    <i class="bi bi-arrow-down" aria-hidden="true"></i>
-                  </button>
+              <td class="text-nowrap rd-actions-cell" data-cell="操作">
+                <div class="d-flex align-items-center gap-1 rd-row-actions">
+                  {% if not group_mode %}
+                    <button type="button" draggable="true"
+                            class="btn-subtle theme-secondary btn-sm btn-icon rd-drag-handle"
+                            title="拖动排序（也可用上移/下移按钮）" aria-label="拖动排序">
+                      <i class="bi bi-grip-vertical" aria-hidden="true"></i>
+                    </button>
+                    <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'up' %}"
+                            class="btn-outline theme-secondary btn-sm btn-icon" title="上移" aria-label="上移">
+                      <i class="bi bi-arrow-up" aria-hidden="true"></i>
+                    </button>
+                    <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'down' %}"
+                            class="btn-outline theme-secondary btn-sm btn-icon" title="下移" aria-label="下移">
+                      <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                    </button>
+                  {% endif %}
                   <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
                           class="btn-subtle theme-danger btn-sm btn-icon" data-confirm="确认删除该条目？" data-danger
                           title="删除" aria-label="删除">
@@ -204,6 +291,7 @@
           <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ list_url }}">
+            <input type="hidden" name="rd_version" class="rd-version-input" value="{{ rd.version }}">
             <div class="mb-2">
               <label class="form-label" for="rdMetaTitle">标题（必填）</label>
               <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title"
@@ -282,6 +370,7 @@
   <form method="post" action="{% url 'rd_output_settings' rd.id %}">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ list_url }}">
+    <input type="hidden" name="rd_version" class="rd-version-input" value="{{ rd.version }}">
     <div class="dialog-header">
       <h2 class="dialog-title h5" id="rdOutputSettingsLabel">输出设置</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
@@ -319,9 +408,10 @@
   <div class="dialog-body">
     <ol class="mb-3">
       <li><strong>基本信息</strong>：在右侧「串联单信息」面板填写标题、整单栏目、状态、负责人与备注；栏目从栏目字典选择，点击「保存信息」仅保存侧栏信息。</li>
-      <li><strong>加条目</strong>：在左侧条目工作台顶部点击「从稿件库拣选」带出系统稿件，或点击「空白条目」在末尾新增并定位到该行。</li>
-      <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目；操作前会自动保存当前已录入的条目内容。</li>
-      <li><strong>保存与输出</strong>：在表格内直接编辑，完成后点击右上角「保存全部」；打印/导出模板方案在下载菜单的「输出设置」中维护。</li>
+      <li><strong>加条目</strong>：在左侧条目工作台顶部点击「从稿件库拣选」，可按标题、平台、审稿状态、标签、栏目、记者与提交日期筛选，勾选多篇一次加入；也可点击「空白条目」在末尾新增并定位到该行。</li>
+      <li><strong>组织与排序</strong>：勾选条目后可在工具条批量设置栏目；平铺视图可拖动行首手柄或使用上下箭头排序，点击「分组」按栏目归类查看；× 删除条目。操作前会自动保存当前已录入的条目内容。</li>
+      <li><strong>稿件联动</strong>：稿件改题、改记者或审稿状态变化时，条目标题下会提示「稿件已更新」，可单条或批量「同步」；人工改过的标题、记者、来源会保留并标识「已改」。</li>
+      <li><strong>保存与输出</strong>：在表格内直接编辑，完成后点击右上角「保存全部」；打印/导出模板方案在下载菜单的「输出设置」中维护。多人同时编辑时，保存前会校验版本并提示冲突。</li>
     </ol>
     <p class="fg-3 small mb-0">
       条目保存的是节目展示标题，打印前缀由输出设置在打印时生成，不写回标题；稿件条目可修改展示标题，不会改动关联稿件。
@@ -334,25 +424,25 @@
   </div>
 </dialog>
 
-<dialog class="dialog dialog-scrollable app-pick-dialog" id="pickModal" aria-labelledby="pickModalLabel">
+<dialog class="dialog dialog-lg dialog-scrollable app-pick-dialog" id="pickModal" aria-labelledby="pickModalLabel">
   <div class="dialog-header">
     <h2 class="dialog-title h5" id="pickModalLabel">从稿件库拣选</h2>
     <button type="button" class="btn-close" data-close-pick aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <div class="row g-2 mb-2">
-      <div class="col-12 lg:col-5">
+      <div class="col-12 lg:col-4">
         <input class="form-control form-control-sm" type="text" id="pickKw" placeholder="标题关键字（留空＝最新稿件）" aria-label="标题关键字" autocomplete="off">
       </div>
-      <div class="col-6 sm:col-3 lg:col-2">
-        <select class="form-control form-control-sm" id="pickType" aria-label="稿件类型">
-          <option value="">全部类型</option>
+      <div class="col-6 lg:col-2">
+        <select class="form-control form-control-sm" id="pickType" aria-label="稿件平台">
+          <option value="">全部平台</option>
           {% for item in platform_options %}
             <option value="{{ item.code }}">{{ item.label }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="col-6 sm:col-3 lg:col-2">
+      <div class="col-6 lg:col-2">
         <select class="form-control form-control-sm" id="pickStatus" aria-label="审稿状态">
           <option value="">全部状态</option>
           <option value="0">未审</option>
@@ -360,16 +450,70 @@
           <option value="2">未通过</option>
         </select>
       </div>
-      <div class="col-8 sm:col-4 lg:col-auto ms-lg-auto">
-        <button type="button" class="btn-outline theme-secondary btn-sm w-100" id="pickBtn">搜索</button>
+      <div class="col-12 lg:col-4">
+        <select class="form-control form-control-sm" id="pickTag" aria-label="标签筛选">
+          <option value="">全部标签</option>
+          {% if pick_type_tags %}
+            <optgroup label="类型">
+              {% for tag in pick_type_tags %}<option value="{{ tag.id }}">类型：{{ tag.name }}</option>{% endfor %}
+            </optgroup>
+          {% endif %}
+          {% if pick_column_tags %}
+            <optgroup label="栏目">
+              {% for tag in pick_column_tags %}<option value="{{ tag.id }}">栏目：{{ tag.name }}</option>{% endfor %}
+            </optgroup>
+          {% endif %}
+          {% if pick_special_tags %}
+            <optgroup label="专栏">
+              {% for tag in pick_special_tags %}<option value="{{ tag.id }}">专栏：{{ tag.name }}</option>{% endfor %}
+            </optgroup>
+          {% endif %}
+        </select>
+      </div>
+      <div class="col-6 lg:col-2">
+        <select class="form-control form-control-sm" id="pickCol" aria-label="栏目筛选">
+          <option value="">全部栏目</option>
+          {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 lg:col-2">
+        <input class="form-control form-control-sm" type="text" id="pickRep" placeholder="记者姓名" aria-label="记者筛选" autocomplete="off">
+      </div>
+      <div class="col-6 lg:col-2">
+        <input class="form-control form-control-sm" type="date" id="pickFrom" aria-label="提交开始日期">
+      </div>
+      <div class="col-6 lg:col-2">
+        <input class="form-control form-control-sm" type="date" id="pickTo" aria-label="提交结束日期">
+      </div>
+      <div class="col-12 lg:col-auto d-flex gap-1">
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="pickBtn">搜索</button>
+        <button type="button" class="btn-subtle theme-secondary btn-sm" id="pickReset">重置</button>
       </div>
     </div>
+    <div class="rd-pick-toolbar d-flex flex-wrap align-items-center gap-2 mb-2">
+      <label class="mb-0 d-inline-flex align-items-center gap-1">
+        <input type="checkbox" class="check" id="pickAll" aria-label="全选当前结果">
+        <span class="small">全选当前结果</span>
+      </label>
+      <span class="badge badge-subtle theme-info" id="pickSelCount">已选 0 篇</span>
+      <span class="ms-auto d-inline-flex align-items-center gap-1">
+        <label class="form-label mb-0 small fg-3" for="pickAddCol">加入栏目</label>
+        <select class="form-control form-control-sm max-w-14" id="pickAddCol" aria-label="加入栏目">
+          <option value="">继承整单栏目</option>
+          {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        </select>
+      </span>
+      <button type="button" class="btn-solid theme-primary btn-sm" id="pickAddSelected" disabled>
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>加入所选
+      </button>
+    </div>
     <div id="pickList" class="list-group list-group-flush overflow-auto rd-pick-list">
-      <p class="form-text mb-0">点击「加入」带出标题、记者与来源；同一稿件仅保留一条。</p>
+      <p class="form-text mb-0">可按标题、平台、审稿状态、标签、栏目、记者与提交日期筛选；勾选多篇后一次加入。</p>
     </div>
   </div>
   <div class="dialog-footer d-flex align-items-center gap-2">
     <span class="small fg-3" id="pickAdded">本次已加入 0 条</span>
+    <span class="small fg-3 d-none sm:d-inline">已在本单的稿件默认跳过；重复加入时会再次确认。</span>
     <button type="button" class="btn-solid theme-primary btn-sm ms-auto" data-close-pick>完成（刷新表格）</button>
   </div>
 </dialog>
@@ -383,17 +527,33 @@
     var kwInput = document.getElementById('pickKw');
     var typeSel = document.getElementById('pickType');
     var statusSel = document.getElementById('pickStatus');
+    var tagSel = document.getElementById('pickTag');
+    var colSel = document.getElementById('pickCol');
+    var repInput = document.getElementById('pickRep');
+    var fromInput = document.getElementById('pickFrom');
+    var toInput = document.getElementById('pickTo');
+    var addColSel = document.getElementById('pickAddCol');
+    var allCb = document.getElementById('pickAll');
+    var selCountEl = document.getElementById('pickSelCount');
+    var addSelectedBtn = document.getElementById('pickAddSelected');
     var countEl = document.getElementById('pickAdded');
     var openBtn = document.getElementById('pickOpenBtn');
     var pickBase = "{% url 'rd_pick' %}?rd={{ rd.id }}";
-    var addDocUrl = "{% url 'rd_add_doc' rd.id %}";
+    var addDocsUrl = "{% url 'rd_add_docs' rd.id %}";
     var csrf = "{{ csrf_token }}";
     var addedCount = 0;
+    var currentItems = [];
 
     function esc(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+    function setVersion(value) {
+      if (value == null) { return; }
+      document.querySelectorAll('.rd-version-input').forEach(function (el) {
+        el.value = String(value);
+      });
     }
     function openModal() {
       if (!dialog.open) { dialog.showModal(); }
@@ -405,33 +565,73 @@
     function setAddedCount() {
       countEl.textContent = '本次已加入 ' + addedCount + ' 条';
     }
+    function selectedIds() {
+      return Array.prototype.map.call(
+        list.querySelectorAll('.rd-pick-cb:checked:not(:disabled)'),
+        function (cb) { return parseInt(cb.value, 10); }
+      );
+    }
+    function updateSelCount() {
+      var ids = selectedIds();
+      if (selCountEl) { selCountEl.textContent = '已选 ' + ids.length + ' 篇'; }
+      if (addSelectedBtn) { addSelectedBtn.disabled = !ids.length; }
+      var boxes = Array.prototype.slice.call(list.querySelectorAll('.rd-pick-cb:not(:disabled)'));
+      if (allCb) {
+        allCb.checked = boxes.length > 0 && boxes.every(function (cb) { return cb.checked; });
+        allCb.disabled = boxes.length === 0;
+      }
+    }
     function renderItems(items) {
-      if (!items.length) {
+      currentItems = items || [];
+      if (!currentItems.length) {
         list.innerHTML = '<p class="form-text mb-0">没有匹配的稿件。</p>';
+        updateSelCount();
         return;
       }
       var html = '';
-      items.forEach(function (it) {
+      currentItems.forEach(function (it) {
         var typeName = it.platform_name || '';
         var statusName = it.status_text || ({ 0: '未审', 1: '已通过', 2: '未通过' }[it.status] || '未审');
         if (it.review_stale) { statusName += '（审后已改稿）'; }
-        html += '<div class="rd-pick-item list-group-item position-relative px-3' + (it.added ? ' rd-pick-added' : '') + '">' +
+        var tags = (it.tags || []).map(function (t) { return esc(t.name); }).join('、');
+        var others = it.other_rundowns || [];
+        var otherText = '';
+        if (others.length) {
+          otherText = '已在其他单：' + others.slice(0, 2).map(function (o) {
+            return (o.rdate ? o.rdate + ' ' : '') + o.title;
+          }).join('；') + (others.length > 2 ? ' 等' : '');
+        }
+        html += '<div class="rd-pick-item list-group-item px-3' + (it.added ? ' rd-pick-added' : '') + '" data-id="' + it.id + '">' +
+          '<div class="d-flex align-items-start gap-2">' +
+          '<input type="checkbox" class="check rd-pick-cb mt-1" value="' + it.id + '"' +
+          (it.added ? ' disabled' : '') + ' aria-label="选择稿件 ' + esc(it.title) + '">' +
+          '<div class="flex-grow-1 min-w-0">' +
           '<div class="rd-pick-title fw-semibold text-break">' + esc(it.title) + '</div>' +
           '<div class="rd-pick-meta small fg-3 mt-1">' + esc(typeName) + ' · ' + esc(statusName) + ' · ' + esc(it.rep || '未知记者') +
-          (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id + '</div>' +
+          (it.date ? ' · ' + esc(it.date) : '') + ' · #' + it.id +
+          (tags ? ' · 标签：' + tags : '') + '</div>' +
+          (otherText ? '<div class="small fg-3 mt-1"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>' + esc(otherText) + '</div>' : '') +
+          '</div>' +
           (it.added
-            ? '<span class="badge badge-subtle theme-success">已在单中</span>'
-            : '<button type="button" class="btn-solid theme-primary btn-sm rd-pick-add position-absolute top-50 end-0 translate-middle-y" data-id="' + it.id + '">加入</button>') +
-          '</div>';
+            ? '<span class="badge badge-subtle theme-success align-self-center">已在单中</span>'
+            : '<button type="button" class="btn-outline theme-primary btn-sm rd-pick-add align-self-center" data-id="' + it.id + '">加入</button>') +
+          '</div></div>';
       });
       list.innerHTML = html;
+      updateSelCount();
     }
     function loadPick() {
       list.innerHTML = '<p class="form-text mb-0">正在搜索…</p>';
-      var url = pickBase + '&kw=' + encodeURIComponent(kwInput.value.trim()) +
-        '&platform=' + encodeURIComponent(typeSel.value) +
-        '&status=' + encodeURIComponent(statusSel ? statusSel.value : '');
-      fetch(url, { cache: 'no-store' })
+      var params = new URLSearchParams();
+      params.set('kw', kwInput.value.trim());
+      params.set('platform', typeSel.value);
+      params.set('status', statusSel ? statusSel.value : '');
+      if (tagSel) { params.set('tag', tagSel.value); }
+      if (colSel) { params.set('col', colSel.value); }
+      if (repInput) { params.set('rep', repInput.value.trim()); }
+      if (fromInput && fromInput.value) { params.set('from', fromInput.value); }
+      if (toInput && toInput.value) { params.set('to', toInput.value); }
+      fetch(pickBase + '&' + params.toString(), { cache: 'no-store' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data || !data.ok) { throw new Error(data && data.msg ? data.msg : '搜索失败'); }
@@ -441,30 +641,52 @@
           list.innerHTML = '<p class="form-text fg-danger mb-0">' + esc(err.message) + '</p>';
         });
     }
-    function addDoc(id, btn) {
-      btn.disabled = true;
-      btn.textContent = '加入中…';
+    function postAdd(ids, allowDup, triggerBtn) {
+      if (!ids.length) { return Promise.resolve(); }
+      if (triggerBtn) { triggerBtn.disabled = true; }
       var body = new URLSearchParams();
-      body.append('doc_id', String(id));
-      fetch(addDocUrl, {
+      body.set('doc_ids', ids.join(','));
+      if (allowDup) { body.set('allow_dup', '1'); }
+      if (addColSel && addColSel.value) { body.set('colname', addColSel.value); }
+      var verInput = document.querySelector('#rdItemsForm .rd-version-input');
+      if (verInput) { body.set('rd_version', verInput.value); }
+      return fetch(addDocsUrl, {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString()
       })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data || !data.ok) { throw new Error(data && data.msg ? data.msg : '加入失败'); }
-          if (!data.dup) { addedCount += 1; setAddedCount(); }
-          var item = btn.closest('.rd-pick-item');
-          if (item) {
-            item.classList.add('rd-pick-added');
-            btn.outerHTML = '<span class="badge badge-subtle theme-success">已在单中</span>';
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); })
+        .then(function (res) {
+          var data = res.data || {};
+          if (res.status === 409 || data.conflict) {
+            if (window.uiToast) { uiToast(data.msg || '串联单已被他人修改，请刷新页面后重试', 'is-danger'); }
+            setTimeout(function () { window.location.reload(); }, 1200);
+            return null;
           }
+          if (!res.ok || !data.ok) { throw new Error(data.msg || '加入失败'); }
+          if (data.version != null) { setVersion(data.version); }
+          var addedIds = data.added_ids || [];
+          if (data.added) { addedCount += data.added; setAddedCount(); }
+          var dupIds = data.duplicated_ids || [];
+          if (dupIds.length && !allowDup) {
+            if (window.confirm('有 ' + dupIds.length + ' 篇已在单中，是否仍要重复加入？')) {
+              return postAdd(dupIds, true);
+            }
+          }
+          if (addedIds.length) {
+            addedIds.forEach(function (id) {
+              currentItems.forEach(function (it) { if (it.id === id) { it.added = true; } });
+            });
+            renderItems(currentItems);
+          }
+          if (window.uiToast && data.added) { uiToast('已加入 ' + data.added + ' 篇', 'is-success'); }
+          return null;
         })
         .catch(function (err) {
-          btn.disabled = false;
-          btn.textContent = '加入';
-          if (window.uiToast) { uiToast(err.message, 'is-danger'); }
+          if (window.uiToast) { uiToast((err && err.message) || '加入失败', 'is-danger'); }
+        })
+        .finally(function () {
+          if (triggerBtn) { triggerBtn.disabled = false; }
         });
     }
 
@@ -484,11 +706,43 @@
       }
     });
     document.getElementById('pickBtn').addEventListener('click', loadPick);
+    var resetBtn = document.getElementById('pickReset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        [kwInput, repInput, fromInput, toInput].forEach(function (el) { if (el) { el.value = ''; } });
+        [typeSel, statusSel, tagSel, colSel].forEach(function (el) { if (el) { el.value = ''; } });
+        loadPick();
+      });
+    }
     kwInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadPick(); } });
+    if (repInput) {
+      repInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadPick(); } });
+    }
+    [typeSel, statusSel, tagSel, colSel, fromInput, toInput].forEach(function (el) {
+      if (el) { el.addEventListener('change', loadPick); }
+    });
+    if (allCb) {
+      allCb.addEventListener('change', function () {
+        list.querySelectorAll('.rd-pick-cb:not(:disabled)').forEach(function (cb) {
+          cb.checked = allCb.checked;
+        });
+        updateSelCount();
+      });
+    }
+    list.addEventListener('change', function (e) {
+      if (e.target && e.target.classList && e.target.classList.contains('rd-pick-cb')) {
+        updateSelCount();
+      }
+    });
+    if (addSelectedBtn) {
+      addSelectedBtn.addEventListener('click', function () {
+        postAdd(selectedIds(), false, addSelectedBtn);
+      });
+    }
     list.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.rd-pick-add') : null;
       if (!btn) { return; }
-      addDoc(parseInt(btn.getAttribute('data-id'), 10), btn);
+      postAdd([parseInt(btn.getAttribute('data-id'), 10)], false, btn);
     });
   })();
 </script>
@@ -541,6 +795,11 @@
           if (!res.ok || !res.data || !res.data.ok) {
             throw new Error((res.data && res.data.msg) || '保存失败');
           }
+          if (res.data.version != null) {
+            document.querySelectorAll('.rd-version-input').forEach(function (el) {
+              el.value = String(res.data.version);
+            });
+          }
           if (window.uiToast) { uiToast('基本信息已保存', 'is-success'); }
         })
         .catch(function (err) {
@@ -562,6 +821,88 @@
     setTimeout(function () { row.classList.remove('rd-focus'); }, 1800);
     var input = row.querySelector('input.rd-in:not([readonly])');
     if (input) { input.focus({ preventScroll: true }); }
+  })();
+</script>
+<script>
+  /* 批量设置栏目：把已勾选条目 id 写入隐藏字段，提交到 rd_apply_col。 */
+  (function () {
+    var btn = document.getElementById('rdBulkApply');
+    var colSel = document.getElementById('rdBulkCol');
+    var idsInput = document.getElementById('rdBulkIds');
+    if (!btn || !colSel || !idsInput) { return; }
+    btn.addEventListener('click', function (e) {
+      var ids = Array.prototype.map.call(
+        document.querySelectorAll('.rd-item-cb:checked'),
+        function (cb) { return cb.value; }
+      );
+      if (!ids.length) {
+        e.preventDefault();
+        if (window.uiToast) { uiToast('请先勾选要设置栏目的条目', 'is-warning'); }
+        return;
+      }
+      if (!colSel.value) {
+        e.preventDefault();
+        if (window.uiToast) { uiToast('请选择要设置的栏目', 'is-warning'); }
+        return;
+      }
+      idsInput.value = ids.join(',');
+    });
+  })();
+</script>
+<script>
+  /* 平铺视图拖动排序：调整 DOM 后同步 rowOrder 与序号，点击「保存全部」落盘。 */
+  (function () {
+    var tbody = document.getElementById('rdItemsBody');
+    var form = document.getElementById('rdItemsForm');
+    if (!tbody || !form) { return; }
+    if (document.querySelector('.rd-items--grouped')) { return; }
+    var dragRow = null;
+
+    function updateOrder() {
+      var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr.rd-item'));
+      var orderInput = form.querySelector('input[name="rowOrder"]');
+      if (orderInput) {
+        orderInput.value = rows.map(function (row) {
+          return row.getAttribute('data-iid');
+        }).join(',');
+      }
+      rows.forEach(function (row, index) {
+        var num = row.querySelector('.rd-seq-num');
+        if (num) { num.textContent = String(index + 1); }
+      });
+    }
+
+    tbody.addEventListener('dragstart', function (e) {
+      var handle = e.target.closest ? e.target.closest('.rd-drag-handle') : null;
+      if (!handle) { return; }
+      var row = handle.closest('tr.rd-item');
+      if (!row) { return; }
+      dragRow = row;
+      row.classList.add('rd-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', row.getAttribute('data-iid')); } catch (err) { /* ignore */ }
+      }
+    });
+    tbody.addEventListener('dragover', function (e) {
+      if (!dragRow) { return; }
+      var target = e.target.closest ? e.target.closest('tr.rd-item') : null;
+      if (!target || target === dragRow) { return; }
+      e.preventDefault();
+      var rect = target.getBoundingClientRect();
+      var after = (e.clientY - rect.top) > rect.height / 2;
+      tbody.insertBefore(dragRow, after ? target.nextSibling : target);
+    });
+    tbody.addEventListener('drop', function (e) {
+      if (dragRow) { e.preventDefault(); }
+    });
+    tbody.addEventListener('dragend', function () {
+      if (!dragRow) { return; }
+      dragRow.classList.remove('rd-dragging');
+      dragRow = null;
+      updateOrder();
+      if (window.uiToast) { uiToast('顺序已调整，点击「保存全部」生效', 'is-info'); }
+    });
   })();
 </script>
 {% endblock %}
