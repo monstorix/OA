@@ -182,10 +182,16 @@ def _save_posted_items(request, rd_id: int) -> int:
     form = RundownSaveItemsForm(request.POST)
     if not form.is_valid():
         return 0
-    existing = set(
-        RundownItem.objects.filter(rundown_id=rd_id).values_list("id", flat=True)
-    )
-    order = [item_id for item_id in form.cleaned_data["rowOrder"] if item_id in existing]
+    existing_rows = {
+        row["id"]: row
+        for row in RundownItem.objects.filter(rundown_id=rd_id).values(
+            "id", "source", "remark"
+        )
+    }
+    order = [
+        item_id for item_id in form.cleaned_data["rowOrder"]
+        if item_id in existing_rows
+    ]
     if not order:
         return 0
     saved = 0
@@ -196,6 +202,16 @@ def _save_posted_items(request, rd_id: int) -> int:
             item_form = form.item_form(item_id)
             item_form.is_valid()
             values = item_form.cleaned_data
+            old = existing_rows.get(item_id) or {}
+            # 来源/备注已从编单主表移出，提交未携带时保留原值，避免误清空
+            source = (
+                values["source"] if f"rn_{item_id}_src" in request.POST
+                else old.get("source", "")
+            )
+            remark = (
+                values["remark"] if f"rn_{item_id}_rem" in request.POST
+                else old.get("remark", "")
+            )
             items.append(RundownItem(
                 pk=item_id,
                 rundown_id=rd_id,
@@ -204,8 +220,8 @@ def _save_posted_items(request, rd_id: int) -> int:
                 reporter=values["reporter"],
                 duration=values["duration"],
                 planned_duration_seconds=_planned_seconds(values["duration"]),
-                source=values["source"],
-                remark=values["remark"],
+                source=source,
+                remark=remark,
                 sortno=seq,
                 updated_at=now,
             ))
@@ -376,6 +392,7 @@ def rd_edit(request, rd_id: int):
         "syncedall": "已同步有变更的稿件条目。",
         "syncsame": "条目已与稿件保持一致，无需同步。",
         "docmissing": "稿件已删除或不在可见范围内，无法同步。",
+        "extra": "打印补充信息已保存。",
         "conflict": "串联单已被他人修改，本次未保存。请刷新页面后重新编辑。",
     }
     owner_options = list(
@@ -400,6 +417,7 @@ def rd_edit(request, rd_id: int):
             "doc_changed_count": doc_changed_count,
             "row_order": row_order,
             "enabled_keys": enabled,
+            "column_count": len(enabled) + 2,
             "col_labels": COL_LABELS,
             "total_duration": _duration_human(total_seconds),
             "bad_duration": bad_count,
@@ -885,6 +903,33 @@ def rd_output_settings(request, rd_id: int):
     Rundown.objects.filter(pk=rd_id).update(template_code=code)
     _bump_version(rd_id)
     return _edit_redirect(rd_id, request, "outset")
+
+
+@require_POST
+@login_required
+def rd_item_extra(request, rd_id: int):
+    """保存单条条目的打印补充信息（来源/备注），不把它们挤进编单主表。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
+    _save_posted_items(request, rd_id)
+    item_id = to_int(request.POST.get("extra_item_id"), 0)
+    item = RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).first()
+    if item is None:
+        return _edit_redirect(rd_id, request)
+    source = (request.POST.get("extra_source") or "").strip()[:100]
+    remark = (request.POST.get("extra_remark") or "").strip()[:255]
+    now = datetime.now()
+    RundownItem.objects.filter(pk=item.id).update(
+        source=source, remark=remark, updated_at=now
+    )
+    _bump_version(rd_id, now)
+    return _edit_redirect(rd_id, request, "extra", focus=item.id)
 
 
 @require_POST

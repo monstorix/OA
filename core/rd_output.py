@@ -51,7 +51,7 @@ from core.rd_projection import build_items, build_source
 from core.rd_templates import resolve_for, text_patterns_for_rundown
 from core.rd_common import (
     COL_LABELS,
-    EDIT_KEYS,
+    PRINT_EXTRA_KEYS,
     _duration_human,
     _duration_sum,
     _head_text,
@@ -185,7 +185,8 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
     rows = _item_rows(rundown)
     items = build_items(rundown, rows)
     total_seconds, _bad = _duration_sum(rows)
-    columns = EDIT_KEYS
+    # 内置表格是打印/导出成品，仍保留来源与备注列（编排主表不再展示）
+    columns = ["colname", "title", "reporter", "duration", *PRINT_EXTRA_KEYS]
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "串联单"

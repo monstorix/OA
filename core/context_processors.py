@@ -44,7 +44,7 @@ NAV_SECTIONS = (
             ("rd_list", "播出串联单", "bi-list-ol",
              {"rd_list", "rd_edit", "rd_print", "rd_pdf", "rd_create", "rd_delete", "rd_meta",
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_add_docs",
-              "rd_save_items", "rd_delete_item", "rd_sync_item", "rd_sync_all",
+              "rd_save_items", "rd_item_extra", "rd_delete_item", "rd_sync_item", "rd_sync_all",
               "rd_move_item", "rd_pick", "rd_options",
               "rd_append_docs", "rd_export", "rd_text", "rd_xlsx"},
              ("rundown.use", "rundown.edit")),

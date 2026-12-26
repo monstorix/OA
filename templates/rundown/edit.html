@@ -143,13 +143,15 @@
           {% for row in rows %}
             {% if row.group_head %}
               <tr class="rd-group-head">
-                <td colspan="8">
+                <td colspan="{{ column_count }}">
                   <span class="fw-semibold">{{ row.group_name }}</span>
                   <span class="badge badge-subtle theme-secondary ms-1">{{ row.group_count }} 条</span>
                 </td>
               </tr>
             {% endif %}
-            <tr class="rd-item" data-iid="{{ row.id }}" id="rd-item-{{ row.id }}" data-col="{{ row.effective_colname }}">
+            <tr class="rd-item" data-iid="{{ row.id }}" id="rd-item-{{ row.id }}"
+                data-col="{{ row.effective_colname }}"
+                data-source="{{ row.source }}" data-remark="{{ row.remark }}" data-title="{{ row.title }}">
               <td class="text-nowrap rd-seq font-tabular-nums" data-cell="#">
                 <span class="d-inline-flex align-items-center gap-1">
                   <input type="checkbox" class="check rd-item-cb" value="{{ row.id }}" aria-label="选择第 {{ forloop.counter }} 条">
@@ -211,19 +213,6 @@
                          {% if row.duration_bad %}aria-invalid="true"{% endif %}>
                 </td>
               {% endif %}
-              {% if 'source' in enabled_keys %}
-                <td class="rd-col-source" data-cell="来源">
-                  <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_src" maxlength="100"
-                         value="{{ row.source }}" aria-label="来源" placeholder="标准 / 新媒体"
-                         {% if row.source_edited %}title="已手工修改；同步稿件时保留"{% endif %}>
-                </td>
-              {% endif %}
-              {% if 'remark' in enabled_keys %}
-                <td class="rd-col-remark" data-cell="备注">
-                  <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rem" maxlength="255"
-                         value="{{ row.remark }}" aria-label="备注">
-                </td>
-              {% endif %}
               <td class="text-nowrap rd-actions-cell" data-cell="操作">
                 <div class="d-flex align-items-center gap-1 rd-row-actions">
                   {% if not group_mode %}
@@ -241,6 +230,10 @@
                       <i class="bi bi-arrow-down" aria-hidden="true"></i>
                     </button>
                   {% endif %}
+                  <button type="button" class="btn-subtle theme-secondary btn-sm btn-icon rd-extra-open"
+                          data-iid="{{ row.id }}" title="打印补充（来源/备注）" aria-label="打印补充（来源/备注）">
+                    <i class="bi bi-card-text" aria-hidden="true"></i>
+                  </button>
                   <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
                           class="btn-subtle theme-danger btn-sm btn-icon" data-confirm="确认删除该条目？" data-danger
                           title="删除" aria-label="删除">
@@ -256,7 +249,7 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="8" class="p-0">{% include "partials/empty_state.html" with compact=True icon="bi-list-check" title="暂无条目" desc="请点击「从稿件库拣选」加入系统稿件，或点击「空白条目」后行内录入。" %}</td></tr>
+            <tr><td colspan="{{ column_count }}" class="p-0">{% include "partials/empty_state.html" with compact=True icon="bi-list-check" title="暂无条目" desc="请点击「从稿件库拣选」加入系统稿件，或点击「空白条目」后行内录入。" %}</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -411,6 +404,7 @@
       <li><strong>加条目</strong>：在左侧条目工作台顶部点击「从稿件库拣选」，可按标题、平台、审稿状态、标签、栏目、记者与提交日期筛选，勾选多篇一次加入；也可点击「空白条目」在末尾新增并定位到该行。</li>
       <li><strong>组织与排序</strong>：勾选条目后可在工具条批量设置栏目；平铺视图可拖动行首手柄或使用上下箭头排序，点击「分组」按栏目归类查看；× 删除条目。操作前会自动保存当前已录入的条目内容。</li>
       <li><strong>稿件联动</strong>：稿件改题、改记者或审稿状态变化时，条目标题下会提示「稿件已更新」，可单条或批量「同步」；人工改过的标题、记者、来源会保留并标识「已改」。</li>
+      <li><strong>打印补充</strong>：来源与备注只服务于打印/导出与手抄提示，不在主表占列；点击行尾的「打印补充」按钮按条目维护，系统稿件来源留空时自动取稿件平台。</li>
       <li><strong>保存与输出</strong>：在表格内直接编辑，完成后点击右上角「保存全部」；打印/导出模板方案在下载菜单的「输出设置」中维护。多人同时编辑时，保存前会校验版本并提示冲突。</li>
     </ol>
     <p class="fg-3 small mb-0">
@@ -515,6 +509,42 @@
     <span class="small fg-3" id="pickAdded">本次已加入 0 条</span>
     <span class="small fg-3 d-none sm:d-inline">已在本单的稿件默认跳过；重复加入时会再次确认。</span>
     <button type="button" class="btn-solid theme-primary btn-sm ms-auto" data-close-pick>完成（刷新表格）</button>
+  </div>
+</dialog>
+
+{# 来源/备注属于打印与手抄补充，不再占用编单主表列，改为条目级「打印补充」弹窗 #}
+<dialog class="dialog dialog-scrollable" id="rdExtraDialog" aria-labelledby="rdExtraLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="rdExtraLabel">打印补充信息</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <p class="small fg-3 mb-3">
+      来源与备注只用于打印、导出与手抄提示，不参与节目编排；系统稿件来源留空时自动取稿件平台。
+    </p>
+    <input type="hidden" name="extra_item_id" id="rdExtraItemId" form="rdItemsForm" value="">
+    <div class="mb-2">
+      <label class="form-label" for="rdExtraTitle">条目</label>
+      <input class="form-control form-control-sm" id="rdExtraTitle" type="text" readonly>
+    </div>
+    <div class="mb-2">
+      <label class="form-label" for="rdExtraSource">来源（打印/导出）</label>
+      <input class="form-control form-control-sm" id="rdExtraSource" name="extra_source"
+             form="rdItemsForm" maxlength="100"
+             placeholder="留空自动取稿件平台；自拟条目可填 本台 / 新媒体">
+    </div>
+    <div class="mb-0">
+      <label class="form-label" for="rdExtraRemark">备注（打印/手抄提示）</label>
+      <input class="form-control form-control-sm" id="rdExtraRemark" name="extra_remark"
+             form="rdItemsForm" maxlength="255" placeholder="如：头条 / 口播 / 需手抄">
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <button type="submit" form="rdItemsForm" formaction="{% url 'rd_item_extra' rd.id %}"
+            class="btn-solid theme-primary btn-sm">
+      <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存补充信息
+    </button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
   </div>
 </dialog>
 {% endblock %}
@@ -902,6 +932,29 @@
       dragRow = null;
       updateOrder();
       if (window.uiToast) { uiToast('顺序已调整，点击「保存全部」生效', 'is-info'); }
+    });
+  })();
+</script>
+<script>
+  /* 打印补充弹窗：来源/备注从编单主表移出，按条目在弹窗中维护。 */
+  (function () {
+    var dialog = document.getElementById('rdExtraDialog');
+    if (!dialog) { return; }
+    var idInput = document.getElementById('rdExtraItemId');
+    var titleInput = document.getElementById('rdExtraTitle');
+    var sourceInput = document.getElementById('rdExtraSource');
+    var remarkInput = document.getElementById('rdExtraRemark');
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.rd-extra-open') : null;
+      if (!btn) { return; }
+      var iid = btn.getAttribute('data-iid');
+      var row = document.querySelector('tr.rd-item[data-iid="' + parseInt(iid, 10) + '"]');
+      if (!row) { return; }
+      idInput.value = iid;
+      titleInput.value = row.getAttribute('data-title') || '';
+      sourceInput.value = row.getAttribute('data-source') || '';
+      remarkInput.value = row.getAttribute('data-remark') || '';
+      if (!dialog.open) { dialog.showModal(); }
     });
   })();
 </script>

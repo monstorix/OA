@@ -21,6 +21,11 @@ urlpatterns = [
     path("<int:rd_id>/items/add-docs/", rd_edit.rd_add_docs, name="rd_add_docs"),
     path("<int:rd_id>/items/save/", rd_edit.rd_save_items, name="rd_save_items"),
     path(
+        "<int:rd_id>/items/extra/",
+        rd_edit.rd_item_extra,
+        name="rd_item_extra",
+    ),
+    path(
         "<int:rd_id>/items/<int:item_id>/sync/",
         rd_edit.rd_sync_item,
         name="rd_sync_item",

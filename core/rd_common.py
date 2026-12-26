@@ -29,7 +29,9 @@ COL_LABELS = {
     "remark": "备注",
 }
 
-EDIT_KEYS = ["colname", "title", "reporter", "duration", "source", "remark"]
+# 编单主表只保留节目编排字段；来源/备注是打印与手抄补充，走「打印补充」独立弹窗维护
+EDIT_KEYS = ["colname", "title", "reporter", "duration"]
+PRINT_EXTRA_KEYS = ["source", "remark"]
 
 RUNDOWN_STATUS_OPTIONS = [
     (0, "草稿", "secondary", "bi-pencil"),

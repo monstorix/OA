@@ -705,6 +705,55 @@ def test_rundown_group_view_and_append_docs_options(editor_client, db):
     assert [item.id for item in items[1:]] == [special.id, inherit.id]
 
 
+def test_rundown_edit_moves_source_remark_to_extra_dialog(editor_client, db):
+    """来源/备注从编单主表移出，通过「打印补充」弹窗维护；主表保存不误清空。"""
+    rd = _make("打印补充单", date(2026, 11, 11))
+    item = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=1, title="条目", reporter="记者",
+        duration="1:00", source="旧来源", remark="旧备注",
+    )
+    html = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert 'aria-label="来源"' not in html
+    assert 'aria-label="备注"' not in html
+    assert "打印补充" in html and 'id="rdExtraDialog"' in html
+    assert 'name="rn_%d_src"' % item.id in html
+    assert 'name="rn_%d_rem"' % item.id in html
+
+    saved = editor_client.post("/rundown/%d/items/save/" % rd.id, {
+        "rowOrder": str(item.id),
+        "rn_%d_col" % item.id: "",
+        "rn_%d_title" % item.id: "条目改",
+        "rn_%d_rep" % item.id: "记者",
+        "rn_%d_dur" % item.id: "1:30",
+    })
+    assert saved.status_code == 302
+    item.refresh_from_db()
+    assert item.title == "条目改"
+    assert item.source == "旧来源" and item.remark == "旧备注"
+
+    extra = editor_client.post("/rundown/%d/items/extra/" % rd.id, {
+        "rowOrder": str(item.id),
+        "rn_%d_col" % item.id: "",
+        "rn_%d_title" % item.id: "条目改",
+        "rn_%d_rep" % item.id: "记者",
+        "rn_%d_dur" % item.id: "1:30",
+        "extra_item_id": str(item.id),
+        "extra_source": "新媒体",
+        "extra_remark": "手抄提示",
+    })
+    assert extra.status_code == 302
+    item.refresh_from_db()
+    assert item.source == "新媒体" and item.remark == "手抄提示"
+
+    from openpyxl import load_workbook
+
+    xlsx = editor_client.get("/rundown/%d/xlsx/" % rd.id)
+    assert xlsx.status_code == 200
+    sheet = load_workbook(BytesIO(xlsx.content)).active
+    headers = [cell.value for cell in sheet[3]]
+    assert "来源" in headers and "备注" in headers
+
+
 def test_docs_list_filter_by_rundown_linkage(editor_client, db):
     """P2：稿件库可按是否已入串联单筛选。"""
     linked = Doc.objects.create(
