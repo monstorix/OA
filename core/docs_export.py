@@ -406,13 +406,17 @@ def _doc_tokens(doc: Doc, users: dict[int, str], snapshot=None) -> dict[str, str
     reporter = "、".join([name for name in [main_name, *coops] if name])
     type_name = ""
     columns: list[str] = []
+    specials: list[str] = []
     for tag in tag_map([doc.id]).get(doc.id, []):
         kind = int(tag.get("kind") or 3)
         name = tag.get("name") or ""
         if kind == 2 and not type_name:
             type_name = name
-        elif kind != 1 and name:
+        elif kind == 4 and name:
             columns.append(name)
+        elif kind == 3 and name:
+            specials.append(name)
+    columns = columns or specials
     gjdate = _fmt_play_date(doc.play_at) or ""
     subdate = _fmt_datetime(doc.submitted_at) or ""
     status = review_service.basic_state(doc, snapshot)["status_text"]

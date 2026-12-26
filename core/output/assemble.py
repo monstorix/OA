@@ -27,14 +27,17 @@ WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五"
 def _tag_parts(tags: list[dict]) -> tuple[str, str]:
     type_name = ""
     columns: list[str] = []
+    specials: list[str] = []
     for tag in tags:
         kind = int(tag.get("kind") or 3)
         name = tag.get("name") or ""
         if kind == 2 and not type_name:
             type_name = name
-        elif kind != 1 and name:
+        elif kind == 4 and name:
             columns.append(name)
-    return type_name, "、".join(columns)
+        elif kind == 3 and name:
+            specials.append(name)
+    return type_name, "、".join(columns or specials)
 
 
 def _doc_meta(doc: Doc, users: dict[int, str], collabs: dict[int, dict],

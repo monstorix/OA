@@ -268,10 +268,15 @@ class LoginAttempt(models.Model):
 
 
 class Tag(models.Model):
-    """标签：kind 1=平台 2=类型 3=专栏。"""
+    """标签：kind 1=平台 2=类型 3=专栏（短期集中报道） 4=栏目（长期节目栏目）。"""
+
+    KIND_PLATFORM = 1
+    KIND_TYPE = 2
+    KIND_SPECIAL = 3
+    KIND_COLUMN = 4
 
     id = models.AutoField(primary_key=True)
-    name = models.CharField(max_length=50, unique=True)
+    name = models.CharField(max_length=50)
     color = models.CharField(max_length=7, default="#E5ECF9")
     kind = models.SmallIntegerField(default=3)
 
@@ -279,6 +284,11 @@ class Tag(models.Model):
         managed = True
         db_table = "tags"
         ordering = ["kind", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "kind"], name="uniq_tag_name_kind"
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name or f"#{self.id}"
@@ -465,22 +475,35 @@ class TagRule(models.Model):
 
 
 class Rundown(models.Model):
-    """播出串联单。"""
+    """播出串联单（节目编排单）。"""
+
+    STATUS_DRAFT = 0
+    STATUS_EDITING = 1
+    STATUS_FINALIZED = 2
+    STATUS_BROADCAST = 3
+    STATUS_ARCHIVED = 4
 
     id = models.AutoField(primary_key=True)
     rdate = models.DateField()
     title = models.CharField(max_length=100, default="")
-    status = models.SmallIntegerField(default=0)
+    status = models.SmallIntegerField(default=STATUS_DRAFT)
     creator = models.ForeignKey(
         OAUser, null=True, blank=True, on_delete=models.SET_NULL,
         db_column="creator_id", related_name="+",
     )
     creator_name = models.CharField(max_length=20, default="")
+    owner = models.ForeignKey(
+        OAUser, null=True, blank=True, on_delete=models.SET_NULL,
+        db_column="owner_id", related_name="+",
+    )
+    owner_name = models.CharField(max_length=20, default="")
     create_time = NaiveDateTimeField()
     mod_time = NaiveDateTimeField(null=True, blank=True)
+    finalized_at = NaiveDateTimeField(null=True, blank=True)
+    finalized_by_name = models.CharField(max_length=20, default="")
     remark = models.CharField(max_length=255, default="")
     colname = models.CharField(max_length=50, default="")
-    # 输出模板方案（FormType.code）；为空表示走栏目/全局回退。
+    # 输出模板方案（FormType.code）；作为输出设置保留，编排主表单不再展示。
     template_code = models.CharField(max_length=20, blank=True, default="", db_index=True)
 
     class Meta:
@@ -512,8 +535,10 @@ class RundownItem(models.Model):
     title = models.CharField(max_length=200, default="")
     reporter = models.CharField(max_length=100, default="")
     duration = models.CharField(max_length=20, default="")
+    planned_duration_seconds = models.IntegerField(null=True, blank=True)
     source = models.CharField(max_length=100, default="")
     remark = models.CharField(max_length=255, default="")
+    updated_at = NaiveDateTimeField(null=True, blank=True)
 
     class Meta:
         managed = True
@@ -525,12 +550,16 @@ class RundownItem(models.Model):
 
 
 class RundownCol(models.Model):
-    """栏目字典；template_code 指向 source=rundown 的模板方案。"""
+    """栏目主数据；与 Tag(kind=4 栏目) 同源，template_code 指向默认输出方案。"""
 
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=50, unique=True)
     sortno = models.IntegerField(default=0)
     template_code = models.CharField(max_length=20, blank=True, default="")
+    tag = models.OneToOneField(
+        Tag, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="rundown_column",
+    )
 
     class Meta:
         managed = True

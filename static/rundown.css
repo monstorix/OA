@@ -24,6 +24,8 @@
 }
 /* 多列行内输入保留可读最小宽度：宽屏铺满，窄屏在表格容器内横向滚动而非挤扁 */
 .rd-items { min-width: 46rem; }
+/* 条目栏目为下拉选择，保留足够宽度显示“继承：栏目名”完整文本 */
+.rd-items select.rd-in { min-width: 8rem; }
 .rd-workbench-head {
   display: flex;
   flex-wrap: wrap;

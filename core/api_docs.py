@@ -382,13 +382,13 @@ def openapi(request):
                     "summary": "读取标签字典",
                     "description": (
                         "供客户端做筛选下拉；只返回 `id/name/kind`，不暴露颜色等站内展示字段。"
-                        "`kind`：1 平台 / 2 类型 / 3 专栏。token 的 `data_scope.docs` 受限时，"
+                        "`kind`：1 平台 / 2 类型 / 3 专栏 / 4 栏目。token 的 `data_scope.docs` 受限时，"
                         "只返回可见范围内的标签。"
                     ),
                     "operationId": "listTags",
                     "x-oa-scopes": [SCOPE_DOCS_READ],
                     "parameters": [
-                        _param("kind", "query", "1 平台 / 2 类型 / 3 专栏", schema={"type": "integer", "enum": [1, 2, 3]}, example=3),
+                        _param("kind", "query", "1 平台 / 2 类型 / 3 专栏 / 4 栏目", schema={"type": "integer", "enum": [1, 2, 3, 4]}, example=3),
                     ],
                     "responses": {
                         "200": _ok("TagListResponse", example={

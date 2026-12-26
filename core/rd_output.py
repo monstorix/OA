@@ -22,7 +22,6 @@ from django.views.decorators.http import require_http_methods
 from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.print_corrections import (
-    RUNDOWN_ITEM_FIELDS,
     VERSION as CORRECTION_VERSION,
     PayloadError,
     decode as decode_corrections,
@@ -40,7 +39,7 @@ from core.http_utils import (
     pdf_stage_response,
 )
 from core.models import Rundown
-from core.output import assemble, html as html_layout
+from core.output import html as html_layout
 from core.output.docx import DocxTemplateError, build_builtin_docx
 from core.output.merge import merge_docx
 from core.output.packaging import ArchiveEntry, zip_entries
@@ -48,6 +47,7 @@ from core.output.pipeline import render_docx, render_xlsx_table
 from core.output.sources import Source
 from core.output.templates import RESERVE_KEEP, norm_reserve_policy
 from core.output.xml_text import xml_text
+from core.rd_projection import build_items, build_source
 from core.rd_templates import resolve_for, text_patterns_for_rundown
 from core.rd_common import (
     COL_LABELS,
@@ -65,8 +65,6 @@ logger = logging.getLogger("oa.templates")
 
 MAX_EXPORT = 50
 
-WEEKDAY_NAMES = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
-
 
 def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
                        use_builtin: bool = False,
@@ -77,113 +75,46 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
 
     ``path`` 可由批量导出传入指定模板；为 None 时读取默认模板与预留行策略。
     ``overrides`` 是打印校订层（抬头 ``h`` + 条目 ``i``），只影响本次渲染；
-    时长合计会按校订后的条目重新计算。
+    标题前缀、时长格式、来源兜底等由 ``core.rd_projection`` 统一计算。
     """
     if path is None:
         path, reserve_policy = resolve_for(rd, "docx")
     reserve_policy = norm_reserve_policy(reserve_policy)
     if path is None and not use_builtin:
         return None
-    rows = _item_rows(rd) if rows is None else rows
-    corrections = overrides or {}
-    head_corrections = corrections.get("h") or {}
-    item_corrections = corrections.get("i") or {}
-    if item_corrections:
-        rows = [dict(row) for row in rows]
-        for row in rows:
-            for field, value in (item_corrections.get(str(row["id"])) or {}).items():
-                if field in RUNDOWN_ITEM_FIELDS:
-                    row[field] = value
-    title_text = head_corrections.get("title", rd.title or "")
-    full_col = head_corrections.get("colname", rd.colname or "")
-    total_seconds, bad = _duration_sum(rows)
-    duration = _duration_human(total_seconds)
-    if bad:
-        duration += "（另有 %d 条待核）" % bad
-    date_text = rd.rdate.strftime("%Y-%m-%d") if rd.rdate else ""
-    weekday = WEEKDAY_NAMES[rd.rdate.weekday()] if rd.rdate else ""
-    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
-    header = {
-        "{sitename}": site_name(),
-        "{date}": date_text,
-        "{weekday}": weekday,
-        "{title}": title_text,
-        "{col}": full_col,
-        "{colname}": full_col,
-        "{totdur}": duration,
-        "{count}": str(len(rows)),
-        "{creator}": rd.creator_name or "",
-        "{generated_at}": generated,
-    }
-    header.update({
-        "{rd_sitename}": header["{sitename}"],
-        "{rd_date}": date_text,
-        "{rd_weekday}": weekday,
-        "{rd_title}": header["{title}"],
-        "{rd_col}": header["{col}"],
-        "{rd_colname}": header["{colname}"],
-        "{rd_totdur}": duration,
-        "{rd_count}": header["{count}"],
-        "{rd_creator}": header["{creator}"],
-        "{rd_generated_at}": generated,
-    })
-    doc_ids = [row["doc_id"] for row in rows if row["doc_id"]]
-    header.update(assemble.linked_doc_summary(doc_ids))
-    doc_metas = assemble.doc_meta_map(doc_ids)
-    empty_doc_item = assemble.doc_item_tokens({})
-    items = []
-    for seq, row in enumerate(rows, start=1):
-        item = {
-            "{i_seq}": str(seq),
-            "{i_colname}": row["colname"] or full_col,
-            "{i_title}": row["title"] or "",
-            "{i_reporter}": row["reporter"] or "",
-            "{i_duration}": row["duration"] or "",
-            "{i_source}": row["source"] or "",
-            "{i_remark}": row["remark"] or "",
-            "{i_docid}": ("#%d" % row["doc_id"]) if row["doc_id"] else "",
-            "{i_type}": "系统稿件" if row["doc_id"] else "自拟",
-        }
-        item.update(empty_doc_item)
-        meta = doc_metas.get(row["doc_id"])
-        if meta:
-            item.update(assemble.doc_item_tokens(meta))
-        items.append(item)
+    source = build_source(rd, rows, overrides=overrides)
     try:
-        source = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("rundown")
-        return render_docx(Source("rundown", header, items), source, reserve_policy)
+        template_bytes = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("rundown")
+        return render_docx(source, template_bytes, reserve_policy)
     except (DocxTemplateError, OSError):
         logger.warning("串联单文档模板不可用，回退内置版式", exc_info=True)
         return None
 
 
 def _text_export(rd: Rundown, rows: list[dict]) -> str:
-    """按内置 txthead/txtitem 令牌合成纯文本。"""
-    total_seconds, bad = _duration_sum(rows)
-    duration = _duration_human(total_seconds)
-    if bad:
-        duration += f"（另有 {bad} 条待核）"
-    full_col = rd.colname or ""
+    """按内置 txthead/txtitem 令牌合成纯文本（标题/时长走投影口径）。"""
+    source = build_source(rd, rows)
+    head = source.header
     item_rows = [
         {
-            "{seq}": str(seq),
-            "{title}": row["title"] or "",
-            "{colname}": row["colname"] or full_col,
-            "{dur}": row["duration"] or "",
-            "{remark}": row["remark"] or "",
+            "{seq}": item.get("{i_seq}", ""),
+            "{title}": item.get("{i_title}", ""),
+            "{colname}": item.get("{i_colname}", ""),
+            "{dur}": item.get("{i_duration}", ""),
+            "{remark}": item.get("{i_remark}", ""),
         }
-        for seq, row in enumerate(rows, start=1)
+        for item in source.items
     ]
     head_pattern, item_pattern = text_patterns_for_rundown(rd)
     return html_layout.text_document(
         head_pattern=head_pattern,
         item_pattern=item_pattern,
         head_values={
-            "{sitename}": site_name(),
-            "{colname}": full_col,
-            "{date}": rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "",
-            "{duration}": duration,
-            "{title}": rd.title or "",
+            "{sitename}": head.get("{sitename}", ""),
+            "{colname}": head.get("{col}", ""),
+            "{date}": head.get("{date}", ""),
+            "{duration}": head.get("{totdur}", ""),
+            "{title}": head.get("{title}", ""),
         },
         item_rows=item_rows,
     )
@@ -207,35 +138,16 @@ def _export_error(message: str) -> JsonResponse:
     )
 
 
-def _item_token_values(item: dict, seq: int, full_col: str) -> dict[str, str]:
-    return {
-        "{i_seq}": str(seq),
-        "{i_colname}": xml_text(item["colname"] or full_col),
-        "{i_title}": xml_text(item["title"]),
-        "{i_reporter}": xml_text(item["reporter"]),
-        "{i_duration}": xml_text(item["duration"]),
-        "{i_source}": xml_text(item["source"]),
-        "{i_remark}": xml_text(item["remark"]),
-    }
-
-
 def _fill_xlsx_template(rundown: Rundown, path: Path,
                         reserve_policy: str = RESERVE_KEEP) -> bytes:
     """业务适配器：准备串联单头部/条目值，填充交给公共输出模块。"""
-    rows = _item_rows(rundown)
-    total_seconds, _bad = _duration_sum(rows)
-    full_col = rundown.colname or ""
+    source = build_source(rundown)
     header = {
-        "{sitename}": site_name(),
-        "{date}": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
-        "{title}": rundown.title or "",
-        "{col}": full_col,
-        "{totdur}": _duration_human(total_seconds),
+        key: source.header.get(key, "")
+        for key in ("{sitename}", "{date}", "{title}", "{col}", "{totdur}")
     }
-    item_values = [_item_token_values(row, index + 1, full_col)
-                   for index, row in enumerate(rows)]
     return render_xlsx_table(
-        Source("rundown", header, item_values), path, reserve_policy)
+        Source("rundown", header, source.items), path, reserve_policy)
 
 
 def _xlsx_download(rundown: Rundown, data: bytes, fmt: str = "xlsx") -> HttpResponse:
@@ -271,6 +183,7 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
     from openpyxl.utils import get_column_letter
 
     rows = _item_rows(rundown)
+    items = build_items(rundown, rows)
     total_seconds, _bad = _duration_sum(rows)
     columns = EDIT_KEYS
     workbook = Workbook()
@@ -311,17 +224,23 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
     for index, key in enumerate(columns, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = widths.get(key, 14)
 
-    full_col = rundown.colname or ""
-    for row_index, row in enumerate(rows, start=header_row + 1):
+    token_keys = {
+        "seq": "{i_seq}",
+        "colname": "{i_colname}",
+        "title": "{i_title}",
+        "reporter": "{i_reporter}",
+        "duration": "{i_duration}",
+        "source": "{i_source}",
+        "remark": "{i_remark}",
+    }
+    for row_index, item in enumerate(items, start=header_row + 1):
         for col_index, key in enumerate(columns, start=1):
             if key == "seq":
                 value = row_index - header_row
-            elif key == "colname":
-                value = row["colname"] or full_col
             else:
-                value = row[key]
-            if isinstance(value, str):
-                value = xml_text(value)
+                value = item.get(token_keys.get(key, ""), "")
+                if isinstance(value, str):
+                    value = xml_text(value)
             cell = sheet.cell(row=row_index, column=col_index, value=value)
             cell.font = Font(name="宋体", size=11)
             cell.border = border

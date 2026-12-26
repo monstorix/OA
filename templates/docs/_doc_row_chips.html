@@ -12,8 +12,8 @@
     <span class="doc-list-tag-items">
       {% for tag in row.tags %}
         <span class="doc-tag badge app-badge-tint" style="--app-tint-base: {{ tag.color }};"
-              title="{% if tag.kind == 2 %}类型标签{% else %}专栏标签{% endif %}：{{ tag.name }}">
-          <i class="bi {% if tag.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}" aria-hidden="true"></i><span class="doc-tag-name">{{ tag.name }}</span>
+              title="{% if tag.kind == 2 %}类型标签{% elif tag.kind == 4 %}栏目标签{% else %}专栏标签{% endif %}：{{ tag.name }}">
+          <i class="bi {% if tag.kind == 2 %}bi-tag{% elif tag.kind == 4 %}bi-bookmark{% else %}bi-hash{% endif %}" aria-hidden="true"></i><span class="doc-tag-name">{{ tag.name }}</span>
         </span>
       {% endfor %}
     </span>

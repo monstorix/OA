@@ -539,7 +539,7 @@ def doc_edit(request, doc_id: int = 0):
                     "id": int(tag["id"]),
                     "name": tag["name"] or "",
                     "color": _tag_color(tag["color"]),
-                    "kind": 2 if to_int(tag["kind"], 3) == 2 else 3,
+                    "kind": int(tag["kind"] or 3),
                 },
                 ensure_ascii=False,
                 separators=(",", ":"),

@@ -30,6 +30,14 @@ COL_LABELS = {
 }
 
 EDIT_KEYS = ["colname", "title", "reporter", "duration", "source", "remark"]
+
+RUNDOWN_STATUS_OPTIONS = [
+    (0, "草稿", "secondary", "bi-pencil"),
+    (1, "编排中", "info", "bi-list-check"),
+    (2, "已定稿", "success", "bi-check-lg"),
+    (3, "已播", "primary", "bi-broadcast"),
+    (4, "归档", "secondary", "bi-archive"),
+]
 DUR_MMSS = re.compile(r"^([0-9]{1,3}):([0-9]{1,2})$")
 
 DUR_MINSEC = re.compile(r"^([0-9]{1,3})分([0-9]{1,2})秒$")
@@ -52,15 +60,6 @@ def _view_guard(request):
 
 def _shift_day(value: date, delta: int) -> date:
     return value + timedelta(days=delta)
-
-def _register_col(name: str | None) -> None:
-    value = (name or "").strip()[:50]
-    if not value:
-        return
-    try:
-        RundownCol.objects.get_or_create(name=value, defaults={"sortno": 0})
-    except Exception:  # noqa: BLE001 —— 栏目字典登记失败不应阻断编排
-        pass
 
 def _duration_seconds(raw: str | None) -> int:
     """时长解析：空串视为 0；无法识别返回 -1。"""
@@ -108,17 +107,24 @@ def _duration_human(seconds: int) -> str:
     return f"{minutes} 分 {rest} 秒"
 
 def _doc_tag_parts_from(tags: list[dict]) -> tuple[str, str]:
-    """由标签列表返回 (类型标签名, 专栏标签名顿号串)。"""
+    """由标签列表返回 (类型标签名, 栏目标签名顿号串)。
+
+    新口径：kind=4「栏目」优先；没有栏目标签时回退 kind=3「专栏」，
+    以兼容只挂了短期专栏标签的历史稿件。
+    """
     type_name = ""
     columns: list[str] = []
+    specials: list[str] = []
     for tag in tags:
         kind = to_int(tag.get("kind"), 3)
         name = tag.get("name") or ""
         if kind == 2 and not type_name:
             type_name = name
-        elif kind != 1:
+        elif kind == 4 and name:
             columns.append(name)
-    return type_name, "、".join(columns)
+        elif kind == 3 and name:
+            specials.append(name)
+    return type_name, "、".join(columns or specials)
 
 
 def _doc_tag_parts(doc_id: int) -> tuple[str, str]:
@@ -162,8 +168,11 @@ def _doc_snapshots(doc_ids, title_prefix: str) -> dict[int, dict]:
         platform = platform_service.platform_for_doc(doc.platform, platform_map)
         type_tag, col_tags = _doc_tag_parts_from(tags_map.get(doc.id, []))
         prefix = prefix_text(title_prefix, platform["name"], type_tag, col_tags)
+        raw_title = doc.title or ""
         result[doc.id] = {
-            "title": prefix + (doc.title or ""),
+            "title": prefix + raw_title,
+            "raw_title": raw_title,
+            "prefix": prefix,
             "reporter": reporter_display,
             "source": platform["name"],
             "type": platform["code"],
@@ -192,8 +201,12 @@ def _item_rows(rd: Rundown) -> list[dict]:
                 "title": item.title or "",
                 "reporter": item.reporter or "",
                 "duration": item.duration or "",
+                "planned_duration_seconds": item.planned_duration_seconds,
                 "source": item.source or "",
                 "remark": item.remark or "",
+                "updated_at": item.updated_at.strftime("%Y-%m-%d %H:%M:%S")
+                if item.updated_at
+                else "",
             }
         )
     return rows
@@ -214,7 +227,11 @@ def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     total = 0
     bad = 0
     for row in rows:
-        seconds = _duration_seconds(row["duration"])
+        planned = row.get("planned_duration_seconds")
+        if planned is not None:
+            total += max(0, int(planned))
+            continue
+        seconds = _duration_seconds(row.get("duration"))
         if seconds < 0:
             bad += 1
         else:
@@ -222,14 +239,10 @@ def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     return total, bad
 
 def _col_suggestions() -> list[str]:
-    names = list(RundownCol.objects.order_by("sortno", "id").values_list("name", flat=True)[:50])
-    seen = set(names)
-    for name in Rundown.objects.exclude(colname="").values_list("colname", flat=True).distinct()[:50]:
-        text = (name or "").strip()
-        if text and text not in seen:
-            names.append(text)
-            seen.add(text)
-    return names
+    """编排页栏目选项只来自栏目主数据，避免历史手输值继续污染字典。"""
+    return list(
+        RundownCol.objects.order_by("sortno", "id").values_list("name", flat=True)[:200]
+    )
 
 def _parse_export_ids(raw: str | None) -> list[int]:
     seen: set[int] = set()

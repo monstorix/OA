@@ -108,7 +108,7 @@ def test_tag_page_forms_pilot(editor_client, client):
     tag = Tag.objects.get(name="__form_tag__")
     assert (tag.kind, tag.color) == (2, "#FCF3CF")
     assert "err=dup" in editor_client.post(
-        reverse("tag_add"), {"name": "__form_tag__"}
+        reverse("tag_add"), {"name": "__form_tag__", "kind": "2"}
     )["Location"]
 
     invalid = editor_client.post(

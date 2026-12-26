@@ -56,6 +56,7 @@ from core.http_utils import (
     attachment_response,
     inline_pdf_response,
 )
+from core import columns as column_service
 from core.models import FormType, OutputTpl, Rundown, RundownCol, StaticToken
 from core.output.contracts import (
     alias_tokens,
@@ -721,18 +722,29 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         name = form.cleaned_data["name"]
         code = form.cleaned_data["template_code"]
         if name:
-            with transaction.atomic():
-                row, created = RundownCol.objects.get_or_create(
-                    name=name, defaults={"sortno": 0, "template_code": code})
-                if created:
-                    syslog.log_event(
-                        actor=request.user, category="resource",
-                        action="resource.column.create",
-                        summary="新增栏目「%s」" % name,
-                        target_type="rundown_col", target_id=row.id,
-                        target_label=name,
-                        detail={"template_code": code},
-                    )
+            existing = RundownCol.objects.filter(name=name).first()
+            old_code = existing.template_code if existing else ""
+            row, created = column_service.ensure_column(name, template_code=code)
+            if created:
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.column.create",
+                    summary="新增栏目「%s」" % name,
+                    target_type="rundown_col", target_id=row.id,
+                    target_label=name,
+                    detail={"template_code": code},
+                )
+            elif existing is not None and old_code != code:
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.column.update",
+                    summary="调整栏目「%s」模板方案：%s → %s" % (
+                        name, old_code or "未指定", code or "未指定"
+                    ),
+                    target_type="rundown_col", target_id=row.id,
+                    target_label=name,
+                    detail={"before": old_code, "after": code},
+                )
         return redirect(_url(back, msg="colsaved"))
 
     if action == "col_delete":
@@ -744,7 +756,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             if col is not None:
                 col_name = col.name
                 with transaction.atomic():
-                    col.delete()
+                    column_service.delete_column(col)
                     syslog.log_event(
                         actor=request.user, category="resource",
                         action="resource.column.delete",
@@ -1171,32 +1183,29 @@ def template_columns(request):
             name = form.cleaned_data["name"]
             code = form.cleaned_data["template_code"]
             if name:
-                with transaction.atomic():
-                    row, created = RundownCol.objects.get_or_create(
-                        name=name, defaults={"sortno": 0, "template_code": code})
-                    if created:
-                        syslog.log_event(
-                            actor=request.user, category="resource",
-                            action="resource.column.create",
-                            summary="新增栏目「%s」" % name,
-                            target_type="rundown_col", target_id=row.id,
-                            target_label=name,
-                            detail={"template_code": code},
-                        )
-                    elif row.template_code != code:
-                        old_code = row.template_code
-                        row.template_code = code
-                        row.save(update_fields=["template_code"])
-                        syslog.log_event(
-                            actor=request.user, category="resource",
-                            action="resource.column.update",
-                            summary="调整栏目「%s」模板方案：%s → %s" % (
-                                name, old_code or "未指定", code or "未指定"
-                            ),
-                            target_type="rundown_col", target_id=row.id,
-                            target_label=name,
-                            detail={"before": old_code, "after": code},
-                        )
+                existing = RundownCol.objects.filter(name=name).first()
+                old_code = existing.template_code if existing else ""
+                row, created = column_service.ensure_column(name, template_code=code)
+                if created:
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.column.create",
+                        summary="新增栏目「%s」" % name,
+                        target_type="rundown_col", target_id=row.id,
+                        target_label=name,
+                        detail={"template_code": code},
+                    )
+                elif existing is not None and old_code != code:
+                    syslog.log_event(
+                        actor=request.user, category="resource",
+                        action="resource.column.update",
+                        summary="调整栏目「%s」模板方案：%s → %s" % (
+                            name, old_code or "未指定", code or "未指定"
+                        ),
+                        target_type="rundown_col", target_id=row.id,
+                        target_label=name,
+                        detail={"before": old_code, "after": code},
+                    )
             return redirect(_url(post_url, msg="colsaved"))
         if action == "col_save":
             form = ColumnSaveForm(request.POST)
@@ -1211,39 +1220,44 @@ def template_columns(request):
                     "sortno": row.sortno,
                     "template_code": row.template_code,
                 }
-                row.name = data["name"]
-                row.sortno = data["sortno"]
-                row.template_code = data["template_code"]
-                changes = []
-                if before["name"] != row.name:
-                    changes.append("名称「%s」→「%s」" % (before["name"], row.name))
-                if before["sortno"] != row.sortno:
-                    changes.append("排序 %d → %d" % (before["sortno"], row.sortno))
-                if before["template_code"] != row.template_code:
-                    changes.append("模板方案 %s → %s" % (
-                        before["template_code"] or "未指定",
-                        row.template_code or "未指定",
-                    ))
-                with transaction.atomic():
-                    row.save(update_fields=["name", "sortno", "template_code"])
-                    if changes:
-                        syslog.log_event(
-                            actor=request.user, category="resource",
-                            action="resource.column.update",
-                            summary="编辑栏目「%s」：%s" % (
-                                row.name, "、".join(changes)
-                            ),
-                            target_type="rundown_col", target_id=row.id,
-                            target_label=row.name,
-                            detail={
-                                "before": before,
-                                "after": {
-                                    "name": row.name,
-                                    "sortno": row.sortno,
-                                    "template_code": row.template_code,
-                                },
-                            },
+                try:
+                    with transaction.atomic():
+                        row = column_service.save_column(
+                            row,
+                            name=data["name"],
+                            sortno=data["sortno"],
+                            template_code=data["template_code"],
                         )
+                        changes = []
+                        if before["name"] != row.name:
+                            changes.append("名称「%s」→「%s」" % (before["name"], row.name))
+                        if before["sortno"] != row.sortno:
+                            changes.append("排序 %d → %d" % (before["sortno"], row.sortno))
+                        if before["template_code"] != row.template_code:
+                            changes.append("模板方案 %s → %s" % (
+                                before["template_code"] or "未指定",
+                                row.template_code or "未指定",
+                            ))
+                        if changes:
+                            syslog.log_event(
+                                actor=request.user, category="resource",
+                                action="resource.column.update",
+                                summary="编辑栏目「%s」：%s" % (
+                                    row.name, "、".join(changes)
+                                ),
+                                target_type="rundown_col", target_id=row.id,
+                                target_label=row.name,
+                                detail={
+                                    "before": before,
+                                    "after": {
+                                        "name": row.name,
+                                        "sortno": row.sortno,
+                                        "template_code": row.template_code,
+                                    },
+                                },
+                            )
+                except ValueError:
+                    return redirect(_url(post_url, msg="coldup"))
             return redirect(_url(post_url, msg="colsave"))
         if action == "col_delete":
             form = IdForm(request.POST)
@@ -1253,7 +1267,7 @@ def template_columns(request):
             if col is not None:
                 col_name = col.name
                 with transaction.atomic():
-                    col.delete()
+                    column_service.delete_column(col)
                     syslog.log_event(
                         actor=request.user, category="resource",
                         action="resource.column.delete",

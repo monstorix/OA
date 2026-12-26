@@ -40,6 +40,12 @@
           {% if odf_available %}
             <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}?fmt=ods" download>下载表格（ODS）</a>
           {% endif %}
+          <div class="border-top my-1"></div>
+          <button type="button" class="menu-item"
+                  data-bs-toggle="dialog" data-bs-target="#rdOutputSettings"
+                  aria-haspopup="dialog" aria-controls="rdOutputSettings">
+            <i class="bi bi-sliders me-1" aria-hidden="true"></i>输出设置
+          </button>
         </div>
       </div>
     {% endif %}
@@ -65,7 +71,8 @@
       <input type="hidden" name="md_title" id="rdPrintTitle" disabled>
       <input type="hidden" name="md_colname" id="rdPrintCol" disabled>
       <input type="hidden" name="md_remark" id="rdPrintRemark" disabled>
-      <input type="hidden" name="md_template_code" id="rdPrintTpl" disabled>
+      <input type="hidden" name="md_status" id="rdPrintStatus" disabled>
+      <input type="hidden" name="md_owner_id" id="rdPrintOwner" disabled>
       <div class="rd-workbench-head">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
@@ -105,12 +112,21 @@
             <tr class="rd-item" data-iid="{{ row.id }}" id="rd-item-{{ row.id }}">
               <td class="text-nowrap rd-seq font-tabular-nums">{{ forloop.counter }}</td>
               {% if 'colname' in enabled_keys %}
-                <td><input class="form-control form-control-sm rd-in" type="text" list="colList" name="rn_{{ row.id }}_col"
-                           maxlength="50" value="{{ row.colname }}" aria-label="栏目"{% if rd.colname %} placeholder="继承：{{ rd.colname }}"{% endif %}></td>
+                <td>
+                  <select class="form-control form-control-sm rd-in" name="rn_{{ row.id }}_col" aria-label="栏目">
+                    <option value=""{% if not row.colname %} selected{% endif %}>{% if rd.colname %}继承：{{ rd.colname }}{% else %}未设栏目{% endif %}</option>
+                    {% for name in col_names %}
+                      <option value="{{ name }}"{% if row.colname == name %} selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                    {% if row.colname and row.colname not in col_names %}
+                      <option value="{{ row.colname }}" selected>{{ row.colname }}</option>
+                    {% endif %}
+                  </select>
+                </td>
               {% endif %}
               {% if 'title' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
-                           value="{{ row.title }}" aria-label="标题"{% if row.item_type == 0 %} readonly title="拣稿带入的标题（含表单类型前缀）不可改"{% endif %}></td>
+                           value="{{ row.title }}" aria-label="标题" title="节目展示标题；打印时按输出设置自动加前缀"></td>
               {% endif %}
               {% if 'reporter' in enabled_keys %}
                 <td><input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_rep" maxlength="100"
@@ -195,19 +211,34 @@
             </div>
             <div class="mb-2">
               <label class="form-label" for="rdMetaCol">整单栏目</label>
-              <input class="form-control form-control-sm" id="rdMetaCol" type="text" name="colname" list="colList"
-                     maxlength="50" value="{{ rd.colname }}" placeholder="条目留空即继承">
-            </div>
-            <div class="mb-2">
-              <label class="form-label" for="rdMetaTpl">模板方案</label>
-              <select class="form-control form-control-sm" id="rdMetaTpl" name="template_code">
-                <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
-                {% for tpl in template_options %}
-                  <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+              <select class="form-control form-control-sm" id="rdMetaCol" name="colname">
+                <option value=""{% if not rd.colname %} selected{% endif %}>未设栏目</option>
+                {% for name in col_names %}
+                  <option value="{{ name }}"{% if rd.colname == name %} selected{% endif %}>{{ name }}</option>
                 {% endfor %}
+                {% if rd.colname and rd.colname not in col_names %}
+                  <option value="{{ rd.colname }}" selected>{{ rd.colname }}</option>
+                {% endif %}
               </select>
-              <div class="form-text">
-                当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}
+              <div class="form-text">条目留空即继承；{% if 'templates.manage' in permissions %}<a href="{% url 'templates_columns' %}" target="_blank" rel="noopener">管理栏目</a>{% else %}栏目由栏目字典维护{% endif %}。</div>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label" for="rdMetaStatus">状态</label>
+                <select class="form-control form-control-sm" id="rdMetaStatus" name="status">
+                  {% for value, label, tone, icon in status_options %}
+                    <option value="{{ value }}"{% if rd.status == value %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-6">
+                <label class="form-label" for="rdMetaOwner">负责人</label>
+                <select class="form-control form-control-sm" id="rdMetaOwner" name="owner_id">
+                  <option value="">未指定</option>
+                  {% for owner in owner_options %}
+                    <option value="{{ owner.id }}"{% if rd.owner_id == owner.id %} selected{% endif %}>{{ owner.username }}</option>
+                  {% endfor %}
+                </select>
               </div>
             </div>
             <div class="mb-0">
@@ -246,6 +277,39 @@
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
 
+{# 输出设置：模板方案属于输出域配置，不再放进编排主表单 #}
+<dialog class="dialog dialog-scrollable" id="rdOutputSettings" aria-labelledby="rdOutputSettingsLabel">
+  <form method="post" action="{% url 'rd_output_settings' rd.id %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ list_url }}">
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="rdOutputSettingsLabel">输出设置</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <div class="mb-2">
+        <label class="form-label" for="rdOutputTpl">模板方案</label>
+        <select class="form-control form-control-sm" id="rdOutputTpl" name="template_code">
+          <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
+          {% for tpl in template_options %}
+            <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text">
+          当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}。
+          这里只影响打印/导出，不改变节目条目数据。
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存输出设置
+      </button>
+      <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
+    </div>
+  </form>
+</dialog>
+
 {# 编排说明：原来分散在两处的常驻段落收到这里（07 设计系统 3.12） #}
 <dialog class="dialog dialog-scrollable" id="rdEditHelp" aria-labelledby="rdEditHelpLabel">
   <div class="dialog-header">
@@ -254,16 +318,15 @@
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>基本信息</strong>：在右侧「串联单信息」面板填写标题、整单栏目与备注；点击「保存信息」仅保存侧栏信息。</li>
+      <li><strong>基本信息</strong>：在右侧「串联单信息」面板填写标题、整单栏目、状态、负责人与备注；栏目从栏目字典选择，点击「保存信息」仅保存侧栏信息。</li>
       <li><strong>加条目</strong>：在左侧条目工作台顶部点击「从稿件库拣选」带出系统稿件，或点击「空白条目」在末尾新增并定位到该行。</li>
       <li><strong>排序与删除</strong>：行尾上下箭头调整顺序，× 删除条目；操作前会自动保存当前已录入的条目内容。</li>
-      <li><strong>保存</strong>：在表格内直接编辑，完成后点击右上角「保存全部」一次写回基本信息与全部条目。</li>
+      <li><strong>保存与输出</strong>：在表格内直接编辑，完成后点击右上角「保存全部」；打印/导出模板方案在下载菜单的「输出设置」中维护。</li>
     </ol>
     <p class="fg-3 small mb-0">
-      时长可填写 <code>1:30</code>、<code>1分30秒</code> 或 <code>90</code>，保存时统一为 <code>m:ss</code>。
-      页头的「打印 PDF」按当前页面内容生成（含未保存的修改），<strong>不会写回数据库</strong>；
-      如需长期保存，请先点击保存。此处修改仅影响本单，不会改动关联稿件。
-      旁边的下载菜单（文字文档 / 表格 / 开放文档）仍按已保存数据生成。
+      条目保存的是节目展示标题，打印前缀由输出设置在打印时生成，不写回标题；稿件条目可修改展示标题，不会改动关联稿件。
+      时长可填写 <code>1:30</code>、<code>1分30秒</code> 或 <code>90</code>，保存时统一为 <code>m:ss</code> 并记录秒数。
+      页头的「打印 PDF」按当前页面内容生成（含未保存的修改），<strong>不会写回数据库</strong>；如需长期保存，请先点击保存。
     </p>
   </div>
   <div class="dialog-footer">
@@ -439,7 +502,8 @@
       ['rdMetaTitle', 'rdPrintTitle'],
       ['rdMetaCol', 'rdPrintCol'],
       ['rdMetaRemark', 'rdPrintRemark'],
-      ['rdMetaTpl', 'rdPrintTpl'],
+      ['rdMetaStatus', 'rdPrintStatus'],
+      ['rdMetaOwner', 'rdPrintOwner'],
     ];
     form.addEventListener('submit', function () {
       pairs.forEach(function (pair) {

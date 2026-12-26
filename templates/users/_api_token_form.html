@@ -90,7 +90,7 @@ platform_options、column_options、rundown_options、selected_rundown_ids。
                     <label class="form-field app-multi-option">
                       <input class="check" type="checkbox" name="tag_ids" value="{{ tag.id }}"
                              {% if tag.id in form.tag_ids %}checked{% endif %}>
-                      <span>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</span>
+                      <span>{% if tag.kind == 2 %}类型：{% elif tag.kind == 4 %}栏目：{% else %}专栏：{% endif %}{{ tag.name }}</span>
                     </label>
                   {% empty %}
                     <span class="fg-3 small">暂无标签</span>

@@ -65,7 +65,7 @@ def tag_map(doc_ids: list[int]) -> dict[int, list[dict]]:
                 "id": int(tag_id),
                 "name": tag.name or "",
                 "color": tag_color(tag.color),
-                "kind": 2 if int(tag.kind or 3) == 2 else 3,
+                "kind": int(tag.kind or 3),
             }
         )
     return result

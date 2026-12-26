@@ -282,7 +282,7 @@
           <select class="form-control form-control-sm" id="classifyTag" name="tagid">
             <option value="0">不挂接标签</option>
             {% for tag in tag_options %}
-              <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+              <option value="{{ tag.id }}">{% if tag.kind == 2 %}类型：{% elif tag.kind == 4 %}栏目：{% else %}专栏：{% endif %}{{ tag.name }}</option>
             {% endfor %}
           </select>
         </div>

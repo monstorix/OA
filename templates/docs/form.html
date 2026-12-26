@@ -369,7 +369,7 @@
           <div class="border-top pt-2 mb-2">
             <span class="small fg-3 d-block mb-1">已挂标签</span>
             <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
-            <div id="tagSelEmpty" class="small fg-3">未挂类型或专栏标签</div>
+            <div id="tagSelEmpty" class="small fg-3">未挂类型、栏目或专栏标签</div>
             <input type="hidden" id="tagData" value="{{ tag_json }}">
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
           </div>
@@ -551,7 +551,7 @@
         </div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span class="small fg-3">类型标签每稿仅 1 个，专栏标签可多选；点选即刻生效。</span>
+        <span class="small fg-3">类型标签每稿仅 1 个；栏目（长期节目栏目）与专栏（短期集中报道）可多选；点选即刻生效。</span>
         <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm ms-auto flex-shrink-0 d-none"
                value="展开全部">
       </div>

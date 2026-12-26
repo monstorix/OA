@@ -285,8 +285,8 @@ def _visible_tags(api_scope):
 def tags_list(request):
     """标签字典：供客户端做筛选下拉；只返回 id/name/kind。"""
     kind = opt_int_param(request, "kind")
-    if kind is not None and kind not in (1, 2, 3):
-        raise ApiParamError("kind 只能是 1/2/3")
+    if kind is not None and kind not in (1, 2, 3, 4):
+        raise ApiParamError("kind 只能是 1/2/3/4")
     qs = _visible_tags(request.api_scope)
     if kind is not None:
         qs = qs.filter(kind=kind)

@@ -14,7 +14,7 @@ from docx import Document
 
 from core import office_pdf, rbac
 from core.auth import populate_session
-from core.models import FormType, OAUser, Rundown, RundownCol, RundownItem
+from core.models import Doc, DocTag, FormType, OAUser, Rundown, RundownCol, RundownItem, Tag
 from core.output.templates import save_output_template
 
 pytestmark = pytest.mark.integration
@@ -133,6 +133,7 @@ def test_rundown_edit_forms_meta_items_and_overrides(editor_client, db):
     assert saved.status_code == 302
     item.refresh_from_db()
     assert item.title == "条目乙" and item.duration == "2:05"
+    assert item.planned_duration_seconds == 125
 
     pdf = editor_client.post(
         "/rundown/%d/pdf/" % rd.id,
@@ -147,6 +148,108 @@ def test_rundown_edit_forms_meta_items_and_overrides(editor_client, db):
         decode_corrections(query["ov"][0]), [item.id])
     assert head == {"title": "临时标题"}
     assert items == {str(item.id): {"title": "临时条目"}}
+
+
+def test_rundown_output_projection_prefix_duration_and_display_title(editor_client, db):
+    """P0：条目保存真实展示标题；打印前缀由投影生成；时长同时记录秒数。"""
+    from core import columns as column_service
+    from core.rd_projection import build_items
+
+    form_type = FormType.objects.get(code="rundown")
+    form_type.title_prefix = "{type}{col}"
+    form_type.save(update_fields=["title_prefix"])
+    column_service.ensure_column("新闻")
+    type_tag = Tag.objects.create(name="__rd_type__", kind=2)
+    col_tag = Tag.objects.get(name="新闻", kind=4)
+    user = OAUser.objects.first()
+    doc = Doc.objects.create(
+        title="投影测试稿件", submitted_at=datetime(2026, 11, 10, 9, 0),
+        platform_id="standard", reporter_id=user.id if user else None,
+        status=0, ver=1, row_ver=1,
+    )
+    DocTag.objects.create(doc_id=doc.id, tag_id=type_tag.id)
+    DocTag.objects.create(doc_id=doc.id, tag_id=col_tag.id)
+    rd = _make("投影测试单", date(2026, 11, 10), colname="新闻")
+    added = editor_client.post("/rundown/%d/items/add-doc/" % rd.id, {"doc_id": str(doc.id)})
+    assert added.status_code == 200
+    item = RundownItem.objects.get(rundown_id=rd.id, doc_id=doc.id)
+    assert item.title == "投影测试稿件", "入单不应把打印前缀写进业务标题"
+    saved = editor_client.post(
+        "/rundown/%d/items/save/" % rd.id,
+        {
+            "rowOrder": str(item.id),
+            "rn_%d_col" % item.id: "",
+            "rn_%d_title" % item.id: "投影测试稿件",
+            "rn_%d_rep" % item.id: "",
+            "rn_%d_dur" % item.id: "1分30秒",
+            "rn_%d_src" % item.id: "",
+            "rn_%d_rem" % item.id: "",
+        },
+    )
+    assert saved.status_code == 302
+    item.refresh_from_db()
+    assert item.planned_duration_seconds == 90
+    items = build_items(rd, rows=[{
+        "id": item.id, "sortno": 1, "item_type": 0, "doc_id": doc.id,
+        "colname": "", "title": item.title, "reporter": item.reporter,
+        "duration": item.duration,
+        "planned_duration_seconds": item.planned_duration_seconds,
+        "source": item.source, "remark": item.remark,
+    }])
+    assert items[0]["{i_display_title}"] == "投影测试稿件"
+    assert items[0]["{i_title}"] == "【__rd_type__】【新闻】投影测试稿件"
+    assert items[0]["{i_duration}"] == "1:30"
+
+
+def test_rundown_output_settings_status_and_owner(editor_client, db):
+    """P0/P1：模板方案在输出设置维护；状态/负责人可保存并用于列表筛选。"""
+    FormType.objects.create(code="rd_out_a", name="输出方案A", source="rundown")
+    rd = _make("输出设置单", date(2026, 11, 11), colname="时政")
+    user = OAUser.objects.get(username="__rd_list_editor__")
+    resp = editor_client.post(
+        "/rundown/%d/output-settings/" % rd.id, {"template_code": "rd_out_a"}
+    )
+    assert resp.status_code == 302
+    rd.refresh_from_db()
+    assert rd.template_code == "rd_out_a"
+    resp = editor_client.post(
+        "/rundown/%d/meta/" % rd.id,
+        {"title": "输出设置单", "colname": "时政", "status": "2", "owner_id": str(user.id)},
+    )
+    assert resp.status_code == 302
+    rd.refresh_from_db()
+    assert rd.status == Rundown.STATUS_FINALIZED
+    assert rd.owner_id == user.id and rd.owner_name == user.username
+    assert rd.finalized_at is not None
+    page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert 'name="template_code"' in page and 'id="rdOutputSettings"' in page
+    assert 'name="status"' in page and 'name="owner_id"' in page
+    listing = editor_client.get("/rundown/", {"status": "2"}).content.decode("utf-8")
+    assert "输出设置单" in listing and "已定稿" in listing
+    listing_other = editor_client.get("/rundown/", {"status": "0"}).content.decode("utf-8")
+    assert "输出设置单" not in listing_other
+
+
+def test_column_service_syncs_kind4_tag(editor_client, db):
+    """P1：栏目主数据与 Tag(kind=4 栏目) 同源；专栏 kind=3 保留独立语义。"""
+    from core import columns as column_service
+
+    col, created = column_service.ensure_column("栏目甲", template_code="")
+    assert created and col.tag is not None and col.tag.kind == 4
+    # 同名专栏（kind=3）与栏目（kind=4）允许并存
+    special = Tag.objects.create(name="栏目甲", kind=3)
+    assert special.kind == 3 and col.tag.kind == 4
+    rd = _make("改名前单", date(2026, 11, 12), colname="栏目甲")
+    item = RundownItem.objects.create(rundown_id=rd.id, sortno=1, colname="栏目甲", title="条目")
+    column_service.save_column(col, name="栏目乙", sortno=3, template_code="")
+    col.refresh_from_db()
+    assert col.name == "栏目乙" and col.tag.name == "栏目乙"
+    rd.refresh_from_db()
+    item.refresh_from_db()
+    assert rd.colname == "栏目乙" and item.colname == "栏目乙"
+    column_service.delete_column(col)
+    assert not RundownCol.objects.filter(name="栏目乙").exists()
+    assert not Tag.objects.filter(name="栏目乙", kind=4).exists()
 
 
 def test_list_is_global_and_filters_by_date_and_keyword(editor_client, db):
@@ -308,6 +411,10 @@ def test_copy_program_returns_plain_text(editor_client, db):
 
 def test_append_options_support_filters(editor_client, db):
     """“加入串联单”候选支持关键字 / 日期 / 栏目筛选，默认最近 50 份。"""
+    from core import columns as column_service
+
+    column_service.ensure_column("时政")
+    column_service.ensure_column("专题")
     _make("近单", date(2026, 11, 7), colname="时政", items=2)
     _make("旧单", date(2026, 10, 1), colname="专题")
 

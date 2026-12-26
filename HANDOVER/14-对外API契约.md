@@ -286,7 +286,7 @@ token 的 `data_scope.rundowns` 受限时，只返回可见串联单涉及的栏
 #### 3.5.3 `GET /api/v1/tags`
 
 标签字典，scope `docs.read`；只返回 `id/name/kind`，不暴露颜色。
-`kind`：1 平台 / 2 类型 / 3 专栏，可用 `?kind=` 过滤。
+`kind`：1 平台 / 2 类型 / 3 专栏（短期集中报道） / 4 栏目（长期节目栏目，与串联单栏目字典同源），可用 `?kind=` 过滤。
 token 的 `data_scope.docs` 受限时，只返回可见范围内的标签。
 
 #### 3.5.4 内容编发扩展接口（v1.6 引入，v1.8 中立路径）

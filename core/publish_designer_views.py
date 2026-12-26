@@ -277,7 +277,7 @@ def designer_bootstrap(request):
             Platform.objects.order_by("sortno", "code").values("code", "name")
         ),
         "tags": list(
-            Tag.objects.filter(kind__in=(2, 3)).order_by("kind", "id").values("id", "name")
+            Tag.objects.filter(kind__in=(2, 3, 4)).order_by("kind", "id").values("id", "name")
         ),
         "saved_at": theme.get("id") and (
             WeChatStyle.objects.filter(pk=theme["id"]).values_list("updated_at", flat=True).first()
@@ -372,7 +372,7 @@ def _validate_theme_payload(
         except (TypeError, ValueError):
             add("tags", "标签参数不正确。")
             break
-    tags = list(Tag.objects.filter(pk__in=tag_ids, kind__in=(2, 3)))
+    tags = list(Tag.objects.filter(pk__in=tag_ids, kind__in=(2, 3, 4)))
 
     enabled = payload.get("enabled", True if existing is None else existing.enabled)
     theme = {

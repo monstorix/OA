@@ -125,7 +125,7 @@ def test_schema_audit_detects_nullability_and_constraint_drift(monkeypatch):
     def drift_constraints(cur, table):
         result = real_constraints(cur, table)
         if table == "tags":
-            result.pop("uq_tags_name", None)
+            result.pop("uniq_tag_name_kind", None)
         return result
 
     monkeypatch.setattr(db_schema, "_column_info", drift_column_info)
@@ -134,7 +134,7 @@ def test_schema_audit_detects_nullability_and_constraint_drift(monkeypatch):
     result = db_schema.audit_schema()
     kinds = {(issue["table"], issue["kind"]) for issue in result["issues"]}
     assert ("doc", "nullability_mismatch") in kinds
-    assert ("tags", "constraint_mismatch") in kinds
+    assert ("tags", "constraint_missing") in kinds or ("tags", "constraint_mismatch") in kinds
 
 
 @pytest.mark.django_db

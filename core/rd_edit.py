@@ -34,12 +34,32 @@ from core.forms import (
 
 
 
-from core.models import Doc, Rundown, RundownItem
+from core.common import to_int
+from core.models import Doc, OAUser, Rundown, RundownItem
 
 
 from core import rd_templates
 from core import platforms as platform_service
-from core.rd_common import COL_LABELS, EDIT_KEYS, _col_suggestions, _doc_snapshot, _duration_human, _duration_sum, _editor_area_guard, _item_rows, _register_col
+from core.rd_common import (
+    COL_LABELS,
+    EDIT_KEYS,
+    RUNDOWN_STATUS_OPTIONS,
+    _col_suggestions,
+    _doc_snapshot,
+    _duration_human,
+    _duration_seconds,
+    _duration_sum,
+    _editor_area_guard,
+    _item_rows,
+)
+
+
+def _planned_seconds(raw) -> int | None:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    seconds = _duration_seconds(text)
+    return seconds if seconds is not None and seconds >= 0 else None
 
 
 def _list_back(request) -> str:
@@ -76,7 +96,7 @@ def _save_posted_items(request, rd_id: int) -> int:
     if not order:
         return 0
     saved = 0
-    columns: set[str] = set()
+    now = datetime.now()
     with transaction.atomic():
         items: list[RundownItem] = []
         for seq, item_id in enumerate(order, start=1):
@@ -90,19 +110,22 @@ def _save_posted_items(request, rd_id: int) -> int:
                 title=values["title"],
                 reporter=values["reporter"],
                 duration=values["duration"],
+                planned_duration_seconds=_planned_seconds(values["duration"]),
                 source=values["source"],
                 remark=values["remark"],
                 sortno=seq,
+                updated_at=now,
             ))
-            columns.add(values["colname"])
             saved += 1
         if items:
             RundownItem.objects.bulk_update(
                 items,
-                ["colname", "title", "reporter", "duration", "source", "remark", "sortno"],
+                [
+                    "colname", "title", "reporter", "duration",
+                    "planned_duration_seconds", "source", "remark",
+                    "sortno", "updated_at",
+                ],
             )
-        for column in sorted(columns - {""}):
-            _register_col(column)
     return saved
 
 def _save_meta_from_post(request, rd_id: int):
@@ -121,12 +144,20 @@ def _save_meta_from_post(request, rd_id: int):
         "remark": remark,
         "mod_time": datetime.now(),
     }
+    if "md_status" in request.POST:
+        status = to_int(request.POST.get("md_status"), -1)
+        if status in {row[0] for row in RUNDOWN_STATUS_OPTIONS}:
+            values["status"] = status
+    if "md_owner_id" in request.POST:
+        owner_id = to_int(request.POST.get("md_owner_id"), 0)
+        owner = OAUser.objects.filter(pk=owner_id).first() if owner_id else None
+        values["owner_id"] = owner.id if owner else None
+        values["owner_name"] = (owner.username if owner else "")[:20]
     if "md_template_code" in request.POST:
         values["template_code"] = rd_templates.valid_profile_code(
             request.POST.get("md_template_code")
         )
     Rundown.objects.filter(pk=rd_id).update(**values)
-    _register_col(colname)
 
 
 @login_required
@@ -152,7 +183,11 @@ def rd_edit(request, rd_id: int):
         "saved": "已保存。",
         "appcol": "已把整单栏目应用到全部条目。",
         "dup": "该稿件已在单中，已跳过重复加入。",
+        "outset": "输出设置已保存。",
     }
+    owner_options = list(
+        OAUser.objects.order_by("username").values("id", "username")
+    )
     return render(
         request,
         "rundown/edit.html",
@@ -172,6 +207,8 @@ def rd_edit(request, rd_id: int):
             "platform_options": platform_service.choices(),
             "effective_template": effective_template,
             "effective_template_name": effective_template_name,
+            "owner_options": owner_options,
+            "status_options": RUNDOWN_STATUS_OPTIONS,
             "odf_available": office_pdf.available(),
             "msg": msg_map.get((request.GET.get("msg") or "").strip(), ""),
         },
@@ -198,11 +235,22 @@ def rd_meta(request, rd_id: int):
         "remark": form.cleaned_data["remark"],
         "mod_time": datetime.now(),
     }
+    if form.has_status:
+        values["status"] = form.cleaned_data["status"]
+        if form.cleaned_data["status"] == Rundown.STATUS_FINALIZED:
+            values["finalized_at"] = datetime.now()
+            values["finalized_by_name"] = (request.user.username or "")[:20]
+        elif form.cleaned_data["status"] != Rundown.STATUS_FINALIZED:
+            values["finalized_at"] = None
+            values["finalized_by_name"] = ""
+    if form.has_owner_id:
+        owner = form.cleaned_data["owner"]
+        values["owner_id"] = owner.id if owner is not None else None
+        values["owner_name"] = (owner.username if owner is not None else "")[:20]
     # 旧表单/外部脚本不带 template_code 时不要清掉已绑定的方案。
     if form.has_template_code:
         values["template_code"] = form.cleaned_data["template_code"]
     Rundown.objects.filter(pk=rd_id).update(**values)
-    _register_col(colname)
     if request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return JsonResponse(
             {
@@ -230,9 +278,10 @@ def rd_apply_col(request, rd_id: int):
         or rundown.colname
     )
     if colname:
-        RundownItem.objects.filter(rundown_id=rd_id).update(colname=colname)
+        RundownItem.objects.filter(rundown_id=rd_id).update(
+            colname=colname, updated_at=datetime.now()
+        )
         Rundown.objects.filter(pk=rd_id).update(colname=colname, mod_time=datetime.now())
-        _register_col(colname)
     return _edit_redirect(rd_id, request, "appcol")
 
 @require_POST
@@ -252,6 +301,7 @@ def rd_add_item(request, rd_id: int):
     max_sort = (
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
+    now = datetime.now()
     item = RundownItem.objects.create(
         rundown_id=rd_id,
         sortno=max_sort + 1,
@@ -261,11 +311,12 @@ def rd_add_item(request, rd_id: int):
         title=data["title"],
         reporter=data["reporter"],
         duration=data["duration"],
+        planned_duration_seconds=_planned_seconds(data["duration"]),
         source=data["source"],
         remark=data["remark"],
+        updated_at=now,
     )
-    _register_col(colname)
-    Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+    Rundown.objects.filter(pk=rd_id).update(mod_time=now)
     return _edit_redirect(rd_id, request, focus=item.id)
 
 @require_POST
@@ -313,19 +364,22 @@ def rd_add_doc(request, rd_id: int):
     max_sort = (
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
+    now = datetime.now()
     item = RundownItem.objects.create(
         rundown_id=rd_id,
         sortno=max_sort + 1,
         item_type=0,
         doc_id=doc_id,
         colname="",
-        title=snapshot["title"][:200],
+        title=(snapshot.get("raw_title") or snapshot["title"])[:200],
         reporter=snapshot["reporter"][:100],
         duration="",
+        planned_duration_seconds=None,
         source=snapshot["source"][:100],
         remark="",
+        updated_at=now,
     )
-    Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+    Rundown.objects.filter(pk=rd_id).update(mod_time=now)
     return JsonResponse(
         {
             "ok": True,
@@ -375,6 +429,23 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
             RundownItem.objects.filter(pk=item.id).update(sortno=seq)
         Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
     return _edit_redirect(rd_id, request, focus=item_id)
+
+
+@require_POST
+@login_required
+def rd_output_settings(request, rd_id: int):
+    """仅保存输出设置（模板方案）；从编排主表单剥离。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    code = rd_templates.valid_profile_code(request.POST.get("template_code"))
+    Rundown.objects.filter(pk=rd_id).update(
+        template_code=code, mod_time=datetime.now()
+    )
+    return _edit_redirect(rd_id, request, "outset")
 
 
 @require_POST

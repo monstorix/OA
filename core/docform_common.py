@@ -25,6 +25,7 @@ def _editor_guard(request):
 def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
     type_name = ""
     columns: list[str] = []
+    specials: list[str] = []
     links = (
         DocTag.objects.filter(doc_id=doc_id)
         .select_related("tag")
@@ -35,9 +36,11 @@ def _doc_tags(doc_id: int) -> tuple[str, list[str]]:
         kind = to_int(tag.kind, 3)
         if kind == 2 and not type_name:
             type_name = tag.name or ""
-        elif kind != 1:
+        elif kind == 4:
             columns.append(tag.name or "")
-    return type_name, columns
+        elif kind == 3:
+            specials.append(tag.name or "")
+    return type_name, columns or specials
 
 
 def _doc_values(

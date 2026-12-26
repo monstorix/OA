@@ -551,7 +551,7 @@ def prefilter_queryset(queryset, rules):
 
 
 def tag_map_for_docs(doc_ids) -> dict[int, list[dict]]:
-    """返回稿件当前标签列表（只含类型/专栏）。"""
+    """返回稿件当前标签列表（含类型/专栏/栏目）。"""
     doc_ids = list(doc_ids)
     if not doc_ids:
         return {}
@@ -567,7 +567,7 @@ def tag_map_for_docs(doc_ids) -> dict[int, list[dict]]:
         if tag is None:
             continue
         kind = int(tag.kind or 3)
-        if kind not in (2, 3):
+        if kind not in (2, 3, 4):
             continue
         result.setdefault(int(doc_id), []).append({
             "id": int(tag.id),

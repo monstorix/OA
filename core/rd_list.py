@@ -34,12 +34,12 @@ from core.output.templates import output_templates_for
 
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
 from core.rd_common import (
+    RUNDOWN_STATUS_OPTIONS,
     _col_suggestions,
     _doc_snapshots,
     _editor_area_guard,
     _item_counts,
     _parse_export_ids,
-    _register_col,
     _view_guard,
 )
 
@@ -59,6 +59,8 @@ def rd_list(request):
     date_from = parse_date(raw_from)
     date_to = parse_date(raw_to)
     col_filter = (request.GET.get("col") or "").strip()[:50]
+    status_raw = (request.GET.get("status") or "").strip()
+    status_filter = status_raw if status_raw in ("0", "1", "2", "3", "4") else ""
 
     sort_key = (request.GET.get("sort") or "").strip()
     sort_key = sort_key if sort_key in SORT_KEYS else "date"
@@ -79,6 +81,8 @@ def rd_list(request):
         queryset = queryset.filter(rdate__lte=date_to)
     if col_filter:
         queryset = queryset.filter(colname=col_filter)
+    if status_filter:
+        queryset = queryset.filter(status=int(status_filter))
 
     item_count_sq = (
         RundownItem.objects.filter(rundown_id=OuterRef("pk"))
@@ -103,6 +107,10 @@ def rd_list(request):
     page_rows, page, total_pages, total = paginate(
         queryset.order_by(*order), request.GET.get("page"), PAGE_SIZE)
     counts = {row.id: row.item_count for row in page_rows}
+    status_map = {
+        value: {"label": label, "tone": tone, "icon": icon}
+        for value, label, tone, icon in RUNDOWN_STATUS_OPTIONS
+    }
 
     rows = [
         {
@@ -110,9 +118,15 @@ def rd_list(request):
             "date": row.rdate.strftime("%Y-%m-%d") if row.rdate else "",
             "title": row.title or "",
             "colname": row.colname or "",
+            "status": int(row.status or 0),
+            "status_label": status_map.get(int(row.status or 0), status_map[0])["label"],
+            "status_tone": status_map.get(int(row.status or 0), status_map[0])["tone"],
+            "status_icon": status_map.get(int(row.status or 0), status_map[0])["icon"],
             "items": counts.get(row.id, 0),
             "creator": row.creator_name or "",
+            "owner": row.owner_name or row.creator_name or "",
             "created": row.create_time.strftime("%Y-%m-%d %H:%M") if row.create_time else "",
+            "modified": row.mod_time.strftime("%Y-%m-%d %H:%M") if row.mod_time else "",
         }
         for row in page_rows
     ]
@@ -130,6 +144,7 @@ def rd_list(request):
         ("from", raw_from if date_from else ""),
         ("to", raw_to if date_to else ""),
         ("col", col_filter),
+        ("status", status_filter),
     ):
         if value:
             base_params.append((key, value))
@@ -147,11 +162,13 @@ def rd_list(request):
             "total_pages": total_pages,
             "page_base": page_base,
             "filter_qs": filter_qs,
-            "filter_active": bool(kw or raw_from or raw_to or col_filter),
+            "filter_active": bool(kw or raw_from or raw_to or col_filter or status_filter),
             "kw": kw,
             "date_from": raw_from if date_from else "",
             "date_to": raw_to if date_to else "",
             "col_filter": col_filter,
+            "status_filter": status_filter,
+            "status_options": RUNDOWN_STATUS_OPTIONS,
             "sort_key": sort_key,
             "sort_dir": sort_dir,
             "current_sort": sort_key,
@@ -189,18 +206,20 @@ def rd_create(request):
     if rdate is None or not title:
         return redirect(reverse("rd_list") + "?msg=badinput")
 
+    now = datetime.now()
     rundown = Rundown.objects.create(
         rdate=rdate,
         title=title,
-        status=0,
+        status=Rundown.STATUS_DRAFT,
         creator_id=request.user.id,
         creator_name=request.user.username or "",
-        create_time=datetime.now(),
+        owner_id=request.user.id,
+        owner_name=(request.user.username or "")[:20],
+        create_time=now,
         remark=remark,
         colname=colname,
         template_code=template_code,
     )
-    _register_col(colname)
     url = f"/rundown/{rundown.id}/edit/"
     next_url = (request.POST.get("next") or "").strip()
     if next_url.startswith("/rundown/"):
@@ -387,6 +406,7 @@ def rd_append_docs(request):
         else:
             pending.append(doc_id)
     snapshots = _doc_snapshots(pending, prefix)
+    now = datetime.now()
     new_items: list[RundownItem] = []
     for doc_id in pending:
         snapshot = snapshots.get(doc_id)
@@ -400,11 +420,13 @@ def rd_append_docs(request):
             item_type=0,
             doc_id=doc_id,
             colname="",
-            title=snapshot["title"][:200],
+            title=(snapshot.get("raw_title") or snapshot["title"])[:200],
             reporter=snapshot["reporter"][:100],
             duration="",
+            planned_duration_seconds=None,
             source=snapshot["source"][:100],
             remark="",
+            updated_at=now,
         ))
         existing.add(doc_id)
         added += 1
@@ -412,7 +434,7 @@ def rd_append_docs(request):
         if new_items:
             RundownItem.objects.bulk_create(new_items)
         if added:
-            Rundown.objects.filter(pk=rd_id).update(mod_time=datetime.now())
+            Rundown.objects.filter(pk=rd_id).update(mod_time=now)
 
     return JsonResponse(
         {

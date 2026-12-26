@@ -35,7 +35,7 @@ from core.tagconfig import PALETTE, tag_color
 from core.common import PAGE_SIZE, paginate, parse_date, to_int
 from core import doc_classify, platforms as platform_service, rbac, syslog
 
-_TAG_KIND_LABELS = {2: "类型", 3: "专栏"}
+_TAG_KIND_LABELS = {2: "类型", 3: "专栏", 4: "栏目"}
 _PLATFORM_FIELD_LABELS = {
     "name": "名称",
     "color": "配色",
@@ -115,7 +115,7 @@ def tag_list(request):
         kd = 0
     page = max(1, to_int(request.GET.get("page"), 1))
 
-    queryset = Tag.objects.all()
+    queryset = Tag.objects.exclude(kind=4)
     if kw:
         queryset = queryset.filter(name__icontains=kw)
     if kd:
@@ -140,7 +140,7 @@ def tag_list(request):
             "id": tag.id,
             "name": tag.name or "",
             "color": tag_color(tag.color),
-            "kind": 2 if to_int(tag.kind, 3) == 2 else 3,
+            "kind": to_int(tag.kind, 3) if to_int(tag.kind, 3) in (2, 3) else 3,
             "usage": usage.get(tag.id, 0),
         }
         for tag in tags
@@ -901,7 +901,7 @@ def tag_kindfix(request):
     if denied:
         return denied
     with transaction.atomic():
-        count = Tag.objects.exclude(kind__in=(2, 3)).update(kind=3)
+        count = Tag.objects.exclude(kind__in=(2, 3, 4)).update(kind=3)
         if count:
             syslog.log_event(
                 actor=request.user, category="resource",
@@ -1114,7 +1114,7 @@ def tag_cleanup(request):
                 columns=rebuild_summary["columns_added"],
             )
 
-    bad_kind = Tag.objects.exclude(kind__in=(2, 3)).count()
+    bad_kind = Tag.objects.exclude(kind__in=(2, 3, 4)).count()
     multi_type = _multi_type_count()
     typed_docs = DocTag.objects.filter(tag__kind=2).values("doc_id").distinct().count()
     column_links_all = DocTag.objects.filter(tag__kind=3).count()

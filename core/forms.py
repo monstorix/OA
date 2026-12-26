@@ -296,24 +296,37 @@ class TagForm(forms.ModelForm):
         model = Tag
         fields = ("name", "color", "kind")
 
+    def _target_kind(self) -> int:
+        raw = str(self.data.get("kind") or "")
+        if raw == "2":
+            return 2
+        if raw == "4":
+            return 4
+        return 3
+
     def clean_name(self):
         name = (self.cleaned_data.get("name") or "").strip()
         if not name:
             raise forms.ValidationError("标签名称不能为空", code="name")
         if len(name) > 50:
             raise forms.ValidationError("标签名称不能超过 50 字", code="long")
-        existing = Tag.objects.filter(name=name)
+        existing = Tag.objects.filter(name=name, kind=self._target_kind())
         if self.instance.pk:
             existing = existing.exclude(pk=self.instance.pk)
         if existing.exists():
-            raise forms.ValidationError("同名标签已存在，请换个名称", code="dup")
+            raise forms.ValidationError("同类型下同名标签已存在，请换个名称", code="dup")
         return name
 
     def clean_color(self):
         return tag_color(self.cleaned_data.get("color"))
 
     def clean_kind(self):
-        return 2 if str(self.cleaned_data.get("kind") or "") == "2" else 3
+        raw = str(self.cleaned_data.get("kind") or "")
+        if raw == "2":
+            return 2
+        if raw == "4":
+            return 4
+        return 3
 
     @property
     def first_error_code(self) -> str:
@@ -1488,16 +1501,20 @@ class ArchiveApplyForm(ArchiveFilterForm):
 # ---------------------------------------------------------------------------
 
 class RundownMetaForm(forms.Form):
-    """串联单整单字段：标题必填，栏目/备注截断，模板方案仅在提交时更新。"""
+    """串联单整单字段：标题必填，栏目/备注截断，状态/负责人可选更新。"""
 
     title = forms.CharField(required=False)
     colname = forms.CharField(required=False)
     remark = forms.CharField(required=False)
     template_code = forms.CharField(required=False)
+    status = forms.CharField(required=False)
+    owner_id = forms.CharField(required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.has_template_code = self.is_bound and "template_code" in self.data
+        self.has_status = self.is_bound and "status" in self.data
+        self.has_owner_id = self.is_bound and "owner_id" in self.data
 
     def clean_title(self):
         title = (self.cleaned_data.get("title") or "").strip()[:100]
@@ -1515,6 +1532,18 @@ class RundownMetaForm(forms.Form):
         from core import rd_templates
 
         return rd_templates.valid_profile_code(self.cleaned_data.get("template_code"))
+
+    def clean_status(self):
+        value = to_int(self.cleaned_data.get("status"), 0)
+        return value if value in (0, 1, 2, 3, 4) else 0
+
+    def clean_owner_id(self):
+        from core.models import OAUser
+
+        raw = to_int(self.cleaned_data.get("owner_id"), 0)
+        owner = OAUser.objects.filter(pk=raw).first() if raw > 0 else None
+        self.cleaned_data["owner"] = owner
+        return owner.id if owner is not None else 0
 
 
 class RundownItemForm(forms.Form):

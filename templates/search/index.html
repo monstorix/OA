@@ -98,7 +98,7 @@
         <select class="form-control form-control-sm" name="tag" id="srTag">
           <option value="">全部标签</option>
           {% for tag in tag_options %}
-            <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+            <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% elif tag.kind == 4 %}栏目：{% else %}专栏：{% endif %}{{ tag.name }}</option>
           {% endfor %}
         </select>
       </div>
@@ -251,7 +251,7 @@
             <select class="form-control form-control-sm" name="tag" id="sfTag">
               <option value="">全部标签</option>
               {% for tag in tag_options %}
-                <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% else %}专栏：{% endif %}{{ tag.name }}</option>
+                <option value="{{ tag.id }}"{% if tagid == tag.id %} selected{% endif %}>{% if tag.kind == 2 %}类型：{% elif tag.kind == 4 %}栏目：{% else %}专栏：{% endif %}{{ tag.name }}</option>
               {% endfor %}
             </select>
           </div>

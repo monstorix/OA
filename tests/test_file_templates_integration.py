@@ -517,6 +517,8 @@ def test_rundown_print_takes_page_edits_without_saving(editor_client, db, media_
     assert "改后标题" in text
     assert "改后条目" in text
     assert "2:00" in text
+    # 打印校订改了时长后，抬头合计也按校订值重算
+    assert "2 分 0 秒" in text
 
     rundown.refresh_from_db()
     item.refresh_from_db()
