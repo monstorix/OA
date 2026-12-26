@@ -64,7 +64,8 @@ POST_0001_TABLES = {
     "doc_review_edits", "system_log",
     "wechat_style",
     "oauth_client", "oauth_grant", "oauth_code", "oauth_device_code", "oauth_token",
-}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020 / 0021 / 0023 / 0030 / 0034 / 0036 / 0040 / 0044（含自动多对多表）
+    "output_bindings", "rundown_snapshots",
+}  # 0005 / 0016 / 0006 / 0007 / 0009 / 0010 / 0017 / 0018 / 0019 / 0020 / 0021 / 0023 / 0030 / 0034 / 0036 / 0040 / 0044 / 0047（含自动多对多表）
 # 0001 建出、后由 0012 拆除的旧网页版式表。
 REMOVED_TABLES = {"rundown_tpl", "docform_tpl"}
 

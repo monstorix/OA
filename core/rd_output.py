@@ -48,7 +48,8 @@ from core.output.sources import Source
 from core.output.templates import RESERVE_KEEP, norm_reserve_policy
 from core.output.xml_text import xml_text
 from core.rd_projection import build_items, build_source
-from core.rd_templates import resolve_for, text_patterns_for_rundown
+from core import rd_snapshots
+from core.rd_templates import resolve_for, resolve_for_snapshot, text_patterns_for_rundown
 from core.rd_common import (
     COL_LABELS,
     PRINT_EXTRA_KEYS,
@@ -70,19 +71,26 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
                        use_builtin: bool = False,
                        path: Path | None = None,
                        reserve_policy: str = RESERVE_KEEP,
-                       overrides: dict | None = None) -> bytes | None:
+                       overrides: dict | None = None,
+                       snapshot=None) -> bytes | None:
     """用外部 DOCX 模板填充串联单；未上传时按 ``use_builtin`` 回退内置版式。
 
     ``path`` 可由批量导出传入指定模板；为 None 时读取默认模板与预留行策略。
     ``overrides`` 是打印校订层（抬头 ``h`` + 条目 ``i``），只影响本次渲染；
     标题前缀、时长格式、来源兜底等由 ``core.rd_projection`` 统一计算。
+    传入 ``snapshot`` 时直接渲染冻结的投影数据，忽略当前业务改动与校订。
     """
-    if path is None:
-        path, reserve_policy = resolve_for(rd, "docx")
+    if snapshot is not None:
+        if path is None:
+            path, reserve_policy = resolve_for_snapshot(rd, snapshot, "docx")
+        source = rd_snapshots.snapshot_source(snapshot)
+    else:
+        if path is None:
+            path, reserve_policy = resolve_for(rd, "docx")
+        source = build_source(rd, rows, overrides=overrides)
     reserve_policy = norm_reserve_policy(reserve_policy)
     if path is None and not use_builtin:
         return None
-    source = build_source(rd, rows, overrides=overrides)
     try:
         template_bytes = path.read_bytes() if path is not None and path.exists() else build_builtin_docx("rundown")
         return render_docx(source, template_bytes, reserve_policy)
@@ -91,9 +99,9 @@ def rundown_docx_bytes(rd: Rundown, rows: list[dict] | None = None,
         return None
 
 
-def _text_export(rd: Rundown, rows: list[dict]) -> str:
+def _text_export(rd: Rundown, rows: list[dict], snapshot=None) -> str:
     """按内置 txthead/txtitem 令牌合成纯文本（标题/时长走投影口径）。"""
-    source = build_source(rd, rows)
+    source = rd_snapshots.snapshot_source(snapshot) if snapshot is not None else build_source(rd, rows)
     head = source.header
     item_rows = [
         {
@@ -139,9 +147,10 @@ def _export_error(message: str) -> JsonResponse:
 
 
 def _fill_xlsx_template(rundown: Rundown, path: Path,
-                        reserve_policy: str = RESERVE_KEEP) -> bytes:
+                        reserve_policy: str = RESERVE_KEEP, source=None) -> bytes:
     """业务适配器：准备串联单头部/条目值，填充交给公共输出模块。"""
-    source = build_source(rundown)
+    if source is None:
+        source = build_source(rundown)
     header = {
         key: source.header.get(key, "")
         for key in ("{sitename}", "{date}", "{title}", "{col}", "{totdur}")
@@ -170,21 +179,33 @@ def _xlsx_download(rundown: Rundown, data: bytes, fmt: str = "xlsx") -> HttpResp
     return response
 
 
-def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") -> HttpResponse:
-    path, reserve_policy = resolve_for(rundown, "xlsx", xlsx_tpl_id)
+def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx",
+                   snapshot=None) -> HttpResponse:
+    source = rd_snapshots.snapshot_source(snapshot) if snapshot is not None else None
+    if snapshot is not None:
+        path, reserve_policy = resolve_for_snapshot(rundown, snapshot, "xlsx", xlsx_tpl_id)
+    else:
+        path, reserve_policy = resolve_for(rundown, "xlsx", xlsx_tpl_id)
     if path is not None and path.exists():
         try:
             return _xlsx_download(
-                rundown, _fill_xlsx_template(rundown, path, reserve_policy), fmt)
+                rundown,
+                _fill_xlsx_template(rundown, path, reserve_policy, source=source),
+                fmt)
         except Exception:  # noqa: BLE001 —— 模板损坏时回退内置版式
             pass
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
-    rows = _item_rows(rundown)
-    items = build_items(rundown, rows)
-    total_seconds, _bad = _duration_sum(rows)
+    if source is not None:
+        items = source.items
+        total_text = source.header.get("{totdur}", "")
+    else:
+        rows = _item_rows(rundown)
+        items = build_items(rundown, rows)
+        total_seconds, _bad = _duration_sum(rows)
+        total_text = _duration_human(total_seconds)
     # 内置表格是打印/导出成品，仍保留来源与备注列（编排主表不再展示）
     columns = ["colname", "title", "reporter", "duration", *PRINT_EXTRA_KEYS]
     workbook = Workbook()
@@ -205,7 +226,7 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
     sheet["A1"].border = border
 
     subline = f"播出日期：{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}"
-    subline += f"　总时长：{_duration_human(total_seconds)}"
+    subline += f"　总时长：{total_text}"
     sheet.merge_cells(f"A2:{last_col}2")
     sheet["A2"] = subline
     sheet["A2"].font = Font(name="宋体", size=11)
@@ -247,7 +268,7 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx") ->
             cell.border = border
             cell.alignment = center if key in ("seq", "duration") else left
 
-    sign_row = header_row + len(rows) + 1
+    sign_row = header_row + len(items) + 1
     sheet.merge_cells(start_row=sign_row, start_column=1, end_row=sign_row, end_column=ncols)
     sheet.cell(row=sign_row, column=1, value="　　制作：________　　审核：________")
     sheet.cell(row=sign_row, column=1).border = border
@@ -337,12 +358,23 @@ def rd_export(request):
     if out_fmt not in ("docx", "odt", "pdf"):
         out_fmt = "docx"
     merge = (request.GET.get("merge") or "").strip() == "1" or out_fmt == "pdf"
+    snapshot_raw = (request.GET.get("snapshot") or "").strip()
 
     datas = []
     for rundown in ordered:
-        path, policy = resolve_for(rundown, "docx", forced_tpl)
+        snapshot = (
+            rd_snapshots.resolve_snapshot(rundown, snapshot_raw)
+            if snapshot_raw else None
+        )
+        if snapshot_raw and snapshot_raw != "latest" and snapshot is None:
+            return _export_error("快照不存在或不属于所选串联单")
+        if snapshot is not None:
+            path, policy = resolve_for_snapshot(rundown, snapshot, "docx", forced_tpl)
+        else:
+            path, policy = resolve_for(rundown, "docx", forced_tpl)
         data = rundown_docx_bytes(
-            rundown, use_builtin=True, path=path, reserve_policy=policy)
+            rundown, use_builtin=True, path=path, reserve_policy=policy,
+            snapshot=snapshot)
         if data is None:
             return _export_error("串联单文档模板不可用")
         datas.append(data)
@@ -416,11 +448,15 @@ def rd_text(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+    snap_raw = (request.GET.get("snapshot") or "").strip()
+    snapshot = rd_snapshots.resolve_snapshot(rundown, snap_raw) if snap_raw else None
+    if snap_raw and snapshot is None:
+        return JsonResponse({"ok": False, "msg": "快照不存在"}, status=404)
     response = JsonResponse(
         {
             "ok": True,
             "title": rundown.title or "",
-            "text": _text_export(rundown, _item_rows(rundown)),
+            "text": _text_export(rundown, _item_rows(rundown), snapshot=snapshot),
         },
         json_dumps_params={"ensure_ascii": False},
     )
@@ -486,6 +522,12 @@ def rd_pdf(request, rd_id: int):
         return redirect(url + ("?" + urlencode(params) if params else ""))
 
     rows = _item_rows(rundown)
+    snap_raw = (request.GET.get("snapshot") or "").strip()
+    snapshot = rd_snapshots.resolve_snapshot(rundown, snap_raw) if snap_raw else None
+    if snap_raw and snapshot is None:
+        return HttpResponse(
+            "快照不存在", status=404, content_type="text/plain; charset=utf-8"
+        )
     corrections = {}
     ov_raw = (request.GET.get("ov") or "").strip()
     if ov_raw:
@@ -505,10 +547,14 @@ def rd_pdf(request, rd_id: int):
 
     if (request.GET.get("raw") or "").strip() == "1":
         docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
-        path, policy = resolve_for(rundown, "docx", docx_tpl_id)
+        if snapshot is not None:
+            path, policy = resolve_for_snapshot(rundown, snapshot, "docx", docx_tpl_id)
+        else:
+            path, policy = resolve_for(rundown, "docx", docx_tpl_id)
         data = rundown_docx_bytes(
             rundown, rows=rows, use_builtin=True, path=path, reserve_policy=policy,
-            overrides=corrections)
+            overrides=None if snapshot is not None else corrections,
+            snapshot=snapshot)
         if data is None:
             return HttpResponse("串联单文档模板不可用", status=503,
                                 content_type="text/plain; charset=utf-8")
@@ -535,4 +581,12 @@ def rd_xlsx(request, rd_id: int):
     if rundown is None:
         return redirect("rd_list")
     fmt = (request.GET.get("fmt") or "xlsx").strip().lower()
-    return _xlsx_response(rundown, to_int(request.GET.get("xlsx_tpl"), 0), fmt)
+    snap_raw = (request.GET.get("snapshot") or "").strip()
+    snapshot = rd_snapshots.resolve_snapshot(rundown, snap_raw) if snap_raw else None
+    if snap_raw and snapshot is None:
+        return HttpResponse(
+            "快照不存在", status=404, content_type="text/plain; charset=utf-8"
+        )
+    return _xlsx_response(
+        rundown, to_int(request.GET.get("xlsx_tpl"), 0), fmt, snapshot=snapshot
+    )

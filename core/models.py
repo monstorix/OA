@@ -501,6 +501,10 @@ class Rundown(models.Model):
     mod_time = NaiveDateTimeField(null=True, blank=True)
     finalized_at = NaiveDateTimeField(null=True, blank=True)
     finalized_by_name = models.CharField(max_length=20, default="")
+    # 定稿后默认锁定内容编辑；需有权限者解锁并留痕，解锁后可重新锁定
+    locked = models.BooleanField(default=False, db_default=False)
+    unlocked_at = NaiveDateTimeField(null=True, blank=True)
+    unlocked_by_name = models.CharField(max_length=20, default="")
     remark = models.CharField(max_length=255, default="")
     colname = models.CharField(max_length=50, default="")
     # 输出模板方案（FormType.code）；作为输出设置保留，编排主表单不再展示。
@@ -573,6 +577,73 @@ class RundownCol(models.Model):
         managed = True
         db_table = "rundown_col"
         ordering = ["sortno", "id"]
+
+
+class OutputBinding(models.Model):
+    """输出绑定：把模板方案从业务字段中独立出来，支持单份/栏目/全局三层覆盖。
+
+    迁移期旧 `Rundown.template_code` / `RundownCol.template_code` 继续作为兼容
+    兜底读取；新写入通过 `core.output_bindings` 同时维护本表与旧字段。
+    """
+
+    SCOPE_COLUMN = 1
+    SCOPE_RUNDOWN = 2
+    SCOPE_GLOBAL = 3
+
+    id = models.AutoField(primary_key=True)
+    scope = models.SmallIntegerField(default=SCOPE_RUNDOWN)
+    column = models.ForeignKey(
+        RundownCol, null=True, blank=True, on_delete=models.CASCADE,
+        db_column="column_id", related_name="+",
+    )
+    rundown = models.ForeignKey(
+        Rundown, null=True, blank=True, on_delete=models.CASCADE,
+        db_column="rundown_id", related_name="+",
+    )
+    profile_code = models.CharField(max_length=20, blank=True, default="")
+    reserve_policy = models.CharField(max_length=10, blank=True, default="")
+    note = models.CharField(max_length=255, default="")
+    updated_at = NaiveDateTimeField(null=True, blank=True)
+    updated_by_name = models.CharField(max_length=20, default="")
+
+    class Meta:
+        managed = True
+        db_table = "output_bindings"
+        ordering = ["scope", "id"]
+        indexes = [
+            models.Index(fields=["scope", "column"], name="idx_ob_scope_col"),
+            models.Index(fields=["scope", "rundown"], name="idx_ob_scope_rd"),
+        ]
+
+
+class RundownSnapshot(models.Model):
+    """串联单快照：定稿/归档/手动冻结投影后的输出内容，历史打印不受后续改稿影响。"""
+
+    KIND_FINAL = "final"
+    KIND_PRINT = "print"
+    KIND_ARCHIVE = "archive"
+    KIND_MANUAL = "manual"
+
+    id = models.AutoField(primary_key=True)
+    rundown = models.ForeignKey(
+        Rundown, on_delete=models.CASCADE, db_column="rundown_id",
+        related_name="snapshots",
+    )
+    version = models.IntegerField(default=0)
+    kind = models.CharField(max_length=16, default=KIND_MANUAL)
+    payload_json = models.TextField(default="")
+    template_ref = models.CharField(max_length=255, blank=True, default="")
+    created_by_name = models.CharField(max_length=20, default="")
+    created_at = NaiveDateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=255, default="")
+
+    class Meta:
+        managed = True
+        db_table = "rundown_snapshots"
+        ordering = ["-id"]
+        indexes = [
+            models.Index(fields=["rundown"], name="idx_rs_rundown"),
+        ]
 
 
 class FormType(models.Model):

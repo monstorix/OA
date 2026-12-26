@@ -222,7 +222,7 @@
                 </div>
                 <div class="doc-list-meta doc-list-meta--tabular">
                   <div class="doc-list-chips">
-                    <span class="badge badge-subtle theme-{{ row.status_tone }}"><i class="bi {{ row.status_icon }} me-1" aria-hidden="true"></i>{{ row.status_label }}</span>
+                    <span class="badge badge-subtle theme-{{ row.status_tone }}"><i class="bi {{ row.status_icon }} me-1" aria-hidden="true"></i>{{ row.status_label }}{% if row.locked %}<i class="bi bi-lock-fill ms-1" title="已定稿锁定" aria-label="已锁定"></i>{% endif %}</span>
                     {% if row.colname %}
                       <span class="badge badge-subtle theme-secondary"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
                     {% else %}

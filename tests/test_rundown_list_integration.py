@@ -14,7 +14,10 @@ from docx import Document
 
 from core import office_pdf, rbac
 from core.auth import populate_session
-from core.models import Doc, DocTag, FormType, OAUser, Rundown, RundownCol, RundownItem, Tag
+from core.models import (
+    Doc, DocTag, FormType, OAUser, Rundown, RundownCol, RundownItem,
+    RundownSnapshot, Tag,
+)
 from core.output.templates import save_output_template
 
 pytestmark = pytest.mark.integration
@@ -752,6 +755,155 @@ def test_rundown_edit_moves_source_remark_to_extra_dialog(editor_client, db):
     sheet = load_workbook(BytesIO(xlsx.content)).active
     headers = [cell.value for cell in sheet[3]]
     assert "来源" in headers and "备注" in headers
+
+
+def test_rundown_output_binding_resolution_and_mirror(editor_client, db):
+    """P3：OutputBinding 支持栏目/单份/全局三层覆盖，并镜像旧 template_code 字段。"""
+    from core import columns as column_service, output_bindings, rd_templates
+
+    FormType.objects.create(code="rd_bind_a", name="绑定方案A", source="rundown")
+    FormType.objects.create(code="rd_bind_b", name="绑定方案B", source="rundown")
+    col, _ = column_service.ensure_column("绑定栏目", template_code="rd_bind_a")
+    rd = _make("绑定单", date(2026, 11, 11), colname="绑定栏目")
+    assert rd_templates.profile_code_for(rd) == "rd_bind_a"
+    col_binding = output_bindings.get_column_binding(col)
+    assert col_binding is not None and col_binding.profile_code == "rd_bind_a"
+
+    resp = editor_client.post(
+        "/rundown/%d/output-settings/" % rd.id,
+        {"template_code": "rd_bind_b", "rd_version": str(rd.version)},
+    )
+    assert resp.status_code == 302
+    rd.refresh_from_db()
+    assert rd.template_code == "rd_bind_b"
+    rd_binding = output_bindings.get_rundown_binding(rd)
+    assert rd_binding is not None and rd_binding.profile_code == "rd_bind_b"
+    assert rd_templates.profile_code_for(rd) == "rd_bind_b"
+
+    cleared = editor_client.post(
+        "/rundown/%d/output-settings/" % rd.id,
+        {"template_code": "", "rd_version": str(rd.version)},
+    )
+    assert cleared.status_code == 302
+    rd.refresh_from_db()
+    assert rd.template_code == ""
+    assert output_bindings.get_rundown_binding(rd) is None
+    assert rd_templates.profile_code_for(rd) == "rd_bind_a"
+
+    output_bindings.set_global_binding("rd_bind_b")
+    assert rd_templates.profile_code_for(rd) == "rd_bind_a", "栏目绑定优先于全局绑定"
+    empty = _make("全局回退单", date(2026, 11, 12), colname="不存在的栏目")
+    assert rd_templates.profile_code_for(empty) == "rd_bind_b"
+
+
+def test_rundown_finalize_lock_snapshot_and_restore(editor_client, db, media_root):
+    """P3：定稿自动锁定并冻结快照；锁定阻止内容编辑；解锁/重锁留痕；按快照导出旧内容。"""
+    rd = _make("定稿锁定单", date(2026, 11, 11))
+    item = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=1, title="定稿条目", reporter="记者", duration="1:00"
+    )
+    finalized = editor_client.post("/rundown/%d/meta/" % rd.id, {
+        "title": "定稿锁定单", "colname": "时政", "remark": "",
+        "status": "2", "rd_version": str(rd.version),
+    })
+    assert finalized.status_code == 302
+    rd.refresh_from_db()
+    assert rd.status == Rundown.STATUS_FINALIZED and rd.locked is True
+    assert rd.finalized_at is not None
+    snapshots = list(RundownSnapshot.objects.filter(rundown_id=rd.id))
+    assert len(snapshots) == 1 and snapshots[0].kind == "final"
+    assert snapshots[0].version == rd.version
+    snapshot = snapshots[0]
+
+    page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "已定稿锁定" in page and "解锁编辑" in page
+    assert "历史快照" in page and "生成快照" in page
+
+    blocked_save = editor_client.post("/rundown/%d/items/save/" % rd.id, {
+        "rd_version": str(rd.version),
+        "rowOrder": str(item.id),
+        "rn_%d_col" % item.id: "",
+        "rn_%d_title" % item.id: "锁定偷改",
+        "rn_%d_rep" % item.id: "记者",
+        "rn_%d_dur" % item.id: "2:00",
+    })
+    assert blocked_save.status_code == 302
+    assert "msg=locked" in blocked_save["Location"]
+    item.refresh_from_db()
+    assert item.title == "定稿条目"
+
+    doc = Doc.objects.create(
+        title="锁定后加稿", submitted_at=datetime(2026, 11, 10, 9, 0),
+        platform_id="standard", status=0, ver=1, row_ver=1,
+    )
+    blocked_add = editor_client.post("/rundown/%d/items/add-doc/" % rd.id, {
+        "doc_id": str(doc.id), "rd_version": str(rd.version),
+    })
+    assert blocked_add.status_code == 423
+
+    blocked_meta = editor_client.post("/rundown/%d/meta/" % rd.id, {
+        "title": "锁定偷改标题", "colname": "时政", "remark": "",
+        "status": "2", "rd_version": str(rd.version),
+    })
+    assert blocked_meta.status_code == 302
+    assert "msg=locked" in blocked_meta["Location"]
+    rd.refresh_from_db()
+    assert rd.title == "定稿锁定单"
+
+    progressed = editor_client.post("/rundown/%d/meta/" % rd.id, {
+        "title": "定稿锁定单", "colname": "时政", "remark": "",
+        "status": "3", "rd_version": str(rd.version),
+    })
+    assert progressed.status_code == 302
+    rd.refresh_from_db()
+    assert rd.status == Rundown.STATUS_BROADCAST and rd.locked is True
+
+    unlocked = editor_client.post("/rundown/%d/unlock/" % rd.id, {
+        "rd_version": str(rd.version),
+    })
+    assert unlocked.status_code == 302
+    rd.refresh_from_db()
+    assert rd.locked is False and rd.unlocked_at is not None
+    assert rd.unlocked_by_name == "__rd_list_editor__"
+
+    saved = editor_client.post("/rundown/%d/items/save/" % rd.id, {
+        "rd_version": str(rd.version),
+        "rowOrder": str(item.id),
+        "rn_%d_col" % item.id: "",
+        "rn_%d_title" % item.id: "解锁后改",
+        "rn_%d_rep" % item.id: "记者",
+        "rn_%d_dur" % item.id: "1:00",
+    })
+    assert saved.status_code == 302
+    item.refresh_from_db()
+    assert item.title == "解锁后改"
+
+    old_export = editor_client.get("/rundown/export/", {
+        "ids": str(rd.id), "snapshot": str(snapshot.id)})
+    assert old_export.status_code == 200
+    old_text = _docx_text(old_export.content)
+    assert "定稿条目" in old_text and "解锁后改" not in old_text
+    new_export = editor_client.get("/rundown/export/", {"ids": str(rd.id)})
+    assert "解锁后改" in _docx_text(new_export.content)
+    old_plain = editor_client.get("/rundown/%d/text/" % rd.id, {
+        "snapshot": str(snapshot.id)}).json()
+    assert "定稿条目" in old_plain["text"] and "解锁后改" not in old_plain["text"]
+
+    rd.refresh_from_db()
+    relocked = editor_client.post("/rundown/%d/lock/" % rd.id, {
+        "rd_version": str(rd.version),
+    })
+    assert relocked.status_code == 302
+    rd.refresh_from_db()
+    assert rd.locked is True
+    snapshots = list(RundownSnapshot.objects.filter(rundown_id=rd.id).order_by("id"))
+    assert len(snapshots) == 2 and snapshots[1].version == rd.version
+
+    manual = editor_client.post("/rundown/%d/snapshots/create/" % rd.id, {
+        "kind": "manual"})
+    assert manual.status_code == 302
+    assert RundownSnapshot.objects.filter(
+        rundown_id=rd.id, kind="manual").count() == 1
 
 
 def test_docs_list_filter_by_rundown_linkage(editor_client, db):

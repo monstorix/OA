@@ -253,7 +253,8 @@ v1.1 增加现场声：段首 `【现场声】`、`【现场声：】`、`（现
 
 `display_title` 为节目展示标题（`title` 同值），打印前缀由输出投影生成；
 `planned_duration_seconds` 为计划时长秒数；`doc` 为稿件当前摘要（自拟条目为 `null`）。
-`status_key` 与 `status` 对应：0 draft / 1 editing / 2 finalized / 3 broadcast / 4 archived。
+`status_key` 与 `status` 对应：0 draft / 1 editing / 2 finalized / 3 broadcast / 4 archived；
+`locked` 表示是否处于定稿锁定状态（定稿后默认锁定，需站内解锁才能继续编辑）。
 
 ### 3.5 v1.4 查找与字典端点
 

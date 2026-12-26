@@ -80,6 +80,10 @@ def ensure_column(name: str, *, template_code: str | None = None,
     if not created and template_code is not None and col.template_code != template_code:
         col.template_code = template_code
         col.save(update_fields=["template_code"])
+    if template_code is not None:
+        from core import output_bindings
+
+        output_bindings.set_column_binding(col, col.template_code or "")
     ensure_column_tag(col, name=clean, color=color)
     return col, created
 
@@ -98,6 +102,9 @@ def save_column(col: RundownCol, *, name: str, sortno: int = 0,
     col.sortno = sortno
     col.template_code = template_code or ""
     col.save(update_fields=["name", "sortno", "template_code"])
+    from core import output_bindings
+
+    output_bindings.set_column_binding(col, col.template_code or "")
     ensure_column_tag(col, name=clean, color=color)
     if old_name != clean:
         # 历史业务表按名称保存栏目，改名时同步已建串联单/条目引用

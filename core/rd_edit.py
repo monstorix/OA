@@ -35,10 +35,12 @@ from core.forms import (
 
 
 from core.common import to_int
-from core.models import Doc, OAUser, Rundown, RundownItem, Tag
+from core.models import (
+    Doc, OAUser, Rundown, RundownItem, RundownSnapshot, Tag,
+)
 
 
-from core import rd_templates
+from core import rd_snapshots, rd_templates, syslog
 from core import platforms as platform_service
 from core.rd_common import (
     COL_LABELS,
@@ -107,6 +109,23 @@ def _bump_version(rd_id: int, now: datetime | None = None):
     )
     return int(
         Rundown.objects.filter(pk=rd_id).values_list("version", flat=True).first() or 0
+    )
+
+
+def _locked_redirect(rd_id: int, request):
+    return _edit_redirect(rd_id, request, "locked")
+
+
+def _locked_json(rundown: Rundown):
+    return JsonResponse(
+        {
+            "ok": False,
+            "locked": True,
+            "msg": "串联单已定稿锁定，请先解锁后再编辑",
+            "version": rundown.version,
+        },
+        status=423,
+        json_dumps_params={"ensure_ascii": False},
     )
 
 
@@ -393,6 +412,10 @@ def rd_edit(request, rd_id: int):
         "syncsame": "条目已与稿件保持一致，无需同步。",
         "docmissing": "稿件已删除或不在可见范围内，无法同步。",
         "extra": "打印补充信息已保存。",
+        "locked": "串联单已定稿锁定，请先解锁后再编辑。",
+        "unlocked": "已解锁编辑，请谨慎修改并注意留痕。",
+        "relocked": "已重新锁定串联单。",
+        "snapcreated": "已生成快照。",
         "conflict": "串联单已被他人修改，本次未保存。请刷新页面后重新编辑。",
     }
     owner_options = list(
@@ -403,6 +426,23 @@ def rd_edit(request, rd_id: int):
         .order_by("kind", "id")
         .only("id", "name", "kind")
     )
+    snapshots = list(
+        RundownSnapshot.objects.filter(rundown_id=rd_id).order_by("-id")[:30]
+    )
+    snapshot_rows = [
+        {
+            "id": snap.id,
+            "kind": snap.kind,
+            "kind_label": rd_snapshots.KIND_LABELS.get(snap.kind, snap.kind),
+            "version": snap.version,
+            "created_at": snap.created_at.strftime("%Y-%m-%d %H:%M")
+            if snap.created_at
+            else "",
+            "created_by_name": snap.created_by_name or "",
+            "note": snap.note or "",
+        }
+        for snap in snapshots
+    ]
     return render(
         request,
         "rundown/edit.html",
@@ -429,6 +469,8 @@ def rd_edit(request, rd_id: int):
             "effective_template_name": effective_template_name,
             "owner_options": owner_options,
             "status_options": RUNDOWN_STATUS_OPTIONS,
+            "snapshots": snapshot_rows,
+            "latest_snapshot_id": snapshot_rows[0]["id"] if snapshot_rows else 0,
             "pick_type_tags": [t for t in pick_tag_rows if t.kind == 2],
             "pick_column_tags": [t for t in pick_tag_rows if t.kind == 4],
             "pick_special_tags": [t for t in pick_tag_rows if t.kind == 3],
@@ -467,38 +509,110 @@ def rd_meta(request, rd_id: int):
                 json_dumps_params={"ensure_ascii": False},
             )
         return _edit_redirect(rd_id, request, "conflict")
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     colname = form.cleaned_data["colname"]
     now = datetime.now()
-    values = {
-        "title": form.cleaned_data["title"],
-        "colname": colname,
-        "remark": form.cleaned_data["remark"],
-        "mod_time": now,
-    }
-    if form.has_status:
-        values["status"] = form.cleaned_data["status"]
-        if form.cleaned_data["status"] == Rundown.STATUS_FINALIZED:
-            values["finalized_at"] = now
-            values["finalized_by_name"] = (request.user.username or "")[:20]
-        else:
+    new_status = (
+        form.cleaned_data["status"] if form.has_status
+        else int(rundown.status or 0)
+    )
+    owner_obj = form.cleaned_data["owner"] if form.has_owner_id else None
+    if rundown.locked:
+        content_changed = (
+            form.cleaned_data["title"] != (rundown.title or "")
+            or colname != (rundown.colname or "")
+            or form.cleaned_data["remark"] != (rundown.remark or "")
+        )
+        if form.has_owner_id:
+            owner_id = owner_obj.id if owner_obj is not None else None
+            if owner_id != rundown.owner_id:
+                content_changed = True
+        if content_changed or new_status not in (
+            Rundown.STATUS_FINALIZED, Rundown.STATUS_BROADCAST, Rundown.STATUS_ARCHIVED
+        ):
+            if is_ajax:
+                return JsonResponse(
+                    {
+                        "ok": False,
+                        "locked": True,
+                        "msg": "串联单已定稿锁定，请先解锁后再编辑",
+                        "version": rundown.version,
+                    },
+                    status=423,
+                    json_dumps_params={"ensure_ascii": False},
+                )
+            return _edit_redirect(rd_id, request, "locked")
+        values = {"status": new_status, "mod_time": now}
+    else:
+        values = {
+            "title": form.cleaned_data["title"],
+            "colname": colname,
+            "remark": form.cleaned_data["remark"],
+            "mod_time": now,
+        }
+        if form.has_status:
+            values["status"] = new_status
+        if form.has_owner_id:
+            values["owner_id"] = owner_obj.id if owner_obj is not None else None
+            values["owner_name"] = (
+                owner_obj.username if owner_obj is not None else ""
+            )[:20]
+        # 旧表单/外部脚本不带 template_code 时不要清掉已绑定的方案。
+        if form.has_template_code:
+            values["template_code"] = form.cleaned_data["template_code"]
+        old_status = int(rundown.status or 0)
+        if (
+            form.has_status
+            and new_status != old_status
+            and new_status in (
+                Rundown.STATUS_FINALIZED, Rundown.STATUS_BROADCAST, Rundown.STATUS_ARCHIVED
+            )
+        ):
+            values["locked"] = True
+            values["unlocked_at"] = None
+            values["unlocked_by_name"] = ""
+            if new_status == Rundown.STATUS_FINALIZED or not rundown.finalized_at:
+                values["finalized_at"] = now
+                values["finalized_by_name"] = (request.user.username or "")[:20]
+        elif form.has_status and new_status in (
+            Rundown.STATUS_DRAFT, Rundown.STATUS_EDITING
+        ):
+            values["locked"] = False
             values["finalized_at"] = None
             values["finalized_by_name"] = ""
-    if form.has_owner_id:
-        owner = form.cleaned_data["owner"]
-        values["owner_id"] = owner.id if owner is not None else None
-        values["owner_name"] = (owner.username if owner is not None else "")[:20]
-    # 旧表单/外部脚本不带 template_code 时不要清掉已绑定的方案。
-    if form.has_template_code:
-        values["template_code"] = form.cleaned_data["template_code"]
+            values["unlocked_at"] = None
+            values["unlocked_by_name"] = ""
     Rundown.objects.filter(pk=rd_id).update(**values)
     new_version = _bump_version(rd_id, now)
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+    # 状态推进到定稿/归档时自动冻结快照，供后续按快照打印/导出
+    if (
+        form.has_status
+        and new_status in (Rundown.STATUS_FINALIZED, Rundown.STATUS_ARCHIVED)
+        and new_status != int(rundown.status or 0)
+    ):
+        fresh = Rundown.objects.filter(pk=rd_id).first()
+        if fresh is not None:
+            kind = (
+                RundownSnapshot.KIND_ARCHIVE
+                if new_status == Rundown.STATUS_ARCHIVED
+                else RundownSnapshot.KIND_FINAL
+            )
+            rd_snapshots.create_snapshot(
+                fresh, kind=kind,
+                actor_name=(request.user.username or "")[:20],
+                note="状态推进自动快照",
+            )
+    if is_ajax:
         return JsonResponse(
             {
                 "ok": True,
-                "title": values["title"],
-                "colname": colname,
-                "remark": values["remark"],
+                "title": values.get("title", rundown.title or ""),
+                "colname": values.get("colname", rundown.colname or ""),
+                "remark": values.get("remark", rundown.remark or ""),
+                "status": new_status,
+                "locked": bool(
+                    values.get("locked", rundown.locked)
+                ),
                 "version": new_version,
             },
             json_dumps_params={"ensure_ascii": False},
@@ -516,6 +630,8 @@ def rd_apply_col(request, rd_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     _save_posted_items(request, rd_id)
     now = datetime.now()
     bulk_ids = _parse_export_ids(request.POST.get("bulk_ids"))
@@ -550,6 +666,8 @@ def rd_add_item(request, rd_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     _save_posted_items(request, rd_id)
     form = RundownItemForm(request.POST)
     form.is_valid()
@@ -596,6 +714,8 @@ def rd_add_doc(request, rd_id: int):
             status=409,
             json_dumps_params={"ensure_ascii": False},
         )
+    if rundown.locked:
+        return _locked_json(rundown)
     form = RundownAddDocForm(request.POST)
     if not form.is_valid():
         return JsonResponse({"ok": False, "msg": form.first_error}, status=400)
@@ -680,6 +800,8 @@ def rd_add_docs(request, rd_id: int):
             status=409,
             json_dumps_params={"ensure_ascii": False},
         )
+    if rundown.locked:
+        return _locked_json(rundown)
     ids = _parse_export_ids(
         request.POST.get("doc_ids") or request.POST.get("ids") or ""
     )
@@ -761,6 +883,8 @@ def rd_delete_item(request, rd_id: int, item_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     _save_posted_items(request, rd_id)
     RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).delete()
     _bump_version(rd_id)
@@ -779,6 +903,8 @@ def rd_move_item(request, rd_id: int, item_id: int, direction: str):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     _save_posted_items(request, rd_id)
     items = list(RundownItem.objects.filter(rundown_id=rd_id).order_by("sortno", "id"))
     index = next((i for i, item in enumerate(items) if item.id == item_id), -1)
@@ -807,6 +933,8 @@ def rd_sync_item(request, rd_id: int, item_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     item = RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).first()
     if item is None:
         return _edit_redirect(rd_id, request)
@@ -849,6 +977,8 @@ def rd_sync_all(request, rd_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     items = list(
         RundownItem.objects.filter(rundown_id=rd_id, item_type=0, doc_id__gt=0)
     )
@@ -899,10 +1029,114 @@ def rd_output_settings(request, rd_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     code = rd_templates.valid_profile_code(request.POST.get("template_code"))
-    Rundown.objects.filter(pk=rd_id).update(template_code=code)
+    from core import output_bindings
+
+    output_bindings.set_rundown_binding(
+        rundown, code, actor_name=(request.user.username or "")[:20]
+    )
     _bump_version(rd_id)
     return _edit_redirect(rd_id, request, "outset")
+
+
+@require_POST
+@login_required
+def rd_unlock(request, rd_id: int):
+    """解锁已定稿串联单的内容编辑，并写入系统日志留痕。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
+    now = datetime.now()
+    username = (request.user.username or "")[:20]
+    Rundown.objects.filter(pk=rd_id).update(
+        locked=False, unlocked_at=now, unlocked_by_name=username, mod_time=now
+    )
+    _bump_version(rd_id, now)
+    syslog.log_event(
+        actor=request.user, category="resource",
+        action="resource.rundown.unlock",
+        summary="解锁串联单「%s」编辑" % (rundown.title or rd_id),
+        target_type="rundown", target_id=rd_id,
+        target_label=rundown.title or "",
+        detail={"version": rundown.version, "unlocked_by": username},
+    )
+    return _edit_redirect(rd_id, request, "unlocked")
+
+
+@require_POST
+@login_required
+def rd_lock(request, rd_id: int):
+    """重新锁定串联单并冻结当前内容快照。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    if _version_conflict(request, rundown):
+        return _edit_redirect(rd_id, request, "conflict")
+    now = datetime.now()
+    username = (request.user.username or "")[:20]
+    Rundown.objects.filter(pk=rd_id).update(
+        locked=True, unlocked_at=None, unlocked_by_name="", mod_time=now
+    )
+    _bump_version(rd_id, now)
+    fresh = Rundown.objects.filter(pk=rd_id).first()
+    if fresh is not None:
+        if int(fresh.status or 0) == Rundown.STATUS_ARCHIVED:
+            kind = RundownSnapshot.KIND_ARCHIVE
+        elif int(fresh.status or 0) in (Rundown.STATUS_FINALIZED, Rundown.STATUS_BROADCAST):
+            kind = RundownSnapshot.KIND_FINAL
+        else:
+            kind = RundownSnapshot.KIND_MANUAL
+        rd_snapshots.create_snapshot(
+            fresh, kind=kind, actor_name=username, note="重新锁定快照"
+        )
+    syslog.log_event(
+        actor=request.user, category="resource",
+        action="resource.rundown.lock",
+        summary="重新锁定串联单「%s」" % (rundown.title or rd_id),
+        target_type="rundown", target_id=rd_id,
+        target_label=rundown.title or "",
+        detail={"version": rundown.version},
+    )
+    return _edit_redirect(rd_id, request, "relocked")
+
+
+@require_POST
+@login_required
+def rd_snapshot_create(request, rd_id: int):
+    """手动生成当前已保存内容的投影快照，供后续打印/导出复用。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return redirect("rd_list")
+    kind = (request.POST.get("kind") or RundownSnapshot.KIND_MANUAL).strip()
+    if kind not in (RundownSnapshot.KIND_MANUAL, RundownSnapshot.KIND_PRINT):
+        kind = RundownSnapshot.KIND_MANUAL
+    snap = rd_snapshots.create_snapshot(
+        rundown, kind=kind,
+        actor_name=(request.user.username or "")[:20],
+        note=(request.POST.get("note") or "手动生成快照")[:255],
+    )
+    syslog.log_event(
+        actor=request.user, category="resource",
+        action="resource.rundown.snapshot",
+        summary="生成串联单「%s」快照 #%d" % (rundown.title or rd_id, snap.id),
+        target_type="rundown", target_id=rd_id,
+        target_label=rundown.title or "",
+        detail={"snapshot_id": snap.id, "kind": kind, "version": snap.version},
+    )
+    return _edit_redirect(rd_id, request, "snapcreated")
 
 
 @require_POST
@@ -917,6 +1151,8 @@ def rd_item_extra(request, rd_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     _save_posted_items(request, rd_id)
     item_id = to_int(request.POST.get("extra_item_id"), 0)
     item = RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).first()
@@ -943,6 +1179,8 @@ def rd_save_items(request, rd_id: int):
         return redirect("rd_list")
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
+    if rundown.locked:
+        return _locked_redirect(rd_id, request)
     saved = _save_posted_items(request, rd_id)
     _save_meta_from_post(request, rd_id)
     if not saved and not request.POST.get("md_title"):

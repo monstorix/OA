@@ -122,6 +122,7 @@ def rd_list(request):
             "status_label": status_map.get(int(row.status or 0), status_map[0])["label"],
             "status_tone": status_map.get(int(row.status or 0), status_map[0])["tone"],
             "status_icon": status_map.get(int(row.status or 0), status_map[0])["icon"],
+            "locked": bool(row.locked),
             "items": counts.get(row.id, 0),
             "creator": row.creator_name or "",
             "owner": row.owner_name or row.creator_name or "",
@@ -135,6 +136,7 @@ def rd_list(request):
         "created": "串联单已创建。",
         "deleted": "串联单已删除。",
         "badinput": "日期与标题均为必填。",
+        "locked": "串联单已定稿锁定，请先进入编排页解锁后再操作。",
     }
     msg = msg_map.get((request.GET.get("msg") or "").strip(), "")
 
@@ -412,6 +414,8 @@ def rd_delete(request, rd_id: int):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return redirect("rd_list")
+    if rundown.locked:
+        return redirect(reverse("rd_list") + "?msg=locked")
     with transaction.atomic():
         RundownItem.objects.filter(rundown_id=rd_id).delete()
         Rundown.objects.filter(pk=rd_id).delete()
@@ -436,6 +440,12 @@ def rd_append_docs(request):
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
         return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+    if rundown.locked:
+        return JsonResponse(
+            {"ok": False, "locked": True, "msg": "串联单已定稿锁定，请先解锁后再编辑"},
+            status=423,
+            json_dumps_params={"ensure_ascii": False},
+        )
 
     colname = (request.POST.get("colname") or "").strip()[:50]
     position = (request.POST.get("position") or "end").strip()

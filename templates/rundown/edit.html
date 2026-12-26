@@ -15,10 +15,12 @@
   <span class="app-page-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
   </div>
   <div class="app-page-actions">
-    <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm"
-            title="保存基本信息与全部条目">
-      <i class="bi bi-save me-1" aria-hidden="true"></i>保存全部
-    </button>
+    {% if not rd.locked %}
+      <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm"
+              title="保存基本信息与全部条目">
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存全部
+      </button>
+    {% endif %}
     {% if 'rundown.use' in permissions %}
       {# 打印取页面当前内容（含未保存修改），服务端只做本次输出覆盖，不写库 #}
       <button type="submit" form="rdItemsForm" formaction="{% url 'rd_pdf' rd.id %}"
@@ -41,11 +43,29 @@
             <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}?fmt=ods" download>下载表格（ODS）</a>
           {% endif %}
           <div class="border-top my-1"></div>
+          {% if not rd.locked %}
+            <button type="button" class="menu-item"
+                    data-bs-toggle="dialog" data-bs-target="#rdOutputSettings"
+                    aria-haspopup="dialog" aria-controls="rdOutputSettings">
+              <i class="bi bi-sliders me-1" aria-hidden="true"></i>输出设置
+            </button>
+          {% endif %}
           <button type="button" class="menu-item"
-                  data-bs-toggle="dialog" data-bs-target="#rdOutputSettings"
-                  aria-haspopup="dialog" aria-controls="rdOutputSettings">
-            <i class="bi bi-sliders me-1" aria-hidden="true"></i>输出设置
+                  data-bs-toggle="dialog" data-bs-target="#rdSnapshots"
+                  aria-haspopup="dialog" aria-controls="rdSnapshots">
+            <i class="bi bi-camera me-1" aria-hidden="true"></i>历史快照{% if snapshots %}（{{ snapshots|length }}）{% endif %}
           </button>
+          <button type="submit" form="rdSnapshotForm" class="menu-item">
+            <i class="bi bi-camera-fill me-1" aria-hidden="true"></i>生成快照（按已保存）
+          </button>
+          {% if latest_snapshot_id %}
+            <a class="menu-item" href="{% url 'rd_pdf' rd.id %}?snapshot={{ latest_snapshot_id }}" target="_blank" rel="noopener">
+              <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>按最近快照打印 PDF
+            </a>
+            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;snapshot={{ latest_snapshot_id }}" download>
+              <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>按最近快照导出 DOCX
+            </a>
+          {% endif %}
         </div>
       </div>
     {% endif %}
@@ -59,6 +79,38 @@
 </header>
 
 {% include "_flash.html" with tone=msg_tone|default:"success" icon=msg_icon|default:"bi-check-circle" message=msg auto=msg_auto only %}
+
+{% if rd.locked %}
+  <div class="alert theme-warning mb-3 rd-lock-banner" role="status">
+    <i class="bi bi-lock-fill app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">
+      <strong>已定稿锁定</strong>：内容编辑已锁定，仍可打印/导出与查看快照；如需修改请先解锁（解锁与重新锁定会记入系统日志）。
+    </div>
+    <form method="post" action="{% url 'rd_unlock' rd.id %}" class="ms-auto">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ list_url }}">
+      <input type="hidden" name="rd_version" value="{{ rd.version }}">
+      <button type="submit" class="btn-outline theme-warning btn-sm">
+        <i class="bi bi-unlock me-1" aria-hidden="true"></i>解锁编辑
+      </button>
+    </form>
+  </div>
+{% elif rd.unlocked_at %}
+  <div class="alert theme-info mb-3 rd-lock-banner" role="status">
+    <i class="bi bi-unlock app-alert-icon" aria-hidden="true"></i>
+    <div class="app-alert-body">
+      已解锁编辑（{{ rd.unlocked_by_name }} · {{ rd.unlocked_at|date:"Y-m-d H:i" }}）；修改完成后建议重新锁定并冻结快照。
+    </div>
+    <form method="post" action="{% url 'rd_lock' rd.id %}" class="ms-auto">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ list_url }}">
+      <input type="hidden" name="rd_version" value="{{ rd.version }}">
+      <button type="submit" class="btn-outline theme-secondary btn-sm">
+        <i class="bi bi-lock me-1" aria-hidden="true"></i>重新锁定
+      </button>
+    </form>
+  </div>
+{% endif %}
 
 <div class="row g-3 rd-edit-body">
   <div class="col-12 lg:col-9 rd-main-col">
@@ -82,7 +134,7 @@
               合计 {{ total_duration }}{% if bad_duration %}（{{ bad_duration }} 条待核）{% endif %}
             </span>
           {% endif %}
-          {% if doc_changed_count %}
+          {% if doc_changed_count and not rd.locked %}
             <span class="badge badge-subtle theme-warning" title="关联稿件的标题、记者、来源或审稿状态有变化">
               <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>{{ doc_changed_count }} 条稿件有更新
             </span>
@@ -94,13 +146,15 @@
           {% endif %}
         </div>
         <div class="d-flex flex-wrap align-items-center gap-1">
-          <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
-            <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库拣选
-          </button>
-          <button type="submit" formaction="{% url 'rd_add_item' rd.id %}" class="btn-outline theme-secondary btn-sm"
-                  title="在末尾新增空白条目并定位到该行">
-            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>空白条目
-          </button>
+          {% if not rd.locked %}
+            <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
+              <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库拣选
+            </button>
+            <button type="submit" formaction="{% url 'rd_add_item' rd.id %}" class="btn-outline theme-secondary btn-sm"
+                    title="在末尾新增空白条目并定位到该行">
+              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>空白条目
+            </button>
+          {% endif %}
           <a class="btn-outline theme-secondary btn-sm" href="{{ group_toggle_url }}"
              title="{% if group_mode %}切回平铺排序视图{% else %}按栏目分组显示{% endif %}">
             <i class="bi {% if group_mode %}bi-list{% else %}bi-collection{% endif %} me-1" aria-hidden="true"></i>{% if group_mode %}平铺{% else %}分组{% endif %}
@@ -108,6 +162,7 @@
         </div>
       </div>
 
+      {% if not rd.locked %}
       <div class="rd-bulk-bar d-flex flex-wrap align-items-center gap-2 mb-2">
         <span class="small fg-3">勾选条目后批量设栏目</span>
         <select class="form-control form-control-sm max-w-14" id="rdBulkCol" name="bulk_colname" aria-label="批量设置栏目">
@@ -124,6 +179,7 @@
           <span class="badge badge-subtle theme-info ms-auto"><i class="bi bi-collection me-1" aria-hidden="true"></i>分组视图：排序请切回平铺</span>
         {% endif %}
       </div>
+      {% endif %}
 
       <div class="rd-items-scroll table-responsive">
         <table class="table table-hover app-table rd-items mb-0{% if group_mode %} rd-items--grouped{% endif %}">
@@ -270,9 +326,9 @@
             <div class="d-flex flex-wrap align-items-center gap-1">
               <button type="submit" form="rdMetaForm" class="btn-outline theme-secondary btn-sm"
                       title="仅保存侧栏基本信息，不刷新当前条目编辑">
-                <i class="bi bi-save me-1" aria-hidden="true"></i>保存信息
+                <i class="bi bi-save me-1" aria-hidden="true"></i>{% if rd.locked %}更新状态{% else %}保存信息{% endif %}
               </button>
-              {% if rd.colname %}
+              {% if rd.colname and not rd.locked %}
                 <button type="submit" form="rdItemsForm" formaction="{% url 'rd_apply_col' rd.id %}"
                         class="btn-outline theme-secondary btn-sm"
                         data-confirm="确认将本单栏目「{{ rd.colname }}」覆盖到全部条目？">
@@ -288,11 +344,11 @@
             <div class="mb-2">
               <label class="form-label" for="rdMetaTitle">标题（必填）</label>
               <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title"
-                     maxlength="100" value="{{ rd.title }}" required>
+                     maxlength="100" value="{{ rd.title }}" required{% if rd.locked %} readonly{% endif %}>
             </div>
             <div class="mb-2">
               <label class="form-label" for="rdMetaCol">整单栏目</label>
-              <select class="form-control form-control-sm" id="rdMetaCol" name="colname">
+              <select class="form-control form-control-sm" id="rdMetaCol" name="colname"{% if rd.locked %} disabled{% endif %}>
                 <option value=""{% if not rd.colname %} selected{% endif %}>未设栏目</option>
                 {% for name in col_names %}
                   <option value="{{ name }}"{% if rd.colname == name %} selected{% endif %}>{{ name }}</option>
@@ -301,6 +357,7 @@
                   <option value="{{ rd.colname }}" selected>{{ rd.colname }}</option>
                 {% endif %}
               </select>
+              {% if rd.locked %}<input type="hidden" name="colname" value="{{ rd.colname }}">{% endif %}
               <div class="form-text">条目留空即继承；{% if 'templates.manage' in permissions %}<a href="{% url 'templates_columns' %}" target="_blank" rel="noopener">管理栏目</a>{% else %}栏目由栏目字典维护{% endif %}。</div>
             </div>
             <div class="row g-2 mb-2">
@@ -311,21 +368,23 @@
                     <option value="{{ value }}"{% if rd.status == value %} selected{% endif %}>{{ label }}</option>
                   {% endfor %}
                 </select>
+                {% if rd.locked %}<div class="form-text">锁定期间仅可推进状态</div>{% endif %}
               </div>
               <div class="col-6">
                 <label class="form-label" for="rdMetaOwner">负责人</label>
-                <select class="form-control form-control-sm" id="rdMetaOwner" name="owner_id">
+                <select class="form-control form-control-sm" id="rdMetaOwner" name="owner_id"{% if rd.locked %} disabled{% endif %}>
                   <option value="">未指定</option>
                   {% for owner in owner_options %}
                     <option value="{{ owner.id }}"{% if rd.owner_id == owner.id %} selected{% endif %}>{{ owner.username }}</option>
                   {% endfor %}
                 </select>
+                {% if rd.locked %}<input type="hidden" name="owner_id" value="{{ rd.owner_id|default:'' }}">{% endif %}
               </div>
             </div>
             <div class="mb-0">
               <label class="form-label" for="rdMetaRemark">备注（选填）</label>
               <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark"
-                     maxlength="255" value="{{ rd.remark }}">
+                     maxlength="255" value="{{ rd.remark }}"{% if rd.locked %} readonly{% endif %}>
             </div>
           </form>
         </div>
@@ -357,6 +416,11 @@
 <datalist id="colList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
+
+<form method="post" action="{% url 'rd_snapshot_create' rd.id %}" id="rdSnapshotForm" class="d-none">
+  {% csrf_token %}
+  <input type="hidden" name="kind" value="manual">
+</form>
 
 {# 输出设置：模板方案属于输出域配置，不再放进编排主表单 #}
 <dialog class="dialog dialog-scrollable" id="rdOutputSettings" aria-labelledby="rdOutputSettingsLabel">
@@ -390,6 +454,50 @@
       <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
     </div>
   </form>
+</dialog>
+
+{# 历史快照：定稿/归档自动冻结，也可手动生成；按快照打印/导出不受后续改稿影响 #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="rdSnapshots" aria-labelledby="rdSnapshotsLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="rdSnapshotsLabel">历史快照</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <p class="small fg-3 mb-3">
+      快照冻结生成时的投影内容与模板方案，后续改稿不影响按快照打印/导出；定稿/归档会自动生成快照，也可按已保存内容手动生成。
+    </p>
+    {% if snapshots %}
+      <div class="list-group list-group-flush">
+        {% for snap in snapshots %}
+          <div class="list-group-item px-0">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <span class="badge badge-subtle theme-secondary">{{ snap.kind_label }}</span>
+              <strong class="font-tabular-nums">#{{ snap.id }} · {{ snap.created_at }}</strong>
+              <span class="small fg-3">{{ snap.created_by_name }}{% if snap.version %} · 版本 {{ snap.version }}{% endif %}</span>
+              <span class="ms-auto d-inline-flex flex-wrap gap-1">
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_pdf' rd.id %}?snapshot={{ snap.id }}" target="_blank" rel="noopener">打印 PDF</a>
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;snapshot={{ snap.id }}" download>导出 DOCX</a>
+                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_xlsx' rd.id %}?snapshot={{ snap.id }}" download>导出 XLSX</a>
+              </span>
+            </div>
+            {% if snap.note %}<div class="small fg-3 mt-1">{{ snap.note }}</div>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="mb-0 fg-3">暂无快照。定稿/归档会自动生成，也可点击下方「生成快照」按已保存内容手动生成。</p>
+    {% endif %}
+  </div>
+  <div class="dialog-footer">
+    <form method="post" action="{% url 'rd_snapshot_create' rd.id %}" class="d-inline">
+      {% csrf_token %}
+      <input type="hidden" name="kind" value="manual">
+      <button type="submit" class="btn-solid theme-primary btn-sm">
+        <i class="bi bi-camera-fill me-1" aria-hidden="true"></i>生成快照
+      </button>
+    </form>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
+  </div>
 </dialog>
 
 {# 编排说明：原来分散在两处的常驻段落收到这里（07 设计系统 3.12） #}
@@ -958,4 +1066,16 @@
     });
   })();
 </script>
+{% if rd.locked %}
+<script>
+  /* 定稿锁定：禁用编单行内输入与行操作；打印/导出仍可用已保存数据 */
+  (function () {
+    var form = document.getElementById('rdItemsForm');
+    if (!form) { return; }
+    form.querySelectorAll('.rd-in, .rd-item-cb, .rd-row-actions button, .rd-bulk-bar select, .rd-bulk-bar button').forEach(function (el) {
+      el.disabled = true;
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}
