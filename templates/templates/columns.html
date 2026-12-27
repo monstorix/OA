@@ -8,7 +8,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">栏目字典</h1>
-    <span class="app-page-sub">栏目与默认模板方案对照</span>
+    <span class="app-page-sub">栏目与默认打印样式对照</span>
   </div>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -33,7 +33,7 @@
              name="name" maxlength="50" required>
     </div>
     <div class="col-12 sm:col-4">
-      <label class="form-label" for="colNewTpl">默认模板方案</label>
+      <label class="form-label" for="colNewTpl">默认打印样式</label>
       <select class="form-control form-control-sm" id="colNewTpl" name="template_code">
         <option value="">未指定（全局默认）</option>
         {% for tpl in profiles %}
@@ -51,7 +51,7 @@
 
 <section class="app-list">
   <header class="app-list-head">
-    <h2 class="app-list-title">栏目与模板方案</h2>
+    <h2 class="app-list-title">栏目与打印样式</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ columns|length }} 个栏目</span>
   </header>
   {% if columns %}
@@ -61,7 +61,7 @@
           <tr>
             <th scope="col">栏目名称</th>
             <th scope="col" class="w-7">排序</th>
-            <th scope="col">默认模板方案</th>
+            <th scope="col">默认打印样式</th>
             <th scope="col">使用中</th>
             <th scope="col" class="w-9">操作</th>
           </tr>
@@ -84,7 +84,7 @@
             </td>
             <td class="col-tpl-cell">
               <select class="form-control form-control-sm" form="colForm{{ col.id }}"
-                      name="template_code" aria-label="默认模板方案">
+                      name="template_code" aria-label="默认打印样式">
                 <option value=""{% if not col.template_code %} selected{% endif %}>未指定（全局默认）</option>
                 {% for tpl in profiles %}
                   <option value="{{ tpl.code }}"{% if col.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
@@ -130,10 +130,10 @@
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>在「登记栏目」中填写栏目名称，并选择该栏目默认使用的输出模板方案；栏目会同步为稿件标签中的「栏目」（kind=4），供稿件归类与筛选使用。</li>
+      <li>在「登记栏目」中填写栏目名称，并选择该栏目默认使用的打印样式；栏目会同步为稿件标签中的「栏目」（kind=4），供稿件归类与筛选使用。</li>
       <li>栏目是长期节目栏目；稿件原有的「专栏」（kind=3）用于短期集中报道，两者独立并存。</li>
-      <li>栏目名称与串联单整单栏目一致时自动套用对应方案；单份串联单可在编排页「输出设置」另行指定，优先于此处配置。</li>
-      <li>改名会同步更新已建串联单与条目中的栏目名；删除栏目不会删除已创建的串联单。</li>
+      <li>栏目名称与节目单整单栏目一致时自动套用对应打印样式；单份节目单可在编排页「输出」面板的打印样式设置中另行指定，优先于此处配置。</li>
+      <li>改名会同步更新已建节目单与条目中的栏目名；删除栏目不会删除已创建的节目单。</li>
     </ul>
   </div>
   <div class="dialog-footer">

@@ -1171,7 +1171,7 @@ def test_docform_page_is_merged_into_docs_batch_bar(editor_client, db):
     assert "不会合并稿件记录" in html
     assert 'id="boMergeDocx"' in html and 'id="boMergePdf"' in html
     assert "批量改元数据" not in html
-    assert "把稿件加入串联单" in html, "加入串联单弹窗标题应明确是选择目标单"
+    assert "把稿件加入节目单" in html, "加入节目单弹窗标题应明确是选择目标单"
     assert 'id="rdAppendList"' in html and 'id="rdAppendRd"' not in html
     assert "batchops.js?v=" in html
     assert "batchops.js?v=20261102" not in html, "脚本版本未随实现更新"

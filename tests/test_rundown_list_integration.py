@@ -215,6 +215,8 @@ def test_rundown_output_settings_status_and_owner(editor_client, db):
     assert resp.status_code == 302
     rd.refresh_from_db()
     assert rd.template_code == "rd_out_a"
+    page_before = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert 'name="template_code"' in page_before and 'id="rdOutputSettings"' in page_before
     resp = editor_client.post(
         "/rundown/%d/meta/" % rd.id,
         {"title": "输出设置单", "colname": "时政", "status": "2", "owner_id": str(user.id)},
@@ -225,7 +227,7 @@ def test_rundown_output_settings_status_and_owner(editor_client, db):
     assert rd.owner_id == user.id and rd.owner_name == user.username
     assert rd.finalized_at is not None
     page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
-    assert 'name="template_code"' in page and 'id="rdOutputSettings"' in page
+    assert 'id="rdOutputPanel"' in page and "历史版本" in page
     assert 'name="status"' in page and 'name="owner_id"' in page
     listing = editor_client.get("/rundown/", {"status": "2"}).content.decode("utf-8")
     assert "输出设置单" in listing and "已定稿" in listing
@@ -817,7 +819,7 @@ def test_rundown_finalize_lock_snapshot_and_restore(editor_client, db, media_roo
 
     page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
     assert "已定稿锁定" in page and "解锁编辑" in page
-    assert "历史快照" in page and "生成快照" in page
+    assert "历史版本" in page and "保存当前版本" in page
 
     blocked_save = editor_client.post("/rundown/%d/items/save/" % rd.id, {
         "rd_version": str(rd.version),
@@ -904,6 +906,78 @@ def test_rundown_finalize_lock_snapshot_and_restore(editor_client, db, media_roo
     assert manual.status_code == 302
     assert RundownSnapshot.objects.filter(
         rundown_id=rd.id, kind="manual").count() == 1
+
+
+def test_rundown_unified_save_and_explicit_finalize(editor_client, db):
+    """体验重构 A/F：统一保存条目与节目单信息；定稿改为显式动作并确认锁定。"""
+    rd = _make("统一保存单", date(2026, 11, 11))
+    user = OAUser.objects.get(username="__rd_list_editor__")
+    item = RundownItem.objects.create(
+        rundown_id=rd.id, sortno=1, title="旧标题", reporter="记者", duration="1:00"
+    )
+    saved = editor_client.post("/rundown/%d/items/save/" % rd.id, {
+        "rd_version": str(rd.version),
+        "rowOrder": str(item.id),
+        "rn_%d_col" % item.id: "",
+        "rn_%d_title" % item.id: "新标题",
+        "rn_%d_rep" % item.id: "新记者",
+        "rn_%d_dur" % item.id: "1:30",
+        "md_title": "统一保存单改",
+        "md_colname": "时政",
+        "md_status": "1",
+        "md_owner_id": str(user.id),
+        "md_remark": "统一保存备注",
+    })
+    assert saved.status_code == 302 and "msg=saved" in saved["Location"]
+    rd.refresh_from_db()
+    item.refresh_from_db()
+    assert rd.title == "统一保存单改" and rd.status == Rundown.STATUS_EDITING
+    assert rd.owner_id == user.id and rd.remark == "统一保存备注"
+    assert item.title == "新标题" and item.reporter == "新记者"
+    assert item.planned_duration_seconds == 90
+    assert rd.locked is False
+
+    page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert 'id="rdFinalizeBtn"' in page and "定稿并锁定" in page
+    assert 'id="rdFinalizeFlag"' in page
+    assert 'id="rdSaveState"' in page and ">已保存<" in page
+
+    finalized = editor_client.post("/rundown/%d/items/save/" % rd.id, {
+        "rd_version": str(rd.version),
+        "rowOrder": str(item.id),
+        "rn_%d_col" % item.id: "",
+        "rn_%d_title" % item.id: "新标题",
+        "rn_%d_rep" % item.id: "新记者",
+        "rn_%d_dur" % item.id: "1:30",
+        "md_title": "统一保存单改",
+        "md_colname": "时政",
+        "md_status": "1",
+        "md_owner_id": str(user.id),
+        "md_remark": "统一保存备注",
+        "finalize": "1",
+    })
+    assert finalized.status_code == 302 and "msg=finalized" in finalized["Location"]
+    rd.refresh_from_db()
+    assert rd.status == Rundown.STATUS_FINALIZED and rd.locked is True
+    assert rd.finalized_at is not None and rd.finalized_by_name == "__rd_list_editor__"
+    assert RundownSnapshot.objects.filter(
+        rundown_id=rd.id, kind="final").count() == 1
+
+    locked_page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
+    assert "查看历史版本" in locked_page and "更新状态" in locked_page
+    assert 'id="rdFinalizeBtn"' not in locked_page
+
+    progressed = editor_client.post("/rundown/%d/items/save/" % rd.id, {
+        "rd_version": str(rd.version),
+        "md_title": "统一保存单改",
+        "md_colname": "时政",
+        "md_owner_id": str(user.id),
+        "md_remark": "统一保存备注",
+        "md_status": "3",
+    })
+    assert progressed.status_code == 302 and "msg=saved" in progressed["Location"]
+    rd.refresh_from_db()
+    assert rd.status == Rundown.STATUS_BROADCAST and rd.locked is True
 
 
 def test_docs_list_filter_by_rundown_linkage(editor_client, db):

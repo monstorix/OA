@@ -132,9 +132,9 @@ def _export_entry_name(rd: Rundown, ext: str) -> str:
     base = (
         f"{rd.rdate.strftime('%Y-%m-%d')}_{rd.title or ''}"
         if rd.rdate
-        else (rd.title or "串联单")
+        else (rd.title or "节目单")
     )
-    safe = SAFE_FILENAME.sub("_", base).strip("_") or "串联单"
+    safe = SAFE_FILENAME.sub("_", base).strip("_") or "节目单"
     return f"{safe}({rd.id}).{ext}"
 
 
@@ -167,8 +167,8 @@ def _xlsx_download(rundown: Rundown, data: bytes, fmt: str = "xlsx") -> HttpResp
         except office_pdf.PdfConversionError as exc:
             return HttpResponse(str(exc), status=503,
                                 content_type="text/plain; charset=utf-8")
-    filename = f"串联单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.{fmt}"
-    filename = SAFE_FILENAME.sub("_", filename).strip("_") or ("串联单." + fmt)
+    filename = f"节目单_{rundown.rdate.strftime('%Y-%m-%d') if rundown.rdate else ''}_{rundown.title or ''}.{fmt}"
+    filename = SAFE_FILENAME.sub("_", filename).strip("_") or ("节目单." + fmt)
     response = HttpResponse(
         data,
         content_type=XLSX_CONTENT_TYPE if fmt == "xlsx" else ODS_CONTENT_TYPE,
@@ -210,7 +210,7 @@ def _xlsx_response(rundown: Rundown, xlsx_tpl_id: int = 0, fmt: str = "xlsx",
     columns = ["colname", "title", "reporter", "duration", *PRINT_EXTRA_KEYS]
     workbook = Workbook()
     sheet = workbook.active
-    sheet.title = "串联单"
+    sheet.title = "节目单"
     ncols = max(1, len(columns))
     last_col = get_column_letter(ncols)
 
@@ -337,21 +337,21 @@ def rd_export(request):
             queryset.order_by("rdate", "id").values_list("id", flat=True)[: MAX_EXPORT + 1]
         )
         if not ids:
-            return _export_error("当前筛选条件没有串联单")
+            return _export_error("当前筛选条件没有节目单")
         if len(ids) > MAX_EXPORT:
             return _export_error(
                 f"当前筛选超过 {MAX_EXPORT} 份，请缩小日期范围或指定栏目")
     else:
         ids = _parse_export_ids(request.GET.get("ids"))
         if not ids:
-            return _export_error("未选择串联单")
+            return _export_error("未选择节目单")
         if len(ids) > MAX_EXPORT:
-            return _export_error(f"一次最多导出 {MAX_EXPORT} 份串联单")
+            return _export_error(f"一次最多导出 {MAX_EXPORT} 份节目单")
 
     found = {rundown.id: rundown for rundown in Rundown.objects.filter(pk__in=ids)}
     ordered = [found[rd_id] for rd_id in ids if rd_id in found]
     if not ordered:
-        return _export_error("没有符合条件的串联单")
+        return _export_error("没有符合条件的节目单")
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     out_fmt = (request.GET.get("fmt") or "docx").strip().lower()
@@ -367,7 +367,7 @@ def rd_export(request):
             if snapshot_raw else None
         )
         if snapshot_raw and snapshot_raw != "latest" and snapshot is None:
-            return _export_error("快照不存在或不属于所选串联单")
+            return _export_error("历史版本不存在或不属于所选节目单")
         if snapshot is not None:
             path, policy = resolve_for_snapshot(rundown, snapshot, "docx", forced_tpl)
         else:
@@ -376,11 +376,11 @@ def rd_export(request):
             rundown, use_builtin=True, path=path, reserve_policy=policy,
             snapshot=snapshot)
         if data is None:
-            return _export_error("串联单文档模板不可用")
+            return _export_error("节目单文档模板不可用")
         datas.append(data)
 
     def _merged_name() -> str:
-        return f"串联单合并_{stamp}_{len(ordered)}份.{out_fmt}"
+        return f"节目单合并_{stamp}_{len(ordered)}份.{out_fmt}"
 
     def _pdf_response(data: bytes):
         try:
@@ -398,7 +398,7 @@ def rd_export(request):
         try:
             merged = merge_docx(datas)
         except Exception:  # noqa: BLE001 —— 损坏的模板产物不应 500
-            return _export_error("串联单文档合并失败")
+            return _export_error("节目单文档合并失败")
         if out_fmt == "pdf":
             return _pdf_response(merged)
         if out_fmt == "odt":
@@ -434,7 +434,7 @@ def rd_export(request):
     ]
     return attachment_response(
         zip_entries(archive_entries),
-        f"串联单导出_{stamp}_{len(ordered)}份_{out_fmt}.zip",
+        f"节目单导出_{stamp}_{len(ordered)}份_{out_fmt}.zip",
         "application/zip",
     )
 
@@ -447,11 +447,11 @@ def rd_text(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+        return JsonResponse({"ok": False, "msg": "节目单不存在"}, status=404)
     snap_raw = (request.GET.get("snapshot") or "").strip()
     snapshot = rd_snapshots.resolve_snapshot(rundown, snap_raw) if snap_raw else None
     if snap_raw and snapshot is None:
-        return JsonResponse({"ok": False, "msg": "快照不存在"}, status=404)
+        return JsonResponse({"ok": False, "msg": "历史版本不存在"}, status=404)
     response = JsonResponse(
         {
             "ok": True,
@@ -500,7 +500,7 @@ def rd_pdf(request, rd_id: int):
     if rundown is None:
         return redirect("rd_list")
     stamp = rundown.rdate.strftime("%Y%m%d") if rundown.rdate else datetime.now().strftime("%Y%m%d")
-    name = f"串联单_{stamp}_{rundown.title or '未命名'}.pdf"
+    name = f"节目单_{stamp}_{rundown.title or '未命名'}.pdf"
 
     if request.method == "POST":
         corrections = _rundown_overrides_from_post(request, rundown, _item_rows(rundown))
@@ -526,7 +526,7 @@ def rd_pdf(request, rd_id: int):
     snapshot = rd_snapshots.resolve_snapshot(rundown, snap_raw) if snap_raw else None
     if snap_raw and snapshot is None:
         return HttpResponse(
-            "快照不存在", status=404, content_type="text/plain; charset=utf-8"
+            "历史版本不存在", status=404, content_type="text/plain; charset=utf-8"
         )
     corrections = {}
     ov_raw = (request.GET.get("ov") or "").strip()
@@ -538,12 +538,12 @@ def rd_pdf(request, rd_id: int):
             return HttpResponse(str(exc), status=400,
                                 content_type="text/plain; charset=utf-8")
         if not head and not items:
-            return HttpResponse("校订参数与串联单不匹配，请重新校订后打印",
+            return HttpResponse("校订参数与节目单不匹配，请重新校订后打印",
                                 status=400, content_type="text/plain; charset=utf-8")
         corrections = {"h": head, "i": items}
         if head.get("title"):
             # 抬头标题被临时改过时，承载页/文件名也跟随，避免「标题对不上」
-            name = f"串联单_{stamp}_{head['title']}.pdf"
+            name = f"节目单_{stamp}_{head['title']}.pdf"
 
     if (request.GET.get("raw") or "").strip() == "1":
         docx_tpl_id = to_int(request.GET.get("docx_tpl"), 0)
@@ -556,7 +556,7 @@ def rd_pdf(request, rd_id: int):
             overrides=None if snapshot is not None else corrections,
             snapshot=snapshot)
         if data is None:
-            return HttpResponse("串联单文档模板不可用", status=503,
+            return HttpResponse("节目单文档模板不可用", status=503,
                                 content_type="text/plain; charset=utf-8")
         try:
             pdf = office_pdf.convert_to_pdf(data, ".docx")
@@ -585,7 +585,7 @@ def rd_xlsx(request, rd_id: int):
     snapshot = rd_snapshots.resolve_snapshot(rundown, snap_raw) if snap_raw else None
     if snap_raw and snapshot is None:
         return HttpResponse(
-            "快照不存在", status=404, content_type="text/plain; charset=utf-8"
+            "历史版本不存在", status=404, content_type="text/plain; charset=utf-8"
         )
     return _xlsx_response(
         rundown, to_int(request.GET.get("xlsx_tpl"), 0), fmt, snapshot=snapshot

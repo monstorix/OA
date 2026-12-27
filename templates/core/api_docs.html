@@ -148,7 +148,7 @@
       <h1>开放 API <span class="fg-3">v{{ contract_version }}</span></h1>
       <p>
         只读内容数据接口，服务字幕制作、移动端、编排播控等接入方。典型流程：按播出日期
-        拉取稿件，或先查串联单列表再进入详情，然后读取段落；字幕场景由本地客户端根据
+        拉取稿件，或先查节目单列表再进入详情，然后读取段落；字幕场景由本地客户端根据
         正文、同期声、现场声标签断句并排列字幕。API 只提供文本与语义，不保存字幕时间码，
         也不参与击轴对时。
       </p>
@@ -177,8 +177,8 @@
         <a href="#docs-list">稿件列表</a>
         <a href="#doc-content">稿件正文</a>
         <a href="#doc-detail">稿件详情</a>
-        <a href="#rundowns-list">串联单列表</a>
-        <a href="#rundown">串联单详情</a>
+        <a href="#rundowns-list">节目单列表</a>
+        <a href="#rundown">节目单详情</a>
         <a href="#dictionaries">栏目与标签</a>
         <div class="api-side-title">字段</div>
         <a href="#paragraph-fields">段落语义</a>
@@ -242,7 +242,7 @@
               <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由令牌的 data_scope 限定</td></tr>
               <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
               <tr><td><span class="api-inline">docs.deleted.read</span></td><td>允许 include_deleted=1 读取回收站稿件</td></tr>
-              <tr><td><span class="api-inline">rundowns.read</span></td><td>读取串联单列表、详情与栏目字典</td></tr>
+              <tr><td><span class="api-inline">rundowns.read</span></td><td>读取节目单列表、详情与栏目字典</td></tr>
             </tbody>
           </table>
         </div>
@@ -392,10 +392,10 @@
       </section>
 
       <section class="api-section" id="rundowns-list">
-        <h2>串联单列表</h2>
+        <h2>节目单列表</h2>
         <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/rundowns</code>，scope <span class="api-inline">rundowns.read</span></p>
         <p>
-          按日期、栏目或关键词查找串联单，返回 <span class="api-inline">id</span> 与条目数；
+          按日期、栏目或关键词查找节目单，返回 <span class="api-inline">id</span> 与条目数；
           再用详情接口读取条目。默认按 <span class="api-inline">rdate desc, id desc</span> 排序，
           token 的 <span class="api-inline">data_scope.rundowns</span> 仍按栏目或指定 id 过滤。
         </p>
@@ -438,7 +438,7 @@
       </section>
 
       <section class="api-section" id="rundown">
-        <h2>串联单详情</h2>
+        <h2>节目单详情</h2>
         <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/rundowns/{id}</code>，scope <span class="api-inline">rundowns.read</span></p>
         <p>
           按节目进入时，先用列表端点找到 <span class="api-inline">id</span>，再用本端点取得条目顺序和

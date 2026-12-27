@@ -121,7 +121,7 @@ def _locked_json(rundown: Rundown):
         {
             "ok": False,
             "locked": True,
-            "msg": "串联单已定稿锁定，请先解锁后再编辑",
+            "msg": "节目单已定稿锁定，请先解锁后再编辑",
             "version": rundown.version,
         },
         status=423,
@@ -129,15 +129,19 @@ def _locked_json(rundown: Rundown):
     )
 
 
-def _sync_item_from_doc(item: RundownItem, live: dict) -> bool:
+def _sync_item_from_doc(item: RundownItem, live: dict, *, force_title: bool = False) -> bool:
     """把稿件当前信息同步到条目；人工改过的标题/记者/来源保留。
 
+    ``force_title`` 为真时用稿件当前标题覆盖人工标题（「恢复稿件标题」）。
     返回是否有字段发生变化；快照字段始终更新为稿件当前值，便于下一次检测。
     """
     old_title_snap = item.doc_title_snapshot or ""
     old_reporter_snap = item.doc_reporter_snapshot or ""
     old_source_snap = item.doc_source_snapshot or ""
-    title_manual = bool(old_title_snap) and (item.title or "") != old_title_snap
+    title_manual = (
+        False if force_title
+        else bool(old_title_snap) and (item.title or "") != old_title_snap
+    )
     reporter_manual = bool(old_reporter_snap) and (item.reporter or "") != old_reporter_snap
     source_manual = bool(old_source_snap) and (item.source or "") != old_source_snap
     live_title = (live.get("title") or "")[:200]
@@ -276,6 +280,9 @@ def _save_meta_from_post(request, rd_id: int):
         status = to_int(request.POST.get("md_status"), -1)
         if status in {row[0] for row in RUNDOWN_STATUS_OPTIONS}:
             values["status"] = status
+            if status in (Rundown.STATUS_DRAFT, Rundown.STATUS_EDITING):
+                values["finalized_at"] = None
+                values["finalized_by_name"] = ""
     if "md_owner_id" in request.POST:
         owner_id = to_int(request.POST.get("md_owner_id"), 0)
         owner = OAUser.objects.filter(pk=owner_id).first() if owner_id else None
@@ -405,22 +412,39 @@ def rd_edit(request, rd_id: int):
     msg_map = {
         "saved": "已保存。",
         "appcol": "已把栏目应用到所选条目。",
-        "dup": "该稿件已在单中，已跳过重复加入。",
-        "outset": "输出设置已保存。",
+        "dup": "该稿件已在节目单中，已跳过重复加入。",
+        "outset": "打印样式已保存。",
         "synced": "已同步该条目的稿件信息。",
         "syncedall": "已同步有变更的稿件条目。",
         "syncsame": "条目已与稿件保持一致，无需同步。",
         "docmissing": "稿件已删除或不在可见范围内，无法同步。",
         "extra": "打印补充信息已保存。",
-        "locked": "串联单已定稿锁定，请先解锁后再编辑。",
+        "locked": "节目单已定稿锁定，请先解锁后再编辑。",
         "unlocked": "已解锁编辑，请谨慎修改并注意留痕。",
-        "relocked": "已重新锁定串联单。",
-        "snapcreated": "已生成快照。",
-        "conflict": "串联单已被他人修改，本次未保存。请刷新页面后重新编辑。",
+        "relocked": "已重新锁定节目单。",
+        "snapcreated": "已保存当前版本。",
+        "finalized": "已定稿并锁定，并保存历史版本。",
+        "conflict": "节目单已被他人修改，本次未保存。请刷新页面后重新编辑。",
     }
     owner_options = list(
         OAUser.objects.order_by("username").values("id", "username")
     )
+    status_map = {
+        value: {"label": label, "tone": tone, "icon": icon}
+        for value, label, tone, icon in RUNDOWN_STATUS_OPTIONS
+    }
+    current_status = status_map.get(int(rundown.status or 0), status_map[0])
+    current_status_value = int(rundown.status or 0)
+    if rundown.locked:
+        status_options = [
+            opt for opt in RUNDOWN_STATUS_OPTIONS
+            if opt[0] >= 2 or opt[0] == current_status_value
+        ]
+    else:
+        status_options = [
+            opt for opt in RUNDOWN_STATUS_OPTIONS
+            if opt[0] <= 1
+        ]
     pick_tag_rows = list(
         Tag.objects.filter(kind__in=(2, 3, 4))
         .order_by("kind", "id")
@@ -468,7 +492,10 @@ def rd_edit(request, rd_id: int):
             "effective_template": effective_template,
             "effective_template_name": effective_template_name,
             "owner_options": owner_options,
-            "status_options": RUNDOWN_STATUS_OPTIONS,
+            "status_options": status_options,
+            "status_label": current_status["label"],
+            "status_tone": current_status["tone"],
+            "status_icon": current_status["icon"],
             "snapshots": snapshot_rows,
             "latest_snapshot_id": snapshot_rows[0]["id"] if snapshot_rows else 0,
             "pick_type_tags": [t for t in pick_tag_rows if t.kind == 2],
@@ -502,7 +529,7 @@ def rd_meta(request, rd_id: int):
                 {
                     "ok": False,
                     "conflict": True,
-                    "msg": "串联单已被他人修改，请刷新页面后重试",
+                    "msg": "节目单已被他人修改，请刷新页面后重试",
                     "version": rundown.version,
                 },
                 status=409,
@@ -535,7 +562,7 @@ def rd_meta(request, rd_id: int):
                     {
                         "ok": False,
                         "locked": True,
-                        "msg": "串联单已定稿锁定，请先解锁后再编辑",
+                        "msg": "节目单已定稿锁定，请先解锁后再编辑",
                         "version": rundown.version,
                     },
                     status=423,
@@ -600,7 +627,7 @@ def rd_meta(request, rd_id: int):
             rd_snapshots.create_snapshot(
                 fresh, kind=kind,
                 actor_name=(request.user.username or "")[:20],
-                note="状态推进自动快照",
+                note="状态推进自动保存",
             )
     if is_ajax:
         return JsonResponse(
@@ -702,13 +729,13 @@ def rd_add_doc(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+        return JsonResponse({"ok": False, "msg": "节目单不存在"}, status=404)
     if _version_conflict(request, rundown):
         return JsonResponse(
             {
                 "ok": False,
                 "conflict": True,
-                "msg": "串联单已被他人修改，请刷新页面后重试",
+                "msg": "节目单已被他人修改，请刷新页面后重试",
                 "version": rundown.version,
             },
             status=409,
@@ -731,7 +758,7 @@ def rd_add_doc(request, rd_id: int):
                 "rundown": {
                     "id": rundown.id,
                     "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
-                    "title": rundown.title or "未命名串联单",
+                    "title": rundown.title or "未命名节目单",
                     "colname": existing.colname or rundown.colname or "",
                     "sortno": existing.sortno,
                     "url": reverse("rd_edit", args=[rundown.id]),
@@ -769,7 +796,7 @@ def rd_add_doc(request, rd_id: int):
             "rundown": {
                 "id": rundown.id,
                 "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
-                "title": rundown.title or "未命名串联单",
+                "title": rundown.title or "未命名节目单",
                 "colname": item.colname or rundown.colname or "",
                 "sortno": item.sortno,
                 "url": reverse("rd_edit", args=[rundown.id]),
@@ -788,13 +815,13 @@ def rd_add_docs(request, rd_id: int):
         return denied
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+        return JsonResponse({"ok": False, "msg": "节目单不存在"}, status=404)
     if _version_conflict(request, rundown):
         return JsonResponse(
             {
                 "ok": False,
                 "conflict": True,
-                "msg": "串联单已被他人修改，请刷新页面后重试",
+                "msg": "节目单已被他人修改，请刷新页面后重试",
                 "version": rundown.version,
             },
             status=409,
@@ -949,7 +976,9 @@ def rd_sync_item(request, rd_id: int, item_id: int):
     live = _doc_live_map([item.doc_id]).get(item.doc_id) if visible else None
     if live is None or live["deleted"]:
         return _edit_redirect(rd_id, request, "docmissing", focus=item.id)
-    changed = _sync_item_from_doc(item, live)
+    changed = _sync_item_from_doc(
+        item, live, force_title=(request.POST.get("force_title") or "") == "1"
+    )
     if changed:
         item.save(
             update_fields=[
@@ -1062,7 +1091,7 @@ def rd_unlock(request, rd_id: int):
     syslog.log_event(
         actor=request.user, category="resource",
         action="resource.rundown.unlock",
-        summary="解锁串联单「%s」编辑" % (rundown.title or rd_id),
+        summary="解锁节目单「%s」编辑" % (rundown.title or rd_id),
         target_type="rundown", target_id=rd_id,
         target_label=rundown.title or "",
         detail={"version": rundown.version, "unlocked_by": username},
@@ -1097,12 +1126,12 @@ def rd_lock(request, rd_id: int):
         else:
             kind = RundownSnapshot.KIND_MANUAL
         rd_snapshots.create_snapshot(
-            fresh, kind=kind, actor_name=username, note="重新锁定快照"
+            fresh, kind=kind, actor_name=username, note="重新锁定自动保存"
         )
     syslog.log_event(
         actor=request.user, category="resource",
         action="resource.rundown.lock",
-        summary="重新锁定串联单「%s」" % (rundown.title or rd_id),
+        summary="重新锁定节目单「%s」" % (rundown.title or rd_id),
         target_type="rundown", target_id=rd_id,
         target_label=rundown.title or "",
         detail={"version": rundown.version},
@@ -1126,12 +1155,12 @@ def rd_snapshot_create(request, rd_id: int):
     snap = rd_snapshots.create_snapshot(
         rundown, kind=kind,
         actor_name=(request.user.username or "")[:20],
-        note=(request.POST.get("note") or "手动生成快照")[:255],
+        note=(request.POST.get("note") or "手动保存当前版本")[:255],
     )
     syslog.log_event(
         actor=request.user, category="resource",
         action="resource.rundown.snapshot",
-        summary="生成串联单「%s」快照 #%d" % (rundown.title or rd_id, snap.id),
+        summary="保存节目单「%s」历史版本 #%d" % (rundown.title or rd_id, snap.id),
         target_type="rundown", target_id=rd_id,
         target_label=rundown.title or "",
         detail={"snapshot_id": snap.id, "kind": kind, "version": snap.version},
@@ -1168,6 +1197,80 @@ def rd_item_extra(request, rd_id: int):
     return _edit_redirect(rd_id, request, "extra", focus=item.id)
 
 
+def _save_locked_status(request, rundown: Rundown, rd_id: int):
+    """锁定期间只允许把状态在定稿/已播/归档之间推进，内容字段必须保持原值。"""
+    posted_status = request.POST.get("md_status")
+    if posted_status is None:
+        return _locked_redirect(rd_id, request)
+    new_status = to_int(posted_status, -1)
+    if new_status not in (
+        Rundown.STATUS_FINALIZED, Rundown.STATUS_BROADCAST, Rundown.STATUS_ARCHIVED
+    ):
+        return _locked_redirect(rd_id, request)
+    for post_key, attr in (
+        ("md_title", "title"), ("md_colname", "colname"), ("md_remark", "remark"),
+    ):
+        if post_key in request.POST:
+            if (request.POST.get(post_key) or "").strip() != (getattr(rundown, attr) or ""):
+                return _locked_redirect(rd_id, request)
+    if "md_owner_id" in request.POST:
+        owner_id = to_int(request.POST.get("md_owner_id"), 0) or None
+        if owner_id != rundown.owner_id:
+            return _locked_redirect(rd_id, request)
+    now = datetime.now()
+    Rundown.objects.filter(pk=rd_id).update(status=new_status, mod_time=now)
+    _bump_version(rd_id, now)
+    if new_status == Rundown.STATUS_ARCHIVED and new_status != int(rundown.status or 0):
+        fresh = Rundown.objects.filter(pk=rd_id).first()
+        if fresh is not None:
+            rd_snapshots.create_snapshot(
+                fresh, kind=RundownSnapshot.KIND_ARCHIVE,
+                actor_name=(request.user.username or "")[:20],
+                note="状态推进自动保存",
+            )
+    return _edit_redirect(rd_id, request, "saved")
+
+
+def _finalize_rundown(rd_id: int, request, status: int) -> None:
+    """显式定稿：锁定内容、写入定稿信息并自动保存一份历史版本。"""
+    now = datetime.now()
+    username = (request.user.username or "")[:20]
+    rundown = Rundown.objects.filter(pk=rd_id).first()
+    if rundown is None:
+        return
+    values = {
+        "status": status,
+        "locked": True,
+        "unlocked_at": None,
+        "unlocked_by_name": "",
+        "mod_time": now,
+    }
+    if status == Rundown.STATUS_FINALIZED or not rundown.finalized_at:
+        values["finalized_at"] = now
+        values["finalized_by_name"] = username
+    Rundown.objects.filter(pk=rd_id).update(**values)
+    _bump_version(rd_id, now)
+    fresh = Rundown.objects.filter(pk=rd_id).first()
+    if fresh is not None:
+        kind = (
+            RundownSnapshot.KIND_ARCHIVE
+            if status == Rundown.STATUS_ARCHIVED
+            else RundownSnapshot.KIND_FINAL
+        )
+        rd_snapshots.create_snapshot(
+            fresh, kind=kind, actor_name=username,
+            note="定稿并锁定" if status == Rundown.STATUS_FINALIZED else "状态推进自动保存",
+        )
+    syslog.log_event(
+        actor=request.user, category="resource",
+        action="resource.rundown.finalize",
+        summary="定稿并锁定节目单「%s」" % (rundown.title or rd_id),
+        target_type="rundown", target_id=rd_id,
+        target_label=rundown.title or "",
+        detail={"status": status, "version": rundown.version},
+    )
+
+
 @require_POST
 @login_required
 def rd_save_items(request, rd_id: int):
@@ -1180,9 +1283,24 @@ def rd_save_items(request, rd_id: int):
     if _version_conflict(request, rundown):
         return _edit_redirect(rd_id, request, "conflict")
     if rundown.locked:
-        return _locked_redirect(rd_id, request)
+        return _save_locked_status(request, rundown, rd_id)
     saved = _save_posted_items(request, rd_id)
     _save_meta_from_post(request, rd_id)
+    raw_status = request.POST.get("md_status")
+    posted_status = to_int(raw_status, -1) if raw_status is not None else -1
+    finalize_status = None
+    if posted_status in (
+        Rundown.STATUS_FINALIZED, Rundown.STATUS_BROADCAST, Rundown.STATUS_ARCHIVED
+    ):
+        finalize_status = posted_status
+    elif (request.POST.get("finalize") or "") == "1":
+        finalize_status = Rundown.STATUS_FINALIZED
+    if finalize_status is not None:
+        _finalize_rundown(rd_id, request, finalize_status)
+        return _edit_redirect(
+            rd_id, request,
+            "finalized" if finalize_status == Rundown.STATUS_FINALIZED else "saved",
+        )
     if not saved and not request.POST.get("md_title"):
         return _edit_redirect(rd_id, request, "saved")
     _bump_version(rd_id)

@@ -133,10 +133,10 @@ def rd_list(request):
     ]
 
     msg_map = {
-        "created": "串联单已创建。",
-        "deleted": "串联单已删除。",
+        "created": "节目单已创建。",
+        "deleted": "节目单已删除。",
         "badinput": "日期与标题均为必填。",
-        "locked": "串联单已定稿锁定，请先进入编排页解锁后再操作。",
+        "locked": "节目单已定稿锁定，请先进入编排页解锁后再操作。",
     }
     msg = msg_map.get((request.GET.get("msg") or "").strip(), "")
 
@@ -366,7 +366,7 @@ def rd_pick(request):
 
 @login_required
 def rd_options(request):
-    """“加入串联单”候选：关键字、日期范围、栏目筛选，默认最近 50 份。"""
+    """“加入节目单”候选：关键字、日期范围、栏目筛选，默认最近 50 份。"""
     if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     kw = (request.GET.get("kw") or "").strip()[:100]
@@ -428,21 +428,21 @@ def rd_delete(request, rd_id: int):
 @require_POST
 @login_required
 def rd_append_docs(request):
-    """把稿件库勾选的稿件批量加入指定串联单（跳过已在本单的稿件）。"""
+    """把稿件库勾选的稿件批量加入指定节目单（跳过已在本单的稿件）。"""
     if not rbac.has_perm(request.user, "rundown.edit"):
         return JsonResponse({"ok": False, "msg": "无权限"}, status=403)
     rd_id = to_int(request.POST.get("rd"), 0)
     ids = _parse_export_ids(request.POST.get("ids"))
     if rd_id <= 0:
-        return JsonResponse({"ok": False, "msg": "未指定串联单"}, status=400)
+        return JsonResponse({"ok": False, "msg": "未指定节目单"}, status=400)
     if not ids:
         return JsonResponse({"ok": False, "msg": "未选择稿件"}, status=400)
     rundown = Rundown.objects.filter(pk=rd_id).first()
     if rundown is None:
-        return JsonResponse({"ok": False, "msg": "串联单不存在"}, status=404)
+        return JsonResponse({"ok": False, "msg": "节目单不存在"}, status=404)
     if rundown.locked:
         return JsonResponse(
-            {"ok": False, "locked": True, "msg": "串联单已定稿锁定，请先解锁后再编辑"},
+            {"ok": False, "locked": True, "msg": "节目单已定稿锁定，请先解锁后再编辑"},
             status=423,
             json_dumps_params={"ensure_ascii": False},
         )

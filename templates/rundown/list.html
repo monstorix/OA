@@ -1,13 +1,13 @@
 {% extends "base_bs6.html" %}
 {% load static %}
-{% block title %}播出串联单 · {{ site_name }}{% endblock %}
+{% block title %}节目单 · {{ site_name }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}?v={{ asset_version }}">{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
   <div class="app-page-headline">
-    <h1 class="app-page-title">播出串联单</h1>
-  <span class="app-page-sub">按日期、栏目筛选，支持批量导出</span>
+    <h1 class="app-page-title">节目单</h1>
+  <span class="app-page-sub">按日期、栏目与状态查找节目单，继续编排或批量输出</span>
   </div>
   <div class="app-page-actions">
     {% if 'templates.manage' in permissions %}
@@ -20,7 +20,7 @@
       <button type="button" class="btn-solid theme-primary btn-sm"
               data-bs-toggle="dialog" data-bs-target="#rdCreateModal"
               aria-haspopup="dialog" aria-controls="rdCreateModal">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建串联单
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建节目单
       </button>
     {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -41,9 +41,9 @@
       <span class="badge badge-subtle theme-info" id="rdCount">已选 0 份</span>
       <button type="button" class="btn-subtle theme-secondary btn-sm" id="rdClear">清空选择</button>
       <span class="d-inline-flex align-items-center gap-1 text-nowrap">
-        <label class="form-label mb-0" for="rdDocxTpl">文档模板</label>
-        <select id="rdDocxTpl" class="form-control form-control-sm max-w-14" aria-label="文档文件模板">
-          <option value="0">按各单方案</option>
+        <label class="form-label mb-0" for="rdDocxTpl">文档版式</label>
+        <select id="rdDocxTpl" class="form-control form-control-sm max-w-14" aria-label="文档文件版式">
+          <option value="0">按节目单设置</option>
           {% for tpl in output_tpls %}
             <option value="{{ tpl.id }}">{{ tpl.type_name }} · {{ tpl.name }}{% if tpl.default %}（默认）{% endif %}</option>
           {% endfor %}
@@ -78,7 +78,7 @@
 
 <section class="app-list">
   <header class="app-list-head">
-    <h2 class="app-list-title">串联单</h2>
+    <h2 class="app-list-title">节目单</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ total }} 份</span>
     <span class="app-list-hint">第 {{ page }} / {{ total_pages }} 页</span>
 
@@ -95,35 +95,10 @@
         <input type="hidden" name="from" value="{{ date_from }}">
         <input type="hidden" name="to" value="{{ date_to }}">
         <input type="hidden" name="col" value="{{ col_filter }}">
+        <input type="hidden" name="status" value="{{ status_filter }}">
         <input type="hidden" name="sort" value="{{ sort_key }}">
         <input type="hidden" name="dir" value="{{ sort_dir }}">
       </form>
-
-      {% if total %}
-        <span class="form-label small mb-0 text-nowrap">排序</span>
-        <div class="btn-group btn-group-sm" role="group" aria-label="排序方式">
-          <a class="btn-{% if current_sort == 'date' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}"
-             href="{% url 'rd_list' %}?{{ filter_qs }}sort=date&amp;dir={% if current_sort == 'date' %}{{ next_dir }}{% else %}desc{% endif %}">
-            播出日期{% if current_sort == 'date' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-          </a>
-          <a class="btn-{% if current_sort == 'title' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}"
-             href="{% url 'rd_list' %}?{{ filter_qs }}sort=title&amp;dir={% if current_sort == 'title' %}{{ next_dir }}{% else %}desc{% endif %}">
-            标题{% if current_sort == 'title' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-          </a>
-          <a class="btn-{% if current_sort == 'colname' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}"
-             href="{% url 'rd_list' %}?{{ filter_qs }}sort=colname&amp;dir={% if current_sort == 'colname' %}{{ next_dir }}{% else %}desc{% endif %}">
-            栏目{% if current_sort == 'colname' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-          </a>
-          <a class="btn-{% if current_sort == 'items' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}"
-             href="{% url 'rd_list' %}?{{ filter_qs }}sort=items&amp;dir={% if current_sort == 'items' %}{{ next_dir }}{% else %}desc{% endif %}">
-            条目数{% if current_sort == 'items' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-          </a>
-          <a class="btn-{% if current_sort == 'id' %}subtle theme-primary{% else %}outline theme-secondary{% endif %}"
-             href="{% url 'rd_list' %}?{{ filter_qs }}sort=id&amp;dir={% if current_sort == 'id' %}{{ next_dir }}{% else %}desc{% endif %}">
-            最近创建{% if current_sort == 'id' %}<i class="bi {% if sort_dir == 'asc' %}bi-arrow-up{% else %}bi-arrow-down{% endif %} ms-1" aria-hidden="true"></i>{% endif %}
-          </a>
-        </div>
-      {% endif %}
       </div>
       <button type="button" class="btn-outline theme-secondary btn-sm rd-mobile-filter-btn"
               data-bs-toggle="dialog" data-bs-target="#rdFilterModal"
@@ -157,6 +132,25 @@
       {% endfor %}
     </select>
 
+    <select class="form-control form-control-sm max-w-9" name="status" aria-label="状态">
+      <option value="">全部状态</option>
+      {% for value, label, tone, icon in status_options %}
+        <option value="{{ value }}"{% if status_filter == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+
+    <select class="form-control form-control-sm max-w-10" name="sort" aria-label="排序方式">
+      <option value="date"{% if sort_key == 'date' %} selected{% endif %}>按播出日期</option>
+      <option value="title"{% if sort_key == 'title' %} selected{% endif %}>按标题</option>
+      <option value="colname"{% if sort_key == 'colname' %} selected{% endif %}>按栏目</option>
+      <option value="items"{% if sort_key == 'items' %} selected{% endif %}>按条目数</option>
+      <option value="id"{% if sort_key == 'id' %} selected{% endif %}>按最近创建</option>
+    </select>
+    <select class="form-control form-control-sm max-w-7" name="dir" aria-label="排序方向">
+      <option value="desc"{% if sort_dir == 'desc' %} selected{% endif %}>降序</option>
+      <option value="asc"{% if sort_dir == 'asc' %} selected{% endif %}>升序</option>
+    </select>
+
     <button class="btn-outline theme-secondary btn-sm" type="submit">应用筛选</button>
     {% if filter_active %}
       <a class="btn-text theme-secondary btn-sm" href="{% url 'rd_list' %}">清除条件</a>
@@ -169,10 +163,10 @@
         <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
       </button>
       <div class="menu">
-        <a class="menu-item" href="{% url 'rd_list' %}?from={{ today }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}">今天</a>
-        <a class="menu-item" href="{% url 'rd_list' %}?from={{ week_ago }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}">近 7 天</a>
-        <a class="menu-item" href="{% url 'rd_list' %}?from={{ month_start }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}">本月</a>
-        <a class="menu-item" href="{% url 'rd_list' %}{% if kw %}?kw={{ kw|urlencode }}{% endif %}">全部</a>
+        <a class="menu-item" href="{% url 'rd_list' %}?from={{ today }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}{% if col_filter %}&amp;col={{ col_filter|urlencode }}{% endif %}{% if status_filter %}&amp;status={{ status_filter }}{% endif %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}">今天</a>
+        <a class="menu-item" href="{% url 'rd_list' %}?from={{ week_ago }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}{% if col_filter %}&amp;col={{ col_filter|urlencode }}{% endif %}{% if status_filter %}&amp;status={{ status_filter }}{% endif %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}">近 7 天</a>
+        <a class="menu-item" href="{% url 'rd_list' %}?from={{ month_start }}&amp;to={{ today }}{% if kw %}&amp;kw={{ kw|urlencode }}{% endif %}{% if col_filter %}&amp;col={{ col_filter|urlencode }}{% endif %}{% if status_filter %}&amp;status={{ status_filter }}{% endif %}&amp;sort={{ sort_key }}&amp;dir={{ sort_dir }}">本月</a>
+        <a class="menu-item" href="{% url 'rd_list' %}{% if kw or col_filter or status_filter %}?{% if kw %}kw={{ kw|urlencode }}{% endif %}{% if col_filter %}{% if kw %}&amp;{% endif %}col={{ col_filter|urlencode }}{% endif %}{% if status_filter %}{% if kw or col_filter %}&amp;{% endif %}status={{ status_filter }}{% endif %}{% endif %}">全部</a>
       </div>
     </div>
 
@@ -185,11 +179,11 @@
           <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
         </button>
         <div class="menu">
-          <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}">
+          <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;status={{ status_filter }}">
             导出筛选结果（DOCX）
           </a>
           {% if odf_available %}
-            <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;fmt=odt&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}"
+            <a class="menu-item" href="{% url 'rd_export' %}?filtered=1&amp;fmt=odt&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;status={{ status_filter }}"
                title="按当前筛选导出 OpenDocument，多份自动打包 ZIP">导出筛选结果（ODT）</a>
           {% endif %}
         </div>
@@ -205,7 +199,7 @@
             <th class="rd-sel-cell" scope="col">
               <input type="checkbox" class="check" id="rdAll" aria-label="全选当前页">
             </th>
-            <th scope="col" class="col-title">串联单</th>
+            <th scope="col" class="col-title">节目单</th>
             <th scope="col" class="col-ops">操作</th>
           </tr>
         </thead>
@@ -253,31 +247,20 @@
             <td class="text-nowrap doc-op-cell col-ops" data-cell="操作">
               <div class="doc-op-actions">
                 {% if 'rundown.edit' in permissions %}
-                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}"
-                     title="编排串联单" aria-label="编排串联单">
+                  <a class="btn-subtle theme-primary btn-sm" href="{% url 'rd_edit' row.id %}?next={{ request.get_full_path|urlencode }}"
+                     title="继续编排节目单" aria-label="继续编排节目单">
                     <i class="bi bi-pencil me-1" aria-hidden="true"></i><span>编排</span>
                   </a>
                 {% endif %}
                 {% if 'rundown.use' in permissions %}
-                  <a class="btn-subtle theme-secondary btn-sm" href="{% url 'rd_print' row.id %}" target="_blank"
-                     title="按已保存数据打印；需要临时修改请进入「编排」，改完直接打印" aria-label="打印串联单">
-                    <i class="bi bi-printer me-1" aria-hidden="true"></i><span>打印</span>
-                  </a>
-                  <button type="button" class="btn-subtle theme-secondary btn-sm rd-copy"
+                  <button type="button" class="btn-subtle theme-secondary btn-sm btn-icon rd-row-more"
+                          data-id="{{ row.id }}" data-title="{{ row.title }}"
+                          data-print-url="{% url 'rd_print' row.id %}"
                           data-text-url="{% url 'rd_text' row.id %}"
-                          title="复制节目单，可直接粘贴到聊天软件" aria-label="复制节目单">
-                    <i class="bi bi-clipboard" aria-hidden="true"></i>
+                          {% if 'rundown.edit' in permissions %}data-delete-url="{% url 'rd_delete' row.id %}"{% endif %}
+                          title="更多操作" aria-label="更多操作">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                   </button>
-                {% endif %}
-                {% if 'rundown.edit' in permissions %}
-                  <form method="post" action="{% url 'rd_delete' row.id %}" class="d-inline"
-                        data-confirm="确认删除该串联单及其全部条目？" data-danger>
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                    <button class="btn-subtle theme-danger btn-sm" type="submit" title="删除串联单" aria-label="删除串联单">
-                      <i class="bi bi-trash" aria-hidden="true"></i>
-                    </button>
-                  </form>
                 {% endif %}
               </div>
             </td>
@@ -291,11 +274,11 @@
   {% else %}
     {% url 'rd_list' as rd_list_url %}
     {% if filter_active %}
-      {% include "partials/empty_state.html" with icon="bi-list-check" title="没有匹配的串联单" desc="调整关键字、日期范围或栏目后再试。" action_url=rd_list_url action_label="清除筛选" action_icon="bi-arrow-counterclockwise" spacing="mt-4" %}
+      {% include "partials/empty_state.html" with icon="bi-list-check" title="没有匹配的节目单" desc="调整关键字、日期范围、栏目或状态后再试。" action_url=rd_list_url action_label="清除筛选" action_icon="bi-arrow-counterclockwise" spacing="mt-4" %}
     {% elif 'rundown.edit' in permissions %}
-      {% include "partials/empty_state.html" with icon="bi-list-check" title="暂无串联单" desc="用右上角「新建串联单」创建第一份编排。" action_modal_id="rdCreateModal" action_label="新建串联单" action_icon="bi-plus-lg" spacing="mt-4" %}
+      {% include "partials/empty_state.html" with icon="bi-list-check" title="暂无节目单" desc="用右上角「新建节目单」创建第一份编排。" action_modal_id="rdCreateModal" action_label="新建节目单" action_icon="bi-plus-lg" spacing="mt-4" %}
     {% else %}
-      {% include "partials/empty_state.html" with icon="bi-list-check" title="暂无串联单" desc="当前账号没有创建串联单的权限。" spacing="mt-4" %}
+      {% include "partials/empty_state.html" with icon="bi-list-check" title="暂无节目单" desc="当前账号没有创建节目单的权限。" spacing="mt-4" %}
     {% endif %}
   {% endif %}
 </section>
@@ -372,12 +355,12 @@
         <div class="d-flex flex-wrap align-items-center gap-2 pt-2 border-top">
           <span class="small fg-3">当前筛选导出</span>
           <a class="btn-outline theme-secondary btn-sm"
-             href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}">
+             href="{% url 'rd_export' %}?filtered=1&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;status={{ status_filter }}">
             <i class="bi bi-download me-1" aria-hidden="true"></i>导出筛选结果
           </a>
           {% if odf_available %}
             <a class="btn-outline theme-secondary btn-sm"
-               href="{% url 'rd_export' %}?filtered=1&amp;fmt=odt&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}">ODT</a>
+               href="{% url 'rd_export' %}?filtered=1&amp;fmt=odt&amp;kw={{ kw|urlencode }}&amp;from={{ date_from }}&amp;to={{ date_to }}&amp;col={{ col_filter|urlencode }}&amp;status={{ status_filter }}">ODT</a>
           {% endif %}
         </div>
       {% endif %}
@@ -395,7 +378,7 @@
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <div class="dialog-header">
-      <h2 class="dialog-title h5" id="rdCreateModalLabel">新建串联单</h2>
+      <h2 class="dialog-title h5" id="rdCreateModalLabel">新建节目单</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -415,14 +398,14 @@
         </div>
         <div class="col-12">
           <label class="form-label" for="rdNewTitle">标题</label>
-          <input class="form-control form-control-sm" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻串联单" required>
+          <input class="form-control form-control-sm" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻节目单" required>
         </div>
         <div class="col-12">
           <label class="form-label" for="rdNewRemark">备注（选填）</label>
           <input class="form-control form-control-sm" id="rdNewRemark" type="text" name="remark" maxlength="255">
         </div>
       </div>
-      <div class="form-text mt-2">输出模板方案在编排页的「输出设置」中维护；创建后进入编排工作台。</div>
+      <div class="form-text mt-2">打印样式与输出设置可在编排页「输出」中维护；创建后进入编排工作台。</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -436,15 +419,15 @@
 
 <dialog class="dialog dialog-lg dialog-scrollable" id="rdListHelp" aria-labelledby="rdListHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="rdListHelpLabel">串联单列表使用说明</h2>
+    <h2 class="dialog-title h5" id="rdListHelpLabel">节目单列表使用说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>可按播出日期范围、栏目或标题关键字筛选，也可使用日期快捷按钮切换范围。</li>
-      <li>列表可按播出日期、标题、栏目、条目数或最近创建排序。</li>
-      <li>勾选串联单后可批量导出：单份直接下载，多份自动打包为 ZIP，一次最多 50 份；文档模板可选择按各单方案或统一指定。</li>
-      <li>新建串联单后进入编辑页编排条目；栏目来自栏目字典，输出模板方案在编排页「输出设置」中维护。</li>
+      <li>可按播出日期范围、栏目、状态或标题关键字筛选，也可使用日期快捷按钮切换范围。</li>
+      <li>列表可按播出日期、标题、栏目、条目数或最近创建排序；勾选行后可批量输出文档。</li>
+      <li>行内「编排」进入节目单工作台；打印、复制与删除收在「更多」中，打印使用已保存版本。</li>
+      <li>新建节目单后进入编排工作台；栏目来自栏目字典，打印样式在编排页「输出」中维护。</li>
     </ul>
   </div>
   <div class="dialog-footer">
@@ -454,6 +437,36 @@
 <datalist id="rdColList">
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
+
+<dialog class="dialog dialog-scrollable" id="rdRowMoreDialog" aria-labelledby="rdRowMoreLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="rdRowMoreLabel">节目单操作</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <p class="small fg-3 mb-3" id="rdRowMoreTitle"></p>
+    <div class="d-grid gap-2">
+      <a class="btn-outline theme-secondary btn-sm" id="rdRowMorePrint" target="_blank" rel="noopener">
+        <i class="bi bi-printer me-1" aria-hidden="true"></i>打印已保存版本
+      </a>
+      <button type="button" class="btn-subtle theme-secondary btn-sm rd-copy" id="rdRowMoreCopy" data-text-url="">
+        <i class="bi bi-clipboard me-1" aria-hidden="true"></i>复制节目单
+      </button>
+      {% if 'rundown.edit' in permissions %}
+        <form method="post" id="rdRowMoreDeleteForm" data-confirm="确认删除该节目单及其全部条目？" data-danger>
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button class="btn-subtle theme-danger btn-sm w-100" type="submit">
+            <i class="bi bi-trash me-1" aria-hidden="true"></i>删除节目单
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

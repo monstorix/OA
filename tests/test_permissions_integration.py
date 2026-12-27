@@ -217,12 +217,12 @@ def test_search_scores_tags_require_their_permissions(viewer_client):
 def test_batch_bar_actions_follow_permissions(viewer_client, editor_client):
     viewer_html = viewer_client.get(reverse("docs_list")).content.decode("utf-8")
     assert "打印审播单" not in viewer_html
-    assert "加入串联单" not in viewer_html
+    assert "加入节目单" not in viewer_html
     assert "打包下载" not in viewer_html
 
     editor_html = editor_client.get(reverse("docs_list")).content.decode("utf-8")
     assert "打印审播单" in editor_html
-    assert "加入串联单" in editor_html
+    assert "加入节目单" in editor_html
     assert "打包下载" in editor_html
 
 

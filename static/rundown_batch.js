@@ -50,6 +50,26 @@
     });
   });
 
+  var rowDialog = document.getElementById('rdRowMoreDialog');
+  if (rowDialog) {
+    var rowTitle = document.getElementById('rdRowMoreTitle');
+    var rowPrint = document.getElementById('rdRowMorePrint');
+    var rowCopy = document.getElementById('rdRowMoreCopy');
+    var rowDeleteForm = document.getElementById('rdRowMoreDeleteForm');
+    document.querySelectorAll('.rd-row-more').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (rowTitle) { rowTitle.textContent = btn.getAttribute('data-title') || ''; }
+        if (rowPrint) { rowPrint.href = btn.getAttribute('data-print-url') || '#'; }
+        if (rowCopy) { rowCopy.setAttribute('data-text-url', btn.getAttribute('data-text-url') || ''); }
+        var deleteUrl = btn.getAttribute('data-delete-url');
+        if (rowDeleteForm) {
+          if (deleteUrl) { rowDeleteForm.action = deleteUrl; }
+        }
+        if (!rowDialog.open) { rowDialog.showModal(); }
+      });
+    });
+  }
+
   if (!bar) { return; }
 
   var allBox = document.getElementById('rdAll');
@@ -157,7 +177,7 @@
     var url = URL.createObjectURL(blob);
     var link = document.createElement('a');
     link.href = url;
-    link.download = name || '串联单导出';
+    link.download = name || '节目单导出';
     document.body.appendChild(link);
     link.click();
     setTimeout(function () {
@@ -168,7 +188,7 @@
 
   async function exportWord() {
     var ids = selectedIds();
-    if (!ids.length) { toast('请先勾选要导出的串联单'); return; }
+    if (!ids.length) { toast('请先勾选要导出的节目单'); return; }
     if (ids.length > MAX_PICK) {
       toast('一次最多导出 ' + MAX_PICK + ' 份，请缩小选择范围');
       return;
@@ -204,7 +224,7 @@
 
   function mergeExport(fmt) {
     var ids = selectedIds();
-    if (!ids.length) { toast('请先勾选要合并的串联单'); return; }
+    if (!ids.length) { toast('请先勾选要合并的节目单'); return; }
     if (ids.length > MAX_PICK) {
       toast('一次最多合并 ' + MAX_PICK + ' 份，请缩小选择范围');
       return;

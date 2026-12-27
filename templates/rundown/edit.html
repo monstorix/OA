@@ -1,73 +1,42 @@
 {% extends "base_bs6.html" %}
 {% load static %}
-{% block title %}编排串联单 · {{ site_name }}{% endblock %}
+{% block title %}编排节目单 · {{ site_name }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{% static 'rundown.css' %}?v={{ asset_version }}">{% endblock %}
 {% block body_attrs %} data-rundown-page="1"{% endblock %}
 
 {% block content %}
 <div class="rd-edit">
 <header class="app-page-header">
-  <a class="app-page-back" href="{{ list_url }}" aria-label="返回串联单列表" title="返回串联单列表">
+  <a class="app-page-back" href="{{ list_url }}" aria-label="返回节目单列表" title="返回节目单列表">
     <i class="bi bi-arrow-left" aria-hidden="true"></i>
   </a>
   <div class="app-page-headline">
-    <h1 class="app-page-title">编排串联单</h1>
-  <span class="app-page-sub">{{ rd_date }} · 创建人 {{ rd.creator_name }}</span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <h1 class="app-page-title" id="rdPageTitle">{{ rd.title|default:"节目单" }}</h1>
+      <span class="badge badge-subtle theme-{{ status_tone }}"><i class="bi {{ status_icon }} me-1" aria-hidden="true"></i>{{ status_label }}</span>
+      {% if rd.locked %}
+        <span class="badge badge-subtle theme-warning"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>已锁定</span>
+      {% elif rd.unlocked_at %}
+        <span class="badge badge-subtle theme-info"><i class="bi bi-unlock me-1" aria-hidden="true"></i>已解锁</span>
+      {% endif %}
+      <span class="badge badge-subtle theme-success" id="rdSaveState">已保存</span>
+    </div>
+    <span class="app-page-sub">{{ rd_date }}{% if rd.colname %} · {{ rd.colname }}{% endif %} · 负责人 {{ rd.owner_name|default:rd.creator_name|default:"未指定" }}</span>
   </div>
   <div class="app-page-actions">
     {% if not rd.locked %}
-      <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm"
-              title="保存基本信息与全部条目">
-        <i class="bi bi-save me-1" aria-hidden="true"></i>保存全部
+      <button type="submit" form="rdItemsForm" class="btn-solid theme-primary btn-sm" id="rdSaveBtn"
+              title="保存节目单信息与全部条目">
+        <i class="bi bi-save me-1" aria-hidden="true"></i>保存
       </button>
     {% endif %}
     {% if 'rundown.use' in permissions %}
-      {# 打印取页面当前内容（含未保存修改），服务端只做本次输出覆盖，不写库 #}
-      <button type="submit" form="rdItemsForm" formaction="{% url 'rd_pdf' rd.id %}"
-              formmethod="post" formtarget="_blank" class="btn-outline theme-secondary btn-sm"
-              title="按页面当前内容打印：包含尚未保存的修改，不会写回数据库">
-        <i class="bi bi-printer me-1" aria-hidden="true"></i>打印 PDF
+      <button type="button" class="btn-outline theme-secondary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#rdOutputPanel"
+              aria-haspopup="dialog" aria-controls="rdOutputPanel"
+              title="打印、下载与历史版本">
+        <i class="bi bi-box-arrow-up me-1" aria-hidden="true"></i>输出
       </button>
-      <div class="position-relative">
-        <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
-                data-bs-toggle="menu" aria-expanded="false" title="导出" aria-label="导出">
-          <i class="bi bi-download" aria-hidden="true"></i>
-        </button>
-        <div class="menu">
-          <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}" download>下载文字文档（DOCX）</a>
-          {% if odf_available %}
-            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=odt" download>下载文字文档（ODT）</a>
-          {% endif %}
-          <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}" download>下载表格（XLSX）</a>
-          {% if odf_available %}
-            <a class="menu-item" href="{% url 'rd_xlsx' rd.id %}?fmt=ods" download>下载表格（ODS）</a>
-          {% endif %}
-          <div class="border-top my-1"></div>
-          {% if not rd.locked %}
-            <button type="button" class="menu-item"
-                    data-bs-toggle="dialog" data-bs-target="#rdOutputSettings"
-                    aria-haspopup="dialog" aria-controls="rdOutputSettings">
-              <i class="bi bi-sliders me-1" aria-hidden="true"></i>输出设置
-            </button>
-          {% endif %}
-          <button type="button" class="menu-item"
-                  data-bs-toggle="dialog" data-bs-target="#rdSnapshots"
-                  aria-haspopup="dialog" aria-controls="rdSnapshots">
-            <i class="bi bi-camera me-1" aria-hidden="true"></i>历史快照{% if snapshots %}（{{ snapshots|length }}）{% endif %}
-          </button>
-          <button type="submit" form="rdSnapshotForm" class="menu-item">
-            <i class="bi bi-camera-fill me-1" aria-hidden="true"></i>生成快照（按已保存）
-          </button>
-          {% if latest_snapshot_id %}
-            <a class="menu-item" href="{% url 'rd_pdf' rd.id %}?snapshot={{ latest_snapshot_id }}" target="_blank" rel="noopener">
-              <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>按最近快照打印 PDF
-            </a>
-            <a class="menu-item" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;snapshot={{ latest_snapshot_id }}" download>
-              <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>按最近快照导出 DOCX
-            </a>
-          {% endif %}
-        </div>
-      </div>
     {% endif %}
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
             data-bs-toggle="dialog" data-bs-target="#rdEditHelp"
@@ -84,8 +53,15 @@
   <div class="alert theme-warning mb-3 rd-lock-banner" role="status">
     <i class="bi bi-lock-fill app-alert-icon" aria-hidden="true"></i>
     <div class="app-alert-body">
-      <strong>已定稿锁定</strong>：内容编辑已锁定，仍可打印/导出与查看快照；如需修改请先解锁（解锁与重新锁定会记入系统日志）。
+      <strong>已定稿锁定</strong>：内容编辑已锁定，仍可打印/导出与查看历史版本；如需修改请先解锁（解锁与重新锁定会记入系统日志）。
     </div>
+    {% if 'rundown.use' in permissions %}
+      <button type="button" class="btn-outline theme-secondary btn-sm"
+              data-bs-toggle="dialog" data-bs-target="#rdOutputPanel"
+              aria-haspopup="dialog" aria-controls="rdOutputPanel">
+        <i class="bi bi-clock-history me-1" aria-hidden="true"></i>查看历史版本
+      </button>
+    {% endif %}
     <form method="post" action="{% url 'rd_unlock' rd.id %}" class="ms-auto">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ list_url }}">
@@ -99,7 +75,7 @@
   <div class="alert theme-info mb-3 rd-lock-banner" role="status">
     <i class="bi bi-unlock app-alert-icon" aria-hidden="true"></i>
     <div class="app-alert-body">
-      已解锁编辑（{{ rd.unlocked_by_name }} · {{ rd.unlocked_at|date:"Y-m-d H:i" }}）；修改完成后建议重新锁定并冻结快照。
+      已解锁编辑（{{ rd.unlocked_by_name }} · {{ rd.unlocked_at|date:"Y-m-d H:i" }}）；修改完成后建议重新锁定并保存历史版本。
     </div>
     <form method="post" action="{% url 'rd_lock' rd.id %}" class="ms-auto">
       {% csrf_token %}
@@ -126,6 +102,7 @@
       <input type="hidden" name="md_remark" id="rdPrintRemark" disabled>
       <input type="hidden" name="md_status" id="rdPrintStatus" disabled>
       <input type="hidden" name="md_owner_id" id="rdPrintOwner" disabled>
+      <input type="hidden" name="finalize" id="rdFinalizeFlag" value="">
       <div class="rd-workbench-head">
         <div class="d-flex flex-wrap align-items-center gap-2">
           <h2 class="h5 mb-0">播出条目（{{ rows|length }}）</h2>
@@ -147,8 +124,8 @@
         </div>
         <div class="d-flex flex-wrap align-items-center gap-1">
           {% if not rd.locked %}
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="pickOpenBtn">
-              <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库拣选
+            <button type="button" class="btn-outline theme-primary btn-sm" id="pickOpenBtn">
+              <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库选稿
             </button>
             <button type="submit" formaction="{% url 'rd_add_item' rd.id %}" class="btn-outline theme-secondary btn-sm"
                     title="在末尾新增空白条目并定位到该行">
@@ -163,8 +140,10 @@
       </div>
 
       {% if not rd.locked %}
-      <div class="rd-bulk-bar d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span class="small fg-3">勾选条目后批量设栏目</span>
+      <div class="rd-bulk-bar d-flex d-none flex-wrap align-items-center gap-2 mb-2" id="rdBulkBar">
+        <span class="badge badge-subtle theme-info" id="rdBulkCount">已选 0 条</span>
+        <button type="button" class="btn-subtle theme-secondary btn-sm" id="rdBulkClear">清空选择</button>
+        <span class="small fg-3">批量设栏目</span>
         <select class="form-control form-control-sm max-w-14" id="rdBulkCol" name="bulk_colname" aria-label="批量设置栏目">
           <option value="">选择栏目…</option>
           <option value="__clear__">未设（继承整单）</option>
@@ -185,14 +164,12 @@
         <table class="table table-hover app-table rd-items mb-0{% if group_mode %} rd-items--grouped{% endif %}">
           <thead>
             <tr>
-              <th scope="col">#</th>
-              {% if 'colname' in enabled_keys %}<th scope="col">栏目</th>{% endif %}
-              {% if 'title' in enabled_keys %}<th scope="col">标题</th>{% endif %}
-              {% if 'reporter' in enabled_keys %}<th scope="col">记者/编辑</th>{% endif %}
-              {% if 'duration' in enabled_keys %}<th scope="col">时长</th>{% endif %}
-              {% if 'source' in enabled_keys %}<th scope="col">来源</th>{% endif %}
-              {% if 'remark' in enabled_keys %}<th scope="col">备注</th>{% endif %}
-              <th scope="col"></th>
+              <th scope="col" class="rd-col-seq">#</th>
+              {% if 'colname' in enabled_keys %}<th scope="col" class="rd-col-colname">栏目</th>{% endif %}
+              {% if 'title' in enabled_keys %}<th scope="col" class="rd-col-title">标题</th>{% endif %}
+              {% if 'reporter' in enabled_keys %}<th scope="col" class="rd-col-reporter">记者/编辑</th>{% endif %}
+              {% if 'duration' in enabled_keys %}<th scope="col" class="rd-col-duration">时长</th>{% endif %}
+              <th scope="col" class="rd-actions-cell">操作</th>
             </tr>
           </thead>
           <tbody id="rdItemsBody">
@@ -229,16 +206,29 @@
               {% endif %}
               {% if 'title' in enabled_keys %}
                 <td class="rd-col-title" data-cell="标题">
+                  <div class="rd-mobile-summary" role="button" tabindex="0" aria-label="展开编辑条目 {{ row.title }}">
+                    <span class="rd-mobile-title">{{ row.title|default:"（未命名）" }}</span>
+                    <span class="small fg-3">{{ row.effective_colname }}{% if row.duration %} · {{ row.duration }}{% endif %}{% if row.reporter %} · {{ row.reporter }}{% endif %}</span>
+                    <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+                  </div>
                   <div class="rd-title-wrap">
                     <input class="form-control form-control-sm rd-in" type="text" name="rn_{{ row.id }}_title" maxlength="200"
-                           value="{{ row.title }}" aria-label="标题" title="节目展示标题；打印时按输出设置自动加前缀">
+                           value="{{ row.title }}" aria-label="标题" title="节目展示标题；打印时按打印样式自动加前缀">
                     {% if row.title_edited or row.doc_changed or row.doc_deleted %}
                       <div class="rd-row-flags">
                         {% if row.title_edited %}
                           <span class="badge badge-subtle theme-info" title="已手工修改标题；同步稿件时保留">已改</span>
+                          {% if not row.doc_deleted %}
+                            <button type="submit" form="rdItemsForm" formaction="{% url 'rd_sync_item' rd.id row.id %}"
+                                    name="force_title" value="1"
+                                    class="btn-subtle theme-info btn-sm rd-reset-title"
+                                    title="恢复为稿件当前标题">
+                              <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>恢复标题
+                            </button>
+                          {% endif %}
                         {% endif %}
                         {% if row.doc_deleted %}
-                          <span class="badge badge-subtle theme-danger" title="稿件已删除或进入回收站，当前保留入单快照">稿件已删除</span>
+                          <span class="badge badge-subtle theme-danger" title="稿件已删除或进入回收站，当前保留入单时信息">稿件已删除</span>
                         {% elif row.doc_changed %}
                           <span class="badge badge-subtle theme-warning"
                                 title="稿件已变化{% if row.doc_status_text %}（{{ row.doc_status_text }}）{% endif %}：{{ row.doc_live_title }}">
@@ -267,6 +257,7 @@
                   <input class="form-control form-control-sm rd-in rd-dur font-tabular-nums{% if row.duration_bad %} is-invalid{% endif %}" type="text" name="rn_{{ row.id }}_dur" maxlength="20"
                          value="{{ row.duration }}" aria-label="时长" placeholder="如 1:30" title="可写 1:30 / 1分30秒 / 90，保存时归一为 m:ss"
                          {% if row.duration_bad %}aria-invalid="true"{% endif %}>
+                  {% if row.duration_bad %}<div class="form-text fg-danger rd-dur-error">格式如 1:30 / 1分30秒 / 90</div>{% endif %}
                 </td>
               {% endif %}
               <td class="text-nowrap rd-actions-cell" data-cell="操作">
@@ -274,26 +265,20 @@
                   {% if not group_mode %}
                     <button type="button" draggable="true"
                             class="btn-subtle theme-secondary btn-sm btn-icon rd-drag-handle"
-                            title="拖动排序（也可用上移/下移按钮）" aria-label="拖动排序">
+                            title="拖动排序（更多操作中也可上移/下移）" aria-label="拖动排序">
                       <i class="bi bi-grip-vertical" aria-hidden="true"></i>
                     </button>
-                    <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'up' %}"
-                            class="btn-outline theme-secondary btn-sm btn-icon" title="上移" aria-label="上移">
-                      <i class="bi bi-arrow-up" aria-hidden="true"></i>
-                    </button>
-                    <button type="submit" formaction="{% url 'rd_move_item' rd.id row.id 'down' %}"
-                            class="btn-outline theme-secondary btn-sm btn-icon" title="下移" aria-label="下移">
-                      <i class="bi bi-arrow-down" aria-hidden="true"></i>
-                    </button>
                   {% endif %}
-                  <button type="button" class="btn-subtle theme-secondary btn-sm btn-icon rd-extra-open"
-                          data-iid="{{ row.id }}" title="打印补充（来源/备注）" aria-label="打印补充（来源/备注）">
-                    <i class="bi bi-card-text" aria-hidden="true"></i>
-                  </button>
-                  <button type="submit" formaction="{% url 'rd_delete_item' rd.id row.id %}"
-                          class="btn-subtle theme-danger btn-sm btn-icon" data-confirm="确认删除该条目？" data-danger
-                          title="删除" aria-label="删除">
-                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  <button type="button" class="btn-subtle theme-secondary btn-sm btn-icon rd-more-open"
+                          data-iid="{{ row.id }}" data-title="{{ row.title }}"
+                          data-extra-url="{% url 'rd_item_extra' rd.id %}"
+                          {% if not group_mode %}
+                            data-up-url="{% url 'rd_move_item' rd.id row.id 'up' %}"
+                            data-down-url="{% url 'rd_move_item' rd.id row.id 'down' %}"
+                          {% endif %}
+                          data-delete-url="{% url 'rd_delete_item' rd.id row.id %}"
+                          title="更多操作" aria-label="更多操作">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                   </button>
                 </div>
                 {% if 'colname' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_col" value="{{ row.colname }}">{% endif %}
@@ -305,7 +290,19 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="{{ column_count }}" class="p-0">{% include "partials/empty_state.html" with compact=True icon="bi-list-check" title="暂无条目" desc="请点击「从稿件库拣选」加入系统稿件，或点击「空白条目」后行内录入。" %}</td></tr>
+            <tr><td colspan="{{ column_count }}" class="p-0">
+              {% include "partials/empty_state.html" with icon="bi-list-check" title="还没有节目条目" desc="从稿件库挑稿，或先新建一条空白条目。" compact=True only %}
+              {% if not rd.locked %}
+                <div class="d-flex flex-wrap justify-content-center gap-2 pb-4">
+                  <button type="button" class="btn-solid theme-primary btn-sm" id="pickEmptyBtn">
+                    <i class="bi bi-search me-1" aria-hidden="true"></i>从稿件库选稿
+                  </button>
+                  <button type="submit" formaction="{% url 'rd_add_item' rd.id %}" class="btn-outline theme-secondary btn-sm">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建空白条目
+                  </button>
+                </div>
+              {% endif %}
+            </td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -314,20 +311,22 @@
   </div>
 
   <div class="col-12 lg:col-3 rd-side-col">
-    <dialog class="drawer md:drawer drawer-end rd-side-drawer" id="rdSidePanel" aria-label="串联单信息">
+    <dialog class="drawer md:drawer drawer-end rd-side-drawer" id="rdSidePanel" aria-label="节目单信息">
       <div class="drawer-header">
-        <h2 class="drawer-title h5">串联单信息</h2>
+        <h2 class="drawer-title h5">节目单信息</h2>
         <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
       </div>
       <div class="drawer-body">
         <div class="card card-body">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h6 mb-0">基本信息</h2>
+            <h2 class="h6 mb-0">节目单信息</h2>
             <div class="d-flex flex-wrap align-items-center gap-1">
-              <button type="submit" form="rdMetaForm" class="btn-outline theme-secondary btn-sm"
-                      title="仅保存侧栏基本信息，不刷新当前条目编辑">
-                <i class="bi bi-save me-1" aria-hidden="true"></i>{% if rd.locked %}更新状态{% else %}保存信息{% endif %}
-              </button>
+              {% if rd.locked %}
+                <button type="submit" form="rdItemsForm" class="btn-outline theme-secondary btn-sm"
+                        title="锁定期间仅可推进状态">
+                  <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>更新状态
+                </button>
+              {% endif %}
               {% if rd.colname and not rd.locked %}
                 <button type="submit" form="rdItemsForm" formaction="{% url 'rd_apply_col' rd.id %}"
                         class="btn-outline theme-secondary btn-sm"
@@ -335,70 +334,61 @@
                   <i class="bi bi-copy me-1" aria-hidden="true"></i>应用到全部条目
                 </button>
               {% endif %}
+              {% if not rd.locked %}
+                <button type="submit" form="rdItemsForm" class="btn-outline theme-success btn-sm"
+                        id="rdFinalizeBtn" title="锁定内容并自动保存一份历史版本">
+                  <i class="bi bi-lock me-1" aria-hidden="true"></i>定稿并锁定
+                </button>
+              {% endif %}
             </div>
           </div>
-          <form method="post" action="{% url 'rd_meta' rd.id %}" id="rdMetaForm">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ list_url }}">
-            <input type="hidden" name="rd_version" class="rd-version-input" value="{{ rd.version }}">
-            <div class="mb-2">
-              <label class="form-label" for="rdMetaTitle">标题（必填）</label>
-              <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title"
-                     maxlength="100" value="{{ rd.title }}" required{% if rd.locked %} readonly{% endif %}>
-            </div>
-            <div class="mb-2">
-              <label class="form-label" for="rdMetaCol">整单栏目</label>
-              <select class="form-control form-control-sm" id="rdMetaCol" name="colname"{% if rd.locked %} disabled{% endif %}>
-                <option value=""{% if not rd.colname %} selected{% endif %}>未设栏目</option>
-                {% for name in col_names %}
-                  <option value="{{ name }}"{% if rd.colname == name %} selected{% endif %}>{{ name }}</option>
-                {% endfor %}
-                {% if rd.colname and rd.colname not in col_names %}
-                  <option value="{{ rd.colname }}" selected>{{ rd.colname }}</option>
+          <div class="mb-2">
+            <label class="form-label" for="rdMetaTitle">标题（必填）</label>
+            <input class="form-control form-control-sm" id="rdMetaTitle" type="text" name="title"
+                   maxlength="100" value="{{ rd.title }}" required{% if rd.locked %} readonly{% endif %}>
+          </div>
+          <div class="mb-2">
+            <label class="form-label" for="rdMetaCol">整单栏目</label>
+            <select class="form-control form-control-sm" id="rdMetaCol" name="colname"{% if rd.locked %} disabled{% endif %}>
+              <option value=""{% if not rd.colname %} selected{% endif %}>未设栏目</option>
+              {% for name in col_names %}
+                <option value="{{ name }}"{% if rd.colname == name %} selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+              {% if rd.colname and rd.colname not in col_names %}
+                <option value="{{ rd.colname }}" selected>{{ rd.colname }}</option>
+              {% endif %}
+            </select>
+            <div class="form-text">条目留空即继承；{% if 'templates.manage' in permissions %}<a href="{% url 'templates_columns' %}" target="_blank" rel="noopener">管理栏目</a>{% else %}栏目由栏目字典维护{% endif %}。</div>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label" for="rdMetaStatus">状态</label>
+              <select class="form-control form-control-sm" id="rdMetaStatus" name="status">
+                {% if not rd.locked and rd.status >= 2 %}
+                  <option value="{{ rd.status }}" selected disabled>{{ status_label }}（已解锁）</option>
                 {% endif %}
+                {% for value, label, tone, icon in status_options %}
+                  <option value="{{ value }}"{% if rd.status == value %} selected{% endif %}{% if rd.locked and value < 2 %} disabled{% endif %}>{{ label }}</option>
+                {% endfor %}
               </select>
-              {% if rd.locked %}<input type="hidden" name="colname" value="{{ rd.colname }}">{% endif %}
-              <div class="form-text">条目留空即继承；{% if 'templates.manage' in permissions %}<a href="{% url 'templates_columns' %}" target="_blank" rel="noopener">管理栏目</a>{% else %}栏目由栏目字典维护{% endif %}。</div>
+              {% if rd.locked %}<div class="form-text">锁定期间仅可推进状态</div>{% endif %}
             </div>
-            <div class="row g-2 mb-2">
-              <div class="col-6">
-                <label class="form-label" for="rdMetaStatus">状态</label>
-                <select class="form-control form-control-sm" id="rdMetaStatus" name="status">
-                  {% for value, label, tone, icon in status_options %}
-                    <option value="{{ value }}"{% if rd.status == value %} selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select>
-                {% if rd.locked %}<div class="form-text">锁定期间仅可推进状态</div>{% endif %}
-              </div>
-              <div class="col-6">
-                <label class="form-label" for="rdMetaOwner">负责人</label>
-                <select class="form-control form-control-sm" id="rdMetaOwner" name="owner_id"{% if rd.locked %} disabled{% endif %}>
-                  <option value="">未指定</option>
-                  {% for owner in owner_options %}
-                    <option value="{{ owner.id }}"{% if rd.owner_id == owner.id %} selected{% endif %}>{{ owner.username }}</option>
-                  {% endfor %}
-                </select>
-                {% if rd.locked %}<input type="hidden" name="owner_id" value="{{ rd.owner_id|default:'' }}">{% endif %}
-              </div>
+            <div class="col-6">
+              <label class="form-label" for="rdMetaOwner">负责人</label>
+              <select class="form-control form-control-sm" id="rdMetaOwner" name="owner_id"{% if rd.locked %} disabled{% endif %}>
+                <option value="">未指定</option>
+                {% for owner in owner_options %}
+                  <option value="{{ owner.id }}"{% if rd.owner_id == owner.id %} selected{% endif %}>{{ owner.username }}</option>
+                {% endfor %}
+              </select>
             </div>
-            <div class="mb-0">
-              <label class="form-label" for="rdMetaRemark">备注（选填）</label>
-              <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark"
-                     maxlength="255" value="{{ rd.remark }}"{% if rd.locked %} readonly{% endif %}>
-            </div>
-          </form>
-        </div>
-
-        <div class="card card-body">
-          <h2 class="h6 mb-2">条目概览</h2>
-          <div class="rd-side-facts">
-            <div class="rd-side-fact"><span>播出日期</span><strong class="font-tabular-nums">{{ rd_date }}</strong></div>
-            <div class="rd-side-fact"><span>条目数</span><strong class="font-tabular-nums">{{ rows|length }}</strong></div>
-            {% if show_duration %}
-              <div class="rd-side-fact"><span>合计时长</span><strong class="font-tabular-nums">{{ total_duration }}{% if bad_duration %} <span class="fg-warning">（{{ bad_duration }} 条待核）</span>{% endif %}</strong></div>
-            {% endif %}
-            <div class="rd-side-fact"><span>创建人</span><strong>{{ rd.creator_name }}</strong></div>
           </div>
+          <div class="mb-0">
+            <label class="form-label" for="rdMetaRemark">备注（选填）</label>
+            <input class="form-control form-control-sm" id="rdMetaRemark" type="text" name="remark"
+                   maxlength="255" value="{{ rd.remark }}"{% if rd.locked %} readonly{% endif %}>
+          </div>
+          <div class="form-text mt-2">打印、下载与历史版本在页头「输出」中维护。</div>
         </div>
       </div>
     </dialog>
@@ -408,7 +398,7 @@
 <button type="button" id="rdPanelToggle"
         class="btn-solid theme-primary btn-icon rounded-circle shadow position-fixed bottom-0 end-0 m-3 d-inline-flex md:d-none rd-panel-toggle"
         data-bs-toggle="drawer" data-bs-target="#rdSidePanel" aria-controls="rdSidePanel"
-        aria-label="串联单信息" title="串联单信息">
+        aria-label="节目单信息" title="节目单信息">
   <i class="bi bi-sliders" aria-hidden="true"></i>
 </button>
 </div>
@@ -417,85 +407,104 @@
   {% for name in col_names %}<option value="{{ name }}">{% endfor %}
 </datalist>
 
-<form method="post" action="{% url 'rd_snapshot_create' rd.id %}" id="rdSnapshotForm" class="d-none">
-  {% csrf_token %}
-  <input type="hidden" name="kind" value="manual">
-</form>
-
-{# 输出设置：模板方案属于输出域配置，不再放进编排主表单 #}
-<dialog class="dialog dialog-scrollable" id="rdOutputSettings" aria-labelledby="rdOutputSettingsLabel">
-  <form method="post" action="{% url 'rd_output_settings' rd.id %}">
-    {% csrf_token %}
-    <input type="hidden" name="next" value="{{ list_url }}">
-    <input type="hidden" name="rd_version" class="rd-version-input" value="{{ rd.version }}">
-    <div class="dialog-header">
-      <h2 class="dialog-title h5" id="rdOutputSettingsLabel">输出设置</h2>
-      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
-    </div>
-    <div class="dialog-body">
-      <div class="mb-2">
-        <label class="form-label" for="rdOutputTpl">模板方案</label>
-        <select class="form-control form-control-sm" id="rdOutputTpl" name="template_code">
-          <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
-          {% for tpl in template_options %}
-            <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
-          {% endfor %}
-        </select>
-        <div class="form-text">
-          当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}。
-          这里只影响打印/导出，不改变节目条目数据。
-        </div>
-      </div>
-    </div>
-    <div class="dialog-footer">
-      <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存输出设置
-      </button>
-      <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
-    </div>
-  </form>
-</dialog>
-
-{# 历史快照：定稿/归档自动冻结，也可手动生成；按快照打印/导出不受后续改稿影响 #}
-<dialog class="dialog dialog-lg dialog-scrollable" id="rdSnapshots" aria-labelledby="rdSnapshotsLabel">
+{# 输出面板：当前节目单、历史版本与打印样式集中在一个入口，明确数据来源 #}
+<dialog class="dialog dialog-lg dialog-scrollable" id="rdOutputPanel" aria-labelledby="rdOutputPanelLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="rdSnapshotsLabel">历史快照</h2>
+    <h2 class="dialog-title h5" id="rdOutputPanelLabel">输出与历史版本</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
-    <p class="small fg-3 mb-3">
-      快照冻结生成时的投影内容与模板方案，后续改稿不影响按快照打印/导出；定稿/归档会自动生成快照，也可按已保存内容手动生成。
+    <p class="app-inline-note is-warning d-none" id="rdOutputDirtyNote">
+      <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+      <span>当前有未保存修改：打印将使用页面当前内容，下载将使用已保存版本；建议先保存。</span>
     </p>
-    {% if snapshots %}
-      <div class="list-group list-group-flush">
-        {% for snap in snapshots %}
-          <div class="list-group-item px-0">
-            <div class="d-flex flex-wrap align-items-center gap-2">
-              <span class="badge badge-subtle theme-secondary">{{ snap.kind_label }}</span>
-              <strong class="font-tabular-nums">#{{ snap.id }} · {{ snap.created_at }}</strong>
-              <span class="small fg-3">{{ snap.created_by_name }}{% if snap.version %} · 版本 {{ snap.version }}{% endif %}</span>
-              <span class="ms-auto d-inline-flex flex-wrap gap-1">
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_pdf' rd.id %}?snapshot={{ snap.id }}" target="_blank" rel="noopener">打印 PDF</a>
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;snapshot={{ snap.id }}" download>导出 DOCX</a>
-                <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_xlsx' rd.id %}?snapshot={{ snap.id }}" download>导出 XLSX</a>
-              </span>
-            </div>
-            {% if snap.note %}<div class="small fg-3 mt-1">{{ snap.note }}</div>{% endif %}
-          </div>
-        {% endfor %}
+
+    <section class="rd-output-section">
+      <div class="rd-output-section-head">
+        <h3 class="h6 mb-0">当前节目单</h3>
+        <span class="small fg-3">打印取当前页面内容，下载取已保存版本</span>
       </div>
-    {% else %}
-      <p class="mb-0 fg-3">暂无快照。定稿/归档会自动生成，也可点击下方「生成快照」按已保存内容手动生成。</p>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" form="rdItemsForm" formaction="{% url 'rd_pdf' rd.id %}"
+                formmethod="post" formtarget="_blank" class="btn-solid theme-primary btn-sm"
+                title="按页面当前内容打印：包含尚未保存的修改，不会写回数据库">
+          <i class="bi bi-printer me-1" aria-hidden="true"></i>打印 PDF
+        </button>
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_export' %}?ids={{ rd.id }}" download>下载文字文档（DOCX）</a>
+        {% if odf_available %}
+          <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;fmt=odt" download>下载文字文档（ODT）</a>
+        {% endif %}
+        <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_xlsx' rd.id %}" download>下载表格（XLSX）</a>
+        {% if odf_available %}
+          <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_xlsx' rd.id %}?fmt=ods" download>下载表格（ODS）</a>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="rd-output-section">
+      <div class="rd-output-section-head">
+        <h3 class="h6 mb-0">历史版本</h3>
+        <form method="post" action="{% url 'rd_snapshot_create' rd.id %}" class="d-inline">
+          {% csrf_token %}
+          <input type="hidden" name="kind" value="manual">
+          <button type="submit" class="btn-outline theme-secondary btn-sm"
+                  title="按已保存内容冻结一份历史版本，后续改稿不影响它">
+            <i class="bi bi-camera-fill me-1" aria-hidden="true"></i>保存当前版本
+          </button>
+        </form>
+      </div>
+      <p class="small fg-3 mb-2">历史版本冻结生成时的内容与打印样式；定稿、归档或重新锁定会自动保存，也可按已保存内容手动保存。</p>
+      {% if snapshots %}
+        <div class="list-group list-group-flush">
+          {% for snap in snapshots %}
+            <div class="list-group-item px-0">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="badge badge-subtle theme-secondary">{{ snap.kind_label }}</span>
+                <strong class="font-tabular-nums">#{{ snap.id }} · {{ snap.created_at }}</strong>
+                <span class="small fg-3">{{ snap.created_by_name }}{% if snap.version %} · 版本 {{ snap.version }}{% endif %}</span>
+                <span class="ms-auto d-inline-flex flex-wrap gap-1">
+                  <a class="btn-outline theme-primary btn-sm" href="{% url 'rd_pdf' rd.id %}?snapshot={{ snap.id }}" target="_blank" rel="noopener">打印 PDF</a>
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_export' %}?ids={{ rd.id }}&amp;snapshot={{ snap.id }}" download>导出 DOCX</a>
+                  <a class="btn-outline theme-secondary btn-sm" href="{% url 'rd_xlsx' rd.id %}?snapshot={{ snap.id }}" download>导出 XLSX</a>
+                </span>
+              </div>
+              {% if snap.note %}<div class="small fg-3 mt-1">{{ snap.note }}</div>{% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="mb-0 fg-3">暂无历史版本。定稿或归档会自动保存，也可点击「保存当前版本」按已保存内容手动保存。</p>
+      {% endif %}
+    </section>
+
+    {% if not rd.locked %}
+      <details class="rd-output-style" id="rdOutputSettings">
+        <summary>打印样式设置</summary>
+        <form method="post" action="{% url 'rd_output_settings' rd.id %}" class="mt-2">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ list_url }}">
+          <input type="hidden" name="rd_version" class="rd-version-input" value="{{ rd.version }}">
+          <div class="mb-2">
+            <label class="form-label" for="rdOutputTpl">打印样式</label>
+            <select class="form-control form-control-sm" id="rdOutputTpl" name="template_code">
+              <option value=""{% if not rd.template_code %} selected{% endif %}>按栏目自动</option>
+              {% for tpl in template_options %}
+                <option value="{{ tpl.code }}"{% if rd.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">
+              当前生效：{% if effective_template_name %}{{ effective_template_name }}{% else %}全局默认{% endif %}。
+              这里只影响打印/导出，不改变节目条目数据。
+            </div>
+          </div>
+          <button class="btn-solid theme-primary btn-sm" type="submit">
+            <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存打印样式
+          </button>
+        </form>
+      </details>
     {% endif %}
   </div>
   <div class="dialog-footer">
-    <form method="post" action="{% url 'rd_snapshot_create' rd.id %}" class="d-inline">
-      {% csrf_token %}
-      <input type="hidden" name="kind" value="manual">
-      <button type="submit" class="btn-solid theme-primary btn-sm">
-        <i class="bi bi-camera-fill me-1" aria-hidden="true"></i>生成快照
-      </button>
-    </form>
     <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
   </div>
 </dialog>
@@ -503,22 +512,21 @@
 {# 编排说明：原来分散在两处的常驻段落收到这里（07 设计系统 3.12） #}
 <dialog class="dialog dialog-scrollable" id="rdEditHelp" aria-labelledby="rdEditHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="rdEditHelpLabel">编排串联单使用说明</h2>
+    <h2 class="dialog-title h5" id="rdEditHelpLabel">编排节目单使用说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ol class="mb-3">
-      <li><strong>基本信息</strong>：在右侧「串联单信息」面板填写标题、整单栏目、状态、负责人与备注；栏目从栏目字典选择，点击「保存信息」仅保存侧栏信息。</li>
-      <li><strong>加条目</strong>：在左侧条目工作台顶部点击「从稿件库拣选」，可按标题、平台、审稿状态、标签、栏目、记者与提交日期筛选，勾选多篇一次加入；也可点击「空白条目」在末尾新增并定位到该行。</li>
-      <li><strong>组织与排序</strong>：勾选条目后可在工具条批量设置栏目；平铺视图可拖动行首手柄或使用上下箭头排序，点击「分组」按栏目归类查看；× 删除条目。操作前会自动保存当前已录入的条目内容。</li>
-      <li><strong>稿件联动</strong>：稿件改题、改记者或审稿状态变化时，条目标题下会提示「稿件已更新」，可单条或批量「同步」；人工改过的标题、记者、来源会保留并标识「已改」。</li>
-      <li><strong>打印补充</strong>：来源与备注只服务于打印/导出与手抄提示，不在主表占列；点击行尾的「打印补充」按钮按条目维护，系统稿件来源留空时自动取稿件平台。</li>
-      <li><strong>保存与输出</strong>：在表格内直接编辑，完成后点击右上角「保存全部」；打印/导出模板方案在下载菜单的「输出设置」中维护。多人同时编辑时，保存前会校验版本并提示冲突。</li>
+      <li><strong>节目单信息与定稿</strong>：在右侧「节目单信息」面板填写标题、整单栏目、状态（草稿/编排中）、负责人与备注；内容确认后点击「定稿并锁定」会锁定编辑并自动保存历史版本，之后可推进为已播/归档，解锁与重新锁定会记入系统日志。</li>
+      <li><strong>添加条目</strong>：点击「从稿件库选稿」可按标题、平台、审稿状态、标签、栏目、记者与提交日期筛选，勾选多篇一次加入；也可点击「空白条目」在末尾新增。</li>
+      <li><strong>组织与排序</strong>：勾选条目后出现批量设栏目条；平铺视图拖动行首手柄排序，点击「分组」按栏目归类查看；行尾「更多」中可上移、下移、打印补充或删除。</li>
+      <li><strong>稿件联动</strong>：稿件改题、改记者或审稿状态变化时，条目标题下会提示「稿件已更新」，可单条或批量「同步」；人工改过的标题会保留并标识「已改」，可点「恢复标题」还原。</li>
+      <li><strong>保存与输出</strong>：修改后右上角保存状态变为「有未保存修改」，点击「保存」统一保存节目单信息与条目；打印、下载、历史版本和打印样式统一在页头「输出」面板维护。</li>
     </ol>
     <p class="fg-3 small mb-0">
-      条目保存的是节目展示标题，打印前缀由输出设置在打印时生成，不写回标题；稿件条目可修改展示标题，不会改动关联稿件。
+      条目保存的是节目展示标题，打印前缀由打印样式在打印时生成，不写回标题；稿件条目可修改展示标题，不会改动关联稿件。
       时长可填写 <code>1:30</code>、<code>1分30秒</code> 或 <code>90</code>，保存时统一为 <code>m:ss</code> 并记录秒数。
-      页头的「打印 PDF」按当前页面内容生成（含未保存的修改），<strong>不会写回数据库</strong>；如需长期保存，请先点击保存。
+      打印 PDF 取页面当前内容（含未保存修改，不写回数据库）；下载使用已保存版本；历史版本冻结当时内容，后续改稿不影响它。
     </p>
   </div>
   <div class="dialog-footer">
@@ -552,44 +560,52 @@
           <option value="2">未通过</option>
         </select>
       </div>
-      <div class="col-12 lg:col-4">
-        <select class="form-control form-control-sm" id="pickTag" aria-label="标签筛选">
-          <option value="">全部标签</option>
-          {% if pick_type_tags %}
-            <optgroup label="类型">
-              {% for tag in pick_type_tags %}<option value="{{ tag.id }}">类型：{{ tag.name }}</option>{% endfor %}
-            </optgroup>
-          {% endif %}
-          {% if pick_column_tags %}
-            <optgroup label="栏目">
-              {% for tag in pick_column_tags %}<option value="{{ tag.id }}">栏目：{{ tag.name }}</option>{% endfor %}
-            </optgroup>
-          {% endif %}
-          {% if pick_special_tags %}
-            <optgroup label="专栏">
-              {% for tag in pick_special_tags %}<option value="{{ tag.id }}">专栏：{{ tag.name }}</option>{% endfor %}
-            </optgroup>
-          {% endif %}
-        </select>
-      </div>
-      <div class="col-6 lg:col-2">
-        <select class="form-control form-control-sm" id="pickCol" aria-label="栏目筛选">
-          <option value="">全部栏目</option>
-          {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="col-6 lg:col-2">
-        <input class="form-control form-control-sm" type="text" id="pickRep" placeholder="记者姓名" aria-label="记者筛选" autocomplete="off">
-      </div>
-      <div class="col-6 lg:col-2">
-        <input class="form-control form-control-sm" type="date" id="pickFrom" aria-label="提交开始日期">
-      </div>
-      <div class="col-6 lg:col-2">
-        <input class="form-control form-control-sm" type="date" id="pickTo" aria-label="提交结束日期">
-      </div>
-      <div class="col-12 lg:col-auto d-flex gap-1">
+      <div class="col-12 lg:col-4 d-flex flex-wrap gap-1">
         <button type="button" class="btn-outline theme-secondary btn-sm" id="pickBtn">搜索</button>
+        <button type="button" class="btn-subtle theme-secondary btn-sm" id="pickMoreToggle"
+                aria-expanded="false" aria-controls="pickAdvanced">
+          <i class="bi bi-funnel me-1" aria-hidden="true"></i>更多筛选
+        </button>
         <button type="button" class="btn-subtle theme-secondary btn-sm" id="pickReset">重置</button>
+      </div>
+      <div class="col-12 d-none" id="pickAdvanced">
+        <div class="row g-2 rd-pick-advanced">
+          <div class="col-12 lg:col-4">
+            <select class="form-control form-control-sm" id="pickTag" aria-label="标签筛选">
+              <option value="">全部标签</option>
+              {% if pick_type_tags %}
+                <optgroup label="类型">
+                  {% for tag in pick_type_tags %}<option value="{{ tag.id }}">类型：{{ tag.name }}</option>{% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if pick_column_tags %}
+                <optgroup label="栏目">
+                  {% for tag in pick_column_tags %}<option value="{{ tag.id }}">栏目：{{ tag.name }}</option>{% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if pick_special_tags %}
+                <optgroup label="专栏">
+                  {% for tag in pick_special_tags %}<option value="{{ tag.id }}">专栏：{{ tag.name }}</option>{% endfor %}
+                </optgroup>
+              {% endif %}
+            </select>
+          </div>
+          <div class="col-6 lg:col-2">
+            <select class="form-control form-control-sm" id="pickCol" aria-label="栏目筛选">
+              <option value="">全部栏目</option>
+              {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6 lg:col-2">
+            <input class="form-control form-control-sm" type="text" id="pickRep" placeholder="记者姓名" aria-label="记者筛选" autocomplete="off">
+          </div>
+          <div class="col-6 lg:col-2">
+            <input class="form-control form-control-sm" type="date" id="pickFrom" aria-label="提交开始日期">
+          </div>
+          <div class="col-6 lg:col-2">
+            <input class="form-control form-control-sm" type="date" id="pickTo" aria-label="提交结束日期">
+          </div>
+        </div>
       </div>
     </div>
     <div class="rd-pick-toolbar d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -652,6 +668,37 @@
             class="btn-solid theme-primary btn-sm">
       <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存补充信息
     </button>
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
+  </div>
+</dialog>
+
+{# 条目更多操作：收敛行内次要按钮，避免每行 5 个图标挤占标题空间 #}
+<dialog class="dialog dialog-scrollable" id="rdRowMenuDialog" aria-labelledby="rdRowMenuLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="rdRowMenuLabel">条目操作</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <p class="small fg-3 mb-3" id="rdRowMenuTitle"></p>
+    <div class="d-grid gap-2">
+      <button type="button" class="btn-outline theme-secondary btn-sm" id="rdRowMenuExtra">
+        <i class="bi bi-card-text me-1" aria-hidden="true"></i>打印补充（来源/备注）
+      </button>
+      {% if not group_mode %}
+        <button type="submit" form="rdItemsForm" class="btn-outline theme-secondary btn-sm" id="rdRowMenuUp">
+          <i class="bi bi-arrow-up me-1" aria-hidden="true"></i>上移
+        </button>
+        <button type="submit" form="rdItemsForm" class="btn-outline theme-secondary btn-sm" id="rdRowMenuDown">
+          <i class="bi bi-arrow-down me-1" aria-hidden="true"></i>下移
+        </button>
+      {% endif %}
+      <button type="submit" form="rdItemsForm" class="btn-subtle theme-danger btn-sm" id="rdRowMenuDelete"
+              data-confirm="确认删除该条目？" data-danger>
+        <i class="bi bi-trash me-1" aria-hidden="true"></i>删除条目
+      </button>
+    </div>
+  </div>
+  <div class="dialog-footer">
     <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
   </div>
 </dialog>
@@ -797,7 +844,7 @@
         .then(function (res) {
           var data = res.data || {};
           if (res.status === 409 || data.conflict) {
-            if (window.uiToast) { uiToast(data.msg || '串联单已被他人修改，请刷新页面后重试', 'is-danger'); }
+            if (window.uiToast) { uiToast(data.msg || '节目单已被他人修改，请刷新页面后重试', 'is-danger'); }
             setTimeout(function () { window.location.reload(); }, 1200);
             return null;
           }
@@ -807,9 +854,10 @@
           if (data.added) { addedCount += data.added; setAddedCount(); }
           var dupIds = data.duplicated_ids || [];
           if (dupIds.length && !allowDup) {
-            if (window.confirm('有 ' + dupIds.length + ' 篇已在单中，是否仍要重复加入？')) {
-              return postAdd(dupIds, true);
-            }
+            var ask = window.uiConfirm
+              ? window.uiConfirm('有 ' + dupIds.length + ' 篇已在当前节目单中，是否仍要重复加入？', { danger: false })
+              : Promise.resolve(window.confirm('有 ' + dupIds.length + ' 篇已在当前节目单中，是否仍要重复加入？'));
+            return ask.then(function (ok) { if (ok) { return postAdd(dupIds, true); } });
           }
           if (addedIds.length) {
             addedIds.forEach(function (id) {
@@ -829,6 +877,18 @@
     }
 
     if (openBtn) { openBtn.addEventListener('click', openModal); }
+    var emptyPickBtn = document.getElementById('pickEmptyBtn');
+    if (emptyPickBtn) { emptyPickBtn.addEventListener('click', openModal); }
+    var moreToggle = document.getElementById('pickMoreToggle');
+    var advanced = document.getElementById('pickAdvanced');
+    if (moreToggle && advanced) {
+      moreToggle.addEventListener('click', function () {
+        var opening = advanced.classList.contains('d-none');
+        advanced.classList.toggle('d-none', !opening);
+        moreToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        moreToggle.innerHTML = '<i class="bi bi-funnel me-1" aria-hidden="true"></i>' + (opening ? '收起筛选' : '更多筛选');
+      });
+    }
     document.querySelectorAll('[data-close-pick]').forEach(function (el) {
       el.addEventListener('click', closeModal);
     });
@@ -885,8 +945,8 @@
   })();
 </script>
 <script>
-  /* 「保存全部」与「打印 PDF」共用 rdItemsForm：提交前把侧栏基本信息同步到隐藏字段；
-     打印只影响本次输出，保存则由后端同时落盘基本信息与条目。 */
+  /* 统一保存：rdItemsForm 同时提交侧栏信息（隐藏 md_* 字段）与全部条目；
+     页头标题随侧栏标题输入即时更新。 */
   (function () {
     var form = document.getElementById('rdItemsForm');
     if (!form) { return; }
@@ -901,49 +961,110 @@
       pairs.forEach(function (pair) {
         var src = document.getElementById(pair[0]);
         var dst = document.getElementById(pair[1]);
-        if (dst) {
-          dst.disabled = false;
-          dst.value = src ? src.value : '';
+        if (!dst) { return; }
+        dst.disabled = false;
+        var value = src ? src.value : '';
+        if (src && src.tagName === 'SELECT' && src.selectedOptions && src.selectedOptions[0] && src.selectedOptions[0].disabled) {
+          value = '';
         }
+        dst.value = value;
       });
     });
+    var titleInput = document.getElementById('rdMetaTitle');
+    var pageTitle = document.getElementById('rdPageTitle');
+    if (titleInput && pageTitle) {
+      titleInput.addEventListener('input', function () {
+        pageTitle.textContent = titleInput.value.trim() || '节目单';
+      });
+    }
+    var finalizeBtn = document.getElementById('rdFinalizeBtn');
+    var finalizeFlag = document.getElementById('rdFinalizeFlag');
+    if (finalizeBtn && finalizeFlag) {
+      finalizeBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        var msg = '定稿并锁定会保存当前内容、锁定编辑并自动保存一份历史版本；如需再修改需先解锁，解锁与重新锁定会记入系统日志。确认定稿并锁定？';
+        var ask = window.uiConfirm
+          ? window.uiConfirm(msg, { danger: false })
+          : Promise.resolve(window.confirm(msg));
+        ask.then(function (ok) {
+          if (!ok) { return; }
+          finalizeFlag.value = '1';
+          if (form.requestSubmit) { form.requestSubmit(finalizeBtn); } else { form.submit(); }
+        });
+      });
+    }
   })();
 </script>
 <script>
-  /* 侧栏「保存信息」：原地保存，不刷新页面，保留条目工作台未保存的行内编辑。 */
+  /* 脏状态与离开保护：统一保存模型，任何整页跳转/弹窗前提示未保存修改。 */
   (function () {
-    var form = document.getElementById('rdMetaForm');
-    if (!form || !window.fetch || !window.FormData) { return; }
-    form.addEventListener('submit', function (e) {
-      if (typeof form.reportValidity === 'function' && !form.reportValidity()) {
-        e.preventDefault();
-        return;
+    var form = document.getElementById('rdItemsForm');
+    if (!form) { return; }
+    var saveState = document.getElementById('rdSaveState');
+    var outputNote = document.getElementById('rdOutputDirtyNote');
+    var dirty = false;
+    var fields = Array.prototype.slice.call(document.querySelectorAll(
+      '#rdItemsForm .rd-in, #rdMetaTitle, #rdMetaCol, #rdMetaStatus, #rdMetaOwner, #rdMetaRemark'
+    ));
+    function setDirty(value) {
+      dirty = !!value;
+      if (saveState) {
+        saveState.textContent = dirty ? '有未保存修改' : '已保存';
+        saveState.className = 'badge badge-subtle ' + (dirty ? 'theme-warning' : 'theme-success');
       }
+      if (outputNote) { outputNote.classList.toggle('d-none', !dirty); }
+    }
+    function markDirty() { if (!dirty) { setDirty(true); } }
+    fields.forEach(function (el) {
+      el.addEventListener('input', markDirty);
+      el.addEventListener('change', markDirty);
+    });
+    form.addEventListener('rd-dirty', markDirty);
+    window.__rdIsDirty = function () { return dirty; };
+    window.__rdSetDirty = setDirty;
+    form.addEventListener('submit', function (e) {
+      var submitter = e.submitter;
+      var action = submitter && submitter.getAttribute('formaction')
+        ? submitter.getAttribute('formaction') : form.action;
+      if (action && action.indexOf('/pdf/') !== -1) { return; }
+      setDirty(false);
+    });
+    window.addEventListener('beforeunload', function (e) {
+      if (!dirty) { return; }
       e.preventDefault();
-      var btn = document.querySelector('button[form="rdMetaForm"]');
-      if (btn) { btn.disabled = true; }
-      fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        cache: 'no-store'
-      })
-        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
-        .then(function (res) {
-          if (!res.ok || !res.data || !res.data.ok) {
-            throw new Error((res.data && res.data.msg) || '保存失败');
-          }
-          if (res.data.version != null) {
-            document.querySelectorAll('.rd-version-input').forEach(function (el) {
-              el.value = String(res.data.version);
-            });
-          }
-          if (window.uiToast) { uiToast('基本信息已保存', 'is-success'); }
-        })
-        .catch(function (err) {
-          if (window.uiToast) { uiToast((err && err.message) || '保存失败', 'is-danger'); }
-        })
-        .finally(function () { if (btn) { btn.disabled = false; } });
+      e.returnValue = '';
+    });
+    document.addEventListener('click', function (e) {
+      if (!dirty) { return; }
+      var link = e.target.closest ? e.target.closest('a[href]') : null;
+      if (!link) { return; }
+      if (link.target === '_blank' || link.hasAttribute('download')) { return; }
+      var href = link.getAttribute('href') || '';
+      if (!href || href.charAt(0) === '#') { return; }
+      e.preventDefault();
+      var msg = '当前有未保存修改，离开将丢失这些修改。是否继续？';
+      var ask = window.uiConfirm
+        ? window.uiConfirm(msg, { danger: true })
+        : Promise.resolve(window.confirm(msg));
+      ask.then(function (ok) {
+        if (ok) { setDirty(false); window.location.href = link.href; }
+      });
+    });
+    document.querySelectorAll('form').forEach(function (other) {
+      if (other.id === 'rdItemsForm') { return; }
+      var action = other.getAttribute('action') || '';
+      if (!/(\/unlock\/|\/lock\/|\/snapshots\/create\/|\/output-settings\/)/.test(action)) { return; }
+      other.addEventListener('submit', function (e) {
+        if (!dirty) { return; }
+        e.preventDefault();
+        var msg = '当前有未保存修改，继续将丢失这些修改。是否继续？';
+        var ask = window.uiConfirm
+          ? window.uiConfirm(msg, { danger: true })
+          : Promise.resolve(window.confirm(msg));
+        ask.then(function (ok) {
+          if (ok) { setDirty(false); other.submit(); }
+        });
+      });
     });
   })();
 </script>
@@ -962,17 +1083,37 @@
   })();
 </script>
 <script>
-  /* 批量设置栏目：把已勾选条目 id 写入隐藏字段，提交到 rd_apply_col。 */
+  /* 批量设栏目：只有勾选条目后才出现批量条，避免空态常驻占位。 */
   (function () {
     var btn = document.getElementById('rdBulkApply');
     var colSel = document.getElementById('rdBulkCol');
     var idsInput = document.getElementById('rdBulkIds');
+    var bar = document.getElementById('rdBulkBar');
+    var countEl = document.getElementById('rdBulkCount');
+    var clearBtn = document.getElementById('rdBulkClear');
+    function checkedBoxes() {
+      return Array.prototype.slice.call(document.querySelectorAll('.rd-item-cb:checked'));
+    }
+    function updateBulkBar() {
+      var count = checkedBoxes().length;
+      if (bar) { bar.classList.toggle('d-none', count === 0); }
+      if (countEl) { countEl.textContent = '已选 ' + count + ' 条'; }
+    }
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.classList && e.target.classList.contains('rd-item-cb')) {
+        updateBulkBar();
+      }
+    });
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        document.querySelectorAll('.rd-item-cb').forEach(function (cb) { cb.checked = false; });
+        updateBulkBar();
+      });
+    }
+    updateBulkBar();
     if (!btn || !colSel || !idsInput) { return; }
     btn.addEventListener('click', function (e) {
-      var ids = Array.prototype.map.call(
-        document.querySelectorAll('.rd-item-cb:checked'),
-        function (cb) { return cb.value; }
-      );
+      var ids = checkedBoxes().map(function (cb) { return cb.value; });
       if (!ids.length) {
         e.preventDefault();
         if (window.uiToast) { uiToast('请先勾选要设置栏目的条目', 'is-warning'); }
@@ -1039,30 +1180,64 @@
       dragRow.classList.remove('rd-dragging');
       dragRow = null;
       updateOrder();
-      if (window.uiToast) { uiToast('顺序已调整，点击「保存全部」生效', 'is-info'); }
+      form.dispatchEvent(new Event('rd-dirty'));
+      if (window.uiToast) { uiToast('顺序已调整，点击「保存」生效', 'is-info'); }
     });
   })();
 </script>
 <script>
-  /* 打印补充弹窗：来源/备注从编单主表移出，按条目在弹窗中维护。 */
+  /* 行尾「更多」菜单：收敛次要操作；打印补充从行菜单进入。 */
   (function () {
-    var dialog = document.getElementById('rdExtraDialog');
-    if (!dialog) { return; }
-    var idInput = document.getElementById('rdExtraItemId');
-    var titleInput = document.getElementById('rdExtraTitle');
-    var sourceInput = document.getElementById('rdExtraSource');
-    var remarkInput = document.getElementById('rdExtraRemark');
+    var menuDialog = document.getElementById('rdRowMenuDialog');
+    if (!menuDialog) { return; }
+    var titleEl = document.getElementById('rdRowMenuTitle');
+    var upBtn = document.getElementById('rdRowMenuUp');
+    var downBtn = document.getElementById('rdRowMenuDown');
+    var delBtn = document.getElementById('rdRowMenuDelete');
+    var extraBtn = document.getElementById('rdRowMenuExtra');
+    var extraDialog = document.getElementById('rdExtraDialog');
+    var currentIid = null;
+    function findRow(iid) {
+      return document.querySelector('tr.rd-item[data-iid="' + parseInt(iid, 10) + '"]');
+    }
     document.addEventListener('click', function (e) {
-      var btn = e.target.closest ? e.target.closest('.rd-extra-open') : null;
+      var btn = e.target.closest ? e.target.closest('.rd-more-open') : null;
       if (!btn) { return; }
-      var iid = btn.getAttribute('data-iid');
-      var row = document.querySelector('tr.rd-item[data-iid="' + parseInt(iid, 10) + '"]');
-      if (!row) { return; }
-      idInput.value = iid;
-      titleInput.value = row.getAttribute('data-title') || '';
-      sourceInput.value = row.getAttribute('data-source') || '';
-      remarkInput.value = row.getAttribute('data-remark') || '';
-      if (!dialog.open) { dialog.showModal(); }
+      currentIid = btn.getAttribute('data-iid');
+      if (titleEl) { titleEl.textContent = btn.getAttribute('data-title') || ''; }
+      if (upBtn) { upBtn.setAttribute('formaction', btn.getAttribute('data-up-url') || ''); }
+      if (downBtn) { downBtn.setAttribute('formaction', btn.getAttribute('data-down-url') || ''); }
+      if (delBtn) { delBtn.setAttribute('formaction', btn.getAttribute('data-delete-url') || ''); }
+      if (!menuDialog.open) { menuDialog.showModal(); }
+    });
+    if (extraBtn && extraDialog) {
+      extraBtn.addEventListener('click', function () {
+        if (menuDialog.open) { menuDialog.close(); }
+        var row = findRow(currentIid);
+        if (!row) { return; }
+        document.getElementById('rdExtraItemId').value = currentIid;
+        document.getElementById('rdExtraTitle').value = row.getAttribute('data-title') || '';
+        document.getElementById('rdExtraSource').value = row.getAttribute('data-source') || '';
+        document.getElementById('rdExtraRemark').value = row.getAttribute('data-remark') || '';
+        if (!extraDialog.open) { extraDialog.showModal(); }
+      });
+    }
+  })();
+</script>
+<script>
+  /* 移动端摘要卡：默认收起，点击摘要展开/收起编辑字段。 */
+  (function () {
+    function toggleSummary(e) {
+      var summary = e.target.closest ? e.target.closest('.rd-mobile-summary') : null;
+      if (!summary) { return; }
+      var row = summary.closest('tr.rd-item');
+      if (row) { row.classList.toggle('is-expanded'); }
+    }
+    document.addEventListener('click', toggleSummary);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') { return; }
+      var summary = e.target.closest ? e.target.closest('.rd-mobile-summary') : null;
+      if (summary) { e.preventDefault(); summary.click(); }
     });
   })();
 </script>

@@ -27,7 +27,7 @@ platform_options、column_options、rundown_options、selected_rundown_ids。
 <section class="app-form-section">
   <div class="app-form-section-head">
     <h2 class="h6">接口权限</h2>
-    <p class="fg-3 small">控制该令牌可访问的接口，至少选择一项；可读取的稿件与串联单范围由「可见数据范围」进一步限定。</p>
+    <p class="fg-3 small">控制该令牌可访问的接口，至少选择一项；可读取的稿件与节目单范围由「可见数据范围」进一步限定。</p>
   </div>
   {% include "users/_scope_checks.html" with form_id=form_id scope_options=scope_options only %}
 </section>
@@ -132,7 +132,7 @@ platform_options、column_options、rundown_options、selected_rundown_ids。
     <div class="col-12 lg:col-6">
       <div class="app-form-block" data-mode-group>
         <div class="app-form-block-head">
-          <span class="app-form-block-title">串联单</span>
+          <span class="app-form-block-title">节目单</span>
           <label class="form-field mb-0">
             <input class="check" type="radio" name="rundown_mode" value="all"
                    data-mode-target="all"
@@ -163,12 +163,12 @@ platform_options、column_options、rundown_options、selected_rundown_ids。
               {% endfor %}
             </div>
           </div>
-          <label class="form-label" for="{{ form_id }}_rundown_ids">指定串联单（可选）</label>
+          <label class="form-label" for="{{ form_id }}_rundown_ids">指定节目单（可选）</label>
           <div class="app-multi-picker" data-multi-picker data-rundown-picker
                data-rundown-hidden="{{ form_id }}_rundown_ids">
             <input class="form-control form-control-sm app-multi-search" type="search"
-                   placeholder="输入标题或日期筛选串联单" aria-label="筛选串联单" autocomplete="off">
-            <div class="app-multi-list" role="group" aria-label="选择串联单">
+                   placeholder="输入标题或日期筛选节目单" aria-label="筛选节目单" autocomplete="off">
+            <div class="app-multi-list" role="group" aria-label="选择节目单">
               {% for item in rundown_options %}
                 <label class="form-field app-multi-option">
                   <input class="check" type="checkbox" value="{{ item.id }}"
@@ -176,12 +176,12 @@ platform_options、column_options、rundown_options、selected_rundown_ids。
                   <span>{{ item.rdate }} · {{ item.title }}</span>
                 </label>
               {% empty %}
-                <span class="fg-3 small">暂无串联单</span>
+                <span class="fg-3 small">暂无节目单</span>
               {% endfor %}
             </div>
           </div>
           <input type="hidden" id="{{ form_id }}_rundown_ids" name="rundown_ids" value="{{ form.rundown_ids }}">
-          <div class="form-text">同时填写栏目与串联单时取并集；未选择任何条件时不可查看。</div>
+          <div class="form-text">同时填写栏目与节目单时取并集；未选择任何条件时不可查看。</div>
         </div>
       </div>
     </div>

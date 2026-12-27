@@ -316,7 +316,7 @@ def doc_list(request):
             "1": "仅冷备", "0": "仅热区", "all": "热区 + 冷备",
         }[pool_filter])
     if rd_filter:
-        filter_bits.append("串联单：%s" % ("已入串联单" if rd_filter == "1" else "未入串联单"))
+        filter_bits.append("节目单：%s" % ("已入节目单" if rd_filter == "1" else "未入节目单"))
     filter_note = " / ".join(filter_bits)
     filter_count = len(filter_bits)
 

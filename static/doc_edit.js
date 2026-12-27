@@ -1594,6 +1594,10 @@ const returnToList = () => {
   const search = document.getElementById('docRdSearch');
   const searchBtn = document.getElementById('docRdSearchBtn');
   const openBtn = document.getElementById('docRdAddOpen');
+  const colSel = document.getElementById('docRdCol');
+  const fromInput = document.getElementById('docRdFrom');
+  const toInput = document.getElementById('docRdTo');
+  const targetColSel = document.getElementById('docRdTargetCol');
   if (!list || !searchBtn) { return; }
   const optionsUrl = modal.getAttribute('data-options-url') || '';
   const addTpl = modal.getAttribute('data-add-url-template') || '';
@@ -1615,7 +1619,7 @@ const returnToList = () => {
 
   const render = function (items) {
     if (!items || !items.length) {
-      list.innerHTML = '<div class="list-group-item fg-3">没有匹配的串联单</div>';
+      list.innerHTML = '<div class="list-group-item fg-3">没有匹配的节目单</div>';
       return;
     }
     list.innerHTML = items.map(function (it) {
@@ -1625,7 +1629,7 @@ const returnToList = () => {
       meta.push(esc(String(it.items != null ? it.items : 0)) + ' 条');
       return '<div class="list-group-item d-flex flex-wrap align-items-center gap-2 doc-rd-option-item" data-rd-id="' + id + '">' +
         '<div class="doc-rd-option-main">' +
-          '<div class="fw-semibold text-break">' + esc(it.rdate || '—') + ' · ' + esc(it.title || '未命名串联单') + '</div>' +
+          '<div class="fw-semibold text-break">' + esc(it.rdate || '—') + ' · ' + esc(it.title || '未命名节目单') + '</div>' +
           '<div class="small fg-3">' + meta.join(' · ') + '</div>' +
         '</div>' +
         (addedIds.has(id)
@@ -1635,14 +1639,33 @@ const returnToList = () => {
     }).join('');
   };
 
+  const fillColumns = function (columns) {
+    if (!Array.isArray(columns) || !columns.length) { return; }
+    [colSel, targetColSel].forEach(function (sel) {
+      if (!sel || sel.dataset.loaded === '1') { return; }
+      columns.forEach(function (name) {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        sel.appendChild(option);
+      });
+      sel.dataset.loaded = '1';
+    });
+  };
+
   const load = async function () {
     list.innerHTML = '<div class="list-group-item fg-3">加载中…</div>';
-    const kw = search ? search.value.trim() : '';
+    const params = new URLSearchParams();
+    if (search) { params.set('kw', search.value.trim()); }
+    if (colSel && colSel.value) { params.set('col', colSel.value); }
+    if (fromInput && fromInput.value) { params.set('from', fromInput.value); }
+    if (toInput && toInput.value) { params.set('to', toInput.value); }
     try {
       const sep = optionsUrl.indexOf('?') >= 0 ? '&' : '?';
-      const resp = await fetch(optionsUrl + sep + 'kw=' + encodeURIComponent(kw), { cache: 'no-store' });
+      const resp = await fetch(optionsUrl + sep + params.toString(), { cache: 'no-store' });
       const data = await resp.json();
       if (!data || !data.ok) { throw new Error((data && data.msg) || '加载失败'); }
+      fillColumns(data.columns);
       render(data.items || []);
     } catch (err) {
       list.innerHTML = '<div class="list-group-item fg-danger">' + esc((err && err.message) || '加载失败') + '</div>';
@@ -1661,7 +1684,7 @@ const returnToList = () => {
     date.className = 'doc-rundown-date font-tabular-nums';
     date.textContent = rd.rdate || '—';
     li.appendChild(date);
-    const titleText = rd.title || '未命名串联单';
+    const titleText = rd.title || '未命名节目单';
     if (rd.url) {
       const link = document.createElement('a');
       link.className = 'doc-rundown-title';
@@ -1703,6 +1726,7 @@ const returnToList = () => {
     try {
       const body = new URLSearchParams();
       body.set('doc_id', String(docId));
+      if (targetColSel && targetColSel.value) { body.set('colname', targetColSel.value); }
       const resp = await fetch(url, {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -1714,7 +1738,7 @@ const returnToList = () => {
       btn.outerHTML = '<span class="badge badge-subtle theme-success">已在单中</span>';
       if (data.rundown) { addMembershipRow(data.rundown); }
       if (window.uiToast) {
-        uiToast(data.dup ? '该稿件已在该串联单中' : '已加入串联单', data.dup ? 'is-warning' : 'is-success');
+        uiToast(data.dup ? '该稿件已在该节目单中' : '已加入节目单', data.dup ? 'is-warning' : 'is-success');
       }
       if (modal.open) { modal.close(); }
     } catch (err) {
@@ -1731,4 +1755,7 @@ const returnToList = () => {
       if (ev.key === 'Enter') { ev.preventDefault(); load(); }
     });
   }
+  [colSel, fromInput, toInput].forEach(function (el) {
+    if (el) { el.addEventListener('change', load); }
+  });
 })();

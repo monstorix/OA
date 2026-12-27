@@ -246,7 +246,7 @@
             appendTargetCol.dataset.loaded = '1';
           }
           if (!data.items.length) {
-            appendList.innerHTML = '<div class="list-group-item fg-3">没有匹配的串联单</div>';
+            appendList.innerHTML = '<div class="list-group-item fg-3">没有匹配的节目单</div>';
             return;
           }
           appendList.innerHTML = data.items.map((item, index) =>
@@ -302,7 +302,7 @@
         const rdId = checked ? checked.value : '';
         if (!ids.length) { toast('请先勾选稿件'); return; }
         if (tooMany(ids)) { return; }
-        if (!rdId) { toast('请选择目标串联单'); return; }
+        if (!rdId) { toast('请选择目标节目单'); return; }
 
         const body = new URLSearchParams();
         body.set('rd', rdId);

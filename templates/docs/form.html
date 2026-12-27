@@ -381,7 +381,7 @@
         {% if not is_new and can_use_rundown %}
           <div class="card card-body doc-rundown-card">
             <div class="doc-rundown-head d-flex flex-wrap align-items-center gap-2">
-              <h2 class="h6 mb-0">串联单</h2>
+              <h2 class="h6 mb-0">节目单</h2>
               <span class="badge badge-subtle theme-secondary doc-rundown-count{% if not doc_rundowns %} d-none{% endif %}">{{ doc_rundowns|length }} 份</span>
               <span class="small fg-3 doc-rundown-empty{% if doc_rundowns %} d-none{% endif %}">尚未加入</span>
               {% if can_edit_rundown %}
@@ -511,16 +511,34 @@
             data-add-url-template="{% url 'rd_add_doc' 0 %}"
             data-doc-id="{{ doc_id }}">
       <div class="dialog-header">
-        <h2 class="dialog-title h5" id="docRdAddLabel">加入串联单</h2>
+        <h2 class="dialog-title h5" id="docRdAddLabel">加入节目单</h2>
         <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
       </div>
       <div class="dialog-body">
-        <p class="small fg-3 mb-2">选择目标串联单，当前稿件将追加到该单末尾：#{{ doc_id }} {{ title|truncatechars:60 }}</p>
+        <p class="small fg-3 mb-2">选择目标节目单，当前稿件将加入该节目单：#{{ doc_id }} {{ title|truncatechars:60 }}</p>
         <div class="input-group input-group-sm mb-2">
           <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
           <input type="text" class="form-control" id="docRdSearch"
-                 placeholder="筛选标题或栏目（留空＝最近 50 份）" autocomplete="off" aria-label="筛选串联单">
+                 placeholder="筛选标题或栏目" autocomplete="off" aria-label="筛选节目单">
           <button class="btn-outline theme-secondary" type="button" id="docRdSearchBtn">筛选</button>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6 sm:col-3">
+            <select class="form-control form-control-sm" id="docRdCol" aria-label="栏目筛选">
+              <option value="">全部栏目</option>
+            </select>
+          </div>
+          <div class="col-6 sm:col-3">
+            <input class="form-control form-control-sm" type="date" id="docRdFrom" aria-label="播出开始日期">
+          </div>
+          <div class="col-6 sm:col-3">
+            <input class="form-control form-control-sm" type="date" id="docRdTo" aria-label="播出结束日期">
+          </div>
+          <div class="col-6 sm:col-3">
+            <select class="form-control form-control-sm" id="docRdTargetCol" aria-label="加入栏目">
+              <option value="">继承整单栏目</option>
+            </select>
+          </div>
         </div>
         <div class="list-group list-group-flush border rounded doc-rd-append-list" id="docRdList" aria-live="polite">
           <div class="list-group-item fg-3">加载中…</div>
