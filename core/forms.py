@@ -1549,10 +1549,10 @@ class RundownMetaForm(forms.Form):
 class RundownItemForm(forms.Form):
     """串联单条目字段：时长归一、空白标题兜底与按字段截断。
 
-    `names` 用于整单保存时的 `rn_<id>_<suffix>` 动态字段名映射。
+    `names` 用于整单保存时的 `rn_<id>_<suffix>` 动态字段名映射；
+    栏目属于整单，不再作为条目字段。
     """
 
-    colname = forms.CharField(required=False)
     title = forms.CharField(required=False)
     reporter = forms.CharField(required=False)
     duration = forms.CharField(required=False)
@@ -1563,9 +1563,6 @@ class RundownItemForm(forms.Form):
         if names and data is not None:
             data = {field: data.get(post_name, "") for field, post_name in names.items()}
         super().__init__(data=data, **kwargs)
-
-    def clean_colname(self):
-        return (self.cleaned_data.get("colname") or "").strip()[:50]
 
     def clean_title(self):
         return (self.cleaned_data.get("title") or "").strip()[:200] or "（未命名）"
@@ -1608,7 +1605,6 @@ class RundownSaveItemsForm(forms.Form):
     rowOrder = forms.CharField(required=False)
 
     _ITEM_FIELDS = (
-        ("col", "colname"),
         ("title", "title"),
         ("rep", "reporter"),
         ("dur", "duration"),

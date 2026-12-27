@@ -29,8 +29,9 @@ COL_LABELS = {
     "remark": "备注",
 }
 
-# 编单主表只保留节目编排字段；来源/备注是打印与手抄补充，走「打印补充」独立弹窗维护
-EDIT_KEYS = ["colname", "title", "reporter", "duration"]
+# 编单主表只保留节目编排字段（条目以稿件为核心，栏目属于整单）；来源/备注
+# 是打印与手抄补充，走「打印补充」独立弹窗维护
+EDIT_KEYS = ["title", "reporter", "duration"]
 PRINT_EXTRA_KEYS = ["source", "remark"]
 
 RUNDOWN_STATUS_OPTIONS = [
@@ -190,7 +191,7 @@ def _doc_snapshots(doc_ids, title_prefix: str) -> dict[int, dict]:
 
 
 def item_title_prefix(pattern: str, snapshot: dict | None, column_name: str) -> str:
-    """按条目有效栏目（主栏目）生成打印前缀，不再取稿件分类栏目。
+    """按节目单栏目生成打印前缀，不再取稿件分类栏目。
 
     平台/类型仍来自稿件；自拟条目只有栏目（无平台/类型）。
     """
@@ -202,14 +203,6 @@ def item_title_prefix(pattern: str, snapshot: dict | None, column_name: str) -> 
         snapshot.get("type_tag") or "",
         column_name or "",
     )
-
-
-def resolve_item_column(rundown, item) -> str:
-    """单条目主栏目：条目栏目优先，其次整单默认栏目；都没有返回空串。"""
-    col = (getattr(item, "colname", "") or "").strip()
-    if col:
-        return col
-    return (getattr(rundown, "colname", "") or "").strip()
 
 
 def _doc_live_map(doc_ids) -> dict[int, dict]:
@@ -269,26 +262,17 @@ def _head_text(rd: Rundown) -> str:
 def _item_rows(rd: Rundown) -> list[dict]:
     from core import columns as column_service
 
+    rd_column = column_service.rundown_column_name(rd)
     items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))
-    col_map = column_service.item_column_map([item.id for item in items])
     rows = []
     for item in items:
-        entry = col_map.get(item.id) or {}
-        raw_primary = (entry.get("primary") or item.colname or "").strip()
-        # 主栏目为空时回退整单默认栏目（物化前的历史数据 / 未设栏目条目）
-        primary = raw_primary or (rd.colname or "").strip()
-        columns = list(entry.get("columns") or ([raw_primary] if raw_primary else []))
-        if primary and primary not in columns:
-            columns = [primary] + columns
         rows.append(
             {
                 "id": item.id,
                 "sortno": item.sortno,
                 "item_type": to_int(item.item_type, 1),
                 "doc_id": item.doc_id or 0,
-                "colname": primary,
-                "colnames": columns,
-                "columns_csv": "、".join(columns),
+                "colname": rd_column,
                 "replay_of_id": item.replay_of_id or 0,
                 "title": item.title or "",
                 "reporter": item.reporter or "",

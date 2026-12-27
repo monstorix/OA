@@ -24,15 +24,18 @@ def build_payload(rundown: Rundown) -> dict:
     # 栏目元数据（id/name）随快照冻结，供历史版本展示/审计；旧快照无此键
     from core import columns as column_service
 
-    col_names = column_service.rundown_columns_map([rundown.id]).get(rundown.id, [])
-    col_ids = dict(
-        RundownCol.objects.filter(name__in=col_names).values_list("name", "id")
-    )
+    col_name = column_service.rundown_column_name(rundown)
+    col_id = 0
+    if col_name:
+        if getattr(rundown, "column_id", None):
+            col_id = int(rundown.column_id)
+        else:
+            col_id = int(
+                RundownCol.objects.filter(name=col_name)
+                .values_list("id", flat=True).first() or 0
+            )
     return {
-        "columns": [
-            {"id": int(col_ids.get(name, 0)), "name": name}
-            for name in col_names
-        ],
+        "columns": [{"id": col_id, "name": col_name}] if col_name else [],
         "rundown": {
             "id": rundown.id,
             "rdate": rundown.rdate.isoformat() if rundown.rdate else "",

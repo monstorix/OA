@@ -218,9 +218,7 @@
                   <div class="doc-list-chips">
                     <span class="badge badge-subtle theme-{{ row.status_tone }}"><i class="bi {{ row.status_icon }} me-1" aria-hidden="true"></i>{{ row.status_label }}{% if row.locked %}<i class="bi bi-lock-fill ms-1" title="已定稿锁定" aria-label="已锁定"></i>{% endif %}</span>
                     {% if row.colname %}
-                      <span class="badge badge-subtle theme-secondary"
-                            title="{% for c in row.columns %}{{ c }}{% if not forloop.last %}、{% endif %}{% endfor %}"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
-                      {% if row.extra_columns %}<span class="badge badge-subtle theme-info" title="另有 {{ row.extra_columns }} 个附加栏目（来自条目）">+{{ row.extra_columns }}</span>{% endif %}
+                      <span class="badge badge-subtle theme-secondary" title="栏目：{{ row.colname }}"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
                     {% else %}
                       <span class="badge badge-subtle theme-secondary">未设栏目</span>
                     {% endif %}
@@ -390,13 +388,16 @@
           <input class="form-control form-control-sm" id="rdNewDate" type="date" name="rdate" value="{{ today }}" required>
         </div>
         <div class="col-6">
-          <label class="form-label" for="rdColIn">默认栏目（可留空）</label>
+          <label class="form-label" for="rdColIn">栏目（可留空）</label>
           <select class="form-control form-control-sm" name="colname" id="rdColIn">
             <option value="">未设栏目</option>
             {% for name in col_names %}
               <option value="{{ name }}">{{ name }}</option>
             {% endfor %}
           </select>
+        </div>
+        <div class="col-12">
+          <div class="form-text">整份节目单只归入一个栏目，全部条目共用；创建后可在编排页「节目单信息」修改。</div>
         </div>
         <div class="col-12">
           <label class="form-label" for="rdNewTitle">标题</label>
@@ -429,7 +430,7 @@
       <li>可按播出日期范围、栏目、状态或标题关键字筛选，也可使用日期快捷按钮切换范围。</li>
       <li>列表可按播出日期、标题、栏目、条目数或最近创建排序；勾选行后可批量输出文档。</li>
       <li>行内「编排」进入节目单工作台；打印、复制与删除收在「更多」中，打印使用已保存版本。</li>
-      <li>新建节目单后进入编排工作台；栏目来自栏目字典，打印样式在编排页「输出」中维护。</li>
+      <li>新建节目单时选择整单栏目（可留空），全部条目共用该栏目；打印样式在编排页「输出」中维护。</li>
     </ul>
   </div>
   <div class="dialog-footer">

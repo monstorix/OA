@@ -506,12 +506,12 @@ class Rundown(models.Model):
     unlocked_at = NaiveDateTimeField(null=True, blank=True)
     unlocked_by_name = models.CharField(max_length=20, default="")
     remark = models.CharField(max_length=255, default="")
+    # 栏目字符串镜像：整单唯一的播出栏目；读取以 column FK 为准，旧脚本/旧数据兜底。
     colname = models.CharField(max_length=50, default="")
-    # 默认栏目（整单级）：新条目/未指定栏目条目的初始值。已有条目的栏目在
-    # RundownItemColumn 中显式保存，修改默认栏目不会回溯改已有条目。
-    default_column = models.ForeignKey(
+    # 节目单栏目（整单级）：一份节目单只归入一个栏目，全部条目共用。
+    column = models.ForeignKey(
         "RundownCol", null=True, blank=True, on_delete=models.SET_NULL,
-        db_column="default_column_id", related_name="+",
+        db_column="column_id", related_name="+",
     )
     # 输出模板方案（FormType.code）；作为输出设置保留，编排主表单不再展示。
     template_code = models.CharField(max_length=20, blank=True, default="", db_index=True)
@@ -543,6 +543,7 @@ class RundownItem(models.Model):
         Doc, null=True, blank=True, on_delete=models.SET_NULL,
         db_column="doc_id", related_name="+",
     )
+    # 旧栏目字符串镜像：整单只有一个栏目，新读写以 Rundown.column 为准。
     colname = models.CharField(max_length=50, default="")
     # 重播/再次选用溯源：指向被复制的来源条目（仅追溯，不改变排期语义）。
     replay_of = models.ForeignKey(
@@ -593,44 +594,6 @@ class RundownCol(models.Model):
         managed = True
         db_table = "rundown_col"
         ordering = ["sortno", "id"]
-
-
-class RundownItemColumn(models.Model):
-    """条目-栏目归属：一次播出（RundownItem）可归入多个栏目，其中一个为主栏目。
-
-    主栏目用于分组、`{i_colname}` 与打印前缀；附加栏目用于筛选、使用统计与
-    跨栏目归属。每个条目 0..N 条关联；有关联时必须有且仅有一个 is_primary。
-    """
-
-    id = models.AutoField(primary_key=True)
-    item = models.ForeignKey(
-        RundownItem, on_delete=models.CASCADE, db_column="item_id",
-        related_name="column_links",
-    )
-    column = models.ForeignKey(
-        RundownCol, on_delete=models.PROTECT, db_column="column_id",
-        related_name="item_links",
-    )
-    is_primary = models.BooleanField(default=False, db_default=False)
-    sortno = models.SmallIntegerField(default=0)
-
-    class Meta:
-        managed = True
-        db_table = "rundown_item_columns"
-        ordering = ["sortno", "id"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["item", "column"], name="uniq_item_column"
-            ),
-            models.UniqueConstraint(
-                fields=["item"],
-                condition=models.Q(is_primary=True),
-                name="uniq_item_primary_column",
-            ),
-        ]
-        indexes = [
-            models.Index(fields=["column"], name="idx_ric_column"),
-        ]
 
 
 class OutputBinding(models.Model):

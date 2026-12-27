@@ -99,8 +99,7 @@
             </td>
             <td class="col-usage-cell">
               <span class="badge badge-subtle theme-secondary"
-                    title="节目单 {{ col.usage }} 份 · 播出条目 {{ col.usage_items }} 条 · 稿件分类 {{ col.usage_docs }} 篇">{{ col.usage }} 份</span>
-              {% if col.usage_items %}<span class="badge badge-subtle theme-info ms-1" title="按条目栏目统计（含附加栏目）">{{ col.usage_items }} 条</span>{% endif %}
+                    title="节目单 {{ col.usage }} 份 · 稿件分类 {{ col.usage_docs }} 篇">{{ col.usage }} 份</span>
               {% if col.usage_docs %}<span class="badge badge-subtle theme-info ms-1" title="稿件分类栏目（Tag kind=4）">{{ col.usage_docs }} 篇稿件</span>{% endif %}
             </td>
             <td class="text-nowrap col-op-cell">
@@ -153,10 +152,10 @@
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>在「登记栏目」中填写栏目名称，并选择该栏目默认使用的打印样式；栏目会同步为稿件标签中的「栏目」（kind=4），供稿件归类与筛选使用。</li>
-      <li>栏目是长期节目栏目；稿件原有的「专栏」（kind=3）用于短期集中报道，两者独立并存。</li>
-      <li>栏目名称与节目单整单栏目一致时自动套用对应打印样式；单份节目单可在编排页「输出」面板的打印样式设置中另行指定，优先于此处配置。</li>
-      <li>改名会同步更新已建节目单与条目中的栏目名；删除栏目不会删除已创建的节目单。</li>
+      <li>栏目是长期节目栏目；每份节目单只归入一个栏目，全部条目共用，用于列表/导出/API 筛选、标题前缀与打印样式。稿件标签中的「栏目」（kind=4）作为稿件分类，供归类、检索与入单建议使用。</li>
+      <li>稿件原有的「专栏」（kind=3）用于短期集中报道，与栏目独立并存。</li>
+      <li>节目单按本单栏目自动套用对应打印样式；单份节目单可在编排页「输出」面板的打印样式设置中另行指定，优先于此处配置。</li>
+      <li>改名会同步更新已建节目单与条目的栏目镜像；删除栏目不会删除已创建的节目单，有引用时只会转为停用。</li>
     </ul>
   </div>
   <div class="dialog-footer">

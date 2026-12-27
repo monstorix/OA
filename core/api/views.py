@@ -326,8 +326,6 @@ def rundowns_list(request):
 
     col = (request.GET.get("col") or "").strip()[:50]
     if col:
-        from core import columns as column_service
-
         qs = qs.filter(column_service.rundown_column_q(col))
 
     status = opt_int_param(request, "status")
@@ -340,16 +338,17 @@ def rundowns_list(request):
 
     kw = (request.GET.get("kw") or "").strip()[:50]
     if kw:
-        qs = qs.filter(Q(title__icontains=kw) | Q(colname__icontains=kw))
+        qs = qs.filter(
+            Q(title__icontains=kw)
+            | Q(colname__icontains=kw)
+            | Q(column__name__icontains=kw)
+        )
 
     qs = qs.order_by("-rdate", "-id")
     total = qs.count()
     offset = (page - 1) * page_size
-    rows = list(qs[offset:offset + page_size])
+    rows = list(qs.select_related("column")[offset:offset + page_size])
     counts = rd_common._item_counts([row.id for row in rows])
-    from core import columns as column_service
-
-    columns_map = column_service.rundown_columns_map([row.id for row in rows])
     items = [
         {
             "id": row.id,
@@ -358,8 +357,11 @@ def rundowns_list(request):
             "status": int(row.status or 0),
             "status_key": rd_common.RUNDOWN_STATUS_KEYS.get(int(row.status or 0), "draft"),
             "locked": bool(row.locked),
-            "colname": row.colname or "",
-            "columns": columns_map.get(row.id, []),
+            "colname": column_service.rundown_column_name(row),
+            "columns": (
+                [column_service.rundown_column_name(row)]
+                if column_service.rundown_column_name(row) else []
+            ),
             "owner": row.owner_name or "",
             "item_count": counts.get(row.id, 0),
             "updated_at": fmt_datetime(row.mod_time or row.create_time),
@@ -395,7 +397,7 @@ def rundown_detail(request, rundown_id: int):
             "item_type": row["item_type"],
             "doc_id": row["doc_id"],
             "colname": row["colname"],
-            "columns": row.get("colnames") or ([row["colname"]] if row["colname"] else []),
+            "columns": [row["colname"]] if row["colname"] else [],
             "replay_of_id": row.get("replay_of_id") or 0,
             "title": row["title"],
             "display_title": row["title"],
@@ -425,8 +427,11 @@ def rundown_detail(request, rundown_id: int):
             "status": int(rundown.status or 0),
             "status_key": rd_common.RUNDOWN_STATUS_KEYS.get(int(rundown.status or 0), "draft"),
             "locked": bool(rundown.locked),
-            "colname": rundown.colname or "",
-            "columns": column_service.rundown_columns_map([rundown.id]).get(rundown.id, []),
+            "colname": column_service.rundown_column_name(rundown),
+            "columns": (
+                [column_service.rundown_column_name(rundown)]
+                if column_service.rundown_column_name(rundown) else []
+            ),
             "owner": rundown.owner_name or "",
             "remark": rundown.remark or "",
             "updated_at": fmt_datetime(rundown.mod_time or rundown.create_time),

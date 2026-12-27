@@ -74,6 +74,7 @@ def rd_list(request):
         queryset = queryset.filter(
             Q(title__icontains=kw)
             | Q(colname__icontains=kw)
+            | Q(column__name__icontains=kw)
             | Q(creator_name__icontains=kw)
         )
     if date_from is not None:
@@ -106,24 +107,21 @@ def rd_list(request):
             "colname": ("-colname", "-id") if desc else ("colname", "id"),
         }[sort_key]
     page_rows, page, total_pages, total = paginate(
-        queryset.order_by(*order), request.GET.get("page"), PAGE_SIZE)
+        queryset.select_related("column").order_by(*order),
+        request.GET.get("page"), PAGE_SIZE)
     counts = {row.id: row.item_count for row in page_rows}
     status_map = {
         value: {"label": label, "tone": tone, "icon": icon}
         for value, label, tone, icon in RUNDOWN_STATUS_OPTIONS
     }
 
-    columns_map = column_service.rundown_columns_map([row.id for row in page_rows])
     rows = []
     for row in page_rows:
-        rd_columns = columns_map.get(row.id, [])
         rows.append({
             "id": row.id,
             "date": row.rdate.strftime("%Y-%m-%d") if row.rdate else "",
             "title": row.title or "",
-            "colname": (row.colname or (rd_columns[0] if rd_columns else "")),
-            "columns": rd_columns,
-            "extra_columns": max(0, len(rd_columns) - 1),
+            "colname": column_service.rundown_column_name(row),
             "status": int(row.status or 0),
             "status_label": status_map.get(int(row.status or 0), status_map[0])["label"],
             "status_tone": status_map.get(int(row.status or 0), status_map[0])["tone"],
@@ -228,7 +226,7 @@ def rd_create(request):
         create_time=now,
         remark=remark,
         colname=colname,
-        default_column=(
+        column=(
             column_service.get_or_create_column(colname) if colname else None
         ),
         template_code=template_code,
@@ -389,14 +387,20 @@ def rd_options(request):
 
     queryset = Rundown.objects.all()
     if kw:
-        queryset = queryset.filter(Q(title__icontains=kw) | Q(colname__icontains=kw))
+        queryset = queryset.filter(
+            Q(title__icontains=kw)
+            | Q(colname__icontains=kw)
+            | Q(column__name__icontains=kw)
+        )
     if date_from is not None:
         queryset = queryset.filter(rdate__gte=date_from)
     if date_to is not None:
         queryset = queryset.filter(rdate__lte=date_to)
     if col_filter:
         queryset = queryset.filter(column_service.rundown_column_q(col_filter))
-    rundowns = list(queryset.order_by("-rdate", "-id")[:50])
+    rundowns = list(
+        queryset.select_related("column").order_by("-rdate", "-id")[:50]
+    )
     counts = _item_counts([row.id for row in rundowns])
     return JsonResponse(
         {
@@ -407,7 +411,7 @@ def rd_options(request):
                     "id": r.id,
                     "rdate": r.rdate.strftime("%Y-%m-%d") if r.rdate else "",
                     "title": r.title or "",
-                    "colname": r.colname or "",
+                    "colname": column_service.rundown_column_name(r),
                     "items": counts.get(r.id, 0),
                 }
                 for r in rundowns
@@ -458,9 +462,7 @@ def rd_append_docs(request):
             json_dumps_params={"ensure_ascii": False},
         )
 
-    colname = (request.POST.get("colname") or "").strip()[:50] or (
-        rundown.colname or ""
-    ).strip()
+    colname = column_service.rundown_column_name(rundown)
     position = (request.POST.get("position") or "end").strip()
     position = position if position in ("end", "top") else "end"
     prefix = rd_templates.title_prefix_for_rundown(rundown)
@@ -537,11 +539,6 @@ def rd_append_docs(request):
                         RundownItem.objects.filter(pk=old.pk).update(sortno=offset)
             else:
                 RundownItem.objects.bulk_create(new_items)
-        if new_items:
-            for item in new_items:
-                column_service.set_item_columns(
-                    item, [colname] if colname else [], primary=colname
-                )
         if added:
             Rundown.objects.filter(pk=rd_id).update(
                 mod_time=now, version=F("version") + 1

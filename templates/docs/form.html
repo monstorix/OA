@@ -401,8 +401,7 @@
                   {% else %}
                     <span class="doc-rundown-title" title="{{ item.title }}">{{ item.title }}</span>
                   {% endif %}
-                  {% if item.colname %}<span class="doc-rundown-col">{{ item.colname }}</span>{% endif %}
-                  {% for c in item.columns %}{% if c != item.colname %}<span class="badge badge-subtle theme-info">{{ c }}</span>{% endif %}{% endfor %}
+                  {% if item.colname %}<span class="doc-rundown-col" title="节目单栏目">{{ item.colname }}</span>{% endif %}
                   {% if item.replay %}<span class="badge badge-subtle theme-secondary" title="重播自其他节目单的条目">重播</span>{% endif %}
                   {% if can_edit_rundown %}
                     <button type="button" class="btn-subtle theme-secondary btn-sm doc-rd-replay-btn ms-auto"
@@ -432,13 +431,7 @@
                     {% for t in replay_targets %}<option value="{{ t.id }}">{{ t.label }}</option>{% endfor %}
                   </select>
                 </div>
-                <div class="mb-2">
-                  <label class="form-label" for="docReplayCol">目标栏目（留空随目标节目单默认栏目）</label>
-                  <select class="form-control form-control-sm" id="docReplayCol" name="colname">
-                    <option value="">目标节目单默认栏目</option>
-                    {% for name in replay_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
-                  </select>
-                </div>
+                <p class="small fg-3 mb-0">新条目会自动归入目标节目单所在的栏目。</p>
               </div>
               <div class="dialog-footer">
                 <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
@@ -463,14 +456,12 @@
               if (!submitBtn) { return; }
               submitBtn.addEventListener('click', function () {
                 var targetSel = document.getElementById('docReplayTarget');
-                var colSel = document.getElementById('docReplayCol');
                 if (!targetSel || !targetSel.value) {
                   if (window.uiToast) { uiToast('请选择目标节目单', 'is-warning'); }
                   return;
                 }
                 var data = new FormData();
                 data.set('target_rd', targetSel.value);
-                data.set('colname', colSel ? colSel.value : '');
                 var token = document.querySelector('input[name=csrfmiddlewaretoken]');
                 data.set('csrfmiddlewaretoken', token ? token.value : '');
                 fetch(box.getAttribute('data-replay-url'), {
@@ -610,16 +601,11 @@
               <option value="">全部栏目</option>
             </select>
           </div>
-          <div class="col-6 sm:col-3">
+          <div class="col-6 sm:col-4">
             <input class="form-control form-control-sm" type="date" id="docRdFrom" aria-label="播出开始日期">
           </div>
-          <div class="col-6 sm:col-3">
+          <div class="col-6 sm:col-4">
             <input class="form-control form-control-sm" type="date" id="docRdTo" aria-label="播出结束日期">
-          </div>
-          <div class="col-6 sm:col-3">
-            <select class="form-control form-control-sm" id="docRdTargetCol" aria-label="加入栏目">
-              <option value="">继承整单栏目</option>
-            </select>
           </div>
         </div>
         <div class="list-group list-group-flush border rounded doc-rd-append-list" id="docRdList" aria-live="polite">

@@ -1597,7 +1597,6 @@ const returnToList = () => {
   const colSel = document.getElementById('docRdCol');
   const fromInput = document.getElementById('docRdFrom');
   const toInput = document.getElementById('docRdTo');
-  const targetColSel = document.getElementById('docRdTargetCol');
   if (!list || !searchBtn) { return; }
   const optionsUrl = modal.getAttribute('data-options-url') || '';
   const addTpl = modal.getAttribute('data-add-url-template') || '';
@@ -1640,17 +1639,15 @@ const returnToList = () => {
   };
 
   const fillColumns = function (columns) {
+    if (!colSel || colSel.dataset.loaded === '1') { return; }
     if (!Array.isArray(columns) || !columns.length) { return; }
-    [colSel, targetColSel].forEach(function (sel) {
-      if (!sel || sel.dataset.loaded === '1') { return; }
-      columns.forEach(function (name) {
-        const option = document.createElement('option');
-        option.value = name;
-        option.textContent = name;
-        sel.appendChild(option);
-      });
-      sel.dataset.loaded = '1';
+    columns.forEach(function (name) {
+      const option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      colSel.appendChild(option);
     });
+    colSel.dataset.loaded = '1';
   };
 
   const load = async function () {
@@ -1726,7 +1723,6 @@ const returnToList = () => {
     try {
       const body = new URLSearchParams();
       body.set('doc_id', String(docId));
-      if (targetColSel && targetColSel.value) { body.set('colname', targetColSel.value); }
       const resp = await fetch(url, {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/x-www-form-urlencoded' },

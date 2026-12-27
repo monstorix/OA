@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from core import columns as column_service
 from core import rd_templates
 from core.common import to_int
 from core.output import assemble
@@ -36,7 +37,7 @@ def _normalize_rows(rd, rows: list[dict] | None) -> list[dict]:
 def build_header(rd, rows: list[dict], *, head_overrides: dict | None = None) -> dict[str, str]:
     head = head_overrides or {}
     title_text = head.get("title", rd.title or "")
-    full_col = head.get("colname", rd.colname or "")
+    full_col = head.get("colname", column_service.rundown_column_name(rd))
     total_seconds, bad = _duration_sum(rows)
     duration = _duration_human(total_seconds)
     if bad:
@@ -77,7 +78,7 @@ def _display_title(rd, row: dict, snapshots: dict[int, dict],
                    prefix: str = "") -> tuple[str, str]:
     """返回 (展示标题, 打印标题)。
 
-    ``prefix`` 由条目主栏目生成（不再取稿件分类标签）；旧数据若标题里仍带
+    ``prefix`` 由节目单栏目生成（不再取稿件分类标签）；旧数据若标题里仍带
     打印前缀（等于 prefix+原题），做一次安全剥离，避免迁移遗漏时打印双前缀。
     """
     doc_id = to_int(row.get("doc_id"), 0)
@@ -107,7 +108,7 @@ def build_items(
 ) -> list[dict[str, str]]:
     overrides = item_overrides or {}
     if full_col is None:
-        full_col = rd.colname or ""
+        full_col = column_service.rundown_column_name(rd)
     doc_ids = [row["doc_id"] for row in rows if to_int(row.get("doc_id"), 0)]
     prefix_pattern = rd_templates.title_prefix_for_rundown(rd)
     snapshots = _doc_snapshots(doc_ids, prefix_pattern) if doc_ids else {}
@@ -117,17 +118,16 @@ def build_items(
     for seq, row in enumerate(rows, start=1):
         doc_id = to_int(row.get("doc_id"), 0)
         snapshot = snapshots.get(doc_id) if doc_id else None
+        override = overrides.get(str(row.get("id"))) or {}
         colname = (row.get("colname") or full_col or "").strip()
-        colnames = list(row.get("colnames") or [])
-        if not colnames and colname:
-            colnames = [colname]
+        if "colname" in override:
+            colname = override["colname"]
         prefix = item_title_prefix(prefix_pattern, snapshot, colname) if doc_id else ""
         display_title, print_title = _display_title(rd, row, snapshots, prefix)
         duration = row.get("duration") or ""
         planned = row.get("planned_duration_seconds")
         if planned is not None:
             duration = format_duration_seconds(planned)
-        colname = colname or full_col
         reporter = row.get("reporter") or ""
         if not reporter and snapshot:
             reporter = snapshot.get("reporter") or ""
@@ -135,11 +135,8 @@ def build_items(
         if not source and snapshot:
             source = snapshot.get("source") or ""
         remark = row.get("remark") or ""
-        override = overrides.get(str(row.get("id"))) or {}
         if "title" in override:
             print_title = override["title"]
-        if "colname" in override:
-            colname = override["colname"]
         if "reporter" in override:
             reporter = override["reporter"]
         if "duration" in override:
@@ -151,7 +148,7 @@ def build_items(
         item = {
             "{i_seq}": str(seq),
             "{i_colname}": colname or "",
-            "{i_columns}": "、".join(colnames) if colnames else (colname or ""),
+            "{i_columns}": colname or "",
             "{i_title}": print_title or "",
             "{i_display_title}": display_title or "",
             "{i_reporter}": reporter or "",
@@ -193,6 +190,8 @@ def build_source(
         header.update(assemble.linked_doc_summary(doc_ids))
     items = build_items(
         rd, normalized, item_overrides=item_overrides,
-        full_col=head_overrides.get("colname", rd.colname or ""),
+        full_col=head_overrides.get(
+            "colname", column_service.rundown_column_name(rd)
+        ),
     )
     return Source("rundown", header, items)

@@ -610,13 +610,13 @@ def test_rundown_doc_change_detection_and_sync(editor_client, db):
     assert "rd-sync-btn" not in page5
 
 
-def test_rundown_version_conflict_and_bulk_apply(editor_client, db):
-    """P2：整单版本冲突不覆盖他人修改；批量设置栏目只影响勾选条目。"""
+def test_rundown_version_conflict_and_column_apply(editor_client, db):
+    """整单版本冲突不覆盖他人修改；栏目属于整单，设置后全部条目共用。"""
     from core import columns as column_service
 
     column_service.ensure_column("甲栏目")
     column_service.ensure_column("乙栏目")
-    rd = _make("并发单", date(2026, 11, 11))
+    rd = _make("并发单", date(2026, 11, 11), colname="甲栏目")
     item1 = RundownItem.objects.create(
         rundown_id=rd.id, sortno=1, title="条目一", duration="1:00"
     )
@@ -625,6 +625,9 @@ def test_rundown_version_conflict_and_bulk_apply(editor_client, db):
     )
     page = editor_client.get("/rundown/%d/edit/" % rd.id).content.decode("utf-8")
     assert 'name="rd_version"' in page and 'value="0"' in page
+    assert 'id="rdMetaCol"' in page
+    assert 'rn_%d_col' % item1.id not in page
+    assert "rdBulkBar" not in page and "rd-group-head" not in page
 
     saved = editor_client.post(
         "/rundown/%d/items/save/" % rd.id,
@@ -661,32 +664,32 @@ def test_rundown_version_conflict_and_bulk_apply(editor_client, db):
     rd.refresh_from_db()
     assert rd.title == "并发单"
 
-    bulk = editor_client.post(
+    applied = editor_client.post(
         "/rundown/%d/apply-col/" % rd.id,
         {
             "rd_version": str(rd.version),
             "rowOrder": "%d,%d" % (item1.id, item2.id),
             **_row_payload(item1),
             **_row_payload(item2),
-            "bulk_ids": str(item1.id),
-            "bulk_colname": "乙栏目",
+            "colname": "乙栏目",
         },
     )
-    assert bulk.status_code == 302
+    assert applied.status_code == 302
     item1.refresh_from_db()
     item2.refresh_from_db()
     rd.refresh_from_db()
-    assert item1.colname == "乙栏目" and item2.colname == ""
+    assert rd.column_id and rd.column.name == "乙栏目" and rd.colname == "乙栏目"
+    assert item1.colname == "乙栏目" and item2.colname == "乙栏目"
     assert rd.version == 2
 
 
-def test_rundown_group_view_and_append_docs_options(editor_client, db):
-    """P2：按栏目分组显示；稿件库追加支持目标栏目与开头/末尾位置。"""
+def test_rundown_single_column_page_and_append_docs_options(editor_client, db):
+    """编排页以稿件为中心：无条目级栏目/批量/分组；追加稿件沿用整单栏目与位置。"""
     from core import columns as column_service
 
     column_service.ensure_column("新闻")
     column_service.ensure_column("专题")
-    rd = _make("分组单", date(2026, 11, 11), colname="新闻")
+    rd = _make("单栏目单", date(2026, 11, 11), colname="新闻")
     special = RundownItem.objects.create(
         rundown_id=rd.id, sortno=1, colname="专题", title="专题条目"
     )
@@ -696,11 +699,15 @@ def test_rundown_group_view_and_append_docs_options(editor_client, db):
     grouped = editor_client.get(
         "/rundown/%d/edit/" % rd.id, {"group": "1"}
     ).content.decode("utf-8")
-    assert "rd-group-head" in grouped and "分组视图" in grouped
-    assert grouped.index('data-iid="%d"' % inherit.id) < grouped.index(
-        'data-iid="%d"' % special.id
+    # 取消分组视图与条目级栏目控件；整单只有一个栏目下拉
+    assert "rd-group-head" not in grouped and "分组视图" not in grouped
+    assert "rdBulkBar" not in grouped and "rd-col-colname" not in grouped
+    assert "附加栏目" not in grouped and "应用到全部条目" not in grouped
+    assert grouped.index('data-iid="%d"' % special.id) < grouped.index(
+        'data-iid="%d"' % inherit.id
     )
     assert 'name="rowOrder" value="%d,%d"' % (special.id, inherit.id) in grouped
+    assert grouped.count('id="rdMetaCol"') == 1
 
     doc = Doc.objects.create(
         title="追加稿", submitted_at=datetime(2026, 11, 10, 9, 0),
@@ -713,7 +720,8 @@ def test_rundown_group_view_and_append_docs_options(editor_client, db):
     assert resp.status_code == 200 and resp.json()["added"] == 1
     items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))
     assert items[0].doc_id == doc.id
-    assert items[0].colname == "专题"
+    # 追加稿件忽略客户端栏目参数，沿用整单栏目「新闻」
+    assert items[0].colname == "新闻"
     assert items[0].doc_title_snapshot == "追加稿"
     assert [item.id for item in items[1:]] == [special.id, inherit.id]
 

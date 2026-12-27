@@ -1293,7 +1293,7 @@ def template_columns(request):
         return redirect(post_url)
 
     columns = list(RundownCol.objects.order_by("sortno", "id"))
-    # 使用统计：条目/节目单按 RundownItemColumn（含默认栏目）+ 稿件分类按 DocTag(kind=4)
+    # 使用统计：节目单按整单栏目计 + 稿件分类按 DocTag(kind=4)
     usage = column_service.column_usage()
     profiles = list(rd_templates.profile_options())
     profile_names = {row.code: row.name for row in profiles}
@@ -1306,7 +1306,6 @@ def template_columns(request):
             "template_name": profile_names.get(row.template_code, ""),
             "enabled": bool(getattr(row, "enabled", True)),
             "usage": usage.get(row.name, {}).get("rundowns", 0),
-            "usage_items": usage.get(row.name, {}).get("items", 0),
             "usage_docs": usage.get(row.name, {}).get("docs", 0),
         }
         for row in columns
