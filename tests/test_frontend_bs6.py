@@ -993,7 +993,16 @@ def test_admin_overview_is_status_dashboard_not_launcher_grid():
     assert "工作台入口" not in manage and "app-admin-entry" not in manage
     assert "url 'system_logs'" in manage and "url 'site_settings'" in manage
     archive = _read(os.path.join(TEMPLATES, "docs", "archive.html"))
-    assert "href=\"{% url 'docs_list' %}\"" in archive
+    assert "app-page-back" not in archive
+    # 导航已完备的一级/页签页面不再保留返回上级箭头
+    for rel in (
+        "users/list.html", "users/roles.html", "users/site.html",
+        "users/api_tokens.html", "users/oauth_clients.html",
+        "docs/archive.html", "docs/recycle.html",
+    ):
+        assert "app-page-back" not in _read(os.path.join(TEMPLATES, rel)), rel
+    review = _read(os.path.join(TEMPLATES, "users", "review_flows.html"))
+    assert "app-page-sub" in review
 
 
 @pytest.mark.unit

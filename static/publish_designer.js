@@ -1429,12 +1429,12 @@
 
     if (!state.selected) {
       els.inspectorTitle.textContent = '检查器';
-      els.inspectorHint.textContent = '点击画布中的元素或左侧样式层开始调整';
+      els.inspectorHint.textContent = '选择左侧样式层或画布元素开始调整';
       var empty = make('div', 'ds-inspector-empty');
       var icon = make('i', 'bi bi-cursor');
       icon.setAttribute('aria-hidden', 'true');
       empty.appendChild(icon);
-      empty.appendChild(make('span', '', '选择标题、正文、引用、表格或标记样式，即可在这里直接调整颜色、字号、间距与组件形状。'));
+      empty.appendChild(make('span', '', '选择左侧样式层或画布元素后，在这里调整样式。'));
       container.appendChild(empty);
       return;
     }
@@ -1478,7 +1478,7 @@
     if (!els.selectedLabel || !els.selectedHint) { return; }
     if (!state.selected) {
       els.selectedLabel.textContent = '未选择元素';
-      els.selectedHint.textContent = '点击画布中的元素或左侧样式层开始调整';
+      els.selectedHint.textContent = '选择左侧样式层或画布元素开始调整';
       return;
     }
     els.selectedLabel.textContent = targetLabel(state.selected);

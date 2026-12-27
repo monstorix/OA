@@ -1728,8 +1728,9 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 移动端与窄屏换行展示全部标签；+N 仅在桌面分档显隐中按需出现 */
-.doc-tag-more { display: none; }
+/* 移动端与窄屏换行展示全部标签；+N 仅在桌面分档显隐中按需出现。
+   选择器需压过 .app-table .badge-subtle 的 display:inline-flex，否则所有 +N 会同时出现。 */
+.doc-list-chips .doc-tag-more { display: none; }
 .doc-list-facts {
   display: flex;
   flex-wrap: wrap;
@@ -1786,7 +1787,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-chip--platform { max-width: 4rem; }
   .doc-tag { max-width: 5.5rem; }
   .doc-list-tag-items > .doc-tag:nth-child(n+2) { display: none; }
-  .doc-tag-more--1 { display: inline-flex; }
+  .doc-list-chips .doc-tag-more--1 { display: inline-flex; }
   /* 元数据右对齐为固定网格：标签区吃剩余宽度，事实列固定列宽，跨行对齐 */
   .doc-list-meta--dense,
   .doc-list-meta--tabular {
@@ -1832,14 +1833,14 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 @container (width >= 1050px) {
   .doc-list-tag-items > .doc-tag:nth-child(2) { display: inline-flex; }
   .doc-list-tag-items > .doc-tag:nth-child(n+3) { display: none; }
-  .doc-tag-more--1 { display: none; }
-  .doc-tag-more--2 { display: inline-flex; }
+  .doc-list-chips .doc-tag-more--1 { display: none; }
+  .doc-list-chips .doc-tag-more--2 { display: inline-flex; }
 }
 @container (width >= 1150px) {
   .doc-list-tag-items > .doc-tag:nth-child(3) { display: inline-flex; }
   .doc-list-tag-items > .doc-tag:nth-child(n+4) { display: none; }
-  .doc-tag-more--2 { display: none; }
-  .doc-tag-more--3 { display: inline-flex; }
+  .doc-list-chips .doc-tag-more--2 { display: none; }
+  .doc-list-chips .doc-tag-more--3 { display: inline-flex; }
 }
 /* 容器 ≥1320px（视口约 1352px 起）进入单行主从行；标签区按固定槽位分档，
    元数据带宽度可预算，标题行 max-width 为其留出空间，保证标签不被裁切、标题不挤出。 */
@@ -1888,21 +1889,21 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .doc-list-meta--dense { grid-template-columns: var(--doc-chips-slot) auto; }
   /* 单行最窄档（1320–1399px）：标题优先，标签整体收进 +N */
   .doc-list-tag-items > .doc-tag:nth-child(n) { display: none; }
-  .doc-tag-more--3 { display: none; }
-  .doc-tag-more--0 { display: inline-flex; }
+  .doc-list-chips .doc-tag-more--3 { display: none; }
+  .doc-list-chips .doc-tag-more--0 { display: inline-flex; }
 }
 @container (width >= 1400px) {
   .doc-list-title { --doc-chips-slot: 11.75rem; }
   .doc-list-tag-items > .doc-tag:nth-child(1) { display: inline-flex; }
-  .doc-tag-more--0 { display: none; }
-  .doc-tag-more--1 { display: inline-flex; }
+  .doc-list-chips .doc-tag-more--0 { display: none; }
+  .doc-list-chips .doc-tag-more--1 { display: inline-flex; }
 }
 @container (width >= 1700px) {
   .doc-list-title { --doc-chips-slot: 23.25rem; }
   .doc-list-tag-items > .doc-tag:nth-child(2),
   .doc-list-tag-items > .doc-tag:nth-child(3) { display: inline-flex; }
-  .doc-tag-more--1 { display: none; }
-  .doc-tag-more--3 { display: inline-flex; }
+  .doc-list-chips .doc-tag-more--1 { display: none; }
+  .doc-list-chips .doc-tag-more--3 { display: inline-flex; }
 }
 .doc-list-fact {
   display: inline-flex;
@@ -3452,13 +3453,7 @@ textarea:focus-visible,
   .doc-list-table .doc-chip--platform { max-width: 4rem; }
   .doc-list-table .doc-tag { max-width: 5.5rem; }
   .doc-list-table .doc-list-tag-items > .doc-tag:nth-child(n+2) { display: none; }
-  .doc-list-table .doc-tag-more--1 { display: inline-flex; }
-  .doc-list-table .doc-list-chips,
-  .doc-list-table .doc-list-tag-items { flex-wrap: nowrap; overflow: hidden; }
-  .doc-list-table .doc-chip--platform { max-width: 4rem; }
-  .doc-list-table .doc-tag { max-width: 5.5rem; }
-  .doc-list-table .doc-list-tag-items > .doc-tag:nth-child(n+2) { display: none; }
-  .doc-list-table .doc-tag-more--1 { display: inline-flex; }
+  .doc-list-table .doc-list-chips .doc-tag-more--1 { display: inline-flex; }
   .doc-list-table .doc-list-meta--dense > .doc-list-facts {
     display: grid;
     grid-template-columns: minmax(0, 4.5rem) 6rem;

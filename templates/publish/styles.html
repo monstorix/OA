@@ -11,17 +11,17 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">编发主题</h1>
-    <span class="app-page-sub">管理公众号编发可复用的样式主题</span>
+    <span class="app-page-sub">管理公众号编发主题</span>
   </div>
   <div class="app-page-actions">
     <a class="btn-solid theme-primary btn-sm" href="{% url 'publish_style_designer' %}?base=standard">
       <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新建主题
     </a>
-    <a class="btn-outline theme-secondary btn-sm" href="{% url 'publish_guide' %}">
+    <a class="btn-subtle theme-secondary btn-sm" href="{% url 'publish_guide' %}">
       <i class="bi bi-question-circle me-1" aria-hidden="true"></i>安装指引
     </a>
     <div class="position-relative">
-      <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-toggle="menu" aria-expanded="false">
+      <button class="btn-subtle theme-secondary btn-sm" type="button" data-bs-toggle="menu" aria-expanded="false">
         <i class="bi bi-puzzle me-1" aria-hidden="true"></i>扩展下载
       </button>
       <div class="menu">
@@ -44,7 +44,7 @@
   <header class="app-list-head">
     <div>
       <h2 class="app-list-title">主题列表</h2>
-      <p class="app-list-hint mb-0">主题作为可复用资源在此统一维护；预置方案可编辑或复制为副本，扩展刷新后按列表顺序展示。</p>
+      <p class="app-list-hint mb-0">预置方案可编辑或复制为副本；扩展刷新后按排序展示。</p>
     </div>
     <span class="badge badge-subtle theme-secondary">共 {{ styles|length }} 个主题</span>
   </header>

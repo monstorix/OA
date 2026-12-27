@@ -67,11 +67,11 @@
                    maxlength="20" placeholder="如：关注" autocomplete="off">
             <button class="btn-outline theme-secondary btn-sm" id="dsAddMarker" type="button">添加</button>
           </div>
-          <p class="form-text">为以【关键词】开头的段落增加专属样式；拖动标记可调整匹配优先级。</p>
+          <p class="form-text">为以【关键词】开头的段落增加专属样式。</p>
         </div>
         <div class="ds-side-section">
           <span class="form-label d-block">装饰素材</span>
-          <p class="form-text">拖到画布的标题、分隔线、署名、段落块或标记上；触屏可先选中元素再点击素材套用。</p>
+          <p class="form-text">拖到画布元素上，或选中元素后点击套用。</p>
           <div class="ds-asset-list" id="dsAssetList"></div>
         </div>
       </div>
@@ -81,7 +81,7 @@
         <div class="ds-side-section">
           <label class="form-label" for="dsBase">基础预置</label>
           <select class="form-control form-control-sm" id="dsBase"></select>
-          <p class="form-text">自定义主题会继承所选预置的基础排版规则。</p>
+          <p class="form-text">未单独设置的部分沿用所选预置。</p>
         </div>
         <div class="ds-side-section">
           <label class="form-label" for="dsDescription">方案说明</label>
@@ -111,12 +111,12 @@
         <div class="ds-side-section">
           <span class="form-label d-block">适用平台</span>
           <div class="d-flex flex-wrap gap-3" id="dsPlatforms"></div>
-          <p class="form-text">不选表示不限制平台。</p>
+          <p class="form-text">不选则不限平台。</p>
         </div>
         <div class="ds-side-section">
           <span class="form-label d-block">主题标签</span>
           <div class="d-flex flex-wrap gap-3" id="dsTags"></div>
-          <p class="form-text">不选表示不限制稿件类型与专栏。</p>
+          <p class="form-text">不选则不限稿件类型与专栏。</p>
         </div>
       </div>
     </aside>
@@ -125,7 +125,7 @@
       <div class="ds-stage-bar">
         <div class="ds-stage-title">
           <strong class="ds-selected-label" id="dsSelectedLabel">未选择元素</strong>
-          <span class="ds-selected-hint" id="dsSelectedHint">点击画布中的元素或左侧样式层开始调整</span>
+          <span class="ds-selected-hint" id="dsSelectedHint">选择左侧样式层或画布元素开始调整</span>
         </div>
         <div class="ds-stage-tools">
           <select class="form-control form-control-sm ds-sample-select" id="dsSampleSelect"
