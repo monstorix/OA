@@ -855,6 +855,23 @@ main { overflow-x: clip; }
 /* 可编辑列表（标签库）与平台维护：主名称控件/芯片按主行字号，次要控件保持 13px */
 .tag-list-table .tag-field { font-size: .8125rem; }
 .tag-list-table .tag-name-cell .tag-field { font-size: .9375rem; font-weight: 500; }
+/* 标签预览芯片受列宽约束：超长名称在芯片内省略并悬停看全名，避免压到名称列 */
+.tag-list-table .tag-preview-cell { min-width: 0; overflow: hidden; }
+.tag-list-table .tag-preview-cell .badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tag-list-table .tag-preview-cell .badge > i { flex: 0 0 auto; }
+.tag-list-table .tag-preview-cell .badge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .maint-table .maint-platform-cell .app-badge-tint {
   --bs-badge-font-size: .9375rem;
   min-height: 1.9rem;
@@ -2084,7 +2101,6 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   }
   .tag-list-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
   .tag-list-table .tag-preview-cell { grid-column: 1 / 3; grid-row: 1; min-width: 0; }
-  .tag-list-table .tag-preview-cell .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .tag-list-table .tag-op-cell { grid-column: 3; grid-row: 1; justify-self: end; }
   .tag-list-table .tag-name-cell { grid-column: 1 / -1; grid-row: 2; }
   .tag-list-table .tag-kind-cell { grid-column: 1; grid-row: 3; }
@@ -3292,14 +3308,15 @@ textarea:focus-visible,
   .user-list-table .user-doc-count-cell { overflow: hidden; text-overflow: ellipsis; }
   .user-list-table .user-op-cell { width: 11rem; }
 
-  /* 标签管理：预览/分类/背景色/操作固定；窄桌面隐藏 ID 与使用数列 */
-  .tag-list-table th:nth-child(1), .tag-list-table td:nth-child(1) { width: 3.5rem; }
-  .tag-list-table th:nth-child(2), .tag-list-table td:nth-child(2) { width: 7rem; }
+  /* 标签管理：预览留足 5–7 字标签，ID/参数列按内容定预算，名称列吃剩余宽度；窄桌面隐藏 ID 与使用数列 */
+  .tag-list-table th:nth-child(1), .tag-list-table td:nth-child(1) { width: 5rem; }
+  .tag-list-table th:nth-child(2), .tag-list-table td:nth-child(2) { width: 10rem; }
   .tag-list-table th:nth-child(4), .tag-list-table td:nth-child(4) { width: 5.5rem; }
   .tag-list-table th:nth-child(5), .tag-list-table td:nth-child(5) { width: 6.5rem; }
-  .tag-list-table th:nth-child(6), .tag-list-table td:nth-child(6) { width: 4.5rem; }
+  .tag-list-table th:nth-child(6), .tag-list-table td:nth-child(6) { width: 5rem; }
   .tag-list-table th:nth-child(7), .tag-list-table td:nth-child(7) { width: 13rem; }
-  .tag-list-table .tag-name-cell .form-control { min-width: 0; width: 100%; }
+  .tag-list-table .tag-name-cell .form-control { min-width: 0; width: 100%; max-width: 24rem; }
+  .tag-list-table .tag-usage-cell { white-space: nowrap; }
   .tag-list-table .tag-op-cell .d-flex { flex-wrap: nowrap; justify-content: flex-end; }
 
   /* 模板工作台：名称列吸收剩余宽度，状态/计数/操作固定 */

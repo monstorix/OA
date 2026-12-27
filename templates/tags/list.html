@@ -65,7 +65,7 @@
             <td class="tag-preview-cell">
               <span id="prev{{ row.id }}"
                     class="badge app-badge-tint"
-                    style="--app-tint-base: {{ row.color }};" data-tag-preview>
+                    style="--app-tint-base: {{ row.color }};" data-tag-preview title="{{ row.name }}">
                 <i class="bi {% if row.kind == 2 %}bi-tag{% else %}bi-hash{% endif %}" aria-hidden="true"></i><span data-tag-preview-text>{{ row.name }}</span>
               </span>
             </td>
@@ -88,7 +88,7 @@
                 {% endfor %}
               </select>
             </td>
-            <td class="d-none md:d-table-cell tag-usage-cell">
+            <td class="d-none md:d-table-cell tag-usage-cell font-tabular-nums">
               {% if row.usage %}{{ row.usage }} 篇{% else %}<span class="fg-3">未使用</span>{% endif %}
             </td>
             <td class="text-nowrap tag-op-cell m-op-cell">
@@ -198,7 +198,9 @@
     var previewText = document.getElementById('tagAddPreviewText');
     if (!preview) { return; }
     function refreshPreview() {
-      if (previewText) { previewText.textContent = (nameInput && nameInput.value.trim()) || '标签预览'; }
+      var label = (nameInput && nameInput.value.trim()) || '标签预览';
+      if (previewText) { previewText.textContent = label; }
+      preview.title = label;
       preview.style.setProperty('--app-tint-base', colorSel ? colorSel.value : '#E5ECF9');
     }
     if (nameInput) { nameInput.addEventListener('input', refreshPreview); }

@@ -12,7 +12,9 @@
     var tag = row.querySelector('[data-tag-preview]');
     var text = row.querySelector('[data-tag-preview-text]');
     if (!tag) { return; }
-    if (text) { text.textContent = (nameInput && nameInput.value.trim()) || '标签预览'; }
+    var label = (nameInput && nameInput.value.trim()) || '标签预览';
+    if (text) { text.textContent = label; }
+    tag.title = label;
     if (colorSel) { tag.style.setProperty('--app-tint-base', colorSel.value); }
     if (kindSel) {
       var icon = tag.querySelector('i');
