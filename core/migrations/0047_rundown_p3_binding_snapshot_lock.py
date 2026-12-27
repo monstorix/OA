@@ -6,6 +6,11 @@ import core.fields
 import django.db.models.deletion
 from django.db import migrations, models
 
+# 历史模型（apps.get_model）不会保留 Model 上的自定义类常量，迁移内必须写死值。
+# 与 core.models.OutputBinding 的 SCOPE_* 保持一致：1=栏目、2=节目单、3=全局。
+SCOPE_COLUMN = 1
+SCOPE_RUNDOWN = 2
+
 
 def backfill_bindings_and_lock(apps, schema_editor):
     """把旧模板方案字段迁入 OutputBinding，并锁定既有的定稿/已播/归档串联单。"""
@@ -15,18 +20,18 @@ def backfill_bindings_and_lock(apps, schema_editor):
     now = datetime.now()
     for rd in Rundown.objects.exclude(template_code=""):
         if not OutputBinding.objects.filter(
-            scope=OutputBinding.SCOPE_RUNDOWN, rundown_id=rd.id
+            scope=SCOPE_RUNDOWN, rundown_id=rd.id
         ).exists():
             OutputBinding.objects.create(
-                scope=OutputBinding.SCOPE_RUNDOWN, rundown_id=rd.id,
+                scope=SCOPE_RUNDOWN, rundown_id=rd.id,
                 profile_code=rd.template_code, updated_at=now,
             )
     for col in RundownCol.objects.exclude(template_code=""):
         if not OutputBinding.objects.filter(
-            scope=OutputBinding.SCOPE_COLUMN, column_id=col.id
+            scope=SCOPE_COLUMN, column_id=col.id
         ).exists():
             OutputBinding.objects.create(
-                scope=OutputBinding.SCOPE_COLUMN, column_id=col.id,
+                scope=SCOPE_COLUMN, column_id=col.id,
                 profile_code=col.template_code, updated_at=now,
             )
     Rundown.objects.filter(status__in=(2, 3, 4)).update(locked=True)

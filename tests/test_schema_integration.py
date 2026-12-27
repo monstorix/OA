@@ -99,6 +99,40 @@ def test_migration_applied_and_models_in_sync():
 
 
 @pytest.mark.django_db
+def test_migration_0047_backfill_handles_existing_rows():
+    """0047 的 RunPython 在存量库会进入循环：历史模型没有自定义类常量，不能引用 SCOPE_*。"""
+    from datetime import date, datetime
+    from importlib import import_module
+
+    from django.db.migrations.loader import MigrationLoader
+
+    loader = MigrationLoader(None, ignore_no_migrations=True)
+    state = loader.project_state(("core", "0047_rundown_p3_binding_snapshot_lock"))
+    apps = state.apps
+    Rundown = apps.get_model("core", "Rundown")
+    RundownCol = apps.get_model("core", "RundownCol")
+    OutputBinding = apps.get_model("core", "OutputBinding")
+    col = RundownCol.objects.create(
+        name="__mig_col__", sortno=0, template_code="rd_col_t",
+    )
+    rd = Rundown.objects.create(
+        rdate=date(2026, 12, 20), title="__mig_rd__", colname="__mig_col__",
+        template_code="rd_out_t", status=2, creator_name="tester",
+        create_time=datetime(2026, 12, 20, 8, 0),
+    )
+    module = import_module("core.migrations.0047_rundown_p3_binding_snapshot_lock")
+    module.backfill_bindings_and_lock(apps, None)
+    assert OutputBinding.objects.filter(
+        scope=2, rundown_id=rd.id, profile_code="rd_out_t",
+    ).exists()
+    assert OutputBinding.objects.filter(
+        scope=1, column_id=col.id, profile_code="rd_col_t",
+    ).exists()
+    rd.refresh_from_db()
+    assert rd.locked is True
+
+
+@pytest.mark.django_db
 def test_schema_matches_models():
     """迁移链最终物理结构必须与模型声明一致（结构对账基线）。"""
     from core.db_schema import audit_schema
