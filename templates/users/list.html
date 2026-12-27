@@ -74,7 +74,7 @@
             <th scope="col" class="d-none md:d-table-cell w-3-5">ID</th>
             <th scope="col" class="col-grow">用户名</th>
             <th scope="col" class="w-11">身份</th>
-            <th scope="col" class="w-8">稿件数据</th>
+            <th scope="col" class="w-14">稿件数据</th>
             <th scope="col" class="w-11">操作</th>
           </tr>
         </thead>
@@ -107,9 +107,9 @@
               </div>
             </td>
             <td class="user-doc-count-cell list-secondary font-tabular-nums">
-              <span class="mobile-inline-label">稿件 </span>{{ row.doc_count }} 篇
-              {% if row.cold_count %}<span class="badge badge-subtle theme-warning ms-1"><i class="bi bi-archive me-1" aria-hidden="true"></i>冷备 {{ row.cold_count }}</span>{% endif %}
-              {% if row.bind_count %}<span class="list-muted ms-1">参与 {{ row.bind_count }}</span>{% endif %}
+              <span class="user-doc-total"><span class="mobile-inline-label">稿件 </span>{{ row.doc_count }} 篇</span>
+              {% if row.cold_count %}<span class="user-doc-meta user-doc-cold">(冷备 {{ row.cold_count }})</span>{% endif %}
+              {% if row.bind_count %}<span class="user-doc-meta user-doc-bind"><span class="user-doc-sep" aria-hidden="true">·</span>参与 {{ row.bind_count }}</span>{% endif %}
             </td>
             <td class="text-nowrap user-op-cell m-op-cell">
               {% if row.can_manage %}

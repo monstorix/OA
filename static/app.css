@@ -838,6 +838,13 @@ main { overflow-x: clip; }
 }
 .list-secondary { color: var(--bs-fg-2); font-size: .8125rem; line-height: 1.45; }
 .list-muted { color: var(--bs-fg-3); font-size: .8125rem; line-height: 1.45; }
+/* 账号列表稿件数据：总篇数为主信息，冷备作为其附属口径紧跟其后，参与数弱化为次要事实。
+   全部保持单行，避免徽标夹在中间造成拥挤、折行与行高跳动。 */
+.user-doc-count-cell { white-space: nowrap; }
+.user-doc-count-cell .user-doc-total { color: var(--bs-fg-2); font-weight: 500; }
+.user-doc-count-cell .user-doc-meta { color: var(--bs-fg-3); font-weight: 400; }
+.user-doc-count-cell .user-doc-cold { margin-inline-start: .15em; }
+.user-doc-count-cell .user-doc-sep { margin-inline: .35em; opacity: .6; }
 .list-op-actions {
   display: inline-flex;
   flex-wrap: nowrap;
@@ -3282,7 +3289,7 @@ textarea:focus-visible,
 
   /* 账号管理：ID/身份/稿件数据/操作均有预算，用户名吃剩余宽度 */
   .user-list-table .user-role-cell .d-flex { flex-wrap: nowrap; overflow: hidden; }
-  .user-list-table .user-doc-count-cell { overflow-wrap: anywhere; }
+  .user-list-table .user-doc-count-cell { overflow: hidden; text-overflow: ellipsis; }
   .user-list-table .user-op-cell { width: 11rem; }
 
   /* 标签管理：预览/分类/背景色/操作固定；窄桌面隐藏 ID 与使用数列 */
