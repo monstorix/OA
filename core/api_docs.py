@@ -102,7 +102,7 @@ def openapi(request):
             "version": API_VERSION,
             "description": (
                 "只读内容数据 API，服务字幕制作、移动端、编排播控等接入方。"
-                "推荐流程：按播出日期拉取稿件列表，或先查串联单列表再进入详情；"
+                "推荐流程：按播出日期拉取稿件列表，或先查节目单列表再进入详情；"
                 "选择一篇后读取 `/docs/{id}/content?format=paragraphs`，本地客户端再按 "
                 "`kind` / `role` / `marker` 分析正文、同期声、现场声并断句。API 会过滤正文开头"
                 "重复的标题，不保存字幕时间码。token 分服务令牌（固定 scope + data_scope）、"
@@ -114,7 +114,7 @@ def openapi(request):
         "servers": [{"url": "/", "description": "当前站点"}],
         "tags": [
             {"name": "稿件", "description": "稿件列表、元数据与正文"},
-            {"name": "串联单", "description": "串联单列表与详情"},
+            {"name": "节目单", "description": "节目单列表与详情"},
             {"name": "字典", "description": "栏目与标签等只读字典"},
             {"name": "内容编发", "description": "供浏览器扩展使用的内容编发主题与渲染接口"},
         ],
@@ -276,10 +276,10 @@ def openapi(request):
             },
             "/api/v1/rundowns": {
                 "get": {
-                    "tags": ["串联单"],
-                    "summary": "拉取串联单列表",
+                    "tags": ["节目单"],
+                    "summary": "拉取节目单列表",
                     "description": (
-                        "按播出日期、栏目、状态、负责人或关键词查找串联单，返回 `id` 与条目数，"
+                        "按播出日期、栏目、状态、负责人或关键词查找节目单，返回 `id` 与条目数，"
                         "再用 `/rundowns/{id}` 读取条目。默认 `rdate desc, id desc`；"
                         "`data_scope.rundowns` 仍按栏目/指定 id 过滤。"
                     ),
@@ -325,8 +325,8 @@ def openapi(request):
             },
             "/api/v1/rundowns/{rundown_id}": {
                 "get": {
-                    "tags": ["串联单"],
-                    "summary": "读取串联单头与条目",
+                    "tags": ["节目单"],
+                    "summary": "读取节目单头与条目",
                     "description": (
                         "如果客户端按某期节目进入，用此端点取得条目顺序与 doc_id。"
                         "条目返回节目展示标题（`display_title` 同 `title`）、计划时长秒数与稿件当前摘要；"
@@ -335,7 +335,7 @@ def openapi(request):
                     "operationId": "getRundown",
                     "x-oa-scopes": [SCOPE_RUNDOWNS_READ],
                     "parameters": [
-                        _param("rundown_id", "path", "串联单 ID", required=True, schema={"type": "integer", "minimum": 1}),
+                        _param("rundown_id", "path", "节目单 ID", required=True, schema={"type": "integer", "minimum": 1}),
                     ],
                     "responses": {
                         "200": _ok("RundownResponse", example={
@@ -383,11 +383,11 @@ def openapi(request):
             "/api/v1/rundown-cols": {
                 "get": {
                     "tags": ["字典"],
-                    "summary": "读取栏目字典",
+                    "summary": "读取栏目",
                     "description": (
                         "供客户端做筛选下拉与栏目名显示；只返回 `id/name/sortno`，"
                         "不暴露模板映射。token 的 `data_scope.rundowns` 受限时，"
-                        "只返回可见串联单涉及的栏目。"
+                        "只返回可见节目单涉及的栏目。"
                     ),
                     "operationId": "listRundownCols",
                     "x-oa-scopes": [SCOPE_RUNDOWNS_READ],

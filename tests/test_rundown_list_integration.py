@@ -158,9 +158,9 @@ def test_rundown_output_projection_prefix_duration_and_display_title(editor_clie
     from core import columns as column_service
     from core.rd_projection import build_items
 
-    form_type = FormType.objects.get(code="rundown")
-    form_type.title_prefix = "{type}{col}"
-    form_type.save(update_fields=["title_prefix"])
+    from core import rundown_rules
+
+    rundown_rules.save_rules({"title_prefix": "{type}{col}"})
     column_service.ensure_column("新闻")
     type_tag = Tag.objects.create(name="__rd_type__", kind=2)
     col_tag = Tag.objects.get(name="新闻", kind=4)

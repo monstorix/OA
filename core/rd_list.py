@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import columns as column_service
-from core import office_pdf, rbac
+from core import office_pdf, rbac, rundown_rules, syslog
 from core.doclist import collaborator_map, tag_map
 
 
@@ -139,6 +139,7 @@ def rd_list(request):
         "deleted": "节目单已删除。",
         "badinput": "日期与标题均为必填。",
         "locked": "节目单已定稿锁定，请先进入编排页解锁后再操作。",
+        "rulesok": "节目单设置已保存。",
     }
     msg = msg_map.get((request.GET.get("msg") or "").strip(), "")
 
@@ -196,9 +197,35 @@ def rd_list(request):
             "col_names": col_names,
             "template_options": rd_templates.profile_options(),
             "odf_available": office_pdf.available(),
+            "rules": rundown_rules.get_rules(),
             "msg": msg,
         },
     )
+
+
+@require_POST
+@login_required
+def rd_rules_save(request):
+    """保存节目单日常格式规则（标题前缀与复制节目单文本）。"""
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    before = rundown_rules.get_rules()
+    after = rundown_rules.save_rules({
+        "title_prefix": request.POST.get("title_prefix"),
+        "text_head": request.POST.get("text_head"),
+        "text_item": request.POST.get("text_item"),
+    })
+    if before != after:
+        syslog.log_event(
+            actor=request.user, category="resource",
+            action="resource.rundown_rules.update",
+            summary="更新节目单格式设置",
+            target_type="site_setting", target_id=0,
+            target_label="节目单设置",
+            detail={"before": before, "after": after},
+        )
+    return redirect(reverse("rd_list") + "?msg=rulesok")
 
 @require_POST
 @login_required

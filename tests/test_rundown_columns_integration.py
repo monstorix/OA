@@ -111,7 +111,9 @@ def test_projection_uses_sheet_column_not_item_or_doc_classification(editor_clie
     from core.rd_common import _item_rows
     from core.rd_projection import build_items
 
-    FormType.objects.filter(code="rundown").update(title_prefix="{type}{col}")
+    from core import rundown_rules
+
+    rundown_rules.save_rules({"title_prefix": "{type}{col}"})
     column_service.ensure_column("播出栏目")
     column_service.ensure_column("分类栏目")
     type_tag = Tag.objects.create(name="__col_type__", kind=2)
@@ -218,7 +220,7 @@ def test_replay_uses_target_sheet_column_and_docs_usage(editor_client, db):
 
 
 def test_column_dictionary_usage_and_disable(editor_client, db):
-    """栏目字典：使用数按节目单/稿件分类统计；有引用删除转停用，可再启用。"""
+    """栏目管理：使用数按节目单/稿件分类统计；有引用删除转停用，可再启用。"""
     col, _ = column_service.ensure_column("使用栏目")
     col2, _ = column_service.ensure_column("空栏目")
     _make("统计单", date(2026, 12, 22), colname="使用栏目")
@@ -231,31 +233,32 @@ def test_column_dictionary_usage_and_disable(editor_client, db):
     usage = column_service.column_usage()
     assert usage["使用栏目"] == {"rundowns": 1, "docs": 1}
 
-    page = editor_client.get("/templates/columns/").content.decode("utf-8")
-    assert "使用栏目" in page and "1 份" in page and "1 篇稿件" in page
+    page = editor_client.get("/columns/").content.decode("utf-8")
+    assert "栏目管理" in page and "使用栏目" in page and "1 份" in page and "1 篇稿件" in page
+    assert "默认打印样式" not in page, "日常栏目管理不应混入打印样式绑定"
     assert "使用条目" not in page and "1 条" not in page
 
     # 删除有引用的栏目 → 转停用（保留主数据），页面标记已停用
-    resp = editor_client.post("/templates/columns/", {
+    resp = editor_client.post("/columns/", {
         "action": "col_delete", "id": str(col.id),
     })
     assert resp.status_code == 302
     col.refresh_from_db()
     assert col.enabled is False
-    page2 = editor_client.get("/templates/columns/").content.decode("utf-8")
+    page2 = editor_client.get("/columns/").content.decode("utf-8")
     assert "已停用" in page2
     from core.rd_common import _col_suggestions
     assert "使用栏目" not in _col_suggestions()
 
     # 空栏目（无引用）删除 → 物理删除
-    resp2 = editor_client.post("/templates/columns/", {
+    resp2 = editor_client.post("/columns/", {
         "action": "col_delete", "id": str(col2.id),
     })
     assert resp2.status_code == 302
     assert not RundownCol.objects.filter(name="空栏目").exists()
 
     # 重新启用
-    editor_client.post("/templates/columns/", {
+    editor_client.post("/columns/", {
         "action": "col_enable", "id": str(col.id),
     })
     col.refresh_from_db()

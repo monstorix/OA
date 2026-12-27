@@ -257,7 +257,7 @@ def _doc_snapshot(doc_id: int, title_prefix: str) -> dict | None:
     return _doc_snapshots([doc_id], title_prefix).get(doc_id)
 
 def _head_text(rd: Rundown) -> str:
-    return f"{site_name()} 播出串联单"
+    return f"{site_name()} 节目单"
 
 def _item_rows(rd: Rundown) -> list[dict]:
     from core import columns as column_service

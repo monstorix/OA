@@ -95,10 +95,10 @@ def test_file_template_page_switches_format(editor_client):
         response = editor_client.get("/templates/type/rundown/?fmt=%s&tab=files" % fmt)
         assert response.status_code == 200
         html = response.content.decode("utf-8")
-        assert "文件模板" in html
+        assert "模板文件" in html
         assert label in html
         assert hint in html, "上传说明未标注可接受的开放文档格式"
-        assert "模板工具" in html, "文件模板缺少模板工具菜单"
+        assert "模板工具" in html, "模板文件缺少模板工具菜单"
         assert 'id="tplUploadModal"' in html, "上传模板应改为对话框"
         assert 'data-bs-target="#tplUploadModal"' in html, "上传按钮应打开对话框"
         assert "上传新模板</h2>" not in html, "旧的独立上传大卡片应已移除"

@@ -35,7 +35,7 @@ RUNDOWN_HEADER = [
     COMMON_HEADER[0],
     TemplateField("date", "播出日期", "2026-11-02", "head"),
     TemplateField("weekday", "星期", "星期一", "head"),
-    TemplateField("title", "单据标题", "今日要闻串联单", "head"),
+    TemplateField("title", "单据标题", "今日要闻节目单", "head"),
     TemplateField("col", "栏目（未填则用整单栏目）", "今日要闻", "head"),
     TemplateField("totdur", "总时长", "12:30", "head"),
     TemplateField("count", "条目数", "8", "head"),
@@ -57,16 +57,16 @@ RUNDOWN_ITEM = [
 ]
 
 RUNDOWN_PREFIX = [
-    TemplateField("rd_sitename", "站点名（串联单）", "融媒体稿件系统", "head"),
-    TemplateField("rd_date", "播出日期（串联单）", "2026-11-02", "head"),
-    TemplateField("rd_weekday", "星期（串联单）", "星期一", "head"),
-    TemplateField("rd_title", "单据标题（串联单）", "今日要闻串联单", "head"),
-    TemplateField("rd_col", "栏目（串联单）", "今日要闻", "head"),
-    TemplateField("rd_colname", "栏目别名（串联单）", "今日要闻", "head"),
-    TemplateField("rd_totdur", "总时长（串联单）", "12:30", "head"),
-    TemplateField("rd_count", "条目数（串联单）", "8", "head"),
-    TemplateField("rd_creator", "制单人（串联单）", "张三", "head"),
-    TemplateField("rd_generated_at", "生成时间（串联单）", "2026-11-02 18:30", "head"),
+    TemplateField("rd_sitename", "站点名（节目单）", "融媒体稿件系统", "head"),
+    TemplateField("rd_date", "播出日期（节目单）", "2026-11-02", "head"),
+    TemplateField("rd_weekday", "星期（节目单）", "星期一", "head"),
+    TemplateField("rd_title", "单据标题（节目单）", "今日要闻节目单", "head"),
+    TemplateField("rd_col", "栏目（节目单）", "今日要闻", "head"),
+    TemplateField("rd_colname", "栏目别名（节目单）", "今日要闻", "head"),
+    TemplateField("rd_totdur", "总时长（节目单）", "12:30", "head"),
+    TemplateField("rd_count", "条目数（节目单）", "8", "head"),
+    TemplateField("rd_creator", "制单人（节目单）", "张三", "head"),
+    TemplateField("rd_generated_at", "生成时间（节目单）", "2026-11-02 18:30", "head"),
 ]
 
 RUNDOWN_DOC_HEADER = [
@@ -160,17 +160,17 @@ DOC_PREFIX = [
 ]
 
 DOC_RD_HEADER = [
-    TemplateField("rd_count", "所在串联单数", "2", "head"),
-    TemplateField("rd_titles", "所在串联单标题", "今日要闻串联单、晚间新闻", "head"),
-    TemplateField("rd_dates", "所在串联单日期", "2026-11-02、2026-11-03", "head"),
+    TemplateField("rd_count", "所在节目单数", "2", "head"),
+    TemplateField("rd_titles", "所在节目单标题", "今日要闻节目单、晚间新闻", "head"),
+    TemplateField("rd_dates", "所在节目单日期", "2026-11-02、2026-11-03", "head"),
 ]
 
 DOC_RD_ITEM = [
-    TemplateField("i_rd_id", "串联单 id", "#88", "item"),
-    TemplateField("i_rd_date", "串联单播出日期", "2026-11-02", "item"),
-    TemplateField("i_rd_weekday", "串联单星期", "星期一", "item"),
-    TemplateField("i_rd_title", "串联单标题", "今日要闻串联单", "item"),
-    TemplateField("i_rd_col", "串联单栏目", "今日要闻", "item"),
+    TemplateField("i_rd_id", "节目单 id", "#88", "item"),
+    TemplateField("i_rd_date", "节目单播出日期", "2026-11-02", "item"),
+    TemplateField("i_rd_weekday", "节目单星期", "星期一", "item"),
+    TemplateField("i_rd_title", "节目单标题", "今日要闻节目单", "item"),
+    TemplateField("i_rd_col", "节目单栏目", "今日要闻", "item"),
     TemplateField("i_rd_item_seq", "所在条目序号", "3", "item"),
     TemplateField("i_rd_item_title", "所在条目标题", "县城新区正式通车", "item"),
     TemplateField("i_rd_item_reporter", "所在条目记者", "张三", "item"),
@@ -238,9 +238,9 @@ def catalog() -> list[dict]:
     return [
         {"key": "common", "label": "公共令牌", "applies_to": ("rundown", "docform", "doc"),
          "fields": list(COMMON_HEADER)},
-        {"key": "rundown", "label": "串联单", "applies_to": ("rundown",),
+        {"key": "rundown", "label": "节目单", "applies_to": ("rundown",),
          "fields": [*source_only("rundown"), *RUNDOWN_PREFIX]},
-        {"key": "rundown_doc", "label": "串联单关联稿件", "applies_to": ("rundown",),
+        {"key": "rundown_doc", "label": "节目单关联稿件", "applies_to": ("rundown",),
          "fields": [*RUNDOWN_DOC_HEADER, *RUNDOWN_DOC_ITEM]},
         {"key": "docform", "label": "稿件集合", "applies_to": ("docform",),
          "fields": [*source_only("docform"), *DOCFORM_PREFIX]},
@@ -248,7 +248,7 @@ def catalog() -> list[dict]:
          "fields": list(DOCFORM_DOC_ITEM)},
         {"key": "doc", "label": "单篇稿件", "applies_to": ("doc",),
          "fields": [*source_only("doc"), *DOC_PREFIX]},
-        {"key": "doc_rundown", "label": "稿件关联串联单", "applies_to": ("doc",),
+        {"key": "doc_rundown", "label": "稿件关联节目单", "applies_to": ("doc",),
          "fields": [*DOC_RD_HEADER, *DOC_RD_ITEM]},
     ]
 
@@ -355,7 +355,7 @@ def sample_items(kind: str) -> list[dict[str, str]]:
         ]
     elif kind == "doc":
         rows = [
-            {"i_rd_title": "今日要闻串联单", "i_rd_col": "今日要闻",
+            {"i_rd_title": "今日要闻节目单", "i_rd_col": "今日要闻",
              "i_rd_item_title": "县城新区正式通车", "i_rd_item_reporter": "张三",
              "i_rd_item_duration": "1:20"},
         ]

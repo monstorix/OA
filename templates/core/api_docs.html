@@ -242,7 +242,7 @@
               <tr><td><span class="api-inline">docs.read</span></td><td>稿件列表与元数据；可见范围由令牌的 data_scope 限定</td></tr>
               <tr><td><span class="api-inline">docs.text</span></td><td>读取正文、plain、paragraphs</td></tr>
               <tr><td><span class="api-inline">docs.deleted.read</span></td><td>允许 include_deleted=1 读取回收站稿件</td></tr>
-              <tr><td><span class="api-inline">rundowns.read</span></td><td>读取节目单列表、详情与栏目字典</td></tr>
+              <tr><td><span class="api-inline">rundowns.read</span></td><td>读取节目单列表、详情与栏目</td></tr>
             </tbody>
           </table>
         </div>
@@ -478,7 +478,7 @@
           token 的 <span class="api-inline">data_scope</span> 受限时，只返回可见范围内的栏目或标签。
         </p>
 
-        <h3>栏目字典</h3>
+        <h3>栏目</h3>
         <p><span class="api-pill api-method-get">GET</span> <code>/api/v1/rundown-cols</code>，scope <span class="api-inline">rundowns.read</span></p>
         <div class="api-code">
           <button class="api-copy" type="button" data-copy="code-rundown-cols-response">复制</button>

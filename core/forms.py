@@ -1718,7 +1718,7 @@ class DocformOverridesForm(forms.Form):
 
 
 # ---------------------------------------------------------------------------
-# 模板工作台与栏目字典（core.template_views）
+# 输出模板与栏目管理（core.template_views / core.column_views）
 # ---------------------------------------------------------------------------
 
 _FORM_TYPE_CODE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,19}$")
@@ -1742,7 +1742,7 @@ class IdForm(forms.Form):
 
 
 class FormTypeForm(forms.Form):
-    """表单类型保存：字段截断、编码/来源校验与默认文案兜底。"""
+    """输出方案保存：字段截断、编码/来源校验与默认文案兜底。"""
 
     id = forms.CharField(required=False)
     name = forms.CharField(required=False)
@@ -1809,7 +1809,7 @@ class FormTypeForm(forms.Form):
         if data.get("id"):
             row = FormType.objects.filter(pk=data["id"]).first()
         if not data.get("name"):
-            raise forms.ValidationError("请填写表单类型名称", code="name")
+            raise forms.ValidationError("请填写输出方案名称", code="name")
         if row is None:
             code = data.get("code") or ""
             if not _FORM_TYPE_CODE_RE.match(code):
@@ -1831,7 +1831,7 @@ class FormTypeForm(forms.Form):
 
 
 class ColumnAddForm(forms.Form):
-    """栏目登记：名称截断与模板方案白名单。"""
+    """栏目登记：名称截断（输出方案绑定由默认版式页维护）。"""
 
     name = forms.CharField(required=False)
     template_code = forms.CharField(required=False)
@@ -1846,7 +1846,7 @@ class ColumnAddForm(forms.Form):
 
 
 class ColumnSaveForm(forms.Form):
-    """栏目编辑：名称重名检查与模板方案白名单。"""
+    """栏目编辑：名称重名检查与排序校验。"""
 
     id = forms.CharField(required=False)
     name = forms.CharField(required=False)

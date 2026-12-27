@@ -1,14 +1,11 @@
 {% extends "base_bs6.html" %}
-{% block title %}栏目字典 · 模板工作台 · {{ site_name }}{% endblock %}
+{% block title %}栏目管理 · {{ site_name }}{% endblock %}
 
 {% block content %}
 <header class="app-page-header">
-  <a class="app-page-back" href="{{ list_url }}" aria-label="返回模板工作台" title="返回模板工作台">
-    <i class="bi bi-arrow-left" aria-hidden="true"></i>
-  </a>
   <div class="app-page-headline">
-    <h1 class="app-page-title">栏目字典</h1>
-    <span class="app-page-sub">维护栏目与默认打印样式</span>
+    <h1 class="app-page-title">栏目管理</h1>
+    <span class="app-page-sub">维护节目单栏目与稿件栏目分类</span>
   </div>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -23,27 +20,18 @@
 {% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
 
 <section class="card card-body mb-3">
-  <h2 class="h6 mb-3">登记栏目</h2>
+  <h2 class="h6 mb-3">新增栏目</h2>
   <form method="post" action="{{ post_url }}" class="row g-2 align-items-end">
     {% csrf_token %}
     <input type="hidden" name="action" value="col_add">
-    <div class="col-12 sm:col-5">
+    <div class="col-12 sm:col-9">
       <label class="form-label" for="colNewName">栏目名称</label>
       <input class="form-control form-control-sm" id="colNewName" type="text"
              name="name" maxlength="50" required>
     </div>
-    <div class="col-12 sm:col-4">
-      <label class="form-label" for="colNewTpl">默认打印样式</label>
-      <select class="form-control form-control-sm" id="colNewTpl" name="template_code">
-        <option value="">未指定（全局默认）</option>
-        {% for tpl in profiles %}
-          <option value="{{ tpl.code }}">{{ tpl.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
     <div class="col-12 sm:col-3">
       <button class="btn-solid theme-primary btn-sm" type="submit">
-        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>登记栏目
+        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>添加栏目
       </button>
     </div>
   </form>
@@ -51,7 +39,7 @@
 
 <section class="app-list">
   <header class="app-list-head">
-    <h2 class="app-list-title">栏目与打印样式</h2>
+    <h2 class="app-list-title">栏目</h2>
     <span class="badge badge-subtle theme-secondary">共 {{ columns|length }} 个栏目</span>
   </header>
   {% if columns %}
@@ -61,7 +49,6 @@
           <tr>
             <th scope="col">栏目名称</th>
             <th scope="col" class="w-7">排序</th>
-            <th scope="col">默认打印样式</th>
             <th scope="col">使用中</th>
             <th scope="col" class="w-9">操作</th>
           </tr>
@@ -84,18 +71,6 @@
             <td class="col-sort-cell">
               <input class="form-control form-control-sm" form="colForm{{ col.id }}"
                      type="number" name="sortno" value="{{ col.sortno }}" aria-label="排序">
-            </td>
-            <td class="col-tpl-cell">
-              <select class="form-control form-control-sm" form="colForm{{ col.id }}"
-                      name="template_code" aria-label="默认打印样式">
-                <option value=""{% if not col.template_code %} selected{% endif %}>未指定（全局默认）</option>
-                {% for tpl in profiles %}
-                  <option value="{{ tpl.code }}"{% if col.template_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
-                {% endfor %}
-              </select>
-              {% if col.template_code and not col.template_name %}
-                <div class="form-text theme-warning">方案不存在或已停用，将使用全局默认方案</div>
-              {% endif %}
             </td>
             <td class="col-usage-cell">
               <div class="d-flex flex-column align-items-end gap-1">
@@ -148,15 +123,14 @@
 
 <dialog class="dialog dialog-scrollable" id="columnsHelp" aria-labelledby="columnsHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="columnsHelpLabel">栏目说明</h2>
+    <h2 class="dialog-title h5" id="columnsHelpLabel">栏目管理说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>栏目用于节目单归类、列表/导出/API 筛选，并决定标题前缀与默认打印样式。</li>
-      <li>稿件编辑页的「栏目」标签用于稿件分类与检索，加入节目单时可作为参考；栏目与「专栏」独立并存。</li>
-      <li>每份节目单归入一个栏目；单份节目单可在编排页「输出」中改用自己的打印样式。</li>
-      <li>有节目单或稿件使用的栏目不能删除，可改为停用；改名后已引用位置会同步更新。</li>
+      <li>栏目用于节目单归类与筛选、稿件栏目分类和接口范围，每份节目单归入一个栏目。</li>
+      <li>栏目名称改名后会同步更新已引用位置；有节目单或稿件使用时不能删除，可改为停用。</li>
+      <li>默认输出方案不在这里设置，请到「输出模板 → 默认版式」按栏目维护。</li>
     </ul>
   </div>
   <div class="dialog-footer">

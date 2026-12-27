@@ -156,7 +156,7 @@ def test_token_manual_switches_group_in_one_card(editor_client, db):
     assert page.status_code == 200
     html = page.content.decode("utf-8")
     assert "nav-underline" in html, "令牌分组应放在卡片内页签"
-    assert "串联单关联稿件" in html
+    assert "节目单关联稿件" in html
     assert "公共令牌" in html
 
     page = editor_client.get("/templates/tokens/?group=rundown_doc")

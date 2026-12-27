@@ -6,6 +6,7 @@ from core import rd_edit, rd_list, rd_output
 
 urlpatterns = [
     path("", rd_list.rd_list, name="rd_list"),
+    path("rules/", rd_list.rd_rules_save, name="rd_rules_save"),
     path("create/", rd_list.rd_create, name="rd_create"),
     path("pick/", rd_list.rd_pick, name="rd_pick"),
     path("options/", rd_list.rd_options, name="rd_options"),

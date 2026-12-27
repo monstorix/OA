@@ -806,8 +806,8 @@ def main() -> int:
 
             print("\n— 帮助入口 —")
             if rundown_id:
-                check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "串联单编排")
-            check_help_dialog(page, "/templates/type/rundown/?fmt=docx", "tplHelp", "模板工作台")
+                check_help_dialog(page, "/rundown/%d/edit/" % rundown_id, "rdEditHelp", "节目单编排")
+            check_help_dialog(page, "/templates/type/rundown/?fmt=docx", "tplHelp", "输出模板")
 
             print("\n— 页脚 —")
             check_footer(page)

@@ -5,7 +5,7 @@
 - 一份节目单只归入一个栏目（``Rundown.column`` / ``colname`` 镜像），全部条目
   共用；条目不再单独选择或附加栏目。
 - 所有栏目新增/改名/删除都通过本模块，保证 RundownCol 与 Tag(kind=4)
-  一一对应；编排页与栏目字典页只读同一份栏目列表。
+  一一对应；编排页与栏目管理页只读同一份栏目列表。
 """
 
 from __future__ import annotations
@@ -234,7 +234,7 @@ def rundown_column_q(name: str):
 
 @transaction.atomic
 def delete_column(col: RundownCol) -> str:
-    """删除栏目字典项。
+    """删除栏目管理项。
 
     有引用时转而停用（enabled=False，保留 Tag 供历史稿件/节目单展示）；
     完全未被引用才物理删除，并清理没有稿件引用的同名 Tag(kind=4)。

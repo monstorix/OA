@@ -146,7 +146,7 @@ def test_nav_ia_four_domains_and_subpage_folding():
     assert [it[0] for it in by_key["content"]["items"]] == [
         "docs_list", "doc_search", "scores", "rd_list", "publish_guide"]
     assert [it[0] for it in by_key["resources"]["items"]] == [
-        "tags_list", "templates", "publish_styles", "archive_view"]
+        "tags_list", "columns_list", "templates", "publish_styles", "archive_view"]
     assert [it[0] for it in by_key["governance"]["items"]] == [
         "user_list", "roles_page", "review_flows"]
     assert [it[0] for it in by_key["system"]["items"]] == [
@@ -164,8 +164,8 @@ def test_mobile_nav_puts_rundown_before_publish_when_available():
 
     sections = [{"items": [
         item("docs_list", "稿件库"), item("doc_search", "稿件检索"),
-        item("scores", "稿件计分"), item("rd_list", "播出串联单"),
+        item("scores", "稿件计分"), item("rd_list", "节目单"),
         item("publish_guide", "内容编发"),
     ]}]
     nav = _mobile_nav_items(sections, "docs_list")
-    assert [row["label"] for row in nav] == ["稿件库", "稿件检索", "播出串联单", "我的"]
+    assert [row["label"] for row in nav] == ["稿件库", "稿件检索", "节目单", "我的"]

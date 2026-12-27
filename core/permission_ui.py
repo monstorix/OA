@@ -98,13 +98,13 @@ UI_BLOCKS: tuple[dict, ...] = (
     },
     {
         "key": "forms",
-        "title": "审播单与串联单",
+        "title": "审播单与节目单",
         "icon": "bi-clipboard2-check",
         "items": (
             {"kind": "switch", "key": "docform.use", "label": "审播单输出",
              "hint": "审播单拣选、打印与导出"},
             _select(
-                "choice_rundown", "串联单", "「可编排与删除」同时具备查看、打印与导出",
+                "choice_rundown", "节目单", "「可编排与删除」同时具备查看、打印与导出",
                 (
                     _option("none", "不可用", ()),
                     _option("use", "查看、打印与导出", ("rundown.use",), "rundown.use"),
@@ -124,8 +124,8 @@ UI_BLOCKS: tuple[dict, ...] = (
         "items": (
             {"kind": "switch", "key": "tags.manage", "label": "标签库维护",
              "hint": "标签维护、智能归类、平台设置与清理重建；补齐旧稿或重建还需「批量挂接标签」"},
-            {"kind": "switch", "key": "templates.manage", "label": "模板工作台",
-             "hint": "表单类型、文件模板、令牌手册与栏目字典"},
+            {"kind": "switch", "key": "templates.manage", "label": "输出模板",
+             "hint": "输出方案、模板文件、令牌手册与默认版式"},
         ),
     },
     {

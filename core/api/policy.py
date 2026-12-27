@@ -163,14 +163,14 @@ def data_scope_summary(raw) -> str:
             labels.append("池 %s" % "/".join(map(str, docs["pool"])))
         parts.append("稿件：" + ("、".join(labels) if labels else "无"))
     if rundowns.get("mode") == "all":
-        parts.append("串联单：全部")
+        parts.append("节目单：全部")
     else:
         labels = []
         if rundowns.get("colnames"):
             labels.append("栏目 %d 个" % len(rundowns["colnames"]))
         if rundowns.get("ids"):
             labels.append("指定 %d 份" % len(rundowns["ids"]))
-        parts.append("串联单：" + ("、".join(labels) if labels else "无"))
+        parts.append("节目单：" + ("、".join(labels) if labels else "无"))
     return "；".join(parts)
 
 
@@ -269,7 +269,7 @@ class UserVisibilityPolicy(VisibilityPolicy):
             "随账号：%s" % scope_service.title_of(scope_service.scope_of(self.user))
         ]
         parts.append(
-            "串联单：全部" if rbac.has_perm(self.user, "rundown.use") else "串联单：不可见"
+            "节目单：全部" if rbac.has_perm(self.user, "rundown.use") else "节目单：不可见"
         )
         return "；".join(parts)
 

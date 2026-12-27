@@ -1,11 +1,12 @@
-"""模板工作台：表单类型列表、类型详情与令牌手册。
+"""输出模板：输出方案列表、方案详情、模板文件与令牌手册。
 
 信息架构：
 
-    /templates/                表单类型列表
-    /templates/type/<code>/    类型详情（files / tokens / settings）
+    /templates/                输出方案列表
+    /templates/type/<code>/    方案详情（files / tokens / settings）
     /templates/tokens/         令牌手册 + 全局静态令牌
-    /templates/columns/        栏目字典与模板方案映射
+    /templates/bindings/       默认版式（全局与按栏目输出方案）
+    /templates/columns/        旧入口兼容：跳转日常栏目管理
 
 旧 URL（``?doc=<code>``、``?new_type=1``）保持兼容渲染，
 所有 ``?download=...`` 仍由 ``/templates/`` 处理。
@@ -24,12 +25,10 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core import office_pdf, rd_templates, syslog
+from core import office_pdf, output_bindings, rd_templates, syslog
 from core.common import to_int
 from core.decorators import require_perm
 from core.forms import (
-    ColumnAddForm,
-    ColumnSaveForm,
     FormTypeForm,
     IdForm,
     StaticTokenForm,
@@ -55,7 +54,6 @@ from core.http_utils import (
     attachment_response,
     inline_pdf_response,
 )
-from core import columns as column_service
 from core.models import FormType, OutputTpl, Rundown, RundownCol, StaticToken
 from core.output.contracts import (
     alias_tokens,
@@ -116,12 +114,12 @@ COL_LABELS = {
 TAB_KEYS = ("files", "tokens", "settings")
 
 MESSAGES = {
-    "typeok": "表单类型已保存。",
-    "typedel": "表单类型已删除。",
-    "typebusy": "该表单类型下还有模板，请先在模板列表中删除它们。",
-    "typeref": "该模板方案仍被栏目或节目单引用，请先解除关联。",
-    "typecode": "类型编码需为小写字母/数字/短横线，且以字母开头（不超过 20 字符）。",
-    "typcdup": "类型编码已被占用。",
+    "typeok": "输出方案已保存。",
+    "typedel": "输出方案已删除。",
+    "typebusy": "该输出方案下还有模板，请先在模板列表中删除它们。",
+    "typeref": "该输出方案仍被默认版式或节目单引用，请先解除关联。",
+    "typecode": "方案编码需为小写字母/数字/短横线，且以字母开头（不超过 20 字符）。",
+    "typcdup": "方案编码已被占用。",
     "colsaved": "栏目已登记。",
     "colsave": "栏目已保存。",
     "coldup": "栏目名称已存在。",
@@ -142,13 +140,14 @@ MESSAGES = {
     "styleok": "已生成标准样式副本；请先试用 PDF，确认后再设为默认。",
     "stylebody": "模板中没有可应用的正文顶层 {body}，无法写入稿件稿纸样式。",
     "stylebad": "模板样式写入失败，请确认文件是有效的 DOCX。",
-    "styleonly": "标准稿纸样式仅适用于「稿件」类型的 DOCX 模板。",
+    "styleonly": "标准稿纸样式仅适用于「稿件」输出方案的 DOCX 模板。",
     "tokenok": "静态令牌已保存。",
     "tokendel": "静态令牌已删除。",
     "tokenkey": "令牌键需为小写字母开头，只含小写字母/数字/下划线，不超过 30 字符。",
     "tokendup": "该令牌键已被占用。",
     "tokenscope": "该令牌键属于系统内置或条目令牌，不可自定义。",
     "tokenbrace": "令牌值不可包含 { 或 }，以免填充时被再次解析。",
+    "bindingok": "默认版式已保存。",
 }
 
 
@@ -209,7 +208,7 @@ def _field_rows(source: str) -> list[dict]:
 
 def _applies_label(codes) -> str:
     if "*" in codes:
-        return "全部表单类型"
+        return "全部输出方案"
     return "、".join(SOURCES.get(code, code) for code in codes)
 
 
@@ -355,7 +354,7 @@ def build_builtin_xlsx(source: str) -> bytes:
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
     if source == "rundown":
-        ws["A1"] = "{sitename} 播出串联单"
+        ws["A1"] = "{sitename} 节目单"
         ws["A1"].font = Font(bold=True, size=14)
         ws["A2"] = "播出日期：{date}    栏目：{col}    总时长：{totdur}"
         headers = ["{i_seq}", "{i_colname}", "{i_title}", "{i_reporter}",
@@ -435,7 +434,7 @@ def _download(request, default_kind: str | None = None, default_fmt: str | None 
         path = output_tpl_path(tpl)
         reserve_policy = norm_reserve_policy(tpl.reserve_policy)
     else:
-        # 工作台以「当前表单类型」为准；按数据源汇总只发生在打印/导出侧。
+        # 输出模板以「当前输出方案」为准；按数据源汇总只发生在打印/导出侧。
         path, reserve_policy = resolve_template_info(kind, fmt)
 
     if what.startswith("testpdf"):
@@ -518,7 +517,7 @@ def _form_type_rows() -> list[dict]:
 
 
 def _type_editing(open_editor: bool = False) -> dict:
-    """新建表单类型的对话框初值；类型编辑在详情页「类型设置」。"""
+    """新建输出方案的对话框初值；方案编辑在详情页「方案设置」。"""
     return {
         "open": open_editor,
         "id": 0,
@@ -618,7 +617,7 @@ def _render_list(request, message: str = "", open_editor: bool = False):
 
 def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                     back: str, lock_kind: bool = False):
-    """集中处理类型、模板、栏目动作；返回响应或 None。"""
+    """集中处理输出方案、模板文件与令牌动作；返回响应或 None。"""
     action = (request.POST.get("action") or "").strip()
 
     if action == "formtype_save":
@@ -648,7 +647,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                 syslog.log_event(
                     actor=request.user, category="resource",
                     action="resource.formtype.create",
-                    summary="新增表单类型「%s」" % data["name"],
+                    summary="新增输出方案「%s」" % data["name"],
                     target_type="form_type", target_id=row.id,
                     target_label=data["name"],
                     detail={
@@ -667,22 +666,24 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         row.sortno = data["sortno"]
         row.enabled = data["enabled"]
         row.remark = data["remark"]
-        row.title_prefix = data["title_prefix"]
-        row.text_head = data["text_head"]
-        row.text_item = data["text_item"]
+        update_fields = ["name", "icon", "sortno", "enabled", "remark"]
+        # 标题前缀仅保留给审播单等打印方案；节目单前缀已迁到日常规则。
+        # 未提交的旧字段保持原值，避免保存其它字段时把历史配置覆盖成默认值。
+        for field in ("title_prefix", "text_head", "text_item"):
+            if field in request.POST:
+                setattr(row, field, data[field])
+                update_fields.append(field)
         changes = [
             label for field, label in _FORM_TYPE_FIELD_LABELS.items()
             if before[field] != getattr(row, field)
         ]
         with transaction.atomic():
-            row.save(update_fields=[
-                "name", "icon", "sortno", "enabled", "remark",
-                "title_prefix", "text_head", "text_item"])
+            row.save(update_fields=update_fields)
             if changes:
                 syslog.log_event(
                     actor=request.user, category="resource",
                     action="resource.formtype.update",
-                    summary="编辑表单类型「%s」：%s" % (
+                    summary="编辑输出方案「%s」：%s" % (
                         row.name, "、".join(changes)
                     ),
                     target_type="form_type", target_id=row.id,
@@ -708,7 +709,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                 syslog.log_event(
                     actor=request.user, category="resource",
                     action="resource.formtype.delete",
-                    summary="删除表单类型「%s」" % row_name,
+                    summary="删除输出方案「%s」" % row_name,
                     target_type="form_type", target_id=row_id,
                     target_label=row_name,
                     detail={"code": row_code},
@@ -716,56 +717,6 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             if was_active:
                 return redirect(_url(reverse("templates"), msg="typedel"))
         return redirect(_url(back, msg="typedel"))
-
-    if action == "col_add":
-        form = ColumnAddForm(request.POST)
-        form.is_valid()
-        name = form.cleaned_data["name"]
-        code = form.cleaned_data["template_code"]
-        if name:
-            existing = RundownCol.objects.filter(name=name).first()
-            old_code = existing.template_code if existing else ""
-            row, created = column_service.ensure_column(name, template_code=code)
-            if created:
-                syslog.log_event(
-                    actor=request.user, category="resource",
-                    action="resource.column.create",
-                    summary="新增栏目「%s」" % name,
-                    target_type="rundown_col", target_id=row.id,
-                    target_label=name,
-                    detail={"template_code": code},
-                )
-            elif existing is not None and old_code != code:
-                syslog.log_event(
-                    actor=request.user, category="resource",
-                    action="resource.column.update",
-                    summary="调整栏目「%s」模板方案：%s → %s" % (
-                        name, old_code or "未指定", code or "未指定"
-                    ),
-                    target_type="rundown_col", target_id=row.id,
-                    target_label=name,
-                    detail={"before": old_code, "after": code},
-                )
-        return redirect(_url(back, msg="colsaved"))
-
-    if action == "col_delete":
-        form = IdForm(request.POST)
-        form.is_valid()
-        col_id = form.cleaned_data["id"]
-        if col_id > 0:
-            col = RundownCol.objects.filter(pk=col_id).first()
-            if col is not None:
-                col_name = col.name
-                with transaction.atomic():
-                    column_service.delete_column(col)
-                    syslog.log_event(
-                        actor=request.user, category="resource",
-                        action="resource.column.delete",
-                        summary="删除栏目「%s」" % col_name,
-                        target_type="rundown_col", target_id=col_id,
-                        target_label=col_name,
-                    )
-        return redirect(_url(back, msg="coldeleted"))
 
     if action == "file_style":
         form = TemplateFileForm(request.POST)
@@ -796,7 +747,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             syslog.log_event(
                 actor=request.user, category="resource",
                 action="resource.template.style",
-                summary="生成标准样式副本：类型「%s」的模板「%s」" % (
+                summary="生成标准样式副本：方案「%s」的模板「%s」" % (
                     row.name, name
                 ),
                 target_type="output_tpl",
@@ -832,7 +783,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                         syslog.log_event(
                             actor=request.user, category="resource",
                             action="resource.template.delete",
-                            summary="删除文件模板「%s」（类型「%s」· %s）" % (
+                            summary="删除模板文件「%s」（方案「%s」· %s）" % (
                                 old_tpl.name, row.name, old_tpl.fmt.upper()
                             ),
                             target_type="output_tpl", target_id=tpl_id,
@@ -844,7 +795,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                     syslog.log_event(
                         actor=request.user, category="resource",
                         action="resource.template.delete",
-                        summary="删除文件模板：类型「%s」（%s）" % (
+                        summary="删除模板文件：方案「%s」（%s）" % (
                             row.name, fmt.upper()
                         ),
                         target_type="output_tpl", target_label=row.name,
@@ -891,7 +842,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
             syslog.log_event(
                 actor=request.user, category="resource",
                 action="resource.template.upload",
-                summary="上传文件模板「%s」（类型「%s」· %s）" % (
+                summary="上传模板文件「%s」（方案「%s」· %s）" % (
                     name, row.name, fmt.upper()
                 ),
                 target_type="output_tpl", target_id=tpl.id,
@@ -958,7 +909,7 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
                 syslog.log_event(
                     actor=request.user, category="resource",
                     action="resource.template.default",
-                    summary="设为默认文件模板：「%s」（类型「%s」· %s）" % (
+                    summary="设为默认模板文件：「%s」（方案「%s」· %s）" % (
                         old_tpl.name, row.name, fmt.upper()
                     ),
                     target_type="output_tpl", target_id=old_tpl.id,
@@ -1083,7 +1034,7 @@ def template_page(request):
         _fmt(request.GET.get("fmt")),
         active_type.source if active_type is not None else "rundown",
     )
-    # 旧入口 ?edit_type=<id>：类型编辑已统一到详情页「类型设置」。
+    # 旧入口 ?edit_type=<id>：方案编辑已统一到详情页「方案设置」。
     edit_type_id = to_int(request.GET.get("edit_type"), 0)
     if edit_type_id > 0:
         edit_type = FormType.objects.filter(pk=edit_type_id).first()
@@ -1114,7 +1065,7 @@ def template_type_detail(request, code: str):
         return denied
     active_type = type_by_code(code)
     if active_type is None:
-        raise Http404("表单类型不存在")
+        raise Http404("输出方案不存在")
 
     active_fmt = _normalize_fmt(_fmt(request.GET.get("fmt")), active_type.source)
     tab = (request.GET.get("tab") or "files").strip()
@@ -1171,149 +1122,92 @@ def template_tokens(request):
 
 @login_required
 def template_columns(request):
-    """栏目字典：栏目 → 模板方案（source=rundown 的 FormType）。"""
+    """旧入口兼容：栏目管理已迁出输出模板，统一跳到日常栏目管理页。"""
+    return redirect("columns_list")
+
+
+@login_required
+def template_bindings(request):
+    """默认版式：全局与按栏目的默认输出方案（打印/导出配置）。"""
     denied = require_perm(request, "templates.manage", raise_exception=True)
     if denied:
         return denied
-    post_url = reverse("templates_columns")
+    post_url = reverse("templates_bindings")
     if request.method == "POST":
         action = (request.POST.get("action") or "").strip()
-        if action == "col_add":
-            form = ColumnAddForm(request.POST)
-            form.is_valid()
-            name = form.cleaned_data["name"]
-            code = form.cleaned_data["template_code"]
-            if name:
-                existing = RundownCol.objects.filter(name=name).first()
-                old_code = existing.template_code if existing else ""
-                row, created = column_service.ensure_column(name, template_code=code)
-                if created:
+        actor = (request.user.username or "")[:20]
+        if action == "binding_global":
+            code = rd_templates.valid_profile_code(request.POST.get("profile_code"))
+            before = output_bindings.get_global_binding()
+            old_code = before.profile_code if before is not None else ""
+            output_bindings.set_global_binding(code, actor_name=actor)
+            if old_code != code:
+                syslog.log_event(
+                    actor=request.user, category="resource",
+                    action="resource.binding.update",
+                    summary="调整全局默认输出方案：%s → %s" % (
+                        old_code or "未指定", code or "未指定"
+                    ),
+                    target_type="output_binding", target_id=0,
+                    target_label="全局默认",
+                    detail={"before": old_code, "after": code},
+                )
+            return redirect(_url(post_url, msg="bindingok"))
+        if action == "binding_column":
+            col = RundownCol.objects.filter(
+                pk=to_int(request.POST.get("column_id"), 0)
+            ).first()
+            if col is not None:
+                code = rd_templates.valid_profile_code(request.POST.get("profile_code"))
+                before = output_bindings.get_column_binding(col)
+                old_code = (
+                    before.profile_code if before is not None and before.profile_code
+                    else (col.template_code or "")
+                )
+                output_bindings.set_column_binding(col, code, actor_name=actor)
+                if old_code != code:
                     syslog.log_event(
                         actor=request.user, category="resource",
-                        action="resource.column.create",
-                        summary="新增栏目「%s」" % name,
-                        target_type="rundown_col", target_id=row.id,
-                        target_label=name,
-                        detail={"template_code": code},
-                    )
-                elif existing is not None and old_code != code:
-                    syslog.log_event(
-                        actor=request.user, category="resource",
-                        action="resource.column.update",
-                        summary="调整栏目「%s」模板方案：%s → %s" % (
-                            name, old_code or "未指定", code or "未指定"
+                        action="resource.binding.update",
+                        summary="调整栏目「%s」默认输出方案：%s → %s" % (
+                            col.name, old_code or "未指定", code or "未指定"
                         ),
-                        target_type="rundown_col", target_id=row.id,
-                        target_label=name,
+                        target_type="rundown_col", target_id=col.id,
+                        target_label=col.name,
                         detail={"before": old_code, "after": code},
                     )
-            return redirect(_url(post_url, msg="colsaved"))
-        if action == "col_save":
-            form = ColumnSaveForm(request.POST)
-            if not form.is_valid():
-                msg = "coldup" if form.first_error_code == "dup" else "colsave"
-                return redirect(_url(post_url, msg=msg))
-            data = form.cleaned_data
-            row = form.row
-            if row is not None and data["name"]:
-                before = {
-                    "name": row.name,
-                    "sortno": row.sortno,
-                    "template_code": row.template_code,
-                }
-                try:
-                    with transaction.atomic():
-                        row = column_service.save_column(
-                            row,
-                            name=data["name"],
-                            sortno=data["sortno"],
-                            template_code=data["template_code"],
-                        )
-                        changes = []
-                        if before["name"] != row.name:
-                            changes.append("名称「%s」→「%s」" % (before["name"], row.name))
-                        if before["sortno"] != row.sortno:
-                            changes.append("排序 %d → %d" % (before["sortno"], row.sortno))
-                        if before["template_code"] != row.template_code:
-                            changes.append("模板方案 %s → %s" % (
-                                before["template_code"] or "未指定",
-                                row.template_code or "未指定",
-                            ))
-                        if changes:
-                            syslog.log_event(
-                                actor=request.user, category="resource",
-                                action="resource.column.update",
-                                summary="编辑栏目「%s」：%s" % (
-                                    row.name, "、".join(changes)
-                                ),
-                                target_type="rundown_col", target_id=row.id,
-                                target_label=row.name,
-                                detail={
-                                    "before": before,
-                                    "after": {
-                                        "name": row.name,
-                                        "sortno": row.sortno,
-                                        "template_code": row.template_code,
-                                    },
-                                },
-                            )
-                except ValueError:
-                    return redirect(_url(post_url, msg="coldup"))
-            return redirect(_url(post_url, msg="colsave"))
-        if action == "col_delete":
-            form = IdForm(request.POST)
-            form.is_valid()
-            col_id = form.cleaned_data["id"]
-            col = RundownCol.objects.filter(pk=col_id).first()
-            msg = "coldeleted"
-            if col is not None:
-                col_name = col.name
-                with transaction.atomic():
-                    outcome = column_service.delete_column(col)
-                    msg = "coldisabled" if outcome == "disabled" else "coldeleted"
-                    syslog.log_event(
-                        actor=request.user, category="resource",
-                        action="resource.column.%s" % outcome,
-                        summary=("停用栏目「%s」" if outcome == "disabled" else "删除栏目「%s」")
-                        % col_name,
-                        target_type="rundown_col", target_id=col_id,
-                        target_label=col_name,
-                    )
-            return redirect(_url(post_url, msg=msg))
-        if action in ("col_enable", "col_disable"):
-            form = IdForm(request.POST)
-            form.is_valid()
-            col = RundownCol.objects.filter(pk=form.cleaned_data["id"]).first()
-            if col is not None:
-                if action == "col_enable":
-                    column_service.enable_column(col)
-                else:
-                    column_service.disable_column(col)
-            return redirect(_url(post_url, msg="colenabled" if action == "col_enable" else "coldisabled"))
+            return redirect(_url(post_url, msg="bindingok"))
         return redirect(post_url)
 
-    columns = list(RundownCol.objects.order_by("sortno", "id"))
-    # 使用统计：节目单按整单栏目计 + 稿件分类按 DocTag(kind=4)
-    usage = column_service.column_usage()
     profiles = list(rd_templates.profile_options())
     profile_names = {row.code: row.name for row in profiles}
-    rows = [
-        {
-            "id": row.id,
-            "name": row.name,
-            "sortno": row.sortno,
-            "template_code": row.template_code,
-            "template_name": profile_names.get(row.template_code, ""),
-            "enabled": bool(getattr(row, "enabled", True)),
-            "usage": usage.get(row.name, {}).get("rundowns", 0),
-            "usage_docs": usage.get(row.name, {}).get("docs", 0),
-        }
-        for row in columns
-    ]
-    return render(request, "templates/columns.html", {
+    global_binding = output_bindings.get_global_binding()
+    global_code = (
+        global_binding.profile_code
+        if global_binding is not None and global_binding.profile_code
+        else ""
+    )
+    rows = []
+    for col in RundownCol.objects.order_by("sortno", "id"):
+        binding = output_bindings.get_column_binding(col)
+        code = (
+            binding.profile_code
+            if binding is not None and binding.profile_code
+            else (col.template_code or "")
+        )
+        rows.append({
+            "id": col.id,
+            "name": col.name,
+            "enabled": bool(getattr(col, "enabled", True)),
+            "profile_code": code,
+            "profile_name": profile_names.get(code, ""),
+        })
+    return render(request, "templates/bindings.html", {
         "message": _msg_text(request),
         "list_url": reverse("templates"),
         "post_url": post_url,
-        "columns": rows,
         "profiles": profiles,
+        "global_code": global_code,
+        "global_name": profile_names.get(global_code, ""),
+        "columns": rows,
     })

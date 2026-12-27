@@ -28,12 +28,12 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     ("docform.use", "审播单：拣选/打印/导出", "单据"),
     # 已退役：键与下标保留仅用于旧位掩码解码，见 RETIRED_KEYS / 迁移 0033。
     ("docform.meta", "审播单输出（已退役，兼容位保留）", "单据"),
-    ("rundown.use", "串联单：查看/打印/导出", "单据"),
-    ("rundown.edit", "串联单：编排与删除", "单据"),
+    ("rundown.use", "节目单：查看/打印/导出", "单据"),
+    ("rundown.edit", "节目单：编排与删除", "单据"),
     ("tags.manage", "标签库维护", "资源"),
     # 已退役：旧稿批量归类统一走 docs.tag，键与下标保留仅用于旧位掩码解码。
     ("tags.attach", "旧稿批量归类（已退役，兼容位保留）", "资源"),
-    ("templates.manage", "模板工作台", "资源"),
+    ("templates.manage", "输出模板", "资源"),
     ("users.manage", "账号管理", "系统"),
     ("roles.manage", "权限设置", "系统"),
     ("site.manage", "站点设置", "系统"),

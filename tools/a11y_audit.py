@@ -55,10 +55,12 @@ PAGES = [
     ("检索", "/search/?ssxs=shi"),
     ("计分", "/scores/"),
     ("标签", "/tags/"),
-    ("串联单", "/rundown/"),
-    ("模板工作台", "/templates/"),
-    ("模板类型", "/templates/type/rundown/"),
+    ("节目单", "/rundown/"),
+    ("输出模板", "/templates/"),
+    ("输出方案", "/templates/type/rundown/"),
+    ("默认版式", "/templates/bindings/"),
     ("令牌手册", "/templates/tokens/"),
+    ("栏目管理", "/columns/"),
     ("用户", "/users/"),
     ("站点设置", "/site/"),
     ("权限设置", "/roles/"),
@@ -423,7 +425,7 @@ def main(argv: list[str]) -> int:
             pages.append(("稿件编辑", "/docs/%d/edit/" % doc.id))
         rundown = Rundown.objects.order_by("-id").first()
         if rundown:
-            pages.append(("串联单编排", "/rundown/%d/edit/" % rundown.id))
+            pages.append(("节目单编排", "/rundown/%d/edit/" % rundown.id))
 
         total_issues = 0
         total_icons = 0

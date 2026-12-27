@@ -41,8 +41,9 @@ NAV_SECTIONS = (
             ("doc_search", "稿件检索", "bi-search", {"doc_search"}, "search.use"),
             ("scores", "稿件计分", "bi-star",
              {"scores", "scores_save", "score_save", "score_report"}, "scores.view"),
-            ("rd_list", "播出串联单", "bi-list-ol",
+            ("rd_list", "节目单", "bi-list-ol",
              {"rd_list", "rd_edit", "rd_print", "rd_pdf", "rd_create", "rd_delete", "rd_meta",
+              "rd_rules_save",
               "rd_apply_col", "rd_add_item", "rd_add_doc", "rd_add_docs",
               "rd_save_items", "rd_item_extra", "rd_delete_item", "rd_sync_item", "rd_sync_all",
               "rd_unlock", "rd_lock", "rd_snapshot_create",
@@ -62,8 +63,10 @@ NAV_SECTIONS = (
             ("tags_list", "标签库", "bi-tags",
              {"tags_list", "tag_rules", "tag_maint",
               "tag_cleanup", "tag_kindfix", "tag_typefix"}, "tags.manage"),
-            ("templates", "模板工作台", "bi-layout-text-window",
-             {"templates", "templates_type", "templates_tokens", "templates_columns"}, "templates.manage"),
+            ("columns_list", "栏目管理", "bi-bookmark",
+             {"columns_list"}, "rundown.edit"),
+            ("templates", "输出模板", "bi-layout-text-window",
+             {"templates", "templates_type", "templates_tokens", "templates_bindings"}, "templates.manage"),
             # 编发主题是可复用的输出资源，从「内容编发」功能页搬到内容资源域统一管理；
             # 安装指引仍留在内容生产作为编发功能入口，两者互相跳转但不混成一个页面。
             ("publish_styles", "编发主题", "bi-palette",

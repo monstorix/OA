@@ -2277,7 +2277,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .maint-table .maint-op-cell { order: 8; flex: 1 1 100%; }
   .maint-table .maint-op-cell > div { justify-content: flex-end; }
 
-  /* 栏目字典：名称/使用数首行，排序/方案次行，操作末行靠右 */
+  /* 栏目管理：名称/使用数首行，排序/操作次行，操作靠右 */
   .columns-table.mobile-compact > tbody > tr {
     display: grid;
     grid-template-columns: 4.5rem minmax(0, 1fr) auto;
@@ -2288,8 +2288,19 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .columns-table .col-name-cell { grid-column: 1 / 3; grid-row: 1; }
   .columns-table .col-usage-cell { grid-column: 3; grid-row: 1; justify-self: end; }
   .columns-table .col-sort-cell { grid-column: 1; grid-row: 2; }
-  .columns-table .col-tpl-cell { grid-column: 2 / -1; grid-row: 2; min-width: 0; }
-  .columns-table .col-op-cell { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+  .columns-table .col-op-cell { grid-column: 2 / -1; grid-row: 2; justify-self: end; }
+
+  /* 默认版式：栏目/操作首行，输出方案次行整行 */
+  .bindings-table.mobile-compact > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .35rem .5rem;
+    align-items: center;
+  }
+  .bindings-table.mobile-compact > tbody > tr > td { margin-top: 0 !important; width: auto; }
+  .bindings-table .binding-col-cell { grid-column: 1; grid-row: 1; min-width: 0; }
+  .bindings-table .binding-op-cell { grid-column: 2; grid-row: 1; justify-self: end; }
+  .bindings-table .binding-profile-cell { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
 
   /* 令牌手册：静态令牌卡片与可用令牌字段表 */
   .tokens-table.mobile-compact > tbody > tr {
@@ -3399,12 +3410,19 @@ textarea:focus-visible,
   .maint-table .maint-doctype-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .maint-table .maint-op-cell .d-flex { flex-wrap: nowrap; justify-content: flex-end; }
 
-  /* 栏目字典：名称/模板方案弹性，排序/使用中/操作固定 */
+  /* 栏目管理：名称弹性，排序/使用中/操作固定 */
   .columns-table th:nth-child(2), .columns-table td:nth-child(2) { width: 5rem; }
-  .columns-table th:nth-child(4), .columns-table td:nth-child(4) { width: 7.5rem; text-align: right; }
-  .columns-table th:nth-child(5), .columns-table td:nth-child(5) { width: 13.5rem; text-align: right; white-space: nowrap; }
-  .columns-table .col-name-cell, .columns-table .col-tpl-cell { min-width: 0; }
-  .columns-table .col-name-cell .form-control, .columns-table .col-tpl-cell .form-control { min-width: 0; width: 100%; }
+  .columns-table th:nth-child(3), .columns-table td:nth-child(3) { width: 7.5rem; text-align: right; }
+  .columns-table th:nth-child(4), .columns-table td:nth-child(4) { width: 13.5rem; text-align: right; white-space: nowrap; }
+  .columns-table .col-name-cell { min-width: 0; }
+  .columns-table .col-name-cell .form-control { min-width: 0; width: 100%; }
+
+  /* 默认版式：栏目固定预算，输出方案弹性，操作固定 */
+  .bindings-table th:nth-child(1), .bindings-table td:nth-child(1) { width: 12rem; }
+  .bindings-table th:nth-child(3), .bindings-table td:nth-child(3) { width: 7rem; text-align: right; white-space: nowrap; }
+  .bindings-table .binding-col-cell { min-width: 0; overflow-wrap: anywhere; }
+  .bindings-table .binding-profile-cell .form-control { min-width: 0; width: 100%; max-width: 18rem; }
+  .bindings-table .binding-op-cell { text-align: right; }
 
   /* 令牌手册：静态令牌与可用令牌字段表固定预算 */
   .tokens-table th:nth-child(1), .tokens-table td:nth-child(1) { width: 9.5rem; }

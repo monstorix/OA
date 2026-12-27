@@ -234,7 +234,7 @@ def _pat_range_summary(user) -> str:
     if user is None:
         return "随账号（用户已删除）"
     title = scope_service.title_of(scope_service.scope_of(user))
-    rundown_text = "串联单：全部" if rbac.has_perm(user, "rundown.use") else "串联单：不可见"
+    rundown_text = "节目单：全部" if rbac.has_perm(user, "rundown.use") else "节目单：不可见"
     text = "随账号：%s；%s" % (title, rundown_text)
     if not getattr(user, "is_active", False):
         text += "（账号已停用）"

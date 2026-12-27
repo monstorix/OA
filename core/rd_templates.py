@@ -14,12 +14,8 @@
 
 from __future__ import annotations
 
-from core.formtypes import (
-    source_kinds,
-    text_patterns_for,
-    title_prefix_for,
-    type_by_code,
-)
+from core import rundown_rules
+from core.formtypes import source_kinds, type_by_code
 from core.models import FormType, Rundown, RundownCol
 from core.output.templates import resolve_template_info_for
 from core import output_bindings
@@ -88,13 +84,13 @@ def resolve_for_snapshot(rundown: Rundown, snapshot, fmt: str, tpl_id: int = 0):
 
 
 def title_prefix_for_rundown(rundown: Rundown) -> str:
-    code = profile_code_for(rundown)
-    return title_prefix_for(code or "rundown")
+    """条目标题前缀属于节目单日常规则，不随输出方案切换。"""
+    return rundown_rules.title_prefix()
 
 
 def text_patterns_for_rundown(rundown: Rundown) -> tuple[str, str]:
-    code = profile_code_for(rundown)
-    return text_patterns_for(code or "rundown")
+    """复制节目单文本属于日常格式规则，不随输出方案切换。"""
+    return rundown_rules.text_patterns()
 
 
 def profile_options() -> list[FormType]:

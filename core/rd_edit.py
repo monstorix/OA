@@ -386,7 +386,7 @@ def rd_edit(request, rd_id: int):
         "saved": "已保存。",
         "appcol": "已更新节目单栏目。",
         "dup": "该稿件已在节目单中，已跳过重复加入。",
-        "outset": "打印样式已保存。",
+        "outset": "输出方案已保存。",
         "synced": "已同步该条目的稿件信息。",
         "syncedall": "已同步有变更的稿件。",
         "syncsame": "条目已与稿件保持一致。",
@@ -1040,7 +1040,7 @@ def rd_sync_all(request, rd_id: int):
 @require_POST
 @login_required
 def rd_output_settings(request, rd_id: int):
-    """仅保存输出设置（模板方案）；从编排主表单剥离。"""
+    """仅保存输出方案；从编排主表单剥离。"""
     denied = _editor_area_guard(request)
     if denied:
         return denied

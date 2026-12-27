@@ -172,7 +172,7 @@ def _scope_items(scopes) -> list[dict]:
 def _range_summary(user) -> str:
     parts = ["稿件范围：" + scope_service.title_of(scope_service.scope_of(user))]
     parts.append(
-        "串联单：" + ("全部" if rbac.has_perm(user, "rundown.use") else "不可见")
+        "节目单：" + ("全部" if rbac.has_perm(user, "rundown.use") else "不可见")
     )
     return "；".join(parts)
 

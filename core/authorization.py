@@ -62,9 +62,9 @@ SCOPE_SPECS: tuple[ScopeSpec, ...] = (
     ),
     ScopeSpec(
         key=SCOPE_RUNDOWNS_READ,
-        label="播出串联单",
-        group="串联单",
-        description="串联单头与条目",
+        label="节目单",
+        group="节目单",
+        description="节目单头与条目",
         required_permissions=("rundown.use",),
     ),
 )

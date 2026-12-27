@@ -1,0 +1,122 @@
+{% extends "base_bs6.html" %}
+{% block title %}默认版式 · 输出模板 · {{ site_name }}{% endblock %}
+
+{% block content %}
+<header class="app-page-header">
+  <a class="app-page-back" href="{{ list_url }}" aria-label="返回输出模板" title="返回输出模板">
+    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+  </a>
+  <div class="app-page-headline">
+    <h1 class="app-page-title">默认版式</h1>
+    <span class="app-page-sub">设置所有节目单与各栏目的默认输出方案</span>
+  </div>
+  <div class="app-page-actions">
+    <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
+            data-bs-toggle="dialog" data-bs-target="#bindingsHelp"
+            aria-haspopup="dialog" aria-controls="bindingsHelp"
+            title="使用说明" aria-label="使用说明">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </button>
+  </div>
+</header>
+
+{% include "_flash.html" with tone="info" icon="bi-info-circle" message=message auto=5000 only %}
+
+<section class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h6 mb-0">全局默认</h2>
+    <span class="small fg-3">节目单与栏目都未指定时使用</span>
+  </div>
+  <form method="post" action="{{ post_url }}" class="row g-2 align-items-end">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="binding_global">
+    <div class="col-12 sm:col-8">
+      <label class="form-label" for="globalProfile">默认输出方案</label>
+      <select class="form-control form-control-sm" id="globalProfile" name="profile_code">
+        <option value=""{% if not global_code %} selected{% endif %}>未指定（使用系统内置版式）</option>
+        {% for tpl in profiles %}
+          <option value="{{ tpl.code }}"{% if global_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12 sm:col-4">
+      <button class="btn-solid theme-primary btn-sm" type="submit">
+        <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存全局默认
+      </button>
+    </div>
+  </form>
+  <div class="form-text mt-2">
+    当前生效：{% if global_name %}{{ global_name }}{% else %}系统内置版式{% endif %}。解析顺序为：单份节目单绑定 → 栏目默认 → 全局默认 → 系统内置版式。
+  </div>
+</section>
+
+<section class="app-list">
+  <header class="app-list-head">
+    <h2 class="app-list-title">栏目默认</h2>
+    <span class="badge badge-subtle theme-secondary">共 {{ columns|length }} 个栏目</span>
+    <span class="app-list-hint">未指定时跟随全局默认；单份节目单可在编排页「输出」中覆盖</span>
+  </header>
+  {% if columns %}
+    <div class="table-responsive">
+      <table class="table table-hover app-table app-table--bounded align-middle app-stack-table md:table-stacked mobile-compact bindings-table">
+        <thead>
+          <tr>
+            <th scope="col">栏目</th>
+            <th scope="col">默认输出方案</th>
+            <th scope="col" class="w-9">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for col in columns %}
+          <tr>
+            <td class="binding-col-cell">
+              <span class="list-primary">{{ col.name }}</span>
+              {% if not col.enabled %}<span class="badge badge-subtle theme-secondary ms-1">已停用</span>{% endif %}
+            </td>
+            <td class="binding-profile-cell">
+              <form id="bindingForm{{ col.id }}" method="post" action="{{ post_url }}" class="d-flex flex-wrap align-items-center gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="binding_column">
+                <input type="hidden" name="column_id" value="{{ col.id }}">
+                <select class="form-control form-control-sm" name="profile_code" aria-label="{{ col.name }} 的默认输出方案">
+                  <option value=""{% if not col.profile_code %} selected{% endif %}>未指定（跟随全局）</option>
+                  {% for tpl in profiles %}
+                    <option value="{{ tpl.code }}"{% if col.profile_code == tpl.code %} selected{% endif %}>{{ tpl.name }}</option>
+                  {% endfor %}
+                </select>
+              </form>
+            </td>
+            <td class="text-nowrap binding-op-cell">
+              <button class="btn-subtle theme-primary btn-sm" type="submit" form="bindingForm{{ col.id }}">
+                <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存
+              </button>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="card card-body text-center py-4">
+      <p class="mb-0 fg-3">暂无栏目，可先到「栏目管理」添加栏目。</p>
+    </div>
+  {% endif %}
+</section>
+
+<dialog class="dialog dialog-scrollable" id="bindingsHelp" aria-labelledby="bindingsHelpLabel">
+  <div class="dialog-header">
+    <h2 class="dialog-title h5" id="bindingsHelpLabel">默认版式说明</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+  </div>
+  <div class="dialog-body">
+    <ul class="mb-0 ps-3">
+      <li>输出方案决定打印与导出使用哪套模板文件；未上传模板或方案停用时使用系统内置版式。</li>
+      <li>解析顺序：单份节目单绑定 → 栏目默认 → 全局默认 → 系统内置版式。</li>
+      <li>栏目本身的名称、排序与启停在「栏目管理」维护；单份节目单可在编排页「输出」中单独指定输出方案。</li>
+    </ul>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">关闭</button>
+  </div>
+</dialog>
+{% endblock %}

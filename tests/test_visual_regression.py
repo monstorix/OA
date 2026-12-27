@@ -16,8 +16,9 @@ def test_breakpoints_and_pages_cover_required_targets():
     assert {"docs", "docs-filter", "search", "recycle", "archive", "scores", "logs",
             "rundown", "publish-styles", "publish-guide", "manage", "api-docs",
             "myinfo", "site", "site-theme", "tags", "tags-rules", "tags-maint",
-            "tags-cleanup", "templates", "templates-columns", "templates-tokens",
-            "templates-type", "api-tokens", "oauth-clients", "account-tokens",
+            "tags-cleanup", "columns", "templates", "templates-bindings",
+            "templates-tokens", "templates-type", "api-tokens", "oauth-clients",
+            "account-tokens",
             "account-auth", "roles", "roles-users", "review"} <= labels
     with open(vr.__file__, encoding="utf-8") as handle:
         source = handle.read()

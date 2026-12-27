@@ -15,7 +15,7 @@ from django.db import OperationalError, ProgrammingError
 from core.output.html import DEFAULT_TXT_HEAD, DEFAULT_TXT_ITEM
 
 SOURCES = {
-    "rundown": "串联单数据",
+    "rundown": "节目单数据",
     "docform": "稿件集合数据",
     "doc": "单篇稿件数据",
 }
@@ -45,7 +45,7 @@ class TypeInfo:
 
 
 STANDARD_TYPES = (
-    TypeInfo("rundown", "串联单", "rundown", "bi-list-ol", 0, True, "播出串联单；绑定串联单数据"),
+    TypeInfo("rundown", "节目单", "rundown", "bi-list-ol", 0, True, "节目单打印与导出；绑定节目单数据"),
     TypeInfo("docform", "稿件集合（审播单）", "docform", "bi-clipboard-check", 1, True,
              "供手签的稿件集合；绑定稿件集合数据"),
     TypeInfo("doc", "稿件", "doc", "bi-file-earmark-text", 2, True, "单篇稿件打印；绑定单篇稿件数据"),

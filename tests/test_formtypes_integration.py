@@ -1,4 +1,4 @@
-"""动态表单类型与按数据源解析的集成测试（独立 PG 测试库）。
+"""输出方案（原表单类型）与按数据源解析的集成测试（独立 PG 测试库）。
 
     pytest -m integration tests/test_formtypes_integration.py
 """
@@ -204,61 +204,58 @@ def test_invalid_type_code_is_rejected(editor_client):
     assert not FormType.objects.filter(name="非法类型").exists()
 
 
-def test_type_settings_layout_and_columns_scope(editor_client, db):
-    """类型设置拆分为基本信息/生成规则/危险操作；栏目字典只属于串联单。"""
+def test_type_settings_layout_and_daily_rules_split(editor_client, db):
+    """方案设置只保留输出方案信息；日常规则与栏目管理已移出输出模板。"""
     rundown = editor_client.get("/templates/type/rundown/?tab=settings&fmt=docx")
     assert rundown.status_code == 200
     html = rundown.content.decode("utf-8")
-    for heading in ("基本信息", "生成规则", "栏目字典", "危险操作"):
-        assert heading in html, "类型设置缺少分区：%s" % heading
+    for heading in ("基本信息", "节目单格式", "默认版式", "危险操作"):
+        assert heading in html, "方案设置缺少分区：%s" % heading
+    assert "生成规则" not in html and "栏目字典" not in html
     assert "保存设置" in html
 
     docform = editor_client.get("/templates/type/docform/?tab=settings&fmt=docx")
     assert docform.status_code == 200
     html = docform.content.decode("utf-8")
-    assert "基本信息" in html and "危险操作" in html
-    assert "栏目字典" not in html, "栏目字典不应出现在非串联单类型"
+    assert "基本信息" in html and "打印格式" in html and "危险操作" in html
+    assert "栏目字典" not in html, "栏目管理不应出现在输出方案设置中"
 
 
-def test_form_type_title_prefix_saved_and_used(editor_client, db):
-    """标题前缀随表单类型保存，供拣稿/条目取值使用。"""
-    from core.formtypes import title_prefix_for
+def test_rundown_rules_saved_and_decoupled_from_output_profile(editor_client, db):
+    """节目单标题前缀在「节目单设置」维护，不随输出方案切换。"""
+    from core import rundown_rules
+    from core.models import OutputBinding
 
-    row = type_by_code("rundown")
-    assert row.title_prefix == "{type}{col}"
-    response = editor_client.post(
-        "/templates/type/rundown/?tab=settings&fmt=docx",
-        {
-            "action": "formtype_save",
-            "id": row.id,
-            "name": row.name,
-            "title_prefix": "[{type}]",
-        },
-    )
+    assert rundown_rules.title_prefix() == "{type}{col}"
+    response = editor_client.post("/rundown/rules/", {
+        "title_prefix": "[{type}]",
+        "text_head": "{sitename}{colname}（{date}），时长{duration}，节目单如下。",
+        "text_item": "{seq}. {title}",
+    })
     assert response.status_code == 302
-    assert title_prefix_for("rundown") == "[{type}]"
+    assert rundown_rules.title_prefix() == "[{type}]"
+
+    FormType.objects.create(code="alt_style", name="备用方案", source="rundown")
+    OutputBinding.objects.create(
+        scope=OutputBinding.SCOPE_GLOBAL, profile_code="alt_style"
+    )
+    assert rd_templates.title_prefix_for_rundown(None) == "[{type}]"
 
 
-def test_form_type_text_patterns_saved_and_used(editor_client, db):
-    """复制节目单模板随串联单类型保存，并用于 /rundown/<id>/text/。"""
+def test_rundown_text_patterns_saved_and_used(editor_client, db):
+    """复制节目单模板在节目单设置维护，并用于 /rundown/<id>/text/。"""
     from datetime import date, datetime
 
-    from core.formtypes import text_patterns_for
+    from core import rundown_rules
     from core.models import Rundown, RundownItem
 
-    row = type_by_code("rundown")
-    response = editor_client.post(
-        "/templates/type/rundown/?tab=settings&fmt=docx",
-        {
-            "action": "formtype_save",
-            "id": row.id,
-            "name": row.name,
-            "text_head": "【{colname}】{date} 共 {duration}",
-            "text_item": "{seq}、{title}（{dur}）",
-        },
-    )
+    response = editor_client.post("/rundown/rules/", {
+        "title_prefix": "{type}{col}",
+        "text_head": "【{colname}】{date} 共 {duration}",
+        "text_item": "{seq}、{title}（{dur}）",
+    })
     assert response.status_code == 302
-    assert text_patterns_for("rundown") == (
+    assert rundown_rules.text_patterns() == (
         "【{colname}】{date} 共 {duration}", "{seq}、{title}（{dur}）")
 
     rundown = Rundown.objects.create(
@@ -307,26 +304,46 @@ def test_rundown_profile_resolution(editor_client, db, media_root):
     assert path and path.name == Path(base.file.name).name
 
 
-def test_columns_page_maps_profile(editor_client, db):
+def test_columns_page_and_bindings_separation(editor_client, db):
+    from core.models import OutputBinding
+
     FormType.objects.create(code="col_map", name="映射栏目组", source="rundown")
-    response = editor_client.get("/templates/columns/")
+    response = editor_client.get("/columns/")
     assert response.status_code == 200
     html = response.content.decode("utf-8")
-    assert "栏目字典" in html and "映射栏目组" in html
+    assert "栏目管理" in html and "默认打印样式" not in html
 
-    response = editor_client.post("/templates/columns/", {
-        "action": "col_add", "name": "映射栏目", "template_code": "col_map",
-    })
-    assert response.status_code == 302
+    legacy = editor_client.get("/templates/columns/")
+    assert legacy.status_code == 302 and legacy["Location"] == "/columns/"
+
+    bindings = editor_client.get("/templates/bindings/")
+    assert bindings.status_code == 200
+    bhtml = bindings.content.decode("utf-8")
+    assert "默认版式" in bhtml and "映射栏目组" in bhtml
+
+    editor_client.post("/columns/", {"action": "col_add", "name": "映射栏目"})
     row = RundownCol.objects.get(name="映射栏目")
+    assert row.template_code == ""
+
+    mapped = editor_client.post("/templates/bindings/", {
+        "action": "binding_column", "column_id": str(row.id),
+        "profile_code": "col_map",
+    })
+    assert mapped.status_code == 302
+    row.refresh_from_db()
     assert row.template_code == "col_map"
 
-    editor_client.post("/templates/columns/", {
-        "action": "col_add", "name": "映射栏目二", "template_code": "col_map",
+    editor_client.post("/templates/bindings/", {
+        "action": "binding_global", "profile_code": "col_map",
     })
+    assert OutputBinding.objects.filter(
+        scope=OutputBinding.SCOPE_GLOBAL, profile_code="col_map"
+    ).exists()
+
+    editor_client.post("/columns/", {"action": "col_add", "name": "映射栏目二"})
     second = RundownCol.objects.get(name="映射栏目二")
-    duplicate = editor_client.post("/templates/columns/", {
+    duplicate = editor_client.post("/columns/", {
         "action": "col_save", "id": str(second.id),
-        "name": "映射栏目", "sortno": "1", "template_code": "col_map",
+        "name": "映射栏目", "sortno": "1",
     })
     assert duplicate.status_code == 302 and "msg=coldup" in duplicate["Location"]

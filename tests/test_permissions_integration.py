@@ -97,7 +97,7 @@ def test_user_edit_page_form_pilot(db):
 
 
 def test_secondary_nav_highlights_nested_pages(db):
-    """嵌套页（令牌新增、栏目字典、公开接口说明）应沿用所属分组的二级导航。"""
+    """嵌套页（令牌新增、栏目管理、公开接口说明）应沿用所属分组的二级导航。"""
     import re
 
     admin = OAUser.objects.create(username="__nav_admin__")
@@ -107,7 +107,7 @@ def test_secondary_nav_highlights_nested_pages(db):
 
     for url_name, active_url_name in (
         ("api_token_new", "api_tokens"),
-        ("templates_columns", "templates"),
+        ("columns_list", "columns_list"),
         ("api_docs", "api_tokens"),
     ):
         html = client.get(reverse(url_name)).content.decode("utf-8")

@@ -565,7 +565,7 @@ def build_builtin_docx(kind: str) -> bytes:
 
     title = document.add_paragraph()
     title.alignment = 1
-    run = title.add_run("{sitename} " + ("播出串联单" if kind == "rundown" else "审播单"))
+    run = title.add_run("{sitename} " + ("节目单" if kind == "rundown" else "审播单"))
     run.bold = True
     run.font.size = Pt(16)
 
