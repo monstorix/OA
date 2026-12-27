@@ -180,12 +180,36 @@ def _doc_snapshots(doc_ids, title_prefix: str) -> dict[int, dict]:
             "prefix": prefix,
             "reporter": reporter_display,
             "source": platform["name"],
-            "type": platform["code"],
             "platform": platform["code"],
+            "platform_name": platform["name"],
+            "type_tag": type_tag,
             "ver": doc.row_ver,
             "status": to_int(doc.status, 0),
         }
     return result
+
+
+def item_title_prefix(pattern: str, snapshot: dict | None, column_name: str) -> str:
+    """按条目有效栏目（主栏目）生成打印前缀，不再取稿件分类栏目。
+
+    平台/类型仍来自稿件；自拟条目只有栏目（无平台/类型）。
+    """
+    if not snapshot:
+        return prefix_text(pattern, "", "", column_name or "")
+    return prefix_text(
+        pattern,
+        snapshot.get("platform_name") or snapshot.get("source") or "",
+        snapshot.get("type_tag") or "",
+        column_name or "",
+    )
+
+
+def resolve_item_column(rundown, item) -> str:
+    """单条目主栏目：条目栏目优先，其次整单默认栏目；都没有返回空串。"""
+    col = (getattr(item, "colname", "") or "").strip()
+    if col:
+        return col
+    return (getattr(rundown, "colname", "") or "").strip()
 
 
 def _doc_live_map(doc_ids) -> dict[int, dict]:
@@ -243,16 +267,29 @@ def _head_text(rd: Rundown) -> str:
     return f"{site_name()} 播出串联单"
 
 def _item_rows(rd: Rundown) -> list[dict]:
+    from core import columns as column_service
+
     items = list(RundownItem.objects.filter(rundown_id=rd.id).order_by("sortno", "id"))
+    col_map = column_service.item_column_map([item.id for item in items])
     rows = []
     for item in items:
+        entry = col_map.get(item.id) or {}
+        raw_primary = (entry.get("primary") or item.colname or "").strip()
+        # 主栏目为空时回退整单默认栏目（物化前的历史数据 / 未设栏目条目）
+        primary = raw_primary or (rd.colname or "").strip()
+        columns = list(entry.get("columns") or ([raw_primary] if raw_primary else []))
+        if primary and primary not in columns:
+            columns = [primary] + columns
         rows.append(
             {
                 "id": item.id,
                 "sortno": item.sortno,
                 "item_type": to_int(item.item_type, 1),
                 "doc_id": item.doc_id or 0,
-                "colname": item.colname or "",
+                "colname": primary,
+                "colnames": columns,
+                "columns_csv": "、".join(columns),
+                "replay_of_id": item.replay_of_id or 0,
                 "title": item.title or "",
                 "reporter": item.reporter or "",
                 "duration": item.duration or "",
@@ -299,9 +336,10 @@ def _duration_sum(rows: list[dict]) -> tuple[int, int]:
     return total, bad
 
 def _col_suggestions() -> list[str]:
-    """编排页栏目选项只来自栏目主数据，避免历史手输值继续污染字典。"""
+    """编排页栏目选项只来自启用中的栏目主数据，避免历史手输值/停用栏目污染。"""
     return list(
-        RundownCol.objects.order_by("sortno", "id").values_list("name", flat=True)[:200]
+        RundownCol.objects.filter(enabled=True)
+        .order_by("sortno", "id").values_list("name", flat=True)[:200]
     )
 
 def _parse_export_ids(raw: str | None) -> list[int]:

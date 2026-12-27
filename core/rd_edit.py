@@ -24,6 +24,7 @@ from django.urls import reverse
 
 from django.views.decorators.http import require_POST
 
+from core import columns as column_service
 from core import office_pdf
 from core.forms import (
     RundownAddDocForm,
@@ -221,6 +222,7 @@ def _save_posted_items(request, rd_id: int) -> int:
     now = datetime.now()
     with transaction.atomic():
         items: list[RundownItem] = []
+        posted_columns: dict[int, tuple[str, list[str]]] = {}
         for seq, item_id in enumerate(order, start=1):
             item_form = form.item_form(item_id)
             item_form.is_valid()
@@ -235,10 +237,19 @@ def _save_posted_items(request, rd_id: int) -> int:
                 values["remark"] if f"rn_{item_id}_rem" in request.POST
                 else old.get("remark", "")
             )
+            # 主栏目：留空即清空条目栏目（读取时未设才回落整单默认，不写回对象）
+            primary = (values["colname"] or "").strip()[:50]
+            add_cols = [
+                c.strip()[:50]
+                for c in request.POST.getlist(f"rn_{item_id}_addcol")
+                if (c or "").strip()
+            ]
+            if f"rn_{item_id}_col" in request.POST or f"rn_{item_id}_addcol" in request.POST:
+                posted_columns[item_id] = (primary, add_cols)
             items.append(RundownItem(
                 pk=item_id,
                 rundown_id=rd_id,
-                colname=values["colname"],
+                colname=primary,
                 title=values["title"],
                 reporter=values["reporter"],
                 duration=values["duration"],
@@ -258,6 +269,13 @@ def _save_posted_items(request, rd_id: int) -> int:
                     "sortno", "updated_at",
                 ],
             )
+        for item in items:
+            spec = posted_columns.get(item.pk)
+            if spec is None:
+                continue
+            primary, add_cols = spec
+            names = ([primary] if primary else []) + add_cols
+            column_service.set_item_columns(item, names, primary=primary)
     return saved
 
 def _save_meta_from_post(request, rd_id: int):
@@ -273,6 +291,7 @@ def _save_meta_from_post(request, rd_id: int):
     values = {
         "title": title,
         "colname": colname,
+        "default_column": column_service.get_or_create_column(colname) if colname else None,
         "remark": remark,
         "mod_time": datetime.now(),
     }
@@ -352,6 +371,15 @@ def rd_edit(request, rd_id: int):
                     doc_changed_count += 1
 
     col_names = _col_suggestions()
+    # 停用栏目的历史使用值仍要能显示/保留：把本单已用到的名字并入下拉
+    used_cols = {(rundown.colname or "").strip()}
+    for row in rows:
+        used_cols.update(name for name in (row.get("colnames") or []) if name)
+        if row.get("colname"):
+            used_cols.add(row["colname"])
+    for name in sorted(used_cols - set(col_names)):
+        if name and name != "未设栏目":
+            col_names.append(name)
     group_mode = (request.GET.get("group") or "").strip() == "1"
     row_groups = []
     for row in rows:
@@ -425,6 +453,7 @@ def rd_edit(request, rd_id: int):
         "snapcreated": "已保存当前版本。",
         "finalized": "已定稿并锁定，并保存历史版本。",
         "conflict": "节目单已被他人修改，本次未保存。请刷新页面后重新编辑。",
+        "replayed": "已重播到目标节目单。",
     }
     owner_options = list(
         OAUser.objects.order_by("username").values("id", "username")
@@ -467,11 +496,22 @@ def rd_edit(request, rd_id: int):
         }
         for snap in snapshots
     ]
+    replay_targets = [
+        {
+            "id": other.id,
+            "label": "%s %s" % (
+                other.rdate.strftime("%m-%d") if other.rdate else "",
+                other.title or "未命名节目单",
+            ),
+        }
+        for other in Rundown.objects.exclude(pk=rd_id).order_by("-rdate", "-id")[:80]
+    ]
     return render(
         request,
         "rundown/edit.html",
         {
             "rd": rundown,
+            "replay_targets": replay_targets,
             "rd_date": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
             "list_url": list_url,
             "rows": rows,
@@ -574,6 +614,9 @@ def rd_meta(request, rd_id: int):
         values = {
             "title": form.cleaned_data["title"],
             "colname": colname,
+            "default_column": (
+                column_service.get_or_create_column(colname) if colname else None
+            ),
             "remark": form.cleaned_data["remark"],
             "mod_time": now,
         }
@@ -665,9 +708,14 @@ def rd_apply_col(request, rd_id: int):
     bulk_col_text = (request.POST.get("bulk_colname") or "").strip()
     if bulk_ids and bulk_col_text:
         target_col = "" if bulk_col_text == "__clear__" else bulk_col_text[:50]
+        targets = list(RundownItem.objects.filter(rundown_id=rd_id, id__in=bulk_ids))
+        for item in targets:
+            column_service.set_item_columns(
+                item, [target_col] if target_col else [], primary=target_col
+            )
         RundownItem.objects.filter(
             rundown_id=rd_id, id__in=bulk_ids
-        ).update(colname=target_col, updated_at=now)
+        ).update(updated_at=now)
         _bump_version(rd_id, now)
         return _edit_redirect(rd_id, request, "appcol")
     colname = (
@@ -675,10 +723,10 @@ def rd_apply_col(request, rd_id: int):
         or rundown.colname
     )
     if colname:
-        RundownItem.objects.filter(rundown_id=rd_id).update(
-            colname=colname, updated_at=now
-        )
-        Rundown.objects.filter(pk=rd_id).update(colname=colname, mod_time=now)
+        column_service.apply_column_to_items(rundown, colname)
+        column_service.set_rundown_default(rundown, colname)
+        RundownItem.objects.filter(rundown_id=rd_id).update(updated_at=now)
+        Rundown.objects.filter(pk=rd_id).update(mod_time=now)
         _bump_version(rd_id, now)
     return _edit_redirect(rd_id, request, "appcol")
 
@@ -699,7 +747,7 @@ def rd_add_item(request, rd_id: int):
     form = RundownItemForm(request.POST)
     form.is_valid()
     data = form.cleaned_data
-    colname = data["colname"]
+    colname = (data["colname"] or "").strip()[:50] or (rundown.colname or "").strip()
     max_sort = (
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
@@ -717,6 +765,9 @@ def rd_add_item(request, rd_id: int):
         source=data["source"],
         remark=data["remark"],
         updated_at=now,
+    )
+    column_service.set_item_columns(
+        item, [colname] if colname else [], primary=colname
     )
     _bump_version(rd_id, now)
     return _edit_redirect(rd_id, request, focus=item.id)
@@ -782,11 +833,16 @@ def rd_add_doc(request, rd_id: int):
         RundownItem.objects.filter(rundown_id=rd_id).aggregate(value=Max("sortno"))["value"] or 0
     )
     now = datetime.now()
-    colname = (request.POST.get("colname") or "").strip()[:50]
+    colname = (request.POST.get("colname") or "").strip()[:50] or (
+        rundown.colname or ""
+    ).strip()
     item = _doc_item_from_snapshot(
         rd_id, doc_id, snapshot, max_sort + 1, now, colname=colname
     )
     item.save()
+    column_service.set_item_columns(
+        item, [colname] if colname else [], primary=colname
+    )
     new_version = _bump_version(rd_id, now)
     return JsonResponse(
         {
@@ -835,7 +891,9 @@ def rd_add_docs(request, rd_id: int):
     if not ids:
         return JsonResponse({"ok": False, "msg": "未选择稿件"}, status=400)
     allow_dup = (request.POST.get("allow_dup") or "").strip() == "1"
-    colname = (request.POST.get("colname") or "").strip()[:50]
+    colname = (request.POST.get("colname") or "").strip()[:50] or (
+        rundown.colname or ""
+    ).strip()
     prefix = rd_templates.title_prefix_for_rundown(rundown)
     existing = set(
         RundownItem.objects.filter(rundown_id=rd_id, doc_id__gt=0).values_list(
@@ -882,6 +940,10 @@ def rd_add_docs(request, rd_id: int):
     with transaction.atomic():
         if new_items:
             RundownItem.objects.bulk_create(new_items)
+            for item in new_items:
+                column_service.set_item_columns(
+                    item, [colname] if colname else [], primary=colname
+                )
         if new_items:
             new_version = _bump_version(rd_id, now)
         else:
@@ -1305,3 +1367,65 @@ def rd_save_items(request, rd_id: int):
         return _edit_redirect(rd_id, request, "saved")
     _bump_version(rd_id)
     return _edit_redirect(rd_id, request, "saved")
+
+
+@require_POST
+@login_required
+def rd_replay_item(request, rd_id: int, item_id: int):
+    """把条目重播/再次选用到目标节目单：新建条目并写 replay_of 溯源。
+
+    不改稿件分类栏目、不覆盖原条目；目标节目单已锁定或无权编辑时拒绝。
+    """
+    denied = _editor_area_guard(request)
+    if denied:
+        return denied
+    source = RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).first()
+    if source is None:
+        return JsonResponse({"ok": False, "msg": "来源条目不存在"}, status=404)
+    target_id = to_int(request.POST.get("target_rd"), 0)
+    target = Rundown.objects.filter(pk=target_id).first() if target_id else None
+    if target is None:
+        return JsonResponse({"ok": False, "msg": "目标节目单不存在"}, status=404)
+    if target.locked:
+        return JsonResponse({"ok": False, "msg": "目标节目单已定稿锁定"}, status=423)
+    target_colname = (request.POST.get("colname") or "").strip()[:50] or (
+        target.colname or ""
+    ).strip()
+    max_sort = (
+        RundownItem.objects.filter(rundown_id=target.id)
+        .aggregate(value=Max("sortno"))["value"] or 0
+    )
+    now = datetime.now()
+    item = RundownItem.objects.create(
+        rundown_id=target.id,
+        sortno=max_sort + 1,
+        item_type=source.item_type,
+        doc_id=source.doc_id,
+        colname=target_colname,
+        replay_of_id=source.id,
+        title=source.title,
+        reporter=source.reporter,
+        duration=source.duration,
+        planned_duration_seconds=source.planned_duration_seconds,
+        source=source.source,
+        remark=source.remark,
+        doc_title_snapshot=source.doc_title_snapshot,
+        doc_reporter_snapshot=source.doc_reporter_snapshot,
+        doc_source_snapshot=source.doc_source_snapshot,
+        doc_ver_snapshot=source.doc_ver_snapshot,
+        doc_status_snapshot=source.doc_status_snapshot,
+        updated_at=now,
+    )
+    column_service.set_item_columns(
+        item, [target_colname] if target_colname else [], primary=target_colname
+    )
+    _bump_version(target.id, now)
+    return JsonResponse(
+        {
+            "ok": True,
+            "item_id": item.id,
+            "target_rd": target.id,
+            "url": reverse("rd_edit", args=[target.id]),
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )

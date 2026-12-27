@@ -45,7 +45,8 @@ RUNDOWN_HEADER = [
 
 RUNDOWN_ITEM = [
     TemplateField("i_seq", "序号", "1", "item"),
-    TemplateField("i_colname", "条目栏目", "今日要闻", "item"),
+    TemplateField("i_colname", "主栏目", "今日要闻", "item"),
+    TemplateField("i_columns", "全部栏目（顿号分隔）", "今日要闻、头条", "item"),
     TemplateField("i_title", "标题", "县城新区正式通车", "item"),
     TemplateField("i_reporter", "记者", "张三", "item"),
     TemplateField("i_duration", "时长", "1:20", "item"),

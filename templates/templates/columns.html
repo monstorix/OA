@@ -77,6 +77,9 @@
                 <input class="form-control form-control-sm" type="text" name="name"
                        maxlength="50" value="{{ col.name }}" aria-label="栏目名称" required>
               </form>
+              {% if not col.enabled %}
+                <span class="badge badge-subtle theme-secondary mt-1">已停用</span>
+              {% endif %}
             </td>
             <td class="col-sort-cell">
               <input class="form-control form-control-sm" form="colForm{{ col.id }}"
@@ -94,14 +97,34 @@
                 <div class="form-text theme-warning">方案不存在或已停用，将使用全局默认方案</div>
               {% endif %}
             </td>
-            <td class="col-usage-cell"><span class="badge badge-subtle theme-secondary">{{ col.usage }} 份</span></td>
+            <td class="col-usage-cell">
+              <span class="badge badge-subtle theme-secondary"
+                    title="节目单 {{ col.usage }} 份 · 播出条目 {{ col.usage_items }} 条 · 稿件分类 {{ col.usage_docs }} 篇">{{ col.usage }} 份</span>
+              {% if col.usage_items %}<span class="badge badge-subtle theme-info ms-1" title="按条目栏目统计（含附加栏目）">{{ col.usage_items }} 条</span>{% endif %}
+              {% if col.usage_docs %}<span class="badge badge-subtle theme-info ms-1" title="稿件分类栏目（Tag kind=4）">{{ col.usage_docs }} 篇稿件</span>{% endif %}
+            </td>
             <td class="text-nowrap col-op-cell">
               <div class="list-op-actions">
                 <button class="btn-subtle theme-primary btn-sm" type="submit" form="colForm{{ col.id }}">
                   <i class="bi bi-check-lg me-1" aria-hidden="true"></i>保存
                 </button>
+                {% if col.enabled %}
+                <form method="post" action="{{ post_url }}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="col_disable">
+                  <input type="hidden" name="id" value="{{ col.id }}">
+                  <button class="btn-subtle theme-secondary btn-sm" type="submit">停用</button>
+                </form>
+                {% else %}
+                <form method="post" action="{{ post_url }}" class="d-inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="col_enable">
+                  <input type="hidden" name="id" value="{{ col.id }}">
+                  <button class="btn-subtle theme-secondary btn-sm" type="submit">启用</button>
+                </form>
+                {% endif %}
                 <form method="post" action="{{ post_url }}" class="d-inline"
-                      data-confirm="确认删除栏目「{{ col.name }}」？已建单不会被删除。" data-danger>
+                      data-confirm="确认删除栏目「{{ col.name }}」？被引用时只会停用。" data-danger>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="col_delete">
                   <input type="hidden" name="id" value="{{ col.id }}">

@@ -115,12 +115,288 @@ def save_column(col: RundownCol, *, name: str, sortno: int = 0,
     return col
 
 
+REF_MESSAGES = {
+    "items": "节目单条目",
+    "rundowns": "节目单默认栏目",
+    "docs": "稿件分类",
+    "bindings": "输出绑定",
+}
+
+
+def active_columns():
+    """启用中的栏目，按 sortno 排序（编排/筛选/字典下拉用）。"""
+    return RundownCol.objects.filter(enabled=True).order_by("sortno", "id")
+
+
+def resolve_column(name: str) -> RundownCol | None:
+    clean = (name or "").strip()[:50]
+    if not clean:
+        return None
+    return RundownCol.objects.filter(name=clean).first()
+
+
+def get_or_create_column(name: str) -> RundownCol | None:
+    clean = (name or "").strip()[:50]
+    if not clean:
+        return None
+    col = resolve_column(clean)
+    if col is None:
+        col, _ = ensure_column(clean)
+    return col
+
+
+def item_column_map(item_ids) -> dict[int, dict]:
+    """批量取条目的有效栏目：{item_id: {"primary": 名, "columns": [主, 附...]}}。
+
+    优先读 RundownItemColumn；无关联时回退旧字符串 item.colname（兼容未迁移
+    数据/旧读路径）。返回的 primary 可能为 ""。
+    """
+    from core.models import RundownItem, RundownItemColumn
+
+    ids = [int(i) for i in (item_ids or []) if i]
+    if not ids:
+        return {}
+    result: dict[int, dict] = {}
+    for link in (
+        RundownItemColumn.objects.filter(item_id__in=ids)
+        .select_related("column")
+        .order_by("item_id", "-is_primary", "sortno", "id")
+    ):
+        entry = result.setdefault(link.item_id, {"primary": "", "columns": []})
+        name = link.column.name
+        entry["columns"].append(name)
+        if link.is_primary and not entry["primary"]:
+            entry["primary"] = name
+    # 无关联的旧数据回退字符串列
+    missing = [i for i in ids if i not in result]
+    if missing:
+        for pk, colname in RundownItem.objects.filter(id__in=missing).values_list("id", "colname"):
+            colname = (colname or "").strip()
+            result[pk] = {"primary": colname, "columns": [colname] if colname else []}
+    for entry in result.values():
+        if not entry["primary"] and entry["columns"]:
+            entry["primary"] = entry["columns"][0]
+    return result
+
+
+def item_columns(item) -> list[str]:
+    return list(item_column_map([item.id]).get(item.id, {}).get("columns", []))
+
+
+def item_primary_column(item) -> str:
+    return item_column_map([item.id]).get(item.id, {}).get("primary", "")
+
+
+def set_item_columns(item, names, primary: str | None = None) -> str:
+    """设置条目的栏目（主栏目 + 附加栏目），并同步旧 `item.colname` 镜像。
+
+    - `names` 可含空/重复；`primary` 指定主栏目（缺省取 names 首项）；
+    - 删除旧关联后重建（条目的栏目集合是整体提交的，避免逐项 diff 漏删）；
+    - 返回写入的主栏目名。
+    """
+    from core.models import RundownItemColumn
+
+    cleaned: list[str] = []
+    for raw in names or []:
+        name = (raw or "").strip()[:50]
+        if name and name not in cleaned:
+            cleaned.append(name)
+    top = (primary or "").strip()[:50]
+    if top:
+        cleaned = [top] + [n for n in cleaned if n != top]
+    cols = []
+    for name in cleaned:
+        col = get_or_create_column(name)
+        if col is not None:
+            cols.append(col)
+    with transaction.atomic():
+        RundownItemColumn.objects.filter(item_id=item.id).delete()
+        for index, col in enumerate(cols):
+            RundownItemColumn.objects.create(
+                item_id=item.id, column=col, is_primary=(index == 0), sortno=index,
+            )
+        mirror = cols[0].name if cols else ""
+        if (item.colname or "") != mirror:
+            item.colname = mirror
+            item.save(update_fields=["colname"])
+    return mirror
+
+
+def set_rundown_default(rundown, name: str) -> str:
+    """设置整单默认栏目（default_column + 旧 colname 镜像），不改已有条目。"""
+    from core.models import Rundown
+
+    clean = (name or "").strip()[:50]
+    col = get_or_create_column(clean) if clean else None
+    mirror = col.name if col is not None else ""
+    rd_id = getattr(rundown, "id", rundown)
+    Rundown.objects.filter(pk=rd_id).update(default_column=col, colname=mirror)
+    return mirror
+
+
+def apply_column_to_items(rundown, name: str) -> int:
+    """把栏目显式应用到整单全部条目（替换每个条目的栏目关联）。"""
+    from core.models import RundownItem
+
+    clean = (name or "").strip()[:50]
+    col = get_or_create_column(clean) if clean else None
+    rd_id = getattr(rundown, "id", rundown)
+    item_ids = list(RundownItem.objects.filter(rundown_id=rd_id).values_list("id", flat=True))
+    if not item_ids:
+        return 0
+    from core.models import RundownItemColumn
+
+    with transaction.atomic():
+        RundownItemColumn.objects.filter(item_id__in=item_ids).delete()
+        if col is not None:
+            RundownItemColumn.objects.bulk_create([
+                RundownItemColumn(item_id=i, column=col, is_primary=True, sortno=0)
+                for i in item_ids
+            ])
+        RundownItem.objects.filter(id__in=item_ids).update(colname=(col.name if col else ""))
+    return len(item_ids)
+
+
+def column_usage() -> dict[str, dict]:
+    """栏目使用统计：{栏目名: {"items": 条目数, "rundowns": 节目单数, "docs": 稿件分类数}}。
+
+    - 条目/节目单按 RundownItemColumn 计（节目单数含默认栏目命中）；
+    - 稿件按 DocTag → Tag(kind=4) 计（稿件分类栏目，与播出选用分开统计）。
+    """
+    from collections import defaultdict
+
+    from django.db.models import Count
+
+    from core.models import DocTag, Rundown, RundownItemColumn
+
+    usage: dict[str, dict] = defaultdict(
+        lambda: {"items": 0, "rundowns": 0, "docs": 0}
+    )
+    item_counts = (
+        RundownItemColumn.objects.values("column__name")
+        .annotate(n=Count("item_id", distinct=True))
+    )
+    for row in item_counts:
+        usage[row["column__name"]]["items"] = int(row["n"])
+    rd_sets: dict[str, set] = defaultdict(set)
+    for col_name, rd_id in RundownItemColumn.objects.values_list(
+        "column__name", "item__rundown_id"
+    ):
+        rd_sets[col_name].add(rd_id)
+    for rd_name, rd_id in Rundown.objects.exclude(default_column__isnull=True).values_list(
+        "default_column__name", "id"
+    ):
+        rd_sets[rd_name].add(rd_id)
+    for col_name, set_ids in rd_sets.items():
+        usage[col_name]["rundowns"] = len(set_ids)
+    doc_counts = (
+        DocTag.objects.filter(tag__kind=4)
+        .values("tag__name")
+        .annotate(n=Count("doc_id", distinct=True))
+    )
+    for row in doc_counts:
+        usage[row["tag__name"]]["docs"] = int(row["n"])
+    return dict(usage)
+
+
+def column_references(col: RundownCol) -> dict[str, int]:
+    """统计栏目被哪些业务引用（删除前检查）。"""
+    from core.models import DocTag, OutputBinding, Rundown, RundownItemColumn
+
+    return {
+        "items": RundownItemColumn.objects.filter(column_id=col.id).count(),
+        "rundowns": Rundown.objects.filter(default_column_id=col.id).count()
+        + Rundown.objects.filter(colname=col.name).exclude(default_column_id=col.id).count(),
+        "docs": DocTag.objects.filter(tag_id=col.tag_id).count() if col.tag_id else 0,
+        "bindings": OutputBinding.objects.filter(column_id=col.id).count(),
+    }
+
+
+def rundown_column_q(name: str):
+    """节目单栏目筛选 Q：默认栏目 ∪ 条目栏目（含旧字符串回退，避免漏筛多栏目单）。"""
+    from django.db.models import Q
+
+    from core.models import RundownItem, RundownItemColumn
+
+    clean = (name or "").strip()[:50]
+    linked = RundownItemColumn.objects.filter(column__name=clean).values(
+        "item__rundown_id"
+    )
+    legacy = RundownItem.objects.filter(colname=clean).values("rundown_id")
+    return (
+        Q(default_column__name=clean)
+        | Q(colname=clean)
+        | Q(pk__in=linked)
+        | Q(pk__in=legacy)
+    )
+
+
+def rundown_columns_map(rundown_ids) -> dict[int, list[str]]:
+    """每份节目单的栏目名列表（默认栏目在前，随后条目栏目去重）。
+
+    用于列表「主栏目 + N」、导出/API 的 columns 字段。
+    """
+    from core.models import Rundown, RundownItem, RundownItemColumn
+
+    ids = [int(i) for i in (rundown_ids or []) if i]
+    if not ids:
+        return {}
+    result: dict[int, list[str]] = {i: [] for i in ids}
+
+    def add(rd_id: int, name: str) -> None:
+        name = (name or "").strip()
+        if name and name not in result[rd_id]:
+            result[rd_id].append(name)
+
+    for rd_id, default_name, mirror in Rundown.objects.filter(id__in=ids).values_list(
+        "id", "default_column__name", "colname"
+    ):
+        add(rd_id, default_name or mirror)
+    linked_items: set[int] = set()
+    for item_id, rd_id, col_name in RundownItemColumn.objects.filter(
+        item__rundown_id__in=ids
+    ).values_list("item_id", "item__rundown_id", "column__name"):
+        linked_items.add(item_id)
+        add(rd_id, col_name)
+    # 旧数据无关联行：回退条目字符串 colname
+    for item_id, rd_id, col_name in RundownItem.objects.filter(
+        rundown_id__in=ids
+    ).exclude(colname="").values_list("id", "rundown_id", "colname"):
+        if item_id not in linked_items:
+            add(rd_id, col_name)
+    return result
+
+
 @transaction.atomic
-def delete_column(col: RundownCol) -> None:
-    """删除栏目字典项；若 Tag(kind=4) 已被稿件引用则保留标签本身。"""
+def delete_column(col: RundownCol) -> str:
+    """删除栏目字典项。
+
+    有引用时转而停用（enabled=False，保留 Tag 供历史稿件/节目单展示）；
+    完全未被引用才物理删除，并清理没有稿件引用的同名 Tag(kind=4)。
+    返回 "disabled" 或 "deleted"。
+    """
     from core.models import DocTag
 
+    refs = column_references(col)
+    if any(refs.values()):
+        col.enabled = False
+        col.save(update_fields=["enabled"])
+        return "disabled"
     tag = col.tag
     col.delete()
     if tag is not None and not DocTag.objects.filter(tag_id=tag.id).exists():
         tag.delete()
+    return "deleted"
+
+
+def disable_column(col: RundownCol) -> None:
+    """停用栏目（保留主数据与关联，编排页不再作为可选项出现）。"""
+    if col.enabled:
+        col.enabled = False
+        col.save(update_fields=["enabled"])
+
+
+def enable_column(col: RundownCol) -> None:
+    if not col.enabled:
+        col.enabled = True
+        col.save(update_fields=["enabled"])

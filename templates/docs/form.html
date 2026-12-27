@@ -381,8 +381,8 @@
         {% if not is_new and can_use_rundown %}
           <div class="card card-body doc-rundown-card">
             <div class="doc-rundown-head d-flex flex-wrap align-items-center gap-2">
-              <h2 class="h6 mb-0">节目单</h2>
-              <span class="badge badge-subtle theme-secondary doc-rundown-count{% if not doc_rundowns %} d-none{% endif %}">{{ doc_rundowns|length }} 份</span>
+              <h2 class="h6 mb-0">节目单选用记录</h2>
+              <span class="badge badge-subtle theme-secondary doc-rundown-count{% if not doc_rundowns %} d-none{% endif %}">共选用 {{ doc_rundowns|length }} 次</span>
               <span class="small fg-3 doc-rundown-empty{% if doc_rundowns %} d-none{% endif %}">尚未加入</span>
               {% if can_edit_rundown %}
                 <button type="button" class="btn-outline theme-secondary btn-sm ms-auto" id="docRdAddOpen"
@@ -402,10 +402,92 @@
                     <span class="doc-rundown-title" title="{{ item.title }}">{{ item.title }}</span>
                   {% endif %}
                   {% if item.colname %}<span class="doc-rundown-col">{{ item.colname }}</span>{% endif %}
+                  {% for c in item.columns %}{% if c != item.colname %}<span class="badge badge-subtle theme-info">{{ c }}</span>{% endif %}{% endfor %}
+                  {% if item.replay %}<span class="badge badge-subtle theme-secondary" title="重播自其他节目单的条目">重播</span>{% endif %}
+                  {% if can_edit_rundown %}
+                    <button type="button" class="btn-subtle theme-secondary btn-sm doc-rd-replay-btn ms-auto"
+                            data-replay-url="{% url 'rd_replay_item' item.id item.item_id %}"
+                            data-label="{{ item.rdate }} {{ item.title }}"
+                            title="再次选用到其他节目单（新建条目并记录重播来源）">再次选用</button>
+                  {% endif %}
                 </li>
               {% endfor %}
             </ul>
           </div>
+        {% endif %}
+        {% if can_edit_rundown and doc_id and doc_rundowns %}
+          {# 注意：此处位于主表单内部，不能再嵌套 <form>；用 JS 手工组装 FormData 提交 #}
+          <dialog class="dialog" id="docReplayDialog" aria-labelledby="docReplayLabel">
+            <div id="docReplayForm" data-replay-url="">
+              <div class="dialog-header">
+                <h2 class="dialog-title h5" id="docReplayLabel">再次选用到其他节目单</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+              </div>
+              <div class="dialog-body">
+                <p class="small fg-3 mb-3" id="docReplayHint"></p>
+                <div class="mb-3">
+                  <label class="form-label" for="docReplayTarget">目标节目单</label>
+                  <select class="form-control form-control-sm" id="docReplayTarget" name="target_rd" required>
+                    <option value="">选择目标节目单…</option>
+                    {% for t in replay_targets %}<option value="{{ t.id }}">{{ t.label }}</option>{% endfor %}
+                  </select>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label" for="docReplayCol">目标栏目（留空随目标节目单默认栏目）</label>
+                  <select class="form-control form-control-sm" id="docReplayCol" name="colname">
+                    <option value="">目标节目单默认栏目</option>
+                    {% for name in replay_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+                  </select>
+                </div>
+              </div>
+              <div class="dialog-footer">
+                <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
+                <button type="button" class="btn-solid theme-primary btn-sm" id="docReplaySubmit">确认选用</button>
+              </div>
+            </div>
+          </dialog>
+          <script>
+            (function () {
+              var dlg = document.getElementById('docReplayDialog');
+              var box = document.getElementById('docReplayForm');
+              var hint = document.getElementById('docReplayHint');
+              var submitBtn = document.getElementById('docReplaySubmit');
+              if (!dlg || !box) { return; }
+              document.addEventListener('click', function (e) {
+                var btn = e.target.closest ? e.target.closest('.doc-rd-replay-btn') : null;
+                if (!btn) { return; }
+                box.setAttribute('data-replay-url', btn.getAttribute('data-replay-url') || '');
+                if (hint) { hint.textContent = '来源：' + (btn.getAttribute('data-label') || ''); }
+                if (!dlg.open) { dlg.showModal(); }
+              });
+              if (!submitBtn) { return; }
+              submitBtn.addEventListener('click', function () {
+                var targetSel = document.getElementById('docReplayTarget');
+                var colSel = document.getElementById('docReplayCol');
+                if (!targetSel || !targetSel.value) {
+                  if (window.uiToast) { uiToast('请选择目标节目单', 'is-warning'); }
+                  return;
+                }
+                var data = new FormData();
+                data.set('target_rd', targetSel.value);
+                data.set('colname', colSel ? colSel.value : '');
+                var token = document.querySelector('input[name=csrfmiddlewaretoken]');
+                data.set('csrfmiddlewaretoken', token ? token.value : '');
+                fetch(box.getAttribute('data-replay-url'), {
+                  method: 'POST', body: data, credentials: 'same-origin'
+                }).then(function (r) { return r.json(); }).then(function (res) {
+                  if (res && res.ok) {
+                    if (dlg.open) { dlg.close(); }
+                    window.location.href = res.url || window.location.href;
+                  } else if (window.uiToast) {
+                    uiToast((res && res.msg) || '操作失败', 'is-danger');
+                  }
+                }).catch(function () {
+                  if (window.uiToast) { uiToast('网络异常，请重试', 'is-danger'); }
+                });
+              });
+            })();
+          </script>
         {% endif %}
           </div>
         </dialog>

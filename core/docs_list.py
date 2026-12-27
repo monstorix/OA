@@ -111,6 +111,7 @@ def doc_list(request):
     status_filter = status_raw if status_raw in ("0", "1", "2") else ""
     rd_raw = (request.GET.get("rd") or "").strip()
     rd_filter = rd_raw if rd_raw in ("0", "1") else ""
+    col_filter = (request.GET.get("col") or "").strip()[:50]
     queryset = (Doc.objects.select_related("platform")
                 .filter(doc_scope.list_filter_q(user, list_scope))
                 .defer("content", "plain"))
@@ -138,6 +139,13 @@ def doc_list(request):
             queryset = queryset.filter(id__in=linked_ids)
         else:
             queryset = queryset.exclude(id__in=linked_ids)
+    if col_filter:
+        # 栏目筛选：稿件分类栏目（Tag kind=4），与播出选用栏目分开
+        queryset = queryset.filter(
+            id__in=DocTag.objects.filter(
+                tag__kind=Tag.KIND_COLUMN, tag__name=col_filter
+            ).values("doc_id")
+        )
 
     reporter_name = Subquery(
         OAUser.objects.filter(pk=OuterRef("reporter_id")).values("username")[:1]
@@ -290,6 +298,8 @@ def doc_list(request):
         base_params.append("status=%s" % status_filter)
     if rd_filter:
         base_params.append("rd=%s" % rd_filter)
+    if col_filter:
+        base_params.append("col=%s" % col_filter)
     filter_qs = ("&".join(base_params) + "&") if base_params else ""
     sort_params = list(base_params)
     if sort_key:
@@ -317,6 +327,8 @@ def doc_list(request):
         }[pool_filter])
     if rd_filter:
         filter_bits.append("节目单：%s" % ("已入节目单" if rd_filter == "1" else "未入节目单"))
+    if col_filter:
+        filter_bits.append("栏目：%s" % col_filter)
     filter_note = " / ".join(filter_bits)
     filter_count = len(filter_bits)
 
@@ -375,6 +387,11 @@ def doc_list(request):
             "review_reject_presets": review_service.reject_presets(),
             "status_filter": status_filter,
             "rd_filter": rd_filter,
+            "col_filter": col_filter,
+            "col_filter_options": list(
+                Tag.objects.filter(kind=Tag.KIND_COLUMN).order_by("id")
+                .values_list("name", flat=True)
+            ),
             "sort_key": sort_key,
             "sort_dir": sort_dir,
             "current_sort": current_sort,
@@ -416,7 +433,7 @@ def doc_batch_tag(request):
     apply_platform = chosen_platform is not None
     next_url = form.cleaned_data["next"]
     tag = Tag.objects.filter(pk=tag_id).first() if tag_id else None
-    tag_valid = tag is not None and to_int(tag.kind, 3) in (2, 3)
+    tag_valid = tag is not None and to_int(tag.kind, 3) in (2, 3, 4)
     if not ids or (not tag_valid and not apply_platform) or (tag is not None and not tag_valid):
         separator = "&" if "?" in next_url else "?"
         return redirect(f"{next_url}{separator}tagged=bad")

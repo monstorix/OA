@@ -252,9 +252,17 @@ def test_column_service_syncs_kind4_tag(editor_client, db):
     rd.refresh_from_db()
     item.refresh_from_db()
     assert rd.colname == "栏目乙" and item.colname == "栏目乙"
-    column_service.delete_column(col)
-    assert not RundownCol.objects.filter(name="栏目乙").exists()
-    assert not Tag.objects.filter(name="栏目乙", kind=4).exists()
+    # 有引用时删除改为停用（默认值 6）：保留主数据与 Tag，历史单据/稿件仍可展示
+    outcome = column_service.delete_column(col)
+    assert outcome == "disabled"
+    col.refresh_from_db()
+    assert col.enabled is False and col.name == "栏目乙"
+    assert Tag.objects.filter(name="栏目乙", kind=4).exists()
+    # 完全未引用的空栏目才物理删除并清理同名 Tag
+    empty, _ = column_service.ensure_column("空栏目", template_code="")
+    assert column_service.delete_column(empty) == "deleted"
+    assert not RundownCol.objects.filter(name="空栏目").exists()
+    assert not Tag.objects.filter(name="空栏目", kind=4).exists()
 
 
 def test_list_is_global_and_filters_by_date_and_keyword(editor_client, db):

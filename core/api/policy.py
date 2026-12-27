@@ -315,7 +315,12 @@ class TokenVisibilityPolicy(VisibilityPolicy):
         ids = rundowns.get("ids") or []
         condition = None
         if colnames:
-            condition = Q(colname__in=colnames)
+            from core import columns as column_service
+
+            # 默认栏目 ∪ 条目栏目（含旧字符串回退），多栏目节目单不越权也不漏筛
+            for name in colnames:
+                cond = column_service.rundown_column_q(name)
+                condition = cond if condition is None else (condition | cond)
         if ids:
             condition = (condition | Q(id__in=ids)) if condition is not None else Q(id__in=ids)
         return queryset.filter(condition) if condition is not None else queryset.none()
@@ -340,12 +345,14 @@ class TokenVisibilityPolicy(VisibilityPolicy):
         rundowns = self.data["rundowns"]
         if rundowns.get("mode") != "restricted":
             return queryset
+        from core import columns as column_service
+
         allowed = set(rundowns.get("colnames") or [])
-        allowed.update(
-            self.filter_rundowns(Rundown.objects.all())
-            .exclude(colname="")
-            .values_list("colname", flat=True)
+        visible_ids = list(
+            self.filter_rundowns(Rundown.objects.all()).values_list("id", flat=True)
         )
+        for names in column_service.rundown_columns_map(visible_ids).values():
+            allowed.update(names)
         if not allowed:
             return queryset.none()
         return queryset.filter(name__in=allowed)

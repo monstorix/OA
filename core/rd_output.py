@@ -19,6 +19,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
+from core import columns as column_service
 from core import office_pdf
 from core.common import SAFE_FILENAME, parse_date, to_int
 from core.print_corrections import (
@@ -326,7 +327,7 @@ def rd_export(request):
         if end is not None:
             queryset = queryset.filter(rdate__lte=end)
         if col_filter:
-            queryset = queryset.filter(colname=col_filter)
+            queryset = queryset.filter(column_service.rundown_column_q(col_filter))
         if kw_filter:
             queryset = queryset.filter(
                 Q(title__icontains=kw_filter)

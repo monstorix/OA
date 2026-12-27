@@ -18,6 +18,7 @@ from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
+from core import columns as column_service
 from core import doclist, htmlsan, platforms as platform_service, rd_common, search_index, wechat_themes
 from core.api import (
     SCOPE_DOCS_READ,
@@ -325,7 +326,9 @@ def rundowns_list(request):
 
     col = (request.GET.get("col") or "").strip()[:50]
     if col:
-        qs = qs.filter(colname=col)
+        from core import columns as column_service
+
+        qs = qs.filter(column_service.rundown_column_q(col))
 
     status = opt_int_param(request, "status")
     if status is not None:
@@ -344,6 +347,9 @@ def rundowns_list(request):
     offset = (page - 1) * page_size
     rows = list(qs[offset:offset + page_size])
     counts = rd_common._item_counts([row.id for row in rows])
+    from core import columns as column_service
+
+    columns_map = column_service.rundown_columns_map([row.id for row in rows])
     items = [
         {
             "id": row.id,
@@ -353,6 +359,7 @@ def rundowns_list(request):
             "status_key": rd_common.RUNDOWN_STATUS_KEYS.get(int(row.status or 0), "draft"),
             "locked": bool(row.locked),
             "colname": row.colname or "",
+            "columns": columns_map.get(row.id, []),
             "owner": row.owner_name or "",
             "item_count": counts.get(row.id, 0),
             "updated_at": fmt_datetime(row.mod_time or row.create_time),
@@ -388,6 +395,8 @@ def rundown_detail(request, rundown_id: int):
             "item_type": row["item_type"],
             "doc_id": row["doc_id"],
             "colname": row["colname"],
+            "columns": row.get("colnames") or ([row["colname"]] if row["colname"] else []),
+            "replay_of_id": row.get("replay_of_id") or 0,
             "title": row["title"],
             "display_title": row["title"],
             "reporter": row["reporter"],
@@ -417,6 +426,7 @@ def rundown_detail(request, rundown_id: int):
             "status_key": rd_common.RUNDOWN_STATUS_KEYS.get(int(rundown.status or 0), "draft"),
             "locked": bool(rundown.locked),
             "colname": rundown.colname or "",
+            "columns": column_service.rundown_columns_map([rundown.id]).get(rundown.id, []),
             "owner": rundown.owner_name or "",
             "remark": rundown.remark or "",
             "updated_at": fmt_datetime(rundown.mod_time or rundown.create_time),

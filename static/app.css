@@ -3375,7 +3375,7 @@ textarea:focus-visible,
   /* 栏目字典：名称/模板方案弹性，排序/使用中/操作固定 */
   .columns-table th:nth-child(2), .columns-table td:nth-child(2) { width: 5rem; }
   .columns-table th:nth-child(4), .columns-table td:nth-child(4) { width: 5.5rem; text-align: right; }
-  .columns-table th:nth-child(5), .columns-table td:nth-child(5) { width: 10.5rem; text-align: right; white-space: nowrap; }
+  .columns-table th:nth-child(5), .columns-table td:nth-child(5) { width: 13.5rem; text-align: right; white-space: nowrap; }
   .columns-table .col-name-cell, .columns-table .col-tpl-cell { min-width: 0; }
   .columns-table .col-name-cell .form-control, .columns-table .col-tpl-cell .form-control { min-width: 0; width: 100%; }
 

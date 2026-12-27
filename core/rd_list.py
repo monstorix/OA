@@ -22,6 +22,7 @@ from django.urls import reverse
 
 from django.views.decorators.http import require_POST
 
+from core import columns as column_service
 from core import office_pdf, rbac
 from core.doclist import collaborator_map, tag_map
 
@@ -80,7 +81,7 @@ def rd_list(request):
     if date_to is not None:
         queryset = queryset.filter(rdate__lte=date_to)
     if col_filter:
-        queryset = queryset.filter(colname=col_filter)
+        queryset = queryset.filter(column_service.rundown_column_q(col_filter))
     if status_filter:
         queryset = queryset.filter(status=int(status_filter))
 
@@ -112,12 +113,17 @@ def rd_list(request):
         for value, label, tone, icon in RUNDOWN_STATUS_OPTIONS
     }
 
-    rows = [
-        {
+    columns_map = column_service.rundown_columns_map([row.id for row in page_rows])
+    rows = []
+    for row in page_rows:
+        rd_columns = columns_map.get(row.id, [])
+        rows.append({
             "id": row.id,
             "date": row.rdate.strftime("%Y-%m-%d") if row.rdate else "",
             "title": row.title or "",
-            "colname": row.colname or "",
+            "colname": (row.colname or (rd_columns[0] if rd_columns else "")),
+            "columns": rd_columns,
+            "extra_columns": max(0, len(rd_columns) - 1),
             "status": int(row.status or 0),
             "status_label": status_map.get(int(row.status or 0), status_map[0])["label"],
             "status_tone": status_map.get(int(row.status or 0), status_map[0])["tone"],
@@ -128,9 +134,7 @@ def rd_list(request):
             "owner": row.owner_name or row.creator_name or "",
             "created": row.create_time.strftime("%Y-%m-%d %H:%M") if row.create_time else "",
             "modified": row.mod_time.strftime("%Y-%m-%d %H:%M") if row.mod_time else "",
-        }
-        for row in page_rows
-    ]
+        })
 
     msg_map = {
         "created": "节目单已创建。",
@@ -154,6 +158,10 @@ def rd_list(request):
     page_params = base_params + [("sort", sort_key), ("dir", sort_dir)]
     page_base = "?" + urlencode(page_params) + "&page="
 
+    col_names = list(_col_suggestions())
+    for name in column_service.column_usage().keys():
+        if name and name not in col_names:
+            col_names.append(name)
     return render(
         request,
         "rundown/list.html",
@@ -187,7 +195,7 @@ def rd_list(request):
                 }
                 for t in output_templates_for(source_kinds("rundown"), "docx")
             ],
-            "col_names": _col_suggestions(),
+            "col_names": col_names,
             "template_options": rd_templates.profile_options(),
             "odf_available": office_pdf.available(),
             "msg": msg,
@@ -220,6 +228,9 @@ def rd_create(request):
         create_time=now,
         remark=remark,
         colname=colname,
+        default_column=(
+            column_service.get_or_create_column(colname) if colname else None
+        ),
         template_code=template_code,
     )
     url = f"/rundown/{rundown.id}/edit/"
@@ -384,7 +395,7 @@ def rd_options(request):
     if date_to is not None:
         queryset = queryset.filter(rdate__lte=date_to)
     if col_filter:
-        queryset = queryset.filter(colname=col_filter)
+        queryset = queryset.filter(column_service.rundown_column_q(col_filter))
     rundowns = list(queryset.order_by("-rdate", "-id")[:50])
     counts = _item_counts([row.id for row in rundowns])
     return JsonResponse(
@@ -447,7 +458,9 @@ def rd_append_docs(request):
             json_dumps_params={"ensure_ascii": False},
         )
 
-    colname = (request.POST.get("colname") or "").strip()[:50]
+    colname = (request.POST.get("colname") or "").strip()[:50] or (
+        rundown.colname or ""
+    ).strip()
     position = (request.POST.get("position") or "end").strip()
     position = position if position in ("end", "top") else "end"
     prefix = rd_templates.title_prefix_for_rundown(rundown)
@@ -524,6 +537,11 @@ def rd_append_docs(request):
                         RundownItem.objects.filter(pk=old.pk).update(sortno=offset)
             else:
                 RundownItem.objects.bulk_create(new_items)
+        if new_items:
+            for item in new_items:
+                column_service.set_item_columns(
+                    item, [colname] if colname else [], primary=colname
+                )
         if added:
             Rundown.objects.filter(pk=rd_id).update(
                 mod_time=now, version=F("version") + 1

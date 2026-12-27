@@ -218,7 +218,9 @@
                   <div class="doc-list-chips">
                     <span class="badge badge-subtle theme-{{ row.status_tone }}"><i class="bi {{ row.status_icon }} me-1" aria-hidden="true"></i>{{ row.status_label }}{% if row.locked %}<i class="bi bi-lock-fill ms-1" title="已定稿锁定" aria-label="已锁定"></i>{% endif %}</span>
                     {% if row.colname %}
-                      <span class="badge badge-subtle theme-secondary"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
+                      <span class="badge badge-subtle theme-secondary"
+                            title="{% for c in row.columns %}{{ c }}{% if not forloop.last %}、{% endif %}{% endfor %}"><i class="bi bi-bookmark me-1" aria-hidden="true"></i>{{ row.colname }}</span>
+                      {% if row.extra_columns %}<span class="badge badge-subtle theme-info" title="另有 {{ row.extra_columns }} 个附加栏目（来自条目）">+{{ row.extra_columns }}</span>{% endif %}
                     {% else %}
                       <span class="badge badge-subtle theme-secondary">未设栏目</span>
                     {% endif %}
@@ -388,7 +390,7 @@
           <input class="form-control form-control-sm" id="rdNewDate" type="date" name="rdate" value="{{ today }}" required>
         </div>
         <div class="col-6">
-          <label class="form-label" for="rdColIn">整单栏目（可留空）</label>
+          <label class="form-label" for="rdColIn">默认栏目（可留空）</label>
           <select class="form-control form-control-sm" name="colname" id="rdColIn">
             <option value="">未设栏目</option>
             {% for name in col_names %}

@@ -1195,7 +1195,7 @@ const tagKind = (t) => (t && typeof t.kind === 'number' ? t.kind : 3);
 const isTypeTag = (t) => tagKind(t) === KIND_TYPE;
 const isColumnTag = (t) => tagKind(t) === KIND_COLUMN;
 const tagIcon = (t) => (isTypeTag(t) ? 'bi-tag' : isColumnTag(t) ? 'bi-bookmark' : 'bi-hash');
-const tagKindLabel = (t) => (isTypeTag(t) ? '类型标签' : isColumnTag(t) ? '栏目标签' : '专栏标签');
+const tagKindLabel = (t) => (isTypeTag(t) ? '类型标签' : isColumnTag(t) ? '稿件栏目分类' : '专栏标签');
 
 // 平台变更时同步隐藏域与选中态，供打印/导出与视觉取用；值使用平台字符串编码。
 const docTypeVal = document.getElementById('docTypeVal');
@@ -1291,7 +1291,7 @@ const renderTagList = (kwRaw) => {
   // 分组呈现：类型（单选）、栏目（多选）、专栏（多选）分开，避免混淆长期栏目与短期专栏
   const groups = [
     { label: '类型（单选）', list: items.filter(isTypeTag), type: true, kind: KIND_TYPE },
-    { label: '栏目（可多选）', list: items.filter(isColumnTag), type: false, kind: KIND_COLUMN },
+    { label: '稿件栏目分类（可多选）', list: items.filter(isColumnTag), type: false, kind: KIND_COLUMN },
     { label: '专栏（可多选）', list: items.filter((t) => !isTypeTag(t) && !isColumnTag(t)), type: false, kind: 3 },
   ];
   let shown = 0;
@@ -1307,7 +1307,7 @@ const renderTagList = (kwRaw) => {
       chip.type = 'button';
       chip.className = 'badge app-badge-tint tag-cand d-inline-flex align-items-center gap-1 me-1 mb-1';
       chip.style.setProperty('--app-tint-base', t.color);
-      chip.title = g.type ? '设为类型标签（将替换当前类型标签）' : (g.kind === KIND_COLUMN ? '加入栏目标签' : '加入专栏标签');
+      chip.title = g.type ? '设为类型标签（将替换当前类型标签）' : (g.kind === KIND_COLUMN ? '加入稿件栏目分类' : '加入专栏标签');
       const icon = document.createElement('i');
       icon.className = 'bi ' + (g.type ? 'bi-tag' : (g.kind === KIND_COLUMN ? 'bi-bookmark' : 'bi-hash'));
       icon.setAttribute('aria-hidden', 'true');

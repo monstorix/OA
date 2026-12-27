@@ -36,7 +36,7 @@ from core.doclist import fmt_datetime as _fmt_datetime
 
 from core.models import (
     Doc, DocEditTabLock, DocReporter, DocRevision, DocReview, DocTag, OAUser,
-    RundownItem, Tag,
+    Rundown, RundownItem, Tag,
 )
 from core.tagconfig import tag_color as _tag_color
 from core.common import to_int, user_exists
@@ -649,23 +649,53 @@ def doc_edit(request, doc_id: int = 0):
     can_edit_rundown = _rbac.has_perm(user, "rundown.edit")
     doc_rundowns = []
     if doc_id and can_use_rundown:
-        for link in (
+        from core import columns as column_service
+
+        links = list(
             RundownItem.objects.filter(doc_id=doc_id)
             .select_related("rundown")
             .order_by("-rundown__rdate", "-rundown_id", "sortno", "id")
-        ):
+        )
+        col_map = column_service.item_column_map([link.id for link in links])
+        for link in links:
             rd = link.rundown
+            entry = col_map.get(link.id) or {}
+            cols = list(entry.get("columns") or [])
+            primary = entry.get("primary") or link.colname or rd.colname or ""
+            if primary and primary not in cols:
+                cols.insert(0, primary)
             doc_rundowns.append(
                 {
                     "id": rd.id,
+                    "item_id": link.id,
                     "rdate": rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "",
                     "title": rd.title or "未命名串联单",
-                    "colname": link.colname or rd.colname or "",
-                    "sortno": link.sortno,
+                    "colname": primary,
+                    "columns": cols,
+                    "replay": bool(link.replay_of_id),
+                    "pos": int(link.sortno or 0),
                     "url": reverse("rd_edit", args=[rd.id]) if can_edit_rundown else "",
                 }
             )
     doc_rundown_ids = [item["id"] for item in doc_rundowns]
+    replay_targets = []
+    replay_columns = []
+    if can_edit_rundown and doc_id:
+        replay_targets = [
+            {
+                "id": other.id,
+                "label": "%s %s" % (
+                    other.rdate.strftime("%m-%d") if other.rdate else "",
+                    other.title or "未命名节目单",
+                ),
+            }
+            for other in Rundown.objects.order_by("-rdate", "-id")[:80]
+        ]
+        from core import columns as column_service
+
+        replay_columns = list(
+            column_service.active_columns().values_list("name", flat=True)
+        )
     review_err_code = (request.GET.get("review_err") or "").strip()
     review_err_msg = review_service.ERROR_MESSAGES.get(review_err_code, "")
     review_ok_code = (request.GET.get("review_ok") or "").strip()
@@ -711,6 +741,8 @@ def doc_edit(request, doc_id: int = 0):
             "can_edit_rundown": can_edit_rundown,
             "doc_rundowns": doc_rundowns,
             "doc_rundown_ids": doc_rundown_ids,
+            "replay_targets": replay_targets,
+            "replay_columns": replay_columns,
             "review_reject_presets": review_service.reject_presets(),
             "next_url": request.get_full_path(),
             "submit_time": submit_time,

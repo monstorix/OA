@@ -139,7 +139,13 @@ def raw_profile_codes(rundown: Rundown) -> list[str]:
         codes.append(binding.profile_code.strip())
     col_name = (getattr(rundown, "colname", "") or "").strip()
     col = None
-    if col_name:
+    default_col_id = getattr(rundown, "default_column_id", None)
+    if default_col_id:
+        col = (
+            RundownCol.objects.filter(pk=default_col_id)
+            .only("id", "template_code").first()
+        )
+    if col is None and col_name:
         col = RundownCol.objects.filter(name=col_name).only("id", "template_code").first()
     if col is not None:
         col_binding = get_column_binding(col)

@@ -17,6 +17,7 @@ from core.rd_common import (
     _duration_human,
     _duration_sum,
     _item_rows,
+    item_title_prefix,
 )
 from core.siteconfig import site_name
 
@@ -72,25 +73,26 @@ def build_header(rd, rows: list[dict], *, head_overrides: dict | None = None) ->
     return header
 
 
-def _display_title(rd, row: dict, snapshots: dict[int, dict]) -> tuple[str, str]:
+def _display_title(rd, row: dict, snapshots: dict[int, dict],
+                   prefix: str = "") -> tuple[str, str]:
     """返回 (展示标题, 打印标题)。
 
-    展示标题来自业务字段；旧数据若仍带打印前缀（等于快照的 prefix+原题），
-    这里也做一次安全剥离，避免迁移遗漏时打印双前缀。
+    ``prefix`` 由条目主栏目生成（不再取稿件分类标签）；旧数据若标题里仍带
+    打印前缀（等于 prefix+原题），做一次安全剥离，避免迁移遗漏时打印双前缀。
     """
     doc_id = to_int(row.get("doc_id"), 0)
     item_type = to_int(row.get("item_type"), 1)
     snapshot = snapshots.get(doc_id) if doc_id else None
     title = (row.get("title") or "").strip()
-    prefix = (snapshot or {}).get("prefix") or ""
+    effective_prefix = prefix or (snapshot or {}).get("prefix") or ""
     raw_title = (snapshot or {}).get("raw_title") or ""
     if item_type == 0 and snapshot:
         if not title:
             title = raw_title
-        elif prefix and title == prefix + raw_title:
+        elif effective_prefix and title == effective_prefix + raw_title:
             title = raw_title
-    if item_type == 0 and doc_id and prefix:
-        print_title = title if title.startswith(prefix) else prefix + title
+    if item_type == 0 and doc_id and effective_prefix:
+        print_title = title if title.startswith(effective_prefix) else effective_prefix + title
     else:
         print_title = title
     return title, print_title
@@ -107,20 +109,25 @@ def build_items(
     if full_col is None:
         full_col = rd.colname or ""
     doc_ids = [row["doc_id"] for row in rows if to_int(row.get("doc_id"), 0)]
-    prefix = rd_templates.title_prefix_for_rundown(rd)
-    snapshots = _doc_snapshots(doc_ids, prefix) if doc_ids else {}
+    prefix_pattern = rd_templates.title_prefix_for_rundown(rd)
+    snapshots = _doc_snapshots(doc_ids, prefix_pattern) if doc_ids else {}
     doc_metas = assemble.doc_meta_map(doc_ids) if doc_ids else {}
     empty_doc_item = assemble.doc_item_tokens({})
     items: list[dict[str, str]] = []
     for seq, row in enumerate(rows, start=1):
         doc_id = to_int(row.get("doc_id"), 0)
         snapshot = snapshots.get(doc_id) if doc_id else None
-        display_title, print_title = _display_title(rd, row, snapshots)
+        colname = (row.get("colname") or full_col or "").strip()
+        colnames = list(row.get("colnames") or [])
+        if not colnames and colname:
+            colnames = [colname]
+        prefix = item_title_prefix(prefix_pattern, snapshot, colname) if doc_id else ""
+        display_title, print_title = _display_title(rd, row, snapshots, prefix)
         duration = row.get("duration") or ""
         planned = row.get("planned_duration_seconds")
         if planned is not None:
             duration = format_duration_seconds(planned)
-        colname = row.get("colname") or full_col
+        colname = colname or full_col
         reporter = row.get("reporter") or ""
         if not reporter and snapshot:
             reporter = snapshot.get("reporter") or ""
@@ -144,6 +151,7 @@ def build_items(
         item = {
             "{i_seq}": str(seq),
             "{i_colname}": colname or "",
+            "{i_columns}": "、".join(colnames) if colnames else (colname or ""),
             "{i_title}": print_title or "",
             "{i_display_title}": display_title or "",
             "{i_reporter}": reporter or "",

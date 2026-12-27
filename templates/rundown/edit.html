@@ -193,15 +193,23 @@
               </td>
               {% if 'colname' in enabled_keys %}
                 <td class="rd-col-colname" data-cell="栏目">
-                  <select class="form-control form-control-sm rd-in" name="rn_{{ row.id }}_col" aria-label="栏目">
-                    <option value=""{% if not row.colname %} selected{% endif %}>{% if rd.colname %}继承：{{ rd.colname }}{% else %}未设栏目{% endif %}</option>
-                    {% for name in col_names %}
-                      <option value="{{ name }}"{% if row.colname == name %} selected{% endif %}>{{ name }}</option>
-                    {% endfor %}
-                    {% if row.colname and row.colname not in col_names %}
-                      <option value="{{ row.colname }}" selected>{{ row.colname }}</option>
-                    {% endif %}
-                  </select>
+                  <div class="d-flex flex-column gap-1">
+                    <select class="form-control form-control-sm rd-in" name="rn_{{ row.id }}_col" aria-label="主栏目">
+                      <option value=""{% if not row.colname or row.colname == rd.colname %} selected{% endif %}>{% if rd.colname %}默认：{{ rd.colname }}{% else %}未设栏目{% endif %}</option>
+                      {% for name in col_names %}
+                        <option value="{{ name }}"{% if row.colname == name %} selected{% endif %}>{{ name }}</option>
+                      {% endfor %}
+                      {% if row.colname and row.colname not in col_names %}
+                        <option value="{{ row.colname }}" selected>{{ row.colname }}</option>
+                      {% endif %}
+                    </select>
+                    <select class="form-control form-control-sm rd-in" name="rn_{{ row.id }}_addcol" multiple size="2"
+                            aria-label="附加栏目（可多选）" title="附加栏目：同一播出归入多个栏目时在此多选（可多选）">
+                      {% for name in col_names %}
+                        <option value="{{ name }}"{% if name in row.colnames and name != row.colname %} selected{% endif %}>{{ name }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
                 </td>
               {% endif %}
               {% if 'title' in enabled_keys %}
@@ -277,11 +285,15 @@
                             data-down-url="{% url 'rd_move_item' rd.id row.id 'down' %}"
                           {% endif %}
                           data-delete-url="{% url 'rd_delete_item' rd.id row.id %}"
+                          data-replay-url="{% url 'rd_replay_item' rd.id row.id %}"
                           title="更多操作" aria-label="更多操作">
                     <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
                   </button>
                 </div>
-                {% if 'colname' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_col" value="{{ row.colname }}">{% endif %}
+                {% if 'colname' not in enabled_keys %}
+                  <input type="hidden" name="rn_{{ row.id }}_col" value="{{ row.colname }}">
+                  {% for name in row.colnames %}{% if name != row.colname %}<input type="hidden" name="rn_{{ row.id }}_addcol" value="{{ name }}">{% endif %}{% endfor %}
+                {% endif %}
                 {% if 'title' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_title" value="{{ row.title }}">{% endif %}
                 {% if 'reporter' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_rep" value="{{ row.reporter }}">{% endif %}
                 {% if 'duration' not in enabled_keys %}<input type="hidden" name="rn_{{ row.id }}_dur" value="{{ row.duration }}">{% endif %}
@@ -348,7 +360,7 @@
                    maxlength="100" value="{{ rd.title }}" required{% if rd.locked %} readonly{% endif %}>
           </div>
           <div class="mb-2">
-            <label class="form-label" for="rdMetaCol">整单栏目</label>
+            <label class="form-label" for="rdMetaCol">默认栏目（新建/未选栏目的条目默认归入）</label>
             <select class="form-control form-control-sm" id="rdMetaCol" name="colname"{% if rd.locked %} disabled{% endif %}>
               <option value=""{% if not rd.colname %} selected{% endif %}>未设栏目</option>
               {% for name in col_names %}
@@ -358,7 +370,7 @@
                 <option value="{{ rd.colname }}" selected>{{ rd.colname }}</option>
               {% endif %}
             </select>
-            <div class="form-text">条目留空即继承；{% if 'templates.manage' in permissions %}<a href="{% url 'templates_columns' %}" target="_blank" rel="noopener">管理栏目</a>{% else %}栏目由栏目字典维护{% endif %}。</div>
+            <div class="form-text">已有条目的栏目独立保存；修改默认栏目不会回溯，需点「应用到全部条目」显式覆盖。{% if 'templates.manage' in permissions %}<a href="{% url 'templates_columns' %}" target="_blank" rel="noopener">管理栏目</a>{% else %}栏目由栏目字典维护{% endif %}。</div>
           </div>
           <div class="row g-2 mb-2">
             <div class="col-6">
@@ -684,6 +696,11 @@
       <button type="button" class="btn-outline theme-secondary btn-sm" id="rdRowMenuExtra">
         <i class="bi bi-card-text me-1" aria-hidden="true"></i>打印补充（来源/备注）
       </button>
+      {% if not rd.locked %}
+        <button type="button" class="btn-outline theme-secondary btn-sm" id="rdRowMenuReplay">
+          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>重播到其他节目单
+        </button>
+      {% endif %}
       {% if not group_mode %}
         <button type="submit" form="rdItemsForm" class="btn-outline theme-secondary btn-sm" id="rdRowMenuUp">
           <i class="bi bi-arrow-up me-1" aria-hidden="true"></i>上移
@@ -702,6 +719,41 @@
     <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
   </div>
 </dialog>
+
+{# 重播/再次选用：复制当前条目到目标节目单，并写入 replay_of 溯源 #}
+{% if not rd.locked %}
+<dialog class="dialog dialog-scrollable" id="rdReplayDialog" aria-labelledby="rdReplayLabel">
+  <form method="post" id="rdReplayForm" action="">
+    {% csrf_token %}
+    <div class="dialog-header">
+      <h2 class="dialog-title h5" id="rdReplayLabel">重播到其他节目单</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
+    </div>
+    <div class="dialog-body">
+      <p class="small fg-3 mb-3" id="rdReplayHint"></p>
+      <div class="mb-3">
+        <label class="form-label" for="rdReplayTarget">目标节目单</label>
+        <select class="form-control form-control-sm" id="rdReplayTarget" name="target_rd" required>
+          <option value="">选择目标节目单…</option>
+          {% for t in replay_targets %}<option value="{{ t.id }}">{{ t.label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="rdReplayCol">目标栏目（留空随目标节目单默认栏目）</label>
+        <select class="form-control form-control-sm" id="rdReplayCol" name="colname">
+          <option value="">目标节目单默认栏目</option>
+          {% for name in col_names %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <p class="form-text mb-0">会新建一条条目并记录「重播自…」；不改稿件分类栏目，也不覆盖原条目。</p>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
+      <button type="submit" class="btn-solid theme-primary btn-sm">重播到该节目单</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -1196,6 +1248,10 @@
     var delBtn = document.getElementById('rdRowMenuDelete');
     var extraBtn = document.getElementById('rdRowMenuExtra');
     var extraDialog = document.getElementById('rdExtraDialog');
+    var replayBtn = document.getElementById('rdRowMenuReplay');
+    var replayDialog = document.getElementById('rdReplayDialog');
+    var replayForm = document.getElementById('rdReplayForm');
+    var replayHint = document.getElementById('rdReplayHint');
     var currentIid = null;
     function findRow(iid) {
       return document.querySelector('tr.rd-item[data-iid="' + parseInt(iid, 10) + '"]');
@@ -1220,6 +1276,18 @@
         document.getElementById('rdExtraSource').value = row.getAttribute('data-source') || '';
         document.getElementById('rdExtraRemark').value = row.getAttribute('data-remark') || '';
         if (!extraDialog.open) { extraDialog.showModal(); }
+      });
+    }
+    if (replayBtn && replayDialog && replayForm) {
+      replayBtn.addEventListener('click', function () {
+        if (menuDialog.open) { menuDialog.close(); }
+        var row = findRow(currentIid);
+        if (!row) { return; }
+        replayForm.setAttribute('action', row.getAttribute('data-replay-url') || '');
+        if (replayHint) {
+          replayHint.textContent = '将把「' + (row.getAttribute('data-title') || '') + '」复制到目标节目单。';
+        }
+        if (!replayDialog.open) { replayDialog.showModal(); }
       });
     }
   })();

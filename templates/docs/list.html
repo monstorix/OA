@@ -86,6 +86,7 @@
               {% if type_filter %}<input type="hidden" name="platform" value="{{ type_filter }}">{% endif %}
               {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
               {% if rd_filter %}<input type="hidden" name="rd" value="{{ rd_filter }}">{% endif %}
+              {% if col_filter %}<input type="hidden" name="col" value="{{ col_filter }}">{% endif %}
               {% if sort_key %}
                 <input type="hidden" name="sort" value="{{ sort_key }}">
                 <input type="hidden" name="dir" value="{{ sort_dir }}">
@@ -267,6 +268,12 @@
             <option value="">全部记者</option>
             {% for item in reporter_options %}
               <option value="{{ item.id }}"{% if reporter_filter == item.id %} selected{% endif %}>{{ item.username }}</option>
+            {% endfor %}
+          </select>
+          <select class="form-control form-control-sm" id="docFilterCol" name="col" aria-label="栏目（稿件分类）">
+            <option value="">全部栏目</option>
+            {% for name in col_filter_options %}
+              <option value="{{ name }}"{% if col_filter == name %} selected{% endif %}>{{ name }}</option>
             {% endfor %}
           </select>
         </div>

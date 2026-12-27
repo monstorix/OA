@@ -33,6 +33,11 @@ urlpatterns = [
         rd_edit.rd_sync_item,
         name="rd_sync_item",
     ),
+    path(
+        "<int:rd_id>/items/<int:item_id>/replay/",
+        rd_edit.rd_replay_item,
+        name="rd_replay_item",
+    ),
     path("<int:rd_id>/items/sync-all/", rd_edit.rd_sync_all, name="rd_sync_all"),
     path(
         "<int:rd_id>/items/<int:item_id>/delete/",

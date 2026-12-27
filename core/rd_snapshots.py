@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from core.models import Rundown, RundownSnapshot
+from core.models import Rundown, RundownCol, RundownSnapshot
 from core.output.sources import Source
 from core import rd_templates
 from core.rd_projection import build_source
@@ -21,7 +21,18 @@ KIND_LABELS = {
 def build_payload(rundown: Rundown) -> dict:
     source = build_source(rundown)
     profile_code = rd_templates.profile_code_for(rundown)
+    # 栏目元数据（id/name）随快照冻结，供历史版本展示/审计；旧快照无此键
+    from core import columns as column_service
+
+    col_names = column_service.rundown_columns_map([rundown.id]).get(rundown.id, [])
+    col_ids = dict(
+        RundownCol.objects.filter(name__in=col_names).values_list("name", "id")
+    )
     return {
+        "columns": [
+            {"id": int(col_ids.get(name, 0)), "name": name}
+            for name in col_names
+        ],
         "rundown": {
             "id": rundown.id,
             "rdate": rundown.rdate.isoformat() if rundown.rdate else "",

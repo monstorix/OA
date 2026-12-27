@@ -20,7 +20,6 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -127,6 +126,8 @@ MESSAGES = {
     "colsave": "栏目模板方案已保存。",
     "coldup": "栏目名称已存在。",
     "coldeleted": "栏目已删除。",
+    "coldisabled": "栏目已被引用，已改为停用（保留历史单据/稿件展示，不再作为新选项）。",
+    "colenabled": "栏目已启用。",
     "fileok": "模板已上传。同格式可保存多套，下载与 PDF 使用设为默认的一套。",
     "filedel": "模板已删除，生效模板自动切换到默认或最早一套。",
     "filenone": "请选择要上传的模板文件。",
@@ -1264,26 +1265,36 @@ def template_columns(request):
             form.is_valid()
             col_id = form.cleaned_data["id"]
             col = RundownCol.objects.filter(pk=col_id).first()
+            msg = "coldeleted"
             if col is not None:
                 col_name = col.name
                 with transaction.atomic():
-                    column_service.delete_column(col)
+                    outcome = column_service.delete_column(col)
+                    msg = "coldisabled" if outcome == "disabled" else "coldeleted"
                     syslog.log_event(
                         actor=request.user, category="resource",
-                        action="resource.column.delete",
-                        summary="删除栏目「%s」" % col_name,
+                        action="resource.column.%s" % outcome,
+                        summary=("停用栏目「%s」" if outcome == "disabled" else "删除栏目「%s」")
+                        % col_name,
                         target_type="rundown_col", target_id=col_id,
                         target_label=col_name,
                     )
-            return redirect(_url(post_url, msg="coldeleted"))
+            return redirect(_url(post_url, msg=msg))
+        if action in ("col_enable", "col_disable"):
+            form = IdForm(request.POST)
+            form.is_valid()
+            col = RundownCol.objects.filter(pk=form.cleaned_data["id"]).first()
+            if col is not None:
+                if action == "col_enable":
+                    column_service.enable_column(col)
+                else:
+                    column_service.disable_column(col)
+            return redirect(_url(post_url, msg="colenabled" if action == "col_enable" else "coldisabled"))
         return redirect(post_url)
 
     columns = list(RundownCol.objects.order_by("sortno", "id"))
-    usage = {
-        row["colname"]: row["n"]
-        for row in Rundown.objects.exclude(colname="")
-        .values("colname").annotate(n=Count("id"))
-    }
+    # 使用统计：条目/节目单按 RundownItemColumn（含默认栏目）+ 稿件分类按 DocTag(kind=4)
+    usage = column_service.column_usage()
     profiles = list(rd_templates.profile_options())
     profile_names = {row.code: row.name for row in profiles}
     rows = [
@@ -1293,7 +1304,10 @@ def template_columns(request):
             "sortno": row.sortno,
             "template_code": row.template_code,
             "template_name": profile_names.get(row.template_code, ""),
-            "usage": usage.get(row.name, 0),
+            "enabled": bool(getattr(row, "enabled", True)),
+            "usage": usage.get(row.name, {}).get("rundowns", 0),
+            "usage_items": usage.get(row.name, {}).get("items", 0),
+            "usage_docs": usage.get(row.name, {}).get("docs", 0),
         }
         for row in columns
     ]
