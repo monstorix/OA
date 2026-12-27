@@ -384,21 +384,23 @@ def rd_edit(request, rd_id: int):
     msg_code = (request.GET.get("msg") or "").strip()
     msg_map = {
         "saved": "已保存。",
-        "appcol": "已更新节目单栏目并同步全部条目。",
+        "appcol": "已更新节目单栏目。",
         "dup": "该稿件已在节目单中，已跳过重复加入。",
         "outset": "打印样式已保存。",
         "synced": "已同步该条目的稿件信息。",
-        "syncedall": "已同步有变更的稿件条目。",
-        "syncsame": "条目已与稿件保持一致，无需同步。",
+        "syncedall": "已同步有变更的稿件。",
+        "syncsame": "条目已与稿件保持一致。",
         "docmissing": "稿件已删除或不在可见范围内，无法同步。",
-        "extra": "打印补充信息已保存。",
+        "extra": "打印补充已保存。",
         "locked": "节目单已定稿锁定，请先解锁后再编辑。",
-        "unlocked": "已解锁编辑，请谨慎修改并注意留痕。",
+        "unlocked": "已解锁编辑。",
         "relocked": "已重新锁定节目单。",
         "snapcreated": "已保存当前版本。",
-        "finalized": "已定稿并锁定，并保存历史版本。",
+        "finalized": "已定稿并锁定，已保存历史版本。",
         "conflict": "节目单已被他人修改，本次未保存。请刷新页面后重新编辑。",
         "replayed": "已重播到目标节目单。",
+        "replaybad": "目标节目单不存在。",
+        "replaylocked": "目标节目单已定稿锁定。",
     }
     owner_options = list(
         OAUser.objects.order_by("username").values("id", "username")
@@ -743,11 +745,13 @@ def rd_add_doc(request, rd_id: int):
                 "version": rundown.version,
                 "rundown": {
                     "id": rundown.id,
+                    "item_id": existing.id,
                     "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
                     "title": rundown.title or "未命名节目单",
                     "colname": colname,
                     "sortno": existing.sortno,
                     "url": reverse("rd_edit", args=[rundown.id]),
+                    "replay_url": reverse("rd_replay_item", args=[rundown.id, existing.id]),
                 },
             },
             json_dumps_params={"ensure_ascii": False},
@@ -780,11 +784,13 @@ def rd_add_doc(request, rd_id: int):
             "version": new_version,
             "rundown": {
                 "id": rundown.id,
+                "item_id": item.id,
                 "rdate": rundown.rdate.strftime("%Y-%m-%d") if rundown.rdate else "",
                 "title": rundown.title or "未命名节目单",
                 "colname": colname,
                 "sortno": item.sortno,
                 "url": reverse("rd_edit", args=[rundown.id]),
+                "replay_url": reverse("rd_replay_item", args=[rundown.id, item.id]),
             },
         },
         json_dumps_params={"ensure_ascii": False},
@@ -1298,19 +1304,27 @@ def rd_replay_item(request, rd_id: int, item_id: int):
     """把条目重播/再次选用到目标节目单：新建条目并写 replay_of 溯源。
 
     不改稿件分类栏目、不覆盖原条目；目标节目单已锁定或无权编辑时拒绝。
+    编排页表单提交走整页跳转，稿件页再次选用通过 AJAX 取回目标节目单信息。
     """
     denied = _editor_area_guard(request)
     if denied:
         return denied
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     source = RundownItem.objects.filter(pk=item_id, rundown_id=rd_id).first()
     if source is None:
-        return JsonResponse({"ok": False, "msg": "来源条目不存在"}, status=404)
+        if is_ajax:
+            return JsonResponse({"ok": False, "msg": "来源条目不存在"}, status=404)
+        return _edit_redirect(rd_id, request, "replaybad")
     target_id = to_int(request.POST.get("target_rd"), 0)
     target = Rundown.objects.filter(pk=target_id).first() if target_id else None
     if target is None:
-        return JsonResponse({"ok": False, "msg": "目标节目单不存在"}, status=404)
+        if is_ajax:
+            return JsonResponse({"ok": False, "msg": "目标节目单不存在"}, status=404)
+        return _edit_redirect(rd_id, request, "replaybad")
     if target.locked:
-        return JsonResponse({"ok": False, "msg": "目标节目单已定稿锁定"}, status=423)
+        if is_ajax:
+            return JsonResponse({"ok": False, "msg": "目标节目单已定稿锁定"}, status=423)
+        return _edit_redirect(rd_id, request, "replaylocked")
     target_colname = column_service.rundown_column_name(target)
     max_sort = (
         RundownItem.objects.filter(rundown_id=target.id)
@@ -1338,12 +1352,24 @@ def rd_replay_item(request, rd_id: int, item_id: int):
         updated_at=now,
     )
     _bump_version(target.id, now)
+    if not is_ajax:
+        return _edit_redirect(target.id, request, "replayed")
     return JsonResponse(
         {
             "ok": True,
             "item_id": item.id,
             "target_rd": target.id,
             "url": reverse("rd_edit", args=[target.id]),
+            "target": {
+                "id": target.id,
+                "item_id": item.id,
+                "rdate": target.rdate.strftime("%Y-%m-%d") if target.rdate else "",
+                "title": target.title or "未命名节目单",
+                "colname": target_colname,
+                "url": reverse("rd_edit", args=[target.id]),
+                "replay": True,
+                "replay_url": reverse("rd_replay_item", args=[target.id, item.id]),
+            },
         },
         json_dumps_params={"ensure_ascii": False},
     )

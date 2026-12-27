@@ -103,6 +103,13 @@
   --bs-card-spacer-x: 1rem;
 }
 .rd-panel-toggle { width: 2.9rem; height: 2.9rem; padding: 0; z-index: var(--bs-z-fixed); }
+@media (width < 576px) {
+  /* 移动端底部有固定核心导航（z-index 1024）：面板开关必须抬到导航上方 */
+  .rd-panel-toggle {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom)) !important;
+    z-index: 1025;
+  }
+}
 
 @media (width >= 768px) {
   .rd-side-drawer .drawer-body {

@@ -61,7 +61,7 @@
             <i class="bi bi-printer me-2" aria-hidden="true"></i>打印审播单
           </button>
           <button type="button" class="menu-item" id="boProof"
-                  title="校订后打印：临时修改本次打印数据，不写回稿件库">
+                  title="校订后打印：仅修改本次打印内容">
             <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>校订后打印
           </button>
           <div class="border-top my-1"></div>
@@ -110,8 +110,7 @@
     </div>
     <div class="dialog-body">
       <p class="small fg-3 mb-2">
-        此处修改仅用于本次打印，<strong>不会写回稿件库</strong>；关闭窗口后修改即失效。
-        标题按打印成品整串显示（含平台/标签前缀），可直接修改错字；单次最多校订 50 篇。
+        修改仅用于本次打印，不会保存到原稿；关闭窗口后失效。标题按打印成品显示，可直接修改错字；单次最多 50 篇。
       </p>
       <div class="table-responsive">
         <table class="table table-hover table-card table-sm" id="docformProofTable">
@@ -153,15 +152,14 @@
     </div>
     <div class="dialog-body">
       <p class="small fg-3 mb-3">
-        已选 <strong id="rdAppendCount">0</strong> 篇稿件；选择目标节目单后追加到末尾，
-        已在本单的稿件会自动跳过。
+        已选 <strong id="rdAppendCount">0</strong> 篇稿件，选择要加入的节目单。
       </p>
 
       <div class="row g-2 mb-3">
         <div class="col-12">
-          <label class="form-label" for="rdAppendKw">筛选目标单</label>
+          <label class="form-label" for="rdAppendKw">筛选节目单</label>
           <input class="form-control form-control-sm" id="rdAppendKw" type="text"
-                 placeholder="标题 / 栏目关键字；留空＝最近 50 份" autocomplete="off">
+                 placeholder="搜索标题或栏目" autocomplete="off">
         </div>
         <div class="col-6">
           <label class="form-label" for="rdAppendFrom">开始日期</label>
@@ -188,12 +186,6 @@
         <div class="list-group-item fg-3">加载中…</div>
       </div>
       <div class="row g-2 mt-3">
-        <div class="col-6">
-          <label class="form-label" for="rdAppendTargetCol">追加到栏目（选填）</label>
-          <select class="form-control form-control-sm" id="rdAppendTargetCol">
-            <option value="">继承整单栏目</option>
-          </select>
-        </div>
         <div class="col-6">
           <label class="form-label" for="rdAppendPosition">追加位置</label>
           <select class="form-control form-control-sm" id="rdAppendPosition">

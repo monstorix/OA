@@ -8,7 +8,7 @@
   </a>
   <div class="app-page-headline">
     <h1 class="app-page-title">栏目字典</h1>
-    <span class="app-page-sub">栏目与默认打印样式对照</span>
+    <span class="app-page-sub">维护栏目与默认打印样式</span>
   </div>
   <div class="app-page-actions">
     <button type="button" class="btn-outline theme-secondary btn-sm btn-icon"
@@ -98,9 +98,10 @@
               {% endif %}
             </td>
             <td class="col-usage-cell">
-              <span class="badge badge-subtle theme-secondary"
-                    title="节目单 {{ col.usage }} 份 · 稿件分类 {{ col.usage_docs }} 篇">{{ col.usage }} 份</span>
-              {% if col.usage_docs %}<span class="badge badge-subtle theme-info ms-1" title="稿件分类栏目（Tag kind=4）">{{ col.usage_docs }} 篇稿件</span>{% endif %}
+              <div class="d-flex flex-column align-items-end gap-1">
+                <span class="badge badge-subtle theme-secondary" title="使用该栏目的节目单数量">节目单 {{ col.usage }} 份</span>
+                {% if col.usage_docs %}<span class="badge badge-subtle theme-info" title="分类到该栏目的稿件数量">{{ col.usage_docs }} 篇稿件</span>{% endif %}
+              </div>
             </td>
             <td class="text-nowrap col-op-cell">
               <div class="list-op-actions">
@@ -123,7 +124,7 @@
                 </form>
                 {% endif %}
                 <form method="post" action="{{ post_url }}" class="d-inline"
-                      data-confirm="确认删除栏目「{{ col.name }}」？被引用时只会停用。" data-danger>
+                      data-confirm="删除栏目「{{ col.name }}」？有节目单或稿件使用时将改为停用。" data-danger>
                   {% csrf_token %}
                   <input type="hidden" name="action" value="col_delete">
                   <input type="hidden" name="id" value="{{ col.id }}">
@@ -147,15 +148,15 @@
 
 <dialog class="dialog dialog-scrollable" id="columnsHelp" aria-labelledby="columnsHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="columnsHelpLabel">栏目字典使用说明</h2>
+    <h2 class="dialog-title h5" id="columnsHelpLabel">栏目说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>栏目是长期节目栏目；每份节目单只归入一个栏目，全部条目共用，用于列表/导出/API 筛选、标题前缀与打印样式。稿件标签中的「栏目」（kind=4）作为稿件分类，供归类、检索与入单建议使用。</li>
-      <li>稿件原有的「专栏」（kind=3）用于短期集中报道，与栏目独立并存。</li>
-      <li>节目单按本单栏目自动套用对应打印样式；单份节目单可在编排页「输出」面板的打印样式设置中另行指定，优先于此处配置。</li>
-      <li>改名会同步更新已建节目单与条目的栏目镜像；删除栏目不会删除已创建的节目单，有引用时只会转为停用。</li>
+      <li>栏目用于节目单归类、列表/导出/API 筛选，并决定标题前缀与默认打印样式。</li>
+      <li>稿件编辑页的「栏目」标签用于稿件分类与检索，加入节目单时可作为参考；栏目与「专栏」独立并存。</li>
+      <li>每份节目单归入一个栏目；单份节目单可在编排页「输出」中改用自己的打印样式。</li>
+      <li>有节目单或稿件使用的栏目不能删除，可改为停用；改名后已引用位置会同步更新。</li>
     </ul>
   </div>
   <div class="dialog-footer">

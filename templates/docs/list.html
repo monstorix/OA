@@ -10,7 +10,7 @@
   <div class="app-page-headline">
     <h1 class="app-page-title">稿件库</h1>
   <span class="app-page-sub">
-    检索、筛选与批量处理稿件
+    查找与处理稿件
     {% if scope_note %}
       <span class="app-scope-note" title="{{ scope_note }}">
         <i class="bi bi-eye" aria-hidden="true"></i>{{ scope_label }}
@@ -258,11 +258,11 @@
               </label>
             {% endfor %}
           </div>
-          <div class="form-text">可阅读范围由权限决定；默认仅显示本人稿件，可切换为本组或全部可阅读稿件。</div>
+          <div class="form-text">默认仅显示本人稿件，可切换为本组或全部可阅读稿件。</div>
         </div>
       {% endif %}
       <div class="row g-2 mb-3">
-        <div class="col-12 md:col-6">
+        <div class="col-12 md:col-4">
           <label class="form-label" for="docFilterReporter">记者</label>
           <select class="form-control form-control-sm" id="docFilterReporter" name="reporter">
             <option value="">全部记者</option>
@@ -270,14 +270,17 @@
               <option value="{{ item.id }}"{% if reporter_filter == item.id %} selected{% endif %}>{{ item.username }}</option>
             {% endfor %}
           </select>
-          <select class="form-control form-control-sm" id="docFilterCol" name="col" aria-label="栏目（稿件分类）">
+        </div>
+        <div class="col-12 md:col-4">
+          <label class="form-label" for="docFilterCol">稿件栏目</label>
+          <select class="form-control form-control-sm" id="docFilterCol" name="col">
             <option value="">全部栏目</option>
             {% for name in col_filter_options %}
               <option value="{{ name }}"{% if col_filter == name %} selected{% endif %}>{{ name }}</option>
             {% endfor %}
           </select>
         </div>
-        <div class="col-12 md:col-6">
+        <div class="col-12 md:col-4">
           <label class="form-label" for="docFilterPool">存储池</label>
           <select class="form-control form-control-sm" id="docFilterPool" name="pool">
             <option value=""{% if not pool_filter %} selected{% endif %}>默认（按站点设置）</option>

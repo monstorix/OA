@@ -178,6 +178,7 @@ def test_replay_uses_target_sheet_column_and_docs_usage(editor_client, db):
     resp = editor_client.post(
         "/rundown/%d/items/%d/replay/" % (src_rd.id, src_item.id),
         {"target_rd": str(dst_rd.id), "colname": "时政"},
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
     )
     assert resp.status_code == 200 and resp.json()["ok"]
     new_item = RundownItem.objects.get(pk=resp.json()["item_id"])
@@ -196,12 +197,22 @@ def test_replay_uses_target_sheet_column_and_docs_usage(editor_client, db):
     assert "晚间新闻" in form_html and "重播" in form_html
     assert "docReplayCol" not in form_html and "目标栏目（留空" not in form_html
 
+    # 编排页重播表单为整页提交：非 AJAX 应跳转到目标节目单并带提示
+    form_post = editor_client.post(
+        "/rundown/%d/items/%d/replay/" % (src_rd.id, src_item.id),
+        {"target_rd": str(dst_rd.id), "next": "/rundown/"},
+    )
+    assert form_post.status_code == 302
+    assert "/rundown/%d/edit/" % dst_rd.id in form_post["Location"]
+    assert "msg=replayed" in form_post["Location"]
+
     # 目标锁定 → 423
     dst_rd.locked = True
     dst_rd.save(update_fields=["locked"])
     denied = editor_client.post(
         "/rundown/%d/items/%d/replay/" % (src_rd.id, src_item.id),
         {"target_rd": str(dst_rd.id)},
+        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
     )
     assert denied.status_code == 423
 

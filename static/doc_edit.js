@@ -1702,16 +1702,43 @@ const returnToList = () => {
       col.textContent = rd.colname;
       li.appendChild(col);
     }
+    if (rd.replay) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-subtle theme-secondary';
+      badge.title = '重播自其他节目单';
+      badge.textContent = '重播';
+      li.appendChild(badge);
+    }
+    if (rd.replay_url) {
+      const replay = document.createElement('button');
+      replay.type = 'button';
+      replay.className = 'btn-subtle theme-secondary btn-sm doc-rd-replay-btn ms-auto';
+      replay.setAttribute('data-replay-url', rd.replay_url);
+      replay.setAttribute('data-source-rd', String(rd.id || ''));
+      replay.setAttribute('data-label', ((rd.rdate || '') + ' ' + (rd.title || '')).trim());
+      replay.title = '再次选用到其他节目单';
+      replay.textContent = '再次选用';
+      li.appendChild(replay);
+    }
     ul.appendChild(li);
+    // 按日期倒序保持与首屏一致
+    Array.from(ul.querySelectorAll('.doc-rundown-item'))
+      .sort(function (a, b) {
+        const da = (a.querySelector('.doc-rundown-date') || {}).textContent || '';
+        const db = (b.querySelector('.doc-rundown-date') || {}).textContent || '';
+        return db.localeCompare(da);
+      })
+      .forEach(function (row) { ul.appendChild(row); });
     ul.classList.remove('d-none');
     const empty = document.querySelector('.doc-rundown-empty');
     if (empty) { empty.classList.add('d-none'); }
     const count = document.querySelector('.doc-rundown-count');
     if (count) {
-      count.textContent = ul.children.length + ' 份';
+      count.textContent = '共选用 ' + ul.children.length + ' 次';
       count.classList.remove('d-none');
     }
   };
+  window.docRundownAddRow = addMembershipRow;
 
   list.addEventListener('click', async function (event) {
     const btn = event.target.closest ? event.target.closest('.doc-rd-add') : null;

@@ -7,7 +7,7 @@
 <header class="app-page-header">
   <div class="app-page-headline">
     <h1 class="app-page-title">节目单</h1>
-  <span class="app-page-sub">按日期、栏目与状态查找节目单，继续编排或批量输出</span>
+  <span class="app-page-sub">查找、编排与输出节目单</span>
   </div>
   <div class="app-page-actions">
     {% if 'templates.manage' in permissions %}
@@ -397,9 +397,6 @@
           </select>
         </div>
         <div class="col-12">
-          <div class="form-text">整份节目单只归入一个栏目，全部条目共用；创建后可在编排页「节目单信息」修改。</div>
-        </div>
-        <div class="col-12">
           <label class="form-label" for="rdNewTitle">标题</label>
           <input class="form-control form-control-sm" id="rdNewTitle" type="text" name="title" maxlength="100" placeholder="如：晚间新闻节目单" required>
         </div>
@@ -408,7 +405,6 @@
           <input class="form-control form-control-sm" id="rdNewRemark" type="text" name="remark" maxlength="255">
         </div>
       </div>
-      <div class="form-text mt-2">打印样式与输出设置可在编排页「输出」中维护；创建后进入编排工作台。</div>
     </div>
     <div class="dialog-footer">
       <button class="btn-solid theme-primary btn-sm" type="submit">
@@ -422,15 +418,14 @@
 
 <dialog class="dialog dialog-lg dialog-scrollable" id="rdListHelp" aria-labelledby="rdListHelpLabel">
   <div class="dialog-header">
-    <h2 class="dialog-title h5" id="rdListHelpLabel">节目单列表使用说明</h2>
+    <h2 class="dialog-title h5" id="rdListHelpLabel">节目单列表说明</h2>
     <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
   </div>
   <div class="dialog-body">
     <ul class="mb-0 ps-3">
-      <li>可按播出日期范围、栏目、状态或标题关键字筛选，也可使用日期快捷按钮切换范围。</li>
-      <li>列表可按播出日期、标题、栏目、条目数或最近创建排序；勾选行后可批量输出文档。</li>
-      <li>行内「编排」进入节目单工作台；打印、复制与删除收在「更多」中，打印使用已保存版本。</li>
-      <li>新建节目单时选择整单栏目（可留空），全部条目共用该栏目；打印样式在编排页「输出」中维护。</li>
+      <li>按日期、栏目、状态或关键字筛选，可按日期、标题、栏目、条目数或创建时间排序。</li>
+      <li>勾选节目单后可批量下载或合并输出；行内「编排」进入工作台，「更多」中可打印、复制或删除。</li>
+      <li>栏目来自栏目字典；打印样式在编排页「输出」中设置。</li>
     </ul>
   </div>
   <div class="dialog-footer">

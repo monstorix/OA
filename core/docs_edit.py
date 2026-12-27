@@ -663,7 +663,7 @@ def doc_edit(request, doc_id: int = 0):
                     "id": rd.id,
                     "item_id": link.id,
                     "rdate": rd.rdate.strftime("%Y-%m-%d") if rd.rdate else "",
-                    "title": rd.title or "未命名串联单",
+                    "title": rd.title or "未命名节目单",
                     "colname": column_service.rundown_column_name(rd),
                     "replay": bool(link.replay_of_id),
                     "pos": int(link.sortno or 0),

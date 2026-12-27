@@ -383,12 +383,12 @@
             <div class="doc-rundown-head d-flex flex-wrap align-items-center gap-2">
               <h2 class="h6 mb-0">节目单选用记录</h2>
               <span class="badge badge-subtle theme-secondary doc-rundown-count{% if not doc_rundowns %} d-none{% endif %}">共选用 {{ doc_rundowns|length }} 次</span>
-              <span class="small fg-3 doc-rundown-empty{% if doc_rundowns %} d-none{% endif %}">尚未加入</span>
+              <span class="small fg-3 doc-rundown-empty{% if doc_rundowns %} d-none{% endif %}">尚未选用</span>
               {% if can_edit_rundown %}
                 <button type="button" class="btn-outline theme-secondary btn-sm ms-auto" id="docRdAddOpen"
                         data-bs-toggle="dialog" data-bs-target="#docRdAddModal"
                         aria-haspopup="dialog" aria-controls="docRdAddModal">
-                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>加入
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>加入节目单
                 </button>
               {% endif %}
             </div>
@@ -402,12 +402,13 @@
                     <span class="doc-rundown-title" title="{{ item.title }}">{{ item.title }}</span>
                   {% endif %}
                   {% if item.colname %}<span class="doc-rundown-col" title="节目单栏目">{{ item.colname }}</span>{% endif %}
-                  {% if item.replay %}<span class="badge badge-subtle theme-secondary" title="重播自其他节目单的条目">重播</span>{% endif %}
+                  {% if item.replay %}<span class="badge badge-subtle theme-secondary" title="重播自其他节目单">重播</span>{% endif %}
                   {% if can_edit_rundown %}
                     <button type="button" class="btn-subtle theme-secondary btn-sm doc-rd-replay-btn ms-auto"
                             data-replay-url="{% url 'rd_replay_item' item.id item.item_id %}"
+                            data-source-rd="{{ item.id }}"
                             data-label="{{ item.rdate }} {{ item.title }}"
-                            title="再次选用到其他节目单（新建条目并记录重播来源）">再次选用</button>
+                            title="再次选用到其他节目单">再次选用</button>
                   {% endif %}
                 </li>
               {% endfor %}
@@ -419,19 +420,19 @@
           <dialog class="dialog" id="docReplayDialog" aria-labelledby="docReplayLabel">
             <div id="docReplayForm" data-replay-url="">
               <div class="dialog-header">
-                <h2 class="dialog-title h5" id="docReplayLabel">再次选用到其他节目单</h2>
+                <h2 class="dialog-title h5" id="docReplayLabel">再次选用</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
               </div>
               <div class="dialog-body">
                 <p class="small fg-3 mb-3" id="docReplayHint"></p>
-                <div class="mb-3">
+                <div class="mb-2">
                   <label class="form-label" for="docReplayTarget">目标节目单</label>
                   <select class="form-control form-control-sm" id="docReplayTarget" name="target_rd" required>
                     <option value="">选择目标节目单…</option>
                     {% for t in replay_targets %}<option value="{{ t.id }}">{{ t.label }}</option>{% endfor %}
                   </select>
                 </div>
-                <p class="small fg-3 mb-0">新条目会自动归入目标节目单所在的栏目。</p>
+                <p class="small fg-3 mb-0">新条目将归入目标节目单的栏目。</p>
               </div>
               <div class="dialog-footer">
                 <button type="button" class="btn-outline theme-secondary btn-sm" data-bs-dismiss="dialog">取消</button>
@@ -450,7 +451,18 @@
                 var btn = e.target.closest ? e.target.closest('.doc-rd-replay-btn') : null;
                 if (!btn) { return; }
                 box.setAttribute('data-replay-url', btn.getAttribute('data-replay-url') || '');
-                if (hint) { hint.textContent = '来源：' + (btn.getAttribute('data-label') || ''); }
+                if (hint) { hint.textContent = '从「' + (btn.getAttribute('data-label') || '') + '」重播'; }
+                var sourceId = btn.getAttribute('data-source-rd') || '';
+                var targetSel = document.getElementById('docReplayTarget');
+                if (targetSel) {
+                  Array.from(targetSel.options).forEach(function (opt) {
+                    if (!opt.value) { return; }
+                    var same = opt.value === sourceId;
+                    opt.disabled = same;
+                    opt.hidden = same;
+                    if (same && targetSel.value === opt.value) { targetSel.value = ''; }
+                  });
+                }
                 if (!dlg.open) { dlg.showModal(); }
               });
               if (!submitBtn) { return; }
@@ -465,11 +477,19 @@
                 var token = document.querySelector('input[name=csrfmiddlewaretoken]');
                 data.set('csrfmiddlewaretoken', token ? token.value : '');
                 fetch(box.getAttribute('data-replay-url'), {
-                  method: 'POST', body: data, credentials: 'same-origin'
+                  method: 'POST', body: data, credentials: 'same-origin',
+                  headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 }).then(function (r) { return r.json(); }).then(function (res) {
                   if (res && res.ok) {
                     if (dlg.open) { dlg.close(); }
-                    window.location.href = res.url || window.location.href;
+                    if (res.target && window.docRundownAddRow) {
+                      window.docRundownAddRow(res.target);
+                      if (window.uiToast) {
+                        uiToast('已重播到「' + (res.target.title || '') + '」', 'is-success');
+                      }
+                    } else {
+                      window.location.href = res.url || window.location.href;
+                    }
                   } else if (window.uiToast) {
                     uiToast((res && res.msg) || '操作失败', 'is-danger');
                   }
@@ -588,23 +608,25 @@
         <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
       </div>
       <div class="dialog-body">
-        <p class="small fg-3 mb-2">选择目标节目单，当前稿件将加入该节目单：#{{ doc_id }} {{ title|truncatechars:60 }}</p>
         <div class="input-group input-group-sm mb-2">
           <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
           <input type="text" class="form-control" id="docRdSearch"
-                 placeholder="筛选标题或栏目" autocomplete="off" aria-label="筛选节目单">
+                 placeholder="搜索标题或栏目" autocomplete="off" aria-label="搜索节目单">
           <button class="btn-outline theme-secondary" type="button" id="docRdSearchBtn">筛选</button>
         </div>
         <div class="row g-2 mb-2">
-          <div class="col-6 sm:col-3">
+          <div class="col-6 sm:col-4">
+            <label class="form-label small" for="docRdCol">栏目</label>
             <select class="form-control form-control-sm" id="docRdCol" aria-label="栏目筛选">
               <option value="">全部栏目</option>
             </select>
           </div>
           <div class="col-6 sm:col-4">
+            <label class="form-label small" for="docRdFrom">播出开始</label>
             <input class="form-control form-control-sm" type="date" id="docRdFrom" aria-label="播出开始日期">
           </div>
           <div class="col-6 sm:col-4">
+            <label class="form-label small" for="docRdTo">播出结束</label>
             <input class="form-control form-control-sm" type="date" id="docRdTo" aria-label="播出结束日期">
           </div>
         </div>
@@ -637,7 +659,7 @@
         </div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span class="small fg-3">类型标签每稿仅 1 个；栏目（长期节目栏目）与专栏（短期集中报道）可多选；点选即刻生效。</span>
+        <span class="small fg-3">类型标签单选，栏目与专栏可多选。</span>
         <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm ms-auto flex-shrink-0 d-none"
                value="展开全部">
       </div>
