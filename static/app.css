@@ -2449,7 +2449,7 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 .doc-summary-item > .bi { flex: 0 0 auto; margin-top: .15rem; font-size: .8rem; color: var(--bs-fg-3); }
 
-/* 编辑页侧栏「自动匹配」：平台/作者/标签改为摘要展示，复核入口收进行内「修改」 */
+/* 编辑页侧栏「分类与署名」：平台/作者/标签改为摘要展示，复核入口收进行内「修改」 */
 .doc-match-card .doc-match-icon { color: var(--bs-primary-base); }
 .doc-match-status {
   display: flex;

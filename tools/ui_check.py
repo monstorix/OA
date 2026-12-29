@@ -252,10 +252,10 @@ def check_editor_records_and_highlight(page, has_highlight: bool) -> None:
         meta_ok = page.evaluate(
             """() => ({
                 active: document.getElementById('docSidePane-meta').classList.contains('active'),
-                hasMatch: document.getElementById('docSidePane-meta').innerText.includes('自动匹配'),
+                hasMatch: document.getElementById('docSidePane-meta').innerText.includes('分类与署名'),
             })"""
         )
-        check("BS6 页签可切换到元数据且显示自动匹配", meta_ok["active"] and meta_ok["hasMatch"], str(meta_ok))
+        check("BS6 页签可切换到元数据且显示分类与署名", meta_ok["active"] and meta_ok["hasMatch"], str(meta_ok))
         page.click("#docSideTab-records")
         page.wait_for_timeout(250)
     check("审改记录页签含审核与修改记录子页签",

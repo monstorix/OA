@@ -428,7 +428,7 @@ def test_list_menu_trigger_and_status_correction(db):
     assert "审核与记录" in edit_html
     assert 'class="doc-match-status" id="classifyBox"' in edit_html
     assert 'id="classifyHint"' in edit_html
-    assert "自动匹配" in edit_html
+    assert "分类与署名" in edit_html
     assert "属性与标签" not in edit_html
     assert "稿件属性" not in edit_html
     assert "更正状态" in edit_html

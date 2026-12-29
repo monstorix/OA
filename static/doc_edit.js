@@ -1442,7 +1442,7 @@ const tagKindLabel = (t) => (isTypeTag(t) ? '类型标签' : isColumnTag(t) ? '�
 const docTypeVal = document.getElementById('docTypeVal');
 // 平台切换（btn-check 分段控件）的选中态由 :checked 原生驱动；这里只同步隐藏域
 const doctypeTouched = document.getElementById('doctypeTouched');
-// 平台/标签选择变化后通知自动匹配区重算，避免已处理的建议残留在列表里
+// 平台/标签选择变化后通知分类与署名区重算，避免已处理的建议残留在列表里
 const notifyClassifyContext = () => {
   document.dispatchEvent(new Event('doc:classify-context-changed'));
 };
@@ -1660,7 +1660,7 @@ const returnToList = () => {
   window.location.replace('/docs/');
 };
 
-/* 自动匹配：服务端按当前标题/正文识别平台、标签与署名；仅在与当前选择不一致时
+/* 分类与署名：服务端按当前标题/正文识别平台、标签与署名；仅在与当前选择不一致时
    给出轻量建议，采纳只改表单，保存时随稿件一起提交。 */
 (function () {
   const box = document.getElementById('classifyList');
