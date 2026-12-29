@@ -2416,71 +2416,6 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   .rd-list-table.mobile-compact .doc-list-fact:last-child { display: none; }
 }
 
-/* 编辑页侧栏顶部信息条：固定 38px 两行摘要（与左侧标题行/记录按钮等高），
-   点击打开稿件信息 dialog，不再就地展开/收起造成高度变化。 */
-.doc-summary-strip {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: .4rem;
-  width: 100%;
-  height: 2.375rem;
-  padding: 0 .55rem;
-  border: 1px solid var(--app-border);
-  border-radius: var(--bs-radius-7);
-  background: var(--bs-bg-2);
-  color: var(--bs-fg-3);
-  font-size: var(--ui-font-xs, .75rem);
-  line-height: 1.1;
-  text-align: left;
-  cursor: pointer;
-}
-.doc-summary-strip:hover {
-  border-color: color-mix(in srgb, var(--bs-primary-base) 35%, var(--app-border));
-}
-.doc-summary-lines {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: .06rem;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.doc-summary-line {
-  display: flex;
-  align-items: center;
-  gap: .3rem;
-  min-width: 0;
-  white-space: nowrap;
-}
-.doc-summary-line--main { font-size: .76rem; line-height: 1.1; }
-.doc-summary-line--main > .bi { font-size: .76rem; }
-.doc-summary-brief { font-weight: 600; color: var(--bs-fg-1); white-space: nowrap; }
-.doc-summary-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-summary-line--latest {
-  gap: .25rem;
-  font-size: var(--ui-font-xs, .75rem);
-  line-height: 1.1;
-}
-.doc-summary-line--latest .badge {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: .8rem;
-  min-height: 0;
-  padding: 0 .28rem;
-  font-size: var(--ui-font-xs, .75rem);
-  line-height: 1;
-  white-space: nowrap;
-}
-.doc-summary-latest-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-}
-.doc-summary-more-icon { flex: 0 0 auto; font-size: var(--ui-font-xs, .75rem); color: var(--bs-fg-3); }
 .doc-summary-body {
   display: flex;
   flex-direction: column;
@@ -2503,56 +2438,79 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   display: flex;
   align-items: flex-start;
   gap: .35rem;
-  padding: .4rem .55rem;
-  margin-bottom: .55rem;
+  padding: .3rem .5rem;
+  margin-bottom: .45rem;
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);
   background: var(--bs-bg-2);
   color: var(--bs-fg-2);
-  font-size: .78rem;
-  line-height: 1.4;
+  font-size: .76rem;
+  line-height: 1.35;
 }
 .doc-match-status-icon { flex: 0 0 auto; margin-top: .1rem; color: var(--bs-primary-base); }
 .doc-match-suggest {
-  margin-bottom: .55rem;
-  padding: .35rem .5rem;
+  margin-bottom: .45rem;
+  padding: .3rem .45rem;
   border: 1px dashed var(--app-border);
   border-radius: var(--bs-radius-7);
 }
-.doc-match-suggest:not(.d-none) { display: flex; flex-direction: column; gap: .25rem; }
-.doc-match-block + .doc-match-block { margin-top: .6rem; }
-.doc-match-label-row {
+.doc-match-suggest:not(.d-none) { display: flex; flex-direction: column; gap: .2rem; }
+.doc-match-row {
   display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-height: 1.5rem;
-  margin-bottom: .3rem;
+  align-items: flex-start;
+  gap: .4rem;
 }
-.doc-match-label-row > .small { font-weight: 500; }
-
-/* 编辑页侧栏记录：审核流水与近期修改直接展示，详情仍可跳转独立记录页 */
-.doc-side-section-head {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  margin-bottom: .25rem;
+.doc-match-row + .doc-match-row {
+  margin-top: .4rem;
+  padding-top: .4rem;
+  border-top: 1px solid var(--app-border);
 }
-.doc-side-section-head .btn-sm {
+.doc-match-label {
+  flex: 0 0 2.25rem;
+  padding-top: .2rem;
+  color: var(--bs-fg-3);
+  font-size: .78rem;
+  line-height: 1.35;
+}
+.doc-match-value { flex: 1 1 auto; min-width: 0; }
+.doc-match-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .35rem; }
+.doc-match-edit {
+  flex: 0 0 auto;
   --bs-btn-min-height: 1.5rem;
-  --bs-btn-padding-y: .125rem;
+  --bs-btn-padding-y: .1rem;
   --bs-btn-padding-x: .25rem;
+  --bs-btn-font-size: .75rem;
 }
-.doc-side-record-list,
-.doc-recent-list {
+
+/* 编辑页侧栏「审核与记录」：BS6 Tabs 在审核/修改记录之间切换，避免两卡堆叠 */
+.doc-audit-card .doc-record-tabs { border-top: 1px solid var(--app-border); padding-top: .35rem; }
+.doc-side-tabs { gap: .25rem; margin-bottom: .35rem; }
+.doc-side-tabs .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .2rem .1rem .25rem;
+  font-size: .8rem;
+}
+.doc-side-tabs .nav-link .badge {
+  font-size: var(--ui-font-xs, .75rem);
+  font-weight: 600;
+}
+.doc-side-tab-content { padding-top: .15rem; }
+.doc-side-record-list {
   display: flex;
   flex-direction: column;
-  gap: .4rem;
+  gap: .3rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.doc-side-record { padding: .45rem .55rem; background: var(--bs-bg-2); }
-.doc-side-record.is-latest {
+.doc-audit-card .doc-side-record {
+  padding: .35rem .45rem;
+  border-radius: var(--bs-radius-5);
+  background: var(--bs-bg-2);
+}
+.doc-audit-card .doc-side-record.is-latest {
   border-color: color-mix(in srgb, var(--bs-primary-base) 30%, var(--app-border));
 }
 .doc-side-record-meta {
@@ -2560,29 +2518,38 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   flex-wrap: wrap;
   align-items: center;
   gap: .3rem;
-  margin-top: .25rem;
+  margin-top: .15rem;
   color: var(--bs-fg-3);
   font-size: var(--ui-font-xs, .75rem);
   line-height: 1.35;
 }
 .doc-side-record-meta b { color: var(--bs-fg-1); font-weight: 600; }
-.doc-side-record .doc-review-entry-comment { margin-top: .3rem; }
-.doc-side-record:not(.is-latest) .doc-review-entry-comment {
+.doc-audit-card .doc-side-record .doc-review-entry-comment {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  margin-top: .2rem;
+  font-size: .8rem;
+  line-height: 1.45;
 }
-.doc-recent-card {
-  display: flex;
-  flex-direction: column;
+.doc-record-more {
+  display: inline-flex;
+  align-items: center;
+  margin-top: .35rem;
+  padding-inline: .1rem;
 }
-.doc-recent-card .doc-edit-legend {
+.doc-edit-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem .6rem;
-  margin-bottom: .35rem;
+  gap: .25rem .5rem;
+  margin-bottom: .3rem;
+}
+.doc-highlight-locate {
+  --bs-btn-min-height: 1.5rem;
+  --bs-btn-padding-y: .05rem;
+  --bs-btn-padding-x: .2rem;
 }
 .doc-edit-swatch {
   display: inline-block;
@@ -2599,17 +2566,53 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   background: light-dark(#ffe6c7, #5a3a18);
   border-color: light-dark(#f0bd7a, #c58a3a);
 }
-.doc-recent-item { padding: .45rem 0; border-top: 1px solid var(--app-border); }
-.doc-recent-item:first-child { padding-top: 0; border-top: 0; }
-.doc-recent-item .rev-diff--excerpt {
-  max-height: none;
-  overflow: visible;
-  margin-top: .35rem;
-  padding: .35rem .5rem;
+.doc-rev-list { margin-top: .3rem; }
+.doc-rev-list .doc-rev-pick {
+  width: 100%;
+  padding: .35rem .45rem;
+  border: 0;
+  border-radius: var(--bs-radius-5);
   font-size: .78rem;
-  line-height: 1.55;
+  line-height: 1.35;
+  text-align: start;
 }
-.doc-recent-card > .btn-text { align-self: flex-start; }
+.doc-rev-list .doc-rev-pick:not(.active) { border: 1px solid var(--app-border); }
+.doc-rev-list .doc-rev-pick + .doc-rev-pick { margin-top: .2rem; }
+.doc-rev-pick .badge,
+.doc-audit-card .doc-side-record .badge {
+  --bs-badge-padding-y: .08em;
+  min-height: 1.15rem;
+}
+.doc-rev-pick-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+}
+.doc-rev-pick-head .doc-review-entry-time { margin-inline-start: auto; }
+.doc-rev-pick-sub { color: var(--bs-fg-3); font-weight: 400; }
+.doc-rev-pick-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .1rem;
+  color: var(--bs-fg-3);
+  font-size: var(--ui-font-xs, .75rem);
+}
+.doc-rev-pick.is-static { opacity: .85; cursor: default; }
+.doc-rev-pick.active { color: var(--bs-list-group-active-color, #fff); }
+.doc-rev-pick.active .doc-rev-pick-meta,
+.doc-rev-pick.active .doc-rev-pick-sub,
+.doc-rev-pick.active .doc-review-entry-time { color: inherit; opacity: .88; }
+.doc-rev-excerpt {
+  max-height: 7rem;
+  overflow-y: auto;
+  margin-top: .25rem;
+  padding: .3rem .45rem;
+  font-size: .78rem;
+  line-height: 1.5;
+}
 
 /* 正文近期修改高亮（CSS Custom Highlight API，不改编辑器 DOM/保存内容） */
 ::highlight(doc-edit-ins) {

@@ -362,6 +362,7 @@ def _edit_highlight_payload(
     if not added and not removed:
         return None
     return {
+        "id": int(item.get("id") or 0),
         "ver": int(item.get("ver") or 0),
         "name": item.get("name") or "—",
         "time": item.get("time") or "",
@@ -417,6 +418,12 @@ def _revision_items(
         author = users_by_id.get(rev.editor_id or 0) or users_by_name.get(rev.editor_name or "") or {}
         added, removed = _diff_stats(rev.diff_html)
         excerpt_html, has_full_diff = _render_rev_excerpt(rev.diff_html)
+        raw_diff = rev.diff_html or ""
+        has_highlight = any(
+            segment[:1] in ("D", "I")
+            for segment in raw_diff.split("\x1e")
+            if segment
+        )
         kind = rev.kind or DocRevision.KIND_EDIT
         kind_tone = {
             DocRevision.KIND_CREATE: "info",
@@ -440,7 +447,8 @@ def _revision_items(
                 "excerpt_html": excerpt_html,
                 "has_full_diff": has_full_diff,
                 "diff_html": rendered,
-                "diff_text": rev.diff_html or "",
+                "diff_text": raw_diff,
+                "has_highlight": has_highlight,
                 "can_restore": bool(
                     can_restore and (rev.content or "").strip()
                     and int(rev.ver or 0) != int(current_ver or 0)
@@ -658,7 +666,7 @@ def doc_edit(request, doc_id: int = 0):
     if doc_id:
         review_state = review_service.basic_state(doc, review_snapshot)
         review_steps = review_service.steps_for_doc(doc, review_snapshot, review_state)
-        review_recent = review_service.history_for_doc(doc_id, limit=5)
+        review_recent = review_service.history_for_doc(doc_id, limit=3)
         review_latest = review_recent[0] if review_recent else None
         review_total = DocReview.objects.filter(doc_id=doc_id).count()
         review_reject = (
@@ -721,6 +729,7 @@ def doc_edit(request, doc_id: int = 0):
                 "full_time": _fmt_datetime(rev_at),
             }
     recent_revisions = []
+    revision_highlights = []
     edit_highlight = None
     if doc_id:
         recent_revisions = _revision_items(
@@ -730,8 +739,28 @@ def doc_edit(request, doc_id: int = 0):
         for rev in recent_revisions:
             payload = _edit_highlight_payload(rev)
             if payload:
-                edit_highlight = payload
-                break
+                revision_highlights.append(payload)
+        edit_highlight = revision_highlights[0] if revision_highlights else None
+    default_all_highlights = len(revision_highlights) > 1
+    default_highlight_mode = (
+        "all" if default_all_highlights
+        else (str(revision_highlights[0]["id"]) if revision_highlights else "")
+    )
+    recent_edit_data = (
+        {
+            "revisions": revision_highlights,
+            "default_mode": default_highlight_mode,
+        }
+        if revision_highlights else None
+    )
+    highlight_total_added = sum(int(item.get("added") or 0) for item in revision_highlights)
+    highlight_total_removed = sum(int(item.get("removed") or 0) for item in revision_highlights)
+    if review_recent and recent_revisions:
+        record_tab = "rev" if (history_latest or {}).get("kind") == "rev" else "review"
+    elif recent_revisions:
+        record_tab = "rev"
+    else:
+        record_tab = "review"
     can_use_rundown = _rbac.has_perm(user, "rundown.use")
     can_edit_rundown = _rbac.has_perm(user, "rundown.edit")
     doc_rundowns = []
@@ -809,7 +838,14 @@ def doc_edit(request, doc_id: int = 0):
             "review_recent": review_recent,
             "review_reject": review_reject,
             "recent_revisions": recent_revisions,
+            "revision_highlights": revision_highlights,
             "edit_highlight": edit_highlight,
+            "recent_edit_data": recent_edit_data,
+            "default_all_highlights": default_all_highlights,
+            "default_highlight_mode": default_highlight_mode,
+            "highlight_total_added": highlight_total_added,
+            "highlight_total_removed": highlight_total_removed,
+            "record_tab": record_tab,
             "can_review": can_review,
             "can_resubmit": can_resubmit,
             "can_correct": can_correct,
@@ -819,6 +855,7 @@ def doc_edit(request, doc_id: int = 0):
             "dialog_next": request.get_full_path(),
             "history_total": history_total,
             "history_latest": history_latest,
+            "review_total": review_total,
             "can_use_rundown": can_use_rundown,
             "can_edit_rundown": can_edit_rundown,
             "doc_rundowns": doc_rundowns,

@@ -424,8 +424,8 @@ def test_list_menu_trigger_and_status_correction(db):
     assert "请补充信息来源并核实" in list_html
 
     edit_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
-    assert 'class="doc-summary-strip"' in edit_html
     assert 'data-bs-target="#docSummaryModal"' in edit_html
+    assert "审核与记录" in edit_html
     assert 'class="doc-match-status" id="classifyBox"' in edit_html
     assert 'id="classifyHint"' in edit_html
     assert "自动匹配" in edit_html
@@ -848,11 +848,42 @@ def test_editor_sidebar_review_records_and_recent_edit_highlight(db):
     assert page.status_code == 200
     html = page.content.decode("utf-8")
     assert "审核记录" in html and "请补充来源" in html
-    assert "近期修改" in html
+    assert "修改记录" in html
     assert 'id="recentEditData"' in html
     payload = page.context["edit_highlight"]
     assert payload and payload["ver"] == int(doc.ver)
     assert any(
         change["t"] == "i" and "新增段落" in change.get("x", "")
         for change in payload["changes"]
+    )
+    assert 'data-rev-pick="%d"' % payload["id"] in html
+
+    # 再次修改形成多条可切换的修改记录：默认综合高亮，列表可切换到单条
+    doc.refresh_from_db()
+    saved_again = rep_client.post(
+        f"/docs/save/{doc.id}/",
+        {
+            "DocTitle": doc.title,
+            "EditorContent": "<p>第一版正文</p><p>新增段落</p><p>再次修改</p>",
+            "gjdata": "",
+            "doctype": doc.platform_id,
+            "doctypeTouched": "1",
+            "baseVer": str(int(doc.ver)),
+            "rowVer": str(int(doc.row_ver)),
+            "RevDiff": "",
+        },
+    )
+    assert saved_again.status_code == 302
+    doc.refresh_from_db()
+    page = editor_client.get(reverse("docs_edit", args=[doc.id]))
+    html = page.content.decode("utf-8")
+    highlights = page.context["revision_highlights"]
+    assert len(highlights) >= 2
+    assert page.context["default_highlight_mode"] == "all"
+    assert 'data-rev-pick="all"' in html
+    assert page.context["record_tab"] == "rev"
+    assert "docRecordPane-rev" in html and "docRecordTab-review" in html
+    assert any(
+        change["t"] == "i" and "再次修改" in change.get("x", "")
+        for item in highlights for change in item["changes"]
     )

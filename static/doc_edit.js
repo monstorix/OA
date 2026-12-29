@@ -110,7 +110,7 @@ function renderReps() {
   var collabs = list.filter(function (uid) { return String(uid) !== String(mainUid); });
   var collabHtml = '';
   if (collabs.length) {
-    collabHtml = '<div class="small fg-3 mt-2 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
+    collabHtml = '<div class="small fg-3 mt-1 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
       collabs.map(function (uid) {
         var name = escHtmlS(repNameOf(uid));
         var autoTip = autoDetectedSet.has(uid) ? ' title="根据稿件署名自动识别"' : '';
@@ -1021,13 +1021,12 @@ function rangesForTextSpan(map, start, end) {
   return ranges;
 }
 
-function applyRecentEditHighlight(data) {
-  if (!data || !Array.isArray(data.changes) || !data.changes.length) { return false; }
-  if (!(window.CSS && CSS.highlights && typeof window.Highlight === 'function')) { return false; }
-  const map = collectEditorTextNodes();
-  if (!map || !map.text) { return false; }
+function collectRangesForPayload(map, data) {
   const insRanges = [];
   const delRanges = [];
+  if (!data || !Array.isArray(data.changes) || !data.changes.length) {
+    return { insRanges: insRanges, delRanges: delRanges };
+  }
   let cursor = 0;
   data.changes.forEach((change) => {
     if (!change || typeof change !== 'object') { return; }
@@ -1056,6 +1055,21 @@ function applyRecentEditHighlight(data) {
       rangesForTextSpan(map, Math.max(0, pos - 6), Math.min(map.text.length, pos + 6))
         .forEach((range) => delRanges.push(range));
     }
+  });
+  return { insRanges: insRanges, delRanges: delRanges };
+}
+
+function applyRecentEditHighlights(payloads) {
+  if (!payloads || !payloads.length) { return false; }
+  if (!(window.CSS && CSS.highlights && typeof window.Highlight === 'function')) { return false; }
+  const map = collectEditorTextNodes();
+  if (!map || !map.text) { return false; }
+  let insRanges = [];
+  let delRanges = [];
+  payloads.forEach((payload) => {
+    const ranges = collectRangesForPayload(map, payload);
+    insRanges = insRanges.concat(ranges.insRanges);
+    delRanges = delRanges.concat(ranges.delRanges);
   });
   clearRecentEditHighlight();
   try {
@@ -1088,7 +1102,68 @@ function initRecentEditHighlight() {
   } catch (err) {
     return;
   }
+  let revisions = [];
+  let defaultMode = '';
+  if (Array.isArray(data)) {
+    revisions = data.filter(Boolean);
+  } else if (data && Array.isArray(data.revisions)) {
+    revisions = data.revisions.filter(Boolean);
+    defaultMode = String(data.default_mode || '');
+  } else if (data && Array.isArray(data.changes)) {
+    revisions = [data];
+    defaultMode = String(data.id || '');
+  }
+  if (!revisions.length) { return; }
+  const byId = {};
+  revisions.forEach((item) => {
+    if (item && item.id != null) { byId[String(item.id)] = item; }
+  });
+  let activeMode = defaultMode || (revisions.length > 1 ? 'all' : String(revisions[0].id || ''));
+  if (!activeMode) { activeMode = 'all'; }
+
+  function payloadsForMode(mode) {
+    if (String(mode) === 'all') { return revisions; }
+    const picked = byId[String(mode)];
+    return picked ? [picked] : [];
+  }
+
   const locate = document.getElementById('docHighlightLocate');
+  const summary = document.getElementById('docHighlightSummary');
+
+  function updateUi(mode) {
+    document.querySelectorAll('[data-rev-pick]').forEach((btn) => {
+      const on = String(btn.getAttribute('data-rev-pick')) === String(mode);
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-rev-excerpt]').forEach((el) => {
+      const on = String(mode) !== 'all'
+        && String(el.getAttribute('data-rev-excerpt')) === String(mode);
+      el.classList.toggle('d-none', !on);
+    });
+    if (String(mode) === 'all') {
+      let added = 0;
+      let removed = 0;
+      revisions.forEach((item) => {
+        added += Number(item.added) || 0;
+        removed += Number(item.removed) || 0;
+      });
+      if (summary) summary.textContent = '综合 · +' + added + ' / -' + removed + ' 字';
+    } else {
+      const picked = byId[String(mode)];
+      if (picked) {
+        if (summary) summary.textContent = 'v' + picked.ver + ' · +' + picked.added + ' / -' + picked.removed + ' 字';
+      }
+    }
+  }
+
+  function applyMode(mode) {
+    const ok = applyRecentEditHighlights(payloadsForMode(mode));
+    updateUi(mode);
+    if (locate) { locate.hidden = !ok; }
+    return ok;
+  }
+
   if (locate) {
     locate.addEventListener('click', () => {
       const first = recentEditState.ranges && recentEditState.ranges[0];
@@ -1100,15 +1175,24 @@ function initRecentEditHighlight() {
       }
     });
   }
+  document.addEventListener('click', (event) => {
+    const btn = event.target.closest ? event.target.closest('[data-rev-pick]') : null;
+    if (!btn) { return; }
+    event.preventDefault();
+    activeMode = String(btn.getAttribute('data-rev-pick') || 'all');
+    applyMode(activeMode);
+  });
+
   let attempts = 0;
   const tryApply = () => {
-    const ok = applyRecentEditHighlight(data);
+    const ok = applyRecentEditHighlights(payloadsForMode(activeMode));
     if (!ok && attempts < 10) {
       attempts += 1;
       setTimeout(tryApply, 100);
       return;
     }
-    if (!ok && locate) { locate.hidden = true; }
+    updateUi(activeMode);
+    if (locate) { locate.hidden = !ok; }
   };
   setTimeout(tryApply, 0);
   document.addEventListener('input', (event) => {
@@ -1117,6 +1201,7 @@ function initRecentEditHighlight() {
     if (recentEditState.applied) {
       clearRecentEditHighlight();
       if (locate) { locate.hidden = true; }
+      if (summary) { summary.textContent = '已隐藏（正文已改）'; }
     }
   }, true);
 }
@@ -1668,7 +1753,7 @@ const returnToList = () => {
       });
     });
     if (!items.length) {
-      hint.textContent = '已按标题与正文自动匹配平台、标签与署名';
+      hint.textContent = '已自动匹配平台、标签与署名';
       box.classList.add('d-none');
       return;
     }

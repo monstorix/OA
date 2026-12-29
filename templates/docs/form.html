@@ -160,40 +160,25 @@
             <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="关闭"></button>
           </div>
           <div class="drawer-body">
-        <button type="button" class="doc-summary-strip"
-                data-bs-toggle="dialog" data-bs-target="#docSummaryModal"
-                aria-haspopup="dialog" aria-controls="docSummaryModal"
-                title="查看稿件提交信息与操作动态">
-          <span class="doc-summary-lines">
-            <span class="doc-summary-line doc-summary-line--main">
-              <i class="bi bi-info-circle" aria-hidden="true"></i>
-              <span class="doc-summary-brief">{% if is_new %}新稿{% else %}#{{ doc_id }} · v{{ base_ver }}{% endif %}</span>
-              <span class="doc-summary-status">{{ status_text }}</span>
-            </span>
-            {% if history_latest %}
-              <span class="doc-summary-line doc-summary-line--latest">
-                <span class="doc-summary-latest-label">最近</span>
-                <span class="badge badge-subtle theme-{{ history_latest.tone }}">{{ history_latest.label }}</span>
-                <span class="doc-summary-latest-text">{{ history_latest.actor }} · {{ history_latest.time }}</span>
-              </span>
-            {% endif %}
-          </span>
-          <i class="bi bi-chevron-right doc-summary-more-icon" aria-hidden="true"></i>
-        </button>
-
         {% if not is_new %}
-          <div class="card card-body">
+          <div class="card card-body doc-audit-card">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-              <h2 class="h6 mb-0">审核</h2>
-              {% if can_correct %}
-                <div class="d-flex align-items-center gap-1 ms-auto">
+              <h2 class="h6 mb-0">审核与记录</h2>
+              <div class="d-flex align-items-center gap-1 ms-auto">
+                <button type="button" class="btn-text theme-secondary btn-sm btn-icon"
+                        data-bs-toggle="dialog" data-bs-target="#docSummaryModal"
+                        aria-haspopup="dialog" aria-controls="docSummaryModal"
+                        title="稿件信息" aria-label="稿件信息">
+                  <i class="bi bi-info-circle" aria-hidden="true"></i>
+                </button>
+                {% if can_correct %}
                   <button type="button" class="btn-text theme-secondary btn-sm"
                           data-bs-toggle="dialog" data-bs-target="#reviewCorrectModal"
                           aria-haspopup="dialog" aria-controls="reviewCorrectModal">
                     <i class="bi bi-wrench-adjustable me-1" aria-hidden="true"></i>更正状态
                   </button>
-                </div>
-              {% endif %}
+                {% endif %}
+              </div>
             </div>
 
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -251,106 +236,150 @@
               </div>
             {% endif %}
 
-            {% if review_recent %}
-              <div class="doc-side-section mt-2">
-                <div class="doc-side-section-head">
-                  <span class="small fg-3">审核记录</span>
-                  <a class="btn-text theme-secondary btn-sm ms-auto"
-                     href="{% url 'docs_history' doc_id %}?tab=review{% if next_path %}&amp;next={{ next_path|urlencode }}{% endif %}"
-                     target="_blank" rel="noopener" title="在新窗口打开全部审核记录">
-                    全部<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
-                  </a>
-                </div>
-                <ol class="doc-side-record-list">
-                  {% for item in review_recent %}
-                    <li class="doc-review-entry doc-side-record{% if forloop.first %} is-latest{% endif %}">
-                      <div class="doc-review-entry-head">
-                        <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
-                        {% if item.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
-                        {% if item.stage_name and item.stage_name != item.decision_label %}<span class="fg-3">{{ item.stage_name }}</span>{% endif %}
-                        {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
-                        <time class="doc-review-entry-time">{{ item.created_text }}</time>
-                      </div>
-                      <div class="doc-side-record-meta">
-                        <b>{{ item.reviewer_name }}</b>
-                        <span>第 {{ item.round }} 轮</span>
-                        {% if can_correct_review and forloop.first and item.comment %}
-                          <button type="button" class="btn-text theme-secondary btn-xs ms-auto px-1 py-0"
-                                  data-review-comment-open
-                                  data-review-comment-url="{% url 'docs_review_comment_correct' doc_id item.id %}"
-                                  data-review-comment="{{ item.comment }}"
-                                  data-review-comment-meta="{{ item.decision_label }}{% if item.stage_name and item.stage_name != item.decision_label %} · {{ item.stage_name }}{% endif %} · {{ item.reviewer_name }}{% if item.created_text %} · {{ item.created_text }}{% endif %}"
-                                  data-review-next="{{ next_url }}"
-                                  title="订正这条审核意见（保留原文留痕）">
-                            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
+            {% if review_recent or recent_revisions %}
+              <div class="doc-record-tabs mt-2">
+                <ul class="nav nav-underline doc-side-tabs" role="tablist" aria-label="稿件记录">
+                  <li class="nav-item" role="presentation">
+                    <button class="nav-link{% if record_tab == 'review' %} active{% endif %}" type="button" role="tab"
+                            id="docRecordTab-review" data-bs-toggle="tab" data-bs-target="#docRecordPane-review"
+                            aria-controls="docRecordPane-review"
+                            aria-selected="{% if record_tab == 'review' %}true{% else %}false{% endif %}">
+                      审核记录 <span class="badge badge-subtle theme-secondary">{{ review_total }}</span>
+                    </button>
+                  </li>
+                  <li class="nav-item" role="presentation">
+                    <button class="nav-link{% if record_tab == 'rev' %} active{% endif %}" type="button" role="tab"
+                            id="docRecordTab-rev" data-bs-toggle="tab" data-bs-target="#docRecordPane-rev"
+                            aria-controls="docRecordPane-rev"
+                            aria-selected="{% if record_tab == 'rev' %}true{% else %}false{% endif %}">
+                      修改记录 <span class="badge badge-subtle theme-secondary">{{ revision_total }}</span>
+                    </button>
+                  </li>
+                </ul>
+                <div class="tab-content doc-side-tab-content">
+                  <div class="tab-pane{% if record_tab == 'review' %} active{% endif %}"
+                       id="docRecordPane-review" role="tabpanel"
+                       aria-labelledby="docRecordTab-review" tabindex="0">
+                    {% if review_recent %}
+                      <ol class="doc-side-record-list">
+                        {% for item in review_recent %}
+                          <li class="doc-review-entry doc-side-record{% if forloop.first %} is-latest{% endif %}">
+                            <div class="doc-review-entry-head">
+                              <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
+                              {% if item.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
+                              {% if item.stage_name and item.stage_name != item.decision_label %}<span class="fg-3">{{ item.stage_name }}</span>{% endif %}
+                              {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
+                              <time class="doc-review-entry-time">{{ item.created_text }}</time>
+                            </div>
+                            <div class="doc-side-record-meta">
+                              <b>{{ item.reviewer_name }}</b>
+                              <span>第 {{ item.round }} 轮</span>
+                              {% if can_correct_review and forloop.first and item.comment %}
+                                <button type="button" class="btn-text theme-secondary btn-xs ms-auto px-1 py-0"
+                                        data-review-comment-open
+                                        data-review-comment-url="{% url 'docs_review_comment_correct' doc_id item.id %}"
+                                        data-review-comment="{{ item.comment }}"
+                                        data-review-comment-meta="{{ item.decision_label }}{% if item.stage_name and item.stage_name != item.decision_label %} · {{ item.stage_name }}{% endif %} · {{ item.reviewer_name }}{% if item.created_text %} · {{ item.created_text }}{% endif %}"
+                                        data-review-next="{{ next_url }}"
+                                        title="订正这条审核意见（保留原文留痕）">
+                                  <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
+                                </button>
+                              {% endif %}
+                            </div>
+                            {% if item.comment %}
+                              <p class="doc-review-entry-comment" title="{{ item.comment }}"><span class="visually-hidden">审核意见：</span>{{ item.comment }}</p>
+                            {% endif %}
+                          </li>
+                        {% endfor %}
+                      </ol>
+                    {% else %}
+                      <p class="small fg-3 py-2 mb-0">暂无审核记录</p>
+                    {% endif %}
+                    <a class="btn-text theme-secondary btn-sm doc-record-more"
+                       href="{% url 'docs_history' doc_id %}?tab=review{% if next_path %}&amp;next={{ next_path|urlencode }}{% endif %}"
+                       target="_blank" rel="noopener" title="在新窗口打开全部审核记录">
+                      全部审核记录<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                    </a>
+                  </div>
+                  <div class="tab-pane{% if record_tab == 'rev' %} active{% endif %}"
+                       id="docRecordPane-rev" role="tabpanel"
+                       aria-labelledby="docRecordTab-rev" tabindex="0">
+                    {% if recent_revisions %}
+                      {% if edit_highlight %}
+                        <div class="doc-edit-legend small fg-3">
+                          <span class="d-inline-flex align-items-center gap-1">
+                            <span class="doc-edit-swatch doc-edit-swatch--ins" aria-hidden="true"></span>新增
+                          </span>
+                          <span class="d-inline-flex align-items-center gap-1">
+                            <span class="doc-edit-swatch doc-edit-swatch--del" aria-hidden="true"></span>删除位置
+                          </span>
+                          <span class="ms-auto font-tabular-nums" id="docHighlightSummary">
+                            {% if default_highlight_mode == 'all' %}综合 · +{{ highlight_total_added }} / -{{ highlight_total_removed }} 字{% else %}v{{ edit_highlight.ver }} · +{{ edit_highlight.added }} / -{{ edit_highlight.removed }} 字{% endif %}
+                          </span>
+                          <button type="button" class="btn-text theme-secondary btn-sm doc-highlight-locate" id="docHighlightLocate"
+                                  title="在正文中定位当前高亮" aria-label="在正文中定位当前高亮">
+                            <i class="bi bi-crosshair" aria-hidden="true"></i>
+                          </button>
+                        </div>
+                      {% endif %}
+                      <div class="list-group list-group-flush doc-rev-list" role="group" aria-label="选择要高亮的修改记录">
+                        {% if revision_highlights|length > 1 %}
+                          <button type="button"
+                                  class="list-group-item list-group-item-action doc-rev-pick{% if default_highlight_mode == 'all' %} active{% endif %}"
+                                  data-rev-pick="all"
+                                  aria-pressed="{% if default_highlight_mode == 'all' %}true{% else %}false{% endif %}">
+                            <span class="doc-rev-pick-head">
+                              <i class="bi bi-layers" aria-hidden="true"></i>
+                              <b>综合查看</b>
+                              <span class="doc-rev-pick-sub">最近 {{ revision_highlights|length }} 条</span>
+                              <span class="doc-review-entry-time font-tabular-nums">+{{ highlight_total_added }} / -{{ highlight_total_removed }} 字</span>
+                            </span>
                           </button>
                         {% endif %}
+                        {% for rev in recent_revisions %}
+                          {% if rev.has_highlight %}
+                            <button type="button"
+                                    class="list-group-item list-group-item-action doc-rev-pick{% if default_highlight_mode != 'all' and rev.id == edit_highlight.id %} active{% endif %}"
+                                    data-rev-pick="{{ rev.id }}"
+                                    aria-pressed="{% if default_highlight_mode != 'all' and rev.id == edit_highlight.id %}true{% else %}false{% endif %}"
+                                    {% if rev.note %}title="{{ rev.note }}"{% endif %}>
+                          {% else %}
+                            <div class="list-group-item doc-rev-pick is-static">
+                          {% endif %}
+                            <span class="doc-rev-pick-head">
+                              <span class="badge badge-subtle theme-{{ rev.kind_tone }}">{{ rev.kind_label }}</span>
+                              {% if rev.ver %}<span class="badge badge-subtle theme-secondary">v{{ rev.ver }}</span>{% endif %}
+                              <b title="{{ rev.group }}">{{ rev.name|default:"—" }}</b>
+                              {% if rev.added or rev.removed %}<span class="doc-rev-pick-sub font-tabular-nums">+{{ rev.added }} / -{{ rev.removed }} 字</span>{% endif %}
+                              <time class="doc-review-entry-time" title="{{ rev.time }}">{{ rev.sort_dt|date:"m-d" }}</time>
+                            </span>
+                          {% if rev.has_highlight %}
+                            </button>
+                          {% else %}
+                            </div>
+                          {% endif %}
+                          {% if rev.has_highlight and rev.excerpt_html and rev.kind != 'create' %}
+                            <div class="rev-diff rev-diff--excerpt doc-rev-excerpt mt-1{% if default_highlight_mode == 'all' or rev.id != edit_highlight.id %} d-none{% endif %}"
+                                 data-rev-excerpt="{{ rev.id }}">{{ rev.excerpt_html|safe }}</div>
+                          {% endif %}
+                        {% endfor %}
                       </div>
-                      {% if item.comment %}
-                        <p class="doc-review-entry-comment" title="{{ item.comment }}"><span class="visually-hidden">审核意见：</span>{{ item.comment }}</p>
-                      {% endif %}
-                    </li>
-                  {% endfor %}
-                </ol>
+                      <a class="btn-text theme-secondary btn-sm doc-record-more"
+                         href="{% url 'docs_history' doc_id %}?tab=rev{% if next_path %}&amp;next={{ next_path|urlencode }}{% endif %}"
+                         target="_blank" rel="noopener" title="在新窗口打开全部修改记录">
+                        查看全部修改<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                      </a>
+                    {% else %}
+                      <p class="small fg-3 py-2 mb-0">暂无修改记录</p>
+                    {% endif %}
+                  </div>
+                </div>
               </div>
             {% else %}
-              <p class="small fg-3 mt-2 mb-0">暂无审核记录</p>
+              <p class="small fg-3 mt-2 mb-0">暂无审核或修改记录</p>
             {% endif %}
-          </div>
-        {% endif %}
-
-        {% if recent_revisions %}
-          <div class="card card-body doc-recent-card">
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <h2 class="h6 mb-0">近期修改</h2>
-              <span class="small fg-3">共 {{ revision_total }} 条</span>
-              {% if edit_highlight %}
-                <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="docHighlightLocate"
-                        title="在正文中定位近期修改">
-                  <i class="bi bi-crosshair me-1" aria-hidden="true"></i>定位
-                </button>
-              {% endif %}
-            </div>
-            {% if edit_highlight %}
-              <div class="doc-edit-legend small fg-3">
-                <span class="d-inline-flex align-items-center gap-1">
-                  <span class="doc-edit-swatch doc-edit-swatch--ins" aria-hidden="true"></span>新增
-                </span>
-                <span class="d-inline-flex align-items-center gap-1">
-                  <span class="doc-edit-swatch doc-edit-swatch--del" aria-hidden="true"></span>删除位置
-                </span>
-                <span class="ms-auto font-tabular-nums">v{{ edit_highlight.ver }} · +{{ edit_highlight.added }} / -{{ edit_highlight.removed }} 字</span>
-              </div>
-            {% endif %}
-            <ol class="doc-recent-list">
-              {% for rev in recent_revisions %}
-                <li class="doc-recent-item">
-                  <div class="doc-review-entry-head">
-                    <span class="badge badge-subtle theme-{{ rev.kind_tone }}">{{ rev.kind_label }}</span>
-                    {% if rev.ver %}<span class="badge badge-subtle theme-secondary">v{{ rev.ver }}</span>{% endif %}
-                    <b>{{ rev.name|default:"—" }}</b>
-                    <time class="doc-review-entry-time">{{ rev.time }}</time>
-                  </div>
-                  <div class="doc-side-record-meta">
-                    <span>{{ rev.group }}</span>
-                    {% if rev.added or rev.removed %}<span class="font-tabular-nums">+{{ rev.added }} / -{{ rev.removed }} 字</span>{% endif %}
-                  </div>
-                  {% if rev.note and rev.kind != 'create' %}
-                    <div class="small fg-3 mt-1">{{ rev.note }}</div>
-                  {% endif %}
-                  {% if rev.excerpt_html and rev.kind != 'create' %}
-                    <div class="rev-diff rev-diff--excerpt mt-1">{{ rev.excerpt_html|safe }}</div>
-                  {% endif %}
-                </li>
-              {% endfor %}
-            </ol>
-            <a class="btn-text theme-secondary btn-sm align-self-start"
-               href="{% url 'docs_history' doc_id %}?tab=rev{% if next_path %}&amp;next={{ next_path|urlencode }}{% endif %}"
-               target="_blank" rel="noopener" title="在新窗口打开全部修改记录">
-              查看全部修改<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
-            </a>
-            {% if edit_highlight %}
-              {{ edit_highlight|json_script:"recentEditData" }}
+            {% if recent_edit_data %}
+              {{ recent_edit_data|json_script:"recentEditData" }}
             {% endif %}
           </div>
         {% endif %}
@@ -371,16 +400,14 @@
           {% if not read_only %}
           <div class="doc-match-status" id="classifyBox">
             <i class="bi bi-stars doc-match-status-icon" aria-hidden="true"></i>
-            <span id="classifyHint">已按标题与正文自动匹配平台、标签与署名</span>
+            <span id="classifyHint">已自动匹配平台、标签与署名</span>
           </div>
           <div id="classifyList" class="doc-match-suggest small fg-3 d-none"></div>
           {% endif %}
 
-          <div class="doc-match-block">
-            <div class="doc-match-label-row">
-              <span class="small fg-3">平台</span>
-            </div>
-            <div class="doc-platform-switch" role="group" aria-label="稿件平台">
+          <div class="doc-match-row">
+            <span class="doc-match-label">平台</span>
+            <div class="doc-platform-switch doc-match-value" role="group" aria-label="稿件平台">
               {% for item in platform_options %}
                 <label class="btn-check btn-outline theme-primary btn-sm doc-platform-opt"
                        style="--doc-platform-color: {{ item.color }};">
@@ -391,18 +418,16 @@
             </div>
           </div>
 
-          <div class="doc-match-block border-top pt-2">
-            <div class="doc-match-label-row">
-              <span class="small fg-3">作者</span>
-              {% if not read_only %}
-                <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="repPickerOpen"
-                        data-bs-toggle="dialog" data-bs-target="#repPickerModal"
-                        aria-haspopup="dialog" aria-controls="repPickerModal">
-                  <i class="bi bi-people me-1" aria-hidden="true"></i>修改
-                </button>
-              {% endif %}
-            </div>
-            <div id="repRows"><span class="small fg-3">加载中…</span></div>
+          <div class="doc-match-row">
+            <span class="doc-match-label">作者</span>
+            <div id="repRows" class="doc-match-value"><span class="small fg-3">加载中…</span></div>
+            {% if not read_only %}
+              <button type="button" class="btn-text theme-secondary btn-sm doc-match-edit" id="repPickerOpen"
+                      data-bs-toggle="dialog" data-bs-target="#repPickerModal"
+                      aria-haspopup="dialog" aria-controls="repPickerModal">
+                <i class="bi bi-people me-1" aria-hidden="true"></i>修改
+              </button>
+            {% endif %}
             {{ rep_data|json_script:"repData" }}
             <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
             <input type="hidden" name="repAutoIgnore" id="repAutoIgnore" value="">
@@ -410,19 +435,19 @@
             <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
           </div>
 
-          <div class="doc-match-block border-top pt-2">
-            <div class="doc-match-label-row">
-              <span class="small fg-3">标签</span>
-              {% if not read_only %}
-                <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="tagPickerOpen"
-                        data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
-                        aria-haspopup="dialog" aria-controls="tagPickerModal">
-                  <i class="bi bi-tags me-1" aria-hidden="true"></i>修改
-                </button>
-              {% endif %}
+          <div class="doc-match-row">
+            <span class="doc-match-label">标签</span>
+            <div class="doc-match-value doc-match-tags">
+              <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
+              <div id="tagSelEmpty" class="small fg-3">未匹配到标签</div>
             </div>
-            <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
-            <div id="tagSelEmpty" class="small fg-3">未匹配到标签，可点「修改」补选</div>
+            {% if not read_only %}
+              <button type="button" class="btn-text theme-secondary btn-sm doc-match-edit" id="tagPickerOpen"
+                      data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
+                      aria-haspopup="dialog" aria-controls="tagPickerModal">
+                <i class="bi bi-tags me-1" aria-hidden="true"></i>修改
+              </button>
+            {% endif %}
             <input type="hidden" id="tagData" value="{{ tag_json }}">
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
           </div>

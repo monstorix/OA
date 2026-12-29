@@ -237,21 +237,26 @@ def check_rev_panel(page) -> None:
 
 
 def check_editor_records_and_highlight(page, has_highlight: bool) -> None:
-    """编辑页右栏直接展示审核记录/近期修改，并在编辑器中高亮最近修改。"""
+    """编辑页右栏用 BS6 Tabs 收纳审核/修改记录，并在编辑器中高亮近期修改。"""
     side = page.locator("#docSideCol")
     text = side.inner_text() if side.count() else ""
-    check("编辑页侧栏直接显示审核记录",
-          "审核记录" in text, text[:60].replace("\n", " / "))
+    check("编辑页侧栏用页签收纳审核与修改记录",
+          "审核记录" in text and "修改记录" in text,
+          text[:80].replace("\n", " / "))
+    if page.locator("#docRecordTab-rev").count():
+        page.click("#docRecordTab-rev")
+        page.wait_for_timeout(200)
+        check("BS6 页签可切换到修改记录",
+              page.locator("#docRecordPane-rev").evaluate("el => el.classList.contains('active')"))
     if not has_highlight:
         skip("正文近期修改高亮", "当前稿件无正文内容")
         return
-    check("编辑页侧栏直接显示近期修改", "近期修改" in text,
-          text[:60].replace("\n", " / "))
     data = page.evaluate(
         """() => ({
             hasApi: !!(window.CSS && CSS.highlights && typeof window.Highlight === 'function'),
             ins: !!(window.CSS && CSS.highlights && CSS.highlights.has('doc-edit-ins')),
             locate: !!document.getElementById('docHighlightLocate'),
+            picks: document.querySelectorAll('[data-rev-pick]').length,
         })"""
     )
     check("正文高亮 API 可用", data["hasApi"], str(data))
@@ -262,6 +267,29 @@ def check_editor_records_and_highlight(page, has_highlight: bool) -> None:
         check("定位修改按钮可用", True)
     else:
         skip("定位修改按钮", "页面未渲染定位入口")
+    if data["picks"] > 1:
+        target = page.locator("[data-rev-pick]:not([data-rev-pick='all'])").first
+        target.click()
+        page.wait_for_timeout(250)
+        switched = page.evaluate(
+            """() => ({
+                active: !!document.querySelector("[data-rev-pick].active:not([data-rev-pick='all'])"),
+                ins: !!(window.CSS && CSS.highlights && CSS.highlights.has('doc-edit-ins')),
+            })"""
+        )
+        check("修改记录可切换高亮版本", switched["active"] and switched["ins"], str(switched))
+        picked_id = target.get_attribute("data-rev-pick") or ""
+        excerpt = page.locator("[data-rev-excerpt='%s']" % picked_id)
+        shown = bool(
+            excerpt.count()
+            and not excerpt.first.evaluate("el => el.classList.contains('d-none')")
+        )
+        check("切换修改记录后显示对应差异摘要", shown, "rev=%s" % picked_id)
+        if page.locator("[data-rev-pick='all']").count():
+            page.click("[data-rev-pick='all']")
+            page.wait_for_timeout(150)
+    else:
+        skip("修改记录切换高亮", "仅有一条可高亮修改")
 
 
 def check_edit_lock_banner(page, doc_id: int) -> None:
@@ -823,11 +851,12 @@ def main() -> int:
                 DocRevision.objects.filter(doc_id=doc_id).order_by("-ver")
                 .values_list("ver", flat=True).first() or 0
             ) + 1
-            DocRevision.objects.create(
-                doc_id=doc_id, ver=next_ver, editor_id=UID, editor_name="__ui_check__",
-                edit_time=timezone.now(), diff_html="I\x1f" + highlight_text,
-                content=doc_content,
-            )
+            for offset in range(2):
+                DocRevision.objects.create(
+                    doc_id=doc_id, ver=next_ver + offset, editor_id=UID,
+                    editor_name="__ui_check__", edit_time=timezone.now(),
+                    diff_html="I\x1f" + highlight_text, content=doc_content,
+                )
             rev_made = True
 
     # 不能接 PIPE 又不读：runserver 的访问日志会写满管道缓冲区并阻塞服务端，
