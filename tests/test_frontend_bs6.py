@@ -419,8 +419,9 @@ def test_declarative_event_hooks_present():
     form = _read(os.path.join(TEMPLATES, "docs", "form.html"))
     assert "onsubmit=" not in form and "v2Submit" not in form, \
         "保存校验应统一由 doc_edit.js 的 doSubmit 接管"
-    assert "doc-history-entry" in form and 'id="docHistoryModal"' not in form, \
-        "稿件记录应指向独立页面，不再使用编辑页弹窗"
+    assert "docSideTab-records" in form and "doc-history-entry" not in form \
+        and 'id="docHistoryModal"' not in form, \
+        "记录入口应收敛到侧栏页签，不再保留标题旁按钮或编辑页弹窗"
 
 
 @pytest.mark.unit

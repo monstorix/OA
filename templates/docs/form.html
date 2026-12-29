@@ -133,13 +133,6 @@
               <span class="doc-history-latest-text">{{ history_latest.actor }} · {{ history_latest.time }}</span>
             </div>
           {% endif %}
-          {% if doc_id and history_total %}
-            <a class="btn-outline theme-secondary doc-history-entry"
-               href="{% url 'docs_history' doc_id %}{% if next_path %}?next={{ next_path|urlencode }}{% endif %}" target="_blank" rel="noopener"
-               title="打开稿件记录（共 {{ history_total }} 条）">
-              <i class="bi bi-clock-history" aria-hidden="true"></i><span>稿件记录</span>
-            </a>
-          {% endif %}
         </div>
 
         <div class="editor-area card flex-grow-1 overflow-hidden mb-0">

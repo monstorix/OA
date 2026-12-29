@@ -118,7 +118,8 @@ def test_revision_panel_renders(admin_client, regress_doc):
         ).content.decode("utf-8")
     finally:
         DocRevision.objects.filter(doc_id=regress_doc.id).delete()
-    assert "doc-history-entry" in html and 'id="docHistoryModal"' not in html
+    assert "docSideTab-records" in html and "doc-history-entry" not in html
+    assert 'id="docHistoryModal"' not in html
     assert "/docs/%d/history/" % regress_doc.id in html
     assert "修改记录" in history_html and "时间线" in history_html
     assert "回归新增行" in history_html

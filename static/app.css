@@ -2622,6 +2622,11 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-rev-pick.active .doc-rev-pick-meta,
 .doc-rev-pick.active .doc-rev-pick-sub,
 .doc-rev-pick.active .doc-review-entry-time { color: inherit; opacity: .88; }
+.doc-rev-pick.active .badge {
+  --bs-badge-bg: color-mix(in srgb, currentColor 18%, transparent);
+  --bs-badge-color: inherit;
+  --bs-badge-border-color: transparent;
+}
 .doc-rev-excerpt {
   max-height: 12rem;
   overflow-y: auto;
@@ -2748,17 +2753,16 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
 .doc-rd-option-item { cursor: default; }
 .doc-rd-option-main { flex: 1 1 auto; min-width: 0; }
 
-/* 标题行：输入框 + 最近操作摘要 + 独立的「稿件记录」按钮，三者互不挤占按钮面积。
-   窄屏自动换成「标题 + 按钮」首行、「最近操作」次行。 */
+/* 标题行：输入框占满左列，窄屏在下方补一行最近操作摘要；记录入口统一在右侧栏 */
 .doc-title-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title entry";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "title";
   align-items: center;
   gap: .5rem;
 }
 .doc-title-row > .form-control { grid-area: title; min-width: 0; }
-/* 桌面端最近操作归入右侧稿件信息栏；窄屏没有常驻右栏，才在标题下方补一行摘要 */
+/* 窄屏没有常驻右栏（记录入口在稿件面板抽屉内），在标题下方补一行最近操作摘要 */
 .doc-history-latest {
   display: none;
   grid-area: latest;
@@ -2782,23 +2786,9 @@ a.doc-rundown-title:hover { color: var(--bs-primary-base); text-decoration: unde
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.doc-history-entry {
-  grid-area: entry;
-  --bs-btn-gap: var(--bs-btn-input-gap);
-  --bs-btn-min-height: var(--bs-btn-input-min-height);
-  --bs-btn-padding-y: var(--bs-btn-input-padding-y);
-  --bs-btn-padding-x: var(--bs-btn-input-padding-x);
-  --bs-btn-font-size: var(--bs-btn-input-font-size);
-  --bs-btn-line-height: var(--bs-btn-input-line-height);
-  --bs-btn-border-radius: var(--bs-btn-input-border-radius);
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-.doc-history-entry > .bi { font-size: .95em; }
 @media (width < 768px) {
   .doc-title-row {
-    grid-template-areas: "title entry" "latest latest";
+    grid-template-areas: "title" "latest";
     row-gap: .35rem;
   }
   .doc-history-latest { display: inline-flex; }

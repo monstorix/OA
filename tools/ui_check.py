@@ -223,12 +223,12 @@ def check_tags(page) -> None:
 
 
 def check_rev_panel(page) -> None:
-    link = page.locator("a.doc-history-entry")
+    link = page.locator("a.doc-record-more[href*='/history/']")
     if not link.count():
         skip("稿件记录入口", "该稿件无审核或修改记录")
         return
     href = link.first.get_attribute("href") or ""
-    check("稿件记录入口指向独立时间线页", "/history/" in href, href)
+    check("侧栏记录入口指向独立时间线页", "/history/" in href, href)
     target = href if href.startswith("http") else BASE + href
     resp = page.goto(target, wait_until="load")
     ok = bool(resp and resp.ok) and page.locator(".doc-timeline, .card").count() > 0
