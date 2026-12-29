@@ -161,9 +161,37 @@
           </div>
           <div class="drawer-body">
         {% if not is_new %}
+          <nav class="doc-side-view-nav" aria-label="稿件面板视图">
+            <ul class="nav nav-underline doc-side-view-tabs" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link{% if side_tab == 'records' %} active{% endif %}" type="button" role="tab"
+                        id="docSideTab-records" data-bs-toggle="tab" data-bs-target="#docSidePane-records"
+                        aria-controls="docSidePane-records"
+                        aria-selected="{% if side_tab == 'records' %}true{% else %}false{% endif %}">
+                  <i class="bi bi-clock-history" aria-hidden="true"></i>审改记录
+                  <span class="badge badge-subtle theme-secondary">{{ history_total }}</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link{% if side_tab == 'metadata' %} active{% endif %}" type="button" role="tab"
+                        id="docSideTab-meta" data-bs-toggle="tab" data-bs-target="#docSidePane-meta"
+                        aria-controls="docSidePane-meta"
+                        aria-selected="{% if side_tab == 'metadata' %}true{% else %}false{% endif %}">
+                  <i class="bi bi-sliders" aria-hidden="true"></i>元数据
+                </button>
+              </li>
+            </ul>
+          </nav>
+          <div class="tab-content doc-side-view-content">
+            <div class="tab-pane{% if side_tab == 'records' %} active{% endif %}" id="docSidePane-records"
+                 role="tabpanel" aria-labelledby="docSideTab-records" tabindex="0">
           <div class="card card-body doc-audit-card">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-              <h2 class="h6 mb-0">审核与记录</h2>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <h2 class="visually-hidden">审核与记录</h2>
+              {% include "docs/_status_badge.html" with s_status=status s_text=status_text s_stale=review_stale s_approved=review_approved_ver s_ver=review_ver s_tip=status_tip only %}
+              {% if review_is_multi and review_flow_name %}
+                <span class="small fg-3">{{ review_flow_name }}{% if review_stage_name %} · {{ review_stage_name }}{% endif %}</span>
+              {% endif %}
               <div class="d-flex align-items-center gap-1 ms-auto">
                 <button type="button" class="btn-text theme-secondary btn-sm btn-icon"
                         data-bs-toggle="dialog" data-bs-target="#docSummaryModal"
@@ -179,13 +207,6 @@
                   </button>
                 {% endif %}
               </div>
-            </div>
-
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-              {% include "docs/_status_badge.html" with s_status=status s_text=status_text s_stale=review_stale s_approved=review_approved_ver s_ver=review_ver s_tip=status_tip only %}
-              {% if review_is_multi and review_flow_name %}
-                <span class="small fg-3">{{ review_flow_name }}{% if review_stage_name %} · {{ review_stage_name }}{% endif %}</span>
-              {% endif %}
             </div>
 
             {% if review_steps %}
@@ -382,6 +403,9 @@
               {{ recent_edit_data|json_script:"recentEditData" }}
             {% endif %}
           </div>
+            </div>
+            <div class="tab-pane{% if side_tab == 'metadata' %} active{% endif %}" id="docSidePane-meta"
+                 role="tabpanel" aria-labelledby="docSideTab-meta" tabindex="0">
         {% endif %}
 
         <div class="card card-body doc-match-card">
@@ -491,6 +515,10 @@
                 </li>
               {% endfor %}
             </ul>
+          </div>
+        {% endif %}
+        {% if not is_new %}
+            </div>
           </div>
         {% endif %}
         {% if can_edit_rundown and doc_id and doc_rundowns %}

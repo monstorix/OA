@@ -1424,11 +1424,28 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 /* BS6 的 .card-body 带 flex:auto，在纵排抽屉里会把卡片拉高并在卡内留下大片空白；
    侧栏卡片应按内容高度紧凑排列，由抽屉自身滚动 */
-.doc-side-drawer .drawer-body > .card {
+.doc-side-drawer .drawer-body > .card,
+.doc-side-drawer .drawer-body .doc-side-view-content .card {
   flex: 0 0 auto;
   --bs-card-spacer-y: 1rem;
   --bs-card-spacer-x: 1rem;
 }
+/* 右栏一级页签：审改记录 / 元数据。切换后只显示当前面板，充分利用侧栏高度 */
+.doc-side-view-nav { flex: 0 0 auto; }
+.doc-side-view-tabs { gap: .25rem; }
+.doc-side-view-tabs .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .35rem .2rem .45rem;
+  font-size: .86rem;
+  font-weight: 500;
+}
+.doc-side-view-tabs .nav-link .badge {
+  font-size: var(--ui-font-xs, .75rem);
+  font-weight: 600;
+}
+.doc-side-view-content > .tab-pane > .card + .card { margin-top: .75rem; }
 /* ≥768px：右栏是静态栏。三张卡在 900px 高的屏幕上会比编辑区高，
    让右栏自己滚（而不是把整页撑出滚动条、把页脚挤到屏外）。 */
 @media (width >= 768px) {
@@ -2437,15 +2454,15 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-match-status {
   display: flex;
   align-items: flex-start;
-  gap: .35rem;
-  padding: .3rem .5rem;
-  margin-bottom: .45rem;
+  gap: .4rem;
+  padding: .45rem .55rem;
+  margin-bottom: .6rem;
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);
   background: var(--bs-bg-2);
   color: var(--bs-fg-2);
-  font-size: .76rem;
-  line-height: 1.35;
+  font-size: .8rem;
+  line-height: 1.45;
 }
 .doc-match-status-icon { flex: 0 0 auto; margin-top: .1rem; color: var(--bs-primary-base); }
 .doc-match-suggest {
@@ -2461,52 +2478,52 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   gap: .4rem;
 }
 .doc-match-row + .doc-match-row {
-  margin-top: .4rem;
-  padding-top: .4rem;
+  margin-top: .6rem;
+  padding-top: .6rem;
   border-top: 1px solid var(--app-border);
 }
 .doc-match-label {
-  flex: 0 0 2.25rem;
-  padding-top: .2rem;
+  flex: 0 0 2.5rem;
+  padding-top: .22rem;
   color: var(--bs-fg-3);
-  font-size: .78rem;
-  line-height: 1.35;
+  font-size: .8rem;
+  line-height: 1.4;
 }
 .doc-match-value { flex: 1 1 auto; min-width: 0; }
 .doc-match-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .35rem; }
 .doc-match-edit {
   flex: 0 0 auto;
-  --bs-btn-min-height: 1.5rem;
-  --bs-btn-padding-y: .1rem;
-  --bs-btn-padding-x: .25rem;
-  --bs-btn-font-size: .75rem;
+  --bs-btn-min-height: 1.65rem;
+  --bs-btn-padding-y: .15rem;
+  --bs-btn-padding-x: .35rem;
+  --bs-btn-font-size: .78rem;
 }
 
 /* 编辑页侧栏「审核与记录」：BS6 Tabs 在审核/修改记录之间切换，避免两卡堆叠 */
-.doc-audit-card .doc-record-tabs { border-top: 1px solid var(--app-border); padding-top: .35rem; }
-.doc-side-tabs { gap: .25rem; margin-bottom: .35rem; }
+.doc-audit-card .doc-record-tabs { border-top: 1px solid var(--app-border); padding-top: .5rem; }
+.doc-side-tabs { gap: .3rem; margin-bottom: .45rem; }
 .doc-side-tabs .nav-link {
   display: inline-flex;
   align-items: center;
-  gap: .3rem;
-  padding: .2rem .1rem .25rem;
-  font-size: .8rem;
+  gap: .35rem;
+  padding: .3rem .15rem .35rem;
+  font-size: .84rem;
 }
 .doc-side-tabs .nav-link .badge {
   font-size: var(--ui-font-xs, .75rem);
   font-weight: 600;
 }
-.doc-side-tab-content { padding-top: .15rem; }
+.doc-side-tab-content { padding-top: .3rem; }
 .doc-side-record-list {
   display: flex;
   flex-direction: column;
-  gap: .3rem;
+  gap: .55rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .doc-audit-card .doc-side-record {
-  padding: .35rem .45rem;
+  padding: .55rem .65rem;
   border-radius: var(--bs-radius-5);
   background: var(--bs-bg-2);
 }
@@ -2517,34 +2534,34 @@ body.editor-fullscreen .app-subnav { display: none !important; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .3rem;
-  margin-top: .15rem;
+  gap: .35rem;
+  margin-top: .25rem;
   color: var(--bs-fg-3);
   font-size: var(--ui-font-xs, .75rem);
-  line-height: 1.35;
+  line-height: 1.45;
 }
 .doc-side-record-meta b { color: var(--bs-fg-1); font-weight: 600; }
 .doc-audit-card .doc-side-record .doc-review-entry-comment {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  margin-top: .2rem;
-  font-size: .8rem;
-  line-height: 1.45;
+  margin-top: .3rem;
+  font-size: .82rem;
+  line-height: 1.6;
 }
 .doc-record-more {
   display: inline-flex;
   align-items: center;
-  margin-top: .35rem;
+  margin-top: .5rem;
   padding-inline: .1rem;
 }
 .doc-edit-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem .5rem;
-  margin-bottom: .3rem;
+  gap: .3rem .55rem;
+  margin-bottom: .45rem;
 }
 .doc-highlight-locate {
   --bs-btn-min-height: 1.5rem;
@@ -2569,15 +2586,15 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-rev-list { margin-top: .3rem; }
 .doc-rev-list .doc-rev-pick {
   width: 100%;
-  padding: .35rem .45rem;
+  padding: .5rem .55rem;
   border: 0;
   border-radius: var(--bs-radius-5);
-  font-size: .78rem;
-  line-height: 1.35;
+  font-size: .82rem;
+  line-height: 1.45;
   text-align: start;
 }
 .doc-rev-list .doc-rev-pick:not(.active) { border: 1px solid var(--app-border); }
-.doc-rev-list .doc-rev-pick + .doc-rev-pick { margin-top: .2rem; }
+.doc-rev-list .doc-rev-pick + .doc-rev-pick { margin-top: .35rem; }
 .doc-rev-pick .badge,
 .doc-audit-card .doc-side-record .badge {
   --bs-badge-padding-y: .08em;
@@ -2606,12 +2623,12 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 .doc-rev-pick.active .doc-rev-pick-sub,
 .doc-rev-pick.active .doc-review-entry-time { color: inherit; opacity: .88; }
 .doc-rev-excerpt {
-  max-height: 7rem;
+  max-height: 12rem;
   overflow-y: auto;
-  margin-top: .25rem;
-  padding: .3rem .45rem;
-  font-size: .78rem;
-  line-height: 1.5;
+  margin-top: .35rem;
+  padding: .5rem .6rem;
+  font-size: .82rem;
+  line-height: 1.65;
 }
 
 /* 正文近期修改高亮（CSS Custom Highlight API，不改编辑器 DOM/保存内容） */

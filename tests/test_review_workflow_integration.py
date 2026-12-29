@@ -882,7 +882,11 @@ def test_editor_sidebar_review_records_and_recent_edit_highlight(db):
     assert page.context["default_highlight_mode"] == "all"
     assert 'data-rev-pick="all"' in html
     assert page.context["record_tab"] == "rev"
+    assert page.context["side_tab"] == "records"
+    assert page.context["large_revision_change"] is True
     assert "docRecordPane-rev" in html and "docRecordTab-review" in html
+    assert "docSideTab-records" in html and "docSideTab-meta" in html
+    assert "docSidePane-records" in html and "docSidePane-meta" in html
     assert any(
         change["t"] == "i" and "再次修改" in change.get("x", "")
         for item in highlights for change in item["changes"]

@@ -47,6 +47,10 @@ _TAB_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 # 稿件活跃期：半年内有投稿、或仍有热区稿件（未进冷备池）的作者默认显示在
 # 作者管理弹窗中；全部稿件已冷备且久未投稿的账号默认收起，搜索或勾选「显示全部」可查。
 REPORTER_ACTIVE_DAYS = 180
+# 右侧栏「审改记录 / 元数据」页签的默认落点：大面积修改或待处理审核优先展示记录
+SIDEBAR_LARGE_EDIT_CHARS = 120
+SIDEBAR_LARGE_EDIT_POINTS = 6
+SIDEBAR_LARGE_EDIT_RATIO = 0.12
 
 
 def _safe_next_path(raw: str) -> str:
@@ -755,9 +759,26 @@ def doc_edit(request, doc_id: int = 0):
     )
     highlight_total_added = sum(int(item.get("added") or 0) for item in revision_highlights)
     highlight_total_removed = sum(int(item.get("removed") or 0) for item in revision_highlights)
-    if review_recent and recent_revisions:
-        record_tab = "rev" if (history_latest or {}).get("kind") == "rev" else "review"
-    elif recent_revisions:
+    changed_chars = highlight_total_added + highlight_total_removed
+    change_points = sum(len(item.get("changes") or []) for item in revision_highlights)
+    doc_plain_len = len(_plain_text(content))
+    large_revision_change = bool(
+        revision_highlights and (
+            changed_chars >= SIDEBAR_LARGE_EDIT_CHARS
+            or change_points >= SIDEBAR_LARGE_EDIT_POINTS
+            or (doc_plain_len and changed_chars / doc_plain_len >= SIDEBAR_LARGE_EDIT_RATIO)
+        )
+    )
+    needs_review_attention = bool(
+        review_state["status"] == 2 or can_review or can_resubmit
+    )
+    side_tab = (
+        "records"
+        if (large_revision_change or needs_review_attention)
+        else "metadata"
+    )
+    latest_is_rev = (history_latest or {}).get("kind") == "rev"
+    if recent_revisions and (large_revision_change or latest_is_rev or not review_recent):
         record_tab = "rev"
     else:
         record_tab = "review"
@@ -846,6 +867,8 @@ def doc_edit(request, doc_id: int = 0):
             "highlight_total_added": highlight_total_added,
             "highlight_total_removed": highlight_total_removed,
             "record_tab": record_tab,
+            "side_tab": side_tab,
+            "large_revision_change": large_revision_change,
             "can_review": can_review,
             "can_resubmit": can_resubmit,
             "can_correct": can_correct,

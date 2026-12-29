@@ -237,10 +237,28 @@ def check_rev_panel(page) -> None:
 
 
 def check_editor_records_and_highlight(page, has_highlight: bool) -> None:
-    """编辑页右栏用 BS6 Tabs 收纳审核/修改记录，并在编辑器中高亮近期修改。"""
+    """编辑页右栏用 BS6 双层页签收纳审改记录与元数据，并在编辑器中高亮近期修改。"""
     side = page.locator("#docSideCol")
     text = side.inner_text() if side.count() else ""
-    check("编辑页侧栏用页签收纳审核与修改记录",
+    check("编辑页侧栏分为审改记录与元数据两页签",
+          "审改记录" in text and "元数据" in text,
+          text[:80].replace("\n", " / "))
+    if page.locator("#docSideTab-records").count():
+        check("大范围修改默认展示审改记录页签",
+              page.locator("#docSideTab-records").evaluate("el => el.classList.contains('active')"))
+    if page.locator("#docSideTab-meta").count():
+        page.click("#docSideTab-meta")
+        page.wait_for_timeout(250)
+        meta_ok = page.evaluate(
+            """() => ({
+                active: document.getElementById('docSidePane-meta').classList.contains('active'),
+                hasMatch: document.getElementById('docSidePane-meta').innerText.includes('自动匹配'),
+            })"""
+        )
+        check("BS6 页签可切换到元数据且显示自动匹配", meta_ok["active"] and meta_ok["hasMatch"], str(meta_ok))
+        page.click("#docSideTab-records")
+        page.wait_for_timeout(250)
+    check("审改记录页签含审核与修改记录子页签",
           "审核记录" in text and "修改记录" in text,
           text[:80].replace("\n", " / "))
     if page.locator("#docRecordTab-rev").count():
