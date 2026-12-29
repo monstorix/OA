@@ -160,12 +160,12 @@
               <input class="check" type="checkbox" id="arcAll" aria-label="全选当前列表的记者">
             </th>
             <th scope="col">记者</th>
-            <th scope="col" class="text-nowrap w-4-5">热区</th>
-            <th scope="col" class="text-nowrap w-7">冷备</th>
-            <th scope="col" class="w-7-5">最近投稿</th>
-            <th scope="col" class="w-11"
+            <th scope="col" class="text-nowrap w-4">热区</th>
+            <th scope="col" class="text-nowrap w-5">冷备</th>
+            <th scope="col" class="w-7">最近投稿</th>
+            <th scope="col" class="w-10"
                 title="该记者最新一篇冷备稿的入库时间；按日期归档同样会反映">最近入库</th>
-            <th scope="col" class="w-9">查看</th>
+            <th scope="col" class="text-end w-13">查看</th>
           </tr>
         </thead>
         <tbody>
@@ -181,7 +181,6 @@
             <td class="text-nowrap archive-fact-cell archive-count-cell list-secondary font-tabular-nums" data-cell="热区"><span class="mobile-inline-label">热区 </span>{{ r.hot }}</td>
             <td class="text-nowrap archive-fact-cell archive-count-cell list-secondary font-tabular-nums" data-cell="冷备">
               <span class="mobile-inline-label">冷备 </span>{{ r.cold }}
-              {% if r.cold %}<span class="badge badge-subtle theme-warning ms-1"><i class="bi bi-archive me-1" aria-hidden="true"></i>已入库</span>{% endif %}
             </td>
             <td class="text-nowrap archive-fact-cell list-muted font-tabular-nums" data-cell="最近投稿"><span class="mobile-inline-label">投稿 </span>{{ r.last_submit }}</td>
             <td class="text-nowrap archive-fact-cell list-muted font-tabular-nums" data-cell="最近入库">

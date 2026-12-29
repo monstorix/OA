@@ -100,20 +100,17 @@ function renderReps() {
   var mainHtml = '';
   if (mainUid > 0) {
     var mainLabel = escHtmlS(repNameOf(mainUid));
-    var mainControl = isEditorUiJs
-      ? '<button type="button" class="btn-outline theme-secondary btn-sm flex-grow-1 text-start d-flex align-items-center justify-content-between main-pick-btn" title="更改主记者">' +
-        '<span class="d-inline-flex align-items-center gap-1"><i class="bi bi-person-badge" aria-hidden="true"></i>' + mainLabel + '</span>' +
-        '<i class="bi bi-chevron-down small" aria-hidden="true"></i></button>'
-      : '<span class="fw-semibold">' + mainLabel + '</span>';
-    mainHtml = '<div class="d-flex align-items-center gap-2 mb-2">' +
-      '<span class="small fg-3 flex-shrink-0">主记者</span>' + mainControl + repScoreBadge(mainUid) + '</div>';
+    mainHtml = '<div class="d-flex flex-wrap align-items-center gap-2">' +
+      '<span class="doc-rep-chip d-inline-flex align-items-center gap-1 border" title="主记者">' +
+      '<i class="bi bi-person-badge" aria-hidden="true"></i><span>' + mainLabel + '</span></span>' +
+      repScoreBadge(mainUid) + '</div>';
   } else {
-    mainHtml = '<div class="small fg-3 mb-2">未绑定主记者</div>';
+    mainHtml = '<div class="small fg-3">未绑定主记者</div>';
   }
   var collabs = list.filter(function (uid) { return String(uid) !== String(mainUid); });
   var collabHtml = '';
   if (collabs.length) {
-    collabHtml = '<div class="small fg-3 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
+    collabHtml = '<div class="small fg-3 mt-2 mb-1">合作记者</div><div class="d-flex flex-wrap gap-2">' +
       collabs.map(function (uid) {
         var name = escHtmlS(repNameOf(uid));
         var autoTip = autoDetectedSet.has(uid) ? ' title="根据稿件署名自动识别"' : '';
@@ -123,8 +120,6 @@ function renderReps() {
             '<button type="button" class="btn-text theme-secondary btn-xs px-1 py-0 chip-x rep-del" data-uid="' + escHtmlS(uid) + '" title="移除合作记者" aria-label="移除合作记者 ' + name + '">×</button>') +
           '</span>';
       }).join('') + '</div>';
-  } else {
-    collabHtml = '<div class="small fg-3">暂无合作记者</div>';
   }
   document.getElementById('repRows').innerHTML = mainHtml + collabHtml;
   // 隐藏清单：主记者 + 合作记者（保存端按其同步绑定）；主记者改派值同步提交
@@ -223,8 +218,6 @@ function openRepPicker() {
   resetRepPicker();
 }
 document.addEventListener('click', function (e) {
-  var mainBtn = e.target.closest ? e.target.closest('.main-pick-btn') : null;
-  if (mainBtn) { e.preventDefault(); openRepPicker(); return; }
   var openBtn = e.target.closest ? e.target.closest('#repPickerOpen') : null;
   if (!openBtn) return;
   setTimeout(resetRepPicker, 0);
@@ -966,6 +959,168 @@ Object.keys(EDITOR_MENU_ICONS).forEach((key) => {
   editorIconConf[key] = { iconSvg: EDITOR_MENU_ICONS[key] };
 });
 
+/* 近期修改高亮：使用 CSS Custom Highlight API 在编辑器中标记最近一次正文修改，
+   不写入 DOM，也不影响 editor.getHtml() 与保存内容。 */
+const recentEditState = { applied: false, ranges: [], supported: false };
+
+function clearRecentEditHighlight() {
+  if (window.CSS && CSS.highlights) {
+    try {
+      CSS.highlights.delete('doc-edit-ins');
+      CSS.highlights.delete('doc-edit-del');
+    } catch (err) { /* 忽略不支持的环境 */ }
+  }
+  recentEditState.ranges = [];
+  recentEditState.applied = false;
+}
+
+function collectEditorTextNodes() {
+  const candidates = document.querySelectorAll(
+    '#editor-container [contenteditable="true"], #editor-container .w-e-text-container'
+  );
+  let root = null;
+  candidates.forEach((item) => {
+    if (!root && item && (item.textContent || '').length) { root = item; }
+  });
+  if (!root) {
+    root = document.querySelector('#editor-container .w-e-text-container')
+      || document.querySelector('#editor-container');
+  }
+  if (!root) { return null; }
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      return node.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  const nodes = [];
+  let text = '';
+  let node;
+  while ((node = walker.nextNode())) {
+    const value = node.nodeValue || '';
+    if (!value) { continue; }
+    nodes.push({ node: node, start: text.length, end: text.length + value.length });
+    text += value;
+  }
+  return { nodes: nodes, text: text };
+}
+
+function rangesForTextSpan(map, start, end) {
+  const ranges = [];
+  if (!map || !map.nodes.length || end <= start) { return ranges; }
+  const from = Math.max(0, start);
+  const to = Math.min(map.text.length, end);
+  map.nodes.forEach((entry) => {
+    const s = Math.max(from, entry.start);
+    const e = Math.min(to, entry.end);
+    if (e <= s) { return; }
+    const range = document.createRange();
+    range.setStart(entry.node, s - entry.start);
+    range.setEnd(entry.node, e - entry.start);
+    ranges.push(range);
+  });
+  return ranges;
+}
+
+function applyRecentEditHighlight(data) {
+  if (!data || !Array.isArray(data.changes) || !data.changes.length) { return false; }
+  if (!(window.CSS && CSS.highlights && typeof window.Highlight === 'function')) { return false; }
+  const map = collectEditorTextNodes();
+  if (!map || !map.text) { return false; }
+  const insRanges = [];
+  const delRanges = [];
+  let cursor = 0;
+  data.changes.forEach((change) => {
+    if (!change || typeof change !== 'object') { return; }
+    if (change.t === 'i') {
+      const expected = Math.max(0, Number(change.s) || 0);
+      const spanLen = Math.max(1, (Number(change.e) || expected + 1) - expected);
+      const snippet = typeof change.x === 'string' ? change.x : '';
+      let start = expected;
+      if (snippet) {
+        const atExpected = start + snippet.length <= map.text.length
+          && map.text.substr(start, snippet.length) === snippet;
+        if (!atExpected) {
+          const from = Math.max(0, cursor - snippet.length);
+          let found = map.text.indexOf(snippet, from);
+          if (found < 0) { found = map.text.indexOf(snippet); }
+          if (found < 0) { return; }
+          start = found;
+        }
+      }
+      const stop = Math.min(map.text.length, start + spanLen);
+      rangesForTextSpan(map, start, stop).forEach((range) => insRanges.push(range));
+      cursor = Math.max(cursor, stop);
+    } else if (change.t === 'd') {
+      if (!map.text.length) { return; }
+      const pos = Math.max(0, Math.min(map.text.length, Number(change.p) || 0));
+      rangesForTextSpan(map, Math.max(0, pos - 6), Math.min(map.text.length, pos + 6))
+        .forEach((range) => delRanges.push(range));
+    }
+  });
+  clearRecentEditHighlight();
+  try {
+    if (insRanges.length) {
+      const ins = new Highlight(...insRanges);
+      ins.priority = 1;
+      CSS.highlights.set('doc-edit-ins', ins);
+    }
+    if (delRanges.length) {
+      const del = new Highlight(...delRanges);
+      del.priority = 0;
+      CSS.highlights.set('doc-edit-del', del);
+    }
+  } catch (err) {
+    clearRecentEditHighlight();
+    return false;
+  }
+  recentEditState.supported = true;
+  recentEditState.applied = !!(insRanges.length || delRanges.length);
+  recentEditState.ranges = insRanges.concat(delRanges);
+  return recentEditState.applied;
+}
+
+function initRecentEditHighlight() {
+  const dataEl = document.getElementById('recentEditData');
+  if (!dataEl) { return; }
+  let data = null;
+  try {
+    data = JSON.parse(dataEl.textContent);
+  } catch (err) {
+    return;
+  }
+  const locate = document.getElementById('docHighlightLocate');
+  if (locate) {
+    locate.addEventListener('click', () => {
+      const first = recentEditState.ranges && recentEditState.ranges[0];
+      if (!first) { return; }
+      const node = first.startContainer;
+      const el = node.nodeType === 1 ? node : node.parentElement;
+      if (el && el.scrollIntoView) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      }
+    });
+  }
+  let attempts = 0;
+  const tryApply = () => {
+    const ok = applyRecentEditHighlight(data);
+    if (!ok && attempts < 10) {
+      attempts += 1;
+      setTimeout(tryApply, 100);
+      return;
+    }
+    if (!ok && locate) { locate.hidden = true; }
+  };
+  setTimeout(tryApply, 0);
+  document.addEventListener('input', (event) => {
+    const target = event.target;
+    if (!target || !target.closest || !target.closest('#editor-container')) { return; }
+    if (recentEditState.applied) {
+      clearRecentEditHighlight();
+      if (locate) { locate.hidden = true; }
+    }
+  }, true);
+}
+
 const initEditor = () => {
   if (!window.wangEditor) {
     // 脚本可能尚未就绪，稍后重试
@@ -1044,6 +1199,7 @@ const initEditor = () => {
   // 打开既有稿件时先显示一次初始字数
   updateWordCount();
   if (!READ_ONLY) { initDraftGuard(); }
+  initRecentEditHighlight();
   if ((staleLocked || READ_ONLY) && editor && typeof editor.disable === 'function') {
     try { editor.disable(); } catch (err) { /* 忽略 API 差异 */ }
   }
@@ -1201,7 +1357,7 @@ const tagKindLabel = (t) => (isTypeTag(t) ? '类型标签' : isColumnTag(t) ? '�
 const docTypeVal = document.getElementById('docTypeVal');
 // 平台切换（btn-check 分段控件）的选中态由 :checked 原生驱动；这里只同步隐藏域
 const doctypeTouched = document.getElementById('doctypeTouched');
-// 平台/标签选择变化后通知智能建议区重算，避免已处理的建议残留在列表里
+// 平台/标签选择变化后通知自动匹配区重算，避免已处理的建议残留在列表里
 const notifyClassifyContext = () => {
   document.dispatchEvent(new Event('doc:classify-context-changed'));
 };
@@ -1419,13 +1575,14 @@ const returnToList = () => {
   window.location.replace('/docs/');
 };
 
-/* 智能归类建议：服务端按当前标题/正文计算；采纳只改表单，保存时随稿件一起提交 */
+/* 自动匹配：服务端按当前标题/正文识别平台、标签与署名；仅在与当前选择不一致时
+   给出轻量建议，采纳只改表单，保存时随稿件一起提交。 */
 (function () {
   const box = document.getElementById('classifyList');
   const hint = document.getElementById('classifyHint');
   const refresh = document.getElementById('classifyRefresh');
   const dataEl = document.getElementById('classifyData');
-  if (!box) { return; }
+  if (!box || !hint) { return; }
   let state = { platform: null, type: null, columns: [], reporters: [], mainReporter: null };
   try {
     const raw = dataEl ? JSON.parse(dataEl.textContent) : null;
@@ -1497,7 +1654,7 @@ const returnToList = () => {
     if (suggestedMain && suggestedMain !== String(mainUid)) {
       items.push({
         label: '主记者：' + (state.mainReporter.name || suggestedMain),
-        reason: '按署名顺序识别，当前主记者为登录账号',
+        reason: '按署名顺序识别',
         accept: () => { setMainReporter(suggestedMain, false); },
       });
     }
@@ -1511,27 +1668,22 @@ const returnToList = () => {
       });
     });
     if (!items.length) {
-      const hasAny = state.platform || state.type ||
-        (state.columns && state.columns.length) ||
-        (state.reporters && state.reporters.length) ||
-        (state.mainReporter && state.mainReporter.id);
-      if (hint) { hint.textContent = hasAny ? '当前建议已符合' : '暂无建议'; }
-      box.textContent = hasAny
-        ? '当前分类与署名已符合建议。'
-        : '暂无建议；保存时按规则自动补齐空缺，并自动挂接署名中的合作记者。';
+      hint.textContent = '已按标题与正文自动匹配平台、标签与署名';
+      box.classList.add('d-none');
       return;
     }
-    if (hint) { hint.textContent = '发现 ' + items.length + ' 项可补充'; }
+    hint.textContent = '发现 ' + items.length + ' 项可补充';
+    box.classList.remove('d-none');
     items.forEach((item) => {
       const row = document.createElement('div');
-      row.className = 'd-flex flex-wrap align-items-center gap-2 py-1';
+      row.className = 'd-flex flex-wrap align-items-center gap-2';
       const text = document.createElement('span');
       text.innerHTML = '<strong>' + escHtmlS(item.label) + '</strong>' +
         (item.reason ? '<span class="fg-3">（' + escHtmlS(item.reason) + '）</span>' : '');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-text theme-primary btn-sm ms-auto';
-      btn.textContent = '采纳';
+      btn.className = 'btn-text theme-primary btn-sm ms-auto py-0';
+      btn.textContent = '采用';
       btn.onclick = () => { item.accept(); render(); };
       row.appendChild(text);
       row.appendChild(btn);
@@ -1539,52 +1691,71 @@ const returnToList = () => {
     });
   }
 
-  document.addEventListener('doc:classify-context-changed', render);
-
-  if (refresh) {
-    refresh.addEventListener('click', async () => {
+  let previewSeq = 0;
+  async function runPreview(options) {
+    const manual = !!(options && options.manual);
+    const seq = ++previewSeq;
+    if (manual) {
+      if (refresh) { refresh.disabled = true; }
+      hint.textContent = '正在识别…';
+    }
+    try {
       const titleEl = document.getElementById('DocTitle');
       const content = editor ? editor.getHtml() : ((document.getElementById('EditorContent') || {}).value || '');
       const csrfEl = document.querySelector('#docForm input[name="csrfmiddlewaretoken"]');
       const csrf = csrfEl ? csrfEl.value : '';
-      refresh.disabled = true;
-      if (hint) { hint.textContent = '识别中…'; }
-      box.textContent = '识别中…';
-      try {
-        const body = new URLSearchParams();
-        body.set('title', titleEl ? titleEl.value : '');
-        body.set('content', content);
-        body.set('main', String(mainUid || 0));
-        body.set('csrfmiddlewaretoken', csrf);
-        const response = await fetch('/docs/classify/preview/', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRFToken': csrf,
-          },
-          body: body.toString(),
-          cache: 'no-store',
-        });
-        const data = await response.json();
-        if (!data || !data.ok) { throw new Error((data && data.msg) || '识别失败'); }
-        const s = data.suggestions || {};
-        state = {
-          platform: s.platform || null,
-          type: s.type || null,
-          columns: Array.isArray(s.columns) ? s.columns : [],
-          reporters: Array.isArray(s.reporters) ? s.reporters : [],
-          mainReporter: s.main_reporter || null,
-        };
-        render();
-      } catch (err) {
-        if (hint) { hint.textContent = '识别失败'; }
-        box.textContent = (err && err.message) || '识别失败，请稍后重试';
+      const body = new URLSearchParams();
+      body.set('title', titleEl ? titleEl.value : '');
+      body.set('content', content);
+      body.set('main', String(mainUid || 0));
+      body.set('csrfmiddlewaretoken', csrf);
+      const response = await fetch('/docs/classify/preview/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-CSRFToken': csrf,
+        },
+        body: body.toString(),
+        cache: 'no-store',
+      });
+      const data = await response.json();
+      if (seq !== previewSeq) { return; }
+      if (!data || !data.ok) { throw new Error((data && data.msg) || '识别失败'); }
+      const s = data.suggestions || {};
+      state = {
+        platform: s.platform || null,
+        type: s.type || null,
+        columns: Array.isArray(s.columns) ? s.columns : [],
+        reporters: Array.isArray(s.reporters) ? s.reporters : [],
+        mainReporter: s.main_reporter || null,
+      };
+      render();
+    } catch (err) {
+      if (seq !== previewSeq) { return; }
+      if (manual) {
+        hint.textContent = (err && err.message) || '识别失败，请稍后重试';
       }
-      refresh.disabled = false;
-    });
+    } finally {
+      if (manual && refresh) { refresh.disabled = false; }
+    }
   }
+
+  document.addEventListener('doc:classify-context-changed', render);
+  if (refresh) {
+    refresh.addEventListener('click', () => { runPreview({ manual: true }); });
+  }
+  let previewTimer = 0;
+  document.addEventListener('input', (event) => {
+    const target = event.target;
+    if (!target) { return; }
+    if (target.id === 'DocTitle' || (target.closest && target.closest('#editor-container'))) {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => { runPreview({ manual: false }); }, 1400);
+    }
+  });
   render();
 })();
+
 
 /* 编辑页侧栏：当前稿件所属串联单 + 快速加入指定串联单（不刷新页面，避免丢失编辑器未保存内容） */
 (function () {

@@ -33,7 +33,9 @@
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -232,6 +234,34 @@ def check_rev_panel(page) -> None:
     ok = bool(resp and resp.ok) and page.locator(".doc-timeline, .card").count() > 0
     check("稿件记录独立页可打开", ok, "status=%s" % (resp.status if resp else None))
     page.go_back(wait_until="load")
+
+
+def check_editor_records_and_highlight(page, has_highlight: bool) -> None:
+    """编辑页右栏直接展示审核记录/近期修改，并在编辑器中高亮最近修改。"""
+    side = page.locator("#docSideCol")
+    text = side.inner_text() if side.count() else ""
+    check("编辑页侧栏直接显示审核记录",
+          "审核记录" in text, text[:60].replace("\n", " / "))
+    if not has_highlight:
+        skip("正文近期修改高亮", "当前稿件无正文内容")
+        return
+    check("编辑页侧栏直接显示近期修改", "近期修改" in text,
+          text[:60].replace("\n", " / "))
+    data = page.evaluate(
+        """() => ({
+            hasApi: !!(window.CSS && CSS.highlights && typeof window.Highlight === 'function'),
+            ins: !!(window.CSS && CSS.highlights && CSS.highlights.has('doc-edit-ins')),
+            locate: !!document.getElementById('docHighlightLocate'),
+        })"""
+    )
+    check("正文高亮 API 可用", data["hasApi"], str(data))
+    check("近期修改已在 WangEditor 中高亮", data["ins"], str(data))
+    if data["locate"]:
+        page.click("#docHighlightLocate")
+        page.wait_for_timeout(250)
+        check("定位修改按钮可用", True)
+    else:
+        skip("定位修改按钮", "页面未渲染定位入口")
 
 
 def check_edit_lock_banner(page, doc_id: int) -> None:
@@ -471,6 +501,35 @@ def check_archive_toggle(page) -> None:
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto(BASE + "/docs/archive/", wait_until="load")
     page.wait_for_timeout(300)
+
+    layout = page.evaluate(
+        """() => {
+            const table = document.querySelector('.archive-reporter-table');
+            const cell = table ? table.querySelector('.archive-view-cell') : null;
+            const actions = cell ? cell.querySelector('.list-op-actions') : null;
+            if (!actions) { return null; }
+            let added = false;
+            if (actions.children.length === 1) {
+                actions.appendChild(actions.firstElementChild.cloneNode(true));
+                added = true;
+            }
+            const vw = window.innerWidth;
+            const cr = cell.getBoundingClientRect();
+            const buttons = [...actions.children].map((el) => {
+                const r = el.getBoundingClientRect();
+                return {left: Math.round(r.left), right: Math.round(r.right)};
+            });
+            if (added) { actions.removeChild(actions.lastElementChild); }
+            return {
+                vw: vw,
+                cellRight: Math.round(cr.right),
+                buttons: buttons,
+                overflow: buttons.some((b) => b.right > vw + 1 || b.right > cr.right + 1),
+            };
+        }"""
+    )
+    if layout:
+        check("存储池：查看列可容纳两个动作且不出视口", not layout["overflow"], str(layout))
 
     before = page.evaluate(
         """() => {
@@ -749,14 +808,27 @@ def main() -> int:
     )
     rundown_id = Rundown.objects.order_by("-id").values_list("id", flat=True).first() or 0
     rev_made = False
-    if doc_id and not DocRevision.objects.filter(doc_id=doc_id).exists():
+    highlight_text = ""
+    if doc_id:
         from django.utils import timezone
 
-        DocRevision.objects.create(
-            doc_id=doc_id, ver=999, editor_id=UID, editor_name="__ui_check__",
-            edit_time=timezone.now(), diff_html="I\x1fUI 检查新增行", content="",
+        doc_content = (
+            Doc.objects.filter(pk=doc_id).values_list("content", flat=True).first() or ""
         )
-        rev_made = True
+        plain = html_lib.unescape(re.sub(r"<[^>]+>", " ", doc_content))
+        plain = re.sub(r"[\s\u00a0]+", " ", plain).strip()
+        highlight_text = plain[:12]
+        if highlight_text:
+            next_ver = (
+                DocRevision.objects.filter(doc_id=doc_id).order_by("-ver")
+                .values_list("ver", flat=True).first() or 0
+            ) + 1
+            DocRevision.objects.create(
+                doc_id=doc_id, ver=next_ver, editor_id=UID, editor_name="__ui_check__",
+                edit_time=timezone.now(), diff_html="I\x1f" + highlight_text,
+                content=doc_content,
+            )
+            rev_made = True
 
     # 不能接 PIPE 又不读：runserver 的访问日志会写满管道缓冲区并阻塞服务端，
     # 表现为「跑到某一步页面就再也不返回」。
@@ -795,7 +867,8 @@ def main() -> int:
             if doc_id:
                 print("\n— 已有稿件：修订记录浮层 —")
                 page.goto(BASE + "/docs/%d/edit/" % doc_id, wait_until="load")
-                page.wait_for_timeout(600)
+                page.wait_for_timeout(800)
+                check_editor_records_and_highlight(page, bool(highlight_text))
                 check_rev_panel(page)
 
                 print("\n— 已有稿件：他人编辑锁 —")

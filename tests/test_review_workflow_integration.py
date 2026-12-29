@@ -426,9 +426,10 @@ def test_list_menu_trigger_and_status_correction(db):
     edit_html = editor_client.get(reverse("docs_edit", args=[doc.id])).content.decode("utf-8")
     assert 'class="doc-summary-strip"' in edit_html
     assert 'data-bs-target="#docSummaryModal"' in edit_html
-    assert '<details class="doc-classify" id="classifyBox">' in edit_html
+    assert 'class="doc-match-status" id="classifyBox"' in edit_html
     assert 'id="classifyHint"' in edit_html
-    assert "属性与标签" in edit_html
+    assert "自动匹配" in edit_html
+    assert "属性与标签" not in edit_html
     assert "稿件属性" not in edit_html
     assert "更正状态" in edit_html
     assert "reviewCorrectModal" in edit_html
@@ -812,3 +813,46 @@ def test_legacy_review_endpoint_and_permissions(db):
     assert int(doc.status) == 1
     assert int(doc.ver) == 2
     assert review_service.basic_state(doc)["stale"] is True
+
+
+def test_editor_sidebar_review_records_and_recent_edit_highlight(db):
+    """编辑页右栏直接展示审核记录与近期修改，并下发正文高亮数据。"""
+    _reporter, rep_client = _user_client("__side_rep__", "reporter")
+    _editor, editor_client = _user_client("__side_editor__", "editor")
+    doc = _save_doc(rep_client, "侧栏记录测试稿", content="<p>第一版正文</p>")
+
+    rejected = editor_client.post(
+        reverse("docs_review_action", args=[doc.id]),
+        {"decision": "reject", "comment": "请补充来源", "next": f"/docs/{doc.id}/edit/"},
+    )
+    assert rejected.status_code == 302
+
+    doc.refresh_from_db()
+    saved = rep_client.post(
+        f"/docs/save/{doc.id}/",
+        {
+            "DocTitle": doc.title,
+            "EditorContent": "<p>第一版正文</p><p>新增段落</p>",
+            "gjdata": "",
+            "doctype": doc.platform_id,
+            "doctypeTouched": "1",
+            "baseVer": str(int(doc.ver)),
+            "rowVer": str(int(doc.row_ver)),
+            "RevDiff": "",
+        },
+    )
+    assert saved.status_code == 302
+    doc.refresh_from_db()
+
+    page = editor_client.get(reverse("docs_edit", args=[doc.id]))
+    assert page.status_code == 200
+    html = page.content.decode("utf-8")
+    assert "审核记录" in html and "请补充来源" in html
+    assert "近期修改" in html
+    assert 'id="recentEditData"' in html
+    payload = page.context["edit_highlight"]
+    assert payload and payload["ver"] == int(doc.ver)
+    assert any(
+        change["t"] == "i" and "新增段落" in change.get("x", "")
+        for change in payload["changes"]
+    )

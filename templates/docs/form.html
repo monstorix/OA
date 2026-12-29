@@ -251,110 +251,135 @@
               </div>
             {% endif %}
 
-            {% if review_reject %}
-              <div class="doc-review-entry mt-2">
-                <div class="doc-review-entry-head">
-                  <span class="badge badge-subtle theme-danger">审核意见</span>
-                  {% if review_reject.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
-                  <b>{{ review_reject.reviewer_name }}</b>
-                  <span class="badge badge-subtle theme-secondary">{{ review_reject.stage_name }}</span>
-                  <span class="doc-review-entry-time">{{ review_reject.created_text }}</span>
-                  {% if can_correct_review %}
-                    <button type="button" class="btn-text theme-secondary btn-sm ms-auto"
-                            data-review-comment-open
-                            data-review-comment-url="{% url 'docs_review_comment_correct' doc_id review_reject.id %}"
-                            data-review-comment="{{ review_reject.comment }}"
-                            data-review-comment-meta="审核意见 · {{ review_reject.reviewer_name }}{% if review_reject.created_text %} · {{ review_reject.created_text }}{% endif %}"
-                            data-review-next="{{ next_url }}"
-                            title="订正这条审核意见（保留原文留痕）">
-                      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
-                    </button>
-                  {% endif %}
+            {% if review_recent %}
+              <div class="doc-side-section mt-2">
+                <div class="doc-side-section-head">
+                  <span class="small fg-3">审核记录</span>
+                  <a class="btn-text theme-secondary btn-sm ms-auto"
+                     href="{% url 'docs_history' doc_id %}?tab=review{% if next_path %}&amp;next={{ next_path|urlencode }}{% endif %}"
+                     target="_blank" rel="noopener" title="在新窗口打开全部审核记录">
+                    全部<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                  </a>
                 </div>
-                <p class="doc-review-entry-comment mb-0">{{ review_reject.comment }}</p>
+                <ol class="doc-side-record-list">
+                  {% for item in review_recent %}
+                    <li class="doc-review-entry doc-side-record{% if forloop.first %} is-latest{% endif %}">
+                      <div class="doc-review-entry-head">
+                        <span class="badge badge-subtle theme-{{ item.decision_tone }}">{{ item.decision_label }}</span>
+                        {% if item.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
+                        {% if item.stage_name and item.stage_name != item.decision_label %}<span class="fg-3">{{ item.stage_name }}</span>{% endif %}
+                        {% if item.doc_ver %}<span class="badge badge-subtle theme-secondary">v{{ item.doc_ver }}</span>{% endif %}
+                        <time class="doc-review-entry-time">{{ item.created_text }}</time>
+                      </div>
+                      <div class="doc-side-record-meta">
+                        <b>{{ item.reviewer_name }}</b>
+                        <span>第 {{ item.round }} 轮</span>
+                        {% if can_correct_review and forloop.first and item.comment %}
+                          <button type="button" class="btn-text theme-secondary btn-xs ms-auto px-1 py-0"
+                                  data-review-comment-open
+                                  data-review-comment-url="{% url 'docs_review_comment_correct' doc_id item.id %}"
+                                  data-review-comment="{{ item.comment }}"
+                                  data-review-comment-meta="{{ item.decision_label }}{% if item.stage_name and item.stage_name != item.decision_label %} · {{ item.stage_name }}{% endif %} · {{ item.reviewer_name }}{% if item.created_text %} · {{ item.created_text }}{% endif %}"
+                                  data-review-next="{{ next_url }}"
+                                  title="订正这条审核意见（保留原文留痕）">
+                            <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
+                          </button>
+                        {% endif %}
+                      </div>
+                      {% if item.comment %}
+                        <p class="doc-review-entry-comment" title="{{ item.comment }}"><span class="visually-hidden">审核意见：</span>{{ item.comment }}</p>
+                      {% endif %}
+                    </li>
+                  {% endfor %}
+                </ol>
               </div>
-            {% elif review_latest %}
-              {% if review_latest.comment %}
-                <div class="doc-review-entry mt-2">
-                  <div class="doc-review-entry-head">
-                    <span class="badge badge-subtle theme-{{ review_latest.decision_tone }}">{{ review_latest.decision_label }}</span>
-                    {% if review_latest.edited %}<span class="badge badge-subtle theme-info">已订正</span>{% endif %}
-                    {% if review_latest.stage_name and review_latest.stage_name != review_latest.decision_label %}<span>{{ review_latest.stage_name }}</span>{% endif %}
-                    <b>{{ review_latest.reviewer_name }}</b>
-                    <span class="doc-review-entry-time">{{ review_latest.created_text }}</span>
-                    {% if can_correct_review %}
-                      <button type="button" class="btn-text theme-secondary btn-sm ms-auto"
-                              data-review-comment-open
-                              data-review-comment-url="{% url 'docs_review_comment_correct' doc_id review_latest.id %}"
-                              data-review-comment="{{ review_latest.comment }}"
-                              data-review-comment-meta="{{ review_latest.decision_label }} · {{ review_latest.reviewer_name }}{% if review_latest.created_text %} · {{ review_latest.created_text }}{% endif %}"
-                              data-review-next="{{ next_url }}"
-                              title="订正这条审核意见（保留原文留痕）">
-                        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>订正
-                      </button>
-                    {% endif %}
-                  </div>
-                  <p class="doc-review-entry-comment mb-0">{{ review_latest.comment }}</p>
-                </div>
-              {% else %}
-                <div class="small fg-3 mt-2">最近审核：{{ review_latest.decision_label }}{% if review_latest.stage_name and review_latest.stage_name != review_latest.decision_label %} · {{ review_latest.stage_name }}{% endif %} · {{ review_latest.reviewer_name }} · {{ review_latest.created_text }}</div>
-              {% endif %}
+            {% else %}
+              <p class="small fg-3 mt-2 mb-0">暂无审核记录</p>
             {% endif %}
           </div>
         {% endif %}
 
-        <div class="card card-body">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h6 mb-0">作者信息</h2>
-            {% if not read_only %}
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="repPickerOpen"
-                    data-bs-toggle="dialog" data-bs-target="#repPickerModal"
-                    aria-haspopup="dialog" aria-controls="repPickerModal">
-              <i class="bi bi-people me-1" aria-hidden="true"></i>管理作者
-            </button>
+        {% if recent_revisions %}
+          <div class="card card-body doc-recent-card">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <h2 class="h6 mb-0">近期修改</h2>
+              <span class="small fg-3">共 {{ revision_total }} 条</span>
+              {% if edit_highlight %}
+                <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="docHighlightLocate"
+                        title="在正文中定位近期修改">
+                  <i class="bi bi-crosshair me-1" aria-hidden="true"></i>定位
+                </button>
+              {% endif %}
+            </div>
+            {% if edit_highlight %}
+              <div class="doc-edit-legend small fg-3">
+                <span class="d-inline-flex align-items-center gap-1">
+                  <span class="doc-edit-swatch doc-edit-swatch--ins" aria-hidden="true"></span>新增
+                </span>
+                <span class="d-inline-flex align-items-center gap-1">
+                  <span class="doc-edit-swatch doc-edit-swatch--del" aria-hidden="true"></span>删除位置
+                </span>
+                <span class="ms-auto font-tabular-nums">v{{ edit_highlight.ver }} · +{{ edit_highlight.added }} / -{{ edit_highlight.removed }} 字</span>
+              </div>
+            {% endif %}
+            <ol class="doc-recent-list">
+              {% for rev in recent_revisions %}
+                <li class="doc-recent-item">
+                  <div class="doc-review-entry-head">
+                    <span class="badge badge-subtle theme-{{ rev.kind_tone }}">{{ rev.kind_label }}</span>
+                    {% if rev.ver %}<span class="badge badge-subtle theme-secondary">v{{ rev.ver }}</span>{% endif %}
+                    <b>{{ rev.name|default:"—" }}</b>
+                    <time class="doc-review-entry-time">{{ rev.time }}</time>
+                  </div>
+                  <div class="doc-side-record-meta">
+                    <span>{{ rev.group }}</span>
+                    {% if rev.added or rev.removed %}<span class="font-tabular-nums">+{{ rev.added }} / -{{ rev.removed }} 字</span>{% endif %}
+                  </div>
+                  {% if rev.note and rev.kind != 'create' %}
+                    <div class="small fg-3 mt-1">{{ rev.note }}</div>
+                  {% endif %}
+                  {% if rev.excerpt_html and rev.kind != 'create' %}
+                    <div class="rev-diff rev-diff--excerpt mt-1">{{ rev.excerpt_html|safe }}</div>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ol>
+            <a class="btn-text theme-secondary btn-sm align-self-start"
+               href="{% url 'docs_history' doc_id %}?tab=rev{% if next_path %}&amp;next={{ next_path|urlencode }}{% endif %}"
+               target="_blank" rel="noopener" title="在新窗口打开全部修改记录">
+              查看全部修改<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+            </a>
+            {% if edit_highlight %}
+              {{ edit_highlight|json_script:"recentEditData" }}
             {% endif %}
           </div>
-          <div id="repRows"><span class="small fg-3">加载中…</span></div>
-          {{ rep_data|json_script:"repData" }}
-          <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
-          <input type="hidden" name="repAutoIgnore" id="repAutoIgnore" value="">
-          <input type="hidden" name="mainReporterTouched" id="mainReporterTouched" value="0">
-          <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
-        </div>
+        {% endif %}
 
-        <div class="card card-body">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h6 mb-0">属性与标签</h2>
+        <div class="card card-body doc-match-card">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <h2 class="h6 mb-0 d-flex align-items-center gap-1">
+              <i class="bi bi-stars doc-match-icon" aria-hidden="true"></i>自动匹配
+            </h2>
             {% if not read_only %}
-            <button type="button" class="btn-outline theme-secondary btn-sm" id="tagPickerOpen"
-                    data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
-                    aria-haspopup="dialog" aria-controls="tagPickerModal">
-              <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>管理标签
+            <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="classifyRefresh"
+                    title="按当前标题与正文重新识别" aria-label="按当前标题与正文重新识别">
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
             </button>
             {% endif %}
           </div>
 
           {% if not read_only %}
-          <details class="doc-classify" id="classifyBox">
-            <summary class="doc-classify-summary">
-              <i class="bi bi-stars doc-classify-icon" aria-hidden="true"></i>
-              <span class="doc-classify-title">智能建议</span>
-              <span class="doc-classify-hint" id="classifyHint">按当前内容识别平台、标签与署名记者</span>
-              <i class="bi bi-chevron-down doc-classify-caret" aria-hidden="true"></i>
-            </summary>
-            <div class="doc-classify-body">
-              <div class="d-flex align-items-center justify-content-end mb-1">
-                <button type="button" class="btn-text theme-secondary btn-sm" id="classifyRefresh">
-                  <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>按当前内容识别
-                </button>
-              </div>
-              <div id="classifyList" class="small fg-3">保存时将按规则自动补齐空缺，并自动挂接署名中的合作记者。</div>
-            </div>
-          </details>
+          <div class="doc-match-status" id="classifyBox">
+            <i class="bi bi-stars doc-match-status-icon" aria-hidden="true"></i>
+            <span id="classifyHint">已按标题与正文自动匹配平台、标签与署名</span>
+          </div>
+          <div id="classifyList" class="doc-match-suggest small fg-3 d-none"></div>
           {% endif %}
 
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span class="small fg-3 flex-shrink-0">平台</span>
+          <div class="doc-match-block">
+            <div class="doc-match-label-row">
+              <span class="small fg-3">平台</span>
+            </div>
             <div class="doc-platform-switch" role="group" aria-label="稿件平台">
               {% for item in platform_options %}
                 <label class="btn-check btn-outline theme-primary btn-sm doc-platform-opt"
@@ -366,10 +391,38 @@
             </div>
           </div>
 
-          <div class="border-top pt-2 mb-2">
-            <span class="small fg-3 d-block mb-1">已挂标签</span>
+          <div class="doc-match-block border-top pt-2">
+            <div class="doc-match-label-row">
+              <span class="small fg-3">作者</span>
+              {% if not read_only %}
+                <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="repPickerOpen"
+                        data-bs-toggle="dialog" data-bs-target="#repPickerModal"
+                        aria-haspopup="dialog" aria-controls="repPickerModal">
+                  <i class="bi bi-people me-1" aria-hidden="true"></i>修改
+                </button>
+              {% endif %}
+            </div>
+            <div id="repRows"><span class="small fg-3">加载中…</span></div>
+            {{ rep_data|json_script:"repData" }}
+            <input type="hidden" name="repListCur" value="{{ rep_init_csv }}">
+            <input type="hidden" name="repAutoIgnore" id="repAutoIgnore" value="">
+            <input type="hidden" name="mainReporterTouched" id="mainReporterTouched" value="0">
+            <input type="hidden" name="mainReporter" id="mainReporterHid" value="{{ main_uid }}">
+          </div>
+
+          <div class="doc-match-block border-top pt-2">
+            <div class="doc-match-label-row">
+              <span class="small fg-3">标签</span>
+              {% if not read_only %}
+                <button type="button" class="btn-text theme-secondary btn-sm ms-auto" id="tagPickerOpen"
+                        data-bs-toggle="dialog" data-bs-target="#tagPickerModal"
+                        aria-haspopup="dialog" aria-controls="tagPickerModal">
+                  <i class="bi bi-tags me-1" aria-hidden="true"></i>修改
+                </button>
+              {% endif %}
+            </div>
             <span id="tagSelBox" class="d-flex flex-wrap gap-2"></span>
-            <div id="tagSelEmpty" class="small fg-3">未挂类型、栏目或专栏标签</div>
+            <div id="tagSelEmpty" class="small fg-3">未匹配到标签，可点「修改」补选</div>
             <input type="hidden" id="tagData" value="{{ tag_json }}">
             <input type="hidden" id="tagSelData" value="{{ tag_sel_csv }}">
           </div>
@@ -646,7 +699,7 @@
 
   <dialog class="dialog dialog-lg dialog-scrollable" id="tagPickerModal" aria-labelledby="tagPickerLabel">
     <div class="dialog-header">
-      <h2 class="dialog-title h5" id="tagPickerLabel">管理标签</h2>
+      <h2 class="dialog-title h5" id="tagPickerLabel">修改标签</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -659,7 +712,7 @@
         </div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <span class="small fg-3">类型标签单选，栏目与专栏可多选。</span>
+        <span class="small fg-3">点选即刻生效。类型标签单选，栏目与专栏可多选。</span>
         <input type="button" id="tagToggle" class="btn-outline theme-secondary btn-sm ms-auto flex-shrink-0 d-none"
                value="展开全部">
       </div>
@@ -675,7 +728,7 @@
 
   <dialog class="dialog dialog-lg dialog-scrollable" id="repPickerModal" aria-labelledby="repPickerLabel">
     <div class="dialog-header">
-      <h2 class="dialog-title h5" id="repPickerLabel">管理作者</h2>
+      <h2 class="dialog-title h5" id="repPickerLabel">修改作者</h2>
       <button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="关闭"></button>
     </div>
     <div class="dialog-body">
@@ -740,10 +793,10 @@
           </table>
         </div>
       </div>
-      <p class="small fg-3 mt-2 mb-0">主记者与合作记者互斥；改派主记者时，原主记者自动转为合作记者。选择会立即更新当前稿件，点击关闭返回。</p>
+      <p class="small fg-3 mt-2 mb-0">点选即刻生效：主记者单选，合作记者可多选。</p>
       <details class="small fg-3 mt-2">
-        <summary>署名自动改派规则</summary>
-        <p class="mb-0 mt-2">保存时会识别标题与正文署名中的已注册用户：若当前主记者仍是登录账号且未出现在署名中，会按署名顺序自动改派主记者，其余署名人挂为合作记者；可在「智能建议」查看或移除。</p>
+        <summary>署名自动识别说明</summary>
+        <p class="mb-0 mt-2">保存时会识别标题与正文署名中的已注册账号；主记者不在署名中时自动改派，其余署名账号挂为合作记者。</p>
       </details>
     </div>
     <div class="dialog-footer">

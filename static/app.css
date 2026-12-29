@@ -2497,44 +2497,129 @@ body.editor-fullscreen .app-subnav { display: none !important; }
 }
 .doc-summary-item > .bi { flex: 0 0 auto; margin-top: .15rem; font-size: .8rem; color: var(--bs-fg-3); }
 
-/* 智能建议折叠条：摘要始终在属性卡顶部可见，展开后查看/采纳建议 */
-.doc-classify {
+/* 编辑页侧栏「自动匹配」：平台/作者/标签改为摘要展示，复核入口收进行内「修改」 */
+.doc-match-card .doc-match-icon { color: var(--bs-primary-base); }
+.doc-match-status {
+  display: flex;
+  align-items: flex-start;
+  gap: .35rem;
+  padding: .4rem .55rem;
+  margin-bottom: .55rem;
   border: 1px solid var(--app-border);
   border-radius: var(--bs-radius-7);
   background: var(--bs-bg-2);
-  margin-bottom: .65rem;
+  color: var(--bs-fg-2);
+  font-size: .78rem;
+  line-height: 1.4;
 }
-.doc-classify-summary {
+.doc-match-status-icon { flex: 0 0 auto; margin-top: .1rem; color: var(--bs-primary-base); }
+.doc-match-suggest {
+  margin-bottom: .55rem;
+  padding: .35rem .5rem;
+  border: 1px dashed var(--app-border);
+  border-radius: var(--bs-radius-7);
+}
+.doc-match-suggest:not(.d-none) { display: flex; flex-direction: column; gap: .25rem; }
+.doc-match-block + .doc-match-block { margin-top: .6rem; }
+.doc-match-label-row {
   display: flex;
   align-items: center;
-  gap: .35rem;
-  padding: .4rem .55rem;
-  cursor: pointer;
+  gap: .5rem;
+  min-height: 1.5rem;
+  margin-bottom: .3rem;
+}
+.doc-match-label-row > .small { font-weight: 500; }
+
+/* 编辑页侧栏记录：审核流水与近期修改直接展示，详情仍可跳转独立记录页 */
+.doc-side-section-head {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .25rem;
+}
+.doc-side-section-head .btn-sm {
+  --bs-btn-min-height: 1.5rem;
+  --bs-btn-padding-y: .125rem;
+  --bs-btn-padding-x: .25rem;
+}
+.doc-side-record-list,
+.doc-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
   list-style: none;
-  font-size: .78rem;
 }
-.doc-classify-summary::-webkit-details-marker { display: none; }
-.doc-classify-icon { color: var(--bs-primary-base); flex: 0 0 auto; }
-.doc-classify-title { font-weight: 600; flex: 0 0 auto; }
-.doc-classify-hint {
-  flex: 1 1 auto;
-  min-width: 0;
+.doc-side-record { padding: .45rem .55rem; background: var(--bs-bg-2); }
+.doc-side-record.is-latest {
+  border-color: color-mix(in srgb, var(--bs-primary-base) 30%, var(--app-border));
+}
+.doc-side-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .25rem;
+  color: var(--bs-fg-3);
+  font-size: var(--ui-font-xs, .75rem);
+  line-height: 1.35;
+}
+.doc-side-record-meta b { color: var(--bs-fg-1); font-weight: 600; }
+.doc-side-record .doc-review-entry-comment { margin-top: .3rem; }
+.doc-side-record:not(.is-latest) .doc-review-entry-comment {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--bs-fg-3);
-  font-size: var(--ui-font-xs, .75rem);
 }
-.doc-classify-caret {
-  flex: 0 0 auto;
-  font-size: var(--ui-font-xs, .75rem);
-  color: var(--bs-fg-3);
-  transition: transform .15s ease;
+.doc-recent-card {
+  display: flex;
+  flex-direction: column;
 }
-.doc-classify[open] .doc-classify-caret { transform: rotate(180deg); }
-.doc-classify-body {
-  padding: .4rem .55rem .5rem;
-  border-top: 1px solid var(--app-border);
+.doc-recent-card .doc-edit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .6rem;
+  margin-bottom: .35rem;
+}
+.doc-edit-swatch {
+  display: inline-block;
+  width: .65rem;
+  height: .65rem;
+  border: 1px solid transparent;
+  border-radius: var(--bs-radius-2);
+}
+.doc-edit-swatch--ins {
+  background: light-dark(#cdebdc, #214f38);
+  border-color: light-dark(#9bd5b4, #3f8f65);
+}
+.doc-edit-swatch--del {
+  background: light-dark(#ffe6c7, #5a3a18);
+  border-color: light-dark(#f0bd7a, #c58a3a);
+}
+.doc-recent-item { padding: .45rem 0; border-top: 1px solid var(--app-border); }
+.doc-recent-item:first-child { padding-top: 0; border-top: 0; }
+.doc-recent-item .rev-diff--excerpt {
+  max-height: none;
+  overflow: visible;
+  margin-top: .35rem;
+  padding: .35rem .5rem;
+  font-size: .78rem;
+  line-height: 1.55;
+}
+.doc-recent-card > .btn-text { align-self: flex-start; }
+
+/* 正文近期修改高亮（CSS Custom Highlight API，不改编辑器 DOM/保存内容） */
+::highlight(doc-edit-ins) {
+  background-color: light-dark(#cdebdc, #214f38);
+  color: light-dark(#0f3d24, #d7f5e4);
+}
+::highlight(doc-edit-del) {
+  background-color: light-dark(#ffe6c7, #5a3a18);
+  color: light-dark(#5b3408, #ffe2b8);
+  text-decoration: underline dashed;
 }
 
 .doc-review-banner {
@@ -3339,14 +3424,23 @@ textarea:focus-visible,
   .template-list-table .tpl-count-cell { white-space: nowrap; }
   .template-list-table .tpl-default-cell { overflow: hidden; }
 
-  /* 存储池管理：固定事实列；窄桌面先隐藏「最近投稿/最近入库」两列，避免记者列被压扁 */
-  .archive-reporter-table th:nth-child(3), .archive-reporter-table td:nth-child(3) { width: 4.5rem; }
-  .archive-reporter-table th:nth-child(4), .archive-reporter-table td:nth-child(4) { width: 7rem; }
-  .archive-reporter-table th:nth-child(5), .archive-reporter-table td:nth-child(5) { width: 7.5rem; }
-  .archive-reporter-table th:nth-child(6), .archive-reporter-table td:nth-child(6) { width: 10.5rem; }
-  .archive-reporter-table th:nth-child(7), .archive-reporter-table td:nth-child(7) { width: 10.5rem; }
+  /* 存储池管理：固定事实列；冷备列只放数字，操作列留足两个查看按钮的预算；
+     窄桌面先隐藏「最近投稿/最近入库」两列，避免记者列被压扁 */
+  .archive-reporter-table th:nth-child(3), .archive-reporter-table td:nth-child(3) { width: 4rem; }
+  .archive-reporter-table th:nth-child(4), .archive-reporter-table td:nth-child(4) { width: 5rem; }
+  .archive-reporter-table th:nth-child(5), .archive-reporter-table td:nth-child(5) { width: 7rem; }
+  .archive-reporter-table th:nth-child(6), .archive-reporter-table td:nth-child(6) { width: 10rem; }
+  .archive-reporter-table th:nth-child(7), .archive-reporter-table td:nth-child(7) { width: 13rem; }
   .archive-reporter-table .archive-name-cell { overflow: hidden; text-overflow: ellipsis; }
   .archive-reporter-table .archive-view-cell { text-align: right; white-space: nowrap; }
+  .archive-reporter-table .archive-view-cell .list-op-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  .archive-reporter-table .archive-view-cell .btn-subtle {
+    --bs-btn-gap: .2rem;
+    --bs-btn-padding-x: .35rem;
+  }
 
   /* API 令牌：列预算固定；创建/最近使用仅在更宽桌面显示（模板改用 xl:d-table-cell） */
   .token-list-table th:nth-child(1), .token-list-table td:nth-child(1) { width: 3rem; }

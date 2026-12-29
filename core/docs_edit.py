@@ -311,6 +311,67 @@ def _diff_stats(diff_text: str | None) -> tuple[int, int]:
     return added, removed
 
 
+def _edit_highlight_payload(
+    item: dict | None,
+    *,
+    max_changes: int = 400,
+    max_snippet_chars: int = 120,
+    max_snippet_total: int = 40000,
+) -> dict | None:
+    """把修订的纯文本操作串换算成当前正文偏移，供编辑页正文高亮。
+
+    changes 以当前正文（E+I）为坐标系：I 段给出 [s, e) 新增区间，D 段给出
+    删除发生的位置 p。只保留有限片段，避免一次大改稿把页面数据撑大。
+    """
+    if not item:
+        return None
+    raw = item.get("diff_text") or ""
+    if not raw.strip():
+        return None
+    offset = 0
+    changes: list[dict] = []
+    added = removed = 0
+    snippet_total = 0
+    for segment in raw.split("\x1e"):
+        if not segment:
+            continue
+        if "\x1f" in segment:
+            kind, chunk = segment[0], segment[2:]
+        else:
+            kind, chunk = "E", segment
+        if not chunk:
+            continue
+        if kind == "E":
+            offset += len(chunk)
+        elif kind == "I":
+            added += len(chunk)
+            if len(changes) < max_changes and snippet_total < max_snippet_total:
+                snippet = chunk[:max_snippet_chars]
+                changes.append({
+                    "t": "i",
+                    "s": offset,
+                    "e": offset + len(chunk),
+                    "x": snippet,
+                })
+                snippet_total += len(snippet)
+            offset += len(chunk)
+        elif kind == "D":
+            removed += len(chunk)
+            if len(changes) < max_changes and snippet_total < max_snippet_total:
+                changes.append({"t": "d", "p": offset})
+    if not added and not removed:
+        return None
+    return {
+        "ver": int(item.get("ver") or 0),
+        "name": item.get("name") or "—",
+        "time": item.get("time") or "",
+        "kind_label": item.get("kind_label") or "修改",
+        "added": added,
+        "removed": removed,
+        "changes": changes,
+    }
+
+
 def _user_maps():
     users = list(OAUser.objects.order_by("id").only("id", "username"))
     users_by_id = {
@@ -334,8 +395,19 @@ def _revision_items(
     *,
     current_ver: int = 0,
     can_restore: bool = False,
+    include_content: bool = False,
 ):
-    revisions = list(DocRevision.objects.filter(doc_id=doc_id).order_by("-id")[:limit])
+    fields = [
+        "id", "ver", "kind", "editor_id", "editor_name",
+        "edit_time", "note", "diff_html",
+    ]
+    if include_content:
+        fields.append("content")
+    revisions = list(
+        DocRevision.objects.filter(doc_id=doc_id)
+        .order_by("-id")
+        .only(*fields)[:limit]
+    )
     kind_labels = dict(DocRevision.KIND_CHOICES)
     items = []
     for rev in revisions:
@@ -368,6 +440,7 @@ def _revision_items(
                 "excerpt_html": excerpt_html,
                 "has_full_diff": has_full_diff,
                 "diff_html": rendered,
+                "diff_text": rev.diff_html or "",
                 "can_restore": bool(
                     can_restore and (rev.content or "").strip()
                     and int(rev.ver or 0) != int(current_ver or 0)
@@ -585,7 +658,8 @@ def doc_edit(request, doc_id: int = 0):
     if doc_id:
         review_state = review_service.basic_state(doc, review_snapshot)
         review_steps = review_service.steps_for_doc(doc, review_snapshot, review_state)
-        review_latest = (review_service.history_for_doc(doc_id, limit=1) or [None])[0]
+        review_recent = review_service.history_for_doc(doc_id, limit=5)
+        review_latest = review_recent[0] if review_recent else None
         review_total = DocReview.objects.filter(doc_id=doc_id).count()
         review_reject = (
             review_service.latest_rejection(doc_id)
@@ -610,6 +684,7 @@ def doc_edit(request, doc_id: int = 0):
             "status_tip": "",
         }
         review_steps = []
+        review_recent = []
         review_latest = None
         review_total = 0
         review_reject = None
@@ -645,6 +720,18 @@ def doc_edit(request, doc_id: int = 0):
                 "time": _fmt_short_dt(rev_at),
                 "full_time": _fmt_datetime(rev_at),
             }
+    recent_revisions = []
+    edit_highlight = None
+    if doc_id:
+        recent_revisions = _revision_items(
+            doc_id, users_by_id, users_by_name, limit=3,
+            current_ver=base_ver, can_restore=False,
+        )
+        for rev in recent_revisions:
+            payload = _edit_highlight_payload(rev)
+            if payload:
+                edit_highlight = payload
+                break
     can_use_rundown = _rbac.has_perm(user, "rundown.use")
     can_edit_rundown = _rbac.has_perm(user, "rundown.edit")
     doc_rundowns = []
@@ -719,7 +806,10 @@ def doc_edit(request, doc_id: int = 0):
             "review_is_multi": review_state["is_multi"],
             "review_steps": review_steps,
             "review_latest": review_latest,
+            "review_recent": review_recent,
             "review_reject": review_reject,
+            "recent_revisions": recent_revisions,
+            "edit_highlight": edit_highlight,
             "can_review": can_review,
             "can_resubmit": can_resubmit,
             "can_correct": can_correct,
@@ -893,6 +983,7 @@ def doc_history(request, doc_id: int):
     revisions = _revision_items(
         doc_id, users_by_id, users_by_name, limit=revision_limit,
         current_ver=current_ver, can_restore=can_rollback,
+        include_content=can_rollback,
     )
     review_total = DocReview.objects.filter(doc_id=doc_id).count()
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count()
