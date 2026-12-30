@@ -176,3 +176,35 @@ def test_editor_defaults_to_all_and_filter_summary_is_clean(db):
         assert expected in combined
     assert 'name="scope" value="all"' in combined
     assert own_doc.id and other_doc.id
+
+
+def test_newdoc_poll_returns_latest_summary_and_list_notice(db):
+    editor = _user("sco_newdoc_editor", "editor")
+    reporter = _user("sco_newdoc_rep", "reporter")
+    first = _doc(reporter, "新稿轮询-第一篇")
+    second = _doc(reporter, "新稿轮询-第二篇")
+    rbac.bust_cache()
+    client = _client(editor.id)
+
+    html = client.get(reverse("docs_list")).content.decode("utf-8")
+    assert 'id="newdocNotice"' in html
+    assert 'data-list-url="%s"' % reverse("docs_list") in html
+    assert "data-newdoc-icon" in html
+
+    payload = client.get(reverse("docs_new_check"), {"since": first.id}).json()
+    assert payload["ok"] is True
+    assert payload["cnt"] == 1
+    assert payload["maxId"] == second.id
+    assert payload["latest"]["id"] == second.id
+    assert payload["latest"]["title"] == "新稿轮询-第二篇"
+    assert payload["latest"]["reporter"] == "sco_newdoc_rep"
+    assert payload["latest"]["time"]
+
+    empty = client.get(reverse("docs_new_check"), {"since": second.id}).json()
+    assert empty["cnt"] == 0
+    assert empty["latest"] is None
+
+    rep_client = _client(reporter.id)
+    assert rep_client.get(
+        reverse("docs_new_check"), {"since": 0}
+    ).json()["cnt"] == 0

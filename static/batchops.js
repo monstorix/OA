@@ -3,8 +3,12 @@
   'use strict';
   const bar = document.getElementById('boBar');
   if (!bar) { return; }
-  const boxes = Array.prototype.slice.call(document.querySelectorAll('.bo-cb'));
-  const all = document.getElementById('boAll');
+  let boxes = [];
+  let all = null;
+  function collectBoxes() {
+    boxes = Array.prototype.slice.call(document.querySelectorAll('.bo-cb'));
+    all = document.getElementById('boAll');
+  }
   const count = document.getElementById('boCount');
   const clearBtn = document.getElementById('boClear');
   const MAX_PICK = 100;
@@ -68,20 +72,30 @@
     refresh();
   }
 
+  collectBoxes();
   loadSelection();
   restoreVisible();
 
-  if (all) {
-    all.addEventListener('change', function () {
-      boxes.forEach((cb) => {
-        cb.checked = all.checked;
-        if (all.checked) { selection.add(cb.value); } else { selection.delete(cb.value); }
-      });
-      saveSelection();
-      refresh();
+  /* 委托绑定：列表局部刷新替换行后无需重新绑定单个复选框 */
+  document.addEventListener('change', function (event) {
+    const cb = event.target;
+    if (!cb || !cb.classList) { return; }
+    if (cb.classList.contains('bo-cb')) {
+      toggleBox(cb);
+      return;
+    }
+    if (cb.id !== 'boAll' || !all) { return; }
+    boxes.forEach((item) => {
+      item.checked = cb.checked;
+      if (cb.checked) { selection.add(item.value); } else { selection.delete(item.value); }
     });
-  }
-  boxes.forEach((cb) => cb.addEventListener('change', function () { toggleBox(cb); }));
+    saveSelection();
+    refresh();
+  });
+  window.addEventListener('oa:list-updated', function () {
+    collectBoxes();
+    restoreVisible();
+  });
   if (clearBtn) {
     clearBtn.addEventListener('click', function () {
       selection.clear();
@@ -91,6 +105,7 @@
     });
   }
   window.addEventListener('pageshow', function () {
+    collectBoxes();
     loadSelection();
     restoreVisible();
   });

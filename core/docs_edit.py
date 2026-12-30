@@ -83,7 +83,7 @@ def _tab_key(request) -> str:
     return raw or "default"
 
 def docs_new_check(request):
-    """新稿件轻量轮询：返回 since 之后的新稿件数与当前最大 ID。"""
+    """新稿件轻量轮询：返回 since 之后的新稿件数、当前最大 ID 与最新一篇摘要。"""
     user = request.user
     if not getattr(user, "is_authenticated", False):
         return JsonResponse({"ok": False}, status=401)
@@ -92,7 +92,24 @@ def docs_new_check(request):
         return JsonResponse({"ok": True, "cnt": 0, "maxId": since})
     max_id = Doc.objects.order_by("-id").values_list("id", flat=True).first() or 0
     count = Doc.objects.filter(id__gt=since).count() if max_id > since else 0
-    return JsonResponse({"ok": True, "cnt": count, "maxId": max_id})
+    latest = None
+    if count:
+        latest_row = (
+            Doc.objects.filter(id__gt=since)
+            .order_by("-id")
+            .values("id", "title", "submitted_at", "reporter__username")
+            .first()
+        )
+        if latest_row:
+            latest = {
+                "id": latest_row["id"],
+                "title": latest_row["title"] or "未命名稿件",
+                "reporter": latest_row["reporter__username"] or "未知记者",
+                "time": _fmt_datetime(latest_row["submitted_at"]),
+            }
+    return JsonResponse(
+        {"ok": True, "cnt": count, "maxId": max_id, "latest": latest}
+    )
 
 def _active_locks(doc_id: int, user_id: int) -> list[dict]:
     now = datetime.now()

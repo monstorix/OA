@@ -4,7 +4,9 @@
 
 {% block content %}
 {% if newdoc_alert %}
-  <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}" data-url="{% url 'docs_new_check' %}">
+  <input type="hidden" id="newestDocId" value="{{ newest_doc_id }}"
+         data-url="{% url 'docs_new_check' %}"
+         data-list-url="{% url 'docs_list' %}">
 {% endif %}
 <header class="app-page-header">
   <div class="app-page-headline">
@@ -39,6 +41,24 @@
 
 {% if 'docs.export' in permissions or 'docform.use' in permissions or 'rundown.edit' in permissions or 'docs.tag' in permissions %}
   {% include "docs/_batch_bar.html" %}
+{% endif %}
+
+{% if newdoc_alert %}
+  <div class="newdoc-notice" id="newdocNotice" hidden>
+    <span class="newdoc-notice-icon" aria-hidden="true"><i class="bi bi-bell" data-newdoc-icon aria-hidden="true"></i></span>
+    <div class="newdoc-notice-body" role="status" aria-live="polite" aria-atomic="true">
+      <p class="newdoc-notice-title" id="newdocNoticeTitle"></p>
+      <p class="newdoc-notice-detail" id="newdocNoticeDetail">
+        <span class="newdoc-notice-detail-title" id="newdocNoticeDetailTitle"></span>
+        <span class="newdoc-notice-detail-meta" id="newdocNoticeDetailMeta"></span>
+      </p>
+    </div>
+    <div class="newdoc-notice-actions">
+      <button type="button" class="btn-solid theme-primary btn-sm" id="newdocRefreshBtn" hidden>立即刷新</button>
+      <a class="btn-outline theme-secondary btn-sm" id="newdocViewLink" href="{% url 'docs_list' %}" hidden>查看最新稿件</a>
+    </div>
+    <button type="button" class="btn-close newdoc-notice-close" id="newdocDismissBtn" aria-label="关闭新稿件提醒"></button>
+  </div>
 {% endif %}
 
 <div id="srResult">

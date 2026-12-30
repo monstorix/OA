@@ -25,6 +25,8 @@
   --ui-radius-lg: .5rem;
   --ui-radius-pill: 999px;
   --ui-shadow-overlay: 0 8px 24px rgba(15, 23, 42, .12);
+  /* 二级导航高度：固定浮层提示定位与导航自身保持同一基准 */
+  --app-subnav-h: 2.5rem;
 
   /* 品牌主色：按 Bootstrap 6 Alpha2 标准方式覆盖主题色变量（等价于 Sass 的 $theme-colors 覆盖，
      无需重编译）。--bs-theme-* 派生量供 .btn-solid/.btn-outline/.badge/.alert theme-primary 使用 */
@@ -194,6 +196,7 @@ html[data-bs-theme="dark"] {
   position: sticky;
   top: var(--app-navbar-h, 3.4rem);
   z-index: 1025;
+  min-height: var(--app-subnav-h);
   background: var(--bs-bg-1);
   border-bottom: 1px solid var(--bs-border-color);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
@@ -672,6 +675,122 @@ main { overflow-x: clip; }
 .alert > .btn-close { flex: 0 0 auto; margin-inline-start: auto; align-self: flex-start; }
 .alert .app-alert-body > ul,
 .alert .app-alert-body > ol { margin-bottom: 0; }
+
+/* 稿件库新稿提醒：待处理时作为流内提示条位于列表上方，不遮挡页面头部与列表；
+   自动刷新成功后的短暂反馈才切成浮层。 */
+.newdoc-notice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+  padding: var(--ui-space-3) calc(var(--ui-space-12) + var(--ui-space-1)) var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--app-accent-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--app-bg-surface);
+  color: var(--app-fg-default);
+}
+.newdoc-notice[hidden] { display: none; }
+.newdoc-notice.is-floating {
+  position: fixed;
+  top: calc(var(--app-navbar-h, 3.4rem) + var(--app-subnav-h) + var(--ui-space-3));
+  left: 50%;
+  z-index: 1085;
+  width: min(calc(100vw - 2 * var(--ui-space-4)), 40rem);
+  margin-bottom: 0;
+  box-shadow: var(--ui-shadow-overlay);
+  transform: translateX(-50%);
+}
+.newdoc-notice.is-success { border-color: var(--bs-success-border); }
+.newdoc-notice-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--ui-space-8);
+  height: var(--ui-space-8);
+  border-radius: var(--ui-radius-pill);
+  background: var(--app-accent-subtle);
+  color: var(--app-accent-fg);
+  font-size: var(--ui-font-md);
+}
+.newdoc-notice.is-success .newdoc-notice-icon {
+  background: color-mix(in srgb, var(--bs-success-fg) 14%, transparent);
+  color: var(--bs-success-fg);
+}
+.newdoc-notice-body { flex: 1 1 auto; min-width: 0; }
+.newdoc-notice-title {
+  margin: 0;
+  font-size: var(--ui-font-base);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.newdoc-notice-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--ui-space-2);
+  margin: var(--ui-space-1) 0 0;
+  color: var(--app-fg-muted);
+  font-size: var(--ui-font-sm);
+  line-height: 1.45;
+}
+.newdoc-notice-detail[hidden] { display: none; }
+.newdoc-notice-detail-title {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.newdoc-notice-detail-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.newdoc-notice-detail-meta[hidden] { display: none; }
+.newdoc-notice-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.newdoc-notice-actions [hidden] { display: none; }
+.newdoc-notice-close {
+  position: absolute;
+  top: var(--ui-space-2);
+  right: var(--ui-space-2);
+}
+@media (width < 576px) {
+  .newdoc-notice {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding-right: calc(var(--ui-space-12) + var(--ui-space-1));
+  }
+  .newdoc-notice.is-floating {
+    top: calc(var(--app-navbar-h, 3.4rem) + var(--app-subnav-h) + var(--ui-space-2));
+    width: calc(100vw - var(--ui-space-3) * 2);
+  }
+  .newdoc-notice-body { padding-top: var(--ui-space-1); }
+  .newdoc-notice-actions {
+    width: calc(100% - var(--ui-space-8) - var(--ui-space-3));
+    margin-inline-start: calc(var(--ui-space-8) + var(--ui-space-3));
+  }
+  .newdoc-notice-actions .btn { min-height: 44px; }
+  .newdoc-notice-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+/* 自动刷新后短暂高亮新增行，并配“新”标记，变化一眼可见 */
+.doc-list-table > tbody > tr.doc-row-new > td {
+  animation: doc-row-new 2.6s ease-out;
+}
+.doc-new-badge { flex: 0 0 auto; }
+@keyframes doc-row-new {
+  0% { background-color: color-mix(in srgb, var(--bs-primary-fg) 16%, transparent); }
+  100% { background-color: transparent; }
+}
 
 /* 常驻上下文（可见范围）缩进页头副标题；完整说明放 title，不另起整行提示条。 */
 .app-scope-note {
