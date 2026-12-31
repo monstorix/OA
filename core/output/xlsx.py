@@ -16,6 +16,7 @@ from openpyxl.cell.cell import MergedCell
 
 from core.output.contracts import scan_tokens, unknown_tokens
 from core.output.layout import is_list_rows, row_signature
+from core.output.zip_safety import ZipSafetyError, check_zip_safety
 
 ITEM_TOKEN_RE = re.compile(r"\{i_[A-Za-z0-9_]+\}")
 
@@ -88,7 +89,11 @@ def _sheet_layout(sheet) -> dict:
 
 
 def inspect_xlsx(data: bytes, kind: str) -> dict:
-    """上传前检查：工作簿结构、令牌与版式诊断。"""
+    """上传前检查：ZIP 结构/解压体积、令牌与版式诊断。"""
+    try:
+        check_zip_safety(data, required=("xl/workbook.xml",))
+    except ZipSafetyError as exc:
+        raise XlsxTemplateError("文件不是有效的 XLSX 文档") from exc
     try:
         workbook = load_workbook(io.BytesIO(data), data_only=True)
     except Exception as exc:  # noqa: BLE001 —— 统一转成可读错误

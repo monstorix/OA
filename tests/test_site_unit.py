@@ -58,11 +58,16 @@ def test_mobile_nav_prefers_core_entries_and_falls_back():
 
 
 def test_brand_image_roundtrip():
+    import base64
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+        "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
     with tempfile.TemporaryDirectory() as tmp:
         media = Path(tmp) / "media"
         media.mkdir()
         with override_settings(MEDIA_ROOT=str(media)):
-            png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
             url, err = siteconfig.save_brand_image(
                 SimpleUploadedFile("logo.png", png), "logo"
             )
@@ -74,6 +79,11 @@ def test_brand_image_roundtrip():
                 SimpleUploadedFile("x.txt", b"hello"), "logo"
             )
             assert not bad and "PNG" in err2, err2
+
+            broken, broken_err = siteconfig.save_brand_image(
+                SimpleUploadedFile("broken.png", b"\x89PNG\r\n\x1a\n" + b"0" * 32), "logo"
+            )
+            assert not broken and "PNG" in broken_err, broken_err
 
             siteconfig.drop_brand_image(url)
             assert not saved.exists(), "旧品牌图未删除"

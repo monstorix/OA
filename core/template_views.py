@@ -90,6 +90,7 @@ from core.output.templates import (
     update_output_template_policy,
 )
 from core.output.xlsx import XlsxTemplateError, inspect_xlsx
+from core.output.zip_safety import ZipSafetyError, check_zip_safety
 
 _FORM_TYPE_FIELD_LABELS = {
     "name": "名称",
@@ -817,6 +818,10 @@ def _handle_actions(request, active_type, active_doc: str, active_fmt: str,
         # ODT/ODS 先由 LibreOffice 转成内部格式，再走既有的令牌识别与填充；
         # 原始文件同时留存，下载模板时可直接返回，避免往返转换。
         if suffix != "." + fmt:
+            try:
+                check_zip_safety(upload_data)
+            except ZipSafetyError:
+                return redirect(_url(back, fmt=fmt, msg="filebad"))
             source_data, source_filename = upload_data, upload.name
             try:
                 upload_data = office_pdf.convert_format(upload_data, suffix, fmt)

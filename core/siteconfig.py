@@ -13,8 +13,10 @@ Logo / 背景图片文件仍写 `media/site/`，表里只存 URL。
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -257,6 +259,60 @@ def _image_suffix(head: bytes) -> str:
     return ""
 
 
+def _raster_problem(data: bytes, suffix: str) -> str:
+    """位图结构/尺寸基础校验，避免只凭 8 字节魔数接收任意载荷。"""
+    if suffix == ".png":
+        if len(data) < 33 or data[12:16] != b"IHDR" or b"IDAT" not in data:
+            return "PNG 文件损坏或结构不完整"
+        width = int.from_bytes(data[16:20], "big")
+        height = int.from_bytes(data[20:24], "big")
+        if not (0 < width <= 20000 and 0 < height <= 20000):
+            return "PNG 图片尺寸异常"
+        return ""
+    if suffix == ".jpg":
+        if len(data) < 4 or not data.startswith(b"\xff\xd8\xff"):
+            return "JPG 文件损坏"
+        i = 2
+        dims = None
+        while i + 4 <= len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            while i < len(data) and data[i] == 0xFF:
+                i += 1
+            if i >= len(data):
+                break
+            marker = data[i]
+            i += 1
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                continue
+            if i + 2 > len(data):
+                return "JPG 文件损坏"
+            seglen = int.from_bytes(data[i:i + 2], "big")
+            if seglen < 2 or i + seglen > len(data):
+                return "JPG 文件损坏"
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                          0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF) and seglen >= 7:
+                height = int.from_bytes(data[i + 3:i + 5], "big")
+                width = int.from_bytes(data[i + 5:i + 7], "big")
+                if not (0 < width <= 20000 and 0 < height <= 20000):
+                    return "JPG 图片尺寸异常"
+                dims = (width, height)
+                break
+            i += seglen
+        if dims is None:
+            return "JPG 文件缺少尺寸信息"
+        return ""
+    if suffix == ".webp":
+        if len(data) < 20 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+            return "WEBP 文件损坏"
+        declared = int.from_bytes(data[4:8], "little") + 8
+        if declared > len(data) or data[12:16] not in (b"VP8 ", b"VP8L", b"VP8X"):
+            return "WEBP 文件损坏"
+        return ""
+    return "不支持的图片格式"
+
+
 def _looks_svg(head: bytes) -> bool:
     text = head.lstrip(b"\xef\xbb\xbf \t\r\n").lower()
     return text.startswith(b"<svg") or text.startswith(b"<?xml")
@@ -366,7 +422,6 @@ def save_brand_image(uploaded, prefix: str, allow_svg: bool = False) -> tuple[st
     uploaded.seek(0)
 
     suffix = _image_suffix(head)
-    svg_bytes = b""
     if not suffix and allow_svg and _looks_svg(head):
         data = uploaded.read(MAX_SVG_BYTES + 1)
         uploaded.seek(0)
@@ -374,19 +429,33 @@ def save_brand_image(uploaded, prefix: str, allow_svg: bool = False) -> tuple[st
         if problem:
             return "", problem
         suffix = ".svg"
-    if not suffix:
+        payload = svg_bytes
+    elif not suffix:
         return "", "只支持 PNG / JPG / WEBP 图片" if not allow_svg else "只支持 PNG / JPG / WEBP / SVG 图片"
+    else:
+        payload = uploaded.read(MAX_BRAND_BYTES + 1)
+        uploaded.seek(0)
+        if len(payload) > MAX_BRAND_BYTES:
+            return "", "图片不能超过 2MB"
+        problem = _raster_problem(payload, suffix)
+        if problem:
+            return "", problem
 
     folder = Path(settings.MEDIA_ROOT) / "site"
     folder.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d%H%M%S")
-    path = folder / ("%s-%s%s" % (prefix, stamp, suffix))
-    with path.open("wb") as fh:
-        if suffix == ".svg":
-            fh.write(svg_bytes)
-        else:
-            for chunk in uploaded.chunks():
-                fh.write(chunk)
+    name = "%s-%s-%s%s" % (prefix, stamp, uuid.uuid4().hex[:8], suffix)
+    path = folder / name
+    tmp_path = folder / (name + ".tmp")
+    try:
+        tmp_path.write_bytes(payload)
+        os.replace(tmp_path, path)
+    except OSError:
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        return "", "图片保存失败，请稍后重试"
     return (settings.MEDIA_URL.rstrip("/") + "/site/" + path.name), ""
 
 

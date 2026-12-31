@@ -293,7 +293,16 @@ def status(default_gecko_id: str = "") -> dict:
 def _is_signed_xpi(data: bytes) -> bool:
     try:
         with ZipFile(BytesIO(data)) as archive:
-            return any(name.startswith("META-INF/") for name in archive.namelist())
+            names = archive.namelist()
+            has_sig = any(
+                name.startswith("META-INF/") and name.endswith((".sig", ".rsa"))
+                for name in names
+            )
+            has_manifest = any(
+                name in ("META-INF/manifest.mf", "META-INF/cose.manifest")
+                for name in names
+            )
+            return has_sig and has_manifest
     except BadZipFile:
         return False
 
@@ -474,6 +483,45 @@ def _amo_version_segment(version: str) -> str:
     return "v" + version if re.fullmatch(r"\d+", version) else version
 
 
+def _amo_origin() -> tuple[str, str, int | None]:
+    base = urllib.parse.urlsplit(AMO_API_BASE)
+    scheme = (base.scheme or "").lower()
+    host = (base.hostname or "").lower()
+    port = base.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+    return scheme, host, port
+
+
+def _validate_amo_url(url: str) -> str:
+    """只允许访问当前 AMO API 同源的 HTTPS 地址，避免 JWT 被带到外部主机。"""
+    parsed = urllib.parse.urlsplit(str(url or ""))
+    scheme, host, port = _amo_origin()
+    if not scheme or not host:
+        raise SigningError("AMO 请求地址无效")
+    target_scheme = (parsed.scheme or "").lower()
+    target_host = (parsed.hostname or "").lower()
+    target_port = parsed.port or (
+        443 if target_scheme == "https" else 80 if target_scheme == "http" else None
+    )
+    if (
+        target_scheme != scheme
+        or target_host != host
+        or target_port != port
+        or parsed.username
+        or parsed.password
+    ):
+        raise SigningError("AMO 请求地址不在允许的 Mozilla 域名范围内")
+    return parsed.geturl()
+
+
+class _AmoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """重定向后的地址必须仍属于 AMO 同源，避免 Authorization 被转发到外部。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        url = urllib.parse.urljoin(req.full_url, newurl)
+        _validate_amo_url(url)
+        return super().redirect_request(req, fp, code, msg, headers, url)
+
+
 def _amo_get(
     config: SigningConfig,
     url: str,
@@ -481,9 +529,7 @@ def _amo_get(
     accept: str = "application/json",
     timeout: float | None = None,
 ) -> tuple[int, bytes]:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-        raise SigningError("AMO 请求地址无效")
+    url = _validate_amo_url(url)
     request = urllib.request.Request(
         url,
         headers={
@@ -500,7 +546,7 @@ def _amo_get(
     else:
         # 与 web-ext 一致：未显式配置 api_proxy 时不使用环境代理。
         handler = urllib.request.ProxyHandler({})
-    opener = urllib.request.build_opener(handler)
+    opener = urllib.request.build_opener(handler, _AmoRedirectHandler())
     wait = timeout if timeout is not None else min(float(config.timeout_seconds), 60.0)
     try:
         with opener.open(request, timeout=wait) as response:
@@ -693,7 +739,13 @@ def _persist_signed_cache(
 
 
 def _extract_package(package_bytes: bytes, target_dir: Path) -> None:
-    """把待签名的确定性 zip 解到临时源目录，拒绝越界路径。"""
+    """把待签名的确定性 zip 解到临时源目录，拒绝越界路径与异常压缩包。"""
+    from core.output.zip_safety import ZipSafetyError, check_zip_safety
+
+    try:
+        check_zip_safety(package_bytes, required=("manifest.json",))
+    except ZipSafetyError as exc:
+        raise SigningError("扩展包结构异常：%s" % exc) from exc
     with ZipFile(BytesIO(package_bytes)) as archive:
         for info in archive.infolist():
             rel = PurePosixPath(info.filename)

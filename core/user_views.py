@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
@@ -794,8 +795,9 @@ def site_settings(request):
                                     "score_after": new_score,
                                 },
                             )
-                except Exception as exc:  # noqa: BLE001
-                    message, danger = f"写入站点配置失败：{exc}", True
+                except Exception:  # noqa: BLE001
+                    logging.getLogger("oa.site").exception("站点配置保存失败")
+                    message, danger = "写入站点配置失败，请稍后重试或联系管理员。", True
                 else:
                     message = "站点信息已保存，全站即时生效。"
                     score_value = new_score

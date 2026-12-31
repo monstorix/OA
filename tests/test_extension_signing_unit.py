@@ -581,3 +581,47 @@ def test_pending_marker_recovers_from_amo_without_resubmitting(tmp_path, monkeyp
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_amo_url_validation_rejects_external_http_and_userinfo(monkeypatch):
+    monkeypatch.setattr(
+        extension_signing,
+        "AMO_API_BASE",
+        "https://addons.mozilla.org/api/v5/",
+    )
+    ok = "https://addons.mozilla.org/api/v5/addons/addon/a@b/versions/1.0/"
+    assert extension_signing._validate_amo_url(ok) == ok
+    bad_urls = (
+        "http://addons.mozilla.org/api/v5/x",
+        "https://evil.example/api/v5/x",
+        "https://addons.mozilla.org.evil.example/x",
+        "https://user:pass@addons.mozilla.org/x",
+        "https://addons.mozilla.org:8443/x",
+    )
+    for url in bad_urls:
+        with pytest.raises(extension_signing.SigningError, match="AMO"):
+            extension_signing._validate_amo_url(url)
+    config = extension_signing.SigningConfig(
+        api_key="k", api_secret="s", timeout_seconds=1,
+    )
+    with pytest.raises(extension_signing.SigningError, match="AMO"):
+        extension_signing._amo_get(config, "https://evil.example/x")
+
+
+def test_signed_xpi_requires_signature_and_manifest_markers():
+    package = _package_bytes()
+    assert extension_signing._is_signed_xpi(_signed_package(package))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("META-INF/random.txt", "not a signature")
+    assert not extension_signing._is_signed_xpi(buffer.getvalue())
+
+
+def test_extract_package_rejects_zip_bomb(tmp_path):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("big.js", b"0" * (2 * 1024 * 1024))
+    with pytest.raises(extension_signing.SigningError, match="扩展包"):
+        extension_signing._extract_package(buffer.getvalue(), tmp_path / "src")

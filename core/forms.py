@@ -1995,6 +1995,10 @@ _REV_DIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 class DocSaveForm(forms.Form):
     """稿件保存表单：保留旧 POST 字段名，统一做标题/正文/日期/版本清洗。"""
 
+    MAX_EDITOR_CHARS = 2_000_000
+    MAX_REV_DIFF_CHARS = 500_000
+    MAX_PEOPLE_CHARS = 2_000
+
     DocTitle = forms.CharField(required=False)
     EditorContent = forms.CharField(required=False, strip=False)
     doctype = forms.CharField(required=False)
@@ -2011,12 +2015,21 @@ class DocSaveForm(forms.Form):
     doctypeTouched = forms.CharField(required=False)
 
     def clean_DocTitle(self):
-        return (self.cleaned_data.get("DocTitle") or "").strip()
+        title = (self.cleaned_data.get("DocTitle") or "").strip()
+        if len(title) > 200:
+            raise forms.ValidationError("标题不能超过 200 字")
+        return title
 
     def clean_EditorContent(self):
         from core import htmlsan
 
-        return htmlsan.clean(self.cleaned_data.get("EditorContent") or "")
+        raw = self.cleaned_data.get("EditorContent") or ""
+        if len(raw) > self.MAX_EDITOR_CHARS:
+            raise forms.ValidationError("正文过长，请精简后再保存")
+        cleaned = htmlsan.clean(raw)
+        if len(cleaned) > self.MAX_EDITOR_CHARS:
+            raise forms.ValidationError("正文过长，请精简后再保存")
+        return cleaned
 
     def clean_doctype(self):
         return (self.cleaned_data.get("doctype") or "").strip()
@@ -2034,10 +2047,25 @@ class DocSaveForm(forms.Form):
         return to_int(self.cleaned_data.get("forceVer"), 0)
 
     def clean_RevDiff(self):
-        return _REV_DIFF_CLEAN.sub("", self.cleaned_data.get("RevDiff") or "")
+        raw = self.cleaned_data.get("RevDiff") or ""
+        if len(raw) > self.MAX_REV_DIFF_CHARS:
+            raise forms.ValidationError("修改差异数据过长")
+        cleaned = _REV_DIFF_CLEAN.sub("", raw)
+        if len(cleaned) > self.MAX_REV_DIFF_CHARS:
+            raise forms.ValidationError("修改差异数据过长")
+        return cleaned
 
     def clean_repListCur(self):
-        return self.cleaned_data.get("repListCur") or ""
+        value = self.cleaned_data.get("repListCur") or ""
+        if len(value) > self.MAX_PEOPLE_CHARS:
+            raise forms.ValidationError("作者清单数据过长")
+        return value
+
+    def clean_repAutoIgnore(self):
+        value = self.cleaned_data.get("repAutoIgnore") or ""
+        if len(value) > self.MAX_PEOPLE_CHARS:
+            raise forms.ValidationError("作者忽略清单数据过长")
+        return value
 
     def clean_mainReporter(self):
         return to_int(self.cleaned_data.get("mainReporter"), 0)
@@ -2045,18 +2073,43 @@ class DocSaveForm(forms.Form):
     def clean_doctypeTouched(self):
         return (self.cleaned_data.get("doctypeTouched") or "").strip() == "1"
 
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""
+
 
 class DocClassifyPreviewForm(forms.Form):
     """编辑页草稿归类预览：标题去空白、正文清洗。"""
+
+    MAX_EDITOR_CHARS = DocSaveForm.MAX_EDITOR_CHARS
 
     title = forms.CharField(required=False)
     content = forms.CharField(required=False, strip=False)
     main = forms.IntegerField(required=False, min_value=0)
 
     def clean_title(self):
-        return (self.cleaned_data.get("title") or "").strip()
+        title = (self.cleaned_data.get("title") or "").strip()
+        if len(title) > 200:
+            raise forms.ValidationError("标题不能超过 200 字")
+        return title
 
     def clean_content(self):
         from core import htmlsan
 
-        return htmlsan.clean(self.cleaned_data.get("content") or "")
+        raw = self.cleaned_data.get("content") or ""
+        if len(raw) > self.MAX_EDITOR_CHARS:
+            raise forms.ValidationError("正文过长，请精简后再试")
+        cleaned = htmlsan.clean(raw)
+        if len(cleaned) > self.MAX_EDITOR_CHARS:
+            raise forms.ValidationError("正文过长，请精简后再试")
+        return cleaned
+
+    @property
+    def first_error(self) -> str:
+        for messages in self.errors.values():
+            if messages:
+                return messages[0]
+        return ""

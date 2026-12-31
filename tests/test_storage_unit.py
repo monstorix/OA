@@ -25,3 +25,23 @@ def test_sanitizer_keeps_layout():
             '<a href="https://x" target="_blank">链</a></p>')
     kept = htmlsan.clean(keep)
     assert "<strong>" in kept and "text-align:center" in kept and "rel=\"noopener" in kept
+
+
+@pytest.mark.parametrize("raw,want", [
+    ('<a href="//evil.example/x">x</a>', "<a>x</a>"),
+    ('<img src="//evil.example/p.png">', "<img>"),
+    ('<a href="\\\\evil.example/x">x</a>', "<a>x</a>"),
+    ('<a href="https://ok.example/x">x</a>', '<a href="https://ok.example/x">x</a>'),
+])
+def test_sanitizer_rejects_protocol_relative_and_backslash_urls(raw, want):
+    assert htmlsan.clean(raw) == want
+
+
+@pytest.mark.parametrize("style", [
+    "position: fixed; top: 0",
+    "z-index: 9999",
+    "background: url(https://evil.example/x)",
+    "behavior: url(x.htc)",
+])
+def test_sanitizer_drops_unsafe_inline_styles(style):
+    assert htmlsan.clean('<p style="%s">x</p>' % style) == "<p>x</p>"

@@ -50,14 +50,22 @@ ALLOWED_ATTRS = {
 # 所有标签都允许的排版属性（编辑器大量使用内联样式）
 COMMON_ATTRS = {"class", "style"}
 
-SAFE_URL = re.compile(r"^\s*(?:https?:|mailto:|tel:|/|#)", re.IGNORECASE)
-BAD_STYLE = re.compile(r"expression\s*\(|javascript:|vbscript:|url\s*\(|@import", re.IGNORECASE)
+SAFE_URL = re.compile(r"^\s*(?:https?://|mailto:|tel:|/(?!/)|#)", re.IGNORECASE)
+BAD_STYLE = re.compile(
+    r"expression\s*\(|javascript:|vbscript:|url\s*\(|@import"
+    r"|position\s*:\s*(?:fixed|sticky)|z-index\s*:|behavior\s*:|-moz-binding",
+    re.IGNORECASE,
+)
 DATA_IMAGE = re.compile(r"^data:image/(?:png|jpe?g|gif|webp);base64,", re.IGNORECASE)
 
 
 def _safe_url(value: str, is_img: bool) -> str:
     text = (value or "").strip()
     if not text:
+        return ""
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch == "\\" for ch in text):
+        return ""
+    if text.startswith("//"):
         return ""
     if is_img and DATA_IMAGE.match(text):
         return text          # 允许位图 data URI；SVG（可带脚本）不放行

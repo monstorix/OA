@@ -83,6 +83,10 @@ def record_failure(key: str) -> int:
     """记录一次失败；返回剩余可尝试次数，0 表示已锁定。"""
     now = timezone.now()
     with transaction.atomic():
+        # 防止随机用户名/IP 组合让 login_attempts 无限增长；保留 24 小时失败记录。
+        LoginAttempt.objects.filter(
+            updated_at__lt=now - timedelta(hours=24)
+        ).delete()
         attempt, _ = LoginAttempt.objects.select_for_update().get_or_create(key=key)
         if attempt.locked_until and attempt.locked_until > now:
             return 0

@@ -52,6 +52,17 @@ def test_inspect_xlsx_rejects_broken_file():
         inspect_xlsx(b"not a xlsx", "rundown")
 
 
+def test_inspect_xlsx_rejects_zip_bomb():
+    """高压缩比 XLSX 必须在 openpyxl 解析前被拒绝。"""
+    import zipfile
+
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/workbook.xml", b"0" * (2 * 1024 * 1024))
+    with pytest.raises(XlsxTemplateError):
+        inspect_xlsx(buffer.getvalue(), "rundown")
+
+
 def test_fill_xlsx_table_keeps_user_text_out_of_formulas(tmp_path):
     workbook = Workbook()
     sheet = workbook.active

@@ -54,6 +54,12 @@ logger = logging.getLogger("oa.templates")
 
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+_MAX_POST_BODY_CHARS = 2_000_000
+
+
+def _post_body_too_large(body: str) -> bool:
+    return len(body or "") > _MAX_POST_BODY_CHARS
+
 
 @require_POST
 @login_required
@@ -67,6 +73,9 @@ def doc_export_docx(request):
         return denied
     title = (request.POST.get("DocTitle") or "").strip() or "未命名稿件"
     content = request.POST.get("EditorContent") or ""
+    if _post_body_too_large(content):
+        return HttpResponse("正文过长，无法导出", status=413,
+                            content_type="text/plain; charset=utf-8")
     data = html_to_docx(title, content, typography="standard")
     out_fmt = (request.POST.get("fmt") or "docx").strip().lower()
     out_fmt = "odt" if out_fmt == "odt" else "docx"
@@ -185,6 +194,9 @@ def doc_print(request, doc_id: int = 0):
     if posted:
         title = (request.POST.get("DocTitle") or "").strip()
         body = request.POST.get("EditorContent") or ""
+        if _post_body_too_large(body):
+            return HttpResponse("正文过长，无法打印", status=413,
+                                content_type="text/plain; charset=utf-8")
     else:
         title = ""
         body = doc.content or ""

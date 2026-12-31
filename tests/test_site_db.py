@@ -91,10 +91,15 @@ def test_set_site_values_rejects_unknown_and_too_long(db):
 
 
 def test_brand_image_roundtrip(db, tmp_path):
+    import base64
+
     media = tmp_path / "media"
     media.mkdir()
     with override_settings(MEDIA_ROOT=str(media)):
-        png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
         url, err = siteconfig.save_brand_image(
             SimpleUploadedFile("logo.png", png), "logo"
         )

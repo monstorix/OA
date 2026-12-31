@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Max, Q
+from django.db.models import BooleanField, Case, Count, F, Max, Q, Value, When
 from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -417,16 +417,20 @@ def _revision_items(
     *,
     current_ver: int = 0,
     can_restore: bool = False,
-    include_content: bool = False,
 ):
     fields = [
         "id", "ver", "kind", "editor_id", "editor_name",
         "edit_time", "note", "diff_html",
     ]
-    if include_content:
-        fields.append("content")
     revisions = list(
         DocRevision.objects.filter(doc_id=doc_id)
+        .annotate(
+            has_snapshot=Case(
+                When(Q(content__isnull=True) | Q(content=""), then=Value(False)),
+                default=Value(True),
+                output_field=BooleanField(),
+            )
+        )
         .order_by("-id")
         .only(*fields)[:limit]
     )
@@ -471,7 +475,7 @@ def _revision_items(
                 "diff_text": raw_diff,
                 "has_highlight": has_highlight,
                 "can_restore": bool(
-                    can_restore and (rev.content or "").strip()
+                    can_restore and rev.has_snapshot
                     and int(rev.ver or 0) != int(current_ver or 0)
                 ),
             }
@@ -1060,7 +1064,6 @@ def doc_history(request, doc_id: int):
     revisions = _revision_items(
         doc_id, users_by_id, users_by_name, limit=revision_limit,
         current_ver=current_ver, can_restore=can_rollback,
-        include_content=can_rollback,
     )
     review_total = DocReview.objects.filter(doc_id=doc_id).count()
     revision_total = DocRevision.objects.filter(doc_id=doc_id).count()
@@ -1284,7 +1287,10 @@ def docs_classify_preview(request):
         return JsonResponse({"ok": False, "msg": "仅支持 POST"}, status=405)
     form = DocClassifyPreviewForm(request.POST)
     if not form.is_valid():
-        return JsonResponse({"ok": False, "msg": "请求参数不完整"}, status=400)
+        return JsonResponse(
+            {"ok": False, "msg": form.first_error or "请求参数不完整"},
+            status=400,
+        )
     title = form.cleaned_data["title"]
     content = form.cleaned_data["content"]
     rules = doc_classify.load_rules()
@@ -1318,7 +1324,9 @@ def doc_save(request, doc_id: int = 0):
     is_editor = _rbac.has_perm(user, "docs.edit.any")
     form = DocSaveForm(request.POST)
     if not form.is_valid():
-        return _message_page(request, "保存失败：请求参数不完整", doc_id, status=400)
+        return _message_page(
+            request, form.first_error or "保存失败：请求参数不完整", doc_id, status=400,
+        )
     data = form.cleaned_data
     title = data["DocTitle"]
     # 入库前统一清洗：正文来自富文本编辑器，但请求可被构造（存储型 XSS 防线）
@@ -1608,13 +1616,13 @@ def doc_save(request, doc_id: int = 0):
                          for tag_id in tag_ids],
                         ignore_conflicts=True,
                     )
-    except Exception as exc:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
-        # 用户看到的是友好提示，完整栈进 journal（journalctl -u oa）
+    except Exception:  # noqa: BLE001 —— 保存失败必须转成可返回的错误页
+        # 用户只看到固定提示；完整异常与堆栈只进 journal（journalctl -u oa）。
         logger.exception("稿件保存失败 doc_id=%s user=%s", doc_id or write_doc_id,
                          getattr(user, "id", "?"))
         return _message_page(
             request,
-            f"稿件写入数据库时发生错误，内容尚未保存：{exc}",
+            "稿件写入数据库时发生内部错误，内容尚未保存；请稍后重试或联系管理员并提供发生时间。",
             doc_id,
             status=500,
         )

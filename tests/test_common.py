@@ -105,3 +105,29 @@ def test_short_datetime_formats():
     assert short_datetime("2026-09-24 20:00:00") == "09-24 20:00"
     assert short_datetime("2026-09-24") == "09-24"
     assert short_datetime("") == ""
+
+
+def test_doc_save_form_rejects_oversized_payload_fields():
+    from core.forms import DocSaveForm
+
+    oversized_content = DocSaveForm({
+        "DocTitle": "标题",
+        "EditorContent": "<p>" + ("字" * (DocSaveForm.MAX_EDITOR_CHARS + 1)) + "</p>",
+    })
+    assert not oversized_content.is_valid()
+    assert "正文过长" in oversized_content.first_error
+
+    oversized_diff = DocSaveForm({
+        "DocTitle": "标题",
+        "EditorContent": "<p>正文</p>",
+        "RevDiff": "I\x1f" + ("x" * (DocSaveForm.MAX_REV_DIFF_CHARS + 1)),
+    })
+    assert not oversized_diff.is_valid()
+    assert "差异" in oversized_diff.first_error
+
+    oversized_title = DocSaveForm({
+        "DocTitle": "标" * 201,
+        "EditorContent": "<p>正文</p>",
+    })
+    assert not oversized_title.is_valid()
+    assert "标题" in oversized_title.first_error
