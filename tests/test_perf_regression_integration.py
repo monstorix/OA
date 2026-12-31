@@ -63,3 +63,29 @@ def test_recycle_get_has_no_purge_and_command_cleans_expired(db):
     call_command("purge_recycle", "--days", "30", verbosity=0)
     assert not Doc.objects.filter(pk=old.id).exists()
     assert Doc.objects.filter(pk=fresh.id).exists()
+
+
+def test_purge_logs_command_cleans_expired_entries(db):
+    from core.models import LoginAttempt, SystemLog
+
+    old_log = SystemLog.objects.create(
+        created_at=datetime.now() - timedelta(days=200),
+        category="site", action="old",
+    )
+    fresh_log = SystemLog.objects.create(
+        created_at=datetime.now(), category="site", action="new",
+    )
+    old_attempt = LoginAttempt.objects.create(key="old-attempt-key")
+    LoginAttempt.objects.filter(pk=old_attempt.pk).update(
+        updated_at=datetime.now() - timedelta(hours=48)
+    )
+    fresh_attempt = LoginAttempt.objects.create(key="fresh-attempt-key")
+
+    call_command(
+        "purge_logs", "--system-days", "180", "--login-hours", "24",
+        verbosity=0,
+    )
+    assert not SystemLog.objects.filter(pk=old_log.pk).exists()
+    assert SystemLog.objects.filter(pk=fresh_log.pk).exists()
+    assert not LoginAttempt.objects.filter(pk=old_attempt.pk).exists()
+    assert LoginAttempt.objects.filter(pk=fresh_attempt.pk).exists()

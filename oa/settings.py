@@ -25,6 +25,14 @@ def _running_gunicorn() -> bool:
     """是否由 gunicorn 加载（argv 可能是 python + gunicorn，也可能是 gunicorn 本身）。"""
     return "gunicorn" in " ".join(sys.argv[:3]).lower()
 
+
+def _env_int(name: str, default: int) -> int:
+    """读取整型环境变量；非法值回落默认，避免部署环境小错误导致启动失败。"""
+    try:
+        return max(0, int(os.environ.get(name, str(default))))
+    except ValueError:
+        return default
+
 # 部分发行版的 MIME 库没有 .mjs/.wasm 映射，Django staticfiles 会退成
 # application/octet-stream，浏览器随后以“模块 MIME 类型不允许”拒绝加载 PDF.js。
 # Apache 直出静态时仍需在服务器侧补同样的映射（见 HANDOVER/08 A4）。
@@ -260,10 +268,16 @@ PASSWORD_HASHERS = [
 ]
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
 X_FRAME_OPTIONS = "SAMEORIGIN"  # 预览弹层为同源 iframe，不受影响
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 
 # —— 部署加固：上线机设置 OA_HTTPS=1（Apache 终止 TLS 后反代）时启用 ——
 # 本地开发不设该变量，行为不变。
-if os.environ.get("OA_HTTPS", "") == "1":
+OA_HTTPS = os.environ.get("OA_HTTPS", "") == "1"
+# HTTPS 部署下 OAuth 仅允许本机回环地址登记 http 回调，其余必须是 https。
+REQUIRE_HTTPS_REDIRECT_URI = OA_HTTPS
+if OA_HTTPS:
     SECURE_SSL_REDIRECT = False  # TLS 由 Apache 强制，应用层不再重定向以免环路
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_HSTS_SECONDS = 31536000
@@ -274,6 +288,23 @@ if os.environ.get("OA_HTTPS", "") == "1":
 # 仅在反向代理（Apache）会覆盖/追加客户端 IP 头时打开。
 # 默认关闭：直连 Django 时请求方可自由伪造 X-Real-IP / X-Forwarded-For。
 TRUST_PROXY_HEADERS = os.environ.get("OA_TRUST_PROXY", "0") == "1"
+
+# 浏览器扩展 CORS：配置后只放行精确匹配的 origin（逗号分隔）；
+# 未配置时保留对 chrome-extension:// / moz-extension:// 协议的兼容放行。
+EXTENSION_CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get("OA_EXTENSION_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+# Private-Network 预检默认关闭，只有扩展确需访问内网地址时再显式开启。
+API_ALLOW_PRIVATE_NETWORK = os.environ.get("OA_API_ALLOW_PRIVATE_NETWORK", "0") == "1"
+
+# 限流（次/分钟）：API 按令牌、按来源 IP 双维度；OAuth 端点按来源 IP。
+API_RATE_LIMIT_PER_MINUTE = _env_int("OA_API_RATE_LIMIT_PER_MINUTE", 300)
+API_IP_RATE_LIMIT_PER_MINUTE = _env_int("OA_API_IP_RATE_LIMIT_PER_MINUTE", 600)
+OAUTH_RATE_LIMIT_PER_MINUTE = _env_int("OA_OAUTH_RATE_LIMIT_PER_MINUTE", 240)
+# 权限快照跨请求共享缓存 TTL（秒）；权限变更会立即递增版本失效。
+RBAC_SNAPSHOT_CACHE_TTL = _env_int("OA_RBAC_CACHE_TTL", 30)
 
 # Cookie 不按端口隔离：正式站 :80 与灰度 :8088 同域时，同名 Cookie 会互相覆盖。
 # 灰度实例应通过环境变量改成独立名字，避免登录态/CSRF 互踢。

@@ -31,6 +31,16 @@ from core.auth import populate_session
 from core.models import OAUser
 
 
+@pytest.fixture(autouse=True)
+def _clear_oa_cache():
+    """数据库在用例间回滚，进程内缓存也必须清空，避免权限/限流快照跨用例泄漏。"""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
 @pytest.fixture
 def admin_client(django_db_blocker):
     """真实库管理员会话（仅 realdata 用例使用）。

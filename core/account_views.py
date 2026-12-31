@@ -31,9 +31,13 @@ from core.models import OAUser, ApiToken, OAuthGrant
 from core.common import password_error
 from core.login_throttle import (
     clear_failures,
+    client_ip,
+    findpass_attempt_limits,
     findpass_key,
     lock_seconds_left,
     record_failure,
+    register_key,
+    register_max_attempts,
     remaining_attempts,
 )
 
@@ -84,26 +88,33 @@ def register_view(request):
     success = ""
     form = {"name": "", "pass": "", "pass2": "", "sq_q": "", "sq_q_custom": "", "sq_a": ""}
     if request.method == "POST":
-        reg_form = RegisterForm(request.POST)
-        form = reg_form.page_form()
-        if not reg_form.is_valid():
-            error = reg_form.first_error
+        reg_key = register_key(client_ip(request))
+        wait = lock_seconds_left(reg_key)
+        if wait > 0:
+            error = "注册操作过于频繁，请 %d 秒后再试" % wait
+        elif record_failure(reg_key, max_fails=register_max_attempts()) <= 0:
+            error = "注册操作过于频繁，请稍后再试"
         else:
-            data = reg_form.cleaned_data
-            question = data["question"]
-            try:
-                user = OAUser.objects.create(
-                    username=data["name"],
-                    password=hash_password(data["pass"].strip()),
-                    security_question=question or None,
-                    security_answer=answer_hash(data["sq_a"]) if question else None,
-                )
-            except IntegrityError:
-                error = "该用户名已存在，请换一个或直接登录"
+            reg_form = RegisterForm(request.POST)
+            form = reg_form.page_form()
+            if not reg_form.is_valid():
+                error = reg_form.first_error
             else:
-                rbac.set_user_group(user.id, "reporter")
-                success = f"注册成功！账号「{data['name']}」已创建（记者身份组），请使用该用户名登录。"
-                form = {"name": "", "pass": "", "pass2": "", "sq_q": "", "sq_q_custom": "", "sq_a": ""}
+                data = reg_form.cleaned_data
+                question = data["question"]
+                try:
+                    user = OAUser.objects.create(
+                        username=data["name"],
+                        password=hash_password(data["pass"].strip()),
+                        security_question=question or None,
+                        security_answer=answer_hash(data["sq_a"]) if question else None,
+                    )
+                except IntegrityError:
+                    error = "该用户名已存在，请换一个或直接登录"
+                else:
+                    rbac.set_user_group(user.id, "reporter")
+                    success = f"注册成功！账号「{data['name']}」已创建（记者身份组），请使用该用户名登录。"
+                    form = {"name": "", "pass": "", "pass2": "", "sq_q": "", "sq_q_custom": "", "sq_a": ""}
 
     return render(
         request,
@@ -154,13 +165,21 @@ def findpass_view(request):
                     answer = fp_form.cleaned_data.get("ans", "")
                     new1 = fp_form.cleaned_data.get("np1", "")
                     new2 = fp_form.cleaned_data.get("np2", "")
-                    key = findpass_key(user.username)
-                    wait = lock_seconds_left(key)
+                    limits = findpass_attempt_limits(user.username, client_ip(request))
+                    wait = max(
+                        (lock_seconds_left(k) for k, _limit in limits), default=0
+                    )
                     if wait > 0:
                         message = "尝试次数过多，请 %d 秒后再试" % wait
                     elif not verify_answer(answer, user.security_answer):
-                        left = record_failure(key)
-                        if left <= 0:
+                        left = None
+                        for k, limit in limits:
+                            result = record_failure(k, max_fails=limit)
+                            if k == findpass_key(user.username):
+                                left = result
+                        if any(lock_seconds_left(k) > 0 for k, _limit in limits):
+                            left = 0
+                        if left is None or left <= 0:
                             request.session.pop("fp_uid", None)
                             request.session.pop("fp_tries", None)
                             uid = None
@@ -168,7 +187,7 @@ def findpass_view(request):
                         else:
                             message = f"密保答案不正确（还可尝试 {left} 次）"
                     else:
-                        clear_failures(key)
+                        clear_failures(*(k for k, _limit in limits))
                         # 局部赋值会遮蔽导入的同名函数（UnboundLocalError），必须换名
                         pwd_err = password_error(new1, new2)
                         if pwd_err:

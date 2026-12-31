@@ -287,6 +287,41 @@ def test_device_flow_deny_expired_and_client_errors(db):
     assert "Access-Control-Allow-Origin" not in web_preflight
 
 
+def test_oauth_json_body_size_limit(db):
+    client = _client()
+    big = {
+        "client_id": "device-deny-app",
+        "scope": "docs.read",
+        "padding": "x" * 70000,
+    }
+    response = client.post(
+        reverse("oauth_device_authorization"),
+        data=json.dumps(big),
+        content_type="application/json",
+    )
+    assert response.status_code == 413
+    assert json.loads(response.content.decode("utf-8"))["error"] == "invalid_request"
+
+
+def test_oauth_endpoint_ip_rate_limit(db):
+    from django.test import override_settings
+
+    oauth.create_client(
+        "限流测试", ["docs.read"], is_public=True, client_id="rate-limit-app"
+    )
+    with override_settings(OAUTH_RATE_LIMIT_PER_MINUTE=1):
+        client = _client()
+        first = client.post(reverse("oauth_device_authorization"), {
+            "client_id": "rate-limit-app", "scope": "docs.read",
+        })
+        assert first.status_code == 200
+        limited = client.post(reverse("oauth_device_authorization"), {
+            "client_id": "rate-limit-app", "scope": "docs.read",
+        })
+        assert limited.status_code == 429
+        assert json.loads(limited.content.decode("utf-8"))["error"] == "temporarily_unavailable"
+
+
 def test_authorization_code_pkce_flow(db):
     _group("oauth_pkce", "OAuth PKCE", {"docs.view"})
     me = OAUser.objects.create(username="__oauth_pkce__")

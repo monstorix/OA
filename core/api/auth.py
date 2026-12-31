@@ -20,6 +20,7 @@ from django.http import Http404, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from core.api import ALL_SCOPES
+from core.api.cors import extension_cors_origin, private_network_allowed
 from core.api.credentials import (
     TOKEN_BYTES,
     TOKEN_PREFIX,
@@ -32,6 +33,9 @@ from core.api.credentials import (
 )
 from core.api.http import ApiForbidden, ApiParamError, fail
 from core.api.policy import DataScope, normalize_data_scope
+from core.login_throttle import client_ip as _client_ip
+from core.ratelimit import allow as _rate_allow
+from core.ratelimit import setting_limit as _rate_limit
 
 logger = logging.getLogger("oa.api")
 
@@ -92,11 +96,8 @@ OAuthCredential = Credential
 
 
 def _extension_cors_origin(request) -> str:
-    """只对浏览器扩展自带的 origin 放行 CORS，网页 origin 不在这里开放。"""
-    origin = request.headers.get("Origin", "")
-    if origin.startswith(("chrome-extension://", "moz-extension://")):
-        return origin
-    return ""
+    """兼容旧调用名：扩展 origin 白名单判定收口到 core.api.cors。"""
+    return extension_cors_origin(request)
 
 
 def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
@@ -126,12 +127,13 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                 response["Access-Control-Allow-Methods"] = ", ".join(methods + ("OPTIONS",))
                 response["Access-Control-Allow-Headers"] = "Authorization, Content-Type, Accept"
                 response["Access-Control-Max-Age"] = "600"
-                if request.headers.get("Access-Control-Request-Private-Network") == "true":
+                if private_network_allowed(request):
                     response["Access-Control-Allow-Private-Network"] = "true"
                 response["Vary"] = "Origin"
                 response["Cache-Control"] = "no-store"
                 return response
             credential = None
+            retry_after = 0
             if request.method not in methods:
                 response = fail(
                     "method_not_allowed",
@@ -139,46 +141,68 @@ def api_endpoint(*required_scopes: str, methods: tuple[str, ...] = ("GET",)):
                     405,
                 )
             else:
-                credential = authenticate(_bearer(request))
-                if credential is None:
-                    # 不记录令牌内容，只记录头部是否到达 WSGI；Apache 未开
-                    # WSGIPassAuthorization 时这里会是 False，避免只看到 401 盲查。
-                    logger.info(
-                        "api unauthorized %s %s has_authorization=%s",
-                        request.method, request.path,
-                        bool(request.META.get("HTTP_AUTHORIZATION")),
-                    )
-                    message = "缺少或无效的 API token"
-                    if not request.META.get("HTTP_AUTHORIZATION"):
-                        message += "（服务端未收到 Authorization 头）"
-                    response = fail("unauthorized", message, 401)
-                    response["WWW-Authenticate"] = 'Bearer realm="oa"'
-                elif not credential.authorize(required_scopes):
-                    response = fail(
-                        "forbidden",
-                        "token 缺少所需 scope：%s" % "、".join(sorted(required_scopes)),
-                        403,
-                    )
+                ip = _client_ip(request)
+                ip_ok, retry_after = _rate_allow(
+                    "api-ip:" + ip,
+                    limit=_rate_limit("API_IP_RATE_LIMIT_PER_MINUTE", 600),
+                )
+                if not ip_ok:
+                    response = fail("rate_limited", "请求过于频繁，请稍后重试", 429)
                 else:
-                    request.api_token = credential
-                    request.api_credential = credential
-                    request.api_user = credential.actor_user
-                    credential.touch()
-                    try:
-                        request.api_scope = DataScope.for_credential(credential)
-                        response = view(request, *args, **kwargs)
-                    except ApiForbidden as exc:
-                        response = fail("forbidden", str(exc), 403)
-                    except ApiParamError as exc:
-                        response = fail("invalid_param", str(exc), 400)
-                    except Http404:
-                        response = fail("not_found", "资源不存在或不可见", 404)
-                    except Exception:  # noqa: BLE001 —— 对外只给错误码，堆栈只进日志
-                        logger.exception(
-                            "api 未处理异常 %s %s", request.method, request.path
+                    credential = authenticate(_bearer(request))
+                    if credential is None:
+                        # 不记录令牌内容，只记录头部是否到达 WSGI；Apache 未开
+                        # WSGIPassAuthorization 时这里会是 False，避免只看到 401 盲查。
+                        logger.info(
+                            "api unauthorized %s %s has_authorization=%s",
+                            request.method, request.path,
+                            bool(request.META.get("HTTP_AUTHORIZATION")),
                         )
-                        response = fail("internal_error", "服务内部错误", 500)
+                        message = "缺少或无效的 API token"
+                        if not request.META.get("HTTP_AUTHORIZATION"):
+                            message += "（服务端未收到 Authorization 头）"
+                        response = fail("unauthorized", message, 401)
+                        response["WWW-Authenticate"] = 'Bearer realm="oa"'
+                    elif not credential.authorize(required_scopes):
+                        response = fail(
+                            "forbidden",
+                            "token 缺少所需 scope：%s" % "、".join(sorted(required_scopes)),
+                            403,
+                        )
+                    else:
+                        token_identity = "%s:%s" % (
+                            credential.kind, credential.id or credential.label
+                        )
+                        token_ok, retry_after = _rate_allow(
+                            "api-token:" + token_identity,
+                            limit=_rate_limit("API_RATE_LIMIT_PER_MINUTE", 300),
+                        )
+                        if not token_ok:
+                            response = fail(
+                                "rate_limited", "请求过于频繁，请稍后重试", 429
+                            )
+                        else:
+                            request.api_token = credential
+                            request.api_credential = credential
+                            request.api_user = credential.actor_user
+                            credential.touch()
+                            try:
+                                request.api_scope = DataScope.for_credential(credential)
+                                response = view(request, *args, **kwargs)
+                            except ApiForbidden as exc:
+                                response = fail("forbidden", str(exc), 403)
+                            except ApiParamError as exc:
+                                response = fail("invalid_param", str(exc), 400)
+                            except Http404:
+                                response = fail("not_found", "资源不存在或不可见", 404)
+                            except Exception:  # noqa: BLE001 —— 对外只给错误码，堆栈只进日志
+                                logger.exception(
+                                    "api 未处理异常 %s %s", request.method, request.path
+                                )
+                                response = fail("internal_error", "服务内部错误", 500)
 
+            if retry_after:
+                response["Retry-After"] = str(retry_after)
             elapsed_ms = (time.perf_counter() - started) * 1000
             subject = credential.actor_user if credential is not None else None
             logger.info(

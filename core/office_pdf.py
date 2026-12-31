@@ -151,31 +151,58 @@ def _kill_process_group(proc: subprocess.Popen) -> None:
         pass
 
 
+def _read_tail(handle, limit: int = 4000) -> str:
+    """从临时输出文件尾部读取最多 limit 字节并解码，避免把全部输出读入内存。"""
+    try:
+        handle.flush()
+        handle.seek(0, os.SEEK_END)
+        size = handle.tell()
+        handle.seek(max(0, size - limit))
+        data = handle.read(limit)
+    except OSError:
+        return ""
+    if isinstance(data, bytes):
+        data = data.decode("utf-8", "replace")
+    return (data or "").strip()
+
+
 def _run_process(command: list[str], seconds: int, env: dict[str, str],
                  label: str, timeout_message: str) -> subprocess.CompletedProcess:
-    """在独立进程组中运行 LibreOffice；超时杀掉整个进程组。"""
+    """在独立进程组中运行 LibreOffice；超时杀掉整个进程组。
+
+    子进程 stdout/stderr 写入临时文件而不是 PIPE：LibreOffice 异常时可能输出
+    大量警告，PIPE 会在 communicate() 中全量积压在内存；临时文件只在失败日志
+    时读取尾部片段。
+    """
+    out_file = tempfile.TemporaryFile()
+    err_file = tempfile.TemporaryFile()
     try:
-        proc = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-            env=env,
-            start_new_session=True,
-        )
-    except OSError as exc:
-        raise PdfConversionError("无法启动 LibreOffice：%s" % exc) from exc
-    try:
-        stdout, stderr = proc.communicate(timeout=seconds)
-    except subprocess.TimeoutExpired as exc:
-        _kill_process_group(proc)
-        logger.error(
-            "LibreOffice %s超时：%ss command=%r HOME=%r TMPDIR=%r PATH=%r",
-            label, seconds, command, env.get("HOME"), env.get("TMPDIR"),
-            env.get("PATH"))
-        raise PdfConversionError(timeout_message) from exc
-    return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
+        try:
+            proc = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=out_file,
+                stderr=err_file,
+                env=env,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            raise PdfConversionError("无法启动 LibreOffice：%s" % exc) from exc
+        try:
+            proc.wait(timeout=seconds)
+        except subprocess.TimeoutExpired as exc:
+            _kill_process_group(proc)
+            logger.error(
+                "LibreOffice %s超时：%ss command=%r HOME=%r TMPDIR=%r PATH=%r",
+                label, seconds, command, env.get("HOME"), env.get("TMPDIR"),
+                env.get("PATH"))
+            raise PdfConversionError(timeout_message) from exc
+        stdout = _read_tail(out_file)
+        stderr = _read_tail(err_file)
+        return subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
+    finally:
+        out_file.close()
+        err_file.close()
 
 
 def _listing(path: Path) -> str:

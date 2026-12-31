@@ -17,6 +17,7 @@ from core.login_throttle import (
     clear_failures,
     client_ip,
     lock_seconds_left,
+    login_attempt_limits,
     record_failure,
     throttle_key,
 )
@@ -37,21 +38,28 @@ def login_view(request):
             password = login_form.cleaned_data.get("password", "")
         else:
             password = ""
-        # 失败限流落库（用户名 + 客户端 IP），不再依赖可被清 Cookie 绕过的会话计数。
-        key = throttle_key(username, client_ip(request))
-        remaining = lock_seconds_left(key)
+        # 失败限流落库：用户名+IP 组合、用户名、IP 三维度同时计数。
+        ip = client_ip(request)
+        limits = login_attempt_limits(username, ip)
+        remaining = max((lock_seconds_left(key) for key, _limit in limits), default=0)
         if remaining > 0:
             error = "尝试次数过多，请 %d 秒后再试" % remaining
         else:
             user = django_authenticate(request, username=username, password=password)
             if user is None:
-                left = record_failure(key)
-                if left <= 0:
+                left = None
+                for key, limit in limits:
+                    result = record_failure(key, max_fails=limit)
+                    if key != limits[-1][0]:
+                        left = result if left is None else min(left, result)
+                if any(lock_seconds_left(key) > 0 for key, _limit in limits):
+                    left = 0
+                if left is None or left <= 0:
                     error = "尝试次数过多，请 5 分钟后再试"
                 else:
                     error = "用户名或密码不正确（还可尝试 %d 次）" % left
             else:
-                clear_failures(key)
+                clear_failures(*(key for key, _limit in limits))
                 django_login(request, user, backend="core.auth_backend.OAUserBackend")
                 nxt = (
                     (login_form.cleaned_data.get("next", "")
@@ -72,6 +80,9 @@ def login_view(request):
 
 
 def logout_view(request):
+    # 登出必须走 POST + CSRF，避免被第三方页面用 GET 图片/链接强制踢下线。
+    if request.method != "POST":
+        return redirect("login")
     django_logout(request)
     return redirect("login")
 

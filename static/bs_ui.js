@@ -297,7 +297,9 @@
 
   /* 退出登录前清掉本机草稿：共享电脑换人使用时不留未发布内容 */
   document.addEventListener('click', function (event) {
-    var link = event.target.closest ? event.target.closest('a[href*="/logout/"]') : null;
+    var link = event.target.closest
+      ? event.target.closest('a[href*="/logout/"], form[action*="/logout/"] button[type="submit"]')
+      : null;
     if (!link) { return; }
     try {
       Object.keys(localStorage).forEach(function (key) {

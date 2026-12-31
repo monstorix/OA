@@ -146,7 +146,11 @@ def test_export_single_docx(admin_client):
 def test_batch_download_is_zip_of_docx(admin_client, regress_doc):
     response = admin_client.get("/docs/batch/download/?ids=%d" % regress_doc.id)
     assert response.status_code == 200
-    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    payload = (
+        b"".join(response.streaming_content)
+        if getattr(response, "streaming", False) else response.content
+    )
+    archive = zipfile.ZipFile(io.BytesIO(payload))
     names = archive.namelist()
     assert names and names[0].endswith(".docx")
 

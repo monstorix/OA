@@ -209,7 +209,11 @@ def test_doc_export_fills_linked_rundown_tokens(editor_client, db, media_root):
 
     response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
     assert response.status_code == 200
-    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+    payload = (
+        b"".join(response.streaming_content)
+        if getattr(response, "streaming", False) else response.content
+    )
+    with zipfile.ZipFile(BytesIO(payload)) as archive:
         data = archive.read(archive.namelist()[0])
     text = _docx_text(data)
     assert "所在串联单：1 个" in text

@@ -19,6 +19,15 @@ from core.models import LoginAttempt
 
 MAX_FAILS = 5
 LOCK_SECONDS = 300
+DEFAULT_IP_MAX_FAILS = 20
+DEFAULT_REGISTER_MAX_ATTEMPTS = 10
+
+
+def _setting_int(name: str, default: int) -> int:
+    try:
+        return max(1, int(getattr(settings, name, default)))
+    except (TypeError, ValueError):
+        return default
 
 
 def _parse_ip(value: str) -> str:
@@ -47,15 +56,58 @@ def client_ip(request) -> str:
     return remote or "unknown"
 
 
+def _digest(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
 def throttle_key(username: str, ip: str) -> str:
     value = "%s|%s" % ((username or "").strip().lower(), ip or "unknown")
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def username_key(username: str) -> str:
+    """按用户名维度计数：攻击者更换 IP 仍受账号维度限流。"""
+    return _digest("login-user|%s" % (username or "").strip().lower())
+
+
+def ip_key(ip: str) -> str:
+    """按客户端 IP 维度计数：阻止同一来源撞库/喷洒多个用户名。"""
+    return _digest("login-ip|%s" % (ip or "unknown"))
+
+
+def login_attempt_limits(username: str, ip: str) -> list[tuple[str, int]]:
+    """登录失败限流键与阈值：组合键、用户名键、IP 键三维度同时生效。"""
+    return [
+        (throttle_key(username, ip), MAX_FAILS),
+        (username_key(username), _setting_int("LOGIN_USERNAME_MAX_FAILS", MAX_FAILS)),
+        (ip_key(ip), _setting_int("LOGIN_IP_MAX_FAILS", DEFAULT_IP_MAX_FAILS)),
+    ]
 
 
 def findpass_key(username: str) -> str:
     """找回密码的失败计数键：按用户名绑定，重启流程/清 Cookie 不清零。"""
     value = "findpass|%s" % (username or "").strip().lower()
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def findpass_ip_key(ip: str) -> str:
+    return _digest("findpass-ip|%s" % (ip or "unknown"))
+
+
+def findpass_attempt_limits(username: str, ip: str) -> list[tuple[str, int]]:
+    return [
+        (findpass_key(username), MAX_FAILS),
+        (findpass_ip_key(ip), _setting_int("FINDPASS_IP_MAX_FAILS", DEFAULT_IP_MAX_FAILS)),
+    ]
+
+
+def register_key(ip: str) -> str:
+    """自助注册按 IP 限流：每次提交都计数，避免批量注册。"""
+    return _digest("register-ip|%s" % (ip or "unknown"))
+
+
+def register_max_attempts() -> int:
+    return _setting_int("REGISTER_MAX_ATTEMPTS", DEFAULT_REGISTER_MAX_ATTEMPTS)
 
 
 def lock_seconds_left(key: str) -> int:
@@ -66,21 +118,25 @@ def lock_seconds_left(key: str) -> int:
     return max(0, int((locked_until - timezone.now()).total_seconds()))
 
 
-def remaining_attempts(key: str) -> int:
+def remaining_attempts(key: str, *, max_fails: int | None = None) -> int:
     """剩余可尝试次数；锁定期内返回 0，锁过期视为已重置。"""
+    limit = max_fails or MAX_FAILS
     row = LoginAttempt.objects.filter(key=key).values("fails", "locked_until").first()
     if not row:
-        return MAX_FAILS
+        return limit
     locked_until = row["locked_until"]
     if locked_until and locked_until > timezone.now():
         return 0
     if locked_until:
-        return MAX_FAILS
-    return max(0, MAX_FAILS - int(row["fails"] or 0))
+        return limit
+    return max(0, limit - int(row["fails"] or 0))
 
 
-def record_failure(key: str) -> int:
+def record_failure(key: str, *, max_fails: int | None = None,
+                   lock_seconds: int | None = None) -> int:
     """记录一次失败；返回剩余可尝试次数，0 表示已锁定。"""
+    limit = max_fails or MAX_FAILS
+    lock_for = lock_seconds or LOCK_SECONDS
     now = timezone.now()
     with transaction.atomic():
         # 防止随机用户名/IP 组合让 login_attempts 无限增长；保留 24 小时失败记录。
@@ -94,14 +150,16 @@ def record_failure(key: str) -> int:
             attempt.locked_until = None
             attempt.fails = 0
         attempt.fails += 1
-        if attempt.fails >= MAX_FAILS:
-            attempt.locked_until = now + timedelta(seconds=LOCK_SECONDS)
+        if attempt.fails >= limit:
+            attempt.locked_until = now + timedelta(seconds=lock_for)
             attempt.fails = 0
             attempt.save(update_fields=["fails", "locked_until", "updated_at"])
             return 0
         attempt.save(update_fields=["fails", "locked_until", "updated_at"])
-        return MAX_FAILS - attempt.fails
+        return limit - attempt.fails
 
 
-def clear_failures(key: str) -> None:
-    LoginAttempt.objects.filter(key=key).delete()
+def clear_failures(*keys) -> None:
+    cleaned = [key for key in keys if key]
+    if cleaned:
+        LoginAttempt.objects.filter(key__in=cleaned).delete()

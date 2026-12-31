@@ -56,6 +56,24 @@ def test_redirect_uri_validation_restricts_scheme_and_fragment():
             normalize_redirect_uris([bad])
 
 
+def test_redirect_uri_requires_https_for_remote_hosts_when_enabled():
+    from django.test import override_settings
+
+    from core.oauth import normalize_redirect_uris
+
+    with override_settings(REQUIRE_HTTPS_REDIRECT_URI=True):
+        assert normalize_redirect_uris(
+            ["https://example.com/cb", "http://localhost/cb", "http://127.0.0.1:8000/cb"]
+        ) == [
+            "https://example.com/cb",
+            "http://localhost/cb",
+            "http://127.0.0.1:8000/cb",
+        ]
+        for bad in ("http://example.com/cb", "http://192.168.1.10/cb"):
+            with pytest.raises(ValueError):
+                normalize_redirect_uris([bad])
+
+
 def test_credential_effective_scopes_checks_registry_client_and_user(monkeypatch):
     from types import SimpleNamespace
 

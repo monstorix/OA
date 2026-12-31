@@ -21,6 +21,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import transaction
 
 from core.api.auth import hash_token, parse_scopes
@@ -149,6 +150,13 @@ def normalize_redirect_uris(redirect_uris) -> list[str]:
             raise ValueError("回调地址必须是 http/https 完整 URL：%s" % uri)
         if parts.username or parts.password:
             raise ValueError("回调地址不能包含认证信息：%s" % uri)
+        host = (parts.hostname or "").strip().lower()
+        if (
+            getattr(settings, "REQUIRE_HTTPS_REDIRECT_URI", False)
+            and parts.scheme == "http"
+            and host not in ("localhost", "127.0.0.1", "::1")
+        ):
+            raise ValueError("HTTPS 部署下回调地址必须使用 https（本机回环除外）：%s" % uri)
         if uri not in clean:
             clean.append(uri)
     if len(clean) > 20:

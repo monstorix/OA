@@ -10,12 +10,12 @@
 from __future__ import annotations
 
 import base64
-import io
+import tempfile
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import render
 
 from core.common import SAFE_FILENAME
@@ -67,13 +67,23 @@ def docx_response(data, filename: str) -> HttpResponse:
 def xlsx_response(data, filename: str) -> HttpResponse:
     return attachment_response(data, filename, XLSX_CONTENT_TYPE)
 
-def zip_response(entries, filename: str) -> HttpResponse:
-    """把 `[(zip 内文件名, bytes), ...]` 打成 zip 并作为附件返回。"""
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for entry_name, payload in entries:
-            bundle.writestr(entry_name, payload)
-    return attachment_response(buffer.getvalue(), filename, ZIP_CONTENT_TYPE)
+def zip_response(entries, filename: str) -> FileResponse:
+    """把 `[(zip 内文件名, bytes), ...]` 打成 zip 并流式返回。
+
+    entries 可以是生成器；zip 先写入 SpooledTemporaryFile（超过阈值自动落盘），
+    避免在内存里同时保留各条目与整份 zip 的多个副本。
+    """
+    bundle_file = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    try:
+        with zipfile.ZipFile(bundle_file, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as bundle:
+            for entry_name, payload in entries:
+                bundle.writestr(entry_name, payload)
+        bundle_file.seek(0)
+    except Exception:
+        bundle_file.close()
+        raise
+    response = FileResponse(bundle_file, content_type=ZIP_CONTENT_TYPE)
+    return set_attachment(response, filename)
 
 def inline_pdf_response(data, filename: str) -> HttpResponse:
     """浏览器内预览/打印：inline 展示 PDF，且不缓存。"""

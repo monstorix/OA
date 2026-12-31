@@ -13,18 +13,24 @@ from __future__ import annotations
 
 import contextvars
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.cache import cache
 
 from core import permissions as perms_cat
 from core.models import RoleProfile
 
-# 权限快照只在单个请求内复用（contextvar）。不跨请求缓存：
-# 权限一改立即对所有 worker 生效；认证表异常时退回默认快照且不写入缓存，
-# 避免一次瞬时错误造成整站 60 秒“无权限”。
+# 权限快照：每个请求内用 contextvar 复用；跨请求用 Django cache 共享，
+# 通过版本号在写入时立即失效（共享缓存后端下所有 worker 同时失效；
+# LocMem 等进程内后端由短 TTL 兜底）。认证表异常时退回默认快照且不写入缓存。
 _SNAPSHOT = contextvars.ContextVar("oa_rbac_snapshot", default=None)
 _IN_REQUEST = contextvars.ContextVar("oa_rbac_in_request", default=False)
+
+_CACHE_VERSION_KEY = "oa:rbac:version"
+_CACHE_SNAPSHOT_KEY = "oa:rbac:snapshot:%s"
+_DEFAULT_CACHE_TTL = 30
 
 PERM_CONTENT_TYPE = ("core", "rbac")
 
@@ -40,9 +46,42 @@ def end_request() -> None:
     _IN_REQUEST.set(False)
 
 
+def _snapshot_cache_ttl() -> int:
+    try:
+        value = int(getattr(settings, "RBAC_SNAPSHOT_CACHE_TTL", _DEFAULT_CACHE_TTL))
+    except (TypeError, ValueError):
+        value = _DEFAULT_CACHE_TTL
+    return max(1, value)
+
+
+def _cache_version() -> int:
+    """共享快照版本号；缓存不可用时返回 0（退化为每次构建）。"""
+    try:
+        value = cache.get(_CACHE_VERSION_KEY)
+        if value is None:
+            cache.add(_CACHE_VERSION_KEY, 1, None)
+            value = cache.get(_CACHE_VERSION_KEY)
+        return int(value or 1)
+    except Exception:  # noqa: BLE001 —— 缓存故障不影响权限判定
+        return 0
+
+
+def _bump_cache_version() -> None:
+    try:
+        cache.add(_CACHE_VERSION_KEY, 1, None)
+        try:
+            cache.incr(_CACHE_VERSION_KEY)
+        except (NotImplementedError, ValueError):
+            current = int(cache.get(_CACHE_VERSION_KEY) or 1)
+            cache.set(_CACHE_VERSION_KEY, current + 1, None)
+    except Exception:  # noqa: BLE001 —— 缓存故障时仅清当前进程快照
+        pass
+
+
 def bust_cache() -> None:
-    """清掉当前请求内的快照（写操作后立即生效）。"""
+    """权限变更后立即失效：清当前请求快照并递增共享缓存版本。"""
     _SNAPSHOT.set(None)
+    _bump_cache_version()
 
 
 def _permission_content_type():
@@ -135,12 +174,33 @@ def _snapshot(force: bool = False) -> dict:
         if cached is not None:
             return cached
 
-    try:
-        snapshot = _build_snapshot()
+    snapshot = None
+    version = 0
+    if not force:
+        version = _cache_version()
+        if version:
+            try:
+                snapshot = cache.get(_CACHE_SNAPSHOT_KEY % version)
+            except Exception:  # noqa: BLE001
+                snapshot = None
+
+    if snapshot is None:
+        try:
+            snapshot = _build_snapshot()
+        except Exception:  # noqa: BLE001 —— 认证表异常时退回默认，不让整站 500
+            return _default_snapshot()
         if not snapshot["groups"]:
-            snapshot = _default_snapshot()
-    except Exception:  # noqa: BLE001 —— 认证表异常时退回默认，不让整站 500
-        return _default_snapshot()
+            return _default_snapshot()
+        if not force and version:
+            try:
+                cache.set(
+                    _CACHE_SNAPSHOT_KEY % version,
+                    snapshot,
+                    _snapshot_cache_ttl(),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+
     if not force and _IN_REQUEST.get():
         _SNAPSHOT.set(snapshot)
     return snapshot
@@ -206,6 +266,27 @@ def can_manage_account(actor, target) -> bool:
     if actor is None or target is None:
         return False
     return permissions_for(target).issubset(permissions_for(actor))
+
+
+def member_ids_for_groups(keys, exclude: int | None = None) -> list[int]:
+    """共享任一给定身份组的用户 id 列表（从快照内存映射计算，不遍历 ORM）。"""
+    wanted = set(keys or ())
+    if not wanted:
+        return []
+    snapshot = _snapshot()
+    valid_groups = snapshot["groups"]
+    result: list[int] = []
+    for raw_uid, raw in snapshot.get("users", {}).items():
+        try:
+            uid = int(raw_uid)
+        except (TypeError, ValueError):
+            continue
+        if exclude is not None and uid == int(exclude):
+            continue
+        assigned = [raw] if isinstance(raw, str) else list(raw or [])
+        if any(key in wanted and key in valid_groups for key in assigned):
+            result.append(uid)
+    return sorted(result)
 
 
 def active_user_ids_with_perm(perm: str) -> set[int]:

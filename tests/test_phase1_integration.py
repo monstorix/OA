@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from django.db.models import F
+from django.test import override_settings
 
 from core.auth import hash_password
 from core.models import LoginAttempt, OAUser
@@ -23,6 +24,28 @@ def test_session_version_invalidates_existing_session(client_for_uid):
     response = client.get("/myinfo/")
     assert response.status_code == 302
     assert "/login/" in response["Location"]
+
+
+@pytest.mark.django_db
+def test_logout_requires_post(client_for_uid):
+    user = OAUser.objects.create(
+        username="phase1_logout", password=hash_password("pw-123456")
+    )
+    client = client_for_uid(user.pk)
+    assert client.get("/myinfo/").status_code == 200
+    # GET 登出不产生副作用，避免被第三方页面强制踢下线。
+    client.get("/logout/")
+    assert client.get("/myinfo/").status_code == 200
+    assert client.post("/logout/").status_code == 302
+    assert client.get("/myinfo/").status_code == 302
+
+
+@pytest.mark.django_db
+def test_security_response_headers(client):
+    response = client.get("/login/")
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert response["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert response["X-Frame-Options"] == "SAMEORIGIN"
 
 
 @pytest.mark.django_db
@@ -109,8 +132,52 @@ def test_login_throttle_is_server_side(client):
         "/login/", {"username": "phase1_lock", "password": "pw-123456"}
     )
     assert "尝试次数过多" in response.content.decode("utf-8")
-    assert LoginAttempt.objects.count() == 1
+    assert LoginAttempt.objects.count() == 3
     assert OAUser.objects.filter(pk=user.pk).exists()
+
+
+@pytest.mark.django_db
+def test_login_throttle_username_dimension_across_ips(client):
+    """同一用户名换 IP 连续失败仍应锁定，不能靠换 IP 绕过。"""
+    OAUser.objects.create(
+        username="phase1_user_lock", password=hash_password("pw-123456")
+    )
+    for index in range(5):
+        client.post(
+            "/login/", {"username": "phase1_user_lock", "password": "wrong"},
+            REMOTE_ADDR="10.1.0.%d" % (index + 1),
+        )
+    response = client.post(
+        "/login/", {"username": "phase1_user_lock", "password": "pw-123456"},
+        REMOTE_ADDR="10.1.0.99",
+    )
+    assert "尝试次数过多" in response.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+@override_settings(LOGIN_IP_MAX_FAILS=2)
+def test_login_throttle_ip_dimension_across_usernames(client):
+    """同一 IP 连续失败多个用户名后，新用户名也应被暂时拒绝。"""
+    for index in range(2):
+        client.post(
+            "/login/", {"username": "phase1_ip_%d" % index, "password": "wrong"},
+            REMOTE_ADDR="10.2.0.5",
+        )
+    response = client.post(
+        "/login/", {"username": "phase1_ip_new", "password": "wrong"},
+        REMOTE_ADDR="10.2.0.5",
+    )
+    assert "尝试次数过多" in response.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+@override_settings(REGISTER_MAX_ATTEMPTS=2)
+def test_register_throttle_by_ip(client):
+    for _ in range(2):
+        response = client.post("/register/", {"name": ""}, REMOTE_ADDR="10.3.0.5")
+        assert response.status_code == 200
+    blocked = client.post("/register/", {"name": ""}, REMOTE_ADDR="10.3.0.5")
+    assert "注册操作过于频繁" in blocked.content.decode("utf-8")
 
 
 @pytest.mark.django_db

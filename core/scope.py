@@ -15,7 +15,7 @@ from __future__ import annotations
 from django.db.models import Q
 
 from core import rbac
-from core.models import DocReporter, OAUser
+from core.models import DocReporter
 
 SCOPE_OWN = "own"
 SCOPE_GROUP = "group"
@@ -85,17 +85,11 @@ def resolve_list_scope(user, raw) -> str:
 
 
 def _group_member_ids(user) -> list[int]:
-    """与本人共享任一身份组的同事 id（不包含自己）。用户量级小，直接遍历判定。"""
+    """与本人共享任一身份组的同事 id（不包含自己）。复用 RBAC 快照内存映射。"""
     keys = set(rbac.group_keys_for(user))
     if not keys:
         return []
-    ids = []
-    for item in OAUser.objects.all().only("id", "username"):
-        if item.id == getattr(user, "id", None):
-            continue
-        if keys & set(rbac.group_keys_for(item)):
-            ids.append(item.id)
-    return ids
+    return rbac.member_ids_for_groups(keys, exclude=getattr(user, "id", None))
 
 
 def own_q(user) -> Q:

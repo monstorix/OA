@@ -14,7 +14,7 @@ import pytest
 from django.conf import settings
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.core.management import call_command
-from django.test import Client
+from django.test import Client, override_settings
 
 from core import permissions as perms_cat
 from core import rbac
@@ -489,7 +489,53 @@ def test_extension_origin_preflight_allows_bearer_api(db):
         HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
         HTTP_ACCESS_CONTROL_REQUEST_PRIVATE_NETWORK="true",
     )
-    assert private["Access-Control-Allow-Private-Network"] == "true"
+    assert "Access-Control-Allow-Private-Network" not in private
+    with override_settings(API_ALLOW_PRIVATE_NETWORK=True):
+        private = client.options(
+            "/api/v1/themes",
+            HTTP_ORIGIN="chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+            HTTP_ACCESS_CONTROL_REQUEST_PRIVATE_NETWORK="true",
+        )
+        assert private["Access-Control-Allow-Private-Network"] == "true"
+
+
+def test_extension_cors_origin_whitelist(db):
+    client = Client(HTTP_HOST="localhost")
+    origin = "moz-extension://4e4364e1-cd9a-48e1-b8f8-8def7df9605b"
+    with override_settings(EXTENSION_CORS_ORIGINS=["chrome-extension://allowed"]):
+        blocked = client.options(
+            "/api/v1/themes", HTTP_ORIGIN=origin,
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+        )
+        assert blocked.status_code == 405
+        assert "Access-Control-Allow-Origin" not in blocked
+        allowed = client.options(
+            "/api/v1/themes", HTTP_ORIGIN="chrome-extension://allowed",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+        )
+        assert allowed.status_code == 204
+        assert allowed["Access-Control-Allow-Origin"] == "chrome-extension://allowed"
+
+
+def test_api_token_rate_limit(db, token):
+    with override_settings(API_RATE_LIMIT_PER_MINUTE=2, API_IP_RATE_LIMIT_PER_MINUTE=1000):
+        client = _client(token)
+        for _ in range(2):
+            assert client.get("/api/v1/themes").status_code == 200
+        limited = client.get("/api/v1/themes")
+        assert limited.status_code == 429
+        assert _body(limited)["error"]["code"] == "rate_limited"
+        assert int(limited["Retry-After"]) >= 1
+
+
+def test_api_ip_rate_limit(db):
+    with override_settings(API_IP_RATE_LIMIT_PER_MINUTE=1):
+        client = _client()
+        assert client.get("/api/v1/themes").status_code == 401
+        limited = client.get("/api/v1/themes")
+        assert limited.status_code == 429
+        assert _body(limited)["error"]["code"] == "rate_limited"
 
 
 def test_docs_list_filters(db, token, sample):

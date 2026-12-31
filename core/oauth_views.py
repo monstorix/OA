@@ -12,6 +12,7 @@ import logging
 from functools import wraps
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -20,16 +21,21 @@ from django.views.decorators.csrf import csrf_exempt
 
 from core import oauth, rbac, scope as scope_service
 from core.api.auth import parse_scopes
+from core.api.cors import extension_cors_origin, private_network_allowed
 from core.api.scopes import describe, label_for
+from core.login_throttle import client_ip as _client_ip
 from core.oauth import DEVICE_GRANT_TYPE, OAuthError
+from core.ratelimit import allow as _rate_allow
+from core.ratelimit import setting_limit as _rate_limit
 
 logger = logging.getLogger("oa.api")
 _EXT_ORIGINS = ("chrome-extension://", "moz-extension://")
+_DEFAULT_JSON_BODY_LIMIT = 64 * 1024
 
 
 def _cors_origin(request) -> str:
-    origin = request.headers.get("Origin", "")
-    return origin if origin.startswith(_EXT_ORIGINS) else ""
+    """兼容旧调用名：扩展 origin 白名单判定收口到 core.api.cors。"""
+    return extension_cors_origin(request)
 
 
 def _oauth_error(error: str, description: str, status: int = 400) -> JsonResponse:
@@ -59,7 +65,7 @@ def oauth_api_view(methods=("POST",)):
                 response["Access-Control-Allow-Methods"] = ", ".join(methods + ("OPTIONS",))
                 response["Access-Control-Allow-Headers"] = "Authorization, Content-Type, Accept"
                 response["Access-Control-Max-Age"] = "600"
-                if request.headers.get("Access-Control-Request-Private-Network") == "true":
+                if private_network_allowed(request):
                     response["Access-Control-Allow-Private-Network"] = "true"
                 response["Vary"] = "Origin"
                 response["Cache-Control"] = "no-store"
@@ -69,13 +75,23 @@ def oauth_api_view(methods=("POST",)):
                     "invalid_request", "仅支持 %s" % "/".join(methods), 405
                 )
             else:
-                try:
-                    response = view(request, *args, **kwargs)
-                except OAuthError as exc:
-                    response = _oauth_error(exc.error, exc.description, exc.status)
-                except Exception:  # noqa: BLE001 —— OAuth 端点只返回错误码，堆栈进日志
-                    logger.exception("oauth 未处理异常 %s %s", request.method, request.path)
-                    response = _oauth_error("server_error", "服务内部错误", 500)
+                ok, retry_after = _rate_allow(
+                    "oauth-ip:" + _client_ip(request),
+                    limit=_rate_limit("OAUTH_RATE_LIMIT_PER_MINUTE", 240),
+                )
+                if not ok:
+                    response = _oauth_error(
+                        "temporarily_unavailable", "请求过于频繁，请稍后重试", 429
+                    )
+                    response["Retry-After"] = str(retry_after)
+                else:
+                    try:
+                        response = view(request, *args, **kwargs)
+                    except OAuthError as exc:
+                        response = _oauth_error(exc.error, exc.description, exc.status)
+                    except Exception:  # noqa: BLE001 —— OAuth 端点只返回错误码，堆栈进日志
+                        logger.exception("oauth 未处理异常 %s %s", request.method, request.path)
+                        response = _oauth_error("server_error", "服务内部错误", 500)
             if cors_origin:
                 response["Access-Control-Allow-Origin"] = cors_origin
                 response["Vary"] = "Origin"
@@ -93,7 +109,22 @@ def _param(request, key: str) -> str:
         return (request.POST.get(key) or "").strip()
     if (request.content_type or "").split(";")[0].strip() == "application/json":
         try:
-            data = json.loads(request.body.decode("utf-8") or "{}")
+            limit = int(getattr(settings, "OAUTH_JSON_BODY_LIMIT", _DEFAULT_JSON_BODY_LIMIT))
+        except (TypeError, ValueError):
+            limit = _DEFAULT_JSON_BODY_LIMIT
+        limit = max(1024, limit)
+        raw_length = request.META.get("CONTENT_LENGTH")
+        if raw_length:
+            try:
+                if int(raw_length) > limit:
+                    raise OAuthError("invalid_request", "请求体过大", 413)
+            except ValueError:
+                pass
+        raw = request.body
+        if len(raw) > limit:
+            raise OAuthError("invalid_request", "请求体过大", 413)
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
         except (ValueError, UnicodeDecodeError):
             data = {}
         if isinstance(data, dict):

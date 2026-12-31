@@ -67,6 +67,19 @@ def test_run_process_timeout_kills_process_group(tmp_path):
     assert time.monotonic() - started < 10
 
 
+def test_run_process_output_goes_to_file_and_is_tail_truncated(tmp_path):
+    proc = office_pdf._run_process(
+        ["/bin/sh", "-c", "printf '%0100000d' 0; printf TAIL"],
+        10,
+        office_pdf._subprocess_env(tmp_path),
+        "单测",
+        "文档转换超时",
+    )
+    assert proc.returncode == 0
+    assert proc.stdout.endswith("TAIL")
+    assert len(proc.stdout) <= 4000
+
+
 @pytest.mark.integration
 @pytest.mark.skipif(not PDF_READY, reason="LibreOffice 未安装")
 def test_converts_docx_to_pdf():

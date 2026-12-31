@@ -9,9 +9,11 @@ import base64
 import logging
 import os
 import re
+import time
 
 from datetime import datetime
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import render
@@ -55,10 +57,20 @@ logger = logging.getLogger("oa.templates")
 _REVDIFF_CLEAN = re.compile(r"[^\t\x1e\x1f\x20-\uffff]")
 _DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 _MAX_POST_BODY_CHARS = 2_000_000
+_BATCH_MAX_TOTAL_BYTES = 200 * 1024 * 1024
+_BATCH_MAX_SECONDS = 90
 
 
 def _post_body_too_large(body: str) -> bool:
     return len(body or "") > _MAX_POST_BODY_CHARS
+
+
+def _setting_positive_int(name: str, default: int) -> int:
+    try:
+        value = int(getattr(settings, name, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(1, value)
 
 
 @require_POST
@@ -330,8 +342,19 @@ def doc_batch_download(request):
     from core import review as review_service
 
     review_snapshot = review_service.load_snapshot()
-    payloads: list[tuple[Doc, bytes]] = []
+    started = time.monotonic()
+    max_bytes = _setting_positive_int(
+        "DOC_EXPORT_BATCH_MAX_BYTES", _BATCH_MAX_TOTAL_BYTES
+    )
+    max_seconds = _setting_positive_int(
+        "DOC_EXPORT_BATCH_TIMEOUT", _BATCH_MAX_SECONDS
+    )
+    datas: list[bytes] = []
+    total_bytes = 0
     for doc in docs:
+        if time.monotonic() - started > max_seconds:
+            return HttpResponse("导出耗时过长，请减少选择篇数后重试", status=503,
+                                content_type="text/plain; charset=utf-8")
         body = htmlsan.clean(doc.content or "")
         title = doc.title or "未命名稿件"
         header = _doc_tokens(doc, users, review_snapshot)
@@ -359,9 +382,15 @@ def doc_batch_download(request):
         if data is None:
             # 无模板时只保留标题与正文，不再强制附加旧 ASP 式稿头。
             data = html_to_docx(title, body, typography="standard")
-        payloads.append((doc, data))
+        total_bytes += len(data)
+        if total_bytes > max_bytes:
+            return HttpResponse("导出内容过大，请减少选择篇数后重试", status=413,
+                                content_type="text/plain; charset=utf-8")
+        datas.append(data)
 
-    datas = [data for _doc, data in payloads]
+    if time.monotonic() - started > max_seconds:
+        return HttpResponse("导出耗时过长，请减少选择篇数后重试", status=503,
+                            content_type="text/plain; charset=utf-8")
     stamp = datetime.now().strftime("%Y%m%d%H%M")
 
     if merge:
@@ -370,6 +399,7 @@ def doc_batch_download(request):
         except Exception:  # noqa: BLE001 —— 损坏的稿件产物不应 500
             return HttpResponse("稿件文档合并失败", status=400,
                                 content_type="text/plain; charset=utf-8")
+        del datas
         name = f"稿件合并_{stamp}_{len(docs)}篇.{out_fmt}"
         if out_fmt == "pdf":
             try:
@@ -398,14 +428,22 @@ def doc_batch_download(request):
         except office_pdf.PdfConversionError as exc:
             return HttpResponse(str(exc), status=503,
                                 content_type="text/plain; charset=utf-8")
+        if sum(len(data) for data in datas) > max_bytes:
+            return HttpResponse("导出内容过大，请减少选择篇数后重试", status=413,
+                                content_type="text/plain; charset=utf-8")
 
     used_names: set[str] = set()
-    entries: list[tuple[str, bytes]] = []
-    for (doc, _original), data in zip(payloads, datas):
-        name = clean_filename(doc.title or "", out_fmt, prefix=doc.id, used=used_names)
-        entries.append((name, data))
 
-    return zip_response(entries, f"稿件打包_{stamp}_{len(docs)}篇.zip")
+    def _zip_entries():
+        for index, doc in enumerate(docs):
+            data = datas[index]
+            datas[index] = b""
+            name = clean_filename(
+                doc.title or "", out_fmt, prefix=doc.id, used=used_names
+            )
+            yield name, data
+
+    return zip_response(_zip_entries(), f"稿件打包_{stamp}_{len(docs)}篇.zip")
 
 
 def _doc_tokens(doc: Doc, users: dict[int, str], snapshot=None) -> dict[str, str]:

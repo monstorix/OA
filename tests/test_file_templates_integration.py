@@ -624,7 +624,11 @@ def test_doc_batch_download_uses_doc_template_without_forced_header(editor_clien
 
     response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
     assert response.status_code == 200
-    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+    payload = (
+        b"".join(response.streaming_content)
+        if getattr(response, "streaming", False) else response.content
+    )
+    with zipfile.ZipFile(BytesIO(payload)) as archive:
         data = archive.read(archive.namelist()[0])
 
     text = _docx_text(data)
@@ -644,13 +648,32 @@ def test_doc_batch_download_without_template_has_no_forced_header(editor_client,
     )
     response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
     assert response.status_code == 200
-    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+    payload = (
+        b"".join(response.streaming_content)
+        if getattr(response, "streaming", False) else response.content
+    )
+    with zipfile.ZipFile(BytesIO(payload)) as archive:
         data = archive.read(archive.namelist()[0])
     text = _docx_text(data)
     assert "无模板稿件" in text
     assert "只有正文" in text
     assert "类型：" not in text
     assert "审核：" not in text
+
+
+def test_doc_batch_download_rejects_oversized_total(editor_client, db, media_root):
+    from django.test import override_settings
+
+    reporter = OAUser.objects.create(username="__tpl_doc_limit__")
+    doc = Doc.objects.create(
+        title="超限稿件", content="<p>正文</p>",
+        reporter_id=reporter.id, platform_id="standard", status=1,
+        submitted_at=datetime(2026, 11, 8),
+    )
+    with override_settings(DOC_EXPORT_BATCH_MAX_BYTES=100):
+        response = editor_client.get("/docs/batch/download/", {"ids": str(doc.id)})
+    assert response.status_code == 413
+    assert "导出内容过大" in response.content.decode("utf-8")
 
 
 @pdf_test

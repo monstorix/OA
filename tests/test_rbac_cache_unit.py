@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from django.core.cache import cache
 
 from core import rbac
 
@@ -13,7 +14,15 @@ def _snapshot(name: str) -> dict:
     return {"groups": {name: {"label": name, "perms": set(), "builtin": False}}, "users": {}}
 
 
-def test_snapshot_is_memoized_only_within_a_request(monkeypatch):
+@pytest.fixture(autouse=True)
+def _clean_cache():
+    cache.clear()
+    rbac.bust_cache()
+    yield
+    cache.clear()
+
+
+def test_snapshot_is_memoized_within_request_and_reused_across_requests(monkeypatch):
     calls = []
 
     def build():
@@ -30,7 +39,12 @@ def test_snapshot_is_memoized_only_within_a_request(monkeypatch):
     finally:
         rbac.end_request()
     third = rbac._snapshot()
-    assert third is not first
+    assert third["groups"].keys() == {"g1"}
+    assert len(calls) == 1, "跨请求应复用共享缓存，而不是重新构建"
+
+    rbac.bust_cache()
+    rebuilt = rbac._snapshot()
+    assert rebuilt["groups"].keys() == {"g2"}
     assert len(calls) == 2
 
 
@@ -48,5 +62,6 @@ def test_snapshot_failure_is_not_cached(monkeypatch):
         two = rbac._snapshot()
         assert one["users"] == {} and two["users"] == {}
         assert len(calls) == 2
+        assert cache.get("%s" % (rbac._CACHE_SNAPSHOT_KEY % rbac._cache_version())) is None
     finally:
         rbac.end_request()
